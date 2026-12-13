@@ -175,7 +175,7 @@ struct ShutdownHooks {
 /// is opened at the button's left and top. Indexes 0 through 3 are left alone.
 ///
 /// @param[in,out] button button whose clips 4 through 7 are opened
-/// @param prefix NUL-terminated path prefix, such as `Movies\gui\girl`
+/// @param prefix NUL-terminated path prefix, such as the C string `"Movies\\gui\\girl"`
 /// @param hooks open_clip must be set
 void video_open_bink_slots(MenuClipButton& button, const char* prefix, const MenuClipHooks& hooks);
 

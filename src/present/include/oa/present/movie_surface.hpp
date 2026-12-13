@@ -190,7 +190,7 @@ struct MoviePresenter {
     /// Presents the active surface.
     ///
     /// @param frame surface just decoded; the display presents its back buffer
-    void present(Surface&) { draw_frame(); }
+    void present([[maybe_unused]] Surface& frame) { draw_frame(); }
 };
 
 } // namespace oa::present::movie

@@ -145,7 +145,7 @@ struct TickHooks {
 
     /// Opens the named file with the given mode, writes the count of bytes of
     /// the load-time text, and closes it. The count excludes the terminating
-    /// NUL. The name is `c:\TAKTimings.txt` and the mode `a+`. A false
+    /// NUL. The name is `c:\\TAKTimings.txt` and the mode `a+`. A false
     /// result is a failed open: nothing is written.
     bool (*append_timing)(
         void* context, const char* name, const char* mode, const char* bytes, uint32_t count
