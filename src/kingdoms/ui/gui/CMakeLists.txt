@@ -16,6 +16,7 @@ add_library(oa-kingdoms-ui-gui
   src/gui-runtime-02.cpp
   src/gui-runtime-01.cpp
   src/gui-runtime-04.cpp
+  src/gui-runtime-06.cpp
   src/gui_host.cpp
   src/gui_services.cpp
   src/item_page_state.cpp
@@ -36,6 +37,19 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-ui-gui-popup-test tests/gui-runtime-04_test.cpp)
   target_link_libraries(oa-kingdoms-ui-gui-popup-test PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
   add_test(NAME kingdoms-ui-gui-popup COMMAND oa-kingdoms-ui-gui-popup-test)
+
+  add_executable(oa-kingdoms-ui-gui-window-test tests/gui-runtime-06_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-gui-window-test
+    PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
+  # The root adds the desktop toolkit after the game modules.
+  if(TARGET oa-game AND (NOT DEFINED OA_BONEYARDS OR OA_BONEYARDS)
+      AND NOT OA_WINDOWS_95 AND NOT CMAKE_SYSTEM_NAME MATCHES "^(iOS|Android)$")
+    target_link_libraries(oa-kingdoms-ui-gui-window-test PRIVATE oa-boneyards-toolkit)
+    target_compile_definitions(oa-kingdoms-ui-gui-window-test PRIVATE OA_GUI_TOOLKIT_TESTS=1)
+  else()
+    target_compile_definitions(oa-kingdoms-ui-gui-window-test PRIVATE OA_GUI_TOOLKIT_TESTS=0)
+  endif()
+  add_test(NAME kingdoms-ui-gui-window COMMAND oa-kingdoms-ui-gui-window-test)
 
   add_executable(oa-kingdoms-ui-gui-test
   tests/gui_test.cpp

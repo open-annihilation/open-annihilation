@@ -10,7 +10,7 @@ services. A missing operation stops the program when used. `kingdoms-ui-gui-widg
 packed records, drawing order, lock lifetime and scroll boundaries with stand-in services, against
 cases recorded from the original program.
 
-148 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+147 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -34,8 +34,14 @@ Each source registers its names. Routines that are not named yet are absent from
 | Panel, Slider, ListBox. | `slider_list.hpp` | `src/slider_list.cpp` | 0 |
 | NoFocusBtn, InputHandler, FontHandler, TextHandler. | `text_handler.hpp` | `src/text_handler.cpp` | 20 |
 | Named helpers. | `widget_stream_load.hpp` | `src/widget_stream_load.cpp` | 2 |
-| Dialog. | `window.hpp` | `src/window.cpp` | 1 |
+| Dialog. | `window.hpp` | `src/window.cpp` | 0 |
 | Window. | `window_record.hpp` | `src/window_record.cpp` | 10 |
+
+`src/gui-runtime-06.cpp` initializes dialogs, searches descendants, handles mouse moves,
+loads state frames and queries image information. The desktop supplies window references
+and image services through `WindowHooks` and `ImageInfoHooks`. A missing operation stops
+the program when first needed. A mouse move is handled even if it misses the window.
+`kingdoms-ui-gui-window` checks these operations and, when available, the shared toolkit.
 
 `gui_is_disabled` tests the window state. `gui_move_dock_outline` fits the drag rectangle to
 the desktop, checking the near edge first on each axis. `gui_enable_grid_item` and

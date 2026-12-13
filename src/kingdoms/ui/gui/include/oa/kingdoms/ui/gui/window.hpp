@@ -1,13 +1,104 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Dialog. These routines have no body yet.
+// Window events, child search and dialog construction.
 #pragma once
+
+#include "oa/kingdoms/core/ui.hpp"
 
 #include <span>
 #include <string_view>
 
 namespace oa::kingdoms::ui::gui {
+
+#pragma pack(push, 1)
+
+/// Carries a pointer event in screen coordinates.
+struct WindowMessage {
+    int32_t code{};
+    int32_t key{};
+    int32_t x{};
+    int32_t y{};
+    uint32_t buttons{};
+};
+
+#pragma pack(pop)
+OA_ASSERT_SIZE(WindowMessage, 20);
+OA_ASSERT_OFFSET(WindowMessage, code, 0);
+OA_ASSERT_OFFSET(WindowMessage, key, 4);
+OA_ASSERT_OFFSET(WindowMessage, x, 8);
+OA_ASSERT_OFFSET(WindowMessage, y, 12);
+OA_ASSERT_OFFSET(WindowMessage, buttons, 16);
+
+/// Connects windows to the desktop and its record and image stores.
+/// Each operation is required on the paths that use it. A missing operation ends the program.
+struct WindowHooks {
+    void* context{};
+    /// Initializes the base window in place and returns it. Required for dialogs.
+    KingdomsWindow& (*construct_window)(void*, KingdomsWindow&){};
+    /// Reads one child reference from the specified vector slot. Required for nonempty lists.
+    oa_ref32 (*child_at)(void*, oa_ref32 slot){};
+    /// Resolves a nonzero child reference. Required when descending into a subtree.
+    const KingdomsWindow& (*window)(void*, oa_ref32 child){};
+    /// Returns the captured window or null if none. Required on mouse moves.
+    const KingdomsWindow* (*captured)(void*){};
+    /// Tests a point in pixels and returns a byte. Required without capture by this window.
+    uint8_t (*hit)(void*, KingdomsWindow&, int32_t x, int32_t y){};
+    /// Selects the cursor by id. Required on capture or a hit.
+    void (*set_cursor)(void*, int32_t id){};
+    /// Resolves the start of the frame array. Required for an in-range state.
+    int32_t* (*frames)(void*, oa_ref32 begin){};
+    /// Releases the old image. Required for a nonnegative frame id.
+    void (*release_frame)(void*, int32_t id){};
+    /// Loads a named frame and returns its id or -1. Required for a nonempty name.
+    int32_t (*load_frame)(void*, const char* name, int32_t option){};
+};
+
+/// Provides dialog operations on a window-sized record.
+struct Dialog {
+    /// Initializes a window and then installs the dialog's operations.
+    ///
+    /// @param[out] dialog storage for the dialog
+    /// @param calls reference to the dialog operations
+    /// @param hooks base window initializer
+    /// @return the same dialog
+    static KingdomsDialog&
+    construct(KingdomsDialog& dialog, oa_ref32 calls, const WindowHooks& hooks);
+};
+
+/// Searches descendants in child order, visiting each subtree before the next sibling.
+///
+/// @param window root of the tree, excluded from the search
+/// @param target window reference to find, or zero for no window
+/// @param hooks child vector and window access
+/// @return true if a nonzero child reference matches the target
+[[nodiscard]] bool
+gui_has_descendant(const KingdomsWindow& window, oa_ref32 target, const WindowHooks& hooks);
+
+/// Selects the window cursor on capture or when the pointer hits the window.
+///
+/// @param[in,out] window recipient of the mouse move
+/// @param message pointer event in screen pixels, or null
+/// @param hooks desktop capture, hit testing and cursor selection
+/// @return true for every non-null event, including a miss
+[[nodiscard]] bool gui_is_hit_or_manager(
+    KingdomsWindow& window, const WindowMessage* message, const WindowHooks& hooks
+);
+
+/// Replaces a state's image, releasing its old frame before loading another.
+///
+/// @param[in,out] window owner of the frame array
+/// @param state zero-based state index, ignored outside the state count
+/// @param name image name, null or empty to clear the frame
+/// @param option image loading option
+/// @param hooks frame array and image services
+void gui_set_slot_string(
+    KingdomsWindow& window,
+    int32_t state,
+    const char* name,
+    int32_t option,
+    const WindowHooks& hooks
+);
 
 /// Names in this part of the screen widgets that have no body yet.
 [[nodiscard]] std::span<const std::string_view> not_implemented_window() noexcept;

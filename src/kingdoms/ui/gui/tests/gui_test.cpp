@@ -120,7 +120,7 @@ int main() {
     total += oa::kingdoms::ui::gui::not_implemented_window().size();
     total += oa::kingdoms::ui::gui::not_implemented_window_record().size();
     std::printf("not implemented %zu\n", total);
-    OA_CHECK(total == 148);
+    OA_CHECK(total == 147);
     std::vector<std::string> names;
     names.reserve(total);
     for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_anim_buttons()) {
@@ -212,6 +212,10 @@ int main() {
 #ifndef _WIN32
     expect_named_end("ActiveRadioButton::construct");
     expect_named_end("gui_write_widget_type_and_fields");
+    expect_named_end("Window::construct", [](std::string_view) {
+        oa::kingdoms::KingdomsDialog dialog{};
+        oa::kingdoms::ui::gui::Dialog::construct(dialog, 93, {});
+    });
     expect_named_end("gui_desktop_width", [](std::string_view) {
         oa::kingdoms::KingdomsDockBar bar{};
         oa::kingdoms::ui::gui::gui_move_dock_outline(bar, 1, 1, {});
