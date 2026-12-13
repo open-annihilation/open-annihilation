@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Kingdoms definition text. The shared reader parses it.
-// The document unit cuts a path at its last dot.
+// The document unit cuts a path at its last dot with the shared text routine.
 #pragma once
 
 #include "oa/kingdoms/data/tdf/document.hpp"

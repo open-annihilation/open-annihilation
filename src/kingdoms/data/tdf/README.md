@@ -4,7 +4,7 @@ Target `oa-kingdoms-data-tdf`, header `oa/kingdoms/data/tdf.hpp`, namespace `oa:
 
 The shared reader parses definition text. How many sections a block holds is `oa::formats::tdf::child_count`. That call takes the block and nothing else.
 
-`document::cut_path_at_last_dot` cuts a path at its last dot, in the caller's buffer. `quickstart::not_implemented_routines()`, `loads::not_implemented_routines()` and `document::not_implemented_routines()` are empty. `not_implemented` prints `not implemented:` and the name it is given, then ends the program.
+`document::cut_path_at_last_dot` cuts a path at its last dot, in the caller's buffer, by calling `oa::base::text::cut_at_last_dot`, the one cut both games use. `quickstart::not_implemented_routines()`, `loads::not_implemented_routines()` and `document::not_implemented_routines()` are empty. `not_implemented` prints `not implemented:` and the name it is given, then ends the program.
 
 Movement classes, side records, unit definitions, campaign books and the player's account name are not named here.
 

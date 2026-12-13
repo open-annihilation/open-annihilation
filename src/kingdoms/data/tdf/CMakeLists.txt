@@ -5,7 +5,7 @@
 add_library(oa-kingdoms-data-tdf src/tdf-01.cpp src/tdf-02.cpp src/tdf-03.cpp src/tdf-04.cpp src/tdf-05.cpp)
 add_library(oa::kingdoms::data::tdf ALIAS oa-kingdoms-data-tdf)
 target_include_directories(oa-kingdoms-data-tdf PUBLIC include)
-target_link_libraries(oa-kingdoms-data-tdf PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-data-tdf PRIVATE oa-options oa-base-text)
 target_link_libraries(oa-kingdoms-data-tdf PUBLIC oa-base-layout)
 target_compile_features(oa-kingdoms-data-tdf PUBLIC cxx_std_20)
 

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstring>
 #include <span>
 #include <string_view>
 
@@ -60,6 +61,23 @@ inline void append_terminated(std::span<char> field, std::string_view text) noex
     if (end == field.end())
         return;
     copy_terminated(field.subspan(static_cast<std::size_t>(end - field.begin())), text);
+}
+
+/// Cuts a path at its last '.', even when that dot is in a directory name.
+///
+/// The last '.' becomes the terminating zero and the bytes after it keep what
+/// they held. A path with no '.' is left as it is.
+///
+/// @param path the zero-terminated path, in the caller's buffer
+/// @return the path
+inline char* cut_at_last_dot(char* path) noexcept {
+    for (std::size_t index = std::strlen(path); index-- > 0;) {
+        if (path[index] == '.') {
+            path[index] = '\0';
+            break;
+        }
+    }
+    return path;
 }
 
 /// Gives how much of a text a limit keeps without cutting a UTF-8 character

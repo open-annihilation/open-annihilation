@@ -41,12 +41,7 @@ bool load_tdf_file(
 }
 
 void remove_extension(char* path) noexcept {
-    for (std::size_t index = std::strlen(path); index-- > 0;) {
-        if (path[index] == '.') {
-            path[index] = '\0';
-            return;
-        }
-    }
+    oa::base::text::cut_at_last_dot(path);
 }
 
 void format_with_extension(

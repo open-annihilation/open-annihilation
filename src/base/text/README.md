@@ -15,6 +15,10 @@ buffers. Target `oa-base-text`, header `oa/base/text.hpp`, namespace
 - `append_terminated` adds as much of a text as fits to the end of the text
   a field holds, again with a terminating zero after it.
 
+- `cut_at_last_dot` writes a terminating zero over the last '.' of a path,
+  even when that dot is in a directory name, and returns the path. A path
+  with no '.' is left as it is.
+
 None of them writes outside the field it is given, and `copy_padded` reads
 no further into its text than the field is long. Every compiler the engine
 supports accepts them as they are written: Visual Studio's C library marks

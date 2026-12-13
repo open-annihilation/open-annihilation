@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// copy_padded, copy_terminated and append_terminated with text shorter than,
+// copy_padded, copy_terminated, append_terminated and cut_at_last_dot with text shorter than,
 // as long as and longer than the field, and the bytes each leaves after the
 // text.
 
@@ -18,6 +18,7 @@ namespace {
 using oa::base::text::append_terminated;
 using oa::base::text::copy_padded;
 using oa::base::text::copy_terminated;
+using oa::base::text::cut_at_last_dot;
 using oa::base::text::whole_characters;
 
 /// Returns whether a field holds exactly the given bytes.
@@ -121,7 +122,26 @@ void cuts_between_characters() {
     OA_CHECK(whole_characters("a\xC1\x81", 2) == 2);
 }
 
+void cuts_at_the_last_dot() {
+    char path[] = {'a', '.', 'b', '.', 'c', '\0', '.', '\xee'};
+    OA_CHECK(cut_at_last_dot(path) == path);
+    OA_CHECK(std::memcmp(path, "a.b\0c\0.\xee", 8) == 0);
+    char plain[] = {'a', 'b', '\0', '.', '\xee'};
+    OA_CHECK(cut_at_last_dot(plain) == plain);
+    OA_CHECK(std::memcmp(plain, "ab\0.\xee", 5) == 0);
+    char first[] = {'.', 'x', '\0'};
+    OA_CHECK(cut_at_last_dot(first) == first);
+    OA_CHECK(std::memcmp(first, "\0x\0", 3) == 0);
+    char directory[] = "maps\\v1.0\\thing";
+    cut_at_last_dot(directory);
+    OA_CHECK(std::strcmp(directory, "maps\\v1") == 0);
+    char empty[] = {'\0', '\xee'};
+    OA_CHECK(cut_at_last_dot(empty) == empty);
+    OA_CHECK(std::memcmp(empty, "\0\xee", 2) == 0);
+}
+
 int main() {
+    cuts_at_the_last_dot();
     cuts_between_characters();
     padded_copies();
     terminated_copies();
