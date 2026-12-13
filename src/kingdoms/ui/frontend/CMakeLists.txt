@@ -14,6 +14,7 @@ target_include_directories(oa-kingdoms-ui-frontend PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-frontend
   PUBLIC oa-kingdoms-core-game oa-kingdoms-core-ui oa-kingdoms-core-net
          oa-kingdoms-platform oa-netgame-transport
+  PUBLIC oa-kingdoms-data-tdf
   PRIVATE oa-options oa-boneyards-screens)
 target_compile_features(oa-kingdoms-ui-frontend PUBLIC cxx_std_20)
 
