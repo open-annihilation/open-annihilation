@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Seat sight grids, the goal free list, footprint grades, chain marks, and
-// order sounds.
+// Seat sight grids, footprint grades, chain marks, and order sounds.
 #pragma once
 
-#include "oa/base/layout.h"
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
@@ -20,46 +18,10 @@
 
 namespace oa::kingdoms::sim::orders {
 
-/// Routines of this unit that have no body yet.
-inline constexpr std::array<std::string_view, 0> seat_grids_not_implemented = {};
-
-/// Goals the free list can hold. A store outside this list ends the program
-/// and names the list "goal pool".
-inline constexpr int32_t order_goal_pool_limit = 1000;
-
-/// Bytes of one goal record.
-inline constexpr std::size_t order_goal_bytes = 0x4c;
-
-/// Kind stored when a goal is freed or released.
-inline constexpr uint32_t order_goal_base_kind = 1;
-
-/// Flag bit that returns the goal to the pool.
-inline constexpr uint8_t order_goal_return_to_pool = 1;
-
-/// One goal. The buffer token and the two list words are cleared together
-/// when the goal is freed. Releasing a goal leaves those three words.
-struct OrderGoal {
-    uint32_t kind{};
-    /// Carried with the goal. Freeing and releasing do not read these bytes.
-    uint8_t carried[0x0c]{};
-    oa_ref32 buffer{};
-    oa_ref32 list_begin{};
-    oa_ref32 list_end{};
-    /// Carried with the goal, after the list words.
-    uint8_t tail[order_goal_bytes - 0x1c]{};
-};
-
-OA_ASSERT_SIZE(OrderGoal, order_goal_bytes);
-OA_ASSERT_OFFSET(OrderGoal, kind, 0x0);
-OA_ASSERT_OFFSET(OrderGoal, buffer, 0x10);
-OA_ASSERT_OFFSET(OrderGoal, list_begin, 0x14);
-OA_ASSERT_OFFSET(OrderGoal, list_end, 0x18);
-
-/// The goal free list. `count` is the next slot a take would read. A store
-/// writes the slot just below `count`.
-struct OrderGoalPool {
-    oa_ref32 slots[order_goal_pool_limit]{};
-    int32_t count{};
+/// Routines of this unit that have no body yet. `sim_init_seat_grids` waits for
+/// the seat record to name the word after `schedule_tick`, which it also stores.
+inline constexpr std::array<std::string_view, 1> seat_grids_not_implemented = {
+    "sim_init_seat_grids",
 };
 
 /// High byte bit 5 of a plot's marks. A live gate on that cell is recorded in
@@ -131,8 +93,9 @@ struct OrderSoundHooks {
 
 /// Prepares one seat's sight grid, squad table, and order object.
 ///
-/// Stores the match tick in `schedule_tick` and zeroes the three placement
-/// words. The sight grid is half the map each way, rounded up to a multiple
+/// Stores the match tick in `schedule_tick` and again in the four bytes after
+/// it, and zeroes the three placement words. The second store waits for the
+/// seat record to name that word, so the routine is not implemented. The sight grid is half the map each way, rounded up to a multiple
 /// of eight, and those bytes are cleared. The squad table is always built.
 /// An empty seat, or a seat whose status is not 3, then receives an order
 /// object and a build picture.
@@ -142,7 +105,6 @@ struct OrderSoundHooks {
 /// @param los_grid sight bytes the caller owns, cleared when the size is not zero
 /// @param los_capacity bytes available at `los_grid`
 /// @param hooks squad table, order object, and build picture
-/// @quirk The four bytes after `schedule_tick` are left as they were.
 /// @quirk A grid whose size is zero stores no token and does not read `los_grid`.
 /// @quirk A sight grid shorter than the size ends the program and names the
 ///        line of sight grid.
@@ -158,54 +120,13 @@ void sim_init_seat_grids(
 ///
 /// Eleven seats are walked, including the record a missing player resolves to.
 /// The sight pitch, row count, size, and byte token are cleared. A seat with
-/// an order object releases its build picture and that object. A float-pool
-/// token is cleared. The caller owns the sight bytes.
+/// an order object releases its build picture, then releases the object if the
+/// seat still holds one. A float-pool token is cleared. The caller owns the sight bytes.
 ///
 /// @param game match whose seats are released
 /// @param hooks squad table, order object, and build picture
 /// @quirk The schedule tick and the three placement words stay as they were.
 void sim_free_seat_grids(KingdomsGame& game, const SeatGridHooks& hooks);
-
-/// Returns one goal to the free list.
-///
-/// The count drops by one and the token is stored at that index.
-///
-/// @param pool free list
-/// @param goal token stored in the list
-/// @quirk A count of zero, or a count above the 1000-slot limit, ends the
-///        program and names the goal pool.
-void sim_store_goal_down(OrderGoalPool& pool, oa_ref32 goal);
-
-/// Returns one goal to the match goal pool.
-///
-/// @param pool the match goal pool
-/// @param goal token stored in the pool
-void sim_store_goal(OrderGoalPool& pool, oa_ref32 goal);
-
-/// Clears a goal's buffer and returns it to the pool when asked.
-///
-/// The buffer token and both list words become zero, and the kind becomes the
-/// base kind. Bit 0 of `flags` returns `token` to the pool. Other bits are
-/// ignored. The caller owns the bytes the buffer token named.
-///
-/// @param goal goal being cleared
-/// @param token index stored in the pool when bit 0 is set
-/// @param flags return bit in the low bit
-/// @param pool match goal pool
-/// @return the same goal
-OrderGoal* sim_free_goal(OrderGoal& goal, oa_ref32 token, uint8_t flags, OrderGoalPool& pool);
-
-/// Marks a goal as the base kind and returns it to the pool when asked.
-///
-/// The buffer token and the list words are left as they were. Bit 0 of
-/// `flags` returns `token` to the pool.
-///
-/// @param goal goal being marked
-/// @param token index stored in the pool when bit 0 is set
-/// @param flags return bit in the low bit
-/// @param pool match goal pool
-/// @return the same goal
-OrderGoal* sim_release_goal(OrderGoal& goal, oa_ref32 token, uint8_t flags, OrderGoalPool& pool);
 
 /// Grades a definition's footprint and records the other live ground occupants.
 ///
@@ -228,13 +149,16 @@ OrderGoal* sim_release_goal(OrderGoal& goal, oa_ref32 token, uint8_t flags, Orde
 /// @param features feature definitions, indexed by a plot's feature word
 /// @param units unit records, indexed by a plot's ground occupant
 /// @param definitions definitions of those units
-/// @param classes movement classes, indexed by the definition's class minus one
+/// @param classes movement classes. A definition's movement class of N names
+///        `classes[N - 1]`, and 0 names none.
 /// @return the grade stored in `result`
 /// @quirk An occupant recorded on an earlier cell stays recorded when a later cell rejects.
 /// @quirk A footprint side that is not positive is not walked. The grade stays 7 when that
 ///        rectangle still counts as on the map.
 /// @quirk A continuation whose anchor word is at or above the feature index limit does not
 ///        reject the cell.
+/// @quirk A continuation's anchor index is not compared with the feature count: only a
+///        plain index at or above the count rejects. The anchor's flags decide.
 /// @quirk A high corner below the low corner makes the slope compare negative, so it does
 ///        not fail the slope limit.
 int32_t map_grade_footprint_occupants(
@@ -270,8 +194,8 @@ sim_chain_misses_mark(const KingdomsUnit& unit, int32_t mark, std::span<const Ki
 /// Plays the cue for an order command.
 ///
 /// A negative sound index plays nothing. `sound_override` is that index when
-/// it is not negative; otherwise the definition's sound class is used, as a
-/// signed word. A voice of zero plays "default". Otherwise commands 1 and 2
+/// it is not negative; otherwise the definition's sound class is used, the
+/// whole 32-bit field compared as signed. A voice of zero plays "default". Otherwise commands 1 and 2
 /// play "attack", 5 and 6 play "guard", 7 plays "patrol", 14 plays "move",
 /// and 15 plays "select". Every other command plays "default". The cue is
 /// played with mode 7 and volume 127.

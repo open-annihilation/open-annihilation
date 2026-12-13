@@ -27,6 +27,7 @@ constexpr std::string_view k_expected[] = {
     "sim_order_span_point",
     "sim_order_span",
     "sim_order_within_span",
+    "sim_init_seat_grids",
 };
 
 void check_names() {

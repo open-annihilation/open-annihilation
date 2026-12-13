@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Seat sight grids, the goal free list, footprint grades, chain marks, and
-// order sounds.
+// Seat sight grids, footprint grades, chain marks, and order sounds.
 
+#include "oa/kingdoms/sim/orders.hpp"
 #include "oa/kingdoms/sim/orders/seat_grids.hpp"
 
 #include <cstdint>
@@ -19,9 +19,6 @@ constexpr int32_t k_grade_steep = 4;
 constexpr int32_t k_grade_clear = 6;
 constexpr int32_t k_scan_mode = 1;
 constexpr int32_t k_keep_off_map = 2;
-constexpr int32_t k_seat_status_skip = 3;
-constexpr uint32_t k_los_round = 7u;
-constexpr uint32_t k_los_present = 1u;
 constexpr int32_t k_sound_mode = 7;
 constexpr int32_t k_sound_volume = 0x7f;
 constexpr int32_t k_command_attack_a = 1;
@@ -120,9 +117,9 @@ bool feature_blocks(
         if (anchor_word >= map::feature_index_limit)
             return false;
         index = anchor_word;
-    }
-    if (game.feature_def_count <= static_cast<int32_t>(index))
+    } else if (game.feature_def_count <= static_cast<int32_t>(index)) {
         return true;
+    }
     if (index >= features.size())
         bad_index("feature definitions");
     return (features[index].flags & OA_KINGDOMS_FEATURE_BLOCKING) != 0;
@@ -213,37 +210,12 @@ void sim_init_seat_grids(
     uint32_t los_capacity,
     const SeatGridHooks& hooks
 ) {
-    seat.schedule_tick = game.sim_tick;
-    seat.pos_a = 0;
-    seat.pos_b = 0;
-    seat.pos_c = 0;
-    const int32_t rows = game.map_tiles_y / 2;
-    const int32_t pitch = game.map_tiles_x / 2;
-    seat.los_pitch = static_cast<uint32_t>(pitch);
-    seat.los_rows = static_cast<uint32_t>(rows);
-    const uint32_t cells = static_cast<uint32_t>(pitch) * static_cast<uint32_t>(rows);
-    const uint32_t size = (cells + k_los_round) & ~k_los_round;
-    seat.los_size = size;
-    if (size == 0) {
-        seat.los_bytes = 0;
-    } else {
-        if (los_grid == nullptr || los_capacity < size)
-            list_full("line of sight grid");
-        for (uint32_t i = 0; i < size; ++i)
-            los_grid[i] = 0;
-        seat.los_bytes = k_los_present;
-    }
-    if (hooks.alloc_squads == nullptr)
-        missing_call("alloc squads");
-    hooks.alloc_squads(hooks.context, seat);
-    if (seat.occupied == 0 || seat.status != k_seat_status_skip) {
-        if (hooks.init_seat_orders == nullptr)
-            missing_call("init seat orders");
-        seat.squad_group = hooks.init_seat_orders(hooks.context, seat);
-        if (hooks.fill_build_picture == nullptr)
-            missing_call("fill build picture");
-        hooks.fill_build_picture(hooks.context, seat.index);
-    }
+    (void)seat;
+    (void)game;
+    (void)los_grid;
+    (void)los_capacity;
+    (void)hooks;
+    not_implemented("sim_init_seat_grids");
 }
 
 void sim_free_seat_grids(KingdomsGame& game, const SeatGridHooks& hooks) {
@@ -261,43 +233,16 @@ void sim_free_seat_grids(KingdomsGame& game, const SeatGridHooks& hooks) {
                 missing_call("release build picture");
             hooks.release_build_picture(hooks.context, seat.index);
             const oa_ref32 orders = seat.squad_group;
-            if (hooks.free_seat_orders == nullptr)
-                missing_call("free seat orders");
-            hooks.free_seat_orders(hooks.context, orders);
+            if (orders != 0) {
+                if (hooks.free_seat_orders == nullptr)
+                    missing_call("free seat orders");
+                hooks.free_seat_orders(hooks.context, orders);
+            }
             seat.squad_group = 0;
         }
         if (seat.float_object != 0)
             seat.float_object = 0;
     }
-}
-
-void sim_store_goal_down(OrderGoalPool& pool, oa_ref32 goal) {
-    const int32_t next = pool.count - 1;
-    if (next < 0 || next >= order_goal_pool_limit)
-        bad_index("goal pool");
-    pool.count = next;
-    pool.slots[next] = goal;
-}
-
-void sim_store_goal(OrderGoalPool& pool, oa_ref32 goal) {
-    sim_store_goal_down(pool, goal);
-}
-
-OrderGoal* sim_free_goal(OrderGoal& goal, oa_ref32 token, uint8_t flags, OrderGoalPool& pool) {
-    goal.buffer = 0;
-    goal.list_begin = 0;
-    goal.list_end = 0;
-    goal.kind = order_goal_base_kind;
-    if ((flags & order_goal_return_to_pool) != 0)
-        sim_store_goal(pool, token);
-    return &goal;
-}
-
-OrderGoal* sim_release_goal(OrderGoal& goal, oa_ref32 token, uint8_t flags, OrderGoalPool& pool) {
-    goal.kind = order_goal_base_kind;
-    if ((flags & order_goal_return_to_pool) != 0)
-        sim_store_goal(pool, token);
-    return &goal;
 }
 
 int32_t map_grade_footprint_occupants(
@@ -417,4 +362,4 @@ void sim_play_order_sound(
 
 } // namespace oa::kingdoms::sim::orders
 
-static_assert(oa::kingdoms::sim::orders::seat_grids_not_implemented.size() == 0);
+static_assert(oa::kingdoms::sim::orders::seat_grids_not_implemented.size() == 1);

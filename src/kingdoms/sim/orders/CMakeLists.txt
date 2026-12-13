@@ -201,21 +201,9 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-sim-orders oa::base::game_math oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-order-pieces
     COMMAND oa-kingdoms-sim-orders-26-test)
-  add_executable(oa-kingdoms-sim-orders-27-test
-    tests/sim-orders-27_test.cpp
-    src/sim-orders-27.cpp)
-  target_include_directories(oa-kingdoms-sim-orders-27-test PRIVATE
-    include
-    $<TARGET_PROPERTY:oa-kingdoms-sim-map,INTERFACE_INCLUDE_DIRECTORIES>)
+  add_executable(oa-kingdoms-sim-orders-27-test tests/sim-orders-27_test.cpp)
   target_link_libraries(oa-kingdoms-sim-orders-27-test
-    PRIVATE
-      oa::kingdoms::core::unit
-      oa::kingdoms::core::game
-      oa::kingdoms::core::combat
-      oa::kingdoms::data::defs_movement
-      oa-test-support
-      oa-options)
-  target_compile_features(oa-kingdoms-sim-orders-27-test PRIVATE cxx_std_20)
+    PRIVATE oa-kingdoms-sim-orders oa::kingdoms::data::defs_movement oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-seat-grids
     COMMAND oa-kingdoms-sim-orders-27-test)
 endif()

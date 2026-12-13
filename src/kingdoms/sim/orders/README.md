@@ -5,11 +5,11 @@ namespace `oa::kingdoms::sim::orders`.
 
 The library is the orders a Kingdoms unit is given. Twenty-three units, one
 source each. Units 04 to 08 hold the computer players' squads and build
-planning. 5 routines are named and have no body yet. VTOL patrol is declared. Air strike and air-to-ground orders have bodies. Reclaim, resurrect, mine standby, a special attack, and a pickup seek have bodies. The ground orders are declared. The builder-squad
+planning. 6 routines are named and have no body yet. VTOL patrol is declared. Air strike and air-to-ground orders have bodies. Reclaim, resurrect, mine standby, a special attack, and a pickup seek have bodies. The ground orders are declared. The builder-squad
 routines and the VTOL formation orders and the landing orders are declared. Unit 26 holds the
 piece queue, the step, and self-destruct, and those routines are declared.
 The squad-slot tallies are declared and implemented. Issuing a building and
-seeking a site are declared. Choosing the order script for a command has a body. Unit 27 holds the seat sight grids, the goal free list, footprint grades, the chain mark, and order sounds, and those routines are declared. Issuing a build or a move, the drag that picks its units, and the activity bits an order sets are declared and implemented.
+seeking a site are declared. Choosing the order script for a command has a body. Unit 27 holds the seat sight grids, footprint grades, the chain mark, and order sounds. Releasing the seat sight grids, the footprint grade, the chain mark and the order sound have bodies; preparing them is declared and not implemented. Issuing a build or a move, the drag that picks its units, and the activity bits an order sets are declared and implemented.
 Build, mobile build, feature construction, and repair are declared and implemented.
 Nearby-unit gathering, the build drawn from a seat picture, and the cell class have bodies.
 Reading an order line, looking up a mission type, and checking a lift, an unfinished build, and a load are declared.
@@ -20,7 +20,6 @@ squads and the VTOL formation orders and the landing orders are declared. The or
 These are already done elsewhere, so they are not declared here:
 
 - The flag lobby join reads is a platform setting, not an order.
-- A goal is a plain struct. The store of its base table is not declared.
 - Aiming, range, and shots belong to combat.
 - Visiting an area belongs to the map. Stepping a point and a heading belong
   to movement. A feature under a point belongs to features.
@@ -36,6 +35,6 @@ call them yet, so they are not declared here:
 - The height a footprint test leaves is what `Match::building_site` returns
   for the other game. Reading that test's result belongs with the map.
 
-`kingdoms-sim-orders` prints the 5 names and checks that calling
+`kingdoms-sim-orders` prints the 6 names and checks that calling
 `not_implemented` ends the program and names the routine. Each unit test
 prints that unit's names.
