@@ -981,6 +981,45 @@ void an_input_file_it_cannot_follow_is_named() {
     );
 }
 
+// The cursor is drawn with its origin at the pointer, column then row: a
+// one-pixel red cursor rests at 0,0, and a pointer moved to 7,2 marks that
+// pixel and leaves 2,7 and 0,0 as the picture has them.
+void the_cursor_is_drawn_at_the_pointer() {
+    using oa::kingdoms::app::stand_in::GafFrame;
+    const PictureFolder stand_in;
+    const auto cursors =
+        oa::kingdoms::app::stand_in::gaf_file("cursornormal", {GafFrame{1, 1, 0, 0, 4, {5}}});
+    write_bytes(
+        stand_in.path() / "anims" / "cursors.gaf",
+        std::string_view(reinterpret_cast<const char*>(cursors.data()), cursors.size())
+    );
+    const auto colours =
+        oa::kingdoms::app::stand_in::palette_picture({{4, 0, 248, 0}, {5, 248, 0, 0}});
+    write_bytes(
+        stand_in.path() / "anims" / "cursors.pcx",
+        std::string_view(reinterpret_cast<const char*>(colours.data()), colours.size())
+    );
+    std::string out;
+    std::string err;
+    const std::filesystem::path rest = stand_in.path() / "rest.ppm";
+    OA_CHECK(run_picture(stand_in.path(), true, 1, rest, out, err) == 0);
+    const std::filesystem::path input = stand_in.path() / "pointer.json";
+    write_bytes(
+        input, R"({"steps": [{"frame": 1, "events": [{"kind": "pointer_move", "x": 7, "y": 2}]}]})"
+    );
+    const std::filesystem::path pointed = stand_in.path() / "pointed.ppm";
+    OA_CHECK(run_input(stand_in.path(), true, 1, pointed, input, out, err) == 0);
+    OA_CHECK(err.empty());
+    const std::string at_rest = read_all(rest);
+    const std::string moved = read_all(pointed);
+    const std::array<int, 3> red{255, 0, 0};
+    OA_CHECK(snapshot_pixel(at_rest, 0, 0) == red);
+    OA_CHECK(snapshot_pixel(at_rest, 7, 2) != red);
+    OA_CHECK(snapshot_pixel(moved, 7, 2) == red);
+    OA_CHECK(snapshot_pixel(moved, 2, 7) == snapshot_pixel(at_rest, 2, 7));
+    OA_CHECK(snapshot_pixel(moved, 0, 0) != red);
+}
+
 int main() {
     std::string out;
     std::string err;
@@ -1117,6 +1156,7 @@ int main() {
     a_control_that_cannot_be_drawn_is_named();
     the_input_file_drives_the_menu();
     an_input_file_it_cannot_follow_is_named();
+    the_cursor_is_drawn_at_the_pointer();
 #ifdef OA_KINGDOMS_TEST_WINDOW
     the_window_shows_the_frame();
     a_close_request_ends_the_events();
