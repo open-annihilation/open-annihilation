@@ -540,6 +540,7 @@ struct ValueCase {
 const std::vector<ValueCase>& value_cases() {
     static const std::vector<ValueCase> cases{
         {"--game-dir", "ta", {}},
+        {"--game", "totala", {}},
         {"--content", "totala", {}},
         {"--archive", "totala1.hpi", {}},
         {"--mod", "mods/x/oamod.yaml", {}},
@@ -741,6 +742,24 @@ void options_by_name() {
             rejection({"--hardware-acceleration", "--no-hardware-acceleration"}, greedy) ==
                 "--hardware-acceleration and --no-hardware-acceleration cannot be used together",
         "the other options are the engine's"
+    );
+    expect(parse({}).game.empty(), "no --game leaves the game unnamed");
+    expect(parse({"--game", "totala"}).game == "totala", "--game totala names this game");
+    expect(
+        parse({"--game", "another"}).game == "another",
+        "--game keeps any word for main() to check against the games the build holds"
+    );
+    expect(rejection({"--game"}) == "--game requires a value", "--game needs a word");
+    expect(parse({}).command_words.empty(), "no options give no command words");
+    expect(
+        parse({"--game", "another", "--game-dir", "ta", "--skip-intro", "--mute"}).command_words ==
+            std::vector<std::string>{"--game", "--game-dir", "--skip-intro", "--mute"},
+        "the command words are the options given, in order, without their values"
+    );
+    expect(
+        parse({"--seed", "7", "--match-ticks", "300", "--headless-check"}).command_words ==
+            std::vector<std::string>{"--seed", "--match-ticks", "--headless-check"},
+        "a match's options are command words too"
     );
     expect(offered == 0, "an extension is offered none of the engine's options");
     expect(

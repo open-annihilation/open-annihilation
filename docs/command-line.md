@@ -152,7 +152,8 @@ the console it was started from.
 
 | Option | What it does |
 |---|---|
-| `--game-dir PATH` | Plays the Total Annihilation folder at `PATH` for this run, as it stands, without remembering it. It cannot be given with `--choose-game-dir`. |
+| `--game-dir PATH` | Plays the Total Annihilation folder at `PATH` for this run, as it stands, without remembering it. It cannot be given with `--choose-game-dir`. With `--game kingdoms`, `PATH` is the Kingdoms folder instead. |
+| `--game totala` or `--game kingdoms` | Plays Total Annihilation or Kingdoms for this run. With no `--game`, Total Annihilation starts. Kingdoms reads `OA_KINGDOMS_GAME_DIR` when `--game-dir` is not given. The intro is not played. The start reaches the main menu, prints how many archives it mounted and the menu's controls, and says what it cannot do yet. Kingdoms takes only `--game-dir`, `--skip-intro`, `--mute` and `--preferences-file` besides `--game`: any other option ends the program with a message naming it and exit status 2. |
 | `--choose-game-dir` | Asks for the Total Annihilation folder even when one is remembered, and remembers the answer. A run nobody watches cannot ask, and refuses it. |
 | `--content GAME[:EXPANSION,...]` | The base game and expansions this run plays, by their ids, such as `totala:core-contingency,battle-tactics`, in place of the Library's choice, for this run only ([game content](game-content.md)). |
 | `--archive PATH` | Reads this archive in place of the archives the game folder holds; give it once for each archive. A relative path is read from the game folder. |

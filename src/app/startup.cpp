@@ -2031,6 +2031,11 @@ take_recording_option(std::string_view argument, ArgumentCursor& cursor, Options
 /// @return true when the option is one of these
 [[nodiscard]] bool
 take_engine_option(std::string_view argument, ArgumentCursor& cursor, Options& options) {
+    if (argument == "--game") {
+        // main() checks the word against the games this build holds.
+        options.game = std::string(option_value(cursor));
+        return true;
+    }
     if (argument == "--core-prime-api") {
         options.core_prime_api = std::string(option_value(cursor));
         return true;
@@ -2179,6 +2184,7 @@ void write_startup_line(std::string_view text) {
     };
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument(argv[index]);
+        result.command_words.emplace_back(argument);
         ArgumentCursor cursor{argc, argv, &index, argument};
         // The engine's options come before an extension's. Each is matched
         // by its whole name, so no two of them can take the same argument.
@@ -2208,7 +2214,8 @@ void write_startup_line(std::string_view text) {
             // -h with nothing after it is the help flag; with a word after
             // it, it is the game's "-h NAME".
             std::ostringstream usage;
-            usage << "usage: open-annihilation [--version] [--game-dir PATH | --choose-game-dir] "
+            usage << "usage: open-annihilation [--version] [--game GAME] "
+                     "[--game-dir PATH | --choose-game-dir] "
                      "[--archive PATH]... "
                      "[--mod FILE] [--mod-dir PATH | --base-game] "
                      "[--mutator PATH|ID[:OPTION=VALUE,...]] [--no-mutators] "

@@ -138,9 +138,10 @@ target_include_directories(oa-app-shell-frame PUBLIC include)
 target_compile_features(oa-app-shell-frame PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-frame PUBLIC oa-base-game-loop PRIVATE oa-options)
 
-# One game in the process: the hooks a game fills, and the session that
-# starts it, drives its frames and shuts it down.
-add_library(oa-app-shell-game src/game_session.cpp)
+# One game in the process: the hooks a game fills, the session that starts
+# it, drives its frames and shuts it down, and the table of the games the
+# build can start (src/app/games writes the table).
+add_library(oa-app-shell-game src/game_session.cpp src/game_starts.cpp)
 add_library(oa::app::shell_game ALIAS oa-app-shell-game)
 target_include_directories(oa-app-shell-game PUBLIC include)
 target_compile_features(oa-app-shell-game PUBLIC cxx_std_20)
@@ -393,6 +394,11 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-shell-game-session-test PRIVATE oa-app-shell-game
     oa-test-support oa-options)
   add_test(NAME app-game-session COMMAND oa-app-shell-game-session-test)
+
+  add_executable(oa-app-shell-game-starts-test tests/game_starts_test.cpp)
+  target_link_libraries(oa-app-shell-game-starts-test PRIVATE oa-app-shell-game
+    oa-test-support oa-options)
+  add_test(NAME app-game-starts COMMAND oa-app-shell-game-starts-test)
 
   # The picker draws in the neutral set, starting each game selects its set,
   # a Total Annihilation start draws the accent it has drawn, and a touch HUD

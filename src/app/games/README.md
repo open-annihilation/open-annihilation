@@ -1,0 +1,14 @@
+# app/games
+
+The table of the games `open-annihilation` can start. Each game's app
+module registers its start with `oa_add_game_start`
+([cmake/OaGameStarts.cmake](../../../cmake/OaGameStarts.cmake)): its id, the
+words `--game` takes for it, and the function that starts it. This module
+writes `oa::app::registered_game_starts()` from those registrations and links
+the library that holds each start. The program asks the table, through
+[game_starts.hpp](../shell/include/oa/app/shell/game_starts.hpp), for the game
+that `--game` names.
+
+It is the one module that names every game. Its tier in
+[tiers.txt](../../../tools/layout/tiers.txt) is `composition`: it may link
+any game's module, and no library may link it. Only the program does.

@@ -13,6 +13,9 @@
 # A module under src/kingdoms or src/boneyards/kingdoms is kingdoms, and a
 # module under src/totala is totala. A module outside those trees is not
 # kingdoms. totala stays valid there until those modules move.
+# composition is the one module that names every game: the table of the
+# games the program can start. It may link any game's module, and no library
+# may link it; only the program does.
 
 src/app totala
 src/app/automation shared
@@ -21,6 +24,7 @@ src/app/benchmark-suite shared
 src/app/card shared
 src/app/command-line totala
 src/app/content shared
+src/app/games composition
 src/app/mcp shared
 src/app/netgame totala
 src/app/package-install shared

@@ -24,7 +24,9 @@ Every module is tagged in [tiers.txt](tiers.txt). A row may name one
 module or a directory that holds several, and the most specific row wins.
 A shared module's own
 sources and libraries may not include or link a `totala` module. A test
-may. A use the tree already has is a `tier_exceptions` entry in
+may. The one `composition` module, [src/app/games](../../src/app/games),
+holds the table of the games the program can start: it may link every
+game's module, and only the program links it. A use the tree already has is a `tier_exceptions` entry in
 [tools/layout-baseline.json](../layout-baseline.json), and that list may
 only shrink. The pass keeps the list when it rewrites the baseline.
 

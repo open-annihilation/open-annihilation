@@ -60,6 +60,11 @@ include("${CMAKE_CURRENT_LIST_DIR}/cmake/OaGameData.cmake")
 # register Kingdoms game-data tests and native checks
 # (cmake/OaKingdomsGameData.cmake).
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/OaKingdomsGameData.cmake")
+# oa_add_game_start, which registers a game oa-game can start, and Total
+# Annihilation's own start: the game the program plays when --game names no
+# other (cmake/OaGameStarts.cmake).
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/OaGameStarts.cmake")
+oa_add_game_start(totala)
 # OA_DEMO_INSTALLER, the installer of the Total Annihilation demo (1997) the
 # demo installer tests read (cmake/OaDemoInstaller.cmake).
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/OaDemoInstaller.cmake")
@@ -6772,6 +6777,27 @@ add_subdirectory(src/kingdoms/ui/text)
 add_subdirectory(src/kingdoms/ui/touch)
 add_subdirectory(src/kingdoms/ui/unclassified)
 add_subdirectory(src/kingdoms/unclassified/no-area)
+# The table of the games oa-game can start, written from the starts the games
+# above registered (cmake/OaGameStarts.cmake). It comes after the module of
+# every game's start, and only the program links it.
+add_subdirectory(src/app/games)
+if(TARGET oa-game)
+  target_link_libraries(oa-game PRIVATE oa-app-games)
+  # A word --game does not take ends the program, which names the games the
+  # table holds.
+  if(BUILD_TESTING)
+    get_property(oa_game_start_ids GLOBAL PROPERTY OA_GAME_STARTS)
+    list(POP_BACK oa_game_start_ids oa_game_start_last)
+    list(JOIN oa_game_start_ids ", " oa_game_start_choices)
+    if(oa_game_start_choices)
+      string(APPEND oa_game_start_choices " or ")
+    endif()
+    string(APPEND oa_game_start_choices "${oa_game_start_last}")
+    add_test(NAME native-game-word-refused COMMAND oa-game --game no-such-game --skip-intro --mute)
+    set_tests_properties(native-game-word-refused PROPERTIES TIMEOUT 120
+      PASS_REGULAR_EXPRESSION "open-annihilation: --game must be ${oa_game_start_choices}\n")
+  endif()
+endif()
 
 # A project that adds this engine with add_subdirectory registers its
 # extension libraries with oa_add_extension afterwards

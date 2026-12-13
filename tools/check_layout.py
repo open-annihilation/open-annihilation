@@ -35,7 +35,8 @@ defined (--targets, written by cmake/OaLayout.cmake), and fails on:
                unless
                tools/layout-baseline.json lists it
   tier         a module no row in tools/layout/tiers.txt covers, a row whose
-               tier is not shared, totala or kingdoms, a row whose tier does
+               tier is not shared, totala, kingdoms or composition, a row
+               whose tier does
                not match the module's tree, a shared module that includes a
                header of a game module or links one of its libraries, or a
                module of one game that includes or links a module of the
@@ -48,7 +49,11 @@ defined (--targets, written by cmake/OaLayout.cmake), and fails on:
                a directory which is not itself a module tags the modules
                under it. The most specific row wins.
                shared serves both games; totala and kingdoms are each game's
-               own records, simulation, screens and wire records. A test
+               own records, simulation, screens and wire records.
+               composition is the module that names every game, the table
+               of the games the program can start: it may link and include
+               any module, and no library may link it or include its
+               headers; only a program does. A test
                source or a test executable may include and link a game
                module; the module's own sources and libraries may not. A use
                the tree already has is a tier_exceptions entry in
@@ -110,10 +115,11 @@ ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "tools" / "layout-baseline.json"
 TIER_MANIFEST = "tools/layout/tiers.txt"
 # Tiers of a module. shared serves both games; totala and kingdoms are each
-# game's own.
-TIERS = frozenset({"shared", "totala", "kingdoms"})
+# game's own; composition names every game, and only a program uses it.
+TIERS = frozenset({"shared", "totala", "kingdoms", "composition"})
 # The tier that may not use a game module, and the tiers of a game module.
 SHARED_TIER = "shared"
+COMPOSITION_TIER = "composition"
 GAME_TIERS = frozenset({"totala", "kingdoms"})
 # The first directory under src/ that names a game's own tree. A module there
 # is src/<game>/<group>/<module>, and its names carry the game.
@@ -1257,17 +1263,20 @@ class Checker:
         src/kingdoms or src/boneyards/kingdoms is kingdoms, and a module under src/totala is totala. A
         module outside those trees is not kingdoms. A shared module's own sources (not its tests) may not
         include a header of a game module, and its libraries may not link one. A module of one game may not
-        include or link a module of the other. An entry of tier_exceptions names a use the tree already has; an
-        entry no source or library still needs must be removed.
+        include or link a module of the other. The composition module may use any module, and no other
+        module's library or own source may use it. An entry of tier_exceptions names a use the tree already
+        has; an entry no source or library still needs must be removed.
         """
         modules = self.source_modules()
         self.tier_modules = modules
         for module in sorted(modules):
             row, tier = covering_row(module, self.tiers, modules)
             if tier is None:
-                self.report("tier", module, f"has no tier; tag it {SHARED_TIER}, totala or kingdoms in {TIER_MANIFEST}")
+                self.report("tier", module, f"has no tier; tag it {SHARED_TIER}, totala, kingdoms or "
+                                             f"{COMPOSITION_TIER} in {TIER_MANIFEST}")
             elif tier not in TIERS:
-                self.report("tier", module, f"has tier {tier}; a tier is {SHARED_TIER}, totala or kingdoms")
+                self.report("tier", module, f"has tier {tier}; a tier is {SHARED_TIER}, totala, kingdoms or "
+                                             f"{COMPOSITION_TIER}")
             else:
                 place = tier_place(module)
                 if place is not None and tier != place:
@@ -1292,6 +1301,10 @@ class Checker:
         modules = getattr(self, "tier_modules", None)
         source_tier = tier_for(source, self.tiers, modules)
         target_tier = tier_for(target, self.tiers, modules)
+        if source_tier == COMPOSITION_TIER:
+            return None
+        if target_tier == COMPOSITION_TIER:
+            return "only a program uses the composition module"
         if source_tier == SHARED_TIER and target_tier in GAME_TIERS:
             return "a shared module uses no game module"
         if source_tier in GAME_TIERS and target_tier in GAME_TIERS and source_tier != target_tier:
@@ -1654,6 +1667,14 @@ SELF_TEST_FILES = {
         "add_library(oa-boneyards-kingdoms-mislabeled src/x.cpp)\n"
         "add_library(oa::boneyards::kingdoms_mislabeled ALIAS oa-boneyards-kingdoms-mislabeled)\n",
     "src/boneyards/kingdoms/mislabeled/src/x.cpp": "\n",
+    "src/app/games/CMakeLists.txt":
+        "add_library(oa-app-games src/table.cpp)\n"
+        "add_library(oa::app::games ALIAS oa-app-games)\n",
+    "src/app/games/src/table.cpp": '#include "oa/kingdoms/core/game.hpp"\n#include "oa/core/types.h"\n',
+    "src/app/borrower/CMakeLists.txt":
+        "add_library(oa-app-borrower src/borrower.cpp)\n"
+        "add_library(oa::app::borrower ALIAS oa-app-borrower)\n",
+    "src/app/borrower/src/borrower.cpp": "\n",
     "tools/layout/tiers.txt":
         "src/core totala\n"
         "src/base/game-math shared\n"
@@ -1669,7 +1690,9 @@ SELF_TEST_FILES = {
         "src/kingdoms/sim/x kingdoms\n"
         "src/kingdoms/sim/mislabeled totala\n"
         "src/totala/sim/mislabeled shared\n"
-        "src/base/mislabeled kingdoms\n",
+        "src/base/mislabeled kingdoms\n"
+        "src/app/games composition\n"
+        "src/app/borrower shared\n",
 }
 
 # (rule, where) of each finding the self-test tree must give.
@@ -1734,6 +1757,7 @@ SELF_TEST_EXPECTED = [
     ("tier", "oa-boneyards-kingdoms-borrow"),  # a Kingdoms online module links a Total Annihilation module
     ("tier", "src/boneyards/kingdoms/borrow/src/borrow.cpp:1"),  # and includes its record header
     ("tier", "src/boneyards/kingdoms/mislabeled"),  # a module under src/boneyards/kingdoms tagged totala
+    ("tier", "oa-app-borrower"),  # a library links the composition module, which links both games quietly
 ]
 
 # Link entries, and the graphics libraries graphics_names must find in each.
@@ -1821,6 +1845,9 @@ def self_test_targets(root):
         target("oa-boneyards-kingdoms-borrow", "STATIC_LIBRARY", "src/boneyards/kingdoms/borrow",
                "src/borrow.cpp", links="oa-core-types"),
         target("oa-options", "INTERFACE_LIBRARY", "."),
+        target("oa-app-games", "STATIC_LIBRARY", "src/app/games", "src/table.cpp",
+               links="oa-kingdoms-core-game;oa-core-types"),
+        target("oa-app-borrower", "STATIC_LIBRARY", "src/app/borrower", "src/borrower.cpp", links="oa-app-games"),
         target("recorder", "STATIC_LIBRARY", "tests/extension", "b.cpp"),
         "ALIAS\toa::sim::unit\toa-sim-unit",
     ]) + "\n"

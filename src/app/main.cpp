@@ -22,6 +22,7 @@
 #include "oa/app/full_screen.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
+#include "oa/app/shell/game_starts.hpp"
 #include "oa/app/shell/tone_for_game.hpp"
 #include "oa/app/content_copy.hpp"
 #include "oa/app/long_work.hpp"
@@ -2788,6 +2789,23 @@ int main(int argc, char** argv) {
         allow_piped_launch();
         Options parsed = parse_options(argc, argv, shell);
         parsed.engine_build = OA_ENGINE_BUILD;
+        // --game names a game from the table of the games this build holds.
+        // Another game's start runs here, before this game's log capture and
+        // before an unconfirmed update can restart this game.
+        if (!parsed.game.empty()) {
+            const auto starts = registered_game_starts();
+            const GameStart* chosen = find_game_start(starts, parsed.game);
+            if (chosen == nullptr)
+                throw std::runtime_error("--game must be " + game_start_ids(starts));
+            if (chosen->start != nullptr) {
+                // game_dir holds only what --game-dir named until main()
+                // looks for this game's folder, further on.
+                GameStartFacts facts;
+                facts.folder = parsed.game_dir;
+                facts.command_words = parsed.command_words;
+                return chosen->start(facts);
+            }
+        }
         // The restart after an update may name the player's own preferences
         // file; that start is the player's own, from the guard below on.
         forget_own_preferences_file(parsed);

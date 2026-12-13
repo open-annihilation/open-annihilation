@@ -1,0 +1,67 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The games this build can start, and what a start is told. Each game's app
+// module registers its start with oa_add_game_start (cmake/OaGameStarts.cmake);
+// the build writes the table from the games it holds, and the program asks
+// it for the game that --game names.
+#pragma once
+
+#include <filesystem>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace oa::app {
+
+/// What the command line tells a game's start.
+struct GameStartFacts {
+    /// The game folder `--game-dir` named, or empty when it was not given.
+    std::filesystem::path folder{};
+    /// Every option and switch the command line gave, in order, without the
+    /// values the options took. A start refuses the ones it cannot honour.
+    std::span<const std::string> command_words{};
+};
+
+/// One game the build can start.
+struct GameStart {
+    /// The game's id, the first word `--game` takes for it, such as "totala".
+    std::string_view id{};
+    /// Every word `--game` takes for this game, the id first.
+    std::span<const std::string_view> words{};
+    /// Starts the game and returns the program's exit status. Null for the
+    /// game the program starts itself when no other game is named.
+    int (*start)(const GameStartFacts& facts){};
+};
+
+/// The games this build holds, in the order they were registered.
+///
+/// The build writes the definition from the games it registers.
+///
+/// @return the table, valid for the process
+[[nodiscard]] std::span<const GameStart> registered_game_starts() noexcept;
+
+/// Finds the game one of whose words is `word`.
+///
+/// @param starts the games to search
+/// @param word the word `--game` was given
+/// @return the game, or null when no game takes that word
+[[nodiscard]] const GameStart*
+find_game_start(std::span<const GameStart> starts, std::string_view word) noexcept;
+
+/// Lists the games' ids for a message: "a", "a or b", "a, b or c".
+///
+/// @param starts the games
+/// @return the ids, in table order
+[[nodiscard]] std::string game_start_ids(std::span<const GameStart> starts);
+
+/// Finds the first command word that is not in `honoured`.
+///
+/// @param command_words the options and switches the command line gave
+/// @param honoured the options a start can honour
+/// @return that word, or empty when every word is honoured
+[[nodiscard]] std::string_view first_refused_word(
+    std::span<const std::string> command_words, std::span<const std::string_view> honoured
+) noexcept;
+
+} // namespace oa::app

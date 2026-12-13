@@ -313,6 +313,14 @@ struct Options {
     std::string engine_build{};
     // Empty until main() resolves it when --game-dir is not passed.
     fs::path game_dir;
+    /// The word `--game` was given, empty when it was not. main() asks the
+    /// table of game starts for it; empty plays this game. The choice is not
+    /// remembered.
+    std::string game{};
+    /// Every option and switch the command line gave, in order, without the
+    /// values the options took. Another game's start refuses the ones it
+    /// cannot honour.
+    std::vector<std::string> command_words{};
     // True when the command line named --game-dir, set before
     // find_game_directory fills game_dir. That folder is played as it
     // stands: the content check still runs, and its notice stays closed.
