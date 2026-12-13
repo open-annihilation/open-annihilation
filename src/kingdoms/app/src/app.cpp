@@ -29,6 +29,7 @@
 #include "oa/kingdoms/ui/shell.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/preferences/identity.hpp"
+#include "oa/platform/system.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -504,8 +505,8 @@ int started(const Launch& launch) {
         }
     }
     if (runtime.folder.empty()) {
-        if (const char* named = std::getenv("OA_KINGDOMS_GAME_DIR"))
-            runtime.folder = named;
+        if (const auto named = oa::platform::environment_value("OA_KINGDOMS_GAME_DIR"))
+            runtime.folder = *named;
     }
     if (runtime.folder.empty())
         runtime.problem =

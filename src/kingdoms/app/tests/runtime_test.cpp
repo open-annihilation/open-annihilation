@@ -17,6 +17,7 @@
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/platform/system.hpp"
 
 #ifdef OA_KINGDOMS_TEST_WINDOW
 #include "window.hpp"
@@ -44,20 +45,31 @@
 
 namespace {
 
+/// Sets or clears an environment variable of the process.
+///
+/// @param name the variable
+/// @param value its value; null clears it
+void set_environment(const char* name, const char* value) {
+#ifdef _WIN32
+    (void)_putenv_s(name, value != nullptr ? value : "");
+#else
+    if (value != nullptr)
+        (void)::setenv(name, value, 1);
+    else
+        (void)::unsetenv(name);
+#endif
+}
+
 class SavedVariable {
   public:
 
     explicit SavedVariable(const char* name) : name_(name) {
-        if (const char* old = std::getenv(name))
-            old_ = old;
-        ::unsetenv(name);
+        old_ = oa::platform::environment_value(name);
+        set_environment(name, nullptr);
     }
 
     ~SavedVariable() {
-        if (old_)
-            ::setenv(name_.c_str(), old_->c_str(), 1);
-        else
-            ::unsetenv(name_.c_str());
+        set_environment(name_.c_str(), old_ ? old_->c_str() : nullptr);
     }
 
     SavedVariable(const SavedVariable&) = delete;
