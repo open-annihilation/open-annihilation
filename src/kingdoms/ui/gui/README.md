@@ -10,7 +10,7 @@ services. A missing operation stops the program when used. `kingdoms-ui-gui-widg
 packed records, drawing order, lock lifetime and scroll boundaries with stand-in services, against
 cases recorded from the original program.
 
-152 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+150 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -20,7 +20,7 @@ Each source registers its names. Routines that are not named yet are absent from
 | Window, SingleEdit, PageControl, SButton. | `button_edit.hpp` | `src/button_edit.cpp` | 14 |
 | Moving text, help popup, consoles, pane control. | `chat_popup.hpp` | `src/gui-runtime-04.cpp` | 0 |
 | CheckBox. | `check_box.hpp` | `src/check_box.cpp` | 5 |
-| Named helpers. | `child_visibility.hpp` | `src/child_visibility.cpp` | 2 |
+| Show and hide children. | `child_visibility.hpp` | `src/child_visibility.cpp` | 0 |
 | Named helpers. | `controls.hpp` | `src/controls.cpp` | 1 |
 | Button, RadioButton. | `desktop_buttons.hpp` | `src/desktop_buttons.cpp` | 6 |
 | Named helpers. | `dialog.hpp` | `src/dialog.cpp` | 3 |
