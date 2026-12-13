@@ -39,7 +39,7 @@ inline constexpr uint8_t default_slope = 0xff;
 /// @param[out] record class to reset
 template <typename Record>
 void init_defaults(Record* record) noexcept {
-    std::memset(record, 0, sizeof *record);
+    std::memset(static_cast<void*>(record), 0, sizeof *record);
     record->max_slope = default_slope;
     record->max_water_slope = default_slope;
     record->bad_slope = default_slope;

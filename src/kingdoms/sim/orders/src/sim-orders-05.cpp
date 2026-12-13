@@ -890,7 +890,7 @@ uint8_t sim_gather_build_candidates(
     }
     need(hooks.squad.assign_squad, "assign_squad")(hooks.squad.context, *unit, slot);
     BuilderSquad& destination = builder_at(group_of(self), slot);
-    sim_claim_alt_build_site(destination, sites.alternate, best_index);
+    (void)sim_claim_alt_build_site(destination, sites.alternate, best_index);
     return 1;
 }
 

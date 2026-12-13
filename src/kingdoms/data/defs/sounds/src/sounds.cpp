@@ -35,7 +35,7 @@ T* grow_by_one(T* items, int32_t count) {
     if (grown == nullptr)
         return nullptr;
     T* typed = static_cast<T*>(grown);
-    std::memset(&typed[count], 0, sizeof(T));
+    std::memset(static_cast<void*>(&typed[count]), 0, sizeof(T));
     return typed;
 }
 
@@ -167,7 +167,7 @@ void reset(SoundClassTable* table) noexcept {
 void reset(SoundNameTable* names) noexcept {
     if (names == nullptr)
         return;
-    std::memset(names, 0, sizeof(*names));
+    std::memset(static_cast<void*>(names), 0, sizeof(*names));
 }
 
 uint32_t sound_names_take(SoundNameTable* names, const char* text) noexcept {

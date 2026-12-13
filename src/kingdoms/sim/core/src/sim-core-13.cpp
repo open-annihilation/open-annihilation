@@ -348,7 +348,7 @@ void sim_apply_full_unit_state(
     if (carrier != 0) {
         uintptr_t found = 0;
         if (link.other != 0)
-            carrier_alive(game, link.other, found);
+            (void)carrier_alive(game, link.other, found);
         if (found != current->carrier || current->attach_piece != link.piece) {
             require_hook(hooks.reparent, "reparent")(hooks.context, &link, reparent_flag);
         }

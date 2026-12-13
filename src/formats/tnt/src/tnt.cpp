@@ -79,8 +79,13 @@ read_legacy_tile_attr(std::span<const uint8_t> bytes, std::size_t at) noexcept {
 }
 
 [[nodiscard]] bool read_grid(
-    std::span<const uint8_t> bytes, std::size_t at, std::size_t count, std::size_t stride,
-    ErrorCode& code, std::size_t& where, std::string& message
+    std::span<const uint8_t> bytes,
+    std::size_t at,
+    std::size_t count,
+    std::size_t stride,
+    ErrorCode& code,
+    std::size_t& where,
+    std::string& message
 ) {
     if (count == 0)
         return true;
@@ -218,8 +223,8 @@ read_legacy_tile_attr(std::span<const uint8_t> bytes, std::size_t at) noexcept {
         );
     }
 
-    const auto load_picture =
-        [&](uint32_t offset, std::optional<Minimap>& out) -> std::optional<ParseResult> {
+    const auto load_picture = [&](uint32_t offset,
+                                  std::optional<Minimap>& out) -> std::optional<ParseResult> {
         if (offset == 0)
             return std::nullopt;
         const auto at = static_cast<std::size_t>(offset);
@@ -231,8 +236,7 @@ read_legacy_tile_attr(std::span<const uint8_t> bytes, std::size_t at) noexcept {
         Minimap picture;
         picture.width = load_le32(bytes.data() + at);
         picture.height = load_le32(bytes.data() + at + sizeof(uint32_t));
-        if (picture.width > limit::minimap_dimension ||
-            picture.height > limit::minimap_dimension) {
+        if (picture.width > limit::minimap_dimension || picture.height > limit::minimap_dimension) {
             return failure(ErrorCode::dimension_limit, at, "TNT picture dimensions exceed limit");
         }
         std::size_t pixels = 0;
@@ -244,8 +248,7 @@ read_legacy_tile_attr(std::span<const uint8_t> bytes, std::size_t at) noexcept {
         }
         picture.palette_indices.assign(
             bytes.begin() + static_cast<std::ptrdiff_t>(at + layout::minimap_header_bytes),
-            bytes.begin() +
-                static_cast<std::ptrdiff_t>(at + layout::minimap_header_bytes + pixels)
+            bytes.begin() + static_cast<std::ptrdiff_t>(at + layout::minimap_header_bytes + pixels)
         );
         out = std::move(picture);
         return std::nullopt;
@@ -644,14 +647,16 @@ std::string describe_kingdoms(
     out << "TNT File: " << path << '\n';
     out << "File Size: " << file_bytes << " bytes\n\n";
     out << "Header (TA: Kingdoms variant):\n";
+    // Every line below is far shorter than the buffer: numbers, and a
+    // feature name of at most 128 bytes.
     const auto append_formatted = [&out](const char* format, auto... args) {
-        const int needed = std::snprintf(nullptr, 0, format, args...);
-        if (needed < 0)
+        char line[512];
+        const int written = std::snprintf(line, sizeof line, format, args...);
+        if (written < 0)
             return;
-        std::string line(static_cast<std::size_t>(needed) + 1, '\0');
-        std::snprintf(line.data(), line.size(), format, args...);
-        line.resize(static_cast<std::size_t>(needed));
-        out << line;
+        out.write(
+            line, std::min<std::streamsize>(written, static_cast<std::streamsize>(sizeof line - 1))
+        );
     };
     append_formatted(
         "  IDVersion:   0x%X (%s)\n",
@@ -680,6 +685,7 @@ std::string describe_kingdoms(
             int index = 0;
             int count = 0;
         };
+
         std::vector<Row> ranked;
         for (std::size_t index = 0; index < counts.size(); ++index) {
             if (counts[index] > 0)

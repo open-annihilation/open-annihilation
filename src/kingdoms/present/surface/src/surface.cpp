@@ -5,6 +5,8 @@
 
 #include "oa/kingdoms/present/surface.hpp"
 
+#include <cstddef>
+
 namespace oa::kingdoms::present::surface {
 namespace {
 
@@ -24,7 +26,7 @@ Frame::Frame(int32_t width, int32_t height, int32_t stride)
     : width_(width), height_(height), stride_(stride), clip_right_(width), clip_bottom_(height) {
     const int64_t count = int64_t(stride) * int64_t(height);
     if (count > 0) {
-        pixels_.assign(static_cast<size_t>(count), 0);
+        pixels_.assign(static_cast<std::size_t>(count), 0);
     }
 }
 
@@ -46,7 +48,7 @@ void Frame::fill(uint32_t colour) {
         painted = pixel_count() & ~int32_t{3};
     }
     for (int32_t i = 0; i < painted; ++i) {
-        pixels_[static_cast<size_t>(i)] = pixel;
+        pixels_[static_cast<std::size_t>(i)] = pixel;
     }
 }
 

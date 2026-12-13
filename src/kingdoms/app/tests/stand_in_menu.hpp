@@ -8,6 +8,8 @@
 
 #include "oa/formats/hpi.hpp"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -80,10 +82,18 @@ inline std::vector<uint8_t> archive() {
     put_u32(bytes, 16, name_at);
     put_u32(bytes, 20, static_cast<uint32_t>(names.size()));
     put_u32(bytes, 24, oa::formats::hpi::HeaderSizeV2);
-    bytes.insert(bytes.end(), menu.begin(), menu.end());
-    bytes.insert(bytes.end(), directory.begin(), directory.end());
-    bytes.insert(bytes.end(), names.begin(), names.end());
-    bytes.insert(bytes.end(), oa::formats::hpi::Trailer.begin(), oa::formats::hpi::Trailer.end());
+    // Each part is copied into room made for it first: inserting a string's
+    // characters into the grown vector trips a false array-bounds warning
+    // in an older standard library.
+    const auto append = [&bytes](const auto& part) {
+        const std::size_t at = bytes.size();
+        bytes.resize(at + part.size());
+        std::copy(part.begin(), part.end(), bytes.begin() + static_cast<std::ptrdiff_t>(at));
+    };
+    append(menu);
+    append(directory);
+    append(names);
+    append(oa::formats::hpi::Trailer);
     return bytes;
 }
 

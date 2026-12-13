@@ -198,36 +198,36 @@ uint32_t pack_cell(int16_t x, int16_t z) {
 void check_circle() {
     Rig rig;
     CircleGoal goal{};
-    path_init_circle_goal(goal, &rig.navigator, 0, 0, 0);
+    (void)path_init_circle_goal(goal, &rig.navigator, 0, 0, 0);
     OA_CHECK(goal.cell.x == 0);
     OA_CHECK(goal.cell.z == 0);
     OA_CHECK(goal.radius == 0);
     OA_CHECK(goal.radius_squared == 0);
 
-    path_init_circle_goal(goal, &rig.navigator, 0x100000, 0, 16);
+    (void)path_init_circle_goal(goal, &rig.navigator, 0x100000, 0, 16);
     OA_CHECK(goal.cell.x == 1);
     OA_CHECK(goal.cell.z == 0);
     OA_CHECK(goal.radius_squared == 1);
 
-    path_init_circle_goal(goal, &rig.navigator, 0, 0, 20);
+    (void)path_init_circle_goal(goal, &rig.navigator, 0, 0, 20);
     OA_CHECK(goal.radius_squared == 2);
-    path_init_circle_goal(goal, &rig.navigator, 0x7ffff, 0, 31);
+    (void)path_init_circle_goal(goal, &rig.navigator, 0x7ffff, 0, 31);
     OA_CHECK(goal.cell.x == 0);
     OA_CHECK(goal.radius_squared == 4);
-    path_init_circle_goal(goal, &rig.navigator, 0x80000, 0, -20);
+    (void)path_init_circle_goal(goal, &rig.navigator, 0x80000, 0, -20);
     OA_CHECK(goal.cell.x == 1);
     OA_CHECK(goal.radius_squared == 2);
-    path_init_circle_goal(goal, &rig.navigator, 0, 0, -4);
+    (void)path_init_circle_goal(goal, &rig.navigator, 0, 0, -4);
     OA_CHECK(goal.radius_squared == 0);
-    path_init_circle_goal(goal, &rig.navigator, 0, 0, 29990);
+    (void)path_init_circle_goal(goal, &rig.navigator, 0, 0, 29990);
     OA_CHECK(goal.radius_squared == 3513282);
     rig.unit.footprint_x = 2;
-    path_init_circle_goal(goal, &rig.navigator, 0, 0, 0);
+    (void)path_init_circle_goal(goal, &rig.navigator, 0, 0, 0);
     OA_CHECK(goal.cell.x == -1);
     rig.unit.footprint_x = 0;
-    path_init_circle_goal(goal, &rig.navigator, 0, 0, 30001);
+    (void)path_init_circle_goal(goal, &rig.navigator, 0, 0, 30001);
     OA_CHECK(goal.radius_squared == 3515625);
-    path_init_circle_goal(goal, &rig.navigator, 0, 0, 65536);
+    (void)path_init_circle_goal(goal, &rig.navigator, 0, 0, 65536);
     OA_CHECK(goal.radius_squared == 16777216);
 
     goal.cell = {0, 0};
@@ -287,7 +287,7 @@ void check_circle() {
     loaded.cell = {7, 8};
     loaded.radius = 3;
     loaded.radius_squared = 4;
-    path_load_circle_goal(loaded, &rig.navigator, nullptr, &log, hooks);
+    (void)path_load_circle_goal(loaded, &rig.navigator, nullptr, &log, hooks);
     OA_CHECK(loaded.cell.x == 7);
     OA_CHECK(loaded.radius == 3);
     OA_CHECK(loaded.radius_squared == 4);
@@ -299,7 +299,7 @@ void check_circle() {
     record.radius_squared = 12;
     log.bytes.resize(sizeof record);
     std::memcpy(log.bytes.data(), &record, sizeof record);
-    path_load_circle_goal(loaded, &rig.navigator, &log, &log, hooks);
+    (void)path_load_circle_goal(loaded, &rig.navigator, &log, &log, hooks);
     OA_CHECK(loaded.cell.x == 9);
     OA_CHECK(loaded.cell.z == 10);
     OA_CHECK(loaded.radius == 11);
@@ -307,7 +307,7 @@ void check_circle() {
 
     log.short_read = true;
     loaded.radius = 3;
-    path_load_circle_goal(loaded, &rig.navigator, &log, &log, hooks);
+    (void)path_load_circle_goal(loaded, &rig.navigator, &log, &log, hooks);
     OA_CHECK(loaded.radius == 3);
 
     log = Log{};
@@ -334,11 +334,11 @@ void check_circle() {
 void check_ring() {
     Rig rig;
     RingGoal goal{};
-    path_init_ring_goal(goal, &rig.navigator, 0, 0, 10, 10);
+    (void)path_init_ring_goal(goal, &rig.navigator, 0, 0, 10, 10);
     OA_CHECK(goal.inner == 10);
     OA_CHECK(goal.outer == 120);
     OA_CHECK(goal.outer_squared == 56);
-    path_init_ring_goal(goal, &rig.navigator, 0, 0, 20, 10);
+    (void)path_init_ring_goal(goal, &rig.navigator, 0, 0, 20, 10);
     OA_CHECK(goal.outer == 20);
     OA_CHECK(goal.outer_squared == 2);
 
@@ -425,7 +425,7 @@ void check_ring() {
     loaded.inner = 1;
     loaded.outer = 2;
     loaded.outer_squared = 3;
-    path_load_ring_goal(loaded, nullptr, &log, &log, hooks);
+    (void)path_load_ring_goal(loaded, nullptr, &log, &log, hooks);
     OA_CHECK(loaded.inner == 1);
     OA_CHECK(log.calls.empty());
     RingGoalRecord record{};
@@ -435,7 +435,7 @@ void check_ring() {
     record.outer_squared = 8;
     log.bytes.resize(sizeof record);
     std::memcpy(log.bytes.data(), &record, sizeof record);
-    path_load_ring_goal(loaded, &rig.navigator, &log, &log, hooks);
+    (void)path_load_ring_goal(loaded, &rig.navigator, &log, &log, hooks);
     OA_CHECK(loaded.cell.x == 4);
     OA_CHECK(loaded.inner == 6);
     OA_CHECK(loaded.outer == 7);
@@ -453,7 +453,7 @@ void check_rect() {
     rig.unit.footprint_x = 1;
     rig.unit.footprint_z = 1;
     RectGoal goal{};
-    path_init_rect_goal(goal, &rig.navigator, pack_cell(2, 3), pack_cell(4, 5));
+    (void)path_init_rect_goal(goal, &rig.navigator, pack_cell(2, 3), pack_cell(4, 5));
     OA_CHECK(goal.left == 1);
     OA_CHECK(goal.bottom == 2);
     OA_CHECK(goal.right == 6);
@@ -527,7 +527,7 @@ void check_rect() {
     GoalHooks hooks = hooks_of(log);
     RectGoal loaded{};
     loaded.left = 9;
-    path_load_rect_goal(loaded, nullptr, &log, &log, hooks);
+    (void)path_load_rect_goal(loaded, nullptr, &log, &log, hooks);
     OA_CHECK(log.calls.size() == 3);
     OA_CHECK(loaded.left == 9);
     RectGoalRecord record{};
@@ -537,7 +537,7 @@ void check_rect() {
     record.top = 4;
     log.bytes.resize(sizeof record);
     std::memcpy(log.bytes.data(), &record, sizeof record);
-    path_load_rect_goal(loaded, nullptr, &log, &log, hooks);
+    (void)path_load_rect_goal(loaded, nullptr, &log, &log, hooks);
     OA_CHECK(loaded.left == 1);
     OA_CHECK(loaded.right == 2);
     OA_CHECK(loaded.bottom == 3);
@@ -566,7 +566,7 @@ void check_airborne() {
     AirborneGoal goal{};
     goal.spare = 7;
     goal.tail = 99;
-    path_init_vtol_goal_at_unit(goal, &rig.navigator, &bound, 0x1234, hooks);
+    (void)path_init_vtol_goal_at_unit(goal, &rig.navigator, &bound, 0x1234, hooks);
     OA_CHECK(goal.flags == 5);
     OA_CHECK(goal.range == 0x1234);
     OA_CHECK(goal.along == 0);
@@ -588,7 +588,7 @@ void check_airborne() {
     NavPoint point{40, 41, 42};
     goal = AirborneGoal{};
     goal.spare = 7;
-    path_init_vtol_goal_at_point(goal, &rig.navigator, point, hooks);
+    (void)path_init_vtol_goal_at_point(goal, &rig.navigator, point, hooks);
     OA_CHECK(goal.flags == 0x20);
     OA_CHECK(goal.range == -1);
     OA_CHECK(goal.x == 40);
@@ -603,7 +603,7 @@ void check_airborne() {
     log = Log{};
     hooks = hooks_of(log);
     goal = AirborneGoal{};
-    path_init_vtol_goal_bound(goal, &rig.navigator, &bound, point, hooks);
+    (void)path_init_vtol_goal_bound(goal, &rig.navigator, &bound, point, hooks);
     OA_CHECK(goal.flags == 0xa3);
     OA_CHECK(goal.range == -1);
     OA_CHECK(goal.x == 40);
@@ -668,7 +668,7 @@ void check_airborne() {
     log.fields = {0x01, 7, 0};
     AirborneGoal read{};
     KingdomsUnit held{};
-    path_read_vtol_goal(read, &held, &log, pool, hooks);
+    (void)path_read_vtol_goal(read, &held, &log, pool, hooks);
     OA_CHECK(read.held == &held);
     OA_CHECK(read.navigator == nullptr);
     OA_CHECK(read.range == 7);
@@ -678,13 +678,13 @@ void check_airborne() {
     log = Log{};
     hooks = hooks_of(log);
     log.fields = {0x01, 8, 1};
-    path_read_vtol_goal(read, &held, &log, pool, hooks);
+    (void)path_read_vtol_goal(read, &held, &log, pool, hooks);
     OA_CHECK(read.link.unit == &pool[1]);
 
     log = Log{};
     hooks = hooks_of(log);
     log.fields = {0x01, 8, 2};
-    path_read_vtol_goal(read, &held, &log, pool, hooks);
+    (void)path_read_vtol_goal(read, &held, &log, pool, hooks);
     OA_CHECK(read.link.unit == nullptr);
 
     log = Log{};
@@ -692,7 +692,7 @@ void check_airborne() {
     log.fields = {0x20, 60, 61, 62};
     read.x = 1;
     read.along = 9;
-    path_read_vtol_goal(read, &held, &log, pool, hooks);
+    (void)path_read_vtol_goal(read, &held, &log, pool, hooks);
     OA_CHECK(read.x == 60);
     OA_CHECK(read.y == 61);
     OA_CHECK(read.z == 62);
@@ -705,14 +705,14 @@ void check_airborne() {
     hooks = hooks_of(log);
     log.fields = {0x00};
     read.x = 77;
-    path_read_vtol_goal(read, &held, &log, pool, hooks);
+    (void)path_read_vtol_goal(read, &held, &log, pool, hooks);
     OA_CHECK(read.x == 77);
 
     log = Log{};
     hooks = hooks_of(log);
     log.fields = {0x01, 4, 9};
     read.held = &held;
-    path_read_vtol_goal_loose(read, &log, hooks);
+    (void)path_read_vtol_goal_loose(read, &log, hooks);
     OA_CHECK(read.range == 4);
     OA_CHECK(read.link.unit == nullptr);
     OA_CHECK(log.rebinds == 0);
@@ -741,7 +741,7 @@ void check_airborne() {
     KingdomsUnit resolved_bound{};
     log.resolved = {&resolved_held, &resolved_bound};
     AirborneGoal loaded{};
-    path_load_vtol_goal(loaded, &rig.navigator, &log, &log, hooks);
+    (void)path_load_vtol_goal(loaded, &rig.navigator, &log, &log, hooks);
     OA_CHECK(log.words.size() == 2);
     OA_CHECK(log.words[0] == 0x33220011u);
     OA_CHECK(log.words[1] == 0x00cd00abu);
@@ -762,7 +762,7 @@ void check_airborne() {
     hooks = hooks_of(log);
     log.short_read = true;
     loaded.flags = 70;
-    path_load_vtol_goal(loaded, &rig.navigator, &log, &log, hooks);
+    (void)path_load_vtol_goal(loaded, &rig.navigator, &log, &log, hooks);
     OA_CHECK(loaded.flags == 70);
     OA_CHECK(log.unlinks == 1);
 
@@ -843,7 +843,7 @@ void call_unset_bind() {
     Rig rig;
     CircleGoal goal{};
     GoalHooks hooks{};
-    path_load_circle_goal(goal, &rig.navigator, end_log, end_log, hooks);
+    (void)path_load_circle_goal(goal, &rig.navigator, end_log, end_log, hooks);
 }
 
 void call_unset_make() {
@@ -851,7 +851,7 @@ void call_unset_make() {
     AirborneGoal goal{};
     NavPoint point{};
     GoalHooks hooks{};
-    path_init_vtol_goal_at_point(goal, &rig.navigator, point, hooks);
+    (void)path_init_vtol_goal_at_point(goal, &rig.navigator, point, hooks);
 }
 
 void call_full_circle() {

@@ -447,9 +447,7 @@ StepKind step_kind(uint8_t step) noexcept {
     return step_kinds[nibble - 1];
 }
 
-void credit_loss(
-    UnitEnv& env, KingdomsGame& game, KingdomsUnit& unit, KingdomsPlayer& owner
-) noexcept {
+void credit_loss(UnitEnv&, KingdomsGame& game, KingdomsUnit&, KingdomsPlayer& owner) noexcept {
     const KingdomsPlayer& local = game.players[game.local_seat];
     if (owner.index >= OA_KINGDOMS_PLAYER_COUNT)
         not_implemented("unit seat");

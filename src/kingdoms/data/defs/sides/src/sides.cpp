@@ -133,7 +133,7 @@ void load_side(SideTable* table, uint32_t index, const formats::tdf::Block* bloc
 } // namespace
 
 void reset(SideTable* table) noexcept {
-    std::memset(table, 0, sizeof *table);
+    std::memset(static_cast<void*>(table), 0, sizeof *table);
 }
 
 void load_table(SideTable* table, const formats::tdf::Document* document) noexcept {

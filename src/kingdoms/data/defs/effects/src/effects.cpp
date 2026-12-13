@@ -35,7 +35,7 @@ T* grow_by_one(T* items, int32_t count) {
     if (grown == nullptr)
         return nullptr;
     T* typed = static_cast<T*>(grown);
-    std::memset(&typed[count], 0, sizeof(T));
+    std::memset(static_cast<void*>(&typed[count]), 0, sizeof(T));
     return typed;
 }
 
@@ -207,7 +207,7 @@ void free_effect(EffectRecord* effect) {
 }
 
 bool build_effect(const tdf::Block* section, EffectRecord* effect) {
-    std::memset(effect, 0, sizeof(*effect));
+    std::memset(static_cast<void*>(effect), 0, sizeof(*effect));
     effect->name = heap_copy(section->name);
     if (effect->name == nullptr)
         return false;
@@ -250,7 +250,7 @@ bool build_effect(const tdf::Block* section, EffectRecord* effect) {
 }
 
 void read_picture(const tdf::Block* section, PictureSequence* picture) {
-    std::memset(picture, 0, sizeof(*picture));
+    std::memset(static_cast<void*>(picture), 0, sizeof(*picture));
     tdf::get_string(section, "gaf", picture->gaf, picture_name_bytes, "");
     tdf::get_string(section, "anim", picture->anim, picture_name_bytes, "");
 }
@@ -317,7 +317,7 @@ void reset(FlameTable* table) noexcept {
     std::free(table->small_pictures);
     std::free(table->medium_pictures);
     std::free(table->large_pictures);
-    std::memset(table, 0, sizeof(*table));
+    std::memset(static_cast<void*>(table), 0, sizeof(*table));
 }
 
 bool append_effects(

@@ -428,14 +428,6 @@ void check_scale() {
     OA_CHECK(state == 0x2a18e99eu);
 }
 
-void seat_playing(KingdomsPlayer& player, uint8_t status, uint8_t index) {
-    player.occupied = 1;
-    player.status = status;
-    player.index = index;
-    player.units_begin = 1;
-    player.units_end = 0;
-}
-
 void check_walk() {
     std::printf("walk\n");
     Box& self = fresh();
@@ -1217,7 +1209,7 @@ void boom_motion() {
 }
 
 void boom_seat() {
-    units::sim_place_unit(box().env, 11, 1, 0, 0, 0, 0, 0, 1, 0, 0);
+    (void)units::sim_place_unit(box().env, 11, 1, 0, 0, 0, 0, 0, 1, 0, 0);
 }
 
 void boom_owner() {
@@ -1225,7 +1217,7 @@ void boom_owner() {
 }
 
 void boom_def() {
-    units::sim_place_unit(box().env, 0, 3, 0, 0, 0, 0, 0, 1, 0, 0);
+    (void)units::sim_place_unit(box().env, 0, 3, 0, 0, 0, 0, 0, 1, 0, 0);
 }
 
 void check_ends() {

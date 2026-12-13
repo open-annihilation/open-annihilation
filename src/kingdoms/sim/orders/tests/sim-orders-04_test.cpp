@@ -843,7 +843,7 @@ void check_jitter() {
     world.interest = 1;
     world.definition.capability_flags = 0;
     state = 1;
-    sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
+    (void)sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
     uint32_t yard_preview = 1;
     oa::base::game_math::random_bounded(yard_preview, 5);
     oa::base::game_math::random_bounded(yard_preview, 5);
@@ -852,7 +852,7 @@ void check_jitter() {
     world.definition.capability_flags = 0x80000000u;
     candidate.build_remaining = 1.0f;
     state = 1;
-    sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
+    (void)sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
     uint32_t build_preview = 1;
     oa::base::game_math::random_bounded(build_preview, 3);
     OA_CHECK(state == build_preview);
@@ -861,7 +861,7 @@ void check_jitter() {
     game->players[0].unit_limit = 1;
     game->units_per_player = 100;
     state = 1;
-    sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
+    (void)sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
     uint32_t floor_preview = 1;
     oa::base::game_math::random_bounded(floor_preview, 5);
     OA_CHECK(state == floor_preview);
@@ -869,7 +869,7 @@ void check_jitter() {
     game->players[0].unit_limit = 0x14;
     game->units_per_player = 420;
     state = 1;
-    sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
+    (void)sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
     uint32_t cap_preview = 1;
     oa::base::game_math::random_bounded(cap_preview, 0x14);
     OA_CHECK(state == cap_preview);
@@ -877,7 +877,7 @@ void check_jitter() {
     world.reach = 16;
     game->units_per_player = 0x14;
     state = 1;
-    sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
+    (void)sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
     uint32_t reach_preview = 1;
     oa::base::game_math::random_bounded(reach_preview, 2);
     oa::base::game_math::random_bounded(reach_preview, 2);
@@ -891,11 +891,11 @@ void check_jitter() {
     builder.motion = 1;
     state = 1;
     world.probe_range = -1;
-    sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
+    (void)sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
     OA_CHECK(world.probe_range == (2 | (2 << 16)));
     world.weapon.range = 0;
     state = 1;
-    sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
+    (void)sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
     OA_CHECK(world.probe_range == (1 | (1 << 16)));
 }
 
@@ -1230,7 +1230,7 @@ void abort_high_slot() {
 void abort_definition() {
     KingdomsUnit unit = living();
     unit.motion = 1;
-    sim_unit_matches_build_class(&unit, 2, abort_world->hooks);
+    (void)sim_unit_matches_build_class(&unit, 2, abort_world->hooks);
 }
 
 void abort_past_end() {
