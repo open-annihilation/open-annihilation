@@ -2,6 +2,13 @@
 
 Target `oa-kingdoms-ui-gui`, header `oa/kingdoms/ui/gui.hpp`, namespace `oa::kingdoms::ui::gui`.
 
+`desktop_services.hpp` and `src/gui-runtime-07.cpp` handle desktop hit testing, font loads
+with a color, and sound references, notifications and stream entries. The caller supplies
+the installed records and `DesktopServiceHooks`. An absent handler returns zero for a hit
+or -1 for a slot and skips notifications and writes. An installed handler requires the
+requested operation. `kingdoms-ui-gui-desktop-services` checks calls and results with
+and without each handler.
+
 [Widget drawing and scrolling](include/oa/kingdoms/ui/gui/widget_draw.hpp) covers message box
 teardown, page and panel sliders, and the house screen overlay.
 The two views store scroll distances in pixels. Even one pixel of overflow shows the slider,

@@ -17,6 +17,7 @@ add_library(oa-kingdoms-ui-gui
   src/gui-runtime-01.cpp
   src/gui-runtime-04.cpp
   src/gui-runtime-06.cpp
+  src/gui-runtime-07.cpp
   src/gui_host.cpp
   src/gui_services.cpp
   src/item_page_state.cpp
@@ -50,6 +51,11 @@ if(BUILD_TESTING)
     target_compile_definitions(oa-kingdoms-ui-gui-window-test PRIVATE OA_GUI_TOOLKIT_TESTS=0)
   endif()
   add_test(NAME kingdoms-ui-gui-window COMMAND oa-kingdoms-ui-gui-window-test)
+
+  add_executable(oa-kingdoms-ui-gui-desktop-services-test tests/gui-runtime-07_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-gui-desktop-services-test
+    PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-gui-desktop-services COMMAND oa-kingdoms-ui-gui-desktop-services-test)
 
   add_executable(oa-kingdoms-ui-gui-test
   tests/gui_test.cpp

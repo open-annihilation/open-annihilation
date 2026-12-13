@@ -12,6 +12,7 @@
 #include "oa/kingdoms/ui/gui/child_visibility.hpp"
 #include "oa/kingdoms/ui/gui/controls.hpp"
 #include "oa/kingdoms/ui/gui/desktop_buttons.hpp"
+#include "oa/kingdoms/ui/gui/desktop_services.hpp"
 #include "oa/kingdoms/ui/gui/dialog.hpp"
 #include "oa/kingdoms/ui/gui/gadget_panel.hpp"
 #include "oa/kingdoms/ui/gui/grid_page.hpp"
