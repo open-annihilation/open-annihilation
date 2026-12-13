@@ -71,6 +71,12 @@ struct Hold {
     oa::kingdoms::sim::combat::ShotEnv shots{};
     oa::kingdoms::sim::visibility::SightHooks sight{};
     units::UnitEnv env{};
+    oa::kingdoms::KingdomsMatchSettings settings{};
+    uint8_t los_byte = 0;
+    uint16_t sight_word = 0;
+    uint32_t grid_link = 0;
+    oa::kingdoms::sim::visibility::SightQueue queue{};
+    units::MissionHeader mission{};
 };
 
 Hold hold;
@@ -252,7 +258,17 @@ void ignore_unit_i(void*, KingdomsUnit&, int32_t) {
 void ignore_game_unit(void*, KingdomsGame&, KingdomsUnit&) {
 }
 
-void ignore_sight(void*, KingdomsUnit&, int32_t, int32_t) {
+void ignore_tick(void*, oa::kingdoms::oa_ref32, uint32_t) {
+}
+
+void ignore_link(void*, KingdomsUnit&, uint32_t) {
+}
+
+uint32_t* ignore_grid(void*, KingdomsUnit&) {
+    return &hold.grid_link;
+}
+
+void ignore_height(void*, KingdomsUnit&) {
 }
 
 void on_run_script(
@@ -291,18 +307,11 @@ void install_calls() {
     calls.ready_weapon_slot = ignore_unit_i;
     calls.assign_squad = ignore_unit_i;
     calls.bind_script = ignore_unit;
-    calls.note_unit_ready = ignore_unit;
-    calls.note_unit_motion = ignore_unit;
-    calls.note_unit_footprint = ignore_unit;
     calls.send_unit_spawn = ignore_unit;
     calls.mission_placed = ignore_game_unit;
     calls.send_unit_death = on_death;
-    calls.hide_owner_sight = ignore_unit_i;
-    calls.hide_other_sight = ignore_sight;
     calls.mission_removed = ignore_game_unit;
     calls.notify_removed = ignore_unit;
-    calls.note_unit_released = ignore_unit;
-    calls.note_flying_release = ignore_unit;
     hold.shots.calls.run_script = on_run_script;
 }
 
@@ -331,6 +340,22 @@ void wipe() {
     hold.env.draw_state = &hold.draw;
     hold.env.shots = &hold.shots;
     hold.env.sight = &hold.sight;
+    hold.settings = {};
+    hold.los_byte = 0;
+    hold.sight_word = 0;
+    hold.grid_link = 0;
+    hold.queue = {};
+    hold.mission = {};
+    hold.env.settings = &hold.settings;
+    hold.env.los_bytes = &hold.los_byte;
+    hold.env.sight_words = &hold.sight_word;
+    hold.env.sight_queue = &hold.queue;
+    hold.env.mission = &hold.mission;
+    hold.env.footprint.note_motion_tick = ignore_tick;
+    hold.env.footprint.retarget_grid_link = ignore_link;
+    hold.env.footprint.grid_link = ignore_grid;
+    hold.env.footprint.stamp_class_grids = ignore_unit;
+    hold.env.settle.settle_pieces = ignore_height;
     hold.shots.definitions.items = hold.defs;
     hold.shots.definitions.count = 4;
     hold.shots.game = &hold.game;
