@@ -2,6 +2,14 @@
 
 Target `oa-kingdoms-ui-gui`, header `oa/kingdoms/ui/gui.hpp`, namespace `oa::kingdoms::ui::gui`.
 
+[Widget drawing and scrolling](include/oa/kingdoms/ui/gui/widget_draw.hpp) covers message box
+teardown, page and panel sliders, and the house screen overlay.
+The two views store scroll distances in pixels. Even one pixel of overflow shows the slider,
+whose steps each cover three pixels. The screen owner supplies window, slider and drawing
+services. A missing operation stops the program when used. `kingdoms-ui-gui-widgets` checks the
+packed records, drawing order, lock lifetime and scroll boundaries with stand-in services, against
+cases recorded from the original program.
+
 154 routines are named and have no body yet. 20 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
