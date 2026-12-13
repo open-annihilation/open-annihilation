@@ -123,6 +123,18 @@ void check_threat() {
     fill_def(inside, false, 0, true, -10000, 0);
     arm_spare(inside);
     OA_CHECK((shared::threat_score<Def, Access>(inside) == -94));
+
+    // 11 + 8000/100 + 5 + 200/40 = 101, which clamps to 100.
+    Def just_over{};
+    fill_def(just_over, true, 0, true, 8000, 200);
+    arm_spare(just_over);
+    OA_CHECK((shared::threat_score<Def, Access>(just_over) == 100));
+
+    // 1 + -10700/100 + 5 = -101, which clamps to -100.
+    Def just_under{};
+    fill_def(just_under, false, 0, true, -10700, 0);
+    arm_spare(just_under);
+    OA_CHECK((shared::threat_score<Def, Access>(just_under) == -100));
 }
 
 void check_classification() {
@@ -132,6 +144,8 @@ void check_classification() {
     OA_CHECK((shared::classification(-50, -60) == -100));
     OA_CHECK((shared::classification(0, -100) == -100));
     OA_CHECK((shared::classification(0, 100) == 100));
+    OA_CHECK((shared::classification(1, 100) == 100));
+    OA_CHECK((shared::classification(-1, -100) == -100));
 }
 
 void check_priority() {
@@ -284,14 +298,14 @@ struct WideLimitAccess {
     static void lock(WideTable& table, uint32_t index) noexcept { table.limit_lock[index] = 1; }
 };
 
-template <class Table, class WeightAccess, class LimitAccess>
-void check_weights_and_limits(Table& table) {
+template <class Table, class WeightAccess, class LimitAccess, class Convert>
+void check_weights_and_limits(Table& table, Convert convert, uint8_t huge_factor) {
     for (uint32_t index = 0; index < 6; ++index)
         table.percent[index] = 80;
     table.percent[0] = 77;
     table.weight_lock[2] = 1;
     const auto selected = [](uint32_t index) noexcept { return index != 3; };
-    shared::scale_weights<Table, WeightAccess>(table, 4, true, 0.25F, selected);
+    shared::scale_weights<Table, WeightAccess>(table, 4, true, 0.25F, selected, convert);
     OA_CHECK((table.percent[0] == 77));
     OA_CHECK((table.percent[1] == 20));
     OA_CHECK((table.weight_lock[1] == 1));
@@ -302,29 +316,44 @@ void check_weights_and_limits(Table& table) {
 
     table.percent[1] = 40;
     table.weight_lock[1] = 0;
-    shared::scale_weights<Table, WeightAccess>(table, 4, false, 2.5F, [](uint32_t index) noexcept {
-        return index == 1;
-    });
+    shared::scale_weights<Table, WeightAccess>(
+        table, 4, false, 2.5F, [](uint32_t index) noexcept { return index == 1; }, convert
+    );
     OA_CHECK((table.percent[1] == 100));
     OA_CHECK((table.weight_lock[1] == 0));
 
     table.percent[1] = 10;
-    shared::scale_weights<Table, WeightAccess>(table, 4, false, -1.0F, [](uint32_t index) noexcept {
-        return index == 1;
-    });
+    shared::scale_weights<Table, WeightAccess>(
+        table, 4, false, -1.0F, [](uint32_t index) noexcept { return index == 1; }, convert
+    );
     OA_CHECK((table.percent[1] == 0));
 
     table.percent[1] = 1;
-    shared::scale_weights<Table, WeightAccess>(table, 4, false, 1.0F, [](uint32_t index) noexcept {
-        return index == 1;
-    });
+    shared::scale_weights<Table, WeightAccess>(
+        table, 4, false, 1.0F, [](uint32_t index) noexcept { return index == 1; }, convert
+    );
     OA_CHECK((table.percent[1] == 1));
 
     table.percent[1] = 99;
-    shared::scale_weights<Table, WeightAccess>(table, 4, false, 1.0F, [](uint32_t index) noexcept {
-        return index == 1;
-    });
+    shared::scale_weights<Table, WeightAccess>(
+        table, 4, false, 1.0F, [](uint32_t index) noexcept { return index == 1; }, convert
+    );
     OA_CHECK((table.percent[1] == 99));
+
+    table.percent[1] = 40;
+    table.weight_lock[1] = 7;
+    shared::scale_weights<Table, WeightAccess>(
+        table, 4, false, 2.0F, [](uint32_t index) noexcept { return index == 1; }, convert
+    );
+    OA_CHECK((table.percent[1] == 40));
+    OA_CHECK((table.weight_lock[1] == 7));
+
+    table.percent[1] = 1;
+    table.weight_lock[1] = 0;
+    shared::scale_weights<Table, WeightAccess>(
+        table, 4, false, 4300000000.0F, [](uint32_t index) noexcept { return index == 1; }, convert
+    );
+    OA_CHECK((table.percent[1] == huge_factor));
 
     table.limits[0] = 9;
     table.limit_lock[2] = 4;
@@ -335,6 +364,12 @@ void check_weights_and_limits(Table& table) {
     OA_CHECK((table.limits[2] == 0));
     OA_CHECK((table.limit_lock[2] == 4));
     OA_CHECK((table.limits[3] == 0));
+
+    shared::store_limits<Table, LimitAccess>(table, 4, false, 12, [](uint32_t index) noexcept {
+        return index == 3;
+    });
+    OA_CHECK((table.limits[3] == 12));
+    OA_CHECK((table.limit_lock[3] == 0));
 }
 
 struct NarrowType {
@@ -413,17 +448,31 @@ void check_downloadable() {
         OA_CHECK((text[0] == 'o' && text[1] == 'n' && text[2] == 'e'));
         ++ran;
     };
-    shared::apply_downloadable_weights<const Type*, Access>(types, 5, plan, run);
+    shared::apply_downloadable<const Type*, Access>(types, 5, plan, run);
     OA_CHECK((plan));
     OA_CHECK((ran == 1));
     OA_CHECK((draws == 1));
     ran = 0;
     draws = 0;
     plan = false;
-    shared::apply_downloadable_limits<const Type*, Access>(types, 5, plan, run);
+    shared::apply_downloadable<const Type*, Access>(types, 5, plan, run);
     OA_CHECK((plan));
     OA_CHECK((ran == 1));
     OA_CHECK((draws == 1));
+
+    Type tail[5]{};
+    arm_type(tail[4], true, "end", 0);
+    int tail_ran = 0;
+    plan = false;
+    shared::apply_downloadable<const Type*, Access>(
+        tail, 5, plan, [&](const char* text, std::size_t length, bool&) noexcept {
+            OA_CHECK((length == 3));
+            OA_CHECK((text[0] == 'e' && text[1] == 'n' && text[2] == 'd'));
+            ++tail_ran;
+        }
+    );
+    OA_CHECK((plan));
+    OA_CHECK((tail_ran == 1));
 }
 
 struct NarrowSeat {
@@ -508,6 +557,13 @@ struct Sums {
     float weights{};
 };
 
+struct ExactSums {
+    double sum_x{};
+    double sum_y{};
+    double sum_z{};
+    double weights{};
+};
+
 struct NarrowCountAccess {
     static void clear_extras(NarrowTable& counts) noexcept {
         counts.builders = 0;
@@ -578,8 +634,8 @@ void check_clear(Table& table) {
     OA_CHECK((table.owned[4] == 9));
 }
 
-template <class Unit, class UnitAccess, class Table, class CountAccess>
-void check_centre(Table& table) {
+template <class Unit, class UnitAccess, class Table, class CountAccess, class Convert>
+void check_centre(Table& table, Convert convert, int32_t overflow) {
     table.weight[1] = 1;
     Unit first{};
     first.type_index = 1;
@@ -593,7 +649,7 @@ void check_centre(Table& table) {
     int32_t x = 0;
     int32_t y = 0;
     int32_t z = 0;
-    shared::settle_centre(x, y, z, sums);
+    shared::settle_centre(x, y, z, sums, convert);
     OA_CHECK((x == 65536));
     OA_CHECK((y == 0));
     OA_CHECK((z == 131072));
@@ -606,7 +662,7 @@ void check_centre(Table& table) {
     shared::count_owned<Unit, UnitAccess, Table, CountAccess>(second, table, sums, false, true);
     OA_CHECK((table.owned[1] == 2));
     OA_CHECK((table.builders == 1));
-    shared::settle_centre(x, y, z, sums);
+    shared::settle_centre(x, y, z, sums, convert);
     OA_CHECK((x == 131072));
     OA_CHECK((y == 32768));
     OA_CHECK((z == 131072));
@@ -631,11 +687,59 @@ void check_centre(Table& table) {
     far.y = -8388608;
     far.z = 0;
     shared::count_owned<Unit, UnitAccess, Table, CountAccess>(far, table, far_sums, false, true);
-    shared::settle_centre(x, y, z, far_sums);
+    shared::settle_centre(x, y, z, far_sums, convert);
     OA_CHECK((x == 8388608));
     OA_CHECK((y == -8388608));
     OA_CHECK((z == 0));
     OA_CHECK((table.owned[1] == 4));
+
+    table.weight[2] = 2;
+    Unit weighted{};
+    weighted.type_index = 2;
+    weighted.x = 65536;
+    weighted.y = -65536;
+    weighted.z = 0;
+    Sums weighted_sums{};
+    shared::count_owned<Unit, UnitAccess, Table, CountAccess>(
+        weighted, table, weighted_sums, false, true
+    );
+    shared::settle_centre(x, y, z, weighted_sums, convert);
+    OA_CHECK((x == 65536));
+    OA_CHECK((y == -65536));
+    OA_CHECK((z == 0));
+    OA_CHECK((table.owned[2] == 1));
+
+    Sums divided{};
+    divided.sum_x = -4.0F;
+    divided.sum_y = 6.0F;
+    divided.sum_z = -2.0F;
+    divided.weights = -2.0F;
+    shared::settle_centre(x, y, z, divided, convert);
+    OA_CHECK((x == 131072));
+    OA_CHECK((y == -196608));
+    OA_CHECK((z == 65536));
+
+    Sums overflow_sums{};
+    overflow_sums.sum_x = 40000.0F;
+    shared::settle_centre(x, y, z, overflow_sums, convert);
+    OA_CHECK((x == overflow));
+    OA_CHECK((y == 0));
+    OA_CHECK((z == 0));
+
+    Sums below{};
+    below.sum_x = 32767.99609375F;
+    shared::settle_centre(x, y, z, below, convert);
+    OA_CHECK((x == 2147483392));
+
+    Sums bound{};
+    bound.sum_x = 32768.0F;
+    shared::settle_centre(x, y, z, bound, convert);
+    OA_CHECK((x == -2147483648));
+
+    ExactSums at_limit{};
+    at_limit.sum_x = 32768.0 - (1.0 / 65536.0);
+    shared::settle_centre(x, y, z, at_limit, convert);
+    OA_CHECK((x == 2147483647));
 }
 
 struct NarrowTask {
@@ -721,6 +825,31 @@ void check_tick() {
     OA_CHECK((resets == 1));
     OA_CHECK((draws == 1));
     OA_CHECK((ran == 1));
+
+    Task due_first[2]{};
+    due_first[0].kind = 1;
+    due_first[0].next_tick = 0;
+    due_first[1].kind = 0;
+    due_first[1].next_tick = 0;
+    int first_ran = 0;
+    int second_ran = 0;
+    seat.countdown = 5;
+    shared::tick_orders(
+        seat,
+        due_first,
+        2,
+        seat.countdown,
+        [](const Task& task) noexcept { return task.kind != 0; },
+        [&](Order&) noexcept {},
+        [&](Order&, Task& task) noexcept {
+            if (task.kind != 0)
+                ++first_ran;
+            else
+                ++second_ran;
+        }
+    );
+    OA_CHECK((first_ran == 1));
+    OA_CHECK((second_ran == 0));
 }
 
 } // namespace
@@ -733,16 +862,24 @@ int main() {
 
     NarrowTable narrow{};
     WideTable wide{};
-    check_weights_and_limits<NarrowTable, NarrowWeightAccess, NarrowLimitAccess>(narrow);
-    check_weights_and_limits<WideTable, WideWeightAccess, WideLimitAccess>(wide);
+    check_weights_and_limits<NarrowTable, NarrowWeightAccess, NarrowLimitAccess>(
+        narrow, shared::trunc_to_int32, 0
+    );
+    check_weights_and_limits<WideTable, WideWeightAccess, WideLimitAccess>(
+        wide, oa::base::game_math::truncate_low32, 100
+    );
     check_downloadable<NarrowType, NarrowTypeAccess>();
     check_downloadable<WideType, WideTypeAccess>();
     check_profile<NarrowSeat>();
     check_profile<WideSeat>();
     check_clear<NarrowTable, NarrowCountAccess>(narrow);
     check_clear<WideTable, WideCountAccess>(wide);
-    check_centre<NarrowUnit, NarrowUnitAccess, NarrowTable, NarrowCountAccess>(narrow);
-    check_centre<WideUnit, WideUnitAccess, WideTable, WideCountAccess>(wide);
+    check_centre<NarrowUnit, NarrowUnitAccess, NarrowTable, NarrowCountAccess>(
+        narrow, shared::trunc_to_int32, -2147483648
+    );
+    check_centre<WideUnit, WideUnitAccess, WideTable, WideCountAccess>(
+        wide, oa::base::game_math::truncate_low32, -1673527296
+    );
     check_tick<NarrowOrder, NarrowTask>();
     check_tick<WideOrder, WideTask>();
     return oa::test::check_exit_status();

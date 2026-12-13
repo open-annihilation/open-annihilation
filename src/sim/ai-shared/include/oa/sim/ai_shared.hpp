@@ -11,79 +11,9 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
 
 namespace oa::sim::ai_shared {
-
-/// Which shared step a counting run is tallying.
-enum class Step : uint32_t {
-    threat = 0,
-    classification,
-    priority,
-    weight,
-    limit,
-    download_weights,
-    download_limits,
-    profile,
-    clear,
-    count,
-    settle,
-    tick,
-    count_steps
-};
-
-/// The counting totals, one per step. All zero until a counting run starts.
-///
-/// @return the totals, process-wide
-inline uint32_t* step_totals() noexcept {
-    static uint32_t totals[static_cast<uint32_t>(Step::count_steps)]{};
-    return totals;
-}
-
-/// Counts one entry to a shared step when OA_AI_SHARED_COUNT is set.
-///
-/// Unset, or set to 0, this does nothing. Set, the process prints the totals
-/// once, as it exits.
-///
-/// @param step which shared step was entered
-inline void count_step(Step step) noexcept {
-    static const bool enabled = [] {
-        const char* value = std::getenv("OA_AI_SHARED_COUNT");
-        return value != nullptr && value[0] != '\0' && value[0] != '0';
-    }();
-    if (!enabled)
-        return;
-    static const int armed = [] {
-        std::atexit([] {
-            static const char* const names[] = {
-                "threat",
-                "class",
-                "priority",
-                "weight",
-                "limit",
-                "download-weights",
-                "download-limits",
-                "profile",
-                "clear",
-                "count",
-                "settle",
-                "tick"
-            };
-            const uint32_t* totals = step_totals();
-            std::fprintf(stderr, "ai shared steps:");
-            for (uint32_t index = 0; index < static_cast<uint32_t>(Step::count_steps); ++index)
-                std::fprintf(stderr, " %s %u", names[index], totals[index]);
-            std::fprintf(stderr, "\n");
-        });
-        return 1;
-    }();
-    (void)armed;
-    const auto index = static_cast<uint32_t>(step);
-    if (index < static_cast<uint32_t>(Step::count_steps))
-        ++step_totals()[index];
-}
 
 /// Scores a definition from the weapons the caller reports.
 ///
@@ -98,7 +28,6 @@ inline void count_step(Step step) noexcept {
 /// @return the clamped score
 template <class Def, class Access>
 [[nodiscard]] int threat_score(const Def& def) noexcept {
-    count_step(Step::threat);
     int score = Access::can_attack(def) ? 11 : 1;
     for (int slot = 0; slot < 3; ++slot) {
         if (!Access::weapon_present(def, slot))
@@ -122,7 +51,6 @@ template <class Def, class Access>
 /// @param weapon_score score whose low eight bits are read as signed
 /// @return the clamped sum
 [[nodiscard]] inline int32_t classification(int32_t base, int32_t weapon_score) noexcept {
-    count_step(Step::classification);
     const auto low = static_cast<uint8_t>(static_cast<uint32_t>(weapon_score));
     const auto sum = base + static_cast<int32_t>(static_cast<int8_t>(low));
     if (sum > 100)
@@ -154,7 +82,6 @@ struct PriorityTerms {
 /// @param terms this type's priority terms
 /// @return the priority byte
 [[nodiscard]] inline uint8_t build_priority(const PriorityTerms& terms) noexcept {
-    count_step(Step::priority);
     int32_t priority = terms.can_attack ? 21 : 1;
     priority += terms.bonus;
     priority = base::game_math::truncate_low32(static_cast<double>(priority) + terms.energy);
@@ -185,21 +112,31 @@ struct PriorityTerms {
     return static_cast<int32_t>(value);
 }
 
+/// Clamps an integer to 0..100.
+///
+/// A value below 1 becomes 0. A value of 100 or more becomes 100.
+///
+/// @param value value to clamp
+/// @return the clamped value
+[[nodiscard]] inline int32_t clamp_percent(int32_t value) noexcept {
+    return value < 1 ? 0 : (value < 100 ? value : 100);
+}
+
 /// Scales a weight byte by a factor and clamps it to 0..100.
 ///
-/// The product is truncated toward zero. A result below 1 becomes 0, and a
-/// result of 100 or more becomes 100.
+/// `convert` turns the product into an integer. A result below 1 becomes 0,
+/// and a result of 100 or more becomes 100.
 ///
+/// @tparam Convert turns the product into an integer
 /// @param current weight byte before the factor
 /// @param factor factor from the profile line
+/// @param convert the caller's conversion
 /// @return the clamped byte
-[[nodiscard]] inline uint8_t scaled_percent(uint8_t current, float factor) noexcept {
-    const auto scaled = trunc_to_int32(static_cast<double>(current) * static_cast<double>(factor));
-    if (scaled < 1)
-        return 0;
-    if (scaled < 100)
-        return static_cast<uint8_t>(scaled);
-    return 100;
+template <class Convert>
+[[nodiscard]] inline uint8_t
+scaled_percent(uint8_t current, float factor, Convert convert) noexcept {
+    const auto scaled = convert(static_cast<double>(current) * static_cast<double>(factor));
+    return static_cast<uint8_t>(clamp_percent(scaled));
 }
 
 /// Scales the weight of each selected unlocked type.
@@ -211,20 +148,28 @@ struct PriorityTerms {
 /// @tparam Table the caller's per-seat weight table
 /// @tparam Access static locked, percent, set_percent and lock
 /// @tparam Selected returns true when this type index is selected
+/// @tparam Convert turns the scaled product into an integer
 /// @param[in,out] table weight table
 /// @param type_count types in the table, including the unused index 0
 /// @param lock_after lock each type this call changes
 /// @param factor factor applied to the weight byte
 /// @param selected whether this type index is selected
-template <class Table, class Access, class Selected>
+/// @param convert the caller's conversion
+template <class Table, class Access, class Selected, class Convert>
 void scale_weights(
-    Table& table, uint32_t type_count, bool lock_after, float factor, Selected selected
+    Table& table,
+    uint32_t type_count,
+    bool lock_after,
+    float factor,
+    Selected selected,
+    Convert convert
 ) noexcept {
-    count_step(Step::weight);
     for (uint32_t index = 1; index < type_count; ++index) {
         if (!selected(index) || Access::locked(table, index) != 0)
             continue;
-        Access::set_percent(table, index, scaled_percent(Access::percent(table, index), factor));
+        Access::set_percent(
+            table, index, scaled_percent(Access::percent(table, index), factor, convert)
+        );
         if (lock_after)
             Access::lock(table, index);
     }
@@ -248,7 +193,6 @@ template <class Table, class Access, class Selected>
 void store_limits(
     Table& table, uint32_t type_count, bool lock_after, int32_t limit, Selected selected
 ) noexcept {
-    count_step(Step::limit);
     for (uint32_t index = 1; index < type_count; ++index) {
         if (!selected(index) || Access::locked(table, index) != 0)
             continue;
@@ -286,40 +230,6 @@ void apply_downloadable(const Walk& walk, uint32_t type_count, bool& plan, Run r
     }
 }
 
-/// The weight pass over downloadable types: the shared walk, counted on its own.
-///
-/// @tparam Walk the caller's definitions and lock words
-/// @tparam Access static downloadable, locked and text
-/// @tparam Run called with the text, its length and `plan`
-/// @param walk definitions and the weight locks
-/// @param type_count definitions, including the unused index 0
-/// @param[in,out] plan set before the walk
-/// @param run what to do with one type's text
-template <class Walk, class Access, class Run>
-void apply_downloadable_weights(
-    const Walk& walk, uint32_t type_count, bool& plan, Run run
-) noexcept {
-    count_step(Step::download_weights);
-    apply_downloadable<Walk, Access>(walk, type_count, plan, run);
-}
-
-/// The limit pass over downloadable types: the same walk, counted on its own.
-///
-/// @tparam Walk the caller's definitions and lock words
-/// @tparam Access static downloadable, locked and text
-/// @tparam Run called with the text, its length and `plan`
-/// @param walk definitions and the limit locks
-/// @param type_count definitions, including the unused index 0
-/// @param[in,out] plan set before the walk
-/// @param run what to do with one type's text
-template <class Walk, class Access, class Run>
-void apply_downloadable_limits(
-    const Walk& walk, uint32_t type_count, bool& plan, Run run
-) noexcept {
-    count_step(Step::download_limits);
-    apply_downloadable<Walk, Access>(walk, type_count, plan, run);
-}
-
 /// Applies a profile, then each present seat's two downloadable passes.
 ///
 /// The profile callback runs first, and it performs any draw that callback
@@ -341,7 +251,6 @@ template <class Seat, class RunProfile, class Present, class Passes>
 void profile_order(
     Seat* seats, uint32_t seat_count, RunProfile run_profile, Present present, Passes passes
 ) noexcept {
-    count_step(Step::profile);
     run_profile();
     if (seats == nullptr)
         return;
@@ -363,7 +272,6 @@ void profile_order(
 /// @param type_count types to clear, including index 0
 template <class Counts, class Access>
 void clear_counts(Counts& counts, uint32_t type_count) noexcept {
-    count_step(Step::clear);
     Access::clear_extras(counts);
     for (uint32_t index = 0; index < type_count; ++index)
         Access::clear_type(counts, index);
@@ -415,7 +323,6 @@ template <class Unit, class UnitAccess, class Counts, class CountAccess, class S
 void count_owned(
     const Unit& unit, Counts& counts, Sums& sums, bool as_builder, bool to_centre
 ) noexcept {
-    count_step(Step::count);
     const auto type = UnitAccess::type_index(unit);
     CountAccess::add_owned(counts, type);
     if (as_builder)
@@ -429,18 +336,17 @@ void count_owned(
 /// Turns weighted position sums into the three 16.16 centre coordinates.
 ///
 /// A weight total other than 0 divides each sum. Either way each sum is
-/// multiplied by 65536 and truncated toward zero. A sum that is not finite,
-/// or is outside the signed 32-bit range, becomes the low word of that
-/// range's bottom.
+/// multiplied by 65536 and passed to `convert`.
 ///
 /// @tparam Sums a record with sum_x, sum_y, sum_z and weights
+/// @tparam Convert turns one scaled sum into an integer
 /// @param[out] x centre x
 /// @param[out] y centre y
 /// @param[out] z centre z
 /// @param sums weighted sums; zero weight keeps them unscaled
-template <class Sums>
-void settle_centre(int32_t& x, int32_t& y, int32_t& z, const Sums& sums) noexcept {
-    count_step(Step::settle);
+/// @param convert the caller's conversion
+template <class Sums, class Convert>
+void settle_centre(int32_t& x, int32_t& y, int32_t& z, const Sums& sums, Convert convert) noexcept {
     auto sx = sums.sum_x;
     auto sy = sums.sum_y;
     auto sz = sums.sum_z;
@@ -449,9 +355,9 @@ void settle_centre(int32_t& x, int32_t& y, int32_t& z, const Sums& sums) noexcep
         sy /= sums.weights;
         sz /= sums.weights;
     }
-    x = trunc_to_int32(static_cast<double>(sx) * 65536.0);
-    y = trunc_to_int32(static_cast<double>(sy) * 65536.0);
-    z = trunc_to_int32(static_cast<double>(sz) * 65536.0);
+    x = convert(static_cast<double>(sx) * 65536.0);
+    y = convert(static_cast<double>(sy) * 65536.0);
+    z = convert(static_cast<double>(sz) * 65536.0);
 }
 
 /// One order tick: the countdown, then each due task.
@@ -477,7 +383,6 @@ template <class Seat, class Task, class Due, class Reset, class Run>
 void tick_orders(
     Seat& seat, Task* tasks, uint32_t task_count, int32_t& countdown, Due due, Reset reset, Run run
 ) noexcept {
-    count_step(Step::tick);
     if (--countdown < 1)
         reset(seat);
     if (tasks == nullptr)

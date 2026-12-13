@@ -51,7 +51,7 @@ char* duplicate(std::string_view text) noexcept {
 }
 
 int32_t clamp_percent(int32_t value) noexcept {
-    return value < 1 ? 0 : (value < 100 ? value : 100);
+    return ai_shared::clamp_percent(value);
 }
 
 using ProfileLineWords =
@@ -654,7 +654,7 @@ void apply_downloadable_weights(
     ComputerPlayers* state, const ComputerHost& host, uint8_t player
 ) noexcept {
     const DownloadWalk walk{state, state->players[player].knowledge.weight_locked};
-    ai_shared::apply_downloadable_weights<DownloadWalk, DownloadAccess>(
+    ai_shared::apply_downloadable<DownloadWalk, DownloadAccess>(
         walk,
         state->type_count,
         state->plan_matches,
@@ -673,7 +673,7 @@ void apply_downloadable_limits(
     ComputerPlayers* state, const ComputerHost& host, uint8_t player
 ) noexcept {
     const DownloadWalk walk{state, state->players[player].knowledge.limit_locked};
-    ai_shared::apply_downloadable_limits<DownloadWalk, DownloadAccess>(
+    ai_shared::apply_downloadable<DownloadWalk, DownloadAccess>(
         walk,
         state->type_count,
         state->plan_matches,
@@ -890,9 +890,7 @@ bool computer_profile_line_skipped(const ProfileLine& line, const oa::World& wor
 }
 
 int32_t truncate_to_int32(double value) noexcept {
-    if (!std::isfinite(value) || value >= 2147483648.0 || value < -2147483648.0)
-        return static_cast<int32_t>(0x80000000u);
-    return static_cast<int32_t>(value);
+    return ai_shared::trunc_to_int32(value);
 }
 
 const ComputerType* computer_type(const ComputerPlayers* state, uint16_t type) noexcept {
@@ -1089,9 +1087,12 @@ void computer_apply_weight(
     };
 
     ai_shared::scale_weights<ComputerKnowledge, Access>(
-        k, state->type_count, exact, percent, [&](uint32_t index) {
-            return type_matches(state->types[index], name, exact);
-        }
+        k,
+        state->type_count,
+        exact,
+        percent,
+        [&](uint32_t index) { return type_matches(state->types[index], name, exact); },
+        truncate_to_int32
     );
 }
 
@@ -1203,7 +1204,7 @@ void computer_knowledge_settle(ComputerKnowledge& k, const KnowledgeTally& tally
     int32_t x = 0;
     int32_t y = 0;
     int32_t z = 0;
-    ai_shared::settle_centre(x, y, z, tally);
+    ai_shared::settle_centre(x, y, z, tally, truncate_to_int32);
     k.base_position = {x, y, z};
 }
 

@@ -3759,6 +3759,34 @@ void test_human_seat_issues_no_orders() {
     check(computer_orders != 0, "human orders: the computer beside them is ordered");
     computer_players_release(&state);
 }
+
+// One finished unit settles to its own point. The catalog weight is 40, so a
+// settle that drops the weight total cannot return this coordinate. Leaving
+// the position at zero is the result when the settle is not called.
+void test_settled_centre() {
+    Fake fake;
+    fake.player(1, OA_PLAYER_STATUS_COMPUTER, 10, 30);
+    auto host = host_for(fake);
+    ComputerPlayers state{};
+    describe_catalog(state);
+    check(computer_players_configure(&state, "", kBuildLists), "centre: configure");
+    check(computer_players_initialize(&state, host), "centre: initialize");
+    auto* knowledge = computer_player_knowledge(&state, 1);
+    check(knowledge != nullptr && knowledge->base_weights[ARMLLT] == 40, "centre: weight 40");
+    if (knowledge == nullptr) {
+        computer_players_release(&state);
+        return;
+    }
+    knowledge->base_position = {};
+    fake.spawn(10, 1, ARMLLT, 100, -50, OA_UNIT_FLAG_BUILDING);
+    KnowledgeTally tally;
+    computer_knowledge_count(&state, *knowledge, fake.units[10], tally);
+    computer_knowledge_settle(*knowledge, tally);
+    check(knowledge->base_position.x == (100 << 16), "centre x");
+    check(knowledge->base_position.y == 0, "centre y");
+    check(knowledge->base_position.z == (-50 << 16), "centre z");
+    computer_players_release(&state);
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -3842,6 +3870,7 @@ int main(int argc, char** argv) {
     test_startup_placement_draws();
     test_loaded_save_draws_the_opening_count();
     test_human_seat_issues_no_orders();
+    test_settled_centre();
     failures += oa::test::computer_fake::fixture_failures;
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
