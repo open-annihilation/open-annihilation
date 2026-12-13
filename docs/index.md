@@ -272,6 +272,9 @@ Every document in the repository, by what you want to do.
   implements them, and which archive's copy of a file wins.
 - [development/platform.md](development/platform.md): `oa-platform`, the
   SDL3 presentation and audio smoke tool.
+- [development/kingdoms-budgets.md](development/kingdoms-budgets.md): frame
+  time and memory for a Kingdoms battle on `castle.tnt`, and the terrain
+  cache of graphic units.
 - [development/resolution-proofs/](development/resolution-proofs):
   diagrams of the match screen's layout (radar, orders panel, resource bars
   and battlefield) at nine window sizes from 640x480 to 7680x4320, with
