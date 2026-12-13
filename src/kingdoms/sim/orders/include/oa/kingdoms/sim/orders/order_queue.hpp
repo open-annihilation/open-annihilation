@@ -18,12 +18,25 @@
 
 namespace oa::kingdoms::sim::orders {
 
-/// No named routine of this unit is waiting for a body.
-inline constexpr std::array<std::string_view, 0> order_queue_not_implemented = {};
+// Tables of the routines the queue calls in other units of this module; their
+// headers include this one.
+struct IssueOrderHooks;
+struct OrderChoiceHooks;
+struct OrderChoiceView;
+struct SeatPicture;
+struct NearbyUnitList;
+struct NearbyHooks;
 
-/// Bytes in one order. Slot 0 of an order store is never handed out, so a
-/// stored 0 means there is no order. The original heap has no fixed cap; the
-/// caller supplies the bound. A released slot is not handed out again.
+/// Named routines of this unit with no body yet. The four read and write
+/// orders in a saved game; the saved-order code both games share will do it.
+inline constexpr std::array<std::string_view, 4> order_queue_not_implemented = {
+    "sim_save_unit_type_name",
+    "sim_lookup_unit_type_name",
+    "sim_parse_build_script",
+    "sim_lookup_build_script",
+};
+
+/// Bytes in one order.
 inline constexpr uint32_t order_bytes = 0x72;
 
 /// Bytes in one script-kind record.
@@ -32,17 +45,15 @@ inline constexpr std::size_t order_kind_bytes = 0x19;
 /// Bytes in one saved order.
 inline constexpr std::size_t saved_order_bytes = 0x52;
 
-/// Bytes in one feature-animation record.
-inline constexpr std::size_t feature_anim_gate_bytes = 0x60;
-
-/// Bytes in one map plot, as this unit reads it.
-inline constexpr std::size_t order_plot_bytes = 14;
+/// Bytes in one slot of the goal store: the largest goal an order holds is
+/// 0x36 bytes, rounded up to a whole word.
+inline constexpr uint32_t goal_slot_bytes = 0x38;
 
 #pragma pack(push, 1)
 
 /// One order. Pointers are 32-bit tokens: a unit token is the match's unit-array
 /// base plus the unit's index times 0x138, and an order token is the store slot.
-/// A goal token is the byte offset in the goal store plus one. 0 is empty.
+/// A goal token is the goal store's slot plus one. 0 is empty.
 struct KingdomsOrder {
     uint32_t method{};
     uint8_t kind{};
@@ -165,32 +176,43 @@ OA_ASSERT_OFFSET(SavedOrder, pieces, 0xa);
 OA_ASSERT_OFFSET(SavedOrder, pos_x, 0x12);
 OA_ASSERT_OFFSET(SavedOrder, tail_a, 0x4e);
 
-/// One feature-animation record. This unit reads `allow`.
+/// An older name of the feature-animation record, kept so units that use it
+/// compile; new code names features::FeatureAnimation.
 using FeatureAnimGate = oa::kingdoms::sim::features::FeatureAnimation;
 
-OA_ASSERT_SIZE(FeatureAnimGate, feature_anim_gate_bytes);
-
-/// One map plot. On a cell that carries a feature animation, `back_z` is the
-/// low byte and `back_x` the high byte of the animation's index.
-using OrderPlot = oa::kingdoms::sim::map::MapPlot;
-
-OA_ASSERT_SIZE(OrderPlot, order_plot_bytes);
-
-/// Caller-owned order slots. `used` starts at 1. A full store ends the program
-/// and names the list "order".
+/// Caller-owned order slots, one used byte per slot.
+///
+/// Slot 0 is never handed out, so a stored 0 means there is no order. A new
+/// order takes the first free slot after the last one handed out, wrapping
+/// past the end; a destroyed order's slot is free again. A store with no free
+/// slot ends the program and names the list "order".
+///
+/// Every live order sits in one unit's primary or flagged queue, except at
+/// most two that a routine of this unit holds while it builds them. The owner
+/// therefore gives one slot for each order its units may have queued, plus two.
 struct OrderStore {
     KingdomsOrder* orders{};
+    /// Nonzero for a slot that holds a live order; `capacity` bytes.
+    uint8_t* in_use{};
     uint32_t capacity{};
-    uint32_t used{};
+    /// Slot handed out last.
+    uint32_t cursor{};
 };
 
-/// Caller-owned goal bytes. The original heap has no fixed cap and a failed
-/// allocation is a handled path, so a full store returns no goal. Each grant is
-/// aligned up to 4 bytes. The token is the starting offset plus one.
+/// Caller-owned goal slots of goal_slot_bytes each, one used byte per slot.
+///
+/// A goal takes the first free slot after the last one handed out, wrapping
+/// past the end, and gives it back when the goal is released. The token is the
+/// slot plus one. An order holds at most one goal, so the owner gives one slot
+/// for each slot of the order store. A store with no free slot ends the
+/// program and names the list "goal".
 struct GoalStore {
     uint8_t* bytes{};
-    uint32_t capacity{};
-    uint32_t used{};
+    /// Nonzero for a slot that holds a goal; `slot_count` bytes.
+    uint8_t* in_use{};
+    uint32_t slot_count{};
+    /// Slot handed out last.
+    uint32_t cursor{};
 };
 
 /// Calls this unit does not own. A null call ends the program and names it.
@@ -216,14 +238,18 @@ struct OrderQueueHooks {
     /// Replaces the order's goal. The new goal is a whole token, and 0 detaches.
     /// Stores the token at the goal field. When the token is nonzero, the order's
     /// tail word is masked with 0xffffc8ff. The program also requires a bound
-    /// unit and its motion before it does those stores.
+    /// unit and its motion before it does those stores. A goal this replaces is
+    /// released by the binder, which gives its slot back with goal_store_release.
     void (*replace_goal)(void* context, KingdomsOrder& order, uint32_t goal){};
 
-    /// The dword at the motion object's second word. Compared whole with the
-    /// order's goal token. 0 means the goal is not the motion's goal.
+    /// The goal the unit is moving to. The unit's motion word names an object;
+    /// that object's first word names a second object, and the result is the
+    /// second object's second word. Compared whole with the order's goal token.
+    /// 0 means the unit has no goal.
     uint32_t (*motion_goal)(void* context, const KingdomsUnit& unit){};
 
-    /// Releases a goal. `flag` is the whole argument; destroy passes 1.
+    /// Releases a goal through its own first method. `flag` is the whole
+    /// argument; destroy passes 1. The order queue gives the slot back after.
     void (*release_goal)(void* context, uint32_t goal, int32_t flag){};
 
     /// Frees the piece held in the order's link word. The word is passed whole.
@@ -246,10 +272,6 @@ struct OrderQueueHooks {
     /// Drops queued orders. `flag` is the whole second argument; the issuer
     /// passes 0. The unit is the queue owner.
     void (*drop_marked_orders)(void* context, KingdomsUnit& unit, int32_t flag){};
-
-    /// Sends an activity change. `code` and `extra` are the whole arguments.
-    /// The queue sends code 8 and extra 0 for the unit that owns the queue.
-    void (*send_unit_activity)(void* context, KingdomsUnit& unit, int32_t code, int32_t extra){};
 
     /// Nonzero when the save already holds `key`. The result is the whole
     /// register; zero means the key is absent.
@@ -328,25 +350,16 @@ struct OrderQueueHooks {
         void* context, uint32_t storage, KingdomsOrder& order, uint32_t first, uint32_t second
     ){};
 
-    /// Chooses a script kind. The program returns a pointer to the kind byte
-    /// and the caller reads that byte. This returns the byte. `mode` is 3 for
-    /// the chosen order and 2 for the maneuver in front of it.
-    uint8_t (*choose_script)(
-        void* context,
-        int32_t mode,
-        KingdomsUnit& unit,
-        const KingdomsUnit* other,
-        const int32_t* position,
-        int32_t flag
-    ){};
+    /// Finds a script by name among the unit's scripts. The program calls it on
+    /// the unit's script object. The whole register is the index.
+    int32_t (*find_script)(void* context, KingdomsUnit& unit, const char* name){};
 
-    /// Finds a script by name. The whole register is the index.
-    int32_t (*find_script)(void* context, const char* name){};
-
-    /// Starts a script. The eight arguments after the context are the index,
-    /// then 0, 0, 2, the caller's word, 1, 0, 0. Each is a whole register.
+    /// Starts one of the unit's scripts. The program calls it on the unit's
+    /// script object. The eight arguments after the unit are the index, then 0,
+    /// 0, 2, the caller's word, 1, 0, 0. Each is a whole register.
     void (*start_script)(
         void* context,
+        KingdomsUnit& unit,
         int32_t index,
         int32_t a,
         int32_t b,
@@ -357,7 +370,8 @@ struct OrderQueueHooks {
         int32_t g
     ){};
 
-    /// Sends the script call. Arguments are the unit, the index, 2, the word, 1, 0, 0.
+    /// Sends the script call. Arguments are the unit token, the index, 2, the
+    /// word, 1, 0, 0.
     void (*send_script_call)(
         void* context,
         uint32_t unit,
@@ -369,30 +383,47 @@ struct OrderQueueHooks {
         int32_t e
     ){};
 
-    /// Weapon slot for a builder. `which` is the whole argument; the caller
-    /// passes 0. The whole register comes back.
-    uint32_t (*weapon_slot)(void* context, KingdomsUnit& unit, int32_t which){};
-
-    /// Nearest live unit for that slot. The slot and the flag are whole
-    /// registers; the caller passes the slot and 0. The whole register comes back.
-    uint32_t (*pick_nearby_slot)(void* context, KingdomsUnit& unit, uint32_t slot, int32_t flag){};
+    /// Selected weapon slot of a builder. It takes no argument besides the unit
+    /// and returns 0, 1 or 2 in the whole register.
+    uint32_t (*weapon_slot)(void* context, KingdomsUnit& unit){};
 };
 
-/// Match, tables and calls for the order queue.
+/// Match, stores and calls for the order queue.
 struct OrderQueueEnv {
     KingdomsGame* game{};
     /// Units parallel to the match array. Index 0 is the unit at `unit_array_begin`.
     KingdomsUnit* units{};
     uint32_t unit_count{};
     const KingdomsUnitDef* unit_defs{};
-    const KingdomsFeature* feature_defs{};
-    const FeatureAnimGate* feature_anims{};
-    const char* const* script_names{};
-    uint32_t script_name_count{};
     OrderStore* orders{};
     GoalStore* goals{};
+    /// Calls of the activity change the queue makes when an order is put in
+    /// front of another. A null table ends the program when it is needed.
+    const IssueOrderHooks* activity_hooks{};
+    /// Calls, sight words and feature table of the order choice. A null table
+    /// ends the program when it is needed.
+    const OrderChoiceHooks* choice_hooks{};
+    const OrderChoiceView* choice_view{};
+    /// The interface's click mode byte; nonzero is the assist click.
+    uint8_t assist_mode{};
+    /// The seats' pictures of nearby units, the caller's gather buffer and
+    /// draw state, and the calls of the nearby pick. Null tables end the
+    /// program when they are needed.
+    SeatPicture* const* seats{};
+    NearbyUnitList* gathered{};
+    uint32_t* random_state{};
+    /// Zero rejects an uncovered target in the nearby pick.
+    uint8_t block_when_clear{};
+    const NearbyHooks* nearby_hooks{};
     OrderQueueHooks hooks{};
 };
+
+/// Gives a goal's slot back to the store.
+///
+/// @param store goal store
+/// @param token goal token; a token outside the store, or a free slot, ends
+///        the program naming the goal token
+void goal_store_release(GoalStore& store, uint32_t token) noexcept;
 
 /// Reports whether the plot's feature definition allows bit 0x40.
 ///
@@ -412,10 +443,10 @@ struct OrderQueueEnv {
 /// @quirk A continuation builds the definition pointer without checking the
 ///        definition count. The animation path does check that count.
 int32_t feature_low_byte_mark(
-    const OrderPlot* plot,
+    const oa::kingdoms::sim::map::MapPlot* plot,
     const KingdomsGame& game,
     const KingdomsFeature* defs,
-    const FeatureAnimGate* anims
+    const oa::kingdoms::sim::features::FeatureAnimation* anims
 ) noexcept;
 
 /// Reports whether the plot's feature definition allows bit 0x1000.
@@ -429,10 +460,10 @@ int32_t feature_low_byte_mark(
 /// @param anims feature-animation records
 /// @return 1 when the definition allows the plot, otherwise 0
 int32_t feature_wide_mark(
-    const OrderPlot* plot,
+    const oa::kingdoms::sim::map::MapPlot* plot,
     const KingdomsGame& game,
     const KingdomsFeature* defs,
-    const FeatureAnimGate* anims
+    const oa::kingdoms::sim::features::FeatureAnimation* anims
 ) noexcept;
 
 /// Reports whether the plot's feature definition allows bit 0x800.
@@ -447,10 +478,10 @@ int32_t feature_wide_mark(
 /// @param anims feature-animation records
 /// @return 1 when the definition allows the plot, otherwise 0
 int32_t feature_flight_mark(
-    const OrderPlot* plot,
+    const oa::kingdoms::sim::map::MapPlot* plot,
     const KingdomsGame& game,
     const KingdomsFeature* defs,
-    const FeatureAnimGate* anims
+    const oa::kingdoms::sim::features::FeatureAnimation* anims
 ) noexcept;
 
 /// Fills `order` from a kind and returns it.
@@ -498,8 +529,10 @@ KingdomsOrder& order_construct(
 /// Releases an order's piece, script, building, goal and callback link.
 ///
 /// A zero kind skips the piece, the script handler and the building clear.
-/// The goal is released when the bound unit's motion goal is missing or is a
-/// different token; a matching goal is detached through the goal replacement.
+/// The goal is released, and its slot given back, when the bound unit's motion
+/// goal is missing or is a different token; a matching goal is detached
+/// through the goal replacement. The order's own slot is not given back here:
+/// the routines that destroy an order do that after.
 /// Effect code 3 is sent when the bound unit is set and mark bit 0x8000 is clear.
 ///
 /// @param order order to release
@@ -524,8 +557,9 @@ void order_set_kind(KingdomsOrder& order, uint8_t kind, OrderQueueEnv& env) noex
 /// the order's marks omit 0x20020, and the unit's activity has bit 0x10,
 /// `before` advances one link. The following order's bit 0x2000 is copied onto
 /// the inserted order. When the inserted marks' low byte omits 0x60, the
-/// following order's state and pieces are cleared, and activity code 8 is sent
-/// when the unit's script bit 0 or activity bit 8 is set.
+/// following order's state and pieces are cleared, and net_send_unit_activity
+/// turns activity bit 8 off when the unit's script bit 0 or activity bit 8 is
+/// set.
 ///
 /// @param unit queue owner
 /// @param order order to insert; null does nothing once the seat has been accepted
@@ -641,7 +675,7 @@ void order_issue_built(
 /// Attaches a circle goal, or detaches the goal when the unit can fly.
 ///
 /// The fly test is trait bit 0x800 on the bound unit's definition. The circle
-/// is 0x14 bytes. A full goal store detaches instead.
+/// is 0x14 bytes, taken from the goal store.
 ///
 /// @param order order whose bound unit supplies the definition
 /// @param position three words; x and z are passed on
@@ -653,7 +687,7 @@ void order_attach_circle(
 
 /// Attaches a ring goal, or detaches the goal when the unit can fly.
 ///
-/// The ring is 0x18 bytes. A full goal store detaches instead.
+/// The ring is 0x18 bytes, taken from the goal store.
 ///
 /// @param order order whose bound unit supplies the definition
 /// @param position three words; x and z are passed on
@@ -670,7 +704,7 @@ void order_attach_ring(
 
 /// Attaches a rectangle goal, or detaches the goal when the unit can fly.
 ///
-/// The rectangle is 0x18 bytes. A full goal store detaches instead.
+/// The rectangle is 0x18 bytes, taken from the goal store.
 ///
 /// @param order order whose bound unit supplies the definition
 /// @param first first rectangle word
@@ -682,18 +716,22 @@ void order_attach_rect(
 
 /// Sets the building mark after starting StartBuilding.
 ///
-/// The script index is looked up by that name, the script is started, and the
-/// call is sent. The order's marks gain bit 0x200000.
+/// The script index is looked up by that name among the unit's scripts, the
+/// script is started, and the call is sent with the unit. The order's marks
+/// gain bit 0x200000.
 ///
-/// @param unit_token unit token passed to the send
+/// @param unit unit whose script starts
 /// @param order order that records the building
 /// @param word word passed to the start and the send
 /// @param env script calls
 void sim_script_start_building(
-    uint32_t unit_token, KingdomsOrder& order, uint16_t word, OrderQueueEnv& env
+    KingdomsUnit& unit, KingdomsOrder& order, uint16_t word, OrderQueueEnv& env
 ) noexcept;
 
 /// Saves a unit type under the key UTYPENAME and a four-wide index.
+///
+/// Not implemented: the saved-order code both games share will give it a body.
+/// Calling it ends the program naming it.
 ///
 /// When the key is absent, the index is nonzero, and the index is below the
 /// definition count, the text is stored at that definition's unit name.
@@ -704,6 +742,9 @@ void sim_script_start_building(
 void sim_save_unit_type_name(void* section, uint16_t type_index, OrderQueueEnv& env) noexcept;
 
 /// Resolves a saved unit type.
+///
+/// Not implemented: the saved-order code both games share will give it a body.
+/// Calling it ends the program naming it.
 ///
 /// When the UTYPENAME key exists, the saved text is resolved and that result
 /// is returned whole. Otherwise the definitions are scanned from index 1.
@@ -719,6 +760,9 @@ void sim_save_unit_type_name(void* section, uint16_t type_index, OrderQueueEnv& 
 uint32_t sim_lookup_unit_type_name(void* section, uint32_t type_index, OrderQueueEnv& env) noexcept;
 
 /// Fills `order` from a saved build script and returns it.
+///
+/// Not implemented: the saved-order code both games share will give it a body.
+/// Calling it ends the program naming it.
 ///
 /// A null section, a null name, a name longer than 31 bytes, a short read, a
 /// missing name key, a kind of 0, or a saved unit that is not `unit` returns
@@ -741,6 +785,9 @@ KingdomsOrder& sim_parse_build_script(
 ) noexcept;
 
 /// Writes `order` into the save under `name`.
+///
+/// Not implemented: the saved-order code both games share will give it a body.
+/// Calling it ends the program naming it.
 ///
 /// Returns 0 when the bound unit's slot differs from `unit`'s slot, or the
 /// section or the name is null, or the name is longer than 31 bytes. Returns 1
@@ -800,7 +847,8 @@ int32_t sim_issue_pickup(
 
 /// Queues the chosen order for `unit` against `other`.
 ///
-/// Returns 0 when the two units are the same, when no move flag is set and both
+/// sim_choose_order_script picks the kind with command 3 for the other unit,
+/// and the maneuver with command 2 at the unit's own position. Returns 0 when the two units are the same, when no move flag is set and both
 /// `engage` and `force` are 0, when no fire flag is set and `engage` is 0, or
 /// when the chosen kind is 0. The maneuver path runs when `force` is nonzero,
 /// or the move flags are exactly 0x10000 and `engage` is 0, and the unit has
@@ -828,12 +876,13 @@ int32_t sim_queue_chosen_order(
 
 /// Picks a nearby unit when the unit is armed and its fire order is 0x80000.
 ///
-/// Any other flags return 0. Otherwise the weapon slot is queried with 0 and
-/// the nearby pick is queried with that slot and 0. The whole register comes back.
+/// Any other flags return 0. Otherwise the selected weapon slot is asked for
+/// and sim_pick_nearby_slot picks with that slot, without the weapon range.
 ///
 /// @param unit armed unit
-/// @param env weapon and nearby calls
-/// @return the picked value, or 0 when the flags do not match
+/// @param env weapon call and the nearby pick's tables
+/// @return the picked unit's token, or 0 when the flags do not match or no
+///         unit is picked
 uint32_t order_pick_nearby_builder(KingdomsUnit& unit, OrderQueueEnv& env) noexcept;
 
 } // namespace oa::kingdoms::sim::orders

@@ -15,8 +15,18 @@ namespace oa::kingdoms::sim::orders {
 
 namespace {
 
+/// Move order of a unit that moves only when ordered.
+constexpr uint32_t ordered_move_flags = 0x10000u;
+/// Fire order of a unit that fires at will.
+constexpr uint32_t fire_at_will_flags = 0x80000u;
+
 [[noreturn]] void list_full(const char* name) noexcept {
     std::fprintf(stderr, "list full: %s\n", name);
+    std::abort();
+}
+
+[[noreturn]] void stop(const char* what) noexcept {
+    std::fprintf(stderr, "order queue: bad %s\n", what);
     std::abort();
 }
 
@@ -26,6 +36,14 @@ Fn need(Fn fn, const char* name) noexcept {
         not_implemented(name);
     }
     return fn;
+}
+
+template <typename T>
+T& must(T* table, const char* name) noexcept {
+    if (table == nullptr) {
+        not_implemented(name);
+    }
+    return *table;
 }
 
 [[nodiscard]] uint32_t unit_token(const OrderQueueEnv& env, const KingdomsUnit* unit) noexcept {
@@ -64,7 +82,7 @@ Fn need(Fn fn, const char* name) noexcept {
 
 [[nodiscard]] KingdomsOrder* order_from_slot(const OrderQueueEnv& env, uint32_t slot) noexcept {
     if (slot == 0 || env.orders == nullptr || env.orders->orders == nullptr ||
-        slot >= env.orders->used) {
+        slot >= env.orders->capacity) {
         return nullptr;
     }
     return env.orders->orders + slot;
@@ -72,33 +90,52 @@ Fn need(Fn fn, const char* name) noexcept {
 
 [[nodiscard]] KingdomsOrder& take_order(OrderQueueEnv& env) noexcept {
     OrderStore* store = env.orders;
-    if (store == nullptr || store->orders == nullptr || store->used == 0 ||
-        store->used >= store->capacity) {
+    if (store == nullptr || store->orders == nullptr || store->in_use == nullptr ||
+        store->capacity < 2) {
         list_full("order");
     }
-    KingdomsOrder& order = store->orders[store->used];
-    order = KingdomsOrder{};
-    ++store->used;
-    return order;
+    // Slots 1 up to capacity - 1, starting after the cursor and ending on it.
+    const uint32_t slots = store->capacity - 1u;
+    for (uint32_t step = 1; step <= slots; ++step) {
+        const uint32_t slot = (store->cursor + step - 1u) % slots + 1u;
+        if (store->in_use[slot] == 0) {
+            store->in_use[slot] = 1;
+            store->cursor = slot;
+            KingdomsOrder& order = store->orders[slot];
+            order = KingdomsOrder{};
+            return order;
+        }
+    }
+    list_full("order");
 }
 
-[[nodiscard]] uint32_t take_goal(GoalStore& store, uint32_t bytes) noexcept {
-    const uint32_t aligned = (bytes + 3u) & ~3u;
-    if (store.bytes == nullptr || aligned > store.capacity ||
-        store.used > store.capacity - aligned) {
-        return 0;
+void free_order(OrderQueueEnv& env, const KingdomsOrder& order) noexcept {
+    const uint32_t slot = order_slot(env, &order);
+    if (slot == 0 || slot >= env.orders->capacity || env.orders->in_use[slot] == 0) {
+        stop("order slot");
     }
-    const uint32_t token = store.used + 1u;
-    std::memset(store.bytes + store.used, 0, aligned);
-    store.used += aligned;
-    return token;
+    env.orders->in_use[slot] = 0;
 }
 
-[[nodiscard]] const char* script_name(const OrderQueueEnv& env, const ScriptKind& kind) noexcept {
-    if (env.script_names == nullptr || kind.name >= env.script_name_count) {
-        not_implemented("script name");
+template <uint32_t bytes>
+[[nodiscard]] uint32_t take_goal(OrderQueueEnv& env) noexcept {
+    static_assert(bytes <= goal_slot_bytes);
+    GoalStore* store = env.goals;
+    if (store == nullptr || store->bytes == nullptr || store->in_use == nullptr ||
+        store->slot_count == 0) {
+        list_full("goal");
     }
-    return env.script_names[kind.name];
+    // Every slot, starting after the cursor and ending on it.
+    for (uint32_t step = 1; step <= store->slot_count; ++step) {
+        const uint32_t slot = (store->cursor + step) % store->slot_count;
+        if (store->in_use[slot] == 0) {
+            store->in_use[slot] = 1;
+            store->cursor = slot;
+            std::memset(store->bytes + static_cast<std::size_t>(slot) * goal_slot_bytes, 0, bytes);
+            return slot + 1u;
+        }
+    }
+    list_full("goal");
 }
 
 [[nodiscard]] const ScriptKind& script_of(const OrderQueueEnv& env, uint8_t kind) noexcept {
@@ -109,45 +146,11 @@ Fn need(Fn fn, const char* name) noexcept {
     return *found;
 }
 
-[[nodiscard]] bool names_equal(const char* left, const char* right) noexcept {
-    for (;;) {
-        const auto a0 = static_cast<unsigned char>(left[0]);
-        const auto b0 = static_cast<unsigned char>(right[0]);
-        if (a0 != b0) {
-            return false;
-        }
-        if (a0 == 0) {
-            return true;
-        }
-        const auto a1 = static_cast<unsigned char>(left[1]);
-        const auto b1 = static_cast<unsigned char>(right[1]);
-        if (a1 != b1) {
-            return false;
-        }
-        if (a1 == 0) {
-            return true;
-        }
-        left += 2;
-        right += 2;
-    }
-}
-
-[[nodiscard]] bool
-build_script_name(const OrderQueueEnv& env, const KingdomsOrder& order) noexcept {
-    const char* name = script_name(env, script_of(env, order.kind));
-    if (names_equal(name, "MobileBuild")) {
-        return true;
-    }
-    if (names_equal(name, "VTOL_MobileBuild")) {
-        return true;
-    }
-    return names_equal(name, "BuildingBuild");
-}
-
 void link_callback(OrderQueueEnv& env, KingdomsOrder& order, KingdomsUnit* unit) noexcept {
     order.target = 0;
     order.link_next = 0;
-    if (unit == nullptr || (unit->flags & 0x01000000u) == 0 || (unit->flags & 0x1000u) != 0) {
+    if (unit == nullptr || (unit->flags & OA_KINGDOMS_UNIT_ALIVE) == 0 ||
+        (unit->flags & unit_held) != 0) {
         return;
     }
     order.target = unit_token(env, unit);
@@ -206,7 +209,7 @@ player_of(const OrderQueueEnv& env, const KingdomsUnit& unit) noexcept {
 }
 
 [[nodiscard]] bool unit_blocks_order(const KingdomsUnit& unit) noexcept {
-    return (unit.flags & 0x01000000u) != 0 && (unit.flags & 0x1000u) != 0;
+    return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && (unit.flags & unit_held) != 0;
 }
 
 [[nodiscard]] uint32_t& selected_head(KingdomsUnit& unit, uint32_t marks) noexcept {
@@ -218,6 +221,7 @@ player_of(const OrderQueueEnv& env, const KingdomsUnit& unit) noexcept {
 
 void release_order(KingdomsOrder& order, OrderQueueEnv& env) noexcept {
     order_destroy(order, env);
+    free_order(env, order);
 }
 
 [[nodiscard]] const KingdomsUnitDef&
@@ -235,20 +239,23 @@ definition_of(const OrderQueueEnv& env, const KingdomsUnit& unit) noexcept {
     if (unit == nullptr) {
         not_implemented("order bound");
     }
-    return (definition_of(env, *unit).trait_flags & 0x800u) != 0;
+    return (definition_of(env, *unit).trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0;
 }
 
 void detach_goal(OrderQueueEnv& env, KingdomsOrder& order) noexcept {
     need(env.hooks.replace_goal, "replace_goal")(env.hooks.context, order, 0);
 }
 
+using map::MapPlot;
+using features::FeatureAnimation;
+
 struct FeatureHit {
-    const KingdomsFeature* def;
-    const FeatureAnimGate* anim;
+    const KingdomsFeature* def{};
+    const FeatureAnimation* anim{};
 };
 
-[[nodiscard]] const OrderPlot*
-continued_plot(const OrderPlot* plot, const KingdomsGame& game) noexcept {
+[[nodiscard]] const MapPlot*
+continued_plot(const MapPlot* plot, const KingdomsGame& game) noexcept {
     const uint32_t steps =
         static_cast<uint32_t>(plot->back_z) * static_cast<uint32_t>(game.map_tiles_x) +
         static_cast<uint32_t>(plot->back_x);
@@ -256,14 +263,14 @@ continued_plot(const OrderPlot* plot, const KingdomsGame& game) noexcept {
 }
 
 [[nodiscard]] FeatureHit feature_hit(
-    const OrderPlot* plot,
+    const MapPlot* plot,
     const KingdomsGame& game,
     const KingdomsFeature* defs,
-    const FeatureAnimGate* anims,
+    const FeatureAnimation* anims,
     uint32_t mark_mask,
     bool mark_is_high_byte
 ) noexcept {
-    FeatureHit hit{nullptr, nullptr};
+    FeatureHit hit{};
     if (plot == nullptr) {
         return hit;
     }
@@ -278,7 +285,7 @@ continued_plot(const OrderPlot* plot, const KingdomsGame& game) noexcept {
             hit.def = defs + feature;
         }
     }
-    const OrderPlot* anim_plot = plot;
+    const MapPlot* anim_plot = plot;
     if (plot->feature >= 0xfffau) {
         if (plot->feature != 0xfffeu) {
             anim_plot = nullptr;
@@ -316,74 +323,11 @@ feature_result(const FeatureHit& hit, uint32_t def_mask, bool def_byte, uint8_t 
     return 1;
 }
 
-void copy_saved(KingdomsOrder& order, const SavedOrder& saved) noexcept {
-    order.kind = saved.kind;
-    order.state = saved.state;
-    order.pieces = saved.pieces;
-    order.wake_tick = saved.wake_tick;
-    order.pos_x = saved.pos_x;
-    order.pos_y = saved.pos_y;
-    order.pos_z = saved.pos_z;
-    order.mark_x = static_cast<int16_t>(saved.mark);
-    order.mark_z = static_cast<int16_t>(saved.mark >> 16);
-    order.carried_pair = saved.carried_pair;
-    order.span_a = saved.span_a;
-    order.span_b = saved.span_b;
-    order.span_c = saved.span_c;
-    order.span_d = saved.span_d;
-    order.span_e = saved.span_e;
-    order.span_f = saved.span_f;
-    order.count = saved.count;
-    order.extra = saved.extra;
-    order.limit = saved.limit;
-    order.marks = saved.marks;
-    order.tail_a = saved.tail_a;
-}
-
-void fill_saved(
-    SavedOrder& saved,
-    const KingdomsOrder& order,
-    uint16_t unit_slot,
-    uint16_t target_slot,
-    uint32_t goal
-) noexcept {
-    saved = SavedOrder{};
-    saved.unit_slot = unit_slot;
-    saved.target_slot = target_slot;
-    saved.goal_code = goal;
-    saved.kind = order.kind;
-    saved.state = order.state;
-    saved.pieces = order.pieces;
-    saved.wake_tick = order.wake_tick;
-    saved.pos_x = order.pos_x;
-    saved.pos_y = order.pos_y;
-    saved.pos_z = order.pos_z;
-    saved.mark = static_cast<uint32_t>(static_cast<uint16_t>(order.mark_x)) |
-                 (static_cast<uint32_t>(static_cast<uint16_t>(order.mark_z)) << 16);
-    saved.carried_pair = order.carried_pair;
-    saved.span_a = order.span_a;
-    saved.span_b = order.span_b;
-    saved.span_c = order.span_c;
-    saved.span_d = order.span_d;
-    saved.span_e = order.span_e;
-    saved.span_f = order.span_f;
-    saved.count = order.count;
-    saved.extra = order.extra;
-    saved.limit = order.limit;
-    saved.marks = order.marks;
-    saved.tail_a = order.tail_a;
-}
-
-[[nodiscard]] uint32_t live_slot(const KingdomsUnit* unit) noexcept {
-    if (unit == nullptr || (unit->flags & 0x01000000u) == 0) {
-        return 0;
-    }
-    return unit->slot_index;
-}
-
 [[nodiscard]] int32_t footprint_cell(int32_t world, int16_t footprint) noexcept {
-    const int32_t adjusted = world - (static_cast<int32_t>(footprint) << 0x13) + 0x80000;
-    return static_cast<int16_t>(adjusted >> 0x14);
+    const uint32_t adjusted = static_cast<uint32_t>(world) -
+                              (static_cast<uint32_t>(static_cast<int32_t>(footprint)) << 0x13) +
+                              0x80000u;
+    return static_cast<int16_t>(static_cast<int32_t>(adjusted) >> 0x14);
 }
 
 [[nodiscard]] bool footprints_overlap(
@@ -450,6 +394,26 @@ void queue_built(
     order_queue_at_head(unit, &order, env);
 }
 
+[[nodiscard]] uint8_t choose(
+    OrderQueueEnv& env,
+    uint32_t command,
+    KingdomsUnit& unit,
+    KingdomsUnit* target,
+    const OrderPoint* point
+) noexcept {
+    return sim_choose_order_script(
+        must(env.choice_hooks, "choice_hooks"),
+        *env.game,
+        must(env.choice_view, "choice_view"),
+        env.assist_mode,
+        command,
+        unit,
+        target,
+        point,
+        0
+    );
+}
+
 [[nodiscard]] uint32_t chosen_limit(const KingdomsUnit& unit, const OrderQueueEnv& env) noexcept {
     const KingdomsUnitDef& def = definition_of(env, unit);
     return def.maneuver_leash;
@@ -477,31 +441,39 @@ void queue_built(
 
 } // namespace
 
+void goal_store_release(GoalStore& store, uint32_t token) noexcept {
+    if (token == 0 || store.in_use == nullptr || token > store.slot_count ||
+        store.in_use[token - 1u] == 0) {
+        stop("goal token");
+    }
+    store.in_use[token - 1u] = 0;
+}
+
 int32_t feature_low_byte_mark(
-    const OrderPlot* plot,
+    const MapPlot* plot,
     const KingdomsGame& game,
     const KingdomsFeature* defs,
-    const FeatureAnimGate* anims
+    const FeatureAnimation* anims
 ) noexcept {
     const FeatureHit hit = feature_hit(plot, game, defs, anims, 8u, true);
     return feature_result(hit, 0x40u, true, 0x10u);
 }
 
 int32_t feature_wide_mark(
-    const OrderPlot* plot,
+    const MapPlot* plot,
     const KingdomsGame& game,
     const KingdomsFeature* defs,
-    const FeatureAnimGate* anims
+    const FeatureAnimation* anims
 ) noexcept {
     const FeatureHit hit = feature_hit(plot, game, defs, anims, 8u, true);
     return feature_result(hit, 0x1000u, false, 0x40u);
 }
 
 int32_t feature_flight_mark(
-    const OrderPlot* plot,
+    const MapPlot* plot,
     const KingdomsGame& game,
     const KingdomsFeature* defs,
-    const FeatureAnimGate* anims
+    const FeatureAnimation* anims
 ) noexcept {
     const FeatureHit hit = feature_hit(plot, game, defs, anims, 0x800u, false);
     return feature_result(hit, 0x800u, false, 0x20u);
@@ -569,8 +541,8 @@ KingdomsOrder& order_construct(
     order.next = 0;
     order.tail_b = 0;
     order.link_pad = 0;
-    if (link_unit == nullptr || (link_unit->flags & 0x01000000u) == 0 ||
-        (link_unit->flags & 0x1000u) != 0) {
+    if (link_unit == nullptr || (link_unit->flags & OA_KINGDOMS_UNIT_ALIVE) == 0 ||
+        (link_unit->flags & unit_held) != 0) {
         order.marks &= 0xfffffdffu;
     }
     if (position == nullptr) {
@@ -615,6 +587,7 @@ void order_destroy(KingdomsOrder& order, OrderQueueEnv& env) noexcept {
                     need(env.hooks.release_goal, "release_goal")(
                         env.hooks.context, order.tail_b, 1
                     );
+                    goal_store_release(must(env.goals, "goals"), order.tail_b);
                 }
                 order.tail_b = 0;
             } else {
@@ -675,9 +648,7 @@ void order_insert_in_queue(
             following->state = 0;
             following->pieces = 0;
             if ((unit.script_bits & 1u) != 0 || (unit.activity & 8u) != 0) {
-                need(env.hooks.send_unit_activity, "send_unit_activity")(
-                    env.hooks.context, unit, 8, 0
-                );
+                net_send_unit_activity(unit, 8, 0, must(env.activity_hooks, "activity_hooks"));
             }
         }
     }
@@ -893,11 +864,7 @@ void order_attach_circle(
         detach_goal(env, order);
         return;
     }
-    const uint32_t storage = take_goal(*env.goals, 0x14u);
-    if (storage == 0) {
-        detach_goal(env, order);
-        return;
-    }
+    const uint32_t storage = take_goal<0x14u>(env);
     const uint32_t goal = need(env.hooks.make_circle, "make_circle")(
         env.hooks.context, storage, order, position[0], position[2], extra
     );
@@ -915,11 +882,7 @@ void order_attach_ring(
         detach_goal(env, order);
         return;
     }
-    const uint32_t storage = take_goal(*env.goals, 0x18u);
-    if (storage == 0) {
-        detach_goal(env, order);
-        return;
-    }
+    const uint32_t storage = take_goal<0x18u>(env);
     const uint32_t goal = need(env.hooks.make_ring, "make_ring")(
         env.hooks.context, storage, order, position[0], position[2], radius, extra
     );
@@ -933,232 +896,43 @@ void order_attach_rect(
         detach_goal(env, order);
         return;
     }
-    const uint32_t storage = take_goal(*env.goals, 0x18u);
-    if (storage == 0) {
-        detach_goal(env, order);
-        return;
-    }
+    const uint32_t storage = take_goal<0x18u>(env);
     const uint32_t goal =
         need(env.hooks.make_rect, "make_rect")(env.hooks.context, storage, order, first, second);
     need(env.hooks.replace_goal, "replace_goal")(env.hooks.context, order, goal);
 }
 
 void sim_script_start_building(
-    uint32_t unit_token, KingdomsOrder& order, uint16_t word, OrderQueueEnv& env
+    KingdomsUnit& unit, KingdomsOrder& order, uint16_t word, OrderQueueEnv& env
 ) noexcept {
     const int32_t index =
-        need(env.hooks.find_script, "find_script")(env.hooks.context, "StartBuilding");
-    need(env.hooks.start_script, "start_script")(env.hooks.context, index, 0, 0, 2, word, 1, 0, 0);
+        need(env.hooks.find_script, "find_script")(env.hooks.context, unit, "StartBuilding");
+    need(env.hooks.start_script, "start_script")(
+        env.hooks.context, unit, index, 0, 0, 2, word, 1, 0, 0
+    );
     need(env.hooks.send_script_call, "send_script_call")(
-        env.hooks.context, unit_token, index, 2, word, 1, 0, 0
+        env.hooks.context, unit_token(env, &unit), index, 2, word, 1, 0, 0
     );
     order.marks |= 0x200000u;
 }
 
-void sim_save_unit_type_name(void* section, uint16_t type_index, OrderQueueEnv& env) noexcept {
-    char key[128];
-    std::snprintf(key, sizeof key, "UTYPENAME%4d", static_cast<unsigned>(type_index));
-    const int32_t present =
-        need(env.hooks.key_exists, "key_exists")(env.hooks.context, section, key);
-    if (present == 0 && type_index != 0 &&
-        static_cast<int32_t>(type_index) < env.game->unit_def_count) {
-        need(env.hooks.store_string, "store_string")(
-            env.hooks.context, section, key, env.unit_defs[type_index].unitname
-        );
-    }
+void sim_save_unit_type_name(void*, uint16_t, OrderQueueEnv&) noexcept {
+    not_implemented("sim_save_unit_type_name");
 }
 
-uint32_t
-sim_lookup_unit_type_name(void* section, uint32_t type_index, OrderQueueEnv& env) noexcept {
-    const uint32_t sought = type_index & 0xffffu;
-    char key[128];
-    std::snprintf(key, sizeof key, "UTYPENAME%4d", sought);
-    if (need(env.hooks.key_exists, "key_exists")(env.hooks.context, section, key) != 0) {
-        const char* text =
-            need(env.hooks.read_string, "read_string")(env.hooks.context, section, key);
-        return need(env.hooks.type_from_name, "type_from_name")(env.hooks.context, text);
-    }
-    const int32_t count = env.game->unit_def_count;
-    if (count <= 1) {
-        return 0;
-    }
-    uint32_t eligible = 0;
-    uint32_t ordinal = 0;
-    for (int32_t index = 1; index < count; ++index) {
-        const uint8_t trait = static_cast<uint8_t>(env.unit_defs[index].trait_flags);
-        if ((trait & 0x80u) == 0) {
-            if (static_cast<uint16_t>(eligible) == static_cast<uint16_t>(sought)) {
-                return ordinal;
-            }
-            ++eligible;
-        }
-        ++ordinal;
-    }
-    return 0;
+uint32_t sim_lookup_unit_type_name(void*, uint32_t, OrderQueueEnv&) noexcept {
+    not_implemented("sim_lookup_unit_type_name");
 }
 
-KingdomsOrder& sim_parse_build_script(
-    KingdomsOrder& order, KingdomsUnit* unit, void* section, const char* name, OrderQueueEnv& env
-) noexcept {
-    order = KingdomsOrder{};
-    order.kind = 0;
-    order.self = order_slot(env, &order);
-    clear_callback(env, order);
-    order.next = 0;
-    order.tail_b = 0;
-    order.link_pad = 0;
-    order.opened_tick = env.game->sim_tick;
-    order.bound = 0;
-    order.kind = 0;
-    if (section == nullptr || name == nullptr) {
-        return order;
-    }
-    std::size_t length = 0;
-    while (name[length] != '\0') {
-        ++length;
-    }
-    if (length > 0x1fu) {
-        return order;
-    }
-    need(env.hooks.open_section, "open_section")(env.hooks.context, section, name);
-    need(env.hooks.seek_section, "seek_section")(env.hooks.context, section, 0);
-    SavedOrder saved{};
-    const int32_t got =
-        need(env.hooks.read_section, "read_section")(env.hooks.context, section, &saved, 0x52);
-    if (got != 0x52) {
-        return order;
-    }
-    char name_key[128];
-    std::snprintf(name_key, sizeof name_key, "%s%s", name, "_name");
-    const char* saved_name =
-        need(env.hooks.read_string, "read_string")(env.hooks.context, section, name_key);
-    if (saved_name == nullptr) {
-        return order;
-    }
-    const uint8_t kind =
-        need(env.hooks.kind_for_name, "kind_for_name")(env.hooks.context, saved_name);
-    if (kind == 0) {
-        return order;
-    }
-    saved.kind = kind;
-    KingdomsUnit* saved_unit = nullptr;
-    if (saved.unit_slot != 0) {
-        const uint32_t index = saved.unit_slot;
-        const uint32_t begin = env.game->unit_array_begin;
-        const uint32_t address = begin + index * 0x138u;
-        if (address != 0 && address >= begin && address <= env.game->unit_array_end) {
-            KingdomsUnit* candidate = unit_from_token(env, address);
-            if (candidate != nullptr && (candidate->flags & 0x01000000u) != 0) {
-                saved_unit = candidate;
-            }
-        }
-    }
-    if (saved_unit != unit) {
-        return order;
-    }
-    order.bound = unit_token(env, unit);
-    const uint32_t packed = static_cast<uint32_t>(saved.target_slot) |
-                            (static_cast<uint32_t>(static_cast<uint16_t>(saved.goal_code)) << 16);
-    KingdomsUnit* linked =
-        need(env.hooks.unit_from_saved, "unit_from_saved")(env.hooks.context, packed, section);
-    unlink_callback(env, order);
-    link_callback(env, order, linked);
-    if (saved.target_slot != 0 && order.target == 0) {
-        return order;
-    }
-    copy_saved(order, saved);
-    if (build_script_name(env, order)) {
-        const uint32_t resolved = sim_lookup_unit_type_name(
-            section, static_cast<uint32_t>(static_cast<uint16_t>(order.count)), env
-        );
-        order.count = static_cast<int32_t>(resolved & 0xffffu);
-    }
-    char goal_key[33];
-    std::snprintf(goal_key, sizeof goal_key, "%s%s", name, "g");
-    const uint32_t goal_code = saved.goal_code;
-    if (goal_code == 0) {
-        order.tail_b = 0;
-        return order;
-    }
-    if (goal_code > 6u || goal_code == 1u) {
-        order.tail_b = 0;
-        order.kind = 0;
-        return order;
-    }
-    uint32_t bytes = 0x18u;
-    if (goal_code == 2u) {
-        bytes = 0x36u;
-    } else if (goal_code == 3u) {
-        bytes = 0x2cu;
-    } else if (goal_code == 4u) {
-        bytes = 0x14u;
-    }
-    const uint32_t storage = take_goal(*env.goals, bytes);
-    if (storage == 0) {
-        order.tail_b = 0;
-        return order;
-    }
-    order.tail_b = need(env.hooks.restore_goal, "restore_goal")(
-        env.hooks.context, static_cast<int32_t>(goal_code), storage, bytes, order, section, goal_key
-    );
-    return order;
+KingdomsOrder&
+sim_parse_build_script(KingdomsOrder&, KingdomsUnit*, void*, const char*, OrderQueueEnv&) noexcept {
+    not_implemented("sim_parse_build_script");
 }
 
 int32_t sim_lookup_build_script(
-    KingdomsOrder& order,
-    const KingdomsUnit& unit,
-    void* section,
-    const char* name,
-    OrderQueueEnv& env
+    KingdomsOrder&, const KingdomsUnit&, void*, const char*, OrderQueueEnv&
 ) noexcept {
-    KingdomsUnit* bound = unit_from_token(env, order.bound);
-    if (bound == nullptr) {
-        not_implemented("order bound");
-    }
-    if (bound->slot_index != unit.slot_index) {
-        return 0;
-    }
-    if (section == nullptr || name == nullptr) {
-        return 0;
-    }
-    std::size_t length = 0;
-    while (name[length] != '\0') {
-        ++length;
-    }
-    if (length > 0x1fu) {
-        return 0;
-    }
-    KingdomsUnit* linked = unit_from_token(env, order.target);
-    int32_t goal = 0;
-    if (order.tail_b != 0) {
-        goal = need(env.hooks.goal_code, "goal_code")(env.hooks.context, order.tail_b);
-    }
-    SavedOrder saved{};
-    fill_saved(
-        saved,
-        order,
-        static_cast<uint16_t>(live_slot(bound)),
-        static_cast<uint16_t>(live_slot(linked)),
-        static_cast<uint32_t>(goal)
-    );
-    need(env.hooks.open_section, "open_section")(env.hooks.context, section, name);
-    need(env.hooks.seek_section, "seek_section")(env.hooks.context, section, 0);
-    need(env.hooks.write_section, "write_section")(env.hooks.context, section, &saved, 0x52);
-    char name_key[128];
-    std::snprintf(name_key, sizeof name_key, "%s%s", name, "_name");
-    const char* script = script_name(env, script_of(env, order.kind));
-    need(env.hooks.store_string, "store_string")(env.hooks.context, section, name_key, script);
-    if (build_script_name(env, order)) {
-        sim_save_unit_type_name(section, static_cast<uint16_t>(order.count), env);
-    }
-    if (goal != 0) {
-        char goal_key[33];
-        std::snprintf(goal_key, sizeof goal_key, "%s%s", name, "g");
-        need(env.hooks.save_goal, "save_goal")(
-            env.hooks.context, order.tail_b, order, section, goal_key
-        );
-    }
-    return 1;
+    not_implemented("sim_lookup_build_script");
 }
 
 int32_t sim_issue_pickup(
@@ -1190,8 +964,10 @@ int32_t sim_issue_pickup(
                 matched = false;
             }
             if (matched && position != nullptr) {
-                const auto dx = static_cast<uint32_t>(position[0] - queued->pos_x) + 0x100000u;
-                const auto dz = static_cast<uint32_t>(position[2] - queued->pos_z) + 0x100000u;
+                const uint32_t dx = static_cast<uint32_t>(position[0]) -
+                                    static_cast<uint32_t>(queued->pos_x) + 0x100000u;
+                const uint32_t dz = static_cast<uint32_t>(position[2]) -
+                                    static_cast<uint32_t>(queued->pos_z) + 0x100000u;
                 if (dx > 0x200000u || dz > 0x200000u) {
                     matched = false;
                 }
@@ -1256,9 +1032,13 @@ int32_t sim_issue_pickup(
     );
     const uint8_t ground =
         need(env.hooks.kind_for_name, "kind_for_name")(env.hooks.context, "GROUND_PICKUP");
-    const uint8_t vtol =
-        need(env.hooks.kind_for_name, "kind_for_name")(env.hooks.context, "VTOL_PICKUP");
-    if (kind == ground || kind == vtol) {
+    bool pickup = kind == ground;
+    if (!pickup) {
+        const uint8_t vtol =
+            need(env.hooks.kind_for_name, "kind_for_name")(env.hooks.context, "VTOL_PICKUP");
+        pickup = kind == vtol;
+    }
+    if (pickup) {
         const uint8_t seek =
             need(env.hooks.kind_for_name, "kind_for_name")(env.hooks.context, "Move_Seek_Pickup");
         if (target == nullptr) {
@@ -1283,24 +1063,23 @@ int32_t sim_queue_chosen_order(
     if (&unit == &other) {
         return 0;
     }
-    if ((unit.flags & 0x30000u) == 0 && engage == 0 && force == 0) {
+    if ((unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER) == 0 && engage == 0 && force == 0) {
         return 0;
     }
-    if ((unit.flags & 0xc0000u) == 0 && engage == 0) {
+    if ((unit.flags & OA_KINGDOMS_UNIT_FIRE_ORDER) == 0 && engage == 0) {
         return 0;
     }
-    const uint8_t kind = need(env.hooks.choose_script, "choose_script")(
-        env.hooks.context, 3, unit, &other, nullptr, 0
-    );
+    const uint8_t kind = choose(env, 3, unit, &other, nullptr);
     if (kind == 0) {
         return 0;
     }
-    const bool maneuver_gate = force != 0 || ((unit.flags & 0x30000u) == 0x10000u && engage == 0);
+    const bool maneuver_gate =
+        force != 0 ||
+        ((unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER) == ordered_move_flags && engage == 0);
     if (maneuver_gate && unit.motion != 0) {
         const int32_t* at = &unit.pos_x;
-        const uint8_t approach = need(env.hooks.choose_script, "choose_script")(
-            env.hooks.context, 2, unit, nullptr, at, 0
-        );
+        const OrderPoint here{unit.pos_x, unit.pos_y, unit.pos_z};
+        const uint8_t approach = choose(env, 2, unit, nullptr, &here);
         if (approach == 0) {
             return 0;
         }
@@ -1365,13 +1144,24 @@ int32_t sim_queue_chosen_order(
 }
 
 uint32_t order_pick_nearby_builder(KingdomsUnit& unit, OrderQueueEnv& env) noexcept {
-    if ((unit.flags & 0x8000000u) == 0 || (unit.flags & 0xc0000u) != 0x80000u) {
+    if ((unit.flags & OA_KINGDOMS_UNIT_ARMED) == 0 ||
+        (unit.flags & OA_KINGDOMS_UNIT_FIRE_ORDER) != fire_at_will_flags) {
         return 0;
     }
-    const uint32_t slot = need(env.hooks.weapon_slot, "weapon_slot")(env.hooks.context, unit, 0);
-    return need(env.hooks.pick_nearby_slot, "pick_nearby_slot")(env.hooks.context, unit, slot, 0);
+    const uint32_t slot = need(env.hooks.weapon_slot, "weapon_slot")(env.hooks.context, unit);
+    KingdomsUnit* picked = sim_pick_nearby_slot(
+        unit,
+        slot,
+        0,
+        env.seats,
+        must(env.gathered, "gathered"),
+        must(env.random_state, "random_state"),
+        env.block_when_clear,
+        must(env.nearby_hooks, "nearby_hooks")
+    );
+    return unit_token(env, picked);
 }
 
 } // namespace oa::kingdoms::sim::orders
 
-static_assert(oa::kingdoms::sim::orders::order_queue_not_implemented.size() == 0);
+static_assert(oa::kingdoms::sim::orders::order_queue_not_implemented.size() == 4);

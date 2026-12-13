@@ -15,7 +15,7 @@ Nearby-unit gathering, the build drawn from a seat picture, and the cell class h
 Reading an order line, looking up a mission type, and checking a lift, an unfinished build, and a load are declared.
 `not_implemented_routines()` lists them. Calling `not_implemented` prints
 `not implemented:` and the routine name, then ends the program. Builder
-squads and the VTOL formation orders and the landing orders are declared. The order object and its queue are declared. VTOL reclaim, mobile build, the piece extent, the footprint probe, and build-by-name have bodies, and that order is a pinned record.
+squads and the VTOL formation orders and the landing orders are declared. The order object and its queue have bodies, with order and goal stores that reuse freed slots; reading and writing saved orders is declared and not implemented. VTOL reclaim, mobile build, the piece extent, the footprint probe, and build-by-name have bodies, and that order is a pinned record.
 
 These are already done elsewhere, so they are not declared here:
 
