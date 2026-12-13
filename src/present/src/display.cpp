@@ -8,6 +8,9 @@
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/surface.hpp"
 
+#include "drawing_access.hpp"
+#include "oa/present/drawing/display.hpp"
+
 #include <algorithm>
 #include <cstdint>
 
@@ -44,13 +47,6 @@ void present_back_buffer(const DisplayContext& display) noexcept {
     }
 }
 
-void fill_bytes(uint8_t* pixels, int32_t pitch, int32_t height, uint8_t color) noexcept {
-    if (pixels == nullptr || pitch <= 0 || height <= 0) {
-        return;
-    }
-    std::fill_n(pixels, static_cast<std::size_t>(pitch) * static_cast<std::size_t>(height), color);
-}
-
 // The shade, alpha, light, gray and blue tables are allocated with new[].
 void release_lookup_table(uint8_t* table) noexcept {
     delete[] table;
@@ -79,16 +75,11 @@ int32_t lock_display_surface(Surface& out) noexcept {
     if (display == nullptr) {
         return 0;
     }
-    if (display->use_active_surface != 0 && display->active_surface != nullptr) {
-        out = *display->active_surface;
-    } else {
-        out = display->back_buffer;
-    }
-    return 1;
+    return drawing::lock_display_surface(game_drawing, *display, out);
 }
 
 int32_t unlock_display_surface() noexcept {
-    return display_context() != nullptr ? 1 : 0;
+    return display_context() != nullptr ? drawing::unlock_display_surface() : 0;
 }
 
 void unwind_surface_locks() noexcept {
@@ -191,23 +182,19 @@ void draw_cursor_overlay(DisplayContext& display, Surface& target) noexcept {
 int32_t clear_surface(Surface* surface, uint8_t color) noexcept {
     const DisplayContext* display = display_context();
     if (surface != nullptr) {
-        fill_bytes(surface->pixels, surface->pitch, surface->height, color);
-        return 1;
+        return drawing::clear_surface(game_drawing, *surface, color);
     }
     if (display == nullptr) {
         return 0;
     }
-    const Surface& target = display->use_active_surface != 0 && display->active_surface != nullptr
-                                ? *display->active_surface
-                                : display->back_buffer;
-    fill_bytes(target.pixels, target.pitch, target.height, color);
-    return 1;
+    Surface target{};
+    (void)drawing::lock_display_surface(game_drawing, *display, target);
+    return drawing::clear_surface(game_drawing, target, color);
 }
 
 void set_active_surface(Surface* surface) noexcept {
     if (DisplayContext* display = display_context()) {
-        display->use_active_surface = 1;
-        display->active_surface = surface;
+        drawing::set_active_surface(game_drawing, *display, surface);
     }
 }
 

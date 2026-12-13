@@ -7,6 +7,12 @@
 #include "oa/present/rle.hpp"
 #include "oa/present/surface.hpp"
 
+#include "drawing_access.hpp"
+#include "oa/present/drawing/copy.hpp"
+#include "oa/present/drawing/display.hpp"
+#include "oa/present/drawing/sprite.hpp"
+#include "oa/present/drawing/surface.hpp"
+
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -16,218 +22,58 @@ namespace oa::present {
 
 namespace {
 
-uint8_t* pixel_at(const Surface& s, int32_t x, int32_t y) noexcept {
-    return s.pixels + static_cast<std::ptrdiff_t>(y) * s.pitch + x;
-}
-
 // Runs `draw` on `target`, or on the locked display surface when it is null.
 template <typename Draw>
 void with_target(Surface* target, Draw draw) noexcept {
-    if (target != nullptr) {
-        draw(*target);
-        return;
-    }
-    Surface locked{};
-    if (lock_display_surface(locked) != 0) {
-        draw(locked);
-        unlock_display_surface();
-    }
+    drawing::with_target(game_drawing, display_context(), target, draw);
 }
 
-// Clip-origin copy shared by copy_surface_clipped and copy_surface_keyed.
-template <typename Put>
-void copy_clipped(Surface& dst, const Surface& src, int32_t x, int32_t y, Put put) noexcept {
-    assert(!surface_banded(dst) && "surface copies do not honour a surface's band");
-    int32_t dst_width = dst.width;
-    int32_t dst_height = dst.height;
-    if (x >= dst_width || y >= dst_height) {
-        return;
+// The display's alpha table, or null when the display has none to draw through.
+const uint8_t* display_alpha_table() noexcept {
+    const DisplayContext* display = display_context();
+    if (display == nullptr || (display->flags & display_flag_alpha_table) == 0) {
+        return nullptr;
     }
-    int32_t width = src.width;
-    int32_t height = src.height;
-    if (-x >= width || -y >= height) {
-        return;
-    }
-    const uint8_t* in = src.pixels;
-    uint8_t* out = dst.pixels;
-    if (x < 0) {
-        width += x;
-        in -= x;
-    } else {
-        dst_width -= x;
-        out += x;
-    }
-    if (dst_width < width) {
-        width = dst_width;
-    }
-    if (y < 0) {
-        height += y;
-        in += static_cast<std::ptrdiff_t>(-y) * src.pitch;
-    } else {
-        dst_height -= y;
-        out += static_cast<std::ptrdiff_t>(y) * dst.pitch;
-    }
-    if (dst_height < height) {
-        height = dst_height;
-    }
-    if (width <= 0 || height <= 0) {
-        return;
-    }
-    for (int32_t row = 0; row < height; ++row, in += src.pitch, out += dst.pitch) {
-        for (int32_t i = 0; i < width; ++i) {
-            put(out + i, in[i]);
-        }
-    }
-}
-
-template <typename Put>
-void copy_region(
-    Surface& dst, const Surface& src, const Rect32& src_rect, const Rect32& dst_pos, Put put
-) noexcept {
-    const int32_t width = src_rect.x2 - src_rect.x1 + 1;
-    int32_t rows = src_rect.y2 - src_rect.y1 + 1;
-    if (width <= 0 || rows <= 0) {
-        return;
-    }
-    const uint8_t* in = pixel_at(src, src_rect.x1, src_rect.y1);
-    uint8_t* out = pixel_at(dst, dst_pos.x1, dst_pos.y1);
-    do {
-        for (int32_t i = 0; i < width; ++i) {
-            put(out + i, in[i]);
-        }
-        in += src.pitch;
-        out += dst.pitch;
-    } while (--rows != 0);
-}
-
-void put_byte(uint8_t* out, uint8_t value) noexcept {
-    *out = value;
-}
-
-// Placement shared by the three sprite drawers: the sprite rectangle at
-// (x,y) less its origin, trimmed to the target clip. False when nothing shows.
-bool place_sprite(
-    const Surface& target, const Sprite& sprite, int32_t x, int32_t y, Rect32& src, Rect32& dst
-) noexcept {
-    src = Rect32{0, 0, sprite.width - 1, sprite.height - 1};
-    dst.x1 = x - sprite.origin_x;
-    dst.y1 = y - sprite.origin_y;
-    dst.x2 = sprite.width - 1 + dst.x1;
-    dst.y2 = sprite.height - 1 + dst.y1;
-    trim_to_surface(src, dst, target);
-    return dst.x1 <= dst.x2 && dst.y1 <= dst.y2 && src.x1 <= src.x2 && src.y1 <= src.y2;
-}
-
-Surface raw_sprite_view(const Sprite& sprite) noexcept {
-    Surface view{};
-    view.width = sprite.width;
-    view.height = sprite.height;
-    view.pitch = sprite.width;
-    view.pixels = static_cast<uint8_t*>(sprite.data);
-    return view;
-}
-
-const Sprite* child_of(const Sprite& sprite, int32_t index) noexcept {
-    return static_cast<const Sprite* const*>(sprite.data)[index];
-}
-
-/// Returns a row-RLE sprite's stream through one of its rows.
-///
-/// The sprite record holds no stream size, so the rows are found through
-/// their length words as the sprite's producer laid them out: relocate_gaf
-/// checks every row of a GAF, and the encoders write whole rows. The decoders
-/// then read each row's commands only inside that row.
-///
-/// @param sprite row-RLE sprite
-/// @param last_row index of the last row a draw decodes
-/// @return the stream from its first row to the end of `last_row`
-std::span<const uint8_t> sprite_rows(const Sprite& sprite, int32_t last_row) noexcept {
-    const auto* stream = static_cast<const uint8_t*>(sprite.data);
-    size_t size = 0;
-    for (int32_t row = 0; row <= last_row; ++row) {
-        const size_t length =
-            static_cast<size_t>(stream[size]) | (static_cast<size_t>(stream[size + 1]) << 8);
-        size += rle_row_length_bytes + length;
-    }
-    return {stream, size};
+    return display->alpha_table;
 }
 
 } // namespace
 
 void trim_to_clip(Rect32& src, Rect32& dst, const Rect32& clip) noexcept {
-    int32_t delta = dst.x1 - clip.x1;
-    if (delta < 0) {
-        src.x1 -= delta;
-        dst.x1 -= delta;
-    }
-    delta = dst.x2 - clip.x2;
-    if (delta > 0) {
-        src.x2 -= delta;
-        dst.x2 -= delta;
-    }
-    delta = dst.y1 - clip.y1;
-    if (delta < 0) {
-        src.y1 -= delta;
-        dst.y1 -= delta;
-    }
-    delta = dst.y2 - clip.y2;
-    if (delta > 0) {
-        src.y2 -= delta;
-        dst.y2 -= delta;
-    }
+    drawing::trim_to_clip(src, dst, clip);
 }
 
 void trim_to_surface(Rect32& src, Rect32& dst, const Surface& surface) noexcept {
-    trim_to_clip(src, dst, surface.clip);
-    const SurfaceRows band = surface_band(surface);
-    if (dst.y1 < band.first) {
-        src.y1 += band.first - dst.y1;
-        dst.y1 = band.first;
-    }
-    if (dst.y2 >= band.end) {
-        src.y2 -= dst.y2 - (band.end - 1);
-        dst.y2 = band.end - 1;
-    }
+    drawing::trim_to_surface(game_drawing, src, dst, surface);
 }
 
 void copy_surface_clipped(Surface& dst, const Surface& src, int32_t x, int32_t y) noexcept {
-    copy_clipped(dst, src, x, y, put_byte);
+    assert(!surface_banded(dst) && "surface copies do not honour a surface's band");
+    drawing::copy_surface_clipped(game_drawing, dst, src, x, y);
 }
 
 void copy_surface_keyed(
     Surface& dst, const Surface& src, int32_t x, int32_t y, uint8_t key
 ) noexcept {
-    copy_clipped(dst, src, x, y, [key](uint8_t* out, uint8_t value) {
-        if (value != key) {
-            *out = value;
-        }
-    });
+    assert(!surface_banded(dst) && "surface copies do not honour a surface's band");
+    drawing::copy_surface_keyed(game_drawing, dst, src, x, y, key);
 }
 
 void copy_rect(
     Surface& dst, const Surface& src, const Rect32& src_rect, const Rect32& dst_pos
 ) noexcept {
-    copy_region(dst, src, src_rect, dst_pos, put_byte);
+    drawing::copy_rect(game_drawing, dst, src, src_rect, dst_pos);
 }
 
 void copy_rect_keyed(
     Surface& dst, const Surface& src, const Rect32& src_rect, const Rect32& dst_pos, uint8_t key
 ) noexcept {
-    copy_region(dst, src, src_rect, dst_pos, [key](uint8_t* out, uint8_t value) {
-        if (value != key) {
-            *out = value;
-        }
-    });
+    drawing::copy_rect_keyed(game_drawing, dst, src, src_rect, dst_pos, key);
 }
 
 void copy_tile(Surface& dst, int32_t x, int32_t y, const uint8_t* tile) noexcept {
     assert(!surface_banded(dst) && "tile copies do not honour a surface's band");
-    uint8_t* out = pixel_at(dst, x, y);
-    for (int32_t row = 0; row < tile_size; ++row, out += dst.pitch, tile += tile_size) {
-        for (int32_t i = 0; i < tile_size; ++i) {
-            out[i] = tile[i];
-        }
-    }
+    drawing::copy_tile(game_drawing, dst, x, y, tile, tile_size);
 }
 
 void blit_surface(Surface* dst, const Surface* src, int32_t x, int32_t y) noexcept {
@@ -261,7 +107,9 @@ void blit_surface_keyed(
 void blit_rect(
     Surface* dst, const Surface& src, const Rect32& src_rect, const Rect32& dst_pos
 ) noexcept {
-    with_target(dst, [&](Surface& target) { copy_rect(target, src, src_rect, dst_pos); });
+    with_target(dst, [&](Surface& target) {
+        drawing::blit_rect(game_drawing, target, src, src_rect, dst_pos);
+    });
 }
 
 void blit_rect_keyed(
@@ -278,39 +126,16 @@ void blit_tile(Surface* dst, int32_t x, int32_t y, const uint8_t* tile) noexcept
 
 void draw_sprite(Surface* target, const Sprite* sprite, int32_t x, int32_t y) noexcept {
     with_target(target, [&](Surface& surface) {
-        if (sprite == nullptr) {
-            return;
-        }
-        if (sprite->child_count != 0) {
-            for (int32_t i = 0; i < sprite->child_count; ++i) {
-                const Sprite* child = child_of(*sprite, i);
-                if (child->child_draw_mode == 0) {
-                    draw_sprite(&surface, child, x, y);
-                } else {
-                    draw_sprite_blended(&surface, child, x, y);
-                }
-            }
-            return;
-        }
-        Rect32 src{};
-        Rect32 dst{};
-        if (!place_sprite(surface, *sprite, x, y, src, dst)) {
-            return;
-        }
-        if (sprite->encoding == OA_SPRITE_RAW) {
-            copy_rect_keyed(surface, raw_sprite_view(*sprite), src, dst, sprite->key);
-        } else {
-            decode_rle_rows(surface.pixels, surface.pitch, dst, sprite_rows(*sprite, src.y2), src);
-        }
+        drawing::draw_sprite(game_drawing, surface, sprite, x, y, display_alpha_table());
     });
 }
 
 void draw_sprite_blended(Surface* target, const Sprite* sprite, int32_t x, int32_t y) noexcept {
-    const DisplayContext* display = display_context();
-    if (display == nullptr || (display->flags & display_flag_alpha_table) == 0) {
+    const uint8_t* table = display_alpha_table();
+    if (table == nullptr) {
         return;
     }
-    draw_sprite_blended_through(target, sprite, x, y, display->alpha_table);
+    draw_sprite_blended_through(target, sprite, x, y, table);
 }
 
 void draw_sprite_blended_through(
@@ -320,27 +145,7 @@ void draw_sprite_blended_through(
         return;
     }
     with_target(target, [&](Surface& surface) {
-        if (sprite == nullptr) {
-            return;
-        }
-        if (sprite->child_count != 0) {
-            for (int32_t i = 0; i < sprite->child_count; ++i) {
-                draw_sprite_blended_through(&surface, child_of(*sprite, i), x, y, table);
-            }
-            return;
-        }
-        Rect32 src{};
-        Rect32 dst{};
-        if (!place_sprite(surface, *sprite, x, y, src, dst)) {
-            return;
-        }
-        if (sprite->encoding == OA_SPRITE_RAW) {
-            copy_rect_blended(surface, raw_sprite_view(*sprite), src, dst, sprite->key, table);
-        } else {
-            decode_rle_rows_blended(
-                surface.pixels, surface.pitch, dst, sprite_rows(*sprite, src.y2), src, table
-            );
-        }
+        drawing::draw_sprite_blended(game_drawing, surface, sprite, x, y, table);
     });
 }
 
@@ -353,34 +158,9 @@ void draw_sprite_lit(
     }
     const uint8_t* table = display->light_table;
     with_target(target, [&](Surface& surface) {
-        if (sprite == nullptr) {
-            return;
-        }
-        if (sprite->child_count != 0) {
-            for (int32_t i = 0; i < sprite->child_count; ++i) {
-                draw_sprite_blended(&surface, child_of(*sprite, i), x, y);
-            }
-            return;
-        }
-        Rect32 src{};
-        Rect32 dst{};
-        if (!place_sprite(surface, *sprite, x, y, src, dst)) {
-            return;
-        }
-        if (sprite->encoding == OA_SPRITE_RAW) {
-            copy_rect_blended(
-                surface, raw_sprite_view(*sprite), src, dst, static_cast<uint8_t>(level), table
-            );
-        } else {
-            decode_rle_rows_remapped(
-                surface.pixels,
-                surface.pitch,
-                dst,
-                sprite_rows(*sprite, src.y2),
-                src,
-                table + static_cast<std::ptrdiff_t>(level) * palette_table_row_bytes
-            );
-        }
+        drawing::draw_sprite_lit(
+            game_drawing, surface, sprite, x, y, level, table, display_alpha_table()
+        );
     });
 }
 
@@ -391,56 +171,13 @@ void draw_sprite_shadow(Surface* target, const Sprite* sprite, int32_t x, int32_
     }
     const uint8_t* table = display->light_table;
     with_target(target, [&](Surface& surface) {
-        if (sprite == nullptr) {
-            return;
-        }
-        if (sprite->child_count != 0) {
-            for (int32_t i = 0; i < sprite->child_count; ++i) {
-                draw_sprite_shadow(&surface, child_of(*sprite, i), x, y);
-            }
-            return;
-        }
-        Rect32 src{};
-        Rect32 dst{};
-        if (sprite->data == nullptr || !place_sprite(surface, *sprite, x, y, src, dst)) {
-            return;
-        }
-        if (sprite->encoding == OA_SPRITE_RAW) {
-            copy_rect_shaded(surface, raw_sprite_view(*sprite), src, dst, sprite->key, table);
-        } else {
-            decode_rle_rows_shaded(
-                surface.pixels, surface.pitch, dst, sprite_rows(*sprite, src.y2), src, table
-            );
-        }
+        drawing::draw_sprite_shadow(game_drawing, surface, sprite, x, y, table, shade_ramp_base);
     });
 }
 
 void draw_sprite_opaque(Surface* target, const Sprite* sprite, int32_t x, int32_t y) noexcept {
     with_target(target, [&](Surface& surface) {
-        if (sprite == nullptr) {
-            return;
-        }
-        if (sprite->child_count != 0) {
-            for (int32_t i = 0; i < sprite->child_count; ++i) {
-                const Sprite* child = child_of(*sprite, i);
-                if (child->child_draw_mode == 0) {
-                    draw_sprite(&surface, child, x, y);
-                } else {
-                    draw_sprite_blended(&surface, child, x, y);
-                }
-            }
-            return;
-        }
-        Rect32 src{};
-        Rect32 dst{};
-        if (!place_sprite(surface, *sprite, x, y, src, dst)) {
-            return;
-        }
-        if (sprite->encoding == OA_SPRITE_RAW) {
-            copy_rect(surface, raw_sprite_view(*sprite), src, dst);
-        } else {
-            decode_rle_rows(surface.pixels, surface.pitch, dst, sprite_rows(*sprite, src.y2), src);
-        }
+        drawing::draw_sprite_opaque(game_drawing, surface, sprite, x, y, display_alpha_table());
     });
 }
 
@@ -452,20 +189,7 @@ void draw_sprite_gray(Surface* target, const Sprite* sprite, int32_t x, int32_t 
     }
     const uint8_t* table = display->gray_table;
     with_target(target, [&](Surface& surface) {
-        if (sprite->child_count != 0) {
-            for (int32_t i = 0; i < sprite->child_count; ++i) {
-                draw_sprite_gray(&surface, child_of(*sprite, i), x, y);
-            }
-            return;
-        }
-        Rect32 src{};
-        Rect32 dst{};
-        if (!place_sprite(surface, *sprite, x, y, src, dst)) {
-            return;
-        }
-        Surface view{};
-        surface_from_sprite(view, *sprite);
-        remap_under_mask(surface, view, src, dst, sprite->key, table);
+        drawing::draw_sprite_gray(game_drawing, surface, sprite, x, y, table);
     });
 }
 
@@ -476,34 +200,7 @@ void erase_sprite_dithered(
         return;
     }
     with_target(target, [&](Surface& surface) {
-        if (sprite->child_count != 0) {
-            for (int32_t i = 0; i < sprite->child_count; ++i) {
-                erase_sprite_dithered(&surface, child_of(*sprite, i), x, y, phase);
-            }
-            return;
-        }
-        Rect32 src{};
-        Rect32 dst{};
-        if (!place_sprite(surface, *sprite, x, y, src, dst)) {
-            return;
-        }
-        const auto* pixels = static_cast<const uint8_t*>(sprite->data);
-        int32_t src_row = src.y1;
-        for (int32_t row = dst.y1; row <= dst.y2; ++row, ++src_row) {
-            uint8_t* out = pixel_at(surface, dst.x1, row);
-            const uint8_t* in =
-                pixels + static_cast<std::ptrdiff_t>(sprite->width) * src_row + src.x1;
-            const uint8_t* last = out + (dst.x2 - dst.x1);
-            if (((row + dst.x1 + phase) & 1) != 0) {
-                ++out;
-                ++in;
-            }
-            for (; out <= last; out += 2, in += 2) {
-                if (*in != sprite->key) {
-                    *out = 0;
-                }
-            }
-        }
+        drawing::erase_sprite_dithered(game_drawing, surface, sprite, x, y, phase);
     });
 }
 

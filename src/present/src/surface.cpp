@@ -3,6 +3,9 @@
 
 #include "oa/present/surface.hpp"
 
+#include "drawing_access.hpp"
+#include "oa/present/drawing/surface.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <limits>
@@ -12,32 +15,19 @@ namespace oa::present {
 void init_surface(
     Surface& surface, int32_t width, int32_t height, int32_t pitch, uint8_t* pixels
 ) noexcept {
-    surface.reserved_before_origin = OA_SURFACE_RESERVED_BEFORE_ORIGIN_INIT;
-    surface.pitch = pitch;
-    surface.pixels = pixels;
-    surface.width = width;
-    surface.height = height;
-    surface.origin_x = 0;
-    surface.origin_y = 0;
-    surface.flags = (surface.flags & ~(OA_SURFACE_FLAG_CLEARED_ON_INIT | OA_SURFACE_FLAG_BANDED)) |
-                    OA_SURFACE_FLAG_MEMORY;
-    surface.reserved_after_pixels = OA_SURFACE_RESERVED_AFTER_PIXELS_INIT;
-    reset_clip(surface);
+    drawing::init_surface(game_drawing, surface, width, height, pitch, pixels);
 }
 
 void reset_clip(Surface& surface) noexcept {
-    surface.clip.x1 = 0;
-    surface.clip.y1 = 0;
-    surface.clip.x2 = surface.width - 1;
-    surface.clip.y2 = surface.height - 1;
+    drawing::reset_clip(game_drawing, surface);
 }
 
 Rect32 surface_clip(const Surface& surface) noexcept {
-    return surface.clip;
+    return drawing::surface_clip(game_drawing, surface);
 }
 
 void set_surface_clip(Surface& surface, const Rect32& clip) noexcept {
-    surface.clip = clip;
+    drawing::set_surface_clip(game_drawing, surface, clip);
 }
 
 SurfaceRows surface_band(const Surface& surface) noexcept {
@@ -57,17 +47,7 @@ void clear_surface_band(Surface& surface) noexcept {
 }
 
 void surface_from_sprite(Surface& surface, const Sprite& sprite) noexcept {
-    surface.width = sprite.width;
-    surface.height = sprite.height;
-    surface.pitch = sprite.width;
-    surface.reserved_before_origin = OA_SURFACE_RESERVED_BEFORE_ORIGIN_INIT;
-    surface.pixels = static_cast<uint8_t*>(sprite.data);
-    surface.reserved_after_pixels = OA_SURFACE_RESERVED_AFTER_PIXELS_INIT;
-    surface.origin_x = sprite.origin_x;
-    surface.origin_y = sprite.origin_y;
-    surface.flags = (surface.flags & ~(OA_SURFACE_FLAG_CLEARED_ON_INIT | OA_SURFACE_FLAG_BANDED)) |
-                    OA_SURFACE_FLAG_MEMORY;
-    reset_clip(surface);
+    drawing::surface_from_sprite(game_drawing, surface, sprite);
 }
 
 SurfaceBuffer create_surface(int32_t width, int32_t height) {

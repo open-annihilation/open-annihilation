@@ -18,6 +18,7 @@
 // checks a GAF's, and the encoders write whole rows). On that path only each
 // row's commands are bounded.
 
+#include "oa/present/drawing/rle.hpp"
 #include "oa/present/surface.h"
 
 #include <cstddef>
@@ -26,10 +27,12 @@
 
 namespace oa::present {
 
-inline constexpr size_t rle_row_length_bytes = 2; // the u16 byte count before each row's commands
+// The row format, the encoder and its scratch are the shared drawing code's
+// (oa/present/drawing/rle.hpp).
+using drawing::rle_row_length_bytes; // the u16 byte count before each row's commands
 // Bytes in one row of a blend, shade or light table, one for each palette
 // index; the blend and shade draws select a row with the source pixel.
-inline constexpr int32_t palette_table_row_bytes = 0x100;
+inline constexpr int32_t palette_table_row_bytes = drawing::table_row_bytes;
 
 /// Decodes a rectangle of a row-RLE stream onto 8-bit pixels.
 ///
@@ -111,55 +114,15 @@ void remap_under_mask(
     const uint8_t* table
 ) noexcept;
 
-// Scratch the row encoder carries between its calls: the pending literal
-// bytes and the count of bytes the current row has produced.
-inline constexpr int32_t rle_literal_capacity = 0x100;
-inline constexpr int32_t rle_short_run_max = 0x40; // literal and fill commands
-inline constexpr int32_t rle_skip_max = 0x7F;
-inline constexpr int32_t rle_run_max = 0x80;
-inline constexpr int32_t rle_min_repeat = 3;
-
-struct RleEncoder {
-    uint8_t literal[rle_literal_capacity]{};
-    int32_t emitted = 0; // bytes produced by the current row
-};
-
-/// Emits pending literal bytes as copy commands of at most 0x40 bytes each.
-///
-/// @param[in,out] encoder encoder whose literal buffer holds the bytes; its
-///     emitted count grows by the bytes produced
-/// @param[out] out output position; null only counts
-/// @param count number of literal bytes; at least one command is emitted
-/// @return the advanced output pointer (null when `out` is null)
-uint8_t* emit_literal_runs(RleEncoder& encoder, uint8_t* out, int32_t count) noexcept;
-
-/// Emits a run of one colour as skip commands (colour == key, at most 0x7F
-/// each) or fill commands (at most 0x40 each).
-///
-/// @param[in,out] encoder encoder whose emitted count grows by the bytes produced
-/// @param[out] out output position; null only counts
-/// @param count run length in pixels; at least one command is emitted
-/// @param color run colour
-/// @param key transparent colour
-/// @return the advanced output pointer (null when `out` is null)
-uint8_t* emit_repeat_runs(
-    RleEncoder& encoder, uint8_t* out, int32_t count, uint8_t color, uint8_t key
-) noexcept;
-
-/// Encodes one row of pixels as RLE commands.
-///
-/// Repeats of three or more become fill (or skip) commands; literals are
-/// flushed at 0x80 pending bytes.
-///
-/// @param[in,out] encoder encoder scratch
-/// @param[out] out output position; null only measures
-/// @param row row pixels
-/// @param width row width in pixels
-/// @param key transparent colour
-/// @return encoded size in bytes; 0 for an all-key row, which emits nothing
-int32_t encode_rle_row(
-    RleEncoder& encoder, uint8_t* out, const uint8_t* row, int32_t width, uint8_t key
-) noexcept;
+using drawing::rle_literal_capacity;
+using drawing::rle_short_run_max; // literal and fill commands
+using drawing::rle_skip_max;
+using drawing::rle_run_max;
+using drawing::rle_min_repeat;
+using drawing::RleEncoder;
+using drawing::emit_literal_runs;
+using drawing::emit_repeat_runs;
+using drawing::encode_rle_row;
 
 /// Encodes a raw sprite as a row-RLE stream, each row prefixed with its u16 length.
 ///

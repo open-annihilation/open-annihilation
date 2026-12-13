@@ -1,0 +1,55 @@
+# Drawing over the caller's records
+
+Surfaces, clips, rectangle copies, row-command sprites, sprite draws and a
+display's draw target, written once for every game. The caller passes an
+access object that reads and writes its own surface, sprite and display
+records; `oa/present/drawing/access.hpp` lists what it must provide. The
+pixel type, the record layouts, the tables a draw reads and the first index
+of a light ramp are the caller's. No record layout, pixel size, table or
+palette index is fixed here.
+
+Target `oa-present-drawing` (header only), namespace
+`oa::present::drawing`.
+
+## Headers
+
+| Header | What it holds |
+| --- | --- |
+| `access.hpp` | The access a caller provides; `Rows`, `every_row`, `table_row_bytes`, `pixel_at`. |
+| `surface.hpp` | `init_surface`, `reset_clip`, `surface_clip`, `set_surface_clip`, `surface_from_sprite`, `trim_to_clip`, `trim_to_surface`. |
+| `copy.hpp` | `Plane`, `copy_surface_clipped`, `copy_surface_keyed`, `copy_rect`, `copy_rect_keyed`, `blit_rect`, `copy_tile`. These move whole pixels of any width. |
+| `rle.hpp` | The row-command decoders (plain, blended, shaded, remapped), the encoder (`emit_literal_runs`, `emit_repeat_runs`, `encode_rle_row`, `encode_rle_sprite`) and the keyed table copies (`copy_rect_blended`, `remap_under_mask`, `copy_rect_shaded`). 8-bit pixels. |
+| `sprite.hpp` | `place_sprite`, `draw_sprite`, `draw_sprite_blended`, `draw_sprite_lit`, `draw_sprite_shadow`, `draw_sprite_opaque`, `draw_sprite_gray`, `erase_sprite_dithered`. |
+| `display.hpp` | `lock_display_surface`, `unlock_display_surface`, `set_active_surface`, `clear_surface`, `with_target`. |
+
+## What a caller chooses
+
+- The record layouts, through the access. A record whose surface has no
+  band returns `every_row()`.
+- The pixel. The copies, the clip and surface functions, the dithered erase,
+  the clear and the lock work for any pixel width; the table draws and the
+  row commands need 8-bit pixels.
+- What a lock copies when the display is not drawing on its active surface:
+  the access's `idle_surface`, which may be null to copy nothing.
+- Whether a surface may be cleared (`clear_allowed`).
+- The tables each draw reads, passed as arguments, and the light ramp's
+  first index for the shaded draws.
+- For `draw_sprite`: whether a composite is drawn from its own data
+  (`as_leaf`), and a draw for a sprite form that is neither raw pixels nor
+  row commands.
+
+## Callers
+
+The presenter (`src/present`) passes its `Surface`, `Sprite` and
+`DisplayContext`. Its own functions of the same names test its display
+flags, find the display's target for a null surface and keep their band
+checks, then call these.
+
+## Tests
+
+`present-drawing` runs every function here on a made-up surface, sprite
+and display whose fields are in another order, padded, with rows wider than
+the surface, in 8-bit and 16-bit pixels. Each draw runs on the presenter's
+records through the presenter's own functions and on the made-up records
+through the shared code from the same pixels; the results must agree, and
+16-bit pixels keep their high byte.

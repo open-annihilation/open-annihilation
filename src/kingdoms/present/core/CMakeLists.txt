@@ -23,7 +23,9 @@ add_library(oa-kingdoms-present-core
   src/render-core-21.cpp)
 add_library(oa::kingdoms::present::core ALIAS oa-kingdoms-present-core)
 target_include_directories(oa-kingdoms-present-core PUBLIC include)
-target_link_libraries(oa-kingdoms-present-core PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-present-core
+  PUBLIC oa-base-layout oa-present-drawing
+  PRIVATE oa-options)
 target_compile_features(oa-kingdoms-present-core PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -49,4 +51,15 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-present-core oa-test-support oa-options
             oa::formats::jpeg oa::formats::palette_sets)
   add_test(NAME kingdoms-present-core COMMAND oa-kingdoms-present-core-test)
+  # The pictures and surfaces drawn through the shared drawing code, against
+  # the game's own results.
+  add_executable(oa-kingdoms-present-core-picture-surface-test tests/picture_surface_test.cpp)
+  target_link_libraries(oa-kingdoms-present-core-picture-surface-test
+    PRIVATE oa-kingdoms-present-core oa-test-support oa-options)
+  add_test(NAME kingdoms-present-core-picture-surface
+    COMMAND oa-kingdoms-present-core-picture-surface-test)
+  add_executable(oa-kingdoms-present-core-picture-draw-test tests/picture_draw_test.cpp)
+  target_link_libraries(oa-kingdoms-present-core-picture-draw-test
+    PRIVATE oa-kingdoms-present-core oa-test-support oa-options)
+  add_test(NAME kingdoms-present-core-picture-draw COMMAND oa-kingdoms-present-core-picture-draw-test)
 endif()
