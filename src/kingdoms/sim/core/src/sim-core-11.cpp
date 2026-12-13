@@ -41,7 +41,6 @@ constexpr int32_t k_cycles_init = 1;
 constexpr int32_t k_index_init = -1;
 constexpr int32_t k_count_init = 1;
 constexpr uint32_t k_calibrated_mark = 1u;
-constexpr uint32_t k_avail_mask = 0xffu;
 constexpr int32_t k_raise_priority = 2;
 constexpr uint32_t k_wait_ms = 1000u;
 constexpr int32_t k_snapshot_count = 3;
@@ -207,8 +206,8 @@ void raise_priority(PhaseClock& clock, const PhaseClockHooks& hooks) noexcept {
     hooks.set_thread_priority(hooks.context, second, k_raise_priority);
     const uint64_t start = hooks.read_cycles(hooks.context);
     hooks.wait_milliseconds(hooks.context, k_wait_ms);
-    const uint64_t finish = hooks.read_cycles(hooks.context);
-    store_qword(clock.cycles_lo, clock.cycles_hi, finish - start);
+    const uint64_t after = hooks.read_cycles(hooks.context);
+    store_qword(clock.cycles_lo, clock.cycles_hi, after - start);
     const uintptr_t third = hooks.current_thread(hooks.context);
     hooks.set_thread_priority(hooks.context, third, saved);
 }
@@ -221,8 +220,7 @@ void calibrate(PhaseClock& clock, const PhaseClockHooks& hooks) noexcept {
     if (hooks.cycles_available == nullptr) {
         not_implemented("cycles_available");
     }
-    const int32_t avail = hooks.cycles_available(hooks.context);
-    const uint32_t enabled = static_cast<uint32_t>(avail) & k_avail_mask;
+    const uint8_t enabled = hooks.cycles_available(hooks.context);
     clock.sampling = enabled;
     if (enabled != 0) {
         raise_priority(clock, hooks);
@@ -317,11 +315,11 @@ void sim_calibrate_and_roll_phases(
 void sim_accumulate_phase_cycles(
     PhaseClock& clock, int32_t slot, const PhaseClockHooks& hooks
 ) noexcept {
-    if (slot < 0 || slot >= k_slot_count) {
-        not_implemented("sim_accumulate_phase_cycles");
-    }
     if (clock.sampling == 0) {
         return;
+    }
+    if (slot < 0 || slot >= k_slot_count) {
+        not_implemented("sim_accumulate_phase_cycles");
     }
     if (hooks.read_cycles == nullptr) {
         not_implemented("read_cycles");
@@ -394,11 +392,11 @@ void sim_clear_seat_alliance(KingdomsPlayer& seat, KingdomsPlayerInfo& info) noe
             not_implemented("sim_clear_seat_alliance");
         }
         seat.allied[byte] = 0;
-        second_alliance_byte(seat, byte) = 0;
+        second_alliance_row(seat).allied[byte] = 0;
     }
     seat.allied[index] = k_allied_yes;
-    second_alliance_byte(seat, index) = k_allied_yes;
-    info_alliance_mark(info) = k_alliance_mark;
+    second_alliance_row(seat).allied[index] = k_allied_yes;
+    info_alliance_mark(info).mark = k_alliance_mark;
 }
 
 void* sim_reset_seat_alliances(
@@ -412,17 +410,14 @@ void* sim_reset_seat_alliances(
             if (seat >= OA_KINGDOMS_PLAYER_RECORD_COUNT) {
                 not_implemented("sim_reset_seat_alliances");
             }
-            KingdomsPlayerInfo* info = hooks.info_for(hooks.context, &game, seat);
+            KingdomsPlayerInfo* info =
+                hooks.info_for(hooks.context, game.players[seat].player_info);
             if (info == nullptr) {
                 not_implemented("info_for");
             }
             sim_clear_seat_alliance(game.players[seat], *info);
         }
     }
-    if (hooks.finish == nullptr) {
-        not_implemented("finish");
-    }
-    hooks.finish(hooks.context, object);
     return object;
 }
 

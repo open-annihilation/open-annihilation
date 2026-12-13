@@ -238,9 +238,8 @@ struct AlliedHooks {
 
     /// Calls of the alliance reset, with their own context.
     ///
-    /// `finish` runs twice with the same object: once inside the reset, and
-    /// once after the ten seats. The reset is asked with
-    /// alliance_reset_argument, so `info_for` is not called.
+    /// The reset is asked with alliance_reset_argument, so `info_for` is not
+    /// called.
     phases::SeatHooks seats{};
 };
 
@@ -307,9 +306,6 @@ void sim_unpack_motion_bits(
 /// An occupied other seat with a null setup ends the program. The next start
 /// is the returned index plus allied_scan_step. allied_scan_end ends that
 /// seat's walk.
-///
-/// The finish call runs once more after the seats, with the same local
-/// object, including when no seat qualified.
 ///
 /// @param[in,out] game match whose first ten seats are visited
 /// @param hooks setup lookup, walk, second mark rows, and the reset's calls;

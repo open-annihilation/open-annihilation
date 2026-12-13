@@ -528,29 +528,16 @@ struct AllyLog {
     uint8_t status[10]{};
     KingdomsNetPlayerSetup* setup[10]{};
     int info_calls = 0;
-    int finish = 0;
-    void* finished[2]{};
     int next_calls = 0;
     bool continued = false;
     std::vector<int> order;
     std::vector<AllyCall> calls;
-    AlliedHooks* drop_finish_from = nullptr;
 };
 
-oa::kingdoms::KingdomsPlayerInfo* fake_info_for(void* context, KingdomsGame*, int32_t) {
+oa::kingdoms::KingdomsPlayerInfo* fake_info_for(void* context, oa::kingdoms::oa_ref32) {
     auto* log = static_cast<AllyLog*>(context);
     log->info_calls += 1;
     return nullptr;
-}
-
-void fake_finish(void* context, void* object) {
-    auto* log = static_cast<AllyLog*>(context);
-    if (log->finish < 2)
-        log->finished[log->finish] = object;
-    log->finish += 1;
-    log->order.push_back(2);
-    if (log->drop_finish_from != nullptr)
-        log->drop_finish_from->seats.finish = nullptr;
 }
 
 KingdomsNetPlayerSetup* fake_setup_for(void* context, KingdomsGame&, int32_t seat) {
@@ -617,19 +604,12 @@ AlliedHooks ally_hooks(SeatTable& table) {
     hooks.follow = table.follows;
     hooks.seats.context = &table.log;
     hooks.seats.info_for = fake_info_for;
-    hooks.seats.finish = fake_finish;
     return hooks;
 }
 
-void expect_reset_then_finish(const AllyLog& log) {
+void expect_reset_without_info(const AllyLog& log) {
     OA_CHECK(log.info_calls == 0);
-    OA_CHECK(log.finish == 2);
-    OA_CHECK(log.finished[0] != nullptr);
-    OA_CHECK(log.finished[0] == log.finished[1]);
-    OA_CHECK(log.order.size() >= 2);
-    OA_CHECK(log.order.front() == 2);
-    OA_CHECK(log.order.back() == 2);
-    for (std::size_t i = 1; i + 1 < log.order.size(); ++i)
+    for (std::size_t i = 0; i < log.order.size(); ++i)
         OA_CHECK(log.order[i] == 1);
 }
 
@@ -651,8 +631,8 @@ void check_allied_walk() {
     const AlliedHooks hooks = ally_hooks(table);
     sim_mark_allied_team_bytes(*table.game, hooks);
 
-    expect_reset_then_finish(table.log);
-    OA_CHECK(table.log.order.size() == 16);
+    expect_reset_without_info(table.log);
+    OA_CHECK(table.log.order.size() == 14);
     OA_CHECK(!table.log.continued);
 
     const AllyCall expect[] = {
@@ -708,7 +688,6 @@ void check_occupied_two_and_empty_other() {
     sim_mark_allied_team_bytes(*table.game, hooks);
     OA_CHECK(table.players[0].team_seat[1] == 1);
     OA_CHECK(table.follows[0].mark[1] == 1);
-    OA_CHECK(table.log.finish == 2);
 }
 
 void check_other_seat_occupied_two(uint8_t other_role, bool marked) {
@@ -740,7 +719,7 @@ void check_other_seat_occupied_two(uint8_t other_role, bool marked) {
     }
 }
 
-void check_empty_seats_still_finish() {
+void check_empty_seats_unchanged() {
     SeatTable table;
     bind_seats(table);
     for (int seat = 0; seat < OA_KINGDOMS_PLAYER_RECORD_COUNT; ++seat) {
@@ -751,9 +730,9 @@ void check_empty_seats_still_finish() {
     std::memcpy(before.data(), table.game->players, before.size());
     const AlliedHooks hooks = ally_hooks(table);
     sim_mark_allied_team_bytes(*table.game, hooks);
-    expect_reset_then_finish(table.log);
+    expect_reset_without_info(table.log);
     OA_CHECK(table.log.calls.empty());
-    OA_CHECK(table.log.order.size() == 2);
+    OA_CHECK(table.log.order.empty());
     OA_CHECK(std::memcmp(before.data(), table.game->players, before.size()) == 0);
     for (int seat = 0; seat < 10; ++seat) {
         for (int index = 0; index < 10; ++index)
@@ -804,22 +783,6 @@ void call_unset_read() {
     MapCoordBits widths{};
     MotionBitHooks hooks{};
     sim_unpack_motion_bits(path, unit, motion, cursor, widths, hooks);
-}
-
-void call_unset_finish() {
-    SeatTable table;
-    bind_seats(table);
-    AlliedHooks hooks = ally_hooks(table);
-    hooks.seats.finish = nullptr;
-    sim_mark_allied_team_bytes(*table.game, hooks);
-}
-
-void call_unset_last_finish() {
-    SeatTable table;
-    bind_seats(table);
-    AlliedHooks hooks = ally_hooks(table);
-    table.log.drop_finish_from = &hooks;
-    sim_mark_allied_team_bytes(*table.game, hooks);
 }
 
 void call_unset_next() {
@@ -899,11 +862,9 @@ int main() {
     check_occupied_two_and_empty_other();
     check_other_seat_occupied_two(2, false);
     check_other_seat_occupied_two(1, true);
-    check_empty_seats_still_finish();
+    check_empty_seats_unchanged();
 #ifndef _WIN32
     expect_named_end("read_bits", call_unset_read);
-    expect_named_end("finish", call_unset_finish);
-    expect_named_end("finish", call_unset_last_finish);
     expect_named_end("next_allied_seat", call_unset_next);
     expect_named_end("setup_for", call_unset_setup);
     expect_named_end("player_setup", call_null_setup);

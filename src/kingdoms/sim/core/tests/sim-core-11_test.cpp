@@ -23,6 +23,7 @@ namespace {
 using oa::kingdoms::KingdomsGame;
 using oa::kingdoms::KingdomsPlayer;
 using oa::kingdoms::KingdomsPlayerInfo;
+using oa::kingdoms::oa_ref32;
 namespace phases = oa::kingdoms::sim::core::phases;
 
 void set_qword(uint32_t& low, uint32_t& high, uint64_t value) noexcept {
@@ -45,6 +46,36 @@ void check_names() {
 void mark_sample(oa::kingdoms::KingdomsPhaseSample& sample) noexcept {
     sample.low = 0xa5a5a5a5u;
     sample.high = 0xa5a5a5a5u;
+}
+
+bool bytes_are(const void* first, std::size_t size, uint8_t value) noexcept {
+    const auto* bytes = static_cast<const unsigned char*>(first);
+    for (std::size_t index = 0; index < size; ++index) {
+        if (bytes[index] != value)
+            return false;
+    }
+    return true;
+}
+
+void check_reset_keeps_bytes() {
+    phases::PhaseClock clock{};
+    std::memset(static_cast<void*>(&clock), 0xa5, sizeof clock);
+    phases::CycleSnapshots snapshots{};
+    phases::sim_reset_phase_timer(clock, snapshots);
+    OA_CHECK(bytes_are(&clock.stamp_lo, sizeof clock.stamp_lo, 0xa5));
+    OA_CHECK(bytes_are(&clock.stamp_hi, sizeof clock.stamp_hi, 0xa5));
+    OA_CHECK(bytes_are(&clock.sum_lo, sizeof clock.sum_lo, 0xa5));
+    OA_CHECK(bytes_are(&clock.sum_hi, sizeof clock.sum_hi, 0xa5));
+    OA_CHECK(sizeof clock.published == 344u);
+    OA_CHECK(bytes_are(clock.published, sizeof clock.published, 0xa5));
+    OA_CHECK(sizeof clock.accum == 344u);
+    OA_CHECK(bytes_are(clock.accum, sizeof clock.accum, 0xa5));
+    OA_CHECK(bytes_are(&clock.phase_marks, sizeof clock.phase_marks, 0xa5));
+    OA_CHECK(bytes_are(&clock.gap, sizeof clock.gap, 0xa5));
+    OA_CHECK(sizeof clock.history == 7040u);
+    OA_CHECK(bytes_are(clock.history, sizeof clock.history, 0));
+    OA_CHECK(sizeof clock.held == 172u);
+    OA_CHECK(bytes_are(clock.held, sizeof clock.held, 0));
 }
 
 void check_reset() {
@@ -174,6 +205,30 @@ void check_samples() {
     set_qword(clock.cycles_lo, clock.cycles_hi, 1u);
     clock.sample_count = 1;
     OA_CHECK(phases::sim_phase_sample_by_count(clock, 42) == 5000000);
+
+    set_qword(clock.cycles_lo, clock.cycles_hi, 5u);
+    clock.sample_count = 40;
+    set_sample(clock.published[0], 329127);
+    OA_CHECK(phases::sim_phase_sample_by_count(clock, 0) == 1645634999);
+
+    set_qword(clock.cycles_lo, clock.cycles_hi, 40u);
+    clock.sample_count = 40;
+    set_sample(clock.published[0], 2945996);
+    OA_CHECK(phases::sim_phase_sample_by_count(clock, 0) == 1841247500);
+
+    set_qword(clock.cycles_lo, clock.cycles_hi, 3u);
+    clock.sample_count = 1;
+    set_sample(clock.published[0], 2);
+    OA_CHECK(phases::sim_phase_sample_by_count(clock, 0) == 666666);
+    set_sample(clock.published[0], -2);
+    OA_CHECK(phases::sim_phase_sample_by_count(clock, 0) == -666666);
+
+    set_qword(clock.cycles_lo, clock.cycles_hi, 0x100000000u);
+    set_sample(clock.published[0], 0x100000000);
+    OA_CHECK(phases::sim_phase_sample_by_count(clock, 0) == 1000000);
+    set_qword(clock.cycles_lo, clock.cycles_hi, 0x200000001u);
+    set_sample(clock.published[0], 0x300000000);
+    OA_CHECK(phases::sim_phase_sample_by_count(clock, 0) == 1499999);
 }
 
 void check_peaks() {
@@ -193,6 +248,16 @@ void check_peaks() {
     OA_CHECK(phases::sim_peak_phase_sample(clock, 43) == 9);
     set_sample(clock.history[4][43], 9);
     OA_CHECK(phases::sim_peak_phase_sample(clock, 43) == 9);
+
+    phases::PhaseClock wide{};
+    wide.history[0][7].low = 5u;
+    wide.history[1][7].low = 0x80000000u;
+    OA_CHECK(phases::sim_peak_phase_sample(wide, 7) == -2147483647 - 1);
+    OA_CHECK(phases::sim_peak_phase_cycles_div_250(wide, 7) == -8589934);
+    wide.history[0][7].low = 0xfffffff0u;
+    wide.history[1][7].low = 0x7fffffffu;
+    OA_CHECK(phases::sim_peak_phase_sample(wide, 7) == -16);
+    OA_CHECK(phases::sim_peak_phase_cycles_div_250(wide, 7) == 0);
 }
 
 struct PhaseLog {
@@ -206,7 +271,7 @@ struct PhaseLog {
     int count = 0;
     int threads = 0;
     int reads = 0;
-    int32_t avail = 0;
+    uint8_t avail = 0;
     uintptr_t thread_ids[3] = {0x11u, 0x22u, 0x33u};
     uint64_t cycles[3] = {1000u, 2500u, 9000u};
 };
@@ -217,7 +282,7 @@ void push_call(PhaseLog& log, int kind, uintptr_t thread, int32_t extra) noexcep
     log.count += 1;
 }
 
-int32_t cycles_available(void* context) noexcept {
+uint8_t cycles_available(void* context) noexcept {
     auto& log = *static_cast<PhaseLog*>(context);
     push_call(log, 1, 0u, log.avail);
     return log.avail;
@@ -390,6 +455,41 @@ void check_roll() {
     OA_CHECK(steady.sum_lo == 99u);
     OA_CHECK(steady.history[0][0].low == 4000u);
     OA_CHECK(steady_snaps.live[2] == 6u);
+
+    phases::PhaseClock reached{};
+    reached.sample_count = 3;
+    reached.sample_index = 2;
+    set_qword(reached.cycles_lo, reached.cycles_hi, 1u);
+    set_signed(reached.sum_lo, reached.sum_hi, 99);
+    set_sample(reached.accum[0], 7);
+    phases::CycleSnapshots reached_snaps{};
+    phases::sim_calibrate_and_roll_phases(reached, reached_snaps, hooks);
+    OA_CHECK(reached.sample_index == 0);
+    OA_CHECK(reached.sum_lo == 7u);
+    OA_CHECK(reached.sum_hi == 0u);
+    OA_CHECK(reached.published[0].low == 7u);
+    OA_CHECK(reached.published[0].high == 0u);
+
+    phases::PhaseClock carried{};
+    carried.sample_count = 1;
+    carried.sample_index = -1;
+    set_qword(carried.cycles_lo, carried.cycles_hi, 1u);
+    set_qword(carried.stamp_lo, carried.stamp_hi, 0x1234567800000077u);
+    set_sample(carried.accum[0], 0xffffffff);
+    set_sample(carried.accum[1], 1);
+    set_sample(carried.accum[2], 0x500000008);
+    phases::CycleSnapshots carried_snaps{};
+    phases::sim_calibrate_and_roll_phases(carried, carried_snaps, hooks);
+    OA_CHECK(carried.sum_lo == 8u);
+    OA_CHECK(carried.sum_hi == 6u);
+    OA_CHECK(carried.published[2].low == 8u);
+    OA_CHECK(carried.published[2].high == 5u);
+    OA_CHECK(carried.accum[2].low == 0u);
+    OA_CHECK(carried.accum[2].high == 0u);
+    OA_CHECK(carried.stamp_lo == 0u);
+    OA_CHECK(carried.stamp_hi == 0u);
+    OA_CHECK(carried.history[19][43].low == 8000000u);
+    OA_CHECK(carried.history[19][43].high == 0u);
 }
 
 void check_calibrate() {
@@ -400,7 +500,7 @@ void check_calibrate() {
     clock.sample_index = 4;
     clock.sample_count = 10;
     PhaseLog log{};
-    log.avail = 0x155;
+    log.avail = 0x55;
     phases::sim_calibrate_and_roll_phases(clock, snapshots, phase_hooks(log));
     OA_CHECK(clock.calibrated == 1u);
     OA_CHECK(clock.sampling == 0x55u);
@@ -412,7 +512,7 @@ void check_calibrate() {
     OA_CHECK(snapshots.live[2] == 4u);
     OA_CHECK(log.count == 11);
     const PhaseLog::Seen want[] = {
-        {1, 0u, 0x155},
+        {1, 0u, 0x55},
         {2, 0x11u, 0},
         {3, 0x11u, 7},
         {2, 0x22u, 0},
@@ -435,7 +535,7 @@ void check_calibrate() {
     quiet.sample_index = 1;
     quiet.sample_count = 5;
     PhaseLog masked{};
-    masked.avail = 0x100;
+    masked.avail = 0;
     phases::CycleSnapshots quiet_snaps{};
     phases::sim_calibrate_and_roll_phases(quiet, quiet_snaps, phase_hooks(masked));
     OA_CHECK(quiet.calibrated == 1u);
@@ -472,6 +572,19 @@ void check_calibrate() {
     OA_CHECK(unmarked.sample_index == 1);
     OA_CHECK(unmarked.calibrated == 0u);
     OA_CHECK(absent.count == 0);
+
+    phases::PhaseClock long_wait{};
+    long_wait.phase_marks = 1u;
+    long_wait.sample_index = 4;
+    long_wait.sample_count = 10;
+    PhaseLog wide{};
+    wide.avail = 1;
+    wide.cycles[1] = 0x1000003edu;
+    phases::CycleSnapshots long_snaps{};
+    phases::sim_calibrate_and_roll_phases(long_wait, long_snaps, phase_hooks(wide));
+    OA_CHECK(long_wait.sampling == 1u);
+    OA_CHECK(long_wait.cycles_lo == 5u);
+    OA_CHECK(long_wait.cycles_hi == 1u);
 }
 
 struct CycleProbe {
@@ -531,6 +644,41 @@ void check_accumulate() {
     OA_CHECK(probe.reads == 0);
     OA_CHECK(clock.stamp_lo == 11u);
     OA_CHECK(clock.accum[3].low == 0xfffffffau);
+
+    phases::PhaseClock wide{};
+    wide.sampling = 1u;
+    set_qword(wide.stamp_lo, wide.stamp_hi, 10u);
+    set_sample(wide.accum[3], 0xffffffff);
+    probe.now = 0x20000000bu;
+    phases::sim_accumulate_phase_cycles(wide, 3, hooks);
+    OA_CHECK(wide.accum[3].low == 0u);
+    OA_CHECK(wide.accum[3].high == 3u);
+    OA_CHECK(wide.stamp_lo == 0xbu);
+    OA_CHECK(wide.stamp_hi == 2u);
+
+    phases::PhaseClock kept{};
+    kept.sampling = 1u;
+    kept.held[3] = 1u;
+    set_qword(kept.stamp_lo, kept.stamp_hi, 10u);
+    set_sample(kept.accum[3], 0xffffffff);
+    phases::sim_accumulate_phase_cycles(kept, 3, hooks);
+    OA_CHECK(kept.accum[3].low == 0xffffffffu);
+    OA_CHECK(kept.accum[3].high == 0u);
+    OA_CHECK(kept.stamp_lo == 0xbu);
+    OA_CHECK(kept.stamp_hi == 2u);
+
+    phases::PhaseClock off{};
+    std::memset(static_cast<void*>(&off), 0x5a, sizeof off);
+    off.sampling = 0u;
+    phases::PhaseClock before{};
+    std::memcpy(static_cast<void*>(&before), &off, sizeof before);
+    probe.reads = 0;
+    phases::sim_accumulate_phase_cycles(off, -1, hooks);
+    OA_CHECK(probe.reads == 0);
+    OA_CHECK(std::memcmp(&before, &off, sizeof off) == 0);
+    phases::sim_accumulate_phase_cycles(off, 43, hooks);
+    OA_CHECK(probe.reads == 0);
+    OA_CHECK(std::memcmp(&before, &off, sizeof off) == 0);
 }
 
 void check_weights() {
@@ -556,6 +704,38 @@ void check_weights() {
     OA_CHECK(phases::sim_pick_by_weight(table, high, state) == 0);
 
     state = 1u;
+    table.count = 3;
+    const float walked[] = {40.0f, 5.0f, 100.0f};
+    OA_CHECK(phases::sim_pick_by_weight(table, walked, state) == 1);
+    OA_CHECK(state == 2745024u);
+
+    state = 1u;
+    table.count = 2;
+    const float past[] = {1.0f, 1.0f};
+    OA_CHECK(phases::sim_pick_by_weight(table, past, state) == 1);
+
+    state = 1u;
+    const float unordered[] = {std::bit_cast<float>(uint32_t{0x7fc00000u}), 100.0f};
+    OA_CHECK(phases::sim_pick_by_weight(table, unordered, state) == 0);
+
+    state = 1u;
+    table.total = std::bit_cast<float>(uint32_t{0x7fc00000u});
+    const float ordered[] = {1.0f, 100.0f};
+    OA_CHECK(phases::sim_pick_by_weight(table, ordered, state) == 0);
+
+    state = 30091u;
+    table.count = 3;
+    table.total = std::bit_cast<float>(uint32_t{0x3dcccccdu});
+    const float narrow[] = {
+        std::bit_cast<float>(uint32_t{0x3dcccb33u}),
+        std::bit_cast<float>(uint32_t{0x3089705fu}),
+        100.0f,
+    };
+    OA_CHECK(phases::sim_pick_by_weight(table, narrow, state) == 2);
+    OA_CHECK(state == 2147428898u);
+
+    state = 1u;
+    table.total = 32768.0f;
     table.count = 0;
     OA_CHECK(phases::sim_pick_by_weight(table, nullptr, state) == -1);
     OA_CHECK(state == 2745024u);
@@ -575,10 +755,11 @@ void check_clear_and_allied() {
     for (int32_t column = 0; column < 11; ++column) {
         const uint8_t want = column == 3 ? 1 : 0;
         OA_CHECK(seat.allied[column] == want);
-        OA_CHECK(phases::second_alliance_byte(seat, column) == want);
+        OA_CHECK(phases::second_alliance_row(seat).allied[column] == want);
     }
-    OA_CHECK(phases::info_alliance_mark(info) == 4u);
-    OA_CHECK(info.block_after_copied_word[1] == 0x7eu);
+    OA_CHECK(phases::info_alliance_mark(info).mark == 4u);
+    OA_CHECK(info.copied_word == 0x7e7eu);
+    OA_CHECK(info.version == 0x7e7eu);
     OA_CHECK(seat.sync_flag[0] == 0x3cu);
     OA_CHECK(seat.pos_tick == static_cast<int32_t>(0x3c3c3c3c));
 
@@ -586,7 +767,7 @@ void check_clear_and_allied() {
     seat.index = 10;
     phases::sim_clear_seat_alliance(seat, info);
     OA_CHECK(seat.allied[10] == 1u);
-    OA_CHECK(phases::second_alliance_byte(seat, 10) == 1u);
+    OA_CHECK(phases::second_alliance_row(seat).allied[10] == 1u);
     OA_CHECK(seat.allied[0] == 0u);
 
     std::memset(&seat, 0x3c, sizeof seat);
@@ -610,33 +791,38 @@ void check_clear_and_allied() {
 
 struct SeatLog {
     KingdomsPlayerInfo infos[11]{};
+    oa_ref32 links[11]{};
     int info_calls = 0;
-    int finish_calls = 0;
-    void* finished = nullptr;
     bool null_info = false;
 };
 
-KingdomsPlayerInfo* info_for(void* context, KingdomsGame* /*game*/, int32_t seat) noexcept {
+// Link the test stores in a seat for info block `block`.
+oa_ref32 link_of(int32_t block) noexcept {
+    return 0x00a00000u + static_cast<oa_ref32>(block) * 0x94u;
+}
+
+KingdomsPlayerInfo* info_for(void* context, oa_ref32 player_info) noexcept {
     auto& log = *static_cast<SeatLog*>(context);
+    if (log.info_calls < 11)
+        log.links[log.info_calls] = player_info;
     log.info_calls += 1;
     if (log.null_info)
         return nullptr;
-    return &log.infos[seat];
-}
-
-void finish_seat(void* context, void* object) noexcept {
-    auto& log = *static_cast<SeatLog*>(context);
-    log.finish_calls += 1;
-    log.finished = object;
+    for (int32_t block = 0; block < 11; ++block) {
+        if (player_info == link_of(block))
+            return &log.infos[block];
+    }
+    return nullptr;
 }
 
 void paint_seats(KingdomsGame& game, SeatLog& log) noexcept {
     for (int32_t seat = 0; seat < 11; ++seat) {
         std::memset(&game.players[seat], 0x22, sizeof(KingdomsPlayer));
         game.players[seat].index = static_cast<uint8_t>(seat);
+        game.players[seat].player_info = link_of(10 - seat);
         for (int32_t column = 0; column < 11; ++column) {
             game.players[seat].allied[column] = 0xab;
-            phases::second_alliance_byte(game.players[seat], column) = 0xab;
+            phases::second_alliance_row(game.players[seat]).allied[column] = 0xab;
         }
         std::memset(&log.infos[seat], 0x7e, sizeof(KingdomsPlayerInfo));
     }
@@ -644,9 +830,9 @@ void paint_seats(KingdomsGame& game, SeatLog& log) noexcept {
 
 void reset_counts(SeatLog& log) noexcept {
     log.info_calls = 0;
-    log.finish_calls = 0;
-    log.finished = nullptr;
     log.null_info = false;
+    for (int32_t call = 0; call < 11; ++call)
+        log.links[call] = 0u;
 }
 
 void check_reset_seats() {
@@ -655,14 +841,9 @@ void check_reset_seats() {
     int object = 0;
     phases::SeatHooks hooks{};
     hooks.context = &log;
-    hooks.info_for = info_for;
-    hooks.finish = finish_seat;
 
     paint_seats(game, log);
-    hooks.info_for = nullptr;
     OA_CHECK(phases::sim_reset_seat_alliances(game, 0u, &object, hooks) == &object);
-    OA_CHECK(log.finish_calls == 1);
-    OA_CHECK(log.finished == &object);
     OA_CHECK(log.info_calls == 0);
     OA_CHECK(game.players[0].allied[0] == 0xabu);
     hooks.info_for = info_for;
@@ -671,30 +852,41 @@ void check_reset_seats() {
     reset_counts(log);
     OA_CHECK(phases::sim_reset_seat_alliances(game, 1u, &object, hooks) == &object);
     OA_CHECK(log.info_calls == 11);
-    OA_CHECK(log.finish_calls == 1);
     for (int32_t seat = 0; seat < 11; ++seat) {
         OA_CHECK(game.players[seat].allied[seat] == 1u);
-        OA_CHECK(phases::second_alliance_byte(game.players[seat], seat) == 1u);
+        OA_CHECK(phases::second_alliance_row(game.players[seat]).allied[seat] == 1u);
         OA_CHECK(game.players[seat].allied[seat == 0 ? 1 : 0] == 0u);
-        OA_CHECK(phases::info_alliance_mark(log.infos[seat]) == 4u);
-        OA_CHECK(log.infos[seat].block_after_copied_word[1] == 0x7eu);
+        OA_CHECK(log.links[seat] == 0x00a00000u + static_cast<oa_ref32>(10 - seat) * 0x94u);
+        OA_CHECK(phases::info_alliance_mark(log.infos[seat]).mark == 4u);
+        OA_CHECK(log.infos[seat].copied_word == 0x7e7eu);
+        OA_CHECK(log.infos[seat].version == 0x7e7eu);
         OA_CHECK(game.players[seat].sync_flag[0] == 0x22u);
     }
 
     paint_seats(game, log);
     reset_counts(log);
+    game.players[0].player_info = link_of(9);
+    OA_CHECK(phases::sim_reset_seat_alliances(game, 1u, &object, hooks) == &object);
+    OA_CHECK(log.info_calls == 11);
+    OA_CHECK(log.links[0] == 0x00a00534u);
+    OA_CHECK(log.links[1] == 0x00a00534u);
+    OA_CHECK(log.links[10] == 0x00a00000u);
+    for (int32_t block = 0; block < 10; ++block)
+        OA_CHECK(phases::info_alliance_mark(log.infos[block]).mark == 4u);
+    OA_CHECK(phases::info_alliance_mark(log.infos[10]).mark == 0x7eu);
+
+    paint_seats(game, log);
+    reset_counts(log);
     OA_CHECK(phases::sim_reset_seat_alliances(game, 0x100u, &object, hooks) == &object);
     OA_CHECK(log.info_calls == 0);
-    OA_CHECK(log.finish_calls == 1);
     OA_CHECK(game.players[4].allied[4] == 0xabu);
 
     paint_seats(game, log);
     reset_counts(log);
     OA_CHECK(phases::sim_reset_seat_alliances(game, 0x101u, &object, hooks) == &object);
     OA_CHECK(log.info_calls == 11);
-    OA_CHECK(log.finish_calls == 1);
     OA_CHECK(game.players[7].allied[7] == 1u);
-    OA_CHECK(phases::info_alliance_mark(log.infos[7]) == 4u);
+    OA_CHECK(phases::info_alliance_mark(log.infos[3]).mark == 4u);
 }
 
 #ifndef _WIN32
@@ -710,7 +902,7 @@ void run_abort_case() {
     SeatLog seats{};
     phases::SeatHooks hooks{};
     hooks.context = &seats;
-    hooks.finish = finish_seat;
+    CycleProbe probe{};
     uint32_t state = 1u;
     phases::WeightPick table{};
     table.count = 2;
@@ -724,9 +916,15 @@ void run_abort_case() {
         phases::sim_pick_by_weight(table, nullptr, state);
         break;
     case 2:
+        clock.sampling = 1u;
+        phase.context = &probe;
+        phase.read_cycles = probe_cycles;
         phases::sim_accumulate_phase_cycles(clock, -1, phase);
         break;
     case 3:
+        clock.sampling = 1u;
+        phase.context = &probe;
+        phase.read_cycles = probe_cycles;
         phases::sim_accumulate_phase_cycles(clock, 43, phase);
         break;
     case 4:
@@ -752,37 +950,33 @@ void run_abort_case() {
         phases::sim_clear_seat_alliance(seat, info);
         break;
     case 10:
-        hooks.finish = nullptr;
-        phases::sim_reset_seat_alliances(game, 0u, &state, hooks);
-        break;
-    case 11:
         hooks.info_for = nullptr;
         phases::sim_reset_seat_alliances(game, 1u, &state, hooks);
         break;
-    case 12:
+    case 11:
         hooks.info_for = info_for;
         seats.null_info = true;
         phases::sim_reset_seat_alliances(game, 1u, &state, hooks);
         break;
-    case 13:
+    case 12:
         game.local_seat = 11;
         phases::sim_local_allied_to_seat(game, 0);
         break;
-    case 14:
+    case 13:
         phases::sim_local_allied_to_seat(game, 11);
         break;
-    case 15:
+    case 14:
         phases::sim_local_allied_to_seat(game, -1);
         break;
-    case 16:
+    case 15:
         clock.phase_marks = 1u;
         phases::sim_calibrate_and_roll_phases(clock, snapshots, phase);
         break;
-    case 17:
+    case 16:
         clock.sampling = 1u;
         phases::sim_calibrate_and_roll_phases(clock, snapshots, phase);
         break;
-    case 18: {
+    case 17: {
         PhaseLog raised{};
         raised.avail = 1;
         phase.context = &raised;
@@ -848,15 +1042,14 @@ void check_ends() {
     expect_end(7, "not implemented: sim_peak_phase_sample\n");
     expect_end(8, "not implemented: sim_clear_seat_alliance\n");
     expect_end(9, "not implemented: sim_clear_seat_alliance\n");
-    expect_end(10, "not implemented: finish\n");
+    expect_end(10, "not implemented: info_for\n");
     expect_end(11, "not implemented: info_for\n");
-    expect_end(12, "not implemented: info_for\n");
+    expect_end(12, "not implemented: sim_local_allied_to_seat\n");
     expect_end(13, "not implemented: sim_local_allied_to_seat\n");
     expect_end(14, "not implemented: sim_local_allied_to_seat\n");
-    expect_end(15, "not implemented: sim_local_allied_to_seat\n");
-    expect_end(16, "not implemented: cycles_available\n");
-    expect_end(17, "not implemented: read_cycles\n");
-    expect_end(18, "not implemented: wait_milliseconds\n");
+    expect_end(15, "not implemented: cycles_available\n");
+    expect_end(16, "not implemented: read_cycles\n");
+    expect_end(17, "not implemented: wait_milliseconds\n");
 }
 #endif
 
@@ -865,6 +1058,7 @@ void check_ends() {
 int main() {
     check_names();
     check_reset();
+    check_reset_keeps_bytes();
     check_samples();
     check_peaks();
     check_roll();
