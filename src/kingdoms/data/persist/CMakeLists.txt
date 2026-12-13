@@ -1,13 +1,13 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Saved Kingdoms games. The bank and block codec are not linked. Sight-grid
-# and command-line save calls go through hooks until that module can be called.
+# Kingdoms supplies the layout and the sight grid to the shared saved-game bank.
 add_library(oa-kingdoms-data-persist src/persist.cpp src/save-01.cpp)
 add_library(oa::kingdoms::data::persist ALIAS oa-kingdoms-data-persist)
 target_include_directories(oa-kingdoms-data-persist PUBLIC include)
 target_link_libraries(oa-kingdoms-data-persist
   PUBLIC
+    oa::data::save_bank
     oa::kingdoms::core::game
   PRIVATE
     oa-options)

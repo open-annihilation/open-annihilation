@@ -4,6 +4,7 @@
 // Sight-grid byte counts, the command-line save path, and the block scramble.
 // An unset hook names itself and ends the program.
 
+#include "oa/data/save_bank/squash.hpp"
 #include "oa/formats/sqsh.hpp"
 #include "oa/kingdoms/data/persist.hpp"
 
@@ -21,6 +22,7 @@
 
 namespace {
 
+namespace bank = oa::data::save_bank;
 namespace persist = oa::kingdoms::data::persist;
 
 oa::kingdoms::KingdomsGame& match() {
@@ -32,99 +34,6 @@ void set_map(int32_t tiles_x, int32_t tiles_y, uint32_t grid) {
     match().map_tiles_x = tiles_x;
     match().map_tiles_y = tiles_y;
     match().sight_grid = grid;
-}
-
-struct GridFake {
-    int32_t account_result = 1;
-    int32_t blob_result = 1;
-    uint32_t size_result = 0;
-    bool set_on_account = false;
-    int32_t account_tiles_x = 0;
-    int32_t account_tiles_y = 0;
-    uint32_t account_grid = 0;
-    bool set_on_blob = false;
-    int32_t blob_tiles_x = 0;
-    int32_t blob_tiles_y = 0;
-    uint32_t blob_grid = 0;
-    bool set_on_size = false;
-    uint32_t size_grid = 0;
-    int account_calls = 0;
-    int blob_calls = 0;
-    int size_calls = 0;
-    int write_calls = 0;
-    int read_calls = 0;
-    char account_name[32]{};
-    char blob_name[32]{};
-    uint32_t io_grid = 0;
-    uint32_t io_bytes = 0;
-    char order[8]{};
-};
-
-void note(GridFake* fake, char mark) {
-    const std::size_t used = std::strlen(fake->order);
-    if (used + 1 < sizeof fake->order) {
-        fake->order[used] = mark;
-        fake->order[used + 1] = '\0';
-    }
-}
-
-int32_t open_account(void* context, const char* name) {
-    auto* fake = static_cast<GridFake*>(context);
-    note(fake, 'a');
-    fake->account_calls += 1;
-    std::snprintf(fake->account_name, sizeof fake->account_name, "%s", name);
-    if (fake->set_on_account) {
-        set_map(fake->account_tiles_x, fake->account_tiles_y, fake->account_grid);
-    }
-    return fake->account_result;
-}
-
-int32_t open_blob(void* context, const char* name) {
-    auto* fake = static_cast<GridFake*>(context);
-    note(fake, 'b');
-    fake->blob_calls += 1;
-    std::snprintf(fake->blob_name, sizeof fake->blob_name, "%s", name);
-    if (fake->set_on_blob) {
-        set_map(fake->blob_tiles_x, fake->blob_tiles_y, fake->blob_grid);
-    }
-    return fake->blob_result;
-}
-
-uint32_t blob_size(void* context) {
-    auto* fake = static_cast<GridFake*>(context);
-    note(fake, 's');
-    fake->size_calls += 1;
-    if (fake->set_on_size) {
-        match().sight_grid = fake->size_grid;
-    }
-    return fake->size_result;
-}
-
-void write_blob(void* context, uint32_t grid, uint32_t bytes) {
-    auto* fake = static_cast<GridFake*>(context);
-    note(fake, 'w');
-    fake->write_calls += 1;
-    fake->io_grid = grid;
-    fake->io_bytes = bytes;
-}
-
-void read_blob(void* context, uint32_t grid, uint32_t bytes) {
-    auto* fake = static_cast<GridFake*>(context);
-    note(fake, 'r');
-    fake->read_calls += 1;
-    fake->io_grid = grid;
-    fake->io_bytes = bytes;
-}
-
-persist::SightGridHooks grid_hooks(GridFake& fake) {
-    persist::SightGridHooks hooks{};
-    hooks.context = &fake;
-    hooks.open_account = open_account;
-    hooks.open_blob = open_blob;
-    hooks.blob_size = blob_size;
-    hooks.write_blob = write_blob;
-    hooks.read_blob = read_blob;
-    return hooks;
 }
 
 struct CommandFake {
@@ -202,150 +111,183 @@ void check_not_implemented_set() {
     OA_CHECK(listed.empty());
 }
 
-void check_write_byte_counts() {
+void check_layout() {
+    const auto& l = persist::bank_layout;
+    OA_CHECK(std::strcmp(persist::savegame_description, "Kingdoms Saved Game v1") == 0);
+    OA_CHECK(l.header_bytes == 0x22);
+    OA_CHECK(l.format_version == 1);
+    OA_CHECK(std::memcmp(l.magic, "HAPIBANK", 8) == 0);
+    OA_CHECK(l.magic_bytes == 8);
+    OA_CHECK(l.magic_at == 0);
+    OA_CHECK(l.description_at == 0x08);
+    OA_CHECK(l.pool_offset_at == 0x0c);
+    OA_CHECK(l.first_account_at == 0x10);
+    OA_CHECK(l.version_at == 0x14);
+    OA_CHECK(l.pool_packed_at == 0x18);
+    OA_CHECK(l.account_header_bytes == 0x20);
+    OA_CHECK(l.account_size_at == 0);
+    OA_CHECK(l.account_name_at == 4);
+    OA_CHECK(l.account_int_count_at == 8);
+    OA_CHECK(l.account_real_count_at == 0x0c);
+    OA_CHECK(l.account_text_count_at == 0x10);
+    OA_CHECK(l.account_blob_count_at == 0x14);
+    OA_CHECK(l.account_packed_at == 0x18);
+    OA_CHECK(l.packed_flag == 1);
+    OA_CHECK(l.int_stride == 8);
+    OA_CHECK(l.int_name_at == 0);
+    OA_CHECK(l.int_value_at == 4);
+    OA_CHECK(l.real_stride == 12);
+    OA_CHECK(l.real_name_at == 0);
+    OA_CHECK(l.real_bits_at == 4);
+    OA_CHECK(l.text_stride == 8);
+    OA_CHECK(l.text_name_at == 0);
+    OA_CHECK(l.text_value_at == 4);
+    OA_CHECK(l.blob_stride == 16);
+    OA_CHECK(l.blob_name_at == 0);
+    OA_CHECK(l.blob_id_at == 4);
+    OA_CHECK(l.blob_data_at == 8);
+    OA_CHECK(l.blob_size_at == 0x0c);
+    OA_CHECK(l.blob_id_marker == -1);
+    OA_CHECK(!l.carry_real_name_into_blob_id);
+    OA_CHECK(l.blob_id_initial == 0x22);
+}
+
+void check_grid_transfers() {
     struct Case {
-        int32_t tiles_x;
-        int32_t tiles_y;
-        uint32_t grid;
-        uint32_t bytes;
+        int32_t x{};
+        int32_t y{};
+        uint32_t grid{};
+        int32_t count{};
     };
 
     const Case cases[] = {
-        {3, 5, 0x10u, 7u},
-        {5, 5, 0x20u, 12u},
-        {0x40000000, 2, 0x30u, 0u},
-        {0x40000001, 2, 0x40u, 1u},
-        {-1, 1, 0x50u, 0x3fffffffu},
+        {3, 5, 0x10, 7},
+        {5, 5, 0x20, 12},
+        {0x40000000, 2, 0, 0},
+        {0x40000001, 2, 0x40, 1},
+        {8, 2, 0x11, 8},
+        {6, 2, 0x19, 6},
     };
     for (const Case& item : cases) {
-        set_map(item.tiles_x, item.tiles_y, item.grid);
-        GridFake fake{};
-        fake.account_result = 0;
-        fake.blob_result = 0;
-        persist::save_write_terrain_mapping(match(), grid_hooks(fake));
-        OA_CHECK(fake.write_calls == 1);
-        OA_CHECK(fake.io_grid == item.grid);
-        OA_CHECK(fake.io_bytes == item.bytes);
-        OA_CHECK(std::strcmp(fake.account_name, "Mapping") == 0);
-        OA_CHECK(std::strcmp(fake.blob_name, "Data") == 0);
-        OA_CHECK(std::strcmp(fake.order, "abw") == 0);
-    }
-}
-
-void check_write_reads_tiles_before_the_blob() {
-    set_map(1, 1, 0x1u);
-    GridFake fake{};
-    fake.account_result = 0;
-    fake.set_on_account = true;
-    fake.account_tiles_x = 8;
-    fake.account_tiles_y = 2;
-    fake.account_grid = 0x111u;
-    fake.set_on_blob = true;
-    fake.blob_tiles_x = 100;
-    fake.blob_tiles_y = 100;
-    fake.blob_grid = 0x222u;
-    persist::save_write_terrain_mapping(match(), grid_hooks(fake));
-    OA_CHECK(fake.write_calls == 1);
-    OA_CHECK(fake.io_bytes == 8u);
-    OA_CHECK(fake.io_grid == 0x222u);
-    OA_CHECK(std::strcmp(fake.order, "abw") == 0);
-}
-
-void check_read_byte_counts() {
-    struct Case {
-        int32_t tiles_x;
-        int32_t tiles_y;
-        uint32_t grid;
-        uint32_t size;
-        bool copies;
-        uint32_t bytes;
-    };
-
-    const Case cases[] = {
-        {5, 5, 0x20u, 12u, true, 12u},
-        {5, 5, 0x20u, 13u, false, 0u},
-        {5, 5, 0x20u, 11u, false, 0u},
-        {3, 5, 0x10u, 7u, true, 7u},
-        {0x40000000, 2, 0x30u, 0u, true, 0u},
-        {0x40000001, 2, 0x40u, 1u, true, 1u},
-        {0x40000001, 2, 0x40u, 2u, false, 0u},
-        {-1, 1, 0x50u, 0x3fffffffu, true, 0x3fffffffu},
-    };
-    for (const Case& item : cases) {
-        set_map(item.tiles_x, item.tiles_y, item.grid);
-        GridFake fake{};
-        fake.account_result = 1;
-        fake.blob_result = 1;
-        fake.size_result = item.size;
-        persist::save_read_terrain_mapping(match(), grid_hooks(fake));
-        OA_CHECK(std::strcmp(fake.account_name, "Mapping") == 0);
-        OA_CHECK(std::strcmp(fake.blob_name, "Data") == 0);
-        if (item.copies) {
-            OA_CHECK(fake.read_calls == 1);
-            OA_CHECK(fake.io_grid == item.grid);
-            OA_CHECK(fake.io_bytes == item.bytes);
-            OA_CHECK(std::strcmp(fake.order, "absr") == 0);
-        } else {
-            OA_CHECK(fake.read_calls == 0);
-            OA_CHECK(std::strcmp(fake.order, "abs") == 0);
+        bank::Bank saved{};
+        OA_CHECK(bank::bank_reset(&saved));
+        set_map(item.x, item.y, item.grid);
+        uint8_t source[] = {99, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 98};
+        const persist::SightGridStorage storage =
+            item.count == 0 ? persist::SightGridStorage{}
+                            : persist::SightGridStorage{item.grid - 1, source};
+        persist::save_write_terrain_mapping(match(), saved, storage);
+        OA_CHECK(saved.accounts->count == 1);
+        OA_CHECK(saved.accounts->open == 0);
+        OA_CHECK(bank::bank_blob_size(&saved) == item.count);
+        if (saved.accounts->count == 1) {
+            const auto& account = saved.accounts->items[0];
+            OA_CHECK(std::strcmp(account.name, "Mapping") == 0);
+            OA_CHECK(account.blob_count == 1);
+            OA_CHECK(account.open_blob == 0);
+            if (account.blob_count == 1) {
+                const auto& blob = account.blobs[0];
+                OA_CHECK(blob.named == 1);
+                OA_CHECK(std::strcmp(blob.name, "Data") == 0);
+                OA_CHECK(blob.position == item.count);
+            }
         }
+        bank::bank_blob_seek(&saved, 0);
+        uint8_t destination[14]{};
+        // Leave a byte on each side of the grid.
+        if (item.count != 0) {
+            persist::save_read_terrain_mapping(match(), saved, {item.grid - 1, destination});
+            OA_CHECK(
+                std::memcmp(destination + 1, source + 1, static_cast<std::size_t>(item.count)) == 0
+            );
+            OA_CHECK(destination[0] == 0);
+            OA_CHECK(destination[item.count + 1] == 0);
+        } else {
+            persist::save_read_terrain_mapping(match(), saved, {});
+        }
+        bank::bank_destroy(&saved);
     }
 }
 
-void check_read_whole_results() {
-    set_map(3, 5, 0x10u);
-    GridFake created{};
-    created.account_result = 0;
-    persist::SightGridHooks created_hooks{};
-    created_hooks.context = &created;
-    created_hooks.open_account = open_account;
-    persist::save_read_terrain_mapping(match(), created_hooks);
-    OA_CHECK(created.account_calls == 1);
-    OA_CHECK(created.blob_calls == 0);
-    OA_CHECK(std::strcmp(created.order, "a") == 0);
-
-    GridFake wide{};
-    wide.account_result = 0x100;
-    wide.blob_result = 0;
-    persist::SightGridHooks wide_hooks{};
-    wide_hooks.context = &wide;
-    wide_hooks.open_account = open_account;
-    wide_hooks.open_blob = open_blob;
-    persist::save_read_terrain_mapping(match(), wide_hooks);
-    OA_CHECK(wide.blob_calls == 1);
-    OA_CHECK(wide.size_calls == 0);
-    OA_CHECK(std::strcmp(wide.order, "ab") == 0);
-
-    GridFake held{};
-    held.account_result = 1;
-    held.blob_result = 0x100;
-    held.size_result = 8;
-    persist::save_read_terrain_mapping(match(), grid_hooks(held));
-    OA_CHECK(held.size_calls == 1);
-    OA_CHECK(held.read_calls == 0);
-    OA_CHECK(std::strcmp(held.order, "abs") == 0);
+void check_missing_or_wrong_grid() {
+    bank::Bank saved{};
+    OA_CHECK(bank::bank_reset(&saved));
+    set_map(5, 5, 0x20);
+    uint8_t grid[13]{};
+    persist::save_read_terrain_mapping(match(), saved, {0x20, grid});
+    OA_CHECK(bank::bank_open_account(&saved, "Mapping"));
+    OA_CHECK(bank::bank_find_blob_name(&saved, "Data", false) == -1);
+    persist::save_read_terrain_mapping(match(), saved, {0x20, grid});
+    OA_CHECK(bank::bank_find_blob_name(&saved, "Data", false) == 0);
+    OA_CHECK(bank::bank_blob_size(&saved) == 0);
+    const uint8_t data[13] = {42};
+    for (const uint32_t size : {11u, 13u}) {
+        OA_CHECK(bank::bank_blob_write(&saved, data, size) == size);
+        bank::bank_blob_seek(&saved, 0);
+        persist::save_read_terrain_mapping(match(), saved, {0x20, grid});
+        OA_CHECK(grid[0] == 0);
+        OA_CHECK(saved.accounts->items[0].blobs[0].position == 0);
+    }
+    OA_CHECK(bank::bank_reset(&saved));
+    OA_CHECK(saved.accounts->count == 0);
+    OA_CHECK(saved.accounts->open == -1);
+    bank::bank_destroy(&saved);
 }
 
-void check_read_uses_tiles_after_the_blob_opens() {
-    set_map(1, 1, 0x1u);
-    GridFake fake{};
-    fake.account_result = 1;
-    fake.blob_result = 1;
-    fake.set_on_account = true;
-    fake.account_tiles_x = 2;
-    fake.account_tiles_y = 2;
-    fake.set_on_blob = true;
-    fake.blob_tiles_x = 6;
-    fake.blob_tiles_y = 2;
-    fake.blob_grid = 0x55u;
-    fake.set_on_size = true;
-    fake.size_grid = 0x99u;
-    fake.size_result = 6;
-    persist::save_read_terrain_mapping(match(), grid_hooks(fake));
-    OA_CHECK(fake.read_calls == 1);
-    OA_CHECK(fake.io_bytes == 6u);
-    OA_CHECK(fake.io_grid == 0x99u);
-    OA_CHECK(std::strcmp(fake.order, "absr") == 0);
+void check_count_past_half_a_gibibyte() {
+    // A tile product of 0x40000002 counts 0x20000001 bytes, so a blob of one
+    // byte is not the grid and nothing is copied.
+    bank::Bank saved{};
+    OA_CHECK(bank::bank_reset(&saved));
+    bank::bank_open_account(&saved, "Mapping");
+    bank::bank_open_blob_name(&saved, "Data");
+    const uint8_t one[1] = {42};
+    OA_CHECK(bank::bank_blob_write(&saved, one, 1) == 1);
+    bank::bank_blob_seek(&saved, 0);
+    set_map(0x40000002, 1, 0x20);
+    uint8_t grid[4]{};
+    persist::save_read_terrain_mapping(match(), saved, {0x20, grid});
+    OA_CHECK(grid[0] == 0);
+    OA_CHECK(saved.accounts->items[0].blobs[0].position == 0);
+    bank::bank_destroy(&saved);
+}
+
+void check_block_codec() {
+    const uint8_t plain[] = {0x00, 0x10, 0x7f, 0xff, 0x01};
+    uint8_t block[128]{};
+    uint32_t size = sizeof block;
+    OA_CHECK(
+        bank::squash_pack(block, &size, plain, 5, bank::SquashType::lz77, false) ==
+        bank::SquashStatus::ok
+    );
+    OA_CHECK(size == 28);
+    const uint8_t header[] = {
+        'S', 'Q', 'S', 'H', 2, 1, 0, 9, 0, 0, 0, 5, 0, 0, 0, 0xaf, 0x01, 0, 0
+    };
+    OA_CHECK(std::memcmp(block, header, 19) == 0);
+    OA_CHECK(bank::squash_unpacked_size(block, size) == 5);
+    uint8_t restored[5]{};
+    OA_CHECK(bank::squash_unpack(restored, 5, block, size) == bank::SquashStatus::ok);
+    OA_CHECK(std::memcmp(restored, plain, 5) == 0);
+
+    OA_CHECK(bank::squash_bound(100, bank::SquashType::lz77) == 239);
+    OA_CHECK(bank::squash_bound(100, bank::SquashType::zlib) == 229);
+    OA_CHECK(bank::squash_bound(100, bank::SquashType::stored) == 0);
+    OA_CHECK(bank::squash_bound(100, static_cast<bank::SquashType>(3)) == 0);
+    const char* names[] = {
+        "SQUASHERR_OK",
+        "SQUASHERR_BADHEADER",
+        "SQUASHERR_BADCHECKSUM",
+        "SQUASHERR_BADUNPACKSIZE",
+        "SQUASHERR_BADUNPACKTYPE",
+        "SQUASHERR_BADPACKTYPE",
+        "SQUASHERR_BADPARAMS"
+    };
+    for (int i = 0; i < 7; ++i)
+        OA_CHECK(
+            std::strcmp(bank::squash_status_name(static_cast<bank::SquashStatus>(i)), names[i]) == 0
+        );
+    OA_CHECK(bank::squash_status_name(static_cast<bank::SquashStatus>(7)) == nullptr);
 }
 
 void check_command_save() {
@@ -422,52 +364,12 @@ void abort_layout() {
     persist::not_implemented("layout");
 }
 
-void abort_open_account() {
-    persist::SightGridHooks hooks{};
-    persist::save_write_terrain_mapping(match(), hooks);
-}
-
-void abort_open_blob() {
-    GridFake fake{};
-    persist::SightGridHooks hooks{};
-    hooks.context = &fake;
-    hooks.open_account = open_account;
-    persist::save_write_terrain_mapping(match(), hooks);
-}
-
-void abort_write_blob() {
-    GridFake fake{};
-    persist::SightGridHooks hooks{};
-    hooks.context = &fake;
-    hooks.open_account = open_account;
-    hooks.open_blob = open_blob;
-    persist::save_write_terrain_mapping(match(), hooks);
-}
-
-void abort_blob_size() {
-    set_map(0, 0, 0);
-    GridFake fake{};
-    fake.account_result = 1;
-    fake.blob_result = 1;
-    persist::SightGridHooks hooks{};
-    hooks.context = &fake;
-    hooks.open_account = open_account;
-    hooks.open_blob = open_blob;
-    persist::save_read_terrain_mapping(match(), hooks);
-}
-
-void abort_read_blob() {
-    set_map(5, 5, 1);
-    GridFake fake{};
-    fake.account_result = 1;
-    fake.blob_result = 1;
-    fake.size_result = 12;
-    persist::SightGridHooks hooks{};
-    hooks.context = &fake;
-    hooks.open_account = open_account;
-    hooks.open_blob = open_blob;
-    hooks.blob_size = blob_size;
-    persist::save_read_terrain_mapping(match(), hooks);
+void abort_short_storage() {
+    bank::Bank saved{};
+    OA_CHECK(bank::bank_reset(&saved));
+    set_map(3, 5, 0x10);
+    uint8_t grid[6]{};
+    persist::save_write_terrain_mapping(match(), saved, {0x10, grid});
 }
 
 void abort_token() {
@@ -540,21 +442,17 @@ void expect_abort(AbortFn fn, const char* needle) {
 
 int main() {
     check_not_implemented_set();
-    check_write_byte_counts();
-    check_write_reads_tiles_before_the_blob();
-    check_read_byte_counts();
-    check_read_whole_results();
-    check_read_uses_tiles_after_the_blob_opens();
+    check_layout();
+    check_grid_transfers();
+    check_missing_or_wrong_grid();
+    check_count_past_half_a_gibibyte();
+    check_block_codec();
     check_command_save();
     check_path_buffer();
     check_scramble();
 #ifndef _WIN32
     expect_abort(abort_layout, "not implemented: layout");
-    expect_abort(abort_open_account, "not implemented: open_account");
-    expect_abort(abort_open_blob, "not implemented: open_blob");
-    expect_abort(abort_write_blob, "not implemented: write_blob");
-    expect_abort(abort_blob_size, "not implemented: blob_size");
-    expect_abort(abort_read_blob, "not implemented: read_blob");
+    expect_abort(abort_short_storage, "sight grid outside its storage");
     expect_abort(abort_token, "not implemented: token");
     expect_abort(abort_make_directory, "not implemented: make_directory");
     expect_abort(abort_write_sections, "not implemented: write_sections");

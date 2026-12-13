@@ -4,60 +4,65 @@
 // The sight grid stored in a saved game, and the path of a command-line save.
 #pragma once
 
+#include "oa/data/save_bank/bank.hpp"
 #include "oa/kingdoms/core/game.hpp"
 
 #include <cstdint>
+#include <span>
 
 namespace oa::kingdoms::data::persist {
 
 /// Description stored in every Kingdoms saved game.
 inline constexpr const char* savegame_description = "Kingdoms Saved Game v1";
 
-/// Calls that read and write the sight grid on a saved-game bank.
-///
-/// `context` is the bank. Each function must be set before it is called. A
-/// call through an unset one ends the program and names the hook. The save's
-/// section writer binds these to the bank.
-///
-/// `open_account` and `open_blob` are tested on every bit of the value they
-/// return. Any value other than zero means the account was already present,
-/// or the blob already holds bytes. Zero means the account was created, or
-/// the blob is empty.
-///
-/// `blob_size` returns the blob's size in bytes, every bit of it.
-///
-/// `write_blob` and `read_blob` take the sight-grid reference and a byte
-/// count. The reference is the word the match record stores. The binder
-/// resolves it to bytes. Their results are ignored.
-struct SightGridHooks {
-    void* context{};
+/// Record sizes and field positions in a Kingdoms saved game.
+inline constexpr oa::data::save_bank::BankLayout bank_layout{
+    .header_bytes = 0x22,
+    .format_version = 1,
+    .magic = {'H', 'A', 'P', 'I', 'B', 'A', 'N', 'K'},
+    .magic_bytes = 8,
+    .magic_at = 0,
+    .description_at = 0x08,
+    .pool_offset_at = 0x0c,
+    .first_account_at = 0x10,
+    .version_at = 0x14,
+    .pool_packed_at = 0x18,
+    .account_header_bytes = 0x20,
+    .account_size_at = 0,
+    .account_name_at = 4,
+    .account_int_count_at = 8,
+    .account_real_count_at = 0x0c,
+    .account_text_count_at = 0x10,
+    .account_blob_count_at = 0x14,
+    .account_packed_at = 0x18,
+    .packed_flag = 1,
+    .int_stride = 8,
+    .int_name_at = 0,
+    .int_value_at = 4,
+    .real_stride = 12,
+    .real_name_at = 0,
+    .real_bits_at = 4,
+    .text_stride = 8,
+    .text_name_at = 0,
+    .text_value_at = 4,
+    .blob_stride = 16,
+    .blob_name_at = 0,
+    .blob_id_at = 4,
+    .blob_data_at = 8,
+    .blob_size_at = 0x0c,
+    .blob_id_marker = -1,
+    // Named blobs ignore the id slot. In seven saves it never takes a real
+    // field's name offset. Before any blob with an id, 58 of 88 named blobs
+    // have 0x22 there. The others keep 2, 24 or 61 from an earlier account,
+    // which a fixed starting value cannot reproduce.
+    .carry_real_name_into_blob_id = false,
+    .blob_id_initial = 0x22,
+};
 
-    /// Opens account `name` on the bank in `context`. Must be set.
-    ///
-    /// Any return other than zero means the account was already present.
-    /// Zero means it was created.
-    int32_t (*open_account)(void* context, const char* name){};
-
-    /// Opens blob `name` on the bank in `context`. Must be set.
-    ///
-    /// Any return other than zero means the blob already holds bytes.
-    /// Zero means it is empty.
-    int32_t (*open_blob)(void* context, const char* name){};
-
-    /// Byte count of the open blob. Must be set when a read compares sizes.
-    ///
-    /// Every bit of the return is the size in bytes.
-    uint32_t (*blob_size)(void* context){};
-
-    /// Writes `bytes` from the sight grid `grid`. Must be set on a write.
-    ///
-    /// `grid` is the reference stored on the match record. The result is ignored.
-    void (*write_blob)(void* context, uint32_t grid, uint32_t bytes){};
-
-    /// Reads `bytes` into the sight grid `grid`. Must be set when a read copies.
-    ///
-    /// `grid` is the reference stored on the match record. The result is ignored.
-    void (*read_blob)(void* context, uint32_t grid, uint32_t bytes){};
+/// The owner's storage and the match reference of its first byte.
+struct SightGridStorage {
+    uint32_t first{};
+    std::span<uint8_t> bytes{};
 };
 
 /// Calls that name a command-line save and write its sections.
@@ -70,19 +75,19 @@ struct CommandSaveHooks {
     void* context{};
 
     /// Token at `index`, or `fallback` when `index` is outside the count.
-    /// Must be set when a second token is present.
+    /// The command parser binds this when a second token is present.
     ///
     /// `index` is signed. An index below zero, or not below the count the
     /// caller already tested, returns `fallback`. Otherwise it returns the
     /// token text. The text is a string.
     const char* (*token)(void* context, int32_t index, const char* fallback){};
 
-    /// Creates each component of `path`. Must be set when a second token is present.
+    /// Creates each component of `path`. The file layer binds this required call.
     ///
     /// The result is ignored. A path of one component creates that directory.
     void (*make_directory)(void* context, const char* path){};
 
-    /// Writes the save sections at `path`. Must be set when a second token is present.
+    /// Writes the save sections at `path`. The mission section writer binds this required call.
     ///
     /// `description` is the text stored with the save, and `game_id` is its id.
     /// The result is ignored.
@@ -100,8 +105,11 @@ struct CommandSaveHooks {
 /// when the count is zero.
 ///
 /// @param game match record holding the tile counts and the sight-grid reference
-/// @param hooks bank calls; an unset call ends the program and names the hook
-void save_write_terrain_mapping(KingdomsGame& game, const SightGridHooks& hooks);
+/// @param[in,out] bank initialized bank whose open account and blob change
+/// @param storage must cover the referenced grid for a nonzero transfer
+void save_write_terrain_mapping(
+    const KingdomsGame& game, oa::data::save_bank::Bank& bank, SightGridStorage storage
+);
 
 /// Reads the sight grid from account Mapping, blob Data.
 ///
@@ -112,8 +120,11 @@ void save_write_terrain_mapping(KingdomsGame& game, const SightGridHooks& hooks)
 /// is read after the size matches.
 ///
 /// @param game match record holding the tile counts and the sight-grid reference
-/// @param hooks bank calls; an unset call ends the program and names the hook
-void save_read_terrain_mapping(KingdomsGame& game, const SightGridHooks& hooks);
+/// @param[in,out] bank initialized bank whose open account and blob change
+/// @param[out] storage must cover the referenced grid for a nonzero transfer
+void save_read_terrain_mapping(
+    const KingdomsGame& game, oa::data::save_bank::Bank& bank, SightGridStorage storage
+);
 
 /// Writes a command-line save when a second token is present.
 ///

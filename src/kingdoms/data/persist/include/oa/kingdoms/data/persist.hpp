@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Saved Kingdoms games. The sight grid and a command-line save are written
-// here. Bank calls go through hooks until that module can be called.
+// Kingdoms saved-game layout, sight-grid transfers and command-line save.
 #pragma once
 
 #include "oa/kingdoms/data/persist/save-01.hpp"

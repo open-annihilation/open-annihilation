@@ -7,58 +7,56 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 
 namespace oa::kingdoms::data::persist {
-static_assert(savegame_description[0] != '\0', "a save carries a description");
+namespace {
 
-void save_write_terrain_mapping(KingdomsGame& game, const SightGridHooks& hooks) {
-    if (hooks.open_account == nullptr) {
-        not_implemented("open_account");
-    }
-    hooks.open_account(hooks.context, "Mapping");
+/// Counts two tiles per byte, discarding the high bit of the 32-bit product.
+uint32_t grid_bytes(const KingdomsGame& game) {
     const uint32_t tiles_y = static_cast<uint32_t>(game.map_tiles_y);
     const uint32_t tiles_x = static_cast<uint32_t>(game.map_tiles_x);
-    // Clear the high bit, then keep half. The mask binds looser than the shift.
-    const uint32_t bytes = (tiles_y * tiles_x & 0x7fffffffu) >> 1;
-    if (hooks.open_blob == nullptr) {
-        not_implemented("open_blob");
-    }
-    hooks.open_blob(hooks.context, "Data");
-    const uint32_t grid = game.sight_grid;
-    if (hooks.write_blob == nullptr) {
-        not_implemented("write_blob");
-    }
-    hooks.write_blob(hooks.context, grid, bytes);
+    constexpr uint32_t tile_mask = 0x7fffffffu;
+    return (tiles_y * tiles_x & tile_mask) >> 1;
 }
 
-void save_read_terrain_mapping(KingdomsGame& game, const SightGridHooks& hooks) {
-    if (hooks.open_account == nullptr) {
-        not_implemented("open_account");
+/// Resolves the match reference without forming a pointer outside the owner's storage.
+uint8_t* grid_data(SightGridStorage storage, uint32_t grid, uint32_t bytes) {
+    if (bytes == 0)
+        return nullptr;
+    const uint32_t offset = grid - storage.first;
+    if (grid < storage.first || offset > storage.bytes.size() ||
+        bytes > storage.bytes.size() - offset) {
+        std::fputs("sight grid outside its storage\n", stderr);
+        std::abort();
     }
-    if (hooks.open_account(hooks.context, "Mapping") == 0) {
-        return;
-    }
-    if (hooks.open_blob == nullptr) {
-        not_implemented("open_blob");
-    }
-    if (hooks.open_blob(hooks.context, "Data") == 0) {
-        return;
-    }
-    const uint32_t tiles_y = static_cast<uint32_t>(game.map_tiles_y);
-    const uint32_t tiles_x = static_cast<uint32_t>(game.map_tiles_x);
-    // Clear the high bit, then keep half. The mask binds looser than the shift.
-    const uint32_t bytes = (tiles_y * tiles_x & 0x7fffffffu) >> 1;
-    if (hooks.blob_size == nullptr) {
-        not_implemented("blob_size");
-    }
-    if (hooks.blob_size(hooks.context) != bytes) {
-        return;
-    }
+    return storage.bytes.data() + offset;
+}
+
+} // namespace
+
+void save_write_terrain_mapping(
+    const KingdomsGame& game, oa::data::save_bank::Bank& bank, SightGridStorage storage
+) {
+    oa::data::save_bank::bank_open_account(&bank, "Mapping");
+    const uint32_t bytes = grid_bytes(game);
+    oa::data::save_bank::bank_open_blob_name(&bank, "Data");
     const uint32_t grid = game.sight_grid;
-    if (hooks.read_blob == nullptr) {
-        not_implemented("read_blob");
-    }
-    hooks.read_blob(hooks.context, grid, bytes);
+    oa::data::save_bank::bank_blob_write(&bank, grid_data(storage, grid, bytes), bytes);
+}
+
+void save_read_terrain_mapping(
+    const KingdomsGame& game, oa::data::save_bank::Bank& bank, SightGridStorage storage
+) {
+    if (!oa::data::save_bank::bank_open_account(&bank, "Mapping"))
+        return;
+    if (!oa::data::save_bank::bank_open_blob_name(&bank, "Data"))
+        return;
+    const uint32_t bytes = grid_bytes(game);
+    if (oa::data::save_bank::bank_blob_size(&bank) != static_cast<int32_t>(bytes))
+        return;
+    const uint32_t grid = game.sight_grid;
+    oa::data::save_bank::bank_blob_read(&bank, grid_data(storage, grid, bytes), bytes);
 }
 
 void save_prepare_multiplayer_savegame_path(int32_t token_count, const CommandSaveHooks& hooks) {

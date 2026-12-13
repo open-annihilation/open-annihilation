@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-data-persist`, header `oa/kingdoms/data/persist.hpp`, namespace `oa::kingdoms::data::persist`.
 
-This library writes the sight grid of a match and the path of a command-line save. The bank and block codec are not linked. Those calls are hooks until that module can be called. An unset hook ends the program and names the call.
+This library reads and writes the sight grid through the shared saved-game bank. `bank_layout` describes Kingdoms records. `SightGridStorage` pairs the owner's bytes with the reference of the first byte. The command parser, file layer and mission section writer bind the three command-line save hooks. An unset hook ends the program and names the call.
 
 `save_write_terrain_mapping` writes the sight grid under account `Mapping` and blob `Data`. The byte count is half the product of the tile counts, after the high bit of that product is cleared. Tile counts are read before the blob opens. The grid reference is read after it opens. The write runs even when the account is new, the blob is empty, or the count is zero.
 
@@ -15,5 +15,7 @@ The description every Kingdoms save carries is `savegame_description`, `Kingdoms
 `not_implemented_routines()` is empty. `not_implemented` prints `not implemented:` and the name, then ends the program. Both live in `src/persist.cpp`.
 
 The optional listing beside a save is not supplied here. The list of saved games on the load screen belongs to `src/kingdoms/ui/ingame-menus`.
+
+The saved-game checks load seven sight grids, check their digests, and compare every field and blob after writing and reading each bank. They also exercise short records, invalid blob ranges and a mismatched map.
 
 `kingdoms-data-persist` checks the sight-grid byte count, the command-line path, and that an unset hook ends the program. It also checks the block scramble, its inverse, and the chunk checksum against fixed bytes. `kingdoms-data-persist-saves-data` reads the suite's `kingdoms-saves` resource: `OA_REGRESSION_RESOURCES/kingdoms-saves` when that variable names it, otherwise the sibling of `OA_KINGDOMS_CORPUS_DIR`, otherwise `~/open-annihilation/regression-resources/kingdoms-saves`. It unpacks each save's name pool and checks that description against `savegame_description`. It skips when that folder is not installed.
