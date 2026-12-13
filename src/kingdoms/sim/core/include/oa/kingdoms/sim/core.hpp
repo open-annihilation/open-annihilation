@@ -13,6 +13,7 @@
 #include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/sim/core/walk.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/sim/core/pool.hpp"
 #include "oa/kingdoms/sim/core/session.hpp"
 
 #include <string_view>

@@ -9,6 +9,7 @@ add_library(oa-kingdoms-sim-core
   src/sim-core-05.cpp
   src/sim-core-08.cpp
   src/sim-core-11.cpp
+  src/sim-core-12.cpp
   src/sim-core-13.cpp
   src/sim-core-15.cpp
   src/sim-core-17.cpp)
@@ -70,4 +71,9 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-sim-remote-test
     PRIVATE oa-kingdoms-sim-core oa-test-support oa-options)
   add_test(NAME kingdoms-sim-remote COMMAND oa-kingdoms-sim-remote-test)
+
+  add_executable(oa-kingdoms-sim-core-roster-test tests/sim-core-12_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-core-roster-test
+    PRIVATE oa-kingdoms-sim-core oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-core-roster COMMAND oa-kingdoms-sim-core-roster-test)
 endif()
