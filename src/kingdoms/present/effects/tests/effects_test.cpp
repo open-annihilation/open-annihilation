@@ -28,7 +28,7 @@ void check_registered_names() {
     OA_CHECK(effects::not_implemented_render_effects_04().size() == 21);
     OA_CHECK(effects::not_implemented_render_effects_05().size() == 19);
     OA_CHECK(effects::not_implemented_render_effects_06().size() == 21);
-    OA_CHECK(effects::not_implemented_render_effects_07().size() == 9);
+    OA_CHECK(effects::not_implemented_render_effects_07().size() == 10);
     OA_CHECK(effects::not_implemented_render_effects_08().size() == 0);
     OA_CHECK(effects::not_implemented_render_effects_09().size() == 0);
     OA_CHECK(effects::not_implemented_render_effects_10().size() == 4);
@@ -50,7 +50,7 @@ void check_registered_names() {
         }
     }
     std::printf("not implemented %zu\n", total);
-    OA_CHECK(total == 77);
+    OA_CHECK(total == 78);
 }
 
 #ifndef _WIN32

@@ -14,6 +14,7 @@ constexpr std::string_view k_pending[] = {
     "render_construct_particle_emitter",
     "render_submit_point_batch",
     "render_draw_sprite_list",
+    "render_blit_particle_frame",
     "render_emit_piece_fx",
     "render_subdivide_lightning",
     "render_draw_flame_frames",
@@ -24,7 +25,7 @@ constexpr std::string_view k_pending[] = {
 } // namespace
 
 std::span<const std::string_view> not_implemented_render_effects_07() noexcept {
-    return std::span<const std::string_view>(k_pending, 9);
+    return std::span<const std::string_view>(k_pending, 10);
 }
 
 } // namespace oa::kingdoms::present::effects
