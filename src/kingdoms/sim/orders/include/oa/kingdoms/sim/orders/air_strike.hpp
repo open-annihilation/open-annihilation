@@ -4,6 +4,7 @@
 // Air strike and air-to-ground orders.
 #pragma once
 
+#include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/orders/ground_orders.hpp"
 
 #include "oa/kingdoms/core/combat.hpp"
@@ -20,11 +21,7 @@ namespace oa::kingdoms::sim::orders {
 inline constexpr std::array<std::string_view, 0> air_strike_not_implemented{};
 
 /// One world point, three 16.16 coordinates.
-struct StrikePoint {
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-};
+using StrikePoint = oa::kingdoms::sim::map::CellPoint;
 
 /// Move built for one step. Cruise, formation, and hover moves are 0x36 bytes.
 /// The attack run's move is 0x2c bytes and uses the same slot.

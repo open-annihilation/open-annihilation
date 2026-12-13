@@ -7,6 +7,7 @@
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 
 #include <array>
 #include <cstdint>
@@ -111,10 +112,7 @@ struct MapCell {
 };
 
 /// Inclusive range of a seat's units. Empty when `end` is before `begin`.
-struct UnitRange {
-    KingdomsUnit* begin{};
-    KingdomsUnit* end{};
-};
+using UnitRange = oa::kingdoms::sim::map::UnitWindow;
 
 /// Calls these routines make. An unset call ends the program and names the hook.
 ///

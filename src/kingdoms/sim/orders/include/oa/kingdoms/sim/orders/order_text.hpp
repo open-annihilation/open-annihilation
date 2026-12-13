@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 
 #include <array>
 #include <cstdint>
@@ -28,11 +29,7 @@ struct MissionTypeName {
 };
 
 /// A world point an order names, in scaled map units. Y is the height.
-struct OrderPoint {
-    int32_t x = 0;
-    int32_t y = 0;
-    int32_t z = 0;
-};
+using OrderPoint = oa::kingdoms::sim::map::CellPoint;
 
 /// One node of the list an activity change walks.
 ///

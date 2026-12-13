@@ -7,6 +7,7 @@
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 
 #include <array>
 #include <cstdint>
@@ -28,11 +29,7 @@ inline constexpr int32_t k_seat_count = 10;
 inline constexpr int32_t k_nearby_unit_limit = 10 * 500 + 1;
 
 /// World position. x, then height, then z, each in 16.16.
-struct WorldPoint {
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-};
+using WorldPoint = oa::kingdoms::sim::map::CellPoint;
 
 /// Unit pointers a gather appends. The caller owns `units`. A null pointer or a count past
 /// the capacity is empty only when the count is zero; a full list ends the program.

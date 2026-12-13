@@ -18,10 +18,7 @@ namespace oa::kingdoms::sim::movement {
 ///
 /// A slot is the unit's index in this window. Slot 0 is the first unit. A
 /// window with no units makes every lookup miss.
-struct FlyerUnits {
-    KingdomsUnit* begin{};
-    KingdomsUnit* end{};
-};
+using FlyerUnits = oa::kingdoms::sim::map::UnitWindow;
 
 /// Unit definitions addressed by `KingdomsUnit::def`. Reference 0 is none.
 struct FlyerDefinitions {

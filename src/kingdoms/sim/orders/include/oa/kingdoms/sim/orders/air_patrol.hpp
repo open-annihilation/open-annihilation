@@ -7,6 +7,8 @@
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
 
 #include "oa/base/layout.h"
 
@@ -20,87 +22,14 @@ namespace oa::kingdoms::sim::orders {
 inline constexpr std::array<std::string_view, 0> air_patrol_not_implemented = {};
 
 /// One world position, three 16.16 coordinates.
-struct AirPoint {
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-};
+using AirPoint = oa::kingdoms::sim::map::CellPoint;
 
 /// One queued patrol or air-to-air order. 0x72 bytes, the size the order store hands out.
 ///
 /// References to other records are 32-bit slots. The caller resolves a slot
 /// before a routine follows it. The six span words are stored as the order
 /// was built; both orders here leave them zero.
-#pragma pack(push, 1)
-
-struct AirOrder {
-    uint32_t method{};
-    uint8_t kind{};
-    uint8_t state{};
-    uint32_t pieces{};
-    int32_t wake_tick{};
-    uint32_t bound{};
-    uint8_t gap_after_bound[4]{};
-    uint32_t target{};
-    uint8_t gap_after_target[4]{};
-    uint32_t self{};
-    int32_t pos_x{};
-    int32_t pos_y{};
-    int32_t pos_z{};
-    int16_t mark_x{};
-    int16_t mark_z{};
-    uint32_t carried_pair{};
-    int32_t span_a{};
-    int32_t span_b{};
-    int32_t span_c{};
-    int32_t span_d{};
-    int32_t span_e{};
-    int32_t span_f{};
-    int32_t count{};
-    int32_t extra{};
-    int32_t limit{};
-    uint32_t marks{};
-    uint32_t opened_tick{};
-    uint32_t link_pad{};
-    uint32_t next{};
-    uint32_t tail_a{};
-    uint32_t tail_b{};
-};
-
-#pragma pack(pop)
-
-OA_ASSERT_SIZE(AirOrder, 0x72);
-OA_ASSERT_OFFSET(AirOrder, method, 0x0);
-OA_ASSERT_OFFSET(AirOrder, kind, 0x4);
-OA_ASSERT_OFFSET(AirOrder, state, 0x5);
-OA_ASSERT_OFFSET(AirOrder, pieces, 0x6);
-OA_ASSERT_OFFSET(AirOrder, wake_tick, 0x0a);
-OA_ASSERT_OFFSET(AirOrder, bound, 0x0e);
-OA_ASSERT_OFFSET(AirOrder, gap_after_bound, 0x12);
-OA_ASSERT_OFFSET(AirOrder, target, 0x16);
-OA_ASSERT_OFFSET(AirOrder, gap_after_target, 0x1a);
-OA_ASSERT_OFFSET(AirOrder, self, 0x1e);
-OA_ASSERT_OFFSET(AirOrder, pos_x, 0x22);
-OA_ASSERT_OFFSET(AirOrder, pos_y, 0x26);
-OA_ASSERT_OFFSET(AirOrder, pos_z, 0x2a);
-OA_ASSERT_OFFSET(AirOrder, mark_x, 0x2e);
-OA_ASSERT_OFFSET(AirOrder, mark_z, 0x30);
-OA_ASSERT_OFFSET(AirOrder, carried_pair, 0x32);
-OA_ASSERT_OFFSET(AirOrder, span_a, 0x36);
-OA_ASSERT_OFFSET(AirOrder, span_b, 0x3a);
-OA_ASSERT_OFFSET(AirOrder, span_c, 0x3e);
-OA_ASSERT_OFFSET(AirOrder, span_d, 0x42);
-OA_ASSERT_OFFSET(AirOrder, span_e, 0x46);
-OA_ASSERT_OFFSET(AirOrder, span_f, 0x4a);
-OA_ASSERT_OFFSET(AirOrder, count, 0x4e);
-OA_ASSERT_OFFSET(AirOrder, extra, 0x52);
-OA_ASSERT_OFFSET(AirOrder, limit, 0x56);
-OA_ASSERT_OFFSET(AirOrder, marks, 0x5a);
-OA_ASSERT_OFFSET(AirOrder, opened_tick, 0x5e);
-OA_ASSERT_OFFSET(AirOrder, link_pad, 0x62);
-OA_ASSERT_OFFSET(AirOrder, next, 0x66);
-OA_ASSERT_OFFSET(AirOrder, tail_a, 0x6a);
-OA_ASSERT_OFFSET(AirOrder, tail_b, 0x6e);
+using AirOrder = KingdomsOrder;
 
 /// One flying goal. Movement keeps the bytes. This order only passes the record on.
 struct AirPatrolGoal {

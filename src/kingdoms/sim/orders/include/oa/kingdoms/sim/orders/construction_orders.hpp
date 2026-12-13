@@ -10,6 +10,7 @@
 #include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/sim/features/pool.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
 
 #include <array>
 #include <cstddef>
@@ -229,58 +230,7 @@ inline constexpr uint32_t footprint_wide = 1;
 ///
 /// References to other records are 32-bit slots. The caller resolves a slot
 /// through the hooks before a routine follows it.
-#pragma pack(push, 1)
-
-struct BuildOrder {
-    uint32_t method{};
-    uint8_t kind{};
-    uint8_t state{};
-    uint32_t pieces{};
-    int32_t wake_tick{};
-    uint32_t bound{};
-    uint8_t link[4]{};
-    uint32_t target{};
-    uint8_t gap_after_target[4]{};
-    uint32_t self{};
-    int32_t pos_x{};
-    int32_t pos_y{};
-    int32_t pos_z{};
-    int16_t mark_x{};
-    int16_t mark_z{};
-    uint32_t carried_pair{};
-    int32_t span_a{};
-    int32_t span_b{};
-    int32_t span_c{};
-    int32_t span_d{};
-    int32_t span_e{};
-    int32_t span_f{};
-    int32_t count{};
-    int32_t extra{};
-    int32_t limit{};
-    uint32_t marks{};
-    uint32_t opened_tick{};
-    uint32_t link_pad{};
-    uint32_t next{};
-    uint32_t tail_a{};
-    uint32_t tail_b{};
-};
-
-#pragma pack(pop)
-
-OA_ASSERT_SIZE(BuildOrder, 0x72);
-OA_ASSERT_OFFSET(BuildOrder, kind, 0x4);
-OA_ASSERT_OFFSET(BuildOrder, state, 0x5);
-OA_ASSERT_OFFSET(BuildOrder, pieces, 0x6);
-OA_ASSERT_OFFSET(BuildOrder, link, 0x12);
-OA_ASSERT_OFFSET(BuildOrder, target, 0x16);
-OA_ASSERT_OFFSET(BuildOrder, pos_x, 0x22);
-OA_ASSERT_OFFSET(BuildOrder, pos_y, 0x26);
-OA_ASSERT_OFFSET(BuildOrder, pos_z, 0x2a);
-OA_ASSERT_OFFSET(BuildOrder, mark_x, 0x2e);
-OA_ASSERT_OFFSET(BuildOrder, mark_z, 0x30);
-OA_ASSERT_OFFSET(BuildOrder, count, 0x4e);
-OA_ASSERT_OFFSET(BuildOrder, extra, 0x52);
-OA_ASSERT_OFFSET(BuildOrder, limit, 0x56);
+using BuildOrder = KingdomsOrder;
 
 /// Two signed words a feature locate writes.
 struct FeatureWords {

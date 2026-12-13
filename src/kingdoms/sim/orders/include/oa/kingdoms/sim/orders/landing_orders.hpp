@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 
 #include "oa/base/layout.h"
 
@@ -19,11 +20,7 @@ namespace oa::kingdoms::sim::orders {
 inline constexpr std::array<std::string_view, 0> landing_orders_not_implemented{};
 
 /// One world position, three 16.16 coordinates.
-struct LandingPos {
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-};
+using LandingPos = oa::kingdoms::sim::map::CellPoint;
 
 /// Pieces one step can still be holding when the next step starts.
 /// A step installs at most one piece and may build one it then drops.

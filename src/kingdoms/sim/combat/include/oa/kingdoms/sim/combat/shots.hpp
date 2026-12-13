@@ -16,10 +16,7 @@
 namespace oa::kingdoms::sim::combat {
 
 /// Units the match is willing to touch. `end` is included.
-struct UnitWindow {
-    KingdomsUnit* begin = nullptr;
-    KingdomsUnit* end = nullptr;
-};
+using UnitWindow = oa::kingdoms::sim::map::UnitWindow;
 
 /// Weapon definitions addressed by the 32-bit weapon slot. Slot 0 is no weapon.
 struct WeaponTable {

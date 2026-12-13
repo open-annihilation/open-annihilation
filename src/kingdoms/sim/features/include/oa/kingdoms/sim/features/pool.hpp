@@ -33,7 +33,12 @@ struct FeatureAnimation {
     int16_t next{};
     int16_t prev{};
     /// Carried with the record. The list move does not read it.
-    uint8_t block_after_links[static_cast<std::size_t>(feature_anim_bytes) - 4]{};
+    uint8_t block_after_links[0x59]{};
+    /// Order bits the animation accepts. An order whose bit is clear here does
+    /// not take the feature. The list move does not read it.
+    uint8_t allow{};
+    /// Carried with the record. The list move does not read it.
+    uint8_t block_after_allow[2]{};
 };
 
 #pragma pack(pop)
@@ -41,6 +46,9 @@ struct FeatureAnimation {
 OA_ASSERT_SIZE(FeatureAnimation, feature_anim_bytes);
 OA_ASSERT_OFFSET(FeatureAnimation, next, 0);
 OA_ASSERT_OFFSET(FeatureAnimation, prev, 2);
+OA_ASSERT_OFFSET(FeatureAnimation, block_after_links, 4);
+OA_ASSERT_OFFSET(FeatureAnimation, allow, 0x5d);
+OA_ASSERT_OFFSET(FeatureAnimation, block_after_allow, 0x5e);
 
 /// Unlinks one feature-animation record and pushes it onto `destination`.
 ///

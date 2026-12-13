@@ -669,7 +669,7 @@ void check_features() {
 
     OrderPlot continued[2]{};
     continued[1].feature = 0xfffe;
-    continued[1].back = 1;
+    continued[1].back_z = 1;
     continued[0].feature = 5;
     g_world.game.feature_def_count = 1;
     g_world.features[5].flags = 0x40;

@@ -7,6 +7,7 @@
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 
 #include "oa/base/layout.h"
 
@@ -20,11 +21,7 @@ namespace oa::kingdoms::sim::orders {
 inline constexpr std::array<std::string_view, 0> vtol_formation_not_implemented{};
 
 /// One world position, three 16.16 coordinates.
-struct WorldPos {
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-};
+using WorldPos = oa::kingdoms::sim::map::CellPoint;
 
 /// Move built for one step of a VTOL order.
 ///

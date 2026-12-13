@@ -114,11 +114,7 @@ OA_ASSERT_SIZE(MotionClock, 0x2c);
 OA_ASSERT_OFFSET(MotionClock, stamp, 0x28);
 
 /// Twelve-byte sample a goal writes: x, height, then z.
-struct NavigatorSample {
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-};
+using NavigatorSample = oa::kingdoms::sim::map::CellPoint;
 
 OA_ASSERT_SIZE(NavigatorSample, 12);
 OA_ASSERT_OFFSET(NavigatorSample, x, 0);
@@ -132,10 +128,7 @@ OA_ASSERT_OFFSET(NavigatorSample, z, 8);
 /// `end` is the last unit, included. Slot 0 is never a unit: a plot word of 0
 /// is an empty cell, and a grid link of 0 is the end of the list. Slot N is
 /// `begin + N`. The unit at `begin` itself has slot 0 and cannot be named.
-struct UnitWindow {
-    KingdomsUnit* begin{};
-    KingdomsUnit* end{};
-};
+using UnitWindow = oa::kingdoms::sim::map::UnitWindow;
 
 /// Plots, features, units and clocks a grade or a footprint test reads.
 ///

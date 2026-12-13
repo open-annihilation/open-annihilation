@@ -8,6 +8,7 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 
 #include <cstdint>
 #include <span>
@@ -18,11 +19,7 @@ namespace oa::kingdoms::sim::movement {
 ///
 /// Headings read x and z. The height is carried so the three words stay where
 /// a point stores them.
-struct WorldPoint {
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-};
+using WorldPoint = oa::kingdoms::sim::map::CellPoint;
 
 OA_ASSERT_SIZE(WorldPoint, 12);
 OA_ASSERT_OFFSET(WorldPoint, x, 0);

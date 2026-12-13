@@ -7,6 +7,7 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
 
 #include <array>
 #include <cstddef>
@@ -151,16 +152,9 @@ OA_ASSERT_OFFSET(OrderPiece, wake_marks, 0x6a);
 /// Script record. `code` is the standing-order id. `marks` bit 9 selects the
 /// excluded unit, and bit 1 moves the target toward the unit. `marks` also
 /// selects the flagged list when its flagged bit is set.
-struct OrderScript {
-    uint8_t carried_before_code[0x10]{};
-    uint8_t code{};
-    uint32_t marks{};
-    uint8_t carried_name[4]{};
-};
+using OrderScript = ScriptKind;
 
 OA_ASSERT_SIZE(OrderScript, order_script_bytes);
-OA_ASSERT_OFFSET(OrderScript, code, 0x10);
-OA_ASSERT_OFFSET(OrderScript, marks, 0x11);
 
 #pragma pack(pop)
 

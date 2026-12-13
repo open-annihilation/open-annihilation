@@ -924,11 +924,15 @@ int32_t sim_order_attack_special(
     uint32_t command
 ) noexcept {
     if ((command & command_unlink) != 0) {
-        need(env.hooks.clear_area, "clear area")(env.hooks.context, order.area, 0);
+        need(env.hooks.clear_area, "clear area")(
+            env.hooks.context, reinterpret_cast<uint8_t*>(&order.callback_method), 0
+        );
     } else if (order.target != 0) {
         KingdomsUnit* target = unit_from(env, order.target);
         if (!alive_unit(*target) || order_bit(*target))
-            need(env.hooks.clear_area, "clear area")(env.hooks.context, order.area, 0);
+            need(env.hooks.clear_area, "clear area")(
+                env.hooks.context, reinterpret_cast<uint8_t*>(&order.callback_method), 0
+            );
     }
     if (order.state > 1)
         return 7;

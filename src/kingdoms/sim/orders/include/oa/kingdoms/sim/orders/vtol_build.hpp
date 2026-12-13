@@ -8,6 +8,7 @@
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 
 #include <array>
 #include <cstdint>
@@ -19,11 +20,7 @@ namespace oa::kingdoms::sim::orders {
 inline constexpr std::array<std::string_view, 0> vtol_build_not_implemented = {};
 
 /// One world point. x, y, then z.
-struct VtolVec3 {
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-};
+using VtolVec3 = oa::kingdoms::sim::map::CellPoint;
 
 /// One order a VTOL builder or reclaimer is carrying out. 0x72 bytes.
 ///
@@ -144,10 +141,7 @@ OA_ASSERT_SIZE(MobileBuildSource, 12);
 OA_ASSERT_OFFSET(MobileBuildSource, select_bits, 8);
 
 /// Inclusive units of one seat. Empty when `end` is before `begin`.
-struct VtolUnitSpan {
-    KingdomsUnit* begin{};
-    KingdomsUnit* end{};
-};
+using VtolUnitSpan = oa::kingdoms::sim::map::UnitWindow;
 
 /// Calls these routines make into other parts of the match.
 ///

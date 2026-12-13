@@ -250,8 +250,8 @@ struct FeatureHit {
 [[nodiscard]] const OrderPlot*
 continued_plot(const OrderPlot* plot, const KingdomsGame& game) noexcept {
     const uint32_t steps =
-        static_cast<uint32_t>(plot->back & 0xffu) * static_cast<uint32_t>(game.map_tiles_x) +
-        static_cast<uint32_t>(plot->back >> 8);
+        static_cast<uint32_t>(plot->back_z) * static_cast<uint32_t>(game.map_tiles_x) +
+        static_cast<uint32_t>(plot->back_x);
     return plot - static_cast<std::ptrdiff_t>(steps);
 }
 
@@ -292,7 +292,7 @@ continued_plot(const OrderPlot* plot, const KingdomsGame& game) noexcept {
         const bool marked =
             mark_is_high_byte ? ((marks >> 8) & mark_mask) != 0 : (marks & mark_mask) != 0;
         if (marked && anims != nullptr) {
-            hit.anim = anims + anim_plot->back;
+            hit.anim = anims + (anim_plot->back_z | (anim_plot->back_x << 8));
         }
     }
     return hit;

@@ -8,6 +8,7 @@
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 
 #include <array>
 #include <cstdint>
@@ -35,11 +36,7 @@ inline constexpr int32_t nearby_unit_limit =
     OA_KINGDOMS_PLAYER_COUNT * OA_KINGDOMS_UNIT_MODULUS_MAX;
 
 /// World point. X and Z are the ground axes. Y is height.
-struct SitePoint {
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-};
+using SitePoint = oa::kingdoms::sim::map::CellPoint;
 
 /// Order node on a unit. The next node is the following order.
 #pragma pack(push, 1)

@@ -38,6 +38,29 @@ inline constexpr uint32_t occupy_mask = 3;
 /// The unit stands on the ground.
 inline constexpr uint32_t occupy_ground = 1;
 
+/// One world position in 16.16 units. The high half of x and of z is the cell.
+struct CellPoint {
+    int32_t x{};
+    int32_t y{};
+    int32_t z{};
+};
+
+OA_ASSERT_SIZE(CellPoint, 12);
+OA_ASSERT_OFFSET(CellPoint, x, 0);
+OA_ASSERT_OFFSET(CellPoint, y, 4);
+OA_ASSERT_OFFSET(CellPoint, z, 8);
+
+/// A run of units in the match's unit array. `end` is the last unit, included.
+/// The run is empty when `end` is before `begin`.
+struct UnitWindow {
+    KingdomsUnit* begin{};
+    KingdomsUnit* end{};
+};
+
+static_assert(sizeof(UnitWindow) == 2 * sizeof(KingdomsUnit*));
+static_assert(offsetof(UnitWindow, begin) == 0);
+static_assert(offsetof(UnitWindow, end) == sizeof(KingdomsUnit*));
+
 /// One terrain cell.
 ///
 /// Cells sit in one array, row by row. A continuation steps toward the start

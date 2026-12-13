@@ -8,6 +8,8 @@
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/features/pool.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 
 #include <array>
 #include <cstddef>
@@ -30,9 +32,7 @@ inline constexpr std::size_t order_kind_bytes = 0x19;
 /// Bytes in one saved order.
 inline constexpr std::size_t saved_order_bytes = 0x52;
 
-/// Bytes in one feature-animation gate. Byte 0x5d is still inside the unnamed
-/// block of the feature-animation record; this view asks for that byte to be
-/// split out. The tail is the two bytes that finish the 0x60-byte record.
+/// Bytes in one feature-animation record.
 inline constexpr std::size_t feature_anim_gate_bytes = 0x60;
 
 /// Bytes in one map plot, as this unit reads it.
@@ -78,12 +78,14 @@ struct KingdomsOrder {
     uint32_t tail_b{};
 };
 
-/// One script kind. `handler` is the 32-bit code token at byte 4. `name` is an
-/// index into the environment's name table. The record is 25 bytes.
+/// One script kind. `handler` is the 32-bit code token at byte 4. `code` is the
+/// standing-order id. `name` is an index into the environment's name table. The
+/// record is 25 bytes.
 struct ScriptKind {
     uint8_t carried_before_handler[4]{};
     uint32_t handler{};
-    uint8_t carried_before_marks[9]{};
+    uint8_t carried_before_code[8]{};
+    uint8_t code{};
     uint32_t marks{};
     uint32_t name{};
 };
@@ -115,38 +117,31 @@ struct SavedOrder {
     uint32_t tail_a{};
 };
 
-/// Feature-animation bytes this unit reads. `allow` is the byte at 0x5d.
-struct FeatureAnimGate {
-    uint8_t carried[0x5d]{};
-    uint8_t allow{};
-    uint8_t tail[2]{};
-};
-
-/// One map plot. `back` is the word at byte 10: the low byte is back z and the
-/// high byte is back x. `marks` is the word at byte 12.
-struct OrderPlot {
-    uint8_t carried[8]{};
-    uint16_t feature{};
-    uint16_t back{};
-    uint16_t marks{};
-};
-
 #pragma pack(pop)
 
 OA_ASSERT_SIZE(KingdomsOrder, order_bytes);
+OA_ASSERT_OFFSET(KingdomsOrder, method, 0x0);
 OA_ASSERT_OFFSET(KingdomsOrder, kind, 0x4);
 OA_ASSERT_OFFSET(KingdomsOrder, state, 0x5);
 OA_ASSERT_OFFSET(KingdomsOrder, pieces, 0x6);
 OA_ASSERT_OFFSET(KingdomsOrder, wake_tick, 0xa);
 OA_ASSERT_OFFSET(KingdomsOrder, bound, 0xe);
+OA_ASSERT_OFFSET(KingdomsOrder, callback_method, 0x12);
 OA_ASSERT_OFFSET(KingdomsOrder, target, 0x16);
 OA_ASSERT_OFFSET(KingdomsOrder, link_next, 0x1a);
 OA_ASSERT_OFFSET(KingdomsOrder, self, 0x1e);
 OA_ASSERT_OFFSET(KingdomsOrder, pos_x, 0x22);
+OA_ASSERT_OFFSET(KingdomsOrder, pos_y, 0x26);
+OA_ASSERT_OFFSET(KingdomsOrder, pos_z, 0x2a);
 OA_ASSERT_OFFSET(KingdomsOrder, mark_x, 0x2e);
 OA_ASSERT_OFFSET(KingdomsOrder, mark_z, 0x30);
 OA_ASSERT_OFFSET(KingdomsOrder, carried_pair, 0x32);
 OA_ASSERT_OFFSET(KingdomsOrder, span_a, 0x36);
+OA_ASSERT_OFFSET(KingdomsOrder, span_b, 0x3a);
+OA_ASSERT_OFFSET(KingdomsOrder, span_c, 0x3e);
+OA_ASSERT_OFFSET(KingdomsOrder, span_d, 0x42);
+OA_ASSERT_OFFSET(KingdomsOrder, span_e, 0x46);
+OA_ASSERT_OFFSET(KingdomsOrder, span_f, 0x4a);
 OA_ASSERT_OFFSET(KingdomsOrder, count, 0x4e);
 OA_ASSERT_OFFSET(KingdomsOrder, extra, 0x52);
 OA_ASSERT_OFFSET(KingdomsOrder, limit, 0x56);
@@ -157,7 +152,10 @@ OA_ASSERT_OFFSET(KingdomsOrder, next, 0x66);
 OA_ASSERT_OFFSET(KingdomsOrder, tail_a, 0x6a);
 OA_ASSERT_OFFSET(KingdomsOrder, tail_b, 0x6e);
 OA_ASSERT_SIZE(ScriptKind, order_kind_bytes);
+OA_ASSERT_OFFSET(ScriptKind, carried_before_handler, 0x0);
 OA_ASSERT_OFFSET(ScriptKind, handler, 0x4);
+OA_ASSERT_OFFSET(ScriptKind, carried_before_code, 0x8);
+OA_ASSERT_OFFSET(ScriptKind, code, 0x10);
 OA_ASSERT_OFFSET(ScriptKind, marks, 0x11);
 OA_ASSERT_OFFSET(ScriptKind, name, 0x15);
 OA_ASSERT_SIZE(SavedOrder, saved_order_bytes);
@@ -166,12 +164,17 @@ OA_ASSERT_OFFSET(SavedOrder, kind, 0x8);
 OA_ASSERT_OFFSET(SavedOrder, pieces, 0xa);
 OA_ASSERT_OFFSET(SavedOrder, pos_x, 0x12);
 OA_ASSERT_OFFSET(SavedOrder, tail_a, 0x4e);
+
+/// One feature-animation record. This unit reads `allow`.
+using FeatureAnimGate = oa::kingdoms::sim::features::FeatureAnimation;
+
 OA_ASSERT_SIZE(FeatureAnimGate, feature_anim_gate_bytes);
-OA_ASSERT_OFFSET(FeatureAnimGate, allow, 0x5d);
+
+/// One map plot. On a cell that carries a feature animation, `back_z` is the
+/// low byte and `back_x` the high byte of the animation's index.
+using OrderPlot = oa::kingdoms::sim::map::MapPlot;
+
 OA_ASSERT_SIZE(OrderPlot, order_plot_bytes);
-OA_ASSERT_OFFSET(OrderPlot, feature, 8);
-OA_ASSERT_OFFSET(OrderPlot, back, 0xa);
-OA_ASSERT_OFFSET(OrderPlot, marks, 0xc);
 
 /// Caller-owned order slots. `used` starts at 1. A full store ends the program
 /// and names the list "order".

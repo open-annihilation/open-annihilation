@@ -6,6 +6,7 @@
 
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -126,11 +127,7 @@ OA_ASSERT_OFFSET(AirborneGoalRecord, tail, 0x32);
 #pragma pack(pop)
 
 /// A point in the world: x, height, then z.
-struct NavPoint {
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-};
+using NavPoint = oa::kingdoms::sim::map::CellPoint;
 
 /// Cells a goal contributes.
 ///

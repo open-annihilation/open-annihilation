@@ -149,7 +149,8 @@ struct IssueTables {
 
 /// Script record owned by the piece queue. `code` and `marks` are the fields
 /// an issue reads.
-struct OrderScript;
+struct ScriptKind;
+using OrderScript = ScriptKind;
 
 struct IssueOrderHooks {
     void* context{};

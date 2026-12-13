@@ -274,7 +274,9 @@ void clear_weapon(ConstructionEnv& env, KingdomsUnit& unit) {
 }
 
 void rebind(ConstructionEnv& env, BuildOrder& order, KingdomsUnit* placed) {
-    need(env.hooks.rebind, "rebind")(env.hooks.context, order.link, placed);
+    need(env.hooks.rebind, "rebind")(
+        env.hooks.context, reinterpret_cast<uint8_t*>(&order.callback_method), placed
+    );
 }
 
 void raise_quiet(KingdomsUnit& unit, const KingdomsGame& game, uint32_t addend) {

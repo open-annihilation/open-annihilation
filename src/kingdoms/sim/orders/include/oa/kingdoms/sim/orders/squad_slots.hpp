@@ -7,6 +7,7 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 
 #include <array>
 #include <cstdint>
@@ -20,11 +21,7 @@ inline constexpr int32_t seat_squad_slots = 100;
 
 /// One point of a squad average. Each word is 16.16, and the high half is the
 /// whole world units.
-struct SquadPoint {
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-};
+using SquadPoint = oa::kingdoms::sim::map::CellPoint;
 
 OA_ASSERT_SIZE(SquadPoint, 12);
 OA_ASSERT_OFFSET(SquadPoint, x, 0);

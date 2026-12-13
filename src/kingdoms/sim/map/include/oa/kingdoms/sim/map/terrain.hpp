@@ -18,13 +18,6 @@
 
 namespace oa::kingdoms::sim::map {
 
-/// One world position in 16.16 units. The high half of x and of z is the cell.
-struct CellPoint {
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-};
-
 /// Two cell coordinates, each a signed short.
 struct CellIndex {
     int16_t x{};
