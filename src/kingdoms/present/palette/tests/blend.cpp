@@ -466,6 +466,9 @@ void check_bounds() {
     OA_CHECK(crowded[7] == 0x08);
 }
 
+// bind is called by its whole name: unqualified, a standard library that
+// declares std::bind finds it through the std::array and std::vector
+// arguments and prefers it, and the call only builds a binder.
 void check_shipped_tables_stay() {
     oa::formats::palette_sets::Palette colours{};
     oa::formats::palette_sets::TableSet tables;
@@ -476,7 +479,7 @@ void check_shipped_tables_stay() {
     tables.blue.assign(oa::formats::palette_sets::blue_bytes, 0x55);
     Ramp ramp;
     Set set;
-    bind(colours, tables, ramp, set);
+    oa::kingdoms::present::palette::bind(colours, tables, ramp, set);
     OA_CHECK(set.alpha == tables.alpha.data());
     OA_CHECK(set.shade == tables.shade.data());
     OA_CHECK(set.light == tables.light.data());
@@ -503,7 +506,7 @@ void check_bind() {
     tables.alpha.resize(3);
     Ramp ramp;
     Set set;
-    bind(colours, tables, ramp, set);
+    oa::kingdoms::present::palette::bind(colours, tables, ramp, set);
     OA_CHECK(set.ramp == ramp.samples.data());
     OA_CHECK(set.colours == colours.data());
     OA_CHECK(set.alpha == nullptr);

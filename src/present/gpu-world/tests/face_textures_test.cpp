@@ -979,6 +979,9 @@ std::filesystem::path install_example_pack(const std::filesystem::path& scratch)
     out.write(
         reinterpret_cast<const char*>(archive.data()), static_cast<std::streamsize>(archive.size())
     );
+    // Closed before the package is read back: a stream library may hold the
+    // archive's last bytes, its central directory, until then.
+    out.close();
     OA_CHECK(static_cast<bool>(out));
 
     const pkg::PackageKind* kind = pkg::find_kind("oagfx");
