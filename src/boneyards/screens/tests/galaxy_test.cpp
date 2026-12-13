@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/boneyards/screens/galaxy.hpp"
-#include "oa/boneyards/screens/rand15.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/boneyards/screens/navigator.hpp"
 
 #include "check.hpp"
@@ -12,6 +12,7 @@
 #include <vector>
 
 using namespace oa::boneyards::screens;
+using namespace oa::base::rand15;
 
 namespace {
 

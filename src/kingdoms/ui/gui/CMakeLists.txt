@@ -30,7 +30,7 @@ add_library(oa-kingdoms-ui-gui
   src/window_record.cpp)
 add_library(oa::kingdoms::ui::gui ALIAS oa-kingdoms-ui-gui)
 target_include_directories(oa-kingdoms-ui-gui PUBLIC include)
-target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-options oa-boneyards-toolkit oa-boneyards-screens)
+target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-options oa-boneyards-toolkit oa-base-rand15)
 target_link_libraries(oa-kingdoms-ui-gui PUBLIC oa-kingdoms-core-ui PRIVATE oa-base-game-math)
 target_compile_features(oa-kingdoms-ui-gui PUBLIC cxx_std_20)
 
@@ -86,7 +86,7 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-ui-gui-ticker-test tests/gui-runtime-02_test.cpp)
   target_link_libraries(oa-kingdoms-ui-gui-ticker-test
     PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options oa-boneyards-toolkit
-            oa-boneyards-screens)
+            oa-base-rand15)
   add_test(NAME kingdoms-ui-gui-ticker COMMAND oa-kingdoms-ui-gui-ticker-test)
 
   add_executable(oa-kingdoms-ui-gui-widgets-test tests/gui-runtime-01_test.cpp)

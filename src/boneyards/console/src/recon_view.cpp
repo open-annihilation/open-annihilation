@@ -14,7 +14,7 @@
 
 #include "console_state.hpp"
 #include "map_tdf_reader.hpp"
-#include "oa/boneyards/screens/rand15.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/present/raster.hpp"
 #include "widgets.hpp"
 
@@ -145,7 +145,7 @@ void recon_pulse(Window* self) {
         return;
     ReconConsole* console = as_recon(self);
     screens::recon_step(
-        &console->state, screens::rand15_source, nullptr, static_frame_count(console)
+        &console->state, oa::base::rand15::rand15_source, nullptr, static_frame_count(console)
     );
 }
 
@@ -379,7 +379,7 @@ void recon_console_open(Window* self) {
         screens::PlanetInfo info{};
         MapTdfFile* file = map_tdf_file_create(owner->config.files);
         const screens::MapTdfReader reader = map_tdf_reader(file);
-        screens::planet_info_fill(&info, planet, &reader, screens::rand15_source, nullptr);
+        screens::planet_info_fill(&info, planet, &reader, oa::base::rand15::rand15_source, nullptr);
         map_tdf_file_destroy(file);
         for (std::size_t i = 0; i < screens::kPlanetInfoRowCount; ++i)
             screens::lobby_field_set_text(console->fields[i], info.values[i]);

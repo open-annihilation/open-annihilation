@@ -38,6 +38,7 @@ src/base/game-math shared
 src/base/geometry shared
 src/base/layout shared
 src/base/md5 shared
+src/base/rand15 shared
 src/base/sha256 shared
 src/base/signing shared
 src/base/text shared

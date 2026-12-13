@@ -196,6 +196,7 @@ add_subdirectory(src/sim/unit-activation)
 add_subdirectory(src/base/game-math)
 add_subdirectory(src/base/geometry)
 add_subdirectory(src/base/md5)
+add_subdirectory(src/base/rand15)
 add_subdirectory(src/base/sha256)
 # Corrections to exact files of published mods whose data cannot work as
 # written (docs/mods/compatibility-shims.md).

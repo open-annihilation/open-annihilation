@@ -9,7 +9,7 @@
 
 #include <cstdint>
 
-namespace oa::boneyards::screens {
+namespace oa::base::rand15 {
 
 inline constexpr int32_t kRand15Max = 0x7fff;
 
@@ -35,4 +35,4 @@ int32_t rand15();
 /// @return the next value, 0..kRand15Max
 int32_t rand15_source(void* user);
 
-} // namespace oa::boneyards::screens
+} // namespace oa::base::rand15

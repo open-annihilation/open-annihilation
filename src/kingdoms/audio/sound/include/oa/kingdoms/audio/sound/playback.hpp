@@ -185,6 +185,20 @@ struct PlaybackHooks {
     int32_t (*load_wave)(void* handler, const char* name){};
 };
 
+/// The match's view of sound playback, which the positional play reads.
+struct SoundPlayback {
+    const KingdomsGame& game;
+    const KingdomsMatchSettings& settings;
+    const SoundGate& gate;
+    const PlaybackState& state;
+    ViewCells view;
+    /// Word grid used when `settings.los_on` is 0.
+    const uint16_t* sight{};
+    /// Byte map used when `settings.los_on` is not 0.
+    const uint8_t* los{};
+    const PlaybackHooks& hooks;
+};
+
 /// Names the routines of this unit that have no body yet.
 ///
 /// @return no names; each routine of this unit that plays a sound has a body

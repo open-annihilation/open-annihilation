@@ -35,6 +35,16 @@
       "from": "oa-present",
       "to": "oa-ui-glyph-raster",
       "reason": "the 1-bit character raster lives in a module both games call, and this presenter draws with it"
+    },
+    {
+      "from": "oa-kingdoms-ui-gui",
+      "to": "oa-boneyards-toolkit",
+      "reason": "the Kingdoms interface calls the window, panel and control bodies of the interface toolkit, which serves both games but still sits in the online client's tree, the top layer; the entry goes when the toolkit moves to the interface layer"
+    },
+    {
+      "from": "oa-kingdoms-ui-frontend",
+      "to": "oa-boneyards-screens",
+      "reason": "the Kingdoms message box turns escaped line breaks into line breaks with convert_escaped_newlines, the online client's message-box helper; the entry goes when that helper moves to a module both games' interfaces call"
     }
   ],
   "tier_exceptions": [

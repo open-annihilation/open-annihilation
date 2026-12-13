@@ -12,7 +12,6 @@ target_link_libraries(oa-kingdoms-sim-map
     oa::kingdoms::data::defs_movement
     oa::kingdoms::sim::visibility
     oa::kingdoms::core::combat
-    oa::kingdoms::audio::sound
   PRIVATE
     oa-options
     oa::base::game_math
@@ -37,7 +36,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-sim-map-paths-test tests/sim-map-11_test.cpp)
   target_link_libraries(oa-kingdoms-sim-map-paths-test
-    PRIVATE oa-kingdoms-sim-map oa-test-support oa-options)
+    PRIVATE oa-kingdoms-sim-map oa::kingdoms::audio::sound oa-test-support oa-options)
   add_test(NAME kingdoms-sim-map-paths COMMAND oa-kingdoms-sim-map-paths-test)
 
   add_executable(oa-kingdoms-sim-map-areas-test tests/sim-map-04_test.cpp)

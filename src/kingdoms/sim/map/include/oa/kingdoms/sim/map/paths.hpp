@@ -6,7 +6,6 @@
 #pragma once
 
 #include "oa/base/layout.h"
-#include "oa/kingdoms/audio/sound/playback.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/footprint.hpp"
 
@@ -14,6 +13,11 @@
 #include <cstdint>
 #include <span>
 #include <string_view>
+
+namespace oa::kingdoms::audio::sound {
+struct SoundPlace;
+struct SoundPlayback;
+} // namespace oa::kingdoms::audio::sound
 
 namespace oa::kingdoms::sim::map {
 
@@ -130,21 +134,7 @@ struct SoundGroup {
     SoundRow* rows{};
 };
 
-/// The match's view of sound playback, which the positional play reads.
-struct SoundPlayback {
-    const KingdomsGame& game;
-    const KingdomsMatchSettings& settings;
-    const audio::sound::SoundGate& gate;
-    const audio::sound::PlaybackState& state;
-    audio::sound::ViewCells view;
-    /// Word grid used when `settings.los_on` is 0.
-    const uint16_t* sight{};
-    /// Byte map used when `settings.los_on` is not 0.
-    const uint8_t* los{};
-    const audio::sound::PlaybackHooks& hooks;
-};
-
-/// Pick and resolve for a weighted named sound.
+/// Pick, resolve and play for a weighted named sound.
 ///
 /// An unset call ends the program on the path that needs it. A group of -1
 /// plays nothing and calls none of these.
@@ -164,6 +154,18 @@ struct WeightedSoundHooks {
     /// The routine passes a null first text and the clip name second. A null
     /// first text means the second is looked up in the match's sound keys.
     int32_t (*resolve_clip)(void* context, const char* first, const char* second){};
+
+    /// Plays the sound-table index at the priority and position.
+    ///
+    /// The module that owns sound binds this with its positional play, and
+    /// passes the playback record on to it. The play's return is not used.
+    void (*play_at_position)(
+        void* context,
+        int32_t sound_index,
+        int32_t priority,
+        const audio::sound::SoundPlace& place,
+        const audio::sound::SoundPlayback& playback
+    ){};
 };
 
 /// Sets how many words the list holds.
@@ -280,8 +282,8 @@ uint8_t* util_alloc_zeroed_tail(TailStore& store, uint32_t size, const TailClock
 /// @param priority priority the play is given; the one caller passes 4
 /// @param place world position the sound is played at
 /// @param groups group table; not read when `group` is -1
-/// @param hooks pick and resolve
-/// @param playback match state the positional play reads
+/// @param hooks pick, resolve and play
+/// @param playback match state passed on to the play
 void sim_play_weighted_named_sound(
     int32_t group,
     const char* name,
@@ -289,7 +291,7 @@ void sim_play_weighted_named_sound(
     const audio::sound::SoundPlace& place,
     const SoundGroup* groups,
     const WeightedSoundHooks& hooks,
-    const SoundPlayback& playback
+    const audio::sound::SoundPlayback& playback
 );
 
 /// Stores a unit's position, and moves its cell when the cell or occupy code changes.

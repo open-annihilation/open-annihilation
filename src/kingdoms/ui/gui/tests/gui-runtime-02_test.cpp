@@ -5,7 +5,7 @@
 // click, queueing a line, saving an announcement and the pulse. Also how the stores grow.
 #include "oa/kingdoms/ui/gui/text_ticker.hpp"
 
-#include "oa/boneyards/screens/rand15.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "oa/test/check.hpp"
 
@@ -2933,7 +2933,7 @@ void verify(
     }
 
     uint32_t stream = rows.word(buffer_thread, seed_offset, seed);
-    CASE_CHECK(bone::screens::rand15_step(&stream) == bone::screens::rand15());
+    CASE_CHECK(oa::base::rand15::rand15_step(&stream) == oa::base::rand15::rand15());
 }
 
 template <typename Case, typename Call, size_t Cases, size_t Calls>
@@ -2965,7 +2965,7 @@ void run_click(
             static_cast<uint32_t>(c.ticker_time)
         };
         s.state.strings[0].owners = c.line_owners + 1u;
-        bone::screens::rand15_seed(c.thread_seed);
+        oa::base::rand15::rand15_seed(c.thread_seed);
         const auto before = s.ticker;
         CASE_CHECK(click_text_ticker(s.ticker, s.state, c.unused) == c.result);
         verify<Change, Call>(
@@ -2992,7 +2992,7 @@ void run_enqueue(
         const char* name = c.name;
         Screen s(static_cast<uint32_t>(c.ticker_n));
         s.state.strings[0].owners = c.line_owners + 1u;
-        bone::screens::rand15_seed(c.thread_seed);
+        oa::base::rand15::rand15_seed(c.thread_seed);
         const auto before = s.ticker;
         const auto text = message_of(c.message_word0, c.message_word1);
         CASE_CHECK(queue_ticker_line(s.ticker, s.state, c.mode, text.c_str()) == c.result);
@@ -3026,7 +3026,7 @@ void run_publish(
             line.text = line.length = line.capacity = 0;
         }
         s.state.strings[0].owners = c.line_owners + 1u;
-        bone::screens::rand15_seed(c.thread_seed);
+        oa::base::rand15::rand15_seed(c.thread_seed);
         const auto before = s.ticker;
         const auto text = message_of(c.message_word0, c.message_word1);
         CASE_CHECK(save_ticker_announcement(s.state, c.mode, text.c_str()) == c.result);
@@ -3087,7 +3087,7 @@ void run_pulse(
         }
         s.state.alerts_played = plays;
         s.state.strings[0].owners = c.line_owners + 1u;
-        bone::screens::rand15_seed(c.thread_seed);
+        oa::base::rand15::rand15_seed(c.thread_seed);
         const auto before = t;
         gui_layout_text_line(t, s.state, s.hooks);
         verify<Change, Call>(

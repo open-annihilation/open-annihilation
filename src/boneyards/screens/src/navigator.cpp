@@ -4,7 +4,7 @@
 #include "oa/boneyards/screens/navigator.hpp"
 
 #include "oa/boneyards/message_box.hpp"
-#include "oa/boneyards/screens/rand15.hpp"
+#include "oa/base/rand15.hpp"
 #include "text.hpp"
 
 #include <cstring>
@@ -44,7 +44,7 @@ void record_message(void* user, const char* text) {
 ///
 /// @return the next value of the stream, 0..kRand15Max
 uint32_t chat_random(void*) {
-    return static_cast<uint32_t>(rand15());
+    return static_cast<uint32_t>(oa::base::rand15::rand15());
 }
 
 // The consoles' activity light is the Main Frame's.

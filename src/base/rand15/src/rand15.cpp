@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "oa/boneyards/screens/rand15.hpp"
+#include "oa/base/rand15.hpp"
 
-namespace oa::boneyards::screens {
+namespace oa::base::rand15 {
 namespace {
 
 constexpr uint32_t kRand15Multiplier = 0x343fd;
@@ -32,4 +32,4 @@ int32_t rand15_source(void*) {
     return rand15();
 }
 
-} // namespace oa::boneyards::screens
+} // namespace oa::base::rand15

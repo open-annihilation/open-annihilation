@@ -367,7 +367,7 @@ void sim_play_weighted_named_sound(
     const audio::sound::SoundPlace& place,
     const SoundGroup* groups,
     const WeightedSoundHooks& hooks,
-    const SoundPlayback& playback
+    const audio::sound::SoundPlayback& playback
 ) {
     if (group == no_sound_group) {
         return;
@@ -398,19 +398,10 @@ void sim_play_weighted_named_sound(
         picked.sound_index = hooks.resolve_clip(hooks.context, nullptr, picked.clip);
         picked.clip = nullptr;
     }
-    static_cast<void>(audio::sound::audio_play_positional(
-        playback.game,
-        playback.settings,
-        playback.gate,
-        playback.state,
-        place,
-        picked.sound_index,
-        priority,
-        playback.view,
-        playback.sight,
-        playback.los,
-        playback.hooks
-    ));
+    if (hooks.play_at_position == nullptr) {
+        end_not_implemented("positional play");
+    }
+    hooks.play_at_position(hooks.context, picked.sound_index, priority, place, playback);
 }
 
 void sim_move_unit_cell(

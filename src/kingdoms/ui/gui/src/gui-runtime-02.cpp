@@ -3,7 +3,7 @@
 
 #include "oa/kingdoms/ui/gui.hpp"
 
-#include "oa/boneyards/screens/rand15.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa/boneyards/toolkit.hpp"
 
 #include <algorithm>
@@ -39,7 +39,7 @@ F need(F service, const char* name) {
 
 /// Takes the next 15-bit draw of the program's random stream.
 uint32_t draw() {
-    return static_cast<uint32_t>(oa::boneyards::screens::rand15());
+    return static_cast<uint32_t>(oa::base::rand15::rand15());
 }
 
 /// Resolves a one-based slot in the screen's storage.

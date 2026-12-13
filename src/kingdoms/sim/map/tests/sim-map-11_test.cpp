@@ -4,6 +4,7 @@
 // Path marks, octants, the open-list sift, held calls, word lists, a padded
 // tail, a weighted named sound and moving a unit cell.
 
+#include "oa/kingdoms/audio/sound/playback.hpp"
 #include "oa/kingdoms/sim/map.hpp"
 
 #include "oa/test/check.hpp"
@@ -33,12 +34,12 @@ using oa::kingdoms::sim::map::PathCell;
 using oa::kingdoms::sim::map::PathHeapNode;
 using oa::kingdoms::sim::map::SoundChoice;
 using oa::kingdoms::sim::map::SoundGroup;
-using oa::kingdoms::sim::map::SoundPlayback;
 using oa::kingdoms::sim::map::SoundRow;
 using oa::kingdoms::sim::map::TailClockHooks;
 using oa::kingdoms::sim::map::TailStore;
 using oa::kingdoms::sim::map::WeightedSoundHooks;
 namespace sound = oa::kingdoms::audio::sound;
+using sound::SoundPlayback;
 using oa::kingdoms::sim::map::forward_held_call;
 using oa::kingdoms::sim::map::path_clear_marked_cells;
 using oa::kingdoms::sim::map::path_not_implemented;
@@ -491,6 +492,10 @@ struct SoundLog {
     int32_t priority{};
     int32_t pan{};
     uint8_t flag{0xff};
+    int32_t played_index{-1};
+    int32_t played_priority{};
+    const sound::SoundPlace* played_place{};
+    const SoundPlayback* played_playback{};
 };
 
 int32_t log_pick(void* context, const SoundRow* row) {
@@ -528,6 +533,34 @@ int32_t log_sample(
     return 9;
 }
 
+/// Records what the routine passed, then plays it as the sound module does.
+void log_play(
+    void* context,
+    int32_t sound_index,
+    int32_t priority,
+    const sound::SoundPlace& place,
+    const SoundPlayback& playback
+) {
+    auto* log = static_cast<SoundLog*>(context);
+    log->played_index = sound_index;
+    log->played_priority = priority;
+    log->played_place = &place;
+    log->played_playback = &playback;
+    static_cast<void>(sound::audio_play_positional(
+        playback.game,
+        playback.settings,
+        playback.gate,
+        playback.state,
+        place,
+        sound_index,
+        priority,
+        playback.view,
+        playback.sight,
+        playback.los,
+        playback.hooks
+    ));
+}
+
 int32_t pick_choice(void* context, const SoundRow*) {
     return *static_cast<const int32_t*>(context);
 }
@@ -562,7 +595,7 @@ struct SoundScene {
         playback_hooks.play_sample = log_sample;
     }
 
-    WeightedSoundHooks hooks() { return WeightedSoundHooks{&log, log_pick, log_resolve}; }
+    WeightedSoundHooks hooks() { return WeightedSoundHooks{&log, log_pick, log_resolve, log_play}; }
 
     SoundPlayback playback() {
         return SoundPlayback{
@@ -571,11 +604,18 @@ struct SoundScene {
     }
 
     void play(int32_t group, const char* name, const SoundGroup* groups) {
-        sim_play_weighted_named_sound(group, name, 4, place, groups, hooks(), playback());
+        const SoundPlayback record = playback();
+        sim_play_weighted_named_sound(group, name, 4, place, groups, hooks(), record);
+        if (log.played_index >= 0) {
+            OA_CHECK(log.played_priority == 4);
+            OA_CHECK(log.played_place == &place);
+            OA_CHECK(log.played_playback == &record);
+        }
     }
 };
 
 void expect_played(const SoundLog& log, uint32_t sample) {
+    OA_CHECK(log.played_priority == 4);
     OA_CHECK(log.sample == sample);
     OA_CHECK(log.volume == 127);
     OA_CHECK(log.pan == 32);
@@ -858,6 +898,16 @@ void call_unset_resolve() {
     sim_play_weighted_named_sound(0, "horn", 4, scene.place, &group, hooks, scene.playback());
 }
 
+void call_unset_play() {
+    SoundChoice choice{nullptr, 1};
+    SoundRow row{1, 1.0f, "horn", nullptr, &choice};
+    SoundGroup group{0, 1, &row};
+    int32_t picked = 0;
+    SoundScene scene;
+    WeightedSoundHooks hooks{&picked, pick_choice, nullptr, nullptr};
+    sim_play_weighted_named_sound(0, "horn", 4, scene.place, &group, hooks, scene.playback());
+}
+
 void expect_program_end(const char* expected, void (*call)()) {
     int pipe_fds[2] = {-1, -1};
     OA_CHECK(pipe(pipe_fds) == 0);
@@ -904,6 +954,7 @@ void check_ends() {
     expect_program_end("not implemented: held call\n", call_unset_held);
     expect_program_end("not implemented: weighted pick\n", call_unset_pick);
     expect_program_end("not implemented: resolve clip\n", call_unset_resolve);
+    expect_program_end("not implemented: positional play\n", call_unset_play);
 }
 #endif
 
