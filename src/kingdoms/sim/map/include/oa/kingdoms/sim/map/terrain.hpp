@@ -16,6 +16,10 @@
 #include <span>
 #include <string_view>
 
+namespace oa::data::save_bank {
+struct Bank;
+}
+
 namespace oa::kingdoms::sim::map {
 
 /// Two cell coordinates, each a signed short.
@@ -72,6 +76,10 @@ struct WaveSettings {
 };
 
 /// The point a tracker follows, the move since the last sample, and the heading.
+///
+/// This is the tail of the tracker: the point, then the three moves, then the
+/// heading. The tracked object and the unit sit ahead of the point and are
+/// passed beside this record.
 struct TrackedPoint {
     CellPoint point{};
     int32_t delta_x{};
@@ -80,8 +88,10 @@ struct TrackedPoint {
     uint16_t heading{};
 };
 
-/// The three positions a segment picture reads. The key past the second end is
-/// passed beside this record.
+/// The three positions a segment picture reads.
+///
+/// The definition, the key and the drawn object are passed beside this record.
+/// Eight bytes lie between the second end and the key.
 struct SegmentEnds {
     CellPoint hud{};
     CellPoint first{};
@@ -91,20 +101,6 @@ struct SegmentEnds {
 /// Address passed into the hud key. The picture does not read it.
 struct SegmentMark {
     int32_t key{};
-};
-
-/// Saved Plotmap. An unset call ends the program and names the call.
-///
-/// `open_account` and `open_blob` return every bit of their result. Zero means
-/// the load stops. The save ignores the account result. `blob_size` and
-/// `read_blob` return every bit; a short read leaves the metals unchanged.
-struct PlotSaveHooks {
-    void* context{};
-    int32_t (*open_account)(void* context, const char* name){};
-    int32_t (*open_blob)(void* context, const char* name){};
-    uint32_t (*blob_size)(void* context){};
-    uint32_t (*read_blob)(void* context, uint8_t* data, uint32_t count){};
-    void (*write_blob)(void* context, const uint8_t* data, int32_t count){};
 };
 
 /// Piece settle used when a placed unit is neither upright nor a floater.
@@ -120,17 +116,16 @@ struct SettleHooks {
 /// the cruise height, and it is called only when the distance is at most
 /// 0xa00000. `hold_heading` receives the heading word and returns every bit. It
 /// is called only when the distance is at most 0x1400000. Zero lets a distance
-/// above 0x100000 rewrite the heading. `heading_between` supplies the heading;
-/// only its low sixteen bits are stored. `notice` receives the unit and returns
-/// every bit. Nonzero emits code 0x100. `notice_done` returns every bit; zero
-/// then calls `release` with 0.
+/// above 0x100000 rewrite the heading. The heading itself is
+/// `sim_heading_between_points`; only its low sixteen bits are stored.
+/// `notice` receives the unit and returns every bit. Nonzero emits code 0x100.
+/// `notice_done` returns every bit; zero then calls `release` with 0.
 struct TrackHooks {
     void* context{};
     void (*write_point)(void* context, CellPoint& point){};
     int32_t (*cruise_kind)(void* context){};
     int32_t (*hold_heading)(void* context, uint16_t* heading){};
-    uint32_t (*heading_between)(void* context, const CellPoint& from, const CellPoint& to){};
-    int32_t (*notice)(void* context, KingdomsUnit& unit){};
+    int32_t (*notice)(void* context, const KingdomsUnit& unit){};
     void (*emit_notice)(void* context, int32_t code){};
     int32_t (*notice_done)(void* context){};
     void (*release)(void* context, int32_t code){};
@@ -144,7 +139,10 @@ using ImpactScore = int32_t (*)(KingdomsShot& shot, KingdomsUnit& unit, float sc
 /// `shake_visible` returns every bit. Zero halves the shake magnitude toward
 /// zero. `play_sound` and `play_class` take channel 4. `play_class` receives a
 /// null body, or the unit definition's body type when a unit is present.
-/// `scatter` returns every bit of the damage; the mark keeps the low sixteen
+/// `sim_play_weighted_named_sound` takes the place as `SoundPlace` plus a group
+/// table, hooks and playback, while this call passes a sound class, a body and
+/// a cell position, so `play_class` stays a hook. `scatter` returns every bit
+/// of the damage; the mark keeps the low sixteen
 /// bits, zero-extended. `mark` is called on the owner's seat group. Matching
 /// seat bytes pass 0 then the value; different seat bytes pass the value then 0.
 struct ImpactHooks {
@@ -173,8 +171,8 @@ struct ImpactHooks {
 /// is asked with 4 and returns every bit; nonzero, together with the detail
 /// byte, selects the water picture. `draw_vertices` is called with kind 6 and
 /// four vertices. `draw_textured` draws one merged quad. `clock_ratio` is the
-/// fraction multiplied by 1000, chopped toward zero, then multiplied by 0.001.
-/// The chopped count is loaded as an unsigned 32-bit value.
+/// fraction multiplied by 1000, chopped toward zero. The low 32 bits of that
+/// count are multiplied by 0.001.
 struct TerrainDrawHooks {
     void* context{};
     void (*begin_scene)(void* context){};
@@ -193,13 +191,12 @@ struct TerrainDrawHooks {
 /// Calls a segment picture makes. An unset call ends the program and names it.
 ///
 /// `endpoint_visible` returns every bit. Zero means that end is hidden. Both
-/// ends hidden skips the picture. `seat_sees` is used when the sight mode is 0
-/// and returns every bit; nonzero means the end is visible. `begin_pass` is 5.
-/// `draw_object` draws the object supplied beside the segment.
+/// ends hidden skips the picture. Each end is then tested with
+/// `local_seat_sees_point`. `begin_pass` is 5. `draw_object` draws the object
+/// supplied beside the segment.
 struct SegmentHooks {
     void* context{};
     int32_t (*endpoint_visible)(void* context, const CellPoint& pos){};
-    int32_t (*seat_sees)(void* context, const KingdomsPlayer& seat, const CellPoint& pos){};
     int32_t (*hud_key)(void* context, const SegmentMark* mark){};
     void (*draw_hud)(
         void* context, int32_t key, int32_t dx, int32_t dy, int32_t a, int32_t b, int32_t c
@@ -364,10 +361,11 @@ void map_set_hover_or_ground_height(
 
 /// Settles a placed unit and clears the settle flag.
 ///
-/// The flag is cleared when it is set or the definition can hover, even if the
-/// unit then does not move. A moving ground unit that is upright takes the
-/// hover height. A floater stores `(waterline * 0xffff + sea_level)` shifted
-/// up by 16, wrapping in 32 bits. Any other moving ground unit asks
+/// Returns at once, reading and writing nothing further, when the settle flag
+/// is clear and the definition cannot hover. Otherwise the flag is cleared,
+/// even if the unit then does not move. A moving ground unit that is upright
+/// takes the hover height. A floater stores `(waterline * 0xffff + sea_level)`
+/// shifted up by 16, wrapping in 32 bits. Any other moving ground unit asks
 /// `settle_pieces`. The occupy test uses the flags from before the clear.
 ///
 /// @param game match whose sea level is read
@@ -428,16 +426,19 @@ void sim_scale_attack_work_by_distance(
 /// the heading.
 ///
 /// A null tracked object returns at once. The distance is the horizontal gap
-/// from the unit to the updated point, chopped toward zero. Above 0xa00000, or
-/// when the cruise kind is 3, the height becomes the cruise altitude plus
-/// either the sea level or `cruise_byte`, shifted up by 16. The signed cruise
-/// trait selects the sea level. Above 0x1400000 the heading is rewritten
-/// without asking the hold. At or below that, a hold of zero rewrites it only
-/// when the distance is above 0x100000. A notice then emits 0x100, and a
-/// finished notice releases with 0.
+/// from the unit to the updated point, chopped toward zero, keeping the low 32
+/// bits. Above 0xa00000, or when the cruise kind is 3, the tracked point's
+/// height becomes the cruise altitude plus either the sea level or
+/// `cruise_byte`, shifted up by 16. The unit's height is not written. The
+/// signed cruise trait selects the sea level. Above 0x1400000 the heading is
+/// rewritten without asking the hold. At or below that, a hold of zero
+/// rewrites it only when the distance is above 0x100000. The heading is taken
+/// from the unit's own position to the point, so it sees the unit's height and
+/// the point's new height. A notice then emits 0x100, and a finished notice
+/// releases with 0.
 ///
 /// @param game match whose sea level is read
-/// @param unit unit whose position is read
+/// @param unit unit whose position is read and not written
 /// @param def definition whose cruise altitude and traits are read
 /// @param cruise_byte byte added when the cruise trait is not signed
 /// @param tracked null skips the sample
@@ -447,7 +448,7 @@ void sim_scale_attack_work_by_distance(
 ///        block after the unit's sight record. That block is not indexed here.
 void sim_refresh_tracked_point(
     const KingdomsGame& game,
-    KingdomsUnit& unit,
+    const KingdomsUnit& unit,
     const KingdomsUnitDef& def,
     uint8_t cruise_byte,
     const void* tracked,
@@ -457,42 +458,45 @@ void sim_refresh_tracked_point(
 
 /// Packs plot metal into nibbles and writes them as Plotmap under PlayerFeatures.
 ///
-/// The count is the signed product of the tile counts divided by 2. A null
-/// buffer is an allocation failure and writes nothing, after the account is
-/// opened. A short buffer is the same. Each byte stores the first metal in
-/// the high nibble and the next metal in the low nibble. A metal above 15
-/// spills into the other nibble. A count that is not positive skips the pack
-/// and still writes the buffer.
+/// The count is the signed product of the tile counts divided by 2. The
+/// account open is not tested. A null buffer is an allocation failure and
+/// writes nothing, after the account is opened. A short buffer ends the
+/// program and names the buffer. Each byte stores the first metal shifted up
+/// by four, then the next metal. The first metal's bits above 15 are lost in
+/// that eight-bit store. The next metal's bits above 15 spill into the high
+/// nibble. A count that is not positive skips the pack and still writes the
+/// buffer. The blob open is not tested.
 ///
 /// @param game match whose tile counts are read
 /// @param plots cells whose metal bytes are packed
-/// @param packed caller buffer; null or short skips the write
-/// @param hooks account, blob and write
+/// @param packed caller buffer; null skips the write, short ends the program
+/// @param bank saved-game bank; the account is PlayerFeatures and the blob is Plotmap
 void map_save_plot_nibbles(
     const KingdomsGame& game,
     std::span<const MapPlot> plots,
     std::span<uint8_t> packed,
-    const PlotSaveHooks& hooks
+    oa::data::save_bank::Bank* bank
 );
 
 /// Reads Plotmap and unpacks nibbles into the plot metal bytes.
 ///
-/// The account and the blob must both be open, the blob size must equal the
-/// signed tile product divided by 2, and the read must return at least that
-/// many bytes. Otherwise the metals are left unchanged. Each byte's high
-/// nibble is the first metal and the low nibble is the next, so a saved metal
-/// above 15 comes back as its low four bits. An odd tile product drops the
-/// last cell. A null or short buffer leaves the metals unchanged.
+/// The account must already exist and the blob must already hold data. The
+/// blob size is compared as 32 bits with the signed tile product divided by 2,
+/// and the read must return at least that many bytes, compared unsigned.
+/// Otherwise the metals are left unchanged. Each byte's high nibble is the
+/// first metal and the low nibble is the next, so a saved metal above 15 comes
+/// back as its low four bits. An odd tile product drops the last cell. A null
+/// or short buffer leaves the metals unchanged.
 ///
 /// @param game match whose tile counts are read
 /// @param[in,out] plots cells whose metal bytes are replaced
 /// @param packed caller buffer
-/// @param hooks account, blob, size and read
+/// @param bank saved-game bank; the account is PlayerFeatures and the blob is Plotmap
 void map_load_plot_nibbles(
     const KingdomsGame& game,
     std::span<MapPlot> plots,
     std::span<uint8_t> packed,
-    const PlotSaveHooks& hooks
+    oa::data::save_bank::Bank* bank
 );
 
 /// Attributes one impact value to the shot's owner.
@@ -538,8 +542,8 @@ void sim_attribute_impact_value(
 /// @param def definition of `unit`, required when a hit class needs the body
 /// @param owner_seat seat used if the value is attributed
 /// @param mission_suppress nonzero suppresses an underwater miss with no unit
-/// @param prepare nonzero runs the prepare call
-/// @param spawn 1 spawns the effect
+/// @param prepare low byte; nonzero runs the prepare call
+/// @param spawn low byte; 1 spawns the effect
 /// @param score score passed to the attribute or the wide scatter
 /// @param hooks shake, sound, effect and damage calls
 /// @quirk The underwater test reads the high corner, not the centre height.
@@ -554,8 +558,8 @@ void sim_resolve_area_impact(
     const KingdomsUnitDef* def,
     const KingdomsPlayer* owner_seat,
     int32_t mission_suppress,
-    int32_t prepare,
-    int32_t spawn,
+    uint8_t prepare,
+    uint8_t spawn,
     ImpactScore score,
     const ImpactHooks& hooks
 );
@@ -566,14 +570,20 @@ void sim_resolve_area_impact(
 /// The first and last graphic cell divide the view, and the map origin minus
 /// one plus the view, by 32 toward zero. `map_x` and `map_y` are read as signed
 /// whole numbers. Detailed water runs when the detail byte is set and the
-/// device accepts query 4. Each graphic cell samples the four plot corners two
-/// cells apart. All four at or above the sea draw one white quad. Any corner
-/// below the sea draws a grey quad, then a quad whose underwater corners take
-/// a two-sine colour and whose dry corners take the flat colour. The merged
-/// picture, used when detail is off, joins a run of texels with the same tile
-/// and the next sample, and draws that run as one white quad. Sample scales
-/// come from the first tile of the row. A zero period ends the program. A
-/// missing plot, texel, tile or wave sample ends the program and names it.
+/// device accepts query 4. Each graphic cell asks for the plot at twice the
+/// column and twice the row, then reads the other three heights from that
+/// plot's index plus 2, plus twice the map width, and plus both. An index
+/// outside the plot list ends the program and names the plot. All four at or
+/// above the sea draw one white quad. Any corner below the sea draws a grey
+/// quad, then a quad whose underwater corners take a two-sine colour and whose
+/// dry corners take the flat colour. The merged picture, used when detail is
+/// off, joins a run of texels with the same tile and the next sample, and
+/// draws that run as one white quad. A tile is looked up when its quad is
+/// drawn. Each merged texture edge is one conversion of the unrounded
+/// products. Sample scales come from the first tile of the row. A period below
+/// 32 ends the picture here. That choice is this engine's: the divisor is 0,
+/// and the division yields an infinite sample scale. A missing texel, tile or
+/// wave sample ends the program and names it.
 ///
 /// @param game match whose view, map origin, sea and tile counts are read
 /// @param plots row-major cells
@@ -586,8 +596,10 @@ void sim_resolve_area_impact(
 /// @param screen_h screen height, from that same block
 /// @param hooks scene, device and draw calls
 /// @quirk The second sine adds the first table's product, not the corner index.
-/// @quirk The clock is the chopped `ratio * 1000`, loaded unsigned, times 0.001.
+/// @quirk The clock keeps the low 32 bits of `ratio * 1000` chopped toward zero,
+///        then multiplies by 0.001.
 /// @quirk A row's sample scales stay with the first tile of that row.
+/// @quirk A texel run does not join a horizontal sample of 255 to the next 0.
 void map_draw_terrain(
     const KingdomsGame& game,
     std::span<const MapPlot> plots,
@@ -603,28 +615,30 @@ void map_draw_terrain(
 
 /// Draws a segment when at least one end is visible to the periodic seat.
 ///
-/// Both ends hidden returns before the seat is tested. Sight mode 0 asks the
-/// seat. Any other mode tests the seat's sight bytes: the cell is the high
-/// half of x shifted down by 5, and the high half of z minus half the high
-/// half of y, shifted down by 5. A negative cell fails the unsigned bound. A
-/// nonzero scene mark draws the hud from the high halves of the hud position
-/// minus the view, with three trailing zeros. The draw then opens a pass of 5
-/// and draws the object.
+/// Both ends hidden returns before the seat is tested. Each end is then
+/// tested, including the second when the first is hidden. `settings.los_on`
+/// selects the seat's bytes when it is not zero, and the seat's word grid when
+/// it is zero. The cell is the high half of x shifted down by 5, and the high
+/// half of z minus half the high half of y, shifted down by 5. A negative cell
+/// fails the unsigned bound. A column equal to the pitch misses. The stride is
+/// the pitch. A nonzero scene mark draws the hud from the high halves of the
+/// hud position minus the view, with three trailing zeros. The draw then opens
+/// a pass of 5 and draws the object.
 ///
 /// @param game match whose periodic seat and view are read
 /// @param ends hud position and the two ends
-/// @param sight sight bytes of the periodic seat
-/// @param sight_mode 0 selects the seat test; any other value selects the bytes
+/// @param settings match settings; `los_on` selects the byte map
+/// @param sight_words sight words, used when `los_on` is zero
+/// @param sight_bytes sight bytes, used when `los_on` is not zero
 /// @param scene_mark nonzero draws the hud
 /// @param mark key passed to the hud; not read here
 /// @param hooks visibility, hud and draw calls
-/// @quirk `sight_mode` is the byte on the object beside the match. That object
-///        is not indexed here.
 void map_draw_segment_if_visible(
     const KingdomsGame& game,
     const SegmentEnds& ends,
-    std::span<const uint8_t> sight,
-    uint8_t sight_mode,
+    const KingdomsMatchSettings& settings,
+    std::span<const uint16_t> sight_words,
+    std::span<const uint8_t> sight_bytes,
     int32_t scene_mark,
     const SegmentMark* mark,
     const SegmentHooks& hooks

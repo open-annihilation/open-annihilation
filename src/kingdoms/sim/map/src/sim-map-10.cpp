@@ -6,6 +6,11 @@
 
 #include "oa/kingdoms/sim/map/terrain.hpp"
 
+#include "oa/base/game_math.hpp"
+#include "oa/data/save_bank/bank.hpp"
+#include "oa/kingdoms/sim/movement/track.hpp"
+#include "oa/kingdoms/sim/visibility/sight.hpp"
+
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -92,7 +97,6 @@ constexpr int32_t div32_mask = 31;
 constexpr int32_t div32_shift = 5;
 constexpr uint32_t remainder_mask = 0x8000001fu;
 constexpr uint32_t remainder_fill = 0xffffffe0u;
-constexpr int32_t sight_shift = 5;
 constexpr char account_name[] = "PlayerFeatures";
 constexpr char blob_name[] = "Plotmap";
 
@@ -116,6 +120,15 @@ int32_t high_half(int32_t value) noexcept {
 
 int32_t shift_up(int32_t value) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(value) << height_shift);
+}
+
+int32_t diff32(int32_t left, int32_t right) noexcept {
+    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
+}
+
+int32_t low32_trunc(double value) noexcept {
+    const auto wide = static_cast<int64_t>(std::trunc(value));
+    return static_cast<int32_t>(static_cast<uint32_t>(wide));
 }
 
 int32_t toward_zero_div32(int32_t value) noexcept {
@@ -151,15 +164,6 @@ plot_at(const KingdomsGame& game, std::span<const MapPlot> plots, int32_t x, int
         end_named("plot");
     }
     return &plots[static_cast<std::size_t>(index)];
-}
-
-const MapPlot*
-require_plot(const KingdomsGame& game, std::span<const MapPlot> plots, int32_t x, int32_t z) {
-    const MapPlot* plot = plot_at(game, plots, x, z);
-    if (plot == nullptr) {
-        end_named("plot");
-    }
-    return plot;
 }
 
 int32_t sampled_height(
@@ -204,9 +208,15 @@ void scale_work(
     if (allied == enemy) {
         return;
     }
-    const int32_t dx = source.pos_x - target.pos_x;
-    const int32_t dz = source.pos_z - target.pos_z;
-    const double gap = std::sqrt(static_cast<double>(dx) * dx + static_cast<double>(dz) * dz) *
+    const int32_t dx = static_cast<int32_t>(
+        static_cast<uint32_t>(source.pos_x) - static_cast<uint32_t>(target.pos_x)
+    );
+    const int32_t dz = static_cast<int32_t>(
+        static_cast<uint32_t>(source.pos_z) - static_cast<uint32_t>(target.pos_z)
+    );
+    const double gap = oa::base::game_math::square_root(
+                           static_cast<double>(dx) * dx + static_cast<double>(dz) * dz
+                       ) *
                        static_cast<double>(world_to_cell) / static_cast<double>(adjust.radius);
     const double edge = adjust.edge_effectiveness;
     double factor = (static_cast<double>(kind_one) - edge) * gap + edge;
@@ -330,34 +340,18 @@ uint32_t sine_colour(
     return wave_colour(static_cast<int32_t>(static_cast<uint32_t>(chopped) + colour_lift));
 }
 
-bool seat_byte_visible(
-    const KingdomsPlayer& seat, std::span<const uint8_t> sight, const CellPoint& pos
-) {
-    const int32_t cell_x = high_half(pos.x) >> sight_shift;
-    const int32_t cell_z = (high_half(pos.z) - (high_half(pos.y) >> 1)) >> sight_shift;
-    const auto column = static_cast<uint32_t>(cell_x);
-    const auto row = static_cast<uint32_t>(cell_z);
-    if (column >= seat.los_pitch || row >= seat.los_rows) {
-        return false;
-    }
-    const uint32_t index = seat.los_pitch * row + column;
-    if (index >= sight.size()) {
-        end_named("sight");
-    }
-    return sight[index] != 0;
-}
-
 bool seat_sees_end(
-    const SegmentHooks& hooks,
+    const KingdomsGame& game,
     const KingdomsPlayer& seat,
-    std::span<const uint8_t> sight,
-    uint8_t sight_mode,
-    const CellPoint& pos
+    const CellPoint& pos,
+    const KingdomsMatchSettings& settings,
+    std::span<const uint16_t> sight_words,
+    std::span<const uint8_t> sight_bytes
 ) {
-    if (sight_mode == 0) {
-        return require_call(hooks.seat_sees, "seat_sees")(hooks.context, seat, pos) != 0;
-    }
-    return seat_byte_visible(seat, sight, pos);
+    const oa::kingdoms::sim::visibility::MapPoint point{pos.x, pos.y, pos.z};
+    return oa::kingdoms::sim::visibility::local_seat_sees_point(
+        seat, point, settings, sight_words.data(), sight_bytes.data(), game.periodic_seat
+    );
 }
 
 void draw_merged(
@@ -377,10 +371,13 @@ void draw_merged(
     const float y0 = static_cast<float>(screen_y);
     const float y1 = y0 + cell_pixels_f;
     const auto back = static_cast<int32_t>(static_cast<uint32_t>(u) - static_cast<uint32_t>(run));
-    const float u0 = static_cast<float>(back) * u_scale;
-    const float u1 = static_cast<float>(run + 1) * u_scale + u0;
-    const float v0 = static_cast<float>(v) * v_scale;
-    const float v1 = v0 + v_scale;
+    const double u_back = static_cast<double>(back) * static_cast<double>(u_scale);
+    const double u_span = static_cast<double>(run + 1) * static_cast<double>(u_scale);
+    const float u0 = static_cast<float>(u_back);
+    const float u1 = static_cast<float>(u_span + u_back);
+    const double v_back = static_cast<double>(v) * static_cast<double>(v_scale);
+    const float v0 = static_cast<float>(v_back);
+    const float v1 = static_cast<float>(v_back + static_cast<double>(v_scale));
     TerrainVertex quad[corner_count]{};
     fill_quad(quad, x0, y0, x1, y1, u0, v0, u1, v1, white_colour);
     require_call(hooks.draw_textured, "draw_textured")(hooks.context, texture, quad);
@@ -412,18 +409,31 @@ void draw_detail_cell(
     const float y1 = static_cast<float>(screen_y + cell_pixels);
     const int32_t plot_x = column * plot_step;
     const int32_t plot_z = row * plot_step;
-    const MapPlot* corners[corner_count] = {
-        require_plot(game, plots, plot_x, plot_z),
-        require_plot(game, plots, plot_x + plot_step, plot_z),
-        require_plot(game, plots, plot_x + plot_step, plot_z + plot_step),
-        require_plot(game, plots, plot_x, plot_z + plot_step),
+    if (map_plot_cell(game, plots, plot_x, plot_z) == nullptr) {
+        end_named("plot");
+    }
+    const int32_t origin = game.map_tiles_x * plot_z + plot_x;
+    const int32_t row_span = game.map_tiles_x * plot_step;
+    const int32_t corner_at[corner_count] = {
+        origin,
+        origin + plot_step,
+        origin + row_span + plot_step,
+        origin + row_span,
     };
+    int32_t height[corner_count] = {};
+    for (int32_t corner = 0; corner < corner_count; ++corner) {
+        const int32_t index = corner_at[corner];
+        if (index < 0 || static_cast<std::size_t>(index) >= plots.size()) {
+            end_named("plot");
+        }
+        height[corner] = plots[static_cast<std::size_t>(index)].height;
+    }
     const int32_t sea = static_cast<int32_t>(game.sea_level);
     int32_t depth[corner_count] = {
-        sea - static_cast<int32_t>(corners[0]->height),
-        sea - static_cast<int32_t>(corners[1]->height),
-        sea - static_cast<int32_t>(corners[2]->height),
-        sea - static_cast<int32_t>(corners[3]->height),
+        sea - height[0],
+        sea - height[1],
+        sea - height[2],
+        sea - height[3],
     };
     TerrainVertex quad[corner_count]{};
     if (depth[0] < dry_limit && depth[1] < dry_limit && depth[2] < dry_limit &&
@@ -539,10 +549,14 @@ void map_write_cell_position(
     if (plot == nullptr) {
         return;
     }
-    pos = {};
-    pos.x = shift_up(static_cast<int16_t>(x << subcell_shift));
-    pos.y = shift_up(static_cast<int32_t>(plot->height));
-    pos.z = shift_up(static_cast<int16_t>(z << subcell_shift));
+    const auto store_high = [](int32_t& word, int16_t high) noexcept {
+        word = static_cast<int32_t>(
+            static_cast<uint32_t>(static_cast<uint16_t>(high)) << height_shift
+        );
+    };
+    store_high(pos.x, static_cast<int16_t>(x << subcell_shift));
+    store_high(pos.y, static_cast<int16_t>(static_cast<int32_t>(plot->height)));
+    store_high(pos.z, static_cast<int16_t>(z << subcell_shift));
 }
 
 void map_clamp_xz_to_pixels(const KingdomsGame& game, CellPoint& pos) noexcept {
@@ -573,12 +587,14 @@ void map_pick_point_on_height(
         const int32_t y = shift_up(sample);
         const int32_t projected = high_half(world_z) - (high_half(y) >> 1);
         if (projected > query) {
-            world_z -= pick_world_step;
             step -= pick_step_drop;
             if (step < 0) {
+                // No height map reaches this exit: the ninth sample is already
+                // at or north of the query. The stored z is the one just sampled.
                 pos = {world_x, y, world_z};
                 return;
             }
+            world_z -= pick_world_step;
             continue;
         }
         const int32_t ahead_z = world_z + pick_world_step;
@@ -635,9 +651,10 @@ void map_settle_placed_height(
     const SettleHooks& hooks
 ) {
     const uint32_t flags = unit.flags;
-    if ((flags & settle_flag) != 0 || (def.trait_flags & OA_KINGDOMS_TRAIT_CAN_HOVER) != 0) {
-        unit.flags = flags & ~settle_flag;
+    if ((flags & settle_flag) == 0 && (def.trait_flags & OA_KINGDOMS_TRAIT_CAN_HOVER) == 0) {
+        return;
     }
+    unit.flags = flags & ~settle_flag;
     if (unit.motion == 0 || (flags & occupy_bits) != ground_occupy) {
         return;
     }
@@ -676,7 +693,7 @@ void sim_scale_attack_work_by_distance(
 
 void sim_refresh_tracked_point(
     const KingdomsGame& game,
-    KingdomsUnit& unit,
+    const KingdomsUnit& unit,
     const KingdomsUnitDef& def,
     uint8_t cruise_byte,
     const void* tracked,
@@ -688,12 +705,16 @@ void sim_refresh_tracked_point(
     }
     const CellPoint previous = point.point;
     require_call(hooks.write_point, "write_point")(hooks.context, point.point);
-    point.delta_x = point.point.x - previous.x;
-    point.delta_y = point.point.y - previous.y;
-    point.delta_z = point.point.z - previous.z;
-    const double dx = static_cast<double>(unit.pos_x) - point.point.x;
-    const double dz = static_cast<double>(unit.pos_z) - point.point.z;
-    const auto distance = static_cast<int32_t>(std::trunc(std::sqrt(dx * dx + dz * dz)));
+    point.delta_x = diff32(point.point.x, previous.x);
+    point.delta_y = diff32(point.point.y, previous.y);
+    point.delta_z = diff32(point.point.z, previous.z);
+    const double dx = static_cast<double>(static_cast<int32_t>(
+        static_cast<uint32_t>(unit.pos_x) - static_cast<uint32_t>(point.point.x)
+    ));
+    const double dz = static_cast<double>(static_cast<int32_t>(
+        static_cast<uint32_t>(unit.pos_z) - static_cast<uint32_t>(point.point.z)
+    ));
+    const int32_t distance = low32_trunc(oa::base::game_math::square_root(dx * dx + dz * dz));
     bool cruise = distance > track_cruise_distance;
     if (!cruise) {
         const int32_t kind = require_call(hooks.cruise_kind, "cruise_kind")(hooks.context);
@@ -704,7 +725,7 @@ void sim_refresh_tracked_point(
         if ((def.trait_flags & OA_KINGDOMS_TRAIT_CRUISE_SIGNED) != 0) {
             sum = def.cruise_alt + static_cast<int32_t>(game.sea_level);
         }
-        unit.pos_y = shift_up(sum);
+        point.point.y = shift_up(sum);
     }
     bool rewrite = distance > track_heading_distance;
     if (!rewrite) {
@@ -714,9 +735,8 @@ void sim_refresh_tracked_point(
     }
     if (rewrite) {
         const CellPoint from{unit.pos_x, unit.pos_y, unit.pos_z};
-        const uint32_t heading = require_call(hooks.heading_between, "heading_between")(
-            hooks.context, from, point.point
-        );
+        const int32_t heading =
+            oa::kingdoms::sim::movement::sim_heading_between_points(from, point.point);
         point.heading = static_cast<uint16_t>(heading);
     }
     if (require_call(hooks.notice, "notice")(hooks.context, unit) != 0) {
@@ -731,15 +751,15 @@ void map_save_plot_nibbles(
     const KingdomsGame& game,
     std::span<const MapPlot> plots,
     std::span<uint8_t> packed,
-    const PlotSaveHooks& hooks
+    oa::data::save_bank::Bank* bank
 ) {
-    require_call(hooks.open_account, "open_account")(hooks.context, account_name);
+    oa::data::save_bank::bank_open_account(bank, account_name);
     const int32_t count = nibble_count(game);
     if (packed.data() == nullptr) {
         return;
     }
     if (count > 0 && packed.size() < static_cast<std::size_t>(count)) {
-        return;
+        end_named("buffer");
     }
     for (int32_t index = 0; index < count; ++index) {
         const auto slot = static_cast<std::size_t>(index);
@@ -750,25 +770,25 @@ void map_save_plot_nibbles(
         const uint32_t high = static_cast<uint32_t>(plots[first].metal) << nibble_shift;
         packed[slot] = static_cast<uint8_t>(high | plots[first + 1].metal);
     }
-    require_call(hooks.open_blob, "open_blob")(hooks.context, blob_name);
-    require_call(hooks.write_blob, "write_blob")(hooks.context, packed.data(), count);
+    oa::data::save_bank::bank_open_blob_name(bank, blob_name);
+    oa::data::save_bank::bank_blob_write(bank, packed.data(), static_cast<uint32_t>(count));
 }
 
 void map_load_plot_nibbles(
     const KingdomsGame& game,
     std::span<MapPlot> plots,
     std::span<uint8_t> packed,
-    const PlotSaveHooks& hooks
+    oa::data::save_bank::Bank* bank
 ) {
-    if (require_call(hooks.open_account, "open_account")(hooks.context, account_name) == 0) {
+    if (!oa::data::save_bank::bank_open_account(bank, account_name)) {
         return;
     }
-    if (require_call(hooks.open_blob, "open_blob")(hooks.context, blob_name) == 0) {
+    if (!oa::data::save_bank::bank_open_blob_name(bank, blob_name)) {
         return;
     }
     const int32_t count = nibble_count(game);
     const uint32_t count_bits = static_cast<uint32_t>(count);
-    if (require_call(hooks.blob_size, "blob_size")(hooks.context) != count_bits) {
+    if (static_cast<uint32_t>(oa::data::save_bank::bank_blob_size(bank)) != count_bits) {
         return;
     }
     if (packed.data() == nullptr) {
@@ -777,8 +797,7 @@ void map_load_plot_nibbles(
     if (count > 0 && packed.size() < static_cast<std::size_t>(count)) {
         return;
     }
-    const uint32_t got =
-        require_call(hooks.read_blob, "read_blob")(hooks.context, packed.data(), count_bits);
+    const uint32_t got = oa::data::save_bank::bank_blob_read(bank, packed.data(), count_bits);
     if (got < count_bits || count <= 0) {
         return;
     }
@@ -831,8 +850,8 @@ void sim_resolve_area_impact(
     const KingdomsUnitDef* def,
     const KingdomsPlayer* owner_seat,
     int32_t mission_suppress,
-    int32_t prepare,
-    int32_t spawn,
+    uint8_t prepare,
+    uint8_t spawn,
     ImpactScore score,
     const ImpactHooks& hooks
 ) {
@@ -954,7 +973,7 @@ void map_draw_terrain(
         require_call(hooks.set_state, "set_state")(hooks.context, state_src, src_modulate);
         require_call(hooks.set_state, "set_state")(hooks.context, state_fog, fog_on);
         const double ratio = require_call(hooks.clock_ratio, "clock_ratio")(hooks.context);
-        const auto chopped = static_cast<uint32_t>(std::trunc(ratio * phase_scale));
+        const auto chopped = static_cast<uint32_t>(low32_trunc(ratio * phase_scale));
         phase = static_cast<double>(chopped) * phase_step;
     }
     for (int32_t row = row0; row < row1 + index_past_last; ++row) {
@@ -968,8 +987,8 @@ void map_draw_terrain(
         for (int32_t column = column0; column < column1 + index_past_last; ++column) {
             const int32_t index = base + (column - column0);
             const TerrainTexel& texel = texel_at(texels, index);
-            const TerrainTile& tile = tile_at(tiles, texel.tile);
             if (detail) {
+                const TerrainTile& tile = tile_at(tiles, texel.tile);
                 require_call(hooks.set_state, "set_state")(
                     hooks.context, state_texture, tile.texture
                 );
@@ -1001,6 +1020,7 @@ void map_draw_terrain(
                             static_cast<uint32_t>(texel.u) + 1u != next_u || texel.v != following.v;
                 }
                 if (split) {
+                    const TerrainTile& tile = tile_at(tiles, texel.tile);
                     draw_merged(
                         hooks,
                         tile.texture,
@@ -1033,8 +1053,9 @@ void map_draw_terrain(
 void map_draw_segment_if_visible(
     const KingdomsGame& game,
     const SegmentEnds& ends,
-    std::span<const uint8_t> sight,
-    uint8_t sight_mode,
+    const KingdomsMatchSettings& settings,
+    std::span<const uint16_t> sight_words,
+    std::span<const uint8_t> sight_bytes,
     int32_t scene_mark,
     const SegmentMark* mark,
     const SegmentHooks& hooks
@@ -1049,8 +1070,8 @@ void map_draw_segment_if_visible(
         end_named("seat");
     }
     const KingdomsPlayer& seat = game.players[game.periodic_seat];
-    if (!seat_sees_end(hooks, seat, sight, sight_mode, ends.first) &&
-        !seat_sees_end(hooks, seat, sight, sight_mode, ends.second)) {
+    if (!seat_sees_end(game, seat, ends.first, settings, sight_words, sight_bytes) &&
+        !seat_sees_end(game, seat, ends.second, settings, sight_words, sight_bytes)) {
         return;
     }
     if (scene_mark != 0) {

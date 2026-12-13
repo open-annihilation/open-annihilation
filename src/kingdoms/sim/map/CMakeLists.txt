@@ -12,6 +12,7 @@ target_link_libraries(oa-kingdoms-sim-map
     oa::kingdoms::data::defs_movement
     oa::kingdoms::sim::visibility
     oa::kingdoms::core::combat
+    oa::data::save_bank
   PRIVATE
     oa-options
     oa::base::game_math
@@ -52,7 +53,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-sim-map-terrain-test tests/sim-map-10_test.cpp)
   target_link_libraries(oa-kingdoms-sim-map-terrain-test
-    PRIVATE oa-kingdoms-sim-map oa-test-support oa-options)
+    PRIVATE oa-kingdoms-sim-map oa::kingdoms::sim::movement oa-test-support oa-options)
   add_test(NAME kingdoms-sim-map-terrain COMMAND oa-kingdoms-sim-map-terrain-test)
 
   add_executable(oa-kingdoms-sim-map-search-test tests/sim-map-02_test.cpp)
