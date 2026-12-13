@@ -2142,14 +2142,24 @@ void OaLayer::check_match_redraws() {
                     runtime_.gui_context_.cursor_still = candidate;
                     runtime_.gui_context_.hover_cursor_still = candidate;
                 }
-                artless::Surface settled;
-                read_window(settled, true);
-                const oa::formats::gaf::Frame* image = runtime_.cursor_image_;
-                require(image != nullptr, "the match shows no cursor" + at_size);
+                // The match's own arrow is animated by the clock, so a slow
+                // frame can step it between the reads. The three reads are
+                // taken again, a few times, until one cursor image lasts
+                // through them; the comparison below is of that one set.
+                constexpr int kCursorReadAttempts = 8;
+                const oa::formats::gaf::Frame* image = nullptr;
                 artless::Surface with_cursor;
-                read_window(with_cursor, true);
                 artless::Surface bare_window;
-                read_window(bare_window, false);
+                for (int attempt = 0; attempt < kCursorReadAttempts; ++attempt) {
+                    artless::Surface settled;
+                    read_window(settled, true);
+                    image = runtime_.cursor_image_;
+                    require(image != nullptr, "the match shows no cursor" + at_size);
+                    read_window(with_cursor, true);
+                    read_window(bare_window, false);
+                    if (runtime_.cursor_image_ == image)
+                        break;
+                }
                 require(
                     runtime_.cursor_image_ == image, "the match's cursor changed between frames"
                 );
