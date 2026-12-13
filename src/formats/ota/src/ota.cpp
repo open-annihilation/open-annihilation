@@ -251,6 +251,44 @@ ParseResult parse(std::string_view text) {
             }
         output.schemas.push_back(std::move(schema));
     }
+    output.kingdom = std::string(value(*global, "kingdom"));
+    output.has_scenario = std::string(value(*global, "hasscenario"));
+    output.min_wind_speed = std::string(value(*global, "minwindspeed"));
+    output.max_wind_speed = std::string(value(*global, "maxwindspeed"));
+    output.tidal_strength = std::string(value(*global, "tidalstrength"));
+    output.lava_world = std::string(value(*global, "lavaworld"));
+    output.no_sea_level_trigger = std::string(value(*global, "nosealeveltrigger"));
+    output.water_does_damage = std::string(value(*global, "waterdoesdamage"));
+    output.water_damage = std::string(value(*global, "waterdamage"));
+    if (const Node* map_data = child(*global, "Map Data")) {
+        KingdomsMapData kingdoms;
+        kingdoms.type = std::string(value(*map_data, "type"));
+        kingdoms.ai_profile = std::string(value(*map_data, "aiprofile"));
+        const auto take_markers = [](const Node& parent, std::vector<MapMarker>& out) {
+            for (const auto& item : parent.children) {
+                MapMarker marker;
+                marker.section = item.name;
+                marker.special_what = std::string(value(item, "specialwhat"));
+                marker.unit_name = std::string(value(item, "unitname"));
+                int32_t coordinate = 0;
+                if (!integer(value(item, "XPos"), coordinate))
+                    coordinate = 0;
+                marker.x = coordinate;
+                if (!integer(value(item, "YPos"), coordinate))
+                    coordinate = 0;
+                marker.y = coordinate;
+                if (!integer(value(item, "ZPos"), coordinate))
+                    coordinate = 0;
+                marker.z = coordinate;
+                out.push_back(std::move(marker));
+            }
+        };
+        if (const Node* specials = child(*map_data, "specials"))
+            take_markers(*specials, kingdoms.specials);
+        if (const Node* units = child(*map_data, "units"))
+            take_markers(*units, kingdoms.units);
+        output.kingdoms_map = std::move(kingdoms);
+    }
     return {std::move(output), std::nullopt};
 }
 

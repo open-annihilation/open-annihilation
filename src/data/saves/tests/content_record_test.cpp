@@ -164,10 +164,26 @@ void test_other_product_is_refused() {
     OA_CHECK(!commanded.can_switch);
     OA_CHECK(commanded.block == ContentBlock::command_line);
 
-    const auto uncopied =
-        content_gap(from_ta, kingdoms, std::span<const std::string_view>{});
+    const auto uncopied = content_gap(from_ta, kingdoms, std::span<const std::string_view>{});
     OA_CHECK(!uncopied.can_switch);
     OA_CHECK(uncopied.block == ContentBlock::other_game);
+}
+
+void test_other_title_from_the_note() {
+    const ContentRecord saved = content_record_from_text("base-game: totala\nexpansions:\nmod:\n");
+    OA_CHECK(saved.present && saved.base_game == "totala" && saved.expansions.empty());
+    const std::string_view copied[]{"totala", "totala-demo", "kingdoms", "kingdoms-demo"};
+    const auto under_kingdoms = content_gap(saved, choice_of("kingdoms", {}), copied);
+    OA_CHECK(under_kingdoms.needed);
+    OA_CHECK(!under_kingdoms.can_switch);
+    OA_CHECK(under_kingdoms.block == ContentBlock::other_game);
+    OA_CHECK(under_kingdoms.focus == "Total Annihilation 3.1c");
+    const auto under_demo = content_gap(saved, choice_of("totala-demo", {}), copied);
+    OA_CHECK(under_demo.needed);
+    OA_CHECK(under_demo.can_switch);
+    OA_CHECK(under_demo.block == ContentBlock::none);
+    const auto under_totala = content_gap(saved, choice_of("totala", {}), copied);
+    OA_CHECK(!under_totala.needed);
 }
 
 void test_not_copied_and_command_line() {
@@ -413,6 +429,7 @@ int main() {
     test_missing_expansion_turns_that_one_on();
     test_other_base_game();
     test_other_product_is_refused();
+    test_other_title_from_the_note();
     test_not_copied_and_command_line();
     test_mutators_round_trip();
     test_note_without_mutators_is_unchanged();

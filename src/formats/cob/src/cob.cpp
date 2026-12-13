@@ -106,7 +106,7 @@ Decoded<CobProgram> parse_cob(std::span<const uint8_t> bytes, const ParseLimits&
     }
 
     const DiskHeader disk = read_disk_header(bytes);
-    const CobHeader header{
+    CobHeader header{
         disk.version_signature,
         disk.script_count,
         disk.piece_count,
@@ -119,8 +119,36 @@ Decoded<CobProgram> parse_cob(std::span<const uint8_t> bytes, const ParseLimits&
         disk.code_offset,
         disk.name_pool_offset
     };
-    // The VersionSignature is not checked: every version is read by the same
-    // header offsets.
+    // Total Annihilation never reads the two words after the header.
+    // Kingdoms refuses a version above 6 and, for version 5 or 6, reads
+    // them as the string table. Code that starts inside those bytes is
+    // refused, so the first code words are not taken as the table.
+    if (limits.rules == Rules::kingdoms) {
+        const auto signed_version = static_cast<int32_t>(header.version_signature);
+        if (signed_version > static_cast<int32_t>(version_kingdoms)) {
+            return DecodeError{
+                DecodeCode::unsupported_version, 0, "COB version is newer than Kingdoms reads"
+            };
+        }
+        if (signed_version >= 5) {
+            if (bytes.size() < header_bytes + kingdoms_tail_bytes) {
+                return DecodeError{
+                    DecodeCode::truncated,
+                    bytes.size(),
+                    "COB is smaller than its string-table words"
+                };
+            }
+            if (header.code_offset < header_bytes + kingdoms_tail_bytes) {
+                return DecodeError{
+                    DecodeCode::malformed,
+                    offsetof(DiskHeader, code_offset),
+                    "Kingdoms COB code starts inside the string-table words"
+                };
+            }
+            header.string_table_offset = load_le32(bytes.data() + header_bytes);
+            header.string_count = load_le32(bytes.data() + header_bytes + sizeof(uint32_t));
+        }
+    }
     if (header.sound_count != 0U) {
         return DecodeError{
             DecodeCode::unsupported_version,
@@ -135,6 +163,13 @@ Decoded<CobProgram> parse_cob(std::span<const uint8_t> bytes, const ParseLimits&
             DecodeCode::limit_exceeded,
             offsetof(DiskHeader, script_count),
             "COB count exceeds configured bounds"
+        };
+    }
+    if (header.string_count > limits.max_strings) {
+        return DecodeError{
+            DecodeCode::limit_exceeded,
+            header_bytes + sizeof(uint32_t),
+            "COB string count exceeds configured bounds"
         };
     }
     if (header.code_offset < kHeaderBytes || header.script_entry_offset < header.code_offset ||
@@ -171,6 +206,27 @@ Decoded<CobProgram> parse_cob(std::span<const uint8_t> bytes, const ParseLimits&
             offsetof(DiskHeader, script_entry_offset),
             "COB name or entry table bounds are invalid"
         };
+    }
+    std::size_t string_table_end = 0;
+    if (header.string_count > 0U) {
+        if (!table_end(header.string_table_offset, header.string_count, string_table_end) ||
+            string_table_end > bytes.size()) {
+            return DecodeError{
+                DecodeCode::out_of_range, header_bytes, "COB string table is outside the file"
+            };
+        }
+        const auto overlaps = [&](std::size_t begin, std::size_t end) noexcept {
+            return static_cast<std::size_t>(header.string_table_offset) < end &&
+                   begin < string_table_end;
+        };
+        if (overlaps(header.code_offset, code_end) ||
+            overlaps(header.script_entry_offset, script_table_end) ||
+            overlaps(header.script_name_offset_table, script_name_end) ||
+            overlaps(header.piece_name_offset_table, piece_name_end)) {
+            return DecodeError{
+                DecodeCode::out_of_range, header_bytes, "COB string table overlaps another section"
+            };
+        }
     }
 
     CobProgram result;
@@ -237,6 +293,24 @@ Decoded<CobProgram> parse_cob(std::span<const uint8_t> bytes, const ParseLimits&
             };
         }
         result.piece_names.push_back(std::move(name));
+    }
+    result.strings.reserve(header.string_count);
+    for (uint32_t i = 0; i < header.string_count; ++i) {
+        const std::size_t name_at = static_cast<std::size_t>(header.string_table_offset) +
+                                    static_cast<std::size_t>(i) * sizeof(uint32_t);
+        const auto name_offset = load_le32(bytes.data() + name_at);
+        std::string name;
+        if (!read_name(bytes, name_offset, header.name_pool_offset, limits, name)) {
+            return DecodeError{
+                DecodeCode::out_of_range, name_at, "COB string is outside bounded name pool"
+            };
+        }
+        if (!within_name_budget(name)) {
+            return DecodeError{
+                DecodeCode::limit_exceeded, name_at, "COB names exceed the name byte limit"
+            };
+        }
+        result.strings.push_back(std::move(name));
     }
     return result;
 }

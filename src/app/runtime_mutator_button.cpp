@@ -26,7 +26,7 @@
 #include "oa_layer.hpp"
 #include "oa/app/mutators_memory.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/app/window_icon.hpp"
+#include "oa/app/shell/window_icon.hpp"
 
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/mutator_library/library.hpp"

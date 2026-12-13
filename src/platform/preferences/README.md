@@ -4,19 +4,21 @@ This platform boundary stores the game's preference values as strings in a
 per-user file outside the installation. The preference names, values and
 defaults belong to the frontend.
 
-One record per game (`oa/platform/preferences/identity.hpp`) holds the
-names, files, archive groups, hashed installers and folder names the shared
-engine reads. `total_annihilation()` fills it with the values this game
-already uses. A second game supplies its own record of the same shape,
-including its own hashed installers, and does not take this application's
+The application's own record (`application()` in
+`oa/platform/preferences/identity.hpp`) holds the names that belong to this
+program: its name, bundle id, the preferences file, the player's folder,
+the XDG config and data folder, the Application Support folder and its
+earlier name, the Windows publisher folder, the Saves folder, the Games
+folder and the saved-game extension. Each game has its own record of the
+same shape (`total_annihilation()`, `kingdoms()`): names, archives,
+expansions, store ids, hashed installers and the preference namespace.
+`game_in_play()` is the game being played; today it is Total Annihilation.
+A second game supplies its own record and does not take this application's
 folder or the preferences file's place. The settings file's name stays on
-the generated mod profile. The record is the one place those values are
-read from: the player's folder name, the preferences file's name, the XDG
-config and data folder, the Application Support folder and its earlier
-name, the Windows publisher folder, the Saves folder, the Games folder and
-the saved-game extension. Preference keys spell their own prefix; the
-record's XDG folder name is only the config and data folder. The
-`preferences` test states every field of that record as a literal.
+the generated mod profile. Preference keys spell their own prefix; the
+application's XDG folder name is only the config and data folder. The
+`preferences` test states every field of the application's record and of
+Total Annihilation's as a literal.
 
 `use_location_roots` points `default_file()`, `data_directory()` and
 `documents_directory()` at a copy of a home folder, including the other
@@ -32,7 +34,7 @@ them. The game itself does not call it.
 Beside the preferences file the game keeps files of its own, in the
 same format, which it writes itself and the player never needs to edit:
 `renderer-state.conf`, what it has seen of each graphics driver on this
-machine (`src/app/include/oa/app/renderer_state.hpp`), and
+machine (`src/app/shell/include/oa/app/shell/renderer_state.hpp`), and
 `renderer-sentinel.conf`, the stage a start has reached, which a clean exit
 deletes. Deleting either loses nothing but that record. With
 `--preferences-file` neither of those two is read or written.
@@ -71,7 +73,7 @@ On Linux, `xdg_documents_directory()` reads the `user-dirs.dirs` text as
 counting; any other line, a relative path or another variable is passed
 over. The folder need not exist: the game makes what it needs when it first
 needs it. What the folder holds, the one-time move of saved games into it
-and the keys below are the game's (`src/app/include/oa/app/user_folder.hpp`).
+and the keys below are the game's (`src/app/shell/include/oa/app/shell/user_folder.hpp`).
 
 Earlier versions named the macOS folder `com.coreprime.open-annihilation`. When
 the engine resolves the folder and finds only that one, it renames it to

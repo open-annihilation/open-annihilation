@@ -11,22 +11,22 @@
 #include "presentation_policy.hpp"
 #include "expansion_entry.hpp"
 #include "extension.hpp"
-#include "frame_pacing.hpp"
+#include "oa/app/shell/frame_pacing.hpp"
 #include "middle_pan.hpp"
 #include "full_screen.hpp"
 #include "sticky_edge.hpp"
 #include "match_model_draws.hpp"
 #include "megamap_state.hpp"
-#include "platform_hooks.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
 #include "offline_services.hpp"
-#include "scaled_world.hpp"
-#include "video_capture.hpp"
+#include "oa/app/shell/scaled_world.hpp"
+#include "oa/app/shell/video_capture.hpp"
 #include "view_rules.hpp"
 #include "web_link.hpp"
 #include "world_scaling.hpp"
 #include "far_view.hpp"
 #include "presence_facts.hpp"
-#include "renderer_registry.hpp"
+#include "oa/app/shell/renderer_registry.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/audio/sdl_audio.hpp"
 #include "oa/audio/sound_output.hpp"
@@ -91,12 +91,12 @@
 #include "oa/data/mutators/dry_run.hpp"
 #include "oa/ui/key_bindings/dispatcher.hpp"
 #include "oa/ui/pad_controls.hpp"
-#include "oa/app/acceleration_status.hpp"
+#include "oa/app/shell/acceleration_status.hpp"
 #include "oa/app/content_copy.hpp"
 #include "oa/app/long_work.hpp"
 #include "oa/app/content/downloads.hpp"
 #include "oa/app/content/settings.hpp"
-#include "oa/app/renderer_records.hpp"
+#include "oa/app/shell/renderer_records.hpp"
 #include "oa/app/brain_seats.hpp"
 #include "oa/app/replay_watch.hpp"
 #include "oa/app/seat_chat.hpp"
@@ -731,10 +731,19 @@ class Runtime final : public menu::Host,
     /// language the command line names (English without one, as no Language
     /// setting is kept), and no AudioCD or multiplayer settings are written.
     ///
+    /// The application loop is driven through the shell's game hooks.
+    ///
     /// @return the exit status: 0, the campaign run's result, the one an
     ///     extension run phase set, or, after the application loop, the one
     ///     ScreenServices::quit asked for
     int run();
+
+    /// Enters a console line through the chat line's own input path: Enter, the line, Enter.
+    ///
+    /// Throws std::runtime_error when Enter does not open or submit the line.
+    ///
+    /// @param text line to type
+    void enter_console_check_line(const char* text);
 
     /// Writes the minimap movie (--minimap-movie) and the end of its track
     /// (--minimap-track) once run() has returned, taking a last frame of the
@@ -1705,6 +1714,8 @@ class Runtime final : public menu::Host,
     /// @return the renderer
     [[nodiscard]] oa::ui::engine_settings::Renderer asked_renderer() const noexcept;
 
+    friend struct ShellGameAccess; // the shell's launch (ta_shell.cpp)
+
   private:
 
     /// Holds a recorded choice for the next loaded match, keeping the preference separate.
@@ -1733,6 +1744,83 @@ class Runtime final : public menu::Host,
     /// events. 3.1c also takes a request to re-initialise the display here;
     /// the engine has no such request.
     void idle_tick();
+
+    /// Prepares the run the options ask for.
+    ///
+    /// A returned status is the run's result: preparation ended the run. No status
+    /// means the application loop is to run. The loop's sentinels belong to the caller.
+    ///
+    /// @return the run's status, or no status when the loop is to run
+    [[nodiscard]] std::optional<int> begin_run();
+
+    /// Runs the application loop through the shell's game hooks.
+    ///
+    /// @return the status the loop left
+    [[nodiscard]] int drive_on_shell();
+
+    /// Finishes a run the application loop has ended.
+    ///
+    /// The inactive-loop check, the video capture, the extension's shutdown, the
+    /// preferences and the pointer. A restart check only writes the preferences, as a
+    /// headless match run does.
+    ///
+    /// @return the exit status
+    [[nodiscard]] int end_run();
+
+    /// Takes one frame's input for the shell.
+    ///
+    /// False when the loop's condition has failed, before the step. A frame that only
+    /// waits for an event returns true and leaves the step with nothing to simulate.
+    /// A restart check returns true while the match has ticks left.
+    ///
+    /// @return false when the run should end
+    [[nodiscard]] bool shell_receive();
+
+    /// Steps one frame for the shell.
+    ///
+    /// Returns true even when the frame asked to quit, so that frame is still
+    /// produced. A frame that only waited returns true and changes nothing.
+    ///
+    /// @return false when the run should end before the frame is produced
+    [[nodiscard]] bool shell_step();
+
+    /// Produces the frame the step prepared.
+    ///
+    /// A frame that only waited produces nothing and is not counted. A restart check
+    /// rebuilds the battlefield and counts the tick.
+    void shell_produce();
+
+    /// Polls this frame's events and settles the window before the simulation.
+    ///
+    /// @param[in,out] running loop flag; cleared when an event ends the loop
+    void begin_frame_input(bool& running);
+
+    /// Runs one pass of the idle loop up to the point the frame is drawn.
+    ///
+    /// The same work idle_tick does before it draws. False when the frame asked to
+    /// end the run before it is drawn; the frame's output still follows.
+    ///
+    /// @return true when the frame is to be drawn
+    [[nodiscard]] bool simulate_frame();
+
+    /// Draws the frame simulate_frame prepared, and what follows the drawing.
+    void present_simulated_frame();
+
+    /// Sweeps finished sound streams, speaks and publishes the screen reader.
+    void finish_frame_output();
+
+    /// The frame the shell's hooks share. Not part of the game's own state.
+    struct ShellFrame {
+        bool running{};       ///< the application loop is running
+        std::size_t frames{}; ///< frames the loop has produced
+        bool waited{};        ///< this frame only waited for an event
+        bool present{};       ///< this frame has a picture to draw
+        int status{};         ///< the status the run left
+        bool restart_match{}; ///< step a headless match instead of the menu loop
+        bool profiled{};      ///< the profile window opened before this frame's pump
+    };
+
+    ShellFrame frame_drive_{}; ///< the frame the shell's hooks share
 
     /// Dispatches one SDL event: the window's focus, the screen packages or else the runtime's own
     /// handling, then any screen change requested.
@@ -13651,7 +13739,7 @@ class Runtime final : public menu::Host,
 
     /// Tells whether the game offers movies from its menus and its campaign's end.
     ///
-    /// A game folder that holds a game disc's archive, the marker archive or totala2.hpi, is the game's
+    /// A game folder that holds a game disc's archive, totala1.hpi or totala2.hpi, is the game's
     /// own installation, which keeps INTRO, Credits and the ending movies whether or not its Data
     /// folder holds them. Other game data offers movies only when its folder holds them
     /// (holds_movies()); the Total Annihilation demo (1997) holds none, so its INTRO is grayed
@@ -20942,12 +21030,6 @@ class Runtime final : public menu::Host,
     /// @return the match renderer's display
     [[nodiscard]] const oa::present::DisplayContext& match_display_context();
 
-    /// Enters a console line through the chat line's own input path: Enter, the line, Enter.
-    ///
-    /// Throws std::runtime_error when Enter does not open or submit the line.
-    ///
-    /// @param text line to type
-    void enter_console_check_line(const char* text);
     // The cheat gate per session kind (runtime_console_cheats.cpp): the
     // skirmish and campaign mission starts.
 
@@ -23373,7 +23455,7 @@ class Runtime final : public menu::Host,
     /// @return the frontend state's video context flags; fullscreen_mode is tested
     uint8_t application_flags() override;
 
-    /// Tells whether the game folder holds a game disc's archive, the marker archive or totala2.hpi.
+    /// Tells whether the game folder holds a game disc's archive, totala1.hpi or totala2.hpi.
     ///
     /// @return true when either file is there
     [[nodiscard]] bool holds_disc_archive() const;
@@ -23392,7 +23474,7 @@ class Runtime final : public menu::Host,
     /// counts as found there.
     ///
     /// @param disc disc wanted
-    /// @return 1 when totala2.hpi (the campaign disc) or the marker archive is there, or neither is;
+    /// @return 1 when totala2.hpi (the campaign disc) or totala1.hpi is there, or neither is;
     ///         else 0
     uint32_t find_disc(menu::Disc disc) override;
 

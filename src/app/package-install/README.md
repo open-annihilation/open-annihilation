@@ -4,14 +4,16 @@ This module installs packages into a folder of the player's own folder. One
 table of kinds says what differs; it holds the mod kind, `oamod`, the
 map pack kind, `oamap`, the language pack kind, `oalang`, the expansion
 kind, `expansion`, the mutator kind, `oamut`, the brain kind,
-`oabrain`, and the key layout kind, `oakeys`. A mod package is a zip archive of a mod's folder, the one that
+`oabrain`, the key layout kind, `oakeys`, and the graphics pack kind,
+`oagfx`. A mod package is a zip archive of a mod's folder, the one that
 holds its `oamod.yaml`; it installs into `Mods/<id>`, by the id its profile
 gives, whatever the file is called. A map pack installs into `Maps/<id>`.
 A language pack installs into `Languages/<tag>`, by the tag its
 `language.yaml` gives. An expansion installs into `Expansions/<game>/<id>`
 and is copied by `install_oaexp`, which writes the table's files and a
 `.oa-content` record. A mutator installs into `Mutators/<id>`. A brain
-installs into `Brains/<id>`. A key layout installs into `Keys/<id>`. The module has no SDL: the game's runtime
+installs into `Brains/<id>`. A key layout installs into `Keys/<id>`. A
+graphics pack installs into `Graphics/<id>`. The module has no SDL: the game's runtime
 shows what it asks
 and answers (`src/app/runtime_mod_install.cpp`,
 "Mod packages" in [src/app](../README.md#mod-packages-oamod) and
@@ -155,13 +157,17 @@ and refuses with every problem named:
 - Every file a map lists, and every preview, is in the package. Names match
   ignoring ASCII case.
 - Every other file is one a map lists. A file outside `maps`, `features`,
-  `anims`, `objects3d` and `previews` is refused as outside those folders,
-  and one inside them that no map lists is refused as unused.
+  `anims`, `objects3d`, `previews` and `terrain` is refused as outside those
+  folders, and one inside them that no map lists is refused as unused.
+  `terrain` is where a Kingdoms pack keeps a picture the game does not
+  already have.
 - A preview is a PNG of at most 2 MiB and at most 1024 pixels on a side.
 - `requires.engine`, when the manifest writes one, is met by this build.
   The range is read with the shared engine-range rules, and the sentence
   names the range and this build's version.
-- Every map fits the game's content. `check_staged` calls the `FitHooks`
+- Every map fits the game's content, except a pack whose games are the
+  other title: that pack is not compared with this game's folders, and the
+  lists grey it. `check_staged` calls the `FitHooks`
   that `PackageOptions::context` points to, once per map, with the
   expansions the manifest's `requiredExpansions` names, and the runtime's
   hook builds the store from the base game, the expansions that are on and
@@ -386,6 +392,46 @@ The installed layouts are listed by `oa-data-key-library` from each
 folder's `oakeys.yaml` and `.oa-origin.yaml` alone. The game reads the
 layout in use again when a package change replaces that folder. It keeps
 no separate listing of layouts.
+
+### Graphics packs (.oagfx)
+
+The hooks are `src/plan_oagfx.cpp` and `src/prompts_oagfx.cpp`
+(`oa/app/package_install/oagfx.hpp`). The shared reading, unpacking,
+renames, lock, `.backup`, recovery and origin record are the ones above.
+Nothing in an install builds a lookup or draws a unit. Before anything is
+written the kind checks, in `read_manifest`, and refuses with the problem
+named:
+
+- `oagfx.yaml` reads with the graphics-pack manifest reader. Every
+  diagnostic is kept; the prompt shows the first three and the log has them
+  all.
+- An id that starts `own-` is kept for the player's own changes.
+- The id can name a folder on Windows.
+- Every file is the manifest, an asset `file` or the shader. A file outside
+  that list is refused. A named file that the archive does not hold is
+  refused.
+- When the package reader can open an entry, a texture is exactly
+  width times height times the bytes of its format, a model is not empty
+  and at most 256 MiB, and the shader is not empty and at most 256 KiB.
+  Archive paths match with ASCII case and `\` against `/` folded.
+- `requires.engine`, when the manifest writes one, is met by this build.
+  The sentence names the range and this build's version.
+
+`check_staged` is null. The revision is always 0. A file the player opened
+asks "Install the graphics pack {name} {version}?" before a new folder is
+made. The same version asks to reinstall. Another version asks to update.
+Nothing is installed alongside. A catalogue package whose target's origin
+record names the same registry replaces that folder with no question and
+keeps one `.backup`, before the versions are compared. The same id from
+another registry asks to replace, and the question names both registries. A
+folder named `own-…`, or one whose origin record says the player's own
+changes, is left as it is. A folder that holds nothing but empty folders
+reads as missing.
+
+The installed prompt says "{name} is installed. It changes how units are
+drawn. It does not change the game." and offers Open folder and OK. Play
+now is never offered: installing a graphics pack does not change the game,
+and a pack is not part of what network play compares.
 
 ## What a package holds
 

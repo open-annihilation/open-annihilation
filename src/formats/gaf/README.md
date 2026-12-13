@@ -1,10 +1,12 @@
 # Total Annihilation GAF sprite format
 
 This portable C++20 component reads the pointer-based GAF animation structure
-used by Total Annihilation 3.1c. It preserves sequence and frame metadata,
-decodes raw and row-compressed palette indices with an explicit write coverage
-mask, and composites normal recursive layers using the game's hotspot
-relationship, keeping every layer that reaches past the frame.
+used by Total Annihilation 3.1c and by Kingdoms. It preserves sequence and
+frame metadata, decodes raw and row-compressed palette indices, Kingdoms
+alternating runs, and raw little-endian 16-bit samples with an explicit
+write coverage mask, and composites normal recursive layers using the game's
+hotspot relationship, keeping every layer that reaches past the frame. The
+caller names the game, and each game accepts its own format bytes.
 
 ## Behaviour
 
@@ -26,8 +28,10 @@ relationship, keeping every layer that reaches past the frame.
   keeps the frame limits: each side fits the width and height fields, and the
   pixels stay within one frame's pixel limit.
 - Raw frames skip the transparency key; compressed frames are drawn by row
-  commands. A copy onto the rendered frame is clipped to that canvas. Callers
-  draw a rendered frame with its own width, height and origin.
+  commands or by alternating runs. A copy onto the rendered frame is clipped
+  to that canvas. Callers draw a rendered frame with its own width, height
+  and origin.
+- A file with no bytes is not an archive. `parse` refuses it.
 
 `parse` keeps every simple frame's decoded pixels and coverage by default.
 With `PixelData::checked` it checks them as decoding would, so a file
@@ -43,11 +47,25 @@ caller's `ReadHooks` and decoding it as `parse` does, so that it gives what
 to decode whole that way, a frame at a time. `decoded_bytes` tells what a
 frame or a file's pixels and coverage take decoded.
 
-`render_normal` models normal drawing. Special rendering and its blend table
-are not implemented, so a special child is reported as
-`unsupported_special_render` before drawing it. A root frame's own special
-byte does not change how it is drawn; the game draws a top-level frame
-normally or specially by context, so this API renders it normally.
+`render_normal` models normal drawing of palette indices. Special rendering
+and its blend table are not implemented, so a special child is reported as
+`unsupported_special_render` before drawing it. The caller names the game.
+Both games read byte 0 as raw palette indices. A Total Annihilation caller
+reads every other byte as row commands. A Kingdoms caller reads byte 2 as
+alternating runs (a one-byte length when it is below 128, otherwise a
+15-bit length in two bytes, then a transparent skip and a literal run in
+turn), bytes 4 and 5 as raw little-endian ARGB4444 and ARGB1555, and every
+other byte as row commands. A 16-bit frame is reported as
+`truecolour` by `render_normal`: its samples stay two bytes each, and a
+sample is covered when its alpha is nonzero (the high nibble, or bit 15).
+`Frame::compressed` is true for row commands and for alternating runs. A
+root frame's own special byte does not change how it is drawn; the game
+draws a top-level frame normally or specially by context, so this API
+renders it normally.
+
+The file does not name a colour map. `bind_palette` stamps a handle onto the
+archive and every frame and layer. A 16-bit frame keeps that handle and does
+not consult it.
 
 ## On-disk model
 
@@ -94,7 +112,8 @@ local/build-sprite-format/oa-sprite-format-inspect path/to/anims/*.gaf
 The inspector prints tab-separated file, sequence count, recursive record count,
 simple-frame count, special-flag record count, top-level frames that require
 special rendering, top-level frame count, and an FNV-1a checksum of normal render
-metadata/pixels. An independent comparison must account for the byte
+metadata/pixels. A 16-bit frame is counted and is not hashed as palette indices.
+An independent comparison must account for the byte
 `+10`/`+11` difference above rather than treating disagreement on a special
 frame as corruption.
 

@@ -8,7 +8,7 @@
 #include "oa/app/runtime.hpp"
 #include "touch_state.hpp"
 #include "oa/app/extension.hpp"
-#include "oa/app/platform_hooks.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
 #include "oa/data/languages/unit_texts.hpp"
 #include "oa/sim/gameplay_input/input.hpp"
 #include "oa/sim/gameplay_input/order_cursor.hpp"

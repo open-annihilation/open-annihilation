@@ -83,10 +83,10 @@ constexpr int32_t kCharacterGuess = 6;
 /// The text a cell shows when the seat has nothing there.
 constexpr std::string_view kNothing = "-";
 /// The stop mark's colour, and the colours of the marks and the lines.
-constexpr kit::Colour kStopColour = colour::danger;
-constexpr kit::Colour kRefusalColour = colour::lock;
-constexpr kit::Colour kSectionColour = colour::information;
-constexpr kit::Colour kReloadColour = colour::accent;
+constexpr auto kStopColour = colour::danger;
+constexpr auto kRefusalColour = colour::lock;
+constexpr auto kSectionColour = colour::information;
+constexpr auto kReloadColour = colour::accent;
 /// How opaque a stop's or a reload's line down the graphs is, in 256ths.
 constexpr uint32_t kMarkLineOpacity = 128;
 /// The digits the editor's line numbers make room for.

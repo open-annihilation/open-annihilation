@@ -5,7 +5,7 @@
 #include "oa/app/runtime.hpp"
 #include "oa_layer.hpp"
 #include "oa/app/far_view.hpp"
-#include "oa/app/frame_coordinates.hpp"
+#include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/app/full_screen.hpp"
 #include "oa/core/map_plot.h"
 #include "engine_settings_state.hpp"

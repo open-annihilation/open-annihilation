@@ -9,7 +9,7 @@
 #include "oa/app/game_directory.hpp"
 #include "oa/app/mod_profile_loader.hpp"
 #include "oa/app/package_install/origin.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/defs/layout.hpp"

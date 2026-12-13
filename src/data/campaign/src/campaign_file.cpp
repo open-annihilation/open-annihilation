@@ -10,6 +10,7 @@
 #include "oa/core/game_state.h"
 #include "oa/base/text.hpp"
 #include "oa/data/languages/translation.hpp"
+#include "oa/data/mission_table.hpp"
 
 #include <cctype>
 #include <cstdint>
@@ -29,7 +30,6 @@ constexpr const char* kHintsDirectory = "camps/hints";
 constexpr const char* kUseOnlyDirectory = "camps/useonly";
 constexpr const char* kGlobalHeader = "GlobalHeader";
 constexpr const char* kStartPos = "StartPos";
-constexpr const char* kUnnamedMission = "Error -- Unnamed Mission";
 constexpr const char* kAllSides = "ALL";
 constexpr std::size_t kStartPosLength = 8;
 constexpr int32_t kDefaultUnitsPerPlayer = 200;
@@ -519,9 +519,12 @@ const char* campaign_planet(const CampaignFile* file) noexcept {
 int32_t campaign_count_missions(CampaignFile* file) noexcept {
     if (file->campaign_name[0] == '\0')
         return 0;
-    int32_t count = 0;
-    while (count < kMaxCampaignMissions && select_mission_section(&file->campaign, count))
-        ++count;
+    const int32_t count =
+        oa::data::mission_table::count_missions(file->campaign.root, kMaxCampaignMissions);
+    if (count == 0)
+        oa::formats::tdf::reset_cursor(&file->campaign);
+    else
+        select_mission_section(&file->campaign, count - 1);
     return count;
 }
 
@@ -535,11 +538,11 @@ int32_t campaign_load_mission_list(
         if (!select_mission_section(&file->campaign, index))
             return 0;
         char name[kCampaignNameBytes];
-        const bool named = oa::formats::tdf::get_string(
-            oa::formats::tdf::cursor(&file->campaign), "missionname", name, sizeof(name), nullptr
+        oa::data::mission_table::mission_title(
+            oa::formats::tdf::cursor(&file->campaign), {}, name, sizeof name
         );
         if (names != nullptr && index < capacity)
-            copy_bounded(names[index], kCampaignNameBytes, named ? name : kUnnamedMission);
+            copy_bounded(names[index], kCampaignNameBytes, name);
     }
     return count;
 }
@@ -575,7 +578,12 @@ bool campaign_mission_title(
             copy_whole_characters(out, capacity, text);
             return true;
         }
-    (void)language_string(mission, language, "missionname", out, capacity, kUnnamedMission);
+    oa::data::mission_table::mission_title(
+        mission,
+        language == nullptr ? std::string_view{} : std::string_view{language},
+        out,
+        capacity
+    );
     return true;
 }
 
@@ -596,10 +604,8 @@ bool campaign_mission_file(
         out[0] = '\0';
     if (file->campaign_name[0] == '\0' || !select_mission_section(&file->campaign, index))
         return false;
-    return oa::formats::tdf::get_string(
-               oa::formats::tdf::cursor(&file->campaign), "missionfile", out, capacity, ""
-           ) &&
-           out[0] != '\0';
+    oa::data::mission_table::mission_file(oa::formats::tdf::cursor(&file->campaign), out, capacity);
+    return capacity != 0 && out[0] != '\0';
 }
 
 bool campaign_has_next_mission(CampaignFile* file, int32_t index) noexcept {

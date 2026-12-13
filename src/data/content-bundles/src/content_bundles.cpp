@@ -253,9 +253,11 @@ file_names_fault(const ContentFile& file, size_t earlier_bundles, size_t earlier
         if (needs_cycle(static_cast<int>(index), colour, 0))
             return "a bundle's needs form a cycle";
     }
-    if (bundle_index("totala") < 0 || bundle_index("totala-demo") < 0 ||
-        bundle_index("kingdoms") < 0 || bundle_index("kingdoms-demo") < 0 ||
-        bundle_index("iron-plague") < 0)
+    if (bundle_index(::oa::platform::total_annihilation().id) < 0 ||
+        bundle_index(::oa::platform::total_annihilation().demo_bundle_id) < 0 ||
+        bundle_index(::oa::platform::kingdoms().id) < 0 ||
+        bundle_index(::oa::platform::kingdoms().demo_bundle_id) < 0 ||
+        bundle_index(::oa::platform::kingdoms().expansions[0].id) < 0)
         return "a base game is missing";
     if (k_installer_count == 0)
         return "no installer is known";

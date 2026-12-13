@@ -119,6 +119,9 @@ bool Runtime::package_target_in_use(
     // A layout is read whole when it is chosen. Nothing holds its folder open.
     if (kind.name == "oakeys")
         return false;
+    // A graphics pack is read when a picture is drawn. Nothing holds its folder open.
+    if (kind.name == "oagfx")
+        return false;
     return false;
 }
 
@@ -140,6 +143,10 @@ bool Runtime::package_offers_play(const package_install::PackageKind& kind) cons
     // Installing a key layout does not make it the one in use, and PLAY NOW
     // is not offered.
     if (kind.name == "oakeys")
+        return false;
+    // Installing a graphics pack does not change the game, and PLAY NOW
+    // is not offered.
+    if (kind.name == "oagfx")
         return false;
     return false;
 }
@@ -173,6 +180,10 @@ void Runtime::package_changed(const package_install::PackageKind& kind, const fs
     // the layout in use, it is read again so an update plays at once.
     if (kind.name == "oakeys")
         reload_key_layout_if_in_use(folder);
+    // A graphics pack is read again the next time a picture is drawn. The
+    // runtime keeps no listing of packs.
+    if (kind.name == "oagfx")
+        return;
 }
 
 package_install::PackageOptions
@@ -210,6 +221,9 @@ Runtime::package_options(const package_install::PackageKind& kind) const {
     // A key layout's hooks read the package themselves and need no context.
     // Installing never writes the layout in use.
     if (kind.name == "oakeys")
+        return options;
+    // A graphics pack's hooks read the package themselves and need no context.
+    if (kind.name == "oagfx")
         return options;
     return options;
 }

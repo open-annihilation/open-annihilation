@@ -33,8 +33,11 @@
 // extension does not state one. Version 21 also adds
 // ScreenServices::main_menu_order_owns_key. This extension does not call it.
 // Version 21 also adds ScreenServices::bound_focus_action. This extension
-// does not call it.
-constexpr uint32_t kExtensionApiVersionFollowed = 22;
+// does not call it. Version 23: the kit's colour tokens read the active
+// tone set. It is not a hook, and this extension does not select one.
+// Version 24 gives the shell and Total Annihilation each their own table
+// version. This extension fills the Total Annihilation table and no new hook.
+constexpr uint32_t kExtensionApiVersionFollowed = 24;
 static_assert(
     oa::app::extension_api_version == kExtensionApiVersionFollowed,
     "the engine's extension table changed: follow its change, then raise "

@@ -48,23 +48,23 @@ enum class MarkerKind : uint8_t {
 
 /// One mark the timeline draws and a point can name.
 struct Marker {
-    MarkerKind kind{MarkerKind::chat};          ///< what it marks
-    uint32_t tick{};                            ///< the game tick it happened on
-    uint32_t end_tick{};                        ///< a pause's last tick; otherwise `tick`
-    int number{-1};                             ///< the player's number; -1 for none
-    bool allied{};                              ///< an alliance that was made, rather than broken
-    kit::Colour colour{kit::hud_colour::quiet}; ///< the player's colour
-    std::string name{};                         ///< the player's name
-    std::string line{};                         ///< a chat line
+    MarkerKind kind{MarkerKind::chat};           ///< what it marks
+    uint32_t tick{};                             ///< the game tick it happened on
+    uint32_t end_tick{};                         ///< a pause's last tick; otherwise `tick`
+    int number{-1};                              ///< the player's number; -1 for none
+    bool allied{};                               ///< an alliance that was made, rather than broken
+    kit::Colour colour = kit::hud_colour::quiet; ///< the player's colour
+    std::string name{};                          ///< the player's name
+    std::string line{};                          ///< a chat line
 };
 
 /// One player on the end card.
 struct PlayerRow {
-    std::string name{};                         ///< the name the card shows
-    int32_t kills{};                            ///< units this player destroyed
-    int32_t losses{};                           ///< units this player lost
-    kit::Colour colour{kit::hud_colour::label}; ///< the player's colour
-    bool watcher{};                             ///< a player who only watched; the card skips them
+    std::string name{};                          ///< the name the card shows
+    int32_t kills{};                             ///< units this player destroyed
+    int32_t losses{};                            ///< units this player lost
+    kit::Colour colour = kit::hud_colour::label; ///< the player's colour
+    bool watcher{};                              ///< a player who only watched; the card skips them
 };
 
 /// One stretch of the recording a keyframe can jump into. Both ends are included.
@@ -110,9 +110,9 @@ enum class CameraMode : uint8_t {
 struct WatchRow {
     int slot{-1};       ///< the live slot, -1 for every player, or below -1 when the seat is gone
     std::string name{}; ///< the name the row shows
-    std::string departed{};                     ///< "Defeated 18:02" or "Left 21:40", or empty
-    kit::Colour colour{kit::hud_colour::label}; ///< the player's colour
-    bool eye{};                                 ///< this is the view on show
+    std::string departed{};                      ///< "Defeated 18:02" or "Left 21:40", or empty
+    kit::Colour colour = kit::hud_colour::label; ///< the player's colour
+    bool eye{};                                  ///< this is the view on show
 };
 
 /// What the bar shows for one frame. The app fills it. The module only reads it.

@@ -9,7 +9,7 @@
 // pixels, while the camera itself stays on whole map pixels.
 #pragma once
 
-#include "oa/app/render_policy.hpp"
+#include "oa/app/shell/render_policy.hpp"
 
 #include <cstdint>
 #include <optional>

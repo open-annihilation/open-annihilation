@@ -12,7 +12,7 @@
 #include "pad_state.hpp"
 
 #include "oa/app/runtime.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/data/key_library/library.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/formats/oakeys/manifest.hpp"

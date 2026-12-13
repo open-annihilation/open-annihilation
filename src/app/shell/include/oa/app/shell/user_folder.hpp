@@ -28,8 +28,7 @@ namespace oa::app {
 
 /// The folder of the player's own folder that holds the saved games, in a
 /// folder for each mod (mod_subfolder_name).
-inline constexpr std::string_view saves_folder_name =
-    ::oa::platform::total_annihilation().saves_folder;
+inline constexpr std::string_view saves_folder_name = ::oa::platform::application().saves_folder;
 /// The folder of the player's own folder screenshots and posters go in
 /// while no Image Output Directory is set, in a folder for each mod.
 inline constexpr std::string_view screenshots_folder_name = "Screenshots";
@@ -74,7 +73,7 @@ inline constexpr std::string_view earlier_recordings_folder_name = "demos";
 inline constexpr std::string_view earlier_mods_folder_name = "mods";
 /// The extension of a saved game, matched without case.
 inline constexpr std::string_view saved_game_extension =
-    ::oa::platform::total_annihilation().saved_game_extension;
+    ::oa::platform::application().saved_game_extension;
 /// What the name of a file being copied into Saves or Recordings ends with
 /// until the copy is whole; a copy cut short keeps it, and no dialog lists
 /// it.
@@ -83,7 +82,7 @@ inline constexpr std::string_view partial_copy_suffix = ".moving";
 /// The preference that moves the player's own folder, as an absolute UTF-8
 /// path; absent or not absolute for the default.
 inline constexpr std::string_view user_folder_preference =
-    ::oa::platform::total_annihilation().user_folder_preference;
+    ::oa::platform::application().user_folder_preference;
 /// The preference that says whether every game the player plays, a network
 /// game and a skirmish, is kept as a replay: `on`, or `off`. Only the word
 /// `off` turns it off; absent, or any other text, is on. The game never

@@ -10,14 +10,14 @@
 #include "game_files_screen.hpp"
 
 #include "game_files_paint.hpp"
-#include "render_host.hpp"
+#include "oa/app/shell/render_host.hpp"
 #include "render_state.hpp"
 #include "window_pixels.hpp"
 
 #include "oa/app/content_copy.hpp"
 #include "oa/app/game_directory.hpp"
-#include "oa/app/game_files_hooks.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/game_files_hooks.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/ui/engine_settings.hpp"
 

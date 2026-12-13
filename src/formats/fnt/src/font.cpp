@@ -3,6 +3,7 @@
 
 #include "oa/formats/fnt.hpp"
 #include "oa/formats/gaf.hpp"
+#include "oa/formats/tdf.hpp"
 #include <algorithm>
 #include <bit>
 #include <cstdint>
@@ -85,7 +86,7 @@ Decoded<Font> parse_fnt(std::span<const uint8_t> b) {
     return out;
 }
 
-Decoded<Font> parse_gaf(std::span<const uint8_t> b) {
+Decoded<Font> parse_gaf(std::span<const uint8_t> b, uint16_t side_limit, formats::gaf::Game game) {
     if (b.size() > limit::input_bytes)
         return DecodeError{
             DecodeCode::limit_exceeded,
@@ -93,16 +94,13 @@ Decoded<Font> parse_gaf(std::span<const uint8_t> b) {
             "GAF font exceeds the 4 MiB safety limit"
         };
     // A glyph's size is refused before any of its pixels are decoded.
-    const auto parsed = formats::gaf::parse(
-        b,
-        formats::gaf::PixelData::decoded,
-        std::max<uint16_t>(limit::glyph_width, limit::glyph_height)
-    );
+    const auto parsed =
+        formats::gaf::parse(b, formats::gaf::PixelData::decoded, side_limit, game);
     if (!parsed.ok() && parsed.error && parsed.error->code == formats::gaf::ErrorCode::side_limit)
         return DecodeError{
             DecodeCode::out_of_range,
             parsed.error->offset,
-            "GAF font glyph dimensions exceed 128 pixels"
+            "GAF font glyph dimensions exceed the font's side limit"
         };
     if (!parsed.ok())
         return DecodeError{
@@ -130,11 +128,11 @@ Decoded<Font> parse_gaf(std::span<const uint8_t> b) {
                 static_cast<uint16_t>(c)
             };
         const auto& f = *rendered.frame;
-        if (f.width > limit::glyph_width || f.height > limit::glyph_height)
+        if (f.width > side_limit || f.height > side_limit)
             return DecodeError{
                 DecodeCode::out_of_range,
                 0,
-                "GAF font glyph dimensions exceed 128 pixels",
+                "GAF font glyph dimensions exceed the font's side limit",
                 static_cast<uint16_t>(c)
             };
         out.glyphs[c] = Glyph{f.width, f.height, f.origin_x, f.origin_y, f.pixels, f.coverage};
@@ -163,6 +161,176 @@ Decoded<Font> load_fnt(AssetStore& a, std::string_view p) {
 
 Decoded<Font> load_gaf(AssetStore& a, std::string_view p) {
     return parse_gaf(a.read(p).bytes);
+}
+
+namespace {
+enum class PairCase : uint8_t { upper_lower, lower_upper, lower_lower, upper_upper };
+
+uint16_t pair_key(unsigned char first, unsigned char second) noexcept {
+    return static_cast<uint16_t>((static_cast<uint16_t>(first) << 8U) | second);
+}
+
+/// Folds one ASCII letter the way a pair section stores it.
+unsigned char fold_letter(unsigned char character, bool upper) noexcept {
+    if (upper) {
+        if (character >= 'a' && character <= 'z')
+            return static_cast<unsigned char>(character - 'a' + 'A');
+        return character;
+    }
+    if (character >= 'A' && character <= 'Z')
+        return static_cast<unsigned char>(character - 'A' + 'a');
+    return character;
+}
+
+void take_pairs(const formats::tdf::Block* section, PairCase cases, KerningTable& table) {
+    const bool first_upper = cases == PairCase::upper_lower || cases == PairCase::upper_upper;
+    const bool second_upper = cases == PairCase::lower_upper || cases == PairCase::upper_upper;
+    std::vector<const formats::tdf::Property*> fields;
+    fields.reserve(section->property_count);
+    for (uint32_t index = 0; index < section->property_count; ++index)
+        fields.push_back(&section->properties[index]);
+    std::sort(fields.begin(), fields.end(), [](const auto* left, const auto* right) {
+        return left->order < right->order;
+    });
+    for (const auto* field : fields) {
+        const auto* key = field->key;
+        if (key == nullptr || key[0] == '\0')
+            continue;
+        const auto first = fold_letter(static_cast<unsigned char>(key[0]), first_upper);
+        const auto second = key[1] == '\0'
+                                ? static_cast<unsigned char>(0)
+                                : fold_letter(static_cast<unsigned char>(key[1]), second_upper);
+        table.pairs[pair_key(first, second)] = formats::tdf::parse_int(field->value);
+    }
+}
+
+std::optional<PairCase> pair_case_of(const char* name) noexcept {
+    if (formats::tdf::compare_nocase(name, "Uppercase Lowercase Pairs") == 0)
+        return PairCase::upper_lower;
+    if (formats::tdf::compare_nocase(name, "Lowercase Uppercase Pairs") == 0)
+        return PairCase::lower_upper;
+    if (formats::tdf::compare_nocase(name, "Lowercase Lowercase Pairs") == 0)
+        return PairCase::lower_lower;
+    if (formats::tdf::compare_nocase(name, "Uppercase Uppercase Pairs") == 0)
+        return PairCase::upper_upper;
+    return std::nullopt;
+}
+
+std::string with_extension(std::string_view path, std::string_view extension) {
+    const auto slash = path.find_last_of("/\\");
+    const auto dot = path.find_last_of('.');
+    std::string out;
+    if (dot == std::string_view::npos || (slash != std::string_view::npos && dot < slash))
+        out.assign(path);
+    else
+        out.assign(path.substr(0, dot));
+    out.push_back('.');
+    out.append(extension);
+    return out;
+}
+
+void take_palette(Font& font, std::span<const uint8_t> bytes) {
+    if (bytes.size() == formats::palette_sets::palette_bytes) {
+        formats::palette_sets::Palette palette{};
+        std::copy(bytes.begin(), bytes.end(), palette.begin());
+        font.palette = palette;
+        return;
+    }
+    const auto picture = formats::palette_sets::palette_from_picture(bytes);
+    if (picture.ok())
+        font.palette = *picture.value;
+}
+} // namespace
+
+Decoded<KerningTable> parse_kerning_table(std::string_view text) {
+    formats::tdf::OwnedDocument document;
+    formats::tdf::ParseError failure;
+    if (!document.parse(text, &failure))
+        return DecodeError{
+            DecodeCode::malformed,
+            failure.offset,
+            formats::tdf::parse_status_message(failure.status),
+            static_cast<uint16_t>(failure.status)
+        };
+    KerningTable table;
+    const auto* section = formats::tdf::find_child(document.root(), "Kerning Table");
+    if (section == nullptr)
+        return table;
+    table.present = true;
+    table.tracking = formats::tdf::get_int(section, "Tracking", 0);
+    table.numeral_tracking = formats::tdf::get_int(section, "NumeralTracking", 0);
+    const auto children = formats::tdf::child_count(section);
+    for (uint32_t index = 0; index < children; ++index) {
+        const auto* child = formats::tdf::child_at(section, index);
+        if (child == nullptr || child->name == nullptr)
+            continue;
+        const auto cases = pair_case_of(child->name);
+        if (cases)
+            take_pairs(child, *cases, table);
+    }
+    return table;
+}
+
+Decoded<Font> load_text_font(AssetStore& assets, std::string_view resource) {
+    auto font = parse_gaf(
+        assets.read(resource).bytes, limit::text_glyph_side, formats::gaf::Game::kingdoms
+    );
+    if (!font.ok())
+        return font;
+    const auto table_path = with_extension(resource, "tdf");
+    if (const auto table = assets.read_if_present(table_path)) {
+        auto kerning = parse_kerning_table(
+            std::string_view(
+                reinterpret_cast<const char*>(table->bytes.data()), table->bytes.size()
+            )
+        );
+        if (!kerning.ok())
+            return kerning.error;
+        font.value->kerning = std::move(*kerning.value);
+    }
+    const auto picture_path = with_extension(resource, "pcx");
+    if (const auto picture = assets.read_if_present(picture_path))
+        take_palette(*font.value, picture->bytes);
+    if (!font.value->palette) {
+        const auto palette_path = with_extension(resource, "pal");
+        if (const auto palette = assets.read_if_present(palette_path))
+            take_palette(*font.value, palette->bytes);
+    }
+    if (!font.value->palette) {
+        if (const auto fallback = assets.read_if_present("palettes/guipal.pal"))
+            take_palette(*font.value, fallback->bytes);
+    }
+    return font;
+}
+
+int32_t layout_width(const Font& font, std::string_view text) noexcept {
+    int32_t width = 0;
+    for (std::size_t index = 0; index < text.size(); ++index) {
+        const auto character = static_cast<unsigned char>(text[index]);
+        if (character == 0)
+            break;
+        if (const auto& glyph = font.glyphs[character]) {
+            int32_t origin = glyph->origin_x;
+            if (origin < 0)
+                origin = -origin;
+            width += static_cast<int32_t>(glyph->width) + origin;
+            if (font.kerning.present) {
+                const auto tracking = character >= '0' && character <= '9'
+                                          ? font.kerning.numeral_tracking
+                                          : font.kerning.tracking;
+                width += tracking;
+            }
+        }
+        if (!font.kerning.present || index + 1 >= text.size())
+            continue;
+        const auto next = static_cast<unsigned char>(text[index + 1]);
+        if (next == 0)
+            continue;
+        const auto found = font.kerning.pairs.find(pair_key(character, next));
+        if (found != font.kerning.pairs.end())
+            width += found->second;
+    }
+    return width;
 }
 
 namespace {

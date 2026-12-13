@@ -36,17 +36,16 @@ using oa::ui::touch_hud::DeviceClass;
 /// A colour, 0 to 255 a channel.
 using Colour = oa::ui::kit::Colour;
 
-inline constexpr Colour background_colour =
+inline constexpr auto background_colour =
     oa::ui::kit::screen_colour::background; ///< the screen behind everything
-inline constexpr Colour panel_colour =
-    oa::ui::kit::screen_colour::panel;                                  ///< cards, rows and sheets
-inline constexpr Colour line_colour = oa::ui::kit::screen_colour::line; ///< outlines and dividers
-inline constexpr Colour text_colour = oa::ui::kit::screen_colour::text; ///< text
-inline constexpr Colour dim_colour = oa::ui::kit::screen_colour::dim;   ///< secondary text
-inline constexpr Colour green_colour =
+inline constexpr auto panel_colour = oa::ui::kit::screen_colour::panel; ///< cards, rows and sheets
+inline constexpr auto line_colour = oa::ui::kit::screen_colour::line;   ///< outlines and dividers
+inline constexpr auto text_colour = oa::ui::kit::screen_colour::text;   ///< text
+inline constexpr auto dim_colour = oa::ui::kit::screen_colour::dim;     ///< secondary text
+inline constexpr auto green_colour =
     oa::ui::kit::screen_colour::green; ///< the main button, found, done
-inline constexpr Colour amber_colour = oa::ui::kit::screen_colour::amber; ///< warnings
-inline constexpr Colour red_colour = oa::ui::kit::screen_colour::red;     ///< problems and removals
+inline constexpr auto amber_colour = oa::ui::kit::screen_colour::amber; ///< warnings
+inline constexpr auto red_colour = oa::ui::kit::screen_colour::red;     ///< problems and removals
 
 inline constexpr float min_button_points = 44.0f; ///< every button is at least this high
 inline constexpr float pick_reach_points = oa::ui::touch_hud::gadget_pick_points; ///< 22 pt

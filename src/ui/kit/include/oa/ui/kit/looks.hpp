@@ -471,8 +471,8 @@ enum class Side : uint8_t {
 struct HoverCardRow {
     /// The label, already looked up. Empty, the value is drawn from the left.
     std::string label{};
-    std::string value{};               ///< the value, already looked up
-    Colour value_colour{colour::text}; ///< the value's colour
+    std::string value{};                ///< the value, already looked up
+    Colour value_colour = colour::text; ///< the value's colour
 };
 
 /// A hover card: a header, label and value rows, a block of lines and an
@@ -671,8 +671,8 @@ struct CallToActionLook {
 struct BadgeLook {
     oa::ui::frontend_renderer::RgbaPicture picture{}; ///< the picture; empty draws none
     std::optional<TagIcon> tag{};                     ///< the tag's icon, when there is no picture
-    std::string letters{};     ///< the letters, when there is no picture or tag
-    Colour face{colour::hint}; ///< the ground behind a tag icon or the letters
+    std::string letters{};      ///< the letters, when there is no picture or tag
+    Colour face = colour::hint; ///< the ground behind a tag icon or the letters
 };
 
 /// A drag handle: two columns of four dots. The rectangle it is drawn in

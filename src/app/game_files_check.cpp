@@ -11,8 +11,8 @@
 #include "game_files_paint.hpp"
 
 #include "oa/app/game_directory.hpp"
-#include "oa/app/game_files_hooks.hpp"
-#include "oa/app/platform_hooks.hpp"
+#include "oa/app/shell/game_files_hooks.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/platform/preferences.hpp"
 
@@ -65,10 +65,27 @@ constexpr float review_px_per_point = 2.0F;
 constexpr std::array<std::string_view, 5> left_out_fixtures{
     "setup.exe", "manual.pdf", "Thumbs.db", ".DS_Store", "unins000.dat"
 };
+
 /// The files the subset holds, which the game folder holds after the copy.
-constexpr std::array<std::string_view, 3> subset_archives{
-    oa::platform::total_annihilation().marker_file, "rev31.gp3", "tactics1.hpi"
-};
+///
+/// The marker, the update archive, and the first mission archive of the
+/// expansion that names a series.
+///
+/// @return those three names
+[[nodiscard]] std::array<std::string, 3> subset_archive_names() {
+    const oa::platform::GameIdentity& game = oa::platform::game_in_play();
+    std::string first_mission;
+    if (const oa::platform::Expansion* mission = oa::platform::mission_expansion(game)) {
+        first_mission.assign(mission->mission_prefix);
+        first_mission.push_back('1');
+        first_mission.append(mission->mission_extension);
+    }
+    return {
+        std::string(game.marker_file),
+        std::string(oa::platform::archive_name(game, oa::platform::ArchiveRole::update)),
+        std::move(first_mission),
+    };
+}
 
 /// One step of a route: when it is ready, and what it does then.
 struct RouteStep {
@@ -1468,7 +1485,7 @@ void route_pass(void*, GameFilesScreen& screen) {
 /// out, kept out of the backups.
 void verify_folder_copy() {
     auto& run = check_run();
-    for (const std::string_view archive : subset_archives)
+    for (const std::string& archive : subset_archive_names())
         if (!holds_file(run.game_folder, archive))
             fail("the game folder lacks " + std::string(archive) + " after the copy");
     for (const std::string_view left_out : left_out_fixtures)
@@ -1666,10 +1683,10 @@ int finish_game_files_check(const Options& options, int status) {
                 fail("the game folder was not made");
             break;
         case GameFilesRoute::copy_yourself:
-            if (!holds_file(run.game_folder, oa::platform::total_annihilation().marker_file))
+            if (!holds_file(run.game_folder, oa::platform::game_in_play().marker_file))
                 fail(
                     "the game folder lacks " +
-                    std::string(oa::platform::total_annihilation().marker_file) + " after Use it"
+                    std::string(oa::platform::game_in_play().marker_file) + " after Use it"
                 );
             if (fs::exists(run.documents / std::string(misnamed_folder), error))
                 fail("the folder copied under another name is still there after Use it");

@@ -16,7 +16,7 @@
 #include "oa/app/hook_call.hpp"
 #include "oa/app/replay_index.hpp"
 #include "oa/app/replay_watch.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/core/player.h"
 #include "oa/core/world.h"

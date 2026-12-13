@@ -908,7 +908,7 @@ std::vector<Candidate> find_candidates(const SearchRoots& roots, const InstallDe
 }
 
 std::vector<Candidate> find_candidates(const SearchRoots& roots) {
-    return find_candidates(roots, descriptor_of(oa::platform::total_annihilation()));
+    return find_candidates(roots, descriptor_of(oa::platform::game_in_play()));
 }
 
 std::string_view source_words(Source source, bool removable) noexcept {

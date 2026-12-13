@@ -33,6 +33,17 @@ static_assert(sizeof(oa::Player) == 0x14b);
 static_assert(offsetof(oa::kingdoms::KingdomsGame, local_seat) == 0x306e);
 static_assert(offsetof(oa::kingdoms::KingdomsGame, wind_y) == 0x19f68);
 static_assert(offsetof(oa::kingdoms::KingdomsGame, phase_timer.phase_marks) == 0x19c70);
+static_assert(sizeof(oa::kingdoms::KingdomsSide) == 0xe0);
+static_assert(offsetof(oa::kingdoms::KingdomsSide, nimbus) == 0xdc);
+static_assert(offsetof(oa::kingdoms::KingdomsGame, session) == 0x17668);
+static_assert(offsetof(oa::kingdoms::KingdomsGame, sides) == 0x3078);
+static_assert(offsetof(oa::kingdoms::KingdomsGame, side_count) == 0x3074);
+static_assert(offsetof(oa::kingdoms::KingdomsGame, sound_count) == 0x3e78);
+static_assert(offsetof(oa::kingdoms::KingdomsGame, music_track) == 0x14f88);
+static_assert(offsetof(oa::kingdoms::KingdomsGame, unit_defs) == 0x175c4);
+static_assert(offsetof(oa::kingdoms::KingdomsPlayer, clock_delta) == 0x14);
+static_assert(offsetof(oa::kingdoms::KingdomsPlayer, apply_block) == 0xcd);
+static_assert(std::is_standard_layout_v<oa::kingdoms::KingdomsSide>);
 static_assert(offsetof(oa::Game, local_player_index) == 0x2a42);
 static_assert(offsetof(oa::Player, index) == 0x146);
 

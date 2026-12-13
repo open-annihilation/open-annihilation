@@ -50,7 +50,10 @@ struct FrameInfo {
     int16_t origin_x = 0;
     int16_t origin_y = 0;
     uint8_t transparency_index = 0;
-    uint8_t compressed = 0;
+    // Sample layout. Which values a game reads is `Game`: 0 is raw palette
+    // indices, 1 is row commands, 2 is alternating runs, 4 is raw ARGB4444
+    // or row commands, and 5 is raw ARGB1555 or row commands.
+    uint8_t format = 0;
     // Two separate bytes, not one uint16 layer count: the game takes byte 10
     // as the layer count and byte 11 as a child's special-render flag.
     uint8_t layer_count = 0;
@@ -105,13 +108,53 @@ inline constexpr std::size_t pixels_per_frame = 4096U * 4096U;
 inline constexpr std::size_t total_decoded_bytes = 256U * 1024U * 1024U;
 } // namespace limit
 
+/// How a simple frame stores its samples.
+enum class PixelFormat : uint8_t {
+    /// One palette index per pixel.
+    index8 = 0,
+    /// Palette indices stored as row commands. Each row is a little-endian
+    /// length and that many command bytes.
+    index8_rows = 1,
+    /// Palette indices stored as alternating runs. Each row's length is one
+    /// byte when it is below 128, and two bytes when the first has its high
+    /// bit set. Runs then alternate, beginning with a transparent skip.
+    index8_runs = 2,
+    /// Little-endian samples: 4 bits of alpha, then red, green and blue.
+    argb4444 = 4,
+    /// Little-endian samples: 1 bit of alpha, then 5 bits each of red, green
+    /// and blue.
+    argb1555 = 5,
+};
+
+/// Which game's frame formats `parse` reads.
+enum class Game : uint8_t {
+    /// Total Annihilation. Byte 0 is raw indices. Every other byte is row
+    /// commands.
+    totala,
+    /// Kingdoms. Byte 0 is raw indices. Byte 2 is alternating runs. Bytes 4
+    /// and 5 are raw little-endian ARGB4444 and ARGB1555. Every other byte
+    /// is row commands.
+    kingdoms,
+};
+
 struct Frame {
     uint16_t width = 0;
     uint16_t height = 0;
     int16_t origin_x = 0;
     int16_t origin_y = 0;
     uint8_t transparency_index = 0;
+    /// Sample layout. A frame with layers records the byte and does not hold
+    /// samples of its own.
+    PixelFormat pixel_format = PixelFormat::index8;
+    /// The file's format byte, as read.
+    uint8_t format_byte = 0;
+    /// True when the samples are compressed palette indices: row commands or
+    /// alternating runs. The decoded indices are still one byte each.
     bool compressed = false;
+    /// Colour map a paletted frame draws with. The file does not store one:
+    /// zero until `bind_palette` stamps the archive. A 16-bit frame keeps the
+    /// same value and does not consult it.
+    uint32_t palette_handle = 0;
     uint8_t layer_count = 0;
     // Frame byte 11. The game draws a child frame with this byte set with
     // special blending, which this renderer does not implement.
@@ -120,16 +163,20 @@ struct Frame {
     uint32_t aux_plane_slot = 0; // ? on_disk::FrameInfo::aux_plane_slot, as read
     uint16_t duration = 0;
     /// Where a simple frame's pixel data lies in the file, from its start:
-    /// its raw palette indices, or its compressed rows with their length
-    /// words. Zero, with pixel_data_bytes, for a frame with layers or one
-    /// of no pixels.
+    /// its raw palette indices, its compressed rows with their length words,
+    /// or its raw little-endian 16-bit samples. Zero, with pixel_data_bytes,
+    /// for a frame with layers or one of no pixels.
     uint32_t pixel_data_offset{};
     /// Bytes of a simple frame's pixel data in the file: width * height for
-    /// a raw frame, every row with its length word for a compressed one.
+    /// raw palette indices, twice that for 16-bit samples, and every row
+    /// with its length word for a compressed frame.
     uint32_t pixel_data_bytes{};
-    // Simple frames contain width*height palette indices. Composite frames
-    // contain layers instead. Coverage distinguishes compressed transparent
-    // skip commands from literal pixels equal to the transparency index.
+    /// Simple frames hold their samples. Palette indices are one byte each.
+    /// A 16-bit frame holds width * height little-endian samples, two bytes
+    /// each, and a sample is drawn when its alpha is nonzero: bit 15 of an
+    /// ARGB1555 sample, or the high 4 bits of an ARGB4444 sample. Composite
+    /// frames contain layers instead. Coverage distinguishes a compressed
+    /// transparent skip from a literal index equal to the transparency index.
     std::vector<uint8_t> pixels;
     std::vector<uint8_t> coverage;
     std::vector<Frame> layers;
@@ -147,6 +194,8 @@ struct Archive {
     uint32_t raw_sequence_count = 0;
     int16_t header_sequence_count = 0;
     uint32_t reserved = 0; // on_disk::Header::reserved, as read
+    /// Colour map the frames draw with. Zero until `bind_palette`.
+    uint32_t palette_handle = 0;
     std::vector<Sequence> sequences;
 };
 
@@ -164,6 +213,11 @@ enum class ErrorCode {
     unsupported_special_render,
     side_limit, ///< a frame or layer wider or taller than the caller allows
     unreadable, ///< a frame's pixel data could not be read from the file (render_ranged)
+    /// `render_normal` draws palette indices. This frame's samples are 16-bit.
+    truecolour,
+    /// Kept so a caller can still name it. Both games read every format byte,
+    /// so `parse` does not return this.
+    unknown_format,
 };
 
 struct Error {
@@ -242,8 +296,13 @@ struct RenderResult {
 ///
 /// The sequence count is the signed low 16 bits of the header word, frame
 /// counts are uint16 and byte 10 of a frame is its layer count. Pixel data
-/// is decoded with a coverage mask; special-render blending is deferred to
-/// the renderer. Every offset, row, run, pointer cycle and size is checked
+/// is decoded with a coverage mask. Format byte 0 is raw palette indices
+/// for both games. A Total Annihilation caller reads every other byte as row
+/// commands. A Kingdoms caller reads byte 2 as alternating runs, byte 4 as
+/// raw little-endian ARGB4444, byte 5 as raw little-endian ARGB1555, and
+/// every other byte as row commands. A file with no bytes is
+/// refused: it is not an archive. Special-render blending is deferred to the
+/// renderer. Every offset, row, run, pointer cycle and size is checked
 /// against the limit namespace, and a frame's size against the limits and
 /// its raw pixels or row lengths against the file before its buffers are
 /// allocated.
@@ -253,11 +312,13 @@ struct RenderResult {
 ///     coverage; either way a file parses, or fails with the same error
 /// @param largest_side widest and tallest frame or layer accepted, in
 ///     pixels; a larger one fails with side_limit before it is decoded
+/// @param game which frame formats are accepted
 /// @return the archive, or the first error and its byte offset
 [[nodiscard]] ParseResult parse(
     std::span<const uint8_t> bytes,
     PixelData pixels = PixelData::decoded,
-    uint16_t largest_side = UINT16_MAX
+    uint16_t largest_side = UINT16_MAX,
+    Game game = Game::totala
 );
 
 /// Parses one sequence of a file, with every frame's pixels and coverage
@@ -265,8 +326,10 @@ struct RenderResult {
 ///
 /// @param bytes the whole file
 /// @param index the sequence's place in the file's sequence table, from 0
+/// @param game which frame formats are accepted, as for `parse`
 /// @return the sequence, or the first error and its byte offset
-[[nodiscard]] SequenceResult parse_sequence(std::span<const uint8_t> bytes, std::size_t index);
+[[nodiscard]] SequenceResult
+parse_sequence(std::span<const uint8_t> bytes, std::size_t index, Game game = Game::totala);
 
 /// Returns one frame of a sequence.
 ///
@@ -290,8 +353,9 @@ struct RenderResult {
 ///
 /// @param frame parsed frame
 /// @return pixels, coverage, size and origin, or unsupported_special_render
-///     when a child needs special blending, or pixel_limit when the canvas
-///     exceeds the frame limits
+///     when a child needs special blending, truecolour when a simple frame
+///     holds 16-bit samples, or pixel_limit when the canvas exceeds the
+///     frame limits
 [[nodiscard]] RenderResult render_normal(const Frame& frame);
 
 /// Renders a frame of a checked parse as render_normal renders it decoded,
@@ -310,9 +374,9 @@ struct RenderResult {
 ///     gives for bytes that do not decode
 [[nodiscard]] RenderResult render_ranged(const Frame& frame, const ReadHooks& reader);
 
-/// Returns the bytes `parse` keeps for a frame's decoded pixels and coverage,
-/// two for each pixel of the frame or of each of its layers, nested layers
-/// included.
+/// Returns the bytes `parse` keeps for a frame's decoded pixels and coverage:
+/// two for each palette index, three for each 16-bit sample (the sample and
+/// its coverage byte), nested layers included.
 ///
 /// @param frame parsed frame, with or without its pixels
 /// @return the bytes
@@ -324,5 +388,11 @@ struct RenderResult {
 /// @param archive parsed archive, with or without its pixels
 /// @return the bytes
 [[nodiscard]] uint64_t decoded_bytes(const Archive& archive) noexcept;
+
+/// Stamps a colour map onto an archive and every frame and layer in it.
+///
+/// @param[in,out] archive parsed archive
+/// @param handle colour-map identity; zero clears a previous stamp
+void bind_palette(Archive& archive, uint32_t handle) noexcept;
 
 } // namespace oa::formats::gaf

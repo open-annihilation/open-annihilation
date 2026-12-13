@@ -10,7 +10,7 @@
 
 #include "oa/app/setup_before_game.hpp"
 
-#include "render_host.hpp"
+#include "oa/app/shell/render_host.hpp"
 #include "window_pixels.hpp"
 
 #include "oa/app/content/downloads.hpp"
@@ -20,10 +20,10 @@
 #include "oa/app/long_work.hpp"
 #include "oa/app/disk_image_source.hpp"
 #include "oa/app/game_directory.hpp"
-#include "oa/app/game_files_hooks.hpp"
+#include "oa/app/shell/game_files_hooks.hpp"
 #include "language_packs.hpp"
-#include "oa/app/user_folder.hpp"
-#include "oa/app/window_icon.hpp"
+#include "oa/app/shell/user_folder.hpp"
+#include "oa/app/shell/window_icon.hpp"
 #include "oa/data/catalogue/catalogue.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/languages.hpp"
@@ -3052,9 +3052,7 @@ bool setup_locate_source(SDL_Window* window, const fs::path& user_folder, first_
     } else {
         // The title says which folder qualifies. SDL copies it during Show.
         const std::string title = std::string(
-            languages::interface_text(
-                oa::platform::total_annihilation().choose_folder_holding_marker
-            )
+            languages::interface_text(oa::platform::game_in_play().choose_folder_holding_marker)
         );
         const SDL_PropertiesID properties = SDL_CreateProperties();
         if (properties == 0)

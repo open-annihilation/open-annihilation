@@ -1816,9 +1816,9 @@ void OaLayer::check_match_redraws() {
         if (look.darkened)
             for (std::size_t pixel = 0; pixel < pixels; ++pixel) {
                 uint8_t* to = whole.data() + pixel * 4U;
-                to[0] = settings::backdrop_color[0];
-                to[1] = settings::backdrop_color[1];
-                to[2] = settings::backdrop_color[2];
+                to[0] = settings::backdrop_color()[0];
+                to[1] = settings::backdrop_color()[1];
+                to[2] = settings::backdrop_color()[2];
                 to[3] = static_cast<uint8_t>((kit::ingame_backdrop_opacity * 255U + 128U) / 256U);
             }
         if (look.button_shown) {

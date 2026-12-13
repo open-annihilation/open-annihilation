@@ -35,9 +35,9 @@ namespace oa::data::content_bundles {
 inline constexpr std::string_view content_record_name = ".oa-content";
 
 /// The folder of base games under the player's folder: `Games/<id>`.
-/// The name is the game record's.
+/// The name is the application's.
 inline constexpr std::string_view managed_games_folder =
-    ::oa::platform::total_annihilation().managed_games_folder;
+    ::oa::platform::application().managed_games_folder;
 
 /// The folder of expansions under the player's folder:
 /// `Expansions/<base>/<id>`.

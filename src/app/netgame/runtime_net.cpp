@@ -20,7 +20,7 @@
 #include "network_play.hpp"
 #include "oa/app/check_host.hpp"
 #include "oa/app/game_directory.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "demo_state.hpp"
 #include "launch_binding.hpp"
 #include "oa/session/demo.hpp"

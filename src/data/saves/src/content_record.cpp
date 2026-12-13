@@ -47,18 +47,11 @@ bool extends_game(const bundles::Bundle& bundle, std::string_view base_game) {
 ///
 /// @param left a base-game id
 /// @param right a base-game id
-/// @return true when both are Total Annihilation, or both are Kingdoms
+/// @return true when both belong to one title
 bool same_product(std::string_view left, std::string_view right) noexcept {
-    const auto title = [](std::string_view id) noexcept -> int {
-        if (id == "totala" || id == "totala-demo")
-            return 1;
-        if (id == "kingdoms" || id == "kingdoms-demo")
-            return 2;
-        return 0;
-    };
-    const int one = title(left);
-    const int other = title(right);
-    return one != 0 && one == other;
+    const std::string_view one = bundles::title_of(left);
+    const std::string_view other = bundles::title_of(right);
+    return !one.empty() && one == other;
 }
 
 /// Reports whether a bundle id is among those copied.

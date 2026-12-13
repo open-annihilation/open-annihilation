@@ -8,7 +8,7 @@
 
 #include "oa/app/content/updates.hpp"
 
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/data/mod_profile/registry.hpp"

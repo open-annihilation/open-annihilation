@@ -1,0 +1,287 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// A graphics pack manifest: the example pack, a document that sets every
+// optional field, a key the standard does not name, and the archive-path rules.
+
+#include "oa/formats/graphics_pack.hpp"
+
+#include "oa/test/check.hpp"
+
+#include <cstdint>
+#include <cstdio>
+#include <fstream>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace pack = oa::formats::graphics_pack;
+
+namespace {
+
+/// Views a text's bytes.
+///
+/// @param text the text
+/// @return its bytes
+std::span<const uint8_t> as_bytes(std::string_view text) {
+    return {reinterpret_cast<const uint8_t*>(text.data()), text.size()};
+}
+
+/// Reads a whole file.
+///
+/// @param path the file
+/// @param[out] bytes the bytes
+/// @return true when the file was read
+bool read_file(const std::string& path, std::vector<uint8_t>& bytes) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input.is_open())
+        return false;
+    input.seekg(0, std::ios::end);
+    const std::streamoff size = input.tellg();
+    if (size < 0)
+        return false;
+    input.seekg(0);
+    bytes.resize(static_cast<std::size_t>(size));
+    if (size == 0)
+        return true;
+    input.read(reinterpret_cast<char*>(bytes.data()), size);
+    return static_cast<bool>(input);
+}
+
+/// The smallest manifest the reader accepts.
+constexpr std::string_view kSmall = R"(oagfx: 1
+id: example-units
+name: Example units
+version: "1.0"
+author:
+  name: The Open Annihilation Authors
+game: totala
+)";
+
+/// A manifest that sets every optional field the standard names.
+constexpr std::string_view kFull = R"(oagfx: 1
+id: example-units
+name: Example units
+version: "1.0"
+author:
+  name: The Open Annihilation Authors
+  email: dev@example.com
+description: Every field.
+priority: 10
+game: kingdoms
+requires:
+  engine: ">= 0.0.0"
+homepage: https://example.com/pack
+tags: [units]
+assets:
+  - original: textures/armcom.rgba
+    file: textures/armcom.rgba
+    role: texture
+    format: rgba16
+    width: 2
+    height: 2
+    frame: 3
+    team: 1
+  - original: objects3d/armcom
+    file: objects3d/armcom
+    role: model
+materials:
+  - original: textures/armcom.rgba
+    base: textures/armcom.rgba
+    normal: textures/armcom-normal.rgba
+    roughness: textures/armcom-rough.rgba
+    emissive: textures/armcom-glow.rgba
+    team-colour: textures/armcom-team.rgba
+    base-colour: [10, 20, 30, 40]
+    roughness-factor: 0.25
+    metallic: 1
+    emissive-strength: 16
+    tiling: 2
+    blend: additive
+    two-sided: true
+    format: r8
+    frames: 4
+    team-range:
+      first: 16
+      count: 16
+    map-role:
+      base: data
+      normal: colour
+      roughness: colour
+      emissive: data
+      team-colour: data
+shader: shaders/surface.glsl
+)";
+
+/// `textures\Logo.PCX` is the stored path `textures/logo.pcx`. The extension stays.
+void test_archive_names() {
+    std::string stored;
+    OA_CHECK(pack::canonical_archive_name("textures\\Logo.PCX", stored));
+    OA_CHECK(stored == "textures/logo.pcx");
+    OA_CHECK(pack::archive_names_equal("textures\\Logo.PCX", "textures/logo.pcx"));
+    OA_CHECK(!pack::archive_names_equal("textures\\logo", "textures/logo.pcx"));
+    OA_CHECK(!pack::archive_names_equal("textures//logo.pcx", "textures/logo.pcx"));
+    OA_CHECK(!pack::archive_names_equal("/textures/logo.pcx", "textures/logo.pcx"));
+    OA_CHECK(!pack::canonical_archive_name("textures//logo.pcx", stored));
+    OA_CHECK(pack::canonical_archive_name("/textures/logo.pcx", stored));
+    OA_CHECK(stored == "textures/logo.pcx");
+    OA_CHECK(
+        pack::archive_name_hash("textures\\Logo.PCX") ==
+        pack::archive_name_hash("textures/logo.pcx")
+    );
+}
+
+/// A backslash in an original is not stored form, so the reader refuses it.
+void test_a_backslash_is_not_stored_form() {
+    const std::string text = std::string{kSmall} + "assets:\n"
+                                                   "  - original: textures\\logo.pcx\n"
+                                                   "    file: textures/logo.pcx\n"
+                                                   "    role: texture\n"
+                                                   "    width: 1\n"
+                                                   "    height: 1\n";
+    pack::Manifest manifest;
+    manifest.id = "keep";
+    std::vector<pack::Problem> problems;
+    OA_CHECK(!pack::read_manifest(as_bytes(text), manifest, problems));
+    OA_CHECK(manifest.id == "keep");
+    OA_CHECK(!problems.empty());
+    bool saw_original = false;
+    for (const pack::Problem& problem : problems) {
+        if (problem.key.find("original") != std::string::npos)
+            saw_original = true;
+    }
+    OA_CHECK(saw_original);
+}
+
+/// A key the standard does not name is refused, and the manifest is unchanged.
+void test_an_unknown_key_is_refused() {
+    const std::string text = std::string{kSmall} + "brand: no\n";
+    pack::Manifest manifest;
+    manifest.id = "keep";
+    std::vector<pack::Problem> problems;
+    OA_CHECK(!pack::read_manifest(as_bytes(text), manifest, problems));
+    OA_CHECK(manifest.id == "keep");
+    OA_CHECK(problems.size() == 1);
+    if (!problems.empty()) {
+        OA_CHECK(problems[0].key == "brand");
+        const std::string line = pack::describe(problems[0]);
+        OA_CHECK(line.find("oagfx.yaml:") == 0);
+        OA_CHECK(line.find("brand") != std::string::npos);
+    }
+}
+
+/// Every optional field comes back as written.
+void test_every_field() {
+    pack::Manifest manifest;
+    std::vector<pack::Problem> problems;
+    OA_CHECK(pack::read_manifest(as_bytes(kFull), manifest, problems));
+    for (const pack::Problem& problem : problems)
+        std::fprintf(stderr, "%s\n", pack::describe(problem).c_str());
+    OA_CHECK(manifest.id == "example-units");
+    OA_CHECK(manifest.name == "Example units");
+    OA_CHECK(manifest.version.major == 1);
+    OA_CHECK(manifest.version.minor == 0);
+    OA_CHECK(manifest.version.parts == 2);
+    OA_CHECK(manifest.author.name == "The Open Annihilation Authors");
+    OA_CHECK(manifest.author.email == "dev@example.com");
+    OA_CHECK(manifest.description == "Every field.");
+    OA_CHECK(manifest.priority == 10);
+    OA_CHECK(manifest.game == pack::Game::kingdoms);
+    OA_CHECK(manifest.requires_engine == ">= 0.0.0");
+    OA_CHECK(manifest.homepage == "https://example.com/pack");
+    OA_CHECK(manifest.tags.size() == 1);
+    OA_CHECK(manifest.shader == "shaders/surface.glsl");
+    OA_CHECK(manifest.assets.size() == 2);
+    if (manifest.assets.size() == 2) {
+        OA_CHECK(manifest.assets[0].role == pack::AssetRole::texture);
+        OA_CHECK(manifest.assets[0].format == pack::PixelFormat::rgba16);
+        OA_CHECK(manifest.assets[0].width == 2);
+        OA_CHECK(manifest.assets[0].height == 2);
+        OA_CHECK(manifest.assets[0].frame == 3);
+        OA_CHECK(manifest.assets[0].team == 1);
+        OA_CHECK(manifest.assets[1].role == pack::AssetRole::model);
+        OA_CHECK(manifest.assets[1].frame == -1);
+    }
+    OA_CHECK(manifest.materials.size() == 1);
+    if (manifest.materials.size() == 1) {
+        const pack::MaterialDecl& material = manifest.materials[0];
+        OA_CHECK(material.base == "textures/armcom.rgba");
+        OA_CHECK(material.normal == "textures/armcom-normal.rgba");
+        OA_CHECK(material.roughness == "textures/armcom-rough.rgba");
+        OA_CHECK(material.emissive == "textures/armcom-glow.rgba");
+        OA_CHECK(material.team_colour == "textures/armcom-team.rgba");
+        OA_CHECK(material.base_red == 10);
+        OA_CHECK(material.base_green == 20);
+        OA_CHECK(material.base_blue == 30);
+        OA_CHECK(material.base_alpha == 40);
+        OA_CHECK(material.roughness_factor == 0.25);
+        OA_CHECK(material.metallic == 1);
+        OA_CHECK(material.emissive_strength == 16);
+        OA_CHECK(material.tiling == 2);
+        OA_CHECK(material.blend == pack::Blend::additive);
+        OA_CHECK(material.two_sided);
+        OA_CHECK(material.format == pack::PixelFormat::r8);
+        OA_CHECK(material.frames == 4);
+        OA_CHECK(material.team_first == 16);
+        OA_CHECK(material.team_count == 16);
+        OA_CHECK(material.base_role == pack::MapRole::data);
+        OA_CHECK(material.normal_role == pack::MapRole::colour);
+        OA_CHECK(material.emissive_role == pack::MapRole::data);
+        OA_CHECK(material.team_colour_role == pack::MapRole::data);
+    }
+}
+
+/// The example pack is five pictures, one model and one shader.
+void test_the_example_pack() {
+    const std::string root = OA_GRAPHICS_PACK_EXAMPLES;
+    std::vector<uint8_t> bytes;
+    OA_CHECK(read_file(root + "/oagfx.yaml", bytes));
+    pack::Manifest manifest;
+    std::vector<pack::Problem> problems;
+    OA_CHECK(pack::read_manifest(bytes, manifest, problems));
+    for (const pack::Problem& problem : problems)
+        std::fprintf(stderr, "%s\n", pack::describe(problem).c_str());
+    OA_CHECK(manifest.id == "example-units");
+    OA_CHECK(manifest.priority == 10);
+    OA_CHECK(manifest.game == pack::Game::totala);
+    OA_CHECK(manifest.requires_engine.empty());
+    OA_CHECK(manifest.assets.size() == 6);
+    OA_CHECK(manifest.materials.size() == 5);
+    OA_CHECK(manifest.shader == "shaders/surface.glsl");
+    int textures = 0;
+    int models = 0;
+    for (const pack::Asset& asset : manifest.assets) {
+        if (asset.role == pack::AssetRole::texture)
+            ++textures;
+        if (asset.role == pack::AssetRole::model)
+            ++models;
+        std::vector<uint8_t> file;
+        OA_CHECK(read_file(root + "/" + asset.file, file));
+        if (asset.role == pack::AssetRole::texture)
+            OA_CHECK(file.size() == 16);
+    }
+    OA_CHECK(textures == 5);
+    OA_CHECK(models == 1);
+    if (!manifest.materials.empty()) {
+        OA_CHECK(manifest.materials[0].blend == pack::Blend::cutout);
+        OA_CHECK(manifest.materials[0].roughness_factor == 0.6);
+        OA_CHECK(manifest.materials[0].team_count == 16);
+        OA_CHECK(manifest.materials[0].frames == 1);
+    }
+    std::vector<uint8_t> shader;
+    OA_CHECK(read_file(root + "/shaders/surface.glsl", shader));
+    OA_CHECK(!shader.empty());
+}
+
+} // namespace
+
+int main() {
+    test_archive_names();
+    test_a_backslash_is_not_stored_form();
+    test_an_unknown_key_is_refused();
+    test_every_field();
+    test_the_example_pack();
+    return oa::test::check_exit_status();
+}

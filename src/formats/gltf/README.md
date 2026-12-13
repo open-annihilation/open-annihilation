@@ -31,26 +31,39 @@ The JSON the reader accepts:
 - Meshes are triangle lists (`mode` 4, or omitted). `POSITION` is a
   `FLOAT` `VEC3`. Indices, when present, are `UNSIGNED_BYTE`,
   `UNSIGNED_SHORT` or `UNSIGNED_INT` scalars, and each index names a
-  vertex of that primitive.
+  vertex of that primitive. A primitive that names morph targets
+  (`targets`) is refused.
 - A node may name children, one mesh, and either a translation, rotation
   and scale, or a column-major matrix. The matrix excludes the other
-  three, and its last row is `0, 0, 0, 1`. A node with two parents, a node
-  that is its own ancestor, a scene root that is also a child, and a scene
-  that lists a node twice are refused.
+  three, and its last row is `0, 0, 0, 1`. A node that names a skin is
+  refused. A node with two parents, a node that is its own ancestor, a
+  scene root that is also a child, and a scene that lists a node twice
+  are refused.
 - The scene is the `scene` index, or the first scene when the index is
   omitted. With no scenes, the roots are the nodes that no node names as a
   child. Only those roots, and the nodes reached from them through
   `children`, are the model that is drawn.
+- `animations`, `cameras`, `materials`, `textures` and `images` are
+  ignored. An image URI is never followed. Positions are copied. Normals,
+  texture coordinates, tangents and materials are not, so a replacement
+  cannot yet be textured or lit.
 
 Positions, translations, rotations and scales are signed 16.16 fixed
 point: `unit` (65536) is one file unit. A value that is not finite, or
-that does not fit, is refused. Decimal text and binary32 bits of the same
-dyadic (1, 1/2, 1/4, 1/8, 3/8) agree.
+that does not fit, is refused. A JSON number is rounded to the nearest
+step, ties to even, however many digits it was written with. Decimal text
+and binary32 bits of the same dyadic (1, 1/2, 1/4, 1/8, 3/8) agree.
 
-Counts are refused before a buffer is sized for them. The limits are
-`max_json_bytes`, `max_nodes`, `max_meshes`, `max_primitives`,
-`max_accessors`, `max_buffer_views`, `max_children`, `max_name_bytes`,
-`max_vertices`, `max_vertices_total`, `max_indices_total` and
-`max_accessor_count`.
+Counts are refused before a buffer is sized for them. A JSON chunk longer
+than `max_json_bytes` (4 MiB), or one with more than `max_json_values`
+(262144) values, is refused before it is parsed. The value bound is the
+memory bound. A dense tree peaks at about 160 bytes a value, so a chunk
+at that bound peaks near 40 MB, which is the most memory one file can
+make the reader use. The JSON reader only limits how deep a text may
+nest; it does not limit how many values it builds, so the bound is
+applied here. The other limits are `max_nodes`, `max_meshes`,
+`max_primitives`, `max_accessors`, `max_buffer_views`, `max_children`,
+`max_name_bytes`, `max_vertices`, `max_vertices_total`, `max_indices_total`
+and `max_accessor_count`.
 
 An empty `indices` list means the positions are already in triangle order.

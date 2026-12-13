@@ -329,6 +329,7 @@ struct PendingFeature {
 /// @param map the map
 /// @param id the pack id
 /// @param layout the data layout
+/// @param versions the terrain versions the pack's game accepts
 /// @param defined the map's own sections
 /// @param[in,out] failures receives Complete failures
 void check_complete(
@@ -338,6 +339,7 @@ void check_complete(
     const map_pack::MapEntry& map,
     std::string_view id,
     const defs::DataLayout& layout,
+    TerrainVersions versions,
     const MapDefinitions& defined,
     std::vector<Failure>& failures
 ) {
@@ -356,9 +358,17 @@ void check_complete(
     std::string error;
     const std::span<const uint8_t> ota_span(ota_bytes->data(), ota_bytes->size());
     const std::span<const uint8_t> tnt_span(tnt_bytes->data(), tnt_bytes->size());
-    if (!uses_of(ota_span, tnt_span, layout, uses, &error)) {
+    const auto crt_path = "maps/" + map.stem + ".crt";
+    std::optional<std::vector<uint8_t>> crt_bytes;
+    if (versions == TerrainVersions::kingdoms)
+        crt_bytes = files.read(crt_path);
+    const std::span<const uint8_t> crt_span(
+        crt_bytes ? crt_bytes->data() : nullptr, crt_bytes ? crt_bytes->size() : 0
+    );
+    if (!uses_of(ota_span, tnt_span, crt_span, layout, uses, &error, versions)) {
         constexpr std::string_view ota_tag = "OTA: ";
         constexpr std::string_view tnt_tag = "TNT: ";
+        constexpr std::string_view crt_tag = "CRT: ";
         std::string subject = ota_path;
         std::string detail = error;
         if (error.starts_with(ota_tag))
@@ -366,6 +376,9 @@ void check_complete(
         else if (error.starts_with(tnt_tag)) {
             subject = tnt_path;
             detail = error.substr(tnt_tag.size());
+        } else if (error.starts_with(crt_tag)) {
+            subject = crt_path;
+            detail = error.substr(crt_tag.size());
         }
         if (detail.empty())
             detail = "the map could not be read";
@@ -447,6 +460,27 @@ void check_complete(
         failures.push_back(
             {Rule::complete, unit, "is placed in " + where + " and is not in the game"}
         );
+    }
+
+    for (const auto& path : uses.terrain) {
+        if (path.empty() || listed.contains(fold_path(path)))
+            continue;
+        bool provided = false;
+        try {
+            provided = store.provided_above_pack_layer(path);
+        } catch (const std::exception& caught) {
+            failures.push_back(
+                {Rule::complete, path, std::string("could not be read: ") + caught.what()}
+            );
+            continue;
+        }
+        if (!provided) {
+            failures.push_back(
+                {Rule::complete,
+                 path,
+                 "is a terrain picture the map uses and is not in the map or the game"}
+            );
+        }
     }
 }
 
@@ -553,14 +587,15 @@ Fit check_map(
     const MapFiles& files,
     const map_pack::MapEntry& map,
     std::string_view id,
-    const defs::DataLayout& layout
+    const defs::DataLayout& layout,
+    TerrainVersions versions
 ) {
     try {
         std::vector<Failure> failures;
         check_isolated(store, map, id, files, failures);
         check_adds_only(store, files, failures);
         const auto defined = read_map_features(game, files, failures);
-        check_complete(store, game, files, map, id, layout, defined, failures);
+        check_complete(store, game, files, map, id, layout, versions, defined, failures);
         sort_unique(failures);
         return Fit{std::move(failures)};
     } catch (const std::exception& error) {

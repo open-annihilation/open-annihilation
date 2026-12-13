@@ -3,6 +3,7 @@
 
 #include "oa/present/polygon.hpp"
 
+#include "oa/base/game_math.hpp"
 #include "oa/present/display.hpp"
 #include "oa/present/raster.hpp"
 #include "oa/present/surface.hpp"
@@ -15,17 +16,6 @@ namespace oa::present {
 
 namespace {
 
-// Signed 1.13 sine samples, 512 per turn, shared with the movement code.
-constexpr int16_t sine_samples[512] = {
-#include "oa/base/game_math/trig_table.inc"
-};
-constexpr uint32_t sine_index_bias = 0x20;
-constexpr unsigned sine_index_shift = 7;
-constexpr uint32_t sine_index_mask = 511;
-constexpr uint16_t quarter_turn = 0x4000;
-constexpr int64_t sine_rounding = 0x1000;
-constexpr unsigned sine_fraction_bits = 13;
-
 // Initial extremes of the vertex bounding pass.
 constexpr int32_t bound_low = 999999;
 constexpr int32_t bound_high = -999999;
@@ -35,18 +25,13 @@ constexpr unsigned fixed_shift = 16;
 constexpr int32_t edge_round_up = 0xFFFF;
 constexpr int32_t shade_row_bytes = 256;
 
-// magnitude * sin(angle): the table sample times the magnitude, plus 0x1000,
-// shifted right by 13 bits; the low 32 bits are kept.
+// Table sine and cosine of a heading, scaled by a magnitude.
 int32_t scaled_sine(uint16_t angle, int32_t magnitude) noexcept {
-    const int32_t sample =
-        sine_samples[((angle + sine_index_bias) >> sine_index_shift) & sine_index_mask];
-    const int64_t scaled = static_cast<int64_t>(sample) * magnitude + sine_rounding;
-    return static_cast<int32_t>(static_cast<uint32_t>(scaled >> sine_fraction_bits));
+    return oa::base::game_math::sine_scaled(angle, magnitude);
 }
 
-// Cosine form.
 int32_t scaled_cosine(uint16_t angle, int32_t magnitude) noexcept {
-    return scaled_sine(static_cast<uint16_t>(angle + quarter_turn), magnitude);
+    return oa::base::game_math::cosine_scaled(angle, magnitude);
 }
 
 int32_t wrap_add(int32_t a, int32_t b) noexcept {

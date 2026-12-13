@@ -7,6 +7,7 @@
 
 #include "oa/audio/music_decoder.hpp"
 #include "oa/audio/resampler.hpp"
+#include "oa/base/sha256.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -391,6 +392,36 @@ void damaged_files() {
     const std::vector<uint8_t> frame{0, 0, 0, 0};
     write_wave(directory / "adpcm.wav", 2, 44100, 2, 4, frame);
     CHECK(!decoder.open(directory / "adpcm.wav", error));
+    CHECK(error.find("0x0002") != std::string::npos);
+
+    // One mono IMA ADPCM block: predictor 0, then nibbles 1 and 0.
+    // Step 7, nibble 1 adds 1, nibble 0 adds 0.
+    std::vector<uint8_t> ima{'R', 'I', 'F', 'F'};
+    const std::vector<uint8_t> block{0x00, 0x00, 0x00, 0x00, 0x01};
+    put_le(ima, static_cast<uint32_t>(4 + 8 + 20 + 8 + block.size()), 4);
+    ima.insert(ima.end(), {'W', 'A', 'V', 'E', 'f', 'm', 't', ' '});
+    put_le(ima, 20, 4);
+    put_le(ima, wave_format_ima_adpcm, 2);
+    put_le(ima, 1, 2);
+    put_le(ima, 44100, 4);
+    put_le(ima, 44100 / 2, 4);
+    put_le(ima, 5, 2); // block align
+    put_le(ima, 4, 2);
+    put_le(ima, 2, 2);
+    put_le(ima, 3, 2); // samples per block, header plus two nibbles
+    ima.insert(ima.end(), {'d', 'a', 't', 'a'});
+    put_le(ima, static_cast<uint32_t>(block.size()), 4);
+    ima.insert(ima.end(), block.begin(), block.end());
+    std::ofstream(directory / "ima.wav", std::ios::binary)
+        .write(reinterpret_cast<const char*>(ima.data()), static_cast<std::streamsize>(ima.size()));
+    int16_t decoded[3]{};
+    CHECK(decode_ima_adpcm_block(block, 1, 3, decoded) == 3);
+    CHECK(decoded[0] == 0 && decoded[1] == 1 && decoded[2] == 1);
+    CHECK(decoder.open(directory / "ima.wav", error));
+    CHECK(decoder.source_rate() == 44100 && decoder.source_channels() == 1);
+    samples.clear();
+    CHECK(decoder.decode(samples));
+    CHECK(samples.size() >= 2);
     write_wave(directory / "nine.wav", 1, 44100, 9, 16, std::vector<uint8_t>(18));
     CHECK(!decoder.open(directory / "nine.wav", error));
     write_wave(directory / "slow.wav", 1, resampler_min_rate - 1, 1, 16, frame);
@@ -432,9 +463,163 @@ void installed_music(const std::filesystem::path& game_dir) {
     CHECK(files > 0);
 }
 
+// First ten seconds of each installed music track, as interleaved 16-bit
+// samples at the file's own rate. These are the Microsoft IMA ADPCM bytes.
+constexpr const char* track_ten_seconds_sha256[] = {
+    "fd3562e63249cea25992c0a18def05a6d5c59fca336683591b372abcd8b2ef15",
+    "960c478c6e24c0ce48a76c895e5ce67fda24559231155cd13384b7e0a6a41800",
+    "1f48e89ccb8887f466c9d668e2f5a2d17c03e22a670b7132bad6e81c9bdcd42a",
+    "d65e203c5caaf1f867e1ef4b4c4cbee89eb4c503b465eb5b77f1450b2101e10d",
+    "f7ec15783769c628c8a7c524966b61fb654b0dc945bdc0a7d52bc8ee52d77652",
+    "40c0b23c06766dca924e8c29201e9abd5d2673c6502b9d52b115290a372b28d9",
+    "0762a3bfade2d871d1145f923badfe31af079077fdf080cd730afe04a14de99a",
+    "2f839ecfb265a403e3169f34de4aca7e36ac716ca47d5a7fb41ad676d7651191",
+    "0085d79b7f7f34e907e18c265e47425f78a0793b9b3271499faef88cc357118c",
+    "366ddd75b3a734d12b051fe74e956d659cb43ebd10f40c5887c15ea5c183f061",
+    "0e9ac2981cfce48b97d0cbc421e05c21093dd2326ae14d619d1134d5554f839d",
+    "a4f40d03a760ec3cf91bc2357ea4d62fbf564dfcd4318cc0d8a8eee339bde35b",
+    "76bc5749775731e8cf44f3418f650f333c066ff8b278cf6b50866ac5a2f7f59c",
+    "55894e643285321641b55a08a03131030f83caab397524de974a88601ee6ed20",
+    "d8f945f3ce56ffb37e272198b40e0b4410eeaaf1d67469968325d449ac188a45",
+    "65af10aec64b78d332deb37e85ae606b4321f929a57e86574d5d2bd471d2d3c0",
+    "6a55b2d1df8f4c3a04fdf6650fc6dd658bda6c63068e10389337bf27a992871c",
+    "f7a045433b465ed1c0d46c9e18e171f10e8bace8fba40a780850b8436b36e98e",
+    "f3eca72b1ed3d2f4c837642f7308722d3d0b436014b5e8568d437a4f2bcd30a3",
+    "f87edae4eb7818e563e477d56acbb9386f4d626313c370c7b4ccf0c13ba9fcbe",
+};
+
+std::string lower_name(std::filesystem::path path) {
+    std::string name = path.filename().string();
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return name;
+}
+
+// Every music track of the Kingdoms installation: the whole file plays, and
+// the first ten seconds match the pinned decode.
+void kingdoms_music(const std::filesystem::path& game_dir) {
+    std::filesystem::path music;
+    std::error_code failure;
+    for (std::filesystem::directory_iterator it(game_dir, failure), end; !failure && it != end;
+         it.increment(failure)) {
+        if (lower_name(it->path()) == "music" && it->is_directory(failure))
+            music = it->path();
+    }
+    if (music.empty())
+        oa::test::skip_test("Kingdoms music", "the install has no music folder");
+    int files = 0;
+    bool seen[20]{};
+    for (const auto& entry : std::filesystem::directory_iterator(music)) {
+        if (!entry.is_regular_file())
+            continue;
+        const std::string name = lower_name(entry.path());
+        if (name.size() < 9 || name.rfind(".wav") != name.size() - 4)
+            continue;
+        const int track = std::atoi(name.c_str() + 5);
+        CHECK(track >= 1 && track <= 20);
+        CHECK(!seen[track - 1]);
+        seen[track - 1] = true;
+
+        const auto bytes = [&] {
+            std::ifstream in(entry.path(), std::ios::binary);
+            return std::vector<uint8_t>(
+                (std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()
+            );
+        }();
+        std::size_t offset = 12;
+        const uint8_t* format = nullptr;
+        std::size_t format_size = 0;
+        std::size_t data_at = 0;
+        uint32_t data_size = 0;
+        while (offset + 8 <= bytes.size()) {
+            const uint32_t chunk = static_cast<uint32_t>(
+                bytes[offset + 4] | (bytes[offset + 5] << 8) | (bytes[offset + 6] << 16) |
+                (bytes[offset + 7] << 24)
+            );
+            if (std::memcmp(bytes.data() + offset, "fmt ", 4) == 0) {
+                format = bytes.data() + offset + 8;
+                format_size = chunk;
+            }
+            if (std::memcmp(bytes.data() + offset, "data", 4) == 0) {
+                data_at = offset + 8;
+                data_size = chunk;
+                break;
+            }
+            offset += 8 + chunk + (chunk & 1U);
+        }
+        CHECK(format != nullptr && format_size >= 20 && data_size > 0);
+        const uint16_t tag = static_cast<uint16_t>(format[0] | (format[1] << 8));
+        const uint16_t channels = static_cast<uint16_t>(format[2] | (format[3] << 8));
+        const uint32_t rate = static_cast<uint32_t>(
+            format[4] | (format[5] << 8) | (format[6] << 16) | (format[7] << 24)
+        );
+        const uint16_t align = static_cast<uint16_t>(format[12] | (format[13] << 8));
+        const uint16_t per_block = static_cast<uint16_t>(format[18] | (format[19] << 8));
+        CHECK(tag == wave_format_ima_adpcm);
+        CHECK(channels == 2 && rate == 22050 && align > 0);
+        const uint32_t want = rate * 10 * channels;
+        std::vector<int16_t> samples(want);
+        std::vector<int16_t> block_samples(static_cast<std::size_t>(per_block) * channels);
+        uint32_t filled = 0;
+        uint32_t cursor = 0;
+        while (filled < want && cursor + align <= data_size &&
+               data_at + cursor + align <= bytes.size()) {
+            const auto got = decode_ima_adpcm_block(
+                std::span<const uint8_t>(bytes.data() + data_at + cursor, align),
+                channels,
+                per_block,
+                block_samples
+            );
+            CHECK(got > 0);
+            const uint32_t copy = std::min(got * channels, want - filled);
+            std::copy_n(block_samples.begin(), copy, samples.begin() + filled);
+            filled += copy;
+            cursor += align;
+        }
+        CHECK(filled >= want);
+        const auto digest = oa::base::sha256::digest_of(std::span<const uint8_t>(
+            reinterpret_cast<const uint8_t*>(samples.data()), want * sizeof(int16_t)
+        ));
+        const auto text = oa::base::sha256::to_hex(digest);
+        const std::string hex(text.begin(), text.end());
+        if (hex != track_ten_seconds_sha256[track - 1]) {
+            std::fprintf(stderr, "track %d digest %s\n", track, hex.c_str());
+            CHECK(hex == track_ten_seconds_sha256[track - 1]);
+        }
+
+        MusicDecoder decoder;
+        std::string error;
+        CHECK(decoder.open(entry.path(), error));
+        CHECK(decoder.codec() == MusicCodec::wave);
+        CHECK(decoder.source_rate() == 22050 && decoder.source_channels() == 2);
+        std::vector<float> block;
+        uint64_t frames = 0;
+        while (decoder.decode(block)) {
+            frames += block.size() / 2;
+            block.clear();
+        }
+        const double seconds = static_cast<double>(frames) / music_output_rate;
+        std::printf("%s: %.2f s\n", name.c_str(), seconds);
+        CHECK(seconds > 10.0);
+        ++files;
+    }
+    CHECK(files == 20);
+    for (bool track : seen)
+        CHECK(track);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
+    bool kingdoms = false;
+    for (int i = 1; i < argc; ++i)
+        if (std::strcmp(argv[i], "--kingdoms") == 0)
+            kingdoms = true;
+    if (kingdoms) {
+        kingdoms_music(oa::test::require_kingdoms_game_directory("Kingdoms music"));
+        return 0;
+    }
     if (oa::test::game_data_requested(argc, argv)) {
         installed_music(oa::test::require_game_directory("the installed music"));
         return 0;

@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Kingdoms movies. Draws Bink f pictures as blue, green, red and a zero byte.
-add_library(oa-formats-bink src/picture.cpp)
+# Kingdoms movies. Draws Bink f pictures as blue, green, red and a zero byte,
+# and decodes each sound track to interleaved signed 16-bit samples.
+add_library(oa-formats-bink src/picture.cpp src/sound.cpp)
 add_library(oa::formats::bink ALIAS oa-formats-bink)
 target_include_directories(oa-formats-bink PUBLIC include)
 target_link_libraries(oa-formats-bink PRIVATE oa-options oa-base-bytes)

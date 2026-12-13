@@ -1,14 +1,22 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms on-screen text. The library is registered. The behaviour is not in it yet.
+// Kingdoms on-screen text. The kerning table and the 1-bit raster already
+// exist outside this library. No routine is declared here.
 #pragma once
+
+#include "oa/kingdoms/ui/text/fonts.hpp"
+#include "oa/kingdoms/ui/text/kerning.hpp"
+#include "oa/kingdoms/ui/text/screens.hpp"
+#include "oa/kingdoms/ui/text/startup.hpp"
+
+#include <string_view>
 
 namespace oa::kingdoms::ui::text {
 
-/// Reports that this library is linked into the program.
+/// Prints `not implemented:` and the routine name, then ends the program.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// @param name the routine that has no body yet
+[[noreturn]] void not_implemented(std::string_view name) noexcept;
 
 } // namespace oa::kingdoms::ui::text

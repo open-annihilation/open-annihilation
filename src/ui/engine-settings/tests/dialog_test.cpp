@@ -6770,15 +6770,15 @@ void manage_draws_in_the_game_font_inside_its_button(const settings::DialogFonts
 
     // A row's button is the secondary look: its raised face inside its
     // border, the caption in the text colour.
-    constexpr renderer::Rgb kFace{
+    const renderer::Rgb kFace{
         oa::ui::kit::colour::raised.r, oa::ui::kit::colour::raised.g, oa::ui::kit::colour::raised.b
     };
-    constexpr renderer::Rgb kEdge{
+    const renderer::Rgb kEdge{
         oa::ui::kit::colour::raised_border.r,
         oa::ui::kit::colour::raised_border.g,
         oa::ui::kit::colour::raised_border.b,
     };
-    constexpr renderer::Rgb kCaption{
+    const renderer::Rgb kCaption{
         oa::ui::kit::colour::text.r, oa::ui::kit::colour::text.g, oa::ui::kit::colour::text.b
     };
     for (const bool touch : {false, true}) {
@@ -6852,8 +6852,7 @@ void manage_draws_in_the_game_font_inside_its_button(const settings::DialogFonts
 }
 
 /// The player's own folder as a host gives it to the dialog.
-const std::string kUserFolder =
-    std::string("/home/player/") + std::string("Documents/Open Annihilation");
+const std::string kUserFolder = std::string("/home/player/Documents/Open Annihilation");
 
 /// Returns System with the player's own folder. The text row stands in for
 /// the switches, so Your files is the first row on every system.
@@ -7045,9 +7044,7 @@ settings::Notice moved_notice() {
     notice.title = "SAVED GAMES MOVED";
     notice.paragraphs = {
         {"3 saved games moved to:", false},
-        {std::string("/home/player/") + std::string("Documents/Open Annihilation") +
-             std::string("/Saves"),
-         true},
+        {std::string("/home/player/Documents/Open Annihilation/Saves"), true},
         {"Screenshots, films and mods now go in the same Open Annihilation folder.", false},
     };
     notice.open_caption = "OPEN FOLDER";
@@ -7076,10 +7073,7 @@ void the_notice_wraps_its_text_and_places_its_buttons() {
         if (part.font == settings::DialogFont::regular && part.control == settings::no_control &&
             !part.text.empty() && part.text != "SAVED GAMES MOVED")
             path += part.text;
-    CHECK(
-        path == std::string("/home/player/") + std::string("Documents/Open Annihilation") +
-                    std::string("/Saves")
-    );
+    CHECK(path == std::string("/home/player/Documents/Open Annihilation/Saves"));
     // A failure adds its amber line and the notice grows.
     notice.failure = "The file manager could not be opened.";
     CHECK(settings::notice_height(notice) > height);

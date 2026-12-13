@@ -29,8 +29,60 @@ constexpr std::size_t counted_bias = 1;
 
 constexpr std::size_t pointer_bytes = sizeof(uint32_t);
 constexpr std::size_t row_length_bytes = sizeof(uint16_t);
-/// Bytes a decoded pixel takes: its palette index and its coverage byte.
+/// Bytes a decoded palette index takes: the index and its coverage byte.
 constexpr std::size_t decoded_bytes_per_pixel = 2;
+/// Bytes a decoded 16-bit sample takes: the two sample bytes and coverage.
+constexpr std::size_t decoded_bytes_per_sample = 3;
+
+/// The sample layout `game` reads from `format_byte`.
+///
+/// Total Annihilation reads byte 0 as raw indices and every other byte as
+/// row commands. Kingdoms reads byte 0 as raw indices, byte 2 as alternating
+/// runs, and bytes 4 and 5 as 16-bit samples. Every other Kingdoms byte is
+/// row commands, which is how its 8-bit drawer draws a byte it does not
+/// treat on its own.
+[[nodiscard]] PixelFormat layout_of(uint8_t format_byte, Game game) noexcept {
+    if (game == Game::totala)
+        return format_byte == 0 ? PixelFormat::index8 : PixelFormat::index8_rows;
+    switch (format_byte) {
+    case 0:
+        return PixelFormat::index8;
+    case 2:
+        return PixelFormat::index8_runs;
+    case 4:
+        return PixelFormat::argb4444;
+    case 5:
+        return PixelFormat::argb1555;
+    default:
+        return PixelFormat::index8_rows;
+    }
+}
+
+[[nodiscard]] bool truecolour(PixelFormat format) noexcept {
+    return format == PixelFormat::argb4444 || format == PixelFormat::argb1555;
+}
+
+[[nodiscard]] bool compressed_indices(PixelFormat format) noexcept {
+    return format == PixelFormat::index8_rows || format == PixelFormat::index8_runs;
+}
+
+/// Sets the coverage of 16-bit samples: a sample is drawn when its alpha
+/// is nonzero.
+///
+/// @param samples `count` little-endian samples
+/// @param[out] coverage `count` bytes, 1 for a drawn sample
+/// @param count samples
+/// @param format argb4444 or argb1555
+void cover_truecolour(
+    const uint8_t* samples, uint8_t* coverage, std::size_t count, PixelFormat format
+) noexcept {
+    for (std::size_t index = 0; index < count; ++index) {
+        const auto sample = base::bytes::load_le16(samples + index * 2);
+        const bool drawn =
+            format == PixelFormat::argb1555 ? (sample & 0x8000U) != 0 : (sample >> 12U) != 0;
+        coverage[index] = drawn ? 1U : 0U;
+    }
+}
 
 [[nodiscard]] bool fits(std::size_t offset_value, std::size_t count, std::size_t size) noexcept {
     return offset_value <= size && count <= size - offset_value;
@@ -94,7 +146,7 @@ read_frame_info(std::span<const uint8_t> bytes, std::size_t at) noexcept {
     info.origin_x = cursor.i16();
     info.origin_y = cursor.i16();
     info.transparency_index = cursor.u8();
-    info.compressed = cursor.u8();
+    info.format = cursor.u8();
     info.layer_count = cursor.u8();
     info.special_render_flag = cursor.u8();
     info.reserved = cursor.u32();
@@ -120,8 +172,13 @@ void cover_raw_pixels(
 class Parser {
   public:
 
-    Parser(std::span<const uint8_t> bytes, PixelData pixels, uint16_t largest_side = UINT16_MAX)
-        : bytes_(bytes), pixels_(pixels), largest_side_(largest_side) {}
+    Parser(
+        std::span<const uint8_t> bytes,
+        PixelData pixels,
+        uint16_t largest_side = UINT16_MAX,
+        Game game = Game::totala
+    )
+        : bytes_(bytes), pixels_(pixels), largest_side_(largest_side), game_(game) {}
 
     /// Parses the whole file into an archive, or returns the first error.
     [[nodiscard]] ParseResult run() {
@@ -165,6 +222,7 @@ class Parser {
     std::span<const uint8_t> bytes_;
     PixelData pixels_ = PixelData::decoded;
     uint16_t largest_side_ = UINT16_MAX; // widest and tallest frame or layer accepted
+    Game game_ = Game::totala;
     std::optional<Error> error_;
     std::size_t total_frame_records_ = 0;
     std::size_t total_decoded_bytes_ = 0;
@@ -284,7 +342,9 @@ class Parser {
         output.origin_x = info.origin_x;
         output.origin_y = info.origin_y;
         output.transparency_index = info.transparency_index;
-        output.compressed = info.compressed != 0;
+        output.format_byte = info.format;
+        output.pixel_format = layout_of(info.format, game_);
+        output.compressed = compressed_indices(output.pixel_format);
         output.layer_count = info.layer_count;
         output.special_render_flag = info.special_render_flag;
         output.reserved = info.reserved;
@@ -322,51 +382,68 @@ class Parser {
             return true;
         }
 
-        // The frame's raw pixels, or every row's length and bytes, must be
-        // in the file before its buffers are made. Where they lie is kept,
-        // so that the frame can be read again on its own.
+        // The frame's samples, or every row's length and bytes, must be in
+        // the file before its buffers are made. Where they lie is kept, so
+        // that the frame can be read again on its own.
+        const bool wide = truecolour(output.pixel_format);
+        const bool runs = output.pixel_format == PixelFormat::index8_runs;
+        const auto stored_bytes = wide ? pixel_count * 2 : pixel_count;
         if (pixel_count != 0) {
-            std::size_t data_bytes = pixel_count;
-            if (!output.compressed) {
-                if (!fits(data_at, pixel_count, bytes_.size()))
-                    return set_error(ErrorCode::truncated, data_at, "truncated raw GAF pixels");
-            } else {
+            std::size_t data_bytes = stored_bytes;
+            if (output.compressed) {
                 std::size_t rows_end = 0;
-                if (!compressed_rows_present(data_at, output.height, rows_end))
+                const bool present =
+                    runs ? runs_rows_present(data_at, output.height, rows_end)
+                         : compressed_rows_present(data_at, output.height, rows_end);
+                if (!present)
                     return false;
                 data_bytes = rows_end - data_at;
+            } else if (!fits(data_at, stored_bytes, bytes_.size())) {
+                return set_error(ErrorCode::truncated, data_at, "truncated raw GAF pixels");
             }
             // Both lie within the input, which is at most limit::input_bytes.
             output.pixel_data_offset = static_cast<uint32_t>(data_at);
             output.pixel_data_bytes = static_cast<uint32_t>(data_bytes);
         }
 
-        // A checked frame keeps nothing: raw pixels need only lie in the
+        // A checked frame keeps nothing: raw samples need only lie in the
         // file, and compressed rows are checked without being written.
-        if (pixels_ == PixelData::checked)
-            return pixel_count == 0 || !output.compressed ||
-                   decode_compressed(data_at, output, nullptr, nullptr);
-        // Only kept pixels count towards the decoded total.
-        if (pixel_count >
-            (limit::total_decoded_bytes - total_decoded_bytes_) / decoded_bytes_per_pixel) {
+        if (pixels_ == PixelData::checked) {
+            if (pixel_count == 0 || !output.compressed)
+                return true;
+            return runs ? decode_runs(data_at, output, nullptr, nullptr)
+                        : decode_compressed(data_at, output, nullptr, nullptr);
+        }
+        // Only kept samples count towards the decoded total.
+        const auto kept_bytes = wide ? decoded_bytes_per_sample : decoded_bytes_per_pixel;
+        if (pixel_count > (limit::total_decoded_bytes - total_decoded_bytes_) / kept_bytes) {
             return set_error(
                 ErrorCode::pixel_limit, at, "GAF decoded buffers exceed portable limit"
             );
         }
-        total_decoded_bytes_ += pixel_count * decoded_bytes_per_pixel;
-        output.pixels.assign(pixel_count, output.transparency_index);
+        total_decoded_bytes_ += pixel_count * kept_bytes;
         output.coverage.assign(pixel_count, 0);
         if (pixel_count == 0)
             return true;
-        // Plain pointers keep the per-pixel loop free of calls in unoptimised builds.
-        uint8_t* const pixels = output.pixels.data();
-        uint8_t* const coverage = output.coverage.data();
-        if (!output.compressed) {
-            std::memcpy(pixels, bytes_.data() + data_at, pixel_count);
-            cover_raw_pixels(pixels, coverage, pixel_count, output.transparency_index);
+        if (output.compressed) {
+            output.pixels.assign(pixel_count, output.transparency_index);
+            return runs ? decode_runs(data_at, output, output.pixels.data(), output.coverage.data())
+                        : decode_compressed(
+                              data_at, output, output.pixels.data(), output.coverage.data()
+                          );
+        }
+        output.pixels.resize(stored_bytes);
+        std::memcpy(output.pixels.data(), bytes_.data() + data_at, stored_bytes);
+        if (wide) {
+            cover_truecolour(
+                output.pixels.data(), output.coverage.data(), pixel_count, output.pixel_format
+            );
             return true;
         }
-        return decode_compressed(data_at, output, pixels, coverage);
+        cover_raw_pixels(
+            output.pixels.data(), output.coverage.data(), pixel_count, output.transparency_index
+        );
+        return true;
     }
 
     /// Checks that `height` rows of row-compressed pixels, each a length
@@ -483,6 +560,127 @@ class Parser {
         return true;
     }
 
+    /// Checks that `height` rows of alternating runs lie in the file from `at`.
+    ///
+    /// A row's length is one byte when that byte is below 128, and two bytes
+    /// otherwise: the low 7 bits of the first and the whole second byte.
+    ///
+    /// @param at file offset of the first row's length
+    /// @param height count of rows
+    /// @param[out] end the file offset after the last row; set only when
+    ///     every row lies in the file
+    /// @return true when every row lies in the file; else the error is set
+    [[nodiscard]] bool runs_rows_present(std::size_t at, std::size_t height, std::size_t& end) {
+        std::size_t row_at = at;
+        for (std::size_t y = 0; y < height; ++y) {
+            std::size_t length = 0;
+            std::size_t header = 0;
+            if (!run_row_length(row_at, length, header))
+                return false;
+            row_at += header;
+            if (!fits(row_at, length, bytes_.size()))
+                return set_error(ErrorCode::truncated, row_at, "truncated GAF run row");
+            row_at += length;
+        }
+        end = row_at;
+        return true;
+    }
+
+    /// Reads one alternating-run row length at `at`.
+    ///
+    /// @param at file offset of the length
+    /// @param[out] length the row's payload bytes
+    /// @param[out] header 1 or 2, the bytes the length itself took
+    /// @return true when the length lies in the file; else the error is set
+    [[nodiscard]] bool run_row_length(std::size_t at, std::size_t& length, std::size_t& header) {
+        if (!fits(at, 1, bytes_.size()))
+            return set_error(ErrorCode::truncated, at, "truncated GAF run row length");
+        const auto first = bytes_[at];
+        if ((first & 0x80U) == 0) {
+            length = first;
+            header = 1;
+            return true;
+        }
+        if (!fits(at, 2, bytes_.size()))
+            return set_error(ErrorCode::truncated, at, "truncated GAF run row length");
+        length = (static_cast<std::size_t>(first & 0x7fU) << 8U) | bytes_[at + 1];
+        header = 2;
+        return true;
+    }
+
+    /// Decodes the alternating-run pixels at `at` of `output` into `pixels`
+    /// and `coverage`.
+    ///
+    /// A row whose length is zero is transparent. Otherwise the first byte is
+    /// a count and is used only when another byte of the row follows it.
+    /// Counts then alternate, beginning with a transparent skip. A literal
+    /// count is followed by that many indices, of which only the ones that
+    /// fit on the row are written. A count that lands on or past the row's
+    /// last pixel ends the row. Indices a row never writes stay the
+    /// transparency index, with no coverage.
+    ///
+    /// @param at input offset of the first row's length
+    /// @param output the frame's size
+    /// @param[out] pixels width * height palette indices, filled beforehand
+    ///     with the transparency index; null to check the rows and write nothing
+    /// @param[out] coverage width * height bytes, zero beforehand; null
+    ///     when `pixels` is
+    /// @return true when every row decoded; else error() holds why
+    [[nodiscard]] bool
+    decode_runs(std::size_t at, const Frame& output, uint8_t* pixels, uint8_t* coverage) {
+        std::size_t row_at = at;
+        const auto width = static_cast<std::size_t>(output.width);
+        const uint8_t* const input = bytes_.data();
+        for (std::size_t y = 0; y < output.height; ++y) {
+            std::size_t encoded = 0;
+            std::size_t header = 0;
+            if (!run_row_length(row_at, encoded, header))
+                return false;
+            row_at += header;
+            if (!fits(row_at, encoded, bytes_.size()))
+                return set_error(ErrorCode::truncated, row_at, "truncated GAF run row");
+            const auto row_end = row_at + encoded;
+            if (encoded != 0) {
+                std::size_t cursor = 1;
+                std::size_t count = input[row_at];
+                bool transparent = true;
+                std::size_t x = 0;
+                while (cursor < encoded && x < width) {
+                    if (transparent) {
+                        if (count >= width - x)
+                            break;
+                        x += count;
+                        count = input[row_at + cursor];
+                        ++cursor;
+                        transparent = false;
+                        continue;
+                    }
+                    const auto fitted = std::min(count, width - x);
+                    if (fitted > encoded - cursor) {
+                        return set_error(
+                            ErrorCode::malformed_compression,
+                            row_at + cursor,
+                            "literal GAF run lacks its indices"
+                        );
+                    }
+                    if (pixels != nullptr && fitted != 0) {
+                        std::memcpy(pixels + y * width + x, input + row_at + cursor, fitted);
+                        std::memset(coverage + y * width + x, 1, fitted);
+                    }
+                    cursor += fitted;
+                    x += fitted;
+                    if (x >= width || cursor >= encoded)
+                        break;
+                    count = input[row_at + cursor];
+                    ++cursor;
+                    transparent = true;
+                }
+            }
+            row_at = row_end;
+        }
+        return true;
+    }
+
     /// Returns the first error, once a step has failed.
     [[nodiscard]] const std::optional<Error>& error() const noexcept { return error_; }
 };
@@ -508,7 +706,9 @@ struct RangedPixels {
     const auto pixel_count = static_cast<std::size_t>(source.width) * source.height;
     const auto data_at = static_cast<std::size_t>(source.pixel_data_offset);
     const auto data_bytes = static_cast<std::size_t>(source.pixel_data_bytes);
-    if (data_bytes > limit::input_bytes || (!source.compressed && data_bytes != pixel_count)) {
+    const bool wide = truecolour(source.pixel_format);
+    const auto stored_bytes = wide ? pixel_count * 2 : pixel_count;
+    if (data_bytes > limit::input_bytes || (!source.compressed && data_bytes != stored_bytes)) {
         error = {ErrorCode::truncated, data_at, "GAF frame pixel data does not fit its size"};
         return false;
     }
@@ -517,16 +717,23 @@ struct RangedPixels {
                ranged.reader->read(ranged.reader->context, at, output);
     };
     if (!source.compressed) {
-        // A raw frame's pixel data is its pixels.
-        ranged.pixels.resize(pixel_count);
+        // A raw frame's pixel data is its pixels: one byte, or two for a
+        // 16-bit sample.
+        ranged.pixels.resize(stored_bytes);
         ranged.coverage.resize(pixel_count);
         if (!read_range(source.pixel_data_offset, ranged.pixels)) {
             error = {ErrorCode::unreadable, data_at, "GAF frame pixels could not be read"};
             return false;
         }
-        cover_raw_pixels(
-            ranged.pixels.data(), ranged.coverage.data(), pixel_count, source.transparency_index
-        );
+        if (wide) {
+            cover_truecolour(
+                ranged.pixels.data(), ranged.coverage.data(), pixel_count, source.pixel_format
+            );
+        } else {
+            cover_raw_pixels(
+                ranged.pixels.data(), ranged.coverage.data(), pixel_count, source.transparency_index
+            );
+        }
         return true;
     }
     ranged.bytes.resize(data_bytes);
@@ -537,7 +744,11 @@ struct RangedPixels {
     ranged.pixels.assign(pixel_count, source.transparency_index);
     ranged.coverage.assign(pixel_count, 0);
     Parser rows(ranged.bytes, PixelData::decoded);
-    if (!rows.decode_compressed(0, source, ranged.pixels.data(), ranged.coverage.data())) {
+    const bool decoded =
+        source.pixel_format == PixelFormat::index8_runs
+            ? rows.decode_runs(0, source, ranged.pixels.data(), ranged.coverage.data())
+            : rows.decode_compressed(0, source, ranged.pixels.data(), ranged.coverage.data());
+    if (!decoded) {
         error = *rows.error();
         error.offset += data_at;
         return false;
@@ -663,6 +874,14 @@ void include_rect(
     }
     if (source.layer_count != source.layers.size()) {
         error = {ErrorCode::frame_limit, 0, "GAF model layer count does not match layers"};
+        return false;
+    }
+    if (source.layers.empty() && truecolour(source.pixel_format)) {
+        error = {
+            ErrorCode::truecolour,
+            0,
+            "16-bit frame is stored as samples and is not drawn as palette indices"
+        };
         return false;
     }
     if (!source.layers.empty()) {
@@ -807,12 +1026,13 @@ void include_rect(
 
 } // namespace
 
-ParseResult parse(std::span<const uint8_t> bytes, PixelData pixels, uint16_t largest_side) {
-    return Parser(bytes, pixels, largest_side).run();
+ParseResult
+parse(std::span<const uint8_t> bytes, PixelData pixels, uint16_t largest_side, Game game) {
+    return Parser(bytes, pixels, largest_side, game).run();
 }
 
-SequenceResult parse_sequence(std::span<const uint8_t> bytes, std::size_t index) {
-    return Parser(bytes, PixelData::decoded).run_one(index);
+SequenceResult parse_sequence(std::span<const uint8_t> bytes, std::size_t index, Game game) {
+    return Parser(bytes, PixelData::decoded, UINT16_MAX, game).run_one(index);
 }
 
 const Frame* frame_at(const Sequence* sequence, int32_t index) noexcept {
@@ -835,8 +1055,11 @@ RenderResult render_ranged(const Frame& frame, const ReadHooks& reader) {
 }
 
 uint64_t decoded_bytes(const Frame& frame) noexcept {
-    if (frame.layers.empty())
-        return uint64_t{frame.width} * uint64_t{frame.height} * decoded_bytes_per_pixel;
+    if (frame.layers.empty()) {
+        const auto kept =
+            truecolour(frame.pixel_format) ? decoded_bytes_per_sample : decoded_bytes_per_pixel;
+        return uint64_t{frame.width} * uint64_t{frame.height} * kept;
+    }
     uint64_t total = 0;
     for (const auto& layer : frame.layers)
         total += decoded_bytes(layer);
@@ -849,6 +1072,23 @@ uint64_t decoded_bytes(const Archive& archive) noexcept {
         for (const auto& frame : sequence.frames)
             total += decoded_bytes(frame);
     return total;
+}
+
+namespace {
+
+void stamp_palette(Frame& frame, uint32_t handle) noexcept {
+    frame.palette_handle = handle;
+    for (auto& layer : frame.layers)
+        stamp_palette(layer, handle);
+}
+
+} // namespace
+
+void bind_palette(Archive& archive, uint32_t handle) noexcept {
+    archive.palette_handle = handle;
+    for (auto& sequence : archive.sequences)
+        for (auto& frame : sequence.frames)
+            stamp_palette(frame, handle);
 }
 
 } // namespace oa::formats::gaf

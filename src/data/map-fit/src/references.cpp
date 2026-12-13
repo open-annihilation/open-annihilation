@@ -6,9 +6,14 @@
 
 #include "oa/data/map_fit/map_fit.hpp"
 
+#include "oa/formats/crt.hpp"
+#include "oa/formats/ota.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/formats/tnt.hpp"
 
+#include <cstdint>
+#include <cstdio>
+#include <set>
 #include <string>
 #include <string_view>
 
@@ -154,12 +159,38 @@ SectionReferences references_of(const formats::tdf::Block& section) {
     return references;
 }
 
+/// The first little-endian word, or zero when the file is shorter than one.
+///
+/// @param bytes the file
+/// @return the word
+uint32_t first_word(std::span<const uint8_t> bytes) {
+    if (bytes.size() < sizeof(uint32_t))
+        return 0;
+    return static_cast<uint32_t>(bytes[0]) | (static_cast<uint32_t>(bytes[1]) << 8U) |
+           (static_cast<uint32_t>(bytes[2]) << 16U) | (static_cast<uint32_t>(bytes[3]) << 24U);
+}
+
+/// Appends one terrain picture the first time its id is seen.
+///
+/// @param id the texture id
+/// @param[in,out] seen ids already named
+/// @param[in,out] uses receives the path
+void append_terrain(uint32_t id, std::set<uint32_t>& seen, MapUses& uses) {
+    if (!seen.insert(id).second)
+        return;
+    char path[32];
+    std::snprintf(path, sizeof path, "terrain/%08x.jpg", id);
+    uses.terrain.emplace_back(path);
+}
+
 bool uses_of(
     std::span<const uint8_t> ota,
     std::span<const uint8_t> tnt,
+    std::span<const uint8_t> crt,
     const defs::DataLayout& layout,
     MapUses& uses,
-    std::string* error
+    std::string* error,
+    TerrainVersions versions
 ) {
     formats::tdf::OwnedDocument document;
     formats::tdf::ParseError parse_error{};
@@ -169,7 +200,9 @@ bool uses_of(
     if (!document.parse(ota_text, &parse_error))
         return fail(error, "OTA: " + formats::tdf::describe(parse_error));
 
-    const auto parsed = formats::tnt::parse(tnt);
+    const bool kingdoms = versions == TerrainVersions::kingdoms;
+    const auto parsed = kingdoms ? formats::tnt::parse(tnt, formats::tnt::Accepted::kingdoms)
+                                 : formats::tnt::parse(tnt);
     if (!parsed.ok()) {
         std::string message = "the map could not be read";
         if (parsed.error && !parsed.error->message.empty())
@@ -200,13 +233,72 @@ bool uses_of(
         );
     }
 
+    // Map Data, the scenario flag and terrain pictures belong to a Kingdoms
+    // map. A Total Annihilation OTA is the schemas above and nothing else.
+    if (kingdoms) {
+        const auto described = formats::ota::parse(ota_text);
+        if (!described.ok()) {
+            std::string message = "the map could not be read";
+            if (described.error && !described.error->message.empty())
+                message = described.error->message;
+            return fail(error, "OTA: " + message);
+        }
+        if (described.metadata) {
+            if (described.metadata->kingdoms_map) {
+                for (const auto& unit : described.metadata->kingdoms_map->units) {
+                    if (unit.unit_name.empty())
+                        continue;
+                    found.units.push_back(unit.unit_name);
+                    found.units_from.emplace_back("the map's units");
+                }
+            }
+            const std::string& flag = described.metadata->has_scenario;
+            found.scenario = !flag.empty() && flag != "0";
+        }
+        if (parsed.map->kingdoms) {
+            std::set<uint32_t> seen;
+            for (const uint32_t id : parsed.map->kingdoms->texture_names)
+                append_terrain(id, seen, found);
+        }
+        if (!crt.empty()) {
+            const auto scenario = formats::crt::parse(crt);
+            if (!scenario.ok()) {
+                std::string message = "the scenario could not be read";
+                if (scenario.error && !scenario.error->message.empty())
+                    message = scenario.error->message;
+                return fail(error, "CRT: " + message);
+            }
+            for (const auto& unit : scenario.scenario->units) {
+                if (unit.type_name.empty())
+                    continue;
+                found.units.push_back(unit.type_name);
+                found.units_from.emplace_back("the scenario");
+            }
+        } else if (found.scenario) {
+            return fail(error, "CRT: the scenario file is missing");
+        }
+    }
+
     uses.features.insert(uses.features.end(), found.features.begin(), found.features.end());
     uses.features_from.insert(
         uses.features_from.end(), found.features_from.begin(), found.features_from.end()
     );
     uses.units.insert(uses.units.end(), found.units.begin(), found.units.end());
     uses.units_from.insert(uses.units_from.end(), found.units_from.begin(), found.units_from.end());
+    uses.terrain.insert(uses.terrain.end(), found.terrain.begin(), found.terrain.end());
+    uses.scenario = uses.scenario || found.scenario;
     return true;
+}
+
+bool uses_of(
+    std::span<const uint8_t> ota,
+    std::span<const uint8_t> tnt,
+    const defs::DataLayout& layout,
+    MapUses& uses,
+    std::string* error,
+    TerrainVersions versions
+) {
+    return uses_of(ota, tnt, {}, layout, uses, error, versions);
 }
 
 } // namespace oa::data::map_fit

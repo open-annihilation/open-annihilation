@@ -15,8 +15,8 @@
 #include "match_models.hpp"
 #include "plan_work_counts.hpp"
 #include "root_prefix_counts.hpp"
-#include "oa/app/frame_coordinates.hpp"
-#include "oa/app/frame_pacing.hpp"
+#include "oa/app/shell/frame_coordinates.hpp"
+#include "oa/app/shell/frame_pacing.hpp"
 
 #include "oa/core/unit.h"
 #include "oa/base/sha256.hpp"

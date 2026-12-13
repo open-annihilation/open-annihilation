@@ -10,15 +10,9 @@
 
 namespace oa::sim::unit_movement {
 namespace {
-constexpr std::array<int16_t, 512> sine_table = {
-#include "oa/base/game_math/trig_table.inc"
-};
 constexpr std::array<int8_t, 11> slope_speed_percent{25, 55, 70, 85, 100, 100, 75, 50, 25, 20, 15};
-constexpr int fraction_bits = 16, trig_fraction_bits = 13, slope_shift = 11,
-              maximum_slope_bucket = 5;
-constexpr uint32_t trig_index_bias = 0x20, quarter_turn = 0x4000;
-constexpr unsigned trig_index_shift = 7, trig_index_mask = 511;
-constexpr int64_t trig_rounding_bias = 0x1000, fixed_one = 65536;
+constexpr int fraction_bits = 16, slope_shift = 11, maximum_slope_bucket = 5;
+constexpr int64_t fixed_one = 65536;
 constexpr uint32_t half_cell = 0x80000, cell_interior_radius = half_cell - 1;
 
 Fixed bits(uint32_t v) noexcept {
@@ -52,15 +46,11 @@ int16_t cell_for(Fixed position, int16_t footprint) noexcept {
 } // namespace
 
 Fixed sine_scaled(uint16_t heading, Fixed magnitude) noexcept {
-    const auto sample =
-        ((uint32_t(heading) + trig_index_bias) >> trig_index_shift) & trig_index_mask;
-    return low(
-        (int64_t(sine_table[sample]) * magnitude + trig_rounding_bias) >> trig_fraction_bits
-    );
+    return oa::base::game_math::sine_scaled(heading, magnitude);
 }
 
 Fixed cosine_scaled(uint16_t heading, Fixed magnitude) noexcept {
-    return sine_scaled(static_cast<uint16_t>(heading + quarter_turn), magnitude);
+    return oa::base::game_math::cosine_scaled(heading, magnitude);
 }
 
 std::array<Fixed, 3> aim_velocity(uint16_t heading, uint16_t pitch, Fixed speed) noexcept {

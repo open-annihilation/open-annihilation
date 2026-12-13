@@ -8,6 +8,7 @@
 
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/content_bundles/content_choice.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/formats/oamut/manifest.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/library/text.hpp"
@@ -1058,7 +1059,7 @@ namespace {
 std::vector<const bundles::Bundle*> base_games() {
     std::vector<const bundles::Bundle*> found;
     for (const bundles::Bundle& bundle : bundles::bundles()) {
-        if (bundle.kind == bundles::Kind::base_game)
+        if (bundle.kind == bundles::Kind::base_game && oa::platform::engine_can_play(bundle.id))
             found.push_back(&bundle);
     }
     return found;
@@ -1085,12 +1086,13 @@ void fill_chooser(Library& library, std::string_view marked) {
     for (const bundles::Bundle* game : base_games()) {
         BaseGameRow row;
         row.id = std::string(game->id);
-        const bool demo = game->id == "totala-demo";
+        const bool demo = game->id == oa::platform::total_annihilation().demo_bundle_id;
         const bool retail = game->id == bundles::default_base_game_id;
-        if (demo || game->id == "kingdoms-demo")
-            row.letters = "DEMO";
-        else if (game->id == "kingdoms")
-            row.letters = "TAK";
+        const oa::platform::GameIdentity* record = oa::platform::find_game(game->id);
+        if (record != nullptr && game->id == record->demo_bundle_id)
+            row.letters = std::string(record->demo_letters);
+        else if (record != nullptr)
+            row.letters = std::string(record->letters);
         else
             row.letters = "TA";
         if ((retail || demo) && library.inputs.base_game_badge)

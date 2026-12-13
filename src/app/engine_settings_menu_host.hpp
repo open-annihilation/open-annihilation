@@ -11,7 +11,7 @@
 #pragma once
 
 #include "oa/app/runtime.hpp"
-#include "oa/app/window_icon.hpp"
+#include "oa/app/shell/window_icon.hpp"
 #include "oa/ui/frontend_renderer/artless.hpp"
 #include "oa/ui/kit/looks.hpp"
 

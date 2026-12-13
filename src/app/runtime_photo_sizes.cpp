@@ -17,7 +17,7 @@
 #include "renderer_live_gpu.hpp"
 
 #include "oa/app/card.hpp"
-#include "oa/app/frame_pacing.hpp"
+#include "oa/app/shell/frame_pacing.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/media/director.hpp"
 #include "oa/present/model/unit_supersampling.hpp"

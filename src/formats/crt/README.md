@@ -1,7 +1,20 @@
 # Kingdoms scenario files
 
-Kingdoms scenario files. The library is registered. The behaviour is not in it yet.
+This C++20 component reads a Kingdoms scenario file. The file opens with the
+IEEE-754 value 1.0. The next word is a signed count of name records. A
+positive count is that many records, each a 256-byte text and four words.
+Zero or less reads none. Placed units follow as a signed count of 0x238-byte
+records, with two 256-byte texts, a signed cell at offset 512, a signed cell
+at offset 520, and the fourteen words that begin at offset 512. Zero or less
+reads no units. Bytes after the units are player rules and named trigger
+regions when that tail fits. A tail that does not fit is left unread. A
+56-byte multiplayer stub (no units, nine players with no rules, no triggers)
+parses.
 
-Target `oa-formats-crt`, header `oa/formats/crt.hpp`, namespace `oa::formats::crt`.
+Input is capped at 64 MiB. Name, unit, player, rule, clause and trigger
+counts are capped, and each count is checked against the bytes still in the
+file before anything is allocated.
 
-`module_present` reports that the library is linked. The test `formats-crt` checks that.
+Target `oa-formats-crt`, header `oa/formats/crt.hpp`, namespace
+`oa::formats::crt`. The test `formats-crt` covers a stub, one unit, a name
+table and the refusals.

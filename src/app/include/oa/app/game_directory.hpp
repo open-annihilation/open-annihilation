@@ -45,7 +45,7 @@ struct Options;
 // An engine-owned preference: without '|' or a backslash it cannot equal a
 // game "<section>|<name>" key or a services "<application>\<name>" key.
 inline constexpr std::string_view kGameDirectoryPreference =
-    ::oa::platform::total_annihilation().install_folder_preference;
+    ::oa::platform::game_in_play().install_folder_preference;
 static_assert(
     kGameDirectoryPreference.find('|') == std::string_view::npos &&
     kGameDirectoryPreference.find('\\') == std::string_view::npos

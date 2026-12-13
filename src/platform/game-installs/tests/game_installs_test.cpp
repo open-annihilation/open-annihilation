@@ -166,16 +166,11 @@ void check_search_roots() {
 
 /// Checks the reader of Steam's library list, malformed lists included.
 void check_library_folders() {
-    const std::string today = std::string(
-                                  "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t"
-                                  "\"/home/deck/.local/share/Steam\"\n\t\t\"label\"\t\t"
-                                  "\"\"\n\t\t\"apps\"\n\t\t{\n\t\t\t\""
-                              ) +
-                              std::to_string(298030) +
-                              std::string(
-                                  "\"\t\t\"1234\"\n\t\t}\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t"
-                                  "\t\"/run/media/mmcblk0p1\"\n\t}\n}\n"
-                              );
+    const std::string today = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"/home/deck/"
+                              ".local/share/Steam\"\n\t\t"
+                              "\"label\"\t\t\"\"\n\t\t\"apps\"\n\t\t{"
+                              "\n\t\t\t\"298030\"\t\t\"1234\"\n\t\t}\n\t}\n\t\"1\"\n"
+                              "\t{\n\t\t\"path\"\t\t\"/run/media/mmcblk0p1\"\n\t}\n}\n";
     const auto folders = installs::library_folders(today);
     OA_CHECK(folders.size() == 2);
     OA_CHECK(folders.size() == 2 && folders[0] == "/home/deck/.local/share/Steam");
@@ -234,24 +229,21 @@ void check_manifest() {
     OA_CHECK(!installs::manifest_install_dir(text, 1));
     OA_CHECK(!installs::manifest_install_dir(manifest(42, "Other"), 298030));
     OA_CHECK(!installs::manifest_install_dir(
-        std::string("\"AppState\" { \"appid\" \"") + std::to_string(298030) + std::string("\" }"),
-        298030
+        std::string("\"AppState\" { \"appid\" \"298030\" }"), 298030
     ));
     OA_CHECK(!installs::manifest_install_dir(
-        std::string("\"AppState\" { \"appid\" \"") + std::to_string(298030) +
-            std::string("x\" \"installdir\" \"TA\" }"),
-        298030
+        std::string("\"AppState\" { \"appid\" \"298030x\" \"installdir\" \"TA\" }"), 298030
     ));
     // Keys inside a nested block are not the manifest's.
     OA_CHECK(!installs::manifest_install_dir(
-        std::string("\"AppState\" { \"UserConfig\" { \"appid\" \"") + std::to_string(298030) +
-            std::string("\" \"installdir\" \"TA\" } }"),
+        std::string(
+            "\"AppState\" { \"UserConfig\" { \"appid\" \"298030\" \"installdir\" \"TA\" } }"
+        ),
         298030
     ));
     // A manifest cut short after both keys still names the folder.
     const auto cut = installs::manifest_install_dir(
-        std::string("\"AppState\" { \"appid\" \"") + std::to_string(298030) +
-            std::string("\" \"installdir\" \"TA\" \"name\" \"Total"),
+        std::string("\"AppState\" { \"appid\" \"298030\" \"installdir\" \"TA\" \"name\" \"Total"),
         298030
     );
     OA_CHECK(cut && *cut == "TA");
@@ -952,6 +944,107 @@ void check_store_copies(const fs::path& temporary) {
     OA_CHECK(from_record.size() == 6);
 }
 
+/// A made-up game: sixteen archives, a map package, one expansion and two store ids.
+/// The install finder, the content planner and the preference key follow that record.
+///
+/// @param temporary a folder this check owns
+void check_second_game_record(const fs::path& temporary) {
+    using oa::platform::ArchiveEntry;
+    using oa::platform::ArchiveKind;
+    using oa::platform::ArchiveRole;
+    using oa::platform::ContentPlan;
+    using oa::platform::Expansion;
+    using oa::platform::GameIdentity;
+    using oa::platform::Store;
+    using oa::platform::StoreId;
+
+    static constexpr std::string_view markers[]{"lumen.pak"};
+    static constexpr std::string_view glow_archives[]{"radiance.pak"};
+    static constexpr StoreId stores[]{
+        {Store::steam, "424242"},
+        {Store::gog, "lumen-gog"},
+    };
+    static constexpr ArchiveEntry archives[]{
+        {"lumen.pak", ArchiveKind::hpi, ArchiveRole::marker, false, 0},
+        {"beam.pak", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+        {"prism.pak", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+        {"shard.pak", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+        {"wick.pak", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+        {"flare.pak", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+        {"ember.pak", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+        {"spark.pak", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+        {"halo.pak", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+        {"dawn.pak", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+        {"dusk.pak", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+        {"noon.pak", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+        {"tide.pak", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+        {"reef.pak", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+        {"atlas.mpk", ArchiveKind::map_package, ArchiveRole::base, false, 0},
+        {"crest.pak", ArchiveKind::hpi, ArchiveRole::campaign, false, 0},
+    };
+    static constexpr Expansion expansions[]{{
+        .id = "lumen-glow",
+        .name = "Glow",
+        .archives = glow_archives,
+    }};
+    static constexpr GameIdentity lumen{
+        .id = "lumen",
+        .name = "Lumen",
+        .marker_file = markers[0],
+        .marker_files = markers,
+        .archives = archives,
+        .expansions = expansions,
+        .store_ids = stores,
+        .preference_namespace = "lumen",
+        .install_folder_preference = "lumen.game-directory",
+    };
+
+    const installs::InstallDescriptor described = installs::descriptor_of(lumen);
+    OA_CHECK(described.steam_app_id == 424242);
+    OA_CHECK(described.gog_game_id == "lumen-gog");
+    OA_CHECK(described.marker_files.size() == 1 && described.marker_files[0] == "lumen.pak");
+    OA_CHECK(described.steam_app_id != installs::total_annihilation_steam_app);
+
+    const ContentPlan plan = oa::platform::plan_content(lumen);
+    OA_CHECK(plan.archives.size() == 16);
+    OA_CHECK(plan.expansions.size() == 1 && plan.expansions[0].name == "Glow");
+    OA_CHECK(plan.revision_archive.empty());
+    OA_CHECK(plan.ccx_pattern.empty());
+    OA_CHECK(plan.ufo_pattern.empty());
+    OA_CHECK(plan.hpi_pattern.empty());
+    OA_CHECK(plan.hpi_limit == 0);
+    OA_CHECK(plan.disc_pattern.empty());
+    bool saw_maps = false;
+    for (const ArchiveEntry& entry : plan.archives) {
+        const std::string name(entry.name);
+        OA_CHECK(name.find("totala") == std::string::npos);
+        OA_CHECK(name.find("rev31") == std::string::npos);
+        if (entry.kind == ArchiveKind::map_package)
+            saw_maps = true;
+    }
+    OA_CHECK(saw_maps);
+
+    const std::string key(lumen.install_folder_preference);
+    OA_CHECK(lumen.preference_namespace == "lumen");
+    OA_CHECK(key == std::string(lumen.preference_namespace) + ".game-directory");
+    OA_CHECK(key.find("open-annihilation") == std::string::npos);
+    OA_CHECK(oa::platform::game_in_play().install_folder_preference != key);
+
+    const fs::path steam = temporary / "lumen-steam";
+    const fs::path other = temporary / "lumen-other-steam";
+    const fs::path install = steam / "steamapps" / "common" / "Lumen";
+    const fs::path decoy = other / "steamapps" / "common" / "Decoy";
+    write_file(steam / "steamapps" / manifest_file(424242), manifest(424242, "Lumen", "Lumen"));
+    write_file(install / "lumen.pak", "PAK");
+    write_file(other / "steamapps" / manifest_file(424242), manifest(424242, "Decoy", "Decoy"));
+    write_file(decoy / "totala1.hpi", "HAPI");
+    installs::SearchRoots roots;
+    roots.steam_roots = {steam, other};
+    const std::vector<installs::Candidate> found = installs::find_candidates(roots, described);
+    OA_CHECK(offered(found, install, installs::Source::steam));
+    OA_CHECK(left_out(found, decoy));
+}
+
 } // namespace
 
 /// The locator's places, from facts, with empty paths left out. No disk is read.
@@ -962,8 +1055,7 @@ void check_locator_places() {
     facts.downloads = "/home/play/Downloads";
     facts.applications = "/Applications";
     facts.volumes = {"/", "/Volumes/TOTALA"};
-    facts.steam = std::string("/home/play/.local/share/Steam/steamapps/compatdata/") +
-                  std::to_string(298030) + std::string("/pfx");
+    facts.steam = std::string("/home/play/.local/share/Steam/steamapps/compatdata/298030/pfx");
     facts.heroic = "/home/play/Games/Heroic";
     const std::vector<installs::LocatorPlace> places = installs::locator_places(facts);
     OA_CHECK(places.size() == 8);
@@ -1189,6 +1281,7 @@ int main() {
         check_search(temporary);
         check_skipped_folders(temporary);
         check_store_copies(temporary);
+        check_second_game_record(temporary);
         check_setup_sources(temporary);
         check_names_outside_code_page(temporary);
     } catch (const std::exception& error) {

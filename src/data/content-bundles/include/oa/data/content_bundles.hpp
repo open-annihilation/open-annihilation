@@ -8,6 +8,7 @@
 #pragma once
 
 #include "oa/base/sha256.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <cstddef>
 #include <span>
@@ -183,6 +184,48 @@ after_turning_off(std::span<const std::string_view> enabled, std::string_view id
 /// @return true when the digest is the installer's
 [[nodiscard]] bool
 known_installer_hash(const Installer& installer, const base::sha256::Digest& digest) noexcept;
+
+/// The title id of a bundle id, a demo id or a profile id.
+///
+/// A demo and a profile id share the full game's id. An expansion's id and
+/// an id the records do not know are empty.
+///
+/// @param id a bundle id, a demo id or a profile id
+/// @return the full game's id, or empty
+[[nodiscard]] inline std::string_view title_of(std::string_view id) noexcept {
+    const ::oa::platform::GameIdentity* game = ::oa::platform::find_game(id);
+    if (game == nullptr)
+        return {};
+    return game->id;
+}
+
+/// Reports whether a bundle belongs to one game.
+///
+/// The base game matches `game_id`. When `include_demo` is set, that game's
+/// demo matches too. An expansion matches when every game it extends is
+/// `game_id`.
+///
+/// @param bundle a row of the table
+/// @param game_id the full game's id
+/// @param include_demo true when the demo counts as that game
+/// @return true when the bundle is that game's
+[[nodiscard]] inline bool
+bundle_of_game(const Bundle& bundle, std::string_view game_id, bool include_demo) noexcept {
+    if (bundle.id == game_id)
+        return true;
+    if (include_demo) {
+        const ::oa::platform::GameIdentity* game = ::oa::platform::find_game(game_id);
+        if (game != nullptr && !game->demo_bundle_id.empty() && bundle.id == game->demo_bundle_id)
+            return true;
+    }
+    if (bundle.kind != Kind::expansion || bundle.extends.empty())
+        return false;
+    for (const std::string_view extended : bundle.extends) {
+        if (extended != game_id)
+            return false;
+    }
+    return true;
+}
 
 /// Returns what is wrong with the built-in table.
 ///

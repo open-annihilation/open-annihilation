@@ -18,7 +18,7 @@
 #include "oa/app/game_directory.hpp"
 #include "oa/app/mutators_memory.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/data/defs/files.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/defs/sides.hpp"

@@ -190,6 +190,34 @@ add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/reporter"
   "${CMAKE_BINARY_DIR}/src/boneyards/reporter")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/extension"
   "${CMAKE_BINARY_DIR}/src/boneyards/extension")
+# Kingdoms' online client. Empty until its tickets fill it, and registered
+# only when the online client is built.
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/crusades"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/crusades")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/online-unclassified"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/online-unclassified")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-houses"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-houses")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-meta"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-meta")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-misc"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-misc")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-nni"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-nni")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-profile"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-profile")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-shell"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-shell")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/ui/screens/by-war"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/ui/screens/by-war")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/warroom"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/warroom")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/launch"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/launch")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/report"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/report")
+add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/kingdoms/rover"
+  "${CMAKE_BINARY_DIR}/src/boneyards/kingdoms/rover")
 # The module's checks, like the engine's, are compiled only into a build that
 # holds its self-checks. A release package leaves this directory out.
 if(OA_SELF_CHECKS)

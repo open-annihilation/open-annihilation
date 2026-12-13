@@ -1582,7 +1582,7 @@ void paint_matches_each_direct_draw(int32_t scale) {
 /// sits under the state icon without moving a row that has no mark.
 void maker_marks_sit_under_the_icon() {
     constexpr kit::Colour kPlate{0x3c, 0x40, 0x38};
-    constexpr kit::Colour kGold = kit::colour::brand;
+    const kit::Colour kGold = kit::colour::brand;
     constexpr kit::Colour kOutline{0x0c, 0x0a, 0x08};
     constexpr kit::Colour kBone{0xf4, 0xef, 0xe0};
     const auto count_ink =

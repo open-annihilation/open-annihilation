@@ -10,7 +10,7 @@
 #include "stage_formation.hpp"
 #include "stage_state.hpp"
 
-#include "oa/app/frame_coordinates.hpp"
+#include "oa/app/shell/frame_coordinates.hpp"
 
 #include "oa/core/map_plot.h"
 #include "oa/core/unit.h"

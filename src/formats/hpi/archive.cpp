@@ -23,6 +23,12 @@ namespace oa {
 namespace {
 
 constexpr uint64_t kMaxDirectorySize = 256ULL << 20;
+// A version-2 directory or name block, stored or decoded. Both are held at
+// once, so 32 MiB each still fits beside the process on a 256 MB machine.
+constexpr uint64_t kMaxV2BlockSize = 32ULL << 20;
+// zlib cannot expand a stream by more than 1032 to 1. A declared unpacked
+// size past that is not a size the packed bytes can produce.
+constexpr uint64_t kZlibExpansion = 1032;
 constexpr uint32_t kMaxStoredChunkSize = 1U << 20;
 constexpr std::size_t kMaxEntries = 1'000'000;
 constexpr std::size_t kMaxDirectoryDepth = 128;
@@ -137,6 +143,39 @@ struct FoldedPathEqual {
 /// @return true when it holds an error
 bool failed(const DecodeError& error) noexcept {
     return error.code != DecodeCode::none;
+}
+
+/// Returns whether `packed` zlib bytes can produce `unpacked` bytes.
+///
+/// @param packed zlib input actually held
+/// @param unpacked declared output size
+/// @return true when the output is within 1032 times the input
+bool zlib_output_allowed(uint64_t packed, uint64_t unpacked) noexcept {
+    if (unpacked == 0)
+        return true;
+    if (packed == 0 || packed > std::numeric_limits<uint64_t>::max() / kZlibExpansion)
+        return false;
+    return unpacked <= packed * kZlibExpansion;
+}
+
+/// Refuses an unpacked size the cap or the packed bytes cannot allow.
+///
+/// @param offset archive offset of the block
+/// @param held packed bytes actually in the archive
+/// @param unpacked declared unpacked size
+/// @param cap most bytes that may be allocated
+/// @param cap_message static text when `unpacked` is over `cap`
+/// @return code none, or limit_exceeded
+DecodeError refuse_unpacked(
+    uint64_t offset, uint64_t held, uint64_t unpacked, uint64_t cap, const char* cap_message
+) noexcept {
+    if (unpacked > cap)
+        return DecodeError{DecodeCode::limit_exceeded, offset, cap_message};
+    if (!zlib_output_allowed(held, unpacked))
+        return DecodeError{
+            DecodeCode::limit_exceeded, offset, "HPI block expands beyond its packed bytes"
+        };
+    return {};
 }
 
 } // namespace
@@ -812,16 +851,23 @@ struct HpiArchive::Impl {
         if (size == 0 || static_cast<uint64_t>(offset) > archive_size ||
             size > archive_size - offset)
             return DecodeError{DecodeCode::out_of_range, offset, outside};
-        if (size > kMaxDirectorySize)
+        if (size > kMaxV2BlockSize)
             return DecodeError{DecodeCode::limit_exceeded, offset, limited};
         std::vector<uint8_t> stored(size);
         if (read_stored(offset, stored) != stored.size())
             return DecodeError{DecodeCode::truncated, offset, truncated};
         if (size < 4 || load_le32(stored.data()) != formats::hpi::ChunkMarker)
             return stored;
+        if (size < formats::hpi::SQSHHeaderSize)
+            return DecodeError{DecodeCode::malformed, offset, "SQUASHERR_BADHEADER"};
+        const uint32_t packed = load_le32(stored.data() + squash_field::packed_size);
         const uint32_t unpacked = load_le32(stored.data() + squash_field::unpacked_size);
-        if (unpacked > kMaxDirectorySize)
-            return DecodeError{DecodeCode::limit_exceeded, offset, limited};
+        const uint64_t payload =
+            size > formats::hpi::SQSHHeaderSize ? size - formats::hpi::SQSHHeaderSize : 0;
+        const uint64_t held = std::min<uint64_t>(packed, payload);
+        if (const auto refused = refuse_unpacked(offset, held, unpacked, kMaxV2BlockSize, limited);
+            failed(refused))
+            return refused;
         std::vector<uint8_t> decoded(unpacked);
         const auto status = unsquash_archive_block(decoded, stored);
         if (status != formats::hpi::SquashStatus::ok)
@@ -998,7 +1044,7 @@ struct HpiArchive::Impl {
             directory_at,
             directory_size,
             "HPI directory lies outside the archive",
-            "HPI directory exceeds the 256 MiB safety limit",
+            "HPI directory exceeds the 32 MiB safety limit",
             "truncated HPI directory"
         );
         if (!directory.ok())
@@ -1007,7 +1053,7 @@ struct HpiArchive::Impl {
             name_at,
             name_size,
             "HPI name block lies outside the archive",
-            "HPI name block exceeds the 256 MiB safety limit",
+            "HPI name block exceeds the 32 MiB safety limit",
             "truncated HPI name block"
         );
         if (!names.ok())
@@ -1033,6 +1079,18 @@ struct HpiArchive::Impl {
     /// @return the decoded bytes
     [[nodiscard]] Decoded<std::vector<uint8_t>> read_v2_chunk(uint32_t index) const {
         const ArchiveNode& node = nodes[index];
+        if (node.size > formats::hpi::Version2EntryByteLimit)
+            return DecodeError{
+                DecodeCode::limit_exceeded,
+                node.data_offset,
+                "HPI entry exceeds the version 2 size limit"
+            };
+        if (!formats::hpi::entry_size_allowed(node.size))
+            return DecodeError{
+                DecodeCode::limit_exceeded,
+                node.data_offset,
+                "HPI entry exceeds the entry size limit"
+            };
         if (static_cast<uint64_t>(node.data_offset) > archive_size ||
             archive_size - node.data_offset < formats::hpi::SQSHHeaderSize)
             return DecodeError{
@@ -1055,7 +1113,18 @@ struct HpiArchive::Impl {
             return DecodeError{
                 DecodeCode::malformed, node.data_offset, "HPI chunk size does not match the entry"
             };
-        if (packed > formats::hpi::EntryByteLimit)
+        const uint64_t room = archive_size - node.data_offset - formats::hpi::SQSHHeaderSize;
+        const uint64_t held = std::min<uint64_t>(packed, room);
+        if (const auto refused = refuse_unpacked(
+                node.data_offset,
+                held,
+                unpacked,
+                formats::hpi::Version2EntryByteLimit,
+                "HPI entry exceeds the version 2 size limit"
+            );
+            failed(refused))
+            return refused;
+        if (packed > formats::hpi::Version2EntryByteLimit)
             return DecodeError{
                 DecodeCode::limit_exceeded,
                 node.data_offset,
@@ -1190,19 +1259,19 @@ Decoded<formats::hpi::ChunkTable> HpiArchive::read_chunk_table(uint32_t index) c
     return impl_->chunk_table(index);
 }
 
+bool HpiArchive::single_chunk(uint32_t index) const noexcept {
+    return impl_ != nullptr && index < impl_->nodes.size() && !impl_->nodes[index].directory() &&
+           impl_->nodes[index].compression != 0 && impl_->version == formats::hpi::VersionV2;
+}
+
 Decoded<std::vector<uint8_t>> HpiArchive::read_node(uint32_t index) const {
     if (index >= impl_->nodes.size() || impl_->nodes[index].directory())
         return DecodeError{DecodeCode::out_of_range, 0, "HPI node is not a file"};
     const ArchiveNode& node = impl_->nodes[index];
-    if (impl_->version == formats::hpi::VersionV2 && node.compression != 0) {
-        if (!formats::hpi::entry_size_allowed(node.size))
-            return DecodeError{
-                DecodeCode::limit_exceeded,
-                node.data_offset,
-                "HPI entry exceeds the entry size limit"
-            };
+    if (node.size == 0)
+        return std::vector<uint8_t>{};
+    if (impl_->version == formats::hpi::VersionV2 && node.compression != 0)
         return impl_->read_v2_chunk(index);
-    }
     // The size an entry claims is checked against the archive before any
     // buffer is allocated: stored bytes must lie inside it, and every chunk
     // of a compressed entry needs at least its size-table slot and header.

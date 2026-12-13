@@ -45,7 +45,7 @@ The session is for the thread that draws.
 ## What this game draws through it
 
 The app registers four pictures
-([renderer_picture.hpp](../../app/include/oa/app/renderer_picture.hpp)):
+([renderer_picture.hpp](../../app/shell/include/oa/app/shell/renderer_picture.hpp)):
 
 - Software and Hardware 2D enter the classic picture. The draw is the world
   bands. The context is the band drawer, and the prepared frame holds the

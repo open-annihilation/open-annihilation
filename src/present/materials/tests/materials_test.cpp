@@ -10,10 +10,76 @@
 #include "oa/test/check.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#include <new>
 #include <span>
 #include <string>
 #include <vector>
+
+/// Allocations made through the test's replacements of operator new.
+std::size_t g_allocations = 0;
+
+void* operator new(std::size_t size) {
+    ++g_allocations;
+    if (void* pointer = std::malloc(size == 0 ? 1 : size))
+        return pointer;
+    throw std::bad_alloc();
+}
+
+void* operator new(std::size_t size, std::align_val_t alignment) {
+    ++g_allocations;
+    std::size_t align = static_cast<std::size_t>(alignment);
+    if (align < sizeof(void*))
+        align = sizeof(void*);
+    if (size == 0)
+        size = align;
+    void* pointer = nullptr;
+    if (posix_memalign(&pointer, align, size) != 0)
+        throw std::bad_alloc();
+    return pointer;
+}
+
+void* operator new[](std::size_t size) {
+    return operator new(size);
+}
+
+void* operator new[](std::size_t size, std::align_val_t alignment) {
+    return operator new(size, alignment);
+}
+
+void operator delete(void* pointer) noexcept {
+    std::free(pointer);
+}
+
+void operator delete(void* pointer, std::size_t) noexcept {
+    std::free(pointer);
+}
+
+void operator delete(void* pointer, std::align_val_t) noexcept {
+    std::free(pointer);
+}
+
+void operator delete(void* pointer, std::size_t, std::align_val_t) noexcept {
+    std::free(pointer);
+}
+
+void operator delete[](void* pointer) noexcept {
+    std::free(pointer);
+}
+
+void operator delete[](void* pointer, std::size_t) noexcept {
+    std::free(pointer);
+}
+
+void operator delete[](void* pointer, std::align_val_t) noexcept {
+    std::free(pointer);
+}
+
+void operator delete[](void* pointer, std::size_t, std::align_val_t) noexcept {
+    std::free(pointer);
+}
 
 namespace materials = oa::present::materials;
 
@@ -40,6 +106,24 @@ void test_a_colour_alone_names_no_map() {
 
     materials::Material mapped = material;
     mapped.normal = "normal";
+    OA_CHECK(!materials::plain(mapped));
+    mapped = material;
+    mapped.base = "base";
+    OA_CHECK(!materials::plain(mapped));
+    mapped = material;
+    mapped.blend = materials::Blend::alpha;
+    OA_CHECK(!materials::plain(mapped));
+    mapped = material;
+    mapped.team_count = 1;
+    OA_CHECK(!materials::plain(mapped));
+    mapped = material;
+    mapped.format = materials::PixelFormat::r8;
+    OA_CHECK(!materials::plain(mapped));
+    mapped = material;
+    mapped.frames = 2;
+    OA_CHECK(!materials::plain(mapped));
+    mapped = material;
+    mapped.roughness_factor = 0.5F;
     OA_CHECK(!materials::plain(mapped));
 }
 
@@ -126,8 +210,7 @@ void test_a_set_replaces_one_texture_and_one_model() {
     OA_CHECK(lookup.texture_count() == 0);
     OA_CHECK(lookup.model_count() == 0);
 
-    const materials::ResolvedTexture restored =
-        lookup.texture("logo", view(caller_picture, 2, 2));
+    const materials::ResolvedTexture restored = lookup.texture("logo", view(caller_picture, 2, 2));
     OA_CHECK(!restored.enhanced);
     OA_CHECK(restored.picture.width == 2);
     OA_CHECK(restored.picture.height == 2);
@@ -270,6 +353,7 @@ void test_a_full_catalogue_refuses_another_asset() {
 void test_a_missing_map_leaves_the_base_colour() {
     materials::Lookup lookup;
     materials::Material material = materials::colour_only(materials::Colour{10, 20, 30, 255});
+    material.base = "base";
     material.normal = "normal";
     material.roughness = "rough";
     material.emissive = "glow";
@@ -290,11 +374,158 @@ void test_a_missing_map_leaves_the_base_colour() {
 
     const materials::Material kept = materials::material_in_effect(material, lookup);
     OA_CHECK(kept.normal == "normal");
+    OA_CHECK(kept.base.empty());
     OA_CHECK(kept.roughness.empty());
     OA_CHECK(kept.emissive.empty());
     OA_CHECK(kept.team_colour.empty());
     OA_CHECK(kept.base_colour.green == 20);
     OA_CHECK(!materials::plain(material));
+}
+
+/// A higher priority wins, and removing it restores the other pack.
+void test_priority_and_removing_a_pack() {
+    materials::Lookup lookup;
+    const std::vector<uint8_t> low_pixel{1, 0, 0, 255};
+    const std::vector<uint8_t> high_pixel{0, 1, 0, 255};
+    const std::vector<uint8_t> original{9, 9, 9, 255};
+    materials::TextureAsset asset;
+    asset.name = "logo";
+    asset.picture = view(low_pixel, 1, 1);
+    materials::AssetSource low;
+    low.pack_id = "low-pack";
+    low.priority = 1;
+    OA_CHECK(lookup.install(asset, low).status == materials::InstallStatus::installed);
+    asset.picture = view(high_pixel, 1, 1);
+    materials::AssetSource high;
+    high.pack_id = "high-pack";
+    high.priority = 5;
+    OA_CHECK(lookup.install(asset, high).status == materials::InstallStatus::installed);
+    OA_CHECK(lookup.texture_count() == 1);
+
+    const materials::ResolvedTexture winner = lookup.texture("LOGO", view(original, 1, 1));
+    OA_CHECK(winner.enhanced);
+    OA_CHECK(same(winner.picture.pixels, high_pixel));
+
+    OA_CHECK(lookup.remove_pack("high-pack"));
+    const materials::ResolvedTexture restored = lookup.texture("logo", view(original, 1, 1));
+    OA_CHECK(restored.enhanced);
+    OA_CHECK(same(restored.picture.pixels, low_pixel));
+
+    materials::AssetSource again = low;
+    asset.picture = view(high_pixel, 1, 1);
+    OA_CHECK(lookup.install(asset, again).status == materials::InstallStatus::replaced);
+    OA_CHECK(lookup.remove_texture("logo"));
+    OA_CHECK(!lookup.texture("logo", view(original, 1, 1)).enhanced);
+}
+
+/// Equal priority: the later install wins. An exact frame beats a higher priority.
+void test_later_install_and_an_exact_frame() {
+    const std::vector<uint8_t> first{1, 0, 0, 255};
+    const std::vector<uint8_t> second{0, 1, 0, 255};
+    const std::vector<uint8_t> framed{0, 0, 1, 255};
+    const std::vector<uint8_t> original{4, 4, 4, 255};
+
+    materials::Lookup lookup;
+    materials::TextureAsset asset;
+    asset.name = "blink";
+    asset.picture = view(first, 1, 1);
+    materials::AssetSource early;
+    early.pack_id = "early";
+    OA_CHECK(lookup.install(asset, early).status == materials::InstallStatus::installed);
+    asset.picture = view(second, 1, 1);
+    materials::AssetSource later;
+    later.pack_id = "later";
+    OA_CHECK(lookup.install(asset, later).status == materials::InstallStatus::installed);
+    OA_CHECK(same(lookup.texture("blink", view(original, 1, 1)).picture.pixels, second));
+
+    materials::Lookup frames;
+    asset.frame = -1;
+    asset.picture = view(first, 1, 1);
+    materials::AssetSource wide;
+    wide.pack_id = "wide";
+    wide.priority = 100;
+    OA_CHECK(frames.install(asset, wide).status == materials::InstallStatus::installed);
+    asset.frame = 2;
+    asset.picture = view(framed, 1, 1);
+    materials::AssetSource exact;
+    exact.pack_id = "exact";
+    OA_CHECK(frames.install(asset, exact).status == materials::InstallStatus::installed);
+    OA_CHECK(frames.texture_count() == 1);
+    OA_CHECK(same(frames.texture("blink", view(original, 1, 1), 2).picture.pixels, framed));
+    OA_CHECK(same(frames.texture("blink", view(original, 1, 1), 0).picture.pixels, first));
+    OA_CHECK(same(frames.texture("BLINK", view(original, 1, 1)).picture.pixels, first));
+}
+
+/// A separator and letter case name one file. The extension stays.
+void test_a_separator_folds_and_the_extension_stays() {
+    materials::Lookup lookup;
+    const std::vector<uint8_t> pixel{8, 7, 6, 5};
+    materials::TextureAsset asset;
+    asset.name = "textures\\Logo.PCX";
+    asset.picture = view(pixel, 1, 1);
+    OA_CHECK(lookup.install(asset).status == materials::InstallStatus::installed);
+    OA_CHECK(lookup.has_texture("textures/logo.pcx"));
+    OA_CHECK(!lookup.has_texture("textures/logo"));
+    OA_CHECK(!lookup.has_texture("textures//logo.pcx"));
+    const materials::ResolvedTexture found =
+        lookup.texture("textures\\logo.pcx", view(pixel, 1, 1));
+    OA_CHECK(found.enhanced);
+    OA_CHECK(same(found.picture.pixels, pixel));
+}
+
+/// The byte cap counts every source, and a refused move leaves the caller's buffer.
+void test_the_byte_cap_and_a_moved_model() {
+    materials::Lookup tiny(4);
+    const std::vector<uint8_t> pixel{1, 2, 3, 4};
+    materials::TextureAsset asset;
+    asset.name = "one";
+    asset.picture = view(pixel, 1, 1);
+    OA_CHECK(tiny.install(asset).status == materials::InstallStatus::installed);
+    asset.name = "two";
+    OA_CHECK(tiny.install(asset).reason == materials::Refusal::byte_cap);
+    asset.name = "one";
+    OA_CHECK(tiny.install(asset).status == materials::InstallStatus::replaced);
+
+    std::vector<uint8_t> refused_model(64, 3);
+    OA_CHECK(tiny.install("unit", refused_model).reason == materials::Refusal::byte_cap);
+    OA_CHECK(refused_model.size() == 64);
+    OA_CHECK(refused_model[0] == 3);
+
+    materials::Lookup lookup;
+    std::vector<uint8_t> model(1024 * 1024, 7);
+    const uint8_t* const pointer = model.data();
+    OA_CHECK(lookup.install("unit.3do", model).status == materials::InstallStatus::installed);
+    OA_CHECK(model.empty());
+    const std::vector<uint8_t> original{1};
+    const materials::ResolvedModel resolved = lookup.model("UNIT.3DO", original);
+    OA_CHECK(resolved.enhanced);
+    OA_CHECK(resolved.bytes.data() == pointer);
+    OA_CHECK(resolved.bytes.size() == 1024 * 1024);
+    OA_CHECK(resolved.bytes[0] == 7);
+}
+
+/// An empty lookup resolves any name, and a refused picture builds no lookup.
+void test_an_empty_resolve_allocates_nothing() {
+    materials::Lookup lookup;
+    const std::vector<uint8_t> pixel{1, 2, 3, 4};
+    const materials::Picture picture = view(pixel, 1, 1);
+    const std::string longer_than_a_short_string(64, 'n');
+    const std::string past_the_limit(materials::max_name_bytes + 32, 'm');
+    const std::size_t before = g_allocations;
+    const materials::ResolvedTexture named = lookup.texture(longer_than_a_short_string, picture);
+    const materials::ResolvedTexture huge = lookup.texture(past_the_limit, picture);
+    const materials::ResolvedModel model = lookup.model(past_the_limit, pixel);
+    const std::unique_ptr<materials::Lookup> gated = materials::make_lookup(false);
+    const std::size_t after = g_allocations;
+
+    OA_CHECK(after == before);
+    OA_CHECK(!named.enhanced);
+    OA_CHECK(named.picture.pixels.data() == pixel.data());
+    OA_CHECK(!huge.enhanced);
+    OA_CHECK(huge.picture.pixels.data() == pixel.data());
+    OA_CHECK(!model.enhanced);
+    OA_CHECK(model.bytes.data() == pixel.data());
+    OA_CHECK(gated == nullptr);
 }
 
 } // namespace
@@ -309,5 +540,10 @@ int main() {
     test_refusals_leave_the_lookup_unchanged();
     test_a_full_catalogue_refuses_another_asset();
     test_a_missing_map_leaves_the_base_colour();
+    test_priority_and_removing_a_pack();
+    test_later_install_and_an_exact_frame();
+    test_a_separator_folds_and_the_extension_stays();
+    test_the_byte_cap_and_a_moved_model();
+    test_an_empty_resolve_allocates_nothing();
     return oa::test::check_exit_status();
 }

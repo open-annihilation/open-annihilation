@@ -30,7 +30,7 @@
 
 #include "ios_game_files.hpp"
 #include "oa/app/extension.hpp"
-#include "oa/app/platform_hooks.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
 #include "oa/platform/preferences/identity.hpp"
 
 #ifndef OA_IOS_BUNDLED_GAME
@@ -42,7 +42,7 @@ namespace {
 /// The name of the game folder the player copies into the app's Documents folder (and of the
 /// copy a build may put in the bundle), from the game's record.
 NSString* game_folder_name() {
-    const auto name = oa::platform::total_annihilation().name;
+    const auto name = oa::platform::game_in_play().name;
     static NSString* const folder = [[NSString alloc] initWithBytes:name.data()
                                                              length:name.size()
                                                            encoding:NSUTF8StringEncoding];
@@ -53,7 +53,7 @@ NSString* game_folder_name() {
 /// where the folder goes, how to put it there with the Files app or the Finder, and to
 /// come back to the Check again button when the copy has finished.
 std::string missing_game_folder_advice_text(bool ipad) {
-    const auto& game = oa::platform::total_annihilation();
+    const auto& game = oa::platform::game_in_play();
     const char* device = ipad ? "iPad" : "iPhone";
     return std::string("In the Files app, open On My ") + device +
            " › Open Annihilation and copy your " + std::string(game.name) +

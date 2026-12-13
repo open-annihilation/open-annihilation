@@ -9,7 +9,7 @@
 
 #include "oa/app/content/service.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/data/replays/feed.hpp"
 #include "oa/data/replays/interface_words.hpp"

@@ -5,6 +5,7 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/data/match_rules/difficulty_names.hpp"
+#include "oa/data/profile_lines.hpp"
 #include "oa/sim/unit_movement/movement.hpp"
 #include "oa/sim/simulation_state.hpp"
 #include "oa/sim/unit_health.hpp"
@@ -17,8 +18,6 @@
 namespace oa::sim::ai {
 namespace {
 
-constexpr uint32_t max_tokens = 20;
-constexpr uint32_t token_bytes = 0x7e;
 constexpr int8_t base_weight_structure = 40;
 constexpr int8_t base_weight_builder = 20;
 constexpr uint8_t full_weight = 100;
@@ -37,14 +36,7 @@ char lower(char c) noexcept {
 }
 
 bool equal_nocase(const char* a, const char* b) noexcept {
-    for (; *a != '\0' && *b != '\0'; ++a, ++b)
-        if (lower(*a) != lower(*b))
-            return false;
-    return *a == *b;
-}
-
-bool is_space(char c) noexcept {
-    return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f';
+    return oa::data::profile_lines::same_profile_word(a, b);
 }
 
 char* duplicate(std::string_view text) noexcept {
@@ -60,37 +52,8 @@ int32_t clamp_percent(int32_t value) noexcept {
     return value < 1 ? 0 : (value < 100 ? value : 100);
 }
 
-/// Line tokens: up to twenty whitespace-separated words; '#' ends the line.
-struct TokenLine {
-    char storage[token_bytes + max_tokens]{};
-    const char* tokens[max_tokens]{};
-    uint32_t count{};
-};
-
-void tokenize(TokenLine& line, const char* begin, const char* end) noexcept {
-    line.count = 0;
-    char* out = line.storage;
-    char* const limit = line.storage + token_bytes;
-    while (begin != end) {
-        while (begin != end && is_space(*begin))
-            ++begin;
-        if (begin == end || *begin == '#')
-            return;
-        if (line.count < max_tokens)
-            line.tokens[line.count++] = out;
-        while (begin != end && !is_space(*begin) && *begin != '#' && out < limit)
-            *out++ = *begin++;
-        while (begin != end && !is_space(*begin) && *begin != '#')
-            ++begin;
-        *out++ = '\0';
-        if (out >= line.storage + sizeof line.storage)
-            return;
-    }
-}
-
-const char* token(const TokenLine& line, uint32_t index) noexcept {
-    return index < line.count ? line.tokens[index] : "";
-}
+using ProfileLineWords =
+    oa::data::profile_lines::ProfileWords<oa::data::profile_lines::profile_words_totala>;
 
 /// Tests whether a type is named by a profile name.
 ///
@@ -172,8 +135,9 @@ bool splits_name(const char* const* words, uint32_t count, bool weight) noexcept
 /// @param line the line's words
 /// @param weight true for a weight line, false for a limit line
 /// @return true for a line the player skips
-bool skips_line(const ComputerPlayers* state, const TokenLine& line, bool weight) noexcept {
-    return splits_name(line.tokens, line.count, weight) && !name_is_unit(state, token(line, 1));
+bool skips_line(const ComputerPlayers* state, const ProfileLineWords& line, bool weight) noexcept {
+    return splits_name(line.words, line.count, weight) &&
+           !name_is_unit(state, oa::data::profile_lines::profile_word(line, 1));
 }
 
 bool allocate_knowledge(ComputerKnowledge& k, uint32_t count) noexcept {
@@ -338,55 +302,63 @@ void apply_script(
     const auto named = data::match_rules::difficulty_name_index(
         state->rules.rules().ai.difficulty_names, difficulty >= 0 ? difficulty : host.difficulty
     );
-    const char* cursor = text;
-    const char* const end = text + length;
-    while (cursor < end) {
-        const char* line_end = cursor;
-        while (line_end < end && *line_end != '\n')
-            ++line_end;
-        TokenLine line{};
-        tokenize(line, cursor, line_end);
-        cursor = line_end + 1;
-        if (line.count == 0)
-            continue;
-        const char* command = token(line, 0);
-        if (equal_nocase(command, "plan")) {
-            // Token 1 is re-tested for "any" on every pass.
-            plan_matches = false;
-            for (uint32_t i = 1; i < line.count; ++i) {
-                if (equal_nocase(token(line, 1), "any"))
-                    plan_matches = true;
-                if (named == OA_DIFFICULTY_EASY && equal_nocase(token(line, i), "easy"))
-                    plan_matches = true;
-                if (named == OA_DIFFICULTY_MEDIUM && equal_nocase(token(line, i), "medium"))
-                    plan_matches = true;
-                if (named == OA_DIFFICULTY_HARD && equal_nocase(token(line, i), "hard"))
-                    plan_matches = true;
-            }
-        } else if (equal_nocase(command, "weight")) {
-            if (!plan_matches || skips_line(state, line, true))
-                continue;
-            const auto percent = static_cast<float>(std::strtod(token(line, 2), nullptr));
-            for (uint8_t p = 0; p < OA_PLAYER_COUNT; ++p) {
-                if (only_player >= 0 && static_cast<int32_t>(p) != only_player)
-                    continue;
-                if (state->players[p].present)
-                    computer_apply_weight(state, p, token(line, 1), percent);
-            }
-        } else if (equal_nocase(command, "limit")) {
-            if (!plan_matches || skips_line(state, line, false))
-                continue;
-            const auto limit = static_cast<int32_t>(std::strtol(token(line, 2), nullptr, 10));
-            for (uint8_t p = 0; p < OA_PLAYER_COUNT; ++p) {
-                if (only_player >= 0 && static_cast<int32_t>(p) != only_player)
-                    continue;
-                const auto& player = host.world->game.players[p];
-                if (state->players[p].present && player.in_use != 0 &&
-                    player.status == OA_PLAYER_STATUS_COMPUTER)
-                    computer_apply_limit(state, p, token(line, 1), limit);
+    if (text == nullptr || length == 0)
+        return;
+    oa::data::profile_lines::walk_profile_commands<oa::data::profile_lines::profile_words_totala>(
+        std::string_view{text, length},
+        oa::data::profile_lines::ProfilePlan::follow,
+        plan_matches,
+        [&](uint32_t, const ProfileLineWords& line) {
+            const char* command = oa::data::profile_lines::profile_word(line, 0);
+            if (equal_nocase(command, "plan")) {
+                // Token 1 is re-tested for "any" on every pass.
+                plan_matches = false;
+                for (uint32_t i = 1; i < line.count; ++i) {
+                    if (equal_nocase(oa::data::profile_lines::profile_word(line, 1), "any"))
+                        plan_matches = true;
+                    if (named == OA_DIFFICULTY_EASY &&
+                        equal_nocase(oa::data::profile_lines::profile_word(line, i), "easy"))
+                        plan_matches = true;
+                    if (named == OA_DIFFICULTY_MEDIUM &&
+                        equal_nocase(oa::data::profile_lines::profile_word(line, i), "medium"))
+                        plan_matches = true;
+                    if (named == OA_DIFFICULTY_HARD &&
+                        equal_nocase(oa::data::profile_lines::profile_word(line, i), "hard"))
+                        plan_matches = true;
+                }
+            } else if (equal_nocase(command, "weight")) {
+                if (skips_line(state, line, true))
+                    return;
+                const auto percent = oa::data::profile_lines::profile_weight(
+                    oa::data::profile_lines::profile_word(line, 2)
+                );
+                for (uint8_t p = 0; p < OA_PLAYER_COUNT; ++p) {
+                    if (only_player >= 0 && static_cast<int32_t>(p) != only_player)
+                        continue;
+                    if (state->players[p].present)
+                        computer_apply_weight(
+                            state, p, oa::data::profile_lines::profile_word(line, 1), percent
+                        );
+                }
+            } else if (equal_nocase(command, "limit")) {
+                if (skips_line(state, line, false))
+                    return;
+                const auto limit = oa::data::profile_lines::profile_limit(
+                    oa::data::profile_lines::profile_word(line, 2)
+                );
+                for (uint8_t p = 0; p < OA_PLAYER_COUNT; ++p) {
+                    if (only_player >= 0 && static_cast<int32_t>(p) != only_player)
+                        continue;
+                    const auto& player = host.world->game.players[p];
+                    if (state->players[p].present && player.in_use != 0 &&
+                        player.status == OA_PLAYER_STATUS_COMPUTER)
+                        computer_apply_limit(
+                            state, p, oa::data::profile_lines::profile_word(line, 1), limit
+                        );
+                }
             }
         }
-    }
+    );
 }
 
 /// Loads every builder type's list from the unit types' build lists (UnitDef.build_ids).
@@ -832,29 +804,19 @@ void adopt_handed_player(
 void computer_profile_lines(
     std::string_view text, void (*visit)(void* context, const ProfileLine& line), void* context
 ) noexcept {
-    if (visit == nullptr || text.data() == nullptr || text.empty())
+    if (visit == nullptr)
         return;
-    const char* cursor = text.data();
-    const char* const end = text.data() + text.size();
-    uint32_t number = 1;
-    for (;;) {
-        const char* line_end = cursor;
-        while (line_end < end && *line_end != '\n')
-            ++line_end;
-        TokenLine tokens;
-        tokenize(tokens, cursor, line_end);
-        if (tokens.count > 0) {
+    oa::data::profile_lines::walk_profile_lines<oa::data::profile_lines::profile_words_totala>(
+        text, [&](uint32_t number, const auto& words) {
+            if (words.count == 0)
+                return;
             ProfileLine line;
             line.number = number;
-            line.count = tokens.count;
-            line.words = tokens.tokens;
+            line.count = words.count;
+            line.words = words.words;
             visit(context, line);
         }
-        if (line_end == end)
-            break;
-        cursor = line_end + 1;
-        ++number;
-    }
+    );
 }
 
 bool computer_profile_line_lacks_number(const ProfileLine& line) noexcept {

@@ -795,6 +795,9 @@ void Runtime::render_director_frames(DirectorRender& render, const ReplayHooks& 
             timed.tick = cameras.tick;
             director_->timing = times ? &timed : nullptr;
             draw_director_frame(incoming);
+            // The picture that drew this frame, from the seam after the draw
+            // and before a dissolve's outgoing frame replaces it.
+            note_director_picture(render.run, frame);
             if (director_draws_on_card() && director::turned(cameras.camera))
                 ++render.turned_frames;
             std::span<const uint8_t> picture = incoming;
@@ -1833,6 +1836,10 @@ int Runtime::check_director_render() {
         card ? "the run manifest does not say the graphics card drew the frames"
              : "the run manifest says the graphics card drew the processor's frames"
     );
+    require(
+        manifest_text.find("\npicture ") != std::string::npos,
+        "the run manifest does not name the picture that drew the frames"
+    );
     // The second shot's frames, each drawn from a turned camera on the card.
     constexpr uint64_t turned_frames =
         (kRenderCheckTicks - kRenderCheckCutTicks) * kRenderCheckFramerate / kRenderCheckTickrate;
@@ -1854,6 +1861,16 @@ int Runtime::check_director_render() {
             "director render: the turned view drew %llu frames as %s\n",
             static_cast<unsigned long long>(chosen_frames),
             chosen
+        );
+    require(
+        manifest_text.find(std::string(" ") + (card ? chosen : "Software") + "\n") !=
+            std::string::npos,
+        std::string("the run manifest does not name ") + (card ? chosen : "Software")
+    );
+    if (card)
+        require(
+            manifest_text.find(" classic\n") != std::string::npos,
+            "the run manifest does not name the classic picture after the switch"
         );
     if (card) {
         // A frame the card failed to draw or to read back reads as the same

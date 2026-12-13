@@ -1,14 +1,18 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Saved Kingdoms games. The library is registered. The behaviour is not in it yet.
+// Saved Kingdoms games. The shared bank stores them. No routine is named here.
 #pragma once
+
+#include "oa/kingdoms/data/persist/bank.hpp"
+
+#include <string_view>
 
 namespace oa::kingdoms::data::persist {
 
-/// Reports that this library is linked into the program.
+/// Prints `not implemented:` and the routine name, then ends the program.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// @param name the routine that has no body yet
+[[noreturn]] void not_implemented(std::string_view name) noexcept;
 
 } // namespace oa::kingdoms::data::persist

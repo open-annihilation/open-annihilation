@@ -26,6 +26,8 @@ target_sources(oa-ui-kit PRIVATE src/mini_window.cpp)
 # Ok, caution, danger and information follow the colour-vision mode
 # (include/oa/ui/kit/state_colours.hpp).
 target_sources(oa-ui-kit PRIVATE src/state_colours.cpp)
+# The three tone sets the colour tokens read (include/oa/ui/kit/theme.hpp).
+target_sources(oa-ui-kit PRIVATE src/tones.cpp)
 add_library(oa::ui::kit ALIAS oa-ui-kit)
 target_include_directories(oa-ui-kit PUBLIC include)
 target_compile_features(oa-ui-kit PUBLIC cxx_std_20)
@@ -39,6 +41,13 @@ if(BUILD_TESTING)
   target_link_libraries(oa-ui-kit-theme-test PRIVATE oa-ui-kit oa-test-support oa-options)
   add_test(NAME ui-kit-theme COMMAND oa-ui-kit-theme-test)
   set_tests_properties(ui-kit-theme PROPERTIES TIMEOUT 30)
+
+  # One gallery picture for each tone set, pinned by a digest of its pixels.
+  add_executable(oa-ui-kit-tone-frames-test tests/tone_frames_test.cpp)
+  target_link_libraries(oa-ui-kit-tone-frames-test PRIVATE oa-ui-kit oa-test-support oa-options
+    oa-base-sha256)
+  add_test(NAME ui-kit-tone-frames COMMAND oa-ui-kit-tone-frames-test)
+  set_tests_properties(ui-kit-tone-frames PROPERTIES TIMEOUT 60)
 
   # Each colour-vision mode's mark slots and kit state colours, and that the
   # focus ring's token does not move.

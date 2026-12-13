@@ -1497,6 +1497,170 @@ void test_destructor() {
     OA_CHECK(!job_ran.load());
 }
 
+/// One catalogue package. A mod names version and revision.
+std::string package_json(
+    std::string_view kind, std::string_view id, std::string_view name, std::string_view extra
+) {
+    const std::string hash = hex_of(std::string(kind) + "/" + std::string(id));
+    std::string json = "{\"kind\":\"";
+    json += kind;
+    json += "\",\"id\":\"";
+    json += id;
+    json += "\",\"name\":\"";
+    json += name;
+    json += "\",\"release\":1,\"size\":11,\"sha256\":\"";
+    json += hash;
+    json += "\",\"file\":\"/v1/p/";
+    json += hash;
+    json += '.';
+    json += kind;
+    json += '"';
+    if (kind == "oamod")
+        json += ",\"version\":\"1\",\"revision\":1";
+    if (!extra.empty()) {
+        json += ',';
+        json += extra;
+    }
+    json += '}';
+    return json;
+}
+
+/// A signed catalogue of packages for both games. The German language pack
+/// names an expansion of Kingdoms and omits supportedGames, so it is skipped.
+std::string both_games_catalogue(std::string_view registry) {
+    std::string json = "{\"catalogue\":1,\"registry\":\"";
+    json += registry;
+    json += "\",\"sequence\":1,\"generated\":\"2026-01-01T00:00:00Z\","
+            "\"expires\":\"2026-02-01T00:00:00Z\",\"packages\":[";
+    json += package_json("oamod", "plain", "Plain", {});
+    json += ',';
+    json += package_json("oalang", "fr", "French", "\"requiredExpansions\":[\"core-contingency\"]");
+    json += ',';
+    json += package_json("oalang", "de", "German", "\"requiredExpansions\":[\"iron-plague\"]");
+    json += ',';
+    json += package_json("oamod", "aramon", "Aramon", "\"supportedGames\":[\"kingdoms\"]");
+    json += ',';
+    json +=
+        package_json("oamod", "shared", "Shared", "\"supportedGames\":[\"totala\",\"kingdoms\"]");
+    json += ',';
+    json += package_json("oamod", "demo", "Demo", "\"supportedGames\":[\"kingdoms-demo\"]");
+    json += ',';
+    json += package_json("oamod", "written", "Written", "\"supportedGames\":[\"totala\"]");
+    json += "]}";
+    return json;
+}
+
+/// The package ids a snapshot lists, in list order.
+std::vector<std::string> listed_ids(const content::Snapshot& snapshot) {
+    std::vector<std::string> ids;
+    for (const content::Entry& entry : snapshot.entries) {
+        if (entry.package != nullptr)
+            ids.push_back(entry.package->id);
+    }
+    return ids;
+}
+
+/// Checks the listed ids and prints both sides when they differ.
+void expect_listed(const content::Snapshot& snapshot, const std::vector<std::string>& wanted) {
+    const std::vector<std::string> ids = listed_ids(snapshot);
+    if (ids != wanted) {
+        std::fprintf(stderr, "listed");
+        for (const std::string& id : ids)
+            std::fprintf(stderr, " %s", id.c_str());
+        std::fprintf(stderr, "\nwanted");
+        for (const std::string& id : wanted)
+            std::fprintf(stderr, " %s", id.c_str());
+        std::fprintf(stderr, "\n");
+    }
+    OA_CHECK(ids == wanted);
+}
+
+void test_lists_follow_the_game() {
+    g_now = kEpoch;
+    fixture::Server server;
+    if (!listening(server))
+        return;
+    const TestKey key("release-2026", 0x21);
+    const std::string registry_id = "both-games";
+    const std::string json = both_games_catalogue(registry_id);
+    const SignedBytes document = sign_json(json, key);
+    const std::string path = "/both/catalogue.json";
+    serve_document(server, path, document);
+    Scratch scratch("f08-games");
+    install_builtin(
+        scratch, "both.yaml", descriptor_for(registry_id, "Both Games", server.url(path), &key)
+    );
+
+    const auto play = [&](std::string game) {
+        Logs logs;
+        content::ServiceOptions options = options_for(scratch, logs);
+        options.game_id = std::move(game);
+        content::Service service(options);
+        service.start();
+        OA_CHECK(wait_job(service));
+        return service.snapshot();
+    };
+    const auto annihilation = play("");
+    const auto kingdoms = play("kingdoms");
+    OA_CHECK(annihilation != nullptr && kingdoms != nullptr);
+    if (!annihilation || !kingdoms)
+        return;
+    expect_status(*annihilation, registry_id, content::RegistryStatus::fresh);
+    expect_listed(*annihilation, {"plain", "fr", "shared", "written"});
+    expect_listed(*kingdoms, {"aramon", "shared", "demo"});
+
+    const registry::RegistryKey trusted[]{key.key};
+    catalogue::CheckRequest request;
+    request.catalogue = std::span<const uint8_t>(document.catalogue);
+    request.signature = std::span<const uint8_t>(document.signature);
+    request.registry_id = registry_id;
+    request.trusted_keys = trusted;
+    request.now = kEpoch;
+    const catalogue::Checked kept = catalogue::check_catalogue(request);
+    if (kept.verdict != catalogue::Verdict::accepted) {
+        std::fprintf(
+            stderr, "catalogue %s %s\n", catalogue::verdict_text(kept.verdict), kept.detail.c_str()
+        );
+    }
+    OA_CHECK(kept.verdict == catalogue::Verdict::accepted);
+    OA_CHECK(kept.catalogue != nullptr);
+    if (kept.catalogue) {
+        bool saw_iron = false;
+        for (const std::string& problem : kept.catalogue->problems) {
+            if (problem.find("iron-plague") != std::string::npos)
+                saw_iron = true;
+        }
+        if (!saw_iron) {
+            for (const std::string& problem : kept.catalogue->problems)
+                std::fprintf(stderr, "problem: %s\n", problem.c_str());
+        }
+        OA_CHECK(saw_iron);
+        bool saw_german = false;
+        for (const catalogue::Package& package : kept.catalogue->packages) {
+            if (package.id == "de")
+                saw_german = true;
+            if (package.id == "fr")
+                OA_CHECK(package.supported_games.empty());
+        }
+        OA_CHECK(!saw_german);
+    }
+
+    std::string mutated(document.catalogue.begin(), document.catalogue.end());
+    const std::string field = "\"supportedGames\":[\"kingdoms\"]";
+    const auto at = mutated.find(field);
+    OA_CHECK(at != std::string::npos);
+    OA_CHECK(mutated.find(field, at + field.size()) == std::string::npos);
+    mutated.replace(at, field.size(), "\"supportedGames\":[\"totala\"]");
+    const std::vector<uint8_t> changed(mutated.begin(), mutated.end());
+    request.catalogue = std::span<const uint8_t>(changed);
+    const catalogue::Checked refused = catalogue::check_catalogue(request);
+    OA_CHECK(refused.verdict == catalogue::Verdict::bad_signature);
+    OA_CHECK(
+        std::string_view(catalogue::verdict_text(refused.verdict)) ==
+        "the signature does not match the catalogue"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -1516,6 +1680,7 @@ int main() {
     test_generation();
     test_worker_and_listener();
     test_tokens_refresh_does_not_read_counts();
+    test_lists_follow_the_game();
     test_destructor();
     return oa::test::check_exit_status();
 }

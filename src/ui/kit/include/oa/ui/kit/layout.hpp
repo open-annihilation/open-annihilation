@@ -922,10 +922,10 @@ struct Typesetter {
 
 /// A modern-font text's look.
 struct Lettering {
-    float points{};                     ///< its size, in points
-    bool bold{};                        ///< bold
-    Colour colour{screen_colour::text}; ///< its colour
-    TextStyle style{TextStyle::body};   ///< the part it plays
+    float points{};                      ///< its size, in points
+    bool bold{};                         ///< bold
+    Colour colour = screen_colour::text; ///< its colour
+    TextStyle style{TextStyle::body};    ///< the part it plays
 };
 
 /// How a text part's rectangle sits in the room it is given.

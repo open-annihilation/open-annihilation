@@ -10,7 +10,7 @@
 // dialog's own drawing draws.
 #include "game_files_paint.hpp"
 
-#include "oa/app/window_icon.hpp"
+#include "oa/app/shell/window_icon.hpp"
 #include "oa/formats/png.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"

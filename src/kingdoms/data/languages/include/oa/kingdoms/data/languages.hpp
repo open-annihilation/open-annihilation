@@ -1,14 +1,124 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms interface languages. The library is registered. The behaviour is not in it yet.
+// Kingdoms interface languages. One catalogue holds every string id from the
+// translate directory, and a lookup shows the wording of the language in use.
 #pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+namespace oa {
+class AssetStore;
+}
 
 namespace oa::kingdoms::data::languages {
 
-/// Reports that this library is linked into the program.
+/// Bytes of the buffer a stored text is copied into, including its terminating zero.
+inline constexpr std::size_t translation_text_bytes = 0x100;
+
+/// Most bytes kept of a section name or a translation, before the terminating zero.
+inline constexpr std::size_t translation_text_limit = 0xfe;
+
+/// The language used when the interface setting names none.
+inline constexpr const char* default_language = "english";
+
+/// One string id and the wording shown for it. The table owns both texts.
+struct TranslationEntry {
+    char* source{};
+    char* translation{};
+};
+
+/// String ids in case-sensitive order, for one language.
+struct TranslationTable {
+    /// The language this table was built for, as it was asked, or empty when none is.
+    char language[translation_text_bytes]{};
+    TranslationEntry* entries{};
+    uint32_t count{};
+    uint32_t capacity{};
+};
+
+/// The text of one translation file, in the order the directory lists the files.
+struct TranslationText {
+    const char* text{};
+    uint32_t size{};
+};
+
+/// Empties a table without freeing anything.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// @param[out] table table to reset; its previous storage is not released
+void translation_table_init(TranslationTable* table) noexcept;
+
+/// Frees every entry and clears the language.
+///
+/// @param[in,out] table table to release; left empty and reusable
+void translation_table_free(TranslationTable* table) noexcept;
+
+/// Returns the language an interface setting names.
+///
+/// A null or empty setting names english, which is the language the game
+/// uses when the setting has not been stored.
+///
+/// @param setting the stored language, or null
+/// @return `setting` when it names a language, otherwise default_language
+[[nodiscard]] const char* interface_language(const char* setting) noexcept;
+
+/// Rebuilds the table from translation files for one language.
+///
+/// A null language clears the table. Asking again for the language already
+/// loaded, ignoring ASCII case, leaves the table as it is and does not read
+/// the files. Files are applied in the order given: each top-level section
+/// whose value under the language key is non-empty becomes the wording of
+/// that section name, and a later non-empty value replaces the earlier one.
+/// A file that does not parse adds nothing. A section name and a wording are
+/// each kept up to translation_text_limit bytes.
+///
+/// @param[in,out] table table to fill
+/// @param files translation files in directory order; ignored when null and
+///     the count is 0
+/// @param file_count number of files
+/// @param language language key, or null to clear the table
+/// @return false when an entry cannot be stored
+/// @quirk A blank wording does not remove a wording an earlier file gave
+///     that string, so the earlier text stays on screen. A string with no
+///     wording is shown as its own id.
+[[nodiscard]] bool translation_table_load(
+    TranslationTable* table, const TranslationText* files, uint32_t file_count, const char* language
+) noexcept;
+
+/// Loads the translate directory for the interface language.
+///
+/// The directory is listed in case-insensitive name order. A subdirectory is
+/// read at the place its name falls, and a file whose name ends in ".tdf",
+/// ignoring ASCII case, is a translation file. A null or empty setting loads
+/// english. Asking again for the language already loaded leaves the table.
+///
+/// @param[in,out] table table to fill
+/// @param store archives and loose files the directory is read from
+/// @param setting the stored language, or null
+/// @return false when an entry cannot be stored
+[[nodiscard]] bool
+load_translation_table(TranslationTable* table, const oa::AssetStore& store, const char* setting);
+
+/// Returns the wording shown for a string id.
+///
+/// The match is case-sensitive. The returned text stays valid until the table
+/// is loaded again or freed.
+///
+/// @param table loaded table
+/// @param source string id; may be null
+/// @return the wording, `source` itself when the table has none, or null for a null id
+[[nodiscard]] const char* translate(const TranslationTable* table, const char* source) noexcept;
+
+/// Returns the string id of a wording.
+///
+/// The wording is compared without ASCII case. The first id in table order
+/// wins when several share a wording.
+///
+/// @param table loaded table
+/// @param translation wording to find; may be null
+/// @return the id, or null when none matches or `translation` is null
+[[nodiscard]] const char*
+translation_source(const TranslationTable* table, const char* translation) noexcept;
 
 } // namespace oa::kingdoms::data::languages

@@ -70,8 +70,8 @@ constexpr std::string_view kChangedMark = " *";
 /// What a folded block shows after its first line.
 constexpr std::string_view kFoldedMark = "\xE2\x80\xA6";
 /// The colour of a mistake's line, and of a brain.debug.pause's.
-constexpr kit::Colour kStopColour = colour::danger;
-constexpr kit::Colour kPauseColour = colour::lock;
+constexpr auto kStopColour = colour::danger;
+constexpr auto kPauseColour = colour::lock;
 
 /// Returns the right edge of a rectangle.
 ///

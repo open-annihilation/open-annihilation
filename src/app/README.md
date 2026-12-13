@@ -3328,7 +3328,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   the window loses focus says, and nothing else changes. `app-match-clock`
   tests all of these, with frames across the turn from a clock just before
   2^32 milliseconds.
-- `memory_guard.hpp`, `memory_guard.cpp` (part of `oa-app-render-policy`):
+- `memory_guard.hpp`, `memory_guard.cpp` (part of `oa-app-shell-render-policy`):
   the memory guard of the accelerated tier, as a pure state machine with no
   clock, which the tier's watch acts on (above). Handed a sample of the system's
   memory about once a second (`oa::platform::sample_system_memory`), it
@@ -4181,8 +4181,8 @@ prompts, Settings › Updates and the headers name one state with one size.
   check host, through which a check an extension runs drives the running
   game (see [Extensions](#extensions)); `app-check-host` tests its table and
   the parts that need no running game.
-- `renderer_records.hpp`, `renderer_records.cpp` (`oa-app-renderer-records`)
-  and `renderer_state.hpp`, `renderer_state.cpp` (`oa-app-renderer-state`):
+- `renderer_records.hpp`, `renderer_records.cpp` (`oa-app-shell-renderer-records`)
+  and `renderer_state.hpp`, `renderer_state.cpp` (`oa-app-shell-renderer-state`):
   the renderer records, which the renderer host keeps (below). What the engine has
   seen of each render driver on this machine is kept in `renderer-state.conf`
   beside the preferences file: a strike against a driver for a stage the game
@@ -4372,7 +4372,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   `--check-engine-settings` chooses 1280x720 in the settings,
   which the window takes on OK and not before, in the menus and in a game,
   whose tick and world stay as they were.
-- `render_host.hpp`, `render_host.cpp` (`oa-app-render-host`, with
+- `render_host.hpp`, `render_host.cpp` (`oa-app-shell-render-host`, with
   `graphics_report.cpp`): the game's renderer. `walk_render_drivers` acts
   on the render policy's walk through hooks (`CreationHooks`): it sets the
   framebuffer hint, tries each driver, logs each refusal and, when the
@@ -4444,7 +4444,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   read back cleared and the column and row past an upload and a prescale
   draw hold the picture's edge, and the frame's rectangle and the
   pointer's mapping under each way of Menu scaling.
-- `render_policy.hpp`, `render_policy.cpp` (`oa-app-render-policy`): the
+- `render_policy.hpp`, `render_policy.cpp` (`oa-app-shell-render-policy`): the
   decisions of hardware-accelerated presentation as pure functions, with
   no SDL, no files and no clock, of which the game uses so far the walk of
   the render drivers and its rebuilds (`render_host.hpp`), the texture
@@ -4875,7 +4875,7 @@ own whose static functions take `Runtime&`: `TouchDispatchAccess`,
 anchors), `TouchCheckAccess` (the check) and `LifecycleAccess`.
 
 `platform_hooks.hpp` (`oa::app::PlatformHooks`, library
-`oa-app-platform-hooks`) is what the platform the game runs on provides
+`oa-app-shell-input`) is what the platform the game runs on provides
 beyond SDL, filled once by the platform's extension init: haptics, a
 default game folder, the advice shown when there is none and the label of
 its look-again button, and a call when the window opens; every member may be null, and the desktop leaves
@@ -5036,7 +5036,7 @@ found (`found_install_notice`, `runtime_found_install.cpp`,
 Where the platform brings game files into the game's own storage (on a
 phone or a tablet, whose apps cannot read the player's installation where
 it is), it installs `GameFilesHooks` (`game_files_hooks.hpp`, in
-`oa-app-platform-hooks`): its file picker, listing and copying the chosen
+`oa-app-shell-input`): its file picker, listing and copying the chosen
 files, free space, time to finish a copy away from the screen, device
 backups and its own words. The desktop installs none, so
 `game_files_import_offered` is false there and nothing below runs. Where
@@ -5080,7 +5080,7 @@ the game's window ([docs/game-files.md](../../docs/game-files.md)).
 
 ## The player's own folder
 
-`user_folder.cpp` (`oa-app-user-folder`, `user_folder.hpp`) keeps the
+`user_folder.cpp` (`oa-app-shell-user-folder`, `user_folder.hpp`) keeps the
 player's saved games, screenshots, films, recordings and mods in one folder
 they can find: `--user-folder`, else the preferences' `open-annihilation.user-folder`,
 else `Open Annihilation` in their Documents folder

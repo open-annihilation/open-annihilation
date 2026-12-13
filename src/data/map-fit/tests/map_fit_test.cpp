@@ -27,7 +27,6 @@
 #include <system_error>
 #include <utility>
 #include <vector>
-#include "oa/platform/preferences/identity.hpp"
 
 namespace map_fit = oa::data::map_fit;
 namespace map_pack = oa::data::map_pack;
@@ -702,6 +701,189 @@ void check_uses(const oa::data::defs::DataLayout& layout) {
     OA_CHECK(kept.features.size() == 1 && kept.units.size() == 1);
 }
 
+/// A 2 by 2 Kingdoms terrain file: one feature named Rock and texture id 7.
+///
+/// @return the file
+std::vector<uint8_t> kingdoms_tnt() {
+    constexpr uint32_t width = 2;
+    constexpr uint32_t height = 2;
+    constexpr uint32_t cells = width * height;
+    constexpr uint32_t graphics = 1;
+    const std::size_t header = tnt::layout::kingdoms_header_bytes;
+    const std::size_t heights = header;
+    const std::size_t grid = heights + cells;
+    const std::size_t names = grid + static_cast<std::size_t>(cells) * sizeof(uint16_t);
+    const std::size_t textures = names + tnt::layout::feature_record_bytes;
+    const std::size_t columns = textures + static_cast<std::size_t>(graphics) * sizeof(uint32_t);
+    const std::size_t rows = columns + graphics;
+    std::vector<uint8_t> bytes(rows + graphics);
+    put32(bytes, 0, static_cast<uint32_t>(tnt::Version::kingdoms));
+    put32(bytes, 4, width);
+    put32(bytes, 8, height);
+    put32(bytes, 16, static_cast<uint32_t>(heights));
+    put32(bytes, 20, static_cast<uint32_t>(grid));
+    put32(bytes, 24, static_cast<uint32_t>(names));
+    put32(bytes, 28, 1);
+    put32(bytes, 32, static_cast<uint32_t>(textures));
+    put32(bytes, 36, static_cast<uint32_t>(columns));
+    put32(bytes, 40, static_cast<uint32_t>(rows));
+    const char name[] = "Rock";
+    for (std::size_t index = 0; name[index] != '\0'; ++index)
+        bytes[names + tnt::layout::feature_name_offset + index] = static_cast<uint8_t>(name[index]);
+    put32(bytes, textures, 7);
+    return bytes;
+}
+
+/// A scenario file that places one unit of the given type.
+///
+/// @param type the unit type
+/// @return the file
+std::vector<uint8_t> scenario_unit(std::string_view type) {
+    constexpr std::size_t unit_bytes = 0x238;
+    std::vector<uint8_t> bytes(12 + unit_bytes);
+    put32(bytes, 0, 0x3f800000U);
+    put32(bytes, 8, 1);
+    for (std::size_t index = 0; index < type.size() && index < 256; ++index)
+        bytes[12 + index] = static_cast<uint8_t>(type[index]);
+    return bytes;
+}
+
+/// A Kingdoms map's features, Map Data unit, scenario unit and terrain picture.
+///
+/// @param layout the data layout
+void check_kingdoms_uses(const oa::data::defs::DataLayout& layout) {
+    const auto ota = bytes_of(
+        "[GlobalHeader]{\n"
+        "  kingdom=Taros;\n"
+        "  missionname=Gate;\n"
+        "  hasscenario=1;\n"
+        "  [Map Data]{\n"
+        "    [specials]{[special0]{specialwhat=StartPos1;XPos=1;ZPos=1;}}\n"
+        "    [units]{[unit0]{unitname=FOOT;XPos=1;ZPos=1;}}\n"
+        "  }\n"
+        "}\n"
+    );
+    const auto tnt_bytes = kingdoms_tnt();
+    const auto crt = scenario_unit("ARCHER");
+    map_fit::MapUses uses;
+    std::string error;
+    OA_CHECK(
+        map_fit::uses_of(
+            ota, tnt_bytes, crt, layout, uses, &error, map_fit::TerrainVersions::kingdoms
+        )
+    );
+    OA_CHECK(error.empty());
+    OA_CHECK(uses.features.size() == 1 && !uses.features.empty() && uses.features[0] == "Rock");
+    OA_CHECK(uses.units.size() == 2 && uses.units_from.size() == 2);
+    if (uses.units.size() == 2 && uses.units_from.size() == 2) {
+        OA_CHECK(uses.units[0] == "FOOT" && uses.units_from[0] == "the map's units");
+        OA_CHECK(uses.units[1] == "ARCHER" && uses.units_from[1] == "the scenario");
+    }
+    OA_CHECK(uses.terrain.size() == 1 && !uses.terrain.empty());
+    if (!uses.terrain.empty())
+        OA_CHECK(uses.terrain[0] == "terrain/00000007.jpg");
+    OA_CHECK(uses.scenario);
+
+    map_fit::MapUses kept;
+    kept.features.push_back("stay");
+    OA_CHECK(!map_fit::uses_of(
+        ota, tnt_bytes, {}, layout, kept, &error, map_fit::TerrainVersions::kingdoms
+    ));
+    OA_CHECK(error.starts_with("CRT: "));
+    OA_CHECK(kept.features.size() == 1 && kept.features[0] == "stay");
+    OA_CHECK(kept.terrain.empty() && !kept.scenario);
+
+    const auto quiet = bytes_of(
+        "[GlobalHeader]{\n"
+        "  kingdom=Taros;\n"
+        "  hasscenario=0;\n"
+        "  [Map Data]{[units]{[unit0]{unitname=FOOT;XPos=1;ZPos=1;}}}\n"
+        "}\n"
+    );
+    map_fit::MapUses no_scenario;
+    error.clear();
+    OA_CHECK(
+        map_fit::uses_of(
+            quiet, tnt_bytes, {}, layout, no_scenario, &error, map_fit::TerrainVersions::kingdoms
+        )
+    );
+    OA_CHECK(error.empty());
+    OA_CHECK(!no_scenario.scenario);
+    OA_CHECK(no_scenario.units.size() == 1 && !no_scenario.units.empty());
+    if (!no_scenario.units.empty())
+        OA_CHECK(no_scenario.units[0] == "FOOT");
+}
+
+/// The pack's game chooses the reader. A Kingdoms pack refuses a 0x2000
+/// terrain file. A Total Annihilation pack refuses a 0x4000 one, and a Total
+/// Annihilation OTA is not read for Map Data or a scenario.
+///
+/// @param layout the data layout
+void check_accepted_versions(const oa::data::defs::DataLayout& layout) {
+    const auto ota = bytes_of(
+        "[GlobalHeader]{\n"
+        "  hasscenario=1;\n"
+        "  [Map Data]{[units]{[unit0]{unitname=FOOT;XPos=1;ZPos=1;}}}\n"
+        "}\n"
+    );
+    const auto ta_tnt = tnt_named({"Rock"});
+    const auto crt = scenario_unit("ARCHER");
+    map_fit::MapUses uses;
+    std::string error;
+    OA_CHECK(map_fit::uses_of(ota, ta_tnt, crt, layout, uses, &error));
+    OA_CHECK(error.empty());
+    OA_CHECK(uses.units.empty());
+    OA_CHECK(!uses.scenario);
+    OA_CHECK(uses.terrain.empty());
+
+    error.clear();
+    OA_CHECK(
+        !map_fit::uses_of(ota, ta_tnt, layout, uses, &error, map_fit::TerrainVersions::kingdoms)
+    );
+    OA_CHECK(error.find("unsupported TNT version") != std::string::npos);
+
+    error.clear();
+    const auto kingdoms = kingdoms_tnt();
+    OA_CHECK(!map_fit::uses_of(
+        ota, kingdoms, layout, uses, &error, map_fit::TerrainVersions::total_annihilation
+    ));
+    OA_CHECK(error.find("unsupported TNT version") != std::string::npos);
+}
+
+/// check_map reports the reader's sentence when the pack's game refuses the file.
+///
+/// @param game the game
+/// @param directory the map's folder
+/// @param tnt the terrain file
+/// @param versions the versions the pack accepts
+void expect_unsupported_terrain(
+    const Game& game,
+    const fs::path& directory,
+    const std::vector<uint8_t>& tnt,
+    map_fit::TerrainVersions versions
+) {
+    const auto written = write_tree(
+        directory,
+        "isle",
+        {{"maps/isle.ota", bytes_of("[GlobalHeader]{\n}\n")}, {"maps/isle.tnt", tnt}},
+        {}
+    );
+    const auto files = map_fit::folder_map_files(written.folder, written.entry, kPackId);
+    const auto fit = map_fit::check_map(
+        *game.store, game.names, *files, written.entry, kPackId, game.layout, versions
+    );
+    bool saw = false;
+    for (const auto& failure : fit.failures) {
+        if (failure.detail.find("unsupported TNT version") != std::string::npos)
+            saw = true;
+    }
+    if (!saw) {
+        std::fprintf(stderr, "expected an unsupported terrain version\n");
+        print_failures(fit);
+    }
+    OA_CHECK(saw);
+}
+
 /// A folder read answers the shown paths only.
 ///
 /// @param game the game
@@ -779,6 +961,20 @@ void fixture_cases() {
     check_layer_files();
     check_references();
     check_uses(game.layout);
+    check_kingdoms_uses(game.layout);
+    check_accepted_versions(game.layout);
+    expect_unsupported_terrain(
+        game,
+        game.scratch / "kingdoms-old-tnt",
+        tnt_named({"Rock"}),
+        map_fit::TerrainVersions::kingdoms
+    );
+    expect_unsupported_terrain(
+        game,
+        game.scratch / "totala-new-tnt",
+        kingdoms_tnt(),
+        map_fit::TerrainVersions::total_annihilation
+    );
 
     const auto fitting =
         isle_map(game.scratch, "fitting", fitting_ota("", ""), fitting_tdf(), {}, true);
@@ -1008,6 +1204,7 @@ std::string installed_tdf(std::string_view stem, bool clash) {
 
 /// The installed game: DragonsTeeth is known, a new marker fits, defining it does not.
 void installed_game() {
+    check_accepted_versions(oa::data::defs::DataLayout{});
     auto store = oa::test::require_game_assets("a map checked against the installed game");
     const oa::data::defs::DataLayout layout;
     const auto names = map_fit::collect_game_names(store, layout);

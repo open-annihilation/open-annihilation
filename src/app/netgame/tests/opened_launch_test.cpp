@@ -22,7 +22,6 @@
 #include <string_view>
 #include <system_error>
 #include <vector>
-#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -324,8 +323,7 @@ void test_content(const Scratch&) {
     same.mod = "ridge";
     OA_CHECK(!net::launch_content_differs(same, running));
     net::LaunchContentChoice by_folder = same;
-    by_folder.mod = std::string("/Users/player/") + std::string("Documents/Open Annihilation") +
-                    std::string("/Mods/Ridge");
+    by_folder.mod = std::string("/Users/player/Documents/Open Annihilation/Mods/Ridge");
     OA_CHECK(!net::launch_content_differs(by_folder, running));
     net::LaunchContentChoice other_mod = same;
     other_mod.mod = "ridge-classic";

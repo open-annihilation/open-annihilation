@@ -7,7 +7,7 @@
 #include "oa/app/runtime.hpp"
 #include "oa/app/far_view.hpp"
 #include "touch_state.hpp"
-#include "oa/app/frame_pacing.hpp"
+#include "oa/app/shell/frame_pacing.hpp"
 #include "oa/present/world_renderer/world_camera.hpp"
 #include "oa/ui/touch_hud.hpp"
 #include <algorithm>

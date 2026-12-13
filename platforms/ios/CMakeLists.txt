@@ -158,7 +158,7 @@ add_library(oa-ios-platform STATIC src/ios_platform.mm src/ios_game_files.mm)
 set_target_properties(oa-ios-platform PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
 set_source_files_properties(src/ios_platform.mm src/ios_game_files.mm
   PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-target_link_libraries(oa-ios-platform PRIVATE oa::extension::sdk oa::app::platform_hooks SDL3::SDL3
+target_link_libraries(oa-ios-platform PRIVATE oa::extension::sdk oa::app::shell_input SDL3::SDL3
   oa-options "-framework UIKit" "-framework Foundation" "-framework UniformTypeIdentifiers"
   "-framework FileProvider")
 if(OA_IOS_BUNDLED_GAME_DIR)

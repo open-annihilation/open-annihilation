@@ -46,7 +46,14 @@ inline constexpr std::size_t max_indices_total = 786432;
 inline constexpr uint64_t max_accessor_count = 1u << 20;
 
 /// Largest JSON chunk the reader parses, in bytes.
-inline constexpr std::size_t max_json_bytes = 8u * 1024u * 1024u;
+inline constexpr std::size_t max_json_bytes = 4u * 1024u * 1024u;
+
+/// Most JSON values one chunk may hold.
+///
+/// Objects, arrays, numbers, strings and literals count. Object names do
+/// not. A tree of this many values peaks near 40 MB, which is the most
+/// memory one file can make the reader use.
+inline constexpr std::size_t max_json_values = 262144;
 
 /// glTF component types, the values a file stores.
 inline constexpr uint32_t component_byte = 5120;
@@ -118,7 +125,14 @@ struct Document {
 /// refused. Triangle lists are copied. Any other primitive mode, a sparse
 /// accessor, a required extension, or a node that is its own ancestor is
 /// refused. Node positions that are not finite, or that do not fit in 16.16,
-/// are refused.
+/// are refused. A JSON number is rounded to the nearest step, ties to even,
+/// however many digits it was written with.
+///
+/// A node that names a skin, and a primitive that names morph targets, are
+/// refused. Animations, cameras, materials, textures and images are ignored,
+/// and an image URI is never followed. The JSON chunk is refused when it is
+/// longer than max_json_bytes or holds more than max_json_values values, and
+/// that check runs before the text is parsed.
 ///
 /// The file's JSON text is parsed as one value. A node may name a mesh, a
 /// translation, a rotation, a scale, or a matrix, and the matrix excludes

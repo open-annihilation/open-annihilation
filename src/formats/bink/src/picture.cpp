@@ -10,6 +10,7 @@
 
 #include "oa/base/bytes.hpp"
 #include "picture_tables.hpp"
+#include "sound.hpp"
 
 #include <algorithm>
 #include <array>
@@ -103,7 +104,8 @@ static_assert(clamp8(kColor.y[0] + kColor.green_v[0] + kColor.green_u[0]) == 154
 static_assert(clamp8(kColor.y[0] + kColor.red[0]) == 0);
 
 struct Bits {
-    std::vector<uint32_t> words;
+    std::span<const uint8_t> packet;
+    size_t words = 0;
     size_t index = 0;
     uint32_t cache = 0;
     int left = 0;
@@ -111,18 +113,17 @@ struct Bits {
     bool bad = false;
     const char* why = "picture data ended early";
 
-    explicit Bits(std::span<const uint8_t> packet) {
-        const size_t count = (packet.size() + 4) / 4;
-        words.resize(count);
-        for (size_t word = 0; word < count; ++word) {
-            uint32_t value = 0;
-            for (int byte = 0; byte < 4; ++byte) {
-                const size_t at = word * 4 + static_cast<size_t>(byte);
-                if (at < packet.size())
-                    value |= static_cast<uint32_t>(packet[at]) << (8 * byte);
-            }
-            words[word] = value;
+    explicit Bits(std::span<const uint8_t> bytes) : packet(bytes), words((bytes.size() + 4) / 4) {}
+
+    [[nodiscard]] uint32_t word_at(size_t word) const {
+        uint32_t value = 0;
+        const size_t base = word * 4;
+        for (int byte = 0; byte < 4; ++byte) {
+            const size_t at = base + static_cast<size_t>(byte);
+            if (at < packet.size())
+                value |= static_cast<uint32_t>(packet[at]) << (8 * byte);
         }
+        return value;
     }
 
     void fail(const char* reason) {
@@ -143,10 +144,10 @@ struct Bits {
         const uint32_t mask = (uint32_t{1} << count) - 1U;
         if (left < count) {
             uint32_t next = 0;
-            if (index >= words.size())
+            if (index >= words)
                 fail("picture data ended early");
             else
-                next = words[index++];
+                next = word_at(index++);
             const int have = left;
             const uint64_t merged = (static_cast<uint64_t>(next) << have) | cache;
             const int shift = count - have;
@@ -166,7 +167,7 @@ struct Bits {
         const uint32_t mask = (uint32_t{1} << count) - 1U;
         if (left >= count)
             return cache & mask;
-        const uint32_t next = index < words.size() ? words[index] : 0;
+        const uint32_t next = index < words ? word_at(index) : 0;
         const uint64_t merged = (static_cast<uint64_t>(next) << left) | cache;
         return static_cast<uint32_t>(merged) & mask;
     }
@@ -1219,7 +1220,15 @@ void add_counts(BlockCounts& dest, const BlockCounts& more) {
 
 } // namespace
 
-Error Reader::parse(std::span<const uint8_t> bytes, Limits limits) {
+Reader::Reader() = default;
+
+Reader::~Reader() = default;
+
+Reader::Reader(Reader&&) noexcept = default;
+
+Reader& Reader::operator=(Reader&&) noexcept = default;
+
+Error Reader::parse(std::span<const uint8_t> bytes, uint64_t file_size, Limits limits) {
     if (bytes.size() < 4 || bytes[0] != static_cast<uint8_t>('B') ||
         bytes[1] != static_cast<uint8_t>('I') || bytes[2] != static_cast<uint8_t>('K'))
         return Error::not_bink;
@@ -1244,12 +1253,18 @@ Error Reader::parse(std::span<const uint8_t> bytes, Limits limits) {
         largest > limits.max_frame_bytes || tracks > 64)
         return Error::limits;
     size_t cursor = 44;
-    if (tracks != 0) {
-        const size_t track_bytes = static_cast<size_t>(tracks) * 12;
-        if (cursor + track_bytes > bytes.size())
-            return Error::truncated;
-        cursor += track_bytes;
+    const size_t track_bytes = static_cast<size_t>(tracks) * 12;
+    if (cursor + track_bytes > bytes.size())
+        return Error::truncated;
+    auto audio = std::make_unique<AudioState>();
+    const char* sound_detail = "";
+    const Error sound =
+        prepare_audio(bytes.subspan(cursor, track_bytes), tracks, *audio, sound_detail);
+    if (sound != Error::none) {
+        detail_ = sound_detail;
+        return sound;
     }
+    cursor += track_bytes;
     const size_t index_bytes = (static_cast<size_t>(frames) + 1) * 4;
     if (cursor + index_bytes > bytes.size())
         return Error::truncated;
@@ -1273,7 +1288,7 @@ Error Reader::parse(std::span<const uint8_t> bytes, Limits limits) {
     movie_.fps_denominator = fps_denominator;
     movie_.audio_track_count = tracks;
     limits_ = limits;
-    bytes_ = bytes;
+    file_size_ = file_size;
     offsets_.resize(static_cast<size_t>(frames) + 1);
     for (uint32_t frame = 0; frame < frames + 1; ++frame) {
         const uint32_t raw = load32(bytes, cursor);
@@ -1287,15 +1302,81 @@ Error Reader::parse(std::span<const uint8_t> bytes, Limits limits) {
     }
     for (std::vector<uint8_t>& bundle : bundle_bytes_)
         bundle.assign(static_cast<size_t>(bundle_capacity_), 0);
+    audio_ = std::move(audio);
+    open_ = true;
     return Error::none;
 }
 
 Error Reader::open(std::span<const uint8_t> bytes, Reader& reader, Limits limits) {
     Reader opened;
-    const Error error = opened.parse(bytes, limits);
+    const Error error = opened.parse(bytes, bytes.size(), limits);
+    if (error != Error::none)
+        return error;
+    opened.bytes_ = bytes;
+    reader = std::move(opened);
+    return Error::none;
+}
+
+Error Reader::open(ReadFn read, void* context, uint64_t size, Reader& reader, Limits limits) {
+    if (read == nullptr || size < 4)
+        return Error::not_bink;
+    if (size < 44)
+        return Error::truncated;
+    std::vector<uint8_t> header(44);
+    if (!read(context, 0, header))
+        return Error::truncated;
+    if (header[0] != static_cast<uint8_t>('B') || header[1] != static_cast<uint8_t>('I') ||
+        header[2] != static_cast<uint8_t>('K'))
+        return Error::not_bink;
+    if (header[3] != static_cast<uint8_t>('f'))
+        return Error::unsupported;
+    const uint32_t frames = load32(header, 8);
+    const uint32_t tracks = load32(header, 40);
+    if (tracks > 64 || frames > limits.max_frames)
+        return Error::limits;
+    const uint64_t need = 44ULL + static_cast<uint64_t>(tracks) * 12ULL +
+                          (static_cast<uint64_t>(frames) + 1ULL) * 4ULL;
+    if (need > size)
+        return Error::truncated;
+    header.resize(static_cast<size_t>(need));
+    if (need > 44) {
+        const std::span<uint8_t> rest(header.data() + 44, header.size() - 44);
+        if (!read(context, 44, rest))
+            return Error::truncated;
+    }
+    Reader opened;
+    opened.read_ = read;
+    opened.read_context_ = context;
+    const Error error = opened.parse(header, size, limits);
     if (error != Error::none)
         return error;
     reader = std::move(opened);
+    return Error::none;
+}
+
+Error join(std::span<const std::span<const uint8_t>> pieces, std::vector<uint8_t>& movie) {
+    if (pieces.empty() || pieces[0].size() < 8)
+        return Error::not_bink;
+    const std::span<const uint8_t> first = pieces[0];
+    if (first[0] != static_cast<uint8_t>('B') || first[1] != static_cast<uint8_t>('I') ||
+        first[2] != static_cast<uint8_t>('K'))
+        return Error::not_bink;
+    if (first[3] != static_cast<uint8_t>('f'))
+        return Error::unsupported;
+    uint64_t sum = 0;
+    for (size_t index = 0; index < pieces.size(); ++index) {
+        if (index + 1 != pieces.size() && pieces[index].size() != kPieceBytes)
+            return Error::truncated;
+        sum += pieces[index].size();
+    }
+    const uint32_t declared = load32(first, 4);
+    if (static_cast<uint64_t>(declared) + 8ULL != sum)
+        return Error::truncated;
+    std::vector<uint8_t> joined;
+    joined.reserve(static_cast<size_t>(sum));
+    for (const std::span<const uint8_t> piece : pieces)
+        joined.insert(joined.end(), piece.begin(), piece.end());
+    movie.swap(joined);
     return Error::none;
 }
 
@@ -1311,49 +1392,35 @@ const char* Reader::detail() const noexcept {
     return detail_;
 }
 
-Error Reader::decode(uint32_t index, Frame& frame) {
-    if (bytes_.empty() || index >= movie_.frame_count) {
-        detail_ = "that frame is not in the movie";
-        return Error::bad_frame;
+void Reader::present(uint32_t index, Frame& frame) {
+    frame.index = index;
+    frame.width = movie_.width;
+    frame.height = movie_.height;
+    frame.stride = movie_.width * 4;
+    const size_t bytes = static_cast<size_t>(frame.stride) * frame.height;
+    if (frame.pixels.size() != bytes)
+        frame.pixels.resize(bytes);
+    paint_picture(
+        plane_[current_].data[0].data(),
+        plane_[current_].data[1].data(),
+        plane_[current_].data[2].data(),
+        y_stride_,
+        c_stride_,
+        static_cast<int>(movie_.width),
+        static_cast<int>(movie_.height),
+        frame.pixels.data()
+    );
+    const std::vector<Sound>& heard = audio_->heard;
+    if (frame.sound.size() != heard.size())
+        frame.sound.resize(heard.size());
+    for (size_t track = 0; track < heard.size(); ++track) {
+        frame.sound[track].rate = heard[track].rate;
+        frame.sound[track].channels = heard[track].channels;
+        frame.sound[track].samples.assign(heard[track].samples.begin(), heard[track].samples.end());
     }
-    if (index + 1 == next_ && have_previous_) {
-        Frame painted;
-        painted.index = index;
-        painted.width = movie_.width;
-        painted.height = movie_.height;
-        painted.stride = movie_.width * 4;
-        painted.pixels.resize(static_cast<size_t>(painted.stride) * painted.height);
-        paint_picture(
-            plane_[current_].data[0].data(),
-            plane_[current_].data[1].data(),
-            plane_[current_].data[2].data(),
-            y_stride_,
-            c_stride_,
-            static_cast<int>(movie_.width),
-            static_cast<int>(movie_.height),
-            painted.pixels.data()
-        );
-        frame = std::move(painted);
-        detail_ = "";
-        return Error::none;
-    }
-    if (index < next_) {
-        next_ = 0;
-        have_previous_ = false;
-        current_ = 0;
-        counts_ = {};
-    }
-    while (next_ < index) {
-        Frame skipped;
-        const Error error = decode_next(skipped);
-        if (error != Error::none)
-            return error;
-    }
-    return decode_next(frame);
 }
 
-Error Reader::decode_next(Frame& frame) {
-    const uint32_t index = next_;
+Error Reader::load_packet(uint32_t index, std::span<const uint8_t>& packet) {
     const uint32_t start = offsets_[index];
     const uint32_t end = offsets_[index + 1];
     if (end < start) {
@@ -1365,11 +1432,64 @@ Error Reader::decode_next(Frame& frame) {
         detail_ = "frame is larger than the limit";
         return Error::limits;
     }
-    if (static_cast<size_t>(end) > bytes_.size() || static_cast<size_t>(start) > bytes_.size()) {
+    if (static_cast<uint64_t>(end) > file_size_ || static_cast<uint64_t>(start) > file_size_) {
         detail_ = "frame runs past the end of the file";
         return Error::truncated;
     }
-    std::span<const uint8_t> packet = bytes_.subspan(start, packet_bytes);
+    if (read_ != nullptr) {
+        packet_.resize(packet_bytes);
+        if (packet_bytes != 0 &&
+            !read_(read_context_, start, std::span<uint8_t>(packet_.data(), packet_.size()))) {
+            detail_ = "frame runs past the end of the file";
+            return Error::truncated;
+        }
+        packet = packet_;
+        return Error::none;
+    }
+    packet = bytes_.subspan(start, packet_bytes);
+    return Error::none;
+}
+
+Error Reader::decode(uint32_t index, Frame& frame) {
+    if (!open_ || index >= movie_.frame_count) {
+        detail_ = "that frame is not in the movie";
+        return Error::bad_frame;
+    }
+    if (index + 1 == next_ && have_previous_) {
+        present(index, frame);
+        detail_ = "";
+        return Error::none;
+    }
+    if (index < next_) {
+        next_ = 0;
+        have_previous_ = false;
+        current_ = 0;
+        counts_ = {};
+        if (audio_)
+            reset_audio(*audio_);
+    }
+    while (next_ < index) {
+        const Error error = decode_next(nullptr);
+        if (error != Error::none)
+            return error;
+    }
+    return decode_next(&frame);
+}
+
+Error Reader::decode_next(Frame* frame) {
+    const uint32_t index = next_;
+    std::span<const uint8_t> packet;
+    const Error loaded = load_packet(index, packet);
+    if (loaded != Error::none)
+        return loaded;
+
+    struct Piece {
+        size_t offset = 0;
+        size_t size = 0;
+    };
+
+    std::vector<Piece> pieces;
+    pieces.reserve(movie_.audio_track_count);
     size_t cursor = 0;
     for (uint32_t track = 0; track < movie_.audio_track_count; ++track) {
         if (cursor + 4 > packet.size()) {
@@ -1382,10 +1502,11 @@ Error Reader::decode_next(Frame& frame) {
             detail_ = "sound packet is truncated";
             return Error::truncated;
         }
+        pieces.push_back(Piece{cursor, size});
         cursor += size;
     }
-    packet = packet.subspan(cursor);
-    Bits bits(packet);
+    const std::span<const uint8_t> picture = packet.subspan(cursor);
+    Bits bits(picture);
     const int dest = have_previous_ ? 1 - current_ : current_;
     const uint8_t* previous_y = have_previous_ ? plane_[current_].data[0].data() : nullptr;
     const uint8_t* previous_u = have_previous_ ? plane_[current_].data[1].data() : nullptr;
@@ -1412,31 +1533,56 @@ Error Reader::decode_next(Frame& frame) {
                 grown
             )) {
             detail_ = bits.why;
+            if (!have_previous_) {
+                for (std::vector<uint8_t>& channel : plane_[dest].data)
+                    std::fill(channel.begin(), channel.end(), 0);
+            }
             return Error::bad_frame;
         }
     }
-    Frame painted;
-    painted.index = index;
-    painted.width = movie_.width;
-    painted.height = movie_.height;
-    painted.stride = movie_.width * 4;
-    painted.pixels.resize(static_cast<size_t>(painted.stride) * painted.height);
-    paint_picture(
-        plane_[dest].data[0].data(),
-        plane_[dest].data[1].data(),
-        plane_[dest].data[2].data(),
-        y_stride_,
-        c_stride_,
-        width,
-        height,
-        painted.pixels.data()
-    );
+    std::vector<Sound> heard(pieces.size());
+
+    struct Saved {
+        bool first = true;
+        std::vector<int16_t> previous;
+    };
+
+    std::vector<Saved> saved(audio_->tracks.size());
+    for (size_t track = 0; track < audio_->tracks.size(); ++track) {
+        saved[track].first = audio_->tracks[track].first;
+        saved[track].previous = audio_->tracks[track].previous;
+    }
+    for (size_t track = 0; track < pieces.size(); ++track) {
+        const Piece piece = pieces[track];
+        const Error error = decode_track(
+            *audio_,
+            audio_->tracks[track],
+            packet.subspan(piece.offset, piece.size),
+            heard[track].samples,
+            detail_
+        );
+        if (error != Error::none) {
+            for (size_t undo = 0; undo < saved.size(); ++undo) {
+                audio_->tracks[undo].first = saved[undo].first;
+                audio_->tracks[undo].previous.swap(saved[undo].previous);
+            }
+            if (!have_previous_) {
+                for (std::vector<uint8_t>& channel : plane_[dest].data)
+                    std::fill(channel.begin(), channel.end(), 0);
+            }
+            return error;
+        }
+        heard[track].rate = audio_->tracks[track].rate;
+        heard[track].channels = audio_->tracks[track].channels;
+    }
+    audio_->heard = std::move(heard);
     current_ = dest;
     have_previous_ = true;
     ++next_;
     add_counts(counts_, grown);
     detail_ = "";
-    frame = std::move(painted);
+    if (frame != nullptr)
+        present(index, *frame);
     return Error::none;
 }
 

@@ -3,7 +3,7 @@
 
 #include "graphics_card.hpp"
 
-#include "graphics_report.hpp"
+#include "oa/app/shell/graphics_report.hpp"
 
 #include "oa/platform/graphics_preference/user_gpu_preference.hpp"
 #include "oa/platform/render_probe/gpu_environment.hpp"

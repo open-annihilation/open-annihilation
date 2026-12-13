@@ -5,7 +5,7 @@
 add_library(oa-present-materials src/materials.cpp)
 add_library(oa::present::materials ALIAS oa-present-materials)
 target_include_directories(oa-present-materials PUBLIC include)
-target_link_libraries(oa-present-materials PRIVATE oa-options)
+target_link_libraries(oa-present-materials PUBLIC oa-formats-graphics-pack PRIVATE oa-options)
 target_compile_features(oa-present-materials PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

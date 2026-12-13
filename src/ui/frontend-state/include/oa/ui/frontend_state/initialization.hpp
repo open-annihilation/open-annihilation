@@ -160,10 +160,9 @@ inline constexpr uint16_t developer = 2, selection_boxes = 4, tree_death = 8, no
 /// length, as it keeps a folder's path, rather than in a field of the game's.
 inline constexpr std::size_t any_length = std::numeric_limits<std::size_t>::max();
 
-inline constexpr std::string_view general_section =
-    oa::platform::total_annihilation().settings_section;
+inline constexpr std::string_view general_section = oa::platform::game_in_play().settings_section;
 inline constexpr std::string_view skirmish_section =
-    oa::platform::total_annihilation().settings_skirmish_section;
+    oa::platform::game_in_play().settings_skirmish_section;
 // What a load or restore of "Sound Mode" does to the sound object's 3D switch:
 // mode 2 turns it on, any other mode off; a missing key only reads it.
 enum class AudioMode { unchanged, spatial, flat };

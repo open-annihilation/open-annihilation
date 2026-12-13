@@ -372,7 +372,49 @@ def _string_constants(tokens: list[Tok]) -> dict[str, str]:
     return found
 
 
-def _resolve(arg: list[Tok], local: dict[str, str], words: dict[str, str]) -> str | None:
+# Calls whose string fields are the game record's or the application's.
+_RECORD_CALLS = {"total_annihilation", "game_in_play", "application"}
+
+
+def _record_fields(root: str) -> dict[str, str]:
+    """String fields of the identity records, adjacent literals joined."""
+    path = os.path.join(
+        root,
+        "src",
+        "platform",
+        "preferences",
+        "include",
+        "oa",
+        "platform",
+        "preferences",
+        "identity.hpp",
+    )
+    try:
+        text = open(path, encoding="utf-8", errors="replace").read()
+    except OSError:
+        return {}
+    tokens = lex(text)
+    found: dict[str, str] = {}
+    for index, tok in enumerate(tokens):
+        if tok.kind != "op" or tok.value != "." or index + 3 >= len(tokens):
+            continue
+        name = tokens[index + 1]
+        equals = tokens[index + 2]
+        if name.kind != "ident" or equals.kind != "op" or equals.value != "=":
+            continue
+        if tokens[index + 3].kind != "str":
+            continue
+        value, _after = _fold(tokens, index + 3)
+        found[name.value] = value
+    return found
+
+
+def _resolve(
+    arg: list[Tok],
+    local: dict[str, str],
+    words: dict[str, str],
+    records: dict[str, str] | None = None,
+) -> str | None:
     """The English text an argument names, when it is a literal or a constant."""
     significant = [tok for tok in arg if not (tok.kind == "op" and tok.value in ("(", ")"))]
     if not significant:
@@ -385,6 +427,14 @@ def _resolve(arg: list[Tok], local: dict[str, str], words: dict[str, str]) -> st
     ops = [tok.value for tok in significant if tok.kind == "op"]
     if not idents or any(tok.kind == "str" for tok in significant):
         return None
+    # total_annihilation().field, game_in_play().field, application().field.
+    if (
+        records
+        and "." in ops
+        and all(op in (":", ".") for op in ops)
+        and any(name in _RECORD_CALLS for name in idents[:-1])
+    ):
+        return records.get(idents[-1])
     if any(op not in (":",) for op in ops):
         return None
     if idents[0] == "words" and len(idents) >= 2:
@@ -434,6 +484,7 @@ def required_words(root: str) -> set[str]:
         per_file[rel] = constants
         if rel.endswith("src/ui/library/include/oa/ui/library/text.hpp"):
             words = constants
+    records = _record_fields(root)
     # A name defined once, so a call in another file can use it.
     global_values: dict[str, set[str]] = defaultdict(set)
     for rel_path, constants in per_file.items():
@@ -442,7 +493,7 @@ def required_words(root: str) -> set[str]:
 
 
     def resolve_any(arg: list[Tok], rel: str) -> str | None:
-        text = _resolve(arg, per_file.get(rel, {}), words)
+        text = _resolve(arg, per_file.get(rel, {}), words, records)
         if text is not None:
             return text
         idents = [tok.value for tok in arg if tok.kind == "ident"]

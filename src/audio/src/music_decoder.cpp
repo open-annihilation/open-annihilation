@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/audio/music_decoder.hpp"
+#include "oa/audio/wave_chunks.hpp"
 #include "oa/base/bytes.hpp"
 #include "oa/platform/files.hpp"
 
@@ -75,6 +76,20 @@ constexpr std::size_t riff_header_bytes = 12;
 constexpr uint16_t wave_format_pcm = 1;
 constexpr uint16_t wave_format_float = 3;
 constexpr uint16_t wave_format_extensible = 0xfffe;
+// IMA ADPCM step sizes, index 0..88.
+constexpr std::array<int16_t, 89> ima_step = {
+    7,    8,    9,    10,   11,   12,   13,   14,   16,   17,   19,   21,   23,   25,   28,
+    31,   34,   37,   41,   45,   50,   55,   60,   66,   73,   80,   88,   97,   107,  118,
+    130,  143,  157,  173,  190,  209,  230,  253,  279,  307,  337,  371,  408,  449,  494,
+    544,  598,  658,  724,  796,  876,  963,  1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066,
+    2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630,
+    9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794,
+    32767
+};
+// How a nibble moves the step index.
+constexpr std::array<int8_t, 16> ima_index = {
+    -1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8
+};
 // The largest chunk skipped on the way to the samples: a seek moves at
 // most this far on every system.
 constexpr uint32_t max_skipped_chunk_bytes = 0x7ffffffe;
@@ -153,7 +168,88 @@ bool file_tell(void* file, int64_t& cursor) {
     return true;
 }
 
-// An integer-or-float PCM RIFF WAVE file.
+int16_t ima_nibble(int32_t& predictor, int& index, int nibble) {
+    const int step = ima_step[static_cast<std::size_t>(index)];
+    int difference = step >> 3;
+    if ((nibble & 4) != 0)
+        difference += step;
+    if ((nibble & 2) != 0)
+        difference += step >> 1;
+    if ((nibble & 1) != 0)
+        difference += step >> 2;
+    if ((nibble & 8) != 0)
+        predictor -= difference;
+    else
+        predictor += difference;
+    predictor = std::clamp(predictor, -32768, 32767);
+    index = std::clamp(index + ima_index[static_cast<std::size_t>(nibble & 15)], 0, 88);
+    return static_cast<int16_t>(predictor);
+}
+
+} // namespace
+
+uint32_t decode_ima_adpcm_block(
+    std::span<const uint8_t> block,
+    uint32_t channels,
+    uint32_t samples_per_block,
+    std::span<int16_t> interleaved
+) {
+    if (channels < 1 || channels > music_max_source_channels)
+        return 0;
+    const std::size_t header = static_cast<std::size_t>(channels) * 4;
+    if (block.size() < header || samples_per_block == 0)
+        return 0;
+    struct Channel {
+        int32_t predictor{};
+        int index{};
+        uint32_t written{};
+    };
+    std::array<Channel, music_max_source_channels> state{};
+    for (uint32_t channel = 0; channel < channels; ++channel) {
+        const uint8_t* bytes = block.data() + static_cast<std::size_t>(channel) * 4;
+        state[channel].predictor = static_cast<int16_t>(load_le16(bytes));
+        int index = bytes[2];
+        if (index > 88)
+            index = 88;
+        state[channel].index = index;
+        if (channel < interleaved.size())
+            interleaved[channel] = static_cast<int16_t>(state[channel].predictor);
+        state[channel].written = 1;
+    }
+    std::size_t position = header;
+    while (position < block.size()) {
+        bool progressed = false;
+        for (uint32_t channel = 0; channel < channels; ++channel) {
+            for (int group = 0; group < 4 && position < block.size(); ++group) {
+                if (state[channel].written >= samples_per_block)
+                    break;
+                const uint8_t byte = block[position++];
+                for (const int nibble : {byte & 0x0f, byte >> 4}) {
+                    if (state[channel].written >= samples_per_block)
+                        break;
+                    const int16_t sample =
+                        ima_nibble(state[channel].predictor, state[channel].index, nibble);
+                    const std::size_t at =
+                        static_cast<std::size_t>(state[channel].written) * channels + channel;
+                    if (at < interleaved.size())
+                        interleaved[at] = sample;
+                    ++state[channel].written;
+                    progressed = true;
+                }
+            }
+        }
+        if (!progressed)
+            break;
+    }
+    uint32_t frames = state[0].written;
+    for (uint32_t channel = 1; channel < channels; ++channel)
+        frames = std::min(frames, state[channel].written);
+    return frames;
+}
+
+namespace {
+
+// An integer, float or IMA ADPCM RIFF WAVE file.
 class WaveSource final : public MusicDecoder::Source {
   public:
 
@@ -203,6 +299,8 @@ class WaveSource final : public MusicDecoder::Source {
     }
 
     int64_t read(float* samples, uint32_t frames) override {
+        if (adpcm_)
+            return read_adpcm(samples, frames);
         const uint32_t frame_bytes = bytes_per_sample_ * channels;
         uint64_t wanted = static_cast<uint64_t>(frames) * frame_bytes;
         wanted = std::min<uint64_t>(wanted, remaining_ - remaining_ % frame_bytes);
@@ -243,9 +341,31 @@ class WaveSource final : public MusicDecoder::Source {
             tag = load_le16(format.data() + wave_subformat_offset);
         }
         float_samples_ = tag == wave_format_float;
-        if ((tag != wave_format_pcm && !float_samples_) ||
-            (float_samples_ ? bits != 32 : (bits != 8 && bits != 16 && bits != 24 && bits != 32))) {
-            error = "unsupported WAVE sample format";
+        if (tag == wave_format_ima_adpcm) {
+            if (bits != 4 || size < 20) {
+                char text[wave_unsupported_tag_text];
+                write_unsupported_wave_tag(text, tag);
+                error = text;
+                return false;
+            }
+            block_align_ = load_le16(format.data() + 12);
+            samples_per_block_ = load_le16(format.data() + 18);
+            const uint32_t header_bytes = channels * 4;
+            if (block_align_ < header_bytes || samples_per_block_ < 1 ||
+                samples_per_block_ > 1U + (block_align_ - header_bytes) * 2U) {
+                char text[wave_unsupported_tag_text];
+                write_unsupported_wave_tag(text, tag);
+                error = text;
+                return false;
+            }
+            adpcm_ = true;
+        } else if (
+            (tag != wave_format_pcm && !float_samples_) ||
+            (float_samples_ ? bits != 32 : (bits != 8 && bits != 16 && bits != 24 && bits != 32))
+        ) {
+            char text[wave_unsupported_tag_text];
+            write_unsupported_wave_tag(text, tag);
+            error = text;
             return false;
         }
         if (!channels_in_range(channels) || !rate_in_range(rate)) {
@@ -255,6 +375,44 @@ class WaveSource final : public MusicDecoder::Source {
         bytes_per_sample_ = bits / 8U;
         codec = MusicCodec::wave;
         return true;
+    }
+
+    int64_t read_adpcm(float* samples, uint32_t frames) {
+        uint32_t produced = 0;
+        while (produced < frames) {
+            if (decoded_frame_ >= decoded_frames_) {
+                if (!decode_block())
+                    break;
+            }
+            const uint32_t take = std::min(frames - produced, decoded_frames_ - decoded_frame_);
+            const float* from =
+                decoded_.data() + static_cast<std::size_t>(decoded_frame_) * channels;
+            std::copy_n(from, static_cast<std::size_t>(take) * channels, samples);
+            samples += static_cast<std::size_t>(take) * channels;
+            decoded_frame_ += take;
+            produced += take;
+        }
+        return produced;
+    }
+
+    bool decode_block() {
+        if (remaining_ < block_align_)
+            return false;
+        raw_.resize(block_align_);
+        const std::size_t got = std::fread(raw_.data(), 1, raw_.size(), file_);
+        remaining_ -= static_cast<uint32_t>(got);
+        if (got < raw_.size()) {
+            remaining_ = 0;
+            return false;
+        }
+        pcm_.assign(static_cast<std::size_t>(samples_per_block_) * channels, 0);
+        const uint32_t frames = decode_ima_adpcm_block(raw_, channels, samples_per_block_, pcm_);
+        decoded_.resize(static_cast<std::size_t>(frames) * channels);
+        for (std::size_t i = 0; i < decoded_.size(); ++i)
+            decoded_[i] = static_cast<float>(pcm_[i]) * scale_16;
+        decoded_frames_ = frames;
+        decoded_frame_ = 0;
+        return frames > 0;
     }
 
     float convert(const uint8_t* bytes) const {
@@ -283,9 +441,16 @@ class WaveSource final : public MusicDecoder::Source {
 
     std::FILE* file_{};
     std::vector<uint8_t> raw_;
+    std::vector<int16_t> pcm_;
+    std::vector<float> decoded_;
     uint32_t remaining_{}; ///< bytes left in the data chunk
     uint32_t bytes_per_sample_{};
+    uint32_t block_align_{};
+    uint32_t samples_per_block_{};
+    uint32_t decoded_frames_{};
+    uint32_t decoded_frame_{};
     bool float_samples_{};
+    bool adpcm_{};
 };
 
 // An Ogg Vorbis file.

@@ -6,6 +6,17 @@ models those features use, and previews for the map browser. A pack only
 adds. It does not carry units, weapons, sounds or textures, and playing one
 of its maps loads that map's files alone.
 
+A Kingdoms pack is the same kind of file. It may also carry a map's
+scenario, its description, a per-map override, and terrain pictures the
+game does not already have. It does not carry sounds, unit or weapon files,
+model textures, the game's own terrain pictures, DDS pictures, a `.kmp`
+wrapper or a mission script. While you are playing Total Annihilation the
+map stays in the list and is greyed, and the other way around. GET MAP
+offers a pack the local player does not have. It does not filter that
+offer by which game the pack is for. An original Kingdoms client in
+the same game is unaffected: it never sends a pack record, so nobody is
+offered GET MAP for it, and the battle room still shows the joined name.
+
 This page is for players: getting a pack, what its maps are called, how
 OA decides whether a map fits the game you play, the map browser, and GET
 MAP in the battle room.
@@ -66,12 +77,14 @@ A replace keeps the copy it replaced in the pack's folder, as `.backup`.
 When the pack is in place, **MAP PACK INSTALLED** says where, with **OPEN
 FOLDER** and **OK**.
 
-Nothing installs during a game. Every map in a pack is checked as it is
-installed against the game you have, where the game finds a map's
-features: Total Annihilation 3.1c, the expansions that are on, and each
-expansion the pack's `requiredExpansions` names (with those it needs) that
-you have copied, but never a mod. A pack with a map that clashes with them
-is refused ([whether a map fits](#whether-a-map-fits)), and so is one with
+Nothing installs during a game. Every map in a Total Annihilation pack is
+checked as it is installed against the game you have, where the game finds
+a map's features: Total Annihilation 3.1c, the expansions that are on, and
+each expansion the pack's `requiredExpansions` names (with those it needs)
+that you have copied, but never a mod. A Kingdoms pack is not checked
+against those folders; it installs, and the lists grey it while this game
+is Total Annihilation. A Total Annihilation pack with a map that clashes
+with them is refused ([whether a map fits](#whether-a-map-fits)), and so is one with
 a map that places a feature none of them defines, naming it:
 **MAP PACK NOT INSTALLED** names the file and why. Core Contingency's
 water metal (`ArchiAquaOre1` to `ArchiAquaOre3`), which Cavedog's Starfish
@@ -309,4 +322,6 @@ file instead. The host's player card says whether you have its pack:
 Nothing new. A pack's map is a map a 3.1c player does not have: their
 battle room says so with the missing-map line, naming the map as
 `isle_of_ashes@archipelago`, and they cannot ready up, as for any map they
-lack. Packs change nothing that 3.1c sends or expects.
+lack. Packs change nothing that 3.1c sends or expects. An original Kingdoms
+client is the same: the joined name is only a map it does not have, and it
+neither sends nor sees GET MAP.

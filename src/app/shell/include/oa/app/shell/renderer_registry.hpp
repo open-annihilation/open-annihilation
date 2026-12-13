@@ -95,6 +95,21 @@ struct Selection {
 /// @return the selection
 [[nodiscard]] Selection select_renderer(Renderer asked, const Offer& offer) noexcept;
 
+/// The picture's name, as the Graphics page shows it.
+///
+/// @param renderer the built-in renderer
+/// @return its caption, such as "Legacy 3D"
+[[nodiscard]] std::string_view picture_name(Renderer renderer) noexcept;
+
+/// The name of the picture that draws when `asked` is requested of what the
+/// machine offers. The asked picture's own name when it can draw. When the
+/// machine refuses it, the name of the picture that draws in its place.
+///
+/// @param asked the renderer the run asks for
+/// @param offer what the machine and the run offer
+/// @return the caption of the renderer select_renderer chooses
+[[nodiscard]] std::string_view picture_drawn(Renderer asked, const Offer& offer) noexcept;
+
 /// Returns what the tier decided for a frame offers the renderers.
 ///
 /// @param tier the tier decided (render_policy::decide_render_tier) for the

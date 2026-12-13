@@ -60,6 +60,15 @@ void note_engine_picture(oa::ui::engine_settings::Renderer renderer);
 /// Drops the live picture from the engine session.
 void clear_engine_live_picture();
 
+/// The name of the picture the engine session is drawing, from that session's
+/// own record. A live picture is named by the built-in renderer registered
+/// on it. Software and Hardware 2D are named by their own captions. A live
+/// renderer registered on the classic path, which is how the card draws a
+/// classic frame, is named classic.
+///
+/// @return a word that stays valid for the life of the program
+[[nodiscard]] std::string_view engine_picture_name() noexcept;
+
 /// Whether `renderer` claims `setting`.
 ///
 /// When that renderer is the one registered on its picture's path, the

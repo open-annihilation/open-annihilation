@@ -28,9 +28,9 @@
 #include "oa_layer.hpp"
 #include "oa_layer_check.hpp"
 
-#include "oa/app/acceleration_status.hpp"
+#include "oa/app/shell/acceleration_status.hpp"
 #include "oa/app/game_directory.hpp"
-#include "oa/app/game_files_hooks.hpp"
+#include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/app/mod_profile_loader.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/app/update/checker.hpp"

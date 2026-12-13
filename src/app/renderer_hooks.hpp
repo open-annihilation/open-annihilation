@@ -16,7 +16,7 @@
 // Legacy 3D's processor placement.
 #pragma once
 
-#include "oa/app/renderer_registry.hpp"
+#include "oa/app/shell/renderer_registry.hpp"
 
 #include <span>
 

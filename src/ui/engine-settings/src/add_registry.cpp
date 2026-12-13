@@ -69,7 +69,7 @@ struct Line {
     std::string text{};                       ///< the words, as shown
     kit::Rect rect{};                         ///< where they are drawn
     kit::FontRole font{kit::FontRole::small}; ///< which font
-    kit::Colour colour{kit::colour::text};    ///< their colour
+    kit::Colour colour = kit::colour::text;   ///< their colour
     bool heading{};                           ///< drawn in the heading role
 };
 

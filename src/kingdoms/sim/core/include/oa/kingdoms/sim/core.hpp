@@ -1,14 +1,21 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The shared state of a Kingdoms battle. The library is registered. The behaviour is not in it yet.
+// The shared state of a Kingdoms battle: placing units, walking them, and
+// advancing the match clock. Each group lives in its own header.
 #pragma once
+
+#include "oa/kingdoms/sim/core/tick.hpp"
+#include "oa/kingdoms/sim/core/units.hpp"
+#include "oa/kingdoms/sim/core/walk.hpp"
+
+#include <string_view>
 
 namespace oa::kingdoms::sim::core {
 
-/// Reports that this library is linked into the program.
+/// Prints `not implemented:` and the name, then ends the program.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// @param name routine that was called
+[[noreturn]] void not_implemented(std::string_view name) noexcept;
 
 } // namespace oa::kingdoms::sim::core

@@ -5,6 +5,26 @@
       "from": "oa-data-persist",
       "to": "oa-sim-world-environment",
       "reason": "the savegame writes the weather and sea records through the environment module"
+    },
+    {
+      "from": "oa-core-types",
+      "to": "oa-base-layout",
+      "reason": "both games' packed records include the shared size and offset checks, which live in base so neither game owns them"
+    },
+    {
+      "from": "oa-kingdoms-core-game",
+      "to": "oa-base-layout",
+      "reason": "both games' packed records include the shared size and offset checks, which live in base so neither game owns them"
+    },
+    {
+      "from": "oa-kingdoms-core-unit",
+      "to": "oa-base-layout",
+      "reason": "both games' packed records include the shared size and offset checks, which live in base so neither game owns them"
+    },
+    {
+      "from": "oa-kingdoms-core-combat",
+      "to": "oa-base-layout",
+      "reason": "both games' packed records include the shared size and offset checks, which live in base so neither game owns them"
     }
   ],
   "tier_exceptions": [
@@ -132,6 +152,31 @@
       "from": "src/base/geometry",
       "to": "src/core",
       "reason": "this shared module still includes or links the game module"
+    },
+    {
+      "from": "src/boneyards/html",
+      "to": "src/present",
+      "reason": "the markup drawer includes oa/present/surface.h and oa/present/surface.hpp and links oa-present"
+    },
+    {
+      "from": "src/boneyards/screens",
+      "to": "src/present",
+      "reason": "lobby widgets include oa/present/raster.hpp"
+    },
+    {
+      "from": "src/boneyards/toolkit",
+      "to": "src/app",
+      "reason": "the chat faces include oa/app/extension.hpp and link oa-app-headers"
+    },
+    {
+      "from": "src/boneyards/toolkit",
+      "to": "src/present",
+      "reason": "toolkit headers include oa/present/surface.h and the library links oa-present"
+    },
+    {
+      "from": "src/boneyards/tunnel",
+      "to": "src/netgame",
+      "reason": "the tunnel includes oa/netgame/stream_socket.hpp and links oa-netgame"
     },
     {
       "from": "src/data/brain-facts",

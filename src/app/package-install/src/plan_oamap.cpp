@@ -8,9 +8,11 @@
 #include "files.hpp"
 
 #include "oa/app/package_install/oamap.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
+#include "oa/data/content_bundles/content_needs.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
 #include "oa/formats/png.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <cstdint>
 #include <exception>
@@ -131,14 +133,14 @@ bool directory_name(std::string_view name) noexcept {
 ///
 /// @param name the file's name, below the package's top
 /// @return true for a top-level file or a first folder other than maps,
-///         features, anims, objects3d and previews
+///         features, anims, objects3d, previews and terrain
 bool outside_folders(std::string_view name) {
     const auto slash = name.find('/');
     if (slash == std::string_view::npos)
         return true;
     const std::string top = detail::folded(name.substr(0, slash));
     return top != "maps" && top != "features" && top != "anims" && top != "objects3d" &&
-           top != "previews";
+           top != "previews" && top != "terrain";
 }
 
 /// Reads a folder's oamap.yaml, in package use.
@@ -437,6 +439,13 @@ bool check_staged(
                 problem.lines.push_back("oamap.yaml:1:1: oamap.yaml: it cannot be read");
             return false;
         }
+        // A pack for the other title stays listed and greyed. It is not
+        // checked against this game's folders, which would refuse its maps.
+        if (!oa::data::content_bundles::package_game_refusal(
+                 manifest.supported_games, oa::platform::game_in_play().id
+            )
+                 .empty())
+            return true;
         std::vector<oa::data::map_fit::Failure> failures;
         for (const pack::MapEntry& map : manifest.maps) {
             const oa::data::map_fit::Fit fit = hooks->check_base_fit(

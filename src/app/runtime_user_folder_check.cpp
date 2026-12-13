@@ -19,7 +19,7 @@
 #include "oa/app/game_directory.hpp"
 #include "oa/app/mod_profile_loader.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/engine_settings/notice.hpp"
@@ -231,7 +231,7 @@ void Runtime::check_user_folder() {
     fs::remove_all(earlier_root / "demos", error);
     fs::remove_all(earlier_root / "mods", error);
     const fs::path saves = oa::app::saves_folder(user_folder_, {});
-    const fs::path loose = user_folder_ / "Saves";
+    const fs::path loose = user_folder_ / std::string(oa::app::saves_folder_name);
     require(saves == loose / "default", "3.1c's saved games do not go in Saves/default");
     write_file(earlier_root / "SAVEGAME" / "ALPHA.SAV", "alpha");
     write_file(earlier_root / "SAVEGAME" / "BETA.SAV", "beta");
@@ -254,8 +254,8 @@ void Runtime::check_user_folder() {
             !preference_values_.contains(std::string(loose_saves_moved_preference)) &&
             !preference_values_.contains(std::string(recordings_moved_preference)) &&
             save_roots().earlier == std::vector<fs::path>{loose, earlier_root / "SAVEGAME"},
-        "a start with --preferences-file moved the saved games or recordings beside it or in "
-        "Saves"
+        "a start with --preferences-file moved the saved games or recordings beside it or in " +
+            std::string(oa::app::saves_folder_name)
     );
     // The moves, as a start with the player's own file makes them: three
     // saved games from beside the preferences file and two loose in Saves,
@@ -502,7 +502,7 @@ void Runtime::check_user_folder() {
             expected,
             {0, 0, 1},
             {0, 0, static_cast<int32_t>(expected.width), static_cast<int32_t>(expected.height)},
-            settings::backdrop_color,
+            settings::backdrop_color(),
             settings::menu_backdrop_opacity
         );
         const auto darkened = expected;
@@ -722,7 +722,7 @@ void Runtime::check_user_folder() {
                      0,
                      static_cast<int32_t>(expected.width),
                      static_cast<int32_t>(expected.height)},
-                    settings::backdrop_color,
+                    settings::backdrop_color(),
                     settings::menu_backdrop_opacity
                 );
             };
@@ -844,7 +844,7 @@ void Runtime::check_user_folder() {
         begin_film_capture(film.c_str());
         const auto names = listed_saves();
         require(
-            save == user_folder_ / "Saves" / folder / save_name &&
+            save == user_folder_ / std::string(oa::app::saves_folder_name) / folder / save_name &&
                 std::find(names.begin(), names.end(), save_name) != names.end(),
             "a save does not land in Saves/" + std::string(folder) + ", or is not listed there"
         );

@@ -35,7 +35,7 @@
 #include <vector>
 
 #include "ios_game_files.hpp"
-#include "oa/app/game_files_hooks.hpp"
+#include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/platform/preferences/identity.hpp"
 
 namespace {
@@ -51,7 +51,7 @@ using oa::app::SourceEntry;
 
 /// The game folder's name in the app's Documents folder, from the game's record.
 NSString* game_folder_name() {
-    const auto name = oa::platform::total_annihilation().name;
+    const auto name = oa::platform::game_in_play().name;
     static NSString* const folder = [[NSString alloc] initWithBytes:name.data()
                                                              length:name.size()
                                                            encoding:NSUTF8StringEncoding];

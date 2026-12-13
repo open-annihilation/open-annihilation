@@ -15,6 +15,7 @@
 #include "oa/sim/model_runtime/instance.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -60,6 +61,16 @@ struct FacePicture {
 /// @return true when a replacement may stand in for a palette frame
 [[nodiscard]] bool replacements_apply(const renderer::Capabilities& capabilities) noexcept;
 
+/// The lookup a picture may fill, or null when that picture cannot use one.
+///
+/// A picture that does not claim programmable materials gets null, and no
+/// lookup is built. A picture that does gets an empty lookup.
+///
+/// @param capabilities the claims of the picture that is drawing
+/// @return the lookup, or null
+[[nodiscard]] std::unique_ptr<materials::Lookup>
+enhanced_lookup(const renderer::Capabilities& capabilities);
+
 /// The picture a face samples.
 ///
 /// When `replacements` is false, or `lookup` is null, or the lookup has no
@@ -71,8 +82,9 @@ struct FacePicture {
 ///
 /// When `replacements` is true and the lookup holds a picture for a texture
 /// that is not a team texture, the result is that picture at its own size.
-/// One picture stands in for every frame of that texture. Its bytes stay
-/// the lookup's.
+/// A picture installed for `animated_frame` wins. An unframed picture still
+/// stands in for every frame when no exact frame is installed. Its bytes
+/// stay the lookup's. A team texture does not consult the lookup.
 ///
 /// @param texture the mesh's texture
 /// @param team the owner's team colour, 0 to 9, selecting a team texture's frame

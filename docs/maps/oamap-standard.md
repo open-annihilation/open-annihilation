@@ -91,7 +91,9 @@ and `email` and nothing else. `packaging` holds `revision`, `date` and
 
 `oa-tool pack` writes `maps`. A folder may leave `maps` out. The packer then
 writes one entry for every map the folder holds that has a Network schema,
-in byte order of the map's path. A folder may instead list entries. Each
+and every Kingdoms map, in byte order of the map's path. A Kingdoms map is
+one whose OTA has a Map Data block, or whose terrain file is version
+0x4000. A folder may instead list entries. Each
 entry names a `stem` and may set `name`, `description` and `players`. A
 value that is set replaces the one the packer would write, and it is checked
 by the same rules as a packed entry. `size`, `preview` and `files` are always
@@ -106,9 +108,11 @@ is not optional. The game lists a pack's maps from this index and does not
 open the maps to do it.
 
 `oa-tool pack FOLDER --game-dir DIR [--out FILE] [--force]` packs a folder
-that holds this header. `--game-dir` is the game's data. A map pack reads
-`palettes/palette.pal` from it so each preview uses the game's colours, and
-stops when `--game-dir` is missing. The palette file itself is not packed.
+that holds this header. `--game-dir` is the game's data. A Total Annihilation preview reads
+`palettes/palette.pal`. A Kingdoms preview reads `palettes/<kingdom>.pcx`
+when the OTA names a kingdom, and `palettes/palette.pal` when it does not.
+A kingdom name that contains `/` or `\` is refused. The pack stops when
+`--game-dir` is missing. The palette file itself is not packed.
 `--out` names the package; without it the name is
 `<id>-<version>-r<revision>.oamap` in the current folder. `--force` replaces
 a package that is already there.
@@ -124,16 +128,30 @@ schema. That count is from 2 to 10, or the pack stops. A `numplayers` that
 does not parse, or that names a number outside 2 to 10, is not used, and the
 packer prints one line naming the map. A largest `numplayers` greater than
 the start positions is used, and the packer prints one line naming the map.
-The folder's `players` replaces either result.
+The folder's `players` replaces either result. A Kingdoms map uses
+`numplayers` the same way. When that field is absent or not a list of whole
+numbers from 2 to 10, `players` is how many Map Data specials begin with
+`StartPos`, ignoring the case of ASCII letters. That count is from 2 to 10,
+or the pack stops. There is no Network schema to count.
 
 `files` lists the map's OTA and TNT,
-then the feature files the map uses, in order of their paths. A feature file
+then the feature files the map uses, in order of their paths. A Kingdoms map
+also lists `maps/<stem>.crt`, `maps/<stem>.txt` and `maps/<stem>.tdf` when
+the folder has them, and each terrain picture the terrain file names
+(`terrain/<8 hex digits>.jpg`) when the folder has that picture and the game
+does not already. A picture the game already has is needed from the game and
+left out of the package. A feature file
 two maps use is one file in the package and a line in each map's `files`. A
 preview is `previews/<stem>.png`, drawn from the TNT's minimap and cropped to
 the share the game's map pictures show, and it is not listed in `files`. The
 manifest is the first file in the package. Sounds, units, weapons and the
 palette are never packed. A file a map names that the folder does not hold
-is reported as needed from the game and left out of the package.
+is reported as needed from the game and left out of the package. When every
+map is a Kingdoms map and the header names only Total Annihilation, which is
+also what leaving `supportedGames` out means, the packed manifest says
+`supportedGames: [kingdoms]` and leaves `requires.base` out. A `requires.base`
+that already names Kingdoms' profile, `tak-30bb`, is left as written. A header
+that already names some other game is an error.
 
 | Key | In a packed entry | Rule |
 | --- | --- | --- |
@@ -151,7 +169,13 @@ ASCII letters. Under `maps/` the only paths are that map's own
 `maps/<stem>.ota` and `maps/<stem>.tnt`, and both are listed. Every other
 path is under `features/` and ends in `.tdf`, under `anims/` and ends in
 `.gaf`, or under `objects3d/` and ends in `.3do`. Extensions are compared
-without regard to case.
+without regard to case. A pack whose supported games are only `kingdoms` or
+`kingdoms-demo` may also list that map's own `maps/<stem>.crt` (its
+scenario), `maps/<stem>.txt` (its description) and `maps/<stem>.tdf` (a
+per-map override, not a feature definition), and terrain pictures
+`terrain/<8 hex digits>.jpg`, one folder deep. A pack that also supports
+Total Annihilation keeps the shorter list. The scenario file is optional:
+many maps have none.
 
 Two maps in one pack may name the same path. A feature both of them draw is
 one file in the pack and a line in each map's `files`. While a map is
@@ -206,12 +230,24 @@ A pack holds:
 - 3DO models those features use, under `objects3d/`, ending in `.3do`;
 - previews for the map picker, under `previews/`, ending in `.png`.
 
+A Kingdoms pack may also hold, for each map:
+
+- its scenario, `maps/<stem>.crt`, when the map has one;
+- its description, `maps/<stem>.txt`;
+- a per-map override, `maps/<stem>.tdf`;
+- terrain pictures the game does not already have, `terrain/<8 hex digits>.jpg`.
+
 A pack never holds:
 
 - sounds. Maps have none of their own;
-- units or weapons. They belong to mods;
-- textures. A model's textures come from the game or the mod;
+- units or weapons. They belong to the game or to mods;
+- model textures. A model's textures come from the game or the mod;
+- terrain pictures the game already has. Those are needs, not files of the pack;
+- DDS pictures, a `.kmp` wrapper, or a mission `.cob` script;
 - files of the original game.
+
+A Total Annihilation pack does not hold a scenario, a description file, a
+per-map override or a terrain picture. Those belong to a Kingdoms pack.
 
 ## 7. How a map fits
 
@@ -226,19 +262,21 @@ it is played with.
 | Isolated | Only the chosen map's files are mounted, for one match, and unmounted after it. | Isle of Ashes is the map being played, and a wreck that exists only in Black Shoals' files is still visible. |
 | Adds only | None of the map's files exists in the game data plus the mod, ignoring case. | The map lists `features/trees.tdf`, and the game data or the mod already has that path. |
 | New names | Every top-level section in the map's feature TDFs is new to the game data plus the mod, ignoring case. The map's own name is already unique by its `@` suffix. | The map's feature TDF opens a section `Tree01` that the game or the mod already defines. |
-| Complete | Every name the map uses resolves in its own files or in the game data plus the mod. | The map's OTA names a feature `LavaVent` that neither the map's files nor the game and the mod define. |
+| Complete | Every name the map uses resolves in its own files or in the game data plus the mod. A Kingdoms map's scenario units count when it has a scenario, and each terrain picture it names must be in the map or the game. | The map's OTA names a feature `LavaVent` that neither the map's files nor the game and the mod define. |
 
 A map may use the rocks and trees that are already in the game. It may not
 redefine them.
 
 **Fit depends on the mod.** A map can fit the base game and one mod, and
 clash with another mod that already defines a feature it adds. The fit is
-worked out against the base game and against each mod, per map. A pack whose
-map clashes with the base game itself is refused when it is installed. A
-clash with one mod only greys that map in the pickers, with the reason.
+worked out against the base game and against each mod, per map. A Total
+Annihilation pack whose map clashes with that base game is refused when it
+is installed. A Kingdoms pack is not fit-checked at install while this game
+is Total Annihilation: the lists grey it instead. A clash with one mod only
+greys that map in the pickers, with the reason.
 
 `oa-tool check` of a `.oamap` asks for `--game-dir`, the folder the game
-would play, and checks the pack against that base game. Each
+would play, and checks a Total Annihilation pack against that base game. Each
 `--mod FOLDER[=KEY]` adds a target after it, in the order given. The key
 after the last `=` is kept. Without one, a catalogue origin record in the
 folder supplies `id@release`, such as `ridge@28`. A folder with no release
@@ -252,11 +290,19 @@ unmounts it before the next map.
 The map lists and the battle room show a pack map's title. The joined name
 is what is sent and saved. A map stays listed, and is greyed, when
 `supportedGames` does not include the base game in use or an id in
-`requiredExpansions` is off. Choosing it says why. A map that does not fit `ta-3.1c`
+`requiredExpansions` is off. Choosing it says why. It is not fit-checked
+against the other title: a Kingdoms map is not compared with Total
+Annihilation's folders, and a Total Annihilation map is not compared with
+Kingdoms'. A Total Annihilation map that does not fit that base game
 refuses the pack. A clash with a mod is reported, and the pack is still
 accepted. Text prints one line per map and target, then each failure.
-JSON adds `maps`, and each map's `compatible` object lists `ta-3.1c` and
-then the mods.
+For a Total Annihilation pack, JSON adds `maps`, and each map's
+`compatible` object lists `ta-3.1c` and then the mods.
+
+Checking a Kingdoms pack is not there yet. `oa-tool check` says so and
+does not print a `ta-3.1c` row for one, nor a `kingdoms` or
+`kingdoms+iron-plague` row. Those rows are left to the list that knows
+that game.
 
 **Clean** is policy, not an engine check. No file of a pack may be a file of
 the original game. This version does not check that. The publisher's review

@@ -7,7 +7,7 @@
 #include "oa/app/runtime.hpp"
 
 #include "oa/app/game_directory.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/content_bundles/content_choice.hpp"
 #include "oa/data/mod_profile.hpp"

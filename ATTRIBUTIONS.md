@@ -19,7 +19,7 @@ in this repository or in the release packages.
 |---|---|---|---|---|---|
 | [SDL](#sdl) | 3.4.16, changed | zlib | static | static | static |
 | [zlib](#zlib) | 1.3.1 | zlib | static | static | static |
-| [IJG libjpeg](#ijg-libjpeg) | 6b of 27 March 1998 | IJG | source tree | source tree | source tree |
+| [IJG libjpeg](#ijg-libjpeg) | 6b of 27 March 1998 | IJG | static | static | static |
 | [PNG pictures](#png-pictures) | the engine's reader | GPL-3.0-only | the engine's code | the engine's code | the engine's code |
 | [Bink movies](#bink-movies) | the engine's decoder | GPL-3.0-only | the engine's code | the engine's code | the engine's code |
 | [FreeType](#freetype) | 2.14.3 | FreeType License | static | static | static |
@@ -104,10 +104,11 @@ repository with CMake links these components as follows:
   The macOS release build and the Windows cross-build build the same
   FreeType and HarfBuzz for their targets.
 - IJG libjpeg 6b is kept in
-  [`third_party/libjpeg/`](third_party/libjpeg/) for the JPEG reader.
-  The reader does not yet name those sources, so a package built from
-  this tree does not link libjpeg until it does. `jconfig.h` there is
+  [`third_party/libjpeg/`](third_party/libjpeg/) and linked statically
+  by the JPEG reader (`oa-formats-jpeg-ijg`). `jconfig.h` there is
   this tree's configuration; the other files are the 6b release.
+  The reader compiles the decoder and the files it shares with the
+  encoder, and does not compile the encoder sources.
 - The movies, including Bink movies, and the music need no other
   library; the `ffmpeg` program that video capture and the director's
   renders start (docs/capture.md) is a separate program that no package
@@ -427,9 +428,9 @@ there unaltered. `jconfig.h` is this tree's configuration for a hosted
 C compiler and is not a file of the archive; the
 [README](third_party/libjpeg/README.md) says what it sets. The other
 files are the release's library sources, unaltered. The sample programs
-are not included. When the JPEG reader names these sources, it compiles
-the decoder and the files it shares with the encoder, and it does not
-compile the encoder sources, which stay in the tree. This software is based in part on the work of
+are not included. The JPEG reader compiles the decoder and the files it
+shares with the encoder, and it does not compile the encoder sources,
+which stay in the tree. This software is based in part on the work of
 the Independent JPEG Group. The terms are in
 [`licenses/IJG-libjpeg.txt`](licenses/IJG-libjpeg.txt).
 

@@ -10,22 +10,17 @@
 #ifndef OA_CORE_TYPES_H
 #define OA_CORE_TYPES_H
 
-#include <stddef.h>
+#include "oa/base/layout.h"
+
 #include <stdint.h>
 
 #ifdef __cplusplus
-#define OA_STATIC_ASSERT(cond, msg) static_assert(cond, msg)
 #define OA_CORE_BEGIN namespace oa {
 #define OA_CORE_END }
 #else
-#define OA_STATIC_ASSERT(cond, msg) _Static_assert(cond, msg)
 #define OA_CORE_BEGIN
 #define OA_CORE_END
 #endif
-
-#define OA_ASSERT_SIZE(type, size) OA_STATIC_ASSERT(sizeof(type) == (size), #type " size")
-#define OA_ASSERT_OFFSET(type, field, offset)                                                      \
-    OA_STATIC_ASSERT(offsetof(type, field) == (offset), #type "." #field " offset")
 
 OA_CORE_BEGIN
 

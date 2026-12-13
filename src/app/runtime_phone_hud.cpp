@@ -8,7 +8,7 @@
 // (docs/touch-controls.md).
 #include "oa/app/runtime.hpp"
 #include "touch_state.hpp"
-#include "oa/app/scaled_world.hpp"
+#include "oa/app/shell/scaled_world.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/ui/gui_layout/gui_gadget.hpp"
 #include "oa/ui/hud/order_panel.hpp"

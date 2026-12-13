@@ -81,7 +81,7 @@
 #include "oa/app/hook_call.hpp"
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/data/replays/import.hpp"
 #include "oa/data/replays/replays.hpp"
 

@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// One record per game: the names, store ids, files, archive groups, parts,
-// preferences and language words that say which game a shared engine is
-// playing. Total Annihilation fills total_annihilation() with the values the
-// engine already uses. Another game fills its own record, including its own
-// hashed installers. The application stays one application, and the player's
-// folder stays that application's folder.
+// Two records. application() is this program: its name, its bundle id, the
+// preferences file and the player's folder. A game record is one game the
+// program can play: its name, its store ids, the files and archives a folder
+// of it holds, its expansions and the words the screens say. Total
+// Annihilation fills total_annihilation(). game_in_play() is the game the
+// program is playing, which is Total Annihilation today. Another game fills
+// its own record and does not take the application's folder.
 #pragma once
 
 #include <stdint.h>
@@ -25,33 +26,76 @@ struct HashedFile {
     std::string_view sha256_hex{};
 };
 
-/// Which published installer a hashed file is.
-enum class InstallerRole : uint8_t {
-    windows_pack,  ///< the Windows installer of the Commander Pack
-    macos_pack,    ///< the macOS installer package
-    older_mac_pack ///< the disk image for older Macs
-};
-
-/// One hashed installer of a game.
+/// One hashed installer of a game. `role` is the installer's name in the record,
+/// such as "windows_pack", compared exactly.
 struct HashedInstaller {
-    HashedFile file{};                               ///< its name, size and SHA-256
-    InstallerRole role{InstallerRole::windows_pack}; ///< which installer
+    HashedFile file{};       ///< its name, size and SHA-256
+    std::string_view role{}; ///< which installer
 };
 
-/// The archive groups a folder is scanned in.
-struct ArchivePlan {
-    /// File name of the revision archive, matched without case.
-    std::string_view revision_archive{};
-    /// Pattern of the group mounted after the revision archive.
-    std::string_view ccx_pattern{};
-    /// Pattern of the group mounted after the ccx group.
-    std::string_view ufo_pattern{};
-    /// Pattern of the main group, of which at most hpi_limit mount.
-    std::string_view hpi_pattern{};
-    /// Most archives of the hpi group mounted.
-    int hpi_limit{};
-    /// Pattern of the archives mounted from each removable root.
-    std::string_view disc_pattern{};
+/// A store that sells a game.
+enum class Store : uint8_t {
+    steam, ///< Steam
+    gog,   ///< GOG
+};
+
+/// One product id at one store. The id is the text the store writes.
+struct StoreId {
+    Store store{Store::steam}; ///< which store
+    std::string_view id{};     ///< the product id, as the store writes it
+};
+
+/// The kind of archive a folder is scanned for.
+enum class ArchiveKind : uint8_t {
+    hpi,         ///< an .hpi archive
+    ccx,         ///< a .ccx archive
+    ufo,         ///< a .ufo archive
+    gp3,         ///< a .gp3 archive
+    map_package, ///< a package of maps
+};
+
+/// What an archive entry is for. A role is a name, not a position in the list.
+enum class ArchiveRole : uint8_t {
+    marker,   ///< the archive every folder of the game holds
+    base,     ///< one of the game's own archives
+    campaign, ///< the campaign disc
+    update,   ///< the update archive
+    revision, ///< the revision archive discovery mounts first
+    scan_ccx, ///< the pattern of the ccx group
+    scan_ufo, ///< the pattern of the ufo group
+    scan_hpi, ///< the pattern of the main group, of which at most `limit` mount
+    disc,     ///< the pattern mounted from each removable root
+    expansion ///< an expansion's archive named on the game, rather than on the expansion
+};
+
+/// One archive a game's folder is known by: a file name or a pattern, its kind and its role.
+struct ArchiveEntry {
+    /// The file name, or the pattern when `pattern` is set.
+    std::string_view name{};
+    ArchiveKind kind{ArchiveKind::hpi};  ///< what kind of archive
+    ArchiveRole role{ArchiveRole::base}; ///< what the entry is for
+    /// True when `name` is a pattern. False when it is one file's name.
+    bool pattern{false};
+    /// The most archives of this entry that mount. Zero means the scan's own limit.
+    int limit{0};
+};
+
+/// One expansion of a game: its name, the files a folder of it holds, and its store ids.
+struct Expansion {
+    std::string_view id{};   ///< the expansion's bundle id
+    std::string_view name{}; ///< the name a player reads
+    /// Files a folder of the expansion holds, matched without case.
+    std::span<const std::string_view> marker_files{};
+    /// The expansion's own archives, by file name.
+    std::span<const std::string_view> archives{};
+    /// Product ids of the expansion, one per store.
+    std::span<const StoreId> store_ids{};
+    /// The start of a numbered mission-archive series. Empty when it has none.
+    std::string_view mission_prefix{};
+    /// The last mission archive's number, as a digit. Unused when `mission_prefix` is empty.
+    char mission_last_digit{};
+    /// The extension of a mission archive, including the dot.
+    std::string_view mission_extension{};
 };
 
 /// A file every installation of the game provides.
@@ -74,33 +118,82 @@ struct LanguageWords {
     std::string_view game_name{};
 };
 
-/// Everything that says which game the shared engine is playing.
+/// The scan groups and the archive list a content planner reads from a game record.
 ///
-/// A field here is the one place the engine reads that value. The settings
-/// file's name belongs to the generated mod profile, not this record.
+/// A group the record does not name stays empty. Nothing is filled in from another game.
+struct ContentPlan {
+    /// File name of the revision archive. Empty when the record names none.
+    std::string_view revision_archive{};
+    /// Pattern of the ccx group. Empty when the record names none.
+    std::string_view ccx_pattern{};
+    /// Pattern of the ufo group. Empty when the record names none.
+    std::string_view ufo_pattern{};
+    /// Pattern of the main group. Empty when the record names none.
+    std::string_view hpi_pattern{};
+    /// Most archives of the main group mounted. Zero when that group is absent.
+    int hpi_limit{};
+    /// Pattern of the archives mounted from each removable root. Empty when absent.
+    std::string_view disc_pattern{};
+    /// The game's archive list, in the record's order.
+    std::span<const ArchiveEntry> archives{};
+    /// The game's expansions.
+    std::span<const Expansion> expansions{};
+};
+
+/// This program, apart from any game it plays.
+struct ApplicationIdentity {
+    /// The program's name.
+    std::string_view name{};
+    /// The program's bundle id, and its folder in Application Support.
+    std::string_view bundle_id{};
+    /// The bundle id earlier versions gave that folder.
+    std::string_view earlier_bundle_id{};
+    /// The preferences file's name.
+    std::string_view preferences_file{};
+    /// The player's folder name inside Documents.
+    std::string_view user_folder{};
+    /// The XDG config folder and the XDG data folder.
+    std::string_view xdg_folder{};
+    /// The publisher folder under Local AppData on Windows.
+    std::string_view windows_publisher{};
+    /// The preference that moves the player's folder.
+    std::string_view user_folder_preference{};
+    /// The folder of saved games inside the player's folder.
+    std::string_view saves_folder{};
+    /// The folder of managed copies inside the player's folder.
+    std::string_view managed_games_folder{};
+    /// The extension of a saved game, matched without case.
+    std::string_view saved_game_extension{};
+};
+
+/// Everything that says which game a shared engine is playing.
+///
+/// A field here is the one place the engine reads that value. The application's
+/// folder and the preferences file's name belong to application(), not here.
+/// The settings file's name belongs to the generated mod profile.
 struct GameIdentity {
+    /// The id a bundle and a save use, such as "totala".
+    std::string_view id{};
     /// The game's name, and the folder a player copies it into.
     std::string_view name{};
-    /// The game's app number on Steam. Zero when it has none.
-    uint32_t steam_app_id{};
+    /// The id a mod profile's requires.base writes.
+    std::string_view profile_id{};
+    /// The name a mod profile shows for that id.
+    std::string_view profile_name{};
+    /// The letters a chooser shows for the full game.
+    std::string_view letters{};
     /// The archive every folder of the game holds, matched without case.
     std::string_view marker_file{};
+    /// Those marker files. The span addresses this record and stays valid with it.
+    std::span<const std::string_view> marker_files{};
     /// Files every installation provides.
     std::span<const RequiredFile> required_files{};
-    /// How a folder of the game is scanned.
-    ArchivePlan archives{};
-    /// The game's own archives, the marker first.
-    std::span<const std::string_view> game_archives{};
-    /// The update archive's file name.
-    std::string_view update_archive{};
-    /// The Core Contingency expansion's archives.
-    std::span<const std::string_view> core_contingency{};
-    /// The Battle Tactics expansion's .ccx archives.
-    std::span<const std::string_view> battle_tactics{};
-    /// The start of the Battle Tactics mission archives.
-    std::string_view tactics_prefix{};
-    /// The last Battle Tactics mission archive's number, as a digit.
-    char tactics_last_digit{};
+    /// How a folder of the game is scanned, and the game's own archives.
+    std::span<const ArchiveEntry> archives{};
+    /// The game's expansions.
+    std::span<const Expansion> expansions{};
+    /// Product ids, one per store the record names.
+    std::span<const StoreId> store_ids{};
     /// Extensions an extra unit or map pack comes in.
     std::span<const std::string_view> extra_extensions{};
     /// Archive extensions taken at a folder's top, besides the update archive.
@@ -121,36 +214,26 @@ struct GameIdentity {
     std::span<const LanguageWords> languages{};
     /// The demo's bundle id, and the folder of its managed copy under Games.
     std::string_view demo_bundle_id{};
+    /// The demo's name.
+    std::string_view demo_name{};
+    /// The letters a chooser shows for the demo.
+    std::string_view demo_letters{};
     /// The game's hashed installers. Another game's record holds its own.
     std::span<const HashedInstaller> installers{};
     /// The demo installer, recognised by size and SHA-256, whatever its name.
     HashedFile demo_installer{};
     /// The archive the demo installer unpacks.
     HashedFile demo_archive{};
-    /// The player's folder name inside Documents.
-    std::string_view user_folder_name{};
-    /// The XDG config folder and the XDG data folder: `$XDG_CONFIG_HOME/<name>`
-    /// holds the preferences file, and `$XDG_DATA_HOME/<name>` holds unpacked
-    /// data. Preference keys spell their own prefix.
-    std::string_view xdg_folder_name{};
-    /// The preference that remembers the game folder.
+    /// The prefix of this game's preference keys. Empty when the game has none yet.
+    std::string_view preference_namespace{};
+    /// The preference that remembers the game folder. Stored whole, so an existing key
+    /// stays the key players already have.
     std::string_view install_folder_preference{};
-    /// The preference that moves the player's folder.
-    std::string_view user_folder_preference{};
-    /// The preferences file's name.
-    std::string_view preferences_file_name{};
-    /// The engine's folder in Application Support.
-    std::string_view apple_support_folder{};
-    /// The name earlier versions gave that folder.
-    std::string_view earlier_apple_support_folder{};
-    /// The publisher folder under Local AppData on Windows.
-    std::string_view windows_publisher_folder{};
-    /// The folder of saved games inside the player's folder.
-    std::string_view saves_folder{};
-    /// The folder of managed copies inside the player's folder.
-    std::string_view managed_games_folder{};
-    /// The extension of a saved game, matched without case.
-    std::string_view saved_game_extension{};
+    /// The settings key that keeps hack overrides when no mod is selected.
+    std::string_view hack_overrides_key{};
+    /// True when the program can start this game. A chooser leaves out a game while
+    /// this is false.
+    bool engine_can_start{false};
     /// "A folder that holds the marker, or a Commander Pack or the demo installer."
     std::string_view folder_holds_marker_or_installer{};
     /// "Choose the folder that holds the marker."
@@ -169,13 +252,110 @@ struct GameIdentity {
     std::string_view game_folder_size_note{};
 };
 
+/// Returns this program's record.
+///
+/// The player's folder, the preferences file and the saved-game names are the
+/// application's, the same ones for every game.
+///
+/// @return the record, valid for the process
+[[nodiscard]] constexpr const ApplicationIdentity& application() noexcept;
+
 /// Returns Total Annihilation's record.
 ///
-/// The values are the ones the engine already uses for that game. The
-/// player's folder is the application's folder.
+/// The values are the ones the engine already uses for that game.
 ///
 /// @return the record, valid for the process
 [[nodiscard]] constexpr const GameIdentity& total_annihilation() noexcept;
+
+/// Returns Total Annihilation: Kingdoms' record.
+///
+/// The engine cannot start that game yet, so a chooser does not offer it.
+///
+/// @return the record, valid for the process
+[[nodiscard]] constexpr const GameIdentity& kingdoms() noexcept;
+
+/// Returns the game the program is playing.
+///
+/// Today that is Total Annihilation.
+///
+/// @return the record, valid for the process
+[[nodiscard]] constexpr const GameIdentity& game_in_play() noexcept;
+
+/// Returns the games the program knows, Total Annihilation first.
+///
+/// @return the records; each pointer stays valid for the process
+[[nodiscard]] constexpr std::span<const GameIdentity* const> known_games() noexcept;
+
+/// Finds a game by its id, its demo's id or its profile id.
+///
+/// An expansion's id is not a game. An empty id matches nothing.
+///
+/// @param id the id
+/// @return the game, or null when the id is not one
+[[nodiscard]] constexpr const GameIdentity* find_game(std::string_view id) noexcept;
+
+/// Reports whether a chooser should offer `bundle_id`.
+///
+/// A demo follows its full game. An id that is not a known game stays offered:
+/// the table may list a row this record does not describe.
+///
+/// @param bundle_id a bundle id
+/// @return false when the game's record says the engine cannot start it
+[[nodiscard]] constexpr bool engine_can_play(std::string_view bundle_id) noexcept;
+
+/// Returns the product id `game` names at `store`.
+///
+/// @param game the record
+/// @param store which store
+/// @return the id, or empty when the record names none
+[[nodiscard]] constexpr std::string_view store_text(const GameIdentity& game, Store store) noexcept;
+
+/// Returns the game's Steam app number.
+///
+/// The number is the steam id read as a decimal. A missing id, a non-digit
+/// and a number that does not fit in 32 bits are zero.
+///
+/// @param game the record
+/// @return the app number, or zero
+[[nodiscard]] constexpr uint32_t steam_app_number(const GameIdentity& game) noexcept;
+
+/// Returns the first archive of `role`.
+///
+/// @param game the record
+/// @param role which entry
+/// @return its name, or empty when the record has none
+[[nodiscard]] constexpr std::string_view
+archive_name(const GameIdentity& game, ArchiveRole role) noexcept;
+
+/// Returns the expansion that names a mission-archive series.
+///
+/// @param game the record
+/// @return that expansion, or null when none does
+[[nodiscard]] constexpr const Expansion* mission_expansion(const GameIdentity& game) noexcept;
+
+/// Returns the installer of `role`.
+///
+/// @param game the record
+/// @param role the role, compared exactly
+/// @return the installer, or null
+[[nodiscard]] constexpr const HashedInstaller*
+installer_with_role(const GameIdentity& game, std::string_view role) noexcept;
+
+/// Returns the scan groups and archive list `game` names.
+///
+/// A group the record does not name stays empty.
+///
+/// @param game the record
+/// @return the plan
+[[nodiscard]] constexpr ContentPlan plan_content(const GameIdentity& game) noexcept;
+
+/// The marker archive's file name as a null-terminated string.
+///
+/// The name is a string literal of the game in play, so the pointer stays
+/// valid for the process and ends in a zero byte.
+///
+/// @return the file name
+[[nodiscard]] constexpr const char* marker_file_c_str() noexcept;
 
 namespace identity_detail {
 
@@ -186,14 +366,44 @@ inline constexpr RequiredFile k_required_files[]{
     {"gamedata", "sound.tdf"},
 };
 
-inline constexpr std::string_view k_game_archives[]{
-    "totala1.hpi", "totala2.hpi", "totala3.hpi", "totala4.hpi", "worlds.hpi"
-};
-inline constexpr std::string_view k_core_contingency[]{"ccdata.ccx", "ccmaps.ccx", "ccmiss.ccx"};
-inline constexpr std::string_view k_battle_tactics[]{"btdata.ccx", "btmaps.ccx"};
+inline constexpr std::string_view k_marker_files[]{"totala1.hpi"};
+inline constexpr std::string_view k_core_archives[]{"ccdata.ccx", "ccmaps.ccx", "ccmiss.ccx"};
+inline constexpr std::string_view k_tactics_archives[]{"btdata.ccx", "btmaps.ccx"};
 inline constexpr std::string_view k_extra_extensions[]{".ufo", ".ccx", ".hpi", ".gp3"};
 inline constexpr std::string_view k_archive_extensions[]{".hpi", ".ufo", ".ccx"};
 inline constexpr std::string_view k_music_extensions[]{".mp3", ".ogg", ".wav", ".flac"};
+
+inline constexpr StoreId k_ta_stores[]{{Store::steam, "298030"}};
+
+inline constexpr ArchiveEntry k_ta_archives[]{
+    {"rev31.GP3", ArchiveKind::gp3, ArchiveRole::revision, false, 0},
+    {"*.CCX", ArchiveKind::ccx, ArchiveRole::scan_ccx, true, 0},
+    {"*.UFO", ArchiveKind::ufo, ArchiveRole::scan_ufo, true, 0},
+    {"*.HPI", ArchiveKind::hpi, ArchiveRole::scan_hpi, true, 10},
+    {"*.hpi", ArchiveKind::hpi, ArchiveRole::disc, true, 0},
+    {k_marker_files[0], ArchiveKind::hpi, ArchiveRole::marker, false, 0},
+    {"totala2.hpi", ArchiveKind::hpi, ArchiveRole::campaign, false, 0},
+    {"totala3.hpi", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+    {"totala4.hpi", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+    {"worlds.hpi", ArchiveKind::hpi, ArchiveRole::base, false, 0},
+    {"rev31.gp3", ArchiveKind::gp3, ArchiveRole::update, false, 0},
+};
+
+inline constexpr Expansion k_ta_expansions[]{
+    {
+        .id = "core-contingency",
+        .name = "Core Contingency",
+        .archives = k_core_archives,
+    },
+    {
+        .id = "battle-tactics",
+        .name = "Battle Tactics",
+        .archives = k_tactics_archives,
+        .mission_prefix = "tactics",
+        .mission_last_digit = '8',
+        .mission_extension = ".hpi",
+    },
+};
 
 inline constexpr LanguageWords k_languages[]{
     {"en", "English", "English", "English"},
@@ -221,42 +431,34 @@ inline constexpr HashedInstaller k_installers[]{
          1093885504,
          "6cff1971d413049e7712e11142ac6cfb73dc98c4faa7d34667a2f45234295b43",
      },
-     InstallerRole::windows_pack},
+     "windows_pack"},
     {HashedFile{
          "total_annihilation__commander_pack_en_1_3_15733.pkg",
          2559350261,
          "e7c20739768a7e8195020ba60b1a812ffa62598b42b9c651090beabe523d9bcc",
      },
-     InstallerRole::macos_pack},
+     "macos_pack"},
     {HashedFile{
          "total_annihilation_commander_pack_2.0.0.10.dmg",
          1144736288,
          "a7c401f8df653f6718a3df97ee6e745edf09135ebefc3df885f84241c3593771",
      },
-     InstallerRole::older_mac_pack},
+     "older_mac_pack"},
 };
 
 /// Total Annihilation's record: the names, files and preferences the engine uses.
 inline constexpr GameIdentity k_total_annihilation{
+    .id = "totala",
     .name = "Total Annihilation",
-    .steam_app_id = 298030,
-    .marker_file = k_game_archives[0],
+    .profile_id = "ta-3.1c",
+    .profile_name = "Total Annihilation",
+    .letters = "TA",
+    .marker_file = k_marker_files[0],
+    .marker_files = k_marker_files,
     .required_files = k_required_files,
-    .archives =
-        ArchivePlan{
-            .revision_archive = "rev31.GP3",
-            .ccx_pattern = "*.CCX",
-            .ufo_pattern = "*.UFO",
-            .hpi_pattern = "*.HPI",
-            .hpi_limit = 10,
-            .disc_pattern = "*.hpi",
-        },
-    .game_archives = k_game_archives,
-    .update_archive = "rev31.gp3",
-    .core_contingency = k_core_contingency,
-    .battle_tactics = k_battle_tactics,
-    .tactics_prefix = "tactics",
-    .tactics_last_digit = '8',
+    .archives = k_ta_archives,
+    .expansions = k_ta_expansions,
+    .store_ids = k_ta_stores,
     .extra_extensions = k_extra_extensions,
     .archive_extensions = k_archive_extensions,
     .music_folder = "music",
@@ -267,6 +469,8 @@ inline constexpr GameIdentity k_total_annihilation{
     .settings_skirmish_section = "Total Annihilation\\Skirmish",
     .languages = k_languages,
     .demo_bundle_id = "totala-demo",
+    .demo_name = "Total Annihilation demo",
+    .demo_letters = "DEMO",
     .installers = k_installers,
     .demo_installer =
         HashedFile{
@@ -280,17 +484,10 @@ inline constexpr GameIdentity k_total_annihilation{
             20474804,
             "fd53a2637ecf8fb5ca6d2c02a34b4ef783a4441f8be070137276afc4d5627e1e",
         },
-    .user_folder_name = "Open Annihilation",
-    .xdg_folder_name = "open-annihilation",
+    .preference_namespace = "open-annihilation",
     .install_folder_preference = "open-annihilation.game-directory",
-    .user_folder_preference = "open-annihilation.user-folder",
-    .preferences_file_name = "preferences.conf",
-    .apple_support_folder = "net.coreprime.open-annihilation",
-    .earlier_apple_support_folder = "com.coreprime.open-annihilation",
-    .windows_publisher_folder = "CorePrime",
-    .saves_folder = "Saves",
-    .managed_games_folder = "Games",
-    .saved_game_extension = ".SAV",
+    .hack_overrides_key = "open-annihilation.hack-overrides.ta-3.1c",
+    .engine_can_start = true,
     .folder_holds_marker_or_installer =
         "A folder that holds totala1.hpi, or a Commander Pack or the 1997 demo installer.",
     .choose_folder_holding_marker = "Choose the folder that holds totala1.hpi.",
@@ -309,26 +506,183 @@ inline constexpr GameIdentity k_total_annihilation{
         "bring its folder.",
 };
 
+inline constexpr Expansion k_kingdoms_expansions[]{
+    {
+        .id = "iron-plague",
+        .name = "Iron Plague",
+    },
+};
+
+/// Kingdoms' record. The ids and names are the ones the content table already uses.
+/// The engine cannot start the game yet, and the record names no archive or store id.
+inline constexpr GameIdentity k_kingdoms{
+    .id = "kingdoms",
+    .name = "Total Annihilation: Kingdoms",
+    .profile_id = "tak-30bb",
+    .profile_name = "Kingdoms",
+    .letters = "TAK",
+    .expansions = k_kingdoms_expansions,
+    .demo_bundle_id = "kingdoms-demo",
+    .demo_name = "Total Annihilation: Kingdoms demo",
+    .demo_letters = "DEMO",
+    .hack_overrides_key = "open-annihilation.hack-overrides.tak-30bb",
+    .engine_can_start = false,
+};
+
+inline constexpr ApplicationIdentity k_application{
+    .name = "Open Annihilation",
+    .bundle_id = "net.coreprime.open-annihilation",
+    .earlier_bundle_id = "com.coreprime.open-annihilation",
+    .preferences_file = "preferences.conf",
+    .user_folder = "Open Annihilation",
+    .xdg_folder = "open-annihilation",
+    .windows_publisher = "CorePrime",
+    .user_folder_preference = "open-annihilation.user-folder",
+    .saves_folder = "Saves",
+    .managed_games_folder = "Games",
+    .saved_game_extension = ".SAV",
+};
+
+inline constexpr const GameIdentity* k_known_games[]{&k_total_annihilation, &k_kingdoms};
+
 } // namespace identity_detail
 
+/// Returns this program's record.
+constexpr const ApplicationIdentity& application() noexcept {
+    return identity_detail::k_application;
+}
+
 /// Returns Total Annihilation's record.
-///
-/// The values are the ones the engine already uses for that game. The
-/// player's folder is the application's folder.
-///
-/// @return the record, valid for the process
 constexpr const GameIdentity& total_annihilation() noexcept {
     return identity_detail::k_total_annihilation;
 }
 
+/// Returns Total Annihilation: Kingdoms' record.
+constexpr const GameIdentity& kingdoms() noexcept {
+    return identity_detail::k_kingdoms;
+}
+
+/// Returns the game the program is playing.
+constexpr const GameIdentity& game_in_play() noexcept {
+    return total_annihilation();
+}
+
+/// Returns the games the program knows, Total Annihilation first.
+constexpr std::span<const GameIdentity* const> known_games() noexcept {
+    return identity_detail::k_known_games;
+}
+
+/// Finds a game by its id, its demo's id or its profile id.
+constexpr const GameIdentity* find_game(std::string_view id) noexcept {
+    if (id.empty())
+        return nullptr;
+    for (const GameIdentity* game : known_games()) {
+        if (game->id == id || (!game->demo_bundle_id.empty() && game->demo_bundle_id == id) ||
+            (!game->profile_id.empty() && game->profile_id == id))
+            return game;
+    }
+    return nullptr;
+}
+
+/// Reports whether a chooser should offer `bundle_id`.
+constexpr bool engine_can_play(std::string_view bundle_id) noexcept {
+    const GameIdentity* game = find_game(bundle_id);
+    if (game == nullptr)
+        return true;
+    return game->engine_can_start;
+}
+
+/// Returns the product id `game` names at `store`.
+constexpr std::string_view store_text(const GameIdentity& game, Store store) noexcept {
+    for (const StoreId& id : game.store_ids) {
+        if (id.store == store)
+            return id.id;
+    }
+    return {};
+}
+
+/// Returns the game's Steam app number.
+constexpr uint32_t steam_app_number(const GameIdentity& game) noexcept {
+    const std::string_view text = store_text(game, Store::steam);
+    uint32_t value = 0;
+    for (const char digit : text) {
+        if (digit < '0' || digit > '9')
+            return 0;
+        const uint32_t piece = static_cast<uint32_t>(digit - '0');
+        if (value > (uint32_t{0xffffffffu} - piece) / 10u)
+            return 0;
+        value = value * 10u + piece;
+    }
+    return value;
+}
+
+/// Returns the first archive of `role`.
+constexpr std::string_view archive_name(const GameIdentity& game, ArchiveRole role) noexcept {
+    for (const ArchiveEntry& entry : game.archives) {
+        if (entry.role == role)
+            return entry.name;
+    }
+    return {};
+}
+
+/// Returns the expansion that names a mission-archive series.
+constexpr const Expansion* mission_expansion(const GameIdentity& game) noexcept {
+    for (const Expansion& expansion : game.expansions) {
+        if (!expansion.mission_prefix.empty())
+            return &expansion;
+    }
+    return nullptr;
+}
+
+/// Returns the installer of `role`.
+constexpr const HashedInstaller*
+installer_with_role(const GameIdentity& game, std::string_view role) noexcept {
+    for (const HashedInstaller& installer : game.installers) {
+        if (installer.role == role)
+            return &installer;
+    }
+    return nullptr;
+}
+
+/// Returns the scan groups and archive list `game` names.
+constexpr ContentPlan plan_content(const GameIdentity& game) noexcept {
+    ContentPlan plan;
+    plan.archives = game.archives;
+    plan.expansions = game.expansions;
+    for (const ArchiveEntry& entry : game.archives) {
+        switch (entry.role) {
+        case ArchiveRole::revision:
+            if (plan.revision_archive.empty())
+                plan.revision_archive = entry.name;
+            break;
+        case ArchiveRole::scan_ccx:
+            if (plan.ccx_pattern.empty())
+                plan.ccx_pattern = entry.name;
+            break;
+        case ArchiveRole::scan_ufo:
+            if (plan.ufo_pattern.empty())
+                plan.ufo_pattern = entry.name;
+            break;
+        case ArchiveRole::scan_hpi:
+            if (plan.hpi_pattern.empty()) {
+                plan.hpi_pattern = entry.name;
+                plan.hpi_limit = entry.limit;
+            }
+            break;
+        case ArchiveRole::disc:
+            if (plan.disc_pattern.empty())
+                plan.disc_pattern = entry.name;
+            break;
+        default:
+            break;
+        }
+    }
+    return plan;
+}
+
 /// The marker archive's file name as a null-terminated string.
-///
-/// The name is a string literal, so the pointer stays valid for the process
-/// and ends in a zero byte.
-///
-/// @return the file name
-[[nodiscard]] constexpr const char* marker_file_c_str() noexcept {
-    return identity_detail::k_game_archives[0].data();
+constexpr const char* marker_file_c_str() noexcept {
+    return game_in_play().marker_file.data();
 }
 
 } // namespace oa::platform

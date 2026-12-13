@@ -6,7 +6,6 @@
 #include "oa/base/game_math.hpp"
 
 #include <algorithm>
-#include <cmath>
 
 namespace oa::sim::air {
 namespace {
@@ -46,11 +45,7 @@ double planar_length(double x, double z) noexcept {
 }
 
 void rotate_xz(int16_t angle, int32_t* x, int32_t* z) noexcept {
-    if (angle == 0)
-        return;
-    const auto rotated = base::game_math::rotate_pair(*x, *z, angle);
-    *x = static_cast<int32_t>(std::nearbyint(rotated.first));
-    *z = static_cast<int32_t>(std::nearbyint(rotated.second));
+    base::game_math::rotate_xz(angle, x, z);
 }
 
 void air_flight_step(

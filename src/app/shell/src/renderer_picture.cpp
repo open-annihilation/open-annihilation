@@ -71,6 +71,20 @@ CapabilityHook capabilities_of(Renderer renderer) {
     return software_capabilities;
 }
 
+/// The name of the picture the engine session is drawing.
+std::string_view drawing_picture_name() noexcept {
+    const renderer::Path path = renderer::engine_drawing();
+    const Bound& bound = engine_bound[bound_index(path)];
+    if (path == renderer::Path::classic) {
+        if (bound.set && picture_path(bound.renderer) == renderer::Path::classic)
+            return settings::renderer_info(bound.renderer).caption;
+        return renderer::describe(renderer::Path::classic);
+    }
+    if (bound.set)
+        return settings::renderer_info(bound.renderer).caption;
+    return renderer::describe(renderer::Path::live);
+}
+
 } // namespace
 
 renderer::Path picture_path(Renderer renderer) noexcept {
@@ -147,6 +161,10 @@ bool picture_resize(void*, renderer::View) {
 }
 
 void picture_teardown(void*) {
+}
+
+std::string_view engine_picture_name() noexcept {
+    return drawing_picture_name();
 }
 
 } // namespace oa::app

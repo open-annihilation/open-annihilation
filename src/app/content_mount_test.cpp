@@ -237,16 +237,8 @@ void check_composed_mount(const fs::path& scratch) {
     const fs::path install = scratch / "install";
     std::vector<std::string> recorded;
     for (const bundles::Bundle& bundle : bundles::bundles()) {
-        // This install is Total Annihilation. Kingdoms, its demo and the
-        // Iron Plague are another title, and the TA demo is its own base.
-        bool for_totala = bundle.id == "totala";
-        if (!for_totala && bundle.kind == bundles::Kind::expansion && !bundle.extends.empty()) {
-            for_totala = true;
-            for (const std::string_view game : bundle.extends)
-                if (game != "totala")
-                    for_totala = false;
-        }
-        if (!for_totala)
+        // This install is Total Annihilation. The demo is its own base.
+        if (!bundles::bundle_of_game(bundle, oa::platform::total_annihilation().id, false))
             continue;
         place_bundle(install, bundle, archive);
         const fs::path folder = managed_folder(user, bundle);

@@ -6,10 +6,10 @@
 
 #include "graphics_card.hpp"
 #include "engine_settings_state.hpp"
-#include "render_host.hpp"
+#include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
 
-#include "oa/app/acceleration_status.hpp"
+#include "oa/app/shell/acceleration_status.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/sim/messages.hpp"
 #include "oa/ui/frontend_dialogs.hpp"

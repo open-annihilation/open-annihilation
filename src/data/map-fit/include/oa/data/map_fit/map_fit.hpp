@@ -163,39 +163,88 @@ class MapFiles {
 [[nodiscard]] std::vector<oa::PackLayerFile>
 layer_files(const oa::data::map_pack::MapEntry& map, std::string_view id);
 
+/// The terrain versions the pack's game accepts.
+///
+/// Total Annihilation accepts the versions it accepted before a Kingdoms map
+/// could be packed. Kingdoms accepts version 0x4000 only. A caller passes the
+/// pack's game; the file's first word does not choose the reader.
+enum class TerrainVersions : uint8_t {
+    total_annihilation, ///< the versions Total Annihilation accepts
+    kingdoms,           ///< version 0x4000 only
+};
+
+/// The first little-endian word of a file, or zero when it is shorter than one.
+///
+/// @param bytes the file
+/// @return the word
+[[nodiscard]] uint32_t first_word(std::span<const uint8_t> bytes);
+
 /// The features and units one map places, and where each name was written.
 ///
 /// `features_from` is parallel to `features`: "the TNT" or "Schema 2's
-/// features". `units_from` is parallel to `units`: "Schema 2's units". Names
-/// keep the spelling they were written with.
+/// features". `units_from` is parallel to `units`: "Schema 2's units", "the
+/// map's units" or "the scenario". Names keep the spelling they were written
+/// with. `terrain` names each distinct terrain picture a Kingdoms map uses,
+/// `terrain/<8 hex digits>.jpg`. `scenario` is true when the map names a
+/// scenario file.
 struct MapUses {
     std::vector<std::string> features{};      ///< feature names, in the order placed
     std::vector<std::string> features_from{}; ///< where each feature name was written
     std::vector<std::string> units{};         ///< unit names, in the order placed
     std::vector<std::string> units_from{};    ///< where each unit name was written
+    std::vector<std::string> terrain{};       ///< terrain pictures, in first-seen order
+    bool scenario{false};                     ///< the map names a scenario file
 };
 
-/// Names the features and units one map places.
+/// Names the features, units and terrain pictures one map places.
 ///
 /// Feature names come from the TNT, then from every schema's features, Schema
 /// 0 onward until the first missing schema number. A feature whose XPos or
 /// ZPos is below zero is not placed. Unit names come from each of those
 /// schemas' unit section, the layout's `map_units_section`, by Unitname.
-/// Every schema up to the gap is read, whatever its type. On failure `uses`
-/// is left unchanged and the names are not appended.
+/// When `versions` is Kingdoms, a Map Data block's units are placed ("the
+/// map's units"), the scenario flag is read, and the terrain file's pictures
+/// are named. A scenario file, when its bytes are passed, places each unit's
+/// type ("the scenario"). An empty scenario flag, or the text "0", is no
+/// scenario. A scenario with no bytes fails. A Total Annihilation map is read
+/// from its schemas only: Map Data, the scenario flag, terrain pictures and a
+/// scenario file are not uses. Every schema up to the gap is read, whatever
+/// its type. On failure `uses` is left unchanged and the names are not appended.
+///
+/// @param ota the map's OTA text
+/// @param tnt the map's TNT bytes
+/// @param crt the map's scenario bytes; empty when the map has no scenario file
+/// @param layout the data layout, for the schema section that places units
+/// @param[out] uses receives the names, appended; left unchanged on failure
+/// @param[out] error receives the reason when a file cannot be read, if not null
+/// @param versions the terrain versions the pack's game accepts
+/// @return true when the files that were passed were read
+[[nodiscard]] bool uses_of(
+    std::span<const uint8_t> ota,
+    std::span<const uint8_t> tnt,
+    std::span<const uint8_t> crt,
+    const oa::data::defs::DataLayout& layout,
+    MapUses& uses,
+    std::string* error,
+    TerrainVersions versions = TerrainVersions::total_annihilation
+);
+
+/// Names the features and units one map places. No scenario bytes are read.
 ///
 /// @param ota the map's OTA text
 /// @param tnt the map's TNT bytes
 /// @param layout the data layout, for the schema section that places units
 /// @param[out] uses receives the names, appended; left unchanged on failure
 /// @param[out] error receives the reason when a file cannot be read, if not null
+/// @param versions the terrain versions the pack's game accepts
 /// @return true when both files were read
 [[nodiscard]] bool uses_of(
     std::span<const uint8_t> ota,
     std::span<const uint8_t> tnt,
     const oa::data::defs::DataLayout& layout,
     MapUses& uses,
-    std::string* error
+    std::string* error,
+    TerrainVersions versions = TerrainVersions::total_annihilation
 );
 
 /// What one feature section uses: a sprite, a model, a burn weapon and links.
@@ -236,6 +285,7 @@ struct SectionReferences {
 /// @param map the map's manifest entry
 /// @param id the pack's id, the suffix of the map's name
 /// @param layout the data layout `game` was collected with
+/// @param versions the terrain versions the pack's game accepts
 /// @return every failure
 [[nodiscard]] Fit check_map(
     const oa::AssetStore& store,
@@ -243,7 +293,8 @@ struct SectionReferences {
     const MapFiles& files,
     const oa::data::map_pack::MapEntry& map,
     std::string_view id,
-    const oa::data::defs::DataLayout& layout
+    const oa::data::defs::DataLayout& layout,
+    TerrainVersions versions = TerrainVersions::total_annihilation
 );
 
 /// Describes one failure in a sentence a log can print.

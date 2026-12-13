@@ -29,6 +29,9 @@ layout names, and acts on what the screen returns.
   pack already provides shows once, as installed (the Library offers its
   updates and other registries' copies), and two registries' copies of an
   online map show once, the first's. No map is dropped for any other reason.
+  A Kingdoms pack's card is the same card. Its preview key is the picture
+  the host already stored; this model does not fetch it. The lists grey the
+  card when the game being played is not one the pack supports.
 - `base_map_players(numplayers, start_positions)`: the counts a base map
   keeps. Each whole number from 2 to 10 in its numplayers list, sorted and
   without repeats, and the most of them; when that list names none, the

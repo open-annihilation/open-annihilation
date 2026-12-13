@@ -5,7 +5,8 @@
 // zoom, which levels of the terrain atlas are drawn, how each is sampled and
 // blended and whether a target stands between the pages and the window;
 // and the quads of the terrain tiles a view shows, appended to a card
-// command list (card.hpp) from the atlas's pages (terrain_atlas.hpp), and
+// command list (card.hpp) from the atlas's pages (terrain_atlas.hpp), the
+// same terrain drawn from truecolour pictures (terrain_pictures.hpp), and
 // the same terrain drawn again where Water ripples move its art. Pure: no
 // SDL and no Runtime. runtime_full.cpp uploads the pages, builds each
 // frame with these and runs it.
@@ -13,6 +14,7 @@
 
 #include "oa/app/card.hpp"
 #include "oa/present/gpu_world/terrain_atlas.hpp"
+#include "oa/present/gpu_world/terrain_pictures.hpp"
 
 #include <algorithm>
 #include <array>
@@ -212,6 +214,63 @@ plan_mosaic_level(uint32_t grid_width, uint32_t grid_height, uint8_t level, uint
 uint32_t append_terrain_mosaic(
     card::CardFrame& frame,
     const MosaicLevel& mosaic,
+    std::span<const card::PageHandle> pages,
+    const TerrainView& view,
+    const TerrainPass& pass,
+    card::TargetHandle target,
+    const card::Rect* scissor
+);
+
+/// Appends the quads of a view's tiles from one truecolour picture per
+/// tile, one batch for each picture the tiles read, in picture order.
+///
+/// Each tile is a quad of tile_edge times the view's scale pixels a side,
+/// placed where append_terrain_tiles places it, textured by the whole of
+/// its picture: texture coordinates 0 and 1. The picture is the page's
+/// first level, so the pass's level is not read. A grid value with no page
+/// is not drawn. The vertices are appended in grid order, row by row, and
+/// each picture's batch names one run of the frame's indices.
+///
+/// @param[in,out] frame the frame
+/// @param grid_width tile columns
+/// @param grid_height tile rows
+/// @param grid the picture each cell shows, row-major, one entry a cell
+/// @param pages the executor's page for each picture, in picture order
+/// @param view the view
+/// @param pass the sampling, blend and alpha; its level is not read
+/// @param target the target the quads are drawn into; none for the window
+/// @param scissor the pixels of the target the draw may write; null for all
+/// @return quads appended; 0 when the grid is not the grid's cells
+uint32_t append_terrain_tile_pictures(
+    card::CardFrame& frame,
+    uint32_t grid_width,
+    uint32_t grid_height,
+    std::span<const uint16_t> grid,
+    std::span<const card::PageHandle> pages,
+    const TerrainView& view,
+    const TerrainPass& pass,
+    card::TargetHandle target,
+    const card::Rect* scissor
+);
+
+/// Appends a view's terrain from a covering picture's chunks: for each
+/// chunk whose drawn part the view shows, one quad of that part, clipped
+/// to the view, one batch a chunk. A picture texel covers one map pixel
+/// divided by the plan's texels per map pixel. The picture is the page's
+/// first level, so the pass's level is not read.
+///
+/// @param[in,out] frame the frame
+/// @param plan the covering picture's chunks
+/// @param pages the executor's page for each chunk, in order
+/// @param view the view
+/// @param pass the sampling, blend and alpha; its level is not read
+/// @param target the target the quads are drawn into; none for the window
+/// @param scissor the pixels of the target the draw may write; null for all
+/// @return quads appended; 0 when the plan has no chunks, its scale is 0,
+///         the view's scale is not above 0, or a chunk has no page
+uint32_t append_terrain_picture(
+    card::CardFrame& frame,
+    const oa::present::gpu_world::TerrainPicturePlan& plan,
     std::span<const card::PageHandle> pages,
     const TerrainView& view,
     const TerrainPass& pass,

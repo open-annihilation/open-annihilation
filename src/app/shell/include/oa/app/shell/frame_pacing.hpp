@@ -242,6 +242,11 @@ struct FrameTicks {
     uint64_t now_ns
 ) noexcept;
 
+/// Units a real second holds on the clock that paces battlefield scrolling.
+inline constexpr uint32_t kScrollClockHz = 30;
+/// Most pixels the camera moves for one of those units, or for a longer frame.
+inline constexpr int32_t kMaxScrollStep = 0x80;
+
 /// Returns the map pixels the camera scrolls in a stretch of real time.
 ///
 /// The scroll speed is pixels per clock unit (30 a second), as in 3.1c, so a
@@ -249,7 +254,7 @@ struct FrameTicks {
 /// keeps its fraction, which the caller carries from frame to frame, so the
 /// camera moves by a steady amount each frame instead of a whole step at
 /// each clock unit. A frame of a clock unit or more scrolls at most
-/// oa::ui::hud::kMaxScrollStep pixels, as a 3.1c frame does; a shorter one at
+/// kMaxScrollStep pixels, as a 3.1c frame does; a shorter one at
 /// most its share of that, so that a speed above kMaxScrollStep a unit
 /// covers the same ground a second at every rate.
 ///

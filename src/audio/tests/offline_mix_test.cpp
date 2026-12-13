@@ -13,6 +13,7 @@
 // meant to sound different; say which step changed in the commit message.
 
 #include "audio_test_support.hpp"
+#include "oa/audio/mixer.hpp"
 #include "oa/audio/offline_mix.hpp"
 #include "oa/audio/spatial_gain.hpp"
 #include "oa/base/sha256.hpp"
@@ -632,6 +633,87 @@ void test_installed(const oa::AssetStore& assets) {
     CHECK(files >= 500);
 }
 
+// A RIFF file whose tag is not 1 still plays as the 8-bit or 16-bit samples
+// its format chunk describes, the same bytes as tag 1.
+std::vector<uint8_t> tagged_riff(uint16_t tag, uint16_t bits, const std::vector<uint8_t>& samples) {
+    const uint16_t channels = 1;
+    const uint32_t rate = 22050;
+    const bool extensible = tag == 0xfffe;
+    const uint32_t format_bytes = extensible ? 40U : 16U;
+    std::vector<uint8_t> out;
+    audio_test::put_tag(out, "RIFF");
+    audio_test::put32(out, 0);
+    audio_test::put_tag(out, "WAVE");
+    audio_test::put_tag(out, "fmt ");
+    audio_test::put32(out, format_bytes);
+    audio_test::put16(out, tag);
+    audio_test::put16(out, channels);
+    audio_test::put32(out, rate);
+    audio_test::put32(out, rate * (bits / 8U));
+    audio_test::put16(out, static_cast<uint16_t>(bits / 8U));
+    audio_test::put16(out, bits);
+    if (extensible) {
+        audio_test::put16(out, 22);
+        audio_test::put16(out, bits);
+        audio_test::put32(out, 0);
+        audio_test::put16(out, 1); // PCM sub-format
+        for (int i = 0; i < 14; ++i)
+            out.push_back(0);
+    }
+    audio_test::put_tag(out, "data");
+    audio_test::put32(out, static_cast<uint32_t>(samples.size()));
+    out.insert(out.end(), samples.begin(), samples.end());
+    const auto riff_size = static_cast<uint32_t>(out.size() - 8);
+    for (int i = 0; i < 4; ++i)
+        out[4 + static_cast<std::size_t>(i)] = static_cast<uint8_t>(riff_size >> (8 * i));
+    return out;
+}
+
+void test_format_tag_ignored() {
+    const std::vector<uint8_t> wide{0x00, 0x40, 0x00, 0xc0, 0xff, 0x7f};
+    const std::vector<uint8_t> narrow{0x10, 0x80, 0xff};
+    const struct {
+        uint16_t tag;
+        uint16_t bits;
+        const std::vector<uint8_t>* samples;
+    } cases[] = {
+        {0, 16, &wide},
+        {7, 8, &narrow},
+        {0xfffe, 16, &wide},
+        {0xfffe, 8, &narrow},
+    };
+    for (const auto& c : cases) {
+        const auto plain = tagged_riff(1, c.bits, *c.samples);
+        const auto other = tagged_riff(c.tag, c.bits, *c.samples);
+        const auto plain_samples = decoded(plain);
+        const auto other_samples = decoded(other);
+        CHECK(plain_samples == other_samples);
+        CHECK(!plain_samples.empty());
+
+        audio_test::FakeSink sink;
+        audio_test::FakeMusic music;
+        audio_test::FakeTimers timers;
+        audio_test::FakeFiles files;
+        files.files["plain.wav"] = plain;
+        files.files["other.wav"] = other;
+        auto mixer = audio_test::make_mixer(sink, music, timers, files);
+        const SampleId plain_id = mixer_load_sample(*mixer, "plain.wav");
+        const SampleId other_id = mixer_load_sample(*mixer, "other.wav");
+        CHECK(plain_id != no_sample && other_id != no_sample);
+        const auto& plain_buffer = sink.at(mixer_sample(*mixer, plain_id)->buffers[0]).bytes;
+        const auto& other_buffer = sink.at(mixer_sample(*mixer, other_id)->buffers[0]).bytes;
+        CHECK(plain_buffer == other_buffer);
+        CHECK(plain_buffer == *c.samples);
+    }
+
+    // Four-bit IMA ADPCM is still not a mixer clip, and the reason names the tag.
+    std::vector<uint8_t> ima = tagged_riff(0x0011, 4, {0, 0, 0, 0, 1});
+    Clip clip{};
+    std::string error;
+    CHECK(!decode_clip(ima, clip, error));
+    CHECK(error.find("unsupported WAVE format tag 0x0011") != std::string::npos);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -650,5 +732,6 @@ int main(int argc, char** argv) {
     test_cache();
     test_wave_header();
     test_chunks_and_pin();
+    test_format_tag_ignored();
     return 0;
 }

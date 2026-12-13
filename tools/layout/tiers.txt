@@ -10,9 +10,9 @@
 # a module added under it later needs a row of its own. A row that names a
 # directory which is not itself a module tags the modules under it. The most
 # specific row wins. A module no row covers fails the layout check.
-# A module under src/kingdoms is kingdoms, and a module under src/totala is
-# totala. A module outside those trees is not kingdoms. totala stays valid
-# there until those modules move.
+# A module under src/kingdoms or src/boneyards/kingdoms is kingdoms, and a
+# module under src/totala is totala. A module outside those trees is not
+# kingdoms. totala stays valid there until those modules move.
 
 src/app totala
 src/app/automation shared
@@ -32,13 +32,14 @@ src/base/float-precision shared
 src/base/game-loop shared
 src/base/game-math shared
 src/base/geometry shared
+src/base/layout shared
 src/base/md5 shared
 src/base/sha256 shared
 src/base/signing shared
 src/base/text shared
 src/base/threads shared
 src/base/zstd shared
-src/boneyards totala
+src/boneyards shared
 src/core totala
 src/data/brain-facts shared
 src/data/brain-library shared
@@ -57,7 +58,9 @@ src/data/limits shared
 src/data/map-fit shared
 src/data/map-pack shared
 src/data/match-rules totala
+src/data/mission-table shared
 src/data/mission-types totala
+src/data/move-classes shared
 src/data/mod-profile shared
 src/data/mutation-rules shared
 src/data/mutator-import shared
@@ -66,6 +69,7 @@ src/data/mutators shared
 src/data/neural shared
 src/data/pe-icon shared
 src/data/persist totala
+src/data/profile-lines shared
 src/data/registry shared
 src/data/replays shared
 src/data/saves shared
@@ -213,20 +217,14 @@ src/ui/touch-gestures shared
 src/ui/touch-hud shared
 
 # Kingdoms modules, and the shared format modules Kingdoms adds.
-# A module under src/boneyards stays totala: the layout check refuses
-# the kingdoms tier outside src/kingdoms.
-src/boneyards/kingdoms/crusades totala
-src/boneyards/kingdoms/online-unclassified totala
-src/boneyards/kingdoms/ui/screens/by-houses totala
-src/boneyards/kingdoms/ui/screens/by-meta totala
-src/boneyards/kingdoms/ui/screens/by-misc totala
-src/boneyards/kingdoms/ui/screens/by-nni totala
-src/boneyards/kingdoms/ui/screens/by-profile totala
-src/boneyards/kingdoms/ui/screens/by-shell totala
-src/boneyards/kingdoms/ui/screens/by-war totala
-src/boneyards/kingdoms/warroom totala
-src/boneyards/launch-kingdoms totala
-src/boneyards/report-kingdoms totala
+# The online client is shared, so a Kingdoms module there can use it.
+# Four of its modules stay Total Annihilation's. The folder
+# src/boneyards/kingdoms is kingdoms.
+src/boneyards/checks totala
+src/boneyards/console totala
+src/boneyards/extension totala
+src/boneyards/kingdoms kingdoms
+src/boneyards/reporter totala
 src/formats/bink shared
 src/formats/crt shared
 src/formats/gltf shared
@@ -292,7 +290,9 @@ src/kingdoms/sim/ai kingdoms
 src/kingdoms/sim/brains kingdoms
 src/kingdoms/sim/combat kingdoms
 src/kingdoms/sim/core kingdoms
+src/kingdoms/sim/economy kingdoms
 src/kingdoms/sim/features kingdoms
+src/kingdoms/sim/health kingdoms
 src/kingdoms/sim/map kingdoms
 src/kingdoms/sim/movement kingdoms
 src/kingdoms/sim/orders kingdoms

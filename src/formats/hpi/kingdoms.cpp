@@ -371,28 +371,32 @@ bool gog_marker(const std::filesystem::path& folder) {
 namespace hpi_detail {
 
 SignatureKey load_signature_key(std::span<const uint8_t> bytes) {
+    const auto malformed = SignatureKey{KeyState::malformed, {}, {}, {}, {}, 0};
+    if (bytes.size() > SignatureKeyByteLimit)
+        return malformed;
     SignatureKey key;
     if (bytes.empty() || mix_word(bytes) == 0)
         return key;
     if (bytes.size() < 2 || bytes[0] != 0x30)
-        return SignatureKey{KeyState::malformed, {}, {}, {}, {}, 0};
+        return malformed;
     std::size_t cursor = 1;
     std::size_t length = 0;
     if (!read_length(bytes, cursor, length) || cursor + length > bytes.size())
-        return SignatureKey{KeyState::malformed, {}, {}, {}, {}, 0};
+        return malformed;
     const auto end = cursor + length;
     std::vector<Wide> values;
     while (cursor < end) {
         if (bytes[cursor++] != 0x02)
-            return SignatureKey{KeyState::malformed, {}, {}, {}, {}, 0};
+            return malformed;
         std::size_t size = 0;
-        if (!read_length(bytes, cursor, size) || cursor + size > end)
-            return SignatureKey{KeyState::malformed, {}, {}, {}, {}, 0};
+        if (!read_length(bytes, cursor, size) || size > SignatureIntegerByteLimit ||
+            cursor + size > end)
+            return malformed;
         values.push_back(Wide::from_bytes(bytes.subspan(cursor, size)));
         cursor += size;
     }
     if (values.size() != 4 || cursor != end)
-        return SignatureKey{KeyState::malformed, {}, {}, {}, {}, 0};
+        return malformed;
     key.state = KeyState::active;
     key.modulus = std::move(values[0].limb);
     key.order = std::move(values[1].limb);
@@ -402,8 +406,9 @@ SignatureKey load_signature_key(std::span<const uint8_t> bytes) {
     order.limb = key.order;
     const int bits = order.bit_length();
     key.half = bits == 0 ? 0 : (bits + 7) / 8;
-    if (key.half == 0 || key.modulus.empty())
-        return SignatureKey{KeyState::malformed, {}, {}, {}, {}, 0};
+    if (key.half == 0 || key.half > static_cast<int>(SignatureIntegerByteLimit) ||
+        key.modulus.empty())
+        return malformed;
     return key;
 }
 

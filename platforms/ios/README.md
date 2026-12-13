@@ -156,7 +156,7 @@ again** alert): it says where to copy the folder with the Files app or the Finde
 until the folder is there, so the game never closes for lack of its files.
 
 [src/ios_game_files.mm](src/ios_game_files.mm) is the iOS side, the engine's `GameFilesHooks`
-(`src/app/include/oa/app/game_files_hooks.hpp`):
+(`src/app/shell/include/oa/app/shell/game_files_hooks.hpp`):
 
 | Hook | iOS |
 |---|---|

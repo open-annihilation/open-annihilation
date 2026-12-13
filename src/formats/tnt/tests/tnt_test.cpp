@@ -360,6 +360,120 @@ void radar_picture_from_header() {
     );
 }
 
+std::vector<uint8_t> kingdoms_fixture() {
+    constexpr uint32_t width = 2;
+    constexpr uint32_t height = 2;
+    constexpr uint32_t cells = width * height;
+    constexpr uint32_t graphics = 1;
+    const uint32_t heights_at = static_cast<uint32_t>(tnt::layout::kingdoms_header_bytes);
+    const uint32_t features_at = heights_at + cells;
+    const uint32_t names_at = features_at + cells * 2;
+    const uint32_t textures_at =
+        names_at + static_cast<uint32_t>(tnt::layout::feature_record_bytes);
+    const uint32_t columns_at = textures_at + 4;
+    const uint32_t rows_at = columns_at + graphics;
+    const uint32_t minimap_at = rows_at + graphics;
+    std::vector<uint8_t> bytes(minimap_at + 8 + 2);
+    put32(bytes, 0, static_cast<uint32_t>(tnt::Version::kingdoms));
+    put32(bytes, 4, width);
+    put32(bytes, 8, height);
+    put32(bytes, 12, 0x11);
+    put32(bytes, 16, heights_at);
+    put32(bytes, 20, features_at);
+    put32(bytes, 24, names_at);
+    put32(bytes, 28, 1);
+    put32(bytes, 32, textures_at);
+    put32(bytes, 36, columns_at);
+    put32(bytes, 40, rows_at);
+    put32(bytes, 44, minimap_at);
+    put32(bytes, 48, 0);
+    bytes[heights_at] = 9;
+    put16(bytes, features_at, 0);
+    put16(bytes, features_at + 2, 0xfffb);
+    put16(bytes, features_at + 4, 0x0100);
+    put16(bytes, features_at + 6, 0xffff);
+    const char name[] = "Tree";
+    for (std::size_t index = 0; name[index] != 0; ++index)
+        bytes[names_at + 4 + index] = static_cast<uint8_t>(name[index]);
+    put32(bytes, minimap_at, 2);
+    put32(bytes, minimap_at + 4, 1);
+    bytes[minimap_at + 8] = 1;
+    bytes[minimap_at + 9] = 2;
+    return bytes;
+}
+
+void kingdoms_layout() {
+    const auto bytes = kingdoms_fixture();
+    const auto rejected = tnt::parse(bytes);
+    require(
+        !rejected.ok() && rejected.error &&
+            rejected.error->code == tnt::ErrorCode::unsupported_version,
+        "default parse accepted a kingdoms map"
+    );
+    const auto ta_rejected = tnt::parse(current_fixture(), tnt::Accepted::kingdoms);
+    require(
+        !ta_rejected.ok() && ta_rejected.error &&
+            ta_rejected.error->code == tnt::ErrorCode::unsupported_version,
+        "kingdoms parse accepted a 0x2000 map"
+    );
+    const auto result = tnt::parse(bytes, tnt::Accepted::kingdoms);
+    require(result.ok(), result.error ? result.error->message : "kingdoms map did not parse");
+    const auto& map = *result.map;
+    require(map.version == tnt::Version::kingdoms && map.kingdoms, "kingdoms grids missing");
+    require(map.attribute_width == 2 && map.tile_width == 1 && map.sea_level == 0x11, "geometry");
+    require(map.kingdoms->heights.size() == 4 && map.kingdoms->heights[0] == 9, "heights");
+    require(map.kingdoms->texture_names.size() == 1, "texture grid");
+    require(map.features.size() == 1 && map.features[0].name == "Tree", "feature name");
+    require(map.minimap && map.minimap->width == 2 && map.minimap->height == 1, "minimap");
+    require(!map.kingdoms->full_screen_radar, "absent tail picture");
+    require(tnt::feature_placements(map).size() == 1, "game placements");
+    const auto rendered = tnt::render_palette_indices(map);
+    require(
+        !rendered.ok() && rendered.error &&
+            rendered.error->code == tnt::ErrorCode::unsupported_version,
+        "kingdoms mosaic rendered"
+    );
+    tnt::RadarPicture picture;
+    int32_t width = 0;
+    int32_t height = 0;
+    const tnt::MapFileReader reader{
+        const_cast<std::vector<uint8_t>*>(&bytes),
+        [](void* context, uint32_t offset, void* out, uint32_t size) {
+            const auto& file = *static_cast<const std::vector<uint8_t>*>(context);
+            if (offset > file.size() || size > file.size() - offset)
+                return false;
+            std::copy_n(
+                file.begin() + static_cast<std::ptrdiff_t>(offset),
+                size,
+                static_cast<uint8_t*>(out)
+            );
+            return true;
+        }
+    };
+    require(!tnt::load_radar_picture(reader, picture, &width, &height), "kingdoms radar loaded");
+    require(width == 2 && height == 2 && picture.pixels.empty(), "kingdoms radar size");
+    const auto summary = tnt::describe_kingdoms(map, bytes.size(), "gate.tnt", "taros");
+    const std::string expected =
+        "TNT File: gate.tnt\n"
+        "File Size: " +
+        std::to_string(bytes.size()) +
+        " bytes\n"
+        "\n"
+        "Header (TA: Kingdoms variant):\n"
+        "  IDVersion:   0x4000 (TA: Kingdoms only; Total Annihilation cannot load it)\n"
+        "  Width:       2 DataUnits (32 px)\n"
+        "  Height:      2 DataUnits (32 px)\n"
+        "  Minimap:     2x1\n"
+        "  Kingdom:     taros (terrain/minimap palette)\n"
+        "  Heightmap:   2x2 DataUnits\n"
+        "  Terrain:     1x1 Graphic Units (texture-mapped, 32x32 px)\n"
+        "  Features:    1 in table, 2 placements\n"
+        "\n"
+        "Top features:\n"
+        "  [  0] Tree                  count=1\n";
+    require(summary == expected, "kingdoms summary disagreed");
+}
+
 int main() {
     try {
         current_layout_and_render();
@@ -368,6 +482,7 @@ int main() {
         malformed_and_bounded();
         map_file_memory_class_thresholds();
         ota_metadata_and_starts();
+        kingdoms_layout();
     } catch (const std::exception& error) {
         std::cerr << "map-format test failure: " << error.what() << '\n';
         return 1;

@@ -74,14 +74,17 @@ struct Host {
 
 /// Returns the signed 1.13 table sine of a heading scaled by a magnitude.
 ///
-/// The heading indexes the 512-entry table with the game's bias; the product is
-/// rounded and shifted down 13 bits.
+/// The scale is oa::base::game_math::sine_scaled. The heading indexes the
+/// 512-entry table with the game's bias; the product is rounded and shifted
+/// down 13 bits.
 ///
 /// @param heading 16-bit angle, 65536 per turn
 /// @param magnitude signed 16.16 value to scale
 /// @return magnitude * sine(heading), signed 16.16, low 32 bits
 Fixed sine_scaled(uint16_t heading, Fixed magnitude) noexcept;
 /// Returns the table cosine of a heading scaled by a magnitude.
+///
+/// The scale is oa::base::game_math::cosine_scaled.
 ///
 /// @param heading 16-bit angle, 65536 per turn
 /// @param magnitude signed 16.16 value to scale

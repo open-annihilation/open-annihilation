@@ -2,10 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "audio_test_support.hpp"
+#include "oa/audio/music_decoder.hpp"
 #include "oa/audio/wave_chunks.hpp"
+#include "oa/formats/hpi.hpp"
 #include "oa/test/game_assets.hpp"
 
 #include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 using namespace oa::audio;
@@ -124,9 +129,95 @@ void installed_sweep(const oa::AssetStore& assets) {
     require(counts[1] >= 1 && counts[0] >= 1, "the installed sounds exercise every container");
 }
 
+void classify_wave(const std::string& name, const std::vector<uint8_t>& bytes, int& pcm, int& ima, int& refused) {
+    auto cursor = cursor_of(bytes);
+    WaveLayout layout{};
+    if (!describe_wave(cursor, layout)) {
+        std::fprintf(stderr, "no layout for %s\n", name.c_str());
+        require(false, name.c_str());
+    }
+    if (layout.container != WaveContainer::riff || layout.format_tag == 1) {
+        require(layout.format.bits == 8 || layout.format.bits == 16, name.c_str());
+        ++pcm;
+        return;
+    }
+    if (layout.format_tag == wave_format_ima_adpcm) {
+        require(layout.format.bits == 4, name.c_str());
+        require(layout.format.channels >= 1 && layout.format.channels <= 2, name.c_str());
+        const uint32_t align = layout.format.channels * 4U + 1U;
+        require(layout.data_bytes >= align, name.c_str());
+        std::vector<int16_t> samples(256);
+        const auto frames = decode_ima_adpcm_block(
+            std::span<const uint8_t>(
+                bytes.data() + layout.data_offset,
+                std::min<std::size_t>(layout.data_bytes, bytes.size() - layout.data_offset)
+            ),
+            layout.format.channels,
+            64,
+            samples
+        );
+        require(frames > 0, name.c_str());
+        std::printf("decoded %s IMA ADPCM tag 0x%04x\n", name.c_str(), layout.format_tag);
+        ++ima;
+        return;
+    }
+    std::printf("refused %s WAVE format tag 0x%04x\n", name.c_str(), layout.format_tag);
+    ++refused;
+}
+
+// Every WAV in the Kingdoms installation, packed or loose. Integer PCM and
+// IMA ADPCM are decoded; any other tag is refused by name.
+void kingdoms_waves(const std::filesystem::path& folder) {
+    oa::AssetStore store(folder);
+    store.discover(oa::kingdoms_discovery_plan());
+    int pcm = 0;
+    int ima = 0;
+    int refused = 0;
+    int files = 0;
+    for (const auto& name : store.list_effective_recursive("", ".wav")) {
+        const auto bytes = oa::test::read_game_file(store, name);
+        if (bytes.empty())
+            continue;
+        classify_wave(name, bytes, pcm, ima, refused);
+        ++files;
+    }
+    std::error_code failure;
+    for (std::filesystem::recursive_directory_iterator it(folder, failure), end;
+         !failure && it != end;
+         it.increment(failure)) {
+        if (!it->is_regular_file(failure))
+            continue;
+        auto extension = it->path().extension().string();
+        for (auto& character : extension)
+            character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+        if (extension != ".wav")
+            continue;
+        std::ifstream in(it->path(), std::ios::binary);
+        std::vector<uint8_t> bytes(
+            (std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()
+        );
+        if (bytes.empty())
+            continue;
+        classify_wave(it->path().string(), bytes, pcm, ima, refused);
+        ++files;
+    }
+    std::printf(
+        "kingdoms waves: %d files, pcm %d, ima %d, refused %d\n", files, pcm, ima, refused
+    );
+    require(pcm == 845 && ima == 20 && refused == 0, "845 PCM, 20 IMA ADPCM, no other tag");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
+    bool kingdoms = false;
+    for (int i = 1; i < argc; ++i)
+        if (std::strcmp(argv[i], "--kingdoms") == 0)
+            kingdoms = true;
+    if (kingdoms) {
+        kingdoms_waves(oa::test::require_kingdoms_game_directory("Kingdoms wave formats"));
+        return 0;
+    }
     if (oa::test::game_data_requested(argc, argv)) {
         installed_sweep(oa::test::require_game_assets("the installed sound sweep"));
         return 0;

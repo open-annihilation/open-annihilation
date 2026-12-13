@@ -1,15 +1,46 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# How a Kingdoms network game carries its records. Registered empty; the behaviour is not here yet.
-add_library(oa-kingdoms-netgame-transport src/transport.cpp)
+# Five transport units. None has a routine to implement.
+add_library(oa-kingdoms-netgame-transport
+  src/net-transport-01.cpp
+  src/net-transport-02.cpp
+  src/net-transport-03.cpp
+  src/net-transport-04.cpp
+  src/net-transport-05.cpp)
 add_library(oa::kingdoms::netgame::transport ALIAS oa-kingdoms-netgame-transport)
 target_include_directories(oa-kingdoms-netgame-transport PUBLIC include)
 target_link_libraries(oa-kingdoms-netgame-transport PRIVATE oa-options)
 target_compile_features(oa-kingdoms-netgame-transport PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
-  add_executable(oa-kingdoms-netgame-transport-test tests/module_test.cpp)
-  target_link_libraries(oa-kingdoms-netgame-transport-test PRIVATE oa-kingdoms-netgame-transport oa-test-support oa-options)
+  add_executable(oa-kingdoms-netgame-transport-test tests/transport_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-transport-test
+    PRIVATE oa-kingdoms-netgame-transport oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-transport COMMAND oa-kingdoms-netgame-transport-test)
+
+  add_executable(oa-kingdoms-netgame-transport-01-test tests/net-transport-01_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-transport-01-test
+    PRIVATE oa-kingdoms-netgame-transport oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-transport-01 COMMAND oa-kingdoms-netgame-transport-01-test)
+
+  add_executable(oa-kingdoms-netgame-transport-02-test tests/net-transport-02_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-transport-02-test
+    PRIVATE oa-kingdoms-netgame-transport oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-transport-02 COMMAND oa-kingdoms-netgame-transport-02-test)
+
+  add_executable(oa-kingdoms-netgame-transport-03-test tests/net-transport-03_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-transport-03-test
+    PRIVATE oa-kingdoms-netgame-transport oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-transport-03 COMMAND oa-kingdoms-netgame-transport-03-test)
+
+  add_executable(oa-kingdoms-netgame-transport-04-test tests/net-transport-04_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-transport-04-test
+    PRIVATE oa-kingdoms-netgame-transport oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-transport-04 COMMAND oa-kingdoms-netgame-transport-04-test)
+
+  add_executable(oa-kingdoms-netgame-transport-05-test tests/net-transport-05_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-transport-05-test
+    PRIVATE oa-kingdoms-netgame-transport oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-transport-05 COMMAND oa-kingdoms-netgame-transport-05-test)
 endif()

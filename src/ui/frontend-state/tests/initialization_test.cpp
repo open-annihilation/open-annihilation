@@ -9,7 +9,6 @@
 #include <map>
 #include <stdexcept>
 #include <vector>
-#include "oa/platform/preferences/identity.hpp"
 using namespace oa::ui::frontend_state;
 namespace init = oa::ui::frontend_state::initialization;
 
@@ -421,7 +420,7 @@ void preferences() {
         const std::string key = SettingsHost::key(init::general_section, "Image Output Directory");
         SettingsHost own;
         own.user = "Player";
-        own.own_output = std::string("/home/player/") + std::string("Documents/Open Annihilation");
+        own.own_output = std::string("/home/player/Documents/Open Annihilation");
         init::load_preferences(state, settings, p, own);
         require(p.image_output_directory == own.own_output, "the host's folder is the default");
         own.strings[key] = "root\\Player";

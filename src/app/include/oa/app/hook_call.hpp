@@ -12,6 +12,12 @@
 // other than through call_hook. The combined table (extension_list.cpp) is
 // the table itself: it calls each extension's hook directly, and what one
 // throws reaches the guarded call that called the combined hook.
+//
+// The Extension entries below are the Total Annihilation table. A shell
+// extension fills ShellExtension; the list copies those hooks onto an
+// Extension (apply_shell_hooks) before it combines tables, and the engine
+// calls them through these same entries. ShellExtension has no entries of
+// its own.
 #pragma once
 
 #include "oa/app/command_line.hpp"

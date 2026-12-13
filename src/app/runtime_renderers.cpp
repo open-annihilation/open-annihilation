@@ -11,14 +11,14 @@
 #include "engine_settings_state.hpp"
 #include "full_3d_check.hpp"
 #include "full_presentation.hpp"
-#include "graphics_report.hpp"
-#include "render_host.hpp"
+#include "oa/app/shell/graphics_report.hpp"
+#include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
 #include "renderer_hooks.hpp"
 
-#include "oa/app/renderer_picture.hpp"
-#include "oa/app/renderer_records.hpp"
-#include "oa/app/renderer_state.hpp"
+#include "oa/app/shell/renderer_picture.hpp"
+#include "oa/app/shell/renderer_records.hpp"
+#include "oa/app/shell/renderer_state.hpp"
 #include "oa/present/renderer.hpp"
 
 #include <array>

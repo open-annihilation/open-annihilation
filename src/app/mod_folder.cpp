@@ -431,7 +431,7 @@ data::defs::DataLayout data_layout_of(const mod_profile::ModProfile* profile) {
 }
 
 DiscoveryPlan discovery_plan_of(const mod_profile::ModProfile* profile) {
-    DiscoveryPlan plan = discovery_plan_from(oa::platform::total_annihilation().archives);
+    DiscoveryPlan plan = discovery_plan_from(oa::platform::game_in_play());
     // An install without discs keeps the disc archives in its folders.
     plan.folders_as_disc = true;
     if (profile == nullptr)

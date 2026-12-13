@@ -76,6 +76,12 @@ if(OA_RECORD_EXTENSION_HOOKS)
 endif()
 
 if(BUILD_TESTING)
+  # A Total Annihilation extension stays unfilled, and holds no state, while
+  # the list's active game is the shell. No game data and no window.
+  add_executable(oa-extension-game-activation game_activation.cpp)
+  target_link_libraries(oa-extension-game-activation PRIVATE oa-app-extensions oa-app-command-line
+    oa-ui-console oa-ui-hud oa-sim-messages oa-options oa-test-support)
+  add_test(NAME extension-game-activation COMMAND oa-extension-game-activation)
   # A unit compiled with a members header, linked with the layout marker
   # compiled without one, as oa-game's would be in another build: the link
   # must fail on the marker of the layout the unit sees. Built only by the

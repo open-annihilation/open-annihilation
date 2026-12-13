@@ -73,7 +73,7 @@ constexpr std::size_t badge_letter_count = 3;
 /// The face behind a badge's letters when its package has no picture. The
 /// kit's row draws the letters in the ink for the accent (colour::on_accent),
 /// which reads on this light grey at every size class.
-constexpr kit::Colour badge_face = kit::colour::hint;
+constexpr auto badge_face = kit::colour::hint;
 /// The most bytes one word of an automation name keeps.
 constexpr std::size_t most_name_word_bytes = 40;
 /// The letters on the No Mod tile, and on the Mods row, when the icon is absent.
@@ -4373,7 +4373,7 @@ void add_tile_face(Building& building, const kit::Rect& rect, const kit::Rect& c
 struct TileLine {
     std::string text{};
     kit::FontRole font{kit::FontRole::small};
-    kit::Colour ink{kit::colour::text};
+    kit::Colour ink = kit::colour::text;
 };
 
 /// Returns the tops of a tile's lines from the first one's, as Settings

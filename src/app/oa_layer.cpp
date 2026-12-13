@@ -26,9 +26,9 @@
 #include "oa/app/automation_host.hpp"
 #include "oa/app/check_host.hpp"
 #include "oa/app/family_ring.hpp"
-#include "oa/app/frame_coordinates.hpp"
+#include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/app/mcp_badge.hpp"
-#include "oa/app/render_policy.hpp"
+#include "oa/app/shell/render_policy.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/app/window_surface.hpp"
 #include "oa/data/languages/interface_text.hpp"
@@ -5039,7 +5039,7 @@ LayerDrawing OaLayer::match_button_face(
             face.picture,
             {0, 0, 1},
             rect,
-            settings::backdrop_color,
+            settings::backdrop_color(),
             settings::ingame_backdrop_opacity
         );
     return face;
@@ -5278,9 +5278,9 @@ void OaLayer::compose_match_part(const layout::Rect& part) {
     std::array<uint8_t, 4> ground{};
     if (drawn_->darkened)
         ground = {
-            settings::backdrop_color[0],
-            settings::backdrop_color[1],
-            settings::backdrop_color[2],
+            settings::backdrop_color()[0],
+            settings::backdrop_color()[1],
+            settings::backdrop_color()[2],
             static_cast<uint8_t>(kBackdropAlpha)
         };
     fill_layer_part(rgba_, width, within, ground);

@@ -11,7 +11,7 @@
 #include "oa/app/netgame/opened_launch.hpp"
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/inbox.hpp"
-#include "oa/app/platform_hooks.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
 
 #include <SDL3/SDL.h>
 

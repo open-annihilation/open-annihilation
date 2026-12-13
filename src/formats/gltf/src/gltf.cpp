@@ -162,10 +162,22 @@ std::optional<int32_t> fixed_from_float_bits(uint32_t bits) noexcept {
     return fixed_from_magnitude(magnitude, negative);
 }
 
+/// Significant digits kept before the rest only records that it was not zero.
+///
+/// A value that fits in signed 16.16 has a decimal far shorter than this, so
+/// the dropped tail cannot move it onto another step. It can only show that
+/// an apparent tie was not exact.
+constexpr int kept_digits = 40;
+
+/// Room for those digits multiplied by 65536, which adds at most five digits.
+constexpr int magnitude_room = kept_digits + 8;
+
 /// Converts a JSON number, as written, to signed 16.16.
 ///
-/// At most 18 significant digits are kept. A magnitude that does not fit in
-/// signed 16.16 is refused. Ties at a decimal place round to even.
+/// Any number of digits is accepted. The value is rounded to the nearest
+/// step of 16.16, and a tie rounds to even. Digits past the ones that are
+/// kept round the value; they do not refuse it. A magnitude that does not
+/// fit in signed 16.16 is refused. No floating-point arithmetic is used.
 ///
 /// @param text the number as the JSON text wrote it
 /// @return the fixed value, or nothing when the text is not a number or does not fit
@@ -180,34 +192,39 @@ std::optional<int32_t> fixed_from_decimal(std::string_view text) noexcept {
         if (at == text.size())
             return std::nullopt;
     }
-    uint64_t digits = 0;
-    int exp10 = 0;
+    uint8_t digits[kept_digits]{};
     int count = 0;
+    int exp10 = 0;
+    bool sticky = false;
     bool saw_digit = false;
-    auto take = [&](char c) {
-        if (c < '0' || c > '9')
-            return false;
-        saw_digit = true;
-        if (count >= 18)
-            return false;
-        digits = digits * 10U + static_cast<uint64_t>(c - '0');
-        ++count;
-        return true;
-    };
     while (at < text.size() && text[at] >= '0' && text[at] <= '9') {
-        if (!take(text[at]))
-            return std::nullopt;
+        saw_digit = true;
+        const int digit = text[at] - '0';
+        // A leading zero does not change the significand.
+        if (count > 0 || digit != 0) {
+            if (count < kept_digits)
+                digits[count++] = static_cast<uint8_t>(digit);
+            else {
+                ++exp10;
+                if (digit != 0)
+                    sticky = true;
+            }
+        }
         ++at;
     }
     if (at < text.size() && text[at] == '.') {
         ++at;
         while (at < text.size() && text[at] >= '0' && text[at] <= '9') {
-            if (count < 18) {
-                if (!take(text[at]))
-                    return std::nullopt;
-                --exp10;
-            }
             saw_digit = true;
+            const int digit = text[at] - '0';
+            if (count == 0 && digit == 0) {
+                --exp10;
+            } else if (count < kept_digits) {
+                digits[count++] = static_cast<uint8_t>(digit);
+                --exp10;
+            } else if (digit != 0) {
+                sticky = true;
+            }
             ++at;
         }
     }
@@ -225,34 +242,259 @@ std::optional<int32_t> fixed_from_decimal(std::string_view text) noexcept {
         if (at == text.size() || text[at] < '0' || text[at] > '9')
             return std::nullopt;
         int exponent = 0;
+        bool exponent_huge = false;
         while (at < text.size() && text[at] >= '0' && text[at] <= '9') {
-            exponent = exponent * 10 + (text[at] - '0');
-            if (exponent > 1000)
-                return std::nullopt;
+            if (exponent > 100000)
+                exponent_huge = true;
+            else
+                exponent = exponent * 10 + (text[at] - '0');
             ++at;
+        }
+        if (exponent_huge) {
+            if (count == 0 || exp_negative)
+                return 0;
+            return std::nullopt;
         }
         exp10 += exp_negative ? -exponent : exponent;
     }
-    if (at != text.size() || digits == 0)
-        return digits == 0 && at == text.size() ? std::optional<int32_t>{0} : std::nullopt;
-    if (digits > (UINT64_MAX >> 16U))
+    if (at != text.size())
         return std::nullopt;
-    uint64_t magnitude = digits << 16U;
-    if (exp10 >= 0) {
-        for (int i = 0; i < exp10; ++i) {
-            if (magnitude > UINT64_MAX / 10U)
-                return std::nullopt;
-            magnitude *= 10U;
-        }
-    } else {
-        for (int i = 0; i < -exp10; ++i) {
-            const uint64_t remainder = magnitude % 10U;
-            magnitude /= 10U;
-            if (remainder > 5U || (remainder == 5U && (magnitude & 1U) != 0U))
-                ++magnitude;
+    if (count == 0)
+        return 0;
+    // value = S * 10^exp10, then round(value * 65536). Six digits left of the
+    // fraction means at least 100000, and that times 65536 does not fit.
+    if (exp10 >= 0 && count + exp10 >= 6)
+        return std::nullopt;
+
+    uint8_t mag[magnitude_room]{};
+    int mlen = count;
+    for (int i = 0; i < count; ++i)
+        mag[i] = digits[count - 1 - i];
+    uint32_t carry = 0;
+    for (int i = 0; i < mlen; ++i) {
+        const uint32_t product = static_cast<uint32_t>(mag[i]) * 65536U + carry;
+        mag[i] = static_cast<uint8_t>(product % 10U);
+        carry = product / 10U;
+    }
+    while (carry != 0U) {
+        if (mlen >= magnitude_room)
+            return std::nullopt;
+        mag[mlen++] = static_cast<uint8_t>(carry % 10U);
+        carry /= 10U;
+    }
+    int places = 0;
+    if (exp10 > 0) {
+        if (mlen + exp10 > magnitude_room)
+            return std::nullopt;
+        for (int i = mlen - 1; i >= 0; --i)
+            mag[i + exp10] = mag[i];
+        for (int i = 0; i < exp10; ++i)
+            mag[i] = 0;
+        mlen += exp10;
+    } else if (exp10 < 0) {
+        places = -exp10;
+    }
+    if (places > mlen)
+        return 0;
+    const int whole_digits = mlen - places;
+    if (whole_digits > 10)
+        return std::nullopt;
+    uint64_t magnitude = 0;
+    for (int i = mlen - 1; i >= places; --i)
+        magnitude = magnitude * 10U + mag[i];
+    int first = 0;
+    bool rest = sticky;
+    if (places > 0) {
+        first = mag[places - 1];
+        for (int i = places - 2; i >= 0; --i) {
+            if (mag[i] != 0) {
+                rest = true;
+                break;
+            }
         }
     }
+    if (first > 5 || (first == 5 && (rest || (magnitude & 1U) != 0U)))
+        ++magnitude;
     return fixed_from_magnitude(magnitude, negative);
+}
+
+/// Skips one JSON string, from its opening quote. A backslash keeps the next
+/// byte from ending the string.
+///
+/// @param text the JSON text
+/// @param[in,out] index the opening quote; afterwards the byte past the string
+/// @return false when the string does not end
+bool skip_json_string(std::string_view text, std::size_t& index) noexcept {
+    if (index >= text.size() || text[index] != '"')
+        return false;
+    ++index;
+    while (index < text.size()) {
+        const char c = text[index];
+        if (c == '"') {
+            ++index;
+            return true;
+        }
+        if (c == '\\') {
+            if (index + 1 >= text.size())
+                return false;
+            index += 2;
+            continue;
+        }
+        ++index;
+    }
+    return false;
+}
+
+/// Skips one JSON number, from its first byte.
+///
+/// @param text the JSON text
+/// @param[in,out] index the first byte; afterwards the byte past the number
+/// @return false when the bytes are not a number
+bool skip_json_number(std::string_view text, std::size_t& index) noexcept {
+    if (index < text.size() && text[index] == '-')
+        ++index;
+    if (index >= text.size() || text[index] < '0' || text[index] > '9')
+        return false;
+    if (text[index] == '0')
+        ++index;
+    else
+        while (index < text.size() && text[index] >= '0' && text[index] <= '9')
+            ++index;
+    if (index < text.size() && text[index] == '.') {
+        ++index;
+        if (index >= text.size() || text[index] < '0' || text[index] > '9')
+            return false;
+        while (index < text.size() && text[index] >= '0' && text[index] <= '9')
+            ++index;
+    }
+    if (index < text.size() && (text[index] == 'e' || text[index] == 'E')) {
+        ++index;
+        if (index < text.size() && (text[index] == '+' || text[index] == '-'))
+            ++index;
+        if (index >= text.size() || text[index] < '0' || text[index] > '9')
+            return false;
+        while (index < text.size() && text[index] >= '0' && text[index] <= '9')
+            ++index;
+    }
+    return true;
+}
+
+/// Tells whether `word` is the text at `index`.
+///
+/// @param text the JSON text
+/// @param index where the word would start
+/// @param word the word
+/// @return true when those bytes are the word
+bool json_word_at(std::string_view text, std::size_t index, std::string_view word) noexcept {
+    return index <= text.size() && text.size() - index >= word.size() &&
+           text.substr(index, word.size()) == word;
+}
+
+/// Tells whether a JSON text holds at most `limit` values.
+///
+/// Objects, arrays, numbers, strings and the words true, false and null each
+/// count as one. An object's names do not. The walk allocates nothing. A text
+/// that is not JSON, or that nests past the depth the JSON reader accepts,
+/// stays within the limit when the values already seen do: the reader then
+/// reports that fault and does not build the rest.
+///
+/// @param text the JSON chunk, padding spaces included
+/// @param limit the most values accepted
+/// @return false when another value would pass the limit
+bool json_within_value_limit(std::string_view text, std::size_t limit) noexcept {
+    enum class Phase : uint8_t { value, key, after };
+    std::size_t index = 0;
+    std::size_t count = 0;
+    bool in_object[oa::formats::json::max_json_depth]{};
+    int depth = 0;
+    Phase phase = Phase::value;
+    auto space = [&]() {
+        while (index < text.size()) {
+            const char c = text[index];
+            if (c != ' ' && c != '\t' && c != '\n' && c != '\r')
+                break;
+            ++index;
+        }
+    };
+    while (true) {
+        space();
+        if (phase == Phase::after) {
+            if (depth == 0 || index >= text.size())
+                return true;
+            const char c = text[index];
+            const bool object = in_object[depth - 1];
+            if (c == ',') {
+                ++index;
+                phase = object ? Phase::key : Phase::value;
+                continue;
+            }
+            if ((object && c == '}') || (!object && c == ']')) {
+                ++index;
+                --depth;
+                continue;
+            }
+            return true;
+        }
+        if (index >= text.size())
+            return true;
+        if (phase == Phase::key) {
+            const char c = text[index];
+            if (c == '}') {
+                ++index;
+                --depth;
+                phase = Phase::after;
+                continue;
+            }
+            if (c != '"' || !skip_json_string(text, index))
+                return true;
+            space();
+            if (index >= text.size() || text[index] != ':')
+                return true;
+            ++index;
+            phase = Phase::value;
+            continue;
+        }
+        const char c = text[index];
+        if (c == '{' || c == '[') {
+            if (depth == static_cast<int>(oa::formats::json::max_json_depth))
+                return true;
+            if (++count > limit)
+                return false;
+            in_object[depth++] = c == '{';
+            ++index;
+            phase = c == '{' ? Phase::key : Phase::value;
+            continue;
+        }
+        if (c == ']' && depth > 0 && !in_object[depth - 1]) {
+            ++index;
+            --depth;
+            phase = Phase::after;
+            continue;
+        }
+        const bool number = c == '-' || (c >= '0' && c <= '9');
+        const bool word = (c == 't' && json_word_at(text, index, "true")) ||
+                          (c == 'f' && json_word_at(text, index, "false")) ||
+                          (c == 'n' && json_word_at(text, index, "null"));
+        if (c == '"') {
+            if (!skip_json_string(text, index))
+                return true;
+        } else if (number) {
+            if (!skip_json_number(text, index))
+                return true;
+        } else if (word) {
+            if (c == 't')
+                index += 4;
+            else if (c == 'f')
+                index += 5;
+            else
+                index += 4;
+        } else {
+            return true;
+        }
+        if (++count > limit)
+            return false;
+        phase = Phase::after;
+    }
 }
 
 /// Reads one file. The first failure is kept and every later step stops.
@@ -268,8 +510,10 @@ class Loader {
     bool read() {
         if (!read_container())
             return false;
-        oa::formats::json::JsonError json_error;
         const std::string_view json_text(reinterpret_cast<const char*>(json_.data()), json_.size());
+        if (!json_within_value_limit(json_text, max_json_values))
+            return fail(DecodeCode::limit_exceeded, json_at_, "the JSON chunk has too many values");
+        oa::formats::json::JsonError json_error;
         const std::optional<Json> root = oa::formats::json::parse_json(json_text, json_error);
         if (!root || root->type() != JsonType::object)
             return fail(DecodeCode::malformed, json_at_, "the JSON chunk is not one object");
@@ -776,6 +1020,8 @@ class Loader {
     bool read_primitive(const Json& primitive_json, Mesh& mesh) {
         if (primitive_json.type() != JsonType::object)
             return fail(DecodeCode::malformed, json_at_, "a primitive is not an object");
+        if (primitive_json.find("targets") != nullptr)
+            return fail(DecodeCode::malformed, json_at_, "a primitive names morph targets");
         int64_t mode = triangle_mode;
         if (const Json* mode_json = primitive_json.find("mode")) {
             const std::optional<int64_t> number = mode_json->integer();
@@ -864,6 +1110,8 @@ class Loader {
     bool read_node(const Json& node_json, Node& node) {
         if (node_json.type() != JsonType::object)
             return fail(DecodeCode::malformed, json_at_, "a node is not an object");
+        if (node_json.find("skin") != nullptr)
+            return fail(DecodeCode::malformed, json_at_, "a node names a skin");
         const bool has_matrix = node_json.find("matrix") != nullptr;
         const bool has_trs = node_json.find("translation") != nullptr ||
                              node_json.find("rotation") != nullptr ||

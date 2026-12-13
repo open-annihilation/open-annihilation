@@ -47,12 +47,13 @@ enum class Kind : uint8_t {
     oamut,     ///< a mutator
     oabrain,   ///< a brain
     oakeys,    ///< a key layout
+    oagfx,     ///< a graphics pack
 };
 
 /// The kind as the catalogue writes it.
 ///
 /// @param kind the kind
-/// @return `oalang`, `oamod`, `oamap`, `expansion`, `oamut`, `oabrain` or `oakeys`; never null
+/// @return `oalang`, `oamod`, `oamap`, `expansion`, `oamut`, `oabrain`, `oakeys` or `oagfx`; never null
 [[nodiscard]] inline const char* kind_name(Kind kind) noexcept {
     switch (kind) {
     case Kind::oalang:
@@ -69,6 +70,8 @@ enum class Kind : uint8_t {
         return "oabrain";
     case Kind::oakeys:
         return "oakeys";
+    case Kind::oagfx:
+        return "oagfx";
     }
     return "";
 }
@@ -79,7 +82,7 @@ enum class Kind : uint8_t {
 /// Every other kind's file ends with the kind's own name.
 ///
 /// @param kind the kind
-/// @return `oalang`, `oamod`, `oamap`, `oaexp`, `oamut`, `oabrain` or `oakeys`; never null
+/// @return `oalang`, `oamod`, `oamap`, `oaexp`, `oamut`, `oabrain`, `oakeys` or `oagfx`; never null
 [[nodiscard]] inline const char* package_extension(Kind kind) noexcept {
     if (kind == Kind::expansion)
         return "oaexp";
@@ -182,7 +185,8 @@ struct Package {
     std::vector<std::string> fallbacks; ///< locale tags it falls back to, at most 8
     std::string needs; ///< `game-fonts`, `modern-fonts` or `shaping`; empty when absent
     /// Base games the package runs with, as `supportedGames` names them.
-    /// Empty when the entry omits the key. An empty list is refused.
+    /// Empty when the entry omits the key, which means totala for every kind.
+    /// An empty list written in the catalogue is refused.
     std::vector<std::string> supported_games;
     /// Expansions that must be on, as `requiredExpansions` names them.
     /// Empty when the entry omits the key, and empty when it names none.

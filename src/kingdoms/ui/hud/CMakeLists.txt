@@ -1,15 +1,67 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# The Kingdoms battle display. Registered empty; the behaviour is not here yet.
-add_library(oa-kingdoms-ui-hud src/hud.cpp)
+# The Kingdoms battle display. Each part registers the routines that have no body yet.
+add_library(oa-kingdoms-ui-hud
+  src/footprints.cpp
+  src/commands.cpp
+  src/unit_card.cpp
+  src/overlay.cpp
+  src/picture.cpp
+  src/plates.cpp
+  src/selection.cpp
+  src/readout.cpp
+  src/desktop.cpp
+  src/radar.cpp)
 add_library(oa::kingdoms::ui::hud ALIAS oa-kingdoms-ui-hud)
 target_include_directories(oa-kingdoms-ui-hud PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-hud PRIVATE oa-options)
 target_compile_features(oa-kingdoms-ui-hud PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
-  add_executable(oa-kingdoms-ui-hud-test tests/module_test.cpp)
-  target_link_libraries(oa-kingdoms-ui-hud-test PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_executable(oa-kingdoms-ui-hud-test tests/hud_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-test
+    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
   add_test(NAME kingdoms-ui-hud COMMAND oa-kingdoms-ui-hud-test)
+
+  add_executable(oa-kingdoms-ui-hud-footprints-test tests/footprints_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-footprints-test
+    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-footprints COMMAND oa-kingdoms-ui-hud-footprints-test)
+  add_executable(oa-kingdoms-ui-hud-commands-test tests/commands_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-commands-test
+    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-commands COMMAND oa-kingdoms-ui-hud-commands-test)
+  add_executable(oa-kingdoms-ui-hud-unit_card-test tests/unit_card_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-unit_card-test
+    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-unit_card COMMAND oa-kingdoms-ui-hud-unit_card-test)
+  add_executable(oa-kingdoms-ui-hud-overlay-test tests/overlay_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-overlay-test
+    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-overlay COMMAND oa-kingdoms-ui-hud-overlay-test)
+  add_executable(oa-kingdoms-ui-hud-picture-test tests/picture_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-picture-test
+    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-picture COMMAND oa-kingdoms-ui-hud-picture-test)
+  add_executable(oa-kingdoms-ui-hud-plates-test tests/plates_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-plates-test
+    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-plates COMMAND oa-kingdoms-ui-hud-plates-test)
+  add_executable(oa-kingdoms-ui-hud-selection-test tests/selection_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-selection-test
+    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-selection COMMAND oa-kingdoms-ui-hud-selection-test)
+  add_executable(oa-kingdoms-ui-hud-readout-test tests/readout_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-readout-test
+    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-readout COMMAND oa-kingdoms-ui-hud-readout-test)
+  add_executable(oa-kingdoms-ui-hud-desktop-test tests/desktop_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-desktop-test
+    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-desktop COMMAND oa-kingdoms-ui-hud-desktop-test)
+  add_executable(oa-kingdoms-ui-hud-radar-test tests/radar_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-radar-test
+    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-radar COMMAND oa-kingdoms-ui-hud-radar-test)
 endif()

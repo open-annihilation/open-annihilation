@@ -1,14 +1,29 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms combat. The library is registered. The behaviour is not in it yet.
+// Kingdoms combat. Two routines are named here and have no body yet.
+// One sweep of a player's units has no name yet.
 #pragma once
+
+#include "oa/kingdoms/sim/combat/announcements.hpp"
+
+#include <cstdint>
+#include <string_view>
 
 namespace oa::kingdoms::sim::combat {
 
-/// Reports that this library is linked into the program.
+/// Record type of a hit told to the seat that owns the unit.
+inline constexpr uint8_t hit_record_type = 8;
+
+/// Kind that restores health, up to the unit's maximum.
+inline constexpr uint8_t hit_healing_kind = 12;
+
+/// Kind kept on this machine.
+inline constexpr uint8_t hit_kept_kind = 13;
+
+/// Prints `not implemented:` and the name, then ends the program.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// @param name the routine that has no body yet
+[[noreturn]] void not_implemented(std::string_view name) noexcept;
 
 } // namespace oa::kingdoms::sim::combat

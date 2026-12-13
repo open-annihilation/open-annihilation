@@ -5,7 +5,7 @@
 // picking and orders, camera reset, render target resizing and advancing simulation.
 #include "oa/app/runtime.hpp"
 #include "bench_timers.hpp"
-#include "oa/app/frame_pacing.hpp"
+#include "oa/app/shell/frame_pacing.hpp"
 #include "engine_settings_state.hpp"
 #include "full_presentation.hpp"
 #include "match_models.hpp"

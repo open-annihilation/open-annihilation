@@ -90,8 +90,12 @@ namespace kit = oa::ui::kit;
 // table's hooks, so the count is unchanged. Version 21 also adds
 // ScreenServices::bound_focus_action, which is not one of this table's
 // hooks, so the count is unchanged. Version 22 adds RecordingInput's path,
-// not a hook, so the count is unchanged.
-constexpr uint32_t kExtensionApiVersionRecorded = 22;
+// not a hook, so the count is unchanged. Version 23: the kit's colour
+// tokens read the active tone set, not a hook, so the count is unchanged.
+// Version 24 gives the shell and Total Annihilation each their own table
+// version. This extension fills the Total Annihilation table. No hook was
+// added there, so the count is unchanged.
+constexpr uint32_t kExtensionApiVersionRecorded = 24;
 constexpr std::size_t kHookCount = 49;
 static_assert(
     extension_api_version == kExtensionApiVersionRecorded,

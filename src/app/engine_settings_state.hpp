@@ -11,7 +11,7 @@
 #include "oa/app/mod_profile_loader.hpp"
 #include "oa/app/mod_summary.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/app/window_icon.hpp"
+#include "oa/app/shell/window_icon.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/data/mod_profile.hpp"

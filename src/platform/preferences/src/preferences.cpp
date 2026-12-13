@@ -68,10 +68,9 @@ std::runtime_error io_error(const char* operation, const std::filesystem::path& 
 }
 
 /// The engine's folder in Application Support, named after the project's domain.
-constexpr std::string_view apple_folder_name = total_annihilation().apple_support_folder;
+constexpr std::string_view apple_folder_name = application().bundle_id;
 /// The name earlier versions gave that folder.
-constexpr std::string_view earlier_apple_folder_name =
-    total_annihilation().earlier_apple_support_folder;
+constexpr std::string_view earlier_apple_folder_name = application().earlier_bundle_id;
 } // namespace
 
 std::filesystem::path apple_data_directory(const std::filesystem::path& application_support) {
@@ -95,22 +94,21 @@ std::filesystem::path apple_data_directory(const std::filesystem::path& applicat
 }
 
 std::filesystem::path windows_data_directory(const std::filesystem::path& local_appdata) {
-    return local_appdata / std::string(total_annihilation().windows_publisher_folder) /
+    return local_appdata / std::string(application().windows_publisher) /
            std::string(user_folder_name);
 }
 
 std::filesystem::path windows_preferences_file(const std::filesystem::path& local_appdata) {
-    return windows_data_directory(local_appdata) /
-           std::string(total_annihilation().preferences_file_name);
+    return windows_data_directory(local_appdata) / std::string(application().preferences_file);
 }
 
 std::filesystem::path xdg_data_directory(const std::filesystem::path& data_home) {
-    return data_home / std::string(total_annihilation().xdg_folder_name);
+    return data_home / std::string(application().xdg_folder);
 }
 
 std::filesystem::path xdg_preferences_file(const std::filesystem::path& config_home) {
-    return config_home / std::string(total_annihilation().xdg_folder_name) /
-           std::string(total_annihilation().preferences_file_name);
+    return config_home / std::string(application().xdg_folder) /
+           std::string(application().preferences_file);
 }
 
 namespace {
@@ -231,7 +229,7 @@ std::filesystem::path host_documents_directory() {
 namespace {
 std::filesystem::path host_default_file() {
 #if defined(__APPLE__)
-    return host_data_directory() / std::string(total_annihilation().preferences_file_name);
+    return host_data_directory() / std::string(application().preferences_file);
 #elif defined(_WIN32)
     return windows_preferences_file(local_appdata_folder());
 #else
@@ -261,7 +259,7 @@ std::filesystem::path default_file() {
         switch (location_override().layout) {
         case LocationLayout::apple:
             return apple_data_directory(roots->application_support) /
-                   std::string(total_annihilation().preferences_file_name);
+                   std::string(application().preferences_file);
         case LocationLayout::windows:
             return windows_preferences_file(roots->local_appdata);
         case LocationLayout::linux:

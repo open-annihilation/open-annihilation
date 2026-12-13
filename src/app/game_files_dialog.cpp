@@ -11,7 +11,7 @@
 #include "window_pixels.hpp"
 
 #include "oa/app/game_directory.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/locale.hpp"
@@ -444,6 +444,7 @@ struct DialogPlace {
     const bool same = under != nullptr && under->width == canvas.width &&
                       under->height == canvas.height && under->rgba.size() == canvas.rgba.size();
     const uint32_t opacity = settings::menu_backdrop_opacity;
+    const auto backdrop = settings::backdrop_color();
     for (std::size_t pixel = 0, count = canvas.rgba.size() / 4U; pixel < count; ++pixel) {
         uint8_t* out = &canvas.rgba[pixel * 4U];
         const std::array<uint8_t, 3> colour =
@@ -455,7 +456,7 @@ struct DialogPlace {
         for (std::size_t channel = 0; channel < 3; ++channel)
             out[channel] = static_cast<uint8_t>(
                 (uint32_t{colour[channel]} * (256U - opacity) +
-                 uint32_t{settings::backdrop_color[channel]} * opacity) /
+                 uint32_t{backdrop[channel]} * opacity) /
                 256U
             );
         out[3] = 255;

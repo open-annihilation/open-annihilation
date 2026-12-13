@@ -14,7 +14,7 @@
 #include "console_actions.hpp"
 #include "device_state.hpp"
 #include "touch_state.hpp"
-#include "oa/app/platform_hooks.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
 #include "oa/data/input_actions/actions.hpp"
 #include "oa/sim/gameplay_input/input.hpp"
 #include "oa/ui/key_bindings/chord.hpp"

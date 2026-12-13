@@ -30,7 +30,6 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/boneyards_test/installs.hpp"
 #include "oa/boneyards/console/status_widget.hpp"
-#include "oa/platform/preferences/identity.hpp"
 
 using namespace oa::boneyards;
 using namespace oa::boneyards::console;

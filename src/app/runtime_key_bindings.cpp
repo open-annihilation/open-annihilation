@@ -8,11 +8,11 @@
 
 #include "oa/app/runtime.hpp"
 
-#include "oa/app/frame_coordinates.hpp"
+#include "oa/app/shell/frame_coordinates.hpp"
 #include "gui_actions.hpp"
 #include "touch_dispatch.hpp"
 #include "device_state.hpp"
-#include "oa/app/input_hints.hpp"
+#include "oa/app/shell/input_hints.hpp"
 #include "engine_settings_state.hpp"
 #include "touch_state.hpp"
 #include "oa/app/game_directory.hpp"

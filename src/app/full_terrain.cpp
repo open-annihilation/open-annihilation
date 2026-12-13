@@ -362,6 +362,190 @@ uint32_t append_terrain_mosaic(
     return quads;
 }
 
+uint32_t append_terrain_tile_pictures(
+    card::CardFrame& frame,
+    uint32_t grid_width,
+    uint32_t grid_height,
+    std::span<const uint16_t> grid,
+    std::span<const card::PageHandle> pages,
+    const TerrainView& view,
+    const TerrainPass& pass,
+    card::TargetHandle target,
+    const card::Rect* scissor
+) {
+    if (grid_width == 0 || grid_height == 0 || !(view.scale > 0.0F))
+        return 0;
+    // The span is the grid's cells, with no wrapped product accepted as a match.
+    if (grid.size() / grid_width != grid_height || grid.size() % grid_width != 0)
+        return 0;
+    gw::TerrainAtlas atlas;
+    atlas.grid_width = grid_width;
+    atlas.grid_height = grid_height;
+    const TileRange range = visible_tiles(atlas, view);
+    // One batch a picture, as append_terrain_tiles batches one page. The
+    // picture is that page's first level: the pass's level selects an atlas
+    // mip, and a truecolour picture has none.
+    std::vector<uint32_t> page_tiles(pages.size(), 0);
+    uint32_t quads = 0;
+    for (uint32_t row = range.first_row; row < range.end_row; ++row) {
+        for (uint32_t column = range.first_column; column < range.end_column; ++column) {
+            const auto cell = static_cast<std::size_t>(row) * grid_width + column;
+            const uint16_t index = grid[cell];
+            if (index >= pages.size())
+                continue;
+            ++page_tiles[index];
+            ++quads;
+        }
+    }
+    if (quads == 0)
+        return 0;
+    std::vector<card::Index> run_next(pages.size(), 0);
+    auto next = static_cast<card::Index>(frame.indices.size());
+    for (std::size_t page = 0; page < pages.size(); ++page) {
+        if (page_tiles[page] == 0)
+            continue;
+        card::Batch batch;
+        batch.operation = card::Operation::draw;
+        batch.target = target;
+        batch.page = pages[page];
+        batch.level = 0;
+        batch.blend = pass.blend;
+        batch.sampling = pass.sampling;
+        batch.scissored = scissor != nullptr;
+        if (scissor != nullptr)
+            batch.scissor = *scissor;
+        batch.first_index = next;
+        batch.index_count = quad_indices * page_tiles[page];
+        frame.batches.push_back(batch);
+        run_next[page] = next;
+        next += batch.index_count;
+    }
+    frame.indices.resize(next);
+    const card::Colour colour{1.0F, 1.0F, 1.0F, pass.alpha};
+    const auto tile_pixels = static_cast<float>(static_cast<double>(gw::tile_edge) * view.scale);
+    const auto edge_at = [&](uint32_t tile, float origin, int32_t camera) {
+        const auto at = static_cast<float>(
+            static_cast<double>(origin) +
+            (static_cast<double>(tile) * gw::tile_edge - static_cast<double>(camera)) * view.scale
+        );
+        return view.whole_pixels ? std::round(at) : at;
+    };
+    for (uint32_t row = range.first_row; row < range.end_row; ++row) {
+        const float y = edge_at(row, view.origin_y, view.camera_y);
+        const float high =
+            view.whole_pixels ? edge_at(row + 1, view.origin_y, view.camera_y) - y : tile_pixels;
+        for (uint32_t column = range.first_column; column < range.end_column; ++column) {
+            const auto cell = static_cast<std::size_t>(row) * grid_width + column;
+            const uint16_t index = grid[cell];
+            if (index >= pages.size())
+                continue;
+            const float x = edge_at(column, view.origin_x, view.camera_x);
+            const float wide = view.whole_pixels
+                                   ? edge_at(column + 1, view.origin_x, view.camera_x) - x
+                                   : tile_pixels;
+            const auto first = static_cast<card::Index>(frame.vertices.size());
+            frame.vertices.push_back({x, y, colour, 0.0F, 0.0F});
+            frame.vertices.push_back({x + wide, y, colour, 1.0F, 0.0F});
+            frame.vertices.push_back({x + wide, y + high, colour, 1.0F, 1.0F});
+            frame.vertices.push_back({x, y + high, colour, 0.0F, 1.0F});
+            card::Index* run = frame.indices.data() + run_next[index];
+            run[0] = first;
+            run[1] = first + 1;
+            run[2] = first + 2;
+            run[3] = first;
+            run[4] = first + 2;
+            run[5] = first + 3;
+            run_next[index] += quad_indices;
+        }
+    }
+    return quads;
+}
+
+uint32_t append_terrain_picture(
+    card::CardFrame& frame,
+    const gw::TerrainPicturePlan& plan,
+    std::span<const card::PageHandle> pages,
+    const TerrainView& view,
+    const TerrainPass& pass,
+    card::TargetHandle target,
+    const card::Rect* scissor
+) {
+    if (plan.texels_per_map_pixel == 0 || plan.chunks.empty() ||
+        pages.size() < plan.chunks.size() || !(view.scale > 0.0F))
+        return 0;
+    const double scale = view.scale;
+    // Map pixels one picture texel covers.
+    const double texel_pixels = 1.0 / static_cast<double>(plan.texels_per_map_pixel);
+    const double view_left = view.camera_x - static_cast<double>(view.margin) / scale;
+    const double view_top = view.camera_y - static_cast<double>(view.margin) / scale;
+    const double view_right = view.camera_x + static_cast<double>(view.width) / scale;
+    const double view_bottom = view.camera_y + static_cast<double>(view.height) / scale;
+    const auto land = [&](double map_pixel, float origin, int32_t camera) {
+        const auto at = static_cast<float>(origin + (map_pixel - camera) * scale);
+        return view.whole_pixels ? std::round(at) : at;
+    };
+    const card::Colour colour{1.0F, 1.0F, 1.0F, pass.alpha};
+    uint32_t quads = 0;
+    for (std::size_t index = 0; index < plan.chunks.size(); ++index) {
+        const gw::TerrainPictureChunk& chunk = plan.chunks[index];
+        const double left = std::max(view_left, static_cast<double>(chunk.drawn_x) * texel_pixels);
+        const double top = std::max(view_top, static_cast<double>(chunk.drawn_y) * texel_pixels);
+        const double right = std::min(
+            view_right, static_cast<double>(chunk.drawn_x + chunk.drawn_width) * texel_pixels
+        );
+        const double bottom = std::min(
+            view_bottom, static_cast<double>(chunk.drawn_y + chunk.drawn_height) * texel_pixels
+        );
+        if (!(left < right) || !(top < bottom))
+            continue;
+        const float x0 = land(left, view.origin_x, view.camera_x);
+        const float y0 = land(top, view.origin_y, view.camera_y);
+        const float x1 = land(right, view.origin_x, view.camera_x);
+        const float y1 = land(bottom, view.origin_y, view.camera_y);
+        if (!(x0 < x1) || !(y0 < y1) || chunk.width == 0 || chunk.height == 0)
+            continue;
+        const auto u_of = [&](double map_pixel) {
+            return static_cast<float>(
+                (map_pixel / texel_pixels - static_cast<double>(chunk.x)) /
+                static_cast<double>(chunk.width)
+            );
+        };
+        const auto v_of = [&](double map_pixel) {
+            return static_cast<float>(
+                (map_pixel / texel_pixels - static_cast<double>(chunk.y)) /
+                static_cast<double>(chunk.height)
+            );
+        };
+        card::Batch batch;
+        batch.operation = card::Operation::draw;
+        batch.target = target;
+        batch.page = pages[index];
+        batch.level = 0;
+        batch.blend = pass.blend;
+        batch.sampling = pass.sampling;
+        batch.scissored = scissor != nullptr;
+        if (scissor != nullptr)
+            batch.scissor = *scissor;
+        batch.first_index = static_cast<card::Index>(frame.indices.size());
+        batch.index_count = quad_indices;
+        card::append_quad(
+            frame,
+            x0,
+            y0,
+            x1 - x0,
+            y1 - y0,
+            u_of(left),
+            v_of(top),
+            u_of(right),
+            v_of(bottom),
+            colour
+        );
+        frame.batches.push_back(batch);
+        ++quads;
+    }
+    return quads;
+}
+
 namespace {
 
 /// Where a pass landed the map pixels of one axis in its target: evenly

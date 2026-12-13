@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Decodes every Bink picture in the Kingdoms installation. Four files that
-// are named like movies but are not Bink pictures are refused. One movie is
-// shorter than its frame index; its complete pictures are drawn and the next
-// frame is reported short. Ten movies pin the SHA-256 of each frame's
-// checksum, and together they use every block kind the installation uses.
-// A frame checksum is the 64-bit FNV-1a of its blue, green, red and zero
-// bytes read as little-endian 64-bit words.
+// Decodes every Bink picture in the Kingdoms installation. FTUIMovie1 through
+// FTUIMovie5 are one movie cut every mebibyte. Pieces 2 to 5 do not start
+// with the picture signature, so each is refused on its own. The first piece
+// ends before its last frame; its complete pictures are drawn and the next
+// frame is reported short. The five pieces are joined and played below.
+// Ten movies pin the SHA-256 of each frame's checksum, and together they use
+// every block kind the installation uses. A frame checksum is the 64-bit
+// FNV-1a of its blue, green, red and zero bytes read as little-endian 64-bit
+// words.
 
 #include "oa/base/sha256.hpp"
 #include "oa/formats/bink.hpp"
@@ -259,6 +261,22 @@ int main() {
                         reader.detail()
                 ))
                 break;
+            if (reader.movie().audio_track_count != 0) {
+                check(
+                    frame.sound.size() == reader.movie().audio_track_count,
+                    relative + " frame " + std::to_string(index) + " sound tracks " +
+                        std::to_string(frame.sound.size())
+                );
+                for (const bink::Sound& sound : frame.sound) {
+                    const bool rate_ok =
+                        sound.rate == 22050 || sound.rate == 22254 || sound.rate == 44100;
+                    check(rate_ok, relative + " sample rate " + std::to_string(sound.rate));
+                    check(
+                        sound.channels == 1 || sound.channels == 2,
+                        relative + " channels " + std::to_string(sound.channels)
+                    );
+                }
+            }
             ++drawn;
             for (const FramePin& pin : kFramePins) {
                 if (pin.index != index || !ends_ci(relative, pin.file))
@@ -329,6 +347,30 @@ int main() {
             "scaled kind " + std::to_string(kind) + " is missing from the pinned movies, seen in " +
                 witness
         );
+    }
+    std::vector<std::vector<uint8_t>> piece_storage;
+    std::vector<std::span<const uint8_t>> piece_views;
+    for (int piece = 1; piece <= 5; ++piece) {
+        const auto path =
+            root / "Boneyards" / "Metagame" / ("FTUIMovie" + std::to_string(piece) + ".bik");
+        piece_storage.push_back(read_file(path));
+        check(!piece_storage.back().empty(), path.string() + " could not be read");
+    }
+    if (piece_storage.size() == 5 && !piece_storage[0].empty()) {
+        piece_views.reserve(piece_storage.size());
+        for (const std::vector<uint8_t>& piece : piece_storage)
+            piece_views.emplace_back(piece);
+        std::vector<uint8_t> joined;
+        check(bink::join(piece_views, joined) == bink::Error::none, "the cut movie did not join");
+        bink::Reader movie;
+        const bink::Error opened = bink::Reader::open(joined, movie);
+        check(opened == bink::Error::none, std::string("joined movie ") + error_name(opened));
+        check(movie.movie().frame_count == 1110, "joined movie frames");
+        check(movie.movie().audio_track_count == 1, "joined movie tracks");
+        bink::Frame frame;
+        check(movie.decode(0, frame) == bink::Error::none, "joined frame 0");
+        check(frame.sound.size() == 1 && frame.sound[0].channels == 1, "joined frame 0 is mono");
+        check(movie.decode(240, frame) == bink::Error::none, "joined frame 240");
     }
     return failures == 0 ? 0 : 1;
 }

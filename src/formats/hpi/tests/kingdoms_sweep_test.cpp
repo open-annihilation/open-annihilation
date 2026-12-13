@@ -10,6 +10,7 @@
 
 #include "kingdoms_pins.inc"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
@@ -103,6 +104,26 @@ int main() {
     }
     OA_CHECK(dropped_mod);
 
+    const auto berms = store.find("sections\\creon\\berms\\*.tnt");
+    std::optional<std::size_t> near_name;
+    std::optional<std::size_t> end_name;
+    for (std::size_t index = 0; index < berms.size(); ++index) {
+        if (same_text(berms[index].name, "e_n01.tnt"))
+            near_name = index;
+        if (same_text(berms[index].name, "end_e01.tnt"))
+            end_name = index;
+    }
+    if (!near_name || !end_name || *near_name >= *end_name) {
+        std::fprintf(
+            stderr,
+            "sections\\creon\\berms listing has %zu names; e_n01 at %d, end_e01 at %d\n",
+            berms.size(),
+            near_name ? static_cast<int>(*near_name) : -1,
+            end_name ? static_cast<int>(*end_name) : -1
+        );
+    }
+    OA_CHECK(near_name.has_value() && end_name.has_value() && *near_name < *end_name);
+
     for (const auto& pin : kKingdomsBootArchives) {
         const auto* archive = mounted_named(store, pin.path);
         if (archive == nullptr) {
@@ -173,6 +194,25 @@ int main() {
     for (auto& character : folded)
         character = lower_ascii(static_cast<unsigned char>(character));
     OA_CHECK(folded.find("creon") != std::string::npos);
+    oa::ResourceFile* streamed = store.open("gamedata/sidedata.tdf");
+    OA_CHECK(streamed != nullptr);
+    std::vector<uint8_t> pieces(oa::AssetStore::length(streamed));
+    std::size_t filled = 0;
+    while (filled < pieces.size()) {
+        const auto want = std::min<std::size_t>(48, pieces.size() - filled);
+        const auto got =
+            oa::AssetStore::read(streamed, std::span<uint8_t>(pieces).subspan(filled, want));
+        OA_CHECK(got == static_cast<int32_t>(want));
+        if (got <= 0)
+            break;
+        filled += static_cast<std::size_t>(got);
+    }
+    OA_CHECK(pieces == sidedata.bytes);
+    OA_CHECK(oa::AssetStore::seek(streamed, 0) == 0);
+    uint8_t head[16];
+    OA_CHECK(oa::AssetStore::read(streamed, head) == static_cast<int32_t>(sizeof head));
+    OA_CHECK(std::equal(head, head + sizeof head, sidedata.bytes.begin()));
+    oa::AssetStore::close(streamed);
 
     for (const auto& pin : kKingdomsDisputedPaths) {
         const auto data = store.read(pin.path);

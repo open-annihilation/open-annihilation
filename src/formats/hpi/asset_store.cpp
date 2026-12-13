@@ -100,6 +100,14 @@ bool ntfs_less(const std::string& a, const std::string& b) noexcept {
     });
 }
 
+// Kingdoms directory order: names compared after ASCII lower-casing.
+bool kingdoms_name_less(const std::string& a, const std::string& b) noexcept {
+    return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) {
+        return static_cast<unsigned char>(ascii_lower(x)) <
+               static_cast<unsigned char>(ascii_lower(y));
+    });
+}
+
 // Directory-listing match: "*.*" is "*", otherwise the shared wildcard rule.
 bool match_host_pattern(std::string_view name, std::string_view pattern) noexcept {
     if (pattern == kAllFilesPattern)
@@ -321,7 +329,7 @@ std::vector<LooseItem> loose_listing(const std::filesystem::path& directory) {
     return items;
 }
 
-constexpr uintmax_t kSignatureKeyByteLimit = 1U << 20;
+constexpr uintmax_t kSignatureKeyByteLimit = hpi_detail::SignatureKeyByteLimit;
 
 /// Reads the first eight bytes and reports whether they are an HPI header of `version`.
 ///
@@ -2103,9 +2111,8 @@ std::vector<DiscoveredArchive> AssetStore::discover(
     };
     const auto scan =
         [&](const std::vector<LooseItem>& items, std::string_view pattern, int limit, bool disc) {
-            // Zero mounts none of the group. A negative limit mounts every match.
-            if (limit == 0)
-                return;
+            // Zero and a negative limit mount every match: the count starts
+            // there and stops only when a mount brings it to zero.
             int remaining = limit;
             for (const auto& item : items) {
                 if (dot_entry(item) || !match_host_pattern(item.name, pattern))
@@ -2399,7 +2406,7 @@ AssetStore::archived_node(std::string_view resource, const std::filesystem::path
 }
 
 std::optional<AssetData> AssetStore::read_present_skipping(
-    std::string_view resource, const std::filesystem::path* skipped
+    std::string_view resource, const std::filesystem::path* skipped, LoosePolicy loose
 ) const {
     if (const auto hit = MutatorLayerOps::consult(*this, resource); hit.decision.answers()) {
         note_lookup(resource);
@@ -2408,10 +2415,11 @@ std::optional<AssetData> AssetStore::read_present_skipping(
             return std::nullopt;
         return MutatorLayerOps::read_entry(*hit.layer, *hit.decision.entry);
     }
-    if (archives_only_)
+    const bool skip_loose = archives_only_ && loose == LoosePolicy::skip_when_keyed;
+    if (skip_loose)
         note_lookup(resource);
-    else if (const auto loose = loose_path(resource))
-        return AssetData{read_loose(*loose), *loose, false};
+    else if (const auto path = loose_path(resource))
+        return AssetData{read_loose(*path), *path, false};
     if (const auto found = archived_node(resource, skipped)) {
         const auto& mounted = mounts_[found->mount];
         auto bytes = mounted.archive.read_node(found->node);
@@ -2427,20 +2435,22 @@ std::optional<AssetData> AssetStore::read_present_skipping(
     return std::nullopt;
 }
 
-AssetData
-AssetStore::read_skipping(std::string_view resource, const std::filesystem::path* skipped) const {
-    auto data = read_present_skipping(resource, skipped);
+AssetData AssetStore::read_skipping(
+    std::string_view resource, const std::filesystem::path* skipped, LoosePolicy loose
+) const {
+    auto data = read_present_skipping(resource, skipped, loose);
     if (!data)
         fail("asset not found: " + normalized_path(resource));
     return std::move(*data);
 }
 
-AssetData AssetStore::read(std::string_view resource) const {
-    return read_skipping(resource, nullptr);
+AssetData AssetStore::read(std::string_view resource, LoosePolicy loose) const {
+    return read_skipping(resource, nullptr, loose);
 }
 
-std::optional<AssetData> AssetStore::read_if_present(std::string_view resource) const {
-    return read_present_skipping(resource, nullptr);
+std::optional<AssetData>
+AssetStore::read_if_present(std::string_view resource, LoosePolicy loose) const {
+    return read_present_skipping(resource, nullptr, loose);
 }
 
 AssetData
@@ -2610,7 +2620,7 @@ std::vector<std::string> AssetStore::mutator_layer_paths() const {
     return paths;
 }
 
-Provider AssetStore::provider(std::string_view resource) const {
+Provider AssetStore::provider(std::string_view resource, LoosePolicy loose) const {
     if (const auto hit = MutatorLayerOps::consult(*this, resource); hit.decision.answers()) {
         note_lookup(resource);
         note_mutator(observer_, resource, hit.decision.owner(), hit.decision.hidden());
@@ -2618,10 +2628,11 @@ Provider AssetStore::provider(std::string_view resource) const {
             return {};
         return MutatorLayerOps::provider_of(*hit.layer, *hit.decision.entry);
     }
-    if (archives_only_)
+    const bool skip_loose = archives_only_ && loose == LoosePolicy::skip_when_keyed;
+    if (skip_loose)
         note_lookup(resource);
-    else if (const auto loose = loose_path(resource))
-        return {ProviderKind::loose, *loose, "loose:" + utf8_text(*loose)};
+    else if (const auto path = loose_path(resource))
+        return {ProviderKind::loose, *path, "loose:" + utf8_text(*path)};
     if (const auto found = archived_node(resource, nullptr)) {
         const auto& path = mounts_[found->mount].path;
         return {ProviderKind::archive, path, "archive:" + utf8_text(path)};
@@ -2739,8 +2750,20 @@ std::vector<FoundEntry> AssetStore::find(std::string_view pattern, FindScope sco
         MutatorLayerOps::append_matches(found, *mutator, directory, spec);
     if (layer_start && !scope.continue_into_mounts)
         return found;
+    const bool list_loose =
+        !archives_only_ || (greatest_stamp_ && scope.loose == LoosePolicy::prefer_loose);
+    if (greatest_stamp_ && (loose_start || layer_start) && scope.continue_into_mounts) {
+        append_kingdoms_rows(found, directory, spec, list_loose, mutator.get(), hidden_noted);
+        if (scope.include_pack_layer) {
+            FindScope pack_scope = scope;
+            pack_scope.first_mount = static_cast<int>(mounts_.size());
+            pack_scope.continue_into_mounts = true;
+            find_in_mounts(found, directory, spec, pack_scope, mutator.get(), hidden_noted);
+        }
+        return found;
+    }
     if (loose_start || layer_start) {
-        if (!archives_only_) {
+        if (list_loose) {
             std::vector<std::filesystem::path> folders;
             const bool roots = directory.empty();
             if (roots) {
@@ -2774,6 +2797,108 @@ std::vector<FoundEntry> AssetStore::find(std::string_view pattern, FindScope sco
     }
     find_in_mounts(found, directory, spec, scope, mutator.get(), hidden_noted);
     return found;
+}
+
+void AssetStore::append_kingdoms_rows(
+    std::vector<FoundEntry>& found,
+    std::string_view directory,
+    std::string_view spec,
+    bool list_loose,
+    const MutatorLayer* mutator,
+    std::unordered_set<std::string>& hidden_noted
+) const {
+    struct Row {
+        FoundEntry entry{};
+        int32_t stamp = 0;
+    };
+
+    std::vector<Row> rows;
+    std::unordered_map<std::string, std::size_t> at;
+    const auto fold = [](std::string_view name) {
+        std::string folded(name);
+        for (char& character : folded)
+            character = ascii_lower(character);
+        return folded;
+    };
+    const auto take = [&](FoundEntry entry, int32_t stamp, bool force) {
+        const auto key = fold(entry.name);
+        const auto listed = at.find(key);
+        if (listed == at.end()) {
+            at.emplace(key, rows.size());
+            rows.push_back(Row{std::move(entry), stamp});
+            return;
+        }
+        Row& kept = rows[listed->second];
+        if (force || kept.stamp < stamp) {
+            kept.entry = std::move(entry);
+            kept.stamp = stamp;
+        }
+    };
+    for (std::size_t mount = 0; mount < mounts_.size(); ++mount) {
+        const auto& archive = mounts_[mount].archive;
+        if (const auto node = archive.lookup_directory(directory)) {
+            const ArchiveNode& parent = archive.nodes()[*node];
+            for (uint32_t index = 0; index < parent.child_count; ++index) {
+                const auto child_index = parent.first_child + index;
+                const ArchiveNode& child = archive.nodes()[child_index];
+                if (!match_wildcard(child.name, spec))
+                    continue;
+                if (!child.directory() &&
+                    MutatorLayerOps::omit_file(
+                        mutator, child_path(directory, child.name), observer_, hidden_noted
+                    ))
+                    continue;
+                const auto stamp =
+                    static_cast<int32_t>(child.directory() ? ~uint32_t{0} : child.stamp);
+                take(
+                    FoundEntry{
+                        child.name,
+                        child.directory(),
+                        child.directory() ? 0 : child.size,
+                        static_cast<int>(mount)
+                    },
+                    stamp,
+                    false
+                );
+            }
+        }
+    }
+    if (list_loose) {
+        std::vector<std::filesystem::path> folders;
+        const bool roots = directory.empty();
+        if (roots) {
+            folders = loose_roots_;
+        } else {
+            const std::string trimmed(directory.substr(0, directory.size() - 1));
+            if (!trimmed.empty() && trimmed.find(':') == std::string::npos) {
+                const auto key = normalized_path(trimmed);
+                for (const auto& root : loose_roots_)
+                    if (auto folder = find_loose_directory(root, key))
+                        folders.push_back(std::move(*folder));
+            }
+        }
+        if (!folders.empty()) {
+            for (const auto& item : merged_listing(folders, roots)) {
+                if (!match_host_pattern(item.name, spec))
+                    continue;
+                if (!item.directory &&
+                    MutatorLayerOps::omit_file(
+                        mutator, child_path(directory, item.name), observer_, hidden_noted
+                    ))
+                    continue;
+                take(
+                    FoundEntry{item.name, item.directory, item.directory ? 0 : item.size, -1},
+                    0,
+                    true
+                );
+            }
+        }
+    }
+    std::sort(rows.begin(), rows.end(), [](const Row& left, const Row& right) {
+        return kingdoms_name_less(left.entry.name, right.entry.name);
+    });
+    for (auto& row : rows)
+        found.push_back(std::move(row.entry));
 }
 
 void AssetStore::find_in_mounts(
@@ -2872,7 +2997,7 @@ int AssetStore::count_entries(std::string_view pattern, bool directories_only) c
     return count;
 }
 
-ResourceFile* AssetStore::open(std::string_view resource) const {
+ResourceFile* AssetStore::open(std::string_view resource, LoosePolicy loose) const {
     if (const auto hit = MutatorLayerOps::consult(*this, resource); hit.decision.answers()) {
         note_lookup(resource);
         note_mutator(observer_, resource, hit.decision.owner(), hit.decision.hidden());
@@ -2880,14 +3005,15 @@ ResourceFile* AssetStore::open(std::string_view resource) const {
             return nullptr;
         return MutatorLayerOps::open_entry(hit.layer, *hit.decision.entry);
     }
-    if (archives_only_) {
+    const bool skip_loose = archives_only_ && loose == LoosePolicy::skip_when_keyed;
+    if (skip_loose) {
         note_lookup(resource);
-    } else if (const auto loose = loose_path(resource)) {
+    } else if (const auto path = loose_path(resource)) {
         auto* file = new ResourceFile;
-        file->loose.open(*loose, std::ios::binary);
+        file->loose.open(*path, std::ios::binary);
         if (file->loose) {
             std::error_code error;
-            const auto size = std::filesystem::file_size(*loose, error);
+            const auto size = std::filesystem::file_size(*path, error);
             file->loose_size =
                 error ? 0 : static_cast<uint32_t>(std::min<uintmax_t>(size, 0xFFFFFFFFU));
             return file;
@@ -2986,6 +3112,15 @@ uint32_t AssetStore::length(const ResourceFile* file) {
 }
 
 int32_t AssetStore::read(ResourceFile* file, std::span<uint8_t> output) {
+    // A version-2 file is one chunk. Decode it once for this open file.
+    if (file->archive != nullptr && !file->in_memory && file->archive->single_chunk(file->node)) {
+        const ArchiveNode& node = file->archive->nodes()[file->node];
+        auto decoded = file->archive->read_node(file->node);
+        if (!decoded.ok())
+            fail_entry_read(decoded.error, *file->archive_path, node);
+        file->memory = std::move(*decoded.value);
+        file->in_memory = true;
+    }
     if (file->in_memory) {
         if (file->position >= file->size || output.empty())
             return 0;

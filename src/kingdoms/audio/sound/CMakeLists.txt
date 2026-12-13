@@ -1,15 +1,28 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Sound effects and speech in Kingdoms. Registered empty; the behaviour is not here yet.
-add_library(oa-kingdoms-audio-sound src/sound.cpp)
+# Kingdoms sound. Publishes the device format, the startup wave and the view levels.
+add_library(oa-kingdoms-audio-sound
+  src/audio-01.cpp
+  src/audio-02.cpp)
 add_library(oa::kingdoms::audio::sound ALIAS oa-kingdoms-audio-sound)
 target_include_directories(oa-kingdoms-audio-sound PUBLIC include)
 target_link_libraries(oa-kingdoms-audio-sound PRIVATE oa-options)
 target_compile_features(oa-kingdoms-audio-sound PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
-  add_executable(oa-kingdoms-audio-sound-test tests/module_test.cpp)
-  target_link_libraries(oa-kingdoms-audio-sound-test PRIVATE oa-kingdoms-audio-sound oa-test-support oa-options)
+  add_executable(oa-kingdoms-audio-sound-test tests/sound_test.cpp)
+  target_link_libraries(oa-kingdoms-audio-sound-test
+    PRIVATE oa-kingdoms-audio-sound oa-test-support oa-options)
   add_test(NAME kingdoms-audio-sound COMMAND oa-kingdoms-audio-sound-test)
+
+  add_executable(oa-kingdoms-audio-sound-01-test tests/audio-01_test.cpp)
+  target_link_libraries(oa-kingdoms-audio-sound-01-test
+    PRIVATE oa-kingdoms-audio-sound oa-test-support oa-options)
+  add_test(NAME kingdoms-audio-sound-01 COMMAND oa-kingdoms-audio-sound-01-test)
+
+  add_executable(oa-kingdoms-audio-sound-02-test tests/audio-02_test.cpp)
+  target_link_libraries(oa-kingdoms-audio-sound-02-test
+    PRIVATE oa-kingdoms-audio-sound oa-test-support oa-options)
+  add_test(NAME kingdoms-audio-sound-02 COMMAND oa-kingdoms-audio-sound-02-test)
 endif()

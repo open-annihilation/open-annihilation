@@ -8,9 +8,9 @@
 #include "mod_install_watch.hpp"
 #include "oa/app/app.hpp"
 #include "oa/app/game_directory.hpp"
-#include "oa/app/game_files_hooks.hpp"
-#include "oa/app/platform_hooks.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/game_files_hooks.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/game_installs.hpp"
 #include "oa/platform/machine.hpp"
@@ -176,7 +176,7 @@ FolderPick pick_folder(void* context, const fs::path& start, fs::path* chosen, s
         chosen,
         error,
         oa::data::languages::interface_text(
-            oa::platform::total_annihilation().choose_folder_holding_marker
+            oa::platform::game_in_play().choose_folder_holding_marker
         ),
         nullptr
     );
@@ -493,7 +493,7 @@ pick_game_folder_with_dialog(const fs::path& start, fs::path* chosen, std::strin
     return pick_folder_with_dialog(
         start,
         oa::data::languages::interface_text(
-            oa::platform::total_annihilation().choose_folder_holding_marker
+            oa::platform::game_in_play().choose_folder_holding_marker
         ),
         chosen,
         error

@@ -555,6 +555,32 @@ class Failure : public std::runtime_error {
 /// @throws Failure when the replay cannot be read or the file cannot be written
 [[nodiscard]] int run_replay_unpack(std::span<const std::string> arguments, Output& output);
 
+// The COB listing, defined in cob.cpp.
+
+/// Prints the assembly listing of a COB script file.
+///
+/// The file is read with Kingdoms' rules: a version above 6 is refused, and a
+/// version of 5 or 6 reads the string table after the header.
+///
+/// @param arguments the script path
+/// @param[in,out] output receives the listing
+/// @return exit_done
+/// @throws Failure when the file cannot be read or is not a COB script
+[[nodiscard]] int run_cob_listing(std::span<const std::string> arguments, Output& output);
+
+// The map summary, defined in tnt_describe.cpp.
+
+/// Prints the text summary of a Kingdoms map file.
+///
+/// One argument is the map path. A sibling description with the same base
+/// name and a `.ota` suffix supplies the kingdom line when it has one.
+///
+/// @param arguments the map path
+/// @param[in,out] output receives the summary
+/// @return exit_done
+/// @throws Failure when the map cannot be read or is not a Kingdoms map
+[[nodiscard]] int run_tnt_describe(std::span<const std::string> arguments, Output& output);
+
 /// Returns the tool's commands, in the order help lists them.
 ///
 /// @return the command table

@@ -1,14 +1,26 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Sound effects and speech in Kingdoms. The library is registered. The behaviour is not in it yet.
+// Kingdoms sound. Playback publishes the device format, the startup wave and
+// the view levels. No routine is declared.
 #pragma once
+
+#include "oa/kingdoms/audio/sound/order_steps.hpp"
+#include "oa/kingdoms/audio/sound/playback.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+#include <string_view>
 
 namespace oa::kingdoms::audio::sound {
 
-/// Reports that this library is linked into the program.
+/// Prints `not implemented:` and the name, then ends the program.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// @param name the routine that has no body yet
+[[noreturn]] inline void not_implemented(std::string_view name) noexcept {
+    std::fprintf(stderr, "not implemented: %.*s\n", static_cast<int>(name.size()), name.data());
+    std::fflush(stderr);
+    std::abort();
+}
 
 } // namespace oa::kingdoms::audio::sound

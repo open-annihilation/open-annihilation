@@ -7,7 +7,7 @@
 #include "files.hpp"
 
 #include "oa/app/package_install.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/threads.hpp"
 
 #include <algorithm>

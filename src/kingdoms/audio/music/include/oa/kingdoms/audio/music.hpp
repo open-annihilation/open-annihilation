@@ -1,15 +1,18 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Music played in Kingdoms menus and battles. The library is registered. The behaviour is not in it
-// yet.
+// Kingdoms menu and battle music. No routine is declared.
 #pragma once
+
+#include "oa/kingdoms/audio/music/routines.hpp"
+
+#include <string_view>
 
 namespace oa::kingdoms::audio::music {
 
-/// Reports that this library is linked into the program.
+/// Prints `not implemented:` and the routine name, then ends the program.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// @param name the routine that has no body yet
+[[noreturn]] void not_implemented(std::string_view name) noexcept;
 
 } // namespace oa::kingdoms::audio::music

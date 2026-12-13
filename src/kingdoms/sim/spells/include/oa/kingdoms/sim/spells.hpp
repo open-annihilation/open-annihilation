@@ -1,14 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms spells. The library is registered. The behaviour is not in it yet.
+// Kingdoms spells. God timing is read with the other definitions.
+// This library declares no routine of its own.
 #pragma once
 
-namespace oa::kingdoms::sim::spells {
-
-/// Reports that this library is linked into the program.
-///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
-
-} // namespace oa::kingdoms::sim::spells
+#include "oa/kingdoms/sim/spells/gods.hpp"

@@ -5,6 +5,7 @@
 
 #include "oa/formats/oamod.hpp"
 #include "oa/data/content_bundles/content_needs.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
 #include "oa/formats/tdf.hpp"
 
@@ -503,9 +504,16 @@ bool read_manifest(std::span<const uint8_t> bytes, PackManifest& manifest, std::
                 if (!need_problems.empty())
                     failure = need_problems.front().path + ": " + need_problems.front().message;
                 else {
-                    read.supported_games = std::move(needs.supported_games);
-                    read.required_expansions = std::move(needs.required_expansions);
-                    read.requires_base = std::move(needs.requires_base);
+                    const std::string refusal = oa::data::content_bundles::package_game_refusal(
+                        needs.supported_games, oa::platform::game_in_play().id
+                    );
+                    if (!refusal.empty())
+                        failure = refusal;
+                    else {
+                        read.supported_games = std::move(needs.supported_games);
+                        read.required_expansions = std::move(needs.required_expansions);
+                        read.requires_base = std::move(needs.requires_base);
+                    }
                 }
             }
         }

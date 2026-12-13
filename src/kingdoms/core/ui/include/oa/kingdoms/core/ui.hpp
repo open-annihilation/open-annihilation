@@ -1,15 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The Kingdoms interface records shared by the screens. The library is registered. The behaviour is
-// not in it yet.
+// Kingdoms interface and renderer records. The layouts are in ui.h, which
+// compiles as C11 and as C++20. In C++ the types live in namespace oa::kingdoms.
 #pragma once
 
-namespace oa::kingdoms::core::ui {
-
-/// Reports that this library is linked into the program.
-///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
-
-} // namespace oa::kingdoms::core::ui
+#include "oa/kingdoms/core/ui.h"

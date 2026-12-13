@@ -8,7 +8,7 @@
 // --check-photo mode drives entering and leaving.
 #include "oa/app/runtime.hpp"
 
-#include "oa/app/frame_pacing.hpp"
+#include "oa/app/shell/frame_pacing.hpp"
 #include "oa/app/hook_call.hpp"
 
 #include "director_state.hpp"

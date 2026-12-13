@@ -95,7 +95,7 @@
 #include "oa/netgame/stream_socket.hpp"
 #include "oa/data/content_bundles/content_choice.hpp"
 #include "oa/data/saves/content_record.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/map_pack/manifest.hpp"

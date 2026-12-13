@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Five unit pictures, one model and one surface shader, drawn for this engine.
+oagfx: 1
+id: example-units
+name: Example units
+version: "1.0"
+author:
+  name: The Open Annihilation Authors
+description: Five small unit pictures, one model and one surface shader.
+priority: 10
+game: totala
+assets:
+  - original: textures/armcom.rgba
+    file: textures/armcom.rgba
+    role: texture
+    format: rgba8
+    width: 2
+    height: 2
+  - original: textures/corcom.rgba
+    file: textures/corcom.rgba
+    role: texture
+    format: rgba8
+    width: 2
+    height: 2
+  - original: textures/armfig.rgba
+    file: textures/armfig.rgba
+    role: texture
+    format: rgba8
+    width: 2
+    height: 2
+  - original: textures/armham.rgba
+    file: textures/armham.rgba
+    role: texture
+    format: rgba8
+    width: 2
+    height: 2
+  - original: textures/corak.rgba
+    file: textures/corak.rgba
+    role: texture
+    format: rgba8
+    width: 2
+    height: 2
+  - original: objects3d/armcom
+    file: objects3d/armcom
+    role: model
+materials:
+  - original: textures/armcom.rgba
+    base: textures/armcom.rgba
+    roughness-factor: 0.6
+    blend: cutout
+    format: rgba8
+    frames: 1
+    team-range:
+      first: 16
+      count: 16
+    map-role:
+      base: colour
+  - original: textures/corcom.rgba
+    base: textures/corcom.rgba
+  - original: textures/armfig.rgba
+    base: textures/armfig.rgba
+  - original: textures/armham.rgba
+    base: textures/armham.rgba
+  - original: textures/corak.rgba
+    base: textures/corak.rgba
+shader: shaders/surface.glsl

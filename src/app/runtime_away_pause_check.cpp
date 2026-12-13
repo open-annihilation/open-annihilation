@@ -10,7 +10,7 @@
 #include "oa/app/runtime.hpp"
 
 #include "match_clock.hpp"
-#include "oa/app/frame_coordinates.hpp"
+#include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/base/game_loop.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/engine_settings.hpp"

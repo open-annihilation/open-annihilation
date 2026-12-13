@@ -1,18 +1,27 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// oa-game's extension table: the hooks through which libraries linked into
+// oa-game's extension tables: the hooks through which libraries linked into
 // oa-game add launch options and switches, screens, per-frame work, match
 // events and checks. Each such library is an extension: the project that
 // builds the game registers it (oa_add_extension, cmake/OaExtensions.cmake)
-// with its init function, void <init>(oa::app::Extension* table), which
-// fills a zeroed table of its own. main() calls every registered init once,
-// before the command line is parsed, and combines the tables into the one
-// the engine calls (ExtensionList, extension_list.hpp). A library that
-// includes runtime.hpp builds against oa::extension-sdk. Network play is
-// one of them: the engine registers it in every build (oa-app-netgame,
-// src/app/netgame), and other extensions build on it or beside it. Every
-// hook no extension fills keeps the engine's own behaviour.
+// against the shell or against Total Annihilation. A Total Annihilation
+// extension's init is void <init>(oa::app::Extension* table). A shell
+// extension's init is void <init>(oa::app::ShellExtension* table). Each
+// fills a zeroed table of its own. The list copies a shell table's hooks
+// onto an Extension and combines them with the active game's tables into
+// the one table the engine calls (ExtensionList, extension_list.hpp). Shell
+// extensions are active for the process. oa-game names Total Annihilation
+// as the active game from the start, so that game's extensions are filled
+// before the command line is parsed. A list built with only the shell
+// active leaves that game's extensions unfilled, and they hold no state.
+// When the game shuts down, an extension that registered a release function
+// has that function called with its context, and the shell stops calling it
+// until the game is active again. A library that includes runtime.hpp
+// builds against oa::extension-sdk. Network play is one of them: the engine
+// registers it in every build (oa-app-netgame, src/app/netgame), and other
+// extensions build on it or beside it. Every hook no active extension fills
+// keeps the engine's own behaviour.
 //
 // The extensions are listed in dependency order: one whose library links
 // another registered extension comes after it, and the rest keep the order
@@ -62,9 +71,16 @@
 // part of this table.
 //
 // The engine calls every hook on the thread that runs main(), and passes
-// Extension::context back unchanged; the extension owns it and keeps it
-// valid until the process exits. Pointers and references a hook receives
-// are valid for that call only unless its documentation says otherwise.
+// Extension::context back unchanged. The extension owns that context. A
+// shell extension keeps it until the process exits. A game extension keeps
+// it while that game is active. When the game shuts down, the shell calls
+// the release function the registration names, when it names one, and the
+// extension frees the state; the shell does not call the extension again
+// until the game is active. A registration that names no release function
+// keeps the context for the process: the shell stops calling the extension
+// while its game is inactive and hands the same context back when the game
+// is active again. Pointers and references a hook receives are valid for
+// that call only unless its documentation says otherwise.
 //
 // Hooks report bad input by throwing std::runtime_error, as the engine code
 // around them does. The engine calls every hook, and every entry of the
@@ -275,7 +291,25 @@
 /// file, which the extension reads as its replay reaches it, with only the
 /// file's first bytes in `bytes`, so that a recording of any length is
 /// replayed without being held. It is not a hook.
-#define OA_EXTENSION_API_VERSION 22
+/// Version 23: the kit's colour tokens read the active tone set, Total
+/// Annihilation, Kingdoms or neutral. It is not a hook: the engine does not
+/// call it, and no extension fills it.
+/// Version 24: an extension registers against the shell or against Total
+/// Annihilation, and each table has its own version
+/// (OA_SHELL_EXTENSION_API_VERSION, OA_TOTALA_EXTENSION_API_VERSION). The
+/// shell activates only the active game's extensions. A game extension's
+/// state that it hands the shell is freed when that game shuts down, through
+/// the release function its registration names, and the shell stops calling
+/// that game's extensions while the game is inactive. No hook was added to
+/// Extension. The functions an extension calls stay free functions.
+#define OA_EXTENSION_API_VERSION 24
+// The shell table's own version (ShellExtension). Raise it when that table's
+// hooks change. It starts at 1 beside version 24 of the shared contract.
+#define OA_SHELL_EXTENSION_API_VERSION 1
+// The Total Annihilation table's own version (Extension). Raise it when that
+// table's hooks change apart from the shared contract. It starts at 1 beside
+// version 24 of the shared contract.
+#define OA_TOTALA_EXTENSION_API_VERSION 1
 
 namespace oa {
 struct Game;
@@ -316,6 +350,10 @@ namespace oa::app {
 
 // OA_EXTENSION_API_VERSION, typed.
 inline constexpr uint32_t extension_api_version = OA_EXTENSION_API_VERSION;
+// OA_SHELL_EXTENSION_API_VERSION, typed.
+inline constexpr uint32_t shell_extension_api_version = OA_SHELL_EXTENSION_API_VERSION;
+// OA_TOTALA_EXTENSION_API_VERSION, typed.
+inline constexpr uint32_t totala_extension_api_version = OA_TOTALA_EXTENSION_API_VERSION;
 
 class Runtime;
 struct ScreenRegistry;
@@ -1362,6 +1400,142 @@ struct Extension {
     /// @return true when a replay is being watched and `out` was filled
     bool (*replay_state)(void* context, Runtime& runtime, ReplayPlaybackView* out){};
 };
+
+/// Which table an extension registers against, and which game the shell activates.
+///
+/// The shell is active for the whole process. totala is Total Annihilation:
+/// oa-game activates it from the process start and again after each soft
+/// restart, and deactivates it once that game has shut down.
+enum class ExtensionGame : uint8_t {
+    shell,
+    totala,
+};
+
+/// The shell's extension table.
+///
+/// An extension that serves every game fills this, not Extension. Its hooks
+/// run before a game's runtime and for every game: long options, the option
+/// check, game switches, usage text, and the runtime's startup, ready, frame,
+/// shutdown and release. The list copies them onto an Extension
+/// (apply_shell_hooks) and the engine calls that combined table. The other
+/// Extension hooks stay null on a shell extension.
+///
+/// player_folder, web_address_available, open_web_address and the other
+/// functions an extension calls are not hooks of this table. They stay the
+/// free functions declared below.
+///
+/// OA_SHELL_EXTENSION_API_VERSION is this table's own version. Raise it when
+/// a hook here is added, removed or changes meaning. The shared contract's
+/// version is OA_EXTENSION_API_VERSION.
+struct ShellExtension {
+    /// Passed back to every hook; owned by the extension.
+    ///
+    /// A shell extension keeps it until the process exits.
+    void* context{};
+
+    /// Takes a long option the engine does not know.
+    ///
+    /// Same call and meaning as Extension::take_option.
+    ///
+    /// @param context ShellExtension::context
+    /// @param name the option as given ("--name"); lives as long as the process
+    /// @param values takes the arguments that follow the option; valid for this call
+    /// @param[out] effects option_effect bits the option implies; 0 on entry
+    /// @return true when the extension took the option; false when it is not
+    ///         the extension's
+    bool (*take_option)(
+        void* context, const char* name, const OptionValues& values, uint32_t& effects
+    ){};
+
+    /// Checks the options take_option took, as a whole.
+    ///
+    /// Same call and meaning as Extension::check_options.
+    ///
+    /// @param context ShellExtension::context
+    void (*check_options)(void* context){};
+
+    /// Returns the handler of the game switches the extension takes.
+    ///
+    /// Same call and meaning as Extension::switch_handler.
+    ///
+    /// @param context ShellExtension::context
+    /// @return the handler, kept by the extension; valid until the switches
+    ///         are parsed, or null
+    const oa::app::command_line::SwitchHandler* (*switch_handler)(void* context){};
+
+    /// Returns the extension's wording of a text the engine prints.
+    ///
+    /// Same call and meaning as Extension::text.
+    ///
+    /// @param context ShellExtension::context
+    /// @param which the text asked for
+    /// @return the text, kept by the extension and read at once, or null
+    const char* (*text)(void* context, ExtensionText which){};
+
+    /// Starts the extension's part of the runtime.
+    ///
+    /// Same call and meaning as Extension::startup.
+    ///
+    /// @param context ShellExtension::context
+    /// @param[in,out] runtime the runtime being built
+    void (*startup)(void* context, Runtime& runtime){};
+
+    /// Tells the extension the runtime can be used.
+    ///
+    /// Same call and meaning as Extension::ready.
+    ///
+    /// @param context ShellExtension::context
+    /// @param[in,out] runtime the running app
+    void (*ready)(void* context, Runtime& runtime){};
+
+    /// Stops the extension's work once the main loop ends.
+    ///
+    /// Same call and meaning as Extension::shutdown.
+    ///
+    /// @param context ShellExtension::context
+    /// @param[in,out] runtime the running app
+    void (*shutdown)(void* context, Runtime& runtime){};
+
+    /// Does the extension's work of one frame stage.
+    ///
+    /// Same call and meaning as Extension::frame.
+    ///
+    /// @param context ShellExtension::context
+    /// @param[in,out] runtime the running app
+    /// @param stage the point of the frame
+    void (*frame)(void* context, Runtime& runtime, FrameStage stage){};
+
+    /// Frees what the extension keeps for a runtime that is being destroyed.
+    ///
+    /// Same call and meaning as Extension::release_runtime. This is that
+    /// runtime's own release, not the release a registration names for when
+    /// its game shuts down.
+    ///
+    /// @param context ShellExtension::context
+    /// @param runtime the runtime being destroyed
+    void (*release_runtime)(void* context, Runtime& runtime){};
+};
+
+/// Copies a shell extension's hooks onto an extension table.
+///
+/// Writes `context` and the shell hooks. Every other hook of `table` is left
+/// as it is, so the caller zeros `table` first. Those hooks then take part
+/// in the combined table under Extension's call rules.
+///
+/// @param shell the filled shell table
+/// @param[out] table the extension table the list combines
+inline void apply_shell_hooks(const ShellExtension& shell, Extension& table) {
+    table.context = shell.context;
+    table.take_option = shell.take_option;
+    table.check_options = shell.check_options;
+    table.switch_handler = shell.switch_handler;
+    table.text = shell.text;
+    table.startup = shell.startup;
+    table.ready = shell.ready;
+    table.shutdown = shell.shutdown;
+    table.frame = shell.frame;
+    table.release_runtime = shell.release_runtime;
+}
 
 /// Returns the player's own folder of a runtime: where that run keeps the
 /// player's saved games, screenshots, films, recordings and mods.

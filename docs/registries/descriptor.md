@@ -5,7 +5,10 @@ packages are downloaded. The same text is a `registry.yaml` on the server
 and an `.oareg` file a player opens. OA reads at most 64 KiB. The text is
 UTF-8 YAML without a byte-order mark. A key named twice is refused, and a
 key this version does not know is refused. Strings may be plain, single
-quoted or double quoted; OA's own writer double-quotes every string.
+quoted or double quoted; OA's own writer double-quotes every string. A
+descriptor does not name a game. Which game a package is for is
+`supportedGames` on its catalogue entry. An entry that omits the member is
+for Total Annihilation.
 
 [examples/registry.yaml](examples/registry.yaml) is a signed direct
 registry. [examples/example.oareg](examples/example.oareg) is the same kind

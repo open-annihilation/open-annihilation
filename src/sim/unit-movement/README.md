@@ -8,11 +8,13 @@ through `turn`, `accelerate` and `braking_distance`, and the movement object's
 update then integrates the position. This component holds those steps and the
 entire unattached branch of position integration (`Unit.attach_parent` is 0).
 
-No floating-point replacements are used. The signed 1.13 sine lookup is kept
-in `src/base/game-math/include/oa/base/game_math/trig_table.inc` (512
-little-endian int16 entries), which the presenter's polygon code also reads. Lookup uses the
-game's angle-index bias, quarter-turn offset, rounding bias and arithmetic
-shift. The eleven slope speed percentages are the game's table. Intermediate
+No floating-point replacements are used. Scaled sine and cosine are
+`oa::base::game_math::sine_scaled` and `cosine_scaled`. They read the signed
+1.13 table in `src/base/game-math/include/oa/base/game_math/trig_table.inc`
+(512 little-endian int16 entries). Lookup uses the game's angle-index bias,
+quarter-turn offset, rounding bias and arithmetic shift. This module calls
+those functions, and so does the presenter's polygon filler. The eleven slope
+speed percentages are the game's table. Intermediate
 narrowing and wraparound in acceleration and braking are intentional.
 
 Collision response clamps the attempted X/Z coordinates to the current

@@ -8,12 +8,19 @@
 # engine's own tree, anywhere in its configure:
 #
 #   oa_add_extension(<target>
-#     INIT <function>               # void <function>(oa::app::Extension* table)
+#     INIT <function>               # fills the zeroed table of GAME
 #     [SWITCHES <letters>]          # the game switches its handler takes
+#     [GAME shell|totala]           # which table <function> fills; totala when omitted
 #     [GAME_FILES <COMMAND ...>])   # what it copies beside the game
 #
 # <target> is the library that defines <function>, a global C++ function
 # that fills the zeroed table it is given (src/app/include/oa/app/extension.hpp).
+# GAME names that table. totala, the default, is
+# void <function>(oa::app::Extension* table), the Total Annihilation table.
+# shell is void <function>(oa::app::ShellExtension* table). An extension
+# serves one of them. The shell activates a totala extension only while
+# Total Annihilation is the active game, and activates a shell extension for
+# the whole process.
 # SWITCHES names the letters of the game's command line the extension's
 # switch handler takes, in lower case; the tests that start the game with
 # such a switch expect what the extensions declare. GAME_FILES holds COMMAND
@@ -34,9 +41,16 @@ include_guard(GLOBAL)
 
 # Registers an extension library of oa-game (see above).
 function(oa_add_extension target)
-  cmake_parse_arguments(PARSE_ARGV 1 arg "" "INIT;SWITCHES" "GAME_FILES")
+  cmake_parse_arguments(PARSE_ARGV 1 arg "" "INIT;SWITCHES;GAME" "GAME_FILES")
   if(arg_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR "oa_add_extension(${target}): unknown arguments ${arg_UNPARSED_ARGUMENTS}")
+  endif()
+  if(NOT arg_GAME)
+    set(arg_GAME totala)
+  endif()
+  if(NOT arg_GAME STREQUAL "shell" AND NOT arg_GAME STREQUAL "totala")
+    message(FATAL_ERROR "oa_add_extension(${target}): GAME must be shell or totala, "
+      "not \"${arg_GAME}\"")
   endif()
   if(NOT TARGET "${target}")
     message(FATAL_ERROR "oa_add_extension(${target}): no such target")
@@ -66,6 +80,7 @@ function(oa_add_extension target)
   endforeach()
   set_property(GLOBAL APPEND PROPERTY OA_EXTENSIONS "${target}")
   set_property(GLOBAL PROPERTY "OA_EXTENSION_INIT_${target}" "${arg_INIT}")
+  set_property(GLOBAL PROPERTY "OA_EXTENSION_GAME_${target}" "${arg_GAME}")
   set_property(GLOBAL PROPERTY "OA_EXTENSION_SWITCHES_${target}" "${arg_SWITCHES}")
   set_property(GLOBAL PROPERTY "OA_EXTENSION_GAME_FILES_${target}" "${arg_GAME_FILES}")
 endfunction()
@@ -157,10 +172,20 @@ function(_oa_finish_extension_list)
   set(game_files "")
   foreach(extension IN LISTS ordered)
     get_property(init GLOBAL PROPERTY "OA_EXTENSION_INIT_${extension}")
+    get_property(game GLOBAL PROPERTY "OA_EXTENSION_GAME_${extension}")
     get_property(letters GLOBAL PROPERTY "OA_EXTENSION_SWITCHES_${extension}")
     get_property(files GLOBAL PROPERTY "OA_EXTENSION_GAME_FILES_${extension}")
-    string(APPEND declarations "void ${init}(oa::app::Extension* table);\n")
-    string(APPEND entries "    {\"${extension}\", ${init}},\n")
+    if(NOT game)
+      set(game totala)
+    endif()
+    if(game STREQUAL "shell")
+      string(APPEND declarations "void ${init}(oa::app::ShellExtension* table);\n")
+      string(APPEND entries
+        "    {\"${extension}\", nullptr, ExtensionGame::shell, ${init}},\n")
+    else()
+      string(APPEND declarations "void ${init}(oa::app::Extension* table);\n")
+      string(APPEND entries "    {\"${extension}\", ${init}},\n")
+    endif()
     string(APPEND switches "${letters}")
     list(APPEND game_files ${files})
   endforeach()

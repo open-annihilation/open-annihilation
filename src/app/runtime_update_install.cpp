@@ -15,7 +15,7 @@
 #include "update_state.hpp"
 
 #include "oa/app/game_directory.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/app/update/build.hpp"
 #include "oa/app/update/centre.hpp"
 #include "oa/app/update/choices.hpp"

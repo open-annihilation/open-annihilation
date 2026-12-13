@@ -47,92 +47,92 @@ using hud::Control;
 // ---- Style: the approved settings mock-up's colours --------------------------------------
 
 /// Panels and buttons: gunmetal at 85% opacity.
-constexpr paint::Rgba panel_colour{
+const paint::Rgba panel_colour{
     kit::hud_colour::panel.r,
     kit::hud_colour::panel.g,
     kit::hud_colour::panel.b,
     kit::hud_colour::panel.a
 };
 /// Sheets and the radial's ring: darker and nearly opaque, over the battlefield.
-constexpr paint::Rgba sheet_colour{
+const paint::Rgba sheet_colour{
     kit::hud_colour::sheet.r,
     kit::hud_colour::sheet.g,
     kit::hud_colour::sheet.b,
     kit::hud_colour::sheet.a
 };
 /// An empty cell of the drawer or the MORE sheet, which a 3.1c gadget covers.
-constexpr paint::Rgba cell_colour{
+const paint::Rgba cell_colour{
     kit::hud_colour::cell.r,
     kit::hud_colour::cell.g,
     kit::hud_colour::cell.b,
     kit::hud_colour::cell.a
 };
 /// A control a finger rests on: a lighter gunmetal.
-constexpr paint::Rgba pressed_colour{
+const paint::Rgba pressed_colour{
     kit::hud_colour::pressed.r,
     kit::hud_colour::pressed.g,
     kit::hud_colour::pressed.b,
     kit::hud_colour::pressed.a
 };
 /// The hairline round panels and buttons.
-constexpr paint::Rgba edge_colour{
+const paint::Rgba edge_colour{
     kit::hud_colour::edge.r,
     kit::hud_colour::edge.g,
     kit::hud_colour::edge.b,
     kit::hud_colour::edge.a
 };
 /// Lit, latched and armed controls.
-constexpr paint::Rgba lit_colour{
+const paint::Rgba lit_colour{
     kit::hud_colour::lit.r, kit::hud_colour::lit.g, kit::hud_colour::lit.b, kit::hud_colour::lit.a
 };
 /// A lit control a finger rests on.
-constexpr paint::Rgba lit_pressed_colour{
+const paint::Rgba lit_pressed_colour{
     kit::hud_colour::lit_pressed.r,
     kit::hud_colour::lit_pressed.g,
     kit::hud_colour::lit_pressed.b,
     kit::hud_colour::lit_pressed.a
 };
 /// Labels and icons on a lit control.
-constexpr paint::Rgba ink_colour{
+const paint::Rgba ink_colour{
     kit::hud_colour::ink.r, kit::hud_colour::ink.g, kit::hud_colour::ink.b, kit::hud_colour::ink.a
 };
 /// Labels and icons.
-constexpr paint::Rgba label_colour{
+const paint::Rgba label_colour{
     kit::hud_colour::label.r,
     kit::hud_colour::label.g,
     kit::hud_colour::label.b,
     kit::hud_colour::label.a
 };
 /// The quieter text of the drawer's caption and page dots.
-constexpr paint::Rgba quiet_colour{
+const paint::Rgba quiet_colour{
     kit::hud_colour::quiet.r,
     kit::hud_colour::quiet.g,
     kit::hud_colour::quiet.b,
     kit::hud_colour::quiet.a
 };
 /// SELF-DESTRUCT · HOLD's red: its edge, and its fill as the hold fills it.
-constexpr paint::Rgba danger_colour{
+const paint::Rgba danger_colour{
     kit::hud_colour::danger.r,
     kit::hud_colour::danger.g,
     kit::hud_colour::danger.b,
     kit::hud_colour::danger.a
 };
 /// SELF-DESTRUCT · HOLD's panel before its hold fills it.
-constexpr paint::Rgba danger_panel_colour{
+const paint::Rgba danger_panel_colour{
     kit::hud_colour::danger_panel.r,
     kit::hud_colour::danger_panel.g,
     kit::hud_colour::danger_panel.b,
     kit::hud_colour::danger_panel.a
 };
 /// SELF-DESTRUCT · HOLD's label before its hold fills it.
-constexpr paint::Rgba danger_label_colour{
+const paint::Rgba danger_label_colour{
     kit::hud_colour::danger_label.r,
     kit::hud_colour::danger_label.g,
     kit::hud_colour::danger_label.b,
     kit::hud_colour::danger_label.a
 };
 /// The lines between the radial's wedges.
-constexpr paint::Rgba wedge_gap_colour{
+const paint::Rgba wedge_gap_colour{
     kit::hud_colour::wedge_gap.r,
     kit::hud_colour::wedge_gap.g,
     kit::hud_colour::wedge_gap.b,

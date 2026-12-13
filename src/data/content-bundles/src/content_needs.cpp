@@ -23,41 +23,22 @@ using oamod::TextPosition;
 constexpr std::size_t most_ids = 16;
 
 /// The base a manifest used to name, before supportedGames.
-constexpr std::string_view legacy_base_text = "ta-3.1c";
-
-/// Kingdoms, as a mod profile's requires.base names it.
-constexpr std::string_view kingdoms_profile_base = "tak-30bb";
-
-/// The base game that legacy name reads as.
-constexpr std::string_view totala_id = "totala";
-
-/// Kingdoms, the other title.
-constexpr std::string_view kingdoms_id = "kingdoms";
-
-/// Which title a base game belongs to. The demo belongs with its full game.
-enum class Title : uint8_t { none, annihilation, kingdoms };
-
-/// The title of a base-game id. A demo shares its full game's title.
-///
-/// @param id a bundle id
-/// @return the title, or none when the id is not one of these base games
-Title title_of(std::string_view id) noexcept {
-    if (id == totala_id || id == "totala-demo")
-        return Title::annihilation;
-    if (id == kingdoms_id || id == "kingdoms-demo")
-        return Title::kingdoms;
-    return Title::none;
-}
+constexpr std::string_view legacy_base_text = ::oa::platform::total_annihilation().profile_id;
 
 /// The bundle id a known requires.base reads as. Empty when it is not known.
 ///
+/// A profile id and the full game read as the full game. A demo reads as the
+/// demo. A base-game id the records do not know is itself when the table has it.
+///
 /// @param text the value
-/// @return totala, kingdoms, or the base-game id itself
+/// @return the bundle id, or empty
 std::string bundle_for_base_text(std::string_view text) {
-    if (text == legacy_base_text)
-        return std::string{totala_id};
-    if (text == kingdoms_profile_base)
-        return std::string{kingdoms_id};
+    const ::oa::platform::GameIdentity* game = ::oa::platform::find_game(text);
+    if (game != nullptr) {
+        if (!game->demo_bundle_id.empty() && text == game->demo_bundle_id)
+            return std::string{game->demo_bundle_id};
+        return std::string{game->id};
+    }
     const bundles::Bundle* bundle = bundles::find_bundle(text);
     if (bundle != nullptr && bundle->kind == bundles::Kind::base_game)
         return std::string{bundle->id};
@@ -95,8 +76,8 @@ std::string english_list(const std::vector<std::string>& ids) {
 /// @param games supported games
 /// @return true when one of them shares its title
 bool shares_title(std::string_view base, const std::vector<std::string>& games) noexcept {
-    const Title wanted = title_of(base);
-    if (wanted == Title::none)
+    const std::string_view wanted = title_of(base);
+    if (wanted.empty())
         return false;
     for (const std::string& id : games) {
         if (title_of(id) == wanted)
@@ -142,7 +123,7 @@ std::vector<std::string> every_base_game() {
 /// @return those ids
 std::vector<std::string> omitted_games(GamesWhenOmitted when_omitted, bool legacy_base) {
     if (legacy_base || when_omitted == GamesWhenOmitted::totala)
-        return {std::string{totala_id}};
+        return {std::string{::oa::platform::total_annihilation().id}};
     return every_base_game();
 }
 
@@ -376,12 +357,12 @@ bool known_requires_base(std::string_view text) noexcept {
 
 std::string
 package_game_refusal(std::span<const std::string> supported_games, std::string_view playing_id) {
-    const Title playing = title_of(playing_id);
-    if (playing == Title::none)
+    const std::string_view playing = title_of(playing_id);
+    if (playing.empty())
         return {};
     std::vector<std::string> games;
     if (supported_games.empty())
-        games.emplace_back(totala_id);
+        games.emplace_back(::oa::platform::total_annihilation().id);
     else
         games.assign(supported_games.begin(), supported_games.end());
     if (shares_title(playing_id, games))

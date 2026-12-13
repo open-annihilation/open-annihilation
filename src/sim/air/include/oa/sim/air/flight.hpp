@@ -43,6 +43,8 @@ void air_flight_step(
 
 /// Rotates an integer X/Z pair by a 16-bit angle, rounding to nearest.
 ///
+/// The rotation is oa::base::game_math::rotate_xz.
+///
 /// @param angle 16-bit angle, 65536 per turn
 /// @param[in,out] x X to rotate
 /// @param[in,out] z Z to rotate

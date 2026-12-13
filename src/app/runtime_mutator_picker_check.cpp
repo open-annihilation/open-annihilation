@@ -30,7 +30,7 @@
 #include "oa/app/content/service.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/mutator_library/library.hpp"
 #include "oa/data/mutators/verdicts.hpp"

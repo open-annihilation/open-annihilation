@@ -308,6 +308,19 @@ void test_card_manifest() {
                     "the next and are not pinned\n" +
                     processor.substr(ticks)
     );
+    // Picture lines sit after the card's line. Every other line stays.
+    run.pictures.push_back({0, 19, "Legacy 3D"});
+    run.pictures.push_back({20, 39, "classic"});
+    const std::string named = run_manifest_text(run, {}, digest);
+    const auto picture_at = named.find("picture ");
+    CHECK(picture_at == card.find("ticks "));
+    CHECK(named.substr(0, picture_at) == card.substr(0, picture_at));
+    CHECK(
+        named.substr(picture_at) == std::string(
+                                        "picture 0-19 Legacy 3D\n"
+                                        "picture 20-39 classic\n"
+                                    ) + card.substr(picture_at)
+    );
 }
 
 void test_environment() {

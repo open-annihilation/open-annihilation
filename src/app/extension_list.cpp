@@ -25,9 +25,21 @@
 namespace oa::app {
 
 // One extension of the list.
+//
+// `filled` is what init wrote. `table` is what the combined hooks read, and
+// is zero while the extension is inactive, so a game that is shut down drops
+// out of the combination. When release is null, `filled` is kept and copied
+// back on the next activate without calling init again.
 struct ListedExtension {
     const char* name{}; // RegisteredExtension::name
-    Extension table{};  // what its init filled
+    ExtensionGame game{ExtensionGame::totala};
+    void (*init)(Extension* table){};
+    void (*init_shell)(ShellExtension* table){};
+    void (*release)(void* context){};
+    Extension filled{};
+    Extension table{};
+    bool inited{false};
+    bool active{false};
 };
 
 // The owners of a host's entries: for each pointer-sized entry, the name of
@@ -310,7 +322,11 @@ std::size_t only_owner(const ExtensionListState& state, Hook Extension::* hook, 
 
 /// Fills the combined table's hooks by the rules extension.hpp gives.
 ///
-/// @param[in,out] state the list state, its extensions filled
+/// An inactive extension's table is zero, so it adds no hook. The caller
+/// zeros `state.combined` first: a hook no active extension fills must not
+/// keep the function a previous combination installed.
+///
+/// @param[in,out] state the list state, its active extensions filled
 void combine_hooks(ExtensionListState& state) {
     state.combined.context = &state;
     combine(
@@ -667,23 +683,148 @@ void combine_hooks(ExtensionListState& state) {
     );
 }
 
+/// Zeros the combined table and the answers it keeps, then combines again.
+///
+/// The owner arrays are written when a combined host hook runs, not while
+/// combining, so a later run must not see the previous run's owners.
+///
+/// @param[in,out] state the list state
+void rebuild(ExtensionListState& state) {
+    state.combined = {};
+    state.switch_handlers.clear();
+    state.switch_handler = {};
+    for (auto& text : state.texts)
+        text.clear();
+    state.entry_game_name.clear();
+    state.entry_nickname.clear();
+    state.message_hook_owners = {};
+    state.console_host_owners = {};
+    state.team_panel_host_owners = {};
+    combine_hooks(state);
+}
+
+/// Fills `listed` if it has not been filled, and makes its table live.
+///
+/// An extension that is already active is left as it is. One whose release
+/// function ran is filled again. One whose release is null keeps the table
+/// init wrote and has it copied back.
+///
+/// Throws std::runtime_error when it registers no init for its table.
+///
+/// @param[in,out] listed the extension
+void turn_on(ListedExtension& listed) {
+    if (listed.active)
+        return;
+    if (!listed.inited) {
+        if (listed.game == ExtensionGame::shell) {
+            if (listed.init_shell == nullptr)
+                throw std::runtime_error(
+                    std::string("the extension ") + listed.name + " registers no shell init"
+                );
+            ShellExtension shell{};
+            listed.init_shell(&shell);
+            listed.filled = {};
+            apply_shell_hooks(shell, listed.filled);
+        } else {
+            if (listed.init == nullptr)
+                throw std::runtime_error(
+                    std::string("the extension ") + listed.name + " registers no init"
+                );
+            listed.filled = {};
+            listed.init(&listed.filled);
+        }
+        listed.inited = true;
+    }
+    listed.table = listed.filled;
+    listed.active = true;
+}
+
+/// Makes `listed` inactive. Calls its release function when it names one.
+///
+/// Reverse list order is the caller's. A null release keeps `filled`, so the
+/// next turn_on restores it without calling init. A release function clears
+/// `filled`, so the next turn_on calls init again.
+///
+/// @param[in,out] listed the extension
+void turn_off(ListedExtension& listed) {
+    if (!listed.active)
+        return;
+    if (listed.release != nullptr) {
+        if (listed.table.context != nullptr)
+            listed.release(listed.table.context);
+        listed.filled = {};
+        listed.inited = false;
+    }
+    listed.table = {};
+    listed.active = false;
+}
+
 } // namespace
 
-ExtensionList::ExtensionList(std::span<const RegisteredExtension> extensions)
+ExtensionList::ExtensionList(std::span<const RegisteredExtension> extensions, ExtensionGame active)
     : state_(std::make_unique<ExtensionListState>()) {
     state_->extensions.reserve(extensions.size());
     for (const auto& extension : extensions) {
-        ListedExtension listed{extension.name, {}};
-        extension.init(&listed.table);
+        ListedExtension listed;
+        listed.name = extension.name;
+        listed.game = extension.game;
+        listed.init = extension.init;
+        listed.init_shell = extension.init_shell;
+        listed.release = extension.release;
         state_->extensions.push_back(listed);
     }
-    combine_hooks(*state_);
+    for (auto& listed : state_->extensions) {
+        if (listed.game == ExtensionGame::shell || listed.game == active)
+            turn_on(listed);
+    }
+    rebuild(*state_);
 }
 
 ExtensionList::~ExtensionList() = default;
 
 const Extension& ExtensionList::combined() const noexcept {
     return state_->combined;
+}
+
+void ExtensionList::activate(ExtensionGame game) {
+    if (game == ExtensionGame::shell)
+        return;
+    for (auto& listed : state_->extensions) {
+        if (listed.game == game)
+            turn_on(listed);
+    }
+    rebuild(*state_);
+}
+
+void ExtensionList::deactivate(ExtensionGame game) {
+    if (game == ExtensionGame::shell)
+        return;
+    for (auto extension = state_->extensions.rbegin(); extension != state_->extensions.rend();
+         ++extension) {
+        if (extension->game == game)
+            turn_off(*extension);
+    }
+    rebuild(*state_);
+}
+
+bool ExtensionList::active(ExtensionGame game) const noexcept {
+    if (game == ExtensionGame::shell)
+        return true;
+    for (const auto& listed : state_->extensions) {
+        if (listed.game == game && listed.active)
+            return true;
+    }
+    return false;
+}
+
+void* ExtensionList::context_of(const char* name) const noexcept {
+    if (name == nullptr)
+        return nullptr;
+    for (const auto& listed : state_->extensions) {
+        if (listed.name != nullptr && std::strcmp(listed.name, name) == 0)
+            return listed.active ? listed.table.context : nullptr;
+    }
+    return nullptr;
 }
 
 } // namespace oa::app

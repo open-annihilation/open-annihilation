@@ -8,7 +8,7 @@
 
 #include "oa/app/mod_profile_loader.hpp"
 #include "oa/app/package_install/oamod.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/data/content_bundles/content_needs.hpp"
 

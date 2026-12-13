@@ -1,14 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms movies while they play. The library is registered. The behaviour is not in it yet.
+// Kingdoms movies on the menus, at the end of a campaign, and on the load screen.
 #pragma once
 
-namespace oa::kingdoms::media::video {
-
-/// Reports that this library is linked into the program.
-///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
-
-} // namespace oa::kingdoms::media::video
+#include "oa/kingdoms/media/video/player.hpp"

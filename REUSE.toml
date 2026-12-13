@@ -112,6 +112,18 @@ path = "src/app/automation/tests/vectors/**.bin"
 SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"
 SPDX-License-Identifier = "GPL-3.0-only"
 
+# The example graphics pack's pictures and model. They are original bytes
+# and have no comment syntax of their own.
+[[annotations]]
+path = "src/formats/graphics-pack/examples/example-units/textures/**.rgba"
+SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = "src/formats/graphics-pack/examples/example-units/objects3d/armcom"
+SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"
+SPDX-License-Identifier = "GPL-3.0-only"
+
 # The changes the build makes to the pinned SDL release (tools/sdl-patches).
 # Each patch holds lines of the SDL file it changes, whose authors that file
 # names, and the change, which the project's authors offer to SDL under

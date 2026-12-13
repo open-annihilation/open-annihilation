@@ -1214,15 +1214,8 @@ copy_name_absent(std::span<const std::string_view> absent, std::string_view copy
 /// @param bundle a row of the content table
 /// @return true when the installer is a source of this bundle
 [[nodiscard]] bool commander_pack_bundle(const bundles::Bundle& bundle) noexcept {
-    if (bundle.id == "totala" || bundle.id == "totala-demo")
-        return true;
-    if (bundle.kind != bundles::Kind::expansion || bundle.extends.empty())
-        return false;
-    for (const std::string_view game : bundle.extends) {
-        if (game != "totala")
-            return false;
-    }
-    return true;
+    // The published installers are Total Annihilation's Commander Pack, demo included.
+    return bundles::bundle_of_game(bundle, oa::platform::total_annihilation().id, true);
 }
 
 } // namespace

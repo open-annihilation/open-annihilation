@@ -2077,6 +2077,34 @@ void test_releases_member() {
     );
 }
 
+void test_oagfx() {
+    OA_CHECK(std::string(catalogue::kind_name(catalogue::Kind::oagfx)) == "oagfx");
+    OA_CHECK(std::string(catalogue::package_extension(catalogue::Kind::oagfx)) == "oagfx");
+    OA_CHECK(catalogue::valid_package_key(catalogue::Kind::oagfx, "example-units"));
+    OA_CHECK(!catalogue::valid_package_key(catalogue::Kind::oagfx, "Example"));
+
+    skips_one(bare("oagfx", "example-units"), "version");
+    skips_one(bare("oagfx", "example-units", "\"version\":\"v1\""), "mutator version");
+    const std::string hash(64, 'a');
+    skips_one(
+        bare("oagfx", "example-units", "\"version\":\"1.0\",\"sim_hash\":\"" + hash + "\""),
+        "not part of what network play compares"
+    );
+    skips_one(
+        bare("oagfx", "example-units", "\"version\":\"1.0\",\"hacks\":{\"sim\":0,\"view\":0}"),
+        "not part of what network play compares"
+    );
+
+    const auto out = read_ok(catalogue_of(bare("oagfx", "example-units", "\"version\":\"1.0\"")));
+    OA_CHECK(out.problems.empty());
+    OA_CHECK(out.packages.size() == 1);
+    if (!out.packages.empty()) {
+        OA_CHECK(out.packages[0].kind == catalogue::Kind::oagfx);
+        OA_CHECK(out.packages[0].id == "example-units");
+        OA_CHECK(out.packages[0].version == "1.0");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -2094,5 +2122,6 @@ int main() {
     test_mutator();
     test_brain();
     test_oakeys();
+    test_oagfx();
     return oa::test::check_exit_status();
 }

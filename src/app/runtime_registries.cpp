@@ -16,7 +16,7 @@
 #include "oa/app/content/service.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/package_install/inbox.hpp"
-#include "oa/app/platform_hooks.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/data/catalogue/catalogue.hpp"
 #include "oa/base/signing/ed25519.hpp"
@@ -224,7 +224,8 @@ std::string downloads_text(const registry::Descriptor& descriptor) {
 /// Returns a kind of package as the window names it.
 ///
 /// @param kind the kind
-/// @return "mods", "maps", "languages", "expansions", "mutators", "brains" or "key layouts"
+/// @return "mods", "maps", "languages", "expansions", "mutators", "brains", "key layouts" or
+///         "graphics packs"
 std::string kind_text(oa::data::catalogue::Kind kind) {
     switch (kind) {
     case oa::data::catalogue::Kind::oamod:
@@ -241,6 +242,8 @@ std::string kind_text(oa::data::catalogue::Kind kind) {
         return "brains";
     case oa::data::catalogue::Kind::oakeys:
         return "key layouts";
+    case oa::data::catalogue::Kind::oagfx:
+        return "graphics packs";
     }
     return "packages";
 }

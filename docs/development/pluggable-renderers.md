@@ -50,7 +50,7 @@ in that one place. Legacy 3D and Full 3D claim depth and heat distortion.
 Neither claims programmable materials.
 
 The app owns renderer selection, input and fallback
-([renderer_registry.hpp](../../src/app/include/oa/app/renderer_registry.hpp),
+([renderer_registry.hpp](../../src/app/shell/include/oa/app/shell/renderer_registry.hpp),
 [renderer_hooks.hpp](../../src/app/renderer_hooks.hpp)). Those hooks say
 which renderer is up. The seam says how a frame is drawn once it is.
 Renderer implementations read canonical state and shared decoded assets;
@@ -100,7 +100,7 @@ falls back to.
 | Full 3D | Full | the turned view placed on the card | Legacy 3D |
 
 Selection is pure
-([renderer_registry.hpp](../../src/app/include/oa/app/renderer_registry.hpp)):
+([renderer_registry.hpp](../../src/app/shell/include/oa/app/shell/renderer_registry.hpp)):
 the run asks for a renderer (`Runtime::asked_renderer`: a renderer flag,
 else the setting); the tier decision (`render_policy::decide_render_tier`,
 for the level the asked renderer presents with) says whether the card can
@@ -125,7 +125,7 @@ those capabilities; `live_renderer_active` asks the active renderer for a
 turned view.
 
 Every step down is a renderer record told once on the main menu
-([renderer_records.hpp](../../src/app/include/oa/app/renderer_records.hpp)):
+([renderer_records.hpp](../../src/app/shell/include/oa/app/shell/renderer_records.hpp)):
 accelerated-unusable (now Software), full-unusable (now Hardware 2D) and
 full-3d-unusable (now Legacy 3D). Full 3D checks itself once per 3D device,
 adapter and engine build

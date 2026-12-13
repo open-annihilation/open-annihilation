@@ -33,7 +33,10 @@ void equals(kit::Colour token, uint8_t red, uint8_t green, uint8_t blue, uint8_t
     OA_CHECK(token == (kit::Colour{red, green, blue, opacity}));
 }
 
-/// Checks every token against Kit 2's value, written out in the test.
+void aliases_follow_their_targets();
+
+/// Checks every token of the Total Annihilation set, the set that is active
+/// when the test starts, against the value written out here.
 void every_token_keeps_its_value() {
     // The surface ramp, s0 to s4, and the rules and edges.
     equals(kit::colour::band, 0x12, 0x14, 0x10);
@@ -152,6 +155,8 @@ void every_token_keeps_its_value() {
     OA_CHECK(kit::ingame_backdrop_opacity == 128);
     OA_CHECK(kit::locked_fade == 115);
     OA_CHECK(kit::selected_tint == 15);
+
+    aliases_follow_their_targets();
 
     constexpr kit::Colour with_opacity{1, 2, 3, 4};
     OA_CHECK(kit::rgb(with_opacity) == (std::array<uint8_t, 3>{1, 2, 3}));
@@ -420,10 +425,248 @@ void the_classes_differ_only_in_their_steps() {
     }
 }
 
+/// Aliases name the target's slot, tints are mixed as they are read, and the
+/// plate, the bone and black and white stay put, whichever set is active.
+void aliases_follow_their_targets() {
+    OA_CHECK(kit::colour::edge_light == kit::colour::strong_edge);
+    OA_CHECK(kit::colour::hint == kit::colour::text_tertiary);
+    OA_CHECK(kit::colour::quiet == kit::colour::text_tertiary);
+    OA_CHECK(kit::colour::list_text == kit::colour::text_secondary);
+    OA_CHECK(kit::colour::focus == kit::colour::accent_light);
+    OA_CHECK(kit::colour::well == kit::colour::band);
+    OA_CHECK(kit::colour::off_selected == kit::colour::list_selected);
+    OA_CHECK(kit::colour::button_text == kit::colour::text_secondary);
+    OA_CHECK(kit::colour::raised_held == kit::colour::hover);
+    OA_CHECK(kit::colour::raised_border == kit::colour::control_hover);
+    OA_CHECK(kit::colour::chip_border == kit::colour::control_hover);
+    OA_CHECK(kit::colour::online == kit::colour::information);
+    OA_CHECK(kit::colour::category_orders == kit::colour::accent);
+    OA_CHECK(kit::colour::category_pointer == kit::colour::category_selection);
+    OA_CHECK(kit::colour::category_building == kit::colour::lock);
+    OA_CHECK(kit::colour::category_window == kit::colour::category_game);
+    OA_CHECK(
+        kit::colour::ok_tint == kit::mixed(kit::colour::accent, kit::colour::panel, kit::badge_tint)
+    );
+    OA_CHECK(
+        kit::colour::caution_tint ==
+        kit::mixed(kit::colour::lock, kit::colour::panel, kit::badge_tint)
+    );
+    OA_CHECK(
+        kit::colour::danger_tint ==
+        kit::mixed(kit::colour::danger, kit::colour::panel, kit::badge_tint)
+    );
+    OA_CHECK(
+        kit::colour::information_tint ==
+        kit::mixed(kit::colour::information, kit::colour::panel, kit::badge_tint)
+    );
+    OA_CHECK(
+        kit::colour::brand_tint ==
+        kit::mixed(kit::colour::brand, kit::colour::panel, kit::badge_tint)
+    );
+    OA_CHECK(
+        kit::colour::field_ring ==
+        kit::mixed(kit::colour::accent, kit::colour::panel, kit::field_ring_tint)
+    );
+    OA_CHECK(kit::screen_colour::background == kit::colour::panel);
+    OA_CHECK(kit::screen_colour::panel == kit::colour::hover);
+    OA_CHECK(kit::screen_colour::line == kit::colour::control_border);
+    OA_CHECK(kit::screen_colour::text == kit::colour::text);
+    OA_CHECK(kit::screen_colour::dim == kit::colour::text_tertiary);
+    OA_CHECK(kit::screen_colour::green == kit::colour::accent);
+    OA_CHECK(kit::screen_colour::amber == kit::colour::lock);
+    OA_CHECK(kit::screen_colour::red == kit::colour::danger);
+    OA_CHECK(kit::screen_colour::ink == kit::colour::on_accent);
+    OA_CHECK(kit::screen_colour::button_text == kit::colour::button_text);
+    equals(kit::colour::oa_plate, 0x3c, 0x40, 0x38);
+    equals(kit::colour::bone_outline, 0x0c, 0x0a, 0x08);
+    equals(kit::colour::bone_fill, 0xf4, 0xef, 0xe0);
+    equals(kit::colour::black, 0x00, 0x00, 0x00);
+    equals(kit::colour::white, 0xff, 0xff, 0xff);
+    OA_CHECK(kit::hud_colour::greyed_opacity == 0.4F);
+}
+
+/// The Kingdoms set: light parchment and letter bronze, with its own bytes.
+void kingdoms_keeps_its_values() {
+    const kit::ToneSetGuard guard{kit::ToneSet::kingdoms};
+    OA_CHECK(kit::active_tone_set() == kit::ToneSet::kingdoms);
+    equals(kit::colour::band, 0xcd, 0xa3, 0x54);
+    equals(kit::colour::list, 0xd3, 0xa5, 0x54);
+    equals(kit::colour::panel, 0xe6, 0xba, 0x6f);
+    equals(kit::colour::hover, 0xe8, 0xc4, 0x78);
+    equals(kit::colour::list_selected, 0xf7, 0xee, 0xaa);
+    equals(kit::colour::rule, 0x6e, 0x69, 0x61);
+    equals(kit::colour::strong_edge, 0x32, 0x2f, 0x2a);
+    equals(kit::colour::edge_dark, 0x12, 0x12, 0x0e);
+    equals(kit::colour::text, 0x25, 0x1f, 0x18);
+    equals(kit::colour::text_secondary, 0x3e, 0x30, 0x1b);
+    equals(kit::colour::text_tertiary, 0x59, 0x34, 0x11);
+    equals(kit::colour::accent, 0x59, 0x34, 0x11);
+    equals(kit::colour::accent_light, 0x5c, 0x37, 0x13);
+    equals(kit::colour::accent_held, 0x21, 0x18, 0x07);
+    equals(kit::colour::on_accent, 0xf9, 0xf7, 0xdf);
+    equals(kit::colour::filled, 0xf9, 0xf7, 0xdf);
+    equals(kit::colour::filled_light, 0xff, 0xfb, 0xf0);
+    equals(kit::colour::filled_held, 0xf7, 0xee, 0xaa);
+    equals(kit::colour::control_border, 0x3a, 0x37, 0x32);
+    equals(kit::colour::control_hover, 0x4d, 0x4a, 0x44);
+    equals(kit::colour::switch_idle, 0x55, 0x51, 0x46);
+    equals(kit::colour::raised, 0xf9, 0xf7, 0xdf);
+    equals(kit::colour::raised_hover, 0xff, 0xfb, 0xf0);
+    equals(kit::colour::raised_border_hover, 0x25, 0x1f, 0x18);
+    equals(kit::colour::chip_face, 0xd3, 0xa5, 0x54);
+    equals(kit::colour::lock, 0x63, 0x0f, 0x00);
+    equals(kit::colour::backdrop, 0x12, 0x12, 0x0e);
+    equals(kit::colour::danger, 0x7b, 0x13, 0x00);
+    equals(kit::colour::information, 0x07, 0x27, 0x6f);
+    equals(kit::colour::brand_light, 0x59, 0x34, 0x11);
+    equals(kit::colour::brand, 0x6e, 0x49, 0x1f);
+    equals(kit::colour::brand_shade, 0x3e, 0x30, 0x1b);
+    equals(kit::colour::category_selection, 0x07, 0x5a, 0x83);
+    equals(kit::colour::category_groups, 0x69, 0x45, 0x84);
+    equals(kit::colour::category_camera, 0x00, 0x60, 0x4d);
+    equals(kit::colour::category_game, 0x51, 0x57, 0x48);
+    equals(kit::colour::category_chat, 0x87, 0x3a, 0x5b);
+    equals(kit::colour::category_hacks, 0x89, 0x41, 0x05);
+    equals(kit::colour::category_mod, 0x09, 0x5c, 0x71);
+    equals(kit::colour::category_developer, 0x50, 0x57, 0x47);
+    equals(kit::hud_colour::panel, 0x54, 0x4c, 0x36, 217);
+    equals(kit::hud_colour::sheet, 0x32, 0x2f, 0x2a, 248);
+    equals(kit::hud_colour::cell, 0x5e, 0x5b, 0x47, 230);
+    equals(kit::hud_colour::pressed, 0x63, 0x5f, 0x51, 240);
+    equals(kit::hud_colour::edge, 0xf9, 0xf7, 0xdf, 34);
+    equals(kit::hud_colour::lit, 0x59, 0x34, 0x11);
+    equals(kit::hud_colour::lit_pressed, 0x5c, 0x37, 0x13);
+    equals(kit::hud_colour::ink, 0xf9, 0xf7, 0xdf);
+    equals(kit::hud_colour::label, 0xf9, 0xf7, 0xdf);
+    equals(kit::hud_colour::quiet, 0xf7, 0xee, 0xaa);
+    equals(kit::hud_colour::danger, 0xc3, 0x13, 0x07);
+    equals(kit::hud_colour::danger_panel, 0x4f, 0x0f, 0x00, 235);
+    equals(kit::hud_colour::danger_label, 0xff, 0xe3, 0x9f);
+    equals(kit::hud_colour::wedge_gap, 0x12, 0x12, 0x0e);
+    equals(kit::colour::ok_tint, 0xcf, 0xa5, 0x60);
+    equals(kit::colour::caution_tint, 0xd1, 0x9f, 0x5d);
+    equals(kit::colour::danger_tint, 0xd5, 0x9f, 0x5d);
+    equals(kit::colour::information_tint, 0xc2, 0xa2, 0x6f);
+    equals(kit::colour::brand_tint, 0xd3, 0xa8, 0x62);
+    equals(kit::colour::field_ring, 0xc3, 0x99, 0x58);
+    aliases_follow_their_targets();
+}
+
+/// The neutral set: grey, for a screen shown before a game is chosen.
+void neutral_keeps_its_values() {
+    const kit::ToneSetGuard guard{kit::ToneSet::neutral};
+    OA_CHECK(kit::active_tone_set() == kit::ToneSet::neutral);
+    equals(kit::colour::band, 0x4c, 0x4c, 0x4c);
+    equals(kit::colour::list, 0x52, 0x52, 0x52);
+    equals(kit::colour::panel, 0x59, 0x59, 0x59);
+    equals(kit::colour::hover, 0x5d, 0x5d, 0x5d);
+    equals(kit::colour::list_selected, 0x61, 0x61, 0x61);
+    equals(kit::colour::rule, 0xab, 0xab, 0xab);
+    equals(kit::colour::strong_edge, 0xaa, 0xaa, 0xaa);
+    equals(kit::colour::edge_dark, 0x0e, 0x0e, 0x0e);
+    equals(kit::colour::text, 0xee, 0xee, 0xee);
+    equals(kit::colour::text_secondary, 0xe4, 0xe4, 0xe4);
+    equals(kit::colour::text_tertiary, 0xd0, 0xd0, 0xd0);
+    equals(kit::colour::accent, 0xe7, 0xe4, 0xc3);
+    equals(kit::colour::accent_light, 0xf8, 0xf5, 0xd4);
+    equals(kit::colour::accent_held, 0xd0, 0xcd, 0xae);
+    equals(kit::colour::on_accent, 0x19, 0x19, 0x19);
+    equals(kit::colour::filled, 0x6a, 0x6a, 0x6a);
+    equals(kit::colour::filled_light, 0x6c, 0x6c, 0x6c);
+    equals(kit::colour::filled_held, 0x68, 0x68, 0x68);
+    equals(kit::colour::control_border, 0xab, 0xab, 0xab);
+    equals(kit::colour::control_hover, 0xb9, 0xb9, 0xb9);
+    equals(kit::colour::switch_idle, 0xb9, 0xb9, 0xb9);
+    equals(kit::colour::raised, 0x64, 0x64, 0x64);
+    equals(kit::colour::raised_hover, 0x66, 0x66, 0x66);
+    equals(kit::colour::raised_border_hover, 0xba, 0xba, 0xba);
+    equals(kit::colour::chip_face, 0x52, 0x52, 0x52);
+    equals(kit::colour::lock, 0xff, 0xfa, 0xd7);
+    equals(kit::colour::backdrop, 0x0c, 0x0c, 0x0c);
+    equals(kit::colour::danger, 0xff, 0xf9, 0xe9);
+    equals(kit::colour::information, 0xef, 0xfb, 0xff);
+    equals(kit::colour::brand_light, 0xf6, 0xe3, 0xcc);
+    equals(kit::colour::brand, 0xba, 0xa8, 0x8d);
+    equals(kit::colour::brand_shade, 0x6e, 0x5d, 0x48);
+    equals(kit::colour::category_selection, 0x7a, 0xb4, 0xe2);
+    equals(kit::colour::category_groups, 0xc7, 0x9e, 0xe3);
+    equals(kit::colour::category_camera, 0x5d, 0xbe, 0xa7);
+    equals(kit::colour::category_game, 0xaa, 0xaf, 0x9f);
+    equals(kit::colour::category_chat, 0xea, 0x94, 0xb5);
+    equals(kit::colour::category_hacks, 0xf1, 0x98, 0x5d);
+    equals(kit::colour::category_mod, 0x75, 0xb6, 0xce);
+    equals(kit::colour::category_developer, 0xa9, 0xb0, 0x9f);
+    equals(kit::hud_colour::panel, 0x34, 0x34, 0x34, 217);
+    equals(kit::hud_colour::sheet, 0x22, 0x22, 0x22, 248);
+    equals(kit::hud_colour::cell, 0x40, 0x40, 0x40, 230);
+    equals(kit::hud_colour::pressed, 0x4f, 0x4f, 0x4f, 240);
+    equals(kit::hud_colour::edge, 0xee, 0xee, 0xee, 34);
+    equals(kit::hud_colour::lit, 0xe7, 0xe4, 0xc3);
+    equals(kit::hud_colour::lit_pressed, 0xf8, 0xf5, 0xd4);
+    equals(kit::hud_colour::ink, 0x19, 0x19, 0x19);
+    equals(kit::hud_colour::label, 0xee, 0xee, 0xee);
+    equals(kit::hud_colour::quiet, 0xd0, 0xd0, 0xd0);
+    equals(kit::hud_colour::danger, 0xa7, 0x48, 0x36);
+    equals(kit::hud_colour::danger_panel, 0x34, 0x19, 0x14, 235);
+    equals(kit::hud_colour::danger_label, 0xee, 0xee, 0xee);
+    equals(kit::hud_colour::wedge_gap, 0x0e, 0x0e, 0x0e);
+    equals(kit::colour::ok_tint, 0x70, 0x6f, 0x6a);
+    equals(kit::colour::caution_tint, 0x74, 0x73, 0x6d);
+    equals(kit::colour::danger_tint, 0x74, 0x73, 0x70);
+    equals(kit::colour::information_tint, 0x71, 0x73, 0x74);
+    equals(kit::colour::brand_tint, 0x69, 0x66, 0x61);
+    equals(kit::colour::field_ring, 0x7d, 0x7c, 0x74);
+    aliases_follow_their_targets();
+    const std::array<kit::Colour, 10> screen{
+        kit::screen_colour::background,
+        kit::screen_colour::panel,
+        kit::screen_colour::line,
+        kit::screen_colour::text,
+        kit::screen_colour::dim,
+        kit::screen_colour::green,
+        kit::screen_colour::amber,
+        kit::screen_colour::red,
+        kit::screen_colour::ink,
+        kit::screen_colour::button_text,
+    };
+    for (std::size_t one = 0; one < screen.size(); ++one)
+        for (std::size_t other = one + 1; other < screen.size(); ++other)
+            OA_CHECK(screen[one] != screen[other]);
+}
+
+/// Choosing a set changes the colours a token reads, and leaving the guard
+/// restores the set that was active, including a guard inside a guard.
+void the_choice_is_restored() {
+    OA_CHECK(kit::active_tone_set() == kit::ToneSet::total_annihilation);
+    OA_CHECK(kit::colour::accent == (kit::Colour{0x9c, 0xcc, 0x3c}));
+    OA_CHECK(kit::colour::accent.r == 0x9c);
+    {
+        const kit::ToneSetGuard outer{kit::ToneSet::neutral};
+        OA_CHECK(kit::colour::accent == (kit::Colour{0xe7, 0xe4, 0xc3}));
+        {
+            const kit::ToneSetGuard inner{kit::ToneSet::kingdoms};
+            OA_CHECK(kit::active_tone_set() == kit::ToneSet::kingdoms);
+            OA_CHECK(kit::colour::accent == (kit::Colour{0x59, 0x34, 0x11}));
+            OA_CHECK(kit::colour::accent.r == 0x59);
+        }
+        OA_CHECK(kit::active_tone_set() == kit::ToneSet::neutral);
+        OA_CHECK(kit::colour::accent == (kit::Colour{0xe7, 0xe4, 0xc3}));
+    }
+    OA_CHECK(kit::active_tone_set() == kit::ToneSet::total_annihilation);
+    OA_CHECK(kit::colour::accent == (kit::Colour{0x9c, 0xcc, 0x3c}));
+    kit::set_active_tone_set(kit::ToneSet::kingdoms);
+    OA_CHECK(kit::colour::panel == (kit::Colour{0xe6, 0xba, 0x6f}));
+    kit::set_active_tone_set(kit::ToneSet::total_annihilation);
+    OA_CHECK(kit::colour::panel == (kit::Colour{0x1d, 0x21, 0x19}));
+}
+
 } // namespace
 
 int main() {
     every_token_keeps_its_value();
+    kingdoms_keeps_its_values();
+    neutral_keeps_its_values();
+    the_choice_is_restored();
     shared_sizes();
     each_class_has_its_steps();
     each_class_has_the_tables_sizes();

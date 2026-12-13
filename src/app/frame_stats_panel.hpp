@@ -10,7 +10,7 @@
 // keep their places from frame to frame.
 #pragma once
 
-#include "oa/app/frame_pacing.hpp"
+#include "oa/app/shell/frame_pacing.hpp"
 #include "oa/ui/display_layout.hpp"
 
 #include <array>

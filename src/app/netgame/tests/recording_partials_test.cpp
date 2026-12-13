@@ -10,7 +10,7 @@
 
 #include "recording_partials.hpp"
 
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/core/player_setup.h"
 #include "oa/formats/oademo/oademo.hpp"
 #include "oa/formats/tad.hpp"

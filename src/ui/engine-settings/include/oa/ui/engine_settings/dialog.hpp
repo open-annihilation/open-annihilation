@@ -52,9 +52,14 @@ inline constexpr int32_t menu_button_side = 48;
 /// The OA button's side in the in-game menu's column, in source pixels.
 inline constexpr int32_t ingame_button_side = 24;
 
-/// The colour the screen under the dialog is darkened with.
-inline constexpr oa::ui::frontend_renderer::Rgb backdrop_color =
-    oa::ui::kit::rgb(oa::ui::kit::colour::backdrop);
+/// The colour the screen under the dialog is darkened with, in the tone set
+/// that is active when it is read.
+///
+/// @return red, green and blue
+[[nodiscard]] inline oa::ui::frontend_renderer::Rgb backdrop_color() noexcept {
+    return oa::ui::kit::rgb(oa::ui::kit::colour::backdrop);
+}
+
 /// How far the main menu is darkened under the dialog, in 256ths.
 inline constexpr uint32_t menu_backdrop_opacity = oa::ui::kit::menu_backdrop_opacity;
 /// How far the in-game menu's column is darkened beside the dialog, in 256ths.

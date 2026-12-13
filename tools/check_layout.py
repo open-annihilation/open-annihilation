@@ -39,9 +39,10 @@ defined (--targets, written by cmake/OaLayout.cmake), and fails on:
                not match the module's tree, a shared module that includes a
                header of a game module or links one of its libraries, or a
                module of one game that includes or links a module of the
-               other. A module under src/kingdoms is kingdoms, and a module
-               under src/totala is totala. A module outside those trees is
-               not kingdoms; totala stays valid there until the modules move.
+               other. A module under src/kingdoms or src/boneyards/kingdoms
+               is kingdoms, and a module under src/totala is totala. A module
+               outside those trees is not kingdoms; totala stays valid there
+               until the modules move.
                A row that names a module tags that module only: a module
                added under it later needs a row of its own. A row that names
                a directory which is not itself a module tags the modules
@@ -797,14 +798,25 @@ def tier_for(module, tiers, modules=None):
 def tier_place(module):
     """Return the tier this module's tree requires, or None when no tree requires one.
 
-    A module under src/kingdoms is kingdoms, and one under src/totala is
-    totala. A module outside both keeps the tier its row gives, except that
-    kingdoms names the Kingdoms tree only.
+    A module under src/kingdoms or src/boneyards/kingdoms is kingdoms, and one
+    under src/totala is totala. A module outside those trees keeps the tier
+    its row gives, except that kingdoms names those trees only.
     """
     parts = module.split("/") if module else []
+    if (len(parts) >= 3 and parts[0] == "src" and parts[1] == "boneyards"
+            and parts[2] == "kingdoms"):
+        return "kingdoms"
     if len(parts) >= 2 and parts[0] == "src" and parts[1] in ("kingdoms", "totala"):
         return parts[1]
     return None
+
+
+def tier_tree(module):
+    """Return the directory a module's tier must match, for a finding's text."""
+    if module == "src/boneyards/kingdoms" or module.startswith("src/boneyards/kingdoms/"):
+        return "src/boneyards/kingdoms"
+    place = tier_place(module)
+    return f"src/{place}" if place else None
 
 
 def module_identity(module):
@@ -1242,11 +1254,11 @@ class Checker:
         A row that names a module tags that module only, so a module added under a folder such as
         src/app or src/platform fails until it has a row of its own. A row that names a directory which
         is not itself a module tags the modules under it. The most specific row wins. A module under
-        src/kingdoms is kingdoms, and a module under src/totala is totala. A module outside both is not
-        kingdoms. A shared module's own sources (not its tests) may not include a header of a game
-        module, and its libraries may not link one. A module of one game may not include or link a
-        module of the other. An entry of tier_exceptions names a use the tree already has; an entry no
-        source or library still needs must be removed.
+        src/kingdoms or src/boneyards/kingdoms is kingdoms, and a module under src/totala is totala. A
+        module outside those trees is not kingdoms. A shared module's own sources (not its tests) may not
+        include a header of a game module, and its libraries may not link one. A module of one game may not
+        include or link a module of the other. An entry of tier_exceptions names a use the tree already has; an
+        entry no source or library still needs must be removed.
         """
         modules = self.source_modules()
         self.tier_modules = modules
@@ -1259,9 +1271,10 @@ class Checker:
             else:
                 place = tier_place(module)
                 if place is not None and tier != place:
-                    self.report("tier", row, f"tags {module} {tier}; a module under src/{place} is {place}")
+                    self.report("tier", row, f"tags {module} {tier}; a module under {tier_tree(module)} is {place}")
                 elif place is None and tier == "kingdoms":
-                    self.report("tier", row, f"tags {module} kingdoms; a module outside src/kingdoms is not kingdoms")
+                    self.report("tier", row, f"tags {module} kingdoms; a module outside src/kingdoms and "
+                                             "src/boneyards/kingdoms is not kingdoms")
         for row in sorted(self.tiers):
             if any(module == row or module.startswith(row + "/") for module in modules):
                 continue
@@ -1622,6 +1635,25 @@ SELF_TEST_FILES = {
         "add_library(oa-boneyards-open src/open.cpp)\n"
         "add_library(oa::boneyards::open ALIAS oa-boneyards-open)\n",
     "src/boneyards/open/src/open.cpp": '#include "oa/core/types.h"\n',
+    # A Kingdoms core header a module under src/boneyards/kingdoms may include,
+    # and a Total Annihilation record that same tree may not.
+    "src/kingdoms/core/game/CMakeLists.txt":
+        "add_library(oa-kingdoms-core-game src/game.cpp)\n"
+        "add_library(oa::kingdoms::core::game ALIAS oa-kingdoms-core-game)\n",
+    "src/kingdoms/core/game/include/oa/kingdoms/core/game.hpp": "#pragma once\n",
+    "src/kingdoms/core/game/src/game.cpp": '#include "oa/kingdoms/core/game.hpp"\n',
+    "src/boneyards/kingdoms/room/CMakeLists.txt":
+        "add_library(oa-boneyards-kingdoms-room src/room.cpp)\n"
+        "add_library(oa::boneyards::kingdoms_room ALIAS oa-boneyards-kingdoms-room)\n",
+    "src/boneyards/kingdoms/room/src/room.cpp": '#include "oa/kingdoms/core/game.hpp"\n',
+    "src/boneyards/kingdoms/borrow/CMakeLists.txt":
+        "add_library(oa-boneyards-kingdoms-borrow src/borrow.cpp)\n"
+        "add_library(oa::boneyards::kingdoms_borrow ALIAS oa-boneyards-kingdoms-borrow)\n",
+    "src/boneyards/kingdoms/borrow/src/borrow.cpp": '#include "oa/core/types.h"\n',
+    "src/boneyards/kingdoms/mislabeled/CMakeLists.txt":
+        "add_library(oa-boneyards-kingdoms-mislabeled src/x.cpp)\n"
+        "add_library(oa::boneyards::kingdoms_mislabeled ALIAS oa-boneyards-kingdoms-mislabeled)\n",
+    "src/boneyards/kingdoms/mislabeled/src/x.cpp": "\n",
     "tools/layout/tiers.txt":
         "src/core totala\n"
         "src/base/game-math shared\n"
@@ -1631,6 +1663,9 @@ SELF_TEST_FILES = {
         "src/ui/hud totala\n"
         "src/boneyards totala\n"
         "src/boneyards/open shared\n"
+        "src/boneyards/kingdoms kingdoms\n"
+        "src/boneyards/kingdoms/mislabeled totala\n"
+        "src/kingdoms/core/game kingdoms\n"
         "src/kingdoms/sim/x kingdoms\n"
         "src/kingdoms/sim/mislabeled totala\n"
         "src/totala/sim/mislabeled shared\n"
@@ -1695,7 +1730,10 @@ SELF_TEST_EXPECTED = [
     ("tier", "src/kingdoms/sim/x/src/x.cpp:1"),  # and includes its header
     ("tier", "src/kingdoms/sim/mislabeled"),  # a Kingdoms module tagged totala
     ("tier", "src/totala/sim/mislabeled"),  # a Total Annihilation module not tagged totala
-    ("tier", "src/base/mislabeled"),  # a module outside both trees tagged kingdoms
+    ("tier", "src/base/mislabeled"),  # a module outside both kingdoms trees tagged kingdoms
+    ("tier", "oa-boneyards-kingdoms-borrow"),  # a Kingdoms online module links a Total Annihilation module
+    ("tier", "src/boneyards/kingdoms/borrow/src/borrow.cpp:1"),  # and includes its record header
+    ("tier", "src/boneyards/kingdoms/mislabeled"),  # a module under src/boneyards/kingdoms tagged totala
 ]
 
 # Link entries, and the graphics libraries graphics_names must find in each.
@@ -1777,6 +1815,11 @@ def self_test_targets(root):
         target("oa-test-launch", "STATIC_LIBRARY", ".", "launch.cpp"),
         target("oa-kingdoms-sim-x", "STATIC_LIBRARY", "src/kingdoms/sim/x", "src/x.cpp", "include",
                "oa-core-types"),
+        target("oa-kingdoms-core-game", "STATIC_LIBRARY", "src/kingdoms/core/game", "src/game.cpp", "include"),
+        target("oa-boneyards-kingdoms-room", "STATIC_LIBRARY", "src/boneyards/kingdoms/room", "src/room.cpp",
+               links="oa-kingdoms-core-game"),
+        target("oa-boneyards-kingdoms-borrow", "STATIC_LIBRARY", "src/boneyards/kingdoms/borrow",
+               "src/borrow.cpp", links="oa-core-types"),
         target("oa-options", "INTERFACE_LIBRARY", "."),
         target("recorder", "STATIC_LIBRARY", "tests/extension", "b.cpp"),
         "ALIAS\toa::sim::unit\toa-sim-unit",
@@ -1811,6 +1854,17 @@ def self_test():
             for rule, where, message in findings:
                 if (rule, where) not in SELF_TEST_EXPECTED:
                     print(f"check_layout self-test: unexpected finding {where}: {rule}: {message}")
+            return 1
+        by_where = {(rule, where): message for rule, where, message in findings}
+        outside = by_where[("tier", "src/base/mislabeled")]
+        if "src/kingdoms and src/boneyards/kingdoms" not in outside:
+            print("check_layout self-test: a module outside both kingdoms trees was not described that way: "
+                  + outside)
+            return 1
+        labeled = by_where[("tier", "src/boneyards/kingdoms/mislabeled")]
+        if "under src/boneyards/kingdoms is kingdoms" not in labeled:
+            print("check_layout self-test: a module under src/boneyards/kingdoms was not required to be "
+                  "kingdoms: " + labeled)
             return 1
         allowed = {"layer_exceptions": [{"from": "oa-base-game-math", "to": "oa-sim-unit"}]}
         if any(rule in ("layer", "stale") for rule, _, _ in Checker(root, targets, allowed).run()):

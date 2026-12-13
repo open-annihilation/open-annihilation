@@ -410,16 +410,23 @@ void content_needs_are_read() {
     );
     OA_CHECK(extends.find("core-contingency") != std::string::npos);
     OA_CHECK(extends.find("extends none") != std::string::npos);
-    languages::PackManifest kingdoms_base;
+    const std::string kingdoms_only =
+        refused("oalang: 1\ntag: zh-Hans\nword: Chinese\nrequires: {base: kingdoms}\n");
+    OA_CHECK(kingdoms_only.find("this package is for") != std::string::npos);
+    OA_CHECK(kingdoms_only.find("Total Annihilation: Kingdoms") != std::string::npos);
+    OA_CHECK(kingdoms_only.find("Total Annihilation 3.1c") != std::string::npos);
+    languages::PackManifest both_titles;
     OA_CHECK(
         languages::read_manifest(
-            bytes_of("oalang: 1\ntag: zh-Hans\nword: Chinese\nrequires: {base: kingdoms}\n"),
-            kingdoms_base,
+            bytes_of(
+                "oalang: 1\ntag: zh-Hans\nword: Chinese\n"
+                "supportedGames: [\"totala\", \"kingdoms\"]\n"
+            ),
+            both_titles,
             &error
         )
     );
-    OA_CHECK(kingdoms_base.requires_base == "kingdoms");
-    OA_CHECK(kingdoms_base.supported_games == std::vector<std::string>{"kingdoms"});
+    OA_CHECK(both_titles.supported_games == std::vector<std::string>({"totala", "kingdoms"}));
     OA_CHECK(
         refused("oalang: 1\ntag: zh-Hans\nword: Chinese\nrequires: {base: no-such}\n")
             .find("base game") != std::string::npos

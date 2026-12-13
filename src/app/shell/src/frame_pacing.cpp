@@ -19,11 +19,6 @@ using oa::base::game_loop::normal_game_speed;
 
 namespace {
 
-// The battlefield camera scrolls at 30 clock units a second, and one unit
-// moves it at most 0x80 pixels. Repeated here so frame pacing does not
-// include the HUD header, which names a record this library does not.
-constexpr uint32_t kScrollClockHz = 30;
-constexpr int32_t kMaxScrollStep = 0x80;
 /// Milliseconds in a second, the divisor scaled_clock takes the clock units by.
 constexpr uint32_t kMillisecondsPerSecond = 1000;
 /// A clock unit and a half, in thousandths of a unit: scaled_clock's
@@ -532,8 +527,7 @@ float next_presentation_alpha(
 }
 
 double scroll_distance(uint8_t scroll_speed, uint64_t elapsed_ns) noexcept {
-    const double units = static_cast<double>(elapsed_ns) *
-                         static_cast<double>(kScrollClockHz) /
+    const double units = static_cast<double>(elapsed_ns) * static_cast<double>(kScrollClockHz) /
                          static_cast<double>(kNanosecondsPerSecond);
     const double distance = static_cast<double>(scroll_speed) * units;
     // A frame of a whole clock unit or more scrolls at most kMaxScrollStep,

@@ -4,10 +4,10 @@
 // The renderer while the game runs: render events, a device lost or reset,
 // failed SDL calls that make the renderer again, and present stalls.
 #include "oa/app/runtime.hpp"
-#include "graphics_report.hpp"
-#include "render_host.hpp"
+#include "oa/app/shell/graphics_report.hpp"
+#include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
-#include "oa/app/frame_pacing.hpp"
+#include "oa/app/shell/frame_pacing.hpp"
 #include "oa/app/full_screen.hpp"
 #include "oa/platform/render_probe.hpp"
 #include "oa/sim/messages.hpp"

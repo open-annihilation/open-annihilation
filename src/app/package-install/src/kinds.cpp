@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The kinds of package the game installs, and the names and folder reads
-// each kind shares: oamod, oamap, oalang, expansion, oamut, oabrain and oakeys.
+// each kind shares: oamod, oamap, oalang, expansion, oamut, oabrain, oakeys and oagfx.
 
 #include "files.hpp"
 
@@ -15,12 +15,13 @@
 #include "oa/app/package_install/oabrain.hpp"
 #include "oa/app/package_install/oaexp.hpp"
 #include "oa/app/package_install/oakeys.hpp"
+#include "oa/app/package_install/oagfx.hpp"
 #include "oa/data/brain_library/library.hpp"
 #include "oa/data/key_library/library.hpp"
 #include "oa/data/mutator_library/library.hpp"
 #include "oa/app/package_install/origin.hpp"
 #include "oa/app/package_install/prompts.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/formats/oamod.hpp"
 
@@ -118,6 +119,15 @@ constexpr KindPrompts kOakeysPrompts{
     .updated = &oakeys::updated_prompt,
     .refusal_text = &oakeys::refusal_text,
     .refused = &oakeys::refused_prompt,
+};
+
+constexpr KindPrompts kOagfxPrompts{
+    .installing = &oagfx::installing_prompt,
+    .question = &oagfx::question_prompt,
+    .installed = &oagfx::installed_prompt,
+    .updated = &oagfx::updated_prompt,
+    .refusal_text = &oagfx::refusal_text,
+    .refused = &oagfx::refused_prompt,
 };
 
 constexpr PackageKind kKinds[] = {
@@ -218,6 +228,20 @@ constexpr PackageKind kKinds[] = {
         .plan = &oakeys::plan_install,
         .check_staged = nullptr,
         .prompts = &kOakeysPrompts,
+    },
+    {
+        .name = "oagfx",
+        .extension = oagfx::oagfx_extension,
+        .manifest = "oagfx.yaml",
+        .manifest_most_bytes = oa::formats::oamod::max_input_bytes,
+        .root_folder = oagfx::graphics_folder_name,
+        .prefix = ".oagfx-",
+        .read_manifest = &oagfx::read_manifest,
+        .read_installed = &oagfx::read_installed,
+        .read_backup = &oagfx::read_backup,
+        .plan = &oagfx::plan_install,
+        .check_staged = nullptr,
+        .prompts = &kOagfxPrompts,
     },
 };
 

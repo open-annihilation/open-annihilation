@@ -143,7 +143,7 @@ and puts the renderer's state back when it ends. The **OA · Aa** dialog
 fonts through its own game text hooks while it is up.
 
 The platform's side is the `GameFilesHooks` seam
-(`src/app/include/oa/app/game_files_hooks.hpp`): the file picker, the
+(`src/app/shell/include/oa/app/shell/game_files_hooks.hpp`): the file picker, the
 listing, the reading of each file, the free space, time away from the
 screen, the backup setting and the platform's own words in the texts. The
 screen is offered only where a platform installs the hooks. The desktop

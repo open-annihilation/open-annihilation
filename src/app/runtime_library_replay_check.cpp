@@ -19,7 +19,7 @@
 #include "oa/app/automation_host.hpp"
 #include "oa/app/hook_call.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/data/replays/long_replay.hpp"
 #include "oa/data/replays/replays.hpp"
 #include "oa/formats/oademo/oademo.hpp"

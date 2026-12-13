@@ -382,6 +382,7 @@ void check_game_files_options(Options& options) {
         {options.check_paused_save, "--check-paused-save"},
         {options.check_saved_brains, "--check-saved-brains"},
         {options.check_simulation_hash, "--check-simulation-hash"},
+        {options.check_game_restart, "--check-game-restart"},
         {options.check_enhanced_mode, "--check-enhanced-mode"},
         {options.check_zoom_memory, "--check-zoom-memory"},
         {!options.check_unit_language.empty(), "--check-unit-language"},
@@ -777,6 +778,7 @@ void check_director_options(Options& options) {
         {options.check_paused_save, "--check-paused-save"},
         {options.check_saved_brains, "--check-saved-brains"},
         {options.check_simulation_hash, "--check-simulation-hash"},
+        {options.check_game_restart, "--check-game-restart"},
         {options.check_enhanced_mode, "--check-enhanced-mode"},
         {options.check_zoom_memory, "--check-zoom-memory"},
         {!options.check_unit_language.empty(), "--check-unit-language"},
@@ -917,6 +919,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_paused_save, "--check-paused-save"},
             {options.check_saved_brains, "--check-saved-brains"},
             {options.check_simulation_hash, "--check-simulation-hash"},
+            {options.check_game_restart, "--check-game-restart"},
             {options.check_enhanced_mode, "--check-enhanced-mode"},
             {options.check_zoom_memory, "--check-zoom-memory"},
             {!options.check_unit_language.empty(), "--check-unit-language"},
@@ -1232,6 +1235,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-paused-save", &Options::check_paused_save},
     {"--check-saved-brains", &Options::check_saved_brains},
     {"--check-simulation-hash", &Options::check_simulation_hash},
+    {"--check-game-restart", &Options::check_game_restart},
     {"--check-enhanced-mode", &Options::check_enhanced_mode},
     {"--check-zoom-memory", &Options::check_zoom_memory},
     {"--check-language-switch", &Options::check_language_switch},
@@ -2230,7 +2234,8 @@ void write_startup_line(std::string_view text) {
                      "[--check-unit-page-memory] [--check-side-column] [--check-match-bars] "
                      "[--check-unit-pages whole|scaled:TYPE,...] "
                      "[--check-kill-board] [--check-paused-save] [--check-saved-brains] "
-                     "[--check-simulation-hash] [--check-enhanced-mode] "
+                     "[--check-simulation-hash] [--check-game-restart] "
+                     "[--check-enhanced-mode] "
                      "[--check-zoom-memory] "
                      "[--check-unit-language TAG] "
                      "[--check-language-switch [--check-language TAG]] "
@@ -2784,6 +2789,10 @@ void write_startup_line(std::string_view text) {
         );
     if (result.check_languages.size() > 1 && result.check_language_switch)
         throw std::runtime_error("--check-language-switch takes one --check-language");
+    if (result.check_game_restart) {
+        result.headless_check = true;
+        result.skip_intro = true;
+    }
     check_game_files_options(result);
     result.fixed_clock =
         result.headless_check || result.check_match_layers || result.check_render_tiers ||
@@ -2816,13 +2825,13 @@ void write_startup_line(std::string_view text) {
         result.check_running_while_inactive || result.check_director_view || result.check_photo ||
         result.check_director_render || result.check_interpolation || result.check_unit_playout ||
         result.check_paused_save || result.check_saved_brains || result.check_simulation_hash ||
-        result.check_enhanced_mode || result.check_zoom_memory || result.check_map_packs ||
-        result.check_map_browser || result.check_key_editor || result.check_replay_viewer ||
-        result.check_key_capture || result.check_key_share || result.check_key_views ||
-        result.check_keys_overlay || result.check_mutator_button || result.check_mutator_room ||
-        result.check_brain_room || result.check_enhanced_room || result.check_guest_mutators ||
-        result.check_enhanced_skirmish || result.check_mutator_picker ||
-        result.check_brain_picker || result.check_picture_frames ||
+        result.check_game_restart || result.check_enhanced_mode || result.check_zoom_memory ||
+        result.check_map_packs || result.check_map_browser || result.check_key_editor ||
+        result.check_replay_viewer || result.check_key_capture || result.check_key_share ||
+        result.check_key_views || result.check_keys_overlay || result.check_mutator_button ||
+        result.check_mutator_room || result.check_brain_room || result.check_enhanced_room ||
+        result.check_guest_mutators || result.check_enhanced_skirmish ||
+        result.check_mutator_picker || result.check_brain_picker || result.check_picture_frames ||
         result.check_brain_seat_buttons || result.check_brain_campaign ||
         result.check_mutator_prompts || result.check_map_pack_lists ||
         result.check_mod_map_settings || result.check_side_orders || result.check_skirmish_sides ||

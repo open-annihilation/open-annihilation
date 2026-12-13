@@ -19,9 +19,11 @@ run this player. Match rules select any changes to the built-in player.
   later load pass keeps the records already prepared.
 - `computer_profile_apply` applies `plan`, `weight` and `limit` lines.
   `computer_apply_weight` and `computer_apply_limit` apply one line.
-- `computer_profile_lines` walks a profile with that same tokenizer and
-  reports each line that has a word. It does not apply the line. The words
-  are valid only while the visit runs. See the grammar below.
+- `computer_profile_lines` walks a profile with the shared line split
+  (`oa/data/profile_lines.hpp`) and reports each line that has a word. This
+  walk keeps 20 words. It does not apply the line. A `plan` line still
+  decides which later lines the player applies. The words are valid only
+  while the visit runs. See the grammar below.
 - `computer_profile_line_lacks_number` tells apart a `weight` or `limit`
   line that names something and gives no number.
   `computer_profile_line_skipped` tells which of those the player skips.

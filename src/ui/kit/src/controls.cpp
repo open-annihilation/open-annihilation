@@ -2156,7 +2156,7 @@ void draw_card(const Canvas& canvas, const Rect& rect, const CardLook& look) {
             );
             fitted.x += (preview.width - fitted.width) / 2;
         }
-        fill(canvas, preview, Colour{0, 0, 0});
+        fill(canvas, preview, colour::black);
         draw_picture(canvas, fitted, look.picture);
     } else if (preview.width > 0) {
         fill(canvas, preview, colour::well);

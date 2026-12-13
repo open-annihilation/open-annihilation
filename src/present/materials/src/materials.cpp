@@ -1,41 +1,18 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The enhanced-asset lookup. Names are stored folded to lower-case ASCII.
-// The bytes of an installed asset are copied, so the caller's buffer can
-// change after install returns. A resolve with nothing installed returns
-// the caller's own bytes.
+// The enhanced-asset lookup. A stored name is the archive path's stored form.
+// A query is folded as it is hashed and compared, so a resolve does not build
+// a string. With nothing installed, a resolve returns before it reads the name.
 
 #include "oa/present/materials.hpp"
+
+#include <utility>
 
 namespace oa::present::materials {
 namespace {
 
-/// Folds ASCII letters in `name` to lower case. Other bytes stay as they are.
-///
-/// @param name a name no longer than max_name_bytes
-/// @return the folded name
-std::string fold_name(std::string_view name) {
-    std::string folded(name.size(), '\0');
-    for (std::size_t index = 0; index < name.size(); ++index) {
-        const unsigned char byte = static_cast<unsigned char>(name[index]);
-        if (byte >= 'A' && byte <= 'Z')
-            folded[index] = static_cast<char>(byte - 'A' + 'a');
-        else
-            folded[index] = static_cast<char>(byte);
-    }
-    return folded;
-}
-
-/// The key `name` is stored under, or empty when `name` cannot be installed.
-///
-/// @param name the caller's name
-/// @return the folded name, or empty when `name` is empty or too long
-std::string lookup_key(std::string_view name) {
-    if (name.empty() || name.size() > max_name_bytes)
-        return {};
-    return fold_name(name);
-}
+static_assert(max_name_bytes == oa::formats::graphics_pack::max_archive_name_bytes);
 
 /// Reports whether a picture is one the lookup can store.
 ///
@@ -44,25 +21,42 @@ std::string lookup_key(std::string_view name) {
 bool picture_fits(const Picture& picture) {
     if (picture.width == 0 || picture.height == 0)
         return false;
-    if (picture.pixels.size() > max_picture_bytes)
+    const std::size_t pixel_bytes = oa::formats::graphics_pack::bytes_per_pixel_of(picture.format);
+    if (pixel_bytes == 0 || picture.pixels.size() > max_picture_bytes)
         return false;
     const uint64_t width = picture.width;
     const uint64_t height = picture.height;
-    if (width > max_picture_bytes / bytes_per_pixel || height > max_picture_bytes / bytes_per_pixel)
+    if (width > max_picture_bytes / pixel_bytes || height > max_picture_bytes / pixel_bytes)
         return false;
     const uint64_t pixels = width * height;
-    if (pixels > max_picture_bytes / bytes_per_pixel)
+    if (pixels > max_picture_bytes / pixel_bytes)
         return false;
-    return picture.pixels.size() == pixels * bytes_per_pixel;
+    return picture.pixels.size() == pixels * pixel_bytes;
 }
 
-/// Reports whether the lookup cannot take another asset.
+/// The stored form of a name, or why the name cannot be stored.
+struct PreparedName {
+    std::string text{};
+    Refusal refusal{Refusal::none};
+};
+
+/// Folds `name` into the stored form.
 ///
-/// @param textures how many enhanced textures are installed
-/// @param models how many enhanced models are installed
-/// @return true when the two counts together have reached max_assets
-bool catalogue_full(std::size_t textures, std::size_t models) {
-    return textures + models >= max_assets;
+/// @param name the caller's name
+/// @return the stored form, or a refusal and an empty text
+PreparedName prepare_name(std::string_view name) {
+    PreparedName prepared;
+    if (name.empty()) {
+        prepared.refusal = Refusal::empty_name;
+        return prepared;
+    }
+    if (name.size() > max_name_bytes) {
+        prepared.refusal = Refusal::name_too_long;
+        return prepared;
+    }
+    if (!oa::formats::graphics_pack::canonical_archive_name(name, prepared.text))
+        prepared.refusal = Refusal::bad_name;
+    return prepared;
 }
 
 /// An install that stored the asset.
@@ -81,6 +75,29 @@ InstallResult refused(Refusal reason) {
     return InstallResult{InstallStatus::refused, reason};
 }
 
+/// How well a source matches a frame and a team.
+///
+/// -1 does not match. A higher score is more specific: an exact frame outranks
+/// an unframed picture, and an exact team outranks an unframed team.
+///
+/// @param source_frame the source's frame, or -1
+/// @param source_team the source's team, or -1
+/// @param frame the query frame, or -1
+/// @param team the query team, or -1
+/// @return the score, or -1 when the source does not match
+int match_score(int32_t source_frame, int32_t source_team, int32_t frame, int32_t team) noexcept {
+    if (source_frame >= 0 && source_frame != frame)
+        return -1;
+    if (source_team >= 0 && source_team != team)
+        return -1;
+    int score = 0;
+    if (source_frame == frame)
+        score += 2;
+    if (source_team == team)
+        score += 1;
+    return score;
+}
+
 /// Drops `map` when it names a texture the lookup does not have.
 ///
 /// @param[in,out] map a map name; cleared when the lookup has no such texture
@@ -90,84 +107,228 @@ void keep_installed(std::string& map, const Lookup& lookup) {
         map.clear();
 }
 
+/// The most bytes of a pack id the lookup copies.
+constexpr std::size_t max_pack_id_bytes = 64;
+
 } // namespace
 
-InstallResult Lookup::install(const TextureAsset& asset) {
-    if (asset.name.empty())
-        return refused(Refusal::empty_name);
-    if (asset.name.size() > max_name_bytes)
-        return refused(Refusal::name_too_long);
-    if (!picture_fits(asset.picture))
-        return refused(Refusal::picture_size);
-    const std::string key = fold_name(asset.name);
-    const auto existing = textures_.find(key);
-    const bool replacing = existing != textures_.end();
-    if (!replacing && catalogue_full(textures_.size(), models_.size()))
-        return refused(Refusal::catalogue_full);
-
-    StoredPicture stored;
-    stored.width = asset.picture.width;
-    stored.height = asset.picture.height;
-    stored.pixels.assign(asset.picture.pixels.begin(), asset.picture.pixels.end());
-    if (replacing)
-        existing->second = std::move(stored);
-    else
-        textures_.emplace(key, std::move(stored));
-    return accepted(replacing ? InstallStatus::replaced : InstallStatus::installed);
+Lookup::Lookup(std::size_t installed_byte_cap) noexcept : byte_cap_(installed_byte_cap) {
 }
 
-InstallResult Lookup::install(const ModelAsset& asset) {
-    if (asset.name.empty())
-        return refused(Refusal::empty_name);
-    if (asset.name.size() > max_name_bytes)
-        return refused(Refusal::name_too_long);
+bool Lookup::catalogue_full() const noexcept {
+    return textures_.size() + models_.size() >= max_assets;
+}
+
+bool Lookup::bytes_fit(std::size_t adding, std::size_t removing) const noexcept {
+    if (adding > byte_cap_ || removing > installed_bytes_)
+        return false;
+    const std::size_t without = installed_bytes_ - removing;
+    return without <= byte_cap_ - adding;
+}
+
+InstallResult Lookup::install_picture(
+    std::string name, const Picture& picture, int32_t frame, int32_t team, AssetSource source
+) {
+    if (source.pack_id.size() > max_pack_id_bytes)
+        return refused(Refusal::bad_name);
+    const std::size_t adding = picture.pixels.size();
+    auto existing = textures_.find(name);
+    const bool named = existing != textures_.end();
+    PictureSource* replaced = nullptr;
+    if (named) {
+        for (PictureSource& stored : existing->second) {
+            if (stored.pack_id == source.pack_id && stored.frame == frame && stored.team == team) {
+                replaced = &stored;
+                break;
+            }
+        }
+    }
+    if (!named && catalogue_full())
+        return refused(Refusal::catalogue_full);
+    const std::size_t removing = replaced == nullptr ? 0 : replaced->pixels.size();
+    if (!bytes_fit(adding, removing))
+        return refused(Refusal::byte_cap);
+
+    std::vector<uint8_t> pixels(picture.pixels.begin(), picture.pixels.end());
+    if (replaced != nullptr) {
+        installed_bytes_ = installed_bytes_ - removing + adding;
+        replaced->priority = source.priority;
+        replaced->order = next_order_++;
+        replaced->width = picture.width;
+        replaced->height = picture.height;
+        replaced->format = picture.format;
+        replaced->pixels = std::move(pixels);
+        return accepted(InstallStatus::replaced);
+    }
+
+    PictureSource stored;
+    stored.pack_id = std::string{source.pack_id};
+    stored.priority = source.priority;
+    stored.order = next_order_++;
+    stored.frame = frame;
+    stored.team = team;
+    stored.width = picture.width;
+    stored.height = picture.height;
+    stored.format = picture.format;
+    stored.pixels = std::move(pixels);
+    installed_bytes_ += adding;
+    if (!named)
+        existing = textures_.try_emplace(std::move(name)).first;
+    existing->second.push_back(std::move(stored));
+    return accepted(InstallStatus::installed);
+}
+
+InstallResult
+Lookup::install_model_bytes(std::string name, std::vector<uint8_t>& incoming, AssetSource source) {
+    if (source.pack_id.size() > max_pack_id_bytes)
+        return refused(Refusal::bad_name);
+    const std::size_t adding = incoming.size();
+    auto existing = models_.find(name);
+    const bool named = existing != models_.end();
+    ModelSource* replaced = nullptr;
+    if (named) {
+        for (ModelSource& stored : existing->second) {
+            if (stored.pack_id == source.pack_id) {
+                replaced = &stored;
+                break;
+            }
+        }
+    }
+    if (!named && catalogue_full())
+        return refused(Refusal::catalogue_full);
+    const std::size_t removing = replaced == nullptr ? 0 : replaced->bytes.size();
+    if (!bytes_fit(adding, removing))
+        return refused(Refusal::byte_cap);
+
+    installed_bytes_ = installed_bytes_ - removing + adding;
+    if (replaced != nullptr) {
+        replaced->priority = source.priority;
+        replaced->order = next_order_++;
+        replaced->bytes = std::move(incoming);
+        return accepted(InstallStatus::replaced);
+    }
+
+    ModelSource stored;
+    stored.pack_id = std::string{source.pack_id};
+    stored.priority = source.priority;
+    stored.order = next_order_++;
+    stored.bytes = std::move(incoming);
+    if (!named)
+        existing = models_.try_emplace(std::move(name)).first;
+    existing->second.push_back(std::move(stored));
+    return accepted(InstallStatus::installed);
+}
+
+InstallResult Lookup::install(const TextureAsset& asset, AssetSource source) {
+    PreparedName prepared = prepare_name(asset.name);
+    if (prepared.refusal != Refusal::none)
+        return refused(prepared.refusal);
+    if (!picture_fits(asset.picture))
+        return refused(Refusal::picture_size);
+    return install_picture(
+        std::move(prepared.text), asset.picture, asset.frame, asset.team, source
+    );
+}
+
+InstallResult Lookup::install(const ModelAsset& asset, AssetSource source) {
+    PreparedName prepared = prepare_name(asset.name);
+    if (prepared.refusal != Refusal::none)
+        return refused(prepared.refusal);
     if (asset.bytes.empty() || asset.bytes.size() > max_model_bytes)
         return refused(Refusal::model_size);
-    const std::string key = fold_name(asset.name);
-    const auto existing = models_.find(key);
-    const bool replacing = existing != models_.end();
-    if (!replacing && catalogue_full(textures_.size(), models_.size()))
-        return refused(Refusal::catalogue_full);
+    std::vector<uint8_t> copied(asset.bytes.begin(), asset.bytes.end());
+    return install_model_bytes(std::move(prepared.text), copied, source);
+}
 
-    std::vector<uint8_t> bytes(asset.bytes.begin(), asset.bytes.end());
-    if (replacing)
-        existing->second = std::move(bytes);
-    else
-        models_.emplace(key, std::move(bytes));
-    return accepted(replacing ? InstallStatus::replaced : InstallStatus::installed);
+InstallResult
+Lookup::install(std::string_view name, std::vector<uint8_t>& bytes, AssetSource source) {
+    PreparedName prepared = prepare_name(name);
+    if (prepared.refusal != Refusal::none)
+        return refused(prepared.refusal);
+    if (bytes.empty() || bytes.size() > max_model_bytes)
+        return refused(Refusal::model_size);
+    return install_model_bytes(std::move(prepared.text), bytes, source);
 }
 
 bool Lookup::remove_texture(std::string_view name) {
-    const std::string key = lookup_key(name);
-    if (key.empty())
+    if (textures_.empty())
         return false;
-    return textures_.erase(key) != 0;
+    const auto found = textures_.find(name);
+    if (found == textures_.end())
+        return false;
+    for (const PictureSource& source : found->second)
+        installed_bytes_ -= source.pixels.size();
+    textures_.erase(found);
+    return true;
 }
 
 bool Lookup::remove_model(std::string_view name) {
-    const std::string key = lookup_key(name);
-    if (key.empty())
+    if (models_.empty())
         return false;
-    return models_.erase(key) != 0;
+    const auto found = models_.find(name);
+    if (found == models_.end())
+        return false;
+    for (const ModelSource& source : found->second)
+        installed_bytes_ -= source.bytes.size();
+    models_.erase(found);
+    return true;
+}
+
+bool Lookup::remove_pack(std::string_view pack_id) {
+    bool removed = false;
+    for (auto texture = textures_.begin(); texture != textures_.end();) {
+        std::vector<PictureSource>& sources = texture->second;
+        std::size_t index = 0;
+        while (index < sources.size()) {
+            if (sources[index].pack_id == pack_id) {
+                installed_bytes_ -= sources[index].pixels.size();
+                sources.erase(sources.begin() + static_cast<std::ptrdiff_t>(index));
+                removed = true;
+            } else {
+                ++index;
+            }
+        }
+        if (sources.empty())
+            texture = textures_.erase(texture);
+        else
+            ++texture;
+    }
+    for (auto model = models_.begin(); model != models_.end();) {
+        std::vector<ModelSource>& sources = model->second;
+        std::size_t index = 0;
+        while (index < sources.size()) {
+            if (sources[index].pack_id == pack_id) {
+                installed_bytes_ -= sources[index].bytes.size();
+                sources.erase(sources.begin() + static_cast<std::ptrdiff_t>(index));
+                removed = true;
+            } else {
+                ++index;
+            }
+        }
+        if (sources.empty())
+            model = models_.erase(model);
+        else
+            ++model;
+    }
+    return removed;
 }
 
 void Lookup::clear() noexcept {
     textures_.clear();
     models_.clear();
+    installed_bytes_ = 0;
 }
 
 bool Lookup::has_texture(std::string_view name) const {
-    const std::string key = lookup_key(name);
-    if (key.empty())
+    if (textures_.empty())
         return false;
-    return textures_.find(key) != textures_.end();
+    return textures_.find(name) != textures_.end();
 }
 
 bool Lookup::has_model(std::string_view name) const {
-    const std::string key = lookup_key(name);
-    if (key.empty())
+    if (models_.empty())
         return false;
-    return models_.find(key) != models_.end();
+    return models_.find(name) != models_.end();
 }
 
 std::size_t Lookup::texture_count() const noexcept {
@@ -178,38 +339,74 @@ std::size_t Lookup::model_count() const noexcept {
     return models_.size();
 }
 
-ResolvedTexture Lookup::texture(std::string_view name, Picture original) const {
+ResolvedTexture
+Lookup::texture(std::string_view name, Picture original, int32_t frame, int32_t team) const {
     ResolvedTexture resolved;
     resolved.picture = original;
-    const std::string key = lookup_key(name);
-    if (key.empty())
+    if (textures_.empty())
         return resolved;
-    const auto found = textures_.find(key);
+    const auto found = textures_.find(name);
     if (found == textures_.end())
         return resolved;
+
+    const PictureSource* winner = nullptr;
+    int winner_score = -1;
+    for (const PictureSource& source : found->second) {
+        const int score = match_score(source.frame, source.team, frame, team);
+        if (score < 0)
+            continue;
+        const bool better =
+            winner == nullptr || score > winner_score ||
+            (score == winner_score &&
+             (source.priority > winner->priority ||
+              (source.priority == winner->priority && source.order > winner->order)));
+        if (better) {
+            winner = &source;
+            winner_score = score;
+        }
+    }
+    if (winner == nullptr)
+        return resolved;
     resolved.enhanced = true;
-    resolved.picture.width = found->second.width;
-    resolved.picture.height = found->second.height;
-    resolved.picture.pixels = std::span<const uint8_t>(found->second.pixels);
+    resolved.picture.width = winner->width;
+    resolved.picture.height = winner->height;
+    resolved.picture.format = winner->format;
+    resolved.picture.pixels = std::span<const uint8_t>(winner->pixels);
     return resolved;
 }
 
 ResolvedModel Lookup::model(std::string_view name, std::span<const uint8_t> original) const {
     ResolvedModel resolved;
     resolved.bytes = original;
-    const std::string key = lookup_key(name);
-    if (key.empty())
+    if (models_.empty())
         return resolved;
-    const auto found = models_.find(key);
+    const auto found = models_.find(name);
     if (found == models_.end())
         return resolved;
+
+    const ModelSource* winner = nullptr;
+    for (const ModelSource& source : found->second) {
+        const bool better = winner == nullptr || source.priority > winner->priority ||
+                            (source.priority == winner->priority && source.order > winner->order);
+        if (better)
+            winner = &source;
+    }
+    if (winner == nullptr)
+        return resolved;
     resolved.enhanced = true;
-    resolved.bytes = std::span<const uint8_t>(found->second);
+    resolved.bytes = std::span<const uint8_t>(winner->bytes);
     return resolved;
+}
+
+std::unique_ptr<Lookup> make_lookup(bool programmable_materials) {
+    if (!programmable_materials)
+        return {};
+    return std::make_unique<Lookup>();
 }
 
 Material material_in_effect(const Material& material, const Lookup& lookup) {
     Material resolved = material;
+    keep_installed(resolved.base, lookup);
     keep_installed(resolved.normal, lookup);
     keep_installed(resolved.roughness, lookup);
     keep_installed(resolved.emissive, lookup);

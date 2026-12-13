@@ -612,6 +612,7 @@ void check_sampling() {
 /// it claims programmable materials.
 void check_the_picture_that_is_drawing() {
     OA_CHECK(!replacements_apply(renderer::Capabilities{}));
+    OA_CHECK(enhanced_lookup(renderer::Capabilities{}) == nullptr);
 
     renderer::Session classic_session;
     Probe classic;
@@ -619,6 +620,7 @@ void check_the_picture_that_is_drawing() {
     OA_CHECK(classic_session.open(renderer::View{32, 32}));
     OA_CHECK(classic_session.drawing() == renderer::Path::classic);
     OA_CHECK(!replacements_apply(classic_session.capabilities()));
+    OA_CHECK(enhanced_lookup(classic_session.capabilities()) == nullptr);
     classic_session.close();
 
     renderer::Session refused;
@@ -644,6 +646,7 @@ void check_the_picture_that_is_drawing() {
     OA_CHECK(admitted.admit(renderer::Path::live, renderer::Setting::programmable_materials));
     OA_CHECK(admitted.drawing() == renderer::Path::live);
     OA_CHECK(replacements_apply(admitted.capabilities()));
+    OA_CHECK(enhanced_lookup(admitted.capabilities()) != nullptr);
     admitted.close();
 }
 

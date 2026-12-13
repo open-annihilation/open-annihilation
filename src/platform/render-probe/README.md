@@ -57,7 +57,7 @@ only declares `SDL_Renderer`.
   for which SDL reports a fixed 16384 rather than the device's own limit.
   The probe keeps both limits as reported and read; the app's render policy
   corrects them (`texture_limit` in
-  [render_policy.hpp](../../app/include/oa/app/render_policy.hpp)): a
+  [render_policy.hpp](../../app/shell/include/oa/app/shell/render_policy.hpp)): a
   report of 0 means no limit (SDL's software renderer sets none), and on
   these two drivers the device's own limit is taken where it was read, and
   otherwise the report at most 8192.

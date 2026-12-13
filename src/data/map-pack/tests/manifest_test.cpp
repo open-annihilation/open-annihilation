@@ -896,6 +896,71 @@ maps:
   - stem: "isle"
 )";
     expect_refused(empty_games, ManifestUse::source, "supportedGames", "supportedGames:");
+
+    // A Kingdoms pack is a valid manifest. The lists grey it while this game
+    // is Total Annihilation; reading the file does not refuse it.
+    std::string other_title = replaced(valid_manifest(), "base: \"ta-3.1c\"", "base: \"tak-30bb\"");
+    const auto maps_at = other_title.find("maps:");
+    other_title.insert(maps_at, "supportedGames: [\"kingdoms\"]\n");
+    Manifest kingdoms;
+    if (read_ok(other_title, ManifestUse::package, kingdoms))
+        OA_CHECK(kingdoms.supported_games == std::vector<std::string>{"kingdoms"});
+    std::string base_only = replaced(valid_manifest(), "base: \"ta-3.1c\"", "base: \"tak-30bb\"");
+    Manifest from_base;
+    if (read_ok(base_only, ManifestUse::package, from_base))
+        OA_CHECK(from_base.supported_games == std::vector<std::string>{"kingdoms"});
+
+    std::string both_titles = valid_manifest();
+    both_titles.insert(both_titles.find("maps:"), "supportedGames: [\"totala\", \"kingdoms\"]\n");
+    Manifest shared;
+    OA_CHECK(read_ok(both_titles, ManifestUse::package, shared));
+    OA_CHECK(shared.supported_games == (std::vector<std::string>{"totala", "kingdoms"}));
+}
+
+/// A Kingdoms pack may list a scenario, a description, a per-map override and
+/// terrain pictures. A Total Annihilation pack may not. A sound is neither's.
+void test_kingdoms_files() {
+    const std::string header = R"(oamap: 1
+id: "shores"
+name: "Shores"
+version: "1"
+supportedGames: ["kingdoms"]
+requires: {base: "tak-30bb"}
+author: {name: "Core Prime"}
+packaging: {revision: 1, date: "2026-11-01", packager: "oa-tool 0.8"}
+maps:
+  - stem: "Adamantine Gate"
+    name: "Adamantine Gate"
+    players: 2
+    size: "6x6"
+    files:
+      - "maps/Adamantine Gate.ota"
+      - "maps/Adamantine Gate.tnt"
+      - "maps/Adamantine Gate.crt"
+      - "maps/Adamantine Gate.txt"
+      - "maps/Adamantine Gate.tdf"
+      - "terrain/00000007.jpg"
+      - "features/taros/marker.tdf"
+)";
+    Manifest manifest;
+    if (read_ok(header, ManifestUse::package, manifest)) {
+        OA_CHECK(manifest.maps.size() == 1);
+        if (!manifest.maps.empty())
+            OA_CHECK(manifest.maps[0].files.size() == 7);
+    }
+    const std::string sound = replaced(header, "terrain/00000007.jpg", "sounds/horn.wav");
+    expect_refused(sound, ManifestUse::package, "maps[0].files[5]", "sounds/horn.wav");
+    const std::string odd = replaced(header, "terrain/00000007.jpg", "terrain/7.jpg");
+    expect_refused(odd, ManifestUse::package, "maps[0].files[5]", "terrain/7.jpg");
+    const std::string parent = replaced(header, "terrain/00000007.jpg", "terrain/../x.jpg");
+    expect_refused(parent, ManifestUse::package, "maps[0].files[5]", "terrain/../x.jpg");
+    const std::string absolute = replaced(header, "terrain/00000007.jpg", "/terrain/00000007.jpg");
+    expect_refused(absolute, ManifestUse::package, "maps[0].files[5]", "/terrain/00000007.jpg");
+
+    const std::string wreck = "      - \"objects3d/wreck.3do\"";
+    std::string totala = valid_manifest();
+    totala.insert(totala.find(wreck), "      - \"maps/isle_of_ashes.crt\"\n");
+    expect_refused(totala, ManifestUse::package, "maps[0].files[4]", "maps/isle_of_ashes.crt");
 }
 
 } // namespace
@@ -910,5 +975,6 @@ int main() {
     test_describe();
     test_map_count();
     test_content_needs();
+    test_kingdoms_files();
     return oa::test::check_exit_status();
 }

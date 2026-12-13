@@ -149,7 +149,9 @@ bool decode_clip(std::span<const uint8_t> file, Clip& clip, std::string& error) 
     }
     const PcmFormat format = layout.format;
     if (format.bits != narrow_bits && format.bits != wide_bits) {
-        error = "the sound file's samples are neither 8 nor 16 bits";
+        char text[wave_unsupported_tag_text];
+        write_unsupported_wave_tag(text, layout.format_tag);
+        error = text;
         return false;
     }
     if (format.channels != 1 && format.channels != stereo_channels) {

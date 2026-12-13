@@ -25,10 +25,9 @@ namespace oa::platform::game_installs {
 
 /// Total Annihilation's app number on Steam.
 inline constexpr uint32_t total_annihilation_steam_app =
-    oa::platform::total_annihilation().steam_app_id;
-/// The archive every Total Annihilation folder holds, matched without regard to case.
-inline constexpr std::string_view game_archive_name =
-    oa::platform::total_annihilation().marker_file;
+    oa::platform::steam_app_number(oa::platform::total_annihilation());
+/// The archive every folder of the game in play holds, matched without regard to case.
+inline constexpr std::string_view game_archive_name = oa::platform::game_in_play().marker_file;
 /// The most bytes of a library or manifest file read.
 inline constexpr std::size_t library_file_limit = std::size_t{1} * 1024 * 1024;
 /// The most bytes of Heroic's installed list read.
@@ -76,19 +75,19 @@ struct GogRecord {
     std::string name{};    ///< the name the record gives, which does not by itself offer a folder
 };
 
-/// Returns the descriptor of a game record: its Steam id and its marker file.
+/// Returns the descriptor of a game record: its store ids and its marker files.
 ///
-/// The marker span refers to `game.marker_file` and stays valid while `game` does. The record
-/// names no GOG product, so a GOG folder is accepted when it holds the marker file.
+/// The marker span is the record's and stays valid while `game` does. A record that names no
+/// GOG product accepts a GOG folder when it holds the marker files.
 ///
 /// @param game the record
 /// @return the descriptor
 [[nodiscard]] inline InstallDescriptor
 descriptor_of(const oa::platform::GameIdentity& game) noexcept {
     return InstallDescriptor{
-        .steam_app_id = game.steam_app_id,
-        .gog_game_id = {},
-        .marker_files = std::span<const std::string_view>(&game.marker_file, 1),
+        .steam_app_id = oa::platform::steam_app_number(game),
+        .gog_game_id = oa::platform::store_text(game, oa::platform::Store::gog),
+        .marker_files = game.marker_files,
     };
 }
 
@@ -215,8 +214,8 @@ struct WindowsInstallPlaces {
 /// @return the folders found, in that order
 [[nodiscard]] std::vector<Candidate>
 find_candidates(const SearchRoots& roots, const InstallDescriptor& game);
-/// Returns every Total Annihilation folder found from the roots: find_candidates for
-/// descriptor_of(total_annihilation()).
+/// Returns every folder of the game in play found from the roots: find_candidates for
+/// descriptor_of(game_in_play()).
 ///
 /// @param roots the places looked in
 /// @return the folders found, in that order

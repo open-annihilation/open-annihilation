@@ -5,8 +5,8 @@
 # assets, one library whose parts each have their own header, source and
 # test, so that a part lands and is tested alone. A unit frame can be drawn
 # here when a truecolour picture stands in for a palette frame.
-add_library(oa-present-gpu-world src/terrain_atlas.cpp src/sprite_pages.cpp src/model_meshes.cpp
-  src/face_textures.cpp src/card_rotation.cpp)
+add_library(oa-present-gpu-world src/terrain_atlas.cpp src/terrain_pictures.cpp src/sprite_pages.cpp
+  src/model_meshes.cpp src/face_textures.cpp src/card_rotation.cpp)
 add_library(oa::present::gpu_world ALIAS oa-present-gpu-world)
 target_include_directories(oa-present-gpu-world PUBLIC include)
 # The terrain atlas reads a parsed TNT map and the palette bytes; the sprite
@@ -81,6 +81,14 @@ if(BUILD_TESTING)
     oa-test-support)
   add_test(NAME present-gpu-world-face-textures COMMAND oa-present-gpu-world-face-textures-test)
   set_tests_properties(present-gpu-world-face-textures PROPERTIES TIMEOUT 60)
+
+  # Truecolour terrain: a replacement picture sharper than the tiles, the
+  # stored frame, and the byte budget of the largest shipped map.
+  add_executable(oa-present-gpu-world-terrain-pictures-test tests/terrain_pictures_test.cpp)
+  target_link_libraries(oa-present-gpu-world-terrain-pictures-test PRIVATE oa-present-gpu-world
+    oa-test-support)
+  add_test(NAME present-gpu-world-terrain-pictures COMMAND oa-present-gpu-world-terrain-pictures-test)
+  set_tests_properties(present-gpu-world-terrain-pictures PROPERTIES TIMEOUT 60)
 
   # The card rotation: the angle table against the game's sines and cosines,
   # the pair turn against rotate_pair and llrint for every angle word and for

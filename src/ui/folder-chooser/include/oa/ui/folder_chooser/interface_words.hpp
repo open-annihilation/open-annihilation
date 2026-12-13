@@ -16,7 +16,7 @@ namespace oa::ui::folder_chooser {
 /// lists together and keeps one of each text.
 inline constexpr std::string_view interface_words[] = {
     "A",
-    oa::platform::total_annihilation().folder_holds_marker_or_installer,
+    oa::platform::game_in_play().folder_holds_marker_or_installer,
     "Applications",
     "archive",
     "B",

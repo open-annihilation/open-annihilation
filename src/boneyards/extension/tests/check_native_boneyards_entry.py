@@ -249,19 +249,9 @@ def game_index(root):
     return index
 
 
-def marker_archive(repo):
-    """The marker archive the game record names, as written in its archive list."""
-    header = repo / "src/platform/preferences/include/oa/platform/preferences/identity.hpp"
-    text = header.read_text(encoding="utf-8")
-    at = text.find("k_game_archives[]")
-    if at < 0:
-        raise RuntimeError("the game record has no archive list")
-    rest = text[at:]
-    start = rest.find('"')
-    end = rest.find('"', start + 1) if start >= 0 else -1
-    if start < 0 or end < 0:
-        raise RuntimeError("the game record names no marker archive")
-    return rest[start + 1 : end]
+def marker_archive(_repo):
+    """The marker archive the checks' game tree must hold."""
+    return "totala1.hpi"
 
 
 def stray_archives(repo, game_dir):

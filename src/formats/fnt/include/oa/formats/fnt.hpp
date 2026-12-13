@@ -4,10 +4,13 @@
 #pragma once
 
 #include "oa/base/bytes.hpp"
+#include "oa/formats/gaf.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/formats/palette_sets.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -18,6 +21,9 @@ namespace limit {
 inline constexpr std::size_t input_bytes = 4U * 1024U * 1024U;
 inline constexpr uint16_t glyph_height = 128;
 inline constexpr uint8_t glyph_width = 128;
+// A Kingdoms font picture may be a full screen. font48's tallest glyph is
+// 183 rows and bywarconsole.gaf is 640 by 480.
+inline constexpr uint16_t text_glyph_side = 2048;
 inline constexpr std::size_t glyph_count = 256;
 } // namespace limit
 
@@ -34,6 +40,18 @@ struct Glyph {
     std::vector<uint8_t> pixels, coverage;
 };
 
+/// One font's kerning table: tracking, numeral tracking and letter pairs.
+///
+/// `present` is set when the table's section was in the file. A missing
+/// section leaves tracking at 0 and records no pairs. A pair's key is the
+/// two characters, after the section's case, packed as first then second.
+struct KerningTable {
+    bool present = false;
+    int32_t tracking = 0;
+    int32_t numeral_tracking = 0;
+    std::map<uint16_t, int32_t> pairs;
+};
+
 struct Font {
     // The FNT header's second word, kept as read. Its low byte, signed, is
     // the rows every glyph starts above the pen row (see row_lift); shipped
@@ -44,6 +62,10 @@ struct Font {
     // slots, not an FNT font's, and a slot whose character it lacks holds
     // the picture of glyph 0, its box.
     bool gaf_backed = false;
+    // Set by load_text_font from the font picture's sibling palette, or from
+    // palettes/guipal.pal when the font has no sibling palette.
+    std::optional<palette_sets::Palette> palette;
+    KerningTable kerning;
     std::array<std::optional<Glyph>, limit::glyph_count> glyphs;
 };
 
@@ -64,12 +86,21 @@ struct Font {
 /// GUI font.
 ///
 /// @param bytes the whole GAF file
+/// @param side_limit widest and tallest glyph accepted, in pixels. The 3.1c
+///        GUI fonts use limit::glyph_width. A Kingdoms text font uses
+///        limit::text_glyph_side.
+/// @param game which picture-archive formats the glyphs use. A 3.1c GUI font
+///        uses Total Annihilation's. A Kingdoms text font uses Kingdoms'.
 /// @return the font, marked gaf_backed; or an input over the size limit, an
 ///         unparsable GAF (its own error code in detail), no sequence, more
-///         than 256 frames, a frame or layer over 128 pixels, refused before
-///         it is decoded, or a glyph that cannot be rendered or is over 128
-///         pixels (the glyph number in detail)
-[[nodiscard]] base::bytes::Decoded<Font> parse_gaf(std::span<const uint8_t> bytes);
+///         than 256 frames, a frame or layer past side_limit, refused before
+///         it is decoded, or a glyph that cannot be rendered or is past
+///         side_limit (the glyph number in detail)
+[[nodiscard]] base::bytes::Decoded<Font> parse_gaf(
+    std::span<const uint8_t> bytes,
+    uint16_t side_limit = limit::glyph_width,
+    formats::gaf::Game game = formats::gaf::Game::totala
+);
 /// Reads and parses an FNT font from the game's assets.
 ///
 /// The asset store's own errors, such as a missing file, propagate as it
@@ -89,6 +120,45 @@ struct Font {
 /// @return the font, with every glyph lowered by the height of glyph 0x49;
 ///         or parse_gaf's error
 [[nodiscard]] base::bytes::Decoded<Font> load_gaf(AssetStore& assets, std::string_view resource);
+/// Reads a kerning table from its text.
+///
+/// The section is `Kerning Table`. `Tracking` and `NumeralTracking` are the
+/// two named amounts, each 0 when that key is absent. Every other key under
+/// the four pair sections is a letter pair: the section's case is applied to
+/// its first two characters and the value is the adjustment. A later copy of
+/// the same pair replaces the earlier one. A file with no such section
+/// returns an empty table whose `present` is false.
+///
+/// @param text the whole table file
+/// @return the table, or the text's parse error
+[[nodiscard]] base::bytes::Decoded<KerningTable> parse_kerning_table(std::string_view text);
+/// Reads a GAF font together with the kerning table and palette beside it.
+///
+/// The table is the same path with the extension `tdf`. A missing table
+/// leaves kerning empty. The palette is the sibling `pcx` when that picture
+/// carries a colour map, otherwise a sibling `pal` of 1024 bytes, otherwise
+/// `palettes/guipal.pal` when that file is 1024 bytes.
+///
+/// @param assets asset store searched
+/// @param resource virtual path of the GAF file
+/// The picture is read with Kingdoms' frame formats.
+///
+/// @return the font from parse_gaf, with kerning and palette filled; or
+///         parse_gaf's error, or a table file that does not parse
+[[nodiscard]] base::bytes::Decoded<Font>
+load_text_font(AssetStore& assets, std::string_view resource);
+/// Returns the width a Kingdoms caption takes, in pixels.
+///
+/// Each character that has a glyph adds that glyph's width, the size of its
+/// x origin, and the table's tracking, or its numeral tracking when the
+/// character is a digit. The pair of that character and the next then adds
+/// its adjustment. A table that is not present adds neither. The walk stops
+/// at a zero byte.
+///
+/// @param font font measured; its kerning table supplies the adjustments
+/// @param text bytes of the caption
+/// @return width in pixels; a negative pair can make the result negative
+[[nodiscard]] int32_t layout_width(const Font& font, std::string_view text) noexcept;
 /// Loads fonts\\<name>.FNT, trying a language directory first.
 ///
 /// The last dotted suffix is dropped before ".FNT" is appended, including a

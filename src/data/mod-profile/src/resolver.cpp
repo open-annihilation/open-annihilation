@@ -11,6 +11,7 @@
 #include "oa/data/mod_profile.hpp"
 #include "oa/data/mod_profile/registry.hpp"
 #include "oa/data/content_bundles/content_needs.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
 
 #ifndef OA_ENGINE_VERSION
@@ -760,11 +761,10 @@ class Resolver {
         if (!problems.empty())
             return;
         const std::string_view playing = options_.game.empty() ? base_game_id : options_.game;
-        std::string_view playing_bundle = "totala";
-        if (playing == kingdoms_base_game_id)
-            playing_bundle = "kingdoms";
-        else if (playing != base_game_id)
-            playing_bundle = playing;
+        std::string_view playing_bundle = playing;
+        if (const oa::platform::GameIdentity* known = oa::platform::find_game(playing)) {
+            playing_bundle = playing == known->demo_bundle_id ? known->demo_bundle_id : known->id;
+        }
         const std::string refusal = oa::data::content_bundles::package_game_refusal(
             content_needs_.supported_games, playing_bundle
         );

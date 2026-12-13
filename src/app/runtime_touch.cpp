@@ -11,7 +11,7 @@
 #include "oa_layer.hpp"
 #include "touch_state.hpp"
 #include "oa/app/extension.hpp"
-#include "oa/app/input_hints.hpp"
+#include "oa/app/shell/input_hints.hpp"
 #include "oa/sim/gameplay_input/order_cursor.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/frontend_dialogs.hpp"

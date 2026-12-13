@@ -12,16 +12,17 @@
 
 namespace oa::app {
 
-/// Returns the archive groups `archives` names, in the order discovery mounts them.
+/// Returns the archive groups `game` names, in the order discovery mounts them.
 ///
 /// The revision archive, the four patterns and the hpi limit are the record's.
-/// folders_as_disc stays false: a caller that treats the store's own folders
-/// as the disc sets it. The versioned discovery plan is a different scan and
-/// is not built here.
+/// A group the record does not name stays empty. folders_as_disc stays false:
+/// a caller that treats the store's own folders as the disc sets it. The
+/// versioned discovery plan is a different scan and is not built here.
 ///
-/// @param archives the game's archive plan
+/// @param game the game whose folder is scanned
 /// @return the plan
-[[nodiscard]] inline DiscoveryPlan discovery_plan_from(const platform::ArchivePlan& archives) {
+[[nodiscard]] inline DiscoveryPlan discovery_plan_from(const platform::GameIdentity& game) {
+    const platform::ContentPlan archives = platform::plan_content(game);
     DiscoveryPlan plan;
     plan.revision_archive = std::string(archives.revision_archive);
     plan.ccx_pattern = std::string(archives.ccx_pattern);

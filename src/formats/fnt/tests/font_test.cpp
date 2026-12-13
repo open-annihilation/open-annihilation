@@ -211,6 +211,69 @@ void test_parse_gaf() {
     CHECK(widest.ok() && widest.value->gaf_backed);
     const auto wide = oa::formats::fnt::parse_gaf(one_glyph_gaf(129));
     CHECK(!wide.ok() && wide.error.code == DecodeCode::out_of_range && wide.error.offset == 64);
+
+    // Format byte 2, width 2: skip nothing, then the two indices. Kingdoms
+    // reads that as alternating runs. Total Annihilation reads the same bytes
+    // as row commands, and this row is not a row-command encoding.
+    constexpr std::size_t frame_at = 64;
+    auto runs = one_glyph_gaf(2);
+    runs[frame_at + 9] = 2;
+    runs.resize(frame_at + 24);
+    runs.push_back(4);
+    runs.push_back(0x00);
+    runs.push_back(2);
+    runs.push_back(8);
+    runs.push_back(9);
+    const auto kingdoms = oa::formats::fnt::parse_gaf(
+        runs, oa::formats::fnt::limit::glyph_width, oa::formats::gaf::Game::kingdoms
+    );
+    CHECK(kingdoms.ok() && kingdoms.value->glyphs[0]);
+    if (kingdoms.ok() && kingdoms.value->glyphs[0]) {
+        CHECK(kingdoms.value->glyphs[0]->pixels == std::vector<uint8_t>({8, 9}));
+        CHECK(kingdoms.value->glyphs[0]->coverage == std::vector<uint8_t>({1, 1}));
+    }
+    const auto totala = oa::formats::fnt::parse_gaf(runs);
+    CHECK(!totala.ok() && totala.error.code == DecodeCode::malformed);
+}
+
+void test_kerning_layout() {
+    constexpr std::string_view text = R"([Kerning Table]
+{
+	Tracking = -1;
+	NumeralTracking = 2;
+	[Uppercase Lowercase Pairs]
+	{
+		Av = -3;
+	}
+	[Lowercase Lowercase Pairs]
+	{
+		ab = 4;
+	}
+}
+)";
+    const auto table = oa::formats::fnt::parse_kerning_table(text);
+    CHECK(table.ok());
+    if (!table.ok())
+        return;
+    CHECK(table.value->present);
+    CHECK(table.value->tracking == -1);
+    CHECK(table.value->numeral_tracking == 2);
+    CHECK(table.value->pairs.size() == 2);
+    oa::formats::fnt::Font font;
+    font.glyphs[static_cast<unsigned char>('A')] = oa::formats::fnt::Glyph{10, 8, -2, 0, {}, {}};
+    font.glyphs[static_cast<unsigned char>('v')] = oa::formats::fnt::Glyph{6, 8, 1, 0, {}, {}};
+    font.glyphs[static_cast<unsigned char>('1')] = oa::formats::fnt::Glyph{4, 8, 0, 0, {}, {}};
+    font.kerning = *table.value;
+    // 'A' is 10 + 2 + tracking -1, then Av is -3. 'v' is 6 + 1 - 1.
+    // '1' is 4 + numeral tracking 2. Together 20.
+    CHECK(oa::formats::fnt::layout_width(font, "Av1") == 20);
+    // Neither letter has a glyph. The lowercase pair still applies.
+    CHECK(oa::formats::fnt::layout_width(font, "ab") == 4);
+    CHECK(oa::formats::fnt::layout_width(font, std::string_view("A\0v", 3)) == 11);
+    const auto absent = oa::formats::fnt::parse_kerning_table("[Other]\n{\nX = 1;\n}\n");
+    CHECK(absent.ok() && absent.value && !absent.value->present);
+    const auto broken = oa::formats::fnt::parse_kerning_table("[Kerning Table]\n{\nTracking = 1\n");
+    CHECK(!broken.ok() && broken.error.code == DecodeCode::malformed);
 }
 
 void test_named_fonts() {
@@ -259,6 +322,7 @@ void test_named_fonts() {
 int main() {
     test_parse_fnt();
     test_parse_gaf();
+    test_kerning_layout();
     test_named_fonts();
     if (failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);

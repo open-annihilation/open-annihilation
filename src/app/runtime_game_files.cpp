@@ -8,7 +8,7 @@
 // (game_files_hooks.hpp).
 #include "engine_settings_state.hpp"
 #include "game_files_screen.hpp"
-#include "oa/app/game_files_hooks.hpp"
+#include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/app/game_files_import.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/data/languages/interface_text.hpp"

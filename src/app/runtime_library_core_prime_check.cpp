@@ -33,7 +33,7 @@
 #include "oa/app/package_install/origin.hpp"
 #include "oa/app/package_install/replay_release.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/replays/replays.hpp"
 #include "oa/formats/oademo/oademo.hpp"

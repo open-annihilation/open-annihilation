@@ -45,7 +45,7 @@
 #include "oa/app/game_directory.hpp"
 #include "oa/app/package_install/oamod.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/data/key_library/library.hpp"
 #include "oa/formats/oakeys/manifest.hpp"
 #include "oa/ui/display_layout.hpp"

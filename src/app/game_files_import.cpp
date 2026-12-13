@@ -46,37 +46,22 @@ constexpr std::array<std::string_view, 2> clutter_names{"thumbs.db", "desktop.in
 /// The folder a zip made on one system carries its resource forks in.
 constexpr std::string_view resource_fork_folder = "__macosx";
 
-/// The game's own archives.
-const std::span<const std::string_view> game_archive_names =
-    oa::platform::total_annihilation().game_archives;
-/// The 3.1c update's archive.
-constexpr std::string_view update_archive_name = oa::platform::total_annihilation().update_archive;
-/// The Core Contingency expansion's archives.
-const std::span<const std::string_view> core_contingency_names =
-    oa::platform::total_annihilation().core_contingency;
-/// The Battle Tactics expansion's .ccx archives; its tactics1-8.hpi are matched apart.
-const std::span<const std::string_view> battle_tactics_names =
-    oa::platform::total_annihilation().battle_tactics;
-/// The start of the Battle Tactics mission archives, tactics1.hpi to tactics8.hpi.
-constexpr std::string_view tactics_prefix = oa::platform::total_annihilation().tactics_prefix;
-/// The last Battle Tactics mission archive's number.
-constexpr char last_tactics_digit = oa::platform::total_annihilation().tactics_last_digit;
 /// The archive extensions an extra unit or map pack comes in.
 const std::span<const std::string_view> extra_extensions =
-    oa::platform::total_annihilation().extra_extensions;
-/// The archive extensions the name check takes at a folder's top, besides rev31.gp3.
+    oa::platform::game_in_play().extra_extensions;
+/// The archive extensions the name check takes at a folder's top, besides the update archive.
 const std::span<const std::string_view> archive_extensions =
-    oa::platform::total_annihilation().archive_extensions;
+    oa::platform::game_in_play().archive_extensions;
 /// The folder the game's music lies in.
-constexpr std::string_view music_folder_name = oa::platform::total_annihilation().music_folder;
+constexpr std::string_view music_folder_name = oa::platform::game_in_play().music_folder;
 /// The audio files a music track is read from.
 const std::span<const std::string_view> music_extensions =
-    oa::platform::total_annihilation().music_extensions;
+    oa::platform::game_in_play().music_extensions;
 /// The folder the movies lie in.
-constexpr std::string_view movies_folder_name = oa::platform::total_annihilation().movies_folder;
+constexpr std::string_view movies_folder_name = oa::platform::game_in_play().movies_folder;
 /// The movies' extension: 1.zrb the logo, 2.zrb the intro, 3.zrb and 4.zrb the campaign
 /// endings, 5.zrb the credits.
-constexpr std::string_view movie_extension = oa::platform::total_annihilation().movie_extension;
+constexpr std::string_view movie_extension = oa::platform::game_in_play().movie_extension;
 /// A mod folder's name when its profile names no usable id.
 constexpr std::string_view unnamed_mod_folder = "mod";
 
@@ -209,19 +194,70 @@ is_one_of(std::string_view name, std::span<const std::string_view> names) noexce
     return is_one_of(name.substr(at), uninstaller_extensions);
 }
 
-/// Tells whether a file name is one of Battle Tactics' mission archives, tactics1.hpi to
-/// tactics8.hpi.
+/// Tells whether a top-level name is one of the game's own archives.
+///
+/// Patterns are the scan's, not a file a folder holds. The marker, the campaign
+/// disc and the base archives are the game's own.
 ///
 /// @param name the file name
 /// @return true when it is
-[[nodiscard]] bool is_tactics_archive(std::string_view name) noexcept {
-    constexpr std::string_view extension = ".hpi";
-    if (name.size() != tactics_prefix.size() + 1 + extension.size() ||
-        !starts_folded(name, tactics_prefix))
-        return false;
-    const char digit = name[tactics_prefix.size()];
-    return digit >= '1' && digit <= last_tactics_digit &&
-           same_folded(name.substr(tactics_prefix.size() + 1), extension);
+[[nodiscard]] bool is_own_archive(std::string_view name) noexcept {
+    for (const oa::platform::ArchiveEntry& entry : oa::platform::game_in_play().archives) {
+        if (entry.pattern)
+            continue;
+        if (entry.role != oa::platform::ArchiveRole::marker &&
+            entry.role != oa::platform::ArchiveRole::campaign &&
+            entry.role != oa::platform::ArchiveRole::base)
+            continue;
+        if (same_folded(name, entry.name))
+            return true;
+    }
+    return false;
+}
+
+/// Tells whether a top-level name is the update archive.
+///
+/// @param name the file name
+/// @return true when it is
+[[nodiscard]] bool is_update_archive(std::string_view name) noexcept {
+    for (const oa::platform::ArchiveEntry& entry : oa::platform::game_in_play().archives) {
+        if (!entry.pattern && entry.role == oa::platform::ArchiveRole::update &&
+            same_folded(name, entry.name))
+            return true;
+    }
+    return false;
+}
+
+/// Tells whether a top-level name belongs to an expansion.
+///
+/// An expansion with a mission series is the tactics part: its named archives
+/// and tactics1.hpi through the last numbered archive. Every other expansion's
+/// named archives are the contingency part.
+///
+/// @param name the file name
+/// @param mission_series true for the series, false for the other expansions
+/// @return true when it belongs to that part
+[[nodiscard]] bool is_expansion_archive(std::string_view name, bool mission_series) noexcept {
+    for (const oa::platform::Expansion& expansion : oa::platform::game_in_play().expansions) {
+        const bool series = !expansion.mission_prefix.empty();
+        if (series != mission_series)
+            continue;
+        for (const std::string_view archive : expansion.archives) {
+            if (same_folded(name, archive))
+                return true;
+        }
+        if (!series)
+            continue;
+        const std::string_view prefix = expansion.mission_prefix;
+        const std::string_view extension = expansion.mission_extension;
+        if (name.size() != prefix.size() + 1 + extension.size() || !starts_folded(name, prefix))
+            continue;
+        const char digit = name[prefix.size()];
+        if (digit >= '1' && digit <= expansion.mission_last_digit &&
+            same_folded(name.substr(prefix.size() + 1), extension))
+            return true;
+    }
+    return false;
 }
 
 /// Tells whether a listed entry at the top of a folder says the folder is a game folder: an
@@ -518,7 +554,7 @@ left_out(std::string_view relative_path, uint64_t size, bool folder_has_archives
 }
 
 bool is_archive_name(std::string_view name) noexcept {
-    return has_extension(name, archive_extensions) || same_folded(name, update_archive_name);
+    return has_extension(name, archive_extensions) || is_update_archive(name);
 }
 
 Part part_of(
@@ -532,13 +568,13 @@ Part part_of(
         return Part::other;
     if (parts.size() == 1) {
         const auto name = parts.front();
-        if (is_one_of(name, game_archive_names))
+        if (is_own_archive(name))
             return Part::game_archives;
-        if (same_folded(name, update_archive_name))
+        if (is_update_archive(name))
             return Part::update_31c;
-        if (is_one_of(name, core_contingency_names))
+        if (is_expansion_archive(name, false))
             return Part::core_contingency;
-        if (is_one_of(name, battle_tactics_names) || is_tactics_archive(name))
+        if (is_expansion_archive(name, true))
             return Part::battle_tactics;
         if (has_extension(name, extra_extensions))
             return Part::extra;

@@ -723,6 +723,31 @@ const Command command_table[] = {
         nullptr,
         replay_commands,
     },
+    {
+        "cob-listing",
+        "FILE",
+        "Print the assembly listing of a COB script.",
+        "Prints the assembly listing of one COB file, read with Kingdoms' rules. A version "
+        "above 6 is refused. A version of 5 or 6 reads the string table in the eight bytes "
+        "after the header, and is refused when its code starts inside those bytes. One "
+        "argument is the script path.",
+        1,
+        1,
+        run_cob_listing,
+        {},
+    },
+    {
+        "tnt-describe",
+        "FILE",
+        "Summarise a Kingdoms map file.",
+        "Prints the header, grids and busiest features of a Kingdoms map. One argument is "
+        "the map path. A sibling description with the same base name supplies the kingdom "
+        "line when it has one.",
+        1,
+        1,
+        run_tnt_describe,
+        {},
+    },
 };
 
 /// Returns the command named `name`, or null when the table has none.

@@ -43,9 +43,9 @@
 #include "oa/app/package_install/oamap.hpp"
 #include "oa/app/package_install/oamod.hpp"
 #include "oa/app/package_install/replay_release.hpp"
-#include "oa/app/platform_hooks.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/data/content_bundles/content_choice.hpp"
@@ -1524,7 +1524,8 @@ std::optional<data::catalogue::Kind> catalogue_kind(std::string_view text) {
           data::catalogue::Kind::expansion,
           data::catalogue::Kind::oamut,
           data::catalogue::Kind::oabrain,
-          data::catalogue::Kind::oakeys}) {
+          data::catalogue::Kind::oakeys,
+          data::catalogue::Kind::oagfx}) {
         if (text == data::catalogue::kind_name(kind))
             return kind;
     }

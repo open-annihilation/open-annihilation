@@ -12,7 +12,7 @@
 #include "oa_layer.hpp"
 #include "pad_state.hpp"
 #include "touch_state.hpp"
-#include "oa/app/platform_hooks.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
 #include "oa/sim/unit_spawn/spawn_runtime.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/pad_controls.hpp"

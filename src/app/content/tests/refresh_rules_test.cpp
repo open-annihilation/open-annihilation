@@ -243,11 +243,79 @@ void test_reference_urls() {
     OA_CHECK(reference_urls(view, "not a reference").empty());
 }
 
+/// The package ids a snapshot lists, in list order.
+std::vector<std::string> listed_ids(const Snapshot& snapshot) {
+    std::vector<std::string> ids;
+    for (const Entry& entry : snapshot.entries) {
+        OA_CHECK(entry.package != nullptr);
+        if (entry.package != nullptr)
+            ids.push_back(entry.package->id);
+    }
+    return ids;
+}
+
+/// Checks the listed ids and prints both sides when they differ.
+void expect_ids(const Snapshot& snapshot, const std::vector<std::string>& wanted) {
+    const std::vector<std::string> ids = listed_ids(snapshot);
+    if (ids != wanted) {
+        std::fprintf(stderr, "listed");
+        for (const std::string& id : ids)
+            std::fprintf(stderr, " %s", id.c_str());
+        std::fprintf(stderr, "\nwanted");
+        for (const std::string& id : wanted)
+            std::fprintf(stderr, " %s", id.c_str());
+        std::fprintf(stderr, "\n");
+    }
+    OA_CHECK(ids == wanted);
+}
+
+/// One fresh built-in view holding the catalogue.
+std::vector<RegistryView> one_view(std::shared_ptr<const catalogue::Catalogue> catalogue) {
+    std::vector<RegistryView> views;
+    views.push_back(
+        view_of("both", registry::Origin::built_in, RegistryStatus::fresh, std::move(catalogue))
+    );
+    return views;
+}
+
+void test_lists_follow_the_game() {
+    auto loaded = std::make_shared<catalogue::Catalogue>();
+    const auto add = [&](std::string id, std::vector<std::string> games) {
+        catalogue::Package package;
+        package.id = std::move(id);
+        package.supported_games = std::move(games);
+        loaded->packages.push_back(std::move(package));
+    };
+    add("plain", {});
+    add("aramon", {"kingdoms"});
+    add("shared", {"totala", "kingdoms"});
+    add("ta-demo", {"totala-demo"});
+    add("demo", {"kingdoms-demo"});
+
+    const std::vector<std::string> annihilation{"plain", "shared", "ta-demo"};
+    const std::vector<std::string> kingdoms_ids{"aramon", "shared", "demo"};
+    expect_ids(make_snapshot(one_view(loaded), {}, "totala"), annihilation);
+    expect_ids(make_snapshot(one_view(loaded)), annihilation);
+    expect_ids(make_snapshot(one_view(loaded), {}, "kingdoms"), kingdoms_ids);
+    expect_ids(make_snapshot(one_view(loaded), {}, "tak-30bb"), kingdoms_ids);
+    expect_ids(make_snapshot(one_view(loaded), {}, "kingdoms-demo"), kingdoms_ids);
+
+    catalogue::Package omitted;
+    OA_CHECK(package_listed_for(omitted, ""));
+    OA_CHECK(package_listed_for(omitted, "totala"));
+    OA_CHECK(!package_listed_for(omitted, "kingdoms"));
+    catalogue::Package aramon;
+    aramon.supported_games.push_back("kingdoms");
+    OA_CHECK(package_listed_for(aramon, "tak-30bb"));
+    OA_CHECK(!package_listed_for(aramon, "totala"));
+}
+
 } // namespace
 
 int main() {
     test_refresh_due();
     test_make_snapshot();
+    test_lists_follow_the_game();
     test_reference_urls();
     return oa::test::check_exit_status();
 }

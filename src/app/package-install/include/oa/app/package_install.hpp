@@ -409,7 +409,7 @@ struct PackageKind {
 /// Returns every kind the game installs, in table order.
 ///
 /// @return the kinds; oamod, then oamap, then oalang, then expansion, then oamut, then oabrain,
-///         then oakeys
+///         then oakeys, then oagfx
 [[nodiscard]] std::span<const PackageKind> package_kinds() noexcept;
 
 /// Returns the kind whose extension a file's name ends with, matched without case.

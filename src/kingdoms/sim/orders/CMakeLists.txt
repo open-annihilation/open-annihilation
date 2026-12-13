@@ -1,15 +1,156 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Orders given to Kingdoms units. Registered empty; the behaviour is not here yet.
-add_library(oa-kingdoms-sim-orders src/orders.cpp)
+# Orders given to Kingdoms units: one source for each unit, and the names of
+# the routines those units have not implemented.
+add_library(oa-kingdoms-sim-orders
+  src/sim-orders-01.cpp
+  src/sim-orders-02.cpp
+  src/sim-orders-03.cpp
+  src/sim-orders-04.cpp
+  src/sim-orders-05.cpp
+  src/sim-orders-06.cpp
+  src/sim-orders-07.cpp
+  src/sim-orders-08.cpp
+  src/sim-orders-09.cpp
+  src/sim-orders-10.cpp
+  src/sim-orders-11.cpp
+  src/sim-orders-12.cpp
+  src/sim-orders-13.cpp
+  src/sim-orders-14.cpp
+  src/sim-orders-15.cpp
+  src/sim-orders-16.cpp
+  src/sim-orders-17.cpp
+  src/sim-orders-18.cpp
+  src/sim-orders-19.cpp
+  src/sim-orders-20.cpp
+  src/sim-orders-21.cpp
+  src/sim-orders-22.cpp
+  src/sim-orders-23.cpp)
 add_library(oa::kingdoms::sim::orders ALIAS oa-kingdoms-sim-orders)
 target_include_directories(oa-kingdoms-sim-orders PUBLIC include)
 target_link_libraries(oa-kingdoms-sim-orders PRIVATE oa-options)
 target_compile_features(oa-kingdoms-sim-orders PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
-  add_executable(oa-kingdoms-sim-orders-test tests/module_test.cpp)
-  target_link_libraries(oa-kingdoms-sim-orders-test PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_executable(oa-kingdoms-sim-orders-test tests/layout_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders COMMAND oa-kingdoms-sim-orders-test)
+
+  add_executable(oa-kingdoms-sim-orders-01-test tests/sim-orders-01_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-01-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-ground-orders
+    COMMAND oa-kingdoms-sim-orders-01-test)
+  add_executable(oa-kingdoms-sim-orders-02-test tests/sim-orders-02_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-02-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-chase-orders
+    COMMAND oa-kingdoms-sim-orders-02-test)
+  add_executable(oa-kingdoms-sim-orders-03-test tests/sim-orders-03_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-03-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-reclaim-orders
+    COMMAND oa-kingdoms-sim-orders-03-test)
+  add_executable(oa-kingdoms-sim-orders-04-test tests/sim-orders-04_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-04-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-builder-squads
+    COMMAND oa-kingdoms-sim-orders-04-test)
+  add_executable(oa-kingdoms-sim-orders-05-test tests/sim-orders-05_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-05-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-builder-tick
+    COMMAND oa-kingdoms-sim-orders-05-test)
+  add_executable(oa-kingdoms-sim-orders-06-test tests/sim-orders-06_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-06-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-build-sites
+    COMMAND oa-kingdoms-sim-orders-06-test)
+  add_executable(oa-kingdoms-sim-orders-07-test tests/sim-orders-07_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-07-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-build-queue
+    COMMAND oa-kingdoms-sim-orders-07-test)
+  add_executable(oa-kingdoms-sim-orders-08-test tests/sim-orders-08_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-08-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-nearby-units
+    COMMAND oa-kingdoms-sim-orders-08-test)
+  add_executable(oa-kingdoms-sim-orders-09-test tests/sim-orders-09_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-09-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-vtol-formation
+    COMMAND oa-kingdoms-sim-orders-09-test)
+  add_executable(oa-kingdoms-sim-orders-10-test tests/sim-orders-10_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-10-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-vtol-flight
+    COMMAND oa-kingdoms-sim-orders-10-test)
+  add_executable(oa-kingdoms-sim-orders-11-test tests/sim-orders-11_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-11-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-landing-orders
+    COMMAND oa-kingdoms-sim-orders-11-test)
+  add_executable(oa-kingdoms-sim-orders-12-test tests/sim-orders-12_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-12-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-air-patrol
+    COMMAND oa-kingdoms-sim-orders-12-test)
+  add_executable(oa-kingdoms-sim-orders-13-test tests/sim-orders-13_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-13-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-air-strike
+    COMMAND oa-kingdoms-sim-orders-13-test)
+  add_executable(oa-kingdoms-sim-orders-14-test tests/sim-orders-14_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-14-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-vtol-build
+    COMMAND oa-kingdoms-sim-orders-14-test)
+  add_executable(oa-kingdoms-sim-orders-15-test tests/sim-orders-15_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-15-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-order-queue
+    COMMAND oa-kingdoms-sim-orders-15-test)
+  add_executable(oa-kingdoms-sim-orders-16-test tests/sim-orders-16_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-16-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-order-commands
+    COMMAND oa-kingdoms-sim-orders-16-test)
+  add_executable(oa-kingdoms-sim-orders-17-test tests/sim-orders-17_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-17-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-order-choice
+    COMMAND oa-kingdoms-sim-orders-17-test)
+  add_executable(oa-kingdoms-sim-orders-18-test tests/sim-orders-18_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-18-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-placement
+    COMMAND oa-kingdoms-sim-orders-18-test)
+  add_executable(oa-kingdoms-sim-orders-19-test tests/sim-orders-19_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-19-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-squad-slots
+    COMMAND oa-kingdoms-sim-orders-19-test)
+  add_executable(oa-kingdoms-sim-orders-20-test tests/sim-orders-20_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-20-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-order-text
+    COMMAND oa-kingdoms-sim-orders-20-test)
+  add_executable(oa-kingdoms-sim-orders-21-test tests/sim-orders-21_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-21-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-formation-span
+    COMMAND oa-kingdoms-sim-orders-21-test)
+  add_executable(oa-kingdoms-sim-orders-22-test tests/sim-orders-22_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-22-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-issue-orders
+    COMMAND oa-kingdoms-sim-orders-22-test)
+  add_executable(oa-kingdoms-sim-orders-23-test tests/sim-orders-23_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-23-test
+    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-order-reach
+    COMMAND oa-kingdoms-sim-orders-23-test)
 endif()

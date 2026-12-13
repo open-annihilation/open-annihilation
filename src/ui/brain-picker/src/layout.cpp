@@ -92,14 +92,14 @@ struct OptionPlan {
 
 /// One fact, measured in the details' content.
 struct FactPlan {
-    int32_t y{0};                       ///< the fact's top, in content points
-    int32_t height{0};                  ///< the fact's height
-    int32_t label_width{0};             ///< the label's columns; 0 when it stands alone
-    int32_t value_x{0};                 ///< the value's first column
-    int32_t value_w{0};                 ///< the value's columns
-    std::string label{};                ///< the label, as drawn
-    std::vector<std::string> lines{};   ///< the value, wrapped
-    kit::Colour ink{kit::colour::text}; ///< the value's colour
+    int32_t y{0};                        ///< the fact's top, in content points
+    int32_t height{0};                   ///< the fact's height
+    int32_t label_width{0};              ///< the label's columns; 0 when it stands alone
+    int32_t value_x{0};                  ///< the value's first column
+    int32_t value_w{0};                  ///< the value's columns
+    std::string label{};                 ///< the label, as drawn
+    std::vector<std::string> lines{};    ///< the value, wrapped
+    kit::Colour ink = kit::colour::text; ///< the value's colour
 };
 
 /// The level row, measured in the details' content.

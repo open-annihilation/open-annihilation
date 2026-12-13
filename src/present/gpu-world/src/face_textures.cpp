@@ -349,6 +349,10 @@ bool replacements_apply(const renderer::Capabilities& capabilities) noexcept {
     return capabilities.programmable_materials;
 }
 
+std::unique_ptr<materials::Lookup> enhanced_lookup(const renderer::Capabilities& capabilities) {
+    return materials::make_lookup(replacements_apply(capabilities));
+}
+
 FacePicture face_picture(
     const MeshTexture& texture,
     uint8_t team,
@@ -358,7 +362,8 @@ FacePicture face_picture(
 ) {
     if (replacements && lookup != nullptr && texture.kind != TextureKind::team &&
         !texture.name.empty()) {
-        const materials::ResolvedTexture resolved = lookup->texture(texture.name, {});
+        const materials::ResolvedTexture resolved =
+            lookup->texture(texture.name, {}, static_cast<int32_t>(animated_frame), -1);
         if (resolved.enhanced && picture_bytes(resolved.picture)) {
             FacePicture picture;
             picture.truecolour = true;

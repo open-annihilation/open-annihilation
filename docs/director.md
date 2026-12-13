@@ -223,8 +223,20 @@ names the driver SDL drew with:
 drawn graphics-card DRIVER full-tier: frames differ from one driver to the next and are not pinned
 ```
 
-A render on the processor has no such line, and is byte for byte what it
-was before the option existed. On one machine and driver, renders of the
+After that line, or after `output` when the processor drew, one line for
+each run of frames the same picture drew names that picture. The name is
+the renderer seam's record of the picture that was up for the frame, not
+the renderer named on the command line. A live picture is `Legacy 3D` or
+`Full 3D`. Software and Hardware 2D keep those names. A classic frame drawn
+on the card after a switch off a live picture is `classic`.
+
+```text
+picture 0-19 Legacy 3D
+picture 20-39 classic
+```
+
+A render on the processor has no graphics-card line. Its picture lines do
+not change the frame hashes. On one machine and driver, renders of the
 same script have given the same frames run after run, but nothing checks
 that.
 

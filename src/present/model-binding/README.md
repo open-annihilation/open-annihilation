@@ -35,3 +35,32 @@ Namespace `oa::present::model_binding`, header
 
 The module does not open files and does not parse the shipped model. The
 caller passes the glTF document and the piece names.
+
+## What a later picture inherits
+
+Three things stay open. The ticket that first draws a replacement inherits
+them.
+
+The replacement's own hierarchy and rest translations are what a pose turns
+and moves. Nothing compares that hierarchy with the shipped model's
+parents, or those translations with the origins of its pieces. A model
+that is pivoted or parented differently still binds, and then turns about
+the wrong point.
+
+How a file's units and axes map onto a unit's is not defined. One file
+unit is taken as 65536, and a script offset is added to the node's rest
+translation with no scale.
+
+A piece that a script explodes or shatters has nothing defined to break
+into.
+
+`draw` is a check's rasteriser, the third in the tree, beside the flat
+polygon fill (`src/present/src/polygon.cpp`) and the textured piece raster
+(`src/present/model/src/mesh_raster.cpp`). It is not shared with them. The
+flat fill draws on a display surface, and the piece raster samples a
+texture onto quads. This check has only positions and a colour per piece,
+and it shears the picture so a hash can see depth. Sharing would pull a
+texture or a display surface into the check, or that shear and the piece
+colours into the game picture. The reader supplies positions and no
+normals, texture coordinates, tangents or materials, so a replacement
+cannot yet be textured or lit.

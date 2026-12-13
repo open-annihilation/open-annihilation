@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Total Annihilation's record, stated as the values themselves. A wrong value
-// in the record fails here.
+// in the record fails here. The application's record and Kingdoms' record are
+// stated the same way.
 #include "oa/platform/preferences/identity.hpp"
 
 #include <cstddef>
@@ -34,13 +35,32 @@ void require_views(
         require(values[index] == literals[index]);
 }
 
+bool names_role(
+    const oa::platform::GameIdentity& game, oa::platform::ArchiveRole role, std::string_view literal
+) {
+    for (const oa::platform::ArchiveEntry& entry : game.archives) {
+        if (entry.role == role && entry.name == literal)
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 void test_total_annihilation_record() {
     const oa::platform::GameIdentity& game = oa::platform::total_annihilation();
+    require_text(game.id, "totala");
     require_text(game.name, "Total Annihilation");
-    require(game.steam_app_id == 298030);
+    require_text(game.profile_id, "ta-3.1c");
+    require_text(game.profile_name, "Total Annihilation");
+    require_text(game.letters, "TA");
+    require(oa::platform::steam_app_number(game) == 298030);
+    require_text(oa::platform::store_text(game, oa::platform::Store::steam), "298030");
+    require(oa::platform::store_text(game, oa::platform::Store::gog).empty());
+    require(game.store_ids.size() == 1);
     require_text(game.marker_file, "totala1.hpi");
+    require(game.marker_files.size() == 1);
+    require_text(game.marker_files[0], "totala1.hpi");
     require(std::string(oa::platform::marker_file_c_str()) == "totala1.hpi");
 
     require(game.required_files.size() == 4);
@@ -53,25 +73,44 @@ void test_total_annihilation_record() {
     require_text(game.required_files[3].directory, "gamedata");
     require_text(game.required_files[3].name, "sound.tdf");
 
-    require_text(game.archives.revision_archive, "rev31.GP3");
-    require_text(game.archives.ccx_pattern, "*.CCX");
-    require_text(game.archives.ufo_pattern, "*.UFO");
-    require_text(game.archives.hpi_pattern, "*.HPI");
-    require(game.archives.hpi_limit == 10);
-    require_text(game.archives.disc_pattern, "*.hpi");
+    const oa::platform::ContentPlan plan = oa::platform::plan_content(game);
+    require_text(plan.revision_archive, "rev31.GP3");
+    require_text(plan.ccx_pattern, "*.CCX");
+    require_text(plan.ufo_pattern, "*.UFO");
+    require_text(plan.hpi_pattern, "*.HPI");
+    require(plan.hpi_limit == 10);
+    require_text(plan.disc_pattern, "*.hpi");
+    require(game.archives.size() == 11);
+    require(names_role(game, oa::platform::ArchiveRole::marker, "totala1.hpi"));
+    require(names_role(game, oa::platform::ArchiveRole::campaign, "totala2.hpi"));
+    require(names_role(game, oa::platform::ArchiveRole::base, "totala3.hpi"));
+    require(names_role(game, oa::platform::ArchiveRole::base, "totala4.hpi"));
+    require(names_role(game, oa::platform::ArchiveRole::base, "worlds.hpi"));
+    require(names_role(game, oa::platform::ArchiveRole::update, "rev31.gp3"));
+    require_text(
+        oa::platform::archive_name(game, oa::platform::ArchiveRole::marker), "totala1.hpi"
+    );
+    require_text(
+        oa::platform::archive_name(game, oa::platform::ArchiveRole::campaign), "totala2.hpi"
+    );
+    require_text(oa::platform::archive_name(game, oa::platform::ArchiveRole::update), "rev31.gp3");
 
-    const std::string_view archives[]{
-        "totala1.hpi", "totala2.hpi", "totala3.hpi", "totala4.hpi", "worlds.hpi"
-    };
-    require_views(game.game_archives, archives);
-    require(game.marker_file == game.game_archives[0]);
-    require_text(game.update_archive, "rev31.gp3");
+    require(game.expansions.size() == 2);
+    require_text(game.expansions[0].id, "core-contingency");
+    require_text(game.expansions[0].name, "Core Contingency");
+    require(game.expansions[0].marker_files.empty());
+    require(game.expansions[0].store_ids.empty());
+    require(game.expansions[0].mission_prefix.empty());
     const std::string_view core[]{"ccdata.ccx", "ccmaps.ccx", "ccmiss.ccx"};
-    require_views(game.core_contingency, core);
+    require_views(game.expansions[0].archives, core);
+    require_text(game.expansions[1].id, "battle-tactics");
+    require_text(game.expansions[1].name, "Battle Tactics");
     const std::string_view tactics[]{"btdata.ccx", "btmaps.ccx"};
-    require_views(game.battle_tactics, tactics);
-    require_text(game.tactics_prefix, "tactics");
-    require(game.tactics_last_digit == '8');
+    require_views(game.expansions[1].archives, tactics);
+    require_text(game.expansions[1].mission_prefix, "tactics");
+    require(game.expansions[1].mission_last_digit == '8');
+    require_text(game.expansions[1].mission_extension, ".hpi");
+
     const std::string_view extras[]{".ufo", ".ccx", ".hpi", ".gp3"};
     require_views(game.extra_extensions, extras);
     const std::string_view archive_extensions[]{".hpi", ".ufo", ".ccx"};
@@ -115,6 +154,8 @@ void test_total_annihilation_record() {
     require_text(game.languages[5].game_name, "Chinese");
 
     require_text(game.demo_bundle_id, "totala-demo");
+    require_text(game.demo_name, "Total Annihilation demo");
+    require_text(game.demo_letters, "DEMO");
     require(game.installers.size() == 3);
     require_text(
         game.installers[0].file.file_name, "setup_total_annihilation_commander_pack_3.1_(22139).exe"
@@ -124,7 +165,7 @@ void test_total_annihilation_record() {
         game.installers[0].file.sha256_hex,
         "6cff1971d413049e7712e11142ac6cfb73dc98c4faa7d34667a2f45234295b43"
     );
-    require(game.installers[0].role == oa::platform::InstallerRole::windows_pack);
+    require_text(game.installers[0].role, "windows_pack");
     require_text(
         game.installers[1].file.file_name, "total_annihilation__commander_pack_en_1_3_15733.pkg"
     );
@@ -133,7 +174,7 @@ void test_total_annihilation_record() {
         game.installers[1].file.sha256_hex,
         "e7c20739768a7e8195020ba60b1a812ffa62598b42b9c651090beabe523d9bcc"
     );
-    require(game.installers[1].role == oa::platform::InstallerRole::macos_pack);
+    require_text(game.installers[1].role, "macos_pack");
     require_text(
         game.installers[2].file.file_name, "total_annihilation_commander_pack_2.0.0.10.dmg"
     );
@@ -142,7 +183,8 @@ void test_total_annihilation_record() {
         game.installers[2].file.sha256_hex,
         "a7c401f8df653f6718a3df97ee6e745edf09135ebefc3df885f84241c3593771"
     );
-    require(game.installers[2].role == oa::platform::InstallerRole::older_mac_pack);
+    require_text(game.installers[2].role, "older_mac_pack");
+    require(oa::platform::installer_with_role(game, "windows_pack") == &game.installers[0]);
 
     require(game.demo_installer.file_name.empty());
     require(game.demo_installer.size_bytes == 21540864);
@@ -157,17 +199,10 @@ void test_total_annihilation_record() {
         "fd53a2637ecf8fb5ca6d2c02a34b4ef783a4441f8be070137276afc4d5627e1e"
     );
 
-    require_text(game.user_folder_name, "Open Annihilation");
-    require_text(game.xdg_folder_name, "open-annihilation");
+    require_text(game.preference_namespace, "open-annihilation");
     require_text(game.install_folder_preference, "open-annihilation.game-directory");
-    require_text(game.user_folder_preference, "open-annihilation.user-folder");
-    require_text(game.preferences_file_name, "preferences.conf");
-    require_text(game.apple_support_folder, "net.coreprime.open-annihilation");
-    require_text(game.earlier_apple_support_folder, "com.coreprime.open-annihilation");
-    require_text(game.windows_publisher_folder, "CorePrime");
-    require_text(game.saves_folder, "Saves");
-    require_text(game.managed_games_folder, "Games");
-    require_text(game.saved_game_extension, ".SAV");
+    require_text(game.hack_overrides_key, "open-annihilation.hack-overrides.ta-3.1c");
+    require(game.engine_can_start);
 
     require_text(
         game.folder_holds_marker_or_installer,
@@ -196,4 +231,71 @@ void test_total_annihilation_record() {
         "game are Windows programs and cannot be used here; install the game on a computer and "
         "bring its folder."
     );
+}
+
+void test_application_record() {
+    const oa::platform::ApplicationIdentity& program = oa::platform::application();
+    require_text(program.name, "Open Annihilation");
+    require_text(program.bundle_id, "net.coreprime.open-annihilation");
+    require_text(program.earlier_bundle_id, "com.coreprime.open-annihilation");
+    require_text(program.preferences_file, "preferences.conf");
+    require_text(program.user_folder, "Open Annihilation");
+    require_text(program.xdg_folder, "open-annihilation");
+    require_text(program.windows_publisher, "CorePrime");
+    require_text(program.user_folder_preference, "open-annihilation.user-folder");
+    require_text(program.saves_folder, "Saves");
+    require_text(program.managed_games_folder, "Games");
+    require_text(program.saved_game_extension, ".SAV");
+}
+
+void test_kingdoms_record() {
+    const oa::platform::GameIdentity& game = oa::platform::kingdoms();
+    require_text(game.id, "kingdoms");
+    require_text(game.name, "Total Annihilation: Kingdoms");
+    require_text(game.profile_id, "tak-30bb");
+    require_text(game.profile_name, "Kingdoms");
+    require_text(game.letters, "TAK");
+    require_text(game.demo_bundle_id, "kingdoms-demo");
+    require_text(game.demo_name, "Total Annihilation: Kingdoms demo");
+    require_text(game.demo_letters, "DEMO");
+    require_text(game.hack_overrides_key, "open-annihilation.hack-overrides.tak-30bb");
+    require(!game.engine_can_start);
+    require(game.archives.empty());
+    require(game.store_ids.empty());
+    require(game.installers.empty());
+    require(game.marker_files.empty());
+    require(game.required_files.empty());
+    require(game.languages.empty());
+    require(game.preference_namespace.empty());
+    require(game.install_folder_preference.empty());
+    require(game.expansions.size() == 1);
+    require_text(game.expansions[0].id, "iron-plague");
+    require_text(game.expansions[0].name, "Iron Plague");
+    require(game.expansions[0].marker_files.empty());
+    require(game.expansions[0].archives.empty());
+    require(game.expansions[0].store_ids.empty());
+    require(!oa::platform::engine_can_play(game.id));
+    require(!oa::platform::engine_can_play(game.demo_bundle_id));
+    require(oa::platform::engine_can_play(oa::platform::total_annihilation().id));
+    require(oa::platform::engine_can_play(oa::platform::total_annihilation().demo_bundle_id));
+    require(oa::platform::find_game("iron-plague") == nullptr);
+    require(oa::platform::find_game("core-contingency") == nullptr);
+    require(oa::platform::find_game("tak-30bb") == &game);
+    require(oa::platform::find_game("kingdoms-demo") == &game);
+    require(oa::platform::find_game("ta-3.1c") == &oa::platform::total_annihilation());
+    require(oa::platform::find_game("totala-demo") == &oa::platform::total_annihilation());
+    const oa::platform::ContentPlan plan = oa::platform::plan_content(game);
+    require(plan.revision_archive.empty());
+    require(plan.ccx_pattern.empty());
+    require(plan.ufo_pattern.empty());
+    require(plan.hpi_pattern.empty());
+    require(plan.hpi_limit == 0);
+    require(plan.disc_pattern.empty());
+}
+
+void test_game_in_play() {
+    require(&oa::platform::game_in_play() == &oa::platform::total_annihilation());
+    require(oa::platform::known_games().size() == 2);
+    require(oa::platform::known_games()[0] == &oa::platform::total_annihilation());
+    require(oa::platform::known_games()[1] == &oa::platform::kingdoms());
 }

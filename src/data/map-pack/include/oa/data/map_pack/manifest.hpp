@@ -84,7 +84,9 @@ struct Manifest {
     /// The engine requirement, as written. Empty when the manifest has none.
     /// Reading the manifest does not ask whether this build meets it.
     std::string requires_engine{};
-    /// Base games the pack's maps run with. totala when supportedGames is omitted.
+    /// Base games the pack's maps run with. totala when supportedGames is
+    /// omitted and requires.base does not name another title. A Kingdoms pack
+    /// is still read; the lists grey it while this game is the other one.
     std::vector<std::string> supported_games{};
     /// Expansions that must be on. Empty when the manifest names none.
     std::vector<std::string> required_expansions{};
@@ -128,6 +130,16 @@ struct Problem {
     Manifest& manifest,
     std::vector<Problem>& problems
 );
+
+/// Tells whether every id is Kingdoms or its demo.
+///
+/// A profile id is not one of those, and neither is another title. An empty
+/// list is not. A pack that names both titles is not: it keeps Total
+/// Annihilation's file rules.
+///
+/// @param games the pack's supported games
+/// @return true when the list is non-empty and every id is one of those
+[[nodiscard]] bool kingdoms_pack(const std::vector<std::string>& games);
 
 /// Writes a manifest as strict YAML.
 ///

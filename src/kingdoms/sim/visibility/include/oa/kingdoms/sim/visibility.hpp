@@ -1,14 +1,22 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// What each Kingdoms player can see. The library is registered. The behaviour is not in it yet.
+// Kingdoms visibility. No routine is declared yet.
 #pragma once
+
+#include <span>
+#include <string_view>
 
 namespace oa::kingdoms::sim::visibility {
 
-/// Reports that this library is linked into the program.
+/// Prints `not implemented:` and the routine name, then ends the program.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// @param name the routine that has no body yet
+[[noreturn]] void not_implemented(std::string_view name) noexcept;
+
+/// Names every routine of this module that has no body yet.
+///
+/// @return the names; none are declared
+[[nodiscard]] std::span<const std::string_view> not_implemented() noexcept;
 
 } // namespace oa::kingdoms::sim::visibility

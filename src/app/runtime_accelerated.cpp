@@ -9,9 +9,9 @@
 // readers that keep a picture. It is off unless its host switches it on.
 #include "oa/app/runtime.hpp"
 
-#include "render_host.hpp"
+#include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
-#include "xrgb_conversion.hpp"
+#include "oa/app/shell/xrgb_conversion.hpp"
 
 #include <SDL3/SDL.h>
 

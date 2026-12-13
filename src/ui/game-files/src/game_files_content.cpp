@@ -257,9 +257,7 @@ ProblemContent problem_content(const Model& model) {
                 : tr("It holds no Total Annihilation archives (.hpi, .ufo, .ccx or rev31.gp3 "
                      "files) and no installer of the Total Annihilation demo (1997).")
         );
-        content.paragraphs.push_back(
-            tr(oa::platform::total_annihilation().choose_folder_holding_marker)
-        );
+        content.paragraphs.push_back(tr(oa::platform::game_in_play().choose_folder_holding_marker));
         content.actions = {choose_folder("Choose another folder", Role::button_main), back};
         break;
     case Problem::cannot_play:
@@ -268,9 +266,9 @@ ProblemContent problem_content(const Model& model) {
         content.colour = red_colour;
         content.paragraphs.push_back(
             model.detail.empty()
-                ? tr(oa::platform::total_annihilation().folder_may_be_missing_marker)
+                ? tr(oa::platform::game_in_play().folder_may_be_missing_marker)
                 : fill(
-                      oa::platform::total_annihilation().problem_folder_may_be_missing_marker,
+                      oa::platform::game_in_play().problem_folder_may_be_missing_marker,
                       {{"problem", model.detail}}
                   )
         );

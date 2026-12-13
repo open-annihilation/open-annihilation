@@ -1,15 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The Kingdoms unit record shared by the simulation. The library is registered. The behaviour is
-// not in it yet.
+// Kingdoms unit records. The layouts are in unit.h, which compiles as C11
+// and as C++20. In C++ the types live in namespace oa::kingdoms.
 #pragma once
 
-namespace oa::kingdoms::core::unit {
-
-/// Reports that this library is linked into the program.
-///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
-
-} // namespace oa::kingdoms::core::unit
+#include "oa/kingdoms/core/unit.h"

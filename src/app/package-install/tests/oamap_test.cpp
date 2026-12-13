@@ -31,6 +31,7 @@
 #include <initializer_list>
 #include <iostream>
 #include <iterator>
+#include <set>
 #include <span>
 #include <sstream>
 #include <streambuf>
@@ -160,6 +161,15 @@ std::vector<Piece> pieces_of(const pack::Manifest& manifest, std::vector<uint8_t
         pieces.push_back({"maps/" + map.stem + ".ota", bytes_of("ota\n")});
         pieces.push_back({"maps/" + map.stem + ".tnt", bytes_of("tnt\n")});
         pieces.push_back({map.preview, preview});
+    }
+    std::set<std::string> have;
+    for (const Piece& piece : pieces)
+        have.insert(piece.name);
+    for (const pack::MapEntry& map : manifest.maps) {
+        for (const std::string& path : map.files) {
+            if (have.insert(path).second)
+                pieces.push_back({path, bytes_of("extra\n")});
+        }
     }
     return pieces;
 }
@@ -619,6 +629,57 @@ void test_fit_hook(const Scratch& scratch) {
     OA_CHECK(!fs::exists(maps / std::string(kPackId)));
 }
 
+/// A Kingdoms pack may hold a terrain picture. It is not fit-checked against
+/// Total Annihilation, so a hook that would refuse is not called.
+///
+/// @param scratch the scratch folder
+void test_kingdoms_install(const Scratch& scratch) {
+    const fs::path maps = scratch.path() / "kingdoms" / "Maps";
+    const fs::path file = scratch.path() / "kingdoms" / "shores.oamap";
+    const std::vector<uint8_t> preview = png_rgb(1, 1);
+    pack::Manifest manifest = manifest_of("1.0", 1, {});
+    manifest.requires_base = "tak-30bb";
+    manifest.supported_games = {"kingdoms"};
+    manifest.maps[0].files.push_back("terrain/00000007.jpg");
+    write_zip(file, pieces_of(manifest, preview));
+    const auto opened = install::open_package(file);
+    OA_CHECK(opened.package.has_value());
+    if (!opened.package) {
+        std::fprintf(stderr, "kingdoms pack: %s\n", oamap::refusal_text(opened.problem).c_str());
+        return;
+    }
+    const install::PackageKind* kind = opened.package->kind;
+    OA_CHECK(kind != nullptr && kind->check_staged != nullptr);
+    if (kind == nullptr || kind->check_staged == nullptr)
+        return;
+    install::Problem problem{};
+    install::Unpacking unpacking;
+    const install::InstalledPackage expected{};
+    OA_CHECK(unpacking.start(*opened.package, maps, kPackId, expected, file_origin(), problem));
+    auto step = zip::StreamStep::more;
+    while (step == zip::StreamStep::more)
+        step = unpacking.step(uint64_t{1} << 20, problem);
+    OA_CHECK(step == zip::StreamStep::done);
+    HookState state{};
+    oamap::FitHooks hooks{};
+    hooks.context = &state;
+    hooks.check_base_fit = &fail_first;
+    install::PackageOptions options{};
+    options.context = &hooks;
+    OA_CHECK(kind->check_staged(unpacking.staging(), *opened.package, options, problem));
+    OA_CHECK(state.calls == 0);
+    unpacking.cancel();
+
+    auto sound = pieces_of(manifest, preview);
+    sound.push_back({"sounds/horn.wav", bytes_of("wav\n")});
+    expect_refused(
+        scratch,
+        sound,
+        "The pack holds sounds/horn.wav, which no map uses",
+        install::Refusal::outside_folder
+    );
+}
+
 void test_reinstall_after_uninstall(const Scratch& scratch) {
     const fs::path maps = scratch.path() / "again" / "Maps";
     const fs::path file = scratch.path() / "again" / "ridge-pack.oamap";
@@ -735,6 +796,7 @@ int main() {
     test_installs(scratch);
     test_refusals(scratch);
     test_fit_hook(scratch);
+    test_kingdoms_install(scratch);
     test_reinstall_after_uninstall(scratch);
     test_empty_folders_free(scratch);
     test_own_file_refused(scratch);

@@ -33,7 +33,7 @@
 
 #include "oa/app/game_directory.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"

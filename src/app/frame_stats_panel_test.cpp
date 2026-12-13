@@ -14,7 +14,7 @@
 // of each frame's bar and of the graph's lines; and each grade's colour.
 #include "frame_stats_panel.hpp"
 
-#include "oa/app/frame_pacing.hpp"
+#include "oa/app/shell/frame_pacing.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/ui/hud/health_bar.hpp"
 

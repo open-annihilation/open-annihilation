@@ -6,10 +6,10 @@
 // no window, has none.
 #pragma once
 
-#include "render_host.hpp"
-#include "oa/app/memory_guard.hpp"
-#include "oa/app/render_policy.hpp"
-#include "oa/app/renderer_records.hpp"
+#include "oa/app/shell/render_host.hpp"
+#include "oa/app/shell/memory_guard.hpp"
+#include "oa/app/shell/render_policy.hpp"
+#include "oa/app/shell/renderer_records.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/platform/memory_status.hpp"
 

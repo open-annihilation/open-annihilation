@@ -10,7 +10,7 @@
 #pragma once
 
 #include "oa/app/runtime.hpp"
-#include "oa/app/scaled_world.hpp"
+#include "oa/app/shell/scaled_world.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/ui/touch_hud.hpp"
 #include "oa/ui/paint/painter.hpp"

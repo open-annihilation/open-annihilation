@@ -38,7 +38,7 @@
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/app/package_install/oamod.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/map_pack/manifest.hpp"
 #include "oa/formats/hpi.hpp"

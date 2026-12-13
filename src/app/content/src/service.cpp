@@ -5,6 +5,9 @@
 // calls the main thread makes.
 #include "service_state.hpp"
 
+#include "oa/data/content_bundles/content_needs.hpp"
+#include "oa/platform/preferences/identity.hpp"
+
 #include <chrono>
 #include <exception>
 #include <string>
@@ -202,7 +205,8 @@ void publish(ServiceState& state) {
             continue;
         views.push_back(view_of(record));
     }
-    Snapshot snapshot = make_snapshot(std::move(views), state.registries_file_error);
+    Snapshot snapshot =
+        make_snapshot(std::move(views), state.registries_file_error, state.options.game_id);
     snapshot.generation = state.generation + 1;
     auto shared = std::make_shared<const Snapshot>(std::move(snapshot));
     state.generation = shared->generation;
@@ -236,7 +240,16 @@ bool refresh_due(
     return now - *last_attempt >= library_refresh_gap_seconds;
 }
 
-Snapshot make_snapshot(std::vector<RegistryView> registries, std::string registries_file_error) {
+bool package_listed_for(const data::catalogue::Package& package, std::string_view game_id) {
+    const std::string_view playing = game_id.empty() ? oa::platform::game_in_play().id : game_id;
+    return data::content_bundles::package_game_refusal(package.supported_games, playing).empty();
+}
+
+Snapshot make_snapshot(
+    std::vector<RegistryView> registries,
+    std::string registries_file_error,
+    std::string_view game_id
+) {
     Snapshot snapshot;
     snapshot.registries_file_error = std::move(registries_file_error);
     snapshot.registries = std::move(registries);
@@ -244,6 +257,8 @@ Snapshot make_snapshot(std::vector<RegistryView> registries, std::string registr
         if (!gives_entries(view))
             continue;
         for (const data::catalogue::Package& package : view.catalogue->packages) {
+            if (!package_listed_for(package, game_id))
+                continue;
             Entry entry;
             entry.registry = view.registry.descriptor.id;
             entry.package = &package;

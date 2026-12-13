@@ -1,15 +1,26 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Kingdoms definition text as the game applies it. Registered empty; the behaviour is not here yet.
-add_library(oa-kingdoms-data-tdf src/tdf.cpp)
+# Kingdoms definition text. The shared reader parses it.
+add_library(oa-kingdoms-data-tdf src/tdf-01.cpp src/tdf-02.cpp src/tdf-03.cpp)
 add_library(oa::kingdoms::data::tdf ALIAS oa-kingdoms-data-tdf)
 target_include_directories(oa-kingdoms-data-tdf PUBLIC include)
 target_link_libraries(oa-kingdoms-data-tdf PRIVATE oa-options)
 target_compile_features(oa-kingdoms-data-tdf PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
-  add_executable(oa-kingdoms-data-tdf-test tests/module_test.cpp)
-  target_link_libraries(oa-kingdoms-data-tdf-test PRIVATE oa-kingdoms-data-tdf oa-test-support oa-options)
+  add_executable(oa-kingdoms-data-tdf-test tests/tdf-01_test.cpp)
+  target_link_libraries(oa-kingdoms-data-tdf-test
+    PRIVATE oa-kingdoms-data-tdf oa-test-support oa-options)
   add_test(NAME kingdoms-data-tdf COMMAND oa-kingdoms-data-tdf-test)
+
+  add_executable(oa-kingdoms-data-tdf-loads-test tests/tdf-02_test.cpp)
+  target_link_libraries(oa-kingdoms-data-tdf-loads-test
+    PRIVATE oa-kingdoms-data-tdf oa-test-support oa-options)
+  add_test(NAME kingdoms-data-tdf-loads COMMAND oa-kingdoms-data-tdf-loads-test)
+
+  add_executable(oa-kingdoms-data-tdf-sections-test tests/tdf-03_test.cpp)
+  target_link_libraries(oa-kingdoms-data-tdf-sections-test
+    PRIVATE oa-kingdoms-data-tdf oa-test-support oa-options oa::formats::tdf)
+  add_test(NAME kingdoms-data-tdf-sections COMMAND oa-kingdoms-data-tdf-sections-test)
 endif()

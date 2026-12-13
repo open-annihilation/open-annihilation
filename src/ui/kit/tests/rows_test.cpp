@@ -32,7 +32,6 @@
 #include <utility>
 #include <variant>
 #include <vector>
-#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 

@@ -5,14 +5,15 @@
 // folder is missing and the platform brings game files in, intro playback
 // and runtime launch.
 #include "oa/app/runtime.hpp"
+#include "ta_shell.hpp"
 #include "folder_chooser_screen.hpp"
 #include "game_files_check.hpp"
 #include "graphics_card.hpp"
-#include "graphics_report.hpp"
+#include "oa/app/shell/graphics_report.hpp"
 #include "game_files_screen.hpp"
 #include "mod_install_watch.hpp"
 #include "pad_state.hpp"
-#include "render_host.hpp"
+#include "oa/app/shell/render_host.hpp"
 #if OA_SELF_CHECKS
 #include "renderer_proof.hpp"
 #endif
@@ -20,14 +21,14 @@
 #include "oa/app/extension_list.hpp"
 #include "oa/app/full_screen.hpp"
 #include "oa/app/game_directory.hpp"
-#include "oa/app/game_files_hooks.hpp"
+#include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/app/content_copy.hpp"
 #include "oa/app/long_work.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/app/setup_before_game.hpp"
 #include "oa/app/disk_image_source.hpp"
 #include "oa/app/game_files_import.hpp"
-#include "oa/app/input_hints.hpp"
+#include "oa/app/shell/input_hints.hpp"
 #include "oa/app/benchmark_suite.hpp"
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/handoff.hpp"
@@ -49,10 +50,10 @@
 #include "oa/data/mutators/pipeline.hpp"
 #include "oa/formats/json.hpp"
 #include "oa/formats/ota.hpp"
-#include "oa/app/platform_hooks.hpp"
-#include "oa/app/user_folder.hpp"
-#include "oa/app/video_capture.hpp"
-#include "oa/app/window_icon.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
+#include "oa/app/shell/user_folder.hpp"
+#include "oa/app/shell/video_capture.hpp"
+#include "oa/app/shell/window_icon.hpp"
 #include "oa/app/window_surface.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/base/threads.hpp"
@@ -818,8 +819,7 @@ bool icloud_wait_residence(const fs::path& path, oa::platform::FileResidence& re
     std::error_code error;
     if (!fs::is_regular_file(path, error) || error)
         return false;
-    residence.dataless =
-        path_to_utf8(path.filename()) == oa::platform::total_annihilation().marker_file;
+    residence.dataless = path_to_utf8(path.filename()) == oa::platform::game_in_play().marker_file;
     return true;
 }
 
@@ -843,7 +843,12 @@ void start_player_evicted_fetch(const Options& options) {
         return;
     std::vector<fs::path> roots;
     for (const std::string_view name :
-         {"Mods", "Maps", "Languages", "Mutators", "Games", "Expansions"})
+         {std::string_view{"Mods"},
+          std::string_view{"Maps"},
+          std::string_view{"Languages"},
+          std::string_view{"Mutators"},
+          oa::app::managed_games_folder,
+          std::string_view{"Expansions"}})
         roots.push_back(user / std::string(name));
     oa::platform::start_startup_evicted_fetch(std::move(roots));
 }
@@ -1847,6 +1852,28 @@ void refuse_unusable_brains(const Options& options) {
     }
 }
 
+/// What --check-mod-switch samples once the runtime has taken its pieces.
+struct ModSwitchSample {
+    ModSwitchMemory* memory{}; ///< the check's samples
+    SDL_Window* window{};      ///< the window the progress dialog borrows
+    SDL_Renderer* renderer{};  ///< the renderer of `window`
+    uint32_t restarts = 0;     ///< how many soft restarts this process has done
+    bool sample = false;       ///< the check is running
+};
+
+/// Warms and samples --check-mod-switch after the runtime has taken what a
+/// player's start takes, so the sample sees the same set.
+///
+/// @param context a ModSwitchSample
+void sample_mod_switch(void* context) {
+    auto* sample = static_cast<ModSwitchSample*>(context);
+    if (sample == nullptr || !sample->sample)
+        return;
+    if (sample->restarts == 0)
+        sample->memory->warm_progress_dialog(sample->window, sample->renderer);
+    sample->memory->sample(sample->restarts);
+}
+
 /// Runs the game once: finds the game folders and their profile, with the
 /// Game files screen where the platform brings game files in and none is
 /// usable, opens the window the first time, plays the intro movies the
@@ -2280,32 +2307,45 @@ int run_once(
     const bool check_mod_switch = options.check_mod_switch;
     const uint32_t restarts = options.restarts;
     const bool window_shown = display.window != nullptr && !options.headless_check;
+    if (options.check_game_restart) {
+        return run_game_restart_check(
+            options,
+            assets,
+            extension,
+            display.window,
+            display.renderer_host.renderer(),
+            &display.renderer_host,
+            display.full_screen,
+            !kTouchFirst
+        );
+    }
     // The runtime holds hundreds of kilobytes of game state, so it lives
     // on the heap: the main thread's stack is 1 MiB on Windows.
-    const auto runtime = std::make_unique<Runtime>(
+    ModSwitchSample switch_sample{
+        &switch_memory, display.window, display.renderer_host.renderer(), restarts, check_mod_switch
+    };
+    PlayedRuntime played = play_runtime(
         std::move(options),
         assets,
         extension,
         display.window,
         display.renderer_host.renderer(),
-        &display.renderer_host
+        &display.renderer_host,
+        std::move(capture),
+        display.full_screen,
+        std::move(carried.library),
+        !kTouchFirst,
+        sample_mod_switch,
+        &switch_sample
     );
-    if constexpr (!kTouchFirst)
-        runtime->attach_window_place();
+    const auto runtime = std::move(played.runtime);
 
     // Destroyed before the runtime, so a remember after it writes the file itself.
     struct DetachWindowPlace {
         ~DetachWindowPlace() { detach_window_place_values(); }
     } detach_window_place;
 
-    runtime->take_video_capture(std::move(capture));
-    runtime->take_full_screen_switch(display.full_screen);
-    if (check_mod_switch && restarts == 0)
-        switch_memory.warm_progress_dialog(display.window, display.renderer_host.renderer());
-    runtime->take_library_return(std::move(carried.library));
-    if (check_mod_switch)
-        switch_memory.sample(restarts);
-    const int status = runtime->finish_minimap_movie(runtime->run());
+    const int status = runtime->finish_minimap_movie(played.status);
     if (!runtime->soft_restart_requested()) {
         if (status == 0 && runtime->hand_off_requested())
             runtime->hand_off_update();
@@ -2728,9 +2768,11 @@ int main(int argc, char** argv) {
     oa::base::float_precision::program_float_control().hooks.changed = report_float_control_change;
     namespace automation = oa::app::automation;
     try {
-        // Every registered extension fills its table before the command
-        // line is parsed; the runtime gets the table that combines them.
-        const ExtensionList extensions(registered_extensions());
+        // Shell extensions, and Total Annihilation's, fill their tables before
+        // the command line is parsed. The runtime gets the table that
+        // combines them. The reference stays valid when the list activates
+        // that game again: the combined table is updated in place.
+        ExtensionList extensions(registered_extensions());
         const Extension& extension = extensions.combined();
         // A launch piped in on standard input is read when no launch file is
         // named (cat host.oalaunch | open-annihilation).
@@ -2884,15 +2926,28 @@ int main(int argc, char** argv) {
             // A soft restart returns to the main menu without the movies.
             if (restarts > 0)
                 options.skip_intro = true;
-            const int status = run_once(
-                std::move(options),
-                extension,
-                display,
-                game_files,
-                lookup_log.get(),
-                switch_memory,
-                carried
-            );
+            // run_once destroys the runtime before it returns, so
+            // release_runtime runs while the extensions are still active.
+            // The guard then frees a Total Annihilation extension's state
+            // and stops calling it, including when run_once throws.
+            int status = 0;
+            {
+                struct StopTotala {
+                    ExtensionList& list;
+
+                    ~StopTotala() { list.deactivate(ExtensionGame::totala); }
+                } stop_totala{extensions};
+
+                status = run_once(
+                    std::move(options),
+                    extension,
+                    display,
+                    game_files,
+                    lookup_log.get(),
+                    switch_memory,
+                    carried
+                );
+            }
             // A change to the mod played is made now, with the runtime and
             // its archives gone: before the next run reads the folder, or,
             // when the player quits, before the game ends, so that an update
@@ -2906,6 +2961,10 @@ int main(int argc, char** argv) {
                 return code;
             }
             package_install::finish_pending_change(change);
+            // The next run of Total Annihilation sees its extensions again.
+            // One whose release function ran is filled anew; the others keep
+            // the table they filled the first time.
+            extensions.activate(ExtensionGame::totala);
         }
     } catch (const netgame::LaunchRefusal& error) {
         // A launch refused once the status lines began ends them with an

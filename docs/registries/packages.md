@@ -1,11 +1,11 @@
 # Packages
 
-A registry serves seven kinds of package. Each is a zip archive. OA installs
+A registry serves eight kinds of package. Each is a zip archive. OA installs
 a mod into `Mods/<id>`, a map pack into `Maps/<id>`, a language pack into
 `Languages/<tag>`, an expansion into `Expansions/<game>/<id>`, a mutator
-into `Mutators/<id>`, a brain into `Brains/<id>`, and a key layout into
-`Keys/<id>`, using the id or tag inside the manifest, whatever the file is
-called. `<game>` is the first base game the expansion extends.
+into `Mutators/<id>`, a brain into `Brains/<id>`, a key layout into
+`Keys/<id>`, and a graphics pack into `Graphics/<id>`, using the id or tag
+inside the manifest, whatever the file is called. `<game>` is the first base game the expansion extends.
 `Expansions` is the folder a managed copy uses. That folder is the
 expansion, not a mod.
 
@@ -18,10 +18,13 @@ expansion, not a mod.
 | `oamut` | `oamut.yaml`, at most 256 KiB | [oamut.yaml](../../src/formats/oamut/README.md) |
 | `oabrain` | `oabrain.yaml`, at most 256 KiB | [oabrain.yaml](../../src/formats/oabrain/README.md) |
 | `oakeys` | `oakeys.yaml`, at most 256 KiB | [OAKEYS standard](../keys/oakeys-standard.md) |
+| `oagfx` | `oagfx.yaml`, at most 256 KiB | [Graphics pack standard](../mods/graphics-pack-standard.md) |
 
-The catalogue entry for a package is [catalogue.md](catalogue.md). A mutator's
-entry may name `clashes` as `add` or `replace`; absent leaves the game's
-default. The file the catalogue names is the zip.
+The catalogue entry for a package is [catalogue.md](catalogue.md). It may
+name `supportedGames`, the base games the package runs with. Leaving that
+member out means Total Annihilation, so a catalogue written before it stays
+valid. A mutator's entry may name `clashes` as `add` or `replace`; absent
+leaves the game's default. The file the catalogue names is the zip.
 
 A registry MUST NOT serve the original game's data. OA does not check a
 package for it.

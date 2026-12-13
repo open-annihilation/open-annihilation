@@ -633,6 +633,9 @@ std::string run_manifest_text(
     if (!run.graphics_card.empty())
         text += "drawn graphics-card " + run.graphics_card +
                 " full-tier: frames differ from one driver to the next and are not pinned\n";
+    for (const DrawnPicture& picture : run.pictures)
+        text += "picture " + std::to_string(picture.first_frame) + '-' +
+                std::to_string(picture.last_frame) + ' ' + picture.name + '\n';
     text += "ticks " + std::to_string(run.first_tick) + " to " + std::to_string(run.end_tick) +
             " (exclusive)\n";
     text += "frames " + std::to_string(run.frame_count) + '\n';

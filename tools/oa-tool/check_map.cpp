@@ -629,6 +629,14 @@ bool check_map_fit(
         !read_pack_manifest(bytes, manifest, problems)) {
         return false;
     }
+    // A Kingdoms pack is not checked here. The rows kingdoms and
+    // kingdoms+iron-plague are left to the list that knows that game. This
+    // check would otherwise treat the pack as Total Annihilation and print
+    // a ta-3.1c row.
+    if (map_pack::kingdoms_pack(manifest.supported_games)) {
+        problems.push_back("checking a Kingdoms pack is not there yet");
+        return false;
+    }
     std::vector<MapOutcome> maps(manifest.maps.size());
     for (std::size_t index = 0; index < manifest.maps.size(); ++index)
         maps[index].map = manifest.maps[index];

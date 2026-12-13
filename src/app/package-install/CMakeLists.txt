@@ -14,7 +14,7 @@ add_library(oa-app-package-install src/package.cpp src/names.cpp src/plan_oamod.
   src/handoff.cpp src/kinds.cpp src/prompts_oamod.cpp src/prompts_oamap.cpp src/prompts_oalang.cpp
   src/prompts_oaexp.cpp src/plan_oaexp.cpp src/plan_oamut.cpp src/prompts_oamut.cpp
   src/plan_oabrain.cpp src/prompts_oabrain.cpp src/plan_oakeys.cpp src/prompts_oakeys.cpp
-  src/origin.cpp src/replay_release.cpp)
+  src/plan_oagfx.cpp src/prompts_oagfx.cpp src/origin.cpp src/replay_release.cpp)
 add_library(oa::app::package_install ALIAS oa-app-package-install)
 target_include_directories(oa-app-package-install PUBLIC include)
 target_compile_features(oa-app-package-install PUBLIC cxx_std_20)
@@ -22,9 +22,10 @@ target_link_libraries(oa-app-package-install PUBLIC oa-formats-zip oa-formats-hp
   oa-data-brain-library oa-data-map-pack oa-data-map-fit oa-platform-preferences
   oa-ui-engine-settings oa-base-sha256
   PRIVATE oa-formats-oamod oa-formats-oamut oa-formats-oabrain oa-formats-oakeys
+  oa-formats-graphics-pack
   oa-data-mutator-library oa-data-key-library oa-ui-key-bindings
   oa-data-content-bundles oa-formats-png oa-data-languages
-  oa-data-registry oa-app-mod-profile oa-app-user-folder oa-app-game-directory
+  oa-data-registry oa-app-mod-profile oa-app-shell-user-folder oa-app-game-directory
   oa-ui-game-files oa-platform-shims oa-platform-file-types
   oa-platform-text-font oa-base-threads oa-options)
 set_property(SOURCE src/plan_oamap.cpp APPEND PROPERTY COMPILE_DEFINITIONS
@@ -36,6 +37,8 @@ set_property(SOURCE src/plan_oamut.cpp APPEND PROPERTY COMPILE_DEFINITIONS
 set_property(SOURCE src/plan_oabrain.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 set_property(SOURCE src/plan_oakeys.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
+set_property(SOURCE src/plan_oagfx.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 
 if(BUILD_TESTING)
@@ -134,6 +137,14 @@ if(BUILD_TESTING)
     oa-base-sha256 ZLIB::ZLIB oa-test-support oa-options)
   add_test(NAME app-package-install-oakeys COMMAND oa-app-package-install-oakeys-test)
   set_tests_properties(app-package-install-oakeys PROPERTIES TIMEOUT 30)
+  # A graphics pack: its manifest, the files it may hold, a texture's byte
+  # count, a catalogue install, a question, and each refusal. PLAY NOW is
+  # not offered.
+  add_executable(oa-app-package-install-oagfx-test tests/oagfx_test.cpp)
+  target_link_libraries(oa-app-package-install-oagfx-test PRIVATE oa-app-package-install
+    oa-formats-zip oa-formats-graphics-pack oa-base-sha256 ZLIB::ZLIB oa-test-support oa-options)
+  add_test(NAME app-package-install-oagfx COMMAND oa-app-package-install-oagfx-test)
+  set_tests_properties(app-package-install-oagfx PROPERTIES TIMEOUT 30)
   # A language pack: its manifest, the engine it needs, its tables, fonts and
   # warm-up, a question, a replace that keeps .backup, and a font that does
   # not open after unpacking.

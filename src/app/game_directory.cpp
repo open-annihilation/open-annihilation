@@ -52,8 +52,7 @@ resource_path(const oa::platform::RequiredFile& resource, const data::defs::Data
            std::string(resource.name);
 }
 
-constexpr std::string_view kWhatToChoose =
-    oa::platform::total_annihilation().choose_game_folder_or_demo;
+constexpr std::string_view kWhatToChoose = oa::platform::game_in_play().choose_game_folder_or_demo;
 
 constexpr std::string_view kNoArchives =
     "It holds no Total Annihilation archives (.hpi, .ufo, .ccx or rev31.gp3 files)";
@@ -255,7 +254,7 @@ void take_mounted(const fs::path& root, const oa::AssetStore& probe, GameInstall
     install.archives.assign(mounted.begin(), mounted.end());
     install.missing.clear();
     const auto layout = data_layout_of(install.profile.get());
-    for (const auto& resource : oa::platform::total_annihilation().required_files) {
+    for (const auto& resource : oa::platform::game_in_play().required_files) {
         const auto path = resource_path(resource, layout);
         if (probe.file_size(path) == 0)
             install.missing.push_back(path);

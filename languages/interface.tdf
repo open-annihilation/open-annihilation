@@ -5,11 +5,6 @@
 // keyed by the engine's English. The game reads this file the same way
 // it reads a language pack's interface.tdf.
 
-
-
-
-
-
 [*** Enhanced Mode is off: {player}'s game doesn't have it.]
 	{
 	de=*** Erweiterter Modus ist aus: {player} hat ihn nicht.;
@@ -2384,6 +2379,14 @@
 	fr=Une autre copie d'Open Annihilation modifie ton dossier de cerveaux. Réessaie une fois qu'elle a fini.;
 	es=Otra copia de Open Annihilation está cambiando tu carpeta de cerebros. Inténtalo de nuevo cuando termine.;
 	it=Un'altra copia di Open Annihilation sta modificando la tua cartella dei cervelli. Riprova quando ha finito.;
+	}
+
+[Another copy of Open Annihilation is changing your Graphics folder. Try again once it has finished.]
+	{
+	de=Eine andere Kopie von Open Annihilation ändert deinen Ordner Graphics. Versuche es erneut, wenn sie fertig ist.;
+	fr=Une autre copie d'Open Annihilation modifie ton dossier Graphics. Réessaie une fois qu'elle a fini.;
+	es=Otra copia de Open Annihilation está cambiando tu carpeta Graphics. Inténtalo de nuevo cuando termine.;
+	it=Un'altra copia di Open Annihilation sta modificando la tua cartella Graphics. Riprova quando ha finito.;
 	}
 
 [Another copy of Open Annihilation is changing your Keys folder. Try again once it has finished.]
@@ -5290,6 +5293,30 @@
 	it=MODALITÀ GRAFICA;
 	}
 
+[GRAPHICS PACK INSTALLED]
+	{
+	de=GRAFIKPAKET INSTALLIERT;
+	fr=PACK GRAPHIQUE INSTALLÉ;
+	es=PAQUETE GRÁFICO INSTALADO;
+	it=PACCHETTO GRAFICO INSTALLATO;
+	}
+
+[GRAPHICS PACK NOT INSTALLED]
+	{
+	de=GRAFIKPAKET NICHT INSTALLIERT;
+	fr=PACK GRAPHIQUE NON INSTALLÉ;
+	es=PAQUETE GRÁFICO NO INSTALADO;
+	it=PACCHETTO GRAFICO NON INSTALLATO;
+	}
+
+[GRAPHICS PACK UPDATED]
+	{
+	de=GRAFIKPAKET AKTUALISIERT;
+	fr=PACK GRAPHIQUE MIS À JOUR;
+	es=PAQUETE GRÁFICO ACTUALIZADO;
+	it=PACCHETTO GRAFICO AGGIORNATO;
+	}
+
 [GUARD]
 	{
 	de=BEWACHEN;
@@ -5978,6 +6005,14 @@
 	it=INSTALLA CERVELLO;
 	}
 
+[INSTALL GRAPHICS PACK]
+	{
+	de=GRAFIKPAKET INSTALLIEREN;
+	fr=INSTALLER LE PACK GRAPHIQUE;
+	es=INSTALAR PAQUETE GRÁFICO;
+	it=INSTALLA PACCHETTO GRAFICO;
+	}
+
 [INSTALL KEY LAYOUT]
 	{
 	de=TASTENBELEGUNG INSTALLIEREN;
@@ -6024,6 +6059,14 @@
 	fr=INSTALLATION DE L'EXTENSION;
 	es=INSTALANDO LA EXPANSIÓN;
 	it=INSTALLAZIONE DELL'ESPANSIONE;
+	}
+
+[INSTALLING GRAPHICS PACK]
+	{
+	de=GRAFIKPAKET WIRD INSTALLIERT;
+	fr=INSTALLATION DU PACK GRAPHIQUE;
+	es=INSTALANDO PAQUETE GRÁFICO;
+	it=INSTALLAZIONE DEL PACCHETTO GRAFICO;
 	}
 
 [INSTALLING KEY LAYOUT]
@@ -6266,6 +6309,14 @@
 	it=Installare l'espansione {name}?;
 	}
 
+[Install the graphics pack {name} {version}?]
+	{
+	de=Das Grafikpaket {name} {version} installieren?;
+	fr=Installer le pack graphique {name} {version} ?;
+	es=¿Instalar el paquete gráfico {name} {version}?;
+	it=Installare il pacchetto grafico {name} {version}?;
+	}
+
 [Install the key layout {name} {version}?]
 	{
 	de=Die Tastenbelegung {name} {version} installieren?;
@@ -6490,6 +6541,14 @@
 	it=Contiene più di {limit} cartelle, più di quante ne possa avere un cervello.;
 	}
 
+[It holds more than {limit} folders, more than a graphics pack may take.]
+	{
+	de=Es enthält mehr als {limit} Ordner, mehr als ein Grafikpaket haben darf.;
+	fr=Il contient plus de {limit} dossiers, plus qu'un pack graphique ne peut en avoir.;
+	es=Contiene más de {limit} carpetas, más de las que puede tener un paquete gráfico.;
+	it=Contiene più di {limit} cartelle, più di quante ne possa avere un pacchetto grafico.;
+	}
+
 [It holds more than {limit} folders, more than a key layout may take.]
 	{
 	de=Es enthält mehr als {limit} Ordner, mehr als eine Tastenbelegung haben darf.;
@@ -6552,6 +6611,14 @@
 	fr=Il ne contient pas d'oaexp.yaml à sa racine, ni dans un seul dossier à sa racine.;
 	es=No contiene oaexp.yaml en su nivel superior, ni en una sola carpeta en su nivel superior.;
 	it=Non contiene oaexp.yaml in cima, né in una sola cartella in cima.;
+	}
+
+[It holds no oagfx.yaml at its top, or in a single folder at its top.]
+	{
+	de=Es enthält kein oagfx.yaml ganz oben oder in einem einzelnen Ordner ganz oben.;
+	fr=Il ne contient pas d'oagfx.yaml à sa racine, ni dans un seul dossier à sa racine.;
+	es=No contiene oagfx.yaml en su nivel superior, ni en una sola carpeta en su nivel superior.;
+	it=Non contiene oagfx.yaml in cima, né in una sola cartella in cima.;
 	}
 
 [It holds no oakeys.yaml at its top, or in a single folder at its top.]
@@ -6682,6 +6749,14 @@
 	it=Servono {size} liberi, e il disco della tua cartella Brains ha {free}.;
 	}
 
+[It needs {size} free, and the disk holding your Graphics folder has {free}.]
+	{
+	de=Es braucht {size} frei, und der Datenträger mit deinem Ordner Graphics hat {free}.;
+	fr=Il lui faut {size} de libre, et le disque de ton dossier Graphics a {free}.;
+	es=Necesita {size} libres, y el disco de tu carpeta Graphics tiene {free}.;
+	it=Servono {size} liberi, e il disco della tua cartella Graphics ha {free}.;
+	}
+
 [It needs {size} free, and the disk holding your Keys folder has {free}.]
 	{
 	de=Es braucht {size} frei, und der Datenträger mit deinem Ordner Keys hat {free}.;
@@ -6754,6 +6829,14 @@
 	it=Si estrae in {size} da {packed}, molto più di quanto occupino i file di un cervello.;
 	}
 
+[It unpacks to {size} from {packed}, far more than a graphics pack's files take.]
+	{
+	de=Es entpackt sich auf {size} aus {packed}, weit mehr, als die Dateien eines Grafikpakets brauchen.;
+	fr=Il se décompresse en {size} depuis {packed}, bien plus que les fichiers d'un pack graphique.;
+	es=Se descomprime a {size} desde {packed}, mucho más de lo que ocupan los archivos de un paquete gráfico.;
+	it=Si estrae in {size} da {packed}, molto più di quanto occupino i file di un pacchetto grafico.;
+	}
+
 [It unpacks to {size} from {packed}, far more than a key layout's files take.]
 	{
 	de=Es entpackt sich auf {size} aus {packed}, weit mehr, als die Dateien einer Tastenbelegung brauchen.;
@@ -6792,6 +6875,14 @@
 	fr=Il se décompresse en {size}, plus que les {limit} qu'un cerveau peut prendre.;
 	es=Se descomprime a {size}, más del {limit} que puede ocupar un cerebro.;
 	it=Si estrae in {size}, più del {limit} che un cervello può occupare.;
+	}
+
+[It unpacks to {size}, more than the {limit} a graphics pack may take.]
+	{
+	de=Es entpackt sich auf {size}, mehr als die {limit}, die ein Grafikpaket haben darf.;
+	fr=Il se décompresse en {size}, plus que les {limit} qu'un pack graphique peut prendre.;
+	es=Se descomprime a {size}, más del {limit} que puede ocupar un paquete gráfico.;
+	it=Si estrae in {size}, più del {limit} che un pacchetto grafico può occupare.;
 	}
 
 [It unpacks to {size}, more than the {limit} a key layout may take.]
@@ -6992,6 +7083,22 @@
 	fr=Son oaexp.yaml dépasse 256 KiB.;
 	es=Su oaexp.yaml supera los 256 KiB.;
 	it=Il suo oaexp.yaml supera i 256 KiB.;
+	}
+
+[Its oagfx.yaml has errors:]
+	{
+	de=Sein oagfx.yaml hat Fehler:;
+	fr=Son oagfx.yaml a des erreurs :;
+	es=Su oagfx.yaml tiene errores:;
+	it=Il suo oagfx.yaml ha errori:;
+	}
+
+[Its oagfx.yaml is larger than 256 KiB.]
+	{
+	de=Sein oagfx.yaml ist größer als 256 KiB.;
+	fr=Son oagfx.yaml dépasse 256 Kio.;
+	es=Su oagfx.yaml supera los 256 KiB.;
+	it=Il suo oagfx.yaml supera i 256 KiB.;
 	}
 
 [Its oakeys.yaml has errors:]
@@ -10250,6 +10357,14 @@
 	it=REINSTALLA CERVELLO;
 	}
 
+[REINSTALL GRAPHICS PACK]
+	{
+	de=GRAFIKPAKET NEU INSTALLIEREN;
+	fr=RÉINSTALLER LE PACK GRAPHIQUE;
+	es=REINSTALAR PAQUETE GRÁFICO;
+	it=REINSTALLA PACCHETTO GRAFICO;
+	}
+
 [REINSTALL KEY LAYOUT]
 	{
 	de=TASTENBELEGUNG NEU INSTALLIEREN;
@@ -10336,6 +10451,14 @@
 	fr=REMPLACER LE CERVEAU;
 	es=REEMPLAZAR CEREBRO;
 	it=SOSTITUISCI CERVELLO;
+	}
+
+[REPLACE GRAPHICS PACK]
+	{
+	de=GRAFIKPAKET ERSETZEN;
+	fr=REMPLACER LE PACK GRAPHIQUE;
+	es=REEMPLAZAR PAQUETE GRÁFICO;
+	it=SOSTITUISCI PACCHETTO GRAFICO;
 	}
 
 [REPLACE KEY LAYOUT]
@@ -12490,6 +12613,14 @@
 	it=La cartella {name} non contiene questo cervello. Resta com'è.;
 	}
 
+[The folder {name} does not hold this graphics pack. It is left as it is.]
+	{
+	de=Der Ordner {name} enthält dieses Grafikpaket nicht. Er bleibt, wie er ist.;
+	fr=Le dossier {name} ne contient pas ce pack graphique. Il est laissé tel quel.;
+	es=La carpeta {name} no contiene este paquete gráfico. Se deja como está.;
+	it=La cartella {name} non contiene questo pacchetto grafico. Resta com'è.;
+	}
+
 [The folder {name} does not hold this key layout. It is left as it is.]
 	{
 	de=Der Ordner {name} enthält diese Tastenbelegung nicht. Er bleibt, wie er ist.;
@@ -12818,6 +12949,14 @@
 	it=Il pacchetto elenca {name}, che non contiene.;
 	}
 
+[The pack names {name}, and it does not hold that file.]
+	{
+	de=Das Paket nennt {name}, und es enthält diese Datei nicht.;
+	fr=Le pack nomme {name}, et il ne contient pas ce fichier.;
+	es=El paquete nombra {name}, y no contiene ese archivo.;
+	it=Il pacchetto nomina {name}, e non contiene quel file.;
+	}
+
 [The pack was not installed: {reason}]
 	{
 	de=Das Paket wurde nicht installiert: {reason};
@@ -12832,6 +12971,14 @@
 	fr=Le paquet contient {name}, en dehors des fichiers qu'un cerveau peut contenir.;
 	es=El paquete contiene {name}, fuera de los archivos que puede tener un cerebro.;
 	it=Il pacchetto contiene {name}, fuori dai file che un cervello può avere.;
+	}
+
+[The package holds {name}, outside the files a graphics pack may hold.]
+	{
+	de=Das Paket enthält {name}, außerhalb der Dateien, die ein Grafikpaket haben darf.;
+	fr=Le paquet contient {name}, en dehors des fichiers qu'un pack graphique peut contenir.;
+	es=El paquete contiene {name}, fuera de los archivos que puede tener un paquete gráfico.;
+	it=Il pacchetto contiene {name}, fuori dai file che un pacchetto grafico può avere.;
 	}
 
 [The package holds {name}, outside the files a key layout may hold.]
@@ -13762,6 +13909,14 @@
 	it=AGGIORNA;
 	}
 
+[This pack has problems:]
+	{
+	de=Dieses Grafikpaket hat Probleme:;
+	fr=Ce pack graphique a des problèmes :;
+	es=Este paquete gráfico tiene problemas:;
+	it=Questo pacchetto grafico ha dei problemi:;
+	}
+
 [This version cannot use:]
 	{
 	de=Diese Version kann nicht verwenden:;
@@ -13776,6 +13931,14 @@
 	fr=METTRE À JOUR LE CERVEAU;
 	es=ACTUALIZAR CEREBRO;
 	it=AGGIORNA CERVELLO;
+	}
+
+[UPDATE GRAPHICS PACK]
+	{
+	de=GRAFIKPAKET AKTUALISIEREN;
+	fr=METTRE À JOUR LE PACK GRAPHIQUE;
+	es=ACTUALIZAR PAQUETE GRÁFICO;
+	it=AGGIORNA PACCHETTO GRAFICO;
 	}
 
 [UPDATE KEY LAYOUT]
@@ -14936,6 +15099,22 @@
 	fr=Ton dossier Brains n'a aucun nom de dossier libre pour lui.;
 	es=Tu carpeta Brains no tiene un nombre de carpeta libre para él.;
 	it=La tua cartella Brains non ha un nome di cartella libero per esso.;
+	}
+
+[Your Graphics folder changed while this graphics pack was being installed; nothing was changed. Open the file again.]
+	{
+	de=Dein Ordner Graphics hat sich geändert, während dieses Grafikpaket installiert wurde. Es wurde nichts geändert. Öffne die Datei erneut.;
+	fr=Ton dossier Graphics a changé pendant l'installation de ce pack graphique. Rien n'a été changé. Ouvre le fichier à nouveau.;
+	es=Tu carpeta Graphics cambió mientras se instalaba este paquete gráfico. No se cambió nada. Abre el archivo de nuevo.;
+	it=La tua cartella Graphics è cambiata mentre questo pacchetto grafico veniva installato. Non è stato cambiato nulla. Apri di nuovo il file.;
+	}
+
+[Your Graphics folder has no free folder name for it.]
+	{
+	de=Dein Ordner Graphics hat keinen freien Ordnernamen dafür.;
+	fr=Ton dossier Graphics n'a aucun nom de dossier libre pour lui.;
+	es=Tu carpeta Graphics no tiene un nombre de carpeta libre para él.;
+	it=La tua cartella Graphics non ha un nome di cartella libero per esso.;
 	}
 
 [Your Keys folder changed while this key layout was being installed; nothing was changed. Open the file again.]
@@ -17232,6 +17411,14 @@
 	fr={name} est installé. Choisis-le pour un joueur ordinateur quand tu prépares une partie.;
 	es={name} está instalado. Elígelo para un jugador de ordenador cuando prepares una partida.;
 	it={name} è installato. Sceglilo per un giocatore del computer quando prepari una partita.;
+	}
+
+[{name} is installed. It changes how units are drawn. It does not change the game.]
+	{
+	de={name} ist installiert. Es ändert, wie Einheiten gezeichnet werden. Es ändert das Spiel nicht.;
+	fr={name} est installé. Il change la façon dont les unités sont dessinées. Il ne change pas la partie.;
+	es={name} está instalado. Cambia cómo se dibujan las unidades. No cambia la partida.;
+	it={name} è installato. Cambia come vengono disegnate le unità. Non cambia la partita.;
 	}
 
 [{name} is installed. Turn it on in the Library.]
@@ -22652,6 +22839,7 @@
 
 // The key bindings: each action's name and description, the select.tag
 // family's words (src/data/input-actions, generated from the registry).
+
 [Next marker]
 	{
 	de=Nächste Markierung;
@@ -26278,6 +26466,7 @@
 
 // The key bindings: the words a chord's keycaps show (src/ui/key-bindings),
 // as each language's keyboard prints them.
+
 [Again]
 	{
 	de=Wiederholen;
@@ -31981,3 +32170,4 @@
 	es=transportada;
 	it=trasportata;
 	}
+

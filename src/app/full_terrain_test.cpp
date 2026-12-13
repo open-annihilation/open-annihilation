@@ -5,7 +5,8 @@
 // the tiles' quads over a small map packed on three atlas pages: where each
 // lands, which texels it reads, one batch per page whatever the grid's
 // order, the view's tile range within the map and the frame well formed;
-// and the same terrain drawn again where Water ripples move its art.
+// the same view drawn from truecolour tile pictures and from one covering
+// picture; and the same terrain drawn again where Water ripples move its art.
 #include "full_terrain.hpp"
 
 #include "oa/test/check.hpp"
@@ -15,6 +16,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -615,6 +617,87 @@ void test_moved_mosaic() {
     OA_CHECK(refused.vertices.empty());
 }
 
+/// Truecolour tile pictures, one page each, and a covering picture clipped
+/// to the view. The pass's level is an atlas mip and is not the picture's.
+void test_terrain_pictures() {
+    const uint16_t grid[] = {0, 1, 2, 2, 1, 0};
+    const std::vector<card::PageHandle> pages{{1}, {2}, {3}};
+    ft::TerrainView view;
+    view.scale = 1.0F;
+    view.width = 96;
+    view.height = 64;
+    const ft::TerrainPass pass{1, card::Sampling::linear, card::Blend::alpha, 0.75F};
+    card::CardFrame frame;
+    const uint32_t quads = ft::append_terrain_tile_pictures(
+        frame, 3, 2, grid, pages, view, pass, card::TargetHandle{}, nullptr
+    );
+    OA_CHECK(quads == 6);
+    OA_CHECK(frame.vertices.size() == 24 && frame.indices.size() == 36);
+    OA_CHECK(frame.batches.size() == 3);
+    OA_CHECK(card::check_frame(frame).empty());
+    const uint32_t expected_pages[] = {1, 2, 3};
+    for (std::size_t index = 0; index < frame.batches.size() && index < 3; ++index) {
+        const auto& batch = frame.batches[index];
+        OA_CHECK(batch.page.value == expected_pages[index]);
+        OA_CHECK(batch.index_count == 12 && batch.level == 0);
+        OA_CHECK(batch.sampling == card::Sampling::linear && batch.blend == card::Blend::alpha);
+    }
+    for (const card::Vertex& corner : frame.vertices) {
+        OA_CHECK(corner.u == 0.0F || corner.u == 1.0F);
+        OA_CHECK(corner.v == 0.0F || corner.v == 1.0F);
+        OA_CHECK(near(corner.colour.alpha, 0.75F));
+    }
+    OA_CHECK(near(frame.vertices[0].x, 0.0F) && near(frame.vertices[0].y, 0.0F));
+    OA_CHECK(near(frame.vertices[20].x, 64.0F) && near(frame.vertices[20].y, 32.0F));
+    card::CardFrame short_grid;
+    OA_CHECK(
+        ft::append_terrain_tile_pictures(
+            short_grid,
+            3,
+            2,
+            std::span<const uint16_t>(grid, 5),
+            pages,
+            view,
+            pass,
+            card::TargetHandle{},
+            nullptr
+        ) == 0
+    );
+    OA_CHECK(short_grid.vertices.empty());
+
+    const gw::TerrainPicturePlan plan = gw::plan_terrain_picture(2, 1, 2, 4096);
+    OA_CHECK(plan.texels_per_map_pixel == 2 && plan.width == 128 && plan.height == 64);
+    OA_CHECK(plan.chunks.size() == 1);
+    ft::TerrainView clip;
+    clip.camera_x = 16;
+    clip.scale = 1.0F;
+    clip.width = 32;
+    clip.height = 64;
+    const std::vector<card::PageHandle> chunk_pages{{7}};
+    card::CardFrame covered;
+    OA_CHECK(
+        ft::append_terrain_picture(
+            covered, plan, chunk_pages, clip, pass, card::TargetHandle{}, nullptr
+        ) == 1
+    );
+    OA_CHECK(card::check_frame(covered).empty());
+    OA_CHECK(covered.batches.size() == 1 && covered.batches[0].page.value == 7);
+    OA_CHECK(covered.batches[0].level == 0);
+    OA_CHECK(covered.vertices.size() == 4);
+    OA_CHECK(near(covered.vertices[0].u, 0.25F) && near(covered.vertices[1].u, 0.75F));
+    OA_CHECK(near(covered.vertices[0].x, 0.0F) && near(covered.vertices[1].x, 32.0F));
+    card::CardFrame empty;
+    OA_CHECK(
+        ft::append_terrain_picture(
+            empty, {}, chunk_pages, clip, pass, card::TargetHandle{}, nullptr
+        ) == 0
+    );
+    OA_CHECK(empty.vertices.empty());
+    OA_CHECK(
+        ft::append_terrain_picture(empty, plan, {}, clip, pass, card::TargetHandle{}, nullptr) == 0
+    );
+}
+
 } // namespace
 
 int main() {
@@ -625,5 +708,6 @@ int main() {
     test_art_motion();
     test_moved_tiles();
     test_moved_mosaic();
+    test_terrain_pictures();
     return oa::test::check_exit_status();
 }

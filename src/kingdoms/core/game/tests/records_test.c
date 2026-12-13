@@ -48,6 +48,7 @@ int main(void) {
     KingdomsPlayerPool pool;
 
     check_size("KingdomsGame", sizeof(KingdomsGame), 0x19f98);
+    check_size("KingdomsSide", sizeof(KingdomsSide), 0xe0);
     check_size("KingdomsPlayer", sizeof(KingdomsPlayer), 0x110);
     check_size("KingdomsPlayerInfo", sizeof(KingdomsPlayerInfo), 0x9c);
     check_size("KingdomsPlayerPool", sizeof(KingdomsPlayerPool), 0x190);
@@ -73,6 +74,14 @@ int main(void) {
     match.phase_timer.phase_marks = 1;
     match.loaded_ack[3] = 1;
     match.roster_ack[9] = 1;
+    match.ping_stamp = 0x04030201;
+    match.side_count = 3;
+    match.sides[1].side_index = 4;
+    match.units_per_player = 0x0102;
+    match.restart = 1;
+    match.players[0].send_block = 1;
+    match.players[0].allied[10] = 1;
+    match.session[0] = 0xab;
     check_byte("local_seat", &match, 0x306e, 4);
     check_byte("send_enable", &match, 0x3070, 0x01);
     check_byte("loaded_gate", &match, 0x175db, 0x04);
@@ -88,6 +97,14 @@ int main(void) {
     check_byte("phase_marks", &match, 0x19c70, 1);
     check_byte("loaded_ack[3]", &match, 0x2fb8 + 3 * 4, 1);
     check_byte("roster_ack[9]", &match, 0x2fe0 + 9 * 4, 1);
+    check_byte("ping_stamp", &match, 0x2400, 0x01);
+    check_byte("side_count", &match, 0x3074, 3);
+    check_byte("sides[1].side_index", &match, 0x3078 + 0xe0 + 0xbc, 4);
+    check_byte("units_per_player", &match, 0x14e7c, 0x02);
+    check_byte("restart", &match, 0x19f96, 1);
+    check_byte("players[0].send_block", &match, 0x2404 + 0x4d, 1);
+    check_byte("players[0].allied[10]", &match, 0x2404 + 0xac + 10, 1);
+    check_byte("session", &match, 0x17668, 0xab);
 
     memset(&settings, 0, sizeof settings);
     settings.favorite_units = 20;

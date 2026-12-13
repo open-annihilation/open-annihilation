@@ -4,8 +4,9 @@ Groundwork for the tier in which the graphics card draws the battlefield
 itself: the card-ready forms of the game's assets, built on the processor
 from the same decoded data the processor draws from today, in pure C++20
 with no window and no graphics API. A model's faces can also be drawn here
-into one frame, a truecolour picture standing in for a palette frame. The
-module is one library,
+into one frame, a truecolour picture standing in for a palette frame, and a
+map's terrain can be drawn from a truecolour picture at a higher resolution
+than its tiles. The module is one library,
 `oa-present-gpu-world` (`oa::present::gpu_world`), whose main header
 `include/oa/present/gpu_world.hpp` includes every part; each part has its
 own header under `include/oa/present/gpu_world/`, its own source and its
@@ -124,6 +125,37 @@ applies, and those bytes are the card's, not today's.
   page's texels go and keeps the grid, the slots and the pages' sizes and
   levels, which its builder reads through `tile_rect`, choosing the level
   per draw by its zoom.
+
+## Truecolour terrain
+
+`include/oa/present/gpu_world/terrain_pictures.hpp` draws a map from
+truecolour pictures in place of its 32×32 palette tiles. A picture has a
+whole number of texels per map pixel, from 1 up to 4. More than 1 is a
+higher resolution than the palette tiles. The picture is matched by the
+map's terrain name. It is read only when the picture that is drawing
+claims programmable materials; otherwise the caller draws the palette
+atlas, which does not consult the lookup.
+
+One picture may cover the whole grid, or each distinct tile may have a
+picture of its own. A texel outside the map is opaque black. The picture's
+bytes are copied into the frame as they are.
+
+**Memory.** A map keeps at most 192 MiB of truecolour terrain.
+`terrain_picture_bytes` costs one picture per distinct tile, packed, with
+no gutter and no mip chain. The largest atlas a shipped map builds is
+Crystal Maze's, 11444 slots: at two texels per map pixel that is 178.8 MiB,
+inside the budget, and at four texels it is not.
+`fit_terrain_picture_scale` returns 2 for that map. Seven Islands, the
+largest map shipped with the game, is 640 tiles on a side. One picture of
+the whole of it at two texels per map pixel is past the budget, so the plan
+of that picture is empty and the draw is not made; the map keeps one
+picture per distinct tile at the scale that fits. A set whose bytes at the
+scale it asks for are past the budget is not drawn. The palette atlas is
+unchanged, and it remains what is drawn when no picture applies.
+
+`present-gpu-world-terrain-pictures` draws a one-tile map from a 64×64
+picture and compares the window with bytes stored in the check, checks a
+two-tile boundary, and checks the shipped sizes against the budget.
 
 ### Tests
 

@@ -53,7 +53,9 @@ struct Header {
 };
 
 // Version 2 header. The directory and the names are two blocks. A block that
-// begins with SQSH is one chunk; any other block is stored as written. The
+// begins with SQSH is one chunk; any other block is stored as written. A
+// version 2 file is exactly one chunk: stored bytes when its compressed size
+// is 0, otherwise one SQSH chunk. There is no chunk-size table. The
 // signature word is where a signature is read from, when a key asks for one.
 struct HeaderV2 {
     uint32_t marker{};
@@ -146,6 +148,10 @@ inline constexpr uint32_t BlockBytes = 0x10000;
 /// the game and of the mods it was measured against is 238.5 MB, an effects
 /// animation.
 inline constexpr uint64_t EntryByteLimit = 512ULL << 20;
+/// Largest version-2 file read whole. A version-2 file is one chunk and is
+/// allocated at once. 32 MiB is the same bound as a directory block, and it
+/// fits beside the process on a 256 MB machine.
+inline constexpr uint64_t Version2EntryByteLimit = 32ULL << 20;
 
 /// Returns whether a file of `size` bytes may be read whole.
 ///
@@ -348,8 +354,11 @@ class HpiArchive {
     /// @return the archive; or, at its archive offset, bad_signature for a
     ///         missing marker or copyright trailer, unsupported_version for
     ///         a version other than 1 or 2, truncated for a block the source
-    ///         cannot supply, limit_exceeded for a directory over 256 MiB,
-    ///         more than a million entries or nesting deeper than 128, cycle
+    ///         cannot supply, limit_exceeded for a version-1 directory over
+    ///         256 MiB, a version-2 directory or name block over 32 MiB, or a
+    ///         chunk whose unpacked size is more than 1032 times the packed
+    ///         bytes held, more than a million entries or nesting deeper than
+    ///         128, cycle
     ///         for a directory reached twice, out_of_range for a node, list,
     ///         name or file record outside its block, or malformed for an
     ///         unterminated name or a chunk that does not decode
@@ -409,23 +418,32 @@ class HpiArchive {
     /// Reads the whole decoded content of a file node.
     ///
     /// The size the entry claims is checked before its buffer is allocated:
-    /// it is at most EntryByteLimit (entry_size_allowed), a stored entry
-    /// lies wholly inside the archive, and a compressed one has room for each
-    /// chunk's size-table slot and header. A compressed entry's buffer is
-    /// filled one decoded chunk at a time, so a chunk that fails stops the
-    /// read before the rest of the claimed size is used.
+    /// it is at most EntryByteLimit (entry_size_allowed), a version-2 entry
+    /// is at most Version2EntryByteLimit, a stored entry lies wholly inside
+    /// the archive, and a compressed one has room for each chunk's size-table
+    /// slot and header. A compressed entry's buffer is filled one decoded
+    /// chunk at a time, so a chunk that fails stops the read before the rest
+    /// of the claimed size is used. An entry whose size is zero reads as no
+    /// bytes, including a compressed entry whose chunk is empty.
     ///
     /// @param index file node index
     /// @return the decoded bytes; or out_of_range for a directory or bad
-    ///         index, limit_exceeded for an entry over EntryByteLimit or one
-    ///         whose buffer cannot be allocated, truncated, at its archive
-    ///         offset, for an entry the archive cannot hold or that reads
-    ///         short, or read_node_range's error
+    ///         index, limit_exceeded for an entry over EntryByteLimit, a
+    ///         version-2 entry over Version2EntryByteLimit, or one whose
+    ///         buffer cannot be allocated, truncated, at its archive offset,
+    ///         for an entry the archive cannot hold or that reads short, or
+    ///         read_node_range's error
     [[nodiscard]] base::bytes::Decoded<std::vector<uint8_t>> read_node(uint32_t index) const;
     /// Copies a range of a file node's decoded bytes.
     ///
-    /// Compressed entries are located through the decrypted chunk-size table
-    /// and decoded one 64 KiB block at a time.
+    /// A version-1 compressed entry is located through the decrypted
+    /// chunk-size table and decoded one 64 KiB block at a time. A version-2
+    /// entry is exactly one chunk, so a range decodes that chunk. The entry
+    /// size limit applies here as well, and a version-2 entry over
+    /// Version2EntryByteLimit is refused before its chunk is read. A chunk
+    /// is refused before its buffer is allocated when the packed bytes cannot
+    /// produce the declared size (zlib expands by at most 1032 to 1). A range
+    /// that starts at or past an empty entry copies nothing.
     ///
     /// @param index file node index
     /// @param position first decoded byte to copy
@@ -442,12 +460,21 @@ class HpiArchive {
     /// Reads and decrypts a compressed file node's chunk-size table, for
     /// reads of its ranges that each would otherwise read it again.
     ///
+    /// A version-2 entry is exactly one chunk and has no chunk-size table.
+    ///
     /// @param index file node index
     /// @return where each chunk is stored; or out_of_range for a directory,
-    ///         a stored file or a bad index, or truncated, at the node's data
-    ///         offset, for a table past the end of the archive
+    ///         a stored file, a version-2 file or a bad index, or truncated,
+    ///         at the node's data offset, for a table past the end of the archive
     [[nodiscard]] base::bytes::Decoded<formats::hpi::ChunkTable>
     read_chunk_table(uint32_t index) const;
+    /// Reports whether a node is a compressed version-2 file.
+    ///
+    /// A version-2 file is exactly one chunk, so an open file decodes it once.
+    ///
+    /// @param index file node index
+    /// @return true when the node is a compressed version-2 file
+    [[nodiscard]] bool single_chunk(uint32_t index) const noexcept;
     /// Copies a range of a compressed file node's decoded bytes, locating
     /// its chunks through a table read_chunk_table() gave.
     ///
@@ -508,6 +535,15 @@ struct AssetData {
     bool archived = false;
 };
 
+/// Whether loose files are visible while a signature key is active.
+enum class LoosePolicy : uint8_t {
+    /// An active key skips loose files on open and leaves them out of a listing.
+    skip_when_keyed,
+    /// A loose file is opened instead of an archive, and a listing writes a
+    /// loose name over an archive row, even when a key is active.
+    prefer_loose,
+};
+
 // One match of a find over the mutator layer, then loose files, then
 // archives, then the pack layer.
 struct FoundEntry {
@@ -542,6 +578,9 @@ struct FindScope {
     /// A file the layer serves or hides is still left out of the lower
     /// sources when this is false.
     bool include_mutator_layer = true;
+    /// Kingdoms listings only. prefer_loose lists loose files even when a
+    /// key is active. A Total Annihilation scan lists loose files as before.
+    LoosePolicy loose = LoosePolicy::skip_when_keyed;
 };
 
 /// Whether a pack layer reads a folder or a zip archive.
@@ -769,8 +808,9 @@ struct DiscoveryPlan {
     /// Pattern of the main group, of which at most hpi_limit mount. Empty mounts none.
     std::string hpi_pattern{};
     /// Most archives of the hpi group mounted; a candidate that fails to open
-    /// does not count. Zero mounts none of the group. A negative limit mounts
-    /// every match.
+    /// does not count. Zero and a negative limit mount every match: the count
+    /// starts at the limit and stops when a mount brings it to zero, which a
+    /// start of zero or less never does.
     int hpi_limit{};
     /// Pattern of the archives mounted from each removable root, without limit.
     /// Empty mounts none.
@@ -816,6 +856,9 @@ struct KingdomsInstall {
 
 /// Returns the scan TA: Kingdoms uses: version-2 `*.HPI` then `*.UFO`, the
 /// disc's `*.hpi`, and the signature key Kingdoms.key.
+///
+/// The store's launcher does not pass the switch that turns signature checks
+/// off, so a store patch whose signature does not match is left unmounted.
 ///
 /// Map packages under Maps are not part of the scan. kingdoms_map_packages
 /// lists them. Each is an HPI version 2 archive whose files live under kmap/.
@@ -1117,8 +1160,10 @@ class AssetStore {
     /// std::runtime_error for a path a loose lookup would refuse.
     ///
     /// @param resource '\\'- or '/'-separated path, matched ignoring ASCII case
+    /// @param loose prefer_loose reports a loose file even when a key is active
     /// @return the provider, or an empty provider when nothing provides it
-    [[nodiscard]] Provider provider(std::string_view resource) const;
+    [[nodiscard]] Provider
+    provider(std::string_view resource, LoosePolicy loose = LoosePolicy::skip_when_keyed) const;
     /// Returns whether the mutator layer, a loose file or an archive provides a resource.
     ///
     /// The pack layer does not count, so this is false when only the pack
@@ -1162,11 +1207,15 @@ class AssetStore {
     /// the layer's archives, or from bytes given in memory, is reported as
     /// archived; a mutator's loose file is not. Throws std::runtime_error
     /// for an invalid or traversing path, an ambiguous loose case collision,
-    /// or a resource nothing provides.
+    /// or a resource nothing provides. While a signature key is active, a
+    /// loose file is skipped unless loose is prefer_loose, which returns
+    /// that file and does not search archives.
     ///
     /// @param resource '\\'- or '/'-separated path, matched ignoring ASCII case
+    /// @param loose prefer_loose tries a loose file first even when a key is active
     /// @return the bytes, the providing path and whether it came from an archive
-    [[nodiscard]] AssetData read(std::string_view resource) const;
+    [[nodiscard]] AssetData
+    read(std::string_view resource, LoosePolicy loose = LoosePolicy::skip_when_keyed) const;
     /// Reads a whole resource as read() does, or returns nullopt when nothing provides it.
     ///
     /// The search is read()'s, and so are its errors for an invalid or
@@ -1177,9 +1226,12 @@ class AssetStore {
     /// throws pages in the program's unwind tables, over 4 MB of them.
     ///
     /// @param resource '\\'- or '/'-separated path, matched ignoring ASCII case
+    /// @param loose prefer_loose tries a loose file first even when a key is active
     /// @return the bytes, the providing path and whether it came from an
     ///         archive, or nullopt when nothing provides the resource
-    [[nodiscard]] std::optional<AssetData> read_if_present(std::string_view resource) const;
+    [[nodiscard]] std::optional<AssetData> read_if_present(
+        std::string_view resource, LoosePolicy loose = LoosePolicy::skip_when_keyed
+    ) const;
     /// Reads a resource as though one archive were not mounted.
     ///
     /// The mutator layer is not an archive, so it still answers: a path it
@@ -1249,12 +1301,17 @@ class AssetStore {
     ///
     /// The mutator layer's own files and folders come first when the scope
     /// includes it, with mutator_layer set and mount formats::hpi::MutatorLayerMount.
-    /// Loose matches follow in NTFS name order, led by "." and "..", then
-    /// each mount's records in stored order, then the pack layer's own files
-    /// and folders when the scope includes it. A file whose full path the
-    /// mutator layer serves or hides is left out of every lower source,
-    /// whatever the scope. Archive records and pack-layer files shadowed by
-    /// a loose file are skipped; duplicates across archives are all reported.
+    /// On a Total Annihilation scan, loose matches follow in NTFS name order,
+    /// led by "." and "..", then each mount's records in stored order.
+    /// Duplicates across archives are all reported, and a record a loose file
+    /// shadows is skipped. A kingdoms scan lists one row per name, with ASCII
+    /// letters folded to lower case, over every mount including disc mounts.
+    /// A later copy replaces an earlier one only when its stamp is greater as
+    /// a signed 32-bit value. Loose files are left out while a key is active
+    /// unless scope.loose is prefer_loose, and a loose name replaces that row
+    /// without comparing stamps. The pack layer's own files and folders follow
+    /// when the scope includes it. A file whose full path the mutator layer
+    /// serves or hides is left out of every lower source, whatever the scope.
     /// A pack-layer file an archive also holds is reported as well. Folders
     /// are not hidden: a folder still lists while a lower source holds it.
     ///
@@ -1336,13 +1393,18 @@ class AssetStore {
     /// Opens the mutator layer's copy of a resource, else a loose file, else
     /// the first archive holding that path as a file, else the pack layer.
     ///
-    /// A path the mutator layer hides returns nullptr. A handle on one of the
-    /// layer's archive entries keeps the layer until close(). Given bytes are
-    /// read from memory. A loose host file is read as a pack folder's file is.
+    /// A path the mutator layer hides returns nullptr. While a signature key
+    /// is active, a loose file is skipped unless loose is prefer_loose.
+    /// prefer_loose returns the loose file and does not search archives. A
+    /// handle on one of the layer's archive entries keeps the layer until
+    /// close(). Given bytes are read from memory. A loose host file is read
+    /// as a pack folder's file is.
     ///
     /// @param resource '\\'- or '/'-separated path
+    /// @param loose prefer_loose tries a loose file first even when a key is active
     /// @return a handle to release with close(), or nullptr when the resource is absent
-    [[nodiscard]] ResourceFile* open(std::string_view resource) const;
+    [[nodiscard]] ResourceFile*
+    open(std::string_view resource, LoosePolicy loose = LoosePolicy::skip_when_keyed) const;
     /// Releases a handle and its cached block.
     ///
     /// @param file handle from open(), or null
@@ -1479,16 +1541,24 @@ class AssetStore {
     ///
     /// @param resource '\\'- or '/'-separated path
     /// @param skipped mount path to pass over, or null
+    /// @param loose prefer_loose tries a loose file first even when a key is active
     /// @return the bytes and their source, or nullopt when nothing provides it
-    [[nodiscard]] std::optional<AssetData>
-    read_present_skipping(std::string_view resource, const std::filesystem::path* skipped) const;
+    [[nodiscard]] std::optional<AssetData> read_present_skipping(
+        std::string_view resource,
+        const std::filesystem::path* skipped,
+        LoosePolicy loose = LoosePolicy::skip_when_keyed
+    ) const;
     /// Reads a resource from a loose file or the mounts, optionally skipping one mount.
     ///
     /// @param resource '\\'- or '/'-separated path
     /// @param skipped mount path to pass over, or null
+    /// @param loose prefer_loose tries a loose file first even when a key is active
     /// @return the bytes and their source; throws when nothing provides it
-    [[nodiscard]] AssetData
-    read_skipping(std::string_view resource, const std::filesystem::path* skipped) const;
+    [[nodiscard]] AssetData read_skipping(
+        std::string_view resource,
+        const std::filesystem::path* skipped,
+        LoosePolicy loose = LoosePolicy::skip_when_keyed
+    ) const;
     /// Tests whether an archive path is already mounted.
     ///
     /// @param archive host path compared by case-insensitive canonical full path
@@ -1505,6 +1575,29 @@ class AssetStore {
     /// @param prefix resource path of directory, with a trailing '\\'
     /// @param directory host directory walked
     void mark_loose_directory(const std::string& prefix, const std::filesystem::path& directory);
+    /// Lists one kingdoms directory as one row per name.
+    ///
+    /// Rows are in the order of names with ASCII letters folded to lower case,
+    /// over every mount, including disc mounts. A later copy replaces an
+    /// earlier one only when its stamp is
+    /// greater as a signed 32-bit value. A directory's stamp is all bits set.
+    /// When list_loose is set, a loose name replaces the row and is not
+    /// compared by stamp.
+    ///
+    /// @param[in,out] found matches appended in name order
+    /// @param directory directory part of the pattern, with its trailing separator
+    /// @param spec wildcard for the names
+    /// @param list_loose true to merge loose files over the archive rows
+    /// @param mutator the mutator layer copied for this lookup, or null
+    /// @param[in,out] hidden_noted hidden paths already reported for this lookup
+    void append_kingdoms_rows(
+        std::vector<FoundEntry>& found,
+        std::string_view directory,
+        std::string_view spec,
+        bool list_loose,
+        const MutatorLayer* mutator,
+        std::unordered_set<std::string>& hidden_noted
+    ) const;
     /// Continues an enumeration through the archive records of each mount,
     /// then the pack layer when the scope reaches it.
     ///

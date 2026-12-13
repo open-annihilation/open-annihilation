@@ -133,6 +133,10 @@ bool parse_kind(std::string_view text, Kind& kind) noexcept {
         kind = Kind::oakeys;
         return true;
     }
+    if (text == "oagfx") {
+        kind = Kind::oagfx;
+        return true;
+    }
     return false;
 }
 
@@ -1168,11 +1172,12 @@ bool extends_one(const bundles::Bundle& expansion, const std::vector<std::string
 
 /// Reads supportedGames and requiredExpansions when the entry names them.
 ///
-/// A missing key leaves the list empty. supportedGames must name at least
-/// one base game. requiredExpansions may be empty. Each id is a bundle of
-/// that kind, none repeated, at most 16. An expansion has to extend a game
-/// the entry names, or, when it omits supportedGames, the games that key
-/// means: both base games for a language pack, and totala otherwise.
+/// A missing key leaves the list empty. An omitted supportedGames means
+/// totala for every kind, a language pack included. supportedGames must
+/// name at least one base game. requiredExpansions may be empty. Each id
+/// is a bundle of that kind, none repeated, at most 16. An expansion has
+/// to extend a game the entry names, or totala when the entry omits
+/// supportedGames.
 ///
 /// @param object the package
 /// @param[in,out] package the package being read; its kind and requires_base are set
@@ -1229,16 +1234,9 @@ bool read_content_lists(const json::Json& object, Package& package, std::string&
     }
     std::vector<std::string> extends_against = games;
     if (!games_written) {
-        if (package.kind == Kind::oalang) {
-            for (const bundles::Bundle& bundle : bundles::bundles()) {
-                if (bundle.kind == bundles::Kind::base_game)
-                    extends_against.emplace_back(bundle.id);
-            }
-        } else {
-            // A mod or a map pack that omits the key runs with totala, which
-            // is also what requires.base ta-3.1c means.
-            extends_against.emplace_back(bundles::default_base_game_id);
-        }
+        // An omitted supportedGames means totala for every kind, which is
+        // also what requires.base ta-3.1c means.
+        extends_against.emplace_back(bundles::default_base_game_id);
     }
     for (const std::string& id : expansions) {
         const bundles::Bundle* bundle = bundles::find_bundle(id);
@@ -1642,13 +1640,14 @@ bool read_package(const json::Json& value, Package& package, std::string& reason
     }
     package.file = *file_text;
     if (kind == Kind::oamod || kind == Kind::expansion || kind == Kind::oamut ||
-        kind == Kind::oabrain || kind == Kind::oakeys) {
+        kind == Kind::oabrain || kind == Kind::oakeys || kind == Kind::oagfx) {
         if (!require_text(value, "version", 1, 32, package.version, reason))
             return false;
     } else if (!optional_text(value, "version", 1, 32, package.version, reason)) {
         return false;
     }
-    if ((kind == Kind::oamut || kind == Kind::oabrain || kind == Kind::oakeys) &&
+    if ((kind == Kind::oamut || kind == Kind::oabrain || kind == Kind::oakeys ||
+         kind == Kind::oagfx) &&
         !oamut::parse_version(package.version)) {
         reason = "version is not a mutator version";
         return false;
@@ -1699,6 +1698,11 @@ bool read_package(const json::Json& value, Package& package, std::string& reason
         return false;
     if (!read_content_lists(value, package, reason))
         return false;
+    if (kind == Kind::oagfx &&
+        (value.find("sim_hash") != nullptr || value.find("hacks") != nullptr)) {
+        reason = "a graphics pack is not part of what network play compares";
+        return false;
+    }
     if (const json::Json* sim_hash = value.find("sim_hash")) {
         const std::string* text = sim_hash->string();
         const auto digest = text ? sha::parse_hex(*text) : std::nullopt;

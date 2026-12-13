@@ -30,7 +30,7 @@
 // too, and it puts the setting back as it found it.
 
 #include "oa/app/runtime.hpp"
-#include "oa/app/frame_coordinates.hpp"
+#include "oa/app/shell/frame_coordinates.hpp"
 
 #include "device_state.hpp"
 #include "engine_settings_state.hpp"

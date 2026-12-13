@@ -407,7 +407,7 @@ settings::Dialog engine_dialog_of(
         game_files,
         controller
     );
-    dialog.user_folder = std::string("/Users/player/") + std::string("Documents/Open Annihilation");
+    dialog.user_folder = std::string("/Users/player/Documents/Open Annihilation");
     return dialog;
 }
 

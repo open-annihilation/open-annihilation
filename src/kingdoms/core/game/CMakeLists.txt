@@ -9,6 +9,7 @@ add_library(oa-kingdoms-core-game INTERFACE)
 add_library(oa::kingdoms::core::game ALIAS oa-kingdoms-core-game)
 target_include_directories(oa-kingdoms-core-game INTERFACE include)
 target_compile_features(oa-kingdoms-core-game INTERFACE cxx_std_20)
+target_link_libraries(oa-kingdoms-core-game INTERFACE oa-base-layout)
 
 if(BUILD_TESTING)
   add_executable(oa-kingdoms-core-game-c-test tests/records_test.c)

@@ -6,7 +6,7 @@
 
 #include "oa/app/automation_host.hpp"
 #include "oa/app/check_host.hpp"
-#include "oa/app/frame_coordinates.hpp"
+#include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/formats/png.hpp"
 #include "oa/ui/frontend_renderer.hpp"
 

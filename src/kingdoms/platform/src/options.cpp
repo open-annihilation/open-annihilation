@@ -1,0 +1,127 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "oa/kingdoms/platform/options.hpp"
+
+#include <charconv>
+
+namespace oa::kingdoms::platform {
+
+std::string language_name(std::string_view stored) {
+    if (stored.empty())
+        return std::string(default_language);
+    return std::string(stored);
+}
+
+uint32_t clamped_option(
+    std::optional<uint32_t> stored, uint32_t low, uint32_t high, uint32_t fallback
+) noexcept {
+    if (!stored)
+        return fallback;
+    auto value = static_cast<int32_t>(*stored);
+    const auto least = static_cast<int32_t>(low);
+    const auto greatest = static_cast<int32_t>(high);
+    if (value < least)
+        value = least;
+    if (greatest < value)
+        return static_cast<uint32_t>(greatest);
+    return static_cast<uint32_t>(value);
+}
+
+std::string Options::key_of(std::string_view section, std::string_view name) {
+    if (section.empty())
+        return std::string(name);
+    std::string key;
+    key.reserve(section.size() + 1 + name.size());
+    key.append(section);
+    key.push_back('\\');
+    key.append(name);
+    return key;
+}
+
+void Options::set_text(std::string_view section, std::string_view name, std::string value) {
+    values_[key_of(section, name)] = std::move(value);
+}
+
+std::optional<std::string> Options::text(std::string_view section, std::string_view name) const {
+    const auto found = values_.find(key_of(section, name));
+    if (found == values_.end())
+        return std::nullopt;
+    return found->second;
+}
+
+void Options::set_dword(std::string_view section, std::string_view name, uint32_t value) {
+    values_[key_of(section, name)] = std::to_string(value);
+}
+
+std::optional<uint32_t>
+Options::stored_dword(std::string_view section, std::string_view name) const {
+    const auto found = values_.find(key_of(section, name));
+    if (found == values_.end())
+        return std::nullopt;
+    uint32_t value = 0;
+    const auto& text = found->second;
+    const auto end = text.data() + text.size();
+    const auto parsed = std::from_chars(text.data(), end, value);
+    if (parsed.ec != std::errc{} || parsed.ptr != end)
+        return std::nullopt;
+    return value;
+}
+
+uint32_t Options::dword(std::string_view section, std::string_view name, uint32_t fallback) const {
+    const auto stored = stored_dword(section, name);
+    return stored ? *stored : fallback;
+}
+
+uint32_t Options::clamped_dword(
+    std::string_view section, std::string_view name, uint32_t low, uint32_t high, uint32_t fallback
+) const {
+    return clamped_option(stored_dword(section, name), low, high, fallback);
+}
+
+void Options::set_flag(std::string_view section, std::string_view name, bool value) {
+    set_dword(section, name, value ? 1u : 0u);
+}
+
+bool Options::flag(std::string_view section, std::string_view name, bool fallback) const {
+    const auto stored = stored_dword(section, name);
+    if (!stored)
+        return fallback;
+    return clamped_option(*stored, 0, 1, fallback ? 1u : 0u) != 0;
+}
+
+int32_t option_value(const Options& options, const OptionSpec& spec, int32_t fallback) {
+    const auto stored = options.stored_dword(spec.section, spec.name);
+    if (spec.kind == OptionKind::flag) {
+        if (!stored)
+            return fallback != 0 ? 1 : 0;
+        return clamped_option(*stored, 0, 1, 0) != 0 ? 1 : 0;
+    }
+    if (spec.kind == OptionKind::exact)
+        return stored ? static_cast<int32_t>(*stored) : fallback;
+
+    int32_t value = fallback;
+    if (stored) {
+        value = static_cast<int32_t>(clamped_option(
+            *stored, static_cast<uint32_t>(spec.low), static_cast<uint32_t>(spec.high), 0
+        ));
+    }
+    if (spec.kind == OptionKind::side && value > 3)
+        value = 7;
+    return value;
+}
+
+std::string Options::language() const {
+    const auto stored = text("InterfaceOptions", "Language");
+    return language_name(stored.value_or(""));
+}
+
+std::map<std::string, std::string> Options::preference_entries() const {
+    return values_;
+}
+
+void Options::restore(const std::map<std::string, std::string>& entries) {
+    values_ = entries;
+}
+
+} // namespace oa::kingdoms::platform

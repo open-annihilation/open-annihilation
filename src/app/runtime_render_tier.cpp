@@ -19,9 +19,9 @@
 #include "oa/app/runtime.hpp"
 
 #include "engine_settings_state.hpp"
-#include "render_host.hpp"
+#include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
-#include "oa/app/renderer_registry.hpp"
+#include "oa/app/shell/renderer_registry.hpp"
 
 #include <algorithm>
 #include <cstdint>

@@ -103,8 +103,11 @@
 // do these consoles, the frame and the war map. spoken_updates_open, which
 // this module asks before it composes a spoken line, is the same version.
 // This extension table fills no new hook. None of 15 to 21 is a hook
-// this module fills.
-constexpr uint32_t kExtensionApiVersionFollowed = 22;
+// this module fills. Version 23: the kit's colour tokens read the active
+// tone set. It is not a hook, and this module does not select one.
+// Version 24 gives the shell and Total Annihilation each their own table
+// version. This module fills the Total Annihilation table and no new hook.
+constexpr uint32_t kExtensionApiVersionFollowed = 24;
 static_assert(
     oa::app::extension_api_version == kExtensionApiVersionFollowed,
     "the engine's extension table changed: follow its change, then raise "

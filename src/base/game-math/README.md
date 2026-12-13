@@ -2,7 +2,8 @@
 
 Integer and floating-point helpers whose results must match 3.1c bit for bit:
 the game's arctangent, sine, cosine, arccosine, vector length and square
-root, the unit-script coordinate queries built on them, fixed-point vector
+root, the scaled table sine and cosine, the rounded plane rotation, the
+unit-script coordinate queries built on them, fixed-point vector
 scaling, 3D lengths, the shared random generator and the float-keyed max-heap
 the computer player uses to rank metal spots by distance.
 
@@ -42,6 +43,20 @@ every compiler, processor and maths library.
   result is NaN.
 - `square_root` is the IEEE 754 square root, which every platform rounds
   exactly.
+
+## Scaled table sine and plane rotation
+
+`sine_scaled(heading, magnitude)` multiplies a signed magnitude by one sample
+of the 512-entry 1.13 sine table in `trig_table.inc`. The heading plus 32
+selects the sample. The product plus 4096 is shifted down 13 bits, and the
+low 32 bits are kept. `cosine_scaled` is that scale a quarter turn ahead.
+`rotate_xz` turns an integer pair by an angle word: a zero angle leaves the
+pair unchanged, and any other angle is `rotate_pair` with each coordinate
+rounded to the nearest integer.
+
+The same three functions read those values from the members of any record.
+The caller names the members, so the fields may sit at any offset and the
+record may be any size.
 
 `truncated_length` sums its squares as z^2 + y^2 before x^2 and truncates the
 root toward zero to 64 bits, keeping the low 32 bits.

@@ -677,7 +677,7 @@ constexpr std::string_view k_extends_cavedog_units[]{"totala"};
 constexpr std::string_view k_needs_cavedog_units[]{"core-contingency"};
 constexpr std::string_view k_extends_cavedog_tilesets[]{"totala"};
 constexpr std::string_view k_extends_boneyards[]{"totala"};
-constexpr std::string_view k_extends_iron_plague[]{"kingdoms"};
+constexpr std::string_view k_extends_iron_plague[]{oa::platform::kingdoms().id};
 
 constexpr Bundle k_bundles[]{
     Bundle{"totala", "Total Annihilation 3.1c", Kind::base_game, {}, {}, k_files_totala},
@@ -690,34 +690,32 @@ constexpr Bundle k_bundles[]{
     Bundle{"cavedog-units", "Cavedog units", Kind::expansion, k_extends_cavedog_units, k_needs_cavedog_units, k_files_cavedog_units},
     Bundle{"cavedog-tilesets", "Cavedog tilesets", Kind::expansion, k_extends_cavedog_tilesets, {}, k_files_cavedog_tilesets},
     Bundle{"boneyards", "The Boneyards", Kind::expansion, k_extends_boneyards, {}, k_files_boneyards},
-    Bundle{"kingdoms", "Total Annihilation: Kingdoms", Kind::base_game, {}, {}, k_files_kingdoms},
-    Bundle{"iron-plague", "Iron Plague", Kind::expansion, k_extends_iron_plague, {}, k_files_iron_plague},
-    Bundle{"kingdoms-demo", "Total Annihilation: Kingdoms demo", Kind::base_game, {}, {},
-           k_files_kingdoms_demo},
+    Bundle{oa::platform::kingdoms().id, oa::platform::kingdoms().name, Kind::base_game, {}, {},
+           k_files_kingdoms},
+    Bundle{oa::platform::kingdoms().expansions[0].id, oa::platform::kingdoms().expansions[0].name,
+           Kind::expansion, k_extends_iron_plague, {}, k_files_iron_plague},
+    Bundle{oa::platform::kingdoms().demo_bundle_id, oa::platform::kingdoms().demo_name,
+           Kind::base_game, {}, {}, k_files_kingdoms_demo},
 };
 constexpr size_t k_bundle_count = sizeof k_bundles / sizeof k_bundles[0];
 
-constexpr Installer installer_of(size_t index, InstallerKind kind) {
-    const auto& hashed = oa::platform::total_annihilation().installers[index];
+constexpr Installer installer_of(std::string_view role, InstallerKind kind) {
+    const oa::platform::HashedInstaller* hashed =
+        oa::platform::installer_with_role(oa::platform::total_annihilation(), role);
+    if (hashed == nullptr)
+        return {};
     return Installer{
-        hashed.file.file_name,
+        hashed->file.file_name,
         kind,
-        hashed.file.size_bytes,
-        oa::base::sha256::parse_hex(hashed.file.sha256_hex).value(),
+        hashed->file.size_bytes,
+        oa::base::sha256::parse_hex(hashed->file.sha256_hex).value(),
     };
 }
 
-static_assert(
-    oa::platform::total_annihilation().installers.size() == 3 &&
-    oa::platform::total_annihilation().installers[0].role == oa::platform::InstallerRole::windows_pack &&
-    oa::platform::total_annihilation().installers[1].role == oa::platform::InstallerRole::macos_pack &&
-    oa::platform::total_annihilation().installers[2].role == oa::platform::InstallerRole::older_mac_pack
-);
-
 constexpr Installer k_installers[]{
-    installer_of(0, InstallerKind::windows),
-    installer_of(1, InstallerKind::macos),
-    installer_of(2, InstallerKind::older_mac),
+    installer_of("windows_pack", InstallerKind::windows),
+    installer_of("macos_pack", InstallerKind::macos),
+    installer_of("older_mac_pack", InstallerKind::older_mac),
 };
 constexpr size_t k_installer_count = sizeof k_installers / sizeof k_installers[0];
 

@@ -40,10 +40,10 @@
 #include "render_run.hpp"
 
 #include "oa/app/far_view.hpp"
-#include "oa/app/frame_coordinates.hpp"
-#include "oa/app/frame_pacing.hpp"
+#include "oa/app/shell/frame_coordinates.hpp"
+#include "oa/app/shell/frame_pacing.hpp"
 #include "oa/app/hook_call.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/game_loop.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/core/player.h"

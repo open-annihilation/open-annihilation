@@ -33,8 +33,8 @@
 #include "oa/app/package_install/oamod.hpp"
 #include "oa/app/package_install/inbox.hpp"
 #include "oa/app/runtime.hpp"
-#include "oa/app/user_folder.hpp"
-#include "oa/app/window_icon.hpp"
+#include "oa/app/shell/user_folder.hpp"
+#include "oa/app/shell/window_icon.hpp"
 #include "oa/base/signing/ed25519.hpp"
 #include "oa/data/pe_icon.hpp"
 #include "oa/base/threads.hpp"
@@ -179,6 +179,8 @@ library::Kind kind_of(data::catalogue::Kind kind) noexcept {
         return library::Kind::brain;
     case data::catalogue::Kind::oakeys:
         return library::Kind::key_layout;
+    case data::catalogue::Kind::oagfx:
+        return library::Kind::graphics_pack;
     }
     return library::Kind::mod;
 }
@@ -202,6 +204,8 @@ std::optional<library::Kind> kind_of(const package_install::PackageKind* kind) {
         return library::Kind::brain;
     if (kind->name == "oakeys")
         return library::Kind::key_layout;
+    if (kind->name == "oagfx")
+        return library::Kind::graphics_pack;
     return std::nullopt;
 }
 

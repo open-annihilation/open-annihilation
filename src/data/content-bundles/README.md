@@ -102,6 +102,31 @@ clears a mod whose required expansion went off, reads a player with no
 stored base game as totala with every copied expansion that can be on, and
 reads `--content`.
 
+## Kingdoms files
+
+`src/kingdoms_files.inc` lists the files of Kingdoms, the Iron Plague and
+the Kingdoms demo. `tools/bundle_table_entries.py` prints those rows from
+an install of Kingdoms and writes no file. The three runs below are that
+list, apart from the eight-line header and the blank lines between the
+three blocks. `--root` is the install.
+
+```
+python3 tools/bundle_table_entries.py --root <install> --array kingdoms \
+  --file boneyards.hpi --file boneyards2.hpi --file data.hpi \
+  --file english.hpi --file Jersey.hpi --file maps.hpi --file meta.hpi \
+  --file missions.hpi --file sections.hpi --file terrain.hpi \
+  --file V2Rocket.hpi --file V3Rocket.hpi --file Startup.tdf \
+  --file Keys.TDF --file 00000407.256 --file 00000409.256 \
+  --file 0000040a.256 --file 0000040c.256 --file 00000410.256 \
+  --file kingdoms.esk --file Kingdoms.key --file kingdoms.mmz \
+  --file KINGDOMS.ID --under Maps --under Music --under Movies
+python3 tools/bundle_table_entries.py --root <install> --array iron_plague \
+  --file IPData.hpi --file IPEnglish.hpi --file IPMissions.hpi \
+  --file IPSections.hpi
+python3 tools/bundle_table_entries.py --root <install> --array kingdoms_demo \
+  --file demo.hpi
+```
+
 ## Limitations
 
 A file whose hash is not one listed here is still a copy of that file when

@@ -3049,8 +3049,10 @@ void test_base_chooser() {
     const lib::BaseOpen opened = lib::open_base_chooser(library);
     OA_CHECK(opened.opened && library.chooser.open);
     OA_CHECK(library.chooser.marked == "totala");
+    OA_CHECK(library.chooser.rows.size() == 2);
     bool saw_demo = false;
     for (const lib::BaseGameRow& row : library.chooser.rows) {
+        OA_CHECK(row.id != "kingdoms" && row.id != "kingdoms-demo");
         if (row.id == "totala") {
             OA_CHECK(row.state == lib::BaseGameState::in_use && row.marked);
             OA_CHECK(row.badge == &*library.inputs.base_game_badge);

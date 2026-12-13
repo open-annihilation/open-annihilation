@@ -9,7 +9,7 @@ add_library(oa-tool-commands STATIC commands.cpp arguments.cpp files.cpp archive
   brain_net.cpp onnx.cpp
   mutator.cpp mutator_diff.cpp
   mutator_report.cpp catalogue.cpp engine_feed.cpp passphrase.cpp registry.cpp expansion.cpp
-  replay.cpp interface_words.cpp)
+  replay.cpp interface_words.cpp cob.cpp tnt_describe.cpp)
 add_library(oa::tool::commands ALIAS oa-tool-commands)
 target_include_directories(oa-tool-commands PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # The interface-word lists are headers in the modules that look the texts up.
@@ -48,7 +48,8 @@ target_link_libraries(oa-tool-commands
     oa-data-key-library oa-ui-key-bindings oa-ui-kit
     oa-data-neural
     oa-formats-soft-mutator oa-formats-json oa-formats-ota oa-formats-tnt
-    oa-formats-zip oa-formats-oademo oa-formats-tad oa-data-replays oa-base-sha256 oa-base-text
+    oa-formats-zip oa-formats-oademo oa-formats-tad oa-formats-cob oa-data-replays oa-base-sha256
+    oa-base-text
     oa-platform-shims
     oa-core-types oa-data-brain-library oa-present oa-session-demo
     oa-base-signing oa-data-catalogue
@@ -77,10 +78,12 @@ if(BUILD_TESTING)
   # source and stand-in game folders are left in the test's working folder.
   add_executable(oa-tool-pack-map-test tests/pack_map_test.cpp)
   target_link_libraries(oa-tool-pack-map-test PRIVATE oa-tool-commands oa-data-map-pack
-    oa-formats-hpi oa-formats-zip oa-formats-png oa-formats-tnt oa-base-sha256 oa-platform-shims
-    oa-test-support oa-options)
+    oa-data-map-fit oa-app-package-install oa-formats-hpi oa-formats-zip oa-formats-png
+    oa-formats-tnt oa-base-sha256 oa-platform-shims oa-test-support oa-test-game-data oa-options)
   add_test(NAME tools-oa-tool-pack-map COMMAND oa-tool-pack-map-test)
   set_tests_properties(tools-oa-tool-pack-map PROPERTIES TIMEOUT 60)
+  oa_add_kingdoms_game_data_test(kingdoms-map-pack-data oa-tool-pack-map-test --kingdoms)
+  set_tests_properties(kingdoms-map-pack-data PROPERTIES TIMEOUT 180)
 
   # check: a made-up mod's catalogue facts, the refusals that still report
   # the file's size and hash, and a language manifest read on its own.

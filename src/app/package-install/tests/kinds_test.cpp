@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The kind table holds oamod, then oamap, then oalang, then expansion, then
-// oamut, then oabrain, then oakeys. A made-up kind, built here and not in the table,
+// oamut, then oabrain, then oakeys, then oagfx. A made-up kind, built here and not in the table,
 // installs, replaces, rolls back and recovers through the same unpacking
 // and renames, and its own names are the only ones it leaves in its root
 // while it works.
@@ -254,7 +254,7 @@ bool commit_unpacked(
 
 void test_table() {
     const auto kinds = install::package_kinds();
-    OA_CHECK(kinds.size() == 7);
+    OA_CHECK(kinds.size() == 8);
     OA_CHECK(kinds[0].name == "oamod");
     OA_CHECK(kinds[1].name == "oamap");
     OA_CHECK(kinds[2].name == "oalang");
@@ -338,6 +338,24 @@ void test_table() {
         OA_CHECK(layout_names.restore == ".oakeys-restore-");
         OA_CHECK(layout_names.discard == ".oakeys-discard-");
         OA_CHECK(layout_names.lock == ".oakeys-lock");
+    }
+    const install::PackageKind* graphics = install::find_kind("oagfx");
+    OA_CHECK(graphics != nullptr && graphics == &kinds[7]);
+    OA_CHECK(graphics != nullptr && graphics->extension == ".oagfx");
+    OA_CHECK(graphics != nullptr && graphics->manifest == "oagfx.yaml");
+    OA_CHECK(graphics != nullptr && graphics->root_folder == "Graphics");
+    OA_CHECK(graphics != nullptr && graphics->check_staged == nullptr);
+    OA_CHECK(install::kind_for_file("a.oagfx") == graphics);
+    OA_CHECK(install::kind_for_file("x.OAGFX") == graphics);
+    if (graphics != nullptr) {
+        const install::FolderNames graphics_names = install::folder_names(*graphics);
+        OA_CHECK(graphics_names.reserved == ".oagfx-");
+        OA_CHECK(graphics_names.staging == ".oagfx-staging-");
+        OA_CHECK(graphics_names.old == ".oagfx-old-");
+        OA_CHECK(graphics_names.replaced == ".oagfx-replaced-");
+        OA_CHECK(graphics_names.restore == ".oagfx-restore-");
+        OA_CHECK(graphics_names.discard == ".oagfx-discard-");
+        OA_CHECK(graphics_names.lock == ".oagfx-lock");
     }
     OA_CHECK(install::kind_for_file("a.zip") == nullptr);
     OA_CHECK(install::kind_for_file("a.oamod.zip") == nullptr);

@@ -24,7 +24,6 @@
 #include <string_view>
 #include <system_error>
 #include <vector>
-#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 

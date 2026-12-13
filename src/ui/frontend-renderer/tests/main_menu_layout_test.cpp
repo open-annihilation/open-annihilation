@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The installed game's MAINMENU.GUI layout: the marker archive's, which fits
+// The installed game's MAINMENU.GUI layout: totala1.hpi's, which fits
 // FrontendX's pipe frames and is the main menu when no overlay is drawn, and
 // the rule that picks it: with no overlay drawn, a layout in an archive
 // without FrontendX is passed over unless a mod's folder holds it, checked
@@ -27,7 +27,6 @@
 #include <system_error>
 #include <utility>
 #include <vector>
-#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -127,7 +126,7 @@ bool background_kept(
     return true;
 }
 
-/// Checks the marker archive's layout, drawn with COMMONGUI.GAF's buttons in the frames.
+/// Checks totala1.hpi's layout, drawn with COMMONGUI.GAF's buttons in the frames.
 ///
 /// @param assets the installed game's store
 void check_base_layout(oa::AssetStore& assets) {
@@ -556,8 +555,8 @@ int main() {
     if (failures != 0)
         return 1;
     const std::string summary =
-        std::string("main menu layout: ") + "totala1.hpi" +
-        " 139/409; with no overlay a layout without a background passed over in five cases of "
+        "main menu layout: totala1.hpi 139/409; with no overlay a layout without a background "
+        "passed over in five cases of "
         "add-on archives, mod folders and loose files; a mod folder's moved SINGLE drawn and "
         "hit in its place";
     std::puts(summary.c_str());

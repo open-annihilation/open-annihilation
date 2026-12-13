@@ -117,6 +117,9 @@ struct ServiceOptions {
     LogSink log = nullptr;                                  ///< null discards lines
     void* log_context = nullptr;                            ///< passed back to log
     Clock clock = nullptr;                                  ///< null uses the system clock
+    /// The base game whose packages the lists show: a bundle id, that game's
+    /// demo id, or its profile id. Empty means the game being played.
+    std::string game_id{};
 };
 
 /// Where one registry's catalogue stands.
@@ -160,22 +163,40 @@ struct Entry {
 struct Snapshot {
     uint64_t generation = 0;                ///< moves on with every new snapshot
     std::vector<RegistryView> registries{}; ///< every registry in effect
-    std::vector<Entry> entries{};           ///< packages from registries that may give them
-    std::string registries_file_error{};    ///< set when Registries.yaml could not be read
+    std::vector<Entry>
+        entries{}; ///< packages listed for the game, from registries that may give them
+    std::string registries_file_error{}; ///< set when Registries.yaml could not be read
 };
+
+/// Reports whether a catalogue package is listed for one game.
+///
+/// An entry that omits `supportedGames` is for Total Annihilation, for every
+/// kind, a language pack included. The demo and the full game of one title
+/// are listed together. An empty `game_id` is the game being played.
+///
+/// @param package the catalogue entry
+/// @param game_id a bundle id, a demo id or a profile id; empty for the game being played
+/// @return true when the lists for that game show the package
+[[nodiscard]] bool
+package_listed_for(const data::catalogue::Package& package, std::string_view game_id);
 
 /// Builds the merged snapshot from registry views.
 ///
 /// Entries come only from a registry that is enabled, not conflicting,
 /// allowed by Developer mode and holding a catalogue, in registry order and
-/// then catalogue order. `reviewed` is set for a built-in registry.
-/// `generation` is left 0; the service sets it when it publishes.
+/// then catalogue order, and only when the package is listed for `game_id`.
+/// `reviewed` is set for a built-in registry. `generation` is left 0; the
+/// service sets it when it publishes.
 ///
 /// @param registries the views, in the order they are listed
 /// @param registries_file_error the load error, or empty
+/// @param game_id a bundle id, a demo id or a profile id; empty for the game being played
 /// @return the snapshot; entries point into the catalogues the views keep
-[[nodiscard]] Snapshot
-make_snapshot(std::vector<RegistryView> registries, std::string registries_file_error = {});
+[[nodiscard]] Snapshot make_snapshot(
+    std::vector<RegistryView> registries,
+    std::string registries_file_error = {},
+    std::string_view game_id = {}
+);
 
 /// Resolves a catalogue reference against the hosts that serve the registry.
 ///

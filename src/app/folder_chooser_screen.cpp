@@ -13,12 +13,12 @@
 
 #include "game_files_paint.hpp"
 #include "game_files_screen.hpp"
-#include "render_host.hpp"
+#include "oa/app/shell/render_host.hpp"
 #include "render_state.hpp"
 #include "window_pixels.hpp"
 
 #include "oa/app/demo_installer.hpp"
-#include "oa/app/game_files_hooks.hpp"
+#include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/app/game_files_import.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/languages/interface_text.hpp"
@@ -254,16 +254,8 @@ bool build_picture_scene(const fs::path& root, PictureScene& scene) {
     if (error)
         return false;
     for (const bundles::Bundle& bundle : bundles::bundles()) {
-        // The picture is a Total Annihilation install. Kingdoms and the
-        // Iron Plague are another title, and the demos are their own games.
-        bool for_totala = bundle.id == "totala";
-        if (!for_totala && bundle.kind == bundles::Kind::expansion && !bundle.extends.empty()) {
-            for_totala = true;
-            for (const std::string_view game : bundle.extends)
-                if (game != "totala")
-                    for_totala = false;
-        }
-        if (!for_totala)
+        // The picture is a Total Annihilation install. The demo is its own game.
+        if (!bundles::bundle_of_game(bundle, oa::platform::total_annihilation().id, false))
             continue;
         for (const bundles::ContentFile& file : bundle.files) {
             if (!sparse_file(install / std::string(file.copy_name), file.size))
@@ -285,9 +277,10 @@ bool build_picture_scene(const fs::path& root, PictureScene& scene) {
     scene.desktop.downloads = scene.home / "Downloads";
     scene.desktop.applications = "/Applications";
     scene.desktop.volumes = {"/", "/Volumes/TOTALA"};
-    scene.desktop.steam = std::string("/home/play/.local/share/Steam/steamapps/compatdata/") +
-                          std::to_string(oa::platform::total_annihilation().steam_app_id) +
-                          std::string("/pfx");
+    scene.desktop.steam =
+        std::string("/home/play/.local/share/Steam/steamapps/compatdata/") +
+        std::to_string(oa::platform::steam_app_number(oa::platform::total_annihilation())) +
+        std::string("/pfx");
     scene.desktop.heroic = "/home/play/Games/Heroic";
     scene.deck.deck = true;
     scene.deck.home = scene.home;

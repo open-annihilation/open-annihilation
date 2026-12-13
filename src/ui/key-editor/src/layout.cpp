@@ -1248,7 +1248,7 @@ struct Piece {
     int32_t width{};                                 ///< its width
     std::string text{};                              ///< a line, a caption or a letter
     kit::FontRole font{kit::FontRole::small};        ///< a line's font
-    kit::Colour ink{kit::colour::text};              ///< a line's or a well's colour
+    kit::Colour ink = kit::colour::text;             ///< a line's or a well's colour
     kit::ControlId id{kit::no_control};              ///< a control's number
     std::string name{};                              ///< a control's name
     bool enabled{true};                              ///< a control can be pressed
@@ -3205,13 +3205,13 @@ kit::DisplayList exchange_prompt(
         // know, a line says what Apply does with it. A line the reader
         // refused follows the rows, with where it is.
         struct PasteLine {
-            std::string name{};                       ///< the action's name
-            std::vector<keys::Chord> chords{};        ///< the keys it gets
-            std::vector<kit::PillLook> chips{};       ///< By place, Clash, Not in this version
-            std::vector<std::string> under{};         ///< the lines under the row
-            kit::Colour under_ink{kit::colour::hint}; ///< their colour
-            bool row{true};                           ///< a change; else a refused line alone
-            int32_t height{};                         ///< the row and its lines, in points
+            std::string name{};                        ///< the action's name
+            std::vector<keys::Chord> chords{};         ///< the keys it gets
+            std::vector<kit::PillLook> chips{};        ///< By place, Clash, Not in this version
+            std::vector<std::string> under{};          ///< the lines under the row
+            kit::Colour under_ink = kit::colour::hint; ///< their colour
+            bool row{true};                            ///< a change; else a refused line alone
+            int32_t height{};                          ///< the row and its lines, in points
         };
 
         const int32_t row_h = metrics.row_height;

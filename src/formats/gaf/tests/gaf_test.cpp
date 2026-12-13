@@ -45,14 +45,16 @@ void frame_header(
     bool compressed,
     uint8_t layers,
     uint8_t special,
-    uint32_t data
+    uint32_t data,
+    int format_byte = -1
 ) {
     put16(bytes, at, width);
     put16(bytes, at + 2, height);
     put16(bytes, at + 4, static_cast<uint16_t>(origin_x));
     put16(bytes, at + 6, static_cast<uint16_t>(origin_y));
     bytes[at + 8] = transparency;
-    bytes[at + 9] = compressed ? 1 : 0;
+    bytes[at + 9] = format_byte >= 0 ? static_cast<uint8_t>(format_byte)
+                                     : static_cast<uint8_t>(compressed ? 1 : 0);
     bytes[at + 10] = layers;
     bytes[at + 11] = special;
     put32(bytes, at + 16, data);
@@ -101,6 +103,11 @@ void raw_fields_and_low_words() {
             frame.pixels == std::vector<uint8_t>({1, 9, 2, 3, 4, 5}),
         "separate layer-count and special-render bytes or raw pixels disagreed"
     );
+    require(
+        frame.pixel_format == gaf::PixelFormat::index8 && frame.format_byte == 0 &&
+            !frame.compressed && frame.palette_handle == 0,
+        "a raw frame was not read as palette indices"
+    );
     const auto rendered = gaf::render_normal(frame);
     require(
         rendered.ok() && rendered.frame->pixels == std::vector<uint8_t>({1, 9, 2, 3, 4, 5}),
@@ -124,6 +131,12 @@ void compressed_commands() {
     require(
         result.archive->sequences[0].frames[0].pixels == std::vector<uint8_t>({10, 11, 0, 7, 7, 7}),
         "row command decoding disagreed"
+    );
+    require(
+        result.archive->sequences[0].frames[0].pixel_format == gaf::PixelFormat::index8_rows &&
+            result.archive->sequences[0].frames[0].compressed &&
+            result.archive->sequences[0].frames[0].format_byte == 1,
+        "a compressed frame was not read as row-compressed palette indices"
     );
 
     auto short_row = one_frame_file();
@@ -419,10 +432,13 @@ bool read_file(void* context, uint32_t offset, std::span<uint8_t> output) {
 /// Checks that the first frame of a file renders from its byte ranges as it
 /// renders decoded, reading the file `expected_reads` times.
 void require_ranged_render_matches(
-    const std::vector<uint8_t>& bytes, std::size_t expected_reads, std::string_view message
+    const std::vector<uint8_t>& bytes,
+    std::size_t expected_reads,
+    std::string_view message,
+    gaf::Game game = gaf::Game::totala
 ) {
-    const auto decoded = gaf::parse(bytes);
-    const auto checked = gaf::parse(bytes, gaf::PixelData::checked);
+    const auto decoded = gaf::parse(bytes, gaf::PixelData::decoded, UINT16_MAX, game);
+    const auto checked = gaf::parse(bytes, gaf::PixelData::checked, UINT16_MAX, game);
     require(decoded.ok() && checked.ok(), message);
     const auto& frame = checked.archive->sequences[0].frames[0];
     FileReads reads{&bytes};
@@ -786,6 +802,268 @@ void layer_past_every_side_is_drawn_whole() {
     );
 }
 
+/// 16-bit samples for Kingdoms, the same bytes as row commands for Total
+/// Annihilation, alternating runs, a refused format byte, an empty file, a
+/// version of zero and a palette stamp.
+void sample_formats_palette_and_version() {
+    constexpr auto kingdoms = gaf::Game::kingdoms;
+    auto wide = one_frame_file();
+    frame_header(wide, 64, 2, 1, 0, 0, 0, false, 0, 0, 88, 5);
+    put16(wide, 88, 0x0000);
+    put16(wide, 90, 0xFC00);
+    const auto argb1555 = gaf::parse(wide, gaf::PixelData::decoded, UINT16_MAX, kingdoms);
+    require(argb1555.ok(), argb1555.error ? argb1555.error->message : "ARGB1555 did not parse");
+    const auto& sample1555 = argb1555.archive->sequences[0].frames[0];
+    require(
+        sample1555.pixel_format == gaf::PixelFormat::argb1555 && sample1555.format_byte == 5 &&
+            !sample1555.compressed &&
+            sample1555.pixels == std::vector<uint8_t>({0x00, 0x00, 0x00, 0xFC}) &&
+            sample1555.coverage == std::vector<uint8_t>({0, 1}) &&
+            gaf::decoded_bytes(sample1555) == 6 && sample1555.pixel_data_bytes == 4,
+        "ARGB1555 samples or coverage disagreed"
+    );
+    const auto drawn1555 = gaf::render_normal(sample1555);
+    require(
+        !drawn1555.ok() && drawn1555.error->code == gaf::ErrorCode::truecolour,
+        "ARGB1555 was drawn as palette indices"
+    );
+    const auto checked1555 = gaf::parse(wide, gaf::PixelData::checked, UINT16_MAX, kingdoms);
+    require(
+        checked1555.ok() && checked1555.archive->sequences[0].frames[0].pixels.empty() &&
+            checked1555.archive->sequences[0].frames[0].pixel_data_bytes == 4,
+        "a checked ARGB1555 frame kept samples or dropped its range"
+    );
+
+    auto narrow = one_frame_file();
+    frame_header(narrow, 64, 2, 1, 0, 0, 0, false, 0, 0, 88, 4);
+    put16(narrow, 88, 0x0000);
+    put16(narrow, 90, 0x1ABC);
+    const auto argb4444 = gaf::parse(narrow, gaf::PixelData::decoded, UINT16_MAX, kingdoms);
+    require(argb4444.ok(), argb4444.error ? argb4444.error->message : "ARGB4444 did not parse");
+    const auto& sample4444 = argb4444.archive->sequences[0].frames[0];
+    require(
+        sample4444.pixel_format == gaf::PixelFormat::argb4444 && sample4444.format_byte == 4 &&
+            !sample4444.compressed &&
+            sample4444.pixels == std::vector<uint8_t>({0x00, 0x00, 0xBC, 0x1A}) &&
+            sample4444.coverage == std::vector<uint8_t>({0, 1}),
+        "ARGB4444 samples or coverage disagreed"
+    );
+    const auto drawn4444 = gaf::render_normal(sample4444);
+    require(
+        !drawn4444.ok() && drawn4444.error->code == gaf::ErrorCode::truecolour,
+        "ARGB4444 was drawn as palette indices"
+    );
+
+    // The same bytes Total Annihilation reads as row commands. Kingdoms reads
+    // them as 16-bit samples, two bytes each.
+    auto as_rows = one_frame_file();
+    frame_header(as_rows, 64, 6, 1, 0, 0, 0, true, 0, 0, 88, 4);
+    put16(as_rows, 88, 6);
+    as_rows[90] = 4;
+    as_rows[91] = 10;
+    as_rows[92] = 11;
+    as_rows[93] = 3;
+    as_rows[94] = 10;
+    as_rows[95] = 7;
+    const auto totala_rows = gaf::parse(as_rows);
+    require(
+        totala_rows.ok(),
+        totala_rows.error ? totala_rows.error->message : "format byte 4 did not parse"
+    );
+    const auto& totala_frame = totala_rows.archive->sequences[0].frames[0];
+    require(
+        totala_frame.pixel_format == gaf::PixelFormat::index8_rows && totala_frame.compressed &&
+            totala_frame.format_byte == 4 &&
+            totala_frame.pixels == std::vector<uint8_t>({10, 11, 0, 7, 7, 7}),
+        "a Total Annihilation caller did not read format byte 4 as row commands"
+    );
+    auto as_rows_5 = as_rows;
+    as_rows_5[64 + 9] = 5;
+    const auto totala_five = gaf::parse(as_rows_5);
+    require(
+        totala_five.ok() &&
+            totala_five.archive->sequences[0].frames[0].pixel_format ==
+                gaf::PixelFormat::index8_rows &&
+            totala_five.archive->sequences[0].frames[0].pixels ==
+                std::vector<uint8_t>({10, 11, 0, 7, 7, 7}),
+        "a Total Annihilation caller did not read format byte 5 as row commands"
+    );
+    const auto kingdoms_wide = gaf::parse(as_rows, gaf::PixelData::decoded, UINT16_MAX, kingdoms);
+    require(
+        kingdoms_wide.ok() &&
+            kingdoms_wide.archive->sequences[0].frames[0].pixel_format ==
+                gaf::PixelFormat::argb4444 &&
+            !kingdoms_wide.archive->sequences[0].frames[0].compressed,
+        "a Kingdoms caller did not read format byte 4 as 16-bit samples"
+    );
+
+    // Alternating runs, width 6: skip 0, literal 10 11, skip 1, literal 7 7 7.
+    // A one-byte row is left transparent: the count is not used unless another
+    // byte of the row follows it.
+    auto runs = one_frame_file();
+    frame_header(runs, 64, 6, 2, 0, 0, 0, false, 0, 0, 88, 2);
+    runs[88] = 9;
+    const uint8_t row0[] = {0x00, 0x02, 10, 11, 0x01, 0x03, 7, 7, 7};
+    for (std::size_t index = 0; index < sizeof row0; ++index)
+        runs[89 + index] = row0[index];
+    runs[98] = 1;
+    runs[99] = 0x11;
+    const auto decoded_runs = gaf::parse(runs, gaf::PixelData::decoded, UINT16_MAX, kingdoms);
+    require(
+        decoded_runs.ok(),
+        decoded_runs.error ? decoded_runs.error->message : "format byte 2 did not parse"
+    );
+    const auto& run_frame = decoded_runs.archive->sequences[0].frames[0];
+    require(
+        run_frame.pixel_format == gaf::PixelFormat::index8_runs && run_frame.compressed &&
+            run_frame.format_byte == 2 && run_frame.pixels.size() == 12 &&
+            run_frame.pixel_data_bytes == 12 &&
+            std::vector<uint8_t>(run_frame.pixels.begin(), run_frame.pixels.begin() + 6) ==
+                std::vector<uint8_t>({10, 11, 0, 7, 7, 7}) &&
+            run_frame.coverage[0] == 1 && run_frame.coverage[2] == 0 && run_frame.coverage[5] == 1,
+        "alternating runs were not decoded"
+    );
+    require(
+        std::vector<uint8_t>(run_frame.pixels.begin() + 6, run_frame.pixels.end()) ==
+            std::vector<uint8_t>(6, 0),
+        "a one-byte alternating-run row was not left transparent"
+    );
+    const auto drawn_runs = gaf::render_normal(run_frame);
+    require(
+        drawn_runs.ok() && drawn_runs.frame->pixels[0] == 10 && drawn_runs.frame->coverage[2] == 0,
+        "alternating runs were not drawn as palette indices"
+    );
+    require_ranged_render_matches(
+        runs, 1, "alternating runs rendered from their range disagreed", kingdoms
+    );
+
+    // A length of 132 is two bytes: the high bit of the first, then 132.
+    auto wide_runs = one_frame_file(256);
+    wide_runs.resize(256 + 24 + 2 + 132);
+    frame_header(wide_runs, 256, 130, 1, 0, 0, 0, false, 0, 0, 280, 2);
+    wide_runs[280] = 0x80;
+    wide_runs[281] = 132;
+    wide_runs[282] = 0x00;
+    wide_runs[283] = 130;
+    for (std::size_t index = 0; index < 130; ++index)
+        wide_runs[284 + index] = static_cast<uint8_t>(index + 1);
+    const auto wide_decoded = gaf::parse(wide_runs, gaf::PixelData::decoded, UINT16_MAX, kingdoms);
+    require(
+        wide_decoded.ok(),
+        wide_decoded.error ? wide_decoded.error->message : "a two-byte run length did not parse"
+    );
+    const auto& wide_frame = wide_decoded.archive->sequences[0].frames[0];
+    bool wide_row = wide_frame.pixel_data_bytes == 134 && wide_frame.pixels.size() == 130;
+    for (std::size_t index = 0; index < 130 && wide_row; ++index)
+        wide_row = wide_frame.pixels[index] == static_cast<uint8_t>(index + 1) &&
+                   wide_frame.coverage[index] == 1;
+    require(wide_row, "a two-byte alternating-run length was not decoded");
+    // The row-command bytes above, stored under format byte 2. Total
+    // Annihilation reads every nonzero byte as row commands. Kingdoms reads
+    // byte 2 as alternating runs, so the same bytes are a different picture.
+    auto rows_as_two = as_rows;
+    rows_as_two[64 + 9] = 2;
+    const auto totala_runs = gaf::parse(rows_as_two);
+    require(
+        totala_runs.ok() &&
+            totala_runs.archive->sequences[0].frames[0].pixel_format ==
+                gaf::PixelFormat::index8_rows &&
+            totala_runs.archive->sequences[0].frames[0].pixels ==
+                std::vector<uint8_t>({10, 11, 0, 7, 7, 7}),
+        "a Total Annihilation caller did not read format byte 2 as row commands"
+    );
+    const auto kingdoms_two =
+        gaf::parse(rows_as_two, gaf::PixelData::decoded, UINT16_MAX, kingdoms);
+    require(
+        kingdoms_two.ok() &&
+            kingdoms_two.archive->sequences[0].frames[0].pixel_format ==
+                gaf::PixelFormat::index8_runs &&
+            kingdoms_two.archive->sequences[0].frames[0].pixels !=
+                std::vector<uint8_t>({10, 11, 0, 7, 7, 7}),
+        "a Kingdoms caller read format byte 2 as row commands"
+    );
+
+    // Bytes the 8-bit drawer does not treat on their own are row commands
+    // for both games. 4 and 5 stay 16-bit samples for Kingdoms, covered above.
+    for (const int format_byte : {3, 6, 255}) {
+        auto extra = as_rows;
+        extra[64 + 9] = static_cast<uint8_t>(format_byte);
+        const auto totala_extra = gaf::parse(extra);
+        require(
+            totala_extra.ok() &&
+                totala_extra.archive->sequences[0].frames[0].pixel_format ==
+                    gaf::PixelFormat::index8_rows &&
+                totala_extra.archive->sequences[0].frames[0].format_byte ==
+                    static_cast<uint8_t>(format_byte) &&
+                totala_extra.archive->sequences[0].frames[0].pixels ==
+                    std::vector<uint8_t>({10, 11, 0, 7, 7, 7}),
+            "a Total Annihilation caller did not read a nonzero format byte as row commands"
+        );
+        const auto kingdoms_extra =
+            gaf::parse(extra, gaf::PixelData::decoded, UINT16_MAX, kingdoms);
+        require(
+            kingdoms_extra.ok() &&
+                kingdoms_extra.archive->sequences[0].frames[0].pixel_format ==
+                    gaf::PixelFormat::index8_rows &&
+                kingdoms_extra.archive->sequences[0].frames[0].pixels ==
+                    std::vector<uint8_t>({10, 11, 0, 7, 7, 7}),
+            "a Kingdoms caller did not read an ordinary format byte as row commands"
+        );
+    }
+
+    const auto no_bytes = gaf::parse({}, gaf::PixelData::decoded, UINT16_MAX, kingdoms);
+    require(
+        !no_bytes.ok() && no_bytes.error->code == gaf::ErrorCode::truncated,
+        "a file with no bytes was accepted"
+    );
+
+    auto short_literal = one_frame_file();
+    frame_header(short_literal, 64, 4, 1, 0, 0, 0, false, 0, 0, 88, 2);
+    short_literal[88] = 3;
+    short_literal[89] = 0x00;
+    short_literal[90] = 5;
+    short_literal[91] = 0xaa;
+    const auto missing = gaf::parse(short_literal, gaf::PixelData::decoded, UINT16_MAX, kingdoms);
+    require(
+        !missing.ok() && missing.error->code == gaf::ErrorCode::malformed_compression,
+        "a literal run past its row was accepted"
+    );
+
+    auto version = one_frame_file();
+    put32(version, 0, 0);
+    frame_header(version, 64, 1, 1, 0, 0, 0, false, 0, 0, 88);
+    version[88] = 4;
+    const auto old = gaf::parse(version);
+    require(
+        old.ok() && old.archive->version == 0 &&
+            old.archive->sequences[0].frames[0].pixels == std::vector<uint8_t>({4}),
+        "a version of zero was rejected"
+    );
+
+    auto layered = one_frame_file();
+    frame_header(layered, 64, 1, 1, 0, 0, 0, false, 1, 0, 88, 1);
+    put32(layered, 88, 96);
+    frame_header(layered, 96, 1, 1, 0, 0, 0, false, 0, 0, 120, 0);
+    layered[120] = 3;
+    const auto composite = gaf::parse(layered);
+    require(
+        composite.ok(), composite.error ? composite.error->message : "layered GAF did not parse"
+    );
+    auto archive = *composite.archive;
+    gaf::bind_palette(archive, 42);
+    require(
+        archive.palette_handle == 42 && archive.sequences[0].frames[0].palette_handle == 42 &&
+            archive.sequences[0].frames[0].layers[0].palette_handle == 42,
+        "a palette handle was not stamped onto the archive, frame and layer"
+    );
+    gaf::bind_palette(archive, 0);
+    require(
+        archive.palette_handle == 0 && archive.sequences[0].frames[0].palette_handle == 0 &&
+            archive.sequences[0].frames[0].layers[0].palette_handle == 0,
+        "a palette handle of zero did not clear the stamp"
+    );
+}
+
 /// A canvas that would pass the frame's pixel limit is refused before it is allocated.
 void rendered_frame_keeps_the_pixel_limit() {
     gaf::Frame wide;
@@ -811,6 +1089,7 @@ int main() {
         fitted_layers_match_the_frame();
         layer_past_every_side_is_drawn_whole();
         rendered_frame_keeps_the_pixel_limit();
+        sample_formats_palette_and_version();
         compressed_literal_transparency_index_is_still_written();
         frame_at_rejects_out_of_range_indices();
         malformed_and_bounded_inputs();

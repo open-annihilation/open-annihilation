@@ -10,12 +10,14 @@
 #include <bit>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
 
 using oa::base::bytes::DecodeCode;
 using oa::formats::gltf::load_binary;
+using oa::formats::gltf::max_json_values;
 using oa::formats::gltf::no_parent;
 using oa::formats::gltf::unit;
 
@@ -71,6 +73,16 @@ void expect_code(const std::vector<uint8_t>& bytes, DecodeCode code) {
     const auto decoded = load_binary(bytes);
     OA_CHECK(!decoded.ok());
     OA_CHECK(decoded.error.code == code);
+}
+
+void expect_message(const std::vector<uint8_t>& bytes, DecodeCode code, std::string_view message) {
+    const auto decoded = load_binary(bytes);
+    OA_CHECK(!decoded.ok());
+    if (decoded.ok())
+        return;
+    OA_CHECK(decoded.error.code == code);
+    OA_CHECK(decoded.error.message != nullptr);
+    OA_CHECK(std::string_view(decoded.error.message) == message);
 }
 
 void rejects_a_short_or_wrong_container() {
@@ -305,11 +317,111 @@ void reads_positions_and_the_scene() {
     OA_CHECK(document.meshes[0].primitives[0].indices.empty());
 }
 
+void reads_coordinates_as_exporters_write_them() {
+    const auto exported = glb(
+        R"({"asset":{"version":"2.0"},"nodes":[{"translation":[0.30000001192092896,1.2000000476837158,-0.10000000149011612],"rotation":[0,0.7071067690849304,0,0.7071068286895752]}]})"
+    );
+    const auto decoded = load_binary(exported);
+    OA_CHECK(decoded.ok());
+    if (!decoded.ok())
+        return;
+    const auto& node = decoded.value->nodes.at(0);
+    OA_CHECK(node.translation[0] == 19661);
+    OA_CHECK(node.translation[1] == 78643);
+    OA_CHECK(node.translation[2] == -6554);
+    OA_CHECK(node.rotation[0] == 0);
+    OA_CHECK(node.rotation[1] == 46341);
+    OA_CHECK(node.rotation[2] == 0);
+    OA_CHECK(node.rotation[3] == 46341);
+
+    const auto wide = glb(
+        R"({"asset":{"version":"2.0"},"nodes":[{"translation":[0.123456789012345678901234567890,1e-7,32767.99999]}]})"
+    );
+    const auto wide_decoded = load_binary(wide);
+    OA_CHECK(wide_decoded.ok());
+    if (!wide_decoded.ok())
+        return;
+    const auto& wide_node = wide_decoded.value->nodes.at(0);
+    OA_CHECK(wide_node.translation[0] == 8091);
+    OA_CHECK(wide_node.translation[1] == 0);
+    OA_CHECK(wide_node.translation[2] == 2147483647);
+
+    // 1.5/65536 is an exact tie and 1 is odd, so it rounds to 2. 0.5/65536
+    // ties on 0, which is even, and stays 0.
+    const auto ties = glb(
+        R"({"asset":{"version":"2.0"},"nodes":[{"translation":[0.00002288818359375,0.00000762939453125,0]}]})"
+    );
+    const auto tie_decoded = load_binary(ties);
+    OA_CHECK(tie_decoded.ok());
+    if (!tie_decoded.ok())
+        return;
+    const auto& tie_node = tie_decoded.value->nodes.at(0);
+    OA_CHECK(tie_node.translation[0] == 2);
+    OA_CHECK(tie_node.translation[1] == 0);
+    OA_CHECK(tie_node.translation[2] == 0);
+
+    expect_message(
+        glb(R"({"asset":{"version":"2.0"},"nodes":[{"translation":[32768,0,0]}]})"),
+        DecodeCode::out_of_range,
+        "a coordinate does not fit"
+    );
+}
+
+void rejects_a_json_chunk_past_the_memory_bound() {
+    constexpr std::size_t chunk_bytes = 8388580;
+    const std::string head = R"({"asset":{"version":"2.0"},"x":[)";
+    const std::string tail = "]}";
+    std::string json;
+    json.reserve(chunk_bytes + 8);
+    json += head;
+    json += '0';
+    while (json.size() + tail.size() < chunk_bytes)
+        json += ",0";
+    json += tail;
+    OA_CHECK(json.size() >= chunk_bytes);
+    expect_message(glb(json), DecodeCode::limit_exceeded, "the JSON chunk is over the limit");
+
+    std::string dense = head;
+    dense.reserve(head.size() + max_json_values * 2 + tail.size());
+    dense += '0';
+    for (std::size_t index = 1; index < max_json_values; ++index)
+        dense += ",0";
+    dense += tail;
+    expect_message(glb(dense), DecodeCode::limit_exceeded, "the JSON chunk has too many values");
+}
+
+void refuses_a_skin_and_morph_targets() {
+    const auto pictured = glb(
+        R"({"asset":{"version":"2.0"},"images":[{"uri":"secret.png"}],"textures":[{"source":0}],"materials":[{"name":"paint"}],"cameras":[{"type":"perspective"}],"animations":[{"name":"walk"}],"nodes":[{"name":"base"}]})"
+    );
+    const auto decoded = load_binary(pictured);
+    OA_CHECK(decoded.ok());
+    if (decoded.ok()) {
+        OA_CHECK(decoded.value->nodes.size() == 1);
+        OA_CHECK(decoded.value->nodes[0].name == "base");
+    }
+    expect_message(
+        glb(R"({"asset":{"version":"2.0"},"nodes":[{"name":"base","skin":0}]})"),
+        DecodeCode::malformed,
+        "a node names a skin"
+    );
+    expect_message(
+        glb(
+            R"({"asset":{"version":"2.0"},"meshes":[{"primitives":[{"attributes":{"POSITION":0},"targets":[{}]}]}]})"
+        ),
+        DecodeCode::malformed,
+        "a primitive names morph targets"
+    );
+}
+
 } // namespace
 
 int main() {
     rejects_a_short_or_wrong_container();
     rejects_fields_that_do_not_fit();
     reads_positions_and_the_scene();
+    reads_coordinates_as_exporters_write_them();
+    rejects_a_json_chunk_past_the_memory_bound();
+    refuses_a_skin_and_morph_targets();
     return oa::test::check_exit_status();
 }

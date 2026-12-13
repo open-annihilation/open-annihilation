@@ -68,8 +68,9 @@ moments, use a director script instead ([director.md](director.md)):
 `--generate-script` plans one from the recording and `--render-script`
 renders it frame by frame, headless, with its sound mixed offline.
 
-The code is `src/app/video_capture.cpp` (`oa-app-video-capture`), with its
-header `video_capture.hpp`. The runtime hands it each frame from
+The code is `src/app/shell/src/video_capture.cpp` (`oa-app-shell-capture`),
+with its header `oa/app/shell/video_capture.hpp`. The runtime hands it each
+frame from
 `Runtime::capture_render_target()`, which every presented frame passes
 through. `app-video-capture` tests its pacing and the `ffmpeg` arguments.
 

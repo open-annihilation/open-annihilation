@@ -13,19 +13,27 @@
 #include "command.hpp"
 #include "pack_map.hpp"
 
+#include "oa/app/package_install.hpp"
+#include "oa/app/package_install/oamap.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/base/sha256.hpp"
+#include "oa/data/defs/layout.hpp"
+#include "oa/data/map_fit/map_fit.hpp"
 #include "oa/data/map_pack/manifest.hpp"
+#include "oa/data/map_pack/map_name.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/png.hpp"
 #include "oa/formats/tnt.hpp"
 #include "oa/formats/zip/stream.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
 
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <optional>
 #include <fstream>
 #include <iterator>
 #include <span>
@@ -41,6 +49,7 @@ namespace {
 namespace fs = std::filesystem;
 namespace sha256 = oa::base::sha256;
 namespace map_pack = oa::data::map_pack;
+namespace map_fit = oa::data::map_fit;
 namespace png = oa::formats::png;
 namespace tnt = oa::formats::tnt;
 namespace zip = oa::formats::zip;
@@ -855,13 +864,504 @@ void test_palette_inside_archive() {
     OA_CHECK(fs::file_size(out) > 0);
 }
 
+/// A 1 by 1 indexed PCX whose palette a preview can use.
+///
+/// @return the file
+std::vector<uint8_t> make_pcx() {
+    std::vector<uint8_t> bytes(128 + 1 + 1 + 768);
+    bytes[0] = 0x0A;
+    bytes[1] = 5;
+    bytes[2] = 1;
+    bytes[3] = 8;
+    bytes[65] = 1;
+    bytes[66] = 1;
+    bytes[128] = 1;
+    bytes[129] = 0x0C;
+    bytes[129 + 1 + 3] = 40;
+    bytes[129 + 1 + 4] = 80;
+    bytes[129 + 1 + 5] = 120;
+    return bytes;
+}
+
+/// A 32 by 32 Kingdoms terrain file with a small minimap and texture id 7.
+///
+/// @return the file
+std::vector<uint8_t> make_kingdoms_tnt() {
+    constexpr uint32_t width = 32;
+    constexpr uint32_t height = 32;
+    constexpr uint32_t cells = width * height;
+    constexpr uint32_t graphics = (width / 2) * (height / 2);
+    constexpr uint32_t minimap_side = 8;
+    const std::size_t header = tnt::layout::kingdoms_header_bytes;
+    const std::size_t heights = header;
+    const std::size_t grid = heights + cells;
+    const std::size_t names = grid + static_cast<std::size_t>(cells) * sizeof(uint16_t);
+    const std::size_t textures = names + tnt::layout::feature_record_bytes;
+    const std::size_t columns = textures + static_cast<std::size_t>(graphics) * sizeof(uint32_t);
+    const std::size_t rows = columns + graphics;
+    const std::size_t minimap = rows + graphics;
+    std::vector<uint8_t> bytes(minimap + 8 + static_cast<std::size_t>(minimap_side) * minimap_side);
+    put32(bytes, 0, static_cast<uint32_t>(tnt::Version::kingdoms));
+    put32(bytes, 4, width);
+    put32(bytes, 8, height);
+    put32(bytes, 16, static_cast<uint32_t>(heights));
+    put32(bytes, 20, static_cast<uint32_t>(grid));
+    put32(bytes, 24, static_cast<uint32_t>(names));
+    put32(bytes, 28, 1);
+    put32(bytes, 32, static_cast<uint32_t>(textures));
+    put32(bytes, 36, static_cast<uint32_t>(columns));
+    put32(bytes, 40, static_cast<uint32_t>(rows));
+    put32(bytes, 44, static_cast<uint32_t>(minimap));
+    const char name[] = "Rock";
+    for (std::size_t index = 0; name[index] != '\0'; ++index)
+        bytes[names + 4 + index] = static_cast<uint8_t>(name[index]);
+    for (uint32_t index = 0; index < graphics; ++index)
+        put32(bytes, textures + static_cast<std::size_t>(index) * 4, 7);
+    put32(bytes, minimap, minimap_side);
+    put32(bytes, minimap + 4, minimap_side);
+    return bytes;
+}
+
+/// A scenario file that places one unit.
+///
+/// @param type the unit type
+/// @return the file
+std::vector<uint8_t> make_scenario(std::string_view type) {
+    std::vector<uint8_t> bytes(12 + 0x238);
+    put32(bytes, 0, 0x3f800000U);
+    put32(bytes, 8, 1);
+    for (std::size_t index = 0; index < type.size(); ++index)
+        bytes[12 + index] = static_cast<uint8_t>(type[index]);
+    return bytes;
+}
+
+/// The OTA of a two-player Kingdoms map named Gate, kingdom Taros.
+///
+/// @return the text
+std::string kingdoms_ota() {
+    return "[GlobalHeader]{\n"
+           "kingdom=Taros;\n"
+           "missionname=Gate;\n"
+           "missiondescription=A gate.;\n"
+           "numplayers=2;\n"
+           "hasscenario=1;\n"
+           "[Map Data]{\n"
+           "[specials]{\n"
+           "[special0]{specialwhat=StartPos1;XPos=1;ZPos=1;}\n"
+           "[special1]{specialwhat=StartPos2;XPos=2;ZPos=2;}\n"
+           "}\n"
+           "[units]{[unit0]{unitname=FOOT;XPos=1;ZPos=1;}}\n"
+           "}\n"
+           "}\n";
+}
+
+/// Packs a made-up Kingdoms map: scenario, description, override, one terrain
+/// picture and a preview drawn from the kingdom's palette.
+void test_kingdoms_pack() {
+    const fs::path root = fs::current_path();
+    const fs::path source = root / "pack-map-kingdoms-source";
+    const fs::path game = root / "pack-map-kingdoms-game";
+    const fs::path out = root / "pack-map-kingdoms.oamap";
+    std::error_code error;
+    fs::remove_all(source, error);
+    fs::remove_all(game, error);
+    fs::remove(out, error);
+    write_text(
+        source / "oamap.yaml",
+        "oamap: 1\n"
+        "id: \"shores\"\n"
+        "name: \"Shores\"\n"
+        "version: \"1\"\n"
+        "author:\n"
+        "  name: \"Core Prime\"\n"
+        "packaging:\n"
+        "  revision: 1\n"
+        "  date: \"2026-11-01\"\n"
+        "  packager: \"oa-tool 0.8\"\n"
+        "maps:\n"
+        "  - stem: \"gate\"\n"
+    );
+    write_text(source / "maps" / "gate.ota", kingdoms_ota());
+    write_bytes(source / "maps" / "gate.tnt", make_kingdoms_tnt());
+    write_bytes(source / "maps" / "gate.crt", make_scenario("ARCHER"));
+    write_text(source / "maps" / "gate.txt", "A gate.\n");
+    write_text(source / "maps" / "gate.tdf", "[gate marker]\n{\n}\n");
+    write_bytes(source / "terrain" / "00000007.jpg", {0xFF, 0xD8, 0xFF});
+    write_bytes(game / "palettes" / "Taros.pcx", make_pcx());
+
+    std::ostringstream direct_out;
+    std::ostringstream direct_err;
+    oa::tool::Output direct{direct_out, direct_err};
+    const int status =
+        oa::tool::pack_map(oa::tool::PackMapRequest{source, out, false, game}, direct);
+    if (status != oa::tool::exit_done)
+        std::fprintf(stderr, "kingdoms pack: %s\n", direct_err.str().c_str());
+    OA_CHECK(status == oa::tool::exit_done);
+    OA_CHECK(direct_err.str().empty());
+    const Package package = read_package(out);
+    const std::vector<uint8_t>* manifest = entry_bytes(package, "oamap.yaml");
+    OA_CHECK(manifest != nullptr);
+    if (manifest == nullptr)
+        return;
+    map_pack::Manifest read;
+    std::vector<map_pack::Problem> problems;
+    OA_CHECK(map_pack::read_manifest(*manifest, map_pack::ManifestUse::package, read, problems));
+    OA_CHECK(read.supported_games == std::vector<std::string>{"kingdoms"});
+    OA_CHECK(read.requires_base.empty());
+    OA_CHECK(read.maps.size() == 1);
+    if (read.maps.size() != 1)
+        return;
+    const map_pack::MapEntry& map = read.maps[0];
+    OA_CHECK(map.players == 2);
+    OA_CHECK(map.size == "1x1");
+    OA_CHECK(map.preview == "previews/gate.png");
+    OA_CHECK(entry_bytes(package, "maps/gate.crt") != nullptr);
+    OA_CHECK(entry_bytes(package, "maps/gate.txt") != nullptr);
+    OA_CHECK(entry_bytes(package, "maps/gate.tdf") != nullptr);
+    OA_CHECK(entry_bytes(package, "terrain/00000007.jpg") != nullptr);
+    const std::vector<uint8_t>* preview = entry_bytes(package, map.preview);
+    OA_CHECK(preview != nullptr);
+    if (preview != nullptr) {
+        png::Info info{};
+        png::Messages messages{};
+        OA_CHECK(png::read_info(*preview, messages, &info));
+        OA_CHECK(info.header.color_type == png::ColorType::palette);
+    }
+    const auto opened = oa::app::package_install::open_package(out);
+    if (!opened.package)
+        std::fprintf(stderr, "kingdoms install: %s\n", opened.problem.detail.c_str());
+    OA_CHECK(opened.package.has_value());
+
+    const std::string kept{oa::platform::kingdoms().profile_id};
+    write_text(
+        source / "oamap.yaml",
+        "oamap: 1\n"
+        "id: \"shores\"\n"
+        "name: \"Shores\"\n"
+        "version: \"1\"\n"
+        "requires:\n"
+        "  base: \"" +
+            kept +
+            "\"\n"
+            "author:\n"
+            "  name: \"Core Prime\"\n"
+            "packaging:\n"
+            "  revision: 1\n"
+            "  date: \"2026-11-01\"\n"
+            "  packager: \"oa-tool 0.8\"\n"
+            "maps:\n"
+            "  - stem: \"gate\"\n"
+    );
+    const fs::path kept_out = root / "pack-map-kingdoms-kept.oamap";
+    fs::remove(kept_out, error);
+    std::ostringstream kept_stream;
+    std::ostringstream kept_err;
+    oa::tool::Output kept_output{kept_stream, kept_err};
+    const int kept_status =
+        oa::tool::pack_map(oa::tool::PackMapRequest{source, kept_out, false, game}, kept_output);
+    if (kept_status != oa::tool::exit_done)
+        std::fprintf(stderr, "kept base: %s\n", kept_err.str().c_str());
+    OA_CHECK(kept_status == oa::tool::exit_done);
+    const Package kept_package = read_package(kept_out);
+    const std::vector<uint8_t>* kept_manifest = entry_bytes(kept_package, "oamap.yaml");
+    OA_CHECK(kept_manifest != nullptr);
+    if (kept_manifest != nullptr) {
+        map_pack::Manifest kept_read;
+        std::vector<map_pack::Problem> kept_problems;
+        OA_CHECK(
+            map_pack::read_manifest(
+                *kept_manifest, map_pack::ManifestUse::package, kept_read, kept_problems
+            )
+        );
+        OA_CHECK(kept_read.supported_games == std::vector<std::string>{"kingdoms"});
+        OA_CHECK(kept_read.requires_base == kept);
+    }
+
+    write_text(
+        source / "oamap.yaml",
+        "oamap: 1\n"
+        "id: \"shores\"\n"
+        "name: \"Shores\"\n"
+        "version: \"1\"\n"
+        "supportedGames: [\"totala-demo\"]\n"
+        "author:\n"
+        "  name: \"Core Prime\"\n"
+        "packaging:\n"
+        "  revision: 1\n"
+        "  date: \"2026-11-01\"\n"
+        "  packager: \"oa-tool 0.8\"\n"
+        "maps:\n"
+        "  - stem: \"gate\"\n"
+    );
+    const fs::path refused_path = root / "pack-map-kingdoms-refused.oamap";
+    fs::remove(refused_path, error);
+    bool refused = false;
+    std::string refused_text;
+    try {
+        std::ostringstream refused_out;
+        std::ostringstream refused_err;
+        oa::tool::Output refused_output{refused_out, refused_err};
+        const int refused_status = oa::tool::pack_map(
+            oa::tool::PackMapRequest{source, refused_path, true, game}, refused_output
+        );
+        refused = refused_status == oa::tool::exit_failed;
+        refused_text = refused_err.str();
+    } catch (const oa::tool::Failure& failure) {
+        refused = true;
+        refused_text = failure.what();
+    }
+    OA_CHECK(refused);
+    OA_CHECK(contains(refused_text, "another game"));
+}
+
+/// The Kingdoms store a fit hook checks, and how many times it was called.
+struct KingdomsFitState {
+    oa::AssetStore* store{};
+    int calls{};
+};
+
+/// Fits one staged map against the Kingdoms store.
+///
+/// @param context a KingdomsFitState
+/// @param staged the unpacked pack
+/// @param map the map
+/// @param id the pack's id
+/// @return the fit
+map_fit::Fit fit_against_kingdoms(
+    void* context,
+    const fs::path& staged,
+    const map_pack::MapEntry& map,
+    std::string_view id,
+    std::span<const std::string>
+) {
+    auto* state = static_cast<KingdomsFitState*>(context);
+    ++state->calls;
+    const oa::data::defs::DataLayout layout{};
+    const map_fit::GameNames names = map_fit::collect_game_names(*state->store, layout);
+    const std::unique_ptr<map_fit::MapFiles> files = map_fit::folder_map_files(staged, map, id);
+    if (!files) {
+        map_fit::Fit missing;
+        missing.failures.push_back(
+            {map_fit::Rule::complete, std::string(id), "the map's files cannot be read"}
+        );
+        return missing;
+    }
+    return map_fit::check_map(
+        *state->store, names, *files, map, id, layout, map_fit::TerrainVersions::kingdoms
+    );
+}
+
+/// One map from an installed Kingdoms map package: it packs, the installer
+/// accepts it, its preview is in the package, and it fits that game.
+void installed_kingdoms_pack() {
+    const fs::path folder = oa::test::require_kingdoms_game_directory("a Kingdoms map pack");
+    const std::vector<fs::path> packages = oa::kingdoms_map_packages(folder);
+    OA_CHECK(!packages.empty());
+    if (packages.empty())
+        return;
+
+    auto lower_copy = [](std::string_view text) {
+        std::string out(text);
+        for (char& character : out) {
+            const auto byte = static_cast<unsigned char>(character);
+            if (byte >= 'A' && byte <= 'Z')
+                character = static_cast<char>(byte - 'A' + 'a');
+        }
+        return out;
+    };
+    auto word_at = [](const std::vector<uint8_t>& bytes, std::size_t at) {
+        return static_cast<uint32_t>(bytes[at]) | (static_cast<uint32_t>(bytes[at + 1]) << 8U) |
+               (static_cast<uint32_t>(bytes[at + 2]) << 16U) |
+               (static_cast<uint32_t>(bytes[at + 3]) << 24U);
+    };
+
+    struct Chosen {
+        std::string stem;
+        bool scenario{false};
+        std::vector<std::pair<std::string, std::vector<uint8_t>>> files;
+    };
+
+    std::optional<Chosen> preferred;
+    std::optional<Chosen> fallback;
+    for (const fs::path& package : packages) {
+        auto opened = oa::open_hpi_file(package);
+        if (!opened.ok() || !opened.value)
+            continue;
+        const oa::HpiArchive& archive = *opened.value;
+        std::string stem;
+        for (const auto& entry : archive.entries()) {
+            const std::string path = lower_copy(entry.path);
+            if (!path.starts_with("kmap/") || path.find('/', 5) != std::string::npos)
+                continue;
+            if (!path.ends_with(".ota"))
+                continue;
+            const auto slash = entry.path.find_last_of("/\\");
+            const std::string file =
+                slash == std::string::npos ? entry.path : entry.path.substr(slash + 1);
+            if (file.size() <= 4)
+                continue;
+            stem = file.substr(0, file.size() - 4);
+            break;
+        }
+        if (stem.empty() || !map_pack::valid_stem(stem))
+            continue;
+        auto read_named = [&](std::string_view extension) -> std::optional<std::vector<uint8_t>> {
+            const std::string want = lower_copy("kmap/" + stem + std::string(extension));
+            for (const auto& entry : archive.entries()) {
+                if (lower_copy(entry.path) != want)
+                    continue;
+                auto bytes = archive.read(entry.path);
+                if (!bytes.ok() || !bytes.value)
+                    return std::nullopt;
+                return *bytes.value;
+            }
+            return std::nullopt;
+        };
+        auto ota = read_named(".ota");
+        auto tnt = read_named(".tnt");
+        if (!ota || !tnt || tnt->size() < tnt::layout::kingdoms_header_bytes)
+            continue;
+        if (word_at(*tnt, 0) != static_cast<uint32_t>(tnt::Version::kingdoms))
+            continue;
+        const uint32_t width = word_at(*tnt, 4);
+        const uint32_t height = word_at(*tnt, 8);
+        if (width < 32 || width > 256 || height < 32 || height > 256)
+            continue;
+        Chosen chosen;
+        chosen.stem = stem;
+        chosen.files.push_back({"maps/" + stem + ".ota", std::move(*ota)});
+        chosen.files.push_back({"maps/" + stem + ".tnt", std::move(*tnt)});
+        if (auto scenario = read_named(".crt")) {
+            chosen.scenario = true;
+            chosen.files.push_back({"maps/" + stem + ".crt", std::move(*scenario)});
+        }
+        if (auto text = read_named(".txt"))
+            chosen.files.push_back({"maps/" + stem + ".txt", std::move(*text)});
+        if (auto definitions = read_named(".tdf"))
+            chosen.files.push_back({"maps/" + stem + ".tdf", std::move(*definitions)});
+        const std::string folded_name = lower_copy(oa::platform::path_to_utf8(package.filename()));
+        if (folded_name.find("alchemist") != std::string::npos ||
+            lower_copy(stem).find("alchemist") != std::string::npos) {
+            preferred = std::move(chosen);
+            break;
+        }
+        if (!fallback)
+            fallback = std::move(chosen);
+    }
+    if (!preferred)
+        preferred = std::move(fallback);
+    OA_CHECK(preferred.has_value());
+    if (!preferred)
+        return;
+
+    const fs::path root = fs::current_path();
+    const fs::path source = root / "pack-map-installed-source";
+    const fs::path out = root / "pack-map-installed.oamap";
+    std::error_code error;
+    fs::remove_all(source, error);
+    fs::remove(out, error);
+    std::string yaml = "oamap: 1\n"
+                       "id: \"shores\"\n"
+                       "name: \"Shores\"\n"
+                       "version: \"1\"\n"
+                       "author:\n"
+                       "  name: \"Core Prime\"\n"
+                       "packaging:\n"
+                       "  revision: 1\n"
+                       "  date: \"2026-11-01\"\n"
+                       "  packager: \"oa-tool 0.8\"\n"
+                       "maps:\n"
+                       "  - stem: \"" +
+                       preferred->stem + "\"\n";
+    write_text(source / "oamap.yaml", yaml);
+    for (const auto& [path, bytes] : preferred->files)
+        write_bytes(source / path, bytes);
+
+    std::ostringstream direct_out;
+    std::ostringstream direct_err;
+    oa::tool::Output direct{direct_out, direct_err};
+    const int status =
+        oa::tool::pack_map(oa::tool::PackMapRequest{source, out, false, folder}, direct);
+    if (status != oa::tool::exit_done)
+        std::fprintf(stderr, "installed kingdoms pack: %s\n", direct_err.str().c_str());
+    OA_CHECK(status == oa::tool::exit_done);
+    if (status != oa::tool::exit_done)
+        return;
+    const Package package = read_package(out);
+    const std::vector<uint8_t>* manifest = entry_bytes(package, "oamap.yaml");
+    OA_CHECK(manifest != nullptr);
+    if (manifest == nullptr)
+        return;
+    map_pack::Manifest read;
+    std::vector<map_pack::Problem> problems;
+    OA_CHECK(map_pack::read_manifest(*manifest, map_pack::ManifestUse::package, read, problems));
+    OA_CHECK(read.supported_games == std::vector<std::string>{"kingdoms"});
+    OA_CHECK(read.requires_base.empty());
+    OA_CHECK(read.maps.size() == 1);
+    if (read.maps.size() != 1)
+        return;
+    OA_CHECK(!read.maps[0].preview.empty());
+    OA_CHECK(entry_bytes(package, read.maps[0].preview) != nullptr);
+    if (preferred->scenario)
+        OA_CHECK(entry_bytes(package, "maps/" + preferred->stem + ".crt") != nullptr);
+    const auto opened = oa::app::package_install::open_package(out);
+    if (!opened.package)
+        std::fprintf(stderr, "installed kingdoms open: %s\n", opened.problem.detail.c_str());
+    OA_CHECK(opened.package.has_value());
+    if (!opened.package)
+        return;
+    const oa::app::package_install::PackageKind* kind = opened.package->kind;
+    OA_CHECK(kind != nullptr && kind->check_staged != nullptr);
+    if (kind == nullptr || kind->check_staged == nullptr)
+        return;
+
+    const fs::path maps = root / "pack-map-installed-maps";
+    fs::remove_all(maps, error);
+    oa::app::package_install::Problem problem{};
+    oa::app::package_install::Unpacking unpacking;
+    oa::app::package_install::Origin origin{};
+    origin.installed = "2000-01-01";
+    OA_CHECK(unpacking.start(*opened.package, maps, read.id, {}, origin, problem));
+    auto step = oa::formats::zip::StreamStep::more;
+    while (step == oa::formats::zip::StreamStep::more)
+        step = unpacking.step(uint64_t{1} << 20, problem);
+    if (step != oa::formats::zip::StreamStep::done)
+        std::fprintf(stderr, "unpack: %s\n", problem.detail.c_str());
+    OA_CHECK(step == oa::formats::zip::StreamStep::done);
+
+    oa::AssetStore store(folder);
+    store.discover(oa::kingdoms_discovery_plan());
+    KingdomsFitState state{&store, 0};
+    oa::app::package_install::oamap::FitHooks hooks{};
+    hooks.context = &state;
+    hooks.check_base_fit = &fit_against_kingdoms;
+    oa::app::package_install::PackageOptions options{};
+    options.context = &hooks;
+    OA_CHECK(kind->check_staged(unpacking.staging(), *opened.package, options, problem));
+    // While the game in play is Total Annihilation the installer does not fit
+    // a Kingdoms pack. The same hook, asked over the Kingdoms store, does.
+    OA_CHECK(state.calls == 0);
+    const map_fit::Fit fit =
+        fit_against_kingdoms(&state, unpacking.staging(), read.maps[0], read.id, {});
+    for (const map_fit::Failure& failure : fit.failures)
+        std::fprintf(stderr, "%s\n", map_fit::describe(failure).c_str());
+    OA_CHECK(state.calls == 1);
+    OA_CHECK(fit.failures.empty());
+    unpacking.cancel();
+}
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
     try {
-        test_pack_map();
-        test_players_and_names();
-        test_palette_inside_archive();
+        if (argc > 1 && std::string_view(argv[1]) == "--kingdoms") {
+            installed_kingdoms_pack();
+        } else {
+            test_pack_map();
+            test_players_and_names();
+            test_palette_inside_archive();
+            test_kingdoms_pack();
+        }
     } catch (const std::exception& failure) {
         std::fprintf(stderr, "pack map test threw: %s\n", failure.what());
         OA_CHECK(false);

@@ -24,8 +24,20 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
 
 - `theme.hpp`: Kit 2's tokens and scales, and the metrics of the three
   size classes worked out from them.
-  - The colours (`colour`): a ramp of five surfaces, the bars and wells
-    (`band`, s0 121410), panels and lists (`list`, s1 171a15), raised
+  - The colours (`colour`, `screen_colour`, `hud_colour`) are read from the
+    active tone set (`ToneSet`: `total_annihilation`, `kingdoms`,
+    `neutral`). `active_tone_set` reports it, `set_active_tone_set` selects
+    one, and `ToneSetGuard` selects one until it ends and then restores the
+    set it found. The default is Total Annihilation. Kingdoms is the
+    parchment recolour, letter bronze on light parchment. Neutral is the
+    grey set for a screen shown before a game is chosen. An alias names
+    another token's slot, so the two cannot drift apart. A tint is mixed
+    from that set's own colours as it is read, at `badge_tint` or
+    `field_ring_tint`. The OA badge's plate, the bone, and absolute black
+    and white are the same in every set. The touch controls keep their own
+    tokens (`hud_colour`), including where a byte matches a screen token.
+    The Total Annihilation bytes are: a ramp of five surfaces, the bars and
+    wells (`band`, s0 121410), panels and lists (`list`, s1 171a15), raised
     surfaces such as the dialog and cards (`panel`, s2 1d2119), hover
     (`hover`, s3 252a21) and selected (`list_selected`, s4 2c3227); the
     rule, the control border and the strong edge (`strong_edge`, 4f5747);
@@ -39,11 +51,12 @@ contract from version 15 (`src/app/include/oa/app/extension.hpp`).
     tinted fills of badges and chips (`ok_tint`, `caution_tint`,
     `danger_tint`, `information_tint`, `brand_tint`: each colour laid over
     the raised surface at `badge_tint`, 16 percent, by `mixed`) and a
-    focused field's soft ring (`field_ring`); and the keys' category tints,
-    kept. The Game files screen's and the folder chooser's tokens
+    focused field's soft ring (`field_ring`); and the keys' category tints.
+    The Game files screen's and the folder chooser's tokens
     (`screen_colour`) are the dialog's: the raised surface behind, the
     hover surface for cards, and the dialog's text, tertiary text, line,
-    lime, amber, red, ink and button text, each a value of its own. The touch controls keep their own (`hud_colour`).
+    accent, lock, danger, ink and button text. `ui-kit-theme` pins every
+    token of every set. `ui-kit-tone-frames` pins a gallery picture of each.
   - The type scale (`TextLevel`: title, label, body and small) and its
     sizes in each class (`Metrics::title_size` and the rest,
     `text_size`); the classic look, the game's bitmap fonts at their two
@@ -809,7 +822,8 @@ the carousel slides flat and the call to action holds a steady ring.
   anywhere on it, the knob included, flips it, as Space does; Left turns
   it Off and Right On. Its Off and On words name its halves to automation
   and are not drawn.
-- Every token's value is pinned by `ui-kit-theme`.
+- Every token of every tone set is pinned by `ui-kit-theme`, and a gallery
+  picture of each set by `ui-kit-tone-frames`.
 - One wrap. Its rules are the only differences between its callers.
 - The kit never looks text up in the interface catalogue, and it forces no
   case on a word: callers pass what to show, and the words decide whether
@@ -969,14 +983,21 @@ it, and the ring shows again there.
 
 ## Tests
 
-`ui-kit-theme` checks every token against Kit 2's value (the screens'
-tokens against the dialog's, the category tints against the values they
-keep, and the tinted fills against their mix), the sizes every class
+`ui-kit-theme` checks every token of the Total Annihilation set against
+Kit 2's value (the screens' tokens against the dialog's, the category
+tints against the values they keep, and the tinted fills against their
+mix), then the Kingdoms and neutral sets against their own bytes, that an
+alias names its target and a tint is mixed as it is read in whichever set
+is active, and that choosing a set restores the one it replaced. It also
+checks the sizes every class
 shares (Kit 2's focus ring, window bands, switch and badge, and the
 screens' sizes, 0.7.3's), each class's steps on Kit 2's type, spacing and
 shape scales and what follows from them, the design's table of dialog
 sizes, that Regular and Large differ from Compact in nothing else, and
 that each class's dialog and notices fit the least window of their class.
+`ui-kit-tone-frames` draws the gallery at Compact, 640 by 480 at 1x, in the
+classic look's synthetic font, once in each tone set, and checks that
+picture against a stored digest.
 `ui-kit-state-colours` checks each mode's good, mid and bad palette indices
 and each state colour, and that the focus ring stays the accent's light.
 `ui-kit-text` checks the UTF-8
@@ -1119,10 +1140,11 @@ one-letter key's legend, in the small font where the regular one is too
 wide, as the whole keyboard at the same size does, where no named key's
 legend is cut: each is drawn whole, shorter, or not at all.
 
-The module's ctests are those fourteen: `ui-kit-theme`, `ui-kit-text`,
-`ui-kit-layout`, `ui-kit-input`, `ui-kit-components`, `ui-kit-chrome`,
-`ui-kit-controls`, `ui-kit-tag-icons`, `ui-kit-keys`, `ui-kit-notices`,
-`ui-kit-smooth`, `ui-kit-rows`, `ui-kit-gallery` and `ui-kit-first-run`,
+The module's ctests are those fifteen: `ui-kit-theme`, `ui-kit-tone-frames`,
+`ui-kit-text`, `ui-kit-layout`, `ui-kit-input`, `ui-kit-components`,
+`ui-kit-chrome`, `ui-kit-controls`, `ui-kit-tag-icons`, `ui-kit-keys`,
+`ui-kit-notices`, `ui-kit-smooth`, `ui-kit-rows`, `ui-kit-gallery` and
+`ui-kit-first-run`,
 none of which needs the game's
 data. Others guard the
 kit from its users: `ui-engine-settings-pixels` and

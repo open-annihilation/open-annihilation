@@ -36,12 +36,13 @@ namespace oa::ui::library {
 
 /// What kind of package an entry is.
 enum class Kind : uint8_t {
-    mod,        ///< an .oamod
-    map_pack,   ///< an .oamap
-    language,   ///< an .oalang
-    mutator,    ///< an .oamut
-    brain,      ///< an .oabrain
-    key_layout, ///< an .oakeys
+    mod,           ///< an .oamod
+    map_pack,      ///< an .oamap
+    language,      ///< an .oalang
+    mutator,       ///< an .oamut
+    brain,         ///< an .oabrain
+    key_layout,    ///< an .oakeys
+    graphics_pack, ///< an .oagfx
 };
 
 /// One signing key a registry's catalogue is checked against.

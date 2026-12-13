@@ -104,8 +104,7 @@ struct LocationRoots {
 void use_location_roots(LocationLayout layout, const LocationRoots& roots = {});
 /// The name of the player's own folder, which holds their saved games,
 /// screenshots, films, recordings and mods, inside their Documents folder.
-inline constexpr std::string_view user_folder_name =
-    ::oa::platform::total_annihilation().user_folder_name;
+inline constexpr std::string_view user_folder_name = ::oa::platform::application().user_folder;
 /// Returns the player's Documents folder, as the system names it.
 ///
 /// On macOS it is the user's Documents directory as Foundation resolves it.

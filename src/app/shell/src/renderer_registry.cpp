@@ -54,6 +54,14 @@ Selection select_renderer(Renderer asked, const Offer& offer) noexcept {
     return selection;
 }
 
+std::string_view picture_name(Renderer renderer) noexcept {
+    return oa::ui::engine_settings::renderer_info(renderer).caption;
+}
+
+std::string_view picture_drawn(Renderer asked, const Offer& offer) noexcept {
+    return picture_name(select_renderer(asked, offer).chosen);
+}
+
 Offer offer_for(render_policy::RenderTier tier, bool turned_on_card) noexcept {
     Offer offer{};
     offer.card_presents = render_policy::card_tier(tier);

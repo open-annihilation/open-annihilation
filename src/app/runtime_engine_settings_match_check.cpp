@@ -732,7 +732,9 @@ void Runtime::check_engine_settings_in_match() {
         backdrop.width = 1;
         backdrop.height = 1;
         backdrop.rgb = {
-            settings::backdrop_color[0], settings::backdrop_color[1], settings::backdrop_color[2]
+            settings::backdrop_color()[0],
+            settings::backdrop_color()[1],
+            settings::backdrop_color()[2]
         };
         backdrop = shown(backdrop);
         const unsigned alpha = (settings::ingame_backdrop_opacity * 255U + 128U) / 256U;

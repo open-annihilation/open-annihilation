@@ -78,7 +78,7 @@
 #include "oa/app/runtime.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/platform/system.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/mutators/verdicts.hpp"
 #include "oa/formats/zip.hpp"

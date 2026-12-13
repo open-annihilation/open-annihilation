@@ -16,7 +16,7 @@
 
 #include "oa/app/game_directory.hpp"
 #include "oa/app/package_install/origin.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/map_fit/map_fit.hpp"
@@ -41,7 +41,6 @@
 #include <system_error>
 #include <utility>
 #include <vector>
-#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -691,6 +690,16 @@ void test_list_rules() {
     const oa::app::MapListVerdict demo = oa::app::map_list_verdict(
         demo_only, {}, "totala", {}, "", oa::app::ListedFit::fits, {}, {}
     );
+    const std::vector<std::string> kingdoms_only{"kingdoms"};
+    const oa::app::MapListVerdict kingdoms_play = oa::app::map_list_verdict(
+        kingdoms_only, {}, "kingdoms", {}, "", oa::app::ListedFit::fits, {}, {}
+    );
+    OA_CHECK(kingdoms_play.block == oa::app::MapListBlock::playable);
+    const oa::app::MapListVerdict kingdoms_here = oa::app::map_list_verdict(
+        kingdoms_only, {}, "totala", {}, "", oa::app::ListedFit::fits, {}, {}
+    );
+    OA_CHECK(kingdoms_here.block == oa::app::MapListBlock::other_game);
+
     OA_CHECK(demo.block == oa::app::MapListBlock::other_game && demo.demo);
     OA_CHECK(oa::app::map_list_row_reason(demo) == "for the TA demo");
     OA_CHECK(oa::app::map_list_explanation(demo, "No Mod") == "This map is for the TA demo.");
@@ -877,6 +886,99 @@ void test_catalogue_verdict() {
     OA_CHECK(unkeyed.block == oa::app::MapListBlock::ask_files);
 }
 
+/// An installed Kingdoms pack lists its preview, plays under Kingdoms and is
+/// greyed under Total Annihilation. A Total Annihilation pack is greyed under
+/// Kingdoms.
+///
+/// @param scratch the scratch folder
+void test_kingdoms_listed(const Scratch& scratch) {
+    const fs::path maps = scratch.path() / "Maps";
+    const uint8_t mark_r[] = {'r'};
+    write_pack(
+        maps / "ridge",
+        "ridge",
+        "Ridge Pack",
+        "1.0",
+        "ridge",
+        1,
+        oa::base::sha256::digest_of(mark_r),
+        {{"north", "North Shore", 2, "4x4", std::string(40, 'n'), "previews/north.png"}}
+    );
+
+    const fs::path shores = maps / "shores";
+    pack::Manifest manifest;
+    manifest.format = pack::format_version;
+    manifest.id = "shores";
+    manifest.name = "Shores";
+    manifest.version = "1";
+    manifest.author = {"Core Prime", {}};
+    manifest.packaging = {1, "2026-11-01", "oa-tool 0.8"};
+    manifest.supported_games = {"kingdoms"};
+    pack::MapEntry entry;
+    entry.stem = "gate";
+    entry.title = "Adamantine Gate";
+    entry.players = 2;
+    entry.size = "6x6";
+    entry.preview = "previews/gate.png";
+    entry.files = {"maps/gate.ota", "maps/gate.tnt"};
+    manifest.maps.push_back(std::move(entry));
+    write_bytes(shores / "oamap.yaml", pack::write_manifest(manifest));
+    write_bytes(shores / "maps" / "gate.ota", "ota\n");
+    write_bytes(shores / "maps" / "gate.tnt", std::string(32, 'k'));
+    write_bytes(shores / "previews" / "gate.png", "preview\n");
+
+    MapPacks packs(maps);
+    const PackMap* gate = packs.find("gate@shores");
+    if (gate == nullptr) {
+        for (const std::string& problem : packs.problems())
+            std::fprintf(stderr, "%s\n", problem.c_str());
+    }
+    OA_CHECK(gate != nullptr);
+    if (gate == nullptr)
+        return;
+    OA_CHECK(gate->preview.filename() == "gate.png");
+    OA_CHECK(gate->preview.parent_path().filename() == "previews");
+    OA_CHECK(fs::exists(gate->preview));
+    const oa::app::MapListVerdict playable = oa::app::map_list_verdict(
+        gate->supported_games,
+        gate->required_expansions,
+        "kingdoms",
+        {},
+        "",
+        oa::app::ListedFit::fits,
+        {},
+        {}
+    );
+    OA_CHECK(playable.block == oa::app::MapListBlock::playable);
+    const oa::app::MapListVerdict greyed = oa::app::map_list_verdict(
+        gate->supported_games,
+        gate->required_expansions,
+        "totala",
+        {},
+        "",
+        oa::app::ListedFit::fits,
+        {},
+        {}
+    );
+    OA_CHECK(greyed.block == oa::app::MapListBlock::other_game);
+
+    const PackMap* north = packs.find("north@ridge");
+    OA_CHECK(north != nullptr);
+    if (north == nullptr)
+        return;
+    const oa::app::MapListVerdict other = oa::app::map_list_verdict(
+        north->supported_games,
+        north->required_expansions,
+        "kingdoms",
+        {},
+        "",
+        oa::app::ListedFit::fits,
+        {},
+        {}
+    );
+    OA_CHECK(other.block == oa::app::MapListBlock::other_game);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -887,6 +989,7 @@ int main(int argc, char** argv) {
         test_catalogue_verdict();
         const Scratch scratch;
         test_index(scratch);
+        test_kingdoms_listed(scratch);
         test_fit_folders(scratch);
     }
     return oa::test::check_exit_status();

@@ -27,7 +27,13 @@ code; palette selection and simulation stay at their separate boundaries.
 - Terrain drawing indexes the tile map at width/2 and selects a tile as
   `tile_index*0x400`; pixels are row-major 32x32 palette indices.
 
-TA: Kingdoms 0x4000 maps are not accepted by 3.1c and are rejected here.
+TA: Kingdoms 0x4000 maps are a separate 13-word layout. `parse` rejects them
+unless it is asked for that dialect (`Accepted::kingdoms`), which accepts
+only 0x4000. The default call still rejects 0x4000, as 3.1c does. The
+dialect stores height, feature and texture grids on `Map::kingdoms`, plus
+an optional minimap and full-screen picture. `describe_kingdoms` prints the
+text summary of that layout. `render_palette_indices` and
+`load_radar_picture` do not treat 0x4000 as a tile mosaic.
 
 Input is capped at 256 MiB, dimensions at 4096 attribute cells per axis,
 attribute cells at 16 million, tile and feature counts at 65,536, minimaps at

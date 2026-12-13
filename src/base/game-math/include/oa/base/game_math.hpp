@@ -139,6 +139,83 @@ struct IntegerPair {
 [[nodiscard]] IntegerPair rotate_pair_rounded(
     int32_t first, int32_t second, const PreparedIntegerRotation& rotation
 ) noexcept;
+
+/// Returns a magnitude scaled by the table sine of a heading.
+///
+/// The heading plus 32 selects one of 512 signed 1.13 samples. The sample
+/// times the magnitude, plus 4096, is shifted down 13 bits and the low 32
+/// bits are kept.
+///
+/// @param heading 16-bit angle, 65536 per turn
+/// @param magnitude signed value to scale
+/// @return magnitude times the table sine, low 32 bits
+[[nodiscard]] int32_t sine_scaled(uint16_t heading, int32_t magnitude) noexcept;
+/// Returns a magnitude scaled by the table cosine of a heading.
+///
+/// The cosine is the table sine a quarter turn ahead.
+///
+/// @param heading 16-bit angle, 65536 per turn
+/// @param magnitude signed value to scale
+/// @return magnitude times the table cosine, low 32 bits
+[[nodiscard]] int32_t cosine_scaled(uint16_t heading, int32_t magnitude) noexcept;
+/// Rotates an integer X/Z pair by a 16-bit angle, rounding each coordinate
+/// to the nearest integer.
+///
+/// A zero angle leaves the pair unchanged. Otherwise each coordinate is
+/// rotate_pair's result rounded with the current rounding mode and narrowed
+/// to 32 bits.
+///
+/// @param angle 16-bit angle, 65536 per turn
+/// @param[in,out] x X to rotate
+/// @param[in,out] z Z to rotate
+void rotate_xz(int16_t angle, int32_t* x, int32_t* z) noexcept;
+
+/// Returns the table sine scale of two members of a record.
+///
+/// The members may sit at any offset, and the record may be any size. The
+/// result is sine_scaled of those two values.
+///
+/// @param record record that holds the heading and the magnitude
+/// @param heading member holding the 16-bit angle, 65536 per turn
+/// @param magnitude member holding the signed value to scale
+/// @return magnitude times the table sine, low 32 bits
+template <class Record>
+[[nodiscard]] int32_t sine_scaled(
+    const Record& record, uint16_t Record::* heading, int32_t Record::* magnitude
+) noexcept {
+    return sine_scaled(record.*heading, record.*magnitude);
+}
+
+/// Returns the table cosine scale of two members of a record.
+///
+/// The members may sit at any offset, and the record may be any size. The
+/// result is cosine_scaled of those two values.
+///
+/// @param record record that holds the heading and the magnitude
+/// @param heading member holding the 16-bit angle, 65536 per turn
+/// @param magnitude member holding the signed value to scale
+/// @return magnitude times the table cosine, low 32 bits
+template <class Record>
+[[nodiscard]] int32_t cosine_scaled(
+    const Record& record, uint16_t Record::* heading, int32_t Record::* magnitude
+) noexcept {
+    return cosine_scaled(record.*heading, record.*magnitude);
+}
+
+/// Rotates two coordinate members of a record by a 16-bit angle.
+///
+/// The members may sit at any offset, and the record may be any size. The
+/// rotation is rotate_xz of those two values.
+///
+/// @param angle 16-bit angle, 65536 per turn
+/// @param[in,out] record record whose coordinates change
+/// @param x member holding X
+/// @param z member holding Z
+template <class Record>
+void rotate_xz(int16_t angle, Record& record, int32_t Record::* x, int32_t Record::* z) noexcept {
+    rotate_xz(angle, &(record.*x), &(record.*z));
+}
+
 /// Returns the length of the planar vector (x, z), truncated.
 ///
 /// @param x east-west component

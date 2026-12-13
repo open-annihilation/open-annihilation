@@ -91,10 +91,10 @@ reason is kept for the first 100 such entries.
 
 | Member | Required | Rule |
 |---|---|---|
-| `kind` | yes | `oamod`, `oamap`, `oalang`, `expansion`, `oamut`, `oabrain` or `oakeys`. |
+| `kind` | yes | `oamod`, `oamap`, `oalang`, `expansion`, `oamut`, `oabrain`, `oakeys` or `oagfx`. |
 | `id` | yes | The package key, by the same rule as a catalogue entry. |
 | `name` | yes | 1 to 64 bytes. |
-| `version` | mods, expansions, mutators, brains and key layouts | 1 to 32 bytes. Optional for a map pack or a language pack, and the same bound when it is present. |
+| `version` | mods, expansions, mutators, brains, key layouts and graphics packs | 1 to 32 bytes. Optional for a map pack or a language pack, and the same bound when it is present. |
 | `revision` | no | A whole number from 1 to 65535 when present. |
 | `release` | yes | A whole number from 1 to 2147483647. |
 | `published` | no | A day, `YYYY-MM-DD`, or a UTC time. |
@@ -111,7 +111,7 @@ this list is the older release. A newer release is never fetched in its place.
 
 | Member | Required | Rule |
 |---|---|---|
-| `kind` | yes | `oamod`, `oamap`, `oalang`, `expansion`, `oamut`, `oabrain` or `oakeys`. |
+| `kind` | yes | `oamod`, `oamap`, `oalang`, `expansion`, `oamut`, `oabrain`, `oakeys` or `oagfx`. |
 | `id` | yes | The package key. No key contains `@`. |
 | `name` | yes | 1 to 64 bytes. |
 | `release` | yes | A whole number from 1 to 2147483647. |
@@ -119,9 +119,10 @@ this list is the older release. A newer release is never fetched in its place.
 | `sha256` | yes | 64 lower-case hex digits. |
 | `file` | yes | A catalogue reference whose last segment is `<sha256>.<kind>`, or `<sha256>.oaexp` for an expansion. |
 
-A mod, map-pack, mutator, brain or key-layout key is lower-case kebab-case
-of 1 to 64 bytes, and a key is unique across kinds, so a mutator's, a brain's
-or a key layout's id must not be any other package's id. A language key is a language tag of 2
+A mod, map-pack, mutator, brain, key-layout or graphics-pack key is lower-case
+kebab-case of 1 to 64 bytes, and a key is unique across kinds, so a mutator's,
+a brain's, a key layout's or a graphics pack's id must not be any other
+package's id. A language key is a language tag of 2
 to 35 bytes: a first part of letters (`A-Z` or `a-z`), then hyphen-joined
 parts of letters and digits.
 
@@ -136,7 +137,7 @@ hex digest, a dot, and the kind, except an expansion, whose last segment is
 
 | Member | Required | Rule |
 |---|---|---|
-| `version` | mods, expansions, mutators, brains and key layouts | 1 to 32 bytes. A mutator's, a brain's or a key layout's version is a mutator version: one to three dotted parts, each 0 to 65535 with no leading zero. Optional for a map pack or a language pack. |
+| `version` | mods, expansions, mutators, brains, key layouts and graphics packs | 1 to 32 bytes. A mutator's, a brain's, a key layout's or a graphics pack's version is a mutator version: one to three dotted parts, each 0 to 65535 with no leading zero. Optional for a map pack or a language pack. |
 | `revision` | mods only | A whole number from 1 to 65535. If any other kind names it, the same rule applies. |
 | `publisher`, `author` | no | 1 to 64 bytes when present. |
 | `summary` | no | 0 to 200 bytes. |
@@ -146,8 +147,10 @@ hex digest, a dot, and the kind, except an expansion, whose last segment is
 | `badge` | no | A reference ending `.png`. |
 | `published` | no | The day this release was published, `YYYY-MM-DD`: a real Gregorian day, 29 February included in a leap year, with nothing before or after it. Any kind may name it. |
 | `requires` | no | An object. `engine` is a range, below. `base` is any string and is copied as written. On a mutator, `mutators` is the prerequisites, under Mutators. `mutators` is ignored on a brain and on every other kind. Other members are ignored. |
-| `sim_hash` | no | 64 hex digits, either case. |
-| `hacks` | no | `sim` and `view` are whole numbers from 0 to 2147483647. `ids` is at most 256 hack ids, each 1 to 64 bytes of `a-z`, `0-9`, `.` and `-`. Other members are ignored. |
+| `sim_hash` | no | 64 hex digits, either case. A graphics pack that names it is left out. |
+| `hacks` | no | `sim` and `view` are whole numbers from 0 to 2147483647. `ids` is at most 256 hack ids, each 1 to 64 bytes of `a-z`, `0-9`, `.` and `-`. Other members are ignored. A graphics pack that names `hacks` is left out. |
+| `supportedGames` | no | 1 to 16 base-game ids, none repeated: `totala`, `totala-demo`, `kingdoms` or `kingdoms-demo`. An id that is not a base game leaves the entry out. An empty list leaves the entry out. Absent means `totala` for every kind, a language pack included, so a catalogue written before the member stays valid. |
+| `requiredExpansions` | no | At most 16 expansion ids, none repeated. An empty list is allowed and means none. Each must extend a game the entry supports. When `supportedGames` is absent, each must extend `totala`. |
 
 `requires.engine` is 1 to 4 comparisons in at most 64 bytes, separated by
 commas that spaces may surround. Each comparison is `>=`, `>`, `<=`, `<` or
@@ -168,6 +171,16 @@ A picture reference, a catalogue `icon`, a package `badge` or a map
 the file name to be a hash. A registry SHOULD still serve pictures at
 `/v1/i/<sha256>.png`. `icon` is signed with the rest of the catalogue. An
 older reader ignores it.
+
+`supportedGames` names the base games a package runs with. An entry that
+leaves it out is for Total Annihilation, for every kind, a language pack
+included, so a catalogue written before the member stays valid. The lists
+for the game being played show an entry when one of its games belongs to
+that title. The demo and the full game of one title are one title: an entry
+for `kingdoms-demo` is listed while Kingdoms is being played, and an entry
+for `totala-demo` while Total Annihilation is. An entry that names both
+titles is listed for both. The signature covers `supportedGames` with the
+rest of the catalogue, so a change to it is a different catalogue.
 
 ## Mods
 
@@ -197,7 +210,9 @@ those expansions. `true` means that target fits. The same rows are also
 published under the older names,
 `ta-3.1c` and `<mod>@<revision>`, so an older engine still finds its own.
 OA reads a new name when the table has one, and an older name only when it
-does not. The manifest inside the package is described by the
+does not. Kingdoms rows are `kingdoms`, `kingdoms+iron-plague` and
+`kingdoms+<mod>@<revision>`. Those rows have no older alias. The manifest
+inside the package is described by the
 [OAMAP standard](../maps/oamap-standard.md).
 
 ## Mutators
@@ -272,8 +287,8 @@ key is lower-case kebab-case, and it is unique across kinds.
 a brain. A brain publishes the expansions its manifest names under
 `requires.expansions` as `requiredExpansions`, the member the Library already
 reads as which expansions a package needs. When `supportedGames` is omitted,
-an expansion in `requiredExpansions` must extend `totala` (both base games
-for a language pack).
+the entry is for `totala`, a language pack included, and an expansion in
+`requiredExpansions` must extend `totala`.
 
 An older reader leaves an `oabrain` entry out as an unknown kind, before the
 duplicate-key check, so neither the entry nor its key affects anything else.
@@ -305,6 +320,20 @@ is described by [the key-layout standard](../keys/oakeys-standard.md).
 | `requires.engine` | no | The same range as on every other kind. |
 
 An older reader leaves an `oakeys` entry out as an unknown kind, before the
+duplicate-key check, so neither the entry nor its key affects anything else.
+
+## Graphics packs
+
+A graphics pack (`oagfx`) MUST name `version`. `version` is a mutator
+version: one to three dotted parts, each 0 to 65535 with no leading zero, in
+at most 32 bytes. The file's last segment is `<sha256>.oagfx`. A graphics
+pack's key is lower-case kebab-case, and it is unique across kinds. It MUST
+NOT name `sim_hash` or `hacks`. A graphics pack is not part of what network
+play compares, and an entry that names either is left out. The manifest
+inside the package is described by
+[the graphics pack standard](../mods/graphics-pack-standard.md).
+
+An older reader leaves an `oagfx` entry out as an unknown kind, before the
 duplicate-key check, so neither the entry nor its key affects anything else.
 
 ## Language packs

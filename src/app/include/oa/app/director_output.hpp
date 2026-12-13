@@ -317,6 +317,14 @@ struct ChunkSummary {
     oa::base::sha256::Digest pcm_digest{};      ///< of its sound's PCM bytes
 };
 
+/// Frames in a row that one picture drew.
+struct DrawnPicture {
+    uint64_t first_frame{};
+    uint64_t last_frame{}; ///< inclusive
+    /// The picture, as the renderer seam names it.
+    std::string name{};
+};
+
 /// What a render's manifest says besides its chunks.
 struct RunDescription {
     std::string engine_version{};
@@ -335,12 +343,26 @@ struct RunDescription {
     /// The driver of the graphics card whose Full tier drew the frames, as
     /// SDL names it; empty when the processor drew them.
     std::string graphics_card{};
+    /// The picture that drew each frame, in frame order, runs of one picture
+    /// kept together. Empty when the render did not record them; the manifest
+    /// then has no picture line.
+    std::vector<DrawnPicture> pictures{};
 };
+
+/// Records that `frame` was drawn by the picture the renderer seam has up.
+/// A run of the same picture stays one record. The name is the seam's, not
+/// the renderer's word on the command line.
+///
+/// @param[in,out] run the render's description
+/// @param frame the frame, counted from 0
+void note_director_picture(RunDescription& run, uint64_t frame);
 
 /// Returns the run manifest's text: one line for each fact, one for each
 /// chunk and one for the whole sound's hash. A render the graphics card drew
 /// has a line saying so after the output's, whose frames are not pinned; a
-/// render the processor drew has none.
+/// render the processor drew has none. Each run of frames one picture drew
+/// is a line `picture FIRST-LAST NAME` after that, before the ticks, and
+/// only when the render recorded them.
 ///
 /// @param run what was rendered
 /// @param chunks every chunk, in order

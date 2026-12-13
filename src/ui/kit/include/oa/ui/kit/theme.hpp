@@ -7,7 +7,8 @@
 // metrics of its three size classes, Compact, Regular and Large: each
 // class's steps on those scales, and the sizes the screens are laid out
 // with until they move to Kit 2's. One point is one pixel of the 640 by 480
-// picture.
+// picture. Each colour token is read from the active tone set: Total
+// Annihilation, Kingdoms, or the neutral set shown before a game is chosen.
 #pragma once
 
 #include <algorithm>
@@ -54,201 +55,401 @@ inline constexpr uint32_t badge_tint = 41;
 /// How far a focused text field's soft ring carries the accent, in 256ths.
 inline constexpr uint32_t field_ring_tint = 64;
 
+/// Which set of colour tokens the kit draws with. A screen that never
+/// chooses one keeps Total Annihilation.
+enum class ToneSet : uint8_t {
+    total_annihilation, ///< the colours the screens have drawn
+    kingdoms,           ///< the Kingdoms recolour: light parchment, letter bronze
+    neutral,            ///< the grey set shown before a game is chosen
+};
+
+/// One colour a token reads. An alias names another slot. A tint is mixed
+/// from the set's own colours as it is read.
+enum class ToneSlot : uint16_t {
+    band,
+    list,
+    panel,
+    hover,
+    list_selected,
+    rule,
+    strong_edge,
+    edge_dark,
+    text,
+    text_secondary,
+    text_tertiary,
+    accent,
+    accent_light,
+    accent_held,
+    on_accent,
+    filled,
+    filled_light,
+    filled_held,
+    control_border,
+    control_hover,
+    switch_idle,
+    raised,
+    raised_hover,
+    raised_border_hover,
+    chip_face,
+    lock,
+    backdrop,
+    danger,
+    information,
+    brand_light,
+    brand,
+    brand_shade,
+    category_selection,
+    category_groups,
+    category_camera,
+    category_game,
+    category_chat,
+    category_hacks,
+    category_mod,
+    category_developer,
+    oa_plate,
+    bone_outline,
+    bone_fill,
+    black,
+    white,
+    hud_panel,
+    hud_sheet,
+    hud_cell,
+    hud_pressed,
+    hud_edge,
+    hud_lit,
+    hud_lit_pressed,
+    hud_ink,
+    hud_label,
+    hud_quiet,
+    hud_danger,
+    hud_danger_panel,
+    hud_danger_label,
+    hud_wedge_gap,
+    ok_tint,
+    caution_tint,
+    danger_tint,
+    information_tint,
+    brand_tint,
+    field_ring,
+};
+
+/// Returns the tone set a colour token is read from.
+///
+/// @return the active set
+[[nodiscard]] ToneSet active_tone_set() noexcept;
+
+/// Draws later reads of every colour token from one set.
+///
+/// @param set the set to draw with
+void set_active_tone_set(ToneSet set) noexcept;
+
+/// Selects a tone set until it goes out of scope, then restores the one
+/// that was active.
+class ToneSetGuard {
+  public:
+
+    /// Remembers the active set and selects another.
+    ///
+    /// @param set the set to draw with
+    explicit ToneSetGuard(ToneSet set) noexcept : previous_{active_tone_set()} {
+        set_active_tone_set(set);
+    }
+
+    /// Restores the set this guard remembered.
+    ~ToneSetGuard() { set_active_tone_set(previous_); }
+
+    ToneSetGuard(const ToneSetGuard&) = delete;
+    ToneSetGuard& operator=(const ToneSetGuard&) = delete;
+
+  private:
+
+    ToneSet previous_{};
+};
+
+/// One channel of a colour token, read from the active tone set.
+class ToneChannel {
+  public:
+
+    /// One channel of a slot.
+    ///
+    /// @param slot which colour
+    /// @param member which channel of Colour
+    constexpr ToneChannel(ToneSlot slot, uint8_t Colour::* member) noexcept
+        : slot_{slot}, member_{member} {}
+
+    /// The channel in the active tone set, 0 to 255.
+    ///
+    /// @return the channel
+    [[nodiscard]] operator uint8_t() const noexcept;
+
+  private:
+
+    ToneSlot slot_{};
+    uint8_t Colour::* member_{};
+};
+
+/// A named colour. Reading it, or one of its channels, takes the colour
+/// from the tone set that is active.
+class ToneToken {
+    // Declared before the channels so each channel copies a slot that is
+    // already set. A copied token keeps that slot in the channel itself.
+    ToneSlot slot_{};
+
+  public:
+
+    /// A token for one slot.
+    ///
+    /// @param slot which colour
+    constexpr explicit ToneToken(ToneSlot slot) noexcept : slot_{slot} {}
+
+    /// The colour in the active tone set.
+    ///
+    /// @return red, green, blue and opacity
+    [[nodiscard]] Colour get() const noexcept;
+
+    /// The colour in the active tone set.
+    ///
+    /// @return red, green, blue and opacity
+    [[nodiscard]] operator Colour() const noexcept;
+
+    /// Red in the active tone set, 0 to 255.
+    ToneChannel r{slot_, &Colour::r};
+    /// Green in the active tone set, 0 to 255.
+    ToneChannel g{slot_, &Colour::g};
+    /// Blue in the active tone set, 0 to 255.
+    ToneChannel b{slot_, &Colour::b};
+    /// Opacity in the active tone set, 0 to 255. 255 is opaque.
+    ToneChannel a{slot_, &Colour::a};
+
+    /// Two tokens match when the active set gives them the same colour.
+    ///
+    /// @param left one token
+    /// @param right the other
+    /// @return true when the colours match
+    [[nodiscard]] friend bool operator==(ToneToken left, ToneToken right) noexcept {
+        return left.get() == right.get();
+    }
+
+    /// A token matches a colour when the active set gives it that colour.
+    ///
+    /// @param token the token
+    /// @param colour the colour
+    /// @return true when they match
+    [[nodiscard]] friend bool operator==(ToneToken token, Colour colour) noexcept {
+        return token.get() == colour;
+    }
+};
+
 /// The colours of OA's own screens: the settings dialog, its notices and
 /// prompts, the Library, the key editor, the pickers, first run and the OA
-/// button. The surfaces are one ramp from the bars (s0) to the selected
-/// entry (s4).
+/// button. Reading a token returns its colour in the active tone set. The
+/// surfaces are one ramp from the bars (s0) to the selected entry (s4).
+/// An alias names another token's slot, so the two cannot drift apart. A
+/// tint is that colour laid over the raised surface, mixed as it is read.
 namespace colour {
 
 /// The bars and wells (s0): the header's and the footer's face.
-inline constexpr Colour band{0x12, 0x14, 0x10};
+inline constexpr ToneToken band{ToneSlot::band};
 /// Panels and lists (s1): the section list's face.
-inline constexpr Colour list{0x17, 0x1a, 0x15};
+inline constexpr ToneToken list{ToneSlot::list};
 /// Raised surfaces (s2): the dialog's face, cards and raised buttons.
-inline constexpr Colour panel{0x1d, 0x21, 0x19};
+inline constexpr ToneToken panel{ToneSlot::panel};
 /// Hover (s3): an entry, a row or a button under the pointer.
-inline constexpr Colour hover{0x25, 0x2a, 0x21};
+inline constexpr ToneToken hover{ToneSlot::hover};
 /// Selected (s4): the selected section's entry, a chosen chip.
-inline constexpr Colour list_selected{0x2c, 0x32, 0x27};
+inline constexpr ToneToken list_selected{ToneSlot::list_selected};
 /// The hairline rules between parts.
-inline constexpr Colour rule{0x2b, 0x30, 0x27};
+inline constexpr ToneToken rule{ToneSlot::rule};
 /// The strong edge: a raised button's border and the window's outline.
-inline constexpr Colour strong_edge{0x4f, 0x57, 0x47};
+inline constexpr ToneToken strong_edge{ToneSlot::strong_edge};
 /// The raised edges' light side, top and left.
-inline constexpr Colour edge_light = strong_edge;
+inline constexpr ToneToken edge_light{ToneSlot::strong_edge};
 /// The raised edges' dark side, bottom and right.
-inline constexpr Colour edge_dark{0x08, 0x09, 0x07};
+inline constexpr ToneToken edge_dark{ToneSlot::edge_dark};
 /// Primary text: labels, values and the title.
-inline constexpr Colour text{0xe7, 0xe8, 0xdf};
+inline constexpr ToneToken text{ToneSlot::text};
 /// Secondary text: captions of raised buttons and entries not selected.
-inline constexpr Colour text_secondary{0xb9, 0xbf, 0xae};
+inline constexpr ToneToken text_secondary{ToneSlot::text_secondary};
 /// Tertiary text: hints and quiet words.
-inline constexpr Colour text_tertiary{0x95, 0x9c, 0x8b};
+inline constexpr ToneToken text_tertiary{ToneSlot::text_tertiary};
 /// Hints and the title's last word.
-inline constexpr Colour hint = text_tertiary;
+inline constexpr ToneToken hint{ToneSlot::text_tertiary};
 /// The section heading, the version and a hack's id under its title.
-inline constexpr Colour quiet = text_tertiary;
+inline constexpr ToneToken quiet{ToneSlot::text_tertiary};
 /// The list's entries that are not selected.
-inline constexpr Colour list_text = text_secondary;
+inline constexpr ToneToken list_text{ToneSlot::text_secondary};
 /// The accent: what is selected, On, the slider's filled track and OK.
-inline constexpr Colour accent{0x9c, 0xcc, 0x3c};
+inline constexpr ToneToken accent{ToneSlot::accent};
 /// The accent's lighter edge, the accent under the pointer, and the focus ring.
-inline constexpr Colour accent_light{0xb6, 0xe0, 0x5a};
+inline constexpr ToneToken accent_light{ToneSlot::accent_light};
 /// The accent while it is held.
-inline constexpr Colour accent_held{0x8a, 0xb8, 0x30};
+inline constexpr ToneToken accent_held{ToneSlot::accent_held};
 /// Text on the accent.
-inline constexpr Colour on_accent{0x10, 0x12, 0x0d};
+inline constexpr ToneToken on_accent{ToneSlot::on_accent};
 /// The keyboard focus ring.
-inline constexpr Colour focus = accent_light;
+inline constexpr ToneToken focus{ToneSlot::accent_light};
 /// A filled button's face: the accent, deep enough to carry the white text.
-inline constexpr Colour filled{0x3e, 0x52, 0x18};
+inline constexpr ToneToken filled{ToneSlot::filled};
 /// A filled button's face under the pointer.
-inline constexpr Colour filled_light{0x49, 0x60, 0x1c};
+inline constexpr ToneToken filled_light{ToneSlot::filled_light};
 /// A filled button's face while it is held.
-inline constexpr Colour filled_held{0x35, 0x45, 0x14};
+inline constexpr ToneToken filled_held{ToneSlot::filled_held};
 /// The well of a level strip, a slider's track, a drop-down and a text field.
-inline constexpr Colour well = band;
+inline constexpr ToneToken well{ToneSlot::band};
 /// The border of a switch, a level strip, a slider's track and a field.
-inline constexpr Colour control_border{0x3a, 0x40, 0x34};
+inline constexpr ToneToken control_border{ToneSlot::control_border};
 /// That border under the pointer.
-inline constexpr Colour control_hover{0x5b, 0x63, 0x52};
+inline constexpr ToneToken control_hover{ToneSlot::control_hover};
 /// An Off switch's track.
-inline constexpr Colour off_selected = list_selected;
+inline constexpr ToneToken off_selected{ToneSlot::list_selected};
 /// A disabled control's caption, and an Off switch's knob.
-inline constexpr Colour switch_idle{0x7d, 0x84, 0x74};
+inline constexpr ToneToken switch_idle{ToneSlot::switch_idle};
 /// A raised button's and a level's caption.
-inline constexpr Colour button_text = text_secondary;
+inline constexpr ToneToken button_text{ToneSlot::text_secondary};
 /// A secondary button's raised face: a step lighter than the selected
 /// surface, so it reads as a button on a band, a list or the panel alike.
-inline constexpr Colour raised{0x33, 0x39, 0x2d};
+inline constexpr ToneToken raised{ToneSlot::raised};
 /// A secondary button's face under the pointer.
-inline constexpr Colour raised_hover{0x3c, 0x43, 0x35};
+inline constexpr ToneToken raised_hover{ToneSlot::raised_hover};
 /// A secondary button's face while it is held: pressed in, the hover surface.
-inline constexpr Colour raised_held = hover;
+inline constexpr ToneToken raised_held{ToneSlot::hover};
 /// A secondary button's border, clear against its face and every surface.
-inline constexpr Colour raised_border = control_hover;
+inline constexpr ToneToken raised_border{ToneSlot::control_hover};
 /// A secondary button's border under the pointer.
-inline constexpr Colour raised_border_hover{0x6f, 0x78, 0x64};
+inline constexpr ToneToken raised_border_hover{ToneSlot::raised_border_hover};
 /// A label chip's flat tint: a tag or a fact on a row, never a control.
 /// Flatter and darker than a secondary button's face.
-inline constexpr Colour chip_face{0x2a, 0x2f, 0x25};
+inline constexpr ToneToken chip_face{ToneSlot::chip_face};
 /// A label chip's border, as clear as a secondary button's.
-inline constexpr Colour chip_border = control_hover;
+inline constexpr ToneToken chip_border{ToneSlot::control_hover};
 /// Caution and locks: the padlock, the lock's text and the shared game's note.
-inline constexpr Colour lock{0xe0, 0xb0, 0x4f};
+inline constexpr ToneToken lock{ToneSlot::lock};
 /// The colour the screen under the dialog is darkened with.
-inline constexpr Colour backdrop{5, 6, 4};
+inline constexpr ToneToken backdrop{ToneSlot::backdrop};
 /// Danger: a problem, a removal, a button that cannot be undone.
-inline constexpr Colour danger{0xe8, 0x80, 0x6f};
+inline constexpr ToneToken danger{ToneSlot::danger};
 /// Information: a release offered, a note.
-inline constexpr Colour information{0x7d, 0xb3, 0xde};
+inline constexpr ToneToken information{ToneSlot::information};
 /// Online: a chip that says a thing is on the network.
-inline constexpr Colour online = information;
+inline constexpr ToneToken online{ToneSlot::information};
 /// The brand gold's light, its top: only the OA mark, the window's brand
 /// word and Core Prime badges wear the gold, never an action or a warning.
-inline constexpr Colour brand_light{0xf3, 0xcf, 0x76};
+inline constexpr ToneToken brand_light{ToneSlot::brand_light};
 /// The brand gold.
-inline constexpr Colour brand{0xd6, 0xa7, 0x47};
+inline constexpr ToneToken brand{ToneSlot::brand};
 /// The brand gold's shade, its foot.
-inline constexpr Colour brand_shade{0x9c, 0x6f, 0x22};
+inline constexpr ToneToken brand_shade{ToneSlot::brand_shade};
 /// A badge's or a chip's fill that says all is well.
-inline constexpr Colour ok_tint = mixed(accent, panel, badge_tint);
+inline constexpr ToneToken ok_tint{ToneSlot::ok_tint};
 /// A badge's or a chip's fill that asks for care.
-inline constexpr Colour caution_tint = mixed(lock, panel, badge_tint);
+inline constexpr ToneToken caution_tint{ToneSlot::caution_tint};
 /// A badge's or a chip's fill that says something is wrong.
-inline constexpr Colour danger_tint = mixed(danger, panel, badge_tint);
+inline constexpr ToneToken danger_tint{ToneSlot::danger_tint};
 /// A badge's or a chip's fill that informs.
-inline constexpr Colour information_tint = mixed(information, panel, badge_tint);
+inline constexpr ToneToken information_tint{ToneSlot::information_tint};
 /// A Core Prime badge's fill.
-inline constexpr Colour brand_tint = mixed(brand, panel, badge_tint);
+inline constexpr ToneToken brand_tint{ToneSlot::brand_tint};
 /// The soft ring round a focused text field.
-inline constexpr Colour field_ring = mixed(accent, panel, field_ring_tint);
+inline constexpr ToneToken field_ring{ToneSlot::field_ring};
 /// A key's orders tint: the accent.
-inline constexpr Colour category_orders = accent;
+inline constexpr ToneToken category_orders{ToneSlot::accent};
 /// A key's selection tint.
-inline constexpr Colour category_selection{0x6e, 0xa8, 0xd6};
+inline constexpr ToneToken category_selection{ToneSlot::category_selection};
 /// A key's pointer tint: the selection tint.
-inline constexpr Colour category_pointer = category_selection;
+inline constexpr ToneToken category_pointer{ToneSlot::category_selection};
 /// A key's groups tint.
-inline constexpr Colour category_groups{0xc4, 0x9b, 0xe0};
+inline constexpr ToneToken category_groups{ToneSlot::category_groups};
 /// A key's camera tint.
-inline constexpr Colour category_camera{0x5f, 0xc0, 0xa8};
+inline constexpr ToneToken category_camera{ToneSlot::category_camera};
 /// A key's building tint: the lock colour.
-inline constexpr Colour category_building = lock;
+inline constexpr ToneToken category_building{ToneSlot::lock};
 /// A key's game tint.
-inline constexpr Colour category_game{0xb9, 0xbf, 0xae};
+inline constexpr ToneToken category_game{ToneSlot::category_game};
 /// A key's chat tint.
-inline constexpr Colour category_chat{0xe5, 0x8f, 0xb0};
+inline constexpr ToneToken category_chat{ToneSlot::category_chat};
 /// A key's window tint: the game tint.
-inline constexpr Colour category_window = category_game;
+inline constexpr ToneToken category_window{ToneSlot::category_game};
 /// A key's hacks tint.
-inline constexpr Colour category_hacks{0xe0, 0x8a, 0x4f};
+inline constexpr ToneToken category_hacks{ToneSlot::category_hacks};
 /// A key's mod tint.
-inline constexpr Colour category_mod{0x8f, 0xd0, 0xe8};
+inline constexpr ToneToken category_mod{ToneSlot::category_mod};
 /// A key's developer tint.
-inline constexpr Colour category_developer{0x8a, 0x91, 0x80};
+inline constexpr ToneToken category_developer{ToneSlot::category_developer};
+/// The OA badge's plate. The same colour in every tone set.
+inline constexpr ToneToken oa_plate{ToneSlot::oa_plate};
+/// The bone's outline. The same colour in every tone set.
+inline constexpr ToneToken bone_outline{ToneSlot::bone_outline};
+/// The bone's fill. The same colour in every tone set.
+inline constexpr ToneToken bone_fill{ToneSlot::bone_fill};
+/// Absolute black. The same in every tone set: a glyph's ink on a light
+/// face, and the matte behind a card's picture.
+inline constexpr ToneToken black{ToneSlot::black};
+/// Absolute white. The same in every tone set: a glyph's ink on a dark face.
+inline constexpr ToneToken white{ToneSlot::white};
 
 } // namespace colour
 
-/// The Game files screen and the folder chooser: the dialog's tokens, each a
-/// value of its own.
+/// The Game files screen and the folder chooser. Each name is one of the
+/// dialog's tokens, so it follows the active tone set with that token.
 namespace screen_colour {
 
 /// The screen behind everything.
-inline constexpr Colour background = colour::panel;
+inline constexpr ToneToken background{ToneSlot::panel};
 /// Cards, rows and sheets: the hover surface, a step above the screen.
-inline constexpr Colour panel = colour::hover;
+inline constexpr ToneToken panel{ToneSlot::hover};
 /// Outlines and dividers: the dialog's control border.
-inline constexpr Colour line = colour::control_border;
+inline constexpr ToneToken line{ToneSlot::control_border};
 /// Text: the dialog's text.
-inline constexpr Colour text = colour::text;
+inline constexpr ToneToken text{ToneSlot::text};
 /// Quieter text: the dialog's tertiary text.
-inline constexpr Colour dim = colour::text_tertiary;
+inline constexpr ToneToken dim{ToneSlot::text_tertiary};
 /// The main button, found and done.
-inline constexpr Colour green = colour::accent;
+inline constexpr ToneToken green{ToneSlot::accent};
 /// Warnings: the dialog's lock.
-inline constexpr Colour amber = colour::lock;
+inline constexpr ToneToken amber{ToneSlot::lock};
 /// Problems and removals: the dialog's danger.
-inline constexpr Colour red = colour::danger;
+inline constexpr ToneToken red{ToneSlot::danger};
 /// The main button's text, dark ink on the green fill.
-inline constexpr Colour ink = colour::on_accent;
+inline constexpr ToneToken ink{ToneSlot::on_accent};
 /// A plain button's text.
-inline constexpr Colour button_text = colour::button_text;
+inline constexpr ToneToken button_text{ToneSlot::text_secondary};
 
 } // namespace screen_colour
 
-/// The touch controls.
+/// The touch controls. Each token is its own colour in the active tone set,
+/// including where that colour matches a screen token. Greyed items keep
+/// one opacity in every set.
 namespace hud_colour {
 
-/// Panels and buttons: gunmetal at 85% opacity.
-inline constexpr Colour panel{0x1b, 0x1e, 0x19, 217};
+/// Panels and buttons, at 85 percent opacity.
+inline constexpr ToneToken panel{ToneSlot::hud_panel};
 /// Sheets and the radial's ring: darker and nearly opaque.
-inline constexpr Colour sheet{0x14, 0x16, 0x12, 248};
+inline constexpr ToneToken sheet{ToneSlot::hud_sheet};
 /// An empty cell of the drawer or the MORE sheet.
-inline constexpr Colour cell{0x24, 0x28, 0x20, 230};
-/// A control a finger rests on: a lighter gunmetal.
-inline constexpr Colour pressed{0x3b, 0x42, 0x35, 240};
+inline constexpr ToneToken cell{ToneSlot::hud_cell};
+/// A control a finger rests on.
+inline constexpr ToneToken pressed{ToneSlot::hud_pressed};
 /// The hairline round panels and buttons.
-inline constexpr Colour edge{0xff, 0xff, 0xff, 34};
+inline constexpr ToneToken edge{ToneSlot::hud_edge};
 /// Lit, latched and armed controls.
-inline constexpr Colour lit{0x9c, 0xcc, 0x3c};
+inline constexpr ToneToken lit{ToneSlot::hud_lit};
 /// A lit control a finger rests on.
-inline constexpr Colour lit_pressed{0xb8, 0xde, 0x66};
+inline constexpr ToneToken lit_pressed{ToneSlot::hud_lit_pressed};
 /// Labels and icons on a lit control.
-inline constexpr Colour ink{0x1b, 0x1e, 0x19};
+inline constexpr ToneToken ink{ToneSlot::hud_ink};
 /// Labels and icons.
-inline constexpr Colour label{0xf2, 0xf4, 0xee};
+inline constexpr ToneToken label{ToneSlot::hud_label};
 /// The quieter text of the drawer's caption and page dots.
-inline constexpr Colour quiet{0xb4, 0xb9, 0xae};
+inline constexpr ToneToken quiet{ToneSlot::hud_quiet};
 /// SELF-DESTRUCT · HOLD's red: its edge, and its fill as the hold fills it.
-inline constexpr Colour danger{0xc0, 0x39, 0x2b};
+inline constexpr ToneToken danger{ToneSlot::hud_danger};
 /// SELF-DESTRUCT · HOLD's panel before its hold fills it.
-inline constexpr Colour danger_panel{0x2a, 0x15, 0x12, 235};
+inline constexpr ToneToken danger_panel{ToneSlot::hud_danger_panel};
 /// SELF-DESTRUCT · HOLD's label before its hold fills it.
-inline constexpr Colour danger_label{0xf0, 0x8c, 0x80};
+inline constexpr ToneToken danger_label{ToneSlot::hud_danger_label};
 /// The lines between the radial's wedges.
-inline constexpr Colour wedge_gap{0x08, 0x09, 0x07};
-/// Greyed items show at this opacity.
+inline constexpr ToneToken wedge_gap{ToneSlot::hud_wedge_gap};
+/// Greyed items show at this opacity, in every tone set.
 inline constexpr float greyed_opacity = 0.4F;
 
 } // namespace hud_colour

@@ -7,7 +7,7 @@
 // is byte for byte the same afterwards.
 #include "oa/app/content_copy.hpp"
 #include "oa/app/game_directory.hpp"
-#include "oa/app/user_folder.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/data/content_bundles/record.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/game_installs.hpp"
@@ -181,6 +181,8 @@ void find_release(
     const preferences::Values values = preferences::load(preferences::default_file());
     const std::optional<std::string> stored = oa::app::stored_game_directory(values);
     OA_CHECK(stored.has_value());
+    if (!stored.has_value())
+        return;
     OA_CHECK(fs::path(*stored) == game);
     OA_CHECK(installs::holds_game_archive(game));
     OA_CHECK(read_text(game / "totala1.hpi") == "marker\n");

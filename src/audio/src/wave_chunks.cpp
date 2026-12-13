@@ -115,6 +115,7 @@ bool describe_wave(WaveCursor& cursor, WaveLayout& layout) noexcept {
     case WaveContainer::raw:
         wave_seek(cursor, 0);
         layout.format = PcmFormat{default_sample_rate, 8, 1};
+        layout.format_tag = 1;
         layout.data_bytes = length;
         break;
     case WaveContainer::digi: {
@@ -124,6 +125,7 @@ bool describe_wave(WaveCursor& cursor, WaveLayout& layout) noexcept {
             rate = default_sample_rate;
         wave_seek(cursor, digi_samples_offset);
         layout.format = PcmFormat{rate, 8, 1};
+        layout.format_tag = 1;
         // Unsigned; a short file fails the later read.
         layout.data_bytes = length - digi_samples_offset;
         break;
@@ -133,6 +135,7 @@ bool describe_wave(WaveCursor& cursor, WaveLayout& layout) noexcept {
             return false;
         uint8_t format[riff_minimum_format_bytes]{};
         wave_read(cursor, format, sizeof(format));
+        layout.format_tag = load_le16(format);
         layout.format =
             PcmFormat{load_le32(format + 4), load_le16(format + 14), load_le16(format + 2)};
         const uint32_t data_bytes = find_wave_chunk(cursor, tag_data);

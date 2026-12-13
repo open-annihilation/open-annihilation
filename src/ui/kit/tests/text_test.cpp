@@ -761,8 +761,7 @@ struct Site {
 /// Checks the one wrap against each of the six old wraps, over the corpus.
 void the_wrap_matches_every_old_wrap() {
     const std::string wides(40, 'w');
-    const std::string home_saves =
-        std::string("/home/player/") + std::string("Documents/Open Annihilation") + "/Saves";
+    const std::string home_saves = std::string("/home/player/Documents/Open Annihilation/Saves");
     const std::string_view texts[] = {
         "",
         " ",
@@ -1229,7 +1228,7 @@ void the_modern_look_takes_the_class_steps() {
     static_assert(kit::modern_type(kit::FontRole::small, true, kit::SizeClass::large).points == 13);
     // Unnamed, the class is Compact's.
     static_assert(kit::modern_type(kit::FontRole::regular, false).points == 14);
-    static_assert(kit::Fonts{}.size_class == kit::SizeClass::compact);
+    OA_CHECK(kit::Fonts{}.size_class == kit::SizeClass::compact);
 
     auto stack = text_font::FontStack::open(text_font::bundled_font_directory());
     OA_CHECK(stack != nullptr);

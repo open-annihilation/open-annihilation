@@ -13,6 +13,9 @@ written, in 3.1c either, each matched by the file's SHA-256.
 
 - [The OAMOD standard](oamod-standard.md) is the full description of the
   profile format and its rules.
+- [The graphics pack standard](graphics-pack-standard.md) is the manifest a
+  pack uses to replace pictures and models. A pack does not change the
+  simulation or what network play compares.
 - [The standard hacks](#the-standard-hacks) below explains what a hack is,
   and [every standard hack](#every-standard-hack) lists each behaviour a
   profile can turn on, with a page of its own.

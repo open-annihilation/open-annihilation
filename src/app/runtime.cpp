@@ -19,8 +19,9 @@
 #include "oa/app/script_faults.hpp"
 #include "match_clock.hpp"
 #include "oa/sim/scenario/outcome.hpp"
-#include "graphics_report.hpp"
-#include "render_host.hpp"
+#include "oa/app/shell/graphics_report.hpp"
+#include "oa/app/shell/game_hooks.hpp"
+#include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
 #include "oa/base/float_precision.hpp"
 #include "oa/data/defs/version.hpp"
@@ -625,6 +626,21 @@ int Runtime::run() {
 
     [[maybe_unused]] PhotoClipboardOnReturn photo_clipboard_on_return;
 
+    // Destroyed before the sentinels above: the watch comes down, then the
+    // offered photo is kept, then the crash record is deleted.
+    struct LifecycleWatchGuard {
+        Runtime* runtime{};
+
+        ~LifecycleWatchGuard() { runtime->remove_lifecycle_watch(); }
+    } lifecycle_watch_guard{this};
+
+    if (const std::optional<int> ended = begin_run())
+        return *ended;
+    return drive_on_shell();
+}
+
+std::optional<int> Runtime::begin_run() {
+    frame_drive_ = {};
     // The menu draws this window from here. A launch pump must not clear it.
     release_launch_window();
     // The screens before the menu, the setup among them, may have dropped
@@ -736,6 +752,15 @@ int Runtime::run() {
             return status;
         }
         if (options_.match_ticks) {
+            // The restart check steps this match through the shell, then shuts the
+            // runtime down, so a second start in this process can be compared with a
+            // fresh one. The ordinary headless match run still returns here.
+            if (options_.check_game_restart && !options_.frame_rate) {
+                prepare_headless_match();
+                frame_drive_.restart_match = true;
+                frame_drive_.running = true;
+                return std::nullopt;
+            }
             if (options_.frame_rate)
                 run_headless_frames(*options_.match_ticks, *options_.frame_rate);
             else
@@ -759,12 +784,6 @@ int Runtime::run() {
     // The app lifecycle's events are acted on as SDL queues them, until the
     // run ends however it ends.
     install_lifecycle_watch();
-
-    struct LifecycleWatchRemoval {
-        Runtime* runtime{};
-
-        ~LifecycleWatchRemoval() { runtime->remove_lifecycle_watch(); }
-    } lifecycle_watch_removal{this};
 
     if constexpr (self_checks_built) {
         if (options_.check_match_dialogs) {
@@ -1343,60 +1362,111 @@ int Runtime::run() {
         run_showcase();
     else if (!options_.bench_file.empty())
         run_bench();
-    std::size_t frames = 0;
     // A showcase or a bench has played the whole run; the loop does not start.
-    bool running = options_.showcase == Showcase::none && options_.bench_file.empty();
-    while (running && !exit_requested_ &&
-           (!options_.frame_limit || frames < *options_.frame_limit)) {
-        // The check holds the window inactive before the loop decides whether
-        // to wait, and keeps it so for the whole run.
-        if constexpr (self_checks_built)
-            if (options_.check_running_while_inactive)
-                begin_inactive_loop_check();
-        // The CD music and the menu's loop are silent while the application
-        // is inactive, and play on from where they stopped.
-        hold_music_while_inactive();
-        audio_player_.hold_loop(!application_active_);
-        SDL_Event event{};
-        // A frame-limited run is scripted and must finish without focus. A
-        // remote-controlled run is served from the frame hooks every frame,
-        // and so is a run an extension has asked to keep running while the
-        // window is inactive (keep_running_while_inactive). A game played
-        // alone runs on with When the window loses focus at Keep playing.
-        const bool live =
-            keeps_running_inactive() || options_.remote_controlled || keeps_playing_away();
-        if (!options_.frame_limit && oa::platform::application_waits_for_events(
-                                         application_active_, live, keep_running_while_inactive_
-                                     )) {
-            // While this copy takes a second start's mod packages, it looks
-            // for them once a second even in the background.
-            if (package_install::handoff_folder()) {
-                if (SDL_WaitEventTimeout(&event, kHandoffWaitMs))
-                    dispatch_event(event, running);
-                take_handed_mod_files();
-            } else {
-                // The writer posts one event when a photo finishes, so this
-                // wait returns and the photo is offered on the main thread
-                // while the window is still waiting. While a photo is being
-                // written, a short timeout is the backstop. A photo that
-                // finished after this frame's offer is offered before the wait.
-                publish_photo_status();
-                const int photo_wait_ms = photo_idle_wait_ms();
-                bool arrived = false;
-                if (photo_wait_ms >= 0)
-                    arrived = SDL_WaitEventTimeout(&event, photo_wait_ms);
-                else
-                    arrived = SDL_WaitEvent(&event);
-                if (arrived)
-                    dispatch_event(event, running);
-            }
-            oa::platform::log_files::maintain();
+    frame_drive_.running = options_.showcase == Showcase::none && options_.bench_file.empty();
+    return std::nullopt;
+}
+
+bool Runtime::shell_receive() {
+    if (frame_drive_.restart_match)
+        return frame_drive_.frames < *options_.match_ticks && match_ != nullptr;
+    if (!(frame_drive_.running && !exit_requested_ &&
+          (!options_.frame_limit || frame_drive_.frames < *options_.frame_limit)))
+        return false;
+
+    // The check holds the window inactive before the loop decides whether
+    // to wait, and keeps it so for the whole run.
+    if constexpr (self_checks_built)
+        if (options_.check_running_while_inactive)
+            begin_inactive_loop_check();
+    // The CD music and the menu's loop are silent while the application
+    // is inactive, and play on from where they stopped.
+    hold_music_while_inactive();
+    audio_player_.hold_loop(!application_active_);
+    SDL_Event event{};
+    // A frame-limited run is scripted and must finish without focus. A
+    // remote-controlled run is served from the frame hooks every frame,
+    // and so is a run an extension has asked to keep running while the
+    // window is inactive (keep_running_while_inactive). A game played
+    // alone runs on with When the window loses focus at Keep playing.
+    const bool live =
+        keeps_running_inactive() || options_.remote_controlled || keeps_playing_away();
+    if (!options_.frame_limit && oa::platform::application_waits_for_events(
+                                     application_active_, live, keep_running_while_inactive_
+                                 )) {
+        // While this copy takes a second start's mod packages, it looks
+        // for them once a second even in the background.
+        if (package_install::handoff_folder()) {
+            if (SDL_WaitEventTimeout(&event, kHandoffWaitMs))
+                dispatch_event(event, frame_drive_.running);
+            take_handed_mod_files();
+        } else {
+            // The writer posts one event when a photo finishes, so this
+            // wait returns and the photo is offered on the main thread
+            // while the window is still waiting. While a photo is being
+            // written, a short timeout is the backstop. A photo that
+            // finished after this frame's offer is offered before the wait.
             publish_photo_status();
-            continue;
+            const int photo_wait_ms = photo_idle_wait_ms();
+            bool arrived = false;
+            if (photo_wait_ms >= 0)
+                arrived = SDL_WaitEventTimeout(&event, photo_wait_ms);
+            else
+                arrived = SDL_WaitEvent(&event);
+            if (arrived)
+                dispatch_event(event, frame_drive_.running);
         }
-        run_frame(running);
-        ++frames;
-        pace_next_frame(running);
+        oa::platform::log_files::maintain();
+        publish_photo_status();
+        frame_drive_.waited = true;
+        return true;
+    }
+    frame_drive_.waited = false;
+    begin_frame_input(frame_drive_.running);
+    return true;
+}
+
+bool Runtime::shell_step() {
+    if (frame_drive_.restart_match) {
+        try {
+            step_match_simulation();
+        } catch (const std::exception& error) {
+            report_match_tick_error(error.what());
+        }
+        if constexpr (self_checks_built)
+            if (options_.reclaim_check)
+                tick_reclaim_check();
+        frame_drive_.present = true;
+        return true;
+    }
+    // A frame that only waited has nothing to simulate. A frame that asked to
+    // quit still returns true, so that frame is produced.
+    if (frame_drive_.waited)
+        return true;
+    frame_drive_.present = simulate_frame();
+    return true;
+}
+
+void Runtime::shell_produce() {
+    if (frame_drive_.restart_match) {
+        rebuild_surface();
+        ++frame_drive_.frames;
+        return;
+    }
+    if (frame_drive_.waited)
+        return;
+    if (frame_drive_.present)
+        present_simulated_frame();
+    finish_frame_output();
+    ++frame_drive_.frames;
+    pace_next_frame(frame_drive_.running);
+}
+
+int Runtime::end_run() {
+    if (frame_drive_.restart_match) {
+        flush_preferences();
+        frame_drive_.status = 0;
+        return 0;
     }
     if constexpr (self_checks_built)
         if (options_.check_running_while_inactive)
@@ -1408,7 +1478,25 @@ int Runtime::run() {
     call_hook_or_raise<&Extension::shutdown>(extension_, *this);
     flush_preferences();
     release_pointer(sdl_.window);
+    frame_drive_.status = exit_status_;
     return exit_status_;
+}
+
+int Runtime::drive_on_shell() {
+    GameHooks hooks;
+    hooks.context = this;
+    hooks.create = [](void*) { return true; };
+    hooks.receive_input = [](void* context) {
+        return static_cast<Runtime*>(context)->shell_receive();
+    };
+    hooks.step = [](void* context) { return static_cast<Runtime*>(context)->shell_step(); };
+    hooks.produce_frame = [](void* context) { static_cast<Runtime*>(context)->shell_produce(); };
+    hooks.shutdown = [](void* context) { static_cast<Runtime*>(context)->end_run(); };
+    GameSession session;
+    if (!session.start(hooks))
+        return 1;
+    session.drive();
+    return frame_drive_.status;
 }
 
 bool Runtime::service_headless_replay_viewer() {
@@ -1445,6 +1533,13 @@ void Runtime::take_video_capture(std::unique_ptr<VideoCapture> capture) {
 }
 
 void Runtime::run_frame(bool& running) {
+    begin_frame_input(running);
+    if (simulate_frame())
+        present_simulated_frame();
+    finish_frame_output();
+}
+
+void Runtime::begin_frame_input(bool& running) {
     // A photo that finished since the last frame is copied from here, in
     // play as well as in photo mode. The player can leave photo mode before
     // the write ends.
@@ -1501,7 +1596,9 @@ void Runtime::run_frame(bool& running) {
     // A pause, a menu or a resize since the last event settles Window edge
     // before this frame is drawn.
     apply_window_edge();
-    idle_tick();
+}
+
+void Runtime::finish_frame_output() {
     const auto now_ms = static_cast<uint32_t>(SDL_GetTicks());
     if (oa::platform::finished_stream_sweep_due(now_ms, last_stream_sweep_ms_)) {
         audio_player_.collect_finished();
@@ -1702,6 +1799,11 @@ bool Runtime::take_keys_overlay_action() {
 }
 
 void Runtime::idle_tick() {
+    if (simulate_frame())
+        present_simulated_frame();
+}
+
+bool Runtime::simulate_frame() {
     // A program driving the run reads extension_clock, which advances one
     // fixed step a frame. The count is this frame, before the frame hooks,
     // so it matches the frame the endpoint answers with.
@@ -1714,7 +1816,7 @@ void Runtime::idle_tick() {
     step_music();
     present_unit_announcements();
     if (exit_requested_)
-        return;
+        return false;
     if (screen_ == Screen::briefing && !briefing_from_pause_)
         tick_mission_briefing();
     move_match_camera();
@@ -1727,14 +1829,14 @@ void Runtime::idle_tick() {
     end_command_on_shift_release();
     // Each game frame opens a profile window, and the pump, the
     // ticks and the drawing are charged as they end.
-    const bool profiled = screen_ == Screen::match && match_;
-    if (profiled)
+    frame_drive_.profiled = screen_ == Screen::match && match_;
+    if (frame_drive_.profiled)
         begin_profile_window();
     call_hook_or_raise<&Extension::frame>(extension_, *this, FrameStage::pump);
     if constexpr (self_checks_built)
         if (options_.check_running_while_inactive)
             note_inactive_loop_frame();
-    if (profiled)
+    if (frame_drive_.profiled)
         mark_profile(OA_PROFILE_SYNC);
     call_hook_or_raise<&Extension::frame>(extension_, *this, FrameStage::after_pump);
     // The extension may have asked to end the run (ScreenServices::quit):
@@ -1742,7 +1844,7 @@ void Runtime::idle_tick() {
     // runs.
     finish_quit_request();
     if (exit_requested_)
-        return;
+        return false;
     // The frame's pointer pass picks the unit under the still pointer too,
     // before the ticks, so a unit that moves under it becomes the cursor unit.
     // Photo mode's pointer picks nothing: the photo would mark that unit.
@@ -1797,10 +1899,14 @@ void Runtime::idle_tick() {
     // once the main menu is free, the next file once its notice has closed.
     take_opened_replays();
     tell_challenges();
+    return true;
+}
+
+void Runtime::present_simulated_frame() {
     render();
     presentation_alpha_ = 1.0F;
     capture_film_frame();
-    if (profiled && match_)
+    if (frame_drive_.profiled && match_)
         mark_profile(OA_PROFILE_RENDER_STATIC);
     // The extensions see the frame as it was shown, outside the frame
     // profile's drawing bucket.

@@ -13,9 +13,9 @@
 // first switches on.
 #include "oa/app/runtime.hpp"
 
-#include "graphics_report.hpp"
-#include "oa/app/frame_pacing.hpp"
-#include "render_host.hpp"
+#include "oa/app/shell/graphics_report.hpp"
+#include "oa/app/shell/frame_pacing.hpp"
+#include "oa/app/shell/render_host.hpp"
 #include "render_run.hpp"
 
 #include <cstdint>

@@ -14,7 +14,7 @@
 
 #include "oa/app/app.hpp"
 #include "oa/core/game_state.h"
-#include "oa/app/frame_coordinates.hpp"
+#include "oa/app/shell/frame_coordinates.hpp"
 
 #include <SDL3/SDL.h>
 

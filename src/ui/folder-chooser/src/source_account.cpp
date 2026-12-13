@@ -45,15 +45,8 @@ std::string bundle_name(const bundles::Bundle& bundle) {
 /// @param bundle the bundle
 /// @return true for Total Annihilation and the expansions that extend only it
 bool commander_pack(const bundles::Bundle& bundle) noexcept {
-    if (bundle.id == "totala")
-        return true;
-    if (bundle.kind != bundles::Kind::expansion || bundle.extends.empty())
-        return false;
-    for (const std::string_view game : bundle.extends) {
-        if (game != "totala")
-            return false;
-    }
-    return true;
+    // The picture is a Total Annihilation install. The demo is its own game.
+    return bundles::bundle_of_game(bundle, oa::platform::total_annihilation().id, false);
 }
 
 /// Folds ASCII letters to lower case.

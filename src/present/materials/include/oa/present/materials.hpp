@@ -6,14 +6,17 @@
 // lookup answers a name with the enhanced asset installed under that name,
 // or with the original the caller still holds.
 //
-// Nothing here draws, and the picture the game presents does not ask this
-// module anything. With no enhanced asset installed, that picture stays the
-// original.
+// Nothing here draws. With no enhanced asset installed, a resolve returns
+// the original and allocates nothing. A caller that has no programmable
+// picture asks make_lookup and gets no lookup at all.
 
 #pragma once
 
+#include "oa/formats/graphics_pack/names.hpp"
+
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -22,20 +25,29 @@
 
 namespace oa::present::materials {
 
-/// Bytes of one pixel in a picture: red, green, blue, alpha.
+/// Bytes of one pixel in an rgba8 picture: red, green, blue, alpha.
 inline constexpr std::size_t bytes_per_pixel = 4;
 
-/// Longest name the lookup accepts, in bytes.
-inline constexpr std::size_t max_name_bytes = 256;
+/// Longest name the lookup accepts, in bytes. The same limit as an archive path.
+inline constexpr std::size_t max_name_bytes = oa::formats::graphics_pack::max_archive_name_bytes;
 
-/// Most enhanced textures and models one lookup holds, together.
+/// Most enhanced textures and models one lookup holds, together, counting names.
 inline constexpr std::size_t max_assets = 65536;
 
-/// Largest enhanced picture the lookup copies, in bytes.
+/// Largest enhanced picture the lookup stores, in bytes.
 inline constexpr std::size_t max_picture_bytes = 256u * 1024u * 1024u;
 
-/// Largest enhanced model the lookup copies, in bytes.
+/// Largest enhanced model the lookup stores, in bytes.
 inline constexpr std::size_t max_model_bytes = 256u * 1024u * 1024u;
+
+/// Most bytes of enhanced assets one lookup stores, pictures and models together.
+inline constexpr std::size_t max_installed_bytes = 512u * 1024u * 1024u;
+
+/// A pixel format, shared with a graphics pack manifest.
+using PixelFormat = oa::formats::graphics_pack::PixelFormat;
+
+/// How a surface combines with what is already drawn.
+using Blend = oa::formats::graphics_pack::Blend;
 
 /// One sRGB colour. Each channel is 0 to 255. Alpha 255 is opaque.
 struct Colour {
@@ -47,15 +59,17 @@ struct Colour {
 
 /// A picture in memory.
 ///
-/// Pixels are packed red, green, blue, alpha, one byte a channel, row by
-/// row from top to bottom. `pixels` has `width * height * bytes_per_pixel`
-/// bytes when the picture is one the lookup stored. A caller may pass an
-/// original whose bytes do not match that count; the lookup returns those
-/// bytes as they are.
+/// For rgba8, pixels are packed red, green, blue, alpha, one byte a channel,
+/// row by row from top to bottom. `pixels` has `width * height *` the format's
+/// bytes per pixel when the picture is one the lookup stored. A caller may
+/// pass an original whose bytes do not match that count; the lookup returns
+/// those bytes as they are. `format` defaults to rgba8, so a picture built as
+/// width, height and pixels stays an rgba8 picture.
 struct Picture {
     uint32_t width{};
     uint32_t height{};
     std::span<const uint8_t> pixels{};
+    PixelFormat format{PixelFormat::rgba8};
 };
 
 /// How a surface is drawn.
@@ -63,22 +77,45 @@ struct Picture {
 /// The base colour is always present: it is the colour of a surface that
 /// has no texture, and the colour a texture is drawn with. This module does
 /// not composite the two. A further map is optional. An empty name means
-/// the surface has no such map.
+/// the surface has no such map. A scalar, a blend, a team range, a frame
+/// count and a pixel format left at the defaults add nothing.
 struct Material {
     Colour base_colour{};
     std::string normal{};
     std::string roughness{};
     std::string emissive{};
     std::string team_colour{};
+    std::string base{};
+    Blend blend{Blend::opaque};
+    /// First palette index of the team-colour range. Meaningful when `team_count` is not 0.
+    int32_t team_first{0};
+    /// How many palette indices the team range covers. 0 means no range.
+    int32_t team_count{0};
+    PixelFormat format{PixelFormat::rgba8};
+    float roughness_factor{1.F};
+    float metallic{0.F};
+    float emissive_strength{0.F};
+    float tiling{1.F};
+    /// How many animation frames the surface has. 1 means it does not animate.
+    int32_t frames{1};
+    bool two_sided{false};
 };
 
-/// Reports whether a material names no further map.
+/// Reports whether a material names nothing beyond a base colour.
+///
+/// A set base map, a blend other than opaque, a team range, a pixel format
+/// other than rgba8, a scalar other than its default, a frame count other
+/// than 1, or both sides drawn, is not plain.
 ///
 /// @param material the surface description
-/// @return true when every map name is empty
+/// @return true when every optional part is at its default
 [[nodiscard]] inline bool plain(const Material& material) noexcept {
     return material.normal.empty() && material.roughness.empty() && material.emissive.empty() &&
-           material.team_colour.empty();
+           material.team_colour.empty() && material.base.empty() &&
+           material.blend == Blend::opaque && material.team_count == 0 &&
+           material.format == PixelFormat::rgba8 && material.roughness_factor == 1.F &&
+           material.metallic == 0.F && material.emissive_strength == 0.F &&
+           material.tiling == 1.F && material.frames == 1 && !material.two_sided;
 }
 
 /// A material of one colour and no further map.
@@ -101,20 +138,24 @@ enum class Refusal : uint8_t {
     empty_name,
     /// The name is longer than max_name_bytes.
     name_too_long,
+    /// The name has a NUL, an empty segment, or a `.` or `..` segment.
+    bad_name,
     /// The picture has a zero edge, is larger than max_picture_bytes, or its
-    /// byte count is not its width times its height times bytes_per_pixel.
+    /// byte count is not its width times its height times its format's size.
     picture_size,
     /// The model has no bytes, or it is larger than max_model_bytes.
     model_size,
-    /// The lookup already holds max_assets enhanced assets.
+    /// The lookup already holds max_assets enhanced names.
     catalogue_full,
+    /// Installing would put more than the lookup's byte cap in memory.
+    byte_cap,
 };
 
 /// What an install did.
 enum class InstallStatus : uint8_t {
-    /// The name had no enhanced asset.
+    /// The name had no enhanced asset from this pack at this frame and team.
     installed,
-    /// An enhanced asset of this name was already installed, and it was replaced.
+    /// An enhanced asset of this pack, frame and team was already installed, and it was replaced.
     replaced,
     /// Nothing was changed.
     refused,
@@ -127,14 +168,27 @@ struct InstallResult {
     Refusal reason{Refusal::none};
 };
 
+/// Which pack an install belongs to, and how it ranks against another pack.
+///
+/// An empty `pack_id` is the unnamed pack. A higher `priority` wins a name
+/// that two packs both hold. Equal priority, the later install wins.
+struct AssetSource {
+    std::string_view pack_id{};
+    int32_t priority{0};
+};
+
 /// An enhanced picture that stands in for an original texture.
 ///
 /// `name` and `picture.pixels` must stay valid until `install` returns. The
-/// lookup copies them.
+/// lookup copies them. `frame` and `team` of -1 match any frame and team.
 struct TextureAsset {
     /// The original texture's name.
     std::string_view name{};
     Picture picture{};
+    /// The frame this picture replaces, or -1 when it matches any frame.
+    int32_t frame{-1};
+    /// The team this picture replaces, or -1 when it matches any team.
+    int32_t team{-1};
 };
 
 /// An enhanced model that stands in for an original model.
@@ -165,10 +219,17 @@ struct ResolvedModel {
 
 /// Finds an enhanced asset for an original one by name.
 ///
-/// Names compare equal when they differ only by ASCII case. A texture name
-/// and a model name do not stand in for each other. With no enhanced asset
-/// of the name, the result is the original the caller passed, and its bytes
-/// are that caller's, not a copy.
+/// Names compare equal when they differ only by ASCII case or by `\` against
+/// `/`. The extension stays, and a repeated slash is not collapsed. A texture
+/// name and a model name do not stand in for each other. With no enhanced
+/// asset of the name, the result is the original the caller passed, and its
+/// bytes are that caller's, not a copy.
+///
+/// Two packs may hold one name. A higher priority wins. Equal priority, the
+/// later install wins. An exact frame or team beats an unframed picture of
+/// any priority. An unframed picture still matches a framed query when no
+/// exact picture is installed. Removing the winning pack restores the next
+/// one. Removing a name drops every pack's copy.
 ///
 /// An enhanced result's bytes point into the lookup. They stay valid until
 /// that asset is replaced or removed, or the lookup is cleared or destroyed.
@@ -177,39 +238,73 @@ struct ResolvedModel {
 class Lookup {
   public:
 
+    /// Builds an empty lookup that stores at most `installed_byte_cap` bytes.
+    ///
+    /// The default cap is max_installed_bytes. The maps start empty and are
+    /// not reserved, so an empty lookup allocates nothing for them.
+    ///
+    /// @param installed_byte_cap the most bytes of pictures and models
+    explicit Lookup(std::size_t installed_byte_cap = max_installed_bytes) noexcept;
+
     /// Installs one enhanced texture under its name.
     ///
-    /// A later install of the same name, apart from ASCII case, replaces the
-    /// earlier picture. A refusal leaves the lookup unchanged.
+    /// A later install from the same pack at the same frame and team replaces
+    /// that picture. A different pack adds another source of the name. A
+    /// refusal leaves the lookup unchanged.
     ///
     /// @param asset the original texture's name and the replacement picture
+    /// @param source which pack the picture belongs to
     /// @return whether the texture was installed, replaced an earlier one, or refused
-    [[nodiscard]] InstallResult install(const TextureAsset& asset);
+    [[nodiscard]] InstallResult install(const TextureAsset& asset, AssetSource source = {});
 
-    /// Installs one enhanced model under its name.
+    /// Installs one enhanced model under its name, copying the bytes.
     ///
-    /// A later install of the same name, apart from ASCII case, replaces the
-    /// earlier bytes. A refusal leaves the lookup unchanged.
+    /// A later install from the same pack replaces those bytes. A refusal
+    /// leaves the lookup unchanged.
     ///
     /// @param asset the original model's name and the replacement bytes
+    /// @param source which pack the model belongs to
     /// @return whether the model was installed, replaced an earlier one, or refused
-    [[nodiscard]] InstallResult install(const ModelAsset& asset);
+    [[nodiscard]] InstallResult install(const ModelAsset& asset, AssetSource source = {});
 
-    /// Drops the enhanced texture installed under `name`.
+    /// Installs one enhanced model by taking the caller's buffer.
     ///
-    /// The next resolve of that name returns the original picture.
+    /// On success the caller's vector is empty and the stored bytes are that
+    /// buffer. A refusal leaves the vector as the caller passed it.
     ///
-    /// @param name the original texture's name, apart from ASCII case
+    /// @param name the original model's name
+    /// @param[in,out] bytes the model; emptied only when the install succeeds
+    /// @param source which pack the model belongs to
+    /// @return whether the model was installed, replaced an earlier one, or refused
+    [[nodiscard]] InstallResult
+    install(std::string_view name, std::vector<uint8_t>& bytes, AssetSource source = {});
+
+    /// Drops every enhanced texture installed under `name`.
+    ///
+    /// Every pack's copy goes. The next resolve of that name returns the
+    /// original picture.
+    ///
+    /// @param name the original texture's name
     /// @return true when an enhanced texture of that name was installed
     bool remove_texture(std::string_view name);
 
-    /// Drops the enhanced model installed under `name`.
+    /// Drops every enhanced model installed under `name`.
     ///
-    /// The next resolve of that name returns the original bytes.
+    /// Every pack's copy goes. The next resolve of that name returns the
+    /// original bytes.
     ///
-    /// @param name the original model's name, apart from ASCII case
+    /// @param name the original model's name
     /// @return true when an enhanced model of that name was installed
     bool remove_model(std::string_view name);
+
+    /// Drops every asset that belongs to `pack_id`.
+    ///
+    /// A name that another pack still holds stays, and the next resolve
+    /// returns that pack's asset. An empty id is the unnamed pack.
+    ///
+    /// @param pack_id the pack
+    /// @return true when that pack had an asset installed
+    bool remove_pack(std::string_view pack_id);
 
     /// Drops every enhanced texture and model.
     ///
@@ -218,41 +313,53 @@ class Lookup {
 
     /// Reports whether an enhanced texture is installed under `name`.
     ///
-    /// @param name the original texture's name, apart from ASCII case
+    /// @param name the original texture's name
     /// @return true when one is installed
     [[nodiscard]] bool has_texture(std::string_view name) const;
 
     /// Reports whether an enhanced model is installed under `name`.
     ///
-    /// @param name the original model's name, apart from ASCII case
+    /// @param name the original model's name
     /// @return true when one is installed
     [[nodiscard]] bool has_model(std::string_view name) const;
 
-    /// How many enhanced textures are installed.
+    /// How many enhanced texture names are installed.
+    ///
+    /// Extra frames of a name already stored do not add to the count.
     ///
     /// @return the count
     [[nodiscard]] std::size_t texture_count() const noexcept;
 
-    /// How many enhanced models are installed.
+    /// How many enhanced model names are installed.
     ///
     /// @return the count
     [[nodiscard]] std::size_t model_count() const noexcept;
 
     /// The picture to draw for an original texture.
     ///
-    /// When an enhanced texture is installed under `name`, the result is
-    /// that picture. Otherwise the result is `original`, and its pixels are
-    /// `original`'s pixels.
+    /// When an enhanced texture matches `name`, `frame` and `team`, the
+    /// result is that picture. An exact frame or team beats an unframed
+    /// picture. An unframed picture matches a framed query when nothing
+    /// exact is installed. Otherwise the result is `original`, and its
+    /// pixels are `original`'s pixels. `frame` and `team` of -1 ask only
+    /// for an unframed picture.
+    ///
+    /// With nothing installed, this returns before it reads `name`, so a
+    /// name of any length allocates nothing.
     ///
     /// @param name the original texture's name; an empty name selects `original`
     /// @param original the picture the game already has for this name
-    /// @return the enhanced picture, or `original` when none is installed
-    [[nodiscard]] ResolvedTexture texture(std::string_view name, Picture original) const;
+    /// @param frame the frame to match, or -1 for an unframed picture
+    /// @param team the team to match, or -1 for an unframed picture
+    /// @return the enhanced picture, or `original` when none matches
+    [[nodiscard]] ResolvedTexture
+    texture(std::string_view name, Picture original, int32_t frame = -1, int32_t team = -1) const;
 
     /// The bytes to draw for an original model.
     ///
     /// When an enhanced model is installed under `name`, the result is those
-    /// bytes. Otherwise the result is `original`.
+    /// bytes. Otherwise the result is `original`. With nothing installed,
+    /// this returns before it reads `name`.
     ///
     /// @param name the original model's name; an empty name selects `original`
     /// @param original the model bytes the game already has for this name
@@ -262,22 +369,108 @@ class Lookup {
 
   private:
 
-    /// One enhanced picture the lookup owns.
-    struct StoredPicture {
-        uint32_t width{};
-        uint32_t height{};
+    /// Hashes an archive path the way two paths compare, without allocating.
+    struct ArchiveHash {
+        using is_transparent = void;
+
+        /// @param name the path
+        /// @return the hash
+        [[nodiscard]] std::size_t operator()(std::string_view name) const noexcept {
+            return oa::formats::graphics_pack::archive_name_hash(name);
+        }
+    };
+
+    /// Compares two archive paths by folded case and separator, without allocating.
+    struct ArchiveEqual {
+        using is_transparent = void;
+
+        /// @param left one path
+        /// @param right the other
+        /// @return true when they name the same file
+        [[nodiscard]] bool
+        operator()(std::string_view left, std::string_view right) const noexcept {
+            return oa::formats::graphics_pack::archive_names_equal(left, right);
+        }
+    };
+
+    /// One pack's picture for one frame and team of a name.
+    struct PictureSource {
+        std::string pack_id{};
+        int32_t priority{0};
+        uint64_t order{0};
+        int32_t frame{-1};
+        int32_t team{-1};
+        uint32_t width{0};
+        uint32_t height{0};
+        PixelFormat format{PixelFormat::rgba8};
         std::vector<uint8_t> pixels{};
     };
 
-    std::unordered_map<std::string, StoredPicture> textures_{};
-    std::unordered_map<std::string, std::vector<uint8_t>> models_{};
+    /// One pack's model bytes for a name.
+    struct ModelSource {
+        std::string pack_id{};
+        int32_t priority{0};
+        uint64_t order{0};
+        std::vector<uint8_t> bytes{};
+    };
+
+    /// Copies a picture into the lookup once the name and the cap allow it.
+    ///
+    /// @param name the stored name
+    /// @param picture the picture
+    /// @param frame the frame, or -1
+    /// @param team the team, or -1
+    /// @param source which pack
+    /// @return the outcome
+    [[nodiscard]] InstallResult install_picture(
+        std::string name, const Picture& picture, int32_t frame, int32_t team, AssetSource source
+    );
+
+    /// Stores model bytes once the name and the cap allow it.
+    ///
+    /// `incoming` is moved only after the install is known to succeed.
+    ///
+    /// @param name the stored name
+    /// @param[in,out] incoming the bytes
+    /// @param source which pack
+    /// @return the outcome
+    [[nodiscard]] InstallResult
+    install_model_bytes(std::string name, std::vector<uint8_t>& incoming, AssetSource source);
+
+    /// Reports whether another name would pass the catalogue limit.
+    ///
+    /// @return true when texture and model names together have reached max_assets
+    [[nodiscard]] bool catalogue_full() const noexcept;
+
+    /// Reports whether `adding` bytes fit once `removing` bytes of a replacement are gone.
+    ///
+    /// @param adding the new asset's bytes
+    /// @param removing the replaced asset's bytes, or 0
+    /// @return true when the result would pass the cap
+    [[nodiscard]] bool bytes_fit(std::size_t adding, std::size_t removing) const noexcept;
+
+    std::size_t byte_cap_;
+    std::size_t installed_bytes_{0};
+    uint64_t next_order_{1};
+    std::unordered_map<std::string, std::vector<PictureSource>, ArchiveHash, ArchiveEqual>
+        textures_{};
+    std::unordered_map<std::string, std::vector<ModelSource>, ArchiveHash, ArchiveEqual> models_{};
 };
+
+/// A lookup when the picture that is drawing can use one, and otherwise nothing.
+///
+/// `programmable_materials` false returns null and allocates nothing, so a
+/// software picture never builds a lookup. True returns an empty lookup.
+///
+/// @param programmable_materials the picture claims programmable materials
+/// @return the lookup, or null
+[[nodiscard]] std::unique_ptr<Lookup> make_lookup(bool programmable_materials);
 
 /// The material a surface draws with.
 ///
-/// A map name the lookup has no texture for is dropped. The base colour
-/// stays, and so does the spelling of a map name that is kept. With no
-/// enhanced texture installed, the result names no map.
+/// A map name the lookup has no texture for is dropped, including `base`.
+/// The base colour stays, and so does the spelling of a map name that is
+/// kept. With no enhanced texture installed, the result names no map.
 ///
 /// @param material the surface description, including map names that may be absent
 /// @param lookup the enhanced assets installed now

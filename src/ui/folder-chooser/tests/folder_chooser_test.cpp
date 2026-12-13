@@ -20,7 +20,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "oa/platform/preferences/identity.hpp"
 
 namespace {
 
@@ -109,7 +108,7 @@ const kit::Control* find(const chooser::Layout& layout, chooser::Target target) 
 
 /// The 1997 demo installer's size, in bytes, as the app records it.
 constexpr uint64_t demo_installer_bytes = 21540864;
-/// the marker archive's size, in bytes, as the built-in table records it.
+/// totala1.hpi's size, in bytes, as the built-in table records it.
 constexpr uint64_t totala_archive_bytes = 32311035;
 /// TADemo.hpi's size, in bytes.
 constexpr uint64_t demo_archive_bytes = 20474804;

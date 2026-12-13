@@ -78,11 +78,14 @@ if(BUILD_TESTING)
   # was made from, malformed files, and with --data the installed music.
   add_executable(oa-audio-music-decoder-test tests/music_decoder_test.cpp)
   target_link_libraries(oa-audio-music-decoder-test PRIVATE oa-audio-music-decoder oa-test-support
-    oa-test-game-data oa-options)
+    oa-test-game-data oa-base-sha256 oa-options)
   target_compile_definitions(oa-audio-music-decoder-test PRIVATE
     OA_AUDIO_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   add_test(NAME audio-music-decoder COMMAND oa-audio-music-decoder-test)
   oa_add_game_data_test(audio-music-decoder-data oa-audio-music-decoder-test --data)
+  # Kingdoms music: twenty IMA ADPCM tracks, the first ten seconds pinned.
+  oa_add_kingdoms_game_data_test(kingdoms-audio-music-data oa-audio-music-decoder-test --kingdoms)
+  set_tests_properties(kingdoms-audio-music-data PROPERTIES TIMEOUT 180)
 endif()
 
 # The sound output every sound plays through (oa/audio/sound_output.hpp):
@@ -139,7 +142,9 @@ if(BUILD_TESTING)
     add_test(NAME audio-${test_id} COMMAND oa-audio-${test_id}-test)
   endforeach()
   # Every WAV the installed game provides.
-  target_link_libraries(oa-audio-wave-chunks-test PRIVATE oa-test-game-data)
+  target_link_libraries(oa-audio-wave-chunks-test PRIVATE oa-test-game-data oa-audio-music-decoder
+    oa-formats-hpi)
+  oa_add_kingdoms_game_data_test(kingdoms-audio-waves-data oa-audio-wave-chunks-test --kingdoms)
   target_link_libraries(oa-audio-music-session-test PRIVATE oa-platform-shims oa-test-support)
   # The numbered MP3 files of the game folder OA_MOD_GAME_DIR names, with a
   # mod installed over it; skipped without it.

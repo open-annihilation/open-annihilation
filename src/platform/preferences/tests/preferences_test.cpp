@@ -37,6 +37,9 @@ void rejects(F f) {
 } // namespace
 
 void test_total_annihilation_record();
+void test_application_record();
+void test_kingdoms_record();
+void test_game_in_play();
 
 int main() {
     const auto temporary =
@@ -55,6 +58,9 @@ int main() {
 
     try {
         test_total_annihilation_record();
+        test_application_record();
+        test_kingdoms_record();
+        test_game_in_play();
         const auto file = temporary / "nested" / "preferences.conf";
         require(oa::platform::preferences::load(file).empty());
         const oa::platform::preferences::Values values{

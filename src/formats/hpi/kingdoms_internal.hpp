@@ -31,10 +31,18 @@ struct SignatureKey {
     int half{};
 };
 
+/// Most bytes a key file may hold. A larger file is malformed and is not mixed.
+inline constexpr std::size_t SignatureKeyByteLimit = 4096;
+
+/// Most bytes of one integer in a key. A longer integer is malformed.
+inline constexpr std::size_t SignatureIntegerByteLimit = 256;
+
 /// Reads a key file's bytes.
 ///
-/// An empty buffer, or one whose mix word is zero, is inactive. A buffer
-/// that is not a sequence of four integers is malformed.
+/// A buffer longer than SignatureKeyByteLimit is malformed before it is
+/// mixed. An empty buffer, or one whose mix word is zero, is inactive. A
+/// buffer that is not a sequence of four integers, or whose integers are
+/// longer than SignatureIntegerByteLimit, is malformed.
 ///
 /// @param bytes the file
 /// @return the key

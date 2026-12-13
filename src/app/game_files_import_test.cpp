@@ -337,10 +337,14 @@ void leave_out_table() {
     OA_CHECK(!reason("unins000.txt"));
     OA_CHECK(!reason("uninstall.txt"));
     for (const auto* name :
-         {".DS_Store", "Thumbs.db", "music/desktop.ini", "a/.hidden/x.hpi", "THUMBS.DB"})
+         {".DS_Store",
+          "Thumbs.db",
+          "music/desktop.ini",
+          "a/.hidden/x.hpi",
+          "THUMBS.DB",
+          "._totala1.hpi",
+          "__MACOSX/totala1.hpi"})
         OA_CHECK(reason(name) == LeftOutReason::system_clutter);
-    OA_CHECK(reason(std::string("._") + "totala1.hpi") == LeftOutReason::system_clutter);
-    OA_CHECK(reason(std::string("__MACOSX/") + "totala1.hpi") == LeftOutReason::system_clutter);
     for (const auto* name :
          {"totala1.hpi",
           "readme.txt",
@@ -748,7 +752,7 @@ void full_copy(const fs::path& scratch) {
     write_sized(source / "music" / "1.mp3", 3 * mebibyte + 17);
     write_sized(source / "Setup.exe", 100);
     write_sized(source / "Thumbs.db", 10);
-    fs::create_symlink(source / "totala1.hpi", source / (std::string("copy of ") + "totala1.hpi"));
+    fs::create_symlink(source / "totala1.hpi", source / (std::string("copy of totala1.hpi")));
     Script script;
     const auto hooks = hooks_of(script);
     ScanSnapshot scanned;
@@ -774,7 +778,7 @@ void full_copy(const fs::path& scratch) {
     );
     OA_CHECK(
         !there(paths.staging / "Setup.exe") &&
-        !there(paths.staging / (std::string("copy of ") + "totala1.hpi"))
+        !there(paths.staging / (std::string("copy of totala1.hpi")))
     );
     std::string error;
     const auto state = read_import_state(paths.state_file, &error);
@@ -927,7 +931,7 @@ void resume(const fs::path& scratch) {
     fs::copy_file(source / "a.bin", paths.staging / "a.bin");
     fs::last_write_time(paths.staging / "a.bin", file_time_from_seconds(source_time));
     write_sized(paths.staging / "b.bin", 100, 9);
-    write_sized(paths.staging / (std::string("totala1.hpi") + ".part"), 50);
+    write_sized(paths.staging / (std::string("totala1.hpi.part")), 50);
     write_text(paths.staging / "stale" / "zzz.txt", "x");
     const auto run = run_plan(hooks, paths, plan, ImportMode::replace, &script);
     OA_CHECK(run.stage == RunStage::checked && run.failure == RunFailure::none);
@@ -935,7 +939,7 @@ void resume(const fs::path& scratch) {
     OA_CHECK(script.copies == 2);
     OA_CHECK(read_text(paths.staging / "b.bin") == read_text(source / "b.bin"));
     OA_CHECK(read_text(paths.staging / "totala1.hpi") == read_text(source / "totala1.hpi"));
-    OA_CHECK(!there(paths.staging / (std::string("totala1.hpi") + ".part")));
+    OA_CHECK(!there(paths.staging / (std::string("totala1.hpi.part"))));
     OA_CHECK(!there(paths.staging / "stale"));
     OA_CHECK(run.bytes_done == plan->total_bytes);
 

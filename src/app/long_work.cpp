@@ -4,13 +4,13 @@
 // The progress dialog while a piece of work runs off the thread that draws.
 #include "oa/app/long_work.hpp"
 
-#include "render_host.hpp"
+#include "oa/app/shell/render_host.hpp"
 #include "render_state.hpp"
 #include "window_pixels.hpp"
 
 #include "oa/app/full_screen.hpp"
 #include "oa/app/game_directory.hpp"
-#include "oa/app/window_icon.hpp"
+#include "oa/app/shell/window_icon.hpp"
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/files.hpp"
