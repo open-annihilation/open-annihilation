@@ -19,6 +19,43 @@
 #include <span>
 #include <string_view>
 
+namespace oa::kingdoms::ui::frontend {
+
+/// Message box. One record for this module: the confirm box is this same
+/// object. `hold` is the byte the confirm builder clears. `plain` is cleared
+/// when the box is created. `keep_draw` chooses whether the text stays drawn.
+/// `answer` is stored by the fill, and `owned` is the block the close releases.
+#pragma pack(push, 1)
+
+struct KingdomsMesgBox {
+    KingdomsWindow window{};
+    KingdomsStringObject enter{};
+    KingdomsStringObject escape{};
+    uint8_t count_when_open{};
+    uint8_t place_when_open{};
+    oa_ref32 brush{};
+    uint8_t hold{};
+    uint8_t dismiss_on_close{};
+    uint8_t plain{};
+    uint8_t keep_draw{};
+    oa_ref32 answer{};
+    oa_ref32 owned{};
+};
+
+#pragma pack(pop)
+
+OA_ASSERT_SIZE(KingdomsMesgBox, 0xab);
+OA_ASSERT_OFFSET(KingdomsMesgBox, window, 0);
+OA_ASSERT_OFFSET(KingdomsMesgBox, enter, 0x79);
+OA_ASSERT_OFFSET(KingdomsMesgBox, escape, 0x89);
+OA_ASSERT_OFFSET(KingdomsMesgBox, hold, 0x9f);
+OA_ASSERT_OFFSET(KingdomsMesgBox, plain, 0xa1);
+OA_ASSERT_OFFSET(KingdomsMesgBox, keep_draw, 0xa2);
+OA_ASSERT_OFFSET(KingdomsMesgBox, answer, 0xa3);
+OA_ASSERT_OFFSET(KingdomsMesgBox, owned, 0xa7);
+
+} // namespace oa::kingdoms::ui::frontend
+
 namespace oa::kingdoms::ui::frontend::messages {
 
 /// Lists outstanding message and game-list routines.
