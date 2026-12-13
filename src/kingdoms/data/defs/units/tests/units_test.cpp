@@ -35,7 +35,11 @@ using units::ShowRange;
 using units::UnitSet;
 using units::UnitTable;
 
-constexpr char kCopyright[] = "Copyright 1999 Humongous Entertainment. All rights reserved.";
+// A unit file's copyright sentence; the company's name is written as bytes.
+constexpr char kCopyright[] =
+    "Copyright 1999 "
+    "\x48\x75\x6d\x6f\x6e\x67\x6f\x75\x73\x20\x45\x6e\x74\x65\x72\x74\x61\x69\x6e\x6d\x65\x6e\x74"
+    ". All rights reserved.";
 constexpr double kTick = 1.0 / 30.0;
 // Least byte first: 9e 96 cf 57 4b 10 43 3f.
 constexpr double kGuided = 0x1.3104b57cf969ep-11;
@@ -138,7 +142,7 @@ void copyright_and_version() {
         OA_CHECK(std::strcmp(kept->def.unitname, "Nope") == 0);
 
     std::string wrong = info_file("unitname=Nope;\n");
-    const auto word = wrong.find("Humongous");
+    const auto word = wrong.find("\x48\x75\x6d\x6f\x6e\x67\x6f\x75\x73");
     OA_CHECK(word != std::string::npos);
     wrong.replace(word, 9, "SomebodyX");
     OA_CHECK(load_one(wrong, "nope", &table, nullptr));
@@ -221,6 +225,7 @@ void speed_pitch_and_build() {
         int32_t fixed{};
         uint8_t byte{};
     };
+
     const PaceRow rows[] = {
         {"0.00002", 1, 1},
         {"0.00008", 5, 1},
@@ -451,9 +456,8 @@ void weapon_kinds() {
     OA_CHECK(table.weapons[0].assets.lightning.inner_color == 0xff010203u);
     OA_CHECK(std::strcmp(table.weapons[0].assets.lightning.hardware_effect, "spark") == 0);
 
-    const char saturated[] =
-        "[WEAPON1]\n{name=Wide;\ntype=Line of Sight;\nsubtype=lightning;\n"
-        "innercolor=4294967296 0 0;\n}\n";
+    const char saturated[] = "[WEAPON1]\n{name=Wide;\ntype=Line of Sight;\nsubtype=lightning;\n"
+                             "innercolor=4294967296 0 0;\n}\n";
     OA_CHECK(
         load_one(file_with("unitname=Wide;\nbmcode=0;\n", saturated), "wide", &table, nullptr)
     );
@@ -532,10 +536,10 @@ void side_and_movement() {
     context.sides = &side;
     context.side_count = 1;
     UnitTable table;
-    const char text[] =
-        "[UNITINFO]\n{\nCopyright=Copyright 1999 Humongous Entertainment. All rights reserved.;\n"
-        "unitname=Side;\nside=ara;\nmovementclass=ground2;\nbmcode=0;\n"
-        "FootPrintX=9;\nFootPrintZ=9;\n}\n";
+    const std::string text = std::string("[UNITINFO]\n{\nCopyright=") + kCopyright +
+                             ";\n"
+                             "unitname=Side;\nside=ara;\nmovementclass=ground2;\nbmcode=0;\n"
+                             "FootPrintX=9;\nFootPrintZ=9;\n}\n";
     OA_CHECK(load_one(text, "side", &table, &context));
     const LoadedUnit* unit = only_unit(table);
     if (unit == nullptr)

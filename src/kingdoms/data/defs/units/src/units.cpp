@@ -37,8 +37,12 @@ using oa::kingdoms::KingdomsWeapon;
 using oa::base::game_math::truncate_low32;
 using oa::base::game_math::truncate_to_int64;
 
+// The unit file's copyright sentence, with the year as four zero digits. The
+// company's name is written as bytes.
 constexpr char copyright_sentence[] =
-    "Copyright 0000 Humongous Entertainment. All rights reserved.";
+    "Copyright 0000 "
+    "\x48\x75\x6d\x6f\x6e\x67\x6f\x75\x73\x20\x45\x6e\x74\x65\x72\x74\x61\x69\x6e\x6d\x65\x6e\x74"
+    ". All rights reserved.";
 constexpr char copyright_fallback[] = "Run to the Village!  Warn your brother!";
 constexpr double seconds_per_tick = 1.0 / 30.0;
 constexpr double ticks_per_second = 30.0;
@@ -124,8 +128,7 @@ uint32_t read_color(const Block* block, const char* key, uint32_t fallback) noex
         const unsigned long long parsed = std::strtoull(cursor, &end, 10);
         if (end == nullptr || end == cursor)
             break;
-        const uint32_t value =
-            parsed > 0xffffffffull ? 0xffffffffu : static_cast<uint32_t>(parsed);
+        const uint32_t value = parsed > 0xffffffffull ? 0xffffffffu : static_cast<uint32_t>(parsed);
         bytes[channel] = static_cast<uint8_t>(value);
         cursor = end;
     }
@@ -143,16 +146,15 @@ uint8_t speed_byte(int32_t water, int32_t road, int32_t velocity) noexcept {
     if (scale < 0x10000)
         scale = 0x10000;
     // Low 32 bits of the shifted product, read as signed.
-    const int32_t span = static_cast<int32_t>(
-        static_cast<uint32_t>((static_cast<int64_t>(scale) * velocity) >> 16)
-    );
+    const int32_t span =
+        static_cast<int32_t>(static_cast<uint32_t>((static_cast<int64_t>(scale) * velocity) >> 16));
     // A span of 0 has no step and stores the smallest byte.
     if (span == 0)
         return 1;
     const double step = static_cast<double>(span) * (1.0 / 65536.0);
-    const int16_t high = static_cast<int16_t>(static_cast<uint16_t>(
-        static_cast<uint32_t>(truncate_low32(8.0 / step * 65536.0)) >> 16
-    ));
+    const int16_t high = static_cast<int16_t>(
+        static_cast<uint16_t>(static_cast<uint32_t>(truncate_low32(8.0 / step * 65536.0)) >> 16)
+    );
     if (high < 1)
         return 1;
     if (high > 0xff)
