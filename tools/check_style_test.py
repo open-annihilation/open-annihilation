@@ -445,6 +445,37 @@ def test_test_asserts(scratch):
     expect_findings(scratch, "test-asserts", files, expected, {"test-assert"})
 
 
+def test_test_exit_status(scratch):
+    """Finds a test whose main cannot report the checks OA_CHECK counted."""
+    silent = "\n".join([
+        '#include "oa/test/check.hpp"',
+        "void run() { OA_CHECK(1 + 1 == 2); }",
+        "// return oa::test::check_exit_status();",
+        "int main() {",
+        "    run();",
+        "    return 0;",
+        "}",
+    ]) + "\n"
+    reporting = silent.replace("    return 0;", "    return oa::test::check_exit_status();")
+    counting = silent.replace("    return 0;", "    return oa::test::failed_checks() == 0 ? 0 : 1;")
+    own_macro = silent.replace('#include "oa/test/check.hpp"', '#include "checks.hpp"')
+    no_main = silent.replace("int main() {", "int run_all() {")
+    files = {
+        "src/sim/m/tests/silent_test.cpp": silent,
+        "src/app/silent_test.cpp": silent,
+        "src/sim/m/tests/reporting_test.cpp": reporting,
+        "src/sim/m/tests/counting_test.cpp": counting,
+        "src/sim/m/tests/own_macro_test.cpp": own_macro,
+        "src/sim/m/tests/no_main_test.cpp": no_main,
+        "src/sim/m/src/tool.cpp": silent,
+    }
+    expected = {
+        ("src/sim/m/tests/silent_test.cpp", 4, "test-exit-status", "main"),
+        ("src/app/silent_test.cpp", 4, "test-exit-status", "main"),
+    }
+    expect_findings(scratch, "test-exit-status", files, expected, {"test-exit-status"})
+
+
 def test_path_narrow(scratch):
     """Finds a path written out through the code page outside tests, and leaves its UTF-8 spelling alone."""
     header = "\n".join([
@@ -624,6 +655,7 @@ def main():
         test_game_baseline(scratch)
         test_totala_baseline(scratch)
         test_test_asserts(scratch)
+        test_test_exit_status(scratch)
         test_path_narrow(scratch)
         test_lexer(scratch)
         test_nested_projects(scratch)
