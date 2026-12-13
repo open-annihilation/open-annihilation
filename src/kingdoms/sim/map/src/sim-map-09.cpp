@@ -802,9 +802,6 @@ void map_unlink_unit_plot(KingdomsUnit& unit, const MapWorld& world, const Footp
         flyers.definitions.items = world.definitions;
         flyers.definitions.count = world.definition_count;
         flyers.random_state = world.random_state;
-        flyers.hooks.context = hooks.context;
-        flyers.hooks.append_track = hooks.append_track;
-        flyers.hooks.remove_track = hooks.remove_track;
         oa::kingdoms::sim::movement::sim_step_flyers_first(unit, *world.game, false, flyers);
     }
     uint32_t& link = grid_word(hooks, unit);

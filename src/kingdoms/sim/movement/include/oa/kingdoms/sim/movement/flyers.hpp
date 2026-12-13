@@ -14,43 +14,10 @@
 
 namespace oa::kingdoms::sim::movement {
 
-/// Units the footprint walk may touch. `end` is included.
-///
-/// A slot is the unit's index in this window. Slot 0 is the first unit. A
-/// window with no units makes every lookup miss.
-using FlyerUnits = oa::kingdoms::sim::map::UnitWindow;
-
 /// Unit definitions addressed by `KingdomsUnit::def`. Reference 0 is none.
 struct FlyerDefinitions {
     const KingdomsUnitDef* items{};
     int32_t count{};
-};
-
-/// Calls the footprint walk does not make itself.
-///
-/// The track list holds seven slots. Append and remove are the list's own
-/// routines. Each one takes the unit as the object and the slot as a 16-bit
-/// pool index, and the return is ignored. An unset hook ends the program and
-/// names the call.
-///
-/// Append stores nothing when the slot is the unit's own slot. A count of
-/// seven, a count above seven, or a count below minus one marks the list
-/// overflowed (the count becomes minus one) and stores nothing. Otherwise the
-/// slot is written at the count and the count grows by one.
-///
-/// Remove leaves the list alone when the slot is the unit's own slot. A count
-/// above seven or below minus one marks the list overflowed and removes
-/// nothing. A count of minus one returns. Otherwise every entry but the last
-/// is searched, a match is replaced by the last entry, and the count shrinks
-/// by one whether or not the slot was there.
-struct FlyerHooks {
-    void* context{};
-
-    /// Appends one slot. The track list's append binds this.
-    void (*append_track)(void* context, KingdomsUnit& unit, uint16_t slot){};
-
-    /// Removes one slot. The track list's remove binds this.
-    void (*remove_track)(void* context, KingdomsUnit& unit, uint16_t slot){};
 };
 
 /// What the footprint walk reads besides the match record.
@@ -58,18 +25,25 @@ struct FlyerHooks {
 /// The match record keeps the map size. The plot array, the unit window, the
 /// definition table and the generator state are not addressable through that
 /// record here, so the caller passes them beside it.
+///
+/// A part a routine needs and does not find ends the program. The line
+/// printed is the routine's name, `: missing ` and the part: `plots`,
+/// `unit window`, `unit definition`, `generator state` or `track entry`.
 struct FlyerWorld {
     /// Map plots, row by row. The air occupant is the word these routines
-    /// read and write. An index outside this span ends the program and names
-    /// `plots`.
+    /// read and write. An index outside this span is a missing `plots`.
     std::span<sim::map::MapPlot> plots{};
-    FlyerUnits units{};
+
+    /// Units by slot. A plot word and a track entry name a unit by its slot
+    /// here. A window with no `begin` is a missing `unit window` at the first
+    /// plot or list entry that names a unit. A window whose `end` is before
+    /// its `begin` has no units: every slot misses.
+    sim::map::UnitWindow units{};
     FlyerDefinitions definitions{};
 
-    /// Shared generator. A draw with no state ends the program and names
-    /// `random_state`. No draw leaves the state untouched.
+    /// Shared generator. A draw with no state is a missing `generator state`.
+    /// No draw leaves the state untouched.
     uint32_t* random_state{};
-    FlyerHooks hooks{};
 };
 
 /// Reports whether `slot` is in the unit's track list.
@@ -102,12 +76,13 @@ struct FlyerWorld {
 /// is read again for that plot. After the rectangle, the live cell is copied
 /// into the saved cell.
 ///
-/// A count above seven while a neighbour's list is scanned ends the program
-/// and names `track_count`.
+/// The track list's own append adds each slot. A plot outside the plot
+/// array, an occupied plot with no unit window, and a draw with no generator
+/// state end the program as `FlyerWorld` says, with this routine's name.
 ///
 /// @param[in,out] unit flying unit whose footprint is stamped
 /// @param[in,out] game match whose width and height bound the footprint
-/// @param[in,out] world plots, units, definitions, generator and track hooks
+/// @param[in,out] world plots, units, definitions and generator
 void sim_step_flyers_second(KingdomsUnit& unit, KingdomsGame& game, FlyerWorld& world);
 
 /// Clears or restores the footprint a flying unit last wrote.
@@ -123,30 +98,22 @@ void sim_step_flyers_second(KingdomsUnit& unit, KingdomsGame& game, FlyerWorld& 
 /// returns the only flyer and does not advance the generator. A plot that
 /// holds `0xffff` becomes empty and forces the pool walk below.
 ///
-/// Afterwards the lists that hold this unit drop it, and the track count
-/// becomes 0. The count is read again for every entry. When the count was
-/// already minus one, or a saved plot held `0xffff`, that walk is the whole
-/// pool instead: every alive unit whose definition can fly and whose list
-/// holds this unit drops it. An alive unit whose definition does not resolve
-/// ends the program and names `unit definition`. A pool with no window ends
-/// the program and names `units`. A count past the seven entries ends the
-/// program and names `track_count`.
+/// Afterwards the lists that hold this unit drop it through the track list's
+/// own remove, and the track count becomes 0. The count is read again for
+/// every entry. When the count was already minus one, or a saved plot held
+/// `0xffff`, that walk is the whole pool instead: every alive unit whose
+/// definition can fly and whose list holds this unit drops it.
+///
+/// An alive unit of the pool whose definition does not resolve is a missing
+/// `unit definition`. A count past the seven entries is a missing
+/// `track entry`. A plot outside the plot array, a listed unit or a pool walk
+/// with no unit window, and a draw with no generator state end the program as
+/// `FlyerWorld` says, with this routine's name.
 ///
 /// @param[in,out] unit flying unit whose saved footprint is visited
 /// @param[in,out] game match whose width and height bound the footprint
 /// @param clear true to clear the footprint, false to restore it
-/// @param[in,out] world plots, units, definitions, generator and track hooks
+/// @param[in,out] world plots, units, definitions and generator
 void sim_step_flyers_first(KingdomsUnit& unit, KingdomsGame& game, bool clear, FlyerWorld& world);
-
-/// Ends the program and names `sim_step_flyers_first`.
-///
-/// This call has the unit, the match and whether to clear, and not the plot
-/// array, the unit window, the definitions or the generator. Those are what
-/// `FlyerWorld` carries. A caller that has them uses the call above.
-///
-/// @param unit flying unit
-/// @param game match
-/// @param clear true to clear the footprint, false to restore it
-void sim_step_flyers_first(KingdomsUnit& unit, KingdomsGame& game, bool clear);
 
 } // namespace oa::kingdoms::sim::movement

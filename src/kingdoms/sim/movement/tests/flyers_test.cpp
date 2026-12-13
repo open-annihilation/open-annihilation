@@ -11,7 +11,6 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
-#include <cstring>
 #include <string_view>
 
 #ifndef _WIN32
@@ -28,83 +27,12 @@ using oa::kingdoms::KingdomsUnitDef;
 using oa::kingdoms::sim::map::MapPlot;
 namespace movement = oa::kingdoms::sim::movement;
 
-struct Event {
-    char kind{};
-    KingdomsUnit* unit{};
-    uint16_t slot{};
-};
-
-struct Log {
-    KingdomsGame* game{};
-    KingdomsUnit* flyer{};
-    bool reshape{};
-    Event events[32]{};
-    int count{};
-
-    void note(char kind, KingdomsUnit* unit, uint16_t slot) {
-        OA_CHECK(count < 32);
-        events[count] = Event{kind, unit, slot};
-        ++count;
-    }
-
-    [[nodiscard]] int times(char kind, KingdomsUnit* unit, uint16_t slot) const {
-        int found = 0;
-        for (int index = 0; index < count; ++index) {
-            if (events[index].kind == kind && events[index].unit == unit &&
-                events[index].slot == slot)
-                ++found;
-        }
-        return found;
-    }
-};
-
-void append_track(void* context, KingdomsUnit& unit, uint16_t slot) {
-    auto* log = static_cast<Log*>(context);
-    if (log->reshape && log->game != nullptr && log->flyer != nullptr) {
-        log->game->map_tiles_x = 3;
-        log->flyer->footprint_z = 0;
-        log->reshape = false;
-    }
-    log->note('a', &unit, slot);
-    if (slot == unit.slot_index)
-        return;
-    if (unit.track_count == 7)
-        unit.track_count = -1;
-    if (unit.track_count > 7 || unit.track_count < -1)
-        unit.track_count = -1;
-    if (unit.track_count == -1)
-        return;
-    unit.track_unit[unit.track_count] = slot;
-    unit.track_count = static_cast<int8_t>(unit.track_count + 1);
-}
-
-void remove_track(void* context, KingdomsUnit& unit, uint16_t slot) {
-    auto* log = static_cast<Log*>(context);
-    log->note('r', &unit, slot);
-    if (slot == unit.slot_index)
-        return;
-    if (unit.track_count > 7 || unit.track_count < -1)
-        unit.track_count = -1;
-    if (unit.track_count == -1)
-        return;
-    const int32_t count = unit.track_count;
-    const int32_t last = count - 1;
-    for (int32_t index = 0; index < last; ++index) {
-        if (unit.track_unit[index] == slot) {
-            unit.track_unit[index] = unit.track_unit[last];
-            break;
-        }
-    }
-    unit.track_count = static_cast<int8_t>(unit.track_count - 1);
-}
-
 struct Stage {
     KingdomsGame game{};
     std::array<MapPlot, 16> plots{};
     std::array<KingdomsUnit, 10> units{};
     std::array<KingdomsUnitDef, 8> defs{};
     uint32_t random_state{1};
-    Log log{};
     movement::FlyerWorld world{};
 
     void bind(int tiles_x, int tiles_y, int unit_count) {
@@ -116,11 +44,6 @@ struct Stage {
         world.definitions.items = defs.data();
         world.definitions.count = static_cast<int32_t>(defs.size());
         world.random_state = &random_state;
-        world.hooks.context = &log;
-        world.hooks.append_track = append_track;
-        world.hooks.remove_track = remove_track;
-        log.game = &game;
-        log.flyer = &units[1];
     }
 
     [[nodiscard]] MapPlot& at(int x, int z) {
@@ -202,7 +125,6 @@ void check_dead_and_off_map() {
     OA_CHECK(stage.units[1].saved_cell_z == 0x1111);
     OA_CHECK(stage.units[1].track_count == 4);
     OA_CHECK(stage.at(1, 1).air_unit == 0x2222);
-    OA_CHECK(stage.log.count == 0);
 
     // Bit 0 alone is not the alive bit. The saved cell and the plot stay put.
     arm(stage.units[1], 1, 1, 1, 1, 1);
@@ -216,7 +138,6 @@ void check_dead_and_off_map() {
     OA_CHECK(stage.units[1].saved_cell_z == 0x1111);
     OA_CHECK(stage.units[1].track_count == 4);
     OA_CHECK(stage.at(1, 1).air_unit == 0x2222);
-    OA_CHECK(stage.log.count == 0);
 
     arm(stage.units[1], 1, 1, 1, 1, 1);
     stage.units[1].flags = 0x01000001u;
@@ -251,7 +172,6 @@ void check_empty_footprints() {
     OA_CHECK(stage.units[1].saved_cell_x == 1);
     OA_CHECK(stage.units[1].saved_cell_z == 1);
     OA_CHECK(stage.units[1].track_count == 0);
-    OA_CHECK(stage.log.count == 0);
     OA_CHECK(stage.random_state == 1);
 
     stage.plots = {};
@@ -334,8 +254,6 @@ void check_occupied_cells() {
     OA_CHECK(stage.units[2].track_unit[0] == 1);
     OA_CHECK(stage.units[1].track_count == 1);
     OA_CHECK(stage.units[1].track_unit[0] == 2);
-    OA_CHECK(stage.log.times('a', &stage.units[2], 1) == 1);
-    OA_CHECK(stage.log.times('a', &stage.units[1], 2) == 1);
     OA_CHECK(stage.units[1].saved_cell_x == 1);
     OA_CHECK(stage.units[1].saved_cell_z == 1);
 }
@@ -357,7 +275,6 @@ void check_covering_and_overflow() {
     OA_CHECK(stage.random_state == 16807);
     OA_CHECK(stage.units[3].track_count == 1);
     OA_CHECK(stage.units[3].track_unit[0] == 1);
-    OA_CHECK(stage.log.times('a', &stage.units[3], 1) == 1);
     OA_CHECK(stage.units[1].track_count == 2);
     OA_CHECK(stage.units[1].track_unit[0] == 2);
     OA_CHECK(stage.units[1].track_unit[1] == 3);
@@ -377,7 +294,6 @@ void check_covering_and_overflow() {
     OA_CHECK(stage.random_state == 1);
     for (uint16_t slot = 1; slot <= 8; ++slot)
         OA_CHECK(stage.units[slot].track_count == -1);
-    OA_CHECK(stage.log.times('a', &stage.units[8], 1) == 0);
     OA_CHECK(stage.units[1].saved_cell_x == 1);
     OA_CHECK(stage.units[1].saved_cell_z == 1);
 
@@ -398,20 +314,6 @@ void check_covering_and_overflow() {
     OA_CHECK(stage.units[3].track_count == 1);
 }
 
-void check_reshape() {
-    std::printf("reshape\n");
-    Stage stage;
-    stage.bind(4, 4, 3);
-    arm(stage.units[1], 1, 0, 0, 1, 2);
-    arm(stage.units[2], 2, 4, 4, 1, 1);
-    stage.at(0, 0).air_unit = 2;
-    stage.log.reshape = true;
-    movement::sim_step_flyers_second(stage.units[1], stage.game, stage.world);
-    OA_CHECK(stage.plots[3].air_unit == 1);
-    OA_CHECK(stage.plots[4].air_unit == 0);
-    OA_CHECK(stage.log.times('a', &stage.units[2], 1) == 1);
-}
-
 void check_clear_and_restore() {
     std::printf("clear and restore\n");
     Stage stage;
@@ -427,7 +329,6 @@ void check_clear_and_restore() {
     OA_CHECK(stage.plots[4].air_unit == 0);
     OA_CHECK(stage.plots[1].air_unit == 0x33);
     OA_CHECK(stage.units[1].track_count == 0);
-    OA_CHECK(stage.log.count == 0);
 
     stage = {};
     stage.bind(4, 4, 3);
@@ -445,7 +346,6 @@ void check_clear_and_restore() {
     OA_CHECK(stage.units[1].track_count == 0);
     OA_CHECK(stage.at(0, 0).air_unit == 1);
     OA_CHECK(stage.units[2].track_count == 1);
-    OA_CHECK(stage.log.count == 0);
 
     stage.units[1].flags = 0;
     stage.units[1].track_count = 5;
@@ -462,7 +362,6 @@ void check_clear_and_restore() {
     OA_CHECK(stage.at(1, 1).air_unit == 0);
     OA_CHECK(stage.random_state == 0x12345678);
     OA_CHECK(stage.units[1].track_count == 0);
-    OA_CHECK(stage.log.count == 0);
 
     stage = {};
     stage.bind(4, 4, 3);
@@ -478,7 +377,6 @@ void check_clear_and_restore() {
     OA_CHECK(stage.at(1, 1).air_unit == 2);
     OA_CHECK(stage.random_state == 0x12345678);
     OA_CHECK(stage.units[1].track_count == 0);
-    OA_CHECK(stage.log.count == 0);
 
     stage = {};
     stage.bind(4, 4, 3);
@@ -493,7 +391,6 @@ void check_clear_and_restore() {
     OA_CHECK(stage.at(1, 1).air_unit == 9);
     OA_CHECK(stage.units[2].track_count == 0);
     OA_CHECK(stage.units[1].track_count == 0);
-    OA_CHECK(stage.log.times('r', &stage.units[2], 1) == 1);
 }
 
 void check_pool_walk() {
@@ -530,8 +427,6 @@ void check_pool_walk() {
     OA_CHECK(stage.units[4].track_count == 1);
     OA_CHECK(stage.units[5].track_count == 0);
     OA_CHECK(stage.units[1].track_count == 0);
-    OA_CHECK(stage.log.times('r', &stage.units[2], 1) == 1);
-    OA_CHECK(stage.log.times('r', &stage.units[3], 1) == 0);
 
     stage = {};
     stage.bind(4, 4, 3);
@@ -548,7 +443,6 @@ void check_pool_walk() {
     movement::sim_step_flyers_first(stage.units[1], stage.game, false, stage.world);
     OA_CHECK(stage.at(1, 1).air_unit == 0);
     OA_CHECK(stage.units[2].track_count == 0);
-    OA_CHECK(stage.log.times('r', &stage.units[2], 1) == 1);
 
     stage = {};
     stage.bind(4, 4, 3);
@@ -586,8 +480,1202 @@ void check_pool_walk() {
     OA_CHECK(stage.random_state == 16807);
 }
 
+// Eighteen worlds with the values the game leaves in them: every track list,
+// every saved cell, every plot and the generator.
+void check_game_cases() {
+    std::printf("game cases\n");
+    { // 1. east edge: a one-cell flyer in the last column is off the map
+        Stage s;
+        s.bind(4, 4, 2);
+        arm(s.units[1], 1, 3, 1, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 3;
+        s.units[1].saved_cell_z = 1;
+        s.units[1].track_count = 0;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_second(s.units[1], s.game, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 0);
+        OA_CHECK(s.units[1].saved_cell_x == 0xd8f1);
+        OA_CHECK(s.units[1].saved_cell_z == 0xd8f1);
+        OA_CHECK(s.units[1].track_unit[0] == 0);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x0);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x1u);
+    }
+    { // 2. south edge: a one-cell flyer in the last row is off the map
+        Stage s;
+        s.bind(4, 4, 2);
+        arm(s.units[1], 1, 1, 3, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 1;
+        s.units[1].saved_cell_z = 3;
+        s.units[1].track_count = 0;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_second(s.units[1], s.game, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 0);
+        OA_CHECK(s.units[1].saved_cell_x == 0xd8f1);
+        OA_CHECK(s.units[1].saved_cell_z == 0xd8f1);
+        OA_CHECK(s.units[1].track_unit[0] == 0);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x0);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x1u);
+    }
+    { // 3. last column but one is on the map
+        Stage s;
+        s.bind(4, 4, 2);
+        arm(s.units[1], 1, 2, 1, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 2;
+        s.units[1].saved_cell_z = 1;
+        s.units[1].track_count = 0;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_second(s.units[1], s.game, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 0);
+        OA_CHECK(s.units[1].saved_cell_x == 0x2);
+        OA_CHECK(s.units[1].saved_cell_z == 0x1);
+        OA_CHECK(s.units[1].track_unit[0] == 0);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x0);
+        OA_CHECK(s.plots[6].air_unit == 0x1);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x1u);
+    }
+    { // 4. restore, east edge: the saved cell in the last column is off the map
+        Stage s;
+        s.bind(4, 4, 2);
+        arm(s.units[1], 1, 3, 1, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 3;
+        s.units[1].saved_cell_z = 1;
+        s.units[1].track_count = 3;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        s.at(3, 1).air_unit = 0x1;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_first(s.units[1], s.game, false, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 0);
+        OA_CHECK(s.units[1].saved_cell_x == 0x3);
+        OA_CHECK(s.units[1].saved_cell_z == 0x1);
+        OA_CHECK(s.units[1].track_unit[0] == 0);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x0);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x1);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x1u);
+    }
+    { // 5. restore, south edge
+        Stage s;
+        s.bind(4, 4, 2);
+        arm(s.units[1], 1, 1, 3, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 1;
+        s.units[1].saved_cell_z = 3;
+        s.units[1].track_count = 3;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        s.at(1, 3).air_unit = 0x1;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_first(s.units[1], s.game, false, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 0);
+        OA_CHECK(s.units[1].saved_cell_x == 0x1);
+        OA_CHECK(s.units[1].saved_cell_z == 0x3);
+        OA_CHECK(s.units[1].track_unit[0] == 0);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x0);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x1);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x1u);
+    }
+    { // 6. saved cell keeps x and z apart
+        Stage s;
+        s.bind(4, 4, 2);
+        arm(s.units[1], 1, 1, 2, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 1;
+        s.units[1].saved_cell_z = 2;
+        s.units[1].track_count = 0;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_second(s.units[1], s.game, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 0);
+        OA_CHECK(s.units[1].saved_cell_x == 0x1);
+        OA_CHECK(s.units[1].saved_cell_z == 0x2);
+        OA_CHECK(s.units[1].track_unit[0] == 0);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x0);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x1);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x1u);
+    }
+    { // 7. the cell compared is origin x plus column, origin z plus row
+        Stage s;
+        s.bind(4, 4, 4);
+        arm(s.units[1], 1, 0, 0, 2, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 0;
+        s.units[1].saved_cell_z = 0;
+        s.units[1].track_count = 0;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        arm(s.units[2], 2, 3, 3, 1, 1);
+        s.units[2].flags = 0x1000002u;
+        s.units[2].saved_cell_x = 3;
+        s.units[2].saved_cell_z = 3;
+        s.units[2].track_count = 1;
+        s.units[2].def = 3;
+        s.defs[3].trait_flags = 0x800u;
+        s.units[2].track_unit[0] = 3;
+        arm(s.units[3], 3, 1, 0, 1, 1);
+        s.units[3].flags = 0x1000002u;
+        s.units[3].saved_cell_x = 1;
+        s.units[3].saved_cell_z = 0;
+        s.units[3].track_count = 0;
+        s.units[3].def = 4;
+        s.defs[4].trait_flags = 0x800u;
+        s.at(1, 0).air_unit = 0x2;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_second(s.units[1], s.game, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 2);
+        OA_CHECK(s.units[1].saved_cell_x == 0x0);
+        OA_CHECK(s.units[1].saved_cell_z == 0x0);
+        OA_CHECK(s.units[1].track_unit[0] == 2);
+        OA_CHECK(s.units[1].track_unit[1] == 3);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.units[2].track_count == 2);
+        OA_CHECK(s.units[2].saved_cell_x == 0x3);
+        OA_CHECK(s.units[2].saved_cell_z == 0x3);
+        OA_CHECK(s.units[2].track_unit[0] == 3);
+        OA_CHECK(s.units[2].track_unit[1] == 1);
+        OA_CHECK(s.units[2].track_unit[2] == 0);
+        OA_CHECK(s.units[2].track_unit[3] == 0);
+        OA_CHECK(s.units[2].track_unit[4] == 0);
+        OA_CHECK(s.units[2].track_unit[5] == 0);
+        OA_CHECK(s.units[2].track_unit[6] == 0);
+        OA_CHECK(s.units[3].track_count == 1);
+        OA_CHECK(s.units[3].saved_cell_x == 0x1);
+        OA_CHECK(s.units[3].saved_cell_z == 0x0);
+        OA_CHECK(s.units[3].track_unit[0] == 1);
+        OA_CHECK(s.units[3].track_unit[1] == 0);
+        OA_CHECK(s.units[3].track_unit[2] == 0);
+        OA_CHECK(s.units[3].track_unit[3] == 0);
+        OA_CHECK(s.units[3].track_unit[4] == 0);
+        OA_CHECK(s.units[3].track_unit[5] == 0);
+        OA_CHECK(s.units[3].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x1);
+        OA_CHECK(s.plots[1].air_unit == 0x1);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x0);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x41a7u);
+    }
+    { // 8. a listed slot of 0 is skipped though unit 0 covers the cell
+        Stage s;
+        s.bind(4, 4, 3);
+        arm(s.units[0], 0, 1, 1, 1, 1);
+        s.units[0].flags = 0x1000002u;
+        s.units[0].saved_cell_x = 1;
+        s.units[0].saved_cell_z = 1;
+        s.units[0].track_count = 0;
+        s.units[0].def = 1;
+        s.defs[1].trait_flags = 0x800u;
+        arm(s.units[1], 1, 1, 1, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 1;
+        s.units[1].saved_cell_z = 1;
+        s.units[1].track_count = 0;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        arm(s.units[2], 2, 0, 0, 1, 1);
+        s.units[2].flags = 0x1000002u;
+        s.units[2].saved_cell_x = 0;
+        s.units[2].saved_cell_z = 0;
+        s.units[2].track_count = 1;
+        s.units[2].def = 3;
+        s.defs[3].trait_flags = 0x800u;
+        s.units[2].track_unit[0] = 0;
+        s.at(1, 1).air_unit = 0x2;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_second(s.units[1], s.game, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x1);
+        OA_CHECK(s.units[0].saved_cell_z == 0x1);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 1);
+        OA_CHECK(s.units[1].saved_cell_x == 0x1);
+        OA_CHECK(s.units[1].saved_cell_z == 0x1);
+        OA_CHECK(s.units[1].track_unit[0] == 2);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.units[2].track_count == 2);
+        OA_CHECK(s.units[2].saved_cell_x == 0x0);
+        OA_CHECK(s.units[2].saved_cell_z == 0x0);
+        OA_CHECK(s.units[2].track_unit[0] == 0);
+        OA_CHECK(s.units[2].track_unit[1] == 1);
+        OA_CHECK(s.units[2].track_unit[2] == 0);
+        OA_CHECK(s.units[2].track_unit[3] == 0);
+        OA_CHECK(s.units[2].track_unit[4] == 0);
+        OA_CHECK(s.units[2].track_unit[5] == 0);
+        OA_CHECK(s.units[2].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x1);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x41a7u);
+    }
+    { // 9. order of the first two list calls
+        Stage s;
+        s.bind(4, 4, 3);
+        arm(s.units[1], 1, 1, 1, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 1;
+        s.units[1].saved_cell_z = 1;
+        s.units[1].track_count = 0;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        arm(s.units[2], 2, 0, 0, 1, 1);
+        s.units[2].flags = 0x1000002u;
+        s.units[2].saved_cell_x = 0;
+        s.units[2].saved_cell_z = 0;
+        s.units[2].track_count = 0;
+        s.units[2].def = 3;
+        s.defs[3].trait_flags = 0x800u;
+        s.at(1, 1).air_unit = 0x2;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_second(s.units[1], s.game, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 1);
+        OA_CHECK(s.units[1].saved_cell_x == 0x1);
+        OA_CHECK(s.units[1].saved_cell_z == 0x1);
+        OA_CHECK(s.units[1].track_unit[0] == 2);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.units[2].track_count == 1);
+        OA_CHECK(s.units[2].saved_cell_x == 0x0);
+        OA_CHECK(s.units[2].saved_cell_z == 0x0);
+        OA_CHECK(s.units[2].track_unit[0] == 1);
+        OA_CHECK(s.units[2].track_unit[1] == 0);
+        OA_CHECK(s.units[2].track_unit[2] == 0);
+        OA_CHECK(s.units[2].track_unit[3] == 0);
+        OA_CHECK(s.units[2].track_unit[4] == 0);
+        OA_CHECK(s.units[2].track_unit[5] == 0);
+        OA_CHECK(s.units[2].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x1);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x41a7u);
+    }
+    { // 10. an occupant that already lists the flyer is not appended to
+        Stage s;
+        s.bind(4, 4, 3);
+        arm(s.units[1], 1, 1, 1, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 1;
+        s.units[1].saved_cell_z = 1;
+        s.units[1].track_count = 0;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        arm(s.units[2], 2, 0, 0, 1, 1);
+        s.units[2].flags = 0x1000002u;
+        s.units[2].saved_cell_x = 0;
+        s.units[2].saved_cell_z = 0;
+        s.units[2].track_count = 1;
+        s.units[2].def = 3;
+        s.defs[3].trait_flags = 0x800u;
+        s.units[2].track_unit[0] = 1;
+        s.at(1, 1).air_unit = 0x2;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_second(s.units[1], s.game, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 1);
+        OA_CHECK(s.units[1].saved_cell_x == 0x1);
+        OA_CHECK(s.units[1].saved_cell_z == 0x1);
+        OA_CHECK(s.units[1].track_unit[0] == 2);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.units[2].track_count == 1);
+        OA_CHECK(s.units[2].saved_cell_x == 0x0);
+        OA_CHECK(s.units[2].saved_cell_z == 0x0);
+        OA_CHECK(s.units[2].track_unit[0] == 1);
+        OA_CHECK(s.units[2].track_unit[1] == 0);
+        OA_CHECK(s.units[2].track_unit[2] == 0);
+        OA_CHECK(s.units[2].track_unit[3] == 0);
+        OA_CHECK(s.units[2].track_unit[4] == 0);
+        OA_CHECK(s.units[2].track_unit[5] == 0);
+        OA_CHECK(s.units[2].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x1);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x41a7u);
+    }
+    { // 11. a dead occupant inside the window fills the plot
+        Stage s;
+        s.bind(4, 4, 3);
+        arm(s.units[1], 1, 1, 1, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 1;
+        s.units[1].saved_cell_z = 1;
+        s.units[1].track_count = 0;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        arm(s.units[2], 2, 0, 0, 1, 1);
+        s.units[2].flags = 0x2u;
+        s.units[2].saved_cell_x = 0;
+        s.units[2].saved_cell_z = 0;
+        s.units[2].track_count = 0;
+        s.units[2].def = 3;
+        s.defs[3].trait_flags = 0x800u;
+        s.at(1, 1).air_unit = 0x2;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_second(s.units[1], s.game, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == -1);
+        OA_CHECK(s.units[1].saved_cell_x == 0x1);
+        OA_CHECK(s.units[1].saved_cell_z == 0x1);
+        OA_CHECK(s.units[1].track_unit[0] == 0);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.units[2].track_count == 0);
+        OA_CHECK(s.units[2].saved_cell_x == 0x0);
+        OA_CHECK(s.units[2].saved_cell_z == 0x0);
+        OA_CHECK(s.units[2].track_unit[0] == 0);
+        OA_CHECK(s.units[2].track_unit[1] == 0);
+        OA_CHECK(s.units[2].track_unit[2] == 0);
+        OA_CHECK(s.units[2].track_unit[3] == 0);
+        OA_CHECK(s.units[2].track_unit[4] == 0);
+        OA_CHECK(s.units[2].track_unit[5] == 0);
+        OA_CHECK(s.units[2].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0xffff);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x1u);
+    }
+    { // 12. a dead listed unit that covers the cell is not counted
+        Stage s;
+        s.bind(4, 4, 4);
+        arm(s.units[1], 1, 1, 1, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 1;
+        s.units[1].saved_cell_z = 1;
+        s.units[1].track_count = 0;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        arm(s.units[2], 2, 0, 0, 1, 1);
+        s.units[2].flags = 0x1000002u;
+        s.units[2].saved_cell_x = 0;
+        s.units[2].saved_cell_z = 0;
+        s.units[2].track_count = 1;
+        s.units[2].def = 3;
+        s.defs[3].trait_flags = 0x800u;
+        s.units[2].track_unit[0] = 3;
+        arm(s.units[3], 3, 1, 1, 1, 1);
+        s.units[3].flags = 0x2u;
+        s.units[3].saved_cell_x = 1;
+        s.units[3].saved_cell_z = 1;
+        s.units[3].track_count = 0;
+        s.units[3].def = 4;
+        s.defs[4].trait_flags = 0x800u;
+        s.at(1, 1).air_unit = 0x2;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_second(s.units[1], s.game, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 1);
+        OA_CHECK(s.units[1].saved_cell_x == 0x1);
+        OA_CHECK(s.units[1].saved_cell_z == 0x1);
+        OA_CHECK(s.units[1].track_unit[0] == 2);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.units[2].track_count == 2);
+        OA_CHECK(s.units[2].saved_cell_x == 0x0);
+        OA_CHECK(s.units[2].saved_cell_z == 0x0);
+        OA_CHECK(s.units[2].track_unit[0] == 3);
+        OA_CHECK(s.units[2].track_unit[1] == 1);
+        OA_CHECK(s.units[2].track_unit[2] == 0);
+        OA_CHECK(s.units[2].track_unit[3] == 0);
+        OA_CHECK(s.units[2].track_unit[4] == 0);
+        OA_CHECK(s.units[2].track_unit[5] == 0);
+        OA_CHECK(s.units[2].track_unit[6] == 0);
+        OA_CHECK(s.units[3].track_count == 0);
+        OA_CHECK(s.units[3].saved_cell_x == 0x1);
+        OA_CHECK(s.units[3].saved_cell_z == 0x1);
+        OA_CHECK(s.units[3].track_unit[0] == 0);
+        OA_CHECK(s.units[3].track_unit[1] == 0);
+        OA_CHECK(s.units[3].track_unit[2] == 0);
+        OA_CHECK(s.units[3].track_unit[3] == 0);
+        OA_CHECK(s.units[3].track_unit[4] == 0);
+        OA_CHECK(s.units[3].track_unit[5] == 0);
+        OA_CHECK(s.units[3].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x1);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x41a7u);
+    }
+    { // 13. restore with a count of minus two does not walk the pool
+        Stage s;
+        s.bind(4, 4, 3);
+        arm(s.units[1], 1, 1, 1, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 1;
+        s.units[1].saved_cell_z = 1;
+        s.units[1].track_count = -2;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        arm(s.units[2], 2, 0, 0, 1, 1);
+        s.units[2].flags = 0x1000002u;
+        s.units[2].saved_cell_x = 0;
+        s.units[2].saved_cell_z = 0;
+        s.units[2].track_count = 1;
+        s.units[2].def = 3;
+        s.defs[3].trait_flags = 0x800u;
+        s.units[2].track_unit[0] = 1;
+        s.at(1, 1).air_unit = 0x9;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_first(s.units[1], s.game, false, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 0);
+        OA_CHECK(s.units[1].saved_cell_x == 0x1);
+        OA_CHECK(s.units[1].saved_cell_z == 0x1);
+        OA_CHECK(s.units[1].track_unit[0] == 0);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.units[2].track_count == 1);
+        OA_CHECK(s.units[2].saved_cell_x == 0x0);
+        OA_CHECK(s.units[2].saved_cell_z == 0x0);
+        OA_CHECK(s.units[2].track_unit[0] == 1);
+        OA_CHECK(s.units[2].track_unit[1] == 0);
+        OA_CHECK(s.units[2].track_unit[2] == 0);
+        OA_CHECK(s.units[2].track_unit[3] == 0);
+        OA_CHECK(s.units[2].track_unit[4] == 0);
+        OA_CHECK(s.units[2].track_unit[5] == 0);
+        OA_CHECK(s.units[2].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x9);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x1u);
+    }
+    { // 14. restore with a count of minus one walks the pool
+        Stage s;
+        s.bind(4, 4, 3);
+        arm(s.units[1], 1, 1, 1, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 1;
+        s.units[1].saved_cell_z = 1;
+        s.units[1].track_count = -1;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        arm(s.units[2], 2, 0, 0, 1, 1);
+        s.units[2].flags = 0x1000002u;
+        s.units[2].saved_cell_x = 0;
+        s.units[2].saved_cell_z = 0;
+        s.units[2].track_count = 1;
+        s.units[2].def = 3;
+        s.defs[3].trait_flags = 0x800u;
+        s.units[2].track_unit[0] = 1;
+        s.at(1, 1).air_unit = 0x9;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_first(s.units[1], s.game, false, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 0);
+        OA_CHECK(s.units[1].saved_cell_x == 0x1);
+        OA_CHECK(s.units[1].saved_cell_z == 0x1);
+        OA_CHECK(s.units[1].track_unit[0] == 0);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.units[2].track_count == 0);
+        OA_CHECK(s.units[2].saved_cell_x == 0x0);
+        OA_CHECK(s.units[2].saved_cell_z == 0x0);
+        OA_CHECK(s.units[2].track_unit[0] == 1);
+        OA_CHECK(s.units[2].track_unit[1] == 0);
+        OA_CHECK(s.units[2].track_unit[2] == 0);
+        OA_CHECK(s.units[2].track_unit[3] == 0);
+        OA_CHECK(s.units[2].track_unit[4] == 0);
+        OA_CHECK(s.units[2].track_unit[5] == 0);
+        OA_CHECK(s.units[2].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x9);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x1u);
+    }
+    { // 15. clear makes no list call though a listed flyer holds this one
+        Stage s;
+        s.bind(4, 4, 3);
+        arm(s.units[1], 1, 1, 1, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 1;
+        s.units[1].saved_cell_z = 1;
+        s.units[1].track_count = 1;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        s.units[1].track_unit[0] = 2;
+        arm(s.units[2], 2, 0, 0, 1, 1);
+        s.units[2].flags = 0x1000002u;
+        s.units[2].saved_cell_x = 0;
+        s.units[2].saved_cell_z = 0;
+        s.units[2].track_count = 1;
+        s.units[2].def = 3;
+        s.defs[3].trait_flags = 0x800u;
+        s.units[2].track_unit[0] = 1;
+        s.at(1, 1).air_unit = 0x1;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_first(s.units[1], s.game, true, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 0);
+        OA_CHECK(s.units[1].saved_cell_x == 0x1);
+        OA_CHECK(s.units[1].saved_cell_z == 0x1);
+        OA_CHECK(s.units[1].track_unit[0] == 2);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.units[2].track_count == 1);
+        OA_CHECK(s.units[2].saved_cell_x == 0x0);
+        OA_CHECK(s.units[2].saved_cell_z == 0x0);
+        OA_CHECK(s.units[2].track_unit[0] == 1);
+        OA_CHECK(s.units[2].track_unit[1] == 0);
+        OA_CHECK(s.units[2].track_unit[2] == 0);
+        OA_CHECK(s.units[2].track_unit[3] == 0);
+        OA_CHECK(s.units[2].track_unit[4] == 0);
+        OA_CHECK(s.units[2].track_unit[5] == 0);
+        OA_CHECK(s.units[2].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x0);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x1u);
+    }
+    { // 16. restore measures from the saved cell, not the live one
+        Stage s;
+        s.bind(4, 4, 3);
+        arm(s.units[1], 1, 3, 3, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 1;
+        s.units[1].saved_cell_z = 1;
+        s.units[1].track_count = 1;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        s.units[1].track_unit[0] = 2;
+        arm(s.units[2], 2, 2, 2, 1, 1);
+        s.units[2].flags = 0x1000002u;
+        s.units[2].saved_cell_x = 1;
+        s.units[2].saved_cell_z = 1;
+        s.units[2].track_count = 0;
+        s.units[2].def = 3;
+        s.defs[3].trait_flags = 0x800u;
+        s.at(1, 1).air_unit = 0x1;
+        s.random_state = 0x12345678u;
+        movement::sim_step_flyers_first(s.units[1], s.game, false, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 0);
+        OA_CHECK(s.units[1].saved_cell_x == 0x1);
+        OA_CHECK(s.units[1].saved_cell_z == 0x1);
+        OA_CHECK(s.units[1].track_unit[0] == 2);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.units[2].track_count == 0);
+        OA_CHECK(s.units[2].saved_cell_x == 0x1);
+        OA_CHECK(s.units[2].saved_cell_z == 0x1);
+        OA_CHECK(s.units[2].track_unit[0] == 0);
+        OA_CHECK(s.units[2].track_unit[1] == 0);
+        OA_CHECK(s.units[2].track_unit[2] == 0);
+        OA_CHECK(s.units[2].track_unit[3] == 0);
+        OA_CHECK(s.units[2].track_unit[4] == 0);
+        OA_CHECK(s.units[2].track_unit[5] == 0);
+        OA_CHECK(s.units[2].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x2);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x12345678u);
+    }
+    { // 17. restore skips a dead listed unit whose saved cell covers
+        Stage s;
+        s.bind(4, 4, 3);
+        arm(s.units[1], 1, 1, 1, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 1;
+        s.units[1].saved_cell_z = 1;
+        s.units[1].track_count = 1;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        s.units[1].track_unit[0] = 2;
+        arm(s.units[2], 2, 1, 1, 1, 1);
+        s.units[2].flags = 0x2u;
+        s.units[2].saved_cell_x = 1;
+        s.units[2].saved_cell_z = 1;
+        s.units[2].track_count = 0;
+        s.units[2].def = 3;
+        s.defs[3].trait_flags = 0x800u;
+        s.at(1, 1).air_unit = 0x1;
+        s.random_state = 0x12345678u;
+        movement::sim_step_flyers_first(s.units[1], s.game, false, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 0);
+        OA_CHECK(s.units[1].saved_cell_x == 0x1);
+        OA_CHECK(s.units[1].saved_cell_z == 0x1);
+        OA_CHECK(s.units[1].track_unit[0] == 2);
+        OA_CHECK(s.units[1].track_unit[1] == 0);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.units[2].track_count == 0);
+        OA_CHECK(s.units[2].saved_cell_x == 0x1);
+        OA_CHECK(s.units[2].saved_cell_z == 0x1);
+        OA_CHECK(s.units[2].track_unit[0] == 0);
+        OA_CHECK(s.units[2].track_unit[1] == 0);
+        OA_CHECK(s.units[2].track_unit[2] == 0);
+        OA_CHECK(s.units[2].track_unit[3] == 0);
+        OA_CHECK(s.units[2].track_unit[4] == 0);
+        OA_CHECK(s.units[2].track_unit[5] == 0);
+        OA_CHECK(s.units[2].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x0);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x12345678u);
+    }
+    { // 18. restore with two covering flyers draws once
+        Stage s;
+        s.bind(4, 4, 4);
+        arm(s.units[1], 1, 1, 1, 1, 1);
+        s.units[1].flags = 0x1000002u;
+        s.units[1].saved_cell_x = 1;
+        s.units[1].saved_cell_z = 1;
+        s.units[1].track_count = 2;
+        s.units[1].def = 2;
+        s.defs[2].trait_flags = 0x800u;
+        s.units[1].track_unit[0] = 2;
+        s.units[1].track_unit[1] = 3;
+        arm(s.units[2], 2, 1, 1, 1, 1);
+        s.units[2].flags = 0x1000002u;
+        s.units[2].saved_cell_x = 1;
+        s.units[2].saved_cell_z = 1;
+        s.units[2].track_count = 0;
+        s.units[2].def = 3;
+        s.defs[3].trait_flags = 0x800u;
+        arm(s.units[3], 3, 1, 1, 1, 1);
+        s.units[3].flags = 0x1000002u;
+        s.units[3].saved_cell_x = 1;
+        s.units[3].saved_cell_z = 1;
+        s.units[3].track_count = 0;
+        s.units[3].def = 4;
+        s.defs[4].trait_flags = 0x800u;
+        s.at(1, 1).air_unit = 0x1;
+        s.random_state = 0x1u;
+        movement::sim_step_flyers_first(s.units[1], s.game, false, s.world);
+        OA_CHECK(s.units[0].track_count == 0);
+        OA_CHECK(s.units[0].saved_cell_x == 0x0);
+        OA_CHECK(s.units[0].saved_cell_z == 0x0);
+        OA_CHECK(s.units[0].track_unit[0] == 0);
+        OA_CHECK(s.units[0].track_unit[1] == 0);
+        OA_CHECK(s.units[0].track_unit[2] == 0);
+        OA_CHECK(s.units[0].track_unit[3] == 0);
+        OA_CHECK(s.units[0].track_unit[4] == 0);
+        OA_CHECK(s.units[0].track_unit[5] == 0);
+        OA_CHECK(s.units[0].track_unit[6] == 0);
+        OA_CHECK(s.units[1].track_count == 0);
+        OA_CHECK(s.units[1].saved_cell_x == 0x1);
+        OA_CHECK(s.units[1].saved_cell_z == 0x1);
+        OA_CHECK(s.units[1].track_unit[0] == 2);
+        OA_CHECK(s.units[1].track_unit[1] == 3);
+        OA_CHECK(s.units[1].track_unit[2] == 0);
+        OA_CHECK(s.units[1].track_unit[3] == 0);
+        OA_CHECK(s.units[1].track_unit[4] == 0);
+        OA_CHECK(s.units[1].track_unit[5] == 0);
+        OA_CHECK(s.units[1].track_unit[6] == 0);
+        OA_CHECK(s.units[2].track_count == 0);
+        OA_CHECK(s.units[2].saved_cell_x == 0x1);
+        OA_CHECK(s.units[2].saved_cell_z == 0x1);
+        OA_CHECK(s.units[2].track_unit[0] == 0);
+        OA_CHECK(s.units[2].track_unit[1] == 0);
+        OA_CHECK(s.units[2].track_unit[2] == 0);
+        OA_CHECK(s.units[2].track_unit[3] == 0);
+        OA_CHECK(s.units[2].track_unit[4] == 0);
+        OA_CHECK(s.units[2].track_unit[5] == 0);
+        OA_CHECK(s.units[2].track_unit[6] == 0);
+        OA_CHECK(s.units[3].track_count == 0);
+        OA_CHECK(s.units[3].saved_cell_x == 0x1);
+        OA_CHECK(s.units[3].saved_cell_z == 0x1);
+        OA_CHECK(s.units[3].track_unit[0] == 0);
+        OA_CHECK(s.units[3].track_unit[1] == 0);
+        OA_CHECK(s.units[3].track_unit[2] == 0);
+        OA_CHECK(s.units[3].track_unit[3] == 0);
+        OA_CHECK(s.units[3].track_unit[4] == 0);
+        OA_CHECK(s.units[3].track_unit[5] == 0);
+        OA_CHECK(s.units[3].track_unit[6] == 0);
+        OA_CHECK(s.plots[0].air_unit == 0x0);
+        OA_CHECK(s.plots[1].air_unit == 0x0);
+        OA_CHECK(s.plots[2].air_unit == 0x0);
+        OA_CHECK(s.plots[3].air_unit == 0x0);
+        OA_CHECK(s.plots[4].air_unit == 0x0);
+        OA_CHECK(s.plots[5].air_unit == 0x3);
+        OA_CHECK(s.plots[6].air_unit == 0x0);
+        OA_CHECK(s.plots[7].air_unit == 0x0);
+        OA_CHECK(s.plots[8].air_unit == 0x0);
+        OA_CHECK(s.plots[9].air_unit == 0x0);
+        OA_CHECK(s.plots[10].air_unit == 0x0);
+        OA_CHECK(s.plots[11].air_unit == 0x0);
+        OA_CHECK(s.plots[12].air_unit == 0x0);
+        OA_CHECK(s.plots[13].air_unit == 0x0);
+        OA_CHECK(s.plots[14].air_unit == 0x0);
+        OA_CHECK(s.plots[15].air_unit == 0x0);
+        OA_CHECK(s.random_state == 0x41a7u);
+    }
+}
+
 #ifndef _WIN32
-void expect_named_end(std::string_view name, void (*call)()) {
+void expect_named_end(std::string_view line, void (*call)()) {
     int pipe_fds[2] = {-1, -1};
     OA_CHECK(pipe(pipe_fds) == 0);
     if (pipe_fds[0] < 0)
@@ -619,43 +1707,11 @@ void expect_named_end(std::string_view name, void (*call)()) {
     buffer[filled] = '\0';
     int status = 0;
     OA_CHECK(waitpid(child, &status, 0) == child);
-    char expected[80];
-    std::snprintf(
-        expected,
-        sizeof expected,
-        "not implemented: %.*s\n",
-        static_cast<int>(name.size()),
-        name.data()
-    );
-    OA_CHECK(std::strcmp(buffer, expected) == 0);
+    OA_CHECK(std::string_view(buffer) == line);
     OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
 }
 
-void abort_append() {
-    Stage stage;
-    stage.bind(4, 4, 3);
-    arm(stage.units[1], 1, 1, 1, 1, 1);
-    arm(stage.units[2], 2, 0, 0, 1, 1);
-    stage.at(1, 1).air_unit = 2;
-    stage.world.hooks.append_track = nullptr;
-    movement::sim_step_flyers_second(stage.units[1], stage.game, stage.world);
-}
-
-void abort_remove() {
-    Stage stage;
-    stage.bind(4, 4, 3);
-    arm(stage.units[1], 1, 1, 1, 1, 1);
-    stage.units[1].track_count = 1;
-    stage.units[1].track_unit[0] = 2;
-    arm(stage.units[2], 2, 0, 0, 1, 1);
-    stage.units[2].track_count = 1;
-    stage.units[2].track_unit[0] = 1;
-    stage.at(1, 1).air_unit = 9;
-    stage.world.hooks.remove_track = nullptr;
-    movement::sim_step_flyers_first(stage.units[1], stage.game, false, stage.world);
-}
-
-void abort_random() {
+void abort_stamp_random() {
     Stage stage;
     stage.bind(4, 4, 3);
     arm(stage.units[1], 1, 1, 1, 1, 1);
@@ -677,7 +1733,7 @@ void abort_definition() {
     movement::sim_step_flyers_first(stage.units[1], stage.game, false, stage.world);
 }
 
-void abort_units() {
+void abort_pool_window() {
     Stage stage;
     stage.bind(4, 4, 2);
     arm(stage.units[1], 1, 1, 1, 1, 1);
@@ -689,7 +1745,45 @@ void abort_units() {
     movement::sim_step_flyers_first(stage.units[1], stage.game, false, stage.world);
 }
 
-void abort_plots() {
+// An occupied plot names a unit, and there is no window to find it in.
+void abort_stamp_window() {
+    Stage stage;
+    stage.bind(4, 4, 3);
+    arm(stage.units[1], 1, 1, 1, 1, 1);
+    arm(stage.units[2], 2, 0, 0, 1, 1);
+    stage.at(1, 1).air_unit = 2;
+    stage.world.units.begin = nullptr;
+    stage.world.units.end = nullptr;
+    movement::sim_step_flyers_second(stage.units[1], stage.game, stage.world);
+}
+
+// The plot holds this flyer and its list names a unit to put back.
+void abort_restore_window() {
+    Stage stage;
+    stage.bind(4, 4, 3);
+    arm(stage.units[1], 1, 1, 1, 1, 1);
+    stage.units[1].track_count = 1;
+    stage.units[1].track_unit[0] = 2;
+    stage.at(1, 1).air_unit = 1;
+    stage.world.units.begin = nullptr;
+    stage.world.units.end = nullptr;
+    movement::sim_step_flyers_first(stage.units[1], stage.game, false, stage.world);
+}
+
+// The plot is another flyer's, so only the walk that releases the list names a unit.
+void abort_release_window() {
+    Stage stage;
+    stage.bind(4, 4, 3);
+    arm(stage.units[1], 1, 1, 1, 1, 1);
+    stage.units[1].track_count = 1;
+    stage.units[1].track_unit[0] = 2;
+    stage.at(1, 1).air_unit = 9;
+    stage.world.units.begin = nullptr;
+    stage.world.units.end = nullptr;
+    movement::sim_step_flyers_first(stage.units[1], stage.game, false, stage.world);
+}
+
+void abort_stamp_plots() {
     Stage stage;
     stage.bind(2, 2, 2);
     arm(stage.units[1], 1, 0, 0, 1, 1);
@@ -697,10 +1791,36 @@ void abort_plots() {
     movement::sim_step_flyers_second(stage.units[1], stage.game, stage.world);
 }
 
-void abort_without_world() {
-    KingdomsUnit unit{};
-    KingdomsGame game{};
-    movement::sim_step_flyers_first(unit, game, false);
+void abort_restore_plots() {
+    Stage stage;
+    stage.bind(4, 4, 2);
+    arm(stage.units[1], 1, 1, 1, 1, 1);
+    stage.world.plots = {};
+    movement::sim_step_flyers_first(stage.units[1], stage.game, true, stage.world);
+}
+
+void abort_restore_random() {
+    Stage stage;
+    stage.bind(4, 4, 4);
+    arm(stage.units[1], 1, 1, 1, 1, 1);
+    stage.units[1].track_count = 2;
+    stage.units[1].track_unit[0] = 2;
+    stage.units[1].track_unit[1] = 3;
+    arm(stage.units[2], 2, 1, 1, 1, 1);
+    arm(stage.units[3], 3, 1, 1, 1, 1);
+    stage.at(1, 1).air_unit = 1;
+    stage.world.random_state = nullptr;
+    movement::sim_step_flyers_first(stage.units[1], stage.game, false, stage.world);
+}
+
+// The count runs past the seven entries.
+void abort_restore_entry() {
+    Stage stage;
+    stage.bind(4, 4, 3);
+    arm(stage.units[1], 1, 1, 1, 1, 1);
+    stage.units[1].track_count = 8;
+    stage.at(1, 1).air_unit = 9;
+    movement::sim_step_flyers_first(stage.units[1], stage.game, false, stage.world);
 }
 #endif
 
@@ -713,18 +1833,21 @@ int main() {
     check_empty_footprints();
     check_occupied_cells();
     check_covering_and_overflow();
-    check_reshape();
     check_clear_and_restore();
     check_pool_walk();
+    check_game_cases();
 #ifndef _WIN32
     std::printf("ends\n");
-    expect_named_end("append_track", abort_append);
-    expect_named_end("remove_track", abort_remove);
-    expect_named_end("random_state", abort_random);
-    expect_named_end("unit definition", abort_definition);
-    expect_named_end("units", abort_units);
-    expect_named_end("plots", abort_plots);
-    expect_named_end("sim_step_flyers_first", abort_without_world);
+    expect_named_end("sim_step_flyers_second: missing plots\n", abort_stamp_plots);
+    expect_named_end("sim_step_flyers_first: missing plots\n", abort_restore_plots);
+    expect_named_end("sim_step_flyers_second: missing unit window\n", abort_stamp_window);
+    expect_named_end("sim_step_flyers_first: missing unit window\n", abort_restore_window);
+    expect_named_end("sim_step_flyers_first: missing unit window\n", abort_release_window);
+    expect_named_end("sim_step_flyers_first: missing unit window\n", abort_pool_window);
+    expect_named_end("sim_step_flyers_first: missing unit definition\n", abort_definition);
+    expect_named_end("sim_step_flyers_second: missing generator state\n", abort_stamp_random);
+    expect_named_end("sim_step_flyers_first: missing generator state\n", abort_restore_random);
+    expect_named_end("sim_step_flyers_first: missing track entry\n", abort_restore_entry);
 #endif
     return oa::test::check_exit_status();
 }
