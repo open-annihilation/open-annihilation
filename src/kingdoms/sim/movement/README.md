@@ -29,13 +29,12 @@ Path slots, squad size and carry links are not called from this module. `SearchH
 
 `vtol_goal.hpp` holds one flying goal. `sim_pick_goal_heading` writes the heading that goal asks for: toward the target's sweet spot, the target's own heading, or the heading stored on the goal. `sim_unit_reaches_goal` reads the goal's point and reports whether the unit is inside it. A goal that carries its own radius uses that radius and ignores the target, the heading and the height. Otherwise the horizontal distance must be at most half a world unit, and the goal can also require a target, a matching heading and a height within one world unit. The horizontal distance is rounded at 53-bit precision.
 
-`sim_pick_goal_heading` calls two hooks, and only on the sweet-spot path. `sim_unit_reaches_goal` calls one hook, and always. An unset hook ends the program and names itself.
+`VtolGoal` carries two 32-bit links. The caller supplies the units they name. A missing unit ends the program when a call needs to read it. On the sweet-spot path, `sim_pick_goal_heading` calls `sweet_spot`, then stores the low sixteen bits of `sim_heading_between_points` from the steered unit to that point. `sim_unit_reaches_goal` always calls `goal_point`. An unset hook ends the program and names itself.
 
-- `goal_point` writes the goal's point before the distance is measured. The goal's point routine binds it. That routine is not declared yet.
-- `sweet_spot` writes the target's sweet spot. The sweet-spot query binds it once piece queries are usable by both games. They are not, so this module does not call that query.
-- `heading_between` returns the heading from one point to another. Only the low sixteen bits are stored. That routine is not declared in this module yet.
+- `goal_point` writes the goal's point before the distance is measured.
+- `sweet_spot` writes the target's sweet spot. The sweet-spot query binds it once piece queries are usable by both games.
 
-`kingdoms-sim-vtol-goal` checks both results against hand-built goals, including a distance of exactly half a world unit, a radius the unit is standing on, a wrapped position difference, and the height whose absolute value does not fit in 32 bits. It also checks that each unset hook ends the program and names itself.
+`kingdoms-sim-vtol-goal` checks the link positions, heading direction, distance rounding at the radius, the half-unit boundary and wrapped differences. It also checks the messages for missing units and unset hooks.
 
 `track.hpp` holds coordinate steps, the seven-slot track list, a carry link and a drop, and the heading between two points. `util_step_toward` moves one coordinate toward another by a step and stops on the target. `util_step_coord_pair` steps both halves of a packed pair by the low sixteen bits of the step, wrapping each half. `util_max_axis_delta` is the larger absolute difference of the two halves. `util_step_pair_closer` replaces a stored pair with a step from the farther of two other pairs toward the nearer. `util_octant_from_signs` is the direction word for the signs of those halves; the high bits of the vertical difference stay in the word. `sim_push_track_slot` appends a slot and `sim_remove_track_slot` takes one out. `sim_heading_between_points` is the heading from one point to another, using x and z. `sim_heading_or_keep` keeps a supplied heading when the points share x and z.
 

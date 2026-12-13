@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/movement/track.hpp"
 
 #include "oa/base/layout.h"
 
@@ -46,27 +47,9 @@ inline constexpr double goal_default_reach = 0.5;
 /// Scale from a 16.16 position difference to world units.
 inline constexpr double goal_position_scale = 1.0 / 65536.0;
 
-/// A point in the world: x, height, then z, each in 16.16.
-struct GoalPoint {
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-};
-
-OA_ASSERT_SIZE(GoalPoint, 12);
-OA_ASSERT_OFFSET(GoalPoint, x, 0);
-OA_ASSERT_OFFSET(GoalPoint, y, 4);
-OA_ASSERT_OFFSET(GoalPoint, z, 8);
-
-/// One flying goal.
-///
-/// The flag word, the radius and the stored heading are the fields these
-/// routines read. The height bias and the piece are carried so those fields
-/// stay where the goal stores them; neither routine reads them. The two links
-/// are the unit being steered and the target it follows. Bytes that sit
-/// between those links are not read here, so they are not a field.
 #pragma pack(push, 1)
 
+/// Holds the part of a flying goal through its target link.
 struct VtolGoal {
     /// Bytes kept ahead of the flag word. Neither routine reads them.
     uint8_t carried_prefix[8]{};
@@ -81,19 +64,25 @@ struct VtolGoal {
     /// Piece the point follows. Not read here.
     int16_t piece{};
     /// Unit being steered. Read when the heading is toward the sweet spot.
-    KingdomsUnit* unit{};
+    oa_ref32 unit{};
+    /// Four bytes carried between the unit links.
+    uint8_t block_after_unit[4]{};
     /// Target the goal follows. Null when the goal has none.
-    KingdomsUnit* target{};
+    oa_ref32 target{};
 };
 
 #pragma pack(pop)
 
+OA_ASSERT_SIZE(VtolGoal, 30);
+OA_ASSERT_OFFSET(VtolGoal, carried_prefix, 0);
 OA_ASSERT_OFFSET(VtolGoal, flags, 8);
 OA_ASSERT_OFFSET(VtolGoal, arrive_radius, 10);
 OA_ASSERT_OFFSET(VtolGoal, height_bias, 12);
 OA_ASSERT_OFFSET(VtolGoal, stored_heading, 14);
 OA_ASSERT_OFFSET(VtolGoal, piece, 16);
 OA_ASSERT_OFFSET(VtolGoal, unit, 18);
+OA_ASSERT_OFFSET(VtolGoal, block_after_unit, 22);
+OA_ASSERT_OFFSET(VtolGoal, target, 26);
 
 /// Calls the heading pick and the arrival test make.
 ///
@@ -107,24 +96,15 @@ struct VtolGoalHooks {
     ///
     /// Called on the goal before the distance is measured. x and z are the
     /// horizontal position and y is the height, each in 16.16. The caller
-    /// does not look at a success flag: it uses the three words written here.
-    /// The goal's point routine binds this. It is not declared yet.
-    void (*goal_point)(void* context, const VtolGoal& goal, GoalPoint& out){};
+    /// uses all three words and ignores the point routine's return value.
+    void (*goal_point)(void* context, const VtolGoal& goal, WorldPoint& out){};
 
     /// Writes the target's sweet spot. Must be set when that heading is asked.
     ///
     /// Called with the target. x, height and z are 16.16. No return is used.
     /// The sweet-spot query binds this once piece queries are usable by both
-    /// games. They are not, so this module does not call that query.
-    void (*sweet_spot)(void* context, const KingdomsUnit& target, GoalPoint& out){};
-
-    /// Heading from `from` to `to`. Must be set when a sweet-spot heading is asked.
-    ///
-    /// The result is the angle of `from` minus `to` on x and on z. y is not
-    /// read. Only the low sixteen bits of the result are stored. The heading
-    /// from one point to another binds this. It is not declared in this module
-    /// yet, so it is not called from here.
-    uint32_t (*heading_between)(void* context, const GoalPoint& from, const GoalPoint& to){};
+    /// games.
+    void (*sweet_spot)(void* context, const KingdomsUnit& target, WorldPoint& out){};
 };
 
 /// Writes the heading a flying goal asks the unit to face.
@@ -135,15 +115,25 @@ struct VtolGoalHooks {
 /// when it is not. With no follow bit, or with no target, the stored heading is
 /// written when that bit is set. Nothing is written when the call returns 0.
 ///
+/// The caller resolves the two links. A missing unit ends the program only
+/// when the chosen heading needs that unit.
+///
 /// @param goal the flying goal
+/// @param unit the steered unit for the sweet-spot heading
+/// @param target the unit named by the target link
 /// @param[out] heading receives the heading when the call returns 1
-/// @param hooks sweet spot and the heading between two points
+/// @param hooks the sweet-spot query
 /// @return 1 when a heading was written, 0 when the unit keeps its heading
 /// @quirk The sweet-spot bit does nothing unless a follow bit is set and the
 ///        target is present.
 /// @quirk A sweet-spot request wins over the stored heading.
-[[nodiscard]] int32_t
-sim_pick_goal_heading(const VtolGoal& goal, uint16_t& heading, const VtolGoalHooks& hooks);
+[[nodiscard]] int32_t sim_pick_goal_heading(
+    const VtolGoal& goal,
+    const KingdomsUnit* unit,
+    const KingdomsUnit* target,
+    uint16_t& heading,
+    const VtolGoalHooks& hooks
+);
 
 /// Reports whether the unit has reached the flying goal.
 ///
@@ -156,8 +146,12 @@ sim_pick_goal_heading(const VtolGoal& goal, uint16_t& heading, const VtolGoalHoo
 /// bit is set, and a height gap of more than one world unit fails it when that
 /// bit is set.
 ///
+/// A required but absent target fails arrival before the heading check.
+/// Reaching a heading comparison without a target ends the program.
+///
 /// @param goal the flying goal
-/// @param unit the unit being tested
+/// @param unit the unit being tested, independent of the steered unit link
+/// @param target the caller-resolved target, required only when comparing headings
 /// @param hooks the goal's point
 /// @return 1 when the unit has arrived, 0 when it has not
 /// @quirk A distance equal to the goal's own radius has not arrived. A distance
@@ -167,7 +161,11 @@ sim_pick_goal_heading(const VtolGoal& goal, uint16_t& heading, const VtolGoalHoo
 /// @quirk A height difference equal to the most negative 32-bit value still
 ///        counts as close: that absolute value does not fit in 32 bits, and
 ///        the comparison sees the bit pattern as negative.
-[[nodiscard]] int32_t
-sim_unit_reaches_goal(const VtolGoal& goal, const KingdomsUnit& unit, const VtolGoalHooks& hooks);
+[[nodiscard]] int32_t sim_unit_reaches_goal(
+    const VtolGoal& goal,
+    const KingdomsUnit& unit,
+    const KingdomsUnit* target,
+    const VtolGoalHooks& hooks
+);
 
 } // namespace oa::kingdoms::sim::movement

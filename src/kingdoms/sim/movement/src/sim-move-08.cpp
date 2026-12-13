@@ -9,11 +9,20 @@
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
 
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 
 namespace oa::kingdoms::sim::movement {
 namespace {
 
 namespace gm = oa::base::game_math;
+
+/// Names the call and the unit it needs before ending the program.
+[[noreturn]] void missing_unit(const char* routine, const char* unit) noexcept {
+    std::fprintf(stderr, "%s: missing %s unit\n", routine, unit);
+    std::fflush(stderr);
+    std::abort();
+}
 
 /// Wrapped 32-bit difference.
 [[nodiscard]] int32_t wrapped_difference(int32_t left, int32_t right) noexcept {
@@ -48,26 +57,32 @@ namespace gm = oa::base::game_math;
 
 } // namespace
 
-int32_t sim_pick_goal_heading(const VtolGoal& goal, uint16_t& heading, const VtolGoalHooks& hooks) {
+int32_t sim_pick_goal_heading(
+    const VtolGoal& goal,
+    const KingdomsUnit* unit,
+    const KingdomsUnit* target,
+    uint16_t& heading,
+    const VtolGoalHooks& hooks
+) {
     const uint16_t bits = goal.flags;
-    if ((bits & goal_follow_target) != 0 && goal.target != nullptr) {
+    if ((bits & goal_follow_target) != 0 && goal.target != 0) {
         if ((bits & goal_sweet_spot_heading) != 0) {
             if (hooks.sweet_spot == nullptr)
                 not_implemented("sweet_spot");
-            GoalPoint sweet{};
-            hooks.sweet_spot(hooks.context, *goal.target, sweet);
-            if (hooks.heading_between == nullptr)
-                not_implemented("heading_between");
-            GoalPoint from{};
-            from.x = goal.unit->pos_x;
-            from.y = goal.unit->pos_y;
-            from.z = goal.unit->pos_z;
-            const uint32_t turned = hooks.heading_between(hooks.context, from, sweet);
-            heading = static_cast<uint16_t>(turned);
+            if (target == nullptr)
+                missing_unit("sim_pick_goal_heading", "target");
+            WorldPoint sweet{};
+            hooks.sweet_spot(hooks.context, *target, sweet);
+            if (goal.unit == 0 || unit == nullptr)
+                missing_unit("sim_pick_goal_heading", "steered");
+            const WorldPoint from{unit->pos_x, unit->pos_y, unit->pos_z};
+            heading = static_cast<uint16_t>(sim_heading_between_points(from, sweet));
             return 1;
         }
         if ((bits & goal_use_stored_heading) == 0) {
-            heading = goal.target->heading;
+            if (target == nullptr)
+                missing_unit("sim_pick_goal_heading", "target");
+            heading = target->heading;
             return 1;
         }
         heading = goal.stored_heading;
@@ -79,11 +94,15 @@ int32_t sim_pick_goal_heading(const VtolGoal& goal, uint16_t& heading, const Vto
     return 1;
 }
 
-int32_t
-sim_unit_reaches_goal(const VtolGoal& goal, const KingdomsUnit& unit, const VtolGoalHooks& hooks) {
+int32_t sim_unit_reaches_goal(
+    const VtolGoal& goal,
+    const KingdomsUnit& unit,
+    const KingdomsUnit* target,
+    const VtolGoalHooks& hooks
+) {
     if (hooks.goal_point == nullptr)
         not_implemented("goal_point");
-    GoalPoint point{};
+    WorldPoint point{};
     hooks.goal_point(hooks.context, goal, point);
     const int32_t dz = wrapped_difference(unit.pos_z, point.z);
     const int32_t dx = wrapped_difference(unit.pos_x, point.x);
@@ -97,10 +116,14 @@ sim_unit_reaches_goal(const VtolGoal& goal, const KingdomsUnit& unit, const Vtol
     }
     if (gm::compare(distance, gm::to_extended(goal_default_reach)) > 0)
         return 0;
-    if ((bits & goal_requires_target) != 0 && goal.target == nullptr)
+    if ((bits & goal_requires_target) != 0 && goal.target == 0)
         return 0;
-    if ((bits & goal_match_heading) != 0 && unit.heading != goal.target->heading)
-        return 0;
+    if ((bits & goal_match_heading) != 0) {
+        if (goal.target == 0 || target == nullptr)
+            missing_unit("sim_unit_reaches_goal", "target");
+        if (unit.heading != target->heading)
+            return 0;
+    }
     if ((bits & goal_same_height) != 0) {
         const int32_t dy = wrapped_difference(unit.pos_y, point.y);
         if (wrapped_absolute(dy) > goal_height_limit)
