@@ -7,10 +7,33 @@
 // table is left untouched.
 #pragma once
 
+#include "oa/base/bytes.hpp"
+
 #include <cstdint>
 #include <type_traits>
 
 namespace oa::sim::feature_lists {
+
+namespace detail {
+
+/// Reads a 32-bit head. A head sits in a packed record, possibly at an
+/// address its type does not align to, so its bytes are read.
+///
+/// @param head address of the head
+/// @return the signed index the head holds
+[[nodiscard]] inline int32_t load_head(const int32_t* head) noexcept {
+    return static_cast<int32_t>(oa::base::bytes::load_le32(reinterpret_cast<const uint8_t*>(head)));
+}
+
+/// Writes a 32-bit head through its bytes.
+///
+/// @param[out] head address of the head
+/// @param value signed index stored
+inline void store_head(int32_t* head, int32_t value) noexcept {
+    oa::base::bytes::store_le32(reinterpret_cast<uint8_t*>(head), static_cast<uint32_t>(value));
+}
+
+} // namespace detail
 
 /// The link that ends a list, in a record and in a head.
 ///
@@ -63,8 +86,8 @@ void move_slot(
     const int16_t previous = record.prev;
     if (previous == empty_link) {
         for (int32_t index = 0; index < head_count; ++index) {
-            if (*heads[index] == slot) {
-                *heads[index] = static_cast<int32_t>(next);
+            if (detail::load_head(heads[index]) == slot) {
+                detail::store_head(heads[index], static_cast<int32_t>(next));
                 break;
             }
         }
@@ -74,8 +97,8 @@ void move_slot(
     if (next != empty_link)
         records[next].prev = previous;
     record.prev = empty_link;
-    record.next = static_cast<int16_t>(*destination);
-    *destination = slot;
+    record.next = static_cast<int16_t>(detail::load_head(destination));
+    detail::store_head(destination, slot);
     if (record.next != empty_link)
         records[record.next].prev = static_cast<int16_t>(slot);
 }

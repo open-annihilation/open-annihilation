@@ -38,7 +38,11 @@ static_assert(offsetof(WideRecord, prev) == 16);
 
 struct Pool {
     static constexpr int32_t count = 8;
-    WideRecord records[count]{};
+    // A link below zero is followed (the move's quirk), so two spare records
+    // before slot 0 take the write a negative link makes.
+    static constexpr int32_t spare = 2;
+    WideRecord storage[spare + count]{};
+    WideRecord* const records = storage + spare;
     int32_t active{empty};
     int32_t settled{empty};
     int32_t free_head{0};
@@ -129,6 +133,7 @@ void head_is_a_signed_index() {
     pool.free_head = empty;
     pool.move(0, &pool.settled, true);
     OA_CHECK(pool.active == -2);
+    OA_CHECK(pool.records[-2].prev == empty);
     OA_CHECK(pool.settled == 0);
     OA_CHECK(pool.records[0].next == empty);
 

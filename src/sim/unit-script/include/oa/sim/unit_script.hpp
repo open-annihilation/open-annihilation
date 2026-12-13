@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "oa/base/bytes.hpp"
+
 #include <array>
 #include <bit>
 #include <cmath>
@@ -450,25 +452,33 @@ struct UnitValueFields {
     int32_t Unit::* pos_y{};
     /// Position z.
     int32_t Unit::* pos_z{};
+    // The records are packed, so the three position words are read as bytes:
+    // a word may sit at an address its type does not align to.
 
     /// World x of a unit, 16.16.
     [[nodiscard]] int32_t x_of(const Unit& unit) const noexcept {
         if (pos_x != nullptr)
-            return unit.*pos_x;
+            return std::bit_cast<int32_t>(
+                oa::base::bytes::load_le32(reinterpret_cast<const uint8_t*>(&(unit.*pos_x)))
+            );
         return (unit.*position).x;
     }
 
     /// World y of a unit, 16.16.
     [[nodiscard]] int32_t y_of(const Unit& unit) const noexcept {
         if (pos_y != nullptr)
-            return unit.*pos_y;
+            return std::bit_cast<int32_t>(
+                oa::base::bytes::load_le32(reinterpret_cast<const uint8_t*>(&(unit.*pos_y)))
+            );
         return (unit.*position).y;
     }
 
     /// World z of a unit, 16.16.
     [[nodiscard]] int32_t z_of(const Unit& unit) const noexcept {
         if (pos_z != nullptr)
-            return unit.*pos_z;
+            return std::bit_cast<int32_t>(
+                oa::base::bytes::load_le32(reinterpret_cast<const uint8_t*>(&(unit.*pos_z)))
+            );
         return (unit.*position).z;
     }
 };
@@ -1314,9 +1324,15 @@ template <class World, class Unit, class Services, class Fields, class Defs>
         break;
     case UnitValue::health: {
         const auto* def = world_unit_def_of(world, unit);
-        if (def != nullptr && defs.max_damage != nullptr && def->*defs.max_damage != 0) {
+        // The definition record is packed: the field may sit at an address
+        // its type does not align to, so its bytes are read.
+        const uint32_t full = def != nullptr && defs.max_damage != nullptr
+                                  ? oa::base::bytes::load_le32(
+                                        reinterpret_cast<const uint8_t*>(&(def->*defs.max_damage))
+                                    )
+                                  : 0U;
+        if (full != 0) {
             const int32_t scaled = static_cast<int32_t>(unit->*fields.health) * 100;
-            const uint32_t full = def->*defs.max_damage;
             value = defs.health_divides_signed
                         ? std::bit_cast<uint32_t>(scaled / std::bit_cast<int32_t>(full))
                         : static_cast<uint32_t>(scaled) / full;
@@ -1356,7 +1372,9 @@ template <class World, class Unit, class Services, class Fields, class Defs>
                 unit_script_live_unit(world, argument, fields.flags, fields.live_mask))
             if (const auto* def = world_unit_def_of(world, target))
                 if (defs.model_height != nullptr)
-                    value = std::bit_cast<uint32_t>(def->*defs.model_height);
+                    value = oa::base::bytes::load_le32(
+                        reinterpret_cast<const uint8_t*>(&(def->*defs.model_height))
+                    );
         break;
     case UnitValue::xz_atan:
         if constexpr (requires { services.direction(services.context, first, second); }) {
@@ -1471,9 +1489,22 @@ void unit_script_set_value(
         services.set_extra(world, unit, selector, value);
         break;
     }
+    // The change word may sit at an address its type does not align to in a
+    // packed record, so its bytes are read and written.
     using Changed = decltype(fields.changed_bit);
-    const auto mark = static_cast<Changed>(unit->*fields.changed);
-    unit->*fields.changed = static_cast<Changed>(mark | fields.changed_bit);
+    auto* changed = reinterpret_cast<uint8_t*>(&(unit->*fields.changed));
+    static_assert(sizeof(unit->*fields.changed) == 2 || sizeof(unit->*fields.changed) == 4);
+    if constexpr (sizeof(unit->*fields.changed) == 2) {
+        const auto mark = static_cast<Changed>(oa::base::bytes::load_le16(changed));
+        oa::base::bytes::store_le16(
+            changed, static_cast<uint16_t>(static_cast<Changed>(mark | fields.changed_bit))
+        );
+    } else {
+        const auto mark = static_cast<Changed>(oa::base::bytes::load_le32(changed));
+        oa::base::bytes::store_le32(
+            changed, static_cast<uint32_t>(static_cast<Changed>(mark | fields.changed_bit))
+        );
+    }
 }
 
 } // namespace oa::sim::unit_script
