@@ -7,9 +7,12 @@
 
 #include "oa/test/check.hpp"
 
+#include <bit>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <limits>
 #include <string_view>
 
@@ -36,9 +39,6 @@ using oa::kingdoms::sim::orders::sim_step_vtol_air_order;
 namespace {
 
 constexpr uint32_t k_alive = 0x01000000u;
-constexpr uint32_t formation_script = 0x08000000u;
-constexpr uint32_t k_airbase = 0x04000000u;
-constexpr uint32_t k_move = 0x00030000u;
 constexpr int32_t k_edge = 0x00c00000;
 constexpr int32_t k_reach = 0x03200000;
 
@@ -50,6 +50,9 @@ struct Within {
 
 struct World {
     VtolFormationHooks hooks{};
+    KingdomsUnit* actor{};
+    VtolOrder* waited{};
+    VtolOrder* moving{};
     KingdomsUnitDef definition{};
     KingdomsWeapon weapon{};
     KingdomsPlayer seat{};
@@ -74,6 +77,7 @@ struct World {
     int destroyed = 0;
     int32_t wait_delay = 0;
     int wait_n = 0;
+    VtolOrder* prepared{};
     int32_t prepare_fourth = -1;
     int prepare_n = 0;
     WorldPos probes[16]{};
@@ -87,13 +91,17 @@ struct World {
     KingdomsUnit* builder = nullptr;
     int32_t queue_result = 0;
     int32_t queue_args[4]{};
-    int32_t larger = 0;
-    int32_t larger_dx = 0;
-    int32_t larger_dz = 0;
+    const uint32_t* draw_state{};
+    uint32_t draw_at_lookup{};
+    KingdomsUnitDef credit_definition{};
+    uint32_t excluded_mask{};
+    uint32_t bad_mask{};
+    int selections{};
     WorldPos point{};
     int32_t span_third = -1;
     int32_t span_fourth = -1;
     uint32_t heading_answer = 0;
+    WorldPos heading_from{};
     WorldPos heading_to{};
     uint8_t choose_id = 1;
     int32_t choose_command = -1;
@@ -118,7 +126,7 @@ struct World {
     uint8_t behavior_freeze = 0;
     int accepts = 1;
     int category = 0;
-    const char* script_name = nullptr;
+    std::string_view script_name{};
 };
 
 World* active = nullptr;
@@ -135,16 +143,9 @@ MoveTarget* token() {
     return reinterpret_cast<MoveTarget*>(&storage);
 }
 
-const WorldPos* add_position(WorldPos& out, const WorldPos& left, const WorldPos& right) {
-    note('A');
-    out.x = static_cast<int32_t>(static_cast<uint32_t>(left.x) + static_cast<uint32_t>(right.x));
-    out.y = static_cast<int32_t>(static_cast<uint32_t>(left.y) + static_cast<uint32_t>(right.y));
-    out.z = static_cast<int32_t>(static_cast<uint32_t>(left.z) + static_cast<uint32_t>(right.z));
-    return &out;
-}
-
-uint32_t heading_between(const WorldPos&, const WorldPos& to) {
+uint32_t heading_between(const WorldPos& from, const WorldPos& to) {
     note('H');
+    active->heading_from = from;
     active->heading_to = to;
     return active->heading_answer;
 }
@@ -152,6 +153,8 @@ uint32_t heading_between(const WorldPos&, const WorldPos& to) {
 uint8_t script_id_of(const char* name) {
     note('N');
     active->script_name = name;
+    if (active->draw_state != nullptr)
+        active->draw_at_lookup = *active->draw_state;
     return active->script_id;
 }
 
@@ -173,7 +176,9 @@ VtolOrder* make_order(const OrderDraft& draft) {
     return &order;
 }
 
-void queue_order(KingdomsUnit&, VtolOrder&) {
+void queue_order(KingdomsUnit& unit, VtolOrder& order) {
+    OA_CHECK(active->made_count > 0 && &order == &active->made[active->made_count - 1]);
+    OA_CHECK(&unit == active->actor);
     note('Q');
     ++active->queued;
 }
@@ -183,13 +188,15 @@ void destroy_order(VtolOrder&) {
     ++active->destroyed;
 }
 
-void wait_order(VtolOrder&, int32_t delay) {
+void wait_order(VtolOrder& order, int32_t delay) {
+    active->waited = &order;
     note('W');
     active->wait_delay = delay;
     ++active->wait_n;
 }
 
-MoveTarget* make_move(const WorldPos& position, VtolOrder&) {
+MoveTarget* make_move(const WorldPos& position, VtolOrder& order) {
+    active->moving = &order;
     note('M');
     if (active->move_n < 16)
         active->moves[active->move_n++] = position;
@@ -198,7 +205,8 @@ MoveTarget* make_move(const WorldPos& position, VtolOrder&) {
     return token();
 }
 
-void mark_hold(MoveTarget&, uint16_t hold) {
+void mark_hold(MoveTarget& move, uint16_t hold) {
+    OA_CHECK(&move == token());
     note('O');
     active->hold = hold;
     ++active->hold_n;
@@ -209,7 +217,8 @@ void mark_height(MoveTarget&, int32_t height) {
     active->height = height;
 }
 
-void apply_move(VtolOrder&, MoveTarget* move) {
+void apply_move(VtolOrder& order, MoveTarget* move) {
+    OA_CHECK(move == nullptr || (move == token() && &order == active->moving));
     note('P');
     ++active->apply_n;
     if (move == nullptr)
@@ -255,13 +264,6 @@ int32_t engage(KingdomsUnit&, KingdomsUnit&, uint32_t) {
     return active->engage_answer;
 }
 
-int32_t larger_axis(int32_t dx, int32_t dz) {
-    note('X');
-    active->larger_dx = dx;
-    active->larger_dz = dz;
-    return active->larger;
-}
-
 uint8_t behavior_range(const KingdomsWeapon&) {
     return active->behavior_range;
 }
@@ -279,7 +281,8 @@ int32_t weapon_accepts(const KingdomsWeapon&, KingdomsUnit&) {
     return active->accepts;
 }
 
-int32_t landing_clear(KingdomsUnit&, const WorldPos& position) {
+int32_t landing_clear(KingdomsUnit& unit, const WorldPos& position) {
+    OA_CHECK(&unit == active->actor);
     note('R');
     if (active->probe_n < 16)
         active->probes[active->probe_n] = position;
@@ -299,7 +302,8 @@ int32_t motion_state(KingdomsUnit&) {
     return active->motion_answer;
 }
 
-void motion_command(KingdomsUnit&, int32_t code) {
+void motion_command(KingdomsUnit& unit, int32_t code) {
+    OA_CHECK(&unit == active->actor);
     note('c');
     active->motion_code = code;
 }
@@ -309,7 +313,8 @@ void signal_weapons(KingdomsUnit&, int32_t code) {
     active->signal_code = code;
 }
 
-void clear_weapons(KingdomsUnit&, int32_t code) {
+void clear_weapons(KingdomsUnit& unit, int32_t code) {
+    OA_CHECK(&unit == active->actor);
     note('v');
     active->clear_code = code;
 }
@@ -331,13 +336,16 @@ void report_activity(KingdomsUnit&, int32_t first, int32_t second) {
     active->activity_b = second;
 }
 
-void prepare_flight(KingdomsUnit&, VtolOrder&, int32_t, int32_t fourth) {
+void prepare_flight(KingdomsUnit& unit, VtolOrder& order, int32_t third, int32_t fourth) {
+    OA_CHECK(&unit == active->actor && third == 0);
+    active->prepared = &order;
     note('p');
     active->prepare_fourth = fourth;
     ++active->prepare_n;
 }
 
-int32_t within_span(KingdomsUnit&, int32_t mode, int32_t span) {
+int32_t within_span(KingdomsUnit& unit, int32_t mode, int32_t span) {
+    OA_CHECK(&unit == active->actor);
     note('w');
     const int index = active->within_i++;
     if (index < active->within_n) {
@@ -348,7 +356,8 @@ int32_t within_span(KingdomsUnit&, int32_t mode, int32_t span) {
     return 0;
 }
 
-WorldPos* span_point(WorldPos& out, KingdomsUnit&, int32_t third, int32_t fourth) {
+WorldPos* span_point(WorldPos& out, KingdomsUnit& unit, int32_t third, int32_t fourth) {
+    OA_CHECK(&unit == active->actor);
     note('f');
     active->span_third = third;
     active->span_fourth = fourth;
@@ -356,14 +365,22 @@ WorldPos* span_point(WorldPos& out, KingdomsUnit&, int32_t third, int32_t fourth
     return &out;
 }
 
-KingdomsUnit* pick_builder(KingdomsUnit&) {
+KingdomsUnit* pick_builder(KingdomsUnit& unit) {
+    OA_CHECK(&unit == active->actor);
     note('b');
     return active->builder;
 }
 
 int32_t queue_chosen(
-    KingdomsUnit&, KingdomsUnit&, int32_t third, int32_t fourth, int32_t fifth, int32_t sixth
+    KingdomsUnit& unit,
+    KingdomsUnit& builder,
+    int32_t third,
+    int32_t fourth,
+    int32_t fifth,
+    int32_t sixth
 ) {
+    OA_CHECK(&unit == active->actor);
+    OA_CHECK(&builder == active->builder);
     note('q');
     active->queue_args[0] = third;
     active->queue_args[1] = fourth;
@@ -380,25 +397,31 @@ choose_script(int32_t command, KingdomsUnit&, KingdomsUnit* subject, const World
     return active->choose_id;
 }
 
-int32_t squad_first(uint32_t, uint32_t) {
+int32_t squad_first(uint32_t seat, uint32_t squad) {
+    OA_CHECK(seat == active->actor->seat);
+    OA_CHECK(squad == active->actor->squad_index);
     note('1');
     ++active->squad_n;
     return active->squad[0];
 }
 
-int32_t squad_second(uint32_t, uint32_t) {
+int32_t squad_second(uint32_t seat, uint32_t squad) {
+    OA_CHECK(seat == active->actor->seat);
+    OA_CHECK(squad == active->actor->squad_index);
     note('2');
     ++active->squad_n;
     return active->squad[1];
 }
 
-int32_t squad_third(uint32_t, uint32_t) {
+int32_t squad_third(uint32_t seat, uint32_t squad) {
+    OA_CHECK(seat == active->actor->seat && squad == active->actor->squad_index);
     note('3');
     ++active->squad_n;
     return active->squad[2];
 }
 
-int32_t squad_fourth(uint32_t, uint32_t) {
+int32_t squad_fourth(uint32_t seat, uint32_t squad) {
+    OA_CHECK(seat == active->actor->seat && squad == active->actor->squad_index);
     note('4');
     ++active->squad_n;
     return active->squad[3];
@@ -416,7 +439,6 @@ void clear_hold(KingdomsUnit&, int32_t) {
 
 void bind(World& world) {
     VtolFormationHooks& hooks = world.hooks;
-    hooks.add_position = add_position;
     hooks.heading_between = heading_between;
     hooks.script_id_of = script_id_of;
     hooks.make_order = make_order;
@@ -434,7 +456,6 @@ void bind(World& world) {
     hooks.category_bit = category_bit;
     hooks.selected_weapon = selected_weapon;
     hooks.engage = engage;
-    hooks.larger_axis = larger_axis;
     hooks.behavior_range = behavior_range;
     hooks.behavior_stone = behavior_stone;
     hooks.behavior_freeze = behavior_freeze;
@@ -463,14 +484,9 @@ void bind(World& world) {
 }
 
 void prepare(KingdomsUnit& unit) {
-    const VtolFormationHooks hooks = active->hooks;
-    std::memset(active, 0, sizeof *active);
-    active->hooks = hooks;
-    active->script_id = 1;
-    active->choose_id = 1;
-    active->accepts = 1;
-    active->hit_on = -1;
-    active->motion_answer = 99;
+    *active = World{};
+    bind(*active);
+    active->actor = &unit;
     active->definition.trait_flags = OA_KINGDOMS_TRAIT_CAN_FLY;
     unit = {};
     unit.motion = 1;
@@ -479,18 +495,6 @@ void prepare(KingdomsUnit& unit) {
     game->sea_level = 0;
     game->screen_div_x = 0;
     game->screen_div_y = 0;
-}
-
-void set_altitude(KingdomsUnit& unit, int32_t value) {
-    std::memcpy(unit.block_after_sight, &value, sizeof value);
-}
-
-void set_stage(KingdomsUnit& unit, uint8_t value) {
-    unit.stage = static_cast<int8_t>(value);
-}
-
-void set_occupy(KingdomsUnit& unit, int32_t value) {
-    unit.occupy_follow = static_cast<uint32_t>(value);
 }
 
 void answer_within(int32_t answer) {
@@ -516,18 +520,23 @@ int32_t formation(KingdomsUnit& unit, VtolOrder& order, uint32_t flags, uint32_t
     return sim_order_vtol_move_formation_standby(unit, order, flags, *game, draw, active->hooks);
 }
 
+/// Compare all 114 bytes, including fields the step must leave alone.
+void check_order(const VtolOrder& order, const VtolOrder& expected) {
+    OA_CHECK(std::memcmp(&order, &expected, sizeof order) == 0);
+}
+
 void check_repair() {
     KingdomsUnit unit{};
     VtolOrder order{};
     uint32_t draw = 1;
     prepare(unit);
     order.blocked = 1;
-    set_altitude(unit, 1);
+    game->altitude_limit = 0;
     OA_CHECK(repair(unit, order, 0, draw) == 5);
 
     prepare(unit);
     order = {};
-    set_altitude(unit, 1);
+    game->altitude_limit = 0;
     OA_CHECK(repair(unit, order, 0x200, draw) == 5);
 
     prepare(unit);
@@ -536,7 +545,7 @@ void check_repair() {
     unit.pos_x = k_edge;
     unit.pos_z = k_edge;
     unit.pos_y = 40;
-    set_altitude(unit, 1);
+    game->altitude_limit = 0;
     game->screen_div_x = 0x10c0;
     game->screen_div_y = 0x10c0;
     OA_CHECK(repair(unit, order, 0, draw) == 2);
@@ -550,7 +559,7 @@ void check_repair() {
     order = {};
     unit.pos_x = 0;
     unit.pos_z = 9;
-    set_altitude(unit, 1);
+    game->altitude_limit = 0;
     OA_CHECK(repair(unit, order, 0, draw) == 2);
     OA_CHECK(active->heading_to.x == k_edge);
     OA_CHECK(active->heading_to.z == k_edge);
@@ -561,18 +570,27 @@ void check_repair() {
     order = {};
     unit.pos_x = 2000000000;
     unit.pos_z = 2000000000;
-    set_altitude(unit, 1);
+    game->altitude_limit = 0;
     OA_CHECK(repair(unit, order, 0, draw) == 2);
     OA_CHECK(active->heading_to.x == -12582912);
     OA_CHECK(active->heading_to.z == -12582912);
 
     prepare(unit);
     order = {};
-    set_stage(unit, 5);
+    game->altitude_limit = 0;
+    unit.pos_z = std::numeric_limits<int32_t>::min();
+    OA_CHECK(repair(unit, order, 0, draw) == 2);
+    OA_CHECK(active->moves[0].z == 2095054848);
+    OA_CHECK(active->moves[0].y == 40);
+    OA_CHECK(std::strcmp(active->calls, "HMOP") == 0);
+
+    prepare(unit);
+    order = {};
+    unit.stage = 5;
     unit.footprint_x = 2;
     draw = 1;
     OA_CHECK(repair(unit, order, 0, draw) == 0);
-    OA_CHECK(std::strcmp(active->script_name, "VTOL_StepOut") == 0);
+    OA_CHECK(active->script_name == "VTOL_StepOut");
     OA_CHECK(active->made[0].heading_seed == 144);
     OA_CHECK(active->made[0].tag == 0);
     OA_CHECK(active->made[0].span == 0);
@@ -581,7 +599,22 @@ void check_repair() {
 
     prepare(unit);
     order = {};
-    set_stage(unit, 0x80);
+    unit.stage = 5;
+    unit.footprint_x = 2;
+    draw = 3;
+    active->draw_state = &draw;
+    OA_CHECK(repair(unit, order, 0, draw) == 0);
+    OA_CHECK(active->draw_at_lookup == 50421);
+    OA_CHECK(draw == 50421);
+    OA_CHECK(std::strcmp(active->calls, "NKQW") == 0);
+    OA_CHECK(active->script_name == "VTOL_StepOut");
+    check_order(active->made[0], VtolOrder{.script_id = 1, .heading_seed = 128});
+    OA_CHECK(active->waited == &order && active->wait_delay == 1);
+    check_order(order, VtolOrder{});
+
+    prepare(unit);
+    order = {};
+    unit.stage = -128;
     answer_within(0);
     order.phase = 4;
     OA_CHECK(repair(unit, order, 0, draw) == 7);
@@ -589,7 +622,7 @@ void check_repair() {
 
     prepare(unit);
     order = {};
-    set_stage(unit, 5);
+    unit.stage = 5;
     active->script_id = 0;
     OA_CHECK(repair(unit, order, 0, draw) == 8);
     OA_CHECK(active->destroyed == 1);
@@ -601,7 +634,7 @@ void check_repair() {
     OA_CHECK(repair(unit, order, 0, draw) == 5);
     OA_CHECK(active->withins[0].mode == 1);
     OA_CHECK(active->withins[0].span == 3);
-    OA_CHECK(std::strcmp(active->script_name, "VTOL_Move_FormationStandby") == 0);
+    OA_CHECK(active->script_name == "VTOL_Move_FormationStandby");
     OA_CHECK(active->made[0].span == -2);
     OA_CHECK(active->made[0].tag == 0);
     OA_CHECK(active->queued == 1);
@@ -631,6 +664,17 @@ void check_repair() {
     OA_CHECK(order.tag == 1);
     OA_CHECK(active->prepare_fourth == 1);
     OA_CHECK(std::strcmp(active->calls, "wFp") == 0);
+
+    prepare(unit);
+    order = {};
+    answer_within(0);
+    draw = 5;
+    OA_CHECK(repair(unit, order, 0, draw) == 1);
+    OA_CHECK(draw == 84035);
+    check_order(order, VtolOrder{.goal_y = 40, .heading_seed = 18499, .tag = 1});
+    OA_CHECK(std::strcmp(active->calls, "wFp") == 0);
+    OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 3);
+    OA_CHECK(active->prepared == &order && active->prepare_fourth == 1);
 
     prepare(unit);
     order = {};
@@ -678,8 +722,6 @@ void check_repair() {
     order = {};
     order.phase = 2;
     order.flags = 1;
-    order.goal_x = 80;
-    order.goal_z = 90;
     answer_within(0);
     unit.pos_x = 0;
     unit.pos_z = 0;
@@ -691,12 +733,34 @@ void check_repair() {
     OA_CHECK(active->probe_n == 13);
     OA_CHECK(active->probes[1].x == -2097152);
     OA_CHECK(active->probes[1].z == 1048576);
+    OA_CHECK(active->probes[3].x == 1048576 && active->probes[3].z == 4194304);
     OA_CHECK(active->probes[12].x == 4194304);
     OA_CHECK(active->probes[12].z == -11534336);
     OA_CHECK(active->hold_n == 0);
     OA_CHECK(order.flags == 0x700);
     OA_CHECK(active->moves[0].x == 4194304);
     OA_CHECK(active->moves[0].z == -11534336);
+    check_order(order, VtolOrder{.phase = 2, .flags = 0x700});
+
+    // From state 5 both first offsets land on a footprint rounding boundary.
+    prepare(unit);
+    order = {};
+    order.phase = 2;
+    order.flags = 1;
+    answer_within(0);
+    active->hit_on = 1;
+    draw = 5;
+    OA_CHECK(repair(unit, order, 0, draw) == 2);
+    OA_CHECK(draw == 0x542f26b5u);
+    OA_CHECK(std::strcmp(active->calls, "wRRMP") == 0);
+    OA_CHECK(active->moving == &order && active->null_apply == 0);
+    OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 3);
+    OA_CHECK(active->probes[0].x == 0 && active->probes[0].y == 40 && active->probes[0].z == 0);
+    OA_CHECK(
+        active->probes[1].x == 0 && active->probes[1].y == 40 && active->probes[1].z == -3145728
+    );
+    OA_CHECK(active->moves[0].x == 0 && active->moves[0].y == 40 && active->moves[0].z == -3145728);
+    check_order(order, VtolOrder{.phase = 2, .flags = 0x700});
 
     prepare(unit);
     order = {};
@@ -742,9 +806,29 @@ void check_repair() {
     order = {};
     order.phase = 3;
     answer_within(0);
-    OA_CHECK(repair(unit, order, 0, draw) == 7);
+    draw = 1;
+    OA_CHECK(repair(unit, order, 0, draw) == 8);
+    OA_CHECK(std::strcmp(active->calls, "w") == 0);
+    OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 3);
+    check_order(order, VtolOrder{.phase = 3});
+
+    prepare(unit);
+    order = {};
+    order.phase = 3;
+    answer_within(0);
+    OA_CHECK(repair(unit, order, 1, draw) == 8);
+    OA_CHECK(std::strcmp(active->calls, "w") == 0);
+    check_order(order, VtolOrder{.phase = 3});
+
+    prepare(unit);
+    order = {};
+    order.phase = 3;
+    answer_within(0);
     OA_CHECK(repair(unit, order, 0x100, draw) == 5);
+    OA_CHECK(std::strcmp(active->calls, "wc") == 0);
+    OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 3);
     OA_CHECK(active->motion_code == 1);
+    check_order(order, VtolOrder{.phase = 3});
 
     prepare(unit);
     order = {};
@@ -760,10 +844,12 @@ void check_air() {
     uint32_t draw = 1;
     prepare(unit);
     order.phase = 0;
-    set_stage(unit, 5);
+    order.target = 2;
+    active->by_ref[2] = &target;
+    unit.stage = 5;
     unit.footprint_x = 2;
     OA_CHECK(air(unit, order, draw) == 0);
-    OA_CHECK(std::strcmp(active->script_name, "VTOL_StepOutStandby") == 0);
+    OA_CHECK(active->script_name == "VTOL_StepOutStandby");
     OA_CHECK(active->wait_delay == 1);
     OA_CHECK(active->made[0].heading_seed == 144);
 
@@ -774,7 +860,7 @@ void check_air() {
     OA_CHECK(active->withins[0].mode == 1);
     OA_CHECK(active->withins[0].span == 2);
     OA_CHECK(active->made[0].span == -1);
-    OA_CHECK(std::strcmp(active->script_name, "VTOL_Move_FormationStandby") == 0);
+    OA_CHECK(active->script_name == "VTOL_Move_FormationStandby");
 
     prepare(unit);
     order = {};
@@ -796,11 +882,18 @@ void check_air() {
     order.phase = 1;
     answer_within(0);
     OA_CHECK(air(unit, order, draw) == 1);
+
+    prepare(unit);
+    order = {};
+    order.phase = 1;
+    order.flags = 0x12345678;
+    answer_within(0);
     active->builder = &target;
     active->queue_result = 1;
     OA_CHECK(air(unit, order, draw) == 3);
-    OA_CHECK(order.flags == 0);
-    OA_CHECK(order.phase == 0);
+    check_order(order, VtolOrder{});
+    OA_CHECK(std::strcmp(active->calls, "wbq") == 0);
+    OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 2);
     OA_CHECK(active->queue_args[0] == 0);
     OA_CHECK(active->queue_args[1] == 0);
     OA_CHECK(active->queue_args[2] == 1);
@@ -816,7 +909,7 @@ void check_air() {
     unit.flags = 2;
     answer_within(0);
     OA_CHECK(air(unit, order, draw) == 5);
-    OA_CHECK(std::strcmp(active->script_name, "VTOL_LANDIFCAN") == 0);
+    OA_CHECK(active->script_name == "VTOL_LANDIFCAN");
     OA_CHECK(active->made[0].goal_x == 5);
     OA_CHECK(active->made[0].goal_y == 6);
     OA_CHECK(active->made[0].goal_z == 7);
@@ -840,12 +933,14 @@ void check_air() {
     prepare(unit);
     order = {};
     order.phase = 2;
-    unit.flags = 1;
     answer_within(0);
     draw = 1;
     OA_CHECK(air(unit, order, draw) == 2);
     OA_CHECK(active->made_count == 0);
-    OA_CHECK(active->wait_delay == 7);
+    OA_CHECK(std::strcmp(active->calls, "wFW") == 0);
+    OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 2);
+    OA_CHECK(active->waited == &order && active->wait_delay == 7);
+    check_order(order, VtolOrder{.phase = 1, .flags = 0x20});
 
     prepare(unit);
     order = {};
@@ -859,7 +954,7 @@ void check_standby() {
     VtolOrder order{};
     uint32_t draw = 1;
     prepare(unit);
-    set_stage(unit, 5);
+    unit.stage = 5;
     order.phase = 0;
     answer_within(1);
     answer_within(1);
@@ -871,19 +966,24 @@ void check_standby() {
     order = {};
     order.phase = 1;
     order.script_flags = 0x04000000u;
-    set_stage(unit, 5);
+    unit.stage = 5;
     unit.footprint_x = 2;
     draw = 1;
     OA_CHECK(standby(unit, order, draw) == 0);
-    OA_CHECK(std::strcmp(active->script_name, "VTOL_StepOutStandby") == 0);
+    OA_CHECK(active->script_name == "VTOL_StepOutStandby");
 
     prepare(unit);
     order = {};
     order.phase = 1;
-    set_stage(unit, 5);
+    order.script_flags = 1;
+    unit.stage = 5;
     draw = 1;
     OA_CHECK(standby(unit, order, draw) == 0);
-    OA_CHECK(std::strcmp(active->script_name, "VTOL_StepOut") == 0);
+    OA_CHECK(std::strcmp(active->calls, "NKQW") == 0);
+    OA_CHECK(active->waited == &order && active->wait_delay == 1);
+    check_order(active->made[0], VtolOrder{.script_id = 1, .heading_seed = 112});
+    check_order(order, VtolOrder{.phase = 1, .script_flags = 1});
+    OA_CHECK(active->script_name == "VTOL_StepOut");
 
     prepare(unit);
     order = {};
@@ -941,12 +1041,19 @@ void check_standby() {
     answer_within(0);
     active->squad[0] = 1;
     active->squad[1] = 1;
-    active->builder = &unit;
+    KingdomsUnit builder{};
+    unit.seat = 2;
+    unit.squad_index = 9;
+    order.phase = 1;
+    order.flags = 0x12345678;
+    active->builder = &builder;
     active->queue_result = 1;
     OA_CHECK(standby(unit, order, draw) == 3);
-    OA_CHECK(active->squad_n == 2);
-    OA_CHECK(order.flags == 0);
-    OA_CHECK(order.phase == 0);
+    OA_CHECK(std::strcmp(active->calls, "w12bq") == 0);
+    OA_CHECK(active->withins[0].mode == 0 && active->withins[0].span == 3);
+    OA_CHECK(active->queue_args[0] == 0 && active->queue_args[1] == 0);
+    OA_CHECK(active->queue_args[2] == 1 && active->queue_args[3] == 0);
+    check_order(order, VtolOrder{.span = 3, .script_flags = 0x04000000u});
 
     prepare(unit);
     order = {};
@@ -967,7 +1074,34 @@ void check_standby() {
     OA_CHECK(order.flags == 0x701);
     OA_CHECK(active->moves[0].x == 1000);
     OA_CHECK(active->moves[0].y == 7);
-    OA_CHECK(active->moves[0].z == 5000 - 27262976);
+    OA_CHECK(active->moves[0].z == -27257976);
+
+    // State 3 and this heading put the turn exactly on a sine sample boundary.
+    prepare(unit);
+    order = {};
+    order.flags = 1;
+    order.span = 3;
+    order.script_flags = 0x04000000u;
+    unit.seat = 2;
+    unit.squad_index = 9;
+    unit.heading = 0x153;
+    unit.pos_x = 1000;
+    unit.pos_y = 7;
+    unit.pos_z = 5000;
+    answer_within(0);
+    active->squad[0] = 1;
+    active->squad[1] = 1;
+    draw = 3;
+    OA_CHECK(standby(unit, order, draw) == 0);
+    OA_CHECK(draw == 0x2227068du);
+    OA_CHECK(std::strcmp(active->calls, "w12bMOP") == 0);
+    OA_CHECK(active->moving == &order && active->null_apply == 0);
+    OA_CHECK(active->withins[0].mode == 0 && active->withins[0].span == 3);
+    OA_CHECK(active->hold == 0x40);
+    OA_CHECK(active->moves[0].x == 1000);
+    OA_CHECK(active->moves[0].y == 7);
+    OA_CHECK(active->moves[0].z == -18869368);
+    check_order(order, VtolOrder{.flags = 0x701, .span = 3, .script_flags = 0x04000000u});
 
     prepare(unit);
     order = {};
@@ -1002,7 +1136,2504 @@ void arm_credit(KingdomsUnit& unit, KingdomsUnit& credit) {
     active->weapon.behavior = 3;
     active->weapon.range = 5;
     active->weapon.flags = 0;
-    set_occupy(unit, 0);
+}
+
+// Reference cases, generated: set rxwkgzsnqp, 4 cases. Do not edit by hand.
+enum RepairStepBuffer : int8_t {
+    repair_step_unit,
+    repair_step_order,
+    repair_step_defn,
+    repair_step_made,
+    repair_step_match
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RepairStepRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct RepairStepCase {
+    RepairStepRef actor{};
+    RepairStepRef current{};
+    uint32_t caller{};
+    int8_t unit_stage{};
+    uint8_t order_phase{};
+    int32_t order_y{};
+    int32_t result{};
+    bool seed_written{};
+    uint32_t seed_after{};
+    /// Index into repair_step_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into repair_step_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr RepairStepCase repair_step_cases[] = {
+    {{repair_step_unit, 0}, {repair_step_order, 0}, 0u, 4, 3u, 0, 8, false, 0, 0, 0, 0, 1},
+    {{repair_step_unit, 0}, {repair_step_order, 0}, 256u, 4, 3u, 0, 5, false, 0, 0, 0, 1, 2},
+    {{repair_step_unit, 0}, {repair_step_order, 0}, 0u, 4, 0u, 5, 1, true, 16807u, 0, 3, 3, 2},
+    {{repair_step_unit, 0}, {repair_step_order, 0}, 0u, 4, 2u, 0, 1, false, 0, 3, 1, 5, 11},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RepairStepChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr RepairStepChange repair_step_changes[] = {
+    {repair_step_order, 78, 0xa7},
+    {repair_step_order, 79, 0x41},
+    {repair_step_order, 82, 0x01},
+    {repair_step_order, 7, 0x07},
+};
+
+enum RepairStepCalled : uint8_t {
+    repair_step_calls_span,
+    repair_step_calls_command,
+    repair_step_calls_flight,
+    repair_step_calls_land,
+    repair_step_calls_start,
+    repair_step_calls_notify,
+    repair_step_calls_allocate,
+    repair_step_calls_move,
+    repair_step_calls_height,
+    repair_step_calls_raise,
+    repair_step_calls_apply,
+    repair_step_calls_activity
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct RepairStepCall {
+    RepairStepCalled called{};
+    uint8_t argument_count{};
+    RepairStepRef arguments[4]{};
+    RepairStepRef result{};
+};
+
+inline constexpr RepairStepCall repair_step_calls[] = {
+    {repair_step_calls_span, 3, {{repair_step_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {repair_step_calls_span, 3, {{repair_step_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {repair_step_calls_command, 3, {{-1, 1}, {repair_step_unit, 0}, {-1, 1}}, {-1, 0}},
+    {repair_step_calls_span, 3, {{repair_step_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {repair_step_calls_flight,
+     4,
+     {{repair_step_unit, 0}, {repair_step_order, 0}, {-1, 0}, {-1, 1}},
+     {-1, 0}},
+    {repair_step_calls_span, 3, {{repair_step_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {repair_step_calls_land, 2, {{repair_step_unit, 0}, {repair_step_unit, 104}}, {-1, 1}},
+    {repair_step_calls_start, 4, {{-1, 0}, {-3, 0}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {repair_step_calls_notify, 2, {{repair_step_unit, 0}, {-3, 0}}, {-1, 0}},
+    {repair_step_calls_allocate, 1, {{-1, 54}}, {repair_step_made, 0}},
+    {repair_step_calls_move,
+     3,
+     {{repair_step_made, 0}, {repair_step_order, 0}, {repair_step_unit, 104}},
+     {repair_step_made, 0}},
+    {repair_step_calls_height, 1, {{repair_step_unit, 104}}, {-1, 0}},
+    {repair_step_calls_height, 1, {{repair_step_unit, 104}}, {-1, 0}},
+    {repair_step_calls_raise, 2, {{repair_step_made, 0}, {-1, 0}}, {-1, 0}},
+    {repair_step_calls_apply, 2, {{repair_step_order, 0}, {repair_step_made, 0}}, {-1, 0}},
+    {repair_step_calls_activity, 3, {{repair_step_unit, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases rxwkgzsnqp.
+
+// Reference cases, generated: set qtnpqgygxs, 2 cases. Do not edit by hand.
+enum AirStepBuffer : int8_t { air_step_unit, air_step_order, air_step_defn, air_step_match };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct AirStepRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct AirStepCase {
+    AirStepRef actor{};
+    AirStepRef current{};
+    uint32_t caller{};
+    int8_t unit_stage{};
+    uint8_t order_phase{};
+    int32_t result{};
+    bool seed_written{};
+    uint32_t seed_after{};
+    /// Index into air_step_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into air_step_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr AirStepCase air_step_cases[] = {
+    {{air_step_unit, 0}, {air_step_order, 0}, 0u, 4, 1u, 1, false, 0, 0, 0, 0, 2},
+    {{air_step_unit, 0}, {air_step_order, 0}, 0u, 4, 2u, 2, true, 16807u, 0, 2, 2, 2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct AirStepChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr AirStepChange air_step_changes[] = {
+    {air_step_order, 5, 0x01},
+    {air_step_order, 6, 0x20},
+};
+
+enum AirStepCalled : uint8_t { air_step_calls_span, air_step_calls_pick, air_step_calls_wait };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct AirStepCall {
+    AirStepCalled called{};
+    uint8_t argument_count{};
+    AirStepRef arguments[3]{};
+    AirStepRef result{};
+};
+
+inline constexpr AirStepCall air_step_calls[] = {
+    {air_step_calls_span, 3, {{air_step_unit, 0}, {-1, 1}, {-1, 2}}, {-1, 0}},
+    {air_step_calls_pick, 1, {{air_step_unit, 0}}, {-1, 0}},
+    {air_step_calls_span, 3, {{air_step_unit, 0}, {-1, 1}, {-1, 2}}, {-1, 0}},
+    {air_step_calls_wait, 2, {{air_step_order, 0}, {-1, 7}}, {-1, 0}},
+};
+// End of reference cases qtnpqgygxs.
+
+// Reference cases, generated: set yhpwzqwxrg, 5 cases. Do not edit by hand.
+enum StandbyStepBuffer : int8_t {
+    standby_step_unit,
+    standby_step_order,
+    standby_step_defn,
+    standby_step_made,
+    standby_step_builder,
+    standby_step_match
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct StandbyStepRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct StandbyStepCase {
+    StandbyStepRef actor{};
+    StandbyStepRef current{};
+    uint32_t caller{};
+    int8_t unit_stage{};
+    uint8_t order_phase{};
+    int32_t order_span{};
+    uint32_t order_flags{};
+    int32_t order_x{};
+    int32_t result{};
+    bool seed_written{};
+    uint32_t seed_after{};
+    /// Index into standby_step_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into standby_step_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr StandbyStepCase standby_step_cases[] = {
+    {{standby_step_unit, 0},
+     {standby_step_order, 0},
+     0u,
+     4,
+     1u,
+     0,
+     0u,
+     524287,
+     0,
+     true,
+     16807u,
+     0,
+     3,
+     0,
+     6},
+    {{standby_step_unit, 0},
+     {standby_step_order, 0},
+     0u,
+     4,
+     1u,
+     0,
+     0u,
+     524288,
+     0,
+     true,
+     16807u,
+     3,
+     1,
+     6,
+     6},
+    {{standby_step_unit, 0},
+     {standby_step_order, 0},
+     0u,
+     4,
+     1u,
+     3,
+     67108864u,
+     0,
+     3,
+     false,
+     0,
+     4,
+     1,
+     12,
+     6},
+    {{standby_step_unit, 0},
+     {standby_step_order, 0},
+     0u,
+     4,
+     1u,
+     3,
+     67108864u,
+     0,
+     5,
+     false,
+     0,
+     5,
+     0,
+     18,
+     5},
+    {{standby_step_unit, 0},
+     {standby_step_order, 0},
+     0u,
+     4,
+     1u,
+     3,
+     67108864u,
+     0,
+     3,
+     false,
+     0,
+     5,
+     1,
+     23,
+     7},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct StandbyStepChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr StandbyStepChange standby_step_changes[] = {
+    {standby_step_order, 34, 0x00},
+    {standby_step_order, 35, 0x00},
+    {standby_step_order, 36, 0x00},
+    {standby_step_order, 36, 0x10},
+    {standby_step_order, 5, 0x00},
+    {standby_step_order, 5, 0x00},
+};
+
+enum StandbyStepCalled : uint8_t {
+    standby_step_calls_span,
+    standby_step_calls_clear,
+    standby_step_calls_allocate,
+    standby_step_calls_move,
+    standby_step_calls_hold,
+    standby_step_calls_apply,
+    standby_step_calls_wait,
+    standby_step_calls_first,
+    standby_step_calls_second,
+    standby_step_calls_third,
+    standby_step_calls_fourth,
+    standby_step_calls_pick,
+    standby_step_calls_chosen
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct StandbyStepCall {
+    StandbyStepCalled called{};
+    uint8_t argument_count{};
+    StandbyStepRef arguments[6]{};
+    StandbyStepRef result{};
+};
+
+inline constexpr StandbyStepCall standby_step_calls[] = {
+    {standby_step_calls_clear, 2, {{standby_step_unit, 0}, {-1, 3}}, {-1, 0}},
+    {standby_step_calls_allocate, 1, {{-1, 54}}, {standby_step_made, 0}},
+    {standby_step_calls_move,
+     3,
+     {{standby_step_made, 0}, {standby_step_order, 0}, {standby_step_order, 34}},
+     {standby_step_made, 0}},
+    {standby_step_calls_hold, 2, {{standby_step_made, 0}, {-1, 16}}, {-1, 0}},
+    {standby_step_calls_apply, 2, {{standby_step_order, 0}, {standby_step_made, 0}}, {-1, 0}},
+    {standby_step_calls_wait, 2, {{standby_step_order, 0}, {-1, 12}}, {-1, 0}},
+    {standby_step_calls_clear, 2, {{standby_step_unit, 0}, {-1, 3}}, {-1, 0}},
+    {standby_step_calls_allocate, 1, {{-1, 54}}, {standby_step_made, 0}},
+    {standby_step_calls_move,
+     3,
+     {{standby_step_made, 0}, {standby_step_order, 0}, {standby_step_order, 34}},
+     {standby_step_made, 0}},
+    {standby_step_calls_hold, 2, {{standby_step_made, 0}, {-1, 16}}, {-1, 0}},
+    {standby_step_calls_apply, 2, {{standby_step_order, 0}, {standby_step_made, 0}}, {-1, 0}},
+    {standby_step_calls_wait, 2, {{standby_step_order, 0}, {-1, 12}}, {-1, 0}},
+    {standby_step_calls_span, 3, {{standby_step_unit, 0}, {-1, 0}, {-1, 3}}, {-1, 0}},
+    {standby_step_calls_first, 2, {{-1, 0}, {-1, 0}}, {-1, 1}},
+    {standby_step_calls_second, 2, {{-1, 0}, {-1, 0}}, {-1, 0}},
+    {standby_step_calls_third, 2, {{-1, 0}, {-1, 0}}, {-1, 1}},
+    {standby_step_calls_pick, 1, {{standby_step_unit, 0}}, {standby_step_builder, 0}},
+    {standby_step_calls_chosen,
+     6,
+     {{standby_step_unit, 0}, {standby_step_builder, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}},
+     {-1, 1}},
+    {standby_step_calls_span, 3, {{standby_step_unit, 0}, {-1, 0}, {-1, 3}}, {-1, 0}},
+    {standby_step_calls_first, 2, {{-1, 0}, {-1, 0}}, {-1, 1}},
+    {standby_step_calls_second, 2, {{-1, 0}, {-1, 0}}, {-1, 0}},
+    {standby_step_calls_third, 2, {{-1, 0}, {-1, 0}}, {-1, 0}},
+    {standby_step_calls_fourth, 2, {{-1, 0}, {-1, 0}}, {-1, 0}},
+    {standby_step_calls_span, 3, {{standby_step_unit, 0}, {-1, 0}, {-1, 3}}, {-1, 0}},
+    {standby_step_calls_first, 2, {{-1, 0}, {-1, 0}}, {-1, 1}},
+    {standby_step_calls_second, 2, {{-1, 0}, {-1, 0}}, {-1, 0}},
+    {standby_step_calls_third, 2, {{-1, 0}, {-1, 0}}, {-1, 0}},
+    {standby_step_calls_fourth, 2, {{-1, 0}, {-1, 0}}, {-1, 1}},
+    {standby_step_calls_pick, 1, {{standby_step_unit, 0}}, {standby_step_builder, 0}},
+    {standby_step_calls_chosen,
+     6,
+     {{standby_step_unit, 0}, {standby_step_builder, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}},
+     {-1, 1}},
+};
+// End of reference cases yhpwzqwxrg.
+
+// Reference cases, generated: set wpwmtgnyvn, 28 cases. Do not edit by hand.
+enum EngagementBuffer : int8_t {
+    engagement_unit,
+    engagement_order,
+    engagement_defn,
+    engagement_credit,
+    engagement_target,
+    engagement_carrier,
+    engagement_owner,
+    engagement_other,
+    engagement_excluded,
+    engagement_bad,
+    engagement_weapon,
+    engagement_behavior,
+    engagement_table,
+    engagement_made,
+    engagement_match
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct EngagementRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct EngagementCase {
+    const char* name{};
+    EngagementRef actor{};
+    EngagementRef current{};
+    uint32_t caller{};
+    int8_t unit_stage{};
+    int32_t unit_x{};
+    int32_t unit_z{};
+    uint32_t unit_flags{};
+    /// Bit pattern.
+    uint32_t unit_build{};
+    EngagementRef unit_carrier{};
+    uint8_t order_phase{};
+    int32_t order_tag{};
+    int32_t order_x{};
+    int32_t order_z{};
+    int16_t order_mx{};
+    int16_t order_mz{};
+    uint32_t defn_cap{};
+    uint16_t defn_leash{};
+    uint16_t credit_type{};
+    int32_t credit_x{};
+    int32_t credit_z{};
+    uint32_t credit_flags{};
+    /// Bit pattern.
+    uint32_t credit_build{};
+    uint32_t target_special{};
+    uint32_t carrier_flags{};
+    uint8_t owner_allied{};
+    uint8_t other_seat{};
+    uint32_t excluded_mask{};
+    uint32_t bad_mask{};
+    uint32_t weapon_flags{};
+    int32_t weapon_reach{};
+    int32_t result{};
+    bool seed_written{};
+    uint32_t seed_after{};
+    /// Index into engagement_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into engagement_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr EngagementCase engagement_cases[] = {
+    {"mark unit",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     4,
+     false,
+     0,
+     0,
+     6,
+     0,
+     16},
+    {"mark goal",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     4,
+     false,
+     0,
+     6,
+     4,
+     16,
+     16},
+    {"picked at 19",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16842784u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     1245184,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     4,
+     false,
+     0,
+     10,
+     4,
+     32,
+     8},
+    {"picked at 20",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16842784u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     1310720,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     14,
+     1,
+     40,
+     4},
+    {"phase five at 6",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     458752,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     5u,
+     -1,
+     655360,
+     458752,
+     11,
+     7,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     4,
+     false,
+     0,
+     15,
+     1,
+     44,
+     2},
+    {"phase five at 5",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     327680,
+     458752,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     5u,
+     -1,
+     655360,
+     458752,
+     11,
+     7,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     4,
+     false,
+     0,
+     16,
+     2,
+     46,
+     6},
+    {"credit inactive",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     1u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     18,
+     1,
+     52,
+     4},
+    {"credit held",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16781313u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     19,
+     1,
+     56,
+     4},
+    {"credit building",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x3f800000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     20,
+     1,
+     60,
+     4},
+    {"allied seat five",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     1u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     21,
+     1,
+     64,
+     4},
+    {"capability absent",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     0u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     22,
+     1,
+     68,
+     4},
+    {"inactive",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     131104u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     23,
+     1,
+     72,
+     4},
+    {"held",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16912416u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     24,
+     1,
+     76,
+     4},
+    {"building",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x3f800000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     25,
+     1,
+     80,
+     4},
+    {"carrier",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {engagement_carrier, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     26,
+     1,
+     84,
+     4},
+    {"airbase",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {engagement_carrier, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     67108864u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     4,
+     false,
+     0,
+     27,
+     6,
+     88,
+     16},
+    {"excluded type",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     512u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     33,
+     1,
+     104,
+     4},
+    {"bad secondary type",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     512u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     34,
+     1,
+     108,
+     5},
+    {"stone immunity",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     2u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     35,
+     1,
+     113,
+     9},
+    {"freeze immunity",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     4u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     36,
+     1,
+     122,
+     10},
+    {"range restriction",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777216u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     37,
+     1,
+     132,
+     11},
+    {"air only",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     16384u,
+     5,
+     2,
+     true,
+     16807u,
+     38,
+     1,
+     143,
+     11},
+    {"air match",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777218u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     16384u,
+     5,
+     4,
+     false,
+     0,
+     39,
+     6,
+     154,
+     16},
+    {"air excluded",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777218u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     32768u,
+     5,
+     2,
+     true,
+     16807u,
+     45,
+     1,
+     170,
+     11},
+    {"rejected",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     46,
+     1,
+     181,
+     12},
+    {"extend reach",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     1179648,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     4,
+     false,
+     0,
+     47,
+     6,
+     193,
+     19},
+    {"withhold reach",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     -1,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     1179648,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     53,
+     1,
+     212,
+     9},
+    {"zero tag",
+     {engagement_unit, 0},
+     {engagement_order, 0},
+     0u,
+     4,
+     393216,
+     524288,
+     16908320u,
+     0x00000000u,
+     {-1, 0},
+     2u,
+     0,
+     655360,
+     458752,
+     11,
+     13,
+     32u,
+     10u,
+     9u,
+     786432,
+     458752,
+     16777217u,
+     0x00000000u,
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     0u,
+     5,
+     2,
+     true,
+     16807u,
+     54,
+     1,
+     221,
+     3},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct EngagementChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr EngagementChange engagement_changes[] = {
+    {engagement_order, 5, 0x05},  {engagement_order, 46, 0x06}, {engagement_order, 48, 0x08},
+    {engagement_made, 4, 0x06},   {engagement_made, 46, 0x06},  {engagement_made, 48, 0x08},
+    {engagement_order, 5, 0x00},  {engagement_made, 4, 0x06},   {engagement_made, 46, 0x0a},
+    {engagement_made, 48, 0x07},  {engagement_order, 5, 0x00},  {engagement_made, 4, 0x06},
+    {engagement_made, 46, 0x0a},  {engagement_made, 48, 0x07},  {engagement_order, 7, 0x07},
+    {engagement_order, 5, 0x00},  {engagement_order, 5, 0x00},  {engagement_made, 4, 0x06},
+    {engagement_order, 7, 0x07},  {engagement_order, 7, 0x07},  {engagement_order, 7, 0x07},
+    {engagement_order, 7, 0x07},  {engagement_order, 7, 0x07},  {engagement_order, 7, 0x07},
+    {engagement_order, 7, 0x07},  {engagement_order, 7, 0x07},  {engagement_order, 7, 0x07},
+    {engagement_order, 5, 0x05},  {engagement_order, 46, 0x06}, {engagement_order, 48, 0x08},
+    {engagement_made, 4, 0x06},   {engagement_made, 46, 0x06},  {engagement_made, 48, 0x08},
+    {engagement_order, 7, 0x07},  {engagement_order, 7, 0x07},  {engagement_order, 7, 0x07},
+    {engagement_order, 7, 0x07},  {engagement_order, 7, 0x07},  {engagement_order, 7, 0x07},
+    {engagement_order, 5, 0x05},  {engagement_order, 46, 0x06}, {engagement_order, 48, 0x08},
+    {engagement_made, 4, 0x06},   {engagement_made, 46, 0x06},  {engagement_made, 48, 0x08},
+    {engagement_order, 7, 0x07},  {engagement_order, 7, 0x07},  {engagement_order, 5, 0x05},
+    {engagement_order, 46, 0x06}, {engagement_order, 48, 0x08}, {engagement_made, 4, 0x06},
+    {engagement_made, 46, 0x06},  {engagement_made, 48, 0x08},  {engagement_order, 7, 0x07},
+    {engagement_order, 7, 0x07},
+};
+
+enum EngagementCalled : uint8_t {
+    engagement_calls_span,
+    engagement_calls_pick,
+    engagement_calls_select,
+    engagement_calls_engage,
+    engagement_calls_range,
+    engagement_calls_stone,
+    engagement_calls_freeze,
+    engagement_calls_accept,
+    engagement_calls_choose,
+    engagement_calls_apply,
+    engagement_calls_allocate,
+    engagement_calls_make,
+    engagement_calls_queue,
+    engagement_calls_wait
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct EngagementCall {
+    EngagementCalled called{};
+    uint8_t argument_count{};
+    EngagementRef arguments[13]{};
+    EngagementRef result{};
+};
+
+inline constexpr EngagementCall engagement_calls[] = {
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_engage, 3, {{engagement_unit, 0}, {engagement_credit, 0}, {-1, 1}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_stone, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_freeze, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_range, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_accept, 2, {{engagement_weapon, 0}, {engagement_credit, 0}}, {-1, 1}},
+    {engagement_calls_choose,
+     6,
+     {{-2, 0}, {-1, 3}, {engagement_unit, 0}, {engagement_credit, 0}, {-1, 0}, {-1, 0}},
+     {-1, 3141627}},
+    {engagement_calls_apply, 2, {{engagement_order, 0}, {-1, 0}}, {-1, 0}},
+    {engagement_calls_allocate, 1, {{-1, 114}}, {engagement_made, 0}},
+    {engagement_calls_make,
+     13,
+     {{engagement_made, 0},
+      {-1, 6},
+      {engagement_credit, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1},
+      {-1, 10},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0}},
+     {engagement_made, 0}},
+    {engagement_calls_queue, 2, {{engagement_unit, 0}, {engagement_made, 0}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_engage, 3, {{engagement_unit, 0}, {engagement_credit, 0}, {-1, 1}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_stone, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_freeze, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_range, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_accept, 2, {{engagement_weapon, 0}, {engagement_credit, 0}}, {-1, 1}},
+    {engagement_calls_choose,
+     6,
+     {{-2, 0}, {-1, 3}, {engagement_unit, 0}, {engagement_credit, 0}, {-1, 0}, {-1, 0}},
+     {-1, 3141627}},
+    {engagement_calls_apply, 2, {{engagement_order, 0}, {-1, 0}}, {-1, 0}},
+    {engagement_calls_allocate, 1, {{-1, 114}}, {engagement_made, 0}},
+    {engagement_calls_make,
+     13,
+     {{engagement_made, 0},
+      {-1, 6},
+      {engagement_credit, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1},
+      {-1, 10},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0}},
+     {engagement_made, 0}},
+    {engagement_calls_queue, 2, {{engagement_unit, 0}, {engagement_made, 0}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {engagement_credit, 0}},
+    {engagement_calls_choose,
+     6,
+     {{-2, 0}, {-1, 3}, {engagement_unit, 0}, {engagement_credit, 0}, {-1, 0}, {-1, 0}},
+     {-1, 3141627}},
+    {engagement_calls_apply, 2, {{engagement_order, 0}, {-1, 0}}, {-1, 0}},
+    {engagement_calls_allocate, 1, {{-1, 114}}, {engagement_made, 0}},
+    {engagement_calls_make,
+     13,
+     {{engagement_made, 0},
+      {-1, 6},
+      {engagement_credit, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1},
+      {-1, 10},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0}},
+     {engagement_made, 0}},
+    {engagement_calls_queue, 2, {{engagement_unit, 0}, {engagement_made, 0}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {engagement_credit, 0}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_choose,
+     6,
+     {{-2, 0}, {-1, 2}, {engagement_unit, 0}, {-1, 0}, {-2, 0}, {-1, 0}},
+     {-1, 3141623}},
+    {engagement_calls_allocate, 1, {{-1, 114}}, {engagement_made, 0}},
+    {engagement_calls_make,
+     13,
+     {{engagement_made, 0},
+      {-1, 6},
+      {-1, 0},
+      {-2, 0},
+      {-1, 2},
+      {-1, 1},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0}},
+     {engagement_made, 0}},
+    {engagement_calls_queue, 2, {{engagement_unit, 0}, {engagement_made, 0}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_engage, 3, {{engagement_unit, 0}, {engagement_credit, 0}, {-1, 1}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_stone, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_freeze, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_range, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_accept, 2, {{engagement_weapon, 0}, {engagement_credit, 0}}, {-1, 1}},
+    {engagement_calls_choose,
+     6,
+     {{-2, 0}, {-1, 3}, {engagement_unit, 0}, {engagement_credit, 0}, {-1, 0}, {-1, 0}},
+     {-1, 3141627}},
+    {engagement_calls_apply, 2, {{engagement_order, 0}, {-1, 0}}, {-1, 0}},
+    {engagement_calls_allocate, 1, {{-1, 114}}, {engagement_made, 0}},
+    {engagement_calls_make,
+     13,
+     {{engagement_made, 0},
+      {-1, 6},
+      {engagement_credit, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1},
+      {-1, 10},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0}},
+     {engagement_made, 0}},
+    {engagement_calls_queue, 2, {{engagement_unit, 0}, {engagement_made, 0}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_engage, 3, {{engagement_unit, 0}, {engagement_credit, 0}, {-1, 1}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_stone, 1, {{engagement_behavior, 0}}, {-1, 1}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_engage, 3, {{engagement_unit, 0}, {engagement_credit, 0}, {-1, 1}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_stone, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_freeze, 1, {{engagement_behavior, 0}}, {-1, 1}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_engage, 3, {{engagement_unit, 0}, {engagement_credit, 0}, {-1, 1}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_stone, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_freeze, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_range, 1, {{engagement_behavior, 0}}, {-1, 1}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_engage, 3, {{engagement_unit, 0}, {engagement_credit, 0}, {-1, 1}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_stone, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_freeze, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_range, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_engage, 3, {{engagement_unit, 0}, {engagement_credit, 0}, {-1, 1}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_stone, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_freeze, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_range, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_accept, 2, {{engagement_weapon, 0}, {engagement_credit, 0}}, {-1, 1}},
+    {engagement_calls_choose,
+     6,
+     {{-2, 0}, {-1, 3}, {engagement_unit, 0}, {engagement_credit, 0}, {-1, 0}, {-1, 0}},
+     {-1, 3141627}},
+    {engagement_calls_apply, 2, {{engagement_order, 0}, {-1, 0}}, {-1, 0}},
+    {engagement_calls_allocate, 1, {{-1, 114}}, {engagement_made, 0}},
+    {engagement_calls_make,
+     13,
+     {{engagement_made, 0},
+      {-1, 6},
+      {engagement_credit, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1},
+      {-1, 10},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0}},
+     {engagement_made, 0}},
+    {engagement_calls_queue, 2, {{engagement_unit, 0}, {engagement_made, 0}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_engage, 3, {{engagement_unit, 0}, {engagement_credit, 0}, {-1, 1}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_stone, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_freeze, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_range, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_engage, 3, {{engagement_unit, 0}, {engagement_credit, 0}, {-1, 1}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_stone, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_freeze, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_range, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_accept, 2, {{engagement_weapon, 0}, {engagement_credit, 0}}, {-1, 0}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_engage, 3, {{engagement_unit, 0}, {engagement_credit, 0}, {-1, 1}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_range, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_stone, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_freeze, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_range, 1, {{engagement_behavior, 0}}, {-1, 0}},
+    {engagement_calls_accept, 2, {{engagement_weapon, 0}, {engagement_credit, 0}}, {-1, 1}},
+    {engagement_calls_choose,
+     6,
+     {{-2, 0}, {-1, 3}, {engagement_unit, 0}, {engagement_credit, 0}, {-1, 0}, {-1, 0}},
+     {-1, 3141627}},
+    {engagement_calls_apply, 2, {{engagement_order, 0}, {-1, 0}}, {-1, 0}},
+    {engagement_calls_allocate, 1, {{-1, 114}}, {engagement_made, 0}},
+    {engagement_calls_make,
+     13,
+     {{engagement_made, 0},
+      {-1, 6},
+      {engagement_credit, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1},
+      {-1, 10},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0}},
+     {engagement_made, 0}},
+    {engagement_calls_queue, 2, {{engagement_unit, 0}, {engagement_made, 0}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_pick, 1, {{engagement_unit, 0}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_engage, 3, {{engagement_unit, 0}, {engagement_credit, 0}, {-1, 1}}, {-1, 0}},
+    {engagement_calls_select, 1, {{engagement_unit, 0}}, {-1, 1}},
+    {engagement_calls_range, 1, {{engagement_behavior, 0}}, {-1, 1}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 1}, {-1, 3}}, {-1, 0}},
+    {engagement_calls_span, 3, {{engagement_unit, 0}, {-1, 0}, {-1, 4}}, {-1, 0}},
+    {engagement_calls_wait, 2, {{engagement_order, 0}, {-1, 12}}, {-1, 0}},
+};
+// End of reference cases wpwmtgnyvn.
+
+// Reference cases, generated: set nsmnsnpyjv, 1 case. Do not edit by hand.
+enum InwardTurnBuffer : int8_t {
+    inward_turn_unit,
+    inward_turn_order,
+    inward_turn_defn,
+    inward_turn_made,
+    inward_turn_match
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct InwardTurnRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct InwardTurnCase {
+    InwardTurnRef actor{};
+    InwardTurnRef current{};
+    uint32_t caller{};
+    int8_t unit_stage{};
+    int32_t unit_x{};
+    uint8_t order_phase{};
+    int32_t order_y{};
+    int32_t result{};
+    bool seed_written{};
+    uint32_t seed_after{};
+    /// Index into inward_turn_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into inward_turn_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr InwardTurnCase inward_turn_cases[] = {
+    {{inward_turn_unit, 0},
+     {inward_turn_order, 0},
+     0u,
+     0,
+     (-2147483647 - 1),
+     0u,
+     0,
+     2,
+     false,
+     0,
+     0,
+     1,
+     0,
+     5},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct InwardTurnChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr InwardTurnChange inward_turn_changes[] = {
+    {inward_turn_order, 7, 0x07},
+};
+
+enum InwardTurnCalled : uint8_t {
+    inward_turn_calls_allocate,
+    inward_turn_calls_move,
+    inward_turn_calls_apply,
+    inward_turn_calls_heading,
+    inward_turn_calls_hold
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct InwardTurnCall {
+    InwardTurnCalled called{};
+    uint8_t argument_count{};
+    InwardTurnRef arguments[3]{};
+    InwardTurnRef result{};
+};
+
+inline constexpr InwardTurnCall inward_turn_calls[] = {
+    {inward_turn_calls_heading, 2, {{inward_turn_unit, 104}, {-2, 0}}, {-1, 16384}},
+    {inward_turn_calls_allocate, 1, {{-1, 54}}, {inward_turn_made, 0}},
+    {inward_turn_calls_move,
+     3,
+     {{inward_turn_made, 0}, {inward_turn_order, 0}, {-2, 0}},
+     {inward_turn_made, 0}},
+    {inward_turn_calls_hold, 2, {{inward_turn_made, 0}, {-1, 128}}, {-1, 0}},
+    {inward_turn_calls_apply, 2, {{inward_turn_order, 0}, {inward_turn_made, 0}}, {-1, 0}},
+};
+// End of reference cases nsmnsnpyjv.
+
+/// Start with the entire order so fields a step leaves alone are checked too.
+template <class Case, class Change>
+VtolOrder changed_order(VtolOrder order, const Case& row, const Change* changes, int buffer) {
+    auto* bytes = reinterpret_cast<unsigned char*>(&order);
+    for (uint32_t i = 0; i < row.change_count; ++i) {
+        const auto& change = changes[row.first_change + i];
+        if (change.buffer == buffer) {
+            OA_CHECK(change.offset < sizeof order);
+            if (change.offset < sizeof order)
+                bytes[change.offset] = change.value;
+        }
+    }
+    return order;
+}
+
+template <class Call, class Ref>
+struct CallList {
+    const Call* next{};
+    uint32_t remaining{};
+
+    Ref take(decltype(Call::called) which, std::initializer_list<Ref> words) {
+        OA_CHECK(remaining != 0);
+        if (remaining == 0)
+            return {-1, 0};
+        const Call& call = *next++;
+        --remaining;
+        OA_CHECK(call.called == which);
+        OA_CHECK(words.size() == call.argument_count);
+        std::size_t index = 0;
+        for (const auto word : words) {
+            if (index >= call.argument_count)
+                break;
+            OA_CHECK(call.arguments[index].buffer == word.buffer);
+            OA_CHECK(call.arguments[index].offset == word.offset);
+            ++index;
+        }
+        return call.result;
+    }
+};
+
+void check_step_cases() {
+    KingdomsUnit unit{};
+    for (const auto& row : inward_turn_cases) {
+        prepare(unit);
+        game->altitude_limit = 0;
+        unit.pos_x = row.unit_x;
+        unit.stage = row.unit_stage;
+        VtolOrder order{.phase = row.order_phase, .goal_y = row.order_y};
+        const auto expected = changed_order(order, row, inward_turn_changes, inward_turn_order);
+        CallList<InwardTurnCall, InwardTurnRef> calls{
+            inward_turn_calls + row.first_call, row.call_count
+        };
+        const InwardTurnRef point{-2, 0};
+        const auto heading = calls.take(
+            inward_turn_calls_heading, {{inward_turn_unit, offsetof(KingdomsUnit, pos_x)}, point}
+        );
+        active->heading_answer = static_cast<uint32_t>(heading.offset);
+        uint32_t draw = 1;
+        OA_CHECK(repair(unit, order, row.caller, draw) == row.result);
+        OA_CHECK(draw == (row.seed_written ? row.seed_after : 1u));
+        check_order(order, expected);
+        OA_CHECK(std::strcmp(active->calls, "HMOP") == 0);
+        const auto& from = active->heading_from;
+        const auto& to = active->heading_to;
+        OA_CHECK(from.x == row.unit_x && from.y == 40 && from.z == 0);
+        OA_CHECK(to.x == 12582912 && to.y == 40 && to.z == 12582912);
+        const auto move = calls.take(inward_turn_calls_allocate, {{-1, 54}});
+        calls.take(inward_turn_calls_move, {move, row.current, point});
+        OA_CHECK(active->moving == &order && active->null_apply == 0);
+        const auto& position = active->moves[0];
+        OA_CHECK(position.x == 2095054848 && position.y == 40 && position.z == 0);
+        calls.take(inward_turn_calls_hold, {move, {-1, active->hold}});
+        calls.take(inward_turn_calls_apply, {row.current, move});
+        OA_CHECK(calls.remaining == 0);
+    }
+    for (const auto& row : repair_step_cases) {
+        prepare(unit);
+        unit.stage = row.unit_stage;
+        VtolOrder order{.phase = row.order_phase, .goal_y = row.order_y};
+        const auto expected = changed_order(order, row, repair_step_changes, repair_step_order);
+        uint32_t draw = 1;
+        answer_within(0);
+        active->hit_on = 0;
+        OA_CHECK(repair(unit, order, row.caller, draw) == row.result);
+        OA_CHECK(draw == (row.seed_written ? row.seed_after : 1u));
+        check_order(order, expected);
+        CallList<RepairStepCall, RepairStepRef> calls{
+            repair_step_calls + row.first_call, row.call_count
+        };
+        const Within& span = active->withins[0];
+        calls.take(repair_step_calls_span, {row.actor, {-1, span.mode}, {-1, span.span}});
+        if (row.order_phase == 0) {
+            OA_CHECK(std::strcmp(active->calls, "wFp") == 0);
+            OA_CHECK(active->prepared == &order);
+            calls.take(
+                repair_step_calls_flight,
+                {row.actor, row.current, {-1, 0}, {-1, active->prepare_fourth}}
+            );
+        } else if (row.order_phase == 2) {
+            OA_CHECK(std::strcmp(active->calls, "wRFsnMTTIPy") == 0);
+            OA_CHECK(active->start_n == 1);
+            OA_CHECK(active->starts[0] && std::string_view(active->starts[0]) == "BeginLanding");
+            OA_CHECK(active->notified && std::string_view(active->notified) == "BeginLanding");
+            const RepairStepRef pos{repair_step_unit, offsetof(KingdomsUnit, pos_x)};
+            const RepairStepRef name{-3, 0};
+            calls.take(repair_step_calls_land, {row.actor, pos});
+            calls.take(repair_step_calls_start, {{-1, unit.script}, name, {-1, 0}, {-1, 1}});
+            calls.take(repair_step_calls_notify, {row.actor, name});
+            const auto move = calls.take(repair_step_calls_allocate, {{-1, 54}});
+            OA_CHECK(active->moving == &order);
+            OA_CHECK(
+                active->moves[0].x == 0 && active->moves[0].y == 40 && active->moves[0].z == 0
+            );
+            calls.take(repair_step_calls_move, {move, row.current, pos});
+            calls.take(repair_step_calls_height, {pos});
+            calls.take(repair_step_calls_height, {pos});
+            calls.take(repair_step_calls_raise, {move, {-1, active->height}});
+            calls.take(repair_step_calls_apply, {row.current, move});
+            calls.take(
+                repair_step_calls_activity,
+                {row.actor, {-1, active->activity_a}, {-1, active->activity_b}}
+            );
+        } else if (row.caller != 0) {
+            OA_CHECK(std::strcmp(active->calls, "wc") == 0);
+            calls.take(
+                repair_step_calls_command, {{-1, unit.motion}, row.actor, {-1, active->motion_code}}
+            );
+        } else {
+            OA_CHECK(std::strcmp(active->calls, "w") == 0);
+        }
+        OA_CHECK(calls.remaining == 0);
+    }
+    for (const auto& row : air_step_cases) {
+        prepare(unit);
+        unit.stage = row.unit_stage;
+        VtolOrder order{.phase = row.order_phase};
+        const auto expected = changed_order(order, row, air_step_changes, air_step_order);
+        uint32_t draw = 1;
+        answer_within(0);
+        OA_CHECK(air(unit, order, draw) == row.result);
+        OA_CHECK(draw == (row.seed_written ? row.seed_after : 1u));
+        check_order(order, expected);
+        CallList<AirStepCall, AirStepRef> calls{air_step_calls + row.first_call, row.call_count};
+        const Within& span = active->withins[0];
+        calls.take(air_step_calls_span, {row.actor, {-1, span.mode}, {-1, span.span}});
+        if (row.order_phase == 1) {
+            OA_CHECK(std::strcmp(active->calls, "wb") == 0);
+            calls.take(air_step_calls_pick, {row.actor});
+        } else {
+            OA_CHECK(std::strcmp(active->calls, "wFW") == 0);
+            OA_CHECK(active->waited == &order);
+            calls.take(air_step_calls_wait, {row.current, {-1, active->wait_delay}});
+        }
+        OA_CHECK(calls.remaining == 0);
+    }
+    for (const auto& row : standby_step_cases) {
+        prepare(unit);
+        unit.stage = row.unit_stage;
+        KingdomsUnit builder{};
+        active->builder = &builder;
+        for (uint32_t i = 0; i < row.call_count; ++i) {
+            const auto& call = standby_step_calls[row.first_call + i];
+            if (call.called >= standby_step_calls_first && call.called <= standby_step_calls_fourth)
+                active->squad[call.called - standby_step_calls_first] =
+                    static_cast<int>(call.result.offset);
+        }
+        active->queue_result = 1;
+        answer_within(0);
+        VtolOrder order{
+            .phase = row.order_phase,
+            .goal_x = row.order_x,
+            .span = row.order_span,
+            .script_flags = row.order_flags
+        };
+        const auto expected = changed_order(order, row, standby_step_changes, standby_step_order);
+        uint32_t draw = 1;
+        OA_CHECK(standby(unit, order, draw) == row.result);
+        OA_CHECK(draw == (row.seed_written ? row.seed_after : 1u));
+        check_order(order, expected);
+        CallList<StandbyStepCall, StandbyStepRef> calls{
+            standby_step_calls + row.first_call, row.call_count
+        };
+        if (row.order_span == 0) {
+            OA_CHECK(std::strcmp(active->calls, "vMOPW") == 0);
+            OA_CHECK(order.goal_x == (row.order_x == 0x7ffff ? 0 : 0x100000));
+            OA_CHECK(
+                active->moves[0].x == expected.goal_x && active->moves[0].y == 0 &&
+                active->moves[0].z == 0
+            );
+            OA_CHECK(active->moving == &order && active->waited == &order);
+            calls.take(standby_step_calls_clear, {row.actor, {-1, active->clear_code}});
+            const auto move = calls.take(standby_step_calls_allocate, {{-1, 54}});
+            calls.take(
+                standby_step_calls_move,
+                {move, row.current, {standby_step_order, offsetof(VtolOrder, goal_x)}}
+            );
+            calls.take(standby_step_calls_hold, {move, {-1, active->hold}});
+            calls.take(standby_step_calls_apply, {row.current, move});
+            calls.take(standby_step_calls_wait, {row.current, {-1, active->wait_delay}});
+        } else {
+            const char* sequence =
+                active->squad[2] != 0 ? "w123bq" : (active->squad[3] != 0 ? "w1234bq" : "w1234");
+            OA_CHECK(std::strcmp(active->calls, sequence) == 0);
+            const Within& span = active->withins[0];
+            calls.take(standby_step_calls_span, {row.actor, {-1, span.mode}, {-1, span.span}});
+            const StandbyStepRef seat{-1, unit.seat};
+            const StandbyStepRef squad{-1, unit.squad_index};
+            calls.take(standby_step_calls_first, {seat, squad});
+            calls.take(standby_step_calls_second, {seat, squad});
+            calls.take(standby_step_calls_third, {seat, squad});
+            if (active->squad[2] == 0)
+                calls.take(standby_step_calls_fourth, {seat, squad});
+            if (calls.remaining != 0) {
+                const auto picked = calls.take(standby_step_calls_pick, {row.actor});
+                const auto& args = active->queue_args;
+                calls.take(
+                    standby_step_calls_chosen,
+                    {row.actor, picked, {-1, args[0]}, {-1, args[1]}, {-1, args[2]}, {-1, args[3]}}
+                );
+            }
+        }
+        OA_CHECK(calls.remaining == 0);
+    }
+}
+
+CallList<EngagementCall, EngagementRef> engagement_trace{};
+constexpr EngagementRef actor_ref{engagement_unit, 0};
+constexpr EngagementRef order_ref{engagement_order, 0};
+constexpr EngagementRef credit_ref{engagement_credit, 0};
+constexpr EngagementRef made_ref{engagement_made, 0};
+constexpr EngagementRef behavior_ref{engagement_behavior, 0};
+constexpr EngagementRef local_ref{-2, 0};
+constexpr EngagementRef null_ref{-1, 0};
+
+EngagementRef subject_ref(const KingdomsUnit* unit) {
+    if (unit == nullptr)
+        return null_ref;
+    OA_CHECK(unit == active->by_ref[2]);
+    return credit_ref;
+}
+
+EngagementRef point_ref(const WorldPos* point) {
+    if (point == nullptr)
+        return null_ref;
+    OA_CHECK(point->x == 720896 && point->y == 40 && point->z == 458752);
+    return local_ref;
+}
+
+VtolOrder* make_engagement(const OrderDraft& draft) {
+    engagement_trace.take(engagement_calls_allocate, {{-1, sizeof(VtolOrder)}});
+    engagement_trace.take(
+        engagement_calls_make,
+        {made_ref,
+         {-1, draft.script_id},
+         subject_ref(draft.subject),
+         point_ref(draft.goal),
+         {-1, draft.heading_seed},
+         {-1, draft.tag},
+         {-1, draft.span},
+         {-1, draft.area_a.x},
+         {-1, draft.area_a.y},
+         {-1, draft.area_a.z},
+         {-1, draft.area_b.x},
+         {-1, draft.area_b.y},
+         {-1, draft.area_b.z}}
+    );
+    // Only the script byte is initialized here. The step writes the marks.
+    ++active->made_count;
+    active->made[0].script_id = draft.script_id;
+    return &active->made[0];
+}
+
+void bind_engagement(VtolFormationHooks& hooks) {
+    hooks.definition_of = [](const KingdomsUnit& unit) -> const KingdomsUnitDef* {
+        if (&unit == active->actor)
+            return &active->definition;
+        OA_CHECK(&unit == active->by_ref[2]);
+        return &active->credit_definition;
+    };
+    hooks.category_bit = [](uint32_t table, uint16_t key) -> int32_t {
+        OA_CHECK(table == 9 || table == 8);
+        OA_CHECK(key == 9);
+        const uint32_t mask = table == 9 ? active->excluded_mask : active->bad_mask;
+        return key < 32 && (mask & (1u << key)) != 0;
+    };
+    hooks.weapon_from_ref = [](uint32_t ref) -> const KingdomsWeapon* {
+        OA_CHECK(ref == 5);
+        return &active->weapon;
+    };
+    hooks.within_span = [](KingdomsUnit& unit, int32_t mode, int32_t span) -> int32_t {
+        OA_CHECK(&unit == active->actor);
+        engagement_trace.take(engagement_calls_span, {actor_ref, {-1, mode}, {-1, span}});
+        return 0;
+    };
+    hooks.pick_builder = [](KingdomsUnit& unit) -> KingdomsUnit* {
+        OA_CHECK(&unit == active->actor);
+        const auto picked = engagement_trace.take(engagement_calls_pick, {actor_ref});
+        return picked.buffer == engagement_credit ? active->by_ref[2] : nullptr;
+    };
+    hooks.selected_weapon = [](KingdomsUnit& unit) -> uint32_t {
+        OA_CHECK(&unit == active->actor);
+        ++active->selections;
+        const auto selected = engagement_trace.take(engagement_calls_select, {actor_ref});
+        OA_CHECK(selected.offset == 1);
+        return 1;
+    };
+    hooks.engage = [](KingdomsUnit& unit, KingdomsUnit& credit, uint32_t slot) -> int32_t {
+        OA_CHECK(&unit == active->actor);
+        return static_cast<int32_t>(
+            engagement_trace
+                .take(engagement_calls_engage, {actor_ref, subject_ref(&credit), {-1, slot}})
+                .offset
+        );
+    };
+    hooks.behavior_range = [](const KingdomsWeapon& weapon) -> uint8_t {
+        OA_CHECK(&weapon == &active->weapon);
+        return static_cast<uint8_t>(
+            engagement_trace.take(engagement_calls_range, {behavior_ref}).offset
+        );
+    };
+    hooks.behavior_stone = [](const KingdomsWeapon& weapon) -> uint8_t {
+        OA_CHECK(&weapon == &active->weapon);
+        return static_cast<uint8_t>(
+            engagement_trace.take(engagement_calls_stone, {behavior_ref}).offset
+        );
+    };
+    hooks.behavior_freeze = [](const KingdomsWeapon& weapon) -> uint8_t {
+        OA_CHECK(&weapon == &active->weapon);
+        return static_cast<uint8_t>(
+            engagement_trace.take(engagement_calls_freeze, {behavior_ref}).offset
+        );
+    };
+    hooks.weapon_accepts = [](const KingdomsWeapon& weapon, KingdomsUnit& credit) -> int32_t {
+        OA_CHECK(&weapon == &active->weapon);
+        return static_cast<int32_t>(
+            engagement_trace
+                .take(engagement_calls_accept, {{engagement_weapon, 0}, subject_ref(&credit)})
+                .offset
+        );
+    };
+    hooks.choose_script = [](int32_t command,
+                             KingdomsUnit& unit,
+                             KingdomsUnit* subject,
+                             const WorldPos* point,
+                             int32_t last) -> uint8_t {
+        OA_CHECK(&unit == active->actor);
+        engagement_trace.take(
+            engagement_calls_choose,
+            {local_ref,
+             {-1, command},
+             actor_ref,
+             subject_ref(subject),
+             point_ref(point),
+             {-1, last}}
+        );
+        return 6;
+    };
+    hooks.apply_move = [](VtolOrder& order, MoveTarget* move) {
+        OA_CHECK(&order == active->moving && move == nullptr);
+        engagement_trace.take(engagement_calls_apply, {order_ref, null_ref});
+    };
+    hooks.make_order = make_engagement;
+    hooks.queue_order = [](KingdomsUnit& unit, VtolOrder& order) {
+        OA_CHECK(&unit == active->actor && &order == &active->made[0]);
+        engagement_trace.take(engagement_calls_queue, {actor_ref, made_ref});
+        queue_order(unit, order);
+    };
+    hooks.wait_order = [](VtolOrder& order, int32_t delay) {
+        OA_CHECK(&order == active->moving);
+        engagement_trace.take(engagement_calls_wait, {order_ref, {-1, delay}});
+        wait_order(order, delay);
+    };
+}
+
+void check_engagement_cases() {
+    for (const auto& row : engagement_cases) {
+        KingdomsUnit unit{};
+        KingdomsUnit credit{};
+        KingdomsUnit carrier{};
+        prepare(unit);
+        unit.stage = row.unit_stage;
+        arm_credit(unit, credit);
+        bind_engagement(active->hooks);
+        unit.pos_x = row.unit_x;
+        unit.pos_z = row.unit_z;
+        unit.flags = row.unit_flags;
+        unit.build_remaining = std::bit_cast<float>(row.unit_build);
+        if (row.unit_carrier.buffer == engagement_carrier) {
+            unit.carrier = 3;
+            active->by_ref[3] = &carrier;
+            carrier.flags = row.carrier_flags;
+        }
+        auto& def = active->definition;
+        def.capability_flags = row.defn_cap;
+        def.maneuver_leash = row.defn_leash;
+        def.bad_target_primary = 0;
+        def.bad_target_secondary = 8;
+        def.weapon_1 = 0;
+        def.weapon_2 = 5;
+        credit.type_index = row.credit_type;
+        credit.pos_x = row.credit_x;
+        credit.pos_z = row.credit_z;
+        credit.flags = row.credit_flags;
+        credit.build_remaining = std::bit_cast<float>(row.credit_build);
+        active->credit_definition.special_flags = row.target_special;
+        active->other.index = row.other_seat;
+        active->seat.allied[5] = row.owner_allied;
+        active->excluded_mask = row.excluded_mask;
+        active->bad_mask = row.bad_mask;
+        active->weapon.flags = row.weapon_flags;
+        active->weapon.range = row.weapon_reach;
+        VtolOrder order{
+            .phase = row.order_phase,
+            .goal_x = row.order_x,
+            .goal_z = row.order_z,
+            .mark_x = row.order_mx,
+            .mark_z = row.order_mz,
+            .tag = row.order_tag
+        };
+        active->moving = &order;
+        const auto expected = changed_order(order, row, engagement_changes, engagement_order);
+        const auto made = changed_order({}, row, engagement_changes, engagement_made);
+        engagement_trace = {engagement_calls + row.first_call, row.call_count};
+        uint32_t draw = 1;
+        OA_CHECK(formation(unit, order, row.caller, draw) == row.result);
+        OA_CHECK(draw == (row.seed_written ? row.seed_after : 1u));
+        OA_CHECK(engagement_trace.remaining == 0);
+        check_order(order, expected);
+        check_order(active->made[0], made);
+        if (row.result == 2) {
+            OA_CHECK(order.flags == 0x700 && active->wait_n == 1 && active->wait_delay == 12);
+            OA_CHECK(active->made_count == 0 && active->queued == 0);
+        }
+        if (std::string_view(row.name) == "extend reach")
+            OA_CHECK(active->selections == 5);
+        if (std::string_view(row.name) == "withhold reach")
+            OA_CHECK(active->selections == 3);
+    }
+}
+
+void check_formation_target_flags() {
+    KingdomsUnit unit{};
+    KingdomsUnit credit{};
+    VtolOrder order{};
+    uint32_t draw = 1;
+
+    // The low target bit passes the range check and does not mean held.
+    prepare(unit);
+    order.phase = 2;
+    order.tag = 1;
+    arm_credit(unit, credit);
+    credit.flags = k_alive | 1u;
+    active->behavior_range = 1;
+    OA_CHECK(formation(unit, order, 0, draw) == 4);
+    OA_CHECK(active->choose_subject == &credit);
+
+    // The same low bit on the flyer does not make it ready to engage.
+    prepare(unit);
+    order = {};
+    order.phase = 2;
+    order.tag = 1;
+    arm_credit(unit, credit);
+    unit.flags = k_alive | 0x20000u | 1u;
+    OA_CHECK(formation(unit, order, 0, draw) == 2);
+    OA_CHECK(active->made_count == 0);
+
+    prepare(unit);
+    order = {};
+    order.phase = 2;
+    order.tag = 1;
+    arm_credit(unit, credit);
+    unit.occupy_follow = 1;
+    OA_CHECK(formation(unit, order, 0, draw) == 2);
+    OA_CHECK(active->made_count == 0);
+
+    // A builder exactly at the leash limit is too far for this move order.
+    prepare(unit);
+    order = {};
+    order.phase = 2;
+    order.tag = 1;
+    unit.flags = 0x10000;
+    active->builder = &credit;
+    active->definition.maneuver_leash = 5;
+    credit.pos_x = 3 << 16;
+    credit.pos_z = 4 << 16;
+    OA_CHECK(formation(unit, order, 0, draw) == 2);
+    OA_CHECK(active->made_count == 0);
 }
 
 void check_formation() {
@@ -1013,12 +3644,24 @@ void check_formation() {
 
     prepare(unit);
     order = {};
+    unit.stage = 5;
+    order.phase = 1;
+    OA_CHECK(formation(unit, order, 0, draw) == 0);
+    OA_CHECK(std::strcmp(active->calls, "NKQW") == 0);
+    OA_CHECK(active->script_name == "VTOL_StepOut");
+    OA_CHECK(active->waited == &order && active->wait_delay == 1);
+    check_order(active->made[0], VtolOrder{.script_id = 1, .heading_seed = 112});
+    check_order(order, VtolOrder{.phase = 1});
+
+    prepare(unit);
+    order = {};
     active->point = WorldPos{-46341, -46341, -46341};
     answer_within(1);
     OA_CHECK(formation(unit, order, 0, draw) == 0);
-    OA_CHECK((order.script_flags & formation_script) == 0);
+    OA_CHECK(order.script_flags == 0);
+    OA_CHECK(active->span_third == 0 && active->span_fourth == 1);
     OA_CHECK(active->made[0].span == -2);
-    OA_CHECK(std::strcmp(active->script_name, "VTOL_Move_Formation") == 0);
+    OA_CHECK(active->script_name == "VTOL_Move_Formation");
     OA_CHECK(active->within_i == 1);
 
     prepare(unit);
@@ -1074,6 +3717,24 @@ void check_formation() {
     OA_CHECK(order.flags == 0x700);
     OA_CHECK(active->wait_delay == 14);
     OA_CHECK(std::strcmp(active->calls, "wwvMOPW") == 0);
+    OA_CHECK(active->moving == &order && active->null_apply == 0);
+
+    prepare(unit);
+    order = {};
+    order.phase = 1;
+    answer_within(0);
+    answer_within(0);
+    draw = 5;
+    OA_CHECK(formation(unit, order, 0, draw) == 1);
+    OA_CHECK(draw == 0x542f26b5u);
+    OA_CHECK(std::strcmp(active->calls, "wwvMOPW") == 0);
+    OA_CHECK(active->moving == &order && active->null_apply == 0);
+    OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 3);
+    OA_CHECK(active->withins[1].mode == 0 && active->withins[1].span == 4);
+    OA_CHECK(active->clear_code == 3 && active->hold == 80);
+    OA_CHECK(active->moves[0].x == 0 && active->moves[0].y == 0 && active->moves[0].z == 0);
+    OA_CHECK(active->waited == &order && active->wait_delay == 10);
+    check_order(order, VtolOrder{.phase = 1, .flags = 0x700});
 
     prepare(unit);
     order = {};
@@ -1086,15 +3747,17 @@ void check_formation() {
     prepare(unit);
     order = {};
     order.phase = 2;
-    order.tag = 0;
-    order.flags = 1;
+    order.flags = 0x12345678;
     answer_within(0);
     answer_within(0);
     draw = 1;
     OA_CHECK(formation(unit, order, 0, draw) == 2);
-    OA_CHECK(order.flags == 0x700);
-    OA_CHECK(active->wait_delay == 12);
-    OA_CHECK(std::strchr(active->calls, 'b') == nullptr);
+    check_order(order, VtolOrder{.phase = 2, .flags = 0x700});
+    OA_CHECK(draw == 16807);
+    OA_CHECK(std::strcmp(active->calls, "wwW") == 0);
+    OA_CHECK(active->withins[0].mode == 1 && active->withins[0].span == 3);
+    OA_CHECK(active->withins[1].mode == 0 && active->withins[1].span == 4);
+    OA_CHECK(active->waited == &order && active->wait_delay == 12);
 
     prepare(unit);
     order = {};
@@ -1105,7 +3768,7 @@ void check_formation() {
     answer_within(0);
     answer_within(0);
     arm_credit(unit, credit);
-    active->larger = 13;
+    credit.pos_x = 12 << 16;
     active->choose_id = 6;
     draw = 1;
     OA_CHECK(formation(unit, order, 0, draw) == 4);
@@ -1129,7 +3792,7 @@ void check_formation() {
     answer_within(0);
     answer_within(0);
     arm_credit(unit, credit);
-    active->larger = 14;
+    credit.pos_x = 13 << 16;
     draw = 1;
     OA_CHECK(formation(unit, order, 0, draw) == 2);
     OA_CHECK(active->made_count == 0);
@@ -1290,7 +3953,7 @@ void check_abort() {
     expect_abort([&] { repair(unit, order, 0, draw); });
 
     prepare(unit);
-    set_stage(unit, 5);
+    unit.stage = 5;
     active->null_order = true;
     expect_abort([&] { repair(unit, order, 0, draw); });
 }
@@ -1303,16 +3966,18 @@ int main() {
     static World world{};
     game = &match;
     active = &world;
-    bind(world);
     std::printf("not implemented %zu\n", vtol_formation_not_implemented.size());
     for (const std::string_view name : vtol_formation_not_implemented) {
         std::fwrite(name.data(), 1, name.size(), stdout);
         std::fputc('\n', stdout);
     }
     OA_CHECK(vtol_formation_not_implemented.size() == 0);
+    check_step_cases();
+    check_engagement_cases();
     check_repair();
     check_air();
     check_standby();
+    check_formation_target_flags();
     check_formation();
     check_abort();
     return oa::test::check_exit_status();
