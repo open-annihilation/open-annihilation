@@ -51,9 +51,14 @@ uint16_t read_coordinate(
     return place_delta(sample, footprint);
 }
 
-void need_setup(const KingdomsNetPlayerSetup* setup) noexcept {
+KingdomsNetPlayerSetup&
+seat_setup(KingdomsGame& game, int32_t seat, const AlliedHooks& hooks) noexcept {
+    if (hooks.setup_for == nullptr)
+        not_implemented("setup_for");
+    KingdomsNetPlayerSetup* setup = hooks.setup_for(hooks.context, game, seat);
     if (setup == nullptr)
         not_implemented("player_setup");
+    return *setup;
 }
 
 } // namespace
@@ -87,8 +92,8 @@ void sim_unpack_motion_bits(
     if (count > empty_point_count) {
         for (int32_t n = 0; n < count; ++n) {
             const uint16_t x = read_coordinate(cursor, widths.horizontal, unit.footprint_x, hooks);
-            const uint16_t z = read_coordinate(cursor, widths.vertical, unit.footprint_z, hooks);
             path.points[slot].x = static_cast<int16_t>(x);
+            const uint16_t z = read_coordinate(cursor, widths.vertical, unit.footprint_z, hooks);
             path.points[slot].z = static_cast<int16_t>(z);
             const bool first = kept == 0;
             const bool differs = !first && (path.points[slot].x != path.points[slot - 1].x ||
@@ -110,14 +115,12 @@ void sim_unpack_motion_bits(
     motion.step_hold = 0;
 }
 
-void sim_mark_allied_team_bytes(std::span<AlliedSeat> seats, const AlliedHooks& hooks) noexcept {
-    if (hooks.reset_alliances == nullptr)
-        not_implemented("reset_alliances");
-    hooks.reset_alliances(hooks.context, alliance_reset_argument);
+void sim_mark_allied_team_bytes(KingdomsGame& game, const AlliedHooks& hooks) noexcept {
+    int32_t object = 0;
+    phases::sim_reset_seat_alliances(game, alliance_reset_argument, &object, hooks.seats);
 
     for (int32_t seat = 0; seat < allied_seat_count; ++seat) {
-        AlliedSeat& row = seats[static_cast<std::size_t>(seat)];
-        KingdomsPlayer& player = *row.player;
+        KingdomsPlayer& player = game.players[seat];
         if (player.occupied == seat_vacant)
             continue;
         const uint8_t status = player.status;
@@ -128,8 +131,7 @@ void sim_mark_allied_team_bytes(std::span<AlliedSeat> seats, const AlliedHooks& 
             continue;
         if (status == allied_status_after)
             continue;
-        need_setup(row.setup);
-        if (row.setup->role == OA_KINGDOMS_NET_ROLE_NO_LOBBY)
+        if (seat_setup(game, seat, hooks).role == OA_KINGDOMS_NET_ROLE_NO_LOBBY)
             continue;
 
         int32_t start = 0;
@@ -140,26 +142,25 @@ void sim_mark_allied_team_bytes(std::span<AlliedSeat> seats, const AlliedHooks& 
             if (found == allied_scan_end)
                 break;
             if (found != seat) {
-                AlliedSeat& other = seats[static_cast<std::size_t>(found)];
-                const bool vacant = other.player->occupied == seat_vacant;
+                const KingdomsPlayer& other = game.players[found];
+                const bool vacant = other.occupied == seat_vacant;
                 if (!vacant) {
-                    need_setup(other.setup);
-                    if (other.setup->role == OA_KINGDOMS_NET_ROLE_NO_LOBBY) {
+                    if (seat_setup(game, found, hooks).role == OA_KINGDOMS_NET_ROLE_NO_LOBBY) {
                         start = found + allied_scan_step;
                         continue;
                     }
                 }
                 const auto index = static_cast<std::size_t>(found);
                 player.team_seat[index] = team_mark_set;
-                row.follow->mark[index] = team_mark_set;
+                hooks.follow[seat].mark[index] = team_mark_set;
             }
             start = found + allied_scan_step;
         }
     }
 
-    if (hooks.finish_alliances == nullptr)
-        not_implemented("finish_alliances");
-    hooks.finish_alliances(hooks.context);
+    if (hooks.seats.finish == nullptr)
+        not_implemented("finish");
+    hooks.seats.finish(hooks.seats.context, &object);
 }
 
 } // namespace oa::kingdoms::sim::core::remote

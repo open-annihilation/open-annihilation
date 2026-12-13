@@ -8,6 +8,7 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/net.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
 
 #include <array>
 #include <cstddef>
@@ -27,7 +28,8 @@ inline constexpr std::array<std::string_view, 0> remote_not_implemented = {};
     return remote_not_implemented;
 }
 
-/// Most points kept on one remote path. A larger count is read as this many.
+/// Most points kept on one remote path. The point count is two bits wide,
+/// so it never passes this.
 inline constexpr int32_t remote_point_limit = 3;
 
 /// Seats the alliance walk visits.
@@ -207,28 +209,18 @@ struct TeamSeatMark {
 
 OA_ASSERT_SIZE(TeamSeatMark, OA_KINGDOMS_PLAYER_COUNT);
 
-/// One visited seat: the player, its network setup, and the parallel marks.
-///
-/// A qualifying seat with a null setup ends the program. An occupied other
-/// seat with a null setup ends the program. An empty other seat is marked
-/// without reading its setup.
-struct AlliedSeat {
-    KingdomsPlayer* player{};
-    KingdomsNetPlayerSetup* setup{};
-    TeamSeatMark* follow{};
-};
-
-/// Alliance reset, the walk, and the empty finish. An unset call ends the
-/// program and names the call. It does not skip.
+/// The setup lookup, the walk, the second mark rows, and the calls of the
+/// alliance reset. An unset call ends the program and names the call. It
+/// does not skip.
 struct AlliedHooks {
     void* context{};
 
-    /// Called once before the seats.
+    /// Network setup the seat's setup reference names.
     ///
-    /// The object register is ignored. Only the low byte of the argument is
-    /// tested. A nonzero low byte clears eleven seats; zero does not. This
-    /// walk passes alliance_reset_argument. Null ends the program.
-    void (*reset_alliances)(void* context, uint8_t argument){};
+    /// Asked for a qualifying seat, and for an occupied other seat the walk
+    /// returns. An empty other seat is marked without asking. A null return
+    /// ends the program and names `player_setup`. Null ends the program.
+    KingdomsNetPlayerSetup* (*setup_for)(void* context, KingdomsGame& game, int32_t seat){};
 
     /// Next allied index at or after `start` for `seat`, or allied_scan_end.
     ///
@@ -240,11 +232,16 @@ struct AlliedHooks {
     /// index that is the seat itself. Null ends the program.
     int32_t (*next_allied_seat)(void* context, int32_t seat, int32_t start){};
 
-    /// Called once after the ten seats.
+    /// Second mark row of each visited seat: allied_seat_count rows, in seat
+    /// order. Must be set when a seat is marked.
+    TeamSeatMark* follow{};
+
+    /// Calls of the alliance reset, with their own context.
     ///
-    /// No stack argument. The object register is ignored. The call returns
-    /// without writing. Null ends the program.
-    void (*finish_alliances)(void* context){};
+    /// `finish` runs twice with the same object: once inside the reset, and
+    /// once after the ten seats. The reset is asked with
+    /// alliance_reset_argument, so `info_for` is not called.
+    phases::SeatHooks seats{};
 };
 
 /// Reads one remote path from the cursor into `path` and `motion`.
@@ -252,9 +249,10 @@ struct AlliedHooks {
 /// The first stream bit replaces the lead bit of the mode word. The next
 /// bit selects the extra value: clear stores zero in both extra fields, and
 /// set stores one and the extra sample. The point count is
-/// point_count_bits wide and, when it is greater than remote_point_limit,
-/// becomes remote_point_limit. A negative count is left as it is. A count
-/// at or below empty_point_count stores a kept count of zero.
+/// point_count_bits wide, 0 through 3. It is compared with
+/// remote_point_limit, and no count that wide is greater, so the compare
+/// changes nothing. A count at or below empty_point_count stores a kept
+/// count of zero.
 ///
 /// Each point reads one bit for x and one bit for z. A set bit stores the
 /// low half of an absolute_coordinate_bits-wide sample. A clear bit stores
@@ -262,7 +260,8 @@ struct AlliedHooks {
 /// delta_sample_shift, the footprint short is added in 16 bits, the sum
 /// shifts left by delta_place_shift, and the low half is stored. The
 /// horizontal bit count is read from `widths` before each delta x, and the
-/// vertical count before each delta z.
+/// vertical count before each delta z. The x word is stored before the z
+/// bit is read.
 ///
 /// The first point is kept. A later point is kept when either stored word
 /// differs from the previous slot. A duplicate is written on the current
@@ -293,13 +292,13 @@ void sim_unpack_motion_bits(
 
 /// Marks allied seats across the ten visited seats.
 ///
-/// Calls the reset with alliance_reset_argument, then walks
-/// allied_seat_count seats from the first. An empty seat is skipped. The
-/// status must equal allied_status_one, allied_status_two, or
-/// allied_status_three. allied_absent_index skips the seat. The status is
-/// then compared with allied_status_after. A setup whose role is
-/// OA_KINGDOMS_NET_ROLE_NO_LOBBY skips the seat. A qualifying seat with a
-/// null setup ends the program.
+/// Calls phases::sim_reset_seat_alliances with alliance_reset_argument and
+/// a local object, then walks allied_seat_count seats of the match from the
+/// first. An empty seat is skipped. The status must equal
+/// allied_status_one, allied_status_two, or allied_status_three.
+/// allied_absent_index skips the seat. The status is then compared with
+/// allied_status_after. A setup whose role is OA_KINGDOMS_NET_ROLE_NO_LOBBY
+/// skips the seat. A qualifying seat with a null setup ends the program.
 ///
 /// The walk starts at zero. Each returned index other than the seat itself
 /// is marked when the other seat is empty or its role is not
@@ -309,10 +308,12 @@ void sim_unpack_motion_bits(
 /// is the returned index plus allied_scan_step. allied_scan_end ends that
 /// seat's walk.
 ///
-/// The finish call runs once after the seats, including when no seat qualified.
+/// The finish call runs once more after the seats, with the same local
+/// object, including when no seat qualified.
 ///
-/// @param seats the ten visited seats, in seat order
-/// @param hooks reset, walk, and finish; an unset call ends the program
-void sim_mark_allied_team_bytes(std::span<AlliedSeat> seats, const AlliedHooks& hooks) noexcept;
+/// @param[in,out] game match whose first ten seats are visited
+/// @param hooks setup lookup, walk, second mark rows, and the reset's calls;
+///        an unset call ends the program
+void sim_mark_allied_team_bytes(KingdomsGame& game, const AlliedHooks& hooks) noexcept;
 
 } // namespace oa::kingdoms::sim::core::remote

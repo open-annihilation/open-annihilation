@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -23,11 +24,11 @@
 
 namespace {
 
+using oa::kingdoms::KingdomsGame;
 using oa::kingdoms::KingdomsNetPlayerSetup;
 using oa::kingdoms::KingdomsPlayer;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::sim::core::remote::AlliedHooks;
-using oa::kingdoms::sim::core::remote::AlliedSeat;
 using oa::kingdoms::sim::core::remote::BitCursor;
 using oa::kingdoms::sim::core::remote::MapCoordBits;
 using oa::kingdoms::sim::core::remote::MotionBitHooks;
@@ -407,6 +408,115 @@ void check_widths_reread() {
     OA_CHECK(got.path.count == 1);
 }
 
+Unpack start_filled(const Bits& bits) {
+    Unpack out;
+    out.words = bits.words();
+    std::memset(static_cast<void*>(&out.path), 0x5A, sizeof out.path);
+    out.widths.horizontal = 12;
+    out.widths.vertical = 12;
+    return out;
+}
+
+void finish_unpack(Unpack& out, uint32_t (*read)(void*, BitCursor&, int32_t)) {
+    out.cursor.words = out.words.data();
+    out.state.widths = &out.widths;
+    MotionBitHooks hooks;
+    hooks.context = &out.state;
+    hooks.read_bits = read;
+    sim_unpack_motion_bits(out.path, out.unit, out.motion, out.cursor, out.widths, hooks);
+}
+
+void check_clear_extra_overwrites() {
+    Bits bits;
+    bits.add(0, 8);
+    Unpack got = start_filled(bits);
+    finish_unpack(got, fake_read_bits);
+    OA_CHECK(got.path.count == 0);
+    OA_CHECK(got.path.extra_present == 0);
+    OA_CHECK(got.path.extra_value == 0);
+    for (int i = 0; i < 3; ++i) {
+        OA_CHECK(static_cast<uint16_t>(got.path.points[i].x) == 0x5A5A);
+        OA_CHECK(static_cast<uint16_t>(got.path.points[i].z) == 0x5A5A);
+    }
+}
+
+void add_absolute(Bits& bits, uint32_t x, uint32_t z) {
+    bits.add(1, 1);
+    bits.add(x, 16);
+    bits.add(1, 1);
+    bits.add(z, 16);
+}
+
+void check_duplicate_then_new_point() {
+    Bits bits;
+    bits.add(0, 2);
+    bits.add(3, 2);
+    add_absolute(bits, 0x1111, 0x2222);
+    add_absolute(bits, 0x1111, 0x2222);
+    add_absolute(bits, 0x3333, 0x4444);
+    bits.add(0, 1);
+    Unpack got = start_filled(bits);
+    finish_unpack(got, fake_read_bits);
+    OA_CHECK(got.path.count == 2);
+    OA_CHECK(static_cast<uint16_t>(got.path.points[0].x) == 0x1111);
+    OA_CHECK(static_cast<uint16_t>(got.path.points[0].z) == 0x2222);
+    OA_CHECK(static_cast<uint16_t>(got.path.points[1].x) == 0x3333);
+    OA_CHECK(static_cast<uint16_t>(got.path.points[1].z) == 0x4444);
+    OA_CHECK(static_cast<uint16_t>(got.path.points[2].x) == 0x5A5A);
+    OA_CHECK(static_cast<uint16_t>(got.path.points[2].z) == 0x5A5A);
+    OA_CHECK(got.cursor.word_index == 3);
+    OA_CHECK(got.cursor.bit_index == 11);
+}
+
+void check_one_word_differs() {
+    Bits bits;
+    bits.add(0, 2);
+    bits.add(3, 2);
+    add_absolute(bits, 0x1111, 0x2222);
+    add_absolute(bits, 0x1111, 0x3333);
+    add_absolute(bits, 0x4444, 0x3333);
+    bits.add(0, 1);
+    Unpack got = start_filled(bits);
+    finish_unpack(got, fake_read_bits);
+    OA_CHECK(got.path.count == 3);
+    OA_CHECK(static_cast<uint16_t>(got.path.points[0].x) == 0x1111);
+    OA_CHECK(static_cast<uint16_t>(got.path.points[0].z) == 0x2222);
+    OA_CHECK(static_cast<uint16_t>(got.path.points[1].x) == 0x1111);
+    OA_CHECK(static_cast<uint16_t>(got.path.points[1].z) == 0x3333);
+    OA_CHECK(static_cast<uint16_t>(got.path.points[2].x) == 0x4444);
+    OA_CHECK(static_cast<uint16_t>(got.path.points[2].z) == 0x3333);
+}
+
+uint32_t fake_read_narrowing(void* context, BitCursor& cursor, int32_t bit_count) {
+    auto* state = static_cast<ReadState*>(context);
+    const uint32_t value = fake_read_bits(context, cursor, bit_count);
+    if (state->counts.size() == 2) {
+        state->widths->horizontal = 9;
+        state->widths->vertical = 5;
+    }
+    return value;
+}
+
+void check_vertical_count_read_after_x() {
+    Bits bits;
+    bits.add(0, 2);
+    bits.add(1, 2);
+    bits.add(0, 1);
+    bits.add(0x011, 12);
+    bits.add(0, 1);
+    bits.add(0x12, 5);
+    bits.add(0, 1);
+    Unpack got = start_filled(bits);
+    finish_unpack(got, fake_read_narrowing);
+    const int32_t counts[] = {2, 12, 5};
+    expect_counts(got.state, counts);
+    OA_CHECK(got.path.count == 1);
+    OA_CHECK(static_cast<uint16_t>(got.path.points[0].x) == 0x0110);
+    OA_CHECK(static_cast<uint16_t>(got.path.points[0].z) == 0x0120);
+    OA_CHECK(got.cursor.word_index == 0);
+    OA_CHECK(got.cursor.bit_index == 24);
+}
+
 struct AllyCall {
     int32_t seat{};
     int32_t start{};
@@ -416,24 +526,36 @@ struct AllyCall {
 struct AllyLog {
     uint8_t side[10]{};
     uint8_t status[10]{};
-    int reset_arg = -1;
+    KingdomsNetPlayerSetup* setup[10]{};
+    int info_calls = 0;
     int finish = 0;
+    void* finished[2]{};
     int next_calls = 0;
     bool continued = false;
     std::vector<int> order;
     std::vector<AllyCall> calls;
+    AlliedHooks* drop_finish_from = nullptr;
 };
 
-void fake_reset(void* context, uint8_t argument) {
+oa::kingdoms::KingdomsPlayerInfo* fake_info_for(void* context, KingdomsGame*, int32_t) {
     auto* log = static_cast<AllyLog*>(context);
-    log->reset_arg = argument;
-    log->order.push_back(0);
+    log->info_calls += 1;
+    return nullptr;
 }
 
-void fake_finish(void* context) {
+void fake_finish(void* context, void* object) {
     auto* log = static_cast<AllyLog*>(context);
+    if (log->finish < 2)
+        log->finished[log->finish] = object;
     log->finish += 1;
     log->order.push_back(2);
+    if (log->drop_finish_from != nullptr)
+        log->drop_finish_from->seats.finish = nullptr;
+}
+
+KingdomsNetPlayerSetup* fake_setup_for(void* context, KingdomsGame&, int32_t seat) {
+    auto* log = static_cast<AllyLog*>(context);
+    return log->setup[seat];
 }
 
 int32_t fake_next(void* context, int32_t seat, int32_t start) {
@@ -465,10 +587,10 @@ int32_t fake_next(void* context, int32_t seat, int32_t start) {
 }
 
 struct SeatTable {
-    KingdomsPlayer players[10]{};
+    std::unique_ptr<KingdomsGame> game = std::make_unique<KingdomsGame>();
+    KingdomsPlayer* players = game->players;
     KingdomsNetPlayerSetup setups[10]{};
     TeamSeatMark follows[10]{};
-    AlliedSeat seats[10]{};
     AllyLog log{};
 };
 
@@ -481,21 +603,34 @@ void fill_mark(SeatTable& table, int seat) {
 
 void bind_seats(SeatTable& table) {
     for (int i = 0; i < 10; ++i) {
-        table.seats[i].player = &table.players[i];
-        table.seats[i].setup = &table.setups[i];
-        table.seats[i].follow = &table.follows[i];
+        table.log.setup[i] = &table.setups[i];
         table.log.status[i] = table.players[i].status;
         fill_mark(table, i);
     }
 }
 
-AlliedHooks ally_hooks(AllyLog& log) {
+AlliedHooks ally_hooks(SeatTable& table) {
     AlliedHooks hooks;
-    hooks.context = &log;
-    hooks.reset_alliances = fake_reset;
+    hooks.context = &table.log;
+    hooks.setup_for = fake_setup_for;
     hooks.next_allied_seat = fake_next;
-    hooks.finish_alliances = fake_finish;
+    hooks.follow = table.follows;
+    hooks.seats.context = &table.log;
+    hooks.seats.info_for = fake_info_for;
+    hooks.seats.finish = fake_finish;
     return hooks;
+}
+
+void expect_reset_then_finish(const AllyLog& log) {
+    OA_CHECK(log.info_calls == 0);
+    OA_CHECK(log.finish == 2);
+    OA_CHECK(log.finished[0] != nullptr);
+    OA_CHECK(log.finished[0] == log.finished[1]);
+    OA_CHECK(log.order.size() >= 2);
+    OA_CHECK(log.order.front() == 2);
+    OA_CHECK(log.order.back() == 2);
+    for (std::size_t i = 1; i + 1 < log.order.size(); ++i)
+        OA_CHECK(log.order[i] == 1);
 }
 
 void check_allied_walk() {
@@ -513,14 +648,12 @@ void check_allied_walk() {
         table.log.side[i] = side[i];
     }
     bind_seats(table);
-    const AlliedHooks hooks = ally_hooks(table.log);
-    sim_mark_allied_team_bytes(table.seats, hooks);
+    const AlliedHooks hooks = ally_hooks(table);
+    sim_mark_allied_team_bytes(*table.game, hooks);
 
-    OA_CHECK(table.log.reset_arg == 0);
-    OA_CHECK(table.log.finish == 1);
+    expect_reset_then_finish(table.log);
+    OA_CHECK(table.log.order.size() == 16);
     OA_CHECK(!table.log.continued);
-    OA_CHECK(table.log.order.front() == 0);
-    OA_CHECK(table.log.order.back() == 2);
 
     const AllyCall expect[] = {
         {0, 0, 0},
@@ -569,27 +702,63 @@ void check_occupied_two_and_empty_other() {
     table.players[1].status = 1;
     table.setups[1].role = 2;
     table.log.side[1] = 1;
-    table.seats[1].setup = nullptr;
     bind_seats(table);
-    table.seats[1].setup = nullptr;
-    const AlliedHooks hooks = ally_hooks(table.log);
-    sim_mark_allied_team_bytes(table.seats, hooks);
+    table.log.setup[1] = nullptr;
+    const AlliedHooks hooks = ally_hooks(table);
+    sim_mark_allied_team_bytes(*table.game, hooks);
     OA_CHECK(table.players[0].team_seat[1] == 1);
     OA_CHECK(table.follows[0].mark[1] == 1);
-    OA_CHECK(table.log.finish == 1);
+    OA_CHECK(table.log.finish == 2);
+}
+
+void check_other_seat_occupied_two(uint8_t other_role, bool marked) {
+    SeatTable table;
+    table.players[0].occupied = 1;
+    table.players[0].status = 1;
+    table.players[0].index = 0;
+    table.setups[0].role = 1;
+    table.log.side[0] = 1;
+    table.players[1].occupied = 2;
+    table.players[1].status = 1;
+    table.players[1].index = 1;
+    table.setups[1].role = other_role;
+    table.log.side[1] = 1;
+    for (int i = 2; i < 10; ++i) {
+        table.players[i].index = 10;
+        table.log.side[i] = 9;
+    }
+    bind_seats(table);
+    const AlliedHooks hooks = ally_hooks(table);
+    sim_mark_allied_team_bytes(*table.game, hooks);
+    for (int seat = 0; seat < 10; ++seat) {
+        for (int index = 0; index < 10; ++index) {
+            const bool set = marked && ((seat == 0 && index == 1) || (seat == 1 && index == 0));
+            const uint8_t byte = set ? 1 : 0x5A;
+            OA_CHECK(table.players[seat].team_seat[index] == byte);
+            OA_CHECK(table.follows[seat].mark[index] == byte);
+        }
+    }
 }
 
 void check_empty_seats_still_finish() {
     SeatTable table;
     bind_seats(table);
-    const AlliedHooks hooks = ally_hooks(table.log);
-    sim_mark_allied_team_bytes(table.seats, hooks);
-    OA_CHECK(table.log.reset_arg == 0);
+    for (int seat = 0; seat < OA_KINGDOMS_PLAYER_RECORD_COUNT; ++seat) {
+        std::memset(table.players[seat].allied, 0x5A, sizeof table.players[seat].allied);
+        table.players[seat].index = 0x5A;
+    }
+    std::vector<uint8_t> before(sizeof table.game->players);
+    std::memcpy(before.data(), table.game->players, before.size());
+    const AlliedHooks hooks = ally_hooks(table);
+    sim_mark_allied_team_bytes(*table.game, hooks);
+    expect_reset_then_finish(table.log);
     OA_CHECK(table.log.calls.empty());
-    OA_CHECK(table.log.finish == 1);
     OA_CHECK(table.log.order.size() == 2);
-    OA_CHECK(table.log.order[0] == 0);
-    OA_CHECK(table.log.order[1] == 2);
+    OA_CHECK(std::memcmp(before.data(), table.game->players, before.size()) == 0);
+    for (int seat = 0; seat < 10; ++seat) {
+        for (int index = 0; index < 10; ++index)
+            OA_CHECK(table.follows[seat].mark[index] == 0x5A);
+    }
 }
 
 #ifndef _WIN32
@@ -637,11 +806,20 @@ void call_unset_read() {
     sim_unpack_motion_bits(path, unit, motion, cursor, widths, hooks);
 }
 
-void call_unset_reset() {
+void call_unset_finish() {
     SeatTable table;
     bind_seats(table);
-    AlliedHooks hooks;
-    sim_mark_allied_team_bytes(table.seats, hooks);
+    AlliedHooks hooks = ally_hooks(table);
+    hooks.seats.finish = nullptr;
+    sim_mark_allied_team_bytes(*table.game, hooks);
+}
+
+void call_unset_last_finish() {
+    SeatTable table;
+    bind_seats(table);
+    AlliedHooks hooks = ally_hooks(table);
+    table.log.drop_finish_from = &hooks;
+    sim_mark_allied_team_bytes(*table.game, hooks);
 }
 
 void call_unset_next() {
@@ -651,20 +829,20 @@ void call_unset_next() {
     table.players[0].index = 0;
     table.setups[0].role = 1;
     bind_seats(table);
-    AlliedHooks hooks;
-    hooks.context = &table.log;
-    hooks.reset_alliances = fake_reset;
-    sim_mark_allied_team_bytes(table.seats, hooks);
+    AlliedHooks hooks = ally_hooks(table);
+    hooks.next_allied_seat = nullptr;
+    sim_mark_allied_team_bytes(*table.game, hooks);
 }
 
-void call_unset_finish() {
+void call_unset_setup() {
     SeatTable table;
+    table.players[0].occupied = 1;
+    table.players[0].status = 1;
+    table.players[0].index = 0;
     bind_seats(table);
-    AlliedHooks hooks;
-    hooks.context = &table.log;
-    hooks.reset_alliances = fake_reset;
-    hooks.next_allied_seat = fake_next;
-    sim_mark_allied_team_bytes(table.seats, hooks);
+    AlliedHooks hooks = ally_hooks(table);
+    hooks.setup_for = nullptr;
+    sim_mark_allied_team_bytes(*table.game, hooks);
 }
 
 void call_null_setup() {
@@ -673,9 +851,9 @@ void call_null_setup() {
     table.players[0].status = 1;
     table.players[0].index = 0;
     bind_seats(table);
-    table.seats[0].setup = nullptr;
-    const AlliedHooks hooks = ally_hooks(table.log);
-    sim_mark_allied_team_bytes(table.seats, hooks);
+    table.log.setup[0] = nullptr;
+    const AlliedHooks hooks = ally_hooks(table);
+    sim_mark_allied_team_bytes(*table.game, hooks);
 }
 
 int32_t next_occupied_other(void*, int32_t, int32_t start) {
@@ -693,13 +871,10 @@ void call_null_other_setup() {
     table.players[1].occupied = 1;
     table.players[1].status = 1;
     bind_seats(table);
-    table.seats[1].setup = nullptr;
-    AlliedHooks hooks;
-    hooks.context = &table.log;
-    hooks.reset_alliances = fake_reset;
+    table.log.setup[1] = nullptr;
+    AlliedHooks hooks = ally_hooks(table);
     hooks.next_allied_seat = next_occupied_other;
-    hooks.finish_alliances = fake_finish;
-    sim_mark_allied_team_bytes(table.seats, hooks);
+    sim_mark_allied_team_bytes(*table.game, hooks);
 }
 #endif
 
@@ -716,14 +891,21 @@ int main() {
     check_bit_wrap();
     check_count_clamp_and_negative();
     check_widths_reread();
+    check_clear_extra_overwrites();
+    check_duplicate_then_new_point();
+    check_one_word_differs();
+    check_vertical_count_read_after_x();
     check_allied_walk();
     check_occupied_two_and_empty_other();
+    check_other_seat_occupied_two(2, false);
+    check_other_seat_occupied_two(1, true);
     check_empty_seats_still_finish();
 #ifndef _WIN32
     expect_named_end("read_bits", call_unset_read);
-    expect_named_end("reset_alliances", call_unset_reset);
+    expect_named_end("finish", call_unset_finish);
+    expect_named_end("finish", call_unset_last_finish);
     expect_named_end("next_allied_seat", call_unset_next);
-    expect_named_end("finish_alliances", call_unset_finish);
+    expect_named_end("setup_for", call_unset_setup);
     expect_named_end("player_setup", call_null_setup);
     expect_named_end("player_setup", call_null_other_setup);
 #endif

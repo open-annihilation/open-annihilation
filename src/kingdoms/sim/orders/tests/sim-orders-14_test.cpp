@@ -1047,6 +1047,30 @@ void check_issue() {
     OA_CHECK(std::strcmp(world().found_name[1], "VTOL_HelpBuild") == 0);
 
     fresh();
+    world().defs[0].trait_flags = 0x900u;
+    self().flags = 0x01000010u;
+    world().span.begin = &self();
+    world().span.end = &self();
+    source.select_bits = 0;
+    (void)sim_issue_mobile_build(source, 0, *game, world().defs, 1, world().hooks);
+    OA_CHECK(world().issue_n == 1);
+    OA_CHECK(world().issued.index == 13);
+    OA_CHECK(std::strcmp(world().found_name[0], "VTOL_MOBILEBUILD") == 0);
+
+    fresh();
+    builder(self());
+    self().node_list = 1;
+    world().chain[0].kind = 16;
+    world().chain[0].wait = 0x989680;
+    world().span.begin = &self();
+    world().span.end = &self();
+    source.select_bits = 0x4;
+    (void)sim_issue_mobile_build(source, 0, *game, world().defs, 1, world().hooks);
+    OA_CHECK(world().issue_n == 0);
+    OA_CHECK(std::strcmp(world().found_name[0], "MOBILEBUILD") == 0);
+    OA_CHECK(std::strcmp(world().found_name[1], "HelpBuild") == 0);
+
+    fresh();
     world().span.begin = &target();
     world().span.end = &self();
     OA_CHECK(sim_issue_mobile_build(source, 0, *game, world().defs, 1, world().hooks) == 0);
@@ -1495,6 +1519,207 @@ void check_phase_choice() {
     OA_CHECK(run_area(order, 0, 0, state) == 1);
     OA_CHECK(order.phase == turned);
     OA_CHECK(order.wait == turned_wait);
+
+    fresh();
+    order = opened_area();
+    order.state = 0;
+    order.phase = 0;
+    world().split_defs = true;
+    world().defs[0].max_velocity = 0x10000;
+    world().defs[1].max_velocity = 0xcccc;
+    world().defs[0].turn_rate = 0xffff;
+    world().defs[1].turn_rate = 0;
+    world().defs[0].trait_flags = 0x800u;
+    target().motion = 1;
+    world().motion = 0;
+    state = 1;
+    preview = 1;
+    int32_t edge = static_cast<int32_t>(take(preview, 6) + 1);
+    if (edge % 3 == 1)
+        edge = static_cast<int32_t>(take(preview, 6) + 1);
+    const int32_t edge_wait = predict_wait(preview, false);
+    OA_CHECK(run_area(order, 0, 0, state) == 1);
+    OA_CHECK(order.phase == edge);
+    OA_CHECK(order.wait == edge_wait);
+
+    fresh();
+    order = opened_area();
+    order.state = 0;
+    order.phase = 0;
+    world().split_defs = true;
+    world().defs[0].max_velocity = 0;
+    world().defs[1].max_velocity = 0;
+    world().defs[0].road_multiplier = 65536;
+    world().defs[1].road_multiplier = 0;
+    world().defs[0].turn_rate = 2;
+    world().defs[1].turn_rate = 0;
+    world().defs[0].trait_flags = 0x800u;
+    target().motion = 1;
+    world().motion = 0x800;
+    state = 1;
+    preview = 1;
+    int32_t rated = static_cast<int32_t>(take(preview, 6) + 1);
+    if (rated % 3 == 1)
+        rated = static_cast<int32_t>(take(preview, 6) + 1);
+    const int32_t rated_wait = predict_wait(preview, false);
+    OA_CHECK(run_area(order, 0, 0, state) == 1);
+    OA_CHECK(order.phase == rated);
+    OA_CHECK(order.wait == rated_wait);
+
+    uint32_t floor_seed = 1;
+    for (uint32_t seed = 1; seed < 400000; ++seed) {
+        uint32_t sample = seed;
+        if (take(sample, 4) != 0)
+            (void)take(sample, 3);
+        const int32_t raw = static_cast<int32_t>(
+            take(sample, 0x1e) + take(sample, 0x1e) + take(sample, 0xf) + take(sample, 0xf) + 5
+        );
+        if (raw == 10 && take(sample, 0xa) + 3 != 10) {
+            floor_seed = seed;
+            break;
+        }
+    }
+    fresh();
+    order = opened_area();
+    order.state = 0;
+    order.phase = 5;
+    world().defs[0].trait_flags = 0x800u;
+    target().motion = 1;
+    world().motion = 0;
+    state = floor_seed;
+    preview = floor_seed;
+    int32_t held = 5;
+    if (take(preview, 4) != 0)
+        held = static_cast<int32_t>(take(preview, 3) + 1);
+    const int32_t held_wait = predict_wait(preview, false);
+    OA_CHECK(run_area(order, 0, 0, state) == 1);
+    OA_CHECK(order.phase == held);
+    OA_CHECK(order.wait == held_wait);
+
+    uint32_t small_seed = 1;
+    for (uint32_t seed = 1; seed < 400000; ++seed) {
+        uint32_t sample = seed;
+        if (take(sample, 4) != 0)
+            (void)take(sample, 3);
+        const int32_t raw = static_cast<int32_t>(
+            take(sample, 0x1e) + take(sample, 0x1e) + take(sample, 0xf) + take(sample, 0xf) + 5
+        );
+        if (raw < 10) {
+            uint32_t moved = sample;
+            const uint32_t now = take(sample, 0xa) + 3;
+            const uint32_t next = take(moved, 0xb) + 3;
+            if (now != next) {
+                small_seed = seed;
+                break;
+            }
+        }
+    }
+    fresh();
+    order = opened_area();
+    order.state = 0;
+    order.phase = 5;
+    world().defs[0].trait_flags = 0x800u;
+    target().motion = 1;
+    world().motion = 0;
+    state = small_seed;
+    preview = small_seed;
+    int32_t bumped = 5;
+    if (take(preview, 4) != 0)
+        bumped = static_cast<int32_t>(take(preview, 3) + 1);
+    const int32_t bumped_wait = predict_wait(preview, false);
+    OA_CHECK(run_area(order, 0, 0, state) == 1);
+    OA_CHECK(order.phase == bumped);
+    OA_CHECK(order.wait == bumped_wait);
+
+    uint32_t fast_seed = 1;
+    for (uint32_t seed = 1; seed < 200000; ++seed) {
+        uint32_t bound5 = seed;
+        uint32_t bound6 = seed;
+        if (take(bound5, 5) == 0 && take(bound6, 6) != 0) {
+            fast_seed = seed;
+            break;
+        }
+    }
+    fresh();
+    order = opened_area();
+    order.state = 0;
+    order.phase = 0;
+    world().split_defs = true;
+    world().defs[0].max_velocity = 0x10000;
+    world().defs[1].max_velocity = 32768;
+    world().defs[0].trait_flags = 0x800u;
+    target().motion = 1;
+    world().motion = 0;
+    state = fast_seed;
+    preview = fast_seed;
+    OA_CHECK(take(preview, 5) == 0u);
+    const int32_t wide_phase = static_cast<int32_t>(take(preview, 6) + 1);
+    const int32_t wide_wait = predict_wait(preview, false);
+    OA_CHECK(run_area(order, 0, 0, state) == 1);
+    OA_CHECK(order.phase == wide_phase);
+    OA_CHECK(order.wait == wide_wait);
+
+    uint32_t narrow_seed = 1;
+    for (uint32_t seed = 1; seed < 200000; ++seed) {
+        uint32_t sample = seed;
+        if (take(sample, 5) == 0)
+            continue;
+        uint32_t other = sample;
+        if (take(sample, 3) != take(other, 4)) {
+            narrow_seed = seed;
+            break;
+        }
+    }
+    fresh();
+    order = opened_area();
+    order.state = 0;
+    order.phase = 0;
+    world().split_defs = true;
+    world().defs[0].max_velocity = 0x10000;
+    world().defs[1].max_velocity = 32768;
+    world().defs[0].trait_flags = 0x800u;
+    target().motion = 1;
+    world().motion = 0;
+    state = narrow_seed;
+    preview = narrow_seed;
+    OA_CHECK(take(preview, 5) != 0u);
+    const int32_t narrow_phase = static_cast<int32_t>(take(preview, 3) + 1);
+    const int32_t narrow_wait = predict_wait(preview, false);
+    OA_CHECK(run_area(order, 0, 0, state) == 1);
+    OA_CHECK(order.phase == narrow_phase);
+    OA_CHECK(order.wait == narrow_wait);
+
+    uint32_t mod_seed = 1;
+    for (uint32_t seed = 1; seed < 200000; ++seed) {
+        uint32_t sample = seed;
+        const int32_t opened = static_cast<int32_t>(take(sample, 6) + 1);
+        if (opened % 3 == 1 && opened % 4 != 1) {
+            mod_seed = seed;
+            break;
+        }
+    }
+    fresh();
+    order = opened_area();
+    order.state = 0;
+    order.phase = 0;
+    world().split_defs = true;
+    world().defs[0].max_velocity = 1;
+    world().defs[0].road_multiplier = 65536;
+    world().defs[0].turn_rate = 2;
+    world().defs[0].trait_flags = 0x800u;
+    world().defs[1].max_velocity = 0;
+    world().defs[1].turn_rate = 0;
+    world().motion = 0x800;
+    target().motion = 1;
+    state = mod_seed;
+    preview = mod_seed;
+    int32_t mod_phase = static_cast<int32_t>(take(preview, 6) + 1);
+    if (mod_phase % 3 == 1)
+        mod_phase = static_cast<int32_t>(take(preview, 6) + 1);
+    const int32_t mod_wait = predict_wait(preview, false);
+    OA_CHECK(run_area(order, 0, 0, state) == 1);
+    OA_CHECK(order.phase == mod_phase);
+    OA_CHECK(order.wait == mod_wait);
 }
 
 void check_hover() {
@@ -1683,6 +1908,18 @@ void check_hover() {
     self().pos_z = 4 << 16;
     world().weapon.air_to_air_distance = 1;
     state = 1;
+    OA_CHECK(run_area(order, 0, 0, state) == 5);
+
+    // Three draws of bound 5 from seed 5 sum to 4, just past a range of 1.
+    fresh();
+    order = opened_area();
+    order.state = 1;
+    order.phase = 0;
+    order.wait = 1;
+    self().pos_x = 3 << 16;
+    self().pos_z = 4 << 16;
+    world().weapon.air_to_air_distance = 1;
+    state = 5;
     OA_CHECK(run_area(order, 0, 0, state) == 5);
 
     fresh();
@@ -1896,15 +2133,16 @@ void check_mobile() {
     order.target = 1;
     live_class();
     order.state = 5;
-    order.pieces = 1;
+    order.pieces = 0x10;
     order.wait = 1;
     target().build_remaining = 2.0f;
-    world().defs[0].worker_time = 30.0f;
+    const float worker = std::bit_cast<float>(uint32_t{0x3fd693a4u});
+    world().defs[0].worker_time = worker;
     world().advance_result = 1;
     state = 1;
     OA_CHECK(run_mobile(order, 0, 0, state) == 4);
     const float expect = static_cast<float>(
-        static_cast<double>(30.0f) * std::bit_cast<double>(uint64_t{0x3fa11110f46efd39ull})
+        static_cast<double>(worker) * std::bit_cast<double>(uint64_t{0x3fa11110f46efd39ull})
     );
     OA_CHECK(std::bit_cast<uint32_t>(world().advance_step) == std::bit_cast<uint32_t>(expect));
     OA_CHECK(world().step_n == 2);
@@ -1915,7 +2153,7 @@ void check_mobile() {
     OA_CHECK(world().step_a[1] == 1);
     OA_CHECK(world().step_b[1] == 0);
     OA_CHECK(world().order_state_arg == 1);
-    OA_CHECK(order.pieces == 0x0bu);
+    OA_CHECK(order.pieces == 0x1au);
     OA_CHECK(order.state == 4);
 
     fresh();
