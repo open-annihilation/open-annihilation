@@ -37,17 +37,18 @@ using oa::kingdoms::sim::movement::ClassGrid;
 using oa::kingdoms::sim::movement::ClassMotionHooks;
 using oa::kingdoms::sim::movement::GroundHooks;
 using oa::kingdoms::sim::movement::LiveNavigator;
+using oa::kingdoms::sim::movement::LocalFlyer;
 using oa::kingdoms::sim::movement::Motion;
 using oa::kingdoms::sim::movement::Navigator;
 using oa::kingdoms::sim::movement::NavigatorHooks;
 using oa::kingdoms::sim::movement::NavigatorOffer;
 using oa::kingdoms::sim::movement::PiecePose;
+using oa::kingdoms::sim::movement::RemoteFlyer;
 using oa::kingdoms::sim::movement::RemotePath;
 using oa::kingdoms::sim::movement::UnitLinks;
 using oa::kingdoms::sim::movement::UnitWindow;
 using oa::kingdoms::sim::movement::navigator_kind_local_vtol;
 using oa::kingdoms::sim::movement::navigator_kind_remote_vtol;
-using oa::kingdoms::sim::movement::navigator_local_flag;
 using oa::kingdoms::sim::script::calls::ScriptCallHooks;
 using oa::kingdoms::data::defs_movement::MovementClass;
 using oa::kingdoms::data::defs_movement::MovementTable;
@@ -132,9 +133,6 @@ int32_t on_goal(void*, const LiveNavigator&) {
 
 int32_t on_terrain(void*, const LiveNavigator&) {
     return 0;
-}
-
-void on_vtol_base(void*, Navigator*, oa::kingdoms::oa_ref32) {
 }
 
 void on_sample(void*, MovementClass&, uint32_t, uint32_t) {
@@ -1791,7 +1789,6 @@ void check_init_motion() {
     NavigatorOffer offer{};
     offer.path = &path;
     NavigatorHooks built{};
-    built.init_vtol_base = on_vtol_base;
     auto& returned = oa::kingdoms::sim::movement::sim_init_motion(
         motion, unit, links_of(&def, &seat, nullptr), offer, window, built
     );
@@ -1808,8 +1805,8 @@ void check_init_motion() {
     OA_CHECK(path.flags == 0x08);
     OA_CHECK(motion.along == 0 && motion.damped_x == 0);
 
-    Navigator local{};
-    local.points[navigator_local_flag] = 0xff;
+    LocalFlyer local{};
+    local.flag = 0xff;
     offer = {};
     offer.local_flyer = &local;
     def.trait_flags = OA_KINGDOMS_TRAIT_CAN_FLY;
@@ -1819,13 +1816,13 @@ void check_init_motion() {
         motion, unit, links_of(&def, &seat, nullptr), offer, window, built
     );
     OA_CHECK(motion.navigator == 1);
-    OA_CHECK(local.kind == navigator_kind_local_vtol);
-    OA_CHECK(local.points[navigator_local_flag] == 0xf9);
+    OA_CHECK(local.prefix.kind == navigator_kind_local_vtol);
+    OA_CHECK(local.flag == 0xf9);
 
-    Navigator remote_flyer{};
-    remote_flyer.points[navigator_local_flag] = 0xff;
-    remote_flyer.kind = 9;
-    local.kind = 4;
+    RemoteFlyer remote_flyer{};
+    remote_flyer.carried = 0xff;
+    remote_flyer.prefix.kind = 9;
+    local.prefix.kind = 4;
     offer = {};
     offer.local_flyer = &local;
     offer.remote_flyer = &remote_flyer;
@@ -1835,9 +1832,9 @@ void check_init_motion() {
         motion, unit, links_of(&def, &seat, nullptr), offer, window, built
     );
     OA_CHECK(motion.navigator == 1);
-    OA_CHECK(remote_flyer.kind == navigator_kind_remote_vtol);
-    OA_CHECK(remote_flyer.points[navigator_local_flag] == 0xff);
-    OA_CHECK(local.kind == 4);
+    OA_CHECK(remote_flyer.prefix.kind == navigator_kind_remote_vtol);
+    OA_CHECK(remote_flyer.carried == 0xff);
+    OA_CHECK(local.prefix.kind == 4);
 
     offer = {};
     offer.local_flyer = &local;

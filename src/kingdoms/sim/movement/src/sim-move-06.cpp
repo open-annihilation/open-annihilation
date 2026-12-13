@@ -6,6 +6,10 @@
 #include "oa/kingdoms/sim/movement/grades.hpp"
 #include "oa/kingdoms/sim/movement/path_nav.hpp"
 
+#include "oa/base/game_math.hpp"
+#include "oa/base/game_math/extended.hpp"
+
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -16,11 +20,47 @@ namespace {
 
 using MoveClass = data::defs_movement::MovementClass;
 using Plot = map::MapPlot;
+namespace game_math = oa::base::game_math;
 
-[[noreturn]] void missing(const char* name) noexcept {
-    std::fprintf(stderr, "missing: %s\n", name);
+enum class FaultSite : uint8_t { score, footprint, init_nav, link_head };
+
+enum class FaultKind : uint8_t { match, definition, feature, plot };
+
+[[noreturn]] void missing(const char* routine, const char* what) noexcept {
+    std::fprintf(stderr, "%s: %s\n", routine, what);
     std::fflush(stderr);
     std::abort();
+}
+
+[[noreturn]] void fault_at(FaultSite site, FaultKind kind) noexcept {
+    if (site == FaultSite::score && kind == FaultKind::match) {
+        missing("map_score_move_rect", "match");
+    }
+    if (site == FaultSite::score && kind == FaultKind::definition) {
+        missing("map_score_move_rect", "unit definition");
+    }
+    if (site == FaultSite::score && kind == FaultKind::feature) {
+        missing("map_score_move_rect", "feature definition");
+    }
+    if (site == FaultSite::score && kind == FaultKind::plot) {
+        missing("map_score_move_rect", "map plot");
+    }
+    if (site == FaultSite::footprint && kind == FaultKind::match) {
+        missing("map_footprint_is_open", "match");
+    }
+    if (site == FaultSite::footprint && kind == FaultKind::definition) {
+        missing("map_footprint_is_open", "unit definition");
+    }
+    if (site == FaultSite::footprint && kind == FaultKind::feature) {
+        missing("map_footprint_is_open", "feature definition");
+    }
+    if (site == FaultSite::footprint && kind == FaultKind::plot) {
+        missing("map_footprint_is_open", "map plot");
+    }
+    if (site == FaultSite::init_nav) {
+        missing("path_init_navigator", "navigator unit");
+    }
+    missing("sim_link_grid_head", "navigator unit");
 }
 
 template <typename Fn>
@@ -63,41 +103,33 @@ Fn* need(Fn* fn, const char* name) noexcept {
     return static_cast<int32_t>(sum << 19);
 }
 
-/// Floor of the square root.
-///
-/// The two squares are exact integers in the extended register, and their sum
-/// is at most 2^63, which is exact there too. Chopping that root toward zero
-/// is this floor: the rounding step cannot cross the next integer, because the
-/// gap under an integer is smaller than 1 for every sum this large.
-[[nodiscard]] uint64_t isqrt(uint64_t value) noexcept {
-    uint64_t result = 0;
-    uint64_t bit = 1ull << 62;
-    while (bit > value) {
-        bit >>= 2;
+/// Low 32 bits of a root chopped toward zero.
+[[nodiscard]] int32_t chop_low(game_math::Extended value) noexcept {
+    if (value.significand == 0 || value.exponent < 0) {
+        return 0;
     }
-    while (bit != 0) {
-        const uint64_t trial = result + bit;
-        if (value >= trial) {
-            value -= trial;
-            result = (result >> 1) + bit;
-        } else {
-            result >>= 1;
-        }
-        bit >>= 2;
+    uint32_t low = static_cast<uint32_t>(value.significand >> (63 - value.exponent));
+    if (value.negative) {
+        low = 0u - low;
     }
-    return result;
+    return static_cast<int32_t>(low);
 }
 
+/// Each square, the sum and the root are rounded at 53 bits, then chopped.
 [[nodiscard]] int32_t chop_distance(int32_t dx, int32_t dz) noexcept {
-    const int64_t x = dx;
-    const int64_t z = dz;
-    const uint64_t sum = static_cast<uint64_t>(x * x) + static_cast<uint64_t>(z * z);
-    return static_cast<int32_t>(isqrt(sum));
+    const game_math::Extended east = game_math::multiply(
+        game_math::to_extended(dx), game_math::to_extended(dx), game_math::Precision::bits_53
+    );
+    const game_math::Extended north = game_math::multiply(
+        game_math::to_extended(dz), game_math::to_extended(dz), game_math::Precision::bits_53
+    );
+    const game_math::Extended sum = game_math::add(east, north, game_math::Precision::bits_53);
+    return chop_low(game_math::square_root(sum, game_math::Precision::bits_53));
 }
 
-[[nodiscard]] const KingdomsGame& match_of(const MoveMap& map) noexcept {
+[[nodiscard]] const KingdomsGame& match_of(const MoveMap& map, FaultSite site) noexcept {
     if (map.game == nullptr) {
-        missing("match");
+        fault_at(site, FaultKind::match);
     }
     return *map.game;
 }
@@ -109,13 +141,14 @@ Fn* need(Fn* fn, const char* name) noexcept {
     return static_cast<oa_ref32>(unit - units.begin);
 }
 
-[[nodiscard]] oa_ref32 required_slot(const UnitWindow& units, const KingdomsUnit* unit) noexcept {
+[[nodiscard]] oa_ref32
+required_slot(const UnitWindow& units, const KingdomsUnit* unit, FaultSite site) noexcept {
     if (unit == nullptr) {
         return 0;
     }
     const oa_ref32 slot = slot_of(units, unit);
     if (slot == 0) {
-        missing("navigator unit");
+        fault_at(site, FaultKind::definition);
     }
     return slot;
 }
@@ -134,16 +167,16 @@ Fn* need(Fn* fn, const char* name) noexcept {
 [[nodiscard]] KingdomsUnit& require_unit(const UnitWindow& units, oa_ref32 slot) noexcept {
     KingdomsUnit* unit = unit_at(units, slot);
     if (unit == nullptr) {
-        missing("navigator unit");
+        missing("path_bind_goal", "navigator unit");
     }
     return *unit;
 }
 
 [[nodiscard]] const KingdomsUnitDef&
-definition_of(const KingdomsUnit& unit, const MoveMap& map) noexcept {
+definition_of(const KingdomsUnit& unit, const MoveMap& map, FaultSite site) noexcept {
     if (map.definitions == nullptr || unit.def == 0 ||
         unit.def >= static_cast<oa_ref32>(map.definition_count)) {
-        missing("unit definition");
+        fault_at(site, FaultKind::definition);
     }
     return map.definitions[unit.def];
 }
@@ -151,22 +184,22 @@ definition_of(const KingdomsUnit& unit, const MoveMap& map) noexcept {
 [[nodiscard]] const MotionClock& motion_of(const KingdomsUnit& unit, const MoveMap& map) noexcept {
     if (map.motions == nullptr || unit.motion == 0 ||
         unit.motion > static_cast<oa_ref32>(map.motion_count)) {
-        missing("motion");
+        missing("map_score_move_rect", "motion");
     }
     return map.motions[unit.motion - 1];
 }
 
-[[nodiscard]] uint32_t feature_flags(const MoveMap& map, uint16_t index) noexcept {
-    const KingdomsGame& game = match_of(map);
+[[nodiscard]] uint32_t feature_flags(const MoveMap& map, uint16_t index, FaultSite site) noexcept {
+    const KingdomsGame& game = match_of(map, site);
     if (map.features == nullptr || static_cast<int32_t>(index) >= game.feature_def_count) {
-        missing("feature definition");
+        fault_at(site, FaultKind::feature);
     }
     return map.features[index].flags;
 }
 
-[[nodiscard]] const Plot& plot_at(const MoveMap& map, int32_t index) noexcept {
+[[nodiscard]] const Plot& plot_at(const MoveMap& map, int32_t index, FaultSite site) noexcept {
     if (map.plots == nullptr || index < 0 || index >= map.plot_count) {
-        missing("map plot");
+        fault_at(site, FaultKind::plot);
     }
     return map.plots[index];
 }
@@ -179,7 +212,7 @@ definition_of(const KingdomsUnit& unit, const MoveMap& map) noexcept {
 
 [[nodiscard]] int32_t navigator_word(const Navigator& navigator, int64_t offset) noexcept {
     if (offset < 0 || offset + 2 > static_cast<int64_t>(navigator_bytes)) {
-        missing("navigator points");
+        missing("path_bind_goal", "navigator points");
     }
     int16_t word = 0;
     std::memcpy(&word, reinterpret_cast<const char*>(&navigator) + offset, sizeof word);
@@ -198,22 +231,22 @@ definition_of(const KingdomsUnit& unit, const MoveMap& map) noexcept {
     if (word == map::feature_none) {
         return score;
     }
-    const KingdomsGame& game = match_of(map);
+    const KingdomsGame& game = match_of(map, FaultSite::score);
     bool blocking = false;
     bool second = false;
     if (word < map::feature_index_limit) {
         if (static_cast<int32_t>(word) >= game.feature_def_count) {
             second = true;
         } else {
-            blocking = blocking_bit(feature_flags(map, word));
+            blocking = blocking_bit(feature_flags(map, word, FaultSite::score));
         }
     } else if (word == map::feature_continuation) {
         const int32_t anchor = anchor_index(plot, index, tiles_x);
-        const uint16_t anchored = plot_at(map, anchor).feature;
+        const uint16_t anchored = plot_at(map, anchor, FaultSite::score).feature;
         if (anchored >= map::feature_index_limit) {
             return score;
         }
-        blocking = blocking_bit(feature_flags(map, anchored));
+        blocking = blocking_bit(feature_flags(map, anchored, FaultSite::score));
     } else {
         second = true;
     }
@@ -224,7 +257,7 @@ definition_of(const KingdomsUnit& unit, const MoveMap& map) noexcept {
         if (static_cast<int32_t>(word) >= game.feature_def_count) {
             return -1;
         }
-        const uint32_t flags = feature_flags(map, word);
+        const uint32_t flags = feature_flags(map, word, FaultSite::score);
         if ((flags & OA_KINGDOMS_FEATURE_BLOCKING) == 0 ||
             (flags & OA_KINGDOMS_FEATURE_DECAYS) == 0) {
             return -1;
@@ -233,12 +266,12 @@ definition_of(const KingdomsUnit& unit, const MoveMap& map) noexcept {
     }
     if (word == map::feature_continuation) {
         const int32_t anchor = anchor_index(plot, index, tiles_x);
-        const uint16_t anchored = plot_at(map, anchor).feature;
+        const uint16_t anchored = plot_at(map, anchor, FaultSite::score).feature;
         if (anchored >= map::feature_index_limit ||
             static_cast<int32_t>(anchored) >= game.feature_def_count) {
             return -1;
         }
-        const uint32_t flags = feature_flags(map, anchored);
+        const uint32_t flags = feature_flags(map, anchored, FaultSite::score);
         if ((flags & OA_KINGDOMS_FEATURE_BLOCKING) == 0 ||
             (flags & OA_KINGDOMS_FEATURE_DECAYS) == 0) {
             return -1;
@@ -255,7 +288,7 @@ definition_of(const KingdomsUnit& unit, const MoveMap& map) noexcept {
     if (unit == nullptr || (unit->flags & OA_KINGDOMS_UNIT_ALIVE) == 0) {
         return score;
     }
-    const KingdomsUnitDef& def = definition_of(*unit, map);
+    const KingdomsUnitDef& def = definition_of(*unit, map, FaultSite::score);
     if ((def.capability_flags & OA_KINGDOMS_CAP_GATE) != 0 &&
         (plot.marks & plot_mark_gate_open) != 0) {
         if (score > 3) {
@@ -338,14 +371,15 @@ definition_of(const KingdomsUnit& unit, const MoveMap& map) noexcept {
     if (word == map::feature_none) {
         return false;
     }
-    const KingdomsGame& game = match_of(map);
+    const KingdomsGame& game = match_of(map, FaultSite::footprint);
     uint16_t index_word = word;
     if (word < map::feature_index_limit) {
         if (static_cast<int32_t>(word) >= game.feature_def_count) {
             return true;
         }
     } else if (word == map::feature_continuation) {
-        const uint16_t anchored = plot_at(map, anchor_index(plot, index, tiles_x)).feature;
+        const uint16_t anchored =
+            plot_at(map, anchor_index(plot, index, tiles_x), FaultSite::footprint).feature;
         if (anchored >= map::feature_index_limit) {
             return false;
         }
@@ -353,7 +387,7 @@ definition_of(const KingdomsUnit& unit, const MoveMap& map) noexcept {
     } else {
         return true;
     }
-    return blocking_bit(feature_flags(map, index_word));
+    return blocking_bit(feature_flags(map, index_word, FaultSite::footprint));
 }
 
 } // namespace
@@ -367,19 +401,20 @@ uint32_t path_cell_from_world(
     return static_cast<uint32_t>(cell_x) | (static_cast<uint32_t>(cell_z) << 16);
 }
 
-void util_add_vec3(int32_t dest[3], const int32_t src[3]) noexcept {
+int32_t* util_add_vec3(int32_t dest[3], const int32_t src[3]) noexcept {
     dest[0] = wrap_add(dest[0], src[0]);
     const int32_t sum_y = wrap_add(dest[1], src[1]);
     const int32_t loaded_z = dest[2];
     dest[1] = sum_y;
     dest[2] = wrap_add(loaded_z, src[2]);
+    return dest;
 }
 
 Navigator& path_init_navigator(
     Navigator& navigator, const KingdomsUnit* unit, const UnitWindow& units
 ) noexcept {
     navigator.kind = navigator_kind_base;
-    navigator.unit = required_slot(units, unit);
+    navigator.unit = required_slot(units, unit, FaultSite::init_nav);
     navigator.goal = 0;
     return navigator;
 }
@@ -478,21 +513,23 @@ void sim_visit_grid_cell(const GridCell* cell) noexcept {
 }
 
 void sim_unlink_grid_unit(GridCell& cell, KingdomsUnit& unit, const UnitWindow& units) noexcept {
-    oa_ref32* previous = &cell.head;
+    // The link words sit in packed records: hold the word's address as bytes.
+    unsigned char* previous = reinterpret_cast<unsigned char*>(&cell) + offsetof(GridCell, head);
     KingdomsUnit* node = unit_at(units, cell.head);
     while (node != &unit) {
         if (node == nullptr) {
-            missing("grid link");
+            missing("sim_unlink_grid_unit", "grid link");
         }
-        previous = &node->chain_next;
+        previous = reinterpret_cast<unsigned char*>(node) + offsetof(KingdomsUnit, chain_next);
         node = unit_at(units, node->chain_next);
     }
-    *previous = unit.chain_next;
+    const oa_ref32 next = unit.chain_next;
+    std::memcpy(previous, &next, sizeof next);
     unit.chain_next = 0;
 }
 
 void sim_link_grid_head(GridCell& cell, KingdomsUnit& unit, const UnitWindow& units) noexcept {
-    const oa_ref32 slot = required_slot(units, &unit);
+    const oa_ref32 slot = required_slot(units, &unit, FaultSite::link_head);
     unit.chain_next = cell.head;
     cell.head = slot;
 }
@@ -507,7 +544,7 @@ void sim_retarget_grid_link(
                 sim_unlink_grid_unit(*linked, unit, units);
             }
             if (cell == nullptr) {
-                missing("grid cell");
+                missing("sim_retarget_grid_link", "grid cell");
             }
             sim_link_grid_head(*cell, unit, units);
         }
@@ -527,7 +564,7 @@ int32_t map_score_move_rect(
     if (x < 0 || z < 0) {
         return 0;
     }
-    const KingdomsGame& game = match_of(map);
+    const KingdomsGame& game = match_of(map, FaultSite::score);
     if (wrap_add(x, width) >= game.map_tiles_x || wrap_add(z, height) >= game.map_tiles_y) {
         return 0;
     }
@@ -544,7 +581,7 @@ int32_t map_score_move_rect(
     for (int32_t row = 0; row < height; ++row) {
         if (width > 0) {
             for (int32_t column = 0; column < width; ++column) {
-                const Plot& plot = plot_at(map, index);
+                const Plot& plot = plot_at(map, index, FaultSite::score);
                 score = apply_feature(score, plot, index, map, tiles_x);
                 if (score < 0) {
                     return 0;
@@ -561,7 +598,7 @@ int32_t map_score_move_rect(
                 ++index;
             }
         }
-        index += tiles_x - width;
+        index = wrap_add(index, wrap_sub(tiles_x, width));
     }
     return score;
 }
@@ -600,32 +637,41 @@ int32_t map_score_rect_edges(
 }
 
 void map_fill_grade_window(
-    const MoveClass& move_class,
+    const map::CellGrader& grader,
     int32_t x,
     int32_t z,
     int32_t width,
     int32_t height,
-    int32_t* out,
-    const GradeHooks& hooks
+    std::span<int32_t> grades,
+    map::CellGradeWindow& window,
+    const map::MapWorld& world,
+    const map::FootprintHooks& hooks
 ) noexcept {
-    need(hooks.clear_grade_window, "clear_grade_window")(
-        hooks.context, wrap_add(x, -1), wrap_add(z, -1)
-    );
+    map::map_clear_cell_window(window, wrap_add(x, -1), wrap_add(z, -1));
     if (height <= 0) {
         return;
     }
+    const KingdomsGame* game = world.game;
+    std::size_t cursor = 0;
     for (int32_t row = 0; row < height; ++row) {
         if (width <= 0) {
             continue;
         }
-        if (out == nullptr) {
-            missing("grade window");
-        }
         for (int32_t column = 0; column < width; ++column) {
-            *out = need(hooks.grade_at, "grade_at")(
-                hooks.context, &move_class, wrap_add(x, column), wrap_add(z, row)
-            );
-            ++out;
+            if (cursor >= grades.size()) {
+                missing("map_fill_grade_window", "grade window");
+            }
+            const int32_t cell_x = wrap_add(x, column);
+            const int32_t cell_z = wrap_add(z, row);
+            if (game == nullptr || world.plots == nullptr || cell_x < 0 || cell_z < 0 ||
+                cell_x >= game->map_tiles_x || cell_z >= game->map_tiles_y) {
+                missing("map_fill_grade_window", "map plot");
+            }
+            const map::MapPlot& plot =
+                world.plots[static_cast<std::ptrdiff_t>(game->map_tiles_x) * cell_z + cell_x];
+            grades[cursor] =
+                map::map_grade_cell(grader, plot, cell_x, cell_z, window, world, hooks);
+            ++cursor;
         }
     }
 }
@@ -638,7 +684,7 @@ int32_t map_footprint_is_open(
     if (raw_x < 0 || raw_z < 0) {
         return 0;
     }
-    const KingdomsGame& game = match_of(map);
+    const KingdomsGame& game = match_of(map, FaultSite::footprint);
     const int32_t cell_x = raw_x;
     const int32_t cell_z = raw_z;
     const int32_t footprint_x = unit.footprint_x;
@@ -651,13 +697,13 @@ int32_t map_footprint_is_open(
     const int32_t along = (cell_z >> 1) + fp_part;
     const int32_t index = fp_part + along * (game.map_tiles_x >> 1) + (cell_x >> 1);
     if (map.sight == nullptr || index < 0 || index >= map.sight_count) {
-        missing("sight word");
+        missing("map_footprint_is_open", "sight word");
     }
     const uint32_t bit = 1u << (unit.seat_byte & 31);
     if ((bit & map.sight[index]) == 0) {
         return 1;
     }
-    const KingdomsUnitDef& def = definition_of(unit, map);
+    const KingdomsUnitDef& def = definition_of(unit, map, FaultSite::footprint);
     const int32_t sea = game.sea_level;
     int32_t floor_limit = sea - static_cast<int32_t>(def.max_water_depth);
     const int32_t ceil_limit = sea - static_cast<int32_t>(def.min_water_depth);
@@ -674,7 +720,7 @@ int32_t map_footprint_is_open(
     for (int32_t row = 0; row < footprint_z; ++row) {
         if (footprint_x > 0) {
             for (int32_t column = 0; column < footprint_x; ++column) {
-                const Plot& plot = plot_at(map, plot_index);
+                const Plot& plot = plot_at(map, plot_index, FaultSite::footprint);
                 if (feature_blocks_footprint(plot, plot_index, map, tiles_x)) {
                     return 0;
                 }
@@ -708,59 +754,90 @@ int32_t map_footprint_is_open(
     return 1;
 }
 
-Navigator& path_init_local_vtol(
-    Navigator& navigator,
-    const KingdomsUnit* unit,
-    const UnitWindow& units,
-    const NavigatorHooks& hooks
+namespace {
+
+void load_prefix(VtolNavigator& built, const FlyerPrefix& prefix) noexcept {
+    // The shared build replaces kind, goal and unit. Positions stay when no unit is passed.
+    built.pos_x = prefix.pos_x;
+    built.pos_y = prefix.pos_y;
+    built.pos_z = prefix.pos_z;
+    built.next_x = prefix.next_x;
+    built.next_y = prefix.next_y;
+    built.next_z = prefix.next_z;
+    built.heading = prefix.heading;
+}
+
+void store_prefix(FlyerPrefix& prefix, const VtolNavigator& built) noexcept {
+    // Each caller stores the flyer kind after this copy.
+    prefix.goal = built.goal;
+    prefix.unit = built.unit;
+    prefix.pos_x = built.pos_x;
+    prefix.pos_y = built.pos_y;
+    prefix.pos_z = built.pos_z;
+    prefix.next_x = built.next_x;
+    prefix.next_y = built.next_y;
+    prefix.next_z = built.next_z;
+    prefix.heading = built.heading;
+}
+
+} // namespace
+
+LocalFlyer& path_init_local_vtol(
+    LocalFlyer& flyer, const KingdomsUnit* unit, const UnitWindow& units
 ) noexcept {
-    need(hooks.init_vtol_base, "init_vtol_base")(
-        hooks.context, &navigator, required_slot(units, unit)
-    );
-    navigator.kind = navigator_kind_local_vtol;
-    const uint8_t flag = navigator.points[navigator_local_flag];
-    navigator.points[navigator_local_flag] = static_cast<uint8_t>((flag & 0xf9) | 1);
-    return navigator;
+    VtolNavigator built{};
+    load_prefix(built, flyer.prefix);
+    path_init_vtol_navigator(built, unit, units);
+    store_prefix(flyer.prefix, built);
+    flyer.prefix.kind = navigator_kind_local_vtol;
+    const uint8_t flag = flyer.flag;
+    flyer.flag = static_cast<uint8_t>((flag & 0xf9) | 1);
+    return flyer;
 }
 
 void path_set_local_vtol_goal(
-    Navigator& navigator, oa_ref32 goal, const NavigatorHooks& hooks
+    LocalFlyer& flyer, oa_ref32 goal, const NavigatorHooks& hooks
 ) noexcept {
-    path_set_goal(navigator, goal, hooks);
-    navigator.points[navigator_local_flag] =
-        static_cast<uint8_t>(navigator.points[navigator_local_flag] | 1);
+    if (flyer.prefix.goal != 0) {
+        need(hooks.mark_goal, "mark_goal")(hooks.context, flyer.prefix.goal, 0x400u);
+    }
+    flyer.prefix.goal = goal;
+    flyer.flag = static_cast<uint8_t>(flyer.flag | 1);
 }
 
-Navigator& path_init_remote_vtol(
-    Navigator& navigator,
-    const KingdomsUnit* unit,
-    const UnitWindow& units,
-    const NavigatorHooks& hooks
+RemoteFlyer& path_init_remote_vtol(
+    RemoteFlyer& flyer, const KingdomsUnit* unit, const UnitWindow& units
 ) noexcept {
-    need(hooks.init_vtol_base, "init_vtol_base")(
-        hooks.context, &navigator, required_slot(units, unit)
-    );
-    navigator.kind = navigator_kind_remote_vtol;
-    return navigator;
+    VtolNavigator built{};
+    load_prefix(built, flyer.prefix);
+    path_init_vtol_navigator(built, unit, units);
+    store_prefix(flyer.prefix, built);
+    flyer.prefix.kind = navigator_kind_remote_vtol;
+    return flyer;
 }
 
-Navigator&
-path_read_remote_vtol(Navigator& navigator, void* stream, const NavigatorHooks& hooks) noexcept {
-    need(hooks.init_vtol_base, "init_vtol_base")(hooks.context, &navigator, 0);
-    navigator.kind = navigator_kind_remote_vtol;
+RemoteFlyer& path_read_remote_vtol(
+    RemoteFlyer& flyer, void* stream, const NavigatorHooks& hooks, const GoalHooks& goal_hooks
+) noexcept {
+    VtolNavigator built{};
+    load_prefix(built, flyer.prefix);
+    path_init_vtol_navigator(built, nullptr, UnitWindow{});
+    store_prefix(flyer.prefix, built);
+    flyer.prefix.kind = navigator_kind_remote_vtol;
     const int32_t kind = need(hooks.read_bits, "read_bits")(hooks.context, stream, 2);
-    alignas(4) uint8_t temporary[0x38]{};
+    alignas(8) RemoteGoalTemporary temporary{};
     if (kind == 1) {
-        need(hooks.read_goal_a, "read_goal_a")(hooks.context, stream, temporary);
-        need(hooks.init_goal_tail, "init_goal_tail")(hooks.context, temporary + 0x16);
+        AirborneGoal goal{};
+        (void)path_read_vtol_goal_loose(goal, stream, goal_hooks);
+        need(hooks.release_goal_link, "release_goal_link")(hooks.context, &temporary.link_unit);
         need(hooks.read_bits, "read_bits")(hooks.context, stream, 2);
-        return navigator;
+        return flyer;
     }
     if (kind == 2) {
-        need(hooks.read_goal_b, "read_goal_b")(hooks.context, stream, temporary + 8);
+        need(hooks.read_goal_b, "read_goal_b")(hooks.context, stream, &temporary.second_goal);
     }
     need(hooks.read_bits, "read_bits")(hooks.context, stream, 2);
-    return navigator;
+    return flyer;
 }
 
 int32_t sim_footprints_overlap(

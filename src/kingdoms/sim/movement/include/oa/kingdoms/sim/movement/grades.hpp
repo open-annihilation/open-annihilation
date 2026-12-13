@@ -10,10 +10,13 @@
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/data/defs_movement.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/movement/goals.hpp"
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace oa::kingdoms::sim::movement {
 
@@ -32,17 +35,11 @@ inline constexpr uint32_t navigator_kind_local_vtol = 1;
 /// Navigator built for a flyer steered by the peer.
 inline constexpr uint32_t navigator_kind_remote_vtol = 2;
 
-/// Bytes of a navigator. The local-flyer flag sits inside the point bytes.
+/// Bytes of a navigator.
 inline constexpr std::size_t navigator_bytes = 0x115;
 
 /// Highest point index whose word still lies inside the navigator.
 inline constexpr int32_t navigator_point_limit = 66;
-
-/// Byte of Navigator::points that a local flyer sets.
-///
-/// The low bit is set when the navigator is built or its goal changes. The
-/// build also clears the two bits above that one.
-inline constexpr std::size_t navigator_local_flag = 0x13;
 
 #pragma pack(push, 1)
 
@@ -64,7 +61,7 @@ struct Navigator {
     int16_t anchor_z{};
     int16_t goal_cell_x{};
     int16_t goal_cell_z{};
-    /// Point pairs from index 3. Byte 0x13 of these points is the local-flyer flag.
+    /// Point pairs from index 3.
     uint8_t points[0xf8]{};
     int32_t point_count{};
     uint32_t stamp{};
@@ -83,7 +80,69 @@ OA_ASSERT_OFFSET(Navigator, points, 0x14);
 OA_ASSERT_OFFSET(Navigator, point_count, 0x10c);
 OA_ASSERT_OFFSET(Navigator, stamp, 0x110);
 OA_ASSERT_OFFSET(Navigator, flags, 0x114);
-OA_STATIC_ASSERT(offsetof(Navigator, points) + navigator_local_flag == 0x27, "local flyer flag");
+
+/// The first 0x26 bytes of a flyer. The same fields as the flying navigator.
+///
+/// That record is declared in the path header, and the path header includes
+/// this one, so the prefix is repeated here. The flyer routines copy it from
+/// the flying navigator after the shared build.
+struct FlyerPrefix {
+    uint32_t kind{};
+    oa_ref32 goal{};
+    oa_ref32 unit{};
+    int32_t pos_x{};
+    int32_t pos_y{};
+    int32_t pos_z{};
+    int32_t next_x{};
+    int32_t next_y{};
+    int32_t next_z{};
+    uint16_t heading{};
+};
+
+OA_ASSERT_SIZE(FlyerPrefix, 0x26);
+OA_ASSERT_OFFSET(FlyerPrefix, pos_x, 0xc);
+OA_ASSERT_OFFSET(FlyerPrefix, next_x, 0x18);
+OA_ASSERT_OFFSET(FlyerPrefix, heading, 0x24);
+
+/// A flyer steered by the peer. One carried byte follows the flying navigator.
+struct RemoteFlyer {
+    FlyerPrefix prefix{};
+    uint8_t carried{};
+};
+
+OA_ASSERT_SIZE(RemoteFlyer, 0x27);
+OA_ASSERT_OFFSET(RemoteFlyer, carried, 0x26);
+
+/// A flyer steered on this machine. The flag byte follows the carried byte.
+///
+/// The low bit is set when the flyer is built or its goal changes. The build
+/// also clears the two bits above that one.
+struct LocalFlyer {
+    FlyerPrefix prefix{};
+    uint8_t carried{};
+    uint8_t flag{};
+};
+
+OA_ASSERT_SIZE(LocalFlyer, 0x28);
+OA_ASSERT_OFFSET(LocalFlyer, carried, 0x26);
+OA_ASSERT_OFFSET(LocalFlyer, flag, 0x27);
+
+/// Stack temporary of a remote flyer goal read.
+///
+/// The second goal starts at byte 8. The unit link released after the first
+/// goal starts at byte 0x16. The two kinds of read use one of those fields.
+struct RemoteGoalTemporary {
+    uint8_t leading[8]{};
+    uint8_t second_goal[14]{};
+    uint32_t link_unit{};
+    uint32_t link_next{};
+    uint32_t link_extra{};
+    uint8_t rest[0x16]{};
+};
+
+OA_ASSERT_SIZE(RemoteGoalTemporary, 0x38);
+OA_ASSERT_OFFSET(RemoteGoalTemporary, second_goal, 8);
+OA_ASSERT_OFFSET(RemoteGoalTemporary, link_unit, 0x16);
 
 /// List head of the units standing on one grid cell.
 ///
@@ -163,16 +222,17 @@ struct NavigatorHooks {
     ///
     /// Called on that goal. `bits` is the whole stack argument; this caller
     /// passes 0x400. When the goal's own link at byte 4 is nonzero, that call
-    /// ORs `bits` into the byte at 0x6a of the record that link names.
+    /// ORs `bits` into the dword at 0x6a of the record that link names.
     void (*mark_goal)(void* context, oa_ref32 goal, uint32_t bits){};
 
     /// Drops the search that was following this navigator. Must be set.
     ///
-    /// Called on `search`, which is the match's search slot and may be 0. The
-    /// stack argument is the navigator. When the navigator is the one stored
-    /// at byte 0x64 of the search, and the dword at byte 0x58 is nonzero, the
-    /// That call counts one release and, when byte 0x6c is nonzero, notifies that
-    /// record, then clears the dwords at 0x58, 0x64, 0x68 and 0x6c.
+    /// Called on `search`, which is the match's search slot. A missing search
+    /// object faults. The stack argument is the navigator. When the navigator
+    /// is the one stored at byte 0x64 of the search, the dwords at 0x58, 0x64,
+    /// 0x68 and 0x6c are cleared, whatever the word at 0x58 holds. When that
+    /// word is nonzero the call also counts one release and, when byte 0x6c
+    /// is nonzero, notifies that record.
     void (*release_search)(void* context, oa_ref32 search, Navigator* navigator){};
 
     /// Turns the navigator's search on or off. Must be set when a goal is bound.
@@ -195,15 +255,6 @@ struct NavigatorHooks {
     /// node, the whole register. Called once for each load.
     uint32_t (*order_marks)(void* context, const KingdomsUnit* unit){};
 
-    /// Builds the shared flyer navigator, then the caller installs its own kind.
-    /// Must be set.
-    ///
-    /// Called on the navigator. `unit` is the slot, or 0 when there is no unit.
-    /// That call stores the base kind and the unit, and when the unit is
-    /// present copies the unit's three position words onto byte 0x0c, clears
-    /// the three words at byte 0x18, and copies the heading onto byte 0x24.
-    void (*init_vtol_base)(void* context, Navigator* navigator, oa_ref32 unit){};
-
     /// Reads `count` bits from the stream. Must be set.
     ///
     /// Called on the stream. The return is the whole register. A short read
@@ -212,43 +263,18 @@ struct NavigatorHooks {
     /// are the word table, the word index and the bit offset.
     int32_t (*read_bits)(void* context, void* stream, int32_t count){};
 
-    /// Reads one goal record into `buffer`. Must be set when the two-bit type is 1.
+    /// Releases the unit link the temporary goal holds. Must be set when the
+    /// two-bit type is 1.
     ///
-    /// Called on `buffer`, which is the 0x38-byte temporary. The stack argument
-    /// is the stream. The caller does not read the temporary afterwards.
-    void (*read_goal_a)(void* context, void* stream, void* buffer){};
-
-    /// Finishes the goal temporary. Must be set when the two-bit type is 1.
-    ///
-    /// Called on the byte 0x16 into the same temporary. No stack argument.
-    void (*init_goal_tail)(void* context, void* buffer_at_0x16){};
+    /// Called on that link. The call takes the link out of the list on its
+    /// unit and clears the link's unit and next words.
+    void (*release_goal_link)(void* context, void* link){};
 
     /// Reads the other goal record. Must be set when the two-bit type is 2.
     ///
-    /// Called on the byte 8 into the temporary. The stack argument is the stream.
-    void (*read_goal_b)(void* context, void* stream, void* buffer_at_8){};
-};
-
-/// Calls that fill a grade window.
-///
-/// Both must be set. An unset one ends the program and names the call.
-struct GradeHooks {
-    void* context{};
-
-    /// Clears the grade window and stores the origin. Must be set.
-    ///
-    /// Two stack arguments, the x cell then the z cell. No object register.
-    /// That call clears 289 grades, seventeen by seventeen, and remembers the
-    /// origin. This caller does not clear them itself.
-    void (*clear_grade_window)(void* context, int32_t x, int32_t z){};
-
-    /// Grade of one cell. Must be set when the rectangle has a cell.
-    ///
-    /// Three stack arguments: the movement class, the x cell, the z cell. The
-    /// return is the whole register and is stored as one word of the output.
-    int32_t (*grade_at)(
-        void* context, const data::defs_movement::MovementClass* move_class, int32_t x, int32_t z
-    ){};
+    /// Called on the second goal, the field at byte 8 of the temporary. The
+    /// stack argument is the stream.
+    void (*read_goal_b)(void* context, void* stream, void* second_goal){};
 };
 
 /// Cell under a world position.
@@ -268,14 +294,15 @@ struct GradeHooks {
     int32_t x, int32_t unused_y, int32_t z, int16_t footprint_x, int16_t footprint_z
 ) noexcept;
 
-/// Adds `src` onto `dest`, three words.
+/// Adds `src` onto `dest`, three words, and returns `dest`.
 ///
 /// The third word of `dest` is loaded before the second word is stored, and
 /// the third word of `src` is loaded after that store. The two ranges may overlap.
 ///
 /// @param dest three words that receive the sum
 /// @param src three words that are added
-void util_add_vec3(int32_t dest[3], const int32_t src[3]) noexcept;
+/// @return `dest`
+int32_t* util_add_vec3(int32_t dest[3], const int32_t src[3]) noexcept;
 
 /// Stores the base kind, the unit slot, and no goal.
 ///
@@ -416,26 +443,31 @@ void sim_retarget_grid_link(
 /// Stores one grade for each cell of a rectangle.
 ///
 /// The window is cleared at the cell one west and one north of the origin,
-/// including when that cell is negative. Each remaining cell is graded and
-/// stored in row order, x inside z. The caller provides `width * height` words.
-/// A rectangle with no cell writes nothing. A null output that would be written
-/// ends the program and names the grade window.
+/// including when that cell is negative and when the rectangle has no row.
+/// Each remaining cell is graded and stored in row order, x inside z. The one
+/// caller of this routine limits the rectangle to 11 by 11. A span shorter
+/// than the cells that would be stored ends the program and names the grade
+/// window.
 ///
-/// @param move_class class passed to each grade
+/// @param grader limits passed to each cell
 /// @param x western cell
 /// @param z northern cell
 /// @param width cells east
 /// @param height cells south
-/// @param out words that receive the grades
-/// @param hooks window clear and the per-cell grade
+/// @param grades words that receive the grades
+/// @param window grade memory cleared at the decremented origin
+/// @param world plots and the match
+/// @param hooks motion tick used when a cell is occupied
 void map_fill_grade_window(
-    const data::defs_movement::MovementClass& move_class,
+    const map::CellGrader& grader,
     int32_t x,
     int32_t z,
     int32_t width,
     int32_t height,
-    int32_t* out,
-    const GradeHooks& hooks
+    std::span<int32_t> grades,
+    map::CellGradeWindow& window,
+    const map::MapWorld& world,
+    const map::FootprintHooks& hooks
 ) noexcept;
 
 /// Whether a unit's footprint can stand on the cells under `position`.
@@ -455,61 +487,58 @@ void map_fill_grade_window(
     const KingdomsUnit& unit, const NavigatorSample& position, const MoveMap& map
 ) noexcept;
 
-/// Builds a local flyer navigator.
+/// Builds a local flyer.
 ///
-/// The shared flyer build runs first. The kind is then the local flyer, and
-/// the local flag keeps only its low bit among the low three.
+/// The shared flyer build runs first and fills the prefix. The kind is then
+/// the local flyer, and the flag keeps only its low bit among the low three.
+/// The flag is read after that build.
 ///
-/// @param navigator navigator to build
+/// @param flyer flyer to build
 /// @param unit unit being steered, or null
 /// @param units window that names the unit
-/// @param hooks shared flyer build
-/// @return the same navigator
-Navigator& path_init_local_vtol(
-    Navigator& navigator,
-    const KingdomsUnit* unit,
-    const UnitWindow& units,
-    const NavigatorHooks& hooks
-) noexcept;
+/// @return the same flyer
+LocalFlyer&
+path_init_local_vtol(LocalFlyer& flyer, const KingdomsUnit* unit, const UnitWindow& units) noexcept;
 
 /// Stores a local flyer goal, then sets the low flag bit.
 ///
-/// @param navigator navigator whose goal changes
+/// The carried byte before the flag is left as it was.
+///
+/// @param flyer flyer whose goal changes
 /// @param goal new goal slot
 /// @param hooks mark of the goal being left
 void path_set_local_vtol_goal(
-    Navigator& navigator, oa_ref32 goal, const NavigatorHooks& hooks
+    LocalFlyer& flyer, oa_ref32 goal, const NavigatorHooks& hooks
 ) noexcept;
 
-/// Builds a remote flyer navigator.
+/// Builds a remote flyer.
 ///
-/// The shared flyer build runs first. The kind is then the remote flyer.
+/// The shared flyer build runs first, on `unit`, and fills the prefix. The
+/// kind is then the remote flyer. The carried byte is left as it was.
 ///
-/// @param navigator navigator to build
+/// @param flyer flyer to build
 /// @param unit unit being steered, or null
 /// @param units window that names the unit
-/// @param hooks shared flyer build
-/// @return the same navigator
-Navigator& path_init_remote_vtol(
-    Navigator& navigator,
-    const KingdomsUnit* unit,
-    const UnitWindow& units,
-    const NavigatorHooks& hooks
+/// @return the same flyer
+RemoteFlyer& path_init_remote_vtol(
+    RemoteFlyer& flyer, const KingdomsUnit* unit, const UnitWindow& units
 ) noexcept;
 
-/// Builds a remote flyer navigator and reads its goal from a bit stream.
+/// Builds a remote flyer and reads its goal from a bit stream.
 ///
-/// The shared build is passed no unit. A two-bit type of 1 reads one goal
-/// record and finishes the temporary, then reads two more bits. A type of 2
-/// reads the other goal record, then reads two more bits. Any other type only
-/// reads those two more bits. The temporary is not kept.
+/// The shared build is passed no unit. A two-bit type of 1 reads one airborne
+/// goal, releases the link at byte 0x16 of the temporary, then reads two more
+/// bits. A type of 2 reads the other goal into the field at byte 8, then reads
+/// two more bits. Any other type only reads those two more bits.
 ///
-/// @param navigator navigator to build
+/// @param flyer flyer to build
 /// @param stream bit stream the goal is read from
-/// @param hooks shared build and the bit reads
-/// @return the same navigator
-Navigator&
-path_read_remote_vtol(Navigator& navigator, void* stream, const NavigatorHooks& hooks) noexcept;
+/// @param hooks bit reads, the link release and the second goal
+/// @param goal_hooks reader used for the first goal
+/// @return the same flyer
+RemoteFlyer& path_read_remote_vtol(
+    RemoteFlyer& flyer, void* stream, const NavigatorHooks& hooks, const GoalHooks& goal_hooks
+) noexcept;
 
 /// Whether two footprints overlap.
 ///

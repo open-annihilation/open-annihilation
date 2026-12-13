@@ -110,8 +110,8 @@ struct UnitLinks {
 struct NavigatorOffer {
     Navigator* path{};
     RemotePath* remote{};
-    Navigator* local_flyer{};
-    Navigator* remote_flyer{};
+    LocalFlyer* local_flyer{};
+    RemoteFlyer* remote_flyer{};
 };
 
 /// The navigator a later step calls. `object` is set when the motion's

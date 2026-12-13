@@ -525,6 +525,7 @@ Motion& sim_init_motion(
     const UnitWindow& units,
     const NavigatorHooks& navigator_hooks
 ) {
+    (void)navigator_hooks;
     motion.along = 0;
     motion.speed = 0;
     motion.turn = 0;
@@ -547,13 +548,13 @@ Motion& sim_init_motion(
             motion.navigator = 0;
             return motion;
         }
-        path_init_remote_vtol(*offer.remote_flyer, &unit, units, navigator_hooks);
+        path_init_remote_vtol(*offer.remote_flyer, &unit, units);
     } else if (flyer) {
         if (offer.local_flyer == nullptr) {
             motion.navigator = 0;
             return motion;
         }
-        path_init_local_vtol(*offer.local_flyer, &unit, units, navigator_hooks);
+        path_init_local_vtol(*offer.local_flyer, &unit, units);
     } else if (remote) {
         if (offer.remote == nullptr) {
             motion.navigator = 0;

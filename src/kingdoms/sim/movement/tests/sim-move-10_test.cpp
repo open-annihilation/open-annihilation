@@ -1070,7 +1070,7 @@ void call_full_counts() {
 }
 
 void check_ends() {
-    expect_program_end("missing: navigator unit\n", call_missing_unit);
+    expect_program_end("path_init_navigator: navigator unit\n", call_missing_unit);
     expect_named_end("goal_accepts", call_unset_accepts);
     expect_named_end("sim_or_child_flag", call_unset_child);
     expect_named_end("goal_finished", call_unset_finished);
