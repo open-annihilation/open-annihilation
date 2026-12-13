@@ -1957,7 +1957,7 @@ void check_hover() {
     self().pos_x = 1000;
     self().pos_y = 7;
     self().pos_z = 2000;
-    self().heading = 0;
+    self().heading = 0x3000;
     world().weapon.air_to_air_distance = 100;
     state = 1;
     preview = 1;
@@ -1992,6 +1992,16 @@ void check_hover() {
     state = 1;
     OA_CHECK(run_area(order, 0, 0, state) == 2);
     OA_CHECK(world().order_state_arg == 9);
+
+    fresh();
+    order = opened_area();
+    order.state = 1;
+    order.phase = 6;
+    order.wait = 3;
+    world().weapon.air_to_air_distance = 100;
+    state = 1;
+    OA_CHECK(run_area(order, 0, 0, state) == 2);
+    OA_CHECK(world().order_state_arg == 3);
 
     fresh();
     order = opened_area();
