@@ -4938,15 +4938,16 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
     int64_t in_flight = 0;
     // The joining machine is a whole second runtime, so it lives on the heap
     // beside this one rather than on the thread's stack.
-    const auto joiner_runtime = std::make_unique<Runtime>(
-        std::move(joiner_options),
-        runtime_.assets_,
-        extension,
-        nullptr,
-        nullptr,
-        nullptr,
-        runtime_.shell_
-    );
+    const auto joiner_runtime =
+        std::make_unique<Runtime>(
+            std::move(joiner_options),
+            runtime_.assets_,
+            extension,
+            nullptr,
+            nullptr,
+            nullptr,
+            runtime_.shell_
+        );
     Runtime& joiner = *joiner_runtime;
     NetworkPlay& joiner_play = NetworkPlay::of(joiner);
 

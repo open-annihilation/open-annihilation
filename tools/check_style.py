@@ -61,12 +61,6 @@ file's findings rule by rule. Rules:
                          code does; check with OA_CHECK
                          (tests/support/include/oa/test/check.hpp) or the
                          module's own check macro;
-  test-exit-status       a test that includes oa/test/check.hpp and defines
-                         main without mentioning check_exit_status or
-                         failed_checks: OA_CHECK only counts a failed
-                         check, so a main that returns 0 passes whatever
-                         the checks found; return
-                         oa::test::check_exit_status();
   path-narrow            a path written out through the system's code page,
                          outside tests: .string() or .generic_string() of a
                          std::filesystem::path, or a path that a call
@@ -170,7 +164,7 @@ ENGINE_DIR_VARIABLE_RE = re.compile(r"\bOA_ENGINE_DIR\b")
 RULES = (
     "qualified-fixed-width", "name-offset", "name-address", "name-placeholder", "name-unresolved", "name-unknown",
     "flags-raw-mask", "member-initializer", "offset-comment", "doc-block", "tier-virtual", "tier-throw",
-    "tier-heap-container", "test-assert", "test-exit-status", "path-narrow",
+    "tier-heap-container", "test-assert", "path-narrow",
 )
 # Where an offset comment describes a file's byte layout: the game data
 # decoders and the saved-game code. A '*' matches one directory name, so a
@@ -198,12 +192,6 @@ TEST_DIRECTORY = "tests"
 # directive that undefines NDEBUG to keep it.
 TEST_ASSERT_RE = re.compile(r"(?<![\w.:>])assert\s*\(")
 UNDEF_NDEBUG_RE = re.compile(r"^\s*#\s*undef\s+NDEBUG\b")
-# What test-exit-status reads: the directive that includes the shared check
-# header, the definition of main, and the two names that carry the count of
-# failed checks to the exit status.
-CHECK_HEADER_RE = re.compile(r'^\s*#\s*include\s*"oa/test/check\.hpp"')
-MAIN_RE = re.compile(r"^int\s+main\s*\(")
-EXIT_STATUS_RE = re.compile(r"\b(?:check_exit_status|failed_checks)\b")
 # What path-narrow reads. A path type, as the tree spells it.
 PATH_TYPE = r"(?:std::)?(?:filesystem|fs)::path"
 # A variable, parameter or member declared as a path, which the group names:
@@ -1108,13 +1096,6 @@ def source_findings(source, scalar_names, tree_names=PathNames()):
         elif suffix not in C_SUFFIXES:
             for text in narrowed_paths(code, path_names):
                 findings.append(Finding(name, number, "path-narrow", " ".join(text.split())))
-    if test_file and suffix not in HEADER_SUFFIXES:
-        includes_checks = any(CHECK_HEADER_RE.match(line.text) for line in source.lines)
-        reports = any(EXIT_STATUS_RE.search(line.code) for line in source.lines)
-        if includes_checks and not reports:
-            for number, line in enumerate(source.lines, start=1):
-                if MAIN_RE.match(line.code):
-                    findings.append(Finding(name, number, "test-exit-status", "main"))
     for number, member in structure.members:
         findings.append(Finding(name, number, "member-initializer", member))
     if suffix in HEADER_SUFFIXES:

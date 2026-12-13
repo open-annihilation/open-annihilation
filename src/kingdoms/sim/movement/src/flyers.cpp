@@ -12,7 +12,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <string_view>
 
 namespace oa::kingdoms::sim::movement {
 
@@ -28,22 +27,6 @@ constexpr int32_t k_member = 7;
 constexpr int32_t k_cover = 7;
 constexpr uint32_t k_can_fly = 0x800u;
 constexpr int32_t k_forced = 1;
-constexpr std::string_view k_stamp = "sim_step_flyers_second";
-constexpr std::string_view k_restore = "sim_step_flyers_first";
-
-/// Prints the routine, `: missing ` and the part, then ends the program.
-[[noreturn]] void missing(std::string_view routine, std::string_view what) noexcept {
-    std::fprintf(
-        stderr,
-        "%.*s: missing %.*s\n",
-        static_cast<int>(routine.size()),
-        routine.data(),
-        static_cast<int>(what.size()),
-        what.data()
-    );
-    std::fflush(stderr);
-    std::abort();
-}
 
 [[nodiscard]] int32_t wrapping_add(int32_t left, int32_t right) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
@@ -104,11 +87,8 @@ constexpr std::string_view k_restore = "sim_step_flyers_first";
     return end_z >= static_cast<int32_t>(here_z);
 }
 
-[[nodiscard]] KingdomsUnit*
-unit_at(const sim::map::UnitWindow& units, uint16_t slot, std::string_view routine) noexcept {
-    if (units.begin == nullptr)
-        missing(routine, "unit window");
-    if (units.end < units.begin)
+[[nodiscard]] KingdomsUnit* unit_at(const FlyerUnits& units, uint16_t slot) noexcept {
+    if (units.begin == nullptr || units.end == nullptr || units.end < units.begin)
         return nullptr;
     const auto last = static_cast<uint32_t>(units.end - units.begin);
     if (static_cast<uint32_t>(slot) > last)
@@ -125,23 +105,33 @@ definition_at(const FlyerDefinitions& definitions, const KingdomsUnit& unit) noe
     return &definitions.items[unit.def];
 }
 
-[[nodiscard]] sim::map::MapPlot&
-plot_at(std::span<sim::map::MapPlot> plots, int32_t index, std::string_view routine) {
+[[nodiscard]] sim::map::MapPlot& plot_at(std::span<sim::map::MapPlot> plots, int32_t index) {
     if (index < 0 || static_cast<uint32_t>(index) >= plots.size())
-        missing(routine, "plots");
+        not_implemented("plots");
     return plots[static_cast<std::size_t>(index)];
 }
 
-[[nodiscard]] uint32_t draw_index(FlyerWorld& world, int32_t bound, std::string_view routine) {
+void call_append(FlyerWorld& world, KingdomsUnit& unit, uint16_t slot) {
+    if (world.hooks.append_track == nullptr)
+        not_implemented("append_track");
+    world.hooks.append_track(world.hooks.context, unit, slot);
+}
+
+void call_remove(FlyerWorld& world, KingdomsUnit& unit, uint16_t slot) {
+    if (world.hooks.remove_track == nullptr)
+        not_implemented("remove_track");
+    world.hooks.remove_track(world.hooks.context, unit, slot);
+}
+
+[[nodiscard]] uint32_t draw_index(FlyerWorld& world, int32_t bound) {
     if (world.random_state == nullptr)
-        missing(routine, "generator state");
+        not_implemented("random_state");
     return oa::base::game_math::random_bounded(*world.random_state, static_cast<uint32_t>(bound));
 }
 
-[[nodiscard]] uint16_t
-listed_slot(const KingdomsUnit& unit, int32_t index, std::string_view routine) {
+[[nodiscard]] uint16_t listed_slot(const KingdomsUnit& unit, int32_t index) {
     if (index < 0 || index >= k_member)
-        missing(routine, "track entry");
+        not_implemented("track_count");
     return unit.track_unit[index];
 }
 
@@ -164,7 +154,7 @@ void walk_rectangle(
 }
 
 void stamp_plot(KingdomsUnit& unit, FlyerWorld& world, int32_t index, int32_t column, int32_t row) {
-    sim::map::MapPlot& plot = plot_at(world.plots, index, k_stamp);
+    sim::map::MapPlot& plot = plot_at(world.plots, index);
     const uint16_t occupant = plot.air_unit;
     if (occupant == 0) {
         plot.air_unit = unit.slot_index;
@@ -174,16 +164,16 @@ void stamp_plot(KingdomsUnit& unit, FlyerWorld& world, int32_t index, int32_t co
         unit.track_count = k_track_overflow;
         return;
     }
-    KingdomsUnit* other = unit_at(world.units, occupant, k_stamp);
+    KingdomsUnit* other = unit_at(world.units, occupant);
     if (other == nullptr || !alive(*other) || other->track_count <= k_track_overflow) {
         plot.air_unit = k_cell_overflow;
         unit.track_count = k_track_overflow;
         return;
     }
     if (flyer_track_holds(*other, unit.slot_index) == 0)
-        sim_push_track_slot(*other, unit.slot_index);
+        call_append(world, *other, unit.slot_index);
     if (flyer_track_holds(unit, other->slot_index) == 0)
-        sim_push_track_slot(unit, other->slot_index);
+        call_append(world, unit, other->slot_index);
 
     const int16_t here_x = here_coord(unit.cell[0], column);
     const int16_t here_z = here_coord(unit.cell[1], row);
@@ -195,9 +185,9 @@ void stamp_plot(KingdomsUnit& unit, FlyerWorld& world, int32_t index, int32_t co
     if (other->track_count > 0) {
         int32_t cursor = 0;
         while (cursor < static_cast<int32_t>(other->track_count)) {
-            const uint16_t tracked_slot = listed_slot(*other, cursor, k_stamp);
+            const uint16_t tracked_slot = listed_slot(*other, cursor);
             if (tracked_slot != unit.slot_index && tracked_slot != 0) {
-                KingdomsUnit* tracked = unit_at(world.units, tracked_slot, k_stamp);
+                KingdomsUnit* tracked = unit_at(world.units, tracked_slot);
                 const bool covers = tracked != nullptr && alive(*tracked) &&
                                     rect_covers(
                                         tracked->cell[0],
@@ -215,16 +205,16 @@ void stamp_plot(KingdomsUnit& unit, FlyerWorld& world, int32_t index, int32_t co
                             const uint16_t id = candidates[mark];
                             if (id == 0)
                                 continue;
-                            KingdomsUnit* marked = unit_at(world.units, id, k_stamp);
+                            KingdomsUnit* marked = unit_at(world.units, id);
                             if (marked != nullptr && alive(*marked))
                                 marked->track_count = k_track_overflow;
                         }
                         return;
                     }
                     if (flyer_track_holds(*tracked, unit.slot_index) == 0)
-                        sim_push_track_slot(*tracked, unit.slot_index);
+                        call_append(world, *tracked, unit.slot_index);
                     if (flyer_track_holds(unit, tracked->slot_index) == 0)
-                        sim_push_track_slot(unit, tracked->slot_index);
+                        call_append(world, unit, tracked->slot_index);
                     candidates[chosen] = tracked->slot_index;
                     ++chosen;
                 }
@@ -239,7 +229,7 @@ void stamp_plot(KingdomsUnit& unit, FlyerWorld& world, int32_t index, int32_t co
         plot.air_unit = k_cell_overflow;
         return;
     }
-    const uint32_t pick = draw_index(world, chosen, k_stamp);
+    const uint32_t pick = draw_index(world, chosen);
     plot.air_unit = candidates[pick];
 }
 
@@ -252,7 +242,7 @@ void restore_plot(
     int32_t column,
     int32_t row
 ) {
-    sim::map::MapPlot& plot = plot_at(world.plots, index, k_restore);
+    sim::map::MapPlot& plot = plot_at(world.plots, index);
     if (clear) {
         plot.air_unit = 0;
         return;
@@ -278,10 +268,10 @@ void restore_plot(
     uint16_t candidates[8]{};
     int32_t found = 0;
     for (int32_t cursor = 0; cursor < count; ++cursor) {
-        const uint16_t id = listed_slot(unit, cursor, k_restore);
+        const uint16_t id = listed_slot(unit, cursor);
         if (id == 0)
             continue;
-        KingdomsUnit* tracked = unit_at(world.units, id, k_restore);
+        KingdomsUnit* tracked = unit_at(world.units, id);
         if (tracked == nullptr || !alive(*tracked))
             continue;
         if (!rect_covers(
@@ -299,7 +289,7 @@ void restore_plot(
         ++found;
     }
     if (found > 0) {
-        const uint32_t pick = draw_index(world, found, k_restore);
+        const uint32_t pick = draw_index(world, found);
         plot.air_unit = candidates[pick];
     } else {
         plot.air_unit = 0;
@@ -307,9 +297,9 @@ void restore_plot(
 }
 
 void release_pool(KingdomsUnit& unit, FlyerWorld& world) {
-    const sim::map::UnitWindow& units = world.units;
-    if (units.begin == nullptr)
-        missing(k_restore, "unit window");
+    FlyerUnits& units = world.units;
+    if (units.begin == nullptr || units.end == nullptr)
+        not_implemented("units");
     if (units.end < units.begin)
         return;
     for (KingdomsUnit* cursor = units.begin; cursor <= units.end; ++cursor) {
@@ -317,24 +307,24 @@ void release_pool(KingdomsUnit& unit, FlyerWorld& world) {
             continue;
         const KingdomsUnitDef* definition = definition_at(world.definitions, *cursor);
         if (definition == nullptr)
-            missing(k_restore, "unit definition");
+            not_implemented("unit definition");
         if ((definition->trait_flags & k_can_fly) == 0)
             continue;
         if (flyer_track_holds(*cursor, unit.slot_index) == 0)
             continue;
-        sim_remove_track_slot(*cursor, unit.slot_index);
+        call_remove(world, *cursor, unit.slot_index);
     }
 }
 
 void release_tracked(KingdomsUnit& unit, FlyerWorld& world) {
     int32_t cursor = 0;
     while (cursor < static_cast<int32_t>(unit.track_count)) {
-        const uint16_t id = listed_slot(unit, cursor, k_restore);
+        const uint16_t id = listed_slot(unit, cursor);
         if (id != 0) {
-            KingdomsUnit* other = unit_at(world.units, id, k_restore);
+            KingdomsUnit* other = unit_at(world.units, id);
             if (other != nullptr && alive(*other) &&
                 flyer_track_holds(*other, unit.slot_index) != 0)
-                sim_remove_track_slot(*other, unit.slot_index);
+                call_remove(world, *other, unit.slot_index);
         }
         ++cursor;
     }
@@ -348,7 +338,7 @@ std::span<const std::string_view> not_implemented_routines() noexcept {
 
 /// Prints `not implemented:` and the name, then ends the program.
 ///
-/// @param name the routine that has no body yet
+/// @param name the routine or the value that has no body yet
 [[noreturn]] void not_implemented(std::string_view name) noexcept {
     std::fprintf(stderr, "not implemented: %.*s\n", static_cast<int>(name.size()), name.data());
     std::fflush(stderr);
@@ -423,6 +413,10 @@ void sim_step_flyers_first(KingdomsUnit& unit, KingdomsGame& game, bool clear, F
     }
     release_tracked(unit, world);
     unit.track_count = 0;
+}
+
+void sim_step_flyers_first(KingdomsUnit&, KingdomsGame&, bool) {
+    not_implemented("sim_step_flyers_first");
 }
 
 } // namespace oa::kingdoms::sim::movement
