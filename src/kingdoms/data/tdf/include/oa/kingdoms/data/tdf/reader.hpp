@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/base/layout.h"
+#include "oa/kingdoms/data/tdf/lists.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -17,8 +18,9 @@ namespace oa::kingdoms::data::tdf::reader {
 ///
 /// `byte_folds` packs the byte sum, the byte xor, the sum of each index's low
 /// eight bits xor the byte, and the xor of each index's low eight bits plus
-/// the byte. The dword folds use the whole index, counting down from the
-/// last dword.
+/// the byte. Each byte fold keeps eight bits, so the sum wraps when the bytes
+/// add up to more than 255. Two bytes of 0xff do that. The dword folds use
+/// the whole index, counting down from the last dword.
 struct BodyFolds {
     uint32_t byte_length{};
     uint32_t byte_folds{};
@@ -52,55 +54,6 @@ struct CursorRows {
     uint32_t* rows{};
 };
 
-/// One counted string. The byte before `characters` is the share count.
-///
-/// 0 and 255 both mean the buffer is released. Any other count is decremented.
-/// `unused` is not part of that release.
-struct CountedText {
-    uint32_t unused{};
-    char* characters{};
-    uint32_t length{};
-    uint32_t capacity{};
-};
-
-/// The four strings kept on one list node, released from last to first.
-struct FourTexts {
-    CountedText first{};
-    CountedText second{};
-    CountedText third{};
-    CountedText fourth{};
-};
-
-/// One node of a string list. An empty list is a sentinel linked to itself.
-struct TextNode {
-    TextNode* next{};
-    TextNode* previous{};
-    FourTexts texts{};
-};
-
-/// A circular list of four-string nodes. `count` is how many nodes are live.
-struct TextList {
-    uint32_t unused{};
-    TextNode* sentinel{};
-    int32_t count{};
-};
-
-/// One node of a nested list: a label and the string list under it.
-struct NestedNode {
-    NestedNode* next{};
-    NestedNode* previous{};
-    CountedText label{};
-    uint32_t gap{};
-    TextList children{};
-};
-
-/// A circular list of nested nodes.
-struct NestedList {
-    uint32_t unused{};
-    NestedNode* sentinel{};
-    int32_t count{};
-};
-
 /// The book screen the load refreshes.
 struct BookWindow {};
 
@@ -115,15 +68,18 @@ struct DefinitionDocument {};
 
 /// The open book and how many missions it holds.
 ///
-/// `name` is the book file name stored on the book. A null name is treated as
-/// empty. These fields belong with the campaign; they are named here because
-/// the load reads them.
+/// This layout is the hook's own. The campaign's record replaces it when
+/// that record is declared. `name` is the book file name. A null name is
+/// treated as empty.
 struct CampaignBook {
     const char* name{};
     int32_t mission_count{};
 };
 
 /// The mission currently selected in the open book.
+///
+/// This layout is the hook's own. The campaign's record replaces it when
+/// that record is declared.
 struct MissionPlace {
     int32_t index{};
 };
@@ -341,23 +297,15 @@ struct BookLoadHooks {
     void (*release_session)(void* context, SessionMarker* session){};
 };
 
-/// Body checksum: sum, xor, sum of index xor byte, xor of index plus byte.
-///
-/// The four values are eight bits each, packed from the sum in the low byte.
-/// A length below 1 returns 0 and does not read `bytes`.
-///
-/// @param bytes body bytes; ignored when `length` is below 1
-/// @param length signed byte count
-/// @return the packed folds
-/// @quirk Each fold keeps eight bits, so a body longer than 255 wraps the sum.
-[[nodiscard]] uint32_t checksum_body(const uint8_t* bytes, int32_t length) noexcept;
-
 /// Writes the byte length, the packed byte folds, and the four dword folds.
 ///
-/// Dwords are read little-endian from the start of `bytes`. The index starts
-/// at the dword count minus 1 and counts down through 0. Bytes past the last
-/// whole dword stay in the byte folds only. A length below 1 stores that
-/// length and zeros the other fields, and does not read `bytes`.
+/// The byte folds are `oa::formats::tdf::buffer_hash`. Dwords are read
+/// little-endian from the start of `bytes`. The index starts at the dword
+/// count minus 1 and counts down through 0. Bytes past the last whole dword
+/// stay in the byte folds only. A length below 1 stores that length and zeros
+/// the other fields, and does not read `bytes`. For a negative length the
+/// program folds `length >> 2` dwords from the buffer. Storing zeros is the
+/// engine's own answer.
 ///
 /// @param out receives the six fields
 /// @param bytes body bytes; ignored when `length` is below 1
@@ -383,29 +331,28 @@ void set_selected_block(SelectedBlock& block, uint32_t selected) noexcept;
 /// Releases the four strings from last to first.
 ///
 /// A share of 0 or 255 frees the buffer. Any other share decrements. Each
-/// string's pointer, length and capacity become 0. The unused dword is kept.
+/// string's text, length and capacity become 0. The leading byte and the
+/// three bytes after it are kept.
 ///
 /// @param texts the four strings
 /// @quirk A share of 0 and a share of 255 both free the buffer.
-void release_four_strings(FourTexts& texts) noexcept;
+void release_four_strings(lists::FourCountedStrings& texts) noexcept;
 
-/// Unlinks every node, releases its four strings, and frees the sentinel.
+/// Unlinks every node, releases its four strings, and frees the head.
 ///
-/// The head and the count are both stored as 0 after the sentinel is freed,
+/// The head and the count are both stored as 0 after the head is freed,
 /// including when the count did not match the number of nodes.
 ///
-/// @param list circular list; empty means the sentinel points at itself
-void clear_string_list(TextList& list) noexcept;
+/// @param list circular list; empty means the head points at itself
+void clear_string_list(lists::WideList& list) noexcept;
 
 /// Unlinks every node, clears its child list, and releases its label.
 ///
-/// The label is released because the call passes 1. The head and the count
-/// are both stored as 0 after the sentinel is freed.
+/// The label is always released. The head and the count are both stored as 0
+/// after the head is freed.
 ///
 /// @param list circular list of nested nodes
-/// @quirk The label is released only because the flag is 1. Zero would clear
-///        the three fields and leave the share unchanged.
-void clear_nested_lists(NestedList& list) noexcept;
+void clear_nested_lists(lists::NarrowList& list) noexcept;
 
 /// Sets loading and starts the unit-catalogue load.
 ///
@@ -438,10 +385,12 @@ void clear_nested_lists(NestedList& list) noexcept;
 /// The book path is SavedGames and the book-file argument. The caption is
 /// that same argument, on the BookName label of class Static. The save file
 /// is highwater.tak when the book record's name matches book of darien.tdf,
-/// and highwaterEXP plus that name plus .tak otherwise. A null account is
-/// an empty directory component. Victory 0 advances while the mission index
-/// is below the count minus 1. A missing Victory, or any other value, advances
-/// while the index is below the count. A null save skips the chapter.
+/// and highwaterEXP plus that name plus .tak otherwise. Each of those three
+/// paths is 256 bytes, which is the engine's limit: a path that does not fit
+/// ends the program and names that path. A null account is an empty directory
+/// component. Victory 0 advances while the mission index is below the count
+/// minus 1. A missing Victory, or any other value, advances while the index
+/// is below the count. A null save skips the chapter.
 ///
 /// @param window book screen
 /// @param book_file file name of the book, used in the path and the caption
