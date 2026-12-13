@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A start that cannot open the main menu says why. A stand-in archive that
-// holds the menu reaches it and prints the report. A start from the command
-// line refuses the first option it cannot honour, by name, before it reads
-// anything, and passes the folder on.
+// holds a menu with no background picture reaches the menu and says that it
+// names no picture. A start from the command line refuses the first option
+// it cannot honour, by name, before it reads anything, and passes the folder
+// on. The reference installation's menu, drawn and presented, is checked by
+// running the game (tests/check_native_start.py).
 
 #include "oa/kingdoms/app/start.hpp"
 
@@ -12,7 +14,18 @@
 
 #include "oa/test/check.hpp"
 
+#include "oa/kingdoms/present/output.hpp"
+#include "oa/kingdoms/present/surface.hpp"
+#include "oa/platform/files.hpp"
+
+#ifdef OA_KINGDOMS_TEST_WINDOW
+#include "window.hpp"
+
+#include <SDL3/SDL.h>
+#endif
+
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 
@@ -164,6 +177,391 @@ void expect_could_not_start(int status, const std::string& out, const std::strin
     OA_CHECK(!err.empty() && err.back() == '\n');
 }
 
+// A folder that holds a Kingdoms installation by its version stub and, as
+// loose files, a main menu whose picture list names the three-block picture.
+struct PictureFolder {
+    TemporaryDirectory folder{"oa-kingdoms-picture-menu"};
+
+    explicit PictureFolder(
+        std::string_view menu = "", std::string_view list_text = "", bool picture = true
+    ) {
+        write_version_stub(folder.path());
+        write_bytes(
+            folder.path() / "guis" / "mainmenu1.gui",
+            menu.empty() ? oa::kingdoms::app::stand_in::picture_menu_text(
+                               2, 1, 30, 10, 1, "Pics.tsf", "AShown"
+                           )
+                         : std::string(menu)
+        );
+        write_bytes(
+            folder.path() / "anims" / "pics.tsf",
+            list_text.empty() ? std::string_view(
+                                    "[Other] { [Frame0] { [Layer0] { Filename = grey.jpg; } } }\n"
+                                    "[ashown] { [Frame0] { [Layer0] { Filename = missing.jpg; } }\n"
+                                    "  [Frame1] { Delay = 0; [Layer0] { AnchorX = 0; AnchorY = 0;"
+                                    " Filename = Blocks.JPG; } } }\n"
+                                )
+                              : list_text
+        );
+        if (picture) {
+            const auto& blocks = oa::kingdoms::app::stand_in::three_blocks_jpeg;
+            write_bytes(
+                folder.path() / "anims" / "blocks.jpg",
+                std::string_view(reinterpret_cast<const char*>(blocks), sizeof blocks)
+            );
+        }
+        const auto& grey = oa::kingdoms::app::stand_in::grey_jpeg;
+        write_bytes(
+            folder.path() / "anims" / "grey.jpg",
+            std::string_view(reinterpret_cast<const char*>(grey), sizeof grey)
+        );
+    }
+
+    const std::filesystem::path& path() const { return folder.path(); }
+};
+
+int run_picture(
+    const std::filesystem::path& folder,
+    bool headless,
+    std::optional<std::size_t> frames,
+    const std::filesystem::path& snapshot,
+    std::string& out,
+    std::string& err
+) {
+    oa::app::GameStartFacts facts;
+    facts.folder = folder;
+    const std::vector<std::string> words{"--game", "--game-dir"};
+    facts.command_words = words;
+    facts.headless = headless;
+    facts.frame_limit = frames;
+    facts.snapshot = snapshot;
+    std::ostringstream output;
+    std::ostringstream errors;
+    std::streambuf* const previous_out = std::cout.rdbuf(output.rdbuf());
+    std::streambuf* const previous_err = std::cerr.rdbuf(errors.rdbuf());
+    const int status = oa::kingdoms::app::start_from_command_line(facts);
+    std::cout.rdbuf(previous_out);
+    std::cerr.rdbuf(previous_err);
+    out = output.str();
+    err = errors.str();
+    return status;
+}
+
+// The report without its line of mounted archives, which counts the stub.
+std::string without_archive_line(const std::string& report) {
+    const std::size_t first = report.find('\n');
+    const std::size_t second = first == std::string::npos ? first : report.find('\n', first + 1);
+    if (second == std::string::npos)
+        return report;
+    return report.substr(0, first + 1) + report.substr(second + 1);
+}
+
+std::string read_all(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream bytes;
+    bytes << in.rdbuf();
+    return bytes.str();
+}
+
+// The snapshot of the three-block picture drawn at (2, 1) in a frame of 30
+// by 10: black, white, then grey 128 widened from five bits to 132.
+std::string three_block_snapshot() {
+    std::string bytes = "P6\n30 10\n255\n";
+    for (int y = 0; y < 10; ++y)
+        for (int x = 0; x < 30; ++x) {
+            char level = 0;
+            if (y >= 1 && y < 9 && x >= 10 && x < 18)
+                level = static_cast<char>(255);
+            else if (y >= 1 && y < 9 && x >= 18 && x < 26)
+                level = static_cast<char>(132);
+            bytes.append(3, level);
+        }
+    return bytes;
+}
+
+std::string picture_report(bool window) {
+    return std::string(
+               "Total Annihilation: Kingdoms\n"
+               "main menu\n"
+               "MainMenu\n"
+               "Version\n"
+               "PlayComputer\n"
+               "PlayStory\n"
+               "Options\n"
+               "PlayPlayer\n"
+               "HelpText\n"
+               "Exit\n"
+               "Credits\n"
+               "Background: anims/Blocks.JPG, 30x10\n"
+               "The intro is not played.\n"
+               "The main menu shows its background picture. Its buttons and text are not "
+               "drawn, and its buttons do not open a game.\n"
+           ) +
+           (window ? "The frame is presented in the window.\n"
+                   : "The frame is not presented: this run has no window.\n") +
+           "No skirmish, campaign, saved game, sound or network game can be started.\n";
+}
+
+// The menu's picture, named for the state the menu opens in, drawn at the
+// first control's corner: headless, and in a window on SDL's dummy driver
+// read back from the renderer. Both write the same snapshot.
+void the_picture_is_drawn_and_presented() {
+    const PictureFolder stand_in;
+    std::string out;
+    std::string err;
+    const std::filesystem::path headless_picture = stand_in.path() / "headless.ppm";
+    const int headless =
+        run_picture(stand_in.path(), true, std::nullopt, headless_picture, out, err);
+    if (headless != 0 || !err.empty())
+        std::fprintf(stderr, "headless %d\n%s%s", headless, out.c_str(), err.c_str());
+    OA_CHECK(headless == 0);
+    OA_CHECK(err.empty());
+    OA_CHECK(without_archive_line(out) == picture_report(false));
+    OA_CHECK(read_all(headless_picture) == three_block_snapshot());
+
+    const std::filesystem::path window_less = stand_in.path() / "unframed.ppm";
+    // Two frames without a window write the same picture once.
+    const std::filesystem::path two_frames = stand_in.path() / "two.ppm";
+    OA_CHECK(run_picture(stand_in.path(), true, 2, two_frames, out, err) == 0);
+    OA_CHECK(read_all(two_frames) == three_block_snapshot());
+
+#ifdef OA_KINGDOMS_TEST_WINDOW
+    const std::filesystem::path window_picture = stand_in.path() / "window.ppm";
+    const int windowed = run_picture(stand_in.path(), false, 3, window_picture, out, err);
+    if (windowed != 0 || !err.empty())
+        std::fprintf(stderr, "window %d\n%s%s", windowed, out.c_str(), err.c_str());
+    OA_CHECK(windowed == 0);
+    OA_CHECK(err.empty());
+    OA_CHECK(out.ends_with(picture_report(true).substr(picture_report(true).find("Background"))));
+    OA_CHECK(read_all(window_picture) == three_block_snapshot());
+
+    // A window run of frames with no snapshot writes nothing.
+    const int plain = run_picture(stand_in.path(), false, 2, {}, out, err);
+    OA_CHECK(plain == 0);
+    OA_CHECK(err.empty());
+#endif
+
+    // A window's snapshot needs the frames it is taken on.
+    const int unframed = run_picture(stand_in.path(), false, std::nullopt, window_less, out, err);
+    OA_CHECK(unframed == 2);
+    OA_CHECK(out.empty());
+    OA_CHECK(
+        err == "Kingdoms takes a snapshot of its window on the last of the frames --frames asks "
+               "for: give --frames, or --headless-check.\n"
+    );
+    OA_CHECK(!std::filesystem::exists(window_less));
+
+    // A snapshot that cannot be written fails the run after its report.
+    const std::filesystem::path nowhere = stand_in.path() / "no-folder" / "x.ppm";
+    const int unwritten = run_picture(stand_in.path(), true, 1, nowhere, out, err);
+    OA_CHECK(unwritten == 1);
+    OA_CHECK(without_archive_line(out) == picture_report(false));
+    OA_CHECK(
+        err == "The snapshot could not be written to " + oa::platform::path_to_utf8(nowhere) + ".\n"
+    );
+}
+
+void expect_picture_refused(const PictureFolder& folder, const std::string& message) {
+    std::string out;
+    std::string err;
+    const int status = run_picture(folder.path(), true, std::nullopt, {}, out, err);
+    if (status != 1 || !out.empty() || err != message + "\n")
+        std::fprintf(stderr, "status %d\n%s%s", status, out.c_str(), err.c_str());
+    OA_CHECK(status == 1);
+    OA_CHECK(out.empty());
+    OA_CHECK(err == message + "\n");
+}
+
+// Each way the menu's picture cannot be drawn ends the start with its reason.
+void a_picture_that_cannot_be_drawn_is_named() {
+    using oa::kingdoms::app::stand_in::picture_menu_text;
+    expect_picture_refused(
+        PictureFolder(picture_menu_text(0, 0, 30, 10, 2, "Pics.tsf", "AShown")),
+        "The main menu names no background picture."
+    );
+    expect_picture_refused(
+        PictureFolder(picture_menu_text(0, 0, 30, 10, -1, "Pics.tsf", "AShown")),
+        "The main menu names no background picture."
+    );
+    // State 0 names frame 0, whose picture is not in the folder.
+    expect_picture_refused(
+        PictureFolder(picture_menu_text(0, 0, 30, 10, 0, "Pics.tsf", "AShown")),
+        "The picture anims/missing.jpg is not in this installation."
+    );
+    expect_picture_refused(
+        PictureFolder(picture_menu_text(0, 0, 30, 10, 1, "Gone.tsf", "Shown")),
+        "The picture list anims/Gone.tsf is not in this installation."
+    );
+    expect_picture_refused(
+        PictureFolder(picture_menu_text(0, 0, 30, 10, 1, "Pics.tsf", "Absent")),
+        "The picture list anims/Pics.tsf does not hold the main menu's picture."
+    );
+    // The first sequence has one frame: frame 1 is not there.
+    expect_picture_refused(
+        PictureFolder(picture_menu_text(0, 0, 30, 10, 1, "Pics.tsf", "OTHER")),
+        "The picture list anims/Pics.tsf does not hold the main menu's picture."
+    );
+    expect_picture_refused(
+        PictureFolder("", "[AShown] { [Frame0] { } [Frame1] { } }\n"),
+        "The picture list anims/Pics.tsf does not hold the main menu's picture."
+    );
+    expect_picture_refused(
+        PictureFolder("", "[AShown] {\n"), "The picture list anims/Pics.tsf could not be read."
+    );
+    const auto layer = [](std::string_view fields) {
+        return "[AShown] { [Frame0] { } [Frame1] { [Layer0] { " + std::string(fields) + " } } }\n";
+    };
+    expect_picture_refused(
+        PictureFolder("", layer("AnchorX = 1; Filename = blocks.jpg;")),
+        "The picture anims/blocks.jpg is placed by an anchor, which is not implemented."
+    );
+    expect_picture_refused(
+        PictureFolder("", layer("AnchorY = -1; Filename = blocks.jpg;")),
+        "The picture anims/blocks.jpg is placed by an anchor, which is not implemented."
+    );
+    expect_picture_refused(
+        PictureFolder("", layer("Filename = blocks.png;")),
+        "Only JPEG pictures are drawn, and anims/blocks.png is not one."
+    );
+    expect_picture_refused(
+        PictureFolder("", layer("Filename = jpg;")),
+        "Only JPEG pictures are drawn, and anims/jpg is not one."
+    );
+    // A name that is only the extension is a JPEG picture's name.
+    expect_picture_refused(
+        PictureFolder("", layer("Filename = .jpg;")),
+        "The picture anims/.jpg is not in this installation."
+    );
+    expect_picture_refused(
+        PictureFolder("", layer("Filename = grey.jpg;")),
+        "The picture anims/grey.jpg could not be read as a colour picture."
+    );
+    {
+        const PictureFolder junk("", layer("Filename = junk.jpg;"));
+        write_bytes(junk.path() / "anims" / "junk.jpg", "not a picture");
+        expect_picture_refused(
+            junk, "The picture anims/junk.jpg could not be read as a colour picture."
+        );
+    }
+}
+
+#ifdef OA_KINGDOMS_TEST_WINDOW
+
+// The window itself, on SDL's dummy video driver: what it presents, read
+// back from its renderer, is the frame in the window's colours; an unchanged
+// frame is not filled again, a reset device makes the texture again and
+// fills it, the bars beside a letterboxed frame are black, and closing the
+// window or quitting ends its events.
+
+using oa::kingdoms::present::surface::Frame;
+
+std::filesystem::path scratch_picture(const char* name) {
+    std::mt19937 generator{std::random_device{}()};
+    return std::filesystem::temp_directory_path() /
+           (std::string(name) + "-" + std::to_string(generator()) + ".ppm");
+}
+
+// The frame as a snapshot without a window writes it.
+std::string expected(const Frame& frame) {
+    const std::filesystem::path path = scratch_picture("oa-kingdoms-window-expected");
+    OA_CHECK(oa::kingdoms::present::output::write_snapshot(path, frame));
+    std::string bytes = read_all(path);
+    std::filesystem::remove(path);
+    return bytes;
+}
+
+// What the window shows now, read back from its renderer.
+std::string presented(oa::kingdoms::app::Window& window, const Frame& frame, bool changed) {
+    const std::filesystem::path path = scratch_picture("oa-kingdoms-window-shown");
+    window.present(frame, changed, &path);
+    std::string bytes = read_all(path);
+    std::filesystem::remove(path);
+    return bytes;
+}
+
+void paint(Frame& frame, uint16_t base) {
+    for (int32_t i = 0; i < frame.pixel_count(); ++i)
+        frame.pixels()[i] = static_cast<uint16_t>(base + 0x0421 * (i % 29) + 3 * (i / 29));
+}
+
+void push(uint32_t type, SDL_WindowID window = 0) {
+    SDL_Event event{};
+    event.type = type;
+    event.window.windowID = window;
+    OA_CHECK(SDL_PushEvent(&event));
+}
+
+void the_window_shows_the_frame() {
+    oa::kingdoms::app::Window window;
+    window.open("frame", 20, 10);
+    Frame frame(20, 10);
+    paint(frame, 0x0000);
+    const std::string first = expected(frame);
+    OA_CHECK(presented(window, frame, true) == first);
+
+    // An unchanged frame is not filled again: the window keeps what it had.
+    paint(frame, 0x1084);
+    OA_CHECK(presented(window, frame, false) == first);
+    const std::string second = expected(frame);
+    OA_CHECK(second != first);
+    OA_CHECK(presented(window, frame, true) == second);
+
+    // No event waits: the window stays open.
+    OA_CHECK(window.pump(0));
+    // A reset device makes the texture again, and the next present fills it
+    // even though the frame is said to be unchanged.
+    paint(frame, 0x2108);
+    push(SDL_EVENT_RENDER_DEVICE_RESET);
+    OA_CHECK(window.pump(0));
+    OA_CHECK(presented(window, frame, false) == expected(frame));
+
+    // A snapshot that cannot be written ends the present with the reason.
+    const std::filesystem::path nowhere =
+        std::filesystem::temp_directory_path() / "oa-no-such-folder-here" / "x.ppm";
+    bool refused = false;
+    try {
+        window.present(frame, false, &nowhere);
+    } catch (const std::runtime_error&) {
+        refused = true;
+    }
+    OA_CHECK(refused);
+
+    push(SDL_EVENT_QUIT);
+    OA_CHECK(!window.pump(0));
+    window.close();
+    window.close();
+}
+
+void a_close_request_ends_the_events() {
+    oa::kingdoms::app::Window window;
+    window.open("close", 20, 10);
+    push(SDL_EVENT_WINDOW_CLOSE_REQUESTED);
+    // Events after the close request are still taken.
+    push(SDL_EVENT_RENDER_TARGETS_RESET);
+    OA_CHECK(!window.pump(0));
+    OA_CHECK(window.pump(0));
+}
+
+void the_bars_are_black() {
+    oa::kingdoms::app::Window window;
+    window.open("bars", 20, 20);
+    Frame frame(20, 10);
+    for (int32_t i = 0; i < frame.pixel_count(); ++i)
+        frame.pixels()[i] = 0x7fff;
+    const std::string bytes = presented(window, frame, true);
+    const std::string header = "P6\n20 20\n255\n";
+    OA_CHECK(bytes.size() == header.size() + 20U * 20U * 3U);
+    OA_CHECK(bytes.starts_with(header));
+    // Five black rows above the frame, ten white, five black below.
+    for (int y = 0; y < 20; ++y) {
+        const char level = (y >= 5 && y < 15) ? static_cast<char>(255) : 0;
+        for (int x = 0; x < 20 * 3; ++x)
+            OA_CHECK(bytes[header.size() + static_cast<std::size_t>(y * 60 + x)] == level);
+    }
+}
+
+#endif
+
 } // namespace
 
 int main() {
@@ -188,7 +586,14 @@ int main() {
     expect_refused(present, out, err, "This folder does not hold a Kingdoms installation.");
 
     const std::vector<std::string> honoured{
-        "--game", "--game-dir", "--skip-intro", "--mute", "--preferences-file"
+        "--game",
+        "--game-dir",
+        "--skip-intro",
+        "--mute",
+        "--preferences-file",
+        "--headless-check",
+        "--frames",
+        "--snapshot",
     };
     const int from_options = run_options(empty.path(), honoured, out, err);
     expect_refused(from_options, out, err, "This folder does not hold a Kingdoms installation.");
@@ -196,22 +601,37 @@ int main() {
     // Each option a match, a check or a trace needs is refused by name, the
     // first one given, before the folder is looked at.
     const std::string takes_only =
-        " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute and "
-        "--preferences-file.";
+        " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
+        "--preferences-file, --headless-check, --frames and --snapshot.";
     const int match = run_options(
         "/no/such/kingdoms",
         {"--game", "--headless-check", "--match-ticks", "--seed", "--trace-digest"},
         out,
         err
     );
-    expect_refused(match, out, err, "Kingdoms cannot do what --headless-check" + takes_only, 2);
+    expect_refused(match, out, err, "Kingdoms cannot do what --match-ticks" + takes_only, 2);
     const int seeded = run_options(empty.path(), {"--game", "--mute", "--seed"}, out, err);
     expect_refused(seeded, out, err, "Kingdoms cannot do what --seed" + takes_only, 2);
-    for (const char* word : {"--host", "--join", "--mod", "--content", "--record", "--frames"}) {
+    for (const char* word :
+         {"--host", "--join", "--mod", "--content", "--record", "--trace-digest"}) {
         const int refused = run_options(empty.path(), {"--game", word}, out, err);
         expect_refused(
             refused, out, err, std::string("Kingdoms cannot do what ") + word + takes_only, 2
         );
+    }
+    {
+        // No frame at all is refused before the folder is looked at.
+        oa::app::GameStartFacts facts;
+        facts.folder = "/no/such/kingdoms";
+        const std::vector<std::string> words{"--game", "--frames"};
+        facts.command_words = words;
+        facts.frame_limit = 0;
+        std::ostringstream errors;
+        std::streambuf* const previous_err = std::cerr.rdbuf(errors.rdbuf());
+        const int none = oa::kingdoms::app::start_from_command_line(facts);
+        std::cerr.rdbuf(previous_err);
+        OA_CHECK(none == 2);
+        OA_CHECK(errors.str() == "Kingdoms draws at least one frame: --frames 0 asks for none.\n");
     }
     const auto listed = oa::kingdoms::app::honoured_options();
     OA_CHECK(std::vector<std::string>(listed.begin(), listed.end()) == honoured);
@@ -253,25 +673,11 @@ int main() {
         expect_could_not_start(unread_menu, out, err);
     }
 
-    constexpr const char* kReport =
-        "Total Annihilation: Kingdoms\n"
-        "Archives mounted: 1\n"
-        "main menu\n"
-        "MainMenu\n"
-        "Version\n"
-        "PlayComputer\n"
-        "PlayStory\n"
-        "Options\n"
-        "PlayPlayer\n"
-        "HelpText\n"
-        "Exit\n"
-        "Credits\n"
-        "The intro is not played.\n"
-        "The main menu is not drawn, and its buttons do not open a game.\n"
-        "No skirmish, campaign, saved game, sound or network game can be started.\n";
     {
         // The installation variable is hidden, so this case can pass only by
-        // reading the folder it was given.
+        // reading the folder it was given. The stand-in menu opens and names
+        // no picture for the state it opens in, so the start stops there,
+        // before any window, and says so.
         const SavedVariable hidden("OA_KINGDOMS_GAME_DIR");
         const TemporaryDirectory menu("oa-kingdoms-stand-in-menu");
         const auto bytes = oa::kingdoms::app::stand_in::archive();
@@ -280,24 +686,19 @@ int main() {
             std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())
         );
         const int reached = run_in(menu.path(), out, err);
-        if (reached != 0 || out != kReport || !err.empty())
-            std::fprintf(
-                stderr,
-                "stand-in status %d\nstdout:\n%sstderr:\n%s",
-                reached,
-                out.c_str(),
-                err.c_str()
-            );
-        OA_CHECK(reached == 0);
-        OA_CHECK(out == kReport);
-        OA_CHECK(err.empty());
+        expect_refused(reached, out, err, "The main menu names no background picture.");
 
         // The command line's folder reaches the same menu.
         const int started = run_options(menu.path(), honoured, out, err);
-        OA_CHECK(started == 0);
-        OA_CHECK(out == kReport);
-        OA_CHECK(err.empty());
+        expect_refused(started, out, err, "The main menu names no background picture.");
     }
 
+    the_picture_is_drawn_and_presented();
+    a_picture_that_cannot_be_drawn_is_named();
+#ifdef OA_KINGDOMS_TEST_WINDOW
+    the_window_shows_the_frame();
+    a_close_request_ends_the_events();
+    the_bars_are_black();
+#endif
     return oa::test::check_exit_status();
 }

@@ -1,0 +1,36 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The Kingdoms window in a build without the platform layer, which opens no
+// window: opening one ends the start with that reason.
+
+#include "window.hpp"
+
+#include <stdexcept>
+
+namespace oa::kingdoms::app {
+
+struct Window::Parts {};
+
+Window::Window() : parts_(std::make_unique<Parts>()) {
+}
+
+Window::~Window() = default;
+
+void Window::open(const char*, int32_t, int32_t) {
+    throw std::runtime_error("This build opens no window. Pass --headless-check.");
+}
+
+bool Window::pump(uint32_t) {
+    return false;
+}
+
+void Window::present(
+    const oa::kingdoms::present::surface::Frame&, bool, const std::filesystem::path*
+) {
+}
+
+void Window::close() noexcept {
+}
+
+} // namespace oa::kingdoms::app

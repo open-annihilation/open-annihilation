@@ -2803,6 +2803,9 @@ int main(int argc, char** argv) {
                 GameStartFacts facts;
                 facts.folder = parsed.game_dir;
                 facts.command_words = parsed.command_words;
+                facts.headless = parsed.headless_check;
+                facts.snapshot = parsed.snapshot;
+                facts.frame_limit = parsed.frame_limit;
                 return chosen->start(facts);
             }
         }

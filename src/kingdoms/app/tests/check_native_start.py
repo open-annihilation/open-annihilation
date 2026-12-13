@@ -5,13 +5,16 @@
 """Run the game once and hold it to what a Kingdoms start must do.
 
 The game runs with the arguments after --, in a HOME of its own that is
-emptied first, so it reads and writes nothing of the user's, and without
-the environment variables --unset names. The check
+emptied first, so it reads and writes nothing of the user's, without the
+environment variables --unset names and with those --set gives. The check
 fails unless the exit status is --status, standard output is the whole of
 the --stdout file and standard error the whole of the --stderr file (no
-file: nothing at all), and the file --absent names was not written.
+file: nothing at all), and the file --absent names was not written. With
+--picture, the game must write that file (it is removed first): a binary
+PPM picture of --size, whose SHA-256 is --sha256.
 """
 import argparse
+import hashlib
 import os
 import shutil
 import subprocess
@@ -24,6 +27,37 @@ def read_expected(path):
     return Path(path).read_text(encoding="utf-8") if path else ""
 
 
+def ppm_size(data):
+    """Returns the width and height a binary PPM's header gives, or None."""
+    fields = data.split(maxsplit=4)
+    if len(fields) < 4 or fields[0] != b"P6" or fields[3] != b"255":
+        return None
+    try:
+        return int(fields[1]), int(fields[2])
+    except ValueError:
+        return None
+
+
+def picture_failures(args):
+    """Lists how the picture the game wrote differs from what it must be."""
+    path = Path(args.picture)
+    if not path.exists():
+        return [f"the game did not write {args.picture}"]
+    data = path.read_bytes()
+    failures = []
+    size = ppm_size(data)
+    if args.size:
+        width, _, height = args.size.partition("x")
+        if size != (int(width), int(height)):
+            failures.append(f"{args.picture} is not a {args.size} picture: {size}")
+    elif size is None:
+        failures.append(f"{args.picture} is not a binary PPM picture")
+    digest = hashlib.sha256(data).hexdigest()
+    if args.sha256 and digest != args.sha256:
+        failures.append(f"{args.picture} has SHA-256 {digest}, not {args.sha256}")
+    return failures
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--status", type=int, required=True, help="the exit status the game must end with")
@@ -32,6 +66,10 @@ def main(argv=None):
     parser.add_argument("--absent", help="a file the game must not write")
     parser.add_argument("--home", required=True, help="the game's HOME, emptied first")
     parser.add_argument("--unset", action="append", default=[], help="an environment variable the game runs without")
+    parser.add_argument("--set", action="append", default=[], help="NAME=VALUE the game runs with")
+    parser.add_argument("--picture", help="a picture the game must write")
+    parser.add_argument("--size", help="the picture's WIDTHxHEIGHT")
+    parser.add_argument("--sha256", help="the picture's SHA-256, in hexadecimal")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="-- then the game and its arguments")
     args = parser.parse_args(argv)
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
@@ -43,9 +81,14 @@ def main(argv=None):
     home.mkdir(parents=True)
     if args.absent:
         Path(args.absent).unlink(missing_ok=True)
+    if args.picture:
+        Path(args.picture).unlink(missing_ok=True)
     environment = dict(os.environ, HOME=str(home))
     for name in args.unset:
         environment.pop(name, None)
+    for pair in args.set:
+        name, _, value = pair.partition("=")
+        environment[name] = value
     run = subprocess.run(command, capture_output=True, env=environment, timeout=110, check=False)
     out = run.stdout.decode("utf-8", "replace")
     err = run.stderr.decode("utf-8", "replace")
@@ -59,12 +102,21 @@ def main(argv=None):
         failures.append(f"standard error differs from {args.stderr or 'nothing'}")
     if args.absent and Path(args.absent).exists():
         failures.append(f"the game wrote {args.absent}")
+    picture_line = ""
+    if args.picture:
+        failures.extend(picture_failures(args))
+        if Path(args.picture).exists():
+            data = Path(args.picture).read_bytes()
+            picture_line = f", picture {hashlib.sha256(data).hexdigest()} ({len(data)} bytes)"
     if failures:
         for failure in failures:
             print(f"check_native_start: {failure}")
         print(f"standard output:\n{out}standard error:\n{err}", end="")
         return 1
-    print(f"check_native_start: status {run.returncode}, standard output and standard error as expected")
+    print(
+        f"check_native_start: status {run.returncode}, standard output and standard error as expected"
+        f"{picture_line}"
+    )
     return 0
 
 

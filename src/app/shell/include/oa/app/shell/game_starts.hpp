@@ -7,7 +7,9 @@
 // it for the game that --game names.
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -21,6 +23,12 @@ struct GameStartFacts {
     /// Every option and switch the command line gave, in order, without the
     /// values the options took. A start refuses the ones it cannot honour.
     std::span<const std::string> command_words{};
+    /// True when `--headless-check` was given: the run opens no window.
+    bool headless{false};
+    /// The picture `--snapshot` named, or empty when it was not given.
+    std::filesystem::path snapshot{};
+    /// The frames `--frames` allows the run, or none when it was not given.
+    std::optional<std::size_t> frame_limit{};
 };
 
 /// One game the build can start.

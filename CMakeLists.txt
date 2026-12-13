@@ -1291,7 +1291,7 @@ if(BUILD_TESTING)
       src/app/window_surface.cpp)
     target_include_directories(oa-app-single-player-bone-test PRIVATE src/app/include)
     target_link_libraries(oa-app-single-player-bone-test PRIVATE SDL3::SDL3 oa-ui-frontend
-      oa-ui-gui-layout oa-options)
+      oa-ui-gui-layout oa-present-output oa-options)
     add_test(NAME app-single-player-bone COMMAND oa-app-single-player-bone-test)
     set_tests_properties(app-single-player-bone PROPERTIES TIMEOUT 60
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
@@ -1303,7 +1303,7 @@ if(BUILD_TESTING)
       src/app/window_surface.cpp)
     target_include_directories(oa-app-retina-layout-test PRIVATE src/app/include)
     target_link_libraries(oa-app-retina-layout-test PRIVATE oa-app-shell-includes SDL3::SDL3
-      oa-ui-first-run oa-ui-engine-settings oa-options)
+      oa-ui-first-run oa-ui-engine-settings oa-present-output oa-options)
     oa_copy_text_fonts(oa-app-retina-layout-test
       "$<TARGET_FILE_DIR:oa-app-retina-layout-test>")
     add_test(NAME app-retina-layout COMMAND oa-app-retina-layout-test)
@@ -1725,6 +1725,8 @@ else()
 endif()
 if(OA_BUILD_PLATFORM)
   add_executable(oa-game ${oa_game_sources})
+  # The window asks the output stage where a frame sits, so both games share one place.
+  target_link_libraries(oa-game PRIVATE oa-present-output)
   target_link_libraries(oa-game PRIVATE oa-app-renderer-live oa-app-renderer-legacy
     oa-app-card-transform oa-app-renderer-effects oa-app-water-classic
     oa-app-bench)

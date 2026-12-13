@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The installed game mounts its archives, reaches the main menu and says what
-// this start cannot do, from the folder it is given and from the variable that
-// names the installation.
+// The installed game mounts its archives, reaches the main menu, draws its
+// background picture and says what this start cannot do, from the folder it
+// is given and from the variable that names the installation. These runs
+// open no window. A stand-in folder's menu names no picture, and the start
+// says so.
 
 #include "oa/kingdoms/app/start.hpp"
 
@@ -24,10 +26,9 @@
 
 namespace {
 
-// The reference installation mounts 16 archives; the stand-in folder holds one.
+// The reference installation mounts 16 archives.
 constexpr const char* kName = "Total Annihilation: Kingdoms\n";
 constexpr const char* kInstalledArchives = "Archives mounted: 16\n";
-constexpr const char* kStandInArchives = "Archives mounted: 1\n";
 constexpr const char* kMenu =
     "main menu\n"
     "MainMenu\n"
@@ -39,25 +40,36 @@ constexpr const char* kMenu =
     "HelpText\n"
     "Exit\n"
     "Credits\n"
+    "Background: anims/TitleScreen.jpg, 640x480\n"
     "The intro is not played.\n"
-    "The main menu is not drawn, and its buttons do not open a game.\n"
+    "The main menu shows its background picture. Its buttons and text are not drawn, and its "
+    "buttons do not open a game.\n"
+    "The frame is not presented: this run has no window.\n"
     "No skirmish, campaign, saved game, sound or network game can be started.\n";
 
-std::string run_installed(const std::filesystem::path& folder) {
+std::string
+run_installed(const std::filesystem::path& folder, int expected_status, std::string& err) {
     oa::kingdoms::app::Launch launch;
     launch.folder = folder;
+    launch.headless = true;
     std::ostringstream output;
+    std::ostringstream errors;
     std::streambuf* const previous = std::cout.rdbuf(output.rdbuf());
+    std::streambuf* const previous_err = std::cerr.rdbuf(errors.rdbuf());
     const int status = oa::kingdoms::app::run(launch);
     std::cout.rdbuf(previous);
-    OA_CHECK(status == 0);
+    std::cerr.rdbuf(previous_err);
+    OA_CHECK(status == expected_status);
+    err = errors.str();
     return output.str();
 }
 
 std::string run_from_environment() {
     std::ostringstream output;
     std::streambuf* const previous = std::cout.rdbuf(output.rdbuf());
-    const int status = oa::kingdoms::app::start_from_command_line(oa::app::GameStartFacts{});
+    oa::app::GameStartFacts facts;
+    facts.headless = true;
+    const int status = oa::kingdoms::app::start_from_command_line(facts);
     std::cout.rdbuf(previous);
     OA_CHECK(status == 0);
     return output.str();
@@ -93,20 +105,23 @@ int main() {
                 static_cast<std::streamsize>(bytes.size())
             );
         }
-        const std::string report = run_installed(folder);
+        std::string err;
+        const std::string report = run_installed(folder, 1, err);
         std::error_code error;
         std::filesystem::remove_all(folder, error);
-        const std::string expected = std::string(kName) + kStandInArchives + kMenu;
-        if (report != expected)
-            std::fprintf(stderr, "stand-in report:\n%s", report.c_str());
-        OA_CHECK(report == expected);
+        if (!report.empty() || err != "The main menu names no background picture.\n")
+            std::fprintf(stderr, "stand-in report:\n%s%s", report.c_str(), err.c_str());
+        OA_CHECK(report.empty());
+        OA_CHECK(err == "The main menu names no background picture.\n");
         return oa::test::check_exit_status();
     }
     const auto folder = installed;
     const std::string expected = std::string(kName) + kInstalledArchives + kMenu;
-    const std::string report = run_installed(folder);
-    if (report != expected)
-        std::fprintf(stderr, "report:\n%s", report.c_str());
+    std::string err;
+    const std::string report = run_installed(folder, 0, err);
+    if (report != expected || !err.empty())
+        std::fprintf(stderr, "report:\n%s%s", report.c_str(), err.c_str());
+    OA_CHECK(err.empty());
     OA_CHECK(report == expected);
     const std::string from_environment = run_from_environment();
     if (from_environment != expected)

@@ -6,6 +6,8 @@
 // disagree about whether the hint had already grown the window.
 #include "oa/app/window_surface.hpp"
 
+#include "oa/present/output.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <tuple>
@@ -180,44 +182,10 @@ int surface_canvas_pixels(const WindowSurface& surface, int sdl_distance, bool a
 SDL_FRect frame_letterbox(
     int output_width, int output_height, int frame_width, int frame_height, bool whole_steps
 ) noexcept {
-    SDL_FRect placed{0.0F, 0.0F, 0.0F, 0.0F};
-    if (output_width <= 0 || output_height <= 0 || frame_width <= 0 || frame_height <= 0)
-        return placed;
-    const float output_w = static_cast<float>(output_width);
-    const float output_h = static_cast<float>(output_height);
-    const float logical_w = static_cast<float>(frame_width);
-    const float logical_h = static_cast<float>(frame_height);
-    const float want_aspect = logical_w / logical_h;
-    const float real_aspect = output_w / output_h;
-    if (whole_steps) {
-        // The same integer division SDL uses for INTEGER_SCALE.
-        float scale = want_aspect > real_aspect ? static_cast<float>(output_width / frame_width)
-                                                : static_cast<float>(output_height / frame_height);
-        if (scale < 1.0F)
-            scale = 1.0F;
-        placed.w = std::floor(logical_w * scale);
-        placed.h = std::floor(logical_h * scale);
-        placed.x = (output_w - placed.w) / 2.0F;
-        placed.y = (output_h - placed.h) / 2.0F;
-        return placed;
-    }
-    if (std::fabs(want_aspect - real_aspect) < 0.0001F) {
-        placed.w = output_w;
-        placed.h = output_h;
-        return placed;
-    }
-    if (want_aspect > real_aspect) {
-        const float scale = output_w / logical_w;
-        placed.w = output_w;
-        placed.h = std::floor(logical_h * scale);
-        placed.y = (output_h - placed.h) / 2.0F;
-        return placed;
-    }
-    const float scale = output_h / logical_h;
-    placed.h = output_h;
-    placed.w = std::floor(logical_w * scale);
-    placed.x = (output_w - placed.w) / 2.0F;
-    return placed;
+    const oa::present::output::Place placed = oa::present::output::place(
+        output_width, output_height, frame_width, frame_height, whole_steps
+    );
+    return SDL_FRect{placed.x, placed.y, placed.width, placed.height};
 }
 
 PlacedFrame place_frame(

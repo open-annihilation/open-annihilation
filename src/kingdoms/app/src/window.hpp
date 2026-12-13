@@ -1,0 +1,90 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The Kingdoms window: opened through the shell's renderer host, its frame
+// uploaded into a texture of the host's format and drawn over the window as
+// the other game's 640x480 screens are, and its events taken until it is
+// asked to close.
+#pragma once
+
+#include "oa/kingdoms/present/surface.hpp"
+
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+
+namespace oa::kingdoms::app {
+
+/// The game's window, its renderer and the texture its frame is drawn from.
+class Window {
+  public:
+
+    /// Makes a window that is not open yet (open).
+    Window();
+    Window(const Window&) = delete;
+    Window& operator=(const Window&) = delete;
+
+    /// Closes the window (close).
+    ~Window();
+
+    /// Starts SDL's video, opens the window at a size and makes its renderer
+    /// through the shell's renderer host (oa::app::RendererHost::create),
+    /// walking SDL's render drivers as the other game does, or taking
+    /// SDL_RENDER_DRIVER's. The window is drawn at one pixel per point.
+    ///
+    /// Throws std::runtime_error when SDL's video, the window or the
+    /// renderer cannot be made, and in a build without the platform layer,
+    /// which opens no window.
+    ///
+    /// @param title the window's title
+    /// @param width the window's width, in pixels
+    /// @param height the window's height, in pixels
+    void open(const char* title, int32_t width, int32_t height);
+
+    /// Takes the events that are waiting, waiting up to `wait_ms` for the
+    /// first. Closing the window, or the system's request to quit, ends the
+    /// run. A lost graphics device makes the renderer and the texture again,
+    /// and the next frame is uploaded whole.
+    ///
+    /// Throws std::runtime_error when the renderer cannot be made again.
+    ///
+    /// @param wait_ms the longest wait for the first event, in milliseconds
+    /// @return false once the window was asked to close
+    [[nodiscard]] bool pump(uint32_t wait_ms);
+
+    /// Presents a frame. The texture, in the format the host gives the
+    /// opaque layers (32-bit, or 5-6-5 on a 16-bit window), is made at the
+    /// frame's size when it does not match, and filled from the frame when
+    /// it was made or `changed` says the frame changed. The renderer's
+    /// logical presentation holds the frame as the Menu scaling setting's
+    /// default asks (oa::app::set_frame_presentation): the window is drawn at
+    /// one pixel per point, so SDL places the frame where the other game's
+    /// window places it. The bars beside it are black. The frame is
+    /// drawn with the filter the render policy picks for a 640x480 screen
+    /// in the standard tier (render_policy::frame_filter), then shown.
+    ///
+    /// Throws oa::app::PresentError when SDL refuses a step, and
+    /// std::runtime_error when the snapshot cannot be read back or written.
+    ///
+    /// @param frame the frame
+    /// @param changed true when the frame changed since the last present
+    /// @param snapshot where the drawn window, read back from the renderer in
+    ///     the window's own pixels before it is shown, is written as a binary
+    ///     PPM; null for none
+    void present(
+        const oa::kingdoms::present::surface::Frame& frame,
+        bool changed,
+        const std::filesystem::path* snapshot
+    );
+
+    /// Destroys the texture, the renderer and the window, and stops SDL's
+    /// video. Nothing happens a second time.
+    void close() noexcept;
+
+  private:
+
+    struct Parts;
+    std::unique_ptr<Parts> parts_;
+};
+
+} // namespace oa::kingdoms::app

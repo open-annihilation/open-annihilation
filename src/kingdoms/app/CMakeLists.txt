@@ -2,40 +2,74 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # The Kingdoms game runtime: the options it honours, the archive mount, the
-# main menu and what this start cannot do. It registers its start, so
-# open-annihilation --game kingdoms runs it (cmake/OaGameStarts.cmake).
-add_library(oa-kingdoms-app src/app.cpp)
+# main menu, its background picture drawn into the frame and presented in a
+# window through the shell's renderer host, and what this start cannot do. It
+# registers its start, so open-annihilation --game kingdoms runs it
+# (cmake/OaGameStarts.cmake). A build without the platform layer opens no
+# window (src/window_none.cpp).
+if(OA_BUILD_PLATFORM)
+  add_library(oa-kingdoms-app src/app.cpp src/window.cpp)
+else()
+  add_library(oa-kingdoms-app src/app.cpp src/window_none.cpp)
+endif()
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
 target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-formats-hpi
-  oa-formats-gui oa-platform-shims oa-platform-preferences oa-options oa-kingdoms-ui-shell)
+  oa-formats-gui oa-formats-tsf oa-formats-jpeg oa-platform-shims oa-platform-preferences
+  oa-options oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface)
+if(OA_BUILD_PLATFORM)
+  target_link_libraries(oa-kingdoms-app PRIVATE oa-app-shell-render-host oa-ui-engine-settings
+    oa-platform-render-probe SDL3::SDL3)
+endif()
 target_compile_features(oa-kingdoms-app PUBLIC cxx_std_20)
 oa_add_game_start(kingdoms LIBRARY oa-kingdoms-app
   START oa::kingdoms::app::start_from_command_line HEADER oa/kingdoms/app/start.hpp)
 
 if(BUILD_TESTING)
+  # The renderer host's start-up test draws a known pattern whose processor
+  # picture the program links (oa-app-render-pattern); a test links it too.
+  set(oa_kingdoms_app_test_pattern)
+  if(OA_BUILD_PLATFORM)
+    set(oa_kingdoms_app_test_pattern oa-app-shell-render-host oa-app-render-pattern)
+  endif()
   add_executable(oa-kingdoms-app-test tests/runtime_test.cpp)
   target_link_libraries(oa-kingdoms-app-test PRIVATE oa-kingdoms-app oa-formats-hpi oa-test-support
-    oa-options)
+    oa-kingdoms-present-output oa-kingdoms-present-surface oa-platform-shims
+    ${oa_kingdoms_app_test_pattern} oa-options)
   add_test(NAME kingdoms-app COMMAND oa-kingdoms-app-test)
+  # With the platform layer, the stand-in menu is also presented in a window
+  # on SDL's dummy video driver and its software renderer, and the window
+  # itself is tested: what it presents, read back from its renderer, its
+  # texture filled again only when needed, its bars and its events.
+  if(OA_BUILD_PLATFORM)
+    target_compile_definitions(oa-kingdoms-app-test PRIVATE OA_KINGDOMS_TEST_WINDOW=1)
+    target_include_directories(oa-kingdoms-app-test PRIVATE src)
+    target_link_libraries(oa-kingdoms-app-test PRIVATE SDL3::SDL3)
+    set_tests_properties(kingdoms-app PROPERTIES
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+  endif()
 
   add_executable(oa-kingdoms-app-data-test tests/install_test.cpp)
   target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-app oa-formats-hpi
-    oa-test-support oa-test-game-data oa-options)
+    oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
   add_test(NAME kingdoms-app-data COMMAND oa-kingdoms-app-data-test)
   oa_kingdoms_game_data_tests(kingdoms-app-data)
   set_tests_properties(kingdoms-app-data PROPERTIES TIMEOUT 180)
 
   # The game itself, each run held to its exit status, its whole standard
   # output and its whole standard error (tests/check_native_start.py), with
-  # a HOME of its own. The plain start reaches the main menu of the
-  # installation and prints the report, from OA_KINGDOMS_GAME_DIR and, with
-  # that variable removed, from --game-dir; a match it cannot play is refused
-  # by name, with status 2, before anything is read, and writes no trace.
+  # a HOME of its own. The plain start opens a window on SDL's dummy video
+  # driver and its software renderer, presents the main menu's background
+  # for three frames, and writes the last as the renderer drew it. A start
+  # with --headless-check and --game-dir, without OA_KINGDOMS_GAME_DIR, opens
+  # no window and writes its frame: the same picture. The picture's SHA-256
+  # and size are pinned, so a start that draws something else, or nothing,
+  # fails. A match it cannot play is refused by name, with status 2, before
+  # anything is read, and writes no trace.
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(TARGET oa-game AND Python3_Interpreter_FOUND)
     set(oa_kingdoms_checks "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
-    file(WRITE "${oa_kingdoms_checks}/main-menu.txt"
+    set(oa_kingdoms_menu
       "Total Annihilation: Kingdoms\n"
       "Archives mounted: 16\n"
       "main menu\n"
@@ -48,22 +82,38 @@ if(BUILD_TESTING)
       "HelpText\n"
       "Exit\n"
       "Credits\n"
+      "Background: anims/TitleScreen.jpg, 640x480\n"
       "The intro is not played.\n"
-      "The main menu is not drawn, and its buttons do not open a game.\n"
+      "The main menu shows its background picture. Its buttons and text are not drawn, and its "
+      "buttons do not open a game.\n")
+    set(oa_kingdoms_last
       "No skirmish, campaign, saved game, sound or network game can be started.\n")
+    file(WRITE "${oa_kingdoms_checks}/main-menu.txt" ${oa_kingdoms_menu}
+      "The frame is presented in the window.\n" ${oa_kingdoms_last})
+    file(WRITE "${oa_kingdoms_checks}/main-menu-headless.txt" ${oa_kingdoms_menu}
+      "The frame is not presented: this run has no window.\n" ${oa_kingdoms_last})
     file(WRITE "${oa_kingdoms_checks}/refused-match.txt"
-      "Kingdoms cannot do what --headless-check asks yet. This start takes only --game, "
-      "--game-dir, --skip-intro, --mute and --preferences-file.\n")
+      "Kingdoms cannot do what --match-ticks asks yet. This start takes only --game, "
+      "--game-dir, --skip-intro, --mute, --preferences-file, --headless-check, --frames and "
+      "--snapshot.\n")
+    # The main menu's background as the window shows it: the installation's
+    # picture in the frame's colours, 640x480, written as a binary PPM.
+    set(oa_kingdoms_menu_picture
+      --size 640x480 --sha256 6e4ee82ef228d800a5edd5e2036cb380c4eb2099c219066edfddf1be41b193db)
     set(oa_kingdoms_start_check ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_start.py")
     oa_add_kingdoms_native_check(native-kingdoms-main-menu ${oa_kingdoms_start_check} --status 0
       --stdout "${oa_kingdoms_checks}/main-menu.txt" --home "${oa_kingdoms_checks}/main-menu-home"
-      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+      --set SDL_VIDEO_DRIVER=dummy --set SDL_AUDIO_DRIVER=dummy --set SDL_RENDER_DRIVER=software
+      --picture "${oa_kingdoms_checks}/main-menu.ppm" ${oa_kingdoms_menu_picture}
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --frames 3
+      --snapshot "${oa_kingdoms_checks}/main-menu.ppm")
     oa_add_kingdoms_native_check(native-kingdoms-main-menu-folder ${oa_kingdoms_start_check}
-      --status 0 --stdout "${oa_kingdoms_checks}/main-menu.txt"
+      --status 0 --stdout "${oa_kingdoms_checks}/main-menu-headless.txt"
       --home "${oa_kingdoms_checks}/main-menu-folder-home" --unset OA_KINGDOMS_GAME_DIR
+      --picture "${oa_kingdoms_checks}/main-menu-headless.ppm" ${oa_kingdoms_menu_picture}
       -- $<TARGET_FILE:oa-game> --game kingdoms --game-dir "${OA_KINGDOMS_GAME_DIR}" --skip-intro
-      --mute)
+      --mute --headless-check --snapshot "${oa_kingdoms_checks}/main-menu-headless.ppm")
     oa_add_kingdoms_native_check(native-kingdoms-refuses-match ${oa_kingdoms_start_check} --status 2
       --stderr "${oa_kingdoms_checks}/refused-match.txt"
       --absent "${oa_kingdoms_checks}/refused-match.trace"
