@@ -17,13 +17,13 @@ services. A missing operation stops the program when used. `kingdoms-ui-gui-widg
 packed records, drawing order, lock lifetime and scroll boundaries with stand-in services, against
 cases recorded from the original program.
 
-147 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+143 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
 | --- | --- | --- | --- |
 | KingdomsGroupBox, AnimButton, BinkAnimButton, AnimProgressBar. | `anim_buttons.hpp` | `src/anim_buttons.cpp` | 28 |
-| AnimButton, AnimStatic. | `anim_controls.hpp` | `src/anim_controls.cpp` | 4 |
+| Animated controls, dialog backdrop, chat rows and desktop sizing. | `anim_controls.hpp` | `src/anim_controls.cpp` | 0 |
 | Window, SingleEdit, PageControl, SButton. | `button_edit.hpp` | `src/button_edit.cpp` | 14 |
 | Moving text, help popup, consoles, pane control. | `chat_popup.hpp` | `src/gui-runtime-04.cpp` | 0 |
 | CheckBox. | `check_box.hpp` | `src/check_box.cpp` | 5 |
@@ -73,6 +73,14 @@ over that toolkit's own records. This module passes no parameters into it
 `kingdoms-ui-gui` prints every registered name, checks each part's list, checks that no
 parameters are supplied, and checks that calling `not_implemented` ends the program and
 writes the name it was given. Each part's test checks that part's list.
+
+The animated controls use `KingdomsWindow` and caller-owned picture lists. Each state
+starts with one missing picture. Changing state restarts the sequence and clears its
+completion bits. Buttons move state 1 text one pixel right and down. Animated labels
+draw their children after the focus frame. The shared toolkit supplies the desktop,
+images, text and drawing. The host supplies `AnimHooks` for window operations,
+resource lookup and chat rows. The tests check those calls,
+state changes, chat column widths and which dialog paints the backdrop.
 
 ## Text ticker
 
