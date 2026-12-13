@@ -17,6 +17,7 @@ target_link_libraries(oa-kingdoms-sim-map
     oa-options
     oa::base::game_math
     oa::kingdoms::sim::movement
+  PUBLIC
     oa::kingdoms::sim::core_effect)
 target_compile_features(oa-kingdoms-sim-map PUBLIC cxx_std_20)
 
@@ -33,7 +34,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-sim-map-minimap-test tests/sim-map-03_test.cpp)
   target_link_libraries(oa-kingdoms-sim-map-minimap-test
-    PRIVATE oa-kingdoms-sim-map oa-test-support oa-options)
+    PRIVATE oa-kingdoms-sim-map oa::kingdoms::sim::core oa-test-support oa-options)
   add_test(NAME kingdoms-sim-map-minimap COMMAND oa-kingdoms-sim-map-minimap-test)
 
   add_executable(oa-kingdoms-sim-map-paths-test tests/sim-map-11_test.cpp)

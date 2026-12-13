@@ -6,6 +6,11 @@
 
 #include "oa/kingdoms/sim/map/minimap.hpp"
 
+#include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/map/paths.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -16,10 +21,11 @@
 namespace oa::kingdoms::sim::map {
 namespace {
 
+namespace math = oa::base::game_math;
 using visibility::Shroud;
 using visibility::ShroudCorner;
 
-/// Cells of one world step, and the divisor that turns a view into a cell.
+/// Pixels per sight cell.
 constexpr int32_t cell_pixels = 32;
 
 /// Added to the view's vertical position before the window is measured.
@@ -51,6 +57,9 @@ constexpr int32_t border_last = 5;
 
 /// Seat records prepared for a new match.
 constexpr int32_t seat_count = 11;
+
+/// Bytes of one match record, the size asked of the zeroed tail.
+constexpr uint32_t match_record_bytes = 0x19f98;
 
 /// Sight classes written into the tile table.
 constexpr uint8_t mark_unseen = 0xf0;
@@ -124,6 +133,7 @@ constexpr int32_t state_blend_done = 1;
 
 static_assert(OA_KINGDOMS_PLAYER_RECORD_COUNT == seat_count);
 static_assert(minimap_picture_bytes == 0x8000);
+static_assert(sizeof(KingdomsGame) == match_record_bytes);
 
 [[noreturn]] void not_implemented(const char* name) noexcept {
     std::fprintf(stderr, "not implemented: %s\n", name);
@@ -387,8 +397,16 @@ void copy_edges(uint8_t* picture, const Window& window) {
     return ((red | tint_high) << 8 | green) << 8 | blue;
 }
 
-[[nodiscard]] double axis_wave(float lead, double time, double place) noexcept {
-    return std::sin(static_cast<double>(lead) * time + place);
+/// Samples one spatial wave at the current time and position.
+[[nodiscard]] math::Extended axis_wave(float lead, double time, double place) noexcept {
+    return math::sine(static_cast<double>(lead) * time + place);
+}
+
+/// Modulates the rounded spatial product with the full precision time sine.
+[[nodiscard]] double modulate_wave(math::Extended spatial, double time_angle) noexcept {
+    return math::to_double(
+        math::multiply(spatial, math::sine(time_angle), math::Precision::bits_53)
+    );
 }
 
 [[nodiscard]] double place_of(int32_t view, float corner, float scale) noexcept {
@@ -546,10 +564,11 @@ void map_pack_wave_rgb(
 ) noexcept {
     const double vertical = place_of(view_y, corner.y, wave.rise);
     const double horizontal = place_of(view_x, corner.x, wave.down);
-    const double first = axis_wave(wave.across, time, vertical);
-    const double second = axis_wave(wave.lift, time, horizontal);
-    const double third = std::sin(static_cast<double>(wave.half) * time);
-    const double scaled = (third * second * first + wave_one) * wave_half;
+    const auto first = axis_wave(wave.across, time, vertical);
+    const auto second = axis_wave(wave.lift, time, horizontal);
+    const auto spatial = math::multiply(first, second, math::Precision::bits_53);
+    const double sample = modulate_wave(spatial, static_cast<double>(wave.half) * time);
+    const double scaled = (sample + wave_one) * wave_half;
     const int32_t red = static_cast<int32_t>(std::trunc(scaled * static_cast<double>(wave.red)));
     const int32_t green =
         static_cast<int32_t>(std::trunc(scaled * static_cast<double>(wave.green))) & byte_mask;
@@ -565,11 +584,12 @@ void map_add_wave_offset_x(
 ) noexcept {
     const double vertical = place_of(view_y, corner.y, wave.rise);
     const double horizontal = place_of(view_x, corner.x, wave.down);
-    const double first = axis_wave(wave.across, time, vertical);
-    const double second = axis_wave(wave.lift, time, horizontal);
-    const double third = std::sin((time + wave_shift()) * static_cast<double>(wave.half));
-    const double moved =
-        static_cast<double>(corner.x) + third * second * first * static_cast<double>(wave.spread);
+    const auto first = axis_wave(wave.across, time, vertical);
+    const auto second = axis_wave(wave.lift, time, horizontal);
+    const auto spatial = math::multiply(first, second, math::Precision::bits_53);
+    const double sample =
+        modulate_wave(spatial, (time + wave_shift()) * static_cast<double>(wave.half));
+    const double moved = static_cast<double>(corner.x) + sample * static_cast<double>(wave.spread);
     corner.x = static_cast<float>(moved);
 }
 
@@ -578,11 +598,12 @@ void map_add_wave_offset_y(
 ) noexcept {
     const double horizontal = place_of(view_x, corner.x, wave.down);
     const double vertical = place_of(view_y, corner.y, wave.rise);
-    const double first = axis_wave(wave.lift, time, horizontal);
-    const double second = axis_wave(wave.across, time, vertical);
-    const double third = std::sin((time + wave_shift()) * static_cast<double>(wave.half));
-    const double moved =
-        static_cast<double>(corner.y) + third * second * first * static_cast<double>(wave.spread);
+    const auto first = axis_wave(wave.lift, time, horizontal);
+    const auto second = axis_wave(wave.across, time, vertical);
+    const auto spatial = math::multiply(first, second, math::Precision::bits_53);
+    const double sample =
+        modulate_wave(spatial, (time + wave_shift()) * static_cast<double>(wave.half));
+    const double moved = static_cast<double>(corner.y) + sample * static_cast<double>(wave.spread);
     corner.y = static_cast<float>(moved);
 }
 
@@ -591,9 +612,11 @@ void map_shift_point_by_half_map(
 ) {
     const int32_t half_x = toward_zero_div(whole_bits(game.map_x), half_divisor);
     const int32_t half_y = toward_zero_div(whole_bits(game.map_y), half_divisor);
-    need(hooks.place_view, "place_view")(
-        hooks.context, game, x - half_x, y - half_y, aim_at_target
-    );
+    const int32_t shifted_x =
+        static_cast<int32_t>(static_cast<uint32_t>(x) - static_cast<uint32_t>(half_x));
+    const int32_t shifted_y =
+        static_cast<int32_t>(static_cast<uint32_t>(y) - static_cast<uint32_t>(half_y));
+    need(hooks.place_view, "place_view")(hooks.context, game, shifted_x, shifted_y, aim_at_target);
 }
 
 void map_shift_saved_point_by_half_map(KingdomsGame& game, const ViewShiftHooks& hooks) {
@@ -603,24 +626,42 @@ void map_shift_saved_point_by_half_map(KingdomsGame& game, const ViewShiftHooks&
     need(hooks.project, "project")(hooks.context, effect, game, x, y);
     const int32_t half_x = toward_zero_div(whole_bits(game.map_x), half_divisor);
     const int32_t half_y = toward_zero_div(whole_bits(game.map_y), half_divisor);
-    need(hooks.place_view, "place_view")(hooks.context, game, x - half_x, y - half_y, 0);
+    const int32_t shifted_x =
+        static_cast<int32_t>(static_cast<uint32_t>(x) - static_cast<uint32_t>(half_x));
+    const int32_t shifted_y =
+        static_cast<int32_t>(static_cast<uint32_t>(y) - static_cast<uint32_t>(half_y));
+    need(hooks.place_view, "place_view")(hooks.context, game, shifted_x, shifted_y, 0);
     need(hooks.clear_focus, "clear_focus")(hooks.context, game);
 }
 
-KingdomsGame* sim_alloc_game_object(const MatchAllocHooks& hooks) {
-    KingdomsGame* game = need(hooks.allocate, "allocate")(hooks.context);
-    if (game == nullptr) {
-        return nullptr;
-    }
+KingdomsGame* sim_alloc_game_object(
+    TailStore& store,
+    const TailClockHooks& clock,
+    core::phases::CycleSnapshots& snapshots,
+    const MatchAllocHooks& hooks
+) {
+    auto* game =
+        reinterpret_cast<KingdomsGame*>(util_alloc_zeroed_tail(store, match_record_bytes, clock));
     need(hooks.build_labels, "build_labels")(hooks.context, game->build_date, game->build_time);
     for (int32_t seat = 0; seat < seat_count; ++seat) {
         need(hooks.prepare_seat, "prepare_seat")(hooks.context, game->players[seat]);
     }
-    need(hooks.touch_base_dir, "touch_base_dir")(hooks.context, game->base_dir);
-    need(hooks.reset_phase_timer, "reset_phase_timer")(hooks.context, game->phase_timer);
-    game->unit_grid = 0;
+    // The zeroed tail supplies the unset byte and three zero words in each
+    // of the three groups after the selected weapon and one after the animation list.
+    // The directory reference passes through unchanged and is discarded.
+    static_cast<void>(keep_passed_value(offsetof(KingdomsGame, base_dir)));
+    const KingdomsPhaseTimer timer = game->phase_timer;
+    auto phases = std::bit_cast<core::phases::PhaseClock>(timer);
+    need(hooks.reset_phase_timer, "sim_reset_phase_timer")(phases, snapshots);
+    game->phase_timer = std::bit_cast<KingdomsPhaseTimer>(phases);
+    game->height_columns = 0;
+    game->height_rows = 0;
+    game->height_bytes = 0;
     game->unit_grid_x = 0;
     game->unit_grid_y = 0;
+    game->unit_grid = 0;
+    // The tail also clears one reserved word after height_rows and three
+    // after unit_grid_y.
     return game;
 }
 
@@ -637,9 +678,6 @@ void map_draw_minimap(
     }
     const uint32_t seat_bit = 1u << (game.periodic_seat & 31);
     const KingdomsPlayer& seat = game.players[game.periodic_seat];
-    if (settings.los_on != 0 && los == nullptr) {
-        not_implemented("seat bytes");
-    }
 
     void* token = need(device.enter, "enter")(device.context);
     void* dev = need(device.open, "open")(device.context, token);
@@ -658,8 +696,8 @@ void map_draw_minimap(
     );
 
     const float scale = float_bits(texel_scale_bits);
-    const float map_x = static_cast<float>(whole_bits(game.map_x));
-    const float map_y = static_cast<float>(whole_bits(game.map_y));
+    const double map_x = whole_bits(game.map_x);
+    const double map_y = whole_bits(game.map_y);
     ShroudCorner from{};
     from.w = 1.f;
     from.color = 0xffffffffu;
@@ -667,13 +705,13 @@ void map_draw_minimap(
     from.s = static_cast<float>(window.pixel_x) * scale;
     from.t = static_cast<float>(window.pixel_y) * scale;
     ShroudCorner to{};
-    to.x = map_x;
-    to.y = map_y;
+    to.x = static_cast<float>(map_x);
+    to.y = static_cast<float>(map_y);
     to.w = 1.f;
     to.color = 0xffffffffu;
     to.gap = 0;
-    to.s = map_x * scale + from.s;
-    to.t = map_y * scale + from.t;
+    to.s = static_cast<float>(map_x * scale + from.s);
+    to.t = static_cast<float>(map_y * scale + from.t);
     paint_quads(picture, game, from, to, device, dev);
     close_states(device, dev);
 }

@@ -7,6 +7,7 @@
 
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/sim/visibility/shroud.hpp"
 
 #include <cstddef>
@@ -62,7 +63,7 @@ map_blend_sight_nibbles(uint32_t first, uint32_t second, uint32_t third, uint32_
 /// position and the vertical texture coordinate move by `down`. Depth, the
 /// homogeneous weight, the colour and the unused dword stay with `from`.
 ///
-/// @param dest corner that is written
+/// @param[out] dest corner that is written
 /// @param from corner at weight 0
 /// @param to corner at weight 1
 /// @param across horizontal weight, 0 at `from` and 1 at `to`
@@ -79,12 +80,20 @@ oa::kingdoms::sim::visibility::ShroudCorner& util_lerp_quad_corner(
 /// Paints one minimap corner with the wave colour.
 ///
 /// Three sines are taken from the shroud coefficients, the corner, the view
-/// and the time. Their product is lifted into 0..1 and multiplied by the
-/// shroud's red, green and blue. Each channel is chopped toward zero and
-/// packed as 0xFFRRGGBB.
+/// and the time. Each angle is rounded to a 53-bit significand before the
+/// game sine, and the sine keeps a 64-bit significand. The first sine is
+/// multiplied by the second, and that product by the third; each product is
+/// rounded to a 53-bit significand. The result is lifted into 0..1 and
+/// multiplied by the shroud's red, green and blue. Each channel is chopped
+/// toward zero and packed as 0xFFRRGGBB.
+///
+/// With the standard coefficients, the time angle grows by half a radian
+/// per second and reaches 2^31 radians at a phase time of 2^32 seconds. The other two
+/// angles also include the scaled position. At magnitudes of 2^31 radians
+/// and above the game sine returns zero.
 ///
 /// @param wave coefficients and the three colour bytes
-/// @param corner position in, colour out
+/// @param[in,out] corner position in, colour out
 /// @param view_x view origin, world units
 /// @param view_y view origin, world units
 /// @param time seconds
@@ -98,12 +107,19 @@ void map_pack_wave_rgb(
 
 /// Adds the horizontal wave to one corner.
 ///
-/// The same three sines as the wave colour, with the time advanced before the
-/// third sine, are multiplied by the shroud's spread and added to the
-/// corner's horizontal position.
+/// Advances time by 1.2 seconds for the third sine only. The first two
+/// sines are multiplied together, then by the third. Each product is
+/// rounded to a 53-bit significand. The result
+/// is multiplied by the shroud's spread and added to the corner's horizontal
+/// position.
+///
+/// With the standard coefficients, the time angle grows by half a radian
+/// per second and reaches 2^31 radians at a phase time of 2^32 seconds. The other two
+/// angles also include the scaled position. At magnitudes of 2^31 radians
+/// and above the game sine returns zero.
 ///
 /// @param wave coefficients, including the spread
-/// @param corner horizontal position
+/// @param[in,out] corner horizontal position
 /// @param view_x view origin, world units
 /// @param view_y view origin, world units
 /// @param time seconds
@@ -117,11 +133,19 @@ void map_add_wave_offset_x(
 
 /// Adds the vertical wave to one corner.
 ///
-/// The horizontal wave with the first two sines swapped. The product is added
-/// to the corner's vertical position.
+/// Samples the horizontal place with lift, then the vertical place with
+/// across, then the time sine with a 1.2 second advance. The
+/// first sine is multiplied by the second, and that product by the third;
+/// each product is rounded to a 53-bit significand. The product times the spread
+/// is added to the corner's vertical position.
+///
+/// With the standard coefficients, the time angle grows by half a radian
+/// per second and reaches 2^31 radians at a phase time of 2^32 seconds. The other two
+/// angles also include the scaled position. At magnitudes of 2^31 radians
+/// and above the game sine returns zero.
 ///
 /// @param wave coefficients, including the spread
-/// @param corner vertical position
+/// @param[in,out] corner vertical position
 /// @param view_x view origin, world units
 /// @param view_y view origin, world units
 /// @param time seconds
@@ -173,10 +197,11 @@ struct ViewShiftHooks {
 
 /// Moves a world point by half the map, toward zero, and stores it.
 ///
-/// Half of each map origin is subtracted. The origins are the whole numbers
-/// stored in map_x and map_y. The shifted point is handed to place_view.
+/// Half of each map origin is subtracted, wrapping at 32 bits. The origins are
+/// the whole numbers stored in map_x and map_y. The shifted point is handed
+/// to place_view.
 ///
-/// @param game map origins, and the view the hook stores
+/// @param[in,out] game map origins, and the view the hook stores
 /// @param x horizontal world position
 /// @param y vertical world position
 /// @param aim_at_target nonzero aims the target; zero aims the view
@@ -188,19 +213,19 @@ void map_shift_point_by_half_map(
 /// Projects the match pointer, shifts it by half the map, and clears the focus.
 ///
 /// The effect object is taken first. The projection writes the world point.
-/// That point, minus half of each map origin, is stored as the view. The held
-/// view and both focus slots are then cleared.
+/// That point, minus half of each map origin, is stored as the view. The
+/// subtraction wraps at 32 bits. The held view and both focus slots are then
+/// cleared.
 ///
-/// @param game pointer, map origins, view and focus
+/// @param[in,out] game pointer, map origins, view and focus
 /// @param hooks effect, project, place_view and clear_focus, in that order
 void map_shift_saved_point_by_half_map(KingdomsGame& game, const ViewShiftHooks& hooks);
 
 /// Calls that build a match record. An unset call ends the program and names
 /// itself.
 ///
-/// `allocate` returns a zeroed match record, or null when the record cannot
-/// be made. The record is the match size. A time-derived gap in front of that
-/// record stays with the allocator and is not part of the match.
+/// The record itself comes from the zeroed tail in the caller's store. The
+/// pad in front of it is taken from the clock and is not part of the match.
 ///
 /// `build_labels` stores the two texts shown for the build: the date
 /// "Feb 17 2000" and the time "17:45:38", each as a reference.
@@ -211,18 +236,12 @@ void map_shift_saved_point_by_half_map(KingdomsGame& game, const ViewShiftHooks&
 /// allocates the seat's info block. The info block's owner fills the mark,
 /// the version word and the six label characters.
 ///
-/// `touch_base_dir` receives the match's base directory and writes nothing.
-///
 /// `reset_phase_timer` stores 1 and 0 in the two words before the phase
 /// samples, clears the sampling flag and every held slot, stores 1 and -1 in
 /// the two words after the phase marks, and clears the twelve timing words
-/// the phase timer's owner keeps beside the match. The words in those gaps
-/// are not named fields, so this hook writes them.
+/// the phase timer's owner keeps beside the match.
 struct MatchAllocHooks {
     void* context{};
-
-    /// Zeroed match record, or null.
-    KingdomsGame* (*allocate)(void* context){};
 
     /// Build date and build time references.
     void (*build_labels)(void* context, oa_ref32& date, oa_ref32& time){};
@@ -230,26 +249,40 @@ struct MatchAllocHooks {
     /// One seat, already inside the match record.
     void (*prepare_seat)(void* context, KingdomsPlayer& seat){};
 
-    /// The match's base directory. The call writes nothing.
-    void (*touch_base_dir)(void* context, char* base_dir){};
-
-    /// Phase timer brought back to the state a new match starts from.
-    void (*reset_phase_timer)(void* context, KingdomsPhaseTimer& timer){};
+    /// The match owner supplies the cycle totals. The reset returns its clock.
+    /// Binding it here keeps the map library independent of its caller.
+    decltype(&core::phases::sim_reset_phase_timer) reset_phase_timer{
+        core::phases::sim_reset_phase_timer
+    };
 };
+
+struct TailStore;
+struct TailClockHooks;
 
 /// Builds the match record for a new game.
 ///
-/// A null record from allocate returns null and writes nothing. Otherwise the
-/// build texts are stored, each of the eleven seats is prepared, the base
-/// directory is touched, the phase timer is reset, and the unit grid reference
-/// and both of its sizes are cleared.
+/// The return value represents the single current match pointer, which is
+/// null if no record was allocated. A full tail store ends the game.
+/// The match keeps the build labels and prepares eleven seats in order.
+/// The base directory stays empty and the phase clock and cycle totals reset.
 ///
-/// @param hooks allocate, the build texts, the seats, the directory and the timer
-/// @return the match record, or null when it could not be made
-/// @quirk The bytes at the start of the gaps after the selected weapon and
-///        after the animation list are left as the zeroed record has them.
-///        The creation step stores an unset byte there.
-[[nodiscard]] KingdomsGame* sim_alloc_game_object(const MatchAllocHooks& hooks);
+/// The block after the selected weapon holds three groups, and the block
+/// after the animation list holds one. Each has an unset byte and three
+/// zero words of 32 bits. After the phase reset, ten more words are zero:
+/// the height reference, columns, rows and one following word, then the unit
+/// grid reference, columns, rows and three following words.
+///
+/// @param[in,out] store storage for the match and clock padding
+/// @param clock supplies seconds for the padding
+/// @param[out] snapshots cycle totals kept beside the match
+/// @param hooks build labels, seat preparation and phase reset
+/// @return the new match pointer
+[[nodiscard]] KingdomsGame* sim_alloc_game_object(
+    TailStore& store,
+    const TailClockHooks& clock,
+    core::phases::CycleSnapshots& snapshots,
+    const MatchAllocHooks& hooks
+);
 
 /// Device calls for the minimap. An unset call ends the program and names itself.
 ///
@@ -261,13 +294,13 @@ struct MatchAllocHooks {
 struct MinimapDevice {
     void* context{};
 
-    /// Opens the device lock. The whole result is the token.
+    /// Gets the device lock object. The whole result is the token.
     void* (*enter)(void* context){};
 
-    /// Device for the token. The whole result is the device.
+    /// Acquires the token lock and returns its device.
     void* (*open)(void* context, void* token){};
 
-    /// Closes the lock opened by the preceding enter.
+    /// Releases the lock on the token.
     void (*leave)(void* context, void* token){};
 
     /// One value that brackets the textured draw.
@@ -300,14 +333,14 @@ struct MinimapDevice {
 /// are repeated, and a six-by-six grid of quads is drawn with the shroud
 /// texture. A set third flag paints each corner with the wave colour; otherwise
 /// the shroud's three colour bytes are packed. A set second flag adds the wave
-/// offset on the borders of that grid. The first flag selects the opening
-/// blend state: 2 when the flag is clear, 1 when it is set.
+/// offset along each axis except at the outer edges of that axis. The first
+/// flag selects opening blend state 2 when clear and 1 when set.
 ///
 /// The sight words are pitched by half the tile count. The seat bytes are
 /// pitched by the seat. Both are passed beside the match because those fields
 /// are references, not addresses.
 ///
-/// @param picture texels and the shroud tail
+/// @param[in,out] picture texels and the shroud tail
 /// @param game view, map origins, tile counts and the periodic seat
 /// @param settings los_on selects explored cells
 /// @param grid sight words
