@@ -12,14 +12,8 @@
 namespace {
 
 constexpr std::string_view k_expected[] = {
-    "GridBox::create",           "DockBar::write_to_stream",      "GridBox::construct",
-    "gui_replace_frame_id",      "gui_replace_page_child_id",     "gui_append_grid_node",
-    "gui_append_named_frames",   "gui_release_named_frame",       "GridBox::load_from_stream",
-    "GridBox::write_to_stream",  "PageControl::construct",        "PageControl::destroy",
-    "gui_contains_object",       "gui_append_page_pair",          "gui_remove_page",
-    "PageControl::cycle_focus",  "PageControl::load_from_stream", "PageControl::write_to_stream",
-    "IWindow::load_from_stream", "IWnd::load_from_stream",        "IWnd::write_to_stream",
-    "gui_init_blank_mainframe",
+    "GridBox::create",
+    "GridBox::construct",
 };
 
 } // namespace

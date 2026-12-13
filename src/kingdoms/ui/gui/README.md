@@ -18,7 +18,18 @@ packed records, drawing order, lock lifetime and scroll boundaries with stand-in
 cases recorded from the original program. The house overlay asks whether its dialog is shown through
 the toolkit's shared test, over the records `WidgetDrawHooks::records` resolves.
 
-124 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+`grid_page.hpp` and `src/gui-runtime-23.cpp` hold the grid box, dock bar, page control and frame
+routines: their saves and loads over text streams, the cell and page lists, and their pointer, key
+and focus handlers. The lists are the records' own vectors in the screen owner's store
+(`GridPageHooks::records`); a full vector moves to a larger block from the owner, and a block the
+owner refuses ends the program naming the list. The dock bar's right and middle buttons, the class
+tests, a page control's tab events and a frame's focus scan, minimise, drag and Enter key call the
+toolkit's shared bodies through `ToolkitAccess`. The dock bar's pointer move and the grid box's
+construction and cell fill wait on the toolkit's desktop and routing bodies, and the page control's
+draw on its widget draws. `kingdoms-ui-gui-grid-page` checks every routine against cases recorded
+from the original program.
+
+104 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -33,7 +44,7 @@ Each source registers its names. Routines that are not named yet are absent from
 | Button, RadioButton. | `desktop_buttons.hpp` | `src/desktop_buttons.cpp` | 6 |
 | Named helpers. | `dialog.hpp` | `src/dialog.cpp` | 3 |
 | Gadget, Panel. | `gadget_panel.hpp` | `src/gadget_panel.cpp` | 0 |
-| GridBox, DockBar, PageControl, IWindow. | `grid_page.hpp` | `src/grid_page.cpp` | 22 |
+| GridBox, DockBar, PageControl, IWindow. | `grid_page.hpp` | `src/grid_page.cpp` | 2 |
 | Kingdoms_UI. | `gui_host.hpp` | `src/gui_host.cpp` | 2 |
 | Desktop, picture and text forwards. | `gui_services.hpp` | `src/gui_services.cpp` | 0 |
 | Button state, floating dock outlines, grid items and tabs. | `item_page_state.hpp` | `src/item_page_state.cpp` | 0 |

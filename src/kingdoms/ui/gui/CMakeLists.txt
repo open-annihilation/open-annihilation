@@ -13,6 +13,7 @@ add_library(oa-kingdoms-ui-gui
   src/dialog.cpp
   src/gadget_panel.cpp
   src/grid_page.cpp
+  src/gui-runtime-23.cpp
   src/gui-runtime-02.cpp
   src/gui-runtime-01.cpp
   src/gui-runtime-04.cpp
@@ -121,6 +122,11 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-ui-gui-widgets-test
     PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
   add_test(NAME kingdoms-ui-gui-widgets COMMAND oa-kingdoms-ui-gui-widgets-test)
+
+  add_executable(oa-kingdoms-ui-gui-grid-page-test tests/gui-runtime-23_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-gui-grid-page-test
+    PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options oa-boneyards-toolkit)
+  add_test(NAME kingdoms-ui-gui-grid-page COMMAND oa-kingdoms-ui-gui-grid-page-test)
 
   add_executable(oa-kingdoms-ui-gui-check-box-test tests/gui-runtime-18_test.cpp)
   target_link_libraries(oa-kingdoms-ui-gui-check-box-test

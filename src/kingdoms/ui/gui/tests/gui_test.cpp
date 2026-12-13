@@ -120,7 +120,7 @@ int main() {
     total += oa::kingdoms::ui::gui::not_implemented_window().size();
     total += oa::kingdoms::ui::gui::not_implemented_window_record().size();
     std::printf("not implemented %zu\n", total);
-    OA_CHECK(total == 124);
+    OA_CHECK(total == 104);
     std::vector<std::string> names;
     names.reserve(total);
     for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_anim_buttons()) {
