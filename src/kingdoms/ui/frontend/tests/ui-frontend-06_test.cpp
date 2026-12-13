@@ -7158,7 +7158,9 @@ void check_recorded_password_share() {
             uint32_t end = 0;
             uint32_t hash = 0;
             const char* typed = nullptr;
-        } walk{calls.data(), 0, static_cast<uint32_t>(calls.size()), 0, nullptr};
+            // The text sits in the routine's own frame: keep its characters.
+            std::string typed_copy{};
+        } walk{calls.data(), 0, static_cast<uint32_t>(calls.size()), 0, nullptr, {}};
 
         uint32_t copy_size = 0;
         uint32_t box_size = 0;
@@ -7209,6 +7211,8 @@ void check_recorded_password_share() {
             auto* walk = static_cast<Walk*>(context);
             walk->typed = text;
             OA_CHECK(text != nullptr);
+            if (text != nullptr)
+                walk->typed_copy = text;
             return walk->hash;
         };
         hooks.find_dialog = [](void*, const char*, const char*) -> KingdomsWindow* {
@@ -7238,7 +7242,7 @@ void check_recorded_password_share() {
         }
         OA_CHECK(walk.typed != nullptr);
         if (walk.typed != nullptr)
-            OA_CHECK(std::strcmp(walk.typed, item.edit_length == 0 ? "" : "abc") == 0);
+            OA_CHECK(walk.typed_copy == (item.edit_length == 0 ? "" : "abc"));
     }
 }
 

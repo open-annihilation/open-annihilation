@@ -725,9 +725,9 @@ void copy_picture_anchor_mirrored(
     const SeatPicture& picture = picture_at(seat, seats);
     const int32_t shifted =
         static_cast<int32_t>(static_cast<uint32_t>(game.map_pixels_x) << k_map_shift);
-    out.x = shifted - picture.anchor.x;
+    out.x = sub_wrap(shifted, picture.anchor.x);
     out.y = 0;
-    out.z = shifted - picture.anchor.z;
+    out.z = sub_wrap(shifted, picture.anchor.z);
 }
 
 int32_t build_type_weight(

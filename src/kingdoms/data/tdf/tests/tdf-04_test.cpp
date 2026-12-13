@@ -1716,6 +1716,14 @@ void check_overlong_save_paths_end_the_program() {
 
 } // namespace
 
+// The release below hands blocks to std::free, so blocks come from std::malloc:
+// allocation and release go through the same owner.
+void* operator new(std::size_t size) {
+    if (void* pointer = std::malloc(size == 0 ? 1 : size))
+        return pointer;
+    throw std::bad_alloc();
+}
+
 void operator delete(void* pointer) noexcept {
     if (pointer != nullptr && g_freed_count < kLogCap) {
         g_freed[g_freed_count] = pointer;

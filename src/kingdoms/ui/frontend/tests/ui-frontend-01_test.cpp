@@ -1980,13 +1980,15 @@ ListedGame example() {
 }
 
 /// One call the game list made: which service, the control's name and
-/// class or the caption's text and style.
+/// class or the caption's text and style. `copied` keeps a caption's
+/// characters, since the text may sit in the routine's own frame.
 struct Event {
     std::string service{};
     std::string name{};
     const char* kind{};
     const char* text{};
     int32_t style{};
+    std::string copied{};
 };
 
 /// The game's English text for a listed game of another version.
@@ -2164,7 +2166,7 @@ struct Browser {
             auto& b = get(c);
             OA_CHECK(&target == &b.control);
             b.calls += b.label + "=" + text + " ";
-            b.trace.push_back({"caption", b.label, nullptr, text, style});
+            b.trace.push_back({"caption", b.label, nullptr, text, style, text});
         };
         hooks.lookup = [](void* c, const char* key) {
             get(c).trace.push_back({"lookup", key, nullptr, key});
@@ -3707,7 +3709,7 @@ void check_describe_replay() {
                 } else {
                     OA_CHECK(text.buffer == -2 && stack < stack_texts[i].size());
                     if (stack < stack_texts[i].size())
-                        OA_CHECK(string_view(seen.text) == stack_texts[i][stack]);
+                        OA_CHECK(seen.copied == stack_texts[i][stack]);
                     ++stack;
                 }
                 break;

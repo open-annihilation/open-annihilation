@@ -619,30 +619,30 @@ struct KgAccess {
     void set_minimized(KingdomsIWnd* self, uint8_t value) const { self->window.filled = value; }
 
     // The open rectangle is the first four stored words, the icon the last four.
-    ops::FrameRect restore_rect(KingdomsIWnd* self) const {
-        const int32_t* s = self->window.stored;
+    // The record is packed, so the words are copied rather than pointed at.
+    static ops::FrameRect stored_rect(const KingdomsIWnd* self, std::size_t first) {
+        const auto* bytes = reinterpret_cast<const unsigned char*>(self->window.stored);
+        int32_t s[4]{};
+        std::memcpy(s, bytes + first * sizeof(int32_t), sizeof s);
         return {s[0], s[1], s[2], s[3]};
     }
 
-    void set_restore_rect(KingdomsIWnd* self, ops::FrameRect rect) const {
-        int32_t* s = self->window.stored;
-        s[0] = rect.x;
-        s[1] = rect.y;
-        s[2] = rect.width;
-        s[3] = rect.height;
+    static void set_stored_rect(KingdomsIWnd* self, std::size_t first, ops::FrameRect rect) {
+        auto* bytes = reinterpret_cast<unsigned char*>(self->window.stored);
+        const int32_t s[4]{rect.x, rect.y, rect.width, rect.height};
+        std::memcpy(bytes + first * sizeof(int32_t), s, sizeof s);
     }
 
-    ops::FrameRect icon_rect(KingdomsIWnd* self) const {
-        const int32_t* s = self->window.stored;
-        return {s[4], s[5], s[6], s[7]};
+    ops::FrameRect restore_rect(KingdomsIWnd* self) const { return stored_rect(self, 0); }
+
+    void set_restore_rect(KingdomsIWnd* self, ops::FrameRect rect) const {
+        set_stored_rect(self, 0, rect);
     }
+
+    ops::FrameRect icon_rect(KingdomsIWnd* self) const { return stored_rect(self, 4); }
 
     void set_icon_rect(KingdomsIWnd* self, ops::FrameRect rect) const {
-        int32_t* s = self->window.stored;
-        s[4] = rect.x;
-        s[5] = rect.y;
-        s[6] = rect.width;
-        s[7] = rect.height;
+        set_stored_rect(self, 4, rect);
     }
 
     void release_capture() const { log_event(Ev::release_capture); }
@@ -712,12 +712,15 @@ struct KgAccess {
     KingdomsWindow* as_window(KingdomsPageControl* control) const { return &control->window; }
 };
 
-KingdomsWindow g_button;
+// The button is a whole frame record, as the operations that receive it read
+// one; the checks look at its window part.
+KingdomsIWnd g_button_frame;
+KingdomsWindow& g_button = win(g_button_frame);
 
 KingdomsIWnd* KgAccess::create_button() const {
-    g_button = KingdomsWindow{};
+    g_button_frame = KingdomsIWnd{};
     enrol(g_button, 0x777);
-    return reinterpret_cast<KingdomsIWnd*>(&g_button);
+    return &g_button_frame;
 }
 
 // Frame notify sources are frames of the record type the operation takes.

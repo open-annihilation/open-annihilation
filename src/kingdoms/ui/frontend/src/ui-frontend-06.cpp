@@ -209,9 +209,11 @@ void release_line(KingdomsStringObject& line, const messages::OptionStore& store
 }
 
 // Destroys each entry, then releases the vector's block; a vector that was
-// never given a block releases 0, which the store ignores.
+// never given a block releases 0, which the store ignores. Returns the emptied
+// vector: the list is taken and stored back by value because it sits at an
+// unaligned place inside packed screen records.
 template <typename List, typename Hooks>
-void release_pointer_list(List& list, const Hooks& hooks) {
+[[nodiscard]] List release_pointer_list(List list, const Hooks& hooks) {
     const uint32_t count = (list.end - list.begin) / sizeof(oa_ref32);
     if (count != 0) {
         const uint8_t* slots = bytes_of(hooks.store, list.begin);
@@ -226,6 +228,7 @@ void release_pointer_list(List& list, const Hooks& hooks) {
     list.begin = 0;
     list.end = 0;
     list.capacity = 0;
+    return list;
 }
 
 void show_notice(
@@ -886,8 +889,8 @@ void battle_menu_destroy(
         release(hooks.store, screen.block);
     }
     need(hooks.release_menu, "release menu")(hooks.context);
-    release_pointer_list(screen.pictures, hooks);
-    release_pointer_list(screen.sounds, hooks);
+    screen.pictures = release_pointer_list(screen.pictures, hooks);
+    screen.sounds = release_pointer_list(screen.sounds, hooks);
     release_line(screen.subtitle, hooks.store);
     release_line(screen.title, hooks.store);
     need(hooks.release_panel, "release panel")(hooks.context, &screen);
@@ -898,8 +901,8 @@ void choose_map_menu_destroy(profiles::MapChooser& menu, const ScreenHooks& hook
     menu.selected = 0;
     release(hooks.store, menu.original);
     menu.original = 0;
-    release_pointer_list(menu.names, hooks);
-    release_pointer_list(menu.files, hooks);
+    menu.names = release_pointer_list(menu.names, hooks);
+    menu.files = release_pointer_list(menu.files, hooks);
     need(hooks.close_dialog, "close dialog")(hooks.context, menu.dialog);
 }
 

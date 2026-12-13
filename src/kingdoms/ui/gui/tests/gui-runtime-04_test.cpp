@@ -1785,8 +1785,11 @@ void test_zero_and_unordered_timers() {
     s.lines[1] = {{}, 2, 3, 0, 0, 0, 0, 0};
     s.lines[2] = {{}, 3, std::numeric_limits<float>::quiet_NaN(), 0, 7, 4, 1, 1};
     draw_moving_lines(s.display, 0, services(s));
-    OA_CHECK(std::bit_cast<uint32_t>(s.lines[0].remaining) == 0);
-    OA_CHECK(std::bit_cast<uint32_t>(s.lines[0].delay) == 0);
+    // The line record is packed: copy each field before taking its bits.
+    const float remaining = s.lines[0].remaining;
+    const float delay = s.lines[0].delay;
+    OA_CHECK(std::bit_cast<uint32_t>(remaining) == 0);
+    OA_CHECK(std::bit_cast<uint32_t>(delay) == 0);
     OA_CHECK(std::isnan(s.lines[2].remaining));
     const std::vector<Event> calls{
         {"lock"},

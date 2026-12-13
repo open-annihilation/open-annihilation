@@ -82,7 +82,10 @@ KingdomsCheckBox*
 check_box_load_from_stream(KingdomsCheckBox& box, std::istream& input, const CheckBoxHooks& hooks) {
     int32_t discarded{};
     input >> discarded;
-    input >> box.caption_inset;
+    // The record is packed: read into a local, then store the field.
+    auto caption_inset = box.caption_inset;
+    input >> caption_inset;
+    box.caption_inset = caption_inset;
     static_cast<void>(discarded);
     require_call(hooks.load_gadget, "load gadget")(hooks.context, box, input);
     return &box;

@@ -166,8 +166,10 @@ void unlink_callback(OrderQueueEnv& env, KingdomsOrder& order) noexcept {
         return;
     }
     const uint32_t self = order_slot(env, &order);
-    uint32_t* link = &unit->callback_list;
-    uint32_t cursor = *link;
+    // The link to rewrite is the unit's list head or the previous order's
+    // next field; both records are packed, so each is written as a field.
+    KingdomsOrder* previous = nullptr;
+    uint32_t cursor = unit->callback_list;
     while (cursor != self) {
         if (cursor == 0) {
             order.target = 0;
@@ -178,10 +180,13 @@ void unlink_callback(OrderQueueEnv& env, KingdomsOrder& order) noexcept {
         if (node == nullptr) {
             not_implemented("order link");
         }
-        link = &node->link_next;
+        previous = node;
         cursor = node->link_next;
     }
-    *link = order.link_next;
+    if (previous != nullptr)
+        previous->link_next = order.link_next;
+    else
+        unit->callback_list = order.link_next;
     order.target = 0;
     order.link_next = 0;
 }
@@ -212,11 +217,30 @@ player_of(const OrderQueueEnv& env, const KingdomsUnit& unit) noexcept {
     return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && (unit.flags & unit_held) != 0;
 }
 
-[[nodiscard]] uint32_t& selected_head(KingdomsUnit& unit, uint32_t marks) noexcept {
+// A link of an order list: the bytes of the unit's list head or of an order's
+// `next` field. Both records are packed and either field may sit at an
+// unaligned address, so a link is read and written by copying its four bytes.
+using ListLink = unsigned char*;
+
+[[nodiscard]] ListLink link_to(uint32_t* field) noexcept {
+    return reinterpret_cast<ListLink>(field);
+}
+
+[[nodiscard]] uint32_t load_link(ListLink link) noexcept {
+    uint32_t value = 0;
+    std::memcpy(&value, link, sizeof value);
+    return value;
+}
+
+void store_link(ListLink link, uint32_t value) noexcept {
+    std::memcpy(link, &value, sizeof value);
+}
+
+[[nodiscard]] ListLink selected_head(KingdomsUnit& unit, uint32_t marks) noexcept {
     if ((marks & 0x20000u) != 0) {
-        return unit.flagged_node_list;
+        return link_to(&unit.flagged_node_list);
     }
-    return unit.node_list;
+    return link_to(&unit.node_list);
 }
 
 void release_order(KingdomsOrder& order, OrderQueueEnv& env) noexcept {
@@ -628,17 +652,17 @@ void order_insert_in_queue(
     if (before_slot != 0 && (order->marks & 0x20020u) == 0 && (unit.activity & 0x10u) != 0) {
         before_slot = order_from_slot(env, before_slot)->next;
     }
-    uint32_t* link = &selected_head(unit, order->marks);
-    uint32_t cursor = *link;
+    ListLink link = selected_head(unit, order->marks);
+    uint32_t cursor = load_link(link);
     while (cursor != before_slot) {
         KingdomsOrder* node = order_from_slot(env, cursor);
         if (node == nullptr) {
             not_implemented("order link");
         }
-        link = &node->next;
+        link = link_to(&node->next);
         cursor = node->next;
     }
-    *link = order_slot(env, order);
+    store_link(link, order_slot(env, order));
     order->bound = unit_token(env, &unit);
     order->next = before_slot;
     if (before_slot != 0) {
@@ -658,8 +682,8 @@ void order_unlink_and_destroy(
     KingdomsUnit& unit, KingdomsOrder& order, OrderQueueEnv& env
 ) noexcept {
     const uint32_t primary = unit.node_list;
-    uint32_t* link = &selected_head(unit, order.marks);
-    uint32_t cursor = *link;
+    ListLink link = selected_head(unit, order.marks);
+    uint32_t cursor = load_link(link);
     if (cursor == 0) {
         return;
     }
@@ -669,13 +693,13 @@ void order_unlink_and_destroy(
         if (node == nullptr) {
             return;
         }
-        link = &node->next;
+        link = link_to(&node->next);
         cursor = node->next;
         if (cursor == 0) {
             return;
         }
     }
-    *link = order.next;
+    store_link(link, order.next);
     if (self != primary) {
         order.marks |= 0x8000u;
     }
@@ -689,24 +713,24 @@ void order_move_to_queue_tail(
         return;
     }
     const uint32_t self = order_slot(env, order);
-    uint32_t* link = &unit.node_list;
-    uint32_t cursor = *link;
+    ListLink link = link_to(&unit.node_list);
+    uint32_t cursor = load_link(link);
     while (cursor != self) {
         KingdomsOrder* node = order_from_slot(env, cursor);
         if (node == nullptr) {
             not_implemented("order link");
         }
-        link = &node->next;
+        link = link_to(&node->next);
         cursor = node->next;
     }
     uint32_t rest = order->next;
-    *link = rest;
+    store_link(link, rest);
     while (rest != 0) {
         KingdomsOrder* node = order_from_slot(env, rest);
-        link = &node->next;
+        link = link_to(&node->next);
         rest = node->next;
     }
-    *link = self;
+    store_link(link, self);
     order->next = 0;
 }
 
@@ -783,8 +807,8 @@ void order_queue_interrupt(KingdomsUnit& unit, KingdomsOrder* order, OrderQueueE
     }
     order->bound = unit_token(env, &unit);
     order->marks |= 0x1000u;
-    uint32_t* link = &unit.node_list;
-    for (uint32_t cursor = *link; cursor != 0;) {
+    ListLink link = link_to(&unit.node_list);
+    for (uint32_t cursor = load_link(link); cursor != 0;) {
         KingdomsOrder* queued = order_from_slot(env, cursor);
         if (queued == nullptr) {
             break;
@@ -796,11 +820,11 @@ void order_queue_interrupt(KingdomsUnit& unit, KingdomsOrder* order, OrderQueueE
             queued->next = order_slot(env, order);
             return;
         }
-        link = &queued->next;
+        link = link_to(&queued->next);
         cursor = queued->next;
     }
     order->next = 0;
-    *link = order_slot(env, order);
+    store_link(link, order_slot(env, order));
 }
 
 void order_issue_built(
