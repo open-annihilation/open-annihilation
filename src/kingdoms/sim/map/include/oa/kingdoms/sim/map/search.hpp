@@ -8,6 +8,7 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/map/search_records.hpp"
 #include "oa/kingdoms/sim/visibility/shroud.hpp"
 
 #include <cstdint>
@@ -15,34 +16,6 @@
 #include <string_view>
 
 namespace oa::kingdoms::sim::map {
-
-/// One cell of a search grid. The mark byte, the facing byte and the node word.
-struct SearchCell {
-    uint8_t marks{};
-    uint8_t facing{};
-    int16_t node{};
-};
-
-OA_ASSERT_SIZE(SearchCell, 4);
-OA_ASSERT_OFFSET(SearchCell, marks, 0);
-OA_ASSERT_OFFSET(SearchCell, facing, 1);
-OA_ASSERT_OFFSET(SearchCell, node, 2);
-
-/// One open-list node. Twenty bytes. The low half of `tail` is not written.
-struct SearchNode {
-    int32_t link{};
-    int32_t packed{};
-    int32_t zero{};
-    int32_t cost{};
-    int32_t tail{};
-};
-
-OA_ASSERT_SIZE(SearchNode, 0x14);
-OA_ASSERT_OFFSET(SearchNode, link, 0);
-OA_ASSERT_OFFSET(SearchNode, packed, 4);
-OA_ASSERT_OFFSET(SearchNode, zero, 8);
-OA_ASSERT_OFFSET(SearchNode, cost, 0xc);
-OA_ASSERT_OFFSET(SearchNode, tail, 0x10);
 
 #pragma pack(push, 1)
 
@@ -66,8 +39,8 @@ OA_ASSERT_OFFSET(ListHead, room, 12);
 
 /// The search lists kept for one seat.
 ///
-/// @quirk player_seat holds the seat index. The seat's address does not fit in
-///        the four bytes, so the index is stored in its place.
+/// `player_seat` holds the seat's index: the seat's address does not fit in
+/// the four bytes, so the index stands for it.
 struct SeatSearch {
     int32_t player_seat{};
     uint8_t seat{};
@@ -148,222 +121,73 @@ struct SightWindow {
     uint32_t extent_y{};
 };
 
-/// One running search. Grids, nodes and the touched words are spans beside it.
-///
-/// A base field is 0 when nothing is assigned and 1 when the owner's span is.
-/// A native pointer does not fit in the four bytes.
-struct Search {
-    int32_t node_base{};
-    int32_t heap_base{};
-    int32_t free_head{};
-    int32_t bump{};
-    int32_t node_capacity{};
-    int32_t heap_count{};
-    int32_t open_flag{};
-    int32_t cells_base{};
-    int32_t width{};
-    int32_t height{};
-    int32_t cell_count{};
-    int32_t touched_base{};
-    int16_t start_x{};
-    int16_t start_y{};
-    int16_t result_x{};
-    int16_t result_y{};
-    int32_t goal_x{};
-    int32_t goal_y{};
-    int32_t step_result{};
-    int32_t phase_mark{};
-    int32_t budget{};
-    int32_t near_mark{};
-    int32_t far_mark{};
-    int32_t cost_scale{};
-    int32_t unit_base{};
-    int32_t finished{};
-    int32_t phase{};
-    int32_t waypoint_base{};
-    int32_t mover_base{};
-    int32_t path_tag{};
-    int32_t zero_70{};
-    int32_t zero_74{};
-    int32_t zero_78{};
-    int32_t zero_7c{};
-    int32_t zero_80{};
-    int32_t zero_84{};
-    int32_t zero_88{};
-    int32_t zero_8c{};
-    int32_t pace_w0{};
-    int32_t pace_d0{};
-    int32_t pace_w1{};
-    int32_t pace_d1{};
-    int32_t pace_w2{};
-    int32_t pace_d2{};
-    int32_t pace_w3{};
-    int32_t pace_d3{};
-    int32_t step_limit{};
-    uint8_t gap_after_limit[0x18]{};
-    int32_t best_distance{};
-    int32_t cur_x{};
-    int32_t cur_y{};
-    int32_t straight{};
-    int32_t other{};
-    int32_t sevens{};
-    int32_t steps{};
-    int32_t step_budget{};
-    int32_t area_budget{};
-    int32_t follow_x{};
-    int32_t follow_y{};
-    int32_t wall_x{};
-    int32_t wall_y{};
-    int32_t saved_x{};
-    int32_t saved_y{};
-    int32_t wall_dir{};
-    int32_t wall_back{};
-    int32_t wall_moved{};
-    uint8_t seat{};
-    oa_ref32 seat_units[10]{};
-    int32_t seat_hold[10]{};
-    int32_t budget_limit{};
-    int32_t seat_clear[10]{};
-    int32_t expand_count{};
-    int32_t expand_total{};
-    int32_t seed_count{};
-    int32_t pass_count{};
-    int32_t worked_count{};
-    int32_t empty_count{};
-    int32_t release_count{};
-    int32_t area_mode{};
-    int32_t retry_total{};
-    int32_t before_band_a{};
-    int32_t before_band_b{};
-    int32_t band[16]{};
-    int32_t tail_pace[8]{};
-    uint8_t gap_before_cap[4]{};
-    int32_t limit_a{};
-    int32_t limit_b{};
-    uint8_t end_a{};
-    uint8_t end_b{};
-};
-
-OA_ASSERT_SIZE(Search, 0x22b);
-OA_ASSERT_OFFSET(Search, node_base, 0x0);
-OA_ASSERT_OFFSET(Search, heap_base, 0x4);
-OA_ASSERT_OFFSET(Search, free_head, 0x8);
-OA_ASSERT_OFFSET(Search, bump, 0xc);
-OA_ASSERT_OFFSET(Search, node_capacity, 0x10);
-OA_ASSERT_OFFSET(Search, heap_count, 0x14);
-OA_ASSERT_OFFSET(Search, open_flag, 0x18);
-OA_ASSERT_OFFSET(Search, cells_base, 0x1c);
-OA_ASSERT_OFFSET(Search, width, 0x20);
-OA_ASSERT_OFFSET(Search, height, 0x24);
-OA_ASSERT_OFFSET(Search, cell_count, 0x28);
-OA_ASSERT_OFFSET(Search, touched_base, 0x2c);
-OA_ASSERT_OFFSET(Search, start_x, 0x30);
-OA_ASSERT_OFFSET(Search, start_y, 0x32);
-OA_ASSERT_OFFSET(Search, result_x, 0x34);
-OA_ASSERT_OFFSET(Search, result_y, 0x36);
-OA_ASSERT_OFFSET(Search, goal_x, 0x38);
-OA_ASSERT_OFFSET(Search, goal_y, 0x3c);
-OA_ASSERT_OFFSET(Search, step_result, 0x40);
-OA_ASSERT_OFFSET(Search, phase_mark, 0x44);
-OA_ASSERT_OFFSET(Search, budget, 0x48);
-OA_ASSERT_OFFSET(Search, near_mark, 0x4c);
-OA_ASSERT_OFFSET(Search, far_mark, 0x50);
-OA_ASSERT_OFFSET(Search, cost_scale, 0x54);
-OA_ASSERT_OFFSET(Search, unit_base, 0x58);
-OA_ASSERT_OFFSET(Search, finished, 0x5c);
-OA_ASSERT_OFFSET(Search, phase, 0x60);
-OA_ASSERT_OFFSET(Search, waypoint_base, 0x64);
-OA_ASSERT_OFFSET(Search, mover_base, 0x68);
-OA_ASSERT_OFFSET(Search, path_tag, 0x6c);
-OA_ASSERT_OFFSET(Search, zero_70, 0x70);
-OA_ASSERT_OFFSET(Search, pace_w0, 0x90);
-OA_ASSERT_OFFSET(Search, pace_d0, 0x94);
-OA_ASSERT_OFFSET(Search, pace_w3, 0xa8);
-OA_ASSERT_OFFSET(Search, pace_d3, 0xac);
-OA_ASSERT_OFFSET(Search, step_limit, 0xb0);
-OA_ASSERT_OFFSET(Search, gap_after_limit, 0xb4);
-OA_ASSERT_OFFSET(Search, best_distance, 0xcc);
-OA_ASSERT_OFFSET(Search, cur_x, 0xd0);
-OA_ASSERT_OFFSET(Search, cur_y, 0xd4);
-OA_ASSERT_OFFSET(Search, straight, 0xd8);
-OA_ASSERT_OFFSET(Search, other, 0xdc);
-OA_ASSERT_OFFSET(Search, sevens, 0xe0);
-OA_ASSERT_OFFSET(Search, steps, 0xe4);
-OA_ASSERT_OFFSET(Search, step_budget, 0xe8);
-OA_ASSERT_OFFSET(Search, area_budget, 0xec);
-OA_ASSERT_OFFSET(Search, follow_x, 0xf0);
-OA_ASSERT_OFFSET(Search, follow_y, 0xf4);
-OA_ASSERT_OFFSET(Search, wall_x, 0xf8);
-OA_ASSERT_OFFSET(Search, wall_y, 0xfc);
-OA_ASSERT_OFFSET(Search, saved_x, 0x100);
-OA_ASSERT_OFFSET(Search, saved_y, 0x104);
-OA_ASSERT_OFFSET(Search, wall_dir, 0x108);
-OA_ASSERT_OFFSET(Search, wall_back, 0x10c);
-OA_ASSERT_OFFSET(Search, wall_moved, 0x110);
-OA_ASSERT_OFFSET(Search, seat, 0x114);
-OA_ASSERT_OFFSET(Search, seat_units, 0x115);
-OA_ASSERT_OFFSET(Search, seat_hold, 0x13d);
-OA_ASSERT_OFFSET(Search, budget_limit, 0x165);
-OA_ASSERT_OFFSET(Search, seat_clear, 0x169);
-OA_ASSERT_OFFSET(Search, expand_count, 0x191);
-OA_ASSERT_OFFSET(Search, expand_total, 0x195);
-OA_ASSERT_OFFSET(Search, seed_count, 0x199);
-OA_ASSERT_OFFSET(Search, area_mode, 0x1ad);
-OA_ASSERT_OFFSET(Search, before_band_a, 0x1b5);
-OA_ASSERT_OFFSET(Search, before_band_b, 0x1b9);
-OA_ASSERT_OFFSET(Search, band, 0x1bd);
-OA_ASSERT_OFFSET(Search, tail_pace, 0x1fd);
-OA_ASSERT_OFFSET(Search, gap_before_cap, 0x21d);
-OA_ASSERT_OFFSET(Search, limit_a, 0x221);
-OA_ASSERT_OFFSET(Search, limit_b, 0x225);
-OA_ASSERT_OFFSET(Search, end_a, 0x229);
-OA_ASSERT_OFFSET(Search, end_b, 0x22a);
-
 #pragma pack(pop)
 
 /// Calls a search makes into routines this module does not declare yet.
 ///
 /// An unset call ends the program and names it. The result, where there is
-/// one, is the whole register. Distance, the step octant, the open-list sift,
-/// the marked-cell clear and the word-list resizes are routines this module
-/// already has, so they are called directly.
+/// one, is the whole register. Distance, the step octant, the marked-cell
+/// clear and the word-list resizes are routines this module already has, so
+/// they are called directly.
 struct SearchHooks {
     void* context{};
 
-    /// Object the distance call is made on. The mover slot holds a flag, so
-    /// the object is passed beside the search. Two cell words are forwarded.
+    /// The navigator: the object the search holds at `PathSearch::navigator`.
+    /// The distance call and the mover mark are made on it.
     void* held{};
 
     /// Call held on `held`. The two words are the cell. The whole return is
     /// the signed distance; 0 means the cell is the goal. Unset ends the program.
     uint32_t (*held_call)(void* context, void* held, uint32_t first, uint32_t second){};
 
-    /// How a cell can be entered. The search is the object. The direction is
-    /// the whole value passed with the cell. A result below 4 blocks the step.
-    /// 4, 5 and 7 are counted apart from the rest. Whole unsigned result.
+    /// Terrain class of a cell. The search is the object. The direction is
+    /// the whole value passed with the cell. A result below 4, compared as
+    /// unsigned, blocks the step. 4, 5 and 7 are counted apart from the rest.
     uint32_t (*cell_passability)(
-        void* context, Search& search, int32_t x, int32_t y, int32_t direction
+        void* context, PathSearch& search, int32_t x, int32_t y, int32_t direction
     ){};
 
-    /// ORs `flag` into the mover. Called even when the mover slot is empty;
-    /// the mark call checks the slot. The flag is 0x1000 or 0x2000.
-    void (*mark_mover)(void* context, Search& search, uint32_t flag){};
+    /// Marks the mover. Called on `held`, the navigator, with the flag 0x1000
+    /// or 0x2000 as the one argument. The routine it binds reads the
+    /// navigator's second word and, when that word is not null, ORs the flag
+    /// into a flag word of the object it points to. The navigator itself
+    /// is not checked: the call is made whatever the slot holds.
+    void (*mark_mover)(void* context, void* held, uint32_t flag){};
 
-    /// Walks the path. The flag is the whole value 1. The search is the object.
-    void (*walk_path)(void* context, Search& search, uint32_t flag){};
+    /// Walks the path back and stores its corners. The search is the object
+    /// and the flag is the whole value 1. The caller binds it to
+    /// `path_trace_waypoints` of the movement module (`movement/path_search.hpp`).
+    void (*walk_path)(void* context, PathSearch& search, uint32_t flag){};
 
-    /// Clears the path. Zeroes the unit slot and the path tag.
-    void (*clear_path)(void* context, Search& search){};
+    /// Releases the search: zeroes the unit slot and the footprint. The caller
+    /// binds it to `path_release_search` of the movement module.
+    void (*clear_path)(void* context, PathSearch& search){};
 
-    /// Closes the waypoint list. The object is the waypoint slot. Both
-    /// arguments are 0.
-    void (*close_waypoints)(void* context, Search& search, int32_t first, int32_t second){};
+    /// Stores an empty path. Called on the object the search holds at
+    /// `PathSearch::goal_slot`, with both arguments 0. The caller binds it to
+    /// `path_store_waypoints` (`movement/path_nav.hpp`) with a null list and a
+    /// count of 0, on the navigator the search holds.
+    void (*close_waypoints)(void* context, PathSearch& search, int32_t first, int32_t second){};
 
-    /// Takes a free node index. When free_head is -1, returns bump and then
-    /// adds 1 to bump. Otherwise returns free_head and stores that node's link
-    /// as the new free_head. Whole signed result.
-    int32_t (*alloc_node_index)(
-        void* context, Search& search, SearchNode* nodes, int32_t node_count
+    /// Empties the open list: the heap count, the high-water mark and the
+    /// pending-root flag become 0 and the free head -1. The shared search heap
+    /// binds this; until it does, an unset hook ends the program.
+    void (*heap_reset)(void* context, PathSearch& search){};
+
+    /// Pushes one node onto the open list and returns its index in `nodes`.
+    ///
+    /// `node` carries the cell, the cost so far, the key and the depth; the
+    /// heap stores them in the node it takes and sets the node's heap slot.
+    /// With a pending root the node replaces the root and sifts down;
+    /// otherwise a full store grows by half its capacity plus 16, the node
+    /// takes the next free index and sifts up. The shared search heap binds
+    /// this; until it does, an unset hook ends the program.
+    int32_t (*heap_insert)(
+        void* context,
+        PathSearch& search,
+        std::span<SearchNode> nodes,
+        std::span<int32_t> heap,
+        const SearchNode& node
     ){};
 
     /// Writes the patrol distances into the seat before the lists are resized.
@@ -415,21 +239,26 @@ SeatSearch& map_init_seat_search_state(
 
 /// Returns 1 when the seat's sight bit is set at the cell under `x`, `y`.
 ///
-/// A point outside either extent returns 0. The cell is the view origin shifted
-/// down by two bits, plus the point shifted down by one bit. The shift of the
-/// origin and of the map size keeps the sign. A cell outside the halved map
-/// returns 0. The bit is 1 shifted by the low five bits of the seat, and the
-/// result is 0 or 1.
+/// A point outside either extent, compared as unsigned, returns 0. The cell
+/// is the view origin shifted down by two bits, plus the point shifted down by
+/// one bit. Every shift keeps the sign. A cell not below the halved map width
+/// or height returns 0. The word at the halved width times the cell row plus
+/// the cell column is then read. The bit is 1 shifted by the low five bits of
+/// the seat, and the result is 0 or 1.
 ///
 /// @param window view origin and the two extents
 /// @param game match; the map size selects the sight stride
 /// @param seat seat whose bit is tested
 /// @param x point, compared with the first extent
 /// @param y point, compared with the second extent
-/// @param sight sight words, one per halved cell
+/// @param sight sight words, one per halved cell; a cell whose word is not in
+///        the span ends the program
 /// @return 1 when the bit is set, otherwise 0
 /// @quirk A negative map width rejects the origin cell, because the halved
 ///        width is negative and the cell is not less than it.
+/// @quirk A point of 2^31 or more inside an extent shifts to a negative cell.
+///        When both map tests pass, the word read is before the sight words,
+///        which ends the program.
 int32_t map_sight_bit_set(
     const SightWindow& window,
     const KingdomsGame& game,
@@ -441,12 +270,16 @@ int32_t map_sight_bit_set(
 
 /// Steps a cell search and returns how it stopped.
 ///
-/// Phase 0 measures the start. A distance of 0 stores the start as the result
-/// and returns -1. A blocked start returns the distance. Otherwise the start
-/// is marked and the neighbourhood from three cells west and north through
-/// three cells east and south is probed. Phase 1 walks toward the goal, phase
-/// 2 follows a wall and phase 3 slides along it. The step budget is the sum of
-/// the match's tile counts times 20. A cell whose bit 2 is set is the goal.
+/// Phase 0 measures the start. A distance of 0 stores the start as the found
+/// cell and returns -1. A blocked start returns the distance. Otherwise the
+/// start is marked and the neighbourhood from three cells west and north
+/// through three cells east and south is probed, column by column. Phase 1
+/// walks toward the goal, phase 2 heads straight along one axis and phase 3
+/// slides along the wall it met, one lap a step. A lap stops, returning the
+/// best distance, when it finds itself back where the lap began: the wall
+/// point as it stands before the step is the saved point, with the same two
+/// headings, after the wall point has moved once. The probe budget is the sum
+/// of the match's tile counts times 20. A cell whose bit 2 is set is the goal.
 ///
 /// @param search the running search
 /// @param game match; the tile counts set the step budget
@@ -455,10 +288,10 @@ int32_t map_sight_bit_set(
 /// @param unit the moving unit, read when a step reports 5
 /// @param def the unit's definition; its speed byte sets the near radius
 /// @param hooks passability and the held distance call
-/// @return -2 when the budget runs out, -1 when the goal is stored, 0 when a
-///         later phase reaches the goal, or the best distance
+/// @return -2 when the work budget runs out, -1 when the goal is stored, 0
+///         when a later phase reaches the goal, or the best distance
 int32_t path_step_cell_search(
-    Search& search,
+    PathSearch& search,
     const KingdomsGame& game,
     std::span<SearchCell> cells,
     std::span<uint32_t> touched,
@@ -467,31 +300,41 @@ int32_t path_step_cell_search(
     const SearchHooks& hooks
 );
 
-/// Seeds one open-list node from the latest step.
+/// Runs the cell search, then seeds the open list from where it stopped.
 ///
-/// A step of -2 marks the search finished. A step of -1 charges the budget,
-/// marks the mover, walks the path and clears it. A step of 0 marks the mover
-/// and seeds. A positive step marks the mover with the other flag; when the
-/// step is not below the limit the waypoints are closed and the path is
-/// cleared, and otherwise the node is seeded.
+/// The cell search's result is stored. -2 sets the stage to 1, so the next
+/// pass seeds again. -1 adds 30 to the work spent, marks the mover with
+/// 0x1000, walks the path and releases the search. 0 marks the mover with
+/// 0x1000 and seeds. Any other result marks the mover with 0x2000; a result
+/// not below the start distance, compared as signed, stores an empty path and
+/// releases the search, and a smaller one seeds.
+///
+/// To seed, the open list is emptied, the expand limit is set from the map
+/// area and the retry count (twice the area above 2, the area over 10 / retry
+/// for 1 and 2, the area over 20 otherwise, each division toward zero), and
+/// the start cell is touched, marked with bit 0 and given its direction from
+/// the heading. One node is pushed: the start cell, a cost so far of 0, the
+/// start distance times the distance weight shifted down 16 with the sign
+/// kept as the key, and a depth of 100. The cell takes the node's index, the
+/// neighbour span becomes 4, the expand count 0, and the seed count gains one.
 ///
 /// @param search the running search
-/// @param game match; the tile counts set the area budget
+/// @param game match; the tile counts set the probe budget and the expand limit
 /// @param cells search cells
 /// @param touched touched words
-/// @param nodes node store; a grow past it ends the program
-/// @param heap heap indices; a grow past it ends the program
-/// @param unit the moving unit; its heading mixes into the cell byte
-/// @param def the unit's definition, passed on to the step
-/// @param hooks the step's calls, the mover mark, the walk, the clear, the
-///        waypoints and the node index
-/// @quirk The low half of the node's tail word is left unset. The stored word
-///        keeps 100 in the high half and 0 in the low half.
-/// @quirk The facing byte mixes the touched bit with the heading. Bits of that
-///        mask above the low half do not reach the three bits that are stored,
-///        and a mask bit in the low half is replaced by the heading.
+/// @param nodes node store, given to the heap. The open list is emptied
+///        before the push, so it holds one node and its index is always 0; a
+///        store with no room grows to 16
+/// @param heap heap entries, given to the heap; one is used
+/// @param unit the moving unit; its heading sets the start cell's direction
+/// @param def the unit's definition, passed on to the cell search
+/// @param hooks the cell search's calls, the mover mark, the walk, the
+///        release, the empty path, and the open list's reset and push
+/// @quirk The direction byte mixes the touched bit with the heading. Bits of
+///        that mask above the low half do not reach the three bits that are
+///        stored, and a mask bit in the low half is replaced by the heading.
 void path_seed_search_node(
-    Search& search,
+    PathSearch& search,
     const KingdomsGame& game,
     std::span<SearchCell> cells,
     std::span<uint32_t> touched,
@@ -506,8 +349,9 @@ void path_seed_search_node(
 ///
 /// The cell count is the map area rounded up to a multiple of 8. The touched
 /// words are filled, then each marked cell's first byte is cleared and the
-/// words are cleared with it. Ten seats are copied. The budget limit and the
-/// step limit are left as they were.
+/// words are cleared with it. Ten seats are copied. The turn costs are 0 and
+/// the move costs 0x10 straight and 0x17 diagonal. The work budget and the
+/// start distance are left as they were.
 ///
 /// @param search the search to fill
 /// @param game match; the map size and the first ten seats are read
@@ -518,10 +362,11 @@ void path_seed_search_node(
 ///        size would wrap.
 /// @quirk A negative tile count wraps the area. The grid stops instead of
 ///        asking for a block the store cannot hold.
-/// @quirk The clear of the last mark group can write a full group of cells
-///        past the rounded count. The cell span has to cover that group.
-Search& path_alloc_search_grid(
-    Search& search,
+/// @quirk A map under 256 cells clears no cell: its one touched word is the
+///        last word, which is cleared before the marks are read, so the cells
+///        keep what the store held.
+PathSearch& path_alloc_search_grid(
+    PathSearch& search,
     const KingdomsGame& game,
     std::span<SearchCell> cells,
     std::span<uint32_t> touched
@@ -547,9 +392,13 @@ void map_command_set_sea_level(KingdomsGame& game, const SearchHooks& hooks);
 /// @param hooks token text; unset ends the program
 void map_set_tint_rgb(int32_t token_count, visibility::Shroud& shroud, const SearchHooks& hooks);
 
-/// Names of the search routines declared here that have no body yet.
+/// Names of the search steps that have no body here yet.
 ///
-/// @return those names; every routine here has a body, so the list is empty
+/// The open list's reset and push are the shared search heap's: until that
+/// heap binds `SearchHooks::heap_reset` and `SearchHooks::heap_insert`, a
+/// seed that reaches them ends the program.
+///
+/// @return the open list's reset and push
 [[nodiscard]] std::span<const std::string_view> search_not_implemented() noexcept;
 
 } // namespace oa::kingdoms::sim::map

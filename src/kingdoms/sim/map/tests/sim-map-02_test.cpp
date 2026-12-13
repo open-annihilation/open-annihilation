@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Seat search lists, the sight bit, a cell search, the search grid, the sea
-// level and the shroud tint, against hand-built match state.
+// Seat search lists, the sight bit, the cell search, the open-list seed, the
+// search grid, the sea level and the shroud tint, against cases the original
+// game computed: the inputs, the result, every byte the call changed, and
+// every call it made with what each returned.
 
 #include "oa/kingdoms/sim/map.hpp"
 
@@ -12,9 +14,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
-#include <string>
-#include <tuple>
-#include <utility>
+#include <span>
 #include <vector>
 
 #ifndef _WIN32
@@ -29,7 +29,7 @@ using oa::kingdoms::KingdomsGame;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
 using oa::kingdoms::sim::map::ListHead;
-using oa::kingdoms::sim::map::Search;
+using oa::kingdoms::sim::map::PathSearch;
 using oa::kingdoms::sim::map::SearchCell;
 using oa::kingdoms::sim::map::SearchHooks;
 using oa::kingdoms::sim::map::SearchNode;
@@ -45,127 +45,7988 @@ using oa::kingdoms::sim::map::path_step_cell_search;
 using oa::kingdoms::sim::map::search_not_implemented;
 using oa::kingdoms::sim::visibility::Shroud;
 
-struct Trace {
-    int32_t distance = 5;
-    uint32_t pass = 4;
-    std::vector<std::tuple<int32_t, int32_t, int32_t>> passes;
-    std::vector<uint32_t> mover_flags;
-    std::vector<uint32_t> walks;
-    int clears = 0;
-    std::vector<std::pair<int32_t, int32_t>> closes;
-    int allocs = 0;
-    std::vector<std::string> calls;
-    int32_t token_count = 0;
-    int32_t tokens[4] = {};
-    int32_t fallback_seen = -1;
-    std::vector<int32_t> token_index;
-    int32_t pending_at_patrol = -1;
-    int32_t pending_at_rows = -1;
-    int32_t marks_at_rows = -1;
+// Reference cases, generated: set nmrkvvqptx, 19 cases. Do not edit by hand.
+enum SightBuffer : int8_t { sight_view, sight_game, sight_sight };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SightRef {
+    int8_t buffer{};
+    int64_t offset{};
 };
 
-uint32_t held_distance(void* context, void*, uint32_t, uint32_t) {
-    return static_cast<uint32_t>(static_cast<Trace*>(context)->distance);
+struct SightCase {
+    const char* name{};
+    SightRef view_ref{};
+    uint8_t seat{};
+    uint32_t x{};
+    uint32_t y{};
+    int16_t view_origin_x{};
+    int16_t view_origin_y{};
+    uint32_t view_extent_x{};
+    uint32_t view_extent_y{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    SightRef game_sight{};
+    uint16_t sight_words[48]{};
+    int32_t result{};
+};
+
+inline constexpr SightCase sight_cases[] = {
+    {"inside, bit set",
+     {sight_view, 0},
+     0u,
+     6u,
+     2u,
+     0,
+     0,
+     640u,
+     480u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     1},
+    {"inside, bit clear",
+     {sight_view, 0},
+     2u,
+     6u,
+     2u,
+     0,
+     0,
+     640u,
+     480u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     0},
+    {"x at the extent",
+     {sight_view, 0},
+     0u,
+     6u,
+     2u,
+     0,
+     0,
+     6u,
+     480u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     0},
+    {"y at the extent",
+     {sight_view, 0},
+     0u,
+     6u,
+     2u,
+     0,
+     0,
+     640u,
+     2u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     0},
+    {"extents above the sign bit",
+     {sight_view, 0},
+     0u,
+     6u,
+     2u,
+     0,
+     0,
+     4294967280u,
+     4294967280u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     1},
+    {"negative origin x",
+     {sight_view, 0},
+     0u,
+     10u,
+     0u,
+     -5,
+     0,
+     640u,
+     480u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     1},
+    {"origin y",
+     {sight_view, 0},
+     4u,
+     0u,
+     0u,
+     0,
+     8,
+     640u,
+     480u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     1},
+    {"origin y one row",
+     {sight_view, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     4,
+     640u,
+     480u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     0},
+    {"row stride",
+     {sight_view, 0},
+     3u,
+     2u,
+     2u,
+     0,
+     0,
+     640u,
+     480u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     1},
+    {"column at the halved width",
+     {sight_view, 0},
+     3u,
+     16u,
+     0u,
+     0,
+     0,
+     640u,
+     480u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     0},
+    {"row at the halved height",
+     {sight_view, 0},
+     5u,
+     0u,
+     8u,
+     0,
+     0,
+     640u,
+     480u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     0},
+    {"last cell",
+     {sight_view, 0},
+     0u,
+     15u,
+     7u,
+     0,
+     0,
+     640u,
+     480u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     1},
+    {"negative x past the sign bit, y off the map",
+     {sight_view, 0},
+     0u,
+     2147483648u,
+     100u,
+     0,
+     0,
+     4294967295u,
+     4294967295u,
+     8,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     0},
+    {"negative y past the sign bit, x off the map",
+     {sight_view, 0},
+     0u,
+     100u,
+     2147483648u,
+     0,
+     0,
+     4294967295u,
+     4294967295u,
+     8,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     0},
+    {"negative map width",
+     {sight_view, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     640u,
+     480u,
+     -2,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     0},
+    {"seat 33 tests bit 1",
+     {sight_view, 0},
+     33u,
+     6u,
+     2u,
+     0,
+     0,
+     640u,
+     480u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     1},
+    {"seat 32 tests bit 0",
+     {sight_view, 0},
+     32u,
+     6u,
+     2u,
+     0,
+     0,
+     640u,
+     480u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     1},
+    {"negative origin y",
+     {sight_view, 0},
+     1u,
+     6u,
+     2u,
+     0,
+     -4,
+     640u,
+     480u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     1},
+    {"seat 20 tests a bit above the word",
+     {sight_view, 0},
+     20u,
+     0u,
+     0u,
+     0,
+     8,
+     640u,
+     480u,
+     16,
+     8,
+     {sight_sight, 0},
+     {0u,  1u,  2u,  3u,  4u,  5u,  6u,  7u,  8u,  9u,  10u, 11u, 12u, 13u, 14u, 15u,
+      16u, 17u, 18u, 19u, 20u, 21u, 22u, 23u, 24u, 25u, 26u, 27u, 28u, 29u, 30u, 31u,
+      32u, 33u, 34u, 35u, 36u, 37u, 38u, 39u, 40u, 41u, 42u, 43u, 44u, 45u, 46u, 47u},
+     0},
+};
+// End of reference cases nmrkvvqptx.
+
+// Reference cases, generated: set pmskwqryhv, 5 cases. Do not edit by hand.
+enum SeaLevelBuffer : int8_t { sea_level_command, sea_level_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SeaLevelRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SeaLevelCase {
+    const char* name{};
+    SeaLevelRef command_ref{};
+    uint8_t game_sea_level{};
+    /// Index into sea_level_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into sea_level_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr SeaLevelCase sea_level_cases[] = {
+    {"a byte", {sea_level_command, 0}, 90u, 0, 1, 0, 1},
+    {"above a byte", {sea_level_command, 0}, 90u, 1, 1, 1, 1},
+    {"minus one", {sea_level_command, 0}, 90u, 2, 1, 2, 1},
+    {"zero", {sea_level_command, 0}, 90u, 3, 1, 3, 1},
+    {"high bits", {sea_level_command, 0}, 90u, 4, 1, 4, 1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SeaLevelChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SeaLevelChange sea_level_changes[] = {
+    {sea_level_game, 106232, 0x4d},
+    {sea_level_game, 106232, 0x2c},
+    {sea_level_game, 106232, 0xff},
+    {sea_level_game, 106232, 0x00},
+    {sea_level_game, 106232, 0x80},
+};
+
+enum SeaLevelCalled : uint8_t { sea_level_calls_token };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SeaLevelCall {
+    SeaLevelCalled called{};
+    uint8_t argument_count{};
+    SeaLevelRef arguments[3]{};
+    SeaLevelRef result{};
+};
+
+inline constexpr SeaLevelCall sea_level_calls[] = {
+    {sea_level_calls_token, 3, {{sea_level_command, 0}, {-1, 1}, {-1, 0}}, {-1, 77}},
+    {sea_level_calls_token, 3, {{sea_level_command, 0}, {-1, 1}, {-1, 0}}, {-1, 300}},
+    {sea_level_calls_token, 3, {{sea_level_command, 0}, {-1, 1}, {-1, 0}}, {-1, 4294967295}},
+    {sea_level_calls_token, 3, {{sea_level_command, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {sea_level_calls_token, 3, {{sea_level_command, 0}, {-1, 1}, {-1, 0}}, {-1, 305419904}},
+};
+// End of reference cases pmskwqryhv.
+
+// Reference cases, generated: set zkqhhyqtgg, 7 cases. Do not edit by hand.
+enum TintBuffer : int8_t { tint_command, tint_shroud };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct TintRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct TintCase {
+    const char* name{};
+    TintRef command_ref{};
+    int32_t command_count{};
+    uint8_t shroud_tint[3]{};
+    /// Index into tint_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into tint_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr TintCase tint_cases[] = {
+    {"four tokens", {tint_command, 0}, 4, {17u, 34u, 51u}, 0, 3, 0, 3},
+    {"three tokens", {tint_command, 0}, 3, {17u, 34u, 51u}, 3, 0, 3, 0},
+    {"five tokens", {tint_command, 0}, 5, {17u, 34u, 51u}, 3, 3, 3, 3},
+    {"negative count", {tint_command, 0}, -1, {17u, 34u, 51u}, 6, 0, 6, 0},
+    {"count at the sign bit", {tint_command, 0}, (-2147483647 - 1), {17u, 34u, 51u}, 6, 0, 6, 0},
+    {"extremes", {tint_command, 0}, 4, {17u, 34u, 51u}, 6, 3, 6, 3},
+    {"each in range", {tint_command, 0}, 4, {17u, 34u, 51u}, 9, 3, 9, 3},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct TintChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr TintChange tint_changes[] = {
+    {tint_shroud, 32799, 0xff},
+    {tint_shroud, 32800, 0x00},
+    {tint_shroud, 32801, 0x80},
+    {tint_shroud, 32799, 0xff},
+    {tint_shroud, 32800, 0xff},
+    {tint_shroud, 32801, 0x00},
+    {tint_shroud, 32799, 0xff},
+    {tint_shroud, 32800, 0x00},
+    {tint_shroud, 32801, 0x01},
+    {tint_shroud, 32799, 0x0a},
+    {tint_shroud, 32800, 0x14},
+    {tint_shroud, 32801, 0x1e},
+};
+
+enum TintCalled : uint8_t { tint_calls_token };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct TintCall {
+    TintCalled called{};
+    uint8_t argument_count{};
+    TintRef arguments[3]{};
+    TintRef result{};
+};
+
+inline constexpr TintCall tint_calls[] = {
+    {tint_calls_token, 3, {{tint_command, 0}, {-1, 1}, {-1, 0}}, {-1, 300}},
+    {tint_calls_token, 3, {{tint_command, 0}, {-1, 2}, {-1, 0}}, {-1, 4294967291}},
+    {tint_calls_token, 3, {{tint_command, 0}, {-1, 3}, {-1, 0}}, {-1, 128}},
+    {tint_calls_token, 3, {{tint_command, 0}, {-1, 1}, {-1, 0}}, {-1, 255}},
+    {tint_calls_token, 3, {{tint_command, 0}, {-1, 2}, {-1, 0}}, {-1, 256}},
+    {tint_calls_token, 3, {{tint_command, 0}, {-1, 3}, {-1, 0}}, {-1, 0}},
+    {tint_calls_token, 3, {{tint_command, 0}, {-1, 1}, {-1, 0}}, {-1, 2147483647}},
+    {tint_calls_token, 3, {{tint_command, 0}, {-1, 2}, {-1, 0}}, {-1, 2147483648}},
+    {tint_calls_token, 3, {{tint_command, 0}, {-1, 3}, {-1, 0}}, {-1, 1}},
+    {tint_calls_token, 3, {{tint_command, 0}, {-1, 1}, {-1, 0}}, {-1, 10}},
+    {tint_calls_token, 3, {{tint_command, 0}, {-1, 2}, {-1, 0}}, {-1, 20}},
+    {tint_calls_token, 3, {{tint_command, 0}, {-1, 3}, {-1, 0}}, {-1, 30}},
+};
+// End of reference cases zkqhhyqtgg.
+
+// Reference cases, generated: set yprgkgwwrw, 6 cases. Do not edit by hand.
+enum GridBuffer : int8_t { grid_search, grid_cells, grid_touched, grid_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GridRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct GridCase {
+    const char* name{};
+    GridRef search_ref{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint32_t game_units_0{};
+    uint32_t game_units_1{};
+    uint32_t game_units_2{};
+    uint32_t game_units_3{};
+    uint32_t game_units_4{};
+    uint32_t game_units_5{};
+    uint32_t game_units_6{};
+    uint32_t game_units_7{};
+    uint32_t game_units_8{};
+    uint32_t game_units_9{};
+    uint32_t game_units_10{};
+    GridRef result{};
+    /// Index into grid_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into grid_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr GridCase grid_cases[] = {
+    {"one cell", {grid_search, 0},
+     1,          1,
+     4096u,      4113u,
+     4130u,      4147u,
+     4164u,      4181u,
+     4198u,      4215u,
+     4232u,      4249u,
+     4266u,      {grid_search, 0},
+     0,          395,
+     0,          3},
+    {"three by five",
+     {grid_search, 0},
+     3,
+     5,
+     4096u,
+     4113u,
+     4130u,
+     4147u,
+     4164u,
+     4181u,
+     4198u,
+     4215u,
+     4232u,
+     4249u,
+     4266u,
+     {grid_search, 0},
+     395,
+     395,
+     3,
+     3},
+    {"nine by one",
+     {grid_search, 0},
+     9,
+     1,
+     4096u,
+     4113u,
+     4130u,
+     4147u,
+     4164u,
+     4181u,
+     4198u,
+     4215u,
+     4232u,
+     4249u,
+     4266u,
+     {grid_search, 0},
+     790,
+     395,
+     6,
+     3},
+    {"sixteen square",
+     {grid_search, 0},
+     16,
+     16,
+     4096u,
+     4113u,
+     4130u,
+     4147u,
+     4164u,
+     4181u,
+     4198u,
+     4215u,
+     4232u,
+     4249u,
+     4266u,
+     {grid_search, 0},
+     1185,
+     651,
+     9,
+     3},
+    {"257 by one", {grid_search, 0},
+     257,          1,
+     4096u,        4113u,
+     4130u,        4147u,
+     4164u,        4181u,
+     4198u,        4215u,
+     4232u,        4249u,
+     4266u,        {grid_search, 0},
+     1836,         663,
+     12,           3},
+    {"sixteen by seventeen",
+     {grid_search, 0},
+     16,
+     17,
+     4096u,
+     4113u,
+     4130u,
+     4147u,
+     4164u,
+     4181u,
+     4198u,
+     4215u,
+     4232u,
+     4249u,
+     4266u,
+     {grid_search, 0},
+     2499,
+     671,
+     15,
+     3},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct GridChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr GridChange grid_changes[] = {
+    {grid_search, 0, 0x00},   {grid_search, 1, 0x00},   {grid_search, 2, 0x00},
+    {grid_search, 3, 0x00},   {grid_search, 4, 0x00},   {grid_search, 5, 0x00},
+    {grid_search, 6, 0x00},   {grid_search, 7, 0x00},   {grid_search, 8, 0xff},
+    {grid_search, 9, 0xff},   {grid_search, 10, 0xff},  {grid_search, 11, 0xff},
+    {grid_search, 12, 0x00},  {grid_search, 13, 0x00},  {grid_search, 14, 0x00},
+    {grid_search, 15, 0x00},  {grid_search, 16, 0x00},  {grid_search, 17, 0x00},
+    {grid_search, 18, 0x00},  {grid_search, 19, 0x00},  {grid_search, 20, 0x00},
+    {grid_search, 21, 0x00},  {grid_search, 22, 0x00},  {grid_search, 23, 0x00},
+    {grid_search, 24, 0x00},  {grid_search, 25, 0x00},  {grid_search, 26, 0x00},
+    {grid_search, 27, 0x00},  {grid_search, 28, 0x00},  {grid_search, 29, 0x13},
+    {grid_search, 30, 0x00},  {grid_search, 31, 0x38},  {grid_search, 32, 0x01},
+    {grid_search, 33, 0x00},  {grid_search, 34, 0x00},  {grid_search, 35, 0x00},
+    {grid_search, 36, 0x01},  {grid_search, 37, 0x00},  {grid_search, 38, 0x00},
+    {grid_search, 39, 0x00},  {grid_search, 40, 0x08},  {grid_search, 41, 0x00},
+    {grid_search, 42, 0x00},  {grid_search, 43, 0x00},  {grid_search, 44, 0x00},
+    {grid_search, 45, 0x18},  {grid_search, 46, 0x00},  {grid_search, 47, 0x38},
+    {grid_search, 72, 0x00},  {grid_search, 73, 0x00},  {grid_search, 74, 0x00},
+    {grid_search, 75, 0x00},  {grid_search, 88, 0x00},  {grid_search, 89, 0x00},
+    {grid_search, 90, 0x00},  {grid_search, 91, 0x00},  {grid_search, 112, 0x00},
+    {grid_search, 113, 0x00}, {grid_search, 114, 0x00}, {grid_search, 115, 0x00},
+    {grid_search, 116, 0x00}, {grid_search, 117, 0x00}, {grid_search, 118, 0x00},
+    {grid_search, 119, 0x00}, {grid_search, 120, 0x00}, {grid_search, 121, 0x00},
+    {grid_search, 122, 0x00}, {grid_search, 123, 0x00}, {grid_search, 124, 0x00},
+    {grid_search, 125, 0x00}, {grid_search, 126, 0x00}, {grid_search, 127, 0x00},
+    {grid_search, 128, 0x00}, {grid_search, 129, 0x00}, {grid_search, 130, 0x00},
+    {grid_search, 131, 0x00}, {grid_search, 132, 0x00}, {grid_search, 133, 0x00},
+    {grid_search, 134, 0x00}, {grid_search, 135, 0x00}, {grid_search, 136, 0x00},
+    {grid_search, 137, 0x00}, {grid_search, 138, 0x00}, {grid_search, 139, 0x00},
+    {grid_search, 140, 0x00}, {grid_search, 141, 0x00}, {grid_search, 142, 0x00},
+    {grid_search, 143, 0x00}, {grid_search, 144, 0x10}, {grid_search, 145, 0x00},
+    {grid_search, 146, 0x00}, {grid_search, 147, 0x00}, {grid_search, 148, 0x17},
+    {grid_search, 149, 0x00}, {grid_search, 150, 0x00}, {grid_search, 151, 0x00},
+    {grid_search, 152, 0x10}, {grid_search, 153, 0x00}, {grid_search, 154, 0x00},
+    {grid_search, 155, 0x00}, {grid_search, 156, 0x17}, {grid_search, 157, 0x00},
+    {grid_search, 158, 0x00}, {grid_search, 159, 0x00}, {grid_search, 160, 0x10},
+    {grid_search, 161, 0x00}, {grid_search, 162, 0x00}, {grid_search, 163, 0x00},
+    {grid_search, 164, 0x17}, {grid_search, 165, 0x00}, {grid_search, 166, 0x00},
+    {grid_search, 167, 0x00}, {grid_search, 168, 0x10}, {grid_search, 169, 0x00},
+    {grid_search, 170, 0x00}, {grid_search, 171, 0x00}, {grid_search, 172, 0x17},
+    {grid_search, 173, 0x00}, {grid_search, 174, 0x00}, {grid_search, 175, 0x00},
+    {grid_search, 276, 0x00}, {grid_search, 277, 0x00}, {grid_search, 278, 0x10},
+    {grid_search, 279, 0x00}, {grid_search, 280, 0x00}, {grid_search, 281, 0x11},
+    {grid_search, 282, 0x10}, {grid_search, 283, 0x00}, {grid_search, 284, 0x00},
+    {grid_search, 285, 0x22}, {grid_search, 286, 0x10}, {grid_search, 287, 0x00},
+    {grid_search, 288, 0x00}, {grid_search, 289, 0x33}, {grid_search, 290, 0x10},
+    {grid_search, 291, 0x00}, {grid_search, 292, 0x00}, {grid_search, 293, 0x44},
+    {grid_search, 294, 0x10}, {grid_search, 295, 0x00}, {grid_search, 296, 0x00},
+    {grid_search, 297, 0x55}, {grid_search, 298, 0x10}, {grid_search, 299, 0x00},
+    {grid_search, 300, 0x00}, {grid_search, 301, 0x66}, {grid_search, 302, 0x10},
+    {grid_search, 303, 0x00}, {grid_search, 304, 0x00}, {grid_search, 305, 0x77},
+    {grid_search, 306, 0x10}, {grid_search, 307, 0x00}, {grid_search, 308, 0x00},
+    {grid_search, 309, 0x88}, {grid_search, 310, 0x10}, {grid_search, 311, 0x00},
+    {grid_search, 312, 0x00}, {grid_search, 313, 0x99}, {grid_search, 314, 0x10},
+    {grid_search, 315, 0x00}, {grid_search, 316, 0x00}, {grid_search, 317, 0x00},
+    {grid_search, 318, 0x00}, {grid_search, 319, 0x00}, {grid_search, 320, 0x00},
+    {grid_search, 321, 0x00}, {grid_search, 322, 0x00}, {grid_search, 323, 0x00},
+    {grid_search, 324, 0x00}, {grid_search, 325, 0x00}, {grid_search, 326, 0x00},
+    {grid_search, 327, 0x00}, {grid_search, 328, 0x00}, {grid_search, 329, 0x00},
+    {grid_search, 330, 0x00}, {grid_search, 331, 0x00}, {grid_search, 332, 0x00},
+    {grid_search, 333, 0x00}, {grid_search, 334, 0x00}, {grid_search, 335, 0x00},
+    {grid_search, 336, 0x00}, {grid_search, 337, 0x00}, {grid_search, 338, 0x00},
+    {grid_search, 339, 0x00}, {grid_search, 340, 0x00}, {grid_search, 341, 0x00},
+    {grid_search, 342, 0x00}, {grid_search, 343, 0x00}, {grid_search, 344, 0x00},
+    {grid_search, 345, 0x00}, {grid_search, 346, 0x00}, {grid_search, 347, 0x00},
+    {grid_search, 348, 0x00}, {grid_search, 349, 0x00}, {grid_search, 350, 0x00},
+    {grid_search, 351, 0x00}, {grid_search, 352, 0x00}, {grid_search, 353, 0x00},
+    {grid_search, 354, 0x00}, {grid_search, 355, 0x00}, {grid_search, 356, 0x00},
+    {grid_search, 361, 0x00}, {grid_search, 362, 0x00}, {grid_search, 363, 0x00},
+    {grid_search, 364, 0x00}, {grid_search, 365, 0x00}, {grid_search, 366, 0x00},
+    {grid_search, 367, 0x00}, {grid_search, 368, 0x00}, {grid_search, 369, 0x00},
+    {grid_search, 370, 0x00}, {grid_search, 371, 0x00}, {grid_search, 372, 0x00},
+    {grid_search, 373, 0x00}, {grid_search, 374, 0x00}, {grid_search, 375, 0x00},
+    {grid_search, 376, 0x00}, {grid_search, 377, 0x00}, {grid_search, 378, 0x00},
+    {grid_search, 379, 0x00}, {grid_search, 380, 0x00}, {grid_search, 381, 0x00},
+    {grid_search, 382, 0x00}, {grid_search, 383, 0x00}, {grid_search, 384, 0x00},
+    {grid_search, 385, 0x00}, {grid_search, 386, 0x00}, {grid_search, 387, 0x00},
+    {grid_search, 388, 0x00}, {grid_search, 389, 0x00}, {grid_search, 390, 0x00},
+    {grid_search, 391, 0x00}, {grid_search, 392, 0x00}, {grid_search, 393, 0x00},
+    {grid_search, 394, 0x00}, {grid_search, 395, 0x00}, {grid_search, 396, 0x00},
+    {grid_search, 397, 0x00}, {grid_search, 398, 0x00}, {grid_search, 399, 0x00},
+    {grid_search, 400, 0x00}, {grid_search, 401, 0x00}, {grid_search, 402, 0x00},
+    {grid_search, 403, 0x00}, {grid_search, 404, 0x00}, {grid_search, 405, 0x00},
+    {grid_search, 406, 0x00}, {grid_search, 407, 0x00}, {grid_search, 408, 0x00},
+    {grid_search, 409, 0x00}, {grid_search, 410, 0x00}, {grid_search, 411, 0x00},
+    {grid_search, 412, 0x00}, {grid_search, 413, 0x00}, {grid_search, 414, 0x00},
+    {grid_search, 415, 0x00}, {grid_search, 416, 0x00}, {grid_search, 417, 0x00},
+    {grid_search, 418, 0x00}, {grid_search, 419, 0x00}, {grid_search, 420, 0x00},
+    {grid_search, 421, 0x00}, {grid_search, 422, 0x00}, {grid_search, 423, 0x00},
+    {grid_search, 424, 0x00}, {grid_search, 425, 0x00}, {grid_search, 426, 0x00},
+    {grid_search, 427, 0x00}, {grid_search, 428, 0x00}, {grid_search, 429, 0x00},
+    {grid_search, 430, 0x00}, {grid_search, 431, 0x00}, {grid_search, 432, 0x00},
+    {grid_search, 433, 0x00}, {grid_search, 434, 0x00}, {grid_search, 435, 0x00},
+    {grid_search, 436, 0x00}, {grid_search, 437, 0x00}, {grid_search, 438, 0x00},
+    {grid_search, 439, 0x00}, {grid_search, 440, 0x00}, {grid_search, 441, 0x00},
+    {grid_search, 442, 0x00}, {grid_search, 443, 0x00}, {grid_search, 444, 0x00},
+    {grid_search, 445, 0x00}, {grid_search, 446, 0x00}, {grid_search, 447, 0x00},
+    {grid_search, 448, 0x00}, {grid_search, 449, 0x00}, {grid_search, 450, 0x00},
+    {grid_search, 451, 0x00}, {grid_search, 452, 0x00}, {grid_search, 453, 0x00},
+    {grid_search, 454, 0x00}, {grid_search, 455, 0x00}, {grid_search, 456, 0x00},
+    {grid_search, 457, 0x00}, {grid_search, 458, 0x00}, {grid_search, 459, 0x00},
+    {grid_search, 460, 0x00}, {grid_search, 461, 0x00}, {grid_search, 462, 0x00},
+    {grid_search, 463, 0x00}, {grid_search, 464, 0x00}, {grid_search, 465, 0x00},
+    {grid_search, 466, 0x00}, {grid_search, 467, 0x00}, {grid_search, 468, 0x00},
+    {grid_search, 469, 0x00}, {grid_search, 470, 0x00}, {grid_search, 471, 0x00},
+    {grid_search, 472, 0x00}, {grid_search, 473, 0x00}, {grid_search, 474, 0x00},
+    {grid_search, 475, 0x00}, {grid_search, 476, 0x00}, {grid_search, 477, 0x00},
+    {grid_search, 478, 0x00}, {grid_search, 479, 0x00}, {grid_search, 480, 0x00},
+    {grid_search, 481, 0x00}, {grid_search, 482, 0x00}, {grid_search, 483, 0x00},
+    {grid_search, 484, 0x00}, {grid_search, 485, 0x00}, {grid_search, 486, 0x00},
+    {grid_search, 487, 0x00}, {grid_search, 488, 0x00}, {grid_search, 489, 0x00},
+    {grid_search, 490, 0x00}, {grid_search, 491, 0x00}, {grid_search, 492, 0x00},
+    {grid_search, 493, 0x00}, {grid_search, 494, 0x00}, {grid_search, 495, 0x00},
+    {grid_search, 496, 0x00}, {grid_search, 497, 0x00}, {grid_search, 498, 0x00},
+    {grid_search, 499, 0x00}, {grid_search, 500, 0x00}, {grid_search, 501, 0x00},
+    {grid_search, 502, 0x00}, {grid_search, 503, 0x00}, {grid_search, 504, 0x00},
+    {grid_search, 505, 0x00}, {grid_search, 506, 0x00}, {grid_search, 507, 0x00},
+    {grid_search, 508, 0x00}, {grid_search, 509, 0x00}, {grid_search, 510, 0x00},
+    {grid_search, 511, 0x00}, {grid_search, 512, 0x00}, {grid_search, 513, 0x00},
+    {grid_search, 514, 0x00}, {grid_search, 515, 0x00}, {grid_search, 516, 0x00},
+    {grid_search, 517, 0x00}, {grid_search, 518, 0x00}, {grid_search, 519, 0x00},
+    {grid_search, 520, 0x00}, {grid_search, 521, 0x00}, {grid_search, 522, 0x00},
+    {grid_search, 523, 0x00}, {grid_search, 524, 0x00}, {grid_search, 525, 0x00},
+    {grid_search, 526, 0x00}, {grid_search, 527, 0x00}, {grid_search, 528, 0x00},
+    {grid_search, 529, 0x00}, {grid_search, 530, 0x00}, {grid_search, 531, 0x00},
+    {grid_search, 532, 0x00}, {grid_search, 533, 0x00}, {grid_search, 534, 0x00},
+    {grid_search, 535, 0x00}, {grid_search, 536, 0x00}, {grid_search, 537, 0x00},
+    {grid_search, 538, 0x00}, {grid_search, 539, 0x00}, {grid_search, 540, 0x00},
+    {grid_search, 545, 0xe0}, {grid_search, 546, 0x2e}, {grid_search, 547, 0x00},
+    {grid_search, 548, 0x00}, {grid_search, 549, 0xe0}, {grid_search, 550, 0x2e},
+    {grid_search, 551, 0x00}, {grid_search, 552, 0x00}, {grid_search, 553, 0x00},
+    {grid_search, 554, 0x00}, {grid_touched, 0, 0x00},  {grid_touched, 1, 0x00},
+    {grid_touched, 2, 0x00},  {grid_touched, 3, 0x00},  {grid_search, 0, 0x00},
+    {grid_search, 1, 0x00},   {grid_search, 2, 0x00},   {grid_search, 3, 0x00},
+    {grid_search, 4, 0x00},   {grid_search, 5, 0x00},   {grid_search, 6, 0x00},
+    {grid_search, 7, 0x00},   {grid_search, 8, 0xff},   {grid_search, 9, 0xff},
+    {grid_search, 10, 0xff},  {grid_search, 11, 0xff},  {grid_search, 12, 0x00},
+    {grid_search, 13, 0x00},  {grid_search, 14, 0x00},  {grid_search, 15, 0x00},
+    {grid_search, 16, 0x00},  {grid_search, 17, 0x00},  {grid_search, 18, 0x00},
+    {grid_search, 19, 0x00},  {grid_search, 20, 0x00},  {grid_search, 21, 0x00},
+    {grid_search, 22, 0x00},  {grid_search, 23, 0x00},  {grid_search, 24, 0x00},
+    {grid_search, 25, 0x00},  {grid_search, 26, 0x00},  {grid_search, 27, 0x00},
+    {grid_search, 28, 0x00},  {grid_search, 29, 0x13},  {grid_search, 30, 0x00},
+    {grid_search, 31, 0x38},  {grid_search, 32, 0x03},  {grid_search, 33, 0x00},
+    {grid_search, 34, 0x00},  {grid_search, 35, 0x00},  {grid_search, 36, 0x05},
+    {grid_search, 37, 0x00},  {grid_search, 38, 0x00},  {grid_search, 39, 0x00},
+    {grid_search, 40, 0x10},  {grid_search, 41, 0x00},  {grid_search, 42, 0x00},
+    {grid_search, 43, 0x00},  {grid_search, 44, 0x00},  {grid_search, 45, 0x18},
+    {grid_search, 46, 0x00},  {grid_search, 47, 0x38},  {grid_search, 72, 0x00},
+    {grid_search, 73, 0x00},  {grid_search, 74, 0x00},  {grid_search, 75, 0x00},
+    {grid_search, 88, 0x00},  {grid_search, 89, 0x00},  {grid_search, 90, 0x00},
+    {grid_search, 91, 0x00},  {grid_search, 112, 0x00}, {grid_search, 113, 0x00},
+    {grid_search, 114, 0x00}, {grid_search, 115, 0x00}, {grid_search, 116, 0x00},
+    {grid_search, 117, 0x00}, {grid_search, 118, 0x00}, {grid_search, 119, 0x00},
+    {grid_search, 120, 0x00}, {grid_search, 121, 0x00}, {grid_search, 122, 0x00},
+    {grid_search, 123, 0x00}, {grid_search, 124, 0x00}, {grid_search, 125, 0x00},
+    {grid_search, 126, 0x00}, {grid_search, 127, 0x00}, {grid_search, 128, 0x00},
+    {grid_search, 129, 0x00}, {grid_search, 130, 0x00}, {grid_search, 131, 0x00},
+    {grid_search, 132, 0x00}, {grid_search, 133, 0x00}, {grid_search, 134, 0x00},
+    {grid_search, 135, 0x00}, {grid_search, 136, 0x00}, {grid_search, 137, 0x00},
+    {grid_search, 138, 0x00}, {grid_search, 139, 0x00}, {grid_search, 140, 0x00},
+    {grid_search, 141, 0x00}, {grid_search, 142, 0x00}, {grid_search, 143, 0x00},
+    {grid_search, 144, 0x10}, {grid_search, 145, 0x00}, {grid_search, 146, 0x00},
+    {grid_search, 147, 0x00}, {grid_search, 148, 0x17}, {grid_search, 149, 0x00},
+    {grid_search, 150, 0x00}, {grid_search, 151, 0x00}, {grid_search, 152, 0x10},
+    {grid_search, 153, 0x00}, {grid_search, 154, 0x00}, {grid_search, 155, 0x00},
+    {grid_search, 156, 0x17}, {grid_search, 157, 0x00}, {grid_search, 158, 0x00},
+    {grid_search, 159, 0x00}, {grid_search, 160, 0x10}, {grid_search, 161, 0x00},
+    {grid_search, 162, 0x00}, {grid_search, 163, 0x00}, {grid_search, 164, 0x17},
+    {grid_search, 165, 0x00}, {grid_search, 166, 0x00}, {grid_search, 167, 0x00},
+    {grid_search, 168, 0x10}, {grid_search, 169, 0x00}, {grid_search, 170, 0x00},
+    {grid_search, 171, 0x00}, {grid_search, 172, 0x17}, {grid_search, 173, 0x00},
+    {grid_search, 174, 0x00}, {grid_search, 175, 0x00}, {grid_search, 276, 0x00},
+    {grid_search, 277, 0x00}, {grid_search, 278, 0x10}, {grid_search, 279, 0x00},
+    {grid_search, 280, 0x00}, {grid_search, 281, 0x11}, {grid_search, 282, 0x10},
+    {grid_search, 283, 0x00}, {grid_search, 284, 0x00}, {grid_search, 285, 0x22},
+    {grid_search, 286, 0x10}, {grid_search, 287, 0x00}, {grid_search, 288, 0x00},
+    {grid_search, 289, 0x33}, {grid_search, 290, 0x10}, {grid_search, 291, 0x00},
+    {grid_search, 292, 0x00}, {grid_search, 293, 0x44}, {grid_search, 294, 0x10},
+    {grid_search, 295, 0x00}, {grid_search, 296, 0x00}, {grid_search, 297, 0x55},
+    {grid_search, 298, 0x10}, {grid_search, 299, 0x00}, {grid_search, 300, 0x00},
+    {grid_search, 301, 0x66}, {grid_search, 302, 0x10}, {grid_search, 303, 0x00},
+    {grid_search, 304, 0x00}, {grid_search, 305, 0x77}, {grid_search, 306, 0x10},
+    {grid_search, 307, 0x00}, {grid_search, 308, 0x00}, {grid_search, 309, 0x88},
+    {grid_search, 310, 0x10}, {grid_search, 311, 0x00}, {grid_search, 312, 0x00},
+    {grid_search, 313, 0x99}, {grid_search, 314, 0x10}, {grid_search, 315, 0x00},
+    {grid_search, 316, 0x00}, {grid_search, 317, 0x00}, {grid_search, 318, 0x00},
+    {grid_search, 319, 0x00}, {grid_search, 320, 0x00}, {grid_search, 321, 0x00},
+    {grid_search, 322, 0x00}, {grid_search, 323, 0x00}, {grid_search, 324, 0x00},
+    {grid_search, 325, 0x00}, {grid_search, 326, 0x00}, {grid_search, 327, 0x00},
+    {grid_search, 328, 0x00}, {grid_search, 329, 0x00}, {grid_search, 330, 0x00},
+    {grid_search, 331, 0x00}, {grid_search, 332, 0x00}, {grid_search, 333, 0x00},
+    {grid_search, 334, 0x00}, {grid_search, 335, 0x00}, {grid_search, 336, 0x00},
+    {grid_search, 337, 0x00}, {grid_search, 338, 0x00}, {grid_search, 339, 0x00},
+    {grid_search, 340, 0x00}, {grid_search, 341, 0x00}, {grid_search, 342, 0x00},
+    {grid_search, 343, 0x00}, {grid_search, 344, 0x00}, {grid_search, 345, 0x00},
+    {grid_search, 346, 0x00}, {grid_search, 347, 0x00}, {grid_search, 348, 0x00},
+    {grid_search, 349, 0x00}, {grid_search, 350, 0x00}, {grid_search, 351, 0x00},
+    {grid_search, 352, 0x00}, {grid_search, 353, 0x00}, {grid_search, 354, 0x00},
+    {grid_search, 355, 0x00}, {grid_search, 356, 0x00}, {grid_search, 361, 0x00},
+    {grid_search, 362, 0x00}, {grid_search, 363, 0x00}, {grid_search, 364, 0x00},
+    {grid_search, 365, 0x00}, {grid_search, 366, 0x00}, {grid_search, 367, 0x00},
+    {grid_search, 368, 0x00}, {grid_search, 369, 0x00}, {grid_search, 370, 0x00},
+    {grid_search, 371, 0x00}, {grid_search, 372, 0x00}, {grid_search, 373, 0x00},
+    {grid_search, 374, 0x00}, {grid_search, 375, 0x00}, {grid_search, 376, 0x00},
+    {grid_search, 377, 0x00}, {grid_search, 378, 0x00}, {grid_search, 379, 0x00},
+    {grid_search, 380, 0x00}, {grid_search, 381, 0x00}, {grid_search, 382, 0x00},
+    {grid_search, 383, 0x00}, {grid_search, 384, 0x00}, {grid_search, 385, 0x00},
+    {grid_search, 386, 0x00}, {grid_search, 387, 0x00}, {grid_search, 388, 0x00},
+    {grid_search, 389, 0x00}, {grid_search, 390, 0x00}, {grid_search, 391, 0x00},
+    {grid_search, 392, 0x00}, {grid_search, 393, 0x00}, {grid_search, 394, 0x00},
+    {grid_search, 395, 0x00}, {grid_search, 396, 0x00}, {grid_search, 397, 0x00},
+    {grid_search, 398, 0x00}, {grid_search, 399, 0x00}, {grid_search, 400, 0x00},
+    {grid_search, 401, 0x00}, {grid_search, 402, 0x00}, {grid_search, 403, 0x00},
+    {grid_search, 404, 0x00}, {grid_search, 405, 0x00}, {grid_search, 406, 0x00},
+    {grid_search, 407, 0x00}, {grid_search, 408, 0x00}, {grid_search, 409, 0x00},
+    {grid_search, 410, 0x00}, {grid_search, 411, 0x00}, {grid_search, 412, 0x00},
+    {grid_search, 413, 0x00}, {grid_search, 414, 0x00}, {grid_search, 415, 0x00},
+    {grid_search, 416, 0x00}, {grid_search, 417, 0x00}, {grid_search, 418, 0x00},
+    {grid_search, 419, 0x00}, {grid_search, 420, 0x00}, {grid_search, 421, 0x00},
+    {grid_search, 422, 0x00}, {grid_search, 423, 0x00}, {grid_search, 424, 0x00},
+    {grid_search, 425, 0x00}, {grid_search, 426, 0x00}, {grid_search, 427, 0x00},
+    {grid_search, 428, 0x00}, {grid_search, 429, 0x00}, {grid_search, 430, 0x00},
+    {grid_search, 431, 0x00}, {grid_search, 432, 0x00}, {grid_search, 433, 0x00},
+    {grid_search, 434, 0x00}, {grid_search, 435, 0x00}, {grid_search, 436, 0x00},
+    {grid_search, 437, 0x00}, {grid_search, 438, 0x00}, {grid_search, 439, 0x00},
+    {grid_search, 440, 0x00}, {grid_search, 441, 0x00}, {grid_search, 442, 0x00},
+    {grid_search, 443, 0x00}, {grid_search, 444, 0x00}, {grid_search, 445, 0x00},
+    {grid_search, 446, 0x00}, {grid_search, 447, 0x00}, {grid_search, 448, 0x00},
+    {grid_search, 449, 0x00}, {grid_search, 450, 0x00}, {grid_search, 451, 0x00},
+    {grid_search, 452, 0x00}, {grid_search, 453, 0x00}, {grid_search, 454, 0x00},
+    {grid_search, 455, 0x00}, {grid_search, 456, 0x00}, {grid_search, 457, 0x00},
+    {grid_search, 458, 0x00}, {grid_search, 459, 0x00}, {grid_search, 460, 0x00},
+    {grid_search, 461, 0x00}, {grid_search, 462, 0x00}, {grid_search, 463, 0x00},
+    {grid_search, 464, 0x00}, {grid_search, 465, 0x00}, {grid_search, 466, 0x00},
+    {grid_search, 467, 0x00}, {grid_search, 468, 0x00}, {grid_search, 469, 0x00},
+    {grid_search, 470, 0x00}, {grid_search, 471, 0x00}, {grid_search, 472, 0x00},
+    {grid_search, 473, 0x00}, {grid_search, 474, 0x00}, {grid_search, 475, 0x00},
+    {grid_search, 476, 0x00}, {grid_search, 477, 0x00}, {grid_search, 478, 0x00},
+    {grid_search, 479, 0x00}, {grid_search, 480, 0x00}, {grid_search, 481, 0x00},
+    {grid_search, 482, 0x00}, {grid_search, 483, 0x00}, {grid_search, 484, 0x00},
+    {grid_search, 485, 0x00}, {grid_search, 486, 0x00}, {grid_search, 487, 0x00},
+    {grid_search, 488, 0x00}, {grid_search, 489, 0x00}, {grid_search, 490, 0x00},
+    {grid_search, 491, 0x00}, {grid_search, 492, 0x00}, {grid_search, 493, 0x00},
+    {grid_search, 494, 0x00}, {grid_search, 495, 0x00}, {grid_search, 496, 0x00},
+    {grid_search, 497, 0x00}, {grid_search, 498, 0x00}, {grid_search, 499, 0x00},
+    {grid_search, 500, 0x00}, {grid_search, 501, 0x00}, {grid_search, 502, 0x00},
+    {grid_search, 503, 0x00}, {grid_search, 504, 0x00}, {grid_search, 505, 0x00},
+    {grid_search, 506, 0x00}, {grid_search, 507, 0x00}, {grid_search, 508, 0x00},
+    {grid_search, 509, 0x00}, {grid_search, 510, 0x00}, {grid_search, 511, 0x00},
+    {grid_search, 512, 0x00}, {grid_search, 513, 0x00}, {grid_search, 514, 0x00},
+    {grid_search, 515, 0x00}, {grid_search, 516, 0x00}, {grid_search, 517, 0x00},
+    {grid_search, 518, 0x00}, {grid_search, 519, 0x00}, {grid_search, 520, 0x00},
+    {grid_search, 521, 0x00}, {grid_search, 522, 0x00}, {grid_search, 523, 0x00},
+    {grid_search, 524, 0x00}, {grid_search, 525, 0x00}, {grid_search, 526, 0x00},
+    {grid_search, 527, 0x00}, {grid_search, 528, 0x00}, {grid_search, 529, 0x00},
+    {grid_search, 530, 0x00}, {grid_search, 531, 0x00}, {grid_search, 532, 0x00},
+    {grid_search, 533, 0x00}, {grid_search, 534, 0x00}, {grid_search, 535, 0x00},
+    {grid_search, 536, 0x00}, {grid_search, 537, 0x00}, {grid_search, 538, 0x00},
+    {grid_search, 539, 0x00}, {grid_search, 540, 0x00}, {grid_search, 545, 0xe0},
+    {grid_search, 546, 0x2e}, {grid_search, 547, 0x00}, {grid_search, 548, 0x00},
+    {grid_search, 549, 0xe0}, {grid_search, 550, 0x2e}, {grid_search, 551, 0x00},
+    {grid_search, 552, 0x00}, {grid_search, 553, 0x00}, {grid_search, 554, 0x00},
+    {grid_touched, 0, 0x00},  {grid_touched, 1, 0x00},  {grid_touched, 2, 0x00},
+    {grid_touched, 3, 0x00},  {grid_search, 0, 0x00},   {grid_search, 1, 0x00},
+    {grid_search, 2, 0x00},   {grid_search, 3, 0x00},   {grid_search, 4, 0x00},
+    {grid_search, 5, 0x00},   {grid_search, 6, 0x00},   {grid_search, 7, 0x00},
+    {grid_search, 8, 0xff},   {grid_search, 9, 0xff},   {grid_search, 10, 0xff},
+    {grid_search, 11, 0xff},  {grid_search, 12, 0x00},  {grid_search, 13, 0x00},
+    {grid_search, 14, 0x00},  {grid_search, 15, 0x00},  {grid_search, 16, 0x00},
+    {grid_search, 17, 0x00},  {grid_search, 18, 0x00},  {grid_search, 19, 0x00},
+    {grid_search, 20, 0x00},  {grid_search, 21, 0x00},  {grid_search, 22, 0x00},
+    {grid_search, 23, 0x00},  {grid_search, 24, 0x00},  {grid_search, 25, 0x00},
+    {grid_search, 26, 0x00},  {grid_search, 27, 0x00},  {grid_search, 28, 0x00},
+    {grid_search, 29, 0x13},  {grid_search, 30, 0x00},  {grid_search, 31, 0x38},
+    {grid_search, 32, 0x09},  {grid_search, 33, 0x00},  {grid_search, 34, 0x00},
+    {grid_search, 35, 0x00},  {grid_search, 36, 0x01},  {grid_search, 37, 0x00},
+    {grid_search, 38, 0x00},  {grid_search, 39, 0x00},  {grid_search, 40, 0x10},
+    {grid_search, 41, 0x00},  {grid_search, 42, 0x00},  {grid_search, 43, 0x00},
+    {grid_search, 44, 0x00},  {grid_search, 45, 0x18},  {grid_search, 46, 0x00},
+    {grid_search, 47, 0x38},  {grid_search, 72, 0x00},  {grid_search, 73, 0x00},
+    {grid_search, 74, 0x00},  {grid_search, 75, 0x00},  {grid_search, 88, 0x00},
+    {grid_search, 89, 0x00},  {grid_search, 90, 0x00},  {grid_search, 91, 0x00},
+    {grid_search, 112, 0x00}, {grid_search, 113, 0x00}, {grid_search, 114, 0x00},
+    {grid_search, 115, 0x00}, {grid_search, 116, 0x00}, {grid_search, 117, 0x00},
+    {grid_search, 118, 0x00}, {grid_search, 119, 0x00}, {grid_search, 120, 0x00},
+    {grid_search, 121, 0x00}, {grid_search, 122, 0x00}, {grid_search, 123, 0x00},
+    {grid_search, 124, 0x00}, {grid_search, 125, 0x00}, {grid_search, 126, 0x00},
+    {grid_search, 127, 0x00}, {grid_search, 128, 0x00}, {grid_search, 129, 0x00},
+    {grid_search, 130, 0x00}, {grid_search, 131, 0x00}, {grid_search, 132, 0x00},
+    {grid_search, 133, 0x00}, {grid_search, 134, 0x00}, {grid_search, 135, 0x00},
+    {grid_search, 136, 0x00}, {grid_search, 137, 0x00}, {grid_search, 138, 0x00},
+    {grid_search, 139, 0x00}, {grid_search, 140, 0x00}, {grid_search, 141, 0x00},
+    {grid_search, 142, 0x00}, {grid_search, 143, 0x00}, {grid_search, 144, 0x10},
+    {grid_search, 145, 0x00}, {grid_search, 146, 0x00}, {grid_search, 147, 0x00},
+    {grid_search, 148, 0x17}, {grid_search, 149, 0x00}, {grid_search, 150, 0x00},
+    {grid_search, 151, 0x00}, {grid_search, 152, 0x10}, {grid_search, 153, 0x00},
+    {grid_search, 154, 0x00}, {grid_search, 155, 0x00}, {grid_search, 156, 0x17},
+    {grid_search, 157, 0x00}, {grid_search, 158, 0x00}, {grid_search, 159, 0x00},
+    {grid_search, 160, 0x10}, {grid_search, 161, 0x00}, {grid_search, 162, 0x00},
+    {grid_search, 163, 0x00}, {grid_search, 164, 0x17}, {grid_search, 165, 0x00},
+    {grid_search, 166, 0x00}, {grid_search, 167, 0x00}, {grid_search, 168, 0x10},
+    {grid_search, 169, 0x00}, {grid_search, 170, 0x00}, {grid_search, 171, 0x00},
+    {grid_search, 172, 0x17}, {grid_search, 173, 0x00}, {grid_search, 174, 0x00},
+    {grid_search, 175, 0x00}, {grid_search, 276, 0x00}, {grid_search, 277, 0x00},
+    {grid_search, 278, 0x10}, {grid_search, 279, 0x00}, {grid_search, 280, 0x00},
+    {grid_search, 281, 0x11}, {grid_search, 282, 0x10}, {grid_search, 283, 0x00},
+    {grid_search, 284, 0x00}, {grid_search, 285, 0x22}, {grid_search, 286, 0x10},
+    {grid_search, 287, 0x00}, {grid_search, 288, 0x00}, {grid_search, 289, 0x33},
+    {grid_search, 290, 0x10}, {grid_search, 291, 0x00}, {grid_search, 292, 0x00},
+    {grid_search, 293, 0x44}, {grid_search, 294, 0x10}, {grid_search, 295, 0x00},
+    {grid_search, 296, 0x00}, {grid_search, 297, 0x55}, {grid_search, 298, 0x10},
+    {grid_search, 299, 0x00}, {grid_search, 300, 0x00}, {grid_search, 301, 0x66},
+    {grid_search, 302, 0x10}, {grid_search, 303, 0x00}, {grid_search, 304, 0x00},
+    {grid_search, 305, 0x77}, {grid_search, 306, 0x10}, {grid_search, 307, 0x00},
+    {grid_search, 308, 0x00}, {grid_search, 309, 0x88}, {grid_search, 310, 0x10},
+    {grid_search, 311, 0x00}, {grid_search, 312, 0x00}, {grid_search, 313, 0x99},
+    {grid_search, 314, 0x10}, {grid_search, 315, 0x00}, {grid_search, 316, 0x00},
+    {grid_search, 317, 0x00}, {grid_search, 318, 0x00}, {grid_search, 319, 0x00},
+    {grid_search, 320, 0x00}, {grid_search, 321, 0x00}, {grid_search, 322, 0x00},
+    {grid_search, 323, 0x00}, {grid_search, 324, 0x00}, {grid_search, 325, 0x00},
+    {grid_search, 326, 0x00}, {grid_search, 327, 0x00}, {grid_search, 328, 0x00},
+    {grid_search, 329, 0x00}, {grid_search, 330, 0x00}, {grid_search, 331, 0x00},
+    {grid_search, 332, 0x00}, {grid_search, 333, 0x00}, {grid_search, 334, 0x00},
+    {grid_search, 335, 0x00}, {grid_search, 336, 0x00}, {grid_search, 337, 0x00},
+    {grid_search, 338, 0x00}, {grid_search, 339, 0x00}, {grid_search, 340, 0x00},
+    {grid_search, 341, 0x00}, {grid_search, 342, 0x00}, {grid_search, 343, 0x00},
+    {grid_search, 344, 0x00}, {grid_search, 345, 0x00}, {grid_search, 346, 0x00},
+    {grid_search, 347, 0x00}, {grid_search, 348, 0x00}, {grid_search, 349, 0x00},
+    {grid_search, 350, 0x00}, {grid_search, 351, 0x00}, {grid_search, 352, 0x00},
+    {grid_search, 353, 0x00}, {grid_search, 354, 0x00}, {grid_search, 355, 0x00},
+    {grid_search, 356, 0x00}, {grid_search, 361, 0x00}, {grid_search, 362, 0x00},
+    {grid_search, 363, 0x00}, {grid_search, 364, 0x00}, {grid_search, 365, 0x00},
+    {grid_search, 366, 0x00}, {grid_search, 367, 0x00}, {grid_search, 368, 0x00},
+    {grid_search, 369, 0x00}, {grid_search, 370, 0x00}, {grid_search, 371, 0x00},
+    {grid_search, 372, 0x00}, {grid_search, 373, 0x00}, {grid_search, 374, 0x00},
+    {grid_search, 375, 0x00}, {grid_search, 376, 0x00}, {grid_search, 377, 0x00},
+    {grid_search, 378, 0x00}, {grid_search, 379, 0x00}, {grid_search, 380, 0x00},
+    {grid_search, 381, 0x00}, {grid_search, 382, 0x00}, {grid_search, 383, 0x00},
+    {grid_search, 384, 0x00}, {grid_search, 385, 0x00}, {grid_search, 386, 0x00},
+    {grid_search, 387, 0x00}, {grid_search, 388, 0x00}, {grid_search, 389, 0x00},
+    {grid_search, 390, 0x00}, {grid_search, 391, 0x00}, {grid_search, 392, 0x00},
+    {grid_search, 393, 0x00}, {grid_search, 394, 0x00}, {grid_search, 395, 0x00},
+    {grid_search, 396, 0x00}, {grid_search, 397, 0x00}, {grid_search, 398, 0x00},
+    {grid_search, 399, 0x00}, {grid_search, 400, 0x00}, {grid_search, 401, 0x00},
+    {grid_search, 402, 0x00}, {grid_search, 403, 0x00}, {grid_search, 404, 0x00},
+    {grid_search, 405, 0x00}, {grid_search, 406, 0x00}, {grid_search, 407, 0x00},
+    {grid_search, 408, 0x00}, {grid_search, 409, 0x00}, {grid_search, 410, 0x00},
+    {grid_search, 411, 0x00}, {grid_search, 412, 0x00}, {grid_search, 413, 0x00},
+    {grid_search, 414, 0x00}, {grid_search, 415, 0x00}, {grid_search, 416, 0x00},
+    {grid_search, 417, 0x00}, {grid_search, 418, 0x00}, {grid_search, 419, 0x00},
+    {grid_search, 420, 0x00}, {grid_search, 421, 0x00}, {grid_search, 422, 0x00},
+    {grid_search, 423, 0x00}, {grid_search, 424, 0x00}, {grid_search, 425, 0x00},
+    {grid_search, 426, 0x00}, {grid_search, 427, 0x00}, {grid_search, 428, 0x00},
+    {grid_search, 429, 0x00}, {grid_search, 430, 0x00}, {grid_search, 431, 0x00},
+    {grid_search, 432, 0x00}, {grid_search, 433, 0x00}, {grid_search, 434, 0x00},
+    {grid_search, 435, 0x00}, {grid_search, 436, 0x00}, {grid_search, 437, 0x00},
+    {grid_search, 438, 0x00}, {grid_search, 439, 0x00}, {grid_search, 440, 0x00},
+    {grid_search, 441, 0x00}, {grid_search, 442, 0x00}, {grid_search, 443, 0x00},
+    {grid_search, 444, 0x00}, {grid_search, 445, 0x00}, {grid_search, 446, 0x00},
+    {grid_search, 447, 0x00}, {grid_search, 448, 0x00}, {grid_search, 449, 0x00},
+    {grid_search, 450, 0x00}, {grid_search, 451, 0x00}, {grid_search, 452, 0x00},
+    {grid_search, 453, 0x00}, {grid_search, 454, 0x00}, {grid_search, 455, 0x00},
+    {grid_search, 456, 0x00}, {grid_search, 457, 0x00}, {grid_search, 458, 0x00},
+    {grid_search, 459, 0x00}, {grid_search, 460, 0x00}, {grid_search, 461, 0x00},
+    {grid_search, 462, 0x00}, {grid_search, 463, 0x00}, {grid_search, 464, 0x00},
+    {grid_search, 465, 0x00}, {grid_search, 466, 0x00}, {grid_search, 467, 0x00},
+    {grid_search, 468, 0x00}, {grid_search, 469, 0x00}, {grid_search, 470, 0x00},
+    {grid_search, 471, 0x00}, {grid_search, 472, 0x00}, {grid_search, 473, 0x00},
+    {grid_search, 474, 0x00}, {grid_search, 475, 0x00}, {grid_search, 476, 0x00},
+    {grid_search, 477, 0x00}, {grid_search, 478, 0x00}, {grid_search, 479, 0x00},
+    {grid_search, 480, 0x00}, {grid_search, 481, 0x00}, {grid_search, 482, 0x00},
+    {grid_search, 483, 0x00}, {grid_search, 484, 0x00}, {grid_search, 485, 0x00},
+    {grid_search, 486, 0x00}, {grid_search, 487, 0x00}, {grid_search, 488, 0x00},
+    {grid_search, 489, 0x00}, {grid_search, 490, 0x00}, {grid_search, 491, 0x00},
+    {grid_search, 492, 0x00}, {grid_search, 493, 0x00}, {grid_search, 494, 0x00},
+    {grid_search, 495, 0x00}, {grid_search, 496, 0x00}, {grid_search, 497, 0x00},
+    {grid_search, 498, 0x00}, {grid_search, 499, 0x00}, {grid_search, 500, 0x00},
+    {grid_search, 501, 0x00}, {grid_search, 502, 0x00}, {grid_search, 503, 0x00},
+    {grid_search, 504, 0x00}, {grid_search, 505, 0x00}, {grid_search, 506, 0x00},
+    {grid_search, 507, 0x00}, {grid_search, 508, 0x00}, {grid_search, 509, 0x00},
+    {grid_search, 510, 0x00}, {grid_search, 511, 0x00}, {grid_search, 512, 0x00},
+    {grid_search, 513, 0x00}, {grid_search, 514, 0x00}, {grid_search, 515, 0x00},
+    {grid_search, 516, 0x00}, {grid_search, 517, 0x00}, {grid_search, 518, 0x00},
+    {grid_search, 519, 0x00}, {grid_search, 520, 0x00}, {grid_search, 521, 0x00},
+    {grid_search, 522, 0x00}, {grid_search, 523, 0x00}, {grid_search, 524, 0x00},
+    {grid_search, 525, 0x00}, {grid_search, 526, 0x00}, {grid_search, 527, 0x00},
+    {grid_search, 528, 0x00}, {grid_search, 529, 0x00}, {grid_search, 530, 0x00},
+    {grid_search, 531, 0x00}, {grid_search, 532, 0x00}, {grid_search, 533, 0x00},
+    {grid_search, 534, 0x00}, {grid_search, 535, 0x00}, {grid_search, 536, 0x00},
+    {grid_search, 537, 0x00}, {grid_search, 538, 0x00}, {grid_search, 539, 0x00},
+    {grid_search, 540, 0x00}, {grid_search, 545, 0xe0}, {grid_search, 546, 0x2e},
+    {grid_search, 547, 0x00}, {grid_search, 548, 0x00}, {grid_search, 549, 0xe0},
+    {grid_search, 550, 0x2e}, {grid_search, 551, 0x00}, {grid_search, 552, 0x00},
+    {grid_search, 553, 0x00}, {grid_search, 554, 0x00}, {grid_touched, 0, 0x00},
+    {grid_touched, 1, 0x00},  {grid_touched, 2, 0x00},  {grid_touched, 3, 0x00},
+    {grid_search, 0, 0x00},   {grid_search, 1, 0x00},   {grid_search, 2, 0x00},
+    {grid_search, 3, 0x00},   {grid_search, 4, 0x00},   {grid_search, 5, 0x00},
+    {grid_search, 6, 0x00},   {grid_search, 7, 0x00},   {grid_search, 8, 0xff},
+    {grid_search, 9, 0xff},   {grid_search, 10, 0xff},  {grid_search, 11, 0xff},
+    {grid_search, 12, 0x00},  {grid_search, 13, 0x00},  {grid_search, 14, 0x00},
+    {grid_search, 15, 0x00},  {grid_search, 16, 0x00},  {grid_search, 17, 0x00},
+    {grid_search, 18, 0x00},  {grid_search, 19, 0x00},  {grid_search, 20, 0x00},
+    {grid_search, 21, 0x00},  {grid_search, 22, 0x00},  {grid_search, 23, 0x00},
+    {grid_search, 24, 0x00},  {grid_search, 25, 0x00},  {grid_search, 26, 0x00},
+    {grid_search, 27, 0x00},  {grid_search, 28, 0x00},  {grid_search, 29, 0x13},
+    {grid_search, 30, 0x00},  {grid_search, 31, 0x38},  {grid_search, 32, 0x10},
+    {grid_search, 33, 0x00},  {grid_search, 34, 0x00},  {grid_search, 35, 0x00},
+    {grid_search, 36, 0x10},  {grid_search, 37, 0x00},  {grid_search, 38, 0x00},
+    {grid_search, 39, 0x00},  {grid_search, 40, 0x00},  {grid_search, 41, 0x01},
+    {grid_search, 42, 0x00},  {grid_search, 43, 0x00},  {grid_search, 44, 0x00},
+    {grid_search, 45, 0x18},  {grid_search, 46, 0x00},  {grid_search, 47, 0x38},
+    {grid_search, 72, 0x00},  {grid_search, 73, 0x00},  {grid_search, 74, 0x00},
+    {grid_search, 75, 0x00},  {grid_search, 88, 0x00},  {grid_search, 89, 0x00},
+    {grid_search, 90, 0x00},  {grid_search, 91, 0x00},  {grid_search, 112, 0x00},
+    {grid_search, 113, 0x00}, {grid_search, 114, 0x00}, {grid_search, 115, 0x00},
+    {grid_search, 116, 0x00}, {grid_search, 117, 0x00}, {grid_search, 118, 0x00},
+    {grid_search, 119, 0x00}, {grid_search, 120, 0x00}, {grid_search, 121, 0x00},
+    {grid_search, 122, 0x00}, {grid_search, 123, 0x00}, {grid_search, 124, 0x00},
+    {grid_search, 125, 0x00}, {grid_search, 126, 0x00}, {grid_search, 127, 0x00},
+    {grid_search, 128, 0x00}, {grid_search, 129, 0x00}, {grid_search, 130, 0x00},
+    {grid_search, 131, 0x00}, {grid_search, 132, 0x00}, {grid_search, 133, 0x00},
+    {grid_search, 134, 0x00}, {grid_search, 135, 0x00}, {grid_search, 136, 0x00},
+    {grid_search, 137, 0x00}, {grid_search, 138, 0x00}, {grid_search, 139, 0x00},
+    {grid_search, 140, 0x00}, {grid_search, 141, 0x00}, {grid_search, 142, 0x00},
+    {grid_search, 143, 0x00}, {grid_search, 144, 0x10}, {grid_search, 145, 0x00},
+    {grid_search, 146, 0x00}, {grid_search, 147, 0x00}, {grid_search, 148, 0x17},
+    {grid_search, 149, 0x00}, {grid_search, 150, 0x00}, {grid_search, 151, 0x00},
+    {grid_search, 152, 0x10}, {grid_search, 153, 0x00}, {grid_search, 154, 0x00},
+    {grid_search, 155, 0x00}, {grid_search, 156, 0x17}, {grid_search, 157, 0x00},
+    {grid_search, 158, 0x00}, {grid_search, 159, 0x00}, {grid_search, 160, 0x10},
+    {grid_search, 161, 0x00}, {grid_search, 162, 0x00}, {grid_search, 163, 0x00},
+    {grid_search, 164, 0x17}, {grid_search, 165, 0x00}, {grid_search, 166, 0x00},
+    {grid_search, 167, 0x00}, {grid_search, 168, 0x10}, {grid_search, 169, 0x00},
+    {grid_search, 170, 0x00}, {grid_search, 171, 0x00}, {grid_search, 172, 0x17},
+    {grid_search, 173, 0x00}, {grid_search, 174, 0x00}, {grid_search, 175, 0x00},
+    {grid_search, 276, 0x00}, {grid_search, 277, 0x00}, {grid_search, 278, 0x10},
+    {grid_search, 279, 0x00}, {grid_search, 280, 0x00}, {grid_search, 281, 0x11},
+    {grid_search, 282, 0x10}, {grid_search, 283, 0x00}, {grid_search, 284, 0x00},
+    {grid_search, 285, 0x22}, {grid_search, 286, 0x10}, {grid_search, 287, 0x00},
+    {grid_search, 288, 0x00}, {grid_search, 289, 0x33}, {grid_search, 290, 0x10},
+    {grid_search, 291, 0x00}, {grid_search, 292, 0x00}, {grid_search, 293, 0x44},
+    {grid_search, 294, 0x10}, {grid_search, 295, 0x00}, {grid_search, 296, 0x00},
+    {grid_search, 297, 0x55}, {grid_search, 298, 0x10}, {grid_search, 299, 0x00},
+    {grid_search, 300, 0x00}, {grid_search, 301, 0x66}, {grid_search, 302, 0x10},
+    {grid_search, 303, 0x00}, {grid_search, 304, 0x00}, {grid_search, 305, 0x77},
+    {grid_search, 306, 0x10}, {grid_search, 307, 0x00}, {grid_search, 308, 0x00},
+    {grid_search, 309, 0x88}, {grid_search, 310, 0x10}, {grid_search, 311, 0x00},
+    {grid_search, 312, 0x00}, {grid_search, 313, 0x99}, {grid_search, 314, 0x10},
+    {grid_search, 315, 0x00}, {grid_search, 316, 0x00}, {grid_search, 317, 0x00},
+    {grid_search, 318, 0x00}, {grid_search, 319, 0x00}, {grid_search, 320, 0x00},
+    {grid_search, 321, 0x00}, {grid_search, 322, 0x00}, {grid_search, 323, 0x00},
+    {grid_search, 324, 0x00}, {grid_search, 325, 0x00}, {grid_search, 326, 0x00},
+    {grid_search, 327, 0x00}, {grid_search, 328, 0x00}, {grid_search, 329, 0x00},
+    {grid_search, 330, 0x00}, {grid_search, 331, 0x00}, {grid_search, 332, 0x00},
+    {grid_search, 333, 0x00}, {grid_search, 334, 0x00}, {grid_search, 335, 0x00},
+    {grid_search, 336, 0x00}, {grid_search, 337, 0x00}, {grid_search, 338, 0x00},
+    {grid_search, 339, 0x00}, {grid_search, 340, 0x00}, {grid_search, 341, 0x00},
+    {grid_search, 342, 0x00}, {grid_search, 343, 0x00}, {grid_search, 344, 0x00},
+    {grid_search, 345, 0x00}, {grid_search, 346, 0x00}, {grid_search, 347, 0x00},
+    {grid_search, 348, 0x00}, {grid_search, 349, 0x00}, {grid_search, 350, 0x00},
+    {grid_search, 351, 0x00}, {grid_search, 352, 0x00}, {grid_search, 353, 0x00},
+    {grid_search, 354, 0x00}, {grid_search, 355, 0x00}, {grid_search, 356, 0x00},
+    {grid_search, 361, 0x00}, {grid_search, 362, 0x00}, {grid_search, 363, 0x00},
+    {grid_search, 364, 0x00}, {grid_search, 365, 0x00}, {grid_search, 366, 0x00},
+    {grid_search, 367, 0x00}, {grid_search, 368, 0x00}, {grid_search, 369, 0x00},
+    {grid_search, 370, 0x00}, {grid_search, 371, 0x00}, {grid_search, 372, 0x00},
+    {grid_search, 373, 0x00}, {grid_search, 374, 0x00}, {grid_search, 375, 0x00},
+    {grid_search, 376, 0x00}, {grid_search, 377, 0x00}, {grid_search, 378, 0x00},
+    {grid_search, 379, 0x00}, {grid_search, 380, 0x00}, {grid_search, 381, 0x00},
+    {grid_search, 382, 0x00}, {grid_search, 383, 0x00}, {grid_search, 384, 0x00},
+    {grid_search, 385, 0x00}, {grid_search, 386, 0x00}, {grid_search, 387, 0x00},
+    {grid_search, 388, 0x00}, {grid_search, 389, 0x00}, {grid_search, 390, 0x00},
+    {grid_search, 391, 0x00}, {grid_search, 392, 0x00}, {grid_search, 393, 0x00},
+    {grid_search, 394, 0x00}, {grid_search, 395, 0x00}, {grid_search, 396, 0x00},
+    {grid_search, 397, 0x00}, {grid_search, 398, 0x00}, {grid_search, 399, 0x00},
+    {grid_search, 400, 0x00}, {grid_search, 401, 0x00}, {grid_search, 402, 0x00},
+    {grid_search, 403, 0x00}, {grid_search, 404, 0x00}, {grid_search, 405, 0x00},
+    {grid_search, 406, 0x00}, {grid_search, 407, 0x00}, {grid_search, 408, 0x00},
+    {grid_search, 409, 0x00}, {grid_search, 410, 0x00}, {grid_search, 411, 0x00},
+    {grid_search, 412, 0x00}, {grid_search, 413, 0x00}, {grid_search, 414, 0x00},
+    {grid_search, 415, 0x00}, {grid_search, 416, 0x00}, {grid_search, 417, 0x00},
+    {grid_search, 418, 0x00}, {grid_search, 419, 0x00}, {grid_search, 420, 0x00},
+    {grid_search, 421, 0x00}, {grid_search, 422, 0x00}, {grid_search, 423, 0x00},
+    {grid_search, 424, 0x00}, {grid_search, 425, 0x00}, {grid_search, 426, 0x00},
+    {grid_search, 427, 0x00}, {grid_search, 428, 0x00}, {grid_search, 429, 0x00},
+    {grid_search, 430, 0x00}, {grid_search, 431, 0x00}, {grid_search, 432, 0x00},
+    {grid_search, 433, 0x00}, {grid_search, 434, 0x00}, {grid_search, 435, 0x00},
+    {grid_search, 436, 0x00}, {grid_search, 437, 0x00}, {grid_search, 438, 0x00},
+    {grid_search, 439, 0x00}, {grid_search, 440, 0x00}, {grid_search, 441, 0x00},
+    {grid_search, 442, 0x00}, {grid_search, 443, 0x00}, {grid_search, 444, 0x00},
+    {grid_search, 445, 0x00}, {grid_search, 446, 0x00}, {grid_search, 447, 0x00},
+    {grid_search, 448, 0x00}, {grid_search, 449, 0x00}, {grid_search, 450, 0x00},
+    {grid_search, 451, 0x00}, {grid_search, 452, 0x00}, {grid_search, 453, 0x00},
+    {grid_search, 454, 0x00}, {grid_search, 455, 0x00}, {grid_search, 456, 0x00},
+    {grid_search, 457, 0x00}, {grid_search, 458, 0x00}, {grid_search, 459, 0x00},
+    {grid_search, 460, 0x00}, {grid_search, 461, 0x00}, {grid_search, 462, 0x00},
+    {grid_search, 463, 0x00}, {grid_search, 464, 0x00}, {grid_search, 465, 0x00},
+    {grid_search, 466, 0x00}, {grid_search, 467, 0x00}, {grid_search, 468, 0x00},
+    {grid_search, 469, 0x00}, {grid_search, 470, 0x00}, {grid_search, 471, 0x00},
+    {grid_search, 472, 0x00}, {grid_search, 473, 0x00}, {grid_search, 474, 0x00},
+    {grid_search, 475, 0x00}, {grid_search, 476, 0x00}, {grid_search, 477, 0x00},
+    {grid_search, 478, 0x00}, {grid_search, 479, 0x00}, {grid_search, 480, 0x00},
+    {grid_search, 481, 0x00}, {grid_search, 482, 0x00}, {grid_search, 483, 0x00},
+    {grid_search, 484, 0x00}, {grid_search, 485, 0x00}, {grid_search, 486, 0x00},
+    {grid_search, 487, 0x00}, {grid_search, 488, 0x00}, {grid_search, 489, 0x00},
+    {grid_search, 490, 0x00}, {grid_search, 491, 0x00}, {grid_search, 492, 0x00},
+    {grid_search, 493, 0x00}, {grid_search, 494, 0x00}, {grid_search, 495, 0x00},
+    {grid_search, 496, 0x00}, {grid_search, 497, 0x00}, {grid_search, 498, 0x00},
+    {grid_search, 499, 0x00}, {grid_search, 500, 0x00}, {grid_search, 501, 0x00},
+    {grid_search, 502, 0x00}, {grid_search, 503, 0x00}, {grid_search, 504, 0x00},
+    {grid_search, 505, 0x00}, {grid_search, 506, 0x00}, {grid_search, 507, 0x00},
+    {grid_search, 508, 0x00}, {grid_search, 509, 0x00}, {grid_search, 510, 0x00},
+    {grid_search, 511, 0x00}, {grid_search, 512, 0x00}, {grid_search, 513, 0x00},
+    {grid_search, 514, 0x00}, {grid_search, 515, 0x00}, {grid_search, 516, 0x00},
+    {grid_search, 517, 0x00}, {grid_search, 518, 0x00}, {grid_search, 519, 0x00},
+    {grid_search, 520, 0x00}, {grid_search, 521, 0x00}, {grid_search, 522, 0x00},
+    {grid_search, 523, 0x00}, {grid_search, 524, 0x00}, {grid_search, 525, 0x00},
+    {grid_search, 526, 0x00}, {grid_search, 527, 0x00}, {grid_search, 528, 0x00},
+    {grid_search, 529, 0x00}, {grid_search, 530, 0x00}, {grid_search, 531, 0x00},
+    {grid_search, 532, 0x00}, {grid_search, 533, 0x00}, {grid_search, 534, 0x00},
+    {grid_search, 535, 0x00}, {grid_search, 536, 0x00}, {grid_search, 537, 0x00},
+    {grid_search, 538, 0x00}, {grid_search, 539, 0x00}, {grid_search, 540, 0x00},
+    {grid_search, 545, 0xe0}, {grid_search, 546, 0x2e}, {grid_search, 547, 0x00},
+    {grid_search, 548, 0x00}, {grid_search, 549, 0xe0}, {grid_search, 550, 0x2e},
+    {grid_search, 551, 0x00}, {grid_search, 552, 0x00}, {grid_search, 553, 0x00},
+    {grid_search, 554, 0x00}, {grid_cells, 0, 0x00},    {grid_cells, 4, 0x00},
+    {grid_cells, 8, 0x00},    {grid_cells, 12, 0x00},   {grid_cells, 16, 0x00},
+    {grid_cells, 20, 0x00},   {grid_cells, 24, 0x00},   {grid_cells, 28, 0x00},
+    {grid_cells, 32, 0x00},   {grid_cells, 36, 0x00},   {grid_cells, 40, 0x00},
+    {grid_cells, 44, 0x00},   {grid_cells, 48, 0x00},   {grid_cells, 52, 0x00},
+    {grid_cells, 56, 0x00},   {grid_cells, 60, 0x00},   {grid_cells, 64, 0x00},
+    {grid_cells, 68, 0x00},   {grid_cells, 72, 0x00},   {grid_cells, 76, 0x00},
+    {grid_cells, 80, 0x00},   {grid_cells, 84, 0x00},   {grid_cells, 88, 0x00},
+    {grid_cells, 92, 0x00},   {grid_cells, 96, 0x00},   {grid_cells, 100, 0x00},
+    {grid_cells, 104, 0x00},  {grid_cells, 108, 0x00},  {grid_cells, 112, 0x00},
+    {grid_cells, 116, 0x00},  {grid_cells, 120, 0x00},  {grid_cells, 124, 0x00},
+    {grid_cells, 128, 0x00},  {grid_cells, 132, 0x00},  {grid_cells, 136, 0x00},
+    {grid_cells, 140, 0x00},  {grid_cells, 144, 0x00},  {grid_cells, 148, 0x00},
+    {grid_cells, 152, 0x00},  {grid_cells, 156, 0x00},  {grid_cells, 160, 0x00},
+    {grid_cells, 164, 0x00},  {grid_cells, 168, 0x00},  {grid_cells, 172, 0x00},
+    {grid_cells, 176, 0x00},  {grid_cells, 180, 0x00},  {grid_cells, 184, 0x00},
+    {grid_cells, 188, 0x00},  {grid_cells, 192, 0x00},  {grid_cells, 196, 0x00},
+    {grid_cells, 200, 0x00},  {grid_cells, 204, 0x00},  {grid_cells, 208, 0x00},
+    {grid_cells, 212, 0x00},  {grid_cells, 216, 0x00},  {grid_cells, 220, 0x00},
+    {grid_cells, 224, 0x00},  {grid_cells, 228, 0x00},  {grid_cells, 232, 0x00},
+    {grid_cells, 236, 0x00},  {grid_cells, 240, 0x00},  {grid_cells, 244, 0x00},
+    {grid_cells, 248, 0x00},  {grid_cells, 252, 0x00},  {grid_cells, 256, 0x00},
+    {grid_cells, 260, 0x00},  {grid_cells, 264, 0x00},  {grid_cells, 268, 0x00},
+    {grid_cells, 272, 0x00},  {grid_cells, 276, 0x00},  {grid_cells, 280, 0x00},
+    {grid_cells, 284, 0x00},  {grid_cells, 288, 0x00},  {grid_cells, 292, 0x00},
+    {grid_cells, 296, 0x00},  {grid_cells, 300, 0x00},  {grid_cells, 304, 0x00},
+    {grid_cells, 308, 0x00},  {grid_cells, 312, 0x00},  {grid_cells, 316, 0x00},
+    {grid_cells, 320, 0x00},  {grid_cells, 324, 0x00},  {grid_cells, 328, 0x00},
+    {grid_cells, 332, 0x00},  {grid_cells, 336, 0x00},  {grid_cells, 340, 0x00},
+    {grid_cells, 344, 0x00},  {grid_cells, 348, 0x00},  {grid_cells, 352, 0x00},
+    {grid_cells, 356, 0x00},  {grid_cells, 360, 0x00},  {grid_cells, 364, 0x00},
+    {grid_cells, 368, 0x00},  {grid_cells, 372, 0x00},  {grid_cells, 376, 0x00},
+    {grid_cells, 380, 0x00},  {grid_cells, 384, 0x00},  {grid_cells, 388, 0x00},
+    {grid_cells, 392, 0x00},  {grid_cells, 396, 0x00},  {grid_cells, 400, 0x00},
+    {grid_cells, 404, 0x00},  {grid_cells, 408, 0x00},  {grid_cells, 412, 0x00},
+    {grid_cells, 416, 0x00},  {grid_cells, 420, 0x00},  {grid_cells, 424, 0x00},
+    {grid_cells, 428, 0x00},  {grid_cells, 432, 0x00},  {grid_cells, 436, 0x00},
+    {grid_cells, 440, 0x00},  {grid_cells, 444, 0x00},  {grid_cells, 448, 0x00},
+    {grid_cells, 452, 0x00},  {grid_cells, 456, 0x00},  {grid_cells, 460, 0x00},
+    {grid_cells, 464, 0x00},  {grid_cells, 468, 0x00},  {grid_cells, 472, 0x00},
+    {grid_cells, 476, 0x00},  {grid_cells, 480, 0x00},  {grid_cells, 484, 0x00},
+    {grid_cells, 488, 0x00},  {grid_cells, 492, 0x00},  {grid_cells, 496, 0x00},
+    {grid_cells, 500, 0x00},  {grid_cells, 504, 0x00},  {grid_cells, 508, 0x00},
+    {grid_cells, 512, 0x00},  {grid_cells, 516, 0x00},  {grid_cells, 520, 0x00},
+    {grid_cells, 524, 0x00},  {grid_cells, 528, 0x00},  {grid_cells, 532, 0x00},
+    {grid_cells, 536, 0x00},  {grid_cells, 540, 0x00},  {grid_cells, 544, 0x00},
+    {grid_cells, 548, 0x00},  {grid_cells, 552, 0x00},  {grid_cells, 556, 0x00},
+    {grid_cells, 560, 0x00},  {grid_cells, 564, 0x00},  {grid_cells, 568, 0x00},
+    {grid_cells, 572, 0x00},  {grid_cells, 576, 0x00},  {grid_cells, 580, 0x00},
+    {grid_cells, 584, 0x00},  {grid_cells, 588, 0x00},  {grid_cells, 592, 0x00},
+    {grid_cells, 596, 0x00},  {grid_cells, 600, 0x00},  {grid_cells, 604, 0x00},
+    {grid_cells, 608, 0x00},  {grid_cells, 612, 0x00},  {grid_cells, 616, 0x00},
+    {grid_cells, 620, 0x00},  {grid_cells, 624, 0x00},  {grid_cells, 628, 0x00},
+    {grid_cells, 632, 0x00},  {grid_cells, 636, 0x00},  {grid_cells, 640, 0x00},
+    {grid_cells, 644, 0x00},  {grid_cells, 648, 0x00},  {grid_cells, 652, 0x00},
+    {grid_cells, 656, 0x00},  {grid_cells, 660, 0x00},  {grid_cells, 664, 0x00},
+    {grid_cells, 668, 0x00},  {grid_cells, 672, 0x00},  {grid_cells, 676, 0x00},
+    {grid_cells, 680, 0x00},  {grid_cells, 684, 0x00},  {grid_cells, 688, 0x00},
+    {grid_cells, 692, 0x00},  {grid_cells, 696, 0x00},  {grid_cells, 700, 0x00},
+    {grid_cells, 704, 0x00},  {grid_cells, 708, 0x00},  {grid_cells, 712, 0x00},
+    {grid_cells, 716, 0x00},  {grid_cells, 720, 0x00},  {grid_cells, 724, 0x00},
+    {grid_cells, 728, 0x00},  {grid_cells, 732, 0x00},  {grid_cells, 736, 0x00},
+    {grid_cells, 740, 0x00},  {grid_cells, 744, 0x00},  {grid_cells, 748, 0x00},
+    {grid_cells, 752, 0x00},  {grid_cells, 756, 0x00},  {grid_cells, 760, 0x00},
+    {grid_cells, 764, 0x00},  {grid_cells, 768, 0x00},  {grid_cells, 772, 0x00},
+    {grid_cells, 776, 0x00},  {grid_cells, 780, 0x00},  {grid_cells, 784, 0x00},
+    {grid_cells, 788, 0x00},  {grid_cells, 792, 0x00},  {grid_cells, 796, 0x00},
+    {grid_cells, 800, 0x00},  {grid_cells, 804, 0x00},  {grid_cells, 808, 0x00},
+    {grid_cells, 812, 0x00},  {grid_cells, 816, 0x00},  {grid_cells, 820, 0x00},
+    {grid_cells, 824, 0x00},  {grid_cells, 828, 0x00},  {grid_cells, 832, 0x00},
+    {grid_cells, 836, 0x00},  {grid_cells, 840, 0x00},  {grid_cells, 844, 0x00},
+    {grid_cells, 848, 0x00},  {grid_cells, 852, 0x00},  {grid_cells, 856, 0x00},
+    {grid_cells, 860, 0x00},  {grid_cells, 864, 0x00},  {grid_cells, 868, 0x00},
+    {grid_cells, 872, 0x00},  {grid_cells, 876, 0x00},  {grid_cells, 880, 0x00},
+    {grid_cells, 884, 0x00},  {grid_cells, 888, 0x00},  {grid_cells, 892, 0x00},
+    {grid_cells, 896, 0x00},  {grid_cells, 900, 0x00},  {grid_cells, 904, 0x00},
+    {grid_cells, 908, 0x00},  {grid_cells, 912, 0x00},  {grid_cells, 916, 0x00},
+    {grid_cells, 920, 0x00},  {grid_cells, 924, 0x00},  {grid_cells, 928, 0x00},
+    {grid_cells, 932, 0x00},  {grid_cells, 936, 0x00},  {grid_cells, 940, 0x00},
+    {grid_cells, 944, 0x00},  {grid_cells, 948, 0x00},  {grid_cells, 952, 0x00},
+    {grid_cells, 956, 0x00},  {grid_cells, 960, 0x00},  {grid_cells, 964, 0x00},
+    {grid_cells, 968, 0x00},  {grid_cells, 972, 0x00},  {grid_cells, 976, 0x00},
+    {grid_cells, 980, 0x00},  {grid_cells, 984, 0x00},  {grid_cells, 988, 0x00},
+    {grid_cells, 992, 0x00},  {grid_cells, 996, 0x00},  {grid_cells, 1000, 0x00},
+    {grid_cells, 1004, 0x00}, {grid_cells, 1008, 0x00}, {grid_cells, 1012, 0x00},
+    {grid_cells, 1016, 0x00}, {grid_cells, 1020, 0x00}, {grid_touched, 0, 0x00},
+    {grid_touched, 1, 0x00},  {grid_touched, 2, 0x00},  {grid_touched, 3, 0x00},
+    {grid_search, 0, 0x00},   {grid_search, 1, 0x00},   {grid_search, 2, 0x00},
+    {grid_search, 3, 0x00},   {grid_search, 4, 0x00},   {grid_search, 5, 0x00},
+    {grid_search, 6, 0x00},   {grid_search, 7, 0x00},   {grid_search, 8, 0xff},
+    {grid_search, 9, 0xff},   {grid_search, 10, 0xff},  {grid_search, 11, 0xff},
+    {grid_search, 12, 0x00},  {grid_search, 13, 0x00},  {grid_search, 14, 0x00},
+    {grid_search, 15, 0x00},  {grid_search, 16, 0x00},  {grid_search, 17, 0x00},
+    {grid_search, 18, 0x00},  {grid_search, 19, 0x00},  {grid_search, 20, 0x00},
+    {grid_search, 21, 0x00},  {grid_search, 22, 0x00},  {grid_search, 23, 0x00},
+    {grid_search, 24, 0x00},  {grid_search, 25, 0x00},  {grid_search, 26, 0x00},
+    {grid_search, 27, 0x00},  {grid_search, 28, 0x00},  {grid_search, 29, 0x13},
+    {grid_search, 30, 0x00},  {grid_search, 31, 0x38},  {grid_search, 32, 0x01},
+    {grid_search, 33, 0x01},  {grid_search, 34, 0x00},  {grid_search, 35, 0x00},
+    {grid_search, 36, 0x01},  {grid_search, 37, 0x00},  {grid_search, 38, 0x00},
+    {grid_search, 39, 0x00},  {grid_search, 40, 0x08},  {grid_search, 41, 0x01},
+    {grid_search, 42, 0x00},  {grid_search, 43, 0x00},  {grid_search, 44, 0x00},
+    {grid_search, 45, 0x18},  {grid_search, 46, 0x00},  {grid_search, 47, 0x38},
+    {grid_search, 72, 0x00},  {grid_search, 73, 0x00},  {grid_search, 74, 0x00},
+    {grid_search, 75, 0x00},  {grid_search, 88, 0x00},  {grid_search, 89, 0x00},
+    {grid_search, 90, 0x00},  {grid_search, 91, 0x00},  {grid_search, 112, 0x00},
+    {grid_search, 113, 0x00}, {grid_search, 114, 0x00}, {grid_search, 115, 0x00},
+    {grid_search, 116, 0x00}, {grid_search, 117, 0x00}, {grid_search, 118, 0x00},
+    {grid_search, 119, 0x00}, {grid_search, 120, 0x00}, {grid_search, 121, 0x00},
+    {grid_search, 122, 0x00}, {grid_search, 123, 0x00}, {grid_search, 124, 0x00},
+    {grid_search, 125, 0x00}, {grid_search, 126, 0x00}, {grid_search, 127, 0x00},
+    {grid_search, 128, 0x00}, {grid_search, 129, 0x00}, {grid_search, 130, 0x00},
+    {grid_search, 131, 0x00}, {grid_search, 132, 0x00}, {grid_search, 133, 0x00},
+    {grid_search, 134, 0x00}, {grid_search, 135, 0x00}, {grid_search, 136, 0x00},
+    {grid_search, 137, 0x00}, {grid_search, 138, 0x00}, {grid_search, 139, 0x00},
+    {grid_search, 140, 0x00}, {grid_search, 141, 0x00}, {grid_search, 142, 0x00},
+    {grid_search, 143, 0x00}, {grid_search, 144, 0x10}, {grid_search, 145, 0x00},
+    {grid_search, 146, 0x00}, {grid_search, 147, 0x00}, {grid_search, 148, 0x17},
+    {grid_search, 149, 0x00}, {grid_search, 150, 0x00}, {grid_search, 151, 0x00},
+    {grid_search, 152, 0x10}, {grid_search, 153, 0x00}, {grid_search, 154, 0x00},
+    {grid_search, 155, 0x00}, {grid_search, 156, 0x17}, {grid_search, 157, 0x00},
+    {grid_search, 158, 0x00}, {grid_search, 159, 0x00}, {grid_search, 160, 0x10},
+    {grid_search, 161, 0x00}, {grid_search, 162, 0x00}, {grid_search, 163, 0x00},
+    {grid_search, 164, 0x17}, {grid_search, 165, 0x00}, {grid_search, 166, 0x00},
+    {grid_search, 167, 0x00}, {grid_search, 168, 0x10}, {grid_search, 169, 0x00},
+    {grid_search, 170, 0x00}, {grid_search, 171, 0x00}, {grid_search, 172, 0x17},
+    {grid_search, 173, 0x00}, {grid_search, 174, 0x00}, {grid_search, 175, 0x00},
+    {grid_search, 276, 0x00}, {grid_search, 277, 0x00}, {grid_search, 278, 0x10},
+    {grid_search, 279, 0x00}, {grid_search, 280, 0x00}, {grid_search, 281, 0x11},
+    {grid_search, 282, 0x10}, {grid_search, 283, 0x00}, {grid_search, 284, 0x00},
+    {grid_search, 285, 0x22}, {grid_search, 286, 0x10}, {grid_search, 287, 0x00},
+    {grid_search, 288, 0x00}, {grid_search, 289, 0x33}, {grid_search, 290, 0x10},
+    {grid_search, 291, 0x00}, {grid_search, 292, 0x00}, {grid_search, 293, 0x44},
+    {grid_search, 294, 0x10}, {grid_search, 295, 0x00}, {grid_search, 296, 0x00},
+    {grid_search, 297, 0x55}, {grid_search, 298, 0x10}, {grid_search, 299, 0x00},
+    {grid_search, 300, 0x00}, {grid_search, 301, 0x66}, {grid_search, 302, 0x10},
+    {grid_search, 303, 0x00}, {grid_search, 304, 0x00}, {grid_search, 305, 0x77},
+    {grid_search, 306, 0x10}, {grid_search, 307, 0x00}, {grid_search, 308, 0x00},
+    {grid_search, 309, 0x88}, {grid_search, 310, 0x10}, {grid_search, 311, 0x00},
+    {grid_search, 312, 0x00}, {grid_search, 313, 0x99}, {grid_search, 314, 0x10},
+    {grid_search, 315, 0x00}, {grid_search, 316, 0x00}, {grid_search, 317, 0x00},
+    {grid_search, 318, 0x00}, {grid_search, 319, 0x00}, {grid_search, 320, 0x00},
+    {grid_search, 321, 0x00}, {grid_search, 322, 0x00}, {grid_search, 323, 0x00},
+    {grid_search, 324, 0x00}, {grid_search, 325, 0x00}, {grid_search, 326, 0x00},
+    {grid_search, 327, 0x00}, {grid_search, 328, 0x00}, {grid_search, 329, 0x00},
+    {grid_search, 330, 0x00}, {grid_search, 331, 0x00}, {grid_search, 332, 0x00},
+    {grid_search, 333, 0x00}, {grid_search, 334, 0x00}, {grid_search, 335, 0x00},
+    {grid_search, 336, 0x00}, {grid_search, 337, 0x00}, {grid_search, 338, 0x00},
+    {grid_search, 339, 0x00}, {grid_search, 340, 0x00}, {grid_search, 341, 0x00},
+    {grid_search, 342, 0x00}, {grid_search, 343, 0x00}, {grid_search, 344, 0x00},
+    {grid_search, 345, 0x00}, {grid_search, 346, 0x00}, {grid_search, 347, 0x00},
+    {grid_search, 348, 0x00}, {grid_search, 349, 0x00}, {grid_search, 350, 0x00},
+    {grid_search, 351, 0x00}, {grid_search, 352, 0x00}, {grid_search, 353, 0x00},
+    {grid_search, 354, 0x00}, {grid_search, 355, 0x00}, {grid_search, 356, 0x00},
+    {grid_search, 361, 0x00}, {grid_search, 362, 0x00}, {grid_search, 363, 0x00},
+    {grid_search, 364, 0x00}, {grid_search, 365, 0x00}, {grid_search, 366, 0x00},
+    {grid_search, 367, 0x00}, {grid_search, 368, 0x00}, {grid_search, 369, 0x00},
+    {grid_search, 370, 0x00}, {grid_search, 371, 0x00}, {grid_search, 372, 0x00},
+    {grid_search, 373, 0x00}, {grid_search, 374, 0x00}, {grid_search, 375, 0x00},
+    {grid_search, 376, 0x00}, {grid_search, 377, 0x00}, {grid_search, 378, 0x00},
+    {grid_search, 379, 0x00}, {grid_search, 380, 0x00}, {grid_search, 381, 0x00},
+    {grid_search, 382, 0x00}, {grid_search, 383, 0x00}, {grid_search, 384, 0x00},
+    {grid_search, 385, 0x00}, {grid_search, 386, 0x00}, {grid_search, 387, 0x00},
+    {grid_search, 388, 0x00}, {grid_search, 389, 0x00}, {grid_search, 390, 0x00},
+    {grid_search, 391, 0x00}, {grid_search, 392, 0x00}, {grid_search, 393, 0x00},
+    {grid_search, 394, 0x00}, {grid_search, 395, 0x00}, {grid_search, 396, 0x00},
+    {grid_search, 397, 0x00}, {grid_search, 398, 0x00}, {grid_search, 399, 0x00},
+    {grid_search, 400, 0x00}, {grid_search, 401, 0x00}, {grid_search, 402, 0x00},
+    {grid_search, 403, 0x00}, {grid_search, 404, 0x00}, {grid_search, 405, 0x00},
+    {grid_search, 406, 0x00}, {grid_search, 407, 0x00}, {grid_search, 408, 0x00},
+    {grid_search, 409, 0x00}, {grid_search, 410, 0x00}, {grid_search, 411, 0x00},
+    {grid_search, 412, 0x00}, {grid_search, 413, 0x00}, {grid_search, 414, 0x00},
+    {grid_search, 415, 0x00}, {grid_search, 416, 0x00}, {grid_search, 417, 0x00},
+    {grid_search, 418, 0x00}, {grid_search, 419, 0x00}, {grid_search, 420, 0x00},
+    {grid_search, 421, 0x00}, {grid_search, 422, 0x00}, {grid_search, 423, 0x00},
+    {grid_search, 424, 0x00}, {grid_search, 425, 0x00}, {grid_search, 426, 0x00},
+    {grid_search, 427, 0x00}, {grid_search, 428, 0x00}, {grid_search, 429, 0x00},
+    {grid_search, 430, 0x00}, {grid_search, 431, 0x00}, {grid_search, 432, 0x00},
+    {grid_search, 433, 0x00}, {grid_search, 434, 0x00}, {grid_search, 435, 0x00},
+    {grid_search, 436, 0x00}, {grid_search, 437, 0x00}, {grid_search, 438, 0x00},
+    {grid_search, 439, 0x00}, {grid_search, 440, 0x00}, {grid_search, 441, 0x00},
+    {grid_search, 442, 0x00}, {grid_search, 443, 0x00}, {grid_search, 444, 0x00},
+    {grid_search, 445, 0x00}, {grid_search, 446, 0x00}, {grid_search, 447, 0x00},
+    {grid_search, 448, 0x00}, {grid_search, 449, 0x00}, {grid_search, 450, 0x00},
+    {grid_search, 451, 0x00}, {grid_search, 452, 0x00}, {grid_search, 453, 0x00},
+    {grid_search, 454, 0x00}, {grid_search, 455, 0x00}, {grid_search, 456, 0x00},
+    {grid_search, 457, 0x00}, {grid_search, 458, 0x00}, {grid_search, 459, 0x00},
+    {grid_search, 460, 0x00}, {grid_search, 461, 0x00}, {grid_search, 462, 0x00},
+    {grid_search, 463, 0x00}, {grid_search, 464, 0x00}, {grid_search, 465, 0x00},
+    {grid_search, 466, 0x00}, {grid_search, 467, 0x00}, {grid_search, 468, 0x00},
+    {grid_search, 469, 0x00}, {grid_search, 470, 0x00}, {grid_search, 471, 0x00},
+    {grid_search, 472, 0x00}, {grid_search, 473, 0x00}, {grid_search, 474, 0x00},
+    {grid_search, 475, 0x00}, {grid_search, 476, 0x00}, {grid_search, 477, 0x00},
+    {grid_search, 478, 0x00}, {grid_search, 479, 0x00}, {grid_search, 480, 0x00},
+    {grid_search, 481, 0x00}, {grid_search, 482, 0x00}, {grid_search, 483, 0x00},
+    {grid_search, 484, 0x00}, {grid_search, 485, 0x00}, {grid_search, 486, 0x00},
+    {grid_search, 487, 0x00}, {grid_search, 488, 0x00}, {grid_search, 489, 0x00},
+    {grid_search, 490, 0x00}, {grid_search, 491, 0x00}, {grid_search, 492, 0x00},
+    {grid_search, 493, 0x00}, {grid_search, 494, 0x00}, {grid_search, 495, 0x00},
+    {grid_search, 496, 0x00}, {grid_search, 497, 0x00}, {grid_search, 498, 0x00},
+    {grid_search, 499, 0x00}, {grid_search, 500, 0x00}, {grid_search, 501, 0x00},
+    {grid_search, 502, 0x00}, {grid_search, 503, 0x00}, {grid_search, 504, 0x00},
+    {grid_search, 505, 0x00}, {grid_search, 506, 0x00}, {grid_search, 507, 0x00},
+    {grid_search, 508, 0x00}, {grid_search, 509, 0x00}, {grid_search, 510, 0x00},
+    {grid_search, 511, 0x00}, {grid_search, 512, 0x00}, {grid_search, 513, 0x00},
+    {grid_search, 514, 0x00}, {grid_search, 515, 0x00}, {grid_search, 516, 0x00},
+    {grid_search, 517, 0x00}, {grid_search, 518, 0x00}, {grid_search, 519, 0x00},
+    {grid_search, 520, 0x00}, {grid_search, 521, 0x00}, {grid_search, 522, 0x00},
+    {grid_search, 523, 0x00}, {grid_search, 524, 0x00}, {grid_search, 525, 0x00},
+    {grid_search, 526, 0x00}, {grid_search, 527, 0x00}, {grid_search, 528, 0x00},
+    {grid_search, 529, 0x00}, {grid_search, 530, 0x00}, {grid_search, 531, 0x00},
+    {grid_search, 532, 0x00}, {grid_search, 533, 0x00}, {grid_search, 534, 0x00},
+    {grid_search, 535, 0x00}, {grid_search, 536, 0x00}, {grid_search, 537, 0x00},
+    {grid_search, 538, 0x00}, {grid_search, 539, 0x00}, {grid_search, 540, 0x00},
+    {grid_search, 545, 0xe0}, {grid_search, 546, 0x2e}, {grid_search, 547, 0x00},
+    {grid_search, 548, 0x00}, {grid_search, 549, 0xe0}, {grid_search, 550, 0x2e},
+    {grid_search, 551, 0x00}, {grid_search, 552, 0x00}, {grid_search, 553, 0x00},
+    {grid_search, 554, 0x00}, {grid_cells, 0, 0x00},    {grid_cells, 4, 0x00},
+    {grid_cells, 8, 0x00},    {grid_cells, 12, 0x00},   {grid_cells, 16, 0x00},
+    {grid_cells, 20, 0x00},   {grid_cells, 24, 0x00},   {grid_cells, 28, 0x00},
+    {grid_cells, 32, 0x00},   {grid_cells, 36, 0x00},   {grid_cells, 40, 0x00},
+    {grid_cells, 44, 0x00},   {grid_cells, 48, 0x00},   {grid_cells, 52, 0x00},
+    {grid_cells, 56, 0x00},   {grid_cells, 60, 0x00},   {grid_cells, 64, 0x00},
+    {grid_cells, 68, 0x00},   {grid_cells, 72, 0x00},   {grid_cells, 76, 0x00},
+    {grid_cells, 80, 0x00},   {grid_cells, 84, 0x00},   {grid_cells, 88, 0x00},
+    {grid_cells, 92, 0x00},   {grid_cells, 96, 0x00},   {grid_cells, 100, 0x00},
+    {grid_cells, 104, 0x00},  {grid_cells, 108, 0x00},  {grid_cells, 112, 0x00},
+    {grid_cells, 116, 0x00},  {grid_cells, 120, 0x00},  {grid_cells, 124, 0x00},
+    {grid_cells, 128, 0x00},  {grid_cells, 132, 0x00},  {grid_cells, 136, 0x00},
+    {grid_cells, 140, 0x00},  {grid_cells, 144, 0x00},  {grid_cells, 148, 0x00},
+    {grid_cells, 152, 0x00},  {grid_cells, 156, 0x00},  {grid_cells, 160, 0x00},
+    {grid_cells, 164, 0x00},  {grid_cells, 168, 0x00},  {grid_cells, 172, 0x00},
+    {grid_cells, 176, 0x00},  {grid_cells, 180, 0x00},  {grid_cells, 184, 0x00},
+    {grid_cells, 188, 0x00},  {grid_cells, 192, 0x00},  {grid_cells, 196, 0x00},
+    {grid_cells, 200, 0x00},  {grid_cells, 204, 0x00},  {grid_cells, 208, 0x00},
+    {grid_cells, 212, 0x00},  {grid_cells, 216, 0x00},  {grid_cells, 220, 0x00},
+    {grid_cells, 224, 0x00},  {grid_cells, 228, 0x00},  {grid_cells, 232, 0x00},
+    {grid_cells, 236, 0x00},  {grid_cells, 240, 0x00},  {grid_cells, 244, 0x00},
+    {grid_cells, 248, 0x00},  {grid_cells, 252, 0x00},  {grid_cells, 256, 0x00},
+    {grid_cells, 260, 0x00},  {grid_cells, 264, 0x00},  {grid_cells, 268, 0x00},
+    {grid_cells, 272, 0x00},  {grid_cells, 276, 0x00},  {grid_cells, 280, 0x00},
+    {grid_cells, 284, 0x00},  {grid_cells, 288, 0x00},  {grid_cells, 292, 0x00},
+    {grid_cells, 296, 0x00},  {grid_cells, 300, 0x00},  {grid_cells, 304, 0x00},
+    {grid_cells, 308, 0x00},  {grid_cells, 312, 0x00},  {grid_cells, 316, 0x00},
+    {grid_cells, 320, 0x00},  {grid_cells, 324, 0x00},  {grid_cells, 328, 0x00},
+    {grid_cells, 332, 0x00},  {grid_cells, 336, 0x00},  {grid_cells, 340, 0x00},
+    {grid_cells, 344, 0x00},  {grid_cells, 348, 0x00},  {grid_cells, 352, 0x00},
+    {grid_cells, 356, 0x00},  {grid_cells, 360, 0x00},  {grid_cells, 364, 0x00},
+    {grid_cells, 368, 0x00},  {grid_cells, 372, 0x00},  {grid_cells, 376, 0x00},
+    {grid_cells, 380, 0x00},  {grid_cells, 384, 0x00},  {grid_cells, 388, 0x00},
+    {grid_cells, 392, 0x00},  {grid_cells, 396, 0x00},  {grid_cells, 400, 0x00},
+    {grid_cells, 404, 0x00},  {grid_cells, 408, 0x00},  {grid_cells, 412, 0x00},
+    {grid_cells, 416, 0x00},  {grid_cells, 420, 0x00},  {grid_cells, 424, 0x00},
+    {grid_cells, 428, 0x00},  {grid_cells, 432, 0x00},  {grid_cells, 436, 0x00},
+    {grid_cells, 440, 0x00},  {grid_cells, 444, 0x00},  {grid_cells, 448, 0x00},
+    {grid_cells, 452, 0x00},  {grid_cells, 456, 0x00},  {grid_cells, 460, 0x00},
+    {grid_cells, 464, 0x00},  {grid_cells, 468, 0x00},  {grid_cells, 472, 0x00},
+    {grid_cells, 476, 0x00},  {grid_cells, 480, 0x00},  {grid_cells, 484, 0x00},
+    {grid_cells, 488, 0x00},  {grid_cells, 492, 0x00},  {grid_cells, 496, 0x00},
+    {grid_cells, 500, 0x00},  {grid_cells, 504, 0x00},  {grid_cells, 508, 0x00},
+    {grid_cells, 512, 0x00},  {grid_cells, 516, 0x00},  {grid_cells, 520, 0x00},
+    {grid_cells, 524, 0x00},  {grid_cells, 528, 0x00},  {grid_cells, 532, 0x00},
+    {grid_cells, 536, 0x00},  {grid_cells, 540, 0x00},  {grid_cells, 544, 0x00},
+    {grid_cells, 548, 0x00},  {grid_cells, 552, 0x00},  {grid_cells, 556, 0x00},
+    {grid_cells, 560, 0x00},  {grid_cells, 564, 0x00},  {grid_cells, 568, 0x00},
+    {grid_cells, 572, 0x00},  {grid_cells, 576, 0x00},  {grid_cells, 580, 0x00},
+    {grid_cells, 584, 0x00},  {grid_cells, 588, 0x00},  {grid_cells, 592, 0x00},
+    {grid_cells, 596, 0x00},  {grid_cells, 600, 0x00},  {grid_cells, 604, 0x00},
+    {grid_cells, 608, 0x00},  {grid_cells, 612, 0x00},  {grid_cells, 616, 0x00},
+    {grid_cells, 620, 0x00},  {grid_cells, 624, 0x00},  {grid_cells, 628, 0x00},
+    {grid_cells, 632, 0x00},  {grid_cells, 636, 0x00},  {grid_cells, 640, 0x00},
+    {grid_cells, 644, 0x00},  {grid_cells, 648, 0x00},  {grid_cells, 652, 0x00},
+    {grid_cells, 656, 0x00},  {grid_cells, 660, 0x00},  {grid_cells, 664, 0x00},
+    {grid_cells, 668, 0x00},  {grid_cells, 672, 0x00},  {grid_cells, 676, 0x00},
+    {grid_cells, 680, 0x00},  {grid_cells, 684, 0x00},  {grid_cells, 688, 0x00},
+    {grid_cells, 692, 0x00},  {grid_cells, 696, 0x00},  {grid_cells, 700, 0x00},
+    {grid_cells, 704, 0x00},  {grid_cells, 708, 0x00},  {grid_cells, 712, 0x00},
+    {grid_cells, 716, 0x00},  {grid_cells, 720, 0x00},  {grid_cells, 724, 0x00},
+    {grid_cells, 728, 0x00},  {grid_cells, 732, 0x00},  {grid_cells, 736, 0x00},
+    {grid_cells, 740, 0x00},  {grid_cells, 744, 0x00},  {grid_cells, 748, 0x00},
+    {grid_cells, 752, 0x00},  {grid_cells, 756, 0x00},  {grid_cells, 760, 0x00},
+    {grid_cells, 764, 0x00},  {grid_cells, 768, 0x00},  {grid_cells, 772, 0x00},
+    {grid_cells, 776, 0x00},  {grid_cells, 780, 0x00},  {grid_cells, 784, 0x00},
+    {grid_cells, 788, 0x00},  {grid_cells, 792, 0x00},  {grid_cells, 796, 0x00},
+    {grid_cells, 800, 0x00},  {grid_cells, 804, 0x00},  {grid_cells, 808, 0x00},
+    {grid_cells, 812, 0x00},  {grid_cells, 816, 0x00},  {grid_cells, 820, 0x00},
+    {grid_cells, 824, 0x00},  {grid_cells, 828, 0x00},  {grid_cells, 832, 0x00},
+    {grid_cells, 836, 0x00},  {grid_cells, 840, 0x00},  {grid_cells, 844, 0x00},
+    {grid_cells, 848, 0x00},  {grid_cells, 852, 0x00},  {grid_cells, 856, 0x00},
+    {grid_cells, 860, 0x00},  {grid_cells, 864, 0x00},  {grid_cells, 868, 0x00},
+    {grid_cells, 872, 0x00},  {grid_cells, 876, 0x00},  {grid_cells, 880, 0x00},
+    {grid_cells, 884, 0x00},  {grid_cells, 888, 0x00},  {grid_cells, 892, 0x00},
+    {grid_cells, 896, 0x00},  {grid_cells, 900, 0x00},  {grid_cells, 904, 0x00},
+    {grid_cells, 908, 0x00},  {grid_cells, 912, 0x00},  {grid_cells, 916, 0x00},
+    {grid_cells, 920, 0x00},  {grid_cells, 924, 0x00},  {grid_cells, 928, 0x00},
+    {grid_cells, 932, 0x00},  {grid_cells, 936, 0x00},  {grid_cells, 940, 0x00},
+    {grid_cells, 944, 0x00},  {grid_cells, 948, 0x00},  {grid_cells, 952, 0x00},
+    {grid_cells, 956, 0x00},  {grid_cells, 960, 0x00},  {grid_cells, 964, 0x00},
+    {grid_cells, 968, 0x00},  {grid_cells, 972, 0x00},  {grid_cells, 976, 0x00},
+    {grid_cells, 980, 0x00},  {grid_cells, 984, 0x00},  {grid_cells, 988, 0x00},
+    {grid_cells, 992, 0x00},  {grid_cells, 996, 0x00},  {grid_cells, 1000, 0x00},
+    {grid_cells, 1004, 0x00}, {grid_cells, 1008, 0x00}, {grid_cells, 1012, 0x00},
+    {grid_cells, 1016, 0x00}, {grid_cells, 1020, 0x00}, {grid_cells, 1024, 0x00},
+    {grid_cells, 1028, 0x00}, {grid_cells, 1032, 0x00}, {grid_cells, 1036, 0x00},
+    {grid_cells, 1040, 0x00}, {grid_cells, 1044, 0x00}, {grid_cells, 1048, 0x00},
+    {grid_cells, 1052, 0x00}, {grid_touched, 0, 0x00},  {grid_touched, 1, 0x00},
+    {grid_touched, 2, 0x00},  {grid_touched, 3, 0x00},  {grid_touched, 4, 0x00},
+    {grid_touched, 5, 0x00},  {grid_touched, 6, 0x00},  {grid_touched, 7, 0x00},
+    {grid_search, 0, 0x00},   {grid_search, 1, 0x00},   {grid_search, 2, 0x00},
+    {grid_search, 3, 0x00},   {grid_search, 4, 0x00},   {grid_search, 5, 0x00},
+    {grid_search, 6, 0x00},   {grid_search, 7, 0x00},   {grid_search, 8, 0xff},
+    {grid_search, 9, 0xff},   {grid_search, 10, 0xff},  {grid_search, 11, 0xff},
+    {grid_search, 12, 0x00},  {grid_search, 13, 0x00},  {grid_search, 14, 0x00},
+    {grid_search, 15, 0x00},  {grid_search, 16, 0x00},  {grid_search, 17, 0x00},
+    {grid_search, 18, 0x00},  {grid_search, 19, 0x00},  {grid_search, 20, 0x00},
+    {grid_search, 21, 0x00},  {grid_search, 22, 0x00},  {grid_search, 23, 0x00},
+    {grid_search, 24, 0x00},  {grid_search, 25, 0x00},  {grid_search, 26, 0x00},
+    {grid_search, 27, 0x00},  {grid_search, 28, 0x00},  {grid_search, 29, 0x13},
+    {grid_search, 30, 0x00},  {grid_search, 31, 0x38},  {grid_search, 32, 0x10},
+    {grid_search, 33, 0x00},  {grid_search, 34, 0x00},  {grid_search, 35, 0x00},
+    {grid_search, 36, 0x11},  {grid_search, 37, 0x00},  {grid_search, 38, 0x00},
+    {grid_search, 39, 0x00},  {grid_search, 40, 0x10},  {grid_search, 41, 0x01},
+    {grid_search, 42, 0x00},  {grid_search, 43, 0x00},  {grid_search, 44, 0x00},
+    {grid_search, 45, 0x18},  {grid_search, 46, 0x00},  {grid_search, 47, 0x38},
+    {grid_search, 72, 0x00},  {grid_search, 73, 0x00},  {grid_search, 74, 0x00},
+    {grid_search, 75, 0x00},  {grid_search, 88, 0x00},  {grid_search, 89, 0x00},
+    {grid_search, 90, 0x00},  {grid_search, 91, 0x00},  {grid_search, 112, 0x00},
+    {grid_search, 113, 0x00}, {grid_search, 114, 0x00}, {grid_search, 115, 0x00},
+    {grid_search, 116, 0x00}, {grid_search, 117, 0x00}, {grid_search, 118, 0x00},
+    {grid_search, 119, 0x00}, {grid_search, 120, 0x00}, {grid_search, 121, 0x00},
+    {grid_search, 122, 0x00}, {grid_search, 123, 0x00}, {grid_search, 124, 0x00},
+    {grid_search, 125, 0x00}, {grid_search, 126, 0x00}, {grid_search, 127, 0x00},
+    {grid_search, 128, 0x00}, {grid_search, 129, 0x00}, {grid_search, 130, 0x00},
+    {grid_search, 131, 0x00}, {grid_search, 132, 0x00}, {grid_search, 133, 0x00},
+    {grid_search, 134, 0x00}, {grid_search, 135, 0x00}, {grid_search, 136, 0x00},
+    {grid_search, 137, 0x00}, {grid_search, 138, 0x00}, {grid_search, 139, 0x00},
+    {grid_search, 140, 0x00}, {grid_search, 141, 0x00}, {grid_search, 142, 0x00},
+    {grid_search, 143, 0x00}, {grid_search, 144, 0x10}, {grid_search, 145, 0x00},
+    {grid_search, 146, 0x00}, {grid_search, 147, 0x00}, {grid_search, 148, 0x17},
+    {grid_search, 149, 0x00}, {grid_search, 150, 0x00}, {grid_search, 151, 0x00},
+    {grid_search, 152, 0x10}, {grid_search, 153, 0x00}, {grid_search, 154, 0x00},
+    {grid_search, 155, 0x00}, {grid_search, 156, 0x17}, {grid_search, 157, 0x00},
+    {grid_search, 158, 0x00}, {grid_search, 159, 0x00}, {grid_search, 160, 0x10},
+    {grid_search, 161, 0x00}, {grid_search, 162, 0x00}, {grid_search, 163, 0x00},
+    {grid_search, 164, 0x17}, {grid_search, 165, 0x00}, {grid_search, 166, 0x00},
+    {grid_search, 167, 0x00}, {grid_search, 168, 0x10}, {grid_search, 169, 0x00},
+    {grid_search, 170, 0x00}, {grid_search, 171, 0x00}, {grid_search, 172, 0x17},
+    {grid_search, 173, 0x00}, {grid_search, 174, 0x00}, {grid_search, 175, 0x00},
+    {grid_search, 276, 0x00}, {grid_search, 277, 0x00}, {grid_search, 278, 0x10},
+    {grid_search, 279, 0x00}, {grid_search, 280, 0x00}, {grid_search, 281, 0x11},
+    {grid_search, 282, 0x10}, {grid_search, 283, 0x00}, {grid_search, 284, 0x00},
+    {grid_search, 285, 0x22}, {grid_search, 286, 0x10}, {grid_search, 287, 0x00},
+    {grid_search, 288, 0x00}, {grid_search, 289, 0x33}, {grid_search, 290, 0x10},
+    {grid_search, 291, 0x00}, {grid_search, 292, 0x00}, {grid_search, 293, 0x44},
+    {grid_search, 294, 0x10}, {grid_search, 295, 0x00}, {grid_search, 296, 0x00},
+    {grid_search, 297, 0x55}, {grid_search, 298, 0x10}, {grid_search, 299, 0x00},
+    {grid_search, 300, 0x00}, {grid_search, 301, 0x66}, {grid_search, 302, 0x10},
+    {grid_search, 303, 0x00}, {grid_search, 304, 0x00}, {grid_search, 305, 0x77},
+    {grid_search, 306, 0x10}, {grid_search, 307, 0x00}, {grid_search, 308, 0x00},
+    {grid_search, 309, 0x88}, {grid_search, 310, 0x10}, {grid_search, 311, 0x00},
+    {grid_search, 312, 0x00}, {grid_search, 313, 0x99}, {grid_search, 314, 0x10},
+    {grid_search, 315, 0x00}, {grid_search, 316, 0x00}, {grid_search, 317, 0x00},
+    {grid_search, 318, 0x00}, {grid_search, 319, 0x00}, {grid_search, 320, 0x00},
+    {grid_search, 321, 0x00}, {grid_search, 322, 0x00}, {grid_search, 323, 0x00},
+    {grid_search, 324, 0x00}, {grid_search, 325, 0x00}, {grid_search, 326, 0x00},
+    {grid_search, 327, 0x00}, {grid_search, 328, 0x00}, {grid_search, 329, 0x00},
+    {grid_search, 330, 0x00}, {grid_search, 331, 0x00}, {grid_search, 332, 0x00},
+    {grid_search, 333, 0x00}, {grid_search, 334, 0x00}, {grid_search, 335, 0x00},
+    {grid_search, 336, 0x00}, {grid_search, 337, 0x00}, {grid_search, 338, 0x00},
+    {grid_search, 339, 0x00}, {grid_search, 340, 0x00}, {grid_search, 341, 0x00},
+    {grid_search, 342, 0x00}, {grid_search, 343, 0x00}, {grid_search, 344, 0x00},
+    {grid_search, 345, 0x00}, {grid_search, 346, 0x00}, {grid_search, 347, 0x00},
+    {grid_search, 348, 0x00}, {grid_search, 349, 0x00}, {grid_search, 350, 0x00},
+    {grid_search, 351, 0x00}, {grid_search, 352, 0x00}, {grid_search, 353, 0x00},
+    {grid_search, 354, 0x00}, {grid_search, 355, 0x00}, {grid_search, 356, 0x00},
+    {grid_search, 361, 0x00}, {grid_search, 362, 0x00}, {grid_search, 363, 0x00},
+    {grid_search, 364, 0x00}, {grid_search, 365, 0x00}, {grid_search, 366, 0x00},
+    {grid_search, 367, 0x00}, {grid_search, 368, 0x00}, {grid_search, 369, 0x00},
+    {grid_search, 370, 0x00}, {grid_search, 371, 0x00}, {grid_search, 372, 0x00},
+    {grid_search, 373, 0x00}, {grid_search, 374, 0x00}, {grid_search, 375, 0x00},
+    {grid_search, 376, 0x00}, {grid_search, 377, 0x00}, {grid_search, 378, 0x00},
+    {grid_search, 379, 0x00}, {grid_search, 380, 0x00}, {grid_search, 381, 0x00},
+    {grid_search, 382, 0x00}, {grid_search, 383, 0x00}, {grid_search, 384, 0x00},
+    {grid_search, 385, 0x00}, {grid_search, 386, 0x00}, {grid_search, 387, 0x00},
+    {grid_search, 388, 0x00}, {grid_search, 389, 0x00}, {grid_search, 390, 0x00},
+    {grid_search, 391, 0x00}, {grid_search, 392, 0x00}, {grid_search, 393, 0x00},
+    {grid_search, 394, 0x00}, {grid_search, 395, 0x00}, {grid_search, 396, 0x00},
+    {grid_search, 397, 0x00}, {grid_search, 398, 0x00}, {grid_search, 399, 0x00},
+    {grid_search, 400, 0x00}, {grid_search, 401, 0x00}, {grid_search, 402, 0x00},
+    {grid_search, 403, 0x00}, {grid_search, 404, 0x00}, {grid_search, 405, 0x00},
+    {grid_search, 406, 0x00}, {grid_search, 407, 0x00}, {grid_search, 408, 0x00},
+    {grid_search, 409, 0x00}, {grid_search, 410, 0x00}, {grid_search, 411, 0x00},
+    {grid_search, 412, 0x00}, {grid_search, 413, 0x00}, {grid_search, 414, 0x00},
+    {grid_search, 415, 0x00}, {grid_search, 416, 0x00}, {grid_search, 417, 0x00},
+    {grid_search, 418, 0x00}, {grid_search, 419, 0x00}, {grid_search, 420, 0x00},
+    {grid_search, 421, 0x00}, {grid_search, 422, 0x00}, {grid_search, 423, 0x00},
+    {grid_search, 424, 0x00}, {grid_search, 425, 0x00}, {grid_search, 426, 0x00},
+    {grid_search, 427, 0x00}, {grid_search, 428, 0x00}, {grid_search, 429, 0x00},
+    {grid_search, 430, 0x00}, {grid_search, 431, 0x00}, {grid_search, 432, 0x00},
+    {grid_search, 433, 0x00}, {grid_search, 434, 0x00}, {grid_search, 435, 0x00},
+    {grid_search, 436, 0x00}, {grid_search, 437, 0x00}, {grid_search, 438, 0x00},
+    {grid_search, 439, 0x00}, {grid_search, 440, 0x00}, {grid_search, 441, 0x00},
+    {grid_search, 442, 0x00}, {grid_search, 443, 0x00}, {grid_search, 444, 0x00},
+    {grid_search, 445, 0x00}, {grid_search, 446, 0x00}, {grid_search, 447, 0x00},
+    {grid_search, 448, 0x00}, {grid_search, 449, 0x00}, {grid_search, 450, 0x00},
+    {grid_search, 451, 0x00}, {grid_search, 452, 0x00}, {grid_search, 453, 0x00},
+    {grid_search, 454, 0x00}, {grid_search, 455, 0x00}, {grid_search, 456, 0x00},
+    {grid_search, 457, 0x00}, {grid_search, 458, 0x00}, {grid_search, 459, 0x00},
+    {grid_search, 460, 0x00}, {grid_search, 461, 0x00}, {grid_search, 462, 0x00},
+    {grid_search, 463, 0x00}, {grid_search, 464, 0x00}, {grid_search, 465, 0x00},
+    {grid_search, 466, 0x00}, {grid_search, 467, 0x00}, {grid_search, 468, 0x00},
+    {grid_search, 469, 0x00}, {grid_search, 470, 0x00}, {grid_search, 471, 0x00},
+    {grid_search, 472, 0x00}, {grid_search, 473, 0x00}, {grid_search, 474, 0x00},
+    {grid_search, 475, 0x00}, {grid_search, 476, 0x00}, {grid_search, 477, 0x00},
+    {grid_search, 478, 0x00}, {grid_search, 479, 0x00}, {grid_search, 480, 0x00},
+    {grid_search, 481, 0x00}, {grid_search, 482, 0x00}, {grid_search, 483, 0x00},
+    {grid_search, 484, 0x00}, {grid_search, 485, 0x00}, {grid_search, 486, 0x00},
+    {grid_search, 487, 0x00}, {grid_search, 488, 0x00}, {grid_search, 489, 0x00},
+    {grid_search, 490, 0x00}, {grid_search, 491, 0x00}, {grid_search, 492, 0x00},
+    {grid_search, 493, 0x00}, {grid_search, 494, 0x00}, {grid_search, 495, 0x00},
+    {grid_search, 496, 0x00}, {grid_search, 497, 0x00}, {grid_search, 498, 0x00},
+    {grid_search, 499, 0x00}, {grid_search, 500, 0x00}, {grid_search, 501, 0x00},
+    {grid_search, 502, 0x00}, {grid_search, 503, 0x00}, {grid_search, 504, 0x00},
+    {grid_search, 505, 0x00}, {grid_search, 506, 0x00}, {grid_search, 507, 0x00},
+    {grid_search, 508, 0x00}, {grid_search, 509, 0x00}, {grid_search, 510, 0x00},
+    {grid_search, 511, 0x00}, {grid_search, 512, 0x00}, {grid_search, 513, 0x00},
+    {grid_search, 514, 0x00}, {grid_search, 515, 0x00}, {grid_search, 516, 0x00},
+    {grid_search, 517, 0x00}, {grid_search, 518, 0x00}, {grid_search, 519, 0x00},
+    {grid_search, 520, 0x00}, {grid_search, 521, 0x00}, {grid_search, 522, 0x00},
+    {grid_search, 523, 0x00}, {grid_search, 524, 0x00}, {grid_search, 525, 0x00},
+    {grid_search, 526, 0x00}, {grid_search, 527, 0x00}, {grid_search, 528, 0x00},
+    {grid_search, 529, 0x00}, {grid_search, 530, 0x00}, {grid_search, 531, 0x00},
+    {grid_search, 532, 0x00}, {grid_search, 533, 0x00}, {grid_search, 534, 0x00},
+    {grid_search, 535, 0x00}, {grid_search, 536, 0x00}, {grid_search, 537, 0x00},
+    {grid_search, 538, 0x00}, {grid_search, 539, 0x00}, {grid_search, 540, 0x00},
+    {grid_search, 545, 0xe0}, {grid_search, 546, 0x2e}, {grid_search, 547, 0x00},
+    {grid_search, 548, 0x00}, {grid_search, 549, 0xe0}, {grid_search, 550, 0x2e},
+    {grid_search, 551, 0x00}, {grid_search, 552, 0x00}, {grid_search, 553, 0x00},
+    {grid_search, 554, 0x00}, {grid_cells, 0, 0x00},    {grid_cells, 4, 0x00},
+    {grid_cells, 8, 0x00},    {grid_cells, 12, 0x00},   {grid_cells, 16, 0x00},
+    {grid_cells, 20, 0x00},   {grid_cells, 24, 0x00},   {grid_cells, 28, 0x00},
+    {grid_cells, 32, 0x00},   {grid_cells, 36, 0x00},   {grid_cells, 40, 0x00},
+    {grid_cells, 44, 0x00},   {grid_cells, 48, 0x00},   {grid_cells, 52, 0x00},
+    {grid_cells, 56, 0x00},   {grid_cells, 60, 0x00},   {grid_cells, 64, 0x00},
+    {grid_cells, 68, 0x00},   {grid_cells, 72, 0x00},   {grid_cells, 76, 0x00},
+    {grid_cells, 80, 0x00},   {grid_cells, 84, 0x00},   {grid_cells, 88, 0x00},
+    {grid_cells, 92, 0x00},   {grid_cells, 96, 0x00},   {grid_cells, 100, 0x00},
+    {grid_cells, 104, 0x00},  {grid_cells, 108, 0x00},  {grid_cells, 112, 0x00},
+    {grid_cells, 116, 0x00},  {grid_cells, 120, 0x00},  {grid_cells, 124, 0x00},
+    {grid_cells, 128, 0x00},  {grid_cells, 132, 0x00},  {grid_cells, 136, 0x00},
+    {grid_cells, 140, 0x00},  {grid_cells, 144, 0x00},  {grid_cells, 148, 0x00},
+    {grid_cells, 152, 0x00},  {grid_cells, 156, 0x00},  {grid_cells, 160, 0x00},
+    {grid_cells, 164, 0x00},  {grid_cells, 168, 0x00},  {grid_cells, 172, 0x00},
+    {grid_cells, 176, 0x00},  {grid_cells, 180, 0x00},  {grid_cells, 184, 0x00},
+    {grid_cells, 188, 0x00},  {grid_cells, 192, 0x00},  {grid_cells, 196, 0x00},
+    {grid_cells, 200, 0x00},  {grid_cells, 204, 0x00},  {grid_cells, 208, 0x00},
+    {grid_cells, 212, 0x00},  {grid_cells, 216, 0x00},  {grid_cells, 220, 0x00},
+    {grid_cells, 224, 0x00},  {grid_cells, 228, 0x00},  {grid_cells, 232, 0x00},
+    {grid_cells, 236, 0x00},  {grid_cells, 240, 0x00},  {grid_cells, 244, 0x00},
+    {grid_cells, 248, 0x00},  {grid_cells, 252, 0x00},  {grid_cells, 256, 0x00},
+    {grid_cells, 260, 0x00},  {grid_cells, 264, 0x00},  {grid_cells, 268, 0x00},
+    {grid_cells, 272, 0x00},  {grid_cells, 276, 0x00},  {grid_cells, 280, 0x00},
+    {grid_cells, 284, 0x00},  {grid_cells, 288, 0x00},  {grid_cells, 292, 0x00},
+    {grid_cells, 296, 0x00},  {grid_cells, 300, 0x00},  {grid_cells, 304, 0x00},
+    {grid_cells, 308, 0x00},  {grid_cells, 312, 0x00},  {grid_cells, 316, 0x00},
+    {grid_cells, 320, 0x00},  {grid_cells, 324, 0x00},  {grid_cells, 328, 0x00},
+    {grid_cells, 332, 0x00},  {grid_cells, 336, 0x00},  {grid_cells, 340, 0x00},
+    {grid_cells, 344, 0x00},  {grid_cells, 348, 0x00},  {grid_cells, 352, 0x00},
+    {grid_cells, 356, 0x00},  {grid_cells, 360, 0x00},  {grid_cells, 364, 0x00},
+    {grid_cells, 368, 0x00},  {grid_cells, 372, 0x00},  {grid_cells, 376, 0x00},
+    {grid_cells, 380, 0x00},  {grid_cells, 384, 0x00},  {grid_cells, 388, 0x00},
+    {grid_cells, 392, 0x00},  {grid_cells, 396, 0x00},  {grid_cells, 400, 0x00},
+    {grid_cells, 404, 0x00},  {grid_cells, 408, 0x00},  {grid_cells, 412, 0x00},
+    {grid_cells, 416, 0x00},  {grid_cells, 420, 0x00},  {grid_cells, 424, 0x00},
+    {grid_cells, 428, 0x00},  {grid_cells, 432, 0x00},  {grid_cells, 436, 0x00},
+    {grid_cells, 440, 0x00},  {grid_cells, 444, 0x00},  {grid_cells, 448, 0x00},
+    {grid_cells, 452, 0x00},  {grid_cells, 456, 0x00},  {grid_cells, 460, 0x00},
+    {grid_cells, 464, 0x00},  {grid_cells, 468, 0x00},  {grid_cells, 472, 0x00},
+    {grid_cells, 476, 0x00},  {grid_cells, 480, 0x00},  {grid_cells, 484, 0x00},
+    {grid_cells, 488, 0x00},  {grid_cells, 492, 0x00},  {grid_cells, 496, 0x00},
+    {grid_cells, 500, 0x00},  {grid_cells, 504, 0x00},  {grid_cells, 508, 0x00},
+    {grid_cells, 512, 0x00},  {grid_cells, 516, 0x00},  {grid_cells, 520, 0x00},
+    {grid_cells, 524, 0x00},  {grid_cells, 528, 0x00},  {grid_cells, 532, 0x00},
+    {grid_cells, 536, 0x00},  {grid_cells, 540, 0x00},  {grid_cells, 544, 0x00},
+    {grid_cells, 548, 0x00},  {grid_cells, 552, 0x00},  {grid_cells, 556, 0x00},
+    {grid_cells, 560, 0x00},  {grid_cells, 564, 0x00},  {grid_cells, 568, 0x00},
+    {grid_cells, 572, 0x00},  {grid_cells, 576, 0x00},  {grid_cells, 580, 0x00},
+    {grid_cells, 584, 0x00},  {grid_cells, 588, 0x00},  {grid_cells, 592, 0x00},
+    {grid_cells, 596, 0x00},  {grid_cells, 600, 0x00},  {grid_cells, 604, 0x00},
+    {grid_cells, 608, 0x00},  {grid_cells, 612, 0x00},  {grid_cells, 616, 0x00},
+    {grid_cells, 620, 0x00},  {grid_cells, 624, 0x00},  {grid_cells, 628, 0x00},
+    {grid_cells, 632, 0x00},  {grid_cells, 636, 0x00},  {grid_cells, 640, 0x00},
+    {grid_cells, 644, 0x00},  {grid_cells, 648, 0x00},  {grid_cells, 652, 0x00},
+    {grid_cells, 656, 0x00},  {grid_cells, 660, 0x00},  {grid_cells, 664, 0x00},
+    {grid_cells, 668, 0x00},  {grid_cells, 672, 0x00},  {grid_cells, 676, 0x00},
+    {grid_cells, 680, 0x00},  {grid_cells, 684, 0x00},  {grid_cells, 688, 0x00},
+    {grid_cells, 692, 0x00},  {grid_cells, 696, 0x00},  {grid_cells, 700, 0x00},
+    {grid_cells, 704, 0x00},  {grid_cells, 708, 0x00},  {grid_cells, 712, 0x00},
+    {grid_cells, 716, 0x00},  {grid_cells, 720, 0x00},  {grid_cells, 724, 0x00},
+    {grid_cells, 728, 0x00},  {grid_cells, 732, 0x00},  {grid_cells, 736, 0x00},
+    {grid_cells, 740, 0x00},  {grid_cells, 744, 0x00},  {grid_cells, 748, 0x00},
+    {grid_cells, 752, 0x00},  {grid_cells, 756, 0x00},  {grid_cells, 760, 0x00},
+    {grid_cells, 764, 0x00},  {grid_cells, 768, 0x00},  {grid_cells, 772, 0x00},
+    {grid_cells, 776, 0x00},  {grid_cells, 780, 0x00},  {grid_cells, 784, 0x00},
+    {grid_cells, 788, 0x00},  {grid_cells, 792, 0x00},  {grid_cells, 796, 0x00},
+    {grid_cells, 800, 0x00},  {grid_cells, 804, 0x00},  {grid_cells, 808, 0x00},
+    {grid_cells, 812, 0x00},  {grid_cells, 816, 0x00},  {grid_cells, 820, 0x00},
+    {grid_cells, 824, 0x00},  {grid_cells, 828, 0x00},  {grid_cells, 832, 0x00},
+    {grid_cells, 836, 0x00},  {grid_cells, 840, 0x00},  {grid_cells, 844, 0x00},
+    {grid_cells, 848, 0x00},  {grid_cells, 852, 0x00},  {grid_cells, 856, 0x00},
+    {grid_cells, 860, 0x00},  {grid_cells, 864, 0x00},  {grid_cells, 868, 0x00},
+    {grid_cells, 872, 0x00},  {grid_cells, 876, 0x00},  {grid_cells, 880, 0x00},
+    {grid_cells, 884, 0x00},  {grid_cells, 888, 0x00},  {grid_cells, 892, 0x00},
+    {grid_cells, 896, 0x00},  {grid_cells, 900, 0x00},  {grid_cells, 904, 0x00},
+    {grid_cells, 908, 0x00},  {grid_cells, 912, 0x00},  {grid_cells, 916, 0x00},
+    {grid_cells, 920, 0x00},  {grid_cells, 924, 0x00},  {grid_cells, 928, 0x00},
+    {grid_cells, 932, 0x00},  {grid_cells, 936, 0x00},  {grid_cells, 940, 0x00},
+    {grid_cells, 944, 0x00},  {grid_cells, 948, 0x00},  {grid_cells, 952, 0x00},
+    {grid_cells, 956, 0x00},  {grid_cells, 960, 0x00},  {grid_cells, 964, 0x00},
+    {grid_cells, 968, 0x00},  {grid_cells, 972, 0x00},  {grid_cells, 976, 0x00},
+    {grid_cells, 980, 0x00},  {grid_cells, 984, 0x00},  {grid_cells, 988, 0x00},
+    {grid_cells, 992, 0x00},  {grid_cells, 996, 0x00},  {grid_cells, 1000, 0x00},
+    {grid_cells, 1004, 0x00}, {grid_cells, 1008, 0x00}, {grid_cells, 1012, 0x00},
+    {grid_cells, 1016, 0x00}, {grid_cells, 1020, 0x00}, {grid_cells, 1024, 0x00},
+    {grid_cells, 1028, 0x00}, {grid_cells, 1032, 0x00}, {grid_cells, 1036, 0x00},
+    {grid_cells, 1040, 0x00}, {grid_cells, 1044, 0x00}, {grid_cells, 1048, 0x00},
+    {grid_cells, 1052, 0x00}, {grid_cells, 1056, 0x00}, {grid_cells, 1060, 0x00},
+    {grid_cells, 1064, 0x00}, {grid_cells, 1068, 0x00}, {grid_cells, 1072, 0x00},
+    {grid_cells, 1076, 0x00}, {grid_cells, 1080, 0x00}, {grid_cells, 1084, 0x00},
+    {grid_touched, 0, 0x00},  {grid_touched, 1, 0x00},  {grid_touched, 2, 0x00},
+    {grid_touched, 3, 0x00},  {grid_touched, 4, 0x00},  {grid_touched, 5, 0x00},
+    {grid_touched, 6, 0x00},  {grid_touched, 7, 0x00},
+};
+
+enum GridCalled : uint8_t { grid_calls_release, grid_calls_cell_block, grid_calls_touched_block };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct GridCall {
+    GridCalled called{};
+    uint8_t argument_count{};
+    GridRef arguments[2]{};
+    GridRef result{};
+};
+
+inline constexpr GridCall grid_calls[] = {
+    {grid_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {grid_calls_cell_block, 1, {{-1, 32}}, {grid_cells, 0}},
+    {grid_calls_touched_block, 2, {{-3, 0}, {-1, 4}}, {grid_touched, 0}},
+    {grid_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {grid_calls_cell_block, 1, {{-1, 64}}, {grid_cells, 0}},
+    {grid_calls_touched_block, 2, {{-3, 0}, {-1, 4}}, {grid_touched, 0}},
+    {grid_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {grid_calls_cell_block, 1, {{-1, 64}}, {grid_cells, 0}},
+    {grid_calls_touched_block, 2, {{-3, 0}, {-1, 4}}, {grid_touched, 0}},
+    {grid_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {grid_calls_cell_block, 1, {{-1, 1024}}, {grid_cells, 0}},
+    {grid_calls_touched_block, 2, {{-3, 0}, {-1, 4}}, {grid_touched, 0}},
+    {grid_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {grid_calls_cell_block, 1, {{-1, 1056}}, {grid_cells, 0}},
+    {grid_calls_touched_block, 2, {{-3, 0}, {-1, 8}}, {grid_touched, 0}},
+    {grid_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {grid_calls_cell_block, 1, {{-1, 1088}}, {grid_cells, 0}},
+    {grid_calls_touched_block, 2, {{-3, 0}, {-1, 8}}, {grid_touched, 0}},
+};
+// End of reference cases yprgkgwwrw.
+
+// Reference cases, generated: set sjkkvgrgqh, 5 cases. Do not edit by hand.
+enum SeatBuffer : int8_t { seat_seat, seat_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SeatRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SeatCase {
+    const char* name{};
+    SeatRef seat_ref{};
+    uint32_t word{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    int32_t game_def_count{};
+    SeatRef result{};
+    /// Index into seat_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into seat_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr SeatCase seat_cases[] = {
+    {"seat 0, seven definitions",
+     {seat_seat, 0},
+     2130706432u,
+     64,
+     48,
+     7,
+     {seat_seat, 0},
+     0,
+     246,
+     0,
+     10},
+    {"seat 3, negative odd width",
+     {seat_seat, 0},
+     28036355u,
+     -3,
+     7,
+     1,
+     {seat_seat, 0},
+     246,
+     246,
+     10,
+     10},
+    {"seat 10, no definitions",
+     {seat_seat, 0},
+     4278190090u,
+     300,
+     41,
+     0,
+     {seat_seat, 0},
+     492,
+     246,
+     20,
+     6},
+    {"negative odd height", {seat_seat, 0}, 5u, 9, -5, 40, {seat_seat, 0}, 738, 246, 26, 10},
+    {"halves past sixteen bits",
+     {seat_seat, 0},
+     2147483650u,
+     131071,
+     -131071,
+     2,
+     {seat_seat, 0},
+     984,
+     246,
+     36,
+     10},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SeatChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SeatChange seat_changes[] = {
+    {seat_seat, 0, 0x04},   {seat_seat, 1, 0x36},   {seat_seat, 2, 0x00},   {seat_seat, 3, 0x38},
+    {seat_seat, 4, 0x00},   {seat_seat, 5, 0x7f},   {seat_seat, 9, 0x00},   {seat_seat, 10, 0x00},
+    {seat_seat, 11, 0x00},  {seat_seat, 12, 0x00},  {seat_seat, 13, 0x00},  {seat_seat, 14, 0x00},
+    {seat_seat, 15, 0x00},  {seat_seat, 16, 0x00},  {seat_seat, 17, 0x00},  {seat_seat, 18, 0x00},
+    {seat_seat, 19, 0x00},  {seat_seat, 20, 0x00},  {seat_seat, 21, 0x7f},  {seat_seat, 25, 0x00},
+    {seat_seat, 26, 0x00},  {seat_seat, 27, 0x00},  {seat_seat, 28, 0x00},  {seat_seat, 29, 0x00},
+    {seat_seat, 30, 0x00},  {seat_seat, 31, 0x00},  {seat_seat, 32, 0x00},  {seat_seat, 33, 0x00},
+    {seat_seat, 34, 0x00},  {seat_seat, 35, 0x00},  {seat_seat, 36, 0x00},  {seat_seat, 37, 0x7f},
+    {seat_seat, 41, 0x00},  {seat_seat, 42, 0x00},  {seat_seat, 43, 0x00},  {seat_seat, 44, 0x00},
+    {seat_seat, 45, 0x00},  {seat_seat, 46, 0x00},  {seat_seat, 47, 0x00},  {seat_seat, 48, 0x00},
+    {seat_seat, 49, 0x00},  {seat_seat, 50, 0x00},  {seat_seat, 51, 0x00},  {seat_seat, 52, 0x00},
+    {seat_seat, 53, 0x7f},  {seat_seat, 57, 0x00},  {seat_seat, 58, 0x00},  {seat_seat, 59, 0x00},
+    {seat_seat, 60, 0x00},  {seat_seat, 61, 0x00},  {seat_seat, 62, 0x00},  {seat_seat, 63, 0x00},
+    {seat_seat, 64, 0x00},  {seat_seat, 65, 0x00},  {seat_seat, 66, 0x00},  {seat_seat, 67, 0x00},
+    {seat_seat, 68, 0x00},  {seat_seat, 69, 0x00},  {seat_seat, 70, 0x00},  {seat_seat, 71, 0x00},
+    {seat_seat, 72, 0x00},  {seat_seat, 73, 0x00},  {seat_seat, 74, 0x00},  {seat_seat, 75, 0x00},
+    {seat_seat, 76, 0x00},  {seat_seat, 77, 0x00},  {seat_seat, 78, 0x00},  {seat_seat, 79, 0x00},
+    {seat_seat, 80, 0x00},  {seat_seat, 81, 0x00},  {seat_seat, 82, 0x00},  {seat_seat, 83, 0x00},
+    {seat_seat, 84, 0x00},  {seat_seat, 85, 0x00},  {seat_seat, 86, 0x00},  {seat_seat, 87, 0x00},
+    {seat_seat, 88, 0x00},  {seat_seat, 89, 0x00},  {seat_seat, 90, 0x00},  {seat_seat, 91, 0x00},
+    {seat_seat, 92, 0x00},  {seat_seat, 93, 0x20},  {seat_seat, 94, 0x00},  {seat_seat, 95, 0x18},
+    {seat_seat, 96, 0x00},  {seat_seat, 97, 0x00},  {seat_seat, 98, 0x00},  {seat_seat, 99, 0x00},
+    {seat_seat, 100, 0x00}, {seat_seat, 101, 0x7f}, {seat_seat, 105, 0x00}, {seat_seat, 106, 0x00},
+    {seat_seat, 107, 0x00}, {seat_seat, 108, 0x00}, {seat_seat, 109, 0x00}, {seat_seat, 110, 0x00},
+    {seat_seat, 111, 0x00}, {seat_seat, 112, 0x00}, {seat_seat, 113, 0x00}, {seat_seat, 114, 0x00},
+    {seat_seat, 115, 0x00}, {seat_seat, 116, 0x00}, {seat_seat, 117, 0x00}, {seat_seat, 118, 0x00},
+    {seat_seat, 119, 0x00}, {seat_seat, 120, 0x00}, {seat_seat, 125, 0x00}, {seat_seat, 126, 0x00},
+    {seat_seat, 127, 0x00}, {seat_seat, 128, 0x00}, {seat_seat, 129, 0x7f}, {seat_seat, 133, 0x00},
+    {seat_seat, 134, 0x00}, {seat_seat, 135, 0x00}, {seat_seat, 136, 0x00}, {seat_seat, 137, 0x00},
+    {seat_seat, 138, 0x00}, {seat_seat, 139, 0x00}, {seat_seat, 140, 0x00}, {seat_seat, 141, 0x00},
+    {seat_seat, 142, 0x00}, {seat_seat, 143, 0x00}, {seat_seat, 144, 0x00}, {seat_seat, 145, 0x7f},
+    {seat_seat, 149, 0x00}, {seat_seat, 150, 0x00}, {seat_seat, 151, 0x00}, {seat_seat, 152, 0x00},
+    {seat_seat, 153, 0x00}, {seat_seat, 154, 0x00}, {seat_seat, 155, 0x00}, {seat_seat, 156, 0x00},
+    {seat_seat, 157, 0x00}, {seat_seat, 158, 0x00}, {seat_seat, 159, 0x00}, {seat_seat, 160, 0x00},
+    {seat_seat, 161, 0x7f}, {seat_seat, 165, 0x00}, {seat_seat, 166, 0x00}, {seat_seat, 167, 0x00},
+    {seat_seat, 168, 0x00}, {seat_seat, 169, 0x00}, {seat_seat, 170, 0x00}, {seat_seat, 171, 0x00},
+    {seat_seat, 172, 0x00}, {seat_seat, 173, 0x00}, {seat_seat, 174, 0x00}, {seat_seat, 175, 0x00},
+    {seat_seat, 176, 0x00}, {seat_seat, 177, 0x7f}, {seat_seat, 181, 0x00}, {seat_seat, 182, 0x00},
+    {seat_seat, 183, 0x00}, {seat_seat, 184, 0x00}, {seat_seat, 185, 0x00}, {seat_seat, 186, 0x00},
+    {seat_seat, 187, 0x00}, {seat_seat, 188, 0x00}, {seat_seat, 189, 0x00}, {seat_seat, 190, 0x00},
+    {seat_seat, 191, 0x00}, {seat_seat, 192, 0x00}, {seat_seat, 193, 0x7f}, {seat_seat, 197, 0x00},
+    {seat_seat, 198, 0x00}, {seat_seat, 199, 0x00}, {seat_seat, 200, 0x00}, {seat_seat, 201, 0x00},
+    {seat_seat, 202, 0x00}, {seat_seat, 203, 0x00}, {seat_seat, 204, 0x00}, {seat_seat, 205, 0x00},
+    {seat_seat, 206, 0x00}, {seat_seat, 207, 0x00}, {seat_seat, 208, 0x00}, {seat_seat, 209, 0x7f},
+    {seat_seat, 213, 0x00}, {seat_seat, 214, 0x00}, {seat_seat, 215, 0x00}, {seat_seat, 216, 0x00},
+    {seat_seat, 217, 0x00}, {seat_seat, 218, 0x00}, {seat_seat, 219, 0x00}, {seat_seat, 220, 0x00},
+    {seat_seat, 221, 0x00}, {seat_seat, 222, 0x00}, {seat_seat, 223, 0x00}, {seat_seat, 224, 0x00},
+    {seat_seat, 225, 0x7f}, {seat_seat, 229, 0x00}, {seat_seat, 230, 0x00}, {seat_seat, 231, 0x00},
+    {seat_seat, 232, 0x00}, {seat_seat, 233, 0x00}, {seat_seat, 234, 0x00}, {seat_seat, 235, 0x00},
+    {seat_seat, 236, 0x00}, {seat_seat, 237, 0x00}, {seat_seat, 238, 0x00}, {seat_seat, 239, 0x00},
+    {seat_seat, 240, 0x00}, {seat_seat, 241, 0x7f}, {seat_seat, 245, 0x00}, {seat_seat, 246, 0x00},
+    {seat_seat, 247, 0x00}, {seat_seat, 248, 0x00}, {seat_seat, 249, 0x00}, {seat_seat, 250, 0x00},
+    {seat_seat, 251, 0x00}, {seat_seat, 252, 0x00}, {seat_seat, 253, 0x00}, {seat_seat, 254, 0x00},
+    {seat_seat, 255, 0x00}, {seat_seat, 256, 0x00}, {seat_seat, 257, 0x00}, {seat_seat, 258, 0x00},
+    {seat_seat, 259, 0x00}, {seat_seat, 260, 0x00}, {seat_seat, 261, 0x0b}, {seat_seat, 262, 0x00},
+    {seat_seat, 263, 0x16}, {seat_seat, 264, 0x00}, {seat_seat, 265, 0x21}, {seat_seat, 266, 0x00},
+    {seat_seat, 267, 0x2c}, {seat_seat, 268, 0x00}, {seat_seat, 269, 0x06}, {seat_seat, 270, 0x00},
+    {seat_seat, 271, 0x00}, {seat_seat, 272, 0x00}, {seat_seat, 273, 0x37}, {seat_seat, 274, 0x00},
+    {seat_seat, 275, 0x42}, {seat_seat, 276, 0x00}, {seat_seat, 277, 0x4d}, {seat_seat, 278, 0x00},
+    {seat_seat, 279, 0x58}, {seat_seat, 280, 0x00}, {seat_seat, 281, 0x09}, {seat_seat, 282, 0x00},
+    {seat_seat, 283, 0x00}, {seat_seat, 284, 0x00}, {seat_seat, 285, 0x00}, {seat_seat, 286, 0x00},
+    {seat_seat, 287, 0x00}, {seat_seat, 288, 0x00}, {seat_seat, 0, 0x34},   {seat_seat, 1, 0x39},
+    {seat_seat, 2, 0x00},   {seat_seat, 3, 0x38},   {seat_seat, 4, 0x03},   {seat_seat, 5, 0x01},
+    {seat_seat, 9, 0x00},   {seat_seat, 10, 0x00},  {seat_seat, 11, 0x00},  {seat_seat, 12, 0x00},
+    {seat_seat, 13, 0x00},  {seat_seat, 14, 0x00},  {seat_seat, 15, 0x00},  {seat_seat, 16, 0x00},
+    {seat_seat, 17, 0x00},  {seat_seat, 18, 0x00},  {seat_seat, 19, 0x00},  {seat_seat, 20, 0x00},
+    {seat_seat, 21, 0x01},  {seat_seat, 25, 0x00},  {seat_seat, 26, 0x00},  {seat_seat, 27, 0x00},
+    {seat_seat, 28, 0x00},  {seat_seat, 29, 0x00},  {seat_seat, 30, 0x00},  {seat_seat, 31, 0x00},
+    {seat_seat, 32, 0x00},  {seat_seat, 33, 0x00},  {seat_seat, 34, 0x00},  {seat_seat, 35, 0x00},
+    {seat_seat, 36, 0x00},  {seat_seat, 37, 0x01},  {seat_seat, 41, 0x00},  {seat_seat, 42, 0x00},
+    {seat_seat, 43, 0x00},  {seat_seat, 44, 0x00},  {seat_seat, 45, 0x00},  {seat_seat, 46, 0x00},
+    {seat_seat, 47, 0x00},  {seat_seat, 48, 0x00},  {seat_seat, 49, 0x00},  {seat_seat, 50, 0x00},
+    {seat_seat, 51, 0x00},  {seat_seat, 52, 0x00},  {seat_seat, 53, 0x01},  {seat_seat, 57, 0x00},
+    {seat_seat, 58, 0x00},  {seat_seat, 59, 0x00},  {seat_seat, 60, 0x00},  {seat_seat, 61, 0x00},
+    {seat_seat, 62, 0x00},  {seat_seat, 63, 0x00},  {seat_seat, 64, 0x00},  {seat_seat, 65, 0x00},
+    {seat_seat, 66, 0x00},  {seat_seat, 67, 0x00},  {seat_seat, 68, 0x00},  {seat_seat, 69, 0x00},
+    {seat_seat, 70, 0x00},  {seat_seat, 71, 0x00},  {seat_seat, 72, 0x00},  {seat_seat, 73, 0x00},
+    {seat_seat, 74, 0x00},  {seat_seat, 75, 0x00},  {seat_seat, 76, 0x00},  {seat_seat, 77, 0x00},
+    {seat_seat, 78, 0x00},  {seat_seat, 79, 0x00},  {seat_seat, 80, 0x00},  {seat_seat, 81, 0x00},
+    {seat_seat, 82, 0x00},  {seat_seat, 83, 0x00},  {seat_seat, 84, 0x00},  {seat_seat, 85, 0x00},
+    {seat_seat, 86, 0x00},  {seat_seat, 87, 0x00},  {seat_seat, 88, 0x00},  {seat_seat, 89, 0x00},
+    {seat_seat, 90, 0x00},  {seat_seat, 91, 0x00},  {seat_seat, 92, 0x00},  {seat_seat, 93, 0xff},
+    {seat_seat, 94, 0xff},  {seat_seat, 95, 0x03},  {seat_seat, 96, 0x00},  {seat_seat, 97, 0x00},
+    {seat_seat, 98, 0x00},  {seat_seat, 99, 0x00},  {seat_seat, 100, 0x00}, {seat_seat, 101, 0x01},
+    {seat_seat, 105, 0x00}, {seat_seat, 106, 0x00}, {seat_seat, 107, 0x00}, {seat_seat, 108, 0x00},
+    {seat_seat, 109, 0x00}, {seat_seat, 110, 0x00}, {seat_seat, 111, 0x00}, {seat_seat, 112, 0x00},
+    {seat_seat, 113, 0x00}, {seat_seat, 114, 0x00}, {seat_seat, 115, 0x00}, {seat_seat, 116, 0x00},
+    {seat_seat, 117, 0x00}, {seat_seat, 118, 0x00}, {seat_seat, 119, 0x00}, {seat_seat, 120, 0x00},
+    {seat_seat, 125, 0x00}, {seat_seat, 126, 0x00}, {seat_seat, 127, 0x00}, {seat_seat, 128, 0x00},
+    {seat_seat, 129, 0x01}, {seat_seat, 133, 0x00}, {seat_seat, 134, 0x00}, {seat_seat, 135, 0x00},
+    {seat_seat, 136, 0x00}, {seat_seat, 137, 0x00}, {seat_seat, 138, 0x00}, {seat_seat, 139, 0x00},
+    {seat_seat, 140, 0x00}, {seat_seat, 141, 0x00}, {seat_seat, 142, 0x00}, {seat_seat, 143, 0x00},
+    {seat_seat, 144, 0x00}, {seat_seat, 145, 0x01}, {seat_seat, 149, 0x00}, {seat_seat, 150, 0x00},
+    {seat_seat, 151, 0x00}, {seat_seat, 152, 0x00}, {seat_seat, 153, 0x00}, {seat_seat, 154, 0x00},
+    {seat_seat, 155, 0x00}, {seat_seat, 156, 0x00}, {seat_seat, 157, 0x00}, {seat_seat, 158, 0x00},
+    {seat_seat, 159, 0x00}, {seat_seat, 160, 0x00}, {seat_seat, 161, 0x01}, {seat_seat, 165, 0x00},
+    {seat_seat, 166, 0x00}, {seat_seat, 167, 0x00}, {seat_seat, 168, 0x00}, {seat_seat, 169, 0x00},
+    {seat_seat, 170, 0x00}, {seat_seat, 171, 0x00}, {seat_seat, 172, 0x00}, {seat_seat, 173, 0x00},
+    {seat_seat, 174, 0x00}, {seat_seat, 175, 0x00}, {seat_seat, 176, 0x00}, {seat_seat, 177, 0x01},
+    {seat_seat, 181, 0x00}, {seat_seat, 182, 0x00}, {seat_seat, 183, 0x00}, {seat_seat, 184, 0x00},
+    {seat_seat, 185, 0x00}, {seat_seat, 186, 0x00}, {seat_seat, 187, 0x00}, {seat_seat, 188, 0x00},
+    {seat_seat, 189, 0x00}, {seat_seat, 190, 0x00}, {seat_seat, 191, 0x00}, {seat_seat, 192, 0x00},
+    {seat_seat, 193, 0x01}, {seat_seat, 197, 0x00}, {seat_seat, 198, 0x00}, {seat_seat, 199, 0x00},
+    {seat_seat, 200, 0x00}, {seat_seat, 201, 0x00}, {seat_seat, 202, 0x00}, {seat_seat, 203, 0x00},
+    {seat_seat, 204, 0x00}, {seat_seat, 205, 0x00}, {seat_seat, 206, 0x00}, {seat_seat, 207, 0x00},
+    {seat_seat, 208, 0x00}, {seat_seat, 209, 0x01}, {seat_seat, 213, 0x00}, {seat_seat, 214, 0x00},
+    {seat_seat, 215, 0x00}, {seat_seat, 216, 0x00}, {seat_seat, 217, 0x00}, {seat_seat, 218, 0x00},
+    {seat_seat, 219, 0x00}, {seat_seat, 220, 0x00}, {seat_seat, 221, 0x00}, {seat_seat, 222, 0x00},
+    {seat_seat, 223, 0x00}, {seat_seat, 224, 0x00}, {seat_seat, 225, 0x01}, {seat_seat, 229, 0x00},
+    {seat_seat, 230, 0x00}, {seat_seat, 231, 0x00}, {seat_seat, 232, 0x00}, {seat_seat, 233, 0x00},
+    {seat_seat, 234, 0x00}, {seat_seat, 235, 0x00}, {seat_seat, 236, 0x00}, {seat_seat, 237, 0x00},
+    {seat_seat, 238, 0x00}, {seat_seat, 239, 0x00}, {seat_seat, 240, 0x00}, {seat_seat, 241, 0x01},
+    {seat_seat, 245, 0x00}, {seat_seat, 246, 0x00}, {seat_seat, 247, 0x00}, {seat_seat, 248, 0x00},
+    {seat_seat, 249, 0x00}, {seat_seat, 250, 0x00}, {seat_seat, 251, 0x00}, {seat_seat, 252, 0x00},
+    {seat_seat, 253, 0x00}, {seat_seat, 254, 0x00}, {seat_seat, 255, 0x00}, {seat_seat, 256, 0x00},
+    {seat_seat, 257, 0x00}, {seat_seat, 258, 0x00}, {seat_seat, 259, 0x00}, {seat_seat, 260, 0x00},
+    {seat_seat, 261, 0x0b}, {seat_seat, 262, 0x00}, {seat_seat, 263, 0x16}, {seat_seat, 264, 0x00},
+    {seat_seat, 265, 0x21}, {seat_seat, 266, 0x00}, {seat_seat, 267, 0x2c}, {seat_seat, 268, 0x00},
+    {seat_seat, 269, 0x06}, {seat_seat, 270, 0x00}, {seat_seat, 271, 0x00}, {seat_seat, 272, 0x00},
+    {seat_seat, 273, 0x37}, {seat_seat, 274, 0x00}, {seat_seat, 275, 0x42}, {seat_seat, 276, 0x00},
+    {seat_seat, 277, 0x4d}, {seat_seat, 278, 0x00}, {seat_seat, 279, 0x58}, {seat_seat, 280, 0x00},
+    {seat_seat, 281, 0x09}, {seat_seat, 282, 0x00}, {seat_seat, 283, 0x00}, {seat_seat, 284, 0x00},
+    {seat_seat, 285, 0x00}, {seat_seat, 286, 0x00}, {seat_seat, 287, 0x00}, {seat_seat, 288, 0x00},
+    {seat_seat, 0, 0xa4},   {seat_seat, 1, 0x40},   {seat_seat, 2, 0x00},   {seat_seat, 3, 0x38},
+    {seat_seat, 4, 0x0a},   {seat_seat, 5, 0xff},   {seat_seat, 9, 0x00},   {seat_seat, 10, 0x00},
+    {seat_seat, 11, 0x00},  {seat_seat, 12, 0x00},  {seat_seat, 13, 0x00},  {seat_seat, 14, 0x00},
+    {seat_seat, 15, 0x00},  {seat_seat, 16, 0x00},  {seat_seat, 17, 0x00},  {seat_seat, 18, 0x00},
+    {seat_seat, 19, 0x00},  {seat_seat, 20, 0x00},  {seat_seat, 21, 0xff},  {seat_seat, 25, 0x00},
+    {seat_seat, 26, 0x00},  {seat_seat, 27, 0x00},  {seat_seat, 28, 0x00},  {seat_seat, 29, 0x00},
+    {seat_seat, 30, 0x00},  {seat_seat, 31, 0x00},  {seat_seat, 32, 0x00},  {seat_seat, 33, 0x00},
+    {seat_seat, 34, 0x00},  {seat_seat, 35, 0x00},  {seat_seat, 36, 0x00},  {seat_seat, 37, 0xff},
+    {seat_seat, 41, 0x00},  {seat_seat, 42, 0x00},  {seat_seat, 43, 0x00},  {seat_seat, 44, 0x00},
+    {seat_seat, 45, 0x00},  {seat_seat, 46, 0x00},  {seat_seat, 47, 0x00},  {seat_seat, 48, 0x00},
+    {seat_seat, 49, 0x00},  {seat_seat, 50, 0x00},  {seat_seat, 51, 0x00},  {seat_seat, 52, 0x00},
+    {seat_seat, 53, 0xff},  {seat_seat, 57, 0x00},  {seat_seat, 58, 0x00},  {seat_seat, 59, 0x00},
+    {seat_seat, 60, 0x00},  {seat_seat, 61, 0x00},  {seat_seat, 62, 0x00},  {seat_seat, 63, 0x00},
+    {seat_seat, 64, 0x00},  {seat_seat, 65, 0x00},  {seat_seat, 66, 0x00},  {seat_seat, 67, 0x00},
+    {seat_seat, 68, 0x00},  {seat_seat, 69, 0x00},  {seat_seat, 70, 0x00},  {seat_seat, 71, 0x00},
+    {seat_seat, 72, 0x00},  {seat_seat, 73, 0x00},  {seat_seat, 74, 0x00},  {seat_seat, 75, 0x00},
+    {seat_seat, 76, 0x00},  {seat_seat, 77, 0x00},  {seat_seat, 78, 0x00},  {seat_seat, 79, 0x00},
+    {seat_seat, 80, 0x00},  {seat_seat, 81, 0x00},  {seat_seat, 82, 0x00},  {seat_seat, 83, 0x00},
+    {seat_seat, 84, 0x00},  {seat_seat, 85, 0x00},  {seat_seat, 86, 0x00},  {seat_seat, 87, 0x00},
+    {seat_seat, 88, 0x00},  {seat_seat, 89, 0x00},  {seat_seat, 90, 0x00},  {seat_seat, 91, 0x00},
+    {seat_seat, 92, 0x00},  {seat_seat, 93, 0x96},  {seat_seat, 94, 0x00},  {seat_seat, 95, 0x14},
+    {seat_seat, 96, 0x00},  {seat_seat, 97, 0x00},  {seat_seat, 98, 0x00},  {seat_seat, 99, 0x00},
+    {seat_seat, 100, 0x00}, {seat_seat, 101, 0xff}, {seat_seat, 105, 0x00}, {seat_seat, 106, 0x00},
+    {seat_seat, 107, 0x00}, {seat_seat, 108, 0x00}, {seat_seat, 109, 0x00}, {seat_seat, 110, 0x00},
+    {seat_seat, 111, 0x00}, {seat_seat, 112, 0x00}, {seat_seat, 113, 0x00}, {seat_seat, 114, 0x00},
+    {seat_seat, 115, 0x00}, {seat_seat, 116, 0x00}, {seat_seat, 117, 0x00}, {seat_seat, 118, 0x00},
+    {seat_seat, 119, 0x00}, {seat_seat, 120, 0x00}, {seat_seat, 125, 0x00}, {seat_seat, 126, 0x00},
+    {seat_seat, 127, 0x00}, {seat_seat, 128, 0x00}, {seat_seat, 129, 0xff}, {seat_seat, 133, 0x00},
+    {seat_seat, 134, 0x00}, {seat_seat, 135, 0x00}, {seat_seat, 136, 0x00}, {seat_seat, 137, 0x00},
+    {seat_seat, 138, 0x00}, {seat_seat, 139, 0x00}, {seat_seat, 140, 0x00}, {seat_seat, 141, 0x00},
+    {seat_seat, 142, 0x00}, {seat_seat, 143, 0x00}, {seat_seat, 144, 0x00}, {seat_seat, 145, 0xff},
+    {seat_seat, 149, 0x00}, {seat_seat, 150, 0x00}, {seat_seat, 151, 0x00}, {seat_seat, 152, 0x00},
+    {seat_seat, 153, 0x00}, {seat_seat, 154, 0x00}, {seat_seat, 155, 0x00}, {seat_seat, 156, 0x00},
+    {seat_seat, 157, 0x00}, {seat_seat, 158, 0x00}, {seat_seat, 159, 0x00}, {seat_seat, 160, 0x00},
+    {seat_seat, 161, 0xff}, {seat_seat, 165, 0x00}, {seat_seat, 166, 0x00}, {seat_seat, 167, 0x00},
+    {seat_seat, 168, 0x00}, {seat_seat, 169, 0x00}, {seat_seat, 170, 0x00}, {seat_seat, 171, 0x00},
+    {seat_seat, 172, 0x00}, {seat_seat, 173, 0x00}, {seat_seat, 174, 0x00}, {seat_seat, 175, 0x00},
+    {seat_seat, 176, 0x00}, {seat_seat, 177, 0xff}, {seat_seat, 181, 0x00}, {seat_seat, 182, 0x00},
+    {seat_seat, 183, 0x00}, {seat_seat, 184, 0x00}, {seat_seat, 185, 0x00}, {seat_seat, 186, 0x00},
+    {seat_seat, 187, 0x00}, {seat_seat, 188, 0x00}, {seat_seat, 189, 0x00}, {seat_seat, 190, 0x00},
+    {seat_seat, 191, 0x00}, {seat_seat, 192, 0x00}, {seat_seat, 193, 0xff}, {seat_seat, 197, 0x00},
+    {seat_seat, 198, 0x00}, {seat_seat, 199, 0x00}, {seat_seat, 200, 0x00}, {seat_seat, 201, 0x00},
+    {seat_seat, 202, 0x00}, {seat_seat, 203, 0x00}, {seat_seat, 204, 0x00}, {seat_seat, 205, 0x00},
+    {seat_seat, 206, 0x00}, {seat_seat, 207, 0x00}, {seat_seat, 208, 0x00}, {seat_seat, 209, 0xff},
+    {seat_seat, 213, 0x00}, {seat_seat, 214, 0x00}, {seat_seat, 215, 0x00}, {seat_seat, 216, 0x00},
+    {seat_seat, 217, 0x00}, {seat_seat, 218, 0x00}, {seat_seat, 219, 0x00}, {seat_seat, 220, 0x00},
+    {seat_seat, 221, 0x00}, {seat_seat, 222, 0x00}, {seat_seat, 223, 0x00}, {seat_seat, 224, 0x00},
+    {seat_seat, 225, 0xff}, {seat_seat, 229, 0x00}, {seat_seat, 230, 0x00}, {seat_seat, 231, 0x00},
+    {seat_seat, 232, 0x00}, {seat_seat, 233, 0x00}, {seat_seat, 234, 0x00}, {seat_seat, 235, 0x00},
+    {seat_seat, 236, 0x00}, {seat_seat, 237, 0x00}, {seat_seat, 238, 0x00}, {seat_seat, 239, 0x00},
+    {seat_seat, 240, 0x00}, {seat_seat, 241, 0xff}, {seat_seat, 245, 0x00}, {seat_seat, 246, 0x00},
+    {seat_seat, 247, 0x00}, {seat_seat, 248, 0x00}, {seat_seat, 249, 0x00}, {seat_seat, 250, 0x00},
+    {seat_seat, 251, 0x00}, {seat_seat, 252, 0x00}, {seat_seat, 253, 0x00}, {seat_seat, 254, 0x00},
+    {seat_seat, 255, 0x00}, {seat_seat, 256, 0x00}, {seat_seat, 257, 0x00}, {seat_seat, 258, 0x00},
+    {seat_seat, 259, 0x00}, {seat_seat, 260, 0x00}, {seat_seat, 261, 0x0b}, {seat_seat, 262, 0x00},
+    {seat_seat, 263, 0x16}, {seat_seat, 264, 0x00}, {seat_seat, 265, 0x21}, {seat_seat, 266, 0x00},
+    {seat_seat, 267, 0x2c}, {seat_seat, 268, 0x00}, {seat_seat, 269, 0x06}, {seat_seat, 270, 0x00},
+    {seat_seat, 271, 0x00}, {seat_seat, 272, 0x00}, {seat_seat, 273, 0x37}, {seat_seat, 274, 0x00},
+    {seat_seat, 275, 0x42}, {seat_seat, 276, 0x00}, {seat_seat, 277, 0x4d}, {seat_seat, 278, 0x00},
+    {seat_seat, 279, 0x58}, {seat_seat, 280, 0x00}, {seat_seat, 281, 0x09}, {seat_seat, 282, 0x00},
+    {seat_seat, 283, 0x00}, {seat_seat, 284, 0x00}, {seat_seat, 285, 0x00}, {seat_seat, 286, 0x00},
+    {seat_seat, 287, 0x00}, {seat_seat, 288, 0x00}, {seat_seat, 0, 0x54},   {seat_seat, 1, 0x3b},
+    {seat_seat, 2, 0x00},   {seat_seat, 3, 0x38},   {seat_seat, 4, 0x05},   {seat_seat, 5, 0x00},
+    {seat_seat, 9, 0x00},   {seat_seat, 10, 0x00},  {seat_seat, 11, 0x00},  {seat_seat, 12, 0x00},
+    {seat_seat, 13, 0x00},  {seat_seat, 14, 0x00},  {seat_seat, 15, 0x00},  {seat_seat, 16, 0x00},
+    {seat_seat, 17, 0x00},  {seat_seat, 18, 0x00},  {seat_seat, 19, 0x00},  {seat_seat, 20, 0x00},
+    {seat_seat, 21, 0x00},  {seat_seat, 25, 0x00},  {seat_seat, 26, 0x00},  {seat_seat, 27, 0x00},
+    {seat_seat, 28, 0x00},  {seat_seat, 29, 0x00},  {seat_seat, 30, 0x00},  {seat_seat, 31, 0x00},
+    {seat_seat, 32, 0x00},  {seat_seat, 33, 0x00},  {seat_seat, 34, 0x00},  {seat_seat, 35, 0x00},
+    {seat_seat, 36, 0x00},  {seat_seat, 37, 0x00},  {seat_seat, 41, 0x00},  {seat_seat, 42, 0x00},
+    {seat_seat, 43, 0x00},  {seat_seat, 44, 0x00},  {seat_seat, 45, 0x00},  {seat_seat, 46, 0x00},
+    {seat_seat, 47, 0x00},  {seat_seat, 48, 0x00},  {seat_seat, 49, 0x00},  {seat_seat, 50, 0x00},
+    {seat_seat, 51, 0x00},  {seat_seat, 52, 0x00},  {seat_seat, 53, 0x00},  {seat_seat, 57, 0x00},
+    {seat_seat, 58, 0x00},  {seat_seat, 59, 0x00},  {seat_seat, 60, 0x00},  {seat_seat, 61, 0x00},
+    {seat_seat, 62, 0x00},  {seat_seat, 63, 0x00},  {seat_seat, 64, 0x00},  {seat_seat, 65, 0x00},
+    {seat_seat, 66, 0x00},  {seat_seat, 67, 0x00},  {seat_seat, 68, 0x00},  {seat_seat, 69, 0x00},
+    {seat_seat, 70, 0x00},  {seat_seat, 71, 0x00},  {seat_seat, 72, 0x00},  {seat_seat, 73, 0x00},
+    {seat_seat, 74, 0x00},  {seat_seat, 75, 0x00},  {seat_seat, 76, 0x00},  {seat_seat, 77, 0x00},
+    {seat_seat, 78, 0x00},  {seat_seat, 79, 0x00},  {seat_seat, 80, 0x00},  {seat_seat, 81, 0x00},
+    {seat_seat, 82, 0x00},  {seat_seat, 83, 0x00},  {seat_seat, 84, 0x00},  {seat_seat, 85, 0x00},
+    {seat_seat, 86, 0x00},  {seat_seat, 87, 0x00},  {seat_seat, 88, 0x00},  {seat_seat, 89, 0x00},
+    {seat_seat, 90, 0x00},  {seat_seat, 91, 0x00},  {seat_seat, 92, 0x00},  {seat_seat, 93, 0x04},
+    {seat_seat, 94, 0x00},  {seat_seat, 95, 0xfe},  {seat_seat, 96, 0xff},  {seat_seat, 97, 0x00},
+    {seat_seat, 98, 0x00},  {seat_seat, 99, 0x00},  {seat_seat, 100, 0x00}, {seat_seat, 101, 0x00},
+    {seat_seat, 105, 0x00}, {seat_seat, 106, 0x00}, {seat_seat, 107, 0x00}, {seat_seat, 108, 0x00},
+    {seat_seat, 109, 0x00}, {seat_seat, 110, 0x00}, {seat_seat, 111, 0x00}, {seat_seat, 112, 0x00},
+    {seat_seat, 113, 0x00}, {seat_seat, 114, 0x00}, {seat_seat, 115, 0x00}, {seat_seat, 116, 0x00},
+    {seat_seat, 117, 0x00}, {seat_seat, 118, 0x00}, {seat_seat, 119, 0x00}, {seat_seat, 120, 0x00},
+    {seat_seat, 125, 0x00}, {seat_seat, 126, 0x00}, {seat_seat, 127, 0x00}, {seat_seat, 128, 0x00},
+    {seat_seat, 129, 0x00}, {seat_seat, 133, 0x00}, {seat_seat, 134, 0x00}, {seat_seat, 135, 0x00},
+    {seat_seat, 136, 0x00}, {seat_seat, 137, 0x00}, {seat_seat, 138, 0x00}, {seat_seat, 139, 0x00},
+    {seat_seat, 140, 0x00}, {seat_seat, 141, 0x00}, {seat_seat, 142, 0x00}, {seat_seat, 143, 0x00},
+    {seat_seat, 144, 0x00}, {seat_seat, 145, 0x00}, {seat_seat, 149, 0x00}, {seat_seat, 150, 0x00},
+    {seat_seat, 151, 0x00}, {seat_seat, 152, 0x00}, {seat_seat, 153, 0x00}, {seat_seat, 154, 0x00},
+    {seat_seat, 155, 0x00}, {seat_seat, 156, 0x00}, {seat_seat, 157, 0x00}, {seat_seat, 158, 0x00},
+    {seat_seat, 159, 0x00}, {seat_seat, 160, 0x00}, {seat_seat, 161, 0x00}, {seat_seat, 165, 0x00},
+    {seat_seat, 166, 0x00}, {seat_seat, 167, 0x00}, {seat_seat, 168, 0x00}, {seat_seat, 169, 0x00},
+    {seat_seat, 170, 0x00}, {seat_seat, 171, 0x00}, {seat_seat, 172, 0x00}, {seat_seat, 173, 0x00},
+    {seat_seat, 174, 0x00}, {seat_seat, 175, 0x00}, {seat_seat, 176, 0x00}, {seat_seat, 177, 0x00},
+    {seat_seat, 181, 0x00}, {seat_seat, 182, 0x00}, {seat_seat, 183, 0x00}, {seat_seat, 184, 0x00},
+    {seat_seat, 185, 0x00}, {seat_seat, 186, 0x00}, {seat_seat, 187, 0x00}, {seat_seat, 188, 0x00},
+    {seat_seat, 189, 0x00}, {seat_seat, 190, 0x00}, {seat_seat, 191, 0x00}, {seat_seat, 192, 0x00},
+    {seat_seat, 193, 0x00}, {seat_seat, 197, 0x00}, {seat_seat, 198, 0x00}, {seat_seat, 199, 0x00},
+    {seat_seat, 200, 0x00}, {seat_seat, 201, 0x00}, {seat_seat, 202, 0x00}, {seat_seat, 203, 0x00},
+    {seat_seat, 204, 0x00}, {seat_seat, 205, 0x00}, {seat_seat, 206, 0x00}, {seat_seat, 207, 0x00},
+    {seat_seat, 208, 0x00}, {seat_seat, 209, 0x00}, {seat_seat, 213, 0x00}, {seat_seat, 214, 0x00},
+    {seat_seat, 215, 0x00}, {seat_seat, 216, 0x00}, {seat_seat, 217, 0x00}, {seat_seat, 218, 0x00},
+    {seat_seat, 219, 0x00}, {seat_seat, 220, 0x00}, {seat_seat, 221, 0x00}, {seat_seat, 222, 0x00},
+    {seat_seat, 223, 0x00}, {seat_seat, 224, 0x00}, {seat_seat, 225, 0x00}, {seat_seat, 229, 0x00},
+    {seat_seat, 230, 0x00}, {seat_seat, 231, 0x00}, {seat_seat, 232, 0x00}, {seat_seat, 233, 0x00},
+    {seat_seat, 234, 0x00}, {seat_seat, 235, 0x00}, {seat_seat, 236, 0x00}, {seat_seat, 237, 0x00},
+    {seat_seat, 238, 0x00}, {seat_seat, 239, 0x00}, {seat_seat, 240, 0x00}, {seat_seat, 241, 0x00},
+    {seat_seat, 245, 0x00}, {seat_seat, 246, 0x00}, {seat_seat, 247, 0x00}, {seat_seat, 248, 0x00},
+    {seat_seat, 249, 0x00}, {seat_seat, 250, 0x00}, {seat_seat, 251, 0x00}, {seat_seat, 252, 0x00},
+    {seat_seat, 253, 0x00}, {seat_seat, 254, 0x00}, {seat_seat, 255, 0x00}, {seat_seat, 256, 0x00},
+    {seat_seat, 257, 0x00}, {seat_seat, 258, 0x00}, {seat_seat, 259, 0x00}, {seat_seat, 260, 0x00},
+    {seat_seat, 261, 0x0b}, {seat_seat, 262, 0x00}, {seat_seat, 263, 0x16}, {seat_seat, 264, 0x00},
+    {seat_seat, 265, 0x21}, {seat_seat, 266, 0x00}, {seat_seat, 267, 0x2c}, {seat_seat, 268, 0x00},
+    {seat_seat, 269, 0x06}, {seat_seat, 270, 0x00}, {seat_seat, 271, 0x00}, {seat_seat, 272, 0x00},
+    {seat_seat, 273, 0x37}, {seat_seat, 274, 0x00}, {seat_seat, 275, 0x42}, {seat_seat, 276, 0x00},
+    {seat_seat, 277, 0x4d}, {seat_seat, 278, 0x00}, {seat_seat, 279, 0x58}, {seat_seat, 280, 0x00},
+    {seat_seat, 281, 0x09}, {seat_seat, 282, 0x00}, {seat_seat, 283, 0x00}, {seat_seat, 284, 0x00},
+    {seat_seat, 285, 0x00}, {seat_seat, 286, 0x00}, {seat_seat, 287, 0x00}, {seat_seat, 288, 0x00},
+    {seat_seat, 0, 0x24},   {seat_seat, 1, 0x38},   {seat_seat, 2, 0x00},   {seat_seat, 3, 0x38},
+    {seat_seat, 4, 0x02},   {seat_seat, 5, 0x80},   {seat_seat, 9, 0x00},   {seat_seat, 10, 0x00},
+    {seat_seat, 11, 0x00},  {seat_seat, 12, 0x00},  {seat_seat, 13, 0x00},  {seat_seat, 14, 0x00},
+    {seat_seat, 15, 0x00},  {seat_seat, 16, 0x00},  {seat_seat, 17, 0x00},  {seat_seat, 18, 0x00},
+    {seat_seat, 19, 0x00},  {seat_seat, 20, 0x00},  {seat_seat, 21, 0x80},  {seat_seat, 25, 0x00},
+    {seat_seat, 26, 0x00},  {seat_seat, 27, 0x00},  {seat_seat, 28, 0x00},  {seat_seat, 29, 0x00},
+    {seat_seat, 30, 0x00},  {seat_seat, 31, 0x00},  {seat_seat, 32, 0x00},  {seat_seat, 33, 0x00},
+    {seat_seat, 34, 0x00},  {seat_seat, 35, 0x00},  {seat_seat, 36, 0x00},  {seat_seat, 37, 0x80},
+    {seat_seat, 41, 0x00},  {seat_seat, 42, 0x00},  {seat_seat, 43, 0x00},  {seat_seat, 44, 0x00},
+    {seat_seat, 45, 0x00},  {seat_seat, 46, 0x00},  {seat_seat, 47, 0x00},  {seat_seat, 48, 0x00},
+    {seat_seat, 49, 0x00},  {seat_seat, 50, 0x00},  {seat_seat, 51, 0x00},  {seat_seat, 52, 0x00},
+    {seat_seat, 53, 0x80},  {seat_seat, 57, 0x00},  {seat_seat, 58, 0x00},  {seat_seat, 59, 0x00},
+    {seat_seat, 60, 0x00},  {seat_seat, 61, 0x00},  {seat_seat, 62, 0x00},  {seat_seat, 63, 0x00},
+    {seat_seat, 64, 0x00},  {seat_seat, 65, 0x00},  {seat_seat, 66, 0x00},  {seat_seat, 67, 0x00},
+    {seat_seat, 68, 0x00},  {seat_seat, 69, 0x00},  {seat_seat, 70, 0x00},  {seat_seat, 71, 0x00},
+    {seat_seat, 72, 0x00},  {seat_seat, 73, 0x00},  {seat_seat, 74, 0x00},  {seat_seat, 75, 0x00},
+    {seat_seat, 76, 0x00},  {seat_seat, 77, 0x00},  {seat_seat, 78, 0x00},  {seat_seat, 79, 0x00},
+    {seat_seat, 80, 0x00},  {seat_seat, 81, 0x00},  {seat_seat, 82, 0x00},  {seat_seat, 83, 0x00},
+    {seat_seat, 84, 0x00},  {seat_seat, 85, 0x00},  {seat_seat, 86, 0x00},  {seat_seat, 87, 0x00},
+    {seat_seat, 88, 0x00},  {seat_seat, 89, 0x00},  {seat_seat, 90, 0x00},  {seat_seat, 91, 0x00},
+    {seat_seat, 92, 0x00},  {seat_seat, 93, 0xff},  {seat_seat, 94, 0xff},  {seat_seat, 95, 0x01},
+    {seat_seat, 96, 0x00},  {seat_seat, 97, 0x00},  {seat_seat, 98, 0x00},  {seat_seat, 99, 0x00},
+    {seat_seat, 100, 0x00}, {seat_seat, 101, 0x80}, {seat_seat, 105, 0x00}, {seat_seat, 106, 0x00},
+    {seat_seat, 107, 0x00}, {seat_seat, 108, 0x00}, {seat_seat, 109, 0x00}, {seat_seat, 110, 0x00},
+    {seat_seat, 111, 0x00}, {seat_seat, 112, 0x00}, {seat_seat, 113, 0x00}, {seat_seat, 114, 0x00},
+    {seat_seat, 115, 0x00}, {seat_seat, 116, 0x00}, {seat_seat, 117, 0x00}, {seat_seat, 118, 0x00},
+    {seat_seat, 119, 0x00}, {seat_seat, 120, 0x00}, {seat_seat, 125, 0x00}, {seat_seat, 126, 0x00},
+    {seat_seat, 127, 0x00}, {seat_seat, 128, 0x00}, {seat_seat, 129, 0x80}, {seat_seat, 133, 0x00},
+    {seat_seat, 134, 0x00}, {seat_seat, 135, 0x00}, {seat_seat, 136, 0x00}, {seat_seat, 137, 0x00},
+    {seat_seat, 138, 0x00}, {seat_seat, 139, 0x00}, {seat_seat, 140, 0x00}, {seat_seat, 141, 0x00},
+    {seat_seat, 142, 0x00}, {seat_seat, 143, 0x00}, {seat_seat, 144, 0x00}, {seat_seat, 145, 0x80},
+    {seat_seat, 149, 0x00}, {seat_seat, 150, 0x00}, {seat_seat, 151, 0x00}, {seat_seat, 152, 0x00},
+    {seat_seat, 153, 0x00}, {seat_seat, 154, 0x00}, {seat_seat, 155, 0x00}, {seat_seat, 156, 0x00},
+    {seat_seat, 157, 0x00}, {seat_seat, 158, 0x00}, {seat_seat, 159, 0x00}, {seat_seat, 160, 0x00},
+    {seat_seat, 161, 0x80}, {seat_seat, 165, 0x00}, {seat_seat, 166, 0x00}, {seat_seat, 167, 0x00},
+    {seat_seat, 168, 0x00}, {seat_seat, 169, 0x00}, {seat_seat, 170, 0x00}, {seat_seat, 171, 0x00},
+    {seat_seat, 172, 0x00}, {seat_seat, 173, 0x00}, {seat_seat, 174, 0x00}, {seat_seat, 175, 0x00},
+    {seat_seat, 176, 0x00}, {seat_seat, 177, 0x80}, {seat_seat, 181, 0x00}, {seat_seat, 182, 0x00},
+    {seat_seat, 183, 0x00}, {seat_seat, 184, 0x00}, {seat_seat, 185, 0x00}, {seat_seat, 186, 0x00},
+    {seat_seat, 187, 0x00}, {seat_seat, 188, 0x00}, {seat_seat, 189, 0x00}, {seat_seat, 190, 0x00},
+    {seat_seat, 191, 0x00}, {seat_seat, 192, 0x00}, {seat_seat, 193, 0x80}, {seat_seat, 197, 0x00},
+    {seat_seat, 198, 0x00}, {seat_seat, 199, 0x00}, {seat_seat, 200, 0x00}, {seat_seat, 201, 0x00},
+    {seat_seat, 202, 0x00}, {seat_seat, 203, 0x00}, {seat_seat, 204, 0x00}, {seat_seat, 205, 0x00},
+    {seat_seat, 206, 0x00}, {seat_seat, 207, 0x00}, {seat_seat, 208, 0x00}, {seat_seat, 209, 0x80},
+    {seat_seat, 213, 0x00}, {seat_seat, 214, 0x00}, {seat_seat, 215, 0x00}, {seat_seat, 216, 0x00},
+    {seat_seat, 217, 0x00}, {seat_seat, 218, 0x00}, {seat_seat, 219, 0x00}, {seat_seat, 220, 0x00},
+    {seat_seat, 221, 0x00}, {seat_seat, 222, 0x00}, {seat_seat, 223, 0x00}, {seat_seat, 224, 0x00},
+    {seat_seat, 225, 0x80}, {seat_seat, 229, 0x00}, {seat_seat, 230, 0x00}, {seat_seat, 231, 0x00},
+    {seat_seat, 232, 0x00}, {seat_seat, 233, 0x00}, {seat_seat, 234, 0x00}, {seat_seat, 235, 0x00},
+    {seat_seat, 236, 0x00}, {seat_seat, 237, 0x00}, {seat_seat, 238, 0x00}, {seat_seat, 239, 0x00},
+    {seat_seat, 240, 0x00}, {seat_seat, 241, 0x80}, {seat_seat, 245, 0x00}, {seat_seat, 246, 0x00},
+    {seat_seat, 247, 0x00}, {seat_seat, 248, 0x00}, {seat_seat, 249, 0x00}, {seat_seat, 250, 0x00},
+    {seat_seat, 251, 0x00}, {seat_seat, 252, 0x00}, {seat_seat, 253, 0x00}, {seat_seat, 254, 0x00},
+    {seat_seat, 255, 0x00}, {seat_seat, 256, 0x00}, {seat_seat, 257, 0x00}, {seat_seat, 258, 0x00},
+    {seat_seat, 259, 0x00}, {seat_seat, 260, 0x00}, {seat_seat, 261, 0x0b}, {seat_seat, 262, 0x00},
+    {seat_seat, 263, 0x16}, {seat_seat, 264, 0x00}, {seat_seat, 265, 0x21}, {seat_seat, 266, 0x00},
+    {seat_seat, 267, 0x2c}, {seat_seat, 268, 0x00}, {seat_seat, 269, 0x06}, {seat_seat, 270, 0x00},
+    {seat_seat, 271, 0x00}, {seat_seat, 272, 0x00}, {seat_seat, 273, 0x37}, {seat_seat, 274, 0x00},
+    {seat_seat, 275, 0x42}, {seat_seat, 276, 0x00}, {seat_seat, 277, 0x4d}, {seat_seat, 278, 0x00},
+    {seat_seat, 279, 0x58}, {seat_seat, 280, 0x00}, {seat_seat, 281, 0x09}, {seat_seat, 282, 0x00},
+    {seat_seat, 283, 0x00}, {seat_seat, 284, 0x00}, {seat_seat, 285, 0x00}, {seat_seat, 286, 0x00},
+    {seat_seat, 287, 0x00}, {seat_seat, 288, 0x00},
+};
+
+enum SeatCalled : uint8_t {
+    seat_calls_patrol,
+    seat_calls_rows,
+    seat_calls_insert_bytes,
+    seat_calls_insert_words,
+    seat_calls_resize_bytes,
+    seat_calls_resize_dwords
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SeatCall {
+    SeatCalled called{};
+    uint8_t argument_count{};
+    SeatRef arguments[4]{};
+    SeatRef result{};
+};
+
+inline constexpr SeatCall seat_calls[] = {
+    {seat_calls_patrol, 1, {{seat_seat, 0}}, {-1, 0}},
+    {seat_calls_insert_bytes, 4, {{seat_seat, 177}, {-1, 0}, {-1, 7}, {-2, 0}}, {-1, 0}},
+    {seat_calls_insert_words, 4, {{seat_seat, 129}, {-1, 0}, {-1, 7}, {-2, 0}}, {-1, 0}},
+    {seat_calls_insert_words, 4, {{seat_seat, 145}, {-1, 0}, {-1, 7}, {-2, 0}}, {-1, 0}},
+    {seat_calls_insert_bytes, 4, {{seat_seat, 101}, {-1, 0}, {-1, 7}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_bytes, 3, {{seat_seat, 193}, {-1, 7}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_dwords, 3, {{seat_seat, 209}, {-1, 7}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_dwords, 3, {{seat_seat, 225}, {-1, 7}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_dwords, 3, {{seat_seat, 241}, {-1, 7}, {-2, 0}}, {-1, 0}},
+    {seat_calls_rows, 1, {{seat_seat, 0}}, {-1, 0}},
+    {seat_calls_patrol, 1, {{seat_seat, 0}}, {-1, 0}},
+    {seat_calls_insert_bytes, 4, {{seat_seat, 177}, {-1, 0}, {-1, 1}, {-2, 0}}, {-1, 0}},
+    {seat_calls_insert_words, 4, {{seat_seat, 129}, {-1, 0}, {-1, 1}, {-2, 0}}, {-1, 0}},
+    {seat_calls_insert_words, 4, {{seat_seat, 145}, {-1, 0}, {-1, 1}, {-2, 0}}, {-1, 0}},
+    {seat_calls_insert_bytes, 4, {{seat_seat, 101}, {-1, 0}, {-1, 1}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_bytes, 3, {{seat_seat, 193}, {-1, 1}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_dwords, 3, {{seat_seat, 209}, {-1, 1}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_dwords, 3, {{seat_seat, 225}, {-1, 1}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_dwords, 3, {{seat_seat, 241}, {-1, 1}, {-2, 0}}, {-1, 0}},
+    {seat_calls_rows, 1, {{seat_seat, 0}}, {-1, 0}},
+    {seat_calls_patrol, 1, {{seat_seat, 0}}, {-1, 0}},
+    {seat_calls_resize_bytes, 3, {{seat_seat, 193}, {-1, 0}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_dwords, 3, {{seat_seat, 209}, {-1, 0}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_dwords, 3, {{seat_seat, 225}, {-1, 0}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_dwords, 3, {{seat_seat, 241}, {-1, 0}, {-2, 0}}, {-1, 0}},
+    {seat_calls_rows, 1, {{seat_seat, 0}}, {-1, 0}},
+    {seat_calls_patrol, 1, {{seat_seat, 0}}, {-1, 0}},
+    {seat_calls_insert_bytes, 4, {{seat_seat, 177}, {-1, 0}, {-1, 40}, {-2, 0}}, {-1, 0}},
+    {seat_calls_insert_words, 4, {{seat_seat, 129}, {-1, 0}, {-1, 40}, {-2, 0}}, {-1, 0}},
+    {seat_calls_insert_words, 4, {{seat_seat, 145}, {-1, 0}, {-1, 40}, {-2, 0}}, {-1, 0}},
+    {seat_calls_insert_bytes, 4, {{seat_seat, 101}, {-1, 0}, {-1, 40}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_bytes, 3, {{seat_seat, 193}, {-1, 40}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_dwords, 3, {{seat_seat, 209}, {-1, 40}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_dwords, 3, {{seat_seat, 225}, {-1, 40}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_dwords, 3, {{seat_seat, 241}, {-1, 40}, {-2, 0}}, {-1, 0}},
+    {seat_calls_rows, 1, {{seat_seat, 0}}, {-1, 0}},
+    {seat_calls_patrol, 1, {{seat_seat, 0}}, {-1, 0}},
+    {seat_calls_insert_bytes, 4, {{seat_seat, 177}, {-1, 0}, {-1, 2}, {-2, 0}}, {-1, 0}},
+    {seat_calls_insert_words, 4, {{seat_seat, 129}, {-1, 0}, {-1, 2}, {-2, 0}}, {-1, 0}},
+    {seat_calls_insert_words, 4, {{seat_seat, 145}, {-1, 0}, {-1, 2}, {-2, 0}}, {-1, 0}},
+    {seat_calls_insert_bytes, 4, {{seat_seat, 101}, {-1, 0}, {-1, 2}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_bytes, 3, {{seat_seat, 193}, {-1, 2}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_dwords, 3, {{seat_seat, 209}, {-1, 2}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_dwords, 3, {{seat_seat, 225}, {-1, 2}, {-2, 0}}, {-1, 0}},
+    {seat_calls_resize_dwords, 3, {{seat_seat, 241}, {-1, 2}, {-2, 0}}, {-1, 0}},
+    {seat_calls_rows, 1, {{seat_seat, 0}}, {-1, 0}},
+};
+// End of reference cases sjkkvgrgqh.
+
+// Reference cases, generated: set zmmnthqwrq, 64 cases. Do not edit by hand.
+enum StepBuffer : int8_t {
+    step_search,
+    step_cells,
+    step_touched,
+    step_unit,
+    step_definition,
+    step_game
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct StepRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct StepCase {
+    const char* name{};
+    StepRef search_ref{};
+    StepRef search_cells{};
+    int32_t search_width{};
+    int32_t search_height{};
+    int32_t search_cell_count{};
+    StepRef search_touched{};
+    int16_t search_start_x{};
+    int16_t search_start_y{};
+    int32_t search_goal_x{};
+    int32_t search_goal_y{};
+    int32_t search_work_spent{};
+    int32_t search_near{};
+    int32_t search_beyond{};
+    StepRef search_unit{};
+    int32_t search_phase{};
+    int32_t search_best{};
+    int32_t search_cur_x{};
+    int32_t search_cur_y{};
+    int32_t search_class4{};
+    int32_t search_other{};
+    int32_t search_class7{};
+    int32_t search_probes{};
+    int32_t search_probe_budget{};
+    int32_t search_follow_x{};
+    int32_t search_follow_y{};
+    int32_t search_wall_x{};
+    int32_t search_wall_y{};
+    int32_t search_saved_x{};
+    int32_t search_saved_y{};
+    int32_t search_wall_dir{};
+    int32_t search_wall_back{};
+    int32_t search_wall_moved{};
+    int32_t search_work_budget{};
+    uint8_t cells_goal_0{};
+    uint8_t cells_goal_1{};
+    uint8_t cells_goal_2{};
+    uint8_t cells_goal_3{};
+    uint16_t unit_heading{};
+    StepRef unit_definition{};
+    uint8_t definition_speed{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    StepRef game_ref{};
+    int32_t result{};
+    /// Index into step_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into step_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr StepCase step_cases[] = {
+    {"slide back where it began",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     60,
+     10,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     3,
+     77,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     20,
+     20,
+     32,
+     32,
+     32,
+     32,
+     4,
+     2,
+     1,
+     9,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     77,
+     0,
+     3,
+     0,
+     1},
+    {"slide back where it began before moving",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     60,
+     10,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     3,
+     77,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     20,
+     20,
+     32,
+     32,
+     32,
+     32,
+     4,
+     2,
+     0,
+     9,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     3,
+     14,
+     1,
+     4},
+    {"start is the goal",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -1,
+     17,
+     2,
+     5,
+     1},
+    {"start blocked",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     123,
+     19,
+     1,
+     6,
+     2},
+    {"start probes every neighbour",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     50,
+     32,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     20,
+     12,
+     8,
+     53},
+    {"start probe blocked part way",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     50,
+     32,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     32,
+     14,
+     61,
+     15},
+    {"walk four class 4 steps",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     50,
+     32,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     1,
+     90,
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     40,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     46,
+     16,
+     76,
+     11},
+    {"walk class 7 steps",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     50,
+     32,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     1,
+     90,
+     32,
+     32,
+     0,
+     3,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     48,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     62,
+     18,
+     87,
+     13},
+    {"walk onto the goal",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     50,
+     32,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     1,
+     90,
+     33,
+     32,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     40,
+     4u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -1,
+     80,
+     10,
+     100,
+     3},
+    {"walk class 5 near the start",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     10,
+     32,
+     60,
+     32,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     1,
+     90,
+     33,
+     32,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     8,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     90,
+     8,
+     103,
+     2},
+    {"walk class 5 one past the radius",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     9,
+     32,
+     60,
+     32,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     1,
+     90,
+     33,
+     32,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     8,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     98,
+     8,
+     105,
+     2},
+    {"walk class 5 far, already marked",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     9,
+     32,
+     60,
+     32,
+     0,
+     1,
+     1,
+     {step_unit, 0},
+     1,
+     90,
+     33,
+     32,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     8,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     106,
+     7,
+     107,
+     2},
+    {"walk passability at the sign bit",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     50,
+     32,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     1,
+     90,
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     8,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     113,
+     7,
+     109,
+     2},
+    {"follow east onto the goal",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     50,
+     32,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     2,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     34,
+     32,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     7,
+     4u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     0,
+     120,
+     6,
+     111,
+     1},
+    {"follow straight west",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     20,
+     30,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     2,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     34,
+     30,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     21,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     126,
+     11,
+     112,
+     6},
+    {"follow on the goal column",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     30,
+     40,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     2,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     30,
+     30,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     14,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     137,
+     10,
+     118,
+     4},
+    {"follow on the goal column, goal north",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     30,
+     20,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     2,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     30,
+     30,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     14,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     147,
+     8,
+     122,
+     4},
+    {"follow blocked turns into the slide",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     40,
+     30,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     2,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     30,
+     30,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     16,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     155,
+     12,
+     126,
+     2},
+    {"slide every probe blocked",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     60,
+     10,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     3,
+     77,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     20,
+     20,
+     30,
+     30,
+     31,
+     30,
+     6,
+     6,
+     0,
+     9,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     77,
+     167,
+     3,
+     128,
+     8},
+    {"slide back probes blocked",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     60,
+     10,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     3,
+     77,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     20,
+     20,
+     30,
+     30,
+     31,
+     30,
+     6,
+     6,
+     0,
+     9,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     50,
+     170,
+     10,
+     136,
+     10},
+    {"slide reaches the goal line",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     40,
+     32,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     3,
+     77,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     30,
+     32,
+     30,
+     31,
+     30,
+     33,
+     0,
+     4,
+     0,
+     18,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     180,
+     20,
+     146,
+     5},
+    {"slide reaches the goal column",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     33,
+     36,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     3,
+     77,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     30,
+     30,
+     32,
+     30,
+     31,
+     31,
+     6,
+     2,
+     0,
+     18,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     200,
+     20,
+     151,
+     7},
+    {"slide onto the goal",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     60,
+     10,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     3,
+     77,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     20,
+     20,
+     34,
+     32,
+     33,
+     33,
+     0,
+     4,
+     0,
+     9,
+     4u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     0,
+     220,
+     8,
+     158,
+     1},
+    {"slide back onto the follow point",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     40,
+     35,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     3,
+     77,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     30,
+     30,
+     31,
+     30,
+     31,
+     31,
+     4,
+     4,
+     0,
+     9,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     228,
+     14,
+     159,
+     4},
+    {"slide meets its own wall point",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     25,
+     40,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     3,
+     77,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     20,
+     25,
+     30,
+     30,
+     32,
+     30,
+     0,
+     4,
+     0,
+     9,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     242,
+     11,
+     163,
+     4},
+    {"slide onto a seeded cell",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     60,
+     10,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     3,
+     77,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     20,
+     20,
+     34,
+     32,
+     33,
+     33,
+     0,
+     4,
+     0,
+     9,
+     1u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     253,
+     14,
+     167,
+     4},
+    {"probe budget spent",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     40,
+     30,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     2,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0,
+     5,
+     4,
+     30,
+     30,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     40,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     90,
+     267,
+     0,
+     171,
+     0},
+    {"probe budget equal",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     32,
+     40,
+     30,
+     0,
+     0,
+     0,
+     {step_unit, 0},
+     2,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4,
+     4,
+     30,
+     30,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     40,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     10,
+     10,
+     {step_game, 0},
+     -2,
+     267,
+     17,
+     171,
+     12},
+    {"random 0",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     33,
+     31,
+     32,
+     21,
+     9,
+     0,
+     0,
+     {step_unit, 0},
+     0,
+     356,
+     32,
+     35,
+     0,
+     2,
+     4,
+     2,
+     8,
+     32,
+     31,
+     35,
+     34,
+     34,
+     36,
+     1,
+     1,
+     7,
+     9,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     255u,
+     6,
+     2,
+     {step_game, 0},
+     -7,
+     284,
+     4,
+     183,
+     2},
+    {"random 1",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     31,
+     35,
+     14,
+     44,
+     13,
+     1,
+     1,
+     {step_unit, 0},
+     1,
+     60,
+     32,
+     34,
+     3,
+     1,
+     1,
+     17,
+     47,
+     31,
+     33,
+     35,
+     37,
+     33,
+     37,
+     3,
+     0,
+     1,
+     21,
+     0u,
+     4u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     1u,
+     0,
+     9,
+     {step_game, 0},
+     -2,
+     288,
+     7,
+     185,
+     2},
+    {"random 2",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     36,
+     32,
+     36,
+     27,
+     25,
+     1,
+     1,
+     {step_unit, 0},
+     1,
+     330,
+     35,
+     27,
+     1,
+     1,
+     4,
+     24,
+     100000,
+     36,
+     27,
+     31,
+     29,
+     37,
+     36,
+     7,
+     0,
+     7,
+     26,
+     0u,
+     0u,
+     0u,
+     4u,
+     0u,
+     {step_definition, 0},
+     5u,
+     2,
+     4,
+     {step_game, 0},
+     -2,
+     295,
+     8,
+     187,
+     2},
+    {"random 3",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     31,
+     39,
+     17,
+     3,
+     0,
+     1,
+     {step_unit, 0},
+     2,
+     0,
+     28,
+     32,
+     2,
+     3,
+     1,
+     29,
+     32,
+     34,
+     37,
+     36,
+     29,
+     36,
+     29,
+     2,
+     2,
+     0,
+     33,
+     4u,
+     0u,
+     0u,
+     4u,
+     0u,
+     {step_definition, 0},
+     1u,
+     6,
+     6,
+     {step_game, 0},
+     0,
+     303,
+     1,
+     189,
+     0},
+    {"random 4",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     34,
+     29,
+     31,
+     25,
+     22,
+     0,
+     0,
+     {step_unit, 0},
+     2,
+     -3,
+     27,
+     32,
+     1,
+     1,
+     3,
+     5,
+     37,
+     31,
+     28,
+     31,
+     34,
+     35,
+     32,
+     4,
+     5,
+     7,
+     38,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     8,
+     1,
+     {step_game, 0},
+     -2,
+     304,
+     11,
+     189,
+     2},
+    {"random 5",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     34,
+     28,
+     32,
+     26,
+     5,
+     0,
+     0,
+     {step_unit, 0},
+     3,
+     -3,
+     29,
+     36,
+     2,
+     0,
+     2,
+     12,
+     41,
+     34,
+     28,
+     31,
+     36,
+     35,
+     30,
+     5,
+     5,
+     1,
+     13,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     5u,
+     1,
+     11,
+     {step_game, 0},
+     -2,
+     315,
+     14,
+     191,
+     4},
+    {"random 6",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     34,
+     36,
+     32,
+     27,
+     7,
+     0,
+     0,
+     {step_unit, 0},
+     3,
+     -3,
+     27,
+     34,
+     1,
+     2,
+     3,
+     9,
+     15,
+     32,
+     27,
+     30,
+     28,
+     34,
+     29,
+     5,
+     0,
+     7,
+     15,
+     0u,
+     0u,
+     4u,
+     0u,
+     0u,
+     {step_definition, 0},
+     5u,
+     1,
+     4,
+     {step_game, 0},
+     -2,
+     329,
+     14,
+     195,
+     4},
+    {"random 7",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     33,
+     29,
+     34,
+     30,
+     7,
+     0,
+     1,
+     {step_unit, 0},
+     3,
+     99,
+     35,
+     36,
+     4,
+     1,
+     1,
+     1,
+     50,
+     34,
+     30,
+     28,
+     30,
+     34,
+     36,
+     2,
+     2,
+     1,
+     37,
+     4u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     255u,
+     9,
+     3,
+     {step_game, 0},
+     -2,
+     343,
+     24,
+     199,
+     16},
+    {"random 8",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     35,
+     35,
+     34,
+     15,
+     0,
+     1,
+     0,
+     {step_unit, 0},
+     0,
+     -3,
+     27,
+     32,
+     3,
+     3,
+     3,
+     2,
+     8,
+     34,
+     32,
+     27,
+     29,
+     31,
+     27,
+     2,
+     2,
+     1,
+     7,
+     4u,
+     0u,
+     4u,
+     0u,
+     0u,
+     {step_definition, 0},
+     255u,
+     5,
+     3,
+     {step_game, 0},
+     -2,
+     367,
+     21,
+     215,
+     6},
+    {"random 9",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     33,
+     32,
+     31,
+     29,
+     29,
+     0,
+     0,
+     {step_unit, 0},
+     1,
+     342,
+     34,
+     33,
+     1,
+     2,
+     4,
+     20,
+     27,
+     27,
+     29,
+     28,
+     34,
+     35,
+     34,
+     1,
+     1,
+     1,
+     36,
+     0u,
+     4u,
+     4u,
+     0u,
+     0u,
+     {step_definition, 0},
+     25u,
+     7,
+     10,
+     {step_game, 0},
+     -2,
+     388,
+     5,
+     221,
+     1},
+    {"random 10",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     36,
+     35,
+     45,
+     31,
+     4,
+     1,
+     0,
+     {step_unit, 0},
+     1,
+     -3,
+     28,
+     29,
+     4,
+     0,
+     1,
+     21,
+     54,
+     28,
+     33,
+     29,
+     33,
+     30,
+     36,
+     5,
+     3,
+     1,
+     34,
+     0u,
+     0u,
+     4u,
+     0u,
+     0u,
+     {step_definition, 0},
+     255u,
+     7,
+     8,
+     {step_game, 0},
+     -2,
+     393,
+     12,
+     222,
+     7},
+    {"random 11",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     28,
+     34,
+     29,
+     35,
+     27,
+     0,
+     0,
+     {step_unit, 0},
+     2,
+     110,
+     36,
+     28,
+     3,
+     3,
+     3,
+     1,
+     14,
+     29,
+     35,
+     27,
+     31,
+     31,
+     34,
+     7,
+     1,
+     0,
+     43,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     25u,
+     0,
+     2,
+     {step_game, 0},
+     -2,
+     405,
+     13,
+     229,
+     5},
+    {"random 12",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     31,
+     36,
+     49,
+     32,
+     15,
+     0,
+     0,
+     {step_unit, 0},
+     2,
+     0,
+     27,
+     32,
+     4,
+     3,
+     0,
+     1,
+     100000,
+     29,
+     32,
+     29,
+     27,
+     28,
+     33,
+     5,
+     0,
+     7,
+     23,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     51u,
+     5,
+     6,
+     {step_game, 0},
+     0,
+     418,
+     1,
+     234,
+     0},
+    {"random 13",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     30,
+     32,
+     24,
+     39,
+     11,
+     1,
+     0,
+     {step_unit, 0},
+     3,
+     0,
+     34,
+     30,
+     1,
+     4,
+     1,
+     24,
+     100000,
+     37,
+     32,
+     33,
+     28,
+     35,
+     31,
+     4,
+     7,
+     7,
+     27,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     51u,
+     5,
+     6,
+     {step_game, 0},
+     0,
+     419,
+     16,
+     234,
+     10},
+    {"random 14",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     30,
+     35,
+     37,
+     41,
+     4,
+     0,
+     0,
+     {step_unit, 0},
+     3,
+     16,
+     34,
+     36,
+     3,
+     2,
+     3,
+     4,
+     100000,
+     37,
+     37,
+     27,
+     34,
+     27,
+     34,
+     0,
+     4,
+     7,
+     12,
+     4u,
+     4u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     5u,
+     9,
+     10,
+     {step_game, 0},
+     16,
+     435,
+     10,
+     244,
+     15},
+    {"random 15",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     30,
+     32,
+     38,
+     21,
+     20,
+     1,
+     0,
+     {step_unit, 0},
+     3,
+     0,
+     31,
+     30,
+     3,
+     0,
+     3,
+     24,
+     37,
+     33,
+     35,
+     30,
+     36,
+     30,
+     36,
+     6,
+     6,
+     1,
+     28,
+     0u,
+     0u,
+     4u,
+     0u,
+     0u,
+     {step_definition, 0},
+     25u,
+     4,
+     4,
+     {step_game, 0},
+     -2,
+     445,
+     8,
+     259,
+     4},
+    {"random 16",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     32,
+     36,
+     37,
+     35,
+     14,
+     0,
+     0,
+     {step_unit, 0},
+     0,
+     -3,
+     30,
+     34,
+     4,
+     1,
+     0,
+     17,
+     100000,
+     34,
+     35,
+     29,
+     37,
+     33,
+     28,
+     5,
+     5,
+     1,
+     21,
+     0u,
+     4u,
+     4u,
+     4u,
+     0u,
+     {step_definition, 0},
+     5u,
+     9,
+     2,
+     {step_game, 0},
+     13,
+     453,
+     4,
+     263,
+     2},
+    {"random 17",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     34,
+     28,
+     41,
+     19,
+     12,
+     0,
+     0,
+     {step_unit, 0},
+     1,
+     285,
+     35,
+     35,
+     1,
+     1,
+     3,
+     9,
+     100000,
+     35,
+     34,
+     33,
+     34,
+     33,
+     34,
+     5,
+     5,
+     0,
+     42,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     5,
+     9,
+     {step_game, 0},
+     -2,
+     457,
+     18,
+     265,
+     8},
+    {"random 18",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     28,
+     29,
+     16,
+     30,
+     6,
+     0,
+     0,
+     {step_unit, 0},
+     1,
+     0,
+     35,
+     28,
+     1,
+     1,
+     4,
+     11,
+     100000,
+     31,
+     30,
+     30,
+     30,
+     37,
+     36,
+     0,
+     0,
+     1,
+     36,
+     0u,
+     0u,
+     0u,
+     4u,
+     0u,
+     {step_definition, 0},
+     25u,
+     1,
+     10,
+     {step_game, 0},
+     -1,
+     475,
+     3,
+     273,
+     0},
+    {"random 19",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     31,
+     35,
+     19,
+     43,
+     12,
+     1,
+     1,
+     {step_unit, 0},
+     2,
+     387,
+     31,
+     36,
+     1,
+     0,
+     2,
+     21,
+     41,
+     28,
+     37,
+     34,
+     36,
+     33,
+     33,
+     5,
+     2,
+     7,
+     28,
+     4u,
+     0u,
+     4u,
+     0u,
+     0u,
+     {step_definition, 0},
+     25u,
+     4,
+     0,
+     {step_game, 0},
+     -2,
+     478,
+     14,
+     273,
+     6},
+    {"random 20",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     35,
+     33,
+     37,
+     15,
+     17,
+     0,
+     0,
+     {step_unit, 0},
+     2,
+     365,
+     30,
+     28,
+     3,
+     3,
+     2,
+     24,
+     100000,
+     27,
+     30,
+     30,
+     32,
+     32,
+     32,
+     6,
+     6,
+     0,
+     26,
+     4u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     1u,
+     2,
+     1,
+     {step_game, 0},
+     -2,
+     492,
+     12,
+     279,
+     4},
+    {"random 21",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     28,
+     28,
+     37,
+     24,
+     20,
+     1,
+     0,
+     {step_unit, 0},
+     3,
+     32,
+     32,
+     35,
+     3,
+     2,
+     0,
+     22,
+     48,
+     35,
+     33,
+     37,
+     31,
+     37,
+     32,
+     7,
+     0,
+     1,
+     50,
+     0u,
+     0u,
+     4u,
+     4u,
+     0u,
+     {step_definition, 0},
+     25u,
+     8,
+     9,
+     {step_game, 0},
+     -2,
+     504,
+     18,
+     283,
+     9},
+    {"random 22",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     31,
+     29,
+     31,
+     20,
+     8,
+     0,
+     0,
+     {step_unit, 0},
+     3,
+     0,
+     36,
+     36,
+     1,
+     3,
+     4,
+     18,
+     100000,
+     31,
+     34,
+     36,
+     27,
+     34,
+     29,
+     2,
+     4,
+     7,
+     24,
+     0u,
+     4u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     1u,
+     10,
+     8,
+     {step_game, 0},
+     -2,
+     522,
+     22,
+     292,
+     8},
+    {"random 23",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     34,
+     34,
+     16,
+     30,
+     3,
+     0,
+     1,
+     {step_unit, 0},
+     3,
+     46,
+     34,
+     37,
+     4,
+     2,
+     2,
+     19,
+     11,
+     30,
+     35,
+     29,
+     37,
+     29,
+     37,
+     6,
+     0,
+     0,
+     33,
+     4u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     51u,
+     2,
+     1,
+     {step_game, 0},
+     46,
+     544,
+     0,
+     300,
+     0},
+    {"random 24",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     36,
+     30,
+     37,
+     21,
+     16,
+     0,
+     0,
+     {step_unit, 0},
+     0,
+     317,
+     28,
+     28,
+     2,
+     4,
+     3,
+     23,
+     100000,
+     37,
+     30,
+     29,
+     36,
+     27,
+     31,
+     6,
+     4,
+     0,
+     25,
+     4u,
+     0u,
+     4u,
+     4u,
+     0u,
+     {step_definition, 0},
+     51u,
+     5,
+     10,
+     {step_game, 0},
+     -7,
+     544,
+     4,
+     300,
+     2},
+    {"random 25",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     36,
+     35,
+     33,
+     25,
+     24,
+     1,
+     0,
+     {step_unit, 0},
+     1,
+     -3,
+     32,
+     34,
+     4,
+     4,
+     0,
+     29,
+     100000,
+     33,
+     36,
+     28,
+     35,
+     28,
+     27,
+     6,
+     6,
+     0,
+     33,
+     4u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     1u,
+     5,
+     5,
+     {step_game, 0},
+     -2,
+     548,
+     7,
+     302,
+     3},
+    {"random 26",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     29,
+     30,
+     22,
+     15,
+     13,
+     0,
+     0,
+     {step_unit, 0},
+     1,
+     114,
+     36,
+     27,
+     3,
+     0,
+     2,
+     8,
+     100000,
+     33,
+     29,
+     37,
+     35,
+     37,
+     35,
+     0,
+     0,
+     1,
+     22,
+     0u,
+     0u,
+     4u,
+     0u,
+     0u,
+     {step_definition, 0},
+     1u,
+     5,
+     9,
+     {step_game, 0},
+     -2,
+     555,
+     12,
+     305,
+     2},
+    {"random 27",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     34,
+     35,
+     33,
+     31,
+     9,
+     1,
+     0,
+     {step_unit, 0},
+     2,
+     -3,
+     29,
+     36,
+     3,
+     3,
+     1,
+     22,
+     100000,
+     33,
+     36,
+     29,
+     31,
+     29,
+     31,
+     1,
+     5,
+     1,
+     17,
+     4u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     6,
+     11,
+     {step_game, 0},
+     -2,
+     567,
+     7,
+     307,
+     4},
+    {"random 28",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     29,
+     28,
+     31,
+     17,
+     16,
+     0,
+     0,
+     {step_unit, 0},
+     2,
+     350,
+     37,
+     27,
+     3,
+     1,
+     2,
+     29,
+     100000,
+     31,
+     32,
+     34,
+     37,
+     37,
+     34,
+     1,
+     1,
+     1,
+     46,
+     0u,
+     4u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     2u,
+     3,
+     3,
+     {step_game, 0},
+     -2,
+     574,
+     17,
+     311,
+     10},
+    {"random 29",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     36,
+     28,
+     45,
+     20,
+     16,
+     1,
+     0,
+     {step_unit, 0},
+     3,
+     134,
+     31,
+     36,
+     1,
+     2,
+     4,
+     13,
+     50,
+     36,
+     27,
+     33,
+     31,
+     37,
+     32,
+     5,
+     5,
+     1,
+     17,
+     0u,
+     0u,
+     4u,
+     0u,
+     0u,
+     {step_definition, 0},
+     25u,
+     10,
+     2,
+     {step_game, 0},
+     -2,
+     591,
+     18,
+     321,
+     4},
+    {"random 30",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     29,
+     32,
+     35,
+     35,
+     25,
+     0,
+     0,
+     {step_unit, 0},
+     3,
+     250,
+     33,
+     27,
+     1,
+     2,
+     0,
+     16,
+     100000,
+     35,
+     35,
+     28,
+     36,
+     28,
+     36,
+     6,
+     1,
+     0,
+     33,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     255u,
+     9,
+     10,
+     {step_game, 0},
+     -2,
+     609,
+     14,
+     325,
+     4},
+    {"random 31",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     35,
+     31,
+     42,
+     36,
+     14,
+     0,
+     1,
+     {step_unit, 0},
+     3,
+     114,
+     29,
+     28,
+     0,
+     1,
+     0,
+     14,
+     51,
+     35,
+     36,
+     35,
+     31,
+     35,
+     31,
+     6,
+     2,
+     7,
+     44,
+     0u,
+     0u,
+     4u,
+     0u,
+     0u,
+     {step_definition, 0},
+     255u,
+     2,
+     4,
+     {step_game, 0},
+     -2,
+     623,
+     31,
+     329,
+     21},
+    {"random 32",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     33,
+     28,
+     24,
+     36,
+     26,
+     0,
+     0,
+     {step_unit, 0},
+     0,
+     -3,
+     37,
+     34,
+     1,
+     0,
+     3,
+     23,
+     46,
+     32,
+     36,
+     33,
+     32,
+     33,
+     32,
+     6,
+     6,
+     1,
+     34,
+     0u,
+     4u,
+     0u,
+     4u,
+     0u,
+     {step_definition, 0},
+     5u,
+     2,
+     4,
+     {step_game, 0},
+     24,
+     654,
+     4,
+     350,
+     2},
+    {"random 33",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     31,
+     36,
+     31,
+     45,
+     14,
+     0,
+     0,
+     {step_unit, 0},
+     1,
+     260,
+     32,
+     33,
+     0,
+     3,
+     2,
+     27,
+     100000,
+     31,
+     35,
+     34,
+     28,
+     37,
+     31,
+     3,
+     3,
+     1,
+     23,
+     0u,
+     0u,
+     4u,
+     0u,
+     0u,
+     {step_definition, 0},
+     255u,
+     10,
+     5,
+     {step_game, 0},
+     -2,
+     658,
+     12,
+     352,
+     4},
+    {"random 34",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     30,
+     32,
+     21,
+     17,
+     2,
+     1,
+     0,
+     {step_unit, 0},
+     1,
+     378,
+     32,
+     27,
+     3,
+     2,
+     1,
+     15,
+     47,
+     37,
+     35,
+     31,
+     36,
+     34,
+     28,
+     1,
+     1,
+     7,
+     9,
+     4u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     51u,
+     2,
+     1,
+     {step_game, 0},
+     -2,
+     670,
+     10,
+     356,
+     2},
+    {"random 35",
+     {step_search, 0},
+     {step_cells, 0},
+     64,
+     64,
+     4096,
+     {step_touched, 0},
+     29,
+     29,
+     36,
+     46,
+     10,
+     1,
+     0,
+     {step_unit, 0},
+     2,
+     -3,
+     34,
+     35,
+     3,
+     3,
+     2,
+     7,
+     30,
+     36,
+     33,
+     30,
+     34,
+     34,
+     37,
+     2,
+     1,
+     1,
+     17,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {step_definition, 0},
+     25u,
+     9,
+     5,
+     {step_game, 0},
+     -2,
+     680,
+     6,
+     358,
+     2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct StepChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr StepChange step_changes[] = {
+    {step_search, 72, 0x09},  {step_search, 228, 0x01}, {step_search, 264, 0x02},
+    {step_search, 72, 0x09},  {step_search, 204, 0x32}, {step_search, 228, 0x02},
+    {step_search, 248, 0x1f}, {step_search, 260, 0x1f}, {step_search, 264, 0x02},
+    {step_search, 268, 0x04}, {step_search, 272, 0x01}, {step_cells, 8064, 0x08},
+    {step_cells, 8065, 0x04}, {step_cells, 8316, 0x08}, {step_cells, 8317, 0x02},
+    {step_touched, 31, 0x10}, {step_touched, 32, 0x08}, {step_search, 52, 0x20},
+    {step_search, 54, 0x20},  {step_search, 204, 0x7b}, {step_search, 72, 0x08},
+    {step_search, 96, 0x01},  {step_search, 204, 0x5a}, {step_search, 208, 0x21},
+    {step_search, 212, 0x20}, {step_search, 220, 0x01}, {step_search, 228, 0x01},
+    {step_search, 232, 0x90}, {step_search, 233, 0x01}, {step_cells, 8320, 0x20},
+    {step_cells, 8324, 0x10}, {step_touched, 32, 0x10}, {step_search, 72, 0x07},
+    {step_search, 96, 0x02},  {step_search, 204, 0x5a}, {step_search, 208, 0x20},
+    {step_search, 212, 0x20}, {step_search, 228, 0x01}, {step_search, 232, 0x90},
+    {step_search, 233, 0x01}, {step_search, 240, 0x21}, {step_search, 244, 0x20},
+    {step_cells, 8320, 0x20}, {step_cells, 8324, 0x08}, {step_cells, 8325, 0x06},
+    {step_touched, 32, 0x10}, {step_search, 72, 0x2e},  {step_search, 96, 0x02},
+    {step_search, 204, 0x50}, {step_search, 208, 0x23}, {step_search, 216, 0x03},
+    {step_search, 228, 0x06}, {step_search, 240, 0x25}, {step_search, 244, 0x20},
+    {step_cells, 8324, 0x10}, {step_cells, 8328, 0x10}, {step_cells, 8332, 0x10},
+    {step_cells, 8336, 0x08}, {step_cells, 8337, 0x06}, {step_cells, 8340, 0x08},
+    {step_cells, 8341, 0x06}, {step_touched, 32, 0x10}, {step_search, 72, 0x35},
+    {step_search, 96, 0x02},  {step_search, 204, 0x50}, {step_search, 208, 0x23},
+    {step_search, 224, 0x03}, {step_search, 228, 0x07}, {step_search, 240, 0x26},
+    {step_search, 244, 0x20}, {step_cells, 8324, 0x10}, {step_cells, 8328, 0x10},
+    {step_cells, 8332, 0x10}, {step_cells, 8336, 0x08}, {step_cells, 8337, 0x06},
+    {step_cells, 8340, 0x08}, {step_cells, 8341, 0x06}, {step_cells, 8344, 0x08},
+    {step_cells, 8345, 0x06}, {step_touched, 32, 0x10}, {step_search, 52, 0x23},
+    {step_search, 54, 0x20},  {step_search, 72, 0x10},  {step_search, 204, 0x50},
+    {step_search, 208, 0x23}, {step_search, 220, 0x02}, {step_search, 228, 0x02},
+    {step_cells, 8328, 0x10}, {step_cells, 8332, 0x14}, {step_touched, 32, 0x10},
+    {step_search, 72, 0x08},  {step_search, 76, 0x01},  {step_search, 204, 0x50},
+    {step_search, 208, 0x22}, {step_search, 220, 0x01}, {step_search, 228, 0x01},
+    {step_cells, 8328, 0x50}, {step_touched, 32, 0x10}, {step_search, 72, 0x08},
+    {step_search, 80, 0x01},  {step_search, 204, 0x50}, {step_search, 208, 0x22},
+    {step_search, 220, 0x01}, {step_search, 228, 0x01}, {step_cells, 8328, 0x50},
+    {step_touched, 32, 0x10}, {step_search, 72, 0x08},  {step_search, 204, 0x50},
+    {step_search, 208, 0x22}, {step_search, 220, 0x01}, {step_search, 228, 0x01},
+    {step_cells, 8328, 0x50}, {step_touched, 32, 0x10}, {step_search, 72, 0x08},
+    {step_search, 204, 0x50}, {step_search, 208, 0x21}, {step_search, 220, 0x01},
+    {step_search, 228, 0x01}, {step_cells, 8324, 0x10}, {step_touched, 32, 0x10},
+    {step_search, 72, 0x07},  {step_search, 228, 0x01}, {step_search, 240, 0x23},
+    {step_cells, 8332, 0x0c}, {step_cells, 8333, 0x06}, {step_touched, 32, 0x10},
+    {step_search, 72, 0x15},  {step_search, 204, 0x50}, {step_search, 228, 0x03},
+    {step_search, 240, 0x1f}, {step_cells, 7804, 0x08}, {step_cells, 7805, 0x02},
+    {step_cells, 7808, 0x08}, {step_cells, 7809, 0x02}, {step_cells, 7812, 0x08},
+    {step_cells, 7813, 0x02}, {step_touched, 30, 0x18}, {step_search, 72, 0x0e},
+    {step_search, 204, 0x50}, {step_search, 228, 0x02}, {step_search, 244, 0x20},
+    {step_cells, 8056, 0x08}, {step_cells, 8057, 0x04}, {step_cells, 8312, 0x08},
+    {step_cells, 8313, 0x04}, {step_touched, 31, 0x08}, {step_touched, 32, 0x08},
+    {step_search, 72, 0x0e},  {step_search, 204, 0x50}, {step_search, 228, 0x02},
+    {step_search, 244, 0x1c}, {step_cells, 7288, 0x08}, {step_cells, 7544, 0x08},
+    {step_touched, 28, 0x08}, {step_touched, 29, 0x08}, {step_search, 72, 0x10},
+    {step_search, 228, 0x02}, {step_search, 240, 0x1f}, {step_search, 248, 0x1f},
+    {step_search, 252, 0x1e}, {step_search, 256, 0x1e}, {step_search, 260, 0x1e},
+    {step_search, 264, 0x06}, {step_search, 272, 0x01}, {step_cells, 7804, 0x08},
+    {step_cells, 7805, 0x06}, {step_touched, 30, 0x08}, {step_search, 72, 0x09},
+    {step_search, 228, 0x08}, {step_search, 264, 0x03}, {step_search, 72, 0x09},
+    {step_search, 204, 0x32}, {step_search, 228, 0x09}, {step_search, 252, 0x1f},
+    {step_search, 264, 0x04}, {step_search, 268, 0x01}, {step_search, 272, 0x01},
+    {step_cells, 8056, 0x08}, {step_cells, 8057, 0x04}, {step_touched, 31, 0x08},
+    {step_search, 72, 0x12},  {step_search, 96, 0x02},  {step_search, 204, 0x32},
+    {step_search, 228, 0x03}, {step_search, 240, 0x1f}, {step_search, 248, 0x1f},
+    {step_search, 252, 0x20}, {step_search, 256, 0x1d}, {step_search, 264, 0x04},
+    {step_search, 268, 0x06}, {step_search, 272, 0x01}, {step_cells, 8060, 0x08},
+    {step_cells, 8061, 0x06}, {step_cells, 8316, 0x08}, {step_cells, 8317, 0x04},
+    {step_cells, 8564, 0x08}, {step_cells, 8565, 0x06}, {step_touched, 31, 0x08},
+    {step_touched, 32, 0x08}, {step_touched, 33, 0x08}, {step_search, 72, 0x17},
+    {step_search, 96, 0x02},  {step_search, 204, 0x32}, {step_search, 228, 0x04},
+    {step_search, 240, 0x21}, {step_search, 252, 0x1f}, {step_search, 260, 0x1e},
+    {step_search, 264, 0x04}, {step_search, 268, 0x04}, {step_search, 272, 0x01},
+    {step_cells, 7804, 0x08}, {step_cells, 7805, 0x04}, {step_cells, 7808, 0x08},
+    {step_cells, 7809, 0x06}, {step_cells, 7812, 0x08}, {step_cells, 7813, 0x06},
+    {step_cells, 8064, 0x08}, {step_cells, 8065, 0x04}, {step_touched, 30, 0x18},
+    {step_touched, 31, 0x10}, {step_search, 72, 0x09},  {step_search, 228, 0x01},
+    {step_search, 248, 0x23}, {step_search, 264, 0x06}, {step_search, 272, 0x01},
+    {step_cells, 8332, 0x0c}, {step_cells, 8333, 0x06}, {step_touched, 32, 0x10},
+    {step_search, 72, 0x09},  {step_search, 204, 0x32}, {step_search, 228, 0x02},
+    {step_search, 248, 0x1e}, {step_search, 256, 0x1e}, {step_search, 264, 0x02},
+    {step_search, 268, 0x06}, {step_search, 272, 0x01}, {step_cells, 7800, 0x08},
+    {step_cells, 7801, 0x02}, {step_cells, 8056, 0x08}, {step_cells, 8057, 0x06},
+    {step_touched, 30, 0x08}, {step_touched, 31, 0x08}, {step_search, 72, 0x09},
+    {step_search, 204, 0x32}, {step_search, 228, 0x02}, {step_search, 248, 0x1f},
+    {step_search, 256, 0x1f}, {step_search, 264, 0x06}, {step_search, 268, 0x06},
+    {step_search, 272, 0x01}, {step_cells, 7804, 0x08}, {step_cells, 7805, 0x06},
+    {step_touched, 30, 0x08}, {step_search, 72, 0x09},  {step_search, 204, 0x32},
+    {step_search, 228, 0x02}, {step_search, 248, 0x23}, {step_search, 256, 0x20},
+    {step_search, 264, 0x06}, {step_search, 268, 0x06}, {step_search, 272, 0x01},
+    {step_cells, 8332, 0x09}, {step_cells, 8333, 0x06}, {step_cells, 8576, 0x08},
+    {step_cells, 8577, 0x06}, {step_touched, 32, 0x10}, {step_touched, 33, 0x10},
+    {step_search, 72, 0x2a},  {step_search, 204, 0x50}, {step_search, 228, 0x0a},
+    {step_search, 240, 0x24}, {step_cells, 7804, 0x08}, {step_cells, 7805, 0x06},
+    {step_cells, 7808, 0x08}, {step_cells, 7809, 0x06}, {step_cells, 7812, 0x08},
+    {step_cells, 7813, 0x06}, {step_cells, 7816, 0x08}, {step_cells, 7817, 0x06},
+    {step_cells, 7820, 0x08}, {step_cells, 7821, 0x06}, {step_cells, 7824, 0x08},
+    {step_cells, 7825, 0x06}, {step_touched, 30, 0x18}, {step_search, 204, 0xf9},
+    {step_search, 205, 0xff}, {step_search, 206, 0xff}, {step_search, 207, 0xff},
+    {step_search, 72, 0x15},  {step_search, 208, 0x1f}, {step_search, 212, 0x23},
+    {step_search, 220, 0x02}, {step_search, 228, 0x12}, {step_cells, 9084, 0x50},
+    {step_touched, 35, 0x08}, {step_search, 72, 0x21},  {step_search, 204, 0x25},
+    {step_search, 205, 0x00}, {step_search, 208, 0x24}, {step_search, 220, 0x02},
+    {step_search, 228, 0x19}, {step_cells, 7056, 0x10}, {step_touched, 27, 0x10},
+    {step_search, 72, 0x0a},  {step_search, 72, 0x26},  {step_search, 228, 0x07},
+    {step_search, 244, 0x1b}, {step_search, 252, 0x1b}, {step_search, 256, 0x1f},
+    {step_search, 260, 0x1c}, {step_search, 264, 0x00}, {step_search, 268, 0x02},
+    {step_search, 272, 0x01}, {step_cells, 7036, 0x08}, {step_touched, 27, 0x08},
+    {step_search, 72, 0x0e},  {step_search, 228, 0x0e}, {step_search, 248, 0x1e},
+    {step_search, 252, 0x25}, {step_search, 256, 0x22}, {step_search, 260, 0x1f},
+    {step_search, 264, 0x03}, {step_search, 268, 0x07}, {step_cells, 8072, 0x08},
+    {step_cells, 8073, 0x07}, {step_cells, 9592, 0x08}, {step_cells, 9593, 0x03},
+    {step_touched, 31, 0x10}, {step_touched, 37, 0x08}, {step_search, 72, 0x10},
+    {step_search, 204, 0xfb}, {step_search, 228, 0x0b}, {step_search, 248, 0x1d},
+    {step_search, 252, 0x1d}, {step_search, 256, 0x23}, {step_search, 264, 0x03},
+    {step_search, 268, 0x02}, {step_search, 272, 0x01}, {step_cells, 7540, 0x08},
+    {step_cells, 7541, 0x03}, {step_cells, 7564, 0x08}, {step_cells, 7565, 0x02},
+    {step_touched, 29, 0x18}, {step_search, 72, 0x2b},  {step_search, 204, 0xf8},
+    {step_search, 205, 0xff}, {step_search, 206, 0xff}, {step_search, 207, 0xff},
+    {step_search, 228, 0x09}, {step_cells, 7536, 0x08}, {step_cells, 7540, 0x08},
+    {step_cells, 7541, 0x06}, {step_cells, 7792, 0x48}, {step_cells, 7793, 0x02},
+    {step_cells, 7796, 0x48}, {step_cells, 7797, 0x04}, {step_cells, 9092, 0x08},
+    {step_cells, 9093, 0x06}, {step_cells, 9096, 0x08}, {step_cells, 9097, 0x04},
+    {step_cells, 9348, 0x08}, {step_cells, 9352, 0x08}, {step_cells, 9353, 0x02},
+    {step_touched, 29, 0x08}, {step_touched, 30, 0x08}, {step_touched, 35, 0x10},
+    {step_touched, 36, 0x10}, {step_search, 72, 0x07},  {step_search, 96, 0x03},
+    {step_search, 204, 0xfe}, {step_search, 208, 0x23}, {step_search, 212, 0x23},
+    {step_search, 216, 0x00}, {step_search, 220, 0x00}, {step_search, 224, 0x00},
+    {step_search, 228, 0x01}, {step_search, 232, 0xa0}, {step_search, 240, 0x23},
+    {step_search, 244, 0x23}, {step_search, 248, 0x23}, {step_search, 252, 0x23},
+    {step_search, 256, 0x23}, {step_search, 260, 0x23}, {step_search, 264, 0x04},
+    {step_search, 268, 0x04}, {step_search, 272, 0x00}, {step_cells, 9100, 0x20},
+    {step_touched, 35, 0x10}, {step_search, 72, 0x25},  {step_search, 96, 0x02},
+    {step_search, 228, 0x15}, {step_search, 240, 0x22}, {step_search, 244, 0x21},
+    {step_search, 72, 0x24},  {step_search, 80, 0x01},  {step_search, 96, 0x02},
+    {step_search, 208, 0x1f}, {step_search, 220, 0x03}, {step_search, 228, 0x19},
+    {step_search, 240, 0x1f}, {step_search, 244, 0x1d}, {step_cells, 7540, 0x50},
+    {step_cells, 7544, 0x50}, {step_cells, 7548, 0x50}, {step_touched, 29, 0x08},
+    {step_search, 72, 0x2b},  {step_search, 96, 0x03},  {step_search, 204, 0x00},
+    {step_search, 228, 0x04}, {step_search, 248, 0x1d}, {step_search, 252, 0x22},
+    {step_search, 256, 0x1d}, {step_search, 264, 0x00}, {step_search, 268, 0x04},
+    {step_search, 272, 0x01}, {step_cells, 8820, 0x08}, {step_cells, 8821, 0x04},
+    {step_touched, 34, 0x08}, {step_search, 72, 0x16},  {step_search, 72, 0x1b},
+    {step_search, 96, 0x02},  {step_search, 228, 0x21}, {step_search, 240, 0x22},
+    {step_search, 248, 0x22}, {step_search, 252, 0x1b}, {step_search, 256, 0x22},
+    {step_search, 260, 0x20}, {step_search, 264, 0x07}, {step_search, 272, 0x01},
+    {step_cells, 7048, 0x08}, {step_cells, 7049, 0x07}, {step_cells, 8328, 0x08},
+    {step_cells, 8329, 0x07}, {step_touched, 27, 0x10}, {step_touched, 32, 0x10},
+    {step_search, 72, 0x0d},  {step_search, 228, 0x12}, {step_search, 248, 0x1a},
+    {step_search, 252, 0x23}, {step_search, 264, 0x03}, {step_search, 268, 0x07},
+    {step_search, 272, 0x01}, {step_cells, 9064, 0x08}, {step_cells, 9065, 0x03},
+    {step_touched, 35, 0x08}, {step_search, 72, 0x1d},  {step_search, 228, 0x1a},
+    {step_search, 252, 0x25}, {step_search, 260, 0x25}, {step_search, 264, 0x04},
+    {step_search, 268, 0x00}, {step_cells, 9592, 0x08}, {step_touched, 37, 0x08},
+    {step_search, 204, 0x0d}, {step_search, 205, 0x00}, {step_search, 206, 0x00},
+    {step_search, 207, 0x00}, {step_search, 72, 0x2c},  {step_search, 204, 0xf8},
+    {step_search, 205, 0xff}, {step_search, 206, 0xff}, {step_search, 207, 0xff},
+    {step_search, 208, 0x24}, {step_search, 212, 0x1f}, {step_search, 216, 0x02},
+    {step_search, 220, 0x03}, {step_search, 228, 0x0d}, {step_cells, 8080, 0x10},
+    {step_cells, 8336, 0x10}, {step_cells, 8588, 0x10}, {step_cells, 8844, 0x10},
+    {step_touched, 31, 0x10}, {step_touched, 32, 0x10}, {step_touched, 33, 0x10},
+    {step_touched, 34, 0x10}, {step_search, 52, 0x23},  {step_search, 54, 0x1c},
+    {step_search, 72, 0x0e},  {step_search, 72, 0x21},  {step_search, 204, 0xfa},
+    {step_search, 205, 0xff}, {step_search, 206, 0xff}, {step_search, 207, 0xff},
+    {step_search, 228, 0x18}, {step_search, 240, 0x19}, {step_cells, 9572, 0x08},
+    {step_cells, 9573, 0x02}, {step_cells, 9576, 0x08}, {step_cells, 9577, 0x02},
+    {step_cells, 9580, 0x08}, {step_cells, 9581, 0x02}, {step_touched, 37, 0x08},
+    {step_search, 72, 0x1f},  {step_search, 204, 0xfc}, {step_search, 205, 0xff},
+    {step_search, 206, 0xff}, {step_search, 207, 0xff}, {step_search, 228, 0x1a},
+    {step_search, 240, 0x1d}, {step_cells, 7792, 0x08}, {step_cells, 7793, 0x06},
+    {step_cells, 7796, 0x08}, {step_cells, 7797, 0x06}, {step_touched, 30, 0x08},
+    {step_search, 72, 0x34},  {step_search, 96, 0x02},  {step_search, 228, 0x1b},
+    {step_search, 240, 0x25}, {step_search, 244, 0x1f}, {step_search, 252, 0x21},
+    {step_search, 256, 0x26}, {step_search, 264, 0x03}, {step_search, 268, 0x02},
+    {step_cells, 8084, 0x48}, {step_cells, 8340, 0x08}, {step_cells, 8344, 0x48},
+    {step_cells, 8345, 0x02}, {step_cells, 8596, 0x08}, {step_cells, 8597, 0x03},
+    {step_touched, 31, 0x10}, {step_touched, 32, 0x10}, {step_touched, 33, 0x10},
+    {step_search, 72, 0x1a},  {step_search, 204, 0xf8}, {step_search, 205, 0xff},
+    {step_search, 206, 0xff}, {step_search, 207, 0xff}, {step_search, 228, 0x16},
+    {step_search, 248, 0x25}, {step_search, 252, 0x1a}, {step_search, 256, 0x21},
+    {step_search, 260, 0x1e}, {step_search, 264, 0x06}, {step_search, 268, 0x00},
+    {step_search, 272, 0x01}, {step_cells, 6800, 0x08}, {step_cells, 6804, 0x08},
+    {step_cells, 6805, 0x06}, {step_cells, 7556, 0x08}, {step_cells, 7557, 0x06},
+    {step_cells, 7812, 0x08}, {step_touched, 26, 0x10}, {step_touched, 29, 0x10},
+    {step_touched, 30, 0x10}, {step_search, 204, 0xf9}, {step_search, 205, 0xff},
+    {step_search, 206, 0xff}, {step_search, 207, 0xff}, {step_search, 72, 0x27},
+    {step_search, 96, 0x02},  {step_search, 228, 0x1f}, {step_search, 244, 0x22},
+    {step_cells, 8836, 0x08}, {step_cells, 8837, 0x06}, {step_touched, 34, 0x10},
+    {step_search, 72, 0x1c},  {step_search, 96, 0x03},  {step_search, 228, 0x0a},
+    {step_search, 240, 0x24}, {step_search, 244, 0x1b}, {step_search, 248, 0x24},
+    {step_search, 252, 0x1b}, {step_search, 256, 0x24}, {step_search, 260, 0x1b},
+    {step_search, 264, 0x04}, {step_search, 268, 0x04}, {step_search, 272, 0x00},
+    {step_search, 72, 0x17},  {step_search, 228, 0x18}, {step_search, 244, 0x22},
+    {step_cells, 8836, 0x08}, {step_cells, 9092, 0x08}, {step_touched, 34, 0x10},
+    {step_touched, 35, 0x10}, {step_search, 72, 0x33},  {step_search, 204, 0xff},
+    {step_search, 205, 0xff}, {step_search, 206, 0xff}, {step_search, 207, 0xff},
+    {step_search, 228, 0x22}, {step_search, 244, 0x1b}, {step_cells, 7036, 0x08},
+    {step_cells, 7292, 0x08}, {step_cells, 7548, 0x08}, {step_cells, 7804, 0x08},
+    {step_cells, 8060, 0x08}, {step_touched, 27, 0x08}, {step_touched, 28, 0x08},
+    {step_touched, 29, 0x08}, {step_touched, 30, 0x08}, {step_touched, 31, 0x08},
+    {step_search, 72, 0x19},  {step_search, 204, 0xfe}, {step_search, 205, 0xff},
+    {step_search, 206, 0xff}, {step_search, 207, 0xff}, {step_search, 228, 0x0f},
+    {step_search, 248, 0x20}, {step_search, 252, 0x20}, {step_search, 256, 0x24},
+    {step_search, 260, 0x21}, {step_search, 264, 0x03}, {step_search, 268, 0x07},
+    {step_cells, 8320, 0x08}, {step_cells, 8321, 0x03}, {step_cells, 8592, 0x08},
+    {step_cells, 8593, 0x07}, {step_touched, 32, 0x10}, {step_touched, 33, 0x10},
+    {step_search, 72, 0x22},  {step_search, 228, 0x12}, {step_search, 252, 0x25},
+    {step_search, 256, 0x1d}, {step_search, 260, 0x23}, {step_search, 264, 0x04},
+    {step_search, 268, 0x03}, {step_search, 272, 0x01}, {step_cells, 9076, 0x08},
+    {step_cells, 9077, 0x03}, {step_cells, 9584, 0x08}, {step_cells, 9585, 0x04},
+    {step_touched, 35, 0x08}, {step_touched, 37, 0x08}, {step_search, 72, 0x32},
+    {step_search, 204, 0xfc}, {step_search, 205, 0xff}, {step_search, 206, 0xff},
+    {step_search, 207, 0xff}, {step_search, 228, 0x1b}, {step_search, 256, 0x22},
+    {step_search, 260, 0x1b}, {step_search, 268, 0x05}, {step_search, 272, 0x01},
+    {step_cells, 7048, 0x08}, {step_cells, 7049, 0x05}, {step_cells, 7308, 0x48},
+    {step_cells, 7309, 0x05}, {step_cells, 7568, 0x08}, {step_cells, 7569, 0x03},
+    {step_cells, 7820, 0x08}, {step_cells, 7821, 0x04}, {step_cells, 8072, 0x08},
+    {step_cells, 8076, 0x08}, {step_cells, 8077, 0x06}, {step_cells, 8328, 0x08},
+    {step_cells, 8329, 0x02}, {step_cells, 8332, 0x08}, {step_cells, 8333, 0x04},
+    {step_touched, 27, 0x10}, {step_touched, 28, 0x10}, {step_touched, 29, 0x10},
+    {step_touched, 30, 0x10}, {step_touched, 31, 0x10}, {step_touched, 32, 0x10},
+    {step_search, 204, 0x18}, {step_search, 205, 0x00}, {step_search, 206, 0x00},
+    {step_search, 207, 0x00}, {step_search, 72, 0x1e},  {step_search, 204, 0xf8},
+    {step_search, 205, 0xff}, {step_search, 206, 0xff}, {step_search, 207, 0xff},
+    {step_search, 212, 0x23}, {step_search, 220, 0x05}, {step_search, 228, 0x1d},
+    {step_cells, 8832, 0x10}, {step_cells, 9088, 0x10}, {step_touched, 34, 0x10},
+    {step_touched, 35, 0x10}, {step_search, 72, 0x0a},  {step_search, 80, 0x01},
+    {step_search, 204, 0x17}, {step_search, 205, 0x00}, {step_search, 208, 0x1f},
+    {step_search, 212, 0x1a}, {step_search, 220, 0x03}, {step_search, 228, 0x10},
+    {step_cells, 6780, 0x50}, {step_touched, 26, 0x08}, {step_search, 72, 0x11},
+    {step_search, 228, 0x08}, {step_search, 244, 0x22}, {step_cells, 8848, 0x08},
+    {step_cells, 8849, 0x04}, {step_touched, 34, 0x10},
+};
+
+enum StepCalled : uint8_t { step_calls_pass, step_calls_held };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct StepCall {
+    StepCalled called{};
+    uint8_t argument_count{};
+    StepRef arguments[4]{};
+    StepRef result{};
+};
+
+inline constexpr StepCall step_calls[] = {
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 32}, {-1, 2}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 32}, {-1, 2}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 31}, {-1, 32}}, {-1, 50}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 31}, {-1, 0}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 32}, {-1, 31}}, {-1, 50}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 32}, {-1, 32}}, {-1, 0}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 32}, {-1, 32}}, {-1, 123}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 32}, {-1, 0}}, {-1, 2}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 32}, {-1, 32}}, {-1, 90}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 32}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 29}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 30}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 31}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 32}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 33}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 34}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 35}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 29}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 30}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 31}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 32}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 33}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 34}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 35}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 29}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 30}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 31}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 32}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 33}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 34}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 35}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 29}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 30}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 31}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 32}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 33}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 34}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 35}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 29}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 30}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 31}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 32}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 33}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 34}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 35}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 29}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 30}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 31}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 32}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 33}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 34}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 35}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 29}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 30}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 31}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 32}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 33}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 34}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 35}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 32}, {-1, 6}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 32}}, {-1, 90}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 32}, {-1, 32}}, {-1, 90}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 32}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 29}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 30}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 31}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 32}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 33}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 34}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 35}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 29}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 30}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 31}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 32}, {-1, 0}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 32}, {-1, 6}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 32}}, {-1, 90}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 32}, {-1, 6}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 32}, {-1, 6}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 34}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 32}, {-1, 6}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 35}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 36}, {-1, 32}, {-1, 6}}, {-1, 4}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 36}, {-1, 32}, {-1, 6}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 36}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 37}, {-1, 32}, {-1, 6}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 37}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 32}, {-1, 6}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 32}, {-1, 6}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 34}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 32}, {-1, 6}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 35}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 36}, {-1, 32}, {-1, 6}}, {-1, 7}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 36}, {-1, 32}, {-1, 6}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 36}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 37}, {-1, 32}, {-1, 6}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 37}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 38}, {-1, 32}, {-1, 6}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 38}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 32}, {-1, 6}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 34}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 32}, {-1, 6}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 32}, {-1, 6}}, {-1, 5}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 34}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 32}, {-1, 6}}, {-1, 5}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 34}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 32}, {-1, 6}}, {-1, 5}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 34}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 32}, {-1, 6}}, {-1, 2147483648}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 32}, {-1, 6}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 30}, {-1, 2}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 30}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 30}, {-1, 2}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 32}, {-1, 30}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 30}, {-1, 2}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 31}, {-1, 30}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 31}, {-1, 4}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 30}, {-1, 31}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 32}, {-1, 4}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 30}, {-1, 32}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 29}, {-1, 0}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 30}, {-1, 29}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 28}, {-1, 0}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 30}, {-1, 28}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 30}, {-1, 6}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 30}, {-1, 6}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 31}, {-1, 4}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 31}, {-1, 5}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 30}, {-1, 6}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 29}, {-1, 7}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 29}, {-1, 0}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 29}, {-1, 1}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 30}, {-1, 2}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 31}, {-1, 3}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 31}, {-1, 4}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 30}, {-1, 31}}, {-1, 50}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 31}, {-1, 4}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 31}, {-1, 3}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 30}, {-1, 2}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 29}, {-1, 1}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 29}, {-1, 0}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 29}, {-1, 7}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 30}, {-1, 6}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 31}, {-1, 5}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 31}, {-1, 6}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 31}, {-1, 31}}, {-1, 50}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 33}, {-1, 2}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 29}, {-1, 33}}, {-1, 50}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 32}, {-1, 4}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 31}, {-1, 4}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 32}, {-1, 31}}, {-1, 50}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 30}, {-1, 0}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 30}, {-1, 6}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 32}, {-1, 30}}, {-1, 50}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 30}, {-1, 6}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 30}}, {-1, 50}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 32}, {-1, 6}}, {-1, 6}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 30}, {-1, 2}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 30}, {-1, 30}}, {-1, 50}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 31}, {-1, 2}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 30}, {-1, 31}}, {-1, 50}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 30}, {-1, 6}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 31}, {-1, 30}}, {-1, 50}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 30}, {-1, 2}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 31}, {-1, 30}}, {-1, 50}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 32}, {-1, 6}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 35}, {-1, 32}}, {-1, 50}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 33}, {-1, 2}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 32}, {-1, 33}}, {-1, 50}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 30}, {-1, 6}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 31}, {-1, 30}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 30}, {-1, 6}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 32}, {-1, 30}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 30}, {-1, 6}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 30}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 30}, {-1, 6}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 34}, {-1, 30}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 30}, {-1, 6}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 35}, {-1, 30}}, {-1, 80}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 36}, {-1, 30}, {-1, 6}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 36}, {-1, 30}}, {-1, 80}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 31}}, {-1, 4294967289}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 31}, {-1, 0}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 35}, {-1, 3}}, {-1, 5}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 31}, {-1, 35}}, {-1, 78}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 36}, {-1, 27}, {-1, 6}}, {-1, 2147483648}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 36}, {-1, 27}}, {-1, 37}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 27}, {-1, 0}}, {-1, 2}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 27}, {-1, 0}}, {-1, 4}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 37}, {-1, 3}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 30}, {-1, 37}}, {-1, 4294967295}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 31}, {-1, 3}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 34}, {-1, 31}}, {-1, 4294967294}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 29}, {-1, 3}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 29}, {-1, 29}}, {-1, 4294967291}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 29}, {-1, 6}}, {-1, 100}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 35}, {-1, 29}}, {-1, 4294967294}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 28}, {-1, 29}, {-1, 0}}, {-1, 100}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 28}, {-1, 29}}, {-1, 35}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 35}, {-1, 0}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 34}, {-1, 35}}, {-1, 4294967294}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 29}, {-1, 6}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 29}, {-1, 29}}, {-1, 4294967288}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 35}, {-1, 2}}, {-1, 8}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 35}}, {-1, 491}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 30}, {-1, 4}}, {-1, 5}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 29}, {-1, 30}}, {-1, 25}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 36}, {-1, 4}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 36}}, {-1, 294}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 28}, {-1, 30}, {-1, 2}}, {-1, 5}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 28}, {-1, 30}}, {-1, 40}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 36}, {-1, 6}}, {-1, 4294967295}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 34}, {-1, 36}}, {-1, 4294967294}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 35}, {-1, 35}}, {-1, 4294967294}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 35}, {-1, 0}}, {-1, 4294967295}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 32}, {-1, 0}}, {-1, 7}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 33}, {-1, 0}}, {-1, 8}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 34}, {-1, 0}}, {-1, 3}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 35}, {-1, 2}}, {-1, 3}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 32}, {-1, 1}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 29}, {-1, 6}}, {-1, 5}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 29}, {-1, 29}}, {-1, 4294967293}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 29}, {-1, 6}}, {-1, 5}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 30}, {-1, 29}}, {-1, 119}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 29}, {-1, 6}}, {-1, 5}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 31}, {-1, 29}}, {-1, 32}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 29}, {-1, 6}}, {-1, 4}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 34}, {-1, 0}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 34}, {-1, 0}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 29}, {-1, 34}}, {-1, 0}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 34}, {-1, 0}}, {-1, 4294967295}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 29}, {-1, 34}}, {-1, 32}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 28}, {-1, 2}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 29}, {-1, 3}}, {-1, 2}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 29}, {-1, 4}}, {-1, 3}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 29}, {-1, 5}}, {-1, 2}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 28}, {-1, 6}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 27}, {-1, 7}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 34}, {-1, 27}}, {-1, 322}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 36}, {-1, 32}, {-1, 5}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 32}, {-1, 4}}, {-1, 2}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 32}, {-1, 3}}, {-1, 4}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 28}, {-1, 34}, {-1, 6}}, {-1, 3}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 28}, {-1, 33}, {-1, 7}}, {-1, 2}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 27}, {-1, 33}, {-1, 0}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 26}, {-1, 33}, {-1, 1}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 26}, {-1, 34}, {-1, 2}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 26}, {-1, 35}, {-1, 3}}, {-1, 100}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 26}, {-1, 35}}, {-1, 21}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 26}, {-1, 34}, {-1, 2}}, {-1, 0}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 26}, {-1, 33}, {-1, 1}}, {-1, 2}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 27}, {-1, 33}, {-1, 0}}, {-1, 0}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 28}, {-1, 33}, {-1, 7}}, {-1, 0}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 28}, {-1, 34}, {-1, 6}}, {-1, 3}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 28}, {-1, 35}, {-1, 5}}, {-1, 0}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 27}, {-1, 35}, {-1, 4}}, {-1, 0}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 26}, {-1, 35}, {-1, 3}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 37}, {-1, 4}}, {-1, 8}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 30}, {-1, 37}}, {-1, 275}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 30}, {-1, 37}, {-1, 4}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 30}, {-1, 37}}, {-1, 3}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 32}, {-1, 36}}, {-1, 13}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 36}, {-1, 0}}, {-1, 2}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 34}, {-1, 0}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 35}, {-1, 34}}, {-1, 15}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 33}, {-1, 0}}, {-1, 2147483648}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 35}, {-1, 33}}, {-1, 4294967288}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 36}, {-1, 32}, {-1, 7}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 36}, {-1, 32}}, {-1, 5}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 36}, {-1, 31}, {-1, 0}}, {-1, 100}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 36}, {-1, 31}}, {-1, 26}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 27}, {-1, 37}, {-1, 2}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 27}, {-1, 37}}, {-1, 386}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 26}, {-1, 37}, {-1, 2}}, {-1, 100}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 26}, {-1, 37}}, {-1, 4294967290}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 25}, {-1, 37}, {-1, 2}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 25}, {-1, 37}}, {-1, 16}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 28}, {-1, 30}, {-1, 6}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 28}, {-1, 30}}, {-1, 224}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 30}, {-1, 6}}, {-1, 8}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 29}, {-1, 30}}, {-1, 4294967292}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 38}, {-1, 32}, {-1, 5}}, {-1, 100}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 38}, {-1, 32}}, {-1, 138}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 38}, {-1, 32}, {-1, 6}}, {-1, 5}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 38}, {-1, 32}}, {-1, 160}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 37}, {-1, 33}, {-1, 3}}, {-1, 7}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 37}, {-1, 32}, {-1, 0}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 37}, {-1, 32}}, {-1, 337}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 37}, {-1, 31}, {-1, 0}}, {-1, 5}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 37}, {-1, 31}}, {-1, 434}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 36}, {-1, 26}, {-1, 0}}, {-1, 2147483648}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 36}, {-1, 26}}, {-1, 455}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 29}, {-1, 2}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 29}}, {-1, 4294967288}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 37}, {-1, 26}, {-1, 6}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 37}, {-1, 26}}, {-1, 477}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 30}, {-1, 4}}, {-1, 2147483648}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 30}}, {-1, 4294967292}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 36}, {-1, 30}}, {-1, 4294967289}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 36}, {-1, 30}, {-1, 0}}, {-1, 2}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 33}, {-1, 0}}, {-1, 2}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 34}, {-1, 6}}, {-1, 4294967295}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 34}}, {-1, 11}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 26}, {-1, 1}}, {-1, 3}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 27}, {-1, 2}}, {-1, 2}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 35}, {-1, 0}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 35}}, {-1, 13}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 34}, {-1, 0}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 34}}, {-1, 214}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 31}, {-1, 0}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 31}, {-1, 31}}, {-1, 7}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 30}, {-1, 0}}, {-1, 8}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 31}, {-1, 30}}, {-1, 66}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 29}, {-1, 0}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 31}, {-1, 29}}, {-1, 4294967295}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 28}, {-1, 0}}, {-1, 8}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 31}, {-1, 28}}, {-1, 363}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 27}, {-1, 0}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 31}, {-1, 27}}, {-1, 7}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 32}, {-1, 3}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 32}, {-1, 32}}, {-1, 13}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 36}, {-1, 33}, {-1, 3}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 36}, {-1, 33}}, {-1, 4294967294}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 28}, {-1, 37}, {-1, 4}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 28}, {-1, 37}}, {-1, 463}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 29}, {-1, 35}, {-1, 7}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 29}, {-1, 35}}, {-1, 452}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 32}, {-1, 4}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 35}, {-1, 32}}, {-1, 23}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 30}, {-1, 0}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 35}, {-1, 30}}, {-1, 128}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 32}, {-1, 2}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 34}, {-1, 32}}, {-1, 4294967292}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 30}, {-1, 2}}, {-1, 0}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 29}, {-1, 1}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 29}, {-1, 0}}, {-1, 2}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 36}, {-1, 29}, {-1, 7}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 36}, {-1, 29}}, {-1, 12}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 31}, {-1, 0}}, {-1, 7}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 34}, {-1, 31}}, {-1, 13}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 28}, {-1, 1}}, {-1, 5}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 35}, {-1, 28}}, {-1, 485}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 35}, {-1, 31}, {-1, 6}}, {-1, 4}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 35}, {-1, 31}}, {-1, 152}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 29}, {-1, 3}}, {-1, 1}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 28}, {-1, 2}}, {-1, 2}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 34}, {-1, 27}, {-1, 1}}, {-1, 2147483648}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 34}, {-1, 27}}, {-1, 273}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 33}, {-1, 28}}, {-1, 24}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 33}, {-1, 28}, {-1, 0}}, {-1, 3}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 34}, {-1, 4}}, {-1, 6}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 32}, {-1, 34}}, {-1, 4294967290}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 32}, {-1, 35}, {-1, 4}}, {-1, 2147483648}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 32}, {-1, 35}}, {-1, 4294967288}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 31}, {-1, 26}, {-1, 1}}, {-1, 5}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 31}, {-1, 26}}, {-1, 23}},
+    {step_calls_pass, 4, {{step_search, 0}, {-1, 36}, {-1, 34}, {-1, 4}}, {-1, 100}},
+    {step_calls_held, 3, {{step_search, 0}, {-1, 36}, {-1, 34}}, {-1, 13}},
+};
+// End of reference cases zmmnthqwrq.
+
+// Reference cases, generated: set vgpgyxmnpq, 14 cases. Do not edit by hand.
+enum SeedBuffer : int8_t {
+    seed_search,
+    seed_cells,
+    seed_touched,
+    seed_unit,
+    seed_definition,
+    seed_game,
+    seed_nodes,
+    seed_heap,
+    seed_navigator,
+    seed_goal
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SeedRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SeedCase {
+    const char* name{};
+    SeedRef search_ref{};
+    SeedRef search_cells{};
+    int32_t search_width{};
+    int32_t search_height{};
+    int32_t search_cell_count{};
+    SeedRef search_touched{};
+    int16_t search_start_x{};
+    int16_t search_start_y{};
+    int32_t search_goal_x{};
+    int32_t search_goal_y{};
+    int32_t search_work_spent{};
+    int32_t search_near{};
+    int32_t search_beyond{};
+    SeedRef search_unit{};
+    int32_t search_phase{};
+    int32_t search_best{};
+    int32_t search_cur_x{};
+    int32_t search_cur_y{};
+    int32_t search_class4{};
+    int32_t search_other{};
+    int32_t search_class7{};
+    int32_t search_probes{};
+    int32_t search_probe_budget{};
+    int32_t search_follow_x{};
+    int32_t search_follow_y{};
+    int32_t search_wall_x{};
+    int32_t search_wall_y{};
+    int32_t search_saved_x{};
+    int32_t search_saved_y{};
+    int32_t search_wall_dir{};
+    int32_t search_wall_back{};
+    int32_t search_wall_moved{};
+    int32_t search_work_budget{};
+    SeedRef search_nodes{};
+    SeedRef search_heap{};
+    int32_t search_free_head{};
+    int32_t search_high_water{};
+    int32_t search_capacity{};
+    int32_t search_heap_count{};
+    int32_t search_root_pending{};
+    int32_t search_weight{};
+    int32_t search_stage{};
+    SeedRef search_goal_slot{};
+    SeedRef search_navigator{};
+    uint32_t search_footprint{};
+    int32_t search_start_distance{};
+    int32_t search_expand_limit{};
+    int32_t search_expand_count{};
+    int32_t search_seed_count{};
+    int32_t search_retry{};
+    uint8_t cells_goal_0{};
+    uint8_t cells_goal_1{};
+    uint8_t cells_goal_2{};
+    uint8_t cells_goal_3{};
+    uint16_t unit_heading{};
+    SeedRef unit_definition{};
+    uint8_t definition_speed{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    SeedRef game_ref{};
+    /// Index into seed_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into seed_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr SeedCase seed_cases[] = {
+    {"out of work",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     32,
+     32,
+     50,
+     32,
+     5,
+     0,
+     0,
+     {seed_unit, 0},
+     1,
+     90,
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     5,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     0,
+     65536,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     60,
+     85,
+     9,
+     4,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {seed_definition, 0},
+     2u,
+     10,
+     10,
+     {seed_game, 0},
+     0,
+     5,
+     0,
+     0},
+    {"start is the goal",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     0,
+     65536,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     60,
+     85,
+     9,
+     4,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {seed_definition, 0},
+     2u,
+     10,
+     10,
+     {seed_game, 0},
+     5,
+     10,
+     0,
+     4},
+    {"goal reached later",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     31,
+     33,
+     50,
+     32,
+     0,
+     0,
+     0,
+     {seed_unit, 0},
+     2,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     34,
+     32,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     7,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     0,
+     65536,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     60,
+     85,
+     9,
+     4,
+     0,
+     4u,
+     0u,
+     0u,
+     0u,
+     36864u,
+     {seed_definition, 0},
+     2u,
+     64,
+     40,
+     {seed_game, 0},
+     15,
+     39,
+     4,
+     2},
+    {"distance not below the start",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     0,
+     65536,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     60,
+     85,
+     9,
+     4,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {seed_definition, 0},
+     2u,
+     10,
+     10,
+     {seed_game, 0},
+     54,
+     5,
+     6,
+     5},
+    {"distance above the start",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     0,
+     65536,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     60,
+     85,
+     9,
+     4,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {seed_definition, 0},
+     2u,
+     10,
+     10,
+     {seed_game, 0},
+     59,
+     5,
+     11,
+     5},
+    {"distance below the start",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     30,
+     34,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     0,
+     65536,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     60,
+     85,
+     9,
+     4,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     4096u,
+     {seed_definition, 0},
+     2u,
+     64,
+     40,
+     {seed_game, 0},
+     64,
+     35,
+     16,
+     3},
+    {"negative weight",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     36,
+     29,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     0,
+     -98304,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     60,
+     85,
+     9,
+     4,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     61439u,
+     {seed_definition, 0},
+     2u,
+     64,
+     40,
+     {seed_game, 0},
+     99,
+     35,
+     19,
+     3},
+    {"negative start distance",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     0,
+     98304,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     -60,
+     85,
+     9,
+     4,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {seed_definition, 0},
+     2u,
+     64,
+     40,
+     {seed_game, 0},
+     134,
+     40,
+     22,
+     3},
+    {"retry 1",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     0,
+     65536,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     60,
+     85,
+     9,
+     4,
+     1,
+     0u,
+     0u,
+     0u,
+     0u,
+     61440u,
+     {seed_definition, 0},
+     2u,
+     64,
+     40,
+     {seed_game, 0},
+     174,
+     35,
+     25,
+     3},
+    {"retry 2",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     0,
+     65536,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     60,
+     85,
+     9,
+     4,
+     2,
+     0u,
+     0u,
+     0u,
+     0u,
+     24575u,
+     {seed_definition, 0},
+     2u,
+     64,
+     40,
+     {seed_game, 0},
+     209,
+     36,
+     28,
+     3},
+    {"retry 3",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     0,
+     65536,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     60,
+     85,
+     9,
+     4,
+     3,
+     0u,
+     0u,
+     0u,
+     0u,
+     24576u,
+     {seed_definition, 0},
+     2u,
+     64,
+     40,
+     {seed_game, 0},
+     245,
+     36,
+     31,
+     3},
+    {"retry -1",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     0,
+     65536,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     60,
+     85,
+     9,
+     4,
+     -1,
+     0u,
+     0u,
+     0u,
+     0u,
+     65535u,
+     {seed_definition, 0},
+     2u,
+     64,
+     40,
+     {seed_game, 0},
+     281,
+     34,
+     34,
+     3},
+    {"negative area",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     0,
+     65536,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     60,
+     85,
+     9,
+     4,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {seed_definition, 0},
+     2u,
+     -70,
+     40,
+     {seed_game, 0},
+     315,
+     37,
+     37,
+     3},
+    {"pending root",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     32,
+     32,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     1,
+     65536,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     60,
+     85,
+     9,
+     4,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {seed_definition, 0},
+     2u,
+     64,
+     40,
+     {seed_game, 0},
+     352,
+     35,
+     40,
+     3},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SeedChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SeedChange seed_changes[] = {
+    {seed_search, 64, 0xfe},  {seed_search, 65, 0xff},  {seed_search, 66, 0xff},
+    {seed_search, 67, 0xff},  {seed_search, 92, 0x01},  {seed_search, 52, 0x20},
+    {seed_search, 54, 0x20},  {seed_search, 64, 0xff},  {seed_search, 65, 0xff},
+    {seed_search, 66, 0xff},  {seed_search, 67, 0xff},  {seed_search, 72, 0x1e},
+    {seed_search, 89, 0x00},  {seed_search, 91, 0x00},  {seed_search, 108, 0x00},
+    {seed_search, 8, 0xff},   {seed_search, 9, 0xff},   {seed_search, 10, 0xff},
+    {seed_search, 11, 0xff},  {seed_search, 12, 0x01},  {seed_search, 20, 0x01},
+    {seed_search, 68, 0x04},  {seed_search, 72, 0x07},  {seed_search, 228, 0x01},
+    {seed_search, 236, 0x80}, {seed_search, 240, 0x23}, {seed_search, 401, 0x00},
+    {seed_search, 409, 0x05}, {seed_cells, 8332, 0x0c}, {seed_cells, 8333, 0x06},
+    {seed_cells, 8572, 0x01}, {seed_cells, 8573, 0x05}, {seed_touched, 32, 0x10},
+    {seed_touched, 33, 0x08}, {seed_nodes, 0, 0x00},    {seed_nodes, 1, 0x00},
+    {seed_nodes, 2, 0x00},    {seed_nodes, 3, 0x00},    {seed_nodes, 4, 0x1f},
+    {seed_nodes, 5, 0x00},    {seed_nodes, 6, 0x21},    {seed_nodes, 7, 0x00},
+    {seed_nodes, 8, 0x00},    {seed_nodes, 9, 0x00},    {seed_nodes, 10, 0x00},
+    {seed_nodes, 11, 0x00},   {seed_nodes, 12, 0x3c},   {seed_nodes, 13, 0x00},
+    {seed_nodes, 14, 0x00},   {seed_nodes, 15, 0x00},   {seed_nodes, 16, 0x00},
+    {seed_nodes, 17, 0x00},   {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},
+    {seed_search, 64, 0x3c},  {seed_search, 89, 0x00},  {seed_search, 91, 0x00},
+    {seed_search, 108, 0x00}, {seed_search, 204, 0x3c}, {seed_search, 64, 0x3d},
+    {seed_search, 89, 0x00},  {seed_search, 91, 0x00},  {seed_search, 108, 0x00},
+    {seed_search, 204, 0x3d}, {seed_search, 8, 0xff},   {seed_search, 9, 0xff},
+    {seed_search, 10, 0xff},  {seed_search, 11, 0xff},  {seed_search, 12, 0x01},
+    {seed_search, 20, 0x01},  {seed_search, 64, 0x3b},  {seed_search, 68, 0x04},
+    {seed_search, 204, 0x3b}, {seed_search, 236, 0x80}, {seed_search, 401, 0x00},
+    {seed_search, 409, 0x05}, {seed_cells, 8824, 0x01}, {seed_cells, 8825, 0x01},
+    {seed_touched, 34, 0x08}, {seed_nodes, 0, 0x00},    {seed_nodes, 1, 0x00},
+    {seed_nodes, 2, 0x00},    {seed_nodes, 3, 0x00},    {seed_nodes, 4, 0x1e},
+    {seed_nodes, 5, 0x00},    {seed_nodes, 6, 0x22},    {seed_nodes, 7, 0x00},
+    {seed_nodes, 8, 0x00},    {seed_nodes, 9, 0x00},    {seed_nodes, 10, 0x00},
+    {seed_nodes, 11, 0x00},   {seed_nodes, 12, 0x3c},   {seed_nodes, 13, 0x00},
+    {seed_nodes, 14, 0x00},   {seed_nodes, 15, 0x00},   {seed_nodes, 16, 0x00},
+    {seed_nodes, 17, 0x00},   {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},
+    {seed_search, 8, 0xff},   {seed_search, 9, 0xff},   {seed_search, 10, 0xff},
+    {seed_search, 11, 0xff},  {seed_search, 12, 0x01},  {seed_search, 20, 0x01},
+    {seed_search, 64, 0x07},  {seed_search, 68, 0x04},  {seed_search, 204, 0x07},
+    {seed_search, 236, 0x80}, {seed_search, 401, 0x00}, {seed_search, 409, 0x05},
+    {seed_cells, 7568, 0x01}, {seed_cells, 7569, 0x07}, {seed_touched, 29, 0x10},
+    {seed_nodes, 0, 0x00},    {seed_nodes, 1, 0x00},    {seed_nodes, 2, 0x00},
+    {seed_nodes, 3, 0x00},    {seed_nodes, 4, 0x24},    {seed_nodes, 5, 0x00},
+    {seed_nodes, 6, 0x1d},    {seed_nodes, 7, 0x00},    {seed_nodes, 8, 0x00},
+    {seed_nodes, 9, 0x00},    {seed_nodes, 10, 0x00},   {seed_nodes, 11, 0x00},
+    {seed_nodes, 12, 0xa6},   {seed_nodes, 13, 0xff},   {seed_nodes, 14, 0xff},
+    {seed_nodes, 15, 0xff},   {seed_nodes, 16, 0x00},   {seed_nodes, 17, 0x00},
+    {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},   {seed_search, 8, 0xff},
+    {seed_search, 9, 0xff},   {seed_search, 10, 0xff},  {seed_search, 11, 0xff},
+    {seed_search, 12, 0x01},  {seed_search, 20, 0x01},  {seed_search, 64, 0xba},
+    {seed_search, 65, 0xff},  {seed_search, 66, 0xff},  {seed_search, 67, 0xff},
+    {seed_search, 68, 0x04},  {seed_search, 204, 0xba}, {seed_search, 205, 0xff},
+    {seed_search, 206, 0xff}, {seed_search, 207, 0xff}, {seed_search, 236, 0x80},
+    {seed_search, 401, 0x00}, {seed_search, 409, 0x05}, {seed_cells, 8320, 0x01},
+    {seed_touched, 32, 0x10}, {seed_nodes, 0, 0x00},    {seed_nodes, 1, 0x00},
+    {seed_nodes, 2, 0x00},    {seed_nodes, 3, 0x00},    {seed_nodes, 4, 0x20},
+    {seed_nodes, 5, 0x00},    {seed_nodes, 6, 0x20},    {seed_nodes, 7, 0x00},
+    {seed_nodes, 8, 0x00},    {seed_nodes, 9, 0x00},    {seed_nodes, 10, 0x00},
+    {seed_nodes, 11, 0x00},   {seed_nodes, 12, 0xa6},   {seed_nodes, 13, 0xff},
+    {seed_nodes, 14, 0xff},   {seed_nodes, 15, 0xff},   {seed_nodes, 16, 0x00},
+    {seed_nodes, 17, 0x00},   {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},
+    {seed_search, 8, 0xff},   {seed_search, 9, 0xff},   {seed_search, 10, 0xff},
+    {seed_search, 11, 0xff},  {seed_search, 12, 0x01},  {seed_search, 20, 0x01},
+    {seed_search, 64, 0x09},  {seed_search, 68, 0x04},  {seed_search, 204, 0x09},
+    {seed_search, 236, 0x00}, {seed_search, 237, 0x01}, {seed_search, 401, 0x00},
+    {seed_search, 409, 0x05}, {seed_cells, 8320, 0x01}, {seed_touched, 32, 0x10},
+    {seed_nodes, 0, 0x00},    {seed_nodes, 1, 0x00},    {seed_nodes, 2, 0x00},
+    {seed_nodes, 3, 0x00},    {seed_nodes, 4, 0x20},    {seed_nodes, 5, 0x00},
+    {seed_nodes, 6, 0x20},    {seed_nodes, 7, 0x00},    {seed_nodes, 8, 0x00},
+    {seed_nodes, 9, 0x00},    {seed_nodes, 10, 0x00},   {seed_nodes, 11, 0x00},
+    {seed_nodes, 12, 0x3c},   {seed_nodes, 13, 0x00},   {seed_nodes, 14, 0x00},
+    {seed_nodes, 15, 0x00},   {seed_nodes, 16, 0x00},   {seed_nodes, 17, 0x00},
+    {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},   {seed_search, 8, 0xff},
+    {seed_search, 9, 0xff},   {seed_search, 10, 0xff},  {seed_search, 11, 0xff},
+    {seed_search, 12, 0x01},  {seed_search, 20, 0x01},  {seed_search, 64, 0x09},
+    {seed_search, 68, 0x04},  {seed_search, 204, 0x09}, {seed_search, 236, 0x00},
+    {seed_search, 237, 0x02}, {seed_search, 401, 0x00}, {seed_search, 409, 0x05},
+    {seed_cells, 8320, 0x01}, {seed_cells, 8321, 0x03}, {seed_touched, 32, 0x10},
+    {seed_nodes, 0, 0x00},    {seed_nodes, 1, 0x00},    {seed_nodes, 2, 0x00},
+    {seed_nodes, 3, 0x00},    {seed_nodes, 4, 0x20},    {seed_nodes, 5, 0x00},
+    {seed_nodes, 6, 0x20},    {seed_nodes, 7, 0x00},    {seed_nodes, 8, 0x00},
+    {seed_nodes, 9, 0x00},    {seed_nodes, 10, 0x00},   {seed_nodes, 11, 0x00},
+    {seed_nodes, 12, 0x3c},   {seed_nodes, 13, 0x00},   {seed_nodes, 14, 0x00},
+    {seed_nodes, 15, 0x00},   {seed_nodes, 16, 0x00},   {seed_nodes, 17, 0x00},
+    {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},   {seed_search, 8, 0xff},
+    {seed_search, 9, 0xff},   {seed_search, 10, 0xff},  {seed_search, 11, 0xff},
+    {seed_search, 12, 0x01},  {seed_search, 20, 0x01},  {seed_search, 64, 0x09},
+    {seed_search, 68, 0x04},  {seed_search, 204, 0x09}, {seed_search, 236, 0x00},
+    {seed_search, 237, 0x14}, {seed_search, 401, 0x00}, {seed_search, 409, 0x05},
+    {seed_cells, 8320, 0x01}, {seed_cells, 8321, 0x03}, {seed_touched, 32, 0x10},
+    {seed_nodes, 0, 0x00},    {seed_nodes, 1, 0x00},    {seed_nodes, 2, 0x00},
+    {seed_nodes, 3, 0x00},    {seed_nodes, 4, 0x20},    {seed_nodes, 5, 0x00},
+    {seed_nodes, 6, 0x20},    {seed_nodes, 7, 0x00},    {seed_nodes, 8, 0x00},
+    {seed_nodes, 9, 0x00},    {seed_nodes, 10, 0x00},   {seed_nodes, 11, 0x00},
+    {seed_nodes, 12, 0x3c},   {seed_nodes, 13, 0x00},   {seed_nodes, 14, 0x00},
+    {seed_nodes, 15, 0x00},   {seed_nodes, 16, 0x00},   {seed_nodes, 17, 0x00},
+    {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},   {seed_search, 8, 0xff},
+    {seed_search, 9, 0xff},   {seed_search, 10, 0xff},  {seed_search, 11, 0xff},
+    {seed_search, 12, 0x01},  {seed_search, 20, 0x01},  {seed_search, 64, 0x09},
+    {seed_search, 68, 0x04},  {seed_search, 204, 0x09}, {seed_search, 236, 0x80},
+    {seed_search, 401, 0x00}, {seed_search, 409, 0x05}, {seed_cells, 8320, 0x01},
+    {seed_touched, 32, 0x10}, {seed_nodes, 0, 0x00},    {seed_nodes, 1, 0x00},
+    {seed_nodes, 2, 0x00},    {seed_nodes, 3, 0x00},    {seed_nodes, 4, 0x20},
+    {seed_nodes, 5, 0x00},    {seed_nodes, 6, 0x20},    {seed_nodes, 7, 0x00},
+    {seed_nodes, 8, 0x00},    {seed_nodes, 9, 0x00},    {seed_nodes, 10, 0x00},
+    {seed_nodes, 11, 0x00},   {seed_nodes, 12, 0x3c},   {seed_nodes, 13, 0x00},
+    {seed_nodes, 14, 0x00},   {seed_nodes, 15, 0x00},   {seed_nodes, 16, 0x00},
+    {seed_nodes, 17, 0x00},   {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},
+    {seed_search, 8, 0xff},   {seed_search, 9, 0xff},   {seed_search, 10, 0xff},
+    {seed_search, 11, 0xff},  {seed_search, 12, 0x01},  {seed_search, 20, 0x01},
+    {seed_search, 64, 0x09},  {seed_search, 68, 0x04},  {seed_search, 204, 0x09},
+    {seed_search, 236, 0x74}, {seed_search, 237, 0xff}, {seed_search, 238, 0xff},
+    {seed_search, 239, 0xff}, {seed_search, 401, 0x00}, {seed_search, 409, 0x05},
+    {seed_cells, 8320, 0x01}, {seed_touched, 32, 0x10}, {seed_nodes, 0, 0x00},
+    {seed_nodes, 1, 0x00},    {seed_nodes, 2, 0x00},    {seed_nodes, 3, 0x00},
+    {seed_nodes, 4, 0x20},    {seed_nodes, 5, 0x00},    {seed_nodes, 6, 0x20},
+    {seed_nodes, 7, 0x00},    {seed_nodes, 8, 0x00},    {seed_nodes, 9, 0x00},
+    {seed_nodes, 10, 0x00},   {seed_nodes, 11, 0x00},   {seed_nodes, 12, 0x3c},
+    {seed_nodes, 13, 0x00},   {seed_nodes, 14, 0x00},   {seed_nodes, 15, 0x00},
+    {seed_nodes, 16, 0x00},   {seed_nodes, 17, 0x00},   {seed_nodes, 18, 0x64},
+    {seed_nodes, 19, 0x00},   {seed_search, 8, 0xff},   {seed_search, 9, 0xff},
+    {seed_search, 10, 0xff},  {seed_search, 11, 0xff},  {seed_search, 12, 0x01},
+    {seed_search, 20, 0x01},  {seed_search, 24, 0x00},  {seed_search, 64, 0x09},
+    {seed_search, 68, 0x04},  {seed_search, 204, 0x09}, {seed_search, 236, 0x80},
+    {seed_search, 401, 0x00}, {seed_search, 409, 0x05}, {seed_cells, 8320, 0x01},
+    {seed_touched, 32, 0x10}, {seed_nodes, 0, 0x00},    {seed_nodes, 1, 0x00},
+    {seed_nodes, 2, 0x00},    {seed_nodes, 3, 0x00},    {seed_nodes, 4, 0x20},
+    {seed_nodes, 5, 0x00},    {seed_nodes, 6, 0x20},    {seed_nodes, 7, 0x00},
+    {seed_nodes, 8, 0x00},    {seed_nodes, 9, 0x00},    {seed_nodes, 10, 0x00},
+    {seed_nodes, 11, 0x00},   {seed_nodes, 12, 0x3c},   {seed_nodes, 13, 0x00},
+    {seed_nodes, 14, 0x00},   {seed_nodes, 15, 0x00},   {seed_nodes, 16, 0x00},
+    {seed_nodes, 17, 0x00},   {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},
+};
+
+enum SeedCalled : uint8_t {
+    seed_calls_pass,
+    seed_calls_held,
+    seed_calls_mark,
+    seed_calls_walk,
+    seed_calls_release,
+    seed_calls_empty_path,
+    seed_calls_block,
+    seed_calls_free_block
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SeedCall {
+    SeedCalled called{};
+    uint8_t argument_count{};
+    SeedRef arguments[4]{};
+    SeedRef result{};
+};
+
+inline constexpr SeedCall seed_calls[] = {
+    {seed_calls_held, 3, {{seed_search, 0}, {-1, 32}, {-1, 32}}, {-1, 0}},
+    {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 4096}}, {-1, 0}},
+    {seed_calls_walk, 2, {{seed_search, 0}, {-1, 1}}, {-1, 0}},
+    {seed_calls_release, 1, {{seed_search, 0}}, {-1, 0}},
+    {seed_calls_pass, 4, {{seed_search, 0}, {-1, 35}, {-1, 32}, {-1, 6}}, {-1, 6}},
+    {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 4096}}, {-1, 0}},
+    {seed_calls_held, 3, {{seed_search, 0}, {-1, 32}, {-1, 32}}, {-1, 60}},
+    {seed_calls_pass, 4, {{seed_search, 0}, {-1, 32}, {-1, 32}, {-1, 0}}, {-1, 2}},
+    {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 8192}}, {-1, 0}},
+    {seed_calls_empty_path, 3, {{seed_goal, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {seed_calls_release, 1, {{seed_search, 0}}, {-1, 0}},
+    {seed_calls_held, 3, {{seed_search, 0}, {-1, 32}, {-1, 32}}, {-1, 61}},
+    {seed_calls_pass, 4, {{seed_search, 0}, {-1, 32}, {-1, 32}, {-1, 0}}, {-1, 2}},
+    {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 8192}}, {-1, 0}},
+    {seed_calls_empty_path, 3, {{seed_goal, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {seed_calls_release, 1, {{seed_search, 0}}, {-1, 0}},
+    {seed_calls_held, 3, {{seed_search, 0}, {-1, 30}, {-1, 34}}, {-1, 59}},
+    {seed_calls_pass, 4, {{seed_search, 0}, {-1, 30}, {-1, 34}, {-1, 0}}, {-1, 2}},
+    {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 8192}}, {-1, 0}},
+    {seed_calls_held, 3, {{seed_search, 0}, {-1, 36}, {-1, 29}}, {-1, 7}},
+    {seed_calls_pass, 4, {{seed_search, 0}, {-1, 36}, {-1, 29}, {-1, 0}}, {-1, 2}},
+    {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 8192}}, {-1, 0}},
+    {seed_calls_held, 3, {{seed_search, 0}, {-1, 32}, {-1, 32}}, {-1, 4294967226}},
+    {seed_calls_pass, 4, {{seed_search, 0}, {-1, 32}, {-1, 32}, {-1, 0}}, {-1, 2}},
+    {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 8192}}, {-1, 0}},
+    {seed_calls_held, 3, {{seed_search, 0}, {-1, 32}, {-1, 32}}, {-1, 9}},
+    {seed_calls_pass, 4, {{seed_search, 0}, {-1, 32}, {-1, 32}, {-1, 0}}, {-1, 2}},
+    {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 8192}}, {-1, 0}},
+    {seed_calls_held, 3, {{seed_search, 0}, {-1, 32}, {-1, 32}}, {-1, 9}},
+    {seed_calls_pass, 4, {{seed_search, 0}, {-1, 32}, {-1, 32}, {-1, 0}}, {-1, 2}},
+    {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 8192}}, {-1, 0}},
+    {seed_calls_held, 3, {{seed_search, 0}, {-1, 32}, {-1, 32}}, {-1, 9}},
+    {seed_calls_pass, 4, {{seed_search, 0}, {-1, 32}, {-1, 32}, {-1, 0}}, {-1, 2}},
+    {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 8192}}, {-1, 0}},
+    {seed_calls_held, 3, {{seed_search, 0}, {-1, 32}, {-1, 32}}, {-1, 9}},
+    {seed_calls_pass, 4, {{seed_search, 0}, {-1, 32}, {-1, 32}, {-1, 0}}, {-1, 2}},
+    {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 8192}}, {-1, 0}},
+    {seed_calls_held, 3, {{seed_search, 0}, {-1, 32}, {-1, 32}}, {-1, 9}},
+    {seed_calls_pass, 4, {{seed_search, 0}, {-1, 32}, {-1, 32}, {-1, 0}}, {-1, 2}},
+    {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 8192}}, {-1, 0}},
+    {seed_calls_held, 3, {{seed_search, 0}, {-1, 32}, {-1, 32}}, {-1, 9}},
+    {seed_calls_pass, 4, {{seed_search, 0}, {-1, 32}, {-1, 32}, {-1, 0}}, {-1, 2}},
+    {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 8192}}, {-1, 0}},
+};
+// End of reference cases vgpgyxmnpq.
+
+/// Bytes of a record.
+template <typename T>
+[[nodiscard]] std::vector<uint8_t> bytes_of(const T& value) {
+    std::vector<uint8_t> out(sizeof(T));
+    std::memcpy(out.data(), &value, sizeof(T));
+    return out;
 }
 
-uint32_t pass_of(void* context, Search&, int32_t x, int32_t y, int32_t direction) {
-    auto* trace = static_cast<Trace*>(context);
-    trace->passes.emplace_back(x, y, direction);
-    return trace->pass;
-}
-
-void mark_mover(void* context, Search&, uint32_t flag) {
-    auto* trace = static_cast<Trace*>(context);
-    trace->calls.emplace_back("mover");
-    trace->mover_flags.push_back(flag);
-}
-
-void walk_path(void* context, Search&, uint32_t flag) {
-    static_cast<Trace*>(context)->walks.push_back(flag);
-}
-
-void clear_path(void* context, Search& search) {
-    auto* trace = static_cast<Trace*>(context);
-    trace->clears += 1;
-    search.unit_base = 0;
-    search.path_tag = 0;
-}
-
-void close_waypoints(void* context, Search&, int32_t first, int32_t second) {
-    static_cast<Trace*>(context)->closes.emplace_back(first, second);
-}
-
-int32_t alloc_node(void* context, Search& search, SearchNode* nodes, int32_t node_count) {
-    auto* trace = static_cast<Trace*>(context);
-    trace->allocs += 1;
-    if (search.free_head == -1) {
-        const int32_t index = search.bump;
-        search.bump += 1;
-        return index;
+/// Applies the recorded changes of one buffer to its bytes before the call.
+template <typename Change>
+void apply_changes(
+    std::vector<uint8_t>& bytes,
+    const Change* changes,
+    uint32_t first,
+    uint32_t count,
+    int8_t buffer,
+    std::size_t base = 0
+) {
+    for (uint32_t index = first; index < first + count; index += 1) {
+        const Change& change = changes[index];
+        if (change.buffer != buffer || change.offset < base) {
+            continue;
+        }
+        const std::size_t at = change.offset - base;
+        if (at < bytes.size()) {
+            bytes[at] = change.value;
+        }
     }
-    const int32_t index = search.free_head;
-    if (index >= 0 && index < node_count) {
-        search.free_head = nodes[index].link;
+}
+
+/// Where the program wrote a null pointer over a slot, the slot is 0: the
+/// recorded rows name only the bytes of the address that changed.
+template <typename Change>
+void null_slot(
+    std::vector<uint8_t>& bytes,
+    const Change* changes,
+    uint32_t first,
+    uint32_t count,
+    int8_t buffer,
+    std::size_t offset
+) {
+    bool written = false;
+    bool null = true;
+    for (uint32_t index = first; index < first + count; index += 1) {
+        const Change& change = changes[index];
+        if (change.buffer == buffer && change.offset >= offset && change.offset < offset + 4) {
+            written = true;
+            null = null && change.value == 0;
+        }
     }
+    if (written && null) {
+        std::memset(bytes.data() + offset, 0, 4);
+    }
+}
+
+/// Compares two byte images and names the first difference.
+[[nodiscard]] bool same_bytes(
+    const char* routine,
+    const char* name,
+    const char* what,
+    const std::vector<uint8_t>& got,
+    const std::vector<uint8_t>& want
+) {
+    for (std::size_t index = 0; index < got.size() && index < want.size(); index += 1) {
+        if (got[index] != want[index]) {
+            std::printf(
+                "%s [%s] %s byte %zu: got %u, want %u\n",
+                routine,
+                name,
+                what,
+                index,
+                static_cast<unsigned>(got[index]),
+                static_cast<unsigned>(want[index])
+            );
+            return false;
+        }
+    }
+    return got.size() == want.size();
+}
+
+/// Answers the routine's calls from the recorded ones, in order.
+template <typename Call>
+struct Replay {
+    const char* routine{};
+    const char* name{};
+    const Call* calls{};
+    uint32_t next{};
+    uint32_t end{};
+    bool ok = true;
+
+    /// The next recorded call, when it is `want`; otherwise null.
+    template <typename Called>
+    const Call* take(Called want) {
+        if (next >= end || calls[next].called != want) {
+            if (ok) {
+                std::printf("%s [%s] call %u is not the recorded one\n", routine, name, next);
+            }
+            ok = false;
+            return nullptr;
+        }
+        return &calls[next++];
+    }
+
+    /// Whether argument `index` of `call` is the plain number `value`.
+    bool number(const Call* call, int index, uint32_t value) {
+        const bool same = call != nullptr && call->arguments[index].buffer == -1 &&
+                          call->arguments[index].offset == static_cast<int64_t>(value);
+        if (!same && ok) {
+            std::printf("%s [%s] call %u argument %d differs\n", routine, name, next, index);
+        }
+        ok = ok && same;
+        return same;
+    }
+
+    /// Whether argument `index` of `call` points at `buffer`, `offset`.
+    bool points(const Call* call, int index, int8_t buffer, int64_t offset) {
+        const bool same = call != nullptr && call->arguments[index].buffer == buffer &&
+                          call->arguments[index].offset == offset;
+        if (!same && ok) {
+            std::printf(
+                "%s [%s] call %u argument %d points elsewhere\n", routine, name, next, index
+            );
+        }
+        ok = ok && same;
+        return same;
+    }
+
+    /// The recorded result of `call`, or 0.
+    [[nodiscard]] static uint32_t result(const Call* call) {
+        return call == nullptr ? 0u : static_cast<uint32_t>(call->result.offset);
+    }
+
+    /// Every call made, and no call past the recorded ones.
+    [[nodiscard]] bool finished() const {
+        if (ok && next != end) {
+            std::printf("%s [%s] made %u of %u calls\n", routine, name, next, end);
+        }
+        return ok && next == end;
+    }
+};
+
+[[nodiscard]] std::unique_ptr<KingdomsGame> new_game() {
+    return std::make_unique<KingdomsGame>();
+}
+
+// ---------------------------------------------------------------- sight
+
+void check_sight() {
+    auto game = new_game();
+    for (const SightCase& c : sight_cases) {
+        game->map_tiles_x = c.game_tiles_x;
+        game->map_tiles_y = c.game_tiles_y;
+        SightWindow window{};
+        window.origin_x = c.view_origin_x;
+        window.origin_y = c.view_origin_y;
+        window.extent_x = c.view_extent_x;
+        window.extent_y = c.view_extent_y;
+        const int32_t got = map_sight_bit_set(window, *game, c.seat, c.x, c.y, c.sight_words);
+        if (got != c.result) {
+            std::printf("sight [%s]: got %d, want %d\n", c.name, got, c.result);
+        }
+        OA_CHECK(got == c.result);
+    }
+}
+
+// ---------------------------------------------------------------- the two commands
+
+template <typename Call, typename Called>
+struct TokenFake {
+    Replay<Call> replay;
+    Called token{};
+    int8_t command{};
+};
+
+template <typename Fake>
+int32_t token_from(void* context, int32_t index, int32_t fallback) {
+    auto* fake = static_cast<Fake*>(context);
+    const auto* call = fake->replay.take(fake->token);
+    fake->replay.points(call, 0, fake->command, 0);
+    fake->replay.number(call, 1, static_cast<uint32_t>(index));
+    fake->replay.number(call, 2, static_cast<uint32_t>(fallback));
+    return static_cast<int32_t>(decltype(fake->replay)::result(call));
+}
+
+void check_commands() {
+    auto game = new_game();
+    using SeaFake = TokenFake<SeaLevelCall, SeaLevelCalled>;
+    for (const SeaLevelCase& c : sea_level_cases) {
+        SeaFake fake{
+            {"sea level", c.name, sea_level_calls, c.first_call, c.first_call + c.call_count}
+        };
+        fake.token = sea_level_calls_token;
+        fake.command = sea_level_command;
+        SearchHooks hooks{};
+        hooks.context = &fake;
+        hooks.token_int = token_from<SeaFake>;
+        game->sea_level = c.game_sea_level;
+        map_command_set_sea_level(*game, hooks);
+        std::vector<uint8_t> want{c.game_sea_level};
+        apply_changes(
+            want, sea_level_changes, c.first_change, c.change_count, sea_level_game, 0x19ef8
+        );
+        OA_CHECK(fake.replay.finished());
+        OA_CHECK(same_bytes("sea level", c.name, "level", {game->sea_level}, want));
+    }
+    using TintFake = TokenFake<TintCall, TintCalled>;
+    for (const TintCase& c : tint_cases) {
+        TintFake fake{{"tint", c.name, tint_calls, c.first_call, c.first_call + c.call_count}};
+        fake.token = tint_calls_token;
+        fake.command = tint_command;
+        SearchHooks hooks{};
+        hooks.context = &fake;
+        hooks.token_int = token_from<TintFake>;
+        Shroud shroud{};
+        shroud.flag_third = 0x5a;
+        shroud.red = c.shroud_tint[0];
+        shroud.green = c.shroud_tint[1];
+        shroud.blue = c.shroud_tint[2];
+        Shroud before = shroud;
+        map_set_tint_rgb(c.command_count, shroud, hooks);
+        std::vector<uint8_t> want = bytes_of(before);
+        apply_changes(want, tint_changes, c.first_change, c.change_count, tint_shroud, 0x8000);
+        OA_CHECK(fake.replay.finished());
+        OA_CHECK(same_bytes("tint", c.name, "shroud", bytes_of(shroud), want));
+    }
+}
+
+// ---------------------------------------------------------------- the grid
+
+void check_grid() {
+    auto game = new_game();
+    constexpr std::size_t cell_bytes = 272 * 4 + 64;
+    for (const GridCase& c : grid_cases) {
+        game->map_tiles_x = c.game_tiles_x;
+        game->map_tiles_y = c.game_tiles_y;
+        const uint32_t units[11] = {
+            c.game_units_0,
+            c.game_units_1,
+            c.game_units_2,
+            c.game_units_3,
+            c.game_units_4,
+            c.game_units_5,
+            c.game_units_6,
+            c.game_units_7,
+            c.game_units_8,
+            c.game_units_9,
+            c.game_units_10,
+        };
+        for (int index = 0; index < 11; index += 1) {
+            game->players[index].units_begin = units[index];
+        }
+        PathSearch search;
+        std::memset(static_cast<void*>(&search), 0xa5, sizeof search);
+        std::vector<SearchCell> cells(cell_bytes / 4);
+        std::memset(static_cast<void*>(cells.data()), 0x5a, cell_bytes);
+        std::vector<uint32_t> touched(4);
+        std::memset(touched.data(), 0x77, 16);
+        const std::vector<uint8_t> search_before = bytes_of(search);
+        PathSearch& back = path_alloc_search_grid(search, *game, cells, touched);
+        OA_CHECK(&back == &search);
+        OA_CHECK(c.result.buffer == grid_search && c.result.offset == 0);
+
+        std::vector<uint8_t> want = search_before;
+        apply_changes(want, grid_changes, c.first_change, c.change_count, grid_search);
+        // The program stores the two blocks' addresses; the search holds slots.
+        PathSearch slots;
+        std::memcpy(&slots, want.data(), sizeof slots);
+        slots.cells_slot = 1;
+        slots.touched_slot = 1;
+        OA_CHECK(same_bytes("grid", c.name, "search", bytes_of(search), bytes_of(slots)));
+
+        std::vector<uint8_t> cells_want(cell_bytes, 0x5a);
+        apply_changes(cells_want, grid_changes, c.first_change, c.change_count, grid_cells);
+        std::vector<uint8_t> cells_got(cell_bytes);
+        std::memcpy(cells_got.data(), cells.data(), cell_bytes);
+        OA_CHECK(same_bytes("grid", c.name, "cells", cells_got, cells_want));
+
+        std::vector<uint8_t> touched_want(16, 0x77);
+        apply_changes(touched_want, grid_changes, c.first_change, c.change_count, grid_touched);
+        std::vector<uint8_t> touched_got(16);
+        std::memcpy(touched_got.data(), touched.data(), 16);
+        OA_CHECK(same_bytes("grid", c.name, "touched", touched_got, touched_want));
+
+        // The blocks the program asks for: four bytes a cell, four bytes a mark word.
+        Replay<GridCall> replay{
+            "grid", c.name, grid_calls, c.first_call, c.first_call + c.call_count
+        };
+        const GridCall* release = replay.take(grid_calls_release);
+        replay.number(release, 0, 0);
+        const GridCall* cell_block = replay.take(grid_calls_cell_block);
+        replay.number(cell_block, 0, static_cast<uint32_t>(search.cell_count) * 4u);
+        const GridCall* touched_block = replay.take(grid_calls_touched_block);
+        replay.number(
+            touched_block, 1, static_cast<uint32_t>((search.cell_count + 255) / 256) * 4u
+        );
+        OA_CHECK(replay.finished());
+    }
+}
+
+// ---------------------------------------------------------------- the seat lists
+
+/// The patrol distances the recorded patrol call writes over the seat's patrol words.
+constexpr uint8_t k_patrol[24] = {
+    0x0b, 0x00, 0x16, 0x00, 0x21, 0x00, 0x2c, 0x00, 0x06, 0x00, 0x00, 0x00,
+    0x37, 0x00, 0x42, 0x00, 0x4d, 0x00, 0x58, 0x00, 0x09, 0x00, 0x00, 0x00,
+};
+
+struct SeatFake {
+    Replay<SeatCall> replay;
+    int32_t want_count{};
+    bool patrol_seen = false;
+    bool rows_seen = false;
+};
+
+/// The list heads the definition count resizes, by offset in the seat.
+constexpr std::size_t k_grown_lists[] = {0x65, 0x81, 0x91, 0xb1, 0xc1, 0xd1, 0xe1, 0xf1};
+
+[[nodiscard]] const ListHead& head_at(const SeatSearch& seat, std::size_t offset) {
+    return *reinterpret_cast<const ListHead*>(reinterpret_cast<const uint8_t*>(&seat) + offset);
+}
+
+void seat_patrol(void* context, SeatSearch& seat) {
+    auto* fake = static_cast<SeatFake*>(context);
+    const SeatCall* call = fake->replay.take(seat_calls_patrol);
+    fake->replay.points(call, 0, seat_seat, 0);
+    fake->patrol_seen = true;
+    for (std::size_t offset : k_grown_lists) {
+        const ListHead& head = head_at(seat, offset);
+        OA_CHECK(head.live == 0 && head.count == 0 && head.room == 0);
+    }
+    OA_CHECK(static_cast<uint32_t>(seat.pending) == 0xa5a5a5a5u);
+    std::memcpy(reinterpret_cast<uint8_t*>(&seat) + 0x105, k_patrol, sizeof k_patrol);
+}
+
+void seat_rows(void* context, SeatSearch& seat) {
+    auto* fake = static_cast<SeatFake*>(context);
+    // The program grows the lists between the two calls; each grown list
+    // names its head and the count. The rows see every list grown.
+    while (fake->replay.next < fake->replay.end &&
+           fake->replay.calls[fake->replay.next].called != seat_calls_rows) {
+        const SeatCall& grow = fake->replay.calls[fake->replay.next];
+        const bool insert =
+            grow.called == seat_calls_insert_bytes || grow.called == seat_calls_insert_words;
+        const int64_t count = insert ? grow.arguments[2].offset : grow.arguments[1].offset;
+        OA_CHECK(grow.arguments[0].buffer == seat_seat);
+        OA_CHECK(count == fake->want_count);
+        const ListHead& head = head_at(seat, static_cast<std::size_t>(grow.arguments[0].offset));
+        OA_CHECK(head.count == count);
+        OA_CHECK(head.live == (count > 0 ? 1 : 0));
+        OA_CHECK(head.room == count);
+        fake->replay.next += 1;
+    }
+    const SeatCall* call = fake->replay.take(seat_calls_rows);
+    fake->replay.points(call, 0, seat_seat, 0);
+    fake->rows_seen = true;
+}
+
+void check_seat() {
+    auto game = new_game();
+    for (const SeatCase& c : seat_cases) {
+        game->map_tiles_x = c.game_tiles_x;
+        game->map_tiles_y = c.game_tiles_y;
+        game->unit_def_count = c.game_def_count;
+        SeatSearch seat;
+        std::memset(static_cast<void*>(&seat), 0xa5, sizeof seat);
+        const std::vector<uint8_t> before = bytes_of(seat);
+        std::vector<uint8_t> narrow(64, 0xa5);
+        std::vector<uint16_t> words_first(64, 0xa5a5);
+        std::vector<uint16_t> words_second(64, 0xa5a5);
+        std::vector<uint8_t> marks(64, 0xa5);
+        std::vector<uint8_t> byte_words(64, 0xa5);
+        std::vector<uint32_t> dword_a(64, 0xa5a5a5a5u);
+        std::vector<uint32_t> dword_b(64, 0xa5a5a5a5u);
+        std::vector<uint32_t> dword_c(64, 0xa5a5a5a5u);
+        SeatFake fake{
+            {"seat lists", c.name, seat_calls, c.first_call, c.first_call + c.call_count}
+        };
+        fake.want_count = c.game_def_count;
+        SearchHooks hooks{};
+        hooks.context = &fake;
+        hooks.seed_patrol = seat_patrol;
+        hooks.fill_def_rows = seat_rows;
+        SeatSearch& back = map_init_seat_search_state(
+            seat,
+            *game,
+            c.word,
+            narrow,
+            words_first,
+            words_second,
+            marks,
+            byte_words,
+            dword_a,
+            dword_b,
+            dword_c,
+            hooks
+        );
+        OA_CHECK(&back == &seat);
+        OA_CHECK(c.result.buffer == seat_seat && c.result.offset == 0);
+        OA_CHECK(fake.patrol_seen && fake.rows_seen);
+        OA_CHECK(fake.replay.finished());
+
+        // The program stores the seat's address where the search keeps its
+        // index, and its list calls leave the heads' counts to the list
+        // routines: the engine's heads hold what those calls asked for.
+        std::vector<uint8_t> want = before;
+        apply_changes(want, seat_changes, c.first_change, c.change_count, seat_seat);
+        SeatSearch expected;
+        std::memcpy(&expected, want.data(), sizeof expected);
+        expected.player_seat = static_cast<int32_t>(c.word & 0xffu);
+        for (uint32_t index = c.first_call; index < c.first_call + c.call_count; index += 1) {
+            const SeatCall& grow = seat_calls[index];
+            if (grow.called == seat_calls_patrol || grow.called == seat_calls_rows) {
+                continue;
+            }
+            const bool insert =
+                grow.called == seat_calls_insert_bytes || grow.called == seat_calls_insert_words;
+            const int32_t count =
+                static_cast<int32_t>(insert ? grow.arguments[2].offset : grow.arguments[1].offset);
+            auto* head = reinterpret_cast<ListHead*>(
+                reinterpret_cast<uint8_t*>(&expected) + grow.arguments[0].offset
+            );
+            head->live = count > 0 ? 1 : 0;
+            head->count = count;
+            head->room = count;
+        }
+        OA_CHECK(same_bytes("seat lists", c.name, "seat", bytes_of(seat), bytes_of(expected)));
+        const auto count = static_cast<std::size_t>(c.game_def_count);
+        for (std::size_t index = 0; index < 64; index += 1) {
+            const bool grown = index < count;
+            OA_CHECK(narrow[index] == (grown ? 0 : 0xa5));
+            OA_CHECK(words_first[index] == (grown ? 0 : 0xa5a5));
+            OA_CHECK(words_second[index] == (grown ? 0 : 0xa5a5));
+            OA_CHECK(marks[index] == (grown ? 0 : 0xa5));
+            OA_CHECK(byte_words[index] == (grown ? 0 : 0xa5));
+            OA_CHECK(dword_a[index] == (grown ? 0u : 0xa5a5a5a5u));
+            OA_CHECK(dword_b[index] == (grown ? 0u : 0xa5a5a5a5u));
+            OA_CHECK(dword_c[index] == (grown ? 0u : 0xa5a5a5a5u));
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the cell search and the seed
+
+/// Grid width of every recorded search, and its goal cells.
+constexpr int32_t k_width = 64;
+constexpr int32_t k_goal_cells[4][2] = {{35, 32}, {40, 32}, {32, 36}, {28, 30}};
+
+/// Builds the search a recorded case starts from. A slot is 1 where the
+/// program held a block's address.
+template <typename Case>
+void fill_search(PathSearch& search, const Case& c) {
+    search.cells_slot = 1;
+    search.width = c.search_width;
+    search.height = c.search_height;
+    search.cell_count = c.search_cell_count;
+    search.touched_slot = 1;
+    search.start_x = c.search_start_x;
+    search.start_y = c.search_start_y;
+    search.goal_x = c.search_goal_x;
+    search.goal_y = c.search_goal_y;
+    search.work_spent = c.search_work_spent;
+    search.class5_near_start = c.search_near;
+    search.class5_beyond_start = c.search_beyond;
+    search.unit_slot = 1;
+    search.cell_search_phase = c.search_phase;
+    search.best_distance = c.search_best;
+    search.cur_x = c.search_cur_x;
+    search.cur_y = c.search_cur_y;
+    search.class4_steps = c.search_class4;
+    search.other_steps = c.search_other;
+    search.class7_steps = c.search_class7;
+    search.probe_count = c.search_probes;
+    search.probe_budget = c.search_probe_budget;
+    search.follow_x = c.search_follow_x;
+    search.follow_y = c.search_follow_y;
+    search.wall_x = c.search_wall_x;
+    search.wall_y = c.search_wall_y;
+    search.saved_x = c.search_saved_x;
+    search.saved_y = c.search_saved_y;
+    search.wall_dir = c.search_wall_dir;
+    search.wall_back = c.search_wall_back;
+    search.wall_moved = c.search_wall_moved;
+    search.work_budget = c.search_work_budget;
+}
+
+/// The search's calls answered from the recorded ones.
+template <typename Call, typename Called>
+struct SearchFake {
+    Replay<Call> replay;
+    Called pass{};
+    Called held{};
+    int8_t search_buffer{};
+    PathSearch* search{};
+    uint8_t navigator[0x80]{};
+};
+
+template <typename Fake>
+uint32_t fake_pass(void* context, PathSearch& search, int32_t x, int32_t y, int32_t direction) {
+    auto* fake = static_cast<Fake*>(context);
+    OA_CHECK(&search == fake->search);
+    const auto* call = fake->replay.take(fake->pass);
+    fake->replay.points(call, 0, fake->search_buffer, 0);
+    fake->replay.number(call, 1, static_cast<uint32_t>(x));
+    fake->replay.number(call, 2, static_cast<uint32_t>(y));
+    fake->replay.number(call, 3, static_cast<uint32_t>(direction));
+    return decltype(fake->replay)::result(call);
+}
+
+template <typename Fake>
+uint32_t fake_held(void* context, void* held, uint32_t first, uint32_t second) {
+    auto* fake = static_cast<Fake*>(context);
+    OA_CHECK(held == fake->navigator);
+    const auto* call = fake->replay.take(fake->held);
+    fake->replay.points(call, 0, fake->search_buffer, 0);
+    fake->replay.number(call, 1, first);
+    fake->replay.number(call, 2, second);
+    return decltype(fake->replay)::result(call);
+}
+
+/// Cells, touched words, unit and definition of a recorded case.
+struct SearchWorld {
+    std::vector<SearchCell> cells = std::vector<SearchCell>(k_width * k_width);
+    std::vector<uint32_t> touched = std::vector<uint32_t>(k_width * k_width / 256);
+    KingdomsUnit unit{};
+    KingdomsUnitDef def{};
+
+    template <typename Case>
+    explicit SearchWorld(const Case& c) {
+        const uint8_t goals[4] = {c.cells_goal_0, c.cells_goal_1, c.cells_goal_2, c.cells_goal_3};
+        for (int index = 0; index < 4; index += 1) {
+            cells[k_goal_cells[index][1] * k_width + k_goal_cells[index][0]].mark = goals[index];
+        }
+        unit.heading = c.unit_heading;
+        def.speed_byte = c.definition_speed;
+    }
+
+    template <typename Change>
+    void check(
+        const char* routine,
+        const char* name,
+        const Change* changes,
+        uint32_t first,
+        uint32_t count,
+        int8_t cells_buffer,
+        int8_t touched_buffer,
+        const SearchWorld& before
+    ) const {
+        std::vector<uint8_t> want(cells.size() * 4);
+        std::memcpy(want.data(), before.cells.data(), want.size());
+        apply_changes(want, changes, first, count, cells_buffer);
+        std::vector<uint8_t> got(cells.size() * 4);
+        std::memcpy(got.data(), cells.data(), got.size());
+        OA_CHECK(same_bytes(routine, name, "cells", got, want));
+        std::vector<uint8_t> touched_want(touched.size() * 4, 0);
+        apply_changes(touched_want, changes, first, count, touched_buffer);
+        std::vector<uint8_t> touched_got(touched.size() * 4);
+        std::memcpy(touched_got.data(), touched.data(), touched_got.size());
+        OA_CHECK(same_bytes(routine, name, "touched", touched_got, touched_want));
+    }
+};
+
+void check_step() {
+    auto game = new_game();
+    using Fake = SearchFake<StepCall, StepCalled>;
+    for (const StepCase& c : step_cases) {
+        game->map_tiles_x = c.game_tiles_x;
+        game->map_tiles_y = c.game_tiles_y;
+        PathSearch search{};
+        fill_search(search, c);
+        const std::vector<uint8_t> before = bytes_of(search);
+        SearchWorld world(c);
+        const SearchWorld start = world;
+        Fake fake{{"cell search", c.name, step_calls, c.first_call, c.first_call + c.call_count}};
+        fake.pass = step_calls_pass;
+        fake.held = step_calls_held;
+        fake.search_buffer = step_search;
+        fake.search = &search;
+        SearchHooks hooks{};
+        hooks.context = &fake;
+        hooks.held = fake.navigator;
+        hooks.held_call = fake_held<Fake>;
+        hooks.cell_passability = fake_pass<Fake>;
+        const int32_t got = path_step_cell_search(
+            search, *game, world.cells, world.touched, &world.unit, &world.def, hooks
+        );
+        if (got != c.result) {
+            std::printf("cell search [%s]: got %d, want %d\n", c.name, got, c.result);
+        }
+        OA_CHECK(got == c.result);
+        OA_CHECK(fake.replay.finished());
+        std::vector<uint8_t> want = before;
+        apply_changes(want, step_changes, c.first_change, c.change_count, step_search);
+        OA_CHECK(same_bytes("cell search", c.name, "search", bytes_of(search), want));
+        world.check(
+            "cell search",
+            c.name,
+            step_changes,
+            c.first_change,
+            c.change_count,
+            step_cells,
+            step_touched,
+            start
+        );
+    }
+}
+
+/// The seed's calls, and the open list as the shared search heap keeps it.
+struct SeedFake : SearchFake<SeedCall, SeedCalled> {
+    int resets = 0;
+    int inserts = 0;
+};
+
+void seed_mark(void* context, void* held, uint32_t flag) {
+    auto* fake = static_cast<SeedFake*>(context);
+    OA_CHECK(held == fake->navigator);
+    const SeedCall* call = fake->replay.take(seed_calls_mark);
+    fake->replay.points(call, 0, seed_navigator, 0);
+    fake->replay.number(call, 1, flag);
+    // The mark reads the navigator's second word and, when it is not null,
+    // ORs the flag into a flag word of what it points to.
+    uint32_t target = 0;
+    std::memcpy(&target, fake->navigator + 4, sizeof target);
+    OA_CHECK(target == 0);
+}
+
+void seed_walk(void* context, PathSearch& search, uint32_t flag) {
+    auto* fake = static_cast<SeedFake*>(context);
+    OA_CHECK(&search == fake->search);
+    const SeedCall* call = fake->replay.take(seed_calls_walk);
+    fake->replay.points(call, 0, seed_search, 0);
+    fake->replay.number(call, 1, flag);
+}
+
+void seed_release(void* context, PathSearch& search) {
+    auto* fake = static_cast<SeedFake*>(context);
+    OA_CHECK(&search == fake->search);
+    const SeedCall* call = fake->replay.take(seed_calls_release);
+    fake->replay.points(call, 0, seed_search, 0);
+    search.unit_slot = 0;
+    search.footprint = 0;
+}
+
+void seed_empty_path(void* context, PathSearch& search, int32_t first, int32_t second) {
+    auto* fake = static_cast<SeedFake*>(context);
+    OA_CHECK(&search == fake->search);
+    const SeedCall* call = fake->replay.take(seed_calls_empty_path);
+    fake->replay.points(call, 0, seed_goal, 0);
+    fake->replay.number(call, 1, static_cast<uint32_t>(first));
+    fake->replay.number(call, 2, static_cast<uint32_t>(second));
+}
+
+void seed_heap_reset(void* context, PathSearch& search) {
+    auto* fake = static_cast<SeedFake*>(context);
+    fake->resets += 1;
+    search.heap_count = 0;
+    search.node_high_water = 0;
+    search.root_pending = 0;
+    search.free_head = -1;
+}
+
+int32_t seed_heap_insert(
+    void* context,
+    PathSearch& search,
+    std::span<SearchNode> nodes,
+    std::span<int32_t> heap,
+    const SearchNode& node
+) {
+    auto* fake = static_cast<SeedFake*>(context);
+    fake->inserts += 1;
+    OA_CHECK(search.root_pending == 0);
+    OA_CHECK(search.heap_count < search.node_capacity);
+    const int32_t slot = search.heap_count;
+    search.heap_count += 1;
+    OA_CHECK(search.free_head == -1);
+    const int32_t index = search.node_high_water;
+    search.node_high_water += 1;
+    SearchNode& stored = nodes[static_cast<std::size_t>(index)];
+    stored.x = node.x;
+    stored.y = node.y;
+    stored.cost_so_far = node.cost_so_far;
+    stored.key = node.key;
+    stored.step_cost = node.step_cost;
+    stored.depth = node.depth;
+    stored.heap_slot = slot;
+    heap[static_cast<std::size_t>(slot)] = index;
     return index;
 }
 
-void seed_patrol(void* context, SeatSearch& seat) {
-    auto* trace = static_cast<Trace*>(context);
-    trace->calls.emplace_back("patrol");
-    trace->pending_at_patrol = seat.pending;
-    seat.patrol_a = 11;
-    seat.patrol_b = 22;
-    seat.patrol_c = 33;
-    seat.patrol_d = 44;
-    seat.patrol_six = 6;
-    seat.patrol_e = 55;
-    seat.patrol_f = 66;
-    seat.patrol_g = 77;
-    seat.patrol_h = 88;
-    seat.patrol_nine = 9;
-}
-
-void fill_rows(void* context, SeatSearch& seat) {
-    auto* trace = static_cast<Trace*>(context);
-    trace->calls.emplace_back("rows");
-    trace->pending_at_rows = seat.pending;
-    trace->marks_at_rows = seat.marks.count;
-}
-
-int32_t token_int(void* context, int32_t index, int32_t fallback) {
-    auto* trace = static_cast<Trace*>(context);
-    trace->token_index.push_back(index);
-    trace->fallback_seen = fallback;
-    if (index < 0 || index >= trace->token_count) {
-        return fallback;
+void check_seed() {
+    auto game = new_game();
+    for (const SeedCase& c : seed_cases) {
+        game->map_tiles_x = c.game_tiles_x;
+        game->map_tiles_y = c.game_tiles_y;
+        PathSearch search{};
+        fill_search(search, c);
+        search.node_slot = 1;
+        search.heap_slot = 1;
+        search.free_head = c.search_free_head;
+        search.node_high_water = c.search_high_water;
+        search.node_capacity = c.search_capacity;
+        search.heap_count = c.search_heap_count;
+        search.root_pending = c.search_root_pending;
+        search.distance_weight = c.search_weight;
+        search.stage = c.search_stage;
+        search.goal_slot = 1;
+        search.navigator = 1;
+        search.footprint = c.search_footprint;
+        search.start_distance = c.search_start_distance;
+        search.expand_limit = c.search_expand_limit;
+        search.expand_count = c.search_expand_count;
+        search.seed_count = c.search_seed_count;
+        search.retry = c.search_retry;
+        const std::vector<uint8_t> before = bytes_of(search);
+        SearchWorld world(c);
+        const SearchWorld start = world;
+        std::vector<SearchNode> nodes(16);
+        std::memset(static_cast<void*>(nodes.data()), 0x5a, 16 * sizeof(SearchNode));
+        std::vector<int32_t> heap(16);
+        SeedFake fake{{{"seed", c.name, seed_calls, c.first_call, c.first_call + c.call_count}}};
+        fake.pass = seed_calls_pass;
+        fake.held = seed_calls_held;
+        fake.search_buffer = seed_search;
+        fake.search = &search;
+        SearchHooks hooks{};
+        hooks.context = &fake;
+        hooks.held = fake.navigator;
+        hooks.held_call = fake_held<SeedFake>;
+        hooks.cell_passability = fake_pass<SeedFake>;
+        hooks.mark_mover = seed_mark;
+        hooks.walk_path = seed_walk;
+        hooks.clear_path = seed_release;
+        hooks.close_waypoints = seed_empty_path;
+        hooks.heap_reset = seed_heap_reset;
+        hooks.heap_insert = seed_heap_insert;
+        path_seed_search_node(
+            search, *game, world.cells, world.touched, nodes, heap, &world.unit, &world.def, hooks
+        );
+        OA_CHECK(fake.replay.finished());
+        OA_CHECK(fake.resets == fake.inserts);
+        std::vector<uint8_t> want = before;
+        apply_changes(want, seed_changes, c.first_change, c.change_count, seed_search);
+        null_slot(want, seed_changes, c.first_change, c.change_count, seed_search, 0x58);
+        OA_CHECK(same_bytes("seed", c.name, "search", bytes_of(search), want));
+        world.check(
+            "seed",
+            c.name,
+            seed_changes,
+            c.first_change,
+            c.change_count,
+            seed_cells,
+            seed_touched,
+            start
+        );
+        std::vector<uint8_t> nodes_want(16 * sizeof(SearchNode), 0x5a);
+        apply_changes(nodes_want, seed_changes, c.first_change, c.change_count, seed_nodes);
+        std::vector<uint8_t> nodes_got(nodes_want.size());
+        std::memcpy(nodes_got.data(), nodes.data(), nodes_got.size());
+        OA_CHECK(same_bytes("seed", c.name, "nodes", nodes_got, nodes_want));
     }
-    return trace->tokens[index];
 }
 
-/// Fills every byte, including padding the records do not name.
-void paint(void* dest, std::size_t bytes) {
-    auto* cursor = static_cast<unsigned char*>(dest);
-    for (std::size_t index = 0; index < bytes; index += 1) {
-        cursor[index] = 0x5a;
-    }
-}
+// ---------------------------------------------------------------- what is not here, and where the program ends
 
-SearchHooks hooks_for(Trace& trace) {
-    SearchHooks hooks{};
-    hooks.context = &trace;
-    hooks.held = &trace;
-    hooks.held_call = held_distance;
-    hooks.cell_passability = pass_of;
-    hooks.mark_mover = mark_mover;
-    hooks.walk_path = walk_path;
-    hooks.clear_path = clear_path;
-    hooks.close_waypoints = close_waypoints;
-    hooks.alloc_node_index = alloc_node;
-    hooks.seed_patrol = seed_patrol;
-    hooks.fill_def_rows = fill_rows;
-    hooks.token_int = token_int;
-    return hooks;
+void check_not_implemented() {
+    const auto names = search_not_implemented();
+    OA_CHECK(names.size() == 2);
+    OA_CHECK(names.size() == 2 && names[0] == "open list reset");
+    OA_CHECK(names.size() == 2 && names[1] == "open list insert");
 }
 
 #ifndef _WIN32
@@ -210,1193 +8071,52 @@ void expect_named_end(const char* want, Call&& call) {
     OA_CHECK(std::strcmp(buffer, want) == 0);
     OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
 }
-#endif
 
-void check_lists() {
-    OA_CHECK(search_not_implemented().empty());
-    auto game = std::make_unique<KingdomsGame>();
-    game->map_tiles_x = 5;
-    game->map_tiles_y = -5;
-    game->unit_def_count = 4;
-    SeatSearch seat{};
-    paint(&seat, sizeof seat);
-    std::vector<uint8_t> narrow(4, 9);
-    std::vector<uint16_t> first(4, 9);
-    std::vector<uint16_t> second(4, 9);
-    std::vector<uint8_t> marks(4, 9);
-    std::vector<uint8_t> byte_words(4, 9);
-    std::vector<uint32_t> dword_a(4, 9);
-    std::vector<uint32_t> dword_b(4, 9);
-    std::vector<uint32_t> dword_c(4, 9);
-    Trace trace;
-    map_init_seat_search_state(
-        seat,
-        *game,
-        0xAB000005u,
-        narrow,
-        first,
-        second,
-        marks,
-        byte_words,
-        dword_a,
-        dword_b,
-        dword_c,
-        hooks_for(trace)
-    );
-    OA_CHECK(seat.player_seat == 5);
-    OA_CHECK(seat.seat == 5);
-    OA_CHECK(seat.opened.mark == 0xAB);
-    OA_CHECK(seat.opened.live == 0);
-    OA_CHECK(seat.opened.count == 0);
-    OA_CHECK(seat.opened.pad[0] == 0x5a);
-    OA_CHECK(seat.spare.mark == 0xAB);
-    OA_CHECK(seat.spare.count == 0);
-    OA_CHECK(seat.spare.live == 0);
-    OA_CHECK(seat.bare_a[0] == 0);
-    OA_CHECK(seat.bare_b[0] == 0);
-    OA_CHECK(seat.half_width == 2);
-    OA_CHECK(seat.half_height == -2);
-    OA_CHECK(seat.after_half == 0);
-    OA_CHECK(seat.gap_before_pending[0] == 0x5a);
-    OA_CHECK(seat.pending == 0);
-    OA_CHECK(seat.marks.count == 4);
-    OA_CHECK(seat.marks.live == 1);
-    OA_CHECK(seat.marks.room == 4);
-    OA_CHECK(marks[0] == 0 && marks[3] == 0);
-    OA_CHECK(first[0] == 0 && first[3] == 0);
-    OA_CHECK(second[1] == 0);
-    OA_CHECK(narrow[2] == 0);
-    OA_CHECK(seat.words_first.count == 4);
-    OA_CHECK(seat.narrow.count == 4);
-    OA_CHECK(seat.patrol_a == 11);
-    OA_CHECK(seat.patrol_h == 88);
-    OA_CHECK(seat.patrol_six == 6);
-    OA_CHECK(seat.patrol_nine == 9);
-    OA_CHECK(trace.pending_at_patrol == static_cast<int32_t>(0x5a5a5a5a));
-    OA_CHECK(trace.pending_at_rows == 0);
-    OA_CHECK(trace.marks_at_rows == 4);
-    OA_CHECK(byte_words[0] == 0 && byte_words[3] == 0);
-    OA_CHECK(dword_a[0] == 0 && dword_b[3] == 0 && dword_c[1] == 0);
-    OA_CHECK(seat.bytes_hook.count == 4);
-    OA_CHECK(seat.bytes_hook.live == 1);
-    OA_CHECK(seat.bytes_hook.room == 4);
-    OA_CHECK(seat.bytes_hook.mark == 0xAB);
-    OA_CHECK(seat.dwords_a.count == 4);
-    OA_CHECK(seat.dwords_c.room == 4);
-    OA_CHECK(trace.calls.size() == 2);
-    if (trace.calls.size() == 2) {
-        OA_CHECK(trace.calls[0] == "patrol");
-        OA_CHECK(trace.calls[1] == "rows");
-    }
-
-    SeatSearch masked{};
-    Trace again;
-    map_init_seat_search_state(
-        masked,
-        *game,
-        0x0105u,
-        narrow,
-        first,
-        second,
-        marks,
-        byte_words,
-        dword_a,
-        dword_b,
-        dword_c,
-        hooks_for(again)
-    );
-    OA_CHECK(masked.seat == 5);
-    OA_CHECK(masked.opened.mark == 0);
-
-    game->map_tiles_x = 65536;
-    game->map_tiles_y = 65536;
-    SeatSearch wide{};
-    Trace wide_trace;
-    map_init_seat_search_state(
-        wide,
-        *game,
-        10u,
-        narrow,
-        first,
-        second,
-        marks,
-        byte_words,
-        dword_a,
-        dword_b,
-        dword_c,
-        hooks_for(wide_trace)
-    );
-    OA_CHECK(wide.player_seat == 10);
-    OA_CHECK(wide.half_width == static_cast<int16_t>(-32768));
-    OA_CHECK(wide.half_height == static_cast<int16_t>(-32768));
-}
-
-void check_sight() {
-    auto game = std::make_unique<KingdomsGame>();
-    game->map_tiles_x = 8;
-    game->map_tiles_y = 8;
-    SightWindow window{};
-    window.extent_x = 8;
-    window.extent_y = 8;
-    std::vector<uint16_t> sight(16, 0);
-    sight[1] = 0x8;
-    OA_CHECK(map_sight_bit_set(window, *game, 3, 2, 0, sight) == 1);
-    OA_CHECK(map_sight_bit_set(window, *game, 2, 2, 0, sight) == 0);
-    window.origin_x = 4;
-    OA_CHECK(map_sight_bit_set(window, *game, 3, 0, 0, sight) == 1);
-    window.origin_x = 5;
-    OA_CHECK(map_sight_bit_set(window, *game, 3, 0, 0, sight) == 1);
-    window.origin_x = 0;
-    OA_CHECK(map_sight_bit_set(window, *game, 3, 8, 0, sight) == 0);
-    sight[0] = 1;
-    OA_CHECK(map_sight_bit_set(window, *game, 0, 0, 0, sight) == 1);
-    OA_CHECK(map_sight_bit_set(window, *game, 32, 0, 0, sight) == 1);
-    sight[0] = 0xffff;
-    OA_CHECK(map_sight_bit_set(window, *game, 15, 0, 0, sight) == 1);
-    OA_CHECK(map_sight_bit_set(window, *game, 16, 0, 0, sight) == 0);
-    OA_CHECK(map_sight_bit_set(window, *game, 31, 0, 0, sight) == 0);
-    game->map_tiles_x = 8;
-    game->map_tiles_y = 8;
-    sight[2] = 1;
-    OA_CHECK(map_sight_bit_set(window, *game, 0, 4, 0, sight) == 1);
-    sight[8] = 1;
-    OA_CHECK(map_sight_bit_set(window, *game, 0, 0, 4, sight) == 1);
-    sight[0] = 0;
-    window.origin_y = 4;
-    sight[4] = 1;
-    OA_CHECK(map_sight_bit_set(window, *game, 0, 0, 0, sight) == 1);
-    window.origin_y = 5;
-    OA_CHECK(map_sight_bit_set(window, *game, 0, 0, 0, sight) == 1);
-    window.origin_y = 0;
-    game->map_tiles_x = -4;
-    game->map_tiles_y = 8;
-    OA_CHECK(map_sight_bit_set(window, *game, 0, 0, 0, sight) == 0);
-}
-
-void check_grid() {
-    auto game = std::make_unique<KingdomsGame>();
-    game->map_tiles_x = 1;
-    game->map_tiles_y = 1;
-    for (int32_t seat = 0; seat < 11; seat += 1) {
-        game->players[seat].units_begin = static_cast<uint32_t>(1000 + seat);
-    }
-    Search search{};
-    paint(&search, sizeof search);
-    std::vector<SearchCell> cells(8);
-    paint(cells.data(), cells.size() * sizeof(SearchCell));
-    std::vector<uint32_t> touched(1, 0x11111111u);
-    path_alloc_search_grid(search, *game, cells, touched);
-    OA_CHECK(search.free_head == -1);
-    OA_CHECK(search.width == 1);
-    OA_CHECK(search.height == 1);
-    OA_CHECK(search.cell_count == 8);
-    OA_CHECK(search.cells_base == 1);
-    OA_CHECK(search.touched_base == 1);
-    OA_CHECK(touched[0] == 0);
-    OA_CHECK(cells[0].marks == 0x5a);
-    OA_CHECK(search.seat_units[0] == 1000u);
-    OA_CHECK(search.seat_units[9] == 1009u);
-    OA_CHECK(search.seat_hold[9] == 0);
-    OA_CHECK(search.seat_clear[9] == 0);
-    OA_CHECK(static_cast<uint32_t>(search.budget_limit) == 0x5a5a5a5au);
-    OA_CHECK(static_cast<uint32_t>(search.step_limit) == 0x5a5a5a5au);
-    OA_CHECK(static_cast<uint32_t>(search.goal_x) == 0x5a5a5a5au);
-    OA_CHECK(static_cast<uint32_t>(search.phase) == 0x5a5a5a5au);
-    OA_CHECK(static_cast<uint32_t>(search.best_distance) == 0x5a5a5a5au);
-    OA_CHECK(search.gap_after_limit[0] == 0x5a);
-    OA_CHECK(search.gap_before_cap[0] == 0x5a);
-    OA_CHECK(search.pace_w0 == 0x10);
-    OA_CHECK(search.pace_d0 == 0x17);
-    OA_CHECK(search.pace_w3 == 0x10);
-    OA_CHECK(search.pace_d3 == 0x17);
-    OA_CHECK(search.limit_a == 12000);
-    OA_CHECK(search.limit_b == 12000);
-    OA_CHECK(search.end_a == 0);
-    OA_CHECK(search.end_b == 0);
-    OA_CHECK(search.band[15] == 0);
-    OA_CHECK(search.tail_pace[7] == 0);
-    OA_CHECK(search.area_mode == 0);
-    OA_CHECK(search.seed_count == 0);
-    OA_CHECK(search.before_band_a == 0);
-    OA_CHECK(search.node_base == 0);
-    OA_CHECK(search.seat == 0);
-    OA_CHECK(search.unit_base == 0);
-    OA_CHECK(search.budget == 0);
-
-    game->map_tiles_x = 16;
-    game->map_tiles_y = 16;
-    Search wide{};
-    std::vector<SearchCell> wide_cells(256);
-    paint(wide_cells.data(), wide_cells.size() * sizeof(SearchCell));
-    std::vector<uint32_t> wide_touch(1, 0);
-    path_alloc_search_grid(wide, *game, wide_cells, wide_touch);
-    OA_CHECK(wide.cell_count == 256);
-    OA_CHECK(wide_touch[0] == 0);
-    OA_CHECK(wide_cells[0].marks == 0);
-    OA_CHECK(wide_cells[0].facing == 0x5a);
-    OA_CHECK(wide_cells[255].marks == 0);
-
-    game->map_tiles_x = 257;
-    game->map_tiles_y = 1;
-    Search tall{};
-    std::vector<SearchCell> tall_cells(512);
-    paint(tall_cells.data(), tall_cells.size() * sizeof(SearchCell));
-    std::vector<uint32_t> tall_touch(2, 0);
-    path_alloc_search_grid(tall, *game, tall_cells, tall_touch);
-    OA_CHECK(tall.cell_count == 264);
-    OA_CHECK(tall_touch[0] == 0);
-    OA_CHECK(tall_touch[1] == 0);
-    OA_CHECK(tall_cells[0].marks == 0);
-    OA_CHECK(tall_cells[0].facing == 0x5a);
-    OA_CHECK(tall_cells[256].marks == 0);
-    OA_CHECK(tall_cells[320].marks == 0x5a);
-
-    game->map_tiles_x = 512;
-    game->map_tiles_y = 1;
-    Search wide_words{};
-    std::vector<SearchCell> word_cells(768);
-    paint(word_cells.data(), word_cells.size() * sizeof(SearchCell));
-    std::vector<uint32_t> word_touch(4, 0);
-    path_alloc_search_grid(wide_words, *game, word_cells, word_touch);
-    OA_CHECK(wide_words.cell_count == 512);
-    OA_CHECK(word_cells[192].marks == 0);
-    OA_CHECK(word_cells[191].marks == 0);
-}
-
-void check_seed() {
-    auto game = std::make_unique<KingdomsGame>();
-    game->map_tiles_x = 2;
-    game->map_tiles_y = 2;
-    Search search{};
-    search.phase = 1;
-    search.budget = 0;
-    search.budget_limit = 0;
-    Trace trace;
-    std::vector<SearchCell> cells(8);
-    std::vector<uint32_t> touched(1);
-    std::vector<SearchNode> nodes(16);
-    std::vector<int32_t> heap(16);
-    path_seed_search_node(
-        search, *game, cells, touched, nodes, heap, nullptr, nullptr, hooks_for(trace)
-    );
-    OA_CHECK(search.step_result == -2);
-    OA_CHECK(search.finished == 1);
-    OA_CHECK(trace.mover_flags.empty());
-
-    Search arrived{};
-    arrived.phase = 0;
-    arrived.start_x = 4;
-    arrived.start_y = 6;
-    arrived.budget = 5;
-    arrived.unit_base = 3;
-    arrived.path_tag = 8;
-    Trace arrived_trace;
-    arrived_trace.distance = 0;
-    path_seed_search_node(
-        arrived, *game, cells, touched, nodes, heap, nullptr, nullptr, hooks_for(arrived_trace)
-    );
-    OA_CHECK(arrived.step_result == -1);
-    OA_CHECK(arrived.result_x == 4);
-    OA_CHECK(arrived.result_y == 6);
-    OA_CHECK(arrived.budget == 35);
-    OA_CHECK(arrived_trace.mover_flags.size() == 1);
-    OA_CHECK(arrived_trace.mover_flags[0] == 0x1000u);
-    OA_CHECK(arrived_trace.walks.size() == 1);
-    OA_CHECK(arrived_trace.walks[0] == 1u);
-    OA_CHECK(arrived_trace.clears == 1);
-    OA_CHECK(arrived.unit_base == 0);
-    OA_CHECK(arrived.path_tag == 0);
-    OA_CHECK(arrived_trace.passes.empty());
-
-    Search closed{};
-    closed.phase = 0;
-    closed.step_limit = 3;
-    Trace closed_trace;
-    closed_trace.distance = 3;
-    closed_trace.pass = 3;
-    path_seed_search_node(
-        closed, *game, cells, touched, nodes, heap, nullptr, nullptr, hooks_for(closed_trace)
-    );
-    OA_CHECK(closed.step_result == 3);
-    OA_CHECK(closed_trace.mover_flags.size() == 1);
-    OA_CHECK(closed_trace.mover_flags[0] == 0x2000u);
-    OA_CHECK(closed_trace.closes.size() == 1);
-    OA_CHECK(closed_trace.closes[0].first == 0);
-    OA_CHECK(closed_trace.closes[0].second == 0);
-    OA_CHECK(closed_trace.clears == 1);
-    OA_CHECK(closed.seed_count == 0);
-}
-
-struct Planted {
-    Search search{};
-    std::vector<SearchCell> cells;
-    std::vector<uint32_t> touched;
-    std::vector<SearchNode> nodes;
-    std::vector<int32_t> heap;
-    Trace trace;
-    KingdomsUnit unit{};
-};
-
-Planted seed_zero(KingdomsGame& game, int32_t width, int16_t x, uint16_t heading) {
-    Planted planted;
-    planted.cells.resize(static_cast<std::size_t>(width));
-    planted.touched.resize(4);
-    planted.nodes.resize(16);
-    planted.heap.resize(16);
-    planted.search.phase = 2;
-    planted.search.best_distance = 0;
-    planted.search.budget = 0;
-    planted.search.budget_limit = 100;
-    planted.search.width = width;
-    planted.search.start_x = x;
-    planted.search.start_y = 0;
-    planted.search.step_limit = 0x20000;
-    planted.search.cost_scale = 2;
-    planted.unit.heading = heading;
-    planted.trace.distance = 9;
-    path_seed_search_node(
-        planted.search,
-        game,
-        planted.cells,
-        planted.touched,
-        planted.nodes,
-        planted.heap,
-        &planted.unit,
-        nullptr,
-        hooks_for(planted.trace)
-    );
-    return planted;
-}
-
-void check_plant() {
-    auto game = std::make_unique<KingdomsGame>();
-    game->map_tiles_x = 100;
-    game->map_tiles_y = 1;
-    Planted planted = seed_zero(*game, 8, 0, 0);
-    OA_CHECK(planted.search.step_result == 0);
-    OA_CHECK(planted.search.budget == 7);
-    OA_CHECK(planted.trace.mover_flags.size() == 1);
-    OA_CHECK(planted.trace.mover_flags[0] == 0x1000u);
-    OA_CHECK(planted.trace.passes.empty());
-    OA_CHECK(planted.search.node_capacity == 16);
-    OA_CHECK(planted.search.heap_count == 1);
-    OA_CHECK(planted.search.bump == 1);
-    OA_CHECK(planted.search.free_head == -1);
-    OA_CHECK(planted.search.open_flag == 0);
-    OA_CHECK(planted.search.phase_mark == 4);
-    OA_CHECK(planted.search.expand_count == 0);
-    OA_CHECK(planted.search.seed_count == 1);
-    OA_CHECK(planted.nodes[0].link == 0);
-    OA_CHECK(planted.nodes[0].cost == 4);
-    OA_CHECK(static_cast<int16_t>(static_cast<uint32_t>(planted.nodes[0].tail) >> 16) == 100);
-    OA_CHECK(planted.nodes[0].zero == 0);
-    OA_CHECK(planted.nodes[0].packed == 0);
-    OA_CHECK(planted.heap[0] == 0);
-    OA_CHECK(planted.cells[0].node == 0);
-    OA_CHECK((planted.cells[0].marks & 1) == 1);
-    OA_CHECK(planted.cells[0].facing == 0);
-    OA_CHECK(planted.touched[0] == 1u);
-    OA_CHECK(planted.search.area_budget == 5);
-
-    game->map_tiles_x = -1;
-    Planted neg = seed_zero(*game, 4, 0, 0);
-    OA_CHECK(neg.search.area_budget == 0);
-    game->map_tiles_x = -20;
-    Planted neg20 = seed_zero(*game, 4, 0, 0);
-    OA_CHECK(neg20.search.area_budget == -1);
-    game->map_tiles_x = 19;
-    OA_CHECK(seed_zero(*game, 4, 0, 0).search.area_budget == 0);
-    game->map_tiles_x = 21;
-    OA_CHECK(seed_zero(*game, 4, 0, 0).search.area_budget == 1);
-    game->map_tiles_x = 20;
-    OA_CHECK(seed_zero(*game, 4, 0, 0).search.area_budget == 1);
-
-    game->map_tiles_x = 20;
-    Planted mode1 = seed_zero(*game, 4, 0, 0);
-    mode1.search.area_mode = 1;
-    mode1.search.seed_count = 0;
-    mode1.search.phase = 2;
-    mode1.search.best_distance = 0;
-    mode1.search.budget = 0;
-    mode1.search.node_capacity = 0;
-    path_seed_search_node(
-        mode1.search,
-        *game,
-        mode1.cells,
-        mode1.touched,
-        mode1.nodes,
-        mode1.heap,
-        &mode1.unit,
-        nullptr,
-        hooks_for(mode1.trace)
-    );
-    OA_CHECK(mode1.search.area_budget == 2);
-
-    game->map_tiles_x = 21;
-    Planted mode2 = seed_zero(*game, 4, 0, 0);
-    mode2.search.area_mode = 2;
-    mode2.search.phase = 2;
-    mode2.search.best_distance = 0;
-    mode2.search.budget = 0;
-    mode2.search.node_capacity = 0;
-    path_seed_search_node(
-        mode2.search,
-        *game,
-        mode2.cells,
-        mode2.touched,
-        mode2.nodes,
-        mode2.heap,
-        &mode2.unit,
-        nullptr,
-        hooks_for(mode2.trace)
-    );
-    OA_CHECK(mode2.search.area_budget == 4);
-
-    game->map_tiles_x = 4;
-    Planted mode3 = seed_zero(*game, 4, 0, 0);
-    mode3.search.area_mode = 3;
-    mode3.search.phase = 2;
-    mode3.search.best_distance = 0;
-    mode3.search.budget = 0;
-    mode3.search.node_capacity = 0;
-    path_seed_search_node(
-        mode3.search,
-        *game,
-        mode3.cells,
-        mode3.touched,
-        mode3.nodes,
-        mode3.heap,
-        &mode3.unit,
-        nullptr,
-        hooks_for(mode3.trace)
-    );
-    OA_CHECK(mode3.search.area_budget == 8);
-
-    game->map_tiles_x = 1;
-    Planted negative_scale = seed_zero(*game, 4, 0, 0);
-    negative_scale.search.cost_scale = -1;
-    negative_scale.search.phase = 2;
-    negative_scale.search.best_distance = 0;
-    negative_scale.search.budget = 0;
-    negative_scale.search.node_capacity = 0;
-    path_seed_search_node(
-        negative_scale.search,
-        *game,
-        negative_scale.cells,
-        negative_scale.touched,
-        negative_scale.nodes,
-        negative_scale.heap,
-        &negative_scale.unit,
-        nullptr,
-        hooks_for(negative_scale.trace)
-    );
-    OA_CHECK(negative_scale.nodes[0].cost == -2);
-
-    game->map_tiles_x = 1;
-    Planted six = seed_zero(*game, 4, 0, 0);
-    six.search.step_limit = 0x30000;
-    six.search.phase = 2;
-    six.search.best_distance = 0;
-    six.search.budget = 0;
-    six.search.node_capacity = 0;
-    path_seed_search_node(
-        six.search,
-        *game,
-        six.cells,
-        six.touched,
-        six.nodes,
-        six.heap,
-        &six.unit,
-        nullptr,
-        hooks_for(six.trace)
-    );
-    OA_CHECK(six.nodes[0].cost == 6);
-
-    game->map_tiles_x = 1;
-    Planted face120 = seed_zero(*game, 128, 120, 0);
-    OA_CHECK(face120.cells[120].facing == 0);
-    Planted face200 = seed_zero(*game, 208, 200, 0x1fff);
-    OA_CHECK(face200.cells[200].facing == 1);
-    Planted face23 = seed_zero(*game, 32, 23, 0);
-    OA_CHECK(face23.cells[23].facing == 0);
-    Planted face23b = seed_zero(*game, 32, 23, 0x1000);
-    OA_CHECK(face23b.cells[23].facing == 1);
-    Planted face_edge = seed_zero(*game, 8, 0, 0x0fff);
-    OA_CHECK(face_edge.cells[0].facing == 0);
-    Planted touch_bit = seed_zero(*game, 16, 8, 0);
-    OA_CHECK(touch_bit.touched[0] == 2u);
-    Planted touch_word = seed_zero(*game, 300, 256, 0);
-    OA_CHECK(touch_word.touched[0] == 0u);
-    OA_CHECK(touch_word.touched[1] == 1u);
-}
-
-void check_step() {
-    auto game = std::make_unique<KingdomsGame>();
-    game->map_tiles_x = 2;
-    game->map_tiles_y = 2;
-    Search search{};
-    search.width = 9;
-    search.phase = 0;
-    search.budget_limit = 0;
-    std::vector<SearchCell> cells(16);
-    std::vector<uint32_t> touched(1);
-    Trace trace;
-    trace.distance = 5;
-    trace.pass = 4;
-    const int32_t stopped =
-        path_step_cell_search(search, *game, cells, touched, nullptr, nullptr, hooks_for(trace));
-    OA_CHECK(stopped == -2);
-    OA_CHECK(search.phase == 1);
-    OA_CHECK(search.step_budget == 80);
-    OA_CHECK(search.steps == 0);
-    OA_CHECK(cells[0].marks == 0x20);
-    OA_CHECK(trace.passes.size() == 50);
-    if (trace.passes.size() == 50) {
-        OA_CHECK(std::get<0>(trace.passes[1]) == -3);
-        OA_CHECK(std::get<1>(trace.passes[1]) == -3);
-        OA_CHECK(std::get<2>(trace.passes[1]) == 0);
-        OA_CHECK(std::get<0>(trace.passes[49]) == 3);
-        OA_CHECK(std::get<1>(trace.passes[49]) == 3);
-        OA_CHECK(std::get<2>(trace.passes[49]) == 0);
-    }
-
-    const int32_t dx[8] = {0, -1, -1, -1, 0, 1, 1, 1};
-    const int32_t dy[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
-    for (int32_t dir = 0; dir < 8; dir += 1) {
-        Search walk{};
-        walk.phase = 1;
-        walk.best_distance = 9;
-        walk.cur_x = 10;
-        walk.cur_y = 10;
-        walk.budget = 0;
-        walk.budget_limit = 8;
-        walk.width = 30;
-        walk.goal_x = 10 + dx[dir];
-        walk.goal_y = 10 + dy[dir];
-        std::vector<SearchCell> walk_cells(400);
-        std::vector<uint32_t> walk_touch(2);
-        Trace walk_trace;
-        walk_trace.pass = 6;
-        path_step_cell_search(
-            walk, *game, walk_cells, walk_touch, nullptr, nullptr, hooks_for(walk_trace)
-        );
-        OA_CHECK(walk.cur_x == 10 + dx[dir]);
-        OA_CHECK(walk.cur_y == 10 + dy[dir]);
-    }
-
-    Search straight{};
-    straight.phase = 1;
-    straight.best_distance = 5;
-    straight.cur_x = 10;
-    straight.cur_y = 4;
-    straight.budget = 0;
-    straight.budget_limit = 32;
-    straight.width = 20;
-    straight.goal_x = 40;
-    straight.goal_y = 4;
-    std::vector<SearchCell> straight_cells(400);
-    std::vector<uint32_t> straight_touch(2);
-    Trace straight_trace;
-    straight_trace.pass = 4;
-    const int32_t straight_stop = path_step_cell_search(
-        straight, *game, straight_cells, straight_touch, nullptr, nullptr, hooks_for(straight_trace)
-    );
-    OA_CHECK(straight_stop == -2);
-    OA_CHECK(straight.straight == 3);
-    OA_CHECK(straight.phase == 2);
-    OA_CHECK(straight.budget == 32);
-    OA_CHECK(straight.follow_x == 13);
-    OA_CHECK(straight.follow_y == 4);
-    OA_CHECK(straight_cells[20 * 4 + 11].marks == 0x10);
-    OA_CHECK(straight_cells[20 * 4 + 13].marks == 0x10);
-    OA_CHECK((straight_cells[20 * 4 + 14].marks & 0x10) == 0);
-
-    KingdomsUnit unit{};
-    KingdomsUnitDef def{};
-    def.speed_byte = 1;
-    Search near{};
-    near.phase = 1;
-    near.best_distance = 5;
-    near.cur_x = 49;
-    near.cur_y = 0;
-    near.start_x = 0;
-    near.start_y = 0;
-    near.budget = 0;
-    near.budget_limit = 8;
-    near.width = 80;
-    near.goal_x = 80;
-    std::vector<SearchCell> near_cells(200);
-    std::vector<uint32_t> near_touch(1);
-    Trace near_trace;
-    near_trace.pass = 5;
-    path_step_cell_search(near, *game, near_cells, near_touch, &unit, &def, hooks_for(near_trace));
-    OA_CHECK(near.cur_x == 50);
-    OA_CHECK(near.near_mark == 0);
-    OA_CHECK(near.far_mark == 1);
-    OA_CHECK(near_cells[50].marks == 0x50);
-
-    Search close{};
-    close.phase = 1;
-    close.best_distance = 5;
-    close.cur_x = 0;
-    close.cur_y = 0;
-    close.start_x = 0;
-    close.start_y = 0;
-    close.budget = 0;
-    close.budget_limit = 8;
-    close.width = 20;
-    close.goal_x = 20;
-    std::vector<SearchCell> close_cells(200);
-    std::vector<uint32_t> close_touch(1);
-    Trace close_trace;
-    close_trace.pass = 5;
-    path_step_cell_search(
-        close, *game, close_cells, close_touch, &unit, &def, hooks_for(close_trace)
-    );
-    OA_CHECK(close.cur_x == 1);
-    OA_CHECK(close.near_mark == 1);
-    OA_CHECK(close.far_mark == 0);
-    OA_CHECK(close_cells[1].marks == 0x50);
-
-    Search sevens{};
-    sevens.phase = 1;
-    sevens.best_distance = 5;
-    sevens.cur_x = 3;
-    sevens.cur_y = 3;
-    sevens.budget = 0;
-    sevens.budget_limit = 8;
-    sevens.width = 20;
-    sevens.goal_x = 20;
-    sevens.goal_y = 3;
-    std::vector<SearchCell> seven_cells(200);
-    std::vector<uint32_t> seven_touch(1);
-    Trace seven_trace;
-    seven_trace.pass = 7;
-    path_step_cell_search(
-        sevens, *game, seven_cells, seven_touch, nullptr, nullptr, hooks_for(seven_trace)
-    );
-    OA_CHECK(sevens.sevens == 1);
-    OA_CHECK(sevens.other == 0);
-    OA_CHECK(seven_cells[20 * 3 + 4].marks == 0x10);
-
-    Search held{};
-    held.phase = 1;
-    held.best_distance = 5;
-    held.sevens = 3;
-    held.other = 0;
-    held.cur_x = 3;
-    held.cur_y = 3;
-    held.budget = 0;
-    held.budget_limit = 8;
-    held.width = 20;
-    held.goal_x = 20;
-    held.goal_y = 3;
-    Trace held_trace;
-    held_trace.pass = 7;
-    std::vector<SearchCell> held_cells(200);
-    std::vector<uint32_t> held_touch(1);
-    path_step_cell_search(
-        held, *game, held_cells, held_touch, nullptr, nullptr, hooks_for(held_trace)
-    );
-    OA_CHECK(held.sevens == 3);
-    OA_CHECK(held.other == 0);
-    OA_CHECK(held_cells[20 * 3 + 4].marks == 0x10);
-
-    Search crowded{};
-    crowded.phase = 1;
-    crowded.best_distance = 5;
-    crowded.sevens = 3;
-    crowded.other = 3;
-    crowded.cur_x = 3;
-    crowded.cur_y = 3;
-    crowded.budget = 0;
-    crowded.budget_limit = 8;
-    crowded.width = 20;
-    crowded.goal_x = 20;
-    crowded.goal_y = 3;
-    Trace crowded_trace;
-    crowded_trace.pass = 7;
-    std::vector<SearchCell> crowded_cells(200);
-    std::vector<uint32_t> crowded_touch(1);
-    const int32_t crowded_stop = path_step_cell_search(
-        crowded, *game, crowded_cells, crowded_touch, nullptr, nullptr, hooks_for(crowded_trace)
-    );
-    OA_CHECK(crowded_stop == -2);
-    OA_CHECK(crowded.phase == 2);
-    OA_CHECK(crowded.cur_x == 3);
-    OA_CHECK(crowded_cells[20 * 3 + 4].marks == 0);
-
-    Search other{};
-    other.phase = 1;
-    other.best_distance = 5;
-    other.cur_x = 3;
-    other.cur_y = 3;
-    other.budget = 0;
-    other.budget_limit = 8;
-    other.width = 20;
-    other.goal_x = 20;
-    other.goal_y = 3;
-    Trace other_trace;
-    other_trace.pass = 6;
-    std::vector<SearchCell> other_cells(200);
-    std::vector<uint32_t> other_touch(1);
-    path_step_cell_search(
-        other, *game, other_cells, other_touch, nullptr, nullptr, hooks_for(other_trace)
-    );
-    OA_CHECK(other.other == 1);
-
-    Search goal_walk{};
-    goal_walk.phase = 1;
-    goal_walk.best_distance = 5;
-    goal_walk.cur_x = 3;
-    goal_walk.cur_y = 3;
-    goal_walk.budget = 0;
-    goal_walk.budget_limit = 8;
-    goal_walk.width = 20;
-    goal_walk.goal_x = 20;
-    goal_walk.goal_y = 3;
-    std::vector<SearchCell> goal_walk_cells(200);
-    goal_walk_cells[20 * 3 + 4].marks = 1;
-    std::vector<uint32_t> goal_walk_touch(1);
-    Trace goal_walk_trace;
-    goal_walk_trace.pass = 6;
-    const int32_t goal_walk_stop = path_step_cell_search(
-        goal_walk,
-        *game,
-        goal_walk_cells,
-        goal_walk_touch,
-        nullptr,
-        nullptr,
-        hooks_for(goal_walk_trace)
-    );
-    OA_CHECK(goal_walk_stop == -2);
-    OA_CHECK(goal_walk_cells[20 * 3 + 4].marks == 0x11);
-
-    Search follow{};
-    follow.phase = 2;
-    follow.best_distance = 5;
-    follow.follow_x = 10;
-    follow.follow_y = 10;
-    follow.goal_x = 12;
-    follow.goal_y = 10;
-    follow.budget = 0;
-    follow.budget_limit = 7;
-    follow.width = 30;
-    follow.step_budget = 100;
-    std::vector<SearchCell> follow_cells(400);
-    std::vector<uint32_t> follow_touch(2);
-    Trace follow_trace;
-    follow_trace.pass = 4;
-    path_step_cell_search(
-        follow, *game, follow_cells, follow_touch, nullptr, nullptr, hooks_for(follow_trace)
-    );
-    OA_CHECK(follow.follow_x == 11);
-    OA_CHECK(follow.follow_y == 10);
-    OA_CHECK(follow.budget == 7);
-    OA_CHECK(follow_cells[30 * 10 + 11].facing == 6);
-    OA_CHECK(follow_cells[30 * 10 + 11].marks == 8);
-
-    Search goal_follow{};
-    goal_follow.phase = 2;
-    goal_follow.best_distance = 5;
-    goal_follow.follow_x = 10;
-    goal_follow.follow_y = 10;
-    goal_follow.goal_x = 12;
-    goal_follow.goal_y = 10;
-    goal_follow.budget = 0;
-    goal_follow.budget_limit = 7;
-    goal_follow.width = 30;
-    goal_follow.step_budget = 100;
-    std::vector<SearchCell> goal_follow_cells(400);
-    goal_follow_cells[30 * 10 + 11].marks = 1;
-    std::vector<uint32_t> goal_follow_touch(2);
-    Trace goal_follow_trace;
-    goal_follow_trace.pass = 6;
-    const int32_t goal_follow_stop = path_step_cell_search(
-        goal_follow,
-        *game,
-        goal_follow_cells,
-        goal_follow_touch,
-        nullptr,
-        nullptr,
-        hooks_for(goal_follow_trace)
-    );
-    OA_CHECK(goal_follow_stop == -2);
-    OA_CHECK(goal_follow_cells[30 * 10 + 11].marks == 9);
-
-    Search wall_five{};
-    wall_five.phase = 2;
-    wall_five.best_distance = 5;
-    wall_five.follow_x = 10;
-    wall_five.follow_y = 10;
-    wall_five.goal_x = 12;
-    wall_five.goal_y = 10;
-    wall_five.budget = 0;
-    wall_five.budget_limit = 7;
-    wall_five.width = 30;
-    wall_five.step_budget = 100;
-    std::vector<SearchCell> wall_five_cells(400);
-    std::vector<uint32_t> wall_five_touch(2);
-    Trace wall_five_trace;
-    wall_five_trace.pass = 5;
-    path_step_cell_search(
-        wall_five,
-        *game,
-        wall_five_cells,
-        wall_five_touch,
-        nullptr,
-        nullptr,
-        hooks_for(wall_five_trace)
-    );
-    OA_CHECK(wall_five_cells[30 * 10 + 11].marks == 0x48);
-
-    Search north{};
-    north.phase = 2;
-    north.best_distance = 5;
-    north.follow_x = 4;
-    north.follow_y = 4;
-    north.goal_x = 4;
-    north.goal_y = 4;
-    north.budget = 0;
-    north.budget_limit = 7;
-    north.width = 20;
-    north.step_budget = 100;
-    std::vector<SearchCell> north_cells(200);
-    std::vector<uint32_t> north_touch(1);
-    Trace north_trace;
-    north_trace.pass = 6;
-    path_step_cell_search(
-        north, *game, north_cells, north_touch, nullptr, nullptr, hooks_for(north_trace)
-    );
-    OA_CHECK(north.follow_x == 4);
-    OA_CHECK(north.follow_y == 3);
-
-    Search south{};
-    south.phase = 2;
-    south.best_distance = 5;
-    south.follow_x = 4;
-    south.follow_y = 4;
-    south.goal_x = 4;
-    south.goal_y = 6;
-    south.budget = 0;
-    south.budget_limit = 7;
-    south.width = 20;
-    south.step_budget = 100;
-    std::vector<SearchCell> south_cells(200);
-    std::vector<uint32_t> south_touch(1);
-    Trace south_trace;
-    south_trace.pass = 6;
-    path_step_cell_search(
-        south, *game, south_cells, south_touch, nullptr, nullptr, hooks_for(south_trace)
-    );
-    OA_CHECK(south.follow_y == 5);
-
-    Search slide{};
-    slide.phase = 3;
-    slide.budget = 0;
-    slide.budget_limit = 9;
-    slide.best_distance = 5;
-    slide.wall_x = 5;
-    slide.wall_y = 5;
-    slide.wall_dir = 4;
-    slide.wall_back = 0;
-    slide.wall_moved = 0;
-    slide.saved_x = 0;
-    slide.saved_y = 0;
-    slide.follow_x = 5;
-    slide.follow_y = 5;
-    slide.goal_x = 9;
-    slide.goal_y = 5;
-    slide.width = 20;
-    slide.step_budget = 100;
-    std::vector<SearchCell> slide_cells(400);
-    std::vector<uint32_t> slide_touch(2);
-    Trace slide_trace;
-    slide_trace.pass = 4;
-    slide_trace.distance = 5;
-    const int32_t slide_stop = path_step_cell_search(
-        slide, *game, slide_cells, slide_touch, nullptr, nullptr, hooks_for(slide_trace)
-    );
-    OA_CHECK(slide_stop == -2);
-    OA_CHECK(slide.budget == 9);
-    OA_CHECK(slide.phase == 3);
-    OA_CHECK(slide.wall_x == 4);
-    OA_CHECK(slide.wall_y == 5);
-    OA_CHECK(slide_cells[20 * 5 + 4].facing == 2);
-    OA_CHECK(slide_cells[20 * 5 + 4].marks == 8);
-    OA_CHECK(slide.saved_x == 1);
-    OA_CHECK(slide.saved_y == 0);
-    OA_CHECK(slide_cells[1].facing == 2);
-
-    Search goal_slide{};
-    goal_slide.phase = 3;
-    goal_slide.budget = 0;
-    goal_slide.budget_limit = 9;
-    goal_slide.best_distance = 5;
-    goal_slide.wall_x = 5;
-    goal_slide.wall_y = 5;
-    goal_slide.wall_dir = 4;
-    goal_slide.wall_back = 0;
-    goal_slide.wall_moved = 0;
-    goal_slide.saved_x = 0;
-    goal_slide.saved_y = 0;
-    goal_slide.follow_x = 5;
-    goal_slide.follow_y = 5;
-    goal_slide.goal_x = 9;
-    goal_slide.goal_y = 5;
-    goal_slide.width = 20;
-    goal_slide.step_budget = 100;
-    std::vector<SearchCell> goal_slide_cells(400);
-    goal_slide_cells[20 * 5 + 4].marks = 1;
-    std::vector<uint32_t> goal_slide_touch(2);
-    Trace goal_slide_trace;
-    goal_slide_trace.pass = 4;
-    goal_slide_trace.distance = 5;
-    const int32_t goal_slide_stop = path_step_cell_search(
-        goal_slide,
-        *game,
-        goal_slide_cells,
-        goal_slide_touch,
-        nullptr,
-        nullptr,
-        hooks_for(goal_slide_trace)
-    );
-    OA_CHECK(goal_slide_stop == -2);
-    OA_CHECK(goal_slide_cells[20 * 5 + 4].marks == 9);
-
-    Search lined{};
-    lined.phase = 3;
-    lined.budget = 0;
-    lined.budget_limit = 9;
-    lined.best_distance = 5;
-    lined.wall_x = 1;
-    lined.wall_y = 0;
-    lined.wall_dir = 0;
-    lined.saved_x = 9;
-    lined.saved_y = 9;
-    lined.follow_x = 0;
-    lined.follow_y = 0;
-    lined.goal_x = 5;
-    lined.goal_y = 0;
-    lined.width = 20;
-    lined.step_budget = 100;
-    std::vector<SearchCell> lined_cells(200);
-    std::vector<uint32_t> lined_touch(1);
-    Trace lined_trace;
-    lined_trace.pass = 6;
-    const int32_t lined_stop = path_step_cell_search(
-        lined, *game, lined_cells, lined_touch, nullptr, nullptr, hooks_for(lined_trace)
-    );
-    OA_CHECK(lined_stop == -2);
-    OA_CHECK(lined.phase == 2);
-    OA_CHECK(lined.follow_x == 2);
-    OA_CHECK(lined.follow_y == 0);
-    OA_CHECK(lined_trace.passes.size() == 1);
-}
-
-void check_commands() {
-    auto game = std::make_unique<KingdomsGame>();
-    game->sea_level = 9;
-    Trace empty;
-    empty.token_count = 0;
-    map_command_set_sea_level(*game, hooks_for(empty));
-    OA_CHECK(game->sea_level == 0);
-    OA_CHECK(empty.fallback_seen == 0);
-    OA_CHECK(empty.token_index.size() == 1);
-    OA_CHECK(empty.token_index[0] == 1);
-
-    Trace full;
-    full.token_count = 4;
-    full.tokens[1] = 0x12345678;
-    map_command_set_sea_level(*game, hooks_for(full));
-    OA_CHECK(game->sea_level == 0x78);
-
-    Shroud shroud{};
-    paint(&shroud, sizeof shroud);
-    Trace early;
-    early.token_count = 4;
-    map_set_tint_rgb(3, shroud, hooks_for(early));
-    OA_CHECK(shroud.red == 0x5a);
-    OA_CHECK(early.token_index.empty());
-    map_set_tint_rgb(-1, shroud, hooks_for(early));
-    OA_CHECK(shroud.red == 0x5a);
-
-    Trace tint;
-    tint.token_count = 4;
-    tint.tokens[1] = 256;
-    tint.tokens[2] = -1;
-    tint.tokens[3] = 40;
-    map_set_tint_rgb(4, shroud, hooks_for(tint));
-    OA_CHECK(shroud.red == 255);
-    OA_CHECK(shroud.green == 0);
-    OA_CHECK(shroud.blue == 40);
-    OA_CHECK(tint.token_index.size() == 3);
-    OA_CHECK(tint.token_index[0] == 1);
-    OA_CHECK(tint.token_index[1] == 2);
-    OA_CHECK(tint.token_index[2] == 3);
-}
-
-#ifndef _WIN32
 void check_ends() {
-    auto game = std::make_unique<KingdomsGame>();
-    expect_named_end("not implemented: player seat\n", [&] {
-        SeatSearch seat{};
-        Trace trace;
-        std::vector<uint8_t> bytes(1);
-        std::vector<uint16_t> words(1);
-        std::vector<uint32_t> dwords(1);
-        map_init_seat_search_state(
-            seat,
-            *game,
-            11u,
-            bytes,
-            words,
-            words,
-            bytes,
-            bytes,
-            dwords,
-            dwords,
-            dwords,
-            hooks_for(trace)
-        );
-    });
-    expect_named_end("not implemented: patrol distances\n", [&] {
-        SeatSearch seat{};
-        Trace trace;
-        SearchHooks hooks = hooks_for(trace);
-        hooks.seed_patrol = nullptr;
-        std::vector<uint8_t> bytes(1);
-        std::vector<uint16_t> words(1);
-        std::vector<uint32_t> dwords(1);
-        map_init_seat_search_state(
-            seat, *game, 0u, bytes, words, words, bytes, bytes, dwords, dwords, dwords, hooks
-        );
-    });
-    expect_named_end("list full: unit definitions\n", [&] {
-        game->unit_def_count = -1;
-        SeatSearch seat{};
-        Trace trace;
-        std::vector<uint8_t> bytes(1);
-        std::vector<uint16_t> words(1);
-        std::vector<uint32_t> dwords(1);
-        map_init_seat_search_state(
-            seat,
-            *game,
-            0u,
-            bytes,
-            words,
-            words,
-            bytes,
-            bytes,
-            dwords,
-            dwords,
-            dwords,
-            hooks_for(trace)
-        );
-    });
-    game->unit_def_count = 4;
-    expect_named_end("list full: mark list\n", [&] {
-        SeatSearch seat{};
-        Trace trace;
-        std::vector<uint8_t> bytes(1);
-        std::vector<uint16_t> words(4);
-        std::vector<uint32_t> dwords(4);
-        map_init_seat_search_state(
-            seat,
-            *game,
-            0u,
-            bytes,
-            words,
-            words,
-            bytes,
-            bytes,
-            dwords,
-            dwords,
-            dwords,
-            hooks_for(trace)
-        );
-    });
-    expect_named_end("list full: touched cells\n", [&] {
-        game->map_tiles_x = 0;
-        game->map_tiles_y = 5;
-        Search search{};
-        std::vector<SearchCell> cells(1);
-        std::vector<uint32_t> touched(1);
-        path_alloc_search_grid(search, *game, cells, touched);
-    });
-    expect_named_end("not implemented: sight grid\n", [&] {
+    // A point past the sign bit with a row inside the map reads before the
+    // sight words.
+    expect_named_end("not implemented: sight grid\n", [] {
+        auto game = new_game();
         game->map_tiles_x = 8;
         game->map_tiles_y = 8;
         SightWindow window{};
         window.extent_x = 0xffffffffu;
-        window.extent_y = 8;
-        std::vector<uint16_t> sight(4);
-        map_sight_bit_set(window, *game, 0, 0x80000000u, 0, sight);
+        window.extent_y = 0xffffffffu;
+        const uint16_t words[16] = {};
+        static_cast<void>(map_sight_bit_set(window, *game, 0, 0x80000000u, 0, words));
     });
-    expect_named_end("not implemented: held call\n", [&] {
-        Search search{};
-        search.phase = 0;
-        search.budget_limit = 0;
-        Trace trace;
-        SearchHooks hooks = hooks_for(trace);
-        hooks.held_call = nullptr;
-        std::vector<SearchCell> cells(8);
-        std::vector<uint32_t> touched(1);
-        path_step_cell_search(search, *game, cells, touched, nullptr, nullptr, hooks);
+    // Seat 10 is the last player record; a seat byte of 11 has none.
+    expect_named_end("not implemented: player seat\n", [] {
+        auto game = new_game();
+        SeatSearch seat{};
+        SearchHooks hooks{};
+        static_cast<void>(
+            map_init_seat_search_state(seat, *game, 11u, {}, {}, {}, {}, {}, {}, {}, {}, hooks)
+        );
     });
-    expect_named_end("not implemented: unit speed\n", [&] {
-        Search search{};
-        search.phase = 1;
-        search.best_distance = 5;
-        search.budget_limit = 8;
-        search.width = 20;
-        search.cur_x = 2;
-        search.cur_y = 2;
-        KingdomsUnit unit{};
-        KingdomsUnitDef def{};
-        def.speed_byte = 0;
-        Trace trace;
-        trace.pass = 5;
-        std::vector<SearchCell> cells(80);
-        std::vector<uint32_t> touched(1);
-        path_step_cell_search(search, *game, cells, touched, &unit, &def, hooks_for(trace));
-    });
-    expect_named_end("not implemented: search unit\n", [&] {
-        Search search{};
-        search.phase = 2;
+    // A seed that reaches the open list before the shared heap is bound.
+    expect_named_end("not implemented: open list reset\n", [] {
+        auto game = new_game();
+        game->map_tiles_x = 64;
+        game->map_tiles_y = 64;
+        PathSearch search{};
+        search.width = 64;
+        search.height = 64;
+        search.start_x = 32;
+        search.start_y = 32;
+        search.cell_search_phase = 2;
         search.best_distance = 0;
-        search.budget_limit = 100;
-        search.width = 4;
-        Trace trace;
-        std::vector<SearchCell> cells(8);
-        std::vector<uint32_t> touched(1);
+        search.work_budget = 1;
+        std::vector<SearchCell> cells(64 * 64);
+        std::vector<uint32_t> touched(16);
         std::vector<SearchNode> nodes(16);
         std::vector<int32_t> heap(16);
-        path_seed_search_node(
-            search, *game, cells, touched, nodes, heap, nullptr, nullptr, hooks_for(trace)
-        );
-    });
-    expect_named_end("list full: search nodes\n", [&] {
-        Search search{};
-        search.phase = 2;
-        search.best_distance = 0;
-        search.budget_limit = 100;
-        search.width = 4;
         KingdomsUnit unit{};
-        Trace trace;
-        std::vector<SearchCell> cells(8);
-        std::vector<uint32_t> touched(1);
-        std::vector<SearchNode> nodes(15);
-        std::vector<int32_t> heap(16);
-        path_seed_search_node(
-            search, *game, cells, touched, nodes, heap, &unit, nullptr, hooks_for(trace)
-        );
-    });
-    expect_named_end("not implemented: token text\n", [&] {
-        Trace trace;
-        SearchHooks hooks = hooks_for(trace);
-        hooks.token_int = nullptr;
-        map_command_set_sea_level(*game, hooks);
+        uint8_t navigator[8] = {};
+        SearchHooks hooks{};
+        hooks.held = navigator;
+        hooks.mark_mover = [](void*, void*, uint32_t) {};
+        path_seed_search_node(search, *game, cells, touched, nodes, heap, &unit, nullptr, hooks);
     });
 }
 #endif
@@ -1404,13 +8124,13 @@ void check_ends() {
 } // namespace
 
 int main() {
-    check_lists();
     check_sight();
-    check_grid();
-    check_seed();
-    check_plant();
-    check_step();
     check_commands();
+    check_grid();
+    check_seat();
+    check_step();
+    check_seed();
+    check_not_implemented();
 #ifndef _WIN32
     check_ends();
 #endif

@@ -19,7 +19,6 @@ namespace {
 static_assert(sizeof(KingdomsPlayer) == 0x110);
 static_assert(10 * 0x110 == 0xaa0);
 static_assert(OA_KINGDOMS_PLAYER_RECORD_COUNT == 11);
-static_assert(sizeof(SearchNode) == 0x14);
 
 /// East, west and the diagonals, indexed by the step octant.
 constexpr int8_t k_step_x[8] = {0, -1, -1, -1, 0, 1, 1, 1};
@@ -75,8 +74,8 @@ Fn require_hook(Fn fn, const char* name) {
     );
 }
 
-/// How far a seed may spread, from the area and the area mode.
-[[nodiscard]] int32_t area_budget_of(const KingdomsGame& game, int32_t mode) noexcept {
+/// How many nodes a seeded search may expand, from the area and the retry count.
+[[nodiscard]] int32_t expand_limit_of(const KingdomsGame& game, int32_t mode) noexcept {
     const int32_t area = map_area(game);
     if (mode > 2) {
         return static_cast<int32_t>(static_cast<uint32_t>(area) << 1);
@@ -87,14 +86,15 @@ Fn require_hook(Fn fn, const char* name) {
     return divide_by_20(area);
 }
 
-/// step_limit times cost_scale, shifted down by 16 with the sign kept.
-[[nodiscard]] int32_t scaled_cost(int32_t step_limit, int32_t scale) noexcept {
-    const int64_t product = static_cast<int64_t>(step_limit) * static_cast<int64_t>(scale);
+/// The start distance times the distance weight, shifted down by 16 with the sign kept.
+[[nodiscard]] int32_t scaled_cost(int32_t distance, int32_t scale) noexcept {
+    const int64_t product = static_cast<int64_t>(distance) * static_cast<int64_t>(scale);
     return static_cast<int32_t>(product >> 16);
 }
 
 /// Cell index width * y + x, wrapping in 32 bits. Ends when the cell is absent.
-[[nodiscard]] uint32_t cell_index(const Search& search, int32_t x, int32_t y, std::size_t cells) {
+[[nodiscard]] uint32_t
+cell_index(const PathSearch& search, int32_t x, int32_t y, std::size_t cells) {
     const uint32_t index =
         static_cast<uint32_t>(search.width) * static_cast<uint32_t>(y) + static_cast<uint32_t>(x);
     if (index >= cells) {
@@ -113,9 +113,9 @@ void touch_cell(std::span<uint32_t> touched, uint32_t index) {
     touched[word] |= bit;
 }
 
-/// Three facing bits. The touched bit's high half is mixed in and does not
+/// Three direction bits. The touched bit's high half is mixed in and does not
 /// reach them; its low half is replaced by the heading.
-[[nodiscard]] uint8_t facing_bits(uint32_t index, uint16_t heading) noexcept {
+[[nodiscard]] uint8_t direction_bits(uint32_t index, uint16_t heading) noexcept {
     const uint32_t bit = 1u << ((index >> 3) & 31u);
     const uint32_t mixed = (bit & 0xffff0000u) | heading;
     const uint32_t sum = mixed + 0x1000u;
@@ -131,7 +131,7 @@ void step_by(int32_t direction, int32_t& x, int32_t& y) {
 
 /// The wall point lies on the segment from the follow point to the goal.
 [[nodiscard]] bool
-colinear_with_goal(const Search& search, int32_t step_x, int32_t step_y) noexcept {
+colinear_with_goal(const PathSearch& search, int32_t step_x, int32_t step_y) noexcept {
     int32_t goal_x = search.goal_x - search.follow_x;
     int32_t goal_y = search.goal_y - search.follow_y;
     int32_t move_x = step_x - search.follow_x;
@@ -154,7 +154,7 @@ colinear_with_goal(const Search& search, int32_t step_x, int32_t step_y) noexcep
 }
 
 /// Keeps the smaller distance.
-void keep_closer(Search& search, int32_t distance) noexcept {
+void keep_closer(PathSearch& search, int32_t distance) noexcept {
     if (distance < search.best_distance) {
         search.best_distance = distance;
     }
@@ -172,7 +172,7 @@ void keep_closer(Search& search, int32_t distance) noexcept {
 
 /// Asks whether a cell can be entered. Unset ends the program.
 [[nodiscard]] uint32_t
-ask_pass(Search& search, int32_t x, int32_t y, int32_t direction, const SearchHooks& hooks) {
+ask_pass(PathSearch& search, int32_t x, int32_t y, int32_t direction, const SearchHooks& hooks) {
     return require_hook(hooks.cell_passability, "cell passability")(
         hooks.context, search, x, y, direction
     );
@@ -180,7 +180,7 @@ ask_pass(Search& search, int32_t x, int32_t y, int32_t direction, const SearchHo
 
 /// Marks a cell and, for a step of 5, records whether it is near the start.
 void note_reached(
-    Search& search,
+    PathSearch& search,
     SearchCell& cell,
     int32_t x,
     int32_t y,
@@ -189,11 +189,11 @@ void note_reached(
     const KingdomsUnit* unit,
     const KingdomsUnitDef* def
 ) {
-    cell.marks = static_cast<uint8_t>(cell.marks | accept_bit);
+    cell.mark = static_cast<uint8_t>(cell.mark | accept_bit);
     if (pass != 5) {
         return;
     }
-    if (search.near_mark == 0) {
+    if (search.class5_near_start == 0) {
         if (unit == nullptr) {
             end_not_implemented("search unit");
         }
@@ -207,37 +207,37 @@ void note_reached(
         const int32_t dx = absolute(x - static_cast<int32_t>(search.start_x));
         const int32_t dy = absolute(y - static_cast<int32_t>(search.start_y));
         if (dx < radius && dy < radius) {
-            search.near_mark = 1;
-            cell.marks = static_cast<uint8_t>(cell.marks | 0x40);
+            search.class5_near_start = 1;
+            cell.mark = static_cast<uint8_t>(cell.mark | 0x40);
             return;
         }
     }
-    if (search.far_mark == 0) {
-        search.far_mark = 1;
+    if (search.class5_beyond_start == 0) {
+        search.class5_beyond_start = 1;
     }
-    cell.marks = static_cast<uint8_t>(cell.marks | 0x40);
+    cell.mark = static_cast<uint8_t>(cell.mark | 0x40);
 }
 
 /// Phase 2 and 3 store the old mark with bit 3, or with 0x48 when the step is 5.
 void note_wall(SearchCell& cell, uint32_t pass) noexcept {
-    const uint8_t old = cell.marks;
-    cell.marks = static_cast<uint8_t>(old | 8);
+    const uint8_t old = cell.mark;
+    cell.mark = static_cast<uint8_t>(old | 8);
     if (pass == 5) {
-        cell.marks = static_cast<uint8_t>(old | 0x48);
+        cell.mark = static_cast<uint8_t>(old | 0x48);
     }
 }
 
 /// Copies the current cell into the result shorts.
-void store_current(Search& search) noexcept {
-    search.result_x = static_cast<int16_t>(search.cur_x);
-    search.result_y = static_cast<int16_t>(search.cur_y);
+void store_current(PathSearch& search) noexcept {
+    search.found_x = static_cast<int16_t>(search.cur_x);
+    search.found_y = static_cast<int16_t>(search.cur_y);
 }
 
 /// Saves the current cell as the wall-follow start and switches to phase 2.
-void begin_follow(Search& search) noexcept {
+void begin_follow(PathSearch& search) noexcept {
     search.follow_x = search.cur_x;
     search.follow_y = search.cur_y;
-    search.phase = 2;
+    search.cell_search_phase = 2;
 }
 
 /// Mark byte, then the three counts. The pad bytes stay as they were.
@@ -327,96 +327,22 @@ void resize_words(ListHead& head, std::span<uint16_t> store, uint32_t need, cons
     }
 }
 
-/// Sifts heap[0] down toward the cheaper child. Returns the node that was there.
-[[nodiscard]] int32_t sift_down(
-    Search& search,
-    std::span<SearchNode> nodes,
-    std::span<int32_t> heap,
-    int32_t packed,
-    int32_t cost
-) {
-    if (heap.empty()) {
-        end_list_full("search nodes");
-    }
-    const int32_t saved = heap[0];
-    if (saved < 0 || static_cast<std::size_t>(saved) >= nodes.size()) {
-        end_list_full("search nodes");
-    }
-    SearchNode& seeded = nodes[static_cast<std::size_t>(saved)];
-    seeded.packed = packed;
-    seeded.zero = 0;
-    seeded.cost = cost;
-    seeded.tail = static_cast<int32_t>(static_cast<uint32_t>(100) << 16);
-    int32_t parent = 0;
-    for (;;) {
-        const int32_t right = parent * 2 + 2;
-        const int32_t left = parent * 2 + 1;
-        int32_t next = parent;
-        if (right < search.heap_count) {
-            const int32_t right_index = heap[static_cast<std::size_t>(right)];
-            const int32_t left_index = heap[static_cast<std::size_t>(left)];
-            const int32_t right_cost = nodes[static_cast<std::size_t>(right_index)].cost;
-            const int32_t left_cost = nodes[static_cast<std::size_t>(left_index)].cost;
-            const int32_t child = right_cost < left_cost ? right : left;
-            const int32_t child_cost = right_cost < left_cost ? right_cost : left_cost;
-            if (child_cost < seeded.cost) {
-                next = child;
-            }
-        } else if (left < search.heap_count) {
-            const int32_t left_index = heap[static_cast<std::size_t>(left)];
-            if (nodes[static_cast<std::size_t>(left_index)].cost < seeded.cost) {
-                next = left;
-            }
-        }
-        if (next == parent) {
-            break;
-        }
-        const int32_t child_index = heap[static_cast<std::size_t>(next)];
-        heap[static_cast<std::size_t>(parent)] = child_index;
-        nodes[static_cast<std::size_t>(child_index)].link = parent;
-        parent = next;
-    }
-    heap[static_cast<std::size_t>(parent)] = saved;
-    seeded.link = parent;
-    search.open_flag = 0;
-    return saved;
-}
-
 /// Writes one seat's unit list. An index past the ten slots ends the program.
-void copy_player_seat(Search& search, const KingdomsGame& game, int32_t index) {
+void copy_player_seat(PathSearch& search, const KingdomsGame& game, int32_t index) {
     const int32_t slots =
-        static_cast<int32_t>(sizeof search.seat_units / sizeof search.seat_units[0]);
+        static_cast<int32_t>(sizeof search.unit_cursor / sizeof search.unit_cursor[0]);
     if (index >= slots) {
         end_not_implemented("player seats");
     }
-    search.seat_hold[index] = 0;
-    search.seat_units[index] = game.players[index].units_begin;
-    search.seat_clear[index] = 0;
+    search.seat_share[index] = 0;
+    search.unit_cursor[index] = game.players[index].units_begin;
+    search.seat_stamp[index] = 0;
 }
 
-/// Grows the node store when the open list has filled it. The first grow is 16.
-void grow_nodes(Search& search, std::span<SearchNode> nodes, std::span<int32_t> heap) {
-    if (search.heap_count != search.node_capacity) {
-        return;
-    }
-    int32_t grown = -1;
-    if (search.node_capacity > -1) {
-        const int32_t half = search.node_capacity >> 1;
-        grown = half + search.node_capacity + 0x10;
-    }
-    if (grown < 1 || static_cast<std::size_t>(grown) > nodes.size() ||
-        static_cast<std::size_t>(grown) > heap.size()) {
-        end_list_full("search nodes");
-    }
-    search.node_capacity = grown;
-    search.node_base = 1;
-    search.heap_base = 1;
-}
-
-/// Writes one seeded node and sifts it. The open flag is stored as 0, so the
-/// sift-down body does not run.
+/// Empties the open list, touches and marks the start cell, and pushes the
+/// start node. The open list's reset and push are the shared heap's hooks.
 void plant_node(
-    Search& search,
+    PathSearch& search,
     const KingdomsGame& game,
     std::span<SearchCell> cells,
     std::span<uint32_t> touched,
@@ -425,14 +351,9 @@ void plant_node(
     const KingdomsUnit* unit,
     const SearchHooks& hooks
 ) {
-    search.heap_count = 0;
-    search.bump = 0;
-    search.open_flag = 0;
-    const int32_t cost = scaled_cost(search.step_limit, search.cost_scale);
-    const uint16_t start_x = static_cast<uint16_t>(search.start_x);
-    const uint16_t start_y = static_cast<uint16_t>(search.start_y);
-    search.free_head = -1;
-    search.area_budget = area_budget_of(game, search.area_mode);
+    require_hook(hooks.heap_reset, "open list reset")(hooks.context, search);
+    const int32_t key = scaled_cost(search.start_distance, search.distance_weight);
+    search.expand_limit = expand_limit_of(game, search.retry);
     const uint32_t index = cell_index(
         search,
         static_cast<int32_t>(search.start_x),
@@ -441,40 +362,22 @@ void plant_node(
     );
     touch_cell(touched, index);
     SearchCell& cell = cells[index];
-    cell.marks = static_cast<uint8_t>(cell.marks | 1);
+    cell.mark = static_cast<uint8_t>(cell.mark | 1);
     if (unit == nullptr) {
         end_not_implemented("search unit");
     }
-    cell.facing = facing_bits(index, unit->heading);
-    const int32_t packed = static_cast<int32_t>(start_x) | (static_cast<int32_t>(start_y) << 16);
-    int32_t node_index = 0;
-    if (search.open_flag != 0) {
-        node_index = sift_down(search, nodes, heap, packed, cost);
-    } else {
-        grow_nodes(search, nodes, heap);
-        const int32_t slot = search.heap_count;
-        search.heap_count = slot + 1;
-        if (slot < 0 || static_cast<std::size_t>(slot) >= heap.size()) {
-            end_list_full("search nodes");
-        }
-        node_index = require_hook(hooks.alloc_node_index, "node index")(
-            hooks.context, search, nodes.data(), static_cast<int32_t>(nodes.size())
-        );
-        if (node_index < 0 || static_cast<std::size_t>(node_index) >= nodes.size()) {
-            end_list_full("search nodes");
-        }
-        SearchNode& node = nodes[static_cast<std::size_t>(node_index)];
-        node.packed = packed;
-        node.zero = 0;
-        node.cost = cost;
-        node.tail = static_cast<int32_t>(static_cast<uint32_t>(100) << 16);
-        node.link = slot;
-        heap[static_cast<std::size_t>(slot)] = node_index;
-        PathHeapNode* ranked = reinterpret_cast<PathHeapNode*>(&node);
-        path_sift_heap_up(&ranked, slot);
-    }
-    cell.node = static_cast<int16_t>(node_index);
-    search.phase_mark = 4;
+    cell.direction = direction_bits(index, unit->heading);
+    SearchNode node{};
+    node.x = search.start_x;
+    node.y = search.start_y;
+    node.cost_so_far = 0;
+    node.key = key;
+    node.depth = 100;
+    const int32_t node_index = require_hook(hooks.heap_insert, "open list insert")(
+        hooks.context, search, nodes, heap, node
+    );
+    cell.node_index = static_cast<int16_t>(node_index);
+    search.neighbor_span = 4;
     search.expand_count = 0;
     search.seed_count += 1;
 }
@@ -508,7 +411,7 @@ void fill_touched(std::span<uint32_t> touched, int32_t aligned, int32_t byte_cou
 
 /// Phase 0. Returns true when the search should stop, and sets `stopped`.
 bool phase_start(
-    Search& search,
+    PathSearch& search,
     const KingdomsGame& game,
     std::span<SearchCell> cells,
     std::span<uint32_t> touched,
@@ -520,8 +423,8 @@ bool phase_start(
     );
     search.best_distance = distance;
     if (distance == 0) {
-        search.result_x = search.start_x;
-        search.result_y = search.start_y;
+        search.found_x = search.start_x;
+        search.found_y = search.start_y;
         stopped = -1;
         return true;
     }
@@ -534,15 +437,15 @@ bool phase_start(
     }
     search.cur_x = static_cast<int32_t>(search.start_x);
     search.cur_y = static_cast<int32_t>(search.start_y);
-    search.straight = 0;
-    search.other = 0;
-    search.sevens = 0;
-    search.steps = 0;
-    search.phase = 1;
-    search.step_budget = (game.map_tiles_y + game.map_tiles_x) * 0x14;
+    search.class4_steps = 0;
+    search.other_steps = 0;
+    search.class7_steps = 0;
+    search.probe_count = 0;
+    search.cell_search_phase = 1;
+    search.probe_budget = (game.map_tiles_y + game.map_tiles_x) * 0x14;
     const uint32_t index = cell_index(search, search.cur_x, search.cur_y, cells.size());
     touch_cell(touched, index);
-    cells[index].marks = static_cast<uint8_t>(cells[index].marks | 0x20);
+    cells[index].mark = static_cast<uint8_t>(cells[index].mark | 0x20);
     bool blocked = false;
     for (int32_t dx = -3; dx < 4 && !blocked; dx += 1) {
         for (int32_t dy = -3; dy < 4; dy += 1) {
@@ -560,7 +463,7 @@ bool phase_start(
 
 /// One phase-1 step. Returns true when the search stops, and sets `stopped`.
 bool phase_walk(
-    Search& search,
+    PathSearch& search,
     std::span<SearchCell> cells,
     std::span<uint32_t> touched,
     const KingdomsUnit* unit,
@@ -568,7 +471,7 @@ bool phase_walk(
     const SearchHooks& hooks,
     int32_t& stopped
 ) {
-    search.budget += 8;
+    search.work_spent += 8;
     if (search.best_distance == 0) {
         store_current(search);
         stopped = -1;
@@ -581,33 +484,33 @@ bool phase_walk(
     int32_t next_y = search.cur_y;
     step_by(direction, next_x, next_y);
     const uint32_t pass = ask_pass(search, next_x, next_y, direction, hooks);
-    search.steps += 1;
+    search.probe_count += 1;
     if (pass < 4) {
         begin_follow(search);
         return false;
     }
     if (pass == 4) {
-        if (search.straight > 2) {
+        if (search.class4_steps > 2) {
             begin_follow(search);
             return false;
         }
-        search.straight += 1;
+        search.class4_steps += 1;
     } else if (pass == 7) {
-        if (search.sevens < 3) {
-            search.sevens += 1;
-        } else if (search.other > 2) {
+        if (search.class7_steps < 3) {
+            search.class7_steps += 1;
+        } else if (search.other_steps > 2) {
             begin_follow(search);
             return false;
         }
     } else {
-        search.other += 1;
+        search.other_steps += 1;
     }
     search.cur_x = next_x;
     search.cur_y = next_y;
     const uint32_t index = cell_index(search, next_x, next_y, cells.size());
     touch_cell(touched, index);
     note_reached(search, cells[index], next_x, next_y, pass, 0x10, unit, def);
-    if ((cells[index].marks & 4) != 0) {
+    if ((cells[index].mark & 4) != 0) {
         store_current(search);
         stopped = -1;
         return true;
@@ -618,14 +521,14 @@ bool phase_walk(
 
 /// One phase-2 step. `leave` is set when the phase changes. A stop sets `stopped`.
 bool phase_follow(
-    Search& search,
+    PathSearch& search,
     std::span<SearchCell> cells,
     std::span<uint32_t> touched,
     const SearchHooks& hooks,
     bool& leave,
     int32_t& stopped
 ) {
-    search.budget += 7;
+    search.work_spent += 7;
     if (search.best_distance == 0) {
         stopped = 0;
         return true;
@@ -642,7 +545,7 @@ bool phase_follow(
     int32_t next_y = search.follow_y;
     step_by(direction, next_x, next_y);
     const uint32_t pass = ask_pass(search, next_x, next_y, direction, hooks);
-    search.steps += 1;
+    search.probe_count += 1;
     if (pass < 4) {
         search.wall_x = search.follow_x;
         search.wall_y = search.follow_y;
@@ -652,7 +555,7 @@ bool phase_follow(
         search.wall_dir = turned;
         search.wall_back = turned;
         search.wall_moved = 0;
-        search.phase = 3;
+        search.cell_search_phase = 3;
         leave = true;
         return false;
     }
@@ -660,9 +563,9 @@ bool phase_follow(
     search.follow_y = next_y;
     const uint32_t index = cell_index(search, next_x, next_y, cells.size());
     touch_cell(touched, index);
-    cells[index].facing = static_cast<uint8_t>(direction);
+    cells[index].direction = static_cast<uint8_t>(direction);
     note_wall(cells[index], pass);
-    if ((cells[index].marks & 4) != 0) {
+    if ((cells[index].mark & 4) != 0) {
         stopped = 0;
         return true;
     }
@@ -673,7 +576,7 @@ bool phase_follow(
 /// Probes one wall direction. `along` above 0 steps forward; otherwise the
 /// probe backs up and the passability direction is four octants around.
 uint32_t probe_wall(
-    Search& search,
+    PathSearch& search,
     int32_t direction,
     int32_t origin_x,
     int32_t origin_y,
@@ -697,13 +600,13 @@ uint32_t probe_wall(
         asked = static_cast<int32_t>((static_cast<uint32_t>(direction) - 4u) & 7u);
     }
     const uint32_t pass = ask_pass(search, x, y, asked, hooks);
-    search.steps += 1;
+    search.probe_count += 1;
     return pass;
 }
 
 /// Marks a wall cell. Returns true when bit 2 is set and the search should stop.
 bool accept_wall(
-    Search& search,
+    PathSearch& search,
     std::span<SearchCell> cells,
     std::span<uint32_t> touched,
     int32_t x,
@@ -713,21 +616,21 @@ bool accept_wall(
 ) {
     const uint32_t index = cell_index(search, x, y, cells.size());
     touch_cell(touched, index);
-    cells[index].facing = static_cast<uint8_t>(facing);
+    cells[index].direction = static_cast<uint8_t>(facing);
     note_wall(cells[index], pass);
-    return (cells[index].marks & 4) != 0;
+    return (cells[index].mark & 4) != 0;
 }
 
 /// One phase-3 lap. `leave` is set when the search returns to phase 2.
 bool phase_slide(
-    Search& search,
+    PathSearch& search,
     std::span<SearchCell> cells,
     std::span<uint32_t> touched,
     const SearchHooks& hooks,
     bool& leave,
     int32_t& stopped
 ) {
-    search.budget += 9;
+    search.work_spent += 9;
     const int32_t saved_dir = search.wall_dir;
     search.wall_dir = static_cast<int32_t>((static_cast<uint32_t>(saved_dir) - 2u) & 7u);
     int32_t next_x = 0;
@@ -744,7 +647,7 @@ bool phase_slide(
             search, search.wall_dir, search.wall_x, search.wall_y, 1, next_x, next_y, hooks
         );
     }
-    if (next_x == search.saved_x && next_y == search.saved_y &&
+    if (search.wall_x == search.saved_x && search.wall_y == search.saved_y &&
         search.wall_dir == search.wall_back && search.wall_moved != 0) {
         stopped = search.best_distance;
         return true;
@@ -759,7 +662,7 @@ bool phase_slide(
     if (colinear_with_goal(search, search.wall_x, search.wall_y)) {
         search.follow_x = search.wall_x;
         search.follow_y = search.wall_y;
-        search.phase = 2;
+        search.cell_search_phase = 2;
         leave = true;
         return false;
     }
@@ -795,7 +698,7 @@ bool phase_slide(
     if (colinear_with_goal(search, search.saved_x, search.saved_y)) {
         search.follow_x = search.saved_x;
         search.follow_y = search.saved_y;
-        search.phase = 2;
+        search.cell_search_phase = 2;
         leave = true;
         return false;
     }
@@ -893,9 +796,6 @@ int32_t map_sight_bit_set(
     }
     const int32_t shifted_x = static_cast<int32_t>(x) >> 1;
     const int32_t shifted_y = static_cast<int32_t>(y) >> 1;
-    if (shifted_x < 0 || shifted_y < 0) {
-        end_not_implemented("sight grid");
-    }
     const int32_t cell_x = (static_cast<int32_t>(window.origin_x) >> 2) + shifted_x;
     const int32_t cell_y = (static_cast<int32_t>(window.origin_y) >> 2) + shifted_y;
     const int32_t half_w = game.map_tiles_x >> 1;
@@ -915,7 +815,7 @@ int32_t map_sight_bit_set(
 }
 
 int32_t path_step_cell_search(
-    Search& search,
+    PathSearch& search,
     const KingdomsGame& game,
     std::span<SearchCell> cells,
     std::span<uint32_t> touched,
@@ -924,29 +824,29 @@ int32_t path_step_cell_search(
     const SearchHooks& hooks
 ) {
     int32_t stopped = 0;
-    if (search.phase == 0) {
+    if (search.cell_search_phase == 0) {
         if (phase_start(search, game, cells, touched, hooks, stopped)) {
             return stopped;
         }
     }
-    if (search.phase == 1 && search.budget < search.budget_limit) {
+    if (search.cell_search_phase == 1 && search.work_spent < search.work_budget) {
         bool done = false;
         do {
             done = phase_walk(search, cells, touched, unit, def, hooks, stopped);
             if (done) {
                 return stopped;
             }
-            if (search.phase != 1) {
+            if (search.cell_search_phase != 1) {
                 break;
             }
-        } while (search.budget < search.budget_limit);
+        } while (search.work_spent < search.work_budget);
     }
-    if (search.budget < search.budget_limit) {
+    if (search.work_spent < search.work_budget) {
         do {
-            if (search.step_budget < search.steps) {
+            if (search.probe_budget < search.probe_count) {
                 return search.best_distance;
             }
-            if (search.phase == 2 && search.budget < search.budget_limit) {
+            if (search.cell_search_phase == 2 && search.work_spent < search.work_budget) {
                 bool leave = false;
                 do {
                     if (phase_follow(search, cells, touched, hooks, leave, stopped)) {
@@ -955,9 +855,9 @@ int32_t path_step_cell_search(
                     if (leave) {
                         break;
                     }
-                } while (search.budget < search.budget_limit);
+                } while (search.work_spent < search.work_budget);
             }
-            if (search.phase == 3 && search.budget < search.budget_limit) {
+            if (search.cell_search_phase == 3 && search.work_spent < search.work_budget) {
                 bool leave = false;
                 do {
                     if (phase_slide(search, cells, touched, hooks, leave, stopped)) {
@@ -966,15 +866,15 @@ int32_t path_step_cell_search(
                     if (leave) {
                         break;
                     }
-                } while (search.budget < search.budget_limit);
+                } while (search.work_spent < search.work_budget);
             }
-        } while (search.budget < search.budget_limit);
+        } while (search.work_spent < search.work_budget);
     }
     return -2;
 }
 
 void path_seed_search_node(
-    Search& search,
+    PathSearch& search,
     const KingdomsGame& game,
     std::span<SearchCell> cells,
     std::span<uint32_t> touched,
@@ -985,23 +885,23 @@ void path_seed_search_node(
     const SearchHooks& hooks
 ) {
     const int32_t step = path_step_cell_search(search, game, cells, touched, unit, def, hooks);
-    search.step_result = step;
+    search.cell_search_result = step;
     if (step == -2) {
-        search.finished = 1;
+        search.stage = 1;
         return;
     }
     if (step == -1) {
-        search.budget += 0x1e;
-        require_hook(hooks.mark_mover, "mover mark")(hooks.context, search, 0x1000u);
+        search.work_spent += 0x1e;
+        require_hook(hooks.mark_mover, "mover mark")(hooks.context, hooks.held, 0x1000u);
         require_hook(hooks.walk_path, "path walk")(hooks.context, search, 1u);
         require_hook(hooks.clear_path, "path clear")(hooks.context, search);
         return;
     }
     if (step == 0) {
-        require_hook(hooks.mark_mover, "mover mark")(hooks.context, search, 0x1000u);
+        require_hook(hooks.mark_mover, "mover mark")(hooks.context, hooks.held, 0x1000u);
     } else {
-        require_hook(hooks.mark_mover, "mover mark")(hooks.context, search, 0x2000u);
-        if (!(step < search.step_limit)) {
+        require_hook(hooks.mark_mover, "mover mark")(hooks.context, hooks.held, 0x2000u);
+        if (!(step < search.start_distance)) {
             require_hook(hooks.close_waypoints, "path waypoints")(hooks.context, search, 0, 0);
             require_hook(hooks.clear_path, "path clear")(hooks.context, search);
             return;
@@ -1010,23 +910,23 @@ void path_seed_search_node(
     plant_node(search, game, cells, touched, nodes, heap, unit, hooks);
 }
 
-Search& path_alloc_search_grid(
-    Search& search,
+PathSearch& path_alloc_search_grid(
+    PathSearch& search,
     const KingdomsGame& game,
     std::span<SearchCell> cells,
     std::span<uint32_t> touched
 ) {
-    search.node_base = 0;
-    search.heap_base = 0;
+    search.node_slot = 0;
+    search.heap_slot = 0;
     search.node_capacity = 0;
     search.heap_count = 0;
     search.free_head = -1;
-    search.bump = 0;
-    search.open_flag = 0;
+    search.node_high_water = 0;
+    search.root_pending = 0;
     search.width = 0;
     search.height = 0;
     search.cell_count = 0;
-    search.cells_base = 0;
+    search.cells_slot = 0;
     search.width = game.map_tiles_x;
     search.height = game.map_tiles_y;
     const uint32_t product =
@@ -1038,45 +938,45 @@ Search& path_alloc_search_grid(
     }
     const int32_t aligned = static_cast<int32_t>(aligned_u);
     search.cell_count = aligned;
-    search.cells_base = aligned == 0 ? 0 : 1;
+    search.cells_slot = aligned == 0 ? 0 : 1;
     int32_t grouped = aligned + 0xff;
     grouped >>= 8;
     const int32_t byte_count = grouped * 4;
     if (byte_count <= 0 || static_cast<std::size_t>(byte_count / 4) > touched.size()) {
         end_list_full("touched cells");
     }
-    search.touched_base = 1;
+    search.touched_slot = 1;
     fill_touched(touched, aligned, byte_count);
     MarkedCells marked;
     marked.cells = reinterpret_cast<PathCell*>(cells.data());
     marked.count = search.cell_count;
     marked.marks = touched.data();
     path_clear_marked_cells(marked);
-    search.unit_base = 0;
-    search.budget = 0;
-    search.seat = 0;
+    search.unit_slot = 0;
+    search.work_spent = 0;
+    search.seat_cursor = 0;
     for (int32_t index = 0; index < 10; index += 1) {
         copy_player_seat(search, game, index);
     }
     search.before_band_a = 0;
     const int32_t wide = 0x10;
     const int32_t diag = 0x17;
-    search.pace_w0 = wide;
-    search.pace_w1 = wide;
-    search.pace_w2 = wide;
-    search.pace_w3 = wide;
-    search.zero_70 = 0;
-    search.pace_d0 = diag;
-    search.pace_d1 = diag;
-    search.pace_d2 = diag;
-    search.pace_d3 = diag;
-    search.zero_74 = 0;
-    search.zero_78 = 0;
-    search.zero_7c = 0;
-    search.zero_80 = 0;
-    search.zero_84 = 0;
-    search.zero_88 = 0;
-    search.zero_8c = 0;
+    search.move_cost[0] = wide;
+    search.move_cost[2] = wide;
+    search.move_cost[4] = wide;
+    search.move_cost[6] = wide;
+    search.turn_cost[0] = 0;
+    search.move_cost[1] = diag;
+    search.move_cost[3] = diag;
+    search.move_cost[5] = diag;
+    search.move_cost[7] = diag;
+    search.turn_cost[1] = 0;
+    search.turn_cost[2] = 0;
+    search.turn_cost[3] = 0;
+    search.turn_cost[4] = 0;
+    search.turn_cost[5] = 0;
+    search.turn_cost[6] = 0;
+    search.turn_cost[7] = 0;
     search.expand_count = 0;
     search.expand_total = 0;
     search.seed_count = 0;
@@ -1084,7 +984,7 @@ Search& path_alloc_search_grid(
     search.worked_count = 0;
     search.empty_count = 0;
     search.release_count = 0;
-    search.area_mode = 0;
+    search.retry = 0;
     search.retry_total = 0;
     search.before_band_b = 0;
     for (int32_t index = 0; index < 8; index += 1) {
@@ -1095,7 +995,7 @@ Search& path_alloc_search_grid(
     const int32_t cap = 12000;
     search.end_a = 0;
     search.limit_a = cap;
-    search.limit_b = cap;
+    search.share_numerator = cap;
     search.end_b = 0;
     return search;
 }
@@ -1118,7 +1018,8 @@ void map_set_tint_rgb(int32_t token_count, visibility::Shroud& shroud, const Sea
 }
 
 std::span<const std::string_view> search_not_implemented() noexcept {
-    return {};
+    static constexpr std::string_view names[] = {"open list reset", "open list insert"};
+    return names;
 }
 
 } // namespace oa::kingdoms::sim::map
