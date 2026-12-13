@@ -6,6 +6,8 @@
 
 #include "oa/kingdoms/media/video.hpp"
 
+#include "oa/present/display_tables.hpp"
+
 #include <cstdint>
 #include <new>
 #include <string>
@@ -70,16 +72,18 @@ void video_shutdown_display(
     need(hooks.release_display, "release_display")(hooks.context);
     need(hooks.release_search, "release_search")(hooks.context, display);
     // Shade before alpha: the flag bits are not walked from low to high.
-    if ((display.colour_flags & colour_table_shade) != 0u)
-        release_block(display.shade);
-    if ((display.colour_flags & colour_table_alpha) != 0u)
-        release_block(display.alpha);
-    if ((display.colour_flags & colour_table_light) != 0u)
-        release_block(display.light);
-    if ((display.colour_flags & colour_table_gray) != 0u)
-        release_block(display.gray);
-    if ((display.colour_flags & colour_table_blue) != 0u)
-        release_block(display.blue);
+    // A released slot is left as it was.
+    const oa::present::display_tables::OwnedTable<DisplayTables> tables[] = {
+        {&DisplayTables::shade, colour_table_shade},
+        {&DisplayTables::alpha, colour_table_alpha},
+        {&DisplayTables::light, colour_table_light},
+        {&DisplayTables::gray, colour_table_gray},
+        {&DisplayTables::blue, colour_table_blue},
+    };
+    constexpr bool clear_released_slot = false;
+    oa::present::display_tables::release_owned_tables(
+        display, display.colour_flags, tables, clear_released_slot, release_block
+    );
     need(hooks.restore_mouse_trails, "restore_mouse_trails")(
         hooks.context, set_mouse_trails, trail_count, nullptr, write_trail_profile
     );

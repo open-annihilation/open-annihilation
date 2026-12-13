@@ -4,6 +4,7 @@
 #include "oa/present/display.hpp"
 
 #include "oa/present/blit.hpp"
+#include "oa/present/display_tables.hpp"
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/surface.hpp"
 
@@ -48,6 +49,11 @@ void fill_bytes(uint8_t* pixels, int32_t pitch, int32_t height, uint8_t color) n
         return;
     }
     std::fill_n(pixels, static_cast<std::size_t>(pitch) * static_cast<std::size_t>(height), color);
+}
+
+// The shade, alpha, light, gray and blue tables are allocated with new[].
+void release_lookup_table(uint8_t* table) noexcept {
+    delete[] table;
 }
 
 } // namespace
@@ -404,21 +410,18 @@ int32_t set_display_size(DisplayContext& display, int32_t width, int32_t height)
 }
 
 void shutdown_display(DisplayContext& display) noexcept {
-    if ((display.flags & display_flag_shade_table) != 0) {
-        free_shade_table(display);
-    }
-    if ((display.flags & display_flag_alpha_table) != 0) {
-        free_alpha_table(display);
-    }
-    if ((display.flags & display_flag_light_table) != 0) {
-        free_light_table(display);
-    }
-    if ((display.flags & display_flag_gray_table) != 0) {
-        free_gray_table(display);
-    }
-    if ((display.flags & display_flag_blue_table) != 0) {
-        free_blue_table(display);
-    }
+    // Shade, then alpha, then light, gray and blue. A released slot is cleared.
+    const display_tables::OwnedTable<DisplayContext> tables[] = {
+        {&DisplayContext::shade_table, display_flag_shade_table},
+        {&DisplayContext::alpha_table, display_flag_alpha_table},
+        {&DisplayContext::light_table, display_flag_light_table},
+        {&DisplayContext::gray_table, display_flag_gray_table},
+        {&DisplayContext::blue_table, display_flag_blue_table},
+    };
+    constexpr bool clear_released_slot = true;
+    display_tables::release_owned_tables(
+        display, display.flags, tables, clear_released_slot, release_lookup_table
+    );
     display.back_buffer = Surface{};
     display.back_pixels.clear();
     display.device_ready = 0;

@@ -139,6 +139,7 @@ src/platform/win95-runtime shared
 src/platform/xp-runtime shared
 src/present totala
 src/present/colour-vision shared
+src/present/display-tables shared
 src/present/gpu-world shared
 src/present/materials shared
 src/present/minimap-movie shared
