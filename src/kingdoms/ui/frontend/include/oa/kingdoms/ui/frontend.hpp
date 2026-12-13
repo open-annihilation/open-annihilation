@@ -4,6 +4,7 @@
 // Kingdoms menus outside a battle. Each group lives in its own header.
 #pragma once
 
+#include "oa/kingdoms/ui/frontend/lobby.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 #include "oa/kingdoms/ui/frontend/options.hpp"
 #include "oa/kingdoms/ui/frontend/profiles.hpp"
