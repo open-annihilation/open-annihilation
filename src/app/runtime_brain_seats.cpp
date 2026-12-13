@@ -452,6 +452,7 @@ void Runtime::take_pending_brain_seats() {
         return;
     std::vector<BrainSeat> pending = std::move(*pending_brain_seats_);
     pending_brain_seats_.reset();
+    const auto host = oa::sim::ai::match_computer_host(*match_);
     const std::filesystem::path brains_folder = user_folder() / std::string(brains_folder_name);
     std::vector<BrainSeat> seated;
     for (BrainSeat& seat : pending) {
@@ -471,7 +472,8 @@ void Runtime::take_pending_brain_seats() {
                 oa::sim::ai::computer_players_set_difficulty(
                     oa::sim::ai::match_computer_players(*match_),
                     seat.player,
-                    income_of(seat.difficulty)
+                    income_of(seat.difficulty),
+                    &host
                 );
                 continue;
             }
@@ -487,7 +489,8 @@ void Runtime::take_pending_brain_seats() {
                 oa::sim::ai::computer_players_set_difficulty(
                     oa::sim::ai::match_computer_players(*match_),
                     seat.player,
-                    income_of(seat.difficulty)
+                    income_of(seat.difficulty),
+                    &host
                 );
                 continue;
             }
@@ -513,7 +516,8 @@ void Runtime::take_pending_brain_seats() {
                 oa::sim::ai::computer_players_set_difficulty(
                     oa::sim::ai::match_computer_players(*match_),
                     seat.player,
-                    income_of(seat.difficulty)
+                    income_of(seat.difficulty),
+                    &host
                 );
                 continue;
             }
@@ -531,7 +535,8 @@ void Runtime::take_pending_brain_seats() {
             oa::sim::ai::computer_players_set_difficulty(
                 oa::sim::ai::match_computer_players(*match_),
                 seat.player,
-                income_of(seat.difficulty)
+                income_of(seat.difficulty),
+                &host
             );
         }
     }

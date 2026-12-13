@@ -401,8 +401,12 @@ std::string Runtime::build_brain_lab(const BrainLabSetup& setup, bool replay) {
         const BrainLabSeat& seat = setup.seats[player];
         if (!brain_lab_seat_builtin(seat.brain))
             continue;
+        const auto host = oa::sim::ai::match_computer_host(*match_);
         oa::sim::ai::computer_players_set_difficulty(
-            oa::sim::ai::match_computer_players(*match_), player, builtin_difficulty(seat.level)
+            oa::sim::ai::match_computer_players(*match_),
+            player,
+            builtin_difficulty(seat.level),
+            &host
         );
     }
 

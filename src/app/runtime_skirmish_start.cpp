@@ -19,6 +19,7 @@
 #include "oa/data/defs/unit_records.hpp"
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/data/mission_types.hpp"
+#include "oa/sim/ai.hpp"
 #include "oa/sim/session.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/decoded.hpp"
@@ -1545,6 +1546,10 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
              ++player)
             if (skirmish_settings_.slots[player].controller != 0)
                 start_positions[player] = starts[next_start++];
+        // The skirmish's start: seats and profile are settled, so every
+        // occupied seat's build grids take their draws before the first
+        // commander's or map unit's.
+        oa::sim::ai::prepare_match_computer_players(*match_);
         for (std::size_t player = 0; player < skirmish_settings_.slots.size(); ++player) {
             const auto& slot = skirmish_settings_.slots[player];
             if (slot.controller == 0)

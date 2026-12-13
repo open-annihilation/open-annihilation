@@ -892,6 +892,27 @@ const RuntimeTypeFields& Match::unresolved_fields() noexcept {
     return fields;
 }
 
+void Match::keep_setup_record(uint8_t player, const SetUpRecord& record) {
+    if (player >= OA_PLAYER_COUNT)
+        return;
+    setup_records_[player] = record;
+    setup_held_[player] = true;
+    setup_given_[player] = false;
+    hand_kept_setup(player);
+}
+
+void Match::hand_kept_setup(uint8_t player) {
+    if (player >= OA_PLAYER_COUNT || !setup_held_[player] || setup_given_[player])
+        return;
+    const SeatHooks hooks = seat_hooks_[player];
+    if (hooks.set_up == nullptr)
+        return;
+    // Handed once, whether or not the hook returns: an exception reaches the
+    // caller, as it did when the hook was called while the grids were drawn.
+    setup_given_[player] = true;
+    hooks.set_up(hooks.context, *this, player, setup_records_[player]);
+}
+
 sim::unit_spawn::Slot* Match::create(const sim::unit_spawn::Request& request, uint16_t builder) {
     invalidate_target_query_extras();
     auto* slot = bridge_->create(request);

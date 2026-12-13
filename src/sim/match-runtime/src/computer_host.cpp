@@ -381,6 +381,7 @@ struct SetupCap {
     ComputerHost inner{};
     ComputerHost host{};
     match_runtime::SetUpRecord records[OA_PLAYER_COUNT]{};
+    bool noted[OA_PLAYER_COUNT]{};
     uint8_t current{255};
     bool capturing{};
 };
@@ -570,6 +571,7 @@ void cap_note_section(void* context, uint8_t player, uint8_t section) {
     cap->records[player].draw_count = 0;
     cap->records[player].stream_state = 0;
     cap->records[player].handed_over = false;
+    cap->noted[player] = true;
     if (cap->inner.context != nullptr)
         cap->records[player].stream_state = static_cast<Match*>(cap->inner.context)->random_state();
 }
@@ -608,16 +610,10 @@ void arm_setup(SetupCap& cap) noexcept {
     cap.host.owned_attack_target = cap_owned_attack_target;
 }
 
-bool any_setup_hook(const Match& match) noexcept {
-    for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player) {
-        if (match.seat_hooks(player).set_up != nullptr)
-            return true;
-    }
-    return false;
-}
-
 void prepare_match_computer_players(Match& match) {
     auto* state = match_computer_players(match);
+    // The grids are drawn once. A hook installed since then received the
+    // record when it was installed (Match::set_seat_hooks).
     if (state->initialized || !load_types(state, match))
         return;
     state->build_lists = match.limits().build_lists;
@@ -630,18 +626,16 @@ void prepare_match_computer_players(Match& match) {
         } catch (const std::exception&) {
         }
     }
-    if (!any_setup_hook(match)) {
-        (void)computer_players_initialize(state, make_host(match));
-        return;
-    }
+    // Always keep the draws, even when no hook is installed yet. A skirmish
+    // seats its brains after the commanders.
     SetupCap cap;
     cap.inner = make_host(match);
     arm_setup(cap);
     (void)computer_players_initialize(state, cap.host);
     for (uint8_t player = 0; player < OA_PLAYER_COUNT; ++player) {
-        const match_runtime::SeatHooks hooks = match.seat_hooks(player);
-        if (hooks.set_up != nullptr)
-            hooks.set_up(hooks.context, match, player, cap.records[player]);
+        if (!cap.noted[player])
+            continue;
+        match.keep_setup_record(player, cap.records[player]);
     }
 }
 

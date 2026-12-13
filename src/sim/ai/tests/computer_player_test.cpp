@@ -1113,6 +1113,51 @@ void test_profile_leading_lines() {
     computer_players_release(&state);
 }
 
+// A level noted after the grids are drawn still selects that level's plan.
+// The grids themselves are left as the opening pass drew them.
+void test_difficulty_noted_after_grids() {
+    constexpr const char* profile = "// every difficulty\n"
+                                    "weight ARM 0.2\n"
+                                    "limit ARM 0\n"
+                                    "weight ARMLAB 4\n"
+                                    "limit ARMLAB 2\n"
+                                    "plan easy\n"
+                                    "limit ARMMEX 6\n"
+                                    "plan hard\n"
+                                    "limit ARMMEX 9\n";
+    Fake fake;
+    fake.player(0, OA_PLAYER_STATUS_LOCAL, 1, 5);
+    fake.player(1, OA_PLAYER_STATUS_COMPUTER, 10, 30);
+    fake.player(2, OA_PLAYER_STATUS_COMPUTER, 31, 40);
+    auto host = host_for(fake);
+    ComputerPlayers state{};
+    describe_catalog(state);
+    check(computer_players_configure(&state, profile, kBuildLists), "after grids: configure");
+    check(computer_players_initialize(&state, host), "after grids: initialize");
+    const auto step = state.players[2].knowledge.land_grid.step_x;
+    check(step != 0, "after grids: the grids were drawn");
+    check(
+        state.players[2].knowledge.limits[ARMMEX] == 6, "after grids: the game's plan until noted"
+    );
+    computer_players_set_difficulty(&state, 2, OA_DIFFICULTY_HARD, &host);
+    check(state.players[2].knowledge.limits[ARMMEX] == 9, "after grids: the hard plan");
+    check(
+        state.players[2].knowledge.weight_percent[ARMPW] == 20, "after grids: the leading weight"
+    );
+    check(state.players[1].knowledge.limits[ARMMEX] == 6, "after grids: the other computer stays");
+    check(state.players[2].knowledge.land_grid.step_x == step, "after grids: the grids stay");
+    // Back at the game's own level, the seat plays the game's plan again,
+    // from the plan flag the opening pass started from, whatever flag a later
+    // pass left.
+    state.plan_matches = false;
+    computer_players_set_difficulty(&state, 2, host.difficulty, &host);
+    check(state.players[2].knowledge.limits[ARMMEX] == 6, "after grids: the game's plan again");
+    check(state.players[2].knowledge.weight_percent[ARMPW] == 20, "after grids: the weight again");
+    check(state.players[1].knowledge.limits[ARMMEX] == 6, "after grids: the other one again");
+    check(state.players[2].knowledge.land_grid.step_x == step, "after grids: the grids again");
+    computer_players_release(&state);
+}
+
 // A weight or limit line with a name and no number is told apart; one with a
 // number, a line of the command alone and every other line are not.
 void test_profile_lines_without_number() {
@@ -3744,6 +3789,7 @@ int main(int argc, char** argv) {
     test_campaign_downloadables();
     test_profile_reload();
     test_profile_leading_lines();
+    test_difficulty_noted_after_grids();
     test_profile_lines_without_number();
     test_profile_lines_skipped();
     test_split_name_is_skipped();

@@ -584,15 +584,13 @@ bool place_on_grid(
         };
         const auto cell_x = cell(center.x, sx, fx, grid.step_x, grid.phase_x, jitter_x);
         const auto cell_z = cell(center.z, cz, fz, grid.step_z, grid.phase_z, jitter_z);
-        const auto clear = host.site_clear(host.context, type_id, cell_x, cell_z);
+        if (!host.site_clear(host.context, type_id, cell_x, cell_z))
+            continue;
         int32_t metal = 0;
-        if (clear) {
-            for (int32_t z = 0; z < fz; ++z)
-                for (int32_t x = 0; x < fx; ++x)
-                    metal += host.cell_metal(host.context, cell_x + x, cell_z + z);
-        }
-        const auto accept = clear && metal <= metal_ceiling;
-        if (accept) {
+        for (int32_t z = 0; z < fz; ++z)
+            for (int32_t x = 0; x < fx; ++x)
+                metal += host.cell_metal(host.context, cell_x + x, cell_z + z);
+        if (metal <= metal_ceiling) {
             out[0] = cell_x;
             out[1] = cell_z;
             return true;
@@ -765,6 +763,7 @@ void reapply_noted_difficulties(
 /// @param state computer players and their type table
 /// @param host difficulty and players
 void apply_profile(ComputerPlayers* state, const ComputerHost& host) noexcept {
+    state->profile_plan_origin = state->plan_matches;
     const bool starting_plan = state->plan_matches;
     // Downloadable types carry their own directives (FBI ai_weight). Each
     // computer player re-applies them twice, once per lock table, to every
@@ -944,14 +943,34 @@ void computer_players_release(ComputerPlayers* state) noexcept {
 }
 
 void computer_players_set_difficulty(
-    ComputerPlayers* state, uint8_t player, int32_t difficulty
+    ComputerPlayers* state, uint8_t player, int32_t difficulty, const ComputerHost* host
 ) noexcept {
     if (state == nullptr || player >= OA_PLAYER_COUNT)
         return;
     if (difficulty < OA_DIFFICULTY_EASY || difficulty > OA_DIFFICULTY_HARD)
         return;
+    // Tables the opening pass, or an earlier note after it, gave this seat at
+    // a level that is not the game's.
+    const bool own_tables = state->initialized != 0 && host != nullptr &&
+                            state->difficulty_set[player] &&
+                            static_cast<int32_t>(state->difficulty[player]) != host->difficulty;
     state->difficulty_set[player] = true;
     state->difficulty[player] = static_cast<uint8_t>(difficulty);
+    if (state->initialized == 0 || host == nullptr)
+        return;
+    // The opening pass already ran; the grids stay. Back at the game's level,
+    // the seat takes the game's tables again: the whole profile pass runs
+    // again from the plan flag it started from, over reset tables, as it ran
+    // then. Otherwise the noted level is applied now.
+    if (own_tables && difficulty == host->difficulty) {
+        for (auto& ai : state->players)
+            if (ai.present)
+                reset_tables(state, ai.knowledge);
+        state->plan_matches = state->profile_plan_origin;
+        apply_profile(state, *host);
+        return;
+    }
+    reapply_noted_difficulties(state, *host, state->profile_plan_origin);
 }
 
 int32_t computer_player_difficulty(
@@ -1262,8 +1281,7 @@ uint16_t computer_pick_build(
         if (score <= 0)
             continue;
         total += static_cast<uint32_t>(score);
-        const auto draw = static_cast<int32_t>(host.random(host.context, total));
-        if (draw < score)
+        if (static_cast<int32_t>(host.random(host.context, total)) < score)
             pick = candidate;
     }
     if (pick == 0)
@@ -1299,13 +1317,8 @@ bool computer_place_build(
     );
     int16_t cell[2]{};
     bool placed = false;
-    bool metal_path = false;
-    uint32_t metal_draw = 0;
-    if (type->extracts_metal != 0.0F) {
-        metal_draw = host.random(host.context, 0xff);
-        metal_path = host.surface_metal < static_cast<int32_t>(metal_draw);
-    }
-    if (metal_path)
+    if (type->extracts_metal != 0.0F &&
+        host.surface_metal < static_cast<int32_t>(host.random(host.context, 0xff)))
         placed = place_on_metal(host, k, type_id, *type, center, k.placement_radius << 2, cell);
     else
         placed = place_on_grid(host, k, type_id, *type, center, k.placement_radius, cell);

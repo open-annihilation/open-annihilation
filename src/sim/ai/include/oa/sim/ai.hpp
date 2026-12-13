@@ -165,6 +165,9 @@ struct ComputerPlayers {
     // The last plan line named the difficulty; kept between passes. It starts
     // matched, so the lines before a profile's first plan line apply.
     bool plan_matches{true};
+    // The plan flag the last profile pass started from. A difficulty noted
+    // after the grids are drawn reapplies from this flag.
+    bool profile_plan_origin{true};
     // A difficulty chosen for one computer player (0 easy, 1 medium, 2 hard).
     // difficulty_set false leaves that player on the game's difficulty, which
     // is what a zeroed ComputerPlayer would have meant and must not.
@@ -316,14 +319,20 @@ void computer_players_adopt(
 
 /// Notes the difficulty one computer player plays at.
 ///
-/// Call it before computer_players_initialize. A value outside easy, medium
-/// and hard is ignored. A later profile pass takes up a change made after.
+/// A value outside easy, medium and hard is ignored. Before
+/// computer_players_initialize the level is only noted, and that pass applies
+/// it. After the grids are drawn, a host applies the profile again for every
+/// computer whose noted level is not the game's; a seat noted back at the
+/// game's level after its own takes the game's tables again, from the whole
+/// profile pass run again as the opening pass ran it. The grids are not drawn
+/// again.
 ///
 /// @param[in,out] state computer players; null does nothing
 /// @param player player index
 /// @param difficulty OA_DIFFICULTY_EASY, MEDIUM or HARD
+/// @param host match host when the players are already initialised; null only notes
 void computer_players_set_difficulty(
-    ComputerPlayers* state, uint8_t player, int32_t difficulty
+    ComputerPlayers* state, uint8_t player, int32_t difficulty, const ComputerHost* host = nullptr
 ) noexcept;
 
 /// Returns the difficulty noted for one computer player.
@@ -683,9 +692,24 @@ ComputerHost match_computer_host(sim::match_runtime::Match& match) noexcept;
 /// @return false when the profile cannot be stored
 [[nodiscard]] bool
 reload_match_computer_profiles(sim::match_runtime::Match& match, std::string_view profile);
-/// Loads the types and initialises a match's computer players before their first tick.
+/// Loads the types and initialises a match's computer players: the set-up point of a match.
 ///
-/// The game does it as the game starts.
+/// Whoever starts a match calls it once its seats and the profile are settled
+/// and before its first unit, so every occupied seat's build grids take the
+/// first draws: the commanders' start (Match::start_player, which a skirmish
+/// and a network game place through), a skirmish's start before its map's
+/// units, a mission's start before its units (create_mission_units), and the
+/// load of a saved game before the first restored unit. On a load the grids
+/// are drawn from the generator the new match starts with; nothing of them is
+/// read from the save, and the restored units take their opening draws after
+/// them. A match none of these started draws them on its first tick, and a
+/// load pass that finds them undrawn draws them there.
+///
+/// The grids are drawn once; a later call does nothing. Each seat's record of
+/// its draws is kept, and a set-up hook installed later receives it when it is
+/// installed (Match::set_seat_hooks). Creating a unit does not call it: a
+/// match that creates units before its seats are settled still prepares its
+/// computer players from the settled seats.
 ///
 /// @param match match that owns the state
 void prepare_match_computer_players(sim::match_runtime::Match& match);

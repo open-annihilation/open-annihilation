@@ -18,6 +18,7 @@
 
 #include "oa/data/campaign/campaign_file.hpp"
 #include "oa/formats/cob.hpp"
+#include "oa/sim/ai.hpp"
 #include "oa/sim/ground_orders/ground_runtime.hpp"
 #include "oa/sim/match_runtime.hpp"
 #include "oa/sim/world_environment/meteor.hpp"
@@ -1459,6 +1460,9 @@ bool Runtime::restore_saved_session(persist::Bank* bank) {
     // records for every unit the restore creates.
     state.unit_records.resize(match_->world().slots.size());
     persist::save_find_unit_records(bank, state.unit_records);
+    // The load's start: the players are restored, so every occupied seat's
+    // build grids take their draws before the first restored unit's.
+    oa::sim::ai::prepare_match_computer_players(*match_);
     persist::save_read_units(&save, bank);
     state.unit_records.clear();
     persist::save_read_meteor(&state.meteor, bank);

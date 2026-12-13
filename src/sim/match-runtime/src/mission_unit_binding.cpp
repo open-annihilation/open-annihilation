@@ -5,6 +5,7 @@
 
 #include "oa/data/defs/unit_records.hpp"
 #include "oa/data/mission_types.hpp"
+#include "oa/sim/ai.hpp"
 #include "oa/sim/gameplay_input/order_cursor.hpp"
 #include "oa/sim/simulation_state.hpp"
 #include "oa/sim/scenario/state.hpp"
@@ -156,6 +157,9 @@ mission_units::Hooks mission_unit_hooks(MissionUnitBinding& binding) {
 }
 
 bool create_mission_units(Match& match, const data::campaign::MissionUnit* units, int32_t count) {
+    // The mission's start: every occupied seat's build grids take their draws
+    // before the first mission unit's opening draw.
+    sim::ai::prepare_match_computer_players(match);
     MissionUnitBinding binding{match, {}};
     const auto hooks = mission_unit_hooks(binding);
     if (!mission_units::create_mission_units(match.state(), units, count, hooks)) {

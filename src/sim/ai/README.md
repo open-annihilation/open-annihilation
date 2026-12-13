@@ -36,9 +36,12 @@ run this player. Match rules select any changes to the built-in player.
 - `match_computer_players` returns the match's computer players, creating
   them on first use. `configure_match_computer_players` stores the profile,
   the runs and whether a campaign may build downloadable types.
-  `prepare_match_computer_players` loads them when the first commander is
-  placed, before that commander's opening random value, and on the first
-  tick when no commander was placed.
+  `prepare_match_computer_players` is the match's set-up point: whoever
+  starts a match calls it once the seats and the profile are settled and
+  before the first unit (the commanders' start, a skirmish's start, a
+  mission's start, the load of a saved game), so every occupied seat's build
+  grids take the first draws. A match none of these started draws them on its
+  first tick. Creating a unit does not draw them.
 - `computer_write_report` writes the weights report.
 
 ## State

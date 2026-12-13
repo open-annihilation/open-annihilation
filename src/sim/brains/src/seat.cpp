@@ -828,8 +828,9 @@ SeatOutcome seat_brain_at(
         }
 
         if (!seat.shadow) {
+            const auto host = sim::ai::match_computer_host(match);
             sim::ai::computer_players_set_difficulty(
-                sim::ai::match_computer_players(match), player, spec.difficulty
+                sim::ai::match_computer_players(match), player, spec.difficulty, &host
             );
         }
     } catch (const std::exception&) {

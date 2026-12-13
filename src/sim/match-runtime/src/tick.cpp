@@ -35,9 +35,12 @@ void Match::tick() {
         trace_->sample(*this);
     TickHost host(*this);
     tick(host);
-    // Commander placement draws the build grids. A match that places none
-    // still draws them here, on the first tick; a later tick finds them drawn.
+    // A match's start draws the build grids before its first unit. A match
+    // nothing started that way draws them here; a later tick finds them drawn.
     sim::ai::prepare_match_computer_players(*this);
+    // From the first tick on, a hook installed on a seat is not handed the
+    // start's draws: that seat came to its player after the start.
+    setup_held_.fill(false);
     update_player_slots();
     mark_profile(OA_PROFILE_LOGIC);
     // The features step after the players' tick; the reproduction pass

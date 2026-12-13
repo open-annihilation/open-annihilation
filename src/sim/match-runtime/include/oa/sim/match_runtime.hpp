@@ -2589,15 +2589,30 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
 
     /// Replaces one seat's hooks. A player outside 0..9 does nothing.
     ///
-    /// The hooks are not saved, hashed or shared with other machines.
+    /// The hooks are not saved, hashed or shared with other machines. A hook
+    /// installed after the build grids were drawn and before the first tick
+    /// receives the record of those draws, once per seat, here; an exception
+    /// its set_up throws leaves this call. One installed from the first tick
+    /// on receives none: its seat came to its player after the start. The
+    /// grids are not drawn again.
     ///
     /// @param player player index, 0 to 9
     /// @param hooks the seat's turn; a default value clears it
-    void set_seat_hooks(uint8_t player, SeatHooks hooks) noexcept {
+    void set_seat_hooks(uint8_t player, SeatHooks hooks) {
         if (player >= OA_PLAYER_COUNT)
             return;
         seat_hooks_[player] = hooks;
+        hand_kept_setup(player);
     }
+
+    /// Keeps the set-up draws of one seat and hands them to a hook already
+    /// installed. A hook installed later receives the same record.
+    ///
+    /// An exception the hook's set_up throws leaves this call.
+    ///
+    /// @param player player index, 0 to 9
+    /// @param record the draws made when that seat's grids were seeded
+    void keep_setup_record(uint8_t player, const SetUpRecord& record);
 
     /// Returns one seat's hooks.
     ///
@@ -4088,6 +4103,14 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // plays it. Not saved, hashed or shared. Declared before the brains'
     // state so that state is destroyed first.
     std::array<SeatHooks, OA_PLAYER_COUNT> seat_hooks_{};
+    // The draws each seat made when its build grids were seeded, kept so a
+    // hook installed after that, before the first tick, still receives them.
+    // Not saved or shared.
+    std::array<SetUpRecord, OA_PLAYER_COUNT> setup_records_{};
+    std::array<bool, OA_PLAYER_COUNT> setup_held_{};
+    std::array<bool, OA_PLAYER_COUNT> setup_given_{};
+    /// Hands one kept record to that seat's hook, once.
+    void hand_kept_setup(uint8_t player);
     // What each player's last settlement paid out (settled_spending). Written
     // by update_player_economy and never read by the simulation; not saved,
     // hashed or shared.

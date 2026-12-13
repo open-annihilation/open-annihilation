@@ -1440,9 +1440,27 @@ struct PadCheckAccess {
         look_at(runtime, map_width / 2, map_height / 2);
     }
 
+    /// Returns whether a press at a canvas point never reaches the battlefield: off it, under
+    /// placed chrome or the pad HUD, or on a gadget.
+    ///
+    /// @param runtime the runtime
+    /// @param point canvas point
+    /// @return whether the press is taken
+    static bool press_taken(Runtime& runtime, CanvasPoint point) {
+        if (!runtime.battlefield_contains(point.x, point.y) ||
+            runtime.placed_hud_covers(point.x, point.y))
+            return true;
+        const auto& state = touch(runtime);
+        const layout::Point at{static_cast<int>(point.x), static_cast<int>(point.y)};
+        if (state.frame_ready && hud::covers(state.frame, at))
+            return true;
+        runtime.update_pointer(point.x, point.y);
+        return runtime.hovered_.has_value();
+    }
+
     /// Returns whether a canvas point is open battlefield: on the battlefield, clear of the pad
-    /// HUD and the placed regions, open ground under it and, when asked, no unit within the
-    /// pick's reach.
+    /// HUD and the placed regions across the box the pointer may land in, open ground under it
+    /// and, when asked, no unit within the pick's reach.
     ///
     /// @param runtime the runtime
     /// @param run the check's state
@@ -1451,13 +1469,14 @@ struct PadCheckAccess {
     /// @return whether it is
     static bool
     clear_ground(Runtime& runtime, const PadRun& run, CanvasPoint point, bool unit_free) {
-        if (!runtime.battlefield_contains(point.x, point.y) ||
-            runtime.placed_hud_covers(point.x, point.y))
-            return false;
-        const auto& state = touch(runtime);
-        const layout::Point at{static_cast<int>(point.x), static_cast<int>(point.y)};
-        if (state.frame_ready && hud::covers(state.frame, at))
-            return false;
+        // point_at accepts a landing up to kPointTolerancePx off on each axis. A corner of that
+        // box on placed chrome is eaten before the battlefield sees the button.
+        for (const float dx : {-kPointTolerancePx, 0.0F, kPointTolerancePx}) {
+            for (const float dy : {-kPointTolerancePx, 0.0F, kPointTolerancePx}) {
+                if (press_taken(runtime, {point.x + dx, point.y + dy}))
+                    return false;
+            }
+        }
         runtime.update_pointer(point.x, point.y);
         if (runtime.hovered_match_unit_ != 0 || !runtime.match_world_point(point.x, point.y))
             return false;

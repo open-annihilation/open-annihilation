@@ -34,6 +34,10 @@ sim::mission_units::Hooks mission_unit_hooks(MissionUnitBinding& binding);
 /// Creates a mission schema's units in the match and queues their
 /// InitialMission scripts.
 ///
+/// This is the mission's start: the computer players are prepared first
+/// (prepare_match_computer_players), so every occupied seat's build grids
+/// take their draws before the first mission unit's opening draw.
+///
 /// Every entry is processed; afterwards the first fatal report a hook met,
 /// such as the game's report for an entry whose player slot is inactive, is
 /// noted in the match's fault record.

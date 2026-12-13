@@ -152,10 +152,12 @@ int Runtime::run_headless_brain_match(std::size_t ticks) {
     for (uint8_t player = 0; player < 2; ++player) {
         if (!brain_match_builtin(seats[player].spec))
             continue;
+        const auto host = oa::sim::ai::match_computer_host(*match_);
         oa::sim::ai::computer_players_set_difficulty(
             oa::sim::ai::match_computer_players(*match_),
             player,
-            builtin_difficulty(seats[player].level)
+            builtin_difficulty(seats[player].level),
+            &host
         );
     }
 

@@ -1828,8 +1828,9 @@ struct NetworkPlay::NetHost {
                     lobby.computer_difficulty_set[slot] && noted <= OA_DIFFICULTY_HARD
                         ? static_cast<int32_t>(noted)
                         : OA_DIFFICULTY_HARD;
+                const auto host = oa::sim::ai::match_computer_host(*state.binding.match);
                 oa::sim::ai::computer_players_set_difficulty(
-                    ais, static_cast<uint8_t>(slot), chosen
+                    ais, static_cast<uint8_t>(slot), chosen, &host
                 );
             }
         }
@@ -1958,6 +1959,11 @@ struct NetworkPlay::NetHost {
         for (const auto& marker : map_markers)
             if (marker.kind == kStartPositionMarker)
                 play.route_burst_.starts.push_back({marker.x, marker.z});
+        // The network game's start, on every machine, a watcher's too: seats
+        // and profile are settled, so every occupied seat's build grids take
+        // their draws before the first commander's or map unit's, and before
+        // any other machine's commander arrives.
+        oa::sim::ai::prepare_match_computer_players(*runtime.match_);
         for (const auto& placed : starts) {
             const uint8_t slot = placed.first;
             // A position an earlier move swapped is read from the table.
