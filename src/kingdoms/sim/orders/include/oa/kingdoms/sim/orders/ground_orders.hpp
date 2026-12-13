@@ -36,10 +36,19 @@ struct OrderSpec {
     int32_t span_f{};
 };
 
-/// Eleven words of an order issued while a unit is paralyzed. Word 0 is the
-/// kind. The remaining words are the arguments of that issue, in order.
-struct IssuedCall {
-    uintptr_t word[11]{};
+/// An order issued for a copied move or a park visit.
+///
+/// `number` is 1. `other` and `point` are null when that argument is absent.
+/// A copied move then passes 0 and the remembered -1. A park visit passes the
+/// scaled span and 1.
+struct IssuedOrder {
+    uint8_t kind{};
+    int32_t number{};
+    KingdomsUnit* unit{};
+    KingdomsUnit* other{};
+    const int32_t* point{};
+    int32_t first{};
+    int32_t second{};
 };
 
 /// A category bit table. `words` is indexed by the type's high bits.
@@ -48,21 +57,11 @@ struct CategoryTable {
     uint32_t count{};
 };
 
-/// Ends of a list of unit slots. The count is the byte distance shifted down
-/// by two, the width of one slot in the list.
-struct AreaSpan {
-    uint32_t begin{};
-    uint32_t end{};
-};
-
 /// Which area walk to run. `park` is the walk a parked builder uses.
 enum class AreaKind : uint32_t { park = 1 };
 
-/// Ends filled by the selectable-unit insert.
-struct ListEnds {
-    uint32_t begin{};
-    uint32_t end{};
-};
+struct NearbyUnitList;
+struct SeatPicture;
 
 /// Calls these routines make into other modules.
 ///
@@ -71,9 +70,7 @@ struct ListEnds {
 /// find-subject, and prepare-park. The formation-span unit binds within-span
 /// and span-point. Combat binds the weapon calls, the hit, and the busy and
 /// target clears. The script unit binds start-script. The map binds the area
-/// walk. The AI unit binds the squad assignment. `squad_index` and
-/// `held_dword` read two words the unit record still carries unnamed: the
-/// squad index, and the occupy-follow word. The caller owns the random
+/// walk. The AI unit binds the squad assignment. The caller owns the random
 /// state passed beside these calls.
 struct GroundOrderHooks {
     void* context{};
@@ -81,7 +78,7 @@ struct GroundOrderHooks {
     void (*construct_order)(void* context, KingdomsOrder& order, const OrderSpec& spec){};
     void (*destroy_order)(void* context, KingdomsOrder& order){};
     void (*queue_order)(void* context, KingdomsUnit& unit, KingdomsOrder& order){};
-    void (*issue_order)(void* context, const IssuedCall& call){};
+    void (*issue_order)(void* context, const IssuedOrder& call){};
     void (*sleep_order)(void* context, KingdomsOrder& order, int32_t ticks){};
     void (*aim_order)(
         void* context, KingdomsOrder& order, const int32_t* position, int32_t bound
@@ -131,7 +128,8 @@ struct GroundOrderHooks {
     void (*assign_squad)(void* context, KingdomsUnit& unit, int32_t squad){};
     void (*drop_pieces)(void* context, KingdomsUnit& unit, int32_t which){};
     void (*detach_unit)(void* context, KingdomsUnit& unit){};
-    void (*stop_audio)(void* context, KingdomsUnit& unit){};
+    /// Refreshes the unit's weapon slots. The result is not read.
+    void (*refresh_weapon_slots)(void* context, KingdomsUnit& unit){};
     int32_t (*ground_ready)(void* context, KingdomsUnit& unit){};
     int32_t (*queue_chosen)(
         void* context,
@@ -142,34 +140,22 @@ struct GroundOrderHooks {
         int32_t first,
         int32_t second
     ){};
-    void (*insert_sorted)(
-        void* context,
-        uint32_t seat,
-        const int32_t* position,
-        int32_t extra,
-        uint32_t zero,
-        uint8_t address_byte,
-        ListEnds& out
-    ){};
+    /// Fills `out` with the units the park walk keeps. The caller owns `out`.
+    /// The walk stops at 5001 units, the nearby gather's limit; a full list
+    /// ends the program and names that list.
     void (*visit_area)(
         void* context,
         AreaKind kind,
         KingdomsPlayer& seat,
-        uint8_t address_byte,
         KingdomsUnit& unit,
         int32_t radius,
         const int32_t* position,
-        AreaSpan& out
+        NearbyUnitList& out
     ){};
-    KingdomsUnit* (*listed_unit)(void* context, uint32_t begin, uint32_t index){};
-    void (*release_list)(void* context, uint32_t token){};
     const KingdomsUnitDef* (*unit_definition)(void* context, const KingdomsUnit& unit){};
     KingdomsPlayer* (*player_of)(void* context, uint32_t seat){};
     KingdomsUnit* (*unit_at)(void* context, uint32_t ref){};
     KingdomsOrder* (*order_at)(void* context, uint32_t ref){};
-    int32_t (*squad_index)(void* context, const KingdomsUnit& unit){};
-    uint32_t (*held_dword)(void* context, const KingdomsUnit& unit){};
-    int32_t (*planar_reach)(void* context, int32_t dx, int32_t dz){};
 };
 
 /// What a ground order reads besides the unit and the order.
@@ -182,6 +168,16 @@ struct OrderEnv {
     uint32_t* random_state{};
     KingdomsUnit* units_begin{};
     KingdomsUnit* units_end{};
+    /// Slots for a new order. A missing store, or one with no free slot, ends
+    /// the program and names the list "order".
+    OrderStore* orders{};
+    /// Ten seat pictures. The selectable gather reads the unit's seat.
+    SeatPicture* const* seats{};
+    /// Caller-owned storage for the selectable gather and the park walk.
+    /// The nearby gather stops at 5001 units; a full list ends the program.
+    /// A missing array ends the program and names `gathered`.
+    KingdomsUnit** gathered{};
+    int32_t gathered_capacity{};
 };
 
 /// Clears the three weapon targets, and queues a landing order when the unit
@@ -216,11 +212,9 @@ int32_t sim_order_be_carried(
 /// Waits, then shortens the order's count by a draw, while a selectable list
 /// is empty.
 ///
-/// The first byte of the list marker is bits 24 to 31 of the order's address.
-/// The next three bytes are left unwritten by the program; this stores zero.
-/// A count that is not positive frees the list and returns 5. A list whose
-/// slot distance is not a multiple of four that is also nonzero does the same
-/// without waiting.
+/// A gather that holds a unit returns 5. An empty gather with a count that is
+/// not positive returns 5 as well. An empty gather with a positive count draws
+/// from 7, adds 7, takes that from the count, sleeps it and returns 2.
 ///
 /// @param env calls and the generator
 /// @param unit unit being made selectable
@@ -523,9 +517,9 @@ int32_t sim_order_move_ground(
 
 /// Parks a unit, and from the last state may visit nearby units.
 ///
-/// The area walk is one fixed query. Its first word is the walk's callback.
-/// The list marker's first byte is bits 24 to 31 of the order's address; the
-/// next three bytes are left unwritten by the program and this stores zero.
+/// The area walk writes into the caller's gathered array. The bound is that
+/// array's capacity, and the nearby gather stops at 5001 units. The routine
+/// reads the count and the one element the draw selects.
 ///
 /// @param env calls and the generator
 /// @param unit unit that is parking

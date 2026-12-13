@@ -6,11 +6,12 @@
 #include "oa/kingdoms/sim/orders/ground_orders.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/orders/nearby_units.hpp"
+#include "oa/kingdoms/sim/orders/order_reach.hpp"
 
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <new>
 
 namespace oa::kingdoms::sim::orders {
 namespace {
@@ -128,10 +129,6 @@ int32_t leash_third(uint16_t leash) noexcept {
     return high + static_cast<int32_t>(static_cast<uint32_t>(high) >> 31);
 }
 
-uint8_t address_byte(const KingdomsOrder& order) noexcept {
-    return static_cast<uint8_t>(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&order)) >> 24);
-}
-
 bool zero_or_nan(float value) noexcept {
     return !(value > 0.f) && !(value < 0.f);
 }
@@ -153,16 +150,34 @@ void set_marks(KingdomsOrder& order, int32_t x, int32_t z) noexcept {
     order.mark_z = high_word(z);
 }
 
-KingdomsOrder& make_order(OrderEnv& env, const OrderSpec& spec) noexcept {
-    void* memory = ::operator new(order_bytes, std::nothrow);
-    if (memory == nullptr) {
-        std::fprintf(stderr, "order allocation failed\n");
-        std::fflush(stderr);
-        std::abort();
+[[noreturn]] void list_full(const char* name) noexcept {
+    std::fprintf(stderr, "list full: %s\n", name);
+    std::abort();
+}
+
+KingdomsOrder& take_slot(OrderEnv& env) noexcept {
+    OrderStore* store = env.orders;
+    if (store == nullptr || store->orders == nullptr || store->in_use == nullptr ||
+        store->capacity < 2)
+        list_full("order");
+    const uint32_t slots = store->capacity - 1u;
+    for (uint32_t step = 1; step <= slots; ++step) {
+        const uint32_t slot = (store->cursor + step - 1u) % slots + 1u;
+        if (store->in_use[slot] == 0) {
+            store->in_use[slot] = 1;
+            store->cursor = slot;
+            KingdomsOrder& made = store->orders[slot];
+            made = KingdomsOrder{};
+            return made;
+        }
     }
-    auto* made = new (memory) KingdomsOrder{};
-    require(env.hooks.construct_order, "construct_order")(env.hooks.context, *made, spec);
-    return *made;
+    list_full("order");
+}
+
+KingdomsOrder& make_order(OrderEnv& env, const OrderSpec& spec) noexcept {
+    KingdomsOrder& made = take_slot(env);
+    require(env.hooks.construct_order, "construct_order")(env.hooks.context, made, spec);
+    return made;
 }
 
 void queue_new(OrderEnv& env, KingdomsUnit& unit, KingdomsOrder& made) noexcept {
@@ -171,8 +186,13 @@ void queue_new(OrderEnv& env, KingdomsUnit& unit, KingdomsOrder& made) noexcept 
 
 void reject_new(OrderEnv& env, KingdomsOrder& made) noexcept {
     require(env.hooks.destroy_order, "destroy_order")(env.hooks.context, made);
-    made.~KingdomsOrder();
-    ::operator delete(&made);
+    OrderStore* store = env.orders;
+    if (store == nullptr || store->orders == nullptr || store->in_use == nullptr)
+        list_full("order");
+    const uint32_t slot = static_cast<uint32_t>(&made - store->orders);
+    if (slot == 0 || slot >= store->capacity || store->in_use[slot] == 0)
+        missing("order slot");
+    store->in_use[slot] = 0;
 }
 
 void sleep_for(OrderEnv& env, KingdomsOrder& order, int32_t ticks) noexcept {
@@ -207,10 +227,6 @@ void send_activity(OrderEnv& env, KingdomsUnit& unit, uint8_t bits, uint32_t mod
     require(env.hooks.send_activity, "send_activity")(env.hooks.context, unit, bits, mode);
 }
 
-void release(OrderEnv& env, uint32_t token) noexcept {
-    require(env.hooks.release_list, "release_list")(env.hooks.context, token);
-}
-
 uint8_t choose(
     OrderEnv& env,
     uint32_t code,
@@ -224,8 +240,14 @@ uint8_t choose(
     );
 }
 
-void issue(OrderEnv& env, const IssuedCall& call) noexcept {
+void issue(OrderEnv& env, const IssuedOrder& call) noexcept {
     require(env.hooks.issue_order, "issue_order")(env.hooks.context, call);
+}
+
+NearbyUnitList gather(OrderEnv& env) noexcept {
+    if (env.gathered == nullptr || env.gathered_capacity < 1)
+        missing("gathered");
+    return NearbyUnitList{env.gathered, 0, env.gathered_capacity};
 }
 
 KingdomsUnit* unit_of(OrderEnv& env, uint32_t ref) noexcept {
@@ -402,13 +424,6 @@ bool weapon_kept(OrderEnv& env, KingdomsUnit&, KingdomsUnit& credit, uint32_t we
            0;
 }
 
-// The second root squares the unit's x difference with the mark's z difference.
-int32_t crossed_root(int32_t unit_dx, int32_t mark_dz) noexcept {
-    const int64_t sum =
-        static_cast<int64_t>(unit_dx) * unit_dx + static_cast<int64_t>(mark_dz) * mark_dz;
-    return static_cast<int32_t>(truncated_root(sum));
-}
-
 int32_t queue_credit(
     OrderEnv& env,
     KingdomsUnit& unit,
@@ -468,7 +483,7 @@ bool credit_accepted(
         return false;
     if ((unit.flags & selectable_bit) == 0 || !zero_or_nan(unit.build_remaining))
         return false;
-    if (require(env.hooks.held_dword, "held_dword")(env.hooks.context, unit) != 0)
+    if (unit.occupy_follow != 0)
         return false;
     if (unit.carrier != 0) {
         KingdomsUnit* carrier = unit_of(env, unit.carrier);
@@ -503,8 +518,7 @@ bool credit_accepted(
             env.hooks.context, weapon
         );
     }
-    const int32_t distance = require(env.hooks.planar_reach, "planar_reach")(
-        env.hooks.context,
+    const int32_t distance = sim_order_axis_reach(
         high_signed(credit.pos_x) - high_signed(unit.pos_x),
         high_signed(credit.pos_z) - high_signed(unit.pos_z)
     );
@@ -516,31 +530,9 @@ bool credit_accepted(
     return weapon_kept(env, unit, credit, checked);
 }
 
-void sleep_park(OrderEnv& env, KingdomsOrder& order, uint32_t token, bool release_token) noexcept {
-    if (release_token)
-        release(env, token);
+void sleep_park(OrderEnv& env, KingdomsOrder& order) noexcept {
     order.pieces = pieces_span;
     sleep_for(env, order, static_cast<int32_t>(draw(env, 10)) + 5);
-}
-
-IssuedCall issued_words(
-    uintptr_t word0,
-    uintptr_t word1,
-    uintptr_t word2,
-    uintptr_t word3,
-    uintptr_t word4,
-    uintptr_t word5,
-    uintptr_t word6
-) noexcept {
-    IssuedCall call{};
-    call.word[0] = word0;
-    call.word[1] = word1;
-    call.word[2] = word2;
-    call.word[3] = word3;
-    call.word[4] = word4;
-    call.word[5] = word5;
-    call.word[6] = word6;
-    return call;
 }
 
 } // namespace
@@ -584,22 +576,18 @@ int32_t sim_order_make_selectable(
             return 5;
         return 7;
     }
-    ListEnds ends{};
-    require(env.hooks.insert_sorted, "insert_sorted")(
-        env.hooks.context, unit.seat_byte, &unit.pos_x, order.extra, 0, address_byte(order), ends
+    NearbyUnitList listed = gather(env);
+    const WorldPoint point{unit.pos_x, unit.pos_y, unit.pos_z};
+    sim_insert_sorted(
+        static_cast<int32_t>(unit.seat_byte), point, order.extra, 0, listed, env.seats
     );
-    if (ends.begin != 0 && ((ends.end - ends.begin) & ~3u) != 0) {
-        release(env, ends.begin);
+    if (listed.count > 0)
         return 5;
-    }
-    if (order.count <= 0) {
-        release(env, ends.begin);
+    if (order.count <= 0)
         return 5;
-    }
     const int32_t drawn = static_cast<int32_t>(draw(env, 7)) + 7;
     order.count -= drawn;
     sleep_for(env, order, drawn);
-    release(env, ends.begin);
     return 2;
 }
 
@@ -758,7 +746,7 @@ int32_t sim_order_stop(
         }
         if (order.next != 0)
             return 9;
-        require(env.hooks.stop_audio, "stop_audio")(env.hooks.context, unit);
+        require(env.hooks.refresh_weapon_slots, "refresh_weapon_slots")(env.hooks.context, unit);
         order.state = 0;
         sleep_for(env, order, static_cast<int32_t>(draw(env, 0xf)) + 7);
         return 4;
@@ -840,18 +828,7 @@ int32_t sim_order_paralyze(
             kind = choose(env, 9, unit, nullptr, position, 0);
         }
         if (kind != 0) {
-            issue(
-                env,
-                issued_words(
-                    kind,
-                    1,
-                    reinterpret_cast<uintptr_t>(&unit),
-                    0,
-                    reinterpret_cast<uintptr_t>(position),
-                    0,
-                    static_cast<uintptr_t>(remembered)
-                )
-            );
+            issue(env, IssuedOrder{kind, 1, &unit, nullptr, position, 0, remembered});
             issued = true;
         }
     }
@@ -859,9 +836,7 @@ int32_t sim_order_paralyze(
         KingdomsPlayer& seat = seat_of(env, unit.seat);
         if (seat.occupied != 0 && seat.status == 1) {
             require(env.hooks.assign_squad, "assign_squad")(
-                env.hooks.context,
-                unit,
-                require(env.hooks.squad_index, "squad_index")(env.hooks.context, *target)
+                env.hooks.context, unit, static_cast<int32_t>(target->squad_index)
             );
         }
     }
@@ -872,16 +847,7 @@ int32_t sim_order_paralyze(
         const uint32_t scaled = (first + second + fly) << 4;
         const uint8_t park_kind = named(env, "PARK");
         issue(
-            env,
-            issued_words(
-                park_kind,
-                1,
-                reinterpret_cast<uintptr_t>(&unit),
-                reinterpret_cast<uintptr_t>(target),
-                0,
-                scaled,
-                1
-            )
+            env, IssuedOrder{park_kind, 1, &unit, target, nullptr, static_cast<int32_t>(scaled), 1}
         );
     }
     return 5;
@@ -1104,10 +1070,11 @@ int32_t sim_order_move_ground_formation_standby(
     if (order.state != 3)
         return 7;
     const int32_t unit_dx = high_signed(unit.pos_x) - high_signed(order.pos_x);
+    const int32_t unit_dz = high_signed(unit.pos_z) - high_signed(order.pos_z);
     const int32_t mark_dx = static_cast<int32_t>(order.mark_x) - high_signed(order.pos_x);
     const int32_t mark_dz = static_cast<int32_t>(order.mark_z) - high_signed(order.pos_z);
     const int32_t mark_distance = planar_root(mark_dx, mark_dz);
-    const int32_t second = crossed_root(unit_dx, mark_dz);
+    const int32_t second = planar_root(unit_dx, unit_dz);
     const int32_t threshold = mark_distance + leash_third(definition.maneuver_leash);
     if (second <= threshold) {
         order.state = 0;
@@ -1262,32 +1229,25 @@ int32_t sim_order_park(
     const bool builder = (definition.capability_flags & OA_KINGDOMS_CAP_BUILDER) != 0 ||
                          (definition.trait_flags & OA_KINGDOMS_TRAIT_BUILDER) != 0;
     if (!builder) {
-        sleep_park(env, order, 0, false);
+        sleep_park(env, order);
         return 2;
     }
     KingdomsPlayer& seat = seat_of(env, unit.seat);
-    AreaSpan span{};
+    NearbyUnitList walked = gather(env);
     const int32_t radius = static_cast<int32_t>(definition.sight_distance) << 16;
     require(env.hooks.visit_area, "visit_area")(
-        env.hooks.context,
-        AreaKind::park,
-        seat,
-        address_byte(order),
-        unit,
-        radius,
-        &unit.pos_x,
-        span
+        env.hooks.context, AreaKind::park, seat, unit, radius, &unit.pos_x, walked
     );
-    const int32_t listed = static_cast<int32_t>(span.end - span.begin) >> 2;
-    if (span.begin == 0 || listed == 0) {
-        sleep_park(env, order, span.begin, true);
+    if (walked.count <= 0) {
+        sleep_park(env, order);
         return 2;
     }
-    const uint32_t index = draw(env, static_cast<uint32_t>(listed));
-    KingdomsUnit* picked =
-        require(env.hooks.listed_unit, "listed_unit")(env.hooks.context, span.begin, index);
+    const uint32_t index = draw(env, static_cast<uint32_t>(walked.count));
+    if (walked.units == nullptr || index >= static_cast<uint32_t>(walked.count))
+        missing("gathered");
+    KingdomsUnit* picked = walked.units[index];
     if (picked == nullptr)
-        missing("listed_unit");
+        missing("gathered");
     if (seat.occupied != 0 && seat.status == 2) {
         const bool keep = (picked->flags & OA_KINGDOMS_UNIT_ALIVE) != 0 &&
                           (picked->flags & order_held_bit) == 0 &&
@@ -1298,12 +1258,12 @@ int32_t sim_order_park(
     }
     KingdomsPlayer& picked_seat = seat_of(env, picked->seat);
     if (seat.allied[seat_index(picked_seat)] == 0) {
-        sleep_park(env, order, span.begin, true);
+        sleep_park(env, order);
         return 2;
     }
     const uint8_t kind = choose(env, 8, unit, picked, nullptr, 0);
     if (kind == 0) {
-        sleep_park(env, order, span.begin, true);
+        sleep_park(env, order);
         return 2;
     }
     OrderSpec spec{};
@@ -1313,14 +1273,12 @@ int32_t sim_order_park(
     KingdomsOrder& made = make_order(env, spec);
     if (made.kind == 0) {
         reject_new(env, made);
-        release(env, span.begin);
         return 8;
     }
     set_marks(made, unit.pos_x, unit.pos_z);
     queue_new(env, unit, made);
     order.pieces = 0;
     order.state = 1;
-    release(env, span.begin);
     return 3;
 }
 
