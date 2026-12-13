@@ -21,6 +21,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+# The helpers live with the other native checks: importing native_offline
+# gives each game run offline preferences and a private data folder.
+_TOOLS = Path(__file__).resolve().parents[2] / "tools"
+sys.path.insert(0, str(_TOOLS))
+import native_offline  # noqa: E402,F401
+
 INIT_LINE = "kingdoms extension: init\n"
 MENU_LINE = "native check: main menu open, 0 dialogs over it"
 
