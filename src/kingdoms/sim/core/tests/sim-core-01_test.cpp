@@ -7335,7 +7335,6 @@ void check_layout() {
 
 void check_player_walk();
 void check_match_tick();
-void check_session();
 
 int main() {
     const auto names = units::not_implemented_routines();
@@ -7356,6 +7355,5 @@ int main() {
     check_ends();
     check_player_walk();
     check_match_tick();
-    check_session();
     return oa::test::check_exit_status();
 }

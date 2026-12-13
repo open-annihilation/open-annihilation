@@ -7,6 +7,8 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/core/tick.hpp"
+#include "oa/kingdoms/sim/orders/issue_orders.hpp"
 
 #include <array>
 #include <cstddef>
@@ -14,65 +16,49 @@
 #include <span>
 #include <string_view>
 
+namespace oa::kingdoms::sim::core::remote {
+struct BitCursor;
+}
+
+namespace oa::kingdoms::sim::core::units {
+struct UnitEnv;
+}
+
+namespace oa::kingdoms::sim::map {
+struct FootprintHooks;
+struct LoadedMapHooks;
+struct LoadedPictures;
+struct MapWorld;
+} // namespace oa::kingdoms::sim::map
+
+namespace oa::kingdoms::sim::movement {
+struct Motion;
+}
+
 namespace oa::kingdoms::sim::core::session {
 
-/// Routines of this group that have no body yet.
-inline constexpr std::array<std::string_view, 0> session_not_implemented = {};
+/// The build fraction is consumed but its store is not implemented. A stored
+/// value that is not a number must be left unchanged.
+inline constexpr std::array<std::string_view, 1> session_not_implemented = {
+    "unit_state_build_fraction",
+};
 
 /// Names the session routines that have no body yet.
 ///
-/// @return an empty list; every routine of this group has a body
+/// @return the build-fraction store; the eight routines of this group have bodies
 [[nodiscard]] inline std::span<const std::string_view> not_implemented_routines() noexcept {
     return session_not_implemented;
 }
 
-/// Set on the unit when a received build fraction replaces the stored one.
-inline constexpr uint32_t full_state_build_bit = 0x800u;
+/// Message kind and activity modes used to apply a complete unit update.
+inline constexpr uint8_t spawn_message_kind = 6;
+inline constexpr uint32_t activity_or_mode = 1;
+inline constexpr uint32_t activity_and_mode = 0;
 
 /// Bit of the link flags set once a host-drop notice has been raised.
 inline constexpr uint16_t link_drop_noted = 0x0010u;
 
 #pragma pack(push, 1)
-
-/// Words a full unit state reads, one bit at a time.
-///
-/// `words` is the stream. `index` selects the current word. `bit` is the next
-/// bit in that word, from 0 through 31. A bit past 31 steps to the next word.
-struct BitCursor {
-    const uint32_t* words{};
-    uint32_t index{};
-    uint32_t bit{};
-};
-
-/// One spawned unit, packed the way the spawn message carries it.
-///
-/// The kind byte is 6. The type and the slot follow, then three positions in
-/// 16.16, the bank and heading packed as one word, the pitch, the speed, and
-/// the low two bits of the occupy code.
-struct SpawnState {
-    uint8_t kind{};
-    uint16_t type_id{};
-    uint16_t slot{};
-    int32_t pos_x{};
-    int32_t pos_y{};
-    int32_t pos_z{};
-    uint32_t orientation{};
-    uint16_t pitch{};
-    int32_t speed{};
-    uint32_t occupy{};
-};
-
-OA_ASSERT_SIZE(SpawnState, 31);
-OA_ASSERT_OFFSET(SpawnState, kind, 0);
-OA_ASSERT_OFFSET(SpawnState, type_id, 1);
-OA_ASSERT_OFFSET(SpawnState, slot, 3);
-OA_ASSERT_OFFSET(SpawnState, pos_x, 5);
-OA_ASSERT_OFFSET(SpawnState, pos_y, 9);
-OA_ASSERT_OFFSET(SpawnState, pos_z, 13);
-OA_ASSERT_OFFSET(SpawnState, orientation, 17);
-OA_ASSERT_OFFSET(SpawnState, pitch, 21);
-OA_ASSERT_OFFSET(SpawnState, speed, 23);
-OA_ASSERT_OFFSET(SpawnState, occupy, 27);
 
 /// A carry link. The first byte is not read. The slot at byte 1 is this unit.
 /// The slot at byte 3 is the carrier, or 0 when the unit is being detached.
@@ -86,45 +72,11 @@ struct CarryLink {
 };
 
 OA_ASSERT_SIZE(CarryLink, 7);
+OA_ASSERT_OFFSET(CarryLink, lead, 0);
 OA_ASSERT_OFFSET(CarryLink, slot, 1);
 OA_ASSERT_OFFSET(CarryLink, other, 3);
 OA_ASSERT_OFFSET(CarryLink, piece, 5);
 OA_ASSERT_OFFSET(CarryLink, occupy, 6);
-
-/// Motion words a full state writes.
-///
-/// The first received word is stored at byte 0x20, then the words at bytes 8,
-/// 12 and 16. Two following bits set bit 11 and bit 12 of the word at byte
-/// 0x36. Every other bit of that word is kept.
-struct ReceivedMotion {
-    uint8_t before_low[8]{};
-    uint32_t low{};
-    uint32_t mid{};
-    uint32_t high{};
-    uint8_t before_extra[12]{};
-    uint32_t extra{};
-    uint8_t before_flags[18]{};
-    uint16_t flags{};
-};
-
-OA_ASSERT_SIZE(ReceivedMotion, 0x38);
-OA_ASSERT_OFFSET(ReceivedMotion, low, 0x8);
-OA_ASSERT_OFFSET(ReceivedMotion, mid, 0xc);
-OA_ASSERT_OFFSET(ReceivedMotion, high, 0x10);
-OA_ASSERT_OFFSET(ReceivedMotion, extra, 0x20);
-OA_ASSERT_OFFSET(ReceivedMotion, flags, 0x36);
-
-/// The word a received state clears on the unit's script machine.
-///
-/// KingdomsUnit::script_machine points at this record. Only the second word
-/// is written.
-struct ScriptMachineHold {
-    uint32_t kept{};
-    uint32_t cleared{};
-};
-
-OA_ASSERT_SIZE(ScriptMachineHold, 8);
-OA_ASSERT_OFFSET(ScriptMachineHold, cleared, 4);
 
 /// Frames drawn since the clock started, and the clock reading at the start.
 ///
@@ -136,9 +88,53 @@ struct FrameClock {
 };
 
 OA_ASSERT_SIZE(FrameClock, 12);
+OA_ASSERT_OFFSET(FrameClock, frames, 0);
 OA_ASSERT_OFFSET(FrameClock, started_at, 4);
 
 #pragma pack(pop)
+
+/// Writes one English clock stamp, newline included.
+///
+/// The nine words are the broken-down time: seconds, minutes, hours, day of
+/// the month, month from January as 0, years since 1900, weekday from Sunday
+/// as 0, day of the year, and the daylight flag. The day of the month is two
+/// digits. The year day and the daylight flag are accepted and not written.
+/// The day and the month are not range-checked.
+///
+/// @param out buffer that receives the text
+/// @param room bytes available at `out`, including the terminating NUL
+/// @param sec seconds
+/// @param min minutes
+/// @param hour hours
+/// @param day day of the month
+/// @param month month, January as 0
+/// @param year years since 1900
+/// @param weekday weekday, Sunday as 0
+/// @param yday day of the year; not written
+/// @param isdst daylight flag; not written
+void format_clock_text(
+    char* out,
+    std::size_t room,
+    int sec,
+    int min,
+    int hour,
+    int day,
+    int month,
+    int year,
+    int weekday,
+    int yday,
+    int isdst
+) noexcept;
+
+/// The info block a seat names. The seat's owner binds this.
+struct SeatInfoHooks {
+    void* context{};
+
+    /// Returns the info block, or null. A null result ends the program.
+    ///
+    /// The drop seat is checked against the player table before this is called.
+    KingdomsPlayerInfo* (*info_at)(void* context, const KingdomsPlayer& player){};
+};
 
 /// Calls made while a full unit state is applied.
 ///
@@ -154,46 +150,25 @@ struct ApplyHooks {
     /// 32 taken when the bit index is 0, which returns the current word and
     /// steps to the next word. A read that crosses a word takes the rest of
     /// the current word and the low bits of the next.
-    uint32_t (*read_bits)(void* context, BitCursor* cursor, uint32_t width){};
+    uint32_t (*read_bits)(void* context, remote::BitCursor& cursor, int32_t width){};
 
     /// Reads a signed field of `width` bits. Must be set.
     ///
     /// Same object and stack argument as read_bits. The result is the whole
     /// register, sign-extended from the top bit of the field.
-    int32_t (*read_signed_bits)(void* context, BitCursor* cursor, uint32_t width){};
+    int32_t (*read_signed_bits)(void* context, remote::BitCursor& cursor, int32_t width){};
 
-    /// Scales one speed byte. Must be set.
+    /// Clears the second word of the unit's script machine. Must be set
+    /// once a unit has been placed or spawned.
     ///
-    /// The byte is the stack argument. The result is the whole register: the
-    /// byte plus 900, shifted left 16 as a signed value, multiplied by one
-    /// thousandth, and truncated toward zero.
-    int32_t (*scale_speed)(void* context, uint32_t byte){};
+    /// The script module binds this. The program writes 0 there.
+    void (*clear_script_word)(void* context, KingdomsUnit& unit){};
 
-    /// Places the unit at the three positions with the occupy code. Must be set.
+    /// The motion record the unit names. Must be set when the unit has motion.
     ///
-    /// Five stack arguments: the unit, then x, y, z, and the two-bit code.
-    /// The return is ignored.
-    void (*place)(
-        void* context, KingdomsUnit& unit, int32_t x, int32_t y, int32_t z, uint32_t occupy
-    ){};
-
-    /// Spawns a unit from a message for a seat. Must be set.
-    ///
-    /// The seat is the first stack argument and only its low byte is read: a
-    /// seat of 10 or more is rejected, and so is a seat that is empty, not in
-    /// status 1, 2 or 3, or whose index is 10. The message is the second
-    /// argument. The result is the whole register, a unit pointer or null.
-    KingdomsUnit* (*spawn)(void* context, uint32_t seat, const SpawnState* message){};
-
-    /// Sends the death of a live unit. Must be set.
-    ///
-    /// The unit and a zero code are the stack arguments. The return is ignored.
-    void (*send_death)(void* context, KingdomsUnit& unit, uint32_t code){};
-
-    /// Steps one dying unit. Must be set.
-    ///
-    /// The unit is the stack argument. The return is ignored.
-    void (*step_unit)(void* context, KingdomsUnit& unit){};
+    /// The movement module binds this. A null record ends the program. A unit
+    /// whose motion field is 0 does not ask.
+    movement::Motion* (*motion_record)(void* context, KingdomsUnit& unit){};
 
     /// Attaches or detaches the unit named by the link. Must be set.
     ///
@@ -202,14 +177,16 @@ struct ApplyHooks {
     /// The return is ignored.
     void (*reparent)(void* context, const CarryLink* link, uint32_t flag){};
 
-    /// Stores one activity byte. Must be set.
+    /// The unit a unit reference names. Must be set when a carrier slot is
+    /// read and the unit's carrier word is not 0.
     ///
-    /// The unit is the object. The value and the mode are the stack arguments.
-    /// A nonzero mode stores the old byte ORed with the value's low byte. A
-    /// zero mode stores the old byte ANDed with the complement of the value's
-    /// low byte. When the byte changes, the hook runs the script and network
-    /// work for that change. The return is ignored.
-    void (*set_activity)(void* context, KingdomsUnit& unit, uint32_t value, uint32_t mode){};
+    /// The match owner binds this. The carrier word is compared by the unit it
+    /// names: the link is kept when that unit is the live unit at the received
+    /// carrier slot and the piece is the same. A null result ends the program.
+    KingdomsUnit* (*unit_at)(void* context, oa_ref32 unit){};
+
+    /// Activity changes use the orders module's script, seat and notice calls.
+    orders::IssueOrderHooks activity{};
 };
 
 /// Calls made while match phase 3 is stored.
@@ -222,21 +199,11 @@ struct PhaseHooks {
     /// the first 32-bit word of that object.
     uint32_t (*session_kind)(void* context, uint32_t mission){};
 
-    /// Opens the alliance rebuild. Must be set.
-    ///
-    /// The one-word object is the object register. The byte is the stack
-    /// argument. A zero byte does not walk the seats. The return is ignored.
-    void (*alliance_begin)(void* context, uint32_t* object, uint32_t byte){};
-
     /// Rebuilds the per-seat alliance bytes. Must be set.
     ///
-    /// The same one-word object is the object register. No stack argument.
+    /// The object is the one word returned by the seat reset. The match
+    /// owner rebuilds both alliance rows. No result is used.
     void (*alliance_rebuild)(void* context, uint32_t* object){};
-
-    /// Finishes the alliance rebuild. Must be set.
-    ///
-    /// The same object. The hook returns at once. No stack argument.
-    void (*alliance_finish)(void* context, uint32_t* object){};
 
     /// Stores the match phase. Must be set.
     ///
@@ -269,11 +236,12 @@ struct ShutdownHooks {
     /// entry. The return is ignored.
     void (*dismiss)(void* context, uint32_t child, uint32_t code){};
 
-    /// Releases the palette, the sounds, the map, and the packet ring. Each must be set.
+    /// Releases the palette and the sounds. Each must be set.
     void (*release_palette)(void* context){};
     void (*release_sound)(void* context){};
+
+    /// Releases one map. Must be set. The map owner binds this.
     void (*release_map)(void* context){};
-    void (*release_packets)(void* context){};
 
     /// Clears the console label table. Must be set.
     ///
@@ -307,6 +275,15 @@ struct ShutdownHooks {
     void (*free_object)(void* context, uint32_t object){};
 };
 
+/// State and services shared with the simulation step of this frame.
+struct FrameStep {
+    tick::MatchClock& clock;
+    commands::GameSpeed& speed;
+    const tick::InputHold& input;
+    const tick::TickRecords& records;
+    const tick::TickHooks& calls;
+};
+
 /// Calls made while one frame is pumped.
 struct PumpHooks {
     void* context{};
@@ -314,27 +291,10 @@ struct PumpHooks {
     /// Reads input for the rendered view. Must be set. No argument.
     void (*render_view)(void* context){};
 
-    /// Takes one phase sample. Must be set when phase marks are on.
-    ///
-    /// The phase timer is the object. The slot is the stack argument. The hook
-    /// returns at once when the timer's sampling word is 0. The return
-    /// is ignored.
-    void (*mark_phase)(void* context, KingdomsPhaseTimer& timer, uint32_t slot){};
-
-    /// Prepares and runs the ticks of this frame. Must be set. No argument.
-    void (*pump_frame)(void* context){};
-
     /// Seconds on the frame clock. Must be set.
     ///
     /// The result is the floating value stored for the comparison and the log.
     double (*frame_seconds)(void* context){};
-
-    /// Reads the autostop switch. Must be set.
-    ///
-    /// The result is the whole register, as a signed count of seconds. Zero
-    /// skips the timing line. A second call, made only when the first was not
-    /// zero, is the deadline added to the clock's start.
-    int32_t (*read_autostop)(void* context){};
 
     /// Bytes currently mapped. Must be set when the timing line is written.
     ///
@@ -345,22 +305,25 @@ struct PumpHooks {
     /// Shows the finished timing line. Must be set when the line is written.
     void (*debug_line)(void* context, const char* text){};
 
+    /// Writes the finished timing line. The application binds this.
+    ///
+    /// Called after the debug line, with the same text. This module does not
+    /// open the file.
+    void (*write_timing_file)(void* context, const char* text){};
+
     /// Session kind. Must be set. Same contract as PhaseHooks::session_kind.
     uint32_t (*session_kind)(void* context, uint32_t mission){};
 
     /// Leaves the match. Must be set on a drop or a restart. No argument.
     void (*leave_match)(void* context){};
 
-    /// Finds a window by its id. Must be set on a drop.
+    /// Opens the end-of-match object. The screen module binds this.
     ///
-    /// The id is the stack argument. The result is the whole register, a
-    /// window pointer or null. The caller removes the argument.
-    uint32_t (*find_window)(void* context, uint32_t id){};
-
-    /// Shows a window. Must be set when find_window did not return null.
-    ///
-    /// The window is the object. No stack argument.
-    void (*show_window)(void* context, uint32_t window){};
+    /// The program asks for 159 bytes and, when that block is not null,
+    /// constructs the end-of-match object on it. A null block is returned as
+    /// 0. This routine returns at once either way, so the closing sample is
+    /// not taken and the match is not restarted.
+    uint32_t (*open_end_match)(void* context){};
 
     /// Whether the host-drop path continues. Must be set for session kind 3.
     ///
@@ -381,14 +344,17 @@ struct PumpHooks {
 
     /// The seat a drop names. Must be set when pending_drop is not positive.
     ///
-    /// The result is the whole register. Only the low byte is the seat.
+    /// The result is the whole register. Only the low byte is the seat. A low
+    /// byte outside the player table ends the program.
     uint32_t (*drop_seat)(void* context){};
 
-    /// Sets a flag on a drop window. Must be set when the window was found.
+    /// Opens the drop object. The screen module binds this.
     ///
-    /// The window is the object. The flag is the stack argument, 0 or 1. The hook
-    /// removes the argument.
-    void (*set_window_flag)(void* context, uint32_t window, uint32_t flag){};
+    /// The program asks for 171 bytes and, when that block is not null,
+    /// constructs the drop object on it. The flag is 0 or 1. A null block is
+    /// returned as 0. This routine sets the noted bit either way and returns,
+    /// so the closing sample is not taken.
+    uint32_t (*open_drop)(void* context, uint32_t flag){};
 
     /// Looks up a seat's network id. Must be set while walking seats on a later drop.
     ///
@@ -431,17 +397,14 @@ struct PumpHooks {
 
     /// The mission name. Must be set for session kind 2.
     ///
-    /// The mission pointer is the object. The result is the whole register, a
-    /// pointer to the name.
-    uint32_t (*mission_name)(void* context, uint32_t mission){};
+    /// The mission pointer is the object. The result is the name. A name of
+    /// 256 bytes or more ends the program.
+    const char* (*mission_name)(void* context, uint32_t mission){};
 
     /// Reloads the mission under the copied name. Must be set for session kind 2.
     ///
     /// The mission pointer is the object. The copied name is the stack argument.
     void (*reload_named)(void* context, uint32_t mission, const char* name){};
-
-    /// Runs after a kind-2 reload and before the phase store. Must be set. No argument.
-    void (*after_reload)(void* context){};
 
     /// Stores the match phase. Must be set on a restart. Same contract as
     /// PhaseHooks::set_phase. This routine passes 1.
@@ -450,30 +413,32 @@ struct PumpHooks {
 
 /// Applies one full unit state from a bit stream.
 ///
-/// A type field of zero steps a dying unit, or sends death for a live unit
-/// that is not dying, and returns. A set skip bit returns before any field is
-/// written. Otherwise the positions, the bank, the heading, the pitch and the
-/// speed are read. A positive maximum speed scales one byte and keeps the
-/// high half of that signed product. A carrier slot of zero, or a carrier
-/// that is missing or not alive, returns before the unit is placed. A unit
-/// whose type or life does not match is spawned from a message; a null spawn
-/// returns. Health, the build fraction, the activity byte and the veteran
-/// level follow. The build fraction is stored only when the 53-bit product
-/// differs from the stored value as a number. The script machine's second
-/// word is cleared. A unit with no motion returns before the motion words.
+/// A type field whose low 16 bits are zero removes a dying unit, or sends
+/// death for a live unit that is not dying, and returns. A set skip bit
+/// returns before any field is written. Otherwise the positions, the bank,
+/// the heading, the pitch and the speed are read. A positive maximum speed
+/// scales one byte and shifts the signed product right by 16. A carrier
+/// slot of zero, or a carrier that is missing or not alive, returns before
+/// the unit is placed. A unit whose type or life does not match is spawned
+/// from a message; a null spawn returns. Health, one build-fraction byte,
+/// the activity byte and the veteran level follow. The fraction byte is not
+/// stored. The script machine's second word is cleared. A unit with no motion
+/// returns before the motion words.
 ///
-/// @param game match that holds the definitions, the unit array and the type width
+/// @param env units, definitions, and the calls a spawn or a removal reaches
 /// @param cursor bit stream, advanced as fields are read
 /// @param unit unit the state names; a spawn may select a different unit
 /// @param experience_bits width of the veteran-level field
+/// @param world plots the place reads when the cell or the occupy code changes
+/// @param footprints calls the place reaches when the cell or the occupy code changes
 /// @param hooks calls reached from this routine
-/// @quirk A stored build fraction that is not a number is left as it is, and
-/// the build bit is not set.
 void sim_apply_full_unit_state(
-    KingdomsGame& game,
-    BitCursor& cursor,
+    units::UnitEnv& env,
+    remote::BitCursor& cursor,
     KingdomsUnit& unit,
     uint32_t experience_bits,
+    const map::MapWorld& world,
+    const map::FootprintHooks& footprints,
     const ApplyHooks& hooks
 ) noexcept;
 
@@ -506,8 +471,10 @@ void sim_apply_full_unit_state(
 /// 0 or it has a unit limit and the local seat is not allied with it.
 ///
 /// @param game match whose tick, seats and info blocks are read
+/// @param info resolves each seat's info block
 /// @return 1 when the warmup has passed and no hostile seat remains
-[[nodiscard]] uint32_t sim_no_active_enemy_after_warmup(const KingdomsGame& game) noexcept;
+[[nodiscard]] uint32_t
+sim_no_active_enemy_after_warmup(const KingdomsGame& game, const SeatInfoHooks& info) noexcept;
 
 /// Returns 0 before tick 900, and otherwise whether the local seat is wiped.
 ///
@@ -521,19 +488,29 @@ void sim_apply_full_unit_state(
 /// Releases the desktop, the presentation, the map and the match files.
 ///
 /// The desktop child is dismissed only when the close call returned a
-/// pointer. The settings object is released only when `settings` is not null.
-/// The input block is always freed.
+/// pointer. The loaded pictures are released after the map. The settings
+/// object is released only when `settings` is not null. The input block is
+/// always freed.
 ///
 /// @param game match whose messages and input block are released
 /// @param settings settings object, or 0 when there is none
+/// @param pictures picture tables released with the loaded map
+/// @param maps surface and picture releases the loaded map reaches
 /// @param hooks calls reached from this routine
-void sim_shutdown_match(KingdomsGame& game, uint32_t settings, const ShutdownHooks& hooks) noexcept;
+void sim_shutdown_match(
+    KingdomsGame& game,
+    uint32_t settings,
+    map::LoadedPictures& pictures,
+    const map::LoadedMapHooks& maps,
+    const ShutdownHooks& hooks
+) noexcept;
 
 /// Stores match phase 3, rebuilding alliances outside session kind 1.
 ///
 /// The phase store is the hook's. This routine does not write the match
-/// phase itself. Kind 1 skips the three alliance calls. The alliance object
-/// is one word this routine does not read.
+/// phase itself. Kind 1 skips the alliance work. The initial reset takes
+/// flag zero, leaving both rows alone until the rebuild. The one-word
+/// object expires as soon as the rebuild returns.
 ///
 /// @param game match whose mission is read
 /// @param hooks calls reached from this routine
@@ -543,16 +520,28 @@ void sim_set_match_phase_3(KingdomsGame& game, const PhaseHooks& hooks) noexcept
 ///
 /// The frame count steps by one. The timing line is written when the autostop
 /// switch is set and the second autostop reading plus the clock start is
-/// below the frame clock, and the lost-link bit is set then. A lost link of
-/// session kind other than 3 leaves the match. Kind 3 raises the drop notice
-/// once, then walks the seats. A restart of kind 1 or 2 reloads the mission
-/// and stores phase 1. Both phase samples use slot 21, and only when phase
-/// marks are on. A return that shows a window does not take the closing sample.
+/// below the frame clock, and the lost-link bit is set then. A sum equal to
+/// the clock does not write the line. A lost link of session kind other than
+/// 3 leaves the match and opens the end-of-match object. Kind 3 raises the
+/// drop notice once, then walks the seats. After that walk the kind is read
+/// again: kind 3 sends the notice and then leaves, and any other kind leaves
+/// without the notice. A null block returns at once. A restart of kind 1 or 2
+/// reloads the mission and stores phase 1. Both phase samples use slot 21,
+/// and only when phase marks are on. No return on the leave path takes the
+/// closing sample.
 ///
 /// @param game match that is pumped
 /// @param clock frame count and the clock reading the match started from
+/// @param step clock, speed, input and services for the frame and seat setup
+/// @param info resolves a seat's info block on the drop path
 /// @param hooks calls reached from this routine
 /// @quirk A clock reading that is not a number writes the timing line.
-void sim_pump_match_frame(KingdomsGame& game, FrameClock& clock, const PumpHooks& hooks) noexcept;
+void sim_pump_match_frame(
+    KingdomsGame& game,
+    FrameClock& clock,
+    const FrameStep& step,
+    const SeatInfoHooks& info,
+    const PumpHooks& hooks
+) noexcept;
 
 } // namespace oa::kingdoms::sim::core::session

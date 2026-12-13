@@ -45,8 +45,7 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-sim-core-test
     tests/sim-core-01_test.cpp
     tests/sim-core-02_test.cpp
-    tests/sim-core-03_test.cpp
-    tests/sim-core-13_test.cpp)
+    tests/sim-core-03_test.cpp)
   target_link_libraries(oa-kingdoms-sim-core-test
     PRIVATE oa-kingdoms-sim-core oa::base::game_math oa-test-support oa-options)
   target_link_libraries(oa-kingdoms-sim-core-test PRIVATE oa::kingdoms::sim::combat oa::data::mission_bind)
@@ -83,4 +82,10 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-sim-core-roster-test
     PRIVATE oa-kingdoms-sim-core oa-test-support oa-options)
   add_test(NAME kingdoms-sim-core-roster COMMAND oa-kingdoms-sim-core-roster-test)
+
+  add_executable(oa-kingdoms-sim-core-session-test tests/sim-core-13_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-core-session-test
+    PRIVATE oa-kingdoms-sim-core oa-test-support oa-options)
+  target_link_libraries(oa-kingdoms-sim-core-session-test PRIVATE oa::kingdoms::sim::combat)
+  add_test(NAME kingdoms-sim-core-session COMMAND oa-kingdoms-sim-core-session-test)
 endif()
