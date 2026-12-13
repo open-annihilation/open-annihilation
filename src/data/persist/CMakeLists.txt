@@ -13,10 +13,14 @@ add_library(oa-data-persist
 add_library(oa::data::persist ALIAS oa-data-persist)
 target_include_directories(oa-data-persist PUBLIC include)
 target_compile_features(oa-data-persist PUBLIC cxx_std_20)
-target_link_libraries(oa-data-persist PUBLIC oa-core-types oa-sim-world-environment oa-data-save-bank PRIVATE oa-base-text oa-base-bytes oa-options oa-data-defs oa-data-mission-types)
+target_link_libraries(oa-data-persist PUBLIC oa-core-types oa-sim-world-environment oa-data-save-bank PRIVATE oa-base-text oa-base-bytes oa-options oa-data-defs oa-data-mission-types oa-data-save-orders)
 
 if(BUILD_TESTING)
-  foreach(test_id IN ITEMS squash hapibank sections orders features profile enhanced-mode mutators brains)
+  add_executable(oa-persist-orders-test tests/orders_test.cpp)
+  target_link_libraries(oa-persist-orders-test PRIVATE oa-data-persist oa-formats-sqsh oa-test-support
+    oa-base-bytes oa-base-text oa-options)
+  add_test(NAME persist-orders COMMAND oa-persist-orders-test)
+  foreach(test_id IN ITEMS squash hapibank sections features profile enhanced-mode mutators brains)
     string(REPLACE "-" "_" source ${test_id})
     add_executable(oa-persist-${test_id}-test tests/${source}_test.cpp)
     target_link_libraries(oa-persist-${test_id}-test PRIVATE oa-data-persist oa-formats-sqsh oa-test-support

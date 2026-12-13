@@ -6,32 +6,23 @@
 #include "bank_util.hpp"
 
 #include "oa/core/unit_def.h"
-#include "oa/data/defs/unit_records.hpp"
 #include "oa/data/mission_types.hpp"
+#include "oa/data/save_orders.hpp"
+#include "oa/formats/tdf.hpp"
 
+#include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <cstring>
-#include <string_view>
 
 namespace oa::data::persist {
+namespace shared = oa::data::save_orders;
+
 namespace {
 
 using detail::load_le16;
 using detail::load_le32;
 using detail::store_le16;
 using detail::store_le32;
-
-// Room for "%s%s" of a blob name and a suffix: 127 characters, as in 3.1c.
-constexpr std::size_t key_bytes = 0x80;
-
-void suffixed(char (&out)[key_bytes], const char* blob_name, const char* suffix) {
-    std::snprintf(out, sizeof(out), "%s%s", blob_name, suffix);
-}
-
-void type_name_key(char (&out)[key_bytes], uint16_t type) {
-    std::snprintf(out, sizeof(out), order_key::type_name_format, static_cast<int>(type));
-}
 
 void write_blob(Bank* bank, const char* blob_name, const uint8_t* bytes, uint32_t size) {
     bank_open_blob_name(bank, blob_name);
@@ -142,6 +133,159 @@ void encode_goal(const SavedAirSeekGoal& goal, uint8_t* blob) {
     store_le16(blob + 0x24, goal.reserved_after_step);
     store_le16(blob + 0x26, goal.heading);
     store_le16(blob + 0x28, goal.reserved_after_heading);
+}
+
+constexpr uint32_t build_script_count = 3;
+
+// Follow_Ground sits past the count. It is not a build script. A count that
+// reaches it stores a type name for that mission.
+const char* const build_script_names[] = {
+    "MobileBuild",
+    "VTOL_MobileBuild",
+    "BuildingBuild",
+    "Follow_Ground",
+};
+
+const char* mission_name_of(uint8_t kind, void*) {
+    const auto names = data::mission_types::registered_names();
+    if (kind >= names.size())
+        return nullptr;
+    return names[kind].data();
+}
+
+uint8_t mission_index_of(const char* name, void*) {
+    return data::mission_types::index_for_name(name != nullptr ? name : "");
+}
+
+uint8_t mission_position_of(uint8_t position, void*) {
+    return mission_at_numbered_position(position);
+}
+
+bool owner_is_unit(uint16_t owner_id, const void* unit, void*) {
+    return owner_id == static_cast<const Unit*>(unit)->id;
+}
+
+bool owner_is_live_unit(uint16_t owner_id, const void* unit, void*) {
+    return owner_id != 0 && owner_id == static_cast<const Unit*>(unit)->id;
+}
+
+void encode_saved_order(const uint8_t* order, uint8_t* blob, void*) {
+    save_encode_order(reinterpret_cast<const SavedOrder*>(order), blob);
+}
+
+void decode_saved_order(const uint8_t* blob, uint8_t* order, void*) {
+    save_decode_order(blob, reinterpret_cast<SavedOrder*>(order));
+}
+
+int compare_unit_names(const char* left, const char* right) {
+    return oa::formats::tdf::compare_nocase(left, right);
+}
+
+void write_goal_circle(const uint8_t* goal, Bank* bank, const char* name, void*) {
+    save_write_circle_goal(&reinterpret_cast<const SavedGoal*>(goal)->circle, bank, name);
+}
+
+bool read_goal_circle(Bank* bank, const char* name, uint8_t* goal, void*) {
+    return save_read_circle_goal(bank, name, &reinterpret_cast<SavedGoal*>(goal)->circle);
+}
+
+void write_goal_ring(const uint8_t* goal, Bank* bank, const char* name, void*) {
+    save_write_ring_goal(&reinterpret_cast<const SavedGoal*>(goal)->ring, bank, name);
+}
+
+bool read_goal_ring(Bank* bank, const char* name, uint8_t* goal, void*) {
+    return save_read_ring_goal(bank, name, &reinterpret_cast<SavedGoal*>(goal)->ring);
+}
+
+void write_goal_outline(const uint8_t* goal, Bank* bank, const char* name, void*) {
+    save_write_outline_goal(&reinterpret_cast<const SavedGoal*>(goal)->outline, bank, name);
+}
+
+bool read_goal_outline(Bank* bank, const char* name, uint8_t* goal, void*) {
+    return save_read_outline_goal(bank, name, &reinterpret_cast<SavedGoal*>(goal)->outline);
+}
+
+void write_goal_air_target(const uint8_t* goal, Bank* bank, const char* name, void*) {
+    save_write_air_target_goal(&reinterpret_cast<const SavedGoal*>(goal)->air_target, bank, name);
+}
+
+bool read_goal_air_target(Bank* bank, const char* name, uint8_t* goal, void*) {
+    return save_read_air_target_goal(bank, name, &reinterpret_cast<SavedGoal*>(goal)->air_target);
+}
+
+void write_goal_air_seek(const uint8_t* goal, Bank* bank, const char* name, void*) {
+    save_write_air_seek_goal(&reinterpret_cast<const SavedGoal*>(goal)->air_seek, bank, name);
+}
+
+bool read_goal_air_seek(Bank* bank, const char* name, uint8_t* goal, void*) {
+    return save_read_air_seek_goal(bank, name, &reinterpret_cast<SavedGoal*>(goal)->air_seek);
+}
+
+void clear_saved_goal(uint8_t* goal, void*) {
+    *reinterpret_cast<SavedGoal*>(goal) = {};
+}
+
+void set_saved_goal_kind(uint8_t* goal, int32_t kind, void*) {
+    reinterpret_cast<SavedGoal*>(goal)->kind = kind;
+}
+
+// The last row sits past goal_kind_count. No saved goal has this kind. A count
+// that reaches it stores a goal for it.
+constexpr int32_t unused_goal_kind = 9;
+constexpr uint32_t goal_kind_count = 5;
+
+const shared::GoalKind goal_kinds[] = {
+    {static_cast<int32_t>(SavedGoalKind::circle), write_goal_circle, read_goal_circle},
+    {static_cast<int32_t>(SavedGoalKind::ring), write_goal_ring, read_goal_ring},
+    {static_cast<int32_t>(SavedGoalKind::outline), write_goal_outline, read_goal_outline},
+    {static_cast<int32_t>(SavedGoalKind::air_target), write_goal_air_target, read_goal_air_target},
+    {static_cast<int32_t>(SavedGoalKind::air_seek), write_goal_air_seek, read_goal_air_seek},
+    {unused_goal_kind, write_goal_circle, read_goal_circle},
+};
+
+static_assert(sizeof(SavedOrder) <= shared::order_record_limit);
+static_assert(order_blob_bytes <= shared::order_blob_limit);
+static_assert(sizeof(UnitDef::unit_name) <= shared::type_name_limit);
+
+shared::SavedOrderCall totala_order_call(const World* world) {
+    shared::SavedOrderCall call{};
+    call.types.records = reinterpret_cast<const uint8_t*>(world->unit_defs);
+    call.types.count = world->unit_def_count;
+    call.type_layout.stride = static_cast<uint32_t>(sizeof(UnitDef));
+    call.type_layout.name_at = static_cast<uint32_t>(offsetof(UnitDef, unit_name));
+    call.type_layout.name_bytes = static_cast<uint32_t>(sizeof(UnitDef::unit_name));
+    call.type_layout.skip_at = static_cast<uint32_t>(offsetof(UnitDef, flags));
+    call.type_layout.skip_bytes = static_cast<uint32_t>(sizeof(UnitDef::flags));
+    call.type_layout.skip_mask = unnumbered_type_flag;
+    call.type_layout.id_at = static_cast<uint32_t>(offsetof(UnitDef, type_id));
+    call.record.record_bytes = static_cast<uint32_t>(sizeof(SavedOrder));
+    call.record.owner_at = static_cast<uint32_t>(offsetof(SavedOrder, owner_id));
+    call.record.kind_at = static_cast<uint32_t>(offsetof(SavedOrder, kind));
+    call.record.goal_kind_at = static_cast<uint32_t>(offsetof(SavedOrder, goal_kind));
+    call.record.type_parameter_at = static_cast<uint32_t>(offsetof(SavedOrder, parameter_1));
+    call.keys.name_suffix = order_key::name_suffix;
+    call.keys.goal_suffix = order_key::goal_suffix;
+    call.keys.type_key_format = order_key::type_name_format;
+    call.keys.name_key_bytes = shared::key_buffer_limit;
+    call.keys.goal_key_bytes = shared::key_buffer_limit;
+    call.keys.blob_bytes = order_blob_bytes;
+    call.keys.name_limit = static_cast<uint32_t>(order_blob_name_limit);
+    call.hooks.encode = encode_saved_order;
+    call.hooks.decode = decode_saved_order;
+    call.hooks.mission_name = mission_name_of;
+    call.hooks.mission_index = mission_index_of;
+    call.hooks.mission_at_position = mission_position_of;
+    call.hooks.owner_matches = owner_is_unit;
+    call.hooks.owner_accepted = owner_is_live_unit;
+    call.hooks.build_names = build_script_names;
+    call.hooks.build_name_count = build_script_count;
+    call.hooks.compare = compare_unit_names;
+    call.hooks.clear_goal = clear_saved_goal;
+    call.hooks.set_goal_kind = set_saved_goal_kind;
+    call.hooks.goals = goal_kinds;
+    call.hooks.goal_count = goal_kind_count;
+    call.hooks.clear_kind_on_unknown_goal = false;
+    return call;
 }
 
 } // namespace
@@ -312,41 +456,21 @@ bool save_read_air_seek_goal(Bank* bank, const char* blob_name, SavedAirSeekGoal
 }
 
 bool save_order_names_type(uint8_t kind) {
-    const auto names = data::mission_types::registered_names();
-    if (kind >= names.size())
-        return false;
-    const std::string_view name = names[kind];
-    return name == "MobileBuild" || name == "VTOL_MobileBuild" || name == "BuildingBuild";
+    return shared::names_type(
+        mission_name_of(kind, nullptr), build_script_names, build_script_count
+    );
 }
 
 void save_write_order_type_name(const World* world, Bank* bank, uint16_t type) {
-    char key[key_bytes];
-    type_name_key(key, type);
-    if (bank_has_field(bank, key) || type == 0 || type >= world->unit_def_count)
-        return;
-    char name[sizeof(world->unit_defs[type].unit_name) + 1] = {};
-    std::memcpy(name, world->unit_defs[type].unit_name, sizeof(world->unit_defs[type].unit_name));
-    bank_set_text(bank, key, name);
+    const shared::SavedOrderCall call = totala_order_call(world);
+    shared::write_type_name(call.types, call.type_layout, call.keys, bank, type);
 }
 
 uint16_t save_resolve_order_type(const World* world, Bank* bank, uint16_t saved) {
-    char key[key_bytes];
-    type_name_key(key, saved);
-    if (bank_has_field(bank, key)) {
-        const char* name = bank_get_text(bank, key, nullptr);
-        return name != nullptr
-                   ? data::defs::unit_defs_type_id(world->unit_defs, world->unit_def_count, name)
-                   : 0;
-    }
-    uint16_t numbered = 0;
-    for (uint32_t type = 1; type < world->unit_def_count; ++type) {
-        if ((world->unit_defs[type].flags & unnumbered_type_flag) != 0)
-            continue;
-        if (numbered == saved)
-            return static_cast<uint16_t>(type - 1);
-        ++numbered;
-    }
-    return 0;
+    const shared::SavedOrderCall call = totala_order_call(world);
+    return shared::resolve_type(
+        call.types, call.type_layout, call.keys, bank, saved, call.hooks.compare
+    );
 }
 
 bool save_write_order(
@@ -357,46 +481,15 @@ bool save_write_order(
     Bank* bank,
     const char* blob_name
 ) {
-    const auto names = data::mission_types::registered_names();
-    if (order->owner_id != unit->id || bank == nullptr || blob_name == nullptr ||
-        std::strlen(blob_name) > order_blob_name_limit || order->kind >= names.size())
-        return false;
-    uint8_t blob[order_blob_bytes];
-    save_encode_order(order, blob);
-    write_blob(bank, blob_name, blob, sizeof(blob));
-    char key[key_bytes];
-    suffixed(key, blob_name, order_key::name_suffix);
-    const std::string_view mission = names[order->kind];
-    char mission_name[key_bytes] = {};
-    std::memcpy(
-        mission_name, mission.data(), mission.size() < key_bytes ? mission.size() : key_bytes - 1
+    const shared::SavedOrderCall call = totala_order_call(world);
+    return shared::write_order(
+        call,
+        reinterpret_cast<const uint8_t*>(order),
+        reinterpret_cast<const uint8_t*>(goal),
+        unit,
+        bank,
+        blob_name
     );
-    bank_set_text(bank, key, mission_name);
-    if (save_order_names_type(order->kind))
-        save_write_order_type_name(world, bank, static_cast<uint16_t>(order->parameter_1));
-    if (order->goal_kind == 0)
-        return true;
-    suffixed(key, blob_name, order_key::goal_suffix);
-    switch (static_cast<SavedGoalKind>(order->goal_kind)) {
-    case SavedGoalKind::circle:
-        save_write_circle_goal(&goal->circle, bank, key);
-        break;
-    case SavedGoalKind::ring:
-        save_write_ring_goal(&goal->ring, bank, key);
-        break;
-    case SavedGoalKind::outline:
-        save_write_outline_goal(&goal->outline, bank, key);
-        break;
-    case SavedGoalKind::air_target:
-        save_write_air_target_goal(&goal->air_target, bank, key);
-        break;
-    case SavedGoalKind::air_seek:
-        save_write_air_seek_goal(&goal->air_seek, bank, key);
-        break;
-    case SavedGoalKind::none:
-        break;
-    }
-    return true;
 }
 
 bool save_read_order(
@@ -407,53 +500,15 @@ bool save_read_order(
     SavedOrder* order,
     SavedGoal* goal
 ) {
-    *order = {};
-    *goal = {};
-    if (bank == nullptr || blob_name == nullptr || std::strlen(blob_name) > order_blob_name_limit)
-        return false;
-    uint8_t blob[order_blob_bytes];
-    if (!read_blob(bank, blob_name, blob, sizeof(blob)))
-        return false;
-    SavedOrder saved;
-    save_decode_order(blob, &saved);
-    char key[key_bytes];
-    suffixed(key, blob_name, order_key::name_suffix);
-    const char* mission = bank_get_text(bank, key, nullptr);
-    saved.kind = mission != nullptr ? data::mission_types::index_for_name(mission)
-                                    : mission_at_numbered_position(saved.kind);
-    if (saved.owner_id == 0 || saved.owner_id != unit->id ||
-        saved.kind == data::mission_types::unknown_mission)
-        return false;
-    if (save_order_names_type(saved.kind))
-        saved.parameter_1 =
-            save_resolve_order_type(world, bank, static_cast<uint16_t>(saved.parameter_1));
-    *order = saved;
-    suffixed(key, blob_name, order_key::goal_suffix);
-    bool read = false;
-    switch (static_cast<SavedGoalKind>(saved.goal_kind)) {
-    case SavedGoalKind::circle:
-        read = save_read_circle_goal(bank, key, &goal->circle);
-        break;
-    case SavedGoalKind::ring:
-        read = save_read_ring_goal(bank, key, &goal->ring);
-        break;
-    case SavedGoalKind::outline:
-        read = save_read_outline_goal(bank, key, &goal->outline);
-        break;
-    case SavedGoalKind::air_target:
-        read = save_read_air_target_goal(bank, key, &goal->air_target);
-        break;
-    case SavedGoalKind::air_seek:
-        read = save_read_air_seek_goal(bank, key, &goal->air_seek);
-        break;
-    case SavedGoalKind::none:
-        break;
-    }
-    if (read)
-        goal->kind = saved.goal_kind;
-    else
-        *goal = {};
-    return true;
+    const shared::SavedOrderCall call = totala_order_call(world);
+    return shared::read_order(
+        call,
+        reinterpret_cast<uint8_t*>(order),
+        reinterpret_cast<uint8_t*>(goal),
+        unit,
+        bank,
+        blob_name
+    );
 }
 
 } // namespace oa::data::persist

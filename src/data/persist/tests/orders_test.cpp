@@ -6,6 +6,9 @@
 #include "oa/data/persist/save_orders.hpp"
 #include "oa/base/text.hpp"
 
+// The bytes below are this game's. The writer and reader call the shared
+// saved-order code with this game's records.
+
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -245,6 +248,9 @@ void build_type_names() {
     SavedOrder follow{.owner_id = 3, .kind = follow_ground, .parameter_1 = 1};
     CHECK(save_write_order(saving.world.get(), &builder, &follow, &none, bank.get(), "u0003m0004"));
     CHECK(!bank_has_field(bank.get(), "UTYPENAME   1"));
+    SavedOrder yard{.owner_id = 3, .kind = building_build, .parameter_1 = 1};
+    CHECK(save_write_order(saving.world.get(), &builder, &yard, &none, bank.get(), "u0003m0005"));
+    CHECK(std::strcmp(bank_get_text(bank.get(), "UTYPENAME   1", ""), "ARMLAB") == 0);
 
     // Loading into a table with another type before them remaps by name.
     Types loading({{"ARMAAA", 0}, {"ARMLAB", 0}, {"ARMPW", 0}, {"ARMSOLAR", 0}});
@@ -263,6 +269,13 @@ void build_type_names() {
     bank_set_text(bank.get(), "UTYPENAME   2", "CORGONE");
     CHECK(save_read_order(loading.world.get(), &builder, bank.get(), "u0003m0002", &loaded, &goal));
     CHECK(loaded.parameter_1 == 0);
+
+    // The type-name writer is reached on its own, not only from a saved order.
+    Types named({{"ARMLAB", 0}, {"ARMPW", 0}, {"ARMSOLAR", 0}});
+    ScopedBank fresh;
+    bank_open_account(fresh.get(), "Units");
+    save_write_order_type_name(named.world.get(), fresh.get(), 2);
+    CHECK(std::strcmp(bank_get_text(fresh.get(), "UTYPENAME   2", ""), "ARMPW") == 0);
 }
 
 // Saves without mission or type names number missions and types by position.
@@ -402,6 +415,85 @@ void goal_layouts() {
     CHECK(circle.cell[0] == 1 && circle.tolerance == 3);
 }
 
+void owner_bounds() {
+    Types types({{"ARMLAB", 0}});
+    ScopedBank bank;
+    bank_open_account(bank.get(), "Units");
+    const SavedGoal none{};
+    const Unit one = unit_with_id(1);
+    SavedOrder live{.owner_id = 1, .kind = move_ground};
+    CHECK(save_write_order(types.world.get(), &one, &live, &none, bank.get(), "u0001m0000"));
+    SavedOrder loaded{};
+    SavedGoal goal{};
+    CHECK(save_read_order(types.world.get(), &one, bank.get(), "u0001m0000", &loaded, &goal));
+    CHECK(loaded.owner_id == 1 && loaded.kind == move_ground);
+
+    const Unit dead = unit_with_id(0);
+    SavedOrder zero{.owner_id = 0, .kind = move_ground};
+    CHECK(save_write_order(types.world.get(), &dead, &zero, &none, bank.get(), "u0000m0000"));
+    CHECK(!save_read_order(types.world.get(), &dead, bank.get(), "u0000m0000", &loaded, &goal));
+
+    const Unit owner = unit_with_id(7);
+    SavedOrder outside{.owner_id = 7, .kind = 68};
+    CHECK(!save_write_order(types.world.get(), &owner, &outside, &none, bank.get(), "u0007m0068"));
+}
+
+void other_goals() {
+    Types types({{"ARMLAB", 0}});
+    ScopedBank bank;
+    bank_open_account(bank.get(), "Units");
+    const Unit owner = unit_with_id(7);
+    SavedOrder order{.owner_id = 7, .kind = move_ground};
+    SavedGoal goal{};
+    SavedOrder loaded{};
+    SavedGoal back{};
+
+    order.goal_kind = static_cast<int32_t>(SavedGoalKind::ring);
+    goal.kind = order.goal_kind;
+    goal.ring = {{10, -20}, 0x30, 0x90, 1, 25};
+    CHECK(save_write_order(types.world.get(), &owner, &order, &goal, bank.get(), "u0007m0010"));
+    CHECK(save_read_order(types.world.get(), &owner, bank.get(), "u0007m0010", &loaded, &back));
+    CHECK(
+        back.kind == order.goal_kind && back.ring.cell[0] == 10 &&
+        back.ring.outer_radius_squared == 25
+    );
+
+    order.goal_kind = static_cast<int32_t>(SavedGoalKind::outline);
+    goal.kind = order.goal_kind;
+    goal.outline = {3, 7, -1, 9};
+    CHECK(save_write_order(types.world.get(), &owner, &order, &goal, bank.get(), "u0007m0011"));
+    CHECK(save_read_order(types.world.get(), &owner, bank.get(), "u0007m0011", &loaded, &back));
+    CHECK(back.kind == order.goal_kind && back.outline.left == 3 && back.outline.bottom == 9);
+
+    order.goal_kind = static_cast<int32_t>(SavedGoalKind::air_target);
+    goal.kind = order.goal_kind;
+    goal.air_target = {};
+    goal.air_target.unit_id = 0x21;
+    goal.air_target.stand_off = 0x640000;
+    CHECK(save_write_order(types.world.get(), &owner, &order, &goal, bank.get(), "u0007m0012"));
+    CHECK(save_read_order(types.world.get(), &owner, bank.get(), "u0007m0012", &loaded, &back));
+    CHECK(
+        back.kind == order.goal_kind && back.air_target.unit_id == 0x21 &&
+        back.air_target.stand_off == 0x640000
+    );
+
+    order.goal_kind = static_cast<int32_t>(SavedGoalKind::air_seek);
+    goal.kind = order.goal_kind;
+    goal.air_seek = {};
+    goal.air_seek.unit_id = 0x21;
+    goal.air_seek.heading = 0x4000;
+    CHECK(save_write_order(types.world.get(), &owner, &order, &goal, bank.get(), "u0007m0013"));
+    CHECK(save_read_order(types.world.get(), &owner, bank.get(), "u0007m0013", &loaded, &back));
+    CHECK(
+        back.kind == order.goal_kind && back.air_seek.unit_id == 0x21 &&
+        back.air_seek.heading == 0x4000
+    );
+
+    order.goal_kind = 9;
+    CHECK(save_write_order(types.world.get(), &owner, &order, &goal, bank.get(), "u0007m0014"));
+    CHECK(read_blob(bank.get(), "u0007m0014g").empty());
+}
+
 } // namespace
 
 int main() {
@@ -410,5 +502,7 @@ int main() {
     build_type_names();
     unnamed_positions();
     goal_layouts();
+    owner_bounds();
+    other_goals();
     return oa::data::persist::test::finish("persist-orders");
 }

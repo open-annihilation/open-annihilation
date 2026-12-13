@@ -74,6 +74,7 @@ src/data/profile-lines shared
 src/data/registry shared
 src/data/replays shared
 src/data/save-bank shared
+src/data/save-orders shared
 src/data/saves shared
 src/data/script-host shared
 src/data/unit-definitions totala
