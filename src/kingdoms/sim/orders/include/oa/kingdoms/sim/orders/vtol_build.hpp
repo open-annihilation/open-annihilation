@@ -88,9 +88,13 @@ OA_ASSERT_OFFSET(VtolBuildOrder, extra, 0x56);
 OA_ASSERT_OFFSET(VtolBuildOrder, marks, 0x5a);
 OA_ASSERT_OFFSET(VtolBuildOrder, next, 0x66);
 
-/// Twelve words of a filled order, first argument first.
+/// Twelve integer arguments of a filled order, first argument first.
+///
+/// Argument 2 is a point the fill reads during the call. It is `point`, not
+/// `word[2]`: that address belongs to the caller and is not an integer slot.
 struct FillWords {
     uintptr_t word[12]{};
+    const VtolVec3* point{};
 };
 
 /// Ten words of a mobile-build issue, first argument first.

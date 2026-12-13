@@ -4945,7 +4945,7 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
         nullptr,
         nullptr,
         nullptr,
-        runtime_.shell_
+        runtime_.shell_hooks()
     );
     Runtime& joiner = *joiner_runtime;
     NetworkPlay& joiner_play = NetworkPlay::of(joiner);

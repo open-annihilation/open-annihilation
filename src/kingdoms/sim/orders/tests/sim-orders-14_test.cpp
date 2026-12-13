@@ -76,6 +76,8 @@ struct World {
     int fill_n = 0;
     uint8_t fill_kind = 1;
     FillWords filled{};
+    bool fill_point_set = false;
+    VtolVec3 fill_point{};
     int queue_n = 0;
     bool queued_null = false;
     VtolBuildOrder* queued = nullptr;
@@ -356,6 +358,9 @@ VtolBuildOrder* on_fill(void*, VtolBuildOrder& storage, const FillWords& words) 
     World& w = world();
     w.fill_n += 1;
     w.filled = words;
+    w.fill_point_set = words.point != nullptr;
+    if (words.point != nullptr)
+        w.fill_point = *words.point;
     if (w.null_fill)
         return nullptr;
     storage.kind = w.fill_kind;
@@ -1091,6 +1096,7 @@ void ready_reclaim(VtolBuildOrder& order) {
 
 void check_reclaim() {
     fresh();
+    OA_CHECK(sizeof(world().filled.word) / sizeof(world().filled.word[0]) == 12u);
     VtolBuildOrder order{};
     ready_reclaim(order);
     order.target = 4;
@@ -1131,6 +1137,21 @@ void check_reclaim() {
     order.corner0_z = 5;
     order.corner1_z = 1;
     OA_CHECK(sim_order_vtol_reclaim(self(), order, 0, world().hooks) == 7);
+
+    fresh();
+    ready_reclaim(order);
+    order.corner0_y = 0;
+    order.corner0_z = 0;
+    order.corner0_x = 1;
+    OA_CHECK(sim_order_vtol_reclaim(self(), order, 0, world().hooks) == 1);
+
+    fresh();
+    ready_reclaim(order);
+    order.corner0_x = 1;
+    order.corner1_x = 2;
+    order.corner0_z = 4;
+    order.corner1_z = 4;
+    OA_CHECK(sim_order_vtol_reclaim(self(), order, 0, world().hooks) == 1);
 
     fresh();
     ready_reclaim(order);
@@ -1203,7 +1224,12 @@ void check_reclaim() {
     OA_CHECK(world().alloc_bytes == 0x72u);
     OA_CHECK(world().filled.word[0] == 6u);
     OA_CHECK(world().filled.word[1] == 0u);
+    OA_CHECK(world().filled.word[2] == 0u);
     OA_CHECK(world().filled.word[3] == 0u);
+    OA_CHECK(world().fill_point_set);
+    OA_CHECK(world().fill_point.x == 8);
+    OA_CHECK(world().fill_point.y == 9);
+    OA_CHECK(world().fill_point.z == 10);
     OA_CHECK(world().queue_n == 1);
     OA_CHECK(world().queued != nullptr);
 
@@ -1925,6 +1951,91 @@ void check_hover() {
     fresh();
     order = opened_area();
     order.state = 1;
+    order.phase = 3;
+    order.wait = 1;
+    self().speed_limit = 0x10000;
+    self().pos_x = 1000;
+    self().pos_y = 7;
+    self().pos_z = 2000;
+    self().heading = 0;
+    world().weapon.air_to_air_distance = 100;
+    state = 1;
+    preview = 1;
+    take(preview, 0xf);
+    take(preview, 0xf);
+    const auto forward = static_cast<uint16_t>(
+        static_cast<uint16_t>(take(preview, 0x5555) + self().heading) +
+        static_cast<uint16_t>(0x2000)
+    );
+    const int32_t hover_scale = static_cast<int32_t>((1u * 25u) << 18);
+    const int32_t forward_magnitude =
+        static_cast<int32_t>((static_cast<int64_t>(0x10000) * hover_scale) >> 16);
+    OA_CHECK(run_area(order, 0, 0, state) == 2);
+    OA_CHECK(world().init_point.x == 1000 - sine_scaled(forward, forward_magnitude));
+
+    fresh();
+    order = opened_area();
+    order.state = 1;
+    order.phase = 3;
+    order.wait = 16;
+    world().weapon.air_to_air_distance = 100;
+    state = 1;
+    OA_CHECK(run_area(order, 0, 0, state) == 2);
+    OA_CHECK(world().order_state_arg == 21);
+
+    fresh();
+    order = opened_area();
+    order.state = 1;
+    order.phase = 6;
+    order.wait = 12;
+    world().weapon.air_to_air_distance = 100;
+    state = 1;
+    OA_CHECK(run_area(order, 0, 0, state) == 2);
+    OA_CHECK(world().order_state_arg == 9);
+
+    fresh();
+    order = opened_area();
+    order.state = 1;
+    order.phase = 0;
+    order.wait = 1;
+    self().pos_x = 0x20000;
+    target().pos_x = 0;
+    self().pos_z = 0;
+    target().pos_z = 0;
+    world().weapon.air_to_air_distance = 0;
+    world().defs[0].air_to_air_distance = 0;
+    state = 1;
+    OA_CHECK(run_area(order, 0, 0, state) == 5);
+
+    fresh();
+    order = opened_area();
+    order.state = 1;
+    order.phase = 0;
+    order.wait = 1;
+    self().pos_x = 0x7fffffff;
+    target().pos_x = 0;
+    self().pos_z = 0;
+    target().pos_z = 0;
+    world().weapon.air_to_air_distance = 0;
+    world().defs[0].air_to_air_distance = 0;
+    state = 1;
+    OA_CHECK(run_area(order, 0, 0, state) == 5);
+
+    fresh();
+    order = opened_area();
+    order.state = 1;
+    order.phase = 0;
+    order.wait = 1;
+    self().pos_x = 3 << 16;
+    self().pos_z = 4 << 16;
+    world().weapon.air_to_air_distance = 1;
+    world().defs[0].air_to_air_distance = 100;
+    state = 5;
+    OA_CHECK(run_area(order, 0, 0, state) == 5);
+
+    fresh();
+    order = opened_area();
+    order.state = 1;
     order.wait = 0;
     self().pos_x = static_cast<int32_t>(0x80000000u);
     self().pos_z = static_cast<int32_t>(0x80000000u);
@@ -2295,6 +2406,16 @@ void abort_missing_def() {
     (void)sim_probe_build_footprint(*game, world().defs, 1, world().hooks);
 }
 
+void abort_null_definitions() {
+    fresh();
+    (void)sim_probe_build_footprint(*game, nullptr, 1, world().hooks);
+}
+
+void abort_null_name() {
+    fresh();
+    sim_issue_build_by_name(nullptr, self(), 1, *game, world().hooks);
+}
+
 void abort_null_span() {
     fresh();
     world().span.begin = nullptr;
@@ -2386,6 +2507,8 @@ int main() {
     expect_end("not implemented: yard_test\n", abort_unset_yard);
     expect_end("missing: seat\n", abort_missing_seat);
     expect_end("missing: unit definition\n", abort_missing_def);
+    expect_end("missing: unit definition\n", abort_null_definitions);
+    expect_end("missing: name\n", abort_null_name);
     expect_end("missing: unit\n", abort_null_span);
     expect_end("missing: order\n", abort_formation);
     expect_end("missing: order\n", abort_fill);

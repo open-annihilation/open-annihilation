@@ -777,7 +777,7 @@ int32_t sim_order_vtol_reclaim(
     }
     FillWords words{};
     words.word[0] = script[0];
-    words.word[2] = reinterpret_cast<uintptr_t>(&updated);
+    words.point = &updated;
     VtolBuildOrder* filled = need(hooks.fill_order, "fill_order")(
         hooks.context, *static_cast<VtolBuildOrder*>(storage), words
     );

@@ -745,6 +745,12 @@ class Runtime final : public menu::Host,
     ///     ScreenServices::quit asked for
     int run();
 
+    /// The shell hooks the runtime was built with, for a second runtime that
+    /// must run the same ones (the loopback check's joining machine).
+    ///
+    /// @return the runtime's copy of the shell table, which lives as long as it
+    [[nodiscard]] const ShellExtension& shell_hooks() const noexcept { return shell_; }
+
     /// Enters a console line through the chat line's own input path: Enter, the line, Enter.
     ///
     /// Throws std::runtime_error when Enter does not open or submit the line.
