@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 
 #ifndef _WIN32
 #include <csignal>
@@ -23,18 +24,21 @@ namespace {
 
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::sim::map::ByteWords;
-using oa::kingdoms::sim::map::CellMoveHooks;
 using oa::kingdoms::sim::map::DwordWords;
+using oa::kingdoms::sim::map::FootprintHooks;
 using oa::kingdoms::sim::map::HeldCallHooks;
+using oa::kingdoms::sim::map::MapWorld;
 using oa::kingdoms::sim::map::MarkedCells;
 using oa::kingdoms::sim::map::PathCell;
 using oa::kingdoms::sim::map::PathHeapNode;
 using oa::kingdoms::sim::map::SoundChoice;
 using oa::kingdoms::sim::map::SoundGroup;
+using oa::kingdoms::sim::map::SoundPlayback;
 using oa::kingdoms::sim::map::SoundRow;
 using oa::kingdoms::sim::map::TailClockHooks;
 using oa::kingdoms::sim::map::TailStore;
 using oa::kingdoms::sim::map::WeightedSoundHooks;
+namespace sound = oa::kingdoms::audio::sound;
 using oa::kingdoms::sim::map::forward_held_call;
 using oa::kingdoms::sim::map::path_clear_marked_cells;
 using oa::kingdoms::sim::map::path_not_implemented;
@@ -50,7 +54,6 @@ using oa::kingdoms::sim::map::util_resize_dword_vector;
 void check_records() {
     OA_CHECK(sizeof(PathCell) == 4);
     OA_CHECK(offsetof(PathCell, open) == 0);
-    OA_CHECK(sizeof(PathHeapNode) == 16);
     OA_CHECK(offsetof(PathHeapNode, index) == 0);
     OA_CHECK(offsetof(PathHeapNode, key) == 12);
     OA_CHECK(path_not_implemented().empty());
@@ -74,6 +77,15 @@ void check_dword_words() {
     util_resize_dword_vector(store, 2, 0xffffffffu);
     OA_CHECK(store.count == 2);
     OA_CHECK(words[0] == 0x10);
+
+    uint32_t exact[4] = {0x10, 0x11, 0, 0};
+    DwordWords room{exact, 2, 4};
+    util_resize_dword_vector(room, 4, 0x77);
+    OA_CHECK(room.count == 4);
+    OA_CHECK(exact[0] == 0x10);
+    OA_CHECK(exact[1] == 0x11);
+    OA_CHECK(exact[2] == 0x77);
+    OA_CHECK(exact[3] == 0x77);
 }
 
 void check_byte_words() {
@@ -91,6 +103,15 @@ void check_byte_words() {
     util_resize_byte_vector(store, 1, 0xff);
     OA_CHECK(store.count == 1);
     OA_CHECK(bytes[1] == 2);
+
+    uint8_t exact[4] = {0x10, 0x11, 0, 0};
+    ByteWords room{exact, 2, 4};
+    util_resize_byte_vector(room, 4, 0x77);
+    OA_CHECK(room.count == 4);
+    OA_CHECK(exact[0] == 0x10);
+    OA_CHECK(exact[1] == 0x11);
+    OA_CHECK(exact[2] == 0x77);
+    OA_CHECK(exact[3] == 0x77);
 }
 
 void check_erase() {
@@ -240,7 +261,7 @@ uint32_t held_returns(void* context, void* held, uint32_t first, uint32_t second
     log->held = held;
     log->first = first;
     log->second = second;
-    return 0x42;
+    return 0x12345678;
 }
 
 void check_held_call() {
@@ -248,33 +269,98 @@ void check_held_call() {
     int marker = 0;
     HeldCallHooks hooks{&log, held_returns};
     const uint32_t got = forward_held_call(&marker, 0x111, 0x222, hooks);
-    OA_CHECK(got == 0x42);
+    OA_CHECK(got == 0x12345678);
     OA_CHECK(log.held == &marker);
     OA_CHECK(log.first == 0x111);
     OA_CHECK(log.second == 0x222);
 }
 
-void expect_octant(int32_t dx, int32_t dy, uint32_t move_class, uint32_t want) {
-    OA_CHECK(path_octant_from_delta(dx, dy, move_class) == want);
-}
+// Reference cases, generated: set pmmpxwsnxw, 69 cases. Do not edit by hand.
+struct PathOctantCase {
+    const char* name{};
+    int32_t dx{};
+    int32_t dy{};
+    uint32_t move_class{};
+    uint32_t result{};
+};
+
+inline constexpr PathOctantCase path_octant_cases[] = {
+    {"case 0", 0, 0, 0u, 5u},
+    {"case 1", 10, 1, 0u, 6u},
+    {"case 2", 1, 10, 0u, 4u},
+    {"case 3", -10, -1, 1u, 2u},
+    {"case 4", 5, -5, 8u, 7u},
+    {"case 5", 100, 10, 0u, 6u},
+    {"case 6", -1, 0, 2u, 2u},
+    {"case 7", 0, -1, 3u, 0u},
+    {"case 8", 16, 10, 0u, 6u},
+    {"case 9", 15, 10, 0u, 5u},
+    {"case 10", 51, 10, 1u, 6u},
+    {"case 11", 50, 10, 1u, 5u},
+    {"case 12", 25, 10, 8u, 6u},
+    {"case 13", 24, 10, 8u, 5u},
+    {"case 14", 50, 10, 7u, 5u},
+    {"case 15", (-2147483647 - 1), 0, 0u, 4u},
+    {"case 16", 16, 10, 2147483648u, 5u},
+    {"case 17", 25, 10, 4294967295u, 6u},
+    {"case 18", 15, -10, 0u, 7u},
+    {"case 19", 16, -10, 0u, 6u},
+    {"case 20", 10, -15, 0u, 7u},
+    {"case 21", 10, -16, 0u, 0u},
+    {"case 22", -10, 15, 0u, 3u},
+    {"case 23", -10, 16, 0u, 4u},
+    {"case 24", -15, -10, 0u, 1u},
+    {"case 25", -16, -10, 0u, 2u},
+    {"case 26", -10, -15, 0u, 1u},
+    {"case 27", -10, -16, 0u, 0u},
+    {"case 28", -1, -10, 0u, 0u},
+    {"seed 20261213 case 0", 32767, -506895863, 348u, 6u},
+    {"seed 20261213 case 1", -1746127770, 88487408, 4294967124u, 4u},
+    {"seed 20261213 case 2", -365, 1, 3197169983u, 2u},
+    {"seed 20261213 case 3", -535605930, 1508219578, 154726949u, 3u},
+    {"seed 20261213 case 4", -2, 0, 596u, 2u},
+    {"seed 20261213 case 5", 1788028980, 3, 0u, 6u},
+    {"seed 20261213 case 6", 1796717622, 3, 2183130768u, 6u},
+    {"seed 20261213 case 7", 1, -20, 4018362839u, 0u},
+    {"seed 20261213 case 8", -1895942146, -592, 39424398u, 2u},
+    {"seed 20261213 case 9", 283475949, 217, 3887196948u, 4u},
+    {"seed 20261213 case 10", 8, 1073741823, 1079122943u, 6u},
+    {"seed 20261213 case 11", -112, 190, 145u, 3u},
+    {"seed 20261213 case 12", 1134736908, -1123928670, 2123676023u, 7u},
+    {"seed 20261213 case 13", 321722336, 458999112, 4156649282u, 6u},
+    {"seed 20261213 case 14", -221, 1979906841, 2u, 2u},
+    {"seed 20261213 case 15", 2, 8, 4294966842u, 4u},
+    {"seed 20261213 case 16", 449408526, 1846092003, 4294966883u, 4u},
+    {"seed 20261213 case 17", 169, -818514725, 2147483649u, 6u},
+    {"seed 20261213 case 18", 1009531260, -235, 576921181u, 6u},
+    {"seed 20261213 case 19", 3, -1703904495, 3934163838u, 6u},
+    {"seed 20261213 case 20", -1311691707, 32767, 4017415468u, 2u},
+    {"seed 20261213 case 21", -346, 1796430472, 65535u, 4u},
+    {"seed 20261213 case 22", -566763342, 1868400244, 3u, 2u},
+    {"seed 20261213 case 23", -567, -1910255357, 4294967294u, 2u},
+    {"seed 20261213 case 24", 32767, -183, 32768u, 6u},
+    {"seed 20261213 case 25", 438, -345, 3913925424u, 7u},
+    {"seed 20261213 case 26", 872355030, 65535, 2505232151u, 6u},
+    {"seed 20261213 case 27", -229876922, 364362898, 2130648683u, 3u},
+    {"seed 20261213 case 28", 527340867, 65535, 2147483649u, 6u},
+    {"seed 20261213 case 29", 1431752040, 2, 4294966889u, 6u},
+    {"seed 20261213 case 30", -1, -358874220, 4294966717u, 1u},
+    {"seed 20261213 case 31", 2014798686, -211, 2u, 7u},
+    {"seed 20261213 case 32", 1073741823, 383, 188302156u, 6u},
+    {"seed 20261213 case 33", 2147483647, 0, 112u, 4u},
+    {"seed 20261213 case 34", 1209928163, 255, 1235956294u, 4u},
+    {"seed 20261213 case 35", -447, 2, 256u, 2u},
+    {"seed 20261213 case 36", 814793061, 2004865629, 1579320898u, 4u},
+    {"seed 20261213 case 37", -2113502507, -60983248, 2437715836u, 0u},
+    {"seed 20261213 case 38", 444959191, 4, 2147483647u, 6u},
+    {"seed 20261213 case 39", -1417573665, 1761167793, 4u, 2u},
+};
+// End of reference cases pmmpxwsnxw.
 
 void check_octant() {
-    expect_octant(0, 0, 0, 5);
-    expect_octant(10, 1, 0, 6);
-    expect_octant(1, 10, 0, 4);
-    expect_octant(-10, -1, 1, 2);
-    expect_octant(5, -5, 8, 7);
-    expect_octant(100, 10, 0, 6);
-    expect_octant(-1, 0, 2, 2);
-    expect_octant(0, -1, 3, 0);
-    expect_octant(16, 10, 0, 6);
-    expect_octant(15, 10, 0, 5);
-    expect_octant(51, 10, 1, 6);
-    expect_octant(50, 10, 1, 5);
-    expect_octant(25, 10, 8, 6);
-    expect_octant(24, 10, 8, 5);
-    expect_octant(50, 10, 7, 5);
-    expect_octant(static_cast<int32_t>(0x80000000u), 0, 0, 4);
+    for (const PathOctantCase& item : path_octant_cases) {
+        OA_CHECK(path_octant_from_delta(item.dx, item.dy, item.move_class) == item.result);
+    }
 }
 
 void check_sift() {
@@ -317,6 +403,35 @@ void check_sift() {
     path_sift_heap_up(ordered_heap, 1);
     OA_CHECK(ordered_heap[0] == &ordered[0]);
     OA_CHECK(ordered[1].index == 1);
+
+    struct SiftCase {
+        int32_t before[7];
+        int32_t after[7];
+        int32_t from[7];
+    };
+
+    const SiftCase cases[] = {
+        {{2, 9, 8, 6, 1, 4, 0}, {0, 9, 2, 6, 1, 4, 8}, {6, 1, 0, 3, 4, 5, 2}},
+        {{3, 9, 8, 6, 1, 4, 3}, {3, 9, 3, 6, 1, 4, 8}, {0, 1, 6, 3, 4, 5, 2}},
+        {{-5, 9, 8, 6, 1, 4, 3}, {-5, 9, 3, 6, 1, 4, 8}, {0, 1, 6, 3, 4, 5, 2}},
+        {{-5, 9, -2, 6, 1, 4, -3}, {-5, 9, -3, 6, 1, 4, -2}, {0, 1, 6, 3, 4, 5, 2}},
+        {{0, 9, 5, 6, 1, 4, -3}, {-3, 9, 0, 6, 1, 4, 5}, {6, 1, 0, 3, 4, 5, 2}},
+    };
+    for (const SiftCase& item : cases) {
+        PathHeapNode more[7]{};
+        PathHeapNode* line[7]{};
+        for (int index = 0; index < 7; ++index) {
+            more[index].key = item.before[index];
+            more[index].index = index;
+            line[index] = &more[index];
+        }
+        path_sift_heap_up(line, 6);
+        for (int index = 0; index < 7; ++index) {
+            OA_CHECK(line[index]->key == item.after[index]);
+            OA_CHECK(line[index] == &more[item.from[index]]);
+            OA_CHECK(line[index]->index == index);
+        }
+    }
 }
 
 double clock_seconds(void* context) {
@@ -339,7 +454,21 @@ void expect_tail(double seconds, uint32_t size, uint32_t pad) {
     OA_CHECK(tail[size] == 0xab);
 }
 
+void check_exact_tail() {
+    uint8_t bytes[3504];
+    std::memset(bytes, 0xab, sizeof bytes);
+    TailStore store{bytes, static_cast<uint32_t>(sizeof bytes)};
+    double seconds = 1.5;
+    TailClockHooks hooks{&seconds, clock_seconds};
+    uint8_t* tail = util_alloc_zeroed_tail(store, 4, hooks);
+    OA_CHECK(tail == bytes + 3500);
+    OA_CHECK(tail[0] == 0);
+    OA_CHECK(tail[3] == 0);
+    OA_CHECK(bytes[3499] == 0xab);
+}
+
 void check_zeroed_tail() {
+    check_exact_tail();
     expect_tail(1.5, 4, 3500);
     expect_tail(0.999, 1, 6992);
     expect_tail(0.0, 6, 0);
@@ -350,171 +479,241 @@ void check_zeroed_tail() {
 struct SoundLog {
     char kinds[8]{};
     int count{};
-    int32_t selector{};
-    const char* clip{};
-    uint32_t handle{};
-    uint32_t place_a{};
-    uint32_t place_b{};
+    int32_t picked{};
+    int32_t resolved{2};
     const SoundRow* row{};
+    const char* first{"unset"};
+    const char* second{};
+    int32_t cell_x{};
+    int32_t cell_z{};
+    uint32_t sample{};
+    int32_t volume{};
+    int32_t priority{};
+    int32_t pan{};
+    uint8_t flag{0xff};
 };
 
 int32_t log_pick(void* context, const SoundRow* row) {
     auto* log = static_cast<SoundLog*>(context);
     log->kinds[log->count++] = 'p';
     log->row = row;
-    return log->selector;
+    return log->picked;
 }
 
-uint32_t log_resolve(void* context, int32_t selector, const char* clip) {
+int32_t log_resolve(void* context, const char* first, const char* second) {
     auto* log = static_cast<SoundLog*>(context);
     log->kinds[log->count++] = 'r';
-    log->selector = selector;
-    log->clip = clip;
-    return 0x55;
+    log->first = first;
+    log->second = second;
+    return log->resolved;
 }
 
-void log_play(void* context, uint32_t handle, uint32_t place_a, uint32_t place_b) {
+int32_t log_cell(void* context, int32_t cell_x, int32_t cell_z) {
+    auto* log = static_cast<SoundLog*>(context);
+    log->cell_x = cell_x;
+    log->cell_z = cell_z;
+    return 1;
+}
+
+int32_t log_sample(
+    void* context, uint32_t sample, int32_t volume, int32_t priority, int32_t pan, uint8_t flag
+) {
     auto* log = static_cast<SoundLog*>(context);
     log->kinds[log->count++] = 'y';
-    log->handle = handle;
-    log->place_a = place_a;
-    log->place_b = place_b;
+    log->sample = sample;
+    log->volume = volume;
+    log->priority = priority;
+    log->pan = pan;
+    log->flag = flag;
+    return 9;
 }
 
 int32_t pick_choice(void* context, const SoundRow*) {
     return *static_cast<const int32_t*>(context);
 }
 
+struct SoundScene {
+    std::unique_ptr<oa::kingdoms::KingdomsGame> game{
+        std::make_unique<oa::kingdoms::KingdomsGame>()
+    };
+    oa::kingdoms::KingdomsMatchSettings settings{};
+    sound::SoundGate gate{1, 1};
+    sound::PlaybackState state{};
+    sound::SoundPlace place{100 << 16, 0, 200 << 16};
+    uint16_t sight[64]{};
+    uint8_t los[64]{};
+    sound::PlaybackHooks playback_hooks{};
+    SoundLog log{};
+
+    SoundScene() {
+        game->view_x = 100;
+        game->view_y = 200;
+        game->periodic_seat = 0;
+        game->players[0].los_pitch = 8;
+        game->players[0].los_rows = 8;
+        game->sound_count = 8;
+        game->sound_handle[0] = 0x44;
+        game->sound_handle[2] = 0x55;
+        game->sound_handle[3] = 0x66;
+        sight[51] = 1;
+        los[51] = 1;
+        playback_hooks.context = &log;
+        playback_hooks.cell_on_map = log_cell;
+        playback_hooks.play_sample = log_sample;
+    }
+
+    WeightedSoundHooks hooks() { return WeightedSoundHooks{&log, log_pick, log_resolve}; }
+
+    SoundPlayback playback() {
+        return SoundPlayback{
+            *game, settings, gate, state, sound::ViewCells{40, 30}, sight, los, playback_hooks
+        };
+    }
+
+    void play(int32_t group, const char* name, const SoundGroup* groups) {
+        sim_play_weighted_named_sound(group, name, 4, place, groups, hooks(), playback());
+    }
+};
+
+void expect_played(const SoundLog& log, uint32_t sample) {
+    OA_CHECK(log.sample == sample);
+    OA_CHECK(log.volume == 127);
+    OA_CHECK(log.pan == 32);
+    OA_CHECK(log.priority == 4);
+    OA_CHECK(log.flag == 0);
+    OA_CHECK(log.cell_x == 6);
+    OA_CHECK(log.cell_z == 12);
+}
+
 void check_named_sound() {
-    sim_play_weighted_named_sound(-1, "horn", 1, 2, nullptr, {});
+    {
+        SoundScene scene;
+        scene.play(-1, "horn", nullptr);
+        OA_CHECK(scene.log.count == 0);
+    }
 
     const char* clip = "horn-clip";
-    SoundChoice choices[2] = {{clip, 0}, {nullptr, 99}};
+    SoundChoice choices[2] = {{clip, 0}, {nullptr, 3}};
     float weights[1] = {1.0f};
     SoundRow rows[2] = {
         {2, 0.5f, "horn", weights, &choices[0]},
         {1, 1.0f, "drum", weights, &choices[1]},
     };
-    SoundGroup group{2, rows};
-    SoundLog log{};
-    log.selector = 0;
-    WeightedSoundHooks hooks{&log, log_pick, log_resolve, log_play};
-    sim_play_weighted_named_sound(0, "horn", 0x10, 0x20, &group, hooks);
-    OA_CHECK(log.count == 3);
-    OA_CHECK(std::strcmp(log.kinds, "pry") == 0);
-    OA_CHECK(log.row == &rows[0]);
-    OA_CHECK(log.clip == clip);
-    OA_CHECK(log.selector == 0);
-    OA_CHECK(log.handle == 0x55);
-    OA_CHECK(log.place_a == 0x10);
-    OA_CHECK(log.place_b == 0x20);
-    OA_CHECK(choices[0].clip == nullptr);
-    OA_CHECK(choices[0].handle == 0x55);
+    SoundGroup group{0, 2, rows};
 
-    SoundLog again{};
-    again.selector = 0;
-    WeightedSoundHooks again_hooks{&again, log_pick, log_resolve, log_play};
-    sim_play_weighted_named_sound(0, nullptr, 3, 4, &group, again_hooks);
-    OA_CHECK(again.count == 2);
-    OA_CHECK(std::strcmp(again.kinds, "py") == 0);
-    OA_CHECK(again.row == &rows[0]);
-    OA_CHECK(again.handle == 0x55);
-    OA_CHECK(again.place_a == 3);
-    OA_CHECK(again.place_b == 4);
+    SoundScene scene;
+    scene.play(0, "horn", &group);
+    OA_CHECK(scene.log.count == 3);
+    OA_CHECK(std::strcmp(scene.log.kinds, "pry") == 0);
+    OA_CHECK(scene.log.row == &rows[0]);
+    OA_CHECK(scene.log.first == nullptr);
+    OA_CHECK(scene.log.second == clip);
+    expect_played(scene.log, 0x55);
+    OA_CHECK(choices[0].clip == nullptr);
+    OA_CHECK(choices[0].sound_index == 2);
+
+    SoundScene again;
+    again.play(0, nullptr, &group);
+    OA_CHECK(again.log.count == 2);
+    OA_CHECK(std::strcmp(again.log.kinds, "py") == 0);
+    OA_CHECK(again.log.row == &rows[0]);
+    expect_played(again.log, 0x55);
     OA_CHECK(choices[0].clip == nullptr);
 
-    SoundLog second{};
-    second.selector = 1;
-    WeightedSoundHooks second_hooks{&second, log_pick, log_resolve, log_play};
-    sim_play_weighted_named_sound(0, "drum", 8, 9, &group, second_hooks);
-    OA_CHECK(second.count == 2);
-    OA_CHECK(std::strcmp(second.kinds, "py") == 0);
-    OA_CHECK(second.row == &rows[1]);
-    OA_CHECK(second.handle == 99);
-    OA_CHECK(second.place_a == 8);
-    OA_CHECK(second.place_b == 9);
+    SoundScene second;
+    second.play(0, "drum", &group);
+    OA_CHECK(second.log.count == 2);
+    OA_CHECK(std::strcmp(second.log.kinds, "py") == 0);
+    OA_CHECK(second.log.row == &rows[1]);
+    expect_played(second.log, 0x66);
 
-    SoundLog missed{};
-    missed.selector = 0;
-    WeightedSoundHooks miss_hooks{&missed, log_pick, log_resolve, log_play};
-    sim_play_weighted_named_sound(0, "bell", 1, 2, &group, miss_hooks);
-    OA_CHECK(missed.row == &rows[0]);
+    SoundScene missed;
+    missed.play(0, "bell", &group);
+    OA_CHECK(missed.log.row == &rows[0]);
 
     SoundRow spelled[2] = {
         {1, 1.0f, "ab", nullptr, &choices[1]},
         {1, 1.0f, "ac", nullptr, &choices[1]},
     };
-    SoundGroup letters{2, spelled};
-    SoundLog letter{};
-    letter.selector = 0;
-    WeightedSoundHooks letter_hooks{&letter, log_pick, log_resolve, log_play};
-    sim_play_weighted_named_sound(0, "ac", 1, 2, &letters, letter_hooks);
-    OA_CHECK(letter.row == &spelled[1]);
+    SoundGroup letters{0, 2, spelled};
+    SoundScene letter;
+    letter.play(0, "ac", &letters);
+    OA_CHECK(letter.log.row == &spelled[1]);
 
     SoundChoice zero_choice{clip, 7};
     SoundRow zero_row{1, 1.0f, "horn", weights, &zero_choice};
-    SoundGroup zero_group{1, &zero_row};
-    SoundLog resolved{};
-    resolved.handle = 0x99;
-    resolved.selector = -1;
-
-    struct ZeroPick {
-        SoundLog* log{};
-        int32_t choice{};
-    };
-
-    ZeroPick zero_pick{&resolved, 0};
-    auto pick_zero = [](void* context, const SoundRow*) -> int32_t {
-        return static_cast<ZeroPick*>(context)->choice;
-    };
-    auto resolve_zero = [](void* context, int32_t selector, const char*) -> uint32_t {
-        auto* pick = static_cast<ZeroPick*>(context);
-        pick->log->selector = selector;
-        return 0;
-    };
-    auto play_zero = [](void* context, uint32_t handle, uint32_t place_a, uint32_t place_b) {
-        auto* pick = static_cast<ZeroPick*>(context);
-        pick->log->handle = handle;
-        pick->log->place_a = place_a;
-        pick->log->place_b = place_b;
-        pick->log->kinds[pick->log->count++] = 'y';
-    };
-    WeightedSoundHooks zeroed{&zero_pick, pick_zero, resolve_zero, play_zero};
-    sim_play_weighted_named_sound(0, "horn", 6, 7, &zero_group, zeroed);
-    OA_CHECK(resolved.selector == 0);
-    OA_CHECK(resolved.handle == 0);
-    OA_CHECK(resolved.place_a == 6);
-    OA_CHECK(resolved.place_b == 7);
+    SoundGroup zero_group{0, 1, &zero_row};
+    SoundScene resolved;
+    resolved.log.resolved = 0;
+    resolved.play(0, "horn", &zero_group);
+    OA_CHECK(std::strcmp(resolved.log.kinds, "pry") == 0);
+    expect_played(resolved.log, 0x44);
     OA_CHECK(zero_choice.clip == nullptr);
-    OA_CHECK(zero_choice.handle == 0);
+    OA_CHECK(zero_choice.sound_index == 0);
+
+    SoundChoice pick_one[2] = {{nullptr, 2}, {nullptr, 3}};
+    SoundRow pick_row{2, 1.0f, "horn", weights, pick_one};
+    SoundGroup pick_group{0, 1, &pick_row};
+    SoundScene picked;
+    picked.log.picked = 1;
+    picked.play(0, "horn", &pick_group);
+    expect_played(picked.log, 0x66);
 }
 
 struct MoveLog {
     char kinds[4]{};
     int count{};
+    uint32_t grid_word{};
     uint32_t clear_flags{};
-    int32_t clear_x{};
     uint32_t link_flags{};
     int16_t link_x{};
     int16_t link_z{};
     int32_t link_pos_x{};
 };
 
-void on_clear(void* context, KingdomsUnit* unit) {
-    auto* log = static_cast<MoveLog*>(context);
-    log->kinds[log->count++] = 'c';
-    log->clear_flags = unit->flags;
-    log->clear_x = unit->pos_x;
+uint32_t* on_grid(void* context, KingdomsUnit&) {
+    return &static_cast<MoveLog*>(context)->grid_word;
 }
 
-void on_link(void* context, KingdomsUnit* unit) {
+void on_stamp(void* context, KingdomsUnit& unit) {
+    auto* log = static_cast<MoveLog*>(context);
+    log->kinds[log->count++] = 'c';
+    log->clear_flags = unit.flags;
+}
+
+void on_retarget(void* context, KingdomsUnit& unit, uint32_t) {
     auto* log = static_cast<MoveLog*>(context);
     log->kinds[log->count++] = 'l';
-    log->link_flags = unit->flags;
-    log->link_x = unit->cell[0];
-    log->link_z = unit->cell[1];
-    log->link_pos_x = unit->pos_x;
+    log->link_flags = unit.flags;
+    log->link_x = unit.cell[0];
+    log->link_z = unit.cell[1];
+    log->link_pos_x = unit.pos_x;
 }
+
+constexpr int32_t altitude_limit = 0x1000;
+
+/// A map with no cells: every footprint is off it, so the link only retargets
+/// the grid word and the clear skips its walk when the grid word is the limit.
+struct MoveScene {
+    std::unique_ptr<oa::kingdoms::KingdomsGame> game{
+        std::make_unique<oa::kingdoms::KingdomsGame>()
+    };
+    MapWorld world{};
+    MoveLog log{};
+    FootprintHooks hooks{};
+
+    MoveScene() {
+        game->map_tiles_x = 0;
+        game->map_tiles_y = 0;
+        game->altitude_limit = altitude_limit;
+        world.game = game.get();
+        log.grid_word = static_cast<uint32_t>(altitude_limit);
+        hooks.context = &log;
+        hooks.grid_link = on_grid;
+        hooks.stamp_class_grids = on_stamp;
+        hooks.retarget_grid_link = on_retarget;
+    }
+};
 
 void expect_move(
     int32_t pos_x,
@@ -530,7 +729,8 @@ void expect_move(
     int16_t cell_z,
     uint32_t flags,
     int calls,
-    uint32_t link_flags
+    uint32_t link_flags,
+    uint32_t clear_flags = 0xffffffffu
 ) {
     KingdomsUnit unit{};
     unit.pos_x = 7;
@@ -539,26 +739,24 @@ void expect_move(
     unit.footprint_x = footprint_x;
     unit.footprint_z = footprint_z;
     unit.flags = old_flags;
-    MoveLog log{};
-    CellMoveHooks hooks{&log, on_clear, on_link};
-    sim_move_unit_cell(unit, pos_x, pos_y, pos_z, occupy, hooks);
+    MoveScene scene;
+    sim_move_unit_cell(unit, pos_x, pos_y, pos_z, occupy, scene.world, scene.hooks);
     OA_CHECK(unit.pos_x == pos_x);
     OA_CHECK(unit.pos_y == pos_y);
     OA_CHECK(unit.pos_z == pos_z);
     OA_CHECK(unit.cell[0] == cell_x);
     OA_CHECK(unit.cell[1] == cell_z);
     OA_CHECK(unit.flags == flags);
-    OA_CHECK(log.count == calls);
+    OA_CHECK(scene.log.count == calls);
     if (calls == 0) {
         return;
     }
-    OA_CHECK(std::strcmp(log.kinds, "cl") == 0);
-    OA_CHECK(log.clear_flags == old_flags);
-    OA_CHECK(log.clear_x == 7);
-    OA_CHECK(log.link_flags == link_flags);
-    OA_CHECK(log.link_x == cell_x);
-    OA_CHECK(log.link_z == cell_z);
-    OA_CHECK(log.link_pos_x == pos_x);
+    OA_CHECK(std::strcmp(scene.log.kinds, "cl") == 0);
+    OA_CHECK(scene.log.clear_flags == (clear_flags == 0xffffffffu ? old_flags : clear_flags));
+    OA_CHECK(scene.log.link_flags == link_flags);
+    OA_CHECK(scene.log.link_x == cell_x);
+    OA_CHECK(scene.log.link_z == cell_z);
+    OA_CHECK(scene.log.link_pos_x == pos_x);
 }
 
 void check_move_unit() {
@@ -590,13 +788,19 @@ void check_move_unit() {
     expect_move(0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0x4001, 2, 1);
     expect_move(0, 0, 0, static_cast<int16_t>(0x8000), 0, 0, 5, 0, 0, 0, 0, 0x4000, 2, 0);
 
+    expect_move(0x100000, 0x20, 0x100000, 1, 1, 1, 1, 1, 0x15, 1, 1, 0x4015, 0, 0);
+    expect_move(0x100000, 0x20, 0x100000, 1, 1, 2, 1, 1, 0x14, 1, 1, 0x4016, 2, 0x16);
+    expect_move(0x100000, 0x20, 0x100000, 1, 1, 5, 1, 1, 0x15, 1, 1, 0x4015, 2, 0x15);
+    expect_move(0x100000, 0x20, 0x100000, 1, 1, 2, 1, 1, 0x800011, 1, 1, 0x4012, 2, 0x12, 0x11);
+
     KingdomsUnit unit{};
     unit.cell[0] = 1;
     unit.cell[1] = 1;
     unit.footprint_x = 1;
     unit.footprint_z = 1;
     unit.flags = 0x11;
-    sim_move_unit_cell(unit, 0x100000, 0x20, 0x100000, 1, {});
+    MoveScene scene;
+    sim_move_unit_cell(unit, 0x100000, 0x20, 0x100000, 1, scene.world, {});
     OA_CHECK(unit.flags == 0x4011);
     OA_CHECK(unit.pos_y == 0x20);
 }
@@ -637,44 +841,21 @@ void call_unset_held() {
 void call_unset_pick() {
     SoundChoice choice{nullptr, 1};
     SoundRow row{1, 1.0f, "horn", nullptr, &choice};
-    SoundGroup group{1, &row};
-    sim_play_weighted_named_sound(0, "horn", 1, 2, &group, {});
+    SoundGroup group{0, 1, &row};
+    SoundScene scene;
+    sim_play_weighted_named_sound(
+        0, "horn", 4, scene.place, &group, WeightedSoundHooks{}, scene.playback()
+    );
 }
 
 void call_unset_resolve() {
     SoundChoice choice{"clip", 0};
     SoundRow row{1, 1.0f, "horn", nullptr, &choice};
-    SoundGroup group{1, &row};
+    SoundGroup group{0, 1, &row};
     int32_t picked = 0;
-    WeightedSoundHooks hooks{&picked, pick_choice, nullptr, log_play};
-    sim_play_weighted_named_sound(0, "horn", 1, 2, &group, hooks);
-}
-
-void call_unset_play() {
-    SoundChoice choice{nullptr, 4};
-    SoundRow row{1, 1.0f, "horn", nullptr, &choice};
-    SoundGroup group{1, &row};
-    int32_t picked = 0;
-    WeightedSoundHooks hooks{&picked, pick_choice, nullptr, nullptr};
-    sim_play_weighted_named_sound(0, nullptr, 1, 2, &group, hooks);
-}
-
-void call_unset_clear() {
-    KingdomsUnit unit{};
-    unit.footprint_x = 1;
-    unit.footprint_z = 1;
-    sim_move_unit_cell(unit, 0x100000, 0, 0x100000, 1, {});
-}
-
-void ignore_unit(void*, KingdomsUnit*) {
-}
-
-void call_unset_link() {
-    KingdomsUnit unit{};
-    unit.footprint_x = 1;
-    unit.footprint_z = 1;
-    CellMoveHooks hooks{nullptr, ignore_unit, nullptr};
-    sim_move_unit_cell(unit, 0x100000, 0, 0x100000, 1, hooks);
+    SoundScene scene;
+    WeightedSoundHooks hooks{&picked, pick_choice, nullptr};
+    sim_play_weighted_named_sound(0, "horn", 4, scene.place, &group, hooks, scene.playback());
 }
 
 void expect_program_end(const char* expected, void (*call)()) {
@@ -723,9 +904,6 @@ void check_ends() {
     expect_program_end("not implemented: held call\n", call_unset_held);
     expect_program_end("not implemented: weighted pick\n", call_unset_pick);
     expect_program_end("not implemented: resolve clip\n", call_unset_resolve);
-    expect_program_end("not implemented: positional play\n", call_unset_play);
-    expect_program_end("not implemented: clear footprint\n", call_unset_clear);
-    expect_program_end("not implemented: link unit\n", call_unset_link);
 }
 #endif
 
@@ -746,5 +924,5 @@ int main() {
 #ifndef _WIN32
     check_ends();
 #endif
-    return 0;
+    return oa::test::check_exit_status();
 }

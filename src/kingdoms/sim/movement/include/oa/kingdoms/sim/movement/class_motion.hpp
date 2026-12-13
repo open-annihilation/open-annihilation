@@ -326,14 +326,16 @@ void sim_step_flyer_velocity(
 /// @param game match whose tick and sea level are read
 /// @param links definition, seat, carrier and motions
 /// @param hooks piece, cell test, footprint and link
-/// @param cell_moves clear and link used when a carried unit changes cell
+/// @param world plots and the match the footprint routines read when a carried unit changes cell
+/// @param footprint calls the footprint routines make
 void sim_step_carried_or_ground(
     Motion& motion,
     KingdomsUnit& unit,
     const KingdomsGame& game,
     const UnitLinks& links,
     const ClassMotionHooks& hooks,
-    const map::CellMoveHooks& cell_moves
+    const map::MapWorld& world,
+    const map::FootprintHooks& footprint
 );
 
 /// Stores a move-rate band in the unit flags and starts the script when it changes.
@@ -436,7 +438,8 @@ Motion& sim_init_motion(
 /// @param navigator navigator the virtual calls use
 /// @param hooks calls this step reaches
 /// @param plots road lookup
-/// @param cell_moves carried-cell clear and link
+/// @param world plots and the match the footprint routines read when a carried unit changes cell
+/// @param footprint calls the footprint routines make
 void sim_step_motion(
     Motion& motion,
     KingdomsUnit& unit,
@@ -445,7 +448,8 @@ void sim_step_motion(
     const LiveNavigator& navigator,
     const ClassMotionHooks& hooks,
     const map::PlotAtHooks& plots,
-    const map::CellMoveHooks& cell_moves
+    const map::MapWorld& world,
+    const map::FootprintHooks& footprint
 );
 
 /// Clears the carried bytes of a class and gives it the open limits.

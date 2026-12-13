@@ -530,9 +530,10 @@ void check_step_and_flyer() {
     int object = 1;
     live.object = &object;
     map::PlotAtHooks plots{};
-    map::CellMoveHooks cells{};
+    map::MapWorld world{};
+    map::FootprintHooks footprint{};
     oa::kingdoms::sim::movement::sim_step_motion(
-        motion, unit, *game, links_of(&def, &seat, &motion), live, hooks, plots, cells
+        motion, unit, *game, links_of(&def, &seat, &motion), live, hooks, plots, world, footprint
     );
     OA_CHECK(motion.flags == 0x3801);
     OA_CHECK(g_phases.empty());
@@ -546,7 +547,7 @@ void check_step_and_flyer() {
     reset_counts();
     g_phases.clear();
     oa::kingdoms::sim::movement::sim_step_motion(
-        motion, unit, *game, links_of(&def, &seat, &motion), live, hooks, plots, cells
+        motion, unit, *game, links_of(&def, &seat, &motion), live, hooks, plots, world, footprint
     );
     OA_CHECK(g_orders == 1);
     OA_CHECK(g_phases.size() == 6);
@@ -561,7 +562,7 @@ void check_step_and_flyer() {
     hooks.turn_direction = on_turn;
     g_aimed = &unit;
     oa::kingdoms::sim::movement::sim_step_motion(
-        motion, unit, *game, links_of(&def, &seat, &motion), live, hooks, plots, cells
+        motion, unit, *game, links_of(&def, &seat, &motion), live, hooks, plots, world, footprint
     );
     OA_CHECK(g_phases.size() == 6 && g_phases[5] == 0x27);
     def.trait_flags = 0;
@@ -618,9 +619,10 @@ void check_carried_and_ground() {
     unit.build_remaining = 0;
     UnitLinks links = links_of(&def, &seat, &motion);
     links.carrier = &carrier;
-    map::CellMoveHooks cells{};
+    map::MapWorld world{};
+    map::FootprintHooks footprint{};
     oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, cells
+        motion, unit, *game, links, hooks, world, footprint
     );
     OA_CHECK(unit.pos_x == 0x1000 && unit.pos_y == 5 && unit.pos_z == 0x2000);
     OA_CHECK(unit.flags == OA_KINGDOMS_UNIT_ALIVE);
@@ -635,7 +637,7 @@ void check_carried_and_ground() {
     g_piece[1] = -200000;
     unit.flags = OA_KINGDOMS_UNIT_ALIVE;
     oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, cells
+        motion, unit, *game, links, hooks, world, footprint
     );
     OA_CHECK(unit.pos_y == -131072);
 
@@ -650,7 +652,7 @@ void check_carried_and_ground() {
     hooks.link_unit_plot = on_link;
     links = links_of(&def, &seat, &motion);
     oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, cells
+        motion, unit, *game, links, hooks, world, footprint
     );
     OA_CHECK(unit.cell[0] == 1 && unit.cell[1] == 0);
     OA_CHECK(unit.pos_x == 0x100000);
@@ -664,7 +666,7 @@ void check_carried_and_ground() {
     motion.along = 0x7ffff;
     links = links_of(&def, &seat, &motion);
     oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, cells
+        motion, unit, *game, links, hooks, world, footprint
     );
     OA_CHECK(unit.cell[0] == 0 && unit.pos_x == 0x7ffff);
     OA_CHECK(unit.flags == 0x4000);
@@ -677,7 +679,7 @@ void check_carried_and_ground() {
     motion.along = 0x80000;
     links = links_of(&def, &seat, &motion);
     oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, cells
+        motion, unit, *game, links, hooks, world, footprint
     );
     OA_CHECK(unit.cell[0] == 1 && unit.pos_x == 0x80000);
     OA_CHECK(unit.flags == 0x4000);
@@ -688,7 +690,7 @@ void check_carried_and_ground() {
     motion.along = 0;
     motion.flags = 0;
     oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, cells
+        motion, unit, *game, links, hooks, world, footprint
     );
     OA_CHECK(unit.flags == 0);
     OA_CHECK(g_clears == 0);
@@ -705,7 +707,7 @@ void check_carried_and_ground() {
     hooks.test_move_cells = on_move_open;
     links = links_of(&def, &seat, &motion);
     oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, cells
+        motion, unit, *game, links, hooks, world, footprint
     );
     OA_CHECK(unit.cell[0] == 1 && unit.pos_x == 0x100000);
     OA_CHECK(motion.flags == 0);
@@ -727,7 +729,7 @@ void check_carried_and_ground() {
     unit.motion = 1;
     links = links_of(&def, &seat, &motion);
     oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, cells
+        motion, unit, *game, links, hooks, world, footprint
     );
     OA_CHECK(unit.pos_x == 0x7ffff);
     OA_CHECK(unit.pos_y == 5);
@@ -747,7 +749,7 @@ void check_carried_and_ground() {
     unit.motion = 1;
     links.motion = &motion;
     oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, cells
+        motion, unit, *game, links, hooks, world, footprint
     );
     OA_CHECK(motion.speed == 5);
     OA_CHECK(motion.lateral == -5);
@@ -764,7 +766,7 @@ void check_carried_and_ground() {
     unit.motion = 1;
     links = links_of(&def, &seat, &motion);
     oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, cells
+        motion, unit, *game, links, hooks, world, footprint
     );
     OA_CHECK(motion.speed == 2);
     OA_CHECK(motion.cross == 7);
@@ -779,7 +781,7 @@ void check_carried_and_ground() {
     unit.motion = 1;
     links.motion = &motion;
     oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, cells
+        motion, unit, *game, links, hooks, world, footprint
     );
     OA_CHECK(unit.pos_x == 0x7ffff);
 
@@ -793,7 +795,7 @@ void check_carried_and_ground() {
     unit.motion = 1;
     links.motion = &motion;
     oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, cells
+        motion, unit, *game, links, hooks, world, footprint
     );
     OA_CHECK(unit.pos_x == static_cast<int32_t>(0xfff80001));
 
@@ -807,7 +809,7 @@ void check_carried_and_ground() {
     unit.motion = 1;
     links.motion = &motion;
     oa::kingdoms::sim::movement::sim_step_carried_or_ground(
-        motion, unit, *game, links, hooks, cells
+        motion, unit, *game, links, hooks, world, footprint
     );
     OA_CHECK(motion.speed == 429495729);
 }

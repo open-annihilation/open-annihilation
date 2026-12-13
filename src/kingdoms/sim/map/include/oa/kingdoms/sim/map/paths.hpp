@@ -6,7 +6,9 @@
 #pragma once
 
 #include "oa/base/layout.h"
+#include "oa/kingdoms/audio/sound/playback.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -26,18 +28,22 @@ OA_ASSERT_OFFSET(PathCell, open, 0);
 OA_ASSERT_OFFSET(PathCell, rest, 1);
 
 /// Open-list node. The sift reads the index and the key. Bytes between them,
-/// and anything past the key, are not read here.
+/// and anything past the key, are not read here. The node's full layout belongs
+/// to the path search's records, so no size is stated here.
 struct PathHeapNode {
     int32_t index{};
     uint8_t unread[8]{};
     int32_t key{};
 };
 
-OA_ASSERT_SIZE(PathHeapNode, 16);
 OA_ASSERT_OFFSET(PathHeapNode, index, 0);
 OA_ASSERT_OFFSET(PathHeapNode, key, 0xc);
 
 /// Words the owner stores. The count is how many are in use.
+///
+/// The count is bounded by the match's definition count: the one routine that
+/// sizes these lists sets every one of them to that count, and nothing else
+/// changes their size. The owner gives at least that capacity.
 struct DwordWords {
     uint32_t* words{};
     int32_t count{};
@@ -45,6 +51,10 @@ struct DwordWords {
 };
 
 /// Bytes the owner stores. The count is how many are in use.
+///
+/// The count is bounded by the match's definition count: the one routine that
+/// sizes these lists sets every one of them to that count, and nothing else
+/// changes their size. The owner gives at least that capacity.
 struct ByteWords {
     uint8_t* bytes{};
     int32_t count{};
@@ -88,30 +98,53 @@ struct TailStore {
     uint32_t capacity{};
 };
 
-/// One weighted choice: a clip name until it is resolved, then a handle.
+/// One weighted choice: a clip name until it is resolved, then a sound-table index.
 struct SoundChoice {
-    /// Clip name. Cleared once the handle is stored. Null skips resolving.
+    /// Clip name, or null. Cleared once the index is stored, and a null name
+    /// skips resolving.
+    ///
+    /// The row table's owner holds the text for as long as the table lives.
+    /// The match keeps no copy that this routine could free, so storing the
+    /// index and clearing the field is all that happens to the name here.
     const char* clip{};
-    uint32_t handle{};
+
+    /// Sound-table index played for this choice.
+    int32_t sound_index{};
 };
 
-/// One named row of choices. The pick reads the weight count, the scale and
-/// the weights. The name is the row's key.
+/// One named row of choices. The first two members are the pick's weight
+/// count and weight total, in that order.
 struct SoundRow {
     int32_t weight_count{};
-    float scale{};
+    float weight_total{};
     const char* name{};
     const float* weights{};
     SoundChoice* choices{};
 };
 
-/// Rows of one sound group. The caller passes the table; there is no global.
+/// Rows of one sound group. The program's record is twelve bytes: a word
+/// that is not read, the row count, then the rows.
 struct SoundGroup {
+    uint32_t unread{};
     int32_t row_count{};
     SoundRow* rows{};
 };
 
-/// Pick, resolve and play for a weighted named sound.
+/// The match's view of sound playback, which the positional play reads.
+struct SoundPlayback {
+    const KingdomsGame& game;
+    const KingdomsMatchSettings& settings;
+    const audio::sound::SoundGate& gate;
+    const audio::sound::PlaybackState& state;
+    audio::sound::ViewCells view;
+    /// Word grid used when `settings.los_on` is 0.
+    const uint16_t* sight{};
+    /// Byte map used when `settings.los_on` is not 0.
+    const uint8_t* los{};
+    const audio::sound::PlaybackHooks& hooks;
+};
+
+/// Pick and resolve for a weighted named sound.
 ///
 /// An unset call ends the program on the path that needs it. A group of -1
 /// plays nothing and calls none of these.
@@ -120,32 +153,17 @@ struct WeightedSoundHooks {
 
     /// Choice index for this row. The whole return is the index.
     ///
-    /// The weighted pick binds this. It reads the row's weight count, scale
-    /// and weights, and returns one before the count when the count is not
-    /// positive.
+    /// The simulation core binds this with its weighted pick. The first eight
+    /// bytes of the row are that routine's weight count and total, and the
+    /// weights follow in the row's weight list. It returns one before the count
+    /// when the count is not positive.
     int32_t (*pick)(void* context, const SoundRow* row){};
 
-    /// Handle for a clip name. `selector` is 0. The sound-name table binds this.
-    uint32_t (*resolve_clip)(void* context, int32_t selector, const char* clip){};
-
-    /// Plays `handle` at the two place words. The return is ignored.
+    /// Sound-table index for a clip name.
     ///
-    /// The positional play binds this. A handle of 0 is still played.
-    void (*play_at)(void* context, uint32_t handle, uint32_t place_a, uint32_t place_b){};
-};
-
-/// Clears a unit's footprint, then links it on the cell it moved to.
-///
-/// An unset call ends the program when the cell or the occupy code changes.
-/// A matching cell and occupy code stores the position and calls neither.
-struct CellMoveHooks {
-    void* context{};
-
-    /// Called before the position, the cell and the occupy bits are written.
-    void (*clear_footprint)(void* context, KingdomsUnit* unit){};
-
-    /// Called after those writes and before the position-written bit is set.
-    void (*link_unit)(void* context, KingdomsUnit* unit){};
+    /// The routine passes a null first text and the clip name second. A null
+    /// first text means the second is looked up in the match's sound keys.
+    int32_t (*resolve_clip)(void* context, const char* first, const char* second){};
 };
 
 /// Sets how many words the list holds.
@@ -226,6 +244,9 @@ uint32_t forward_held_call(void* held, uint32_t first, uint32_t second, const He
 /// without reading the heap. An equal key, or a key already in order, writes
 /// nothing. Each swap stores the node's new index in the node.
 ///
+/// The shared search heap, which both games use, replaces this routine. The
+/// node's size belongs to the path search's records, so none is stated here.
+///
 /// @param heap nodes, parent before child
 /// @param index node to sift; zero returns at once
 void path_sift_heap_up(PathHeapNode** heap, int32_t index) noexcept;
@@ -244,28 +265,31 @@ void path_sift_heap_up(PathHeapNode** heap, int32_t index) noexcept;
 /// @return the first zeroed byte
 uint8_t* util_alloc_zeroed_tail(TailStore& store, uint32_t size, const TailClockHooks& hooks);
 
-/// Plays the named row of a sound group at two place words.
+/// Plays the named row of a sound group at a position.
 ///
 /// A group of -1 returns without reading the table. Otherwise the group's
 /// rows are searched for `name`, two bytes at a time, and a miss uses the
 /// first row. A null name keeps the first row and does not compare. The pick
 /// chooses a choice on that row. A choice that still has a clip name is
-/// resolved, the handle is stored and the name is dropped. The handle is then
-/// played, including a handle of 0 and a choice that was already resolved.
+/// resolved, the sound index is stored and the name is cleared. The index is
+/// then played at the priority and position, including an index of 0 and a
+/// choice that was already resolved.
 ///
 /// @param group group index, or -1 to play nothing
 /// @param name row name; null keeps the first row
-/// @param place_a first place word passed to the play
-/// @param place_b second place word passed to the play
+/// @param priority priority the play is given; the one caller passes 4
+/// @param place world position the sound is played at
 /// @param groups group table; not read when `group` is -1
-/// @param hooks pick, resolve and play
+/// @param hooks pick and resolve
+/// @param playback match state the positional play reads
 void sim_play_weighted_named_sound(
     int32_t group,
     const char* name,
-    uint32_t place_a,
-    uint32_t place_b,
+    int32_t priority,
+    const audio::sound::SoundPlace& place,
     const SoundGroup* groups,
-    const WeightedSoundHooks& hooks
+    const WeightedSoundHooks& hooks,
+    const SoundPlayback& playback
 );
 
 /// Stores a unit's position, and moves its cell when the cell or occupy code changes.
@@ -274,18 +298,20 @@ void sim_play_weighted_named_sound(
 /// half a cell, shifted down by 20, kept to sixteen bits. The footprint is a
 /// signed cell count. The occupy argument is compared whole against the low
 /// two flag bits. When the cell and those bits already match, only the
-/// position is written. Otherwise the footprint is cleared, then the position,
-/// the cell and the low two occupy bits are written, then the unit is linked.
-/// Either way the position-written bit is set afterwards, so the link sees the
-/// flags without that bit.
+/// position is written. Otherwise the footprint ids are cleared, then the
+/// position, the cell and the low two occupy bits are written on the flags the
+/// clear left, then the unit is linked. Either way the position-written bit is
+/// set afterwards, on the flags the link left, so the link sees the flags
+/// without that bit.
 ///
 /// @param unit unit whose position, cell, footprint and flags are updated
 /// @param pos_x world x, in 16.16
 /// @param pos_y world y, in 16.16
 /// @param pos_z world z, in 16.16
 /// @param occupy occupy code; bits above the low two force a move and are not stored
-/// @param hooks footprint clear and unit link, used only when the cell or the
-///        occupy code changes
+/// @param world plots and the match the footprint routines read
+/// @param hooks calls the footprint routines make; used only when the cell or
+///        the occupy code changes
 /// @quirk The footprint shift wraps. A footprint of -32768 shifts away to zero.
 /// @quirk The link runs before the position-written bit is set.
 void sim_move_unit_cell(
@@ -294,7 +320,8 @@ void sim_move_unit_cell(
     int32_t pos_y,
     int32_t pos_z,
     uint32_t occupy,
-    const CellMoveHooks& hooks
+    const MapWorld& world,
+    const FootprintHooks& hooks
 );
 
 /// Names of the path routines declared here that have no body yet.

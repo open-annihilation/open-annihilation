@@ -64,9 +64,6 @@ constexpr uint32_t pad_align_mask = 0xfffffffc;
 /// A group index of this plays nothing.
 constexpr int32_t no_sound_group = -1;
 
-/// Selector passed when a clip name is resolved.
-constexpr int32_t resolve_selector = 0;
-
 /// Footprint cells, shifted up to 16.16 before they are subtracted.
 constexpr int32_t footprint_cell_shift = 19;
 
@@ -366,10 +363,11 @@ uint8_t* util_alloc_zeroed_tail(TailStore& store, uint32_t size, const TailClock
 void sim_play_weighted_named_sound(
     int32_t group,
     const char* name,
-    uint32_t place_a,
-    uint32_t place_b,
+    int32_t priority,
+    const audio::sound::SoundPlace& place,
     const SoundGroup* groups,
-    const WeightedSoundHooks& hooks
+    const WeightedSoundHooks& hooks,
+    const SoundPlayback& playback
 ) {
     if (group == no_sound_group) {
         return;
@@ -397,13 +395,22 @@ void sim_play_weighted_named_sound(
         if (hooks.resolve_clip == nullptr) {
             end_not_implemented("resolve clip");
         }
-        picked.handle = hooks.resolve_clip(hooks.context, resolve_selector, picked.clip);
+        picked.sound_index = hooks.resolve_clip(hooks.context, nullptr, picked.clip);
         picked.clip = nullptr;
     }
-    if (hooks.play_at == nullptr) {
-        end_not_implemented("positional play");
-    }
-    hooks.play_at(hooks.context, picked.handle, place_a, place_b);
+    static_cast<void>(audio::sound::audio_play_positional(
+        playback.game,
+        playback.settings,
+        playback.gate,
+        playback.state,
+        place,
+        picked.sound_index,
+        priority,
+        playback.view,
+        playback.sight,
+        playback.los,
+        playback.hooks
+    ));
 }
 
 void sim_move_unit_cell(
@@ -412,7 +419,8 @@ void sim_move_unit_cell(
     int32_t pos_y,
     int32_t pos_z,
     uint32_t occupy,
-    const CellMoveHooks& hooks
+    const MapWorld& world,
+    const FootprintHooks& hooks
 ) {
     const int16_t cell_x = cell_on_axis(pos_x, unit.footprint_x);
     const int16_t cell_z = cell_on_axis(pos_z, unit.footprint_z);
@@ -422,20 +430,14 @@ void sim_move_unit_cell(
         unit.pos_y = pos_y;
         unit.pos_z = pos_z;
     } else {
-        if (hooks.clear_footprint == nullptr) {
-            end_not_implemented("clear footprint");
-        }
-        hooks.clear_footprint(hooks.context, &unit);
+        map_clear_footprint_ids(unit, world, hooks);
         unit.pos_x = pos_x;
         unit.pos_y = pos_y;
         unit.pos_z = pos_z;
         unit.cell[0] = cell_x;
         unit.cell[1] = cell_z;
         unit.flags = (occupy & occupy_low_bits) | (unit.flags & ~occupy_low_bits);
-        if (hooks.link_unit == nullptr) {
-            end_not_implemented("link unit");
-        }
-        hooks.link_unit(hooks.context, &unit);
+        map_link_unit_plot(unit, world, hooks);
     }
     unit.flags |= position_written_bit;
 }

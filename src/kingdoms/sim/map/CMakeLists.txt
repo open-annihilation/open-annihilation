@@ -12,6 +12,7 @@ target_link_libraries(oa-kingdoms-sim-map
     oa::kingdoms::data::defs_movement
     oa::kingdoms::sim::visibility
     oa::kingdoms::core::combat
+    oa::kingdoms::audio::sound
   PRIVATE
     oa-options
     oa::base::game_math

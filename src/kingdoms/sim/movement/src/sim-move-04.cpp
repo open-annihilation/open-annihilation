@@ -623,7 +623,8 @@ void sim_step_carried_or_ground(
     const KingdomsGame& game,
     const UnitLinks& links,
     const ClassMotionHooks& hooks,
-    const map::CellMoveHooks& cell_moves
+    const map::MapWorld& world,
+    const map::FootprintHooks& footprint
 ) {
     if (unit.carrier != 0) {
         if (links.carrier == nullptr) {
@@ -650,7 +651,7 @@ void sim_step_carried_or_ground(
             }
         }
         const uint32_t occupy = motion.flags & k_mode_mask;
-        map::sim_move_unit_cell(unit, place_x, place_y, place_z, occupy, cell_moves);
+        map::sim_move_unit_cell(unit, place_x, place_y, place_z, occupy, world, footprint);
         if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && (unit.flags & k_water_bit) == 0 &&
             unit.build_remaining == 0.0f) {
             PiecePose pose{};
@@ -934,7 +935,8 @@ void sim_step_motion(
     const LiveNavigator& navigator,
     const ClassMotionHooks& hooks,
     const map::PlotAtHooks& plots,
-    const map::CellMoveHooks& cell_moves
+    const map::MapWorld& world,
+    const map::FootprintHooks& footprint
 ) {
     const int32_t road = map::map_footprint_cells_marked(unit, plots) & 1;
     motion.flags = static_cast<uint16_t>(
@@ -969,7 +971,7 @@ void sim_step_motion(
         require_hook(hooks.steer_toward_goal, "steer_toward_goal")(hooks.context, motion, unit);
         take_phase(game, hooks, 0x28);
     }
-    sim_step_carried_or_ground(motion, unit, game, links, hooks, cell_moves);
+    sim_step_carried_or_ground(motion, unit, game, links, hooks, world, footprint);
     sim_set_move_rate(motion, unit, links, hooks);
     require_hook(hooks.update_sfx_occupy, "update_sfx_occupy")(hooks.context, unit);
 }
