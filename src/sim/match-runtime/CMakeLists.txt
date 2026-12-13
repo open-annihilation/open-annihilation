@@ -348,6 +348,8 @@ endif()
 if(BUILD_TESTING)
  # Every test program here may build its match on the shared fixture
  # (oa/test/match_services.hpp, oa/test/projectile_handle.hpp).
+ # The three unit-script programs are added after this loop so they keep the
+ # links they had, and are not given the match fixture.
  get_property(oa_match_runtime_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
  foreach(target IN LISTS oa_match_runtime_targets)
    get_target_property(target_type ${target} TYPE)
@@ -355,4 +357,48 @@ if(BUILD_TESTING)
      target_link_libraries(${target} PRIVATE oa-test-match)
    endif()
  endforeach()
+endif()
+if(BUILD_TESTING)
+ # Total Annihilation's unit-script calls: the shared routines with this
+ # game's record, masks and mounted extensions.
+ add_executable(oa-unit-script-test tests/unit_script_test.cpp)
+ target_include_directories(oa-unit-script-test PRIVATE include)
+ target_link_libraries(oa-unit-script-test PRIVATE oa-sim-unit-script oa-sim-script-vm oa-core-types
+   oa-formats-cob oa-data-match-rules oa-data-enhanced-mode oa-options)
+ add_test(NAME unit-script COMMAND oa-unit-script-test)
+
+ add_executable(oa-unit-script-extensions-test tests/script_extensions_test.cpp)
+ target_include_directories(oa-unit-script-extensions-test PRIVATE include)
+ target_link_libraries(oa-unit-script-extensions-test PRIVATE oa-sim-unit-script oa-sim-script-vm
+   oa-core-types oa-formats-cob oa-data-match-rules oa-data-enhanced-mode oa-test-support oa-options)
+ add_test(NAME unit-script-extensions COMMAND oa-unit-script-extensions-test)
+
+ # The extensions under an installed mod's own scripts: the game folder
+ # OA_MOD_GAME_DIR names, with a mod installed over it, and the reference
+ # profiles in OA_MOD_PROFILES_DIR. Skipped without them.
+ add_executable(oa-unit-script-extensions-mod-install-test tests/script_extensions_mod_test.cpp)
+ target_include_directories(oa-unit-script-extensions-mod-install-test PRIVATE include)
+ target_link_libraries(oa-unit-script-extensions-mod-install-test PRIVATE oa-sim-unit-script
+   oa-sim-script-vm oa-core-types oa-formats-cob oa-data-match-rules oa-data-enhanced-mode
+   oa-data-defs-assets oa-data-mod-profile oa-formats-hpi oa-platform-shims oa-test-support
+   oa-options)
+ add_test(NAME unit-script-extensions-mod-install COMMAND oa-unit-script-extensions-mod-install-test)
+
+ # The argument order of the match's unit-value read. The shared tests call
+ # the template directly, so they never compile this translation unit.
+ add_executable(oa-unit-script-arguments-test tests/unit_script_arguments_test.cpp)
+ target_link_libraries(oa-unit-script-arguments-test PRIVATE oa-sim-match-runtime oa-test-support)
+ add_test(NAME unit-script-argument-order COMMAND oa-unit-script-arguments-test)
+ set_tests_properties(unit-script-extensions-mod-install PROPERTIES SKIP_RETURN_CODE 77)
+ set(oa_mod_install_environment)
+ if(DEFINED OA_MOD_GAME_DIR)
+   list(APPEND oa_mod_install_environment "OA_MOD_GAME_DIR=${OA_MOD_GAME_DIR}")
+ endif()
+ if(DEFINED OA_MOD_PROFILES_DIR)
+   list(APPEND oa_mod_install_environment "OA_MOD_PROFILES_DIR=${OA_MOD_PROFILES_DIR}")
+ endif()
+ if(oa_mod_install_environment)
+   set_tests_properties(unit-script-extensions-mod-install PROPERTIES
+     ENVIRONMENT "${oa_mod_install_environment}")
+ endif()
 endif()

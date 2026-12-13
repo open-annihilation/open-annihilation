@@ -454,12 +454,14 @@ class ScriptInstance {
 // Services the unit-value GET/SET handlers need outside the unit record.
 struct UnitValueHost {
     virtual ~UnitValueHost() = default;
-    /// The rules the match plays by, which reach the GET and SET handlers
-    /// (UnitValueServices::rules); unset, 3.1c's.
+    /// The rules the match plays by. The script's extra get reads them
+    /// (ScriptExtras::rules); unset, 3.1c's.
     data::match_rules::MatchRulesView value_rules{};
-    /// The capacities the match was built with (UnitValueServices::limits); null for 3.1c's.
+    /// The capacities the match was built with. The script value handlers do
+    /// not read this; null for 3.1c's.
     const data::limits::Limits* value_limits{};
-    /// The Enhanced Mode features the match plays (UnitValueServices::features); unset, none.
+    /// The Enhanced Mode features the match plays. The script's extra get
+    /// reads them (ScriptExtras::features); unset, none.
     data::enhanced_mode::FeatureSet value_features{};
     /// Returns the world position of a script piece of the unit.
     ///

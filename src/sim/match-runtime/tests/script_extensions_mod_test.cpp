@@ -13,6 +13,7 @@
 
 #include "oa/data/defs/asset_files.hpp"
 #include "oa/formats/cob.hpp"
+#include "oa/sim/match_runtime/unit_script_values.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/mod_install.hpp"
 #include "unit_script_fixture.hpp"
@@ -27,6 +28,7 @@
 
 namespace us = oa::sim::unit_script;
 namespace mr = oa::data::match_rules;
+namespace rt = oa::sim::match_runtime;
 namespace vm = oa::sim::script_vm;
 
 namespace {
@@ -192,12 +194,11 @@ struct CheckingHost : us::test::RecordingHost {
 
     int32_t
     get_unit_value(int32_t selector, int32_t first, int32_t second, int32_t, int32_t) override {
-        const int32_t value =
-            us::unit_script_get_value(world, unit, selector, first, second, services);
+        const int32_t value = rt::ta_script_get(world, unit, selector, first, second, services);
         if (selector < 0 || selector > 0xffff || (selector >= 1 && selector <= 20))
             return value;
         const mr::ScriptExtension extension =
-            services.rules.rules().script_get.find(static_cast<uint16_t>(selector));
+            services.get_extra.rules.rules().script_get.find(static_cast<uint16_t>(selector));
         const auto index = static_cast<size_t>(extension);
         tally.scripts[index].insert(name);
         ++tally.reads[index];
@@ -220,7 +221,7 @@ struct CheckingHost : us::test::RecordingHost {
     }
 
     void set_unit_value(int32_t selector, int32_t value) override {
-        us::unit_script_set_value(world, unit, selector, value, services);
+        rt::ta_script_set(world, unit, selector, value, services);
     }
 
     oa::World* world{};
@@ -286,7 +287,14 @@ Run run_scripts(
         const oa::formats::cob::CobProgram& cob = *parsed.value;
         World world{limit};
         oa::Unit* caller = &world.world->units[caller_slot];
-        us::UnitValueServices services{
+        using Services = us::UnitValueServices<
+            decltype(&piece_at),
+            decltype(&height_at),
+            decltype(&set_flag),
+            decltype(&set_yard),
+            rt::ScriptExtras,
+            rt::ScriptSetNothing>;
+        Services services{
             nullptr,
             piece_at,
             direction_of,
@@ -294,8 +302,8 @@ Run run_scripts(
             height_at,
             set_flag,
             set_yard,
-            mr::MatchRulesView{&rules},
-            nullptr
+            rt::ScriptExtras{mr::MatchRulesView{&rules}},
+            rt::ScriptSetNothing{}
         };
         CheckingHost host(world.world, caller, services, tally, name, cob.piece_names.size());
         vm::Vm machine(us::test::vm_program(cob), host, 30);

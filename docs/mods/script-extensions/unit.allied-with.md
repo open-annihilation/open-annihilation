@@ -120,7 +120,7 @@ script-extensions:
 
 ### Implementation notes
 
-- `unit_script_get_value` in `src/sim/unit-script/include/oa/sim/unit_script.hpp` reads the calling unit's player's alliance with the player (`Unit.owner_index`) of the slot the id names (`Player.alliance`).
+- The match's extra get in `src/sim/match-runtime/include/oa/sim/match_runtime/unit_script_values.hpp` reads the calling unit's player's alliance with the player (`Unit.owner_index`) of the slot the id names (`Player.alliance`). `unit_script_get_value` in `src/sim/unit-script/include/oa/sim/unit_script.hpp` calls that read for an index outside 1..20.
 - Tests:
   - `unit-script-extensions` (`allied_with_is_one_way`: one-way alliance, own units, an empty place, id 0, past the table, and `safe` fidelity; `a_script_walks_every_unit_id`: a walk in the interpreter that counts allied ids);
   - `unit-script-extensions-mod-install` (an installed mod's own scripts read every mounted extension as the table says, and those that walk every id finish each walk within a tick at 1,500 units per player; it skips without a mod installation).

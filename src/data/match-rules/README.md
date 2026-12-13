@@ -11,10 +11,11 @@ per hack: `enabled`, whether the profile turns the hack on, and one field
 per parameter, named after it. `script_get` and `script_set` are the
 unit-script extensions mounted at get and set indices, and
 `script_fidelity` how they answer reads the original left undefined.
-A match keeps them (`OfflineInputs::rules`, `Match::rules()`), and a unit
-script's GET at an index outside 1..20 reads the extension `script_get`
-mounts there ([src/sim/unit-script](../../sim/unit-script/include/oa/sim/unit_script.hpp),
-`unit_script_get_value`). The engine's limits (units per player, unit types, effects, path-search
+A match keeps them (`OfflineInputs::rules`, `Match::rules()`). A unit
+script's GET at an index outside 1..20 is the extension `script_get` mounts
+there, read by the match and passed into `unit_script_get_value`
+([src/sim/match-runtime](../../sim/match-runtime/include/oa/sim/match_runtime/unit_script_values.hpp)).
+The engine's limits (units per player, unit types, effects, path-search
 budget, build lists, model composite, category masks) are not here: they
 are the one `Limits` record of [src/data/limits](../limits/README.md).
 
@@ -69,5 +70,5 @@ unchanged; new state goes in a rule-state table
 | `console.*`, `sharing.*`, `teams.alliance-menu-all-game-types` | `rules().console`, `rules().sharing`, `rules().teams` | the match's `Match::rules()`: command classes, ATM, the key remaps and Tab through `console_apply_rules` (`src/ui/console`, applied as `src/app` binds the console); the speed range through `sim::speed::range_of` (`Runtime::game_speed_range`, and `WireRules::speed_min`/`speed_max`, which `wire_rules_of` fills, for network play); the team menu through `Runtime::team_menu_every_game`; structure gifts in `Match::begin_share_gift`, `end_share_gift` and `give_due_structure_gifts`; the take refusal in `Runtime::refuse_take_line`; the recorder's .give and .take through `NetMatch::match_rules` |
 | `ui.*` | `ModProfile::ui` | `Runtime::mod_profile()->ui`, handed to the present and ui modules through their hosts |
 | `network.*`, `recorder.*`, identity | `ModProfile::network`, `recorder`, `identity` | `Runtime::mod_profile()` in `src/app/netgame` |
-| Unit-script extensions | `script_get`, `script_set`, `script_fidelity` | `UnitValueServices::rules` and `limits` (`src/sim/unit-script`), which the match fills from `UnitValueHost::value_rules` |
+| Unit-script extensions | `script_get`, `script_set`, `script_fidelity` | the match's extra get (`ScriptExtras` in `src/sim/match-runtime`), filled from `UnitValueHost::value_rules` and `value_features` and passed into `unit_script_get_value` |
 | Data keys | `UnitTypeRules`, `WeaponTypeRules` | read from the files by the keys `ModProfile::data_keys` binds, into `Runtime::unit_type_rules_` (indexed like `spawn_types_`) and `Runtime::weapon_rules_` (by weapon ID), which the match copies (`OfflineInputs::unit_type_rules`, `weapon_rules`) |

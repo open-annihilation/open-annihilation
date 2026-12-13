@@ -8,6 +8,7 @@
 // every unit id, as mod scripts do, sees the values through the interpreter.
 
 #include "oa/data/enhanced_mode.hpp"
+#include "oa/sim/match_runtime/unit_script_values.hpp"
 #include "oa/test/check.hpp"
 #include "unit_script_fixture.hpp"
 
@@ -18,6 +19,7 @@
 
 namespace us = oa::sim::unit_script;
 namespace mr = oa::data::match_rules;
+namespace rt = oa::sim::match_runtime;
 namespace op = oa::sim::script_vm::opcode;
 
 using RulesServices = us::UnitValueServices<
@@ -25,7 +27,8 @@ using RulesServices = us::UnitValueServices<
     std::nullptr_t,
     std::nullptr_t,
     std::nullptr_t,
-    mr::MatchRulesView>;
+    rt::ScriptExtras,
+    rt::ScriptSetNothing>;
 
 namespace {
 
@@ -87,8 +90,8 @@ get(Ranges& ranges,
         rules.script_get = *table;
     rules.script_fidelity = fidelity;
     RulesServices services{};
-    services.rules.match = &rules;
-    return us::unit_script_get_value(
+    services.get_extra.rules.match = &rules;
+    return rt::ta_script_get(
         ranges.world, &ranges.world->units[caller], selector, argument, 0, services
     );
 }
@@ -150,13 +153,13 @@ void enhanced_max_id_follows_allocated_ranges() {
     mr::MatchRules rules{};
     rules.script_get = community_table();
     RulesServices services{};
-    services.rules.match = &rules;
+    services.get_extra.rules.match = &rules;
     const auto highest = [&] {
-        return us::unit_script_get_value(world, &world->units[1], 70, 0, 0, services);
+        return rt::ta_script_get(world, &world->units[1], 70, 0, 0, services);
     };
     OA_CHECK(highest() == limit * OA_PLAYER_COUNT);
     rules.setup.enhanced_mode.enabled = true;
-    services.features =
+    services.get_extra.features =
         oa::data::enhanced_mode::FeatureSet{}.with(oa::data::enhanced_mode::Feature::capacity);
     OA_CHECK(highest() == slots - 1);
     world->unit_slot_count = 0;
@@ -207,6 +210,34 @@ void build_percent_left_of_reads_another_unit() {
     OA_CHECK(get(ranges, 1, 73, 3 + (1 << 29), &table, mr::ScriptFidelity::safe) == 0);
 }
 
+void owner_index_stops_before_the_player_count() {
+    Ranges ranges;
+    OA_CHECK(
+        rt::ta_owner_player(ranges.world, OA_PLAYER_COUNT - 1) ==
+        &ranges.world->game.players[OA_PLAYER_COUNT - 1]
+    );
+    OA_CHECK(rt::ta_owner_player(ranges.world, OA_PLAYER_COUNT) == nullptr);
+}
+
+void allied_with_stops_at_the_player_count() {
+    Ranges ranges;
+    const mr::ScriptExtensionTable table = community_table();
+    ranges.world->units[3].owner_index = static_cast<uint8_t>(OA_PLAYER_COUNT);
+    ranges.world->game.players[0].alliance[OA_PLAYER_COUNT] = 1;
+    OA_CHECK(get(ranges, 1, 74, 3, &table) == 0);
+}
+
+void selector_bounds_keep_a_mounted_value() {
+    Ranges ranges;
+    mr::ScriptExtensionTable table{};
+    table.mounts[table.count++] = {0, mr::ScriptExtension::unit_my_id};
+    table.mounts[table.count++] = {0xffff, mr::ScriptExtension::unit_min_id};
+    OA_CHECK(get(ranges, 1, 0, 0, &table) == 1);
+    OA_CHECK(get(ranges, 1, 65535, 0, &table) == 1);
+    OA_CHECK(get(ranges, 1, -1, 0, &table) == 0);
+    OA_CHECK(get(ranges, 1, 65536, 0, &table) == 0);
+}
+
 void allied_with_is_one_way() {
     Ranges ranges;
     const mr::ScriptExtensionTable table = community_table();
@@ -253,13 +284,13 @@ void every_set_wakes_the_unit() {
     mr::MatchRules rules{};
     rules.script_get = table;
     RulesServices services{};
-    services.rules.match = &rules;
+    services.get_extra.rules.match = &rules;
     for (const int32_t selector : {71, 74, 21, 1000}) {
         oa::Unit& unit = ranges.world->units[1];
         unit.events = 0;
         const oa::Unit before = unit;
-        us::unit_script_set_value(ranges.world, &unit, selector, 1, services);
-        OA_CHECK(unit.events == us::event_script_state_changed);
+        rt::ta_script_set(ranges.world, &unit, selector, 1, services);
+        OA_CHECK(unit.events == 0x0004);
         OA_CHECK(unit.state_flags == before.state_flags && unit.build_flags == before.build_flags);
     }
 }
@@ -273,7 +304,7 @@ struct ValueHost : us::test::RecordingHost {
     int32_t
     get_unit_value(int32_t selector, int32_t first, int32_t second, int32_t, int32_t) override {
         ++reads;
-        return us::unit_script_get_value(world, unit, selector, first, second, services);
+        return rt::ta_script_get(world, unit, selector, first, second, services);
     }
 
     oa::World* world{};
@@ -338,7 +369,7 @@ void a_script_walks_every_unit_id() {
     mr::MatchRules rules{};
     rules.script_get = table;
     RulesServices services{};
-    services.rules.match = &rules;
+    services.get_extra.rules.match = &rules;
     oa::formats::cob::CobProgram cob;
     cob.code = scan_code();
     cob.scripts.push_back({"Scan", 0});
@@ -381,7 +412,7 @@ void a_full_table_walk_fits_one_tick() {
     mr::MatchRules rules{};
     rules.script_get = table;
     RulesServices services{};
-    services.rules.match = &rules;
+    services.get_extra.rules.match = &rules;
     oa::formats::cob::CobProgram cob;
     cob.code = scan_code();
     cob.scripts.push_back({"Scan", 0});
@@ -406,6 +437,9 @@ int main() {
     enhanced_max_id_follows_allocated_ranges();
     owner_of_reads_the_slot();
     build_percent_left_of_reads_another_unit();
+    owner_index_stops_before_the_player_count();
+    allied_with_stops_at_the_player_count();
+    selector_bounds_keep_a_mounted_value();
     allied_with_is_one_way();
     is_local_reads_the_owner_status();
     health_ignores_its_argument();

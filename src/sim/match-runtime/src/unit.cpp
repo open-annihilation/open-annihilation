@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/match_runtime/unit.hpp"
+#include "oa/sim/match_runtime/unit_script_values.hpp"
 #include "oa/sim/piece_query.hpp"
 #include "oa/sim/unit_script.hpp"
 #include <algorithm>
@@ -58,11 +59,11 @@ void UnitHost::dont_shadow(uint32_t) {
 }
 
 uint32_t UnitHost::is_carrying_unit(uint32_t value) {
-    return oa::sim::unit_script::unit_script_is_carrying(&state_, &slot_.record, value);
+    return ta_is_carrying(&state_, &slot_.record, value);
 }
 
 uint32_t UnitHost::carrier_unit_id() {
-    return oa::sim::unit_script::unit_script_carrier_id(&state_, &slot_.record);
+    return ta_carrier_id(&state_, &slot_.record);
 }
 
 uint32_t UnitHost::random_bounded(uint32_t bound) {

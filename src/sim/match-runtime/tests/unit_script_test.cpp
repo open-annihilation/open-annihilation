@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/sim/match_runtime/unit_script_values.hpp"
 #include "unit_script_fixture.hpp"
 
 #include <cstring>
@@ -8,6 +9,7 @@
 #include <utility>
 
 namespace us = oa::sim::unit_script;
+namespace rt = oa::sim::match_runtime;
 namespace op = oa::sim::script_vm::opcode;
 using us::test::require;
 
@@ -364,12 +366,12 @@ void unit_values_map_to_canonical_fields() {
         &service_calls, piece_at, direction_of, distance_of, height_at, set_flag, set_yard
     };
     auto get = [&](us::UnitValue selector, int32_t first = 0, int32_t second = 0) {
-        return us::unit_script_get_value(
+        return rt::ta_script_get(
             world, unit, static_cast<int32_t>(selector), first, second, services
         );
     };
     auto set = [&](us::UnitValue selector, int32_t value) {
-        us::unit_script_set_value(world, unit, static_cast<int32_t>(selector), value, services);
+        rt::ta_script_set(world, unit, static_cast<int32_t>(selector), value, services);
     };
 
     unit->health = 100;
@@ -388,7 +390,7 @@ void unit_values_map_to_canonical_fields() {
         get(us::UnitValue::activation) == 1 && service_calls == 1,
         "activation goes through the service"
     );
-    require((unit->events & us::event_script_state_changed) != 0, "SET raises the event bit");
+    require((unit->events & 0x0004) != 0, "SET raises the event bit");
     set(us::UnitValue::armored, 1);
     require(get(us::UnitValue::armored) == 1, "armored reads state flag bit 1");
     set(us::UnitValue::in_build_stance, 3);
@@ -406,7 +408,7 @@ void unit_values_map_to_canonical_fields() {
     );
     unit->events = 0;
     set(static_cast<us::UnitValue>(77), 1);
-    require(unit->events == us::event_script_state_changed, "unknown SET still raises the event");
+    require(unit->events == 0x0004, "unknown SET still raises the event");
 
     require(
         get(us::UnitValue::piece_xz, 1) == 0x0004fffe,
@@ -456,12 +458,12 @@ void carried_units_follow_attachment_links() {
     fixture.unit(4)->attach_next = oa::oa_unit_ref_from_slot(6);
     fixture.unit(4)->attach_parent = oa::oa_unit_ref_from_slot(1);
     fixture.unit(6)->attach_parent = oa::oa_unit_ref_from_slot(1);
-    require(us::unit_script_is_carrying(world, carrier, 6) == 1, "second child found");
-    require(us::unit_script_is_carrying(world, carrier, 5) == 0, "non-child");
-    require(us::unit_script_carrier_id(world, fixture.unit(6)) == 1, "carrier id");
-    require(us::unit_script_carrier_id(world, carrier) == 0, "uncarried");
+    require(rt::ta_is_carrying(world, carrier, 6) == 1, "second child found");
+    require(rt::ta_is_carrying(world, carrier, 5) == 0, "non-child");
+    require(rt::ta_carrier_id(world, fixture.unit(6)) == 1, "carrier id");
+    require(rt::ta_carrier_id(world, carrier) == 0, "uncarried");
     fixture.unit(6)->attach_next = oa::oa_unit_ref_from_slot(4);
-    require(us::unit_script_is_carrying(world, carrier, 7) == 0, "a cyclic chain terminates");
+    require(rt::ta_is_carrying(world, carrier, 7) == 0, "a cyclic chain terminates");
 }
 
 } // namespace

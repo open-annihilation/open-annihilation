@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/match_runtime/script.hpp"
+#include "oa/sim/match_runtime/unit_script_values.hpp"
 #include "oa/sim/unit_script.hpp"
 #include <algorithm>
 #include <array>
@@ -386,7 +387,14 @@ void bridge_yard(void* context, oa::World*, oa::Unit*, int32_t open) {
 }
 
 auto services(ValueBridge& bridge) {
-    return oa::sim::unit_script::UnitValueServices{
+    using Services = oa::sim::unit_script::UnitValueServices<
+        decltype(&bridge_piece_world),
+        decltype(&bridge_ground_height),
+        decltype(&bridge_state_flag),
+        decltype(&bridge_yard),
+        ScriptExtras,
+        ScriptSetNothing>;
+    return Services{
         &bridge,
         bridge_piece_world,
         bridge_direction,
@@ -394,9 +402,8 @@ auto services(ValueBridge& bridge) {
         bridge_ground_height,
         bridge_state_flag,
         bridge_yard,
-        bridge.host.value_rules,
-        bridge.host.value_limits,
-        bridge.host.value_features
+        ScriptExtras{bridge.host.value_rules, bridge.host.value_features},
+        ScriptSetNothing{}
     };
 }
 } // namespace
@@ -413,9 +420,7 @@ int32_t get_unit_value(
     if (!slot.unit)
         return 0;
     ValueBridge bridge{host, slot};
-    return oa::sim::unit_script::unit_script_get_value(
-        &world, &slot.record, selector, second, third, services(bridge)
-    );
+    return ta_script_get(&world, &slot.record, selector, second, third, services(bridge));
 }
 
 void set_unit_value(
@@ -424,7 +429,7 @@ void set_unit_value(
     if (!slot.unit)
         return;
     ValueBridge bridge{host, slot};
-    oa::sim::unit_script::unit_script_set_value(
+    ta_script_set(
         static_cast<oa::World*>(nullptr), &slot.record, selector, value, services(bridge)
     );
 }

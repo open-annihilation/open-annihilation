@@ -91,7 +91,7 @@ script-extensions:
 
 ### Implementation notes
 
-- `unit_script_get_value` in `src/sim/unit-script/include/oa/sim/unit_script.hpp` answers 1 when the status of the owner (`Player.status`) of the slot the id names is local or computer.
+- The match's extra get in `src/sim/match-runtime/include/oa/sim/match_runtime/unit_script_values.hpp` answers 1 when the status of the owner (`Player.status`) of the slot the id names is local or computer. `unit_script_get_value` in `src/sim/unit-script/include/oa/sim/unit_script.hpp` calls that read for an index outside 1..20.
 - Tests:
   - `unit-script-extensions` (`is_local_reads_the_owner_status`: a local human, a computer player on an empty slot, another machine's player, an empty player place, id 0, past the table, and under `safe` fidelity a live unit and an empty slot; `a_script_walks_every_unit_id`: a walk in the interpreter that counts the ids this machine plays);
   - `unit-script-extensions-mod-install` (an installed mod's own scripts read every mounted extension as the table says; it skips without a mod installation).

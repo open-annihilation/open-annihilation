@@ -12,9 +12,6 @@
 #include <span>
 #include <utility>
 
-#include "oa/data/enhanced_mode.hpp"
-#include "oa/data/limits.hpp"
-
 namespace oa::sim::unit_script {
 
 /// Every unit-script function the engine calls by a fixed name.
@@ -91,15 +88,11 @@ struct EngineCall {
 
 namespace detail {
 
-namespace {
-
 using F = ScriptFunction;
 using enum CallForm;
 
-constexpr ScriptRun later = ScriptRun::deferred;
-constexpr ScriptRun now = ScriptRun::immediate;
-
-} // namespace
+inline constexpr ScriptRun later = ScriptRun::deferred;
+inline constexpr ScriptRun now = ScriptRun::immediate;
 
 /// Ordered as ScriptFunction. Names are the fixed function names the engine calls.
 inline constexpr EngineCall engine_calls[script_function_count] = {
@@ -273,33 +266,21 @@ struct UnitScript {
     int32_t last_fault{};
 };
 
-/// Rules for a caller that mounted no script extensions.
-struct NoScriptRules {
-    struct Get {
-        uint32_t count = 0;
-
-        /// Returns nothing mounted.
-        ///
-        /// @param index a get index
-        /// @return 0
-        [[nodiscard]] uint8_t find(uint16_t index) const noexcept {
-            (void)index;
-            return 0;
-        }
-    };
-
-    struct Body {
-        Get script_get{};
-        uint8_t script_fidelity = 0;
-    };
-
-    /// Returns rules with no extension mounted.
-    ///
-    /// @return an empty extension table
-    [[nodiscard]] const Body& rules() const noexcept {
-        static const Body body{};
-        return body;
+/// A get of a selector outside 1..20 that reads nothing.
+struct NoGetExtra {
+    /// Returns 0 for every selector.
+    template <class World, class Unit>
+    [[nodiscard]] int32_t
+    operator()(World*, const Unit*, int32_t, int32_t, int32_t) const noexcept {
+        return 0;
     }
+};
+
+/// A set of a selector outside 1..20 that changes nothing.
+struct NoSetExtra {
+    /// Ignores the selector. The set still marks the record.
+    template <class World, class Unit>
+    void operator()(World*, Unit*, int32_t, int32_t) const noexcept {}
 };
 
 /// Heading of a horizontal vector, as the script's atan calls it.
@@ -310,16 +291,17 @@ using ScriptDistance = uint32_t (*)(void* context, int32_t dx, int32_t dz);
 /// Engine services the GET/SET handlers reach outside the unit record.
 ///
 /// PieceWorld, GroundHeight, SetStateFlag and SetYardOpen are the callables
-/// the caller supplies. Rules is the mounted-extension table; with none, no
-/// extension is mounted.
+/// the caller supplies. GetExtra reads a selector outside 1..20. SetExtra
+/// writes one. With the empty extras, those selectors read 0 and write nothing.
 template <
     class PieceWorld = std::nullptr_t,
     class GroundHeight = std::nullptr_t,
     class SetStateFlag = std::nullptr_t,
     class SetYardOpen = std::nullptr_t,
-    class Rules = NoScriptRules>
+    class GetExtra = NoGetExtra,
+    class SetExtra = NoSetExtra>
 struct UnitValueServices {
-    /// Builds services whose callbacks and rules are empty.
+    /// Builds services whose callbacks are empty.
     UnitValueServices() = default;
 
     /// Builds services from the callbacks a match installs.
@@ -331,9 +313,8 @@ struct UnitValueServices {
     /// @param ground_height_in terrain height at a map position
     /// @param set_state_flag_in sets or clears activation or armoured state
     /// @param set_yard_open_in opens or closes a factory yard
-    /// @param rules_in mounted extensions; empty when omitted
-    /// @param limits_in capacities the match was built with; null for the base game
-    /// @param features_in enhanced-mode features the match plays
+    /// @param get_extra_in reads a selector outside 1..20
+    /// @param set_extra_in writes a selector outside 1..20
     UnitValueServices(
         void* context_in,
         PieceWorld piece_world_in,
@@ -342,14 +323,13 @@ struct UnitValueServices {
         GroundHeight ground_height_in,
         SetStateFlag set_state_flag_in,
         SetYardOpen set_yard_open_in,
-        Rules rules_in = {},
-        const data::limits::Limits* limits_in = nullptr,
-        data::enhanced_mode::FeatureSet features_in = {}
+        GetExtra get_extra_in = {},
+        SetExtra set_extra_in = {}
     )
         : context(context_in), piece_world(std::move(piece_world_in)), direction(direction_in),
           distance(distance_in), ground_height(std::move(ground_height_in)),
           set_state_flag(std::move(set_state_flag_in)), set_yard_open(std::move(set_yard_open_in)),
-          rules(std::move(rules_in)), limits(limits_in), features(features_in) {}
+          get_extra(std::move(get_extra_in)), set_extra(std::move(set_extra_in)) {}
 
     void* context{};
     PieceWorld piece_world{};
@@ -358,16 +338,35 @@ struct UnitValueServices {
     GroundHeight ground_height{};
     SetStateFlag set_state_flag{};
     SetYardOpen set_yard_open{};
-    Rules rules{};
-    const data::limits::Limits* limits{};
-    data::enhanced_mode::FeatureSet features{};
+    GetExtra get_extra{};
+    SetExtra set_extra{};
 };
 
-/// Selects empty rules when a caller lists the seven callbacks and no rules.
+/// Selects empty extras when a caller lists the seven callbacks and nothing more.
 template <class PieceWorld, class GroundHeight, class SetStateFlag, class SetYardOpen>
 UnitValueServices(
     void*, PieceWorld, ScriptDirection, ScriptDistance, GroundHeight, SetStateFlag, SetYardOpen
-) -> UnitValueServices<PieceWorld, GroundHeight, SetStateFlag, SetYardOpen, NoScriptRules>;
+) -> UnitValueServices<PieceWorld, GroundHeight, SetStateFlag, SetYardOpen, NoGetExtra, NoSetExtra>;
+
+/// Selects the extras a caller passes after the seven callbacks.
+template <
+    class PieceWorld,
+    class GroundHeight,
+    class SetStateFlag,
+    class SetYardOpen,
+    class GetExtra,
+    class SetExtra>
+UnitValueServices(
+    void*,
+    PieceWorld,
+    ScriptDirection,
+    ScriptDistance,
+    GroundHeight,
+    SetStateFlag,
+    SetYardOpen,
+    GetExtra,
+    SetExtra
+) -> UnitValueServices<PieceWorld, GroundHeight, SetStateFlag, SetYardOpen, GetExtra, SetExtra>;
 
 /// Selects the empty services.
 UnitValueServices() -> UnitValueServices<
@@ -375,7 +374,8 @@ UnitValueServices() -> UnitValueServices<
     std::nullptr_t,
     std::nullptr_t,
     std::nullptr_t,
-    NoScriptRules>;
+    NoGetExtra,
+    NoSetExtra>;
 
 /// GET/SET unit value selectors (the numbering compiled into unit scripts).
 enum class UnitValue : int32_t {
@@ -401,39 +401,93 @@ enum class UnitValue : int32_t {
     armored = 20,
 };
 
-/// Unit state bits a script reads or writes.
-inline constexpr uint8_t state_flag_activated = 0x01;
-inline constexpr uint8_t state_flag_armored = 0x02;
-/// Unit build bits a script reads or writes.
-inline constexpr uint8_t build_flag_in_build_stance = 0x01;
-inline constexpr uint8_t build_flag_busy = 0x02;
-inline constexpr uint8_t build_flag_yard_open = 0x04;
-inline constexpr uint8_t build_flag_bugger_off = 0x08;
-/// Unit event bit raised by any SET.
-inline constexpr uint16_t event_script_state_changed = 0x0004;
+/// Three coordinates used when a record has no single position member.
+struct NoPosition {
+    int32_t x{};
+    int32_t y{};
+    int32_t z{};
+};
+
+/// Where a unit record keeps the values selectors 1..20 read and write.
+///
+/// The caller names each field and the flag masks. `Mark` is the width of the
+/// changed word. `Vec` is a position of three `int32_t` members `x`, `y` and
+/// `z`, used when `position` is set. When `pos_x` is set, the three scalar
+/// members are the position instead.
+template <class Unit, class Mark, class Vec = NoPosition>
+struct UnitValueFields {
+    /// Word that holds the live bit and the standing orders.
+    uint32_t Unit::* flags{};
+    /// Bit of `flags` set while the unit is alive.
+    uint32_t live_mask{};
+    /// Bits of `flags` that hold the standing move order.
+    uint32_t move_order_mask{};
+    /// Shift that brings the standing move order down to bit 0.
+    uint32_t move_order_shift{};
+    /// Bits of `flags` that hold the standing fire order.
+    uint32_t fire_order_mask{};
+    /// Shift that brings the standing fire order down to bit 0.
+    uint32_t fire_order_shift{};
+    /// Byte whose bit 0 is activation and whose bit 1 is armour.
+    uint8_t Unit::* activity{};
+    /// Byte whose bits 0..3 are build stance, busy, yard open and bugger-off.
+    uint8_t Unit::* script_bits{};
+    /// Word set when a script writes any value.
+    Mark Unit::* changed{};
+    /// Bit of `changed` that a script write sets.
+    Mark changed_bit{};
+    /// Hit points.
+    int16_t Unit::* health{};
+    /// Fraction still to build, 1 unfinished through 0 finished.
+    float Unit::* build_remaining{};
+    /// Facing, in 65536ths of a turn.
+    uint16_t Unit::* heading{};
+    /// Position, when the record stores it as one three-word member.
+    Vec Unit::* position{};
+    /// Position x, when the record stores the axes as separate members.
+    int32_t Unit::* pos_x{};
+    /// Position y.
+    int32_t Unit::* pos_y{};
+    /// Position z.
+    int32_t Unit::* pos_z{};
+
+    /// World x of a unit, 16.16.
+    [[nodiscard]] int32_t x_of(const Unit& unit) const noexcept {
+        if (pos_x != nullptr)
+            return unit.*pos_x;
+        return (unit.*position).x;
+    }
+
+    /// World y of a unit, 16.16.
+    [[nodiscard]] int32_t y_of(const Unit& unit) const noexcept {
+        if (pos_y != nullptr)
+            return unit.*pos_y;
+        return (unit.*position).y;
+    }
+
+    /// World z of a unit, 16.16.
+    [[nodiscard]] int32_t z_of(const Unit& unit) const noexcept {
+        if (pos_z != nullptr)
+            return unit.*pos_z;
+        return (unit.*position).z;
+    }
+};
+
+/// Where a unit definition keeps the values a script reads off it.
+template <class Def>
+struct UnitDefFields {
+    /// Hit points of an undamaged unit.
+    uint32_t Def::* max_damage{};
+    /// Model height, 16.16. Null when the definition has no such member.
+    int32_t Def::* model_height{};
+    /// Whether the health percent divides as signed numbers. When false the
+    /// divide is unsigned, and health below zero reads as a large percent.
+    bool health_divides_signed{};
+};
 
 namespace detail {
 
-inline constexpr uint32_t unit_flag_live = 0x10000000u;
-inline constexpr uint32_t move_order_mask = 0x000c0000u;
-inline constexpr uint32_t move_order_shift = 18;
-inline constexpr uint32_t fire_order_mask = 0x00300000u;
-inline constexpr uint32_t fire_order_shift = 20;
-inline constexpr uint32_t player_count = 10;
-inline constexpr uint8_t player_status_local = 1;
-inline constexpr uint8_t player_status_computer = 2;
-inline constexpr uint8_t script_fidelity_safe = 1;
 inline constexpr std::size_t binding_capacity = 16;
-
-inline constexpr uint8_t ext_none = 0;
-inline constexpr uint8_t ext_kills = 1;
-inline constexpr uint8_t ext_min_id = 2;
-inline constexpr uint8_t ext_max_id = 3;
-inline constexpr uint8_t ext_my_id = 4;
-inline constexpr uint8_t ext_owner_of = 5;
-inline constexpr uint8_t ext_build_of = 6;
-inline constexpr uint8_t ext_allied = 7;
-inline constexpr uint8_t ext_local = 8;
 
 template <class World, class Unit, class Machine>
 struct Binding {
@@ -692,167 +746,7 @@ inline uint32_t pack_xz(int32_t x, int32_t z) noexcept {
     return static_cast<uint32_t>(z >> 16) + (std::bit_cast<uint32_t>(x) & 0xffff0000U);
 }
 
-/// BUILD_PERCENT_LEFT of one record: 0 when finished, else 1..100.
-///
-/// @param unit unit record
-/// @return the percent still to build
-template <class Unit>
-uint32_t build_percent_left(const Unit& unit) noexcept {
-    if (unit.build_remaining == 0.0F)
-        return 0;
-    const double scaled = static_cast<double>(unit.build_remaining) * -99.0;
-    if (std::isfinite(scaled) && scaled > -2147483648.0 && scaled < 2147483648.0)
-        return 1U - static_cast<uint32_t>(static_cast<int32_t>(scaled));
-    return 0;
-}
-
-/// A live unit in the low 16 bits of an id, or null.
-///
-/// @param world world holding the table
-/// @param id unit id
-/// @return the record, or null
-template <class World, class Unit>
-const Unit* live_unit(const World* world, uint32_t id) noexcept {
-    const auto slot = id & 0xffffU;
-    if (slot == 0)
-        return nullptr;
-    const Unit* unit = world_unit_at(world, slot);
-    return unit != nullptr && (unit->flags & unit_flag_live) != 0 ? unit : nullptr;
-}
-
-/// The highest unit id unit.max-id reports.
-///
-/// @param world world whose limit is read
-/// @param enhanced when true, only the allocated slots count
-/// @return the highest id, or 0 when the table is empty
-template <class World>
-uint32_t highest_unit_id(const World* world, bool enhanced) noexcept {
-    if (enhanced)
-        return world->unit_slot_count != 0 ? world->unit_slot_count - 1U : 0;
-    const uint32_t limit = world->game.max_units_setting != 0 ? world->game.max_units_setting
-                                                              : world->game.units_per_player;
-    return limit * 10U;
-}
-
-/// The slot an extension's unit-id argument names.
-///
-/// Under exact fidelity any slot inside the table up to the highest unit id
-/// is read. Under safe fidelity only a live unit is.
-///
-/// @param world world holding the table
-/// @param argument unit id
-/// @param fidelity 1 for safe fidelity
-/// @param enhanced when true, the highest id is the last allocated slot
-/// @return the record, or null
-template <class World, class Unit>
-const Unit*
-extension_slot(const World* world, uint32_t argument, uint8_t fidelity, bool enhanced) noexcept {
-    const uint32_t slot = argument & 0xffffU;
-    if (fidelity == script_fidelity_safe)
-        return live_unit<World, Unit>(world, slot);
-    return slot <= highest_unit_id(world, enhanced) ? world_unit_at(world, slot) : nullptr;
-}
-
-/// The slot unit.build-percent-left-of reads.
-///
-/// Under exact fidelity the whole argument times the record size, wrapped to
-/// 32 bits, must fall on a record before the table's last one. Under safe
-/// fidelity the argument is the slot and a live unit must be there.
-///
-/// @param world world holding the table
-/// @param argument the script's argument
-/// @param fidelity 1 for safe fidelity
-/// @return the record, or null
-template <class World, class Unit>
-const Unit* build_percent_slot(const World* world, uint32_t argument, uint8_t fidelity) noexcept {
-    if (world->unit_slot_count < 2)
-        return nullptr;
-    const uint32_t records = world->unit_slot_count - 1U;
-    if (fidelity == script_fidelity_safe)
-        return argument < records ? live_unit<World, Unit>(world, argument) : nullptr;
-    const auto bytes = static_cast<uint32_t>(sizeof(Unit));
-    const uint32_t offset = argument * bytes;
-    if (bytes == 0 || offset / bytes >= records || offset % bytes != 0)
-        return nullptr;
-    return world_unit_at(world, offset / bytes);
-}
-
-/// The player record of an owner index, or null for one of 10 or more.
-///
-/// @param world world holding the players
-/// @param owner_index player index
-/// @return the player, or null
-template <class World>
-const auto* owner_player(const World* world, uint32_t owner_index) noexcept {
-    return owner_index < player_count ? &world->game.players[owner_index] : nullptr;
-}
-
-/// Reads one mounted extension.
-///
-/// @param world world the unit belongs to
-/// @param unit unit whose script asks
-/// @param extension extension number, 0 when nothing is mounted
-/// @param argument the script's argument
-/// @param fidelity 1 for safe fidelity
-/// @param enhanced when true, unit ids use the allocated ranges
-/// @return the value
-template <class World, class Unit>
-int32_t extension_value(
-    const World* world,
-    const Unit* unit,
-    uint8_t extension,
-    uint32_t argument,
-    uint8_t fidelity,
-    bool enhanced
-) noexcept {
-    uint32_t value = 0;
-    switch (extension) {
-    case ext_none:
-        break;
-    case ext_kills:
-        value = static_cast<uint32_t>(unit->veteran_level) * 100U;
-        break;
-    case ext_min_id:
-        value = 1;
-        break;
-    case ext_max_id:
-        value = highest_unit_id(world, enhanced);
-        break;
-    case ext_my_id:
-        value = unit->id;
-        break;
-    case ext_owner_of:
-        if (const Unit* target = extension_slot<World, Unit>(world, argument, fidelity, enhanced))
-            value = target->owner_index;
-        break;
-    case ext_build_of:
-        if (const Unit* target = build_percent_slot<World, Unit>(world, argument, fidelity))
-            value = build_percent_left(*target);
-        break;
-    case ext_allied: {
-        const Unit* target = extension_slot<World, Unit>(world, argument, fidelity, enhanced);
-        const auto* caller_owner = owner_player(world, unit->owner_index);
-        if (target != nullptr && caller_owner != nullptr && target->owner_index < player_count)
-            value = caller_owner->alliance[target->owner_index] != 0 ? 1U : 0U;
-        break;
-    }
-    case ext_local:
-        if (const Unit* target = extension_slot<World, Unit>(world, argument, fidelity, enhanced))
-            if (const auto* owner = owner_player(world, target->owner_index))
-                value =
-                    owner->status == player_status_local || owner->status == player_status_computer
-                        ? 1U
-                        : 0U;
-        break;
-    default:
-        break;
-    }
-    return std::bit_cast<int32_t>(value);
-}
-
 } // namespace detail
-
-using namespace detail;
 
 /// Attaches a unit's interpreter and resolves the caller's engine function names.
 ///
@@ -876,13 +770,13 @@ bool unit_script_attach(
     std::span<const EngineCall> calls,
     FindName find
 ) {
-    const auto slot = slot_of(world, unit);
+    const auto slot = detail::slot_of(world, unit);
     if (slot == 0 || vm == nullptr)
         return false;
-    auto* binding = find_binding<World, Unit, Machine>(world);
+    auto* binding = detail::find_binding<World, Unit, Machine>(world);
     if (binding == nullptr) {
-        auto* table = bindings<World, Unit, Machine>();
-        for (std::size_t i = 0; i < binding_capacity; ++i) {
+        auto* table = detail::bindings<World, Unit, Machine>();
+        for (std::size_t i = 0; i != detail::binding_capacity; ++i) {
             if (table[i].world != nullptr)
                 continue;
             auto* scripts = static_cast<UnitScript<Machine>*>(
@@ -904,7 +798,7 @@ bool unit_script_attach(
         ++binding->attached;
     script.vm = vm;
     script.last_fault = 0;
-    resolve_calls(script, names, calls, find);
+    detail::resolve_calls(script, names, calls, find);
     return true;
 }
 
@@ -937,7 +831,7 @@ bool unit_script_attach(
         unit,
         vm,
         std::span<const char* const>(names, filled),
-        std::span<const EngineCall>(engine_calls, script_function_count),
+        std::span<const EngineCall>(detail::engine_calls, script_function_count),
         find
     );
     std::free(names);
@@ -953,8 +847,8 @@ bool unit_script_attach(
 /// @param vm when not null, only this interpreter is detached
 template <class World, class Unit, class Machine>
 void unit_script_detach(World* world, const Unit* unit, const Machine* vm) {
-    auto* binding = find_binding<World, Unit, Machine>(world);
-    const auto slot = slot_of(world, unit);
+    auto* binding = detail::find_binding<World, Unit, Machine>(world);
+    const auto slot = detail::slot_of(world, unit);
     if (binding == nullptr || slot == 0 || slot >= binding->slot_count ||
         binding->scripts[slot].vm == nullptr || (vm != nullptr && binding->scripts[slot].vm != vm))
         return;
@@ -981,8 +875,8 @@ void unit_script_detach(World* world, const Unit* unit) {
 /// @return the script, or null when the unit has no attached interpreter
 template <class Machine, class World, class Unit>
 [[nodiscard]] UnitScript<Machine>* unit_script_of(World* world, const Unit* unit) {
-    auto* binding = find_binding<World, Unit, Machine>(world);
-    const auto slot = slot_of(world, unit);
+    auto* binding = detail::find_binding<World, Unit, Machine>(world);
+    const auto slot = detail::slot_of(world, unit);
     if (binding == nullptr || slot == 0 || slot >= binding->slot_count)
         return nullptr;
     auto* script = &binding->scripts[slot];
@@ -1011,7 +905,7 @@ ScriptCallStatus unit_script_call(
     auto* script = unit_script_of<Machine>(world, unit);
     if (script == nullptr)
         return ScriptCallStatus::no_script;
-    return start_with_arguments(script, index_of(script, function), args, run);
+    return detail::start_with_arguments(script, detail::index_of(script, function), args, run);
 }
 
 /// Starts a fixed script function with arguments.
@@ -1038,7 +932,9 @@ ScriptCallStatus unit_script_call(
     auto* script = unit_script_of<Machine>(world, unit);
     if (script == nullptr)
         return ScriptCallStatus::no_script;
-    return start_with_arguments(script, index_of(script, function), args, run, std::move(callback));
+    return detail::start_with_arguments(
+        script, detail::index_of(script, function), args, run, std::move(callback)
+    );
 }
 
 /// Starts a script function by its index in the program's table.
@@ -1060,7 +956,7 @@ ScriptCallStatus unit_script_call_index(
     auto* script = unit_script_of<Machine>(world, unit);
     if (script == nullptr)
         return ScriptCallStatus::no_script;
-    return start_with_arguments(script, script_index, args, run);
+    return detail::start_with_arguments(script, script_index, args, run);
 }
 
 /// Starts a script function by its index in the program's table.
@@ -1084,7 +980,7 @@ ScriptCallStatus unit_script_call_index(
     auto* script = unit_script_of<Machine>(world, unit);
     if (script == nullptr)
         return ScriptCallStatus::no_script;
-    return start_with_arguments(script, script_index, args, run, std::move(callback));
+    return detail::start_with_arguments(script, script_index, args, run, std::move(callback));
 }
 
 /// Starts a fixed script function without touching its stack slots.
@@ -1101,7 +997,7 @@ ScriptCallStatus unit_script_call_bare(
     auto* script = unit_script_of<Machine>(world, unit);
     if (script == nullptr)
         return ScriptCallStatus::no_script;
-    return start_bare(script, index_of(script, function), run);
+    return detail::start_bare(script, detail::index_of(script, function), run);
 }
 
 /// Starts a fixed script function without touching its stack slots.
@@ -1119,7 +1015,7 @@ ScriptCallStatus unit_script_call_bare(
     auto* script = unit_script_of<Machine>(world, unit);
     if (script == nullptr)
         return ScriptCallStatus::no_script;
-    return start_bare(script, index_of(script, function), run, std::move(callback));
+    return detail::start_bare(script, detail::index_of(script, function), run, std::move(callback));
 }
 
 /// Runs a fixed script function synchronously and reads four stack slots back.
@@ -1148,12 +1044,12 @@ ScriptCallStatus unit_script_query(
     auto* script = unit_script_of<Machine>(world, unit);
     if (script == nullptr)
         return ScriptCallStatus::no_script;
-    const auto index = index_of(script, function);
+    const auto index = detail::index_of(script, function);
     if (index < 0)
         return ScriptCallStatus::no_function;
     const auto result =
         script->vm->query(static_cast<uint32_t>(index), {first, second, third, fourth});
-    return status_of(result.error, *script);
+    return detail::status_of(result.error, *script);
 }
 
 /// Starts a function the caller names.
@@ -1187,8 +1083,8 @@ ScriptCallStatus unit_script_call_name(
         return ScriptCallStatus::no_script;
     const int32_t index = find(names, name);
     if (form == CallForm::bare)
-        return start_bare(script, index, run);
-    return start_with_arguments(script, index, args, run);
+        return detail::start_bare(script, index, run);
+    return detail::start_with_arguments(script, index, args, run);
 }
 
 /// Starts a function the caller names, with a callback.
@@ -1220,8 +1116,8 @@ ScriptCallStatus unit_script_call_name(
         return ScriptCallStatus::no_script;
     const int32_t index = find(names, name);
     if (form == CallForm::bare)
-        return start_bare(script, index, run, std::move(callback));
-    return start_with_arguments(script, index, args, run, std::move(callback));
+        return detail::start_bare(script, index, run, std::move(callback));
+    return detail::start_with_arguments(script, index, args, run, std::move(callback));
 }
 
 /// Runs a function the caller names and reads four stack slots back.
@@ -1256,7 +1152,7 @@ ScriptCallStatus unit_script_query_name(
         return ScriptCallStatus::no_function;
     const auto result =
         script->vm->query(static_cast<uint32_t>(index), {first, second, third, fourth});
-    return status_of(result.error, *script);
+    return detail::status_of(result.error, *script);
 }
 
 /// Advances one unit's contexts and piece motion.
@@ -1270,26 +1166,93 @@ ScriptCallStatus unit_script_tick(World* world, Unit* unit, uint32_t elapsed) {
     auto* script = unit_script_of<Machine>(world, unit);
     if (script == nullptr)
         return ScriptCallStatus::no_script;
-    return status_of(script->vm->tick(elapsed).error, *script);
+    return detail::status_of(script->vm->tick(elapsed).error, *script);
+}
+
+/// BUILD_PERCENT_LEFT of one fraction still to build: 0 when finished, else 1..100.
+///
+/// @param remaining 1 unfinished through 0 finished
+/// @return the percent still to build
+[[nodiscard]] inline uint32_t build_percent_of(float remaining) noexcept {
+    if (remaining == 0.0F)
+        return 0;
+    const double scaled = static_cast<double>(remaining) * -99.0;
+    if (std::isfinite(scaled) && scaled > -2147483648.0 && scaled < 2147483648.0)
+        return 1U - static_cast<uint32_t>(static_cast<int32_t>(scaled));
+    return 0;
+}
+
+/// A live unit in the low 16 bits of an id, or null.
+///
+/// @param world world holding the table
+/// @param id unit id
+/// @param flags the record's flag word
+/// @param live_mask bit of that word set while the unit is alive
+/// @return the record, or null
+template <class World, class Unit>
+[[nodiscard]] const Unit* unit_script_live_unit(
+    const World* world, uint32_t id, uint32_t Unit::* flags, uint32_t live_mask
+) noexcept {
+    const auto slot = id & 0xffffU;
+    if (slot == 0)
+        return nullptr;
+    const Unit* unit = world_unit_at(world, slot);
+    return unit != nullptr && (unit->*flags & live_mask) != 0 ? unit : nullptr;
+}
+
+/// The unit an exact-fidelity build percent names by record size, or null.
+///
+/// Under exact fidelity the whole argument times the record size, wrapped to
+/// 32 bits, must fall on a record before the table's last one. Under safe
+/// fidelity the argument is the slot and a live unit must be there.
+///
+/// @param world world holding the table
+/// @param argument the script's argument
+/// @param safe true when a missing or dead unit reads 0
+/// @param flags the record's flag word
+/// @param live_mask bit of that word set while the unit is alive
+/// @return the record, or null
+template <class World, class Unit>
+[[nodiscard]] const Unit* unit_script_at_record_size(
+    const World* world, uint32_t argument, bool safe, uint32_t Unit::* flags, uint32_t live_mask
+) noexcept {
+    if (world == nullptr || world->unit_slot_count < 2)
+        return nullptr;
+    const uint32_t records = world->unit_slot_count - 1U;
+    if (safe)
+        return argument < records ? unit_script_live_unit(world, argument, flags, live_mask)
+                                  : nullptr;
+    const auto bytes = static_cast<uint32_t>(sizeof(Unit));
+    const uint32_t offset = argument * bytes;
+    if (bytes == 0 || offset / bytes >= records || offset % bytes != 0)
+        return nullptr;
+    return world_unit_at(world, offset / bytes);
 }
 
 /// Tests whether a unit with a given id rides on a unit.
 ///
+/// `first` is the carrier's first carried unit and `next` the one after a
+/// carried unit. Either may be a slot looked up in the world or a pointer the
+/// record holds. `id_of` is that unit's id. The walk stops after
+/// `unit_slot_count` steps, so a cycle ends it.
+///
 /// @param world world the units belong to
-/// @param unit carrier whose attached children are searched
+/// @param unit carrier whose carried units are searched
 /// @param unit_id id looked for
-/// @return 1 when found, else 0; the walk stops after the unit table's length,
-///         so a cycle ends it
-template <class World, class Unit>
-[[nodiscard]] uint32_t
-unit_script_is_carrying(const World* world, const Unit* unit, uint32_t unit_id) noexcept {
+/// @param first the carrier's first carried unit, or null
+/// @param next the carried unit after one, or null
+/// @param id_of the id of a carried unit
+/// @return 1 when found, else 0
+template <class World, class Unit, class First, class Next, class IdOf>
+[[nodiscard]] uint32_t unit_script_is_carrying(
+    const World* world, const Unit* unit, uint32_t unit_id, First first, Next next, IdOf id_of
+) noexcept {
     if (world == nullptr || unit == nullptr)
         return 0;
     auto remaining = world->unit_slot_count;
-    for (const Unit* child = world_unit(world, unit->attach_first_child);
-         child != nullptr && remaining != 0;
-         child = world_unit(world, child->attach_next), --remaining) {
-        if (child->id == unit_id)
+    for (const Unit* child = first(world, unit); child != nullptr && remaining != 0;
+         child = next(world, child), --remaining) {
+        if (id_of(child) == unit_id)
             return 1;
     }
     return 0;
@@ -1298,79 +1261,78 @@ unit_script_is_carrying(const World* world, const Unit* unit, uint32_t unit_id) 
 /// Returns the id of the unit carrying a unit.
 ///
 /// @param world world the units belong to
-/// @param unit unit whose attach parent is read
+/// @param unit unit whose carrier is read
+/// @param parent the unit carrying this one, or null
+/// @param id_of the id of that unit
 /// @return the carrier's id, or 0 when nothing carries it
-template <class World, class Unit>
-[[nodiscard]] uint32_t unit_script_carrier_id(const World* world, const Unit* unit) noexcept {
+template <class World, class Unit, class Parent, class IdOf>
+[[nodiscard]] uint32_t
+unit_script_carrier_id(const World* world, const Unit* unit, Parent parent, IdOf id_of) noexcept {
     if (world == nullptr || unit == nullptr)
         return 0;
-    const Unit* carrier = world_unit(world, unit->attach_parent);
-    return carrier != nullptr ? carrier->id : 0;
+    const Unit* carrier = parent(world, unit);
+    return carrier != nullptr ? id_of(carrier) : 0;
 }
 
 /// Reads a GET unit value.
 ///
 /// Positions packed by a script hold x in the high word and z in the low word.
-/// Selectors 1..20 read the base values. Any other selector reads the
-/// extension mounted there, or 0 when none is. The extensions read the
-/// caller's kills times 100, the lowest unit id (1), the highest unit id, the
-/// caller's own id, the owner of a slot, that slot's build percent, whether
-/// the caller's owner has allied that slot's owner, and whether that owner
-/// plays on this machine.
-///
-/// Under exact fidelity those slot reads answer for a slot whether or not a
-/// unit lives there. A slot past the unit table, or past the highest id,
-/// reads 0. build-percent-left-of reads the slot the argument times the record
-/// size, wrapped to 32 bits, lands on, and 0 when that is not a whole record
-/// before the table's last slot. Under safe fidelity those reads are 0 for a
-/// slot without a live unit, and build-percent-left-of takes the argument as
-/// the slot.
+/// Selectors 1..20 read the fields the caller names. Any other selector is
+/// read by `services.get_extra`, which returns 0 when the caller mounted nothing.
 ///
 /// @param world world the unit belongs to
 /// @param unit unit whose script asks
-/// @param selector value selector, or an index an extension is mounted at
+/// @param selector value selector, or an index the caller handles itself
 /// @param first selector argument
 /// @param second second argument; dz for atan and hypot, otherwise unused
-/// @param services callbacks for pieces, trigonometry and terrain, and the mounted extensions
+/// @param services callbacks for pieces, trigonometry, terrain and extra selectors
+/// @param fields where the record keeps each value, and the flag masks
+/// @param defs where the definition keeps health and height
 /// @return the value, or 0 for an unknown selector or a dead or missing unit
-template <class World, class Unit, class Services>
+template <class World, class Unit, class Services, class Fields, class Defs>
 [[nodiscard]] int32_t unit_script_get_value(
     World* world,
     Unit* unit,
     int32_t selector,
     int32_t first,
     int32_t second,
-    const Services& services
+    const Services& services,
+    const Fields& fields,
+    const Defs& defs
 ) {
     const auto argument = std::bit_cast<uint32_t>(first);
     uint32_t value = 0;
     switch (static_cast<UnitValue>(selector)) {
     case UnitValue::activation:
-        value = flag_bit(unit->state_flags, 0);
+        value = detail::flag_bit(unit->*fields.activity, 0);
         break;
     case UnitValue::standing_move_orders:
-        value = (unit->flags & move_order_mask) >> move_order_shift;
+        value = (unit->*fields.flags & fields.move_order_mask) >> fields.move_order_shift;
         break;
     case UnitValue::standing_fire_orders:
-        value = (unit->flags & fire_order_mask) >> fire_order_shift;
+        value = (unit->*fields.flags & fields.fire_order_mask) >> fields.fire_order_shift;
         break;
     case UnitValue::health: {
         const auto* def = world_unit_def_of(world, unit);
-        if (def != nullptr && def->max_damage != 0)
-            value =
-                static_cast<uint32_t>(static_cast<int32_t>(unit->health) * 100) / def->max_damage;
+        if (def != nullptr && defs.max_damage != nullptr && def->*defs.max_damage != 0) {
+            const int32_t scaled = static_cast<int32_t>(unit->*fields.health) * 100;
+            const uint32_t full = def->*defs.max_damage;
+            value = defs.health_divides_signed
+                        ? std::bit_cast<uint32_t>(scaled / std::bit_cast<int32_t>(full))
+                        : static_cast<uint32_t>(scaled) / full;
+        }
         break;
     }
     case UnitValue::in_build_stance:
-        value = flag_bit(unit->build_flags, 0);
+        value = detail::flag_bit(unit->*fields.script_bits, 0);
         break;
     case UnitValue::busy:
-        value = flag_bit(unit->build_flags, 1);
+        value = detail::flag_bit(unit->*fields.script_bits, 1);
         break;
     case UnitValue::piece_xz:
         if constexpr (requires { services.piece_world(services.context, world, unit, argument); }) {
             const auto at = services.piece_world(services.context, world, unit, argument);
-            value = pack_xz(at.x, at.z);
+            value = detail::pack_xz(at.x, at.z);
         }
         break;
     case UnitValue::piece_y:
@@ -1380,28 +1342,32 @@ template <class World, class Unit, class Services>
         }
         break;
     case UnitValue::unit_xz:
-        if (const Unit* target = live_unit<World, Unit>(world, argument))
-            value = pack_xz(target->position.x, target->position.z);
+        if (const Unit* target =
+                unit_script_live_unit(world, argument, fields.flags, fields.live_mask))
+            value = detail::pack_xz(fields.x_of(*target), fields.z_of(*target));
         break;
     case UnitValue::unit_y:
-        if (const Unit* target = live_unit<World, Unit>(world, argument))
-            value = std::bit_cast<uint32_t>(target->position.y);
+        if (const Unit* target =
+                unit_script_live_unit(world, argument, fields.flags, fields.live_mask))
+            value = std::bit_cast<uint32_t>(fields.y_of(*target));
         break;
     case UnitValue::unit_height:
-        if (const Unit* target = live_unit<World, Unit>(world, argument))
+        if (const Unit* target =
+                unit_script_live_unit(world, argument, fields.flags, fields.live_mask))
             if (const auto* def = world_unit_def_of(world, target))
-                value = std::bit_cast<uint32_t>(def->model_height);
+                if (defs.model_height != nullptr)
+                    value = std::bit_cast<uint32_t>(def->*defs.model_height);
         break;
     case UnitValue::xz_atan:
         if constexpr (requires { services.direction(services.context, first, second); }) {
-            const auto at = unpack_xz(argument);
+            const auto at = detail::unpack_xz(argument);
             const auto heading = services.direction(services.context, at.x, at.z);
-            value = static_cast<uint16_t>(heading - unit->heading);
+            value = static_cast<uint16_t>(heading - (unit->*fields.heading));
         }
         break;
     case UnitValue::xz_hypot:
         if constexpr (requires { services.distance(services.context, first, second); }) {
-            const auto at = unpack_xz(argument);
+            const auto at = detail::unpack_xz(argument);
             value = services.distance(services.context, at.x, at.z);
         }
         break;
@@ -1417,95 +1383,97 @@ template <class World, class Unit, class Services>
         if constexpr (requires {
                           services.ground_height(services.context, world, first, second);
                       }) {
-            const auto at = unpack_xz(argument);
+            const auto at = detail::unpack_xz(argument);
             value =
                 std::bit_cast<uint32_t>(services.ground_height(services.context, world, at.x, at.z))
                 << 16;
         }
         break;
     case UnitValue::build_percent_left:
-        value = build_percent_left(*unit);
+        value = build_percent_of(unit->*fields.build_remaining);
         break;
     case UnitValue::yard_open:
-        value = flag_bit(unit->build_flags, 2);
+        value = detail::flag_bit(unit->*fields.script_bits, 2);
         break;
     case UnitValue::bugger_off:
-        value = flag_bit(unit->build_flags, 3);
+        value = detail::flag_bit(unit->*fields.script_bits, 3);
         break;
     case UnitValue::armored:
-        value = flag_bit(unit->state_flags, 1);
+        value = detail::flag_bit(unit->*fields.activity, 1);
         break;
-    default: {
-        const auto& rules = services.rules.rules();
-        if (rules.script_get.count != 0 && selector >= 0 && selector <= 0xffff)
-            return extension_value(
-                world,
-                unit,
-                static_cast<uint8_t>(rules.script_get.find(static_cast<uint16_t>(selector))),
-                argument,
-                static_cast<uint8_t>(rules.script_fidelity),
-                services.features.has(data::enhanced_mode::Feature::capacity)
-            );
-        break;
-    }
+    default:
+        return services.get_extra(world, unit, selector, first, second);
     }
     return std::bit_cast<int32_t>(value);
 }
 
 /// Writes a SET unit value.
 ///
-/// Always raises the script-state-changed event bit, even for a selector that
-/// cannot be set. in_build_stance stores the value's low bit.
+/// Always raises the caller's changed bit, even for a selector that cannot be
+/// set. in_build_stance stores the value's low bit. A selector outside 1..20
+/// goes to `services.set_extra` and still marks the record.
 ///
 /// @param world world the unit belongs to
 /// @param unit unit whose script sets the value
 /// @param selector value selector
 /// @param value new value; flag selectors use its low bit or its truth
-/// @param services callbacks for activation, armour and the yard
-template <class World, class Unit, class Services>
+/// @param services callbacks for activation, armour, the yard and extra selectors
+/// @param fields where the record keeps each value, and the changed bit
+template <class World, class Unit, class Services, class Fields>
 void unit_script_set_value(
-    World* world, Unit* unit, int32_t selector, int32_t value, const Services& services
+    World* world,
+    Unit* unit,
+    int32_t selector,
+    int32_t value,
+    const Services& services,
+    const Fields& fields
 ) {
     const auto low_bit = static_cast<uint8_t>(std::bit_cast<uint32_t>(value) & 1U);
     switch (static_cast<UnitValue>(selector)) {
     case UnitValue::activation:
-        if constexpr (requires {
-                          services.set_state_flag(
-                              services.context, world, unit, state_flag_activated, value != 0
-                          );
+        if constexpr (requires(uint8_t mask, bool enabled) {
+                          services.set_state_flag(services.context, world, unit, mask, enabled);
                       })
             services.set_state_flag(
-                services.context, world, unit, state_flag_activated, value != 0
+                services.context, world, unit, static_cast<uint8_t>(1U), value != 0
             );
         break;
-    case UnitValue::in_build_stance:
-        unit->build_flags =
-            static_cast<uint8_t>((unit->build_flags & ~build_flag_in_build_stance) | low_bit);
+    case UnitValue::in_build_stance: {
+        const auto bits = static_cast<uint8_t>(unit->*fields.script_bits);
+        unit->*fields.script_bits = static_cast<uint8_t>((bits & ~uint8_t{1U}) | low_bit);
         break;
-    case UnitValue::busy:
-        unit->build_flags =
-            static_cast<uint8_t>((unit->build_flags & ~build_flag_busy) | (low_bit << 1));
+    }
+    case UnitValue::busy: {
+        const auto bits = static_cast<uint8_t>(unit->*fields.script_bits);
+        unit->*fields.script_bits =
+            static_cast<uint8_t>((bits & ~uint8_t{1U << 1}) | static_cast<uint8_t>(low_bit << 1));
         break;
+    }
     case UnitValue::yard_open:
         if constexpr (requires { services.set_yard_open(services.context, world, unit, value); })
             services.set_yard_open(services.context, world, unit, value);
         break;
-    case UnitValue::bugger_off:
-        unit->build_flags =
-            static_cast<uint8_t>((unit->build_flags & ~build_flag_bugger_off) | (low_bit << 3));
-        break;
-    case UnitValue::armored:
-        if constexpr (requires {
-                          services.set_state_flag(
-                              services.context, world, unit, state_flag_armored, value != 0
-                          );
-                      })
-            services.set_state_flag(services.context, world, unit, state_flag_armored, value != 0);
-        break;
-    default:
+    case UnitValue::bugger_off: {
+        const auto bits = static_cast<uint8_t>(unit->*fields.script_bits);
+        unit->*fields.script_bits =
+            static_cast<uint8_t>((bits & ~uint8_t{1U << 3}) | static_cast<uint8_t>(low_bit << 3));
         break;
     }
-    unit->events = static_cast<uint16_t>(unit->events | event_script_state_changed);
+    case UnitValue::armored:
+        if constexpr (requires(uint8_t mask, bool enabled) {
+                          services.set_state_flag(services.context, world, unit, mask, enabled);
+                      })
+            services.set_state_flag(
+                services.context, world, unit, static_cast<uint8_t>(1U << 1), value != 0
+            );
+        break;
+    default:
+        services.set_extra(world, unit, selector, value);
+        break;
+    }
+    using Changed = decltype(fields.changed_bit);
+    const auto mark = static_cast<Changed>(unit->*fields.changed);
+    unit->*fields.changed = static_cast<Changed>(mark | fields.changed_bit);
 }
 
 } // namespace oa::sim::unit_script
