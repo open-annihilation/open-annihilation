@@ -6,11 +6,13 @@
 #include "oa/formats/tdf.hpp"
 #include "oa/kingdoms/core/unit.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 namespace oa::kingdoms::data::defs_canbuild {
 namespace {
@@ -24,18 +26,17 @@ bool same_name(const char* left, const char* right) noexcept {
 }
 
 const defs_units::LoadedUnit* unit_named(const defs_units::UnitTable* units, const char* name) {
-    if (units == nullptr)
-        return nullptr;
-    for (const defs_units::LoadedUnit& unit : units->units) {
+    for (std::size_t i = 1; i < units->units.size(); ++i) {
+        const auto& unit = units->units[i];
         if (same_name(unit.def.unitname, name))
             return &unit;
     }
     return nullptr;
 }
 
-// The directory lists the rightmost grant against each grant to its left.
-// A smaller priority moves left. An equal priority stays where the listing put it.
-void order_menu(std::vector<MenuEntry>& grants) {
+// From the last entry down, compare with every earlier entry backwards.
+// Swap only when strictly smaller. Equal priorities can change places.
+void order_menu(std::span<MenuEntry> grants) {
     const int count = static_cast<int>(grants.size());
     for (int end = count - 1; end > 0; --end) {
         for (int left = end; left > 0; --left) {
@@ -54,36 +55,21 @@ double priority_of(const formats::tdf::Block* root) noexcept {
     return formats::tdf::get_double(menu, "Priority", priority_when_key_missing);
 }
 
-bool append_grant(
-    const AssetStore& store,
-    const std::string& path,
-    const defs_units::UnitTable* units,
-    std::vector<MenuEntry>* grants,
-    formats::tdf::ParseError* error
-) {
-    const AssetData file = store.read(path);
-    OwnedDocument document;
-    const bool parsed = document.parse(
-        std::string_view(reinterpret_cast<const char*>(file.bytes.data()), file.bytes.size()), error
-    );
-    if (!parsed)
-        return false;
-    const auto slash = path.find_last_of("\\/");
-    const auto dot = path.find_last_of('.');
-    const std::string stem = path.substr(
-        slash == std::string::npos ? 0 : slash + 1,
-        (dot == std::string::npos || dot < slash ? path.size() : dot) -
-            (slash == std::string::npos ? 0 : slash + 1)
-    );
-    const defs_units::LoadedUnit* product = unit_named(units, stem.c_str());
-    if (product == nullptr)
-        return true;
-    MenuEntry entry;
-    entry.unitname = product->def.unitname;
-    entry.id = product->def.id;
-    entry.priority = priority_of(document.root());
-    grants->push_back(std::move(entry));
-    return true;
+double read_priority(const AssetStore& store, const std::string& path) {
+    try {
+        const AssetData file = store.read(path);
+        OwnedDocument document;
+        if (!file.bytes.empty() &&
+            document.parse(
+                std::string_view(
+                    reinterpret_cast<const char*>(file.bytes.data()), file.bytes.size()
+                )
+            ))
+            return priority_of(document.root());
+    } catch (const std::runtime_error&) {
+        // A listed product is still granted if its file cannot be opened.
+    }
+    return priority_when_menu_missing;
 }
 
 } // namespace
@@ -97,43 +83,75 @@ void reset(MenuTable* table) noexcept {
 
 bool load_installed(
     const AssetStore& store,
-    MenuSet set,
     const defs_units::UnitTable* units,
     MenuTable* table,
-    formats::tdf::ParseError* error
+    std::string* overflow_builder
 ) {
+    if (overflow_builder != nullptr)
+        overflow_builder->clear();
     if (table == nullptr)
         return false;
     reset(table);
     if (units == nullptr)
         return false;
-    const char* directory = set == MenuSet::crusades ? "canbuildcb" : "canbuild";
-    for (const defs_units::LoadedUnit& unit : units->units) {
+    MenuTable loaded;
+    for (std::size_t i = 1; i < units->units.size(); ++i) {
+        const auto& unit = units->units[i];
         if ((unit.def.trait_flags & OA_KINGDOMS_TRAIT_BUILDER) == 0)
             continue;
         BuilderMenu menu;
         menu.unitname = unit.def.unitname;
         menu.id = unit.def.id;
-        menu.begin = static_cast<uint32_t>(table->entries.size());
-        const std::string pattern = std::string(directory) + "\\" + unit.def.unitname + "\\*.tdf";
-        const std::vector<FoundEntry> found = store.find(pattern);
-        std::vector<MenuEntry> grants;
-        for (const FoundEntry& entry : found) {
-            if (entry.directory || entry.name.empty() ||
-                entry.name.find_first_of("\\/") != std::string::npos)
+        menu.begin = static_cast<uint32_t>(loaded.entries.size());
+        const std::string folder = "canbuild\\" + menu.unitname + "\\";
+        for (const FoundEntry& entry : store.find(folder + "*.tdf")) {
+            const auto& path = entry.name;
+            if (entry.directory || path.empty() || path.find_first_of("\\/") != std::string::npos)
                 continue;
-            const std::string path =
-                std::string(directory) + "\\" + unit.def.unitname + "\\" + entry.name;
-            if (!append_grant(store, path, units, &grants, error))
+            const auto stem = path.substr(0, path.find_last_of('.'));
+            const auto* product = unit_named(units, stem.c_str());
+            if (product == nullptr)
+                continue;
+            // Loose folders can list two spellings of the same product.
+            const auto grants = std::span(loaded.entries).subspan(menu.begin);
+            if (std::ranges::any_of(grants, [&](const MenuEntry& grant) {
+                    return grant.id == product->def.id;
+                }))
                 return false;
+            if (menu.count == max_grants) {
+                if (overflow_builder != nullptr)
+                    *overflow_builder = menu.unitname;
+                return false;
+            }
+            loaded.entries.push_back(
+                {product->def.unitname, product->def.id, read_priority(store, folder + path)}
+            );
+            ++menu.count;
         }
-        order_menu(grants);
-        menu.count = static_cast<uint32_t>(grants.size());
-        for (MenuEntry& grant : grants)
-            table->entries.push_back(std::move(grant));
-        table->builders.push_back(std::move(menu));
+        order_menu(std::span(loaded.entries).subspan(menu.begin));
+        loaded.builders.push_back(std::move(menu));
     }
+    *table = std::move(loaded);
     return true;
+}
+
+void apply_menus(defs_units::UnitTable& units, const MenuTable& table) {
+    for (std::size_t i = 1; i < units.units.size(); ++i) {
+        auto& def = units.units[i].def;
+        def.build_list_a = 0;
+        def.build_list_b = 0;
+        if ((def.trait_flags & OA_KINGDOMS_TRAIT_BUILDER) == 0)
+            continue;
+        const auto* menu = find_menu(&table, def.unitname);
+        if (menu == nullptr || menu->count == 0)
+            continue;
+        def.build_list_a = menu->count;
+        if (def.bmcode != 0)
+            continue;
+        if ((def.trait_flags & OA_KINGDOMS_TRAIT_HAS_WEAPONS) != 0)
+            def.capability_flags &= ~OA_KINGDOMS_CAP_WEAPON1;
+        def.capability_flags &= ~OA_KINGDOMS_CAP_CAN_GUARD;
+    }
 }
 
 const BuilderMenu* find_menu(const MenuTable* table, const char* unitname) {

@@ -11,11 +11,13 @@
 #include "oa/test/game_data.hpp"
 
 #include <cstdint>
-#include <cstdlib>
+#include <cstdio>
+#include <stdexcept>
+#include <string_view>
 #include <cstring>
 #include <filesystem>
 #include <string>
-#include <vector>
+#include <utility>
 
 namespace {
 
@@ -23,7 +25,7 @@ namespace menus = oa::kingdoms::data::defs_canbuild;
 namespace units = oa::kingdoms::data::defs_units;
 
 using menus::BuilderMenu;
-using menus::MenuSet;
+
 using menus::MenuTable;
 
 void add_unit(units::UnitTable* table, const char* name, uint16_t id, bool builder) {
@@ -71,6 +73,8 @@ void expect_order(
     if (menu == nullptr)
         return;
     OA_CHECK(menu->count == static_cast<uint32_t>(count));
+    if (menu->count != static_cast<uint32_t>(count))
+        return;
     for (int index = 0; index < count; ++index) {
         const auto& entry = table.entries[menu->begin + static_cast<uint32_t>(index)];
         OA_CHECK(oa::formats::tdf::compare_nocase(entry.unitname.c_str(), names[index]) == 0);
@@ -79,7 +83,6 @@ void expect_order(
 
 void priority_orders_the_menu_and_drops_unknown_units() {
     ScratchTree tree("oa-canbuild-order");
-    // Listed second, but the smaller priority is earlier.
     tree.write("canbuild/keep/wall.tdf", "[Menu]\n{\nPriority=2;\n}\n");
     tree.write("canbuild/keep/gate.tdf", "[Menu]\n{\nPriority=1;\n}\n");
     // No menu section sorts after any real priority.
@@ -92,6 +95,7 @@ void priority_orders_the_menu_and_drops_unknown_units() {
     tree.write("canbuild/soldier/wall.tdf", "[Menu]\n{\nPriority=1;\n}\n");
 
     units::UnitTable defined;
+    add_unit(&defined, "", 0, false);
     add_unit(&defined, "keep", 1, true);
     add_unit(&defined, "soldier", 2, false);
     add_unit(&defined, "wall", 3, false);
@@ -101,265 +105,473 @@ void priority_orders_the_menu_and_drops_unknown_units() {
 
     oa::AssetStore store(tree.root);
     MenuTable table;
-    OA_CHECK(menus::load_installed(store, MenuSet::standard, &defined, &table, nullptr));
+    OA_CHECK(menus::load_installed(store, &defined, &table, nullptr));
     OA_CHECK(table.builders.size() == 1);
     static const char* order[] = {"gate", "wall", "blank", "late"};
     expect_order(table, "keep", order, 4);
     OA_CHECK(table.entries[0].priority == 1.0);
     OA_CHECK(table.entries[1].priority == 2.0);
-    OA_CHECK(table.entries[2].priority == menus::priority_when_key_missing);
-    OA_CHECK(table.entries[3].priority == menus::priority_when_menu_missing);
+    OA_CHECK(table.entries[2].priority == 1410065407.0);
+    OA_CHECK(table.entries[3].priority == 9999999999.0);
     OA_CHECK(menus::find_menu(&table, "soldier") == nullptr);
     OA_CHECK(menus::find_menu(nullptr, "keep") == nullptr);
-    OA_CHECK(!menus::load_installed(store, MenuSet::standard, nullptr, &table, nullptr));
+    OA_CHECK(!menus::load_installed(store, nullptr, &table, nullptr));
     OA_CHECK(table.builders.empty());
 }
 
-void equal_priorities_keep_listing_order() {
+void equal_priorities_can_change_places() {
     ScratchTree tree("oa-canbuild-tie");
-    tree.write("canbuildcb/flag/second.tdf", "[Menu]\n{\nPriority=4;\n}\n");
-    tree.write("canbuildcb/flag/first.tdf", "[Menu]\n{\nPriority=4;\n}\n");
+    tree.write("canbuild/flag/a.tdf", "[Menu]\n{\nPriority=7;\n}\n");
+    tree.write("canbuild/flag/b.tdf", "[Menu]\n{\nPriority=5;\n}\n");
+    tree.write("canbuild/flag/c.tdf", "[Menu]\n{\nPriority=5;\n}\n");
+    tree.write("canbuild/flag/d.tdf", "[Menu]\n{\nPriority=3;\n}\n");
+    tree.write("canbuild/pair/b.tdf", "[Menu]\n{\nPriority=5;\n}\n");
+    tree.write("canbuild/pair/c.tdf", "[Menu]\n{\nPriority=5;\n}\n");
     units::UnitTable defined;
+    add_unit(&defined, "", 0, false);
     add_unit(&defined, "flag", 1, true);
-    add_unit(&defined, "second", 2, false);
-    add_unit(&defined, "first", 3, false);
+    add_unit(&defined, "pair", 2, true);
+    add_unit(&defined, "a", 3, false);
+    add_unit(&defined, "b", 4, false);
+    add_unit(&defined, "c", 5, false);
+    add_unit(&defined, "d", 6, false);
     oa::AssetStore store(tree.root);
     MenuTable table;
-    OA_CHECK(menus::load_installed(store, MenuSet::crusades, &defined, &table, nullptr));
-    const BuilderMenu* menu = menus::find_menu(&table, "flag");
-    OA_CHECK(menu != nullptr && menu->count == 2);
-    if (menu == nullptr)
+    OA_CHECK(menus::load_installed(store, &defined, &table));
+    const char* four[] = {"d", "c", "b", "a"};
+    const char* pair[] = {"b", "c"};
+    expect_order(table, "flag", four, 4);
+    expect_order(table, "pair", pair, 2);
+}
+
+void damaged_grants_and_empty_definition() {
+    ScratchTree tree("oa-canbuild-damaged");
+    const char* damaged = "[Menu]\n{\nPriority=1;\n";
+    tree.write("canbuild/tower/wall.tdf", damaged);
+    tree.write("canbuild/tower/ghost.tdf", damaged);
+    tree.write("canbuild/tower/none.tdf", damaged);
+    tree.write("canbuild/tower/.tdf", damaged);
+    tree.write("canbuild/tower/gate.tdf", "[Menu]\n{\nPriority=1;\n}\n");
+    tree.write("canbuild/dotted/a.b.tdf", damaged);
+    for (const char* name : {"None", ""}) {
+        units::UnitTable defined;
+        add_unit(&defined, name, 0, true);
+        add_unit(&defined, "tower", 1, true);
+        add_unit(&defined, "dotted", 2, true);
+        add_unit(&defined, "wall", 3, false);
+        add_unit(&defined, "gate", 4, false);
+        add_unit(&defined, "a.b", 5, false);
+        oa::AssetStore store(tree.root);
+        bool ghost = false;
+        store.observe_lookups({&ghost, [](void* context, std::string_view path) {
+                                   if (path.ends_with("ghost.tdf"))
+                                       *static_cast<bool*>(context) = true;
+                               }});
+        MenuTable table;
+        OA_CHECK(menus::load_installed(store, &defined, &table));
+        OA_CHECK(!ghost);
+        OA_CHECK(table.builders.size() == 2);
+        OA_CHECK(table.entries.size() == 3);
+        const char* order[] = {"gate", "wall"};
+        const char* dotted[] = {"a.b"};
+        expect_order(table, "tower", order, 2);
+        expect_order(table, "dotted", dotted, 1);
+        OA_CHECK(table.entries[1].priority == 9999999999.0);
+        for (const auto& entry : table.entries)
+            OA_CHECK(entry.id != 0);
+    }
+}
+
+void unreadable_grant() {
+    ScratchTree tree("oa-canbuild-unreadable");
+    tree.write("canbuild/yard/wall.tdf", "[Menu]{Priority=1;}");
+    units::UnitTable defined;
+    add_unit(&defined, "", 0, false);
+    add_unit(&defined, "wall", 1, false);
+    add_unit(&defined, "yard", 2, true);
+    oa::AssetStore store(tree.root);
+    store.observe_lookups({nullptr, [](void*, std::string_view path) {
+                               if (path.ends_with("wall.tdf"))
+                                   throw std::runtime_error("open failed");
+                           }});
+    MenuTable table;
+    OA_CHECK(menus::load_installed(store, &defined, &table));
+    OA_CHECK(table.entries.size() == 1);
+    if (!table.entries.empty())
+        OA_CHECK(table.entries[0].priority == 9999999999.0);
+}
+
+void grant_limit() {
+    ScratchTree tree("oa-canbuild-limit");
+    units::UnitTable defined;
+    add_unit(&defined, "", 0, false);
+    add_unit(&defined, "empty", 1, true);
+    add_unit(&defined, "yard", 2, true);
+    for (uint16_t i = 3; i < 36; ++i) {
+        const auto name = "u" + std::to_string(i);
+        tree.write(("canbuild/yard/" + name + ".tdf").c_str(), "[Menu]{}");
+        if (i < 35)
+            add_unit(&defined, name.c_str(), i, false);
+    }
+    oa::AssetStore store(tree.root);
+    MenuTable table;
+    std::string overflow;
+    OA_CHECK(menus::load_installed(store, &defined, &table, &overflow));
+    OA_CHECK(table.entries.size() == 32);
+    OA_CHECK(overflow.empty());
+    add_unit(&defined, "u35", 35, false);
+    OA_CHECK(!menus::load_installed(store, &defined, &table, &overflow));
+    OA_CHECK(overflow == "yard");
+    OA_CHECK(table.entries.empty() && table.builders.empty());
+}
+
+void definition_effects() {
+    ScratchTree tree("oa-canbuild-effects");
+    units::UnitTable defined;
+    add_unit(&defined, "", 0, false);
+    add_unit(&defined, "armed", 1, true);
+    add_unit(&defined, "plain", 2, true);
+    add_unit(&defined, "mobile", 3, true);
+    add_unit(&defined, "empty", 4, true);
+    add_unit(&defined, "wall", 5, false);
+    for (auto& unit : defined.units) {
+        unit.def.capability_flags = 0x60;
+        unit.def.trait_flags |= OA_KINGDOMS_TRAIT_HAS_WEAPONS;
+        unit.def.build_list_a = 99;
+        unit.def.build_list_b = 99;
+    }
+    defined.units[2].def.trait_flags = 0x100;
+    defined.units[3].def.bmcode = 1;
+    tree.write("canbuild/armed/wall.tdf", "[Menu]{}");
+    tree.write("canbuild/armed/plain.tdf", "[Menu]{}");
+    tree.write("canbuild/plain/wall.tdf", "[Menu]{}");
+    tree.write("canbuild/mobile/wall.tdf", "[Menu]{}");
+    oa::AssetStore store(tree.root);
+    MenuTable table;
+    OA_CHECK(menus::load_installed(store, &defined, &table));
+    menus::apply_menus(defined, table);
+    const uint32_t counts[] = {99, 2, 1, 1, 0, 0};
+    const uint32_t flags[] = {0x60, 0, 0x20, 0x60, 0x60, 0x60};
+    for (std::size_t i = 0; i < 6; ++i) {
+        const auto& def = defined.units[i].def;
+        OA_CHECK(def.build_list_a == counts[i]);
+        OA_CHECK(def.build_list_b == (i == 0 ? 99u : 0u));
+        OA_CHECK(def.capability_flags == flags[i]);
+    }
+}
+
+void ambiguous_listing() {
+    ScratchTree tree("oa-canbuild-case");
+    tree.write("canbuild/yard/wall.tdf", "[Menu]{}");
+    tree.write("canbuild/yard/WALL.tdf", "[Menu]{}");
+    if (std::filesystem::equivalent(
+            tree.root / "canbuild/yard/wall.tdf", tree.root / "canbuild/yard/WALL.tdf"
+        ))
         return;
-    int index = 0;
-    for (const oa::FoundEntry& entry : store.find("canbuildcb\\flag\\*.tdf")) {
-        if (entry.directory)
-            continue;
-        const std::string stem = entry.name.substr(0, entry.name.find_last_of('.'));
-        const auto& grant = table.entries[menu->begin + static_cast<uint32_t>(index)];
-        OA_CHECK(oa::formats::tdf::compare_nocase(grant.unitname.c_str(), stem.c_str()) == 0);
-        OA_CHECK(grant.priority == 4.0);
-        ++index;
+    units::UnitTable defined;
+    add_unit(&defined, "", 0, false);
+    add_unit(&defined, "yard", 1, true);
+    oa::AssetStore store(tree.root);
+    MenuTable table;
+    add_unit(&defined, "wall", 2, false);
+    OA_CHECK(!menus::load_installed(store, &defined, &table));
+    OA_CHECK(table.builders.empty() && table.entries.empty());
+
+    // A failure of the listing itself reaches the caller.
+    store.observe_lookups({nullptr, [](void*, std::string_view path) {
+                               if (path.ends_with("*.tdf"))
+                                   throw std::runtime_error("listing failed");
+                           }});
+    bool threw = false;
+    try {
+        OA_CHECK(menus::load_installed(store, &defined, &table));
+    } catch (const std::runtime_error&) {
+        threw = true;
     }
-    OA_CHECK(index == 2);
-}
-
-bool same_text(const char* left, const char* right) {
-    return std::strcmp(left, right) == 0;
-}
-
-void expect_pinned(
-    const MenuTable& table, const char* builder, const char* const* names, int count
-) {
-    const BuilderMenu* menu = menus::find_menu(&table, builder);
-    OA_CHECK(menu != nullptr);
-    if (menu == nullptr)
-        return;
-    OA_CHECK(static_cast<int>(menu->count) == count);
-    for (int index = 0; index < count; ++index) {
-        const auto& entry = table.entries[menu->begin + static_cast<uint32_t>(index)];
-        OA_CHECK(oa::formats::tdf::compare_nocase(entry.unitname.c_str(), names[index]) == 0);
-    }
-}
-
-double priority_in(const oa::AssetStore& store, const std::string& path) {
-    const oa::AssetData file = store.read(path);
-    const std::string text(reinterpret_cast<const char*>(file.bytes.data()), file.bytes.size());
-    const auto menu = text.find("[Menu]");
-    const auto menu_fold = text.find("[menu]");
-    if (menu == std::string::npos && menu_fold == std::string::npos)
-        return menus::priority_when_menu_missing;
-    const auto key = text.find("Priority");
-    const auto key_fold = text.find("priority");
-    const auto at = key != std::string::npos ? key : key_fold;
-    if (at == std::string::npos)
-        return menus::priority_when_key_missing;
-    const char* cursor = text.c_str() + at;
-    while (*cursor != '\0' && *cursor != '=')
-        ++cursor;
-    if (*cursor == '=')
-        ++cursor;
-    return std::atof(cursor);
-}
-
-void expect_matches_files(
-    const oa::AssetStore& store,
-    MenuSet set,
-    const units::UnitTable& defined,
-    const MenuTable& table
-) {
-    const char* directory = set == MenuSet::crusades ? "canbuildcb" : "canbuild";
-    uint32_t builders = 0;
-    for (const units::LoadedUnit& unit : defined.units) {
-        if ((unit.def.trait_flags & OA_KINGDOMS_TRAIT_BUILDER) == 0)
-            continue;
-        const BuilderMenu* menu = menus::find_menu(&table, unit.def.unitname);
-        OA_CHECK(menu != nullptr);
-        if (menu == nullptr)
-            return;
-        const std::string pattern = std::string(directory) + "\\" + unit.def.unitname + "\\*.tdf";
-
-        struct Grant {
-            std::string name;
-            double priority;
-        };
-
-        std::vector<Grant> grants;
-        for (const oa::FoundEntry& entry : store.find(pattern)) {
-            if (entry.directory || entry.name.find_first_of("\\/") != std::string::npos)
-                continue;
-            const std::string stem = entry.name.substr(0, entry.name.find_last_of('.'));
-            const units::LoadedUnit* product = units::find_by_unitname(&defined, stem.c_str());
-            if (product == nullptr)
-                continue;
-            const std::string path =
-                std::string(directory) + "\\" + unit.def.unitname + "\\" + entry.name;
-            grants.push_back(Grant{product->def.unitname, priority_in(store, path)});
-        }
-        // Smallest priority first. Equals keep the directory order.
-        for (int end = static_cast<int>(grants.size()) - 1; end > 0; --end) {
-            for (int left = end; left > 0; --left) {
-                if (grants[static_cast<std::size_t>(end)].priority <
-                    grants[static_cast<std::size_t>(left - 1)].priority)
-                    std::swap(
-                        grants[static_cast<std::size_t>(end)],
-                        grants[static_cast<std::size_t>(left - 1)]
-                    );
-            }
-        }
-        OA_CHECK(menu->count == grants.size());
-        for (uint32_t index = 0; index < menu->count; ++index) {
-            const auto& entry = table.entries[menu->begin + index];
-            OA_CHECK(same_text(entry.unitname.c_str(), grants[index].name.c_str()));
-            OA_CHECK(entry.priority == grants[index].priority);
-            OA_CHECK(entry.id == units::find_by_unitname(&defined, entry.unitname.c_str())->def.id);
-        }
-        ++builders;
-    }
-    OA_CHECK(table.builders.size() == builders);
+    OA_CHECK(threw);
 }
 
 void installed_menus() {
     const auto folder = oa::test::require_kingdoms_game_directory("the installed build menus");
     oa::AssetStore store(folder);
     store.discover(oa::kingdoms_discovery_plan());
-    units::UnitTable standard;
-    units::UnitTable crusades;
-    OA_CHECK(units::load_installed(store, units::UnitSet::standard, &standard, nullptr, nullptr));
-    OA_CHECK(units::load_installed(store, units::UnitSet::crusades, &crusades, nullptr, nullptr));
-    MenuTable menus_standard;
-    MenuTable menus_crusades;
-    OA_CHECK(menus::load_installed(store, MenuSet::standard, &standard, &menus_standard, nullptr));
-    OA_CHECK(menus::load_installed(store, MenuSet::crusades, &crusades, &menus_crusades, nullptr));
+    static constexpr uint32_t standard_counts[] = {8, 9, 8, 6, 7, 4, 4, 4, 8, 3, 7, 5, 6, 7, 9, 8,
+                                                   1, 3, 7, 6, 8, 4, 6, 9, 4, 7, 8, 5, 4, 8, 4, 9};
+    static constexpr uint32_t crusades_counts[] = {8, 9, 8, 6, 7, 4, 4, 4, 8, 3, 7, 5, 6, 7, 9, 8,
+                                                   1, 3, 7, 6, 8, 4, 6, 9, 4, 7, 8, 5, 4, 8, 4, 9};
+    static constexpr const char* builders[] = {
+        "arabuild", "aracastl", "arafly",   "arakeep",  "araking", "arapries", "creacad",
+        "crechie",  "cremech",  "crenavy",  "cresage",  "cresmit", "tarcastl", "tardung",
+        "tarhell",  "tarnecro", "tarprie2", "tarpries", "tartb",   "verasy",   "vercastl",
+        "verflag",  "verkeep",  "verliege", "verlihr",  "vermage", "zonhand",  "zonhunt",
+        "zonhurt",  "zonlord",  "zonsham",  "zontrain"
+    };
 
-    expect_matches_files(store, MenuSet::standard, standard, menus_standard);
-    expect_matches_files(store, MenuSet::crusades, crusades, menus_crusades);
+    struct Grant {
+        const char* name;
+        double priority;
+    };
 
-    uint32_t standard_entries = 0;
-    uint32_t crusades_entries = 0;
-    for (const BuilderMenu& menu : menus_standard.builders)
-        standard_entries += menu.count;
-    for (const BuilderMenu& menu : menus_crusades.builders)
-        crusades_entries += menu.count;
-    OA_CHECK(menus_standard.builders.size() == 32);
-    OA_CHECK(standard_entries == 196);
-    OA_CHECK(menus_crusades.builders.size() == 32);
-    // 171 files, minus the three transport grants (that unit is not a builder
-    // in this set) and the spider grant (that unit is not in this set).
-    OA_CHECK(crusades_entries == 167);
-    OA_CHECK(menus::find_menu(&menus_crusades, "aratrans") == nullptr);
-    const BuilderMenu* creon = menus::find_menu(&menus_crusades, "creacad");
-    OA_CHECK(creon != nullptr && creon->count == 0);
-
-    static const char* arabuild[] = {
-        "arawall",
-        "aralode",
-        "arawar",
-        "araat",
-        "arassh",
-        "aratre",
-        "arakeep",
-        "aracastl",
+    static constexpr Grant expected[] = {
+        // arabuild
+        {"arawall", 1.0},
+        {"aralode", 2.0},
+        {"arawar", 3.0},
+        {"araat", 4.0},
+        {"arassh", 5.0},
+        {"aratre", 6.0},
+        {"arakeep", 7.0},
+        {"aracastl", 8.0},
+        // aracastl
+        {"arabroad", 1.0},
+        {"arabow", 2.0},
+        {"arapal", 3.0},
+        {"arasmith", 4.0},
+        {"aracan", 5.0},
+        {"araspy", 6.0},
+        {"arasiege", 7.0},
+        {"arabuild", 8.0},
+        {"arapries", 9.0},
+        // arafly
+        {"arawall", 1.0},
+        {"aratre", 2.0},
+        {"aralode", 3.0},
+        {"araat", 4.0},
+        {"arawar", 5.0},
+        {"arassh", 6.0},
+        {"arakeep", 7.0},
+        {"aracastl", 8.0},
+        // arakeep
+        {"arafast", 1.0},
+        {"arasword", 2.0},
+        {"araarch", 3.0},
+        {"araknigh", 4.0},
+        {"arapult", 5.0},
+        {"arabuild", 6.0},
+        // araking
+        {"arawall", 1.0},
+        {"arangate", 2.0},
+        {"aralode", 3.0},
+        {"araat", 4.0},
+        {"aratrans", 5.0},
+        {"arakeep", 6.0},
+        {"aragod", 10.0},
+        // arapries
+        {"aragren", 0.5},
+        {"aramana", 1.0},
+        {"aradrag", 2.0},
+        {"arafly", 4.0},
+        // creacad
+        {"creshoc", 1.0},
+        {"crebeas", 2.0},
+        {"credrag", 3.0},
+        {"crechie", 4.0},
+        // crechie
+        {"cremana", 1.0},
+        {"creaeri", 2.0},
+        {"cresmit", 3.0},
+        {"creacad", 4.0},
+        // cremech
+        {"crewall", 1.0},
+        {"crelode", 2.0},
+        {"cregatl", 3.0},
+        {"crebomb", 4.0},
+        {"crepris", 5.0},
+        {"cresmit", 6.0},
+        {"crenavy", 7.0},
+        {"creacad", 8.0},
+        // crenavy
+        {"cresubm", 1.0},
+        {"crester", 2.0},
+        {"creiron", 3.0},
+        // cresage
+        {"crewall", 1.0},
+        {"crelode", 2.0},
+        {"cregate", 3.0},
+        {"cregatl", 4.0},
+        {"cresmit", 5.0},
+        {"crenavy", 6.0},
+        {"cregod", 10.0},
+        // cresmit
+        {"crebarn", 1.0},
+        {"creauto", 2.0},
+        {"crefire", 3.0},
+        {"cretort", 4.0},
+        {"cremech", 5.0},
+        // tarcastl
+        {"targarg", 1.0},
+        {"tarzom", 2.0},
+        {"tartroop", 3.0},
+        {"tarblack", 4.0},
+        {"tarship", 5.0},
+        {"tartb", 6.0},
+        // tardung
+        {"tararch", 1.0},
+        {"tarfire", 2.0},
+        {"tarwitch", 3.0},
+        {"tarbeak", 4.0},
+        {"tarcan", 5.0},
+        {"tarhand", 6.0},
+        {"tartb", 7.0},
+        // tarhell
+        {"tarlich", 1.0},
+        {"tarspout", 2.0},
+        {"tardemon", 3.0},
+        {"tarkam", 4.0},
+        {"tarmage", 5.0},
+        {"tarmind", 6.0},
+        {"tarknigh", 7.0},
+        {"tartb", 8.0},
+        {"tarpries", 9.0},
+        // tarnecro
+        {"tarwall", 1.0},
+        {"tarlode", 2.0},
+        {"tarngate", 3.0},
+        {"tarcage", 4.0},
+        {"tarcastl", 5.0},
+        {"tardung", 6.0},
+        {"tarhell", 7.0},
+        {"targod", 10.0},
+        // tarprie2
+        {"npctemp", 1.0},
+        // tarpries
+        {"tarmana", 1.0},
+        {"tarang", 2.0},
+        {"tardrag", 3.0},
+        // tartb
+        {"tarwall", 1.0},
+        {"tarlode", 2.0},
+        {"tarcage", 3.0},
+        {"tarsh", 4.0},
+        {"tarcastl", 5.0},
+        {"tardung", 6.0},
+        {"tarhell", 7.0},
+        // verasy
+        {"verscout", 1.0},
+        {"verharp", 2.0},
+        {"vertrans", 3.0},
+        {"verman", 4.0},
+        {"vertre", 5.0},
+        {"verflag", 6.0},
+        // vercastl
+        {"verbers", 1.0},
+        {"vercen", 2.0},
+        {"vermusk", 3.0},
+        {"vercrus", 4.0},
+        {"verknigh", 5.0},
+        {"verball", 6.0},
+        {"verliege", 7.0},
+        {"verlihr", 8.0},
+        // verflag
+        {"verlode", 1.0},
+        {"verfltwr", 2.0},
+        {"verkeep", 3.0},
+        {"verasy", 4.0},
+        // verkeep
+        {"verpar", 1.0},
+        {"versword", 2.0},
+        {"verarch", 3.0},
+        {"verpult", 4.0},
+        {"vermer", 5.0},
+        {"verliege", 6.0},
+        // verliege
+        {"verwall", 1.0},
+        {"verlode", 2.0},
+        {"verat", 3.0},
+        {"verlight", 4.0},
+        {"vermort", 5.0},
+        {"vertower", 6.0},
+        {"verkeep", 7.0},
+        {"verasy", 8.0},
+        {"vercastl", 9.0},
+        // verlihr
+        {"verbal", 1.0},
+        {"verpill", 2.0},
+        {"vermana", 3.0},
+        {"verdrag", 4.0},
+        // vermage
+        {"verwall", 1.0},
+        {"verlode", 2.0},
+        {"verngate", 3.0},
+        {"verat", 4.0},
+        {"verkeep", 5.0},
+        {"verasy", 6.0},
+        {"vergod", 10.0},
+        // zonhand
+        {"zongob", 1.0},
+        {"zonfire", 2.0},
+        {"zonbat", 3.0},
+        {"zonter", 4.0},
+        {"zontroll", 5.0},
+        {"zonlode", 6.0},
+        {"zonswamp", 7.0},
+        {"zontrain", 8.0},
+        // zonhunt
+        {"zonfire", 1.0},
+        {"zonlode", 2.0},
+        {"zonglyph", 2.5},
+        {"zonhand", 3.0},
+        {"zongod", 10.0},
+        // zonhurt
+        {"zonfire", 1.0},
+        {"zonlode", 2.0},
+        {"zonglyph", 3.0},
+        {"zonhand", 4.0},
+        // zonlord
+        {"zonlode", 1.0},
+        {"zonroc", 2.0},
+        {"zonorc", 3.0},
+        {"zonflies", 4.0},
+        {"zongiant", 5.0},
+        {"zondrake", 6.0},
+        {"zontrain", 7.0},
+        {"zonsham", 8.0},
+        // zonsham
+        {"zonamoe", 1.0},
+        {"zonbar", 2.0},
+        {"zonmana", 3.0},
+        {"zondrag", 5.0},
+        // zontrain
+        {"zonlode", 1.0},
+        {"zonkrak", 2.0},
+        {"zongryp", 3.0},
+        {"zonwolf", 4.0},
+        {"zonbasil", 5.0},
+        {"zonharp", 6.0},
+        {"zonglyph", 7.0},
+        {"zonhand", 8.0},
+        {"zonlord", 9.0},
     };
-    expect_pinned(menus_standard, "arabuild", arabuild, 8);
-    static const char* araking[] = {
-        "arawall",
-        "arangate",
-        "aralode",
-        "araat",
-        "aratrans",
-        "arakeep",
-        "aragod",
-    };
-    expect_pinned(menus_standard, "araking", araking, 7);
-    static const char* arapries[] = {"aragren", "aramana", "aradrag", "arafly"};
-    expect_pinned(menus_standard, "arapries", arapries, 4);
-    static const char* tarnecro[] = {
-        "tarwall",
-        "tarlode",
-        "tarngate",
-        "tarcage",
-        "tarcastl",
-        "tardung",
-        "tarhell",
-        "targod",
-    };
-    expect_pinned(menus_standard, "tarnecro", tarnecro, 8);
-    static const char* zonhunt[] = {"zonfire", "zonlode", "zonglyph", "zonhand", "zongod"};
-    expect_pinned(menus_standard, "zonhunt", zonhunt, 5);
-    static const char* zontrain[] = {
-        "zonlode",
-        "zonkrak",
-        "zongryp",
-        "zonwolf",
-        "zonbasil",
-        "zonharp",
-        "zonglyph",
-        "zonhand",
-        "zonlord",
-    };
-    expect_pinned(menus_standard, "zontrain", zontrain, 9);
-
-    static const char* araking_cb[] = {
-        "arawall",
-        "arangate",
-        "aralode",
-        "araat",
-        "aratrans",
-        "arakeep",
-    };
-    expect_pinned(menus_crusades, "araking", araking_cb, 6);
-    static const char* arapries_cb[] = {"aramana", "aradrag", "arafly", "aragod"};
-    expect_pinned(menus_crusades, "arapries", arapries_cb, 4);
-    static const char* tarpries_cb[] = {"tarmana", "tarang", "tardrag", "targod"};
-    expect_pinned(menus_crusades, "tarpries", tarpries_cb, 4);
-    static const char* zonsham_cb[] = {"zonmana", "zondrag", "zongod"};
-    expect_pinned(menus_crusades, "zonsham", zonsham_cb, 3);
-    static const char* zontrain_cb[] = {
-        "zonlode",
-        "zonkrak",
-        "zonbar",
-        "zongryp",
-        "zonwolf",
-        "zonbasil",
-        "zonamoe",
-        "zonswamp",
-        "zonharp",
-        "zonglyph",
-        "zonhand",
-        "zonlord",
-    };
-    expect_pinned(menus_crusades, "zontrain", zontrain_cb, 12);
-    // Two grants share priority 4. The directory lists the asylum before the light.
-    static const char* verflag_cb[] = {"verlode", "verfltwr", "verkeep", "verasy", "verlight"};
-    expect_pinned(menus_crusades, "verflag", verflag_cb, 5);
-    const BuilderMenu* flag = menus::find_menu(&menus_crusades, "verflag");
-    OA_CHECK(flag != nullptr);
-    if (flag != nullptr) {
-        OA_CHECK(menus_crusades.entries[flag->begin + 3].priority == 4.0);
-        OA_CHECK(menus_crusades.entries[flag->begin + 4].priority == 4.0);
+    for (auto set : {units::UnitSet::standard, units::UnitSet::crusades}) {
+        units::UnitTable defined;
+        OA_CHECK(units::load_installed(store, set, &defined, nullptr, nullptr));
+        MenuTable table;
+        OA_CHECK(menus::load_installed(store, &defined, &table));
+        OA_CHECK(table.builders.size() == 32);
+        OA_CHECK(table.entries.size() == 196);
+        const auto* counts = set == units::UnitSet::standard ? standard_counts : crusades_counts;
+        std::size_t index = 0;
+        for (std::size_t i = 0; i < 32; ++i) {
+            const auto* menu = menus::find_menu(&table, builders[i]);
+            OA_CHECK(menu != nullptr);
+            if (!menu)
+                return;
+            OA_CHECK(menu->count == counts[i]);
+            for (uint32_t j = 0; j < counts[i]; ++j) {
+                const auto& entry = table.entries.at(menu->begin + j);
+                const auto& grant = expected[index++];
+                OA_CHECK(oa::formats::tdf::compare_nocase(entry.unitname.c_str(), grant.name) == 0);
+                OA_CHECK(entry.priority == grant.priority);
+                OA_CHECK(
+                    oa::formats::tdf::compare_nocase(
+                        defined.units.at(entry.id).def.unitname, grant.name
+                    ) == 0
+                );
+            }
+        }
+        OA_CHECK(index == 196);
     }
 }
-
 } // namespace
 
 int main(int argc, char** argv) {
@@ -367,7 +579,12 @@ int main(int argc, char** argv) {
         installed_menus();
     else {
         priority_orders_the_menu_and_drops_unknown_units();
-        equal_priorities_keep_listing_order();
+        equal_priorities_can_change_places();
+        damaged_grants_and_empty_definition();
+        unreadable_grant();
+        grant_limit();
+        definition_effects();
+        ambiguous_listing();
     }
     return oa::test::check_exit_status();
 }

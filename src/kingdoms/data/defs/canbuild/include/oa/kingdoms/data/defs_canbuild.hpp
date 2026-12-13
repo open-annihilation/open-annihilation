@@ -5,7 +5,8 @@
 //
 // One file grants one unit. The menu is the grants whose product is a loaded
 // unit, ordered by the priority in the file. A smaller priority is earlier.
-// Equal priorities keep the order the directory listed the files in.
+// From the last entry down, compare each with every earlier entry in reverse
+// order and swap if strictly smaller. Equal priorities can change places.
 #pragma once
 
 #include "oa/formats/hpi.hpp"
@@ -17,13 +18,8 @@
 
 namespace oa::kingdoms::data::defs_canbuild {
 
-/// Which build-menu directory a load reads.
-enum class MenuSet : uint8_t {
-    /// canbuild/<builder>/<unit>.tdf
-    standard,
-    /// The Crusades Balance directory, canbuildcb/<builder>/<unit>.tdf.
-    crusades,
-};
+/// The builder has 32 stack slots for grants. A 33rd would overwrite listing state.
+inline constexpr uint32_t max_grants = 32;
 
 /// Priority left when the file has no menu section, or cannot be read.
 inline constexpr double priority_when_menu_missing = 9999999999.0;
@@ -68,25 +64,31 @@ struct MenuTable {
 /// @param[out] table table to clear; null is ignored
 void reset(MenuTable* table) noexcept;
 
-/// Replaces the table with one set of build menus.
+/// Reads canbuild/<builder>/*.tdf for either unit table. Crusades Balance changes
+/// the definitions only. The game never opens a separate balance menu folder.
+/// Index zero is neither builder nor product. Unknown products are skipped unopened.
+/// Unreadable or malformed files grant their product at priority_when_menu_missing.
+/// Starting at the last entry, compare against all earlier entries backwards,
+/// swapping only when strictly smaller. Equal priorities can change places.
 ///
-/// A builder is a loaded unit with the builder trait. Its directory is named
-/// by its unit name. A grant whose product is not a loaded unit is left out.
-/// A file that does not parse fails the load.
-///
-/// @param store game files, after Kingdoms discovery
-/// @param set which directory to read
-/// @param units loaded definitions the grants name; null leaves the table clear
-/// @param[out] table table to fill; cleared even when loading fails
-/// @param[out] error parse failure of the first bad file; may be null
-/// @return false when units is null or a file does not parse
+/// @param store game files after discovery. Listing exceptions propagate.
+/// @param units loaded definitions
+/// @param[out] table menus, cleared on failure
+/// @param[out] overflow_builder name of the builder exceeding 32 loaded grants, otherwise empty
+/// @return false for a null table, null units, duplicate product names or an oversized menu
 [[nodiscard]] bool load_installed(
     const AssetStore& store,
-    MenuSet set,
     const defs_units::UnitTable* units,
     MenuTable* table,
-    formats::tdf::ParseError* error
+    std::string* overflow_builder = nullptr
 );
+
+/// Sets build counts and adjusts guard and weapon capabilities for immobile builders.
+/// The 32-bit build_list_b slot stays zero. MenuTable owns the lists.
+///
+/// @param[in,out] units definitions used to load the menus
+/// @param table menus for these definitions
+void apply_menus(defs_units::UnitTable& units, const MenuTable& table);
 
 /// Finds a builder's menu by unit name, ignoring ASCII case.
 ///
