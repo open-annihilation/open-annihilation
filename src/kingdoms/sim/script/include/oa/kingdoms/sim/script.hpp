@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms unit scripts. Loading a script file is the shared script reader.
-// One routine is named here and is not implemented. The other groups name none.
+// Kingdoms unit scripts. Loading a script file is the script reader.
+// The call group clamps a turn, packs piece angles, answers QueryBlood, and
+// updates the occupy code a script hears at sea.
+// The other groups name no routine.
 #pragma once
 
 #include "oa/kingdoms/sim/script/calls.hpp"
@@ -19,8 +21,9 @@ namespace oa::kingdoms::sim::script {
 
 /// Names of the routines declared here that have no body yet.
 ///
-/// The machine, the unit values, the script file, the piece flags and the
-/// wind call declare none, so this is the call group's list.
+/// The call group, the machine, the unit values, the script file, the piece
+/// flags and the wind call all have bodies or are not declared here, so this
+/// list is empty.
 ///
 /// @return those names
 [[nodiscard]] inline std::span<const std::string_view> not_implemented_routines() noexcept {

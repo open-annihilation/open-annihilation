@@ -26,10 +26,23 @@ add_library(oa-kingdoms-sim-orders
   src/sim-orders-20.cpp
   src/sim-orders-21.cpp
   src/sim-orders-22.cpp
-  src/sim-orders-23.cpp)
+  src/sim-orders-23.cpp
+  src/sim-orders-24.cpp
+  src/sim-orders-26.cpp
+  src/sim-orders-27.cpp)
 add_library(oa::kingdoms::sim::orders ALIAS oa-kingdoms-sim-orders)
 target_include_directories(oa-kingdoms-sim-orders PUBLIC include)
-target_link_libraries(oa-kingdoms-sim-orders PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-sim-orders
+  PUBLIC
+    oa::kingdoms::core::unit
+    oa::kingdoms::core::game
+    oa::kingdoms::core::combat
+    oa::kingdoms::sim::map
+    oa::kingdoms::sim::features
+  PRIVATE
+    oa::base::game_math
+    oa::sim::selection_shared
+    oa-options)
 target_compile_features(oa-kingdoms-sim-orders PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -45,7 +58,7 @@ if(BUILD_TESTING)
     COMMAND oa-kingdoms-sim-orders-01-test)
   add_executable(oa-kingdoms-sim-orders-02-test tests/sim-orders-02_test.cpp)
   target_link_libraries(oa-kingdoms-sim-orders-02-test
-    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+    PRIVATE oa-kingdoms-sim-orders oa::base::game_math oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-chase-orders
     COMMAND oa-kingdoms-sim-orders-02-test)
   add_executable(oa-kingdoms-sim-orders-03-test tests/sim-orders-03_test.cpp)
@@ -55,7 +68,7 @@ if(BUILD_TESTING)
     COMMAND oa-kingdoms-sim-orders-03-test)
   add_executable(oa-kingdoms-sim-orders-04-test tests/sim-orders-04_test.cpp)
   target_link_libraries(oa-kingdoms-sim-orders-04-test
-    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+    PRIVATE oa-kingdoms-sim-orders oa::base::game_math oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-builder-squads
     COMMAND oa-kingdoms-sim-orders-04-test)
   add_executable(oa-kingdoms-sim-orders-05-test tests/sim-orders-05_test.cpp)
@@ -65,7 +78,7 @@ if(BUILD_TESTING)
     COMMAND oa-kingdoms-sim-orders-05-test)
   add_executable(oa-kingdoms-sim-orders-06-test tests/sim-orders-06_test.cpp)
   target_link_libraries(oa-kingdoms-sim-orders-06-test
-    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+    PRIVATE oa-kingdoms-sim-orders oa::base::game_math oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-build-sites
     COMMAND oa-kingdoms-sim-orders-06-test)
   add_executable(oa-kingdoms-sim-orders-07-test tests/sim-orders-07_test.cpp)
@@ -73,9 +86,22 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-build-queue
     COMMAND oa-kingdoms-sim-orders-07-test)
-  add_executable(oa-kingdoms-sim-orders-08-test tests/sim-orders-08_test.cpp)
+  # Compiles this unit on its own. The orders library also builds it.
+  add_executable(oa-kingdoms-sim-orders-08-test
+    tests/sim-orders-08_test.cpp
+    src/sim-orders-08.cpp)
+  target_include_directories(oa-kingdoms-sim-orders-08-test PRIVATE include)
   target_link_libraries(oa-kingdoms-sim-orders-08-test
-    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+    PRIVATE
+      oa::kingdoms::core::unit
+      oa::kingdoms::core::game
+      oa::kingdoms::core::combat
+      oa::kingdoms::sim::map
+      oa::kingdoms::sim::features
+      oa::base::game_math
+      oa::sim::selection_shared
+      oa-test-support
+      oa-options)
   add_test(NAME kingdoms-sim-orders-nearby-units
     COMMAND oa-kingdoms-sim-orders-08-test)
   add_executable(oa-kingdoms-sim-orders-09-test tests/sim-orders-09_test.cpp)
@@ -85,12 +111,12 @@ if(BUILD_TESTING)
     COMMAND oa-kingdoms-sim-orders-09-test)
   add_executable(oa-kingdoms-sim-orders-10-test tests/sim-orders-10_test.cpp)
   target_link_libraries(oa-kingdoms-sim-orders-10-test
-    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+    PRIVATE oa-kingdoms-sim-orders oa::base::game_math oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-vtol-flight
     COMMAND oa-kingdoms-sim-orders-10-test)
   add_executable(oa-kingdoms-sim-orders-11-test tests/sim-orders-11_test.cpp)
   target_link_libraries(oa-kingdoms-sim-orders-11-test
-    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+    PRIVATE oa-kingdoms-sim-orders oa::base::game_math oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-landing-orders
     COMMAND oa-kingdoms-sim-orders-11-test)
   add_executable(oa-kingdoms-sim-orders-12-test tests/sim-orders-12_test.cpp)
@@ -105,7 +131,7 @@ if(BUILD_TESTING)
     COMMAND oa-kingdoms-sim-orders-13-test)
   add_executable(oa-kingdoms-sim-orders-14-test tests/sim-orders-14_test.cpp)
   target_link_libraries(oa-kingdoms-sim-orders-14-test
-    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+    PRIVATE oa-kingdoms-sim-orders oa::base::game_math oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-vtol-build
     COMMAND oa-kingdoms-sim-orders-14-test)
   add_executable(oa-kingdoms-sim-orders-15-test tests/sim-orders-15_test.cpp)
@@ -153,4 +179,43 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-order-reach
     COMMAND oa-kingdoms-sim-orders-23-test)
+  add_executable(oa-kingdoms-sim-orders-24-test
+    tests/sim-orders-24_test.cpp
+    src/sim-orders-24.cpp)
+  target_include_directories(oa-kingdoms-sim-orders-24-test PRIVATE include)
+  target_link_libraries(oa-kingdoms-sim-orders-24-test
+    PRIVATE
+      oa::kingdoms::core::unit
+      oa::kingdoms::core::game
+      oa::kingdoms::core::combat
+      oa::kingdoms::sim::map
+      oa::kingdoms::sim::features
+      oa::base::game_math
+      oa-test-support
+      oa-options)
+  target_compile_features(oa-kingdoms-sim-orders-24-test PRIVATE cxx_std_20)
+  add_test(NAME kingdoms-sim-orders-construction-orders
+    COMMAND oa-kingdoms-sim-orders-24-test)
+  add_executable(oa-kingdoms-sim-orders-26-test tests/sim-orders-26_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-26-test
+    PRIVATE oa-kingdoms-sim-orders oa::base::game_math oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-order-pieces
+    COMMAND oa-kingdoms-sim-orders-26-test)
+  add_executable(oa-kingdoms-sim-orders-27-test
+    tests/sim-orders-27_test.cpp
+    src/sim-orders-27.cpp)
+  target_include_directories(oa-kingdoms-sim-orders-27-test PRIVATE
+    include
+    $<TARGET_PROPERTY:oa-kingdoms-sim-map,INTERFACE_INCLUDE_DIRECTORIES>)
+  target_link_libraries(oa-kingdoms-sim-orders-27-test
+    PRIVATE
+      oa::kingdoms::core::unit
+      oa::kingdoms::core::game
+      oa::kingdoms::core::combat
+      oa::kingdoms::data::defs_movement
+      oa-test-support
+      oa-options)
+  target_compile_features(oa-kingdoms-sim-orders-27-test PRIVATE cxx_std_20)
+  add_test(NAME kingdoms-sim-orders-seat-grids
+    COMMAND oa-kingdoms-sim-orders-27-test)
 endif()

@@ -6,6 +6,7 @@
 
 #include "oa/core/game_state.h"
 #include "oa/netgame/match/net_match.hpp"
+#include "oa/present/world_renderer/world_overlays.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/traffic_readout.hpp"
 
@@ -34,10 +35,9 @@ constexpr int kBattlefieldTop = 32;
 constexpr int kDebugLineInset = 60;
 constexpr int kDebugLineHeights = 4;
 constexpr int kDebugLineRise = 10;
-// Label text is the palette's white. The bars and the debug line use UI
-// colour 15.
+// Label text is the palette's white. The bars and the debug line use the
+// traffic bar's UI colour.
 constexpr uint8_t kLabelColor = 0xff;
-constexpr int kTrafficBarSlot = 15;
 
 struct DrawUser {
     const MatchOverlay* overlay{};
@@ -75,7 +75,7 @@ void draw_traffic_overlay(
         return;
     const oa::Game& game = *overlay.game;
     const int scale = std::max(overlay.scale, 1);
-    const uint8_t bar_color = game.ui_colors[kTrafficBarSlot];
+    const uint8_t bar_color = game.ui_colors[oa::present::world_renderer::ui_color_traffic_bar];
     if (game.show_bandwidth != 0) {
         constexpr uint16_t kDebugReadout = outcome_flag::debug_keys | outcome_flag::debug_toggle_i;
         const auto font = (game.outcome_flags & kDebugReadout) == kDebugReadout

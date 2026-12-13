@@ -75,8 +75,9 @@ inline void turn_pair(int32_t& a, int32_t& b, int16_t angle) noexcept {
     if (angle == 0 || (a == 0 && b == 0))
         return;
     const auto rotated = base::game_math::rotate_pair(a, b, angle);
-    a = low32(std::llrint(rotated.first));
-    b = low32(std::llrint(rotated.second));
+    const int64_t first = std::llrint(rotated.first), second = std::llrint(rotated.second);
+    a = low32(first);
+    b = low32(second);
 }
 
 /// Turns a point by the three angle words, X/Y first, then Y/Z, then X/Z.
@@ -87,6 +88,35 @@ inline void turn_point(Vec3& point, Turns turn) noexcept {
     turn_pair(point.x, point.y, turn.xy);
     turn_pair(point.y, point.z, turn.yz);
     turn_pair(point.x, point.z, turn.xz);
+}
+
+/// Turns a point by an ancestor's angle words, then adds that ancestor's
+/// offset and script translation.
+///
+/// Each sum keeps its low 32 bits. The offsets are the signs the caller adds.
+///
+/// @param[in,out] point point to turn and move
+/// @param turn ancestor angle words, 65536 per turn
+/// @param offset_x ancestor offset X
+/// @param offset_y ancestor offset Y
+/// @param offset_z ancestor offset Z
+/// @param translation_x ancestor script translation X
+/// @param translation_y ancestor script translation Y
+/// @param translation_z ancestor script translation Z
+inline void place_in_parent(
+    Vec3& point,
+    Turns turn,
+    int32_t offset_x,
+    int32_t offset_y,
+    int32_t offset_z,
+    int32_t translation_x,
+    int32_t translation_y,
+    int32_t translation_z
+) noexcept {
+    turn_point(point, turn);
+    point.x = low32(static_cast<int64_t>(point.x) + offset_x + translation_x);
+    point.y = low32(static_cast<int64_t>(point.y) + offset_y + translation_y);
+    point.z = low32(static_cast<int64_t>(point.z) + offset_z + translation_z);
 }
 
 /// Returns a piece's position relative to the model origin.
@@ -126,15 +156,15 @@ template <class Table>
             turn.xz = static_cast<int16_t>(static_cast<int32_t>(turn.xz) + root.xz);
             turn.yz = static_cast<int16_t>(static_cast<int32_t>(turn.yz) + root.yz);
         }
-        turn_point(point, turn);
-        point.x = low32(
-            static_cast<int64_t>(point.x) + table.offset_x(ancestor) + table.translation_x(ancestor)
-        );
-        point.y = low32(
-            static_cast<int64_t>(point.y) + table.offset_y(ancestor) + table.translation_y(ancestor)
-        );
-        point.z = low32(
-            static_cast<int64_t>(point.z) + table.offset_z(ancestor) + table.translation_z(ancestor)
+        place_in_parent(
+            point,
+            turn,
+            table.offset_x(ancestor),
+            table.offset_y(ancestor),
+            table.offset_z(ancestor),
+            table.translation_x(ancestor),
+            table.translation_y(ancestor),
+            table.translation_z(ancestor)
         );
         ancestor = above;
     }
@@ -196,6 +226,45 @@ world_point(Vec3 model, uint32_t origin_x, uint32_t origin_y, uint32_t origin_z)
     );
 }
 
+/// Grows a box so that it holds one more point.
+///
+/// A corner moves only when the point lies outside it. Equal coordinates
+/// leave the corner where it is.
+///
+/// @param[in,out] low_x low X corner
+/// @param[in,out] low_y low Y corner
+/// @param[in,out] low_z low Z corner
+/// @param[in,out] high_x high X corner
+/// @param[in,out] high_y high Y corner
+/// @param[in,out] high_z high Z corner
+/// @param x point X
+/// @param y point Y
+/// @param z point Z
+inline void grow_box(
+    int32_t& low_x,
+    int32_t& low_y,
+    int32_t& low_z,
+    int32_t& high_x,
+    int32_t& high_y,
+    int32_t& high_z,
+    int32_t x,
+    int32_t y,
+    int32_t z
+) noexcept {
+    if (x < low_x)
+        low_x = x;
+    if (high_x < x)
+        high_x = x;
+    if (y < low_y)
+        low_y = y;
+    if (high_y < y)
+        high_y = y;
+    if (z < low_z)
+        low_z = z;
+    if (high_z < z)
+        high_z = z;
+}
+
 /// Returns the centre of a piece's vertices, added to a unit's position.
 ///
 /// The box starts at the origin, then grows to hold each vertex. The vertices
@@ -233,23 +302,18 @@ template <class Vertex>
     int32_t high_x = 0;
     int32_t high_y = 0;
     int32_t high_z = 0;
-    for (int32_t index = 0; index < count; ++index) {
-        const int32_t vx = vertices[index].*x;
-        const int32_t vy = vertices[index].*y;
-        const int32_t vz = vertices[index].*z;
-        if (vx < low_x)
-            low_x = vx;
-        if (high_x < vx)
-            high_x = vx;
-        if (vy < low_y)
-            low_y = vy;
-        if (high_y < vy)
-            high_y = vy;
-        if (vz < low_z)
-            low_z = vz;
-        if (high_z < vz)
-            high_z = vz;
-    }
+    for (int32_t index = 0; index < count; ++index)
+        grow_box(
+            low_x,
+            low_y,
+            low_z,
+            high_x,
+            high_y,
+            high_z,
+            vertices[index].*x,
+            vertices[index].*y,
+            vertices[index].*z
+        );
     return box_center(low_x, low_y, low_z, high_x, high_y, high_z, origin_x, origin_y, origin_z);
 }
 

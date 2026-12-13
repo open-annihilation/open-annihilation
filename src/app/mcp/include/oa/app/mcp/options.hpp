@@ -46,7 +46,7 @@ struct McpOptions {
 ///
 /// @param[in,out] table the extension table
 /// @param[in,out] options the options the hooks read and write; becomes table.context
-void fill_option_hooks(Extension& table, McpOptions& options);
+void fill_option_hooks(ShellExtension& table, McpOptions& options);
 
 /// Returns the options check_options accepted.
 ///

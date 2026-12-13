@@ -15,7 +15,7 @@ namespace {
 
 constexpr int32_t k_slider_default_range = 100;
 constexpr int32_t k_slider_default_index = 50;
-constexpr int32_t k_slider_repeat_delay = 15; // pulses before auto-repeat
+
 constexpr int32_t k_list_default_capacity = 500;
 const char* const k_dec_button = "decbutton";
 const char* const k_inc_button = "incbutton";
@@ -280,19 +280,19 @@ bool slider_key_down(Window* self, const Message* msg) {
         return false;
     }
     Slider* s = as_slider(self);
-    switch (msg->key) {
-    case key::page_up:
+    switch (nav_command(msg->key, toolkit_keys())) {
+    case NavCommand::page_up:
         slider_set_value(s, slider_index(s) + s->page_step);
         return true;
-    case key::page_down:
+    case NavCommand::page_down:
         slider_set_value(s, slider_index(s) - s->page_step);
         return true;
-    case key::left:
-    case key::down:
+    case NavCommand::left:
+    case NavCommand::down:
         slider_set_value(s, slider_index(s) - 1);
         return true;
-    case key::up:
-    case key::right:
+    case NavCommand::up:
+    case NavCommand::right:
         slider_set_value(s, slider_index(s) + 1);
         return true;
     default:
@@ -618,19 +618,19 @@ bool list_refresh(Window* self) {
 /// @return the child's hit, or null when the list is hidden, missed or no
 ///     child is hit
 Window* list_child_at(Window* self, int32_t x, int32_t y) {
-    if (!self->ops->contains(self, x, y) || !window_is_shown(self)) {
-        return nullptr;
-    }
-    for (int32_t i = 0; i < self->children.count; ++i) {
-        Window* child = self->children.items[i];
-        if (child != nullptr) {
-            Window* hit = child->ops->child_at(child, x, y);
-            if (hit != nullptr) {
-                return hit;
-            }
-        }
-    }
-    return nullptr;
+    return child_at_over(
+        self,
+        x,
+        y,
+        [](Window* window, int32_t px, int32_t py) {
+            return window->ops->contains(window, px, py) && window_is_shown(window);
+        },
+        ChildMiss::null,
+        HitOrder::first,
+        [](const Window* window) { return window->children.count; },
+        [](Window* window, int32_t index) { return window->children.items[index]; },
+        [](Window* child, int32_t px, int32_t py) { return child->ops->child_at(child, px, py); }
+    );
 }
 
 /// Moves the selection from the keyboard, or scrolls in log mode.
@@ -650,8 +650,8 @@ bool list_key_down(Window* self, const Message* msg) {
     ListBox* list = as_list(self);
     const bool log = list->log_mode != 0;
     if (msg->code == MessageCode::key_down) {
-        switch (msg->key) {
-        case key::home:
+        switch (nav_command(msg->key, toolkit_keys())) {
+        case NavCommand::home:
             if (log) {
                 if (list->top != 0) {
                     list_box_scroll(list, -list->top);
@@ -660,14 +660,14 @@ bool list_key_down(Window* self, const Message* msg) {
                 list_box_select(list, 0);
             }
             return true;
-        case key::end:
+        case NavCommand::end:
             if (log) {
                 list_box_scroll_to_end(list);
             } else if (list->selected != list->count - 1) {
                 list_box_select(list, list->count - 1);
             }
             return true;
-        case key::page_up:
+        case NavCommand::page_up:
             if (log) {
                 if (list->top > 0) {
                     list_box_scroll(list, -list->page);
@@ -676,7 +676,7 @@ bool list_key_down(Window* self, const Message* msg) {
                 list_box_select(list, list->selected - list->page);
             }
             return true;
-        case key::page_down:
+        case NavCommand::page_down:
             if (log) {
                 if (list->last < list->count - 1) {
                     list_box_scroll(list, list->page);
@@ -685,7 +685,7 @@ bool list_key_down(Window* self, const Message* msg) {
                 list_box_select(list, list->page + list->selected);
             }
             return true;
-        case key::up:
+        case NavCommand::up:
             if (log) {
                 if (list->top > 0) {
                     list_box_scroll(list, -1);
@@ -694,7 +694,7 @@ bool list_key_down(Window* self, const Message* msg) {
                 list_box_select(list, list->selected - 1);
             }
             return true;
-        case key::down:
+        case NavCommand::down:
             if (log) {
                 if (list->last < list->count - 1) {
                     list_box_scroll(list, 1);
@@ -757,7 +757,7 @@ void slider_init(Slider* slider, const WindowOps* ops) {
     slider->range = k_slider_default_range;
     slider->index = k_slider_default_index;
     slider->page_step = 1;
-    slider->repeat_delay = k_slider_repeat_delay;
+    store_repeat_delay(*slider, &Slider::repeat_delay, toolkit_slider_repeat_delay);
     window_set_state_count(&slider->base, 3);
     window_set_state(&slider->base, button_state::unpressed);
 }

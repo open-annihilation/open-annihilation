@@ -22,39 +22,28 @@ constexpr std::size_t most_ids = 16;
 /// The base a manifest used to name, before supportedGames.
 constexpr std::string_view legacy_base_text = "ta-3.1c";
 
-/// A built-in bundle this reader knows. The English names and which game an
-/// expansion extends are the content table's. A base game's title is its
-/// full game. An expansion's title is empty.
-struct Entry {
-    std::string_view id{};
-    std::string_view english_name{};
-    bool base_game{false};
-    std::string_view extends[2]{};
-    std::string_view title{};
-};
-
 /// Built-in base games and expansions, in the content table's order.
-constexpr Entry k_catalog[] = {
-    {"totala", "Total Annihilation 3.1c", true, {}, "totala"},
-    {"totala-demo", "Total Annihilation demo", true, {}, "totala"},
-    {"campaign", "Campaign", false, {"totala"}, {}},
-    {"core-contingency", "Core Contingency", false, {"totala"}, {}},
-    {"battle-tactics", "Battle Tactics", false, {"totala"}, {}},
-    {"music", "Music", false, {"totala"}, {}},
-    {"cavedog-units", "Cavedog units", false, {"totala"}, {}},
-    {"cavedog-tilesets", "Cavedog tilesets", false, {"totala"}, {}},
-    {"boneyards", "The Boneyards", false, {"totala"}, {}},
-    {"kingdoms", "Total Annihilation: Kingdoms", true, {}, "kingdoms"},
-    {"iron-plague", "Iron Plague", false, {"kingdoms"}, {}},
-    {"kingdoms-demo", "Total Annihilation: Kingdoms demo", true, {}, "kingdoms"},
+constexpr CatalogEntry k_catalog[] = {
+    {"totala", "Total Annihilation 3.1c", true, {}},
+    {"totala-demo", "Total Annihilation demo", true, {}},
+    {"campaign", "Campaign", false, {"totala"}},
+    {"core-contingency", "Core Contingency", false, {"totala"}},
+    {"battle-tactics", "Battle Tactics", false, {"totala"}},
+    {"music", "Music", false, {"totala"}},
+    {"cavedog-units", "Cavedog units", false, {"totala"}},
+    {"cavedog-tilesets", "Cavedog tilesets", false, {"totala"}},
+    {"boneyards", "The Boneyards", false, {"totala"}},
+    {"kingdoms", "Total Annihilation: Kingdoms", true, {}},
+    {"iron-plague", "Iron Plague", false, {"kingdoms"}},
+    {"kingdoms-demo", "Total Annihilation: Kingdoms demo", true, {}},
 };
 
 /// Finds a catalog row.
 ///
 /// @param id a bundle id
 /// @return the row, or null
-const Entry* find_entry_id(std::string_view id) noexcept {
-    for (const Entry& entry : k_catalog) {
+const CatalogEntry* find_entry_id(std::string_view id) noexcept {
+    for (const CatalogEntry& entry : k_catalog) {
         if (entry.id == id)
             return &entry;
     }
@@ -97,7 +86,7 @@ std::string bundle_for_base_text(std::string_view text) {
 /// @param id a bundle id
 /// @return the name
 std::string english_name(std::string_view id) {
-    const Entry* entry = find_entry_id(id);
+    const CatalogEntry* entry = find_entry_id(id);
     if (entry == nullptr)
         return std::string{id};
     return std::string{entry->english_name};
@@ -156,7 +145,7 @@ void add_problem(
 /// @return their ids
 std::vector<std::string> every_base_game() {
     std::vector<std::string> games;
-    for (const Entry& entry : k_catalog) {
+    for (const CatalogEntry& entry : k_catalog) {
         if (entry.base_game)
             games.emplace_back(entry.id);
     }
@@ -245,7 +234,7 @@ bool read_id_list(
 /// @param expansion the expansion
 /// @param games the supported games
 /// @return true when it extends one of them
-bool extends_supported(const Entry& expansion, const std::vector<std::string>& games) {
+bool extends_supported(const CatalogEntry& expansion, const std::vector<std::string>& games) {
     for (const std::string_view game : expansion.extends) {
         if (game.empty())
             continue;
@@ -277,7 +266,7 @@ bool check_kind(
     bool passed = true;
     for (std::size_t index = 0; index < ids.size(); ++index) {
         const std::string& id = ids[index];
-        const Entry* entry = find_entry_id(id);
+        const CatalogEntry* entry = find_entry_id(id);
         if (entry != nullptr && entry->base_game == base_game)
             continue;
         const std::string path = std::string{key} + "[" + std::to_string(index) + "]";
@@ -377,7 +366,7 @@ void read_content_needs(
     const std::vector<std::string>& games_held = needs.supported_games;
     for (std::size_t index = 0; index < needs.required_expansions.size(); ++index) {
         const std::string& id = needs.required_expansions[index];
-        const Entry* entry = find_entry_id(id);
+        const CatalogEntry* entry = find_entry_id(id);
         if (entry != nullptr && extends_supported(*entry, games_held))
             continue;
         const std::string path = std::string{expansions_key} + "[" + std::to_string(index) + "]";
@@ -399,6 +388,15 @@ void read_content_needs(
 
 bool known_requires_base(std::string_view text) noexcept {
     return !bundle_for_base_text(text).empty();
+}
+
+std::span<const CatalogEntry> catalog() noexcept {
+    return k_catalog;
+}
+
+bool known_base_game(std::string_view id) noexcept {
+    const CatalogEntry* entry = find_entry_id(id);
+    return entry != nullptr && entry->base_game;
 }
 
 std::string

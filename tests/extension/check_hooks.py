@@ -39,15 +39,20 @@ when it did not, which fails the run. --runs picks the runs:
            (OA_GAME_DATA_SKIP_CODE), which ctest reports as skipped, or fails
            when OA_REQUIRE_GAME_DATA=1.
 
-HOOKS must name the hooks src/app/include/oa/app/extension.hpp declares, in its order.
-With every run of both sets, each of them is reached except those UNREACHED
-lists, which only a shared match or a run these sets do not make reaches,
-and those NETWORK_PLAY_ONLY lists, which one extension at most may fill and
-network play fills, so neither test extension does; so are match_event's
-left, results_reported and watching_kept, which these runs do not ask for.
-A new hook must be added to the recorder and the follower (or, when one
-extension at most may fill it and network play does, to
-NETWORK_PLAY_ONLY), to HOOKS and to a run here or to UNREACHED.
+HOOKS must name the hooks src/app/include/oa/app/extension.hpp declares on
+Extension, in its order. SHELL_HOOKS must name the hooks
+src/app/shell/include/oa/app/shell/extension.hpp declares on ShellExtension,
+in its order. The two lists share no name. With every run of both sets,
+each hook of HOOKS is reached except those UNREACHED lists, which only a
+shared match or a run these sets do not make reaches, and those
+NETWORK_PLAY_ONLY lists, which one extension at most may fill and network
+play fills, so neither test extension does; so are match_event's left,
+results_reported and watching_kept, which these runs do not ask for. A run
+that records a shell hook under its own name must also record it as
+"shell.<hook>", which the shell probe writes. A new hook must be added to
+the recorder and the follower (or, when one extension at most may fill it
+and network play does, to NETWORK_PLAY_ONLY), to HOOKS or SHELL_HOOKS and
+to a run here or to UNREACHED.
 """
 import argparse
 import os
@@ -67,21 +72,30 @@ RUN_TIMEOUT_SECONDS = 900
 DUMMY_DRIVERS = {"SDL_VIDEO_DRIVER": "dummy", "SDL_AUDIO_DRIVER": "dummy", "SDL_RENDER_DRIVER": "software"}
 
 EXTENSION_HEADER = Path(__file__).resolve().parents[2] / "src" / "app" / "include" / "oa" / "app" / "extension.hpp"
+SHELL_HEADER = (
+    Path(__file__).resolve().parents[2] / "src" / "app" / "shell" / "include" / "oa" / "app" / "shell"
+    / "extension.hpp"
+)
 # A hook's declaration in the table: a named pointer to a function whose
 # parameters may hold one more (check_console's), default-initialised.
 HOOK_RE = re.compile(r"\(\*(\w+)\)\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\{\}\s*;")
 
-# Every hook of src/app/include/oa/app/extension.hpp, as the recorder names them.
+# Every hook of Extension, in declaration order, as the recorder names them.
 HOOKS = [
-    "take_option", "check_options", "switch_handler", "text", "startup", "register_screens",
-    "register_settings_pages", "ready", "frontend_entry", "frontend_states", "run_mode", "start_scene", "shutdown", "select_multiplayer",
-    "frontend_game", "keep_stored_password", "check_multiplayer_menu", "state", "frame",
-    "simulation_step", "outcome_ready", "match_game", "match_event", "disconnect_text",
-    "give_resources", "message_hooks", "player_gone", "console_host", "check_console", "draw_loading",
-    "draw_match_hud", "draw_match_overlay", "pause_changed", "load_progress", "team_panel_host",
-    "close_requested", "return_label", "speed_changed", "app_mode_set", "open_recording", "release_runtime",
-    "replay_frame", "replay_hold", "replay_play", "replay_pause", "replay_set_speed", "replay_step_speed",
-    "replay_seek", "replay_state",
+    "register_screens", "register_settings_pages", "frontend_entry", "frontend_states", "run_mode",
+    "start_scene", "select_multiplayer", "frontend_game", "keep_stored_password",
+    "check_multiplayer_menu", "state", "simulation_step", "outcome_ready", "match_game", "match_event",
+    "disconnect_text", "give_resources", "message_hooks", "player_gone", "console_host", "check_console",
+    "draw_loading", "draw_match_hud", "draw_match_overlay", "pause_changed", "load_progress",
+    "team_panel_host", "close_requested", "return_label", "speed_changed", "app_mode_set",
+    "open_recording", "replay_frame", "replay_hold", "replay_play", "replay_pause", "replay_set_speed",
+    "replay_step_speed", "replay_seek", "replay_state",
+]
+# Every hook of ShellExtension, in declaration order. The shell probe records
+# each as "shell.<hook>". No name here is also in HOOKS.
+SHELL_HOOKS = [
+    "take_option", "check_options", "switch_handler", "text", "startup", "ready", "shutdown", "frame",
+    "release_runtime",
 ]
 # The hooks one extension at most may fill, which network play fills and
 # neither test extension does.
@@ -218,11 +232,21 @@ RUNS = {
 }
 
 
-def declared_hooks():
-    """The hooks struct Extension declares in src/app/include/oa/app/extension.hpp, in order."""
-    text = EXTENSION_HEADER.read_text(encoding="utf-8")
-    start = text.index("struct Extension {")
+def struct_hooks(path, struct_name):
+    """The hooks `struct <struct_name>` declares in path, in order."""
+    text = path.read_text(encoding="utf-8")
+    start = text.index(f"struct {struct_name} {{")
     return HOOK_RE.findall(text[start:text.index("\n};", start)])
+
+
+def declared_hooks():
+    """The hooks struct Extension declares, in order."""
+    return struct_hooks(EXTENSION_HEADER, "Extension")
+
+
+def declared_shell_hooks():
+    """The hooks struct ShellExtension declares, in order."""
+    return struct_hooks(SHELL_HEADER, "ShellExtension")
 
 
 def read_record(path):
@@ -277,6 +301,9 @@ def run_game(game, run, scratch, game_dir):
     for key in sorted(counts):
         if key.startswith("follower.misordered"):
             failures.append(f"the follower was called out of order: '{key}'")
+    for hook in SHELL_HOOKS:
+        if recorded(counts, hook) > 0 and recorded(counts, "shell." + hook) == 0:
+            failures.append(f"'{hook}' was recorded but 'shell.{hook}' was not")
     if failures:
         tail = "\n".join(output.splitlines()[-20:])
         failures.append(f"its output ended:\n{tail}")
@@ -305,6 +332,13 @@ def main():
     if declared_hooks() != HOOKS:
         print(f"check_hooks: extension.hpp declares {declared_hooks()}; HOOKS and the recorder must follow it")
         return 1
+    if declared_shell_hooks() != SHELL_HOOKS:
+        print(f"check_hooks: shell/extension.hpp declares {declared_shell_hooks()}; "
+              "SHELL_HOOKS and the shell probe must follow it")
+        return 1
+    if set(HOOKS) & set(SHELL_HOOKS):
+        print(f"check_hooks: a hook is in both tables: {sorted(set(HOOKS) & set(SHELL_HOOKS))}")
+        return 1
     args.scratch_root.mkdir(parents=True, exist_ok=True)
     failed = False
     reached = set()
@@ -322,7 +356,9 @@ def main():
     # The follower is called wherever the recorder is, for every hook it fills.
     prefix = "follower."
     followed = {key[len(prefix):] for key in reached if key.startswith(prefix)}
-    recorder_reached = {key for key in reached if not key.startswith(prefix)}
+    recorder_reached = {
+        key for key in reached if not key.startswith(prefix) and not key.startswith("shell.")
+    }
     for hook in sorted(recorder_reached - followed - FOLLOWER_UNFILLED):
         print(f"check_hooks: the runs reached the recorder's {hook} but not the follower's")
         failed = True

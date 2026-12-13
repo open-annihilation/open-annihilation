@@ -27,6 +27,11 @@ inline constexpr uint32_t max_sprite_frame_edge = 4096;
 /// many pixels, 16 MiB of packed bytes. A larger canvas is left unwritten.
 inline constexpr uint64_t max_sprite_frame_pixels = 4ull * 1024ull * 1024ull;
 
+/// Most canvas pixels per original pixel. This holds the 4. It is the range
+/// truecolour terrain uses for texels per map pixel. A scale of 0 or past
+/// this draws nothing.
+inline constexpr uint32_t max_sprite_frame_scale = 4;
+
 /// The animation frame a picture may replace, and the palette frame it
 /// stands in for.
 ///
@@ -82,15 +87,20 @@ struct SpriteCanvas {
 /// Draws one frame of a feature, an explosion or another sprite animation
 /// into a canvas the caller already holds.
 ///
-/// Only the sprite's pixels are written. The canvas is not copied. The
-/// rectangle is the palette frame's. Its hotspot is `place`, so the sprite
-/// sits where the animation puts that frame. A truecolour picture installed
-/// for `name` and `frame` may be any size. It is stretched to that
-/// rectangle, hotspot included: canvas pixel (x, y) of the rectangle reads
-/// source texel (x * (source width - 1) / (frame width - 1), and the same
-/// down), truncating. A one-pixel edge reads texel 0. The last pixel reads
-/// the last texel. The picture's bytes are its own, with no palette and no
-/// gamma.
+/// Only the sprite's pixels are written. The canvas is not copied. A whole
+/// scale is canvas pixels per original pixel, from 1 to 4, the range
+/// truecolour terrain uses for texels per map pixel. A scale of 0 or more
+/// than 4 draws nothing. The sprite's box on the canvas is the palette
+/// frame's width and height times the scale. The place is the hotspot in
+/// canvas pixels, and the box's top-left is that place minus the origin
+/// times the scale, so the hotspot stays on the same point of the picture
+/// at every scale. Canvas pixel x of the box reads texel
+/// x * (source width - 1) / (frame width * scale - 1), truncating, and the
+/// same down. A one-pixel edge reads texel 0, and the last pixel reads the
+/// last texel. A picture exactly the frame's size times the scale is drawn
+/// texel for pixel, and at scale 1 nothing changes. The useful sizes are
+/// the frame's size times 1, 2, 3 or 4. The picture's bytes are its own,
+/// with no palette and no gamma.
 ///
 /// The picture's alpha is how much of it covers the canvas pixel. Alpha 0
 /// is left unwritten. Otherwise one denominator,
@@ -102,13 +112,16 @@ struct SpriteCanvas {
 ///
 /// When `replacements` is false, `lookup` is null, the lookup has no usable
 /// rgba8 picture, or that picture's bytes are not its width times its height
-/// times four, the palette frame is drawn instead. A covered pixel is the
-/// palette entry with `gamma` applied, opaque. An uncovered pixel is left.
-/// The original art is the fallback. A frame of 16-bit samples is not drawn
-/// by that fall-back: with no usable picture the canvas is left unwritten.
+/// times four, the palette frame is drawn instead. The palette fall-back
+/// draws each palette pixel as a scale by scale block. A covered pixel is
+/// the palette entry with `gamma` applied, opaque. An uncovered pixel is
+/// left. The original art is the fallback. A frame of 16-bit samples is
+/// not drawn by that fall-back: with no usable picture the canvas is left
+/// unwritten.
 ///
-/// The canvas is left unwritten, and the return is false, when it has a
-/// zero edge, an edge past max_sprite_frame_edge, more pixels than
+/// The canvas is left unwritten, and the return is false, when `scale` is
+/// 0 or greater than max_sprite_frame_scale; when the canvas has a zero
+/// edge, an edge past max_sprite_frame_edge, more pixels than
 /// max_sprite_frame_pixels, or a byte count other than its size times four;
 /// when `palette_frame` is null or has a zero edge; or when no picture
 /// applies and the palette frame's pixel or coverage count differs from
@@ -121,6 +134,7 @@ struct SpriteCanvas {
 /// @param gamma display gamma; 1 leaves a palette entry unchanged
 /// @param replacements the picture that is drawing claims programmable materials
 /// @param lookup the installed pictures; null reads the palette frame
+/// @param scale canvas pixels per original pixel, from 1 to max_sprite_frame_scale
 /// @return true when the frame was drawn into `canvas`
 [[nodiscard]] bool draw_sprite_frame(
     const SpriteSource& source,
@@ -129,7 +143,8 @@ struct SpriteCanvas {
     const Palette& palette,
     float gamma,
     bool replacements,
-    const materials::Lookup* lookup
+    const materials::Lookup* lookup,
+    uint32_t scale
 );
 
 } // namespace oa::present::gpu_world

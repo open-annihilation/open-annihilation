@@ -290,8 +290,8 @@ void check_help_at_exit() {
 struct Tables {
     oa::app::NetgameContext netgame{};
     oa::app::automation::EndpointOptions endpoint{};
-    oa::app::Extension network_play{};
-    oa::app::Extension status_stream{};
+    oa::app::ShellExtension network_play{};
+    oa::app::ShellExtension status_stream{};
     std::string joined{};
 };
 
@@ -302,7 +302,7 @@ struct Tables {
 /// @return the text; the status stream's note, which comes later in the list, for the note
 const char* joined_text(void* context, oa::app::ExtensionText which) {
     auto& tables = *static_cast<Tables*>(context);
-    const auto part = [which](const oa::app::Extension& table) -> std::string {
+    const auto part = [which](const oa::app::ShellExtension& table) -> std::string {
         const char* text = table.text(table.context, which);
         return text != nullptr ? text : "";
     };
@@ -321,7 +321,7 @@ const char* joined_text(void* context, oa::app::ExtensionText which) {
     static Tables tables;
     oa::app::fill_option_hooks(tables.network_play, tables.netgame);
     oa::app::automation::fill_option_hooks(tables.status_stream, tables.endpoint);
-    oa::app::Extension table{};
+    oa::app::ShellExtension table{};
     table.context = &tables;
     table.text = joined_text;
     std::ignore = help_text();
@@ -355,7 +355,7 @@ int main(int argc, char** argv) {
     check_examples(page_text());
     // The options network play shows name each launch setting it reads.
     oa::app::NetgameContext context{};
-    oa::app::Extension table{};
+    oa::app::ShellExtension table{};
     oa::app::fill_option_hooks(table, context);
     const std::string runs = table.text(table.context, oa::app::ExtensionText::usage_runs);
     for (const auto& field : launch_file::launch_fields())

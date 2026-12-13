@@ -4,9 +4,11 @@ Windows, rows, edits, the bitmap faces and the modern chat line.
 
 ## Entry points
 
-`oa/boneyards/toolkit.hpp`. The library is `oa-boneyards-toolkit`. The chat
-line that calls the engine is `oa-boneyards-toolkit-chat`
-(`src/modern_chat_engine.cpp`), which the toolkit library does not compile.
+`oa/boneyards/toolkit.hpp`. The same operations over a caller's own record,
+key table and rectangle rule are `oa/boneyards/records.hpp`. The library is
+`oa-boneyards-toolkit`. The chat line that calls the engine is
+`oa-boneyards-toolkit-chat` (`src/modern_chat_engine.cpp`), which the toolkit
+library does not compile.
 
 ## State
 
@@ -22,8 +24,11 @@ engine is not part of the toolkit archive, so a test that wants it links
 
 ## Tests
 
-`boneyards-font-atlases`, `boneyards-modern-chat`, and the window, edit and
-resource checks. Names that contained the word "test" drop that word.
+`boneyards-font-atlases`, `boneyards-modern-chat`, `boneyards-records-shape`,
+and the window, edit and resource checks. Names that contained the word
+"test" drop that word. `boneyards-records-shape` runs the shared operations
+on a second record whose stride and field offsets differ from a toolkit
+window.
 
 ## Limitations
 

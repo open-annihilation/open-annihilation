@@ -1185,8 +1185,11 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// every player slot is updated as a tick updates it
     /// (update_player_slots), so a slot whose deadline is due settles its
     /// economy and runs its outcome checks there, and its next deadline is
-    /// 30 ticks on. A new game's energy and metal then return to the stores
-    /// its start set, as the game sets them again after the pass; a resumed
+    /// 30 ticks on. Build grids drawn when the commanders were placed stay as
+    /// they are. A restored opening keyframe of a match that has not drawn
+    /// them draws them on this pass. A new game's energy and metal then
+    /// return to the stores its start set, as the game sets them again after
+    /// the pass; a resumed
     /// saved game (OfflineInputs::resuming_saved_game) keeps what the pass
     /// left, and so differs from the game it saved from as the game's own
     /// reloads do. A tick driver runs it before it advances the clock for the
@@ -3980,6 +3983,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     bool load_finished_{};     ///< finish_load ran
     bool load_pass_waiting_{}; ///< run_load_pass has the load's pass to run
     uint32_t load_tick_{};     ///< Game.tick when finish_load ran
+    /// finish_load found the build grids already drawn. Not stored in a keyframe.
+    bool grids_drawn_before_load_pass_{};
     bool campaign_outcomes_{};
     bool multiplayer_outcomes_{};
     // Set once end_local_game ended the local player's game: its outcome

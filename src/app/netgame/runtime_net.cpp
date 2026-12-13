@@ -4930,8 +4930,8 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
     for (auto* path : {&joiner_options.trace_digest, &joiner_options.trace_units})
         if (!path->empty())
             *path += ".joiner";
-    // Both machines run the same extension table; the check presses Pause
-    // through it as the engine's hotkeys do.
+    // Both machines run the same extension tables, the shell's included; the
+    // check presses Pause through them as the engine's hotkeys do.
     const Extension& extension = runtime_.extension_;
     // The bytes the machines send each other and have not yet read
     // (loopback_configure). It outlives the joiner.
@@ -4939,7 +4939,15 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
     // The joining machine is a whole second runtime, so it lives on the heap
     // beside this one rather than on the thread's stack.
     const auto joiner_runtime =
-        std::make_unique<Runtime>(std::move(joiner_options), runtime_.assets_, extension);
+        std::make_unique<Runtime>(
+            std::move(joiner_options),
+            runtime_.assets_,
+            extension,
+            nullptr,
+            nullptr,
+            nullptr,
+            runtime_.shell_
+        );
     Runtime& joiner = *joiner_runtime;
     NetworkPlay& joiner_play = NetworkPlay::of(joiner);
 

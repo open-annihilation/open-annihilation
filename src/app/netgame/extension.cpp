@@ -80,8 +80,9 @@
 // do not call it. Version 21 also adds ScreenServices::bound_focus_action.
 // These hooks do not call it. Version 23: the kit's colour tokens read the
 // active tone set. It is not a hook, and these hooks do not select one.
-// Version 24 gives the shell and Total Annihilation each their own table
-// version. This extension fills the Total Annihilation table and no new hook.
+// Version 24 moves take_option, check_options, switch_handler, text,
+// startup, ready, shutdown, frame and release_runtime onto the shell
+// table. This extension fills both tables. No hook was added.
 constexpr uint32_t kExtensionApiVersionFollowed = 24;
 static_assert(
     oa::app::extension_api_version == kExtensionApiVersionFollowed,
@@ -929,7 +930,8 @@ struct RuntimeExtension {
     ///
     /// @param context Extension context (unused).
     /// @param runtime The running app.
-    static void ready(void* /*context*/, Runtime& runtime) {
+    static void ready(void* /*context*/, ShellSession* session) {
+        Runtime& runtime = session_runtime(session);
         auto& play = NetworkPlay::of(runtime);
         play.net_bind_multiplayer();
         if (auto* state = play.net_.get())
@@ -1378,7 +1380,8 @@ struct RuntimeExtension {
     ///
     /// @param context Extension context (unused).
     /// @param runtime The running app.
-    static void shutdown(void* /*context*/, Runtime& runtime) {
+    static void shutdown(void* /*context*/, ShellSession* session) {
+        Runtime& runtime = session_runtime(session);
         NetworkPlay::of(runtime).net_leave();
     }
 
@@ -1431,7 +1434,8 @@ struct RuntimeExtension {
     ///              the demo's recorded speed; presented, and the start of
     ///              pump, clear a skirmish recording's live-game bit so the
     ///              rest of the frame reads the game as a skirmish.
-    static void frame(void* /*context*/, Runtime& runtime, FrameStage stage) {
+    static void frame(void* /*context*/, ShellSession* session, FrameStage stage) {
+        Runtime& runtime = session_runtime(session);
         if (stage == FrameStage::pump) {
             // A step outside a frame, the one that arms the recording, leaves
             // the bit up. The pad has already run; clearing it here keeps the
@@ -1804,7 +1808,8 @@ struct RuntimeExtension {
     ///
     /// @param context Extension context (unused).
     /// @param runtime The runtime being destroyed.
-    static void release_runtime(void* /*context*/, Runtime& runtime) noexcept {
+    static void release_runtime(void* /*context*/, ShellSession* session) noexcept {
+        Runtime& runtime = session_runtime(session);
         NetworkPlay::free_for(runtime);
     }
 
@@ -1943,26 +1948,28 @@ void report_direct_game_progress() {
 
 } // namespace oa::app
 
-/// Fills network play's extension table (its oa_add_extension INIT).
+/// Fills network play's Total Annihilation table (its oa_add_extension INIT).
+///
+/// The option hooks and ready, shutdown, frame and release_runtime are on
+/// the shell table (oa_extension_init_netgame_shell). Both tables hold the
+/// same context. This registration names no release function, so that
+/// context stays for the process and this init runs once.
 ///
 /// @param[out] table network play's table, zeroed on entry
 void oa_extension_init_netgame(oa::app::Extension* table) {
     using oa::app::RuntimeExtension;
     *table = {};
-    oa::app::fill_option_hooks(*table, oa::app::netgame_context());
+    oa::app::fill_game_hooks(*table, oa::app::netgame_context());
     // The launch block, the switches and the close handlers exist from here:
     // an extension built on network play reaches them from its own init.
     oa::app::bind_launch(oa::app::netgame_launch_binding());
     table->register_screens = oa::app::register_screens;
-    table->ready = RuntimeExtension::ready;
     table->run_mode = RuntimeExtension::run_mode;
     table->start_scene = RuntimeExtension::start_scene;
-    table->shutdown = RuntimeExtension::shutdown;
     table->select_multiplayer = oa::app::select_multiplayer;
     table->frontend_game = oa::app::frontend_game;
     table->check_multiplayer_menu = RuntimeExtension::check_multiplayer_menu;
     table->state = RuntimeExtension::state;
-    table->frame = RuntimeExtension::frame;
     table->simulation_step = RuntimeExtension::simulation_step;
     table->outcome_ready = RuntimeExtension::outcome_ready;
     table->match_event = RuntimeExtension::match_event;
@@ -1981,7 +1988,6 @@ void oa_extension_init_netgame(oa::app::Extension* table) {
     table->speed_changed = RuntimeExtension::speed_changed;
     table->app_mode_set = RuntimeExtension::app_mode_set;
     table->open_recording = RuntimeExtension::open_recording;
-    table->release_runtime = RuntimeExtension::release_runtime;
     table->replay_frame = RuntimeExtension::replay_frame;
     table->replay_hold = RuntimeExtension::replay_hold;
     table->replay_play = RuntimeExtension::replay_play;
@@ -1990,4 +1996,16 @@ void oa_extension_init_netgame(oa::app::Extension* table) {
     table->replay_step_speed = RuntimeExtension::replay_step_speed;
     table->replay_seek = RuntimeExtension::replay_seek;
     table->replay_state = RuntimeExtension::replay_state;
+}
+
+/// Fills network play's shell table (its oa_add_extension SHELL_INIT).
+///
+/// @param[out] table network play's shell table, zeroed on entry
+void oa_extension_init_netgame_shell(oa::app::ShellExtension* table) {
+    using oa::app::RuntimeExtension;
+    oa::app::fill_option_hooks(*table, oa::app::netgame_context());
+    table->ready = RuntimeExtension::ready;
+    table->shutdown = RuntimeExtension::shutdown;
+    table->frame = RuntimeExtension::frame;
+    table->release_runtime = RuntimeExtension::release_runtime;
 }

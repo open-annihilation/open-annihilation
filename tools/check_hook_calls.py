@@ -4,21 +4,22 @@
 
 """Check that engine code calls the extension tables' hooks only through call_hook.
 
-The hooks are the function pointers of oa::app::Extension
-(src/app/include/oa/app/extension.hpp), of the ReplayHooks an extension
-fills there, and of the command line's SwitchHandler an extension returns
-(src/app/command-line/include/oa/app/command_line.hpp). A game's own app
-tree (src/<game>/app) is read the same way, looking first for
-include/oa/<game>/app/ and then for include/oa/app/. Engine code calls
-them through call_hook (src/app/include/oa/app/hook_call.hpp), which catches
+The hooks are the function pointers of oa::app::Extension and of the
+ReplayHooks an extension fills (src/app/include/oa/app/extension.hpp), of
+oa::app::ShellExtension and of the ShellSwitchHandler it returns
+(src/app/shell/include/oa/app/shell/extension.hpp). command_line::SwitchHandler
+is a name of ShellSwitchHandler. A game's own app tree (src/<game>/app) is
+read the same way, looking first for include/oa/<game>/app/ and then for
+include/oa/app/, and also under the shell include. Engine code calls them
+through call_hook (src/app/include/oa/app/hook_call.hpp), which catches
 what a hook throws, or through the two calls built on it, which handle the
 error as the hook's documentation says. This check fails when:
 
   - a hook has no entry in hook_call.hpp (OA_HOOK_ENTRY), or an entry names
     no hook;
-  - the documentation of a hook of Extension or ReplayHooks says it must
-    not throw ("must not throw") and its entry is not must_not_throw, or the
-    other way round;
+  - the documentation of a hook of Extension, ShellExtension or ReplayHooks
+    says it must not throw ("must not throw") and its entry is not
+    must_not_throw, or the other way round;
   - engine code calls a hook pointer itself: a call such as
     `table.hook(table.context, ...)` or `(table.*hook)(...)` in a source
     under src/, comments and string literals left out, where `table` is a
@@ -50,10 +51,16 @@ ROOT = Path(__file__).resolve().parents[1]
 TABLE_FILES = {
     "Extension": "extension.hpp",
     "ReplayHooks": "extension.hpp",
-    "command_line::SwitchHandler": "command_line.hpp",
+    "ShellExtension": "shell/extension.hpp",
+    "ShellSwitchHandler": "shell/extension.hpp",
 }
 # The tables whose hooks' documentation says which must not throw.
-DOCUMENTED_TABLES = ("Extension", "ReplayHooks")
+DOCUMENTED_TABLES = ("Extension", "ReplayHooks", "ShellExtension")
+# A using-alias the engine still writes. A name declared with the alias
+# belongs to the table.
+TYPE_ALIASES = {
+    "SwitchHandler": "ShellSwitchHandler",
+}
 # src/app's invoker, kept so the self-test can rewrite that header alone.
 INVOKER_HEADER = Path("src/app/include/oa/app/hook_call.hpp")
 GAMES = frozenset({"kingdoms", "totala"})
@@ -147,15 +154,17 @@ def locate(root, app, filename):
     """Returns a header under an app tree, or None when that tree has none.
 
     A game tree is looked up as include/oa/<game>/app/<file> and then as
-    include/oa/app/<file>, under the app's include and its command-line
-    include. src/app has no game, so only include/oa/app/<file> is tried.
+    include/oa/app/<file>, under the app's include, its command-line
+    include and its shell include. src/app has no game, so only
+    include/oa/app/<file> is tried. The shell table's header is
+    oa/app/shell/extension.hpp, so its filename is shell/extension.hpp.
     """
     names = []
     game = game_of(root, app)
     if game:
         names.append(f"oa/{game}/app/{filename}")
     names.append(f"oa/app/{filename}")
-    for base in (app / "include", app / "command-line" / "include"):
+    for base in (app / "include", app / "command-line" / "include", app / "shell" / "include"):
         for name in names:
             path = base / name
             if path.is_file():
@@ -242,10 +251,14 @@ def table_names(texts, tables):
     """
     names = {table: set() for table in tables}
     for table in tables:
-        short = table.split("::")[-1]
+        shorts = [table.split("::")[-1]]
+        for alias, canonical in TYPE_ALIASES.items():
+            if canonical == table:
+                shorts.append(alias)
+        shorts.sort(key=len, reverse=True)
         declared = re.compile(
-            r"(?<![\w:])(?:[\w]+::)*" + short
-            + r"\b\s*(?:const\b\s*)?[&*]*\s*(?:const\b\s*)?([A-Za-z_]\w*)\s*[;,)={\[]"
+            r"(?<![\w:])(?:[\w]+::)*(?:" + "|".join(map(re.escape, shorts))
+            + r")\b\s*(?:const\b\s*)?[&*]*\s*(?:const\b\s*)?([A-Za-z_]\w*)\s*[;,)={\[]"
         )
         for text in texts:
             names[table].update(m.group(1) for m in declared.finditer(text))
@@ -371,11 +384,20 @@ struct SwitchHandler {
     int (*take)(void* context, char letter, const SwitchArguments* arguments, uint32_t* effects){};
 };
 """,
+    "src/app/shell/include/oa/app/shell/extension.hpp": """
+struct ShellSwitchHandler {
+    void* context{};
+    int (*take)(void* context, char letter, const void* arguments, uint32_t* effects){};
+};
+struct ShellExtension {
+    void* context{};
+};
+""",
     "src/app/include/oa/app/hook_call.hpp": """
 OA_HOOK_ENTRY(Extension, startup, raise);
 OA_HOOK_ENTRY(Extension, speed_changed, must_not_throw);
 OA_HOOK_ENTRY(Extension, check_console, raise);
-OA_HOOK_ENTRY(command_line::SwitchHandler, take, raise);
+OA_HOOK_ENTRY(ShellSwitchHandler, take, raise);
 OA_HOOK_ENTRY(ReplayHooks, step, must_not_throw);
 void call() { table.startup(table.context, runtime); }
 """,

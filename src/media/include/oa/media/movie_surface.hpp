@@ -9,10 +9,7 @@
 
 #include <cstdint>
 
-namespace oa::media::movie {
-
-/// Height of the canvas an 8-bit movie is centred on, in rows.
-inline constexpr int32_t movie_canvas_height = 480;
+namespace oa::media::playback {
 
 /// How many stop keys a policy can name.
 inline constexpr int32_t max_stop_keys = 4;
@@ -235,9 +232,10 @@ void read_system_palette(
 
 /// Decodes and presents one frame.
 ///
-/// Does nothing once the movie has stopped. When the policy checks focus,
-/// does nothing while the window lacks it. Otherwise copies a palette when
-/// the policy and the decoder have one, centres the frame in the policy's
+/// When the policy checks focus, asks the window first, then returns while
+/// the window lacks focus or the movie has stopped. With that check off,
+/// returns once the movie has stopped. Otherwise copies a palette when the
+/// policy and the decoder have one, centres the frame in the policy's
 /// canvas, asks the presenter to show it, and either stops on the last frame
 /// or advances.
 ///
@@ -264,13 +262,14 @@ void render_movie_frame(
     Presenter& presenter,
     const MoviePolicy& policy
 ) noexcept {
+    if (policy.check_focus != 0 && input.focused != nullptr &&
+        (input.focused(input.user) == 0 || movie.stopped != 0)) {
+        return;
+    }
     if (movie.stopped != 0) {
         return;
     }
-    if (policy.check_focus != 0 && input.focused != nullptr && input.focused(input.user) == 0) {
-        return;
-    }
-    const MovieDecoder& decoder = movie.decoder;
+    const auto& decoder = movie.decoder;
     if (policy.copy_palette != 0 && decoder.frame_palette != nullptr) {
         if (const uint8_t* rgb = decoder.frame_palette(decoder.user)) {
             presenter.apply_palette(movie, rgb);
@@ -379,4 +378,10 @@ int32_t play_movie(
     return result;
 }
 
-} // namespace oa::media::movie
+} // namespace oa::media::playback
+
+namespace oa::media {
+// Callers write oa::media::movie. The declarations sit one name deeper so a
+// game's own movie entry points can use the same words.
+namespace movie = playback;
+} // namespace oa::media

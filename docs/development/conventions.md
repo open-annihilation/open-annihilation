@@ -729,23 +729,34 @@ it rather than starting an older executable. Keep it that way as the application
 it start another executable or a mock game. State current limitations
 plainly instead.
 
-Extension libraries add optional features through the table of hooks in
-`src/app/include/oa/app/extension.hpp`: each is registered with
-`oa_add_extension` (`cmake/OaExtensions.cmake`) and the function that fills
-its table at startup, and the engine combines their tables by the rules that
-header states. A hook no extension fills keeps the engine's behaviour.
-Network play is the engine's own: the engine always registers
-`oa-app-netgame` (`src/app/netgame`), which takes the 3.1c network switches
-and runs the multiplayer screens, the networked match and the replay of
-recorded games. A project that builds the game may register further
-extensions, and engine code never refers to one. An extension reaches the
-engine only through that table and declared headers: meet a new need with a
-hook or a declared header, never with a new `Runtime` member or friend or
-another use of a private `Runtime` name. Network play keeps its state for
-each runtime in its own object, freed through a hook as the runtime goes;
-its use of `Runtime`'s private names, and the `Runtime` members an
-extension still adds, are frozen and may only shrink. Raise
-`OA_EXTENSION_API_VERSION` with any change to the table's contract. From
+Extension libraries add optional features through two tables of hooks. The
+shell table is `oa::app::ShellExtension` in
+`src/app/shell/include/oa/app/shell/extension.hpp`, a module of the `shared`
+tier: long options, switches, usage text, and the session's startup, ready,
+shutdown, frame and release. The Total Annihilation table is
+`oa::app::Extension` in `src/app/include/oa/app/extension.hpp`. A hook is a
+member of one table. Each library is registered with `oa_add_extension`
+(`cmake/OaExtensions.cmake`). `GAME shell` or `GAME totala` (the default)
+chooses the table its init fills. `SHELL_INIT` fills the shell table as
+well, so one extension can fill both. The shell is active for the whole
+process. A Total Annihilation extension is active only while that game is,
+and the release function its registration names runs when that game shuts
+down. The shell context is kept until the process exits. The engine
+combines each table by the rules its header states. A hook no extension
+fills keeps the engine's behaviour. Network play is the engine's own: the
+engine always registers `oa-app-netgame` (`src/app/netgame`), which takes
+the 3.1c network switches and runs the multiplayer screens, the networked
+match and the replay of recorded games. A project that builds the game may
+register further extensions, and engine code never refers to one. An
+extension reaches the engine only through those tables and declared
+headers: meet a new need with a hook or a declared header, never with a
+new `Runtime` member or friend or another use of a private `Runtime` name.
+Network play keeps its state for each runtime in its own object, freed
+through a hook as the runtime goes; its use of `Runtime`'s private names,
+and the `Runtime` members an extension still adds, are frozen and may only
+shrink. Raise `OA_EXTENSION_API_VERSION` with any change to the shared
+contract. The tables' own versions are `OA_SHELL_EXTENSION_API_VERSION`
+and `OA_TOTALA_EXTENSION_API_VERSION`. From
 version 15 the OA UI kit's public headers, `oa/ui/kit/*.hpp`, and the
 registrations and services the table names (`oa/ui/screen_registry.hpp`,
 `oa/ui/screen_registry/kit.hpp`) are part of that contract: an extension

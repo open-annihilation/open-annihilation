@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The message list and the death line. Nothing here is named yet.
+// The message list, the death line and the chat entry.
 #pragma once
 
 #include <span>

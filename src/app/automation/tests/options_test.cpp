@@ -41,7 +41,7 @@ Parsed parse(const std::vector<const char*>& arguments, bool extended = true) {
     for (auto& argument : storage)
         argv.push_back(argument.data());
     automation::EndpointOptions endpoint{};
-    oa::app::Extension table{};
+    oa::app::ShellExtension table{};
     if (extended)
         automation::fill_option_hooks(table, endpoint);
     auto app = oa::app::parse_options(static_cast<int>(argv.size()), argv.data(), table);
@@ -177,7 +177,7 @@ void check_status_options() {
 
     automation::EndpointOptions empty;
     empty.status_file = std::filesystem::path{};
-    oa::app::Extension table{};
+    oa::app::ShellExtension table{};
     automation::fill_option_hooks(table, empty);
     std::string message;
     try {
@@ -228,7 +228,7 @@ void check_launch_status() {
 /// serves on the line after it, and words nothing else.
 void check_usage() {
     automation::EndpointOptions endpoint{};
-    oa::app::Extension table{};
+    oa::app::ShellExtension table{};
     automation::fill_option_hooks(table, endpoint);
     const char* runs = table.text(table.context, oa::app::ExtensionText::usage_runs);
     OA_CHECK(runs != nullptr && std::string_view(runs).find("[--fark ") != std::string_view::npos);

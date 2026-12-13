@@ -12,7 +12,7 @@ constexpr std::string_view k_pending[] = {
     "ui_hud_refresh_ingame_desktop", // Draws the battle view frame, including Game Time.
     "ui_hud_refresh_selection",      // Redraws the current selection.
     "ui_hud_draw_selection_plate",   // Draws a unit's health bar.
-    "ui_hud_pose_unit_model",        // Poses the unit model for the selection view.
+    "ui_hud_pose_unit_model",        // Draws the selection ring around the selected unit.
 };
 
 } // namespace

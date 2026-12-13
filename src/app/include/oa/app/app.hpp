@@ -1310,8 +1310,6 @@ struct Options {
     oa::app::command_line::Switches launch{};
 };
 
-struct Extension;
-
 /// Writes one notice on the standard output and ends the process with status 0.
 ///
 /// On Windows a program built without a console attaches to the console it was
@@ -1356,10 +1354,10 @@ void release_launch_window();
 ///
 /// @param argc argument count, the program name included
 /// @param argv arguments; argv[0] is skipped
-/// @param extension extension that takes the long options, switches and usage
-///     text the engine does not know
+/// @param extension the shell table that takes the long options, switches and
+///     usage text the engine does not know (ExtensionList::shell)
 /// @return the parsed options
-[[nodiscard]] Options parse_options(int argc, char** argv, const Extension& extension);
+[[nodiscard]] Options parse_options(int argc, char** argv, const ShellExtension& extension);
 
 /// Returns the level of hardware acceleration the run asks for: a flag
 /// decides, else the renderer setting does.

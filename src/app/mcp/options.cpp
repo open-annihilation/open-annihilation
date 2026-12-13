@@ -281,7 +281,7 @@ bool http_serving() noexcept {
     return options != nullptr && options->http;
 }
 
-void fill_option_hooks(Extension& table, McpOptions& options) {
+void fill_option_hooks(ShellExtension& table, McpOptions& options) {
     table.context = &options;
     table.take_option = take_option;
     table.check_options = check_options;

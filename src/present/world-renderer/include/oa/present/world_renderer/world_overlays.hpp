@@ -100,7 +100,6 @@ struct OverlayRaster {
 inline constexpr int32_t ui_color_rotated_box = 10;
 inline constexpr int32_t ui_color_traffic_bar = 15;
 inline constexpr int32_t cell_outline_inset_slot = 4;
-inline constexpr int32_t traffic_bar_full = 100;
 
 /// Rotates four corner offsets about a camera-relative 16.16 origin and draws the closed outline.
 ///
@@ -139,21 +138,6 @@ void overlay_selection_box(
     ::oa::Surface* surface,
     const Unit& unit,
     const formats::objects3d::Object& root
-);
-
-/// Draws an outlined bar filled to a 0..100 percentage.
-///
-/// @param game game block giving the UI colours
-/// @param raster rectangle drawing
-/// @param surface 8-bit surface
-/// @param rect inclusive bar rectangle
-/// @param percent fill; values of 100 and more fill the bar, non-positive values leave it empty
-void overlay_traffic_bar(
-    const Game& game,
-    const OverlayRaster& raster,
-    ::oa::Surface* surface,
-    Rect32 rect,
-    int32_t percent
 );
 
 /// Draws a bar split at value/maximum into a filled and a remaining part.

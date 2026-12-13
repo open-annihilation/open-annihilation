@@ -30,6 +30,11 @@
       "from": "oa-kingdoms-core-ui",
       "to": "oa-base-layout",
       "reason": "both games' packed records include the shared size and offset checks, which live in base so neither game owns them"
+    },
+    {
+      "from": "oa-present",
+      "to": "oa-ui-glyph-raster",
+      "reason": "the 1-bit character raster lives in a module both games call, and this presenter draws with it"
     }
   ],
   "tier_exceptions": [

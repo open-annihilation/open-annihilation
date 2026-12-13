@@ -15,11 +15,10 @@ constexpr std::string_view k_pending[] = {
     "ui_hud_update_unit_info_text",   // Writes the resource text and the crystal-ball help.
     "ui_hud_fill_selected_unit_card", // Fills the selected unit's card, bars and picture.
     "ui_hud_fill_unit_bars",          // Shows the unit caption and hides the bars.
-    "ui_hud_query_desktop_child",     // Attaches a hidden child to the in-game desktop.
+    "ui_hud_query_desktop_child",     // Builds the paused banner and attaches it to the desktop.
     "ui_hud_find_group_box",          // Gives the ten numbered group boxes a brush.
     "ui_hud_query_desktop_layer",     // Clears the selection display.
     "ui_hud_load_ingame_desktop",     // Rebuilds the selection display.
-    "ui_hud_query_desktop_slot",      // Finds the in-game desktop and clears one slot flag.
     "ui_hud_load_unit_info_art",      // Loads the unit-info screen and the build-button pictures.
     "ui_hud_open_unit_info",          // Opens the unit-info dialog on the desktop.
     "ui_hud_format_motion_stats",     // Formats speed and turn rate for the unit card.

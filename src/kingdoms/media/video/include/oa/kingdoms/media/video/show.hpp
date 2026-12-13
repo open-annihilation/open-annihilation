@@ -1,0 +1,218 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Menu clips on a side button, the side movie after a mission is chosen, and
+// the colour tables released when the display shuts down.
+#pragma once
+
+#include "oa/base/layout.h"
+#include "oa/kingdoms/core/game.hpp"
+#include "oa/kingdoms/core/ui.hpp"
+
+#include <cstddef>
+#include <cstdint>
+
+namespace oa::kingdoms::media::video {
+
+/// How many clip slots a menu button holds.
+inline constexpr int menu_clip_slots = 8;
+
+/// Bytes of one clip slot: a movie player through its spare word.
+inline constexpr std::size_t menu_clip_bytes = 0x18;
+
+/// Bytes of the menu button that holds the clips.
+inline constexpr std::size_t menu_clip_button_bytes = 0x14e;
+
+/// Bytes carried after the last clip. Opening the clips does not read them.
+inline constexpr std::size_t menu_clip_tail_bytes =
+    menu_clip_button_bytes - OA_KINGDOMS_WINDOW_BYTES - menu_clip_slots * menu_clip_bytes;
+
+/// Bit of DisplayTables::colour_flags that releases the blend table.
+inline constexpr uint32_t colour_table_alpha = 1u;
+
+/// Bit of DisplayTables::colour_flags that releases the darkening table.
+inline constexpr uint32_t colour_table_shade = 2u;
+
+/// Bit of DisplayTables::colour_flags that releases the brightening table.
+inline constexpr uint32_t colour_table_light = 4u;
+
+/// Bit of DisplayTables::colour_flags that releases the gray table.
+inline constexpr uint32_t colour_table_gray = 8u;
+
+/// Bit of DisplayTables::colour_flags that releases the underwater table.
+inline constexpr uint32_t colour_table_blue = 16u;
+
+#pragma pack(push, 1)
+
+/// One menu clip. The same fields as a movie player through spare.
+///
+/// The open stores the button's left in locked and its top in lock_arg.
+/// There is no result word: the next clip begins immediately after spare.
+struct MenuClip {
+    oa_ref32 bink{};    ///< opened movie, or 0 when none is open
+    oa_ref32 pixels{};  ///< frame buffer, or 0
+    int32_t surface{};  ///< renderer surface, or 0
+    oa_ref32 locked{};  ///< clip origin x, stored from the button's left
+    int32_t lock_arg{}; ///< clip origin y, stored from the button's top
+    int32_t spare{};    ///< stored -1 by the open
+};
+
+/// A menu button that holds eight movie clips.
+///
+/// The window comes first. The eight clips follow it. Opening a side's clips
+/// fills indexes 4 through 7. The bytes after the eighth clip are carried
+/// with the button; opening the clips does not read them.
+struct MenuClipButton {
+    KingdomsWindow window{};
+    MenuClip clips[menu_clip_slots]{};
+    /// Carried with the button. Opening the clips does not read it.
+    uint8_t block_after_clips[menu_clip_tail_bytes]{};
+};
+
+#pragma pack(pop)
+
+OA_ASSERT_SIZE(MenuClip, menu_clip_bytes);
+OA_ASSERT_OFFSET(MenuClip, bink, 0x0);
+OA_ASSERT_OFFSET(MenuClip, pixels, 0x4);
+OA_ASSERT_OFFSET(MenuClip, surface, 0x8);
+OA_ASSERT_OFFSET(MenuClip, locked, 0xc);
+OA_ASSERT_OFFSET(MenuClip, lock_arg, 0x10);
+OA_ASSERT_OFFSET(MenuClip, spare, 0x14);
+OA_ASSERT_SIZE(MenuClipButton, menu_clip_button_bytes);
+OA_ASSERT_OFFSET(MenuClipButton, window, 0x0);
+OA_ASSERT_OFFSET(MenuClipButton, clips, OA_KINGDOMS_WINDOW_BYTES);
+OA_ASSERT_OFFSET(MenuClipButton, block_after_clips, 0x139);
+
+/// Colour tables installed for drawing, and the file search shutdown hands on.
+///
+/// A set bit of colour_flags means that table is released. The bits stay set,
+/// and the pointers are left as they were. These are the working fields. The
+/// display record's owner should adopt the five tables, the flag word and the
+/// file-search slot; this record does not claim the display image's gaps.
+struct DisplayTables {
+    uint8_t* alpha{};        ///< blend table, 65536 bytes, or null
+    uint8_t* shade{};        ///< darkening table, 8192 bytes, or null
+    uint8_t* light{};        ///< brightening table, 8192 bytes, or null
+    uint8_t* gray{};         ///< gray table, 256 bytes, or null
+    uint8_t* blue{};         ///< underwater table, 256 bytes, or null
+    uint32_t colour_flags{}; ///< colour_table_alpha through colour_table_blue
+    /// File search held with the tables. Shutdown passes the record to the
+    /// file layer, which frees this and clears it. Shutdown itself does not.
+    void* mounted_files{};
+};
+
+/// Opens one menu clip. An unset call ends the program and names the call.
+///
+/// It does not skip. The result of a set call is ignored.
+struct MenuClipHooks {
+    void* context{};
+
+    /// Opens one clip at a position.
+    ///
+    /// `path` is the whole text and is valid only for the call. `left` and
+    /// `top` are the button's position and are stored as the clip origin.
+    /// The result is ignored.
+    void (*open_clip)(void* context, MenuClip& clip, const char* path, int32_t left, int32_t top){};
+};
+
+/// Loads a mission and plays the side movie. An unset call ends the program
+/// and names the call.
+///
+/// It does not skip. The result of a set call is ignored.
+struct SideMovieHooks {
+    void* context{};
+
+    /// Stores `number` as the mission to load, clears the word after it, and
+    /// loads that mission with no path.
+    ///
+    /// `mission` is KingdomsGame::mission. The load may replace the stored
+    /// number. The result is ignored.
+    void (*select_mission)(void* context, oa_ref32 mission, int32_t number){};
+
+    /// Mission number the load left.
+    ///
+    /// The whole register. It need not equal the number just stored. The next
+    /// select stores this value, plus one when the advance argument's low
+    /// byte is not zero.
+    int32_t (*mission_number)(void* context, oa_ref32 mission){};
+
+    /// Plays the movie for a match phase.
+    ///
+    /// This caller passes 1. The result is ignored.
+    void (*play_named_movie)(void* context, int32_t phase){};
+};
+
+/// Releases the display around the colour tables. An unset call ends the
+/// program and names the call.
+///
+/// It does not skip. The result of a set call is ignored.
+struct ShutdownHooks {
+    void* context{};
+
+    /// Releases the display. The release finds the display itself. No further
+    /// arguments. The result is ignored.
+    void (*release_display)(void* context){};
+
+    /// Frees the file search on the display and clears mounted_files.
+    ///
+    /// A null search is cleared as well. The result is ignored.
+    void (*release_search)(void* context, DisplayTables& display){};
+
+    /// Restores the mouse-trail count.
+    ///
+    /// `action` is 93, the set-trails action. `count` is the saved trail
+    /// count. `extra` is null. `update_profile` is 1, which writes the user
+    /// profile and does not notify running programs. The result is ignored.
+    void (*restore_mouse_trails)(
+        void* context, uint32_t action, uint32_t count, void* extra, int update_profile
+    ){};
+};
+
+/// Opens clips 4 through 7 on a menu button.
+///
+/// Each path is the prefix, the decimal index, and `.bik`. The prefix is
+/// copied at the start of each clip; the previous path is not kept. The clip
+/// is opened at the button's left and top. Indexes 0 through 3 are left alone.
+///
+/// @param[in,out] button button whose clips 4 through 7 are opened
+/// @param prefix NUL-terminated path prefix, such as `Movies\gui\girl`
+/// @param hooks open_clip must be set
+void video_open_bink_slots(MenuClipButton& button, const char* prefix, const MenuClipHooks& hooks);
+
+/// Selects a mission twice, then plays the side movie.
+///
+/// The first select stores `mission_index`. The mission number is then read
+/// back, because the load may replace it. When the low byte of `advance` is
+/// not zero, one is added to that loaded number. The second select stores the
+/// result. The phase movie is then played with argument 1, whatever `advance`
+/// was. KingdomsGame::mission is read again for each of the three mission calls.
+///
+/// @param[in,out] game match whose mission slot is selected
+/// @param mission_index number stored by the first select
+/// @param advance low byte nonzero adds one to the loaded mission number
+/// @param hooks select_mission, mission_number and play_named_movie must be set
+void video_start_side_movie(
+    KingdomsGame& game, int32_t mission_index, uint32_t advance, const SideMovieHooks& hooks
+);
+
+/// Called at the start of display shutdown. It changes nothing.
+void video_shutdown_preamble() noexcept;
+
+/// Releases the display, its file search and its colour tables, then restores
+/// mouse trails.
+///
+/// The preamble runs first. The display release finds its own object. The
+/// file search is freed next. Then shade, alpha, light, gray and blue are
+/// released, in that order, when their bits in colour_flags are set. A null
+/// table is still released; the deallocator does nothing with null. The flag
+/// word and the pointers are not cleared. Mouse trails are restored last:
+/// action 93, `trail_count`, a null extra pointer, and profile flag 1.
+///
+/// @param[in,out] display tables and file search; pointers and flags stay set
+/// @param trail_count saved mouse-trail count
+/// @param hooks release_display, release_search and restore_mouse_trails must be set
+void video_shutdown_display(
+    DisplayTables& display, uint32_t trail_count, const ShutdownHooks& hooks
+);
+
+} // namespace oa::kingdoms::media::video

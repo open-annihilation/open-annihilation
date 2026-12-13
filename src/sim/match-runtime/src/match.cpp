@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <cstdlib>
 #include <memory>
+#include "oa/sim/ai.hpp"
 
 namespace oa::sim::match_runtime {
 using data::enhanced_mode::Feature;
@@ -907,6 +908,9 @@ sim::unit_spawn::StartResult Match::start_player(
     int32_t height,
     sim::unit_spawn::StartHost& host
 ) {
+    // Every occupied seat draws its build grids before this commander's
+    // opening random value. The first tick repeats the call and finds it done.
+    oa::sim::ai::prepare_match_computer_players(*this);
     invalidate_target_query_extras();
     const auto started = bridge_->start_player(
         player, setup, markers, index, input_.viewpoint_player, width, height, host

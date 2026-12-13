@@ -38,14 +38,12 @@ bool shell_take(void*, const char*, const OptionValues&, uint32_t&) {
     return false;
 }
 
-bool ta_take(void*, const char*, const OptionValues&, uint32_t&) {
+void ta_screens(void*, ScreenRegistry*) {
     ++ta_takes;
-    return true;
 }
 
-bool kept_take(void*, const char*, const OptionValues&, uint32_t&) {
+void kept_screens(void*, ScreenRegistry*) {
     ++kept_takes;
-    return false;
 }
 
 void init_shell(ShellExtension* table) {
@@ -57,7 +55,7 @@ void init_shell(ShellExtension* table) {
 void init_ta(Extension* table) {
     ++ta_inits;
     table->context = new TaState;
-    table->take_option = ta_take;
+    table->register_screens = ta_screens;
 }
 
 void release_ta(void* context) {
@@ -70,7 +68,7 @@ void init_kept(Extension* table) {
     static TaState state;
     kept_context = &state;
     table->context = &state;
-    table->take_option = kept_take;
+    table->register_screens = kept_screens;
 }
 
 const RegisteredExtension kExtensions[] = {
@@ -79,18 +77,22 @@ const RegisteredExtension kExtensions[] = {
     {"ta-kept", init_kept, ExtensionGame::totala, nullptr, nullptr},
 };
 
-/// Calls the combined take_option once.
+/// Calls the shell's take_option and, when a game table fills it, register_screens.
+///
+/// take_option stays on the shell table, so it runs whether or not Total
+/// Annihilation is active. register_screens stays on the game table: it runs
+/// only while that game is active.
 ///
 /// @param list the list
-/// @return what the combined hook answered; false when no extension fills it
-bool take_once(const ExtensionList& list) {
-    const Extension& combined = list.combined();
-    OA_CHECK(combined.take_option != nullptr);
-    if (combined.take_option == nullptr)
-        return false;
+void call_hooks(const ExtensionList& list) {
+    const ShellExtension& shell = list.shell();
+    OA_CHECK(shell.take_option != nullptr);
     OptionValues values{};
     uint32_t effects = 0;
-    return combined.take_option(combined.context, "--probe", values, effects);
+    (void)shell.take_option(shell.context, "--probe", values, effects);
+    const Extension& combined = list.combined();
+    if (combined.register_screens != nullptr)
+        combined.register_screens(combined.context, nullptr);
 }
 
 void run() {
@@ -109,7 +111,7 @@ void run() {
     OA_CHECK(ta_inits == 0);
     OA_CHECK(kept_inits == 0);
     OA_CHECK(ta_releases == 0);
-    OA_CHECK(!take_once(idle));
+    call_hooks(idle);
     OA_CHECK(shell_takes == 1);
     OA_CHECK(ta_takes == 0);
     OA_CHECK(kept_takes == 0);
@@ -120,8 +122,8 @@ void run() {
     OA_CHECK(idle.context_of("ta-kept") == kept_context);
     OA_CHECK(ta_inits == 1);
     OA_CHECK(kept_inits == 1);
-    OA_CHECK(take_once(idle));
-    OA_CHECK(shell_takes == 1);
+    call_hooks(idle);
+    OA_CHECK(shell_takes == 2);
     OA_CHECK(ta_takes == 1);
     OA_CHECK(kept_takes == 1);
 
@@ -139,8 +141,8 @@ void run() {
     OA_CHECK(ta_releases == 1);
     OA_CHECK(ta_inits == 1);
     OA_CHECK(kept_inits == 1);
-    OA_CHECK(!take_once(idle));
-    OA_CHECK(shell_takes == 2);
+    call_hooks(idle);
+    OA_CHECK(shell_takes == 3);
     OA_CHECK(ta_takes == 1);
     OA_CHECK(kept_takes == 1);
 
@@ -159,7 +161,7 @@ void run() {
     idle.activate(ExtensionGame::shell);
     idle.deactivate(ExtensionGame::shell);
     OA_CHECK(idle.active(ExtensionGame::shell));
-    OA_CHECK(shell_takes == 2);
+    OA_CHECK(shell_takes == 3);
 
     // The default active game is Total Annihilation, so its extensions are
     // filled as the list is built.

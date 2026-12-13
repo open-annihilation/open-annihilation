@@ -8,9 +8,12 @@
 
 #include "oa/test/check.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #ifndef _WIN32
 #include <csignal>
@@ -18,15 +21,26 @@
 #include <unistd.h>
 #endif
 
-void check_widget_draw();
-void check_text_ticker();
-void check_chat_popup();
+void check_anim_buttons();
 void check_anim_controls();
-void check_window();
-void check_slider_list();
-void check_controls();
-void check_item_page_state();
+void check_button_edit();
+void check_check_box();
 void check_child_visibility();
+void check_controls();
+void check_desktop_buttons();
+void check_dialog();
+void check_gadget_panel();
+void check_grid_page();
+void check_gui_host();
+void check_gui_services();
+void check_item_page_state();
+void check_list_edit();
+void check_progress_group();
+void check_slider_list();
+void check_text_handler();
+void check_widget_stream_load();
+void check_window();
+void check_window_record();
 
 namespace {
 
@@ -83,30 +97,119 @@ void expect_named_end(std::string_view name) {
 int main() {
     using oa::kingdoms::ui::gui::supplied_parameters;
     std::size_t total = 0;
-    total += oa::kingdoms::ui::gui::not_implemented_widget_draw().size();
-    total += oa::kingdoms::ui::gui::not_implemented_text_ticker().size();
-    total += oa::kingdoms::ui::gui::not_implemented_chat_popup().size();
+    total += oa::kingdoms::ui::gui::not_implemented_anim_buttons().size();
     total += oa::kingdoms::ui::gui::not_implemented_anim_controls().size();
-    total += oa::kingdoms::ui::gui::not_implemented_window().size();
-    total += oa::kingdoms::ui::gui::not_implemented_slider_list().size();
-    total += oa::kingdoms::ui::gui::not_implemented_controls().size();
-    total += oa::kingdoms::ui::gui::not_implemented_item_page_state().size();
+    total += oa::kingdoms::ui::gui::not_implemented_button_edit().size();
+    total += oa::kingdoms::ui::gui::not_implemented_check_box().size();
     total += oa::kingdoms::ui::gui::not_implemented_child_visibility().size();
+    total += oa::kingdoms::ui::gui::not_implemented_controls().size();
+    total += oa::kingdoms::ui::gui::not_implemented_desktop_buttons().size();
+    total += oa::kingdoms::ui::gui::not_implemented_dialog().size();
+    total += oa::kingdoms::ui::gui::not_implemented_gadget_panel().size();
+    total += oa::kingdoms::ui::gui::not_implemented_grid_page().size();
+    total += oa::kingdoms::ui::gui::not_implemented_gui_host().size();
+    total += oa::kingdoms::ui::gui::not_implemented_gui_services().size();
+    total += oa::kingdoms::ui::gui::not_implemented_item_page_state().size();
+    total += oa::kingdoms::ui::gui::not_implemented_list_edit().size();
+    total += oa::kingdoms::ui::gui::not_implemented_progress_group().size();
+    total += oa::kingdoms::ui::gui::not_implemented_slider_list().size();
+    total += oa::kingdoms::ui::gui::not_implemented_text_handler().size();
+    total += oa::kingdoms::ui::gui::not_implemented_widget_stream_load().size();
+    total += oa::kingdoms::ui::gui::not_implemented_window().size();
+    total += oa::kingdoms::ui::gui::not_implemented_window_record().size();
     std::printf("not implemented %zu\n", total);
-    OA_CHECK(total == 21);
-    check_widget_draw();
-    check_text_ticker();
-    check_chat_popup();
+    OA_CHECK(total == 154);
+    std::vector<std::string> names;
+    names.reserve(total);
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_anim_buttons()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_anim_controls()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_button_edit()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_check_box()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_child_visibility()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_controls()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_desktop_buttons()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_dialog()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_gadget_panel()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_grid_page()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_gui_host()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_gui_services()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_item_page_state()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_list_edit()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_progress_group()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_slider_list()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_text_handler()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name :
+         oa::kingdoms::ui::gui::not_implemented_widget_stream_load()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_window()) {
+        names.emplace_back(name);
+    }
+    for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_window_record()) {
+        names.emplace_back(name);
+    }
+    std::sort(names.begin(), names.end());
+    for (const std::string& name : names) {
+        std::printf("%s\n", name.c_str());
+    }
+    check_anim_buttons();
     check_anim_controls();
-    check_window();
-    check_slider_list();
-    check_controls();
-    check_item_page_state();
+    check_button_edit();
+    check_check_box();
     check_child_visibility();
+    check_controls();
+    check_desktop_buttons();
+    check_dialog();
+    check_gadget_panel();
+    check_grid_page();
+    check_gui_host();
+    check_gui_services();
+    check_item_page_state();
+    check_list_edit();
+    check_progress_group();
+    check_slider_list();
+    check_text_handler();
+    check_widget_stream_load();
+    check_window();
+    check_window_record();
     OA_CHECK(supplied_parameters().empty());
 #ifndef _WIN32
-    expect_named_end("gui_draw_control_icons");
-    expect_named_end("gui_hide_children");
+    expect_named_end("ActiveRadioButton::construct");
+    expect_named_end("gui_write_widget_type_and_fields");
 #endif
     return oa::test::check_exit_status();
 }

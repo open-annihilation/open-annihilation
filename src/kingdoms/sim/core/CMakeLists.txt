@@ -5,18 +5,68 @@
 add_library(oa-kingdoms-sim-core
   src/sim-core-01.cpp
   src/sim-core-02.cpp
-  src/sim-core-03.cpp)
+  src/sim-core-03.cpp
+  src/sim-core-05.cpp
+  src/sim-core-08.cpp
+  src/sim-core-11.cpp
+  src/sim-core-13.cpp
+  src/sim-core-15.cpp
+  src/sim-core-17.cpp)
 add_library(oa::kingdoms::sim::core ALIAS oa-kingdoms-sim-core)
 target_include_directories(oa-kingdoms-sim-core PUBLIC include)
-target_link_libraries(oa-kingdoms-sim-core PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-sim-core PRIVATE oa-options oa::kingdoms::sim::health)
+target_link_libraries(oa-kingdoms-sim-core
+  PUBLIC
+    oa::base::game_math
+    oa::kingdoms::core::game
+    oa::kingdoms::core::net
+    oa::kingdoms::core::unit)
+target_link_libraries(oa-kingdoms-sim-core
+  PUBLIC
+    oa::kingdoms::core::combat
+    oa::kingdoms::sim::map)
+target_link_libraries(oa-kingdoms-sim-core
+  PUBLIC
+    oa::kingdoms::sim::movement
+    oa::kingdoms::sim::visibility)
+target_link_libraries(oa-kingdoms-sim-core PRIVATE oa::kingdoms::sim::combat)
 target_compile_features(oa-kingdoms-sim-core PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
   add_executable(oa-kingdoms-sim-core-test
     tests/sim-core-01_test.cpp
     tests/sim-core-02_test.cpp
-    tests/sim-core-03_test.cpp)
+    tests/sim-core-03_test.cpp
+    tests/sim-core-13_test.cpp)
   target_link_libraries(oa-kingdoms-sim-core-test
     PRIVATE oa-kingdoms-sim-core oa::base::game_math oa-test-support oa-options)
+  target_link_libraries(oa-kingdoms-sim-core-test PRIVATE oa::kingdoms::sim::combat)
+  target_link_libraries(oa-kingdoms-sim-core-test PRIVATE oa::sim::unit_events)
+  target_link_libraries(oa-kingdoms-sim-core-test PRIVATE oa::base::geometry)
   add_test(NAME kingdoms-sim-core COMMAND oa-kingdoms-sim-core-test)
+
+  add_executable(oa-kingdoms-sim-core-battle-test tests/sim-core-15_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-core-battle-test
+    PRIVATE oa-kingdoms-sim-core oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-core-battle COMMAND oa-kingdoms-sim-core-battle-test)
+
+  add_executable(oa-kingdoms-sim-core-cache-test tests/sim-core-17_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-core-cache-test
+    PRIVATE oa-kingdoms-sim-core oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-core-cache COMMAND oa-kingdoms-sim-core-cache-test)
+
+  add_executable(oa-kingdoms-sim-core-commands-test tests/sim-core-05_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-core-commands-test
+    PRIVATE oa-kingdoms-sim-core oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-core-commands COMMAND oa-kingdoms-sim-core-commands-test)
+
+  add_executable(oa-kingdoms-sim-core-phases-test tests/sim-core-11_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-core-phases-test
+    PRIVATE oa-kingdoms-sim-core oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-core-phases COMMAND oa-kingdoms-sim-core-phases-test)
+
+  add_executable(oa-kingdoms-sim-remote-test tests/sim-core-08_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-remote-test
+    PRIVATE oa-kingdoms-sim-core oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-remote COMMAND oa-kingdoms-sim-remote-test)
 endif()

@@ -28,6 +28,7 @@ namespace {
 using oa::kingdoms::KingdomsGame;
 using oa::kingdoms::data::defs_movement::MovementClass;
 using oa::kingdoms::sim::movement::PathGridHooks;
+using oa::kingdoms::sim::movement::PathShoreList;
 using oa::kingdoms::sim::movement::PathShoreSample;
 using oa::kingdoms::sim::movement::PathStartPosition;
 using oa::kingdoms::sim::movement::PathTile;
@@ -38,6 +39,12 @@ struct Classes {
     std::array<MovementClass, 32> table{};
 
     [[nodiscard]] std::span<MovementClass, 32> span() { return table; }
+};
+
+/// Ten start-sample slots. The size is stated here, not taken from the header.
+struct StartSamples {
+    std::array<PathShoreSample, 10> storage{};
+    PathShoreList list{storage, 0};
 };
 
 struct Recorder {
@@ -54,7 +61,8 @@ struct Recorder {
     std::vector<MovementClass*> allocated;
     std::vector<MovementClass*> filled;
     std::vector<MovementClass*> refreshed;
-    std::vector<PathShoreSample>* map_objects = nullptr;
+    PathShoreList* map_objects = nullptr;
+    std::array<PathShoreSample, 2> relocated{};
     bool relocate_on_slot_4 = false;
 };
 
@@ -110,10 +118,17 @@ int32_t on_shore(void* context, const PathTile* tile, int32_t slot, PathTile* ou
     recorder->shore_columns.push_back(tile->column);
     recorder->shore_rows.push_back(tile->row);
     if (recorder->relocate_on_slot_4 && slot == 4 && recorder->map_objects != nullptr) {
-        std::vector<PathShoreSample> relocated = *recorder->map_objects;
-        relocated[0].tile.column = 7;
-        relocated[0].tile.row = 6;
-        recorder->map_objects->swap(relocated);
+        PathShoreList& list = *recorder->map_objects;
+        for (int32_t index = 0; index < list.count; ++index) {
+            const auto at = static_cast<std::size_t>(index);
+            if (at >= list.storage.size() || at >= recorder->relocated.size()) {
+                break;
+            }
+            recorder->relocated[at] = list.storage[at];
+        }
+        recorder->relocated[0].tile.column = 7;
+        recorder->relocated[0].tile.row = 6;
+        list.storage = std::span<PathShoreSample>(recorder->relocated);
     }
     if (tile->column == 0x0fff && tile->row == 1) {
         if (slot == 0) {
@@ -242,11 +257,11 @@ void check_start_samples() {
     auto game = std::make_unique<KingdomsGame>();
     game->mission = 0x51a7u;
     Classes classes;
-    std::vector<PathShoreSample> starts;
-    std::vector<PathShoreSample> map_objects;
+    StartSamples starts;
+    PathShoreList map_objects{};
     Recorder recorder;
     recorder.game = game.get();
-    sim_build_class_paths(*game, classes.span(), starts, map_objects, hooks_from(recorder));
+    sim_build_class_paths(*game, classes.span(), starts.list, map_objects, hooks_from(recorder));
 
     OA_CHECK(recorder.start_ids.size() == 10);
     if (recorder.start_ids.size() == 10) {
@@ -255,7 +270,8 @@ void check_start_samples() {
         }
     }
     OA_CHECK(recorder.mission_seen == 0x51a7u);
-    OA_CHECK(starts.size() == 10);
+    OA_CHECK(starts.list.count == 10);
+    OA_CHECK(starts.list.storage.size() == 10);
     OA_CHECK(progress_byte(*game) == 100);
     OA_CHECK(recorder.allocated.empty());
     OA_CHECK(recorder.filled.empty());
@@ -273,18 +289,18 @@ void check_start_samples() {
     }
     OA_CHECK(recorder.log == expected);
 
-    if (starts.size() != 10) {
+    if (starts.list.count != 10 || starts.list.storage.size() < 10) {
         return;
     }
     for (int index = 0; index < 10; ++index) {
         if (index == 3 || index == 7) {
-            OA_CHECK(starts[static_cast<std::size_t>(index)].live == 1);
+            OA_CHECK(starts.list.storage[static_cast<std::size_t>(index)].live == 1);
             continue;
         }
-        expect_cleared(starts[static_cast<std::size_t>(index)]);
+        expect_cleared(starts.list.storage[static_cast<std::size_t>(index)]);
     }
 
-    const PathShoreSample& found = starts[3];
+    const PathShoreSample& found = starts.list.storage[3];
     OA_CHECK(found.tile.column == 2);
     OA_CHECK(found.tile.row == 3);
     for (int slot = 0; slot < 24; ++slot) {
@@ -302,7 +318,7 @@ void check_start_samples() {
         OA_CHECK(found.shores[slot].row == 0xffff);
     }
 
-    const PathShoreSample& wrapped = starts[7];
+    const PathShoreSample& wrapped = starts.list.storage[7];
     OA_CHECK(wrapped.tile.column == 0x0fff);
     OA_CHECK(wrapped.tile.row == 1);
     OA_CHECK(wrapped.shores[0].column == 0x0b0b);
@@ -319,8 +335,8 @@ void check_progress_and_grids() {
     classes.table[0].name = 1;
     classes.table[1].name = 0;
     classes.table[4].name = 2;
-    std::vector<PathShoreSample> starts;
-    std::vector<PathShoreSample> map_objects;
+    StartSamples starts;
+    PathShoreList map_objects{};
     Recorder recorder;
     recorder.game = game.get();
     PathGridHooks hooks = all_noop();
@@ -328,7 +344,7 @@ void check_progress_and_grids() {
     hooks.allocate_path_grid = on_allocate;
     hooks.fill_path_grid = on_fill;
     hooks.refresh_move_class = on_refresh;
-    sim_build_class_paths(*game, classes.span(), starts, map_objects, hooks);
+    sim_build_class_paths(*game, classes.span(), starts.list, map_objects, hooks);
 
     OA_CHECK(recorder.allocated.size() == 2);
     OA_CHECK(recorder.filled == recorder.allocated);
@@ -352,7 +368,7 @@ void check_progress_and_grids() {
         OA_CHECK(recorder.log[5] == "refresh");
     }
     OA_CHECK(progress_byte(*game) == 100);
-    OA_CHECK(starts.size() == 10);
+    OA_CHECK(starts.list.count == 10);
 }
 
 void check_mission_script_skips_refresh() {
@@ -362,8 +378,8 @@ void check_mission_script_skips_refresh() {
     game->mission_script = 1;
     Classes classes;
     classes.table[31].name = 4;
-    std::vector<PathShoreSample> starts;
-    std::vector<PathShoreSample> map_objects;
+    StartSamples starts;
+    PathShoreList map_objects{};
     Recorder recorder;
     recorder.game = game.get();
     PathGridHooks hooks = all_noop();
@@ -371,7 +387,7 @@ void check_mission_script_skips_refresh() {
     hooks.allocate_path_grid = on_allocate;
     hooks.fill_path_grid = on_fill;
     hooks.refresh_move_class = on_refresh;
-    sim_build_class_paths(*game, classes.span(), starts, map_objects, hooks);
+    sim_build_class_paths(*game, classes.span(), starts.list, map_objects, hooks);
 
     OA_CHECK(recorder.allocated.size() == 1);
     OA_CHECK(recorder.filled.size() == 1);
@@ -387,18 +403,19 @@ void check_mission_script_skips_refresh() {
 void check_map_object_samples() {
     auto game = std::make_unique<KingdomsGame>();
     Classes classes;
-    std::vector<PathShoreSample> starts;
-    std::vector<PathShoreSample> map_objects(2);
-    map_objects[0].live = 1;
-    map_objects[0].tile.column = 4;
-    map_objects[0].tile.row = 5;
+    StartSamples starts;
+    std::array<PathShoreSample, 2> map_storage{};
+    PathShoreList map_objects{map_storage, 2};
+    map_storage[0].live = 1;
+    map_storage[0].tile.column = 4;
+    map_storage[0].tile.row = 5;
     for (int slot = 0; slot < 24; ++slot) {
-        map_objects[0].shores[slot].column = 0xffff;
-        map_objects[0].shores[slot].row = 0xffff;
+        map_storage[0].shores[slot].column = 0xffff;
+        map_storage[0].shores[slot].row = 0xffff;
     }
-    map_objects[1].live = 0;
-    map_objects[1].tile.column = 0x2222;
-    map_objects[1].tile.row = 0x3333;
+    map_storage[1].live = 0;
+    map_storage[1].tile.column = 0x2222;
+    map_storage[1].tile.row = 0x3333;
 
     Recorder recorder;
     recorder.game = game.get();
@@ -407,7 +424,7 @@ void check_map_object_samples() {
     PathGridHooks hooks = all_noop();
     hooks.context = &recorder;
     hooks.shore_slot = on_shore;
-    sim_build_class_paths(*game, classes.span(), starts, map_objects, hooks);
+    sim_build_class_paths(*game, classes.span(), starts.list, map_objects, hooks);
 
     OA_CHECK(recorder.shore_slots.size() == 24);
     if (recorder.shore_slots.size() == 24) {
@@ -423,20 +440,26 @@ void check_map_object_samples() {
             }
         }
     }
-    for (int slot = 0; slot < 24; ++slot) {
-        if ((slot % 2) == 0) {
-            OA_CHECK(map_objects[0].shores[slot].column == static_cast<uint16_t>(slot));
-            OA_CHECK(map_objects[0].shores[slot].row == 0xa000);
-        } else {
-            OA_CHECK(map_objects[0].shores[slot].column == 0xffff);
-            OA_CHECK(map_objects[0].shores[slot].row == 0xffff);
+    OA_CHECK(map_objects.count == 2);
+    OA_CHECK(map_objects.storage.size() == 2);
+    if (map_objects.count >= 2 && map_objects.storage.size() >= 2) {
+        const PathShoreSample& first = map_objects.storage[0];
+        const PathShoreSample& second = map_objects.storage[1];
+        for (int slot = 0; slot < 24; ++slot) {
+            if ((slot % 2) == 0) {
+                OA_CHECK(first.shores[slot].column == static_cast<uint16_t>(slot));
+                OA_CHECK(first.shores[slot].row == 0xa000);
+            } else {
+                OA_CHECK(first.shores[slot].column == 0xffff);
+                OA_CHECK(first.shores[slot].row == 0xffff);
+            }
         }
+        OA_CHECK(first.tile.column == 7);
+        OA_CHECK(first.tile.row == 6);
+        OA_CHECK(second.live == 0);
+        OA_CHECK(second.tile.column == 0x2222);
+        OA_CHECK(second.tile.row == 0x3333);
     }
-    OA_CHECK(map_objects[0].tile.column == 7);
-    OA_CHECK(map_objects[0].tile.row == 6);
-    OA_CHECK(map_objects[1].live == 0);
-    OA_CHECK(map_objects[1].tile.column == 0x2222);
-    OA_CHECK(map_objects[1].tile.row == 0x3333);
     OA_CHECK(progress_byte(*game) == 100);
 }
 
@@ -464,65 +487,74 @@ void check_refresh_live_classes() {
 void call_unset_start() {
     auto game = std::make_unique<KingdomsGame>();
     Classes classes;
-    std::vector<PathShoreSample> starts;
-    std::vector<PathShoreSample> map_objects;
+    StartSamples starts;
+    PathShoreList map_objects{};
     PathGridHooks hooks = all_noop();
     hooks.start_position = nullptr;
-    sim_build_class_paths(*game, classes.span(), starts, map_objects, hooks);
+    sim_build_class_paths(*game, classes.span(), starts.list, map_objects, hooks);
 }
 
 void call_unset_clear() {
     auto game = std::make_unique<KingdomsGame>();
     Classes classes;
-    std::vector<PathShoreSample> starts;
-    std::vector<PathShoreSample> map_objects;
+    StartSamples starts;
+    PathShoreList map_objects{};
     PathGridHooks hooks = all_noop();
     hooks.clear_sample = nullptr;
-    sim_build_class_paths(*game, classes.span(), starts, map_objects, hooks);
+    sim_build_class_paths(*game, classes.span(), starts.list, map_objects, hooks);
 }
 
 void call_unset_shore() {
     auto game = std::make_unique<KingdomsGame>();
     Classes classes;
-    std::vector<PathShoreSample> starts;
-    std::vector<PathShoreSample> map_objects;
+    StartSamples starts;
+    PathShoreList map_objects{};
     PathGridHooks hooks = all_noop();
     hooks.start_position = found_start;
     hooks.shore_slot = nullptr;
-    sim_build_class_paths(*game, classes.span(), starts, map_objects, hooks);
+    sim_build_class_paths(*game, classes.span(), starts.list, map_objects, hooks);
 }
 
 void call_unset_allocate() {
     auto game = std::make_unique<KingdomsGame>();
     Classes classes;
     classes.table[0].name = 1;
-    std::vector<PathShoreSample> starts;
-    std::vector<PathShoreSample> map_objects;
+    StartSamples starts;
+    PathShoreList map_objects{};
     PathGridHooks hooks = all_noop();
     hooks.allocate_path_grid = nullptr;
-    sim_build_class_paths(*game, classes.span(), starts, map_objects, hooks);
+    sim_build_class_paths(*game, classes.span(), starts.list, map_objects, hooks);
 }
 
 void call_unset_fill() {
     auto game = std::make_unique<KingdomsGame>();
     Classes classes;
     classes.table[0].name = 1;
-    std::vector<PathShoreSample> starts;
-    std::vector<PathShoreSample> map_objects;
+    StartSamples starts;
+    PathShoreList map_objects{};
     PathGridHooks hooks = all_noop();
     hooks.fill_path_grid = nullptr;
-    sim_build_class_paths(*game, classes.span(), starts, map_objects, hooks);
+    sim_build_class_paths(*game, classes.span(), starts.list, map_objects, hooks);
 }
 
 void call_unset_refresh() {
     auto game = std::make_unique<KingdomsGame>();
     Classes classes;
     classes.table[0].name = 1;
-    std::vector<PathShoreSample> starts;
-    std::vector<PathShoreSample> map_objects;
+    StartSamples starts;
+    PathShoreList map_objects{};
     PathGridHooks hooks = all_noop();
     hooks.refresh_move_class = nullptr;
-    sim_build_class_paths(*game, classes.span(), starts, map_objects, hooks);
+    sim_build_class_paths(*game, classes.span(), starts.list, map_objects, hooks);
+}
+
+void call_full_start_list() {
+    auto game = std::make_unique<KingdomsGame>();
+    Classes classes;
+    StartSamples starts;
+    starts.list.count = 10;
+    PathShoreList map_objects{};
+    sim_build_class_paths(*game, classes.span(), starts.list, map_objects, all_noop());
 }
 
 void call_unset_refresh_live() {
@@ -533,7 +565,7 @@ void call_unset_refresh_live() {
     sim_refresh_movement_classes(classes.span(), hooks);
 }
 
-void expect_named_end(const char* name, void (*call)()) {
+void expect_program_end(const char* expected, void (*call)()) {
     int pipe_fds[2] = {-1, -1};
     OA_CHECK(pipe(pipe_fds) == 0);
     if (pipe_fds[0] < 0) {
@@ -567,10 +599,14 @@ void expect_named_end(const char* name, void (*call)()) {
     buffer[filled] = '\0';
     int status = 0;
     OA_CHECK(waitpid(child, &status, 0) == child);
-    char expected[80];
-    std::snprintf(expected, sizeof expected, "not implemented: %s\n", name);
     OA_CHECK(std::strcmp(buffer, expected) == 0);
     OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+}
+
+void expect_named_end(const char* name, void (*call)()) {
+    char expected[80];
+    std::snprintf(expected, sizeof expected, "not implemented: %s\n", name);
+    expect_program_end(expected, call);
 }
 
 void check_unset_hooks_end() {
@@ -581,6 +617,10 @@ void check_unset_hooks_end() {
     expect_named_end("fill_path_grid", call_unset_fill);
     expect_named_end("refresh_move_class", call_unset_refresh);
     expect_named_end("refresh_move_class", call_unset_refresh_live);
+}
+
+void check_full_start_list_ends() {
+    expect_program_end("list full: start_samples\n", call_full_start_list);
 }
 #endif
 
@@ -595,6 +635,7 @@ int main() {
     check_refresh_live_classes();
 #ifndef _WIN32
     check_unset_hooks_end();
+    check_full_start_list_ends();
 #endif
     return oa::test::check_exit_status();
 }

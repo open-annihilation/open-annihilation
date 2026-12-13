@@ -19,6 +19,31 @@
 
 namespace oa::formats::content_needs {
 
+/// One built-in base game or expansion, as this reader knows it.
+///
+/// The English name and which games an expansion extends are the content
+/// table's. An expansion's `extends` slots name those games by their own
+/// ids. A base game's slots are empty, and an unused slot is empty.
+struct CatalogEntry {
+    std::string_view id{};
+    std::string_view english_name{};
+    bool base_game{false};
+    std::string_view extends[2]{};
+};
+
+/// The reader's rows, in the content table's order.
+///
+/// @return every base game and expansion this reader knows
+[[nodiscard]] std::span<const CatalogEntry> catalog() noexcept;
+
+/// Reports whether `id` is a base game in `catalog`.
+///
+/// A demo is a base game. An expansion, a profile id and an unknown id are not.
+///
+/// @param id a bundle id
+/// @return true when that row is a base game
+[[nodiscard]] bool known_base_game(std::string_view id) noexcept;
+
 /// Which base games a package runs with when it does not say.
 enum class GamesWhenOmitted : uint8_t {
     totala,     ///< mods, map packs and graphics packs: totala

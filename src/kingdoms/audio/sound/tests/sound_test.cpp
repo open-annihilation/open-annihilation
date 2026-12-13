@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Prints the routines that have no body yet: audio_report_init_failure and
-// audio_play_positional.
+// Prints the routines that have no body yet. Playback's list is empty.
 
 #include "oa/kingdoms/audio/sound.hpp"
 
@@ -36,12 +35,9 @@ void print_not_implemented() {
             std::fputc('\n', stdout);
         }
     }
-    const std::span<const std::string_view> playback = sound::not_implemented_playback();
     OA_CHECK(sound::not_implemented_order_steps().empty());
-    OA_CHECK(total == 2);
-    OA_CHECK(playback.size() == 2);
-    OA_CHECK(playback[0] == "audio_report_init_failure");
-    OA_CHECK(playback[1] == "audio_play_positional");
+    OA_CHECK(sound::not_implemented_playback().empty());
+    OA_CHECK(total == 0);
 }
 
 #ifndef _WIN32

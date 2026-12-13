@@ -4,7 +4,7 @@
 # The extension boundary's own tests: a unit that sees Runtime with other
 # members than oa-game's fails to link, and, in a build configured with
 # -DOA_RECORD_EXTENSION_HOOKS=ON, two test extensions record the calls of
-# every hook of the extension table and show that oa-game calls them,
+# every hook of the two extension tables and show that oa-game calls them,
 # combined with network play's extension as extension.hpp says: the
 # recorder, which fills every hook but those one extension at most may fill
 # (network play fills them), and the follower, whose library links the
@@ -15,9 +15,11 @@
 # built while it exists. The same builds combine a third test extension,
 # the Kit fixture, which uses the OA UI kit through the table alone: a
 # Settings page, a kit screen, a prompt and the match overlay's kit calls
-# (version 15). Added by the top-level project after network play and
-# before it applies the members header, which this directory names for the
-# recorder.
+# (version 15). A fourth, the shell probe, is registered with GAME shell
+# and links the Kit fixture, so the list places it last. It records each
+# shell hook as "shell.<hook>" and takes nothing. Added by the top-level
+# project after network play and before it applies the members header,
+# which this directory names for the recorder.
 if(NOT TARGET oa-game)
   return()
 endif()
@@ -33,8 +35,10 @@ if(OA_RECORD_EXTENSION_HOOKS)
   add_library(oa::extension::recorder_follower ALIAS oa-extension-recorder-follower)
   target_link_libraries(oa-extension-recorder-follower PRIVATE oa-extension-recorder oa::app::headers
     oa-options)
-  oa_add_extension(oa-extension-recorder-follower INIT oa_extension_init_recorder_follower)
-  oa_add_extension(oa-extension-recorder INIT oa_extension_init_recorder)
+  oa_add_extension(oa-extension-recorder-follower INIT oa_extension_init_recorder_follower
+    SHELL_INIT oa_extension_init_recorder_follower_shell)
+  oa_add_extension(oa-extension-recorder INIT oa_extension_init_recorder
+    SHELL_INIT oa_extension_init_recorder_shell)
   # The Kit fixture (kit_fixture.cpp). oa/app/app.hpp, which names the main
   # menu, needs the headers of the libraries it uses.
   add_library(oa-extension-kit-fixture STATIC kit_fixture.cpp)
@@ -43,7 +47,15 @@ if(OA_RECORD_EXTENSION_HOOKS)
   target_link_libraries(oa-extension-kit-fixture PRIVATE oa-app-headers oa-app-command-line
     oa-ui-frontend-renderer oa-ui-frontend-state oa-sim-scenario oa-ui-screen-registry oa-ui-kit
     oa-options)
-  oa_add_extension(oa-extension-kit-fixture INIT oa_extension_init_kit_fixture)
+  oa_add_extension(oa-extension-kit-fixture INIT oa_extension_init_kit_fixture
+    SHELL_INIT oa_extension_init_kit_fixture_shell)
+  # Last in the list: it links the Kit fixture and the recorder, and it is
+  # registered after both. GAME shell fills only the shell table.
+  add_library(oa-extension-shell-probe STATIC shell_probe.cpp)
+  add_library(oa::extension::shell_probe ALIAS oa-extension-shell-probe)
+  target_link_libraries(oa-extension-shell-probe PRIVATE oa-extension-recorder
+    oa-extension-kit-fixture oa-app-headers)
+  oa_add_extension(oa-extension-shell-probe INIT oa_extension_init_shell_probe GAME shell)
   if(BUILD_TESTING)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)

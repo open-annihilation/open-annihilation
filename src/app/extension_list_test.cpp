@@ -150,7 +150,7 @@ bool all_zero(const ReplayHooks& replay, const RecordingInfo& info) {
            info.viewer_player == 0 && info.player_count == 0 && !info.content_differs;
 }
 
-void fill(Extension* table, Probe& probe) {
+void fill_shell(ShellExtension* table, Probe& probe) {
     table->context = &probe;
     table->take_option =
         [](void* context, const char* name, const OptionValues&, uint32_t& effects) {
@@ -186,14 +186,23 @@ void fill(Extension* table, Probe& probe) {
             return self.note;
         return self.usage;
     };
-    table->startup = [](void* context, Runtime&) { record(context, "startup"); };
+    table->startup = [](void* context, ShellSession*) { record(context, "startup"); };
+    table->ready = [](void* context, ShellSession*) { record(context, "ready"); };
+    table->shutdown = [](void* context, ShellSession*) { record(context, "shutdown"); };
+    table->release_runtime = [](void* context, ShellSession*) {
+        record(context, "release_runtime");
+    };
+    table->frame = [](void* context, ShellSession*, FrameStage) { record(context, "frame"); };
+}
+
+void fill(Extension* table, Probe& probe) {
+    table->context = &probe;
     table->register_screens = [](void* context, ScreenRegistry*) {
         record(context, "register_screens");
     };
     table->register_settings_pages = [](void* context, SettingsRegistry*) {
         record(context, "register_settings_pages");
     };
-    table->ready = [](void* context, Runtime&) { record(context, "ready"); };
     table->frontend_entry = [](void* context, FrontendEntry& entry) {
         record(context, "frontend_entry");
         entry.game_name = probe_of(context).game_name;
@@ -213,8 +222,6 @@ void fill(Extension* table, Probe& probe) {
         record(context, "start_scene");
         return probe_of(context).takes;
     };
-    table->shutdown = [](void* context, Runtime&) { record(context, "shutdown"); };
-    table->release_runtime = [](void* context, Runtime&) { record(context, "release_runtime"); };
     table->select_multiplayer = [](void* context, Runtime&) {
         record(context, "select_multiplayer");
         return probe_of(context).selection;
@@ -235,7 +242,6 @@ void fill(Extension* table, Probe& probe) {
         record(context, "state");
         return probe_of(context).state_bits;
     };
-    table->frame = [](void* context, Runtime&, FrameStage) { record(context, "frame"); };
     table->simulation_step = [](void* context, Runtime&) {
         record(context, "simulation_step");
         return probe_of(context).takes;
@@ -339,11 +345,22 @@ void init_base(Extension* table) {
     fill(table, base_probe);
 }
 
+void init_base_shell(ShellExtension* table) {
+    fill_shell(table, base_probe);
+}
+
 void init_derived(Extension* table) {
     fill(table, derived_probe);
 }
 
-const RegisteredExtension kBoth[] = {{"base", init_base}, {"derived", init_derived}};
+void init_derived_shell(ShellExtension* table) {
+    fill_shell(table, derived_probe);
+}
+
+const RegisteredExtension kBoth[] = {
+    {"base", init_base, ExtensionGame::totala, init_base_shell},
+    {"derived", init_derived, ExtensionGame::totala, init_derived_shell},
+};
 
 // Starts every test from probes that take nothing and fill every hook but
 // the single-owner ones.
@@ -362,7 +379,8 @@ bool called(const std::vector<std::string>& expected) {
 }
 
 // The hooks after the context, as words.
-std::vector<uintptr_t> hook_words(const Extension& table) {
+template <typename Table>
+std::vector<uintptr_t> hook_words(const Table& table) {
     std::vector<uintptr_t> words(sizeof table / sizeof(void*));
     std::memcpy(words.data(), &table, sizeof table);
     words.erase(words.begin());
@@ -382,12 +400,16 @@ std::string start_refusal() {
 void test_empty_list() {
     const ExtensionList none(std::span<const RegisteredExtension>{});
     for (const auto word : hook_words(none.combined()))
-        expect(word == 0, "with no extension every hook is null");
+        expect(word == 0, "with no extension every Total Annihilation hook is null");
+    for (const auto word : hook_words(none.shell()))
+        expect(word == 0, "with no extension every shell hook is null");
 }
 
 void test_null_hooks_stay_null() {
     reset_probes();
-    const RegisteredExtension one[] = {{"derived", init_derived}};
+    const RegisteredExtension one[] = {
+        {"derived", init_derived, ExtensionGame::totala, init_derived_shell}
+    };
     derived_probe.fills_draw_match_hud = false;
     const ExtensionList list(one);
     const auto& table = list.combined();
@@ -395,7 +417,7 @@ void test_null_hooks_stay_null() {
     expect(
         table.frontend_game == nullptr && table.frontend_states == nullptr, "so do the single ones"
     );
-    expect(table.startup != nullptr, "a hook one extension fills is combined");
+    expect(list.shell().startup != nullptr, "a hook one extension fills is combined");
     derived_probe.fills_open_recording = false;
     const ExtensionList without(one);
     expect(
@@ -408,15 +430,17 @@ void test_every_in_order() {
     reset_probes();
     const ExtensionList list(kBoth);
     const auto& table = list.combined();
+    const auto& shell = list.shell();
     void* context = table.context;
     auto& runtime = opaque<Runtime>();
-    table.check_options(context);
-    table.startup(context, runtime);
+    ShellSession* session = nullptr;
+    shell.check_options(context);
+    shell.startup(context, session);
     table.register_screens(context, nullptr);
     table.register_settings_pages(context, nullptr);
-    table.ready(context, runtime);
+    shell.ready(context, session);
     table.check_multiplayer_menu(context, runtime);
-    table.frame(context, runtime, FrameStage::pump);
+    shell.frame(context, session, FrameStage::pump);
     table.match_game(context, placeholder<oa::Game>());
     table.match_event(context, runtime, MatchEvent::finished);
     table.check_console(context, runtime, nullptr, nullptr);
@@ -450,9 +474,9 @@ void test_every_in_order() {
         expected.push_back(std::string("derived ") + hook);
     }
     expect(called(expected), "every extension is called, in list order");
-    table.shutdown(context, runtime);
+    shell.shutdown(context, session);
     expect(called({"derived shutdown", "base shutdown"}), "shutdown runs in reverse list order");
-    table.release_runtime(context, runtime);
+    shell.release_runtime(context, session);
     expect(
         called({"derived release_runtime", "base release_runtime"}),
         "release_runtime runs in reverse list order"
@@ -515,7 +539,7 @@ void test_take_option() {
     derived_probe.option = "--derived";
     derived_probe.option_effects = option_effect::skip_intro;
     const ExtensionList list(kBoth);
-    const auto& table = list.combined();
+    const auto& table = list.shell();
     const OptionValues values{};
     uint32_t effects = 0;
     expect(
@@ -592,7 +616,7 @@ void test_first_answers() {
 void test_texts() {
     reset_probes();
     const ExtensionList list(kBoth);
-    const auto& table = list.combined();
+    const auto& table = list.shell();
     void* context = table.context;
     expect(table.text(context, ExtensionText::usage_checks) == nullptr, "no usage text");
     expect(table.text(context, ExtensionText::usage_note) == nullptr, "no note");
@@ -643,13 +667,13 @@ void test_switches() {
     reset_probes();
     {
         const ExtensionList list(kBoth);
-        const auto& table = list.combined();
+        const auto& table = list.shell();
         expect(table.switch_handler(table.context) == nullptr, "no handler when neither has one");
     }
     base_probe.switch_letters = "ny";
     derived_probe.switch_letters = "y";
     const ExtensionList list(kBoth);
-    const auto& table = list.combined();
+    const auto& table = list.shell();
     const auto* handler = table.switch_handler(table.context);
     expect(handler != nullptr, "the handlers are chained");
     calls.clear();

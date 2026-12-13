@@ -6,7 +6,9 @@
 #include "oa/audio/spatial_gain.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 using namespace oa::audio;
@@ -32,6 +34,12 @@ void init_and_device() {
     Rig rig;
     Mixer& m = *rig.mixer;
     require(m.voice_limit == 8 && m.voice_serial == 1 && m.voice_count == 0, "voice defaults");
+    require(
+        m.voice_rules.repeating_limit == 1 &&
+            m.voice_rules.copy_limit == static_cast<int32_t>(sample_buffers) &&
+            !m.voice_rules.drop_unless_lower_priority,
+        "voice rules"
+    );
     require(m.min_distance == 1.0F && m.max_distance == 1.0e20F, "distance defaults");
     require(m.wave_out_count == 2 && m.aux_device == 1, "first cd-audio aux line chosen");
     require(m.saved_wave_out_volume == 0x1234, "low word of the first wave output volume");
@@ -73,7 +81,7 @@ void voices() {
     VoicePosition where{1, 2, 3};
     require(mixer_play_sample(m, a, volume_near, &where), "play");
     const BufferHandle first = m.samples[a - 1].buffers[0];
-    require(m.voices[0] == first && m.voice_order[0] == 2 && m.voice_count == 1, "voice 0");
+    require(m.voices[0].buffer == first && m.voices[0].stamp == 2 && m.voice_count == 1, "voice 0");
     require(rig.sink.at(first).volume == volume_near, "volume applied");
     require(rig.sink.at(first).spatial.mode == SpatialMode::disabled, "3D off by default");
 
@@ -102,10 +110,10 @@ void voices() {
     const SampleId b = make_sample(rig);
     require(mixer_play_sample(m, b, volume_near, nullptr), "evicting play");
     require(!rig.sink.at(first).playing && m.voice_count == 5, "oldest voice stopped");
-    require(m.voices[0] == m.samples[b - 1].buffers[0], "freed slot reused");
+    require(m.voices[0].buffer == m.samples[b - 1].buffers[0], "freed slot reused");
 
     mixer_release_sample(m, b);
-    require(m.voices[0] == no_buffer && m.voice_count == 4, "release forgets voices");
+    require(m.voices[0].buffer == no_buffer && m.voice_count == 4, "release forgets voices");
     require(mixer_sample(m, b) == nullptr, "sample freed");
 }
 
@@ -116,7 +124,7 @@ void looping_and_collect() {
     const SampleId b = make_sample(rig);
     require(mixer_play_looping(m, a, 0), "looping voice");
     require(
-        rig.sink.at(m.samples[a - 1].buffers[0]).looping && m.voice_looping[0] == 1,
+        rig.sink.at(m.samples[a - 1].buffers[0]).looping && m.voices[0].repeating == 1,
         "looping marked"
     );
     require(!mixer_play_looping(m, b, 0), "second looping voice refused");
@@ -128,10 +136,10 @@ void looping_and_collect() {
     require(mixer_play_sample(m, b, 0, nullptr), "plain voice");
     rig.sink.at(m.samples[b - 1].buffers[0]).playing = false;
     mixer_collect_finished(m);
-    require(m.voices[1] == no_buffer && m.voice_count == 1, "finished voice collected");
+    require(m.voices[1].buffer == no_buffer && m.voice_count == 1, "finished voice collected");
 
     mixer_stop_voices(m);
-    require(m.voice_count == 0 && m.voice_looping[0] == 1, "stop keeps looping marks");
+    require(m.voice_count == 0 && m.voices[0].repeating == 1, "stop keeps looping marks");
 }
 
 void transients_and_files() {
@@ -224,6 +232,397 @@ void volumes() {
     );
 }
 
+// What start_voice asks of a device, over the same recorder the mixer uses.
+struct Direct {
+    audio_test::FakeSink recorder{};
+    AudioSink table{recorder.sink()};
+
+    bool query_playing(BufferHandle buffer, bool& playing) noexcept {
+        playing = false;
+        return table.query_playing != nullptr &&
+               table.query_playing(table.context, buffer, &playing);
+    }
+
+    void read_position(BufferHandle buffer, uint32_t& position_bytes) noexcept {
+        if (table.play_position != nullptr)
+            table.play_position(table.context, buffer, &position_bytes);
+    }
+
+    void rewind(BufferHandle buffer) noexcept {
+        if (table.set_play_position != nullptr)
+            table.set_play_position(table.context, buffer, 0);
+    }
+
+    BufferHandle duplicate(BufferHandle source) noexcept {
+        if (table.duplicate_buffer == nullptr)
+            return no_buffer;
+        return table.duplicate_buffer(table.context, source);
+    }
+
+    void stop(BufferHandle buffer) noexcept {
+        if (table.stop != nullptr)
+            table.stop(table.context, buffer);
+    }
+
+    void release(BufferHandle buffer) noexcept {
+        if (table.release_buffer != nullptr)
+            table.release_buffer(table.context, buffer);
+    }
+
+    bool commit(BufferHandle buffer, bool looping, int32_t volume) noexcept {
+        if (table.set_play_position == nullptr ||
+            !table.set_play_position(table.context, buffer, 0))
+            return false;
+        if (table.set_volume == nullptr || !table.set_volume(table.context, buffer, volume))
+            return false;
+        return table.play != nullptr && table.play(table.context, buffer, looping);
+    }
+};
+
+// Same four fields as Voice, in another order, with padding between them.
+struct WideVoice {
+    uint8_t lead[8]{};
+    int32_t priority{};
+    uint8_t mid[8]{};
+    BufferHandle buffer{};
+    uint8_t gap[8]{};
+    int32_t stamp{};
+    uint8_t more[8]{};
+    int32_t repeating{};
+};
+
+// A longer copy array that does not begin where Sample's does.
+struct WideSample {
+    uint8_t lead[7]{};
+    BufferHandle copies[6]{};
+    uint8_t tail[3]{};
+};
+
+static_assert(sizeof(WideVoice) == 48 && sizeof(Voice) == 16);
+static_assert(sizeof(WideSample) != sizeof(Sample));
+static_assert(offsetof(Voice, buffer) == 0 && offsetof(WideVoice, buffer) == 20);
+static_assert(offsetof(Voice, stamp) == 4 && offsetof(WideVoice, stamp) == 32);
+static_assert(offsetof(Voice, repeating) == 8 && offsetof(WideVoice, repeating) == 44);
+static_assert(offsetof(Voice, priority) == 12 && offsetof(WideVoice, priority) == 8);
+static_assert(offsetof(Sample, buffers) == 4 && offsetof(WideSample, copies) == 8);
+
+struct Heard {
+    bool started[5]{};
+    int32_t stamp[3]{};
+    int32_t priority[3]{};
+    int32_t repeating[3]{};
+    int duplicates{};
+    bool source_playing{};
+    bool second_released{};
+    int32_t count{};
+    int playing{};
+    bool slot_is_source[3]{};
+};
+
+int count_duplicates(const audio_test::FakeSink& sink) {
+    int copies = 0;
+    for (const std::string& line : sink.log)
+        if (line == "duplicate")
+            ++copies;
+    return copies;
+}
+
+template <class VoiceRec>
+void read_voices(
+    Heard& heard, const VoiceRec* voices, BufferHandle source, audio_test::FakeSink& sink
+) {
+    heard.playing = 0;
+    for (int i = 0; i < 3; ++i) {
+        const BufferHandle buffer = voices[i].buffer;
+        heard.stamp[i] = voices[i].stamp;
+        heard.priority[i] = voices[i].priority;
+        heard.repeating[i] = voices[i].repeating;
+        heard.slot_is_source[i] = buffer == source;
+        if (buffer != no_buffer && sink.at(buffer).playing)
+            ++heard.playing;
+    }
+}
+
+bool same_heard(const Heard& a, const Heard& b) {
+    for (int i = 0; i < 5; ++i)
+        if (a.started[i] != b.started[i])
+            return false;
+    for (int i = 0; i < 3; ++i) {
+        if (a.stamp[i] != b.stamp[i] || a.priority[i] != b.priority[i] ||
+            a.repeating[i] != b.repeating[i] || a.slot_is_source[i] != b.slot_is_source[i])
+            return false;
+    }
+    return a.duplicates == b.duplicates && a.source_playing == b.source_playing &&
+           a.second_released == b.second_released && a.count == b.count && a.playing == b.playing;
+}
+
+void require_same_heard(const Heard& got, const Heard& want, const char* message) {
+    if (same_heard(got, want))
+        return;
+    std::fprintf(stderr, "starts");
+    for (int i = 0; i < 5; ++i)
+        std::fprintf(stderr, " %d", got.started[i] ? 1 : 0);
+    std::fprintf(stderr, " stamps");
+    for (int i = 0; i < 3; ++i)
+        std::fprintf(stderr, " %d", static_cast<int>(got.stamp[i]));
+    std::fprintf(
+        stderr,
+        " pri %d %d %d rep %d %d %d dups %d source %d released %d count %d playing %d\n",
+        static_cast<int>(got.priority[0]),
+        static_cast<int>(got.priority[1]),
+        static_cast<int>(got.priority[2]),
+        static_cast<int>(got.repeating[0]),
+        static_cast<int>(got.repeating[1]),
+        static_cast<int>(got.repeating[2]),
+        got.duplicates,
+        got.source_playing ? 1 : 0,
+        got.second_released ? 1 : 0,
+        static_cast<int>(got.count),
+        got.playing
+    );
+    require(false, message);
+}
+
+// Five starts of one sound into three voices: once at 5, once at 3, repeating
+// at 1, repeating at 9, once at 2. The second voice's buffer is remembered
+// after the second start and checked once the fourth start has returned.
+template <class VoiceRec, class SampleRec, std::size_t Slots>
+Heard play_on_records(
+    const VoiceRules& rules,
+    VoiceRec* voices,
+    std::size_t capacity,
+    SampleRec* sample,
+    BufferHandle (SampleRec::*copies)[Slots],
+    Direct& device,
+    BufferHandle source
+) {
+    int32_t count = 0;
+    int32_t serial = 1;
+    auto play = [&](bool looping, int32_t priority) {
+        return start_voice(
+            voices,
+            capacity,
+            3,
+            count,
+            serial,
+            &VoiceRec::buffer,
+            &VoiceRec::stamp,
+            &VoiceRec::repeating,
+            &VoiceRec::priority,
+            copies,
+            rules,
+            looping,
+            priority,
+            0,
+            [&]() noexcept { return sample; },
+            device
+        );
+    };
+    Heard heard{};
+    heard.started[0] = play(false, 5);
+    heard.started[1] = play(false, 3);
+    const BufferHandle second = voices[1].buffer;
+    heard.started[2] = play(true, 1);
+    heard.started[3] = play(true, 9);
+    heard.second_released = second != no_buffer && device.recorder.at(second).released;
+    heard.started[4] = play(false, 2);
+    heard.count = count;
+    heard.duplicates = count_duplicates(device.recorder);
+    heard.source_playing = device.recorder.at(source).playing;
+    read_voices(heard, voices, source, device.recorder);
+    return heard;
+}
+
+BufferHandle make_source(Direct& device) {
+    require(device.table.create_buffer != nullptr, "the device creates buffers");
+    const BufferHandle source = device.table.create_buffer(
+        device.table.context, BufferKind::sample, PcmFormat{11025, 8, 1}, 4
+    );
+    require(source != no_buffer, "source buffer");
+    return source;
+}
+
+Heard play_on_mixer(const VoiceRules& rules) {
+    Rig rig;
+    Mixer& mixer = *rig.mixer;
+    mixer.voice_rules = rules;
+    mixer_set_voice_limit(mixer, 3);
+    const SampleId id = make_sample(rig);
+    require(id != no_sample, "sequence sample");
+    const BufferHandle source = mixer.samples[id - 1].buffers[0];
+    auto play = [&](bool looping, int32_t priority) {
+        return mixer_play_voice(mixer, id, 0, nullptr, looping, priority);
+    };
+    Heard heard{};
+    heard.started[0] = play(false, 5);
+    heard.started[1] = play(false, 3);
+    const BufferHandle second = mixer.voices[1].buffer;
+    heard.started[2] = play(true, 1);
+    heard.started[3] = play(true, 9);
+    heard.second_released = second != no_buffer && rig.sink.at(second).released;
+    heard.started[4] = play(false, 2);
+    heard.count = mixer.voice_count;
+    heard.duplicates = count_duplicates(rig.sink);
+    heard.source_playing = rig.sink.at(source).playing;
+    read_voices(heard, mixer.voices, source, rig.sink);
+    return heard;
+}
+
+Heard play_voice_records(const VoiceRules& rules) {
+    Direct device;
+    const BufferHandle source = make_source(device);
+    Voice voices[voice_slots]{};
+    Sample sample{};
+    sample.buffers[0] = source;
+    return play_on_records(rules, voices, voice_slots, &sample, &Sample::buffers, device, source);
+}
+
+Heard play_wide_records(const VoiceRules& rules, WideSample& sample) {
+    Direct device;
+    const BufferHandle source = make_source(device);
+    sample = WideSample{};
+    sample.copies[0] = source;
+    WideVoice voices[voice_slots]{};
+    return play_on_records(
+        rules, voices, voice_slots, &sample, &WideSample::copies, device, source
+    );
+}
+
+void pin_oldest(const Heard& heard) {
+    require(
+        heard.started[0] && heard.started[1] && heard.started[2] && !heard.started[3] &&
+            heard.started[4],
+        "oldest: the fourth repeating start is refused"
+    );
+    require(heard.stamp[0] == 5 && heard.stamp[1] == 3 && heard.stamp[2] == 4, "oldest stamps");
+    require(
+        heard.priority[0] == 2 && heard.priority[1] == 3 && heard.priority[2] == 1,
+        "oldest priorities"
+    );
+    require(
+        heard.repeating[0] == 0 && heard.repeating[1] == 0 && heard.repeating[2] == 1,
+        "oldest repeating"
+    );
+    require(heard.duplicates == 2, "oldest makes two copies");
+    require(heard.source_playing, "oldest replays the source");
+    require(!heard.second_released, "oldest does not release the second copy");
+    require(heard.count == 3 && heard.playing == 3, "oldest three voices sound");
+    require(
+        heard.slot_is_source[0] && !heard.slot_is_source[1] && !heard.slot_is_source[2],
+        "oldest slot 0 is the source"
+    );
+}
+
+void pin_lower(const Heard& heard) {
+    require(
+        heard.started[0] && heard.started[1] && heard.started[2] && heard.started[3] &&
+            !heard.started[4],
+        "lower: the fifth start is dropped"
+    );
+    require(heard.stamp[0] == 2 && heard.stamp[1] == 5 && heard.stamp[2] == 4, "lower stamps");
+    require(
+        heard.priority[0] == 5 && heard.priority[1] == 9 && heard.priority[2] == 1,
+        "lower priorities"
+    );
+    require(
+        heard.repeating[0] == 0 && heard.repeating[1] == 1 && heard.repeating[2] == 1,
+        "lower repeating"
+    );
+    require(heard.duplicates == 4, "lower makes a new copy every start");
+    require(!heard.source_playing, "lower leaves the source idle");
+    require(heard.second_released, "lower releases the quieter copy");
+    require(heard.count == 3 && heard.playing == 3, "lower three voices sound");
+    require(
+        !heard.slot_is_source[0] && !heard.slot_is_source[1] && !heard.slot_is_source[2],
+        "lower plays copies, not the source"
+    );
+}
+
+// A copy limit of six on the wider sound fills indexes 0, then 5, 4, 3, 2, 1.
+// The seventh start restarts the copy that has played furthest.
+void wider_copy_table() {
+    Direct device;
+    const BufferHandle source = make_source(device);
+    WideSample sample{};
+    sample.copies[0] = source;
+    WideVoice voices[8]{};
+    const VoiceRules rules{1, 6, false};
+    int32_t count = 0;
+    int32_t serial = 1;
+    auto once = [&]() {
+        return start_voice(
+            voices,
+            8,
+            8,
+            count,
+            serial,
+            &WideVoice::buffer,
+            &WideVoice::stamp,
+            &WideVoice::repeating,
+            &WideVoice::priority,
+            &WideSample::copies,
+            rules,
+            false,
+            0,
+            0,
+            [&]() noexcept { return &sample; },
+            device
+        );
+    };
+    const int filled_at[6] = {-1, 5, 4, 3, 2, 1};
+    const char* filled_message[6] = {
+        "the first play reuses the source",
+        "the second copy fills index 5",
+        "the third copy fills index 4",
+        "the fourth copy fills index 3",
+        "the fifth copy fills index 2",
+        "the sixth copy fills index 1",
+    };
+    for (int step = 0; step < 6; ++step) {
+        BufferHandle before[6]{};
+        for (int k = 0; k < 6; ++k)
+            before[k] = sample.copies[k];
+        require(once(), filled_message[step]);
+        int filled = -1;
+        for (int k = 0; k < 6; ++k)
+            if (before[k] == no_buffer && sample.copies[k] != no_buffer)
+                filled = k;
+        require(filled == filled_at[step], filled_message[step]);
+    }
+    device.recorder.at(sample.copies[4]).position = 70;
+    device.recorder.at(sample.copies[1]).position = 10;
+    require(once(), "the seventh play restarts the furthest copy");
+    require(device.recorder.at(sample.copies[4]).position == 0, "furthest copy rewound");
+    require(count == 7, "seven voices");
+    require(sample.copies[5] != no_buffer, "the sixth slot holds a copy");
+    require(count_duplicates(device.recorder) == 5, "the seventh play makes no copy");
+}
+
+void voice_rules() {
+    const VoiceRules oldest{1, 4, false};
+    const VoiceRules lower{100, 0, true};
+    const Heard oldest_mixer = play_on_mixer(oldest);
+    pin_oldest(oldest_mixer);
+    require_same_heard(play_voice_records(oldest), oldest_mixer, "voice records match oldest");
+    WideSample wide{};
+    require_same_heard(play_wide_records(oldest, wide), oldest_mixer, "wider records match oldest");
+    require(wide.copies[1] == no_buffer, "index 1 stays empty under a limit of four");
+    require(wide.copies[2] != no_buffer && wide.copies[3] != no_buffer, "two copies stored");
+    require(
+        wide.copies[4] == no_buffer && wide.copies[5] == no_buffer, "a limit of four stores four"
+    );
+
+    const Heard lower_mixer = play_on_mixer(lower);
+    pin_lower(lower_mixer);
+    require_same_heard(play_voice_records(lower), lower_mixer, "voice records match lower");
+    WideSample wide_lower{};
+    require_same_heard(
+        play_wide_records(lower, wide_lower), lower_mixer, "wider records match lower"
+    );
+    require(wide_lower.copies[1] == no_buffer, "a fresh copy is not stored on the sound");
+    wider_copy_table();
+}
+
 } // namespace
 
 /// Checks that a voice is placed only while 3D sound is on (spatial_enabled
@@ -266,5 +665,6 @@ int main() {
     transients_and_files();
     stream();
     volumes();
+    voice_rules();
     return 0;
 }

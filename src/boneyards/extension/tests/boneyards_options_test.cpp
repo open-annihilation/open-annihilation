@@ -46,7 +46,7 @@ Parsed parse(const std::vector<const char*>& arguments, bool extended = true) {
     for (auto& argument : storage)
         argv.push_back(argument.data());
     oa::app::BoneyardsOptionContext context{};
-    oa::app::Extension table{};
+    oa::app::ShellExtension table{};
     if (extended)
         oa::app::fill_boneyards_option_hooks(table, context);
     auto app = oa::app::parse_options(static_cast<int>(argv.size()), argv.data(), table);
@@ -166,7 +166,7 @@ int follow_launch(
 /// that the online-module form is still recorded.
 void check_launch_file_left() {
     oa::app::BoneyardsOptionContext context{};
-    oa::app::Extension table{};
+    oa::app::ShellExtension table{};
     oa::app::fill_boneyards_option_hooks(table, context);
     LaunchFollow follow;
     follow.boneyards = &context.switches;

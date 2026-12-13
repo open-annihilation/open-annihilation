@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The module lists the routines that have no body yet. The live campaign
-// names none. The other unit names four, in a fixed order.
+// The module lists the routines that have no body yet. One unit names
+// none. The other names two, in a fixed order.
 
 #include "oa/kingdoms/data/campaign_runtime.hpp"
 
@@ -14,9 +14,7 @@
 namespace {
 
 constexpr std::string_view k_expected[] = {
-    "tdf_load_campaign_directory",
     "campaign_free_file_list",
-    "tdf_load_campaign_outcome",
     "campaign_has_iron_plague",
 };
 
@@ -31,10 +29,10 @@ void check_listed_names() {
         std::fwrite(name.data(), 1, name.size(), stdout);
         std::fputc('\n', stdout);
     }
-    OA_CHECK(not_implemented_count == 4);
-    OA_CHECK(listed.size() == 4);
+    OA_CHECK(not_implemented_count == 2);
+    OA_CHECK(listed.size() == 2);
     OA_CHECK(live.empty());
-    OA_CHECK(files.size() == 4);
+    OA_CHECK(files.size() == 2);
     OA_CHECK(listed.size() == live.size() + files.size());
     for (std::size_t i = 0; i < listed.size(); ++i) {
         OA_CHECK(listed[i] == k_expected[i]);

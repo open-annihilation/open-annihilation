@@ -146,8 +146,9 @@ uint8_t speed_byte(int32_t water, int32_t road, int32_t velocity) noexcept {
     const int32_t span = static_cast<int32_t>(
         static_cast<uint32_t>((static_cast<int64_t>(scale) * velocity) >> 16)
     );
-    if (span <= 0)
-        return 0xff;
+    // A span of 0 has no step and stores the smallest byte.
+    if (span == 0)
+        return 1;
     const double step = static_cast<double>(span) * (1.0 / 65536.0);
     const int16_t high = static_cast<int16_t>(static_cast<uint16_t>(
         static_cast<uint32_t>(truncate_low32(8.0 / step * 65536.0)) >> 16

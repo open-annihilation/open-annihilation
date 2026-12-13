@@ -1,0 +1,165 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Reads a remote path from a bit cursor, and marks allied seats.
+
+#include "oa/kingdoms/sim/core.hpp"
+
+namespace oa::kingdoms::sim::core::remote {
+namespace {
+
+uint32_t read_stream_bit(BitCursor& cursor) noexcept {
+    const uint32_t shift = static_cast<uint32_t>(cursor.bit_index) & bit_index_mask;
+    const uint32_t mask = 1u << shift;
+    const uint32_t word = cursor.words[cursor.word_index];
+    const uint32_t bit = (word & mask) != 0u ? 1u : 0u;
+    cursor.bit_index += 1;
+    if (cursor.bit_index == cursor_word_bits) {
+        cursor.bit_index = 0;
+        cursor.word_index += 1;
+    }
+    return bit;
+}
+
+uint32_t read_field(BitCursor& cursor, int32_t bit_count, const MotionBitHooks& hooks) noexcept {
+    if (hooks.read_bits == nullptr)
+        not_implemented("read_bits");
+    return hooks.read_bits(hooks.context, cursor, bit_count);
+}
+
+uint16_t place_delta(uint32_t sample, int16_t footprint) noexcept {
+    const uint16_t doubled =
+        static_cast<uint16_t>(static_cast<uint16_t>(sample) << delta_sample_shift);
+    const uint16_t sum = static_cast<uint16_t>(doubled + static_cast<uint16_t>(footprint));
+    return static_cast<uint16_t>(sum << delta_place_shift);
+}
+
+uint16_t replace_mode_bit(uint16_t mode, uint16_t bit_value, uint32_t stream_bit) noexcept {
+    const uint16_t cleared = static_cast<uint16_t>(mode & static_cast<uint16_t>(~bit_value));
+    if (stream_bit == 0u)
+        return cleared;
+    return static_cast<uint16_t>(cleared | bit_value);
+}
+
+uint16_t read_coordinate(
+    BitCursor& cursor, int32_t width, int16_t footprint, const MotionBitHooks& hooks
+) noexcept {
+    const uint32_t absolute = read_stream_bit(cursor);
+    if (absolute != 0u)
+        return static_cast<uint16_t>(read_field(cursor, absolute_coordinate_bits, hooks));
+    const uint32_t sample = read_field(cursor, width, hooks);
+    return place_delta(sample, footprint);
+}
+
+void need_setup(const KingdomsNetPlayerSetup* setup) noexcept {
+    if (setup == nullptr)
+        not_implemented("player_setup");
+}
+
+} // namespace
+
+void sim_unpack_motion_bits(
+    RemotePath& path,
+    const KingdomsUnit& unit,
+    MotionMarks& motion,
+    BitCursor& cursor,
+    const MapCoordBits& widths,
+    const MotionBitHooks& hooks
+) noexcept {
+    const uint32_t lead = read_stream_bit(cursor);
+    motion.mode = replace_mode_bit(motion.mode, motion_mode_lead, lead);
+
+    const uint32_t present = read_stream_bit(cursor);
+    if (present == 0u) {
+        path.extra_present = 0;
+        path.extra_value = 0;
+    } else {
+        path.extra_present = 1;
+        path.extra_value = static_cast<int32_t>(read_field(cursor, extra_value_bits, hooks));
+    }
+
+    int32_t count = static_cast<int32_t>(read_field(cursor, point_count_bits, hooks));
+    if (count > remote_point_limit)
+        count = remote_point_limit;
+
+    int32_t kept = 0;
+    int32_t slot = 0;
+    if (count > empty_point_count) {
+        for (int32_t n = 0; n < count; ++n) {
+            const uint16_t x = read_coordinate(cursor, widths.horizontal, unit.footprint_x, hooks);
+            const uint16_t z = read_coordinate(cursor, widths.vertical, unit.footprint_z, hooks);
+            path.points[slot].x = static_cast<int16_t>(x);
+            path.points[slot].z = static_cast<int16_t>(z);
+            const bool first = kept == 0;
+            const bool differs = !first && (path.points[slot].x != path.points[slot - 1].x ||
+                                            path.points[slot].z != path.points[slot - 1].z);
+            if (first || differs) {
+                kept += 1;
+                slot += 1;
+            }
+        }
+    }
+    path.count = kept;
+
+    const uint32_t marked = read_stream_bit(cursor);
+    motion.mode = replace_mode_bit(motion.mode, motion_mode_marked, marked);
+    if ((motion.mode & motion_mode_marked) != 0u) {
+        const uint32_t sample = read_field(cursor, mark_value_bits, hooks);
+        motion.mark = static_cast<uint16_t>(static_cast<uint16_t>(sample) << mark_byte_shift);
+    }
+    motion.step_hold = 0;
+}
+
+void sim_mark_allied_team_bytes(std::span<AlliedSeat> seats, const AlliedHooks& hooks) noexcept {
+    if (hooks.reset_alliances == nullptr)
+        not_implemented("reset_alliances");
+    hooks.reset_alliances(hooks.context, alliance_reset_argument);
+
+    for (int32_t seat = 0; seat < allied_seat_count; ++seat) {
+        AlliedSeat& row = seats[static_cast<std::size_t>(seat)];
+        KingdomsPlayer& player = *row.player;
+        if (player.occupied == seat_vacant)
+            continue;
+        const uint8_t status = player.status;
+        if (status != allied_status_one && status != allied_status_two &&
+            status != allied_status_three)
+            continue;
+        if (player.index == allied_absent_index)
+            continue;
+        if (status == allied_status_after)
+            continue;
+        need_setup(row.setup);
+        if (row.setup->role == OA_KINGDOMS_NET_ROLE_NO_LOBBY)
+            continue;
+
+        int32_t start = 0;
+        for (;;) {
+            if (hooks.next_allied_seat == nullptr)
+                not_implemented("next_allied_seat");
+            const int32_t found = hooks.next_allied_seat(hooks.context, seat, start);
+            if (found == allied_scan_end)
+                break;
+            if (found != seat) {
+                AlliedSeat& other = seats[static_cast<std::size_t>(found)];
+                const bool vacant = other.player->occupied == seat_vacant;
+                if (!vacant) {
+                    need_setup(other.setup);
+                    if (other.setup->role == OA_KINGDOMS_NET_ROLE_NO_LOBBY) {
+                        start = found + allied_scan_step;
+                        continue;
+                    }
+                }
+                const auto index = static_cast<std::size_t>(found);
+                player.team_seat[index] = team_mark_set;
+                row.follow->mark[index] = team_mark_set;
+            }
+            start = found + allied_scan_step;
+        }
+    }
+
+    if (hooks.finish_alliances == nullptr)
+        not_implemented("finish_alliances");
+    hooks.finish_alliances(hooks.context);
+}
+
+} // namespace oa::kingdoms::sim::core::remote

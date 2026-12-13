@@ -68,8 +68,9 @@
 // ScreenServices::bound_focus_action. These hooks do not call it.
 // Version 23: the kit's colour tokens read the active tone set. It is not
 // a hook, and these hooks do not select one.
-// Version 24 gives the shell and Total Annihilation each their own table
-// version. This extension fills the Total Annihilation table and no new hook.
+// Version 24 moves take_option, check_options, switch_handler, text,
+// startup, ready, shutdown, frame and release_runtime onto the shell
+// table. This extension fills both tables. No hook was added.
 constexpr uint32_t kExtensionApiVersionFollowed = 24;
 static_assert(
     oa::app::extension_api_version == kExtensionApiVersionFollowed,
@@ -219,7 +220,8 @@ void collect_events(Runtime& runtime, McpContext& mcp) {
 /// nowhere else. Closing that client does not leave the game.
 ///
 /// @param runtime the runtime being built
-void startup(void* /*context*/, Runtime& runtime) {
+void startup(void* /*context*/, ShellSession* session) {
+    Runtime& runtime = session_runtime(session);
     McpContext& mcp = mcp_context();
     const bool stdio = mcp.options.enabled;
     const bool http = mcp.options.http;
@@ -343,7 +345,8 @@ void note_awareness(Serve& serve, const MatchView& table) {
 ///
 /// @param[in,out] runtime the running game
 /// @param stage the stage of the frame
-void frame(void* /*context*/, Runtime& runtime, FrameStage stage) {
+void frame(void* /*context*/, ShellSession* session, FrameStage stage) {
+    Runtime& runtime = session_runtime(session);
     McpContext& mcp = mcp_context();
     if (!mcp.session && !mcp.http_session)
         return;
@@ -477,14 +480,23 @@ std::string_view connected_badge(bool match_on_screen, bool match_stepped) noexc
 
 } // namespace oa::app::mcp
 
-/// Fills the MCP server's extension table.
+/// Fills the MCP server's Total Annihilation table.
+///
+/// The option, startup and frame hooks are on the shell table
+/// (oa_extension_init_mcp_shell).
 ///
 /// @param[in,out] table the table, zeroed
 void oa_extension_init_mcp(oa::app::Extension* table) {
+    table->simulation_step = oa::app::mcp::simulation_step;
+    table->match_event = oa::app::mcp::match_event;
+}
+
+/// Fills the MCP server's shell table.
+///
+/// @param[in,out] table the table, zeroed
+void oa_extension_init_mcp_shell(oa::app::ShellExtension* table) {
     auto& context = oa::app::mcp::mcp_context();
     oa::app::mcp::fill_option_hooks(*table, context.options);
     table->startup = oa::app::mcp::startup;
     table->frame = oa::app::mcp::frame;
-    table->simulation_step = oa::app::mcp::simulation_step;
-    table->match_event = oa::app::mcp::match_event;
 }

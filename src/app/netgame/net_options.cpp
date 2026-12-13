@@ -1029,13 +1029,17 @@ void put_launch_in_place(NetgameContext& netgame, LaunchPlan plan) {
     }
 }
 
-void fill_option_hooks(Extension& table, NetgameContext& context) {
+void fill_option_hooks(ShellExtension& table, NetgameContext& context) {
     context.switches = oa::app::netgame::launch::launch_switch_handler(&context.launch);
     table.context = &context;
     table.take_option = take_option;
     table.check_options = check_options;
     table.switch_handler = switch_handler;
     table.text = text;
+}
+
+void fill_game_hooks(Extension& table, NetgameContext& context) {
+    table.context = &context;
     table.frontend_entry = frontend_entry;
     table.frontend_states = frontend_states;
     table.match_game = match_game;

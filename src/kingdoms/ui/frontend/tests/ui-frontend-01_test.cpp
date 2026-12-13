@@ -99,6 +99,7 @@ void expect_named_end(string_view name) {
 void check_profiles();
 void check_screens();
 void check_options();
+void check_startup();
 
 int main() {
     const auto messages = oa::kingdoms::ui::frontend::messages::not_implemented_routines();
@@ -112,6 +113,7 @@ int main() {
     check_profiles();
     check_screens();
     check_options();
+    check_startup();
 #ifndef _WIN32
     expect_named_end("ui_open_message_box");
     expect_named_end("ui_open_map_chooser");

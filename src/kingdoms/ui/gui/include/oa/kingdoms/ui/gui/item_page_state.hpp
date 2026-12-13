@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Disabled controls and notify ids. These routines have no body yet.
+// Named screen-widget routines. These routines have no body yet.
 #pragma once
 
 #include <span>

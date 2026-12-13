@@ -77,7 +77,7 @@ script-extensions:
 
 ### Implementation notes
 
-- `unit_script_get_value` in `src/sim/unit-script/src/unit_value.cpp` returns the calling unit's id (`Unit.id`).
+- `unit_script_get_value` in `src/sim/unit-script/include/oa/sim/unit_script.hpp` returns the calling unit's id (`Unit.id`).
 - Tests:
   - `unit-script-extensions` (`caller_values`; `extensions_mount_at_any_index`: indices 33, 45 and 60,000, and an index nothing is mounted at);
   - `data-mod-profile` (list form at 71; mapping form at 33 under `safe` fidelity).

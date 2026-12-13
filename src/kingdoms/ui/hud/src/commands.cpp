@@ -11,9 +11,9 @@ namespace {
 constexpr std::string_view k_pending[] = {
     "ui_hud_query_desktop_panel",   // Suspends the battle screen while a menu opens.
     "ui_hud_query_desktop",         // Restores the battle screen after a menu closes.
-    "ui_hud_find_progress_bar",     // The progress bar widget.
-    "ui_hud_find_progress",         // Stores a value on the progress widget.
-    "ui_hud_find_progress_widget",  // Stores a second value on the progress widget.
+    "ui_hud_find_progress_bar",     // Sets the progress bar's value.
+    "ui_hud_find_progress",         // Stores a dword on the progress bar.
+    "ui_hud_find_progress_widget",  // Sets the progress bar's range.
     "ui_hud_load_build_buttons",    // Loads the build-button pictures.
     "ui_hud_close_build_menu",      // Hides the build menu and keeps its origin.
     "ui_hud_refresh_build_menu",    // Empties the build menu.

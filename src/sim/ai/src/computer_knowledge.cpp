@@ -4,6 +4,7 @@
 #include "computer_internal.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/sim/ai_shared.hpp"
 #include "oa/data/match_rules/difficulty_names.hpp"
 #include "oa/data/profile_lines.hpp"
 #include "oa/sim/unit_movement/movement.hpp"
@@ -11,11 +12,12 @@
 #include "oa/sim/unit_health.hpp"
 
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
 namespace oa::sim::ai {
+namespace ai_shared = oa::sim::ai_shared;
+
 namespace {
 
 constexpr int8_t base_weight_structure = 40;
@@ -582,13 +584,15 @@ bool place_on_grid(
         };
         const auto cell_x = cell(center.x, sx, fx, grid.step_x, grid.phase_x, jitter_x);
         const auto cell_z = cell(center.z, cz, fz, grid.step_z, grid.phase_z, jitter_z);
-        if (!host.site_clear(host.context, type_id, cell_x, cell_z))
-            continue;
+        const auto clear = host.site_clear(host.context, type_id, cell_x, cell_z);
         int32_t metal = 0;
-        for (int32_t z = 0; z < fz; ++z)
-            for (int32_t x = 0; x < fx; ++x)
-                metal += host.cell_metal(host.context, cell_x + x, cell_z + z);
-        if (metal <= metal_ceiling) {
+        if (clear) {
+            for (int32_t z = 0; z < fz; ++z)
+                for (int32_t x = 0; x < fx; ++x)
+                    metal += host.cell_metal(host.context, cell_x + x, cell_z + z);
+        }
+        const auto accept = clear && metal <= metal_ceiling;
+        if (accept) {
             out[0] = cell_x;
             out[1] = cell_z;
             return true;
@@ -596,6 +600,25 @@ bool place_on_grid(
     }
     return false;
 }
+
+struct DownloadWalk {
+    const ComputerPlayers* state{};
+    const uint32_t* locks{};
+};
+
+struct DownloadAccess {
+    static bool downloadable(const DownloadWalk& walk, uint32_t index) noexcept {
+        return (walk.state->types[index].flags & OA_UNIT_DEF_FLAG_DOWNLOADABLE) != 0;
+    }
+
+    static bool locked(const DownloadWalk& walk, uint32_t index) noexcept {
+        return walk.locks[index] == 1;
+    }
+
+    static const char* text(const DownloadWalk& walk, uint32_t index) noexcept {
+        return walk.state->types[index].ai_directives;
+    }
+};
 
 /// Applies each downloadable type's own directives (FBI ai_weight) to every controller.
 ///
@@ -616,15 +639,12 @@ void apply_downloadable_directives(
     int32_t difficulty = -1
 ) noexcept {
     bool& plan = plan_slot != nullptr ? *plan_slot : state->plan_matches;
-    plan = true;
-    for (uint32_t t = 1; t < state->type_count; ++t) {
-        const auto& type = state->types[t];
-        if ((type.flags & OA_UNIT_DEF_FLAG_DOWNLOADABLE) == 0 || locks[t] == 1)
-            continue;
-        const auto length = std::strlen(type.ai_directives);
-        if (length != 0)
-            apply_script(state, host, type.ai_directives, length, plan, only_player, difficulty);
-    }
+    const DownloadWalk walk{state, locks};
+    ai_shared::apply_downloadable<DownloadWalk, DownloadAccess>(
+        walk, state->type_count, plan, [&](const char* text, std::size_t length, bool& plan_flag) {
+            apply_script(state, host, text, length, plan_flag, only_player, difficulty);
+        }
+    );
 }
 
 /// Applies the downloadable types' own directives for the types whose weight the player has not locked.
@@ -635,7 +655,15 @@ void apply_downloadable_directives(
 void apply_downloadable_weights(
     ComputerPlayers* state, const ComputerHost& host, uint8_t player
 ) noexcept {
-    apply_downloadable_directives(state, host, state->players[player].knowledge.weight_locked);
+    const DownloadWalk walk{state, state->players[player].knowledge.weight_locked};
+    ai_shared::apply_downloadable_weights<DownloadWalk, DownloadAccess>(
+        walk,
+        state->type_count,
+        state->plan_matches,
+        [&](const char* text, std::size_t length, bool& plan) {
+            apply_script(state, host, text, length, plan);
+        }
+    );
 }
 
 /// Applies the downloadable types' own directives for the types whose limit the player has not locked.
@@ -646,7 +674,15 @@ void apply_downloadable_weights(
 void apply_downloadable_limits(
     ComputerPlayers* state, const ComputerHost& host, uint8_t player
 ) noexcept {
-    apply_downloadable_directives(state, host, state->players[player].knowledge.limit_locked);
+    const DownloadWalk walk{state, state->players[player].knowledge.limit_locked};
+    ai_shared::apply_downloadable_limits<DownloadWalk, DownloadAccess>(
+        walk,
+        state->type_count,
+        state->plan_matches,
+        [&](const char* text, std::size_t length, bool& plan) {
+            apply_script(state, host, text, length, plan);
+        }
+    );
 }
 
 /// Re-applies the profile to a computer player whose chosen difficulty is not the game's.
@@ -730,17 +766,26 @@ void reapply_noted_difficulties(
 /// @param host difficulty and players
 void apply_profile(ComputerPlayers* state, const ComputerHost& host) noexcept {
     const bool starting_plan = state->plan_matches;
-    if (state->profile_text != nullptr)
-        apply_script(state, host, state->profile_text, state->profile_length, state->plan_matches);
     // Downloadable types carry their own directives (FBI ai_weight). Each
     // computer player re-applies them twice, once per lock table, to every
-    // controller, so weights compound per computer player.
-    for (uint8_t index = 0; index < OA_PLAYER_COUNT; ++index) {
-        if (!state->players[index].present)
-            continue;
-        apply_downloadable_weights(state, host, index);
-        apply_downloadable_limits(state, host, index);
-    }
+    // controller, so weights compound per computer player. A computer player
+    // with its own difficulty then has that pass again.
+    ai_shared::profile_order(
+        state->players,
+        static_cast<uint32_t>(OA_PLAYER_COUNT),
+        [&] {
+            if (state->profile_text != nullptr)
+                apply_script(
+                    state, host, state->profile_text, state->profile_length, state->plan_matches
+                );
+        },
+        [](const ComputerPlayer& player) noexcept { return player.present != 0; },
+        [&](ComputerPlayer&, uint32_t index) {
+            const auto player = static_cast<uint8_t>(index);
+            apply_downloadable_weights(state, host, player);
+            apply_downloadable_limits(state, host, player);
+        }
+    );
     reapply_noted_difficulties(state, host, starting_plan);
 }
 
@@ -1005,14 +1050,30 @@ void computer_apply_weight(
         return;
     auto& k = state->players[player].knowledge;
     const bool exact = name_is_unit(state, name);
-    for (uint32_t t = 1; t < state->type_count; ++t) {
-        if (!type_matches(state->types[t], name, exact) || k.weight_locked[t] != 0)
-            continue;
-        const auto scaled = truncate_to_int32(static_cast<double>(k.weight_percent[t]) * percent);
-        k.weight_percent[t] = static_cast<uint8_t>(clamp_percent(scaled));
-        if (exact)
-            k.weight_locked[t] = 1;
-    }
+
+    struct Access {
+        static uint32_t locked(const ComputerKnowledge& table, uint32_t index) noexcept {
+            return table.weight_locked[index];
+        }
+
+        static uint8_t percent(const ComputerKnowledge& table, uint32_t index) noexcept {
+            return table.weight_percent[index];
+        }
+
+        static void set_percent(ComputerKnowledge& table, uint32_t index, uint8_t value) noexcept {
+            table.weight_percent[index] = value;
+        }
+
+        static void lock(ComputerKnowledge& table, uint32_t index) noexcept {
+            table.weight_locked[index] = 1;
+        }
+    };
+
+    ai_shared::scale_weights<ComputerKnowledge, Access>(
+        k, state->type_count, exact, percent, [&](uint32_t index) {
+            return type_matches(state->types[index], name, exact);
+        }
+    );
 }
 
 void computer_apply_limit(
@@ -1022,13 +1083,26 @@ void computer_apply_limit(
         return;
     auto& k = state->players[player].knowledge;
     const bool exact = name_is_unit(state, name);
-    for (uint32_t t = 1; t < state->type_count; ++t) {
-        if (!type_matches(state->types[t], name, exact) || k.limit_locked[t] != 0)
-            continue;
-        k.limits[t] = limit;
-        if (exact)
-            k.limit_locked[t] = 1;
-    }
+
+    struct Access {
+        static uint32_t locked(const ComputerKnowledge& table, uint32_t index) noexcept {
+            return table.limit_locked[index];
+        }
+
+        static void set_limit(ComputerKnowledge& table, uint32_t index, int32_t value) noexcept {
+            table.limits[index] = value;
+        }
+
+        static void lock(ComputerKnowledge& table, uint32_t index) noexcept {
+            table.limit_locked[index] = 1;
+        }
+    };
+
+    ai_shared::store_limits<ComputerKnowledge, Access>(
+        k, state->type_count, exact, limit, [&](uint32_t index) {
+            return type_matches(state->types[index], name, exact);
+        }
+    );
 }
 
 ComputerKnowledge* computer_player_knowledge(ComputerPlayers* state, uint8_t player) noexcept {
@@ -1061,9 +1135,15 @@ int32_t computer_sighted_weight(
 }
 
 void computer_knowledge_clear(const ComputerPlayers* state, ComputerKnowledge& k) noexcept {
-    k.builder_count = 0;
-    for (uint32_t t = 0; t < state->type_count; ++t)
-        k.owned_counts[t] = 0;
+    struct Access {
+        static void clear_extras(ComputerKnowledge& counts) noexcept { counts.builder_count = 0; }
+
+        static void clear_type(ComputerKnowledge& counts, uint32_t index) noexcept {
+            counts.owned_counts[index] = 0;
+        }
+    };
+
+    ai_shared::clear_counts<ComputerKnowledge, Access>(k, state->type_count);
 }
 
 void computer_knowledge_count(
@@ -1072,32 +1152,40 @@ void computer_knowledge_count(
     const auto* type = computer_type(state, unit.type_index);
     if (type == nullptr)
         return;
-    ++k.owned_counts[unit.type_index];
-    if (type->has_build_list)
-        ++k.builder_count;
-    constexpr float fraction = 1.52587890625e-05F;
-    const auto weight = static_cast<double>(k.base_weights[unit.type_index]);
-    tally.sum_x =
-        static_cast<float>(tally.sum_x + static_cast<double>(unit.position.x) * fraction * weight);
-    tally.sum_y =
-        static_cast<float>(tally.sum_y + static_cast<double>(unit.position.y) * fraction * weight);
-    tally.sum_z =
-        static_cast<float>(tally.sum_z + static_cast<double>(unit.position.z) * fraction * weight);
-    tally.weights = static_cast<float>(tally.weights + weight);
+
+    struct UnitAccess {
+        static uint16_t type_index(const oa::Unit& item) noexcept { return item.type_index; }
+
+        static int32_t x(const oa::Unit& item) noexcept { return item.position.x; }
+
+        static int32_t y(const oa::Unit& item) noexcept { return item.position.y; }
+
+        static int32_t z(const oa::Unit& item) noexcept { return item.position.z; }
+    };
+
+    struct CountAccess {
+        static void add_owned(ComputerKnowledge& counts, uint16_t type_index) noexcept {
+            ++counts.owned_counts[type_index];
+        }
+
+        static void add_builders(ComputerKnowledge& counts) noexcept { ++counts.builder_count; }
+
+        static int8_t weight(const ComputerKnowledge& counts, uint16_t type_index) noexcept {
+            return counts.base_weights[type_index];
+        }
+    };
+
+    ai_shared::count_owned<oa::Unit, UnitAccess, ComputerKnowledge, CountAccess>(
+        unit, k, tally, type->has_build_list != 0, true
+    );
 }
 
 void computer_knowledge_settle(ComputerKnowledge& k, const KnowledgeTally& tally) noexcept {
-    auto x = tally.sum_x, y = tally.sum_y, z = tally.sum_z;
-    if (tally.weights != 0.0F) {
-        x /= tally.weights;
-        y /= tally.weights;
-        z /= tally.weights;
-    }
-    k.base_position = {
-        truncate_to_int32(static_cast<double>(x) * 65536.0),
-        truncate_to_int32(static_cast<double>(y) * 65536.0),
-        truncate_to_int32(static_cast<double>(z) * 65536.0)
-    };
+    int32_t x = 0;
+    int32_t y = 0;
+    int32_t z = 0;
+    ai_shared::settle_centre(x, y, z, tally);
+    k.base_position = {x, y, z};
 }
 
 int32_t computer_build_score(
@@ -1174,7 +1262,8 @@ uint16_t computer_pick_build(
         if (score <= 0)
             continue;
         total += static_cast<uint32_t>(score);
-        if (static_cast<int32_t>(host.random(host.context, total)) < score)
+        const auto draw = static_cast<int32_t>(host.random(host.context, total));
+        if (draw < score)
             pick = candidate;
     }
     if (pick == 0)
@@ -1210,8 +1299,13 @@ bool computer_place_build(
     );
     int16_t cell[2]{};
     bool placed = false;
-    if (type->extracts_metal != 0.0F &&
-        host.surface_metal < static_cast<int32_t>(host.random(host.context, 0xff)))
+    bool metal_path = false;
+    uint32_t metal_draw = 0;
+    if (type->extracts_metal != 0.0F) {
+        metal_draw = host.random(host.context, 0xff);
+        metal_path = host.surface_metal < static_cast<int32_t>(metal_draw);
+    }
+    if (metal_path)
         placed = place_on_metal(host, k, type_id, *type, center, k.placement_radius << 2, cell);
     else
         placed = place_on_grid(host, k, type_id, *type, center, k.placement_radius, cell);

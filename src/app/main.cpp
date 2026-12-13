@@ -1883,7 +1883,7 @@ void sample_mod_switch(void* context) {
 /// Throws std::runtime_error when the game folder cannot be played.
 ///
 /// @param options the parsed command line, with restarts set
-/// @param extension the extensions' combined hooks
+/// @param extension the extensions' combined Total Annihilation hooks
 /// @param display the window and its renderer, opened once
 /// @param game_files the import's folders, the preferences and the recovery,
 ///     where the platform brings game files in
@@ -1891,6 +1891,7 @@ void sample_mod_switch(void* context) {
 /// @param switch_memory --check-mod-switch's heap samples
 /// @param[in,out] carried what the run before left for this run: the Library
 ///     to open again; what this run leaves for the next
+/// @param shell the shell hooks, which outlive this run
 /// @return the run's exit status, or kSoftRestartStatus when SWITCH ended it
 int run_once(
     Options options,
@@ -1899,7 +1900,8 @@ int run_once(
     GameFilesStart& game_files,
     LookupLog* lookup_log,
     ModSwitchMemory& switch_memory,
-    RestartCarry& carried
+    RestartCarry& carried,
+    const ShellExtension& shell
 ) {
     // This start draws in the game's tone set. The game picker passes no
     // game and draws in the neutral set.
@@ -2320,7 +2322,8 @@ int run_once(
             display.renderer_host.renderer(),
             &display.renderer_host,
             display.full_screen,
-            !kTouchFirst
+            !kTouchFirst,
+            shell
         );
     }
     // The runtime holds hundreds of kilobytes of game state, so it lives
@@ -2340,7 +2343,8 @@ int run_once(
         std::move(carried.library),
         !kTouchFirst,
         sample_mod_switch,
-        &switch_sample
+        &switch_sample,
+        shell
     );
     const auto runtime = std::move(played.runtime);
 
@@ -2778,10 +2782,11 @@ int main(int argc, char** argv) {
         // that game again: the combined table is updated in place.
         ExtensionList extensions(registered_extensions());
         const Extension& extension = extensions.combined();
+        const ShellExtension& shell = extensions.shell();
         // A launch piped in on standard input is read when no launch file is
         // named (cat host.oalaunch | open-annihilation).
         allow_piped_launch();
-        Options parsed = parse_options(argc, argv, extension);
+        Options parsed = parse_options(argc, argv, shell);
         parsed.engine_build = OA_ENGINE_BUILD;
         // The restart after an update may name the player's own preferences
         // file; that start is the player's own, from the guard below on.
@@ -2949,7 +2954,8 @@ int main(int argc, char** argv) {
                     game_files,
                     lookup_log.get(),
                     switch_memory,
-                    carried
+                    carried,
+                    shell
                 );
             }
             // A change to the mod played is made now, with the runtime and

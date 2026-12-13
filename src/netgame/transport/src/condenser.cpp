@@ -204,7 +204,9 @@ void traffic_stats_reset(TrafficStats* stats, uint32_t game_tick) noexcept {
     stats->reset_tick = game_tick;
     stats->channel_bytes[received] = 0;
     stats->channel_bytes[sent] = 0;
-    for (size_t type = 1; type < traffic_record_types; ++type)
+    stats->channel_records[received] = 0;
+    stats->channel_records[sent] = 0;
+    for (size_t type = 1; type < traffic_record_slots; ++type)
         for (size_t channel = 0; channel < traffic_channels; ++channel) {
             stats->record_count[type][channel] = 0;
             stats->record_bytes[type][channel] = 0;
@@ -216,11 +218,13 @@ void traffic_stats_reset(TrafficStats* stats, uint32_t game_tick) noexcept {
 }
 
 void traffic_stats_count_record(
-    TrafficStats* stats, uint8_t type, uint32_t size, TrafficChannel channel
+    TrafficStats* stats, uint8_t type, uint32_t size, TrafficChannel channel, uint8_t last_type
 ) noexcept {
     const auto index = static_cast<size_t>(channel);
     stats->channel_bytes[index] += size;
-    if (type >= traffic_first_counted_type && type < traffic_record_types) {
+    ++stats->channel_records[index];
+    if (type >= traffic_first_counted_type && type <= last_type &&
+        static_cast<size_t>(type) < traffic_record_slots) {
         ++stats->record_count[type][index];
         stats->record_bytes[type][index] += size;
     }
@@ -238,22 +242,6 @@ void traffic_stats_count_datagram(
         ++stats->sent_datagrams;
         stats->sent_bytes += size;
     }
-}
-
-void traffic_stats_rates(
-    TrafficStats* stats, uint32_t now_time, uint32_t* send_rate, uint32_t* receive_rate
-) noexcept {
-    auto& r = stats->rates;
-    const auto elapsed = now_time - r.sample_time;
-    if (elapsed > rate_sample_interval) {
-        r.send_rate = rate_since(stats->sent_bytes, r.sampled_sent_bytes, elapsed);
-        r.receive_rate = rate_since(stats->received_bytes, r.sampled_received_bytes, elapsed);
-        r.sampled_sent_bytes = stats->sent_bytes;
-        r.sampled_received_bytes = stats->received_bytes;
-        r.sample_time = now_time;
-    }
-    *send_rate = r.send_rate;
-    *receive_rate = r.receive_rate;
 }
 
 void traffic_stats_debug_line(

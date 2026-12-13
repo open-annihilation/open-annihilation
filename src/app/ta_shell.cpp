@@ -90,6 +90,7 @@ struct Launch {
     Options options;
     oa::AssetStore* assets = nullptr;
     const Extension* extension = nullptr;
+    const ShellExtension* shell = nullptr;
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     RendererHost* renderer_host = nullptr;
@@ -126,13 +127,16 @@ struct Launch {
 /// @return true once the runtime exists
 bool create_runtime(void* context) {
     auto* launch = static_cast<Launch*>(context);
+    const ShellExtension no_shell{};
+    const ShellExtension& shell = launch->shell != nullptr ? *launch->shell : no_shell;
     launch->runtime = std::make_unique<Runtime>(
         std::move(launch->options),
         *launch->assets,
         *launch->extension,
         launch->window,
         launch->renderer,
-        launch->renderer_host
+        launch->renderer_host,
+        shell
     );
     launch->object = launch->runtime.get();
     if (launch->attach_window)
@@ -362,7 +366,8 @@ PlayedMatch play_match(
     const FullScreenSwitch& full_screen,
     bool attach_window,
     const PreferencesSnapshot& preferences,
-    std::size_t ticks
+    std::size_t ticks,
+    const ShellExtension& shell
 ) {
     restore_preferences(preferences);
     std::srand(1);
@@ -378,7 +383,8 @@ PlayedMatch play_match(
         nullptr,
         attach_window,
         nullptr,
-        nullptr
+        nullptr,
+        shell
     );
     if (played.runtime == nullptr)
         throw std::runtime_error("the game did not start");
@@ -426,12 +432,14 @@ PlayedRuntime play_runtime(
     std::shared_ptr<const Runtime::LibraryReturn> library,
     bool attach_window,
     void (*after_create)(void* context),
-    void* after_context
+    void* after_context,
+    const ShellExtension& shell
 ) {
     Launch launch;
     launch.options = std::move(options);
     launch.assets = &assets;
     launch.extension = &extension;
+    launch.shell = &shell;
     launch.window = window;
     launch.renderer = renderer;
     launch.renderer_host = renderer_host;
@@ -469,7 +477,8 @@ int run_game_restart_check(
     SDL_Renderer* renderer,
     RendererHost* renderer_host,
     const FullScreenSwitch& full_screen,
-    bool attach_window
+    bool attach_window,
+    const ShellExtension& shell
 ) {
     const char* child_flag = std::getenv("OA_GAME_RESTART_CHILD");
     const bool child = child_flag != nullptr && std::strcmp(child_flag, "1") == 0;
@@ -516,7 +525,8 @@ int run_game_restart_check(
             full_screen,
             attach_window,
             preferences,
-            ticks
+            ticks,
+            shell
         );
         std::printf("game-restart-digest %s\n", digest_text(played.digest).c_str());
         std::fflush(stdout);
@@ -533,7 +543,8 @@ int run_game_restart_check(
         full_screen,
         attach_window,
         preferences,
-        ticks
+        ticks,
+        shell
     );
     const PlayedMatch second = play_match(
         options,
@@ -545,7 +556,8 @@ int run_game_restart_check(
         full_screen,
         attach_window,
         preferences,
-        ticks
+        ticks,
+        shell
     );
 
     const std::string executable = oa::platform::program_executable();

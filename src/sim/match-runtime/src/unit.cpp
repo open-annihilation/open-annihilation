@@ -160,23 +160,7 @@ uint32_t UnitInstance::query_weapon_piece(uint8_t slot) {
 }
 
 std::array<uint32_t, 3> UnitInstance::query_weapon_world(uint8_t slot) {
-    constexpr std::array names{
-        ScriptFunction::query_primary,
-        ScriptFunction::query_secondary,
-        ScriptFunction::query_tertiary
-    };
-    if (slot >= names.size())
-        note("weapon query slot outside 0..2");
-    else if (!script_)
-        note("weapon query requires COB instance");
-    return piece_query::weapon_world(
-        script_ != nullptr && slot < names.size(),
-        slot,
-        static_cast<uint8_t>(names.size()),
-        no_piece,
-        [&](uint8_t asked, std::array<int32_t, 4>& args) { script_->query(names[asked], args); },
-        [&](uint32_t piece) { return piece_world(piece); }
-    );
+    return piece_world(query_weapon_piece(slot));
 }
 
 std::array<uint32_t, 3> UnitInstance::query_nano_world() {

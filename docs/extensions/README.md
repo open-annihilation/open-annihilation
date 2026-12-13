@@ -1,13 +1,16 @@
 # The extension API
 
 An extension is a library linked into the game, `open-annihilation`, that
-adds to it through one table of hooks: `oa::app::Extension`, in
-[extension.hpp][ext]. This chapter is for the author of one. It says what
-the table offers, how an extension joins the build, which version of the
-table it follows, the rules on threads, ownership and errors, and how
-extensions are tested. The header is the contract, and every hook's own
-`///` block there is its full description; this chapter is the way into
-it.
+adds to it through two tables of hooks. The shell table,
+`oa::app::ShellExtension`, in [shell/extension.hpp][shell], holds the nine
+hooks that run for every game and before a game exists. The Total
+Annihilation table, `oa::app::Extension`, in [extension.hpp][ext], holds
+the other forty. A hook is a member of one table. This chapter is for the
+author of an extension. It says what the tables offer, how an extension
+joins the build and chooses a table, which version it follows, the rules
+on threads, ownership and errors, and how extensions are tested. The
+headers are the contract, and every hook's own `///` block there is its
+full description; this chapter is the way into them.
 
 [ui-kit.md](ui-kit.md) is the chapter on the OA UI kit, through which an
 extension builds Settings pages, screens of its own, notices, prompts and
@@ -15,6 +18,7 @@ the parts of a match overlay, in the look and with the scaling, focus and
 touch reach of Open Annihilation's own screens.
 
 [ext]: ../../src/app/include/oa/app/extension.hpp
+[shell]: ../../src/app/shell/include/oa/app/shell/extension.hpp
 [reg]: ../../src/ui/screen-registry/include/oa/ui/screen_registry.hpp
 [regkit]: ../../src/ui/screen-registry/include/oa/ui/screen_registry/kit.hpp
 [calls]: ../../src/app/include/oa/app/hook_call.hpp
@@ -34,13 +38,40 @@ touch reach of Open Annihilation's own screens.
 
 ## What an extension is
 
-An extension is a static library with one init function,
-`void <init>(oa::app::Extension* table)`, which fills a zeroed table: a
-`context` pointer of the extension's own and the hooks, function pointers
-the engine calls at set points, such as a long option it does not know, a
-frame, a match event or a drawn match frame. Every hook the extension
-leaves null keeps the engine's own behaviour, so an extension fills only
-what it needs.
+An extension is a static library with an init function that fills a zeroed
+table: a `context` pointer of the extension's own and the hooks, function
+pointers the engine calls at set points. `GAME` on `oa_add_extension`
+chooses the table.
+
+- `GAME shell`: `void <init>(oa::app::ShellExtension* table)` fills the
+  shell table. Those hooks are `take_option`, `check_options`,
+  `switch_handler`, `text`, `startup`, `ready`, `shutdown`, `frame` and
+  `release_runtime`. The shell is active for the whole process, so they
+  run before a game exists and while one does. `activate` and `deactivate`
+  of the shell change nothing.
+- `GAME totala`, the default: `void <init>(oa::app::Extension* table)`
+  fills the Total Annihilation table, the other forty hooks. Those hooks
+  run only while Total Annihilation is the active game. The process
+  activates that game from the start, so they are available once a runtime
+  exists, and deactivates it when that game has shut down.
+- An extension that needs both (network play fills the option hooks and
+  the match hooks) passes `SHELL_INIT <shell_init>` on that same
+  `GAME totala` registration. `<shell_init>` is
+  `void <shell_init>(oa::app::ShellExtension*)`.
+
+The list calls a shell init once, when the list is built, and keeps that
+filled table for the process. It calls a Total Annihilation init while
+that game is active. When the game shuts down, the release function the
+registration names is called with the context of the Total Annihilation
+table, in reverse list order, and those hooks are not called again until
+the game is active. A null release keeps the filled table and restores it
+without calling the init again. The shell table's context is kept until
+the process exits. The shell does not call that release function for it.
+No production extension registers a release function. The list does not
+copy a hook from one table onto the other.
+
+Every hook the extension leaves null keeps the engine's own behaviour, so
+an extension fills only what it needs.
 
 The engine has three extensions of its own, registered in every build:
 network play (`oa-app-netgame`, [src/app/netgame](../../src/app/netgame)),
@@ -58,8 +89,12 @@ declared header, open to every extension.
 An extension reaches the game only through the table and the headers
 declared for it:
 
-- `oa/app/extension.hpp`: the table, the types its hooks take, and the
-  functions an extension calls, which are not hooks (version 14 onwards);
+- `oa/app/shell/extension.hpp`: the shell table and the types its hooks
+  take. It names no Total Annihilation type. A Kingdoms extension may
+  include it;
+- `oa/app/extension.hpp`: the Total Annihilation table, the types its
+  hooks take, and the functions an extension calls, which are not hooks
+  (version 14 onwards);
 - `oa/ui/screen_registry.hpp` and `oa/ui/screen_registry/kit.hpp`: the
   registrations of screens, overlays, dispatcher steps and queries, kit
   screens and Settings pages, and the services table;
@@ -91,13 +126,15 @@ add_subdirectory(open-annihilation)
 
 add_library(sample-extension STATIC sample_extension.cpp)
 target_link_libraries(sample-extension PRIVATE oa::app::headers)
-oa_add_extension(sample-extension INIT oa_extension_init_sample)
+oa_add_extension(sample-extension INIT oa_extension_init_sample GAME shell)
 ```
 
-`INIT` names a global C++ function that fills the table it is given:
+`INIT` names a global C++ function that fills the table `GAME` names. A
+shell extension fills `ShellExtension`. `startup` takes `ShellSession*`,
+an opaque handle this header does not define:
 
 ```cpp
-#include "oa/app/extension.hpp"
+#include "oa/app/shell/extension.hpp"
 
 namespace {
 
@@ -111,16 +148,24 @@ Sample& sample_state() {
     return state;
 }
 
-void startup(void* context, oa::app::Runtime&) {
+void startup(void* context, oa::app::ShellSession*) {
     static_cast<Sample*>(context)->started = true;
 }
 
 } // namespace
 
-void oa_extension_init_sample(oa::app::Extension* table) {
+void oa_extension_init_sample(oa::app::ShellExtension* table) {
     table->context = &sample_state();
     table->startup = startup;
 }
+```
+
+An extension that also fills the Total Annihilation table registers once,
+with both inits. `SHELL_INIT` is only valid with `GAME totala`:
+
+```cmake
+oa_add_extension(sample-extension INIT oa_extension_init_sample
+  SHELL_INIT oa_extension_init_sample_shell)
 ```
 
 `SWITCHES` names the letters of the game's command line that the
@@ -131,9 +176,11 @@ lists the registered extensions, each after every registered extension its
 library links and the rest in the order they were registered, compiles the
 list into the game and links the libraries. Network play comes first.
 
-`main()` calls every init once, before the command line is parsed, and
-`ExtensionList` combines the tables into the one the engine calls. The
-header's opening comment states the rules in full; in short:
+`main()` calls every shell init once, before the command line is parsed,
+and calls a Total Annihilation init while that game is active.
+`ExtensionList` combines each table into the one the engine calls. The
+headers' opening comments state the rules in full; in short, and for each
+table on its own:
 
 - most hooks are called for every extension, in list order;
 - `shutdown` and `release_runtime` are called in reverse list order;
@@ -153,14 +200,18 @@ With one extension the combined table behaves as that extension's own.
 
 ## The version
 
-`OA_EXTENSION_API_VERSION` numbers the table's contract, and
-`oa::app::extension_api_version` is its typed copy. The version is 22. It
+`OA_EXTENSION_API_VERSION` numbers the shared contract, and
+`oa::app::extension_api_version` is its typed copy. The version is 24. It
 rises by one with each change to the contract: a hook added, removed or
 renamed; a hook's parameters, its return value or the meaning of leaving it
 null; when or in which order the engine calls it; what it may keep or must
 free; its error behaviour; a type, enumerator or bit the table uses; or a
 function an extension calls to read a value the engine resolved. A change
-of wording alone keeps it.
+of wording alone keeps it. Each table also has its own version,
+`OA_SHELL_EXTENSION_API_VERSION` (`oa::app::shell_extension_api_version`)
+and `OA_TOTALA_EXTENSION_API_VERSION`
+(`oa::app::totala_extension_api_version`). Both are 1. An extension checks
+them with `static_assert` beside the shared version.
 
 Version 15 takes in the OA UI kit's public headers, `oa/ui/kit/*.hpp`, and
 the registrations and services the table names. The header's history
@@ -244,6 +295,16 @@ a hook.
 Version 23: the kit's colour tokens read the active tone set, Total
 Annihilation, Kingdoms or neutral. It is not a hook.
 
+Version 24 moves nine hooks off `Extension` onto `ShellExtension`:
+`take_option`, `check_options`, `switch_handler`, `text`, `startup`,
+`ready`, `shutdown`, `frame` and `release_runtime`. No hook was added, and
+no hook is a member of both tables. The lifecycle hooks take
+`ShellSession*` in place of `Runtime&`. `switch_handler` returns
+`const ShellSwitchHandler*`. `command_line::SwitchHandler` is that type.
+An extension chooses one table with `GAME`, or fills both with
+`SHELL_INIT`, as [Registering one](#registering-one) says. An extension
+built against version 23 stops at the `static_assert` below.
+
 An extension states the version it follows, so that a build against a
 table of another version stops until its author has read the change. The
 automation endpoint's fixture window
@@ -251,14 +312,21 @@ automation endpoint's fixture window
 so:
 
 ```cpp
-// The version of the engine's extension table these hooks follow. A build
-// against a table of another version stops here until the engine's change
-// has been read and the hooks follow it.
-constexpr uint32_t kExtensionApiVersionFollowed = 23;
+// Version 24 moves take_option, text and startup onto the shell table.
+// This extension fills both tables. No hook was added.
+constexpr uint32_t kExtensionApiVersionFollowed = 24;
 static_assert(
     oa::app::extension_api_version == kExtensionApiVersionFollowed,
     "the engine's extension table changed: follow its change, then raise "
     "kExtensionApiVersionFollowed"
+);
+static_assert(
+    oa::app::shell_extension_api_version == OA_SHELL_EXTENSION_API_VERSION,
+    "the shell extension table changed: follow its change"
+);
+static_assert(
+    oa::app::totala_extension_api_version == OA_TOTALA_EXTENSION_API_VERSION,
+    "the Total Annihilation extension table changed: follow its change"
 );
 ```
 
@@ -274,11 +342,16 @@ which from any thread: the modern text calls (`modern_text_chain`,
 `modern_text_layout`, `modern_text_pixels`) may be called from any thread,
 and take turns with the faces.
 
-**Ownership.** The extension owns `Extension::context`, which the engine
-passes back unchanged to every hook, and keeps it valid until the process
-exits. A pointer or a reference a hook receives is valid for that call
-only, unless the hook's documentation says otherwise: the runtime given to
-`startup` lives until `main()` returns, a `ScreenContext`'s host and
+**Ownership.** The extension owns the `context` of each table it fills. The
+engine passes that pointer back unchanged to the hooks of that table. A
+shell extension keeps its shell context until the process exits. An
+extension that fills both may hand each table its own context. The release
+function a registration names, when it is not null, frees the Total
+Annihilation context when that game shuts down. It must not free a pointer
+the shell hooks still use. The shell context is not released then. A
+pointer or a reference a hook receives is valid for that call only, unless
+the hook's documentation says otherwise: the `ShellSession*` given to
+`startup` lives until the run returns, a `ScreenContext`'s host and
 services may be kept while the runtime lives, and the hosts that
 `console_host` and `team_panel_host` fill keep their addresses as long as
 the runtime. What a registration names (a screen's state, a page's rows, a
@@ -368,21 +441,24 @@ Each entry's comment in the header says when it acts and what it reads.
 
 ## The hooks
 
-Each paragraph names a group of hooks; every hook's own block in
-[extension.hpp][ext] says when it is called, what it is given, what it
+The shell table holds the command line and the session's life. The Total
+Annihilation table holds the screens, the front end, the match, drawing
+and recordings. Each paragraph names a group of hooks; every hook's own
+block in its header says when it is called, what it is given, what it
 answers and how its errors are handled.
 
-**The command line.** [`take_option`][ext] takes a long option the engine
-does not know, with its values and the `option_effect` bits it implies;
-[`check_options`][ext] checks the options taken, as a whole;
-[`switch_handler`][ext] returns the handler of the game switches the
-extension takes; [`text`][ext] words the usage `--help` prints and the
-reason `-r` stops the start.
+**The command line, on the shell table.** [`take_option`][shell] takes a
+long option the engine does not know, with its values and the
+`option_effect` bits it implies; [`check_options`][shell] checks the
+options taken, as a whole; [`switch_handler`][shell] returns the handler
+of the game switches the extension takes; [`text`][shell] words the usage
+`--help` prints and the reason `-r` stops the start.
 
-**Start-up and registration.** [`startup`][ext] starts the extension's
-part of the runtime as it is built; [`register_screens`][ext] registers its
+**The session, on the shell table, and registration, on the Total
+Annihilation table.** [`startup`][shell] starts the extension's part of
+the session as it is built; [`register_screens`][ext] registers its
 screens, overlays, dispatcher steps and kit screens;
-[`register_settings_pages`][ext] its Settings pages; [`ready`][ext]
+[`register_settings_pages`][ext] its Settings pages; [`ready`][shell]
 finishes its start once every screen exists, before the preferences load;
 [`frontend_entry`][ext] gives the front end's launch values (the game name
 and the nickname); [`frontend_states`][ext] names front-end states the
@@ -390,12 +466,12 @@ extension runs in place of the engine's.
 
 **Runs and frames.** [`run_mode`][ext] offers the extension a run of its
 own at three points of the run; [`start_scene`][ext] starts an interactive
-run's first scene; [`frame`][ext] does its work at three stages of every
+run's first scene; [`frame`][shell] does its work at three stages of every
 frame (`FrameStage`); [`close_requested`][ext] answers the window's close
 button or the system's quit; [`app_mode_set`][ext] reports each
-application mode the front end sets; [`shutdown`][ext] stops its work once
-the main loop ends; [`release_runtime`][ext] frees what it keeps for a
-runtime as that runtime is destroyed.
+application mode the front end sets; [`shutdown`][shell] stops its work
+once the main loop ends; [`release_runtime`][shell] frees what it keeps
+for a session as that session is destroyed.
 
 **The main menu and the front end.** [`select_multiplayer`][ext] chooses
 what MULTI does, and may take the game over; [`frontend_game`][ext] returns
@@ -473,11 +549,13 @@ The engine tests its boundary with test extensions of its own, under
 [tests/extension](../../tests/extension), which only a build configured
 with `-DOA_RECORD_EXTENSION_HOOKS=ON` combines:
 
-- the recorder, which fills every hook with a recorder but the two that
+- the recorder, which fills every hook of both tables but the two that
   network play fills, and the follower, whose library links the recorder's.
   `extension-hooks-options` and, over the installed game,
   `extension-hooks-game` check that the game calls every hook of both in the
-  order the rules set;
+  order the rules set. The shell probe, registered with `GAME shell` and
+  listed last, records each shell hook as `shell.<hook>` and takes nothing.
+  Those checks require that record in every run that recorded the hook;
 - the automation endpoint's fixture window, which
   `native-automation-extension-windows` drives through the endpoint;
 - the Kit fixture ([kit_fixture.cpp](../../tests/extension/kit_fixture.cpp)),
@@ -487,7 +565,10 @@ with `-DOA_RECORD_EXTENSION_HOOKS=ON` combines:
   windows, and finds its chip in a headless match's frame.
 
 Every build also runs `app-extension-list`, which checks each rule of the
-combined table over two test extensions; `app-hook-call`, which throws from
+combined tables over two test extensions, and `extension-game-activation`,
+which builds the list with the shell as the only active game and checks
+that a Total Annihilation extension stays unfilled and holds no state;
+`app-hook-call`, which throws from
 a hook of each handling; `hook-calls`, which fails when engine code calls a
 hook pointer other than through `call_hook`; and
 `extension-layout-mismatch`, a unit that sees `Runtime` with members the

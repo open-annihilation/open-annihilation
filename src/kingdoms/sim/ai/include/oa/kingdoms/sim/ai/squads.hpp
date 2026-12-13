@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Squad records: construction, release, assignment, and the stored dwords.
+// Squad records for every seat: construction, release, assignment, and the
+// stored dwords. Human commands, unit state and orders use the same table.
 // None of these routines has a body yet, and none has a signature yet.
 #pragma once
 

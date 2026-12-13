@@ -6,12 +6,9 @@
 // different offsets, and the records have different sizes.
 #include "oa/sim/piece_query.hpp"
 
-#include "oa/base/game_math.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
-#include <bit>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
@@ -162,14 +159,10 @@ void fill_chain(auto& root, auto& child, auto& grandchild) {
     grandchild.offset_z = 0;
 }
 
-// One pair turn, matching turn_pair, so the expected point is not the walk.
-void turn_pair(int32_t& a, int32_t& b, int16_t angle) {
-    if (angle == 0 || (a == 0 && b == 0))
-        return;
-    const auto rotated = oa::base::game_math::rotate_pair(a, b, angle);
-    a = query::low32(std::llrint(rotated.first));
-    b = query::low32(std::llrint(rotated.second));
-}
+// A quarter turn and a half turn. The expected points below are the numbers
+// those words produce, not a second copy of the turn.
+constexpr int16_t kQuarter = 16384;
+constexpr int16_t kHalf = -32768;
 
 void same_point(query::Vec3 point, int32_t x, int32_t y, int32_t z) {
     OA_CHECK(point.x == x);
@@ -210,20 +203,16 @@ void walk_one_shape(const Piece& root, const Piece& child, const Piece& grandchi
     OA_CHECK(absent.y == 7U);
     OA_CHECK(absent.z == 8U);
 
-    // A piece's own turn is not applied. An ancestor's turn is.
+    // A piece's own turn is not applied. An ancestor's quarter turn of (0, 7)
+    // is (-7, 0), then the child's offset and the root's.
     Piece spun_child = child;
     Piece spun_grandchild = grandchild;
-    spun_child.turn_xy = 4000;
+    spun_child.turn_xy = kQuarter;
     spun_grandchild.turn_xy = 9000;
     const Piece spun[]{root, spun_child, spun_grandchild};
     FieldTable<Piece> spun_table{spun, 3};
     same_point(query::model_position(spun_table, 1, {}), 116, 22, -33);
-    int32_t spun_x = 0;
-    int32_t spun_y = 7;
-    turn_pair(spun_x, spun_y, spun_child.turn_xy);
-    const query::Vec3 at_spun = query::model_position(spun_table, 2, {});
-    same_point(at_spun, spun_x + 116, spun_y + 22, -33);
-    OA_CHECK(at_spun.x != 116 || at_spun.y != 29);
+    same_point(query::model_position(spun_table, 2, {}), 109, 22, -33);
 }
 
 void both_shapes_agree() {
@@ -247,7 +236,6 @@ void both_shapes_agree() {
 }
 
 void root_attitude_turns_only_the_root() {
-    constexpr int16_t attitude = 1000;
     NarrowPiece root{};
     root.parent = -1;
     NarrowPiece parent{};
@@ -257,24 +245,79 @@ void root_attitude_turns_only_the_root() {
     child.offset_y = 500;
     const NarrowPiece pieces[]{root, parent, child};
     FieldTable<NarrowPiece> table{pieces, 3};
-    const query::Vec3 once = query::model_position(table, 2, query::Turns{attitude, 0, 0});
-
-    int32_t x = 0;
-    int32_t y = 500;
-    turn_pair(x, y, attitude);
-    same_point(once, x, y, 0);
-
-    int32_t twice_x = x;
-    int32_t twice_y = y;
-    turn_pair(twice_x, twice_y, attitude);
-    OA_CHECK(once.x != twice_x || once.y != twice_y);
+    // One quarter turn of (0, 500) is (-500, 0). A second would be (0, -500).
+    const query::Vec3 once = query::model_position(table, 2, query::Turns{kQuarter, 0, 0});
+    same_point(once, -500, 0, 0);
 
     // The same attitude does not turn the root piece itself.
     root.offset_x = 8;
     const NarrowPiece roots[]{root};
     const query::Vec3 unturned =
-        query::model_position(FieldTable<NarrowPiece>{roots, 1}, 0, query::Turns{attitude, 0, 0});
+        query::model_position(FieldTable<NarrowPiece>{roots, 1}, 0, query::Turns{kQuarter, 0, 0});
     same_point(unturned, 8, 0, 0);
+}
+
+// Y/Z then X/Z on (3, 5, 7): quarter turn to (3, -7, 5), half turn to
+// (-3, -7, -5), then Z negated. Swapping those two turns yields (-3, 7, -5).
+void yz_and_xz_stay_in_order() {
+    NarrowPiece root{};
+    root.parent = -1;
+    root.turn_yz = kQuarter;
+    root.turn_xz = kHalf;
+    NarrowPiece child{};
+    child.parent = 0;
+    child.offset_x = 3;
+    child.offset_y = 5;
+    child.offset_z = 7;
+    const NarrowPiece pieces[]{root, child};
+    same_point(query::model_position(FieldTable<NarrowPiece>{pieces, 2}, 1, {}), -3, -7, 5);
+}
+
+// The Y/Z word is a quarter turn and the X/Z word is zero, so (0, 100, 0)
+// becomes (0, 0, -100). Turning the Y/Z pair by the X/Z word leaves it.
+void yz_pair_uses_the_yz_word() {
+    NarrowPiece root{};
+    root.parent = -1;
+    root.turn_yz = kQuarter;
+    NarrowPiece child{};
+    child.parent = 0;
+    child.offset_y = 100;
+    const NarrowPiece pieces[]{root, child};
+    same_point(query::model_position(FieldTable<NarrowPiece>{pieces, 2}, 1, {}), 0, 0, -100);
+}
+
+// The unit's X/Z word is a quarter turn added at the root. (100, 0, 0)
+// becomes (0, 0, -100). Leaving that word off leaves (100, 0, 0).
+void root_adds_the_unit_xz_word() {
+    NarrowPiece root{};
+    root.parent = -1;
+    NarrowPiece child{};
+    child.parent = 0;
+    child.offset_x = 100;
+    const NarrowPiece pieces[]{root, child};
+    same_point(
+        query::model_position(FieldTable<NarrowPiece>{pieces, 2}, 1, query::Turns{0, kQuarter, 0}),
+        0,
+        0,
+        -100
+    );
+}
+
+// The unit's Y/Z word is a quarter turn added at the root. (0, 100, 0)
+// becomes (0, 0, -100). Leaving that word off leaves (0, 100, 0).
+void root_adds_the_unit_yz_word() {
+    NarrowPiece root{};
+    root.parent = -1;
+    NarrowPiece child{};
+    child.parent = 0;
+    child.offset_y = 100;
+    const NarrowPiece pieces[]{root, child};
+    same_point(
+        query::model_position(FieldTable<NarrowPiece>{pieces, 2}, 1, query::Turns{0, 0, kQuarter}),
+        0,
+        0,
+        -100
+    );
 }
 
 void coordinates_keep_their_low_bits() {
@@ -345,6 +388,20 @@ void box_uses_the_vertex_record() {
     OA_CHECK(from_packed.y == from_wide.y);
     OA_CHECK(from_packed.z == from_wide.z);
 
+    // Every vertex is on the positive side of the origin. The box starts at
+    // the origin, so the low corner stays 0 and the centre is (5, 6, 7).
+    // Starting at the first vertex instead would centre on (7, 9, 11).
+    const WideVertex positive[]{
+        WideVertex{.z = 8, .x = 4, .y = 6},
+        WideVertex{.z = 14, .x = 10, .y = 12},
+    };
+    const query::WorldPoint from_positive = query::vertex_box_center(
+        positive, 2, &WideVertex::x, &WideVertex::y, &WideVertex::z, 10, 20, 30
+    );
+    OA_CHECK(from_positive.x == 15U);
+    OA_CHECK(from_positive.y == 26U);
+    OA_CHECK(from_positive.z == 37U);
+
     const query::WorldPoint empty =
         query::vertex_box_center(wide, 0, &WideVertex::x, &WideVertex::y, &WideVertex::z, 4, 5, 6);
     OA_CHECK(empty.x == 4U && empty.y == 5U && empty.z == 6U);
@@ -392,10 +449,14 @@ void queries_follow_the_caller() {
         ++named;
         args[0] = 9;
     };
-    OA_CHECK(query::placed_piece(false, 0, ask_named, place) == 0U);
-    OA_CHECK(named == 0 && placed == 0);
+    // The first argument is the caller's, including when the script is not asked.
+    OA_CHECK(query::placed_piece(false, 42, ask_named, place) == 42U);
+    OA_CHECK(named == 0 && placed == 42);
+    const auto ask_keep = [&](std::array<int32_t, 4>&) { ++named; };
+    OA_CHECK(query::placed_piece(true, 17, ask_keep, place) == 17U);
+    OA_CHECK(named == 1 && placed == 17);
     OA_CHECK(query::placed_piece(true, 0, ask_named, place) == 9U);
-    OA_CHECK(named == 1 && placed == 9);
+    OA_CHECK(named == 2 && placed == 9);
 }
 
 } // namespace
@@ -403,6 +464,10 @@ void queries_follow_the_caller() {
 int main() {
     both_shapes_agree();
     root_attitude_turns_only_the_root();
+    yz_and_xz_stay_in_order();
+    yz_pair_uses_the_yz_word();
+    root_adds_the_unit_xz_word();
+    root_adds_the_unit_yz_word();
     coordinates_keep_their_low_bits();
     direction_wraps_on_both_shapes();
     box_uses_the_vertex_record();

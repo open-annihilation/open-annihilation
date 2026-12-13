@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Kingdoms map routines: picture rows, plot features, path costs and footprints.
-add_library(oa-kingdoms-sim-map src/sim-map-01.cpp src/sim-map-13.cpp)
+add_library(oa-kingdoms-sim-map src/sim-map-01.cpp src/sim-map-13.cpp src/sim-map-03.cpp src/sim-map-11.cpp src/sim-map-04.cpp src/sim-map-09.cpp src/sim-map-10.cpp src/sim-map-02.cpp)
 add_library(oa::kingdoms::sim::map ALIAS oa-kingdoms-sim-map)
 target_include_directories(oa-kingdoms-sim-map PUBLIC include)
 target_link_libraries(oa-kingdoms-sim-map
@@ -10,8 +10,12 @@ target_link_libraries(oa-kingdoms-sim-map
     oa::kingdoms::core::unit
     oa::kingdoms::core::game
     oa::kingdoms::data::defs_movement
+    oa::kingdoms::sim::visibility
+    oa::kingdoms::core::combat
   PRIVATE
-    oa-options)
+    oa-options
+    oa::base::game_math
+    oa::kingdoms::sim::movement)
 target_compile_features(oa-kingdoms-sim-map PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -24,4 +28,34 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-sim-map-cells-test
     PRIVATE oa-kingdoms-sim-map oa-test-support oa-options)
   add_test(NAME kingdoms-sim-map-cells COMMAND oa-kingdoms-sim-map-cells-test)
+
+  add_executable(oa-kingdoms-sim-map-minimap-test tests/sim-map-03_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-map-minimap-test
+    PRIVATE oa-kingdoms-sim-map oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-map-minimap COMMAND oa-kingdoms-sim-map-minimap-test)
+
+  add_executable(oa-kingdoms-sim-map-paths-test tests/sim-map-11_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-map-paths-test
+    PRIVATE oa-kingdoms-sim-map oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-map-paths COMMAND oa-kingdoms-sim-map-paths-test)
+
+  add_executable(oa-kingdoms-sim-map-areas-test tests/sim-map-04_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-map-areas-test
+    PRIVATE oa-kingdoms-sim-map oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-map-areas COMMAND oa-kingdoms-sim-map-areas-test)
+
+  add_executable(oa-kingdoms-sim-map-footprint-test tests/sim-map-09_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-map-footprint-test
+    PRIVATE oa-kingdoms-sim-map oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-map-footprint COMMAND oa-kingdoms-sim-map-footprint-test)
+
+  add_executable(oa-kingdoms-sim-map-terrain-test tests/sim-map-10_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-map-terrain-test
+    PRIVATE oa-kingdoms-sim-map oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-map-terrain COMMAND oa-kingdoms-sim-map-terrain-test)
+
+  add_executable(oa-kingdoms-sim-map-search-test tests/sim-map-02_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-map-search-test
+    PRIVATE oa-kingdoms-sim-map oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-map-search COMMAND oa-kingdoms-sim-map-search-test)
 endif()

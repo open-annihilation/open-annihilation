@@ -1161,20 +1161,11 @@ void condenser_receive_unwraps_and_retries() {
     );
 }
 
-void traffic_rates_sample_every_thirty_ticks() {
+void traffic_stats_reset_keeps_the_rate_sample() {
     TrafficStats stats{};
-    uint32_t send = 0, receive = 0;
-    stats.sent_bytes = 3000;
+    stats.sent_bytes = 3900;
     stats.received_bytes = 600;
-    traffic_stats_rates(&stats, 30, &send, &receive);
-    CHECK(send == 0 && receive == 0); // 30 ticks is not more than 30
-    traffic_stats_rates(&stats, 60, &send, &receive);
-    CHECK(send == 1500 && receive == 300 && stats.rates.sample_time == 60);
-    stats.sent_bytes += 900;
-    traffic_stats_rates(&stats, 80, &send, &receive);
-    CHECK(send == 1500); // held until the next sample
-    traffic_stats_rates(&stats, 150, &send, &receive);
-    CHECK(send == 300 && receive == 0);
+    stats.rates.sampled_sent_bytes = 3900;
     traffic_stats_reset(&stats, 77);
     CHECK(
         stats.sent_bytes == 0 && stats.received_bytes == 0 &&
@@ -1397,7 +1388,7 @@ int main() {
         {"condenser_send_selects_as_encode_frame", condenser_send_selects_as_encode_frame},
         {"condenser_loss_roll_drops_but_counts", condenser_loss_roll_drops_but_counts},
         {"condenser_receive_unwraps_and_retries", condenser_receive_unwraps_and_retries},
-        {"traffic_rates_sample_every_thirty_ticks", traffic_rates_sample_every_thirty_ticks},
+        {"traffic_stats_reset_keeps_the_rate_sample", traffic_stats_reset_keeps_the_rate_sample},
         {"traffic_counts_records_and_datagrams", traffic_counts_records_and_datagrams},
         {"traffic_debug_line_formats_rates", traffic_debug_line_formats_rates},
         {"player_slots_follow_status_not_in_use", player_slots_follow_status_not_in_use},

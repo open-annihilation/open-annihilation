@@ -8,11 +8,18 @@
 
 #include "oa/test/check.hpp"
 
+#include <csignal>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <string_view>
 #include <utility>
 #include <vector>
+
+#include <sys/wait.h>
+#include <unistd.h>
 
 namespace {
 
@@ -20,7 +27,6 @@ using oa::kingdoms::KingdomsGame;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
 using oa::kingdoms::data::defs_movement::MovementClass;
-using oa::kingdoms::sim::map::CellHeightHooks;
 using oa::kingdoms::sim::map::MapPlot;
 using oa::kingdoms::sim::map::PathScoreHooks;
 using oa::kingdoms::sim::map::PlotAtHooks;
@@ -28,15 +34,14 @@ using oa::kingdoms::sim::map::feature_continuation;
 using oa::kingdoms::sim::map::feature_index;
 using oa::kingdoms::sim::map::feature_index_limit;
 using oa::kingdoms::sim::map::feature_none;
-using oa::kingdoms::sim::map::footprint_on_road;
 using oa::kingdoms::sim::map::map_cell_not_implemented;
+using oa::kingdoms::sim::map::map_footprint_cells_marked;
+using oa::kingdoms::sim::map::map_snap_immobile_to_cell;
+using oa::kingdoms::sim::map::map_store_packed_3bit;
+using oa::kingdoms::sim::map::map_visit_clamped_rect;
 using oa::kingdoms::sim::map::occupy_ground;
+using oa::kingdoms::sim::map::occupy_mask;
 using oa::kingdoms::sim::map::plot_mark_road;
-using oa::kingdoms::sim::map::snap_structure_position;
-using oa::kingdoms::sim::map::store_path_cost;
-using oa::kingdoms::sim::map::visit_path_rectangle;
-
-constexpr int32_t half_cell = OA_KINGDOMS_CELL / 2;
 
 [[nodiscard]] uint32_t pack_cell(int16_t x, int16_t z) {
     return static_cast<uint32_t>(static_cast<uint16_t>(x)) |
@@ -56,8 +61,14 @@ struct ScoreLog {
     std::vector<std::pair<int32_t, int32_t>> cells;
 };
 
-void record_score(void* context, MovementClass*, int32_t x, int32_t z) {
-    static_cast<ScoreLog*>(context)->cells.emplace_back(x, z);
+uint32_t record_score(void* context, MovementClass*, int32_t x, int32_t z) {
+    auto* log = static_cast<ScoreLog*>(context);
+    if (log->cells.size() >= 64) {
+        std::fprintf(stderr, "score calls passed 64\n");
+        std::abort();
+    }
+    log->cells.emplace_back(x, z);
+    return 1;
 }
 
 void expect_scores(
@@ -136,36 +147,36 @@ void check_path_costs() {
     set_columns(move_class, 4);
     std::vector<uint32_t> cells(8, 0);
 
-    store_path_cost(move_class, cells.data(), 0, 0, 5);
+    map_store_packed_3bit(move_class, cells.data(), 0, 0, 5);
     OA_CHECK(cells[0] == 5u);
 
     cells[0] = 0x8u;
-    store_path_cost(move_class, cells.data(), 0, 0, 5);
+    map_store_packed_3bit(move_class, cells.data(), 0, 0, 5);
     OA_CHECK(cells[0] == 0x0du);
 
     cells.assign(8, 0);
-    store_path_cost(move_class, cells.data(), 0, 7, 3);
+    map_store_packed_3bit(move_class, cells.data(), 0, 7, 3);
     OA_CHECK(cells[0] == 0x30000000u);
     OA_CHECK(cells[1] == 0u);
 
     cells.assign(8, 0);
-    store_path_cost(move_class, cells.data(), 1, 8, 1);
+    map_store_packed_3bit(move_class, cells.data(), 1, 8, 1);
     OA_CHECK(cells[5] == 1u);
     OA_CHECK(cells[4] == 0u);
 
     cells.assign(8, 0);
-    store_path_cost(move_class, cells.data(), 0, 0, 0x1fu);
+    map_store_packed_3bit(move_class, cells.data(), 0, 0, 0x1fu);
     OA_CHECK(cells[0] == 0x1fu);
 
     cells.assign(8, 0xffffffffu);
-    store_path_cost(move_class, cells.data(), 2, 3, 0);
+    map_store_packed_3bit(move_class, cells.data(), 2, 3, 0);
     OA_CHECK(cells[2] == 0xffff8fffu);
     OA_CHECK(cells[1] == 0xffffffffu);
     OA_CHECK(cells[3] == 0xffffffffu);
 
     std::vector<uint32_t> padded(8, 0);
     uint32_t* const grid = padded.data() + 4;
-    store_path_cost(move_class, grid, 0, -1, 1);
+    map_store_packed_3bit(move_class, grid, 0, -1, 1);
     OA_CHECK(padded[0] == 0x10000000u);
     OA_CHECK(padded[4] == 0u);
 }
@@ -178,17 +189,17 @@ void check_rectangles() {
     hooks.context = &log;
     hooks.score_cell = record_score;
 
-    visit_path_rectangle(move_class, pack_cell(2, 3), pack_cell(0, 0), hooks);
+    map_visit_clamped_rect(move_class, pack_cell(2, 3), pack_cell(0, 0), hooks);
     expect_scores(log.cells, twice({{2, 3}}));
 
     log.cells.clear();
-    visit_path_rectangle(move_class, pack_cell(1, 1), pack_cell(1, 1), hooks);
+    map_visit_clamped_rect(move_class, pack_cell(1, 1), pack_cell(1, 1), hooks);
     expect_scores(log.cells, twice({{1, 1}, {2, 1}, {1, 2}, {2, 2}}));
 
     log.cells.clear();
     move_class.footprint_x = 1;
     move_class.footprint_z = 2;
-    visit_path_rectangle(move_class, pack_cell(3, 2), pack_cell(0, 1), hooks);
+    map_visit_clamped_rect(move_class, pack_cell(3, 2), pack_cell(0, 1), hooks);
     expect_scores(
         log.cells, twice({{2, 0}, {3, 0}, {2, 1}, {3, 1}, {2, 2}, {3, 2}, {2, 3}, {3, 3}})
     );
@@ -197,146 +208,70 @@ void check_rectangles() {
     move_class.footprint_x = 5;
     move_class.footprint_z = 5;
     set_grid(move_class, 4, 4);
-    visit_path_rectangle(move_class, pack_cell(0, 0), pack_cell(1, 1), hooks);
+    map_visit_clamped_rect(move_class, pack_cell(0, 0), pack_cell(1, 1), hooks);
     expect_scores(log.cells, twice({{0, 0}, {1, 0}, {0, 1}, {1, 1}}));
 
     log.cells.clear();
     move_class.footprint_x = 0;
     move_class.footprint_z = 0;
-    visit_path_rectangle(move_class, pack_cell(8, 8), pack_cell(0, 0), hooks);
+    map_visit_clamped_rect(move_class, pack_cell(8, 8), pack_cell(0, 0), hooks);
     OA_CHECK(log.cells.empty());
 
-    visit_path_rectangle(move_class, pack_cell(0, 0), pack_cell(0, -1), hooks);
+    map_visit_clamped_rect(move_class, pack_cell(0, 0), pack_cell(0, -1), hooks);
     OA_CHECK(log.cells.empty());
 
-    visit_path_rectangle(move_class, pack_cell(-2, 0), pack_cell(-1, 0), hooks);
+    map_visit_clamped_rect(move_class, pack_cell(-2, 0), pack_cell(-1, 0), hooks);
     expect_scores(log.cells, twice({{0, 0}, {1, 0}, {2, 0}, {3, 0}}));
 
     log.cells.clear();
+    move_class.footprint_x = 0;
+    move_class.footprint_z = 0;
+    set_grid(move_class, 5, 2);
+    map_visit_clamped_rect(move_class, pack_cell(0, 0), pack_cell(9, 9), hooks);
+    expect_scores(
+        log.cells,
+        twice({{0, 0}, {1, 0}, {2, 0}, {3, 0}, {4, 0}, {0, 1}, {1, 1}, {2, 1}, {3, 1}, {4, 1}})
+    );
+
+    log.cells.clear();
+    set_grid(move_class, 2, 5);
+    map_visit_clamped_rect(move_class, pack_cell(0, 0), pack_cell(9, 9), hooks);
+    expect_scores(
+        log.cells,
+        twice({{0, 0}, {1, 0}, {0, 1}, {1, 1}, {0, 2}, {1, 2}, {0, 3}, {1, 3}, {0, 4}, {1, 4}})
+    );
+
+    log.cells.clear();
+    set_grid(move_class, 0x80000000u, 4);
+    map_visit_clamped_rect(move_class, pack_cell(1, 1), pack_cell(-9, 0), hooks);
+    OA_CHECK(log.cells.empty());
+
+    set_grid(move_class, 0xffffffffu, 4);
+    map_visit_clamped_rect(move_class, pack_cell(2, 0), pack_cell(-8, 0), hooks);
+    OA_CHECK(log.cells.empty());
+
     hooks.score_cell = nullptr;
-    visit_path_rectangle(move_class, pack_cell(0, 0), pack_cell(1, 1), hooks);
+    set_grid(move_class, 4, 4);
+    map_visit_clamped_rect(move_class, pack_cell(8, 8), pack_cell(0, 0), hooks);
+    map_visit_clamped_rect(move_class, pack_cell(0, 0), pack_cell(0, -1), hooks);
     OA_CHECK(log.cells.empty());
 }
 
-struct HeightProbe {
-    uint32_t packed = 0;
-    int calls = 0;
-    uint8_t height = 0;
+struct PlotGrid {
+    int32_t tiles_x = 0;
+    int32_t tiles_y = 0;
+    std::vector<MapPlot> plots;
+
+    PlotGrid(int32_t width, int32_t height)
+        : tiles_x(width), tiles_y(height), plots(static_cast<std::size_t>(width * height)) {}
 };
 
-uint8_t take_height(void* context, const KingdomsUnitDef*, uint32_t packed) {
-    auto* probe = static_cast<HeightProbe*>(context);
-    probe->calls += 1;
-    probe->packed = packed;
-    return probe->height;
-}
-
-void check_snap() {
-    KingdomsUnitDef def{};
-    def.bmcode = 1;
-    int32_t pos_x = 0x111;
-    int32_t pos_y = 0x222;
-    int32_t pos_z = 0x333;
-    HeightProbe probe;
-    probe.height = 9;
-    CellHeightHooks hooks;
-    hooks.context = &probe;
-    hooks.footprint_height = take_height;
-    snap_structure_position(def, pos_x, pos_y, pos_z, hooks);
-    OA_CHECK(probe.calls == 0);
-    OA_CHECK(pos_x == 0x111);
-    OA_CHECK(pos_y == 0x222);
-    OA_CHECK(pos_z == 0x333);
-
-    def.bmcode = 0;
-    pos_x = 0;
-    pos_y = 99;
-    pos_z = 0;
-    probe.height = 10;
-    snap_structure_position(def, pos_x, pos_y, pos_z, hooks);
-    OA_CHECK(probe.calls == 1);
-    OA_CHECK(probe.packed == 0u);
-    OA_CHECK(pos_x == 0);
-    OA_CHECK(pos_y == 0xa0000);
-    OA_CHECK(pos_z == 0);
-
-    pos_x = half_cell;
-    pos_y = 1;
-    pos_z = half_cell;
-    probe.height = 4;
-    snap_structure_position(def, pos_x, pos_y, pos_z, hooks);
-    OA_CHECK(probe.packed == 0x00010001u);
-    OA_CHECK(pos_x == 0x100000);
-    OA_CHECK(pos_y == 0x40000);
-    OA_CHECK(pos_z == 0x100000);
-
-    pos_x = half_cell - 1;
-    pos_y = 1;
-    pos_z = OA_KINGDOMS_CELL;
-    probe.height = 7;
-    snap_structure_position(def, pos_x, pos_y, pos_z, hooks);
-    OA_CHECK(probe.packed == 0x00010000u);
-    OA_CHECK(pos_x == 0);
-    OA_CHECK(pos_y == 0x70000);
-    OA_CHECK(pos_z == OA_KINGDOMS_CELL);
-
-    def.footprint_x = 2;
-    def.footprint_z = 4;
-    pos_x = 0x300000;
-    pos_y = 5;
-    pos_z = 0x500000;
-    probe.height = 12;
-    snap_structure_position(def, pos_x, pos_y, pos_z, hooks);
-    OA_CHECK(probe.packed == 0x00030002u);
-    OA_CHECK(pos_x == 0x300000);
-    OA_CHECK(pos_y == 0xc0000);
-    OA_CHECK(pos_z == 0x500000);
-
-    def.footprint_x = -1;
-    def.footprint_z = 0;
-    pos_x = OA_KINGDOMS_CELL;
-    pos_y = 0;
-    pos_z = 0x40000;
-    probe.height = 3;
-    snap_structure_position(def, pos_x, pos_y, pos_z, hooks);
-    OA_CHECK(probe.packed == 2u);
-    OA_CHECK(pos_x == 0x180000);
-    OA_CHECK(pos_y == 0x30000);
-    OA_CHECK(pos_z == 0);
-
-    def.footprint_x = 0;
-    pos_x = -half_cell;
-    pos_z = 0;
-    probe.height = 1;
-    snap_structure_position(def, pos_x, pos_y, pos_z, hooks);
-    OA_CHECK(probe.packed == 0u);
-    OA_CHECK(pos_x == 0);
-    OA_CHECK(pos_z == 0);
-
-    pos_x = -half_cell - 1;
-    pos_z = 0;
-    snap_structure_position(def, pos_x, pos_y, pos_z, hooks);
-    OA_CHECK(static_cast<int16_t>(probe.packed) == -1);
-    OA_CHECK(pos_x == -OA_KINGDOMS_CELL);
-    OA_CHECK(pos_z == 0);
-
-    pos_x = -1;
-    pos_z = 0;
-    snap_structure_position(def, pos_x, pos_y, pos_z, hooks);
-    OA_CHECK(probe.packed == 0u);
-    OA_CHECK(pos_x == 0);
-    OA_CHECK(pos_z == 0);
-
-    hooks.footprint_height = nullptr;
-    pos_x = half_cell;
-    pos_y = 99;
-    pos_z = half_cell;
-    const int calls_before = probe.calls;
-    snap_structure_position(def, pos_x, pos_y, pos_z, hooks);
-    OA_CHECK(probe.calls == calls_before);
-    OA_CHECK(pos_x == OA_KINGDOMS_CELL);
-    OA_CHECK(pos_y == 0);
-    OA_CHECK(pos_z == OA_KINGDOMS_CELL);
+const MapPlot* grid_plot(void* context, int32_t x, int32_t z) {
+    auto* map = static_cast<PlotGrid*>(context);
+    if (x < 0 || z < 0 || x >= map->tiles_x || z >= map->tiles_y) {
+        return nullptr;
+    }
+    return &map->plots[static_cast<std::size_t>(z * map->tiles_x + x)];
 }
 
 struct RoadMap {
@@ -391,28 +326,31 @@ void check_roads() {
 
     KingdomsUnit stopped = moving_unit(0, 0, 1, 1);
     stopped.motion = 0;
-    OA_CHECK(footprint_on_road(stopped, hooks) == 0);
+    OA_CHECK(map_footprint_cells_marked(stopped, hooks) == 0);
 
     KingdomsUnit airborne = moving_unit(0, 0, 1, 1);
     airborne.flags = 2;
-    OA_CHECK(footprint_on_road(airborne, hooks) == 0);
+    OA_CHECK(map_footprint_cells_marked(airborne, hooks) == 0);
 
     KingdomsUnit other_bits = moving_unit(0, 0, 1, 1);
     other_bits.flags = OA_KINGDOMS_UNIT_ALIVE | occupy_ground;
-    OA_CHECK(footprint_on_road(other_bits, hooks) == 1);
-    OA_CHECK(footprint_on_road(moving_unit(0, 0, 1, 1), hooks) == 1);
-    OA_CHECK(footprint_on_road(moving_unit(1, 0, 1, 1), hooks) == 0);
-    OA_CHECK(footprint_on_road(moving_unit(0, 0, 2, 1), hooks) == 0);
-    OA_CHECK(footprint_on_road(moving_unit(0, 0, 1, 2), hooks) == 0);
-    OA_CHECK(footprint_on_road(moving_unit(0, 2, 1, 1), hooks) == 1);
+    OA_CHECK(map_footprint_cells_marked(other_bits, hooks) == 1);
+    KingdomsUnit literal_ground = moving_unit(0, 0, 1, 1);
+    literal_ground.flags = 1;
+    OA_CHECK(map_footprint_cells_marked(literal_ground, hooks) == 1);
+    OA_CHECK(map_footprint_cells_marked(moving_unit(0, 0, 1, 1), hooks) == 1);
+    OA_CHECK(map_footprint_cells_marked(moving_unit(1, 0, 1, 1), hooks) == 0);
+    OA_CHECK(map_footprint_cells_marked(moving_unit(0, 0, 2, 1), hooks) == 0);
+    OA_CHECK(map_footprint_cells_marked(moving_unit(0, 0, 1, 2), hooks) == 0);
+    OA_CHECK(map_footprint_cells_marked(moving_unit(0, 2, 1, 1), hooks) == 1);
 
     const int calls_before = map.calls;
-    OA_CHECK(footprint_on_road(moving_unit(0, 0, 0, 1), hooks) == 1);
-    OA_CHECK(footprint_on_road(moving_unit(0, 0, 1, 0), hooks) == 1);
+    OA_CHECK(map_footprint_cells_marked(moving_unit(0, 0, 0, 1), hooks) == 1);
+    OA_CHECK(map_footprint_cells_marked(moving_unit(0, 0, 1, 0), hooks) == 1);
     OA_CHECK(map.calls == calls_before);
 
-    OA_CHECK(footprint_on_road(moving_unit(5, 0, 1, 1), hooks) == 0);
-    OA_CHECK(footprint_on_road(moving_unit(-1, 0, 1, 1), hooks) == 0);
+    OA_CHECK(map_footprint_cells_marked(moving_unit(5, 0, 1, 1), hooks) == 0);
+    OA_CHECK(map_footprint_cells_marked(moving_unit(-1, 0, 1, 1), hooks) == 0);
 
     MapPlot one{};
     OnePlot held;
@@ -421,13 +359,119 @@ void check_roads() {
     PlotAtHooks one_hook;
     one_hook.context = &held;
     one_hook.plot_at = one_plot_at;
-    OA_CHECK(footprint_on_road(moving_unit(0, 0, 1, 1), one_hook) == 1);
+    OA_CHECK(map_footprint_cells_marked(moving_unit(0, 0, 1, 1), one_hook) == 1);
+    one.marks = 0x8000u;
+    OA_CHECK(map_footprint_cells_marked(moving_unit(0, 0, 1, 1), one_hook) == 1);
     one.marks = 0x0080u;
-    OA_CHECK(footprint_on_road(moving_unit(0, 0, 1, 1), one_hook) == 0);
+    OA_CHECK(map_footprint_cells_marked(moving_unit(0, 0, 1, 1), one_hook) == 0);
+    OA_CHECK(plot_mark_road == 0x8000);
+    OA_CHECK(occupy_ground == 1u);
+    OA_CHECK(occupy_mask == 3u);
 
     PlotAtHooks missing;
-    OA_CHECK(footprint_on_road(moving_unit(0, 0, 1, 1), missing) == 0);
-    OA_CHECK(footprint_on_road(moving_unit(0, 0, 0, 0), missing) == 1);
+    OA_CHECK(map_footprint_cells_marked(moving_unit(0, 0, 0, 1), missing) == 1);
+    OA_CHECK(map_footprint_cells_marked(moving_unit(0, 0, 1, 0), missing) == 1);
+
+    KingdomsUnit flags_three = moving_unit(0, 0, 1, 1);
+    flags_three.flags = 3;
+    OA_CHECK(map_footprint_cells_marked(flags_three, hooks) == 0);
+    KingdomsUnit flags_five = moving_unit(0, 0, 1, 1);
+    flags_five.flags = 5;
+    OA_CHECK(map_footprint_cells_marked(flags_five, hooks) == 1);
+
+    PlotGrid marked(2, 2);
+    for (MapPlot& plot : marked.plots) {
+        plot.marks = 0x4000;
+    }
+    PlotAtHooks marked_hooks;
+    marked_hooks.context = &marked;
+    marked_hooks.plot_at = grid_plot;
+    OA_CHECK(map_footprint_cells_marked(moving_unit(0, 0, 1, 1), marked_hooks) == 0);
+
+    PlotGrid narrow(3, 2);
+    OA_CHECK(narrow.tiles_x != narrow.tiles_y);
+    narrow.plots[static_cast<std::size_t>(0 * narrow.tiles_x + 2)].marks = plot_mark_road;
+    PlotAtHooks narrow_hooks;
+    narrow_hooks.context = &narrow;
+    narrow_hooks.plot_at = grid_plot;
+    OA_CHECK(map_footprint_cells_marked(moving_unit(2, 0, 1, 1), narrow_hooks) == 1);
+    OA_CHECK(map_footprint_cells_marked(moving_unit(0, 2, 1, 1), narrow_hooks) == 0);
+
+    PlotGrid almost(3, 2);
+    for (MapPlot& plot : almost.plots) {
+        plot.marks = plot_mark_road;
+    }
+    almost.plots[static_cast<std::size_t>(1 * almost.tiles_x + 0)].marks = 0;
+    PlotAtHooks almost_hooks;
+    almost_hooks.context = &almost;
+    almost_hooks.plot_at = grid_plot;
+    OA_CHECK(map_footprint_cells_marked(moving_unit(0, 0, 2, 1), almost_hooks) == 1);
+    OA_CHECK(map_footprint_cells_marked(moving_unit(0, 0, 1, 2), almost_hooks) == 0);
+}
+
+void expect_program_end(const char* expected, void (*call)()) {
+    int pipe_fds[2] = {-1, -1};
+    OA_CHECK(pipe(pipe_fds) == 0);
+    if (pipe_fds[0] < 0) {
+        return;
+    }
+    std::fflush(nullptr);
+    const pid_t child = fork();
+    if (child == 0) {
+        dup2(pipe_fds[1], STDERR_FILENO);
+        close(pipe_fds[0]);
+        close(pipe_fds[1]);
+        call();
+        _exit(0);
+    }
+    close(pipe_fds[1]);
+    if (child < 0) {
+        close(pipe_fds[0]);
+        OA_CHECK(child > 0);
+        return;
+    }
+    char buffer[256] = {};
+    std::size_t filled = 0;
+    while (filled + 1 < sizeof buffer) {
+        const ssize_t got = read(pipe_fds[0], buffer + filled, sizeof buffer - 1 - filled);
+        if (got <= 0) {
+            break;
+        }
+        filled += static_cast<std::size_t>(got);
+    }
+    close(pipe_fds[0]);
+    buffer[filled] = '\0';
+    int status = 0;
+    OA_CHECK(waitpid(child, &status, 0) == child);
+    OA_CHECK(std::strcmp(buffer, expected) == 0);
+    OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+}
+
+void call_score_unset() {
+    MovementClass move_class{};
+    set_grid(move_class, 4, 4);
+    map_visit_clamped_rect(move_class, pack_cell(0, 0), pack_cell(0, 0), {});
+}
+
+void call_plot_unset() {
+    const int32_t on_road = map_footprint_cells_marked(moving_unit(0, 0, 1, 1), {});
+    static_cast<void>(on_road);
+}
+
+void call_snap_unset() {
+    KingdomsUnitDef def{};
+    def.footprint_x = 1;
+    def.footprint_z = 1;
+    int32_t pos_x = 0x180000;
+    int32_t pos_y = 0x222;
+    int32_t pos_z = 0x280000;
+    map_snap_immobile_to_cell(def, pos_x, pos_y, pos_z, {});
+}
+
+void check_ends() {
+    expect_program_end("not implemented: score_cell\n", call_score_unset);
+    expect_program_end("not implemented: plot_at\n", call_plot_unset);
+    expect_program_end("not implemented: map_snap_immobile_to_cell\n", call_snap_unset);
 }
 
 } // namespace
@@ -436,8 +480,10 @@ int main() {
     check_feature_words();
     check_path_costs();
     check_rectangles();
-    check_snap();
     check_roads();
-    OA_CHECK(map_cell_not_implemented().empty());
+    check_ends();
+    const auto missing = map_cell_not_implemented();
+    OA_CHECK(missing.size() == 1);
+    OA_CHECK(missing[0] == "map_snap_immobile_to_cell");
     return oa::test::check_exit_status();
 }

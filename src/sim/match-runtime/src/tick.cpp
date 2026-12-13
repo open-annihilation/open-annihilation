@@ -35,8 +35,8 @@ void Match::tick() {
         trace_->sample(*this);
     TickHost host(*this);
     tick(host);
-    // The game sets the computer players up as it starts. The match has no
-    // start hook, so this runs every tick and does its work on the first.
+    // Commander placement draws the build grids. A match that places none
+    // still draws them here, on the first tick; a later tick finds them drawn.
     sim::ai::prepare_match_computer_players(*this);
     update_player_slots();
     mark_profile(OA_PROFILE_LOGIC);
@@ -81,6 +81,12 @@ void Match::finish_load() {
     load_finished_ = true;
     load_pass_waiting_ = true;
     load_tick_ = simulation_.tick;
+    // Commander placement draws the build grids before this pass. The pass
+    // keeps those draws. A restored opening keyframe does not store this bit,
+    // so a pass that has not drawn yet still draws.
+    const auto* computers =
+        static_cast<const sim::ai::ComputerPlayers*>(computer_player_state_.get());
+    grids_drawn_before_load_pass_ = computers != nullptr && computers->initialized != 0;
 }
 
 void Match::run_load_pass() {
@@ -95,9 +101,10 @@ void Match::run_load_pass() {
     for (std::size_t player = 0; player < stores.size(); ++player)
         stores[player] = {game.players[player].energy, game.players[player].metal};
     // The opening pass is stored in a keyframe and the setup flag is not. A
-    // restored opening keyframe keeps the pass, so those draws have to be
-    // allowed again. A later pass keeps the records already prepared.
-    if (load_tick_ == 0)
+    // restored opening keyframe keeps the pass, so draws that placement did
+    // not take have to be allowed again. Grids the commanders already drew
+    // stay. A later pass keeps the records already prepared.
+    if (load_tick_ == 0 && !grids_drawn_before_load_pass_)
         sim::ai::computer_players_reopen_setup(sim::ai::match_computer_players(*this));
     sim::ai::prepare_match_computer_players(*this);
     advance_path_search();

@@ -205,20 +205,19 @@ Window* dialog_focus_target(Window* self, Window* from, bool backwards) {
 /// @param y pointer y in screen pixels
 /// @return the hit window, or null when the dialog is hidden or missed
 Window* dialog_child_at(Window* self, int32_t x, int32_t y) {
-    if (!window_is_shown(self) || !self->ops->contains(self, x, y)) {
-        return nullptr;
-    }
-    Window* hit = self;
-    for (int32_t i = 0; i < self->children.count; ++i) {
-        Window* child = self->children.items[i];
-        if (child != nullptr) {
-            Window* found = child->ops->child_at(child, x, y);
-            if (found != nullptr) {
-                hit = found;
-            }
-        }
-    }
-    return hit;
+    return child_at_over(
+        self,
+        x,
+        y,
+        [](Window* window, int32_t px, int32_t py) {
+            return window_is_shown(window) && window->ops->contains(window, px, py);
+        },
+        ChildMiss::self,
+        HitOrder::last,
+        [](const Window* window) { return window->children.count; },
+        [](Window* window, int32_t index) { return window->children.items[index]; },
+        [](Window* child, int32_t px, int32_t py) { return child->ops->child_at(child, px, py); }
+    );
 }
 
 /// Swallows a pointer press on a dialog, beeping when it falls outside the
@@ -281,20 +280,19 @@ Window* group_box_focus_target(Window* self, Window* from, bool backwards) {
 /// @param y pointer y in screen pixels
 /// @return the hit window, or null when the box does not contain the point
 Window* group_box_child_at(Window* self, int32_t x, int32_t y) {
-    if (!self->ops->contains(self, x, y)) {
-        return nullptr;
-    }
-    Window* hit = self;
-    for (int32_t i = 0; i < self->children.count; ++i) {
-        Window* child = self->children.items[i];
-        if (child != nullptr) {
-            Window* found = child->ops->child_at(child, x, y);
-            if (found != nullptr) {
-                hit = found;
-            }
-        }
-    }
-    return hit;
+    return child_at_over(
+        self,
+        x,
+        y,
+        [](Window* window, int32_t px, int32_t py) {
+            return window->ops->contains(window, px, py);
+        },
+        ChildMiss::self,
+        HitOrder::last,
+        [](const Window* window) { return window->children.count; },
+        [](Window* window, int32_t index) { return window->children.items[index]; },
+        [](Window* child, int32_t px, int32_t py) { return child->ops->child_at(child, px, py); }
+    );
 }
 
 /// Draws a group box or page control: the current state's image and caption,
@@ -527,7 +525,7 @@ bool iwnd_key_down(Window* self, const Message* msg) {
     if (msg == nullptr) {
         return false;
     }
-    if (msg->key != key::enter) {
+    if (nav_command(msg->key, toolkit_keys()) != NavCommand::enter) {
         return window_default_key_down(self, msg);
     }
     if (reinterpret_cast<IWindow*>(self)->minimized != 0) {

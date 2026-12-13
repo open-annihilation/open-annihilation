@@ -228,6 +228,9 @@ void speed_pitch_and_build() {
         {"0.00013", 8, 1},
         {"0.0003", 19, 255},
         {"1.3", 85196, 5},
+        {"27000", 1769472000, 1},
+        {"27307", 1789591552, 1},
+        {"30000", 1966080000, 1},
     };
     for (const PaceRow& row : rows) {
         std::string paced = "unitname=Pace;\nmaxvelocity=" + std::string(row.velocity) + ";\n";

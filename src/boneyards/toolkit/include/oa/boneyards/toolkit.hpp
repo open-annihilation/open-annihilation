@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "oa/boneyards/records.hpp"
 #include "oa/present/surface.h"
 
 namespace oa::boneyards {
@@ -76,29 +77,29 @@ inline constexpr uint32_t button_right = 0x02;
 inline constexpr uint32_t button_middle = 0x10;
 inline constexpr uint32_t button_any = button_left | button_right | button_middle;
 
-// Key codes carried in Message::key. Printable keys use their character code;
-// navigation keys use the client's own 0x18x numbering.
+// Key codes carried in Message::key. Printable keys use their character code.
+// Navigation and modifiers are the toolkit's table (toolkit_keys). F6 sits in
+// the unused gap inside that range, so a text field treats it as a key and
+// never inserts it.
 namespace key {
-inline constexpr int32_t backspace = 8;
-inline constexpr int32_t tab = 9;
-inline constexpr int32_t enter = 13;
-inline constexpr int32_t escape = 27;
-inline constexpr int32_t del = 0x18D;
-inline constexpr int32_t home = 0x18E;
-inline constexpr int32_t end = 0x18F;
-inline constexpr int32_t page_up = 0x190;
-inline constexpr int32_t page_down = 0x191;
-inline constexpr int32_t left = 0x192;
-inline constexpr int32_t up = 0x193;
-inline constexpr int32_t right = 0x194;
-inline constexpr int32_t down = 0x195;
-// F6 sits in the unused gap inside the navigation range, so a text field
-// treats it as a key and never inserts it.
-inline constexpr int32_t f6 = 0x196;
-inline constexpr int32_t shift = 0x197;
-inline constexpr int32_t control = 0x198;
-inline constexpr int32_t alt = 0x199;
-inline constexpr int32_t system = 0x19A; // Command or Windows
+inline constexpr int32_t backspace = toolkit_keys().backspace;
+inline constexpr int32_t tab = toolkit_keys().tab;
+inline constexpr int32_t enter = toolkit_keys().enter;
+inline constexpr int32_t escape = toolkit_keys().escape;
+inline constexpr int32_t del = toolkit_keys().del;
+inline constexpr int32_t home = toolkit_keys().home;
+inline constexpr int32_t end = toolkit_keys().end;
+inline constexpr int32_t page_up = toolkit_keys().page_up;
+inline constexpr int32_t page_down = toolkit_keys().page_down;
+inline constexpr int32_t left = toolkit_keys().left;
+inline constexpr int32_t up = toolkit_keys().up;
+inline constexpr int32_t right = toolkit_keys().right;
+inline constexpr int32_t down = toolkit_keys().down;
+inline constexpr int32_t f6 = toolkit_keys().f6;
+inline constexpr int32_t shift = toolkit_keys().shift;
+inline constexpr int32_t control = toolkit_keys().control;
+inline constexpr int32_t alt = toolkit_keys().alt;
+inline constexpr int32_t system = toolkit_keys().system; // Command or Windows
 } // namespace key
 
 // Event a control reports to its parent's on_notify.
@@ -262,6 +263,13 @@ struct Window {
     // reach every member, as before.
     uint8_t access_set{0};
 };
+
+/// Member pointers for a toolkit window's rectangle.
+///
+/// @return x, y, width and height of Window
+[[nodiscard]] inline WindowGeometry<Window> boneyards_window_geometry() noexcept {
+    return {&Window::x, &Window::y, &Window::width, &Window::height};
+}
 
 // Class names used by `is_class`.
 namespace class_name {

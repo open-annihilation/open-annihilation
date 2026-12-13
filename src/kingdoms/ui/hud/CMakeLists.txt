@@ -35,7 +35,7 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-ui-hud-unit_card-test tests/unit_card_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-unit_card-test
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
-  add_test(NAME kingdoms-ui-hud-unit_card COMMAND oa-kingdoms-ui-hud-unit_card-test)
+  add_test(NAME kingdoms-ui-hud-unit-card COMMAND oa-kingdoms-ui-hud-unit_card-test)
   add_executable(oa-kingdoms-ui-hud-plates-test tests/plates_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-plates-test
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
@@ -55,7 +55,7 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-ui-hud-battle_widgets-test tests/battle_widgets_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-battle_widgets-test
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
-  add_test(NAME kingdoms-ui-hud-battle_widgets COMMAND oa-kingdoms-ui-hud-battle_widgets-test)
+  add_test(NAME kingdoms-ui-hud-battle-widgets COMMAND oa-kingdoms-ui-hud-battle_widgets-test)
   add_executable(oa-kingdoms-ui-hud-messages-test tests/messages_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-messages-test
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)

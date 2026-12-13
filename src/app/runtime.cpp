@@ -378,9 +378,10 @@ Runtime::Runtime(
     const Extension& extension,
     SDL_Window* window,
     SDL_Renderer* renderer,
-    RendererHost* renderer_host
+    RendererHost* renderer_host,
+    const ShellExtension& shell
 )
-    : options_(std::move(options)), assets_(assets), extension_(extension),
+    : options_(std::move(options)), assets_(assets), extension_(extension), shell_(shell),
       unit_sound_catalog_(oa::audio::game_audio::UnitSoundCatalog::load(assets)),
       audio_player_(assets), offline_effects_(effect_boundary_, effect_boundary_) {
     // The turned view's module the run asks for; the renderer chosen keeps
@@ -420,12 +421,12 @@ Runtime::Runtime(
     }
     start_session_display();
     choose_web_links();
-    call_hook_or_raise<&Extension::startup>(extension_, *this);
+    call_hook_or_raise<&ShellExtension::startup>(shell_, shell_session(*this));
     const uint32_t sounds_began = oa::platform::tick_ms();
     load_all_sounds();
     oa::platform::log_files::note_timing_span("sounds", sounds_began);
     register_screens();
-    call_hook_or_raise<&Extension::ready>(extension_, *this);
+    call_hook_or_raise<&ShellExtension::ready>(shell_, shell_session(*this));
     const auto mark_phase = [](std::string_view phase_name, uint32_t started_ms) {
         oa::platform::log_files::note_timing_span(phase_name, started_ms);
     };
@@ -573,12 +574,12 @@ Runtime::Runtime(
 Runtime::ExtensionRelease::~ExtensionRelease() {
     // The runtime's state past its match is gone by now, its error report
     // among it, so an error goes straight to stderr.
-    call_hook_or_report<&Extension::release_runtime>(
-        runtime.extension_,
+    call_hook_or_report<&ShellExtension::release_runtime>(
+        runtime.shell_,
         [](const char* hook, const char* message) {
             std::fprintf(stderr, "open-annihilation: extension hook %s: %s\n", hook, message);
         },
-        runtime
+        shell_session(runtime)
     );
 }
 
@@ -1475,7 +1476,7 @@ int Runtime::end_run() {
         video_capture_->finish();
         video_capture_.reset();
     }
-    call_hook_or_raise<&Extension::shutdown>(extension_, *this);
+    call_hook_or_raise<&ShellExtension::shutdown>(shell_, shell_session(*this));
     flush_preferences();
     release_pointer(sdl_.window);
     frame_drive_.status = exit_status_;
@@ -1504,8 +1505,10 @@ int Runtime::drive_on_shell() {
 
 bool Runtime::service_headless_replay_viewer() {
     tick_screen_packages();
-    call_hook_or_raise<&Extension::frame>(extension_, *this, FrameStage::pump);
-    call_hook_or_raise<&Extension::frame>(extension_, *this, FrameStage::after_pump);
+    call_hook_or_raise<&ShellExtension::frame>(shell_, shell_session(*this), FrameStage::pump);
+    call_hook_or_raise<&ShellExtension::frame>(
+        shell_, shell_session(*this), FrameStage::after_pump
+    );
     finish_quit_request();
     if (exit_requested_)
         return false;
@@ -1524,7 +1527,7 @@ bool Runtime::service_headless_replay_viewer() {
     }
     if (screen_ == Screen::match && match_ != nullptr)
         present_match_outcome();
-    call_hook_or_raise<&Extension::frame>(extension_, *this, FrameStage::presented);
+    call_hook_or_raise<&ShellExtension::frame>(shell_, shell_session(*this), FrameStage::presented);
     // The end screen is not opened: this run only waits for the summary, and
     // a headless check has no window to show it on. A windowed join still
     // opens the end screen from its own frame.
@@ -1835,13 +1838,15 @@ bool Runtime::simulate_frame() {
     frame_drive_.profiled = screen_ == Screen::match && match_;
     if (frame_drive_.profiled)
         begin_profile_window();
-    call_hook_or_raise<&Extension::frame>(extension_, *this, FrameStage::pump);
+    call_hook_or_raise<&ShellExtension::frame>(shell_, shell_session(*this), FrameStage::pump);
     if constexpr (self_checks_built)
         if (options_.check_running_while_inactive)
             note_inactive_loop_frame();
     if (frame_drive_.profiled)
         mark_profile(OA_PROFILE_SYNC);
-    call_hook_or_raise<&Extension::frame>(extension_, *this, FrameStage::after_pump);
+    call_hook_or_raise<&ShellExtension::frame>(
+        shell_, shell_session(*this), FrameStage::after_pump
+    );
     // The extension may have asked to end the run (ScreenServices::quit):
     // it ends here, leaving the match first, and nothing more of the frame
     // runs.
@@ -1913,7 +1918,7 @@ void Runtime::present_simulated_frame() {
         mark_profile(OA_PROFILE_RENDER_STATIC);
     // The extensions see the frame as it was shown, outside the frame
     // profile's drawing bucket.
-    call_hook_or_raise<&Extension::frame>(extension_, *this, FrameStage::presented);
+    call_hook_or_raise<&ShellExtension::frame>(shell_, shell_session(*this), FrameStage::presented);
     // The frame just drawn showed the outcome's title; the end screen follows
     // on its own.
     if (screen_ == Screen::match && match_finished_)

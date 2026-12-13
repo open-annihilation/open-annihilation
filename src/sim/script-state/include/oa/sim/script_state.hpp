@@ -196,10 +196,15 @@ struct State {
     // The script's identity (the loaded COB file's hash); a restore requires
     // it to match the loaded script's.
     uint32_t script_identity_token = 0;
-    std::array<ContextRecord, layout::context_count> contexts{};
+    // One record per thread. A new state holds the eight of the packed
+    // payload; a machine with another count resizes this to that count.
+    std::vector<ContextRecord> contexts;
     uint32_t active_context_count = 0;
     std::vector<int32_t> statics;
     std::vector<PieceRecord> pieces;
+
+    /// Builds a state holding the eight contexts of the packed payload.
+    State() : contexts(layout::context_count) {}
 
     bool operator==(const State&) const = default;
 };
@@ -356,7 +361,7 @@ inline constexpr uint32_t claimed_signal_mask = 1U;
     std::span<const uint32_t> script_entry_points
 ) noexcept;
 
-/// Claims the first of the eight contexts whose execution-state word is zero.
+/// Claims the first context the state holds whose execution-state word is zero.
 ///
 /// A successful claim copies the entry word into the program counter without
 /// checking it against code, sets the execution state, stack pointer and

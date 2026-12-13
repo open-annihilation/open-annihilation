@@ -13,7 +13,8 @@ add_library(oa-netgame-transport
   src/measured.cpp
   src/protocol.cpp
   src/route_batch.cpp
-  src/session.cpp)
+  src/session.cpp
+  src/wire_length.cpp)
 add_library(oa::netgame::transport ALIAS oa-netgame-transport)
 target_include_directories(oa-netgame-transport PUBLIC include)
 target_compile_features(oa-netgame-transport PUBLIC cxx_std_20)

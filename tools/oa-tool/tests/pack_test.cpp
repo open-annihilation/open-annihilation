@@ -535,6 +535,47 @@ void test_graphics(const fs::path& scratch) {
         run({"pack", folder.string(), "--game-dir", scratch.string(), "--out", (scratch / "no.oagfx").string()});
     OA_CHECK(game_dir.status == oa::tool::exit_usage);
     OA_CHECK(contains(game_dir.err, "--game-dir is not for a graphics pack"));
+
+    const auto pack_for = [&](const char* stem, const char* games_yaml, const char* games_line,
+                              const char* expansion) {
+        const fs::path one = scratch / stem;
+        fs::create_directories(one);
+        std::string yaml = "oagfx: 1\n"
+                           "id: example-units\n"
+                           "name: Example units\n"
+                           "version: \"1.0\"\n"
+                           "author:\n"
+                           "  name: Test\n"
+                           "licence: Original work.\n";
+        yaml += games_yaml;
+        if (expansion != nullptr)
+            yaml += std::string{"requiredExpansions: ["} + expansion + "]\n";
+        write_text(one / "oagfx.yaml", yaml);
+        const fs::path packed_file = scratch / (std::string{stem} + ".oagfx");
+        const Captured made = run({"pack", one.string(), "--out", packed_file.string()});
+        OA_CHECK(made.status == oa::tool::exit_done);
+        OA_CHECK(fs::is_regular_file(packed_file));
+        const Captured report = run({"check", packed_file.string()});
+        OA_CHECK(report.status == oa::tool::exit_done);
+        OA_CHECK(contains(report.out, "result: ok\n"));
+        OA_CHECK(contains(report.out, games_line));
+        if (expansion != nullptr) {
+            OA_CHECK(contains(
+                report.out, std::string{"requiredExpansions: [\""} + expansion + "\"]\n"
+            ));
+        }
+    };
+    pack_for(
+        "kingdoms-plague", "supportedGames: [kingdoms]\n", "supportedGames: [\"kingdoms\"]\n",
+        "iron-plague"
+    );
+    pack_for(
+        "kingdoms-only", "supportedGames: [kingdoms]\n", "supportedGames: [\"kingdoms\"]\n", nullptr
+    );
+    pack_for(
+        "kingdoms-demo", "supportedGames: [kingdoms-demo]\n",
+        "supportedGames: [\"kingdoms-demo\"]\n", nullptr
+    );
 }
 
 void test_help() {

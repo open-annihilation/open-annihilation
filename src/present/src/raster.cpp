@@ -6,6 +6,7 @@
 #include "oa/present/display.hpp"
 #include "oa/present/surface.hpp"
 #include "oa/base/text.hpp"
+#include "oa/ui/glyph_raster.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -70,6 +71,12 @@ LineSteps line_steps(int32_t dx, int32_t dy) noexcept {
     s.diagonal_add = minor * 2 - major * 2;
     return s;
 }
+
+// The frame this presenter draws into: the pixels, then the row stride.
+struct PenFrame {
+    uint8_t* pixels{};
+    int32_t pitch{};
+};
 
 // Rectangle edges in the game's draw order: top, right, bottom, left.
 template <typename Draw>
@@ -819,49 +826,28 @@ void draw_font_text(
     uint8_t bg,
     uint8_t transparent
 ) noexcept {
-    constexpr std::size_t baseline_offset = 2;
-    constexpr std::size_t first_char_offset = 3;
-    constexpr std::size_t glyph_table_offset = 4;
-    const int32_t height = font[0];
-    const uint8_t first = font[first_char_offset];
-    const auto baseline = static_cast<int8_t>(font[baseline_offset]);
-    uint8_t* pen = pixels + static_cast<std::ptrdiff_t>(y - baseline) * pitch + x;
-    for (const auto* p = reinterpret_cast<const uint8_t*>(text); *p != 0 && *p != '\n'; ++p) {
-        if (*p < first) {
-            continue;
-        }
-        const std::size_t slot = glyph_table_offset + static_cast<std::size_t>(*p - first) * 2;
-        const uint16_t offset = static_cast<uint16_t>(font[slot] | (font[slot + 1] << 8));
-        if (offset == 0) {
-            continue;
-        }
-        const uint8_t* glyph = font + offset;
-        const uint8_t width = *glyph++;
-        if (height == 0) {
-            pen += width;
-            continue;
-        }
-        uint8_t* out = pen;
-        uint8_t bits = 0;
-        uint8_t bits_left = 1;
-        for (int32_t row = height; row != 0; --row) {
-            uint8_t column = width;
-            do {
-                if (--bits_left == 0) {
-                    bits = *glyph++;
-                    bits_left = 8;
-                }
-                const uint8_t value = (bits & 0x80u) != 0 ? fg : bg;
-                bits = static_cast<uint8_t>(bits << 1);
-                if (value != transparent) {
-                    *out = value;
-                }
-                ++out;
-            } while (--column != 0);
-            out += pitch - width;
-        }
-        pen += width;
-    }
+    // Height, then a signed baseline, the first code and glyph offsets two
+    // bytes apart. A height of zero draws no rows.
+    PenFrame frame{pixels, pitch};
+    const oa::ui::glyph_raster::FrameFields frame_fields{
+        static_cast<uint16_t>(offsetof(PenFrame, pixels)),
+        static_cast<uint16_t>(offsetof(PenFrame, pitch)),
+    };
+    const oa::ui::glyph_raster::FontFields font_fields{0, 2, 3, 4, 2};
+    oa::ui::glyph_raster::draw(
+        reinterpret_cast<uint8_t*>(&frame),
+        static_cast<uint32_t>(sizeof(frame)),
+        frame_fields,
+        font,
+        font_fields,
+        text,
+        x,
+        y,
+        fg,
+        bg,
+        transparent,
+        0
+    );
 }
 
 void draw_text(

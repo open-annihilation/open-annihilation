@@ -121,30 +121,75 @@ Loaded load_picture(const oa::AssetStore& store, const char* stem, bool picture)
 void check_display_blends(const Set& display) {
     uint8_t alpha_source[] = {10, 20, 9, 30};
     uint8_t alpha_dest[] = {1, 2, 3, 4};
-    IndexPlane alpha_src{2, alpha_source};
-    IndexPlane alpha_dst{2, alpha_dest};
-    blend(BlendKind::alpha, alpha_dst, alpha_src, IndexWindow{0, 0, 1, 1}, 0, 0, 9, display.alpha);
+    IndexPlane alpha_src{2, 2, 2, alpha_source};
+    IndexPlane alpha_dst{2, 2, 2, alpha_dest};
+    blend(
+        BlendKind::alpha,
+        alpha_dst,
+        alpha_src,
+        IndexWindow{0, 0, 1, 1},
+        0,
+        0,
+        9,
+        std::span<const uint8_t>(display.alpha, oa::formats::palette_sets::alpha_bytes)
+    );
     check_bytes("alpha-display", alpha_dest, 4);
 
     uint8_t shade_source[] = {0x4f, 0x09, 0x58, 0x6e};
     uint8_t shade_dest[] = {0x10, 0x20, 0x30, 0x40};
     uint8_t light_dest[] = {0x10, 0x20, 0x30, 0x40};
-    IndexPlane shade_src{2, shade_source};
-    IndexPlane shade_dst{2, shade_dest};
-    IndexPlane light_dst{2, light_dest};
-    blend(BlendKind::shade, shade_dst, shade_src, IndexWindow{0, 0, 1, 1}, 0, 0, 9, display.shade);
-    blend(BlendKind::shade, light_dst, shade_src, IndexWindow{0, 0, 1, 1}, 0, 0, 9, display.light);
+    IndexPlane shade_src{2, 2, 2, shade_source};
+    IndexPlane shade_dst{2, 2, 2, shade_dest};
+    IndexPlane light_dst{2, 2, 2, light_dest};
+    blend(
+        BlendKind::shade,
+        shade_dst,
+        shade_src,
+        IndexWindow{0, 0, 1, 1},
+        0,
+        0,
+        9,
+        std::span<const uint8_t>(display.shade, oa::formats::palette_sets::shade_bytes)
+    );
+    blend(
+        BlendKind::shade,
+        light_dst,
+        shade_src,
+        IndexWindow{0, 0, 1, 1},
+        0,
+        0,
+        9,
+        std::span<const uint8_t>(display.light, oa::formats::palette_sets::light_bytes)
+    );
     check_bytes("shade-display", shade_dest, 4);
     check_bytes("light-display", light_dest, 4);
 
     uint8_t mask_source[] = {1, 9, 2, 3};
     uint8_t gray_dest[] = {4, 5, 6, 7};
     uint8_t blue_dest[] = {4, 5, 6, 7};
-    IndexPlane mask_src{2, mask_source};
-    IndexPlane gray_dst{2, gray_dest};
-    IndexPlane blue_dst{2, blue_dest};
-    blend(BlendKind::remap, gray_dst, mask_src, IndexWindow{0, 0, 1, 1}, 0, 0, 9, display.gray);
-    blend(BlendKind::remap, blue_dst, mask_src, IndexWindow{0, 0, 1, 1}, 0, 0, 9, display.blue);
+    IndexPlane mask_src{2, 2, 2, mask_source};
+    IndexPlane gray_dst{2, 2, 2, gray_dest};
+    IndexPlane blue_dst{2, 2, 2, blue_dest};
+    blend(
+        BlendKind::remap,
+        gray_dst,
+        mask_src,
+        IndexWindow{0, 0, 1, 1},
+        0,
+        0,
+        9,
+        std::span<const uint8_t>(display.gray, oa::formats::palette_sets::gray_bytes)
+    );
+    blend(
+        BlendKind::remap,
+        blue_dst,
+        mask_src,
+        IndexWindow{0, 0, 1, 1},
+        0,
+        0,
+        9,
+        std::span<const uint8_t>(display.blue, oa::formats::palette_sets::blue_bytes)
+    );
     check_bytes("gray-display", gray_dest, 4);
     check_bytes("blue-display", blue_dest, 4);
 }

@@ -8,11 +8,10 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <string_view>
+#include <cstdio>
+#include <cstdlib>
 
 namespace oa::kingdoms::sim::movement {
-
-[[noreturn]] void not_implemented(std::string_view name) noexcept;
 
 using MoveClass = data::defs_movement::MovementClass;
 
@@ -65,25 +64,34 @@ void fill_shore_slots(PathShoreSample& sample, const PathGridHooks& hooks) {
     return live;
 }
 
+/// Names `name` and ends the program.
+///
+/// The sample is not stored, and nothing is written past the storage.
+[[noreturn]] void end_list_full(const char* name) noexcept {
+    std::fprintf(stderr, "list full: %s\n", name);
+    std::fflush(stderr);
+    std::abort();
+}
+
 /// Refreshes live samples already in the list.
 ///
-/// The list's size is read again for every sample. After every shore walk the
-/// sample is indexed again, so a walk that grows or moves the list is still
+/// The count is read again for every sample. After every shore walk the sample
+/// is read from storage again, so a walk that moves the storage is still
 /// followed. The tile passed to the walk is the one read before that call.
-void refresh_map_object_samples(std::vector<PathShoreSample>& samples, const PathGridHooks& hooks) {
-    for (std::size_t index = 0; index < samples.size(); ++index) {
-        if (samples[index].live == 0) {
+void refresh_map_object_samples(PathShoreList& samples, const PathGridHooks& hooks) {
+    for (int32_t index = 0; index < samples.count; ++index) {
+        if (samples.storage[static_cast<std::size_t>(index)].live == 0) {
             continue;
         }
         for (int32_t slot = 0; slot < path_shore_slots; ++slot) {
-            const PathTile tile = samples[index].tile;
+            const PathTile tile = samples.storage[static_cast<std::size_t>(index)].tile;
             PathTile out{};
             if (hooks.shore_slot == nullptr) {
                 not_implemented("shore_slot");
             }
             const int32_t accepted = hooks.shore_slot(hooks.context, &tile, slot, &out);
             if (static_cast<uint8_t>(accepted) != 0) {
-                samples[index].shores[slot] = out;
+                samples.storage[static_cast<std::size_t>(index)].shores[slot] = out;
             }
         }
     }
@@ -94,8 +102,8 @@ void refresh_map_object_samples(std::vector<PathShoreSample>& samples, const Pat
 void sim_build_class_paths(
     KingdomsGame& game,
     std::span<MoveClass, data::defs_movement::move_class_count> classes,
-    std::vector<PathShoreSample>& start_samples,
-    std::vector<PathShoreSample>& map_object_samples,
+    PathShoreList& start_samples,
+    PathShoreList& map_object_samples,
     const PathGridHooks& hooks
 ) {
     const int32_t live = count_live_classes(classes);
@@ -117,7 +125,12 @@ void sim_build_class_paths(
             sample.tile = pack_tiles(position);
             fill_shore_slots(sample, hooks);
         }
-        start_samples.push_back(sample);
+        if (start_samples.count < 0 ||
+            static_cast<std::size_t>(start_samples.count) >= start_samples.storage.size()) {
+            end_list_full("start_samples");
+        }
+        start_samples.storage[static_cast<std::size_t>(start_samples.count)] = sample;
+        ++start_samples.count;
     }
 
     refresh_map_object_samples(map_object_samples, hooks);

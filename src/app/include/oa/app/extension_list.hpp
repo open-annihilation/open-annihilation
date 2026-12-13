@@ -1,8 +1,14 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The extensions a build registers, and the one extension table that
-// combines theirs by the rules extension.hpp gives.
+// The extensions a build registers, and the two tables that combine
+// theirs by the rules extension.hpp gives: one shell table and one Total
+// Annihilation table. An extension that needs both fills both. Its
+// registration (oa_add_extension) names INIT for Extension and SHELL_INIT
+// for ShellExtension. The generated entry is
+// {name, init, ExtensionGame::totala, shell_init}. A shell-only extension
+// is {name, nullptr, ExtensionGame::shell, init}. A Total Annihilation
+// extension that fills no shell hook stays {name, init}.
 #pragma once
 
 #include "oa/app/extension.hpp"
@@ -31,9 +37,12 @@ struct RegisteredExtension {
     ExtensionGame game{ExtensionGame::totala};
     /// Fills the shell table.
     ///
-    /// Null when the extension serves Total Annihilation. Called once, with a
+    /// Null when the extension fills no shell hook. Set for a shell
+    /// extension, and for a Total Annihilation extension that also fills the
+    /// shell table (its registration's SHELL_INIT). Called once, with a
     /// zeroed table, when the list is built. The shell stays active for the
-    /// process.
+    /// process. The Total Annihilation init is separate and runs only while
+    /// that game is active.
     ///
     /// @param[out] table the extension's own shell table, zeroed on entry
     void (*init_shell)(ShellExtension* table){};
@@ -103,8 +112,17 @@ class ExtensionList {
     /// A hook no extension fills is null in it, so the engine keeps its own
     /// behaviour there; with no extension every hook is null.
     ///
-    /// @return the combined table, whose context this list keeps
+    /// @return the combined Total Annihilation table, whose context this list keeps
     [[nodiscard]] const Extension& combined() const noexcept;
+
+    /// Returns the table that combines the shell hooks.
+    ///
+    /// A hook no extension fills is null in it. The shell extensions, and
+    /// every Total Annihilation extension that also filled a shell table,
+    /// are combined here for the whole process.
+    ///
+    /// @return the combined shell table, whose context this list keeps
+    [[nodiscard]] const ShellExtension& shell() const noexcept;
 
     /// Makes `game`'s extensions active and combines the tables again.
     ///

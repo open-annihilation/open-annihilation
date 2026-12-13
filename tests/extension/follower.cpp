@@ -86,7 +86,7 @@ const char* stage_name(FrameStage stage) {
     return "unknown";
 }
 
-void fill(Extension* table) {
+void fill_shell(ShellExtension* table) {
     table->take_option = [](void*, const char*, const OptionValues&, uint32_t&) {
         count("take_option");
         // Asked first: the recorder has been asked once for each earlier option.
@@ -94,7 +94,7 @@ void fill(Extension* table) {
         return false;
     };
     table->check_options = [](void*) { count("check_options"); };
-    table->switch_handler = [](void*) -> const command_line::SwitchHandler* {
+    table->switch_handler = [](void*) -> const ShellSwitchHandler* {
         count("switch_handler");
         return nullptr;
     };
@@ -102,15 +102,29 @@ void fill(Extension* table) {
         count("text");
         return which == ExtensionText::usage_note ? kUsageNote : nullptr;
     };
-    table->startup = [](void*, Runtime&) {
+    table->startup = [](void*, ShellSession*) {
         count("startup");
         count_order("startup", calls("startup") == 1);
     };
+    table->ready = [](void*, ShellSession*) { count("ready"); };
+    table->shutdown = [](void*, ShellSession*) {
+        count("shutdown");
+        count_order("shutdown", calls("shutdown") == 0);
+    };
+    table->frame = [](void*, ShellSession*, FrameStage stage) {
+        count("frame", stage_name(stage));
+    };
+    table->release_runtime = [](void*, ShellSession*) {
+        count("release_runtime");
+        count_order("release_runtime", calls("release_runtime") == 0);
+    };
+}
+
+void fill(Extension* table) {
     table->register_screens = [](void*, ScreenRegistry*) { count("register_screens"); };
     table->register_settings_pages = [](void*, SettingsRegistry*) {
         count("register_settings_pages");
     };
-    table->ready = [](void*, Runtime&) { count("ready"); };
     table->frontend_entry = [](void*, FrontendEntry&) { count("frontend_entry"); };
     table->run_mode = [](void*, Runtime&, RunPhase phase, int&) {
         count("run_mode", phase_name(phase));
@@ -124,10 +138,6 @@ void fill(Extension* table) {
     table->start_scene = [](void*, Runtime&) {
         count("start_scene");
         return false;
-    };
-    table->shutdown = [](void*, Runtime&) {
-        count("shutdown");
-        count_order("shutdown", calls("shutdown") == 0);
     };
     table->select_multiplayer = [](void*, Runtime&) {
         count("select_multiplayer");
@@ -147,7 +157,6 @@ void fill(Extension* table) {
         count("state");
         return 0;
     };
-    table->frame = [](void*, Runtime&, FrameStage stage) { count("frame", stage_name(stage)); };
     table->simulation_step = [](void*, Runtime&) {
         count("simulation_step");
         return false;
@@ -210,10 +219,6 @@ void fill(Extension* table) {
             );
             return false;
         };
-    table->release_runtime = [](void*, Runtime&) {
-        count("release_runtime");
-        count_order("release_runtime", calls("release_runtime") == 0);
-    };
     table->replay_frame = [](void*, Runtime&, uint32_t, const ReplayFrameHost&) {
         count("replay_frame");
     };
@@ -234,4 +239,8 @@ void fill(Extension* table) {
 
 void oa_extension_init_recorder_follower(oa::app::Extension* table) {
     fill(table);
+}
+
+void oa_extension_init_recorder_follower_shell(oa::app::ShellExtension* table) {
+    fill_shell(table);
 }

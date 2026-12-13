@@ -49,30 +49,19 @@ void show_item(Window* cell, const char* name, int32_t value, const Handle* imag
 /// @param[in,out] self grid (a GridBox record) that was placed
 void grid_box_create_cells(Window* self) {
     GridBox* grid = as_grid(self);
-    if (grid->rows == 0 || grid->columns == 0 || grid->cell_width == 0 || grid->cell_height == 0) {
-        return;
-    }
-    for (int32_t column = 0; column < grid->columns; ++column) {
-        for (int32_t row = 0; row < grid->rows; ++row) {
-            Window* cell = gadget_create();
-            window_create(
-                cell,
-                k_empty_cell,
-                grid->cell_width * column + self->x,
-                grid->cell_height * row + self->y,
-                grid->cell_width,
-                grid->cell_height,
-                self,
-                false
-            );
-            for (int32_t i = 0; i < k_cell_handles; ++i) {
-                if (grid->cell_sounds[i] >= 0) {
-                    window_set_state_sound(cell, i, grid->cell_sounds[i]);
-                }
+    const GridShape<GridBox> shape{
+        &GridBox::cell_width, &GridBox::cell_height, &GridBox::rows, &GridBox::columns
+    };
+    place_grid_cells(*grid, shape, self->x, self->y, [&](const CellPlace& place) {
+        Window* cell = gadget_create();
+        window_create(cell, k_empty_cell, place.x, place.y, place.width, place.height, self, false);
+        for (int32_t i = 0; i < k_cell_handles; ++i) {
+            if (grid->cell_sounds[i] >= 0) {
+                window_set_state_sound(cell, i, grid->cell_sounds[i]);
             }
-            cell->visible = 1;
         }
-    }
+        cell->visible = 1;
+    });
 }
 
 /// Tests whether a class name is "GridBox".

@@ -47,10 +47,11 @@ void expect(bool condition, const char* what) {
     }
 }
 
-const oa::app::Extension kNoExtension{};
+const oa::app::ShellExtension kNoExtension{};
 
 oa::app::Options parse(
-    const std::vector<const char*>& arguments, const oa::app::Extension& extension = kNoExtension
+    const std::vector<const char*>& arguments,
+    const oa::app::ShellExtension& extension = kNoExtension
 ) {
     std::vector<std::string> storage{"open-annihilation"};
     storage.insert(storage.end(), arguments.begin(), arguments.end());
@@ -62,7 +63,8 @@ oa::app::Options parse(
 
 // The message parse_options rejects the arguments with, or "" when it takes them.
 std::string rejection(
-    const std::vector<const char*>& arguments, const oa::app::Extension& extension = kNoExtension
+    const std::vector<const char*>& arguments,
+    const oa::app::ShellExtension& extension = kNoExtension
 ) {
     try {
         (void)parse(arguments, extension);
@@ -81,8 +83,8 @@ struct TestExtension {
     oa::app::command_line::SwitchHandler switches{};
 };
 
-oa::app::Extension test_extension(TestExtension& state) {
-    oa::app::Extension table{};
+oa::app::ShellExtension test_extension(TestExtension& state) {
+    oa::app::ShellExtension table{};
     table.context = &state;
     table.take_option = [](void* context,
                            const char* name,
@@ -690,8 +692,8 @@ constexpr const char* kOtherOptions[] = {
 
 // An extension that takes every option it is offered, as a flag, and
 // counts them.
-oa::app::Extension greedy_extension(int& offered) {
-    oa::app::Extension table{};
+oa::app::ShellExtension greedy_extension(int& offered) {
+    oa::app::ShellExtension table{};
     table.context = &offered;
     table.take_option = [](void* context, const char*, const oa::app::OptionValues&, uint32_t&) {
         ++*static_cast<int*>(context);
@@ -901,8 +903,8 @@ void prototype_root_prefix_options() {
 
 /// An extension that accepts the battle-room flags, so the engine can refuse
 /// a feature list beside them. --join and --net-loopback-check take a value.
-oa::app::Extension battle_room_flags() {
-    oa::app::Extension table{};
+oa::app::ShellExtension battle_room_flags() {
+    oa::app::ShellExtension table{};
     table.take_option =
         [](void*, const char* name, const oa::app::OptionValues& values, uint32_t&) {
             const std::string_view option(name);
@@ -1740,7 +1742,7 @@ void switch_words_keep_their_spaces() {
         );
         return 1;
     };
-    oa::app::Extension table{};
+    oa::app::ShellExtension table{};
     table.context = &handler;
     table.switch_handler = [](void* context) -> const cl::SwitchHandler* {
         return static_cast<const cl::SwitchHandler*>(context);

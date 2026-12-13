@@ -3,15 +3,26 @@
 
 # Kingdoms screen widgets. Each part registers the routines that have no body yet.
 add_library(oa-kingdoms-ui-gui
-  src/widget_draw.cpp
-  src/text_ticker.cpp
-  src/chat_popup.cpp
+  src/anim_buttons.cpp
   src/anim_controls.cpp
-  src/window.cpp
-  src/slider_list.cpp
+  src/button_edit.cpp
+  src/check_box.cpp
+  src/child_visibility.cpp
   src/controls.cpp
+  src/desktop_buttons.cpp
+  src/dialog.cpp
+  src/gadget_panel.cpp
+  src/grid_page.cpp
+  src/gui_host.cpp
+  src/gui_services.cpp
   src/item_page_state.cpp
-  src/child_visibility.cpp)
+  src/list_edit.cpp
+  src/progress_group.cpp
+  src/slider_list.cpp
+  src/text_handler.cpp
+  src/widget_stream_load.cpp
+  src/window.cpp
+  src/window_record.cpp)
 add_library(oa::kingdoms::ui::gui ALIAS oa-kingdoms-ui-gui)
 target_include_directories(oa-kingdoms-ui-gui PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-options)
@@ -20,15 +31,26 @@ target_compile_features(oa-kingdoms-ui-gui PUBLIC cxx_std_20)
 if(BUILD_TESTING)
   add_executable(oa-kingdoms-ui-gui-test
   tests/gui_test.cpp
-  tests/widget_draw_test.cpp
-  tests/text_ticker_test.cpp
-  tests/chat_popup_test.cpp
+  tests/anim_buttons_test.cpp
   tests/anim_controls_test.cpp
-  tests/window_test.cpp
-  tests/slider_list_test.cpp
+  tests/button_edit_test.cpp
+  tests/check_box_test.cpp
+  tests/child_visibility_test.cpp
   tests/controls_test.cpp
+  tests/desktop_buttons_test.cpp
+  tests/dialog_test.cpp
+  tests/gadget_panel_test.cpp
+  tests/grid_page_test.cpp
+  tests/gui_host_test.cpp
+  tests/gui_services_test.cpp
   tests/item_page_state_test.cpp
-  tests/child_visibility_test.cpp)
+  tests/list_edit_test.cpp
+  tests/progress_group_test.cpp
+  tests/slider_list_test.cpp
+  tests/text_handler_test.cpp
+  tests/widget_stream_load_test.cpp
+  tests/window_test.cpp
+  tests/window_record_test.cpp)
   target_link_libraries(oa-kingdoms-ui-gui-test
     PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
   add_test(NAME kingdoms-ui-gui COMMAND oa-kingdoms-ui-gui-test)

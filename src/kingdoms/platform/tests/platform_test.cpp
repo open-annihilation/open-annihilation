@@ -132,13 +132,13 @@ void check_language_and_options() {
 }
 
 struct DwordExpect {
-    const char* section;
-    const char* name;
-    oa::kingdoms::platform::OptionKind kind;
-    int32_t low;
-    int32_t high;
-    bool stated;
-    int32_t fallback;
+    const char* section{};
+    const char* name{};
+    oa::kingdoms::platform::OptionKind kind{};
+    int32_t low{};
+    int32_t high{};
+    bool stated{};
+    int32_t fallback{};
 };
 
 int32_t missing_dword(const DwordExpect& expect) {

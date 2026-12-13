@@ -3,6 +3,8 @@
 
 #include "oa/sim/scenario/condition_persist.hpp"
 
+#include "oa/sim/victory/apply.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -10,20 +12,10 @@
 namespace oa::sim::scenario {
 namespace {
 
-constexpr const char* satisfied_field = "Satisfied";
-constexpr const char* celebrated_field = "Celebrated";
 // Map kind of the single-player map list, the only one whose saves hold conditions.
 constexpr int32_t campaign_map_kind = 1;
 
-// The savegame account of one condition kind.
-struct Persisted {
-    Kind kind{};
-    const char* record{};
-    const char* counter_field{};    // null for a kind that saves no counter
-    int32_t Condition::* counter{}; // the field counter_field saves
-};
-
-constexpr std::array<Persisted, kind_count> persisted{{
+constexpr std::array<oa::sim::victory::AccountRow<Condition, Kind>, kind_count> persisted{{
     {Kind::kill_enemy_commander, "VictoryCondition_KillEnemyCommander", nullptr, nullptr},
     {Kind::destroy_all_units, "VictoryCondition_DestroyAllUnits", nullptr, nullptr},
     {Kind::kill_all_mobile_units,
@@ -69,48 +61,46 @@ static_assert(persisted_in_kind_order());
 ///
 /// @param kind condition kind
 /// @return its account name and counter, or null for a kind outside the table
-const Persisted* entry(Kind kind) noexcept {
+const oa::sim::victory::AccountRow<Condition, Kind>* entry(Kind kind) noexcept {
     const auto index = static_cast<std::size_t>(kind);
     return index < persisted.size() ? &persisted[index] : nullptr;
-}
-
-/// Restores the Satisfied and Celebrated flags every condition shares.
-///
-/// @param[in,out] condition condition whose satisfied and celebrated fields are set
-/// @param bank savegame bank with the condition's account open
-void load_common_flags(Condition& condition, data::persist::Bank* bank) {
-    condition.satisfied = data::persist::bank_get_int(bank, satisfied_field, 0);
-    condition.celebrated = data::persist::bank_get_int(bank, celebrated_field, 0);
 }
 
 } // namespace
 
 const char* condition_record_name(Kind kind) noexcept {
     const auto* p = entry(kind);
-    return p ? p->record : nullptr;
+    return p ? p->account : nullptr;
 }
 
 void save_condition(const Condition& condition, data::persist::Bank* bank) {
-    const auto* found = entry(condition.kind);
-    if (!found)
-        return;
-    const Persisted& p = *found;
-    data::persist::bank_open_account(bank, p.record);
-    if (p.counter_field != nullptr)
-        data::persist::bank_set_int(bank, p.counter_field, condition.*p.counter);
-    data::persist::bank_set_int(bank, satisfied_field, condition.satisfied);
-    data::persist::bank_set_int(bank, celebrated_field, condition.celebrated);
+    oa::sim::victory::save_condition(
+        condition,
+        persisted.data(),
+        persisted.size(),
+        bank,
+        [](data::persist::Bank* opened, const char* name) {
+            data::persist::bank_open_account(opened, name);
+        },
+        [](data::persist::Bank* opened, const char* name, int32_t value) {
+            data::persist::bank_set_int(opened, name, value);
+        }
+    );
 }
 
 void load_condition(Condition& condition, data::persist::Bank* bank) {
-    const auto* found = entry(condition.kind);
-    if (!found)
-        return;
-    const Persisted& p = *found;
-    data::persist::bank_open_account(bank, p.record);
-    if (p.counter_field != nullptr)
-        condition.*p.counter = data::persist::bank_get_int(bank, p.counter_field, 0);
-    load_common_flags(condition, bank);
+    oa::sim::victory::load_condition(
+        condition,
+        persisted.data(),
+        persisted.size(),
+        bank,
+        [](data::persist::Bank* opened, const char* name) {
+            data::persist::bank_open_account(opened, name);
+        },
+        [](data::persist::Bank* opened, const char* name, int32_t fallback) {
+            return data::persist::bank_get_int(opened, name, fallback);
+        }
+    );
 }
 
 bool save_conditions(Controller& controller, data::persist::Bank* bank, int32_t map_kind) {

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Animated buttons and labels, and the user-chat row. These routines have no body yet.
+// AnimButton, AnimStatic. These routines have no body yet.
 #pragma once
 
 #include <span>

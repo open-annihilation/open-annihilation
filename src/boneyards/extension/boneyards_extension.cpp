@@ -105,8 +105,9 @@
 // This extension table fills no new hook. None of 15 to 21 is a hook
 // this module fills. Version 23: the kit's colour tokens read the active
 // tone set. It is not a hook, and this module does not select one.
-// Version 24 gives the shell and Total Annihilation each their own table
-// version. This module fills the Total Annihilation table and no new hook.
+// Version 24 moves take_option, check_options, switch_handler, text,
+// startup, ready, shutdown, frame and release_runtime onto the shell
+// table. This module fills both tables. No hook was added.
 constexpr uint32_t kExtensionApiVersionFollowed = 24;
 static_assert(
     oa::app::extension_api_version == kExtensionApiVersionFollowed,
@@ -2193,7 +2194,8 @@ bool answer_strip_multiplayer(void* /*user*/) {
 ///
 /// @param context Extension context (unused).
 /// @param runtime The runtime being built.
-void startup(void* /*context*/, Runtime& runtime) {
+void startup(void* /*context*/, ShellSession* session) {
+    Runtime& runtime = session_runtime(session);
     g_quiet_load = false;
     // Before the loop, so the inactive-loop check does not release after its
     // first frames, while the login console is still opening. Only when a
@@ -2379,7 +2381,8 @@ void check_multiplayer_menu(void* /*context*/, [[maybe_unused]] Runtime& runtime
 ///              after_pump does nothing.
 ///              presented, the call after the frame is shown, reads the
 ///              presented frame when --check-boneyards-overlay is set.
-void frame(void* /*context*/, Runtime& runtime, FrameStage stage) {
+void frame(void* /*context*/, ShellSession* session, FrameStage stage) {
+    Runtime& runtime = session_runtime(session);
     // A quiet saved-game load has no Boneyards window and no login, so this
     // pump does nothing.
     if (g_quiet_load)
@@ -2517,7 +2520,8 @@ const char* return_label(void* /*context*/) {
 /// @param context Extension context (unused).
 /// @param runtime The runtime being destroyed. Only its address is used, to
 ///                drop the player-folder query and the file reader that name it.
-void release_runtime(void* /*context*/, Runtime& runtime) {
+void release_runtime(void* /*context*/, ShellSession* session) {
+    Runtime& runtime = session_runtime(session);
     boneyards_runtime_released();
     oa::boneyards::console::boneyards_console_set_driver_note(nullptr);
     g_lobby_seen = {};
@@ -2554,25 +2558,27 @@ void register_expansion_overlay() {
 
 } // namespace oa::app
 
-/// Fills the Boneyards' extension table (its oa_add_extension INIT) and network play's hooks.
+/// Fills the Boneyards' Total Annihilation table (its oa_add_extension INIT)
+/// and network play's hooks.
+///
+/// The option hooks and startup, frame and release_runtime are on the shell
+/// table (oa_extension_init_boneyards_shell). Both tables hold the same
+/// context. This registration names no release function.
 ///
 /// @param[out] table the Boneyards' table, zeroed on entry
 void oa_extension_init_boneyards(oa::app::Extension* table) {
     namespace app = oa::app;
     *table = {};
-    app::fill_boneyards_option_hooks(*table, app::boneyards_option_context());
-    table->startup = app::startup;
+    table->context = &app::boneyards_option_context();
     table->register_screens = app::register_screens;
     table->run_mode = app::run_mode;
     table->check_multiplayer_menu = app::check_multiplayer_menu;
-    table->frame = app::frame;
     table->close_requested = app::close_requested;
     table->app_mode_set = app::app_mode_set;
     table->match_game = app::match_game;
     table->match_event = app::match_event;
     table->keep_stored_password = app::keep_stored_password;
     table->return_label = app::return_label;
-    table->release_runtime = app::release_runtime;
     oa::app::netgame::extension_api::Hooks hooks{};
     app::fill_boneyards_report_hooks(hooks);
     hooks.page = app::boneyards_page;
@@ -2581,4 +2587,15 @@ void oa_extension_init_boneyards(oa::app::Extension* table) {
     oa::app::netgame::extension_api::set_hooks(hooks);
     oa::app::register_expansion_overlay();
     oa::app::register_boneyards_replay_kind();
+}
+
+/// Fills the Boneyards' shell table (its oa_add_extension SHELL_INIT).
+///
+/// @param[out] table the Boneyards' shell table, zeroed on entry
+void oa_extension_init_boneyards_shell(oa::app::ShellExtension* table) {
+    namespace app = oa::app;
+    app::fill_boneyards_option_hooks(*table, app::boneyards_option_context());
+    table->startup = app::startup;
+    table->frame = app::frame;
+    table->release_runtime = app::release_runtime;
 }

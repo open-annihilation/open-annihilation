@@ -71,8 +71,9 @@
 // Version 21 also adds ScreenServices::bound_focus_action. This extension
 // does not call it. Version 23: the kit's colour tokens read the active
 // tone set. It is not a hook, and this extension does not select one.
-// Version 24 gives the shell and Total Annihilation each their own table
-// version. This extension fills the Total Annihilation table and no new hook.
+// Version 24 moves take_option, check_options, switch_handler, text,
+// startup, ready, shutdown, frame and release_runtime onto the shell
+// table. This extension fills both tables. No hook was added.
 constexpr uint32_t kExtensionApiVersionFollowed = 24;
 static_assert(
     oa::app::extension_api_version == kExtensionApiVersionFollowed,
@@ -464,9 +465,14 @@ void draw_match_overlay(void* context, app::Runtime&, const app::MatchOverlay& o
 void oa_extension_init_kit_fixture(oa::app::Extension* table) {
     auto& state = kit_fixture::fixture_state();
     table->context = &state;
-    table->take_option = kit_fixture::take_option;
-    table->text = kit_fixture::text;
     table->register_screens = kit_fixture::register_screens;
     table->register_settings_pages = kit_fixture::register_settings_pages;
     table->draw_match_overlay = kit_fixture::draw_match_overlay;
+}
+
+void oa_extension_init_kit_fixture_shell(oa::app::ShellExtension* table) {
+    auto& state = kit_fixture::fixture_state();
+    table->context = &state;
+    table->take_option = kit_fixture::take_option;
+    table->text = kit_fixture::text;
 }

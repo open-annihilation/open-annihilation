@@ -1407,7 +1407,10 @@ and the overlay's kit calls, version 15 of the extension table).
 `screen-registry` checks the registrations: a page and a kit screen taken,
 and the refusals, the first of which is kept. `app-extension-list` checks
 that `register_settings_pages` is called for every extension in list order,
-and `extension-hooks-game` that the game calls it. In a build configured
+and `extension-game-activation` checks that a Total Annihilation extension
+stays unfilled, and holds no state, while the shell is the only active
+game. `extension-hooks-game` checks that the game calls
+`register_settings_pages`. In a build configured
 with `-DOA_RECORD_EXTENSION_HOOKS=ON`, `extension-kit`
 (`tests/extension/check_kit_fixture.py`) runs the Kit fixture, a test
 extension (`tests/extension/kit_fixture.cpp`) that uses the kit through the

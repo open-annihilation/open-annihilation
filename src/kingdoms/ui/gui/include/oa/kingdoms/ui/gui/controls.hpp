@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Whether a check box is checked and up. These routines have no body yet.
+// Named screen-widget routines. These routines have no body yet.
 #pragma once
 
 #include <span>

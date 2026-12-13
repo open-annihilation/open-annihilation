@@ -4,20 +4,833 @@
 // The order object and the queue on a unit.
 #pragma once
 
+#include "oa/base/layout.h"
+#include "oa/kingdoms/core/combat.hpp"
+#include "oa/kingdoms/core/game.hpp"
+#include "oa/kingdoms/core/unit.hpp"
+
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <string_view>
 
 namespace oa::kingdoms::sim::orders {
 
-/// The order object and the queue on a unit. Not implemented yet.
-inline constexpr std::array<std::string_view, 7> order_queue_not_implemented = {
-    "sim_script_start_building",
-    "sim_save_unit_type_name",
-    "sim_lookup_unit_type_name",
-    "sim_parse_build_script",
-    "sim_lookup_build_script",
-    "sim_issue_pickup",
-    "sim_queue_chosen_order",
+/// No named routine of this unit is waiting for a body.
+inline constexpr std::array<std::string_view, 0> order_queue_not_implemented = {};
+
+/// Bytes in one order. Slot 0 of an order store is never handed out, so a
+/// stored 0 means there is no order. The original heap has no fixed cap; the
+/// caller supplies the bound. A released slot is not handed out again.
+inline constexpr uint32_t order_bytes = 0x72;
+
+/// Bytes in one script-kind record.
+inline constexpr std::size_t order_kind_bytes = 0x19;
+
+/// Bytes in one saved order.
+inline constexpr std::size_t saved_order_bytes = 0x52;
+
+/// Bytes in one feature-animation gate. Byte 0x5d is still inside the unnamed
+/// block of the feature-animation record; this view asks for that byte to be
+/// split out. The tail is the two bytes that finish the 0x60-byte record.
+inline constexpr std::size_t feature_anim_gate_bytes = 0x60;
+
+/// Bytes in one map plot, as this unit reads it.
+inline constexpr std::size_t order_plot_bytes = 14;
+
+#pragma pack(push, 1)
+
+/// One order. Pointers are 32-bit tokens: a unit token is the match's unit-array
+/// base plus the unit's index times 0x138, and an order token is the store slot.
+/// A goal token is the byte offset in the goal store plus one. 0 is empty.
+struct KingdomsOrder {
+    uint32_t method{};
+    uint8_t kind{};
+    uint8_t state{};
+    uint32_t pieces{};
+    uint32_t wake_tick{};
+    uint32_t bound{};
+    uint32_t callback_method{};
+    /// Unit token on the callback list.
+    uint32_t target{};
+    uint32_t link_next{};
+    uint32_t self{};
+    int32_t pos_x{};
+    int32_t pos_y{};
+    int32_t pos_z{};
+    int16_t mark_x{};
+    int16_t mark_z{};
+    uint32_t carried_pair{};
+    int32_t span_a{};
+    int32_t span_b{};
+    int32_t span_c{};
+    int32_t span_d{};
+    int32_t span_e{};
+    int32_t span_f{};
+    int32_t count{};
+    int32_t extra{};
+    int32_t limit{};
+    uint32_t marks{};
+    uint32_t opened_tick{};
+    uint32_t link_pad{};
+    uint32_t next{};
+    uint32_t tail_a{};
+    uint32_t tail_b{};
 };
+
+/// One script kind. `handler` is the 32-bit code token at byte 4. `name` is an
+/// index into the environment's name table. The record is 25 bytes.
+struct ScriptKind {
+    uint8_t carried_before_handler[4]{};
+    uint32_t handler{};
+    uint8_t carried_before_marks[9]{};
+    uint32_t marks{};
+    uint32_t name{};
+};
+
+/// One saved order, 0x52 bytes, in the order the save reads and writes.
+struct SavedOrder {
+    uint16_t unit_slot{};
+    uint16_t target_slot{};
+    uint32_t goal_code{};
+    uint8_t kind{};
+    uint8_t state{};
+    uint32_t pieces{};
+    uint32_t wake_tick{};
+    int32_t pos_x{};
+    int32_t pos_y{};
+    int32_t pos_z{};
+    uint32_t mark{};
+    uint32_t carried_pair{};
+    int32_t span_a{};
+    int32_t span_b{};
+    int32_t span_c{};
+    int32_t span_d{};
+    int32_t span_e{};
+    int32_t span_f{};
+    int32_t count{};
+    int32_t extra{};
+    int32_t limit{};
+    uint32_t marks{};
+    uint32_t tail_a{};
+};
+
+/// Feature-animation bytes this unit reads. `allow` is the byte at 0x5d.
+struct FeatureAnimGate {
+    uint8_t carried[0x5d]{};
+    uint8_t allow{};
+    uint8_t tail[2]{};
+};
+
+/// One map plot. `back` is the word at byte 10: the low byte is back z and the
+/// high byte is back x. `marks` is the word at byte 12.
+struct OrderPlot {
+    uint8_t carried[8]{};
+    uint16_t feature{};
+    uint16_t back{};
+    uint16_t marks{};
+};
+
+#pragma pack(pop)
+
+OA_ASSERT_SIZE(KingdomsOrder, order_bytes);
+OA_ASSERT_OFFSET(KingdomsOrder, kind, 0x4);
+OA_ASSERT_OFFSET(KingdomsOrder, state, 0x5);
+OA_ASSERT_OFFSET(KingdomsOrder, pieces, 0x6);
+OA_ASSERT_OFFSET(KingdomsOrder, wake_tick, 0xa);
+OA_ASSERT_OFFSET(KingdomsOrder, bound, 0xe);
+OA_ASSERT_OFFSET(KingdomsOrder, target, 0x16);
+OA_ASSERT_OFFSET(KingdomsOrder, link_next, 0x1a);
+OA_ASSERT_OFFSET(KingdomsOrder, self, 0x1e);
+OA_ASSERT_OFFSET(KingdomsOrder, pos_x, 0x22);
+OA_ASSERT_OFFSET(KingdomsOrder, mark_x, 0x2e);
+OA_ASSERT_OFFSET(KingdomsOrder, mark_z, 0x30);
+OA_ASSERT_OFFSET(KingdomsOrder, carried_pair, 0x32);
+OA_ASSERT_OFFSET(KingdomsOrder, span_a, 0x36);
+OA_ASSERT_OFFSET(KingdomsOrder, count, 0x4e);
+OA_ASSERT_OFFSET(KingdomsOrder, extra, 0x52);
+OA_ASSERT_OFFSET(KingdomsOrder, limit, 0x56);
+OA_ASSERT_OFFSET(KingdomsOrder, marks, 0x5a);
+OA_ASSERT_OFFSET(KingdomsOrder, opened_tick, 0x5e);
+OA_ASSERT_OFFSET(KingdomsOrder, link_pad, 0x62);
+OA_ASSERT_OFFSET(KingdomsOrder, next, 0x66);
+OA_ASSERT_OFFSET(KingdomsOrder, tail_a, 0x6a);
+OA_ASSERT_OFFSET(KingdomsOrder, tail_b, 0x6e);
+OA_ASSERT_SIZE(ScriptKind, order_kind_bytes);
+OA_ASSERT_OFFSET(ScriptKind, handler, 0x4);
+OA_ASSERT_OFFSET(ScriptKind, marks, 0x11);
+OA_ASSERT_OFFSET(ScriptKind, name, 0x15);
+OA_ASSERT_SIZE(SavedOrder, saved_order_bytes);
+OA_ASSERT_OFFSET(SavedOrder, goal_code, 0x4);
+OA_ASSERT_OFFSET(SavedOrder, kind, 0x8);
+OA_ASSERT_OFFSET(SavedOrder, pieces, 0xa);
+OA_ASSERT_OFFSET(SavedOrder, pos_x, 0x12);
+OA_ASSERT_OFFSET(SavedOrder, tail_a, 0x4e);
+OA_ASSERT_SIZE(FeatureAnimGate, feature_anim_gate_bytes);
+OA_ASSERT_OFFSET(FeatureAnimGate, allow, 0x5d);
+OA_ASSERT_SIZE(OrderPlot, order_plot_bytes);
+OA_ASSERT_OFFSET(OrderPlot, feature, 8);
+OA_ASSERT_OFFSET(OrderPlot, back, 0xa);
+OA_ASSERT_OFFSET(OrderPlot, marks, 0xc);
+
+/// Caller-owned order slots. `used` starts at 1. A full store ends the program
+/// and names the list "order".
+struct OrderStore {
+    KingdomsOrder* orders{};
+    uint32_t capacity{};
+    uint32_t used{};
+};
+
+/// Caller-owned goal bytes. The original heap has no fixed cap and a failed
+/// allocation is a handled path, so a full store returns no goal. Each grant is
+/// aligned up to 4 bytes. The token is the starting offset plus one.
+struct GoalStore {
+    uint8_t* bytes{};
+    uint32_t capacity{};
+    uint32_t used{};
+};
+
+/// Calls this unit does not own. A null call ends the program and names it.
+/// Each note says which value is the whole register and which is one byte.
+struct OrderQueueHooks {
+    void* context{};
+
+    /// Seat word to the player record. The whole reference goes in. A null
+    /// player ends the program: the queue reads the player's first word.
+    KingdomsPlayer* (*player_from_ref)(void* context, oa_ref32 seat){};
+
+    /// Definition reference to the definition record. The whole reference goes in.
+    const KingdomsUnitDef* (*unit_definition)(void* context, oa_ref32 def){};
+
+    /// Kind byte to its script record. The program passes the address of the
+    /// kind byte and returns the record. A null record ends the program.
+    const ScriptKind* (*script_at)(void* context, uint8_t kind){};
+
+    /// Script name to a kind byte. The program writes that byte through an out
+    /// pointer and returns the pointer; 0 is a miss. This returns the byte.
+    uint8_t (*kind_for_name)(void* context, const char* name){};
+
+    /// Replaces the order's goal. The new goal is a whole token, and 0 detaches.
+    /// Stores the token at the goal field. When the token is nonzero, the order's
+    /// tail word is masked with 0xffffc8ff. The program also requires a bound
+    /// unit and its motion before it does those stores.
+    void (*replace_goal)(void* context, KingdomsOrder& order, uint32_t goal){};
+
+    /// The dword at the motion object's second word. Compared whole with the
+    /// order's goal token. 0 means the goal is not the motion's goal.
+    uint32_t (*motion_goal)(void* context, const KingdomsUnit& unit){};
+
+    /// Releases a goal. `flag` is the whole argument; destroy passes 1.
+    void (*release_goal)(void* context, uint32_t goal, int32_t flag){};
+
+    /// Frees the piece held in the order's link word. The word is passed whole.
+    void (*release_piece)(void* context, uint32_t piece){};
+
+    /// Script handler. `handler` is the script's code token, passed whole.
+    /// `code` is 2 when an order is destroyed. A zero token ends the program.
+    void (*script_piece)(
+        void* context, uint32_t handler, KingdomsUnit* bound, KingdomsOrder& order, int32_t code
+    ){};
+
+    /// Clears the building started for this order. Both arguments are the
+    /// values destroy passes: the bound unit and the order.
+    void (*clear_building)(void* context, KingdomsUnit* bound, KingdomsOrder& order){};
+
+    /// Weapon-slot signal. `code` is the whole argument. Code 3 means all three
+    /// slots, walked as 0, then 1, then 2.
+    void (*signal_effect)(void* context, KingdomsUnit& unit, int32_t code){};
+
+    /// Drops queued orders. `flag` is the whole second argument; the issuer
+    /// passes 0. The unit is the queue owner.
+    void (*drop_marked_orders)(void* context, KingdomsUnit& unit, int32_t flag){};
+
+    /// Sends an activity change. `code` and `extra` are the whole arguments.
+    /// The queue sends code 8 and extra 0 for the unit that owns the queue.
+    void (*send_unit_activity)(void* context, KingdomsUnit& unit, int32_t code, int32_t extra){};
+
+    /// Nonzero when the save already holds `key`. The result is the whole
+    /// register; zero means the key is absent.
+    int32_t (*key_exists)(void* context, void* section, const char* key){};
+
+    /// Saved text for `key`, or null. The program asks only when the value's
+    /// type is text, and it passes the result straight on.
+    const char* (*read_string)(void* context, void* section, const char* key){};
+
+    /// Stores `value` under `key`.
+    void (*store_string)(void* context, void* section, const char* key, const char* value){};
+
+    /// Type index for a unit name. The whole register is returned. The only
+    /// caller in this unit keeps the low 16 bits.
+    uint32_t (*type_from_name)(void* context, const char* name){};
+
+    /// Opens `name` inside the section. The section object is the first argument.
+    void (*open_section)(void* context, void* section, const char* name){};
+
+    /// Seeks the section to `offset`.
+    void (*seek_section)(void* context, void* section, int32_t offset){};
+
+    /// Reads `size` bytes. Returns the count actually read, whole register.
+    int32_t (*read_section)(void* context, void* section, void* dest, int32_t size){};
+
+    /// Writes `size` bytes.
+    void (*write_section)(void* context, void* section, const void* src, int32_t size){};
+
+    /// Unit saved in the packed word. The low 16 bits are the target slot and
+    /// the high 16 bits are the low half of the goal code. Returns the unit,
+    /// or null. The whole register is the pointer.
+    KingdomsUnit* (*unit_from_saved)(void* context, uint32_t packed, void* section){};
+
+    /// Restores a goal of `code` into `storage` (a goal token) of `bytes` bytes.
+    /// Returns the goal token to keep, or 0. Codes are 2 (0x36 bytes), 3 (0x2c),
+    /// 4 (0x14), 5 (0x18) and 6 (0x18).
+    uint32_t (*restore_goal)(
+        void* context,
+        int32_t code,
+        uint32_t storage,
+        uint32_t bytes,
+        KingdomsOrder& order,
+        void* section,
+        const char* key
+    ){};
+
+    /// Goal code, the whole register from the goal's third call. 0 if no goal.
+    int32_t (*goal_code)(void* context, uint32_t goal){};
+
+    /// Writes the goal. The goal's second call receives the order, the section
+    /// and the key.
+    void (*save_goal)(
+        void* context, uint32_t goal, KingdomsOrder& order, void* section, const char* key
+    ){};
+
+    /// Circle goal. `storage` is the 0x14-byte token. Returns the goal token.
+    /// Arguments are the order, the position x, the position z, and the extra word.
+    uint32_t (*make_circle)(
+        void* context, uint32_t storage, KingdomsOrder& order, int32_t x, int32_t z, uint32_t extra
+    ){};
+
+    /// Ring goal. `storage` is the 0x18-byte token. Returns the goal token.
+    uint32_t (*make_ring)(
+        void* context,
+        uint32_t storage,
+        KingdomsOrder& order,
+        int32_t x,
+        int32_t z,
+        uint32_t radius,
+        uint32_t extra
+    ){};
+
+    /// Rectangle goal. `storage` is the 0x18-byte token. Returns the goal token.
+    /// The two words are passed whole.
+    uint32_t (*make_rect)(
+        void* context, uint32_t storage, KingdomsOrder& order, uint32_t first, uint32_t second
+    ){};
+
+    /// Chooses a script kind. The program returns a pointer to the kind byte
+    /// and the caller reads that byte. This returns the byte. `mode` is 3 for
+    /// the chosen order and 2 for the maneuver in front of it.
+    uint8_t (*choose_script)(
+        void* context,
+        int32_t mode,
+        KingdomsUnit& unit,
+        const KingdomsUnit* other,
+        const int32_t* position,
+        int32_t flag
+    ){};
+
+    /// Finds a script by name. The whole register is the index.
+    int32_t (*find_script)(void* context, const char* name){};
+
+    /// Starts a script. The eight arguments after the context are the index,
+    /// then 0, 0, 2, the caller's word, 1, 0, 0. Each is a whole register.
+    void (*start_script)(
+        void* context,
+        int32_t index,
+        int32_t a,
+        int32_t b,
+        int32_t c,
+        int32_t d,
+        int32_t e,
+        int32_t f,
+        int32_t g
+    ){};
+
+    /// Sends the script call. Arguments are the unit, the index, 2, the word, 1, 0, 0.
+    void (*send_script_call)(
+        void* context,
+        uint32_t unit,
+        int32_t index,
+        int32_t a,
+        int32_t b,
+        int32_t c,
+        int32_t d,
+        int32_t e
+    ){};
+
+    /// Weapon slot for a builder. `which` is the whole argument; the caller
+    /// passes 0. The whole register comes back.
+    uint32_t (*weapon_slot)(void* context, KingdomsUnit& unit, int32_t which){};
+
+    /// Nearest live unit for that slot. The slot and the flag are whole
+    /// registers; the caller passes the slot and 0. The whole register comes back.
+    uint32_t (*pick_nearby_slot)(void* context, KingdomsUnit& unit, uint32_t slot, int32_t flag){};
+};
+
+/// Match, tables and calls for the order queue.
+struct OrderQueueEnv {
+    KingdomsGame* game{};
+    /// Units parallel to the match array. Index 0 is the unit at `unit_array_begin`.
+    KingdomsUnit* units{};
+    uint32_t unit_count{};
+    const KingdomsUnitDef* unit_defs{};
+    const KingdomsFeature* feature_defs{};
+    const FeatureAnimGate* feature_anims{};
+    const char* const* script_names{};
+    uint32_t script_name_count{};
+    OrderStore* orders{};
+    GoalStore* goals{};
+    OrderQueueHooks hooks{};
+};
+
+/// Reports whether the plot's feature definition allows bit 0x40.
+///
+/// A null plot returns 0. A feature below 0xfffa uses that index when it is
+/// below the definition count. A continuation (0xfffe) steps back by the plot's
+/// back cell and uses that feature. The definition allows the plot when its
+/// flag byte at 0x13c has bit 0x40. When the plot's mark byte has bit 8, the
+/// animation at the plot's back word is consulted, and bit 0x10 of its allow
+/// byte must be set. A missing animation does not reject the plot. The result
+/// is 0 or 1.
+///
+/// @param plot plot under the query, or null
+/// @param game match; the tile stride and the definition count are read
+/// @param defs feature definitions, one record of 0x140 bytes each
+/// @param anims feature-animation records
+/// @return 1 when the definition allows the plot, otherwise 0
+/// @quirk A continuation builds the definition pointer without checking the
+///        definition count. The animation path does check that count.
+int32_t feature_low_byte_mark(
+    const OrderPlot* plot,
+    const KingdomsGame& game,
+    const KingdomsFeature* defs,
+    const FeatureAnimGate* anims
+) noexcept;
+
+/// Reports whether the plot's feature definition allows bit 0x1000.
+///
+/// The walk matches feature_low_byte_mark. The definition test is the whole flag
+/// word masked with 0x1000, and the animation allow bit is 0x40.
+///
+/// @param plot plot under the query, or null
+/// @param game match
+/// @param defs feature definitions
+/// @param anims feature-animation records
+/// @return 1 when the definition allows the plot, otherwise 0
+int32_t feature_wide_mark(
+    const OrderPlot* plot,
+    const KingdomsGame& game,
+    const KingdomsFeature* defs,
+    const FeatureAnimGate* anims
+) noexcept;
+
+/// Reports whether the plot's feature definition allows bit 0x800.
+///
+/// The walk matches feature_low_byte_mark. The plot mark is the word at byte 12
+/// masked with 0x800, the definition test is the flag word masked with 0x800,
+/// and the animation allow bit is 0x20.
+///
+/// @param plot plot under the query, or null
+/// @param game match
+/// @param defs feature definitions
+/// @param anims feature-animation records
+/// @return 1 when the definition allows the plot, otherwise 0
+int32_t feature_flight_mark(
+    const OrderPlot* plot,
+    const KingdomsGame& game,
+    const KingdomsFeature* defs,
+    const FeatureAnimGate* anims
+) noexcept;
+
+/// Fills `order` from a kind and returns it.
+///
+/// The kind's script supplies the marks. Spans are stored, then the first is
+/// exchanged with the fourth when the fourth is smaller, and the third with
+/// the sixth on the same test. A null position stores three zeros and clears
+/// mark bit 0x400. A missing unit, a unit that is not alive, or a unit whose
+/// flags include 0x1000 clears mark bit 0x200. The callback link is kept only
+/// when bit 0x200 remains set.
+///
+/// @param order slot to fill; its store slot is written into the self field
+/// @param kind kind byte
+/// @param link_unit unit for the callback list, or null
+/// @param position three words, or null
+/// @param count count field
+/// @param extra extra field
+/// @param limit limit field
+/// @param span_a first span
+/// @param span_b second span
+/// @param span_c third span
+/// @param span_d fourth span
+/// @param span_e fifth span
+/// @param span_f sixth span
+/// @param env match, store and script call
+/// @return `order`
+/// @quirk The two span pairs are exchanged only when the later span is smaller.
+KingdomsOrder& order_construct(
+    KingdomsOrder& order,
+    uint8_t kind,
+    KingdomsUnit* link_unit,
+    const int32_t* position,
+    int32_t count,
+    int32_t extra,
+    int32_t limit,
+    int32_t span_a,
+    int32_t span_b,
+    int32_t span_c,
+    int32_t span_d,
+    int32_t span_e,
+    int32_t span_f,
+    OrderQueueEnv& env
+) noexcept;
+
+/// Releases an order's piece, script, building, goal and callback link.
+///
+/// A zero kind skips the piece, the script handler and the building clear.
+/// The goal is released when the bound unit's motion goal is missing or is a
+/// different token; a matching goal is detached through the goal replacement.
+/// Effect code 3 is sent when the bound unit is set and mark bit 0x8000 is clear.
+///
+/// @param order order to release
+/// @param env calls and the unit table
+void order_destroy(KingdomsOrder& order, OrderQueueEnv& env) noexcept;
+
+/// Stores `kind` and rebuilds the marks from that kind's script.
+///
+/// The kept marks are the old marks masked with 0x600. The script marks are
+/// masked with 0xfffff9ff and combined with those.
+///
+/// @param order order to update
+/// @param kind new kind byte
+/// @param env script call
+void order_set_kind(KingdomsOrder& order, uint8_t kind, OrderQueueEnv& env) noexcept;
+
+/// Inserts `order` into the unit's queue, in front of `before`.
+///
+/// A null `before` appends. Mark bit 0x20000 selects the flagged list. A seat
+/// that is empty or whose status is neither 1 nor 2 destroys the order, as does
+/// a zero kind or a live unit whose flags include 0x1000. When `before` is set,
+/// the order's marks omit 0x20020, and the unit's activity has bit 0x10,
+/// `before` advances one link. The following order's bit 0x2000 is copied onto
+/// the inserted order. When the inserted marks' low byte omits 0x60, the
+/// following order's state and pieces are cleared, and activity code 8 is sent
+/// when the unit's script bit 0 or activity bit 8 is set.
+///
+/// @param unit queue owner
+/// @param order order to insert; null does nothing once the seat has been accepted
+/// @param before order that will follow the new one, or null to append
+/// @param env seat, store and activity call
+void order_insert_in_queue(
+    KingdomsUnit& unit, KingdomsOrder* order, KingdomsOrder* before, OrderQueueEnv& env
+) noexcept;
+
+/// Removes `order` from its list and destroys it.
+///
+/// Mark bit 0x20000 selects the flagged list. An order that is not in the list
+/// is left alone. Bit 0x8000 is set when the order was not the primary head,
+/// including when it was removed from the flagged list.
+///
+/// @param unit queue owner
+/// @param order order to remove
+/// @param env store and destroy calls
+void order_unlink_and_destroy(
+    KingdomsUnit& unit, KingdomsOrder& order, OrderQueueEnv& env
+) noexcept;
+
+/// Moves `order` to the end of the primary list.
+///
+/// A null order or a zero kind returns. The walk starts at the primary head
+/// and does not look at the flagged list.
+///
+/// @param unit queue owner
+/// @param order order to move, or null
+/// @param env order store
+void order_move_to_queue_tail(
+    KingdomsUnit& unit, KingdomsOrder* order, OrderQueueEnv& env
+) noexcept;
+
+/// Ensures the primary queue holds a parked order, then sets bit 0x4000.
+///
+/// When no queued order has bit 0x4000 and `order`'s kind is nonzero, a new
+/// order of that kind is built at the unit's position and appended. A new
+/// order whose kind comes back as 0 is destroyed and bit 0x4000 is not set.
+///
+/// @param unit queue owner
+/// @param order order that records the parked mark
+/// @param env store and calls
+void order_ensure_parked(KingdomsUnit& unit, KingdomsOrder& order, OrderQueueEnv& env) noexcept;
+
+/// Queues `order` at the head of the list its marks select.
+///
+/// A zero kind destroys the order. Bit 0x20000 selects the flagged list.
+///
+/// @param unit queue owner
+/// @param order order to queue, or null
+/// @param env store and calls
+void order_queue_at_head(KingdomsUnit& unit, KingdomsOrder* order, OrderQueueEnv& env) noexcept;
+
+/// Appends `order`, or destroys it when its kind is 0.
+///
+/// @param unit queue owner
+/// @param order order to append, or null
+/// @param env store and calls
+void order_queue_front_or_drop(
+    KingdomsUnit& unit, KingdomsOrder* order, OrderQueueEnv& env
+) noexcept;
+
+/// Inserts `order` after the first primary order that has bit 0x1000.
+///
+/// The found order loses that bit. When none has it, the order is appended.
+/// A bad seat, a zero kind, or a live unit with flag 0x1000 destroys the order.
+/// The order's own marks gain bit 0x1000.
+///
+/// @param unit queue owner
+/// @param order order to insert, or null
+/// @param env seat, store and calls
+void order_queue_interrupt(KingdomsUnit& unit, KingdomsOrder* order, OrderQueueEnv& env) noexcept;
+
+/// Builds an order and queues it.
+///
+/// A zero kind returns before any allocation. A zero rectangle stores zero
+/// spans and a zero limit. A nonzero rectangle requires both span pointers.
+/// When `drop_gate` is 0 and the new marks omit bit 0x40, marked orders are
+/// dropped. Unless bit 0x20000 is set, primary orders with bit 0x2000 are
+/// removed from the head. The marks then gain bit 1, or become the previous
+/// marks combined with 0x800001 when the rectangle is set. A queue mode of 0
+/// with marks that omit 0x20020 interrupts; otherwise the order is queued at
+/// the head.
+///
+/// @param kind kind byte
+/// @param drop_gate nonzero skips the marked-order drop
+/// @param queue_unit unit whose queue receives the order
+/// @param link_unit unit stored on the callback link
+/// @param position three words, or null
+/// @param count count field
+/// @param extra extra field
+/// @param queue_mode nonzero queues at the head
+/// @param rectangle nonzero reads the two spans and sets mark bit 0x800000
+/// @param span_from three words, required when `rectangle` is nonzero
+/// @param span_to three words, required when `rectangle` is nonzero
+/// @param env store and calls
+void order_issue_built(
+    uint8_t kind,
+    int32_t drop_gate,
+    KingdomsUnit& queue_unit,
+    KingdomsUnit* link_unit,
+    const int32_t* position,
+    int32_t count,
+    int32_t extra,
+    int32_t queue_mode,
+    int32_t rectangle,
+    const int32_t* span_from,
+    const int32_t* span_to,
+    OrderQueueEnv& env
+) noexcept;
+
+/// Attaches a circle goal, or detaches the goal when the unit can fly.
+///
+/// The fly test is trait bit 0x800 on the bound unit's definition. The circle
+/// is 0x14 bytes. A full goal store detaches instead.
+///
+/// @param order order whose bound unit supplies the definition
+/// @param position three words; x and z are passed on
+/// @param extra extra word for the circle
+/// @param env definition and goal calls
+void order_attach_circle(
+    KingdomsOrder& order, const int32_t* position, uint32_t extra, OrderQueueEnv& env
+) noexcept;
+
+/// Attaches a ring goal, or detaches the goal when the unit can fly.
+///
+/// The ring is 0x18 bytes. A full goal store detaches instead.
+///
+/// @param order order whose bound unit supplies the definition
+/// @param position three words; x and z are passed on
+/// @param radius ring radius
+/// @param extra extra word
+/// @param env definition and goal calls
+void order_attach_ring(
+    KingdomsOrder& order,
+    const int32_t* position,
+    uint32_t radius,
+    uint32_t extra,
+    OrderQueueEnv& env
+) noexcept;
+
+/// Attaches a rectangle goal, or detaches the goal when the unit can fly.
+///
+/// The rectangle is 0x18 bytes. A full goal store detaches instead.
+///
+/// @param order order whose bound unit supplies the definition
+/// @param first first rectangle word
+/// @param second second rectangle word
+/// @param env definition and goal calls
+void order_attach_rect(
+    KingdomsOrder& order, uint32_t first, uint32_t second, OrderQueueEnv& env
+) noexcept;
+
+/// Sets the building mark after starting StartBuilding.
+///
+/// The script index is looked up by that name, the script is started, and the
+/// call is sent. The order's marks gain bit 0x200000.
+///
+/// @param unit_token unit token passed to the send
+/// @param order order that records the building
+/// @param word word passed to the start and the send
+/// @param env script calls
+void sim_script_start_building(
+    uint32_t unit_token, KingdomsOrder& order, uint16_t word, OrderQueueEnv& env
+) noexcept;
+
+/// Saves a unit type under the key UTYPENAME and a four-wide index.
+///
+/// When the key is absent, the index is nonzero, and the index is below the
+/// definition count, the text is stored at that definition's unit name.
+///
+/// @param section save section
+/// @param type_index type index; the low 16 bits select the definition
+/// @param env save calls and the definition table
+void sim_save_unit_type_name(void* section, uint16_t type_index, OrderQueueEnv& env) noexcept;
+
+/// Resolves a saved unit type.
+///
+/// When the UTYPENAME key exists, the saved text is resolved and that result
+/// is returned whole. Otherwise the definitions are scanned from index 1.
+/// A definition whose low trait byte has bit 0x80 is skipped. The return is
+/// one less than the index of the match, where the match is the `type_index`th
+/// definition that was not skipped, counting from 0. A count below 2 returns 0.
+/// A miss returns 0. The original miss clears only the low half of the register.
+///
+/// @param section save section
+/// @param type_index ordinal among definitions that are not marked 0x80
+/// @param env save calls and the definition table
+/// @return the resolved index, or 0
+uint32_t sim_lookup_unit_type_name(void* section, uint32_t type_index, OrderQueueEnv& env) noexcept;
+
+/// Fills `order` from a saved build script and returns it.
+///
+/// A null section, a null name, a name longer than 31 bytes, a short read, a
+/// missing name key, a kind of 0, or a saved unit that is not `unit` returns
+/// the cleared order. The packed target word is resolved and linked. A nonzero
+/// target slot whose link stays empty returns before the fields are copied.
+/// MobileBuild, VTOL_MobileBuild and BuildingBuild replace the count with the
+/// resolved type. Goal codes 2 through 6 restore a goal; code 0 clears it;
+/// any other code clears it and the kind.
+///
+/// @param order order to fill
+/// @param unit unit the save must name, or null when the saved slot is 0
+/// @param section save section
+/// @param name script name; longer than 31 bytes is rejected
+/// @param env save calls and stores
+/// @return `order`
+/// @quirk The goal key is the name plus one letter g. A 31-byte name needs 33
+///        bytes and the original buffer holds 32. This writes into 33 bytes.
+KingdomsOrder& sim_parse_build_script(
+    KingdomsOrder& order, KingdomsUnit* unit, void* section, const char* name, OrderQueueEnv& env
+) noexcept;
+
+/// Writes `order` into the save under `name`.
+///
+/// Returns 0 when the bound unit's slot differs from `unit`'s slot, or the
+/// section or the name is null, or the name is longer than 31 bytes. Returns 1
+/// after the record, the script name and any goal have been written. The three
+/// build-script names also save the count as a unit type.
+///
+/// @param order order to write; a missing bound unit ends the program
+/// @param unit unit whose slot must match the bound unit
+/// @param section save section
+/// @param name script name
+/// @param env save calls
+/// @return 1 when the save was written, otherwise 0
+int32_t sim_lookup_build_script(
+    KingdomsOrder& order,
+    const KingdomsUnit& unit,
+    void* section,
+    const char* name,
+    OrderQueueEnv& env
+) noexcept;
+
+/// Issues a pickup, or drops one that is already queued.
+///
+/// A zero kind returns 0. When `search` is nonzero, a queued order of the same
+/// kind whose link matches `target` (or `target` is null) and whose x and z are
+/// within 0x100000 of `position` is removed when `keep` is 0, and the call
+/// returns 1. `keep` nonzero returns 0 instead of removing it. When `footprint`
+/// is nonzero, a same-kind order whose footprint overlaps is removed when
+/// `keep` is 0. The new order is then issued on `queue_unit`, linked to
+/// `target`. GROUND_PICKUP and VTOL_PICKUP also issue Move_Seek_Pickup on the
+/// target, linked back to `queue_unit`. The call returns 0 after issuing.
+///
+/// @param kind kind byte
+/// @param search nonzero searches the queue before issuing
+/// @param queue_mode passed on as the issue queue mode
+/// @param queue_unit unit that receives the pickup
+/// @param target linked unit, and the unit that receives the seek order
+/// @param position three words, or null
+/// @param type_index footprint definition of the new order, also the issue count
+/// @param extra extra field
+/// @param keep nonzero refuses a matching queued order instead of removing it
+/// @param footprint nonzero also compares footprints
+/// @param env store and calls
+/// @return 1 when an existing order was removed, otherwise 0
+int32_t sim_issue_pickup(
+    uint8_t kind,
+    int32_t search,
+    int32_t queue_mode,
+    KingdomsUnit& queue_unit,
+    KingdomsUnit* target,
+    const int32_t* position,
+    int32_t type_index,
+    int32_t extra,
+    int32_t keep,
+    int32_t footprint,
+    OrderQueueEnv& env
+) noexcept;
+
+/// Queues the chosen order for `unit` against `other`.
+///
+/// Returns 0 when the two units are the same, when no move flag is set and both
+/// `engage` and `force` are 0, when no fire flag is set and `engage` is 0, or
+/// when the chosen kind is 0. The maneuver path runs when `force` is nonzero,
+/// or the move flags are exactly 0x10000 and `engage` is 0, and the unit has
+/// motion. That path queues a mode-2 order first, then the chosen order with
+/// the maneuver leash stored as the limit. Otherwise one order is queued.
+/// Returns 1 when the chosen order is queued.
+///
+/// @param unit unit that is choosing
+/// @param other the other unit
+/// @param engage nonzero satisfies the move and fire gates
+/// @param position optional position; a nonzero value selects the maneuver position
+/// @param counted nonzero is stored as the chosen order's extra
+/// @param force nonzero selects the maneuver path when the unit has motion
+/// @param env store and the script choice
+/// @return 1 when an order was queued, otherwise 0
+int32_t sim_queue_chosen_order(
+    KingdomsUnit& unit,
+    KingdomsUnit& other,
+    int32_t engage,
+    const int32_t* position,
+    int32_t counted,
+    int32_t force,
+    OrderQueueEnv& env
+) noexcept;
+
+/// Picks a nearby unit when the unit is armed and its fire order is 0x80000.
+///
+/// Any other flags return 0. Otherwise the weapon slot is queried with 0 and
+/// the nearby pick is queried with that slot and 0. The whole register comes back.
+///
+/// @param unit armed unit
+/// @param env weapon and nearby calls
+/// @return the picked value, or 0 when the flags do not match
+uint32_t order_pick_nearby_builder(KingdomsUnit& unit, OrderQueueEnv& env) noexcept;
 
 } // namespace oa::kingdoms::sim::orders

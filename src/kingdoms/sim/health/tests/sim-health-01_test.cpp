@@ -27,13 +27,13 @@ using oa::kingdoms::sim::health::not_implemented_routines;
 using oa::kingdoms::sim::health::set_veteran_level;
 
 struct LevelCase {
-    const char* name;
-    int32_t level;
-    uint32_t step;
-    uint32_t flags;
-    uint32_t override_bits;
-    int32_t prior;
-    int32_t want;
+    const char* name = nullptr;
+    int32_t level = 0;
+    uint32_t step = 0;
+    uint32_t flags = 0;
+    uint32_t override_bits = 0;
+    int32_t prior = 0;
+    int32_t want = 0;
 };
 
 void check_names() {
@@ -81,7 +81,9 @@ void check_levels() {
         {"largest level times three", 2147483647, 3, 0, 0, kept, 2147483646},
         {"smallest level", -2147483648, 1, 0, 0, kept, -2147483647},
         {"wide product", 8388608, 2147483647u, 0, 0, kept, 1065353216},
-        {"no veteran", 3, 100, OA_KINGDOMS_SPECIAL_NO_VETERAN, 0, kept, kept},
+        {"no veteran", 3, 100, 0x10u, 0, kept, kept},
+        {"every flag but no veteran", 3, 100, 0xffffffefu, 0, kept, 350},
+        {"no veteran with high flags", 3, 100, 0xffffff10u, 0, kept, kept},
         {"no veteran and a ghost", 3, 100,
          OA_KINGDOMS_SPECIAL_NO_VETERAN | OA_KINGDOMS_SPECIAL_GHOST, 0, kept, kept},
         {"ghost only", 3, 100, OA_KINGDOMS_SPECIAL_GHOST, 0, kept, 350},

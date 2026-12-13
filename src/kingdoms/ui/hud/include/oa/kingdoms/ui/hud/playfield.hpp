@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Playfield helpers that stay with the battle display. Nothing here is named yet.
+// Playfield helpers that stay with the battle display.
 #pragma once
 
 #include <span>

@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A Kingdoms campaign while a mission is played. The live campaign names no
-// routine. Campaign files, the iron plague check, and the end of a mission
-// name four routines, and none of those four has a body yet.
+// Campaign books and the iron plague check. One unit names no routine.
+// The other names two, and neither has a body yet.
 #pragma once
 
 #include "oa/kingdoms/data/campaign_runtime/instance.hpp"
@@ -19,7 +18,7 @@ namespace oa::kingdoms::data::campaign_runtime {
 inline constexpr std::size_t not_implemented_count =
     instance::not_implemented_count + progress::not_implemented_count;
 
-static_assert(not_implemented_count == 4);
+static_assert(not_implemented_count == 2);
 
 /// Names the routines that have no body yet, the live campaign first.
 ///

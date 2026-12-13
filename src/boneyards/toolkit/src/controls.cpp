@@ -278,8 +278,12 @@ bool button_left_up(Window* self, const Message* msg) {
         return false;
     }
     services_desktop_release_capture();
-    if (self->states.current == button_state::pressed) {
-        window_set_state(self, button_state::unpressed);
+    // A toolkit button has one pressed state and returns to Unpressed.
+    static constexpr int32_t pressed[] = {button_state::pressed};
+    const PressRule release{pressed, 1, button_state::unpressed};
+    int32_t next = 0;
+    if (take_press_release(self->states, &WindowStates::current, release, next)) {
+        window_set_state(self, next);
         if (self->ops->contains(self, msg->x, msg->y)) {
             button_activate(self);
         }

@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The profile group names one routine that has no body yet. The knowledge
-// group and the squad group declare none. Calling the named routine's
-// stand-in ends the program and names it.
+// The profile group names no routine yet. The knowledge group and the squad
+// group name the routines that stay in this module. One call of the stand-in
+// ends the program and names it.
 
 #include "oa/kingdoms/sim/ai.hpp"
 
@@ -21,17 +21,9 @@
 
 namespace {
 
-constexpr std::string_view k_profile[] = {
-    "sim_load_default_ai",
-};
-
 void check_profile() {
     const auto names = oa::kingdoms::sim::ai::profile::not_implemented_routines();
-    OA_CHECK(names.size() == sizeof k_profile / sizeof k_profile[0]);
-    for (std::size_t i = 0; i < names.size() && i < sizeof k_profile / sizeof k_profile[0]; ++i) {
-        std::printf("%.*s\n", static_cast<int>(names[i].size()), names[i].data());
-        OA_CHECK(names[i] == k_profile[i]);
-    }
+    OA_CHECK(names.empty());
     OA_CHECK(oa::kingdoms::sim::ai::profile::land_grid_margin == 6);
     OA_CHECK(oa::kingdoms::sim::ai::profile::water_grid_margin == 9);
 }
@@ -96,12 +88,7 @@ int main() {
     check_knowledge();
     check_squads();
 #ifndef _WIN32
-    for (const std::string_view name : profile)
-        expect_named_end(name);
-    for (const std::string_view name : knowledge)
-        expect_named_end(name);
-    for (const std::string_view name : squads)
-        expect_named_end(name);
+    expect_named_end("sim_step_ai_seat");
 #endif
     return oa::test::check_exit_status();
 }

@@ -57,10 +57,11 @@ have closed it. `intro-player-null` checks the player without SDL3.
 ## Movie playback
 
 Target `oa-media-movie-surface`, header `oa/media/movie_surface.hpp`,
-namespace `oa::media::movie`. It plays one movie: open, a loop that draws a
-frame when the next one is due, and close. The caller supplies the playback
-record, the frame it draws into, and the choices that differ between games.
-Every routine here has a body.
+namespace `oa::media::movie` (the declarations are `oa::media::playback`;
+`movie` names that namespace). It plays one movie: open, a loop that draws
+a frame when the next one is due, and close. The caller supplies the
+playback record, the frame it draws into, and the choices that differ
+between games. Every routine here has a body.
 
 The playback record carries the decoder, the stopped word, the last full
 frame and the device-ownership word. Those members may sit at any offset,
@@ -69,15 +70,18 @@ row stride, again at any offset, so an 8-bit frame and a wider frame are
 the same call.
 
 `MoviePolicy` holds the rest, and the caller fills it. The canvas is what
-the picture is centred in; a zero width leaves the picture at the left. The
-caller says whether a frame palette is copied, whether a window without
-focus skips the frame, which input events stop playback and what each one
-reports, and the flags passed to the decoder when the movie opens. One end
-keeps drawing until the frame routine sets the stopped word, which it does
-on the caller's last frame, after that frame has been drawn. The other end
-stops when the frame number reaches the frame count, before that frame is
-drawn, so a movie of one frame draws nothing. A caller that wants a pause
-when the frame is not due supplies the hook; otherwise the loop polls again.
+the picture is centred in; a zero width leaves the picture at the left, and
+a zero height leaves it at the top. The caller says whether a frame palette
+is copied, whether a window without focus skips the frame, which input
+events stop playback and what each one reports, and the flags passed to the
+decoder when the movie opens. When the caller checks focus, that question
+is asked before the stopped word, including when the movie has already
+stopped. One end keeps drawing until the frame routine sets the stopped
+word, which it does on the caller's last frame, after that frame has been
+drawn. The other end stops when the frame number reaches the frame count,
+before that frame is drawn, so a movie of one frame draws nothing. A caller
+that wants a pause when the frame is not due supplies the hook; otherwise
+the loop polls again.
 
 The decoder is the caller's as well. This library does not open a window and
 does not link a game's presenter. Showing the palette and clearing the frame
@@ -86,11 +90,13 @@ decoder's colour-remap flags. `copy_frame_palette` and `read_system_palette`
 write a palette of the caller's size and layout: the colours may have any
 stride, and the caller says how many are reserved at each end.
 
-`movie-surface` plays a scripted movie onto an 8-bit surface, centred on the
-480-line canvas, drawing the last frame and stopping on a character or a
-quit key. The same calls then run on a second record whose members and row
-stride sit elsewhere, with the other end rule, other keys and other open
-flags, and on a palette whose colours are wider than the 8-bit ones.
+`movie-surface` plays a scripted movie on a record whose members and row
+stride sit elsewhere, with its own canvas, end rule, keys and open flags,
+and on a palette whose colours are wider than a byte. It links no
+presenter. Total Annihilation's movie, its record, presenter, palette size
+and eight entry points, is `oa-present-movie` in `src/present`
+(`tools/layout/tiers.txt` row `src/present totala`). This module is shared,
+so that presenter stays in `src/present`.
 
 ## Director
 

@@ -1,14 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Movie playback on two records. One is the 8-bit surface. The other has a
-// different size and different member offsets, and a different end rule,
-// stride, keys and open flags.
+// Movie playback on a made-up record. Its size, member offsets, stride,
+// end rule, keys and open flags are this test's, not a game's.
 
 #include "oa/media/movie_surface.hpp"
-
-#include "oa/present/display.hpp"
-#include "oa/present/palette_tables.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -101,51 +97,6 @@ movie::MovieDecoder fake_decoder(FakeMovie& movie) {
     return decoder;
 }
 
-movie::MoviePolicy eight_bit_policy() {
-    movie::MoviePolicy policy;
-    policy.end = movie::PlaybackEnd::until_stopped;
-    policy.last_index_offset = 1;
-    policy.canvas_width = 0;
-    policy.canvas_height = 480;
-    policy.open_flags = 0;
-    policy.copy_palette = 1;
-    policy.check_focus = 1;
-    policy.stop_keys[0] = {movie::MovieEvent::key_char, 1, 0, 0, 1};
-    policy.stop_keys[1] = {movie::MovieEvent::quit_key, 1, 1, 1, 1};
-    policy.stop_key_count = 2;
-    return policy;
-}
-
-struct TaPresenter {
-    oa::Palette palette{};
-    int shown = 0;
-
-    template <class Playback>
-    void apply_palette(Playback&, const uint8_t* rgb) {
-        movie::copy_frame_palette(palette, rgb, 256);
-        if (oa::present::DisplayContext* display = oa::present::display_context()) {
-            oa::present::apply_palette_entries(
-                *display, palette.entries, 0, 256, display->device_palette
-            );
-        }
-    }
-
-    void activate(oa::Surface& frame) { oa::present::set_active_surface(&frame); }
-
-    void present(oa::Surface&) {
-        oa::present::draw_frame();
-        ++shown;
-    }
-};
-
-int presented = 0;
-int simulated_rate = -1;
-
-int32_t note_rate(int32_t rate) {
-    simulated_rate = rate;
-    return 0;
-}
-
 struct WidePlayback {
     uint8_t before_owns[24]{};
     int32_t owns_device{};
@@ -195,130 +146,28 @@ struct WidePalette {
     uint8_t tail[8]{};
 };
 
+struct PlainColor {
+    uint8_t r{};
+    uint8_t g{};
+    uint8_t b{};
+    uint8_t flags{};
+};
+
+struct PlainPalette {
+    PlainColor entries[256]{};
+};
+
 static_assert(sizeof(WidePlayback) != sizeof(movie::MoviePlayback));
 static_assert(offsetof(WidePlayback, stopped) != offsetof(movie::MoviePlayback, stopped));
 static_assert(offsetof(WidePlayback, decoder) != offsetof(movie::MoviePlayback, decoder));
-static_assert(offsetof(WideFrame, pixels) != offsetof(oa::Surface, pixels));
-static_assert(offsetof(WideFrame, pitch) != offsetof(oa::Surface, pitch));
-static_assert(offsetof(WideColor, r) != offsetof(oa::PaletteEntry, r));
+static_assert(offsetof(WideFrame, pixels) != 0);
+static_assert(offsetof(WideColor, r) != 0);
 
-void play_eight_bit(
-    oa::present::DisplayContext& display, oa::present::OffscreenSurface& offscreen
-) {
-    const movie::MoviePolicy policy = eight_bit_policy();
-    TaPresenter presenter;
-    FakeMovie movie;
-    movie.rgb[5 * 3] = 99;
-    movie.rgb[5 * 3 + 1] = 17;
-    movie.rgb[5 * 3 + 2] = 28;
-    movie::MoviePlayback playback;
-    playback.owns_device = 4;
-    playback.decoder = fake_decoder(movie);
-    simulated_rate = -1;
-    check(
-        movie::open_movie(playback, "intro.smk", 1, 0, note_rate, policy.open_flags) == 1 &&
-            movie.opened && movie.open_flags == 0 && movie.sound == 1 &&
-            playback.owns_device == 0 && simulated_rate == -1,
-        "movie opens with the caller's flags and sound"
-    );
-    movie::MovieInput input;
-    check(
-        movie::play_movie(playback, input, offscreen.surface, presenter, policy) == 0,
-        "plays to the end without a skip"
-    );
-    check(
-        presented == 3 && presenter.shown == 3 && playback.stopped == 1,
-        "every frame presented once"
-    );
-    check(
-        movie.decoded_y == 140 && movie.decoded_x == 0 && offscreen.pixels[140 * 640] == 12,
-        "frames centred on the 480-line canvas"
-    );
-    check(
-        presenter.palette.entries[5].r == 99 && presenter.palette.entries[5].g == 17 &&
-            presenter.palette.entries[5].b == 28 && display.device_palette.entries[5].r == 99,
-        "frame palette applied"
-    );
-    check(movie.frame == 2, "the last frame is drawn and not advanced past");
+int simulated_rate = -1;
 
-    movie::MoviePlayback skipped;
-    FakeMovie second;
-    skipped.decoder = fake_decoder(second);
-    movie::MovieInput keys;
-    keys.poll = [](void*) { return movie::MovieEvent::key_char; };
-    TaPresenter skip_presenter;
-    check(
-        movie::play_movie(skipped, keys, offscreen.surface, skip_presenter, policy) == 1 &&
-            second.frame == 0 && skip_presenter.shown == 0,
-        "a character key skips the movie"
-    );
-
-    int polls = 0;
-    movie::MoviePlayback clicked;
-    FakeMovie third;
-    clicked.decoder = fake_decoder(third);
-    movie::MovieInput click;
-    click.user = &polls;
-    click.poll = [](void* user) {
-        int& count = *static_cast<int*>(user);
-        if (count++ == 0) {
-            return movie::MovieEvent::other;
-        }
-        return movie::MovieEvent::none;
-    };
-    TaPresenter click_presenter;
-    const int shown_before = presented;
-    check(
-        movie::play_movie(clicked, click, offscreen.surface, click_presenter, policy) == 0 &&
-            presented == shown_before + 3,
-        "an unlisted event does not stop playback"
-    );
-
-    int quits = 0;
-    movie::MoviePlayback quitting;
-    FakeMovie fourth;
-    quitting.decoder = fake_decoder(fourth);
-    movie::MovieInput quit;
-    quit.user = &quits;
-    quit.poll = [](void*) { return movie::MovieEvent::quit_key; };
-    quit.request_quit = [](void* user) { ++*static_cast<int*>(user); };
-    TaPresenter quit_presenter;
-    check(
-        movie::play_movie(quitting, quit, offscreen.surface, quit_presenter, policy) == 1 &&
-            quits == 1 && fourth.frame == 0,
-        "a quit key stops playback and asks to leave"
-    );
-
-    movie::MovieInput blurred;
-    blurred.focused = [](void*) -> int32_t { return 0; };
-    FakeMovie held;
-    movie::MoviePlayback held_back;
-    held_back.decoder = fake_decoder(held);
-    TaPresenter held_presenter;
-    movie::render_movie_frame(held_back, blurred, offscreen.surface, held_presenter, policy);
-    check(
-        held.decoded_y == -1 && held_presenter.shown == 0, "a window without focus draws nothing"
-    );
-    movie::MoviePolicy unfocused = policy;
-    unfocused.check_focus = 0;
-    movie::render_movie_frame(held_back, blurred, offscreen.surface, held_presenter, unfocused);
-    check(
-        held.decoded_y == 140 && held_presenter.shown == 1,
-        "focus is skipped when the caller says so"
-    );
-
-    FakeMovie closed;
-    closed.fail_open = true;
-    movie::MoviePlayback rejected;
-    rejected.decoder = fake_decoder(closed);
-    simulated_rate = -1;
-    check(
-        movie::open_movie(rejected, "missing.smk", 1, 9, note_rate, 0) == 0 &&
-            simulated_rate == 9 && closed.sound == -1 && closed.opened == false,
-        "a missing movie returns 0 after the pacing hook"
-    );
-    movie::close_movie(playback);
-    check(movie.closes == 1 && playback.owns_device == 0, "close releases the decoder");
+int32_t note_rate(int32_t rate) {
+    simulated_rate = rate;
+    return 0;
 }
 
 void play_wide_record() {
@@ -436,16 +285,157 @@ void play_wide_record() {
             halt.stopped == 1 && halt_presenter.shown == 0,
         "the caller's last stop key ends playback"
     );
+    playback.owns_device = 4;
     movie::close_movie(playback);
-    check(movie.closes == 1, "close uses the wide record's decoder");
+    check(
+        movie.closes == 1 && playback.owns_device == 0,
+        "close uses the wide record's decoder and clears the device word"
+    );
+
+    FakeMovie voiced;
+    WidePlayback voice;
+    voice.decoder = fake_decoder(voiced);
+    simulated_rate = -1;
+    check(
+        movie::open_movie(voice, "voice.clip", 1, 1, note_rate, 0) == 1 && voiced.sound == 1 &&
+            simulated_rate == 1,
+        "open turns sound on and runs a pacing rate of 1"
+    );
+
+    FakeMovie missing;
+    missing.fail_open = true;
+    WidePlayback rejected;
+    rejected.owns_device = 5;
+    rejected.decoder = fake_decoder(missing);
+    simulated_rate = -1;
+    check(
+        movie::open_movie(rejected, "missing.clip", 1, 9, note_rate, 0) == 0 &&
+            simulated_rate == 9 && missing.sound == -1 && !missing.opened &&
+            rejected.owns_device == 5,
+        "a missing movie returns 0 after the pacing hook"
+    );
+}
+
+void check_focus_before_stopped() {
+    FakeMovie movie;
+    movie.height_px = 20;
+    movie.width_px = 40;
+    WidePlayback playback;
+    playback.decoder = fake_decoder(movie);
+    playback.stopped = 1;
+    uint8_t bytes[64]{};
+    WideFrame frame;
+    frame.pixels = bytes;
+    frame.pitch = 64;
+    WidePresenter presenter;
+    movie::MoviePolicy policy;
+    policy.check_focus = 1;
+    policy.canvas_width = 100;
+    policy.canvas_height = 80;
+    int calls = 0;
+    movie::MovieInput input;
+    input.user = &calls;
+    input.focused = [](void* user) -> int32_t {
+        ++*static_cast<int*>(user);
+        return 1;
+    };
+    movie::render_movie_frame(playback, input, frame, presenter, policy);
+    check(
+        calls == 1 && presenter.shown == 0 && movie.decoded_y == -1,
+        "a stopped movie asks about focus before it returns"
+    );
+    calls = 0;
+    policy.check_focus = 0;
+    movie::render_movie_frame(playback, input, frame, presenter, policy);
+    check(
+        calls == 0 && presenter.shown == 0, "a stopped movie skips focus when that choice is off"
+    );
+
+    playback.stopped = 0;
+    calls = 0;
+    policy.check_focus = 1;
+    input.focused = [](void* user) -> int32_t {
+        ++*static_cast<int*>(user);
+        return 0;
+    };
+    movie::render_movie_frame(playback, input, frame, presenter, policy);
+    check(
+        calls == 1 && presenter.shown == 0 && movie.decoded_y == -1,
+        "a window without focus draws nothing"
+    );
+}
+
+void check_stop_key_rules() {
+    movie::MoviePolicy policy;
+    policy.end = movie::PlaybackEnd::until_number_reaches_count;
+    policy.last_index_offset = 0;
+    policy.canvas_width = 0;
+    policy.canvas_height = 0;
+    policy.copy_palette = 0;
+    policy.check_focus = 0;
+    policy.stop_keys[0] = {movie::MovieEvent::key_char, 4, 0, 0, 0};
+    policy.stop_key_count = 1;
+
+    FakeMovie movie;
+    movie.frame = 1;
+    movie.frames = 4;
+    movie.height_px = 20;
+    movie.width_px = 40;
+    WidePlayback playback;
+    playback.decoder = fake_decoder(movie);
+    int polls = 0;
+    movie::MovieInput input;
+    input.user = &polls;
+    input.poll = [](void* user) {
+        int& count = *static_cast<int*>(user);
+        if (count++ == 0) {
+            return movie::MovieEvent::key_char;
+        }
+        return movie::MovieEvent::none;
+    };
+    uint8_t bytes[64]{};
+    WideFrame frame;
+    frame.pixels = bytes;
+    frame.pitch = 64;
+    WidePresenter presenter;
+    const int32_t result = movie::play_movie(playback, input, frame, presenter, policy);
+    check(playback.stopped == 0, "a stop key that does not set stopped leaves it clear");
+    check(
+        movie.frame == 4 && presenter.shown == 3,
+        "a key that does not return now plays on to the frame count"
+    );
+    check(result == 4, "a key that does not return now reports its own result");
+}
+
+void check_zero_canvas_height() {
+    FakeMovie movie;
+    movie.height_px = 20;
+    movie.width_px = 40;
+    WidePlayback playback;
+    playback.decoder = fake_decoder(movie);
+    movie::MoviePolicy policy;
+    policy.canvas_height = 0;
+    policy.canvas_width = 100;
+    policy.check_focus = 0;
+    uint8_t bytes[64]{};
+    WideFrame frame;
+    frame.pixels = bytes;
+    frame.pitch = 64;
+    WidePresenter presenter;
+    movie::MovieInput input;
+    movie::render_movie_frame(playback, input, frame, presenter, policy);
+    check(
+        movie.decoded_y == 0 && movie.decoded_x == 30,
+        "a canvas height of zero leaves the vertical origin at zero"
+    );
 }
 
 void check_palettes() {
-    oa::Palette system{};
+    PlainPalette system{};
     for (int32_t i = 0; i < 256; ++i) {
         system.entries[i].flags = 0x7f;
     }
-    oa::Palette copied;
+    PlainPalette copied;
     movie::read_system_palette(copied, system, 256, 10, 0x04);
     check(
         copied.entries[0].flags == 0 && copied.entries[9].flags == 0 &&
@@ -461,7 +451,7 @@ void check_palettes() {
     rgb[255 * 3] = 40;
     rgb[255 * 3 + 1] = 41;
     rgb[255 * 3 + 2] = 42;
-    oa::Palette frame_palette{};
+    PlainPalette frame_palette{};
     movie::copy_frame_palette(frame_palette, rgb, 256);
     check(
         frame_palette.entries[0].r == 1 && frame_palette.entries[0].g == 2 &&
@@ -497,20 +487,7 @@ void check_palettes() {
     );
 }
 
-} // namespace
-
-int main() {
-    oa::present::DisplayContext display;
-    display.sink.present =
-        [](void*, const uint8_t*, int32_t, int32_t, int32_t, const oa::Palette*) { ++presented; };
-    oa::present::bind_display(&display);
-    oa::present::init_display(display, false);
-    oa::present::OffscreenSurface offscreen;
-    offscreen.width = 640;
-    offscreen.height = 480;
-    oa::present::create_offscreen_surface(offscreen);
-
-    play_eight_bit(display, offscreen);
+void check_pixel_formats() {
     check(
         movie::movie_pixel_format(16, 0xF800, 0x07E0, 0x001F) == movie::movie_format_rgb565 &&
             movie::movie_pixel_format(16, 0xF800, 0x07C0, 0x003F) == movie::movie_format_bgr565 &&
@@ -520,10 +497,17 @@ int main() {
             movie::movie_pixel_format(8, 0, 0, 0) == 0,
         "pixel format flags"
     );
-    play_wide_record();
-    check_palettes();
+}
 
-    oa::present::bind_display(nullptr);
+} // namespace
+
+int main() {
+    play_wide_record();
+    check_focus_before_stopped();
+    check_stop_key_rules();
+    check_zero_canvas_height();
+    check_pixel_formats();
+    check_palettes();
     if (failures != 0) {
         return 1;
     }

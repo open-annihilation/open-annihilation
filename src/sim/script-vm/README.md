@@ -10,16 +10,17 @@ than a new script language or a complete COB runtime.
 - `find_script`: case-sensitive linear search of the COB function-name table.
   The span length is the script count. The first exact match is the index;
   otherwise the result is `-1`.
-- Context allocation: claims the lowest of eight `0xA4`-byte contexts, sets
-  its entry point, stack pointer `-1`, signal mask `1` and active state; fails
-  for a script index outside the table or a full pool.
+- Context allocation: claims the lowest free `0xA4`-byte context, sets its
+  entry point, stack pointer `-1`, signal mask `1` and active state; fails
+  for a script index outside the table or a full pool. The default machine
+  has eight contexts.
 - `Vm::query`: synchronous four-local query. A null pointer pushes zero and is
   skipped on writeback. The stack pointer is forced to 3, only that context
   runs at elapsed zero, and stack slots 0..3 are copied back. A RETURN operand
   is not the result. Allocation failure leaves the arguments unchanged.
-- `Vm::tick`: visits all eight contexts in ascending order once per update,
-  then integrates piece motion; `Vm::tick_context` is the interpreter entry
-  with its sleep/wait-state dispatch.
+- `Vm::tick`: visits every context in ascending order once per update, then
+  integrates piece motion; `Vm::tick_context` is the interpreter entry with
+  its sleep/wait-state dispatch.
 - Piece move/turn/spin, immediate transforms, visibility/cache/shade flags and
   effect callbacks.
 - Stack, arithmetic, comparison, logical and branch operations.
@@ -36,10 +37,11 @@ than a new script language or a complete COB runtime.
 - Sleep scaling and yield.
 - Per-update move, turn and spin integration, target clamping, 16-bit angle
   wrapping and completion state.
-- `Vm::export_state`: exports the eight raw contexts, active count, statics,
-  motion, host transforms and piece flags; return callback words are zeroed.
-- `Vm::import_state`: exact-size and identity-gated restoration, callback
-  clearing, host restoration and forced piece and global motion activation.
+- `Vm::export_state`: exports every context the machine holds, the active
+  count, statics, motion, host transforms and piece flags; return callback
+  words are zeroed.
+- `Vm::import_state`: restores a state with that same context count, then
+  clears callbacks, restores the host and forces piece and global motion on.
 
 Opcode `0x10037000` is bitwise XOR and `0x10038000` unary NOT, although some
 published COB opcode tables label them otherwise.
@@ -58,14 +60,17 @@ past the last selector pushes zero; a set past it changes nothing.
 arithmetic, templates over the axis record's members. The machine steps its
 own motion through them. Spin adds its acceleration once per call. A move or
 turn completes from either side, and a turn's angle stays in 16 bits.
-`export_state` and `import_state` remain the eight-thread payload.
+`export_state` records one context for every thread the machine was built
+with, and `import_state` takes a state of that count back. A caller that
+builds a machine with another count saves and restores that many. `encode`
+and `decode` still write the eight-thread packed payload; that caller passes
+its count to `encode_layout` and `decode_layout`.
 
 ## Bounds and unsupported operations
 
-The component keeps the game's eight contexts. Each has the stack and local
-slots the program's deepest script needs (`Vm::stack_slots`, walked once
-when the program is set): the 32 of the game's context record at least and
-4,096 (`limit::stack_slots`) at most. 3.1c never checks its 32: a deeper
+Each context has the stack and local slots the program's deepest script
+needs (`Vm::stack_slots`, walked once when the program is set): the 32 of
+the game's context record at least and 4,096 (`limit::stack_slots`) at most. 3.1c never checks its 32: a deeper
 expression writes over the contexts after it and runs on. Devolution's
 beacon tests a unit's type with a chain of 75 comparisons whose partial
 results all wait on the stack, 78 slots deep. A save keeps the first 32
@@ -128,9 +133,10 @@ their wait instructions keep the game's operand order and tick ordering.
 The unit-script host resolves the four extra host slots: `0x10044000` asks
 whether a unit id rides on this unit, `0x10045000` returns the carrier's id,
 and `0x1000A000` (`dont_shadow`) and `0x10009000` (`ignored_piece_op`) are
-no-ops there. RANDOM also uses `Host::random_bounded`, so its state remains in
-the shared engine RNG rather than an invented per-VM generator. Mock-host tests
-exercise the callback boundary.
+no-ops there. A machine holds eight opcode bindings. `0x1000A000` left
+unbound reaches `Host::dont_shadow`. RANDOM also uses `Host::random_bounded`,
+so its state remains in the shared engine RNG rather than an invented per-VM
+generator. Mock-host tests exercise the callback boundary.
 
 `Vm::export_state` and `Vm::import_state` bridge the live interpreter to the
 independent `oa-sim-script-state` payload codec. The public `ContextState` values

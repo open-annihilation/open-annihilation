@@ -17,6 +17,9 @@ GlobalHeader before spawning units. Absent condition keys produce the game's
 DestroyAllUnits victory object and AllUnitsKilled defeat object. The controller
 owns both arrays; an unregistered controller cannot receive notifications.
 
+The condition checks, the registration of a header's keys and each condition's
+savegame account are shared. This game supplies the records and the account table.
+
 `notify_unit_created` is complete: none of the 18 condition kinds reacts to a
 unit's creation. `dispatch` (conditions.hpp) runs each kind's unit-destroyed
 and unit-captured handler from a table keyed by kind, and `evaluate_condition`

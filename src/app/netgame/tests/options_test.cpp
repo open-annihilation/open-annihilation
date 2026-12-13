@@ -45,7 +45,7 @@ Parsed parse(const std::vector<const char*>& arguments, bool extended = true) {
     for (auto& argument : storage)
         argv.push_back(argument.data());
     oa::app::NetgameContext context{};
-    oa::app::Extension table{};
+    oa::app::ShellExtension table{};
     if (extended)
         oa::app::fill_option_hooks(table, context);
     auto app = oa::app::parse_options(static_cast<int>(argv.size()), argv.data(), table);
@@ -77,7 +77,7 @@ bool answer_launch_active(void*) {
 void check_frontend_entry() {
     oa::app::NetgameContext context{};
     oa::app::Extension table{};
-    oa::app::fill_option_hooks(table, context);
+    oa::app::fill_game_hooks(table, context);
     auto& block = context.launch.block;
     std::snprintf(block.session_name, sizeof block.session_name, "%s", "Room");
     std::snprintf(block.user_name, sizeof block.user_name, "%s", "Launcher");
@@ -387,7 +387,7 @@ int main() {
     );
     {
         oa::app::NetgameContext context{};
-        oa::app::Extension table{};
+        oa::app::ShellExtension table{};
         oa::app::fill_option_hooks(table, context);
         const char* runs = table.text(table.context, oa::app::ExtensionText::usage_runs);
         expect(
@@ -429,7 +429,7 @@ int main() {
     );
     {
         oa::app::NetgameContext context{};
-        oa::app::Extension table{};
+        oa::app::ShellExtension table{};
         oa::app::fill_option_hooks(table, context);
         std::vector<std::string> storage{"open-annihilation", "--join", "host.example"};
         std::vector<char*> argv;
@@ -536,7 +536,7 @@ int main() {
         std::vector<char*> argv;
         for (auto& argument : storage)
             argv.push_back(argument.data());
-        oa::app::Extension table{};
+        oa::app::ShellExtension table{};
         oa::app::fill_option_hooks(table, context);
         auto app = oa::app::parse_options(static_cast<int>(argv.size()), argv.data(), table);
         return Parsed{context.options, std::move(app)};

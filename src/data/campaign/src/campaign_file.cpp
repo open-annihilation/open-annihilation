@@ -6,6 +6,7 @@
 #include "oa/data/campaign/campaign_file.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/map_pack/map_name.hpp"
+#include "oa/data/mission_bind.hpp"
 
 #include "oa/core/game_state.h"
 #include "oa/base/text.hpp"
@@ -33,8 +34,6 @@ constexpr const char* kStartPos = "StartPos";
 constexpr const char* kAllSides = "ALL";
 constexpr std::size_t kStartPosLength = 8;
 constexpr int32_t kDefaultUnitsPerPlayer = 200;
-constexpr uint32_t kUnitStringLimit = 0x400;
-constexpr uint32_t kPoolGranule = 0x400;
 constexpr int32_t kMaxSchemas = 64;
 
 // Copies at most capacity - 1 characters of text into out and fills the rest
@@ -497,7 +496,7 @@ SessionKind campaign_kind(const CampaignFile* file) noexcept {
 }
 
 int32_t campaign_mission_file_size(const CampaignFile* file) noexcept {
-    return file->mission_file_size;
+    return oa::data::mission_bind::mission_file_size(file);
 }
 
 const char* campaign_localized_name(const CampaignFile* file) noexcept {
@@ -505,11 +504,11 @@ const char* campaign_localized_name(const CampaignFile* file) noexcept {
 }
 
 const char* campaign_mission_name(const CampaignFile* file) noexcept {
-    return file->mission_name;
+    return oa::data::mission_bind::mission_name(file);
 }
 
 int32_t campaign_mission_index(const CampaignFile* file) noexcept {
-    return file->mission_index;
+    return oa::data::mission_bind::mission_index(file);
 }
 
 const char* campaign_planet(const CampaignFile* file) noexcept {
@@ -893,133 +892,33 @@ bool campaign_load_mission_info(CampaignFile* file, const CampaignEnv* env, cons
     return ok;
 }
 
+// This game's placement numbers. A scale of 1 is the shift the maps already use.
+struct TaPlacement {
+    static constexpr int32_t horizontal_scale = 1;
+    static constexpr uint32_t pool_granule = 0x400;
+    static constexpr uint32_t string_limit = 0x400;
+    static constexpr bool immunity_low_bit = true;
+    static constexpr bool signed_angle = false;
+    static constexpr uint8_t mission_critical = mission_unit_flag::mission_critical;
+    static constexpr uint8_t ai_ignore = mission_unit_flag::ai_ignore;
+    static constexpr uint8_t ai_priority = mission_unit_flag::ai_priority_target;
+    static constexpr uint8_t initial_group_mask = mission_unit_flag::initial_group_mask;
+    static constexpr uint8_t immunity_bit = mission_unit_flag::immunity;
+    static constexpr MissionRuleType rule_none = MissionRuleType::none;
+    static constexpr MissionRuleType rule_start = MissionRuleType::start_position;
+
+    static void note_player(CampaignFile*, uint8_t) noexcept {}
+
+    static void extra_keys(CampaignFile*, MissionUnit&, const oa::formats::tdf::Block*) noexcept {}
+};
+
 bool campaign_parse_mission_data(
     CampaignFile* file, const char* schema_name, oa::formats::tdf::Document* ota
 ) noexcept {
-    oa::formats::tdf::reset_cursor(ota);
-    if (!oa::formats::tdf::select_section(ota, "globalheader") ||
-        !oa::formats::tdf::select_section(ota, schema_name))
-        return true;
-    const oa::formats::tdf::Block* schema = oa::formats::tdf::cursor(ota);
-    static constexpr const char* kUnitStrings[] = {"Unitname", "Ident", "InitialMission"};
-
-    const oa::formats::tdf::Block* units =
-        oa::formats::tdf::find_child(schema, oa::data::defs::map_units_section());
-    const uint32_t unit_count = oa::formats::tdf::child_count(units);
-    uint32_t pool = 0;
-    char scratch[kUnitStringLimit];
-    for (uint32_t i = 0; i < unit_count; ++i)
-        for (const char* key : kUnitStrings)
-            if (oa::formats::tdf::get_string(
-                    oa::formats::tdf::child_at(units, i), key, scratch, sizeof(scratch), ""
-                ))
-                pool += static_cast<uint32_t>(std::strlen(scratch)) + 1;
-    file->unit_count = static_cast<int32_t>(unit_count);
-    const std::size_t table = unit_count * sizeof(MissionUnit);
-    auto* block =
-        static_cast<uint8_t*>(std::calloc(1, (pool / kPoolGranule + 2) * kPoolGranule + table));
-    if (block == nullptr) {
-        file->unit_count = 0;
-        return false;
-    }
-    file->units = reinterpret_cast<MissionUnit*>(block);
-    char* strings = reinterpret_cast<char*>(block + table);
-    for (uint32_t i = 0; i < unit_count; ++i) {
-        MissionUnit& unit = file->units[i];
-        const oa::formats::tdf::Block* entry = oa::formats::tdf::child_at(units, i);
-        const char** targets[] = {&unit.unit_name, &unit.ident, &unit.initial_mission};
-        for (std::size_t k = 0; k < 3; ++k) {
-            if (oa::formats::tdf::get_string(
-                    entry, kUnitStrings[k], scratch, sizeof(scratch), ""
-                )) {
-                const std::size_t length = std::strlen(scratch);
-                std::memcpy(strings, scratch, length + 1);
-                *targets[k] = strings;
-                strings += length + 1;
-            } else {
-                *targets[k] = nullptr;
-            }
-        }
-        unit.x = static_cast<int32_t>(
-            static_cast<uint32_t>(oa::formats::tdf::get_int(entry, "XPos", 0)) << 16
+    return oa::data::mission_bind::
+        parse_schema<CampaignFile, MissionUnit, MissionRule, MissionFeature, TaPlacement>(
+            file, schema_name, ota, oa::data::defs::map_units_section()
         );
-        unit.y = static_cast<int32_t>(
-            static_cast<uint32_t>(oa::formats::tdf::get_int(entry, "YPos", 0)) << 16
-        );
-        unit.z = static_cast<int32_t>(
-            static_cast<uint32_t>(oa::formats::tdf::get_int(entry, "ZPos", 0)) << 16
-        );
-        const auto angle = static_cast<int32_t>(
-            static_cast<uint32_t>(oa::formats::tdf::get_int(entry, "Angle", 0)) << 16
-        );
-        unit.angle = static_cast<int16_t>(angle / 360);
-        unit.player = static_cast<uint8_t>(oa::formats::tdf::get_int(entry, "Player", 0));
-        if (unit.player == 0)
-            unit.player = 1;
-        unit.health_percent =
-            static_cast<int16_t>(oa::formats::tdf::get_int(entry, "HealthPercentage", 100));
-        unit.build_priority =
-            static_cast<int16_t>(oa::formats::tdf::get_int(entry, "BuildPriority", 0));
-        unit.creation_countdown = oa::formats::tdf::get_int(entry, "CreationCountdown", 0);
-        uint8_t flags = 0;
-        if (oa::formats::tdf::get_int(entry, "MissionCriticalUnit", 0) & 1)
-            flags |= mission_unit_flag::mission_critical;
-        if (oa::formats::tdf::get_int(entry, "AiIgnore", 0) & 1)
-            flags |= mission_unit_flag::ai_ignore;
-        if (oa::formats::tdf::get_int(entry, "AiPriorityTarget", 0) & 1)
-            flags |= mission_unit_flag::ai_priority_target;
-        flags |= static_cast<uint8_t>(oa::formats::tdf::get_int(entry, "InitialGroup", 0)) &
-                 mission_unit_flag::initial_group_mask;
-        if (oa::formats::tdf::get_int(entry, "Immunity", 0) & 1)
-            flags |= mission_unit_flag::immunity;
-        unit.flags = flags;
-    }
-
-    const oa::formats::tdf::Block* specials = oa::formats::tdf::find_child(schema, "specials");
-    const uint32_t rule_count = oa::formats::tdf::child_count(specials);
-    file->rule_count = static_cast<int32_t>(rule_count);
-    file->rules = static_cast<MissionRule*>(
-        std::calloc(rule_count != 0 ? rule_count : 1, sizeof(MissionRule))
-    );
-    int32_t unnumbered = 0;
-    for (uint32_t i = 0; file->rules != nullptr && i < rule_count; ++i) {
-        MissionRule& rule = file->rules[i];
-        rule.type = MissionRuleType::none;
-        const oa::formats::tdf::Block* entry = oa::formats::tdf::child_at(specials, i);
-        char what[0x100];
-        if (!oa::formats::tdf::get_string(entry, "specialwhat", what, sizeof(what), ""))
-            continue;
-        if (!prefix_nocase(what, kStartPos, kStartPosLength))
-            continue;
-        rule.type = MissionRuleType::start_position;
-        rule.x = static_cast<int16_t>(oa::formats::tdf::get_int(entry, "XPos", 0));
-        rule.z = static_cast<int16_t>(oa::formats::tdf::get_int(entry, "ZPos", 0));
-        const char* suffix = what + kStartPosLength;
-        const int32_t number =
-            std::isdigit(static_cast<unsigned char>(*suffix)) ? std::atoi(suffix) : ++unnumbered;
-        rule.index = number > 0 ? number - 1 : number;
-    }
-
-    const oa::formats::tdf::Block* features = oa::formats::tdf::find_child(schema, "features");
-    const uint32_t feature_count = oa::formats::tdf::child_count(features);
-    file->feature_count = static_cast<int32_t>(feature_count);
-    std::free(file->features);
-    file->features = static_cast<MissionFeature*>(
-        std::calloc(feature_count != 0 ? feature_count : 1, sizeof(MissionFeature))
-    );
-    for (uint32_t i = 0; file->features != nullptr && i < feature_count; ++i) {
-        MissionFeature& feature = file->features[i];
-        const oa::formats::tdf::Block* entry = oa::formats::tdf::child_at(features, i);
-        if (!oa::formats::tdf::get_string(
-                entry, "Featurename", feature.name, sizeof(feature.name), ""
-            ))
-            feature.name[0] = '\0';
-        feature.x = oa::formats::tdf::get_int(entry, "XPos", -1);
-        feature.z = oa::formats::tdf::get_int(entry, "ZPos", -1);
-        if (feature.x < 0 || feature.z < 0)
-            feature.name[0] = '\0';
-    }
-    return true;
 }
 
 void campaign_free_owned_blocks(CampaignFile* file) noexcept {

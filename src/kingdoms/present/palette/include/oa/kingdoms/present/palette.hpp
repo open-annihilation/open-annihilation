@@ -3,6 +3,19 @@
 
 // Index-space blends for one Kingdoms picture, and the expansion of that
 // picture onto a 16-bit frame.
+//
+// The frame is 1-5-5-5 for both software drawers: five red, five green and
+// five blue bits, and bit 15. Bit 15 is the interface mark. A software sample
+// leaves it clear. An interface sample sets it, except the keyed sample
+// 0x7C1F, which leaves it clear. Presentation ignores bit 15. A 5-5-5 display
+// receives the frame as stored. A 5-6-5 display is converted when the frame
+// is presented: red and green move up one bit, the low green bit stays zero,
+// and bit 15 is dropped. That conversion belongs to the presenter.
+//
+// The Software drawer's fill packs 5-6-5 into this same frame (`surface::Frame::fill`).
+// Those samples are not ramp samples: the fill keeps six green bits, and bit 15
+// is not the interface mark. The Software MMX fill packs 5-5-5. A caller must
+// not mix a 5-6-5 fill with samples from these routines.
 #pragma once
 
 #include "oa/formats/palette_sets.hpp"
@@ -14,13 +27,10 @@
 
 namespace oa::kingdoms::present::palette {
 
-/// Colours in one palette.
-inline constexpr int32_t colour_count = 256;
-/// First index of the darkening and brightening rows. A source index below this
-/// addresses memory before the 32-row table; the caller keeps indices in range.
+/// First index of the darkening and brightening rows. A source index outside
+/// 0x4F through 0x6E reads no table byte, and that destination pixel is left
+/// as it was. 0x6E is the last of the 32 rows.
 inline constexpr int32_t shade_row_origin = 0x4F;
-/// Rows in a darkening or brightening table.
-inline constexpr int32_t shade_row_count = 32;
 /// Bytes from one colour to the next in a pair table, and from one row to the next.
 inline constexpr int32_t index_stride = 256;
 /// Sample stored for a keyed index on an interface picture. Bit 15 is clear.
@@ -54,7 +64,7 @@ enum class BlendKind : int32_t {
 
 /// 256 software samples. Bit 15 is clear in every sample.
 struct Ramp {
-    std::array<uint16_t, colour_count> samples{};
+    std::array<uint16_t, formats::palette_sets::color_count> samples{};
 };
 
 /// The ramp and tables of one loaded palette. A null table is one the palette does not use.
@@ -82,18 +92,30 @@ struct Sources {
 };
 
 /// One 8-bit picture. Rows are `pitch` bytes apart. A pitch of 0 means `width`.
+///
+/// `bytes` is how many bytes `indices` points at. Zero means the picture
+/// itself, when that many bytes fit in a signed integer: `height` rows of the
+/// resolved pitch. A negative count refuses the walk.
 struct IndexedPicture {
     int32_t width{};
     int32_t height{};
     int32_t pitch{};
     uint8_t key{};
     uint8_t* indices{};
+    int32_t bytes{};
 };
 
 /// An 8-bit surface the blend walks. Rows are `pitch` bytes apart.
+///
+/// `width` and `height` are the rectangle that may be read or written.
+/// `bytes` is how many bytes `indices` points at. Zero means that rectangle,
+/// when its last byte fits in a signed integer. A negative count refuses the walk.
 struct IndexPlane {
+    int32_t width{};
+    int32_t height{};
     int32_t pitch{};
     uint8_t* indices{};
+    int32_t bytes{};
 };
 
 /// An inclusive rectangle. The right and bottom edges are drawn.
@@ -114,8 +136,9 @@ struct EntryColour {
 
 /// Packs one colour as 5 red, 5 green and 5 blue bits. Bit 15 is clear.
 ///
-/// The fourth byte of a palette entry is ignored. Bits below the top five of
-/// each channel are ignored.
+/// This is the 1-5-5-5 sample the software drawers store. The fourth byte of
+/// a palette entry is ignored. Bits below the top five of each channel are
+/// ignored.
 ///
 /// @param red red channel
 /// @param green green channel
@@ -142,6 +165,7 @@ void pack_ramp(std::span<const uint8_t> colours, Ramp& ramp);
 /// Points `set` at a loaded palette and packs its software ramp.
 ///
 /// A table whose file was empty stays null. This does not build a missing table.
+/// Shipped tables are kept as loaded.
 ///
 /// @param colours the 256 colours
 /// @param tables the files loaded for those colours
@@ -171,11 +195,19 @@ void bind(
 /// Blends a rectangle of indices through one table.
 ///
 /// A source index equal to `key` is left unwritten. The window is inclusive.
-/// A window with no area is not drawn. The destination uses only its top-left
-/// corner; the size is the source window. Nothing is clipped: the caller keeps
-/// the write inside the destination. A darkening or brightening source index
-/// outside 0x4F through 0x6E addresses memory outside the 32-row table. A null
-/// table ends the program.
+/// A window with no area, or whose right edge is left of its left edge, or
+/// whose bottom edge is above its top edge, is not drawn.
+///
+/// The whole call is refused, and nothing is written, when the window is not
+/// entirely inside the source, when the destination rectangle is not entirely
+/// inside the destination, when a pitch is negative, when `bytes` does not
+/// cover every index the walk would touch, or when any edge, size or pitch
+/// would overflow a signed integer. The part that would have fallen inside is
+/// not drawn either.
+///
+/// A darkening or brightening source index outside 0x4F through 0x6E reads no
+/// table byte, and that destination pixel is left as it was. A table index
+/// past the end of `table` does the same. An empty table ends the program.
 ///
 /// @param kind which lookup to use
 /// @param destination indices already in the frame's index layer
@@ -193,29 +225,37 @@ void blend(
     int32_t dest_x,
     int32_t dest_y,
     uint8_t key,
-    const uint8_t* table
+    std::span<const uint8_t> table
 );
 
 /// Replaces every index in a rectangle with `table[index]`.
 ///
-/// Rows run from the right. A width or height that is not positive is not
-/// walked. When the first index is 4-byte aligned and the width is a multiple
-/// of 4, each group of four is read before it is written. A null table ends
-/// the program.
+/// The rectangle starts at `plane.indices` and is `width` by `height`. Rows
+/// run from the right. A width or height that is not positive is not walked.
+/// The whole call is refused, and nothing is written, when that rectangle is
+/// not entirely inside the plane, when the pitch is negative, when `bytes`
+/// does not cover it, or when the size math would overflow a signed integer.
 ///
-/// @param indices first index of the first row
-/// @param pitch bytes from one row to the next
+/// When the first index is 4-byte aligned and the width is a multiple of 4,
+/// each group of four is read before it is written. An index past the end of
+/// `table` is left as it was. An empty table ends the program.
+///
+/// @param plane surface the rectangle is taken from
 /// @param width indices in one row
 /// @param height rows
-/// @param table 256 bytes
-void remap(uint8_t* indices, int32_t pitch, int32_t width, int32_t height, const uint8_t* table);
+/// @param table bytes addressed by an index
+void remap(IndexPlane& plane, int32_t width, int32_t height, std::span<const uint8_t> table);
 
 /// Rewrites a picture's indices for a unit that is still being built.
 ///
 /// An index equal to the key is left as it is. Every other index becomes a
 /// value from 0x20 through 0x9F. Only the low eight bits of each of the 256
-/// noise entries are read. `parameter` is mixed into the choice. The caller
-/// passes 256 entries; any other count ends the program.
+/// noise entries are read. `parameter` is mixed into the choice. A width or
+/// height that is not positive is not walked. The whole call is refused, and
+/// nothing is written, when the picture is not covered by `bytes`, when the
+/// pitch is negative, or when the size math would overflow a signed integer.
+/// The caller passes 256 entries; any other count ends the program when the
+/// picture would otherwise be walked.
 ///
 /// @param picture indices rewritten in place
 /// @param noise 256 entries
@@ -224,9 +264,21 @@ void rewrite_build(IndexedPicture& picture, std::span<const int32_t> noise, int3
 
 /// Expands an indexed picture through a software ramp onto a frame.
 ///
-/// An index equal to the key is left unwritten. Samples have bit 15 clear.
-/// Nothing is clipped. A null ramp ends the program. A picture with no area
-/// is not drawn.
+/// Only the part of the picture that falls inside the frame is drawn, and
+/// that part is drawn exactly as a rectangle that already fitted would be.
+/// A picture that misses the frame, a picture with no area, and a frame with
+/// no samples are not written. An index equal to the key is left unwritten.
+/// Samples have bit 15 clear. Bytes of the picture past `bytes` are not read;
+/// rows that would read them are not drawn; when the first visible row runs
+/// past `bytes`, the columns that fit are drawn.
+///
+/// The visible rectangle is the same walk as
+/// `oa::kingdoms::present::blit::copy_picture` for an indexed, keyed picture
+/// with a ramp, and that routine draws it. `copy_picture` does not clip, and
+/// it steps each row by the picture width, so the row pitch is passed as that
+/// width. A rectangle whose source or destination offset does not fit in a
+/// signed 32-bit index is not drawn.
+/// A null ramp ends the program when a pixel would be drawn.
 ///
 /// @param picture indexed source
 /// @param ramp 256 software samples
@@ -239,11 +291,14 @@ void expand(
 
 /// Expands an indexed picture the way an interface picture is expanded.
 ///
-/// An index equal to the key is stored as the transparent sample, with bit 15
-/// clear. Every other sample has bit 15 set. When `replacement` is set, that
-/// one palette entry is packed from its red, green and blue instead of the
-/// palette. The palette itself is not modified. A palette that is not 1024
-/// bytes ends the program.
+/// The clip is the same as `expand`: only the part inside the frame is drawn,
+/// and a frame with no samples is not written. This routine does not call
+/// `copy_picture`. A keyed index is stored as the transparent sample, and
+/// every other sample has bit 15 set, which that copy does not do.
+///
+/// When `replacement` is set, that one palette entry is packed from its red,
+/// green and blue instead of the palette. The palette itself is not modified.
+/// A palette that is not 1024 bytes ends the program when a pixel would be drawn.
 ///
 /// @param picture indexed source
 /// @param colours 256 colours, four bytes each

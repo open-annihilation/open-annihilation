@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The live campaign names no routine. Calling not_implemented still prints
-// the name it is given and ends the program.
+// This unit names no routine. Calling not_implemented still prints the
+// name it is given and ends the program.
 
 #include "oa/kingdoms/data/campaign_runtime.hpp"
 
@@ -20,8 +20,7 @@
 namespace {
 
 void check_named_none() {
-    const auto listed =
-        oa::kingdoms::data::campaign_runtime::instance::not_implemented_routines();
+    const auto listed = oa::kingdoms::data::campaign_runtime::instance::not_implemented_routines();
     std::printf("not implemented %zu\n", listed.size());
     OA_CHECK(oa::kingdoms::data::campaign_runtime::instance::not_implemented_count == 0);
     OA_CHECK(listed.empty());

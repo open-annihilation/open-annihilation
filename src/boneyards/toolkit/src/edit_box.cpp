@@ -62,7 +62,7 @@ int32_t shown_width(const EditBox* box) {
 // A navigation or modifier key shares its numeric range with characters, so
 // those keys are never inserted. Other codes are characters the player can type.
 bool is_typed_character(int32_t key) {
-    if (key >= key::del && key <= key::system) {
+    if (key_in_nav_span(key, toolkit_keys())) {
         return false;
     }
     return key >= 0 && utf8::taken(static_cast<char32_t>(key));
@@ -155,9 +155,11 @@ void edit_box_set_caption(Window* self, const char* text, int32_t /*style*/) {
     box->text[slice.bytes] = '\0';
     box->length = slice.chars;
     box->caret = slice.chars;
-    while (usable_width(box) < shown_width(box) && box->length > 0) {
-        edit_box_delete(box, false);
-    }
+    // Stop on an empty field. A caller that omits that test trims without it.
+    trim_while(
+        [&] { return usable_width(box) < shown_width(box) && box->length > 0; },
+        [&] { edit_box_delete(box, false); }
+    );
 }
 
 int32_t edit_state_index(Window* self, const char* name) {
@@ -273,7 +275,19 @@ bool edit_box_key_down(Window* self, const Message* msg) {
     }
     EditBox* box = as_edit(self);
     const int32_t k = msg->key;
-    if (composing(box) && k != key::escape) {
+    const KeyCodes keys = toolkit_keys();
+    // An edit box does not refuse keys while disabled. It does hold a composition.
+    const TextKeyGate gate = text_key_gate(
+        k,
+        keys,
+        TextKeyOptions{
+            .skip_when_disabled = false,
+            .hold_composition = true,
+            .disabled = false,
+            .composing = composing(box),
+        }
+    );
+    if (gate == TextKeyGate::hold) {
         return true;
     }
     if (is_typed_character(k)) {
@@ -282,35 +296,35 @@ bool edit_box_key_down(Window* self, const Message* msg) {
         insert_bytes(box, encoded, count);
         return true;
     }
-    switch (k) {
-    case key::del:
+    switch (nav_command(k, keys)) {
+    case NavCommand::del:
         edit_box_delete(box, true);
         return true;
-    case key::backspace:
+    case NavCommand::backspace:
         edit_box_delete(box, false);
         return true;
-    case key::left:
+    case NavCommand::left:
         if (box->caret != 0) {
             --box->caret;
         } else {
             sound_beep();
         }
         return true;
-    case key::right:
+    case NavCommand::right:
         if (box->caret < box->length) {
             ++box->caret;
         } else {
             sound_beep();
         }
         return true;
-    case key::home:
+    case NavCommand::home:
         if (box->caret != 0) {
             box->caret = 0;
             return window_default_key_down(self, msg);
         }
         sound_beep();
         break;
-    case key::end:
+    case NavCommand::end:
         if (box->caret != box->length) {
             box->caret = box->length;
             return window_default_key_down(self, msg);

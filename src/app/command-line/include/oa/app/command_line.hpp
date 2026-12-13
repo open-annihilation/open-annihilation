@@ -8,6 +8,8 @@
 // to an optional SwitchHandler.
 #pragma once
 
+#include "oa/app/shell/extension.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -59,32 +61,15 @@ enum class Status : uint8_t {
     unavailable_switch,
 };
 
-// The text a handler reads after its switch letter: what is attached to the
-// letter (possibly empty) and, through next_token, the tokens after it. A
-// token taken this way is not parsed as a switch; next_token returns null
-// past the last one. peek_token looks at that same next token without
-// taking it, so a handler can decline the letter and leave the token for
-// the handler that follows. A null peek_token cannot look ahead. The text
-// it returns is valid until the next peek on these tokens, or until the
-// parse returns.
-struct SwitchArguments {
-    const char* attached{};
-    const char* (*next_token)(void* tokens){};
-    void* tokens{};
-    const char* (*peek_token)(void* tokens){};
-};
+// The handler and its arguments are the shell's, so an extension that does
+// not include a Total Annihilation header can name them. These names are
+// that type.
+using SwitchArguments = oa::app::ShellSwitchArguments;
+using SwitchHandler = oa::app::ShellSwitchHandler;
 
 // Effects a handler asks the parse to apply for a switch it took.
-inline constexpr uint32_t switch_effect_skip_intro = 1;
-
-// Launch switches the engine leaves to an extension. take returns 0 when it
-// does not take the letter; reset is called at the start of every parse, where
-// skip_intro is reset.
-struct SwitchHandler {
-    void* context{};
-    int (*take)(void* context, char letter, const SwitchArguments* arguments, uint32_t* effects){};
-    void (*reset)(void* context){};
-};
+// kShellSwitchEffectSkipIntro, the same bit.
+inline constexpr uint32_t switch_effect_skip_intro = oa::app::kShellSwitchEffectSkipIntro;
 
 /// Parses a command line into `switches`, applying each recognised switch in order.
 ///

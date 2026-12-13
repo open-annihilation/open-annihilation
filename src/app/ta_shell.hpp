@@ -41,6 +41,7 @@ struct PlayedRuntime {
 /// @param attach_window points the remembered window place at this runtime
 /// @param after_create called once the runtime is ready and before the run
 /// @param after_context passed to `after_create`
+/// @param shell the shell hooks (ExtensionList::shell); omitted, no shell hook runs
 /// @return the runtime and the status its run returned
 [[nodiscard]] PlayedRuntime play_runtime(
     Options options,
@@ -54,7 +55,8 @@ struct PlayedRuntime {
     std::shared_ptr<const Runtime::LibraryReturn> library,
     bool attach_window,
     void (*after_create)(void* context),
-    void* after_context
+    void* after_context,
+    const ShellExtension& shell = {}
 );
 
 /// Starts a headless skirmish, shuts it down and starts it again, and checks
@@ -72,6 +74,7 @@ struct PlayedRuntime {
 /// @param renderer_host what made `renderer`; null for none
 /// @param full_screen the full-screen switch the window already holds
 /// @param attach_window points the remembered window place at each runtime
+/// @param shell the shell hooks (ExtensionList::shell); omitted, no shell hook runs
 /// @return 0 when the three digests are equal
 [[nodiscard]] int run_game_restart_check(
     Options options,
@@ -81,7 +84,8 @@ struct PlayedRuntime {
     SDL_Renderer* renderer,
     RendererHost* renderer_host,
     const FullScreenSwitch& full_screen,
-    bool attach_window
+    bool attach_window,
+    const ShellExtension& shell = {}
 );
 
 } // namespace oa::app

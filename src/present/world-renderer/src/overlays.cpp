@@ -235,23 +235,6 @@ void overlay_selection_box(
     );
 }
 
-void overlay_traffic_bar(
-    const Game& game,
-    const OverlayRaster& raster,
-    ::oa::Surface* surface,
-    Rect32 rect,
-    int32_t percent
-) {
-    const auto color = game_ui_color(game, ui_color_traffic_bar);
-    rect_outline(raster, surface, rect, color);
-    if (percent > traffic_bar_full - 1)
-        percent = traffic_bar_full;
-    if (percent > 0) {
-        rect.x2 = add32(mul32(sub32(rect.x2, rect.x1), percent) / traffic_bar_full, rect.x1);
-        fill_rect(raster, surface, rect, color);
-    }
-}
-
 void overlay_meter_bar(
     const OverlayRaster& raster,
     ::oa::Surface* surface,

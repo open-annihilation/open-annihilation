@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Panel construction and reading a list box. These routines have no body yet.
+// Panel. These routines have no body yet.
 #pragma once
 
 #include <span>

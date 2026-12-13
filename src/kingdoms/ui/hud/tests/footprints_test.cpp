@@ -16,7 +16,6 @@ int main() {
         "ui_hud_walk_cell_row",
         "ui_hud_trace_cell_span",
         "ui_hud_pick_end_banner",
-        "ui_hud_query_desktop_page",
     };
     const auto names = oa::kingdoms::ui::hud::not_implemented_footprints();
     OA_CHECK(names.size() == std::size(expected));

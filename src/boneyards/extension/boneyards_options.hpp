@@ -183,6 +183,6 @@ struct BoneyardsOptionContext {
 /// @param[in,out] table extension table; context, take_option,
 ///        check_options, switch_handler and text are set
 /// @param[in,out] context context the hooks read and write; becomes `table.context`
-void fill_boneyards_option_hooks(Extension& table, BoneyardsOptionContext& context);
+void fill_boneyards_option_hooks(ShellExtension& table, BoneyardsOptionContext& context);
 
 } // namespace oa::app

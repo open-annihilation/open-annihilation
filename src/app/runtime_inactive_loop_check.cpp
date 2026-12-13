@@ -101,7 +101,7 @@ void Runtime::begin_inactive_loop_check() {
     state.started = true;
     if (sdl_.window == nullptr)
         throw std::runtime_error("inactive loop check: needs the window");
-    if (extension_.frame == nullptr)
+    if (shell_.frame == nullptr)
         throw std::runtime_error("inactive loop check: the frame hook is not filled");
     const uint32_t wake = SDL_RegisterEvents(1);
     if (wake == static_cast<uint32_t>(-1))

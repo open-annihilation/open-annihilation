@@ -3,6 +3,7 @@
 
 #include "oa/sim/combat_state.hpp"
 #include "oa/base/game_math.hpp"
+#include "oa/sim/ai_shared.hpp"
 #include "oa/core/weapon_def.h"
 #include <algorithm>
 #include <cmath>
@@ -16,6 +17,7 @@
 
 namespace oa::sim::combat_state {
 using base::game_math::truncate_low32;
+namespace ai_shared = oa::sim::ai_shared;
 
 namespace {
 constexpr uint8_t preserved_flag_bits = 0xf0;
@@ -460,6 +462,27 @@ uint8_t low_byte(int32_t value) noexcept {
 constexpr float coefficient(uint32_t bits) noexcept {
     return std::bit_cast<float>(bits);
 }
+
+struct WeaponView {
+    bool can_attack{};
+    const WeaponScoreInput* weapons{};
+};
+
+struct WeaponScoreAccess {
+    static bool can_attack(const WeaponView& view) noexcept { return view.can_attack; }
+
+    static bool weapon_present(const WeaponView& view, int slot) noexcept {
+        return view.weapons[slot].present;
+    }
+
+    static int range(const WeaponView& view, int slot) noexcept {
+        return view.weapons[slot].range_world_units;
+    }
+
+    static int damage(const WeaponView& view, int slot) noexcept {
+        return static_cast<int>(view.weapons[slot].default_damage);
+    }
+};
 } // namespace
 
 int32_t classify_type(const StrategicType& type, const StrategicRefreshContext& context) noexcept {
@@ -484,14 +507,11 @@ int32_t classify_type(const StrategicType& type, const StrategicRefreshContext& 
     );
     const auto weapon_score =
         threat_score((type.abilities & ability_can_attack) != 0, weapon_inputs);
-    return std::clamp(
-        truncate_low32(
-            static_cast<double>(classification_base) +
-            static_cast<double>(type.build_cost_energy) * coefficient(0x3b03126fU)
-        ) + static_cast<int8_t>(low_byte(weapon_score)),
-        -100,
-        100
+    const auto economy = truncate_low32(
+        static_cast<double>(classification_base) +
+        static_cast<double>(type.build_cost_energy) * coefficient(0x3b03126fU)
     );
+    return ai_shared::classification(economy, weapon_score);
 }
 
 void strategic_refresh(
@@ -513,41 +533,36 @@ void strategic_refresh(
         ));
         const auto classification = classify_type(type, context);
         state.classifications[index] = low_byte(classification);
-        auto priority = 1;
-        if ((type.abilities & ability_can_attack) != 0)
-            priority = 21;
+        int32_t bonus = 0;
         if ((type.flags & def_flag_builder) != 0 && state.owned_counts[index] < 3)
-            priority += 30;
+            bonus += 30;
         if (resource < 0.0F)
-            priority += 50;
+            bonus += 50;
         if (type.extracts_metal != 0.0F)
-            priority += 50;
+            bonus += 50;
         if (type.makes_metal != 0)
-            priority += 25;
+            bonus += 25;
         if ((type.flags & def_flag_can_fly) != 0)
-            priority += 40;
+            bonus += 40;
         if (type.sonar_distance != 0)
-            priority += 15;
+            bonus += 15;
         if (type.radar_distance != 0)
-            priority += 5;
-        priority = truncate_low32(
-            static_cast<double>(priority) +
-            std::clamp(static_cast<double>(type.energy_make), 0.0, 30.0)
-        );
-        if (state.owned_counts[index] == 0)
-            priority = std::bit_cast<int32_t>(static_cast<uint32_t>(priority) << 2U);
-        if (state.owned_counts[index] == 1)
-            priority = std::bit_cast<int32_t>(static_cast<uint32_t>(priority) << 1U);
-        if (type.min_water_depth >= 0)
-            priority = std::bit_cast<int32_t>(static_cast<uint32_t>(priority) * 3U);
-        if ((context.pool_units_per_player >> 1U) < context.owner_unit_count)
-            priority += classification / 2;
-        if ((type.abilities & ability_can_load) != 0 || (type.flags & def_flag_is_feature) != 0 ||
-            (type.wind_generator != 0.0F && context.wind_max < context.wind_strength_divisor / 2))
-            priority = 0;
-        if (priority > 99)
-            priority = 100;
-        state.strengths[index][0] = low_byte(priority);
+            bonus += 5;
+        const int32_t after = (context.pool_units_per_player >> 1U) < context.owner_unit_count
+                                  ? classification / 2
+                                  : 0;
+        const bool suppress =
+            (type.abilities & ability_can_load) != 0 || (type.flags & def_flag_is_feature) != 0 ||
+            (type.wind_generator != 0.0F && context.wind_max < context.wind_strength_divisor / 2);
+        state.strengths[index][0] = ai_shared::build_priority({
+            (type.abilities & ability_can_attack) != 0,
+            bonus,
+            std::clamp(static_cast<double>(type.energy_make), 0.0, 30.0),
+            static_cast<int32_t>(state.owned_counts[index]),
+            type.min_water_depth >= 0,
+            after,
+            suppress,
+        });
         const auto rounded_cost = static_cast<float>(
             static_cast<double>(type.build_cost_energy) * coefficient(0xbb23d70aU)
         );
@@ -596,18 +611,8 @@ bool issue_attack_order(
 }
 
 int threat_score(bool can_attack, const WeaponScoreInput weapons[3]) noexcept {
-    int score = can_attack ? 0xb : 1;
-    for (int slot = 0; slot < 3; ++slot) {
-        if (!weapons[slot].present)
-            continue;
-        score += weapons[slot].range_world_units / 100 + 5 +
-                 static_cast<int>(weapons[slot].default_damage) / 0x28;
-    }
-    if (score > 100)
-        return 100;
-    if (score < -100)
-        return -100;
-    return score;
+    const WeaponView view{can_attack, weapons};
+    return ai_shared::threat_score<WeaponView, WeaponScoreAccess>(view);
 }
 
 float energy_rate(

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Build-button actions, the cursor holder and the radar picture widget. Nothing here is named yet.
+// Build-button actions, the cursor holder and the radar picture widget.
 #pragma once
 
 #include <span>

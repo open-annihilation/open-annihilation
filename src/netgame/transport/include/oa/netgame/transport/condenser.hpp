@@ -29,10 +29,13 @@ inline constexpr uint32_t condenser_compress_minimum = 0xd; // shorter payloads 
 inline constexpr uint32_t condenser_loss_roll_range = 101;  // percent roll, 0..100
 inline constexpr uint32_t rand15_range = 0x8000;            // rand() draws 0..0x7fff
 
-// Record types the per-type counters cover (2..0x2c); the other types
-// only reach the channel totals.
+// Per-type counters cover types 2 through the caller's last type. The
+// default last type is 0x2c. The arrays have a slot for every type through
+// 0x2e, so a caller can count that far. Every record, of any type, reaches
+// the channel byte total and the channel record count.
 inline constexpr uint8_t traffic_first_counted_type = 2;
-inline constexpr size_t traffic_record_types = 0x2d;
+inline constexpr uint8_t traffic_last_counted_type = 0x2c;
+inline constexpr size_t traffic_record_slots = 0x2f;
 
 // Direction of a counted record or datagram.
 enum class TrafficChannel : uint8_t { received = 0, sent = 1 };
@@ -69,10 +72,11 @@ struct TrafficDebugRates {
 // them; datagram counters see what the condenser sends and receives.
 struct TrafficStats {
     uint32_t reset_tick{}; // Game.tick at the last reset
-    uint32_t record_count[traffic_record_types][traffic_channels]{};
-    uint32_t record_bytes[traffic_record_types][traffic_channels]{};
-    uint32_t channel_bytes[traffic_channels]{}; // record bytes
-    uint32_t condensed_bytes{};                 // sent datagram bytes after condensing; never reset
+    uint32_t record_count[traffic_record_slots][traffic_channels]{};
+    uint32_t record_bytes[traffic_record_slots][traffic_channels]{};
+    uint32_t channel_bytes[traffic_channels]{};   // record bytes
+    uint32_t channel_records[traffic_channels]{}; // records, beside the bytes
+    uint32_t condensed_bytes{}; // sent datagram bytes after condensing; never reset
     uint32_t received_datagrams{};
     uint32_t received_bytes{}; // wire length
     uint32_t sent_datagrams{};
@@ -172,14 +176,21 @@ void condenser_init(Condenser* condenser) noexcept;
 /// @quirk Because the samples are kept, the first rate after a reset wraps in unsigned arithmetic.
 void traffic_stats_reset(TrafficStats* stats, uint32_t game_tick) noexcept;
 
-/// Counts one game record into its channel total and, for types 2..0x2c, its per-type counters.
+/// Counts one game record into its channel totals and, when its type is from
+/// 2 through last_type, its per-type counters.
 ///
 /// @param[in,out] stats Counters to update.
 /// @param type Record type byte.
 /// @param size Record length in bytes.
 /// @param channel Whether the record was received or sent.
+/// @param last_type Highest type with a per-type counter. 0x2c leaves types
+///        past that in the channel totals only.
 void traffic_stats_count_record(
-    TrafficStats* stats, uint8_t type, uint32_t size, TrafficChannel channel
+    TrafficStats* stats,
+    uint8_t type,
+    uint32_t size,
+    TrafficChannel channel,
+    uint8_t last_type = traffic_last_counted_type
 ) noexcept;
 
 /// Counts one condenser datagram.
@@ -190,16 +201,6 @@ void traffic_stats_count_record(
 /// @param channel Whether the datagram was received or sent.
 void traffic_stats_count_datagram(
     TrafficStats* stats, uint32_t size, int32_t condensed, TrafficChannel channel
-) noexcept;
-
-/// Reports send and receive throughput, resampling when more than 30 time ticks have passed.
-///
-/// @param[in,out] stats Counters whose rate samples are refreshed.
-/// @param now_time Current time in 1/30 s ticks.
-/// @param[out] send_rate Sent bytes per second at the last sample.
-/// @param[out] receive_rate Received bytes per second at the last sample.
-void traffic_stats_rates(
-    TrafficStats* stats, uint32_t now_time, uint32_t* send_rate, uint32_t* receive_rate
 ) noexcept;
 
 inline constexpr size_t traffic_debug_line_bytes = 0x50;

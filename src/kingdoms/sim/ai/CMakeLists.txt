@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Kingdoms computer players. Thirty-nine routines are named and have no body yet.
+# Kingdoms computer players. Twenty-two routines are named and have no body yet.
 add_library(oa-kingdoms-sim-ai
   src/sim-ai-01.cpp
   src/sim-ai-02.cpp

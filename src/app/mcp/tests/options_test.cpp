@@ -28,10 +28,10 @@ namespace automation = oa::app::automation;
 struct Harness {
     mcp::McpOptions mcp{};
     automation::EndpointOptions endpoint{};
-    oa::app::Extension mcp_table{};
-    oa::app::Extension net_table{};
-    oa::app::Extension auto_table{};
-    oa::app::Extension combined{};
+    oa::app::ShellExtension mcp_table{};
+    oa::app::ShellExtension net_table{};
+    oa::app::ShellExtension auto_table{};
+    oa::app::ShellExtension combined{};
     oa::app::command_line::SwitchHandler switches{};
 };
 
@@ -143,7 +143,7 @@ parse(const std::vector<const char*>& arguments, bool extended = true, bool keep
     for (auto& argument : storage)
         argv.push_back(argument.data());
     Harness harness;
-    oa::app::Extension empty{};
+    oa::app::ShellExtension empty{};
     if (extended)
         wire(harness);
     auto app = oa::app::parse_options(
@@ -278,7 +278,7 @@ void check_conflicts() {
 
 /// The usage line names --mcp and does not replace another extension's note.
 void check_usage() {
-    oa::app::Extension table{};
+    oa::app::ShellExtension table{};
     mcp::McpOptions options{};
     mcp::fill_option_hooks(table, options);
     const char* runs = table.text(&options, oa::app::ExtensionText::usage_runs);

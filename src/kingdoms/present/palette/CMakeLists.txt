@@ -8,7 +8,9 @@ target_include_directories(oa-kingdoms-present-palette PUBLIC include)
 target_link_libraries(
   oa-kingdoms-present-palette PUBLIC oa-kingdoms-present-surface oa-formats-palette-sets
 )
-target_link_libraries(oa-kingdoms-present-palette PRIVATE oa-options)
+target_link_libraries(
+  oa-kingdoms-present-palette PRIVATE oa-kingdoms-present-blit oa-options
+)
 target_compile_features(oa-kingdoms-present-palette PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

@@ -386,6 +386,31 @@ void test_supported_games() {
             saw_base = true;
     }
     OA_CHECK(saw_base);
+
+    const std::string demo_only = std::string{kSmall} +
+                                  "supportedGames: [kingdoms-demo]\n"
+                                  "requiredExpansions: [iron-plague]\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(demo_only), kept, problems));
+    bool saw_demo = false;
+    for (const pack::Problem& problem : problems) {
+        if (problem.message.find("extends none of the supported games") != std::string::npos &&
+            problem.message.find("Total Annihilation: Kingdoms demo") != std::string::npos)
+            saw_demo = true;
+    }
+    OA_CHECK(saw_demo);
+
+    const std::string both_titles = std::string{kSmall} +
+                                    "supportedGames: [kingdoms, kingdoms-demo]\n"
+                                    "requiredExpansions: [iron-plague]\n";
+    pack::Manifest with_demo;
+    problems.clear();
+    OA_CHECK(pack::read_manifest(as_bytes(both_titles), with_demo, problems));
+    OA_CHECK(problems.empty());
+    const std::vector<std::string> both_games{"kingdoms", "kingdoms-demo"};
+    const std::vector<std::string> iron{"iron-plague"};
+    OA_CHECK(with_demo.supported_games == both_games);
+    OA_CHECK(with_demo.required_expansions == iron);
 }
 
 /// The same field, read by a mod, a map pack, a language pack and a graphics pack.

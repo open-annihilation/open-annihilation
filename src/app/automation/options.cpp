@@ -235,7 +235,7 @@ std::string address_text(LoopbackFamily family, uint16_t port) {
     return text;
 }
 
-void fill_option_hooks(Extension& table, EndpointOptions& options) {
+void fill_option_hooks(ShellExtension& table, EndpointOptions& options) {
     table.context = &options;
     table.take_option = take_option;
     table.check_options = check_options;

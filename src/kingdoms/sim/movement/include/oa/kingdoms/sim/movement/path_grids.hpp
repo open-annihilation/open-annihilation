@@ -7,11 +7,11 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/data/defs_movement.hpp"
+#include "oa/kingdoms/sim/movement/not_implemented.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include <vector>
 
 namespace oa::kingdoms::sim::movement {
 
@@ -147,16 +147,37 @@ struct PathGridHooks {
     return game.block_after_load_percent[path_setup_progress_index];
 }
 
+/// A shoreline-sample list. The owner provides the storage, and `count` is how
+/// many samples are in use.
+///
+/// The start-position list holds one sample per start position, so its storage
+/// is ten samples. This routine appends those ten. An append into a full list
+/// names `start_samples` and ends the program.
+///
+/// ? The map-object list is the one map-object placement appends to and the
+/// build-candidate search reads. Placement is `net_place_map_object`, which is
+/// not declared; it belongs with the features module. It appends one sample
+/// for a feature whose sacred-site value is nonzero, and it does not place a
+/// second feature on a cell that already holds one, so that list is at most
+/// the map's cell count. The features module should confirm the bound. This
+/// routine does not append to that list.
+struct PathShoreList {
+    /// Storage the owner provides. An append writes at `count` and not past it.
+    std::span<PathShoreSample> storage{};
+
+    /// Samples in use. An append stores at this index, then adds one.
+    int32_t count{};
+};
+
 /// Builds a shoreline sample for each start position, then a path grid for each
 /// live movement class.
 ///
 /// The ten start positions are looked up, cleared, packed when present, and
-/// appended to `start_samples`. ? `map_object_samples` is the list map-object
-/// placement appends to and the build-candidate search reads. Samples already
-/// there then refresh any shoreline slot whose walk stays on the map. Each
-/// class whose name is nonzero is given a path grid of map_tiles_x by
-/// map_tiles_y. The class is refreshed only when mission_script is zero. The
-/// progress byte advances with the live classes and finishes at 100.
+/// appended to `start_samples`. Samples already in `map_object_samples` then
+/// refresh any shoreline slot whose walk stays on the map. Each class whose
+/// name is nonzero is given a path grid of map_tiles_x by map_tiles_y. The
+/// class is refreshed only when mission_script is zero. The progress byte
+/// advances with the live classes and finishes at 100.
 ///
 /// @param[in,out] game match whose progress, map size and mission script are used
 /// @param classes the movement classes
@@ -173,8 +194,8 @@ struct PathGridHooks {
 void sim_build_class_paths(
     KingdomsGame& game,
     std::span<data::defs_movement::MovementClass, data::defs_movement::move_class_count> classes,
-    std::vector<PathShoreSample>& start_samples,
-    std::vector<PathShoreSample>& map_object_samples,
+    PathShoreList& start_samples,
+    PathShoreList& map_object_samples,
     const PathGridHooks& hooks
 );
 

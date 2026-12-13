@@ -50,7 +50,8 @@ if(TARGET oa-game)
     target_link_libraries(oa-app-automation-window-fixture PRIVATE oa-app-headers
       oa-app-command-line oa-ui-frontend-renderer oa-ui-frontend-state oa-sim-scenario
       oa-ui-screen-registry oa-options)
-    oa_add_extension(oa-app-automation-window-fixture INIT oa_extension_init_window_fixture)
+    oa_add_extension(oa-app-automation-window-fixture INIT oa_extension_init_window_fixture
+      SHELL_INIT oa_extension_init_window_fixture_shell)
   endif()
   # What the endpoint reports of a match and of the battle room, read from
   # the canonical records and the multiplayer screens' lobby alone, so that

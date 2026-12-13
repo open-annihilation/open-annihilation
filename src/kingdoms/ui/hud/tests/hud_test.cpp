@@ -36,7 +36,6 @@ void check_registered_names() {
                 "ui_hud_walk_cell_row",
                 "ui_hud_trace_cell_span",
                 "ui_hud_pick_end_banner",
-                "ui_hud_query_desktop_page",
             },
         },
         {
@@ -70,7 +69,6 @@ void check_registered_names() {
                 "ui_hud_find_group_box",
                 "ui_hud_query_desktop_layer",
                 "ui_hud_load_ingame_desktop",
-                "ui_hud_query_desktop_slot",
                 "ui_hud_load_unit_info_art",
                 "ui_hud_open_unit_info",
                 "ui_hud_format_motion_stats",
@@ -111,15 +109,40 @@ void check_registered_names() {
         },
         {
             oa::kingdoms::ui::hud::not_implemented_battle_widgets,
-            {},
+            {
+                "ui_hud_draw_world_line",
+                "ui_hud_store_shade_pair",
+                "ui_hud_copy_hover_unit_name",
+                "RadarImage::construct",
+                "RadarImage::class_name_is",
+                "ui_hud_load_mission_radar",
+                "ui_hud_load_saved_radar_image",
+                "BuildButton::construct",
+                "BuildButton::class_name_is",
+                "ui_hud_build_button_press",
+                "ui_hud_build_button_add",
+                "ui_hud_build_button_subtract",
+                "ui_hud_build_action",
+                "ui_hud_close_overlay",
+                "ui_hud_show_victory_text",
+                "ui_hud_show_defeat_text",
+                "ui_hud_destroy_desktop",
+                "ui_hud_clear_low_byte",
+            },
         },
         {
             oa::kingdoms::ui::hud::not_implemented_messages,
-            {},
+            {
+                "ui_hud_query_desktop_slot",
+                "ui_hud_draw_messages",
+                "ui_hud_post_death_text",
+            },
         },
         {
             oa::kingdoms::ui::hud::not_implemented_playfield,
-            {},
+            {
+                "ui_hud_release_radar",
+            },
         },
     };
     std::size_t total = 0;
@@ -134,7 +157,7 @@ void check_registered_names() {
         }
         total += names.size();
     }
-    OA_CHECK(total == 45);
+    OA_CHECK(total == 65);
 }
 
 #ifndef _WIN32

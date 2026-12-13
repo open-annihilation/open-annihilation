@@ -171,7 +171,8 @@ add_subdirectory(src/base/bytes)
 add_subdirectory(src/base/game-loop)
 add_subdirectory(src/platform/preferences)
 add_subdirectory(src/platform/random)
-add_subdirectory(src/app/command-line)
+# The command line follows the shell, below: its header names the shell's
+# switch handler, so the library links oa-app-shell-includes.
 add_subdirectory(src/app/card)
 add_subdirectory(src/app/package-install)
 add_subdirectory(src/data/mission-types)
@@ -220,6 +221,8 @@ add_subdirectory(src/platform/file-types)
 add_subdirectory(src/platform/game-installs)
 add_subdirectory(src/ui/decoded)
 add_subdirectory(src/ui/services)
+# The presenter draws characters through this module, so the module exists first.
+add_subdirectory(src/ui/glyph-raster)
 add_subdirectory(src/present)
 add_subdirectory(src/ui/frontend-state)
 add_subdirectory(src/sim/script-state)
@@ -270,6 +273,7 @@ add_subdirectory(src/formats/ota)
 add_subdirectory(src/sim/simulation-state)
 add_subdirectory(src/sim/unit-spawn)
 add_subdirectory(src/sim/ballistics)
+add_subdirectory(src/sim/ai-shared)
 add_subdirectory(src/sim/combat-state)
 add_subdirectory(src/formats/tdf)
 add_subdirectory(src/formats/soft-mutator)
@@ -291,6 +295,8 @@ add_subdirectory(src/sim/ground-orders)
 add_subdirectory(src/sim/air)
 add_subdirectory(src/data/save-bank)
 add_subdirectory(src/data/persist)
+add_subdirectory(src/sim/victory)
+add_subdirectory(src/data/mission-bind)
 add_subdirectory(src/sim/scenario)
 add_subdirectory(src/data/campaign)
 add_subdirectory(src/sim/unit-events)
@@ -379,7 +385,7 @@ add_library(oa-app-game-options src/app/startup.cpp)
 add_library(oa::app::game_options ALIAS oa-app-game-options)
 target_link_libraries(oa-app-game-options PUBLIC oa-app-headers)
 target_link_libraries(oa-app-game-options PUBLIC oa-ui-frontend-renderer oa-ui-frontend-state oa-sim-scenario
-  oa-ui-screen-registry oa-app-command-line oa-platform-preferences oa-app-mod-profile
+  oa-ui-screen-registry oa-platform-preferences oa-app-mod-profile
   PRIVATE oa-app-bench oa-app-benchmark-suite oa-app-package-install oa-platform-job-pool
   oa-platform-display-modes oa-options oa-data-content-bundles oa-data-mutators oa-base-signing
   oa-present-minimap-movie)
@@ -514,6 +520,10 @@ add_library(oa::app::render_pattern ALIAS oa-app-render-pattern)
 target_link_libraries(oa-app-render-pattern PRIVATE oa-present-world-renderer oa-options)
 add_subdirectory(src/app/shell)
 target_link_libraries(oa-app-headers INTERFACE oa-app-shell-includes)
+# The command line's header names the shell switch handler. Added here, once
+# oa-app-shell-includes exists, and linked onto the option library above.
+add_subdirectory(src/app/command-line)
+target_link_libraries(oa-app-game-options PUBLIC oa-app-command-line)
 # The parts of --bench that hold no game (bench.hpp): its view file, the
 # spread of the times it measures and the lines it prints, with the stage
 # timers the match frame marks (bench_timers.hpp), off outside a bench.
@@ -6596,7 +6606,8 @@ if(TARGET oa-app-game-options AND TARGET oa-app-netgame-options)
   target_link_libraries(oa-app-game-options PRIVATE oa-app-netgame-options)
 endif()
 if(TARGET oa-app-netgame)
-  oa_add_extension(oa-app-netgame INIT oa_extension_init_netgame SWITCHES cehnpty)
+  oa_add_extension(oa-app-netgame INIT oa_extension_init_netgame
+                   SHELL_INIT oa_extension_init_netgame_shell SWITCHES cehnpty)
 endif()
 # The screen-reader tree as its own library, so the check under
 # src/app/automation can link it without naming a file outside that
@@ -6620,7 +6631,8 @@ endif()
 # play's, so that it comes after it in the extension list.
 add_subdirectory(src/app/automation)
 if(TARGET oa-app-automation)
-  oa_add_extension(oa-app-automation INIT oa_extension_init_automation)
+  oa_add_extension(oa-app-automation INIT oa_extension_init_automation
+                   SHELL_INIT oa_extension_init_automation_shell)
 endif()
 # The family's ring reads the control listing. The endpoint links that
 # library privately, so the game links it for the headers and the list.
@@ -6638,7 +6650,8 @@ endif()
 # to MCP first.
 add_subdirectory(src/app/mcp)
 if(TARGET oa-app-mcp)
-  oa_add_extension(oa-app-mcp INIT oa_extension_init_mcp)
+  oa_add_extension(oa-app-mcp INIT oa_extension_init_mcp
+                   SHELL_INIT oa_extension_init_mcp_shell)
 endif()
 # The tests' view of the installation network play's tests read
 # (oa/test/netgame_installs.hpp), and network play's launch bound to a
@@ -6661,7 +6674,7 @@ add_subdirectory(src/formats/gltf)
 add_subdirectory(src/formats/content-needs)
 add_subdirectory(src/formats/graphics-pack)
 add_subdirectory(src/formats/jpeg)
-add_subdirectory(src/formats/kingdoms-gui)
+add_subdirectory(src/formats/gui)
 add_subdirectory(src/formats/palette-sets)
 add_subdirectory(src/formats/tsf)
 add_subdirectory(src/kingdoms/app)
@@ -6695,9 +6708,8 @@ add_subdirectory(src/kingdoms/netgame/control)
 add_subdirectory(src/kingdoms/netgame/launch)
 add_subdirectory(src/kingdoms/netgame/lobby)
 add_subdirectory(src/kingdoms/netgame/match)
-add_subdirectory(src/kingdoms/netgame/match-port)
+add_subdirectory(src/kingdoms/netgame/match-status)
 add_subdirectory(src/kingdoms/netgame/records)
-add_subdirectory(src/kingdoms/netgame/records-port)
 add_subdirectory(src/kingdoms/netgame/session)
 add_subdirectory(src/kingdoms/netgame/transport)
 add_subdirectory(src/kingdoms/netgame/unclassified)
@@ -6721,10 +6733,10 @@ add_subdirectory(src/kingdoms/sim/ai)
 add_subdirectory(src/kingdoms/sim/brains)
 add_subdirectory(src/kingdoms/sim/combat)
 add_subdirectory(src/kingdoms/sim/construction)
+add_subdirectory(src/kingdoms/sim/health)
 add_subdirectory(src/kingdoms/sim/core)
 add_subdirectory(src/kingdoms/sim/economy)
 add_subdirectory(src/kingdoms/sim/features)
-add_subdirectory(src/kingdoms/sim/health)
 add_subdirectory(src/kingdoms/sim/map)
 add_subdirectory(src/kingdoms/sim/movement)
 add_subdirectory(src/kingdoms/sim/orders)

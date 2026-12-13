@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace oa::media::movie {
+namespace oa::media::playback {
 
 namespace {
 
@@ -36,4 +36,4 @@ uint32_t movie_pixel_format(
     return 0;
 }
 
-} // namespace oa::media::movie
+} // namespace oa::media::playback

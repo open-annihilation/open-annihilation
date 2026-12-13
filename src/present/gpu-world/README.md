@@ -339,15 +339,23 @@ a canvas the caller already holds. It writes only that sprite's pixels and
 does not copy the canvas. The name it asks the lookup for is the sequence
 name. The frame is the one the original animation is showing, so the
 picture changes when that animation's duration runs out and not before. The
-palette frame still gives the rectangle and the hotspot. No built-in
+palette frame still gives the size and the hotspot. No built-in
 renderer calls this.
 
-A truecolour picture may be any size. It is stretched to the palette
-frame's box, hotspot included, so its proportions should be the frame's.
-Pixel `x` of a frame `dest` wide reads source texel
-`x * (source - 1) / (dest - 1)`, truncating, and the same down. A one-pixel
-edge reads texel 0, and the last pixel reads the last texel. Its alpha is
-its own. There is no gamma on a replacement. Alpha 0 is left unwritten.
+A truecolour picture may be any size. A whole scale is canvas pixels per
+original pixel, from 1 to 4, the range truecolour terrain uses for texels
+per map pixel. A scale of 0 or more than 4 draws nothing. The sprite's box
+on the canvas is the palette frame's width and height times the scale. The
+place is the hotspot in canvas pixels, and the box's top-left is that place
+minus the origin times the scale, so the hotspot stays on the same point of
+the picture at every scale. Canvas pixel `x` of the box reads texel
+`x * (source width - 1) / (frame width * scale - 1)`, truncating, and the
+same down. A one-pixel edge reads texel 0, and the last pixel reads the
+last texel. A picture exactly the frame's size times the scale is drawn
+texel for pixel, and at scale 1 nothing changes. The useful sizes are the
+frame's size times 1, 2, 3 or 4. The palette fall-back draws each palette
+pixel as a scale by scale block. Its alpha is its own. There is no gamma
+on a replacement. Alpha 0 is left unwritten.
 Otherwise one denominator,
 `den = source alpha * 255 + canvas alpha * (255 - source alpha)`, gives the
 result alpha as `den / 255` and each colour as
@@ -373,8 +381,8 @@ picture, so one picture is at most 256 MiB and the lookup at most 512 MiB.
 `present-gpu-world-sprite-pictures` draws a replaced feature and a replaced
 explosion and compares each with a stored frame, and advances a two-frame
 animation by its own durations. It also holds the blend over a canvas that
-is not opaque, a frame with no samples, and a larger picture anchored on
-the hotspot.
+is not opaque, a frame with no samples, and a picture at a whole scale
+of 1 to 4, including one twice the frame drawn at scale 2.
 
 ## Model meshes
 

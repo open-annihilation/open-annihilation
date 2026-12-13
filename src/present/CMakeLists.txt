@@ -6,8 +6,17 @@ add_library(oa-present ${oa_present_sources})
 add_library(oa::present ALIAS oa-present)
 target_include_directories(oa-present PUBLIC include)
 target_link_libraries(oa-present PUBLIC oa-core-types PRIVATE oa-options oa-base-game-math oa-base-bytes oa-base-text
-  oa-base-threads)
+  oa-base-threads oa-ui-glyph-raster)
 target_compile_features(oa-present PUBLIC cxx_std_20)
+
+# This game's in-game movie. The shared play loop stays in
+# oa-media-movie-surface; this library holds the record, the presenter and
+# the eight entry points, and it is the one that links the presenter.
+add_library(oa-present-movie src/movie/movie_surface.cpp)
+add_library(oa::present::movie ALIAS oa-present-movie)
+target_include_directories(oa-present-movie PUBLIC include)
+target_link_libraries(oa-present-movie PUBLIC oa-present oa-media-movie-surface PRIVATE oa-options)
+target_compile_features(oa-present-movie PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
   add_executable(oa-present-surface-c-test tests/surface_c_test.c)
@@ -28,6 +37,7 @@ if(BUILD_TESTING)
   endforeach()
   target_link_libraries(oa-present-gaf-sprites-test PRIVATE oa-formats-gaf)
   target_link_libraries(oa-present-game-text-test PRIVATE oa-test-support)
+  target_link_libraries(oa-present-font-raster-test PRIVATE oa-test-support)
   target_link_libraries(oa-present-typed-text-test PRIVATE oa-test-support)
   target_link_libraries(oa-present-picture-captions-test PRIVATE oa-test-support)
   # The installed game's GAF files (compared with the GAF reader), palette
@@ -37,6 +47,8 @@ if(BUILD_TESTING)
     oa_add_game_data_test(present-${test_case}-data oa-present-${test_case}-test --data)
     set_tests_properties(present-${test_case}-data PROPERTIES TIMEOUT 300)
   endforeach()
+  target_link_libraries(oa-present-movie-surface-test PRIVATE oa-present-movie)
+  target_link_libraries(oa-present-movie-palette-test PRIVATE oa-present-movie)
 endif()
 
 add_subdirectory(colour-vision)

@@ -361,6 +361,140 @@ void test_null_record_and_painter() {
     check(record.sample_time == 0 && record.channels[0].rate == 0, "null painter");
 }
 
+// Thirty ticks is not a new sample. Sixty is the first. That rate is held
+// after the counter moves, and the next sample is at 150 ticks.
+void test_rate_held_between_samples() {
+    const tr::Counters counters = counters_of<NarrowRecord>();
+    NarrowRecord record{};
+    record.channels[0].bytes = 3000;
+    record.channels[1].bytes = 600;
+    uint32_t send = 1;
+    uint32_t receive = 1;
+    auto* bytes = reinterpret_cast<uint8_t*>(&record);
+    tr::sample_rates(bytes, sizeof record, counters, 30, &send, &receive);
+    check(send == 0 && receive == 0 && record.sample_time == 0, "thirty ticks");
+    tr::sample_rates(bytes, sizeof record, counters, 60, &send, &receive);
+    check(send == 1500 && receive == 300 && record.sample_time == 60, "first sample");
+    check(record.channels[0].sampled == 3000 && record.channels[1].sampled == 600, "sampled bytes");
+    record.channels[0].bytes += 900;
+    tr::sample_rates(bytes, sizeof record, counters, 80, &send, &receive);
+    check(send == 1500 && record.channels[0].rate == 1500 && record.sample_time == 60, "held");
+    tr::sample_rates(bytes, sizeof record, counters, 150, &send, &receive);
+    check(send == 300 && receive == 0 && record.sample_time == 150, "next sample");
+    check(record.channels[0].sampled == 3900, "resampled bytes");
+}
+
+// A sample thirty ticks old returns the stored rates, and the labels print
+// them. The byte counters would give another rate if this sampled again.
+void test_kept_rates_are_drawn() {
+    const tr::Counters counters = counters_of<NarrowRecord>();
+    NarrowRecord record{};
+    record.channels[0].bytes = 9000;
+    record.channels[1].bytes = 9000;
+    record.channels[0].rate = 1500;
+    record.channels[1].rate = 300;
+    record.sample_time = 50;
+    uint32_t send = 0;
+    uint32_t receive = 0;
+    tr::sample_rates(
+        reinterpret_cast<uint8_t*>(&record), sizeof record, counters, 80, &send, &receive
+    );
+    check(send == 1500 && receive == 300, "kept rates");
+    check(record.channels[0].rate == 1500 && record.sample_time == 50, "stored rates stay");
+    Painter painter;
+    tr::draw_rates(
+        reinterpret_cast<uint8_t*>(&record),
+        sizeof record,
+        counters,
+        80,
+        place_at(1),
+        canvas_of(painter),
+        1,
+        2
+    );
+    check(painter.texts.size() == 2, "kept labels");
+    check(painter.texts[0].text == "Send - 1.5 K/s", "kept send");
+    check(painter.texts[1].text == "Receive - 0.3 K/s", "kept receive");
+}
+
+void draw_stored_rates(uint32_t send_rate, uint32_t receive_rate, Painter& painter) {
+    NarrowRecord record{};
+    record.channels[0].rate = send_rate;
+    record.channels[1].rate = receive_rate;
+    record.sample_time = 40;
+    tr::draw_rates(
+        reinterpret_cast<uint8_t*>(&record),
+        sizeof record,
+        counters_of<NarrowRecord>(),
+        40,
+        place_at(1),
+        canvas_of(painter),
+        1,
+        0x22
+    );
+}
+
+// 14000 bytes a second is a share of 250 and fills the bar. 2072 is a share
+// of 37 and fills part of it. Zero leaves the outline empty.
+void test_bar_shares() {
+    constexpr uint32_t kBar = 0x22;
+    Painter full;
+    draw_stored_rates(14000, 0, full);
+    check(full.fills.size() == 9, "full count");
+    check(outlined(full, 0, 17, 171, 1, kBar), "full outline");
+    check((full.fills[4] == Fill{17, 171, 65, 9, kBar}), "share 250");
+    check(outlined(full, 5, 17, 191, 1, kBar), "empty receive");
+    Painter part;
+    draw_stored_rates(2072, 0, part);
+    check(part.fills.size() == 9, "part count");
+    check((part.fills[4] == Fill{17, 171, 24, 9, kBar}), "share 37");
+    Painter empty;
+    draw_stored_rates(0, 0, empty);
+    check(empty.fills.size() == 8, "share 0");
+    check(outlined(empty, 0, 17, 171, 1, kBar), "empty send outline");
+    check(outlined(empty, 4, 17, 191, 1, kBar), "empty receive outline");
+}
+
+// A scale below 1 draws the same painter pixels as a scale of 1.
+void test_scale_below_one() {
+    NarrowRecord at_zero{};
+    at_zero.channels[0].bytes = 5600;
+    at_zero.channels[1].bytes = 11200;
+    NarrowRecord at_one = at_zero;
+    Painter zero_painter;
+    Painter one_painter;
+    tr::draw_rates(
+        reinterpret_cast<uint8_t*>(&at_zero),
+        sizeof at_zero,
+        counters_of<NarrowRecord>(),
+        60,
+        place_at(0),
+        canvas_of(zero_painter),
+        5,
+        6
+    );
+    tr::draw_rates(
+        reinterpret_cast<uint8_t*>(&at_one),
+        sizeof at_one,
+        counters_of<NarrowRecord>(),
+        60,
+        place_at(1),
+        canvas_of(one_painter),
+        5,
+        6
+    );
+    check(zero_painter.texts.size() == one_painter.texts.size(), "scale text count");
+    check(zero_painter.fills.size() == one_painter.fills.size(), "scale fill count");
+    for (std::size_t index = 0; index < one_painter.texts.size(); ++index) {
+        check(zero_painter.texts[index].x == one_painter.texts[index].x, "scale text x");
+        check(zero_painter.texts[index].y == one_painter.texts[index].y, "scale text y");
+        check(zero_painter.texts[index].text == one_painter.texts[index].text, "scale text");
+        check(zero_painter.texts[index].color == one_painter.texts[index].color, "scale colour");
+    }
+    for (std::size_t index = 0; index < one_painter.fills.size(); ++index)
+        check(zero_painter.fills[index] == one_painter.fills[index], "scale fill");
+}
+
 } // namespace
 
 int main() {
@@ -368,14 +502,18 @@ int main() {
         test_two_shapes();
         test_sample_boundary();
         test_short_record();
+        test_rate_held_between_samples();
+        test_kept_rates_are_drawn();
         test_draw_place();
         test_draw_scaled();
+        test_bar_shares();
+        test_scale_below_one();
         test_wrapped_rate();
         test_null_record_and_painter();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
     }
-    std::cout << "traffic readout: two shapes, sample boundary, place, scale and wrap\n";
+    std::cout << "traffic readout: two shapes, held rate, shares, scale and wrap\n";
     return 0;
 }

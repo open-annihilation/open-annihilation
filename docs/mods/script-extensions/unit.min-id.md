@@ -95,7 +95,7 @@ script-extensions:
 
 ### Implementation notes
 
-- `unit_script_get_value` in `src/sim/unit-script/src/unit_value.cpp` returns 1.
+- `unit_script_get_value` in `src/sim/unit-script/include/oa/sim/unit_script.hpp` returns 1.
 - Tests:
   - `unit-script-extensions` (`caller_values`; `a_script_walks_every_unit_id` runs a walk from `unit.min-id` to `unit.max-id` in the interpreter, and `a_full_table_walk_fits_one_tick` walks the largest table a 16-bit id names in one tick);
   - `data-mod-profile` (refuses profiles that mount it wrongly: at an index another extension holds, at an index inside 3.1c's own 1 to 20, at two indices, under `set`, and at an index that is not a decimal integer).

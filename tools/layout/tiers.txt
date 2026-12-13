@@ -58,6 +58,7 @@ src/data/limits shared
 src/data/map-fit shared
 src/data/map-pack shared
 src/data/match-rules totala
+src/data/mission-bind shared
 src/data/mission-table shared
 src/data/mission-types totala
 src/data/move-classes shared
@@ -149,6 +150,7 @@ src/present/unit-playout shared
 src/present/world-renderer totala
 src/session/demo totala
 src/sim/ai totala
+src/sim/ai-shared shared
 src/sim/air totala
 src/sim/ballistics totala
 src/sim/brains shared
@@ -188,6 +190,7 @@ src/sim/unit-health totala
 src/sim/unit-movement totala
 src/sim/unit-script shared
 src/sim/unit-spawn totala
+src/sim/victory shared
 src/sim/visibility-state totala
 src/sim/weapon-execution totala
 src/sim/world-environment totala
@@ -206,6 +209,7 @@ src/ui/frontend-renderer totala
 src/ui/frontend-state totala
 src/ui/gadget-render totala
 src/ui/game-files shared
+src/ui/glyph-raster shared
 src/ui/gui-input totala
 src/ui/gui-layout totala
 src/ui/hud totala
@@ -243,7 +247,7 @@ src/formats/crt shared
 src/formats/gltf shared
 src/formats/graphics-pack shared
 src/formats/jpeg shared
-src/formats/kingdoms-gui shared
+src/formats/gui shared
 src/formats/palette-sets shared
 src/formats/tsf shared
 src/kingdoms/app kingdoms
@@ -277,9 +281,8 @@ src/kingdoms/netgame/control kingdoms
 src/kingdoms/netgame/launch kingdoms
 src/kingdoms/netgame/lobby kingdoms
 src/kingdoms/netgame/match kingdoms
-src/kingdoms/netgame/match-port kingdoms
+src/kingdoms/netgame/match-status kingdoms
 src/kingdoms/netgame/records kingdoms
-src/kingdoms/netgame/records-port kingdoms
 src/kingdoms/netgame/session kingdoms
 src/kingdoms/netgame/transport kingdoms
 src/kingdoms/netgame/unclassified kingdoms

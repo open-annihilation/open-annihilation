@@ -804,6 +804,7 @@ class Vm {
 
     /// Captures contexts, statics, motion, transforms and piece flags for a save.
     ///
+    /// The state holds one context per thread this machine was built with.
     /// Piece flags are queried before each piece's transforms.
     ///
     /// @param script_identity_token hash of the loaded COB file stored in the payload
@@ -811,10 +812,11 @@ class Vm {
     [[nodiscard]] StateResult export_state(uint32_t script_identity_token) const;
     /// Restores a saved state.
     ///
-    /// Validates context and program bounds before changing anything, then
-    /// clears return callbacks, restores each piece's flags before its
-    /// transforms, and marks every piece and the motion scheduler active.
-    /// Decoding and identity checks are script-state's.
+    /// A state whose context count is not this machine's thread count is
+    /// refused. The rest validates context and program bounds before changing
+    /// anything, then clears return callbacks, restores each piece's flags
+    /// before its transforms, and marks every piece and the motion scheduler
+    /// active. Decoding and identity checks are script-state's.
     ///
     /// @param state decoded payload
     /// @return an error when the counts, context words or host do not fit the loaded program

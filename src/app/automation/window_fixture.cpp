@@ -35,13 +35,21 @@
 // Version 21 also adds ScreenServices::bound_focus_action. This extension
 // does not call it. Version 23: the kit's colour tokens read the active
 // tone set. It is not a hook, and this extension does not select one.
-// Version 24 gives the shell and Total Annihilation each their own table
-// version. This extension fills the Total Annihilation table and no new hook.
+// Version 24 moves take_option, text and startup onto the shell table.
+// This extension fills both tables. No hook was added.
 constexpr uint32_t kExtensionApiVersionFollowed = 24;
 static_assert(
     oa::app::extension_api_version == kExtensionApiVersionFollowed,
     "the engine's extension table changed: follow its change, then raise "
     "kExtensionApiVersionFollowed"
+);
+static_assert(
+    oa::app::shell_extension_api_version == OA_SHELL_EXTENSION_API_VERSION,
+    "the shell extension table changed: follow its change"
+);
+static_assert(
+    oa::app::totala_extension_api_version == OA_TOTALA_EXTENSION_API_VERSION,
+    "the Total Annihilation extension table changed: follow its change"
 );
 
 namespace oa::app {
@@ -171,7 +179,8 @@ int on_event(ScreenContext* ctx, void* state) {
 ///
 /// @param context the Fixture
 /// @param runtime the runtime being built
-void startup(void* context, Runtime& runtime) {
+void startup(void* context, ShellSession* session) {
+    Runtime& runtime = session_runtime(session);
     auto* state = static_cast<Fixture*>(context);
     if (state->enabled)
         set_extension_window_source(runtime, state, list_windows);
@@ -197,14 +206,25 @@ void register_screens(void* context, ScreenRegistry* registry) {
 } // namespace
 } // namespace oa::app
 
-/// Fills the fixture window's extension table.
+/// Fills the fixture window's Total Annihilation table.
+///
+/// The option and startup hooks are on the shell table
+/// (oa_extension_init_window_fixture_shell). Both tables hold the same context.
 ///
 /// @param[in,out] table the table, zeroed
 void oa_extension_init_window_fixture(oa::app::Extension* table) {
     auto& state = oa::app::fixture_state();
     table->context = &state;
+    table->register_screens = oa::app::register_screens;
+}
+
+/// Fills the fixture window's shell table.
+///
+/// @param[in,out] table the table, zeroed
+void oa_extension_init_window_fixture_shell(oa::app::ShellExtension* table) {
+    auto& state = oa::app::fixture_state();
+    table->context = &state;
     table->take_option = oa::app::take_option;
     table->text = oa::app::text;
     table->startup = oa::app::startup;
-    table->register_screens = oa::app::register_screens;
 }

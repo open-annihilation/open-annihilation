@@ -71,16 +71,13 @@ OA_ASSERT_OFFSET(MapPlot, back_x, 0xb);
 OA_ASSERT_OFFSET(MapPlot, marks, 0xc);
 
 /// Height of a structure footprint.
-///
-/// A null function pointer stores a height of 0. The horizontal position is
-/// still snapped.
 struct CellHeightHooks {
     void* context{};
 
     /// Height byte at one footprint cell.
     ///
     /// The low half of `packed_cell` is the x cell and the high half is the z
-    /// cell, both signed.
+    /// cell, both signed. The called routine returns that one byte.
     uint8_t (*footprint_height)(void* context, const KingdomsUnitDef* def, uint32_t packed_cell){};
 };
 
@@ -88,10 +85,13 @@ struct CellHeightHooks {
 struct PathScoreHooks {
     void* context{};
 
-    /// Scores one cell. Called twice for each cell that remains after the clamp.
+    /// Score of one cell. The whole return value is the score, and the called routine
+    /// writes no memory.
     ///
-    /// Null walks the rectangle and scores nothing.
-    void (*score_cell)(
+    /// The rectangle routine calls this twice for each cell that remains and
+    /// discards both scores. An unset function ends the program when a cell
+    /// remains.
+    uint32_t (*score_cell)(
         void* context, data::defs_movement::MovementClass* move_class, int32_t x, int32_t z
     ){};
 };
@@ -102,7 +102,7 @@ struct PlotAtHooks {
 
     /// Plot at cell `x`, `z`, or null when that cell is off the map.
     ///
-    /// A null function pointer is an off-map cell.
+    /// An unset function ends the program when a footprint cell is visited.
     const MapPlot* (*plot_at)(void* context, int32_t x, int32_t z){};
 };
 
@@ -119,6 +119,8 @@ struct PlotAtHooks {
 /// @quirk A continuation returns the anchor word even when that word is itself
 ///        a sentinel, and it does not step back a second time.
 /// @quirk A continuation whose step is zero returns its own word.
+/// @quirk A continuation whose step reaches before the first plot reads
+///        whatever lies there. The caller owns that memory.
 [[nodiscard]] uint16_t feature_index(const KingdomsGame& game, const MapPlot& plot) noexcept;
 
 /// Stores one path cost in a packed grid.
@@ -136,7 +138,7 @@ struct PlotAtHooks {
 /// @quirk Only three bits of the slot are cleared. A cost wider than three
 ///        bits spills into the next slot, and the top bit of the slot is left
 ///        as it was.
-void store_path_cost(
+void map_store_packed_3bit(
     const data::defs_movement::MovementClass& move_class,
     uint32_t* cells,
     int32_t column,
@@ -156,36 +158,31 @@ void store_path_cost(
 /// @param[in,out] move_class class whose footprint and grid size are read
 /// @param origin packed cell where the rectangle starts
 /// @param extent packed size added to the origin
-/// @param hooks cell score, called twice on each cell that remains
-/// @quirk Each remaining cell is scored twice.
+/// @param hooks cell score, called twice on each cell that remains. Both
+///        scores are discarded. The called routine writes no memory.
+/// @quirk Each remaining cell is scored twice, and both scores are discarded.
 /// @quirk An end that steps back past zero is treated as a huge count, so the
 ///        clamp pulls that side out to the grid size.
-void visit_path_rectangle(
+void map_visit_clamped_rect(
     data::defs_movement::MovementClass& move_class,
     uint32_t origin,
     uint32_t extent,
     const PathScoreHooks& hooks
 );
 
-/// Places a structure on its footprint cells and stores the footprint height.
+/// Snaps an immobile structure onto its footprint cell.
 ///
-/// A definition whose movement code is not 0 is left where it stands, and its
-/// height is not read. Otherwise each horizontal 16.16 position is pulled back
-/// by the footprint times half a cell, pushed forward by half a cell, and
-/// shifted down by one cell. The low sixteen bits of that cell index are kept.
-/// The stored position is the footprint plus twice the cell, times half a
-/// cell. The vertical position becomes the footprint height, with the height
-/// byte in the integer half.
+/// The shared body is `Match::snap_to_build_grid`, `snap_build_position` and
+/// `footprint_origin_cell` in the Total Annihilation tier. K3.L23 makes that
+/// code callable from here. Until that ticket is accepted, a call ends the
+/// program.
 ///
 /// @param def unit definition whose footprint and movement code are read
 /// @param[in,out] pos_x horizontal position, in 16.16 world units
 /// @param[in,out] pos_y vertical position, in 16.16 world units
 /// @param[in,out] pos_z depth position, in 16.16 world units
-/// @param hooks footprint height; a null height stores 0
-/// @quirk The cell index is truncated to sixteen bits before the position is
-///        rebuilt, and the multiply wraps after thirty-two bits.
-/// @quirk A null height hook still moves the horizontal position.
-void snap_structure_position(
+/// @param hooks footprint height, read by the shared body once K3.L23 lands
+void map_snap_immobile_to_cell(
     const KingdomsUnitDef& def,
     int32_t& pos_x,
     int32_t& pos_y,
@@ -197,20 +194,23 @@ void snap_structure_position(
 ///
 /// The unit must have motion, and the low two bits of its flags must be
 /// occupy_ground. Each cell from the unit's cell through the last footprint
-/// cell is looked up. A missing plot, or a plot whose marks lack
-/// plot_mark_road, rejects the footprint.
+/// cell is looked up. A plot the lookup does not return, or a plot whose marks
+/// lack plot_mark_road, rejects the footprint. An unset lookup ends the
+/// program when a cell is visited.
 ///
 /// @param unit unit whose motion, flags, cell and footprint are read
-/// @param hooks plot lookup; a null lookup is an off-map cell
+/// @param hooks plot lookup
 /// @return 1 when every footprint cell is a road, otherwise 0
 /// @quirk A footprint whose width or height is not positive counts as on a
-///        road once the unit is moving on the ground.
+///        road once the unit is moving on the ground, and the lookup is not
+///        called.
 /// @quirk Flag bits above the low two do not change the answer.
-[[nodiscard]] int32_t footprint_on_road(const KingdomsUnit& unit, const PlotAtHooks& hooks);
+[[nodiscard]] int32_t
+map_footprint_cells_marked(const KingdomsUnit& unit, const PlotAtHooks& hooks);
 
 /// Names of the cell routines declared here that have no body yet.
 ///
-/// @return those names; every routine here has a body, so the list is empty
+/// @return map_snap_immobile_to_cell, which waits on K3.L23
 [[nodiscard]] std::span<const std::string_view> map_cell_not_implemented() noexcept;
 
 } // namespace oa::kingdoms::sim::map

@@ -117,7 +117,7 @@ script-extensions:
 
 ### Implementation notes
 
-- `unit_script_get_value` in `src/sim/unit-script/src/unit_value.cpp` returns the player number (`Unit.owner_index`) of the slot the id names.
+- `unit_script_get_value` in `src/sim/unit-script/include/oa/sim/unit_script.hpp` returns the player number (`Unit.owner_index`) of the slot the id names.
 - Tests:
   - `unit-script-extensions` (`owner_of_reads_the_slot`: the low 16 bits, empty slots, id 0, ids past the table and past `unit.max-id`, and `safe` fidelity);
   - `unit-script-extensions-mod-install` (an installed mod's own scripts read every mounted extension as the table says; it skips without a mod installation).

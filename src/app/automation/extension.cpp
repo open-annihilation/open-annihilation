@@ -58,8 +58,9 @@
 // ScreenServices::bound_focus_action. These hooks do not call it.
 // Version 23: the kit's colour tokens read the active tone set. It is not
 // a hook, and these hooks do not select one.
-// Version 24 gives the shell and Total Annihilation each their own table
-// version. This extension fills the Total Annihilation table and no new hook.
+// Version 24 moves take_option, check_options, switch_handler, text,
+// startup, ready, shutdown, frame and release_runtime onto the shell
+// table. This extension fills both tables. No hook was added.
 constexpr uint32_t kExtensionApiVersionFollowed = 24;
 static_assert(
     oa::app::extension_api_version == kExtensionApiVersionFollowed,
@@ -163,7 +164,8 @@ void leave_if_asked(Runtime& runtime) {
 /// open the endpoint.
 ///
 /// @param runtime the runtime being built
-void startup(void* /*context*/, Runtime& runtime) {
+void startup(void* /*context*/, ShellSession* session) {
+    Runtime& runtime = session_runtime(session);
     auto& automation = automation_context();
     if (status_following())
         keep_running_while_inactive(runtime, true);
@@ -185,7 +187,8 @@ void startup(void* /*context*/, Runtime& runtime) {
 ///
 /// @param[in,out] runtime the running game
 /// @param stage the stage of the frame
-void frame(void* /*context*/, Runtime& runtime, FrameStage stage) {
+void frame(void* /*context*/, ShellSession* session, FrameStage stage) {
+    Runtime& runtime = session_runtime(session);
     auto& automation = automation_context();
     const bool serving = automation.options.enabled && automation.endpoint.listening();
     if (automation.options.enabled)
@@ -247,14 +250,23 @@ void match_event(void* /*context*/, Runtime& runtime, MatchEvent event) {
 } // namespace
 } // namespace oa::app::automation
 
-/// Fills the automation endpoint's extension table.
+/// Fills the automation endpoint's Total Annihilation table.
+///
+/// The option, startup and frame hooks are on the shell table
+/// (oa_extension_init_automation_shell).
 ///
 /// @param[in,out] table the table, zeroed
 void oa_extension_init_automation(oa::app::Extension* table) {
+    table->load_progress = oa::app::automation::load_progress;
+    table->match_event = oa::app::automation::match_event;
+}
+
+/// Fills the automation endpoint's shell table.
+///
+/// @param[in,out] table the table, zeroed
+void oa_extension_init_automation_shell(oa::app::ShellExtension* table) {
     auto& context = oa::app::automation::automation_context();
     oa::app::automation::fill_option_hooks(*table, context.options);
     table->startup = oa::app::automation::startup;
     table->frame = oa::app::automation::frame;
-    table->load_progress = oa::app::automation::load_progress;
-    table->match_event = oa::app::automation::match_event;
 }

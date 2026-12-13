@@ -4,13 +4,15 @@
 #include "oa/sim/scenario/outcome.hpp"
 #include "oa/sim/scenario/commander_rules.hpp"
 #include "oa/sim/scenario/conditions.hpp"
+
+#include "totala_rules.hpp"
+
 #include <array>
 #include <cmath>
 #include <cstdint>
 
 namespace oa::sim::scenario {
 namespace {
-constexpr uint8_t enemy_player = 1;
 // OA_UNIT_FLAG_AIR_BASE within the top byte of Unit.flags.
 constexpr uint8_t carrier_air_base = static_cast<uint8_t>(OA_UNIT_FLAG_AIR_BASE >> 24);
 
@@ -260,28 +262,21 @@ bool timer_elapsed(const Condition& c, uint32_t tick) {
 
 bool any_unit_passes_x(Condition& c, World& world) {
     if (c.satisfied == 0)
-        scan_player_units(world, enemy_player, [&](const Unit& unit) {
+        scan_player_units(world, TotalaRules::enemy_player, [&](const Unit& unit) {
             return any_unit_passes_x_unit(c, unit.cell_x);
         });
     return c.satisfied != 0;
 }
 
 bool any_unit_passes_x_unit(Condition& c, int16_t cell_x) {
-    if (cell_on_line(cell_x, c.line))
-        c.satisfied = 1;
-    return c.satisfied == 0;
+    return oa::sim::victory::satisfy_on_line(
+        c, cell_x, TotalaRules::pass_reach, TotalaRules::line_measure
+    );
 }
 
 bool destroy_all_units_met(Condition& c, const OutcomeView& view, const ConditionHost& host) {
     // Player 1's live-unit count alone, not a sum over every enemy.
-    if (view.live_units[enemy_player] != 0)
-        return false;
-    if (c.celebrated == 0) {
-        if (host.victory_cue != nullptr)
-            host.victory_cue(host.context);
-        c.celebrated = 1;
-    }
-    return true;
+    return oa::sim::victory::no_enemy_units(c, view, host, TotalaRules::enemy_player);
 }
 
 bool all_units_killed_unit(Condition& c, const UnitStatus& unit) {
@@ -315,16 +310,16 @@ bool condition_result(const Condition& c) {
 
 bool any_unit_passes_z(Condition& c, World& world) {
     if (c.satisfied == 0)
-        scan_player_units(world, enemy_player, [&](const Unit& unit) {
+        scan_player_units(world, TotalaRules::enemy_player, [&](const Unit& unit) {
             return any_unit_passes_z_unit(c, unit);
         });
     return c.satisfied != 0;
 }
 
 bool any_unit_passes_z_unit(Condition& c, const Unit& unit) {
-    if (cell_on_line(unit.cell_z, c.line))
-        c.satisfied = 1;
-    return c.satisfied == 0;
+    return oa::sim::victory::satisfy_on_line(
+        c, unit.cell_z, TotalaRules::pass_reach, TotalaRules::line_measure
+    );
 }
 
 bool campaign_victory(Controller& c, const QueryContext& context) {
@@ -336,17 +331,17 @@ bool campaign_defeat(Controller& c, const QueryContext& context) {
 }
 
 bool victory_check(Controller& c, GameKind kind, const QueryContext& context) {
-    if (c.enabled == 0)
-        return false;
-    switch (kind) {
-    case GameKind::campaign:
-        return campaign_victory(c, context);
-    case GameKind::skirmish:
-        return offline_victory(c, context.view);
-    case GameKind::multiplayer:
-        return multiplayer_victory(context.world);
-    }
-    return false;
+    return oa::sim::victory::end_check(
+        c,
+        static_cast<int32_t>(kind),
+        false,
+        static_cast<int32_t>(GameKind::campaign),
+        static_cast<int32_t>(GameKind::skirmish),
+        static_cast<int32_t>(GameKind::multiplayer),
+        [&](Controller& controller) { return campaign_victory(controller, context); },
+        [&](Controller& controller) { return offline_victory(controller, context.view); },
+        [&](Controller&) { return multiplayer_victory(context.world); }
+    );
 }
 
 bool defeat_check(

@@ -405,7 +405,7 @@ BoneyardsOptionContext& boneyards_option_context() {
     return context;
 }
 
-void fill_boneyards_option_hooks(Extension& table, BoneyardsOptionContext& context) {
+void fill_boneyards_option_hooks(ShellExtension& table, BoneyardsOptionContext& context) {
     context.switches = cl::SwitchHandler{&context, take_switch, nullptr};
     table.context = &context;
     table.take_option = take_option;

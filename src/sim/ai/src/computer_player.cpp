@@ -5,6 +5,7 @@
 
 #include "computer_internal.hpp"
 #include "oa/base/game_math.hpp"
+#include "oa/sim/ai_shared.hpp"
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/sim/unit_movement/movement.hpp"
 #include "oa/sim/simulation_state.hpp"
@@ -19,6 +20,8 @@
 #include <string_view>
 
 namespace oa::sim::ai {
+namespace ai_shared = oa::sim::ai_shared;
+
 namespace {
 
 constexpr uint32_t strike_interval_ticks = 300;
@@ -1420,19 +1423,26 @@ void computer_player_tick_orders(
         !state->players[player].present)
         return;
     auto& ai = state->players[player];
-    if (--ai.sort_countdown < 1) {
-        ai.sort_countdown = static_cast<int32_t>(sort_interval_ticks);
-        if (const auto note = host.note_section)
-            note(host.context, player, section_sort);
-        sort_squads(state, host, ai);
-    }
-    for (auto& task : ai.tasks) {
-        if (task.kind != TaskKind::none && task.next_tick <= tick_of(host)) {
+    ai_shared::tick_orders(
+        ai,
+        ai.tasks,
+        squad_count,
+        ai.sort_countdown,
+        [&](const ComputerTask& task) {
+            return task.kind != TaskKind::none && task.next_tick <= tick_of(host);
+        },
+        [&](ComputerPlayer& seat) {
+            seat.sort_countdown = static_cast<int32_t>(sort_interval_ticks);
+            if (const auto note = host.note_section)
+                note(host.context, player, section_sort);
+            sort_squads(state, host, seat);
+        },
+        [&](ComputerPlayer& seat, ComputerTask& task) {
             if (const auto note = host.note_section; note != nullptr && task.kind != TaskKind::idle)
                 note(host.context, player, static_cast<uint8_t>(static_cast<uint32_t>(task.squad)));
-            run_task(state, host, ai, task);
+            run_task(state, host, seat, task);
         }
-    }
+    );
 }
 
 } // namespace oa::sim::ai

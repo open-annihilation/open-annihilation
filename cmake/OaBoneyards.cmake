@@ -374,7 +374,8 @@ function(oa_boneyards_add_extension engine_source atlas_dir)
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${OA_FONTS_DIR}" "${oa_game_files_dir}/fonts"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
       "${OA_BONEYARDS_ATLAS_FILE}" "${oa_game_files_dir}/fonts/boneyards-analogues.bin")
-  oa_add_extension(oa-boneyards-extension INIT oa_extension_init_boneyards SWITCHES cy
+  oa_add_extension(oa-boneyards-extension INIT oa_extension_init_boneyards
+    SHELL_INIT oa_extension_init_boneyards_shell SWITCHES cy
     GAME_FILES
       COMMAND ${CMAKE_COMMAND} -E copy_directory "${OA_FONTS_DIR}" "${oa_game_files_dir}/fonts"
       COMMAND ${CMAKE_COMMAND} -E copy_if_different

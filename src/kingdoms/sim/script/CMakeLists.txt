@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Kingdoms unit scripts. One routine is named and is not implemented.
-# Loading a script file is the shared script reader.
+# Kingdoms unit scripts. The call group clamps a turn, packs piece angles,
+# answers QueryBlood and updates the sea occupy code. Loading a script file
+# is the script reader.
 add_library(oa-kingdoms-sim-script
   src/script.cpp
   src/sim-script-01.cpp
@@ -13,7 +14,13 @@ add_library(oa-kingdoms-sim-script
   src/sim-script-08.cpp)
 add_library(oa::kingdoms::sim::script ALIAS oa-kingdoms-sim-script)
 target_include_directories(oa-kingdoms-sim-script PUBLIC include)
-target_link_libraries(oa-kingdoms-sim-script PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-sim-script
+  PUBLIC
+    oa::kingdoms::core::unit
+  PRIVATE
+    oa::base::game_math
+    oa::sim::occupy
+    oa-options)
 target_compile_features(oa-kingdoms-sim-script PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -28,6 +35,7 @@ if(BUILD_TESTING)
     PRIVATE
       oa-kingdoms-sim-script
       oa::formats::cob
+      oa::sim::debris_pool
       oa-test-support
       oa-options)
   add_test(NAME kingdoms-sim-script COMMAND oa-kingdoms-sim-script-test)

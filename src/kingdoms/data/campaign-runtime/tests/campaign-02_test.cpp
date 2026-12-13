@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Campaign files, the iron plague check, and the end of a mission. Four
-// routines are named. A call ends the program and names the routine.
+// Campaign books and the iron plague check. Two routines are named. A call
+// ends the program and names the routine.
 
 #include "oa/kingdoms/data/campaign_runtime.hpp"
 
@@ -21,9 +21,7 @@
 namespace {
 
 constexpr std::string_view k_expected[] = {
-    "tdf_load_campaign_directory",
     "campaign_free_file_list",
-    "tdf_load_campaign_outcome",
     "campaign_has_iron_plague",
 };
 
@@ -32,8 +30,8 @@ void check_listed_names() {
     using oa::kingdoms::data::campaign_runtime::progress::not_implemented_routines;
     const auto listed = not_implemented_routines();
     std::printf("not implemented %zu\n", listed.size());
-    OA_CHECK(not_implemented_count == 4);
-    OA_CHECK(listed.size() == 4);
+    OA_CHECK(not_implemented_count == 2);
+    OA_CHECK(listed.size() == 2);
     for (std::size_t i = 0; i < listed.size(); ++i) {
         std::fwrite(listed[i].data(), 1, listed[i].size(), stdout);
         std::fputc('\n', stdout);
@@ -75,20 +73,12 @@ void expect_not_implemented(const char* name, void (*call)()) {
     OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
 }
 
-void call_directory() {
-    oa::kingdoms::data::campaign_runtime::not_implemented("tdf_load_campaign_directory");
-}
-
 void call_free() {
-    oa::kingdoms::data::campaign_runtime::progress::campaign_free_file_list();
-}
-
-void call_outcome() {
-    oa::kingdoms::data::campaign_runtime::not_implemented("tdf_load_campaign_outcome");
+    oa::kingdoms::data::campaign_runtime::not_implemented("campaign_free_file_list");
 }
 
 void call_plague() {
-    (void)oa::kingdoms::data::campaign_runtime::progress::campaign_has_iron_plague();
+    oa::kingdoms::data::campaign_runtime::not_implemented("campaign_has_iron_plague");
 }
 #endif
 
@@ -97,9 +87,7 @@ void call_plague() {
 int main() {
     check_listed_names();
 #ifndef _WIN32
-    expect_not_implemented("tdf_load_campaign_directory", call_directory);
     expect_not_implemented("campaign_free_file_list", call_free);
-    expect_not_implemented("tdf_load_campaign_outcome", call_outcome);
     expect_not_implemented("campaign_has_iron_plague", call_plague);
 #endif
     return oa::test::check_exit_status();

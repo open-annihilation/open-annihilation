@@ -15,7 +15,6 @@ namespace {
 
 constexpr int32_t k_default_state_count = 2;
 constexpr int32_t k_state_normal = 1;
-constexpr int32_t k_desktop_margin = 5; // pixels a top-level window must stay on screen
 
 // Base state names ("Disabled", "Normal").
 const char* const k_base_state_names[] = {"Disabled", "Normal"};
@@ -61,19 +60,21 @@ bool state_in_range(const Window* self, int32_t state) {
 // least a margin stays visible.
 void movement_bounds(const Window* self, int32_t* x1, int32_t* y1, int32_t* x2, int32_t* y2) {
     if (self->parent == nullptr) {
-        const int32_t area_w = services_desktop_width();
-        const int32_t area_h = services_desktop_height();
-        *x1 = k_desktop_margin - self->width;
-        *y1 = k_desktop_margin - self->height;
-        *x2 = area_w - k_desktop_margin + self->width;
-        *y2 = area_h - k_desktop_margin + self->height;
+        top_level_limits(
+            *self,
+            boneyards_window_geometry(),
+            services_desktop_width(),
+            services_desktop_height(),
+            toolkit_desktop_margin,
+            x1,
+            y1,
+            x2,
+            y2
+        );
         return;
     }
-    const Window* p = self->parent;
-    *x1 = p->x;
-    *y1 = p->y;
-    *x2 = p->x + p->width;
-    *y2 = p->y + p->height;
+    const Window* parent = self->parent;
+    parent_limits(parent->x, parent->y, parent->width, parent->height, x1, y1, x2, y2);
 }
 
 } // namespace
@@ -325,39 +326,29 @@ void window_set_bounds(
 }
 
 void window_set_width(Window* self, int32_t width) {
-    self->width = width;
+    store_width(*self, boneyards_window_geometry(), width);
     self->ops->refresh(self);
 }
 
 void window_set_height(Window* self, int32_t height) {
-    self->height = height;
+    store_height(*self, boneyards_window_geometry(), height);
     self->ops->refresh(self);
 }
 
 void window_set_size(Window* self, int32_t width, int32_t height) {
-    self->width = width;
-    self->height = height;
+    store_size(*self, boneyards_window_geometry(), width, height);
     self->ops->refresh(self);
 }
 
 void window_set_rect(Window* self, const Rect32& rect) {
-    self->x = rect.x1;
-    self->y = rect.y1;
-    self->width = rect.x2 - rect.x1 + 1;
-    self->height = rect.y2 - rect.y1 + 1;
+    store_rect(
+        *self, boneyards_window_geometry(), rect.x1, rect.y1, rect.x2, rect.y2, toolkit_rect_span
+    );
     self->ops->refresh(self);
 }
 
 void window_set_name(Window* self, const char* name) {
-    if (name == nullptr) {
-        return;
-    }
-    std::free(self->name);
-    const size_t length = std::strlen(name) + 1;
-    self->name = static_cast<char*>(std::malloc(length));
-    if (self->name != nullptr) {
-        std::memcpy(self->name, name, length);
-    }
+    replace_name(*self, &Window::name, name);
 }
 
 void window_set_parent(Window* self, Window* parent, int32_t position) {
@@ -379,9 +370,7 @@ void window_set_parent(Window* self, Window* parent, int32_t position) {
 }
 
 void window_set_state(Window* self, int32_t state) {
-    if (state_in_range(self, state)) {
-        self->states.current = state;
-    }
+    store_state_index(self->states, &WindowStates::current, &WindowStates::count, state);
 }
 
 void window_set_state_count(Window* self, int32_t count) {
@@ -460,20 +449,7 @@ void window_move_to(Window* self, int32_t x, int32_t y) {
     int32_t x2 = 0;
     int32_t y2 = 0;
     movement_bounds(self, &x1, &y1, &x2, &y2);
-    if (x < x1) {
-        self->x = x1;
-    } else if (x2 < x + self->width) {
-        self->x = x2 - self->width;
-    } else {
-        self->x = x;
-    }
-    if (y < y1) {
-        self->y = y1;
-    } else if (y2 < self->height + y) {
-        self->y = y2 - self->height;
-    } else {
-        self->y = y;
-    }
+    place_clamped(*self, boneyards_window_geometry(), x, y, x1, y1, x2, y2);
     for (int32_t i = 0; i < self->children.count; ++i) {
         if (self->children.items[i] != nullptr) {
             window_move_by(self->children.items[i], self->x - old_x, self->y - old_y);
@@ -487,16 +463,7 @@ void window_move_by(Window* self, int32_t dx, int32_t dy) {
     int32_t x2 = 0;
     int32_t y2 = 0;
     movement_bounds(self, &x1, &y1, &x2, &y2);
-    if (dx + self->x < x1) {
-        dx = x1 - self->x;
-    } else if (x2 < self->x + self->width + dx) {
-        dx = (x2 - self->x) - self->width;
-    }
-    if (self->y + dy < y1) {
-        dy = y1 - self->y;
-    } else if (y2 < self->y + self->height + dy) {
-        dy = (y2 - self->y) - self->height;
-    }
+    clamp_move_delta(*self, boneyards_window_geometry(), dx, dy, x1, y1, x2, y2);
     self->y += dy;
     self->x += dx;
     for (int32_t i = 0; i < self->children.count; ++i) {
@@ -507,10 +474,7 @@ void window_move_by(Window* self, int32_t dx, int32_t dy) {
 }
 
 bool window_is_shown(const Window* self) {
-    if (self->parent == nullptr) {
-        return self->visible != 0;
-    }
-    return window_is_shown(self->parent) && self->visible != 0;
+    return shown_with_ancestors(self, &Window::visible, &Window::parent);
 }
 
 bool window_is_named(const Window* self, const char* name) {
@@ -539,21 +503,17 @@ Window* window_find_named(Window* self, const char* name, const char* class_filt
 }
 
 Window* window_hit_test(Window* self, int32_t x, int32_t y) {
-    if (!window_is_shown(self) || !self->ops->contains(self, x, y)) {
-        return nullptr;
-    }
-    Window* hit = self;
-    for (int32_t i = 0; i < self->children.count; ++i) {
-        Window* child = self->children.items[i];
-        if (child == nullptr) {
-            continue;
-        }
-        Window* found = window_hit_test(child, x, y);
-        if (found != nullptr) {
-            hit = found;
-        }
-    }
-    return hit;
+    return deepest_hit(
+        self,
+        x,
+        y,
+        [](const Window* window) { return window_is_shown(window); },
+        [](Window* window, int32_t px, int32_t py) {
+            return window->ops->contains(window, px, py);
+        },
+        [](const Window* window) { return window->children.count; },
+        [](Window* window, int32_t index) { return window->children.items[index]; }
+    );
 }
 
 bool window_dispatch(Window* self, const Message* msg) {
@@ -668,26 +628,23 @@ void window_default_raise(Window* self) {
 }
 
 bool window_default_contains(Window* self, int32_t x, int32_t y) {
-    return x >= self->x && x <= self->x + self->width && y >= self->y &&
-           y <= self->y + self->height;
+    return contains_rect(*self, boneyards_window_geometry(), x, y);
 }
 
 Window* window_default_child_at(Window* self, int32_t x, int32_t y) {
-    if (!self->ops->contains(self, x, y) || !window_is_shown(self)) {
-        return nullptr;
-    }
-    Window* hit = self;
-    for (int32_t i = 0; i < self->children.count; ++i) {
-        Window* child = self->children.items[i];
-        if (child == nullptr) {
-            continue;
-        }
-        Window* found = child->ops->child_at(child, x, y);
-        if (found != nullptr) {
-            hit = found;
-        }
-    }
-    return hit;
+    return child_at_over(
+        self,
+        x,
+        y,
+        [](Window* window, int32_t px, int32_t py) {
+            return window->ops->contains(window, px, py) && window_is_shown(window);
+        },
+        ChildMiss::self,
+        HitOrder::last,
+        [](const Window* window) { return window->children.count; },
+        [](Window* window, int32_t index) { return window->children.items[index]; },
+        [](Window* child, int32_t px, int32_t py) { return child->ops->child_at(child, px, py); }
+    );
 }
 
 bool window_default_key_down(Window* self, const Message* msg) {
@@ -696,13 +653,14 @@ bool window_default_key_down(Window* self, const Message* msg) {
     }
     // F6 is the desktop's, and only while a dialog or a region confines it.
     // An unconfined desktop leaves the key for whoever had it before.
-    if (msg->key == key::f6)
+    const KeyCodes keys = toolkit_keys();
+    if (nav_command(msg->key, keys) == NavCommand::f6)
         return false;
     // Tab is this control's when nothing confines it, as it was: the parent
     // (or this window) picks the next target. A dialog or a region takes the
     // key before it gets here.
-    if (msg->key == key::tab) {
-        const bool backwards = input_key_down(key::shift);
+    if (nav_command(msg->key, keys) == NavCommand::tab) {
+        const bool backwards = input_key_down(keys.shift);
         Window* owner = self->parent != nullptr ? self->parent : self;
         Window* target = owner->ops->focus_target(owner, self, backwards);
         if (target != nullptr)

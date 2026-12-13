@@ -202,6 +202,10 @@ struct PackageOptions {
     /// The game folder the oamod kind layers over, whose INI file the
     /// profile's settings come from when the package holds none; empty for none.
     std::filesystem::path game_folder{};
+    /// When set, a graphics pack is not refused for naming a game other than
+    /// the one being played. The install leaves this false. Packing and
+    /// checking set it, because those are not an install into the game in play.
+    bool graphics_any_game{};
     /// What a kind's hooks need from the app, which the runtime sets per kind
     /// (Runtime::package_options). Null for oamod. A map pack's points at
     /// oamap::FitHooks.

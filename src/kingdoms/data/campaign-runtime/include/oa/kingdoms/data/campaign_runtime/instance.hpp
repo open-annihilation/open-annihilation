@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The campaign while a mission is played. No routine of this unit is named.
+// No routine of this unit is named.
 #pragma once
 
 #include <cstddef>

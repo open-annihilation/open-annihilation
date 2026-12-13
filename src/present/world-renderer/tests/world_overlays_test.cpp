@@ -89,22 +89,9 @@ void test_projected_debug_grid() {
     }
 }
 
-void test_traffic_and_meter() {
-    auto game = make_game();
+void test_meter_bar() {
     Log log;
     const auto raster = recorder(log);
-    wr::overlay_traffic_bar(*game, raster, nullptr, {10, 20, 110, 25}, 250);
-    OA_CHECK(log.calls.size() == 2);
-    OA_CHECK(same(log.calls[0], outline, 10, 20, 110, 25, 0xaf));
-    OA_CHECK(same(log.calls[1], fill, 10, 20, 110, 25, 0xaf));
-    log.calls.clear();
-    wr::overlay_traffic_bar(*game, raster, nullptr, {10, 20, 110, 25}, 37);
-    OA_CHECK(same(log.calls[1], fill, 10, 20, 47, 25, 0xaf));
-    log.calls.clear();
-    wr::overlay_traffic_bar(*game, raster, nullptr, {10, 20, 110, 25}, 0);
-    OA_CHECK(log.calls.size() == 1);
-
-    log.calls.clear();
     uint8_t colors[12]{};
     colors[4] = 7;
     colors[10] = 9;
@@ -268,7 +255,6 @@ void test_display_modes() {
 }
 
 void test_present_binding() {
-    auto game = make_game();
     std::vector<uint8_t> pixels(64 * 16, 0);
     oa::Surface surface{};
     surface.width = 64;
@@ -277,12 +263,17 @@ void test_present_binding() {
     surface.pixels = pixels.data();
     surface.clip = {0, 0, 63, 15};
     const auto raster = wr::present_overlay_raster();
-    wr::overlay_traffic_bar(*game, raster, &surface, {2, 2, 61, 9}, 50);
-    // Outline corners and the half-filled interior; right interior stays clear.
+    // Half of {2, 2, 61, 9} and a bar past the clip, in the traffic bar
+    // colour, through the present raster.
+    const oa::Rect32 half{2, 2, 61, 9};
+    raster.rect_outline(raster.user, &surface, half, 0xaf);
+    raster.fill_rect(raster.user, &surface, oa::Rect32{2, 2, 31, 9}, 0xaf);
     OA_CHECK(pixels[2 * 64 + 2] == 0xaf && pixels[9 * 64 + 61] == 0xaf);
     OA_CHECK(pixels[5 * 64 + 20] == 0xaf);
     OA_CHECK(pixels[5 * 64 + 50] == 0);
-    wr::overlay_traffic_bar(*game, raster, &surface, {-10, -4, 100, 40}, 100);
+    const oa::Rect32 full{-10, -4, 100, 40};
+    raster.rect_outline(raster.user, &surface, full, 0xaf);
+    raster.fill_rect(raster.user, &surface, full, 0xaf);
     OA_CHECK(pixels[0] == 0xaf && pixels[15 * 64 + 63] == 0xaf);
 }
 
@@ -358,7 +349,7 @@ int main() {
     test_profile_bar();
     test_present_binding();
     test_display_modes();
-    test_traffic_and_meter();
+    test_meter_bar();
     test_cell_outline();
     test_rotated_box();
     test_selection_box();

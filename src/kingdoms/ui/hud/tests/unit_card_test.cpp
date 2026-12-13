@@ -22,7 +22,6 @@ int main() {
         "ui_hud_find_group_box",
         "ui_hud_query_desktop_layer",
         "ui_hud_load_ingame_desktop",
-        "ui_hud_query_desktop_slot",
         "ui_hud_load_unit_info_art",
         "ui_hud_open_unit_info",
         "ui_hud_format_motion_stats",

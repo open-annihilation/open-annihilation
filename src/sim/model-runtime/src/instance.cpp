@@ -10,7 +10,6 @@
 #include <array>
 #include <atomic>
 #include <bit>
-#include <cmath>
 #include <cstdint>
 #include <limits>
 
@@ -37,32 +36,6 @@ bool equal_fold_ascii(std::string_view a, std::string_view b) {
 // readers of poses use the revisions; the simulation never reads them.
 std::atomic<uint64_t> next_pose_series{pose_revisions_per_series};
 
-// A coordinate outside 32 bits keeps its low 32 bits.
-int32_t low32(int64_t value) noexcept {
-    return std::bit_cast<int32_t>(static_cast<uint32_t>(static_cast<uint64_t>(value)));
-}
-
-void rotate_pair(int32_t& a, int32_t& b, int16_t angle) {
-    if (angle == 0 || (a == 0 && b == 0))
-        return;
-    const auto rotated = base::game_math::rotate_pair(a, b, angle);
-    // Each coordinate rounds to the nearest integer, ties to even.
-    a = low32(std::llrint(rotated.first));
-    b = low32(std::llrint(rotated.second));
-}
-
-void rotate(oa::formats::objects3d::FixedVector3& value, RotationWords words) {
-    // The game's pair order and aliasing.
-    rotate_pair(value.x, value.y, words.xy);
-    rotate_pair(value.y, value.z, words.yz);
-    rotate_pair(value.x, value.z, words.xz);
-}
-
-// The negation wraps: -2^31 stays -2^31.
-int32_t negate(int32_t value) noexcept {
-    return std::bit_cast<int32_t>(0U - std::bit_cast<uint32_t>(value));
-}
-
 } // namespace
 
 void PoseRevision::start() noexcept {
@@ -71,8 +44,9 @@ void PoseRevision::start() noexcept {
 
 oa::formats::objects3d::FixedVector3
 rotate_vector(oa::formats::objects3d::FixedVector3 value, RotationWords words) {
-    rotate(value, words);
-    return value;
+    piece_query::Vec3 point{value.x, value.y, value.z};
+    piece_query::turn_point(point, {words.xy, words.xz, words.yz});
+    return {point.x, point.y, point.z};
 }
 
 uint32_t count_linked_objects(const oa::formats::objects3d::Model& model, uint32_t object_index) {
@@ -160,7 +134,9 @@ Instance make_instance(
             piece.flags |= static_cast<uint16_t>(PieceFlag::visible);
         piece.transformed_vertices.reserve(object.vertices.size());
         for (const auto& vertex : object.vertices)
-            piece.transformed_vertices.push_back({negate(vertex.x), vertex.y, negate(vertex.z)});
+            piece.transformed_vertices.push_back(
+                {piece_query::negate(vertex.x), vertex.y, piece_query::negate(vertex.z)}
+            );
         instance.pieces_.push_back(std::move(piece));
     }
 
@@ -243,7 +219,7 @@ Instance::attachment_position(uint32_t piece_index, RotationWords root_rotation)
         }
 
         [[nodiscard]] int32_t offset_x(int32_t piece) const {
-            return negate(object(piece).offset_from_parent.x);
+            return piece_query::negate(object(piece).offset_from_parent.x);
         }
 
         [[nodiscard]] int32_t offset_y(int32_t piece) const {
@@ -251,7 +227,7 @@ Instance::attachment_position(uint32_t piece_index, RotationWords root_rotation)
         }
 
         [[nodiscard]] int32_t offset_z(int32_t piece) const {
-            return negate(object(piece).offset_from_parent.z);
+            return piece_query::negate(object(piece).offset_from_parent.z);
         }
 
         [[nodiscard]] int32_t translation_x(int32_t piece) const {
@@ -300,68 +276,37 @@ bool Instance::under_root(uint32_t piece_index) const {
 }
 
 namespace {
-// Turns a point by a piece's turn and moves it by the piece's offset from its
-// parent and script translation, into the parent's space.
-void place_in_parent(
-    oa::formats::objects3d::FixedVector3& point,
-    RotationWords turn,
-    const oa::formats::objects3d::Object& source,
-    const PieceState& state
-) {
-    rotate(point, turn);
-    point.x = low32(
-        static_cast<int64_t>(point.x) + negate(source.offset_from_parent.x) + state.translation.x
-    );
-    point.y =
-        low32(static_cast<int64_t>(point.y) + source.offset_from_parent.y + state.translation.y);
-    point.z = low32(
-        static_cast<int64_t>(point.z) + negate(source.offset_from_parent.z) + state.translation.z
-    );
-}
-
-/// The three prepared pair rotations, in the game's axis order.
-struct PreparedRotationWords {
-    base::game_math::PreparedIntegerRotation xy{};
-    base::game_math::PreparedIntegerRotation yz{};
-    base::game_math::PreparedIntegerRotation xz{};
-};
-
-/// Prepares the turns shared by every vertex of one ancestor transform.
-PreparedRotationWords prepare_rotation_words(RotationWords words) {
-    return {
-        base::game_math::prepare_integer_rotation(words.xy),
-        base::game_math::prepare_integer_rotation(words.yz),
-        base::game_math::prepare_integer_rotation(words.xz)
-    };
-}
-
 /// Rounds a prepared pair rotation and keeps each coordinate's low 32 bits.
 void rotate_pair(int32_t& a, int32_t& b, const base::game_math::PreparedIntegerRotation& rotation) {
     if (rotation.angle == 0 || (a == 0 && b == 0))
         return;
     const auto rotated = base::game_math::rotate_pair_rounded(a, b, rotation);
-    a = low32(rotated.first);
-    b = low32(rotated.second);
+    a = piece_query::low32(rotated.first);
+    b = piece_query::low32(rotated.second);
 }
 
-/// Turns a point with proved integer estimates, then applies the same offsets.
-void place_in_parent(
+// This model's object offsets store X and Z opposite the sign the walk adds.
+// The flip is how the record is read. The turn and the sums are shared.
+void move_into_parent(
     oa::formats::objects3d::FixedVector3& point,
-    const PreparedRotationWords& turn,
+    RotationWords turn,
     const oa::formats::objects3d::Object& source,
     const PieceState& state
 ) {
-    rotate_pair(point.x, point.y, turn.xy);
-    rotate_pair(point.y, point.z, turn.yz);
-    rotate_pair(point.x, point.z, turn.xz);
-    point.x = low32(
-        static_cast<int64_t>(point.x) + negate(source.offset_from_parent.x) + state.translation.x
+    piece_query::Vec3 at{point.x, point.y, point.z};
+    piece_query::place_in_parent(
+        at,
+        {turn.xy, turn.xz, turn.yz},
+        piece_query::negate(source.offset_from_parent.x),
+        source.offset_from_parent.y,
+        piece_query::negate(source.offset_from_parent.z),
+        state.translation.x,
+        state.translation.y,
+        state.translation.z
     );
-    point.y =
-        low32(static_cast<int64_t>(point.y) + source.offset_from_parent.y + state.translation.y);
-    point.z = low32(
-        static_cast<int64_t>(point.z) + negate(source.offset_from_parent.z) + state.translation.z
-    );
+    point.x = at.x;
+    point.y = at.y;
+    point.z = at.z;
 }
 
 // The turns piece_box holds for a piece and its nearest ancestors; a deeper
@@ -380,26 +325,31 @@ Instance::piece_box(uint32_t piece_index, RotationWords root_rotation, PieceBox 
          current = pieces_[current].parent)
         turns[held++] = turning_words(current, root_rotation);
     for (const auto& vertex : model_->objects[pieces_[piece_index].object_index].vertices) {
-        oa::formats::objects3d::FixedVector3 point{negate(vertex.x), vertex.y, negate(vertex.z)};
+        oa::formats::objects3d::FixedVector3 point{
+            piece_query::negate(vertex.x), vertex.y, piece_query::negate(vertex.z)
+        };
         std::size_t level = 0;
         for (auto current = piece_index; transformed && current != kNoPiece;
              current = pieces_[current].parent, ++level) {
             const auto& state = pieces_[current];
-            place_in_parent(
+            move_into_parent(
                 point,
                 level < held ? turns[level] : turning_words(current, root_rotation),
                 model_->objects[state.object_index],
                 state
             );
         }
-        box.low = {
-            std::min(box.low.x, point.x), std::min(box.low.y, point.y), std::min(box.low.z, point.z)
-        };
-        box.high = {
-            std::max(box.high.x, point.x),
-            std::max(box.high.y, point.y),
-            std::max(box.high.z, point.z)
-        };
+        piece_query::grow_box(
+            box.low.x,
+            box.low.y,
+            box.low.z,
+            box.high.x,
+            box.high.y,
+            box.high.z,
+            point.x,
+            point.y,
+            point.z
+        );
     }
     return box;
 }
@@ -430,7 +380,12 @@ void Instance::rebuild_transforms(RotationWords root_rotation) {
     rebuild_transforms(root_rotation, false);
 }
 
-void Instance::rebuild_transforms(RotationWords root_rotation, bool checked_integer_rotation) {
+void Instance::rebuild_transforms(
+    RotationWords root_rotation, [[maybe_unused]] bool checked_integer_rotation
+) {
+    // Both settings place every point with the shared turn. The checked
+    // estimates round to those same integers, so this no longer keeps a
+    // second copy of the placement.
     // The transforms are a function of the root rotation and of the
     // translations and rotations from each piece up to the root alone, so a
     // piece whose inputs are those of the last rebuild keeps what it left. A
@@ -445,7 +400,9 @@ void Instance::rebuild_transforms(RotationWords root_rotation, bool checked_inte
         piece.transformed_vertices.clear();
         piece.transformed_vertices.reserve(object.vertices.size());
         for (const auto& vertex : object.vertices)
-            piece.transformed_vertices.push_back({negate(vertex.x), vertex.y, negate(vertex.z)});
+            piece.transformed_vertices.push_back(
+                {piece_query::negate(vertex.x), vertex.y, piece_query::negate(vertex.z)}
+            );
         piece.transformed_origin = {};
         // The transform walk starts at the instance root. Root-level siblings
         // are reset but are outside that traversal.
@@ -456,16 +413,9 @@ void Instance::rebuild_transforms(RotationWords root_rotation, bool checked_inte
             const auto& source = model_->objects[state.object_index];
             // Every point of the piece turns by the same words.
             const RotationWords turn = turning_words(current, root_rotation);
-            if (checked_integer_rotation) {
-                const auto prepared = prepare_rotation_words(turn);
-                place_in_parent(piece.transformed_origin, prepared, source, state);
-                for (auto& vertex : piece.transformed_vertices)
-                    place_in_parent(vertex, prepared, source, state);
-            } else {
-                place_in_parent(piece.transformed_origin, turn, source, state);
-                for (auto& vertex : piece.transformed_vertices)
-                    place_in_parent(vertex, turn, source, state);
-            }
+            move_into_parent(piece.transformed_origin, turn, source, state);
+            for (auto& vertex : piece.transformed_vertices)
+                move_into_parent(vertex, turn, source, state);
         }
     }
     for (auto& piece : pieces_) {
@@ -589,12 +539,16 @@ bool Instance::reuse_root_prefix_transforms(
     const auto& root_object = model_->objects[root.object_index];
     const auto translation = [&](const PieceState& piece) {
         return oa::formats::objects3d::FixedVector3{
-            low32(
-                static_cast<int64_t>(negate(root_object.offset_from_parent.x)) + piece.translation.x
+            piece_query::low32(
+                static_cast<int64_t>(piece_query::negate(root_object.offset_from_parent.x)) +
+                piece.translation.x
             ),
-            low32(static_cast<int64_t>(root_object.offset_from_parent.y) + piece.translation.y),
-            low32(
-                static_cast<int64_t>(negate(root_object.offset_from_parent.z)) + piece.translation.z
+            piece_query::low32(
+                static_cast<int64_t>(root_object.offset_from_parent.y) + piece.translation.y
+            ),
+            piece_query::low32(
+                static_cast<int64_t>(piece_query::negate(root_object.offset_from_parent.z)) +
+                piece.translation.z
             )
         };
     };
@@ -603,13 +557,13 @@ bool Instance::reuse_root_prefix_transforms(
         std::bit_cast<int16_t>(sum_word(root.rotation.xz, root_rotation.xz))
     );
     const auto placed = [&](oa::formats::objects3d::FixedVector3 point) {
-        point.x = low32(static_cast<int64_t>(point.x) - before.x);
-        point.y = low32(static_cast<int64_t>(point.y) - before.y);
-        point.z = low32(static_cast<int64_t>(point.z) - before.z);
+        point.x = piece_query::low32(static_cast<int64_t>(point.x) - before.x);
+        point.y = piece_query::low32(static_cast<int64_t>(point.y) - before.y);
+        point.z = piece_query::low32(static_cast<int64_t>(point.z) - before.z);
         rotate_pair(point.x, point.z, turn);
-        point.x = low32(static_cast<int64_t>(point.x) + after.x);
-        point.y = low32(static_cast<int64_t>(point.y) + after.y);
-        point.z = low32(static_cast<int64_t>(point.z) + after.z);
+        point.x = piece_query::low32(static_cast<int64_t>(point.x) + after.x);
+        point.y = piece_query::low32(static_cast<int64_t>(point.y) + after.y);
+        point.z = piece_query::low32(static_cast<int64_t>(point.z) + after.z);
         return point;
     };
     const bool built = transforms_built_ && same_words(built_root_, root_rotation);

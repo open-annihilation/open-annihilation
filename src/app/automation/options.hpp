@@ -90,7 +90,7 @@ struct EndpointOptions {
 /// @param[in,out] table the extension's table; context, take_option,
 ///        check_options and text are set
 /// @param[in,out] options what the hooks read and write; becomes table.context
-void fill_option_hooks(Extension& table, EndpointOptions& options);
+void fill_option_hooks(ShellExtension& table, EndpointOptions& options);
 
 /// Tells whether the checked command line asked for status on standard output.
 ///

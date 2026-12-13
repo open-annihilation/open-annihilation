@@ -1,14 +1,16 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Kingdoms sound. Names audio_report_init_failure and audio_play_positional, which
-# have no body yet, and publishes the device format, the startup wave and the view level.
+# Kingdoms sound. Opens the device, plays a sound at a map position, and
+# publishes the device format, the startup wave and the view level.
 add_library(oa-kingdoms-audio-sound
   src/audio-01.cpp
   src/audio-02.cpp)
 add_library(oa::kingdoms::audio::sound ALIAS oa-kingdoms-audio-sound)
 target_include_directories(oa-kingdoms-audio-sound PUBLIC include)
-target_link_libraries(oa-kingdoms-audio-sound PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-audio-sound
+  PUBLIC oa::kingdoms::core::game
+  PRIVATE oa::kingdoms::sim::visibility oa-options)
 target_compile_features(oa-kingdoms-audio-sound PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -24,6 +26,6 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-audio-sound-02-test tests/audio-02_test.cpp)
   target_link_libraries(oa-kingdoms-audio-sound-02-test
-    PRIVATE oa-kingdoms-audio-sound oa-test-support oa-options)
+    PRIVATE oa-kingdoms-audio-sound oa-audio oa-test-support oa-options)
   add_test(NAME kingdoms-audio-sound-02 COMMAND oa-kingdoms-audio-sound-02-test)
 endif()

@@ -412,14 +412,20 @@ bool read_manifest(
             return false;
         }
     }
-    // A list left out was stored as totala. A pack that does not name the
-    // game being played is refused with the sentence the other kinds use.
-    const std::string for_other_game = oa::data::content_bundles::package_game_refusal(
-        manifest.supported_games, oa::platform::game_in_play().id
-    );
-    if (!for_other_game.empty()) {
-        problem = problem_of(Refusal::unfit, {}, for_other_game);
-        return false;
+    // A list left out was stored as totala. Installing a pack that does not
+    // name the game being played is refused with the sentence the other
+    // kinds use. Packing and checking are not that install: they leave the
+    // question of which game is in play unasked, and still refuse a missing
+    // file, a stray file, a picture of the wrong size and a bad manifest.
+    const bool any_game = context.options != nullptr && context.options->graphics_any_game;
+    if (!any_game) {
+        const std::string for_other_game = oa::data::content_bundles::package_game_refusal(
+            manifest.supported_games, oa::platform::game_in_play().id
+        );
+        if (!for_other_game.empty()) {
+            problem = problem_of(Refusal::unfit, {}, for_other_game);
+            return false;
+        }
     }
     return true;
 }

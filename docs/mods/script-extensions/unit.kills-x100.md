@@ -99,7 +99,7 @@ script-extensions:
 
 ### Implementation notes
 
-- `unit_script_get_value` in `src/sim/unit-script/src/unit_value.cpp` returns the calling unit's kill count (`Unit.veteran_level`) times 100.
+- `unit_script_get_value` in `src/sim/unit-script/include/oa/sim/unit_script.hpp` returns the calling unit's kill count (`Unit.veteran_level`) times 100.
 - Tests:
   - `unit-script-extensions` (`caller_values`: the value at 7 and at 65,535 kills);
   - `data-mod-profile` (the list form mounts it at 32).

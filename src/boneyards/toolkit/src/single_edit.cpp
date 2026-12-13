@@ -218,7 +218,7 @@ void adjust_view(SingleEdit* edit) {
 /// @param ch key code from the message
 /// @return true for a character the player can type
 bool is_editable_char(int32_t ch) {
-    if (ch >= key::del && ch <= key::system) {
+    if (key_in_nav_span(ch, toolkit_keys())) {
         return false;
     }
     return ch >= 0 && utf8::taken(static_cast<char32_t>(ch));
@@ -397,11 +397,22 @@ bool single_edit_key_down(Window* self, const Message* msg) {
         return false;
     }
     SingleEdit* edit = as_single_edit(self);
-    if (self->states.current == k_state_disabled) {
+    const int32_t k = msg->key;
+    const KeyCodes keys = toolkit_keys();
+    const TextKeyGate gate = text_key_gate(
+        k,
+        keys,
+        TextKeyOptions{
+            .skip_when_disabled = true,
+            .hold_composition = true,
+            .disabled = self->states.current == k_state_disabled,
+            .composing = composing(edit),
+        }
+    );
+    if (gate == TextKeyGate::pass) {
         return window_default_key_down(self, msg);
     }
-    const int32_t k = msg->key;
-    if (composing(edit) && k != key::escape) {
+    if (gate == TextKeyGate::hold) {
         return true;
     }
     if (is_editable_char(k)) {
@@ -414,39 +425,41 @@ bool single_edit_key_down(Window* self, const Message* msg) {
         }
         return true;
     }
-    switch (k) {
-    case key::end:
-        single_edit_move_end(edit, input_key_down(key::shift));
+    const bool shift = input_key_down(keys.shift);
+    const bool control = input_key_down(keys.control);
+    switch (nav_command(k, keys)) {
+    case NavCommand::end:
+        single_edit_move_end(edit, shift);
         return true;
-    case key::backspace:
+    case NavCommand::backspace:
         if (has_selection(edit)) {
             single_edit_erase_selection(edit);
         } else {
             single_edit_erase(edit, false);
         }
         return true;
-    case key::del:
+    case NavCommand::del:
         if (has_selection(edit)) {
             single_edit_erase_selection(edit);
         } else {
             single_edit_erase(edit, true);
         }
         return true;
-    case key::home:
-        single_edit_move_home(edit, input_key_down(key::shift));
+    case NavCommand::home:
+        single_edit_move_home(edit, shift);
         return true;
-    case key::left:
-        if (input_key_down(key::control)) {
-            single_edit_move_word_left(edit, input_key_down(key::shift));
+    case NavCommand::left:
+        if (control) {
+            single_edit_move_word_left(edit, shift);
         } else {
-            single_edit_move_left(edit, input_key_down(key::shift));
+            single_edit_move_left(edit, shift);
         }
         return true;
-    case key::right:
-        if (input_key_down(key::control)) {
-            single_edit_move_word_right(edit, input_key_down(key::shift));
+    case NavCommand::right:
+        if (control) {
+            single_edit_move_word_right(edit, shift);
         } else {
-            single_edit_move_right(edit, input_key_down(key::shift));
+            single_edit_move_right(edit, shift);
         }
         return true;
     default:

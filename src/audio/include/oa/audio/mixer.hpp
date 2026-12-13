@@ -222,6 +222,34 @@ struct StreamState {
     int32_t pending_volume{};
 };
 
+/// One voice the mixer has started.
+struct Voice {
+    BufferHandle buffer{}; ///< no_buffer while the slot is free
+    int32_t stamp{};       ///< voice_serial at the moment the voice started
+    int32_t repeating{};   ///< 1 while the voice repeats, otherwise 0
+    int32_t priority{};    ///< compared only when a full table drops lower priorities
+};
+
+/// How many voices may repeat, how many copies one sound keeps, and what a full table does.
+///
+/// The game that plays supplies the three values. A fresh mixer uses one repeating voice,
+/// sample_buffers copies of a sound, and stops the oldest non-repeating voice when the table
+/// is full.
+struct VoiceRules {
+    /// Repeating voices that may play at once. A further repeating start is refused.
+    /// A repeating voice is never stopped to make room.
+    int32_t repeating_limit{1};
+    /// Copies one sound may keep. A start reuses an idle copy, makes another while fewer
+    /// than this exist, and otherwise restarts the copy that has played furthest.
+    /// Zero plays every start on a new copy and restarts none.
+    int32_t copy_limit{static_cast<int32_t>(sample_buffers)};
+    /// When the table is already full: false stops the oldest non-repeating voice;
+    /// true stops a non-repeating voice only when its priority is strictly below the
+    /// request (the lowest such priority, then the smallest stamp) and otherwise
+    /// the new sound does not play.
+    bool drop_unless_lower_priority{false};
+};
+
 struct Mixer {
     AudioSink sink{};
     MusicDevice music{};
@@ -238,12 +266,11 @@ struct Mixer {
     uint32_t saved_aux_volume{};
     uint32_t music_volume{};
     int32_t device_open{};
+    VoiceRules voice_rules{};
     int32_t voice_limit{};
     int32_t voice_count{};
     int32_t voice_serial{};
-    BufferHandle voices[voice_slots]{};
-    int32_t voice_order[voice_slots]{}; // voice_serial when the voice started
-    int32_t voice_looping[voice_slots]{};
+    Voice voices[voice_slots]{};
     PcmFormat primary{};
     SampleId transients[transient_slots]{};
     StreamState stream{};
@@ -319,11 +346,33 @@ mixer_create_sample(Mixer& mixer, WaveCursor& cursor, uint32_t bytes, PcmFormat 
 /// @param sample Sample to free; unknown ids are ignored.
 void mixer_release_sample(Mixer& mixer, SampleId sample) noexcept;
 
-/// Plays a sample on a free voice.
+/// Plays a sample on a free voice, under the mixer's voice rules.
 ///
-/// An idle buffer of the sample is reused, a duplicate is made while fewer
-/// than four exist, otherwise the furthest-played buffer is restarted. The
-/// oldest non-looping voices are evicted while the voice limit is reached.
+/// The default rules reuse an idle copy, make another while fewer than
+/// sample_buffers exist, and otherwise restart the copy that has played
+/// furthest. While the voice limit is reached they stop the oldest
+/// non-repeating voice. A repeating start is refused once repeating_limit
+/// voices are already repeating; the default limit is one.
+///
+/// @param[in,out] mixer Mixer that owns the sample.
+/// @param sample Sample to play.
+/// @param volume Voice volume in hundredths of a decibel (0 is full scale).
+/// @param position World position for 3D placement; null for none.
+/// @param repeating True to start a voice that repeats until it is stopped.
+/// @param priority Priority of the request, used when a full table drops sounds.
+/// @return True when the voice started.
+bool mixer_play_voice(
+    Mixer& mixer,
+    SampleId sample,
+    int32_t volume,
+    const VoicePosition* position,
+    bool repeating,
+    int32_t priority
+) noexcept;
+
+/// Plays a sample once on a free voice.
+///
+/// Same as mixer_play_voice with a non-repeating request at priority 0.
 ///
 /// @param[in,out] mixer Mixer that owns the sample.
 /// @param sample Sample to play.
@@ -334,7 +383,10 @@ bool mixer_play_sample(
     Mixer& mixer, SampleId sample, int32_t volume, const VoicePosition* position
 ) noexcept;
 
-/// Plays a sample as the single looping voice; refused while one is active.
+/// Plays a sample as a repeating voice.
+///
+/// Refused while the mixer's repeating_limit is already reached. The default
+/// limit is one.
 ///
 /// @param[in,out] mixer Mixer that owns the sample.
 /// @param sample Sample to loop.
@@ -508,5 +560,217 @@ bool mixer_schedule_stream(Mixer& mixer, const char* path, int32_t volume, uint3
 /// @param id 1-based sample id.
 /// @return The sample, or null when the id is out of range or unused.
 [[nodiscard]] Sample* mixer_sample(Mixer& mixer, SampleId id) noexcept;
+
+/// Returns the voice a full table stops, or count when none gives way.
+///
+/// A repeating voice, one whose repeating member's low bit is set, never
+/// gives way. Without drop_unless_lower_priority the non-repeating voice
+/// with the smallest stamp gives way, and an earlier slot keeps a tie.
+/// With it, only a non-repeating voice whose priority is strictly below
+/// request_priority gives way: the lowest such priority, then the smallest
+/// stamp, and an earlier slot keeps a tie.
+///
+/// @param voices voice records
+/// @param count number of voice records
+/// @param buffer member holding the buffer handle; no_buffer when the slot is free
+/// @param stamp member holding the stamp from when the voice started
+/// @param repeating member holding 1 while the voice repeats
+/// @param priority member holding the voice's priority
+/// @param drop_unless_lower_priority true to require a strictly lower priority
+/// @param request_priority priority of the sound that wants the slot
+/// @return index of the voice to stop, or count when the new sound is dropped
+template <class VoiceRec>
+[[nodiscard]] std::size_t voice_to_stop(
+    const VoiceRec* voices,
+    std::size_t count,
+    BufferHandle VoiceRec::* buffer,
+    int32_t VoiceRec::* stamp,
+    int32_t VoiceRec::* repeating,
+    int32_t VoiceRec::* priority,
+    bool drop_unless_lower_priority,
+    int32_t request_priority
+) noexcept {
+    if (!drop_unless_lower_priority) {
+        std::size_t oldest = 0;
+        while (oldest < count &&
+               (voices[oldest].*buffer == no_buffer || (voices[oldest].*repeating & 1) != 0))
+            ++oldest;
+        if (oldest == count)
+            return count;
+        for (std::size_t i = oldest + 1; i < count; ++i) {
+            if (voices[i].*buffer != no_buffer && (voices[i].*repeating & 1) == 0 &&
+                voices[i].*stamp < voices[oldest].*stamp)
+                oldest = i;
+        }
+        return oldest;
+    }
+    std::size_t chosen = count;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (voices[i].*buffer == no_buffer || (voices[i].*repeating & 1) != 0)
+            continue;
+        if (voices[i].*priority >= request_priority)
+            continue;
+        if (chosen == count || voices[i].*priority < voices[chosen].*priority ||
+            (voices[i].*priority == voices[chosen].*priority &&
+             voices[i].*stamp < voices[chosen].*stamp))
+            chosen = i;
+    }
+    return chosen;
+}
+
+/// Starts a voice on a table of voice records and one sound's copies.
+///
+/// The records may be any size. buffer, stamp, repeating and priority are
+/// the voice's members, and copies is the sound's array of buffer handles.
+/// rules supplies how many voices may repeat, how many copies the sound
+/// keeps, and what happens when every voice is busy. sample_of is called
+/// after a full table has made room, and a null result plays nothing.
+///
+/// device supplies the buffer operations. Each is noexcept.
+/// query_playing(buffer, playing) reports whether it is playing and returns
+/// false when the device cannot say. read_position(buffer, position) writes
+/// the play position when the device has one. rewind(buffer) sets the play
+/// position to 0. duplicate(source) returns a new copy, or no_buffer.
+/// stop(buffer) and release(buffer) end a copy. commit(buffer, looping,
+/// volume) rewinds it, applies the volume and starts it, and returns false
+/// when that fails.
+///
+/// @param[in,out] voices voice records
+/// @param voice_capacity number of voice records
+/// @param voice_limit voices that may play at once
+/// @param[in,out] voice_count voices playing now
+/// @param[in,out] voice_serial stamp counter; the first start stores one past its current value
+/// @param buffer member holding the buffer handle; no_buffer when the slot is free
+/// @param stamp member holding the stamp from when the voice started
+/// @param repeating member holding 1 while the voice repeats
+/// @param priority member holding the voice's priority
+/// @param copies member holding the sound's buffer handles
+/// @param rules repeating limit, copy limit and full-table rule
+/// @param looping true to start a voice that repeats until it is stopped
+/// @param request_priority priority of this start
+/// @param volume voice volume in hundredths of a decibel, 0 at full scale
+/// @param sample_of returns the sound, or null when it cannot be played
+/// @param[in,out] device buffer operations named above
+/// @return true when the voice started
+/// @quirk An empty first copy slot is not filled; the furthest-played copy restarts instead.
+/// @quirk A start whose buffer is playing still succeeds when every voice slot is taken.
+template <class VoiceRec, class SampleRec, std::size_t Slots, class SampleOf, class Device>
+bool start_voice(
+    VoiceRec* voices,
+    std::size_t voice_capacity,
+    int32_t voice_limit,
+    int32_t& voice_count,
+    int32_t& voice_serial,
+    BufferHandle VoiceRec::* buffer,
+    int32_t VoiceRec::* stamp,
+    int32_t VoiceRec::* repeating,
+    int32_t VoiceRec::* priority,
+    BufferHandle (SampleRec::*copies)[Slots],
+    const VoiceRules& rules,
+    bool looping,
+    int32_t request_priority,
+    int32_t volume,
+    SampleOf&& sample_of,
+    Device&& device
+) noexcept {
+    static_assert(Slots > 0, "a sound keeps its source buffer");
+    if (looping) {
+        int32_t repeating_voices = 0;
+        for (std::size_t i = 0; i < voice_capacity; ++i)
+            if (voices[i].*buffer != no_buffer && voices[i].*repeating == 1)
+                ++repeating_voices;
+        if (repeating_voices >= rules.repeating_limit)
+            return false;
+    }
+    while (voice_limit <= voice_count) {
+        const std::size_t index = voice_to_stop(
+            voices,
+            voice_capacity,
+            buffer,
+            stamp,
+            repeating,
+            priority,
+            rules.drop_unless_lower_priority,
+            request_priority
+        );
+        if (index == voice_capacity)
+            return false;
+        const BufferHandle dropped = voices[index].*buffer;
+        device.stop(dropped);
+        if (rules.copy_limit <= 0)
+            device.release(dropped);
+        voices[index].*buffer = no_buffer;
+        --voice_count;
+    }
+    SampleRec* sample = sample_of();
+    if (sample == nullptr)
+        return false;
+
+    BufferHandle chosen = no_buffer;
+    const bool fresh = rules.copy_limit <= 0;
+    if (fresh) {
+        const BufferHandle source = (sample->*copies)[0];
+        if (source == no_buffer)
+            return false;
+        chosen = device.duplicate(source);
+        if (chosen == no_buffer)
+            return false;
+    } else {
+        uint32_t furthest = 0;
+        std::size_t furthest_index = 0;
+        std::size_t empty_index = 0;
+        std::size_t cap = static_cast<std::size_t>(rules.copy_limit);
+        if (cap > Slots)
+            cap = Slots;
+        for (std::size_t k = 0; k < cap; ++k) {
+            const BufferHandle slot = (sample->*copies)[k];
+            if (slot == no_buffer) {
+                empty_index = k;
+                continue;
+            }
+            bool playing = false;
+            if (!device.query_playing(slot, playing))
+                return false;
+            if (!playing) {
+                chosen = slot;
+                break;
+            }
+            uint32_t position_bytes = 0;
+            device.read_position(slot, position_bytes);
+            if (furthest < position_bytes) {
+                furthest = position_bytes;
+                furthest_index = k;
+            }
+        }
+        if (chosen == no_buffer) {
+            if (empty_index < 1) {
+                chosen = (sample->*copies)[furthest_index];
+                device.rewind(chosen);
+            } else {
+                chosen = device.duplicate((sample->*copies)[0]);
+                if (chosen == no_buffer)
+                    return false;
+                (sample->*copies)[empty_index] = chosen;
+            }
+        }
+    }
+    if (!device.commit(chosen, looping, volume)) {
+        if (fresh)
+            device.release(chosen);
+        return false;
+    }
+    for (std::size_t i = 0; i < voice_capacity; ++i) {
+        if (voices[i].*buffer == no_buffer) {
+            voices[i].*buffer = chosen;
+            ++voice_serial;
+            voices[i].*stamp = voice_serial;
+            voices[i].*repeating = looping ? 1 : 0;
+            voices[i].*priority = request_priority;
+            ++voice_count;
+            return true;
+        }
+    }
+    return true;
+}
 
 } // namespace oa::audio

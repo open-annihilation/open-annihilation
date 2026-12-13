@@ -205,7 +205,7 @@ parse(oa::app::NetgameContext& context, const std::vector<std::string>& argument
     std::vector<char*> argv;
     for (auto& argument : storage)
         argv.push_back(argument.data());
-    oa::app::Extension table{};
+    oa::app::ShellExtension table{};
     oa::app::fill_option_hooks(table, context);
     return oa::app::parse_options(static_cast<int>(argv.size()), argv.data(), table);
 }

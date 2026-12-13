@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Disabled controls and notify ids. A call names the routine and ends the program.
+// Named screen-widget routines. These routines have no body yet.
 
 #include "oa/kingdoms/ui/gui/item_page_state.hpp"
 
@@ -9,8 +9,8 @@ namespace oa::kingdoms::ui::gui {
 namespace {
 
 constexpr std::string_view k_pending[] = {
-    "gui_is_disabled",   // Reports a control whose state is disabled.
-    "gui_has_notify_id", // Reports whether a page list contains a notify id.
+    "gui_is_disabled",   // Is disabled.
+    "gui_has_notify_id", // Has notify id.
 };
 
 } // namespace

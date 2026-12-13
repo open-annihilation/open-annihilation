@@ -97,6 +97,14 @@ the view's mean size and a maximum of the map's width plus height; otherwise
 unplaced at -585 inside the view and -1585 outside it. `Mixer::spatial_enabled`
 is a separate switch, set by `mixer_enable_spatial`, for the voices the mixer
 itself plays with a position.
+`Mixer::voice_rules` is how many voices may repeat, how many copies one sound
+keeps, and what a full table does. A fresh mixer allows one repeating voice,
+keeps `sample_buffers` copies and stops the oldest non-repeating voice; the
+caller replaces those three before it plays. A repeating voice is never the
+one stopped. Zero copies means every start plays on a new copy. With the
+full-table flag set, a start plays only when a non-repeating voice has a
+priority strictly below it, the lowest such priority and then the smallest
+stamp giving way.
 `SdlWavPlayer::play_placed` hears a placement through `spatial_stereo_gain`,
 which attenuates and pans as a 3D sound buffer does: level min/d beyond the
 minimum distance (held from the maximum) and a pan by the source's bearing.

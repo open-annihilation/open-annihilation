@@ -398,9 +398,9 @@ if(BUILD_TESTING)
   # a Total Annihilation start draws the accent it has drawn, and a touch HUD
   # colour changes when the set changes.
   add_executable(oa-app-tone-for-game-test tests/tone_for_game_test.cpp)
-  target_include_directories(oa-app-tone-for-game-test PRIVATE
-    "${PROJECT_SOURCE_DIR}/src/app/include")
+  # The touch HUD colour is a header of the app. Link that target so the test
+  # reaches it, instead of naming src/app/include.
   target_link_libraries(oa-app-tone-for-game-test PRIVATE oa-app-shell-tone oa-ui-kit
-    oa-test-support oa-options)
+    oa-app-headers oa-test-support oa-options)
   add_test(NAME app-tone-for-game COMMAND oa-app-tone-for-game-test)
 endif()

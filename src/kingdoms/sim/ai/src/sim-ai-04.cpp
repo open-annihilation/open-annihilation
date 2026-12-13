@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Squad records. None of these routines has a body yet.
+// Squad records for every seat. None of these routines has a body yet.
 
 #include "oa/kingdoms/sim/ai.hpp"
 

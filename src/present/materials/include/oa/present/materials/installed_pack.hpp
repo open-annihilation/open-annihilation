@@ -47,6 +47,10 @@ namespace oa::present::materials {
 /// A folder whose manifest or a file it names cannot be read refuses the
 /// whole lookup. When every folder is for another game, the lookup is empty.
 ///
+/// A playing id that is not a base game installs nothing. The lookup comes
+/// back empty, `error` says the game is not known, and no folder is opened.
+/// `totala`, `totala-demo`, `kingdoms` and `kingdoms-demo` are the base games.
+///
 /// When `programmable_materials` is false, the result is null, `error` is
 /// cleared, and no folder is opened.
 ///
@@ -54,9 +58,11 @@ namespace oa::present::materials {
 /// @param programmable_materials the picture claims programmable materials
 /// @param playing_id the base game being played
 /// @param[out] error why a folder for this game was not loaded; cleared on
-///             success and when `programmable_materials` is false
+///             success and when `programmable_materials` is false. Set when
+///             `playing_id` is not a base game.
 /// @return the lookup, or null when the claim is off or a folder for this
-///         game cannot be read
+///         game cannot be read. Empty, and not null, when `playing_id` is
+///         not a base game.
 [[nodiscard]] std::unique_ptr<Lookup> lookup_from_installed_folders(
     std::span<const std::filesystem::path> folders,
     bool programmable_materials,

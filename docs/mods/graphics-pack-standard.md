@@ -41,11 +41,15 @@ game of one title count as the same title.
 
 `requiredExpansions` names built-in expansions, in the order written. An
 empty list means none. At most 16 ids, none repeated. An expansion must
-extend at least one of the supported games. `iron-plague` extends
-`kingdoms` (and `kingdoms-demo` counts as that title). It is accepted with
-`supportedGames: [kingdoms]`. `iron-plague` is not a base game: writing it
-in `supportedGames` is refused. The same reader, and the same refusal text,
-is what a mod, a map pack and a language pack use for these two keys.
+extend a game the list names by that game's own id. `iron-plague` extends
+`kingdoms`, so the list must hold `kingdoms`. `kingdoms-demo` is the same
+title when the install asks which game is in play, and it is not the id
+`kingdoms`. `supportedGames: [kingdoms-demo]` with
+`requiredExpansions: [iron-plague]` is refused. `supportedGames: [kingdoms,
+kingdoms-demo]` with `requiredExpansions: [iron-plague]` is accepted.
+`iron-plague` is not a base game: writing it in `supportedGames` is
+refused. The same reader, and the same refusal text, is what a mod, a map
+pack and a language pack use for these two keys.
 
 `licence` is text the author writes. It names the terms the pack is offered
 under. A line feed is allowed. Any other control character is refused.
@@ -117,11 +121,19 @@ durations decide which frame that is. No built-in renderer draws a
 replacement sprite yet (recorded, not used by any picture): no row of
 `renderer_table` claims programmable materials.
 
-The picture may be any size and is stretched to the palette frame's box,
-hotspot included, so its proportions should be the frame's. Pixel `x` of a
-frame `dest` wide reads source texel `x * (source width - 1) / (dest - 1)`,
-truncating, and the same down. A one-pixel edge reads texel 0, and the last
-pixel reads the last texel. Alpha 0 leaves the canvas pixel unwritten.
+The picture may be any size. A whole scale is canvas pixels per original
+pixel, from 1 to 4, the range truecolour terrain uses for texels per map
+pixel. A scale of 0 or more than 4 draws nothing. The sprite's box on the
+canvas is the palette frame's width and height times the scale. The place
+is the hotspot in canvas pixels, and the box's top-left is that place minus
+the origin times the scale, so the hotspot stays on the same point of the
+picture at every scale. Canvas pixel `x` of the box reads texel
+`x * (source width - 1) / (frame width * scale - 1)`, truncating, and the
+same down. A one-pixel edge reads texel 0, and the last pixel reads the
+last texel. A picture exactly the frame's size times the scale is drawn
+texel for pixel, and at scale 1 nothing changes. The useful sizes are the
+frame's size times 1, 2, 3 or 4. The palette fall-back draws each palette
+pixel as a scale by scale block. Alpha 0 leaves the canvas pixel unwritten.
 Otherwise `den = source alpha * 255 + canvas alpha * (255 - source alpha)`,
 the result alpha is `den / 255`, and each colour is
 `(source * source alpha * 255 + canvas * canvas alpha * (255 - source alpha)) / den`,
@@ -162,10 +174,10 @@ Those names are in the expansion's archives, not the base game's. The
 academy's pad: `creonpad`. The academy: `objects3d/creacad.3do`. A cave
 bone: `cavbones01`. A map: `maps/alkhest quadrille.tnt`.
 
-### Covering picture or tiles
+### Covering picture
 
-A pack supplies one covering picture for a map, or one picture per distinct
-tile. The store keeps one of those.
+A pack supplies one covering picture for a map. Pictures per tile are not
+part of this format.
 
 A covering picture's edges are the map's tiles, times 32, times the scale.
 The scale is 1, 2, 3 or 4 texels per map pixel, the same on both edges. The
@@ -176,15 +188,13 @@ When the declared scale does not fit, the store keeps the highest scale
 from 1 to that declared scale which divides it and whose picture fits. It
 keeps the top-left texel of each block of (declared divided by kept) texels
 on a side. A scale that fits but does not divide the declared scale is not
-used. When no scale fits, the covering picture is not kept. The map stays
-on its palette atlas, or on one picture per distinct tile when the pack
-supplied those and they fit.
+used. When no scale fits, the covering picture is not kept. The map keeps
+its classic terrain.
 
 Seven Islands is 640 tiles on a side. One covering picture of it does not
-fit at any scale from 1 to 4, so that map is not drawn from one picture of
-the whole ground. A 60 by 60 map declared at 4 texels per map pixel does
-not fit at 4; 3 would fit the byte budget but does not divide 4, so the
-store keeps scale 2.
+fit at any scale from 1 to 4, so that map keeps its classic terrain. A 60
+by 60 map declared at 4 texels per map pixel does not fit at 4; 3 would fit
+the byte budget but does not divide 4, so the store keeps scale 2.
 
 ## A file path
 

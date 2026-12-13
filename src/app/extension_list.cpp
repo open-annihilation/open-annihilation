@@ -26,10 +26,11 @@ namespace oa::app {
 
 // One extension of the list.
 //
-// `filled` is what init wrote. `table` is what the combined hooks read, and
-// is zero while the extension is inactive, so a game that is shut down drops
-// out of the combination. When release is null, `filled` is kept and copied
-// back on the next activate without calling init again.
+// `filled` is what the Total Annihilation init wrote. `table` is what the
+// combined game hooks read, and is zero while that game is inactive. When
+// release is null, `filled` is kept and copied back on the next activate
+// without calling init again. `shell_filled` and `shell` are the shell
+// table: filled once when the list is built, and never turned off.
 struct ListedExtension {
     const char* name{}; // RegisteredExtension::name
     ExtensionGame game{ExtensionGame::totala};
@@ -38,8 +39,12 @@ struct ListedExtension {
     void (*release)(void* context){};
     Extension filled{};
     Extension table{};
+    ShellExtension shell_filled{};
+    ShellExtension shell{};
     bool inited{false};
+    bool shell_inited{false};
     bool active{false};
+    bool shell_active{false};
 };
 
 // The owners of a host's entries: for each pointer-sized entry, the name of
@@ -50,6 +55,7 @@ using EntryOwners = std::array<const char*, sizeof(Host) / sizeof(void*)>;
 struct ExtensionListState {
     std::vector<ListedExtension> extensions; // in list order
     Extension combined{};
+    ShellExtension shell_combined{};
     // The switch handlers the extensions returned, in list order, and the
     // handler that offers each letter to them.
     std::vector<const command_line::SwitchHandler*> switch_handlers;
@@ -127,14 +133,35 @@ bool no_text(const char* text) {
 
 /// Calls a hook of every extension that fills it, in list order.
 ///
+/// @param context the combined table's context, the list state
+/// @param table which of the extension's tables the hook is on
+/// @param hook the hook
+/// @param arguments what follows the context
+template <typename Table, typename Hook, typename... Arguments>
+void call_every_on(
+    void* context, Table ListedExtension::* table, Hook Table::* hook, Arguments&... arguments
+) {
+    for (const auto& extension : state_of(context).extensions) {
+        const Table& filled = extension.*table;
+        if (filled.*hook != nullptr)
+            (filled.*hook)(filled.context, arguments...);
+    }
+}
+
+/// Calls a hook of every extension that fills it, in list order.
+///
 /// @param context Extension::context of the combined table
 /// @param hook the hook
 /// @param arguments what follows the context
 template <typename Hook, typename... Arguments>
 void call_every(void* context, Hook Extension::* hook, Arguments&... arguments) {
-    for (const auto& extension : state_of(context).extensions)
-        if (extension.table.*hook != nullptr)
-            (extension.table.*hook)(extension.table.context, arguments...);
+    call_every_on(context, &ListedExtension::table, hook, arguments...);
+}
+
+/// Calls a shell hook of every extension that fills it, in list order.
+template <typename Hook, typename... Arguments>
+void call_every_shell(void* context, Hook ShellExtension::* hook, Arguments&... arguments) {
+    call_every_on(context, &ListedExtension::shell, hook, arguments...);
 }
 
 /// Calls a hook of every extension that fills it, in reverse list order.
@@ -142,12 +169,28 @@ void call_every(void* context, Hook Extension::* hook, Arguments&... arguments) 
 /// @param context Extension::context of the combined table
 /// @param hook the hook
 /// @param arguments what follows the context
+template <typename Table, typename Hook, typename... Arguments>
+void call_every_reversed_on(
+    void* context, Table ListedExtension::* table, Hook Table::* hook, Arguments&... arguments
+) {
+    const auto& extensions = state_of(context).extensions;
+    for (auto extension = extensions.rbegin(); extension != extensions.rend(); ++extension) {
+        const Table& filled = (*extension).*table;
+        if (filled.*hook != nullptr)
+            (filled.*hook)(filled.context, arguments...);
+    }
+}
+
 template <typename Hook, typename... Arguments>
 void call_every_reversed(void* context, Hook Extension::* hook, Arguments&... arguments) {
-    const auto& extensions = state_of(context).extensions;
-    for (auto extension = extensions.rbegin(); extension != extensions.rend(); ++extension)
-        if (extension->table.*hook != nullptr)
-            (extension->table.*hook)(extension->table.context, arguments...);
+    call_every_reversed_on(context, &ListedExtension::table, hook, arguments...);
+}
+
+template <typename Hook, typename... Arguments>
+void call_every_reversed_shell(
+    void* context, Hook ShellExtension::* hook, Arguments&... arguments
+) {
+    call_every_reversed_on(context, &ListedExtension::shell, hook, arguments...);
 }
 
 /// Asks the extensions that fill a hook, the last in the list first, until
@@ -157,14 +200,22 @@ void call_every_reversed(void* context, Hook Extension::* hook, Arguments&... ar
 /// @param hook the hook
 /// @param arguments what follows the context
 /// @return true when an extension answered true
+template <typename Table, typename Hook, typename... Arguments>
+bool first_to_take_on(
+    void* context, Table ListedExtension::* table, Hook Table::* hook, Arguments&... arguments
+) {
+    const auto& extensions = state_of(context).extensions;
+    for (auto extension = extensions.rbegin(); extension != extensions.rend(); ++extension) {
+        const Table& filled = (*extension).*table;
+        if (filled.*hook != nullptr && (filled.*hook)(filled.context, arguments...))
+            return true;
+    }
+    return false;
+}
+
 template <typename Hook, typename... Arguments>
 bool first_to_take(void* context, Hook Extension::* hook, Arguments&... arguments) {
-    const auto& extensions = state_of(context).extensions;
-    for (auto extension = extensions.rbegin(); extension != extensions.rend(); ++extension)
-        if (extension->table.*hook != nullptr &&
-            (extension->table.*hook)(extension->table.context, arguments...))
-            return true;
-    return false;
+    return first_to_take_on(context, &ListedExtension::table, hook, arguments...);
 }
 
 /// Asks the extensions that fill a hook, the last in the list first, for
@@ -175,19 +226,31 @@ bool first_to_take(void* context, Hook Extension::* hook, Arguments&... argument
 /// @param none tells the answers that count as none
 /// @param arguments what follows the context
 /// @return the first text taken, or null
-template <typename Hook, typename... Arguments>
-const char* first_text(
-    void* context, Hook Extension::* hook, bool (*none)(const char*), Arguments&... arguments
+template <typename Table, typename Hook, typename... Arguments>
+const char* first_text_on(
+    void* context,
+    Table ListedExtension::* table,
+    Hook Table::* hook,
+    bool (*none)(const char*),
+    Arguments&... arguments
 ) {
     const auto& extensions = state_of(context).extensions;
     for (auto extension = extensions.rbegin(); extension != extensions.rend(); ++extension) {
-        if (extension->table.*hook == nullptr)
+        const Table& filled = (*extension).*table;
+        if (filled.*hook == nullptr)
             continue;
-        const char* text = (extension->table.*hook)(extension->table.context, arguments...);
+        const char* text = (filled.*hook)(filled.context, arguments...);
         if (!none(text))
             return text;
     }
     return nullptr;
+}
+
+template <typename Hook, typename... Arguments>
+const char* first_text(
+    void* context, Hook Extension::* hook, bool (*none)(const char*), Arguments&... arguments
+) {
+    return first_text_on(context, &ListedExtension::table, hook, none, arguments...);
 }
 
 /// Tells whether a text is null.
@@ -283,16 +346,34 @@ void reset_switches(void* context) {
 /// @param[in,out] state the list state
 /// @param hook the hook
 /// @param combined the combined hook
+template <typename Table, typename Hook>
+void combine_on(
+    ExtensionListState& state,
+    Table ExtensionListState::* into,
+    Table ListedExtension::* filled,
+    Hook Table::* hook,
+    std::type_identity_t<Hook> combined
+) {
+    for (const auto& extension : state.extensions) {
+        if ((extension.*filled).*hook != nullptr) {
+            (state.*into).*hook = combined;
+            return;
+        }
+    }
+}
+
 template <typename Hook>
 void combine(
     ExtensionListState& state, Hook Extension::* hook, std::type_identity_t<Hook> combined
 ) {
-    for (const auto& extension : state.extensions) {
-        if (extension.table.*hook != nullptr) {
-            state.combined.*hook = combined;
-            return;
-        }
-    }
+    combine_on(state, &ExtensionListState::combined, &ListedExtension::table, hook, combined);
+}
+
+template <typename Hook>
+void combine_shell(
+    ExtensionListState& state, Hook ShellExtension::* hook, std::type_identity_t<Hook> combined
+) {
+    combine_on(state, &ExtensionListState::shell_combined, &ListedExtension::shell, hook, combined);
 }
 
 /// Returns the one extension that fills a hook only one may fill.
@@ -320,6 +401,96 @@ std::size_t only_owner(const ExtensionListState& state, Hook Extension::* hook, 
     return owner;
 }
 
+/// Fills the combined shell table. The caller zeros `state.shell_combined` first.
+///
+/// The walk is the same list, and the same direction, as the rules
+/// extension.hpp gives for these hooks. An extension whose shell table is
+/// zero adds nothing.
+///
+/// @param[in,out] state the list state, its shell tables filled
+void combine_shell_hooks(ExtensionListState& state) {
+    state.shell_combined.context = &state;
+    combine_shell(
+        state,
+        &ShellExtension::take_option,
+        [](void* context, const char* name, const OptionValues& values, uint32_t& effects) {
+            const auto& extensions = state_of(context).extensions;
+            for (auto extension = extensions.rbegin(); extension != extensions.rend();
+                 ++extension) {
+                if (extension->shell.take_option == nullptr)
+                    continue;
+                uint32_t taken_effects = 0;
+                if (extension->shell.take_option(
+                        extension->shell.context, name, values, taken_effects
+                    )) {
+                    effects = taken_effects;
+                    return true;
+                }
+            }
+            return false;
+        }
+    );
+    combine_shell(state, &ShellExtension::check_options, [](void* context) {
+        call_every_shell(context, &ShellExtension::check_options);
+    });
+    combine_shell(
+        state, &ShellExtension::switch_handler, [](void* context) -> const ShellSwitchHandler* {
+            auto& list = state_of(context);
+            list.switch_handlers.clear();
+            for (const auto& extension : list.extensions) {
+                if (extension.shell.switch_handler == nullptr)
+                    continue;
+                if (const auto* handler = extension.shell.switch_handler(extension.shell.context))
+                    list.switch_handlers.push_back(handler);
+            }
+            if (list.switch_handlers.empty())
+                return nullptr;
+            list.switch_handler = {&list, take_switch, reset_switches};
+            return &list.switch_handler;
+        }
+    );
+    combine_shell(
+        state, &ShellExtension::text, [](void* context, ExtensionText which) -> const char* {
+            if (which == ExtensionText::usage_note || which == ExtensionText::register_switch)
+                return first_text_on(
+                    context, &ListedExtension::shell, &ShellExtension::text, null_text, which
+                );
+            auto& list = state_of(context);
+            auto& joined = list.texts.at(static_cast<std::size_t>(which));
+            joined.clear();
+            bool any = false;
+            for (const auto& extension : list.extensions) {
+                if (extension.shell.text == nullptr)
+                    continue;
+                if (const char* text = extension.shell.text(extension.shell.context, which)) {
+                    joined += text;
+                    any = true;
+                }
+            }
+            return any ? joined.c_str() : nullptr;
+        }
+    );
+    combine_shell(state, &ShellExtension::startup, [](void* context, ShellSession* session) {
+        call_every_shell(context, &ShellExtension::startup, session);
+    });
+    combine_shell(state, &ShellExtension::ready, [](void* context, ShellSession* session) {
+        call_every_shell(context, &ShellExtension::ready, session);
+    });
+    combine_shell(state, &ShellExtension::shutdown, [](void* context, ShellSession* session) {
+        call_every_reversed_shell(context, &ShellExtension::shutdown, session);
+    });
+    combine_shell(
+        state, &ShellExtension::frame, [](void* context, ShellSession* session, FrameStage stage) {
+            call_every_shell(context, &ShellExtension::frame, session, stage);
+        }
+    );
+    combine_shell(
+        state, &ShellExtension::release_runtime, [](void* context, ShellSession* session) {
+            call_every_reversed_shell(context, &ShellExtension::release_runtime, session);
+        }
+    );
+}
+
 /// Fills the combined table's hooks by the rules extension.hpp gives.
 ///
 /// An inactive extension's table is zero, so it adds no hook. The caller
@@ -329,65 +500,6 @@ std::size_t only_owner(const ExtensionListState& state, Hook Extension::* hook, 
 /// @param[in,out] state the list state, its active extensions filled
 void combine_hooks(ExtensionListState& state) {
     state.combined.context = &state;
-    combine(
-        state,
-        &Extension::take_option,
-        [](void* context, const char* name, const OptionValues& values, uint32_t& effects) {
-            const auto& extensions = state_of(context).extensions;
-            for (auto extension = extensions.rbegin(); extension != extensions.rend();
-                 ++extension) {
-                if (extension->table.take_option == nullptr)
-                    continue;
-                uint32_t taken_effects = 0;
-                if (extension->table.take_option(
-                        extension->table.context, name, values, taken_effects
-                    )) {
-                    effects = taken_effects;
-                    return true;
-                }
-            }
-            return false;
-        }
-    );
-    combine(state, &Extension::check_options, [](void* context) {
-        call_every(context, &Extension::check_options);
-    });
-    combine(
-        state, &Extension::switch_handler, [](void* context) -> const command_line::SwitchHandler* {
-            auto& list = state_of(context);
-            list.switch_handlers.clear();
-            for (const auto& extension : list.extensions) {
-                if (extension.table.switch_handler == nullptr)
-                    continue;
-                if (const auto* handler = extension.table.switch_handler(extension.table.context))
-                    list.switch_handlers.push_back(handler);
-            }
-            if (list.switch_handlers.empty())
-                return nullptr;
-            list.switch_handler = {&list, take_switch, reset_switches};
-            return &list.switch_handler;
-        }
-    );
-    combine(state, &Extension::text, [](void* context, ExtensionText which) -> const char* {
-        if (which == ExtensionText::usage_note || which == ExtensionText::register_switch)
-            return first_text(context, &Extension::text, null_text, which);
-        auto& list = state_of(context);
-        auto& joined = list.texts.at(static_cast<std::size_t>(which));
-        joined.clear();
-        bool any = false;
-        for (const auto& extension : list.extensions) {
-            if (extension.table.text == nullptr)
-                continue;
-            if (const char* text = extension.table.text(extension.table.context, which)) {
-                joined += text;
-                any = true;
-            }
-        }
-        return any ? joined.c_str() : nullptr;
-    });
-    combine(state, &Extension::startup, [](void* context, Runtime& runtime) {
-        call_every(context, &Extension::startup, runtime);
-    });
     combine(state, &Extension::register_screens, [](void* context, ScreenRegistry* registry) {
         call_every(context, &Extension::register_screens, registry);
     });
@@ -396,9 +508,6 @@ void combine_hooks(ExtensionListState& state) {
             call_every(context, &Extension::register_settings_pages, registry);
         }
     );
-    combine(state, &Extension::ready, [](void* context, Runtime& runtime) {
-        call_every(context, &Extension::ready, runtime);
-    });
     combine(state, &Extension::frontend_entry, [](void* context, FrontendEntry& entry) {
         auto& list = state_of(context);
         const char* game_name = nullptr;
@@ -437,9 +546,6 @@ void combine_hooks(ExtensionListState& state) {
     combine(state, &Extension::start_scene, [](void* context, Runtime& runtime) {
         return first_to_take(context, &Extension::start_scene, runtime);
     });
-    combine(state, &Extension::shutdown, [](void* context, Runtime& runtime) {
-        call_every_reversed(context, &Extension::shutdown, runtime);
-    });
     combine(state, &Extension::select_multiplayer, [](void* context, Runtime& runtime) {
         const auto& extensions = state_of(context).extensions;
         for (auto extension = extensions.rbegin(); extension != extensions.rend(); ++extension) {
@@ -477,9 +583,6 @@ void combine_hooks(ExtensionListState& state) {
             if (extension.table.state != nullptr)
                 bits |= extension.table.state(extension.table.context, runtime);
         return bits;
-    });
-    combine(state, &Extension::frame, [](void* context, Runtime& runtime, FrameStage stage) {
-        call_every(context, &Extension::frame, runtime, stage);
     });
     combine(state, &Extension::simulation_step, [](void* context, Runtime& runtime) {
         return first_to_take(context, &Extension::simulation_step, runtime);
@@ -642,9 +745,6 @@ void combine_hooks(ExtensionListState& state) {
             return false;
         }
     );
-    combine(state, &Extension::release_runtime, [](void* context, Runtime& runtime) {
-        call_every_reversed(context, &Extension::release_runtime, runtime);
-    });
     combine(
         state,
         &Extension::replay_frame,
@@ -683,14 +783,17 @@ void combine_hooks(ExtensionListState& state) {
     );
 }
 
-/// Zeros the combined table and the answers it keeps, then combines again.
+/// Zeros both combined tables and the answers they keep, then combines again.
 ///
 /// The owner arrays are written when a combined host hook runs, not while
-/// combining, so a later run must not see the previous run's owners.
+/// combining, so a later run must not see the previous run's owners. A hook
+/// no active extension fills must not keep the function a previous
+/// combination installed.
 ///
 /// @param[in,out] state the list state
 void rebuild(ExtensionListState& state) {
     state.combined = {};
+    state.shell_combined = {};
     state.switch_handlers.clear();
     state.switch_handler = {};
     for (auto& text : state.texts)
@@ -701,38 +804,54 @@ void rebuild(ExtensionListState& state) {
     state.console_host_owners = {};
     state.team_panel_host_owners = {};
     combine_hooks(state);
+    combine_shell_hooks(state);
 }
 
-/// Fills `listed` if it has not been filled, and makes its table live.
+/// Fills the shell table once. It stays for the process.
 ///
-/// An extension that is already active is left as it is. One whose release
-/// function ran is filled again. One whose release is null keeps the table
-/// init wrote and has it copied back.
-///
-/// Throws std::runtime_error when it registers no init for its table.
+/// A Total Annihilation extension with no shell init is left alone. A shell
+/// extension that registers no shell init throws. Release is not called for
+/// this table, and it is never turned off.
 ///
 /// @param[in,out] listed the extension
-void turn_on(ListedExtension& listed) {
-    if (listed.active)
+void turn_on_shell(ListedExtension& listed) {
+    if (listed.shell_active)
+        return;
+    if (listed.init_shell == nullptr) {
+        if (listed.game == ExtensionGame::shell)
+            throw std::runtime_error(
+                std::string("the extension ") + listed.name + " registers no shell init"
+            );
+        return;
+    }
+    if (!listed.shell_inited) {
+        listed.shell_filled = {};
+        listed.init_shell(&listed.shell_filled);
+        listed.shell_inited = true;
+    }
+    listed.shell = listed.shell_filled;
+    listed.shell_active = true;
+}
+
+/// Fills the Total Annihilation table and makes it live.
+///
+/// A shell extension has no such table. An extension that is already active
+/// is left as it is. One whose release function ran is filled again. One
+/// whose release is null keeps the table init wrote and has it copied back.
+///
+/// Throws std::runtime_error when it registers no init.
+///
+/// @param[in,out] listed the extension
+void turn_on_game(ListedExtension& listed) {
+    if (listed.game == ExtensionGame::shell || listed.active)
         return;
     if (!listed.inited) {
-        if (listed.game == ExtensionGame::shell) {
-            if (listed.init_shell == nullptr)
-                throw std::runtime_error(
-                    std::string("the extension ") + listed.name + " registers no shell init"
-                );
-            ShellExtension shell{};
-            listed.init_shell(&shell);
-            listed.filled = {};
-            apply_shell_hooks(shell, listed.filled);
-        } else {
-            if (listed.init == nullptr)
-                throw std::runtime_error(
-                    std::string("the extension ") + listed.name + " registers no init"
-                );
-            listed.filled = {};
-            listed.init(&listed.filled);
-        }
+        if (listed.init == nullptr)
+            throw std::runtime_error(
+                std::string("the extension ") + listed.name + " registers no init"
+            );
+        listed.filled = {};
+        listed.init(&listed.filled);
         listed.inited = true;
     }
     listed.table = listed.filled;
@@ -774,8 +893,9 @@ ExtensionList::ExtensionList(std::span<const RegisteredExtension> extensions, Ex
         state_->extensions.push_back(listed);
     }
     for (auto& listed : state_->extensions) {
-        if (listed.game == ExtensionGame::shell || listed.game == active)
-            turn_on(listed);
+        turn_on_shell(listed);
+        if (listed.game == active)
+            turn_on_game(listed);
     }
     rebuild(*state_);
 }
@@ -786,12 +906,16 @@ const Extension& ExtensionList::combined() const noexcept {
     return state_->combined;
 }
 
+const ShellExtension& ExtensionList::shell() const noexcept {
+    return state_->shell_combined;
+}
+
 void ExtensionList::activate(ExtensionGame game) {
     if (game == ExtensionGame::shell)
         return;
     for (auto& listed : state_->extensions) {
         if (listed.game == game)
-            turn_on(listed);
+            turn_on_game(listed);
     }
     rebuild(*state_);
 }
@@ -821,8 +945,15 @@ void* ExtensionList::context_of(const char* name) const noexcept {
     if (name == nullptr)
         return nullptr;
     for (const auto& listed : state_->extensions) {
-        if (listed.name != nullptr && std::strcmp(listed.name, name) == 0)
-            return listed.active ? listed.table.context : nullptr;
+        if (listed.name == nullptr || std::strcmp(listed.name, name) != 0)
+            continue;
+        // A shell extension's context is the shell table's, which stays for
+        // the process. A Total Annihilation extension's context is its game
+        // table's, and is null while that game is inactive, even when the
+        // same registration also filled a shell table.
+        if (listed.game == ExtensionGame::shell)
+            return listed.shell_active ? listed.shell.context : nullptr;
+        return listed.active ? listed.table.context : nullptr;
     }
     return nullptr;
 }

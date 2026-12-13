@@ -13,16 +13,18 @@ a unit record need not match a piece record. A query takes the caller's own
 function: this module names no script.
 
 `model_position` adds a piece's offset and translation, then each ancestor
-turns that sum and adds its own. The root's angle words gain the unit's only
-when that ancestor has no parent. Z is negated last. A missing piece is the
-origin. `world_point` adds the unit position. `box_center` is the centre of a
-box the caller already has. `vertex_box_center` grows a box from the origin
+turns that sum and adds its own through `place_in_parent`. The root's angle
+words gain the unit's only when that ancestor has no parent. Z is negated
+last. A missing piece is the origin. `world_point` adds the unit position.
+`box_center` is the centre of a box the caller already has.
+`vertex_box_center` starts a box at the origin and grows it with `grow_box`
 over the vertices it is given, without turning them. `piece_direction` adds
 the three angle words, wrapping at 16 bits.
 
 The model instance reads its own piece and object records and calls
-`model_position`. The match calls `world_point`, `box_center`,
-`piece_direction` and the query functions with its own unit.
+`model_position`, `place_in_parent`, `turn_point`, `negate` and `grow_box`.
+The match calls `world_point`, `box_center`, `piece_direction` and the query
+functions with its own unit.
 
 The test `piece-query` runs the walk, the box and the facing on two record
 shapes whose strides and field offsets differ, and checks the query choices.

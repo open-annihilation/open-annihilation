@@ -320,7 +320,7 @@ Parsed parse(const std::vector<const char*>& arguments) {
     for (auto& argument : storage)
         argv.push_back(argument.data());
     oa::app::NetgameContext context{};
-    oa::app::Extension table{};
+    oa::app::ShellExtension table{};
     oa::app::fill_option_hooks(table, context);
     auto app = oa::app::parse_options(static_cast<int>(argv.size()), argv.data(), table);
     return {context.options, std::move(app), context.launch};
@@ -993,7 +993,7 @@ void check_switch_notes() {
     // The frontend's start writes the notes and drops them.
     oa::app::NetgameContext context{};
     oa::app::Extension table{};
-    oa::app::fill_option_hooks(table, context);
+    oa::app::fill_game_hooks(table, context);
     oa::app::keep_start_note("G105 note");
     oa::ui::frontend_state::StateHandler handler{};
     table.frontend_states(table.context, handler);

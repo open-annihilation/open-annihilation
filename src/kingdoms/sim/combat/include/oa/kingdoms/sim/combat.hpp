@@ -6,6 +6,7 @@
 #pragma once
 
 #include "oa/kingdoms/sim/combat/announcements.hpp"
+#include "oa/kingdoms/sim/combat/shots.hpp"
 
 #include <cstdint>
 #include <string_view>

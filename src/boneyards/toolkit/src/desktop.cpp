@@ -538,22 +538,23 @@ bool move_f6(Desktop* desktop, bool backwards) {
 }
 
 bool direction_of(int32_t key, FocusDirection* direction) {
-    switch (key) {
-    case key::left:
+    switch (focus_axis(key, toolkit_keys())) {
+    case FocusAxis::left:
         *direction = FocusDirection::left;
         return true;
-    case key::right:
+    case FocusAxis::right:
         *direction = FocusDirection::right;
         return true;
-    case key::up:
+    case FocusAxis::up:
         *direction = FocusDirection::up;
         return true;
-    case key::down:
+    case FocusAxis::down:
         *direction = FocusDirection::down;
         return true;
-    default:
+    case FocusAxis::none:
         return false;
     }
+    return false;
 }
 
 int32_t reading_score(const Window* window) {
@@ -698,16 +699,22 @@ int32_t nearest_planet(
         return -1;
     int32_t step_x = 0;
     int32_t step_y = 0;
-    if (direction == key::left)
+    switch (focus_axis(direction, toolkit_keys())) {
+    case FocusAxis::left:
         step_x = -1;
-    else if (direction == key::right)
+        break;
+    case FocusAxis::right:
         step_x = 1;
-    else if (direction == key::up)
+        break;
+    case FocusAxis::up:
         step_y = -1;
-    else if (direction == key::down)
+        break;
+    case FocusAxis::down:
         step_y = 1;
-    else
+        break;
+    case FocusAxis::none:
         return -1;
+    }
     const int32_t origin_x = xs[from];
     const int32_t origin_y = ys[from];
     int32_t best = -1;
@@ -987,15 +994,18 @@ bool route_key(Desktop* desktop, const Message* msg) {
     // the focus is given the key, as it was.
     if (msg->code == MessageCode::key_down) {
         const bool confined = navigation_confined(desktop);
-        if (msg->key == key::tab && confined)
-            return move_tab(desktop, input_key_down(key::shift));
-        if (msg->key == key::f6 &&
+        const KeyCodes keys = toolkit_keys();
+        const bool shift = input_key_down(keys.shift);
+        if (nav_command(msg->key, keys) == NavCommand::tab && confined)
+            return move_tab(desktop, shift);
+        if (nav_command(msg->key, keys) == NavCommand::f6 &&
             (confined || (desktop->focus == nullptr && region_shown(desktop))))
-            return move_f6(desktop, input_key_down(key::shift));
+            return move_f6(desktop, shift);
     }
     Window* modal = top_modal(desktop);
     const bool outside = focus_outside(modal, desktop->focus);
-    if (msg->code == MessageCode::key_down && outside && msg->key == key::escape) {
+    if (msg->code == MessageCode::key_down && outside &&
+        nav_command(msg->key, toolkit_keys()) == NavCommand::escape) {
         window_dispatch(modal, msg);
         return true;
     }
@@ -1114,7 +1124,8 @@ bool desktop_route(Desktop* desktop, const Message* msg) {
     // showing, and then a taken Return hides it. A key-up changes nothing.
     // Tab and F6 set the ring themselves, before their stops are gathered.
     const auto finish = [&](bool taken) {
-        if (taken && msg->code == MessageCode::key_down && msg->key == key::enter)
+        if (taken && msg->code == MessageCode::key_down &&
+            nav_command(msg->key, toolkit_keys()) == NavCommand::enter)
             desktop->keyboard_ring = 0;
         return taken;
     };

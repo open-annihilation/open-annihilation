@@ -8,7 +8,7 @@ add_library(oa::data::campaign ALIAS oa-data-campaign)
 target_include_directories(oa-data-campaign PUBLIC include)
 target_compile_features(oa-data-campaign PUBLIC cxx_std_20)
 target_link_libraries(oa-data-campaign PUBLIC oa-formats-tdf oa-core-types oa-data-match-rules oa-options PRIVATE oa-base-text oa-data-defs
-  oa-data-languages oa-data-map-pack oa-data-mission-table)
+  oa-data-languages oa-data-map-pack oa-data-mission-table oa-data-mission-bind)
 add_library(oa-data-campaign-assets src/campaign_assets.cpp)
 add_library(oa::data::campaign_assets ALIAS oa-data-campaign-assets)
 target_link_libraries(oa-data-campaign-assets PUBLIC oa-data-campaign PRIVATE oa-data-languages oa-formats-hpi)

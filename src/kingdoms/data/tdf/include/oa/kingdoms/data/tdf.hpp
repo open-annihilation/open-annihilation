@@ -1,12 +1,15 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms definition text. The shared reader parses it. No routine here is named.
+// Kingdoms definition text. The shared reader parses it.
+// The document unit cuts a path at its last dot.
 #pragma once
 
 #include "oa/kingdoms/data/tdf/document.hpp"
+#include "oa/kingdoms/data/tdf/lists.hpp"
 #include "oa/kingdoms/data/tdf/loads.hpp"
 #include "oa/kingdoms/data/tdf/quickstart.hpp"
+#include "oa/kingdoms/data/tdf/reader.hpp"
 
 #include <string_view>
 

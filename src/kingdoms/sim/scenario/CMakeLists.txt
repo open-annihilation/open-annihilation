@@ -1,14 +1,21 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Kingdoms mission and skirmish rules. Thirteen routines are named and have no body yet.
+# Kingdoms mission and skirmish rules. The map script, its triggers and the
+# mission commands have bodies. The victory scan does not.
 add_library(oa-kingdoms-sim-scenario
   src/sim-mission-01.cpp
   src/sim-mission-02.cpp
   src/sim-mission-03.cpp)
 add_library(oa::kingdoms::sim::scenario ALIAS oa-kingdoms-sim-scenario)
 target_include_directories(oa-kingdoms-sim-scenario PUBLIC include)
-target_link_libraries(oa-kingdoms-sim-scenario PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-sim-scenario
+  PUBLIC
+    oa::kingdoms::core::unit
+    oa::kingdoms::core::game
+  PRIVATE
+    oa::base::game_math
+    oa-options)
 target_compile_features(oa-kingdoms-sim-scenario PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

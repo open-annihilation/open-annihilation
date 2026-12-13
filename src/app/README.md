@@ -6057,15 +6057,22 @@ once and not applied. `remembered_mutators` returns none and
 
 ## Extensions
 
-`extension.hpp` is the table of hooks through which libraries linked into
-`oa-game` extend it: long options and game switches, start-up and
-shutdown, screens, Settings pages, the frontend's entry (its game name and nickname), run
-modes, per-frame work, match events, the Pause key, the speed keys and
+`oa/app/shell/extension.hpp` and `extension.hpp` are the two tables of
+hooks through which libraries linked into `oa-game` extend it. The shell
+table (`ShellExtension`, a `shared` module) holds long options and game
+switches, usage text, and the session's startup, ready, shutdown, frame
+and release. The Total Annihilation table (`Extension`) holds the rest:
+screens, Settings pages, the frontend's entry (its game name and
+nickname), run modes, match events, the Pause key, the speed keys and
 the GAME slider, the frontend's application modes, the loading's
 progress, the team panels' host (a tournament game withholds CONTROL),
 requests to close the window, the label a match's return names in its
 menus, whether the preferences keep the stored password, recordings to
-replay, console commands and checks. Each such library is an extension.
+replay, console commands and checks. A hook is a member of one table.
+Each such library is an extension. The shell is active for the whole
+process. A Total Annihilation extension is active only while that game
+is, and the release function its registration names runs when that game
+shuts down. The shell context is kept until the process exits.
 The extension API's chapter for an extension's author is
 [docs/extensions/README.md](../../docs/extensions/README.md), and the OA UI
 kit's for extensions [docs/extensions/ui-kit.md](../../docs/extensions/ui-kit.md).
@@ -6076,10 +6083,13 @@ registers further ones after adding the engine, each with the function
 that fills its table:
 
 ```cmake
-oa_add_extension(<target> INIT <function> [SWITCHES <letters>] [GAME_FILES <COMMAND ...>])
+oa_add_extension(<target> INIT <function> [SHELL_INIT <function>] [SWITCHES <letters>] [GAME shell|totala] [GAME_FILES <COMMAND ...>])
 ```
 
-`cmake/OaExtensions.cmake` describes the arguments. When the configure
+`GAME` chooses the table `INIT` fills: `shell`, or `totala` when it is
+omitted. `SHELL_INIT`, only with `GAME totala`, names a second function
+that fills the shell table, so one extension fills both. Network play
+does this. `cmake/OaExtensions.cmake` describes the arguments. When the configure
 ends, the engine lists the registered extensions, each after every
 registered extension its library links and otherwise in registration
 order, compiles the list into `oa-game` and links the libraries.
@@ -6107,10 +6117,15 @@ a null hook; or the hook must not throw, and is reported when it does.
 `hook-calls` (`tools/check_hook_calls.py`) fails when engine code calls a
 hook pointer itself, and `app-hook-call` tests each handling with hooks
 that throw. `OA_EXTENSION_API_VERSION` in `extension.hpp` numbers
-the table's contract; an extension checks its typed copy,
+the shared contract; an extension checks its typed copy,
 `oa::app::extension_api_version`, with `static_assert`, and any change to
-the contract raises it (its comment says what counts). The recorder test
-extension checks it too, beside its count of the table's hooks. Version 21
+the contract raises it (its comment says what counts). The shell and Total
+Annihilation tables also have `OA_SHELL_EXTENSION_API_VERSION` and
+`OA_TOTALA_EXTENSION_API_VERSION`. The recorder test extension checks each
+of them, beside its count of each table's hooks. Version 24 moves
+`take_option`, `check_options`, `switch_handler`, `text`, `startup`,
+`ready`, `shutdown`, `frame` and `release_runtime` onto the shell table.
+No hook was added. The current version is 24. Version 21
 adds the replay viewer's eight hooks, after `release_runtime`:
 `replay_frame` runs one frame in place of the match clock while a replay
 plays, `replay_hold` forgets the time an open menu held, and

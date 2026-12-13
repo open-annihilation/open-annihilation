@@ -2,20 +2,31 @@
 
 Target `oa-kingdoms-ui-gui`, header `oa/kingdoms/ui/gui.hpp`, namespace `oa::kingdoms::ui::gui`.
 
-21 routines are named and have no body yet. Nine parts each have a header, a source and a test.
+154 routines are named and have no body yet. 20 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
 | --- | --- | --- | --- |
-| Drawing a control and stepping a slider button. | `widget_draw.hpp` | `src/widget_draw.cpp` | 2 |
-| Laying out one line of ticking text. | `text_ticker.hpp` | `src/text_ticker.cpp` | 1 |
-| The chat-line popup and a pane widget value. | `chat_popup.hpp` | `src/chat_popup.cpp` | 2 |
-| Animated buttons and labels, and the user-chat row. | `anim_controls.hpp` | `src/anim_controls.cpp` | 6 |
-| Dialog construction, pointer hits, and a frame-slot string. | `window.hpp` | `src/window.cpp` | 3 |
-| Panel construction and reading a list box. | `slider_list.hpp` | `src/slider_list.cpp` | 2 |
-| Whether a check box is checked and up. | `controls.hpp` | `src/controls.cpp` | 1 |
-| Disabled controls and notify ids. | `item_page_state.hpp` | `src/item_page_state.cpp` | 2 |
-| Showing and hiding a window's children. | `child_visibility.hpp` | `src/child_visibility.cpp` | 2 |
+| KingdomsGroupBox, AnimButton, BinkAnimButton, AnimProgressBar. | `anim_buttons.hpp` | `src/anim_buttons.cpp` | 28 |
+| AnimButton, AnimStatic. | `anim_controls.hpp` | `src/anim_controls.cpp` | 4 |
+| Window, SingleEdit, PageControl, SButton. | `button_edit.hpp` | `src/button_edit.cpp` | 14 |
+| CheckBox. | `check_box.hpp` | `src/check_box.cpp` | 5 |
+| Named helpers. | `child_visibility.hpp` | `src/child_visibility.cpp` | 2 |
+| Named helpers. | `controls.hpp` | `src/controls.cpp` | 1 |
+| Button, RadioButton. | `desktop_buttons.hpp` | `src/desktop_buttons.cpp` | 6 |
+| Named helpers. | `dialog.hpp` | `src/dialog.cpp` | 3 |
+| Gadget, Panel. | `gadget_panel.hpp` | `src/gadget_panel.cpp` | 10 |
+| GridBox, DockBar, PageControl, IWindow. | `grid_page.hpp` | `src/grid_page.cpp` | 22 |
+| Kingdoms_UI. | `gui_host.hpp` | `src/gui_host.cpp` | 2 |
+| Named helpers. | `gui_services.hpp` | `src/gui_services.cpp` | 3 |
+| Named helpers. | `item_page_state.hpp` | `src/item_page_state.cpp` | 2 |
+| ListBox, SingleEdit. | `list_edit.hpp` | `src/list_edit.cpp` | 6 |
+| Progress, GroupBox. | `progress_group.hpp` | `src/progress_group.cpp` | 11 |
+| Panel. | `slider_list.hpp` | `src/slider_list.cpp` | 2 |
+| NoFocusBtn, InputHandler, FontHandler, TextHandler. | `text_handler.hpp` | `src/text_handler.cpp` | 20 |
+| Named helpers. | `widget_stream_load.hpp` | `src/widget_stream_load.cpp` | 2 |
+| Dialog. | `window.hpp` | `src/window.cpp` | 1 |
+| Window. | `window_record.hpp` | `src/window_record.cpp` | 10 |
 
 Most window, slider, list, button, and desktop behaviour already lives in the shared toolkit,
 over that toolkit's own records. This module passes no parameters into it

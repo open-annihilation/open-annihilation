@@ -11,6 +11,7 @@
 
 #include <cctype>
 #include <filesystem>
+#include <ostream>
 #include <string>
 
 namespace oa::tool {

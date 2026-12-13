@@ -2,8 +2,9 @@
 
 Some of the Boneyards' behaviour in 3.1c, its overlay on the main menu and a
 game it launched, needed something the engine or its network play did not
-offer. The module reaches the rest of the engine only through its extension table
-(`src/app/include/oa/app/extension.hpp`), the check host
+offer. The module reaches the rest of the engine only through its extension tables
+(`src/app/shell/include/oa/app/shell/extension.hpp` and
+`src/app/include/oa/app/extension.hpp`), the check host
 (`src/app/include/oa/app/check_host.hpp`), the screens'
 `ScreenServices`
 (`src/ui/screen-registry/include/oa/ui/screen_registry.hpp`) and
@@ -19,7 +20,7 @@ records the additions made for them.
 ## Versions
 
 The module checks the version of the engine's extension table
-(`OA_EXTENSION_API_VERSION`, now 23) and
+(`OA_EXTENSION_API_VERSION`, now 24) and
 of network play's API (`OA_NET_EXTENSION_API_VERSION`, now 4) with
 `static_assert` in
 `src/boneyards/extension/boneyards_extension.cpp` (`kExtensionApiVersionFollowed`,

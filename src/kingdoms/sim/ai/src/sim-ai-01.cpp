@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The computer profile. A call names the routine and ends the program.
+// The loud end lives here. This group names no routine yet.
+// A call names the routine and ends the program.
 // Nothing here answers as if the routine had run.
 
 #include "oa/kingdoms/sim/ai.hpp"
@@ -10,18 +11,11 @@
 #include <cstdlib>
 
 namespace oa::kingdoms::sim::ai {
-namespace {
-
-constexpr std::string_view k_profile[] = {
-    "sim_load_default_ai",
-};
-
-} // namespace
 
 namespace profile {
 
 std::span<const std::string_view> not_implemented_routines() noexcept {
-    return k_profile;
+    return {};
 }
 
 } // namespace profile

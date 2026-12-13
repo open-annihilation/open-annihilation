@@ -746,7 +746,11 @@ bool read_folder(
 /// @param path the package
 /// @param output where the refusal is printed
 void verify_mutator(const fs::path& path, Output& output) {
-    const install::PackageResult result = install::open_package(path);
+    // A graphics pack is checked as a package, not installed into the game
+    // this tool happens to be playing. Other kinds do not read the flag.
+    install::PackageOptions options{};
+    options.graphics_any_game = true;
+    const install::PackageResult result = install::open_package(path, options);
     if (result.package)
         return;
     const install::PackageKind* kind = install::kind_for_file(path);

@@ -6,6 +6,7 @@
 // set is removed, and then the original picture is returned again.
 
 #include "oa/present/materials.hpp"
+#include "oa/present/materials/installed_pack.hpp"
 
 #include "oa/test/check.hpp"
 
@@ -13,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <new>
 #include <span>
 #include <string>
@@ -528,6 +530,22 @@ void test_an_empty_resolve_allocates_nothing() {
     OA_CHECK(gated == nullptr);
 }
 
+/// A playing id that is not a base game installs nothing, and the folders
+/// are not opened.
+void test_an_unknown_game_installs_nothing() {
+    const std::filesystem::path missing = "this-folder-is-not-opened";
+    const std::filesystem::path folders[]{missing};
+    for (const char* id : {"nope", "", "iron-plague"}) {
+        std::string error = "stale";
+        const std::unique_ptr<materials::Lookup> lookup =
+            materials::lookup_from_installed_folders(folders, true, id, error);
+        OA_CHECK(lookup != nullptr);
+        if (lookup != nullptr)
+            OA_CHECK(lookup->texture_count() == 0);
+        OA_CHECK(error == "the game is not known");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -545,5 +563,6 @@ int main() {
     test_a_separator_folds_and_the_extension_stays();
     test_the_byte_cap_and_a_moved_model();
     test_an_empty_resolve_allocates_nothing();
+    test_an_unknown_game_installs_nothing();
     return oa::test::check_exit_status();
 }

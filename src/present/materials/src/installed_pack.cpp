@@ -250,6 +250,12 @@ std::unique_ptr<Lookup> lookup_from_installed_folders(
         error.clear();
         return nullptr;
     }
+    // An expansion, a profile id and an unknown id are not base games. The
+    // folders are left unread: nothing in them is for a game this lookup plays.
+    if (!oa::formats::content_needs::known_base_game(playing_id)) {
+        error = "the game is not known";
+        return make_lookup(true);
+    }
     error.clear();
     try {
         std::unique_ptr<Lookup> lookup = make_lookup(true);

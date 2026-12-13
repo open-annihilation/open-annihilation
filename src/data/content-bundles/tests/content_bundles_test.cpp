@@ -519,6 +519,39 @@ void test_package_names_its_game() {
     OA_CHECK(!known_requires_base("iron-plague"));
 }
 
+/// The reader's rows are the content table: same ids, kind, English name
+/// and the games each expansion extends. The reader knows no other id.
+void test_reader_catalog_matches_the_bundle_table() {
+    const std::span<const oa::formats::content_needs::CatalogEntry> rows =
+        oa::formats::content_needs::catalog();
+    const std::span<const Bundle> table = bundles();
+    OA_CHECK(rows.size() == table.size());
+    for (const Bundle& bundle : table) {
+        const oa::formats::content_needs::CatalogEntry* row = nullptr;
+        for (const oa::formats::content_needs::CatalogEntry& candidate : rows) {
+            if (candidate.id == bundle.id) {
+                row = &candidate;
+                break;
+            }
+        }
+        OA_CHECK(row != nullptr);
+        if (row == nullptr)
+            continue;
+        OA_CHECK(row->english_name == bundle.english_name);
+        OA_CHECK(row->base_game == (bundle.kind == Kind::base_game));
+        std::size_t named = 0;
+        for (const std::string_view game : row->extends) {
+            if (!game.empty())
+                ++named;
+        }
+        OA_CHECK(named == bundle.extends.size());
+        for (std::size_t index = 0; index < bundle.extends.size(); ++index)
+            OA_CHECK(index < 2 && row->extends[index] == bundle.extends[index]);
+    }
+    for (const oa::formats::content_needs::CatalogEntry& row : rows)
+        OA_CHECK(find_bundle(row.id) != nullptr);
+}
+
 void test_installers() {
     const std::span<const Installer> known = installers();
     OA_CHECK(known.size() == 3);
@@ -547,6 +580,7 @@ int main() {
     test_demo_archive_matches_todays_recognition();
     test_lobby_files();
     test_package_names_its_game();
+    test_reader_catalog_matches_the_bundle_table();
     test_installers();
     return oa::test::check_exit_status();
 }

@@ -5,16 +5,20 @@
 // oa-game add launch options and switches, screens, per-frame work, match
 // events and checks. Each such library is an extension: the project that
 // builds the game registers it (oa_add_extension, cmake/OaExtensions.cmake)
-// against the shell or against Total Annihilation. A Total Annihilation
-// extension's init is void <init>(oa::app::Extension* table). A shell
-// extension's init is void <init>(oa::app::ShellExtension* table). Each
-// fills a zeroed table of its own. The list copies a shell table's hooks
-// onto an Extension and combines them with the active game's tables into
-// the one table the engine calls (ExtensionList, extension_list.hpp). Shell
-// extensions are active for the process. oa-game names Total Annihilation
-// as the active game from the start, so that game's extensions are filled
-// before the command line is parsed. A list built with only the shell
-// active leaves that game's extensions unfilled, and they hold no state.
+// against the shell, against Total Annihilation, or against both. The shell
+// table is ShellExtension (oa/app/shell/extension.hpp). Its init is
+// void <init>(oa::app::ShellExtension* table). The Total Annihilation table
+// is Extension, below. Its init is void <init>(oa::app::Extension* table).
+// An extension that fills both names the shell init with SHELL_INIT on the
+// same registration; the shell header says how. Each init fills a zeroed
+// table of its own. The list combines the shell tables into one shell table
+// and the active game's tables into one Extension (ExtensionList,
+// extension_list.hpp). It does not copy a hook from one table onto the
+// other, and no hook is a member of both. Shell extensions are active for
+// the process. oa-game names Total Annihilation as the active game from the
+// start, so that game's extensions are filled before the command line is
+// parsed. A list built with only the shell active leaves that game's
+// extensions unfilled, and they hold no state.
 // When the game shuts down, an extension that registered a release function
 // has that function called with its context, and the shell stops calling it
 // until the game is active again. A library that includes runtime.hpp
@@ -64,6 +68,11 @@
 //   extension's: an extension that changes an entry another extension has
 //   set, in that call or an earlier one, stops the call with an error
 //   that names both, which is the hook's error (below).
+// take_option, check_options, the switch handlers, text, startup, ready,
+// shutdown, frame and release_runtime are ShellExtension's hooks. They
+// follow the rules above and are combined on the shell table alone. The
+// other hooks named above are Extension's and are combined on this table
+// alone.
 // With one extension the combined table behaves as that extension's own.
 //
 // A check an extension runs from run_mode or check_multiplayer_menu drives
@@ -129,6 +138,8 @@
 #include "oa/ui/kit/looks.hpp"
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/screen_registry/kit.hpp"
+
+#include "oa/app/shell/extension.hpp"
 
 #include <array>
 #include <cstddef>
@@ -294,21 +305,21 @@
 /// Version 23: the kit's colour tokens read the active tone set, Total
 /// Annihilation, Kingdoms or neutral. It is not a hook: the engine does not
 /// call it, and no extension fills it.
-/// Version 24: an extension registers against the shell or against Total
-/// Annihilation, and each table has its own version
-/// (OA_SHELL_EXTENSION_API_VERSION, OA_TOTALA_EXTENSION_API_VERSION). The
-/// shell activates only the active game's extensions. A game extension's
-/// state that it hands the shell is freed when that game shuts down, through
-/// the release function its registration names, and the shell stops calling
-/// that game's extensions while the game is inactive. No hook was added to
-/// Extension. The functions an extension calls stay free functions.
+/// Version 24: the nine hooks take_option, check_options, switch_handler,
+/// text, startup, ready, shutdown, frame and release_runtime moved off
+/// Extension onto ShellExtension (oa/app/shell/extension.hpp). Each table
+/// has its own version (OA_SHELL_EXTENSION_API_VERSION,
+/// OA_TOTALA_EXTENSION_API_VERSION). An extension registers against the
+/// shell, against Total Annihilation, or against both. The shell calls the
+/// shell hooks for the whole process and calls a Total Annihilation
+/// extension only while that game is active. A game extension's state that
+/// it hands the shell is freed when that game shuts down, through the
+/// release function its registration names. No hook was added. The functions
+/// an extension calls stay free functions.
 #define OA_EXTENSION_API_VERSION 24
-// The shell table's own version (ShellExtension). Raise it when that table's
-// hooks change. It starts at 1 beside version 24 of the shared contract.
-#define OA_SHELL_EXTENSION_API_VERSION 1
-// The Total Annihilation table's own version (Extension). Raise it when that
-// table's hooks change apart from the shared contract. It starts at 1 beside
-// version 24 of the shared contract.
+/// The Total Annihilation table's own version (Extension). Raise it when
+/// that table's hooks change apart from the shared contract. It starts at 1
+/// beside version 24 of the shared contract.
 #define OA_TOTALA_EXTENSION_API_VERSION 1
 
 namespace oa {
@@ -320,10 +331,6 @@ struct World;
 
 namespace oa::sim::match_runtime {
 class Match;
-}
-
-namespace oa::app::command_line {
-struct SwitchHandler;
 }
 
 namespace oa::ui::frontend_state {
@@ -350,51 +357,31 @@ namespace oa::app {
 
 // OA_EXTENSION_API_VERSION, typed.
 inline constexpr uint32_t extension_api_version = OA_EXTENSION_API_VERSION;
-// OA_SHELL_EXTENSION_API_VERSION, typed.
-inline constexpr uint32_t shell_extension_api_version = OA_SHELL_EXTENSION_API_VERSION;
-// OA_TOTALA_EXTENSION_API_VERSION, typed.
+/// OA_TOTALA_EXTENSION_API_VERSION, typed.
 inline constexpr uint32_t totala_extension_api_version = OA_TOTALA_EXTENSION_API_VERSION;
 
 class Runtime;
 struct ScreenRegistry;
 
-// The arguments that follow a long option.
-struct OptionValues {
-    void* arguments{};
-    /// Takes the next argument of the command line.
-    ///
-    /// @param arguments OptionValues::arguments
-    /// @return the argument, which lives as long as the process; throws
-    ///         "<option> requires a value" when none is left or it is empty
-    const char* (*next)(void* arguments){};
-    /// Names the next argument without taking it, so an extension can read
-    /// a value another extension takes.
-    ///
-    /// @param arguments OptionValues::arguments
-    /// @return the argument, which lives as long as the process; null when
-    ///         none is left. Empty when the argument is empty
-    const char* (*following)(void* arguments){};
-};
+/// The session handle of a Total Annihilation runtime.
+///
+/// The shell table's lifecycle hooks take this handle. It is the runtime's
+/// address. A shell extension that does not include this header leaves the
+/// handle opaque.
+///
+/// @param runtime the running app
+/// @return the handle the shell hooks take
+[[nodiscard]] inline ShellSession* shell_session(Runtime& runtime) noexcept {
+    return reinterpret_cast<ShellSession*>(&runtime);
+}
 
-// Engine options an extension option implies (Extension::take_option).
-namespace option_effect {
-inline constexpr uint32_t headless_check = 1;
-inline constexpr uint32_t skip_intro = 2;
-inline constexpr uint32_t unattended = 4; // a scripted run: nobody answers a dialog
-// A program on this machine may control the run through the extension,
-// which serves it from its frame hook: the main loop runs every frame while
-// the window is inactive, as it does for a live multiplayer game.
-inline constexpr uint32_t remote_controlled = 8;
-} // namespace option_effect
-
-// Text an extension may word in place of the engine's (Extension::text).
-enum class ExtensionText : uint8_t {
-    usage_checks,    // --help: its check options, after the engine's
-    usage_runs,      // --help: its run options, after the engine's
-    usage_switches,  // --help: the game switches it takes, ahead of "-s"
-    usage_note,      // --help: the line after the usage ("" for none)
-    register_switch, // why -r stops the start
-};
+/// The runtime a shell session handle names.
+///
+/// @param session the handle a shell lifecycle hook was given
+/// @return the runtime
+[[nodiscard]] inline Runtime& session_runtime(ShellSession* session) noexcept {
+    return *reinterpret_cast<Runtime*>(session);
+}
 
 // Where Runtime::run offers the extension a run of its own.
 enum class RunPhase : uint8_t {
@@ -408,13 +395,6 @@ enum class MultiplayerSelection : uint8_t {
     unavailable, // no answer: the next extension is asked; with none, MULTI does nothing
     frontend,    // the main menu's own MULTI step into the frontend's multiplayer states
     taken,       // the extension has taken the game over; the engine does nothing more
-};
-
-// The three points of each frame where the extension works.
-enum class FrameStage : uint8_t {
-    pump,       // charged to the frame profile's pump bucket
-    after_pump, // after that bucket closes, before the match clock runs
-    presented,  // after the frame is drawn and shown in the window
 };
 
 // Extension::state bits; all clear without an extension.
@@ -680,74 +660,6 @@ struct Extension {
     // Passed back to every hook; owned by the extension.
     void* context{};
 
-    /// Takes a long option the engine does not know.
-    ///
-    /// Called while the command line is parsed, before the game directory
-    /// is looked up, once for each argument that starts with "--" and is not
-    /// the engine's, in command-line order, until an extension takes it. An
-    /// extension that does not take the option leaves its values untaken. An
-    /// option no extension takes stops the start with "unknown option: <name>".
-    ///
-    /// @param context Extension::context
-    /// @param name the option as given ("--name"); lives as long as the process
-    /// @param values takes the arguments that follow the option; valid for this call
-    /// @param[out] effects option_effect bits the option implies; 0 on entry
-    /// @return true when the extension took the option; false when it is not
-    ///         the extension's
-    bool (*take_option)(
-        void* context, const char* name, const OptionValues& values, uint32_t& effects
-    ){};
-
-    /// Checks the options take_option took, as a whole.
-    ///
-    /// Called once, when every argument and game switch is parsed and the
-    /// engine has checked which of its options go together (all but
-    /// --choose-game-dir's checks, which follow), before the game directory
-    /// is looked up. Not called when --help, a refused option or switch, or
-    /// options that do not go together end the parse first. Throws to
-    /// refuse the options.
-    ///
-    /// @param context Extension::context
-    void (*check_options)(void* context){};
-
-    /// Returns the handler of the game switches the extension takes.
-    ///
-    /// Called once, after the long options, while the game switches are
-    /// parsed. Each letter the engine does not handle itself is offered to
-    /// the handlers until one takes it; one of the game's reserved letters
-    /// (command_line::kReservedSwitches) that no handler takes stops the
-    /// start with "-<switch> is not handled by this build". Null, or a null
-    /// handler, takes no switch. An entry of the handler that throws stops
-    /// the start with its message once the switches are parsed; the handler
-    /// is not called again in that parse.
-    ///
-    /// @param context Extension::context
-    /// @return the handler, kept by the extension; valid until the switches
-    ///         are parsed, or null
-    const oa::app::command_line::SwitchHandler* (*switch_handler)(void* context){};
-
-    /// Returns the extension's wording of a text the engine prints.
-    ///
-    /// Called while --help prints the usage (usage_checks, usage_runs,
-    /// usage_switches, usage_note in that order) and when the game switch -r
-    /// stops the start (register_switch), before the runtime exists. Null,
-    /// or a null text, keeps the engine's.
-    ///
-    /// @param context Extension::context
-    /// @param which the text asked for
-    /// @return the text, kept by the extension and read at once, or null
-    const char* (*text)(void* context, ExtensionText which){};
-
-    /// Starts the extension's part of the runtime.
-    ///
-    /// Called once while the runtime is built: after the session display
-    /// starts, before the sounds load and the screens register. The runtime
-    /// lives until main() returns, so the extension may keep the reference.
-    ///
-    /// @param context Extension::context
-    /// @param[in,out] runtime the runtime being built
-    void (*startup)(void* context, Runtime& runtime){};
-
     /// Registers the extension's screens, overlays, dispatcher steps and kit
     /// screens.
     ///
@@ -779,15 +691,6 @@ struct Extension {
     ///        as the runtime, and so must the rows of every page taken and
     ///        what each page's state names
     void (*register_settings_pages)(void* context, SettingsRegistry* registry){};
-
-    /// Finishes the extension's start once every screen exists.
-    ///
-    /// Called once while the runtime is built, after every screen is
-    /// registered and before the preferences file loads.
-    ///
-    /// @param context Extension::context
-    /// @param[in,out] runtime the runtime being built
-    void (*ready)(void* context, Runtime& runtime){};
 
     /// Gives the frontend's launch values.
     ///
@@ -838,16 +741,6 @@ struct Extension {
     /// @return true when the extension started the scene; false, or a null
     ///         hook, starts the menu music
     bool (*start_scene)(void* context, Runtime& runtime){};
-
-    /// Stops the extension's work once the main loop ends.
-    ///
-    /// Called once, after the interactive main loop ends and before the
-    /// preferences are written; not after a headless run, a check or a run
-    /// of run_mode's, nor when an exception ended the run.
-    ///
-    /// @param context Extension::context
-    /// @param[in,out] runtime the running app
-    void (*shutdown)(void* context, Runtime& runtime){};
 
     /// Chooses what MULTI on the main menu does, and may take the game over.
     ///
@@ -918,21 +811,6 @@ struct Extension {
     /// @param runtime the running app
     /// @return extension_state bits; a null hook means 0
     uint32_t (*state)(void* context, const Runtime& runtime){};
-
-    /// Does the extension's work of one frame stage.
-    ///
-    /// Called every frame of the main loop and of the checks that step it,
-    /// including every frame of a pause, once with FrameStage::pump and then
-    /// once with after_pump, before the match clock runs and the frame is
-    /// drawn, and once with presented after the frame is drawn and shown.
-    /// A frame that ends the run before it is drawn has no presented stage;
-    /// one the game does not show, as while its device is lost, has it all
-    /// the same.
-    ///
-    /// @param context Extension::context
-    /// @param[in,out] runtime the running app
-    /// @param stage the point of the frame
-    void (*frame)(void* context, Runtime& runtime, FrameStage stage){};
 
     /// Runs one pending simulation step of the running match itself.
     ///
@@ -1302,22 +1180,6 @@ struct Extension {
         RecordingInfo& info
     ){};
 
-    /// Frees what the extension keeps for a runtime that is being destroyed.
-    ///
-    /// Called once for every runtime the engine creates, the game's own and
-    /// any second runtime a check creates beside it, as that runtime is
-    /// destroyed, also when its constructor throws after the extension's
-    /// hooks were first called for it: after the runtime's state that
-    /// follows its match is gone and before its match goes. The runtime is
-    /// given only to name which one goes: nothing of it may be used but its
-    /// address. No other hook is called for it afterwards. It must not
-    /// throw; one that throws is reported (file header) and the runtime is
-    /// destroyed all the same. Null keeps nothing to free.
-    ///
-    /// @param context Extension::context
-    /// @param runtime the runtime being destroyed
-    void (*release_runtime)(void* context, Runtime& runtime){};
-
     /// Runs one frame of a replay the viewer is watching.
     ///
     /// Called when the match clock would have stepped and the replay bit is
@@ -1400,142 +1262,6 @@ struct Extension {
     /// @return true when a replay is being watched and `out` was filled
     bool (*replay_state)(void* context, Runtime& runtime, ReplayPlaybackView* out){};
 };
-
-/// Which table an extension registers against, and which game the shell activates.
-///
-/// The shell is active for the whole process. totala is Total Annihilation:
-/// oa-game activates it from the process start and again after each soft
-/// restart, and deactivates it once that game has shut down.
-enum class ExtensionGame : uint8_t {
-    shell,
-    totala,
-};
-
-/// The shell's extension table.
-///
-/// An extension that serves every game fills this, not Extension. Its hooks
-/// run before a game's runtime and for every game: long options, the option
-/// check, game switches, usage text, and the runtime's startup, ready, frame,
-/// shutdown and release. The list copies them onto an Extension
-/// (apply_shell_hooks) and the engine calls that combined table. The other
-/// Extension hooks stay null on a shell extension.
-///
-/// player_folder, web_address_available, open_web_address and the other
-/// functions an extension calls are not hooks of this table. They stay the
-/// free functions declared below.
-///
-/// OA_SHELL_EXTENSION_API_VERSION is this table's own version. Raise it when
-/// a hook here is added, removed or changes meaning. The shared contract's
-/// version is OA_EXTENSION_API_VERSION.
-struct ShellExtension {
-    /// Passed back to every hook; owned by the extension.
-    ///
-    /// A shell extension keeps it until the process exits.
-    void* context{};
-
-    /// Takes a long option the engine does not know.
-    ///
-    /// Same call and meaning as Extension::take_option.
-    ///
-    /// @param context ShellExtension::context
-    /// @param name the option as given ("--name"); lives as long as the process
-    /// @param values takes the arguments that follow the option; valid for this call
-    /// @param[out] effects option_effect bits the option implies; 0 on entry
-    /// @return true when the extension took the option; false when it is not
-    ///         the extension's
-    bool (*take_option)(
-        void* context, const char* name, const OptionValues& values, uint32_t& effects
-    ){};
-
-    /// Checks the options take_option took, as a whole.
-    ///
-    /// Same call and meaning as Extension::check_options.
-    ///
-    /// @param context ShellExtension::context
-    void (*check_options)(void* context){};
-
-    /// Returns the handler of the game switches the extension takes.
-    ///
-    /// Same call and meaning as Extension::switch_handler.
-    ///
-    /// @param context ShellExtension::context
-    /// @return the handler, kept by the extension; valid until the switches
-    ///         are parsed, or null
-    const oa::app::command_line::SwitchHandler* (*switch_handler)(void* context){};
-
-    /// Returns the extension's wording of a text the engine prints.
-    ///
-    /// Same call and meaning as Extension::text.
-    ///
-    /// @param context ShellExtension::context
-    /// @param which the text asked for
-    /// @return the text, kept by the extension and read at once, or null
-    const char* (*text)(void* context, ExtensionText which){};
-
-    /// Starts the extension's part of the runtime.
-    ///
-    /// Same call and meaning as Extension::startup.
-    ///
-    /// @param context ShellExtension::context
-    /// @param[in,out] runtime the runtime being built
-    void (*startup)(void* context, Runtime& runtime){};
-
-    /// Tells the extension the runtime can be used.
-    ///
-    /// Same call and meaning as Extension::ready.
-    ///
-    /// @param context ShellExtension::context
-    /// @param[in,out] runtime the running app
-    void (*ready)(void* context, Runtime& runtime){};
-
-    /// Stops the extension's work once the main loop ends.
-    ///
-    /// Same call and meaning as Extension::shutdown.
-    ///
-    /// @param context ShellExtension::context
-    /// @param[in,out] runtime the running app
-    void (*shutdown)(void* context, Runtime& runtime){};
-
-    /// Does the extension's work of one frame stage.
-    ///
-    /// Same call and meaning as Extension::frame.
-    ///
-    /// @param context ShellExtension::context
-    /// @param[in,out] runtime the running app
-    /// @param stage the point of the frame
-    void (*frame)(void* context, Runtime& runtime, FrameStage stage){};
-
-    /// Frees what the extension keeps for a runtime that is being destroyed.
-    ///
-    /// Same call and meaning as Extension::release_runtime. This is that
-    /// runtime's own release, not the release a registration names for when
-    /// its game shuts down.
-    ///
-    /// @param context ShellExtension::context
-    /// @param runtime the runtime being destroyed
-    void (*release_runtime)(void* context, Runtime& runtime){};
-};
-
-/// Copies a shell extension's hooks onto an extension table.
-///
-/// Writes `context` and the shell hooks. Every other hook of `table` is left
-/// as it is, so the caller zeros `table` first. Those hooks then take part
-/// in the combined table under Extension's call rules.
-///
-/// @param shell the filled shell table
-/// @param[out] table the extension table the list combines
-inline void apply_shell_hooks(const ShellExtension& shell, Extension& table) {
-    table.context = shell.context;
-    table.take_option = shell.take_option;
-    table.check_options = shell.check_options;
-    table.switch_handler = shell.switch_handler;
-    table.text = shell.text;
-    table.startup = shell.startup;
-    table.ready = shell.ready;
-    table.shutdown = shell.shutdown;
-    table.frame = shell.frame;
-    table.release_runtime = shell.release_runtime;
-}
 
 /// Returns the player's own folder of a runtime: where that run keeps the
 /// player's saved games, screenshots, films, recordings and mods.

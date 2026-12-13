@@ -37,7 +37,9 @@ is reported as failure.
 `strategic_refresh` rebuilds the per-type class and three strength bytes a
 computer player uses to pick what to build. It keeps the game's wrapped byte
 outputs, owned-count multipliers, map gates and resource clamps. `classify_type`,
-`threat_score` and `energy_rate` are its building blocks.
+`threat_score` and `energy_rate` are its building blocks. The threat score, the
+class's signed weapon byte and the build-priority skeleton live in
+`src/sim/ai-shared`.
 
 `accelerate_projectile`, `turn_toward_angle` and `accuracy_spread` are the small
 per-tick rules of self-propelled shots, turret aim and shot spread. The library

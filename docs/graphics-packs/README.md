@@ -16,7 +16,8 @@ not a base-game id.
 The worked Kingdoms examples in the standard are names from the base game's
 archives. A separate example is marked as needing Iron Plague.
 
-A terrain picture is one covering picture or one picture per distinct tile.
-The size rule and what a large map does are in the standard, and the terrain
+A pack supplies one covering picture for a map. Pictures per tile are not
+part of this format. A map whose covering picture fits at no scale keeps
+its classic terrain. The size rule is in the standard, and the terrain
 store follows that rule. A pack whose `supportedGames` are not the game in
 play is not drawn.

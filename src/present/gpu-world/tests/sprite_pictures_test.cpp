@@ -149,7 +149,8 @@ Drawn draw_on(
     uint32_t height,
     gw::SpritePlace place,
     bool replacements,
-    const materials::Lookup* lookup
+    const materials::Lookup* lookup,
+    uint32_t scale = 1
 ) {
     Drawn drawn;
     drawn.pixels = background;
@@ -161,8 +162,9 @@ Drawn draw_on(
     canvas.width = width;
     canvas.height = height;
     canvas.pixels = {drawn.pixels.data(), drawn.pixels.size()};
-    drawn.drew =
-        gw::draw_sprite_frame(source, place, canvas, game_palette(), 1.F, replacements, lookup);
+    drawn.drew = gw::draw_sprite_frame(
+        source, place, canvas, game_palette(), 1.F, replacements, lookup, scale
+    );
     return drawn;
 }
 
@@ -388,13 +390,13 @@ void test_sampling_and_refusal() {
     sprite.frame = 0;
     sprite.palette_frame = &narrow;
     gw::SpriteCanvas canvas{4, 1, {short_canvas.data(), short_canvas.size()}};
-    OA_CHECK(!gw::draw_sprite_frame(sprite, {0, 0}, canvas, game_palette(), 1.F, true, &lookup));
+    OA_CHECK(!gw::draw_sprite_frame(sprite, {0, 0}, canvas, game_palette(), 1.F, true, &lookup, 1));
     OA_CHECK(same_bytes(short_canvas.data(), short_before.data(), short_before.size()));
 
     std::vector<uint8_t> intact = background;
     sprite.palette_frame = nullptr;
     canvas.pixels = {intact.data(), intact.size()};
-    OA_CHECK(!gw::draw_sprite_frame(sprite, {0, 0}, canvas, game_palette(), 1.F, true, &lookup));
+    OA_CHECK(!gw::draw_sprite_frame(sprite, {0, 0}, canvas, game_palette(), 1.F, true, &lookup, 1));
     OA_CHECK(same_bytes(intact.data(), background.data(), background.size()));
 
     narrow.coverage.clear();
@@ -403,7 +405,9 @@ void test_sampling_and_refusal() {
     OA_CHECK(same_bytes(malformed.pixels.data(), background.data(), background.size()));
 }
 
-/// A larger picture is anchored on the hotspot and stretched to the frame.
+/// A picture drawn at a whole scale. Scale 1 keeps the frame's box. Scale 2
+/// draws a picture of twice that size texel for pixel, and the palette
+/// fall-back as blocks. A scale outside 1 to 4 draws nothing.
 void test_anchored_scale() {
     oa::formats::gaf::RenderedFrame frame;
     frame.width = 2;
@@ -433,11 +437,12 @@ void test_anchored_scale() {
     materials::Lookup lookup;
     install_rgba(lookup, "wide", 0, picture, 4, 1);
     constexpr uint8_t ground_texel[] = {1, 2, 3, 255};
-    const std::vector<uint8_t> background = fill(4, 1, ground_texel);
-    // Hotspot (2, 0) and origin 1 put the two frame pixels at columns 1 and 2.
-    // A frame 2 wide samples texels 0 and 3 of a picture 4 wide.
-    const Drawn drawn = draw_on("wide", 0, frame, background, 4, 1, {2, 0}, true, &lookup);
-    constexpr uint8_t stored[] = {
+
+    // Scale 1. Hotspot (2, 0) and origin 1 put the two frame pixels at
+    // columns 1 and 2. A frame 2 wide samples texels 0 and 3: 10 and 40.
+    const std::vector<uint8_t> narrow_ground = fill(4, 1, ground_texel);
+    const Drawn at_one = draw_on("wide", 0, frame, narrow_ground, 4, 1, {2, 0}, true, &lookup, 1);
+    constexpr uint8_t stored_one[] = {
         1,
         2,
         3,
@@ -455,8 +460,60 @@ void test_anchored_scale() {
         3,
         255,
     };
-    OA_CHECK(drawn.drew);
-    OA_CHECK(same_bytes(drawn.pixels.data(), stored, sizeof stored));
+    OA_CHECK(at_one.drew);
+    OA_CHECK(same_bytes(at_one.pixels.data(), stored_one, sizeof stored_one));
+
+    // Scale 2. The box is 4 by 2. Place (3, 0) puts its top-left at column
+    // 1, inside a 6 by 2 canvas. The picture is the frame's size times the
+    // scale, so the canvas holds 10, 20, 30, 40 and the pixel either side
+    // stays the ground.
+    const std::vector<uint8_t> wide_ground = fill(6, 2, ground_texel);
+    const Drawn at_two = draw_on("wide", 0, frame, wide_ground, 6, 2, {3, 0}, true, &lookup, 2);
+    constexpr uint8_t stored_two[] = {
+        1, 2, 3, 255, 10, 0, 0, 255, 20, 0, 0, 255, 30, 0, 0, 255, 40, 0, 0, 255, 1, 2, 3, 255,
+        1, 2, 3, 255, 10, 0, 0, 255, 20, 0, 0, 255, 30, 0, 0, 255, 40, 0, 0, 255, 1, 2, 3, 255,
+    };
+    OA_CHECK(at_two.drew);
+    OA_CHECK(same_bytes(at_two.pixels.data(), stored_two, sizeof stored_two));
+
+    // Scale 0 and scale 5 draw nothing and leave the canvas.
+    const Drawn at_zero = draw_on("wide", 0, frame, narrow_ground, 4, 1, {2, 0}, true, &lookup, 0);
+    OA_CHECK(!at_zero.drew);
+    OA_CHECK(same_bytes(at_zero.pixels.data(), narrow_ground.data(), narrow_ground.size()));
+    const Drawn at_five = draw_on("wide", 0, frame, narrow_ground, 4, 1, {2, 0}, true, &lookup, 5);
+    OA_CHECK(!at_five.drew);
+    OA_CHECK(same_bytes(at_five.pixels.data(), narrow_ground.data(), narrow_ground.size()));
+
+    // Scale 2, place (3, 0) on a canvas 4 wide: the box hangs off the right.
+    // Columns 1 to 3 are 10, 20, 30. Texel 40 is clipped. Column 0 stays.
+    const std::vector<uint8_t> clipped_ground = fill(4, 2, ground_texel);
+    const Drawn clipped = draw_on("wide", 0, frame, clipped_ground, 4, 2, {3, 0}, true, &lookup, 2);
+    constexpr uint8_t stored_clipped[] = {
+        1, 2, 3, 255, 10, 0, 0, 255, 20, 0, 0, 255, 30, 0, 0, 255,
+        1, 2, 3, 255, 10, 0, 0, 255, 20, 0, 0, 255, 30, 0, 0, 255,
+    };
+    OA_CHECK(clipped.drew);
+    OA_CHECK(same_bytes(clipped.pixels.data(), stored_clipped, sizeof stored_clipped));
+
+    // The palette frame at scale 2. Each covered index is a 2 by 2 block.
+    // The feature is 4 by 2 with origin (1, 1). Place (2, 2) on an 8 by 4
+    // canvas puts the box on the whole canvas. The second row's first pixel
+    // is uncovered, so its block stays the ground.
+    const oa::formats::gaf::RenderedFrame feature = feature_frame();
+    const std::vector<uint8_t> palette_ground = fill(8, 4, ground);
+    const Drawn blocks =
+        draw_on("tree1", 0, feature, palette_ground, 8, 4, {2, 2}, false, nullptr, 2);
+    constexpr uint8_t stored_blocks[] = {
+        8,  16, 24, 255, 8,  16, 24, 255, 8,  16, 24, 255, 8,  16, 24, 255, 8,  16, 24, 255,
+        8,  16, 24, 255, 8,  16, 24, 255, 8,  16, 24, 255, 8,  16, 24, 255, 8,  16, 24, 255,
+        8,  16, 24, 255, 8,  16, 24, 255, 8,  16, 24, 255, 8,  16, 24, 255, 8,  16, 24, 255,
+        8,  16, 24, 255, 10, 20, 30, 255, 10, 20, 30, 255, 40, 0,  0,  255, 40, 0,  0,  255,
+        40, 0,  0,  255, 40, 0,  0,  255, 40, 0,  0,  255, 40, 0,  0,  255, 10, 20, 30, 255,
+        10, 20, 30, 255, 40, 0,  0,  255, 40, 0,  0,  255, 40, 0,  0,  255, 40, 0,  0,  255,
+        40, 0,  0,  255, 40, 0,  0,  255,
+    };
+    OA_CHECK(blocks.drew);
+    OA_CHECK(same_bytes(blocks.pixels.data(), stored_blocks, sizeof stored_blocks));
 }
 
 /// Literal bytes over a canvas that is not opaque, including white of alpha
@@ -569,7 +626,7 @@ uint32_t blend_mismatch(uint8_t source_colour, uint8_t canvas_colour, bool white
     source.name = "blend";
     source.palette_frame = &frame;
     gw::SpriteCanvas canvas{width, height, {canvas_bytes.data(), canvas_bytes.size()}};
-    if (!gw::draw_sprite_frame(source, {0, 0}, canvas, game_palette(), 1.F, true, &lookup))
+    if (!gw::draw_sprite_frame(source, {0, 0}, canvas, game_palette(), 1.F, true, &lookup, 1))
         return 1;
     for (uint32_t y = 0; y < height; ++y) {
         for (uint32_t x = 0; x < width; ++x) {

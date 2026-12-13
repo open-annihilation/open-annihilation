@@ -31,12 +31,17 @@ void record(const char* hook, const char* detail = nullptr);
 
 } // namespace oa::app::hook_recorder
 
-/// Fills the recorder's table (its oa_add_extension INIT).
+/// Fills the recorder's Total Annihilation table (its oa_add_extension INIT).
 ///
 /// @param[out] table the recorder's table, zeroed on entry
 void oa_extension_init_recorder(oa::app::Extension* table);
 
-/// Fills the follower's table (its oa_add_extension INIT).
+/// Fills the recorder's shell table (its oa_add_extension SHELL_INIT).
+///
+/// @param[out] table the recorder's shell table, zeroed on entry
+void oa_extension_init_recorder_shell(oa::app::ShellExtension* table);
+
+/// Fills the follower's Total Annihilation table (its oa_add_extension INIT).
 ///
 /// With OA_RECORDER_FOLLOWER_FRONTEND_GAME set to 1 in the environment it
 /// fills frontend_game too, which the recorder fills: the game must refuse
@@ -44,3 +49,8 @@ void oa_extension_init_recorder(oa::app::Extension* table);
 ///
 /// @param[out] table the follower's table, zeroed on entry
 void oa_extension_init_recorder_follower(oa::app::Extension* table);
+
+/// Fills the follower's shell table (its oa_add_extension SHELL_INIT).
+///
+/// @param[out] table the follower's shell table, zeroed on entry
+void oa_extension_init_recorder_follower_shell(oa::app::ShellExtension* table);

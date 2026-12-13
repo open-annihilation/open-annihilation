@@ -1,0 +1,933 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Claiming shots, firing them, and stepping mind, stone and freeze shots.
+
+#include "oa/kingdoms/sim/combat.hpp"
+
+#include "oa/base/game_math.hpp"
+
+#include <bit>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+
+namespace oa::kingdoms::sim::combat {
+
+namespace {
+
+constexpr int32_t k_shot_limit = ShotPool::capacity;
+constexpr int32_t k_slot_count = 3;
+constexpr int32_t k_label_count = 5;
+constexpr int32_t k_percent_cap = 99;
+constexpr int32_t k_level_bias = 16;
+constexpr int32_t k_level_scale = 5;
+constexpr int32_t k_percent_span = 100;
+constexpr int32_t k_draw_divisor = 0x8000;
+constexpr uint32_t k_rand_mul = 214013u;
+constexpr uint32_t k_rand_add = 2531011u;
+constexpr int32_t k_arm_bound = 15;
+constexpr int32_t k_arm_bias = 7;
+constexpr int32_t k_arm_result = 6;
+constexpr int32_t k_spread_bound = 40;
+constexpr int32_t k_spread_across_bound = 10;
+constexpr int32_t k_spread_center = 20;
+constexpr int32_t k_spread_shift = 12;
+constexpr int32_t k_spread_across_shift = 14;
+constexpr int32_t k_spread_reach = 900;
+constexpr uint32_t k_worker_bits = 0x3ec3ae39u;
+constexpr uint64_t k_fifth_bits = 0x3fc999999999999aull;
+constexpr uint64_t k_fifteen_bits = 0x3fc3333333333333ull;
+constexpr uint64_t k_half_bits = 0x3fe0000000000000ull;
+constexpr uint32_t k_owner_drop_shift = 12;
+constexpr uint32_t k_occupy_mask = 3u;
+constexpr uint32_t k_occupy_air = 2u;
+constexpr uint32_t k_dirty_wide = 0x1000000u;
+constexpr uint32_t k_dirty_slot0 = 0x200000u;
+constexpr uint32_t k_dirty_slot1 = 0x400000u;
+constexpr uint32_t k_dirty_slot2 = 0x800000u;
+constexpr uint32_t k_dirty_primary = 0x10000u;
+constexpr uint32_t k_dirty_other = 0x20000u;
+constexpr uint32_t k_dirty_command = 0x40000u;
+constexpr int32_t k_reload_thousand = 1000;
+constexpr int32_t k_reload_divisor = 30;
+constexpr int32_t k_stone_kind = 14;
+constexpr int32_t k_freeze_kind = 15;
+constexpr int32_t k_dispatch_mode = 1;
+constexpr uint32_t k_indefinite = 0x80000000u;
+constexpr int32_t k_empty_count = 0;
+constexpr uint32_t k_slot_index_mask = 3u;
+constexpr uint32_t k_slot_flag_shift = 2;
+constexpr uint32_t k_slot_keep_mask = 0xfffcu;
+constexpr uint32_t k_slot_high_keep = 0xff07u;
+constexpr int32_t k_bounce_bias = 3;
+constexpr int32_t k_bounce_shift = 2;
+constexpr uint32_t k_spread_skip_shift = 5;
+constexpr uint32_t k_spread_picture_gate = 0x1ff00u;
+constexpr uint32_t k_mark_primary_shift = 0;
+constexpr uint32_t k_mark_pair_shift = 1;
+constexpr uint32_t k_mark_bit2_shift = 2;
+constexpr uint32_t k_mark_bit3_shift = 3;
+constexpr uint32_t k_mark_bit4_shift = 4;
+constexpr uint32_t k_mark_bit6_shift = 6;
+constexpr uint32_t k_out_primary = 4u;
+constexpr uint32_t k_out_pair_set = 0x20u;
+constexpr uint32_t k_out_pair_clear = 0x10u;
+constexpr uint32_t k_out_bit2 = 8u;
+constexpr uint32_t k_out_bit3 = 2u;
+constexpr uint32_t k_out_bit4 = 1u;
+constexpr uint32_t k_out_bit6 = 0x40u;
+constexpr uint32_t k_pic_shift_0 = 8;
+constexpr uint32_t k_pic_shift_1 = 9;
+constexpr uint32_t k_pic_shift_2 = 10;
+constexpr uint32_t k_pic_shift_3 = 11;
+constexpr uint32_t k_pic_shift_4 = 12;
+constexpr uint32_t k_pic_shift_5 = 13;
+constexpr uint32_t k_pic_shift_6 = 14;
+constexpr uint32_t k_pic_shift_7 = 15;
+constexpr uint32_t k_pic_shift_8 = 16;
+constexpr int32_t k_pic_kind_0 = 0;
+constexpr int32_t k_pic_kind_1 = 1;
+constexpr int32_t k_pic_kind_2 = 2;
+constexpr int32_t k_pic_kind_3 = 3;
+constexpr int32_t k_pic_kind_4 = 4;
+constexpr int32_t k_pic_kind_5 = 5;
+constexpr int32_t k_pic_kind_6 = 6;
+constexpr int32_t k_pic_kind_7 = 7;
+constexpr int32_t k_pic_kind_8 = 8;
+constexpr int32_t k_pic_extra_0 = 0;
+constexpr int32_t k_pic_extra_1 = 1;
+constexpr int32_t k_pic_extra_2 = 2;
+constexpr int32_t k_pic_extra_3 = 2;
+constexpr int32_t k_pic_extra_rest = -1;
+
+constexpr const char* k_fire_weapon = "FireWeapon";
+constexpr const char* k_max_reload = "SetMaxReloadTime";
+constexpr const char* k_word_fire = "fire";
+constexpr const char* k_word_joy = "joy";
+constexpr const char* k_word_frozen = "frozen";
+constexpr const char* k_word_blue = "bluefire";
+constexpr const char* k_word_reload = "reloadtime";
+constexpr const char* k_empty = "";
+
+[[noreturn]] void missing(const char* name) noexcept {
+    not_implemented(name);
+}
+
+template <typename Fn>
+Fn need(Fn call, const char* name) noexcept {
+    if (call == nullptr)
+        missing(name);
+    return call;
+}
+
+int32_t truncate_toward_zero(double value) noexcept {
+    if (!std::isfinite(value) || value >= 2147483648.0 || value < -2147483648.0)
+        return static_cast<int32_t>(k_indefinite);
+    return static_cast<int32_t>(value);
+}
+
+int32_t draw_rand(uint32_t& state) noexcept {
+    state = state * k_rand_mul + k_rand_add;
+    return static_cast<int32_t>((state >> 16) & 0x7fffu);
+}
+
+int32_t divide_draw(int32_t draw, int32_t span) noexcept {
+    const auto product = static_cast<int64_t>(draw) * static_cast<int64_t>(span);
+    return static_cast<int32_t>(product / k_draw_divisor);
+}
+
+int32_t wrapped_sum(int32_t left, int32_t right) noexcept {
+    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
+}
+
+int32_t wrapped_diff(int32_t left, int32_t right) noexcept {
+    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
+}
+
+const KingdomsWeapon* weapon_from(const WeaponTable& table, oa_ref32 ref) noexcept {
+    if (ref == 0 || table.items == nullptr || ref >= static_cast<oa_ref32>(table.count))
+        return nullptr;
+    return &table.items[ref];
+}
+
+KingdomsShot* shot_from(ShotPool& pool, oa_ref32 ref) noexcept {
+    if (ref == 0 || ref > static_cast<oa_ref32>(k_shot_limit))
+        return nullptr;
+    return &pool.shots[ref - 1];
+}
+
+oa_ref32 shot_ref(const ShotPool& pool, const KingdomsShot* shot) noexcept {
+    if (shot == nullptr)
+        return 0;
+    const auto index = shot - pool.shots;
+    if (index < 0 || index >= k_shot_limit)
+        return 0;
+    return static_cast<oa_ref32>(index) + 1;
+}
+
+bool same_text(const char* left, const char* right) noexcept {
+    if (left == nullptr || right == nullptr)
+        return false;
+    return std::strcmp(left, right) == 0;
+}
+
+bool owner_keeps_shot(const KingdomsUnit* owner) noexcept {
+    if (owner == nullptr)
+        return false;
+    if ((owner->flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
+        return false;
+    return (owner->flags & (1u << k_owner_drop_shift)) == 0;
+}
+
+KingdomsUnit* indexed_unit(const UnitWindow& window, uint32_t index) noexcept {
+    if (window.begin == nullptr)
+        return nullptr;
+    return window.begin + index;
+}
+
+bool in_window(const UnitWindow& window, const KingdomsUnit* unit) noexcept {
+    return unit != nullptr && window.begin != nullptr && unit >= window.begin && unit <= window.end;
+}
+
+bool alive_in_window(const UnitWindow& window, const KingdomsUnit* unit) noexcept {
+    return in_window(window, unit) && (unit->flags & OA_KINGDOMS_UNIT_ALIVE) != 0;
+}
+
+void start_pictures(KingdomsShot& shot, const KingdomsWeapon& weapon, ShotEnv& env) {
+    if (weapon.weapon_art != 0) {
+        need(env.calls.start_art, "start_art")(
+            env.calls.context, shot.weapon_art_state, weapon.weapon_art, 0
+        );
+    }
+    if (weapon.shadow != 0) {
+        need(env.calls.start_art, "start_art")(
+            env.calls.context, shot.weapon_shadow_state, weapon.shadow, 0
+        );
+    }
+}
+
+void step_pictures(KingdomsShot& shot, const KingdomsWeapon& weapon, ShotEnv& env) {
+    if (weapon.weapon_art != 0)
+        need(env.calls.step_art, "step_art")(env.calls.context, shot.weapon_art_state);
+    if (weapon.shadow != 0)
+        need(env.calls.step_art, "step_art")(env.calls.context, shot.weapon_shadow_state);
+}
+
+bool advance_one(KingdomsShot& shot, const KingdomsWeapon& weapon, ShotEnv& env) {
+    shot.spray_heading = static_cast<uint16_t>(shot.spray_heading + weapon.spin_pitch);
+    shot.spray_base = static_cast<uint16_t>(shot.spray_base + weapon.spin_heading);
+    shot.roll = static_cast<int16_t>(shot.roll + static_cast<int16_t>(weapon.spin_roll));
+    shot.live_x = wrapped_sum(shot.live_x, shot.step_component_a);
+    shot.live_y = wrapped_sum(shot.live_y, shot.step_y);
+    shot.live_z = wrapped_sum(shot.live_z, shot.step_component_b);
+    return shot_impact(shot, env) == 2;
+}
+
+void finish_flight(KingdomsShot& shot, const KingdomsWeapon& weapon, ShotEnv& env) {
+    if (env.game != nullptr && env.game->sim_tick >= shot.next_tick)
+        need(env.calls.release_shot, "release_shot")(env.calls.context, shot);
+    step_pictures(shot, weapon, env);
+}
+
+enum class EarlyWait { mind, stone };
+
+void step_special(KingdomsShot& shot, ShotEnv& env, EarlyWait wait, ShotHandler handler) {
+    const KingdomsUnit* owner = unit_from(env.units, shot.owner);
+    if (wait == EarlyWait::mind && !owner_keeps_shot(owner))
+        need(env.calls.release_shot, "release_shot")(env.calls.context, shot);
+    if (env.game == nullptr)
+        missing("sim_tick");
+    const uint32_t now = env.game->sim_tick;
+    if (now < shot.ready_tick) {
+        if (wait == EarlyWait::stone && !owner_keeps_shot(owner))
+            need(env.calls.release_shot, "release_shot")(env.calls.context, shot);
+        return;
+    }
+    const KingdomsWeapon* weapon = weapon_from(env.weapons, shot.weapon);
+    if (weapon == nullptr)
+        missing("weapon");
+    if (now == shot.ready_tick) {
+        if (wait == EarlyWait::stone && !owner_keeps_shot(unit_from(env.units, shot.owner)))
+            need(env.calls.release_shot, "release_shot")(env.calls.context, shot);
+        start_pictures(shot, *weapon, env);
+        if (weapon->shadow != 0)
+            return;
+        return;
+    }
+    for (uint32_t n = 0;;) {
+        const KingdomsWeapon* again = weapon_from(env.weapons, shot.weapon);
+        if (again == nullptr)
+            missing("weapon");
+        if (n >= static_cast<uint32_t>(again->velocity_divisor))
+            break;
+        if (advance_one(shot, *again, env)) {
+            KingdomsUnit* hit = unit_from(env.units, shot.hit_unit);
+            need(env.calls.dispatch_impact, "dispatch_impact")(
+                env.calls.context, shot, hit, k_dispatch_mode, 0, handler
+            );
+            return;
+        }
+        ++n;
+    }
+    const KingdomsWeapon* after = weapon_from(env.weapons, shot.weapon);
+    if (after == nullptr)
+        missing("weapon");
+    finish_flight(shot, *after, env);
+}
+
+const KingdomsUnitDef* def_of(const ShotEnv& env, const KingdomsUnit& unit) noexcept {
+    if (unit.def == 0 || env.definitions.items == nullptr ||
+        unit.def >= static_cast<oa_ref32>(env.definitions.count))
+        return nullptr;
+    return &env.definitions.items[unit.def];
+}
+
+int32_t refusal(
+    const KingdomsUnit* unit, const KingdomsShot& shot, bool stone, bool freeze, const ShotEnv& env
+) noexcept {
+    if (unit == nullptr)
+        return 0;
+    if (unit->seat_byte == shot.owner_byte)
+        return 0;
+    if (unit->motion == 0)
+        return 0;
+    const KingdomsUnitDef* def = def_of(env, *unit);
+    if (def == nullptr)
+        return 0;
+    if ((def->capability_flags & OA_KINGDOMS_CAP_COMMANDER) != 0)
+        return 0;
+    if (stone && (def->special_flags & OA_KINGDOMS_SPECIAL_CANT_STONE) != 0)
+        return 0;
+    if (freeze && (def->special_flags & OA_KINGDOMS_SPECIAL_CANT_FREEZE) != 0)
+        return 0;
+    if (!(unit->build_remaining <= 0.f))
+        return 0;
+    return 1;
+}
+
+int32_t roll_against(const KingdomsUnit& unit, float scale, ShotEnv& env) {
+    int32_t level = need(env.calls.veteran_level, "veteran_level")(env.calls.context, unit);
+    int32_t percent = (level + k_level_bias) * k_level_scale;
+    if (percent > k_percent_cap)
+        percent = k_percent_cap;
+    if (env.random_state == nullptr)
+        missing("random_state");
+    const int32_t draw = draw_rand(*env.random_state);
+    const int32_t roll = divide_draw(draw, k_percent_span);
+    const int32_t threshold = truncate_toward_zero(static_cast<double>(percent) * static_cast<double>(scale));
+    return roll < threshold ? 2 : 1;
+}
+
+void emit_weapon_picture(const KingdomsShot& shot, KingdomsUnit& unit, ShotEnv& env) {
+    const KingdomsWeapon* weapon = weapon_from(env.weapons, shot.weapon);
+    if (weapon == nullptr)
+        missing("weapon");
+    const int32_t position[3] = {unit.pos_x, unit.pos_y, unit.pos_z};
+    need(env.calls.emit_at, "emit_at")(
+        env.calls.context, position, weapon->explosion_class, weapon->lightmap
+    );
+}
+
+uint32_t spread_marks(uint32_t marks) noexcept {
+    uint32_t low = 0;
+    const bool primary = (marks & (1u << k_mark_primary_shift)) != 0;
+    if (primary)
+        low |= k_out_primary;
+    if ((marks & (1u << k_mark_pair_shift)) != 0)
+        low |= primary ? k_out_pair_set : k_out_pair_clear;
+    if ((marks & (1u << k_mark_bit2_shift)) != 0)
+        low |= k_out_bit2;
+    if ((marks & (1u << k_mark_bit3_shift)) != 0)
+        low |= k_out_bit3;
+    if ((marks & (1u << k_mark_bit4_shift)) != 0)
+        low |= k_out_bit4;
+    if ((marks & (1u << k_mark_bit6_shift)) != 0)
+        low |= k_out_bit6;
+    return low;
+}
+
+} // namespace
+
+KingdomsUnit* unit_from(const UnitWindow& window, oa_ref32 ref) noexcept {
+    if (ref == 0 || window.begin == nullptr)
+        return nullptr;
+    KingdomsUnit* unit = window.begin + (ref - 1);
+    if (unit > window.end)
+        return nullptr;
+    return unit;
+}
+
+oa_ref32 ref_of(const UnitWindow& window, const KingdomsUnit* unit) noexcept {
+    if (unit == nullptr || window.begin == nullptr || unit < window.begin || unit > window.end)
+        return 0;
+    return static_cast<oa_ref32>(unit - window.begin) + 1;
+}
+
+int32_t arm_weapon_cooldown(KingdomsUnit& unit, void* deadline, uint32_t /*unused*/, ShotEnv& env) {
+    if ((unit.flags & OA_KINGDOMS_UNIT_ARMED) != 0)
+        need(env.calls.fire_armed, "fire_armed")(env.calls.context, unit);
+    if (env.draw_state == nullptr)
+        missing("draw_state");
+    const uint32_t draw =
+        oa::base::game_math::random_bounded(*env.draw_state, static_cast<uint32_t>(k_arm_bound));
+    need(env.calls.arm_deadline, "arm_deadline")(
+        env.calls.context, deadline, static_cast<int32_t>(draw) + k_arm_bias
+    );
+    return k_arm_result;
+}
+
+KingdomsUnit* mark_weapon_bits(KingdomsShot& shot, int32_t second, int32_t third, ShotEnv& env) {
+    KingdomsUnit* owner = unit_from(env.units, shot.owner);
+    if (owner == nullptr)
+        return nullptr;
+    const int32_t doubled = static_cast<int32_t>(static_cast<uint32_t>(third) << 1);
+    if (second > doubled) {
+        owner->dirty_bits |= k_dirty_wide;
+        return owner;
+    }
+    const uint32_t which = shot.flags & (k_slot_index_mask << k_slot_flag_shift);
+    if (which == 0)
+        owner->dirty_bits |= k_dirty_slot0;
+    else if (which == (1u << k_slot_flag_shift))
+        owner->dirty_bits |= k_dirty_slot1;
+    else
+        owner->dirty_bits |= k_dirty_slot2;
+    return owner;
+}
+
+void match_effect_labels(const EffectLabels& labels, uint8_t& flag, ShotEnv& env) {
+    flag = 0;
+    if (labels.count != k_label_count)
+        return;
+    const char* words[k_label_count] = {
+        k_word_fire, k_word_joy, k_word_frozen, k_word_blue, k_word_reload
+    };
+    for (int32_t index = 1; index <= k_label_count; ++index) {
+        const char* got = need(env.calls.label_at, "label_at")(
+            env.calls.context, labels, index, k_empty
+        );
+        if (!same_text(got, words[index - 1]))
+            return;
+    }
+    flag = 1;
+}
+
+int32_t scale_veteran_damage(
+    const KingdomsUnit& veteran, const KingdomsUnit& target, int32_t count, ShotEnv& env
+) {
+    const float scale = need(env.calls.experience_scale, "experience_scale")(env.calls.context, veteran);
+    const KingdomsUnitDef* veteran_def = def_of(env, veteran);
+    const KingdomsUnitDef* target_def = def_of(env, target);
+    if (veteran_def == nullptr || target_def == nullptr)
+        missing("unit_def");
+    const auto health = static_cast<int32_t>(target_def->max_damage);
+    const double worker = static_cast<double>(veteran_def->worker_time);
+    const double factor = static_cast<double>(std::bit_cast<float>(k_worker_bits));
+    const double product = static_cast<double>(scale) * static_cast<double>(health) * worker *
+                           static_cast<double>(count) * factor;
+    const int32_t truncated = truncate_toward_zero(product);
+    if (truncated <= 1)
+        return 1;
+    return truncated;
+}
+
+void emit_spread_shot(const SpreadSource& source, oa_ref32 subject, uint32_t marks, ShotEnv& env) {
+    if ((marks & (1u << k_spread_skip_shift)) == 0) {
+        if (env.draw_state == nullptr)
+            missing("draw_state");
+        SpreadBurst burst{};
+        burst.source = source.piece;
+        burst.subject = subject;
+        const uint32_t along = oa::base::game_math::random_bounded(
+            *env.draw_state, static_cast<uint32_t>(k_spread_bound)
+        );
+        const uint32_t across = oa::base::game_math::random_bounded(
+            *env.draw_state, static_cast<uint32_t>(k_spread_across_bound)
+        );
+        const uint32_t vertical = oa::base::game_math::random_bounded(
+            *env.draw_state, static_cast<uint32_t>(k_spread_bound)
+        );
+        burst.along = static_cast<int32_t>(
+            static_cast<uint32_t>(k_spread_center - static_cast<int32_t>(along)) << k_spread_shift
+        );
+        burst.across = static_cast<int32_t>(across << k_spread_across_shift);
+        burst.vertical = static_cast<int32_t>(
+            static_cast<uint32_t>(k_spread_center - static_cast<int32_t>(vertical)) << k_spread_shift
+        );
+        burst.reach = k_spread_reach;
+        burst.primary = (marks & (1u << k_mark_primary_shift)) != 0 ? 1 : 0;
+        burst.marks = spread_marks(marks);
+        need(env.calls.emit_burst, "emit_burst")(env.calls.context, burst);
+    }
+    if ((marks & k_spread_picture_gate) == 0)
+        return;
+    int32_t out[3] = {};
+    int32_t* filled = need(env.calls.spread_position, "spread_position")(
+        env.calls.context, out, source.piece, subject
+    );
+    if (filled == nullptr)
+        missing("spread_position");
+    const int32_t position[3] = {filled[0], filled[1], filled[2]};
+    auto emit = [&](int32_t kind, int32_t extra) {
+        need(env.calls.emit_at, "emit_at")(env.calls.context, position, kind, extra);
+    };
+    if ((marks & (1u << k_pic_shift_0)) != 0)
+        emit(k_pic_kind_0, k_pic_extra_0);
+    if ((marks & (1u << k_pic_shift_1)) != 0)
+        emit(k_pic_kind_1, k_pic_extra_1);
+    if ((marks & (1u << k_pic_shift_2)) != 0)
+        emit(k_pic_kind_2, k_pic_extra_2);
+    if ((marks & (1u << k_pic_shift_3)) != 0)
+        emit(k_pic_kind_3, k_pic_extra_3);
+    if ((marks & (1u << k_pic_shift_4)) != 0 && env.spread_extra != 0)
+        emit(k_pic_kind_4, k_pic_extra_rest);
+    if ((marks & (1u << k_pic_shift_5)) != 0)
+        emit(k_pic_kind_5, k_pic_extra_rest);
+    if ((marks & (1u << k_pic_shift_6)) != 0)
+        emit(k_pic_kind_6, k_pic_extra_rest);
+    if ((marks & (1u << k_pic_shift_7)) != 0)
+        emit(k_pic_kind_7, k_pic_extra_rest);
+    if ((marks & (1u << k_pic_shift_8)) != 0)
+        emit(k_pic_kind_8, k_pic_extra_rest);
+}
+
+KingdomsShot* claim_shot(ShotPool& pool) {
+    if (pool.count >= k_shot_limit || pool.count < 0)
+        return nullptr;
+    KingdomsShot& shot = pool.shots[static_cast<std::size_t>(pool.count)];
+    ++pool.count;
+    shot.target = 0;
+    shot.flags &= ~OA_KINGDOMS_SHOT_DEAD;
+    shot.effect = 0;
+    shot.object_a = 0;
+    shot.object_b = 0;
+    shot.object_c = 0;
+    shot.cleared[0] = 0;
+    shot.cleared[1] = 0;
+    shot.cleared[2] = 0;
+    shot.cleared[3] = 0;
+    return &shot;
+}
+
+int32_t scatter_weapon_damage(KingdomsShot& shot, KingdomsUnit& unit, float scale, ShotEnv& env) {
+    if (env.damage_scatter == 0)
+        return 0;
+    const KingdomsWeapon* weapon = weapon_from(env.weapons, shot.weapon);
+    if (weapon == nullptr)
+        missing("weapon_damage");
+    const int32_t base =
+        need(env.calls.weapon_damage, "weapon_damage")(env.calls.context, *weapon, unit);
+    double wide = static_cast<double>(base) * static_cast<double>(scale);
+    KingdomsUnit* owner = unit_from(env.units, shot.owner);
+    if (owner_keeps_shot(owner))
+        wide *= static_cast<double>(owner->attack_work);
+    const float armor = unit.armor_work;
+    if (armor > 0.f)
+        wide *= 1.0 / static_cast<double>(armor);
+    float stored = static_cast<float>(wide);
+    const double band = static_cast<double>(stored) * std::bit_cast<double>(k_fifteen_bits);
+    const int32_t span = truncate_toward_zero(band);
+    if (env.random_state == nullptr)
+        missing("random_state");
+    const int32_t draw = draw_rand(*env.random_state);
+    const int32_t jitter = wrapped_diff(divide_draw(draw, wrapped_sum(span, span)), span);
+    stored = static_cast<float>(static_cast<double>(stored) + static_cast<double>(jitter));
+    if (env.damage_scale != nullptr && env.damage_scale->doubled != 0)
+        stored = static_cast<float>(static_cast<double>(stored) + static_cast<double>(stored));
+    if (env.damage_scale != nullptr && env.damage_scale->halved != 0)
+        stored = static_cast<float>(static_cast<double>(stored) * std::bit_cast<double>(k_half_bits));
+    const uint16_t facing = oa::base::game_math::direction(
+        wrapped_diff(shot.live_x, unit.pos_x), wrapped_diff(shot.live_z, unit.pos_z)
+    );
+    const auto heading = static_cast<int32_t>(static_cast<uint16_t>(facing - unit.heading));
+    const int32_t damage = truncate_toward_zero(static_cast<double>(stored));
+    const int32_t kind = static_cast<int32_t>(weapon->flags & OA_KINGDOMS_WEAPON_DAMAGE_MASK);
+    need(env.calls.submit_hit, "submit_hit")(env.calls.context, owner, unit, damage, kind, heading);
+    return damage;
+}
+
+int32_t shot_impact(KingdomsShot& shot, ShotEnv& env) {
+    const int32_t* live = &shot.live_x;
+    const sim::map::MapPlot* plot = need(env.calls.plot_at, "plot_at")(env.calls.context, live);
+    if (plot == nullptr)
+        return 1;
+    shot.hit_unit = 0;
+    if (env.pool != nullptr) {
+        KingdomsShot* slide = shot_from(*env.pool, shot.slide_link);
+        if (slide != nullptr) {
+            const int32_t dx = wrapped_diff(shot.live_x, slide->live_x);
+            const int32_t dy = wrapped_diff(shot.live_y, slide->live_y);
+            const int32_t dz = wrapped_diff(shot.live_z, slide->live_z);
+            const KingdomsWeapon* weapon = weapon_from(env.weapons, shot.weapon);
+            if (weapon == nullptr)
+                missing("weapon");
+            const auto area = static_cast<uint32_t>(weapon->area_of_effect);
+            const auto area_sq = static_cast<int32_t>(area * area);
+            const int32_t high = oa::base::game_math::squared_magnitude_high(dy, dx, dz);
+            if (high < area_sq)
+                return 2;
+        }
+    }
+    const int32_t average = (static_cast<int32_t>(plot->high_height) + static_cast<int32_t>(plot->low_height)) / 2;
+    shot.sample_height = static_cast<int16_t>(average);
+    const KingdomsWeapon* weapon = weapon_from(env.weapons, shot.weapon);
+    if (weapon == nullptr)
+        missing("weapon");
+    if (plot->ground_unit != 0) {
+        KingdomsUnit* ground = indexed_unit(env.units, plot->ground_unit);
+        if (alive_in_window(env.units, ground) && ground->seat_byte != shot.owner_byte) {
+            const uint8_t hits = need(env.calls.hits_unit, "hits_unit")(env.calls.context, weapon->behavior);
+            const int32_t blocked = hits != 0
+                ? 0
+                : need(env.calls.unit_blocks, "unit_blocks")(env.calls.context, *ground, live);
+            if (hits != 0 || blocked == 0) {
+                shot.hit_unit = ref_of(env.units, ground);
+                return 2;
+            }
+        }
+    }
+    if (plot->air_unit != 0 && plot->air_unit != sim::map::feature_none) {
+        KingdomsUnit* air = indexed_unit(env.units, plot->air_unit);
+        if (alive_in_window(env.units, air) && air->seat_byte != shot.owner_byte) {
+            const KingdomsUnitDef* def = def_of(env, *air);
+            if (def == nullptr)
+                missing("unit_def");
+            const int32_t bottom = wrapped_sum(def->extent_min_y, air->pos_y);
+            const int32_t top = wrapped_sum(def->extent_or_model, air->pos_y);
+            if (shot.live_y >= bottom && shot.live_y <= top) {
+                shot.hit_unit = ref_of(env.units, air);
+                return 2;
+            }
+        }
+    }
+    if ((weapon->flags & OA_KINGDOMS_WEAPON_UNITS_ONLY) != 0)
+        return 0;
+    if (env.game != nullptr && env.features != nullptr) {
+        const uint16_t index = sim::map::feature_index(*env.game, *plot);
+        if (index < sim::map::feature_index_limit &&
+            index < static_cast<uint16_t>(env.game->feature_def_count)) {
+            const KingdomsFeature& feature = env.features[index];
+            const int32_t limit = static_cast<int32_t>(feature.height) + static_cast<int32_t>(plot->low_height);
+            const auto height = static_cast<int32_t>(static_cast<int16_t>(shot.live_y >> 16));
+            if (height <= limit)
+                return 2;
+        }
+    }
+    const auto height = static_cast<int32_t>(static_cast<int16_t>(shot.live_y >> 16));
+    if (height <= static_cast<int32_t>(plot->low_height)) {
+        if ((weapon->flags & OA_KINGDOMS_WEAPON_GROUND_BOUNCE) != 0) {
+            int32_t step = shot.step_y;
+            if (step < 0)
+                step += k_bounce_bias;
+            shot.step_y = -(step >> k_bounce_shift);
+        } else {
+            return 2;
+        }
+        return 0;
+    }
+    if ((weapon->flags & OA_KINGDOMS_WEAPON_WATER) != 0)
+        return 0;
+    if (env.game != nullptr && height >= static_cast<int32_t>(env.game->sea_level))
+        return 0;
+    if (env.mission_water != 0)
+        return 0;
+    return 2;
+}
+
+void compact_shots(ShotEnv& env) {
+    if (env.pool == nullptr)
+        missing("shot_pool");
+    ShotPool& pool = *env.pool;
+    if (pool.count <= k_empty_count)
+        return;
+    const int32_t original = pool.count;
+    int32_t kept = original;
+    KingdomsShot* dest = nullptr;
+    struct LinkFix {
+        uint16_t dest_index;
+        uint16_t target_index;
+    };
+    LinkFix fixes[k_shot_limit];
+    int32_t fix_count = 0;
+    for (int32_t index = 0; index < original; ++index) {
+        KingdomsShot& shot = pool.shots[static_cast<std::size_t>(index)];
+        shot.link_index = static_cast<uint16_t>(index);
+        if ((shot.flags & OA_KINGDOMS_SHOT_DEAD) != 0) {
+            if (dest == nullptr)
+                dest = &shot;
+            --kept;
+            continue;
+        }
+        if (dest == nullptr)
+            continue;
+        if (env.focus != nullptr && *env.focus == &shot)
+            *env.focus = dest;
+        if (shot.slide_link != 0 && fix_count < k_shot_limit) {
+            fixes[fix_count].dest_index = static_cast<uint16_t>(dest - pool.shots);
+            fixes[fix_count].target_index = static_cast<uint16_t>(shot.slide_link - 1);
+            ++fix_count;
+        }
+        *dest = shot;
+        ++dest;
+    }
+    pool.count = kept;
+    if (fix_count == 0)
+        return;
+    int32_t repaired = 0;
+    for (int32_t index = 0; index < kept; ++index) {
+        KingdomsShot& shot = pool.shots[static_cast<std::size_t>(index)];
+        for (int32_t fix = 0; fix < fix_count; ++fix) {
+            if (shot.link_index != fixes[fix].target_index)
+                continue;
+            pool.shots[fixes[fix].dest_index].slide_link = shot_ref(pool, &shot);
+            ++repaired;
+            if (repaired == fix_count)
+                return;
+        }
+    }
+}
+
+void clear_shot_pool(ShotPool& pool) {
+    for (int32_t index = 0; index < k_shot_limit; ++index)
+        pool.shots[index] = KingdomsShot{};
+    pool.count = 0;
+}
+
+void attach_weapon_slots(KingdomsUnit& unit, ShotEnv& env) {
+    int32_t longest = 0;
+    for (int32_t index = 0; index < k_slot_count; ++index) {
+        KingdomsWeaponSlot& slot = unit.weapons[index];
+        const auto flags = static_cast<uint16_t>(slot.flags);
+        uint16_t next = static_cast<uint16_t>(
+            (flags & k_slot_keep_mask) | static_cast<uint16_t>(index & k_slot_index_mask)
+        );
+        slot.switch_reload = 0;
+        slot.flags = next;
+        next = static_cast<uint16_t>((next & k_slot_high_keep) | OA_KINGDOMS_SLOT_ATTACHED);
+        slot.flags = next;
+        const KingdomsUnitDef* def = def_of(env, unit);
+        if (def == nullptr)
+            missing("unit_def");
+        const oa_ref32 refs[k_slot_count] = {def->weapon_1, def->weapon_2, def->weapon_3};
+        slot.weapon = refs[index];
+        const KingdomsWeapon* weapon = weapon_from(env.weapons, slot.weapon);
+        if (weapon == nullptr)
+            continue;
+        if (static_cast<int32_t>(weapon->reload_time) > longest)
+            longest = weapon->reload_time;
+    }
+    const int32_t ticks = (longest * k_reload_thousand) / k_reload_divisor;
+    need(env.calls.run_script, "run_script")(
+        env.calls.context, unit.script, k_max_reload, 0, 0, 1, ticks, 0, 0, 0
+    );
+}
+
+void step_mind_control_shot(KingdomsShot& shot, ShotEnv& env) {
+    step_special(shot, env, EarlyWait::mind, apply_mind_control);
+}
+
+int32_t apply_mind_control(KingdomsShot& shot, KingdomsUnit* unit, float scale, ShotEnv& env) {
+    if (refusal(unit, shot, false, false, env) == 0)
+        return 0;
+    if (unit->carrier != 0)
+        return 0;
+    const KingdomsUnitDef* def = def_of(env, *unit);
+    if (def != nullptr && (def->capability_flags & OA_KINGDOMS_CAP_CANT_CAPTURE) != 0)
+        return 0;
+    const int32_t rolled = roll_against(*unit, scale, env);
+    if (rolled != 2)
+        return rolled;
+    if (env.game == nullptr)
+        missing("players");
+    if (shot.owner_byte >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
+        missing("players");
+    need(env.calls.take_mind, "take_mind")(
+        env.calls.context, *unit, env.game->players[shot.owner_byte], 0
+    );
+    emit_weapon_picture(shot, *unit, env);
+    return 2;
+}
+
+void step_stone_shot(KingdomsShot& shot, ShotEnv& env) {
+    step_special(shot, env, EarlyWait::stone, apply_stone);
+}
+
+int32_t apply_stone(KingdomsShot& shot, KingdomsUnit* unit, float scale, ShotEnv& env) {
+    if (refusal(unit, shot, true, false, env) == 0)
+        return 0;
+    const int32_t rolled = roll_against(*unit, scale, env);
+    if (rolled != 2)
+        return rolled;
+    KingdomsUnit* owner = unit_from(env.units, shot.owner);
+    need(env.calls.submit_hit, "submit_hit")(env.calls.context, owner, *unit, 1, k_stone_kind, 0);
+    emit_weapon_picture(shot, *unit, env);
+    return 2;
+}
+
+void step_freeze_shot(KingdomsShot& shot, ShotEnv& env) {
+    step_special(shot, env, EarlyWait::stone, apply_freeze);
+}
+
+int32_t apply_freeze(KingdomsShot& shot, KingdomsUnit* unit, float scale, ShotEnv& env) {
+    if (refusal(unit, shot, false, true, env) == 0)
+        return 0;
+    const int32_t rolled = roll_against(*unit, scale, env);
+    if (rolled != 2)
+        return rolled;
+    KingdomsUnit* owner = unit_from(env.units, shot.owner);
+    need(env.calls.submit_hit, "submit_hit")(env.calls.context, owner, *unit, 1, k_freeze_kind, 0);
+    emit_weapon_picture(shot, *unit, env);
+    return 2;
+}
+
+void fire_weapon(KingdomsUnit& unit, KingdomsWeaponSlot& slot, ShotEnv& env) {
+    const KingdomsWeapon* weapon = weapon_from(env.weapons, slot.weapon);
+    if (weapon == nullptr)
+        missing("weapon");
+    const int32_t reload = weapon->reload_time;
+    const double scaled_wide =
+        static_cast<double>(reload) * std::bit_cast<double>(k_fifth_bits);
+    const int32_t scaled = truncate_toward_zero(scaled_wide);
+    if (env.random_state == nullptr)
+        missing("random_state");
+    const int32_t draw = draw_rand(*env.random_state);
+    const int32_t span = wrapped_sum(scaled, scaled);
+    const int32_t quotient = divide_draw(draw, span);
+    slot.switch_reload = static_cast<uint16_t>(
+        static_cast<uint16_t>(reload) + static_cast<uint16_t>(quotient - scaled)
+    );
+    uint32_t bit = k_dirty_other;
+    if ((weapon->flags & OA_KINGDOMS_WEAPON_COMMAND_FIRE) != 0) {
+        bit = k_dirty_command;
+    } else {
+        const KingdomsUnitDef* def = def_of(env, unit);
+        if (def == nullptr)
+            missing("unit_def");
+        const bool has_weapons = (def->trait_flags & OA_KINGDOMS_TRAIT_HAS_WEAPONS) != 0;
+        const uint32_t selected = unit.flags & OA_KINGDOMS_UNIT_WEAPON_SELECT;
+        if (has_weapons && selected < OA_KINGDOMS_UNIT_WEAPON_SELECT)
+            bit = k_dirty_primary;
+        else if ((slot.flags & k_slot_index_mask) == 0)
+            bit = k_dirty_primary;
+    }
+    unit.dirty_bits |= bit;
+    const int32_t slot_index = static_cast<int32_t>(slot.flags & k_slot_index_mask);
+    need(env.calls.run_script, "run_script")(
+        env.calls.context, unit.script, k_fire_weapon, 0, 0, 1, slot_index, 0, 0, 0
+    );
+    need(env.calls.after_fire, "after_fire")(env.calls.context, unit, slot_index);
+}
+
+KingdomsShot* spawn_shot(
+    oa_ref32 behavior, KingdomsUnit& unit, const ProjectileNotice& notice, ShotEnv& env
+) {
+    if (env.pool == nullptr)
+        missing("shot_pool");
+    if (notice.weapon_index >= k_slot_count)
+        return nullptr;
+    KingdomsWeaponSlot& slot = unit.weapons[notice.weapon_index];
+    KingdomsShot* shot = claim_shot(*env.pool);
+    if (shot == nullptr)
+        return nullptr;
+    shot->weapon = slot.weapon;
+    if (env.game == nullptr)
+        missing("sim_tick");
+    shot->owner = ref_of(env.units, &unit);
+    shot->tick = env.game->sim_tick;
+    shot->owner_byte = unit.seat_byte;
+    const KingdomsWeapon* weapon = weapon_from(env.weapons, slot.weapon);
+    if (weapon == nullptr)
+        missing("weapon");
+    shot->burst_left = weapon->burst;
+    const uint32_t slot_bits = (slot.flags & k_slot_index_mask) << k_slot_flag_shift;
+    shot->flags = slot_bits | (shot->flags & ~(k_slot_index_mask << k_slot_flag_shift));
+    KingdomsUnit* target = nullptr;
+    if (notice.target != 0)
+        target = indexed_unit(env.units, notice.target);
+    if (!alive_in_window(env.units, target))
+        target = nullptr;
+    shot->target = ref_of(env.units, target);
+    slot.aim_a = static_cast<uint16_t>(static_cast<uint16_t>(notice.aim_a) << 8);
+    slot.aim_b = static_cast<uint16_t>(static_cast<uint16_t>(notice.aim_b) << 8);
+    shot->pos_a = static_cast<int32_t>(notice.x) << 16;
+    shot->pos_b = static_cast<int32_t>(notice.y) << 16;
+    shot->pos_c = static_cast<int32_t>(notice.z) << 16;
+    need(env.calls.on_spawn, "on_spawn")(env.calls.context, behavior, *shot, unit, slot);
+    return shot;
+}
+
+int32_t point_in_weapon_range(
+    const KingdomsUnit& unit, const int32_t point[3], const KingdomsWeapon& weapon
+) noexcept {
+    if (weapon.range == 0)
+        return 1;
+    const int32_t dx = wrapped_diff(point[0], unit.pos_x);
+    const int32_t dz = wrapped_diff(point[2], unit.pos_z);
+    const int32_t high = oa::base::game_math::squared_magnitude_high(dz, dx, 0);
+    const auto range = static_cast<uint32_t>(weapon.range);
+    const auto limit = static_cast<int32_t>(range * range);
+    return high <= limit ? 1 : 0;
+}
+
+int32_t target_in_weapon_range(
+    const KingdomsUnit& firer, const KingdomsUnit& target, const KingdomsWeapon& weapon
+) noexcept {
+    const uint32_t occupy = target.flags & k_occupy_mask;
+    if ((weapon.flags & OA_KINGDOMS_WEAPON_TO_AIR) != 0 && occupy != k_occupy_air)
+        return 0;
+    if ((weapon.flags & OA_KINGDOMS_WEAPON_NO_AIR) != 0 && occupy == k_occupy_air)
+        return 0;
+    const int32_t point[3] = {target.pos_x, target.pos_y, target.pos_z};
+    return point_in_weapon_range(firer, point, weapon);
+}
+
+void emit_smoke_trail(KingdomsShot& shot, ShotEnv& env) {
+    const KingdomsWeapon* weapon = weapon_from(env.weapons, shot.weapon);
+    if (weapon == nullptr)
+        missing("weapon");
+    if ((weapon->flags & OA_KINGDOMS_WEAPON_SMOKE_TRAIL) == 0)
+        return;
+    if (env.game == nullptr)
+        missing("sim_tick");
+    if (static_cast<int32_t>(env.game->sim_tick) < shot.smoke_due)
+        return;
+    need(env.calls.emit_smoke, "emit_smoke")(env.calls.context, &shot.live_x, 0);
+    shot.smoke_due += weapon->smoke_delay;
+}
+
+int32_t point_in_dropped_range(
+    const KingdomsUnit& unit, const int32_t point[3], const KingdomsWeapon& weapon
+) noexcept {
+    return point_in_weapon_range(unit, point, weapon);
+}
+
+int32_t target_in_dropped_range(
+    const KingdomsUnit& firer, const KingdomsUnit& target, const KingdomsWeapon& weapon
+) noexcept {
+    return target_in_weapon_range(firer, target, weapon);
+}
+
+void net_handle_projectile(uint32_t /*unused*/, const ProjectileNotice& notice, ShotEnv& env) {
+    if (notice.shooter == 0)
+        return;
+    KingdomsUnit* unit = indexed_unit(env.units, notice.shooter);
+    if (!alive_in_window(env.units, unit))
+        return;
+    if (notice.weapon_index >= k_slot_count)
+        return;
+    const KingdomsUnitDef* def = def_of(env, *unit);
+    if (def == nullptr)
+        return;
+    const oa_ref32 refs[k_slot_count] = {def->weapon_1, def->weapon_2, def->weapon_3};
+    const oa_ref32 weapon_ref = refs[notice.weapon_index];
+    if (weapon_ref == 0)
+        return;
+    const KingdomsWeapon* weapon = weapon_from(env.weapons, weapon_ref);
+    if (weapon == nullptr)
+        missing("weapon");
+    spawn_shot(weapon->behavior, *unit, notice, env);
+}
+
+} // namespace oa::kingdoms::sim::combat

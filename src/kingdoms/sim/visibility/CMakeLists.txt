@@ -1,15 +1,20 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Kingdoms visibility. No routine is declared yet.
-add_library(oa-kingdoms-sim-visibility src/visibility.cpp)
+# Kingdoms visibility: sight cells, the sight queue, the shroud and seen markers.
+add_library(oa-kingdoms-sim-visibility src/sim-los-02.cpp)
 add_library(oa::kingdoms::sim::visibility ALIAS oa-kingdoms-sim-visibility)
 target_include_directories(oa-kingdoms-sim-visibility PUBLIC include)
-target_link_libraries(oa-kingdoms-sim-visibility PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-sim-visibility
+  PUBLIC
+    oa::kingdoms::core::unit
+    oa::kingdoms::core::game
+  PRIVATE
+    oa-options)
 target_compile_features(oa-kingdoms-sim-visibility PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
-  add_executable(oa-kingdoms-sim-visibility-test tests/visibility_test.cpp)
+  add_executable(oa-kingdoms-sim-visibility-test tests/sim-los-02_test.cpp)
   target_link_libraries(oa-kingdoms-sim-visibility-test
     PRIVATE
       oa-kingdoms-sim-visibility

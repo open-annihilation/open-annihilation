@@ -1,15 +1,75 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Records a Kingdoms network game sends and receives. Registered empty; the behaviour is not here yet.
-add_library(oa-kingdoms-netgame-records src/records.cpp)
+# Kingdoms network records: the lengths and phases a match accepts, and the
+# routines that are not implemented yet.
+add_library(oa-kingdoms-netgame-records
+  src/net-records-01.cpp
+  src/net-records-02.cpp
+  src/net-records-03.cpp
+  src/net-records-04.cpp
+  src/net-records-05.cpp
+  src/net-records-06.cpp
+  src/net-records-07.cpp
+  src/net-records-08.cpp
+  src/net-records-09.cpp)
 add_library(oa::kingdoms::netgame::records ALIAS oa-kingdoms-netgame-records)
 target_include_directories(oa-kingdoms-netgame-records PUBLIC include)
 target_link_libraries(oa-kingdoms-netgame-records PRIVATE oa-options)
 target_compile_features(oa-kingdoms-netgame-records PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
-  add_executable(oa-kingdoms-netgame-records-test tests/module_test.cpp)
-  target_link_libraries(oa-kingdoms-netgame-records-test PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
-  add_test(NAME kingdoms-netgame-records COMMAND oa-kingdoms-netgame-records-test)
+  add_executable(oa-kingdoms-netgame-records-01-test tests/net-records-01_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-records-01-test
+    PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-records-map-tiles
+    COMMAND oa-kingdoms-netgame-records-01-test)
+
+  add_executable(oa-kingdoms-netgame-records-02-test tests/net-records-02_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-records-02-test
+    PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-records-feature-rows
+    COMMAND oa-kingdoms-netgame-records-02-test)
+
+  add_executable(oa-kingdoms-netgame-records-03-test tests/net-records-03_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-records-03-test
+    PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-records-lobby-lists
+    COMMAND oa-kingdoms-netgame-records-03-test)
+
+  add_executable(oa-kingdoms-netgame-records-04-test tests/net-records-04_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-records-04-test
+    PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-records-setup
+    COMMAND oa-kingdoms-netgame-records-04-test)
+
+  add_executable(oa-kingdoms-netgame-records-05-test tests/net-records-05_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-records-05-test
+    PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-records-session
+    COMMAND oa-kingdoms-netgame-records-05-test)
+
+  add_executable(oa-kingdoms-netgame-records-06-test tests/net-records-06_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-records-06-test
+    PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-records-status
+    COMMAND oa-kingdoms-netgame-records-06-test)
+
+  add_executable(oa-kingdoms-netgame-records-07-test tests/net-records-07_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-records-07-test
+    PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-records-directed
+    COMMAND oa-kingdoms-netgame-records-07-test)
+
+  add_executable(oa-kingdoms-netgame-records-08-test tests/net-records-08_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-records-08-test
+    PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-records-unit-records
+    COMMAND oa-kingdoms-netgame-records-08-test)
+
+  add_executable(oa-kingdoms-netgame-records-09-test tests/net-records-09_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-records-09-test
+    PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-records-directories
+    COMMAND oa-kingdoms-netgame-records-09-test)
 endif()

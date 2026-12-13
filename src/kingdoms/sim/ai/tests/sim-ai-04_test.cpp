@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The named squad routines have no body yet.
+// The named squad routines belong to every seat and have no body yet.
 
 #include "oa/kingdoms/sim/ai.hpp"
 

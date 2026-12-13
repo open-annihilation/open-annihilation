@@ -243,9 +243,11 @@ typedef struct KingdomsWeaponSlot {
     uint8_t block_after_weapon[0x10];
     /* Time left before the weapon may switch. */
     uint16_t switch_reload;
-    /* Carried with the weapon slot. */
-    uint8_t block_after_switch_reload[0x4];
-    /* OA_KINGDOMS_SLOT_ATTACHED is set when the weapon is stored. */
+    /* Aim word. A noticed shot stores the notice's first aim byte in the high half. */
+    uint16_t aim_a;
+    /* Aim word. A noticed shot stores the notice's second aim byte in the high half. */
+    uint16_t aim_b;
+    /* OA_KINGDOMS_SLOT_ATTACHED is set when the weapon is stored. The low two bits are the slot. */
     uint16_t flags;
 } KingdomsWeaponSlot;
 
@@ -300,8 +302,8 @@ typedef struct KingdomsUnit {
     uint16_t heading;
     /* Pitch angle. Creation stores 0. */
     uint16_t pitch;
-    /* Carried with the unit. */
-    uint8_t block_after_pitch[0x2];
+    /* ? Draw from 0 through 65535 stored when the unit is created. */
+    uint16_t drawn_word;
     /* Sight record filled when the unit is created. */
     KingdomsSight sight;
     /* Carried with the unit. */
@@ -322,8 +324,10 @@ typedef struct KingdomsUnit {
     oa_ref32 script_machine;
     /* ? List an activity change walks. */
     oa_ref32 callback_list;
-    /* Carried. Creation stores minus one in the first four bytes and zero in the next four. */
-    uint8_t block_after_callback[0x8];
+    /* ? Squad index. A fresh window slot stores all-bits-one. Placing a unit does not write it. */
+    uint32_t squad_index;
+    /* ? Creation stores 0. */
+    uint32_t callback_cleared;
     /* OA_KINGDOMS_UNIT_SCRIPT_DIRTY and OA_KINGDOMS_UNIT_WEAPON_CHANGED. */
     uint32_t dirty_bits;
     /* OA_KINGDOMS_UNIT_TRIGGER_ARMED is set before the create callback. Later callbacks set */
@@ -357,22 +361,32 @@ typedef struct KingdomsUnit {
     /* Occupy code. Recomputed from the low two flag bits and the high half of
      * the height, and stored when it changes. */
     uint32_t sfx_occupy;
-    /* Carried. Creation stores 0. */
-    uint8_t block_after_sfx_occupy[0x4];
+    /* ? Creation stores 0. Ready builders require it to be zero. */
+    uint32_t occupy_follow;
     /* ? Fraction still to build. A new unit with no health stores 1. */
     float build_remaining;
     /* Health. Readers widen it as a signed value. */
     int16_t health;
-    /* Carried. Creation stores 0. */
-    uint8_t block_after_health[0x4];
+    /* ? Creation stores 0. */
+    uint8_t health_extra;
+    /* ? Compared with 7 and with 1. A finished feature stores 9. */
+    uint8_t credit_state;
+    /* ? Creation stores 0. */
+    uint8_t place_mark_a;
+    /* ? Creation stores 0. */
+    uint8_t place_mark_b;
     /* Piece another unit is attached to. */
     int8_t attach_piece;
-    /* Carried. Creation stores 0. */
-    uint8_t block_after_attach[0x1];
+    /* ? Creation stores 0. */
+    uint8_t attach_extra;
     /* What the unit is doing. Creation stores 0. */
     uint8_t activity;
-    /* Carried with the unit. */
-    uint8_t block_after_activity[0x2];
+    /* ? Signed. Removal notifies when this is above 0, building is finished, and the local */
+    /* link is still up. A kill stores its severity here. */
+    int8_t activity_gate;
+    /* ? High nibble selects the kill credit, the loss tally, or a corpse. The low nibble */
+    /* selects a feature. A kill stores its wreck byte here. */
+    uint8_t step_code;
     /* How many entries of track_unit are in use. */
     int8_t track_count;
     /* ? Unit slots being tracked. */
@@ -382,16 +396,16 @@ typedef struct KingdomsUnit {
     uint16_t saved_cell_x;
     /* Saved map cell z. */
     uint16_t saved_cell_z;
-    /* Carried. Creation stores 0. */
-    uint8_t block_after_saved_cell[0x1];
+    /* ? Creation stores 0. A stage at or above 5 changes an order. */
+    int8_t stage;
     /* Speed the unit may not exceed. */
     int32_t speed_limit;
     /* Script state. Creation clears the low four bits. */
     uint8_t script_bits;
     /* Alive, dying, orders and weapons. See OA_KINGDOMS_UNIT_ALIVE and the constants beside it. */
     uint32_t flags;
-    /* Carried. Creation clears the low four bits. */
-    uint8_t block_after_flags[0x4];
+    /* ? Creation clears the low four bits. */
+    uint32_t flag_tail;
 } KingdomsUnit;
 
 /* One unit definition. */
@@ -651,7 +665,8 @@ OA_ASSERT_SIZE(KingdomsWeaponSlot, 0x1c);
 OA_ASSERT_OFFSET(KingdomsWeaponSlot, weapon, 0x0);
 OA_ASSERT_OFFSET(KingdomsWeaponSlot, block_after_weapon, 0x4);
 OA_ASSERT_OFFSET(KingdomsWeaponSlot, switch_reload, 0x14);
-OA_ASSERT_OFFSET(KingdomsWeaponSlot, block_after_switch_reload, 0x16);
+OA_ASSERT_OFFSET(KingdomsWeaponSlot, aim_a, 0x16);
+OA_ASSERT_OFFSET(KingdomsWeaponSlot, aim_b, 0x18);
 OA_ASSERT_OFFSET(KingdomsWeaponSlot, flags, 0x1a);
 
 OA_ASSERT_SIZE(KingdomsSight, 0x20);
@@ -679,7 +694,7 @@ OA_ASSERT_OFFSET(KingdomsUnit, footprint_z, 0x7a);
 OA_ASSERT_OFFSET(KingdomsUnit, bank, 0x7c);
 OA_ASSERT_OFFSET(KingdomsUnit, heading, 0x7e);
 OA_ASSERT_OFFSET(KingdomsUnit, pitch, 0x80);
-OA_ASSERT_OFFSET(KingdomsUnit, block_after_pitch, 0x82);
+OA_ASSERT_OFFSET(KingdomsUnit, drawn_word, 0x82);
 OA_ASSERT_OFFSET(KingdomsUnit, sight, 0x84);
 OA_ASSERT_OFFSET(KingdomsUnit, block_after_sight, 0xa4);
 OA_ASSERT_OFFSET(KingdomsUnit, carrier, 0xa8);
@@ -690,7 +705,8 @@ OA_ASSERT_OFFSET(KingdomsUnit, seat, 0xb8);
 OA_ASSERT_OFFSET(KingdomsUnit, script, 0xbc);
 OA_ASSERT_OFFSET(KingdomsUnit, script_machine, 0xc0);
 OA_ASSERT_OFFSET(KingdomsUnit, callback_list, 0xc4);
-OA_ASSERT_OFFSET(KingdomsUnit, block_after_callback, 0xc8);
+OA_ASSERT_OFFSET(KingdomsUnit, squad_index, 0xc8);
+OA_ASSERT_OFFSET(KingdomsUnit, callback_cleared, 0xcc);
 OA_ASSERT_OFFSET(KingdomsUnit, dirty_bits, 0xd0);
 OA_ASSERT_OFFSET(KingdomsUnit, trigger_bits, 0xd4);
 OA_ASSERT_OFFSET(KingdomsUnit, mana_current, 0xd8);
@@ -706,23 +722,27 @@ OA_ASSERT_OFFSET(KingdomsUnit, credit_seat, 0xfc);
 OA_ASSERT_OFFSET(KingdomsUnit, seat_byte, 0xfd);
 OA_ASSERT_OFFSET(KingdomsUnit, kill_count, 0xfe);
 OA_ASSERT_OFFSET(KingdomsUnit, sfx_occupy, 0x100);
-OA_ASSERT_OFFSET(KingdomsUnit, block_after_sfx_occupy, 0x104);
+OA_ASSERT_OFFSET(KingdomsUnit, occupy_follow, 0x104);
 OA_ASSERT_OFFSET(KingdomsUnit, build_remaining, 0x108);
 OA_ASSERT_OFFSET(KingdomsUnit, health, 0x10c);
-OA_ASSERT_OFFSET(KingdomsUnit, block_after_health, 0x10e);
+OA_ASSERT_OFFSET(KingdomsUnit, health_extra, 0x10e);
+OA_ASSERT_OFFSET(KingdomsUnit, credit_state, 0x10f);
+OA_ASSERT_OFFSET(KingdomsUnit, place_mark_a, 0x110);
+OA_ASSERT_OFFSET(KingdomsUnit, place_mark_b, 0x111);
 OA_ASSERT_OFFSET(KingdomsUnit, attach_piece, 0x112);
-OA_ASSERT_OFFSET(KingdomsUnit, block_after_attach, 0x113);
+OA_ASSERT_OFFSET(KingdomsUnit, attach_extra, 0x113);
 OA_ASSERT_OFFSET(KingdomsUnit, activity, 0x114);
-OA_ASSERT_OFFSET(KingdomsUnit, block_after_activity, 0x115);
+OA_ASSERT_OFFSET(KingdomsUnit, activity_gate, 0x115);
+OA_ASSERT_OFFSET(KingdomsUnit, step_code, 0x116);
 OA_ASSERT_OFFSET(KingdomsUnit, track_count, 0x117);
 OA_ASSERT_OFFSET(KingdomsUnit, track_unit, 0x118);
 OA_ASSERT_OFFSET(KingdomsUnit, saved_cell_x, 0x126);
 OA_ASSERT_OFFSET(KingdomsUnit, saved_cell_z, 0x128);
-OA_ASSERT_OFFSET(KingdomsUnit, block_after_saved_cell, 0x12a);
+OA_ASSERT_OFFSET(KingdomsUnit, stage, 0x12a);
 OA_ASSERT_OFFSET(KingdomsUnit, speed_limit, 0x12b);
 OA_ASSERT_OFFSET(KingdomsUnit, script_bits, 0x12f);
 OA_ASSERT_OFFSET(KingdomsUnit, flags, 0x130);
-OA_ASSERT_OFFSET(KingdomsUnit, block_after_flags, 0x134);
+OA_ASSERT_OFFSET(KingdomsUnit, flag_tail, 0x134);
 
 OA_ASSERT_SIZE(KingdomsUnitDef, 0x2a4);
 OA_ASSERT_OFFSET(KingdomsUnitDef, name, 0x0);

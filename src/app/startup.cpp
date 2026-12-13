@@ -99,8 +99,9 @@ const char* following_value(void* arguments) {
 }
 
 // The extension's text for `which`, or `fallback` when it has none.
-const char* extension_text(const Extension& extension, ExtensionText which, const char* fallback) {
-    const char* text = call_hook_or_raise<&Extension::text>(extension, which);
+const char*
+extension_text(const ShellExtension& extension, ExtensionText which, const char* fallback) {
+    const char* text = call_hook_or_raise<&ShellExtension::text>(extension, which);
     return text != nullptr ? text : fallback;
 }
 
@@ -2146,7 +2147,7 @@ void write_startup_line(std::string_view text) {
     std::exit(0);
 }
 
-[[nodiscard]] Options parse_options(int argc, char** argv, const Extension& extension) {
+[[nodiscard]] Options parse_options(int argc, char** argv, const ShellExtension& extension) {
     Options result;
     // The game's switches, each argument one word: the system has already
     // split the command line, honouring its quotes.
@@ -2374,7 +2375,7 @@ void write_startup_line(std::string_view text) {
                 battle_room = true;
             const OptionValues values{&cursor, next_value, following_value};
             uint32_t effects = 0;
-            if (!call_hook_or_raise<&Extension::take_option>(
+            if (!call_hook_or_raise<&ShellExtension::take_option>(
                     extension, argv[index], values, effects
                 ))
                 throw std::runtime_error("unknown option: " + std::string(argument));
@@ -2427,7 +2428,7 @@ void write_startup_line(std::string_view text) {
         result.enhanced_mode = true;
     }
     GuardedSwitches switches;
-    switches.handler = call_hook_or_raise<&Extension::switch_handler>(extension);
+    switches.handler = call_hook_or_raise<&ShellExtension::switch_handler>(extension);
     switches.guard = {&switches, take_guarded_switch, reset_guarded_switches};
     const auto parsed = oa::app::command_line::parse(
         switch_words, result.launch, switches.handler != nullptr ? &switches.guard : nullptr
@@ -2609,7 +2610,7 @@ void write_startup_line(std::string_view text) {
 
         find_launch_files_in({launch_game_folder, &result});
         const ForgetGameFolder forget;
-        call_hook_or_raise<&Extension::check_options>(extension);
+        call_hook_or_raise<&ShellExtension::check_options>(extension);
     }
     // A launch file refused inside the hook is raised here, so main exits 2.
     raise_launch_refusal();

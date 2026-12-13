@@ -14,11 +14,12 @@ save-file section framing (`Script_%i` unit sections) is handled elsewhere;
   restores the same fields.
 - The first word is the hash of the whole COB file that the unit-script loader
   records for the loaded script; the API calls it `script_identity_token`.
-- Context allocation claims the lowest of the eight contexts whose
-  execution-state word is zero. It stores `0x01000000`, the selected COB entry
-  word, stack pointer `-1` and signal mask `1`, then increments the
-  active-context count with 32-bit wrap. Sleep, wait, child and stack slots are
-  left unchanged. Context word 8, a return callback, is set to zero;
+- Context allocation claims the lowest context the state holds whose
+  execution-state word is zero. A new state holds the eight contexts of the
+  packed payload. The claim stores `0x01000000`, the selected COB entry word,
+  stack pointer `-1` and signal mask `1`, then increments the active-context
+  count with 32-bit wrap. Sleep, wait, child and stack slots are left
+  unchanged. Context word 8, a return callback, is set to zero;
   `ContextRecord` has no callback field.
 - Units of one type share the loaded script's own code words. The interpreter
   views those words and does not keep a second copy. Each unit still has its
@@ -81,11 +82,15 @@ payload format does not establish semantic validity for them.
 
 `decode` is transactional and exposes no partial state on failure.
 
-The live `script-vm` bridge exports all eight context records, statics, the six
-motion fields per axis, and host transforms and flags. Import validates live-VM
-invariants before mutation, clears return callbacks, restores through real host
-callbacks, marks every piece active, and enables global motion scheduling. The
-codec does not install no-op behavior or invent an enclosing save format.
+The live `script-vm` bridge exports every context the machine holds, one
+record per thread, plus statics, the six motion fields per axis, and host
+transforms and flags. A machine built with another thread count exports and
+imports that many. `encode` and `decode` still write the eight-thread packed
+payload; that caller uses `encode_layout` and `decode_layout`. Import
+validates live-VM invariants before mutation, clears return callbacks,
+restores through real host callbacks, marks every piece active, and enables
+global motion scheduling. The codec does not install no-op behavior or invent
+an enclosing save format.
 
 ```sh
 cmake -S src/sim/script-state -B local/build-script-state

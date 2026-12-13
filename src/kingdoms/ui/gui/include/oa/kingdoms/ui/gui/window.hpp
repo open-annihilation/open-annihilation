@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Dialog construction, pointer hits, and a frame-slot string. These routines have no body yet.
+// Dialog. These routines have no body yet.
 #pragma once
 
 #include <span>

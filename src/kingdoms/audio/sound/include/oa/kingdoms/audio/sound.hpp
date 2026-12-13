@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms sound. Playback names audio_report_init_failure and
-// audio_play_positional, which have no body yet, and publishes the device
-// format, the startup wave and the view level.
+// Kingdoms sound. Playback opens the device, plays a sound at a map position,
+// and publishes the device format, the startup wave and the view level.
 #pragma once
 
 #include "oa/kingdoms/audio/sound/order_steps.hpp"

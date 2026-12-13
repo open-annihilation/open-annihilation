@@ -63,8 +63,8 @@ bool palette_readable(const formats::gaf::RenderedFrame& frame) noexcept {
 /// Pixel `pos` of an edge of `dest` reads texel pos * (src - 1) / (dest - 1).
 /// A one-pixel edge reads texel 0. The last pixel reads the last texel.
 ///
-/// @param pos pixel along the frame, below `dest`
-/// @param dest frame edge, at least 1
+/// @param pos pixel along the box, below `dest`
+/// @param dest box edge, at least 1
 /// @param src picture edge, at least 1
 /// @return the source texel
 uint32_t source_texel(uint32_t pos, uint32_t dest, uint32_t src) noexcept {
@@ -119,11 +119,12 @@ bool draw_sprite_frame(
     const Palette& palette,
     float gamma,
     bool replacements,
-    const materials::Lookup* lookup
+    const materials::Lookup* lookup,
+    uint32_t scale
 ) {
     const formats::gaf::RenderedFrame* palette_frame = source.palette_frame;
-    if (!canvas_accepted(canvas) || palette_frame == nullptr || palette_frame->width == 0 ||
-        palette_frame->height == 0)
+    if (scale == 0 || scale > max_sprite_frame_scale || !canvas_accepted(canvas) ||
+        palette_frame == nullptr || palette_frame->width == 0 || palette_frame->height == 0)
         return false;
 
     const materials::ResolvedTexture resolved =
@@ -132,10 +133,13 @@ bool draw_sprite_frame(
     if (!replaced && !palette_readable(*palette_frame))
         return false;
 
-    const int64_t left = static_cast<int64_t>(place.x) - palette_frame->origin_x;
-    const int64_t top = static_cast<int64_t>(place.y) - palette_frame->origin_y;
-    const uint32_t dest_width = palette_frame->width;
-    const uint32_t dest_height = palette_frame->height;
+    const int64_t span = static_cast<int64_t>(scale);
+    const int64_t left =
+        static_cast<int64_t>(place.x) - static_cast<int64_t>(palette_frame->origin_x) * span;
+    const int64_t top =
+        static_cast<int64_t>(place.y) - static_cast<int64_t>(palette_frame->origin_y) * span;
+    const uint32_t dest_width = static_cast<uint32_t>(palette_frame->width) * scale;
+    const uint32_t dest_height = static_cast<uint32_t>(palette_frame->height) * scale;
     for (uint32_t y = 0; y < dest_height; ++y) {
         const int64_t row = top + static_cast<int64_t>(y);
         if (row < 0 || row >= static_cast<int64_t>(canvas.height))
@@ -157,7 +161,9 @@ bool draw_sprite_frame(
                 composite(dst, texel[0], texel[1], texel[2], texel[3]);
                 continue;
             }
-            const size_t offset = static_cast<size_t>(y) * dest_width + x;
+            const uint32_t palette_x = x / scale;
+            const uint32_t palette_y = y / scale;
+            const size_t offset = static_cast<size_t>(palette_y) * palette_frame->width + palette_x;
             if (palette_frame->coverage[offset] == 0)
                 continue;
             const PaletteEntry& entry = palette.entries[palette_frame->pixels[offset]];

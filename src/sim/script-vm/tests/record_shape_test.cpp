@@ -167,6 +167,19 @@ void motion_on_odd_record() {
     vm::step_spin(axis, odd_fields);
     require(axis.turn_speed == 1 && axis.spin_acceleration == 0, "negative spin snaps from above");
 
+    axis.turn_speed = 0;
+    axis.spin_acceleration = 4;
+    axis.spin_target_speed = 8;
+    vm::step_spin(axis, odd_fields);
+    require(
+        axis.turn_speed == 4 && axis.spin_acceleration == 4, "an exact spin takes its first step"
+    );
+    vm::step_spin(axis, odd_fields);
+    require(
+        axis.turn_speed == 8 && axis.spin_acceleration == 0,
+        "a spin that lands on its target speed snaps on that step"
+    );
+
     axis.angle = 0;
     axis.turn_target = 100;
     axis.turn_speed = 40;
@@ -323,6 +336,7 @@ struct QuietHost : vm::Host {
     std::vector<std::tuple<uint32_t, uint32_t, uint32_t>> ignored;
     std::vector<int32_t> got;
     std::vector<std::pair<int32_t, int32_t>> set;
+    std::vector<uint32_t> unshadowed;
 
     int32_t piece_position(uint32_t, uint32_t) const override { return 0; }
 
@@ -365,7 +379,7 @@ struct QuietHost : vm::Host {
         ignored.emplace_back(piece, first, second);
     }
 
-    void dont_shadow(uint32_t) override {}
+    void dont_shadow(uint32_t piece) override { unshadowed.push_back(piece); }
 
     uint32_t is_carrying_unit(uint32_t) override { return 0; }
 
@@ -447,8 +461,7 @@ void threads_and_time_scale() {
     require(machine.tick(0).ok() && machine.active_count() == 0, "a tick runs every thread");
     const auto saved = machine.export_state(1);
     require(
-        !saved.ok() && saved.error->code == vm::ErrorCode::invalid_state,
-        "the eight-thread save is refused for another thread count"
+        saved.ok() && saved.state->contexts.size() == 16, "a 16-thread machine exports its threads"
     );
 
     vm::Vm eight(owning_program({vm::opcode::return_}, {0}, 0));
@@ -617,12 +630,20 @@ void opcode_bindings() {
     clear.hooks.context = &hooks;
     clear.hooks.set_piece_flag = set_flag;
     hooks.flags.clear();
-    clear.opcodes[0] = {0x1000E000U, vm::OpcodeEffect::clear_shadow};
-    vm::Vm clearer(owning_program({0x1000E000U, 6, vm::opcode::return_}, {0}, 0), clear);
+    clear.opcodes[0] = {0x1000a000U, vm::OpcodeEffect::clear_shadow};
+    vm::Vm clearer(owning_program({0x1000a000U, 6, vm::opcode::return_}, {0}, 0), clear);
     require(clearer.start(0).ok() && clearer.tick(0).ok(), "clear-shadow script faulted");
     require(
         hooks.flags.size() == 1 && hooks.flags[0] == std::pair<uint32_t, int32_t>{6, 0},
         "clear-shadow did not pass zero"
+    );
+
+    QuietHost unbound;
+    vm::Vm shade(owning_program({0x1000a000U, 3, vm::opcode::return_}, {0}, 0), unbound);
+    require(shade.start(0).ok() && shade.tick(0).ok(), "an unbound shadow word faulted");
+    require(
+        unbound.unshadowed.size() == 1 && unbound.unshadowed[0] == 3,
+        "an unbound 0x1000a000 did not reach dont_shadow"
     );
 
     QuietHost host;
@@ -718,6 +739,16 @@ void unit_value_hook() {
                 vm::opcode::pop_static,
                 2,
                 vm::opcode::push_constant,
+                30,
+                vm::opcode::get_unit_value,
+                vm::opcode::pop_static,
+                3,
+                vm::opcode::push_constant,
+                31,
+                vm::opcode::get_unit_value,
+                vm::opcode::pop_static,
+                4,
+                vm::opcode::push_constant,
                 20,
                 vm::opcode::push_constant,
                 1,
@@ -728,6 +759,11 @@ void unit_value_hook() {
                 2,
                 vm::opcode::set_unit_value,
                 vm::opcode::push_constant,
+                30,
+                vm::opcode::push_constant,
+                4,
+                vm::opcode::set_unit_value,
+                vm::opcode::push_constant,
                 31,
                 vm::opcode::push_constant,
                 3,
@@ -735,7 +771,7 @@ void unit_value_hook() {
                 vm::opcode::return_,
             },
             {0},
-            3
+            5
         ),
         host,
         profile
@@ -746,12 +782,14 @@ void unit_value_hook() {
         machine.static_value(1) == 9, "a selector inside the caller's range did not reach the hook"
     );
     require(machine.static_value(2) == 0, "a selector past the caller's last did not push zero");
+    require(machine.static_value(3) == 9, "the last selector did not reach the hook");
+    require(machine.static_value(4) == 0, "the selector after the last did not push zero");
     require(
         host.got.size() == 1 && host.got[0] == 20,
         "the host saw a selector outside the common range"
     );
     require(
-        hooks.got.size() == 1 && hooks.got[0] == 25,
+        hooks.got.size() == 2 && hooks.got[0] == 25 && hooks.got[1] == 30,
         "the hook saw a common or out-of-range selector"
     );
     require(
@@ -759,7 +797,8 @@ void unit_value_hook() {
         "a common set did not reach the host"
     );
     require(
-        hooks.set.size() == 1 && hooks.set[0] == std::pair<int32_t, int32_t>{21, 2},
+        hooks.set.size() == 2 && hooks.set[0] == std::pair<int32_t, int32_t>{21, 2} &&
+            hooks.set[1] == std::pair<int32_t, int32_t>{30, 4},
         "a set inside the caller's range did not reach the hook"
     );
 
@@ -777,6 +816,456 @@ void unit_value_hook() {
     );
 }
 
+void signal_reaches_later_threads() {
+    auto program = owning_program(
+        {
+            vm::opcode::push_constant,
+            1,
+            vm::opcode::sleep,
+            vm::opcode::push_constant,
+            8,
+            vm::opcode::signal,
+            vm::opcode::return_,
+            vm::opcode::push_constant,
+            100000,
+            vm::opcode::sleep,
+            vm::opcode::return_,
+            vm::opcode::push_constant,
+            8,
+            vm::opcode::set_signal_mask,
+            vm::opcode::push_constant,
+            100000,
+            vm::opcode::sleep,
+            vm::opcode::return_,
+        },
+        {0, 7, 11},
+        0
+    );
+    vm::MachineProfile wide;
+    wide.thread_count = 16;
+    vm::Vm machine(program, wide);
+    require(machine.start(0).ok(), "the signaling thread started");
+    for (int index = 0; index < 11; ++index)
+        require(machine.start(1).ok(), "a filler thread started");
+    const auto masked = machine.start(2);
+    require(masked.ok() && masked.context == 12, "the masked thread is in slot 12");
+    require(machine.tick(0).ok(), "the mask was not set");
+    require(
+        machine.context(12).state == vm::ContextState::sleeping &&
+            machine.context(12).signal_mask == 8,
+        "slot 12 is not asleep under mask 8"
+    );
+    require(machine.tick(1).ok(), "the signal tick faulted");
+    require(
+        machine.context(12).state == vm::ContextState::stopped, "a signal of 8 did not end slot 12"
+    );
+    require(
+        machine.context(1).state == vm::ContextState::sleeping,
+        "a mask of 1 did not sleep through signal 8"
+    );
+}
+
+void return_wakes_a_later_caller() {
+    auto program = owning_program(
+        {
+            vm::opcode::push_constant,
+            100000,
+            vm::opcode::sleep,
+            vm::opcode::return_,
+            vm::opcode::call_script,
+            2,
+            0,
+            vm::opcode::push_constant,
+            1,
+            vm::opcode::pop_static,
+            0,
+            vm::opcode::return_,
+            vm::opcode::return_,
+        },
+        {0, 4, 12},
+        1
+    );
+    vm::MachineProfile wide;
+    wide.thread_count = 16;
+    vm::Vm machine(program, wide);
+    for (int index = 0; index < 10; ++index)
+        require(machine.start(0).ok(), "a filler thread started");
+    const auto caller = machine.start(1);
+    require(caller.ok() && caller.context == 10, "the caller is in slot 10");
+    require(machine.tick(0).ok(), "the child did not run");
+    require(machine.context(11).state == vm::ContextState::stopped, "the child did not return");
+    require(machine.context(10).child == 11, "the caller is not waiting on slot 11");
+    require(machine.context(10).state == vm::ContextState::active, "slot 10 did not wake");
+    require(machine.tick(0).ok(), "the woken caller did not resume");
+    require(
+        machine.static_value(0) == 1, "a caller in slot 10 did not run after its child returned"
+    );
+}
+
+void shift_count_keeps_five_bits() {
+    vm::MachineProfile profile;
+    profile.opcodes = {
+        vm::OpcodeBinding{0x10039000U, vm::OpcodeEffect::shift_left},
+        vm::OpcodeBinding{0x1003a000U, vm::OpcodeEffect::shift_right},
+    };
+    const uint32_t negative_eight = static_cast<uint32_t>(-8);
+    vm::Vm machine(
+        owning_program(
+            {
+                vm::opcode::push_constant,
+                1,
+                vm::opcode::push_constant,
+                17,
+                0x10039000U,
+                vm::opcode::pop_static,
+                0,
+                vm::opcode::push_constant,
+                negative_eight,
+                vm::opcode::push_constant,
+                17,
+                0x1003a000U,
+                vm::opcode::pop_static,
+                1,
+                vm::opcode::push_constant,
+                1,
+                vm::opcode::push_constant,
+                35,
+                0x10039000U,
+                vm::opcode::pop_static,
+                2,
+                vm::opcode::push_constant,
+                1,
+                vm::opcode::push_constant,
+                3,
+                0x10039000U,
+                vm::opcode::pop_static,
+                3,
+                vm::opcode::push_constant,
+                negative_eight,
+                vm::opcode::push_constant,
+                35,
+                0x1003a000U,
+                vm::opcode::pop_static,
+                4,
+                vm::opcode::push_constant,
+                negative_eight,
+                vm::opcode::push_constant,
+                3,
+                0x1003a000U,
+                vm::opcode::pop_static,
+                5,
+                vm::opcode::return_,
+            },
+            {0},
+            6
+        ),
+        profile
+    );
+    require(machine.start(0).ok() && machine.tick(0).ok(), "shift script faulted");
+    require(machine.static_value(0) == (1 << 17), "a left shift by 17 was masked to four bits");
+    require(
+        machine.static_value(1) == -1, "an arithmetic right shift by 17 was masked to four bits"
+    );
+    require(machine.static_value(2) == (1 << 3), "a left shift by 35 is not a shift by 3");
+    require(
+        machine.static_value(2) == machine.static_value(3),
+        "a left shift by 35 differed from one by 3"
+    );
+    require(machine.static_value(4) == -1, "an arithmetic right shift by 35 is not a shift by 3");
+    require(
+        machine.static_value(4) == machine.static_value(5),
+        "a right shift by 35 differed from one by 3"
+    );
+}
+
+void bound_word_deepens_the_stack() {
+    HookState hooks;
+    vm::MachineProfile profile;
+    profile.hooks.context = &hooks;
+    profile.hooks.mission_command = mission_command;
+    profile.opcodes[0] = {0x10073000U, vm::OpcodeEffect::mission_command};
+    std::vector<uint32_t> code;
+    for (int index = 0; index < 40; ++index) {
+        code.push_back(0x10073000U);
+        code.push_back(0);
+        code.push_back(0);
+    }
+    code.push_back(vm::opcode::return_);
+    vm::Vm machine(owning_program(std::move(code), {0}, 0), profile);
+    require(
+        machine.stack_slots() == 44, "a bound word past 32 slots was measured as the record's 32"
+    );
+    require(machine.start(0).ok() && machine.tick(0).ok(), "the deep bound script faulted");
+    require(
+        machine.context(0).stack_pointer == 39, "the deep bound script did not push once per call"
+    );
+}
+
+void two_odd_pieces_keep_each_field() {
+    constexpr auto layout = odd_layout();
+    require(layout.piece.stride == 160, "the odd piece stride is 160");
+    std::array<state::ContextRecord, layout.thread_count> contexts{};
+    std::array<int32_t, 1> statics{42};
+    std::array<state::PieceRecord, 2> pieces{};
+    auto fill = [](state::PieceRecord& piece, int base) {
+        piece.axes[0].move_target = base + 1;
+        piece.axes[0].move_speed_per_tick = base + 2;
+        piece.axes[0].turn_target = static_cast<uint32_t>(base + 3);
+        piece.axes[0].turn_speed_per_tick = base + 4;
+        piece.axes[0].spin_target_speed_per_tick = base + 5;
+        piece.axes[0].spin_acceleration_per_update = base + 6;
+        piece.axes[0].position = base + 7;
+        piece.axes[0].angle = static_cast<uint32_t>(base + 8);
+        piece.visible = static_cast<uint32_t>(base + 9);
+        piece.cached = static_cast<uint32_t>(base + 10);
+        piece.shaded = static_cast<uint32_t>(base + 11);
+    };
+    fill(pieces[0], 100);
+    fill(pieces[1], 200);
+
+    const auto size = state::encoded_size(statics.size(), pieces.size(), layout);
+    require(size.has_value(), "two odd pieces have a size");
+    std::vector<uint8_t> bytes(*size);
+    require(
+        state::encode_layout(bytes, 0x99U, contexts, 0, statics, pieces, layout) ==
+            state::LayoutStatus::ok,
+        "two-piece encode failed"
+    );
+    const auto core = state::core_size(layout.thread_count);
+    const auto static_bytes = statics.size() * 4;
+    const auto first = core + static_bytes;
+    const auto second = core + static_bytes + layout.piece.stride;
+    require(second == first + 160, "the second piece is one stride past the first");
+    require(
+        read_u32(bytes, first + layout.piece.move_target) == 101, "move target is at its offset"
+    );
+    require(read_u32(bytes, first + layout.piece.move_speed) == 102, "move speed is at its offset");
+    require(
+        read_u32(bytes, first + layout.piece.turn_target) == 103, "turn target is at its offset"
+    );
+    require(read_u32(bytes, first + layout.piece.turn_speed) == 104, "turn speed is at its offset");
+    require(
+        read_u32(bytes, first + layout.piece.spin_target_speed) == 105,
+        "spin target is at its offset"
+    );
+    require(
+        read_u32(bytes, first + layout.piece.spin_acceleration) == 106,
+        "spin acceleration is at its offset"
+    );
+    require(read_u32(bytes, first + layout.piece.position) == 107, "position is at its offset");
+    require(read_u32(bytes, first + layout.piece.angle) == 108, "angle is at its offset");
+    require(read_u32(bytes, first + layout.piece.visible) == 109, "visible is at its offset");
+    require(read_u32(bytes, first + layout.piece.cached) == 110, "cached is at its offset");
+    require(read_u32(bytes, first + layout.piece.shaded) == 111, "shaded is at its offset");
+    require(read_u32(bytes, second + layout.piece.move_target) == 201, "the second move target");
+    require(read_u32(bytes, second + layout.piece.move_speed) == 202, "the second move speed");
+    require(read_u32(bytes, second + layout.piece.turn_target) == 203, "the second turn target");
+    require(read_u32(bytes, second + layout.piece.turn_speed) == 204, "the second turn speed");
+    require(
+        read_u32(bytes, second + layout.piece.spin_target_speed) == 205, "the second spin target"
+    );
+    require(
+        read_u32(bytes, second + layout.piece.spin_acceleration) == 206,
+        "the second spin acceleration"
+    );
+    require(read_u32(bytes, second + layout.piece.position) == 207, "the second position");
+    require(read_u32(bytes, second + layout.piece.angle) == 208, "the second angle");
+    require(read_u32(bytes, second + layout.piece.visible) == 209, "the second visible flag");
+    require(read_u32(bytes, second + layout.piece.cached) == 210, "the second cached flag");
+    require(read_u32(bytes, second + layout.piece.shaded) == 211, "the second shaded flag");
+
+    std::array<state::ContextRecord, layout.thread_count> back_contexts{};
+    std::array<int32_t, 1> back_statics{};
+    std::array<state::PieceRecord, 2> back_pieces{};
+    uint32_t identity = 0;
+    uint32_t active = 0;
+    require(
+        state::decode_layout(
+            bytes, 0x99U, identity, back_contexts, active, back_statics, back_pieces, layout
+        ) == state::LayoutStatus::ok,
+        "two-piece decode failed"
+    );
+    require(back_pieces[0] == pieces[0] && back_pieces[1] == pieces[1], "both pieces came back");
+}
+
+void wide_machine_saves_its_threads() {
+    constexpr uint32_t token = 0x51U;
+    auto program = owning_program(
+        {
+            vm::opcode::push_constant,
+            100000,
+            vm::opcode::sleep,
+            vm::opcode::return_,
+            vm::opcode::push_constant,
+            2000,
+            vm::opcode::push_constant,
+            10,
+            vm::opcode::move,
+            0,
+            0,
+            vm::opcode::push_constant,
+            42,
+            vm::opcode::pop_static,
+            0,
+            vm::opcode::push_constant,
+            100000,
+            vm::opcode::sleep,
+            vm::opcode::return_,
+            vm::opcode::call_script,
+            3,
+            0,
+            vm::opcode::push_constant,
+            7,
+            vm::opcode::pop_static,
+            1,
+            vm::opcode::return_,
+            vm::opcode::push_constant,
+            100000,
+            vm::opcode::sleep,
+            vm::opcode::return_,
+            vm::opcode::push_constant,
+            8,
+            vm::opcode::set_signal_mask,
+            vm::opcode::push_constant,
+            100000,
+            vm::opcode::sleep,
+            vm::opcode::return_,
+        },
+        {0, 4, 19, 27, 31},
+        2
+    );
+    program.piece_count = 1;
+    QuietHost host;
+    vm::MachineProfile wide;
+    wide.thread_count = 16;
+    vm::Vm machine(program, host, wide);
+    for (int index = 0; index < 8; ++index)
+        require(machine.start(0).ok(), "a filler thread started");
+    require(machine.start(1).context == 8, "the moving piece's thread is in slot 8");
+    require(machine.start(0).context == 9, "the measured thread is in slot 9");
+    require(machine.start(2).context == 10, "the waiting caller is in slot 10");
+    require(machine.start(4).context == 11, "the masked thread is in slot 11");
+    require(machine.tick(0).ok(), "the wide machine did not reach a save point");
+    require(
+        machine.context(9).state == vm::ContextState::sleeping && machine.context(9).pc == 3 &&
+            machine.context(9).stack_pointer == -1,
+        "slot 9 is not the sleeper this test records"
+    );
+    require(
+        machine.context(10).state == vm::ContextState::waiting_for_child &&
+            machine.context(10).child == 12 &&
+            machine.context(12).state == vm::ContextState::sleeping,
+        "slot 10 is not waiting on a child above slot 8"
+    );
+    require(machine.context(11).signal_mask == 8, "slot 11 does not wear a mask other than 1");
+    require(machine.static_value(0) == 42, "the static was not set");
+
+    const auto saved = machine.export_state(token);
+    require(saved.ok() && saved.state->contexts.size() == 16, "export_state on 16 threads failed");
+    require(
+        saved.state->pieces.size() == 1 && saved.state->pieces[0].axes[0].move_target == 10 &&
+            saved.state->pieces[0].axes[0].move_speed_per_tick == 2,
+        "the saved piece is not moving"
+    );
+
+    state::MachineLayout layout;
+    layout.thread_count = 16;
+    const auto size =
+        state::encoded_size(saved.state->statics.size(), saved.state->pieces.size(), layout);
+    require(size.has_value(), "the 16-thread payload has a size");
+    std::vector<uint8_t> bytes(*size);
+    require(
+        state::encode_layout(
+            bytes,
+            saved.state->script_identity_token,
+            saved.state->contexts,
+            saved.state->active_context_count,
+            saved.state->statics,
+            saved.state->pieces,
+            layout
+        ) == state::LayoutStatus::ok,
+        "the 16-thread layout encode failed"
+    );
+    constexpr std::size_t before_statics = 0xa48;
+    constexpr std::size_t slot_nine = 4 + 9 * 0xa4;
+    require(read_u32(bytes, before_statics) == 42, "statics do not begin at byte 0xa48");
+    require(
+        read_u32(bytes, slot_nine) == 0x02400000U, "slot 9's state word is not where it belongs"
+    );
+    require(
+        read_u32(bytes, slot_nine + 4) == 3, "slot 9's program counter is not where it belongs"
+    );
+    require(
+        read_u32(bytes, slot_nine + 8) == static_cast<uint32_t>(-1),
+        "slot 9's stack pointer is not where it belongs"
+    );
+
+    std::vector<state::ContextRecord> contexts(16);
+    std::vector<int32_t> statics(saved.state->statics.size());
+    std::vector<state::PieceRecord> pieces(saved.state->pieces.size());
+    uint32_t identity = 0;
+    uint32_t active = 0;
+    require(
+        state::decode_layout(bytes, token, identity, contexts, active, statics, pieces, layout) ==
+            state::LayoutStatus::ok,
+        "the 16-thread layout decode failed"
+    );
+    require(pieces[0].axes[0].move_speed_per_tick == 2, "the decoded piece is no longer moving");
+    state::State loaded;
+    loaded.script_identity_token = identity;
+    loaded.contexts = std::move(contexts);
+    loaded.active_context_count = active;
+    loaded.statics = std::move(statics);
+    loaded.pieces = std::move(pieces);
+
+    QuietHost eight_host;
+    vm::Vm eight(program, eight_host);
+    const auto eight_saved = eight.export_state(token);
+    require(
+        eight_saved.ok() && eight_saved.state->contexts.size() == vm::context_count,
+        "the eight-thread export changed"
+    );
+    const auto refused = machine.import_state(*eight_saved.state);
+    require(
+        refused.has_value() && refused->code == vm::ErrorCode::invalid_state,
+        "a 16-thread machine accepted an eight-thread payload"
+    );
+    require(
+        machine.context(9).state == vm::ContextState::sleeping && machine.context(9).pc == 3,
+        "a refused import changed the 16-thread machine"
+    );
+    const auto reverse = eight.import_state(loaded);
+    require(
+        reverse.has_value() && reverse->code == vm::ErrorCode::invalid_state,
+        "an eight-thread machine accepted a 16-thread payload"
+    );
+    require(
+        eight.context(0).state == vm::ContextState::stopped,
+        "a refused import changed the eight-thread machine"
+    );
+
+    QuietHost restored_host;
+    vm::Vm restored(program, restored_host, wide);
+    require(!restored.import_state(loaded).has_value(), "the decoded state did not import");
+    require(machine.tick(1).ok() && restored.tick(1).ok(), "the two machines did not tick");
+    for (std::size_t index = 0; index < 16; ++index) {
+        const auto left = machine.context(index);
+        const auto right = restored.context(index);
+        require(
+            left.state == right.state && left.pc == right.pc &&
+                left.stack_pointer == right.stack_pointer &&
+                left.sleep_remaining == right.sleep_remaining &&
+                left.signal_mask == right.signal_mask && left.child == right.child,
+            "the restored machine ticked to a different thread state"
+        );
+    }
+    require(
+        machine.static_value(0) == 42 && restored.static_value(0) == 42 &&
+            machine.static_value(1) == restored.static_value(1),
+        "the restored machine ticked to different statics"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -784,8 +1273,14 @@ int main() {
         motion_on_odd_record();
         packed_layout_matches_encode();
         odd_layout_round_trip();
+        two_odd_pieces_keep_each_field();
         threads_and_time_scale();
+        signal_reaches_later_threads();
+        return_wakes_a_later_caller();
+        wide_machine_saves_its_threads();
         opcode_bindings();
+        shift_count_keeps_five_bits();
+        bound_word_deepens_the_stack();
         unit_value_hook();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

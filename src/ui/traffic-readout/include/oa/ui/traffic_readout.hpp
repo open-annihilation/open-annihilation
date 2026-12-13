@@ -101,8 +101,7 @@ void sample_rates(
 /// @param bar_color colour passed to the fill callback
 /// @quirk With no record both rates read 0.0 and the bars stay empty outlines.
 /// @quirk The share of a bar is the low 32 bits of the rate times 100, divided
-///        by 5600. A share above 99 fills the bar. A share of zero, or one
-///        whose low 32 bits are negative as a signed value, leaves the
+///        by 5600. A share above 99 fills the bar. A share of zero leaves the
 ///        outline empty.
 /// @quirk A scale below 1 draws at one painter pixel per game pixel.
 void draw_rates(

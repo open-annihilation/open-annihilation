@@ -7,3 +7,9 @@
 
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/map/rows.hpp"
+#include "oa/kingdoms/sim/map/minimap.hpp"
+#include "oa/kingdoms/sim/map/paths.hpp"
+#include "oa/kingdoms/sim/map/areas.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/map/search.hpp"

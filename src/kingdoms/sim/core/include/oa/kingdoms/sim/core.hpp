@@ -5,9 +5,15 @@
 // advancing the match clock. Each group lives in its own header.
 #pragma once
 
+#include "oa/kingdoms/sim/core/battle.hpp"
+#include "oa/kingdoms/sim/core/cache.hpp"
+#include "oa/kingdoms/sim/core/commands.hpp"
+#include "oa/kingdoms/sim/core/remote.hpp"
 #include "oa/kingdoms/sim/core/tick.hpp"
 #include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/sim/core/walk.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/sim/core/session.hpp"
 
 #include <string_view>
 

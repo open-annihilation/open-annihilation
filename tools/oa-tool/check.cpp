@@ -1260,6 +1260,9 @@ int run_check(std::span<const std::string> arguments, Output& output) {
     install::PackageOptions package_options{};
     package_options.accept_unimplemented_hacks =
         parsed->flags.contains("accept-unimplemented-hacks");
+    // Checking a graphics pack is not an install into the game in play.
+    // Other kinds do not read the flag.
+    package_options.graphics_any_game = true;
     if (game_dir != nullptr)
         package_options.game_folder = path_of(*game_dir);
     const install::PackageResult opened = install::open_package(file, package_options);

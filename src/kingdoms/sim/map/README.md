@@ -2,16 +2,28 @@
 
 Target `oa-kingdoms-sim-map`, header `oa/kingdoms/sim/map.hpp`, namespace `oa::kingdoms::sim::map`.
 
-Picture-row setup stays with `rows`. The cell routines read a plot's feature, pack a path cost, visit a path rectangle, snap a structure onto its footprint cells, and report whether a footprint sits on a road.
+Picture-row setup stays with `rows`. The cell routines read a plot's feature, pack a path cost, visit a path rectangle, and report whether a footprint sits on a road. Snapping an immobile structure onto its cell waits on K3.L23.
 
-`MapPlot` is one terrain cell. A feature word below `feature_index_limit` is an index. `feature_continuation` steps back to the anchor and returns that word as stored, including when the anchor word is itself a sentinel. Any other word at or above the limit is `feature_none`.
+`MapPlot` is one terrain cell. A feature word below `feature_index_limit` is an index. `feature_continuation` steps back to the anchor and returns that word as stored, including when the anchor word is itself a sentinel. A step that reaches before the first plot reads whatever lies there, and the caller owns that memory. Any other word at or above the limit is `feature_none`.
 
-`store_path_cost` writes a cost into a packed grid. The class's kept bytes supply the column count; the grid words are passed beside the class. A row below zero indexes the words before the grid. A cost wider than three bits spills, and the top bit of each four-bit slot is left as it was.
+`map_store_packed_3bit` writes a cost into a packed grid. The class's kept bytes supply the column count; the grid words are passed beside the class. A row below zero indexes the words before the grid. A cost wider than three bits spills, and the top bit of each four-bit slot is left as it was.
 
-`visit_path_rectangle` clamps a rectangle to the grid stored in the class's kept bytes and scores every remaining cell twice. The origin's low half is the x cell. The start subtracts the class footprint; the extent does not.
+`map_visit_clamped_rect` clamps a rectangle to the grid stored in the class's kept bytes and scores every remaining cell twice. Both scores are discarded, and the called routine writes no memory. The origin's low half is the x cell. The start subtracts the class footprint; the extent does not. A rectangle with no cell left returns without scoring. An unset score ends the program when a cell remains.
 
-`snap_structure_position` runs only when the definition's movement code is 0. It places each horizontal position on the footprint grid and stores the footprint height in the integer half of the vertical position.
+`map_snap_immobile_to_cell` has no body yet. A call ends the program. K3.L23 makes the shared build-site snap callable from here.
 
-`footprint_on_road` returns 1 for a moving ground unit whose footprint cells are all roads. A footprint with no cells counts as on a road. The plot lookup, the cell score and the footprint height are supplied by the caller.
+`map_footprint_cells_marked` returns 1 for a moving ground unit whose footprint cells are all roads. A footprint with no cells counts as on a road, and the lookup is not called. An unset lookup ends the program when a cell is visited.
 
-`map_cell_not_implemented()` is empty. `kingdoms-sim-map-cells` checks these routines. `kingdoms-sim-map` checks the picture-row list.
+`map_cell_not_implemented()` names `map_snap_immobile_to_cell`. `kingdoms-sim-map-cells` checks these routines. `kingdoms-sim-map` checks the picture-row list.
+
+The minimap classes the sight under the view, blends those classes into the picture, and draws a six-by-six grid with the shroud. A new match record stores the build texts, prepares eleven seats, and clears the unit grid. The view point can be shifted by half the map. `minimap_not_implemented()` is empty. `kingdoms-sim-map-minimap` checks these routines.
+
+Path marks, the octant of a step, the open-list sift and a held call are in `paths`, with bounded word lists and a clock-padded tail. A word or byte list keeps the storage its owner gives, and a count past that storage ends the program. `sim_move_unit_cell` stores a position and, when the cell or the occupy code changes, clears the old footprint and links the unit before setting the position-written bit. `sim_play_weighted_named_sound` picks a named row and plays the chosen clip. A group of -1 plays nothing. `path_not_implemented()` is empty. `kingdoms-sim-map-paths` checks these routines.
+
+Sight disks, free cells and typed fields are in `areas`. A disk paints or clears the seat's line of sight, and a cell that has moved is refreshed. A free cell is the first open plot in a window, or the window's centre. Typed fields decode a number, a unit type or a name. The first listed map is opened and both name lists are released. A map load keeps the groups for one seat, plants an Anywhere window, and then releases the scratch buffers. Loaded pictures and surface slots are released together. `area_not_implemented()` is empty. `kingdoms-sim-map-areas` checks these routines.
+
+Cell grades, a shore walk, an aim point, water spray and footprint links are in `footprint`. A grade is stored one above its value, and a rejected cell stores the empty slot. A flying unit asks the flying-footprint step to restore the cells it last wrote. `footprint_not_implemented()` is empty. `kingdoms-sim-map-footprint` checks these routines.
+
+Plot lookup, ground height, metal nibbles, placement, area damage and the terrain and segment pictures are in `terrain`. A cell on the map but outside the plot list ends the program. Metal above fifteen spills into the neighbouring nibble, and a load keeps four bits. A hover unit takes the higher of the ground and the sea line, and the ground is read again when it wins. A tracked point rewrites height and heading once the move is long enough. Area damage plays a sound, may spawn an effect, and either attributes a value or scatters it. The terrain picture draws one quad for a run of matching samples, or water colours when detail is on. A segment is drawn when one end is visible. `terrain_not_implemented()` is empty. `kingdoms-sim-map-terrain` checks these routines.
+
+Seat search lists, the sight bit under a view, a cell-by-cell path search, the search grid, the sea-level byte and the shroud tint are in `search`. A full list ends the program and names the list. `search_not_implemented()` is empty. `kingdoms-sim-map-search` checks these routines.

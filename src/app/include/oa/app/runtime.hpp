@@ -698,8 +698,8 @@ class Runtime final : public menu::Host,
     ///
     /// @param options parsed command line
     /// @param assets mounted game files; must outlive the runtime
-    /// @param extension the extension hooks (ExtensionList::combined); the
-    ///        runtime keeps a copy, and what its context names must outlive
+    /// @param extension the Total Annihilation hooks (ExtensionList::combined);
+    ///        the runtime keeps a copy, and what its context names must outlive
     ///        the runtime
     /// @param window SDL window to borrow instead of creating one; null for none
     /// @param renderer SDL renderer of `window` to borrow; null for none
@@ -707,13 +707,16 @@ class Runtime final : public menu::Host,
     ///        to borrow with it; null for none. With a window and a renderer
     ///        it gives the runtime its renderer state (RenderRun), and the
     ///        names of the renderer the "+stats" overlay shows
+    /// @param shell the shell hooks (ExtensionList::shell); the runtime keeps
+    ///        a copy. Omitted, no shell hook runs
     Runtime(
         Options options,
         oa::AssetStore& assets,
         const Extension& extension,
         SDL_Window* window = nullptr,
         SDL_Renderer* renderer = nullptr,
-        RendererHost* renderer_host = nullptr
+        RendererHost* renderer_host = nullptr,
+        const ShellExtension& shell = {}
     );
 
     /// Runs the application: the headless check or run the options ask for, or the application
@@ -23600,6 +23603,7 @@ class Runtime final : public menu::Host,
     Options options_;
     oa::AssetStore& assets_;
     Extension extension_;
+    ShellExtension shell_{};
     frontend::State state_{};
     frontend::StateHandler frontend_states_{}; // the extension's states; empty without one
     menu::Environment environment_{};
@@ -25743,13 +25747,13 @@ class Runtime final : public menu::Host,
     std::unique_ptr<MusicHost, void (*)(MusicHost*) noexcept> music_{nullptr, destroy_music_host};
 
     // Has the extensions release what they keep for this runtime as it is
-    // destroyed (Extension::release_runtime). Declared after match_, it
+    // destroyed (ShellExtension::release_runtime). Declared after match_, it
     // releases them before the match they bind goes, also when the
     // constructor throws.
     struct ExtensionRelease {
         Runtime& runtime;
 
-        /// Calls Extension::release_runtime for the runtime, reporting on stderr what it throws.
+        /// Calls ShellExtension::release_runtime for the runtime, reporting on stderr what it throws.
         ~ExtensionRelease();
     };
 

@@ -76,81 +76,52 @@ SampleId allocate_sample(Mixer& mixer) noexcept {
     return no_sample;
 }
 
-bool attach_sample(
-    Mixer& mixer, SampleId id, int32_t volume, const VoicePosition* position, bool looping
-) noexcept {
-    if (looping) {
-        for (std::size_t i = 0; i < voice_slots; ++i)
-            if (mixer.voices[i] != no_buffer && mixer.voice_looping[i] == 1)
-                return false;
+// Buffer operations start_voice asks of the sound device. The names are the
+// ones start_voice calls, so the free helpers above keep their own names.
+struct PlayDevice {
+    Mixer* mixer{};
+    const VoicePosition* position{};
+
+    bool query_playing(BufferHandle buffer, bool& playing) noexcept {
+        playing = false;
+        return mixer->sink.query_playing != nullptr &&
+               mixer->sink.query_playing(mixer->sink.context, buffer, &playing);
     }
-    while (mixer.voice_limit <= mixer.voice_count) {
-        // Every voice looping leaves nothing to evict.
-        if (!mixer_evict_oldest_voice(mixer))
+
+    void read_position(BufferHandle buffer, uint32_t& position_bytes) noexcept {
+        if (mixer->sink.play_position != nullptr)
+            mixer->sink.play_position(mixer->sink.context, buffer, &position_bytes);
+    }
+
+    void rewind(BufferHandle buffer) noexcept { set_play_position(*mixer, buffer, 0); }
+
+    BufferHandle duplicate(BufferHandle source) noexcept {
+        if (mixer->sink.duplicate_buffer == nullptr)
+            return no_buffer;
+        return mixer->sink.duplicate_buffer(mixer->sink.context, source);
+    }
+
+    void stop(BufferHandle buffer) noexcept {
+        if (mixer->sink.stop != nullptr)
+            mixer->sink.stop(mixer->sink.context, buffer);
+    }
+
+    void release(BufferHandle buffer) noexcept {
+        if (mixer->sink.release_buffer != nullptr)
+            mixer->sink.release_buffer(mixer->sink.context, buffer);
+    }
+
+    bool commit(BufferHandle buffer, bool looping, int32_t volume) noexcept {
+        const Spatial spatial = voice_spatial(
+            mixer->spatial_enabled, mixer->min_distance, mixer->max_distance, position
+        );
+        if (mixer->sink.set_spatial != nullptr)
+            mixer->sink.set_spatial(mixer->sink.context, buffer, &spatial);
+        if (!set_play_position(*mixer, buffer, 0) || !set_volume(*mixer, buffer, volume))
             return false;
+        return start_buffer(*mixer, buffer, looping);
     }
-    Sample* sample = mixer_sample(mixer, id);
-    if (sample == nullptr)
-        return false;
-
-    BufferHandle chosen = no_buffer;
-    uint32_t furthest = 0;
-    std::size_t furthest_index = 0;
-    std::size_t empty_index = 0;
-    for (std::size_t k = 0; k < sample_buffers; ++k) {
-        const BufferHandle buffer = sample->buffers[k];
-        if (buffer == no_buffer) {
-            empty_index = k;
-            continue;
-        }
-        bool playing = false;
-        if (!query_playing(mixer, buffer, playing))
-            return false;
-        if (!playing) {
-            chosen = buffer;
-            break;
-        }
-        uint32_t position_bytes = 0;
-        if (mixer.sink.play_position != nullptr)
-            mixer.sink.play_position(mixer.sink.context, buffer, &position_bytes);
-        if (furthest < position_bytes) {
-            furthest = position_bytes;
-            furthest_index = k;
-        }
-    }
-    if (chosen == no_buffer) {
-        if (empty_index < 1) {
-            chosen = sample->buffers[furthest_index];
-            set_play_position(mixer, chosen, 0);
-        } else {
-            if (mixer.sink.duplicate_buffer != nullptr)
-                chosen = mixer.sink.duplicate_buffer(mixer.sink.context, sample->buffers[0]);
-            if (chosen == no_buffer)
-                return false;
-            sample->buffers[empty_index] = chosen;
-        }
-    }
-
-    const Spatial spatial =
-        voice_spatial(mixer.spatial_enabled, mixer.min_distance, mixer.max_distance, position);
-    if (mixer.sink.set_spatial != nullptr)
-        mixer.sink.set_spatial(mixer.sink.context, chosen, &spatial);
-
-    if (!set_play_position(mixer, chosen, 0) || !set_volume(mixer, chosen, volume) ||
-        !start_buffer(mixer, chosen, looping))
-        return false;
-    for (std::size_t i = 0; i < voice_slots; ++i) {
-        if (mixer.voices[i] == no_buffer) {
-            mixer.voices[i] = chosen;
-            ++mixer.voice_serial;
-            mixer.voice_order[i] = mixer.voice_serial;
-            mixer.voice_looping[i] = looping ? 1 : 0;
-            ++mixer.voice_count;
-            return true;
-        }
-    }
-    return true;
-}
+};
 
 } // namespace
 
@@ -200,14 +171,12 @@ void mixer_init(Mixer& mixer) noexcept {
     for (auto& slot : mixer.transients)
         slot = no_sample;
     mixer_init_volume_devices(mixer);
+    mixer.voice_rules = VoiceRules{};
     mixer.voice_limit = default_voice_limit;
     mixer.voice_count = 0;
     mixer.voice_serial = 1;
-    for (std::size_t i = 0; i < voice_slots; ++i) {
-        mixer.voices[i] = no_buffer;
-        mixer.voice_order[i] = 0;
-        mixer.voice_looping[i] = 0;
-    }
+    for (auto& voice : mixer.voices)
+        voice = Voice{};
     mixer.stream.buffer = no_buffer;
     mixer.stream.timer = no_timer;
     mixer.primary = PcmFormat{};
@@ -265,11 +234,11 @@ void mixer_collect_finished(Mixer& mixer) noexcept {
         }
     }
     for (std::size_t i = 0; i < voice_slots; ++i) {
-        if (mixer.voices[i] == no_buffer)
+        if (mixer.voices[i].buffer == no_buffer)
             continue;
         bool playing = false;
-        if (!query_playing(mixer, mixer.voices[i], playing) || !playing) {
-            mixer.voices[i] = no_buffer;
+        if (!query_playing(mixer, mixer.voices[i].buffer, playing) || !playing) {
+            mixer.voices[i].buffer = no_buffer;
             --mixer.voice_count;
         }
     }
@@ -279,28 +248,29 @@ void mixer_collect_finished(Mixer& mixer) noexcept {
 
 void mixer_stop_voices(Mixer& mixer) noexcept {
     for (std::size_t i = 0; i < voice_slots; ++i) {
-        if (mixer.voices[i] != no_buffer) {
-            stop_buffer(mixer, mixer.voices[i]);
-            mixer.voices[i] = no_buffer;
+        if (mixer.voices[i].buffer != no_buffer) {
+            stop_buffer(mixer, mixer.voices[i].buffer);
+            mixer.voices[i].buffer = no_buffer;
             --mixer.voice_count;
         }
     }
 }
 
 bool mixer_evict_oldest_voice(Mixer& mixer) noexcept {
-    std::size_t oldest = 0;
-    while (oldest < voice_slots &&
-           (mixer.voices[oldest] == no_buffer || (mixer.voice_looping[oldest] & 1) != 0))
-        ++oldest;
+    const std::size_t oldest = voice_to_stop(
+        mixer.voices,
+        voice_slots,
+        &Voice::buffer,
+        &Voice::stamp,
+        &Voice::repeating,
+        &Voice::priority,
+        false,
+        0
+    );
     if (oldest == voice_slots)
         return false;
-    for (std::size_t i = oldest + 1; i < voice_slots; ++i) {
-        if (mixer.voices[i] != no_buffer && (mixer.voice_looping[i] & 1) == 0 &&
-            mixer.voice_order[i] < mixer.voice_order[oldest])
-            oldest = i;
-    }
-    stop_buffer(mixer, mixer.voices[oldest]);
-    mixer.voices[oldest] = no_buffer;
+    stop_buffer(mixer, mixer.voices[oldest].buffer);
+    mixer.voices[oldest].buffer = no_buffer;
     --mixer.voice_count;
     return true;
 }
@@ -347,9 +317,9 @@ void mixer_release_sample(Mixer& mixer, SampleId id) noexcept {
         stop_buffer(mixer, buffer);
         release_buffer(mixer, buffer);
         for (std::size_t i = 0; i < voice_slots; ++i) {
-            if (mixer.voices[i] == buffer) {
-                mixer.voices[i] = no_buffer;
-                mixer.voice_looping[i] = 0;
+            if (mixer.voices[i].buffer == buffer) {
+                mixer.voices[i].buffer = no_buffer;
+                mixer.voices[i].repeating = 0;
                 --mixer.voice_count;
                 break;
             }
@@ -358,14 +328,43 @@ void mixer_release_sample(Mixer& mixer, SampleId id) noexcept {
     *sample = Sample{};
 }
 
+bool mixer_play_voice(
+    Mixer& mixer,
+    SampleId sample,
+    int32_t volume,
+    const VoicePosition* position,
+    bool repeating,
+    int32_t priority
+) noexcept {
+    PlayDevice device{&mixer, position};
+    return start_voice(
+        mixer.voices,
+        voice_slots,
+        mixer.voice_limit,
+        mixer.voice_count,
+        mixer.voice_serial,
+        &Voice::buffer,
+        &Voice::stamp,
+        &Voice::repeating,
+        &Voice::priority,
+        &Sample::buffers,
+        mixer.voice_rules,
+        repeating,
+        priority,
+        volume,
+        [&mixer, sample]() noexcept { return mixer_sample(mixer, sample); },
+        device
+    );
+}
+
 bool mixer_play_sample(
     Mixer& mixer, SampleId sample, int32_t volume, const VoicePosition* position
 ) noexcept {
-    return attach_sample(mixer, sample, volume, position, false);
+    return mixer_play_voice(mixer, sample, volume, position, false, 0);
 }
 
 bool mixer_play_looping(Mixer& mixer, SampleId sample, int32_t volume) noexcept {
-    return attach_sample(mixer, sample, volume, nullptr, true);
+    return mixer_play_voice(mixer, sample, volume, nullptr, true, 0);
 }
 
 bool mixer_play_transient(
@@ -386,7 +385,7 @@ bool mixer_play_transient(
     mixer.transients[slot] = id;
     if (id == no_sample)
         return false;
-    if (!attach_sample(mixer, id, volume, position, false)) {
+    if (!mixer_play_voice(mixer, id, volume, position, false, 0)) {
         mixer_release_sample(mixer, id);
         mixer.transients[slot] = no_sample;
         return false;

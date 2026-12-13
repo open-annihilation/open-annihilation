@@ -1293,18 +1293,6 @@ std::size_t Vm::active_count() const noexcept {
 }
 
 StateResult Vm::export_state(uint32_t script_identity_token) const {
-    if (thread_count_ != context_count) {
-        return {
-            std::nullopt,
-            make_error(
-                ErrorCode::invalid_state,
-                thread_count_,
-                0,
-                0,
-                "saved script state records eight threads"
-            )
-        };
-    }
     if (program_->piece_count != 0 && host_ == nullptr) {
         return {
             std::nullopt,
@@ -1319,6 +1307,7 @@ StateResult Vm::export_state(uint32_t script_identity_token) const {
     }
 
     sim::script_state::State state;
+    state.contexts.resize(thread_count_);
     state.script_identity_token = script_identity_token;
     state.active_context_count = static_cast<uint32_t>(active_count_);
     for (std::size_t index = 0; index < thread_count_; ++index) {
@@ -1372,13 +1361,13 @@ StateResult Vm::export_state(uint32_t script_identity_token) const {
 }
 
 std::optional<Error> Vm::import_state(const sim::script_state::State& state) {
-    if (thread_count_ != context_count) {
+    if (state.contexts.size() != thread_count_) {
         return make_error(
             ErrorCode::invalid_state,
             thread_count_,
             0,
             0,
-            "saved script state records eight threads"
+            "saved thread count does not match the machine"
         );
     }
     if (state.statics.size() != statics_.size() || state.pieces.size() != program_->piece_count) {

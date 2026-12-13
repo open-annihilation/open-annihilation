@@ -13,11 +13,10 @@
 // the table itself: it calls each extension's hook directly, and what one
 // throws reaches the guarded call that called the combined hook.
 //
-// The Extension entries below are the Total Annihilation table. A shell
-// extension fills ShellExtension; the list copies those hooks onto an
-// Extension (apply_shell_hooks) before it combines tables, and the engine
-// calls them through these same entries. ShellExtension has no entries of
-// its own.
+// The Extension entries below are the Total Annihilation table. The
+// ShellExtension entries are the shell table. A hook is a member of one
+// table. The switch handler the shell hook returns is ShellSwitchHandler;
+// command_line::SwitchHandler is that type.
 #pragma once
 
 #include "oa/app/command_line.hpp"
@@ -65,25 +64,25 @@ struct HookTraits;
         static constexpr HookEntry entry{#hook, HookErrorHandling::handling_kind};                 \
     }
 
-OA_HOOK_ENTRY(Extension, take_option, raise);
-OA_HOOK_ENTRY(Extension, check_options, raise);
-OA_HOOK_ENTRY(Extension, switch_handler, raise);
-OA_HOOK_ENTRY(Extension, text, raise);
-OA_HOOK_ENTRY(Extension, startup, raise);
+OA_HOOK_ENTRY(ShellExtension, take_option, raise);
+OA_HOOK_ENTRY(ShellExtension, check_options, raise);
+OA_HOOK_ENTRY(ShellExtension, switch_handler, raise);
+OA_HOOK_ENTRY(ShellExtension, text, raise);
+OA_HOOK_ENTRY(ShellExtension, startup, raise);
 OA_HOOK_ENTRY(Extension, register_screens, raise);
 OA_HOOK_ENTRY(Extension, register_settings_pages, raise);
-OA_HOOK_ENTRY(Extension, ready, raise);
+OA_HOOK_ENTRY(ShellExtension, ready, raise);
 OA_HOOK_ENTRY(Extension, frontend_entry, raise);
 OA_HOOK_ENTRY(Extension, frontend_states, raise);
 OA_HOOK_ENTRY(Extension, run_mode, raise);
 OA_HOOK_ENTRY(Extension, start_scene, raise);
-OA_HOOK_ENTRY(Extension, shutdown, raise);
+OA_HOOK_ENTRY(ShellExtension, shutdown, raise);
 OA_HOOK_ENTRY(Extension, select_multiplayer, raise);
 OA_HOOK_ENTRY(Extension, frontend_game, raise);
 OA_HOOK_ENTRY(Extension, keep_stored_password, raise);
 OA_HOOK_ENTRY(Extension, check_multiplayer_menu, raise);
 OA_HOOK_ENTRY(Extension, state, raise);
-OA_HOOK_ENTRY(Extension, frame, raise);
+OA_HOOK_ENTRY(ShellExtension, frame, raise);
 OA_HOOK_ENTRY(Extension, simulation_step, report);
 OA_HOOK_ENTRY(Extension, outcome_ready, raise);
 OA_HOOK_ENTRY(Extension, match_game, raise);
@@ -105,7 +104,7 @@ OA_HOOK_ENTRY(Extension, return_label, raise);
 OA_HOOK_ENTRY(Extension, speed_changed, must_not_throw);
 OA_HOOK_ENTRY(Extension, app_mode_set, must_not_throw);
 OA_HOOK_ENTRY(Extension, open_recording, raise);
-OA_HOOK_ENTRY(Extension, release_runtime, must_not_throw);
+OA_HOOK_ENTRY(ShellExtension, release_runtime, must_not_throw);
 OA_HOOK_ENTRY(Extension, replay_frame, must_not_throw);
 OA_HOOK_ENTRY(Extension, replay_hold, must_not_throw);
 OA_HOOK_ENTRY(Extension, replay_play, must_not_throw);
@@ -114,8 +113,8 @@ OA_HOOK_ENTRY(Extension, replay_set_speed, must_not_throw);
 OA_HOOK_ENTRY(Extension, replay_step_speed, must_not_throw);
 OA_HOOK_ENTRY(Extension, replay_seek, must_not_throw);
 OA_HOOK_ENTRY(Extension, replay_state, must_not_throw);
-OA_HOOK_ENTRY(command_line::SwitchHandler, take, raise);
-OA_HOOK_ENTRY(command_line::SwitchHandler, reset, raise);
+OA_HOOK_ENTRY(ShellSwitchHandler, take, raise);
+OA_HOOK_ENTRY(ShellSwitchHandler, reset, raise);
 OA_HOOK_ENTRY(ReplayHooks, step, must_not_throw);
 OA_HOOK_ENTRY(ReplayHooks, status, must_not_throw);
 OA_HOOK_ENTRY(ReplayHooks, close, must_not_throw);

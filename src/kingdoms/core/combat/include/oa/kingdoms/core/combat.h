@@ -369,38 +369,55 @@ typedef struct KingdomsDamageNode {
 /* One shot. The bytes between named fields are carried with the shot. Dead shots stay in the
  * array and are slid toward the front. */
 typedef struct KingdomsShot {
-    oa_ref32 weapon;                  /* the weapon definition */
-    uint8_t block_after_weapon[0x18]; /* bytes carried with the shot */
-    int32_t step_component_a; /* negated component when the weapon spray angle is not zero */
-    uint8_t block_after_component_a[4]; /* bytes carried with the shot */
-    int32_t step_component_b; /* negated component when the weapon spray angle is not zero */
+    oa_ref32 weapon; /* the weapon definition */
+    /* Live position, in 16.16. A shot advances by adding its step to these three. */
+    int32_t live_x;
+    int32_t live_y;
+    int32_t live_z;
+    uint8_t block_after_live[0xc]; /* carried with the live position */
+    int32_t step_component_a; /* horizontal step. Negated when the weapon spray angle is not zero */
+    /* Vertical step. Ground bounce stores its negation divided by 4 toward zero. */
+    int32_t step_y;
+    int32_t step_component_b; /* depth step. Negated when the weapon spray angle is not zero */
     /* copied from the firing weapon slot's three position words. The high half of each is what a
      * network packet reads. */
     int32_t pos_a;
     int32_t pos_b;
     int32_t pos_c;
-    uint8_t block_after_pos_c[2]; /* bytes carried with the shot */
-    int16_t spray_base;           /* read when the weapon spray angle is not zero */
-    /* low half of the following word, read when the weapon spray angle is not zero. The high
-     * half sits in the next block. */
+    /* Roll. Each advance adds the weapon's spin roll. */
+    int16_t roll;
+    int16_t spray_base; /* each advance adds the weapon's spin heading */
+    /* each advance adds the weapon's spin pitch */
     int16_t spray_heading;
-    uint8_t block_after_spray[0x1e]; /* bytes carried with the shot */
-    uint32_t step_divisor_src;       /* divisor of the next step when the weapon timer is 0 */
-    uint32_t step_numer;             /* numerator of the next step when the weapon timer is 0 */
-    uint8_t block_after_numer[4];    /* bytes carried with the shot */
+    /* Place in the pool before dead shots were slid toward the front. */
+    uint16_t link_index;
+    /* Picture state of the weapon art. Twelve bytes, started and stepped as one block. */
+    uint8_t weapon_art_state[0xc];
+    /* Picture state of the weapon shadow. Sixteen bytes, started and stepped as one block. */
+    uint8_t weapon_shadow_state[0x10];
+    uint32_t step_divisor_src; /* divisor of the next step when the weapon timer is 0 */
+    uint32_t step_numer;       /* numerator of the next step when the weapon timer is 0 */
+    /* Match tick when the shot may leave its waiting state. An earlier tick leaves it waiting. */
+    uint32_t ready_tick;
     /* the match step when the shot was created. A burst adds the weapon's burst rate. */
     uint32_t tick;
     uint8_t block_after_tick[8]; /* bytes carried with the shot */
     /* When the weapon timer is 0: (step_numer + 0x100000) / step_divisor_src, the division
      * unsigned, plus the tick. Otherwise the timer. Random decay is added after either. */
     uint32_t next_tick;
-    uint8_t block_after_next_tick[4]; /* bytes carried with the shot */
+    /* Match tick when the next smoke puff is due. The weapon's smoke delay is added after each. */
+    int32_t smoke_due;
     oa_ref32 target; /* cleared when the slot is taken, then set to the unit under fire */
     oa_ref32 owner;  /* the owning unit */
-    uint8_t block_after_owner[4]; /* bytes carried with the shot */
-    /* ? rewritten when a dead shot is slid toward the front. */
+    /* 0 when the shot has not named a unit. Otherwise one more than that unit's place in the
+     * unit window. */
+    oa_ref32 hit_unit;
+    /* ? rewritten when a dead shot is slid toward the front. 0 is none. Otherwise one more than
+     * the linked shot's place in the pool. */
     oa_ref32 slide_link;
-    uint8_t block_after_slide[6]; /* bytes carried with the shot */
+    uint8_t block_after_slide[4]; /* carried with the shot */
+    /* Average of the cell's high and low corners, stored when the shot is tested against the map. */
+    int16_t sample_height;
     /* copied from the weapon burst. While this is not 0 the shot waits out the burst. A clone
      * copies the whole record and stores 0 here. */
     uint16_t burst_left;
@@ -785,29 +802,35 @@ OA_ASSERT_OFFSET(KingdomsDamageNode, block_after_nil_flag, 0x16);
 
 OA_ASSERT_SIZE(KingdomsShot, 0xdc);
 OA_ASSERT_OFFSET(KingdomsShot, weapon, 0x0);
-OA_ASSERT_OFFSET(KingdomsShot, block_after_weapon, 0x4);
+OA_ASSERT_OFFSET(KingdomsShot, live_x, 0x4);
+OA_ASSERT_OFFSET(KingdomsShot, live_y, 0x8);
+OA_ASSERT_OFFSET(KingdomsShot, live_z, 0xc);
+OA_ASSERT_OFFSET(KingdomsShot, block_after_live, 0x10);
 OA_ASSERT_OFFSET(KingdomsShot, step_component_a, 0x1c);
-OA_ASSERT_OFFSET(KingdomsShot, block_after_component_a, 0x20);
+OA_ASSERT_OFFSET(KingdomsShot, step_y, 0x20);
 OA_ASSERT_OFFSET(KingdomsShot, step_component_b, 0x24);
 OA_ASSERT_OFFSET(KingdomsShot, pos_a, 0x28);
 OA_ASSERT_OFFSET(KingdomsShot, pos_b, 0x2c);
 OA_ASSERT_OFFSET(KingdomsShot, pos_c, 0x30);
-OA_ASSERT_OFFSET(KingdomsShot, block_after_pos_c, 0x34);
+OA_ASSERT_OFFSET(KingdomsShot, roll, 0x34);
 OA_ASSERT_OFFSET(KingdomsShot, spray_base, 0x36);
 OA_ASSERT_OFFSET(KingdomsShot, spray_heading, 0x38);
-OA_ASSERT_OFFSET(KingdomsShot, block_after_spray, 0x3a);
+OA_ASSERT_OFFSET(KingdomsShot, link_index, 0x3a);
+OA_ASSERT_OFFSET(KingdomsShot, weapon_art_state, 0x3c);
+OA_ASSERT_OFFSET(KingdomsShot, weapon_shadow_state, 0x48);
 OA_ASSERT_OFFSET(KingdomsShot, step_divisor_src, 0x58);
 OA_ASSERT_OFFSET(KingdomsShot, step_numer, 0x5c);
-OA_ASSERT_OFFSET(KingdomsShot, block_after_numer, 0x60);
+OA_ASSERT_OFFSET(KingdomsShot, ready_tick, 0x60);
 OA_ASSERT_OFFSET(KingdomsShot, tick, 0x64);
 OA_ASSERT_OFFSET(KingdomsShot, block_after_tick, 0x68);
 OA_ASSERT_OFFSET(KingdomsShot, next_tick, 0x70);
-OA_ASSERT_OFFSET(KingdomsShot, block_after_next_tick, 0x74);
+OA_ASSERT_OFFSET(KingdomsShot, smoke_due, 0x74);
 OA_ASSERT_OFFSET(KingdomsShot, target, 0x78);
 OA_ASSERT_OFFSET(KingdomsShot, owner, 0x7c);
-OA_ASSERT_OFFSET(KingdomsShot, block_after_owner, 0x80);
+OA_ASSERT_OFFSET(KingdomsShot, hit_unit, 0x80);
 OA_ASSERT_OFFSET(KingdomsShot, slide_link, 0x84);
 OA_ASSERT_OFFSET(KingdomsShot, block_after_slide, 0x88);
+OA_ASSERT_OFFSET(KingdomsShot, sample_height, 0x8c);
 OA_ASSERT_OFFSET(KingdomsShot, burst_left, 0x8e);
 OA_ASSERT_OFFSET(KingdomsShot, script_arg, 0x90);
 OA_ASSERT_OFFSET(KingdomsShot, owner_byte, 0x92);

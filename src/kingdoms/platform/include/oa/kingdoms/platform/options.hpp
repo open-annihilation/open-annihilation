@@ -286,7 +286,18 @@ class Options {
     /// @return `section\\name`, or `name` when the section is empty
     [[nodiscard]] static std::string key_of(std::string_view section, std::string_view name);
 
+    /// Returns the stored text for `key`, matching the name without regard to letter case.
+    ///
+    /// @param key the preference key
+    /// @return the text, or null when the key is absent
     [[nodiscard]] const std::string* find_value(std::string_view key) const;
+
+    /// Returns the stored text for `key` so the caller can replace it.
+    ///
+    /// The name matches without regard to letter case.
+    ///
+    /// @param key the preference key
+    /// @return the text, or null when the key is absent
     [[nodiscard]] std::string* find_value(std::string_view key);
 
     std::map<std::string, std::string> values_{};

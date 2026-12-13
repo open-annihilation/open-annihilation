@@ -452,11 +452,8 @@
    "tier-heap-container": 1,
    "tier-virtual": 3
   },
-  "src/sim/scenario/src/state.cpp": {
-   "tier-heap-container": 3
-  },
   "src/sim/script-state/include/oa/sim/script_state.hpp": {
-   "tier-heap-container": 4
+   "tier-heap-container": 5
   },
   "src/sim/script-state/src/script_state.cpp": {
    "tier-heap-container": 3

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Panel construction and reading a list box. A call names the routine and ends the program.
+// Panel. These routines have no body yet.
 
 #include "oa/kingdoms/ui/gui/slider_list.hpp"
 
@@ -9,8 +9,8 @@ namespace oa::kingdoms::ui::gui {
 namespace {
 
 constexpr std::string_view k_pending[] = {
-    "Panel::construct",         // Builds a panel window.
-    "gui_list_box_stream_read", // Reads a list box's colours, selection, and children.
+    "Panel::construct",         // Panel: construct.
+    "gui_list_box_stream_read", // List box stream read.
 };
 
 } // namespace

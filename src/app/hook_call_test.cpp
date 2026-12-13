@@ -87,7 +87,7 @@ void speed_changed_throws(void*, Runtime&, uint16_t) {
     throw std::runtime_error("speed not shared");
 }
 
-void release_runtime_throws(void*, Runtime&) {
+void release_runtime_throws(void*, ShellSession*) {
     throw std::runtime_error("state not freed");
 }
 
@@ -105,7 +105,7 @@ int take_switch_throws(void*, char, const command_line::SwitchArguments*, uint32
 }
 
 // A hook that throws what is no std::exception.
-void startup_throws_other(void*, Runtime&) {
+void startup_throws_other(void*, ShellSession*) {
     throw 7;
 }
 
@@ -119,35 +119,39 @@ uint32_t state_multiplayer(void*, const Runtime&) {
 }
 
 void check_raised() {
-    Extension table{};
-    table.check_options = check_options_throws;
+    ShellExtension shell{};
+    shell.check_options = check_options_throws;
     OA_CHECK(raised([&] {
-                 call_hook_or_raise<&Extension::check_options>(table);
+                 call_hook_or_raise<&ShellExtension::check_options>(shell);
              }) == "options refused");
-    table.take_option = take_option_throws;
+    shell.take_option = take_option_throws;
     uint32_t effects = 0;
     const OptionValues values{};
+    OA_CHECK(
+        raised([&] {
+            (void)call_hook_or_raise<&ShellExtension::take_option>(shell, "--x", values, effects);
+        }) == "bad option value"
+    );
+    shell.startup = startup_throws_other;
     OA_CHECK(raised([&] {
-                 (void)call_hook_or_raise<&Extension::take_option>(table, "--x", values, effects);
-             }) == "bad option value");
-    table.startup = startup_throws_other;
-    OA_CHECK(raised([&] {
-                 call_hook_or_raise<&Extension::startup>(table, opaque<Runtime>());
+                 call_hook_or_raise<&ShellExtension::startup>(shell, nullptr);
              }) == "an exception that is not a std::exception");
     // A hook that answers gives its answer; a null hook its zero value.
-    table.take_option = take_option_takes;
-    OA_CHECK(call_hook_or_raise<&Extension::take_option>(table, "--x", values, effects));
+    shell.take_option = take_option_takes;
+    OA_CHECK(call_hook_or_raise<&ShellExtension::take_option>(shell, "--x", values, effects));
+    Extension table{};
     table.state = state_multiplayer;
     OA_CHECK(
         call_hook_or_raise<&Extension::state>(table, opaque<Runtime>()) ==
         extension_state::multiplayer
     );
+    const ShellExtension no_shell{};
     const Extension none{};
-    OA_CHECK(!call_hook_or_raise<&Extension::take_option>(none, "--x", values, effects));
+    OA_CHECK(!call_hook_or_raise<&ShellExtension::take_option>(no_shell, "--x", values, effects));
     OA_CHECK(call_hook_or_raise<&Extension::state>(none, opaque<Runtime>()) == 0);
     OA_CHECK(call_hook_or_raise<&Extension::return_label>(none) == nullptr);
     OA_CHECK(raised([&] {
-                 call_hook_or_raise<&Extension::check_options>(none);
+                 call_hook_or_raise<&ShellExtension::check_options>(no_shell);
              }) == "<nothing raised>");
 }
 
@@ -189,8 +193,9 @@ void check_must_not_throw() {
         table, record_report, opaque<Runtime>(), uint16_t{12}
     );
     OA_CHECK(take_reports() == std::vector<std::string>{"speed_changed: speed not shared"});
-    table.release_runtime = release_runtime_throws;
-    call_hook_or_report<&Extension::release_runtime>(table, record_report, opaque<Runtime>());
+    ShellExtension shell{};
+    shell.release_runtime = release_runtime_throws;
+    call_hook_or_report<&ShellExtension::release_runtime>(shell, record_report, nullptr);
     OA_CHECK(take_reports() == std::vector<std::string>{"release_runtime: state not freed"});
     ReplayHooks replay{};
     replay.step = replay_step_throws;
@@ -224,6 +229,9 @@ int second_hud_calls = 0;
 
 void init_throwing(Extension* table) {
     table->draw_match_hud = draw_match_hud_throws;
+}
+
+void init_throwing_shell(ShellExtension* table) {
     table->check_options = check_options_throws;
 }
 
@@ -233,7 +241,8 @@ void init_counting(Extension* table) {
 
 void check_combined_table() {
     const RegisteredExtension extensions[] = {
-        {"throwing", init_throwing}, {"counting", init_counting}
+        {"throwing", init_throwing, ExtensionGame::totala, init_throwing_shell},
+        {"counting", init_counting},
     };
     const ExtensionList list{std::span<const RegisteredExtension>(extensions)};
     const Extension& combined = list.combined();
@@ -241,15 +250,15 @@ void check_combined_table() {
     OA_CHECK(take_reports() == std::vector<std::string>{"draw_match_hud: no font"});
     OA_CHECK(second_hud_calls == 0);
     OA_CHECK(raised([&] {
-                 call_hook_or_raise<&Extension::check_options>(combined);
+                 call_hook_or_raise<&ShellExtension::check_options>(list.shell());
              }) == "options refused");
 }
 
 // The guarded calls never let an exception out.
-static_assert(noexcept(call_hook<&Extension::frame>(
-    std::declval<const Extension&>(),
+static_assert(noexcept(call_hook<&ShellExtension::frame>(
+    std::declval<const ShellExtension&>(),
     std::declval<HookError&>(),
-    std::declval<Runtime&>(),
+    std::declval<ShellSession*>(),
     FrameStage::pump
 )));
 static_assert(noexcept(call_hook_or_report<&Extension::app_mode_set>(

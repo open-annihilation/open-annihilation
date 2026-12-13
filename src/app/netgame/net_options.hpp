@@ -237,18 +237,26 @@ struct NetgameContext {
     return netgame_context().launch;
 }
 
-/// Fills the extension hooks that need no running app.
+/// Fills the shell hooks that need no running app.
 ///
 /// They cover the long options and their checks as a whole, the 3.1c
-/// network switches (the handler is bound to context.launch here), the usage
-/// text, the frontend's entry, the multiplayer frontend states and the launch
-/// values of a new match's Game block.
+/// network switches (the handler is bound to context.launch here) and the
+/// usage text.
 ///
-/// @param[in,out] table Extension table; context, take_option, check_options,
-///                      switch_handler, text, frontend_entry, frontend_states
-///                      and match_game are set.
+/// @param[in,out] table the shell table; context, take_option, check_options,
+///                      switch_handler and text are set.
 /// @param[in,out] context Context the hooks read and write; becomes `table.context`.
-void fill_option_hooks(Extension& table, NetgameContext& context);
+void fill_option_hooks(ShellExtension& table, NetgameContext& context);
+
+/// Fills the Total Annihilation hooks that name a match before a runtime runs.
+///
+/// They cover the frontend's entry, the multiplayer frontend states and the
+/// launch values of a new match's Game block.
+///
+/// @param[in,out] table the Total Annihilation table; context, frontend_entry,
+///                      frontend_states and match_game are set.
+/// @param[in,out] context Context the hooks read and write; becomes `table.context`.
+void fill_game_hooks(Extension& table, NetgameContext& context);
 
 struct Options;
 

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms computer players: the profile, the per-definition tables,
-// and the squad records. Each group lives in its own header.
+// Kingdoms computer players: the profile margins, the seat step,
+// and the squad records every seat uses. Each group lives in its own header.
 #pragma once
 
 #include "oa/kingdoms/sim/ai/knowledge.hpp"

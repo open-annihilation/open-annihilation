@@ -14,9 +14,11 @@ run this player. Match rules select any changes to the built-in player.
 - `computer_players_configure` stores the profile text and the build-list
   runs. `computer_players_initialize` prepares a placement record, and its
   eight draws, for every occupied seat except a mirrored remote one, in seat
-  order, and gives a controller only to a computer seat. The opening load
-  pass reopens that setup, so a restored opening keyframe draws again. A
-  later load pass keeps the records already prepared.
+  order, and gives a controller only to a computer seat. Commander placement
+  draws those records before a commander's opening random value. The opening
+  load pass draws them only when that placement did not, so a restored
+  opening keyframe of a match that still owes them draws again. A later load
+  pass keeps the records already prepared.
 - `computer_profile_apply` applies `plan`, `weight` and `limit` lines.
   `computer_apply_weight` and `computer_apply_limit` apply one line.
 - `computer_profile_lines` walks a profile with the shared line split
@@ -34,7 +36,9 @@ run this player. Match rules select any changes to the built-in player.
 - `match_computer_players` returns the match's computer players, creating
   them on first use. `configure_match_computer_players` stores the profile,
   the runs and whether a campaign may build downloadable types.
-  `prepare_match_computer_players` loads them before the first orders.
+  `prepare_match_computer_players` loads them when the first commander is
+  placed, before that commander's opening random value, and on the first
+  tick when no commander was placed.
 - `computer_write_report` writes the weights report.
 
 ## State

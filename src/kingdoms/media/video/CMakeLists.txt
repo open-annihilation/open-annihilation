@@ -2,10 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Kingdoms movies on the menus, at the end of a campaign, and on the load screen.
-add_library(oa-kingdoms-media-video src/video-01.cpp)
+add_library(oa-kingdoms-media-video src/video-01.cpp src/video-02.cpp)
 add_library(oa::kingdoms::media::video ALIAS oa-kingdoms-media-video)
 target_include_directories(oa-kingdoms-media-video PUBLIC include)
-target_link_libraries(oa-kingdoms-media-video PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-media-video
+  PUBLIC
+    oa-kingdoms-core-game
+    oa-kingdoms-core-ui
+  PRIVATE
+    oa-options)
 target_compile_features(oa-kingdoms-media-video PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -16,6 +21,14 @@ if(BUILD_TESTING)
       oa-test-support
       oa-options)
   add_test(NAME kingdoms-media-video COMMAND oa-kingdoms-media-video-test)
+
+  add_executable(oa-kingdoms-media-video-show tests/video-02_test.cpp)
+  target_link_libraries(oa-kingdoms-media-video-show
+    PRIVATE
+      oa-kingdoms-media-video
+      oa-test-support
+      oa-options)
+  add_test(NAME kingdoms-media-video-show COMMAND oa-kingdoms-media-video-show)
 
   add_executable(oa-kingdoms-media-video-install-test tests/install_test.cpp)
   target_link_libraries(oa-kingdoms-media-video-install-test
