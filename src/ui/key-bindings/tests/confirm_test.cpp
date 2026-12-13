@@ -85,5 +85,5 @@ int main() {
     OA_CHECK(!filling.active());
     OA_CHECK(filling.progress(1000, 1000) == 0);
 
-    return 0;
+    return oa::test::check_exit_status();
 }

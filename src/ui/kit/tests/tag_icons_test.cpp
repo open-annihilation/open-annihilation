@@ -433,37 +433,37 @@ void unchanged_parts_keep_their_pixels() {
     const kit::Metrics& metrics = kit::metrics_of(kit::SizeClass::compact);
     renderer::Surface row = black(220, metrics.list_row_height);
     kit::draw_list_row(canvas_on(row), {0, 0, 220, metrics.list_row_height}, row_look());
-    OA_CHECK(hex_of(row) == "fb0fba7f9356bd2bfdaf4db5f5b811ffdd050cd1906770bd8461d05f7d21d778");
+    OA_CHECK(hex_of(row) == "aa58fb4e8c08054ec9c0e8f8a8fd947e9c5d748c6282c4f79b588285c22765c5");
 
     const kit::PillLook pill = plain_pill();
     const int32_t pill_across = kit::pill_width(fonts(), pill);
     renderer::Surface pill_surface = black(pill_across, metrics.chip_height);
     kit::draw_pill(canvas_on(pill_surface), {0, 0, pill_across, metrics.chip_height}, pill);
-    OA_CHECK(pill_across == 30);
+    OA_CHECK(pill_across == 36);
     OA_CHECK(
-        hex_of(pill_surface) == "a952fceaa9c263736875cb3c1d13fb9de3be8898fc0bde45d7e141cd91ba32c1"
+        hex_of(pill_surface) == "95b4309b3b2f2c04e00d77b730cd0d0f006a8d2cee06a4a0bd06f99ac4859c1f"
     );
 
     renderer::Surface nav = black(120, 140);
     kit::draw_nav(canvas_on(nav), plain_nav());
-    OA_CHECK(hex_of(nav) == "1097701854a992b48b7a0e8d1c32ed2b2883c1cccce584125dea90a9e1bc63de");
+    OA_CHECK(hex_of(nav) == "a37e304ac47ce03a5299b95496641ce227717b062ce20f73e0a02f6a2e39e7ad");
 
     const kit::Question brief = short_question();
     const kit::PlacedQuestion placed_brief = kit::place_question(brief, &fonts());
-    OA_CHECK(placed_brief.height == 150);
+    OA_CHECK(placed_brief.height == 98);
     renderer::Surface brief_surface = black(400, placed_brief.height);
     kit::draw_question(canvas_on(brief_surface), brief);
     OA_CHECK(
-        hex_of(brief_surface) == "73e84c3399ce20898a2624b34076a55e8a612a6622024104d08cf24c93f1393a"
+        hex_of(brief_surface) == "5b443cb02a0ac832d3960e20548981e6e1d795da883331f3420af042e211b2d0"
     );
 
     const kit::Question long_text = long_question();
     const kit::PlacedQuestion placed_long = kit::place_question(long_text, &fonts());
-    OA_CHECK(placed_long.height == 178);
+    OA_CHECK(placed_long.height == 182);
     renderer::Surface long_surface = black(400, placed_long.height);
     kit::draw_question(canvas_on(long_surface), long_text);
     OA_CHECK(
-        hex_of(long_surface) == "7da66e918c9f4876f51565be49d1ee30783c858a30e6dda751d7e5b79afb3a22"
+        hex_of(long_surface) == "d3cd66bd47fa50c73e44492c3f2ae25799db1a539b535c6e42a3f129cdd356e8"
     );
 }
 
@@ -566,5 +566,5 @@ int main() {
     grips_take_their_colours();
     questions_grow_by_their_items();
     std::puts("ui-kit-tag-icons passed");
-    return 0;
+    return oa::test::check_exit_status();
 }

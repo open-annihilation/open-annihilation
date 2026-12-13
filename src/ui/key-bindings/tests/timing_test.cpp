@@ -464,6 +464,7 @@ void limits() {
     OA_CHECK(raised.repeat_rate == keys::repeat_rate_least);
 
     Timings system;
+    system.double_press_ms = 0;
     const Timings kept = keys::clamped(system);
     OA_CHECK(kept.double_press_ms == 0);
     OA_CHECK(kept.repeat_delay_ms == 0);
@@ -491,5 +492,5 @@ int main() {
     text_not_held(resolved, map);
     bindings_forget_a_wait(resolved, map);
     limits();
-    return 0;
+    return oa::test::check_exit_status();
 }

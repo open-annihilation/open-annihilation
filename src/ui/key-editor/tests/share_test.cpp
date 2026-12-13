@@ -277,5 +277,5 @@ int main() {
     paste_error_keeps_its_place();
     paste_refuses_other_text();
     import_moves_f4();
-    return 0;
+    return oa::test::check_exit_status();
 }

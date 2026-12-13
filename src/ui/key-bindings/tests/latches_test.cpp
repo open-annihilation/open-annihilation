@@ -414,5 +414,5 @@ int main() {
     release_all_empties_both(resolved, map);
     shown_keeps_turn_on_order(resolved, map);
     queue_modifier_tap_latches(resolved, map);
-    return 0;
+    return oa::test::check_exit_status();
 }

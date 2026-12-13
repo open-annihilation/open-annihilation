@@ -166,5 +166,5 @@ int main() {
     ddraw_sample();
     every_code();
     past_the_limit();
-    return 0;
+    return oa::test::check_exit_status();
 }
