@@ -1200,20 +1200,20 @@ void wide_machine_saves_its_threads() {
         "slot 9's stack pointer is not where it belongs"
     );
 
-    std::vector<state::ContextRecord> contexts(16);
+    state::State loaded;
+    loaded.contexts.resize(16);
     std::vector<int32_t> statics(saved.state->statics.size());
     std::vector<state::PieceRecord> pieces(saved.state->pieces.size());
     uint32_t identity = 0;
     uint32_t active = 0;
     require(
-        state::decode_layout(bytes, token, identity, contexts, active, statics, pieces, layout) ==
-            state::LayoutStatus::ok,
+        state::decode_layout(
+            bytes, token, identity, loaded.contexts, active, statics, pieces, layout
+        ) == state::LayoutStatus::ok,
         "the 16-thread layout decode failed"
     );
     require(pieces[0].axes[0].move_speed_per_tick == 2, "the decoded piece is no longer moving");
-    state::State loaded;
     loaded.script_identity_token = identity;
-    loaded.contexts = std::move(contexts);
     loaded.active_context_count = active;
     loaded.statics = std::move(statics);
     loaded.pieces = std::move(pieces);

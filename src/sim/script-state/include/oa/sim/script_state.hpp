@@ -95,6 +95,9 @@ context_word_offset(std::size_t index, ContextWord word) noexcept {
 // Safety limits of the codec.
 inline constexpr std::size_t max_static_count = 65'536;
 inline constexpr std::size_t max_piece_count = 4'096;
+// Most thread records one saved state holds. A machine accepts no more
+// threads than this.
+inline constexpr std::size_t context_limit = 16;
 
 struct ContextRecord {
     // Raw execution-state word. Known VM state values are interpreted
@@ -192,19 +195,75 @@ struct MachineLayout {
 
 static_assert(core_size(layout::context_count) == layout::core_bytes);
 
+/// Thread records of one saved state.
+///
+/// The store holds context_limit records, the most threads a machine accepts.
+/// count is how many of those records are in use. A new state uses the eight
+/// of the packed payload; a machine with another count sets count to that.
+struct ContextRecords {
+    std::array<ContextRecord, context_limit> records{};
+    std::size_t count = layout::context_count;
+
+    /// Returns how many records are in use.
+    ///
+    /// @return the count, from zero through context_limit
+    [[nodiscard]] std::size_t size() const noexcept { return count; }
+
+    /// Returns the record at one index.
+    ///
+    /// @param index record index, below context_limit
+    /// @return that record
+    [[nodiscard]] ContextRecord& operator[](std::size_t index) noexcept { return records[index]; }
+
+    /// Returns the record at one index.
+    ///
+    /// @param index record index, below context_limit
+    /// @return that record
+    [[nodiscard]] const ContextRecord& operator[](std::size_t index) const noexcept {
+        return records[index];
+    }
+
+    /// Sets how many records are in use.
+    ///
+    /// A count above context_limit leaves the store unchanged. Records that
+    /// enter or leave the count are cleared.
+    ///
+    /// @param next the count to keep
+    void resize(std::size_t next) noexcept {
+        if (next > records.size())
+            return;
+        const std::size_t from = next < count ? next : count;
+        const std::size_t until = next < count ? count : next;
+        for (std::size_t index = from; index < until; ++index)
+            records[index] = ContextRecord{};
+        count = next;
+    }
+
+    /// The records in use.
+    ///
+    /// @return a span of the first count records
+    [[nodiscard]] operator std::span<ContextRecord>() noexcept { return {records.data(), count}; }
+
+    /// The records in use.
+    ///
+    /// @return a span of the first count records
+    [[nodiscard]] operator std::span<const ContextRecord>() const noexcept {
+        return {records.data(), count};
+    }
+
+    bool operator==(const ContextRecords&) const = default;
+};
+
 struct State {
     // The script's identity (the loaded COB file's hash); a restore requires
     // it to match the loaded script's.
     uint32_t script_identity_token = 0;
-    // One record per thread. A new state holds the eight of the packed
-    // payload; a machine with another count resizes this to that count.
-    std::vector<ContextRecord> contexts;
+    // One record per thread in use. A new state uses the eight of the packed
+    // payload; a machine with another count sets the count to that.
+    ContextRecords contexts{};
     uint32_t active_context_count = 0;
     std::vector<int32_t> statics;
     std::vector<PieceRecord> pieces;
-
-    /// Builds a state holding the eight contexts of the packed payload.
-    State() : contexts(layout::context_count) {}
 
     bool operator==(const State&) const = default;
 };

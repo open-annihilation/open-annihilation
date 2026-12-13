@@ -84,9 +84,11 @@ payload format does not establish semantic validity for them.
 
 The live `script-vm` bridge exports every context the machine holds, one
 record per thread, plus statics, the six motion fields per axis, and host
-transforms and flags. A machine built with another thread count exports and
-imports that many. `encode` and `decode` still write the eight-thread packed
-payload; that caller uses `encode_layout` and `decode_layout`. Import
+transforms and flags. The state keeps those records in a fixed store of
+`context_limit`, with the count in use beside it. A new state uses eight.
+A machine built with another thread count exports and imports that many.
+`encode` and `decode` still write the eight-thread packed payload; that
+caller uses `encode_layout` and `decode_layout`. Import
 validates live-VM invariants before mutation, clears return callbacks,
 restores through real host callbacks, marks every piece active, and enables
 global motion scheduling. The codec does not install no-op behavior or invent

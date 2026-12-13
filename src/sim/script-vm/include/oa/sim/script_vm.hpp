@@ -165,8 +165,10 @@ inline constexpr std::size_t opcode_binding_limit = 8;
 inline constexpr int32_t common_unit_value_last = 20;
 
 /// Most threads one machine accepts. A count of zero or above this keeps
-/// context_count threads and reports invalid_state.
-inline constexpr std::size_t thread_limit = 64;
+/// context_count threads and reports invalid_state. The saved state holds
+/// the same number of records.
+inline constexpr std::size_t thread_limit = 16;
+static_assert(thread_limit == sim::script_state::context_limit);
 
 /// Code and entry points of one unit script, shared by every VM that runs it.
 ///

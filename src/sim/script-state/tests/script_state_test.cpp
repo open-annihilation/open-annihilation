@@ -359,6 +359,40 @@ void test_claim_context() {
     );
 }
 
+void test_context_store_keeps_its_bound_and_clears() {
+    State state;
+    require(state.contexts.size() == 8, "a new state uses eight thread records");
+
+    state.contexts.resize(16);
+    require(state.contexts.size() == 16, "the store takes a count of 16");
+    state.contexts[15].program_counter = 7;
+    state.contexts.resize(17);
+    require(state.contexts.size() == 16, "a count past 16 leaves the count as it was");
+    require(state.contexts[15].program_counter == 7, "a refused count leaves the records alone");
+
+    state.contexts[11].program_counter = 5;
+    state.contexts[12].program_counter = 6;
+    state.contexts.resize(12);
+    require(state.contexts.size() == 12, "the store shrinks to 12");
+    require(state.contexts[11].program_counter == 5, "a record still in use keeps its words");
+    require(state.contexts[12].program_counter == 0, "the first record to leave is cleared");
+    require(state.contexts[15].program_counter == 0, "the last record to leave is cleared");
+
+    state.contexts[12].program_counter = 3;
+    state.contexts[14].program_counter = 4;
+    state.contexts.resize(14);
+    require(state.contexts.size() == 14, "the store grows to 14");
+    require(state.contexts[11].program_counter == 5, "growing leaves the records in use alone");
+    require(state.contexts[12].program_counter == 0, "a record that enters the count is cleared");
+    require(state.contexts[14].program_counter == 4, "growing stops at the new count");
+    state.contexts.resize(17);
+    require(state.contexts.size() == 14, "a count past 16 is refused, not cut down to 16");
+
+    const State& fixed = state;
+    const std::span<const ContextRecord> in_use = fixed.contexts;
+    require(in_use.size() == 14, "the records handed to the codec are the ones in use");
+}
+
 } // namespace
 
 int main() {
@@ -368,6 +402,7 @@ int main() {
         test_exact_size_identity_and_count_bounds();
         test_raw_execution_words_are_preserved();
         test_claim_context();
+        test_context_store_keeps_its_bound_and_clears();
     } catch (const std::exception& error) {
         std::cerr << "script-state test failure: " << error.what() << '\n';
         return 1;
