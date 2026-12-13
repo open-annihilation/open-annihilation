@@ -10,6 +10,10 @@
 # the installer package is left unsigned, which is for testing only.
 set -euo pipefail
 
+# ls is how the bundle's file names are checked. A forced color setting
+# would put escapes in those names, so the check would fail on a match.
+unset CLICOLOR CLICOLOR_FORCE
+
 repo_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 # The oldest macOS release the package runs on and the architectures it runs
 # natively on. The dependencies and the game are built for them, and the
@@ -26,6 +30,7 @@ unsigned=0
 check_only=0
 allow_changes=0
 game_dir=""
+kingdoms_game_dir=""
 save_file=""
 previous_zip=""
 
@@ -34,17 +39,22 @@ usage() {
 Usage: tools/release_macos.sh [--version vX.Y.Z] [--out DIR] [--build-dir DIR]
                               [--deps DIR] [--jobs N] [--allow-local-changes]
                               [--app BUNDLE] [--unsigned] [--check-only]
-                              [--game-dir DIR [--save FILE]] [--previous-zip ZIP]
+                              [--game-dir DIR [--save FILE]]
+                              [--kingdoms-game-dir DIR] [--previous-zip ZIP]
 
 Builds the macOS release of Open Annihilation and writes, in DIR:
 
   open-annihilation-VERSION-macos-universal.zip  the folder of that name,
-      holding Open Annihilation.app, LICENSE, ATTRIBUTIONS.md and licenses/
+      holding Open Annihilation.app, LICENSE, ATTRIBUTIONS.md and licenses/.
+      A tree that is not tagged VERSION inserts the commit after VERSION, so
+      the file is not reused from a cache of an earlier build of that version
   open-annihilation-VERSION-macos-universal.pkg  an installer package that
       puts Open Annihilation.app in /Applications
   open-annihilation-VERSION-macos-universal-symbols/open-annihilation  the
       game's executable as the build made it, with the symbols the packaged
       one is stripped of, for reading a crash's addresses
+
+The one application starts either game: --game totala or --game kingdoms.
 
 The game is a Release build for arm64 and x86_64 and macOS 11.0 or later,
 without tests or the game's self-checks (OA_SELF_CHECKS=OFF), with its
@@ -75,8 +85,16 @@ then both are checked. Nothing is installed.
                          whatever the environment says
   --check-only           check the resources of --app against --build-dir's
                          cache and --deps, and exit before signing
-  --game-dir DIR         start the packaged game headless over this 3.1c
-                         installation, under each architecture this Mac runs
+  --game-dir DIR         start the packaged game headless into Total
+                         Annihilation (--game totala) over this installation,
+                         under each architecture this Mac runs
+  --kingdoms-game-dir DIR
+                         also start it headless into Kingdoms (--game kingdoms)
+                         over this installation, under each of those
+                         architectures. The script prints "developer start".
+                         The suite cases macos-headless-start and
+                         macos-x86-64-headless-start start Total Annihilation
+                         only and are not run here
   --save FILE            with --game-dir: load this saved game under each of
                          them, play 1000 ticks and compare the final digests
   --previous-zip ZIP     compare the zip's file list with an earlier release's
@@ -117,6 +135,7 @@ while [[ $# -gt 0 ]]; do
         --jobs) require_value "$@"; jobs="$2"; shift 2 ;;
         --app) require_value "$@"; app="$(absolute "${2%/}")"; shift 2 ;;
         --game-dir) require_value "$@"; game_dir="$(absolute "$2")"; shift 2 ;;
+        --kingdoms-game-dir) require_value "$@"; kingdoms_game_dir="$(absolute "$2")"; shift 2 ;;
         --save) require_value "$@"; save_file="$(absolute "$2")"; shift 2 ;;
         --previous-zip) require_value "$@"; previous_zip="$(absolute "$2")"; shift 2 ;;
         --unsigned) unsigned=1; shift ;;
@@ -160,6 +179,8 @@ source_module_resource_check() {
 
 [[ "$(uname -s)" == Darwin ]] || fail "the macOS release is built on macOS"
 [[ -z "$save_file" || -n "$game_dir" ]] || fail "--save needs --game-dir"
+# shellcheck source=../platforms/package-identity.sh
+source "$repo_dir/platforms/package-identity.sh"
 if [[ -z "$out_dir" ]]; then out_dir="$build_dir/package"; fi
 
 # The resource check, and nothing after it: no build, no signature.
@@ -359,7 +380,8 @@ if [[ "$release_build" == 1 ]]; then
     echo "$bundle_id $app_version"
 fi
 
-package="open-annihilation-$version-macos-universal"
+package="$(oa_package_folder_name "$repo_dir" "$version" macos-universal)"
+echo "package name: $package"
 zip_path="$out_dir/$package.zip"
 pkg_path="$out_dir/$package.pkg"
 symbols_dir="$out_dir/$package-symbols"
@@ -640,10 +662,10 @@ if [[ "$notarize_pkg" == 1 ]]; then
         || fail "Gatekeeper does not see the installer package as notarized"
 fi
 
-# Headless starts of the game from the zip as ditto and as unzip extract it,
-# under each architecture of the application that this Mac runs (x86_64
+# Headless starts of either game from the zip as ditto and as unzip extract
+# it, under each architecture of the application that this Mac runs (x86_64
 # needs Rosetta on Apple silicon).
-if [[ -n "$game_dir" ]]; then
+if [[ -n "$game_dir" || -n "$kingdoms_game_dir" ]]; then
     step "headless start"
     game="$extracted/$app_name.app/Contents/MacOS/$app_executable"
     started=()
@@ -653,15 +675,21 @@ if [[ -n "$game_dir" ]]; then
             continue
         fi
         for copy in ditto unzip; do
-            log="$work/headless-$copy-$arch.log"
-            arch "-$arch" env SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy \
-                "$work/extracted/$copy/$package/$app_name.app/Contents/MacOS/$app_executable" \
-                --game-dir "$game_dir" --skip-intro --headless-check --frames 60 \
-                --preferences-file "$work/headless-$copy-$arch.conf" >"$log" 2>&1 \
-                || { cat "$log"; fail "the $copy copy of the game did not start under $arch"; }
-            grep 'native check:' "$log" | sed "s/^/$copy $arch: /" || true
-            [[ "$(grep -c 'native check:' "$log")" -ge 3 ]] \
-                || { cat "$log"; fail "the checks of the $copy copy under $arch did not all run"; }
+            binary="$work/extracted/$copy/$package/$app_name.app/Contents/MacOS/$app_executable"
+            if [[ -n "$game_dir" ]]; then
+                log="$work/headless-$copy-$arch.log"
+                oa_start_one_game "macos $arch $copy" \
+                    "$log" totala "$game_dir" -- \
+                    arch "-$arch" "$binary"
+                grep 'native check:' "$log" | sed "s/^/$copy $arch totala: /" || true
+            fi
+            if [[ -n "$kingdoms_game_dir" ]]; then
+                log="$work/headless-kingdoms-$copy-$arch.log"
+                oa_start_one_game "macos $arch $copy" \
+                    "$log" kingdoms "$kingdoms_game_dir" -- \
+                    arch "-$arch" "$binary"
+                grep 'Archives mounted:' "$log" | sed "s/^/$copy $arch kingdoms: /" || true
+            fi
         done
         started+=("$arch")
     done
@@ -692,8 +720,12 @@ ls -l "$zip_path" "$pkg_path"
 if [[ "$notarize_app" == 0 || "$notarize_pkg" == 0 ]]; then
     not_release+=("not signed with a Developer ID and notarized throughout (see the settings above)")
 fi
-if [[ -z "$game_dir" ]]; then
-    echo "note: the game was not started (--game-dir)"
+if [[ -z "$game_dir" && -z "$kingdoms_game_dir" ]]; then
+    echo "note: neither game was started (--game-dir, --kingdoms-game-dir)"
+elif [[ -z "$game_dir" ]]; then
+    echo "note: Total Annihilation was not started (--game-dir)"
+elif [[ -z "$kingdoms_game_dir" ]]; then
+    echo "note: Kingdoms was not started (--kingdoms-game-dir)"
 fi
 if [[ ${#not_release[@]} -eq 0 ]]; then
     echo "release $version: built from the tagged tree, signed with a Developer ID, notarized and stapled"

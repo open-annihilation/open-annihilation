@@ -5,11 +5,16 @@ packages it and checks the packages. The maintainer runs it on the Mac that
 holds the project's signing keys. Continuous integration builds and tests
 the game unsigned and never signs or notarizes anything, and no key,
 password or signing identity is kept in the repository or on GitHub. The
-other platforms' packages are not built by a script in this repository yet;
-the Steam Deck package, the Linux x86_64 package with the Deck's own files
-added, is described at the end ([The Steam Deck
-package](#the-steam-deck-package)). The Windows installers are built from
-those packages with
+commands in [Developer builds](#developer-builds) build and start the game
+for a developer. They are not the release packages, and they do not sign,
+notarize or publish. The release packages for Windows, Linux and the Steam
+Deck are made by the regression suite's native packaging script, which adds
+`fonts/`, `registries/`, Classic's packed brain, `coreprime.ccx`,
+`languages/boneyards.tdf` and the page fonts. Windows 95 is
+`nix build .#win95`. The Steam Deck release is that suite's Linux x86_64
+package with the Deck's own files added
+([The Steam Deck package](#the-steam-deck-package)). The Windows installers
+are built from the suite's packages with
 [packaging/windows/open-annihilation.nsi](../../packaging/windows/open-annihilation.nsi)
 ([The Windows installers](#the-windows-installers)).
 
@@ -27,8 +32,15 @@ with or without the `v`), which the application's `Info.plist` must carry:
 | `open-annihilation-vX.Y.Z-macos-universal-symbols/open-annihilation` | the game's executable as the build made it, with the symbols the packaged one is stripped of; it is not shipped, and it is kept for reading the addresses of a player's crash report (its UUID is the packaged executable's) |
 
 Both run on Apple silicon and Intel Macs (arm64 and x86_64) with macOS 11.0
-or later. The folder `work` beside them keeps what the script staged,
-expanded and checked, and the notary service's logs.
+or later. A build whose commit is not tagged with that version inserts the
+commit's twelve-character name after the version
+(`open-annihilation-vX.Y.Z-<commit>-macos-universal`), and `-dirty` when the
+tree has uncommitted changes, so a download cache cannot serve an earlier
+build of the same version. A tagged commit with a clean tree keeps the
+names in the table. A tagged commit with uncommitted changes still inserts
+the commit and `-dirty`, so that build never takes the release's file name.
+The folder `work` beside them keeps what the script staged, expanded and
+checked, and the notary service's logs.
 
 ## What it does
 
@@ -274,11 +286,56 @@ on Intel Macs is a change of its own: the dependencies rebuilt for it, that
 value and the release notes changed, and a run on that release of macOS. Apple silicon needs
 macOS 11.0 in any case.
 
+## Developer builds
+
+These commands build the game so a developer can start it. They are not the
+release packages. The regression suite's native packaging script makes
+the Windows, Linux and Steam Deck release packages. Windows 95's release
+package is `nix build .#win95`. A developer build whose commit does not
+carry the version's tag puts that commit's twelve-character name in the
+file name (`open-annihilation-vX.Y.Z-<commit>-<platform>`), and `-dirty`
+when the tree has uncommitted changes. A tagged commit with a clean tree
+keeps `open-annihilation-vX.Y.Z-<platform>`. A tagged commit with
+uncommitted changes still inserts the commit and `-dirty`. The Nix store
+path carries the source revision. iOS and iPadOS are one project and one
+bundle; the bundle version stays a number.
+
+The executable starts Total Annihilation or Total Annihilation: Kingdoms
+with `--game totala` or `--game kingdoms`. When one of these scripts starts
+what it built, it prints `developer start`. The suite cases
+`macos-headless-start`, `macos-x86-64-headless-start`,
+`windows-x64-headless-start`, `windows-x86-headless-start`,
+`win11arm-arm64-headless-start`, `xp-modern-headless-start`,
+`linux-amd64-headless-start`, `linux-arm64-headless-start`,
+`linux-armhf-headless-start` and `ios-sim-start` start Total Annihilation
+only. These scripts do not run those cases.
+
+| Platform | Developer command | What it builds |
+|---|---|---|
+| macOS | `tools/release_macos.sh` | the macOS release described above |
+| Windows x64 | `tools/build_windows.sh --arch x64` | a developer zip of the executable and the programs beside it |
+| Windows x86 | `tools/build_windows.sh --arch x86` | the same, named `windows-x86` |
+| Windows ARM | `tools/build_windows.sh --arch arm` | the same, named `windows-arm64` |
+| Windows XP | `tools/build_windows.sh --arch xp` | the same, named `windows-xp` |
+| Windows 95 | `tools/build_windows.sh --win95` | a developer zip named `windows-95`; the release package is `nix build .#win95` |
+| Linux x86_64 | `nix build .#linux-x86_64` | the developer build for an x86_64 Linux host |
+| Linux ARM64, including a 64-bit Raspberry Pi | `nix build .#linux-arm64` | the developer build for an aarch64 Linux host, or a cross build from x86_64-linux |
+| Linux ARM32, the 32-bit Raspberry Pi | `nix build .#linux-armhf` | a cross build |
+| iOS and iPadOS | `platforms/ios/scripts/xcode.sh` | one simulator project; `platforms/ios/run.sh --headless --game totala` or `--game kingdoms` starts it |
+| Steam Deck files | `cmake --build build --target oa-steam-deck-files` | the `steam-deck` folder only. The game is the Linux x86_64 package, and the Deck starts only as that package does |
+
+`--game-dir` is the Total Annihilation folder and `--kingdoms-game-dir` is
+the Kingdoms folder. The macOS and Windows scripts start the built program
+headless when those are passed. On iOS, `platforms/ios/run.sh --headless`
+watches the simulator's console and then stops the app. A Mac does not
+produce the Linux packages: the flake lists `x86_64-linux` and
+`aarch64-linux` only.
+
 ## The Steam Deck package
 
-The Linux packages are not built by a script in this repository yet. The
-Steam Deck package is the Linux x86_64 package with one folder more,
-`steam-deck`, beside `open-annihilation`:
+The Steam Deck release package is the suite's Linux x86_64 release package
+with one folder more, `steam-deck`, beside `open-annihilation`. It starts
+only as that Linux package does:
 
 | File | What it holds |
 |---|---|

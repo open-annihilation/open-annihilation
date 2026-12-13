@@ -3,6 +3,9 @@
 
 # How the game is laid out where it is built.
 #
+# One executable carries both games. It starts one of them for a run:
+# --game totala or --game kingdoms.
+#
 # On macOS the game is an application bundle, open-annihilation.app, whose
 # executable is Contents/MacOS/open-annihilation: the bundle's Info.plist
 # (src/app/Info.plist.in) gives it the name the Dock, the application
