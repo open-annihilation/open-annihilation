@@ -292,8 +292,14 @@ uint8_t seat_index(const KingdomsPlayer& seat) noexcept {
 }
 
 bool category_hit(OrderEnv& env, uint32_t stored, uint16_t type) noexcept {
-    const CategoryTable table =
-        require(env.hooks.category_table, "category_table")(env.hooks.context, stored);
+    return category_contains(
+        require(env.hooks.category_table, "category_table")(env.hooks.context, stored), type
+    );
+}
+
+} // namespace
+
+bool category_contains(CategoryTable table, uint16_t type) noexcept {
     if (table.words == nullptr)
         missing("category_table");
     const uint32_t index = static_cast<uint32_t>(type) >> 5;
@@ -302,6 +308,7 @@ bool category_hit(OrderEnv& env, uint32_t stored, uint16_t type) noexcept {
     return (table.words[index] & (1u << (type & 31u))) != 0;
 }
 
+namespace {
 uint32_t weapon_of(const KingdomsUnitDef& definition, uint32_t slot) noexcept {
     if (slot == 0)
         return definition.weapon_1;
@@ -312,7 +319,9 @@ uint32_t weapon_of(const KingdomsUnitDef& definition, uint32_t slot) noexcept {
     missing("weapon");
 }
 
-uint32_t bad_of(const KingdomsUnitDef& definition, uint32_t slot) noexcept {
+} // namespace
+
+uint32_t bad_target_table(const KingdomsUnitDef& definition, uint32_t slot) noexcept {
     if (slot == 0)
         return definition.bad_target_primary;
     if (slot == 1)
@@ -322,6 +331,7 @@ uint32_t bad_of(const KingdomsUnitDef& definition, uint32_t slot) noexcept {
     missing("weapon");
 }
 
+namespace {
 void clear_three(OrderEnv& env, KingdomsUnit& unit) noexcept {
     for (uint32_t slot = 0; slot < static_cast<uint32_t>(weapon_slots); ++slot)
         clear_target(env, unit, slot);
@@ -493,7 +503,7 @@ bool credit_accepted(
     if (category_hit(env, definition.no_target, credit.type_index))
         return false;
     const uint32_t slot = piece(env, unit);
-    if (category_hit(env, bad_of(definition, slot), credit.type_index))
+    if (category_hit(env, bad_target_table(definition, slot), credit.type_index))
         return false;
     const int32_t reached = require(env.hooks.reach_slot, "reach_slot")(
         env.hooks.context, unit, credit, piece(env, unit)

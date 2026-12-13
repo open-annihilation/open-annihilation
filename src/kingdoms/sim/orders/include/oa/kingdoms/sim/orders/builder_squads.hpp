@@ -9,7 +9,11 @@
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 
+#include "oa/kingdoms/sim/orders/build_sites.hpp"
+#include "oa/kingdoms/sim/orders/ground_orders.hpp"
+
 #include <array>
+#include <span>
 #include <cstdint>
 #include <string_view>
 
@@ -18,8 +22,8 @@ namespace oa::kingdoms::sim::orders {
 /// Routines of this unit that have no body yet.
 inline constexpr std::array<std::string_view, 0> builder_squads_not_implemented = {};
 
-/// Squad slots stored on one group. Slot 0 is the first.
-inline constexpr int32_t k_squad_slot_count = 21;
+/// Size of the builder tick's resolved slot array, including slot zero.
+inline constexpr int32_t k_squad_slot_count = squad_table_slot_count;
 
 /// First slot searched for an empty squad.
 inline constexpr int32_t k_squad_slot_first = 2;
@@ -33,93 +37,80 @@ inline constexpr int32_t k_repair_target_limit = 10 * 500;
 /// Units remembered while a squad walk pulls builders back. Same bound as a squad list.
 inline constexpr int32_t k_pull_back_limit = 10 * 500;
 
-/// One squad's units. The caller owns the storage. A null pointer or a count of zero is empty.
-struct SquadRoster {
-    KingdomsUnit** units{};
-    int32_t count{};
-    int32_t capacity{};
-};
+#pragma pack(push, 1)
 
-/// A squad: the seat that owns it, its index, and the units on it.
-struct Squad {
-    KingdomsPlayer* player{};
-    int32_t index{};
-    SquadRoster units{};
-};
-
-struct SquadHelper;
-
-/// The group a helper walks. Slot pointers sit in order from slot 0.
-struct SquadGroup {
-    /// Byte stored, zero-extended, when a helper is initialised.
-    uint8_t mark{};
-    SquadHelper* slots[k_squad_slot_count]{};
-};
-
-/// Helper bound to one squad. The method table is not stored.
-struct SquadHelper {
-    SquadGroup* group{};
-    Squad* squad{};
-    /// Cleared when the helper is initialised. The repair collector is a different object.
-    KingdomsUnit* excluded{};
-    /// Zero-extended byte from the group.
-    uint32_t seat_mark{};
-};
-
-/// Repair targets. The caller owns the storage. A full list ends the program.
+/// Repair list. The caller provides space for up to ten seats of 500 units.
+/// Positions count bytes and each entry holds one unit reference.
 struct RepairTargetList {
-    KingdomsUnit** units{};
-    int32_t count{};
-    int32_t capacity{};
+    oa_ref32 storage{};
+    oa_ref32 begin{};
+    oa_ref32 end{};
+    oa_ref32 limit{};
 };
 
-/// Collector that accepts a unit onto a repair list. Not a squad helper.
+OA_ASSERT_SIZE(RepairTargetList, 0x10);
+OA_ASSERT_OFFSET(RepairTargetList, storage, 0);
+OA_ASSERT_OFFSET(RepairTargetList, begin, 4);
+OA_ASSERT_OFFSET(RepairTargetList, end, 8);
+OA_ASSERT_OFFSET(RepairTargetList, limit, 0xc);
+
+/// The seat collecting repair targets and the unit offering to build.
 struct RepairCollector {
-    KingdomsPlayer* seat{};
-    RepairTargetList* targets{};
-    KingdomsUnit* carrier{};
+    oa_ref32 operations{};
+    oa_ref32 seat{};
+    oa_ref32 targets{};
+    oa_ref32 carrier{};
 };
 
-/// Gate asked before a squad is started. `head` is the seat whose status is read.
-struct ActivateGate {
-    KingdomsPlayer* head{};
-    /// Returned when the gate is not open.
-    uint8_t fallback{};
-};
+OA_ASSERT_SIZE(RepairCollector, 0x10);
+OA_ASSERT_OFFSET(RepairCollector, operations, 0);
+OA_ASSERT_OFFSET(RepairCollector, seat, 4);
+OA_ASSERT_OFFSET(RepairCollector, targets, 8);
+OA_ASSERT_OFFSET(RepairCollector, carrier, 0xc);
 
-/// Two readiness bytes the gate reads before it looks at the seat.
-struct ActivateReadiness {
-    /// Nonzero lets the gate look at the primary byte.
-    uint8_t secondary{};
-    /// Nonzero lets the gate look at the seat.
-    uint8_t primary{};
-};
-
-/// Fields read from a unit's motion record.
+/// Motion fields through the speed word. A zero movement class skips the probe.
 struct MotionView {
-    /// Zero skips the placement probe.
-    int32_t gate{};
-    /// Nonzero means the unit already covers a yard.
+    oa_ref32 navigator{};
+    oa_ref32 gate{};
+    uint8_t carried[0x18]{};
     int32_t yard{};
 };
 
-/// One map cell the activation scan reads.
-struct MapCell {
-    /// Unit index. Zero means the cell holds no unit.
-    uint16_t unit_index{};
-    /// Low bit 0x20 marks a yard cell.
-    uint8_t mark{};
+OA_ASSERT_SIZE(MotionView, 0x24);
+OA_ASSERT_OFFSET(MotionView, navigator, 0);
+OA_ASSERT_OFFSET(MotionView, gate, 4);
+OA_ASSERT_OFFSET(MotionView, carried, 8);
+OA_ASSERT_OFFSET(MotionView, yard, 0x20);
+
+#pragma pack(pop)
+
+/// Readiness inputs from two different settings objects.
+struct ActivateReadiness {
+    uint8_t secondary{};
+    uint8_t primary{};
 };
 
 /// Inclusive range of a seat's units. Empty when `end` is before `begin`.
 using UnitRange = oa::kingdoms::sim::map::UnitWindow;
 
 /// Calls these routines make. An unset call ends the program and names the hook.
-///
-/// `order_reach` is the octagon comparison. `random_bounded` is called directly
-/// and is not a hook: the caller owns the random state.
 struct BuilderSquadHooks {
     void* context{};
+    SquadLinks links{};
+    OrderQueueEnv* queue{};
+    OrderPieceEnv* pieces{};
+    std::span<const map::MapPlot> plots{};
+    uint8_t sea_level{};
+
+    /// The unit owner's build list when a builder is limited to listed types.
+    std::span<const int16_t> (*build_ids)(void*, const KingdomsUnitDef&){};
+
+    /// The collector's list and its caller-owned array, starting at the list's begin.
+    RepairTargetList* (*repair_list)(void*, oa_ref32){};
+    std::span<oa_ref32> (*repair_storage)(void*, oa_ref32){};
+
+    /// Resolve a definition's category reference to its full table.
+    CategoryTable (*category_table)(void*, oa_ref32){};
 
     /// Definition of a unit. Must be set when a routine reads the definition.
     const KingdomsUnitDef* (*unit_definition)(void* context, const KingdomsUnit& unit){};
@@ -141,12 +132,8 @@ struct BuilderSquadHooks {
     /// Motion fields. Must be set when the motion reference is nonzero and a field is read.
     const MotionView* (*unit_motion)(void* context, const KingdomsUnit& unit){};
 
-    /// Dword at the order node. The low byte is the byte test. Must be set when the node
-    /// reference is nonzero.
-    uint32_t (*node_marks)(void* context, const KingdomsUnit& unit){};
-
-    /// Map cell at a cell coordinate, or null when the coordinate has no cell.
-    const MapCell* (*map_cell)(void* context, int32_t cell_x, int32_t cell_z){};
+    /// The order named by a unit's current node.
+    const KingdomsOrder* (*order_at)(void*, oa_ref32){};
 
     /// Inclusive unit array of the match.
     UnitRange (*unit_array)(void* context, const KingdomsGame& game){};
@@ -154,17 +141,11 @@ struct BuilderSquadHooks {
     /// Inclusive units of one seat.
     UnitRange (*seat_units)(void* context, const KingdomsPlayer& seat){};
 
-    /// Nonzero accepts the candidate for repair. The carrier may be null.
-    int32_t (*accept_repair)(void* context, KingdomsUnit* carrier, KingdomsUnit& candidate){};
-
-    /// Nonzero accepts the candidate when repair did not. The carrier may be null.
-    int32_t (*accept_reclaim)(void* context, KingdomsUnit* carrier, KingdomsUnit& candidate){};
-
-    /// Moves a unit onto the squad with this index and stores the index on the unit.
+    /// AI assigns the unit to the given signed squad index. An unchanged index
+    /// does nothing. Dead and held units can only leave (index -1). Removal
+    /// copies the last entry into the hole, leaving the entry past the new end
+    /// untouched. The destination gains the unit and the unit stores its index.
     void (*assign_squad)(void* context, KingdomsUnit& unit, int32_t squad_index){};
-
-    /// Octagon of two cell deltas. The first delta is horizontal.
-    int32_t (*order_reach)(void* context, int32_t dx, int32_t dz){};
 
     /// Nonzero, and for the search a value above zero, keeps the unit.
     int32_t (*unit_worth)(void* context, const KingdomsUnit& unit){};
@@ -187,33 +168,11 @@ struct BuilderSquadHooks {
     /// phase marks are enabled.
     void (*phase_mark)(void* context, KingdomsPhaseTimer& timer, int32_t mark){};
 
-    /// Script id for a script name.
-    uint8_t (*lookup_script)(void* context, const char* name){};
-
-    /// Issues one script. The ten values after the context are the script id, two ones, the
-    /// unit, four zeros, a one, and a zero.
-    void (*issue_order)(
-        void* context,
-        uint8_t script,
-        int32_t first,
-        int32_t second,
-        KingdomsUnit* unit,
-        int32_t third,
-        int32_t fourth,
-        int32_t fifth,
-        int32_t sixth,
-        int32_t seventh,
-        int32_t eighth
-    ){};
-
     /// Tells the unit that something is nearby. The code is 0x10.
     void (*notify_unit)(void* context, KingdomsUnit& unit, int32_t code){};
 
-    /// Clears a script on the unit. The second value is zero.
-    void (*clear_script)(void* context, KingdomsUnit& unit, int32_t code){};
-
-    /// Dword a commander's reaction stores the next tick into.
-    int32_t* (*react_clock)(void* context, KingdomsPlayer& seat){};
+    /// The owner's squad table receives the commander's next ready tick.
+    BuildSquadTable* (*owner_table)(void*, KingdomsPlayer&){};
 
     /// Low byte is the selected weapon index.
     uint8_t (*selected_weapon)(void* context, const KingdomsUnit& unit){};
@@ -237,22 +196,8 @@ struct BuilderSquadHooks {
     /// Aims a weapon slot at the other unit.
     void (*set_target)(void* context, KingdomsUnit& self, KingdomsUnit& other, uint32_t slot){};
 
-    /// Queues the chosen order. Nonzero means the order was queued and the weapon loop stops.
-    int32_t (*queue_order)(
-        void* context,
-        KingdomsUnit& self,
-        KingdomsUnit& other,
-        int32_t zero,
-        int32_t* position,
-        int32_t one,
-        int32_t flag
-    ){};
-
     /// Byte compared with 7 on the activity query.
     uint8_t (*activity_byte)(void* context, const KingdomsUnit& unit){};
-
-    /// Local flags. Bit 0x80 skips the sound.
-    uint32_t (*local_flags)(void* context, const KingdomsUnit& unit){};
 
     /// Plays the commander alarm.
     void (*play_alarm)(void* context, KingdomsUnit& unit){};
@@ -284,9 +229,9 @@ struct BuilderSquadHooks {
 /// The candidate is skipped when it is the carrier, when it is not alive, when it is held,
 /// when neither accept call returns nonzero, when flag bits 0xC are set, or when its credit
 /// seat is this seat and the byte after health is 7. A full list ends the program and names
-/// `repair_targets`. The carrier passed to the accept calls may be null.
+/// `repair_targets`. The candidate reference is also the value appended.
 void sim_collect_repair_target(
-    RepairCollector& collector, KingdomsUnit& candidate, const BuilderSquadHooks& hooks
+    const RepairCollector& collector, oa_ref32 candidate, const BuilderSquadHooks& hooks
 );
 
 /// Reacts to a unit that came nearby.
@@ -296,6 +241,8 @@ void sim_collect_repair_target(
 /// plus 30 plus the simulation tick, and clears a script when the order node has bit 8 set.
 /// The engage path and the three weapon slots run only when the nearby unit is still
 /// acceptable. Sound runs afterwards for the local seat unless the local flags have bit 0x80.
+///
+/// @quirk Build remaining that is not a number compares equal to zero.
 void sim_react_to_nearby_unit(
     KingdomsGame& game,
     KingdomsUnit* other,
@@ -310,8 +257,9 @@ void sim_react_to_nearby_unit(
 /// Callers test only this byte. One means the secondary byte, the primary byte, and the
 /// seat are all set and the seat status is 1. Every other path returns `fallback`. Status 2
 /// does not open the gate.
-[[nodiscard]] uint8_t
-sim_activate_gate(const ActivateGate& gate, const ActivateReadiness& ready) noexcept;
+[[nodiscard]] uint8_t sim_activate_gate(
+    const BuildSquadTable& gate, const ActivateReadiness& ready, const SquadLinks& links
+) noexcept;
 
 /// Issues Activate or Deactivate for the cells around a unit.
 ///
@@ -329,9 +277,11 @@ void sim_activate_around_unit(
 /// index is not 10, and the viewer's alliance byte for that index is 0. The origin arguments
 /// contribute their high halves. The third origin argument is not read. Draws come from
 /// `random_state`. Phase marks 0x21 and 0x22 wrap a placement only when phase marks are on.
+///
+/// @quirk Build remaining that is not a number compares equal to zero.
 [[nodiscard]] KingdomsUnit* sim_jitter_near_unit(
     KingdomsGame& game,
-    const KingdomsPlayer& viewer,
+    const BuildSquadTable& viewer,
     int32_t origin_x,
     int32_t origin_unused,
     int32_t origin_z,
@@ -340,10 +290,11 @@ void sim_activate_around_unit(
     const BuilderSquadHooks& hooks
 );
 
-/// Stores the group, the squad, a clear excluded unit, and the group's mark byte.
-///
-/// The method table is not stored.
-void sim_init_squad_helper(SquadHelper& helper, SquadGroup& group, Squad& squad) noexcept;
+/// Sets the helper's method table and links, clears its wake tick, and
+/// widens the seat index from the squad table. Returns the initialized helper.
+BuildSquad& sim_init_squad_helper(
+    BuildSquad& helper, oa_ref32 table, oa_ref32 state, oa_ref32 operations, const SquadLinks& links
+);
 
 /// Low byte of the build-class test.
 ///
@@ -355,22 +306,24 @@ void sim_init_squad_helper(SquadHelper& helper, SquadGroup& group, Squad& squad)
 );
 
 /// How many squad units match the class and are ready to build.
+///
+/// @quirk Build remaining that is not a number compares equal to zero.
 int32_t sim_count_ready_builders(
-    const SquadHelper& helper, int32_t category, const BuilderSquadHooks& hooks
+    const BuildSquad& helper, int32_t category, const BuilderSquadHooks& hooks
 );
 
 /// How many squad units match the class.
 int32_t
-sim_count_squad_class(const SquadHelper& helper, int32_t category, const BuilderSquadHooks& hooks);
+sim_count_squad_class(const BuildSquad& helper, int32_t category, const BuilderSquadHooks& hooks);
 
 /// Sum of footprint width times footprint height for units that match the class.
 int32_t sim_sum_squad_footprint_area(
-    const SquadHelper& helper, int32_t category, const BuilderSquadHooks& hooks
+    const BuildSquad& helper, int32_t category, const BuilderSquadHooks& hooks
 );
 
 /// Sum of footprint width plus footprint height for units that match the class.
 int32_t sim_sum_squad_footprint_span(
-    const SquadHelper& helper, int32_t category, const BuilderSquadHooks& hooks
+    const BuildSquad& helper, int32_t category, const BuilderSquadHooks& hooks
 );
 
 /// Sum of the first weapon's default damage for armed units that match the class.
@@ -378,7 +331,7 @@ int32_t sim_sum_squad_footprint_span(
 /// A nonzero reload time replaces the damage with the damage divided by the reload time,
 /// toward zero.
 int32_t sim_sum_squad_weapon_field(
-    const SquadHelper& helper, int32_t category, const BuilderSquadHooks& hooks
+    const BuildSquad& helper, int32_t category, const BuilderSquadHooks& hooks
 );
 
 /// Writes the average 16.16 position of units that match the class.
@@ -387,7 +340,7 @@ int32_t sim_sum_squad_weapon_field(
 /// shifted left 16. Returns true when at least one unit matched. An empty match writes
 /// nothing and returns false.
 bool sim_average_squad_position(
-    const SquadHelper& helper,
+    const BuildSquad& helper,
     int32_t out_position[3],
     int32_t category,
     const BuilderSquadHooks& hooks
@@ -398,10 +351,7 @@ bool sim_average_squad_position(
 /// The seat range is inclusive. The height is ignored. The compare is the high 32 bits of
 /// each signed square, added, against the square of the radius.
 int32_t sim_count_units_near_point(
-    const SquadHelper& helper,
-    const int32_t point[3],
-    int32_t radius,
-    const BuilderSquadHooks& hooks
+    const BuildSquad& helper, const int32_t point[3], int32_t radius, const BuilderSquadHooks& hooks
 );
 
 /// Moves outliers off this squad and pulls nearby units of the other squad back.
@@ -411,13 +361,88 @@ int32_t sim_count_units_near_point(
 /// least count times `threshold`. A non-positive threshold with every unit on the mean ends
 /// the program and names `squad_units`, because the selected iterator is past the list.
 /// Units of the other squad inside the same limit are then moved onto this squad.
+///
+/// @quirk The running position sum loses the position in the slot after removal.
+///        This is the former last member, even when a different member moved.
 void sim_walk_builder_orders(
-    SquadHelper& helper, int32_t other_index, int32_t threshold, const BuilderSquadHooks& hooks
+    BuildSquad& helper, int32_t other_index, int32_t threshold, const BuilderSquadHooks& hooks
 );
 
 /// First empty squad slot from 2 through 20, or 0 when every one of those slots is in use.
 ///
 /// A slot is empty when its unit list is null or its count is zero.
-[[nodiscard]] int32_t sim_find_empty_squad_slot(const SquadGroup& group);
+[[nodiscard]] int32_t
+sim_find_empty_squad_slot(const BuildSquadTable& group, const SquadLinks& links);
+
+/// Seat and squad table bound together for the nearby-unit search.
+struct ActivateGate {
+    KingdomsPlayer* head{};
+    BuildSquadTable table{};
+    ActivateGate() = default;
+
+    /// Use the seat directly and keep the fallback in its table.
+    ActivateGate(KingdomsPlayer* player, uint8_t fallback) : head(player) {
+        table.gate_fallback = fallback;
+    }
+};
+
+/// Resolved list storage held by the builder tick and production queue.
+struct SquadRoster {
+    KingdomsUnit** units{};
+    int32_t count{};
+    int32_t capacity{};
+};
+
+/// Slot binding in the tick's array of resolved lists. The index selects
+/// the slot even when the list has no units.
+struct Squad {
+    int32_t index{};
+    KingdomsPlayer* player{};
+    SquadRoster units{};
+};
+
+struct SquadHelper;
+
+/// A table with the low slots already resolved.
+struct SquadGroup {
+    BuildSquadTable table{};
+    SquadHelper* slots[k_squad_slot_count]{};
+};
+
+/// A helper with its table and state already resolved.
+struct SquadHelper {
+    BuildSquad helper{};
+    SquadGroup* group{};
+    Squad* squad{};
+};
+
+/// Gate with the seat already resolved.
+[[nodiscard]] uint8_t
+sim_activate_gate(const ActivateGate& gate, const ActivateReadiness& ready) noexcept;
+
+/// Bind the builder tick's helper to its table and roster.
+void sim_init_squad_helper(SquadHelper& binding, SquadGroup& group, Squad& squad) noexcept;
+
+/// Ready builders in a resolved roster.
+int32_t sim_count_ready_builders(const SquadHelper&, int32_t, const BuilderSquadHooks&);
+/// Weapon sum in a resolved roster.
+int32_t sim_sum_squad_weapon_field(const SquadHelper&, int32_t, const BuilderSquadHooks&);
+/// Average position in a resolved roster.
+bool sim_average_squad_position(const SquadHelper&, int32_t[3], int32_t, const BuilderSquadHooks&);
+/// Redistribute the production queue's resolved rosters.
+void sim_walk_builder_orders(SquadHelper&, int32_t, int32_t, const BuilderSquadHooks&);
+/// Empty builder slot in a resolved group.
+[[nodiscard]] int32_t sim_find_empty_squad_slot(const SquadGroup&);
+/// Nearby placement with the viewing seat already resolved.
+[[nodiscard]] KingdomsUnit* sim_jitter_near_unit(
+    KingdomsGame&,
+    const KingdomsPlayer&,
+    int32_t,
+    int32_t,
+    int32_t,
+    KingdomsUnit&,
+    uint32_t&,
+    const BuilderSquadHooks&
+);
 
 } // namespace oa::kingdoms::sim::orders

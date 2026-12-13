@@ -540,7 +540,7 @@ void test_constructors() {
     World world;
     world.bind();
     SquadGroup group{};
-    group.mark = 3;
+    group.table.seat_index = 3;
     Squad squad{};
     OrderRoster roster{};
     SquadBuildOrder order{};
@@ -558,7 +558,7 @@ void test_constructors() {
     OA_CHECK(world.remember_writes == 1);
     OA_CHECK(world.memory == nullptr);
     OA_CHECK(helper.base.squad == &squad);
-    OA_CHECK(helper.base.seat_mark == 3);
+    OA_CHECK(helper.base.helper.seat_index == 3);
 
     BuildQueueHelper backup{};
     SquadBuildOrder backup_order{};

@@ -57,6 +57,13 @@ struct CategoryTable {
     uint32_t count{};
 };
 
+/// Tests the bit of a unit type in a resolved category table.
+/// An absent table or a type beyond its last word ends the program.
+[[nodiscard]] bool category_contains(CategoryTable table, uint16_t type) noexcept;
+
+/// Category table reference for one of the three weapon slots.
+[[nodiscard]] uint32_t bad_target_table(const KingdomsUnitDef& definition, uint32_t slot) noexcept;
+
 /// Which area walk to run. `park` is the walk a parked builder uses.
 enum class AreaKind : uint32_t { park = 1 };
 

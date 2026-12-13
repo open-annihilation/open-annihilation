@@ -82,7 +82,6 @@ struct World {
     int32_t builds{};
     int32_t inserts{};
     int32_t mark_calls{};
-    uint32_t node_marks = 8;
     WorldPoint inserted{};
     int32_t insert_seat{};
     bool overflow{};
@@ -142,7 +141,8 @@ void bind(World& world) {
         active->carrier.flags = u.carrier == 1 ? 0x04000000u : 0;
         return &active->carrier;
     };
-    hooks.squad.node_marks = [](void*, const KingdomsUnit&) { return active->node_marks; };
+    world.order.marks = 8;
+    hooks.squad.order_at = [](void*, oa_ref32) -> const KingdomsOrder* { return &active->order; };
     hooks.squad.slot_weapon =
         [](void*, const KingdomsUnit& u, int32_t slot) -> const KingdomsWeapon* {
         OA_CHECK(slot == 0);
@@ -223,6 +223,37 @@ void sim_gate_building_build(
     const BuildSquad&, KingdomsUnit& unit, const KingdomsGame&, uint32_t&, const BuildSiteHooks&
 ) {
     active->calls.push_back({Action::gate, &unit});
+}
+
+// The roster queries share a library object with nearby reactions. A builder
+// tick must never reach the reaction's piece lookup or either queue call.
+uint32_t sim_current_piece_flags(const KingdomsUnit*, const OrderPieceStore&) noexcept {
+    OA_CHECK(false);
+    return 0;
+}
+
+int32_t sim_issue_pickup(
+    uint8_t,
+    int32_t,
+    int32_t,
+    KingdomsUnit&,
+    KingdomsUnit*,
+    const int32_t*,
+    int32_t,
+    int32_t,
+    int32_t,
+    int32_t,
+    OrderQueueEnv&
+) noexcept {
+    OA_CHECK(false);
+    return 0;
+}
+
+int32_t sim_queue_chosen_order(
+    KingdomsUnit&, KingdomsUnit&, int32_t, const int32_t*, int32_t, int32_t, OrderQueueEnv&
+) noexcept {
+    OA_CHECK(false);
+    return 0;
 }
 
 void sim_drop_order_pieces(KingdomsUnit& unit, uint32_t flag, OrderPieceEnv& env) {
@@ -2500,7 +2531,7 @@ void check_under(const Sample& sample, int quota, Query query) {
     auto unit = living();
     if constexpr (requires { sample.nodes_mark; }) {
         unit.node_list = 1;
-        active->node_marks = sample.nodes_mark;
+        active->order.marks = sample.nodes_mark;
     } else {
         unit.flags |= k_armed;
     }
@@ -2640,7 +2671,7 @@ void check_gather() {
         self.resize(2);
         active->definitions[0].build_list_a = 1;
         active->definitions[0].max_damage = 4;
-        active->node_marks = c.nodes_mark;
+        active->order.marks = c.nodes_mark;
         self.state.values[0] = c.state_site;
         const oa_ref32 keys[]{41, 41};
         if (c.motion_sites.buffer == gather_sites) {

@@ -6,6 +6,7 @@
 #include "oa/kingdoms/sim/orders/nearby_units.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/orders/builder_squads.hpp"
 #include "oa/test/check.hpp"
 
 #include <cmath>

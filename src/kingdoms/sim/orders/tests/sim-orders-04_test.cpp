@@ -8,6 +8,9 @@
 #include "oa/base/game_math.hpp"
 #include "oa/test/check.hpp"
 
+#include <array>
+#include <bit>
+#include <initializer_list>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -22,18 +25,12 @@ using oa::kingdoms::KingdomsPlayer;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
 using oa::kingdoms::KingdomsWeapon;
-using oa::kingdoms::sim::orders::ActivateGate;
 using oa::kingdoms::sim::orders::ActivateReadiness;
 using oa::kingdoms::sim::orders::BuilderSquadHooks;
-using oa::kingdoms::sim::orders::MapCell;
 using oa::kingdoms::sim::orders::MotionView;
 using oa::kingdoms::sim::orders::RepairCollector;
 using oa::kingdoms::sim::orders::RepairTargetList;
-using oa::kingdoms::sim::orders::Squad;
-using oa::kingdoms::sim::orders::SquadGroup;
-using oa::kingdoms::sim::orders::SquadHelper;
 using oa::kingdoms::sim::orders::UnitRange;
-using oa::kingdoms::sim::orders::k_repair_target_limit;
 using oa::kingdoms::sim::orders::sim_activate_around_unit;
 using oa::kingdoms::sim::orders::sim_activate_gate;
 using oa::kingdoms::sim::orders::sim_average_squad_position;
@@ -51,16 +48,14 @@ using oa::kingdoms::sim::orders::sim_sum_squad_weapon_field;
 using oa::kingdoms::sim::orders::sim_unit_matches_build_class;
 using oa::kingdoms::sim::orders::sim_walk_builder_orders;
 using oa::kingdoms::sim::orders::unit_credit_state;
-using oa::kingdoms::sim::orders::unit_occupy_follow;
-using oa::kingdoms::sim::orders::unit_squad_index;
+
+namespace orders = oa::kingdoms::sim::orders;
 
 namespace {
 
 constexpr uint32_t k_alive = 0x01000000u;
-constexpr uint32_t k_held = 0x1000u;
-constexpr uint32_t k_structure = 0x02000000u;
+constexpr uint32_t k_held = 0x00001000u;
 constexpr uint32_t k_armed = 0x08000000u;
-constexpr uint32_t k_airbase = 0x04000000u;
 
 struct World {
     BuilderSquadHooks hooks{};
@@ -69,22 +64,28 @@ struct World {
     KingdomsPlayer seat{};
     KingdomsPlayer other_seat{};
     MotionView motion{};
-    MapCell cell{};
+    orders::BuildSquadTable table{};
+    orders::OrderPiece pieces[8]{};
+    uint8_t piece_used[8]{};
+    orders::OrderPieceStore store{pieces, piece_used, 8};
+    orders::OrderPieceEnv env{};
+    orders::KingdomsOrder nodes[8]{};
+    uint8_t used[8]{};
+    orders::OrderStore orders{nodes, used, 8};
+    orders::OrderQueueEnv queue{};
+    orders::OrderChoiceHooks choices{};
+    orders::OrderChoiceView view{};
+    orders::ScriptKind script{};
+    uint32_t words[2]{};
+    uint32_t empty[2]{};
     UnitRange units{};
     UnitRange seat_range{};
-    int32_t clock = 0;
     int32_t ranged_index = -1;
     const char* script_name = nullptr;
     uint8_t script_id = 0x2a;
-    int32_t issued[8]{};
-    KingdomsUnit* issued_unit = nullptr;
     int32_t marks[4]{};
     int32_t mark_count = 0;
     int32_t notify_code = -1;
-    int32_t cleared = -1;
-    bool queued = false;
-    int32_t queue_flag = -1;
-    int32_t* queue_position = nullptr;
     bool alarmed = false;
     bool sounded = false;
     int32_t sound_checks = 0;
@@ -93,29 +94,16 @@ struct World {
     int32_t worth = 1;
     int32_t in_range_slot = -1;
     int32_t interest = 1;
-    int32_t reach = 0;
     int32_t query_methods[6]{};
     int32_t query_count = 0;
     int32_t probe_range = -1;
     uint8_t activity_value = 0;
     uint8_t selected = 0;
     uint8_t query = 0;
-    bool repair_yes = true;
-    bool reclaim_yes = false;
     const KingdomsUnit* quiet_interest = nullptr;
     const KingdomsUnit* other_def_unit = nullptr;
     KingdomsUnitDef other_definition{};
     KingdomsUnit* kept_target = nullptr;
-    bool cell_filter = false;
-    int32_t cell_x = 0;
-    int32_t cell_z = 0;
-    int32_t repair_calls = 0;
-    int32_t reclaim_calls = 0;
-    KingdomsUnit* carrier_out = nullptr;
-    Squad* ours = nullptr;
-    Squad* other = nullptr;
-    int32_t assign_count = 0;
-    int32_t last_assign = -1;
 };
 
 World* active = nullptr;
@@ -136,10 +124,6 @@ const KingdomsWeapon* defined_weapon(void*, const KingdomsUnitDef&, int32_t) {
     return &active->weapon;
 }
 
-KingdomsUnit* carrier_of(void*, const KingdomsUnit&) {
-    return active->carrier_out;
-}
-
 KingdomsPlayer* owner_of(void*, const KingdomsUnit& unit) {
     if (unit.seat_byte == 1) {
         return &active->other_seat;
@@ -151,25 +135,6 @@ const MotionView* motion_of(void*, const KingdomsUnit&) {
     return &active->motion;
 }
 
-uint32_t node_marks(void*, const KingdomsUnit&) {
-    return 0;
-}
-
-uint32_t node_marks_clear(void*, const KingdomsUnit&) {
-    return 0x8u;
-}
-
-uint32_t node_marks_one(void*, const KingdomsUnit&) {
-    return 1u;
-}
-
-const MapCell* map_cell(void*, int32_t x, int32_t z) {
-    if (active->cell_filter && (x != active->cell_x || z != active->cell_z)) {
-        return nullptr;
-    }
-    return &active->cell;
-}
-
 UnitRange unit_array(void*, const KingdomsGame&) {
     return active->units;
 }
@@ -179,59 +144,6 @@ UnitRange seat_units(void*, const KingdomsPlayer& seat) {
         return active->seat_range;
     }
     return {};
-}
-
-int32_t accept_repair(void*, KingdomsUnit* carrier, KingdomsUnit&) {
-    ++active->repair_calls;
-    active->carrier_out = carrier;
-    return active->repair_yes ? 1 : 0;
-}
-
-int32_t accept_reclaim(void*, KingdomsUnit*, KingdomsUnit&) {
-    ++active->reclaim_calls;
-    return active->reclaim_yes ? 1 : 0;
-}
-
-void take_from(oa::kingdoms::sim::orders::SquadRoster& roster, KingdomsUnit& unit) {
-    if (roster.units == nullptr) {
-        return;
-    }
-    int32_t write = 0;
-    for (int32_t index = 0; index < roster.count; ++index) {
-        if (roster.units[index] != &unit) {
-            roster.units[write] = roster.units[index];
-            ++write;
-        }
-    }
-    roster.count = write;
-}
-
-void assign_squad(void*, KingdomsUnit& unit, int32_t index) {
-    ++active->assign_count;
-    active->last_assign = index;
-    unit_squad_index(unit) = static_cast<uint32_t>(index);
-    if (active->ours != nullptr) {
-        take_from(active->ours->units, unit);
-    }
-    if (active->other != nullptr) {
-        take_from(active->other->units, unit);
-    }
-    oa::kingdoms::sim::orders::Squad* dest = nullptr;
-    if (active->ours != nullptr && active->ours->index == index) {
-        dest = active->ours;
-    }
-    if (active->other != nullptr && active->other->index == index) {
-        dest = active->other;
-    }
-    if (dest == nullptr || dest->units.count >= dest->units.capacity) {
-        return;
-    }
-    dest->units.units[dest->units.count] = &unit;
-    ++dest->units.count;
-}
-
-int32_t order_reach(void*, int32_t, int32_t) {
-    return active->reach;
 }
 
 int32_t unit_worth(void*, const KingdomsUnit&) {
@@ -258,44 +170,14 @@ void phase_mark(void*, oa::kingdoms::KingdomsPhaseTimer&, int32_t mark) {
 }
 
 uint8_t lookup_script(void*, const char* name) {
+    if (std::strcmp(name, "GROUND_PICKUP") == 0 || std::strcmp(name, "VTOL_PICKUP") == 0)
+        return 0;
     active->script_name = name;
     return active->script_id;
 }
 
-void issue_order(
-    void*,
-    uint8_t,
-    int32_t first,
-    int32_t second,
-    KingdomsUnit* unit,
-    int32_t third,
-    int32_t fourth,
-    int32_t fifth,
-    int32_t sixth,
-    int32_t seventh,
-    int32_t eighth
-) {
-    active->issued[0] = first;
-    active->issued[1] = second;
-    active->issued[2] = third;
-    active->issued[3] = fourth;
-    active->issued[4] = fifth;
-    active->issued[5] = sixth;
-    active->issued[6] = seventh;
-    active->issued[7] = eighth;
-    active->issued_unit = unit;
-}
-
 void notify_unit(void*, KingdomsUnit&, int32_t code) {
     active->notify_code = code;
-}
-
-void clear_script(void*, KingdomsUnit&, int32_t code) {
-    active->cleared = code;
-}
-
-int32_t* react_clock(void*, KingdomsPlayer&) {
-    return &active->clock;
 }
 
 uint8_t selected_weapon(void*, const KingdomsUnit&) {
@@ -330,25 +212,8 @@ void set_target(void*, KingdomsUnit&, KingdomsUnit&, uint32_t slot) {
     ++active->set_count;
 }
 
-int32_t queue_order(
-    void*, KingdomsUnit&, KingdomsUnit&, int32_t, int32_t* position, int32_t, int32_t flag
-) {
-    active->queued = true;
-    active->queue_flag = flag;
-    active->queue_position = position;
-    return 1;
-}
-
 uint8_t activity_byte(void*, const KingdomsUnit&) {
     return active->activity_value;
-}
-
-uint32_t local_flags(void*, const KingdomsUnit&) {
-    return 1u;
-}
-
-uint32_t local_flags_quiet(void*, const KingdomsUnit&) {
-    return 0x80u;
 }
 
 void play_alarm(void*, KingdomsUnit&) {
@@ -366,38 +231,71 @@ void play_unit_sound(void*, KingdomsUnit&) {
 
 void bind(World& world) {
     active = &world;
+    game->unit_array_begin = 100;
+    world.seat.occupied = 1;
+    world.seat.status = 1;
+    world.env.store = &world.store;
+    world.env.game = game;
+    world.env.hooks.destroy_piece = [](void*, orders::OrderPiece& piece) { piece = {}; };
+    world.hooks.pieces = &world.env;
+    world.hooks.owner_table = [](void*, KingdomsPlayer& seat) {
+        OA_CHECK(&seat == &active->seat);
+        return &active->table;
+    };
+    world.hooks.order_at = [](void*, uint32_t ref) -> const orders::KingdomsOrder* {
+        return &active->nodes[ref];
+    };
+    world.hooks.category_table = [](void*, uint32_t id) {
+        return orders::CategoryTable{id == 1 ? active->words : active->empty, 2};
+    };
+    world.hooks.queue = &world.queue;
+    world.queue.game = game;
+    world.queue.unit_count = 2;
+    world.queue.orders = &world.orders;
+    world.queue.hooks.kind_for_name = lookup_script;
+    world.queue.hooks.player_from_ref = [](void*, uint32_t) { return &active->seat; };
+    world.queue.hooks.script_at = [](void*, uint8_t) -> const orders::ScriptKind* {
+        return &active->script;
+    };
+    world.queue.hooks.unit_definition = [](void*, uint32_t) -> const KingdomsUnitDef* {
+        return &active->definition;
+    };
+    world.choices.seat_of = owner_of;
+    world.choices.definition_of = def_of;
+    world.choices.script_index = lookup_script;
+    world.choices.selected_slot = [](void*, const KingdomsUnit&) { return 0u; };
+    world.choices.weapon_of = [](void*, uint32_t) -> const KingdomsWeapon* {
+        return &active->weapon;
+    };
+    world.choices.weapon_engages = [](void*, const KingdomsWeapon&, const KingdomsUnit&) {
+        return 1;
+    };
+    world.choices.excluded_types = [](void*, const KingdomsUnitDef&) -> const uint32_t* {
+        return active->empty;
+    };
+    world.choices.behavior_hold = world.choices.behavior_stone =
+        world.choices.behavior_freeze = [](void*, uint32_t) { return 0u; };
+    world.queue.choice_hooks = &world.choices;
+    world.queue.choice_view = &world.view;
     world.hooks.unit_definition = def_of;
     world.hooks.slot_weapon = slot_weapon;
     world.hooks.defined_weapon = defined_weapon;
-    world.hooks.unit_carrier = carrier_of;
     world.hooks.unit_owner = owner_of;
     world.hooks.unit_motion = motion_of;
-    world.hooks.node_marks = node_marks;
-    world.hooks.map_cell = map_cell;
     world.hooks.unit_array = unit_array;
     world.hooks.seat_units = seat_units;
-    world.hooks.accept_repair = accept_repair;
-    world.hooks.accept_reclaim = accept_reclaim;
-    world.hooks.assign_squad = assign_squad;
-    world.hooks.order_reach = order_reach;
     world.hooks.unit_worth = unit_worth;
     world.hooks.hud_interest = hud_interest;
     world.hooks.probe_placement = probe_placement;
     world.hooks.phase_mark = phase_mark;
-    world.hooks.lookup_script = lookup_script;
-    world.hooks.issue_order = issue_order;
     world.hooks.notify_unit = notify_unit;
-    world.hooks.clear_script = clear_script;
-    world.hooks.react_clock = react_clock;
     world.hooks.selected_weapon = selected_weapon;
     world.hooks.in_range = in_range;
     world.hooks.weapon_query = weapon_query;
     world.hooks.bad_target = bad_target;
     world.hooks.current_target = current_target;
     world.hooks.set_target = set_target;
-    world.hooks.queue_order = queue_order;
     world.hooks.activity_byte = activity_byte;
-    world.hooks.local_flags = local_flags;
     world.hooks.play_alarm = play_alarm;
     world.hooks.sound_playing = sound_playing;
     world.hooks.play_unit_sound = play_unit_sound;
@@ -410,355 +308,2926 @@ KingdomsUnit living() {
     return unit;
 }
 
+using oa::kingdoms::oa_ref32;
+using oa::kingdoms::sim::orders::BuildSquad;
+using oa::kingdoms::sim::orders::BuildSquadTable;
+using oa::kingdoms::sim::orders::KingdomsOrder;
+using oa::kingdoms::sim::orders::SquadLinks;
+using oa::kingdoms::sim::orders::SquadState;
+
+/// Two units on a squad list, sharing a definition and carrying distinct weapons.
+struct SquadSample {
+    KingdomsUnit units[2]{};
+    KingdomsUnitDef definition{};
+    KingdomsOrder order{};
+    KingdomsUnit carrier{};
+    KingdomsWeapon weapons[2]{};
+    KingdomsPlayer seat{};
+    oa::kingdoms::sim::map::UnitWindow window{};
+    SquadState state{};
+    BuildSquad helper{};
+    BuilderSquadHooks hooks{};
+
+    SquadSample(int64_t length, uint32_t first_flags, uint32_t last_flags) {
+        helper.state = 3;
+        state.seat = 4;
+        state.units_begin = 40;
+        state.units_end = state.units_begin + static_cast<uint32_t>(length);
+        units[0].flags = first_flags;
+        units[1].flags = last_flags;
+        hooks.context = this;
+        hooks.links.context = this;
+        hooks.links.state_at = [](void* ctx, oa_ref32 ref) {
+            OA_CHECK(ref == 3);
+            return &static_cast<SquadSample*>(ctx)->state;
+        };
+        hooks.links.seat_at = [](void* ctx, oa_ref32 ref) {
+            OA_CHECK(ref == 4);
+            return &static_cast<SquadSample*>(ctx)->seat;
+        };
+        hooks.links.list_entry = [](void* ctx, oa_ref32 at) -> oa_ref32 {
+            const auto& roster = static_cast<SquadSample*>(ctx)->state;
+            OA_CHECK(at == 40 || at == 44);
+            OA_CHECK(at < roster.units_end);
+            return at == 40 ? 10 : 11;
+        };
+        hooks.links.unit_at = [](void* ctx, oa_ref32 ref) {
+            OA_CHECK(ref == 10 || ref == 11);
+            return &static_cast<SquadSample*>(ctx)->units[ref == 11 ? 1 : 0];
+        };
+        hooks.seat_units = [](void* ctx, const KingdomsPlayer& owner) {
+            const auto& sample = *static_cast<SquadSample*>(ctx);
+            OA_CHECK(&owner == &sample.seat);
+            return sample.window;
+        };
+        hooks.unit_definition = [](void* ctx, const KingdomsUnit& unit) -> const KingdomsUnitDef* {
+            OA_CHECK(unit.def == 5);
+            return &static_cast<SquadSample*>(ctx)->definition;
+        };
+        hooks.order_at = [](void* ctx, oa_ref32 ref) -> const KingdomsOrder* {
+            OA_CHECK(ref == 6);
+            return &static_cast<SquadSample*>(ctx)->order;
+        };
+        hooks.unit_carrier = [](void* ctx, const KingdomsUnit& unit) {
+            OA_CHECK(unit.carrier == 7);
+            return &static_cast<SquadSample*>(ctx)->carrier;
+        };
+        hooks.slot_weapon =
+            [](void* ctx, const KingdomsUnit& unit, int32_t slot) -> const KingdomsWeapon* {
+            OA_CHECK(slot == 0);
+            const auto ref = unit.weapons[0].weapon;
+            OA_CHECK(ref == 8 || ref == 9);
+            return &static_cast<SquadSample*>(ctx)->weapons[ref == 9 ? 1 : 0];
+        };
+    }
+
+    void set_sizes(const int16_t first[2], const int16_t last[2]) {
+        units[0].footprint_x = first[0];
+        units[0].footprint_z = first[1];
+        units[1].footprint_x = last[0];
+        units[1].footprint_z = last[1];
+    }
+
+    static void set_position(KingdomsUnit& unit, const int32_t position[3]) {
+        unit.pos_x = position[0];
+        unit.pos_y = position[1];
+        unit.pos_z = position[2];
+    }
+};
+
+// Reference cases, generated: set rvrwxwvqjj, 2 cases. Do not edit by hand.
+enum SquadInitBuffer : int8_t { squad_init_helper, squad_init_table };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SquadInitRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SquadInitCase {
+    SquadInitRef self{};
+    SquadInitRef table_ref{};
+    uint32_t state_ref{};
+    uint8_t table_seat_index{};
+    /// Index into squad_init_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr SquadInitCase squad_init_cases[] = {
+    {{squad_init_helper, 0}, {squad_init_table, 0}, 25u, 90u, 0, 16},
+    {{squad_init_helper, 0}, {squad_init_table, 0}, 64u, 252u, 16, 16},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SquadInitChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SquadInitChange squad_init_changes[] = {
+    {squad_init_helper, 4, 0x00},  {squad_init_helper, 5, 0x11},  {squad_init_helper, 6, 0x00},
+    {squad_init_helper, 7, 0x38},  {squad_init_helper, 8, 0x19},  {squad_init_helper, 9, 0x00},
+    {squad_init_helper, 10, 0x00}, {squad_init_helper, 11, 0x00}, {squad_init_helper, 12, 0x00},
+    {squad_init_helper, 13, 0x00}, {squad_init_helper, 14, 0x00}, {squad_init_helper, 15, 0x00},
+    {squad_init_helper, 16, 0x5a}, {squad_init_helper, 17, 0x00}, {squad_init_helper, 18, 0x00},
+    {squad_init_helper, 19, 0x00}, {squad_init_helper, 4, 0x00},  {squad_init_helper, 5, 0x11},
+    {squad_init_helper, 6, 0x00},  {squad_init_helper, 7, 0x38},  {squad_init_helper, 8, 0x40},
+    {squad_init_helper, 9, 0x00},  {squad_init_helper, 10, 0x00}, {squad_init_helper, 11, 0x00},
+    {squad_init_helper, 12, 0x00}, {squad_init_helper, 13, 0x00}, {squad_init_helper, 14, 0x00},
+    {squad_init_helper, 15, 0x00}, {squad_init_helper, 16, 0xfc}, {squad_init_helper, 17, 0x00},
+    {squad_init_helper, 18, 0x00}, {squad_init_helper, 19, 0x00},
+};
+// End of reference cases rvrwxwvqjj.
+
+void check_squad_init() {
+    for (const auto& row : squad_init_cases) {
+        BuildSquadTable table{};
+        table.seat_index = row.table_seat_index;
+        SquadLinks links{};
+        links.context = &table;
+        links.table_at = [](void* ctx, oa_ref32) { return static_cast<BuildSquadTable*>(ctx); };
+
+        constexpr uint32_t fill = 0xa5a5a5a5u;
+        BuildSquad helper{0, fill, fill, fill, fill};
+        BuildSquad expected = helper;
+        expected.operations = 17;
+        auto bytes = std::bit_cast<std::array<uint8_t, sizeof(BuildSquad)>>(expected);
+        for (uint32_t i = 0; i < row.change_count; ++i) {
+            const auto& change = squad_init_changes[row.first_change + i];
+            OA_CHECK(change.buffer == squad_init_helper);
+            bytes[change.offset] = change.value;
+        }
+        expected = std::bit_cast<BuildSquad>(bytes);
+        const auto& initialized =
+            sim_init_squad_helper(helper, expected.table, row.state_ref, 17, links);
+        OA_CHECK(&initialized == &helper);
+        OA_CHECK(helper.operations == expected.operations);
+        OA_CHECK(helper.table == expected.table);
+        OA_CHECK(helper.state == expected.state);
+        OA_CHECK(helper.wake_tick == expected.wake_tick);
+        OA_CHECK(helper.seat_index == expected.seat_index);
+
+        orders::SquadGroup group{};
+        group.table = table;
+        orders::Squad squad{};
+        orders::SquadHelper binding{};
+        binding.helper.wake_tick = fill;
+        sim_init_squad_helper(binding, group, squad);
+        OA_CHECK(binding.group == &group && binding.squad == &squad);
+        OA_CHECK(binding.helper.wake_tick == expected.wake_tick);
+        OA_CHECK(binding.helper.seat_index == expected.seat_index);
+    }
+}
+
+// Reference cases, generated: set mtsyhgrxrw, 42 cases. Do not edit by hand.
+enum BuildClassBuffer : int8_t { build_class_unit, build_class_defn, build_class_order };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BuildClassRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct BuildClassCase {
+    BuildClassRef candidate{};
+    int32_t category{};
+    uint32_t unit_flags{};
+    uint32_t unit_motion{};
+    BuildClassRef unit_node{};
+    uint32_t defn_builds{};
+    uint32_t defn_cap{};
+    uint32_t defn_traits{};
+    int16_t defn_depth{};
+    uint32_t order_marks{};
+    uint8_t result{};
+};
+
+inline constexpr BuildClassCase build_class_cases[] = {
+    {{-1, 0}, 0, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 0, 0u, 0u},
+    {{build_class_unit, 0}, 0, 0u, 0u, {-1, 0}, 0u, 0u, 0u, 0, 0u, 0u},
+    {{build_class_unit, 0}, 0, 16781312u, 0u, {-1, 0}, 0u, 0u, 0u, 0, 0u, 0u},
+    {{build_class_unit, 0}, 0, 16777217u, 0u, {-1, 0}, 0u, 0u, 0u, 0, 0u, 1u},
+    {{build_class_unit, 0}, 1, 16777216u, 0u, {-1, 0}, 0u, 0u, 0u, 0, 0u, 0u},
+    {{build_class_unit, 0}, 1, 50331648u, 0u, {-1, 0}, 0u, 0u, 0u, 0, 0u, 1u},
+    {{build_class_unit, 0}, 2, 16777216u, 1u, {-1, 0}, 1u, 0u, 0u, 0, 0u, 1u},
+    {{build_class_unit, 0}, 2, 16777216u, 1u, {-1, 0}, 1u, 262144u, 0u, 0, 0u, 0u},
+    {{build_class_unit, 0}, 2, 16777216u, 0u, {-1, 0}, 1u, 0u, 0u, 0, 0u, 0u},
+    {{build_class_unit, 0}, 2, 50331648u, 1u, {-1, 0}, 1u, 0u, 0u, 0, 0u, 0u},
+    {{build_class_unit, 0}, 2, 16777216u, 1u, {-1, 0}, 0u, 0u, 0u, 0, 0u, 0u},
+    {{build_class_unit, 0}, 3, 16777216u, 1u, {-1, 0}, 1u, 0u, 0u, 0, 0u, 1u},
+    {{build_class_unit, 0}, 3, 16777216u, 1u, {-1, 0}, 1u, 262144u, 0u, 0, 0u, 0u},
+    {{build_class_unit, 0}, 3, 16777216u, 0u, {-1, 0}, 1u, 0u, 0u, 0, 0u, 0u},
+    {{build_class_unit, 0}, 3, 50331648u, 1u, {-1, 0}, 1u, 0u, 0u, 0, 0u, 0u},
+    {{build_class_unit, 0}, 3, 16777216u, 1u, {-1, 0}, 0u, 0u, 0u, 0, 0u, 0u},
+    {{build_class_unit, 0}, 3, 16777216u, 1u, {build_class_order, 0}, 1u, 0u, 0u, 0, 8u, 0u},
+    {{build_class_unit, 0}, 3, 16777216u, 1u, {build_class_order, 0}, 1u, 0u, 0u, 0, 0u, 1u},
+    {{build_class_unit, 0}, 3, 16777216u, 1u, {build_class_order, 0}, 1u, 0u, 0u, 0, 1u, 1u},
+    {{build_class_unit, 0}, 3, 16777216u, 1u, {build_class_order, 0}, 1u, 0u, 0u, 0, 65536u, 1u},
+    {{build_class_unit, 0}, 4, 150994944u, 1u, {-1, 0}, 0u, 0u, 0u, 1, 0u, 1u},
+    {{build_class_unit, 0}, 4, 150994944u, 1u, {-1, 0}, 0u, 0u, 526336u, 1, 0u, 0u},
+    {{build_class_unit, 0}, 4, 16777216u, 1u, {-1, 0}, 0u, 0u, 0u, 1, 0u, 0u},
+    {{build_class_unit, 0}, 4, 184549376u, 1u, {-1, 0}, 0u, 0u, 0u, 1, 0u, 0u},
+    {{build_class_unit, 0}, 4, 150994944u, 1u, {-1, 0}, 1u, 0u, 0u, 1, 0u, 0u},
+    {{build_class_unit, 0}, 5, 150994944u, 1u, {-1, 0}, 0u, 0u, 2048u, 1, 0u, 1u},
+    {{build_class_unit, 0}, 5, 150994944u, 1u, {-1, 0}, 0u, 0u, 524288u, 1, 0u, 0u},
+    {{build_class_unit, 0}, 5, 16777216u, 1u, {-1, 0}, 0u, 0u, 2048u, 1, 0u, 0u},
+    {{build_class_unit, 0}, 5, 184549376u, 1u, {-1, 0}, 0u, 0u, 2048u, 1, 0u, 0u},
+    {{build_class_unit, 0}, 5, 150994944u, 1u, {-1, 0}, 1u, 0u, 2048u, 1, 0u, 0u},
+    {{build_class_unit, 0}, 6, 150994944u, 1u, {-1, 0}, 0u, 0u, 524288u, 1, 0u, 1u},
+    {{build_class_unit, 0}, 6, 150994944u, 1u, {-1, 0}, 0u, 0u, 2048u, 1, 0u, 0u},
+    {{build_class_unit, 0}, 6, 16777216u, 1u, {-1, 0}, 0u, 0u, 524288u, 1, 0u, 0u},
+    {{build_class_unit, 0}, 6, 184549376u, 1u, {-1, 0}, 0u, 0u, 524288u, 1, 0u, 0u},
+    {{build_class_unit, 0}, 6, 150994944u, 1u, {-1, 0}, 1u, 0u, 524288u, 1, 0u, 0u},
+    {{build_class_unit, 0}, 6, 150994944u, 0u, {-1, 0}, 0u, 0u, 524288u, 1, 0u, 0u},
+    {{build_class_unit, 0}, 6, 150994944u, 1u, {-1, 0}, 0u, 0u, 524288u, 0, 0u, 0u},
+    {{build_class_unit, 0}, 6, 150994944u, 1u, {-1, 0}, 0u, 0u, 524288u, -1, 0u, 0u},
+    {{build_class_unit, 0}, 7, 16777216u, 0u, {-1, 0}, 0u, 0u, 0u, 0, 0u, 1u},
+    {{build_class_unit, 0}, 7, 16777216u, 0u, {-1, 0}, 4u, 0u, 0u, 0, 0u, 0u},
+    {{build_class_unit, 0}, 8, 16777216u, 0u, {-1, 0}, 0u, 0u, 0u, 0, 0u, 0u},
+    {{build_class_unit, 0}, -1, 16777216u, 0u, {-1, 0}, 0u, 0u, 0u, 0, 0u, 0u},
+};
+// End of reference cases mtsyhgrxrw.
+
 void check_classes() {
-    World world;
-    bind(world);
-    OA_CHECK(!sim_unit_matches_build_class(nullptr, 0, world.hooks));
-    KingdomsUnit dead{};
-    OA_CHECK(!sim_unit_matches_build_class(&dead, 0, world.hooks));
-    KingdomsUnit held = living();
-    held.flags = k_alive | k_held;
-    OA_CHECK(!sim_unit_matches_build_class(&held, 0, world.hooks));
-    KingdomsUnit unit = living();
-    unit.flags = k_alive | 0x1u;
-    OA_CHECK(sim_unit_matches_build_class(&unit, 0, world.hooks));
-    OA_CHECK(!sim_unit_matches_build_class(&unit, 1, world.hooks));
-    unit.flags = k_alive | k_structure;
-    OA_CHECK(sim_unit_matches_build_class(&unit, 1, world.hooks));
-    unit = living();
-    unit.motion = 1;
-    world.definition.build_list_a = 1;
-    OA_CHECK(sim_unit_matches_build_class(&unit, 2, world.hooks));
-    world.definition.capability_flags = 0x00040000u;
-    OA_CHECK(!sim_unit_matches_build_class(&unit, 2, world.hooks));
-    world.definition.capability_flags = 0;
-    unit.motion = 0;
-    OA_CHECK(!sim_unit_matches_build_class(&unit, 2, world.hooks));
-    unit.motion = 1;
-    unit.node_list = 0;
-    OA_CHECK(sim_unit_matches_build_class(&unit, 3, world.hooks));
-    unit.node_list = 1;
-    world.hooks.node_marks = node_marks;
-    OA_CHECK(sim_unit_matches_build_class(&unit, 3, world.hooks));
-    world.hooks.node_marks = node_marks_clear;
-    OA_CHECK(!sim_unit_matches_build_class(&unit, 3, world.hooks));
-    world.hooks.node_marks = node_marks_one;
-    OA_CHECK(sim_unit_matches_build_class(&unit, 3, world.hooks));
-    world.hooks.node_marks = node_marks;
-    unit = living();
-    world.definition.build_list_a = 0;
-    unit.flags = k_alive | k_armed;
-    OA_CHECK(sim_unit_matches_build_class(&unit, 4, world.hooks));
-    world.definition.trait_flags = 0x00000800u;
-    OA_CHECK(!sim_unit_matches_build_class(&unit, 4, world.hooks));
-    OA_CHECK(sim_unit_matches_build_class(&unit, 5, world.hooks));
-    world.definition.trait_flags = 0;
-    OA_CHECK(!sim_unit_matches_build_class(&unit, 5, world.hooks));
-    unit.motion = 1;
-    world.definition.trait_flags = 0x00080000u;
-    world.definition.min_water_depth = 1;
-    OA_CHECK(sim_unit_matches_build_class(&unit, 6, world.hooks));
-    world.definition.min_water_depth = 0;
-    OA_CHECK(!sim_unit_matches_build_class(&unit, 6, world.hooks));
-    world.definition.build_list_a = 0;
-    OA_CHECK(sim_unit_matches_build_class(&unit, 7, world.hooks));
-    world.definition.build_list_a = 4;
-    OA_CHECK(!sim_unit_matches_build_class(&unit, 7, world.hooks));
-    OA_CHECK(!sim_unit_matches_build_class(&unit, 8, world.hooks));
-    OA_CHECK(!sim_unit_matches_build_class(&unit, -1, world.hooks));
+    for (const auto& row : build_class_cases) {
+        SquadSample sample(0, row.unit_flags, 0);
+        auto& unit = sample.units[0];
+        unit.def = 5;
+        unit.motion = row.unit_motion;
+        unit.node_list = row.unit_node.buffer == build_class_order ? 6 : 0;
+        sample.order.marks = row.order_marks;
+        sample.definition.build_list_a = row.defn_builds;
+        sample.definition.capability_flags = row.defn_cap;
+        sample.definition.trait_flags = row.defn_traits;
+        sample.definition.min_water_depth = row.defn_depth;
+        const auto* candidate = row.candidate.buffer == build_class_unit ? &unit : nullptr;
+        OA_CHECK(sim_unit_matches_build_class(candidate, row.category, sample.hooks) == row.result);
+    }
 }
 
-void check_gate_and_slot() {
-    ActivateGate gate{};
-    gate.fallback = 0x42;
-    ActivateReadiness ready{};
-    OA_CHECK(sim_activate_gate(gate, ready) == 0x42);
-    ready.secondary = 1;
-    OA_CHECK(sim_activate_gate(gate, ready) == 0x42);
-    ready.primary = 1;
-    KingdomsPlayer head{};
-    gate.head = &head;
-    OA_CHECK(sim_activate_gate(gate, ready) == 0x42);
-    head.occupied = 1;
-    head.status = 0;
-    OA_CHECK(sim_activate_gate(gate, ready) == 0x42);
-    head.status = 2;
-    OA_CHECK(sim_activate_gate(gate, ready) == 0x42);
-    head.status = 1;
-    OA_CHECK(sim_activate_gate(gate, ready) == 1);
+// Reference cases, generated: set ptxznyshgg, 18 cases. Do not edit by hand.
+enum ReadyBuildersBuffer : int8_t {
+    ready_builders_helper,
+    ready_builders_state,
+    ready_builders_list,
+    ready_builders_first,
+    ready_builders_last,
+    ready_builders_carrier,
+    ready_builders_defn
+};
 
-    SquadGroup group{};
-    SquadHelper helpers[21]{};
-    Squad squads[21]{};
-    for (int32_t slot = 0; slot < 21; ++slot) {
-        helpers[slot].squad = &squads[slot];
-        group.slots[slot] = &helpers[slot];
-    }
-    OA_CHECK(sim_find_empty_squad_slot(group) == 2);
-    KingdomsUnit* one = nullptr;
-    squads[2].units.units = &one;
-    squads[2].units.count = 0;
-    OA_CHECK(sim_find_empty_squad_slot(group) == 2);
-    squads[2].units.count = 1;
-    OA_CHECK(sim_find_empty_squad_slot(group) == 3);
-    for (int32_t slot = 2; slot <= 20; ++slot) {
-        squads[slot].units.units = &one;
-        squads[slot].units.count = 1;
-    }
-    OA_CHECK(sim_find_empty_squad_slot(group) == 0);
-    squads[20].units.units = nullptr;
-    squads[20].units.count = 0;
-    OA_CHECK(sim_find_empty_squad_slot(group) == 20);
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ReadyBuildersRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
 
-    SquadHelper helper{};
-    group.mark = 0x5a;
-    sim_init_squad_helper(helper, group, squads[0]);
-    OA_CHECK(helper.group == &group);
-    OA_CHECK(helper.squad == &squads[0]);
-    OA_CHECK(helper.excluded == nullptr);
-    OA_CHECK(helper.seat_mark == 0x5a);
-}
+struct ReadyBuildersCase {
+    ReadyBuildersRef self{};
+    int32_t category{};
+    ReadyBuildersRef state_end{};
+    uint32_t first_flags{};
+    int16_t first_health{};
+    uint32_t first_follow{};
+    /// Bit pattern.
+    uint32_t first_remaining{};
+    uint32_t carrier_flags{};
+    uint32_t defn_max_hp{};
+    int32_t result{};
+};
+
+inline constexpr ReadyBuildersCase ready_builders_cases[] = {
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 4},
+     150994976u,
+     3,
+     0u,
+     0x00000000u,
+     0u,
+     4u,
+     1},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 4},
+     150994976u,
+     2,
+     0u,
+     0x00000000u,
+     0u,
+     4u,
+     0},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 4},
+     150994976u,
+     3,
+     0u,
+     0x3f800000u,
+     0u,
+     4u,
+     0},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 4},
+     150994976u,
+     3,
+     0u,
+     0xbf800000u,
+     0u,
+     4u,
+     0},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 4},
+     150994976u,
+     3,
+     0u,
+     0x7fc00000u,
+     0u,
+     4u,
+     1},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 4},
+     150994944u,
+     3,
+     0u,
+     0x00000000u,
+     0u,
+     4u,
+     0},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 4},
+     150994976u,
+     3,
+     1u,
+     0x00000000u,
+     0u,
+     4u,
+     0},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 4},
+     150994976u,
+     3,
+     0u,
+     0x00000000u,
+     16777216u,
+     4u,
+     0},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 4},
+     150994976u,
+     3,
+     0u,
+     0x00000000u,
+     83886080u,
+     4u,
+     1},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 4},
+     150994945u,
+     3,
+     0u,
+     0x00000000u,
+     0u,
+     4u,
+     0},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 4},
+     150994976u,
+     -1,
+     0u,
+     0x00000000u,
+     0u,
+     4u,
+     1},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 4},
+     150994976u,
+     3,
+     0u,
+     0x00000000u,
+     0u,
+     5u,
+     1},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 4},
+     150994976u,
+     3,
+     0u,
+     0x00000000u,
+     0u,
+     6u,
+     0},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 4},
+     150994976u,
+     3,
+     0u,
+     0x00000000u,
+     0u,
+     2147483652u,
+     0},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 0},
+     150994976u,
+     3,
+     0u,
+     0x00000000u,
+     0u,
+     4u,
+     0},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 8},
+     150994976u,
+     3,
+     0u,
+     0x00000000u,
+     0u,
+     4u,
+     2},
+    {{ready_builders_helper, 0},
+     0,
+     {ready_builders_list, 8},
+     150994944u,
+     3,
+     0u,
+     0x00000000u,
+     0u,
+     4u,
+     1},
+    {{ready_builders_helper, 0},
+     1,
+     {ready_builders_list, 8},
+     150994976u,
+     3,
+     0u,
+     0x00000000u,
+     0u,
+     4u,
+     0},
+};
+// End of reference cases ptxznyshgg.
+
+// Reference cases, generated: set rtmqjwhvmh, 6 cases. Do not edit by hand.
+enum SquadCountBuffer : int8_t {
+    squad_count_helper,
+    squad_count_state,
+    squad_count_list,
+    squad_count_first,
+    squad_count_last
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SquadCountRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SquadCountCase {
+    SquadCountRef self{};
+    int32_t category{};
+    SquadCountRef state_end{};
+    uint32_t first_flags{};
+    uint32_t last_flags{};
+    int32_t result{};
+};
+
+inline constexpr SquadCountCase squad_count_cases[] = {
+    {{squad_count_helper, 0}, 0, {squad_count_list, 8}, 150994944u, 16777216u, 2},
+    {{squad_count_helper, 0}, 0, {squad_count_list, 0}, 150994944u, 16777216u, 0},
+    {{squad_count_helper, 0}, 1, {squad_count_list, 8}, 150994944u, 16777216u, 0},
+    {{squad_count_helper, 0}, 1, {squad_count_list, 8}, 150994944u, 50331648u, 1},
+    {{squad_count_helper, 0}, 1, {squad_count_list, 8}, 50331648u, 16777216u, 1},
+    {{squad_count_helper, 0}, 0, {squad_count_list, 4}, 150994944u, 16777216u, 1},
+};
+// End of reference cases rtmqjwhvmh.
+
+// Reference cases, generated: set grpynvtnvr, 7 cases. Do not edit by hand.
+enum SquadAreaBuffer : int8_t {
+    squad_area_helper,
+    squad_area_state,
+    squad_area_list,
+    squad_area_first,
+    squad_area_last
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SquadAreaRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SquadAreaCase {
+    SquadAreaRef self{};
+    int32_t category{};
+    SquadAreaRef state_end{};
+    uint32_t first_flags{};
+    int16_t first_size[2]{};
+    uint32_t last_flags{};
+    int16_t last_size[2]{};
+    int32_t result{};
+};
+
+inline constexpr SquadAreaCase squad_area_cases[] = {
+    {{squad_area_helper, 0}, 0, {squad_area_list, 8}, 150994944u, {3, 4}, 16777216u, {2, 5}, 22},
+    {{squad_area_helper, 0}, 0, {squad_area_list, 0}, 150994944u, {3, 4}, 16777216u, {2, 5}, 0},
+    {{squad_area_helper, 0}, 1, {squad_area_list, 8}, 150994944u, {3, 4}, 16777216u, {2, 5}, 0},
+    {{squad_area_helper, 0}, 1, {squad_area_list, 8}, 150994944u, {3, 4}, 50331648u, {2, 5}, 10},
+    {{squad_area_helper, 0}, 1, {squad_area_list, 8}, 50331648u, {3, 4}, 16777216u, {2, 5}, 12},
+    {{squad_area_helper, 0}, 0, {squad_area_list, 4}, 150994944u, {3, 4}, 16777216u, {2, 5}, 12},
+    {{squad_area_helper, 0}, 0, {squad_area_list, 8}, 150994944u, {-3, 7}, 16777216u, {1, -8}, -29},
+};
+// End of reference cases grpynvtnvr.
+
+// Reference cases, generated: set wpryksvvrq, 7 cases. Do not edit by hand.
+enum SquadSpanBuffer : int8_t {
+    squad_span_helper,
+    squad_span_state,
+    squad_span_list,
+    squad_span_first,
+    squad_span_last
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SquadSpanRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SquadSpanCase {
+    SquadSpanRef self{};
+    int32_t category{};
+    SquadSpanRef state_end{};
+    uint32_t first_flags{};
+    int16_t first_size[2]{};
+    uint32_t last_flags{};
+    int16_t last_size[2]{};
+    int32_t result{};
+};
+
+inline constexpr SquadSpanCase squad_span_cases[] = {
+    {{squad_span_helper, 0}, 0, {squad_span_list, 8}, 150994944u, {3, 4}, 16777216u, {2, 5}, 14},
+    {{squad_span_helper, 0}, 0, {squad_span_list, 0}, 150994944u, {3, 4}, 16777216u, {2, 5}, 0},
+    {{squad_span_helper, 0}, 1, {squad_span_list, 8}, 150994944u, {3, 4}, 16777216u, {2, 5}, 0},
+    {{squad_span_helper, 0}, 1, {squad_span_list, 8}, 150994944u, {3, 4}, 50331648u, {2, 5}, 7},
+    {{squad_span_helper, 0}, 1, {squad_span_list, 8}, 50331648u, {3, 4}, 16777216u, {2, 5}, 7},
+    {{squad_span_helper, 0}, 0, {squad_span_list, 4}, 150994944u, {3, 4}, 16777216u, {2, 5}, 7},
+    {{squad_span_helper, 0}, 0, {squad_span_list, 8}, 150994944u, {-3, 7}, 16777216u, {1, -8}, -3},
+};
+// End of reference cases wpryksvvrq.
+
+// Reference cases, generated: set xqnrwvhwqx, 8 cases. Do not edit by hand.
+enum SquadDamageBuffer : int8_t {
+    squad_damage_helper,
+    squad_damage_state,
+    squad_damage_list,
+    squad_damage_first,
+    squad_damage_last,
+    squad_damage_primary,
+    squad_damage_secondary
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SquadDamageRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SquadDamageCase {
+    SquadDamageRef self{};
+    int32_t category{};
+    SquadDamageRef state_end{};
+    uint32_t first_flags{};
+    uint32_t last_flags{};
+    uint16_t primary_damage{};
+    uint16_t primary_reload{};
+    uint16_t secondary_damage{};
+    uint16_t secondary_reload{};
+    int32_t result{};
+};
+
+inline constexpr SquadDamageCase squad_damage_cases[] = {
+    {{squad_damage_helper, 0},
+     0,
+     {squad_damage_list, 8},
+     150994944u,
+     16777216u,
+     10u,
+     0u,
+     65535u,
+     13u,
+     10},
+    {{squad_damage_helper, 0},
+     0,
+     {squad_damage_list, 8},
+     150994944u,
+     16777216u,
+     10u,
+     4u,
+     65535u,
+     13u,
+     2},
+    {{squad_damage_helper, 0},
+     0,
+     {squad_damage_list, 8},
+     150994944u,
+     16777216u,
+     10u,
+     3u,
+     65535u,
+     13u,
+     3},
+    {{squad_damage_helper, 0},
+     0,
+     {squad_damage_list, 8},
+     150994944u,
+     150994944u,
+     10u,
+     0u,
+     65535u,
+     13u,
+     5051},
+    {{squad_damage_helper, 0},
+     0,
+     {squad_damage_list, 8},
+     16777216u,
+     150994944u,
+     10u,
+     0u,
+     65535u,
+     13u,
+     5041},
+    {{squad_damage_helper, 0},
+     1,
+     {squad_damage_list, 8},
+     150994944u,
+     150994944u,
+     10u,
+     2u,
+     65535u,
+     13u,
+     0},
+    {{squad_damage_helper, 0},
+     1,
+     {squad_damage_list, 8},
+     150994944u,
+     184549376u,
+     10u,
+     2u,
+     65535u,
+     13u,
+     5041},
+    {{squad_damage_helper, 0},
+     0,
+     {squad_damage_list, 0},
+     150994944u,
+     150994944u,
+     10u,
+     3u,
+     65535u,
+     13u,
+     0},
+};
+// End of reference cases xqnrwvhwqx.
+
+// Reference cases, generated: set wmnwkyznwq, 6 cases. Do not edit by hand.
+enum SquadAverageBuffer : int8_t {
+    squad_average_helper,
+    squad_average_state,
+    squad_average_list,
+    squad_average_first,
+    squad_average_last,
+    squad_average_out
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SquadAverageRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SquadAverageCase {
+    SquadAverageRef self{};
+    SquadAverageRef point{};
+    int32_t category{};
+    SquadAverageRef state_end{};
+    uint32_t first_flags{};
+    int32_t first_position[3]{};
+    uint32_t last_flags{};
+    int32_t last_position[3]{};
+    uint8_t result{};
+    /// Index into squad_average_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr SquadAverageCase squad_average_cases[] = {
+    {{squad_average_helper, 0},
+     {squad_average_out, 0},
+     0,
+     {squad_average_list, 8},
+     150994944u,
+     {131072, 262144, 393216},
+     16777216u,
+     {262144, 393216, 524288},
+     1u,
+     0,
+     12},
+    {{squad_average_helper, 0},
+     {squad_average_out, 0},
+     0,
+     {squad_average_list, 0},
+     150994944u,
+     {131072, 262144, 393216},
+     16777216u,
+     {262144, 393216, 524288},
+     0u,
+     12,
+     0},
+    {{squad_average_helper, 0},
+     {squad_average_out, 0},
+     0,
+     {squad_average_list, 4},
+     150994944u,
+     {-196608, 262144, 393216},
+     16777216u,
+     {262144, 393216, 524288},
+     1u,
+     12,
+     11},
+    {{squad_average_helper, 0},
+     {squad_average_out, 0},
+     1,
+     {squad_average_list, 8},
+     150994944u,
+     {131072, 262144, 393216},
+     16777216u,
+     {262144, 393216, 524288},
+     0u,
+     23,
+     0},
+    {{squad_average_helper, 0},
+     {squad_average_out, 0},
+     1,
+     {squad_average_list, 8},
+     150994944u,
+     {131072, 262144, 393216},
+     50331648u,
+     {262144, 393216, 524288},
+     1u,
+     23,
+     12},
+    {{squad_average_helper, 0},
+     {squad_average_out, 0},
+     0,
+     {squad_average_list, 8},
+     150994944u,
+     {-393217, -131073, -1},
+     16777216u,
+     {131072, -131072, -262144},
+     1u,
+     35,
+     9},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SquadAverageChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SquadAverageChange squad_average_changes[] = {
+    {squad_average_out, 0, 0x00},  {squad_average_out, 1, 0x00},  {squad_average_out, 2, 0x03},
+    {squad_average_out, 3, 0x00},  {squad_average_out, 4, 0x00},  {squad_average_out, 5, 0x00},
+    {squad_average_out, 6, 0x05},  {squad_average_out, 7, 0x00},  {squad_average_out, 8, 0x00},
+    {squad_average_out, 9, 0x00},  {squad_average_out, 10, 0x07}, {squad_average_out, 11, 0x00},
+    {squad_average_out, 0, 0x00},  {squad_average_out, 1, 0x00},  {squad_average_out, 2, 0xfd},
+    {squad_average_out, 4, 0x00},  {squad_average_out, 5, 0x00},  {squad_average_out, 6, 0x04},
+    {squad_average_out, 7, 0x00},  {squad_average_out, 8, 0x00},  {squad_average_out, 9, 0x00},
+    {squad_average_out, 10, 0x06}, {squad_average_out, 11, 0x00}, {squad_average_out, 0, 0x00},
+    {squad_average_out, 1, 0x00},  {squad_average_out, 2, 0x04},  {squad_average_out, 3, 0x00},
+    {squad_average_out, 4, 0x00},  {squad_average_out, 5, 0x00},  {squad_average_out, 6, 0x06},
+    {squad_average_out, 7, 0x00},  {squad_average_out, 8, 0x00},  {squad_average_out, 9, 0x00},
+    {squad_average_out, 10, 0x08}, {squad_average_out, 11, 0x00}, {squad_average_out, 0, 0x00},
+    {squad_average_out, 1, 0x00},  {squad_average_out, 2, 0xfe},  {squad_average_out, 4, 0x00},
+    {squad_average_out, 5, 0x00},  {squad_average_out, 6, 0xfe},  {squad_average_out, 8, 0x00},
+    {squad_average_out, 9, 0x00},  {squad_average_out, 10, 0xfe},
+};
+// End of reference cases wmnwkyznwq.
 
 void check_sums() {
-    World world;
-    bind(world);
-    KingdomsUnit units[2]{};
-    units[0] = living();
-    units[1] = living();
-    units[0].footprint_x = 3;
-    units[0].footprint_z = 4;
-    units[1].footprint_x = 2;
-    units[1].footprint_z = 5;
-    units[0].pos_x = 2 << 16;
-    units[0].pos_y = 4 << 16;
-    units[0].pos_z = 6 << 16;
-    units[1].pos_x = 4 << 16;
-    units[1].pos_y = 6 << 16;
-    units[1].pos_z = 8 << 16;
-    units[0].flags = k_alive | k_armed;
-    units[1].flags = k_alive;
-    KingdomsUnit* pointers[2] = {&units[0], &units[1]};
-    Squad squad{};
-    squad.units.units = pointers;
-    squad.units.count = 2;
-    squad.units.capacity = 2;
-    SquadHelper helper{};
-    helper.squad = &squad;
-    world.weapon.damage_default = 10;
-    world.weapon.reload_time = 0;
-    OA_CHECK(sim_count_squad_class(helper, 0, world.hooks) == 2);
-    OA_CHECK(sim_sum_squad_footprint_area(helper, 0, world.hooks) == 22);
-    OA_CHECK(sim_sum_squad_footprint_span(helper, 0, world.hooks) == 14);
-    OA_CHECK(sim_sum_squad_weapon_field(helper, 0, world.hooks) == 10);
-    world.weapon.reload_time = 4;
-    OA_CHECK(sim_sum_squad_weapon_field(helper, 0, world.hooks) == 2);
-    world.weapon.reload_time = 3;
-    OA_CHECK(sim_sum_squad_weapon_field(helper, 0, world.hooks) == 3);
-    int32_t position[3] = {-1, -1, -1};
-    OA_CHECK(sim_average_squad_position(helper, position, 0, world.hooks));
-    OA_CHECK(position[0] == (3 << 16));
-    OA_CHECK(position[1] == (5 << 16));
-    OA_CHECK(position[2] == (7 << 16));
-    squad.units.count = 0;
-    position[0] = 9;
-    OA_CHECK(!sim_average_squad_position(helper, position, 0, world.hooks));
-    OA_CHECK(position[0] == 9);
-    units[0].pos_x = static_cast<int32_t>(-3) << 16;
-    squad.units.count = 1;
-    OA_CHECK(sim_average_squad_position(helper, position, 0, world.hooks));
-    OA_CHECK(position[0] == (static_cast<int32_t>(-3) << 16));
-
-    units[0].flags = k_alive | k_armed | 0x20u;
-    units[0].build_remaining = 0.0f;
-    unit_occupy_follow(units[0]) = 0;
-    units[0].health = 3;
-    units[0].carrier = 0;
-    world.definition.max_damage = 4;
-    squad.units.count = 1;
-    OA_CHECK(sim_count_ready_builders(helper, 0, world.hooks) == 1);
-    units[0].health = 2;
-    OA_CHECK(sim_count_ready_builders(helper, 0, world.hooks) == 0);
-    units[0].health = 3;
-    units[0].build_remaining = 1.0f;
-    OA_CHECK(sim_count_ready_builders(helper, 0, world.hooks) == 0);
-    units[0].build_remaining = 0.0f;
-    units[0].flags = k_alive | k_armed;
-    OA_CHECK(sim_count_ready_builders(helper, 0, world.hooks) == 0);
-    units[0].flags = k_alive | k_armed | 0x20u;
-    unit_occupy_follow(units[0]) = 1;
-    OA_CHECK(sim_count_ready_builders(helper, 0, world.hooks) == 0);
-    unit_occupy_follow(units[0]) = 0;
-    units[0].carrier = 1;
-    KingdomsUnit carrier = living();
-    world.carrier_out = &carrier;
-    OA_CHECK(sim_count_ready_builders(helper, 0, world.hooks) == 0);
-    carrier.flags = k_alive | k_airbase;
-    OA_CHECK(sim_count_ready_builders(helper, 0, world.hooks) == 1);
-    units[0].carrier = 0;
-    units[0].flags = k_alive | k_armed | 0x1u;
-    units[0].health = 3;
-    OA_CHECK(sim_count_ready_builders(helper, 0, world.hooks) == 0);
+    for (const auto& row : ready_builders_cases) {
+        SquadSample sample(row.state_end.offset, row.first_flags, 0x09000020u);
+        sample.definition.max_damage = row.defn_max_hp;
+        sample.carrier.flags = row.carrier_flags;
+        auto& first = sample.units[0];
+        first.def = 5;
+        first.carrier = row.carrier_flags != 0 ? 7 : 0;
+        first.health = row.first_health;
+        first.build_remaining = std::bit_cast<float>(row.first_remaining);
+        first.occupy_follow = row.first_follow;
+        sample.units[1].def = 5;
+        sample.units[1].health = 100;
+        OA_CHECK(sim_count_ready_builders(sample.helper, row.category, sample.hooks) == row.result);
+        orders::Squad squad{};
+        KingdomsUnit* members[] = {&sample.units[0], &sample.units[1]};
+        const int32_t count = static_cast<int32_t>(row.state_end.offset / 4);
+        squad.units = {count == 0 ? nullptr : members, count, 2};
+        orders::SquadHelper binding{};
+        binding.squad = &squad;
+        OA_CHECK(sim_count_ready_builders(binding, row.category, sample.hooks) == row.result);
+    }
+    for (const auto& row : squad_count_cases) {
+        SquadSample sample(row.state_end.offset, row.first_flags, row.last_flags);
+        OA_CHECK(sim_count_squad_class(sample.helper, row.category, sample.hooks) == row.result);
+    }
+    for (const auto& row : squad_area_cases) {
+        SquadSample sample(row.state_end.offset, row.first_flags, row.last_flags);
+        sample.set_sizes(row.first_size, row.last_size);
+        OA_CHECK(
+            sim_sum_squad_footprint_area(sample.helper, row.category, sample.hooks) == row.result
+        );
+    }
+    for (const auto& row : squad_span_cases) {
+        SquadSample sample(row.state_end.offset, row.first_flags, row.last_flags);
+        sample.set_sizes(row.first_size, row.last_size);
+        OA_CHECK(
+            sim_sum_squad_footprint_span(sample.helper, row.category, sample.hooks) == row.result
+        );
+    }
+    for (const auto& row : squad_damage_cases) {
+        SquadSample sample(row.state_end.offset, row.first_flags, row.last_flags);
+        sample.units[0].weapons[0].weapon = 8;
+        sample.units[1].weapons[0].weapon = 9;
+        sample.weapons[0].damage_default = row.primary_damage;
+        sample.weapons[0].reload_time = row.primary_reload;
+        sample.weapons[1].damage_default = row.secondary_damage;
+        sample.weapons[1].reload_time = row.secondary_reload;
+        OA_CHECK(
+            sim_sum_squad_weapon_field(sample.helper, row.category, sample.hooks) == row.result
+        );
+    }
+    for (const auto& row : squad_average_cases) {
+        SquadSample sample(row.state_end.offset, row.first_flags, row.last_flags);
+        SquadSample::set_position(sample.units[0], row.first_position);
+        SquadSample::set_position(sample.units[1], row.last_position);
+        int32_t position[3] = {-1, -1, -1};
+        const bool matched =
+            sim_average_squad_position(sample.helper, position, row.category, sample.hooks);
+        OA_CHECK(matched == row.result);
+        uint8_t expected[12];
+        std::memset(expected, 0xff, sizeof(expected));
+        for (uint32_t i = 0; i < row.change_count; ++i) {
+            const auto& change = squad_average_changes[row.first_change + i];
+            OA_CHECK(change.buffer == squad_average_out);
+            expected[change.offset] = change.value;
+        }
+        OA_CHECK(std::memcmp(expected, position, sizeof(position)) == 0);
+    }
 }
+
+// Reference cases, generated: set stwykrxmzr, 13 cases. Do not edit by hand.
+enum SquadNearBuffer : int8_t {
+    squad_near_helper,
+    squad_near_state,
+    squad_near_seat,
+    squad_near_pool,
+    squad_near_point
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SquadNearRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SquadNearCase {
+    SquadNearRef self{};
+    SquadNearRef origin{};
+    int32_t radius{};
+    int32_t state_number{};
+    SquadNearRef seat_begin{};
+    SquadNearRef seat_end{};
+    uint32_t pool_flags{};
+    uint32_t pool_number{};
+    uint32_t pool_last_flags{};
+    uint32_t pool_last_number{};
+    int32_t pool_last_position[3]{};
+    int32_t point_position[3]{};
+    int32_t result{};
+};
+
+inline constexpr SquadNearCase squad_near_cases[] = {
+    {{squad_near_helper, 0},
+     {squad_near_point, 0},
+     2,
+     3,
+     {squad_near_pool, 0},
+     {squad_near_pool, 312},
+     16777216u,
+     3u,
+     16777216u,
+     9u,
+     {0, 0, 0},
+     {131072, 99, 0},
+     1},
+    {{squad_near_helper, 0},
+     {squad_near_point, 0},
+     3,
+     3,
+     {squad_near_pool, 0},
+     {squad_near_pool, 312},
+     16777216u,
+     3u,
+     16777216u,
+     9u,
+     {0, 0, 0},
+     {131072, 99, 0},
+     1},
+    {{squad_near_helper, 0},
+     {squad_near_point, 0},
+     1,
+     3,
+     {squad_near_pool, 0},
+     {squad_near_pool, 312},
+     16777216u,
+     3u,
+     16777216u,
+     9u,
+     {0, 0, 0},
+     {131072, 99, 0},
+     0},
+    {{squad_near_helper, 0},
+     {squad_near_point, 0},
+     2,
+     3,
+     {squad_near_pool, 0},
+     {squad_near_pool, 312},
+     16777216u,
+     3u,
+     16777216u,
+     9u,
+     {0, 0, 0},
+     {-131072, 99, 0},
+     1},
+    {{squad_near_helper, 0},
+     {squad_near_point, 0},
+     2,
+     3,
+     {squad_near_pool, 0},
+     {squad_near_pool, 312},
+     16777216u,
+     3u,
+     16777216u,
+     9u,
+     {0, 0, 0},
+     {146544, 99, 0},
+     0},
+    {{squad_near_helper, 0},
+     {squad_near_point, 0},
+     3,
+     3,
+     {squad_near_pool, 0},
+     {squad_near_pool, 312},
+     16777216u,
+     3u,
+     16777216u,
+     9u,
+     {0, 0, 0},
+     {146544, 99, 0},
+     1},
+    {{squad_near_helper, 0},
+     {squad_near_point, 0},
+     3,
+     3,
+     {squad_near_pool, 312},
+     {squad_near_pool, 0},
+     16777216u,
+     3u,
+     16777216u,
+     9u,
+     {0, 0, 0},
+     {131072, 99, 0},
+     0},
+    {{squad_near_helper, 0},
+     {squad_near_point, 0},
+     3,
+     3,
+     {squad_near_pool, 0},
+     {squad_near_pool, 312},
+     16781312u,
+     3u,
+     16777216u,
+     9u,
+     {0, 0, 0},
+     {131072, 99, 0},
+     0},
+    {{squad_near_helper, 0},
+     {squad_near_point, 0},
+     3,
+     3,
+     {squad_near_pool, 0},
+     {squad_near_pool, 312},
+     0u,
+     3u,
+     16777216u,
+     9u,
+     {0, 0, 0},
+     {131072, 99, 0},
+     0},
+    {{squad_near_helper, 0},
+     {squad_near_point, 0},
+     5,
+     3,
+     {squad_near_pool, 0},
+     {squad_near_pool, 312},
+     16777216u,
+     3u,
+     16777216u,
+     3u,
+     {196608, 0, 262144},
+     {0, 2000000, 0},
+     2},
+    {{squad_near_helper, 0},
+     {squad_near_point, 0},
+     4,
+     3,
+     {squad_near_pool, 0},
+     {squad_near_pool, 312},
+     16777216u,
+     3u,
+     16777216u,
+     3u,
+     {0, 0, 327680},
+     {0, 0, 327680},
+     1},
+    {{squad_near_helper, 0},
+     {squad_near_point, 0},
+     1,
+     3,
+     {squad_near_pool, 0},
+     {squad_near_pool, 312},
+     16777216u,
+     3u,
+     16777216u,
+     9u,
+     {0, 0, 0},
+     {65535, 0, 65535},
+     1},
+    {{squad_near_helper, 0},
+     {squad_near_point, 0},
+     1,
+     3,
+     {squad_near_pool, 0},
+     {squad_near_pool, 312},
+     16777216u,
+     3u,
+     16777216u,
+     9u,
+     {0, 0, 0},
+     {65536, 0, 65536},
+     0},
+};
+// End of reference cases stwykrxmzr.
 
 void check_near() {
-    World world;
-    bind(world);
-    KingdomsUnit units[2]{};
-    units[0] = living();
-    units[1] = living();
-    unit_squad_index(units[0]) = 3;
-    unit_squad_index(units[1]) = 9;
-    units[0].pos_x = 0;
-    units[1].pos_x = 0;
-    Squad squad{};
-    squad.index = 3;
-    squad.player = &world.seat;
-    world.seat.index = 4;
-    world.ranged_index = 4;
-    world.seat_range = {&units[0], &units[1]};
-    SquadHelper helper{};
-    helper.squad = &squad;
-    const int32_t point[3] = {0x20000, 99, 0};
-    OA_CHECK(sim_count_units_near_point(helper, point, 2, world.hooks) == 1);
-    OA_CHECK(sim_count_units_near_point(helper, point, 3, world.hooks) == 1);
-    OA_CHECK(sim_count_units_near_point(helper, point, 1, world.hooks) == 0);
-    const int32_t negative[3] = {-0x20000, 0, 0};
-    OA_CHECK(sim_count_units_near_point(helper, negative, 2, world.hooks) == 1);
-    const int32_t tight[3] = {146544, 0, 0};
-    OA_CHECK(sim_count_units_near_point(helper, tight, 2, world.hooks) == 0);
-    OA_CHECK(sim_count_units_near_point(helper, tight, 3, world.hooks) == 1);
-    world.seat_range = {&units[1], &units[0]};
-    OA_CHECK(sim_count_units_near_point(helper, point, 3, world.hooks) == 0);
-    world.seat_range = {&units[0], &units[1]};
-    units[0].flags = k_alive | k_held;
-    OA_CHECK(sim_count_units_near_point(helper, point, 3, world.hooks) == 0);
-    units[0].flags = 0;
-    OA_CHECK(sim_count_units_near_point(helper, point, 3, world.hooks) == 0);
+    for (const auto& row : squad_near_cases) {
+        SquadSample sample(0, row.pool_flags, row.pool_last_flags);
+        sample.state.number = row.state_number;
+        sample.units[0].squad_index = row.pool_number;
+        sample.units[1].squad_index = row.pool_last_number;
+        SquadSample::set_position(sample.units[1], row.pool_last_position);
+        sample.window.begin = row.seat_begin.offset == 0 ? &sample.units[0] : &sample.units[1];
+        sample.window.end = row.seat_end.offset == 0 ? &sample.units[0] : &sample.units[1];
+        OA_CHECK(
+            sim_count_units_near_point(
+                sample.helper, row.point_position, row.radius, sample.hooks
+            ) == row.result
+        );
+    }
 }
 
-void check_collect() {
-    World world;
-    bind(world);
-    world.seat.index = 2;
-    KingdomsUnit candidate = living();
-    KingdomsUnit* storage[2] = {};
-    RepairTargetList list{};
-    list.units = storage;
-    list.capacity = 2;
-    RepairCollector collector{};
-    collector.seat = &world.seat;
-    collector.targets = &list;
-    collector.carrier = &candidate;
-    sim_collect_repair_target(collector, candidate, world.hooks);
-    OA_CHECK(list.count == 0);
-    collector.carrier = nullptr;
-    candidate.flags = k_alive | k_held;
-    sim_collect_repair_target(collector, candidate, world.hooks);
-    OA_CHECK(list.count == 0);
-    candidate.flags = k_alive | 0xcu;
-    sim_collect_repair_target(collector, candidate, world.hooks);
-    OA_CHECK(list.count == 0);
-    candidate.flags = k_alive;
-    candidate.credit_seat = 2;
-    unit_credit_state(candidate) = 7;
-    sim_collect_repair_target(collector, candidate, world.hooks);
-    OA_CHECK(list.count == 0);
-    unit_credit_state(candidate) = 0;
-    candidate.flags = k_alive | 0x1u;
-    world.repair_yes = false;
-    world.reclaim_yes = true;
-    sim_collect_repair_target(collector, candidate, world.hooks);
-    OA_CHECK(list.count == 1);
-    OA_CHECK(storage[0] == &candidate);
-    OA_CHECK(world.reclaim_calls == 1);
-    list.count = 2;
-    world.repair_yes = true;
-    bool aborted = false;
-#ifndef _WIN32
-    const pid_t child = fork();
-    if (child == 0) {
-        sim_collect_repair_target(collector, candidate, world.hooks);
-        _exit(0);
+// clang-format off
+// Reference cases, generated: set kkwvnqwmwt, 18 cases. Do not edit by hand.
+enum WalkBuffer : int8_t { walk_pool, walk_lists, walk_states, walk_helpers, walk_table, walk_seat, walk_game, walk_memory };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct WalkRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct WalkCase {
+    const char* name{};
+    WalkRef helper{};
+    int32_t destination{};
+    int32_t limit{};
+    int16_t pool_x0{};
+    int16_t pool_z0{};
+    uint32_t pool_squad0{};
+    uint32_t pool_flags0{};
+    int16_t pool_x1{};
+    int16_t pool_z1{};
+    uint32_t pool_squad1{};
+    int16_t pool_x2{};
+    int16_t pool_z2{};
+    uint32_t pool_squad2{};
+    int16_t pool_x3{};
+    int16_t pool_z3{};
+    uint32_t pool_squad3{};
+    uint32_t lists_initial[8]{};
+    int32_t states_two{};
+    uint32_t states_ours[2]{};
+    uint32_t states_theirs[2]{};
+    WalkRef match{};
+    /// Index into walk_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into walk_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr WalkCase walk_cases[] = {
+    {"slot filled after removal", {walk_helpers, 0}, 2, 100, 100, 0, 1u, 16777216u, 0, 0, 1u, 0, 0, 1u, 4, 0, 1u, {939528192u, 939528504u, 939528816u, 939529128u, 0u, 0u, 0u, 0u}, 2, {939529472u, 939529488u}, {939529488u, 939529488u}, {walk_game, 0}, 0, 17, 0, 3},
+    {"subtract z after removal", {walk_helpers, 0}, 2, 1, 0, 100, 1u, 16777216u, 0, 0, 1u, 0, 0, 1u, 0, 4, 1u, {939528192u, 939528504u, 939528816u, 939529128u, 0u, 0u, 0u, 0u}, 2, {939529472u, 939529488u}, {939529488u, 939529488u}, {walk_game, 0}, 17, 17, 3, 3},
+    {"take first", {walk_helpers, 0}, 2, 10, 0, 0, 2u, 16777216u, 31, 0, 2u, 62, 0, 2u, 0, 0, 0u, {0u, 0u, 0u, 0u, 939528192u, 939528504u, 939528816u, 0u}, 2, {939529472u, 939529472u}, {939529488u, 939529500u}, {walk_game, 0}, 34, 7, 6, 1},
+    {"strict pull back", {walk_helpers, 0}, 2, 100, 0, 0, 1u, 16777216u, 10, 0, 2u, -9, 0, 2u, 0, 0, 0u, {939528192u, 0u, 0u, 0u, 939528504u, 939528816u, 0u, 0u}, 2, {939529472u, 939529476u}, {939529488u, 939529496u}, {walk_game, 0}, 41, 6, 7, 3},
+    {"pull two", {walk_helpers, 0}, 2, 20, 4, 1, 1u, 16777216u, 7, 2, 2u, 5, 1, 2u, 2, 9, 2u, {939528192u, 0u, 0u, 0u, 939528504u, 939528816u, 939529128u, 0u}, 2, {939529472u, 939529476u}, {939529488u, 939529500u}, {walk_game, 0}, 47, 12, 10, 5},
+    {"tie at threshold", {walk_helpers, 0}, 2, 8, 0, 0, 1u, 16777216u, 8, 0, 1u, 0, 0, 0u, 0, 0, 0u, {939528192u, 939528504u, 0u, 0u, 0u, 0u, 0u, 0u}, 2, {939529472u, 939529480u}, {939529488u, 939529488u}, {walk_game, 0}, 59, 6, 15, 3},
+    {"self", {walk_helpers, 0}, 1, 8, 0, 0, 0u, 16777216u, 8, 0, 1u, 0, 0, 0u, 0, 0, 0u, {939528192u, 939528504u, 0u, 0u, 0u, 0u, 0u, 0u}, 2, {939529472u, 939529480u}, {939529488u, 939529488u}, {walk_game, 0}, 65, 0, 18, 0},
+    {"missing", {walk_helpers, 0}, 3, 8, 0, 0, 1u, 16777216u, 8, 0, 1u, 0, 0, 0u, 0, 0, 0u, {939528192u, 939528504u, 0u, 0u, 0u, 0u, 0u, 0u}, 2, {939529472u, 939529480u}, {939529488u, 939529488u}, {walk_game, 0}, 65, 0, 18, 0},
+    {"wrong index", {walk_helpers, 0}, 2, 8, 0, 0, 1u, 16777216u, 8, 0, 1u, 0, 0, 0u, 0, 0, 0u, {939528192u, 939528504u, 0u, 0u, 0u, 0u, 0u, 0u}, 3, {939529472u, 939529480u}, {939529488u, 939529488u}, {walk_game, 0}, 65, 0, 18, 0},
+    {"dead", {walk_helpers, 0}, 2, 8, 0, 0, 1u, 0u, 8, 0, 1u, 0, 0, 0u, 0, 0, 0u, {939528192u, 939528504u, 0u, 0u, 0u, 0u, 0u, 0u}, 2, {939529472u, 939529480u}, {939529488u, 939529488u}, {walk_game, 0}, 65, 0, 18, 0},
+    {"held", {walk_helpers, 0}, 2, 8, 0, 0, 1u, 16781312u, 8, 0, 1u, 0, 0, 0u, 0, 0, 0u, {939528192u, 939528504u, 0u, 0u, 0u, 0u, 0u, 0u}, 2, {939529472u, 939529480u}, {939529488u, 939529488u}, {walk_game, 0}, 65, 0, 18, 0},
+    {"one unchanged size", {walk_helpers, 0}, 2, 10, 20, 0, 0u, 16777216u, 0, 0, 1u, 0, 0, 1u, -12, 0, 1u, {939528192u, 939528504u, 939528816u, 939529128u, 0u, 0u, 0u, 0u}, 2, {939529472u, 939529488u}, {939529488u, 939529488u}, {walk_game, 0}, 65, 4, 18, 0},
+    {"both empty", {walk_helpers, 0}, 2, 10, 0, 0, 0u, 16777216u, 0, 0, 0u, 0, 0, 0u, 0, 0, 0u, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 2, {939529472u, 939529472u}, {939529488u, 939529488u}, {walk_game, 0}, 69, 0, 18, 0},
+    {"cannot take", {walk_helpers, 0}, 2, 10, 0, 0, 2u, 0u, 2, 0, 2u, 0, 0, 0u, 0, 0, 0u, {0u, 0u, 0u, 0u, 939528192u, 939528504u, 0u, 0u}, 2, {939529472u, 939529472u}, {939529488u, 939529496u}, {walk_game, 0}, 69, 0, 18, 0},
+    {"last moves", {walk_helpers, 0}, 2, 1, 0, 0, 1u, 16777216u, 0, 0, 1u, 100, 0, 1u, 0, 0, 0u, {939528192u, 939528504u, 939528816u, 0u, 0u, 0u, 0u, 0u}, 2, {939529472u, 939529484u}, {939529488u, 939529488u}, {walk_game, 0}, 69, 6, 18, 1},
+    {"already on target squad", {walk_helpers, 0}, 2, 8, 0, 0, 2u, 16777216u, 8, 0, 1u, 0, 0, 0u, 0, 0, 0u, {939528192u, 939528504u, 0u, 0u, 0u, 0u, 0u, 0u}, 2, {939529472u, 939529480u}, {939529488u, 939529488u}, {walk_game, 0}, 75, 0, 19, 0},
+    {"stop when origin count stays fixed", {walk_helpers, 0}, 2, 10, -80, 0, 0u, 16777216u, -100, 0, 1u, -100, 0, 1u, -112, 0, 1u, {939528192u, 939528504u, 939528816u, 939529128u, 0u, 0u, 0u, 0u}, 2, {939529472u, 939529488u}, {939529488u, 939529488u}, {walk_game, 0}, 75, 4, 19, 0},
+    {"unused slot", {walk_helpers, 0}, 0, 100, 100, 0, 1u, 16777216u, 0, 0, 1u, 0, 0, 1u, 4, 0, 1u, {939528192u, 939528504u, 939528816u, 939529128u, 0u, 0u, 0u, 0u}, 2, {939529472u, 939529488u}, {939529488u, 939529488u}, {walk_game, 0}, 79, 0, 19, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct WalkChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr WalkChange walk_changes[] = {
+    {walk_pool, 512, 0x02},
+    {walk_pool, 824, 0x02},
+    {walk_lists, 0, 0xa8},
+    {walk_lists, 1, 0x13},
+    {walk_lists, 4, 0x00},
+    {walk_lists, 5, 0x10},
+    {walk_lists, 16, 0x70},
+    {walk_lists, 17, 0x12},
+    {walk_lists, 19, 0x38},
+    {walk_lists, 20, 0x38},
+    {walk_lists, 21, 0x11},
+    {walk_lists, 23, 0x38},
+    {walk_lists, 24, 0x70},
+    {walk_lists, 25, 0x12},
+    {walk_lists, 27, 0x38},
+    {walk_states, 384, 0x08},
+    {walk_states, 580, 0x18},
+    {walk_pool, 512, 0x02},
+    {walk_pool, 824, 0x02},
+    {walk_lists, 0, 0xa8},
+    {walk_lists, 1, 0x13},
+    {walk_lists, 4, 0x00},
+    {walk_lists, 5, 0x10},
+    {walk_lists, 16, 0x70},
+    {walk_lists, 17, 0x12},
+    {walk_lists, 19, 0x38},
+    {walk_lists, 20, 0x38},
+    {walk_lists, 21, 0x11},
+    {walk_lists, 23, 0x38},
+    {walk_lists, 24, 0x70},
+    {walk_lists, 25, 0x12},
+    {walk_lists, 27, 0x38},
+    {walk_states, 384, 0x08},
+    {walk_states, 580, 0x18},
+    {walk_pool, 200, 0x01},
+    {walk_lists, 1, 0x10},
+    {walk_lists, 3, 0x38},
+    {walk_lists, 16, 0x70},
+    {walk_lists, 17, 0x12},
+    {walk_states, 384, 0x04},
+    {walk_states, 580, 0x18},
+    {walk_pool, 824, 0x01},
+    {walk_lists, 4, 0x70},
+    {walk_lists, 5, 0x12},
+    {walk_lists, 7, 0x38},
+    {walk_states, 384, 0x08},
+    {walk_states, 580, 0x14},
+    {walk_pool, 512, 0x01},
+    {walk_pool, 824, 0x01},
+    {walk_lists, 4, 0x38},
+    {walk_lists, 5, 0x11},
+    {walk_lists, 7, 0x38},
+    {walk_lists, 8, 0x70},
+    {walk_lists, 9, 0x12},
+    {walk_lists, 11, 0x38},
+    {walk_lists, 16, 0xa8},
+    {walk_lists, 17, 0x13},
+    {walk_states, 384, 0x0c},
+    {walk_states, 580, 0x14},
+    {walk_lists, 0, 0x38},
+    {walk_lists, 1, 0x11},
+    {walk_lists, 4, 0x00},
+    {walk_lists, 5, 0x10},
+    {walk_lists, 17, 0x10},
+    {walk_lists, 19, 0x38},
+    {walk_pool, 200, 0x02},
+    {walk_lists, 17, 0x10},
+    {walk_lists, 19, 0x38},
+    {walk_states, 580, 0x14},
+    {walk_pool, 824, 0x02},
+    {walk_lists, 16, 0x70},
+    {walk_lists, 17, 0x12},
+    {walk_lists, 19, 0x38},
+    {walk_states, 384, 0x08},
+    {walk_states, 580, 0x14},
+    {walk_pool, 200, 0x02},
+    {walk_lists, 17, 0x10},
+    {walk_lists, 19, 0x38},
+    {walk_states, 580, 0x14},
+};
+enum WalkCalled : uint8_t { walk_calls_reserve, walk_calls_release };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct WalkCall {
+    WalkCalled called{};
+    uint8_t argument_count{};
+    WalkRef arguments[1]{};
+    WalkRef result{};
+};
+inline constexpr WalkCall walk_calls[] = {
+    {walk_calls_reserve, 1, {{-1, 4}}, {walk_memory, 0}},
+    {walk_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {walk_calls_release, 1, {{walk_memory, 0}}, {-1, 0}},
+    {walk_calls_reserve, 1, {{-1, 4}}, {walk_memory, 0}},
+    {walk_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {walk_calls_release, 1, {{walk_memory, 0}}, {-1, 0}},
+    {walk_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {walk_calls_reserve, 1, {{-1, 4}}, {walk_memory, 0}},
+    {walk_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {walk_calls_release, 1, {{walk_memory, 0}}, {-1, 0}},
+    {walk_calls_reserve, 1, {{-1, 4}}, {walk_memory, 0}},
+    {walk_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {walk_calls_reserve, 1, {{-1, 8}}, {walk_memory, 16}},
+    {walk_calls_release, 1, {{walk_memory, 0}}, {-1, 0}},
+    {walk_calls_release, 1, {{walk_memory, 16}}, {-1, 0}},
+    {walk_calls_reserve, 1, {{-1, 4}}, {walk_memory, 0}},
+    {walk_calls_release, 1, {{-1, 0}}, {-1, 0}},
+    {walk_calls_release, 1, {{walk_memory, 0}}, {-1, 0}},
+    {walk_calls_release, 1, {{-1, 0}}, {-1, 0}},
+};
+// End of reference cases kkwvnqwmwt.
+// Reference cases, generated: set wqmmxpwzxg, 5 cases. Do not edit by hand.
+enum OpenSlotBuffer : int8_t { open_slot_slots, open_slot_helpers, open_slot_states, open_slot_lists };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct OpenSlotRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct OpenSlotCase {
+    const char* name{};
+    OpenSlotRef table{};
+    OpenSlotRef slots_two{};
+    OpenSlotRef slots_three{};
+    OpenSlotRef slots_last{};
+    int32_t result{};
+};
+inline constexpr OpenSlotCase open_slot_cases[] = {
+    {"null begin", {open_slot_slots, 0}, {open_slot_helpers, 0}, {open_slot_helpers, 20}, {open_slot_helpers, 20}, 2},
+    {"equal ends", {open_slot_slots, 0}, {open_slot_helpers, 40}, {open_slot_helpers, 20}, {open_slot_helpers, 20}, 2},
+    {"next slot", {open_slot_slots, 0}, {open_slot_helpers, 20}, {open_slot_helpers, 40}, {open_slot_helpers, 20}, 3},
+    {"last slot", {open_slot_slots, 0}, {open_slot_helpers, 20}, {open_slot_helpers, 20}, {open_slot_helpers, 40}, 20},
+    {"no vacancy", {open_slot_slots, 0}, {open_slot_helpers, 20}, {open_slot_helpers, 20}, {open_slot_helpers, 20}, 0},
+};
+// End of reference cases wqmmxpwzxg.
+// clang-format on
+
+using oa::kingdoms::oa_ref32;
+using oa::kingdoms::sim::orders::BuildSquad;
+using oa::kingdoms::sim::orders::BuildSquadTable;
+using oa::kingdoms::sim::orders::SquadState;
+
+struct WalkRecords {
+    KingdomsUnit pool[4]{};
+    oa_ref32 lists[8]{};
+    SquadState states[3]{};
+    BuildSquad helpers[3]{};
+    BuildSquadTable table{};
+};
+
+/// A seat with room for all four units on either squad.
+struct WalkFixture {
+    WalkRecords records{};
+    BuilderSquadHooks hooks{};
+    oa_ref32 first_unit{};
+    uint32_t pulls{};
+    bool seeding{};
+
+    explicit WalkFixture(const WalkCase& c) {
+        auto& r = records;
+        std::memcpy(r.lists, c.lists_initial, sizeof r.lists);
+        first_unit = r.lists[0] != 0 ? r.lists[0] : r.lists[4];
+        const int32_t xs[] = {c.pool_x0, c.pool_x1, c.pool_x2, c.pool_x3};
+        const int32_t zs[] = {c.pool_z0, c.pool_z1, c.pool_z2, c.pool_z3};
+        const uint32_t indices[] = {c.pool_squad0, c.pool_squad1, c.pool_squad2, c.pool_squad3};
+        for (int i = 0; i < 4; ++i) {
+            r.pool[i].pos_x = xs[i] * 65536;
+            r.pool[i].pos_z = zs[i] * 65536;
+            r.pool[i].squad_index = indices[i];
+            r.pool[i].flags = i == 0 ? c.pool_flags0 : 0x01000000u;
+        }
+        r.states[1].number = 1;
+        r.states[1].units_begin = c.states_ours[0];
+        r.states[1].units_end = c.states_ours[1];
+        r.states[2].number = c.states_two;
+        r.states[2].units_begin = c.states_theirs[0];
+        r.states[2].units_end = c.states_theirs[1];
+        seeding = c.states_ours[0] == c.states_ours[1];
+        for (auto& helper : r.helpers)
+            helper.table = 1;
+        r.helpers[0].state = 2;
+        r.helpers[1].state = 3;
+        r.table.squads[1] = 1;
+        r.table.squads[2] = 2;
+
+        hooks.context = this;
+        hooks.links.context = this;
+        hooks.links.table_at = [](void* context, oa_ref32 table) {
+            OA_CHECK(table == 1);
+            return &static_cast<WalkFixture*>(context)->records.table;
+        };
+        hooks.links.squad_at = [](void* context, oa_ref32 ref) -> BuildSquad* {
+            return ref == 0 ? nullptr
+                            : &static_cast<WalkFixture*>(context)->records.helpers[ref - 1];
+        };
+        hooks.links.state_at = [](void* context, oa_ref32 ref) {
+            return &static_cast<WalkFixture*>(context)->records.states[ref - 1];
+        };
+        hooks.links.list_entry = [](void* context, oa_ref32 position) {
+            return static_cast<WalkFixture*>(context)->entry(position);
+        };
+        hooks.links.unit_at = [](void* context, oa_ref32 ref) {
+            auto& fixture = *static_cast<WalkFixture*>(context);
+            const auto offset = ref - fixture.first_unit;
+            OA_CHECK(offset < sizeof fixture.records.pool && offset % sizeof(KingdomsUnit) == 0);
+            return &fixture.records.pool
+                        [offset < sizeof fixture.records.pool ? offset / sizeof(KingdomsUnit) : 0];
+        };
+        hooks.assign_squad = [](void* context, KingdomsUnit& unit, int32_t number) {
+            static_cast<WalkFixture*>(context)->assign(unit, number);
+        };
     }
-    int status = 0;
-    OA_CHECK(waitpid(child, &status, 0) == child);
-    aborted = WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT;
+
+    oa_ref32& entry(oa_ref32 position) {
+        const auto offset = position - records.states[1].units_begin;
+        OA_CHECK(offset < sizeof records.lists && offset % 4 == 0);
+        return records.lists[offset < sizeof records.lists ? offset / 4 : 0];
+    }
+
+    /// The last entry fills the hole and remains in place past the new end.
+    void take_from(SquadState& state, oa_ref32 ref) {
+        for (oa_ref32 position = state.units_begin; position < state.units_end; position += 4) {
+            if (entry(position) == ref) {
+                state.units_end -= 4;
+                entry(position) = entry(state.units_end);
+                return;
+            }
+        }
+    }
+
+    void assign(KingdomsUnit& unit, int32_t number) {
+        const auto old = static_cast<int32_t>(unit.squad_index);
+        if (old == number || (number != -1 && (unit.flags & (k_alive | k_held)) != k_alive))
+            return;
+        if (number == 1) {
+            if (!seeding)
+                ++pulls;
+            seeding = false;
+        }
+        const auto index = static_cast<oa_ref32>(&unit - records.pool);
+        const auto ref = first_unit + index * static_cast<oa_ref32>(sizeof(KingdomsUnit));
+        if (old > 0)
+            take_from(records.states[old], ref);
+        if (number > 0) {
+            auto& target = records.states[number];
+            entry(target.units_end) = ref;
+            target.units_end += 4;
+        }
+        unit.squad_index = static_cast<uint32_t>(number);
+    }
+};
+
+/// Check both lists, including every slot past each end, and the units' squad numbers.
+void check_walk() {
+    for (const auto& c : walk_cases) {
+        WalkFixture world(c);
+        auto& r = world.records;
+        WalkRecords expected = r;
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& change = walk_changes[c.first_change + i];
+            auto apply = [&](auto& target) {
+                OA_CHECK(change.offset < sizeof target);
+                reinterpret_cast<unsigned char*>(&target)[change.offset] = change.value;
+            };
+            switch (change.buffer) {
+            case walk_pool:
+                apply(expected.pool);
+                break;
+            case walk_lists:
+                apply(expected.lists);
+                break;
+            case walk_states:
+                apply(expected.states);
+                break;
+            default:
+                OA_CHECK(false);
+                break;
+            }
+        }
+        sim_walk_builder_orders(r.helpers[0], c.destination, c.limit, world.hooks);
+        OA_CHECK(std::memcmp(r.lists, expected.lists, sizeof r.lists) == 0);
+        OA_CHECK(std::memcmp(r.states, expected.states, sizeof r.states) == 0);
+        OA_CHECK(std::memcmp(r.pool, expected.pool, sizeof r.pool) == 0);
+        OA_CHECK(std::memcmp(r.helpers, expected.helpers, sizeof r.helpers) == 0);
+        OA_CHECK(std::memcmp(&r.table, &expected.table, sizeof r.table) == 0);
+
+        // These cases remember at most two units. Each addition grows the temporary
+        // list by one entry, while the fixed store needs no allocation.
+        uint32_t remembered = 0;
+        for (uint32_t i = 0; i < c.call_count; ++i) {
+            const auto& call = walk_calls[c.first_call + i];
+            if (call.called == walk_calls_reserve) {
+                ++remembered;
+                OA_CHECK(call.arguments[0].offset == 4 * remembered);
+            }
+        }
+        OA_CHECK(world.pulls == remembered);
+
+        // Replay the four-member move through the tick's resolved slots.
+        if (&c == &walk_cases[0]) {
+            struct Slots {
+                WalkFixture fixture{walk_cases[0]};
+                orders::SquadGroup group{};
+                orders::SquadHelper helpers[2]{};
+                orders::Squad squads[2]{};
+                KingdomsUnit* members[2][4]{};
+
+                void refresh() {
+                    auto& records = fixture.records;
+                    for (int i = 0; i < 2; ++i) {
+                        const auto& state = records.states[i + 1];
+                        auto& roster = squads[i].units;
+                        roster.count =
+                            static_cast<int32_t>((state.units_end - state.units_begin) / 4);
+                        for (int j = 0; j < 4; ++j) {
+                            const auto ref = records.lists[4 * i + j];
+                            members[i][j] =
+                                ref == 0 ? nullptr : fixture.hooks.links.unit_at(&fixture, ref);
+                        }
+                    }
+                }
+            } slots;
+
+            for (int i = 0; i < 2; ++i) {
+                auto& squad = slots.squads[i];
+                squad.index = i + 1;
+                squad.units = {slots.members[i], 0, 4};
+                sim_init_squad_helper(slots.helpers[i], slots.group, squad);
+                slots.group.slots[i + 1] = &slots.helpers[i];
+            }
+            slots.refresh();
+            BuilderSquadHooks hooks{};
+            hooks.context = &slots;
+            hooks.assign_squad = [](void* ctx, KingdomsUnit& unit, int32_t index) {
+                auto& live = *static_cast<Slots*>(ctx);
+                live.fixture.assign(unit, index);
+                live.refresh();
+            };
+            sim_walk_builder_orders(slots.helpers[0], c.destination, c.limit, hooks);
+            const auto& actual = slots.fixture.records;
+            OA_CHECK(std::memcmp(actual.lists, expected.lists, sizeof actual.lists) == 0);
+            OA_CHECK(std::memcmp(actual.states, expected.states, sizeof actual.states) == 0);
+            OA_CHECK(std::memcmp(actual.pool, expected.pool, sizeof actual.pool) == 0);
+        }
+    }
+}
+
+void check_slots() {
+    for (const auto& c : open_slot_cases) {
+        WalkFixture world(walk_cases[0]);
+        auto& r = world.records;
+        for (oa_ref32 i = 0; i < 3; ++i)
+            r.helpers[i].state = i + 1;
+        r.states[1].units_end = r.states[1].units_begin + 4;
+        r.states[2].units_begin = r.states[2].units_end;
+        for (int slot = 0; slot <= 21; ++slot)
+            r.table.squads[slot] = slot >= 2 && slot <= 20 ? 2 : 1;
+        auto helper_ref = [](OpenSlotRef ref) {
+            OA_CHECK(ref.buffer == open_slot_helpers);
+            return 1u + static_cast<oa_ref32>(ref.offset) / 20u;
+        };
+        r.table.squads[2] = helper_ref(c.slots_two);
+        r.table.squads[3] = helper_ref(c.slots_three);
+        r.table.squads[20] = helper_ref(c.slots_last);
+        OA_CHECK(sim_find_empty_squad_slot(r.table, world.hooks.links) == c.result);
+
+        orders::SquadGroup group{};
+        orders::SquadHelper helpers[3]{};
+        orders::Squad squads[3]{};
+        KingdomsUnit* list[1]{&r.pool[0]};
+        squads[1].units = {list, 1, 1};
+        squads[2].units = {list, 0, 1};
+        for (int i = 0; i < 3; ++i)
+            sim_init_squad_helper(helpers[i], group, squads[i]);
+        for (int slot = 0; slot <= 21; ++slot)
+            group.slots[slot] = &helpers[r.table.squads[slot] - 1];
+        OA_CHECK(sim_find_empty_squad_slot(group) == c.result);
+    }
+}
+
+#ifndef _WIN32
+void abort_high_slot() {
+    WalkFixture world(walk_cases[0]);
+    sim_walk_builder_orders(world.records.helpers[0], 99, 1, world.hooks);
+}
+
+void abort_null_slot() {
+    WalkFixture world(walk_cases[0]);
+    world.records.table.squads[2] = 0;
+    OA_CHECK(sim_find_empty_squad_slot(world.records.table, world.hooks.links) == 0);
+}
+
+void abort_past_end() {
+    WalkFixture world(walk_cases[0]);
+    for (auto& unit : world.records.pool)
+        unit.pos_x = 0;
+    sim_walk_builder_orders(world.records.helpers[0], 2, 0, world.hooks);
+}
+
+void abort_pull_back() {
+    WalkFixture world(walk_cases[0]);
+    auto& r = world.records;
+    r.states[1].units_end = r.states[1].units_begin + 4;
+    r.states[2].units_end = r.states[2].units_begin + 5001 * 4;
+    world.hooks.links.list_entry = [](void* context, oa_ref32) {
+        return static_cast<WalkFixture*>(context)->first_unit;
+    };
+    sim_walk_builder_orders(r.helpers[0], 2, 1, world.hooks);
+}
 #endif
-    OA_CHECK(aborted);
+
+// Reference cases, generated: set ywzttkgnsp, 8 cases. Do not edit by hand.
+enum ReactBuffer : int8_t {
+    react_game,
+    react_owner,
+    react_enemy,
+    react_unit,
+    react_order,
+    react_other,
+    react_kept,
+    react_definition,
+    react_no,
+    react_bad,
+    react_motion,
+    react_weapon,
+    react_behavior,
+    react_methods,
+    react_script
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ReactRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ReactCase {
+    const char* name{};
+    ReactRef target{};
+    ReactRef self{};
+    int32_t unused{};
+    uint8_t owner_allied{};
+    uint8_t unit_attached{};
+    /// Bit pattern.
+    uint32_t unit_build{};
+    uint8_t unit_activity{};
+    uint32_t unit_flags{};
+    uint32_t order_marks{};
+    uint16_t other_kind{};
+    uint32_t definition_cap{};
+    uint32_t no_words[2]{};
+    uint32_t bad_words[2]{};
+    ReactRef game_ptr{};
+    /// Index into react_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ReactCase react_cases[] = {
+    {"far",
+     {react_other, 0},
+     {react_unit, 0},
+     0,
+     0u,
+     0u,
+     0x7fc00000u,
+     0u,
+     150994944u,
+     65664u,
+     33u,
+     32u,
+     {2u, 0u},
+     {2u, 0u},
+     {react_game, 0},
+     0,
+     13},
+    {"general exclusion",
+     {react_other, 0},
+     {react_unit, 0},
+     0,
+     0u,
+     0u,
+     0x00000000u,
+     0u,
+     150994944u,
+     65664u,
+     33u,
+     32u,
+     {2u, 2u},
+     {2u, 0u},
+     {react_game, 0},
+     13,
+     1},
+    {"weapon exclusion",
+     {react_other, 0},
+     {react_unit, 0},
+     0,
+     0u,
+     0u,
+     0x00000000u,
+     0u,
+     150994944u,
+     65664u,
+     33u,
+     32u,
+     {2u, 0u},
+     {2u, 2u},
+     {react_game, 0},
+     14,
+     2},
+    {"engaged",
+     {react_other, 0},
+     {react_unit, 0},
+     0,
+     0u,
+     0u,
+     0x00000000u,
+     8u,
+     150994944u,
+     65664u,
+     33u,
+     32u,
+     {2u, 0u},
+     {2u, 0u},
+     {react_game, 0},
+     16,
+     1},
+    {"allied",
+     {react_other, 0},
+     {react_unit, 0},
+     0,
+     1u,
+     0u,
+     0x00000000u,
+     0u,
+     150994944u,
+     65664u,
+     33u,
+     32u,
+     {2u, 0u},
+     {2u, 0u},
+     {react_game, 0},
+     17,
+     1},
+    {"current excluded",
+     {react_other, 0},
+     {react_unit, 0},
+     0,
+     0u,
+     4u,
+     0x00000000u,
+     0u,
+     151781376u,
+     65664u,
+     33u,
+     0u,
+     {2u, 0u},
+     {2u, 2u},
+     {react_game, 0},
+     18,
+     7},
+    {"current accepted",
+     {react_other, 0},
+     {react_unit, 0},
+     0,
+     0u,
+     4u,
+     0x00000000u,
+     0u,
+     151781376u,
+     65536u,
+     33u,
+     0u,
+     {2u, 0u},
+     {2u, 0u},
+     {react_game, 0},
+     25,
+     8},
+    {"unrelated mark",
+     {react_other, 0},
+     {react_unit, 0},
+     0,
+     0u,
+     0u,
+     0x7fc00000u,
+     0u,
+     150994944u,
+     1u,
+     33u,
+     32u,
+     {2u, 0u},
+     {2u, 0u},
+     {react_game, 0},
+     33,
+     4},
+};
+
+enum ReactCalled : uint8_t {
+    react_calls_notify,
+    react_calls_select,
+    react_calls_reach,
+    react_calls_hold,
+    react_calls_stone,
+    react_calls_freeze,
+    react_calls_capture,
+    react_calls_worth,
+    react_calls_bad,
+    react_calls_current,
+    react_calls_set,
+    react_calls_playing,
+    react_calls_sound,
+    react_calls_activity
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ReactCall {
+    ReactCalled called{};
+    uint8_t argument_count{};
+    ReactRef arguments[3]{};
+    ReactRef result{};
+};
+
+inline constexpr ReactCall react_calls[] = {
+    {react_calls_notify, 2, {{react_unit, 0}, {-1, 16}}, {-1, 0}},
+    {react_calls_select, 1, {{react_unit, 0}}, {-1, 0}},
+    {react_calls_select, 1, {{react_unit, 0}}, {-1, 0}},
+    {react_calls_reach, 3, {{react_unit, 0}, {react_other, 0}, {-1, 0}}, {-1, 0}},
+    {react_calls_select, 1, {{react_unit, 0}}, {-1, 0}},
+    {react_calls_hold, 1, {{react_behavior, 0}}, {-1, 0}},
+    {react_calls_select, 1, {{react_unit, 0}}, {-1, 0}},
+    {react_calls_select, 1, {{react_unit, 0}}, {-1, 0}},
+    {react_calls_stone, 1, {{react_behavior, 0}}, {-1, 0}},
+    {react_calls_freeze, 1, {{react_behavior, 0}}, {-1, 0}},
+    {react_calls_capture, 1, {{react_behavior, 0}}, {-1, 0}},
+    {react_calls_hold, 1, {{react_behavior, 0}}, {-1, 0}},
+    {react_calls_worth, 1, {{react_other, 0}}, {-1, 0}},
+    {react_calls_notify, 2, {{react_unit, 0}, {-1, 16}}, {-1, 0}},
+    {react_calls_notify, 2, {{react_unit, 0}, {-1, 16}}, {-1, 0}},
+    {react_calls_select, 1, {{react_unit, 0}}, {-1, 0}},
+    {react_calls_notify, 2, {{react_unit, 0}, {-1, 16}}, {-1, 0}},
+    {react_calls_notify, 2, {{react_unit, 0}, {-1, 16}}, {-1, 0}},
+    {react_calls_notify, 2, {{react_unit, 0}, {-1, 16}}, {-1, 0}},
+    {react_calls_bad, 3, {{react_unit, 0}, {react_other, 0}, {react_unit, 0}}, {-1, 0}},
+    {react_calls_reach, 3, {{react_unit, 0}, {react_other, 0}, {react_unit, 0}}, {-1, 1}},
+    {react_calls_current, 2, {{react_unit, 0}, {-1, 0}}, {react_kept, 0}},
+    {react_calls_bad, 3, {{react_unit, 0}, {react_kept, 0}, {react_unit, 0}}, {-1, 0}},
+    {react_calls_reach, 3, {{react_unit, 0}, {react_kept, 0}, {react_unit, 0}}, {-1, 1}},
+    {react_calls_set, 3, {{react_unit, 0}, {react_other, 0}, {-1, 0}}, {-1, 0}},
+    {react_calls_notify, 2, {{react_unit, 0}, {-1, 16}}, {-1, 0}},
+    {react_calls_bad, 3, {{react_unit, 0}, {react_other, 0}, {react_unit, 0}}, {-1, 0}},
+    {react_calls_reach, 3, {{react_unit, 0}, {react_other, 0}, {react_unit, 0}}, {-1, 1}},
+    {react_calls_current, 2, {{react_unit, 0}, {-1, 0}}, {react_kept, 0}},
+    {react_calls_bad, 3, {{react_unit, 0}, {react_kept, 0}, {react_unit, 0}}, {-1, 0}},
+    {react_calls_reach, 3, {{react_unit, 0}, {react_kept, 0}, {react_unit, 0}}, {-1, 1}},
+    {react_calls_playing, 1, {{react_unit, 0}}, {-1, 0}},
+    {react_calls_sound, 1, {{react_unit, 0}}, {-1, 0}},
+    {react_calls_notify, 2, {{react_unit, 0}, {-1, 16}}, {-1, 0}},
+    {react_calls_activity, 1, {{react_order, 4}}, {react_script, 0}},
+    {react_calls_playing, 1, {{react_unit, 0}}, {-1, 0}},
+    {react_calls_sound, 1, {{react_unit, 0}}, {-1, 0}},
+};
+// End of reference cases ywzttkgnsp.
+
+/// The order and arguments of the nearby-unit queries, up to the sound check.
+struct ReactionTrace {
+    const ReactCase& row;
+    uint32_t count{};
+    KingdomsUnit self{};
+    KingdomsUnit target{};
+    KingdomsUnit current{};
+    KingdomsPlayer owner{};
+    KingdomsPlayer enemy{};
+    KingdomsUnitDef definition{};
+    KingdomsWeapon weapon{};
+    orders::KingdomsOrder order{};
+
+    static ReactionTrace& trace(void* context) { return *static_cast<ReactionTrace*>(context); }
+
+    ReactRef ref(const KingdomsUnit& unit) const {
+        if (&unit == &self) {
+            return row.self;
+        }
+        if (&unit == &target) {
+            return row.target;
+        }
+        OA_CHECK(&unit == &current);
+        return {react_kept, 0};
+    }
+
+    ReactRef call(ReactCalled name, std::initializer_list<ReactRef> args) {
+        OA_CHECK(count < row.call_count);
+        if (count >= row.call_count) {
+            return {-1, 0};
+        }
+        const auto& expected = react_calls[row.first_call + count++];
+        OA_CHECK(expected.called == name);
+        OA_CHECK(expected.argument_count == args.size());
+        uint32_t i = 0;
+        for (auto arg : args) {
+            const auto& wanted = expected.arguments[i];
+            // The two range tests read just the low byte of the slot argument.
+            if (i == 2 && (name == react_calls_bad || name == react_calls_reach)) {
+                OA_CHECK(arg.offset == static_cast<uint8_t>(wanted.offset));
+            } else {
+                OA_CHECK(arg.buffer == wanted.buffer);
+                OA_CHECK(arg.offset == wanted.offset);
+            }
+            ++i;
+        }
+        return expected.result;
+    }
+
+    orders::BuilderSquadHooks hooks() {
+        orders::BuilderSquadHooks h{};
+        h.context = this;
+        h.unit_definition = [](void* p, const KingdomsUnit&) -> const KingdomsUnitDef* {
+            return &trace(p).definition;
+        };
+        h.unit_owner = [](void* p, const KingdomsUnit& u) {
+            auto& f = trace(p);
+            return &u == &f.self ? &f.owner : &f.enemy;
+        };
+        h.order_at = [](void* p, uint32_t index) -> const orders::KingdomsOrder* {
+            OA_CHECK(index == 1);
+            return &trace(p).order;
+        };
+        h.category_table = [](void* p, uint32_t table) {
+            const auto& c = trace(p).row;
+            OA_CHECK(table == 1 || table == 2);
+            return orders::CategoryTable{table == 1 ? c.no_words : c.bad_words, 2};
+        };
+        h.notify_unit = [](void* p, KingdomsUnit& u, int32_t code) {
+            auto& f = trace(p);
+            f.call(react_calls_notify, {f.ref(u), {-1, code}});
+        };
+        h.activity_byte = [](void* p, const KingdomsUnit& u) {
+            auto& f = trace(p);
+            OA_CHECK(&u == &f.self && u.node_list == 1);
+            const auto script = f.call(react_calls_activity, {{react_order, 4}});
+            OA_CHECK(script.buffer == react_script && script.offset == 0);
+            return uint8_t{0};
+        };
+        h.selected_weapon = [](void* p, const KingdomsUnit& u) {
+            auto& f = trace(p);
+            return static_cast<uint8_t>(f.call(react_calls_select, {f.ref(u)}).offset);
+        };
+        h.slot_weapon = [](void* p, const KingdomsUnit& u, int32_t slot) -> const KingdomsWeapon* {
+            OA_CHECK(&u == &trace(p).self && slot == 0);
+            return &trace(p).weapon;
+        };
+        h.defined_weapon =
+            [](void* p, const KingdomsUnitDef& d, int32_t slot) -> const KingdomsWeapon* {
+            OA_CHECK(&d == &trace(p).definition && slot == 0);
+            return &trace(p).weapon;
+        };
+        h.weapon_query = [](void* p, const KingdomsWeapon& w, int32_t method) {
+            auto& f = trace(p);
+            OA_CHECK(&w == &f.weapon);
+            OA_CHECK(method == 0x14 || method == 0x1c || method == 0x20 || method == 0x24);
+            const auto kind = method == 0x14   ? react_calls_hold
+                              : method == 0x1c ? react_calls_stone
+                              : method == 0x20 ? react_calls_freeze
+                                               : react_calls_capture;
+            return static_cast<uint8_t>(f.call(kind, {{react_behavior, 0}}).offset);
+        };
+        h.unit_worth = [](void* p, const KingdomsUnit& u) {
+            auto& f = trace(p);
+            return static_cast<int32_t>(f.call(react_calls_worth, {f.ref(u)}).offset);
+        };
+        h.in_range = [](void* p, const KingdomsUnit& a, const KingdomsUnit& b, uint32_t slot) {
+            auto& f = trace(p);
+            return static_cast<int32_t>(
+                f.call(react_calls_reach, {f.ref(a), f.ref(b), {-1, slot}}).offset
+            );
+        };
+        h.bad_target = [](void* p, const KingdomsUnit& a, const KingdomsUnit& b, uint32_t slot) {
+            auto& f = trace(p);
+            return static_cast<int32_t>(
+                f.call(react_calls_bad, {f.ref(a), f.ref(b), {-1, slot}}).offset
+            );
+        };
+        h.current_target = [](void* p, const KingdomsUnit& u, uint32_t slot) {
+            auto& f = trace(p);
+            const auto result = f.call(react_calls_current, {f.ref(u), {-1, slot}});
+            OA_CHECK(result.buffer == react_kept && result.offset == 0);
+            return &f.current;
+        };
+        h.set_target = [](void* p, KingdomsUnit& a, KingdomsUnit& b, uint32_t slot) {
+            auto& f = trace(p);
+            f.call(react_calls_set, {f.ref(a), f.ref(b), {-1, slot}});
+        };
+        h.sound_playing = [](void* p, KingdomsUnit& u) {
+            auto& f = trace(p);
+            return static_cast<int32_t>(f.call(react_calls_playing, {f.ref(u)}).offset);
+        };
+        h.play_unit_sound = [](void* p, KingdomsUnit& u) {
+            auto& f = trace(p);
+            f.call(react_calls_sound, {f.ref(u)});
+        };
+        return h;
+    }
+};
+
+void check_react_cases() {
+    game->local_seat = 0;
+    for (const auto& c : react_cases) {
+        ReactionTrace f{c};
+        f.owner.occupied = 1;
+        f.owner.status = 1;
+        f.owner.units_live = 1;
+        f.owner.allied[1] = c.owner_allied;
+        f.enemy.index = 1;
+        f.self.motion = 1;
+        f.self.credit_seat = 1;
+        f.self.flags = c.unit_flags;
+        f.self.activity = c.unit_activity;
+        f.self.build_remaining = std::bit_cast<float>(c.unit_build);
+        f.self.weapons[0].weapon = 1;
+        f.self.weapons[0].flags = c.unit_attached;
+        f.self.node_list = 1;
+        f.definition.capability_flags = c.definition_cap;
+        f.definition.maneuver_leash = 10;
+        f.definition.no_target = 1;
+        f.definition.bad_target_primary = 2;
+        f.weapon.range = 2;
+        f.target.type_index = c.other_kind;
+        f.target.flags = 0x01000001u;
+        f.target.pos_x = 10 << 16;
+        f.current.type_index = c.other_kind;
+        f.current.flags = 0x01000001u;
+        f.order.marks = c.order_marks;
+        orders::OrderPiece pieces[2]{};
+        pieces[1].marks = c.order_marks;
+        uint8_t used[2]{0, 1};
+        orders::OrderPieceStore store{pieces, used, 2};
+        uint32_t seed = 1;
+        orders::OrderPieceEnv env{game, &store, &seed, {}};
+        auto hooks = f.hooks();
+        hooks.pieces = &env;
+        const auto before = f.self;
+        const auto other_before = f.target;
+        orders::sim_react_to_nearby_unit(*game, &f.target, f.self, c.unused, seed, hooks);
+        OA_CHECK(f.count == c.call_count);
+        OA_CHECK(seed == 1);
+        OA_CHECK(std::memcmp(&before, &f.self, sizeof(before)) == 0);
+        OA_CHECK(std::memcmp(&other_before, &f.target, sizeof(other_before)) == 0);
+        OA_CHECK(f.order.marks == c.order_marks && pieces[1].marks == c.order_marks);
+    }
+}
+
+// Reference cases, generated: set yrsgjtnpjs, 6 cases. Do not edit by hand.
+enum JitterBuffer : int8_t {
+    jitter_game,
+    jitter_viewer,
+    jitter_table,
+    jitter_builder,
+    jitter_weapon,
+    jitter_motion,
+    jitter_definition,
+    jitter_pair
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct JitterRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct JitterCase {
+    const char* name{};
+    JitterRef group{};
+    int32_t x{};
+    int32_t y{};
+    int32_t z{};
+    JitterRef self{};
+    uint32_t motion_gate{};
+    uint32_t pair_flags{};
+    uint8_t pair_activity{};
+    /// Bit pattern.
+    uint32_t pair_build{};
+    int16_t pair_other_x{};
+    JitterRef game_ptr{};
+    uint32_t seed{};
+    JitterRef result{};
+    bool seed_written{};
+    uint32_t seed_after{};
+    /// Index into jitter_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr JitterCase jitter_cases[] = {
+    {"competition",
+     {jitter_table, 0},
+     4194304,
+     0,
+     0,
+     {jitter_builder, 0},
+     0u,
+     150994945u,
+     0u,
+     0x00000000u,
+     9,
+     {jitter_game, 0},
+     1u,
+     {jitter_pair, 312},
+     true,
+     1457850878u,
+     0,
+     4},
+    {"activity",
+     {jitter_table, 0},
+     4194304,
+     0,
+     0,
+     {jitter_builder, 0},
+     0u,
+     150994945u,
+     4u,
+     0x00000000u,
+     9,
+     {jitter_game, 0},
+     1u,
+     {-1, 0},
+     false,
+     0,
+     4,
+     0},
+    {"excluded",
+     {jitter_table, 0},
+     4194304,
+     0,
+     0,
+     {jitter_builder, 0},
+     0u,
+     151003137u,
+     0u,
+     0x00000000u,
+     9,
+     {jitter_game, 0},
+     1u,
+     {-1, 0},
+     false,
+     0,
+     4,
+     0},
+    {"zero worth",
+     {jitter_table, 0},
+     4194304,
+     0,
+     0,
+     {jitter_builder, 0},
+     0u,
+     150994945u,
+     0u,
+     0x00000000u,
+     9,
+     {jitter_game, 0},
+     1u,
+     {-1, 0},
+     false,
+     0,
+     4,
+     2},
+    {"finished",
+     {jitter_table, 0},
+     4194304,
+     0,
+     0,
+     {jitter_builder, 0},
+     0u,
+     150994945u,
+     0u,
+     0x7fc00000u,
+     9,
+     {jitter_game, 0},
+     1u,
+     {jitter_pair, 312},
+     true,
+     1457850878u,
+     6,
+     4},
+    {"placement",
+     {jitter_table, 0},
+     4194304,
+     0,
+     0,
+     {jitter_builder, 0},
+     1u,
+     150994945u,
+     0u,
+     0x00000000u,
+     9,
+     {jitter_game, 0},
+     1u,
+     {jitter_pair, 312},
+     true,
+     1457850878u,
+     10,
+     6},
+};
+
+enum JitterCalled : uint8_t { jitter_calls_worth, jitter_calls_interest, jitter_calls_probe };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct JitterCall {
+    JitterCalled called{};
+    uint8_t argument_count{};
+    JitterRef arguments[6]{};
+    JitterRef result{};
+};
+
+inline constexpr JitterCall jitter_calls[] = {
+    {jitter_calls_worth, 1, {{jitter_pair, 0}}, {-1, 1}},
+    {jitter_calls_interest, 2, {{jitter_viewer, 0}, {jitter_pair, 0}}, {-1, 1}},
+    {jitter_calls_worth, 1, {{jitter_pair, 312}}, {-1, 1}},
+    {jitter_calls_interest, 2, {{jitter_viewer, 0}, {jitter_pair, 312}}, {-1, 1}},
+    {jitter_calls_worth, 1, {{jitter_pair, 0}}, {-1, 0}},
+    {jitter_calls_worth, 1, {{jitter_pair, 312}}, {-1, 0}},
+    {jitter_calls_worth, 1, {{jitter_pair, 0}}, {-1, 1}},
+    {jitter_calls_interest, 2, {{jitter_viewer, 0}, {jitter_pair, 0}}, {-1, 1}},
+    {jitter_calls_worth, 1, {{jitter_pair, 312}}, {-1, 1}},
+    {jitter_calls_interest, 2, {{jitter_viewer, 0}, {jitter_pair, 312}}, {-1, 1}},
+    {jitter_calls_worth, 1, {{jitter_pair, 0}}, {-1, 1}},
+    {jitter_calls_interest, 2, {{jitter_viewer, 0}, {jitter_pair, 0}}, {-1, 1}},
+    {jitter_calls_probe, 6, {{-1, 0}, {-1, 0}, {-1, 0}, {-1, 65537}, {-1, 1}, {-1, 0}}, {-1, 1}},
+    {jitter_calls_worth, 1, {{jitter_pair, 312}}, {-1, 1}},
+    {jitter_calls_interest, 2, {{jitter_viewer, 0}, {jitter_pair, 312}}, {-1, 1}},
+    {jitter_calls_probe, 6, {{-1, 0}, {-1, 0}, {-1, 0}, {-1, 65537}, {-1, 1}, {-1, 0}}, {-1, 1}},
+};
+// End of reference cases yrsgjtnpjs.
+
+/// One seat with two candidates. The second can overtake the first after the draws.
+struct JitterTrace {
+    const JitterCase& row;
+    uint32_t count{};
+    KingdomsPlayer viewer{};
+    KingdomsUnit pair[2]{};
+    KingdomsUnitDef definition{};
+    KingdomsWeapon weapon{};
+    orders::MotionView motion{};
+
+    static JitterTrace& trace(void* context) { return *static_cast<JitterTrace*>(context); }
+
+    int32_t call(JitterCalled name, const KingdomsUnit& unit) {
+        OA_CHECK(count < row.call_count);
+        if (count >= row.call_count) {
+            return 0;
+        }
+        const auto& expected = jitter_calls[row.first_call + count++];
+        OA_CHECK(expected.called == name);
+        if (name == jitter_calls_interest) {
+            OA_CHECK(expected.argument_count == 2);
+            OA_CHECK(
+                expected.arguments[0].buffer == jitter_viewer && expected.arguments[0].offset == 0
+            );
+        } else {
+            OA_CHECK(expected.argument_count == 1);
+        }
+        const auto& candidate = expected.arguments[name == jitter_calls_interest ? 1 : 0];
+        OA_CHECK(candidate.buffer == jitter_pair);
+        OA_CHECK(&unit == (candidate.offset == 0 ? &pair[0] : &pair[1]));
+        return static_cast<int32_t>(expected.result.offset);
+    }
+
+    orders::BuilderSquadHooks hooks() {
+        orders::BuilderSquadHooks h{};
+        h.context = this;
+        h.links.context = this;
+        h.links.seat_at = [](void* p, uint32_t seat) {
+            OA_CHECK(seat == 1);
+            return &trace(p).viewer;
+        };
+        h.unit_owner = [](void* p, const KingdomsUnit&) { return &trace(p).viewer; };
+        h.seat_units = [](void* p, const KingdomsPlayer& seat) {
+            OA_CHECK(&seat == &game->players[0]);
+            auto& f = trace(p);
+            return oa::kingdoms::sim::map::UnitWindow{f.pair, f.pair + 1};
+        };
+        h.unit_definition = [](void* p, const KingdomsUnit&) -> const KingdomsUnitDef* {
+            return &trace(p).definition;
+        };
+        h.slot_weapon = [](void* p, const KingdomsUnit&, int32_t slot) -> const KingdomsWeapon* {
+            OA_CHECK(slot == 0);
+            return &trace(p).weapon;
+        };
+        h.unit_motion = [](void* p, const KingdomsUnit&) -> const orders::MotionView* {
+            return &trace(p).motion;
+        };
+        h.unit_worth = [](void* p, const KingdomsUnit& u) {
+            return trace(p).call(jitter_calls_worth, u);
+        };
+        h.probe_placement = [](void* p,
+                               int32_t origin,
+                               int32_t footprint,
+                               int32_t target,
+                               int32_t range,
+                               int32_t one,
+                               int32_t water) {
+            auto& f = trace(p);
+            OA_CHECK(f.count < f.row.call_count);
+            if (f.count >= f.row.call_count)
+                return uint8_t{0};
+            const auto& call = jitter_calls[f.row.first_call + f.count++];
+            OA_CHECK(call.called == jitter_calls_probe && call.argument_count == 6);
+            const int32_t args[] = {origin, footprint, target, range, one, water};
+            for (int i = 0; i < 6; ++i)
+                OA_CHECK(args[i] == call.arguments[i].offset);
+            return static_cast<uint8_t>(call.result.offset);
+        };
+        h.hud_interest = [](void* p, const KingdomsPlayer* viewer_seat, const KingdomsUnit& u) {
+            OA_CHECK(viewer_seat == &trace(p).viewer);
+            return trace(p).call(jitter_calls_interest, u);
+        };
+        return h;
+    }
+};
+
+void check_jitter_cases() {
+    for (auto& seat : game->players) {
+        seat = {};
+    }
+    game->players[0].occupied = 1;
+    game->players[0].status = 1;
+    game->players[0].unit_limit = 20;
+    game->units_per_player = 20;
+    game->phase_timer.phase_marks = 0;
+    for (const auto& c : jitter_cases) {
+        JitterTrace f{c};
+        f.definition.capability_flags = 0x80000000u;
+        f.weapon.range = 16;
+        f.motion.gate = c.motion_gate;
+        for (auto& candidate : f.pair) {
+            candidate.flags = c.pair_flags;
+            candidate.activity = c.pair_activity;
+            candidate.build_remaining = std::bit_cast<float>(c.pair_build);
+        }
+        f.pair[1].pos_x = static_cast<int32_t>(c.pair_other_x) << 16;
+        KingdomsUnit builder{};
+        builder.flags = 0x09000000u;
+        builder.motion = 1;
+        builder.weapons[0].weapon = 1;
+        builder.pos_x = c.x;
+        orders::BuildSquadTable group{};
+        group.seat = 1;
+        uint32_t seed = c.seed;
+        const auto before = builder;
+        const KingdomsUnit previous[] = {f.pair[0], f.pair[1]};
+        const auto* chosen =
+            orders::sim_jitter_near_unit(*game, group, c.x, c.y, c.z, builder, seed, f.hooks());
+        OA_CHECK(f.count == c.call_count);
+        OA_CHECK(seed == (c.seed_written ? c.seed_after : c.seed));
+        const auto* expected =
+            c.result.buffer == jitter_pair
+                ? &f.pair[c.result.offset / static_cast<int64_t>(sizeof(KingdomsUnit))]
+                : nullptr;
+        OA_CHECK(chosen == expected);
+        OA_CHECK(std::memcmp(&builder, &before, sizeof(before)) == 0);
+        OA_CHECK(std::memcmp(previous, f.pair, sizeof(previous)) == 0);
+    }
+}
+
+// Reference cases, generated: set ptzrnwwthn, 7 cases. Do not edit by hand.
+enum GateBuffer : int8_t { gate_group, gate_seat, gate_settings, gate_first, gate_second };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GateRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct GateCase {
+    const char* name{};
+    GateRef table{};
+    uint8_t group_fallback{};
+    uint32_t seat_occupied{};
+    uint8_t seat_status{};
+    uint8_t first_primary{};
+    uint8_t second_secondary{};
+    GateRef global_settings{};
+    uint8_t result{};
+};
+
+inline constexpr GateCase gate_cases[] = {
+    {"open", {gate_group, 0}, 17u, 1u, 1u, 1u, 1u, {gate_settings, 0}, 1u},
+    {"primary", {gate_group, 0}, 18u, 1u, 1u, 0u, 1u, {gate_settings, 0}, 18u},
+    {"secondary", {gate_group, 0}, 19u, 1u, 1u, 1u, 0u, {gate_settings, 0}, 19u},
+    {"empty", {gate_group, 0}, 20u, 0u, 1u, 1u, 1u, {gate_settings, 0}, 20u},
+    {"computer", {gate_group, 0}, 21u, 1u, 2u, 1u, 1u, {gate_settings, 0}, 21u},
+    {"unused", {gate_group, 0}, 0u, 1u, 0u, 1u, 1u, {gate_settings, 0}, 0u},
+    {"high", {gate_group, 0}, 0u, 256u, 1u, 255u, 128u, {gate_settings, 0}, 1u},
+};
+// End of reference cases ptzrnwwthn.
+
+// Reference cases, generated: set gsjyktqkyx, 10 cases. Do not edit by hand.
+enum CollectBuffer : int8_t {
+    collect_collector,
+    collect_list,
+    collect_items,
+    collect_seat,
+    collect_unit,
+    collect_targetdef,
+    collect_carrier,
+    collect_definition,
+    collect_game
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CollectRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct CollectCase {
+    const char* name{};
+    CollectRef self{};
+    CollectRef candidate{};
+    CollectRef collector_carrier{};
+    uint32_t unit_flags{};
+    uint8_t unit_credit{};
+    uint8_t unit_state{};
+    int16_t unit_health{};
+    /// Bit pattern.
+    uint32_t unit_build{};
+    CollectRef global_game{};
+    /// Index into collect_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr CollectCase collect_cases[] = {
+    {"repair",
+     {collect_collector, 0},
+     {collect_unit, 0},
+     {collect_carrier, 0},
+     16777217u,
+     2u,
+     0u,
+     1,
+     0x00000000u,
+     {collect_game, 0},
+     0,
+     3},
+    {"held",
+     {collect_collector, 0},
+     {collect_unit, 0},
+     {collect_carrier, 0},
+     16781313u,
+     2u,
+     0u,
+     1,
+     0x00000000u,
+     {collect_game, 0},
+     3,
+     0},
+    {"dead",
+     {collect_collector, 0},
+     {collect_unit, 0},
+     {collect_carrier, 0},
+     0u,
+     2u,
+     0u,
+     1,
+     0x00000000u,
+     {collect_game, 0},
+     3,
+     0},
+    {"bit two",
+     {collect_collector, 0},
+     {collect_unit, 0},
+     {collect_carrier, 0},
+     16777221u,
+     2u,
+     0u,
+     1,
+     0x00000000u,
+     {collect_game, 0},
+     3,
+     0},
+    {"bit three",
+     {collect_collector, 0},
+     {collect_unit, 0},
+     {collect_carrier, 0},
+     16777225u,
+     2u,
+     0u,
+     1,
+     0x00000000u,
+     {collect_game, 0},
+     3,
+     0},
+    {"own",
+     {collect_collector, 0},
+     {collect_unit, 0},
+     {collect_carrier, 0},
+     16777217u,
+     2u,
+     7u,
+     1,
+     0x00000000u,
+     {collect_game, 0},
+     3,
+     0},
+    {"foreign",
+     {collect_collector, 0},
+     {collect_unit, 0},
+     {collect_carrier, 0},
+     16777217u,
+     1u,
+     7u,
+     1,
+     0x00000000u,
+     {collect_game, 0},
+     3,
+     3},
+    {"full health",
+     {collect_collector, 0},
+     {collect_unit, 0},
+     {collect_carrier, 0},
+     16777217u,
+     2u,
+     0u,
+     100,
+     0x00000000u,
+     {collect_game, 0},
+     6,
+     0},
+    {"unfinished",
+     {collect_collector, 0},
+     {collect_unit, 0},
+     {collect_carrier, 0},
+     16777217u,
+     2u,
+     0u,
+     100,
+     0x3f800000u,
+     {collect_game, 0},
+     6,
+     3},
+    {"self",
+     {collect_collector, 0},
+     {collect_unit, 0},
+     {collect_unit, 0},
+     16777217u,
+     2u,
+     0u,
+     1,
+     0x00000000u,
+     {collect_game, 0},
+     9,
+     0},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct CollectChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr CollectChange collect_changes[] = {
+    {collect_list, 8, 0x04},
+    {collect_items, 1, 0x15},
+    {collect_items, 3, 0x38},
+    {collect_list, 8, 0x04},
+    {collect_items, 1, 0x15},
+    {collect_items, 3, 0x38},
+    {collect_list, 8, 0x04},
+    {collect_items, 1, 0x15},
+    {collect_items, 3, 0x38},
+};
+// End of reference cases gsjyktqkyx.
+
+// Reference cases, generated: set qvzjrnvyry, 11 cases. Do not edit by hand.
+enum ActivateBuffer : int8_t {
+    activate_game,
+    activate_units,
+    activate_motion,
+    activate_plots,
+    activate_script
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ActivateRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ActivateCase {
+    const char* name{};
+    ActivateRef unit{};
+    int16_t units_x{};
+    int16_t units_z{};
+    uint8_t units_seat{};
+    uint8_t units_active{};
+    int16_t units_other_x{};
+    int16_t units_other_z{};
+    int16_t units_width{};
+    int16_t units_height{};
+    uint8_t units_other_seat{};
+    uint32_t units_flags{};
+    int32_t motion_speed{};
+    uint16_t plots_ground{};
+    uint16_t plots_inside{};
+    uint16_t plots_right{};
+    uint16_t plots_below{};
+    uint8_t script_kind{};
+    ActivateRef global_game{};
+    /// Index into activate_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ActivateCase activate_cases[] = {
+    {"marked", {activate_units, 0}, 1, 1, 3u, 0u, 2, 2, 1, 1, 3u, 16777216u, 0, 1u, 8192u, 0u, 0u,
+     42u,      {activate_game, 0},  0, 2},
+    {"right", {activate_units, 0}, 1, 1, 3u, 0u, 2, 2, 1, 1, 3u, 16777216u, 0, 1u, 0u, 8192u, 0u,
+     42u,     {activate_game, 0},  2, 0},
+    {"below", {activate_units, 0}, 1, 1, 3u, 0u, 2, 2, 1, 1, 3u, 16777216u, 0, 1u, 0u, 0u, 8192u,
+     42u,     {activate_game, 0},  2, 0},
+    {"foreign", {activate_units, 0}, 1, 1, 3u, 0u, 2, 2, 1, 1, 4u, 16777216u, 1, 1u, 8192u, 0u, 0u,
+     42u,       {activate_game, 0},  2, 0},
+    {"moving", {activate_units, 0}, 1, 1, 3u, 0u, 2, 2, 1, 1, 3u, 16777216u, 1, 1u, 0u, 0u, 0u,
+     42u,      {activate_game, 0},  2, 2},
+    {"stop", {activate_units, 0}, 1, 1, 3u, 1u, 2, 2, 1, 1, 3u, 16777216u, 0, 1u, 0u, 0u, 0u,
+     43u,    {activate_game, 0},  4, 2},
+    {"running", {activate_units, 0}, 1, 1, 3u, 1u, 2, 2, 1, 1, 3u, 16777216u, 0, 1u, 8192u, 0u, 0u,
+     43u,       {activate_game, 0},  6, 0},
+    {"other mark",
+     {activate_units, 0},
+     1,
+     1,
+     3u,
+     0u,
+     2,
+     2,
+     1,
+     1,
+     3u,
+     16777216u,
+     0,
+     1u,
+     16384u,
+     0u,
+     0u,
+     42u,
+     {activate_game, 0},
+     6,
+     0},
+    {"unrelated mark",
+     {activate_units, 0},
+     1,
+     1,
+     3u,
+     0u,
+     2,
+     2,
+     1,
+     1,
+     3u,
+     16777216u,
+     0,
+     1u,
+     1u,
+     0u,
+     0u,
+     42u,
+     {activate_game, 0},
+     6,
+     0},
+    {"near edge",
+     {activate_units, 0},
+     0,
+     0,
+     3u,
+     0u,
+     2,
+     2,
+     1,
+     1,
+     3u,
+     16777216u,
+     0,
+     1u,
+     8192u,
+     0u,
+     0u,
+     42u,
+     {activate_game, 0},
+     6,
+     0},
+    {"outside edge",
+     {activate_units, 0},
+     -1,
+     -1,
+     3u,
+     0u,
+     2,
+     2,
+     1,
+     1,
+     3u,
+     16777216u,
+     0,
+     1u,
+     8192u,
+     0u,
+     0u,
+     42u,
+     {activate_game, 0},
+     6,
+     0},
+};
+
+enum ActivateCalled : uint8_t { activate_calls_lookup, activate_calls_issue };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ActivateCall {
+    ActivateCalled called{};
+    uint8_t argument_count{};
+    ActivateRef arguments[10]{};
+    ActivateRef result{};
+};
+
+inline constexpr ActivateCall activate_calls[] = {
+    {activate_calls_lookup, 2, {{-2, 0}, {-3, 0}}, {activate_script, 0}},
+    {activate_calls_issue,
+     10,
+     {{-1, 939636266},
+      {-1, 1},
+      {-1, 1},
+      {activate_units, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1},
+      {-1, 0}},
+     {-1, 0}},
+    {activate_calls_lookup, 2, {{-2, 0}, {-3, 0}}, {activate_script, 0}},
+    {activate_calls_issue,
+     10,
+     {{-1, 939636266},
+      {-1, 1},
+      {-1, 1},
+      {activate_units, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1},
+      {-1, 0}},
+     {-1, 0}},
+    {activate_calls_lookup, 2, {{-2, 0}, {-3, 0}}, {activate_script, 0}},
+    {activate_calls_issue,
+     10,
+     {{-1, 43},
+      {-1, 1},
+      {-1, 1},
+      {activate_units, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1},
+      {-1, 0}},
+     {-1, 0}},
+};
+// End of reference cases qvzjrnvyry.
+
+void check_gate() {
+    for (const auto& c : gate_cases) {
+        KingdomsPlayer seat{};
+        seat.occupied = c.seat_occupied;
+        seat.status = c.seat_status;
+        BuildSquadTable table{};
+        table.seat = 3;
+        table.gate_fallback = c.group_fallback;
+        SquadLinks links{};
+        links.context = &seat;
+        links.seat_at = [](void* context, oa_ref32 id) {
+            OA_CHECK(id == 3);
+            return static_cast<KingdomsPlayer*>(context);
+        };
+        OA_CHECK(
+            sim_activate_gate(table, {c.second_secondary, c.first_primary}, links) == c.result
+        );
+        orders::ActivateGate gate{&seat, c.group_fallback};
+        OA_CHECK(sim_activate_gate(gate, {c.second_secondary, c.first_primary}) == c.result);
+    }
+}
+
+struct RepairSample {
+    World world{};
+    KingdomsUnit candidate{};
+    KingdomsUnit carrier{};
+    RepairTargetList list{0, 40, 40, 48};
+    oa_ref32 items[2]{};
+    RepairCollector collector{0, 1, 2, 3};
+
+    RepairSample(const CollectCase& c) {
+        bind(world);
+        world.seat.index = 2;
+        world.seat.allied[2] = 1;
+        world.definition.capability_flags = 0x400;
+        world.definition.trait_flags = 0x100;
+        carrier.motion = 1;
+        world.other_def_unit = &candidate;
+        world.other_definition.max_damage = 100;
+        candidate.flags = c.unit_flags;
+        candidate.credit_seat = c.unit_credit;
+        candidate.credit_state = c.unit_state;
+        candidate.health = c.unit_health;
+        candidate.build_remaining = std::bit_cast<float>(c.unit_build);
+        if (c.collector_carrier.buffer == collect_unit)
+            collector.carrier = 4;
+        auto& hooks = world.hooks;
+        hooks.context = this;
+        hooks.links.context = this;
+        hooks.links.unit_at = [](void* p, oa_ref32 id) {
+            OA_CHECK(id == 3 || id == 4);
+            auto& f = *static_cast<RepairSample*>(p);
+            return id == 3 ? &f.carrier : &f.candidate;
+        };
+        hooks.links.seat_at = [](void* p, oa_ref32 id) {
+            OA_CHECK(id == 1);
+            return &static_cast<RepairSample*>(p)->world.seat;
+        };
+        hooks.repair_list = [](void* p, oa_ref32 id) {
+            OA_CHECK(id == 2);
+            return &static_cast<RepairSample*>(p)->list;
+        };
+        hooks.repair_storage = [](void* p, oa_ref32 id) -> std::span<oa_ref32> {
+            OA_CHECK(id == 40);
+            return static_cast<RepairSample*>(p)->items;
+        };
+    }
+};
+
+void check_collect() {
+    for (const auto& c : collect_cases) {
+        RepairSample sample(c);
+        const auto before = sample.candidate;
+        sim_collect_repair_target(sample.collector, 4, sample.world.hooks);
+        uint32_t end_change = 0;
+        uint32_t item = 0;
+        for (uint32_t n = 0; n < c.change_count; ++n) {
+            const auto& change = collect_changes[c.first_change + n];
+            if (change.buffer == collect_list) {
+                OA_CHECK(change.offset == 8);
+                end_change = change.value;
+            } else {
+                OA_CHECK(change.buffer == collect_items && change.offset < 4);
+                item |= static_cast<uint32_t>(change.value) << (change.offset * 8);
+            }
+        }
+        OA_CHECK(sample.list.end == 40 + end_change);
+        OA_CHECK(sample.list.begin == 40 && sample.list.limit == 48);
+        OA_CHECK(sample.items[0] == (item == 0 ? 0u : 4u));
+        OA_CHECK(sample.items[1] == 0);
+        OA_CHECK(std::memcmp(&sample.candidate, &before, sizeof before) == 0);
+    }
 }
 
 void check_activate() {
-    World world;
-    bind(world);
-    KingdomsUnit self = living();
-    KingdomsUnit other = living();
-    self.seat_byte = 3;
-    other.seat_byte = 3;
-    self.footprint_x = 0;
-    self.footprint_z = 0;
-    self.cell[0] = 4;
-    self.cell[1] = 5;
-    other.motion = 1;
-    other.flags = k_alive;
-    world.motion.yard = 1;
-    world.cell.unit_index = 1;
-    KingdomsUnit array[2]{};
-    array[1] = other;
-    world.units = {&array[0], &array[1]};
-    sim_activate_around_unit(*game, self, world.hooks);
-    OA_CHECK(world.script_name != nullptr && std::strcmp(world.script_name, "Activate") == 0);
-    OA_CHECK(world.issued_unit == &self);
-    OA_CHECK(world.issued[0] == 1 && world.issued[1] == 1);
-    OA_CHECK(world.issued[2] == 0 && world.issued[6] == 1 && world.issued[7] == 0);
-    self.activity = 1;
-    world.cell.unit_index = 0;
-    world.script_name = nullptr;
-    sim_activate_around_unit(*game, self, world.hooks);
-    OA_CHECK(world.script_name != nullptr && std::strcmp(world.script_name, "Deactivate") == 0);
-
-    self.activity = 0;
-    world.script_name = nullptr;
-    world.motion.yard = 0;
-    world.cell.unit_index = 1;
-    world.cell.mark = 1;
-    array[1].footprint_x = 1;
-    array[1].footprint_z = 1;
-    array[1].cell[0] = 0;
-    array[1].cell[1] = 0;
-    sim_activate_around_unit(*game, self, world.hooks);
-    OA_CHECK(world.script_name == nullptr);
-
-    world.cell_filter = true;
-    world.cell.mark = 0;
-    world.motion.yard = 1;
-    world.cell.unit_index = 1;
-    self.activity = 0;
-    self.footprint_x = 0;
-    self.footprint_z = 0;
-    world.cell_x = self.cell[0] - 1;
-    world.cell_z = self.cell[1];
-    world.script_name = nullptr;
-    sim_activate_around_unit(*game, self, world.hooks);
-    OA_CHECK(world.script_name != nullptr && std::strcmp(world.script_name, "Activate") == 0);
-
-    self.footprint_x = -1;
-    world.script_name = nullptr;
-    sim_activate_around_unit(*game, self, world.hooks);
-    OA_CHECK(world.script_name != nullptr && std::strcmp(world.script_name, "Activate") == 0);
-
-    self.footprint_x = 0;
-    self.footprint_z = -1;
-    world.cell_x = self.cell[0];
-    world.cell_z = self.cell[1] - 1;
-    world.script_name = nullptr;
-    sim_activate_around_unit(*game, self, world.hooks);
-    OA_CHECK(world.script_name != nullptr && std::strcmp(world.script_name, "Activate") == 0);
-
-    self.footprint_z = 0;
-    world.script_name = nullptr;
-    sim_activate_around_unit(*game, self, world.hooks);
-    OA_CHECK(world.script_name != nullptr && std::strcmp(world.script_name, "Activate") == 0);
-    world.cell_filter = false;
+    for (const auto& c : activate_cases) {
+        World w;
+        bind(w);
+        KingdomsUnit pool[2]{};
+        auto& self = pool[0];
+        auto& other = pool[1];
+        self.cell[0] = c.units_x;
+        self.cell[1] = c.units_z;
+        self.seat_byte = c.units_seat;
+        self.activity = c.units_active;
+        other.cell[0] = c.units_other_x;
+        other.cell[1] = c.units_other_z;
+        other.footprint_x = c.units_width;
+        other.footprint_z = c.units_height;
+        other.seat_byte = c.units_other_seat;
+        other.flags = c.units_flags;
+        other.motion = 1;
+        w.motion.yard = c.motion_speed;
+        w.script_id = c.script_kind;
+        game->map_tiles_x = 5;
+        game->map_tiles_y = 5;
+        oa::kingdoms::sim::map::MapPlot plots[25]{};
+        plots[6].ground_unit = c.plots_ground;
+        plots[12].marks = c.plots_inside;
+        plots[13].marks = c.plots_right;
+        plots[17].marks = c.plots_below;
+        w.hooks.plots = plots;
+        w.queue.units = pool;
+        // The ground index is just outside this shorter window.
+        if (&c == &activate_cases[0]) {
+            w.units = {pool, pool};
+            sim_activate_around_unit(*game, self, w.hooks);
+            OA_CHECK(w.script_name == nullptr && self.node_list == 0);
+        }
+        w.units = {pool, pool + 1};
+        sim_activate_around_unit(*game, self, w.hooks);
+        if (c.call_count == 0) {
+            OA_CHECK(w.script_name == nullptr && self.node_list == 0 && w.orders.cursor == 0);
+            continue;
+        }
+        OA_CHECK(c.call_count == 2 && activate_calls[c.first_call].called == activate_calls_lookup);
+        const auto& issue = activate_calls[c.first_call + 1];
+        OA_CHECK(issue.called == activate_calls_issue && issue.argument_count == 10);
+        OA_CHECK(
+            w.script_name != nullptr &&
+            std::strcmp(w.script_name, c.units_active == 0 ? "Activate" : "Deactivate") == 0
+        );
+        OA_CHECK(self.node_list == 1 && w.orders.cursor == 1 && w.used[1] == 1);
+        const auto& node = w.nodes[1];
+        OA_CHECK(node.kind == static_cast<uint8_t>(issue.arguments[0].offset));
+        OA_CHECK(node.bound == game->unit_array_begin && node.marks == 1);
+        OA_CHECK(
+            node.count == issue.arguments[6].offset && node.extra == issue.arguments[7].offset
+        );
+        OA_CHECK(node.target == 0 && node.pos_x == 0 && node.pos_y == 0 && node.pos_z == 0);
+        sim_activate_around_unit(*game, self, w.hooks);
+        OA_CHECK(self.node_list == 1 && w.orders.cursor == 1);
+    }
 }
 
 void check_jitter() {
@@ -874,7 +3343,7 @@ void check_jitter() {
     oa::base::game_math::random_bounded(cap_preview, 0x14);
     OA_CHECK(state == cap_preview);
 
-    world.reach = 16;
+    candidate.pos_x = 16 << 16;
     game->units_per_player = 0x14;
     state = 1;
     (void)sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
@@ -885,7 +3354,7 @@ void check_jitter() {
     oa::base::game_math::random_bounded(reach_preview, 8);
     OA_CHECK(state == reach_preview);
 
-    world.reach = 0;
+    candidate.pos_x = 0;
     world.motion.gate = 1;
     world.weapon.range = 32;
     builder.motion = 1;
@@ -899,54 +3368,272 @@ void check_jitter() {
     OA_CHECK(world.probe_range == (1 | (1 << 16)));
 }
 
+// Reference cases, generated: set vpjpxjhxxw, 4 cases. Do not edit by hand.
+enum CommanderBuffer : int8_t {
+    commander_game,
+    commander_owner,
+    commander_unit,
+    commander_order,
+    commander_definition,
+    commander_table
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CommanderRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct CommanderCase {
+    const char* name{};
+    uint32_t target{};
+    CommanderRef self{};
+    int32_t unused{};
+    uint32_t game_tick{};
+    uint32_t owner_occupied{};
+    CommanderRef owner_table{};
+    uint8_t owner_status{};
+    CommanderRef unit_node{};
+    CommanderRef unit_definition{};
+    CommanderRef unit_owner{};
+    uint8_t unit_credit{};
+    uint32_t order_marks{};
+    uint32_t definition_cap{};
+    uint32_t table_ready{};
+    CommanderRef game_ptr{};
+    uint32_t seed{};
+    bool seed_written{};
+    uint32_t seed_after{};
+    /// Index into commander_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into commander_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr CommanderCase commander_cases[] = {
+    {"drop",
+     0u,
+     {commander_unit, 0},
+     0,
+     10u,
+     1u,
+     {commander_table, 0},
+     2u,
+     {commander_order, 0},
+     {commander_definition, 0},
+     {commander_owner, 0},
+     1u,
+     8u,
+     262144u,
+     0u,
+     {commander_game, 0},
+     1u,
+     true,
+     1622650073u,
+     0,
+     2,
+     0,
+     3},
+    {"keep",
+     0u,
+     {commander_unit, 0},
+     0,
+     10u,
+     1u,
+     {commander_table, 0},
+     2u,
+     {commander_order, 0},
+     {commander_definition, 0},
+     {commander_owner, 0},
+     1u,
+     0u,
+     262144u,
+     0u,
+     {commander_game, 0},
+     1u,
+     true,
+     1622650073u,
+     2,
+     2,
+     3,
+     2},
+    {"quiet",
+     0u,
+     {commander_unit, 0},
+     0,
+     4294967280u,
+     1u,
+     {commander_table, 0},
+     2u,
+     {commander_order, 0},
+     {commander_definition, 0},
+     {commander_owner, 0},
+     1u,
+     128u,
+     262144u,
+     0u,
+     {commander_game, 0},
+     1u,
+     true,
+     1622650073u,
+     4,
+     1,
+     5,
+     1},
+    {"unrelated mark",
+     0u,
+     {commander_unit, 0},
+     0,
+     10u,
+     1u,
+     {commander_table, 0},
+     2u,
+     {commander_order, 0},
+     {commander_definition, 0},
+     {commander_owner, 0},
+     1u,
+     1u,
+     262144u,
+     0u,
+     {commander_game, 0},
+     1u,
+     true,
+     1622650073u,
+     5,
+     2,
+     6,
+     2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct CommanderChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr CommanderChange commander_changes[] = {
+    {commander_table, 13, 0x0d},
+    {commander_table, 14, 0x01},
+    {commander_table, 13, 0x0d},
+    {commander_table, 14, 0x01},
+    {commander_table, 13, 0xf3},
+    {commander_table, 13, 0x0d},
+    {commander_table, 14, 0x01},
+};
+
+enum CommanderCalled : uint8_t {
+    commander_calls_notify,
+    commander_calls_drop,
+    commander_calls_alarm
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct CommanderCall {
+    CommanderCalled called{};
+    uint8_t argument_count{};
+    CommanderRef arguments[2]{};
+    CommanderRef result{};
+};
+
+inline constexpr CommanderCall commander_calls[] = {
+    {commander_calls_notify, 2, {{commander_unit, 0}, {-1, 16}}, {-1, 0}},
+    {commander_calls_drop, 2, {{commander_unit, 0}, {-1, 0}}, {-1, 0}},
+    {commander_calls_alarm, 1, {{commander_unit, 0}}, {-1, 0}},
+    {commander_calls_notify, 2, {{commander_unit, 0}, {-1, 16}}, {-1, 0}},
+    {commander_calls_alarm, 1, {{commander_unit, 0}}, {-1, 0}},
+    {commander_calls_notify, 2, {{commander_unit, 0}, {-1, 16}}, {-1, 0}},
+    {commander_calls_notify, 2, {{commander_unit, 0}, {-1, 16}}, {-1, 0}},
+    {commander_calls_alarm, 1, {{commander_unit, 0}}, {-1, 0}},
+};
+// End of reference cases vpjpxjhxxw.
+
+void check_commander() {
+    for (const auto& c : commander_cases) {
+        World world;
+        bind(world);
+        KingdomsUnit self{};
+        self.credit_seat = c.unit_credit;
+        self.node_list = 1;
+        world.nodes[1].marks = world.pieces[1].marks = c.order_marks;
+        world.piece_used[1] = 1;
+        world.definition.capability_flags = c.definition_cap;
+        world.seat.occupied = c.owner_occupied;
+        world.seat.status = c.owner_status;
+        world.table.ready_tick = c.table_ready;
+        game->sim_tick = c.game_tick;
+        game->local_seat = 0;
+        auto expected = world.table;
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& change = commander_changes[c.first_change + i];
+            OA_CHECK(change.buffer == commander_table && change.offset < sizeof expected);
+            reinterpret_cast<unsigned char*>(&expected)[change.offset] = change.value;
+        }
+        uint32_t seed = c.seed;
+        sim_react_to_nearby_unit(*game, nullptr, self, c.unused, seed, world.hooks);
+        OA_CHECK(seed == c.seed_after);
+        OA_CHECK(std::memcmp(&world.table, &expected, sizeof expected) == 0);
+        const auto& notify = commander_calls[c.first_call];
+        OA_CHECK(notify.called == commander_calls_notify);
+        OA_CHECK(world.notify_code == notify.arguments[1].offset);
+        bool drop = false, alarm = false;
+        for (uint32_t i = 1; i < c.call_count; ++i) {
+            const auto& call = commander_calls[c.first_call + i];
+            OA_CHECK(call.arguments[0].buffer == commander_unit);
+            if (call.called == commander_calls_drop) {
+                OA_CHECK(!alarm && call.arguments[1].offset == 0);
+                drop = true;
+            } else {
+                OA_CHECK(call.called == commander_calls_alarm);
+                alarm = true;
+            }
+        }
+        OA_CHECK(self.node_list == (drop ? 0u : 1u) && world.piece_used[1] == (drop ? 0 : 1));
+        OA_CHECK(world.alarmed == alarm && !world.sounded);
+    }
+}
+
 void check_react() {
     World world;
     bind(world);
-    KingdomsUnit self = living();
-    world.hooks.local_flags = local_flags_quiet;
+    KingdomsUnit pool[2] = {living(), living()};
+    auto& self = pool[0];
+    auto& other = pool[1];
+    world.queue.units = pool;
     uint32_t state = 1;
+    self.node_list = 1;
+    self.credit_seat = 1;
+    world.pieces[1].marks = 0x80;
+    world.piece_used[1] = 1;
     sim_react_to_nearby_unit(*game, nullptr, self, 0, state, world.hooks);
     OA_CHECK(world.notify_code == 0x10);
     OA_CHECK(!world.alarmed && !world.sounded);
+    world.pieces[1] = {};
+    world.piece_used[1] = 0;
 
-    world.hooks.local_flags = local_flags;
-    world.definition.capability_flags = 0x00040000u;
     world.seat.occupied = 1;
-    world.seat.status = 2;
-    self.credit_seat = 1;
-    self.node_list = 1;
-    world.hooks.node_marks = node_marks_clear;
-    game->sim_tick = 10;
-    uint32_t preview = 1;
-    const int32_t expected =
-        static_cast<int32_t>(oa::base::game_math::random_bounded(preview, 300)) +
-        static_cast<int32_t>(oa::base::game_math::random_bounded(preview, 300)) +
-        static_cast<int32_t>(oa::base::game_math::random_bounded(preview, 300)) + 0x1e + 10;
-    state = 1;
-    sim_react_to_nearby_unit(*game, nullptr, self, 7, state, world.hooks);
-    OA_CHECK(world.clock == expected);
-    OA_CHECK(world.cleared == 0);
-    OA_CHECK(world.alarmed);
-
-    world.alarmed = false;
     world.seat.status = 1;
     world.definition.capability_flags = 0x00000020u;
     self.node_list = 0;
     self.activity = 1;
-    self.flags = k_alive | k_armed;
     self.build_remaining = 0.0f;
     self.seat_byte = 0;
     game->local_seat = 0;
     self.credit_seat = 1;
-    KingdomsUnit other = living();
+    self.flags = k_alive | k_armed | 0x00060000u;
+    self.weapons[0].weapon = 1;
+    world.definition.trait_flags = 0x10000000u;
     other.seat_byte = 1;
     world.other_seat.index = 1;
     world.other_seat.occupied = 1;
     world.seat.allied[1] = 0;
     world.in_range_slot = -1;
     sim_react_to_nearby_unit(*game, &other, self, 0, state, world.hooks);
-    OA_CHECK(world.queued);
-    OA_CHECK(world.queue_position == &self.pos_x);
+    OA_CHECK(self.node_list == 1 && world.nodes[1].kind == 42 && world.nodes[1].extra == 1);
     OA_CHECK(world.sounded);
     OA_CHECK(world.query_count == 4);
     OA_CHECK(world.query_methods[0] == 0x1c);
@@ -954,7 +3641,7 @@ void check_react() {
     OA_CHECK(world.query_methods[2] == 0x24);
     OA_CHECK(world.query_methods[3] == 0x14);
 
-    world.queued = false;
+    self.node_list = 0;
     world.sounded = false;
     world.definition.capability_flags = 0;
     self.flags = k_alive | k_armed | 0x000c0000u;
@@ -965,7 +3652,7 @@ void check_react() {
     self.weapons[0].flags = 0x0004u;
     self.weapons[1].flags = 0x0004u;
     self.weapons[2].flags = 0x0004u;
-    world.hooks.queue_order = nullptr;
+
     sim_react_to_nearby_unit(*game, &other, self, 0, state, world.hooks);
     OA_CHECK(world.set_slot == 2);
     OA_CHECK(world.set_count == 1);
@@ -989,7 +3676,8 @@ void check_react() {
     kept.type_index = 1;
     world.kept_target = &kept;
     world.definition.trait_flags = 0;
-    world.definition.bad_target_primary = 1u << 1;
+    world.definition.bad_target_primary = 1;
+    world.words[0] = 2;
     world.set_count = 0;
     sim_react_to_nearby_unit(*game, &other, self, 0, state, world.hooks);
     OA_CHECK(world.set_count == 1);
@@ -1001,30 +3689,28 @@ void check_react() {
     world.kept_target = nullptr;
     world.definition.bad_target_primary = 0;
 
-    world.hooks.queue_order = queue_order;
-    world.queued = false;
+    self.node_list = 0;
     world.definition.capability_flags = 0x00000020u;
     world.definition.trait_flags = 0;
     self.node_list = 1;
     self.motion = 0;
     self.activity = 0;
     self.flags = k_alive | k_armed;
-    world.hooks.node_marks = node_marks_one;
+    world.nodes[1].marks = 1;
     sim_react_to_nearby_unit(*game, &other, self, 0, state, world.hooks);
-    OA_CHECK(!world.queued);
-
-    world.queue_flag = -1;
+    OA_CHECK(self.node_list == 1 && world.orders.cursor == 1);
     self.motion = 1;
     self.flags = k_alive | k_armed | 0x00080000u;
-    world.hooks.node_marks = node_marks;
     world.activity_value = 7;
+    world.definition.capability_flags = 0x00000120u;
+    world.nodes[1].marks = 0;
     sim_react_to_nearby_unit(*game, &other, self, 0, state, world.hooks);
-    OA_CHECK(world.queued);
-    OA_CHECK(world.queue_flag == 1);
+    OA_CHECK(self.node_list == 3 && world.nodes[3].next == 2 && world.nodes[2].extra == 1);
 
-    world.queued = false;
+    self.node_list = 0;
     world.query = 1;
-    world.reach = 9;
+    other.pos_x = 9 << 16;
+    self.flags = k_alive | k_armed | 0x000a0000u;
     world.in_range_slot = 1;
     world.activity_value = 0;
     self.node_list = 0;
@@ -1032,10 +3718,10 @@ void check_react() {
     world.definition.maneuver_leash = 10;
     other.flags = k_alive | 0x1u;
     sim_react_to_nearby_unit(*game, &other, self, 0, state, world.hooks);
-    OA_CHECK(!world.queued);
-    world.reach = 8;
+    OA_CHECK(self.node_list == 0);
+    other.pos_x = 8 << 16;
     sim_react_to_nearby_unit(*game, &other, self, 0, state, world.hooks);
-    OA_CHECK(world.queued);
+    OA_CHECK(self.node_list == 4);
 
     world.sounded = false;
     self.credit_seat = 0;
@@ -1044,69 +3730,6 @@ void check_react() {
     game->local_seat = 0;
     sim_react_to_nearby_unit(*game, &other, self, 0, state, world.hooks);
     OA_CHECK(world.sounded);
-}
-
-void push(oa::kingdoms::sim::orders::SquadRoster& roster, KingdomsUnit* unit) {
-    roster.units[roster.count] = unit;
-    ++roster.count;
-}
-
-void check_walk() {
-    World world;
-    bind(world);
-    KingdomsUnit units[4]{};
-    KingdomsUnit* ours_store[4] = {};
-    KingdomsUnit* other_store[4] = {};
-    Squad ours{};
-    Squad other{};
-    ours.index = 4;
-    other.index = 6;
-    ours.units.units = ours_store;
-    ours.units.capacity = 4;
-    other.units.units = other_store;
-    other.units.capacity = 4;
-    world.ours = &ours;
-    world.other = &other;
-    SquadGroup group{};
-    SquadHelper helpers[21]{};
-    Squad placeholder[21]{};
-    for (int32_t slot = 0; slot < 21; ++slot) {
-        helpers[slot].group = &group;
-        helpers[slot].squad = &placeholder[slot];
-        placeholder[slot].index = slot;
-        group.slots[slot] = &helpers[slot];
-    }
-    helpers[4].squad = &ours;
-    helpers[6].squad = &other;
-    units[0].pos_x = 0;
-    push(other.units, &units[0]);
-    sim_walk_builder_orders(helpers[4], 6, 10, world.hooks);
-    OA_CHECK(ours.units.count == 1);
-    OA_CHECK(ours.units.units[0] == &units[0]);
-    OA_CHECK(world.last_assign == 4);
-
-    ours.units.count = 0;
-    other.units.count = 0;
-    units[0].pos_x = 0;
-    units[1].pos_x = 0;
-    units[2].pos_x = 100 << 16;
-    push(ours.units, &units[0]);
-    push(ours.units, &units[1]);
-    push(ours.units, &units[2]);
-    sim_walk_builder_orders(helpers[4], 6, 1, world.hooks);
-    OA_CHECK(ours.units.count == 2);
-    OA_CHECK(other.units.count == 1);
-    OA_CHECK(other.units.units[0] == &units[2]);
-
-    ours.units.count = 0;
-    other.units.count = 0;
-    units[0].pos_x = 0;
-    units[3].pos_x = 0;
-    push(ours.units, &units[0]);
-    push(other.units, &units[3]);
-    sim_walk_builder_orders(helpers[4], 6, 10, world.hooks);
-    OA_CHECK(ours.units.count == 2);
-    OA_CHECK(other.units.count == 0);
 }
 
 KingdomsUnit* pick_two(
@@ -1126,7 +3749,7 @@ KingdomsUnit* pick_two(
     game->players[0].index = 0;
     world.ranged_index = 0;
     world.seat_range = {&first, &second};
-    world.reach = reach;
+    first.pos_x = second.pos_x = reach << 16;
     world.interest = 1;
     uint32_t state = state_in;
     return sim_jitter_near_unit(*game, world.seat, 0, 0, 0, builder, state, world.hooks);
@@ -1178,7 +3801,7 @@ void check_score_bounds() {
 
     world.seat_range = {&pair[0], &pair[0]};
     uint32_t state = 1;
-    world.reach = 4;
+    pair[0].pos_x = 4 << 16;
     KingdomsUnit builder = living();
     builder.flags = k_alive | k_armed;
     builder.motion = 1;
@@ -1216,89 +3839,23 @@ void expect_abort(void (*call)(), const char* text) {
     OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
 }
 
-World* abort_world = nullptr;
-
-void abort_high_slot() {
-    Squad squad{};
-    SquadGroup group{};
-    SquadHelper self{};
-    self.group = &group;
-    self.squad = &squad;
-    sim_walk_builder_orders(self, 21, 0, abort_world->hooks);
-}
-
 void abort_definition() {
     KingdomsUnit unit = living();
     unit.motion = 1;
-    (void)sim_unit_matches_build_class(&unit, 2, abort_world->hooks);
-}
-
-void abort_past_end() {
-    KingdomsUnit units[2]{};
-    KingdomsUnit* store[2] = {&units[0], &units[1]};
-    Squad ours{};
-    Squad other{};
-    ours.index = 4;
-    other.index = 6;
-    ours.units.units = store;
-    ours.units.count = 2;
-    ours.units.capacity = 2;
-    other.units.units = store;
-    other.units.capacity = 2;
-    abort_world->ours = &ours;
-    abort_world->other = &other;
-    SquadGroup group{};
-    SquadHelper self{};
-    SquadHelper other_helper{};
-    self.group = &group;
-    self.squad = &ours;
-    other_helper.squad = &other;
-    group.slots[6] = &other_helper;
-    sim_walk_builder_orders(self, 6, 0, abort_world->hooks);
+    OA_CHECK(sim_unit_matches_build_class(&unit, 2, {}));
 }
 
 void abort_repair_limit() {
-    static KingdomsUnit* storage[5001];
-    KingdomsUnit candidate = living();
-    RepairTargetList list{};
-    list.units = storage;
-    list.count = 5000;
-    list.capacity = 5001;
-    RepairCollector collector{};
-    collector.seat = &abort_world->seat;
-    collector.targets = &list;
-    abort_world->seat.index = 1;
-    sim_collect_repair_target(collector, candidate, abort_world->hooks);
+    RepairSample sample(collect_cases[0]);
+    sample.list.limit = 40;
+    sim_collect_repair_target(sample.collector, 4, sample.world.hooks);
 }
 
-void abort_pull_back() {
-    static KingdomsUnit* storage[5001];
-    KingdomsUnit unit = living();
-    KingdomsUnit ours_unit = living();
-    for (int32_t index = 0; index < 5001; ++index) {
-        storage[index] = &unit;
-    }
-    KingdomsUnit* ours_store[1] = {&ours_unit};
-    Squad ours{};
-    Squad other{};
-    ours.index = 4;
-    other.index = 6;
-    ours.units.units = ours_store;
-    ours.units.count = 1;
-    ours.units.capacity = 1;
-    other.units.units = storage;
-    other.units.count = 5001;
-    other.units.capacity = 5001;
-    abort_world->ours = &ours;
-    abort_world->other = &other;
-    SquadGroup group{};
-    SquadHelper self{};
-    SquadHelper other_helper{};
-    self.group = &group;
-    self.squad = &ours;
-    other_helper.squad = &other;
-    group.slots[6] = &other_helper;
-    sim_walk_builder_orders(self, 6, 1, abort_world->hooks);
+void abort_repair_storage() {
+    RepairSample sample(collect_cases[0]);
+    sample.list.end = 48;
+    sample.list.limit = 52;
+    sim_collect_repair_target(sample.collector, 4, sample.world.hooks);
 }
 #endif
 
@@ -1309,30 +3866,27 @@ int main() {
     game = &match;
     OA_CHECK(oa::kingdoms::sim::orders::builder_squads_not_implemented.empty());
     check_classes();
-    check_gate_and_slot();
+    check_gate();
+    check_slots();
+    check_squad_init();
+    check_react_cases();
+    check_jitter_cases();
     check_sums();
     check_near();
     check_collect();
     check_activate();
     check_jitter();
     check_score_bounds();
+    check_commander();
     check_react();
     check_walk();
 #ifndef _WIN32
-    World missing;
-    bind(missing);
-    missing.hooks.unit_definition = nullptr;
-    abort_world = &missing;
-    expect_abort(abort_high_slot, "list full: squad_slot\n");
+    expect_abort(abort_high_slot, "invalid index: squad_slot\n");
+    expect_abort(abort_null_slot, "null squad_slot\n");
     expect_abort(abort_definition, "not implemented: unit_definition\n");
-    World past;
-    bind(past);
-    abort_world = &past;
-    expect_abort(abort_past_end, "list full: squad_units\n");
-    World full;
-    bind(full);
-    abort_world = &full;
+    expect_abort(abort_past_end, "invalid iterator: squad_units\n");
     expect_abort(abort_repair_limit, "list full: repair_targets\n");
+    expect_abort(abort_repair_storage, "list full: repair_targets\n");
     expect_abort(abort_pull_back, "list full: pull_back\n");
 #endif
     return oa::test::check_exit_status();

@@ -9,7 +9,6 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
-#include "oa/kingdoms/sim/orders/builder_squads.hpp"
 
 #include <array>
 #include <cstdint>
@@ -17,6 +16,9 @@
 #include <string_view>
 
 namespace oa::kingdoms::sim::orders {
+
+struct ActivateGate;
+struct ActivateReadiness;
 
 /// Routines of this unit that have no body yet.
 inline constexpr std::array<std::string_view, 0> nearby_units_not_implemented = {};
