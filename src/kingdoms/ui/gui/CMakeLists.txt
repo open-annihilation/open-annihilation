@@ -16,6 +16,7 @@ add_library(oa-kingdoms-ui-gui
   src/gui-runtime-02.cpp
   src/gui-runtime-01.cpp
   src/gui-runtime-04.cpp
+  src/gui-runtime-09.cpp
   src/gui-runtime-06.cpp
   src/gui-runtime-07.cpp
   src/gui_host.cpp
@@ -84,6 +85,11 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
   target_link_libraries(oa-kingdoms-ui-gui-test PRIVATE oa-boneyards-toolkit)
   add_test(NAME kingdoms-ui-gui COMMAND oa-kingdoms-ui-gui-test)
+
+  add_executable(oa-kingdoms-ui-gui-controls-test tests/gui-runtime-09_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-gui-controls-test
+    PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-gui-controls COMMAND oa-kingdoms-ui-gui-controls-test)
 
   add_executable(oa-kingdoms-ui-gui-ticker-test tests/gui-runtime-02_test.cpp)
   target_link_libraries(oa-kingdoms-ui-gui-ticker-test

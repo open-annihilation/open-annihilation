@@ -1,26 +1,12 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Named screen-widget routines. These routines have no body yet.
+// The controls list is empty once the check box state query is available.
 
 #include "oa/kingdoms/ui/gui/controls.hpp"
 
 #include "oa/test/check.hpp"
 
-#include <string_view>
-
-namespace {
-
-constexpr std::string_view k_expected[] = {
-    "gui_is_checked_up",
-};
-
-} // namespace
-
 void check_controls() {
-    const auto names = oa::kingdoms::ui::gui::not_implemented_controls();
-    OA_CHECK(names.size() == sizeof k_expected / sizeof k_expected[0]);
-    for (std::size_t i = 0; i < names.size(); ++i) {
-        OA_CHECK(names[i] == k_expected[i]);
-    }
+    OA_CHECK(oa::kingdoms::ui::gui::not_implemented_controls().empty());
 }

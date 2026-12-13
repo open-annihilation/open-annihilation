@@ -17,7 +17,7 @@ services. A missing operation stops the program when used. `kingdoms-ui-gui-widg
 packed records, drawing order, lock lifetime and scroll boundaries with stand-in services, against
 cases recorded from the original program.
 
-143 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+142 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -28,7 +28,7 @@ Each source registers its names. Routines that are not named yet are absent from
 | Moving text, help popup, consoles, pane control. | `chat_popup.hpp` | `src/gui-runtime-04.cpp` | 0 |
 | CheckBox. | `check_box.hpp` | `src/check_box.cpp` | 5 |
 | Show and hide children. | `child_visibility.hpp` | `src/child_visibility.cpp` | 0 |
-| Named helpers. | `controls.hpp` | `src/controls.cpp` | 1 |
+| Check box state and desktop updates. | `controls.hpp` | `src/gui-runtime-09.cpp` | 0 |
 | Button, RadioButton. | `desktop_buttons.hpp` | `src/desktop_buttons.cpp` | 6 |
 | Named helpers. | `dialog.hpp` | `src/dialog.cpp` | 3 |
 | Gadget, Panel. | `gadget_panel.hpp` | `src/gadget_panel.cpp` | 10 |
@@ -43,6 +43,12 @@ Each source registers its names. Routines that are not named yet are absent from
 | Named helpers. | `widget_stream_load.hpp` | `src/widget_stream_load.cpp` | 2 |
 | Dialog. | `window.hpp` | `src/window.cpp` | 0 |
 | Window. | `window_record.hpp` | `src/window_record.cpp` | 10 |
+
+`gui_is_checked_up` reads the current state of a `KingdomsCheckBox`. Only a checked,
+released box qualifies. `gui_update_desktop` removes closed windows before pulsing and
+drawing the surviving windows. The desktop owner must supply all three operations.
+`kingdoms-ui-gui-controls` checks those two calls. The unit's shared rows wait on the
+toolkit family tickets.
 
 `src/gui-runtime-06.cpp` initializes dialogs, searches descendants, handles mouse moves,
 loads state frames and queries image information. The desktop supplies window references
