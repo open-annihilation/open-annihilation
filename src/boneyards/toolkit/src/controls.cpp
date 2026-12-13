@@ -7,18 +7,28 @@
 #include <cstring>
 
 #include "oa/boneyards/operations.hpp"
+#include "oa/boneyards/routing.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "ops_defaults.hpp"
 
 namespace oa::boneyards {
 namespace detail {
 
+/// The left press and release slots the forward handlers pass a message to.
+struct ForwardAccess {
+    bool left_down(Window* self, const Message* msg) const {
+        return self->ops->left_down(self, msg);
+    }
+
+    bool left_up(Window* self, const Message* msg) const { return self->ops->left_up(self, msg); }
+};
+
 bool forward_left_down(Window* self, const Message* msg) {
-    return self->ops->left_down(self, msg);
+    return ops::forward_left_down(self, msg, ForwardAccess{});
 }
 
 bool forward_left_up(Window* self, const Message* msg) {
-    return self->ops->left_up(self, msg);
+    return ops::forward_left_up(self, msg, ForwardAccess{});
 }
 
 bool forward_right_down(Window* self, const Message* msg) {

@@ -4,17 +4,47 @@
 // Desktop: top-level window list, focus/capture/hover tracking and input
 // routing.
 #include "list.hpp"
+#include "oa/boneyards/routing.hpp"
 #include "oa/boneyards/toolkit.hpp"
 
 namespace oa::boneyards {
 namespace {
+
+/// The message codes the toolkit's windows answer.
+ops::DispatchCodes routing_codes() {
+    return {
+        static_cast<int32_t>(MessageCode::draw),
+        static_cast<int32_t>(MessageCode::reserved_2),
+        static_cast<int32_t>(MessageCode::reserved_3),
+        static_cast<int32_t>(MessageCode::focus_gained),
+        static_cast<int32_t>(MessageCode::focus_lost),
+        static_cast<int32_t>(MessageCode::key_down),
+        static_cast<int32_t>(MessageCode::key_up),
+        static_cast<int32_t>(MessageCode::mouse_move),
+        static_cast<int32_t>(MessageCode::left_down),
+        static_cast<int32_t>(MessageCode::left_up),
+        static_cast<int32_t>(MessageCode::left_double),
+        static_cast<int32_t>(MessageCode::right_down),
+        static_cast<int32_t>(MessageCode::right_up),
+        static_cast<int32_t>(MessageCode::right_double),
+        static_cast<int32_t>(MessageCode::middle_down),
+        static_cast<int32_t>(MessageCode::middle_up),
+        static_cast<int32_t>(MessageCode::middle_double),
+        static_cast<int32_t>(MessageCode::wheel),
+    };
+}
+
+/// Reads a message's code and point for the shared tests.
+struct MessageAccess {
+    int32_t message_code(const Message* msg) const { return static_cast<int32_t>(msg->code); }
+};
 
 /// Tests whether a message is a pointer move.
 ///
 /// @param msg message to test; may be null
 /// @return true for MessageCode::mouse_move
 bool is_mouse_move(const Message* msg) {
-    return msg != nullptr && msg->code == MessageCode::mouse_move;
+    return ops::is_mouse_move(msg, routing_codes(), MessageAccess{});
 }
 
 /// Tests whether a message is a button message, one of the codes between the
@@ -23,13 +53,87 @@ bool is_mouse_move(const Message* msg) {
 /// @param msg message to test; may be null
 /// @return true for a press, release or double click of any button
 bool is_pointer_button(const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    const auto value = static_cast<int32_t>(msg->code);
-    return value > static_cast<int32_t>(MessageCode::mouse_move) &&
-           value < static_cast<int32_t>(MessageCode::wheel);
+    return ops::is_pointer_button(msg, routing_codes(), MessageAccess{});
 }
+
+/// Reads and writes the toolkit's desktop and binds the window routines the
+/// shared desktop bodies call. Focus changes, keys and pointer messages run
+/// the toolkit's own keyboard navigation through the hooks below.
+struct DesktopAccess {
+    int32_t window_count(const Desktop* desktop) const { return desktop->windows.count; }
+
+    Window* window_at(const Desktop* desktop, int32_t index) const {
+        return desktop->windows.items[index];
+    }
+
+    int32_t child_count(const Window* self) const { return self->children.count; }
+
+    Window* child_at(const Window* self, int32_t index) const {
+        return self->children.items[index];
+    }
+
+    uint8_t owned(const Window& self) const { return self.owned; }
+
+    void destroy_window(Window* self) const { window_destroy(self); }
+
+    Window* hit_test(Window* self, int32_t x, int32_t y) const {
+        return window_hit_test(self, x, y);
+    }
+
+    Window* child_hit(Window* self, int32_t x, int32_t y) const {
+        return self->ops->child_at(self, x, y);
+    }
+
+    bool dispatch(Window* self, const Message* msg) const { return window_dispatch(self, msg); }
+
+    void pulse_tree(Window* self) const { window_pulse_tree(self); }
+
+    void tick(Window* self) const { self->ops->tick(self); }
+
+    void mouse_enter(Window* self) const { self->ops->mouse_enter(self); }
+
+    void mouse_leave(Window* self) const { self->ops->mouse_leave(self); }
+
+    Window* focus_target(Window* self, Window* from, bool backwards) const {
+        return self->ops->focus_target(self, from, backwards);
+    }
+
+    Window* focus(const Desktop* desktop) const { return desktop->focus; }
+
+    void set_focus(Desktop* desktop, Window* window) const { desktop->focus = window; }
+
+    Window* capture(const Desktop* desktop) const { return desktop->capture; }
+
+    void set_capture(Desktop* desktop, Window* window) const { desktop->capture = window; }
+
+    Window* hover(const Desktop* desktop) const { return desktop->hover; }
+
+    void set_hover(Desktop* desktop, Window* window) const { desktop->hover = window; }
+
+    Message blank_message(int32_t code) const {
+        Message msg{};
+        msg.code = static_cast<MessageCode>(code);
+        return msg;
+    }
+
+    int32_t message_code(const Message* msg) const { return static_cast<int32_t>(msg->code); }
+
+    int32_t message_x(const Message* msg) const { return msg->x; }
+
+    int32_t message_y(const Message* msg) const { return msg->y; }
+
+    void focus_leaving(Desktop* desktop, Window* window, Window* old) const;
+
+    void focus_arrived(Desktop* desktop, Window* window) const;
+
+    void focus_changed(Desktop* desktop, Window* window) const;
+
+    bool route_key(Desktop* desktop, const Message* msg) const;
+
+    void note_pointer(Desktop* desktop, const Message* msg) const;
+
+    bool click_focus_allowed(const Window* window) const;
+};
 
 /// Finds the deepest shown window under a point across all top-level
 /// windows; later (higher) windows win.
@@ -39,44 +143,7 @@ bool is_pointer_button(const Message* msg) {
 /// @param y pointer y in screen pixels
 /// @return the window found by window_hit_test, or null
 Window* deepest_window_at(Desktop* desktop, int32_t x, int32_t y) {
-    Window* hit = nullptr;
-    for (int32_t i = 0; i < desktop->windows.count; ++i) {
-        Window* window = desktop->windows.items[i];
-        if (window == nullptr) {
-            continue;
-        }
-        Window* found = window_hit_test(window, x, y);
-        if (found != nullptr) {
-            hit = found;
-        }
-    }
-    return hit;
-}
-
-/// Destroys the owned descendants of a window, depth first.
-///
-/// Owned children are destroyed one at a time, rescanning after each; the
-/// remaining children are then searched in turn.
-///
-/// @param[in,out] window window whose subtree is cleaned up
-void destroy_owned_children(Window* window) {
-    bool removed = true;
-    while (removed) {
-        removed = false;
-        for (int32_t i = 0; i < window->children.count; ++i) {
-            Window* child = window->children.items[i];
-            if (child != nullptr && child->owned != 0) {
-                window_destroy(child);
-                removed = true;
-                break;
-            }
-        }
-    }
-    for (int32_t i = 0; i < window->children.count; ++i) {
-        if (window->children.items[i] != nullptr) {
-            destroy_owned_children(window->children.items[i]);
-        }
-    }
+    return ops::deepest_window_at(desktop, x, y, DesktopAccess{});
 }
 
 bool tree_holds(const Window* root, const Window* window) {
@@ -1023,6 +1090,53 @@ bool route_key(Desktop* desktop, const Message* msg) {
     return move_focus(desktop, msg);
 }
 
+void DesktopAccess::focus_leaving(Desktop*, Window* window, Window* old) const {
+    remember_opener(window, old);
+}
+
+void DesktopAccess::focus_arrived(Desktop* desktop, Window* window) const {
+    remember_region(desktop, window);
+}
+
+void DesktopAccess::focus_changed(Desktop* desktop, Window* window) const {
+    notify_focus(desktop, window);
+}
+
+// Return is given to the focused control first, while the ring is still
+// showing, and then a taken Return hides it. A key-up changes nothing.
+// Tab and F6 set the ring themselves, before their stops are gathered.
+bool DesktopAccess::route_key(Desktop* desktop, const Message* msg) const {
+    const bool taken = oa::boneyards::route_key(desktop, msg);
+    if (taken && msg->code == MessageCode::key_down &&
+        nav_command(msg->key, toolkit_keys()) == NavCommand::enter)
+        desktop->keyboard_ring = 0;
+    return taken;
+}
+
+// A move onto a new place hides the ring, whether or not a window takes
+// it. The first place is only recorded, and a repeat stays put.
+void DesktopAccess::note_pointer(Desktop* desktop, const Message* msg) const {
+    if (is_mouse_move(msg)) {
+        if (desktop->pointer_known == 0) {
+            desktop->pointer_x = msg->x;
+            desktop->pointer_y = msg->y;
+            desktop->pointer_known = 1;
+        } else if (msg->x != desktop->pointer_x || msg->y != desktop->pointer_y) {
+            desktop->pointer_x = msg->x;
+            desktop->pointer_y = msg->y;
+            desktop->keyboard_ring = 0;
+        }
+    }
+    if (is_pointer_button(msg))
+        desktop->pointer_last = 1;
+}
+
+// A disabled face, or a window with no name, no caption or no area, does
+// not take the keyboard. The click still reaches it; the keyboard stays put.
+bool DesktopAccess::click_focus_allowed(const Window* window) const {
+    return can_take_click_focus(window);
+}
+
 } // namespace
 
 void desktop_init(Desktop* desktop, int32_t x, int32_t y, int32_t width, int32_t height) {
@@ -1034,23 +1148,7 @@ void desktop_init(Desktop* desktop, int32_t x, int32_t y, int32_t width, int32_t
 }
 
 void desktop_destroy_owned(Desktop* desktop) {
-    bool removed = true;
-    while (removed) {
-        removed = false;
-        for (int32_t i = 0; i < desktop->windows.count; ++i) {
-            Window* window = desktop->windows.items[i];
-            if (window != nullptr && window->owned != 0) {
-                window_destroy(window);
-                removed = true;
-                break;
-            }
-        }
-    }
-    for (int32_t i = 0; i < desktop->windows.count; ++i) {
-        if (desktop->windows.items[i] != nullptr) {
-            destroy_owned_children(desktop->windows.items[i]);
-        }
-    }
+    ops::desktop_destroy_owned(desktop, DesktopAccess{});
 }
 
 bool desktop_holds(const Desktop* desktop, const Window* window) {
@@ -1089,24 +1187,11 @@ void desktop_raise(Desktop* desktop, Window* window) {
 }
 
 void desktop_set_focus(Desktop* desktop, Window* window) {
-    Window* old = desktop->focus;
-    if (window == old) {
-        return;
-    }
-    remember_opener(window, old);
-    if (old != nullptr) {
-        window_send(old, MessageCode::focus_lost);
-    }
-    desktop->focus = window;
-    if (window != nullptr) {
-        window_send(window, MessageCode::focus_gained);
-        remember_region(desktop, window);
-    }
-    notify_focus(desktop, window);
+    ops::desktop_set_focus(desktop, window, routing_codes(), DesktopAccess{});
 }
 
 void desktop_set_capture(Desktop* desktop, Window* window) {
-    desktop->capture = window;
+    ops::desktop_set_capture(desktop, window, DesktopAccess{});
 }
 
 void desktop_note_service_ring(Desktop* desktop, int shown) {
@@ -1116,76 +1201,7 @@ void desktop_note_service_ring(Desktop* desktop, int shown) {
 }
 
 bool desktop_route(Desktop* desktop, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    // Return is given to the focused control first, while the ring is still
-    // showing, and then a taken Return hides it. A key-up changes nothing.
-    // Tab and F6 set the ring themselves, before their stops are gathered.
-    const auto finish = [&](bool taken) {
-        if (taken && msg->code == MessageCode::key_down &&
-            nav_command(msg->key, toolkit_keys()) == NavCommand::enter)
-            desktop->keyboard_ring = 0;
-        return taken;
-    };
-    if (msg->code == MessageCode::key_down || msg->code == MessageCode::key_up)
-        return finish(route_key(desktop, msg));
-    // A move onto a new place hides the ring, whether or not a window takes
-    // it. The first place is only recorded, and a repeat stays put.
-    if (is_mouse_move(msg)) {
-        if (desktop->pointer_known == 0) {
-            desktop->pointer_x = msg->x;
-            desktop->pointer_y = msg->y;
-            desktop->pointer_known = 1;
-        } else if (msg->x != desktop->pointer_x || msg->y != desktop->pointer_y) {
-            desktop->pointer_x = msg->x;
-            desktop->pointer_y = msg->y;
-            desktop->keyboard_ring = 0;
-        }
-    }
-    if (is_pointer_button(msg))
-        desktop->pointer_last = 1;
-    if (desktop->capture != nullptr && window_dispatch(desktop->capture, msg)) {
-        return true;
-    }
-    if (is_mouse_move(msg)) {
-        Window* target = deepest_window_at(desktop, msg->x, msg->y);
-        Window* hover = desktop->hover;
-        if (hover != target && hover != nullptr) {
-            hover->ops->mouse_leave(hover);
-            desktop->hover = nullptr;
-        }
-        if (target != nullptr && window_dispatch(target, msg)) {
-            if (desktop->hover != target) {
-                target->ops->mouse_enter(target);
-                desktop->hover = target;
-            }
-            return true;
-        }
-        return false;
-    }
-    if (!is_pointer_button(msg)) {
-        return false;
-    }
-    Window* target = desktop_window_at(desktop, msg->x, msg->y);
-    if (target == nullptr) {
-        return false;
-    }
-    if (target == desktop->focus) {
-        return window_dispatch(target, msg);
-    }
-    Window* focus = target->ops->focus_target(target, nullptr, false);
-    // A disabled face, or a window with no name, no caption or no area, does
-    // not take the keyboard. The click still reaches it; the keyboard stays put.
-    if (focus != nullptr && !can_take_click_focus(focus))
-        focus = nullptr;
-    if (focus != nullptr && focus != desktop->focus) {
-        desktop_set_focus(desktop, focus);
-        if (focus == target) {
-            return window_dispatch(focus, msg);
-        }
-    }
-    return window_dispatch(target, msg);
+    return ops::desktop_route(desktop, msg, routing_codes(), DesktopAccess{});
 }
 
 bool desktop_has_windows(const Desktop* desktop) {
@@ -1193,30 +1209,15 @@ bool desktop_has_windows(const Desktop* desktop) {
 }
 
 void desktop_draw(Desktop* desktop) {
-    Message msg{};
-    msg.code = MessageCode::draw;
-    for (int32_t i = 0; i < desktop->windows.count; ++i) {
-        if (desktop->windows.items[i] != nullptr) {
-            window_dispatch(desktop->windows.items[i], &msg);
-        }
-    }
+    ops::desktop_draw(desktop, routing_codes(), DesktopAccess{});
 }
 
 void desktop_pulse(Desktop* desktop) {
-    for (int32_t i = 0; i < desktop->windows.count; ++i) {
-        if (desktop->windows.items[i] != nullptr) {
-            window_pulse_tree(desktop->windows.items[i]);
-        }
-    }
+    ops::desktop_pulse(desktop, DesktopAccess{});
 }
 
 void desktop_tick(Desktop* desktop) {
-    for (int32_t i = 0; i < desktop->windows.count; ++i) {
-        Window* window = desktop->windows.items[i];
-        if (window != nullptr) {
-            window->ops->tick(window);
-        }
-    }
+    ops::desktop_tick(desktop, DesktopAccess{});
 }
 
 int32_t services_desktop_x() {
@@ -1290,18 +1291,7 @@ void services_desktop_set_hover(Window* window) {
 }
 
 Window* desktop_window_at(Desktop* desktop, int32_t x, int32_t y) {
-    Window* hit = nullptr;
-    for (int32_t i = 0; i < desktop->windows.count; ++i) {
-        Window* window = desktop->windows.items[i];
-        if (window == nullptr) {
-            continue;
-        }
-        Window* found = window->ops->child_at(window, x, y);
-        if (found != nullptr) {
-            hit = found;
-        }
-    }
-    return hit;
+    return ops::desktop_window_at(desktop, x, y, DesktopAccess{});
 }
 
 } // namespace oa::boneyards

@@ -6,8 +6,10 @@ Windows, rows, edits, the bitmap faces and the modern chat line.
 
 `oa/boneyards/toolkit.hpp`. Formulas, and the window, button, slider, list,
 edit and dialog operations that take a caller's record, are
-`oa/boneyards/records.hpp` and `oa/boneyards/operations.hpp`, in the header
-library `oa-boneyards-toolkit-records` (no further dependency). The toolkit library is
+`oa/boneyards/records.hpp` and `oa/boneyards/operations.hpp`; the desktop,
+its routing, the forward handlers, the class tests, the panel and group box
+focus scans and the minimisable frame are `oa/boneyards/routing.hpp`; all in
+the header library `oa-boneyards-toolkit-records` (no further dependency). The toolkit library is
 `oa-boneyards-toolkit`. The chat line that calls the engine is
 `oa-boneyards-toolkit-chat` (`src/modern_chat_engine.cpp`), which the toolkit
 library does not compile.
@@ -21,7 +23,14 @@ plays its sound (`ActivateOrder`), the direction a record that cannot take
 focus asks its parent in (`ParentAsk`), and whether a single-line edit
 tests its disabled state and a composition (`TextKeyRules`). The toolkit
 passes its own: UTF-8, stop at empty, sound first, the same direction, both
-tests.
+tests. The desktop's caller binds a window's dispatch, hit test, destroy and
+pulse, routes keys itself (`route_key`; `desktop_key_to_focus` gives a key to
+the focus only), says whether a click may move the focus
+(`click_focus_allowed`), and may note pointer messages and focus changes
+(`note_pointer`, `focus_leaving`, `focus_arrived`, `focus_changed`). The
+toolkit routes keys through its keyboard navigation, keeps a click's focus
+from a disabled face or a window with no name, caption or area, and keeps its
+keyboard ring and the window that opened a dialog there.
 
 ## State
 
@@ -46,7 +55,12 @@ and on a record that keeps native pointers. It links `oa-boneyards-toolkit-recor
 only. `boneyards-kingdoms-records` instantiates the shared operations over
 packed Kingdoms records and links that header library plus the Kingdoms
 record headers, and checks the edit box, the button activation and the
-focus fallback against reference cases. `boneyards-shared-bodies` runs the
+focus fallback against reference cases.
+`boneyards-kingdoms-routing` runs the desktop, routing, forward, class-test,
+focus-scan and frame bodies over packed Kingdoms records and a packed desktop,
+and checks the routing, the focus change, the owned-window cleanup and the
+panel's focus scan against reference cases. `boneyards-routing-shape` runs the
+same bodies on a made-up record shape. Both link the header library only. `boneyards-shared-bodies` runs the
 same bodies on the toolkit's own windows. `boneyards-window` also walks a
 tree whose pulse and draw slots remove a later sibling.
 

@@ -9,6 +9,7 @@
 #include "list.hpp"
 #include "ops_defaults.hpp"
 #include "oa/boneyards/operations.hpp"
+#include "oa/boneyards/routing.hpp"
 #include "oa/boneyards/toolkit.hpp"
 
 namespace oa::boneyards {
@@ -343,7 +344,7 @@ bool state_in_range(const Window* self, int32_t state) {
 } // namespace
 
 bool names_equal(const char* a, const char* b) {
-    return a != nullptr && b != nullptr && std::strcmp(a, b) == 0;
+    return ops::names_equal(a, b);
 }
 
 namespace detail {
@@ -374,7 +375,7 @@ const char* window_plain_state_name(Window* self, int32_t state) {
 }
 
 bool window_plain_is_class(const char* name) {
-    return names_equal(name, class_name::window);
+    return ops::is_class_named(name, class_name::window);
 }
 
 int32_t window_plain_bind_images(

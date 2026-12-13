@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "oa/boneyards/routing.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "ops_defaults.hpp"
 
@@ -77,7 +78,7 @@ void grid_box_create_cells(Window* self) {
 /// @param name class name to test; may be null
 /// @return true when `name` is "GridBox"
 bool grid_box_is_class(const char* name) {
-    return names_equal(name, class_name::grid_box);
+    return ops::is_class_named(name, class_name::grid_box);
 }
 
 /// Returns the GridBox class's type code, which nothing in the engine reads.

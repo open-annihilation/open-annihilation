@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "oa/boneyards/routing.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "ops_defaults.hpp"
 
@@ -47,7 +48,7 @@ void set_outline(DockBar* bar, int32_t x, int32_t y, int32_t width, int32_t heig
 /// @param name class name to test; may be null
 /// @return true when `name` is "DockBar"
 bool dock_bar_is_class(const char* name) {
-    return names_equal(name, class_name::dock_bar);
+    return ops::is_class_named(name, class_name::dock_bar);
 }
 
 /// Starts a drag when the press is inside the bar: captures the pointer,

@@ -8,6 +8,7 @@
 
 #include "list.hpp"
 #include "oa/boneyards/operations.hpp"
+#include "oa/boneyards/routing.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "ops_defaults.hpp"
 
@@ -15,11 +16,12 @@ namespace oa::boneyards {
 namespace {
 
 constexpr int32_t k_iwindow_states = 3;
+constexpr int32_t k_iwindow_open_state = 1;
+constexpr int32_t k_iwindow_icon_state = 2;
 constexpr int32_t k_iwindow_icon_size = 20; // default minimised rectangle
-constexpr int32_t k_minimize_inset_right = 30;
-constexpr int32_t k_minimize_inset_top = 10;
-constexpr int32_t k_minimize_size = 20;
-const char* const k_minimize_name = "MINIMIZE_BUTTON";
+constexpr const char* k_minimize_name = "MINIMIZE_BUTTON";
+// A black 20x20 button 30 pixels from the right edge and 10 from the top.
+constexpr ops::MinimizeButton k_minimize_button{k_minimize_name, 30, 10, 20, 0, 0, 0, 0xFF};
 const char* const k_iwindow_state_names[] = {"Disabled", "Normal", "Icon"};
 
 template <typename T>
@@ -41,75 +43,6 @@ int32_t zero_type_code() {
     return 0;
 }
 
-// Index to start a focus scan from: after (or before) `from` when it is a
-// child, else the first (or last) child.
-int32_t scan_start(const Window* self, const Window* from, bool backwards, bool wrap, bool* found) {
-    const int32_t count = self->children.count;
-    *found = false;
-    for (int32_t i = 0; i < count; ++i) {
-        if (self->children.items[i] == from) {
-            *found = true;
-            int32_t next = backwards ? i - 1 : i + 1;
-            if (wrap) {
-                next = next < 0 ? count - 1 : (next > count - 1 ? 0 : next);
-            }
-            return next;
-        }
-    }
-    return backwards ? count - 1 : 0;
-}
-
-// Asks each child in turn (wrapping) for a focus target.
-Window* scan_children_wrapping(Window* self, Window* from, bool backwards) {
-    const int32_t count = self->children.count;
-    if (count == 0) {
-        return nullptr;
-    }
-    bool found = false;
-    int32_t index = scan_start(self, from, backwards, true, &found);
-    const int32_t stop = index;
-    do {
-        Window* child = self->children.items[index];
-        if (child != nullptr) {
-            Window* target = child->ops->focus_target(child, self, backwards);
-            if (target != nullptr) {
-                return target;
-            }
-        }
-        index = backwards ? (index - 1 < 0 ? count - 1 : index - 1)
-                          : (index + 1 > count - 1 ? 0 : index + 1);
-    } while (index != stop);
-    return nullptr;
-}
-
-// Asks each remaining child (no wrap), then the parent.
-Window* scan_children_then_parent(Window* self, Window* from, bool backwards) {
-    const int32_t count = self->children.count;
-    if (count > 0) {
-        bool found = false;
-        int32_t index = scan_start(self, from, backwards, false, &found);
-        const int32_t stop = index;
-        while (index >= 0 && index <= count - 1) {
-            Window* child = self->children.items[index];
-            if (child != nullptr) {
-                Window* target = child->ops->focus_target(child, self, backwards);
-                if (target != nullptr) {
-                    return target;
-                }
-            }
-            index += backwards ? -1 : 1;
-            if (index == stop) {
-                break;
-            }
-        }
-    }
-    Window* parent = self->parent;
-    if (parent != nullptr && parent != from) {
-        return parent->ops->focus_target(parent, self, backwards);
-    }
-    return nullptr;
-}
-
 // Image or caption of the current state, then the children.
 bool draw_image_text_children(Window* self) {
     if (window_is_shown(self)) {
@@ -128,66 +61,18 @@ bool draw_image_text_children(Window* self) {
     return true;
 }
 
-void forward_notify(Window* self, const Notify* notify) {
-    if (notify != nullptr && self->parent != nullptr) {
-        self->parent->ops->on_notify(self->parent, notify);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Panel
-
-/// Tests whether a class name is "Panel".
-///
-/// @param name class name to test; may be null
-/// @return true when `name` is "Panel"
-bool panel_is_class(const char* name) {
-    return names_equal(name, class_name::panel);
-}
-
-/// Chooses the panel's next focus target: the first child after `from`
-/// (wrapping round) that offers one, otherwise the default focus target.
-///
-/// @param self panel asked for a focus target
-/// @param from window the focus is moving away from; the scan starts after
-///     it when it is a child, else at the first (or last) child
-/// @param backwards true for Shift+Tab, scanning the children in reverse
-/// @return the window to focus, or null
-Window* panel_focus_target(Window* self, Window* from, bool backwards) {
-    Window* target = scan_children_wrapping(self, from, backwards);
-    return target != nullptr ? target : window_default_focus_target(self, from, backwards);
-}
-
-constexpr WindowOps make_panel_ops() {
-    WindowOps ops = detail::plain_window_ops();
-    ops.class_name = class_name::panel;
-    ops.destroy = destroy_record;
-    ops.is_class = panel_is_class;
-    ops.type_code = zero_type_code;
-    ops.focus_target = panel_focus_target;
-    ops.on_notify = forward_notify;
-    ops.draw = window_draw_background;
-    return ops;
-}
-
-// ---------------------------------------------------------------------------
-// Dialog
-
-/// Tests whether a class name is "Dialog".
-///
-/// @param name class name to test; may be null
-/// @return true when `name` is "Dialog"
-bool dialog_is_class(const char* name) {
-    return names_equal(name, class_name::dialog);
-}
-
-/// Field and service calls for a dialog and a draggable frame.
+/// Field and service calls for the containers' focus scans, the forward
+/// handler and the frame.
 struct ContainerAccess {
     Window* parent(const Window* self) const { return self->parent; }
 
     uint8_t shown(const Window* self) const { return self->visible; }
 
+    void set_shown(Window& self, uint8_t value) const { self.visible = value; }
+
     uint8_t focusable(const Window& self) const { return self.focusable; }
+
+    char* name(const Window& self) const { return self.name; }
 
     int32_t child_count(const Window* self) const { return self->children.count; }
 
@@ -199,19 +84,92 @@ struct ContainerAccess {
         return self->ops->focus_target(self, from, backwards);
     }
 
+    void on_notify(Window* self, const Notify* notify) const { self->ops->on_notify(self, notify); }
+
+    Window* notify_source(const Notify* notify) const { return notify->source; }
+
+    int32_t notify_code(const Notify* notify) const { return static_cast<int32_t>(notify->code); }
+
     bool contains(Window* self, int32_t x, int32_t y) const {
         return self->ops->contains(self, x, y);
     }
+
+    void refresh(Window* self) const { self->ops->refresh(self); }
+
+    int32_t message_key(const Message* msg) const { return msg->key; }
 
     int32_t message_x(const Message* msg) const { return msg->x; }
 
     int32_t message_y(const Message* msg) const { return msg->y; }
 
+    bool default_key_down(Window* self, const Message* msg) const {
+        return window_default_key_down(self, msg);
+    }
+
     void beep() const { sound_beep(); }
+
+    int32_t state(const Window& self) const { return self.states.current; }
+
+    int32_t state_count(const Window& self) const { return self.states.count; }
+
+    void set_state(Window& self, int32_t value) const { self.states.current = value; }
+
+    void set_states(Window* self, int32_t count) const { window_set_state_count(self, count); }
 
     uint8_t minimized(Window* self) const { return reinterpret_cast<IWindow*>(self)->minimized; }
 
+    void set_minimized(Window* self, uint8_t value) const {
+        reinterpret_cast<IWindow*>(self)->minimized = value;
+    }
+
+    ops::FrameRect icon_rect(Window* self) const {
+        const IWindow* w = reinterpret_cast<IWindow*>(self);
+        return {w->icon_x, w->icon_y, w->icon_width, w->icon_height};
+    }
+
+    void set_icon_rect(Window* self, ops::FrameRect rect) const {
+        IWindow* w = reinterpret_cast<IWindow*>(self);
+        w->icon_x = rect.x;
+        w->icon_y = rect.y;
+        w->icon_width = rect.width;
+        w->icon_height = rect.height;
+    }
+
+    ops::FrameRect restore_rect(Window* self) const {
+        const IWindow* w = reinterpret_cast<IWindow*>(self);
+        return {w->restore_x, w->restore_y, w->restore_width, w->restore_height};
+    }
+
+    void set_restore_rect(Window* self, ops::FrameRect rect) const {
+        IWindow* w = reinterpret_cast<IWindow*>(self);
+        w->restore_x = rect.x;
+        w->restore_y = rect.y;
+        w->restore_width = rect.width;
+        w->restore_height = rect.height;
+    }
+
+    Window* create_button() const { return button_create(); }
+
+    void create_window(
+        Window* self,
+        const char* name,
+        int32_t x,
+        int32_t y,
+        int32_t width,
+        int32_t height,
+        Window* parent,
+        bool visible
+    ) const {
+        window_create(self, name, x, y, width, height, parent, visible);
+    }
+
+    void paint(Window* self, uint8_t r, uint8_t g, uint8_t b, uint8_t a) const {
+        window_set_color(self, r, g, b, a);
+    }
+
     void capture(Window* self) const { services_desktop_capture(self); }
+
+    void release_capture() const { services_desktop_release_capture(); }
 
     void set_dragging(Window* self, uint8_t value) const {
         reinterpret_cast<IWnd*>(self)->dragging = value;
@@ -241,10 +199,87 @@ struct ContainerAccess {
 
     void set_y(Window& self, int32_t value) const { self.y = value; }
 
+    void set_width(Window& self, int32_t value) const { self.width = value; }
+
+    void set_height(Window& self, int32_t value) const { self.height = value; }
+
     int32_t desktop_width() const { return services_desktop_width(); }
 
     int32_t desktop_height() const { return services_desktop_height(); }
 };
+
+void forward_notify(Window* self, const Notify* notify) {
+    ops::forward_notify(self, notify, ContainerAccess{});
+}
+
+/// A page control's entries and shown page.
+struct PageAccess : ContainerAccess {
+    int32_t page_count(const PageControl* control) const { return control->page_count; }
+
+    // A missing entry has no tab.
+    Window* page_tab(const PageControl* control, int32_t index) const {
+        const PageControlEntry* entry = control->pages[index];
+        return entry != nullptr ? entry->tab : nullptr;
+    }
+
+    Window* page_at(const PageControl* control, int32_t index) const {
+        return control->pages[index]->page;
+    }
+
+    Window* current_page(const PageControl* control) const { return control->selected; }
+
+    void set_current_page(PageControl* control, Window* page) const { control->selected = page; }
+
+    Window* as_window(PageControl* control) const { return &control->base; }
+};
+
+// ---------------------------------------------------------------------------
+// Panel
+
+/// Tests whether a class name is "Panel".
+///
+/// @param name class name to test; may be null
+/// @return true when `name` is "Panel"
+bool panel_is_class(const char* name) {
+    return ops::is_class_named(name, class_name::panel);
+}
+
+/// Chooses the panel's next focus target: the first child after `from`
+/// (wrapping round) that offers one, otherwise the default focus target.
+///
+/// @param self panel asked for a focus target
+/// @param from window the focus is moving away from; the scan starts after
+///     it when it is a child, else at the first (or last) child
+/// @param backwards true for Shift+Tab, scanning the children in reverse
+/// @return the window to focus, or null
+Window* panel_focus_target(Window* self, Window* from, bool backwards) {
+    return ops::panel_focus_target(
+        self, from, backwards, ops::ParentAsk::same_direction, ContainerAccess{}
+    );
+}
+
+constexpr WindowOps make_panel_ops() {
+    WindowOps ops = detail::plain_window_ops();
+    ops.class_name = class_name::panel;
+    ops.destroy = destroy_record;
+    ops.is_class = panel_is_class;
+    ops.type_code = zero_type_code;
+    ops.focus_target = panel_focus_target;
+    ops.on_notify = forward_notify;
+    ops.draw = window_draw_background;
+    return ops;
+}
+
+// ---------------------------------------------------------------------------
+// Dialog
+
+/// Tests whether a class name is "Dialog".
+///
+/// @param name class name to test; may be null
+/// @return true when `name` is "Dialog"
+bool dialog_is_class(const char* name) {
+    return ops::is_class_named(name, class_name::dialog);
+}
 
 /// Keeps the focus inside a shown dialog: the first child after `from`
 /// (wrapping round) that offers a target, otherwise the dialog itself.
@@ -313,7 +348,7 @@ constexpr WindowOps make_dialog_ops() {
 // GroupBox
 
 bool group_box_is_class(const char* name) {
-    return names_equal(name, class_name::group_box);
+    return ops::is_class_named(name, class_name::group_box);
 }
 
 int32_t group_box_type_code() {
@@ -330,7 +365,7 @@ int32_t group_box_type_code() {
 /// @param backwards true for Shift+Tab, scanning towards the first child
 /// @return the window to focus, or null
 Window* group_box_focus_target(Window* self, Window* from, bool backwards) {
-    return scan_children_then_parent(self, from, backwards);
+    return ops::group_box_focus_target(self, from, backwards, ContainerAccess{});
 }
 
 /// Finds the window under a point: the last child whose child_at slot reports
@@ -383,7 +418,7 @@ constexpr WindowOps make_group_box_ops() {
 // PageControl
 
 bool page_control_is_class(const char* name) {
-    return names_equal(name, class_name::page_control);
+    return ops::is_class_named(name, class_name::page_control);
 }
 
 /// Shows the page registered for an activated tab; other events go on to the
@@ -394,18 +429,12 @@ bool page_control_is_class(const char* name) {
 /// @param[in,out] self page control (a PageControl record) receiving the event
 /// @param notify event from a child; null is ignored
 void page_control_on_notify(Window* self, const Notify* notify) {
-    if (notify == nullptr) {
-        return;
-    }
-    if (notify->code == NotifyCode::activated) {
-        auto* pages = reinterpret_cast<PageControl*>(self);
-        Window* page = page_control_page_for(pages, notify->source);
-        if (page != nullptr) {
-            page_control_select(pages, page);
-        }
-        return;
-    }
-    forward_notify(self, notify);
+    ops::page_control_on_notify(
+        reinterpret_cast<PageControl*>(self),
+        notify,
+        static_cast<int32_t>(NotifyCode::activated),
+        PageAccess{}
+    );
 }
 
 void page_control_destroy(Window* self) {
@@ -433,7 +462,7 @@ constexpr WindowOps make_page_control_ops() {
 // IWindow
 
 bool iwindow_is_class(const char* name) {
-    return names_equal(name, class_name::iwindow);
+    return ops::is_class_named(name, class_name::iwindow);
 }
 
 int32_t iwindow_type_code() {
@@ -503,7 +532,7 @@ constexpr WindowOps make_iwindow_ops() {
 // IWnd frame
 
 bool iwnd_is_class(const char* name) {
-    return names_equal(name, "IWnd");
+    return ops::is_class_named(name, "IWnd");
 }
 
 /// Adds the frame's minimise button, a black 20x20 Button named
@@ -514,19 +543,7 @@ bool iwnd_is_class(const char* name) {
 ///
 /// @param[in,out] self frame (an IWnd record) that was placed
 void iwnd_on_bounds(Window* self) {
-    Window* button = button_create();
-    window_create(
-        button,
-        k_minimize_name,
-        self->x + self->width - k_minimize_inset_right,
-        self->y + k_minimize_inset_top,
-        k_minimize_size,
-        k_minimize_size,
-        self,
-        false
-    );
-    window_set_color(button, 0, 0, 0, 0xFF);
-    button->visible = 1;
+    ops::iwnd_on_bounds(self, k_minimize_button, ContainerAccess{});
 }
 
 /// Chooses the frame's next focus target: while open, the first child after
@@ -564,11 +581,14 @@ void iwnd_raise(Window* self) {
 /// @param[in,out] self frame (an IWnd record) receiving the event
 /// @param notify event from a child; null is ignored
 void iwnd_on_notify(Window* self, const Notify* notify) {
-    if (notify != nullptr && notify->source != nullptr &&
-        window_is_named(notify->source, k_minimize_name) && notify->code == NotifyCode::activated &&
-        reinterpret_cast<IWindow*>(self)->minimized == 0) {
-        iwindow_minimize(reinterpret_cast<IWindow*>(self));
-    }
+    ops::iwnd_on_notify(
+        self,
+        notify,
+        static_cast<int32_t>(NotifyCode::activated),
+        k_minimize_name,
+        k_iwindow_icon_state,
+        ContainerAccess{}
+    );
 }
 
 /// Restores a minimised frame on Enter; other keys take the default key
@@ -579,17 +599,7 @@ void iwnd_on_notify(Window* self, const Notify* notify) {
 /// @return true when Enter restored the frame, false for Enter on an open
 ///     frame, otherwise the default key_down result
 bool iwnd_key_down(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    if (nav_command(msg->key, toolkit_keys()) != NavCommand::enter) {
-        return window_default_key_down(self, msg);
-    }
-    if (reinterpret_cast<IWindow*>(self)->minimized != 0) {
-        iwindow_restore(reinterpret_cast<IWindow*>(self));
-        return true;
-    }
-    return false;
+    return ops::iwnd_key_down(self, msg, toolkit_keys(), k_iwindow_open_state, ContainerAccess{});
 }
 
 /// Starts dragging the frame when pressed inside it: captures the pointer and
@@ -608,10 +618,8 @@ bool iwnd_left_down(Window* self, const Message* msg) {
 /// @param[in,out] self frame (an IWnd record) being released
 /// @param msg pointer message (unused)
 /// @return true (handled)
-bool iwnd_left_up(Window* self, const Message* /*msg*/) {
-    services_desktop_release_capture();
-    reinterpret_cast<IWnd*>(self)->dragging = 0;
-    return true;
+bool iwnd_left_up(Window* self, const Message* msg) {
+    return ops::iwnd_left_up(self, msg, ContainerAccess{});
 }
 
 /// Restores a minimised frame on a double click.
@@ -699,30 +707,11 @@ void page_control_add(PageControl* control, Window* tab, Window* page) {
 }
 
 Window* page_control_page_for(const PageControl* control, const Window* tab) {
-    if (tab == nullptr) {
-        return nullptr;
-    }
-    for (int32_t i = 0; i < control->page_count; ++i) {
-        const PageControlEntry* entry = control->pages[i];
-        if (entry != nullptr && entry->tab == tab) {
-            return entry->page;
-        }
-    }
-    return nullptr;
+    return ops::page_control_page_for(control, tab, PageAccess{});
 }
 
 void page_control_select(PageControl* control, Window* page) {
-    if (page == control->selected) {
-        return;
-    }
-    if (control->selected != nullptr) {
-        control->selected->visible = 0;
-        control->selected = nullptr;
-    }
-    if (page != nullptr) {
-        page->visible = 1;
-        control->selected = page;
-    }
+    ops::page_control_select(control, page, PageAccess{});
 }
 
 IWindow* iwindow_create() {
@@ -732,17 +721,13 @@ IWindow* iwindow_create() {
 }
 
 void iwindow_init_fields(IWindow* window) {
-    window->icon_x = k_iwindow_icon_size;
-    window->icon_y = k_iwindow_icon_size;
-    window->icon_width = k_iwindow_icon_size;
-    window->icon_height = k_iwindow_icon_size;
-    window->restore_x = 0;
-    window->restore_y = 0;
-    window->restore_width = 0;
-    window->restore_height = 0;
-    window->minimized = 0;
-    window_set_state_count(&window->base, k_iwindow_states);
-    window_set_state(&window->base, 1);
+    ops::iwindow_init_fields(
+        &window->base,
+        k_iwindow_icon_size,
+        k_iwindow_states,
+        k_iwindow_open_state,
+        ContainerAccess{}
+    );
 }
 
 IWnd* iwnd_create() {
@@ -752,47 +737,11 @@ IWnd* iwnd_create() {
 }
 
 void iwindow_minimize(IWindow* window) {
-    if (window->minimized != 0) {
-        return;
-    }
-    Window* w = &window->base;
-    window->restore_x = w->x;
-    window->restore_y = w->y;
-    window->restore_height = w->height;
-    window->restore_width = w->width;
-    w->x = window->icon_x;
-    w->y = window->icon_y;
-    window_set_width(w, window->icon_width);
-    window_set_height(w, window->icon_height);
-    window_set_state(w, 2);
-    for (int32_t i = 0; i < w->children.count; ++i) {
-        if (w->children.items[i] != nullptr) {
-            w->children.items[i]->visible = 0;
-        }
-    }
-    window->minimized = 1;
+    ops::iwindow_minimize(&window->base, k_iwindow_icon_state, ContainerAccess{});
 }
 
 void iwindow_restore(IWindow* window) {
-    if (window->minimized == 0) {
-        return;
-    }
-    Window* w = &window->base;
-    window->icon_x = w->x;
-    window->icon_y = w->y;
-    window->icon_height = w->height;
-    window->icon_width = w->width;
-    w->x = window->restore_x;
-    w->y = window->restore_y;
-    window_set_width(w, window->restore_width);
-    window_set_height(w, window->restore_height);
-    window_set_state(w, 1);
-    for (int32_t i = 0; i < w->children.count; ++i) {
-        if (w->children.items[i] != nullptr) {
-            w->children.items[i]->visible = 1;
-        }
-    }
-    window->minimized = 0;
+    ops::iwindow_restore(&window->base, k_iwindow_open_state, ContainerAccess{});
 }
 
 } // namespace oa::boneyards
