@@ -12,7 +12,7 @@ add_library(oa-kingdoms-ui-frontend
 add_library(oa::kingdoms::ui::frontend ALIAS oa-kingdoms-ui-frontend)
 target_include_directories(oa-kingdoms-ui-frontend PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-frontend
-  PUBLIC oa-kingdoms-core-game
+  PUBLIC oa-kingdoms-core-game oa-kingdoms-core-ui
   PRIVATE oa-options)
 target_compile_features(oa-kingdoms-ui-frontend PUBLIC cxx_std_20)
 

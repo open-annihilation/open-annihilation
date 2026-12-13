@@ -1,47 +1,35 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Opening the menus: which typed paths are kept, the widget line, the sound
-// loader, the front end itself, and the rendering-device list.
+// Drive paths and front-end startup.
 #pragma once
 
 #include "oa/kingdoms/core/game.hpp"
+#include "oa/kingdoms/core/ui.hpp"
 
 #include <cstdint>
 #include <memory>
 #include <span>
-#include <string>
 #include <string_view>
 
 namespace oa::kingdoms::ui::frontend {
 
-struct RenderDeviceList;
+#pragma pack(push, 1)
 
-/// One line of widget text. A null replacement leaves the line as it is.
-struct WidgetLabel {
-    std::string text{};
+/// Seven references to saved option blocks. The fourth points to the
+/// interface options, which hold the target and live game speeds.
+struct SavedOptions {
+    oa_ref32 before_speed[3]{};
+    oa_ref32 speed_options = 0;
+    oa_ref32 after_speed[3]{};
 };
 
-/// Sound handler. Only the loader is stored; the words beside it stay put.
-struct SoundHandler {
-    uint32_t before = 0;
-    void* loader = nullptr;
-    uint32_t after = 0;
-};
+#pragma pack(pop)
 
-/// Menu root created while the front end opens. `speed` is what the speed
-/// snap receives after the root is created.
-struct MenuRoot {
-    uint8_t carried[12]{};
-    void* speed = nullptr;
-    uint8_t tail[12]{};
-};
-
-/// Font set created for the menus. The front end passes it on; it does not
-/// read the bytes.
-struct FontSet {
-    uint8_t carried[56]{};
-};
+OA_ASSERT_SIZE(SavedOptions, 0x1c);
+OA_ASSERT_OFFSET(SavedOptions, before_speed, 0);
+OA_ASSERT_OFFSET(SavedOptions, speed_options, 0xc);
+OA_ASSERT_OFFSET(SavedOptions, after_speed, 0x10);
 
 /// Method table stored on the main menu after its file is loaded.
 struct MainMenuMethods {};
@@ -103,22 +91,22 @@ struct FrontendBootState {
     int32_t saved_view_height = 0;
     uint8_t sea_mark = 0;
     int32_t movie_hold[3]{};
-    std::unique_ptr<MenuRoot> menu_root{};
-    std::unique_ptr<FontSet> fonts{};
+    std::unique_ptr<SavedOptions> options{};
+    std::unique_ptr<KingdomsUi> interface_object{};
     std::unique_ptr<MainMenu> main_menu{};
     std::unique_ptr<BattleMenu> battle_menu{};
 };
 
 /// Calls opening the front end does not make itself.
 ///
-/// An unset call ends the program and names the call. Binders, in call order:
-/// the menu root, the two forwards, the font bind, the mission forward, the
-/// entered-flag clear, the dialogue and the menu file are this module and are
-/// not declared yet. Prepare, the desktop and the platform window are the
+/// An unset call ends the program and names the call. The front end owns
+/// saved options, the image and sound forwards, interface binding, clearing
+/// the entered flag, the dialogue and the menu file. Their declarations are
+/// pending. Prepare, the desktop and the platform window belong to the
 /// platform layer. The view size, the named movie, the movie player and the
-/// logo are the video module. The net clear, the join explanation and the
-/// skirmish choice are the network transport. The directory scan and the unit
-/// files are the definition loader. The speed snap is the simulation. Effect
+/// logo are the video module. Network transport clears the network and
+/// handles the skirmish choice. The definition loader scans the directory
+/// and reads the unit files. The simulation sets the game speed. Effect
 /// art and cursors are the screen runtime. The audio report is audio. Packet
 /// fields and the lobby names are the network records. Status labels are the
 /// console. Render info and the palette replace are the renderer. The three
@@ -128,9 +116,9 @@ struct FrontendBootState {
 /// token and the anchor are the heads-up display. The session is the online
 /// service. The step mark, the scheduled step and the join report are the
 /// runtime helper that stores them. The console open is the online console.
-/// The battle menu is the lobby.
+/// The lobby owns the battle menu and the direct join.
 ///
-/// `create_menu_root` and `create_fonts` return the storage they were given.
+/// `create_options` and `create_ui` return the storage they were given.
 /// `read_desktop` returns the size just read. `load_palette_file` returns
 /// storage this routine releases after the font reload and the palette
 /// replace. `schedule_step` receives `ui_boot_scheduled_step` and 0.
@@ -140,14 +128,15 @@ struct FrontendBootState {
 /// the desktop size.
 struct FrontendBootHooks {
     void* context = nullptr;
-    MenuRoot* (*create_menu_root)(void* context, MenuRoot* storage) = nullptr;
+    SavedOptions* (*create_options)(void* context, SavedOptions* storage) = nullptr;
     void (*prepare)(void* context) = nullptr;
     int32_t (*view_width)(void* context) = nullptr;
     int32_t (*view_height)(void* context) = nullptr;
     void (*clear_net)(void* context, int32_t value) = nullptr;
     void (*play_named)(void* context, int32_t value) = nullptr;
     void (*scan_base)(void* context, char* base_dir) = nullptr;
-    void (*snap_speed)(void* context, void* speed) = nullptr;
+    /// Receives the fourth saved reference and snaps live speed to its target.
+    void (*snap_speed)(void* context, oa_ref32 speed_options) = nullptr;
     void (*load_effect_art)(void* context) = nullptr;
     void (*report_audio)(void* context) = nullptr;
     void (*alloc_movie_player)(void* context) = nullptr;
@@ -158,7 +147,8 @@ struct FrontendBootHooks {
     void (*load_defs_b)(void* context) = nullptr;
     void (*load_defs_c)(void* context) = nullptr;
     void (*start_unit_files)(void* context) = nullptr;
-    FontSet* (*create_fonts)(void* context, FontSet* storage) = nullptr;
+    /// Creates the interface with its image, font, text, input, cursor, sound and brush handlers.
+    KingdomsUi* (*create_ui)(void* context, KingdomsUi* storage) = nullptr;
     uint32_t (*compose_palette)(
         void* context, char* buffer, const char* directory, const char* name, const char* kind
     ) = nullptr;
@@ -172,22 +162,31 @@ struct FrontendBootHooks {
     ) = nullptr;
     std::unique_ptr<uint8_t[]> (*load_palette_file)(void* context, char* path, int32_t mode) =
         nullptr;
-    void (*reload_fonts)(void* context, FontSet* fonts, uint8_t* file) = nullptr;
+    void (*reload_fonts)(void* context, KingdomsUi* interface_object, uint8_t* file) = nullptr;
     void (*replace_palette)(void* context, uint8_t* file, int32_t origin, int32_t count) = nullptr;
     void* (*platform_object)(void* context) = nullptr;
     DesktopSize* (*read_desktop)(void* context, void* platform) = nullptr;
     void (*load_bold)(
-        void* context, FontSet* fonts, int32_t left, int32_t top, int32_t width, int32_t height
+        void* context,
+        KingdomsUi* interface_object,
+        int32_t left,
+        int32_t top,
+        int32_t width,
+        int32_t height
     ) = nullptr;
-    void (*forward_anims)(void* context, FontSet* fonts, const char* path) = nullptr;
+    /// Sends the name prefix to the image handler.
+    void (*forward_anims)(void* context, KingdomsUi* interface_object, const char* path) = nullptr;
     void* (*text_lock)(void* context) = nullptr;
-    void (*bind_fonts)(void* context, void* lock, FontSet* fonts) = nullptr;
+    void (*bind_ui)(void* context, void* lock, KingdomsUi* interface_object) = nullptr;
     void (*load_cursors)(void* context) = nullptr;
     void (*load_music)(void* context) = nullptr;
     void (*platform_window)(void* context) = nullptr;
     void (*cursor_token)(void* context, uint32_t token) = nullptr;
-    void (*forward_mission)(void* context, FontSet* fonts, uint32_t mission_object) = nullptr;
-    void (*forward_sounds)(void* context, FontSet* fonts, const char* path) = nullptr;
+    /// Stores the supplied reference as the interface sound handler's loader.
+    void (*forward_sound_loader)(void* context, KingdomsUi* interface_object, uint32_t loader) =
+        nullptr;
+    /// Sends the name prefix to the sound handler.
+    void (*forward_sounds)(void* context, KingdomsUi* interface_object, const char* path) = nullptr;
     void (*open_dialogue)(void* context) = nullptr;
     void (*release_platform)(void* context, void* platform) = nullptr;
     void (*alloc_session)(void* context) = nullptr;
@@ -203,6 +202,7 @@ struct FrontendBootHooks {
         uint32_t seat,
         int32_t tail
     ) = nullptr;
+    /// Displays the join error and ends the process. Does not return to finish.
     void (*report_join)(void* context, const char* text) = nullptr;
     void (*open_hud)(void* context, uint32_t mission_object, uint8_t* anchor) = nullptr;
     void (*clear_entered)(void* context, int32_t value) = nullptr;
@@ -231,30 +231,9 @@ namespace startup {
 /// @return true when the whole text is that kind of path
 [[nodiscard]] bool ui_accept_path_character(const char* text);
 
-/// Copies `text` onto the widget when the characters differ.
-///
-/// Comparison keeps case. A null text leaves the widget alone.
-///
-/// @param widget widget whose line may change
-/// @param text replacement, or null to leave the line
-void ui_copy_widget_string(WidgetLabel& widget, const char* text);
-
-/// Replaces the widget line when the text differs, ignoring letter case.
-///
-/// A longer text is kept as typed. A null text leaves the widget alone.
-///
-/// @param widget widget whose line may change
-/// @param text replacement, or null to leave the line
-void ui_replace_widget_text(WidgetLabel& widget, const char* text);
-
-/// Stores the loader on the sound handler.
-///
-/// @param handler handler that receives the loader
-/// @param loader loader to store; may be null
-void ui_set_sound_loader(SoundHandler& handler, void* loader);
-
-/// Step scheduled while the front end opens. Calling it ends the program:
-/// the step is stored for the scheduler and is not run here.
+/// Identifies the startup step under a local name. In match modes 1, 2 and 3 the
+/// callback opens the surrender dialog. Other modes release the cursor clip.
+/// Only scheduling is implemented here. Invoking this stub ends the program.
 void ui_boot_scheduled_step();
 
 /// Method table stored on the main menu.
@@ -269,7 +248,7 @@ void ui_boot_scheduled_step();
 /// The match restart, the movie index and the mission script are cleared.
 /// Joining sets the send bit and keeps every other bit. A failed join reports
 /// "Unable to join game" and stops. A joined game opens the battle menu.
-/// Each path ends once.
+/// Only returning paths call `finish`.
 ///
 /// @param game match record
 /// @param state names, view size and objects kept beside the match
@@ -280,87 +259,6 @@ void ui_boot_frontend(
     FrontendBootState& state,
     const FrontendBootInput& input,
     const FrontendBootHooks& hooks
-);
-
-/// How the device list walks. `more` returns 0 when the walk is finished.
-/// `kind` is the text before the colon and `label` is the text after it.
-struct RenderDeviceOps {
-    int32_t (*more)(RenderDeviceList* list) = nullptr;
-    const char* (*kind)(RenderDeviceList* list) = nullptr;
-    const char* (*label)(RenderDeviceList* list) = nullptr;
-};
-
-/// Device list shown in the chooser. `instance` is passed to the list window.
-struct RenderDeviceList {
-    const RenderDeviceOps* ops = nullptr;
-    void* instance = nullptr;
-    void* user = nullptr;
-};
-
-/// List window and the device list the chooser is showing. Both are set when
-/// the window opens and the device list is cleared when the player confirms
-/// or cancels.
-struct RenderChoice {
-    void* list_window = nullptr;
-    RenderDeviceList* devices = nullptr;
-};
-
-/// Window calls the device chooser does not make itself.
-///
-/// An unset call ends the program and names the call. The window layer binds
-/// every one of these. `send` carries the list messages. `metrics` writes the
-/// average character width. `extent` returns nonzero when `cx` was written.
-/// `select_font` returns the font that was current.
-struct RenderDialogHooks {
-    void* context = nullptr;
-    void (*set_title)(void* context, void* window, const char* title) = nullptr;
-    void (*client_size)(void* context, void* window, int32_t* right, int32_t* bottom) = nullptr;
-    void* (*create_list)(
-        void* context,
-        void* parent,
-        const char* class_name,
-        uint32_t style,
-        int32_t x,
-        int32_t y,
-        int32_t width,
-        int32_t height,
-        void* instance
-    ) = nullptr;
-    void (*set_list_id)(void* context, void* list, int32_t index, int32_t id) = nullptr;
-    void* (*device_context)(void* context, void* list) = nullptr;
-    intptr_t (*send)(void* context, void* list, uint32_t message, uintptr_t word, intptr_t value) =
-        nullptr;
-    void* (*select_font)(void* context, void* dc, void* font) = nullptr;
-    void (*metrics)(void* context, void* dc, int32_t* average) = nullptr;
-    int32_t (*extent)(void* context, void* dc, const char* text, int32_t count, int32_t* cx) =
-        nullptr;
-    void (*release_dc)(void* context, void* list, void* dc) = nullptr;
-    void (*end_dialog)(void* context, void* window, intptr_t result) = nullptr;
-    void (*destroy_window)(void* context, void* window) = nullptr;
-};
-
-/// Fills the rendering-device list, or answers the player's confirm or cancel.
-///
-/// Message 0x110 titles the window "Choose a rendering device:" and fills a
-/// LISTBOX. Each device is "kind: label". The list's horizontal extent is the
-/// widest line plus the average character width, and only when that sum is
-/// below 2000. Message 0x111 confirms on id 1 or a double click of the list,
-/// and cancels on id 2. Any other message returns 0.
-///
-/// @param window dialog window
-/// @param message window message
-/// @param parameter command id in the low word and the notice in the high word
-/// @param devices device list, stored while the dialog is open
-/// @param choice list window and the stored device list
-/// @param hooks window calls
-/// @return 1 when the dialog handled the message, 0 otherwise
-int32_t ui_choose_render_device(
-    void* window,
-    int32_t message,
-    uint32_t parameter,
-    RenderDeviceList* devices,
-    RenderChoice& choice,
-    const RenderDialogHooks& hooks
 );
 
 } // namespace oa::kingdoms::ui::frontend

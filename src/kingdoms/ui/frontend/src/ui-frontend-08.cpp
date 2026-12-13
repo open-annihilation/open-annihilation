@@ -1,12 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Opening the menus: which typed paths are kept, the widget line, the sound
-// loader, the front end itself, and the rendering-device list.
+// Drive paths and front-end startup.
 
 #include "oa/kingdoms/ui/frontend.hpp"
 
-#include <cstdio>
 #include <new>
 
 namespace oa::kingdoms::ui::frontend {
@@ -37,33 +35,11 @@ constexpr int k_path_state = 2;
 constexpr int k_separator_state = 3;
 constexpr int k_drive_state = 0;
 
-constexpr unsigned char k_fold_bias = 0xbf;
-constexpr unsigned char k_fold_span = 0x1a;
-constexpr unsigned char k_fold_lower = 0x20;
-constexpr unsigned char k_fold_base = 0x41;
-
 constexpr int k_name_limit = 16;
 constexpr int k_input_bytes = 33;
 constexpr int k_input_tail = 32;
 constexpr int k_palette_bytes = 256;
 constexpr int k_palette_count = 256;
-constexpr int k_line_bytes = 512;
-constexpr int k_list_margin = 5;
-constexpr int k_list_inset = 10;
-constexpr int k_list_id = 0x29a;
-constexpr int k_list_id_index = -12;
-constexpr int k_extent_limit = 2000;
-constexpr uint32_t k_list_style = 0x50300001u;
-constexpr int k_init_message = 0x110;
-constexpr int k_command_message = 0x111;
-constexpr uint32_t k_font_message = 0x31;
-constexpr uint32_t k_add_message = 0x180;
-constexpr uint32_t k_extent_message = 0x194;
-constexpr uint32_t k_select_message = 0x186;
-constexpr uint32_t k_choice_message = 0x188;
-constexpr int k_ok_id = 1;
-constexpr int k_cancel_id = 2;
-constexpr int k_double_click = 2;
 constexpr int k_step_mark = 0xfe;
 constexpr int k_battle_kind = 3;
 
@@ -79,31 +55,6 @@ bool path_mark(unsigned char character) {
             return true;
     }
     return false;
-}
-
-unsigned char fold_letter(unsigned char character) {
-    const unsigned char biased = static_cast<unsigned char>(character + k_fold_bias);
-    const unsigned char lowered =
-        static_cast<unsigned char>(biased + (biased < k_fold_span ? k_fold_lower : 0));
-    return static_cast<unsigned char>(lowered + k_fold_base);
-}
-
-bool text_differs_ignoring_case(const char* left, const char* right) {
-    const auto* first = reinterpret_cast<const unsigned char*>(left);
-    const auto* second = reinterpret_cast<const unsigned char*>(right);
-    for (;;) {
-        if (*first == *second) {
-            if (*first == 0)
-                return false;
-            ++first;
-            ++second;
-            continue;
-        }
-        if (fold_letter(*first) != fold_letter(*second))
-            return true;
-        ++first;
-        ++second;
-    }
 }
 
 void copy_name(char* destination, const char* source) {
@@ -163,22 +114,6 @@ bool ui_accept_path_character(const char* text) {
     }
 }
 
-void ui_copy_widget_string(WidgetLabel& widget, const char* text) {
-    if (text == nullptr || widget.text == text)
-        return;
-    widget.text = text;
-}
-
-void ui_replace_widget_text(WidgetLabel& widget, const char* text) {
-    if (text == nullptr || !text_differs_ignoring_case(text, widget.text.c_str()))
-        return;
-    widget.text = text;
-}
-
-void ui_set_sound_loader(SoundHandler& handler, void* loader) {
-    handler.loader = loader;
-}
-
 void ui_boot_scheduled_step() {
     not_implemented("run the scheduled front-end step");
 }
@@ -195,12 +130,12 @@ void ui_boot_frontend(
     const FrontendBootHooks& hooks
 ) {
     void* context = hooks.context;
-    state.menu_root.reset(new (std::nothrow) MenuRoot);
-    if (state.menu_root) {
-        MenuRoot* made =
-            need(hooks.create_menu_root, "create the menu root")(context, state.menu_root.get());
-        if (made != state.menu_root.get())
-            state.menu_root.reset(made);
+    state.options.reset(new (std::nothrow) SavedOptions);
+    if (state.options) {
+        SavedOptions* made =
+            need(hooks.create_options, "create the saved options")(context, state.options.get());
+        if (made != state.options.get())
+            state.options.reset(made);
     }
 
     state.input_bytes.reset(new (std::nothrow) uint8_t[k_input_bytes]);
@@ -217,8 +152,8 @@ void ui_boot_frontend(
     need(hooks.play_named, "play the named movie")(context, 0);
     need(hooks.scan_base, "scan the base directory")(context, game.base_dir);
 
-    void* speed = state.menu_root ? state.menu_root->speed : nullptr;
-    need(hooks.snap_speed, "snap the game speed")(context, speed);
+    const oa_ref32 speed_options = state.options ? state.options->speed_options : 0;
+    need(hooks.snap_speed, "snap the game speed")(context, speed_options);
     need(hooks.load_effect_art, "load the effect art")(context);
     need(hooks.report_audio, "report the audio")(context);
     need(hooks.alloc_movie_player, "allocate the movie player")(context);
@@ -232,13 +167,14 @@ void ui_boot_frontend(
     need(hooks.load_defs_c, "load the third definitions")(context);
     need(hooks.start_unit_files, "start the unit files")(context);
 
-    state.fonts.reset(new (std::nothrow) FontSet);
-    if (state.fonts) {
-        FontSet* made = need(hooks.create_fonts, "create the fonts")(context, state.fonts.get());
-        if (made != state.fonts.get())
-            state.fonts.reset(made);
+    state.interface_object.reset(new (std::nothrow) KingdomsUi);
+    if (state.interface_object) {
+        KingdomsUi* made =
+            need(hooks.create_ui, "create the interface")(context, state.interface_object.get());
+        if (made != state.interface_object.get())
+            state.interface_object.reset(made);
     }
-    FontSet* fonts = state.fonts.get();
+    KingdomsUi* interface_object = state.interface_object.get();
 
     char palette[k_palette_bytes];
     const uint32_t key = need(hooks.compose_palette, "compose the palette key")(
@@ -251,24 +187,26 @@ void ui_boot_frontend(
         std::unique_ptr<uint8_t[]> file =
             need(hooks.load_palette_file, "load the palette file")(context, palette, 0);
         uint8_t* bytes = file.get();
-        need(hooks.reload_fonts, "reload the fonts")(context, fonts, bytes);
+        need(hooks.reload_fonts, "reload the fonts")(context, interface_object, bytes);
         need(hooks.replace_palette, "replace the palette")(context, bytes, 0, k_palette_count);
     }
 
     void* platform = need(hooks.platform_object, "read the platform object")(context);
     DesktopSize* desktop = need(hooks.read_desktop, "read the desktop size")(context, platform);
     need(hooks.load_bold, "load the bold face")(
-        context, fonts, 0, 0, desktop->width, desktop->height
+        context, interface_object, 0, 0, desktop->width, desktop->height
     );
-    need(hooks.forward_anims, "forward the anims")(context, fonts, "anims\\");
+    need(hooks.forward_anims, "forward the anims")(context, interface_object, "anims\\");
     void* lock = need(hooks.text_lock, "take the text lock")(context);
-    need(hooks.bind_fonts, "bind the fonts")(context, lock, fonts);
+    need(hooks.bind_ui, "bind the interface")(context, lock, interface_object);
     need(hooks.load_cursors, "load the cursors")(context);
     need(hooks.load_music, "load the music")(context);
     need(hooks.platform_window, "open the platform window")(context);
     need(hooks.cursor_token, "forward the cursor token")(context, input.cursor_token);
-    need(hooks.forward_mission, "forward the mission")(context, fonts, game.mission_object);
-    need(hooks.forward_sounds, "forward the sounds")(context, fonts, "sounds\\");
+    need(hooks.forward_sound_loader, "forward the sound loader")(
+        context, interface_object, game.mission_object
+    );
+    need(hooks.forward_sounds, "forward the sounds")(context, interface_object, "sounds\\");
     need(hooks.open_dialogue, "open the dialogue")(context);
     void* held = need(hooks.platform_object, "read the platform object")(context);
     need(hooks.release_platform, "release the platform")(context, held);
@@ -336,102 +274,6 @@ void ui_boot_frontend(
         );
     }
     need(hooks.finish, "finish the front end")(context, 0);
-}
-
-int32_t ui_choose_render_device(
-    void* window,
-    int32_t message,
-    uint32_t parameter,
-    RenderDeviceList* devices,
-    RenderChoice& choice,
-    const RenderDialogHooks& hooks
-) {
-    void* context = hooks.context;
-    if (message == k_init_message) {
-        need(hooks.set_title, "set the window title")(
-            context, window, "Choose a rendering device:"
-        );
-        choice.devices = devices;
-        int32_t right = 0;
-        int32_t bottom = 0;
-        need(hooks.client_size, "read the client size")(context, window, &right, &bottom);
-        void* instance = devices == nullptr ? nullptr : devices->instance;
-        void* list = need(hooks.create_list, "create the list")(
-            context,
-            window,
-            "LISTBOX",
-            k_list_style,
-            k_list_margin,
-            k_list_margin,
-            right - k_list_inset,
-            bottom - k_list_inset,
-            instance
-        );
-        choice.list_window = list;
-        need(hooks.set_list_id, "set the list id")(context, list, k_list_id_index, k_list_id);
-        void* dc = need(hooks.device_context, "open the device context")(context, list);
-        const intptr_t font =
-            need(hooks.send, "send the list message")(context, list, k_font_message, 0, 0);
-        void* previous =
-            need(hooks.select_font, "select the font")(context, dc, reinterpret_cast<void*>(font));
-        int32_t average = 0;
-        need(hooks.metrics, "read the text metrics")(context, dc, &average);
-        int32_t width = 0;
-        const RenderDeviceOps* ops = devices == nullptr ? nullptr : devices->ops;
-        for (;;) {
-            const int32_t another =
-                ops == nullptr ? 0 : need(ops->more, "read the next device")(devices);
-            if (another == 0) {
-                need(hooks.select_font, "select the font")(context, dc, previous);
-                need(hooks.release_dc, "release the device context")(context, list, dc);
-                need(hooks.send, "send the list message")(
-                    context, list, k_extent_message, static_cast<uintptr_t>(width), 0
-                );
-                need(hooks.send, "send the list message")(context, list, k_select_message, 0, 0);
-                return 1;
-            }
-            const char* label = need(ops->label, "read the device label")(devices);
-            const char* kind = need(ops->kind, "read the device kind")(devices);
-            char line[k_line_bytes];
-            std::snprintf(line, sizeof line, "%s: %s", kind, label);
-            need(hooks.send, "send the list message")(
-                context, list, k_add_message, 0, reinterpret_cast<intptr_t>(line)
-            );
-            int32_t count = 0;
-            while (line[count] != '\0')
-                ++count;
-            int32_t measured = 0;
-            if (need(hooks.extent, "measure the text")(context, dc, line, count, &measured) != 0) {
-                const int32_t sum = measured + average;
-                if (sum > width && sum < k_extent_limit)
-                    width = sum;
-            }
-        }
-    }
-    if (message != k_command_message)
-        return 0;
-
-    const uint32_t id = parameter & 0xffffu;
-    const uint32_t notice = parameter >> 16;
-    intptr_t result = -1;
-    if (id != static_cast<uint32_t>(k_ok_id)) {
-        if (id == static_cast<uint32_t>(k_cancel_id)) {
-            need(hooks.end_dialog, "end the dialog")(context, window, result);
-            need(hooks.destroy_window, "destroy the window")(context, choice.list_window);
-            choice.devices = nullptr;
-            return 1;
-        }
-        if (id != static_cast<uint32_t>(k_list_id) ||
-            notice != static_cast<uint32_t>(k_double_click))
-            return 1;
-    }
-    result = need(hooks.send, "send the list message")(
-        context, choice.list_window, k_choice_message, 0, 0
-    );
-    need(hooks.end_dialog, "end the dialog")(context, window, result);
-    need(hooks.destroy_window, "destroy the window")(context, choice.list_window);
-    choice.devices = nullptr;
-    return 1;
 }
 
 } // namespace oa::kingdoms::ui::frontend

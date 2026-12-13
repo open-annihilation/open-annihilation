@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Paths the front end keeps, the widget line, the sound loader, opening the
-// menus, and the rendering-device list.
+// Drive paths, the shared caret and front-end startup.
 
 #include "oa/kingdoms/ui/frontend.hpp"
 
@@ -10,6 +9,7 @@
 #include "oa/test/check.hpp"
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -26,44 +26,396 @@ namespace {
 
 using oa::kingdoms::ui::frontend::BattleMenu;
 using oa::kingdoms::ui::frontend::DesktopSize;
-using oa::kingdoms::ui::frontend::FontSet;
 using oa::kingdoms::ui::frontend::FrontendBootHooks;
 using oa::kingdoms::ui::frontend::FrontendBootInput;
 using oa::kingdoms::ui::frontend::FrontendBootState;
 using oa::kingdoms::ui::frontend::MainMenu;
-using oa::kingdoms::ui::frontend::MenuRoot;
-using oa::kingdoms::ui::frontend::RenderChoice;
-using oa::kingdoms::ui::frontend::RenderDeviceList;
-using oa::kingdoms::ui::frontend::RenderDeviceOps;
-using oa::kingdoms::ui::frontend::RenderDialogHooks;
-using oa::kingdoms::ui::frontend::SoundHandler;
-using oa::kingdoms::ui::frontend::WidgetLabel;
+using oa::kingdoms::ui::frontend::SavedOptions;
 using oa::kingdoms::ui::frontend::main_menu_methods;
 using oa::kingdoms::ui::frontend::ui_accept_path_character;
 using oa::kingdoms::ui::frontend::ui_boot_frontend;
 using oa::kingdoms::ui::frontend::ui_boot_scheduled_step;
-using oa::kingdoms::ui::frontend::ui_choose_render_device;
-using oa::kingdoms::ui::frontend::ui_copy_widget_string;
-using oa::kingdoms::ui::frontend::ui_replace_widget_text;
-using oa::kingdoms::ui::frontend::ui_set_sound_loader;
 using oa::kingdoms::KingdomsGame;
 using oa::kingdoms::KingdomsMessage;
+using oa::kingdoms::KingdomsUi;
+
+// Reference cases, generated: set ngqktnggpj, 67 cases. Do not edit by hand.
+enum AcceptPathBuffer : int8_t { accept_path_text };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct AcceptPathRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct AcceptPathCase {
+    const char* name{};
+    AcceptPathRef text_ref{};
+    uint8_t text_chars[40]{};
+    uint8_t result{};
+};
+
+inline constexpr AcceptPathCase accept_path_cases[] = {
+    {"text C:<5c>",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>foo",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 102u, 111u, 111u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text c:<5c>foo",
+     {accept_path_text, 1},
+     {99u, 58u, 92u, 102u, 111u, 111u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>foo<20>bar",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 102u, 111u, 111u, 32u, 98u, 97u, 114u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u,  0u,  0u,  0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>foo.txt",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 102u, 111u, 111u, 46u, 116u, 120u, 116u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u,  0u,   0u,   0u,   0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u,  0u,   0u,   0u,   0u, 0u},
+     1u},
+    {"text C:<5c>a-b",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 97u, 45u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>a_b",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 97u, 95u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>foo<5c>bar",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 102u, 111u, 111u, 92u, 98u, 97u, 114u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u,  0u,  0u,  0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>.",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 46u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>..",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 46u, 46u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>foo<20>",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 102u, 111u, 111u, 32u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text D:<5c>Maps<5c>x.kmp",
+     {accept_path_text, 1},
+     {68u, 58u, 92u, 77u, 97u, 112u, 115u, 92u, 120u, 46u, 107u, 109u, 112u, 0u,
+      0u,  0u,  0u,  0u,  0u,  0u,   0u,   0u,  0u,   0u,  0u,   0u,   0u,   0u,
+      0u,  0u,  0u,  0u,  0u,  0u,   0u,   0u,  0u,   0u,  0u,   0u},
+     1u},
+    {"text C:<5c>foo<5c>",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 102u, 111u, 111u, 92u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>A",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 65u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>9",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 57u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>[",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 91u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>@",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 64u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>~",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 126u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>`",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 96u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>{",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 123u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c><20>",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 32u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>0",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 48u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>a",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 97u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>z",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 122u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text Z:<5c>foo",
+     {accept_path_text, 1},
+     {90u, 58u, 92u, 102u, 111u, 111u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c>Z",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 90u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text A:<5c>",
+     {accept_path_text, 1},
+     {65u, 58u, 92u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text a:<5c>",
+     {accept_path_text, 1},
+     {97u, 58u, 92u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text z:<5c>",
+     {accept_path_text, 1},
+     {122u, 58u, 92u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,   0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     1u},
+    {"text C:<5c><20>$%'-_@~`!(){}^#&+,;=[].",
+     {accept_path_text, 1},
+     {67u, 58u,  92u,  32u, 36u, 37u, 39u, 45u, 95u, 64u, 126u, 96u, 33u, 40u,
+      41u, 123u, 125u, 94u, 35u, 38u, 43u, 44u, 59u, 61u, 91u,  93u, 46u, 0u,
+      0u,  0u,   0u,   0u,  0u,  0u,  0u,  0u,  0u,  0u,  0u,   0u},
+     1u},
+    {"text empty",
+     {accept_path_text, 1},
+     {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text @:<5c>",
+     {accept_path_text, 1},
+     {64u, 58u, 92u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text [:<5c>",
+     {accept_path_text, 1},
+     {91u, 58u, 92u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text `:<5c>",
+     {accept_path_text, 1},
+     {96u, 58u, 92u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text {:<5c>",
+     {accept_path_text, 1},
+     {123u, 58u, 92u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,   0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:/foo",
+     {accept_path_text, 1},
+     {67u, 58u, 47u, 102u, 111u, 111u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text foo",
+     {accept_path_text, 1},
+     {102u, 111u, 111u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,   0u,   0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text AB:<5c>foo",
+     {accept_path_text, 1},
+     {65u, 66u, 58u, 92u, 102u, 111u, 111u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u,   0u,   0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text 1:<5c>foo",
+     {accept_path_text, 1},
+     {49u, 58u, 92u, 102u, 111u, 111u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:foo",
+     {accept_path_text, 1},
+     {67u, 58u, 102u, 111u, 111u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,   0u,   0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text <5c><5c>server<5c>share",
+     {accept_path_text, 1},
+     {92u, 92u, 115u, 101u, 114u, 118u, 101u, 114u, 92u, 115u, 104u, 97u, 114u, 101u,
+      0u,  0u,  0u,   0u,   0u,   0u,   0u,   0u,   0u,  0u,   0u,   0u,  0u,   0u,
+      0u,  0u,  0u,   0u,   0u,   0u,   0u,   0u,   0u,  0u,   0u,   0u},
+     0u},
+    {"text C:<5c>foo*",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 102u, 111u, 111u, 42u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c>foo?",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 102u, 111u, 111u, 63u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c>foo|bar",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 102u, 111u, 111u, 124u, 98u, 97u, 114u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u,   0u,  0u,  0u,   0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u,   0u,  0u,  0u,   0u, 0u},
+     0u},
+    {"text C:<5c>foo<5c><09>",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 102u, 111u, 111u, 92u, 9u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c><5c>",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 92u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c>foo:bar",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 102u, 111u, 111u, 58u, 98u, 97u, 114u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u,  0u,  0u,  0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c>foo:bar<5c>",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 102u, 111u, 111u, 58u, 98u, 97u, 114u, 92u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u,  0u,  0u,  0u,   0u,  0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u,   0u,   0u,  0u,  0u,  0u,   0u,  0u},
+     0u},
+    {"text C:<5c>/",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 47u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c>:",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 58u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c><7f>",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 127u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c><80>",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 128u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c><ff>",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 255u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c><5c>x",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 92u, 120u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c>a<5c><5c>b",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 97u, 92u, 92u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C",
+     {accept_path_text, 1},
+     {67u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:",
+     {accept_path_text, 1},
+     {67u, 58u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text <5c>",
+     {accept_path_text, 1},
+     {92u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c><22>",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 34u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c><",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 60u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c>>",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 62u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c>/x",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 47u, 120u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c>:x",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 58u, 120u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u,   0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c>a:<5c>b",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 97u, 58u, 92u, 98u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u,  0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text 9:<5c>",
+     {accept_path_text, 1},
+     {57u, 58u, 92u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"text C:<5c><01>",
+     {accept_path_text, 1},
+     {67u, 58u, 92u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u,  0u,  0u,  0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+    {"empty after a letter",
+     {accept_path_text, 1},
+     {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u,
+      0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u},
+     0u},
+};
+// End of reference cases ngqktnggpj.
 
 const char k_methods_unset = 0;
 
 struct BootProbe {
     std::vector<std::string> calls;
-    int speed_token = 0;
     char platform_token = 0;
     char lock_token = 0;
-    void* speed = nullptr;
+    uint32_t speed_options = 0;
     char* base_dir = nullptr;
     KingdomsMessage* messages = nullptr;
     void* platform_read = nullptr;
     void* platform_released = nullptr;
     void* lock_bound = nullptr;
-    FontSet* fonts_reloaded = nullptr;
-    FontSet* fonts_bold = nullptr;
+    KingdomsUi* created_ui = nullptr;
+    KingdomsUi* ui_reloaded = nullptr;
+    KingdomsUi* ui_bold = nullptr;
     uint8_t* palette = nullptr;
     uint8_t* palette_reloaded = nullptr;
     uint8_t* palette_replaced = nullptr;
@@ -85,7 +437,7 @@ struct BootProbe {
     const char* anims = nullptr;
     const char* sounds = nullptr;
     uint32_t cursor = 0;
-    uint32_t mission = 0;
+    uint32_t sound_loader = 0;
     void (*scheduled)() = nullptr;
     int32_t schedule_value = -1;
     int32_t mark = 0;
@@ -111,10 +463,10 @@ struct BootProbe {
     void note(const char* name) { calls.emplace_back(name); }
 };
 
-MenuRoot* boot_create_root(void* context, MenuRoot* storage) {
+SavedOptions* boot_create_options(void* context, SavedOptions* storage) {
     auto& probe = *static_cast<BootProbe*>(context);
-    probe.note("create_menu_root");
-    storage->speed = &probe.speed_token;
+    probe.note("create_options");
+    storage->speed_options = 0x76543210u;
     return storage;
 }
 
@@ -150,10 +502,10 @@ void boot_scan_base(void* context, char* base_dir) {
     probe.base_dir = base_dir;
 }
 
-void boot_snap_speed(void* context, void* speed) {
+void boot_snap_speed(void* context, uint32_t speed_options) {
     auto& probe = *static_cast<BootProbe*>(context);
     probe.note("snap_speed");
-    probe.speed = speed;
+    probe.speed_options = speed_options;
 }
 
 void boot_load_effect_art(void* context) {
@@ -198,8 +550,10 @@ void boot_units(void* context) {
     static_cast<BootProbe*>(context)->note("start_unit_files");
 }
 
-FontSet* boot_create_fonts(void* context, FontSet* storage) {
-    static_cast<BootProbe*>(context)->note("create_fonts");
+KingdomsUi* boot_create_ui(void* context, KingdomsUi* storage) {
+    auto& probe = *static_cast<BootProbe*>(context);
+    probe.note("create_ui");
+    probe.created_ui = storage;
     return storage;
 }
 
@@ -233,10 +587,10 @@ std::unique_ptr<uint8_t[]> boot_load(void* context, char*, int32_t mode) {
     return file;
 }
 
-void boot_reload(void* context, FontSet* fonts, uint8_t* file) {
+void boot_reload(void* context, KingdomsUi* interface_object, uint8_t* file) {
     auto& probe = *static_cast<BootProbe*>(context);
     probe.note("reload_fonts");
-    probe.fonts_reloaded = fonts;
+    probe.ui_reloaded = interface_object;
     probe.palette_reloaded = file;
 }
 
@@ -264,19 +618,25 @@ DesktopSize* boot_desktop(void* context, void* platform) {
 }
 
 void boot_bold(
-    void* context, FontSet* fonts, int32_t left, int32_t top, int32_t width, int32_t height
+    void* context,
+    KingdomsUi* interface_object,
+    int32_t left,
+    int32_t top,
+    int32_t width,
+    int32_t height
 ) {
     auto& probe = *static_cast<BootProbe*>(context);
     probe.note("load_bold");
-    probe.fonts_bold = fonts;
+    probe.ui_bold = interface_object;
     probe.bold_left = left;
     probe.bold_top = top;
     probe.bold_width = width;
     probe.bold_height = height;
 }
 
-void boot_anims(void* context, FontSet*, const char* path) {
+void boot_anims(void* context, KingdomsUi* interface_object, const char* path) {
     auto& probe = *static_cast<BootProbe*>(context);
+    OA_CHECK(interface_object == probe.created_ui);
     probe.note("forward_anims");
     probe.anims = path;
 }
@@ -287,9 +647,10 @@ void* boot_lock(void* context) {
     return &probe.lock_token;
 }
 
-void boot_bind(void* context, void* lock, FontSet*) {
+void boot_bind(void* context, void* lock, KingdomsUi* interface_object) {
     auto& probe = *static_cast<BootProbe*>(context);
-    probe.note("bind_fonts");
+    OA_CHECK(interface_object == probe.created_ui);
+    probe.note("bind_ui");
     probe.lock_bound = lock;
 }
 
@@ -311,14 +672,16 @@ void boot_cursor(void* context, uint32_t token) {
     probe.cursor = token;
 }
 
-void boot_mission(void* context, FontSet*, uint32_t mission) {
+void boot_sound_loader(void* context, KingdomsUi* interface_object, uint32_t loader) {
     auto& probe = *static_cast<BootProbe*>(context);
-    probe.note("forward_mission");
-    probe.mission = mission;
+    OA_CHECK(interface_object == probe.created_ui);
+    probe.note("forward_sound_loader");
+    probe.sound_loader = loader;
 }
 
-void boot_sounds(void* context, FontSet*, const char* path) {
+void boot_sounds(void* context, KingdomsUi* interface_object, const char* path) {
     auto& probe = *static_cast<BootProbe*>(context);
+    OA_CHECK(interface_object == probe.created_ui);
     probe.note("forward_sounds");
     probe.sounds = path;
 }
@@ -376,10 +739,13 @@ int32_t boot_explain(
     return probe.explain;
 }
 
-void boot_report(void* context, const char* text) {
+struct JoinStopped {};
+
+[[noreturn]] void boot_report(void* context, const char* text) {
     auto& probe = *static_cast<BootProbe*>(context);
     probe.note("report_join");
     probe.report = text;
+    throw JoinStopped{};
 }
 
 void boot_hud(void* context, uint32_t mission, uint8_t* anchor) {
@@ -438,7 +804,7 @@ void boot_finish(void* context, int32_t value) {
 
 void bind_boot(FrontendBootHooks& hooks, BootProbe& probe) {
     hooks.context = &probe;
-    hooks.create_menu_root = boot_create_root;
+    hooks.create_options = boot_create_options;
     hooks.prepare = boot_prepare;
     hooks.view_width = boot_view_width;
     hooks.view_height = boot_view_height;
@@ -456,7 +822,7 @@ void bind_boot(FrontendBootHooks& hooks, BootProbe& probe) {
     hooks.load_defs_b = boot_defs_b;
     hooks.load_defs_c = boot_defs_c;
     hooks.start_unit_files = boot_units;
-    hooks.create_fonts = boot_create_fonts;
+    hooks.create_ui = boot_create_ui;
     hooks.compose_palette = boot_compose;
     hooks.build_path = boot_build;
     hooks.load_palette_file = boot_load;
@@ -467,12 +833,12 @@ void bind_boot(FrontendBootHooks& hooks, BootProbe& probe) {
     hooks.load_bold = boot_bold;
     hooks.forward_anims = boot_anims;
     hooks.text_lock = boot_lock;
-    hooks.bind_fonts = boot_bind;
+    hooks.bind_ui = boot_bind;
     hooks.load_cursors = boot_cursors;
     hooks.load_music = boot_music;
     hooks.platform_window = boot_window;
     hooks.cursor_token = boot_cursor;
-    hooks.forward_mission = boot_mission;
+    hooks.forward_sound_loader = boot_sound_loader;
     hooks.forward_sounds = boot_sounds;
     hooks.open_dialogue = boot_dialogue;
     hooks.release_platform = boot_release;
@@ -529,25 +895,63 @@ void prepare_case(BootCase& item) {
     item.input.join_words[3] = 44;
 }
 
-void run_case(BootCase& item) {
+bool boot_returns(BootCase& item) {
     FrontendBootHooks hooks;
     bind_boot(hooks, item.probe);
-    ui_boot_frontend(*item.game, item.state, item.input, hooks);
+    try {
+        ui_boot_frontend(*item.game, item.state, item.input, hooks);
+        return true;
+    } catch (const JoinStopped&) {
+        return false;
+    }
 }
 
 std::vector<std::string> boot_prefix() {
     return {
-        "create_menu_root", "prepare",          "view_width",         "view_height",
-        "clear_net",        "play_named",       "scan_base",          "snap_speed",
-        "load_effect_art",  "report_audio",     "alloc_movie_player", "init_packets",
-        "register_labels",  "read_render_info", "load_defs_a",        "load_defs_b",
-        "load_defs_c",      "start_unit_files", "create_fonts",       "compose_palette",
-        "build_path",       "load_palette",     "reload_fonts",       "replace_palette",
-        "platform_object",  "read_desktop",     "load_bold",          "forward_anims",
-        "text_lock",        "bind_fonts",       "load_cursors",       "load_music",
-        "platform_window",  "cursor_token",     "forward_mission",    "forward_sounds",
-        "open_dialogue",    "platform_object",  "release_platform",   "alloc_session",
-        "mark_step",        "prepare",          "schedule",           "lobby_names",
+        "create_options",
+        "prepare",
+        "view_width",
+        "view_height",
+        "clear_net",
+        "play_named",
+        "scan_base",
+        "snap_speed",
+        "load_effect_art",
+        "report_audio",
+        "alloc_movie_player",
+        "init_packets",
+        "register_labels",
+        "read_render_info",
+        "load_defs_a",
+        "load_defs_b",
+        "load_defs_c",
+        "start_unit_files",
+        "create_ui",
+        "compose_palette",
+        "build_path",
+        "load_palette",
+        "reload_fonts",
+        "replace_palette",
+        "platform_object",
+        "read_desktop",
+        "load_bold",
+        "forward_anims",
+        "text_lock",
+        "bind_ui",
+        "load_cursors",
+        "load_music",
+        "platform_window",
+        "cursor_token",
+        "forward_sound_loader",
+        "forward_sounds",
+        "open_dialogue",
+        "platform_object",
+        "release_platform",
+        "alloc_session",
+        "mark_step",
+        "prepare",
+        "schedule",
+        "lobby_names",
     };
 }
 
@@ -562,8 +966,12 @@ void expect_calls(const std::vector<std::string>& got, std::vector<std::string> 
 void expect_opened(const BootCase& item) {
     OA_CHECK(item.probe.clear_value == 0);
     OA_CHECK(item.probe.named_value == 0);
-    OA_CHECK(item.probe.finish_value == 0);
-    OA_CHECK(item.probe.finish_count == 1);
+    if (item.probe.report == nullptr) {
+        OA_CHECK(item.probe.finish_value == 0);
+        OA_CHECK(item.probe.finish_count == 1);
+    } else {
+        OA_CHECK(item.probe.finish_count == 0);
+    }
     OA_CHECK(item.probe.schedule_value == 0);
     OA_CHECK(item.probe.scheduled == &ui_boot_scheduled_step);
     OA_CHECK(item.probe.mark == 254);
@@ -579,20 +987,28 @@ void expect_opened(const BootCase& item) {
     OA_CHECK(item.probe.bold_width == 800);
     OA_CHECK(item.probe.bold_height == 600);
     OA_CHECK(item.probe.cursor == 0x11111111u);
-    OA_CHECK(item.probe.mission == 0x22222222u);
-    OA_CHECK(std::strcmp(item.probe.anims, "anims\\") == 0);
-    OA_CHECK(std::strcmp(item.probe.sounds, "sounds\\") == 0);
-    OA_CHECK(std::strcmp(item.probe.palette_dir, "palettes") == 0);
-    OA_CHECK(std::strcmp(item.probe.palette_name, "guipal") == 0);
-    OA_CHECK(std::strcmp(item.probe.palette_kind, "PAL") == 0);
+    OA_CHECK(item.probe.sound_loader == 0x22222222u);
+    OA_CHECK(item.probe.anims != nullptr && std::strcmp(item.probe.anims, "anims\\") == 0);
+    OA_CHECK(item.probe.sounds != nullptr && std::strcmp(item.probe.sounds, "sounds\\") == 0);
+    OA_CHECK(
+        item.probe.palette_dir != nullptr && std::strcmp(item.probe.palette_dir, "palettes") == 0
+    );
+    OA_CHECK(
+        item.probe.palette_name != nullptr && std::strcmp(item.probe.palette_name, "guipal") == 0
+    );
+    OA_CHECK(
+        item.probe.palette_kind != nullptr && std::strcmp(item.probe.palette_kind, "PAL") == 0
+    );
     OA_CHECK(item.probe.base_dir == item.game->base_dir);
     OA_CHECK(item.probe.messages == &item.game->messages[0]);
-    OA_CHECK(item.probe.speed == &item.probe.speed_token);
+    OA_CHECK(item.probe.speed_options == 0x76543210u);
     OA_CHECK(item.probe.platform_read == &item.probe.platform_token);
     OA_CHECK(item.probe.platform_released == &item.probe.platform_token);
     OA_CHECK(item.probe.lock_bound == &item.probe.lock_token);
-    OA_CHECK(item.probe.fonts_bold == item.state.fonts.get());
-    OA_CHECK(item.probe.fonts_reloaded == item.state.fonts.get());
+    OA_CHECK(item.state.interface_object != nullptr);
+    OA_CHECK(item.probe.created_ui == item.state.interface_object.get());
+    OA_CHECK(item.probe.ui_bold == item.state.interface_object.get());
+    OA_CHECK(item.probe.ui_reloaded == item.state.interface_object.get());
     OA_CHECK(item.game->restart == 0);
     OA_CHECK(item.game->movie_index == 0);
     OA_CHECK(item.game->mission_script == 0);
@@ -613,16 +1029,25 @@ void expect_opened(const BootCase& item) {
 
 void check_paths() {
     const char* accepted[] = {
-        "C:\\",      "C:\\foo",      "c:\\foo", "C:\\foo bar", "C:\\foo.txt", "C:\\a-b",
-        "C:\\a_b",   "C:\\foo\\bar", "C:\\.",   "C:\\..",      "C:\\foo ",    "D:\\Maps\\x.kmp",
-        "C:\\foo\\", "C:\\A",        "C:\\9",   "C:\\[",       "C:\\@",       "C:\\~",
-        "C:\\`",     "C:\\{",        "C:\\ ",   "C:\\0",       "C:\\a",       "C:\\z",
-        "Z:\\foo",   "C:\\.",
+        "C:\\",        "C:\\foo",      "c:\\foo",
+        "C:\\foo bar", "C:\\foo.txt",  "C:\\a-b",
+        "C:\\a_b",     "C:\\foo\\bar", "C:\\.",
+        "C:\\..",      "C:\\foo ",     "D:\\Maps\\x.kmp",
+        "C:\\foo\\",   "C:\\A",        "C:\\9",
+        "C:\\[",       "C:\\@",        "C:\\~",
+        "C:\\`",       "C:\\{",        "C:\\ ",
+        "C:\\0",       "C:\\a",        "C:\\z",
+        "Z:\\foo",     "C:\\Z",        "A:\\",
+        "a:\\",        "z:\\",         "C:\\ $%'-_@~`!(){}^#&+,;=[].",
     };
     for (const char* text : accepted)
         OA_CHECK(ui_accept_path_character(text));
     const char* refused[] = {
         "",
+        "@:\\",
+        "[:\\",
+        "`:\\",
+        "{:\\",
         "C:/foo",
         "foo",
         "AB:\\foo",
@@ -642,65 +1067,10 @@ void check_paths() {
     for (const char* text : refused)
         OA_CHECK(!ui_accept_path_character(text));
     OA_CHECK(!ui_accept_path_character(nullptr));
-}
-
-void check_lines() {
-    WidgetLabel widget;
-    widget.text = "Hello";
-    ui_copy_widget_string(widget, "Hello");
-    OA_CHECK(widget.text == "Hello");
-    ui_copy_widget_string(widget, "hello");
-    OA_CHECK(widget.text == "hello");
-    ui_copy_widget_string(widget, "Hello!");
-    OA_CHECK(widget.text == "Hello!");
-    ui_copy_widget_string(widget, nullptr);
-    OA_CHECK(widget.text == "Hello!");
-    widget.text = "Hi";
-    ui_copy_widget_string(widget, "Yo");
-    OA_CHECK(widget.text == "Yo");
-    widget.text = "";
-    ui_copy_widget_string(widget, "a");
-    OA_CHECK(widget.text == "a");
-    ui_copy_widget_string(widget, "");
-    OA_CHECK(widget.text == "");
-
-    widget.text = "Hello";
-    ui_replace_widget_text(widget, "Hello");
-    OA_CHECK(widget.text == "Hello");
-    ui_replace_widget_text(widget, "hello");
-    OA_CHECK(widget.text == "Hello");
-    ui_replace_widget_text(widget, "HELLO");
-    OA_CHECK(widget.text == "Hello");
-    ui_replace_widget_text(widget, "Hellp");
-    OA_CHECK(widget.text == "Hellp");
-    widget.text = "Hi";
-    ui_replace_widget_text(widget, "hi!");
-    OA_CHECK(widget.text == "hi!");
-    widget.text = "A";
-    ui_replace_widget_text(widget, "a");
-    OA_CHECK(widget.text == "A");
-    widget.text = "[";
-    ui_replace_widget_text(widget, "{");
-    OA_CHECK(widget.text == "{");
-    widget.text = "";
-    ui_replace_widget_text(widget, "");
-    OA_CHECK(widget.text == "");
-    widget.text = "Hello";
-    ui_replace_widget_text(widget, nullptr);
-    OA_CHECK(widget.text == "Hello");
-}
-
-void check_loader() {
-    SoundHandler handler;
-    handler.before = 0x11111111u;
-    handler.after = 0x22222222u;
-    ui_set_sound_loader(handler, reinterpret_cast<void*>(static_cast<uintptr_t>(0x12345678u)));
-    OA_CHECK(handler.loader == reinterpret_cast<void*>(static_cast<uintptr_t>(0x12345678u)));
-    OA_CHECK(handler.before == 0x11111111u);
-    OA_CHECK(handler.after == 0x22222222u);
-    ui_set_sound_loader(handler, nullptr);
-    OA_CHECK(handler.loader == nullptr);
-    OA_CHECK(handler.before == 0x11111111u);
+    for (const AcceptPathCase& item : accept_path_cases) {
+        const char* text = reinterpret_cast<const char*>(item.text_chars);
+        OA_CHECK(ui_accept_path_character(text) == (item.result != 0));
+    }
 }
 
 void check_caret() {
@@ -746,7 +1116,7 @@ void check_boot() {
     {
         BootCase item;
         prepare_case(item);
-        run_case(item);
+        OA_CHECK(boot_returns(item));
         std::vector<std::string> expect = boot_prefix();
         expect.push_back("construct_menu");
         expect.push_back("choose_skirmish");
@@ -762,10 +1132,16 @@ void check_boot() {
         OA_CHECK(item.probe.methods_at_construct == nullptr);
         OA_CHECK(item.probe.chosen == item.probe.constructed);
         OA_CHECK(item.probe.methods_at_choose == &main_menu_methods());
-        OA_CHECK(std::strcmp(item.probe.menu_file, "MainMenu1.gui") == 0);
+        OA_CHECK(
+            item.probe.menu_file != nullptr &&
+            std::strcmp(item.probe.menu_file, "MainMenu1.gui") == 0
+        );
         OA_CHECK(item.probe.menu_flag == 0);
         OA_CHECK(item.probe.logo_player == item.input.movie_player);
-        OA_CHECK(std::strcmp(item.probe.logo_path, "Movies\\logo.bik") == 0);
+        OA_CHECK(
+            item.probe.logo_path != nullptr &&
+            std::strcmp(item.probe.logo_path, "Movies\\logo.bik") == 0
+        );
         OA_CHECK(item.state.main_menu != nullptr);
         OA_CHECK(item.state.battle_menu == nullptr);
         OA_CHECK(item.probe.battle_kind == -1);
@@ -778,7 +1154,7 @@ void check_boot() {
         item.input.player_name = "";
         item.input.listed_name = nullptr;
         item.input.skip_logo = 1;
-        run_case(item);
+        OA_CHECK(boot_returns(item));
         std::vector<std::string> expect = boot_prefix();
         expect.push_back("construct_menu");
         expect.push_back("choose_skirmish");
@@ -796,7 +1172,7 @@ void check_boot() {
         BootCase item;
         prepare_case(item);
         item.input.entered = 2;
-        run_case(item);
+        OA_CHECK(boot_returns(item));
         std::vector<std::string> expect = boot_prefix();
         expect.push_back("open_hud");
         expect.push_back("clear_entered");
@@ -816,11 +1192,10 @@ void check_boot() {
         prepare_case(item);
         item.probe.lobby = 1;
         item.probe.explain = 0;
-        run_case(item);
+        OA_CHECK(!boot_returns(item));
         std::vector<std::string> expect = boot_prefix();
         expect.push_back("explain_join");
         expect.push_back("report_join");
-        expect.push_back("finish");
         expect_calls(item.probe.calls, std::move(expect));
         expect_opened(item);
         OA_CHECK(item.game->send_enable == 0x81);
@@ -831,7 +1206,10 @@ void check_boot() {
         OA_CHECK(item.probe.join[3] == 44u);
         OA_CHECK(item.probe.join[4] == 4u);
         OA_CHECK(item.probe.join[5] == 0u);
-        OA_CHECK(std::strcmp(item.probe.report, "Unable to join game") == 0);
+        OA_CHECK(
+            item.probe.report != nullptr &&
+            std::strcmp(item.probe.report, "Unable to join game") == 0
+        );
         OA_CHECK(item.state.battle_menu == nullptr);
         OA_CHECK(item.probe.logo_path == nullptr);
     }
@@ -840,7 +1218,7 @@ void check_boot() {
         prepare_case(item);
         item.probe.lobby = 2;
         item.probe.explain = 1;
-        run_case(item);
+        OA_CHECK(boot_returns(item));
         std::vector<std::string> expect = boot_prefix();
         expect.push_back("explain_join");
         expect.push_back("open_hud");
@@ -858,336 +1236,6 @@ void check_boot() {
         OA_CHECK(item.probe.logo_path == nullptr);
         OA_CHECK(item.probe.finish_count == 1);
     }
-}
-
-struct DialogProbe {
-    std::vector<std::string> calls;
-    std::vector<std::string> lines;
-    std::vector<uint32_t> sends;
-    const char* title = nullptr;
-    const char* class_name = nullptr;
-    uint32_t style = 0;
-    int32_t x = -1;
-    int32_t y = -1;
-    int32_t width = -1;
-    int32_t height = -1;
-    void* instance = nullptr;
-    int32_t id_index = 0;
-    int32_t id_value = 0;
-    int32_t average = 10;
-    int32_t extent_cx[4]{};
-    int extent_ok = 1;
-    int extent_index = 0;
-    int32_t extent_count = -1;
-    uintptr_t extent_word = 1;
-    intptr_t choice = 4;
-    intptr_t ended = 99;
-    void* destroyed = nullptr;
-    bool ended_called = false;
-    char list_token = 0;
-    char font_token = 0;
-    char previous_token = 0;
-    char dc_token = 0;
-};
-
-struct DeviceWalk {
-    DialogProbe* probe = nullptr;
-    int index = 0;
-    int count = 0;
-    const char* kinds[2]{};
-    const char* labels[2]{};
-    std::vector<std::string> order;
-};
-
-int32_t device_more(RenderDeviceList* list) {
-    auto* walk = static_cast<DeviceWalk*>(list->user);
-    if (walk->index >= walk->count)
-        return 0;
-    ++walk->index;
-    return 1;
-}
-
-const char* device_kind(RenderDeviceList* list) {
-    auto* walk = static_cast<DeviceWalk*>(list->user);
-    walk->order.emplace_back("kind");
-    return walk->kinds[walk->index - 1];
-}
-
-const char* device_label(RenderDeviceList* list) {
-    auto* walk = static_cast<DeviceWalk*>(list->user);
-    walk->order.emplace_back("label");
-    return walk->labels[walk->index - 1];
-}
-
-void dialog_title(void* context, void*, const char* title) {
-    auto& probe = *static_cast<DialogProbe*>(context);
-    probe.calls.emplace_back("set_title");
-    probe.title = title;
-}
-
-void dialog_client(void* context, void*, int32_t* right, int32_t* bottom) {
-    static_cast<DialogProbe*>(context)->calls.emplace_back("client_size");
-    *right = 100;
-    *bottom = 80;
-}
-
-void* dialog_list(
-    void* context,
-    void*,
-    const char* class_name,
-    uint32_t style,
-    int32_t x,
-    int32_t y,
-    int32_t width,
-    int32_t height,
-    void* instance
-) {
-    auto& probe = *static_cast<DialogProbe*>(context);
-    probe.calls.emplace_back("create_list");
-    probe.class_name = class_name;
-    probe.style = style;
-    probe.x = x;
-    probe.y = y;
-    probe.width = width;
-    probe.height = height;
-    probe.instance = instance;
-    return &probe.list_token;
-}
-
-void dialog_id(void* context, void*, int32_t index, int32_t id) {
-    auto& probe = *static_cast<DialogProbe*>(context);
-    probe.calls.emplace_back("set_list_id");
-    probe.id_index = index;
-    probe.id_value = id;
-}
-
-void* dialog_dc(void* context, void*) {
-    auto& probe = *static_cast<DialogProbe*>(context);
-    probe.calls.emplace_back("device_context");
-    return &probe.dc_token;
-}
-
-intptr_t dialog_send(void* context, void*, uint32_t message, uintptr_t word, intptr_t value) {
-    auto& probe = *static_cast<DialogProbe*>(context);
-    probe.calls.emplace_back("send");
-    probe.sends.push_back(message);
-    if (message == 0x31u)
-        return reinterpret_cast<intptr_t>(&probe.font_token);
-    if (message == 0x180u)
-        probe.lines.emplace_back(reinterpret_cast<const char*>(value));
-    if (message == 0x194u)
-        probe.extent_word = word;
-    if (message == 0x188u)
-        return probe.choice;
-    (void)word;
-    return value;
-}
-
-void* dialog_font(void* context, void*, void* font) {
-    auto& probe = *static_cast<DialogProbe*>(context);
-    probe.calls.emplace_back("select_font");
-    if (font == &probe.font_token)
-        return &probe.previous_token;
-    return font;
-}
-
-void dialog_metrics(void* context, void*, int32_t* average) {
-    auto& probe = *static_cast<DialogProbe*>(context);
-    probe.calls.emplace_back("metrics");
-    *average = probe.average;
-}
-
-int32_t dialog_extent(void* context, void*, const char*, int32_t count, int32_t* cx) {
-    auto& probe = *static_cast<DialogProbe*>(context);
-    probe.calls.emplace_back("extent");
-    probe.extent_count = count;
-    *cx = probe.extent_cx[probe.extent_index];
-    ++probe.extent_index;
-    return probe.extent_ok;
-}
-
-void dialog_release(void* context, void*, void*) {
-    static_cast<DialogProbe*>(context)->calls.emplace_back("release_dc");
-}
-
-void dialog_end(void* context, void*, intptr_t result) {
-    auto& probe = *static_cast<DialogProbe*>(context);
-    probe.calls.emplace_back("end_dialog");
-    probe.ended = result;
-    probe.ended_called = true;
-}
-
-void dialog_destroy(void* context, void* window) {
-    auto& probe = *static_cast<DialogProbe*>(context);
-    probe.calls.emplace_back("destroy_window");
-    probe.destroyed = window;
-}
-
-void bind_dialog(RenderDialogHooks& hooks, DialogProbe& probe) {
-    hooks.context = &probe;
-    hooks.set_title = dialog_title;
-    hooks.client_size = dialog_client;
-    hooks.create_list = dialog_list;
-    hooks.set_list_id = dialog_id;
-    hooks.device_context = dialog_dc;
-    hooks.send = dialog_send;
-    hooks.select_font = dialog_font;
-    hooks.metrics = dialog_metrics;
-    hooks.extent = dialog_extent;
-    hooks.release_dc = dialog_release;
-    hooks.end_dialog = dialog_end;
-    hooks.destroy_window = dialog_destroy;
-}
-
-void check_one_device(int32_t cx, int32_t average, uintptr_t expected_width) {
-    DialogProbe probe;
-    probe.average = average;
-    probe.extent_cx[0] = cx;
-    DeviceWalk walk;
-    walk.probe = &probe;
-    walk.count = 1;
-    walk.kinds[0] = "Hardware";
-    walk.labels[0] = "Primary";
-    RenderDeviceOps ops;
-    ops.more = device_more;
-    ops.kind = device_kind;
-    ops.label = device_label;
-    RenderDeviceList devices;
-    devices.ops = &ops;
-    devices.instance = &probe.font_token;
-    devices.user = &walk;
-    RenderDialogHooks hooks;
-    bind_dialog(hooks, probe);
-    RenderChoice choice;
-    const int32_t result = ui_choose_render_device(&probe, 0x110, 0, &devices, choice, hooks);
-    OA_CHECK(result == 1);
-    OA_CHECK(std::strcmp(probe.title, "Choose a rendering device:") == 0);
-    OA_CHECK(std::strcmp(probe.class_name, "LISTBOX") == 0);
-    OA_CHECK(probe.style == 0x50300001u);
-    OA_CHECK(probe.x == 5);
-    OA_CHECK(probe.y == 5);
-    OA_CHECK(probe.width == 90);
-    OA_CHECK(probe.height == 70);
-    OA_CHECK(probe.instance == &probe.font_token);
-    OA_CHECK(probe.id_index == -12);
-    OA_CHECK(probe.id_value == 0x29a);
-    OA_CHECK(choice.list_window == &probe.list_token);
-    OA_CHECK(choice.devices == &devices);
-    OA_CHECK(walk.order.size() == 2u);
-    OA_CHECK(walk.order[0] == "label");
-    OA_CHECK(walk.order[1] == "kind");
-    OA_CHECK(probe.lines.size() == 1u);
-    OA_CHECK(probe.lines[0] == "Hardware: Primary");
-    OA_CHECK(probe.extent_count == 17);
-    OA_CHECK(probe.extent_word == expected_width);
-    OA_CHECK(probe.sends.size() == 4u);
-    OA_CHECK(probe.sends[0] == 0x31u);
-    OA_CHECK(probe.sends[1] == 0x180u);
-    OA_CHECK(probe.sends[2] == 0x194u);
-    OA_CHECK(probe.sends[3] == 0x186u);
-}
-
-void check_device() {
-    check_one_device(30, 10, 40);
-    check_one_device(1989, 10, 1999);
-    check_one_device(1990, 10, 0);
-
-    DialogProbe skipped;
-    skipped.average = 10;
-    skipped.extent_ok = 0;
-    skipped.extent_cx[0] = 50;
-    DeviceWalk walk;
-    walk.count = 1;
-    walk.kinds[0] = "Hardware";
-    walk.labels[0] = "Primary";
-    RenderDeviceOps ops{device_more, device_kind, device_label};
-    RenderDeviceList devices;
-    devices.ops = &ops;
-    devices.user = &walk;
-    RenderDialogHooks hooks;
-    bind_dialog(hooks, skipped);
-    RenderChoice choice;
-    OA_CHECK(ui_choose_render_device(&skipped, 0x110, 0, &devices, choice, hooks) == 1);
-    OA_CHECK(skipped.extent_word == 0);
-
-    DialogProbe pair;
-    pair.average = 10;
-    pair.extent_cx[0] = 30;
-    pair.extent_cx[1] = 5;
-    DeviceWalk two;
-    two.count = 2;
-    two.kinds[0] = "Hardware";
-    two.labels[0] = "Primary";
-    two.kinds[1] = "Software";
-    two.labels[1] = "Tiny";
-    devices.user = &two;
-    bind_dialog(hooks, pair);
-    OA_CHECK(ui_choose_render_device(&pair, 0x110, 0, &devices, choice, hooks) == 1);
-    OA_CHECK(pair.extent_word == 40);
-    OA_CHECK(pair.lines.size() == 2u);
-    OA_CHECK(pair.lines[1] == "Software: Tiny");
-
-    DialogProbe empty;
-    bind_dialog(hooks, empty);
-    DeviceWalk none;
-    devices.user = &none;
-    OA_CHECK(ui_choose_render_device(&empty, 0x110, 0, &devices, choice, hooks) == 1);
-    OA_CHECK(empty.lines.empty());
-    OA_CHECK(empty.extent_word == 0);
-    OA_CHECK(empty.sends.size() == 3u);
-    OA_CHECK(empty.sends[0] == 0x31u);
-    OA_CHECK(empty.sends[1] == 0x194u);
-    OA_CHECK(empty.sends[2] == 0x186u);
-
-    DialogProbe other;
-    bind_dialog(hooks, other);
-    OA_CHECK(ui_choose_render_device(&other, 0x100, 0, &devices, choice, hooks) == 0);
-    OA_CHECK(other.calls.empty());
-
-    char list_window = 0;
-    choice.list_window = &list_window;
-    choice.devices = &devices;
-    DialogProbe ok;
-    ok.choice = 4;
-    bind_dialog(hooks, ok);
-    OA_CHECK(ui_choose_render_device(&ok, 0x111, 1u, &devices, choice, hooks) == 1);
-    OA_CHECK(ok.ended == 4);
-    OA_CHECK(ok.destroyed == &list_window);
-    OA_CHECK(choice.devices == nullptr);
-    OA_CHECK(ok.sends.size() == 1u);
-    OA_CHECK(ok.sends[0] == 0x188u);
-
-    choice.list_window = &list_window;
-    choice.devices = &devices;
-    DialogProbe cancel;
-    bind_dialog(hooks, cancel);
-    OA_CHECK(ui_choose_render_device(&cancel, 0x111, 2u, &devices, choice, hooks) == 1);
-    OA_CHECK(cancel.ended == -1);
-    OA_CHECK(cancel.sends.empty());
-    OA_CHECK(choice.devices == nullptr);
-
-    choice.devices = &devices;
-    DialogProbe clicked;
-    clicked.choice = 6;
-    bind_dialog(hooks, clicked);
-    const uint32_t click = (2u << 16) | 0x29au;
-    OA_CHECK(ui_choose_render_device(&clicked, 0x111, click, &devices, choice, hooks) == 1);
-    OA_CHECK(clicked.ended == 6);
-    OA_CHECK(clicked.sends.size() == 1u);
-    OA_CHECK(clicked.sends[0] == 0x188u);
-
-    choice.devices = &devices;
-    DialogProbe glance;
-    bind_dialog(hooks, glance);
-    const uint32_t notice = (1u << 16) | 0x29au;
-    OA_CHECK(ui_choose_render_device(&glance, 0x111, notice, &devices, choice, hooks) == 1);
-    OA_CHECK(!glance.ended_called);
-    OA_CHECK(choice.devices == &devices);
-
-    DialogProbe stray;
-    bind_dialog(hooks, stray);
-    OA_CHECK(ui_choose_render_device(&stray, 0x111, 3u, &devices, choice, hooks) == 1);
-    OA_CHECK(!stray.ended_called);
 }
 
 #ifndef _WIN32
@@ -1240,12 +1288,6 @@ void abort_boot() {
 void abort_step() {
     ui_boot_scheduled_step();
 }
-
-void abort_dialog() {
-    RenderChoice choice;
-    RenderDialogHooks hooks;
-    ui_choose_render_device(nullptr, 0x110, 0, nullptr, choice, hooks);
-}
 #endif
 
 } // namespace
@@ -1253,14 +1295,10 @@ void abort_dialog() {
 void check_startup() {
     OA_CHECK(oa::kingdoms::ui::frontend::startup::not_implemented_routines().empty());
     check_paths();
-    check_lines();
-    check_loader();
     check_caret();
     check_boot();
-    check_device();
 #ifndef _WIN32
-    expect_abort(abort_boot, "create the menu root");
+    expect_abort(abort_boot, "create the saved options");
     expect_abort(abort_step, "run the scheduled front-end step");
-    expect_abort(abort_dialog, "set the window title");
 #endif
 }
