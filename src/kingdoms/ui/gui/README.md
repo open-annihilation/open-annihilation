@@ -191,15 +191,19 @@ begin with one; the desktop is `KingdomsUiBlock`) and holds no pointer to them.
 3. Call the body with the record and the Kingdoms values from `toolkit_rules`, never the toolkit's:
    `ops::button_left_up(&button, &message, toolkit_rules::anim_button_press_rule, access)`,
    `ops::single_edit_key_down(&edit, &message, toolkit_rules::keys(),
-   toolkit_rules::single_edit_no_disabled_state, toolkit_rules::single_edit_key_rules, access)`,
+   toolkit_rules::single_edit_no_disabled_state, toolkit_rules::single_edit_key_rules, edit_access)`
+   (a single-line edit types one key fewer than an edit box, so its keys take
+   `ToolkitSingleEditAccess`),
    `ops::desktop_route(&desktop, &message, ToolkitAccess::codes(), access)`. The message is
-   `WindowMessage`; an event to a parent is `WindowNotify`. A stage button sets
-   `access.activate_order = toolkit_rules::stage_activate_order` before its release.
+   `WindowMessage`; an event to a parent is `WindowNotify`. A stage button builds its access
+   without `const` and sets `access.activate_order = toolkit_rules::stage_activate_order`
+   before its release.
    A frame's notify handler takes `ToolkitFrameAccess`. Bodies the access does not serve yet:
    `window_init`, `window_destroy`, `window_default_raise`, `iwindow_init_fields` and
    `iwnd_on_bounds` (the Kingdoms records keep no creation serial, and the frame's button is not
    bound). `window_default_mouse_move` answers false when the pointer misses; the Kingdoms handler
-   answers true, so do not call it for a Kingdoms window.
+   answers true, so do not call it for a Kingdoms window, nor `scroll_button_mouse_move`, which
+   ends in it.
 4. Test it the way `tests/toolkit_access_test.cpp` does: put the case's buffers in a small store,
    set the recorded fields by name, script the hooks with the recorded calls (each hook checks
    its arguments and answers the recorded result), call your routine, and compare the bytes with

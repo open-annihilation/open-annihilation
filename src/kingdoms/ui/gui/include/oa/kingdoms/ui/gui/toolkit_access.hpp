@@ -16,6 +16,7 @@
 #include "oa/kingdoms/ui/gui/toolkit_store.hpp"
 #include "oa/kingdoms/ui/gui/window.hpp"
 
+#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -170,28 +171,34 @@ namespace toolkit_rules {
 /// Backspace 8, Delete 0x18e, Home 0x18f, End 0x190, Left 0x193 and Right
 /// 0x195: set stzztzsyrn. Page Up 0x191, Page Down 0x192, Up 0x194 and Down
 /// 0x196: set hgmprsvqmz. Tab 9: set hkmhmgsmyj. Shift 0x198 and Control
-/// 0x199: the single edit's set in the access test. Enter, Escape, F6, Alt
-/// and the system key follow the same table and are not in a recorded set.
+/// 0x199: the single edit's set in the access test.
+///
+/// No key is F6: a window's default key handling passes every key but Tab to
+/// its parent, 0x197 included (set rkjnmtsmzw), so F6 is a code no message
+/// carries. Enter 13 is the key that restores a minimised frame. Escape, Alt
+/// and the system key are not in a recorded set; no body this access serves
+/// reads them for a Kingdoms record (no edit holds a composition, and every
+/// typed key lies below Delete).
 [[nodiscard]] constexpr boneyards::KeyCodes keys() noexcept {
     return {
-        8,     // Backspace
-        9,     // Tab
-        13,    // Enter
-        27,    // Escape
-        0x18e, // Delete
-        0x18f, // Home
-        0x190, // End
-        0x191, // Page Up
-        0x192, // Page Down
-        0x193, // Left
-        0x194, // Up
-        0x195, // Right
-        0x196, // Down
-        0x197, // F6
-        0x198, // Shift
-        0x199, // Control
-        0x19a, // Alt
-        0x19b, // system key
+        8,         // Backspace
+        9,         // Tab
+        13,        // Enter
+        27,        // Escape
+        0x18e,     // Delete
+        0x18f,     // Home
+        0x190,     // End
+        0x191,     // Page Up
+        0x192,     // Page Down
+        0x193,     // Left
+        0x194,     // Up
+        0x195,     // Right
+        0x196,     // Down
+        INT32_MIN, // F6: no key
+        0x198,     // Shift
+        0x199,     // Control
+        0x19a,     // Alt
+        0x19b,     // system key
     };
 }
 
@@ -277,11 +284,16 @@ inline constexpr int32_t edit_box_text_limit = OA_KINGDOMS_EDIT_TEXT_BYTES - 1;
 /// empty text included: set gphprprttr.
 inline constexpr boneyards::ops::TrimStop edit_box_trim_stop = boneyards::ops::TrimStop::never;
 
-/// The lowest key an edit box or a single-line edit types: set stzztzsyrn.
+/// The lowest key an edit box or a single-line edit types: sets stzztzsyrn
+/// and mxrzxgrkmz.
 inline constexpr int32_t first_typed_key = 0x20;
 
 /// The highest key an edit box types: set stzztzsyrn.
 inline constexpr int32_t last_typed_key = 0x100;
+
+/// The highest key a single-line edit types, one below an edit box's: set
+/// mxrzxgrkmz.
+inline constexpr int32_t single_edit_last_typed_key = 0xff;
 
 /// A slider's range, index, page step, repeat delay, state count and state
 /// when it is built: set yttyvxkyyw.
@@ -528,7 +540,6 @@ class ToolkitAccess {
         const oa_ref32 stored = window_of(self).name;
         return stored == 0
                    ? nullptr
-                   /// Returns a hook, ending the program with its name when it is unset.
                    : need(store_.name_text, "ToolkitStore::name_text")(store_.context, stored);
     }
 
@@ -1160,7 +1171,8 @@ class ToolkitAccess {
     /// The single edit holds no composition; its rules never ask.
     [[nodiscard]] bool is_composing(KingdomsSingleEdit*) const noexcept { return false; }
 
-    /// True for a key an edit types: 0x20 through 0x100.
+    /// True for a key an edit box types: 0x20 through 0x100. A single-line
+    /// edit types one key fewer: use ToolkitSingleEditAccess for its keys.
     [[nodiscard]] bool character_taken(int32_t key) const noexcept {
         return key >= toolkit_rules::first_typed_key && key <= toolkit_rules::last_typed_key;
     }
@@ -1608,6 +1620,20 @@ class ToolkitFrameAccess : public ToolkitAccess {
     /// The event's source, read as a frame; null when it names none.
     [[nodiscard]] KingdomsIWnd* notify_source(const WindowNotify* note) const {
         return resolve<KingdomsIWnd>(note->source);
+    }
+};
+
+/// The access for a single-line edit's key handling, which types 0x20
+/// through 0xff. Everything else is ToolkitAccess.
+class ToolkitSingleEditAccess : public ToolkitAccess {
+  public:
+
+    using ToolkitAccess::ToolkitAccess;
+
+    /// True for a key a single-line edit types: 0x20 through 0xff.
+    [[nodiscard]] bool character_taken(int32_t key) const noexcept {
+        return key >= toolkit_rules::first_typed_key &&
+               key <= toolkit_rules::single_edit_last_typed_key;
     }
 };
 

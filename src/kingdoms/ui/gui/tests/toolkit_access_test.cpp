@@ -296,6 +296,7 @@ int64_t take5(Hook hook, int64_t a, int64_t b, int64_t c, int64_t d, int64_t e) 
 int32_t g_measured_width = 0;     // text_width answers this
 int32_t g_delete_sets_width = -1; // box_delete_character stores this width, when not -1
 oa_ref32 g_drop_from = 0;         // destroy_window takes the window off this desktop
+oa_ref32 g_note_source = 0;       // notify checks the event names this source, when not 0
 
 // True when a record lies in the arena (a message on the stack does not).
 bool in_arena(const void* record) {
@@ -323,7 +324,18 @@ ToolkitHooks scripted_hooks() {
     h.child_hit = [](void*, oa_ref32 w, int32_t x, int32_t y) {
         return static_cast<oa_ref32>(take3(Hook::child_hit, w, x, y));
     };
-    h.notify = [](void*, oa_ref32 w, const WindowNotify*) { take2(Hook::notify, w, any_value); };
+    h.notify = [](void*, oa_ref32 w, const WindowNotify* note) {
+        take2(Hook::notify, w, any_value);
+        if (g_note_source != 0) {
+            // The event the program sent: code 1, the button, value 0 (the
+            // twelve bytes the recorded release's notify call carried).
+            expect(
+                note->code == 1 && note->source == g_note_source && note->value == 0,
+                g_script.name,
+                "the event the parent hears"
+            );
+        }
+    };
     h.mouse_enter = [](void*, oa_ref32 w) { take1(Hook::mouse_enter, w); };
     h.mouse_leave = [](void*, oa_ref32 w) { take1(Hook::mouse_leave, w); };
     h.pulse_tree = [](void*, oa_ref32 w) { take1(Hook::pulse_tree, w); };
@@ -409,18 +421,27 @@ ToolkitHooks scripted_hooks() {
     return h;
 }
 
+// The desktop's words as the program reads them: its width and height at
+// bytes 8 and 12, and the windows holding the focus, the capture and the
+// pointer at bytes 16, 20 and 24 (the recorded descriptions' fields).
+constexpr int32_t recorded_width_word = 2;
+constexpr int32_t recorded_height_word = 3;
+constexpr int32_t recorded_focus_word = 4;
+constexpr int32_t recorded_capture_word = 5;
+constexpr int32_t recorded_hover_word = 6;
+
 // A desktop record in the store, with its capture set so a release shows.
 constexpr oa_ref32 capture_mark = arena_base + 8;
 
 oa_ref32 make_desktop() {
     const oa_ref32 desk = arena_allocate(nullptr, sizeof(KingdomsUiBlock));
-    record<KingdomsUiBlock>(desk).leading[toolkit_rules::desktop_capture_word] =
+    record<KingdomsUiBlock>(desk).leading[recorded_capture_word] =
         static_cast<int32_t>(capture_mark);
     return desk;
 }
 
 bool capture_released(oa_ref32 desk) {
-    return record<KingdomsUiBlock>(desk).leading[toolkit_rules::desktop_capture_word] == 0;
+    return record<KingdomsUiBlock>(desk).leading[recorded_capture_word] == 0;
 }
 
 // Copies of a record's bytes, to compare with the recorded changes.
@@ -2127,6 +2148,64 @@ inline constexpr PageForCase page_for_cases[] = {
     {"an empty list", {page_for_pages, 0}, {page_for_t1, 0}, {page_for_slots, 0}, {page_for_slots, 0}, {{page_for_pairs, 0}, {-1, 0}, {page_for_pairs, 8}}, {{page_for_p1, 0}, {page_for_t1, 0}, {page_for_p2, 0}, {page_for_t2, 0}}, {-1, 0}},
 };
 // End of reference cases vjwqyynhnr.
+// Reference cases, generated: set mxrzxgrkmz, 5 cases. Do not edit by hand.
+struct SingleEditTakesCase {
+    const char* name{};
+    uint32_t self{};
+    int32_t key{};
+    uint8_t result{};
+};
+inline constexpr SingleEditTakesCase single_edit_takes_cases[] = {
+    {"below space", 0u, 31, 0u},
+    {"space", 0u, 32, 1u},
+    {"top byte", 0u, 255, 1u},
+    {"one past the byte", 0u, 256, 0u},
+    {"delete", 0u, 398, 0u},
+};
+// End of reference cases mxrzxgrkmz.
+// Reference cases, generated: set rkjnmtsmzw, 3 cases. Do not edit by hand.
+enum WindowDefaultKeyBuffer : int8_t { window_default_key_window, window_default_key_parent, window_default_key_table, window_default_key_msg };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct WindowDefaultKeyRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct WindowDefaultKeyCase {
+    const char* name{};
+    WindowDefaultKeyRef self{};
+    WindowDefaultKeyRef msg_ref{};
+    WindowDefaultKeyRef window_calls{};
+    WindowDefaultKeyRef window_parent{};
+    WindowDefaultKeyRef parent_calls{};
+    uint32_t table_focus{};
+    uint32_t table_key_down{};
+    int32_t msg_code{};
+    int32_t msg_key{};
+    uint32_t result{};
+    /// Index into window_default_key_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr WindowDefaultKeyCase window_default_key_cases[] = {
+    {"code 0x197 with a parent", {window_default_key_window, 0}, {window_default_key_msg, 0}, {window_default_key_table, 0}, {window_default_key_parent, 0}, {window_default_key_table, 0}, 4198416u, 4198400u, 6, 407, 5u, 0, 1},
+    {"code 13 with a parent", {window_default_key_window, 0}, {window_default_key_msg, 0}, {window_default_key_table, 0}, {window_default_key_parent, 0}, {window_default_key_table, 0}, 4198416u, 4198400u, 6, 13, 5u, 1, 1},
+    {"code 0x197 without a parent", {window_default_key_window, 0}, {window_default_key_msg, 0}, {window_default_key_table, 0}, {-1, 0}, {-1, 0}, 4198416u, 4198400u, 6, 407, 939528960u, 2, 0},
+};
+enum WindowDefaultKeyCalled : uint8_t { window_default_key_calls_parent_key_down, window_default_key_calls_focus_target, window_default_key_calls_key_is_down, window_default_key_calls_set_focus };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct WindowDefaultKeyCall {
+    WindowDefaultKeyCalled called{};
+    uint8_t argument_count{};
+    WindowDefaultKeyRef arguments[2]{};
+    WindowDefaultKeyRef result{};
+};
+inline constexpr WindowDefaultKeyCall window_default_key_calls[] = {
+    {window_default_key_calls_parent_key_down, 2, {{window_default_key_parent, 0}, {window_default_key_msg, 0}}, {-1, 5}},
+    {window_default_key_calls_parent_key_down, 2, {{window_default_key_parent, 0}, {window_default_key_msg, 0}}, {-1, 5}},
+};
+// End of reference cases rkjnmtsmzw.
 // clang-format on
 
 // ===========================================================================
@@ -2300,7 +2379,9 @@ void replay_release(
             }
         }
         const WindowMessage* message = c.msg_ref.buffer < 0 ? nullptr : &msg;
+        g_note_source = b.at[0];
         const bool handled = ops::button_left_up(&button, message, rule, access);
+        g_note_source = 0;
         end_script();
         expect(handled == ((c.result & 0xff) != 0), c.name, "the release's answer");
         expect(capture_released(desk) == released, c.name, "the capture's release");
@@ -2433,11 +2514,16 @@ void check_slider_key(const ToolkitAccess& base) {
 // Edits
 
 void check_single_edit_key(const ToolkitAccess& base) {
+    // The single edit's own typed-key test, recorded unstubbed.
+    for (const SingleEditTakesCase& c : single_edit_takes_cases) {
+        const ToolkitSingleEditAccess access(base.store(), ToolkitHooks{});
+        expect(access.character_taken(c.key) == (c.result != 0), c.name, "the typed-key test");
+    }
     for (const SingleEditKeyCase& c : single_edit_key_cases) {
         reset_arena();
         const uint32_t sizes[] = {sizeof(KingdomsSingleEdit), 176, sizeof(WindowMessage)};
         const Blocks b = make_blocks(sizes, 3);
-        ToolkitAccess access(base.store(), scripted_hooks());
+        ToolkitSingleEditAccess access(base.store(), scripted_hooks());
         auto& edit = record<KingdomsSingleEdit>(b.at[0]);
         edit.selection_start = c.edit_selection_start;
         edit.selection_end = c.edit_selection_end;
@@ -2587,6 +2673,35 @@ void check_edit_box_caption(const ToolkitAccess& base) {
     }
 }
 
+// A window's default key handling: every key but Tab goes to the parent,
+// 0x197 included; with no parent the key is not handled.
+void check_default_key(const ToolkitAccess& base) {
+    for (const WindowDefaultKeyCase& c : window_default_key_cases) {
+        reset_arena();
+        const uint32_t sizes[] = {
+            sizeof(KingdomsWindow), sizeof(KingdomsWindow), 176, sizeof(WindowMessage)
+        };
+        const Blocks b = make_blocks(sizes, 4);
+        ToolkitAccess access(base.store(), scripted_hooks());
+        auto& window = record<KingdomsWindow>(b.at[window_default_key_window]);
+        window.parent = ref_of(b, c.window_parent);
+        auto& msg = record<WindowMessage>(b.at[window_default_key_msg]);
+        msg.code = c.msg_code;
+        msg.key = c.msg_key;
+        begin_script(c.name);
+        for (uint32_t k = c.first_call; k < c.first_call + c.call_count; ++k) {
+            const WindowDefaultKeyCall& call = window_default_key_calls[k];
+            // The parent's key slot is its handler of message 6.
+            const int64_t args[] = {value_of(b, call.arguments[0]), 6};
+            push(Hook::handle, 2, args, value_of(b, call.result));
+        }
+        const bool handled =
+            ops::window_default_key_down(&window, &msg, toolkit_rules::keys(), access);
+        end_script();
+        expect(handled == ((c.result & 0xff) != 0), c.name, "the key's answer");
+    }
+}
+
 // ===========================================================================
 // Dialogs
 
@@ -2669,12 +2784,9 @@ void check_desktop_route(const ToolkitAccess& base) {
         const oa_ref32 desk_ref = b.at[desktop_route_desk];
         ToolkitAccess access(base.store(), scripted_hooks(), desk_ref);
         auto& desk = record<KingdomsUiBlock>(desk_ref);
-        desk.leading[toolkit_rules::desktop_focus_word] =
-            static_cast<int32_t>(ref_of(b, c.desk_focus));
-        desk.leading[toolkit_rules::desktop_capture_word] =
-            static_cast<int32_t>(ref_of(b, c.desk_capture));
-        desk.leading[toolkit_rules::desktop_hover_word] =
-            static_cast<int32_t>(ref_of(b, c.desk_hover));
+        desk.leading[recorded_focus_word] = static_cast<int32_t>(ref_of(b, c.desk_focus));
+        desk.leading[recorded_capture_word] = static_cast<int32_t>(ref_of(b, c.desk_capture));
+        desk.leading[recorded_hover_word] = static_cast<int32_t>(ref_of(b, c.desk_hover));
         // The desktop's one window is wa: its hit tests answer what the
         // desktop's walks answered in the recorded case.
         const oa_ref32 wa = b.at[desktop_route_wa];
@@ -2732,7 +2844,7 @@ void check_desktop_route(const ToolkitAccess& base) {
         end_script();
         expect(routed == (c.result != 0), c.name, "the route's answer");
         expect(
-            static_cast<oa_ref32>(desk.leading[toolkit_rules::desktop_focus_word]) == focus_after,
+            static_cast<oa_ref32>(desk.leading[recorded_focus_word]) == focus_after,
             c.name,
             "the focus"
         );
@@ -2742,8 +2854,7 @@ void check_desktop_route(const ToolkitAccess& base) {
             const uint32_t offset = desktop_route_changes[i].offset;
             hover_changed = hover_changed || (offset >= 24 && offset < 28);
         }
-        const oa_ref32 hover =
-            static_cast<oa_ref32>(desk.leading[toolkit_rules::desktop_hover_word]);
+        const oa_ref32 hover = static_cast<oa_ref32>(desk.leading[recorded_hover_word]);
         expect(hover == (hover_changed ? wa : ref_of(b, c.desk_hover)), c.name, "the hover");
     }
 }
@@ -2756,8 +2867,7 @@ void check_desktop_set_focus(const ToolkitAccess& base) {
         const oa_ref32 desk_ref = b.at[desktop_set_focus_desk];
         ToolkitAccess access(base.store(), scripted_hooks(), desk_ref);
         auto& desk = record<KingdomsUiBlock>(desk_ref);
-        desk.leading[toolkit_rules::desktop_focus_word] =
-            static_cast<int32_t>(ref_of(b, c.desk_focus));
+        desk.leading[recorded_focus_word] = static_cast<int32_t>(ref_of(b, c.desk_focus));
         begin_script(c.name);
         for (uint32_t k = c.first_call; k < c.first_call + c.call_count; ++k) {
             const DesktopSetFocusCall& call = desktop_set_focus_calls[k];
@@ -2773,8 +2883,7 @@ void check_desktop_set_focus(const ToolkitAccess& base) {
         auto* window = access.resolve<KingdomsWindow>(ref_of(b, c.window));
         ops::desktop_set_focus(&desk, window, ToolkitAccess::codes(), access);
         end_script();
-        const oa_ref32 focus =
-            static_cast<oa_ref32>(desk.leading[toolkit_rules::desktop_focus_word]);
+        const oa_ref32 focus = static_cast<oa_ref32>(desk.leading[recorded_focus_word]);
         expect(
             focus == (focus_changed ? ref_of(b, c.window) : ref_of(b, c.desk_focus)),
             c.name,
@@ -3210,9 +3319,8 @@ void check_frame_drag(const ToolkitAccess& base) {
         end_script();
         expect(handled == (c.result != 0), c.name, "the press's answer");
         expect(
-            static_cast<oa_ref32>(
-                record<KingdomsUiBlock>(desk).leading[toolkit_rules::desktop_capture_word]
-            ) == captured,
+            static_cast<oa_ref32>(record<KingdomsUiBlock>(desk).leading[recorded_capture_word]) ==
+                captured,
             c.name,
             "the capture"
         );
@@ -3416,8 +3524,8 @@ void check_storage(const ToolkitAccess& base) {
     expect(access.captured() == nullptr, "desktop", "no desktop holds no capture");
     const oa_ref32 desk_ref = arena_allocate(nullptr, sizeof(KingdomsUiBlock));
     auto& desk = record<KingdomsUiBlock>(desk_ref);
-    desk.leading[toolkit_rules::desktop_width_word] = 640;
-    desk.leading[toolkit_rules::desktop_height_word] = 480;
+    desk.leading[recorded_width_word] = 640;
+    desk.leading[recorded_height_word] = 480;
     ToolkitAccess on_desk(base.store(), counting_hooks(), desk_ref);
     expect(
         on_desk.desktop_width() == 640 && on_desk.desktop_height() == 480,
@@ -3425,10 +3533,10 @@ void check_storage(const ToolkitAccess& base) {
         "the desktop's size"
     );
     // Clearing the focus tells the old window it lost the focus.
-    desk.leading[toolkit_rules::desktop_focus_word] = static_cast<int32_t>(window_ref);
+    desk.leading[recorded_focus_word] = static_cast<int32_t>(window_ref);
     g_seen.focus_count = 0;
     on_desk.desktop_focus(nullptr);
-    expect(desk.leading[toolkit_rules::desktop_focus_word] == 0, "desktop", "the focus cleared");
+    expect(desk.leading[recorded_focus_word] == 0, "desktop", "the focus cleared");
     expect(
         g_seen.focus_count == 1 && g_seen.focus_codes[0] == 5,
         "desktop",
@@ -3436,7 +3544,7 @@ void check_storage(const ToolkitAccess& base) {
     );
     // A captured window takes the pointer and shows its cursor.
     window.cursor_id = 9;
-    desk.leading[toolkit_rules::desktop_capture_word] = static_cast<int32_t>(window_ref);
+    desk.leading[recorded_capture_word] = static_cast<int32_t>(window_ref);
     const WindowMessage move{0x200, 0, 1, 1, 0};
     expect(
         ops::window_default_mouse_move(&window, &move, on_desk),
@@ -3507,6 +3615,7 @@ int main() {
     check_slider_init(access);
     check_slider_key(access);
     check_single_edit_key(access);
+    check_default_key(access);
     check_edit_box_caption(access);
     check_dialog_focus(access);
     check_dialog_click(access);
