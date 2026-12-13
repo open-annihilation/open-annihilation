@@ -17,7 +17,7 @@ services. A missing operation stops the program when used. `kingdoms-ui-gui-widg
 packed records, drawing order, lock lifetime and scroll boundaries with stand-in services, against
 cases recorded from the original program.
 
-141 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+138 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -34,7 +34,7 @@ Each source registers its names. Routines that are not named yet are absent from
 | Gadget, Panel. | `gadget_panel.hpp` | `src/gadget_panel.cpp` | 10 |
 | GridBox, DockBar, PageControl, IWindow. | `grid_page.hpp` | `src/grid_page.cpp` | 22 |
 | Kingdoms_UI. | `gui_host.hpp` | `src/gui_host.cpp` | 2 |
-| Named helpers. | `gui_services.hpp` | `src/gui_services.cpp` | 3 |
+| Desktop, picture and text forwards. | `gui_services.hpp` | `src/gui_services.cpp` | 0 |
 | Button state, floating dock outlines, grid items and tabs. | `item_page_state.hpp` | `src/item_page_state.cpp` | 0 |
 | ListBox, SingleEdit. | `list_edit.hpp` | `src/list_edit.cpp` | 6 |
 | Progress, GroupBox. | `progress_group.hpp` | `src/progress_group.cpp` | 11 |
@@ -43,6 +43,12 @@ Each source registers its names. Routines that are not named yet are absent from
 | Named helpers. | `widget_stream_load.hpp` | `src/widget_stream_load.cpp` | 1 |
 | Dialog. | `window.hpp` | `src/window.cpp` | 0 |
 | Window. | `window_record.hpp` | `src/window_record.cpp` | 10 |
+
+The caller supplies the desktop, the picture handler or the text handler. The part stores a
+desktop width or height, reads or writes a picture id, and reads a text id or a text width.
+With no handler supplied, a picture or text id is -1 and a text width is 0. A stream and a
+text reference are passed through to the call the screen supplies. An unset call ends the
+program and names it.
 
 `gui_is_checked_up` reads the current state of a `KingdomsCheckBox`. Only a checked,
 released box qualifies. `gui_update_desktop` removes closed windows before pulsing and
