@@ -4,11 +4,13 @@
 // Circle, ring, rectangle and airborne movement goals.
 
 #include "oa/kingdoms/sim/movement/goals.hpp"
+#include "oa/kingdoms/sim/movement/grades.hpp"
 
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
 #include "oa/kingdoms/sim/movement/track.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/game_math/extended.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -18,14 +20,15 @@
 namespace oa::kingdoms::sim::movement {
 namespace {
 
+namespace gm = oa::base::game_math;
+namespace bank = oa::data::save_bank;
+
 constexpr int32_t k_radius_wide = 30000;
 constexpr int32_t k_square_bias = 0x80;
 constexpr int32_t k_square_mask = 0xff;
 constexpr int32_t k_square_shift = 8;
 constexpr int32_t k_wide_mask = 0x0f;
 constexpr int32_t k_wide_shift = 4;
-constexpr uint32_t k_cell_bias = 0x80000u;
-constexpr int32_t k_cell_shift = 20;
 constexpr int32_t k_footprint_shift = 19;
 constexpr int32_t k_ring_pad = 100;
 constexpr int32_t k_axis_long = 18;
@@ -69,12 +72,26 @@ constexpr uint16_t k_ring_headings[] = {
     std::abort();
 }
 
+/// Names the call and the unit it needs before ending the program.
+[[noreturn]] void missing_unit(const char* routine, const char* unit) noexcept {
+    std::fprintf(stderr, "%s: missing %s unit\n", routine, unit);
+    std::fflush(stderr);
+    std::abort();
+}
+
 template <typename Fn>
 Fn require_hook(Fn function, const char* name) {
     if (function == nullptr) {
         not_implemented(name);
     }
     return function;
+}
+
+const KingdomsUnit& require_navigator_unit(const KingdomsUnit* unit, const char* routine) {
+    if (unit == nullptr) {
+        missing_unit(routine, "navigator");
+    }
+    return *unit;
 }
 
 int32_t neg32(int32_t value) {
@@ -108,13 +125,6 @@ int32_t scaled_square(int32_t radius) {
     return (lifted + ((lifted >> 31) & k_square_mask)) >> k_square_shift;
 }
 
-int32_t world_to_cell(int32_t world, int16_t footprint) {
-    const uint32_t foot = static_cast<uint32_t>(static_cast<int32_t>(footprint))
-                          << static_cast<uint32_t>(k_footprint_shift);
-    const uint32_t sum = static_cast<uint32_t>(world) - foot + k_cell_bias;
-    return static_cast<int32_t>(sum) >> k_cell_shift;
-}
-
 int32_t cell_to_world(int16_t cell, int16_t footprint) {
     const uint32_t mixed = static_cast<uint32_t>(static_cast<int32_t>(footprint)) +
                            (static_cast<uint32_t>(static_cast<int32_t>(cell)) << 1);
@@ -122,9 +132,11 @@ int32_t cell_to_world(int16_t cell, int16_t footprint) {
 }
 
 GoalCell cell_of(int32_t world_x, int32_t world_z, int16_t footprint_x, int16_t footprint_z) {
+    const uint32_t packed =
+        path_cell_from_world(world_x, int32_t{}, world_z, footprint_x, footprint_z);
     GoalCell cell{};
-    cell.x = static_cast<int16_t>(world_to_cell(world_x, footprint_x));
-    cell.z = static_cast<int16_t>(world_to_cell(world_z, footprint_z));
+    cell.x = static_cast<int16_t>(packed & 0xffffu);
+    cell.z = static_cast<int16_t>(packed >> 16);
     return cell;
 }
 
@@ -136,31 +148,6 @@ int32_t average_shifted(int32_t inner, int32_t outer) {
     const int32_t sum = wrap_add(inner, outer);
     const int32_t half = (sum - (sum >> 31)) >> 1;
     return static_cast<int32_t>(static_cast<uint32_t>(half) << 16);
-}
-
-uint64_t square_i32(int32_t value) {
-    const uint64_t extended = static_cast<uint64_t>(static_cast<int64_t>(value));
-    const uint64_t magnitude = value < 0 ? static_cast<uint64_t>(0) - extended : extended;
-    return magnitude * magnitude;
-}
-
-uint32_t isqrt_u64(uint64_t value) {
-    uint64_t remainder = value;
-    uint64_t root = 0;
-    uint64_t bit = uint64_t{1} << 62;
-    while (bit > remainder) {
-        bit >>= 2;
-    }
-    while (bit != 0) {
-        if (remainder >= root + bit) {
-            remainder -= root + bit;
-            root = (root >> 1) + bit;
-        } else {
-            root >>= 1;
-        }
-        bit >>= 2;
-    }
-    return static_cast<uint32_t>(root);
 }
 
 int32_t wrapping_gap_sum(int32_t dx, int32_t dz) {
@@ -179,6 +166,34 @@ int32_t shift_then_abs(int32_t value) {
         static_cast<uint32_t>(abs32(value)) << static_cast<uint32_t>(k_ring_shift)
     );
     return abs32(shifted);
+}
+
+/// Squares, sum and root of two shifted gaps, each step rounded to 53 bits.
+gm::Extended ring_root(int32_t shifted_x, int32_t shifted_z) {
+    const gm::Extended east = gm::to_extended(shifted_x);
+    const gm::Extended north = gm::to_extended(shifted_z);
+    const gm::Extended east_square = gm::multiply(east, east, gm::Precision::bits_53);
+    const gm::Extended north_square = gm::multiply(north, north, gm::Precision::bits_53);
+    const gm::Extended sum = gm::add(east_square, north_square, gm::Precision::bits_53);
+    return gm::square_root(sum, gm::Precision::bits_53);
+}
+
+/// Cuts a non-negative root toward zero at the precision it was rounded to.
+/// A root from 2^31 up to 2^32 keeps its low 32 bits. Anything wider, or a
+/// negative root, keeps the sign bit alone.
+int32_t truncate_root(gm::Extended root) {
+    if (root.significand == 0) {
+        return 0;
+    }
+    if (root.negative || root.exponent >= 32) {
+        return static_cast<int32_t>(0x80000000u);
+    }
+    if (root.exponent < 0) {
+        return 0;
+    }
+    const int down = 63 - root.exponent;
+    const uint64_t magnitude = root.significand >> static_cast<uint32_t>(down);
+    return static_cast<int32_t>(static_cast<uint32_t>(magnitude));
 }
 
 void clear_cells(GoalCellList& cells) {
@@ -200,21 +215,21 @@ void append_packed(GoalCellList& cells, int32_t x, int32_t z, const char* name) 
     append_cell(cells, cell, name);
 }
 
-void bind_and_rewind(void* stream, void* source, const GoalHooks& hooks) {
-    require_hook(hooks.stream_bind, "stream_bind")(hooks.context, stream, source);
-    require_hook(hooks.stream_seek, "stream_seek")(hooks.context, stream, 0);
+void bind_and_rewind(bank::Bank* saved, const char* name) {
+    bank::bank_open_blob_name(saved, name);
+    bank::bank_blob_seek(saved, 0);
 }
 
-int32_t read_record(void* stream, void* dest, int32_t size, const GoalHooks& hooks) {
-    return require_hook(hooks.stream_read, "stream_read")(hooks.context, stream, dest, size);
+uint32_t read_record(bank::Bank* saved, void* dest, int32_t size) {
+    return bank::bank_blob_read(saved, dest, static_cast<uint32_t>(size));
 }
 
-void write_record(void* stream, const void* src, int32_t size, const GoalHooks& hooks) {
-    require_hook(hooks.stream_write, "stream_write")(hooks.context, stream, src, size);
+void write_record(bank::Bank* saved, const void* src, int32_t size) {
+    bank::bank_blob_write(saved, src, static_cast<uint32_t>(size));
 }
 
-bool stream_present(GoalNavigator* navigator, void* stream, void* source) {
-    return navigator != nullptr && stream != nullptr && source != nullptr;
+bool load_ready(GoalNavigator* navigator, bank::Bank* saved, const char* name) {
+    return navigator != nullptr && saved != nullptr && name != nullptr;
 }
 
 uint16_t live_slot(const KingdomsUnit* unit) {
@@ -224,12 +239,36 @@ uint16_t live_slot(const KingdomsUnit* unit) {
     return unit->slot_index;
 }
 
+AirborneLink link_from(const VtolGoal& goal) {
+    AirborneLink link{};
+    std::memcpy(&link.head, goal.block_after_unit, sizeof link.head);
+    link.unit = goal.target;
+    std::memcpy(&link.extra, goal.link_rest, sizeof link.extra);
+    std::memcpy(&link.tail, goal.link_rest + sizeof link.extra, sizeof link.tail);
+    return link;
+}
+
+void link_store(VtolGoal& goal, const AirborneLink& link) {
+    std::memcpy(goal.block_after_unit, &link.head, sizeof link.head);
+    goal.target = link.unit;
+    std::memcpy(goal.link_rest, &link.extra, sizeof link.extra);
+    std::memcpy(goal.link_rest + sizeof link.extra, &link.tail, sizeof link.tail);
+}
+
+void make_empty(VtolGoal& goal, const GoalHooks& hooks) {
+    AirborneLink link = link_from(goal);
+    require_hook(hooks.link_make, "link_make")(hooks.context, &link, nullptr, 0);
+    link_store(goal, link);
+}
+
 void make_empty(AirborneLink& link, const GoalHooks& hooks) {
     require_hook(hooks.link_make, "link_make")(hooks.context, &link, nullptr, 0);
 }
 
-void rebind_link(AirborneLink& link, KingdomsUnit* unit, const GoalHooks& hooks) {
+void rebind_link(VtolGoal& goal, KingdomsUnit* unit, const GoalHooks& hooks) {
+    AirborneLink link = link_from(goal);
     require_hook(hooks.link_rebind, "link_rebind")(hooks.context, &link, unit);
+    link_store(goal, link);
 }
 
 void unlink_link(AirborneLink& link, const GoalHooks& hooks) {
@@ -244,28 +283,33 @@ void write_field(void* writer, int32_t value, int32_t width, const GoalHooks& ho
     require_hook(hooks.write_bits, "write_bits")(hooks.context, writer, value, width);
 }
 
-void store_optional_shorts(
-    AirborneGoal& goal, uint16_t flags, void* reader, const GoalHooks& hooks
-) {
+void clear_carried_navigator(VtolGoal& goal) {
+    goal.carried_prefix[4] = 0;
+    goal.carried_prefix[5] = 0;
+    goal.carried_prefix[6] = 0;
+    goal.carried_prefix[7] = 0;
+}
+
+void store_optional_shorts(VtolGoal& goal, uint16_t flags, void* reader, const GoalHooks& hooks) {
     if ((flags & k_select_along) != 0) {
-        goal.along = static_cast<int16_t>(read_field(reader, 16, hooks));
+        goal.arrive_radius = static_cast<int16_t>(read_field(reader, 16, hooks));
     } else {
-        goal.along = 0;
+        goal.arrive_radius = 0;
     }
     if ((flags & k_select_across) != 0) {
-        goal.across = static_cast<int16_t>(read_field(reader, 16, hooks));
+        goal.height_bias = static_cast<int16_t>(read_field(reader, 16, hooks));
     } else {
-        goal.across = 0;
+        goal.height_bias = 0;
     }
     if ((flags & k_select_spare) != 0) {
-        goal.spare = static_cast<int16_t>(read_field(reader, 16, hooks));
+        goal.stored_heading = static_cast<uint16_t>(read_field(reader, 16, hooks));
     } else {
-        goal.spare = 0;
+        goal.stored_heading = 0;
     }
     if ((flags & k_select_position) != 0) {
-        goal.x = static_cast<int32_t>(read_field(reader, 32, hooks));
-        goal.y = static_cast<int32_t>(read_field(reader, 32, hooks));
-        goal.z = static_cast<int32_t>(read_field(reader, 32, hooks));
+        goal.position_x = static_cast<int32_t>(read_field(reader, 32, hooks));
+        goal.position_y = static_cast<int32_t>(read_field(reader, 32, hooks));
+        goal.position_z = static_cast<int32_t>(read_field(reader, 32, hooks));
     }
 }
 
@@ -275,29 +319,34 @@ uint32_t record_word(const AirborneGoalRecord& record, std::size_t offset) {
     return word;
 }
 
+GoalNavigator* require_navigator(GoalNavigator* navigator, const char* routine) {
+    if (navigator == nullptr) {
+        missing_unit(routine, "navigator");
+    }
+    return navigator;
+}
+
 } // namespace
 
 CircleGoal& path_init_circle_goal(
-    CircleGoal& goal, GoalNavigator* navigator, int32_t world_x, int32_t world_z, int32_t radius
+    CircleGoal& goal, const KingdomsUnit* unit, int32_t world_x, int32_t world_z, int32_t radius
 ) {
-    const KingdomsUnit& unit = *navigator->unit;
-    goal.navigator = navigator;
-    goal.cell = cell_from_unit(world_x, world_z, unit);
+    const KingdomsUnit& steered = require_navigator_unit(unit, "path_init_circle_goal");
+    goal.cell = cell_from_unit(world_x, world_z, steered);
     goal.radius = radius;
     goal.radius_squared = scaled_square(radius);
     return goal;
 }
 
 CircleGoal& path_load_circle_goal(
-    CircleGoal& goal, GoalNavigator* navigator, void* stream, void* source, const GoalHooks& hooks
+    CircleGoal& goal, GoalNavigator* navigator, bank::Bank* saved, const char* name
 ) {
-    goal.navigator = navigator;
-    if (!stream_present(navigator, stream, source)) {
+    if (!load_ready(navigator, saved, name)) {
         return goal;
     }
-    bind_and_rewind(stream, source, hooks);
+    bind_and_rewind(saved, name);
     CircleGoalRecord record{};
-    if (read_record(stream, &record, k_record_circle, hooks) != k_record_circle) {
+    if (read_record(saved, &record, k_record_circle) != static_cast<uint32_t>(k_record_circle)) {
         return goal;
     }
     goal.cell = record.cell;
@@ -306,16 +355,13 @@ CircleGoal& path_load_circle_goal(
     return goal;
 }
 
-int32_t path_save_circle_goal(
-    const CircleGoal& goal, void* ignored, void* stream, void* source, const GoalHooks& hooks
-) {
-    (void)ignored;
+int32_t path_save_circle_goal(const CircleGoal& goal, bank::Bank* saved, const char* name) {
     CircleGoalRecord record{};
     record.cell = goal.cell;
     record.radius = goal.radius;
     record.radius_squared = goal.radius_squared;
-    bind_and_rewind(stream, source, hooks);
-    write_record(stream, &record, k_record_circle, hooks);
+    bind_and_rewind(saved, name);
+    write_record(saved, &record, k_record_circle);
     return 1;
 }
 
@@ -333,10 +379,10 @@ int32_t path_cell_in_circle(const CircleGoal& goal, int32_t x, int32_t z) {
     return wrapping_gap_sum(dx, dz) <= goal.radius_squared ? 1 : 0;
 }
 
-int32_t path_circle_world_point(const CircleGoal& goal, NavPoint& out) {
-    const KingdomsUnit& unit = *goal.navigator->unit;
-    out.x = cell_to_world(goal.cell.x, unit.footprint_x);
-    out.z = cell_to_world(goal.cell.z, unit.footprint_z);
+int32_t path_circle_world_point(const CircleGoal& goal, const KingdomsUnit* unit, WorldPoint& out) {
+    const KingdomsUnit& steered = require_navigator_unit(unit, "path_circle_world_point");
+    out.x = cell_to_world(goal.cell.x, steered.footprint_x);
+    out.z = cell_to_world(goal.cell.z, steered.footprint_z);
     return 1;
 }
 
@@ -356,34 +402,31 @@ int32_t path_circle_distance(const CircleGoal& goal, int32_t x, int32_t z) {
 
 RingGoal& path_init_ring_goal(
     RingGoal& goal,
-    GoalNavigator* navigator,
+    const KingdomsUnit* unit,
     int32_t world_x,
     int32_t world_z,
     int32_t outer,
     int32_t inner
 ) {
-    const KingdomsUnit& unit = *navigator->unit;
+    const KingdomsUnit& steered = require_navigator_unit(unit, "path_init_ring_goal");
     if (inner >= outer) {
         outer = wrap_add(wrap_add(inner, inner), k_ring_pad);
     }
-    goal.navigator = navigator;
     goal.outer = outer;
     goal.inner = inner;
-    goal.cell = cell_from_unit(world_x, world_z, unit);
+    goal.cell = cell_from_unit(world_x, world_z, steered);
     goal.outer_squared = scaled_square(outer);
     return goal;
 }
 
-RingGoal& path_load_ring_goal(
-    RingGoal& goal, GoalNavigator* navigator, void* stream, void* source, const GoalHooks& hooks
-) {
-    goal.navigator = navigator;
-    if (!stream_present(navigator, stream, source)) {
+RingGoal&
+path_load_ring_goal(RingGoal& goal, GoalNavigator* navigator, bank::Bank* saved, const char* name) {
+    if (!load_ready(navigator, saved, name)) {
         return goal;
     }
-    bind_and_rewind(stream, source, hooks);
+    bind_and_rewind(saved, name);
     RingGoalRecord record{};
-    if (read_record(stream, &record, k_record_span, hooks) != k_record_span) {
+    if (read_record(saved, &record, k_record_span) != static_cast<uint32_t>(k_record_span)) {
         return goal;
     }
     goal.cell = record.cell;
@@ -393,25 +436,22 @@ RingGoal& path_load_ring_goal(
     return goal;
 }
 
-int32_t path_save_ring_goal(
-    const RingGoal& goal, void* ignored, void* stream, void* source, const GoalHooks& hooks
-) {
-    (void)ignored;
+int32_t path_save_ring_goal(const RingGoal& goal, bank::Bank* saved, const char* name) {
     RingGoalRecord record{};
     record.cell = goal.cell;
     record.inner = goal.inner;
     record.outer = goal.outer;
     record.outer_squared = goal.outer_squared;
-    bind_and_rewind(stream, source, hooks);
-    write_record(stream, &record, k_record_span, hooks);
+    bind_and_rewind(saved, name);
+    write_record(saved, &record, k_record_span);
     return 1;
 }
 
-void path_push_ring_samples(const RingGoal& goal, GoalCellList& cells) {
+void path_push_ring_samples(const RingGoal& goal, const KingdomsUnit* unit, GoalCellList& cells) {
     clear_cells(cells);
-    const KingdomsUnit& unit = *goal.navigator->unit;
-    const int32_t centre_x = cell_to_world(goal.cell.x, unit.footprint_x);
-    const int32_t centre_z = cell_to_world(goal.cell.z, unit.footprint_z);
+    const KingdomsUnit& steered = require_navigator_unit(unit, "path_push_ring_samples");
+    const int32_t centre_x = cell_to_world(goal.cell.x, steered.footprint_x);
+    const int32_t centre_z = cell_to_world(goal.cell.z, steered.footprint_z);
     const int32_t radius = average_shifted(goal.inner, goal.outer);
     const int32_t axis_x[] = {
         centre_x, centre_x, wrap_add(centre_x, radius), wrap_sub(centre_x, radius)
@@ -420,26 +460,26 @@ void path_push_ring_samples(const RingGoal& goal, GoalCellList& cells) {
         wrap_add(centre_z, radius), wrap_sub(centre_z, radius), centre_z, centre_z
     };
     for (int32_t index = 0; index < 4; ++index) {
-        const GoalCell cell = cell_from_unit(axis_x[index], axis_z[index], unit);
+        const GoalCell cell = cell_from_unit(axis_x[index], axis_z[index], steered);
         append_cell(cells, cell, "ring_samples");
     }
     for (uint16_t heading : k_ring_headings) {
         const int32_t step_x = neg32(oa::base::game_math::sine_scaled(heading, radius));
         const int32_t step_z = neg32(oa::base::game_math::cosine_scaled(heading, radius));
         const GoalCell cell =
-            cell_from_unit(wrap_add(centre_x, step_x), wrap_add(centre_z, step_z), unit);
+            cell_from_unit(wrap_add(centre_x, step_x), wrap_add(centre_z, step_z), steered);
         append_cell(cells, cell, "ring_samples");
     }
 }
 
-int32_t path_ring_world_point(const RingGoal& goal, NavPoint& out) {
-    const KingdomsUnit& unit = *goal.navigator->unit;
-    out.x = cell_to_world(goal.cell.x, unit.footprint_x);
-    out.z = cell_to_world(goal.cell.z, unit.footprint_z);
+int32_t path_ring_world_point(const RingGoal& goal, const KingdomsUnit* unit, WorldPoint& out) {
+    const KingdomsUnit& steered = require_navigator_unit(unit, "path_ring_world_point");
+    out.x = cell_to_world(goal.cell.x, steered.footprint_x);
+    out.z = cell_to_world(goal.cell.z, steered.footprint_z);
     WorldPoint source{};
-    source.x = unit.pos_x;
-    source.y = unit.pos_y;
-    source.z = unit.pos_z;
+    source.x = steered.pos_x;
+    source.y = steered.pos_y;
+    source.z = steered.pos_z;
     WorldPoint cell_point{};
     cell_point.x = out.x;
     cell_point.y = out.y;
@@ -467,12 +507,8 @@ int32_t path_cell_in_ring(const RingGoal& goal, int32_t x, int32_t z) {
         static_cast<int32_t>(static_cast<uint32_t>(dx) << static_cast<uint32_t>(k_ring_shift));
     const int32_t shifted_z =
         static_cast<int32_t>(static_cast<uint32_t>(dz) << static_cast<uint32_t>(k_ring_shift));
-    const uint64_t sum = square_i32(shifted_x) + square_i32(shifted_z);
-    if (goal.inner <= 0) {
-        return 1;
-    }
-    const uint64_t inner = static_cast<uint64_t>(static_cast<int64_t>(goal.inner));
-    return inner * inner <= sum ? 1 : 0;
+    const gm::Extended root = ring_root(shifted_x, shifted_z);
+    return gm::compare(gm::to_extended(goal.inner), root) <= 0 ? 1 : 0;
 }
 
 int32_t path_ring_distance(const RingGoal& goal, int32_t x, int32_t z) {
@@ -484,8 +520,7 @@ int32_t path_ring_distance(const RingGoal& goal, int32_t x, int32_t z) {
     if (weight > goal.outer) {
         return wrap_sub(weight, goal.outer);
     }
-    const uint64_t sum = square_i32(shift_then_abs(dx)) + square_i32(shift_then_abs(dz));
-    const int32_t root = static_cast<int32_t>(isqrt_u64(sum));
+    const int32_t root = truncate_root(ring_root(shift_then_abs(dx), shift_then_abs(dz)));
     if (root < goal.inner) {
         return wrap_sub(goal.inner, root);
     }
@@ -493,27 +528,23 @@ int32_t path_ring_distance(const RingGoal& goal, int32_t x, int32_t z) {
 }
 
 RectGoal&
-path_init_rect_goal(RectGoal& goal, GoalNavigator* navigator, uint32_t origin, uint32_t extent) {
-    const KingdomsUnit& unit = *navigator->unit;
+path_init_rect_goal(RectGoal& goal, const KingdomsUnit* unit, uint32_t origin, uint32_t extent) {
+    const KingdomsUnit& steered = require_navigator_unit(unit, "path_init_rect_goal");
     const int32_t origin_x = static_cast<int16_t>(origin);
     const int32_t origin_z = static_cast<int16_t>(origin >> 16);
     const int32_t extent_x = static_cast<int16_t>(extent);
     const int32_t extent_z = static_cast<int16_t>(extent >> 16);
-    goal.navigator = navigator;
-    goal.left = origin_x - static_cast<int32_t>(unit.footprint_x);
-    goal.bottom = origin_z - static_cast<int32_t>(unit.footprint_z);
+    goal.left = origin_x - static_cast<int32_t>(steered.footprint_x);
+    goal.bottom = origin_z - static_cast<int32_t>(steered.footprint_z);
     goal.right = wrap_add(extent_x, origin_x);
     goal.top = wrap_add(extent_z, origin_z);
     return goal;
 }
 
-RectGoal& path_load_rect_goal(
-    RectGoal& goal, GoalNavigator* navigator, void* stream, void* source, const GoalHooks& hooks
-) {
-    goal.navigator = navigator;
-    bind_and_rewind(stream, source, hooks);
+RectGoal& path_load_rect_goal(RectGoal& goal, bank::Bank* saved, const char* name) {
+    bind_and_rewind(saved, name);
     RectGoalRecord record{};
-    if (read_record(stream, &record, k_record_span, hooks) != k_record_span) {
+    if (read_record(saved, &record, k_record_span) != static_cast<uint32_t>(k_record_span)) {
         return goal;
     }
     goal.left = record.left;
@@ -523,17 +554,14 @@ RectGoal& path_load_rect_goal(
     return goal;
 }
 
-int32_t path_save_rect_goal(
-    const RectGoal& goal, void* ignored, void* stream, void* source, const GoalHooks& hooks
-) {
-    (void)ignored;
+int32_t path_save_rect_goal(const RectGoal& goal, bank::Bank* saved, const char* name) {
     RectGoalRecord record{};
     record.left = goal.left;
     record.right = goal.right;
     record.bottom = goal.bottom;
     record.top = goal.top;
-    bind_and_rewind(stream, source, hooks);
-    write_record(stream, &record, k_record_span, hooks);
+    bind_and_rewind(saved, name);
+    write_record(saved, &record, k_record_span);
     return 1;
 }
 
@@ -554,11 +582,11 @@ void path_push_rect_edges(const RectGoal& goal, GoalCellList& cells) {
     }
 }
 
-int32_t path_rect_world_point(const RectGoal& goal, NavPoint& out) {
-    const KingdomsUnit& unit = *goal.navigator->unit;
-    const int32_t unit_x = unit.cell[0];
-    const int32_t unit_z = unit.cell[1];
-    int16_t snapped_x = unit.cell[0];
+int32_t path_rect_world_point(const RectGoal& goal, const KingdomsUnit* unit, WorldPoint& out) {
+    const KingdomsUnit& steered = require_navigator_unit(unit, "path_rect_world_point");
+    const int32_t unit_x = steered.cell[0];
+    const int32_t unit_z = steered.cell[1];
+    int16_t snapped_x = steered.cell[0];
     bool clamped = false;
     if (unit_x <= goal.left) {
         clamped = true;
@@ -567,7 +595,7 @@ int32_t path_rect_world_point(const RectGoal& goal, NavPoint& out) {
         clamped = true;
         snapped_x = static_cast<int16_t>(goal.right);
     }
-    int16_t snapped_z = unit.cell[1];
+    int16_t snapped_z = steered.cell[1];
     if (unit_z <= goal.bottom) {
         snapped_z = static_cast<int16_t>(goal.bottom);
     } else if (unit_z >= goal.top) {
@@ -588,8 +616,8 @@ int32_t path_rect_world_point(const RectGoal& goal, NavPoint& out) {
             snapped_z = static_cast<int16_t>(goal.top);
         }
     }
-    out.x = cell_to_world(snapped_x, unit.footprint_x);
-    out.z = cell_to_world(snapped_z, unit.footprint_z);
+    out.x = cell_to_world(snapped_x, steered.footprint_x);
+    out.z = cell_to_world(snapped_z, steered.footprint_z);
     return 1;
 }
 
@@ -645,183 +673,188 @@ int32_t path_rect_distance(const RectGoal& goal, int32_t x, int32_t z) {
     return static_cast<int32_t>(static_cast<uint32_t>(along) << 4);
 }
 
-void path_write_vtol_goal(const AirborneGoal& goal, void* writer, const GoalHooks& hooks) {
+void path_write_vtol_goal(
+    const VtolGoal& goal, const KingdomsUnit* bound, void* writer, const GoalHooks& hooks
+) {
     const uint16_t flags = goal.flags;
     write_field(writer, flags, 8, hooks);
     if ((flags & k_select_range) != 0) {
-        write_field(writer, goal.range, 16, hooks);
-        write_field(writer, live_slot(goal.link.unit), 16, hooks);
+        write_field(writer, goal.piece, 16, hooks);
+        write_field(writer, live_slot(bound), 16, hooks);
     }
     if ((flags & k_select_along) != 0) {
-        write_field(writer, goal.along, 16, hooks);
+        write_field(writer, goal.arrive_radius, 16, hooks);
     }
     if ((flags & k_select_across) != 0) {
-        write_field(writer, goal.across, 16, hooks);
+        write_field(writer, goal.height_bias, 16, hooks);
     }
     if ((flags & k_select_spare) != 0) {
-        write_field(writer, goal.spare, 16, hooks);
+        write_field(writer, goal.stored_heading, 16, hooks);
     }
     if ((flags & k_select_position) != 0) {
-        write_field(writer, goal.x, 32, hooks);
-        write_field(writer, goal.y, 32, hooks);
-        write_field(writer, goal.z, 32, hooks);
+        write_field(writer, goal.position_x, 32, hooks);
+        write_field(writer, goal.position_y, 32, hooks);
+        write_field(writer, goal.position_z, 32, hooks);
     }
 }
 
-AirborneGoal& path_load_vtol_goal(
-    AirborneGoal& goal, GoalNavigator* navigator, void* stream, void* source, const GoalHooks& hooks
-) {
-    goal.navigator = navigator;
-    make_empty(goal.link, hooks);
+VtolGoal&
+path_load_vtol_goal(VtolGoal& goal, bank::Bank* saved, const char* name, const GoalHooks& hooks) {
+    make_empty(goal, hooks);
     AirborneLink temporary{};
     make_empty(temporary, hooks);
-    bind_and_rewind(stream, source, hooks);
+    bind_and_rewind(saved, name);
     AirborneGoalRecord record{};
-    if (read_record(stream, &record, k_record_air, hooks) == k_record_air) {
-        const KingdomsUnit* held = require_hook(hooks.unit_from_word, "unit_from_word")(
-            hooks.context, record_word(record, 8), stream
-        );
-        const KingdomsUnit* bound = require_hook(hooks.unit_from_word, "unit_from_word")(
-            hooks.context, record_word(record, 0x1a), stream
-        );
-        goal.held = const_cast<KingdomsUnit*>(held);
-        rebind_link(goal.link, const_cast<KingdomsUnit*>(bound), hooks);
+    if (read_record(saved, &record, k_record_air) == static_cast<uint32_t>(k_record_air)) {
+        const uint32_t held_word = record_word(record, 8);
+        require_hook(hooks.unit_from_word, "unit_from_word")(hooks.context, held_word, saved);
+        goal.unit = held_word;
+        const uint32_t bound_word = record_word(record, 0x1a);
+        KingdomsUnit* bound =
+            require_hook(hooks.unit_from_word, "unit_from_word")(hooks.context, bound_word, saved);
+        rebind_link(goal, bound, hooks);
         goal.flags = record.flags;
-        goal.across = record.across;
-        goal.along = record.along;
-        goal.spare = record.spare;
-        goal.range = record.range;
-        goal.x = record.x;
-        goal.y = record.y;
-        goal.tail = record.tail;
-        goal.z = record.z;
+        goal.height_bias = record.across;
+        goal.arrive_radius = record.along;
+        goal.stored_heading = static_cast<uint16_t>(record.spare);
+        goal.piece = record.range;
+        goal.position_x = record.x;
+        goal.position_y = record.y;
+        goal.stand_off = record.tail;
+        goal.position_z = record.z;
     }
     unlink_link(temporary, hooks);
     return goal;
 }
 
 int32_t path_save_vtol_goal(
-    const AirborneGoal& goal, void* ignored, void* stream, void* source, const GoalHooks& hooks
+    const VtolGoal& goal,
+    const KingdomsUnit* held,
+    const KingdomsUnit* bound,
+    bank::Bank* saved,
+    const char* name,
+    const GoalHooks& hooks
 ) {
-    (void)ignored;
     AirborneLink temporary{};
     make_empty(temporary, hooks);
     AirborneGoalRecord record{};
-    record.held_slot = live_slot(goal.held);
-    record.bound_slot = live_slot(goal.link.unit);
+    record.held_slot = live_slot(held);
+    record.bound_slot = live_slot(bound);
     record.flags = goal.flags;
-    record.along = goal.along;
-    record.across = goal.across;
-    record.spare = goal.spare;
-    record.range = goal.range;
-    record.x = goal.x;
-    record.y = goal.y;
-    record.z = goal.z;
-    record.tail = goal.tail;
-    bind_and_rewind(stream, source, hooks);
-    write_record(stream, &record, k_record_air, hooks);
+    record.along = goal.arrive_radius;
+    record.across = goal.height_bias;
+    record.spare = static_cast<int16_t>(goal.stored_heading);
+    record.range = goal.piece;
+    record.x = goal.position_x;
+    record.y = goal.position_y;
+    record.z = goal.position_z;
+    record.tail = goal.stand_off;
+    bind_and_rewind(saved, name);
+    write_record(saved, &record, k_record_air);
     unlink_link(temporary, hooks);
     return 1;
 }
 
-AirborneGoal& path_read_vtol_goal(
-    AirborneGoal& goal,
-    KingdomsUnit* held,
-    void* reader,
-    std::span<KingdomsUnit> units,
-    const GoalHooks& hooks
+VtolGoal& path_read_vtol_goal(
+    VtolGoal& goal, oa_ref32 held, void* reader, map::UnitWindow units, const GoalHooks& hooks
 ) {
-    goal.navigator = nullptr;
-    goal.held = held;
-    make_empty(goal.link, hooks);
+    clear_carried_navigator(goal);
+    goal.unit = held;
+    make_empty(goal, hooks);
     const uint16_t flags = static_cast<uint16_t>(read_field(reader, 8, hooks));
     goal.flags = flags;
     if ((flags & k_select_range) != 0) {
-        goal.range = static_cast<int16_t>(read_field(reader, 16, hooks));
+        goal.piece = static_cast<int16_t>(read_field(reader, 16, hooks));
         const uint32_t index_word = read_field(reader, 16, hooks);
         KingdomsUnit* chosen = nullptr;
         const uint16_t index = static_cast<uint16_t>(index_word);
-        if (index != 0 && units.data() != nullptr && index < units.size()) {
-            KingdomsUnit& candidate = units[index];
-            const bool alive = (candidate.flags & k_alive) != 0;
-            const bool excluded = (candidate.flags & airborne_excluded) != 0;
-            if (alive && !excluded) {
-                chosen = &candidate;
+        if (index != 0 && units.begin != nullptr && units.end != nullptr &&
+            units.begin <= units.end) {
+            const auto last = static_cast<uint32_t>(units.end - units.begin);
+            if (index <= last) {
+                KingdomsUnit& candidate = units.begin[index];
+                const bool alive = (candidate.flags & k_alive) != 0;
+                const bool excluded = (candidate.flags & airborne_excluded) != 0;
+                if (alive && !excluded) {
+                    chosen = &candidate;
+                }
             }
         }
-        rebind_link(goal.link, chosen, hooks);
+        rebind_link(goal, chosen, hooks);
     }
     store_optional_shorts(goal, flags, reader, hooks);
     return goal;
 }
 
-AirborneGoal& path_read_vtol_goal_loose(AirborneGoal& goal, void* reader, const GoalHooks& hooks) {
-    goal.navigator = nullptr;
-    make_empty(goal.link, hooks);
+VtolGoal& path_read_vtol_goal_loose(VtolGoal& goal, void* reader, const GoalHooks& hooks) {
+    clear_carried_navigator(goal);
+    make_empty(goal, hooks);
     const uint16_t flags = static_cast<uint16_t>(read_field(reader, 8, hooks));
     goal.flags = flags;
     if ((flags & k_select_range) != 0) {
-        goal.range = static_cast<int16_t>(read_field(reader, 16, hooks));
+        goal.piece = static_cast<int16_t>(read_field(reader, 16, hooks));
         (void)read_field(reader, 16, hooks);
     }
     store_optional_shorts(goal, flags, reader, hooks);
     return goal;
 }
 
-AirborneGoal& path_init_vtol_goal_at_unit(
-    AirborneGoal& goal,
+VtolGoal& path_init_vtol_goal_at_unit(
+    VtolGoal& goal,
     GoalNavigator* navigator,
-    KingdomsUnit* unit,
+    const KingdomsUnit* steered,
+    KingdomsUnit* bound,
     int32_t heading,
     const GoalHooks& hooks
 ) {
-    goal.navigator = navigator;
-    goal.range = static_cast<int16_t>(heading);
-    make_empty(goal.link, hooks);
-    goal.along = 0;
-    goal.across = 0;
+    navigator = require_navigator(navigator, "path_init_vtol_goal_at_unit");
+    const KingdomsUnit& unit = require_navigator_unit(steered, "path_init_vtol_goal_at_unit");
+    goal.piece = static_cast<int16_t>(heading);
+    make_empty(goal, hooks);
+    goal.arrive_radius = 0;
+    goal.height_bias = 0;
     goal.flags = static_cast<uint16_t>(k_flag_unit);
-    goal.held = navigator->unit;
-    goal.x = goal.held->pos_x;
-    goal.y = goal.held->pos_y;
-    goal.z = goal.held->pos_z;
-    rebind_link(goal.link, unit, hooks);
+    goal.unit = navigator->unit;
+    goal.position_x = unit.pos_x;
+    goal.position_y = unit.pos_y;
+    goal.position_z = unit.pos_z;
+    rebind_link(goal, bound, hooks);
     return goal;
 }
 
-AirborneGoal& path_init_vtol_goal_at_point(
-    AirborneGoal& goal, GoalNavigator* navigator, const NavPoint& point, const GoalHooks& hooks
+VtolGoal& path_init_vtol_goal_at_point(
+    VtolGoal& goal, GoalNavigator* navigator, const WorldPoint& point, const GoalHooks& hooks
 ) {
-    goal.navigator = navigator;
-    make_empty(goal.link, hooks);
-    goal.x = point.x;
-    goal.y = point.y;
-    goal.z = point.z;
-    goal.along = 0;
-    goal.across = 0;
-    goal.range = static_cast<int16_t>(k_range_fill);
+    navigator = require_navigator(navigator, "path_init_vtol_goal_at_point");
+    make_empty(goal, hooks);
+    goal.position_x = point.x;
+    goal.position_y = point.y;
+    goal.position_z = point.z;
+    goal.arrive_radius = 0;
+    goal.height_bias = 0;
+    goal.piece = static_cast<int16_t>(k_range_fill);
     goal.flags = static_cast<uint16_t>(k_flag_point);
-    goal.held = navigator->unit;
+    goal.unit = navigator->unit;
     return goal;
 }
 
-AirborneGoal& path_init_vtol_goal_bound(
-    AirborneGoal& goal,
+VtolGoal& path_init_vtol_goal_bound(
+    VtolGoal& goal,
     GoalNavigator* navigator,
     KingdomsUnit* unit,
-    const NavPoint& point,
+    const WorldPoint& point,
     const GoalHooks& hooks
 ) {
-    goal.navigator = navigator;
-    make_empty(goal.link, hooks);
-    rebind_link(goal.link, unit, hooks);
-    goal.x = point.x;
-    goal.y = point.y;
-    goal.z = point.z;
-    goal.along = 0;
-    goal.across = 0;
-    goal.range = static_cast<int16_t>(k_range_fill);
-    goal.held = navigator->unit;
+    navigator = require_navigator(navigator, "path_init_vtol_goal_bound");
+    make_empty(goal, hooks);
+    rebind_link(goal, unit, hooks);
+    goal.position_x = point.x;
+    goal.position_y = point.y;
+    goal.position_z = point.z;
+    goal.arrive_radius = 0;
+    goal.height_bias = 0;
+    goal.piece = static_cast<int16_t>(k_range_fill);
+    goal.unit = navigator->unit;
     goal.flags = static_cast<uint16_t>(k_flag_bound);
     return goal;
 }

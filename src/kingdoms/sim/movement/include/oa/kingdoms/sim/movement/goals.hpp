@@ -5,14 +5,18 @@
 #pragma once
 
 #include "oa/base/layout.h"
+#include "oa/data/save_bank/bank.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/movement/vtol_goal.hpp"
 
-#include <cstddef>
 #include <cstdint>
 #include <span>
 
 namespace oa::kingdoms::sim::movement {
+
+/// The grade routines still use this name for the airborne goal. It is the same record.
+using AirborneGoal = VtolGoal;
 
 /// Flag bit on KingdomsUnit::flags that keeps a unit out of an airborne link.
 ///
@@ -21,14 +25,17 @@ inline constexpr uint32_t airborne_excluded = 0x1000u;
 
 /// The navigator a goal steers.
 ///
-/// The bytes ahead of the unit are not read here. The navigator's owner should name them.
+/// The bytes ahead of the unit word are not read here. The navigator's owner should name them.
+/// The unit word is a reference, never a native pointer. A routine that needs the unit takes
+/// the unit from its caller.
 #pragma pack(push, 1)
 
 struct GoalNavigator {
     uint8_t prefix[0x0e]{};
-    KingdomsUnit* unit{};
+    oa_ref32 unit{};
 };
 
+OA_ASSERT_SIZE(GoalNavigator, 0x12);
 OA_ASSERT_OFFSET(GoalNavigator, unit, 0x0e);
 
 /// One map cell, column then row.
@@ -41,7 +48,10 @@ OA_ASSERT_SIZE(GoalCell, 4);
 OA_ASSERT_OFFSET(GoalCell, x, 0);
 OA_ASSERT_OFFSET(GoalCell, z, 2);
 
-/// A circle goal as stored. The first word is written as zero and is not a field.
+/// A circle goal as stored.
+///
+/// The first word is zero. Writing that zero is the engine's choice, not the
+/// program's behaviour: the program leaves the word unset.
 struct CircleGoalRecord {
     uint32_t unused{};
     GoalCell cell{};
@@ -55,7 +65,10 @@ OA_ASSERT_OFFSET(CircleGoalRecord, cell, 4);
 OA_ASSERT_OFFSET(CircleGoalRecord, radius, 8);
 OA_ASSERT_OFFSET(CircleGoalRecord, radius_squared, 12);
 
-/// A ring goal as stored. The first word is written as zero and is not a field.
+/// A ring goal as stored.
+///
+/// The first word is zero. Writing that zero is the engine's choice, not the
+/// program's behaviour: the program leaves the word unset.
 struct RingGoalRecord {
     uint32_t unused{};
     GoalCell cell{};
@@ -71,7 +84,10 @@ OA_ASSERT_OFFSET(RingGoalRecord, inner, 8);
 OA_ASSERT_OFFSET(RingGoalRecord, outer, 12);
 OA_ASSERT_OFFSET(RingGoalRecord, outer_squared, 16);
 
-/// A rectangle goal as stored. The first word is written as zero and is not a field.
+/// A rectangle goal as stored.
+///
+/// The first word is zero. Writing that zero is the engine's choice, not the
+/// program's behaviour: the program leaves the word unset.
 struct RectGoalRecord {
     uint32_t unused{};
     int32_t left{};
@@ -89,15 +105,16 @@ OA_ASSERT_OFFSET(RectGoalRecord, top, 16);
 
 /// An airborne goal as stored. Fifty-four bytes.
 ///
-/// The first eight bytes are written as zero. The sixteen bytes after the held slot
-/// are written as zero: a saved goal carries no link marker there. The 32-bit word
-/// that begins at the held slot, and the 32-bit word that begins at the bound slot,
-/// are what the unit resolver receives. Each word also contains the two bytes after
-/// that slot.
+/// The first eight bytes and the sixteen link bytes are zero. Writing those zeros
+/// is the engine's choice, not the program's behaviour: the program leaves the
+/// bytes unset. A save fills the slots, the flags, the shorts, the position and
+/// the last word. The 32-bit word that begins
+/// at the held slot, and the 32-bit word that begins at the bound slot, are what the
+/// unit resolver receives. Each word also contains the two bytes after that slot.
 struct AirborneGoalRecord {
     uint8_t prefix[8]{};
     uint16_t held_slot{};
-    uint8_t link_bytes[16]{};
+    oa_ref32 link_words[4]{};
     uint16_t bound_slot{};
     uint16_t flags{};
     int16_t along{};
@@ -112,7 +129,7 @@ struct AirborneGoalRecord {
 
 OA_ASSERT_SIZE(AirborneGoalRecord, 0x36);
 OA_ASSERT_OFFSET(AirborneGoalRecord, held_slot, 8);
-OA_ASSERT_OFFSET(AirborneGoalRecord, link_bytes, 0x0a);
+OA_ASSERT_OFFSET(AirborneGoalRecord, link_words, 0x0a);
 OA_ASSERT_OFFSET(AirborneGoalRecord, bound_slot, 0x1a);
 OA_ASSERT_OFFSET(AirborneGoalRecord, flags, 0x1c);
 OA_ASSERT_OFFSET(AirborneGoalRecord, along, 0x1e);
@@ -124,10 +141,18 @@ OA_ASSERT_OFFSET(AirborneGoalRecord, y, 0x2a);
 OA_ASSERT_OFFSET(AirborneGoalRecord, z, 0x2e);
 OA_ASSERT_OFFSET(AirborneGoalRecord, tail, 0x32);
 
-#pragma pack(pop)
+/// Sixteen bytes of a unit link. The unit word sits four bytes in.
+struct AirborneLink {
+    uint32_t head{};
+    oa_ref32 unit{};
+    uint32_t extra{};
+    uint32_t tail{};
+};
 
-/// A point in the world: x, height, then z.
-using NavPoint = oa::kingdoms::sim::map::CellPoint;
+OA_ASSERT_SIZE(AirborneLink, 16);
+OA_ASSERT_OFFSET(AirborneLink, unit, 4);
+
+#pragma pack(pop)
 
 /// Cells a goal contributes.
 ///
@@ -141,59 +166,54 @@ struct GoalCellList {
 };
 
 /// A circle the unit is steered into.
+///
+/// Eight bytes are carried ahead of the cell. They are not a navigator pointer.
 struct CircleGoal {
-    GoalNavigator* navigator{};
+    uint8_t carried[8]{};
     GoalCell cell{};
     int32_t radius{};
     int32_t radius_squared{};
 };
 
+OA_ASSERT_SIZE(CircleGoal, 0x14);
+OA_ASSERT_OFFSET(CircleGoal, cell, 8);
+OA_ASSERT_OFFSET(CircleGoal, radius, 0x0c);
+OA_ASSERT_OFFSET(CircleGoal, radius_squared, 0x10);
+
 /// A ring the unit is steered into. The outer radius is the one that was stored,
 /// after a radius that is not outside the inner radius has been widened.
+///
+/// Eight bytes are carried ahead of the cell. They are not a navigator pointer.
 struct RingGoal {
-    GoalNavigator* navigator{};
+    uint8_t carried[8]{};
     GoalCell cell{};
     int32_t inner{};
     int32_t outer{};
     int32_t outer_squared{};
 };
 
+OA_ASSERT_SIZE(RingGoal, 0x18);
+OA_ASSERT_OFFSET(RingGoal, cell, 8);
+OA_ASSERT_OFFSET(RingGoal, inner, 0x0c);
+OA_ASSERT_OFFSET(RingGoal, outer, 0x10);
+OA_ASSERT_OFFSET(RingGoal, outer_squared, 0x14);
+
 /// A rectangle. The edges are inclusive.
+///
+/// Eight bytes are carried ahead of the left edge. They are not a navigator pointer.
 struct RectGoal {
-    GoalNavigator* navigator{};
+    uint8_t carried[8]{};
     int32_t left{};
     int32_t right{};
     int32_t bottom{};
     int32_t top{};
 };
 
-/// The link an airborne goal keeps on a unit.
-struct AirborneLink {
-    KingdomsUnit* unit{};
-    AirborneLink* next{};
-    uint32_t extra{};
-};
-
-/// An airborne goal.
-///
-/// `held` is the navigator's unit. `link` is the unit the goal is bound to.
-/// `along` is selected by flag bit 0x10, `across` by bit 0x08, `spare` by bit 0x40
-/// and `range` by bit 0x01. Bit 0x20 selects the position. Constructors do not
-/// write `spare` or `tail`.
-struct AirborneGoal {
-    GoalNavigator* navigator{};
-    uint16_t flags{};
-    int16_t along{};
-    int16_t across{};
-    int16_t spare{};
-    int16_t range{};
-    KingdomsUnit* held{};
-    AirborneLink link{};
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-    int32_t tail{};
-};
+OA_ASSERT_SIZE(RectGoal, 0x18);
+OA_ASSERT_OFFSET(RectGoal, left, 8);
+OA_ASSERT_OFFSET(RectGoal, right, 0x0c);
+OA_ASSERT_OFFSET(RectGoal, bottom, 0x10);
+OA_ASSERT_OFFSET(RectGoal, top, 0x14);
 
 /// Calls these goals make into the rest of the match.
 ///
@@ -202,64 +222,43 @@ struct AirborneGoal {
 struct GoalHooks {
     void* context{};
 
-    /// Binds `stream` to `source`. Must be set when a goal is loaded or saved.
-    ///
-    /// Called on the stream, with the source as the only argument. No return is used.
-    /// The save cursor binds this. No ticket covers that cursor yet.
-    void (*stream_bind)(void* context, void* stream, void* source){};
-
-    /// Moves the stream to `offset` from the start. Must be set when a goal is loaded or saved.
-    ///
-    /// Called on the stream. No return is used. The save cursor binds this.
-    void (*stream_seek)(void* context, void* stream, int32_t offset){};
-
-    /// Reads `size` bytes into `dest`. Must be set when a goal is loaded.
-    ///
-    /// Called on the stream. The whole return is the number of bytes stored.
-    /// A goal copies fields only when that count is the record size. The save cursor binds this.
-    int32_t (*stream_read)(void* context, void* stream, void* dest, int32_t size){};
-
-    /// Writes `size` bytes from `src`. Must be set when a goal is saved.
-    ///
-    /// Called on the stream. No return is used. The save cursor binds this.
-    void (*stream_write)(void* context, void* stream, const void* src, int32_t size){};
-
     /// Writes the low `width` bits of `value`. Must be set when an airborne goal is packed.
     ///
     /// Called on the writer. `value` is the whole register: a sign-extended short, a
-    /// zero-extended slot, or a position word. No return is used. The bit packer binds this.
-    /// The network session does not cover the packer.
+    /// zero-extended slot, or a position word. No return is used. This waits on storage
+    /// growth in the shared bit writer (`src/netgame/transport`).
     void (*write_bits)(void* context, void* writer, int32_t value, int32_t width){};
 
     /// Reads a field of `width` bits. Must be set when an airborne goal is unpacked.
     ///
     /// Called on the reader. The whole return is the field, and bits above `width` are clear,
-    /// so an 8-bit or 16-bit field is the low half of the register. The bit packer binds this.
+    /// so an 8-bit or 16-bit field is the low half of the register. This waits on
+    /// `net-records-10`.
     uint32_t (*read_bits)(void* context, void* reader, int32_t width){};
 
     /// Builds `link` for `unit` with `extra`. Must be set when an airborne goal is built or loaded.
     ///
     /// A null unit, a unit that is not alive, or a unit with airborne_excluded set, stores no unit.
-    /// Otherwise the link names that unit. The unit-link list binds this.
+    /// Otherwise the link names that unit. This waits on `sim-orders-28`.
     void (*link_make)(void* context, AirborneLink* link, KingdomsUnit* unit, uint32_t extra){};
 
     /// Points `link` at `unit`, after dropping the unit it named. Must be set when a goal binds a unit.
     ///
     /// The same alive and airborne_excluded rule as link_make decides whether the unit is stored.
-    /// The unit-link list binds this.
+    /// This waits on `sim-orders-28`.
     void (*link_rebind)(void* context, AirborneLink* link, KingdomsUnit* unit){};
 
     /// Drops the unit `link` names. Must be set when an airborne goal is loaded or saved.
     ///
-    /// A link with no unit changes nothing. The unit-link list binds this.
+    /// A link with no unit changes nothing. This waits on `sim-orders-28`.
     void (*link_unlink)(void* context, AirborneLink* link){};
 
     /// Resolves one stored unit word. Must be set when an airborne goal is loaded.
     ///
     /// `word` is the 32-bit value at the slot, including the two bytes after the slot.
-    /// The whole return is the unit pointer, or null when the word names none.
-    /// The second argument is the stream the goal was read from. The order evaluator binds this.
-    KingdomsUnit* (*unit_from_word)(void* context, uint32_t word, void* stream){};
+    /// The whole return is the unit, or null when the word names none. `bank` is the
+    /// saved-game bank the goal was read from. The resolver is `sim_eval_unit_expr`.
+    KingdomsUnit* (*unit_from_word)(void* context, uint32_t word, void* bank){};
 };
 
 /// Builds a circle goal from a world point and a radius.
@@ -268,44 +267,42 @@ struct GoalHooks {
 /// The stored square is the radius squared, scaled down by 256 when the radius
 /// is at most 30000, and by 16 before the multiply when it is wider.
 ///
+/// A null unit ends the program. The engine never reads a missing unit.
+///
 /// @param goal receives the circle
-/// @param navigator the navigator being steered. Its unit supplies the footprint.
+/// @param unit the steered unit. Its footprint places the cell.
 /// @param world_x world x of the centre
 /// @param world_z world z of the centre
 /// @param radius radius in world units
 /// @return `goal`
 [[nodiscard]] CircleGoal& path_init_circle_goal(
-    CircleGoal& goal, GoalNavigator* navigator, int32_t world_x, int32_t world_z, int32_t radius
+    CircleGoal& goal, const KingdomsUnit* unit, int32_t world_x, int32_t world_z, int32_t radius
 );
 
-/// Builds a circle goal and, when the navigator, the stream and the source are all present,
+/// Builds a circle goal and, when the navigator, the bank and the name are all present,
 /// copies the cell, the radius and the square from a 16-byte record.
 ///
-/// A short read leaves those three fields as they were.
+/// A read of any other length leaves those three fields as they were.
 ///
 /// @param goal receives the circle
-/// @param navigator stored on the goal. A null navigator skips the read.
-/// @param stream the save stream. A null stream skips the read.
-/// @param source the bind source. A null source skips the read.
-/// @param hooks the save cursor
+/// @param navigator a null navigator skips the read
+/// @param bank the saved-game bank. A null bank skips the read.
+/// @param name the blob name. A null name skips the read.
 /// @return `goal`
 [[nodiscard]] CircleGoal& path_load_circle_goal(
-    CircleGoal& goal, GoalNavigator* navigator, void* stream, void* source, const GoalHooks& hooks
+    CircleGoal& goal, GoalNavigator* navigator, oa::data::save_bank::Bank* bank, const char* name
 );
 
 /// Writes the circle as a 16-byte record and returns 1.
 ///
-/// The first word of the record is zero. `ignored` is not read.
+/// The first word of the record is zero. The engine writes that zero.
 ///
 /// @param goal the circle
-/// @param ignored not read
-/// @param stream the save stream
-/// @param source the bind source
-/// @param hooks the save cursor
+/// @param bank the saved-game bank
+/// @param name the blob name
 /// @return 1
-[[nodiscard]] int32_t path_save_circle_goal(
-    const CircleGoal& goal, void* ignored, void* stream, void* source, const GoalHooks& hooks
-);
+[[nodiscard]] int32_t
+path_save_circle_goal(const CircleGoal& goal, oa::data::save_bank::Bank* bank, const char* name);
 
 /// Replaces `cells` with the circle's cell.
 ///
@@ -327,11 +324,14 @@ void path_push_circle_cell(const CircleGoal& goal, GoalCellList& cells);
 /// Writes the circle's cell as a world point and returns 1.
 ///
 /// Height is left as it was. X and z are the footprint plus twice the cell, shifted up by 19.
+/// A null unit ends the program.
 ///
 /// @param goal the circle
+/// @param unit the steered unit. Its footprint places the point.
 /// @param out receives x and z
 /// @return 1
-[[nodiscard]] int32_t path_circle_world_point(const CircleGoal& goal, NavPoint& out);
+[[nodiscard]] int32_t
+path_circle_world_point(const CircleGoal& goal, const KingdomsUnit* unit, WorldPoint& out);
 
 /// Says whether the unit's cell is inside the circle.
 ///
@@ -356,10 +356,10 @@ void path_push_circle_cell(const CircleGoal& goal, GoalCellList& cells);
 ///
 /// When the inner radius is not strictly inside the outer radius, the stored outer radius
 /// becomes twice the inner radius plus 100. The stored square is that outer radius, scaled
-/// the same way a circle scales its radius.
+/// the same way a circle scales its radius. A null unit ends the program.
 ///
 /// @param goal receives the ring
-/// @param navigator the navigator being steered
+/// @param unit the steered unit. Its footprint places the cell.
 /// @param world_x world x of the centre
 /// @param world_z world z of the centre
 /// @param outer outer radius, before the widening above
@@ -367,41 +367,37 @@ void path_push_circle_cell(const CircleGoal& goal, GoalCellList& cells);
 /// @return `goal`
 [[nodiscard]] RingGoal& path_init_ring_goal(
     RingGoal& goal,
-    GoalNavigator* navigator,
+    const KingdomsUnit* unit,
     int32_t world_x,
     int32_t world_z,
     int32_t outer,
     int32_t inner
 );
 
-/// Builds a ring goal and, when the navigator, the stream and the source are all present,
+/// Builds a ring goal and, when the navigator, the bank and the name are all present,
 /// copies the cell and the three radius words from a 20-byte record.
 ///
-/// A short read leaves those fields as they were.
+/// A read of any other length leaves those fields as they were.
 ///
 /// @param goal receives the ring
-/// @param navigator stored on the goal. A null navigator skips the read.
-/// @param stream the save stream. A null stream skips the read.
-/// @param source the bind source. A null source skips the read.
-/// @param hooks the save cursor
+/// @param navigator a null navigator skips the read
+/// @param bank the saved-game bank. A null bank skips the read.
+/// @param name the blob name. A null name skips the read.
 /// @return `goal`
 [[nodiscard]] RingGoal& path_load_ring_goal(
-    RingGoal& goal, GoalNavigator* navigator, void* stream, void* source, const GoalHooks& hooks
+    RingGoal& goal, GoalNavigator* navigator, oa::data::save_bank::Bank* bank, const char* name
 );
 
 /// Writes the ring as a 20-byte record and returns 1.
 ///
-/// The first word of the record is zero. `ignored` is not read.
+/// The first word of the record is zero. The engine writes that zero.
 ///
 /// @param goal the ring
-/// @param ignored not read
-/// @param stream the save stream
-/// @param source the bind source
-/// @param hooks the save cursor
+/// @param bank the saved-game bank
+/// @param name the blob name
 /// @return 1
-[[nodiscard]] int32_t path_save_ring_goal(
-    const RingGoal& goal, void* ignored, void* stream, void* source, const GoalHooks& hooks
-);
+[[nodiscard]] int32_t
+path_save_ring_goal(const RingGoal& goal, oa::data::save_bank::Bank* bank, const char* name);
 
 /// Replaces `cells` with sixteen cells around the ring.
 ///
@@ -409,28 +405,33 @@ void path_push_circle_cell(const CircleGoal& goal, GoalCellList& cells);
 /// cells are the axis points. The other twelve are headings 0x1000, 0x2000, 0x3000,
 /// 0x5000, 0x6000, 0x7000, 0x9000, 0xa000, 0xb000, 0xd000, 0xe000 and 0xf000. Each of
 /// those steps the centre by the negated sine on x and the negated cosine on z.
+/// A null unit ends the program.
 ///
 /// @param goal the ring
+/// @param unit the steered unit. Its footprint places each sample.
 /// @param cells storage for sixteen cells. A full store names `ring_samples` and ends the program.
-void path_push_ring_samples(const RingGoal& goal, GoalCellList& cells);
+void path_push_ring_samples(const RingGoal& goal, const KingdomsUnit* unit, GoalCellList& cells);
 
 /// Writes the ring's world point and returns 1.
 ///
 /// The cell becomes a world point, then that point steps toward the unit's position by the
 /// average of the two radii. The heading is `sim_heading_between_points` from the unit to
 /// the cell. The step adds the sine of that heading on x and the cosine on z.
-/// Height is written back unchanged.
+/// Height is written back unchanged. A null unit ends the program.
 ///
 /// @param goal the ring
+/// @param unit the steered unit
 /// @param out receives x and z. Height is preserved.
 /// @return 1
-[[nodiscard]] int32_t path_ring_world_point(const RingGoal& goal, NavPoint& out);
+[[nodiscard]] int32_t
+path_ring_world_point(const RingGoal& goal, const KingdomsUnit* unit, WorldPoint& out);
 
 /// Says whether the cell is inside the ring.
 ///
 /// Outside the stored outer square, the result is 0. The outer test is the wrapping 32-bit
-/// sum of the unshifted gaps. Inside that square, the result is 1 when the inner radius is
-/// not greater than the square root of the gaps each shifted up by 4.
+/// sum of the unshifted gaps. Inside that square, each gap is shifted up by 4, and the
+/// squares, their sum and the root are rounded to 53 bits. The result is 1 when the inner
+/// radius, taken as the same kind of value, is not greater than that root.
 ///
 /// @param goal the ring
 /// @param x cell column
@@ -443,8 +444,9 @@ void path_push_ring_samples(const RingGoal& goal, GoalCellList& cells);
 ///
 /// Past the outer radius, the longer gap is weighted 18 and the shorter 7, and the result is
 /// that weight minus the outer radius. Otherwise the gaps are shifted up by 4, taken positive
-/// again, and the square root of their squared sum is truncated toward zero. A root below the
-/// inner radius returns the inner radius minus that root.
+/// again, and the square root of their squared sum is truncated toward zero. The squares, their
+/// sum and the root are rounded to 53 bits before that truncation. A root below the inner
+/// radius returns the inner radius minus that root.
 ///
 /// @param goal the ring
 /// @param x cell column
@@ -455,43 +457,37 @@ void path_push_ring_samples(const RingGoal& goal, GoalCellList& cells);
 /// Builds a rectangle from an origin cell and an extent, both packed as a column and a row.
 ///
 /// The left and bottom edges are the origin minus the footprint. The right and top edges
-/// are the origin plus the extent.
+/// are the origin plus the extent. A null unit ends the program.
 ///
 /// @param goal receives the rectangle
-/// @param navigator the navigator being steered
+/// @param unit the steered unit. Its footprint places the edges.
 /// @param origin packed origin cell
 /// @param extent packed width and height, in cells
 /// @return `goal`
 [[nodiscard]] RectGoal&
-path_init_rect_goal(RectGoal& goal, GoalNavigator* navigator, uint32_t origin, uint32_t extent);
+path_init_rect_goal(RectGoal& goal, const KingdomsUnit* unit, uint32_t origin, uint32_t extent);
 
 /// Builds a rectangle and copies its four edges when a 20-byte read returns 20 bytes.
 ///
-/// The navigator is not tested. A short read leaves the edges as they were.
+/// The navigator is not tested. A read of any other length leaves the edges as they were.
 ///
 /// @param goal receives the rectangle
-/// @param navigator stored on the goal
-/// @param stream the save stream
-/// @param source the bind source
-/// @param hooks the save cursor
+/// @param bank the saved-game bank
+/// @param name the blob name
 /// @return `goal`
-[[nodiscard]] RectGoal& path_load_rect_goal(
-    RectGoal& goal, GoalNavigator* navigator, void* stream, void* source, const GoalHooks& hooks
-);
+[[nodiscard]] RectGoal&
+path_load_rect_goal(RectGoal& goal, oa::data::save_bank::Bank* bank, const char* name);
 
 /// Writes the rectangle as a 20-byte record and returns 1.
 ///
-/// The first word of the record is zero. `ignored` is not read.
+/// The first word of the record is zero. The engine writes that zero.
 ///
 /// @param goal the rectangle
-/// @param ignored not read
-/// @param stream the save stream
-/// @param source the bind source
-/// @param hooks the save cursor
+/// @param bank the saved-game bank
+/// @param name the blob name
 /// @return 1
-[[nodiscard]] int32_t path_save_rect_goal(
-    const RectGoal& goal, void* ignored, void* stream, void* source, const GoalHooks& hooks
-);
+[[nodiscard]] int32_t
+path_save_rect_goal(const RectGoal& goal, oa::data::save_bank::Bank* bank, const char* name);
 
 /// Replaces `cells` with the cells on the four edges.
 ///
@@ -507,14 +503,16 @@ void path_push_rect_edges(const RectGoal& goal, GoalCellList& cells);
 ///
 /// Height is left as it was. A cell already outside one side snaps to that side. A cell
 /// inside the rectangle moves to the nearest edge. Ties prefer the left edge, then the
-/// right edge, then the top edge, then the bottom edge.
+/// right edge, then the top edge, then the bottom edge. A null unit ends the program.
 ///
 /// @param goal the rectangle
+/// @param unit the unit whose cell is clamped
 /// @param out receives x and z
 /// @return 1
 /// @quirk An edge that does not fit in sixteen bits contributes only its low sixteen bits
 ///        to the snapped cell.
-[[nodiscard]] int32_t path_rect_world_point(const RectGoal& goal, NavPoint& out);
+[[nodiscard]] int32_t
+path_rect_world_point(const RectGoal& goal, const KingdomsUnit* unit, WorldPoint& out);
 
 /// Says whether the cell lies on the rectangle border.
 ///
@@ -537,108 +535,123 @@ void path_push_rect_edges(const RectGoal& goal, GoalCellList& cells);
 
 /// Packs the airborne goal into `writer`.
 ///
-/// The low eight flag bits are written first. Bit 0x01 then writes the range and the slot of
-/// the bound unit, or 0 when that unit is missing or not alive. Bits 0x10, 0x08 and 0x40 write
-/// the three shorts. Bit 0x20 writes the three position words.
+/// The whole flag word is written first, at width 8. Bit 0x01 then writes the piece and the
+/// slot of `bound`, or 0 when that unit is missing or not alive. Bits 0x10, 0x08 and 0x40
+/// write the radius, the height and the heading. Bit 0x20 writes the three position words.
 ///
 /// @param goal the airborne goal
+/// @param bound the unit the link names. The caller resolves it.
 /// @param writer the bit writer
 /// @param hooks the bit writer hook
-void path_write_vtol_goal(const AirborneGoal& goal, void* writer, const GoalHooks& hooks);
+void path_write_vtol_goal(
+    const VtolGoal& goal, const KingdomsUnit* bound, void* writer, const GoalHooks& hooks
+);
 
 /// Builds an airborne goal and, when a 54-byte read returns 54 bytes, resolves both stored
 /// unit words and copies the flags, the shorts, the position and the tail word.
 ///
+/// The held unit word is stored after the first resolver call and before the second.
+/// The navigator is not tested. A read of any other length leaves the fields as they were.
+///
 /// @param goal receives the airborne goal
-/// @param navigator stored on the goal
-/// @param stream the save stream
-/// @param source the bind source
-/// @param hooks the save cursor, the unit resolver and the unit link
+/// @param bank the saved-game bank
+/// @param name the blob name
+/// @param hooks the unit resolver and the unit link
 /// @return `goal`
-[[nodiscard]] AirborneGoal& path_load_vtol_goal(
-    AirborneGoal& goal, GoalNavigator* navigator, void* stream, void* source, const GoalHooks& hooks
+[[nodiscard]] VtolGoal& path_load_vtol_goal(
+    VtolGoal& goal, oa::data::save_bank::Bank* bank, const char* name, const GoalHooks& hooks
 );
 
 /// Writes the airborne goal as a 54-byte record and returns 1.
 ///
 /// Each stored unit contributes its slot when it is alive, and 0 otherwise. The first eight
-/// bytes and the sixteen link bytes are zero. `ignored` is not read.
+/// bytes and the sixteen link bytes are zero. The engine writes those zeros.
 ///
 /// @param goal the airborne goal
-/// @param ignored not read
-/// @param stream the save stream
-/// @param source the bind source
-/// @param hooks the save cursor and the unit link
+/// @param held the held unit. The caller resolves it.
+/// @param bound the bound unit. The caller resolves it.
+/// @param bank the saved-game bank
+/// @param name the blob name
+/// @param hooks the unit link
 /// @return 1
 [[nodiscard]] int32_t path_save_vtol_goal(
-    const AirborneGoal& goal, void* ignored, void* stream, void* source, const GoalHooks& hooks
+    const VtolGoal& goal,
+    const KingdomsUnit* held,
+    const KingdomsUnit* bound,
+    oa::data::save_bank::Bank* bank,
+    const char* name,
+    const GoalHooks& hooks
 );
 
 /// Builds an airborne goal from packed fields and binds a unit chosen from `units`.
 ///
-/// `held` is stored as the held unit before any field is read. A zero index binds no unit.
-/// Any other index names `units` at that index when the index is inside the span, the unit
-/// is alive, and airborne_excluded is clear.
+/// `held` is stored before any field is read. A zero index binds no unit. Any other index
+/// names the unit at that index when the unit's address is within the window, counting the
+/// last unit, the unit is alive, and airborne_excluded is clear.
+/// The four bytes of the carried prefix that stand where a navigator word would sit are cleared.
 ///
 /// @param goal receives the airborne goal
-/// @param held stored as the held unit. This is a unit pointer, not an index.
+/// @param held stored as the held unit word
 /// @param reader the bit reader
-/// @param units the unit pool. Index 0 does not name the first unit.
+/// @param units the unit window. Index 0 does not name the first unit. The last unit is included.
 /// @param hooks the bit reader and the unit link
 /// @return `goal`
-/// @quirk An index of 0 never selects the unit at the start of `units`.
-[[nodiscard]] AirborneGoal& path_read_vtol_goal(
-    AirborneGoal& goal,
-    KingdomsUnit* held,
-    void* reader,
-    std::span<KingdomsUnit> units,
-    const GoalHooks& hooks
+/// @quirk An index of 0 never selects the unit at the start of the window.
+[[nodiscard]] VtolGoal& path_read_vtol_goal(
+    VtolGoal& goal, oa_ref32 held, void* reader, map::UnitWindow units, const GoalHooks& hooks
 );
 
 /// Builds an airborne goal from the same packed fields and discards the unit index.
 ///
-/// The held unit is not written. The link is built empty and is not bound.
+/// The held unit word is not written. The link is built empty and is not bound.
+/// The carried navigator bytes are cleared.
 ///
 /// @param goal receives the airborne goal
 /// @param reader the bit reader
 /// @param hooks the bit reader and the unit link
 /// @return `goal`
-[[nodiscard]] AirborneGoal&
-path_read_vtol_goal_loose(AirborneGoal& goal, void* reader, const GoalHooks& hooks);
+[[nodiscard]] VtolGoal&
+path_read_vtol_goal_loose(VtolGoal& goal, void* reader, const GoalHooks& hooks);
 
-/// Builds an airborne goal with flag 5, copies the navigator unit's position, stores `heading`
-/// as the range, and binds `unit`.
+/// Builds an airborne goal with flag 5, copies the steered unit's position, stores `heading`
+/// as the piece, and binds `bound`.
+///
+/// A null navigator or a null steered unit ends the program.
 ///
 /// @param goal receives the airborne goal
-/// @param navigator the navigator being steered. Its unit is held, and its position is copied.
-/// @param unit the unit the link is bound to
-/// @param heading stored as the range. Only the low sixteen bits are kept.
+/// @param navigator the navigator being steered. Its unit word is stored.
+/// @param steered the navigator's unit. Its position is copied.
+/// @param bound the unit the link is bound to
+/// @param heading stored as the piece. Only the low sixteen bits are kept.
 /// @param hooks the unit link
 /// @return `goal`
-[[nodiscard]] AirborneGoal& path_init_vtol_goal_at_unit(
-    AirborneGoal& goal,
+[[nodiscard]] VtolGoal& path_init_vtol_goal_at_unit(
+    VtolGoal& goal,
     GoalNavigator* navigator,
-    KingdomsUnit* unit,
+    const KingdomsUnit* steered,
+    KingdomsUnit* bound,
     int32_t heading,
     const GoalHooks& hooks
 );
 
-/// Builds an airborne goal with flag 0x20, copies `point`, and stores a range of 0xffff.
+/// Builds an airborne goal with flag 0x20, copies `point`, and stores a piece of 0xffff.
 ///
-/// The link is built empty. The held unit is the navigator's unit.
+/// The link is built empty. The held unit word is the navigator's. A null navigator ends
+/// the program.
 ///
 /// @param goal receives the airborne goal
 /// @param navigator the navigator being steered
 /// @param point three position words
 /// @param hooks the unit link
 /// @return `goal`
-[[nodiscard]] AirborneGoal& path_init_vtol_goal_at_point(
-    AirborneGoal& goal, GoalNavigator* navigator, const NavPoint& point, const GoalHooks& hooks
+[[nodiscard]] VtolGoal& path_init_vtol_goal_at_point(
+    VtolGoal& goal, GoalNavigator* navigator, const WorldPoint& point, const GoalHooks& hooks
 );
 
 /// Builds an airborne goal with flag 0xa3, binds `unit`, then copies `point`.
 ///
-/// The range is 0xffff. The held unit is the navigator's unit.
+/// The piece is 0xffff. The held unit word is the navigator's. The radius is cleared.
+/// A null navigator ends the program.
 ///
 /// @param goal receives the airborne goal
 /// @param navigator the navigator being steered
@@ -646,11 +659,11 @@ path_read_vtol_goal_loose(AirborneGoal& goal, void* reader, const GoalHooks& hoo
 /// @param point three position words
 /// @param hooks the unit link
 /// @return `goal`
-[[nodiscard]] AirborneGoal& path_init_vtol_goal_bound(
-    AirborneGoal& goal,
+[[nodiscard]] VtolGoal& path_init_vtol_goal_bound(
+    VtolGoal& goal,
     GoalNavigator* navigator,
     KingdomsUnit* unit,
-    const NavPoint& point,
+    const WorldPoint& point,
     const GoalHooks& hooks
 );
 

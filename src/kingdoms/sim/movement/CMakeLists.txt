@@ -14,6 +14,7 @@ target_link_libraries(oa-kingdoms-sim-movement
     oa::kingdoms::core::combat
     oa::kingdoms::data::defs_movement
     oa::kingdoms::sim::map
+    oa::data::save_bank
   PRIVATE
     oa::base::game_math
     oa::kingdoms::sim::script

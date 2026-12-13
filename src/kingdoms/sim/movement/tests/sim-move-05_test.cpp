@@ -5,12 +5,12 @@
 
 #include "oa/kingdoms/sim/movement.hpp"
 
+#include "oa/data/save_bank/bank.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
 #include <cstdint>
 #include <cstring>
-#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -18,6 +18,7 @@
 #ifndef _WIN32
 #include <csignal>
 #include <cstdio>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -25,7 +26,6 @@
 namespace {
 
 using oa::kingdoms::KingdomsUnit;
-using oa::kingdoms::sim::movement::AirborneGoal;
 using oa::kingdoms::sim::movement::AirborneGoalRecord;
 using oa::kingdoms::sim::movement::AirborneLink;
 using oa::kingdoms::sim::movement::CircleGoal;
@@ -34,11 +34,13 @@ using oa::kingdoms::sim::movement::GoalCell;
 using oa::kingdoms::sim::movement::GoalCellList;
 using oa::kingdoms::sim::movement::GoalHooks;
 using oa::kingdoms::sim::movement::GoalNavigator;
-using oa::kingdoms::sim::movement::NavPoint;
 using oa::kingdoms::sim::movement::RectGoal;
 using oa::kingdoms::sim::movement::RectGoalRecord;
 using oa::kingdoms::sim::movement::RingGoal;
 using oa::kingdoms::sim::movement::RingGoalRecord;
+using oa::kingdoms::sim::map::UnitWindow;
+using oa::kingdoms::sim::movement::VtolGoal;
+using oa::kingdoms::sim::movement::WorldPoint;
 using oa::kingdoms::sim::movement::path_cell_in_circle;
 using oa::kingdoms::sim::movement::path_cell_in_ring;
 using oa::kingdoms::sim::movement::path_cell_on_rect;
@@ -70,52 +72,30 @@ using oa::kingdoms::sim::movement::path_save_vtol_goal;
 using oa::kingdoms::sim::movement::path_unit_in_circle;
 using oa::kingdoms::sim::movement::path_write_vtol_goal;
 
+namespace bank = oa::data::save_bank;
+
+constexpr uint32_t k_alive = 0x01000000u;
+
 struct Log {
     std::vector<std::string> calls;
-    std::vector<uint8_t> bytes;
-    int32_t cursor{0};
-    bool short_read{false};
     std::vector<std::pair<int32_t, int32_t>> bits;
     std::vector<uint32_t> fields;
     std::size_t field_at{0};
     std::vector<uint32_t> words;
+    std::vector<uint32_t> held_seen;
     std::vector<KingdomsUnit*> resolved;
+    VtolGoal* watch{nullptr};
     int makes{0};
     int rebinds{0};
     int unlinks{0};
+    int32_t x_at_rebind{0};
     KingdomsUnit* rebound{nullptr};
+    uint32_t seen_head{0};
+    uint32_t seen_unit{0};
+    uint32_t seen_extra{0};
+    uint32_t seen_tail{0};
+    uint32_t seen_make_extra{0};
 };
-
-void on_bind(void* context, void* stream, void* source) {
-    (void)stream;
-    (void)source;
-    static_cast<Log*>(context)->calls.emplace_back("stream_bind");
-}
-
-void on_seek(void* context, void* stream, int32_t offset) {
-    (void)stream;
-    auto* log = static_cast<Log*>(context);
-    log->calls.emplace_back("stream_seek");
-    log->cursor = offset;
-}
-
-int32_t on_read(void* context, void* stream, void* dest, int32_t size) {
-    (void)stream;
-    auto* log = static_cast<Log*>(context);
-    log->calls.emplace_back("stream_read");
-    if (log->short_read || size < 0 || static_cast<std::size_t>(size) > log->bytes.size()) {
-        return 0;
-    }
-    std::memcpy(dest, log->bytes.data(), static_cast<std::size_t>(size));
-    return size;
-}
-
-void on_write(void* context, void* stream, const void* src, int32_t size) {
-    (void)stream;
-    auto* log = static_cast<Log*>(context);
-    log->calls.emplace_back("stream_write");
-    log->bytes.assign(static_cast<const uint8_t*>(src), static_cast<const uint8_t*>(src) + size);
-}
 
 void on_write_bits(void* context, void* writer, int32_t value, int32_t width) {
     (void)writer;
@@ -136,9 +116,15 @@ void on_make(void* context, AirborneLink* link, KingdomsUnit* unit, uint32_t ext
     auto* log = static_cast<Log*>(context);
     log->calls.emplace_back("link_make");
     log->makes += 1;
-    link->unit = unit;
-    link->next = nullptr;
+    log->seen_head = link->head;
+    log->seen_unit = link->unit;
+    log->seen_extra = link->extra;
+    log->seen_tail = link->tail;
+    log->seen_make_extra = extra;
+    link->head = 0;
+    link->unit = unit == nullptr ? 0u : unit->slot_index;
     link->extra = extra;
+    link->tail = 0;
 }
 
 void on_rebind(void* context, AirborneLink* link, KingdomsUnit* unit) {
@@ -146,7 +132,10 @@ void on_rebind(void* context, AirborneLink* link, KingdomsUnit* unit) {
     log->calls.emplace_back("link_rebind");
     log->rebinds += 1;
     log->rebound = unit;
-    link->unit = unit;
+    if (log->watch != nullptr) {
+        log->x_at_rebind = log->watch->position_x;
+    }
+    link->unit = unit == nullptr ? 0u : unit->slot_index;
 }
 
 void on_unlink(void* context, AirborneLink* link) {
@@ -156,10 +145,15 @@ void on_unlink(void* context, AirborneLink* link) {
     log->unlinks += 1;
 }
 
-KingdomsUnit* on_word(void* context, uint32_t word, void* stream) {
-    (void)stream;
+KingdomsUnit* on_word(void* context, uint32_t word, void* saved) {
+    (void)saved;
     auto* log = static_cast<Log*>(context);
     log->words.push_back(word);
+    if (log->watch != nullptr) {
+        uint32_t held = 0;
+        std::memcpy(&held, &log->watch->unit, sizeof held);
+        log->held_seen.push_back(held);
+    }
     if (log->resolved.empty()) {
         return nullptr;
     }
@@ -168,13 +162,19 @@ KingdomsUnit* on_word(void* context, uint32_t word, void* stream) {
     return unit;
 }
 
+void on_make_quiet(void* context, AirborneLink* link, KingdomsUnit* unit, uint32_t extra) {
+    (void)context;
+    (void)unit;
+    (void)extra;
+    link->head = 0;
+    link->unit = 0;
+    link->extra = 0;
+    link->tail = 0;
+}
+
 GoalHooks hooks_of(Log& log) {
     GoalHooks hooks{};
     hooks.context = &log;
-    hooks.stream_bind = on_bind;
-    hooks.stream_seek = on_seek;
-    hooks.stream_read = on_read;
-    hooks.stream_write = on_write;
     hooks.write_bits = on_write_bits;
     hooks.read_bits = on_read_bits;
     hooks.link_make = on_make;
@@ -184,51 +184,92 @@ GoalHooks hooks_of(Log& log) {
     return hooks;
 }
 
+struct Account {
+    bank::Bank saved{};
+
+    Account() {
+        bank::bank_init(&saved);
+        OA_CHECK(bank::bank_reset(&saved));
+        OA_CHECK(bank::bank_open_account(&saved, "goals") == false);
+    }
+
+    ~Account() { bank::bank_destroy(&saved); }
+
+    Account(const Account&) = delete;
+    Account& operator=(const Account&) = delete;
+
+    void plant(const char* name, const void* data, uint32_t size) {
+        bank::bank_open_blob_name(&saved, name);
+        bank::bank_blob_seek(&saved, 0);
+        OA_CHECK(bank::bank_blob_write(&saved, data, size) == size);
+    }
+};
+
 struct Rig {
     KingdomsUnit unit{};
     GoalNavigator navigator{};
 
-    Rig() { navigator.unit = &unit; }
+    Rig() { navigator.unit = 0x55u; }
 };
 
 uint32_t pack_cell(int16_t x, int16_t z) {
     return static_cast<uint16_t>(x) | (static_cast<uint32_t>(static_cast<uint16_t>(z)) << 16);
 }
 
+/// One expected cell, column then row.
+struct ExpectCell {
+    int16_t first{};
+    int16_t second{};
+};
+
+void expect_cells(const GoalCellList& cells, const ExpectCell* expect, int count) {
+    OA_CHECK(cells.count == count);
+    for (int index = 0; index < count; ++index) {
+        OA_CHECK(cells.storage[static_cast<std::size_t>(index)].x == expect[index].first);
+        OA_CHECK(cells.storage[static_cast<std::size_t>(index)].z == expect[index].second);
+    }
+}
+
 void check_circle() {
     Rig rig;
     CircleGoal goal{};
-    (void)path_init_circle_goal(goal, &rig.navigator, 0, 0, 0);
+    OA_CHECK(&path_init_circle_goal(goal, &rig.unit, 0, 0, 0) == &goal);
     OA_CHECK(goal.cell.x == 0);
     OA_CHECK(goal.cell.z == 0);
     OA_CHECK(goal.radius == 0);
     OA_CHECK(goal.radius_squared == 0);
 
-    (void)path_init_circle_goal(goal, &rig.navigator, 0x100000, 0, 16);
+    OA_CHECK(&path_init_circle_goal(goal, &rig.unit, 0x100000, 0, 16) == &goal);
     OA_CHECK(goal.cell.x == 1);
     OA_CHECK(goal.cell.z == 0);
     OA_CHECK(goal.radius_squared == 1);
 
-    (void)path_init_circle_goal(goal, &rig.navigator, 0, 0, 20);
+    OA_CHECK(&path_init_circle_goal(goal, &rig.unit, 0, 0, 20) == &goal);
     OA_CHECK(goal.radius_squared == 2);
-    (void)path_init_circle_goal(goal, &rig.navigator, 0x7ffff, 0, 31);
+    OA_CHECK(&path_init_circle_goal(goal, &rig.unit, 0x7ffff, 0, 31) == &goal);
     OA_CHECK(goal.cell.x == 0);
     OA_CHECK(goal.radius_squared == 4);
-    (void)path_init_circle_goal(goal, &rig.navigator, 0x80000, 0, -20);
+    OA_CHECK(&path_init_circle_goal(goal, &rig.unit, 0x80000, 0, -20) == &goal);
     OA_CHECK(goal.cell.x == 1);
     OA_CHECK(goal.radius_squared == 2);
-    (void)path_init_circle_goal(goal, &rig.navigator, 0, 0, -4);
+    OA_CHECK(&path_init_circle_goal(goal, &rig.unit, 0, 0, -4) == &goal);
     OA_CHECK(goal.radius_squared == 0);
-    (void)path_init_circle_goal(goal, &rig.navigator, 0, 0, 29990);
+    OA_CHECK(&path_init_circle_goal(goal, &rig.unit, 0, 0, 29990) == &goal);
     OA_CHECK(goal.radius_squared == 3513282);
     rig.unit.footprint_x = 2;
-    (void)path_init_circle_goal(goal, &rig.navigator, 0, 0, 0);
+    OA_CHECK(&path_init_circle_goal(goal, &rig.unit, 0, 0, 0) == &goal);
     OA_CHECK(goal.cell.x == -1);
     rig.unit.footprint_x = 0;
-    (void)path_init_circle_goal(goal, &rig.navigator, 0, 0, 30001);
+    OA_CHECK(&path_init_circle_goal(goal, &rig.unit, 0, 0, 30000) == &goal);
     OA_CHECK(goal.radius_squared == 3515625);
-    (void)path_init_circle_goal(goal, &rig.navigator, 0, 0, 65536);
+    OA_CHECK(&path_init_circle_goal(goal, &rig.unit, 0, 0, 30001) == &goal);
+    OA_CHECK(goal.radius_squared == 3515625);
+    OA_CHECK(&path_init_circle_goal(goal, &rig.unit, 0, 0, 65536) == &goal);
     OA_CHECK(goal.radius_squared == 16777216);
+    OA_CHECK(&path_init_circle_goal(goal, &rig.unit, 0, 0, -50000) == &goal);
+    OA_CHECK(goal.radius_squared == -7011590);
+    OA_CHECK(&path_init_circle_goal(goal, &rig.unit, 0, 0, -49985) == &goal);
+    OA_CHECK(goal.radius_squared == -7017448);
 
     goal.cell = {0, 0};
     goal.radius_squared = 0;
@@ -240,9 +281,15 @@ void check_circle() {
     OA_CHECK(path_cell_in_circle(goal, 3, 4) == 0);
     goal.radius_squared = 0;
     OA_CHECK(path_cell_in_circle(goal, 65536, 0) == 1);
-
+    goal.cell = {0, 5};
+    goal.radius_squared = 25;
+    OA_CHECK(path_cell_in_circle(goal, 0, 0) == 1);
+    rig.unit.cell[0] = 0;
+    rig.unit.cell[1] = 0;
+    OA_CHECK(path_unit_in_circle(goal, rig.unit) == 1);
     rig.unit.cell[0] = 3;
     rig.unit.cell[1] = 4;
+    goal.cell = {0, 0};
     goal.radius_squared = 25;
     OA_CHECK(path_unit_in_circle(goal, rig.unit) == 1);
     goal.radius_squared = 24;
@@ -256,22 +303,26 @@ void check_circle() {
     OA_CHECK(path_circle_distance(goal, 2, 2) == 0);
     goal.radius = 49;
     OA_CHECK(path_circle_distance(goal, 2, 2) == 1);
+    goal.radius = 51;
+    OA_CHECK(path_circle_distance(goal, 2, 2) == 0);
     goal.radius = 100;
     OA_CHECK(path_circle_distance(goal, 2, 2) == 0);
 
     rig.unit.footprint_x = 0;
     rig.unit.footprint_z = 0;
     goal.cell = {1, 0};
-    NavPoint out{};
+    WorldPoint out{};
     out.y = 0x22222222;
-    OA_CHECK(path_circle_world_point(goal, out) == 1);
+    OA_CHECK(path_circle_world_point(goal, &rig.unit, out) == 1);
     OA_CHECK(out.x == 0x100000);
     OA_CHECK(out.z == 0);
     OA_CHECK(out.y == 0x22222222);
     rig.unit.footprint_x = 1;
+    rig.unit.footprint_z = 2;
     goal.cell = {0, 0};
-    OA_CHECK(path_circle_world_point(goal, out) == 1);
+    OA_CHECK(path_circle_world_point(goal, &rig.unit, out) == 1);
     OA_CHECK(out.x == 0x80000);
+    OA_CHECK(out.z == 0x100000);
 
     std::array<GoalCell, 4> storage{};
     GoalCellList cells{storage, 9};
@@ -281,64 +332,83 @@ void check_circle() {
     OA_CHECK(cells.storage[0].x == 4);
     OA_CHECK(cells.storage[0].z == 5);
 
-    Log log;
-    GoalHooks hooks = hooks_of(log);
+    Account account;
     CircleGoal loaded{};
     loaded.cell = {7, 8};
     loaded.radius = 3;
     loaded.radius_squared = 4;
-    (void)path_load_circle_goal(loaded, &rig.navigator, nullptr, &log, hooks);
+    OA_CHECK(&path_load_circle_goal(loaded, nullptr, &account.saved, "circle") == &loaded);
     OA_CHECK(loaded.cell.x == 7);
     OA_CHECK(loaded.radius == 3);
     OA_CHECK(loaded.radius_squared == 4);
-    OA_CHECK(log.calls.empty());
 
     CircleGoalRecord record{};
     record.cell = {9, 10};
     record.radius = 11;
     record.radius_squared = 12;
-    log.bytes.resize(sizeof record);
-    std::memcpy(log.bytes.data(), &record, sizeof record);
-    (void)path_load_circle_goal(loaded, &rig.navigator, &log, &log, hooks);
+    account.plant("circle", &record, sizeof record);
+    loaded.radius = 99;
+    OA_CHECK(&path_load_circle_goal(loaded, &rig.navigator, &account.saved, nullptr) == &loaded);
+    OA_CHECK(loaded.radius == 99);
+    uint8_t still[16] = {};
+    bank::bank_blob_seek(&account.saved, 0);
+    OA_CHECK(bank::bank_blob_read(&account.saved, still, 16) == 16);
+
+    OA_CHECK(&path_load_circle_goal(loaded, &rig.navigator, &account.saved, "circle") == &loaded);
     OA_CHECK(loaded.cell.x == 9);
     OA_CHECK(loaded.cell.z == 10);
     OA_CHECK(loaded.radius == 11);
     OA_CHECK(loaded.radius_squared == 12);
 
-    log.short_read = true;
-    loaded.radius = 3;
-    (void)path_load_circle_goal(loaded, &rig.navigator, &log, &log, hooks);
-    OA_CHECK(loaded.radius == 3);
+    uint8_t extra[32] = {};
+    std::memcpy(extra, &record, sizeof record);
+    extra[16] = 0xff;
+    account.plant("circle", extra, sizeof extra);
+    loaded.radius = 99;
+    OA_CHECK(&path_load_circle_goal(loaded, &rig.navigator, &account.saved, "circle") == &loaded);
+    OA_CHECK(loaded.radius == 11);
+    OA_CHECK(loaded.radius_squared == 12);
 
-    log = Log{};
-    hooks = hooks_of(log);
+    account.plant("circle-short", extra, 8);
+    loaded.radius = 99;
+    OA_CHECK(
+        &path_load_circle_goal(loaded, &rig.navigator, &account.saved, "circle-short") == &loaded
+    );
+    OA_CHECK(loaded.radius == 99);
+
     loaded.cell = {1, 2};
     loaded.radius = 3;
     loaded.radius_squared = 4;
-    int sentinel = 0;
-    OA_CHECK(path_save_circle_goal(loaded, &sentinel, &log, &log, hooks) == 1);
-    OA_CHECK(log.bytes.size() == 16);
-    OA_CHECK(log.bytes[0] == 0);
-    OA_CHECK(log.bytes[1] == 0);
-    OA_CHECK(log.bytes[2] == 0);
-    OA_CHECK(log.bytes[3] == 0);
+    OA_CHECK(path_save_circle_goal(loaded, &account.saved, "circle-out") == 1);
     CircleGoalRecord saved{};
-    std::memcpy(&saved, log.bytes.data(), sizeof saved);
+    OA_CHECK(bank::bank_blob_size(&account.saved) == 16);
+    bank::bank_blob_seek(&account.saved, 0);
+    OA_CHECK(bank::bank_blob_read(&account.saved, &saved, sizeof saved) == sizeof saved);
     OA_CHECK(saved.unused == 0);
     OA_CHECK(saved.cell.x == 1);
     OA_CHECK(saved.cell.z == 2);
     OA_CHECK(saved.radius == 3);
     OA_CHECK(saved.radius_squared == 4);
+
+    loaded.radius = 77;
+    OA_CHECK(&path_load_circle_goal(loaded, &rig.navigator, nullptr, "circle") == &loaded);
+    OA_CHECK(loaded.radius == 77);
 }
 
 void check_ring() {
     Rig rig;
     RingGoal goal{};
-    (void)path_init_ring_goal(goal, &rig.navigator, 0, 0, 10, 10);
+    OA_CHECK(&path_init_ring_goal(goal, &rig.unit, 0, 0, 10, 10) == &goal);
     OA_CHECK(goal.inner == 10);
     OA_CHECK(goal.outer == 120);
     OA_CHECK(goal.outer_squared == 56);
-    (void)path_init_ring_goal(goal, &rig.navigator, 0, 0, 20, 10);
+    OA_CHECK(&path_init_ring_goal(goal, &rig.unit, 0, 0, 20, 10) == &goal);
+    OA_CHECK(goal.outer == 20);
+    OA_CHECK(goal.outer_squared == 2);
+    OA_CHECK(&path_init_ring_goal(goal, &rig.unit, 0x100000, 0x300000, 20, 10) == &goal);
+    OA_CHECK(goal.cell.x == 1);
+    OA_CHECK(goal.cell.z == 3);
+    OA_CHECK(goal.inner == 10);
     OA_CHECK(goal.outer == 20);
     OA_CHECK(goal.outer_squared == 2);
 
@@ -354,6 +424,16 @@ void check_ring() {
     OA_CHECK(path_cell_in_ring(goal, 3, 0) == 1);
     goal.inner = 49;
     OA_CHECK(path_cell_in_ring(goal, 3, 0) == 0);
+    goal.outer_squared = 9;
+    goal.inner = 0;
+    OA_CHECK(path_cell_in_ring(goal, 3, 0) == 1);
+    goal.outer_squared = 2147483647;
+    goal.inner = 2048000016;
+    OA_CHECK(path_cell_in_ring(goal, 128000000, 16000) == 1);
+    goal.inner = 1568000016;
+    OA_CHECK(path_cell_in_ring(goal, 98000000, 14000) == 1);
+    goal.inner = 1152000016;
+    OA_CHECK(path_cell_in_ring(goal, -12000, 72000000) == 1);
 
     goal.outer = 10;
     goal.inner = 4;
@@ -369,6 +449,15 @@ void check_ring() {
     goal.outer = 100;
     goal.inner = 5;
     OA_CHECK(path_ring_distance(goal, 0x08000000, 0) == -2147483643);
+    goal.outer = 50;
+    goal.inner = 100;
+    OA_CHECK(path_ring_distance(goal, 2, 2) == 55);
+    goal.outer = 0;
+    goal.inner = 2048000016;
+    OA_CHECK(path_ring_distance(goal, 128000000, 16000) == 0);
+    OA_CHECK(path_ring_distance(goal, -16000, 128000000) == 0);
+    goal.inner = 2048000021;
+    OA_CHECK(path_ring_distance(goal, 128000000, 16000) == 5);
 
     rig.unit.footprint_x = 0;
     rig.unit.footprint_z = 0;
@@ -378,25 +467,24 @@ void check_ring() {
     goal.cell = {0, 0};
     goal.inner = 0;
     goal.outer = 64;
-    NavPoint out{};
+    WorldPoint out{};
     out.y = 0x22222222;
-    OA_CHECK(path_ring_world_point(goal, out) == 1);
+    OA_CHECK(path_ring_world_point(goal, &rig.unit, out) == 1);
     OA_CHECK(out.x == 0);
     OA_CHECK(out.z == 2097152);
     OA_CHECK(out.y == 0x22222222);
     rig.unit.pos_x = 1;
     rig.unit.pos_z = 0;
     out.y = 0x22222222;
-    OA_CHECK(path_ring_world_point(goal, out) == 1);
+    OA_CHECK(path_ring_world_point(goal, &rig.unit, out) == 1);
     OA_CHECK(out.x == 2097152);
     OA_CHECK(out.z == 0);
     OA_CHECK(out.y == 0x22222222);
 
     std::array<GoalCell, 16> storage{};
     GoalCellList cells{storage, 0};
-    path_push_ring_samples(goal, cells);
-    OA_CHECK(cells.count == 16);
-    const std::array<std::pair<int16_t, int16_t>, 16> expect{{
+    path_push_ring_samples(goal, &rig.unit, cells);
+    const ExpectCell near_ring[16] = {
         {0, 2},
         {0, -2},
         {2, 0},
@@ -413,39 +501,99 @@ void check_ring() {
         {2, -1},
         {1, -1},
         {1, -2},
-    }};
-    for (std::size_t index = 0; index < expect.size(); ++index) {
-        OA_CHECK(cells.storage[index].x == expect[index].first);
-        OA_CHECK(cells.storage[index].z == expect[index].second);
-    }
+    };
+    expect_cells(cells, near_ring, 16);
 
-    Log log;
-    GoalHooks hooks = hooks_of(log);
+    goal.inner = 0;
+    goal.outer = 128;
+    path_push_ring_samples(goal, &rig.unit, cells);
+    const ExpectCell wide_ring[16] = {
+        {0, 4},
+        {0, -4},
+        {4, 0},
+        {-4, 0},
+        {-2, -4},
+        {-3, -3},
+        {-4, -2},
+        {-4, 2},
+        {-3, 3},
+        {-2, 4},
+        {2, 4},
+        {3, 3},
+        {4, 2},
+        {4, -2},
+        {3, -3},
+        {2, -4},
+    };
+    expect_cells(cells, wide_ring, 16);
+
+    goal.inner = -9;
+    goal.outer = -8;
+    goal.cell = {0, 0};
+    path_push_ring_samples(goal, &rig.unit, cells);
+    OA_CHECK(cells.count == 16);
+    OA_CHECK(cells.storage[0].x == 0);
+    OA_CHECK(cells.storage[0].z == 0);
+
+    goal.cell = {0, 1};
+    goal.inner = 0;
+    goal.outer = 16;
+    path_push_ring_samples(goal, &rig.unit, cells);
+    OA_CHECK(cells.storage[0].x == 0);
+    OA_CHECK(cells.storage[0].z == 2);
+
+    Account account;
     RingGoal loaded{};
     loaded.inner = 1;
     loaded.outer = 2;
     loaded.outer_squared = 3;
-    (void)path_load_ring_goal(loaded, nullptr, &log, &log, hooks);
+    OA_CHECK(&path_load_ring_goal(loaded, nullptr, &account.saved, "ring") == &loaded);
     OA_CHECK(loaded.inner == 1);
-    OA_CHECK(log.calls.empty());
+    OA_CHECK(loaded.outer == 2);
+    OA_CHECK(loaded.outer_squared == 3);
+
     RingGoalRecord record{};
     record.cell = {4, 5};
     record.inner = 6;
     record.outer = 7;
     record.outer_squared = 8;
-    log.bytes.resize(sizeof record);
-    std::memcpy(log.bytes.data(), &record, sizeof record);
-    (void)path_load_ring_goal(loaded, &rig.navigator, &log, &log, hooks);
+    account.plant("ring", &record, sizeof record);
+    loaded.inner = 1;
+    OA_CHECK(&path_load_ring_goal(loaded, &rig.navigator, &account.saved, nullptr) == &loaded);
+    OA_CHECK(loaded.inner == 1);
+    uint8_t still[20] = {};
+    bank::bank_blob_seek(&account.saved, 0);
+    OA_CHECK(bank::bank_blob_read(&account.saved, still, 20) == 20);
+
+    OA_CHECK(&path_load_ring_goal(loaded, &rig.navigator, &account.saved, "ring") == &loaded);
     OA_CHECK(loaded.cell.x == 4);
+    OA_CHECK(loaded.cell.z == 5);
     OA_CHECK(loaded.inner == 6);
     OA_CHECK(loaded.outer == 7);
     OA_CHECK(loaded.outer_squared == 8);
-    log = Log{};
-    hooks = hooks_of(log);
-    OA_CHECK(path_save_ring_goal(loaded, nullptr, &log, &log, hooks) == 1);
-    OA_CHECK(log.bytes.size() == 20);
-    OA_CHECK(log.bytes[0] == 0);
-    OA_CHECK(log.bytes[3] == 0);
+
+    OA_CHECK(path_save_ring_goal(loaded, &account.saved, "ring") == 1);
+    RingGoalRecord saved{};
+    OA_CHECK(bank::bank_blob_size(&account.saved) == 20);
+    bank::bank_blob_seek(&account.saved, 0);
+    OA_CHECK(bank::bank_blob_read(&account.saved, &saved, sizeof saved) == sizeof saved);
+    OA_CHECK(saved.unused == 0);
+    OA_CHECK(saved.cell.x == 4);
+    OA_CHECK(saved.cell.z == 5);
+    OA_CHECK(saved.inner == 6);
+    OA_CHECK(saved.outer == 7);
+    OA_CHECK(saved.outer_squared == 8);
+    OA_CHECK(path_save_ring_goal(loaded, &account.saved, "ring-out") == 1);
+    OA_CHECK(bank::bank_blob_size(&account.saved) == 20);
+
+    account.plant("ring-short", &record, 4);
+    loaded.inner = 1;
+    OA_CHECK(&path_load_ring_goal(loaded, &rig.navigator, &account.saved, "ring-short") == &loaded);
+    OA_CHECK(loaded.inner == 1);
+
+    loaded.inner = 9;
+    OA_CHECK(&path_load_ring_goal(loaded, &rig.navigator, nullptr, "ring") == &loaded);
+    OA_CHECK(loaded.inner == 9);
 }
 
 void check_rect() {
@@ -453,9 +601,16 @@ void check_rect() {
     rig.unit.footprint_x = 1;
     rig.unit.footprint_z = 1;
     RectGoal goal{};
-    (void)path_init_rect_goal(goal, &rig.navigator, pack_cell(2, 3), pack_cell(4, 5));
+    OA_CHECK(&path_init_rect_goal(goal, &rig.unit, pack_cell(2, 3), pack_cell(4, 5)) == &goal);
     OA_CHECK(goal.left == 1);
     OA_CHECK(goal.bottom == 2);
+    OA_CHECK(goal.right == 6);
+    OA_CHECK(goal.top == 8);
+    rig.unit.footprint_x = 1;
+    rig.unit.footprint_z = 3;
+    OA_CHECK(&path_init_rect_goal(goal, &rig.unit, pack_cell(2, 3), pack_cell(4, 5)) == &goal);
+    OA_CHECK(goal.left == 1);
+    OA_CHECK(goal.bottom == 0);
     OA_CHECK(goal.right == 6);
     OA_CHECK(goal.top == 8);
 
@@ -469,34 +624,95 @@ void check_rect() {
     OA_CHECK(path_cell_on_rect(goal, 0, 0) == 1);
     OA_CHECK(path_cell_on_rect(goal, -1, 0) == 0);
     OA_CHECK(path_cell_on_rect(goal, 0, 5) == 0);
+    OA_CHECK(path_cell_on_rect(goal, 4, 2) == 1);
+    OA_CHECK(path_cell_on_rect(goal, 2, 4) == 1);
+    goal.left = 5;
+    goal.right = 1;
+    goal.bottom = 0;
+    goal.top = 4;
+    OA_CHECK(path_cell_on_rect(goal, 5, 0) == 1);
+    goal.left = 0;
+    goal.right = 4;
+    goal.bottom = 0;
+    goal.top = 4;
 
     OA_CHECK(path_rect_distance(goal, 2, 2) == 32);
     OA_CHECK(path_rect_distance(goal, -1, 2) == 16);
     OA_CHECK(path_rect_distance(goal, -1, -1) == 22);
     OA_CHECK(path_rect_distance(goal, -3, -1) == 54);
     OA_CHECK(path_rect_distance(goal, 2, -2) == 32);
+    goal.left = 0;
+    goal.right = 10;
+    goal.bottom = 0;
+    goal.top = 10;
+    OA_CHECK(path_rect_distance(goal, 8, 5) == 32);
+    OA_CHECK(path_rect_distance(goal, 12, 5) == 32);
+    goal.left = 0;
+    goal.right = 4;
+    goal.bottom = 0;
+    goal.top = 4;
 
     rig.unit.footprint_x = 0;
     rig.unit.footprint_z = 0;
     rig.unit.cell[0] = 2;
     rig.unit.cell[1] = 2;
-    NavPoint out{};
+    WorldPoint out{};
     out.y = 0x33333333;
-    OA_CHECK(path_rect_world_point(goal, out) == 1);
+    OA_CHECK(path_rect_world_point(goal, &rig.unit, out) == 1);
     OA_CHECK(out.x == 0);
     OA_CHECK(out.z == 0x200000);
     OA_CHECK(out.y == 0x33333333);
 
     rig.unit.cell[0] = -1;
     rig.unit.cell[1] = 2;
-    OA_CHECK(path_rect_world_point(goal, out) == 1);
+    OA_CHECK(path_rect_world_point(goal, &rig.unit, out) == 1);
     OA_CHECK(out.x == 0);
     OA_CHECK(out.z == 0x200000);
 
     goal.left = 65537;
     rig.unit.cell[0] = 0;
-    OA_CHECK(path_rect_world_point(goal, out) == 1);
+    OA_CHECK(path_rect_world_point(goal, &rig.unit, out) == 1);
     OA_CHECK(out.x == 0x100000);
+
+    goal.left = 4;
+    goal.right = 2;
+    goal.bottom = 0;
+    goal.top = 10;
+    rig.unit.cell[0] = 4;
+    rig.unit.cell[1] = 5;
+    OA_CHECK(path_rect_world_point(goal, &rig.unit, out) == 1);
+    OA_CHECK(out.x == 0x400000);
+    OA_CHECK(out.z == 0x500000);
+
+    goal.left = 0;
+    goal.right = 10;
+    goal.bottom = 5;
+    goal.top = 1;
+    rig.unit.cell[0] = 5;
+    rig.unit.cell[1] = 5;
+    OA_CHECK(path_rect_world_point(goal, &rig.unit, out) == 1);
+    OA_CHECK(out.x == 0x500000);
+    OA_CHECK(out.z == 0x500000);
+
+    goal.left = 0;
+    goal.right = 6;
+    goal.bottom = 0;
+    goal.top = 2;
+    rig.unit.cell[0] = 3;
+    rig.unit.cell[1] = 1;
+    OA_CHECK(path_rect_world_point(goal, &rig.unit, out) == 1);
+    OA_CHECK(out.x == 0x300000);
+    OA_CHECK(out.z == 0x200000);
+
+    goal.left = 0;
+    goal.right = 4;
+    goal.bottom = 0;
+    goal.top = 10;
+    rig.unit.cell[0] = 3;
+    rig.unit.cell[1] = 1;
+    OA_CHECK(path_rect_world_point(goal, &rig.unit, out) == 1);
+    OA_CHECK(out.x == 0x400000);
+    OA_CHECK(out.z == 0x100000);
 
     goal.left = 0;
     goal.right = 2;
@@ -505,8 +721,7 @@ void check_rect() {
     std::array<GoalCell, 16> storage{};
     GoalCellList cells{storage, 0};
     path_push_rect_edges(goal, cells);
-    OA_CHECK(cells.count == 10);
-    const std::array<std::pair<int16_t, int16_t>, 10> expect{{
+    const ExpectCell border[10] = {
         {0, 0},
         {0, 3},
         {1, 0},
@@ -517,36 +732,83 @@ void check_rect() {
         {2, 1},
         {0, 2},
         {2, 2},
-    }};
-    for (std::size_t index = 0; index < expect.size(); ++index) {
-        OA_CHECK(cells.storage[index].x == expect[index].first);
-        OA_CHECK(cells.storage[index].z == expect[index].second);
-    }
+    };
+    expect_cells(cells, border, 10);
 
-    Log log;
-    GoalHooks hooks = hooks_of(log);
+    Account account;
     RectGoal loaded{};
     loaded.left = 9;
-    (void)path_load_rect_goal(loaded, nullptr, &log, &log, hooks);
-    OA_CHECK(log.calls.size() == 3);
+    loaded.right = 8;
+    loaded.bottom = 7;
+    loaded.top = 6;
+    account.plant("rect", &loaded, 4);
+    OA_CHECK(&path_load_rect_goal(loaded, &account.saved, nullptr) == &loaded);
     OA_CHECK(loaded.left == 9);
+    uint8_t closed[4] = {};
+    OA_CHECK(bank::bank_blob_read(&account.saved, closed, 4) == 0);
+
     RectGoalRecord record{};
     record.left = 1;
     record.right = 2;
     record.bottom = 3;
     record.top = 4;
-    log.bytes.resize(sizeof record);
-    std::memcpy(log.bytes.data(), &record, sizeof record);
-    (void)path_load_rect_goal(loaded, nullptr, &log, &log, hooks);
+    account.plant("rect", &record, sizeof record);
+    OA_CHECK(&path_load_rect_goal(loaded, &account.saved, "rect") == &loaded);
     OA_CHECK(loaded.left == 1);
     OA_CHECK(loaded.right == 2);
     OA_CHECK(loaded.bottom == 3);
     OA_CHECK(loaded.top == 4);
-    log = Log{};
-    hooks = hooks_of(log);
-    OA_CHECK(path_save_rect_goal(loaded, nullptr, &log, &log, hooks) == 1);
-    OA_CHECK(log.bytes.size() == 20);
-    OA_CHECK(log.bytes[0] == 0);
+
+    OA_CHECK(path_save_rect_goal(loaded, &account.saved, "rect") == 1);
+    RectGoalRecord saved{};
+    OA_CHECK(bank::bank_blob_size(&account.saved) == 20);
+    bank::bank_blob_seek(&account.saved, 0);
+    OA_CHECK(bank::bank_blob_read(&account.saved, &saved, sizeof saved) == sizeof saved);
+    OA_CHECK(saved.unused == 0);
+    OA_CHECK(saved.left == 1);
+    OA_CHECK(saved.right == 2);
+    OA_CHECK(saved.bottom == 3);
+    OA_CHECK(saved.top == 4);
+    OA_CHECK(path_save_rect_goal(loaded, &account.saved, "rect-out") == 1);
+    OA_CHECK(bank::bank_blob_size(&account.saved) == 20);
+
+    account.plant("rect-short", &record, 4);
+    loaded.left = 9;
+    OA_CHECK(&path_load_rect_goal(loaded, &account.saved, "rect-short") == &loaded);
+    OA_CHECK(loaded.left == 9);
+
+    loaded.left = 9;
+    OA_CHECK(&path_load_rect_goal(loaded, nullptr, "rect") == &loaded);
+    OA_CHECK(loaded.left == 9);
+}
+
+void fill_goal(VtolGoal& goal) {
+    goal = VtolGoal{};
+    std::memset(goal.carried_prefix, 0x5a, sizeof goal.carried_prefix);
+    std::memset(goal.block_after_unit, 0x5a, sizeof goal.block_after_unit);
+    std::memset(goal.link_rest, 0x5a, sizeof goal.link_rest);
+    goal.flags = 9;
+    goal.arrive_radius = 9;
+    goal.height_bias = 9;
+    goal.stored_heading = 7;
+    goal.piece = 9;
+    goal.unit = 0x11111111u;
+    goal.position_x = 1;
+    goal.position_y = 2;
+    goal.position_z = 3;
+    goal.stand_off = 99;
+    goal.carried_prefix[4] = 0xab;
+    goal.carried_prefix[5] = 0xab;
+    goal.carried_prefix[6] = 0xab;
+    goal.carried_prefix[7] = 0xab;
+}
+
+void check_widths(const Log& log, int count) {
+    const int32_t widths[] = {8, 16, 16, 16, 16, 16, 32, 32, 32};
+    OA_CHECK(static_cast<int>(log.bits.size()) == count);
+    for (int index = 0; index < count; ++index) {
+        OA_CHECK(log.bits[static_cast<std::size_t>(index)].second == widths[index]);
+    }
 }
 
 void check_airborne() {
@@ -555,66 +817,104 @@ void check_airborne() {
     rig.unit.pos_y = 22;
     rig.unit.pos_z = 33;
     rig.unit.slot_index = 0x11;
-    rig.unit.flags = 0x01000000;
+    rig.unit.flags = k_alive;
     KingdomsUnit bound{};
     bound.slot_index = 0x00ab;
-    bound.flags = 0x01000000;
+    bound.flags = k_alive;
     bound.pos_x = 99;
 
     Log log;
     GoalHooks hooks = hooks_of(log);
-    AirborneGoal goal{};
-    goal.spare = 7;
-    goal.tail = 99;
-    (void)path_init_vtol_goal_at_unit(goal, &rig.navigator, &bound, 0x1234, hooks);
+    VtolGoal goal{};
+    fill_goal(goal);
+    log.watch = &goal;
+    OA_CHECK(
+        &path_init_vtol_goal_at_unit(goal, &rig.navigator, &rig.unit, &bound, 0x1234, hooks) ==
+        &goal
+    );
     OA_CHECK(goal.flags == 5);
-    OA_CHECK(goal.range == 0x1234);
-    OA_CHECK(goal.along == 0);
-    OA_CHECK(goal.across == 0);
-    OA_CHECK(goal.spare == 7);
-    OA_CHECK(goal.tail == 99);
-    OA_CHECK(goal.held == &rig.unit);
-    OA_CHECK(goal.x == 11);
-    OA_CHECK(goal.y == 22);
-    OA_CHECK(goal.z == 33);
-    OA_CHECK(goal.link.unit == &bound);
+    OA_CHECK(goal.piece == 0x1234);
+    OA_CHECK(goal.arrive_radius == 0);
+    OA_CHECK(goal.height_bias == 0);
+    OA_CHECK(goal.stored_heading == 7);
+    OA_CHECK(goal.stand_off == 99);
+    OA_CHECK(goal.unit == 0x55u);
+    OA_CHECK(goal.position_x == 11);
+    OA_CHECK(goal.position_y == 22);
+    OA_CHECK(goal.position_z == 33);
+    OA_CHECK(goal.target == 0x00abu);
     OA_CHECK(log.makes == 1);
     OA_CHECK(log.rebinds == 1);
+    OA_CHECK(log.rebound == &bound);
     OA_CHECK(log.calls[0] == "link_make");
     OA_CHECK(log.calls[1] == "link_rebind");
 
     log = Log{};
     hooks = hooks_of(log);
-    NavPoint point{40, 41, 42};
-    goal = AirborneGoal{};
-    goal.spare = 7;
-    (void)path_init_vtol_goal_at_point(goal, &rig.navigator, point, hooks);
+    WorldPoint point{40, 41, 42};
+    fill_goal(goal);
+    OA_CHECK(&path_init_vtol_goal_at_point(goal, &rig.navigator, point, hooks) == &goal);
     OA_CHECK(goal.flags == 0x20);
-    OA_CHECK(goal.range == -1);
-    OA_CHECK(goal.x == 40);
-    OA_CHECK(goal.y == 41);
-    OA_CHECK(goal.z == 42);
-    OA_CHECK(goal.held == &rig.unit);
-    OA_CHECK(goal.link.unit == nullptr);
-    OA_CHECK(goal.spare == 7);
+    OA_CHECK(goal.piece == -1);
+    OA_CHECK(goal.arrive_radius == 0);
+    OA_CHECK(goal.height_bias == 0);
+    OA_CHECK(goal.position_x == 40);
+    OA_CHECK(goal.position_y == 41);
+    OA_CHECK(goal.position_z == 42);
+    OA_CHECK(goal.unit == 0x55u);
+    OA_CHECK(goal.target == 0);
+    OA_CHECK(goal.stored_heading == 7);
+    OA_CHECK(goal.stand_off == 99);
     OA_CHECK(log.makes == 1);
     OA_CHECK(log.rebinds == 0);
 
     log = Log{};
     hooks = hooks_of(log);
-    goal = AirborneGoal{};
-    (void)path_init_vtol_goal_bound(goal, &rig.navigator, &bound, point, hooks);
+    fill_goal(goal);
+    log.watch = &goal;
+    OA_CHECK(&path_init_vtol_goal_bound(goal, &rig.navigator, &bound, point, hooks) == &goal);
     OA_CHECK(goal.flags == 0xa3);
-    OA_CHECK(goal.range == -1);
-    OA_CHECK(goal.x == 40);
-    OA_CHECK(goal.link.unit == &bound);
+    OA_CHECK(goal.piece == -1);
+    OA_CHECK(goal.arrive_radius == 0);
+    OA_CHECK(goal.height_bias == 0);
+    OA_CHECK(goal.position_x == 40);
+    OA_CHECK(goal.position_y == 41);
+    OA_CHECK(goal.position_z == 42);
+    OA_CHECK(goal.unit == 0x55u);
+    OA_CHECK(goal.target == 0x00abu);
+    OA_CHECK(goal.stored_heading == 7);
+    OA_CHECK(goal.stand_off == 99);
+    OA_CHECK(log.x_at_rebind == 1);
     OA_CHECK(log.calls[0] == "link_make");
     OA_CHECK(log.calls[1] == "link_rebind");
 
     log = Log{};
     hooks = hooks_of(log);
+    fill_goal(goal);
+    std::memcpy(goal.block_after_unit, "\x11\x11\x11\x11", 4);
+    goal.target = 0x22222222u;
+    std::memcpy(goal.link_rest, "\x33\x33\x33\x33\x44\x44\x44\x44", 8);
+    OA_CHECK(&path_init_vtol_goal_at_point(goal, &rig.navigator, point, hooks) == &goal);
+    OA_CHECK(log.seen_head == 0x11111111u);
+    OA_CHECK(log.seen_unit == 0x22222222u);
+    OA_CHECK(log.seen_extra == 0x33333333u);
+    OA_CHECK(log.seen_tail == 0x44444444u);
+    OA_CHECK(log.seen_make_extra == 0);
+    uint32_t stored_head = 0;
+    uint32_t stored_extra = 0;
+    uint32_t stored_tail = 0;
+    std::memcpy(&stored_head, goal.block_after_unit, 4);
+    std::memcpy(&stored_extra, goal.link_rest, 4);
+    std::memcpy(&stored_tail, goal.link_rest + 4, 4);
+    OA_CHECK(stored_head == 0);
+    OA_CHECK(goal.target == 0);
+    OA_CHECK(stored_extra == 0);
+    OA_CHECK(stored_tail == 0);
+
+    log = Log{};
+    hooks = hooks_of(log);
     goal.flags = 0x100;
-    path_write_vtol_goal(goal, &log, hooks);
+    path_write_vtol_goal(goal, &bound, &log, hooks);
     OA_CHECK(log.bits.size() == 1);
     OA_CHECK(log.bits[0].first == 0x100);
     OA_CHECK(log.bits[0].second == 8);
@@ -622,9 +922,8 @@ void check_airborne() {
     log = Log{};
     hooks = hooks_of(log);
     goal.flags = 0x105;
-    goal.range = -2;
-    goal.link.unit = &bound;
-    path_write_vtol_goal(goal, &log, hooks);
+    goal.piece = -2;
+    path_write_vtol_goal(goal, &bound, &log, hooks);
     OA_CHECK(log.bits.size() == 3);
     OA_CHECK(log.bits[0].first == 0x105);
     OA_CHECK(log.bits[0].second == 8);
@@ -636,93 +935,169 @@ void check_airborne() {
     bound.flags = 0;
     log = Log{};
     hooks = hooks_of(log);
-    path_write_vtol_goal(goal, &log, hooks);
+    path_write_vtol_goal(goal, &bound, &log, hooks);
     OA_CHECK(log.bits[2].first == 0);
-    bound.flags = 0x01000000 | 0x1000;
+    bound.flags = k_alive | 0x1000u;
     log = Log{};
     hooks = hooks_of(log);
-    path_write_vtol_goal(goal, &log, hooks);
+    path_write_vtol_goal(goal, &bound, &log, hooks);
     OA_CHECK(log.bits[2].first == 0x00ab);
+    bound.flags = k_alive;
 
     log = Log{};
     hooks = hooks_of(log);
     goal.flags = 0xa3;
-    goal.along = 3;
-    goal.across = 4;
-    goal.spare = 5;
-    goal.x = 6;
-    goal.y = 7;
-    goal.z = 8;
-    path_write_vtol_goal(goal, &log, hooks);
+    goal.arrive_radius = 3;
+    goal.height_bias = 4;
+    goal.stored_heading = 5;
+    goal.position_x = 6;
+    goal.position_y = 7;
+    goal.position_z = 8;
+    path_write_vtol_goal(goal, &bound, &log, hooks);
     OA_CHECK(log.bits.size() == 6);
     OA_CHECK(log.bits[3].first == 6);
     OA_CHECK(log.bits[3].second == 32);
+    OA_CHECK(log.bits[4].first == 7);
+    OA_CHECK(log.bits[4].second == 32);
     OA_CHECK(log.bits[5].first == 8);
+    OA_CHECK(log.bits[5].second == 32);
+
+    log = Log{};
+    hooks = hooks_of(log);
+    goal.flags = 0x10;
+    goal.arrive_radius = 21;
+    path_write_vtol_goal(goal, &bound, &log, hooks);
+    OA_CHECK(log.bits.size() == 2);
+    if (log.bits.size() == 2) {
+        OA_CHECK(log.bits[1].first == 21);
+        OA_CHECK(log.bits[1].second == 16);
+    }
+
+    log = Log{};
+    hooks = hooks_of(log);
+    goal.flags = 0x40;
+    goal.stored_heading = 22;
+    path_write_vtol_goal(goal, &bound, &log, hooks);
+    OA_CHECK(log.bits.size() == 2);
+    if (log.bits.size() == 2) {
+        OA_CHECK(log.bits[1].first == 22);
+        OA_CHECK(log.bits[1].second == 16);
+    }
 
     std::array<KingdomsUnit, 3> pool{};
-    pool[1].flags = 0x01000000;
+    pool[0].flags = k_alive;
+    pool[0].slot_index = 0;
+    pool[1].flags = k_alive;
     pool[1].slot_index = 1;
-    pool[2].flags = 0x01000000 | 0x1000;
+    pool[2].flags = k_alive;
+    pool[2].slot_index = 2;
+    const UnitWindow window{pool.data(), &pool[2]};
+
     log = Log{};
     hooks = hooks_of(log);
     log.fields = {0x01, 7, 0};
-    AirborneGoal read{};
-    KingdomsUnit held{};
-    (void)path_read_vtol_goal(read, &held, &log, pool, hooks);
-    OA_CHECK(read.held == &held);
-    OA_CHECK(read.navigator == nullptr);
-    OA_CHECK(read.range == 7);
-    OA_CHECK(read.link.unit == nullptr);
+    VtolGoal read{};
+    fill_goal(read);
+    OA_CHECK(&path_read_vtol_goal(read, 0x55u, &log, window, hooks) == &read);
+    OA_CHECK(read.unit == 0x55u);
+    OA_CHECK(read.carried_prefix[4] == 0);
+    OA_CHECK(read.carried_prefix[5] == 0);
+    OA_CHECK(read.carried_prefix[6] == 0);
+    OA_CHECK(read.carried_prefix[7] == 0);
+    OA_CHECK(read.piece == 7);
+    OA_CHECK(read.target == 0);
+    OA_CHECK(log.rebound == nullptr);
     OA_CHECK(log.rebinds == 1);
+    OA_CHECK(log.bits[0].second == 8);
 
     log = Log{};
     hooks = hooks_of(log);
     log.fields = {0x01, 8, 1};
-    (void)path_read_vtol_goal(read, &held, &log, pool, hooks);
-    OA_CHECK(read.link.unit == &pool[1]);
+    OA_CHECK(&path_read_vtol_goal(read, 0x55u, &log, window, hooks) == &read);
+    OA_CHECK(log.rebound == &pool[1]);
+    OA_CHECK(read.target == 1);
 
     log = Log{};
     hooks = hooks_of(log);
     log.fields = {0x01, 8, 2};
-    (void)path_read_vtol_goal(read, &held, &log, pool, hooks);
-    OA_CHECK(read.link.unit == nullptr);
+    pool[2].flags = k_alive | 0x1000u;
+    OA_CHECK(&path_read_vtol_goal(read, 0x55u, &log, window, hooks) == &read);
+    OA_CHECK(log.rebound == nullptr);
+
+    pool[2].flags = k_alive;
+    log = Log{};
+    hooks = hooks_of(log);
+    log.fields = {0x01, 8, 2};
+    OA_CHECK(&path_read_vtol_goal(read, 0x55u, &log, window, hooks) == &read);
+    OA_CHECK(log.rebound == &pool[2]);
+    OA_CHECK(read.target == 2);
+
+    pool[1].flags = 0;
+    log = Log{};
+    hooks = hooks_of(log);
+    log.fields = {0x01, 8, 1};
+    OA_CHECK(&path_read_vtol_goal(read, 0x55u, &log, window, hooks) == &read);
+    OA_CHECK(log.rebound == nullptr);
+    pool[1].flags = k_alive;
+
+    log = Log{};
+    hooks = hooks_of(log);
+    log.fields = {0x79, 4, 1, 11, 12, 13, 14, 15, 16};
+    fill_goal(read);
+    OA_CHECK(&path_read_vtol_goal(read, 0x66u, &log, window, hooks) == &read);
+    check_widths(log, 9);
+    OA_CHECK(read.flags == 0x79);
+    OA_CHECK(read.piece == 4);
+    OA_CHECK(read.arrive_radius == 11);
+    OA_CHECK(read.height_bias == 12);
+    OA_CHECK(read.stored_heading == 13);
+    OA_CHECK(read.position_x == 14);
+    OA_CHECK(read.position_y == 15);
+    OA_CHECK(read.position_z == 16);
+    OA_CHECK(read.unit == 0x66u);
+    OA_CHECK(log.rebound == &pool[1]);
 
     log = Log{};
     hooks = hooks_of(log);
     log.fields = {0x20, 60, 61, 62};
-    read.x = 1;
-    read.along = 9;
-    (void)path_read_vtol_goal(read, &held, &log, pool, hooks);
-    OA_CHECK(read.x == 60);
-    OA_CHECK(read.y == 61);
-    OA_CHECK(read.z == 62);
-    OA_CHECK(read.along == 0);
-    OA_CHECK(read.across == 0);
-    OA_CHECK(read.spare == 0);
+    fill_goal(read);
+    OA_CHECK(&path_read_vtol_goal(read, 0x55u, &log, window, hooks) == &read);
+    OA_CHECK(read.position_x == 60);
+    OA_CHECK(read.position_y == 61);
+    OA_CHECK(read.position_z == 62);
+    OA_CHECK(read.arrive_radius == 0);
+    OA_CHECK(read.height_bias == 0);
+    OA_CHECK(read.stored_heading == 0);
     OA_CHECK(log.rebinds == 0);
 
     log = Log{};
     hooks = hooks_of(log);
     log.fields = {0x00};
-    read.x = 77;
-    (void)path_read_vtol_goal(read, &held, &log, pool, hooks);
-    OA_CHECK(read.x == 77);
+    read.position_x = 77;
+    OA_CHECK(&path_read_vtol_goal(read, 0x55u, &log, window, hooks) == &read);
+    OA_CHECK(read.position_x == 77);
+    OA_CHECK(log.bits[0].second == 8);
 
     log = Log{};
     hooks = hooks_of(log);
-    log.fields = {0x01, 4, 9};
-    read.held = &held;
-    (void)path_read_vtol_goal_loose(read, &log, hooks);
-    OA_CHECK(read.range == 4);
-    OA_CHECK(read.link.unit == nullptr);
+    log.fields = {0x79, 4, 9, 11, 12, 13, 14, 15, 16};
+    fill_goal(read);
+    read.unit = 0x55u;
+    OA_CHECK(&path_read_vtol_goal_loose(read, &log, hooks) == &read);
+    check_widths(log, 9);
+    OA_CHECK(read.piece == 4);
+    OA_CHECK(read.target == 0);
     OA_CHECK(log.rebinds == 0);
-    OA_CHECK(log.bits.size() == 3);
-    OA_CHECK(read.held == &held);
+    OA_CHECK(read.unit == 0x55u);
+    OA_CHECK(read.carried_prefix[4] == 0);
+    OA_CHECK(read.carried_prefix[7] == 0);
+    OA_CHECK(read.position_z == 16);
+    OA_CHECK(read.arrive_radius == 11);
 
+    Account account;
     AirborneGoalRecord stored{};
     stored.held_slot = 0x0011;
-    stored.link_bytes[0] = 0x22;
-    stored.link_bytes[1] = 0x33;
+    stored.link_words[0] = 0x00003322u;
     stored.bound_slot = 0x00ab;
     stored.flags = 0x00cd;
     stored.along = 1;
@@ -733,74 +1108,93 @@ void check_airborne() {
     stored.y = 6;
     stored.z = 7;
     stored.tail = 8;
-    log = Log{};
-    hooks = hooks_of(log);
-    log.bytes.resize(sizeof stored);
-    std::memcpy(log.bytes.data(), &stored, sizeof stored);
+    account.plant("air", &stored, sizeof stored);
     KingdomsUnit resolved_held{};
     KingdomsUnit resolved_bound{};
+    log = Log{};
+    hooks = hooks_of(log);
     log.resolved = {&resolved_held, &resolved_bound};
-    AirborneGoal loaded{};
-    (void)path_load_vtol_goal(loaded, &rig.navigator, &log, &log, hooks);
+    VtolGoal loaded{};
+    fill_goal(loaded);
+    log.watch = &loaded;
+    OA_CHECK(&path_load_vtol_goal(loaded, &account.saved, "air", hooks) == &loaded);
     OA_CHECK(log.words.size() == 2);
     OA_CHECK(log.words[0] == 0x33220011u);
     OA_CHECK(log.words[1] == 0x00cd00abu);
-    OA_CHECK(loaded.held == &resolved_held);
-    OA_CHECK(loaded.link.unit == &resolved_bound);
+    OA_CHECK(log.held_seen.size() == 2);
+    OA_CHECK(log.held_seen[0] == 0x11111111u);
+    OA_CHECK(log.held_seen[1] == 0x33220011u);
+    OA_CHECK(loaded.unit == 0x33220011u);
+    OA_CHECK(log.rebound == &resolved_bound);
     OA_CHECK(loaded.flags == 0x00cd);
-    OA_CHECK(loaded.along == 1);
-    OA_CHECK(loaded.across == 2);
-    OA_CHECK(loaded.spare == 3);
-    OA_CHECK(loaded.range == 4);
-    OA_CHECK(loaded.x == 5);
-    OA_CHECK(loaded.z == 7);
-    OA_CHECK(loaded.tail == 8);
+    OA_CHECK(loaded.arrive_radius == 1);
+    OA_CHECK(loaded.height_bias == 2);
+    OA_CHECK(loaded.stored_heading == 3);
+    OA_CHECK(loaded.piece == 4);
+    OA_CHECK(loaded.position_x == 5);
+    OA_CHECK(loaded.position_y == 6);
+    OA_CHECK(loaded.position_z == 7);
+    OA_CHECK(loaded.stand_off == 8);
     OA_CHECK(log.makes == 2);
     OA_CHECK(log.unlinks == 1);
 
+    account.plant("air-short", &stored, 4);
     log = Log{};
     hooks = hooks_of(log);
-    log.short_read = true;
     loaded.flags = 70;
-    (void)path_load_vtol_goal(loaded, &rig.navigator, &log, &log, hooks);
+    OA_CHECK(&path_load_vtol_goal(loaded, &account.saved, "air-short", hooks) == &loaded);
     OA_CHECK(loaded.flags == 70);
     OA_CHECK(log.unlinks == 1);
 
-    goal.held = &rig.unit;
-    goal.link.unit = &bound;
-    goal.flags = 0x00cd;
-    goal.along = 1;
-    goal.across = 2;
-    goal.spare = 3;
-    goal.range = 4;
-    goal.x = 5;
-    goal.y = 6;
-    goal.z = 7;
-    goal.tail = 8;
-    bound.flags = 0x01000000;
+    fill_goal(loaded);
+    loaded.flags = 0x00cd;
+    loaded.arrive_radius = 1;
+    loaded.height_bias = 2;
+    loaded.stored_heading = 3;
+    loaded.piece = 4;
+    loaded.position_x = 5;
+    loaded.position_y = 6;
+    loaded.position_z = 7;
+    loaded.stand_off = 8;
     log = Log{};
     hooks = hooks_of(log);
-    OA_CHECK(path_save_vtol_goal(goal, nullptr, &log, &log, hooks) == 1);
-    OA_CHECK(log.bytes.size() == 0x36);
+    OA_CHECK(path_save_vtol_goal(loaded, &rig.unit, &bound, &account.saved, "air", hooks) == 1);
     OA_CHECK(log.makes == 1);
     OA_CHECK(log.unlinks == 1);
+    AirborneGoalRecord written{};
+    OA_CHECK(bank::bank_blob_size(&account.saved) == 0x36);
+    bank::bank_blob_seek(&account.saved, 0);
+    OA_CHECK(bank::bank_blob_read(&account.saved, &written, sizeof written) == sizeof written);
+    const auto* bytes = reinterpret_cast<const uint8_t*>(&written);
     for (int index = 0; index < 8; ++index) {
-        OA_CHECK(log.bytes[static_cast<std::size_t>(index)] == 0);
+        OA_CHECK(bytes[index] == 0);
     }
     for (int index = 0x0a; index < 0x1a; ++index) {
-        OA_CHECK(log.bytes[static_cast<std::size_t>(index)] == 0);
+        OA_CHECK(bytes[index] == 0);
     }
-    AirborneGoalRecord written{};
-    std::memcpy(&written, log.bytes.data(), sizeof written);
     OA_CHECK(written.held_slot == 0x0011);
     OA_CHECK(written.bound_slot == 0x00ab);
     OA_CHECK(written.flags == 0x00cd);
+    OA_CHECK(written.along == 1);
+    OA_CHECK(written.across == 2);
+    OA_CHECK(written.spare == 3);
+    OA_CHECK(written.range == 4);
+    OA_CHECK(written.x == 5);
+    OA_CHECK(written.y == 6);
+    OA_CHECK(written.z == 7);
     OA_CHECK(written.tail == 8);
+
+    account.plant("kept", &stored, sizeof stored);
+    loaded.flags = 70;
+    log = Log{};
+    hooks = hooks_of(log);
+    OA_CHECK(&path_load_vtol_goal(loaded, &account.saved, nullptr, hooks) == &loaded);
+    OA_CHECK(loaded.flags == 70);
+    uint8_t gone[4] = {};
+    OA_CHECK(bank::bank_blob_read(&account.saved, gone, 4) == 0);
 }
 
 #ifndef _WIN32
-Log* end_log = nullptr;
-
 void expect_program_end(const char* expected, void (*call)()) {
     int pipe_fds[2] = {-1, -1};
     OA_CHECK(pipe(pipe_fds) == 0);
@@ -813,6 +1207,8 @@ void expect_program_end(const char* expected, void (*call)()) {
         dup2(pipe_fds[1], STDERR_FILENO);
         close(pipe_fds[0]);
         close(pipe_fds[1]);
+        struct rlimit cores{1, 1};
+        setrlimit(RLIMIT_CORE, &cores);
         call();
         _exit(0);
     }
@@ -839,19 +1235,88 @@ void expect_program_end(const char* expected, void (*call)()) {
     OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
 }
 
-void call_unset_bind() {
-    Rig rig;
+void call_missing_circle() {
     CircleGoal goal{};
+    (void)path_init_circle_goal(goal, nullptr, 0, 0, 0);
+}
+
+void call_missing_ring() {
+    RingGoal goal{};
+    (void)path_init_ring_goal(goal, nullptr, 0, 0, 0, 0);
+}
+
+void call_missing_rect() {
+    RectGoal goal{};
+    (void)path_init_rect_goal(goal, nullptr, 0, 0);
+}
+
+void call_missing_air() {
+    VtolGoal goal{};
+    GoalNavigator navigator{};
     GoalHooks hooks{};
-    (void)path_load_circle_goal(goal, &rig.navigator, end_log, end_log, hooks);
+    (void)path_init_vtol_goal_at_unit(goal, &navigator, nullptr, nullptr, 0, hooks);
+}
+
+void call_missing_point() {
+    VtolGoal goal{};
+    WorldPoint point{};
+    GoalHooks hooks{};
+    (void)path_init_vtol_goal_at_point(goal, nullptr, point, hooks);
+}
+
+void call_missing_bound() {
+    VtolGoal goal{};
+    WorldPoint point{};
+    GoalHooks hooks{};
+    (void)path_init_vtol_goal_bound(goal, nullptr, nullptr, point, hooks);
+}
+
+void call_unset_write() {
+    VtolGoal goal{};
+    GoalHooks hooks{};
+    path_write_vtol_goal(goal, nullptr, nullptr, hooks);
+}
+
+void call_unset_read() {
+    VtolGoal goal{};
+    GoalHooks hooks{};
+    hooks.link_make = on_make_quiet;
+    int reader = 0;
+    (void)path_read_vtol_goal(goal, 0, &reader, UnitWindow{}, hooks);
 }
 
 void call_unset_make() {
-    Rig rig;
-    AirborneGoal goal{};
-    NavPoint point{};
+    VtolGoal goal{};
+    GoalNavigator navigator{};
+    WorldPoint point{};
     GoalHooks hooks{};
-    (void)path_init_vtol_goal_at_point(goal, &rig.navigator, point, hooks);
+    (void)path_init_vtol_goal_at_point(goal, &navigator, point, hooks);
+}
+
+void call_unset_rebind() {
+    VtolGoal goal{};
+    GoalNavigator navigator{};
+    WorldPoint point{};
+    GoalHooks hooks{};
+    hooks.link_make = on_make_quiet;
+    (void)path_init_vtol_goal_bound(goal, &navigator, nullptr, point, hooks);
+}
+
+void call_unset_unlink() {
+    VtolGoal goal{};
+    GoalHooks hooks{};
+    hooks.link_make = on_make_quiet;
+    (void)path_save_vtol_goal(goal, nullptr, nullptr, nullptr, "air", hooks);
+}
+
+void call_unset_word() {
+    Account account;
+    AirborneGoalRecord record{};
+    account.plant("air", &record, sizeof record);
+    VtolGoal goal{};
+    GoalHooks hooks{};
+    hooks.link_make = on_make_quiet;
+    (void)path_load_vtol_goal(goal, &account.saved, "air", hooks);
 }
 
 void call_full_circle() {
@@ -861,13 +1326,12 @@ void call_full_circle() {
 }
 
 void call_full_ring() {
-    Rig rig;
+    KingdomsUnit unit{};
     RingGoal goal{};
-    goal.navigator = &rig.navigator;
     goal.outer = 64;
     std::array<GoalCell, 15> storage{};
     GoalCellList cells{storage, 0};
-    path_push_ring_samples(goal, cells);
+    path_push_ring_samples(goal, &unit, cells);
 }
 
 void call_full_rect() {
@@ -880,16 +1344,352 @@ void call_full_rect() {
 }
 
 void check_ends() {
-    Log log;
-    end_log = &log;
-    expect_program_end("not implemented: stream_bind\n", call_unset_bind);
+    expect_program_end("path_init_circle_goal: missing navigator unit\n", call_missing_circle);
+    expect_program_end("path_init_ring_goal: missing navigator unit\n", call_missing_ring);
+    expect_program_end("path_init_rect_goal: missing navigator unit\n", call_missing_rect);
+    expect_program_end("path_init_vtol_goal_at_unit: missing navigator unit\n", call_missing_air);
+    expect_program_end(
+        "path_init_vtol_goal_at_point: missing navigator unit\n", call_missing_point
+    );
+    expect_program_end("path_init_vtol_goal_bound: missing navigator unit\n", call_missing_bound);
+    expect_program_end("not implemented: write_bits\n", call_unset_write);
+    expect_program_end("not implemented: read_bits\n", call_unset_read);
     expect_program_end("not implemented: link_make\n", call_unset_make);
+    expect_program_end("not implemented: link_rebind\n", call_unset_rebind);
+    expect_program_end("not implemented: link_unlink\n", call_unset_unlink);
+    expect_program_end("not implemented: unit_from_word\n", call_unset_word);
     expect_program_end("list full: circle_cells\n", call_full_circle);
     expect_program_end("list full: ring_samples\n", call_full_ring);
     expect_program_end("list full: rect_edges\n", call_full_rect);
 }
 #endif
 
+// clang-format off
+// Reference cases, generated: set vwnhwhghrk, 5 cases. Do not edit by hand.
+enum PathCellInCircleBuffer : int8_t { path_cell_in_circle_goal };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathCellInCircleRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PathCellInCircleCase {
+    const char* name{};
+    PathCellInCircleRef goal_arg{};
+    int32_t x{};
+    int32_t z{};
+    int16_t goal_cell_x{};
+    int16_t goal_cell_z{};
+    int32_t goal_radius{};
+    int32_t goal_radius_squared{};
+    int32_t result{};
+};
+inline constexpr PathCellInCircleCase path_cell_in_circle_cases[] = {
+    {"origin", {path_cell_in_circle_goal, 0}, 0, 0, 0, 0, 0, 0, 1},
+    {"three four", {path_cell_in_circle_goal, 0}, 3, 4, 0, 0, 0, 25, 1},
+    {"just out", {path_cell_in_circle_goal, 0}, 3, 4, 0, 0, 0, 24, 0},
+    {"column not row", {path_cell_in_circle_goal, 0}, 0, 0, 0, 5, 0, 25, 1},
+    {"wrapped square", {path_cell_in_circle_goal, 0}, 65536, 0, 0, 0, 0, 0, 1},
+};
+// End of reference cases vwnhwhghrk.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set zgkqrkmmtv, 5 cases. Do not edit by hand.
+enum PathCircleDistanceBuffer : int8_t { path_circle_distance_goal };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathCircleDistanceRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PathCircleDistanceCase {
+    const char* name{};
+    PathCircleDistanceRef goal_arg{};
+    int32_t x{};
+    int32_t z{};
+    int16_t goal_cell_x{};
+    int16_t goal_cell_z{};
+    int32_t goal_radius{};
+    int32_t goal_radius_squared{};
+    int32_t result{};
+};
+inline constexpr PathCircleDistanceCase path_circle_distance_cases[] = {
+    {"origin", {path_circle_distance_goal, 0}, 0, 0, 0, 0, 0, 0, 0},
+    {"east", {path_circle_distance_goal, 0}, 3, 0, 0, 0, 0, 0, 54},
+    {"under radius", {path_circle_distance_goal, 0}, 2, 2, 0, 0, 51, 0, 0},
+    {"equal radius", {path_circle_distance_goal, 0}, 2, 2, 0, 0, 50, 0, 0},
+    {"one over", {path_circle_distance_goal, 0}, 2, 2, 0, 0, 49, 0, 1},
+};
+// End of reference cases zgkqrkmmtv.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set xrjryxwpvq, 7 cases. Do not edit by hand.
+enum PathCellInRingBuffer : int8_t { path_cell_in_ring_goal };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathCellInRingRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PathCellInRingCase {
+    const char* name{};
+    PathCellInRingRef goal_arg{};
+    int32_t x{};
+    int32_t z{};
+    int16_t goal_cell_x{};
+    int16_t goal_cell_z{};
+    int32_t goal_inner{};
+    int32_t goal_outer{};
+    int32_t goal_outer_squared{};
+    int32_t result{};
+};
+inline constexpr PathCellInRingCase path_cell_in_ring_cases[] = {
+    {"inside small", {path_cell_in_ring_goal, 0}, 3, 0, 0, 0, 5, 0, 100, 1},
+    {"outside square", {path_cell_in_ring_goal, 0}, 11, 0, 0, 0, 5, 0, 100, 0},
+    {"centre outside inner", {path_cell_in_ring_goal, 0}, 0, 0, 0, 0, 5, 0, 100, 0},
+    {"square met", {path_cell_in_ring_goal, 0}, 3, 0, 0, 0, 0, 0, 9, 1},
+    {"wide east", {path_cell_in_ring_goal, 0}, 128000000, 16000, 0, 0, 2048000016, 0, 2147483647, 1},
+    {"wide north-east", {path_cell_in_ring_goal, 0}, 98000000, 14000, 0, 0, 1568000016, 0, 2147483647, 1},
+    {"wide north", {path_cell_in_ring_goal, 0}, -12000, 72000000, 0, 0, 1152000016, 0, 2147483647, 1},
+};
+// End of reference cases xrjryxwpvq.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set vgmgvnhswx, 8 cases. Do not edit by hand.
+enum PathRingDistanceBuffer : int8_t { path_ring_distance_goal };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathRingDistanceRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PathRingDistanceCase {
+    const char* name{};
+    PathRingDistanceRef goal_arg{};
+    int32_t x{};
+    int32_t z{};
+    int16_t goal_cell_x{};
+    int16_t goal_cell_z{};
+    int32_t goal_inner{};
+    int32_t goal_outer{};
+    int32_t goal_outer_squared{};
+    int32_t result{};
+};
+inline constexpr PathRingDistanceCase path_ring_distance_cases[] = {
+    {"centre", {path_ring_distance_goal, 0}, 0, 0, 0, 0, 4, 10, 0, 4},
+    {"outside", {path_ring_distance_goal, 0}, 20, 0, 0, 0, 4, 10, 0, 350},
+    {"between", {path_ring_distance_goal, 0}, 6, 0, 0, 0, 4, 10, 0, 98},
+    {"on the ring", {path_ring_distance_goal, 0}, 3, 0, 0, 0, 5, 100, 0, 0},
+    {"wide zero", {path_ring_distance_goal, 0}, 128000000, 16000, 0, 0, 2048000016, 0, 0, 0},
+    {"wide swapped", {path_ring_distance_goal, 0}, -16000, 128000000, 0, 0, 2048000016, 0, 0, 0},
+    {"wide five", {path_ring_distance_goal, 0}, 128000000, 16000, 0, 0, 2048000021, 0, 0, 5},
+    {"large gap", {path_ring_distance_goal, 0}, 134217728, 0, 0, 0, 5, 100, 0, -2147483643},
+};
+// End of reference cases vgmgvnhswx.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set hmkxpmgmxz, 6 cases. Do not edit by hand.
+enum PathCellOnRectBuffer : int8_t { path_cell_on_rect_goal };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathCellOnRectRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PathCellOnRectCase {
+    const char* name{};
+    PathCellOnRectRef goal_arg{};
+    int32_t x{};
+    int32_t z{};
+    int32_t goal_left{};
+    int32_t goal_right{};
+    int32_t goal_bottom{};
+    int32_t goal_top{};
+    int32_t result{};
+};
+inline constexpr PathCellOnRectCase path_cell_on_rect_cases[] = {
+    {"left edge", {path_cell_on_rect_goal, 0}, 0, 2, 0, 4, 0, 4, 1},
+    {"right column", {path_cell_on_rect_goal, 0}, 4, 2, 0, 4, 0, 4, 1},
+    {"top row", {path_cell_on_rect_goal, 0}, 2, 4, 0, 4, 0, 4, 1},
+    {"bottom row", {path_cell_on_rect_goal, 0}, 5, 0, 5, 1, 0, 4, 1},
+    {"inside", {path_cell_on_rect_goal, 0}, 2, 2, 0, 4, 0, 4, 0},
+    {"outside", {path_cell_on_rect_goal, 0}, -1, 0, 0, 4, 0, 4, 0},
+};
+// End of reference cases hmkxpmgmxz.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set swqrghmqks, 5 cases. Do not edit by hand.
+enum PathRectDistanceBuffer : int8_t { path_rect_distance_goal };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathRectDistanceRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PathRectDistanceCase {
+    const char* name{};
+    PathRectDistanceRef goal_arg{};
+    int32_t x{};
+    int32_t z{};
+    int32_t goal_left{};
+    int32_t goal_right{};
+    int32_t goal_bottom{};
+    int32_t goal_top{};
+    int32_t result{};
+};
+inline constexpr PathRectDistanceCase path_rect_distance_cases[] = {
+    {"centre", {path_rect_distance_goal, 0}, 2, 2, 0, 4, 0, 4, 32},
+    {"nearer right", {path_rect_distance_goal, 0}, 8, 5, 0, 10, 0, 10, 32},
+    {"past right", {path_rect_distance_goal, 0}, 12, 5, 0, 10, 0, 10, 32},
+    {"outside corner", {path_rect_distance_goal, 0}, -1, -1, 0, 4, 0, 4, 22},
+    {"below", {path_rect_distance_goal, 0}, 2, -2, 0, 4, 0, 4, 32},
+};
+// End of reference cases swqrghmqks.
+// Reference cases, generated: set jhjwmqwxjk, 3 cases. Do not edit by hand.
+enum PathRingWorldPointBuffer : int8_t { path_ring_world_point_goal, path_ring_world_point_navigator, path_ring_world_point_unit, path_ring_world_point_point };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathRingWorldPointRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PathRingWorldPointCase {
+    const char* name{};
+    PathRingWorldPointRef goal_arg{};
+    PathRingWorldPointRef out_arg{};
+    PathRingWorldPointRef goal_nav_ptr{};
+    int16_t goal_cell_x{};
+    int16_t goal_cell_z{};
+    int32_t goal_inner{};
+    int32_t goal_outer{};
+    PathRingWorldPointRef navigator_unit_ptr{};
+    int32_t unit_pos_x{};
+    int32_t unit_pos_y{};
+    int32_t unit_pos_z{};
+    int16_t unit_footprint_x{};
+    int16_t unit_footprint_z{};
+    int32_t point_y{};
+    int32_t result{};
+    /// Index into path_ring_world_point_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr PathRingWorldPointCase path_ring_world_point_cases[] = {
+    {"known axis", {path_ring_world_point_goal, 0}, {path_ring_world_point_point, 0}, {path_ring_world_point_navigator, 0}, 0, 0, 0, 64, {path_ring_world_point_unit, 0}, 0, 6, 1, 0, 0, 572662306, 1, 0, 1},
+    {"on the cell", {path_ring_world_point_goal, 0}, {path_ring_world_point_point, 0}, {path_ring_world_point_navigator, 0}, 1, 0, 0, 16, {path_ring_world_point_unit, 0}, 1048576, 0, 0, 0, 0, 572662306, 1, 1, 2},
+    {"off axis", {path_ring_world_point_goal, 0}, {path_ring_world_point_point, 0}, {path_ring_world_point_navigator, 0}, 0, 0, 0, 64, {path_ring_world_point_unit, 0}, 1048576, 0, 2097152, 0, 0, 572662306, 1, 3, 4},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PathRingWorldPointChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr PathRingWorldPointChange path_ring_world_point_changes[] = {
+    {path_ring_world_point_point, 10, 0x20},
+    {path_ring_world_point_point, 2, 0x10},
+    {path_ring_world_point_point, 10, 0x08},
+    {path_ring_world_point_point, 1, 0x63},
+    {path_ring_world_point_point, 2, 0x0e},
+    {path_ring_world_point_point, 9, 0x95},
+    {path_ring_world_point_point, 10, 0x1c},
+};
+// End of reference cases jhjwmqwxjk.
+// clang-format on
+
+void check_recorded() {
+    for (const PathCellInCircleCase& item : path_cell_in_circle_cases) {
+        CircleGoal goal{};
+        goal.cell.x = item.goal_cell_x;
+        goal.cell.z = item.goal_cell_z;
+        goal.radius = item.goal_radius;
+        goal.radius_squared = item.goal_radius_squared;
+        OA_CHECK(path_cell_in_circle(goal, item.x, item.z) == item.result);
+    }
+    for (const PathCircleDistanceCase& item : path_circle_distance_cases) {
+        CircleGoal goal{};
+        goal.cell.x = item.goal_cell_x;
+        goal.cell.z = item.goal_cell_z;
+        goal.radius = item.goal_radius;
+        goal.radius_squared = item.goal_radius_squared;
+        OA_CHECK(path_circle_distance(goal, item.x, item.z) == item.result);
+    }
+    for (const PathCellInRingCase& item : path_cell_in_ring_cases) {
+        RingGoal goal{};
+        goal.cell.x = item.goal_cell_x;
+        goal.cell.z = item.goal_cell_z;
+        goal.inner = item.goal_inner;
+        goal.outer = item.goal_outer;
+        goal.outer_squared = item.goal_outer_squared;
+        OA_CHECK(path_cell_in_ring(goal, item.x, item.z) == item.result);
+    }
+    for (const PathRingDistanceCase& item : path_ring_distance_cases) {
+        RingGoal goal{};
+        goal.cell.x = item.goal_cell_x;
+        goal.cell.z = item.goal_cell_z;
+        goal.inner = item.goal_inner;
+        goal.outer = item.goal_outer;
+        goal.outer_squared = item.goal_outer_squared;
+        OA_CHECK(path_ring_distance(goal, item.x, item.z) == item.result);
+    }
+    for (const PathCellOnRectCase& item : path_cell_on_rect_cases) {
+        RectGoal goal{};
+        goal.left = item.goal_left;
+        goal.right = item.goal_right;
+        goal.bottom = item.goal_bottom;
+        goal.top = item.goal_top;
+        OA_CHECK(path_cell_on_rect(goal, item.x, item.z) == item.result);
+    }
+    for (const PathRectDistanceCase& item : path_rect_distance_cases) {
+        RectGoal goal{};
+        goal.left = item.goal_left;
+        goal.right = item.goal_right;
+        goal.bottom = item.goal_bottom;
+        goal.top = item.goal_top;
+        OA_CHECK(path_rect_distance(goal, item.x, item.z) == item.result);
+    }
+    for (const PathRingWorldPointCase& item : path_ring_world_point_cases) {
+        RingGoal goal{};
+        goal.cell.x = item.goal_cell_x;
+        goal.cell.z = item.goal_cell_z;
+        goal.inner = item.goal_inner;
+        goal.outer = item.goal_outer;
+        KingdomsUnit unit{};
+        unit.pos_x = item.unit_pos_x;
+        unit.pos_y = item.unit_pos_y;
+        unit.pos_z = item.unit_pos_z;
+        unit.footprint_x = item.unit_footprint_x;
+        unit.footprint_z = item.unit_footprint_z;
+        WorldPoint out{};
+        out.y = item.point_y;
+        OA_CHECK(path_ring_world_point(goal, &unit, out) == item.result);
+        uint8_t expect[12] = {};
+        std::memcpy(expect + 4, &item.point_y, sizeof item.point_y);
+        for (uint32_t index = 0; index < item.change_count; ++index) {
+            const PathRingWorldPointChange& change =
+                path_ring_world_point_changes[item.first_change + index];
+            OA_CHECK(change.buffer == path_ring_world_point_point);
+            OA_CHECK(change.offset < sizeof expect);
+            if (change.offset < sizeof expect) {
+                expect[change.offset] = change.value;
+            }
+        }
+        int32_t expect_x = 0;
+        int32_t expect_y = 0;
+        int32_t expect_z = 0;
+        std::memcpy(&expect_x, expect, 4);
+        std::memcpy(&expect_y, expect + 4, 4);
+        std::memcpy(&expect_z, expect + 8, 4);
+        OA_CHECK(out.x == expect_x);
+        OA_CHECK(out.y == expect_y);
+        OA_CHECK(out.z == expect_z);
+    }
+}
 } // namespace
 
 int main() {
@@ -897,6 +1697,7 @@ int main() {
     check_ring();
     check_rect();
     check_airborne();
+    check_recorded();
 #ifndef _WIN32
     check_ends();
 #endif

@@ -75,7 +75,10 @@ void check_layout() {
     OA_CHECK(offsetof(VtolGoal, unit) == 18);
     OA_CHECK(offsetof(VtolGoal, block_after_unit) == 22);
     OA_CHECK(offsetof(VtolGoal, target) == 26);
-    OA_CHECK(sizeof(VtolGoal) == 30);
+    OA_CHECK(offsetof(VtolGoal, link_rest) == 0x1e);
+    OA_CHECK(offsetof(VtolGoal, position_x) == 0x26);
+    OA_CHECK(offsetof(VtolGoal, stand_off) == 0x32);
+    OA_CHECK(sizeof(VtolGoal) == 0x36);
     OA_CHECK(offsetof(WorldPoint, x) == 0);
     OA_CHECK(offsetof(WorldPoint, y) == 4);
     OA_CHECK(offsetof(WorldPoint, z) == 8);
