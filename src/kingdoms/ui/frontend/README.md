@@ -16,3 +16,7 @@ The screen and options groups still list routines without bodies. Routines that 
 `not_implemented` prints `not implemented:` and the name, then ends the program. `not_implemented_routines` on each group returns that group's names.
 
 `kingdoms-ui-frontend` checks dialog answers, line breaks, search timing, option copies, the session list and join errors, and the version notice with the game's own text when `OA_KINGDOMS_GAME_DIR` names the installed game. It also checks the chooser, player dialogs, campaign book, window placement and sound calls. Missing routines end the program with their names. `kingdoms-ui-frontend-09` checks the scroll speed, Enter and Escape, and the reject dialogue.
+
+- `frontend/objects.hpp` and `src/ui-frontend-05.cpp` open the movie player, clear a blank screen object and the list it carries, arm one button line, and open the menu for one gathering-list row. `ui_init_movie_player`, `ui_alloc_child_once`, `ui_init_blank_object`, `ui_push_button_child`, and `ui_fill_boneyards_lists` have their bodies. This group's list of routines with no body is empty.
+
+`kingdoms-ui-frontend-05` checks those routines.

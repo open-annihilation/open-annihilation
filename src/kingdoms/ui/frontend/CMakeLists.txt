@@ -9,6 +9,7 @@ add_library(oa-kingdoms-ui-frontend
   src/ui-frontend-02.cpp
   src/ui-frontend-03.cpp
   src/ui-frontend-04.cpp
+  src/ui-frontend-05.cpp
   src/ui-frontend-08.cpp
   src/ui-frontend-09.cpp)
 add_library(oa::kingdoms::ui::frontend ALIAS oa-kingdoms-ui-frontend)
@@ -32,6 +33,12 @@ if(BUILD_TESTING)
             oa-formats-hpi oa-test-game-data)
   add_test(NAME kingdoms-ui-frontend COMMAND oa-kingdoms-ui-frontend-test)
   oa_kingdoms_game_data_tests(kingdoms-ui-frontend)
+
+  add_executable(oa-kingdoms-ui-frontend-05-test
+    tests/ui-frontend-05_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-frontend-05-test
+    PRIVATE oa-kingdoms-ui-frontend oa-test-support)
+  add_test(NAME kingdoms-ui-frontend-05 COMMAND oa-kingdoms-ui-frontend-05-test)
 
   add_executable(oa-kingdoms-ui-frontend-09-test tests/ui-frontend-09_test.cpp)
   target_link_libraries(oa-kingdoms-ui-frontend-09-test

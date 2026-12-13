@@ -9,6 +9,7 @@
 #include "oa/kingdoms/ui/frontend/profiles.hpp"
 #include "oa/kingdoms/ui/frontend/reject.hpp"
 #include "oa/kingdoms/ui/frontend/screens.hpp"
+#include "oa/kingdoms/ui/frontend/objects.hpp"
 #include "oa/kingdoms/ui/frontend/startup.hpp"
 
 #include <string_view>
