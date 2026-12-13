@@ -512,8 +512,8 @@ void check_bind() {
     OA_CHECK((ramp.samples[1] & 0x8000) == 0);
 }
 
-// Cases that close the surviving mutations of review 2. Values marked "program" are the original's own output.
-void check_review_two() {
+// Clipped draws, short tables and uneven pitches. Values marked "program" are the original's own output.
+void check_clipped_draws() {
     // 1. Both pitches wider than the walked planes (program: 316191ffc15021ff).
     {
         const auto pairs = filled(65536, 3, 1);
@@ -667,6 +667,6 @@ int main() {
     check_bounds();
     check_shipped_tables_stay();
     check_bind();
-    check_review_two();
+    check_clipped_draws();
     return oa::test::check_exit_status();
 }
