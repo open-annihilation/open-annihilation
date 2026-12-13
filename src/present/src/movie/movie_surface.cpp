@@ -28,13 +28,13 @@ void forward_sound(void* user, int32_t enabled) noexcept {
 }
 
 /// Playback record the shared open routine writes. Its decoder takes flags;
-/// the flags are not passed on to this game's decoder.
+/// the flags are not passed on to this game's decoder. The three words are
+/// the caller's own, so each is written when the shared routine writes it.
 struct OpenView {
     oa::media::playback::MovieDecoder decoder{};
-    int32_t last_full_frame{};
-    int32_t stopped{};
-    uint32_t format{};
-    int32_t owns_device{};
+    int32_t& last_full_frame;
+    int32_t& stopped;
+    int32_t& owns_device;
 };
 
 } // namespace
@@ -47,10 +47,7 @@ int32_t open_movie(
     int32_t (*simulate)(int32_t rate)
 ) noexcept {
     OpenSlot slot{movie.decoder.open, movie.decoder.user, movie.decoder.set_sound};
-    OpenView view;
-    view.stopped = movie.stopped;
-    view.last_full_frame = movie.last_full_frame;
-    view.owns_device = movie.owns_device;
+    OpenView view{{}, movie.last_full_frame, movie.stopped, movie.owns_device};
     if (movie.decoder.open != nullptr) {
         view.decoder.open = open_with_flags;
         view.decoder.user = &slot;
@@ -59,13 +56,9 @@ int32_t open_movie(
         view.decoder.set_sound = forward_sound;
         view.decoder.user = &slot;
     }
-    const int32_t opened = oa::media::playback::open_movie(
+    return oa::media::playback::open_movie(
         view, path, sound, simulate_rate, simulate, eight_bit_policy.open_flags
     );
-    movie.stopped = view.stopped;
-    movie.last_full_frame = view.last_full_frame;
-    movie.owns_device = view.owns_device;
-    return opened;
 }
 
 void close_movie(MoviePlayback& movie) noexcept {
