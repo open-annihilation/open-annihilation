@@ -13,13 +13,9 @@
 
 namespace oa::kingdoms::ui::console {
 
-/// Edit line the console dialog points at. A null character pointer is an empty line.
-struct ConsoleEdit {
-    const char* characters = nullptr;
-};
-
 /// Console dialog. The height, the two send channels and the edit line are the fields
-/// the key and placement routines read. The carried bytes stay with the dialog.
+/// the key and placement routines read. The carried bytes stay with the dialog. `edit`
+/// is the edit line's 32-bit reference, 0 for none; `edit_characters` resolves it.
 #pragma pack(push, 1)
 
 struct ConsoleDialog {
@@ -31,7 +27,7 @@ struct ConsoleDialog {
     uint8_t chat_channel = 0;
     uint8_t carried_after_chat[9] = {};
     uint8_t editing = 0;
-    ConsoleEdit* edit = nullptr;
+    oa_ref32 edit = 0;
 };
 
 #pragma pack(pop)
@@ -73,7 +69,9 @@ OA_ASSERT_SIZE(UnitMask, 64);
 /// `close_edit` returns its full result, and the key routine keeps every bit above the low
 /// byte. `dispatch_command` receives the text after the leading '+' and the flag 1, and its
 /// full result is kept the same way when the line is not sent. `send_line` receives the seat,
-/// the address of the channel byte, the line, 4 and 0. `other_key` returns its full result.
+/// the address of the channel byte, the line, 4 and 0. `edit_characters` returns the
+/// characters of the edit line `edit` names; a null result is an empty line. `focus_edit`
+/// receives the dialog's `edit` reference. `other_key` returns its full result.
 struct DialogHooks {
     void* context = nullptr;
     ConsoleDialog* (*construct_dialog)(void* context, ConsoleDialog* storage) = nullptr;
@@ -92,7 +90,8 @@ struct DialogHooks {
         int32_t kind,
         int32_t extra
     ) = nullptr;
-    void (*focus_edit)(void* context, ConsoleEdit* edit) = nullptr;
+    const char* (*edit_characters)(void* context, oa_ref32 edit) = nullptr;
+    void (*focus_edit)(void* context, oa_ref32 edit) = nullptr;
     int32_t (*other_key)(void* context, ConsoleDialog* dialog, const ConsoleKeyEvent* event) =
         nullptr;
 };

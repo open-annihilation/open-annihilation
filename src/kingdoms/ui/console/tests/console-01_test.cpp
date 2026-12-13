@@ -39,6 +39,17 @@ void check_label_counts() {
     OA_CHECK(ready_label_count + ground_label_count + air_label_count + order_label_count == 77);
 }
 
+// A new dialog has no edit line, and the line is a four-byte reference just past the
+// editing byte, as the program lays it out on every host.
+void check_dialog_starts_without_edit_line() {
+    using oa::kingdoms::ui::console::ConsoleDialog;
+    const ConsoleDialog dialog{};
+    OA_CHECK(dialog.edit == 0);
+    OA_CHECK(dialog.editing == 0);
+    OA_CHECK(sizeof dialog.edit == 4);
+    OA_CHECK(sizeof(ConsoleDialog) == 0xba);
+}
+
 #ifndef _WIN32
 // No routine is declared. The call proves the printer ends the program and
 // writes the name it was given.
@@ -85,6 +96,7 @@ void check_not_implemented_ends_the_program() {
 int main() {
     check_not_implemented_names();
     check_label_counts();
+    check_dialog_starts_without_edit_line();
 #ifndef _WIN32
     check_not_implemented_ends_the_program();
 #endif
