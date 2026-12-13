@@ -10,7 +10,8 @@ target_link_libraries(oa-kingdoms-media-video
     oa-kingdoms-core-game
     oa-kingdoms-core-ui
   PRIVATE
-    oa-options)
+    oa-options
+    oa-present-display-tables)
 target_compile_features(oa-kingdoms-media-video PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
