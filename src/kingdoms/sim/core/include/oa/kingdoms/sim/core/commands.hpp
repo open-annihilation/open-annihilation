@@ -9,6 +9,7 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/core/cache.hpp"
 
 #include <array>
 #include <cstddef>
@@ -49,8 +50,11 @@ struct ConsoleHooks {
     ) noexcept = nullptr;
 };
 
-/// Prints one usage line. The text is the first argument. The three numbers
-/// are passed through as 2, then 0, then 10.
+/// Prints one usage line. The text is the first argument. The line is stored
+/// in the chat ring with the tick. `second` is kept as its low four bits in
+/// the line's flag byte. `third` is stored as a 16-bit word. `fourth` is used
+/// as its low byte, the seat the line is from; 10 is the value for which no
+/// arrival sound is played. This caller passes 2, then 0, then 10.
 struct UsageHooks {
     void* context = nullptr;
     void (*print_line)(
@@ -58,17 +62,13 @@ struct UsageHooks {
     ) noexcept = nullptr;
 };
 
-/// Reports the object-cache size, then rebuilds the cache the match names.
+/// Reports the object-cache size.
 ///
 /// `report_cache_size` takes no arguments. It asks the cache to rebuild and
-/// then reports the size. `rebuild_object_cache` is a separate call made
-/// after that. Its object is the cache `KingdomsGame.object_cache` names.
-/// When that cache has a capacity it asks for a shorter block, then clears
-/// the held slot. An unset hook ends the program and names the call.
+/// then reports the size. An unset hook ends the program and names the call.
 struct CacheHooks {
     void* context = nullptr;
     void (*report_cache_size)(void* context) noexcept = nullptr;
-    void (*rebuild_object_cache)(void* context, oa_ref32 object_cache) noexcept = nullptr;
 };
 
 /// Adds recharge to the current mana, or spends a cloak cost from it.
@@ -197,18 +197,20 @@ sim_heading_vector_negated(uint16_t heading, int32_t magnitude) noexcept;
 /// Two tokens parse token 1, with fallback 0. The parsed value is stored as
 /// a float. When that parsed value is below one half, or is not a number,
 /// the stored scale becomes one half. Any other token count stores 1 and
-/// does not parse. Both cache calls then run, the size report first.
+/// does not parse. The size report then runs, and after it
+/// `cache::sim_rebuild_object_cache` on `object_cache`. The caller resolves
+/// `KingdomsGame.object_cache` to that cache.
 ///
 /// @param command command whose token count is read
 /// @param[out] scale object-cache scale
-/// @param game match whose object-cache slot is passed to the rebuild
+/// @param[in,out] object_cache cache the match's object-cache slot names
 /// @param console token parser
-/// @param cache size report and rebuild
+/// @param cache size report
 /// @quirk A parsed value that is not a number stores one half.
 void sim_set_object_cache_scale(
     const ConsoleCommand& command,
     float& scale,
-    const KingdomsGame& game,
+    cache::ObjectCache& object_cache,
     const ConsoleHooks& console,
     const CacheHooks& cache
 ) noexcept;

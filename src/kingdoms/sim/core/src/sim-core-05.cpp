@@ -12,6 +12,8 @@
 
 #include <bit>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 
 namespace oa::kingdoms::sim::core::commands {
 namespace {
@@ -136,6 +138,15 @@ constexpr char selected_units[] = "selected units";
     oa::kingdoms::sim::core::not_implemented(name);
 }
 
+/// Names `name` and ends the program.
+///
+/// Nothing is written past the list.
+[[noreturn]] void end_list_full(const char* name) noexcept {
+    std::fprintf(stderr, "list full: %s\n", name);
+    std::fflush(stderr);
+    std::abort();
+}
+
 template <typename Hook>
 void require_hook(Hook hook, std::string_view name) noexcept {
     if (hook == nullptr)
@@ -214,7 +225,7 @@ HeadingVector sim_heading_vector_negated(uint16_t heading, int32_t magnitude) no
 void sim_set_object_cache_scale(
     const ConsoleCommand& command,
     float& scale,
-    const KingdomsGame& game,
+    cache::ObjectCache& object_cache,
     const ConsoleHooks& console,
     const CacheHooks& cache
 ) noexcept {
@@ -230,8 +241,7 @@ void sim_set_object_cache_scale(
     }
     require_hook(cache.report_cache_size, "object cache size");
     cache.report_cache_size(cache.context);
-    require_hook(cache.rebuild_object_cache, "sim_rebuild_object_cache");
-    cache.rebuild_object_cache(cache.context, game.object_cache);
+    cache::sim_rebuild_object_cache(object_cache);
 }
 
 void sim_set_selected_experience(
@@ -257,7 +267,7 @@ void sim_set_selected_experience(
     SelectedUnit next{};
     while (selection.next_selected(selection.context, next)) {
         if (count >= store.size())
-            missing(selected_units);
+            end_list_full(selected_units);
         store[count] = next;
         ++count;
     }

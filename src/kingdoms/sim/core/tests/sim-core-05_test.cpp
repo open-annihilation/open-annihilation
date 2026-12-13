@@ -25,7 +25,7 @@ namespace {
 using oa::kingdoms::KingdomsGame;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
-using oa::kingdoms::oa_ref32;
+using oa::kingdoms::sim::core::cache::ObjectCache;
 using oa::kingdoms::sim::core::commands::ActivityHooks;
 using oa::kingdoms::sim::core::commands::CacheHooks;
 using oa::kingdoms::sim::core::commands::ConsoleCommand;
@@ -332,6 +332,28 @@ void check_mana() {
     OA_CHECK(dead.activity.count == 0);
     OA_CHECK(dead.unit.mana_current == 2.0f);
 
+    ManaWorld marked{};
+    marked.unit.flags = 0x00000001u;
+    marked.unit.build_remaining = 0.0f;
+    marked.unit.mana_current = 2.0f;
+    marked.unit.mana_max = 10.0f;
+    marked.definition.mana_recharge = 1.0f;
+    run_mana(marked);
+    OA_CHECK(marked.mana.adds == 0);
+    OA_CHECK(marked.activity.count == 0);
+    OA_CHECK(marked.unit.mana_current == 2.0f);
+
+    ManaWorld far{};
+    far.unit.flags = 0x01000200u;
+    far.unit.build_remaining = 1.0f;
+    far.unit.mana_current = 1.0f;
+    far.definition.cloak_cost = 5.0f;
+    far.game.sim_tick = 0x7ffffff0u;
+    far.cloak_wait = 5;
+    run_mana(far);
+    OA_CHECK(far.cloak_wait == 0x8000004au);
+    OA_CHECK(far.activity.modes[0] == 0);
+
     ManaWorld dropped{};
     dropped.unit.flags = 0x01000200u;
     dropped.unit.build_remaining = 0.0f;
@@ -372,8 +394,8 @@ struct FloatTokens {
 
 struct CacheLog {
     int calls = 0;
-    char order[2]{};
-    oa_ref32 cache = 0;
+    const ObjectCache* object_cache = nullptr;
+    bool held_when_reported = false;
 };
 
 double
@@ -389,17 +411,8 @@ token_float(void* context, const ConsoleCommand& command, int32_t index, double 
 
 void report_cache_size(void* context) noexcept {
     auto* log = static_cast<CacheLog*>(context);
-    if (log->calls < 2)
-        log->order[log->calls] = 's';
     log->calls += 1;
-}
-
-void rebuild_cache(void* context, oa_ref32 cache) noexcept {
-    auto* log = static_cast<CacheLog*>(context);
-    if (log->calls < 2)
-        log->order[log->calls] = 'r';
-    log->calls += 1;
-    log->cache = cache;
+    log->held_when_reported = log->object_cache != nullptr && log->object_cache->held != nullptr;
 }
 
 void check_scale(int32_t count, double parsed, uint32_t want, int parses) {
@@ -411,25 +424,26 @@ void check_scale(int32_t count, double parsed, uint32_t want, int parses) {
     ConsoleHooks console{};
     console.context = &tokens;
     console.token_float = token_float;
+    int held_block = 0;
+    ObjectCache object_cache{};
+    object_cache.capacity = 0;
+    object_cache.held = &held_block;
     CacheLog cache_log{};
+    cache_log.object_cache = &object_cache;
     CacheHooks cache{};
     cache.context = &cache_log;
     cache.report_cache_size = report_cache_size;
-    cache.rebuild_object_cache = rebuild_cache;
-    KingdomsGame game{};
-    game.object_cache = 0x11u;
     float scale = bits_to_float(0x3e800000u);
-    sim_set_object_cache_scale(command, scale, game, console, cache);
+    sim_set_object_cache_scale(command, scale, object_cache, console, cache);
     OA_CHECK(float_bits(scale) == want);
     OA_CHECK(tokens.calls == parses);
     if (parses == 1) {
         OA_CHECK(tokens.index == 1);
         OA_CHECK(tokens.fallback == 0.0);
     }
-    OA_CHECK(cache_log.calls == 2);
-    OA_CHECK(cache_log.order[0] == 's');
-    OA_CHECK(cache_log.order[1] == 'r');
-    OA_CHECK(cache_log.cache == 0x11u);
+    OA_CHECK(cache_log.calls == 1);
+    OA_CHECK(cache_log.held_when_reported);
+    OA_CHECK(object_cache.held == nullptr);
 }
 
 void check_scale() {
@@ -704,6 +718,9 @@ void check_wind() {
     check_wind_store(3782276673u, 65536, 0x4000, 65536, 0, 0x4000, 1000, 1300, 1073741824u);
     check_wind_store(4028364353u, 65536, 0x4000, 65536, 0, 0x4000, 1000, 1420, 2147418112u);
     check_wind_store(577304129u, 65536, 0x4000, 65536, 0, 0x4000, 0xfffffff0u, 344, 1561853952u);
+    check_wind_store(
+        577304129u, 1600000001, 0x6000, 1131445313, -1131445313, 0x6000, 1000, 1360, 1561853952u
+    );
 }
 
 struct NameStore {
@@ -728,6 +745,14 @@ void check_names_copied() {
     check_one_name(table, 1, "Mage");
     check_one_name(table, 0x10000u, "Archer");
     check_one_name(table, 0x10001u, "Mage");
+
+    std::snprintf(table[1].unitname, sizeof table[1].unitname, "Mage");
+    std::memset(table[1].unitname + 5, 'q', 27);
+    NameStore padded{};
+    std::memset(padded.destination, 'Z', sizeof padded.destination);
+    sim_copy_unit_def_name(padded.destination, table, 1);
+    const char padded_want[32] = "Mage";
+    OA_CHECK(std::memcmp(padded.destination, padded_want, 32) == 0);
 
     std::memset(table[0].unitname, 'A', sizeof table[0].unitname);
     table[0].description[0] = 'X';
@@ -867,17 +892,48 @@ void call_unset_usage() {
     sim_command_set_wind(command, game, generator, console, usage);
 }
 
-void call_unset_rebuild() {
+void call_unset_spend() {
+    KingdomsUnit unit{};
+    unit.flags = 0x01000200u;
+    unit.build_remaining = 1.0f;
+    unit.mana_current = 5.0f;
+    KingdomsUnitDef definition{};
+    definition.cloak_cost = 1.0f;
+    KingdomsGame game{};
+    uint32_t wait = 0;
+    ManaHooks mana{};
+    ActivityHooks activity{};
+    sim_tick_mana_and_cloak(unit, definition, game, wait, mana, activity);
+}
+
+void call_unset_token_int() {
+    ConsoleCommand command{};
+    command.count = 3;
+    KingdomsGame game{};
+    uint32_t generator = 1;
+    ConsoleHooks console{};
+    UsageHooks usage{};
+    sim_command_set_wind(command, game, generator, console, usage);
+}
+
+void call_unset_token_float() {
+    ConsoleCommand command{};
+    command.count = 2;
+    float scale = 0;
+    ObjectCache object_cache{};
+    ConsoleHooks console{};
+    CacheHooks cache{};
+    sim_set_object_cache_scale(command, scale, object_cache, console, cache);
+}
+
+void call_unset_cache_size() {
     ConsoleCommand command{};
     command.count = 1;
     float scale = 0;
-    KingdomsGame game{};
+    ObjectCache object_cache{};
     ConsoleHooks console{};
-    CacheLog cache_log{};
     CacheHooks cache{};
-    cache.context = &cache_log;
-    cache.report_cache_size = report_cache_size;
-    sim_set_object_cache_scale(command, scale, game, console, cache);
+    sim_set_object_cache_scale(command, scale, object_cache, console, cache);
 }
 
 void expect_program_end(const char* expected, void (*call)()) {
@@ -931,10 +987,13 @@ int main() {
 #ifndef _WIN32
     expect_program_end("not implemented: util_add_clamped_to_cap\n", call_missing_recharge);
     expect_program_end("not implemented: net_send_unit_activity\n", call_missing_activity);
-    expect_program_end("not implemented: selected units\n", call_full_selection);
+    expect_program_end("list full: selected units\n", call_full_selection);
     expect_program_end("not implemented: ui_hud_append_selected_units\n", call_unset_selection);
     expect_program_end("not implemented: net_handle_chat\n", call_unset_usage);
-    expect_program_end("not implemented: sim_rebuild_object_cache\n", call_unset_rebuild);
+    expect_program_end("not implemented: util_spend_if_covered\n", call_unset_spend);
+    expect_program_end("not implemented: console_get_token_int\n", call_unset_token_int);
+    expect_program_end("not implemented: console_get_token_float\n", call_unset_token_float);
+    expect_program_end("not implemented: object cache size\n", call_unset_cache_size);
 #endif
     std::printf("commands checked\n");
     return oa::test::check_exit_status();
