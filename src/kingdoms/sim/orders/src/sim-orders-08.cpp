@@ -6,7 +6,12 @@
 #include "oa/kingdoms/sim/orders/nearby_units.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/map/search.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/orders/builder_squads.hpp"
+#include "oa/kingdoms/sim/orders/seat_grids.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -45,9 +50,6 @@ constexpr uint16_t k_motion_water = 0x1000u;
 
 /// Yard byte bit.
 constexpr uint8_t k_yard_bit = 0x80u;
-
-/// Plot mark bit that keeps a cell in the gate walk.
-constexpr uint8_t k_plot_yard = 0x20u;
 
 /// How many candidates a pick scores.
 constexpr int32_t k_pick_attempts = 50;
@@ -92,9 +94,6 @@ constexpr int32_t k_class_two_after = 8;
 
 /// Gate walk steps.
 constexpr int32_t k_gate_inner = 3;
-
-/// Unit stride in the pool, in bytes.
-constexpr uint32_t k_unit_stride = 0x138u;
 
 /// Category list that is the unit's own, after the three weapon lists.
 constexpr int32_t k_category_self = 3;
@@ -141,6 +140,13 @@ Fn* need(Fn* fn, const char* name) {
     return static_cast<int32_t>(static_cast<uint64_t>(product) >> 32);
 }
 
+/// A score multiplied by the penalty, wrapping in 32 bits.
+[[nodiscard]] int32_t penalised(int32_t score) noexcept {
+    return static_cast<int32_t>(
+        static_cast<uint32_t>(score) * static_cast<uint32_t>(k_score_penalty)
+    );
+}
+
 [[nodiscard]] int32_t radius_squared(int32_t radius) noexcept {
     return wrap_mul(radius, radius);
 }
@@ -161,10 +167,20 @@ inside_radius(const KingdomsUnit& unit, const WorldPoint& point, int32_t squared
     return seat >= 0 && seat < k_seat_count;
 }
 
+/// The seat's picture, or null for a seat outside the table or one with no picture.
+[[nodiscard]] SeatPicture* picture_or_null(int32_t seat, SeatPicture* const* seats) noexcept {
+    if (!seat_in_range(seat))
+        return nullptr;
+    if (seats == nullptr)
+        return nullptr;
+    return seats[seat];
+}
+
 [[nodiscard]] SeatPicture& picture_at(int32_t seat, SeatPicture* const* seats) noexcept {
-    if (!seat_in_range(seat) || seats == nullptr || seats[seat] == nullptr)
+    SeatPicture* picture = picture_or_null(seat, seats);
+    if (picture == nullptr)
         end_named("seat picture");
-    return *seats[seat];
+    return *picture;
 }
 
 [[nodiscard]] const KingdomsUnitDef&
@@ -177,8 +193,11 @@ definition_of(const KingdomsUnit& unit, const NearbyHooks& hooks) {
 }
 
 void append_unit(NearbyUnitList& list, KingdomsUnit* unit) noexcept {
-    if (list.units == nullptr || list.count < 0 || list.capacity < 0 ||
-        list.count >= list.capacity || list.count >= k_nearby_unit_limit)
+    if (list.units == nullptr)
+        end_full("nearby units");
+    if (static_cast<uint32_t>(list.count) >= static_cast<uint32_t>(list.capacity))
+        end_full("nearby units");
+    if (list.count >= k_nearby_unit_limit)
         end_full("nearby units");
     list.units[list.count] = unit;
     list.count = add_wrap(list.count, 1);
@@ -187,7 +206,7 @@ void append_unit(NearbyUnitList& list, KingdomsUnit* unit) noexcept {
 void append_listed(
     const NearbyUnitList& source, const WorldPoint& point, int32_t squared, NearbyUnitList& out
 ) noexcept {
-    if (source.units == nullptr || source.count <= 0)
+    if (source.units == nullptr)
         return;
     for (int32_t index = 0; index < source.count; ++index) {
         KingdomsUnit* unit = source.units[index];
@@ -214,8 +233,7 @@ void erase_at(NearbyUnitList& list, int32_t index) noexcept {
 }
 
 [[nodiscard]] int32_t half_toward_zero(int32_t value) noexcept {
-    const int32_t sign = value < 0 ? -1 : 0;
-    return (value - sign) >> 1;
+    return value / 2;
 }
 
 [[nodiscard]] int32_t scaled_turn(uint16_t rate, int32_t multiplier) noexcept {
@@ -232,7 +250,9 @@ void erase_at(NearbyUnitList& list, int32_t index) noexcept {
 }
 
 [[nodiscard]] bool same_side(const char* left, const char* right) noexcept {
-    if (left == nullptr || right == nullptr)
+    if (left == nullptr)
+        end_named("side text");
+    if (right == nullptr)
         end_named("side text");
     for (;;) {
         const auto first_left = static_cast<unsigned char>(left[0]);
@@ -252,33 +272,34 @@ void erase_at(NearbyUnitList& list, int32_t index) noexcept {
     }
 }
 
-[[nodiscard]] int32_t yard_on(const NearbyHooks& hooks, const KingdomsUnitDef& definition) {
+[[nodiscard]] bool yard_on(const NearbyHooks& hooks, const KingdomsUnitDef& definition) {
     const uint8_t* mark = need(hooks.yard_mark, "yard_mark")(hooks.context, definition);
-    if (mark != nullptr && (*mark & k_yard_bit) != 0)
-        return 1;
-    return 0;
+    if (mark == nullptr)
+        return false;
+    return (*mark & k_yard_bit) != 0;
+}
+
+/// True when the value is zero or not a number, as the compare of the build fraction sees it.
+[[nodiscard]] bool zero_or_unordered(float value) noexcept {
+    return !(value < 0.0f) && !(value > 0.0f);
 }
 
 [[nodiscard]] bool ready_target(const KingdomsUnit& unit) noexcept {
-    return listed_unit(unit) && unit.build_remaining == 0.0f;
+    return listed_unit(unit) && zero_or_unordered(unit.build_remaining);
 }
 
 [[nodiscard]] int32_t gate_result(
-    const NearbyPlot* plot,
+    const map::MapPlot* plot,
     KingdomsUnit* pool_begin,
     KingdomsUnit* pool_end,
     uint8_t seat,
     const NearbyHooks& hooks
 ) {
-    if (plot == nullptr || (plot->mark_high & k_plot_yard) == 0 || plot->ground_unit == 0)
+    if (plot == nullptr || (plot->marks & plot_mark_gate_list) == 0 || plot->ground_unit == 0)
         return 0;
-    auto* address = reinterpret_cast<unsigned char*>(pool_begin);
-    address += static_cast<uint32_t>(plot->ground_unit) * k_unit_stride;
-    auto* unit = reinterpret_cast<KingdomsUnit*>(address);
-    if (unit == nullptr)
+    if (static_cast<std::ptrdiff_t>(plot->ground_unit) > pool_end - pool_begin)
         return 0;
-    if (pool_begin == nullptr || unit < pool_begin || unit > pool_end)
-        return 0;
+    const KingdomsUnit* unit = pool_begin + plot->ground_unit;
     if ((unit->flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
         return 0;
     const KingdomsUnitDef& definition = definition_of(*unit, hooks);
@@ -304,14 +325,14 @@ void sim_insert_sorted(
     SeatPicture* const* seats
 ) noexcept {
     (void)ignored;
-    if (!seat_in_range(seat) || seats == nullptr || seats[seat] == nullptr)
+    const SeatPicture* picture = picture_or_null(seat, seats);
+    if (picture == nullptr)
         return;
-    const SeatPicture& picture = *seats[seat];
     const int32_t squared = radius_squared(radius);
-    append_listed(picture.primary, point, squared, out);
-    if (picture.second_list_flag == 0 || !list_empty(out))
+    append_listed(picture->primary, point, squared, out);
+    if (picture->second_list_flag == 0 || !list_empty(out))
         return;
-    append_listed(picture.second, point, squared, out);
+    append_listed(picture->second, point, squared, out);
 }
 
 void append_third_list_inside_radius(
@@ -323,18 +344,20 @@ void append_third_list_inside_radius(
     SeatPicture* const* seats
 ) noexcept {
     (void)ignored;
-    if (!seat_in_range(seat) || seats == nullptr || seats[seat] == nullptr)
+    const SeatPicture* picture = picture_or_null(seat, seats);
+    if (picture == nullptr)
         return;
-    append_listed(seats[seat]->third, point, radius_squared(radius), out);
+    append_listed(picture->third, point, radius_squared(radius), out);
 }
 
 int32_t any_unit_inside_radius(
     int32_t seat, const WorldPoint& point, int32_t radius, SeatPicture* const* seats
 ) noexcept {
-    if (!seat_in_range(seat) || seats == nullptr || seats[seat] == nullptr)
+    const SeatPicture* picture = picture_or_null(seat, seats);
+    if (picture == nullptr)
         return 0;
-    const NearbyUnitList& list = seats[seat]->primary;
-    if (list.units == nullptr || list.count <= 0)
+    const NearbyUnitList& list = picture->primary;
+    if (list.units == nullptr)
         return 0;
     const int32_t squared = radius_squared(radius);
     for (int32_t index = 0; index < list.count; ++index) {
@@ -348,11 +371,12 @@ int32_t any_unit_inside_radius(
 int32_t sum_weights_inside_radius(
     int32_t seat, const WorldPoint& point, int32_t radius, SeatPicture* const* seats
 ) noexcept {
-    if (!seat_in_range(seat) || seats == nullptr || seats[seat] == nullptr)
+    const SeatPicture* kept = picture_or_null(seat, seats);
+    if (kept == nullptr)
         return 0;
-    const SeatPicture& picture = *seats[seat];
+    const SeatPicture& picture = *kept;
     const NearbyUnitList& list = picture.primary;
-    if (list.units == nullptr || list.count <= 0)
+    if (list.units == nullptr)
         return 0;
     const int32_t squared = radius_squared(radius);
     int32_t sum = 0;
@@ -363,21 +387,24 @@ int32_t sum_weights_inside_radius(
         if (picture.weights == nullptr)
             end_named("picture weights");
         const int32_t weight = picture.weights[unit->type_index];
-        sum = add_wrap(sum, weight);
+        sum += weight;
     }
     return sum;
 }
 
 void refresh_picture_counts(int32_t seat, SeatPicture** seats, const NearbyHooks& hooks) noexcept {
-    if (!seat_in_range(seat) || seats == nullptr || seats[seat] == nullptr)
+    SeatPicture* picture = picture_or_null(seat, seats);
+    if (picture == nullptr)
         return;
-    need(hooks.refresh_counts, "refresh_counts")(hooks.context, *seats[seat]);
+    need(hooks.refresh_counts, "refresh_counts")(hooks.context, *picture);
 }
 
 void open_seat_picture(
     int32_t seat, SeatPicture* storage, SeatPicture** seats, const NearbyHooks& hooks
 ) noexcept {
-    if (!seat_in_range(seat) || seats == nullptr)
+    if (!seat_in_range(seat))
+        end_named("seat picture");
+    if (seats == nullptr)
         end_named("seat picture");
     if (storage == nullptr) {
         seats[seat] = nullptr;
@@ -390,7 +417,9 @@ void open_seat_picture(
 }
 
 void close_seat_picture(int32_t seat, SeatPicture** seats) noexcept {
-    if (!seat_in_range(seat) || seats == nullptr)
+    if (!seat_in_range(seat))
+        end_named("seat picture");
+    if (seats == nullptr)
         end_named("seat picture");
     SeatPicture* picture = seats[seat];
     if (picture == nullptr)
@@ -412,7 +441,7 @@ void append_yard_units_inside_radius(
 ) noexcept {
     const SeatPicture& picture = picture_at(seat, seats);
     const NearbyUnitList& list = picture.yard;
-    if (list.units == nullptr || list.count <= 0)
+    if (list.units == nullptr)
         return;
     const int32_t squared = radius_squared(radius);
     for (int32_t index = 0; index < list.count; ++index) {
@@ -459,11 +488,10 @@ namespace {
     const WorldPoint to{target.pos_x, target.pos_y, target.pos_z};
     const int16_t heading = need(hooks.heading_between, "heading_between")(hooks.context, from, to);
     const auto wrapped = static_cast<uint16_t>(static_cast<uint16_t>(heading) - attacker.heading);
-    int32_t gap = static_cast<int16_t>(wrapped);
-    if (gap < 0)
-        gap = -gap;
+    const int32_t gap = std::abs(static_cast<int32_t>(static_cast<int16_t>(wrapped)));
     // Five, three times, then a left shift. In 32 bits that product is the scale.
-    const int32_t scaled = wrap_mul(gap, k_heading_scale);
+    // The gap is at most 32768 and the scale 250, so the product fits.
+    const int32_t scaled = gap * k_heading_scale;
     const int32_t along = scaled / turn;
     const int32_t bound = along / divisor;
     int32_t extra = draw_bounded(random_state, bound);
@@ -541,6 +569,55 @@ namespace {
     return true;
 }
 
+/// The radius a pick gathers over: the weapon's range, or the unit's sight when that is longer.
+[[nodiscard]] int32_t search_radius(
+    const KingdomsUnit& unit,
+    uint32_t slot,
+    int32_t use_weapon_range,
+    const KingdomsUnitDef& definition,
+    const NearbyHooks& hooks
+) {
+    const int32_t first = need(hooks.weapon_range, "weapon_range")(hooks.context, unit, slot);
+    if (use_weapon_range != 0)
+        return first;
+    const int32_t sight = definition.sight_distance;
+    if (sight > first)
+        return sight;
+    return need(hooks.weapon_range, "weapon_range")(hooks.context, unit, slot);
+}
+
+/// The random part of a target's score, before the heading term and the penalties.
+[[nodiscard]] int32_t distance_score(
+    const KingdomsUnit& unit,
+    const KingdomsUnit& target,
+    const KingdomsUnitDef& definition,
+    int32_t divisor,
+    int32_t extra,
+    uint32_t& random_state
+) noexcept {
+    // The first draw is halved and the second is added. One statement each, so the draws come
+    // in that order whatever the compiler does.
+    if ((definition.capability_flags & OA_KINGDOMS_CAP_FIRE_AT_WILL_RANDOM) != 0) {
+        const int32_t bound = k_fire_bound / divisor;
+        int32_t score = half_toward_zero(draw_bounded(random_state, bound));
+        score = add_wrap(score, draw_bounded(random_state, bound));
+        return score;
+    }
+    const int32_t sum = add_wrap(
+        high_square(sub_wrap(unit.pos_x, target.pos_x)),
+        high_square(sub_wrap(unit.pos_z, target.pos_z))
+    );
+    const int32_t bound = sum / divisor;
+    int32_t score = half_toward_zero(draw_bounded(random_state, bound));
+    score = add_wrap(score, draw_bounded(random_state, bound));
+    if (extra != 0) {
+        score = add_wrap(score, draw_bounded(random_state, bound));
+        score = add_wrap(score, draw_bounded(random_state, bound));
+        score = add_wrap(score, draw_bounded(random_state, bound));
+    }
+    return score;
+}
+
 } // namespace
 
 KingdomsUnit* sim_pick_nearby_slot(
@@ -553,6 +630,7 @@ KingdomsUnit* sim_pick_nearby_slot(
     uint8_t block_when_clear,
     const NearbyHooks& hooks
 ) noexcept {
+    gathered.count = 0;
     const int32_t slot_index = static_cast<int32_t>(slot & 0xffu);
     const KingdomsUnitDef& definition = definition_of(unit, hooks);
     const KingdomsWeapon* weapon =
@@ -564,23 +642,12 @@ KingdomsUnit* sim_pick_nearby_slot(
     KingdomsPlayer* owner = need(hooks.unit_owner, "unit_owner")(hooks.context, unit);
     if (owner == nullptr)
         end_named("unit_owner");
-    const int32_t computer = owner->occupied != 0 && owner->status == 2 ? 1 : 0;
+    const bool computer = owner->occupied != 0 && owner->status == 2;
     int32_t ordinary_score = k_score_none;
     int32_t category_score = k_score_none;
     KingdomsUnit* ordinary = nullptr;
     KingdomsUnit* category = nullptr;
-    gathered.count = 0;
-    int32_t radius = 0;
-    if (use_weapon_range != 0) {
-        radius = need(hooks.weapon_range, "weapon_range")(hooks.context, unit, slot);
-    } else {
-        const int32_t sight = definition.sight_distance;
-        const int32_t first = need(hooks.weapon_range, "weapon_range")(hooks.context, unit, slot);
-        if (sight > first)
-            radius = sight;
-        else
-            radius = need(hooks.weapon_range, "weapon_range")(hooks.context, unit, slot);
-    }
+    const int32_t radius = search_radius(unit, slot, use_weapon_range, definition, hooks);
     const WorldPoint point{unit.pos_x, unit.pos_y, unit.pos_z};
     sim_insert_sorted(static_cast<int32_t>(unit.seat_byte), point, radius, 0, gathered, seats);
     int32_t attempts = 0;
@@ -604,28 +671,8 @@ KingdomsUnit* sim_pick_nearby_slot(
             const int32_t divisor =
                 need(hooks.damage_divisor, "damage_divisor")(hooks.context, *weapon, *target);
             if (divisor != 0) {
-                int32_t bound = 0;
-                int32_t score = 0;
-                if ((definition.capability_flags & OA_KINGDOMS_CAP_FIRE_AT_WILL_RANDOM) != 0) {
-                    bound = k_fire_bound / divisor;
-                    score = half_toward_zero(draw_bounded(random_state, bound));
-                    score = add_wrap(score, draw_bounded(random_state, bound));
-                } else {
-                    const int32_t sum = add_wrap(
-                        high_square(sub_wrap(unit.pos_x, target->pos_x)),
-                        high_square(sub_wrap(unit.pos_z, target->pos_z))
-                    );
-                    bound = sum / divisor;
-                    score = add_wrap(
-                        half_toward_zero(draw_bounded(random_state, bound)),
-                        draw_bounded(random_state, bound)
-                    );
-                    if (extra != 0) {
-                        score = add_wrap(score, draw_bounded(random_state, bound));
-                        score = add_wrap(score, draw_bounded(random_state, bound));
-                        score = add_wrap(score, draw_bounded(random_state, bound));
-                    }
-                }
+                int32_t score =
+                    distance_score(unit, *target, definition, divisor, extra, random_state);
                 score = add_wrap(
                     score, heading_term(unit, *target, definition, divisor, random_state, hooks)
                 );
@@ -633,9 +680,9 @@ KingdomsUnit* sim_pick_nearby_slot(
                     hooks.context, unit, *target, slot
                 );
                 if (ranged != 0)
-                    score = wrap_mul(score, k_score_penalty);
+                    score = penalised(score);
                 if (!ready_target(*target))
-                    score = wrap_mul(score, k_score_penalty);
+                    score = penalised(score);
                 const uint32_t* bad = need(hooks.category_words, "category_words")(
                     hooks.context, definition, slot_index
                 );
@@ -688,8 +735,11 @@ int32_t build_type_weight(
 ) noexcept {
     const SeatPicture& picture = picture_at(seat, seats);
     const int32_t index = static_cast<int32_t>(type_id & 0xffffu);
-    if (picture.limits == nullptr || picture.limit_counts == nullptr ||
-        picture.priorities == nullptr)
+    if (picture.limits == nullptr)
+        end_named("picture limits");
+    if (picture.limit_counts == nullptr)
+        end_named("picture limits");
+    if (picture.priorities == nullptr)
         end_named("picture limits");
     const int32_t limit_word = picture.limits[index];
     const int32_t allowed =
@@ -698,8 +748,9 @@ int32_t build_type_weight(
         return 0;
     const int32_t count = static_cast<int32_t>(picture.limit_counts[index]);
     const int32_t priority = picture.priorities[index];
-    const int32_t product = wrap_mul(count, priority);
-    return wrap_mul(product, k_weight_num) / k_weight_den;
+    // A count of at most 255 and a priority of at most 128 either way, times 100: it fits.
+    const int32_t product = count * priority;
+    return product * k_weight_num / k_weight_den;
 }
 
 int32_t draw_build_entry(
@@ -728,14 +779,14 @@ int32_t draw_build_entry(
         const int32_t weight = build_type_weight(seat, type, seats, hooks);
         if (weight <= 0)
             continue;
-        const int32_t bit = yard_on(hooks, definitions[type]);
+        const bool yard = yard_on(hooks, definitions[type]);
         if (yard_selector != 0) {
-            if (bit == 0)
+            if (!yard)
                 continue;
-        } else if (bit != 0) {
+        } else if (yard) {
             continue;
         }
-        total = add_wrap(total, weight);
+        total += weight;
         const int32_t draw = draw_bounded(random_state, total);
         if (draw < weight)
             chosen = type;
@@ -753,29 +804,25 @@ int32_t draw_build_entry(
 void snap_build_cell(
     int32_t seat,
     uint32_t packed,
-    uint32_t& cell,
+    uint32_t cell,
     const KingdomsUnitDef& definition,
     WorldPoint& out,
     SeatPicture* const* seats,
     const NearbyHooks& hooks
 ) noexcept {
     SeatPicture& picture = picture_at(seat, seats);
-    uint8_t accepted = 0;
-    if (yard_on(hooks, definition) != 0) {
-        accepted = need(hooks.feature_cell, "feature_cell")(
-            hooks.context, picture, definition, packed, cell
-        );
-    } else {
-        accepted =
-            need(hooks.yard_cell, "yard_cell")(hooks.context, picture, definition, packed, cell);
-    }
+    const uint8_t accepted =
+        yard_on(hooks, definition)
+            ? need(hooks.feature_cell, "feature_cell")(
+                  hooks.context, picture, definition, packed, cell
+              )
+            : need(hooks.yard_cell, "yard_cell")(hooks.context, picture, definition, packed, cell);
     if ((accepted & 0xffu) == 0)
         return;
     const int32_t cell_x = static_cast<int16_t>(cell);
     const int32_t cell_z = static_cast<int16_t>(cell >> 16);
-    const int32_t base_z = static_cast<int16_t>(packed >> 16);
     const int32_t sum_x = static_cast<int32_t>(definition.footprint_x) + cell_x * 2;
-    const int32_t sum_z = base_z + cell_z * 2;
+    const int32_t sum_z = static_cast<int32_t>(definition.footprint_z) + cell_z * 2;
     out.x = static_cast<int32_t>(static_cast<uint32_t>(sum_x) << k_cell_shift);
     out.z = static_cast<int32_t>(static_cast<uint32_t>(sum_z) << k_cell_shift);
 }
@@ -789,23 +836,34 @@ int32_t read_picture_second_list_flag(int32_t seat, SeatPicture* const* seats) n
 }
 
 int32_t classify_search_cell(
-    CellSearch& search,
+    const CellSearch& search,
+    const SearchGrid& grid,
+    const SearchProbe& probe,
+    const SearchViews& views,
     int32_t cell_x,
     int32_t cell_z,
     int32_t ignored,
     const KingdomsGame& game,
+    const ActivateGate& squad,
+    const ActivateReadiness& readiness,
     KingdomsUnit* pool_begin,
     KingdomsUnit* pool_end,
     const NearbyHooks& hooks
 ) noexcept {
     (void)ignored;
-    if (search.grid == nullptr)
+    if (search.grid == 0)
         end_named("search grid");
-    const SearchGrid& grid = *search.grid;
     if (static_cast<uint32_t>(cell_x) >= grid.width || static_cast<uint32_t>(cell_z) >= grid.height)
         return 0;
-    const int32_t seen =
-        need(hooks.sight_bit, "sight_bit")(hooks.context, grid, search.seat, cell_x, cell_z);
+    const map::SightWindow window{grid.span_x, grid.span_z, grid.width, grid.height};
+    const int32_t seen = map::map_sight_bit_set(
+        window,
+        game,
+        search.seat,
+        static_cast<uint32_t>(cell_x),
+        static_cast<uint32_t>(cell_z),
+        views.sight
+    );
     if (seen == 0) {
         const int32_t origin_x = search.origin_x;
         const int32_t origin_z = search.origin_z;
@@ -818,11 +876,13 @@ int32_t classify_search_cell(
                 return 5;
         }
     }
-    if (grid.classes == nullptr)
+    if (grid.classes == 0)
         end_named("search classes");
     const int32_t row = cell_z >> k_class_row_shift;
     const int32_t index = add_wrap(wrap_mul(static_cast<int32_t>(grid.width), row), cell_x);
-    const uint32_t word = grid.classes[index];
+    if (static_cast<std::size_t>(index) >= views.classes.size())
+        end_named("search classes");
+    const uint32_t word = views.classes[static_cast<std::size_t>(index)];
     const uint32_t shift = static_cast<uint32_t>(cell_z & 7) * static_cast<uint32_t>(k_class_span);
     const int32_t klass = static_cast<int32_t>((word >> shift) & k_class_mask);
     if (klass == 3) {
@@ -833,10 +893,9 @@ int32_t classify_search_cell(
         const KingdomsPlayer& player = game.players[search.seat];
         if (player.squad_group == 0)
             return 3;
-        const uint8_t gate = need(hooks.squad_gate, "squad_gate")(hooks.context, player);
-        if ((gate & 0xffu) == 0)
+        if ((sim_activate_gate(squad, readiness) & 0xffu) == 0)
             return 3;
-        if (grid.span_x != grid.span_z || grid.span_x <= 0)
+        if (grid.span_x != grid.span_z)
             return 3;
         const int32_t base = sub_wrap(cell_x, cell_z);
         int32_t current_z = cell_z;
@@ -847,7 +906,6 @@ int32_t classify_search_cell(
                 int32_t plot_z = current_z;
                 if (inner == 0) {
                     plot_x = base + current_z;
-                    plot_z = current_z;
                 } else if (outer == 0) {
                     visit = false;
                 } else if (inner == 1) {
@@ -856,8 +914,7 @@ int32_t classify_search_cell(
                 }
                 if (!visit)
                     continue;
-                const NearbyPlot* plot =
-                    need(hooks.plot_at, "plot_at")(hooks.context, plot_x, plot_z);
+                const map::MapPlot* plot = map::map_plot_cell(game, views.plots, plot_x, plot_z);
                 const int32_t found = gate_result(plot, pool_begin, pool_end, search.seat, hooks);
                 if (found != 0)
                     return found;
@@ -879,18 +936,18 @@ int32_t classify_search_cell(
             cell_z >= origin_z - k_class_two_before &&
             cell_z <= static_cast<int32_t>(grid.span_z) + origin_z + k_class_two_after;
         if (!z_in) {
-            if (search.probe_cells == nullptr || search.probe == nullptr)
+            if (search.probe == 0)
                 end_named("probe cells");
-            const int32_t along_x = static_cast<int32_t>(search.probe_cells->cell_x) +
+            const int32_t along_x = static_cast<int32_t>(probe.cell_x) +
                                     static_cast<int32_t>(static_cast<int16_t>(cell_x)) * 2;
-            const int32_t along_z = static_cast<int32_t>(search.probe_cells->cell_z) +
+            const int32_t along_z = static_cast<int32_t>(probe.cell_z) +
                                     static_cast<int32_t>(static_cast<int16_t>(cell_z)) * 2;
             const int32_t world_x =
                 static_cast<int32_t>(static_cast<uint32_t>(along_x) << k_cell_shift);
             const int32_t world_z =
                 static_cast<int32_t>(static_cast<uint32_t>(along_z) << k_cell_shift);
             return need(hooks.occupied_cell, "occupied_cell")(
-                hooks.context, search.probe, world_x, 0, world_z
+                hooks.context, probe, world_x, 0, world_z
             );
         }
     }

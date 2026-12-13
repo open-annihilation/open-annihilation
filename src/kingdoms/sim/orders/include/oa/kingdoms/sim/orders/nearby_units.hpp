@@ -4,13 +4,16 @@
 // Units gathered near a point, the build drawn from that picture, and the cell class.
 #pragma once
 
+#include "oa/base/layout.h"
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/orders/builder_squads.hpp"
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 namespace oa::kingdoms::sim::orders {
@@ -62,36 +65,72 @@ struct SeatPicture {
     const uint8_t* limit_counts{};
 };
 
-/// Grid a cell search reads. `classes` holds eight classes in each word, low nibble first.
+#pragma pack(push, 1)
+
+/// The grid a cell search reads. `classes` is 0 when no class words are assigned and 1 when
+/// the owner's span is; a native pointer does not fit in the four bytes.
 struct SearchGrid {
+    uint8_t gap_before_spans[4]{};
+    /// Cells the search covers from its origin, along x.
     int16_t span_x{};
+    /// Cells the search covers from its origin, along z.
     int16_t span_z{};
+    uint8_t gap_before_size[0x338]{};
     uint32_t width{};
     uint32_t height{};
-    const uint32_t* classes{};
+    oa_ref32 classes{};
 };
 
-/// Two signed cell words stored on the movement probe.
-struct ProbeCells {
+OA_ASSERT_SIZE(SearchGrid, 0x34c);
+OA_ASSERT_OFFSET(SearchGrid, span_x, 0x4);
+OA_ASSERT_OFFSET(SearchGrid, span_z, 0x6);
+OA_ASSERT_OFFSET(SearchGrid, width, 0x340);
+OA_ASSERT_OFFSET(SearchGrid, height, 0x344);
+OA_ASSERT_OFFSET(SearchGrid, classes, 0x348);
+
+/// The movement probe of a search. Only the two signed cell words it stores are read.
+struct SearchProbe {
+    uint8_t gap_before_cells[0x78]{};
     int16_t cell_x{};
     int16_t cell_z{};
 };
 
-/// Plot words the cell search reads. `mark_high` bit 0x20 keeps the cell.
-struct NearbyPlot {
-    uint16_t ground_unit{};
-    uint8_t mark_high{};
-};
+OA_ASSERT_SIZE(SearchProbe, 0x7c);
+OA_ASSERT_OFFSET(SearchProbe, cell_x, 0x78);
+OA_ASSERT_OFFSET(SearchProbe, cell_z, 0x7a);
 
-/// Search that classifies one cell. The caller owns the grid and the probe.
+/// The search that classifies cells. `probe` and `grid` are 0 when nothing is assigned and 1
+/// when the owner's record is; a native pointer does not fit in the four bytes.
 struct CellSearch {
+    uint8_t gap_before_origin[0x30]{};
     int16_t origin_x{};
     int16_t origin_z{};
-    ProbeCells* probe_cells{};
-    void* probe{};
-    SearchGrid* grid{};
+    uint8_t gap_before_probe[0x24]{};
+    oa_ref32 probe{};
+    uint8_t gap_before_grid[0x10]{};
+    oa_ref32 grid{};
+    uint8_t gap_before_seat[0x114 - 0x70]{};
     uint8_t seat{};
+    uint8_t gap_before_depth[0x1ad - 0x115]{};
     int32_t depth{};
+};
+
+OA_ASSERT_SIZE(CellSearch, 0x1b1);
+OA_ASSERT_OFFSET(CellSearch, origin_x, 0x30);
+OA_ASSERT_OFFSET(CellSearch, origin_z, 0x32);
+OA_ASSERT_OFFSET(CellSearch, probe, 0x58);
+OA_ASSERT_OFFSET(CellSearch, grid, 0x6c);
+OA_ASSERT_OFFSET(CellSearch, seat, 0x114);
+OA_ASSERT_OFFSET(CellSearch, depth, 0x1ad);
+
+#pragma pack(pop)
+
+/// What the match keeps beside the search, owned by the caller: the packed class words of the
+/// grid (eight classes in each word, low nibble first), the map's plots and the sight words.
+struct SearchViews {
+    std::span<const uint32_t> classes{};
+    std::span<const oa::kingdoms::sim::map::MapPlot> plots{};
+    std::span<const uint16_t> sight{};
 };
 
 /// Calls the gather makes into other parts of the match.
@@ -212,22 +251,10 @@ struct NearbyHooks {
         uint32_t& cell
     ){};
 
-    /// Plot at cell `x`, `z`, or null when the cell is off the map. `x` is signed.
-    const NearbyPlot* (*plot_at)(void* context, int32_t x, int32_t z){};
-
-    /// Low byte of the squad gate. Called only when the player's squad-group slot is nonzero.
-    /// The program passed that slot in the object register. The engine passes the player, because
-    /// the slot is a 32-bit reference and not a native pointer. Zero keeps class 3.
-    uint8_t (*squad_gate)(void* context, const KingdomsPlayer& player){};
-
     /// Occupied-cell probe. Whole register. `probe` is the search's probe object. The height
     /// argument is 0. The program reads a stack slot it never stores.
-    int32_t (*occupied_cell)(void* context, void* probe, int32_t x, int32_t y, int32_t z){};
-
-    /// Sight bit. Whole register, 0 or 1. The seat argument is the low byte. The search object
-    /// is not an argument.
-    int32_t (*sight_bit)(
-        void* context, const SearchGrid& grid, uint8_t seat, int32_t cell_x, int32_t cell_z
+    int32_t (*occupied_cell)(
+        void* context, const SearchProbe& probe, int32_t x, int32_t y, int32_t z
     ){};
 };
 
@@ -290,7 +317,8 @@ void append_third_list_inside_radius(
 /// @param point world point; height is not read
 /// @param radius radius, squared before the walk
 /// @param seats ten pictures; a missing picture returns 0
-/// @return 1 when a listed unit is inside, otherwise 0
+/// @return 1 when a listed unit is inside, otherwise 0. The caller reads only the low byte of
+///         the result; the rest of the register is not a result.
 [[nodiscard]] int32_t any_unit_inside_radius(
     int32_t seat, const WorldPoint& point, int32_t radius, SeatPicture* const* seats
 ) noexcept;
@@ -382,6 +410,7 @@ void append_yard_units_inside_radius(
 /// @quirk A fire-at-will attacker draws from the largest positive bound instead of the distance.
 /// @quirk Bit 0x800 of the motion marks selects the road scale even when bit 0x1000 is also set.
 /// @quirk An equal score does not replace the stored winner.
+/// @quirk The score of the ordinary branch halves the first draw and adds the second, in that order.
 KingdomsUnit* sim_pick_nearby_slot(
     KingdomsUnit& unit,
     uint32_t slot,
@@ -446,7 +475,8 @@ void copy_picture_anchor_mirrored(
 /// @param seats ten pictures
 /// @param[in,out] random_state draw state
 /// @param hooks limit, yard and side calls
-/// @return the type word, or 0 when none is kept
+/// @return the type word, or 0 when none is kept. The caller reads only the low word of the
+///         result; the high half of the register is not a result.
 [[nodiscard]] int32_t draw_build_entry(
     int32_t seat,
     const KingdomsUnit& factory,
@@ -460,13 +490,14 @@ void copy_picture_anchor_mirrored(
 /// Snaps a build cell into world x and z when the cell search accepts it.
 ///
 /// The yard bit selects the feature search; a clear bit selects the yard search. On success,
-/// x is the footprint width plus twice the cell x, shifted left 19. z uses the high half of
-/// `packed` plus twice the high half of the cell the search returned, shifted left 19. The
-/// height word is left unchanged.
+/// x is the definition's footprint width plus twice the cell x, shifted left 19, and z is the
+/// definition's footprint height plus twice the cell z, shifted left 19. `packed` only goes to
+/// the search. The search works on its own copy of `cell`, so the caller's word is not changed.
+/// The height word of `out` is left unchanged, and `out` is left alone when the search refuses.
 ///
 /// @param seat seat index
-/// @param packed word whose high half is the z base
-/// @param[in,out] cell cell word the search may replace
+/// @param packed word handed to the search
+/// @param cell cell word the search starts from; the cell it settles on is used
 /// @param definition unit being placed
 /// @param[out] out world point; height is not written
 /// @param seats ten pictures
@@ -474,7 +505,7 @@ void copy_picture_anchor_mirrored(
 void snap_build_cell(
     int32_t seat,
     uint32_t packed,
-    uint32_t& cell,
+    uint32_t cell,
     const KingdomsUnitDef& definition,
     WorldPoint& out,
     SeatPicture* const* seats,
@@ -504,23 +535,34 @@ int32_t read_picture_second_list_flag(int32_t seat, SeatPicture* const* seats) n
 /// `ignored` is not read.
 ///
 /// @param search search state
+/// @param grid the grid `search` names
+/// @param probe the probe `search` names
+/// @param views class words, plots and sight words beside the search
 /// @param cell_x cell column
 /// @param cell_z cell row
 /// @param ignored not read
 /// @param game match whose player table holds the squad group
+/// @param squad the squad group's head and the byte its gate returns when closed; read only
+///        when the seat's squad-group slot is nonzero
+/// @param readiness the two readiness bytes the squad gate reads
 /// @param pool_begin first unit of the pool
 /// @param pool_end last unit address the walk still accepts
-/// @param hooks sight, squad, plot and occupied-cell calls
+/// @param hooks definition and occupied-cell calls
 /// @return the class
 /// @quirk The program reads a stack slot it never writes and passes that word as the probe
 ///        height. The engine passes 0.
 /// @quirk The probe's cell words are the low 16 bits of the cell arguments, sign-extended.
 [[nodiscard]] int32_t classify_search_cell(
-    CellSearch& search,
+    const CellSearch& search,
+    const SearchGrid& grid,
+    const SearchProbe& probe,
+    const SearchViews& views,
     int32_t cell_x,
     int32_t cell_z,
     int32_t ignored,
     const KingdomsGame& game,
+    const ActivateGate& squad,
+    const ActivateReadiness& readiness,
     KingdomsUnit* pool_begin,
     KingdomsUnit* pool_end,
     const NearbyHooks& hooks

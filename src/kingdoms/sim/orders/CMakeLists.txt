@@ -86,22 +86,9 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-build-queue
     COMMAND oa-kingdoms-sim-orders-07-test)
-  # Compiles this unit on its own. The orders library also builds it.
-  add_executable(oa-kingdoms-sim-orders-08-test
-    tests/sim-orders-08_test.cpp
-    src/sim-orders-08.cpp)
-  target_include_directories(oa-kingdoms-sim-orders-08-test PRIVATE include)
+  add_executable(oa-kingdoms-sim-orders-08-test tests/sim-orders-08_test.cpp)
   target_link_libraries(oa-kingdoms-sim-orders-08-test
-    PRIVATE
-      oa::kingdoms::core::unit
-      oa::kingdoms::core::game
-      oa::kingdoms::core::combat
-      oa::kingdoms::sim::map
-      oa::kingdoms::sim::features
-      oa::base::game_math
-      oa::sim::selection_shared
-      oa-test-support
-      oa-options)
+    PRIVATE oa-kingdoms-sim-orders oa::base::game_math oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-nearby-units
     COMMAND oa-kingdoms-sim-orders-08-test)
   add_executable(oa-kingdoms-sim-orders-09-test tests/sim-orders-09_test.cpp)
