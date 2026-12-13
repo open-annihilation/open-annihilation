@@ -10,7 +10,7 @@ add_library(oa-kingdoms-ui-text
 add_library(oa::kingdoms::ui::text ALIAS oa-kingdoms-ui-text)
 target_include_directories(oa-kingdoms-ui-text PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-text
-  PUBLIC oa-kingdoms-core-ui
+  PUBLIC oa-kingdoms-core-ui oa::formats::fnt oa-base-layout
   PRIVATE oa-options)
 target_compile_features(oa-kingdoms-ui-text PUBLIC cxx_std_20)
 

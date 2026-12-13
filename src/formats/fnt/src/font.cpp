@@ -308,6 +308,15 @@ picture_palette(AssetStore& assets, std::string_view resource) {
     return colours;
 }
 
+int32_t
+kerning_adjustment(const KerningTable& table, unsigned char first, unsigned char second) noexcept {
+    const auto key = static_cast<uint16_t>((static_cast<uint16_t>(first) << 8U) | second);
+    const auto found = table.pairs.find(key);
+    if (found == table.pairs.end())
+        return 0;
+    return found->second;
+}
+
 int32_t layout_width(const Font& font, std::string_view text) noexcept {
     int32_t width = 0;
     for (std::size_t index = 0; index < text.size(); ++index) {
@@ -331,9 +340,7 @@ int32_t layout_width(const Font& font, std::string_view text) noexcept {
         const auto next = static_cast<unsigned char>(text[index + 1]);
         if (next == 0)
             continue;
-        const auto found = font.kerning.pairs.find(pair_key(character, next));
-        if (found != font.kerning.pairs.end())
-            width += found->second;
+        width += kerning_adjustment(font.kerning, character, next);
     }
     return width;
 }

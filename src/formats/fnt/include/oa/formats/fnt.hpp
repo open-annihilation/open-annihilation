@@ -161,6 +161,18 @@ load_text_font(AssetStore& assets, std::string_view resource);
 /// @return the 256 colours, four bytes each, or none when no file supplies them
 [[nodiscard]] std::optional<palette_sets::Palette>
 picture_palette(AssetStore& assets, std::string_view resource);
+/// Returns the pair adjustment for two characters, or 0 when the table has none.
+///
+/// The pair is the first character in the high eight bits and the second in
+/// the low eight bits, the same key the table stores. A table that is not
+/// present has no pairs, so the adjustment is 0.
+///
+/// @param table kerning table to read
+/// @param first first character of the pair
+/// @param second second character of the pair
+/// @return the stored adjustment, or 0
+[[nodiscard]] int32_t
+kerning_adjustment(const KerningTable& table, unsigned char first, unsigned char second) noexcept;
 /// Returns the width a Kingdoms caption takes, in pixels.
 ///
 /// Each character that has a glyph adds that glyph's width, the size of its
