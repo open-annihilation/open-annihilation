@@ -22,6 +22,13 @@ constexpr float mana_fill_amount = 999999.0f;
     std::abort();
 }
 
+/// Prints `list full:` and the name, then ends the program.
+[[noreturn]] void list_full(const char* name) noexcept {
+    std::fprintf(stderr, "list full: %s\n", name);
+    std::fflush(stderr);
+    std::abort();
+}
+
 /// Returns `call`, or ends the program when it is unset.
 template <typename Fn>
 Fn* need(Fn* call, const char* name) noexcept {
@@ -34,7 +41,7 @@ Fn* need(Fn* call, const char* name) noexcept {
 template <typename Visit>
 void walk_selected(SelectedList& selected, Visit&& visit) noexcept {
     if (selected.count > selected.capacity)
-        not_implemented("selected units");
+        list_full("selected units");
     // The add and the spend are not given the list, so they cannot extend it.
     const uint32_t count = selected.count;
     for (uint32_t index = 0; index < count; ++index)
@@ -45,8 +52,8 @@ void walk_selected(SelectedList& selected, Visit&& visit) noexcept {
 } // namespace
 
 void append_selected_unit(SelectedList& list, KingdomsUnit* unit) noexcept {
-    if (list.count >= selected_unit_limit || list.count >= list.capacity)
-        not_implemented("selected units");
+    if (list.count >= list.capacity)
+        list_full("selected units");
     list.units[list.count] = unit;
     list.count += 1;
 }

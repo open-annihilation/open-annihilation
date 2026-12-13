@@ -15,14 +15,12 @@ namespace oa::kingdoms::sim::spells {
 /// Routines of this unit that have no body yet.
 inline constexpr std::array<std::string_view, 0> mana_not_implemented = {};
 
-/// Most units one pool can hold.
-///
-/// The pool count is stored in 16 bits, so a selection is at most this many
-/// units. The caller provides the pointer store. A shorter store ends the
-/// program when the selection does not fit.
-inline constexpr uint32_t selected_unit_limit = 65535;
-
 /// Pointers to the units the local player has selected. The caller owns them.
+///
+/// The collector walks only the local seat's units, first to last, so the list
+/// never holds more than that seat's unit window (`KingdomsGame.units_per_player`
+/// is where placement stops). The caller's `capacity` is the store's bound; a
+/// full store ends the program with `list full: selected units`.
 struct SelectedList {
     /// Storage for the selected units, with room for `capacity` pointers.
     KingdomsUnit** units{};
@@ -42,17 +40,16 @@ struct ManaHooks {
     /// called. Null ends the program.
     void (*collect)(void* context, SelectedList& selected){};
 
-    /// Adds `amount` to the unit's current mana.
+    /// Adds `amount` to the current mana. Called on the unit's mana: the
+    /// current value followed by the maximum.
     ///
-    /// The sum is formed at 80-bit precision as `amount` plus the current
-    /// mana, then stored as a float. When that wider sum is strictly greater
-    /// than the maximum and the comparison is ordered, the current mana is
-    /// replaced with the bits of the maximum. An unordered sum, or a sum that
-    /// is not greater, keeps the stored float. The maximum is not written.
-    /// There is no result. Null ends the program.
+    /// The amount is added to the current mana. A sum strictly above the
+    /// maximum becomes the maximum. An unordered compare keeps the sum. The
+    /// maximum is not written. There is no result. Null ends the program.
     void (*add_mana)(void* context, KingdomsUnit& unit, float amount){};
 
-    /// Spends `cost` from the unit's current mana.
+    /// Spends `cost` from the current mana. Called on the unit's mana: the
+    /// current value followed by the maximum.
     ///
     /// When `cost` is strictly greater than the current mana and the
     /// comparison is ordered, the current mana is left unchanged and the low
@@ -65,8 +62,7 @@ struct ManaHooks {
 
 /// Appends one selected unit.
 ///
-/// The pool holds at most selected_unit_limit units, and the caller may have
-/// given a shorter store. A full store ends the program and names the list.
+/// A full store ends the program with `list full: selected units`.
 ///
 /// @param[in,out] list selected units; count grows by one
 /// @param unit unit to append

@@ -98,10 +98,566 @@ ManaHooks hooks_for(Trace& trace) {
     return hooks;
 }
 
+// Reference cases, generated: set vrvvhtpqsz, 4 cases. Do not edit by hand.
+enum FillSelectedManaBuffer : int8_t { fill_selected_mana_units, fill_selected_mana_list };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FillSelectedManaRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct FillSelectedManaCase {
+    const char* name{};
+    uint32_t selector{};
+    /// Bit pattern.
+    uint32_t units_unit0_current{};
+    /// Bit pattern.
+    uint32_t units_unit0_most{};
+    /// Bit pattern.
+    uint32_t units_unit1_current{};
+    /// Bit pattern.
+    uint32_t units_unit1_most{};
+    /// Bit pattern.
+    uint32_t units_unit2_current{};
+    /// Bit pattern.
+    uint32_t units_unit2_most{};
+    /// Bit pattern.
+    uint32_t units_unit3_current{};
+    /// Bit pattern.
+    uint32_t units_unit3_most{};
+    /// Bit pattern.
+    uint32_t units_unit4_current{};
+    /// Bit pattern.
+    uint32_t units_unit4_most{};
+    /// Bit pattern.
+    uint32_t units_unit5_current{};
+    /// Bit pattern.
+    uint32_t units_unit5_most{};
+    /// Bit pattern.
+    uint32_t units_unit6_current{};
+    /// Bit pattern.
+    uint32_t units_unit6_most{};
+    /// Bit pattern.
+    uint32_t units_unit7_current{};
+    /// Bit pattern.
+    uint32_t units_unit7_most{};
+    FillSelectedManaRef list_units[8]{};
+    /// Index into fill_selected_mana_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr FillSelectedManaCase fill_selected_mana_cases[] = {
+    {"four units",
+     1515870810u,
+     0x3f800000u,
+     0x49f42400u,
+     0x41200000u,
+     0x42200000u,
+     0x42c80000u,
+     0x42200000u,
+     0x80000000u,
+     0x41000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     {{fill_selected_mana_units, 0},
+      {fill_selected_mana_units, 512},
+      {fill_selected_mana_units, 1024},
+      {fill_selected_mana_units, 1536},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142}},
+     0,
+     6},
+    {"nothing selected",
+     1515870810u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     {{-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142}},
+     6,
+     2},
+    {"sum equals maximum",
+     1515870810u,
+     0x00000000u,
+     0x497423f0u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     {{fill_selected_mana_units, 0},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142}},
+     8,
+     3},
+    {"sum above maximum",
+     1515870810u,
+     0x00000000u,
+     0x497423e0u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     {{fill_selected_mana_units, 0},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142}},
+     11,
+     3},
+};
+
+enum FillSelectedManaCalled : uint8_t {
+    fill_selected_mana_calls_collect,
+    fill_selected_mana_calls_add,
+    fill_selected_mana_calls_release
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct FillSelectedManaCall {
+    FillSelectedManaCalled called{};
+    uint8_t argument_count{};
+    FillSelectedManaRef arguments[2]{};
+    FillSelectedManaRef result{};
+};
+
+inline constexpr FillSelectedManaCall fill_selected_mana_calls[] = {
+    {fill_selected_mana_calls_collect, 1, {{-2, 0}}, {-1, 0}},
+    {fill_selected_mana_calls_add,
+     2,
+     {{fill_selected_mana_units, 216}, {-1, 1232348144}},
+     {-1, 305419776}},
+    {fill_selected_mana_calls_add,
+     2,
+     {{fill_selected_mana_units, 728}, {-1, 1232348144}},
+     {-1, 305419776}},
+    {fill_selected_mana_calls_add,
+     2,
+     {{fill_selected_mana_units, 1240}, {-1, 1232348144}},
+     {-1, 305419776}},
+    {fill_selected_mana_calls_add,
+     2,
+     {{fill_selected_mana_units, 1752}, {-1, 1232348144}},
+     {-1, 305419776}},
+    {fill_selected_mana_calls_release, 1, {{fill_selected_mana_list, 0}}, {-1, 0}},
+    {fill_selected_mana_calls_collect, 1, {{-2, 0}}, {-1, 0}},
+    {fill_selected_mana_calls_release, 1, {{fill_selected_mana_list, 0}}, {-1, 0}},
+    {fill_selected_mana_calls_collect, 1, {{-2, 0}}, {-1, 0}},
+    {fill_selected_mana_calls_add,
+     2,
+     {{fill_selected_mana_units, 216}, {-1, 1232348144}},
+     {-1, 305419776}},
+    {fill_selected_mana_calls_release, 1, {{fill_selected_mana_list, 0}}, {-1, 0}},
+    {fill_selected_mana_calls_collect, 1, {{-2, 0}}, {-1, 0}},
+    {fill_selected_mana_calls_add,
+     2,
+     {{fill_selected_mana_units, 216}, {-1, 1232348144}},
+     {-1, 305419776}},
+    {fill_selected_mana_calls_release, 1, {{fill_selected_mana_list, 0}}, {-1, 0}},
+};
+
+// End of reference cases vrvvhtpqsz.
+// Reference cases, generated: set tpszhpxwzg, 3 cases. Do not edit by hand.
+enum ClearSelectedManaBuffer : int8_t { clear_selected_mana_units, clear_selected_mana_list };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ClearSelectedManaRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ClearSelectedManaCase {
+    const char* name{};
+    uint32_t selector{};
+    /// Bit pattern.
+    uint32_t units_unit0_current{};
+    /// Bit pattern.
+    uint32_t units_unit0_most{};
+    /// Bit pattern.
+    uint32_t units_unit1_current{};
+    /// Bit pattern.
+    uint32_t units_unit1_most{};
+    /// Bit pattern.
+    uint32_t units_unit2_current{};
+    /// Bit pattern.
+    uint32_t units_unit2_most{};
+    /// Bit pattern.
+    uint32_t units_unit3_current{};
+    /// Bit pattern.
+    uint32_t units_unit3_most{};
+    /// Bit pattern.
+    uint32_t units_unit4_current{};
+    /// Bit pattern.
+    uint32_t units_unit4_most{};
+    /// Bit pattern.
+    uint32_t units_unit5_current{};
+    /// Bit pattern.
+    uint32_t units_unit5_most{};
+    /// Bit pattern.
+    uint32_t units_unit6_current{};
+    /// Bit pattern.
+    uint32_t units_unit6_most{};
+    /// Bit pattern.
+    uint32_t units_unit7_current{};
+    /// Bit pattern.
+    uint32_t units_unit7_most{};
+    ClearSelectedManaRef list_units[8]{};
+    /// Index into clear_selected_mana_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ClearSelectedManaCase clear_selected_mana_cases[] = {
+    {"two units",
+     1515870810u,
+     0x41480000u,
+     0x42200000u,
+     0xc0800000u,
+     0x41000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     {{clear_selected_mana_units, 0},
+      {clear_selected_mana_units, 512},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142}},
+     0,
+     4},
+    {"zero current",
+     1515870810u,
+     0x00000000u,
+     0x40a00000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     {{clear_selected_mana_units, 0},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142}},
+     4,
+     3},
+    {"nothing selected",
+     1515870810u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     0x00000000u,
+     {{-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142},
+      {-1, 4008636142}},
+     7,
+     2},
+};
+
+enum ClearSelectedManaCalled : uint8_t {
+    clear_selected_mana_calls_collect,
+    clear_selected_mana_calls_spend,
+    clear_selected_mana_calls_release
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ClearSelectedManaCall {
+    ClearSelectedManaCalled called{};
+    uint8_t argument_count{};
+    ClearSelectedManaRef arguments[2]{};
+    ClearSelectedManaRef result{};
+};
+
+inline constexpr ClearSelectedManaCall clear_selected_mana_calls[] = {
+    {clear_selected_mana_calls_collect, 1, {{-2, 0}}, {-1, 0}},
+    {clear_selected_mana_calls_spend,
+     2,
+     {{clear_selected_mana_units, 216}, {-1, 1095237632}},
+     {-1, 305419776}},
+    {clear_selected_mana_calls_spend,
+     2,
+     {{clear_selected_mana_units, 728}, {-1, 3229614080}},
+     {-1, 305419776}},
+    {clear_selected_mana_calls_release, 1, {{clear_selected_mana_list, 0}}, {-1, 0}},
+    {clear_selected_mana_calls_collect, 1, {{-2, 0}}, {-1, 0}},
+    {clear_selected_mana_calls_spend,
+     2,
+     {{clear_selected_mana_units, 216}, {-1, 0}},
+     {-1, 305419776}},
+    {clear_selected_mana_calls_release, 1, {{clear_selected_mana_list, 0}}, {-1, 0}},
+    {clear_selected_mana_calls_collect, 1, {{-2, 0}}, {-1, 0}},
+    {clear_selected_mana_calls_release, 1, {{clear_selected_mana_list, 0}}, {-1, 0}},
+};
+// End of reference cases tpszhpxwzg.
+
+/// Float stored as its bit pattern.
+float float_from_bits(uint32_t bits) {
+    float value;
+    std::memcpy(&value, &bits, sizeof value);
+    return value;
+}
+
+uint32_t bits_of(float value) {
+    uint32_t bits;
+    std::memcpy(&bits, &value, sizeof bits);
+    return bits;
+}
+
+/// Units the reference cases lay out 512 bytes apart; the case's unit k is units[k].
+struct Recorded {
+    KingdomsUnit units[8]{};
+    std::size_t calls_seen = 0;
+    std::size_t expected_first = 0;
+    std::size_t expected_count = 0;
+    bool spend_run = false;
+    uint32_t add_unit[8]{};
+    uint32_t add_bits[8]{};
+    uint32_t seen = 0;
+    KingdomsUnit* chosen[8]{};
+    uint32_t chosen_count = 0;
+};
+
+void recorded_collect(void* context, SelectedList& selected) {
+    Recorded& recorded = *static_cast<Recorded*>(context);
+    for (uint32_t index = 0; index < recorded.chosen_count; ++index)
+        append_selected_unit(selected, recorded.chosen[index]);
+}
+
+void recorded_add(void* context, KingdomsUnit& unit, float amount) {
+    Recorded& recorded = *static_cast<Recorded*>(context);
+    OA_CHECK(recorded.seen < 8);
+    if (recorded.seen < 8) {
+        recorded.add_unit[recorded.seen] = static_cast<uint32_t>(&unit - recorded.units);
+        recorded.add_bits[recorded.seen] = bits_of(amount);
+    }
+    recorded.seen += 1;
+}
+
+uint8_t recorded_spend(void* context, KingdomsUnit& unit, float cost) {
+    recorded_add(context, unit, cost);
+    return 1;
+}
+
+/// Lays out one reference case: its mana pairs and its selection.
+template <typename Case, typename Ref>
+void lay_out(
+    Recorded& recorded, const Case& reference, const uint32_t (&mana)[16], int8_t units_buffer
+) {
+    for (uint32_t index = 0; index < 8; ++index) {
+        recorded.units[index].mana_current = float_from_bits(mana[2 * index]);
+        recorded.units[index].mana_max = float_from_bits(mana[2 * index + 1]);
+    }
+    recorded.chosen_count = 0;
+    for (const Ref& entry : reference.list_units)
+        if (entry.buffer == units_buffer)
+            recorded.chosen[recorded.chosen_count++] = &recorded.units[entry.offset / 512];
+}
+
+void check_reference_fill() {
+    for (const FillSelectedManaCase& reference : fill_selected_mana_cases) {
+        Recorded recorded;
+        const uint32_t mana[16] = {
+            reference.units_unit0_current,
+            reference.units_unit0_most,
+            reference.units_unit1_current,
+            reference.units_unit1_most,
+            reference.units_unit2_current,
+            reference.units_unit2_most,
+            reference.units_unit3_current,
+            reference.units_unit3_most,
+            reference.units_unit4_current,
+            reference.units_unit4_most,
+            reference.units_unit5_current,
+            reference.units_unit5_most,
+            reference.units_unit6_current,
+            reference.units_unit6_most,
+            reference.units_unit7_current,
+            reference.units_unit7_most
+        };
+        lay_out<FillSelectedManaCase, FillSelectedManaRef>(
+            recorded, reference, mana, fill_selected_mana_units
+        );
+        KingdomsUnit* slots[8]{};
+        SelectedList selected{slots, 8, 3};
+        ManaHooks hooks;
+        hooks.context = &recorded;
+        hooks.collect = recorded_collect;
+        hooks.add_mana = recorded_add;
+        fill_selected_mana(selected, hooks);
+        uint32_t want = 0;
+        for (uint32_t call = 0; call < reference.call_count; ++call) {
+            const FillSelectedManaCall& expected =
+                fill_selected_mana_calls[reference.first_call + call];
+            if (expected.called != fill_selected_mana_calls_add)
+                continue;
+            OA_CHECK(want < recorded.seen && want < 8);
+            if (want < recorded.seen && want < 8) {
+                OA_CHECK(recorded.add_unit[want] == (expected.arguments[0].offset - 216) / 512);
+                OA_CHECK(
+                    static_cast<int64_t>(recorded.add_bits[want]) == expected.arguments[1].offset
+                );
+            }
+            want += 1;
+        }
+        OA_CHECK(recorded.seen == want);
+        OA_CHECK(selected.count == 0);
+    }
+}
+
+void check_reference_clear() {
+    for (const ClearSelectedManaCase& reference : clear_selected_mana_cases) {
+        Recorded recorded;
+        const uint32_t mana[16] = {
+            reference.units_unit0_current,
+            reference.units_unit0_most,
+            reference.units_unit1_current,
+            reference.units_unit1_most,
+            reference.units_unit2_current,
+            reference.units_unit2_most,
+            reference.units_unit3_current,
+            reference.units_unit3_most,
+            reference.units_unit4_current,
+            reference.units_unit4_most,
+            reference.units_unit5_current,
+            reference.units_unit5_most,
+            reference.units_unit6_current,
+            reference.units_unit6_most,
+            reference.units_unit7_current,
+            reference.units_unit7_most
+        };
+        lay_out<ClearSelectedManaCase, ClearSelectedManaRef>(
+            recorded, reference, mana, clear_selected_mana_units
+        );
+        KingdomsUnit* slots[8]{};
+        SelectedList selected{slots, 8, 3};
+        ManaHooks hooks;
+        hooks.context = &recorded;
+        hooks.collect = recorded_collect;
+        hooks.spend_mana = recorded_spend;
+        clear_selected_mana(selected, hooks);
+        uint32_t want = 0;
+        for (uint32_t call = 0; call < reference.call_count; ++call) {
+            const ClearSelectedManaCall& expected =
+                clear_selected_mana_calls[reference.first_call + call];
+            if (expected.called != clear_selected_mana_calls_spend)
+                continue;
+            OA_CHECK(want < recorded.seen && want < 8);
+            if (want < recorded.seen && want < 8) {
+                OA_CHECK(recorded.add_unit[want] == (expected.arguments[0].offset - 216) / 512);
+                OA_CHECK(
+                    static_cast<int64_t>(recorded.add_bits[want]) == expected.arguments[1].offset
+                );
+            }
+            want += 1;
+        }
+        OA_CHECK(recorded.seen == want);
+        OA_CHECK(selected.count == 0);
+    }
+}
+
 void check_names() {
     std::printf("not implemented %zu\n", mana_not_implemented.size());
     OA_CHECK(mana_not_implemented.empty());
-    OA_CHECK(oa::kingdoms::sim::spells::selected_unit_limit == 65535u);
 }
 
 void check_fill() {
@@ -242,16 +798,6 @@ void check_clear_zero_and_empty() {
     OA_CHECK(none.count == 0);
 }
 
-void check_pool_room() {
-    static KingdomsUnit* slots[65535];
-    KingdomsUnit unit{};
-    unit.kill_count = 1;
-    SelectedList selected{slots, 65535u, 65534u};
-    append_selected_unit(selected, &unit);
-    OA_CHECK(selected.count == 65535u);
-    OA_CHECK(selected.units[65534] == &unit);
-}
-
 #ifndef _WIN32
 template <typename Call>
 void expect_named_end(const char* want, Call&& call) {
@@ -322,22 +868,22 @@ void check_ends() {
         hooks.spend_mana = nullptr;
         clear_selected_mana(selected, hooks);
     });
-    expect_named_end("not implemented: selected units\n", [&] {
+    expect_named_end("list full: selected units\n", [&] {
         SelectedList selected{slots, 1, 0};
         Trace trace;
         trace.pending[0] = &unit;
         trace.overflow = true;
         fill_selected_mana(selected, hooks_for(trace));
     });
-    expect_named_end("not implemented: selected units\n", [&] {
+    expect_named_end("list full: selected units\n", [&] {
         SelectedList selected{slots, 1, 0};
         Trace trace;
         trace.lie = true;
         fill_selected_mana(selected, hooks_for(trace));
     });
-    expect_named_end("not implemented: selected units\n", [&] {
-        static KingdomsUnit* wide[1];
-        SelectedList selected{wide, 70000u, 65535u};
+    expect_named_end("list full: selected units\n", [&] {
+        KingdomsUnit* two[2]{};
+        SelectedList selected{two, 1, 1};
         append_selected_unit(selected, &unit);
     });
 
@@ -365,7 +911,8 @@ int main() {
     check_fill_exactly_full();
     check_clear();
     check_clear_zero_and_empty();
-    check_pool_room();
+    check_reference_fill();
+    check_reference_clear();
 #ifndef _WIN32
     check_ends();
 #endif
