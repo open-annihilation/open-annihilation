@@ -9,11 +9,47 @@
 // status is set, whatever Player.in_use says.
 
 #include "oa/core/game_state.h"
+#include "oa/netgame/match_records/seats.hpp"
+
+#include <span>
 
 namespace oa::netgame {
 
 inline constexpr uint8_t no_player_slot = OA_PLAYER_COUNT;
 inline constexpr uint32_t no_player_id = 0xffffffffu;
+
+/// Reads a Player the shared seat lookups ask for.
+struct PlayerSeatAccess {
+    /// Returns Player.player_id.
+    static uint32_t id(const Player& player) noexcept { return player.player_id; }
+
+    /// Returns Player.status.
+    static uint8_t status(const Player& player) noexcept { return player.status; }
+
+    /// Returns Player.in_use.
+    static uint32_t in_use(const Player& player) noexcept { return player.in_use; }
+};
+
+/// Status bytes and the absent id of a ten-seat match.
+[[nodiscard]] constexpr match_records::SeatRules totala_seat_rules() noexcept {
+    return match_records::SeatRules{
+        OA_PLAYER_STATUS_FREE,
+        OA_PLAYER_STATUS_LOCAL,
+        OA_PLAYER_STATUS_COMPUTER,
+        OA_PLAYER_STATUS_CLOSED,
+        no_player_id,
+    };
+}
+
+/// The ten player records, in slot order.
+[[nodiscard]] inline std::span<const Player> player_seat_span(const Game& game) noexcept {
+    return std::span<const Player>(game.players);
+}
+
+/// The ten player records, in slot order.
+[[nodiscard]] inline std::span<Player> player_seat_span(Game& game) noexcept {
+    return std::span<Player>(game.players);
+}
 
 /// Returns the transport id a player slot answers to.
 ///

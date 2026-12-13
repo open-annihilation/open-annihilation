@@ -9,6 +9,7 @@
 # transport/, which both games may call. The modules below build the match,
 # the multiplayer frontend states and the network console commands on it.
 add_subdirectory(transport)
+add_subdirectory(match-records)
 add_library(oa-netgame
   network.cpp
   wire/records.cpp
@@ -22,8 +23,8 @@ add_library(oa-netgame
 add_library(oa::netgame ALIAS oa-netgame)
 target_link_libraries(oa-netgame PRIVATE oa-base-game-math oa-base-text oa-present)
 target_include_directories(oa-netgame PUBLIC include)
-target_link_libraries(oa-netgame PUBLIC oa-netgame-transport oa-base-bytes oa-formats-sqsh
-  oa-options oa-core-types
+target_link_libraries(oa-netgame PUBLIC oa-netgame-transport oa-netgame-match-records
+  oa-base-bytes oa-formats-sqsh oa-options oa-core-types
   PRIVATE oa-base-game-loop)
 # The sockets, and the system library they need on Windows.
 add_subdirectory(socket)

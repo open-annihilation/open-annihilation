@@ -36,6 +36,14 @@ if(BUILD_TESTING)
   target_link_libraries(oa-netgame-match-rules-test PRIVATE oa-netgame-match)
   add_test(NAME net-match-rules COMMAND oa-netgame-match-rules-test)
 
+  # The seat wrappers, the host id and the pump's narrow admission, on the
+  # shared lookups. The made-up record shape lives with match-records.
+  add_executable(oa-netgame-match-shared-callers-test tests/shared_callers_test.cpp)
+  target_link_libraries(oa-netgame-match-shared-callers-test PRIVATE oa-netgame-match
+    oa-test-support)
+  add_test(NAME net-match-shared-callers COMMAND oa-netgame-match-shared-callers-test)
+  set_tests_properties(net-match-shared-callers PROPERTIES TIMEOUT 60)
+
   # The battle room over the session binding, machines on 127.0.0.1.
   add_executable(oa-netgame-session-lobby-test tests/session_lobby_test.cpp)
   target_link_libraries(oa-netgame-session-lobby-test PRIVATE oa-netgame-match)

@@ -3,6 +3,7 @@
 
 #include "oa/netgame/match/net_match.hpp"
 
+#include "oa/netgame/match_records/admission.hpp"
 #include "oa/netgame/player_slots.hpp"
 #include "oa/netgame/unicode_chat.hpp"
 #include "oa/base/text.hpp"
@@ -37,6 +38,11 @@ constexpr uint32_t share_sight_period_ticks = 0x1c2;
 constexpr float share_metal_fraction = 0.33333334F;
 constexpr float share_energy_fraction = 0.5F;
 constexpr uint8_t role_host = 0x01; // PlayerSetupInfo.role bits
+
+struct SetupHostMark {
+    static uint8_t mark(const PlayerSetupInfo& info) noexcept { return info.role; }
+};
+
 constexpr uint8_t role_share_metal = 0x02;
 constexpr uint8_t role_share_energy = 0x04;
 constexpr uint8_t role_share_sight = 0x20;
@@ -89,8 +95,7 @@ void clear_rx_count(Player& p) {
 }
 
 bool is_local(const Player& p) {
-    return p.in_use != 0 &&
-           (p.status == OA_PLAYER_STATUS_LOCAL || p.status == OA_PLAYER_STATUS_COMPUTER);
+    return match_records::simulated_here<Player, PlayerSeatAccess>(p, totala_seat_rules());
 }
 
 bool is_remote(const Player& p) {
@@ -135,10 +140,9 @@ Player* player_of(World* world, uint32_t id) {
 /// @param world Match world.
 /// @return That player's id, or no_player_id.
 uint32_t primary_id(const World* world) {
-    for (const auto& p : world->game.players)
-        if (is_local(p))
-            return p.player_id;
-    return no_player_id;
+    return match_records::first_machine_player_id<Player, PlayerSeatAccess>(
+        player_seat_span(world->game), totala_seat_rules()
+    );
 }
 
 /// Finds the in-use slot flagged as the game's host (info role bit 0).
@@ -146,13 +150,13 @@ uint32_t primary_id(const World* world) {
 /// @param world Match world.
 /// @return The slot, or no_slot.
 uint8_t host_slot(World* world) {
-    for (uint8_t i = 0; i < OA_PLAYER_COUNT; ++i) {
-        auto& p = world->game.players[i];
-        const auto* info = world_player_info(world, &p);
-        if (p.in_use != 0 && info != nullptr && (info->role & role_host) != 0)
-            return i;
-    }
-    return no_slot;
+    const auto seats = player_seat_span(world->game);
+    const auto slot = match_records::host_seat_index<Player, PlayerSeatAccess, SetupHostMark>(
+        seats, role_host, [world](const Player& player) noexcept {
+            return world_player_info(world, &player);
+        }
+    );
+    return slot >= seats.size() ? no_slot : static_cast<uint8_t>(slot);
 }
 
 /// Tells whether the host slot is simulated on this machine.
@@ -170,7 +174,7 @@ uint32_t now_time(const NetMatch* m) {
 
 template <class R>
 bool send_record(NetMatch* m, uint32_t from, uint32_t to, const R& record) {
-    uint8_t bytes[record_length_table[static_cast<uint8_t>(R::type)]];
+    uint8_t bytes[layout_table_length(nullptr, static_cast<uint8_t>(R::type))];
     std::size_t written = 0;
     if (encode_record(record, bytes, sizeof bytes, &written) != WireError::ok)
         return false;
@@ -976,7 +980,7 @@ std::vector<std::string> say_unicode(
             continue;
         }
         if (recorded) {
-            uint8_t bytes[record_length_table[static_cast<uint8_t>(RecordType::chat)]];
+            uint8_t bytes[layout_table_length(nullptr, static_cast<uint8_t>(RecordType::chat))];
             std::size_t written = 0;
             if (encode_record(utf8, bytes, sizeof bytes, &written) == WireError::ok)
                 m->hooks.record_seen(m->hooks.context, from, bytes, written);
@@ -1710,7 +1714,7 @@ void recorder_take(NetMatch* m, const Player& from, bool commander) {
         kill.amount = claim_kill_damage;
         kill.direction = claim_kill_direction;
         kill.kind = claim_kill_kind;
-        uint8_t bytes[record_length_table[static_cast<uint8_t>(RecordType::unit_damage)]];
+        uint8_t bytes[layout_table_length(nullptr, static_cast<uint8_t>(RecordType::unit_damage))];
         std::size_t written = 0;
         if (encode_record(kill, bytes, sizeof bytes, &written) == WireError::ok)
             take.kill_records.insert(take.kill_records.end(), bytes, bytes + written);
@@ -1744,7 +1748,7 @@ void recorder_heard_reject(NetMatch* m, const Player& from) {
         const auto* self = first_local_human(m->world);
         const auto from_id = self != nullptr ? self->player_id : no_player_id;
         const auto record_bytes =
-            record_length_table[static_cast<uint8_t>(RecordType::unit_damage)];
+            layout_table_length(nullptr, static_cast<uint8_t>(RecordType::unit_damage));
         for (std::size_t at = 0; at + record_bytes <= take.kill_records.size();
              at += record_bytes) {
             const auto* record = take.kill_records.data() + at;
@@ -1802,7 +1806,9 @@ bool take_step(NetMatch* m) {
             give.new_owner_id = self_id;
             give.health = static_cast<uint16_t>(m->recorder_units[unit].health);
             give.bank_heading = take_bank_heading;
-            uint8_t bytes[record_length_table[static_cast<uint8_t>(RecordType::unit_transfer)]];
+            uint8_t bytes[layout_table_length(
+                nullptr, static_cast<uint8_t>(RecordType::unit_transfer)
+            )];
             std::size_t written = 0;
             bool handled = false;
             if (encode_record(give, bytes, sizeof bytes, &written) == WireError::ok &&
@@ -1912,7 +1918,8 @@ void build_base(NetMatch* m, const Player& player, const Player& spare_owner) {
         give.new_owner_id = here ? host_id : player.player_id;
         give.health = building.health;
         give.bank_heading = base_give_bank_heading;
-        uint8_t bytes[record_length_table[static_cast<uint8_t>(RecordType::unit_transfer)]];
+        uint8_t
+            bytes[layout_table_length(nullptr, static_cast<uint8_t>(RecordType::unit_transfer))];
         std::size_t written = 0;
         if (encode_record(create, bytes, sizeof bytes, &written) == WireError::ok)
             deliver(bytes, written);
@@ -3172,7 +3179,7 @@ void net_match_building_frame(
         sum += rows[row];
     LoadProgressRecord record{};
     record.percent = static_cast<uint8_t>(sum / static_cast<int32_t>(load_progress_rows));
-    uint8_t bytes[record_length_table[static_cast<uint8_t>(RecordType::load_progress)]];
+    uint8_t bytes[layout_table_length(nullptr, static_cast<uint8_t>(RecordType::load_progress))];
     std::size_t written = 0;
     if (encode_record(record, bytes, sizeof bytes, &written) == WireError::ok)
         for (const auto& p : game.players)
@@ -3416,8 +3423,10 @@ uint32_t net_match_pump(NetMatch* m) noexcept {
         }
         const bool wide_admitted = packet.size != 0 && is_wide_record_type(packet.data[0]) &&
                                    (static_cast<uint8_t>(NetPhase::in_game) & phase_bit) != 0;
-        const bool narrow_admitted = packet.size != 0 && is_record_type(packet.data[0]) &&
-                                     (record_phase_table[packet.data[0]] & phase_bit) != 0;
+        const auto* record_layout = m->connection->packets->receiver.record_layout;
+        const bool narrow_admitted =
+            packet.size != 0 &&
+            match_records::narrow_record_admitted(record_layout, packet.data[0], phase_bit);
         const bool batch_admitted = packet.size != 0 &&
                                     is_route_batch_record_type(packet.data[0]) &&
                                     m->connection->packets->receiver.route_batches &&
@@ -3935,13 +3944,13 @@ uint32_t net_match_check_timeouts(NetMatch* m) noexcept {
 }
 
 void net_match_designate_host(World* world) noexcept {
-    uint32_t highest = 0;
-    for (const auto& p : world->game.players)
-        if (p.in_use != 0 &&
-            (p.status == OA_PLAYER_STATUS_MIRRORED || p.status == OA_PLAYER_STATUS_LOCAL) &&
-            highest < p.player_id)
-            highest = p.player_id;
-    auto* successor = player_of(world, highest);
+    const auto seats = player_seat_span(world->game);
+    const auto slot = match_records::highest_id_seat_index<Player, PlayerSeatAccess>(
+        seats, OA_PLAYER_STATUS_LOCAL, OA_PLAYER_STATUS_MIRRORED
+    );
+    // No qualifying seat leaves id 0, which this caller still marks.
+    const uint32_t id = slot < seats.size() ? PlayerSeatAccess::id(seats[slot]) : 0;
+    auto* successor = player_of(world, id);
     if (successor == nullptr)
         return;
     if (auto* info = world_player_info(world, successor))

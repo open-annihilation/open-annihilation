@@ -122,6 +122,7 @@ src/netgame/frontend totala
 src/netgame/http shared
 src/netgame/http-fixture shared
 src/netgame/match totala
+src/netgame/match-records shared
 src/netgame/messages totala
 src/netgame/replication totala
 src/netgame/sync totala

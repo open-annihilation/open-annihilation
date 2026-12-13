@@ -9,9 +9,10 @@
 // place in the record and carried unchanged, so every record round-trips.
 
 #include "oa/netgame/wire.hpp"
+#include "oa/netgame/match_records/shaped.hpp"
 #include "oa/core/player_setup.h"
-#include <bit>
-#include <cstring>
+
+#include <cstddef>
 
 namespace oa::netgame {
 
@@ -124,13 +125,9 @@ struct ProjectileInterceptedRecord {
     uint8_t weapon_id{};
 };
 
-// 0x0f, 6 bytes.
-struct FeatureEventRecord {
-    static constexpr RecordType type = RecordType::feature_event;
-    uint8_t action{}; // 0xfd/0xfe/0xff, else a weapon (Game.weapon_defs index)
-    uint16_t x{};
-    uint16_t y{};
-};
+// 0x0f, 6 bytes. The action is 0xfd, 0xfe, 0xff, or a weapon index.
+using FeatureEventRecord =
+    match_records::FeatureEvent<static_cast<uint8_t>(RecordType::feature_event)>;
 
 inline constexpr uint8_t feature_action_queue_event = 0xfd;
 inline constexpr uint8_t feature_action_tree_burn = 0xfe;
@@ -243,14 +240,8 @@ widen(const ProjectileInterceptedRecord& in) noexcept {
     return out;
 }
 
-// 0x10, 22 bytes.
-struct CobStartRecord {
-    static constexpr RecordType type = RecordType::cob_start;
-    uint16_t unit_index{};
-    int16_t function_index{}; // COB script table index
-    uint8_t argument_count{};
-    uint32_t args[4]{}; // all four written as locals
-};
+// 0x10, 22 bytes. function_index is the script table index. All four arguments are written.
+using CobStartRecord = match_records::CobStart<static_cast<uint8_t>(RecordType::cob_start)>;
 
 // 0x11, 4 bytes.
 struct UnitStateFlagsRecord {
@@ -260,11 +251,8 @@ struct UnitStateFlagsRecord {
 };
 
 // 0x12, 5 bytes.
-struct BuilderLinkRecord {
-    static constexpr RecordType type = RecordType::builder_link;
-    uint16_t subject_unit_index{};
-    uint16_t source_unit_index{};
-};
+using BuilderLinkRecord =
+    match_records::BuilderLink<static_cast<uint8_t>(RecordType::builder_link)>;
 
 // 0x13, 18 bytes: a sound played on one machine, for every player to hear.
 struct SoundRecord {
@@ -308,17 +296,13 @@ struct ResourceGiveRecord {
     float amount{}; // unused by subtype 3
 };
 
-// 0x17, 2 bytes.
-struct PlayerValueRequestRecord {
-    static constexpr RecordType type = RecordType::player_value_request;
-    uint8_t value{}; // PlayerSetupInfo.color
-};
+// 0x17, 2 bytes. value is the seat's colour.
+using PlayerValueRequestRecord =
+    match_records::PlayerValueRequest<static_cast<uint8_t>(RecordType::player_value_request)>;
 
 // 0x18, 2 bytes.
-struct PlayerValueReplyRecord {
-    static constexpr RecordType type = RecordType::player_value_reply;
-    uint8_t value{};
-};
+using PlayerValueReplyRecord =
+    match_records::PlayerValueReply<static_cast<uint8_t>(RecordType::player_value_reply)>;
 
 // 0x19, 3 bytes.
 struct PauseSpeedRecord {
@@ -348,12 +332,8 @@ enum class HandshakeSubtype : uint8_t {
 
 inline constexpr uint8_t handshake_subtype_limit = 100; // receiver drops >= 100
 
-// 0x1b, 6 bytes.
-struct RejectRecord {
-    static constexpr RecordType type = RecordType::reject;
-    uint32_t player_id{};
-    uint8_t reason{}; // see RejectReason
-};
+// 0x1b, 6 bytes. reason is a RejectReason.
+using RejectRecord = match_records::Reject<static_cast<uint8_t>(RecordType::reject)>;
 
 enum class RejectReason : uint8_t {
     rejected = 1,
@@ -370,10 +350,8 @@ enum class RejectReason : uint8_t {
 };
 
 // 0x1c, 5 bytes.
-struct DisconnectNoticeRecord {
-    static constexpr RecordType type = RecordType::disconnect_notice;
-    uint32_t player_id{};
-};
+using DisconnectNoticeRecord =
+    match_records::DisconnectNotice<static_cast<uint8_t>(RecordType::disconnect_notice)>;
 
 // 0x1d, 9 bytes: never admitted by the pump; no sender exists.
 struct ResendRequestRecord {
@@ -475,12 +453,8 @@ inline void stamp_engine_signature(PlayerInfoRecord& record) noexcept {
 // 0x21, 10 bytes, to the host: assign 1 asks a group for player_id (the
 // group of same_machine_id, or a free one when that is -1); assign 0 asks
 // which group the host gave it.
-struct MachineGroupRequestRecord {
-    static constexpr RecordType type = RecordType::machine_group_request;
-    uint8_t assign{};
-    uint32_t player_id{};
-    uint32_t same_machine_id{};
-};
+using MachineGroupRequestRecord =
+    match_records::MachineGroupRequest<static_cast<uint8_t>(RecordType::machine_group_request)>;
 
 // 0x22, 6 bytes: the host's answer to 0x21, broadcast.
 struct MachineGroupReplyRecord {
@@ -576,117 +550,11 @@ struct UnitStateRecord {
 // Field visitors: one per record, listing fields in wire order.
 namespace detail {
 
-/// Visitor that reads each field little-endian from p, starting after the type byte.
-struct FieldReader {
-    const uint8_t* p = nullptr;
-    std::size_t at = 1;
+/// The one field reader. Defined in the shared match-records module.
+using FieldReader = match_records::detail::FieldReader;
 
-    /// Reads one byte into v and advances past it.
-    void u8(uint8_t& v) { v = p[at++]; }
-
-    /// Reads one signed byte into v and advances past it.
-    void i8(int8_t& v) { v = static_cast<int8_t>(p[at++]); }
-
-    /// Reads a 16-bit field into v and advances past it.
-    void u16(uint16_t& v) {
-        v = load_u16(p + at);
-        at += 2;
-    }
-
-    /// Reads a signed 16-bit field into v and advances past it.
-    void i16(int16_t& v) {
-        v = static_cast<int16_t>(load_u16(p + at));
-        at += 2;
-    }
-
-    /// Reads a 32-bit field into v and advances past it.
-    void u32(uint32_t& v) {
-        v = load_u32(p + at);
-        at += 4;
-    }
-
-    /// Reads a signed 32-bit field into v and advances past it.
-    void i32(int32_t& v) {
-        v = static_cast<int32_t>(load_u32(p + at));
-        at += 4;
-    }
-
-    /// Reads a 32-bit float field into v and advances past it.
-    void f32(float& v) {
-        v = std::bit_cast<float>(load_u32(p + at));
-        at += 4;
-    }
-
-    /// Reads a byte array into v and advances past it.
-    template <std::size_t N>
-    void bytes(uint8_t (&v)[N]) {
-        std::memcpy(v, p + at, N);
-        at += N;
-    }
-
-    /// Reads a character array into v and advances past it.
-    template <std::size_t N>
-    void chars(char (&v)[N]) {
-        std::memcpy(v, p + at, N);
-        at += N;
-    }
-};
-
-/// Visitor that writes each field little-endian to p, starting after the type byte.
-struct FieldWriter {
-    uint8_t* p = nullptr;
-    std::size_t at = 1;
-
-    /// Writes one byte from v and advances past it.
-    void u8(const uint8_t& v) { p[at++] = v; }
-
-    /// Writes one signed byte from v and advances past it.
-    void i8(const int8_t& v) { p[at++] = static_cast<uint8_t>(v); }
-
-    /// Writes a 16-bit field from v and advances past it.
-    void u16(const uint16_t& v) {
-        store_u16(p + at, v);
-        at += 2;
-    }
-
-    /// Writes a signed 16-bit field from v and advances past it.
-    void i16(const int16_t& v) {
-        store_u16(p + at, static_cast<uint16_t>(v));
-        at += 2;
-    }
-
-    /// Writes a 32-bit field from v and advances past it.
-    void u32(const uint32_t& v) {
-        store_u32(p + at, v);
-        at += 4;
-    }
-
-    /// Writes a signed 32-bit field from v and advances past it.
-    void i32(const int32_t& v) {
-        store_u32(p + at, static_cast<uint32_t>(v));
-        at += 4;
-    }
-
-    /// Writes a 32-bit float field from v and advances past it.
-    void f32(const float& v) {
-        store_u32(p + at, std::bit_cast<uint32_t>(v));
-        at += 4;
-    }
-
-    /// Writes a byte array from v and advances past it.
-    template <std::size_t N>
-    void bytes(const uint8_t (&v)[N]) {
-        std::memcpy(p + at, v, N);
-        at += N;
-    }
-
-    /// Writes a character array from v and advances past it.
-    template <std::size_t N>
-    void chars(const char (&v)[N]) {
-        std::memcpy(p + at, v, N);
-        at += N;
-    }
-};
+/// The one field writer. Defined in the shared match-records module.
+using FieldWriter = match_records::detail::FieldWriter;
 
 /// Visits every field of a record in wire order; one overload per record, none for records without fields.
 template <class V, class R>
@@ -780,9 +648,7 @@ constexpr void fields(V& v, ProjectileInterceptedRecord& r) {
 /// Visits the fields of a FeatureEventRecord in wire order.
 template <class V>
 constexpr void fields(V& v, FeatureEventRecord& r) {
-    v.u8(r.action);
-    v.u16(r.x);
-    v.u16(r.y);
+    match_records::visit_fields(v, r);
 }
 
 /// Visits the fields of a WideWeaponFireRecord in wire order.
@@ -821,11 +687,7 @@ constexpr void fields(V& v, WideFeatureEventRecord& r) {
 /// Visits the fields of a CobStartRecord in wire order.
 template <class V>
 constexpr void fields(V& v, CobStartRecord& r) {
-    v.u16(r.unit_index);
-    v.i16(r.function_index);
-    v.u8(r.argument_count);
-    for (auto& a : r.args)
-        v.u32(a);
+    match_records::visit_fields(v, r);
 }
 
 /// Visits the fields of a UnitStateFlagsRecord in wire order.
@@ -838,8 +700,7 @@ constexpr void fields(V& v, UnitStateFlagsRecord& r) {
 /// Visits the fields of a BuilderLinkRecord in wire order.
 template <class V>
 constexpr void fields(V& v, BuilderLinkRecord& r) {
-    v.u16(r.subject_unit_index);
-    v.u16(r.source_unit_index);
+    match_records::visit_fields(v, r);
 }
 
 /// Visits the fields of a SoundRecord in wire order.
@@ -875,13 +736,13 @@ constexpr void fields(V& v, ResourceGiveRecord& r) {
 /// Visits the fields of a PlayerValueRequestRecord in wire order.
 template <class V>
 constexpr void fields(V& v, PlayerValueRequestRecord& r) {
-    v.u8(r.value);
+    match_records::visit_fields(v, r);
 }
 
 /// Visits the fields of a PlayerValueReplyRecord in wire order.
 template <class V>
 constexpr void fields(V& v, PlayerValueReplyRecord& r) {
-    v.u8(r.value);
+    match_records::visit_fields(v, r);
 }
 
 /// Visits the fields of a PauseSpeedRecord in wire order.
@@ -903,14 +764,13 @@ constexpr void fields(V& v, UnitDefHandshakeRecord& r) {
 /// Visits the fields of a RejectRecord in wire order.
 template <class V>
 constexpr void fields(V& v, RejectRecord& r) {
-    v.u32(r.player_id);
-    v.u8(r.reason);
+    match_records::visit_fields(v, r);
 }
 
 /// Visits the fields of a DisconnectNoticeRecord in wire order.
 template <class V>
 constexpr void fields(V& v, DisconnectNoticeRecord& r) {
-    v.u32(r.player_id);
+    match_records::visit_fields(v, r);
 }
 
 /// Visits the fields of a ResendRequestRecord in wire order.
@@ -943,9 +803,7 @@ constexpr void fields(V& v, PlayerInfoRecord& r) {
 /// Visits the fields of a MachineGroupRequestRecord in wire order.
 template <class V>
 constexpr void fields(V& v, MachineGroupRequestRecord& r) {
-    v.u8(r.assign);
-    v.u32(r.player_id);
-    v.u32(r.same_machine_id);
+    match_records::visit_fields(v, r);
 }
 
 /// Visits the fields of a MachineGroupReplyRecord in wire order.
@@ -1036,23 +894,14 @@ constexpr void fields(V& v, LoadProgressRecord& r) {
 ///         the table length; invalid_type when bytes[0] is not R's type.
 template <class R>
 [[nodiscard]] WireError decode_record(const uint8_t* bytes, std::size_t size, R* out) noexcept {
-    constexpr auto length = record_table_length(static_cast<uint8_t>(R::type));
-    static_assert(
-        length != 0 && static_cast<uint8_t>(R::type) != static_cast<uint8_t>(RecordType::unit_state)
+    constexpr auto type = static_cast<uint8_t>(R::type);
+    constexpr auto length = layout_table_length(nullptr, type);
+    static_assert(length != 0 && type != static_cast<uint8_t>(RecordType::unit_state));
+    return match_records::decode_shaped(
+        bytes, size, type, length, out, [](auto& reader, R& record) {
+            detail::fields(reader, record);
+        }
     );
-    if (bytes == nullptr || out == nullptr)
-        return WireError::bad_argument;
-    if (size < length)
-        return WireError::truncated;
-    if (size != length)
-        return WireError::length_mismatch;
-    if (bytes[0] != static_cast<uint8_t>(R::type))
-        return WireError::invalid_type;
-    R record{};
-    detail::FieldReader reader{bytes};
-    detail::fields(reader, record);
-    *out = record;
-    return WireError::ok;
 }
 
 /// Encodes a fixed-length record, writing exactly its table length.
@@ -1062,25 +911,19 @@ template <class R>
 /// @param[out] out Destination buffer.
 /// @param capacity Bytes available at out.
 /// @param[out] written Bytes written, when not null.
-/// @return ok; bad_argument when out is null; buffer_too_small when capacity is below the table length.
+/// @return ok; bad_argument when out is null; buffer_too_small when capacity is below the table
+///         length; length_mismatch when the fields do not fill that length.
 template <class R>
 [[nodiscard]] WireError
 encode_record(const R& in, uint8_t* out, std::size_t capacity, std::size_t* written) noexcept {
-    constexpr auto length = record_table_length(static_cast<uint8_t>(R::type));
-    static_assert(
-        length != 0 && static_cast<uint8_t>(R::type) != static_cast<uint8_t>(RecordType::unit_state)
+    constexpr auto type = static_cast<uint8_t>(R::type);
+    constexpr auto length = layout_table_length(nullptr, type);
+    static_assert(length != 0 && type != static_cast<uint8_t>(RecordType::unit_state));
+    return match_records::encode_shaped(
+        in, type, length, out, capacity, written, [](auto& writer, R& record) {
+            detail::fields(writer, record);
+        }
     );
-    if (out == nullptr)
-        return WireError::bad_argument;
-    if (capacity < length)
-        return WireError::buffer_too_small;
-    R record = in;
-    out[0] = static_cast<uint8_t>(R::type);
-    detail::FieldWriter writer{out};
-    detail::fields(writer, record);
-    if (written)
-        *written = length;
-    return WireError::ok;
 }
 
 // Every visitor must cover the whole record.
