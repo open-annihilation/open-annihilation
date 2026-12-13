@@ -17,7 +17,7 @@ services. A missing operation stops the program when used. `kingdoms-ui-gui-widg
 packed records, drawing order, lock lifetime and scroll boundaries with stand-in services, against
 cases recorded from the original program.
 
-142 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+141 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -40,7 +40,7 @@ Each source registers its names. Routines that are not named yet are absent from
 | Progress, GroupBox. | `progress_group.hpp` | `src/progress_group.cpp` | 11 |
 | Panel, Slider, ListBox. | `slider_list.hpp` | `src/slider_list.cpp` | 0 |
 | NoFocusBtn, InputHandler, FontHandler, TextHandler. | `text_handler.hpp` | `src/text_handler.cpp` | 20 |
-| Named helpers. | `widget_stream_load.hpp` | `src/widget_stream_load.cpp` | 2 |
+| Named helpers. | `widget_stream_load.hpp` | `src/widget_stream_load.cpp` | 1 |
 | Dialog. | `window.hpp` | `src/window.cpp` | 0 |
 | Window. | `window_record.hpp` | `src/window_record.cpp` | 10 |
 
@@ -120,3 +120,22 @@ starts centred and preserves an existing mouse capture.
 The caller supplies the list and slider storage and binds `PopupHooks` to the
 widget, desktop, drawing and text services. The screens do not bind these
 services yet. `kingdoms-ui-gui-popup` checks the records and drawing order.
+
+## Room lists and a list's slider
+
+`room_lists.hpp` and `src/gui-runtime-12.cpp` load a chat-room list, a battle list and a
+locator list from another control, and add a slider to a list. The three loads share
+`load_window_from_control`: the source's type code is written in decimal, then a space,
+then the source, and the destination reads what follows the type code. The text store
+holds 1283 bytes, the largest of those template records with the slider they
+already hold. Rows are attached to the copy after the write. A larger write
+ends the program and names the control text.
+
+The slider asks for 0x79 bytes. It is placed at the list's left and top, with the list's
+width and a height of 20. The label is bound with mode 1, and the list range becomes the
+item count after the slider is attached, minus one. When no storage is available the
+slider is still placed, and the program ends, naming the slider, before the label is bound.
+
+The screen that owns the controls binds `RoomListHooks` and `SliderChildHooks`. An unset
+operation ends the program and names the call. `kingdoms-ui-gui-room-lists` checks the
+recorded results.

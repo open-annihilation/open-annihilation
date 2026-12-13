@@ -21,6 +21,7 @@
 #include "oa/kingdoms/ui/gui/item_page_state.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/gui/progress_group.hpp"
+#include "oa/kingdoms/ui/gui/room_lists.hpp"
 #include "oa/kingdoms/ui/gui/slider_list.hpp"
 #include "oa/kingdoms/ui/gui/text_handler.hpp"
 #include "oa/kingdoms/ui/gui/text_ticker.hpp"

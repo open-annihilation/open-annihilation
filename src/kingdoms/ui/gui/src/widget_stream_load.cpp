@@ -9,7 +9,6 @@ namespace oa::kingdoms::ui::gui {
 namespace {
 
 constexpr std::string_view k_pending[] = {
-    "gui_add_slider_child",   // Add slider child.
     "gui_switch_state_index", // Switch state index.
 };
 

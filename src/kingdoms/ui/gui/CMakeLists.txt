@@ -16,6 +16,7 @@ add_library(oa-kingdoms-ui-gui
   src/gui-runtime-02.cpp
   src/gui-runtime-01.cpp
   src/gui-runtime-04.cpp
+  src/gui-runtime-12.cpp
   src/gui-runtime-09.cpp
   src/gui-runtime-06.cpp
   src/gui-runtime-07.cpp
@@ -40,6 +41,13 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-ui-gui-popup-test tests/gui-runtime-04_test.cpp)
   target_link_libraries(oa-kingdoms-ui-gui-popup-test PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
   add_test(NAME kingdoms-ui-gui-popup COMMAND oa-kingdoms-ui-gui-popup-test)
+
+  add_executable(oa-kingdoms-ui-gui-room-lists-test tests/gui-runtime-12_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-gui-room-lists-test
+    PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options oa-boneyards-toolkit)
+  target_compile_definitions(oa-kingdoms-ui-gui-room-lists-test
+    PRIVATE OA_GUI_TOOLKIT_TESTS=1)
+  add_test(NAME kingdoms-ui-gui-room-lists COMMAND oa-kingdoms-ui-gui-room-lists-test)
 
   add_executable(oa-kingdoms-ui-gui-window-test tests/gui-runtime-06_test.cpp)
   target_link_libraries(oa-kingdoms-ui-gui-window-test

@@ -12,7 +12,6 @@
 namespace {
 
 constexpr std::string_view k_expected[] = {
-    "gui_add_slider_child",
     "gui_switch_state_index",
 };
 
