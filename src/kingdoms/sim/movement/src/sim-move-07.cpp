@@ -11,10 +11,19 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <span>
+#include <string_view>
 
 namespace oa::kingdoms::sim::movement {
 namespace {
+
+/// Names the link routine in a message.
+constexpr std::string_view k_link = "sim_link_carried_unit";
+
+/// Names the drop routine in a message.
+constexpr std::string_view k_drop = "sim_drop_carried_if_clear";
 
 /// Bits of one half of a packed pair.
 constexpr int coord_half_shift = 16;
@@ -22,20 +31,17 @@ constexpr int coord_half_shift = 16;
 /// Low byte of a direction word. The bits above it belong to the vertical step.
 constexpr int32_t octant_low_mask = 0xff;
 
-/// A vertical difference this large is still the non-positive side.
+/// A vertical difference of zero or less takes the lower directions.
 constexpr int32_t octant_non_positive = 0;
-
-/// Set when the vertical difference is strictly negative, on the east side.
-constexpr int32_t octant_below = 1;
-
-/// Set when the vertical difference is not negative, on the west side.
-constexpr int32_t octant_level = 0;
 
 /// x increasing, z increasing.
 constexpr int32_t octant_north_east = 5;
 
-/// x increasing, z flat or, with octant_below, z decreasing.
-constexpr int32_t octant_east = 6;
+/// x increasing, z flat.
+constexpr int32_t octant_east_level = 6;
+
+/// x increasing, z decreasing.
+constexpr int32_t octant_east_below = 7;
 
 /// x flat, z increasing.
 constexpr int32_t octant_north = 4;
@@ -43,8 +49,11 @@ constexpr int32_t octant_north = 4;
 /// x decreasing, z increasing.
 constexpr int32_t octant_north_west = 3;
 
-/// Added on the west side when z is flat or decreasing.
-constexpr int32_t octant_west_bias = 1;
+/// x decreasing, z flat.
+constexpr int32_t octant_west_level = 2;
+
+/// x decreasing, z decreasing.
+constexpr int32_t octant_west_below = 1;
 
 /// Entries the track list can hold. A count of this many closes the list.
 constexpr int track_limit = 7;
@@ -79,7 +88,8 @@ constexpr int32_t move_select = 1;
 /// Occupied argument of the footprint test.
 constexpr int32_t move_occupied = 0;
 
-/// Half a turn. A heading above this is negative; this value stays positive.
+/// Half a turn. A heading past this is negative. The half turn itself is
+/// negative when the x difference is negative and positive otherwise.
 constexpr int32_t heading_half_turn = 0x8000;
 
 /// One full turn, in heading units.
@@ -122,21 +132,34 @@ static_assert(unit_stride == sizeof(KingdomsUnit));
     return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
 }
 
-/// Shared heading of a planar difference, with a half turn kept positive and
-/// anything past it negative.
+/// Shared heading of a planar difference as a signed 32-bit word, from -32768
+/// to 32768. Anything past the half turn is negative. The half turn itself is
+/// -32768 when the x difference is negative and 32768 otherwise.
 [[nodiscard]] int32_t signed_heading(int32_t dx, int32_t dz) noexcept {
     const uint16_t word = oa::base::game_math::direction(dx, dz);
     if (static_cast<int32_t>(word) > heading_half_turn)
         return static_cast<int32_t>(word) - heading_turn;
+    if (static_cast<int32_t>(word) == heading_half_turn && dx < 0)
+        return heading_half_turn - heading_turn;
     return static_cast<int32_t>(word);
+}
+
+/// Prints the routine, `: missing unit pool`, then ends the program.
+[[noreturn]] void missing_pool(std::string_view routine) noexcept {
+    std::fprintf(
+        stderr, "%.*s: missing unit pool\n", static_cast<int>(routine.size()), routine.data()
+    );
+    std::fflush(stderr);
+    std::abort();
 }
 
 /// The child slot, or null when the slot is empty, outside the pool, or dead.
 ///
 /// A slot the match bounds accept and this pool does not hold ends the program
-/// and names the pool.
-[[nodiscard]] KingdomsUnit*
-carried_unit(const KingdomsGame& game, std::span<KingdomsUnit> units, uint16_t slot) {
+/// and names the routine and the pool.
+[[nodiscard]] KingdomsUnit* carried_unit(
+    const KingdomsGame& game, std::span<KingdomsUnit> units, uint16_t slot, std::string_view routine
+) {
     if (slot == empty_slot)
         return nullptr;
     const uint32_t begin = game.unit_array_begin;
@@ -145,7 +168,7 @@ carried_unit(const KingdomsGame& game, std::span<KingdomsUnit> units, uint16_t s
     if (address == 0 || address < begin || address > end)
         return nullptr;
     if (static_cast<std::size_t>(slot) >= units.size())
-        not_implemented("unit pool");
+        missing_pool(routine);
     KingdomsUnit& unit = units[slot];
     if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
         return nullptr;
@@ -220,17 +243,13 @@ int32_t util_octant_from_signs(uint32_t from, uint32_t to) noexcept {
     const int32_t dz = sign_short(to >> coord_half_shift) - sign_short(from >> coord_half_shift);
     const int32_t high = dz & ~octant_low_mask;
     if (dx > 0) {
-        if (dz <= octant_non_positive) {
-            const int32_t low = dz < octant_non_positive ? octant_below : octant_level;
-            return high + low + octant_east;
-        }
+        if (dz <= octant_non_positive)
+            return high + (dz < octant_non_positive ? octant_east_below : octant_east_level);
         return high + octant_north_east;
     }
     if (dx < 0) {
-        if (dz <= octant_non_positive) {
-            const int32_t low = dz >= octant_non_positive ? octant_below : octant_level;
-            return high + low + octant_west_bias;
-        }
+        if (dz <= octant_non_positive)
+            return high + (dz >= octant_non_positive ? octant_west_level : octant_west_below);
         return high + octant_north_west;
     }
     if (dz <= octant_non_positive)
@@ -279,7 +298,7 @@ void sim_link_carried_unit(
     int32_t mode,
     const CarryHooks& hooks
 ) {
-    KingdomsUnit* child = carried_unit(game, units, slot);
+    KingdomsUnit* child = carried_unit(game, units, slot, k_link);
     if (child == nullptr)
         return;
     if (child->carrier != 0 && child->carrier != owner_id)
@@ -296,7 +315,7 @@ void sim_drop_carried_if_clear(
     uint16_t slot,
     const CarryHooks& hooks
 ) {
-    KingdomsUnit* child = carried_unit(game, units, slot);
+    KingdomsUnit* child = carried_unit(game, units, slot, k_drop);
     if (child == nullptr)
         return;
     if (child->carrier != owner_id)
