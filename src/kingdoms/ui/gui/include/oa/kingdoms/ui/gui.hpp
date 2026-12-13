@@ -7,6 +7,7 @@
 #include "oa/kingdoms/ui/gui/anim_buttons.hpp"
 #include "oa/kingdoms/ui/gui/anim_controls.hpp"
 #include "oa/kingdoms/ui/gui/button_edit.hpp"
+#include "oa/kingdoms/ui/gui/chat_popup.hpp"
 #include "oa/kingdoms/ui/gui/check_box.hpp"
 #include "oa/kingdoms/ui/gui/child_visibility.hpp"
 #include "oa/kingdoms/ui/gui/controls.hpp"

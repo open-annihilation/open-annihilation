@@ -14,6 +14,7 @@ add_library(oa-kingdoms-ui-gui
   src/gadget_panel.cpp
   src/grid_page.cpp
   src/gui-runtime-01.cpp
+  src/gui-runtime-04.cpp
   src/gui_host.cpp
   src/gui_services.cpp
   src/item_page_state.cpp
@@ -27,10 +28,14 @@ add_library(oa-kingdoms-ui-gui
 add_library(oa::kingdoms::ui::gui ALIAS oa-kingdoms-ui-gui)
 target_include_directories(oa-kingdoms-ui-gui PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-options)
-target_link_libraries(oa-kingdoms-ui-gui PUBLIC oa-kingdoms-core-ui)
+target_link_libraries(oa-kingdoms-ui-gui PUBLIC oa-kingdoms-core-ui PRIVATE oa-base-game-math)
 target_compile_features(oa-kingdoms-ui-gui PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-ui-gui-popup-test tests/gui-runtime-04_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-gui-popup-test PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-gui-popup COMMAND oa-kingdoms-ui-gui-popup-test)
+
   add_executable(oa-kingdoms-ui-gui-test
   tests/gui_test.cpp
   tests/anim_buttons_test.cpp

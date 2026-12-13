@@ -10,7 +10,7 @@ services. A missing operation stops the program when used. `kingdoms-ui-gui-widg
 packed records, drawing order, lock lifetime and scroll boundaries with stand-in services, against
 cases recorded from the original program.
 
-154 routines are named and have no body yet. 20 parts each have a header, a source and a test.
+154 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -18,6 +18,7 @@ Each source registers its names. Routines that are not named yet are absent from
 | KingdomsGroupBox, AnimButton, BinkAnimButton, AnimProgressBar. | `anim_buttons.hpp` | `src/anim_buttons.cpp` | 28 |
 | AnimButton, AnimStatic. | `anim_controls.hpp` | `src/anim_controls.cpp` | 4 |
 | Window, SingleEdit, PageControl, SButton. | `button_edit.hpp` | `src/button_edit.cpp` | 14 |
+| Moving text, help popup, consoles, pane control. | `chat_popup.hpp` | `src/gui-runtime-04.cpp` | 0 |
 | CheckBox. | `check_box.hpp` | `src/check_box.cpp` | 5 |
 | Named helpers. | `child_visibility.hpp` | `src/child_visibility.cpp` | 2 |
 | Named helpers. | `controls.hpp` | `src/controls.cpp` | 1 |
@@ -45,3 +46,16 @@ over that toolkit's own records. This module passes no parameters into it
 `kingdoms-ui-gui` prints every registered name, checks each part's list, checks that no
 parameters are supplied, and checks that calling `not_implemented` ends the program and
 writes the name it was given. Each part's test checks that part's list.
+
+## Moving text and help popups
+
+`chat_popup.hpp` and `src/gui-runtime-04.cpp` handle moving text, help popup
+construction, registration and update console painting (one backdrop routine, `draw_console_backdrop`,
+for every console of this shape), and the request that asks the pane's control for state 2
+(ignored by a control with two states or fewer). The text list is circular. Only a change in whole ticks after
+the delay moves a line, even when several ticks elapse at once. A timed popup
+starts centred and preserves an existing mouse capture.
+
+The caller supplies the list and slider storage and binds `PopupHooks` to the
+widget, desktop, drawing and text services. The screens do not bind these
+services yet. `kingdoms-ui-gui-popup` checks the records and drawing order.
