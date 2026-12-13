@@ -179,9 +179,7 @@ bool dispatch(
 }
 
 bool cell_on_line(int16_t cell, int32_t line) {
-    return oa::sim::victory::cell_on_line(
-        cell, line, TotalaRules::pass_reach, TotalaRules::line_measure
-    );
+    return oa::sim::victory::cell_on_line(cell, line, TotalaRules::pass_reach);
 }
 
 void kill_enemy_commander_destroyed(
@@ -201,11 +199,11 @@ bool count_mobile_unit(Condition& c, bool unit_has_movement) {
 }
 
 bool build_unit_type_met(Condition& c, oa::World& world, const ConditionHost& host) {
-    return oa::sim::victory::build_unit_type<TotalaRules>(c, world, host);
+    return oa::sim::victory::build_unit_type<TotalaRules>(c, world, host, always_qualifies);
 }
 
 bool finished_unit_of_type(Condition& c, const oa::Unit& unit, const ConditionHost& host) {
-    return oa::sim::victory::finished_unit<TotalaRules>(c, unit, host);
+    return oa::sim::victory::finished_unit<TotalaRules>(c, unit, host, always_qualifies);
 }
 
 void capture_unit_type_captured(
@@ -217,11 +215,13 @@ void capture_unit_type_captured(
 void kill_all_of_type_destroyed(
     Condition& c, oa::World& world, const oa::Unit& destroyed, const ConditionHost& host
 ) {
-    oa::sim::victory::kill_all_of_type<TotalaRules>(c, world, destroyed, host);
+    oa::sim::victory::kill_all_of_type<TotalaRules>(c, world, destroyed, host, always_qualifies);
 }
 
 bool count_type_match(Condition& c, const oa::Unit& unit) {
-    return oa::sim::victory::count_type_match<TotalaRules>(c, unit, TotalaRules::counted_limit);
+    return oa::sim::victory::count_type_match<TotalaRules>(
+        c, unit, TotalaRules::counted_limit, always_qualifies
+    );
 }
 
 void kill_unit_type_destroyed(
@@ -269,7 +269,7 @@ void unit_type_killed_destroyed(Condition& c, const oa::World& world, const oa::
 }
 
 void all_units_killed_of_type_destroyed(Condition& c, oa::World& world, const oa::Unit& destroyed) {
-    oa::sim::victory::all_of_type_killed<TotalaRules>(c, world, destroyed);
+    oa::sim::victory::all_of_type_killed<TotalaRules>(c, world, destroyed, always_qualifies);
 }
 
 } // namespace oa::sim::scenario

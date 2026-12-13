@@ -19,9 +19,6 @@ namespace oa::sim::scenario {
 struct TotalaRules {
     static constexpr int32_t counted_limit = 1;
     static constexpr int32_t pass_reach = 2;
-    static constexpr oa::sim::victory::LineMeasure line_measure =
-        oa::sim::victory::LineMeasure::wrapping;
-    static constexpr bool nan_counts_finished = true;
     static constexpr uint8_t enemy_player = 1;
     static constexpr uint8_t local_player = 0;
 
@@ -119,7 +116,6 @@ struct TotalaBind {
     static constexpr int32_t unplaced_height = unplaced_point_height;
     static constexpr bool letters_only = true;
     static constexpr bool stop_on_bad_text = true;
-    static constexpr bool fill_empty_groups = true;
     static constexpr std::size_t name_capacity = type_name_capacity;
 };
 

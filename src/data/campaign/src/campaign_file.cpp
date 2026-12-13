@@ -64,18 +64,6 @@ void copy_whole_characters(char* out, std::size_t capacity, std::string_view tex
     std::memset(out + kept, 0, capacity - kept);
 }
 
-bool prefix_nocase(const char* text, const char* prefix, std::size_t length) noexcept {
-    for (std::size_t i = 0; i < length; ++i) {
-        const int a = std::tolower(static_cast<unsigned char>(text[i]));
-        const int b = std::tolower(static_cast<unsigned char>(prefix[i]));
-        if (a != b)
-            return false;
-        if (a == 0)
-            return true;
-    }
-    return true;
-}
-
 void message(const CampaignFiles* files, const char* text) {
     if (files != nullptr && files->message != nullptr)
         files->message(files->context, text);
@@ -265,7 +253,7 @@ int32_t count_start_positions(const oa::formats::tdf::Block* specials) {
         if (oa::formats::tdf::get_string(
                 oa::formats::tdf::child_at(specials, i), "specialwhat", what, sizeof(what), ""
             ) &&
-            prefix_nocase(what, kStartPos, kStartPosLength))
+            oa::data::mission_bind::prefix_nocase(what, kStartPos, kStartPosLength))
             ++count;
     }
     return count;
@@ -892,13 +880,12 @@ bool campaign_load_mission_info(CampaignFile* file, const CampaignEnv* env, cons
     return ok;
 }
 
-// This game's placement numbers. A scale of 1 is the shift the maps already use.
+// This game's placement numbers. The map-cell scale is 1: the shift the maps already use.
 struct TaPlacement {
-    static constexpr int32_t horizontal_scale = 1;
+    static int32_t horizontal_scale(const CampaignFile&) noexcept { return 1; }
+
     static constexpr uint32_t pool_granule = 0x400;
     static constexpr uint32_t string_limit = 0x400;
-    static constexpr bool immunity_low_bit = true;
-    static constexpr bool signed_angle = false;
     static constexpr uint8_t mission_critical = mission_unit_flag::mission_critical;
     static constexpr uint8_t ai_ignore = mission_unit_flag::ai_ignore;
     static constexpr uint8_t ai_priority = mission_unit_flag::ai_priority_target;
@@ -911,6 +898,12 @@ struct TaPlacement {
 
     static void extra_keys(CampaignFile*, MissionUnit&, const oa::formats::tdf::Block*) noexcept {}
 };
+
+std::size_t campaign_unit_block_bytes(uint32_t pool, uint32_t count) noexcept {
+    return oa::data::mission_bind::unit_block_bytes(
+        pool, count, TaPlacement::pool_granule, sizeof(MissionUnit)
+    );
+}
 
 bool campaign_parse_mission_data(
     CampaignFile* file, const char* schema_name, oa::formats::tdf::Document* ota

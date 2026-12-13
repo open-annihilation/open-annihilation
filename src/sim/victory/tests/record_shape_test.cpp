@@ -4,6 +4,8 @@
 // The shared checks take the record and the condition table as parameters.
 // This shape is not either game's: the fields sit in another order, with an
 // extra tag, and the table uses other account names and other kind numbers.
+#include "oa/sim/scenario/conditions.hpp"
+#include "oa/sim/scenario/outcome.hpp"
 #include "oa/sim/victory/apply.hpp"
 #include "oa/sim/victory/bind.hpp"
 
@@ -18,9 +20,8 @@
 
 namespace {
 
-using oa::sim::victory::BindError;
-using oa::sim::victory::LineMeasure;
 using oa::sim::victory::AccountRow;
+using oa::sim::victory::BindError;
 
 struct Shape {
     int32_t tag{};
@@ -54,6 +55,7 @@ struct ToyUnit {
     bool mobile{};
     bool selectable{};
     bool commander{};
+    bool allowed{true};
     const char* name{};
 };
 
@@ -76,8 +78,6 @@ struct ToyHost {
 struct ToyRules {
     static constexpr int32_t counted_limit = 0;
     static constexpr int32_t pass_reach = 2;
-    static constexpr LineMeasure line_measure = LineMeasure::signed_absolute;
-    static constexpr bool nan_counts_finished = false;
     static constexpr uint8_t enemy_player = 7;
     static constexpr uint8_t local_player = 3;
 
@@ -117,20 +117,16 @@ struct ToyRules {
     }
 };
 
-struct WrapRules : ToyRules {
-    static constexpr LineMeasure line_measure = LineMeasure::wrapping;
-};
-
-struct NanRules : ToyRules {
-    static constexpr bool nan_counts_finished = true;
-};
+constexpr bool admit(const ToyUnit& unit) {
+    return unit.allowed;
+}
 
 void check_counts_and_line() {
+    OA_CHECK(ToyRules::local_player == 3);
     const int32_t lowest = static_cast<int32_t>(0x80000000u);
-    OA_CHECK(!oa::sim::victory::cell_on_line(0, lowest, 2, LineMeasure::signed_absolute));
-    OA_CHECK(oa::sim::victory::cell_on_line(0, lowest, 2, LineMeasure::wrapping));
-    OA_CHECK(oa::sim::victory::cell_on_line(5, 3, 2, LineMeasure::signed_absolute));
-    OA_CHECK(!oa::sim::victory::cell_on_line(5, 2, 2, LineMeasure::signed_absolute));
+    OA_CHECK(oa::sim::victory::cell_on_line(0, lowest, 2));
+    OA_CHECK(oa::sim::victory::cell_on_line(5, 3, 2));
+    OA_CHECK(!oa::sim::victory::cell_on_line(5, 2, 2));
 
     ToyHost host;
     ToyWorld world;
@@ -155,42 +151,51 @@ void check_counts_and_line() {
     OA_CHECK(empty.celebrated == 1);
     OA_CHECK(host.cues == 1);
 
+    Shape negative{};
+    negative.type_index = 4;
+    ToyUnit partial{};
+    partial.type_index = 4;
+    partial.build_remaining = -1.0F;
+    OA_CHECK(oa::sim::victory::finished_unit<ToyRules>(negative, partial, host, admit));
+    OA_CHECK(negative.satisfied == 0);
+
+    Shape refused{};
+    refused.type_index = 4;
+    ToyUnit blocked{};
+    blocked.type_index = 4;
+    blocked.build_remaining = 0.0F;
+    blocked.allowed = false;
+    OA_CHECK(oa::sim::victory::finished_unit<ToyRules>(refused, blocked, host, admit));
+    OA_CHECK(refused.satisfied == 0);
+
     Shape built{};
     built.type_index = 4;
     ToyUnit nan_unit{};
     nan_unit.type_index = 4;
     nan_unit.build_remaining = std::numeric_limits<float>::quiet_NaN();
-    OA_CHECK(oa::sim::victory::finished_unit<ToyRules>(built, nan_unit, host));
-    OA_CHECK(built.satisfied == 0);
-    ToyUnit done{};
-    done.type_index = 4;
-    done.build_remaining = 0.0F;
-    OA_CHECK(!oa::sim::victory::finished_unit<ToyRules>(built, done, host));
+    OA_CHECK(!oa::sim::victory::finished_unit<ToyRules>(built, nan_unit, host, admit));
     OA_CHECK(built.satisfied == 1);
 
-    Shape nan_finished{};
-    nan_finished.type_index = 4;
-    OA_CHECK(!oa::sim::victory::finished_unit<NanRules>(nan_finished, nan_unit, host));
-    OA_CHECK(nan_finished.satisfied == 1);
+    Shape counted{};
+    counted.type_index = 4;
+    ToyUnit skipped{};
+    skipped.type_index = 4;
+    skipped.allowed = false;
+    OA_CHECK(oa::sim::victory::count_type_match<ToyRules>(counted, skipped, 0, admit));
+    OA_CHECK(counted.units_counted == 0);
+    ToyUnit matched{};
+    matched.type_index = 4;
+    OA_CHECK(!oa::sim::victory::count_type_match<ToyRules>(counted, matched, 0, admit));
+    OA_CHECK(counted.units_counted == 1);
 
     Shape line{};
     line.line = lowest;
     ToyUnit standing{};
     standing.type_index = 1;
-    OA_CHECK(
-        oa::sim::victory::unit_on_line<ToyRules>(
-            line, world, static_cast<int16_t>(0), standing, host, [](const ToyUnit&) {
-                return true;
-            }
-        )
-    );
-    OA_CHECK(line.satisfied == 0);
-    Shape wrapped{};
-    wrapped.line = lowest;
-    OA_CHECK(!oa::sim::victory::unit_on_line<WrapRules>(
-        wrapped, world, static_cast<int16_t>(0), standing, host, [](const ToyUnit&) { return true; }
+    OA_CHECK(!oa::sim::victory::unit_on_line<ToyRules>(
+        line, world, static_cast<int16_t>(0), standing, host, admit
     ));
-    OA_CHECK(wrapped.satisfied == 1);
+    OA_CHECK(line.satisfied == 1);
 
     Shape gated{};
     gated.line = 10;
@@ -204,6 +209,63 @@ void check_counts_and_line() {
         )
     );
     OA_CHECK(gated.satisfied == 0);
+
+    Shape done{};
+    done.type_index = 4;
+    ToyUnit complete{};
+    complete.type_index = 4;
+    complete.build_remaining = 0.0F;
+    OA_CHECK(!oa::sim::victory::finished_unit<ToyRules>(done, complete, host, admit));
+    OA_CHECK(done.satisfied == 1);
+
+    Shape building{};
+    building.type_index = 4;
+    ToyUnit half{};
+    half.type_index = 4;
+    half.build_remaining = 1.0F;
+    OA_CHECK(oa::sim::victory::finished_unit<ToyRules>(building, half, host, admit));
+    OA_CHECK(building.satisfied == 0);
+
+    // A line at the low end of a 32-bit cell and the cell one past it: swapping the
+    // two arguments truncates the line into the cell and the unit would count.
+    Shape aside{};
+    aside.line = lowest;
+    ToyUnit beside{};
+    beside.type_index = 1;
+    OA_CHECK(
+        oa::sim::victory::unit_on_line<ToyRules>(
+            aside, world, static_cast<int16_t>(1), beside, host, admit
+        )
+    );
+    OA_CHECK(aside.satisfied == 0);
+
+    Shape origin{};
+    OA_CHECK(!oa::sim::victory::satisfy_on_line(origin, static_cast<int16_t>(0), 2));
+    OA_CHECK(origin.satisfied == 1);
+    Shape overflow_line{};
+    overflow_line.line = lowest;
+    OA_CHECK(oa::sim::victory::satisfy_on_line(overflow_line, static_cast<int16_t>(1), 2));
+    OA_CHECK(overflow_line.satisfied == 0);
+
+    OA_CHECK(!oa::sim::scenario::cell_on_line(1, lowest));
+    OA_CHECK(oa::sim::scenario::cell_on_line(0, 0));
+    oa::sim::scenario::Condition far{};
+    far.line = lowest;
+    OA_CHECK(oa::sim::scenario::any_unit_passes_x_unit(far, 1));
+    OA_CHECK(far.satisfied == 0);
+    oa::sim::scenario::Condition near{};
+    OA_CHECK(!oa::sim::scenario::any_unit_passes_x_unit(near, 0));
+    OA_CHECK(near.satisfied == 1);
+    oa::Unit walked{};
+    walked.cell_z = 1;
+    oa::sim::scenario::Condition far_row{};
+    far_row.line = lowest;
+    OA_CHECK(oa::sim::scenario::any_unit_passes_z_unit(far_row, walked));
+    OA_CHECK(far_row.satisfied == 0);
+    walked.cell_z = 0;
+    oa::sim::scenario::Condition near_row{};
+    OA_CHECK(!oa::sim::scenario::any_unit_passes_z_unit(near_row, walked));
+    OA_CHECK(near_row.satisfied == 1);
 }
 
 struct End {
@@ -341,7 +403,7 @@ struct TextRow {
 };
 
 struct Header {
-    TextRow rows[6]{};
+    TextRow rows[8]{};
     int count{};
 
     int32_t integer(std::string_view key, int32_t fallback) const {
@@ -389,14 +451,12 @@ struct BindRules {
     static constexpr int32_t unplaced_height = 0;
     static constexpr bool letters_only = false;
     static constexpr bool stop_on_bad_text = false;
-    static constexpr bool fill_empty_groups = false;
     static constexpr std::size_t name_capacity = 32;
 };
 
 struct StrictRules : BindRules {
     static constexpr bool letters_only = true;
     static constexpr bool stop_on_bad_text = true;
-    static constexpr bool fill_empty_groups = true;
 };
 
 void check_binding() {
@@ -413,7 +473,8 @@ void check_binding() {
     header.rows[3] = {"Pass", "ANYTYPE,32", 0, true, false, 0};
     header.count = 4;
     Box box;
-    const BindError bound = oa::sim::victory::register_conditions<BindRules>(box, header, keys, 4);
+    const BindError bound =
+        oa::sim::victory::register_conditions<BindRules>(box, header, keys, 4, false, false);
     OA_CHECK(bound == BindError::none);
     OA_CHECK(box.registration_complete);
     OA_CHECK(box.victory_count == 3);
@@ -434,7 +495,7 @@ void check_binding() {
     Box rejected;
     const Key one[] = {{BindRules::kill_unit_type, BindRules::victory, "KillCount"}};
     const BindError error =
-        oa::sim::victory::register_conditions<StrictRules>(rejected, bad, one, 1);
+        oa::sim::victory::register_conditions<StrictRules>(rejected, bad, one, 1, true, true);
     OA_CHECK(error == BindError::missing_comma);
     OA_CHECK(!rejected.registration_complete);
     OA_CHECK(rejected.victory_count == 0);
@@ -449,21 +510,137 @@ void check_binding() {
     };
     Box kept;
     OA_CHECK(
-        oa::sim::victory::register_conditions<BindRules>(kept, skip, pair, 2) == BindError::none
+        oa::sim::victory::register_conditions<BindRules>(kept, skip, pair, 2, false, false) ==
+        BindError::none
     );
     OA_CHECK(kept.registration_complete);
     OA_CHECK(kept.victory_count == 1);
+    OA_CHECK(kept.defeat_count == 0);
     OA_CHECK(kept.victory[0]->kind == 6);
 
     Header none;
     Box filled;
     OA_CHECK(
-        oa::sim::victory::register_conditions<StrictRules>(filled, none, one, 0) == BindError::none
+        oa::sim::victory::register_conditions<StrictRules>(filled, none, one, 0, true, true) ==
+        BindError::none
     );
     OA_CHECK(filled.victory_count == 1);
     OA_CHECK(filled.defeat_count == 1);
     OA_CHECK(filled.victory[0]->kind == BindRules::empty_victory);
     OA_CHECK(filled.defeat[0]->kind == BindRules::empty_defeat);
+
+    Box campaign_only;
+    OA_CHECK(
+        oa::sim::victory::register_conditions<BindRules>(
+            campaign_only, none, one, 0, false, true
+        ) == BindError::none
+    );
+    OA_CHECK(campaign_only.victory_count == 0);
+    OA_CHECK(campaign_only.defeat_count == 1);
+    OA_CHECK(campaign_only.defeat[0]->kind == BindRules::empty_defeat);
+
+    Header octal;
+    octal.rows[0] = {"KillCount", "arm,010", 0, true, false, 0};
+    octal.count = 1;
+    Box octal_box;
+    OA_CHECK(
+        oa::sim::victory::register_conditions<BindRules>(octal_box, octal, one, 1, false, false) ==
+        BindError::none
+    );
+    OA_CHECK(octal_box.victory[0]->kills_left == 8);
+
+    Header widest;
+    widest.rows[0] = {"KillCount", "arm,2147483647", 0, true, false, 0};
+    widest.count = 1;
+    Box widest_box;
+    OA_CHECK(
+        oa::sim::victory::register_conditions<BindRules>(
+            widest_box, widest, one, 1, false, false
+        ) == BindError::none
+    );
+    OA_CHECK(widest_box.victory[0]->kills_left == 2147483647);
+
+    Header narrowest;
+    narrowest.rows[0] = {"KillCount", "arm,-2147483648", 0, true, false, 0};
+    narrowest.count = 1;
+    Box narrowest_box;
+    OA_CHECK(
+        oa::sim::victory::register_conditions<BindRules>(
+            narrowest_box, narrowest, one, 1, false, false
+        ) == BindError::none
+    );
+    OA_CHECK(narrowest_box.victory[0]->kills_left == -2147483648);
+
+    Header overflow;
+    overflow.rows[0] = {"KillCount", "arm,2147483648", 0, true, false, 0};
+    overflow.count = 1;
+    Box overflow_box;
+    OA_CHECK(
+        oa::sim::victory::register_conditions<StrictRules>(
+            overflow_box, overflow, one, 1, false, false
+        ) == BindError::integer_out_of_range
+    );
+
+    const Key flags[] = {
+        {6, BindRules::victory, "A"},
+        {6, BindRules::victory, "B"},
+        {6, BindRules::victory, "C"},
+        {6, BindRules::victory, "D"},
+        {6, BindRules::victory, "E"},
+    };
+    Header full;
+    full.rows[0] = {"A", nullptr, 0, false, true, 1};
+    full.rows[1] = {"B", nullptr, 0, false, true, 1};
+    full.rows[2] = {"C", nullptr, 0, false, true, 1};
+    full.rows[3] = {"D", nullptr, 0, false, true, 1};
+    full.rows[4] = {"E", nullptr, 0, false, true, 1};
+    full.count = 5;
+    Box full_box;
+    OA_CHECK(
+        oa::sim::victory::register_conditions<BindRules>(full_box, full, flags, 5, false, false) ==
+        BindError::group_full
+    );
+    OA_CHECK(full_box.victory_count == 4);
+    OA_CHECK(!full_box.registration_complete);
+
+    char wide_text[256];
+    std::memset(wide_text, ' ', sizeof(wide_text));
+    std::memcpy(wide_text, "ARM,1", 5);
+    wide_text[254] = '\0';
+    Header cut;
+    cut.rows[0] = {"KillCount", wide_text, 255, true, false, 0};
+    cut.count = 1;
+    Box cut_box;
+    OA_CHECK(
+        oa::sim::victory::register_conditions<StrictRules>(cut_box, cut, one, 1, false, false) ==
+        BindError::embedded_nul
+    );
+    OA_CHECK(cut_box.victory_count == 0);
+
+    const char embedded[] = {'A', 'R', 'M', '\0', ',', '1'};
+    Header nulled;
+    nulled.rows[0] = {"KillCount", embedded, sizeof(embedded), true, false, 0};
+    nulled.count = 1;
+    Box nulled_box;
+    OA_CHECK(
+        oa::sim::victory::register_conditions<StrictRules>(
+            nulled_box, nulled, one, 1, false, false
+        ) == BindError::embedded_nul
+    );
+    OA_CHECK(nulled_box.victory_count == 0);
+
+    const Key line_key[] = {{BindRules::any_unit_passes_x, BindRules::victory, "Line"}};
+    Header zero_line;
+    zero_line.rows[0] = {"Line", nullptr, 0, false, true, 0};
+    zero_line.count = 1;
+    Box zero_box;
+    OA_CHECK(
+        oa::sim::victory::register_conditions<BindRules>(
+            zero_box, zero_line, line_key, 1, false, false
+        ) == BindError::none
+    );
+    OA_CHECK(zero_box.victory_count == 1);
+    OA_CHECK(zero_box.victory[0]->line == 0);
 }
 
 } // namespace

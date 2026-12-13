@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Mission fields and the schema's unit, start-position and feature tables.
-// Both games call this. Each game supplies its own records and the scale,
-// the pool granule and the immunity rule that differ.
+// Both games call this. Each game supplies its own records. The map-cell
+// scale is read from the mission record on each use. The pool granule and
+// the immunity bit are the caller's.
 #pragma once
 
 #include "oa/formats/tdf.hpp"
@@ -83,16 +84,11 @@ template <typename File>
 
 /// Turns a facing in degrees into the placed angle.
 ///
-/// The unsigned path shifts the value left 16, then divides by 360. The signed
-/// path multiplies in a wide signed value first, which differs once that product
-/// does not fit in 32 bits.
+/// The value shifts left 16, then a signed divide by 360.
 ///
 /// @param value angle from the file, in degrees
-/// @param signed_product true to multiply in a wide signed value
 /// @return the placed angle
-[[nodiscard]] inline int16_t placed_angle(int32_t value, bool signed_product) noexcept {
-    if (signed_product)
-        return static_cast<int16_t>((static_cast<int64_t>(value) * 0x10000) / 360);
+[[nodiscard]] inline int16_t placed_angle(int32_t value) noexcept {
     const auto angle = static_cast<int32_t>(static_cast<uint32_t>(value) << 16);
     return static_cast<int16_t>(angle / 360);
 }
@@ -138,7 +134,8 @@ prefix_nocase(const char* text, const char* prefix, std::size_t length) noexcept
 /// is kept.
 ///
 /// Player 0 in the file is stored as player 1. The caller hears each unit's
-/// player and may read keys this function does not.
+/// player and may read keys this function does not. Each horizontal placement
+/// asks Policy::horizontal_scale for the record in hand.
 ///
 /// @param[in,out] file mission record whose tables are replaced
 /// @param schema_name schema section under the global header
@@ -195,14 +192,13 @@ bool parse_schema(
             }
         }
         unit.x = placed_horizontal(
-            oa::formats::tdf::get_int(entry, "XPos", 0), Policy::horizontal_scale
+            oa::formats::tdf::get_int(entry, "XPos", 0), Policy::horizontal_scale(*file)
         );
         unit.y = placed_vertical(oa::formats::tdf::get_int(entry, "YPos", 0));
         unit.z = placed_horizontal(
-            oa::formats::tdf::get_int(entry, "ZPos", 0), Policy::horizontal_scale
+            oa::formats::tdf::get_int(entry, "ZPos", 0), Policy::horizontal_scale(*file)
         );
-        unit.angle =
-            placed_angle(oa::formats::tdf::get_int(entry, "Angle", 0), Policy::signed_angle);
+        unit.angle = placed_angle(oa::formats::tdf::get_int(entry, "Angle", 0));
         unit.player = static_cast<uint8_t>(oa::formats::tdf::get_int(entry, "Player", 0));
         if (unit.player == 0)
             unit.player = 1;
@@ -224,14 +220,8 @@ bool parse_schema(
                      Policy::initial_group_mask)
         );
         const int32_t immunity = oa::formats::tdf::get_int(entry, "Immunity", 0);
-        if (Policy::immunity_low_bit) {
-            if ((immunity & 1) != 0)
-                flags = static_cast<uint8_t>(flags | Policy::immunity_bit);
-        } else {
-            flags = static_cast<uint8_t>(
-                flags | static_cast<uint8_t>(static_cast<uint32_t>(immunity) << 7)
-            );
-        }
+        if ((immunity & 1) != 0)
+            flags = static_cast<uint8_t>(flags | Policy::immunity_bit);
         unit.flags = flags;
         Policy::extra_keys(file, unit, entry);
     }
@@ -251,10 +241,12 @@ bool parse_schema(
         if (!prefix_nocase(what, kStartPos, kStartPosLength))
             continue;
         rule.type = Policy::rule_start;
-        rule.x =
-            scaled_start(oa::formats::tdf::get_int(entry, "XPos", 0), Policy::horizontal_scale);
-        rule.z =
-            scaled_start(oa::formats::tdf::get_int(entry, "ZPos", 0), Policy::horizontal_scale);
+        rule.x = scaled_start(
+            oa::formats::tdf::get_int(entry, "XPos", 0), Policy::horizontal_scale(*file)
+        );
+        rule.z = scaled_start(
+            oa::formats::tdf::get_int(entry, "ZPos", 0), Policy::horizontal_scale(*file)
+        );
         const char* suffix = what + kStartPosLength;
         const int32_t number =
             std::isdigit(static_cast<unsigned char>(*suffix)) ? std::atoi(suffix) : ++unnumbered;
@@ -274,10 +266,12 @@ bool parse_schema(
                 entry, "Featurename", feature.name, sizeof(feature.name), ""
             ))
             feature.name[0] = '\0';
-        feature.x =
-            scaled_coord(oa::formats::tdf::get_int(entry, "XPos", -1), Policy::horizontal_scale);
-        feature.z =
-            scaled_coord(oa::formats::tdf::get_int(entry, "ZPos", -1), Policy::horizontal_scale);
+        feature.x = scaled_coord(
+            oa::formats::tdf::get_int(entry, "XPos", -1), Policy::horizontal_scale(*file)
+        );
+        feature.z = scaled_coord(
+            oa::formats::tdf::get_int(entry, "ZPos", -1), Policy::horizontal_scale(*file)
+        );
         if (feature.x < 0 || feature.z < 0)
             feature.name[0] = '\0';
     }

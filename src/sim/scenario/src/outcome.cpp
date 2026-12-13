@@ -269,9 +269,7 @@ bool any_unit_passes_x(Condition& c, World& world) {
 }
 
 bool any_unit_passes_x_unit(Condition& c, int16_t cell_x) {
-    return oa::sim::victory::satisfy_on_line(
-        c, cell_x, TotalaRules::pass_reach, TotalaRules::line_measure
-    );
+    return oa::sim::victory::satisfy_on_line(c, cell_x, TotalaRules::pass_reach);
 }
 
 bool destroy_all_units_met(Condition& c, const OutcomeView& view, const ConditionHost& host) {
@@ -317,9 +315,7 @@ bool any_unit_passes_z(Condition& c, World& world) {
 }
 
 bool any_unit_passes_z_unit(Condition& c, const Unit& unit) {
-    return oa::sim::victory::satisfy_on_line(
-        c, unit.cell_z, TotalaRules::pass_reach, TotalaRules::line_measure
-    );
+    return oa::sim::victory::satisfy_on_line(c, unit.cell_z, TotalaRules::pass_reach);
 }
 
 bool campaign_victory(Controller& c, const QueryContext& context) {

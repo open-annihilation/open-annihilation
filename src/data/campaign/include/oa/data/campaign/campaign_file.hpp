@@ -472,6 +472,13 @@ bool select_difficulty_schema(
     oa::formats::tdf::Document* ota, int32_t difficulty, char* schema_name, std::size_t capacity
 ) noexcept;
 
+/// Bytes of the unit table this game allocates for a string pool and a unit count.
+///
+/// @param pool bytes of the unit strings, each with its NUL
+/// @param count unit records
+/// @return the block size
+[[nodiscard]] std::size_t campaign_unit_block_bytes(uint32_t pool, uint32_t count) noexcept;
+
 /// Parses the schema's units, specials and features into the object's tables.
 ///
 /// @param[in,out] file campaign object

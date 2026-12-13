@@ -157,7 +157,7 @@ DefinitionError register_conditions(Controller& c, DefinitionHost& h) {
     } host{h};
 
     return static_cast<DefinitionError>(oa::sim::victory::register_conditions<TotalaBind>(
-        c, host, descriptions.data(), descriptions.size()
+        c, host, descriptions.data(), descriptions.size(), true, true
     ));
 }
 

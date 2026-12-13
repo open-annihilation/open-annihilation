@@ -1,6 +1,6 @@
 # Mission binding
 
-The three fields a loaded mission keeps about itself (its name, its file size and its index) and the schema tables that place its units, start positions and features. Both games call this module. Each game supplies its own records. The map-cell scale, the string-pool granule, the facing's multiply and the immunity bit are the caller's.
+The three fields a loaded mission keeps about itself (its name, its file size and its index) and the schema tables that place its units, start positions and features. Both games call this module. Each game supplies its own records. The map-cell scale is read from the mission record on each use. The string-pool granule and the immunity bit are the caller's.
 
 The list of mission names in a campaign document is the mission-table module. This module does not walk that list.
 

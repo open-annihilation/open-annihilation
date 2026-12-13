@@ -325,17 +325,27 @@ template <typename Rules, typename Kind>
 /// Registers every condition the header names.
 ///
 /// A malformed key stops the registration when the caller asks it to, and the
-/// controller is left unregistered. Otherwise that key is skipped. Empty groups
-/// receive the caller's default conditions when the caller asks for them.
+/// controller is left unregistered. Otherwise that key is skipped. An empty
+/// group receives its default only when the caller asks for that group. The
+/// victory choice is the caller's each time, because a campaign may want the
+/// defeat default with no victory default.
 ///
 /// @param[in,out] controller controller to fill; registration_complete is set at the end
 /// @param host reads integer and text keys
 /// @param keys the condition table
 /// @param count keys in the table
+/// @param install_empty_victory true to add the victory default when none was read
+/// @param install_empty_defeat true to add the defeat default when none was read
 /// @return none, or the first error that stopped the registration
 template <typename Rules, typename Controller, typename Host, typename Key>
-[[nodiscard]] BindError
-register_conditions(Controller& controller, Host& host, const Key* keys, std::size_t count) {
+[[nodiscard]] BindError register_conditions(
+    Controller& controller,
+    Host& host,
+    const Key* keys,
+    std::size_t count,
+    bool install_empty_victory,
+    bool install_empty_defeat
+) {
     controller.registration_complete = false;
     for (std::size_t i = 0; i < count; ++i) {
         const Key& key = keys[i];
@@ -383,22 +393,20 @@ register_conditions(Controller& controller, Host& host, const Key* keys, std::si
             return error;
         }
     }
-    if (Rules::fill_empty_groups) {
-        if (controller.victory_count == 0)
-            (void)append_made(
-                controller,
-                make_condition<Rules>(Rules::empty_victory, nullptr, 0),
-                Rules::victory,
-                Rules::victory
-            );
-        if (controller.defeat_count == 0)
-            (void)append_made(
-                controller,
-                make_condition<Rules>(Rules::empty_defeat, nullptr, 0),
-                Rules::defeat,
-                Rules::victory
-            );
-    }
+    if (install_empty_victory && controller.victory_count == 0)
+        (void)append_made(
+            controller,
+            make_condition<Rules>(Rules::empty_victory, nullptr, 0),
+            Rules::victory,
+            Rules::victory
+        );
+    if (install_empty_defeat && controller.defeat_count == 0)
+        (void)append_made(
+            controller,
+            make_condition<Rules>(Rules::empty_defeat, nullptr, 0),
+            Rules::defeat,
+            Rules::victory
+        );
     controller.registration_complete = true;
     return BindError::none;
 }

@@ -11,6 +11,6 @@ target_link_libraries(oa-sim-victory INTERFACE oa-options)
 
 if(BUILD_TESTING)
   add_executable(oa-sim-victory-record tests/record_shape_test.cpp)
-  target_link_libraries(oa-sim-victory-record PRIVATE oa-sim-victory oa-test-support)
+  target_link_libraries(oa-sim-victory-record PRIVATE oa-sim-victory oa-sim-scenario oa-test-support)
   add_test(NAME sim-victory-record COMMAND oa-sim-victory-record)
 endif()

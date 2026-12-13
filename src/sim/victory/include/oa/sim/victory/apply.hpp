@@ -11,12 +11,6 @@
 
 namespace oa::sim::victory {
 
-// How a cell's distance from a condition line is measured.
-enum class LineMeasure {
-    wrapping,        ///< unsigned wrap, then a negation that can stay negative
-    signed_absolute, ///< absolute difference in a wide signed value
-};
-
 /// One condition kind's savegame account.
 ///
 /// @tparam Condition the condition record
@@ -48,17 +42,9 @@ void celebrate(Condition& condition, const Host& host) {
 /// @param cell cell column or row
 /// @param line the condition's line
 /// @param reach cells either side that still count
-/// @param measure wrapping keeps a difference whose negation overflows
 /// @return true when the cell counts as on the line
-/// @quirk Under wrapping, a difference whose negation overflows stays negative and counts as on the line.
-[[nodiscard]] inline bool
-cell_on_line(int16_t cell, int32_t line, int32_t reach, LineMeasure measure) {
-    if (measure == LineMeasure::signed_absolute) {
-        int64_t delta = static_cast<int64_t>(cell) - static_cast<int64_t>(line);
-        if (delta < 0)
-            delta = -delta;
-        return delta <= static_cast<int64_t>(reach);
-    }
+/// @quirk A difference whose negation overflows stays negative and counts as on the line.
+[[nodiscard]] inline bool cell_on_line(int16_t cell, int32_t line, int32_t reach) {
     auto distance = static_cast<int32_t>(
         static_cast<uint32_t>(static_cast<int32_t>(cell)) - static_cast<uint32_t>(line)
     );
@@ -120,13 +106,15 @@ void kill_enemy_commander(
 /// @param[in,out] condition the condition
 /// @param unit walked unit
 /// @param host victory cue
+/// @param qualifies false when the caller refuses this unit
 /// @return true while the condition is still unmet
-template <typename Rules, typename Condition, typename Unit, typename Host>
-[[nodiscard]] bool finished_unit(Condition& condition, const Unit& unit, const Host& host) {
+template <typename Rules, typename Condition, typename Unit, typename Host, typename Qualifies>
+[[nodiscard]] bool
+finished_unit(Condition& condition, const Unit& unit, const Host& host, Qualifies qualifies) {
+    if (!qualifies(unit))
+        return condition.satisfied == 0;
     const float remaining = Rules::build_remaining(unit);
-    bool finished = remaining == 0.0F;
-    if (Rules::nan_counts_finished && std::isnan(remaining))
-        finished = true;
+    const bool finished = remaining == 0.0F || std::isnan(remaining);
     if (Rules::type_index(unit) == condition.type_index && finished)
         celebrate(condition, host);
     return condition.satisfied == 0;
@@ -140,15 +128,17 @@ template <typename Rules, typename Condition, typename Unit, typename Host>
 /// @param[in,out] condition the condition
 /// @param[in,out] world units, players and types
 /// @param host victory cue
+/// @param qualifies false when the caller refuses a unit
 /// @return true when met
-template <typename Rules, typename Condition, typename World, typename Host>
-[[nodiscard]] bool build_unit_type(Condition& condition, World& world, const Host& host) {
+template <typename Rules, typename Condition, typename World, typename Host, typename Qualifies>
+[[nodiscard]] bool
+build_unit_type(Condition& condition, World& world, const Host& host, Qualifies qualifies) {
     if (condition.satisfied != 0)
         return true;
     if (condition.type_index == 0)
         condition.type_index = Rules::lookup_type(world, condition.type_name);
     Rules::scan(world, Rules::local_player, [&](const auto& unit) {
-        return finished_unit<Rules>(condition, unit, host);
+        return finished_unit<Rules>(condition, unit, host, qualifies);
     });
     return condition.satisfied != 0;
 }
@@ -171,13 +161,15 @@ void capture_unit(
 
 /// Counts a unit of the resolved type.
 ///
-/// @param[in,out] condition units_counted goes up by one for a match
+/// @param[in,out] condition units_counted goes up by one for a match the caller accepts
 /// @param unit walked unit
 /// @param limit the walk stops once the count passes this
+/// @param qualifies false when the caller refuses this unit
 /// @return true while the count is still within the limit
-template <typename Rules, typename Condition, typename Unit>
-[[nodiscard]] bool count_type_match(Condition& condition, const Unit& unit, int32_t limit) {
-    if (Rules::type_index(unit) == condition.type_index)
+template <typename Rules, typename Condition, typename Unit, typename Qualifies>
+[[nodiscard]] bool
+count_type_match(Condition& condition, const Unit& unit, int32_t limit, Qualifies qualifies) {
+    if (qualifies(unit) && Rules::type_index(unit) == condition.type_index)
         ++condition.units_counted;
     return condition.units_counted <= limit;
 }
@@ -188,15 +180,24 @@ template <typename Rules, typename Condition, typename Unit>
 /// @param[in,out] world units and types
 /// @param destroyed unit destroyed
 /// @param host victory cue
-template <typename Rules, typename Condition, typename World, typename Unit, typename Host>
-void kill_all_of_type(Condition& condition, World& world, const Unit& destroyed, const Host& host) {
+/// @param qualifies false when the caller refuses a unit
+template <
+    typename Rules,
+    typename Condition,
+    typename World,
+    typename Unit,
+    typename Host,
+    typename Qualifies>
+void kill_all_of_type(
+    Condition& condition, World& world, const Unit& destroyed, const Host& host, Qualifies qualifies
+) {
     if (condition.satisfied != 0 || Rules::owner(destroyed) != Rules::enemy_player)
         return;
     if (!Rules::named(world, destroyed, condition.type_name))
         return;
     Rules::resolve_type(condition, world);
     Rules::scan(world, Rules::enemy_player, [&](const auto& unit) {
-        return count_type_match<Rules>(condition, unit, Rules::counted_limit);
+        return count_type_match<Rules>(condition, unit, Rules::counted_limit, qualifies);
     });
     if (condition.units_counted <= Rules::counted_limit)
         celebrate(condition, host);
@@ -267,8 +268,7 @@ template <
     Qualifies qualifies
 ) {
     if (condition.type_name[0] == '\0' || Rules::named(world, unit, condition.type_name)) {
-        if (qualifies(unit) &&
-            cell_on_line(cell, condition.line, Rules::pass_reach, Rules::line_measure))
+        if (qualifies(unit) && cell_on_line(cell, condition.line, Rules::pass_reach))
             celebrate(condition, host);
     }
     return condition.satisfied == 0;
@@ -299,12 +299,10 @@ template <typename Rules, typename Condition, typename World, typename Host, typ
 /// @param[in,out] condition satisfied is set when the cell is on the line
 /// @param cell cell column or row
 /// @param reach cells either side that still count
-/// @param measure how the distance is measured
 /// @return true while the condition is still unmet
 template <typename Condition>
-[[nodiscard]] bool
-satisfy_on_line(Condition& condition, int16_t cell, int32_t reach, LineMeasure measure) {
-    if (cell_on_line(cell, condition.line, reach, measure))
+[[nodiscard]] bool satisfy_on_line(Condition& condition, int16_t cell, int32_t reach) {
+    if (cell_on_line(cell, condition.line, reach))
         condition.satisfied = 1;
     return condition.satisfied == 0;
 }
@@ -342,13 +340,16 @@ void unit_type_killed(Condition& condition, const World& world, const Unit& dest
 /// @param[in,out] condition the condition
 /// @param[in,out] world units and types
 /// @param destroyed unit destroyed
-template <typename Rules, typename Condition, typename World, typename Unit>
-void all_of_type_killed(Condition& condition, World& world, const Unit& destroyed) {
+/// @param qualifies false when the caller refuses a unit
+template <typename Rules, typename Condition, typename World, typename Unit, typename Qualifies>
+void all_of_type_killed(
+    Condition& condition, World& world, const Unit& destroyed, Qualifies qualifies
+) {
     if (!Rules::named(world, destroyed, condition.type_name))
         return;
     Rules::resolve_type(condition, world);
     const auto count = [&](const auto& unit) {
-        return count_type_match<Rules>(condition, unit, Rules::counted_limit);
+        return count_type_match<Rules>(condition, unit, Rules::counted_limit, qualifies);
     };
     Rules::scan(world, Rules::local_player, count);
     Rules::scan(world, Rules::enemy_player, count);
