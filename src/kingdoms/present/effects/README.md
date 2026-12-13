@@ -1,26 +1,7 @@
 # Kingdoms battle effects
 
+Kingdoms battle effects. The library is registered. The behaviour is not in it yet.
+
 Target `oa-kingdoms-present-effects`, header `oa/kingdoms/present/effects.hpp`, namespace `oa::kingdoms::present::effects`.
 
-Kingdoms draws battle effects over the world: texture emitters, the world-effect list and explosion sequences, effect pieces drawn on a unit, wake pixels, flame and smoke puffs, spray, hail, circle particles and damage flames, the effect grid, and lightning.
-
-77 routines are named and have no body yet. Routines that are not named yet are not registered. `not_implemented` prints `not implemented:` and the name, then ends the program.
-
-The moving effects of six classes, the teleport trail, the nano spray, flame, wake, smoke and feature smoke, and the ten-layer queue and pool that hold them, are drawn by the engine's particle code, which this library does not link yet. The cloak circle and the kamikaze blast are the range-ring call; Kingdoms cannot make that call until the range-ring layout takes a direct colour.
-
-Each unit has a header, a source and a test. A unit whose routines are all the engine's particle code keeps its files and registers no name.
-
-| What it holds | Header | Source | Names |
-| --- | --- | --- | --- |
-| Texture emitters: building one by name, copying a spray or a line of lightning, and the effect picture's colours. | `render_effects_03.hpp` | `src/render-effects-03.cpp` | 3 |
-| The world-effect list, explosion sequences, effect pieces drawn on a unit, and the build-energy particles. | `render_effects_04.hpp` | `src/render-effects-04.cpp` | 21 |
-| Wake pixels, flame and smoke puffs, falling spray and damage flames. | `render_effects_05.hpp` | `src/render-effects-05.cpp` | 19 |
-| Hail and circle particles, the spray and visible-particle draws, the effect grid, and effect copies. | `render_effects_06.hpp` | `src/render-effects-06.cpp` | 21 |
-| Wake and smoke on a unit, the piece-effect dispatch, lightning subdivision, and the flame, hail and circle draws. | `render_effects_07.hpp` | `src/render-effects-07.cpp` | 9 |
-| The effect queue and the emitter pool: the engine's particle code. | `render_effects_08.hpp` | `src/render-effects-08.cpp` | 0 |
-| Feature smoke and steam: the engine's particle code. | `render_effects_09.hpp` | `src/render-effects-09.cpp` | 0 |
-| Lightning along a shot and around a unit. | `render_effects_10.hpp` | `src/render-effects-10.cpp` | 4 |
-
-The battle room, the leaderboard, the campaign open and the radar are not in this library.
-
-`kingdoms-present-effects` prints the 77 names and checks that a call ends the program and names the routine. Each unit's test, `kingdoms-present-effects-03` to `kingdoms-present-effects-10`, checks that unit's names.
+`module_present` reports that the library is linked. The test `kingdoms-present-effects` checks that.

@@ -131,7 +131,7 @@ struct CarryHooks {
 
     /// Sends one carry link. Must be set when a link or a cleared drop sends.
     ///
-    /// `child` is the unit being carried, the unit the slot names. `parent` is the carrying unit, or
+    /// `child` is the unit being carried. `parent` is the carrying unit, or
     /// null when the link clears the carrier. `piece` and `mode` are the words
     /// the send is given; the send keeps the low eight bits of each. `flag` is
     /// the whole word. A link passes the caller's piece and mode. A drop passes
@@ -168,8 +168,7 @@ struct CarryHooks {
 
 /// Links a live unit onto the carrying unit when it is free to link.
 ///
-/// A slot holds the unit's number in the pool; slot 0 means no unit and is
-/// ignored. A slot whose address is outside the match's unit pool,
+/// Slot 0 is ignored. A slot whose address is outside the match's unit pool,
 /// or whose unit is not alive, is ignored. The pool the caller gives must
 /// hold every slot the match's bounds accept; a slot inside those bounds but
 /// outside the pool ends the program and names the pool. When the child's
@@ -200,8 +199,7 @@ void sim_link_carried_unit(
 
 /// Drops a unit carried here when its footprint can sit on its cell.
 ///
-/// The slot (0 means no unit), the pool bounds and the alive bit are the same
-/// gate as the link.
+/// The slot, the pool bounds and the alive bit are the same gate as the link.
 /// The drop runs only when the child's carrier word equals `owner_id`, which
 /// includes both being zero. The footprint test is then called. A zero return
 /// leaves the link in place. Any other return sends a link with a null parent,
@@ -227,23 +225,20 @@ void sim_drop_carried_if_clear(
 /// Heading from `from` to `to`, using x and z.
 ///
 /// The height is not read. The angle is the shared heading of the difference
-/// `from - to` on x and on z. A full turn is 65536. The result is a signed
-/// 32-bit word from -32768 to 32768: a heading past the half turn is that
-/// heading minus a full turn. A heading of exactly the half turn is -32768
-/// when `from.x - to.x` is negative and 32768 when it is zero or positive.
+/// `from - to` on x and on z. A full turn is 65536. Values above the half turn
+/// are negative; the half turn itself stays the positive value 32768.
 ///
 /// @param from point the heading starts at
 /// @param to point the heading looks toward
-/// @return the heading, -32768 to 32768
+/// @return the heading
 [[nodiscard]] int32_t
 sim_heading_between_points(const WorldPoint& from, const WorldPoint& to) noexcept;
 
 /// Heading from `from` to `to`, or `heading` when the points share x and z.
 ///
 /// The height is not read. When both differences are zero the low 16 bits of
-/// `heading` are returned, zero-extended, and the high bits are discarded, so
-/// a kept heading is 0 to 65535. Otherwise the result is the heading between
-/// the points, with the range and the half turn of `sim_heading_between_points`.
+/// `heading` are returned and the high bits are discarded. Otherwise the
+/// result is the heading between the points.
 ///
 /// @param from point the heading starts at
 /// @param to point the heading looks toward

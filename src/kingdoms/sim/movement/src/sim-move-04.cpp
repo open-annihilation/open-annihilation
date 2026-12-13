@@ -890,7 +890,7 @@ Motion& sim_init_motion(
     motion.along = 0;
     motion.speed = 0;
     motion.turn = 0;
-    motion.started_degrees = 0;
+    motion.turn_spare = 0;
     motion.cross = 0;
     motion.stamp = 0;
     motion.due = 0;

@@ -22,7 +22,7 @@ namespace {
 using script::calls::ScriptCallHooks;
 using script::calls::TurnStep;
 
-static_assert(offsetof(GroundMotion, turn) == offsetof(TurnStep, clamped_step));
+static_assert(offsetof(GroundMotion, clamped_step) == offsetof(TurnStep, clamped_step));
 static_assert(offsetof(GroundMotion, started_degrees) == offsetof(TurnStep, started_degrees));
 static_assert(path_node_bytes == static_cast<int32_t>(sizeof(PathNode)));
 
@@ -349,9 +349,9 @@ struct Pace {
 
 /// Asks the goal for one route span.
 void read_route(GroundMotion& motion, RouteSpan& out, int32_t index, const GroundHooks& hooks) {
-    if (motion.navigator == 0)
-        not_implemented("motion.navigator");
-    require_hook(hooks.read_route, "read_route")(hooks.context, motion.navigator, &out, index);
+    if (motion.link == nullptr)
+        not_implemented("motion.link");
+    require_hook(hooks.read_route, "read_route")(hooks.context, motion.link, &out, index);
 }
 
 /// Speed-up or brake from the two square highs, then the pitched speed.
@@ -545,9 +545,9 @@ void sim_limit_speed_by_pitch(
     limit = scale_mode(limit, motion.flags);
     cap = scale_mode(cap, motion.flags);
 
-    if (motion.navigator != 0) {
+    if (motion.link != nullptr) {
         const int32_t enabled =
-            require_hook(hooks.terrain_enabled, "terrain_enabled")(hooks.context, motion.navigator);
+            require_hook(hooks.terrain_enabled, "terrain_enabled")(hooks.context, motion.link);
         if (enabled != 0) {
             if (seat == nullptr)
                 not_implemented("unit.seat");
@@ -575,7 +575,7 @@ void sim_limit_speed_by_pitch(
             } else {
                 int32_t slot = 0;
                 int32_t* const returned = require_hook(hooks.terrain_factor, "terrain_factor")(
-                    hooks.context, unit_motion->navigator, &slot
+                    hooks.context, unit_motion->link, &slot
                 );
                 if (returned == nullptr)
                     not_implemented("terrain_factor");
@@ -618,9 +618,9 @@ void sim_limit_speed_by_pitch(
 
     const int32_t speed = motion.speed;
     const uint16_t heading = unit.heading;
-    motion.along = -oa::base::game_math::sine_scaled(heading, speed);
-    motion.cross = 0;
-    motion.lateral = -oa::base::game_math::cosine_scaled(heading, speed);
+    motion.vel_x = -oa::base::game_math::sine_scaled(heading, speed);
+    motion.vel_y = 0;
+    motion.vel_z = -oa::base::game_math::cosine_scaled(heading, speed);
 }
 
 void sim_steer_toward_goal(
@@ -633,10 +633,10 @@ void sim_steer_toward_goal(
     const GroundHooks& hooks,
     const ScriptCallHooks& scripts
 ) {
-    if (motion.navigator == 0)
-        not_implemented("motion.navigator");
+    if (motion.link == nullptr)
+        not_implemented("motion.link");
     const int32_t goal =
-        require_hook(hooks.goal_present, "goal_present")(hooks.context, motion.navigator);
+        require_hook(hooks.goal_present, "goal_present")(hooks.context, motion.link);
     if (goal == 0) {
         apply_turn(motion, unit, definition, 0, 0, scripts);
         if (unit_motion == nullptr)

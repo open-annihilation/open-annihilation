@@ -413,8 +413,7 @@ void check_init_motion() {
     Motion motion{};
     motion.flags = 0xffff;
     motion.moved_tick = 0x11111111u;
-    motion.rest_heading = static_cast<int16_t>(0x5a5a);
-    motion.started_degrees = 77;
+    motion.spare = static_cast<int16_t>(0x5a5a);
     KingdomsUnit pool[2]{};
     KingdomsUnit& unit = pool[1];
     const UnitWindow window{pool, &pool[1]};
@@ -433,8 +432,7 @@ void check_init_motion() {
     OA_CHECK(&returned == &motion);
     OA_CHECK(motion.flags == 0xe001);
     OA_CHECK(motion.moved_tick == 0x11111111u);
-    OA_CHECK(motion.rest_heading == static_cast<int16_t>(0x5a5a));
-    OA_CHECK(motion.started_degrees == 0);
+    OA_CHECK(motion.spare == static_cast<int16_t>(0x5a5a));
     OA_CHECK(motion.movement_class == 9);
     OA_CHECK(motion.navigator == 1);
     OA_CHECK(path.kind == 0 && path.goal == 0 && path.unit == 1);
