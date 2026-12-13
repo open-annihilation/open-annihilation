@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// CheckBox. These routines have no body yet.
+// Check box names that still have no body.
 
 #include "oa/kingdoms/ui/gui/check_box.hpp"
 
@@ -12,11 +12,7 @@
 namespace {
 
 constexpr std::string_view k_expected[] = {
-    "CheckBox::set_four_frames",
     "CheckBox::set_state_texts",
-    "CheckBox::right_double",
-    "CheckBox::load_from_stream",
-    "CheckBox::write_to_stream",
 };
 
 } // namespace

@@ -17,7 +17,7 @@ services. A missing operation stops the program when used. `kingdoms-ui-gui-widg
 packed records, drawing order, lock lifetime and scroll boundaries with stand-in services, against
 cases recorded from the original program.
 
-138 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+134 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -26,7 +26,7 @@ Each source registers its names. Routines that are not named yet are absent from
 | Animated controls, dialog backdrop, chat rows and desktop sizing. | `anim_controls.hpp` | `src/anim_controls.cpp` | 0 |
 | Window, SingleEdit, PageControl, SButton. | `button_edit.hpp` | `src/button_edit.cpp` | 14 |
 | Moving text, help popup, consoles, pane control. | `chat_popup.hpp` | `src/gui-runtime-04.cpp` | 0 |
-| CheckBox. | `check_box.hpp` | `src/check_box.cpp` | 5 |
+| CheckBox. | `check_box.hpp` | `src/check_box.cpp`, `src/gui-runtime-18.cpp` | 1 |
 | Show and hide children. | `child_visibility.hpp` | `src/child_visibility.cpp` | 0 |
 | Check box state and desktop updates. | `controls.hpp` | `src/gui-runtime-09.cpp` | 0 |
 | Button, RadioButton. | `desktop_buttons.hpp` | `src/desktop_buttons.cpp` | 6 |
@@ -85,6 +85,22 @@ over that toolkit's own records. This module passes no parameters into it
 `kingdoms-ui-gui` prints every registered name, checks each part's list, checks that no
 parameters are supplied, and checks that calling `not_implemented` ends the program and
 writes the name it was given. Each part's test checks that part's list.
+
+## Check boxes
+
+`check_box.hpp` and `src/gui-runtime-18.cpp` store four picture names, forward
+pointer presses, and load and save a check box. The picture names go to states
+1, 2, 3 and 4, including a null or empty name. A left double-click and a right
+press forward to the press answer. A right release forwards to the release
+answer. A right double-click forwards to the right-press handler. A load reads
+one integer, discards it, reads the caption inset, then loads the gadget. A
+save writes a count, a space, the caption inset, another space and a line end,
+flushes, then writes the gadget. The screen supplies `CheckBoxHooks` and
+`CheckBoxPressAccess` and does not bind them yet. A missing operation ends the
+program. `kingdoms-ui-gui-check-box` checks each operation against cases
+recorded from the program. `CheckBox::set_state_texts` still has no body. The
+other check-box operations that match the shared screen widgets wait until
+those bodies can take a Kingdoms check box.
 
 The animated controls use `KingdomsWindow` and caller-owned picture lists. Each state
 starts with one missing picture. Changing state restarts the sequence and clears its

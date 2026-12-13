@@ -20,6 +20,7 @@ add_library(oa-kingdoms-ui-gui
   src/gui-runtime-09.cpp
   src/gui-runtime-06.cpp
   src/gui-runtime-07.cpp
+  src/gui-runtime-18.cpp
   src/gui_host.cpp
   src/gui_services.cpp
   src/item_page_state.cpp
@@ -109,4 +110,9 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-ui-gui-widgets-test
     PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
   add_test(NAME kingdoms-ui-gui-widgets COMMAND oa-kingdoms-ui-gui-widgets-test)
+
+  add_executable(oa-kingdoms-ui-gui-check-box-test tests/gui-runtime-18_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-gui-check-box-test
+    PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-gui-check-box COMMAND oa-kingdoms-ui-gui-check-box-test)
 endif()
