@@ -1749,7 +1749,7 @@ void switch_words_keep_their_spaces() {
         return static_cast<const cl::SwitchHandler*>(context);
     };
     const std::string spaced_launch = "/Users/me/Launch Files/host.oalaunch";
-    const std::string spaced_settings = "C:\\Program Files\\TA Forever\\totala.ini";
+    const std::string spaced_settings = "C:\\Program Files\\Some Launcher\\totala.ini";
     const auto took = [&](const std::vector<const char*>& arguments, const std::string& file) {
         files.clear();
         try {

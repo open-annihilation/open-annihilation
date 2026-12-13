@@ -40,7 +40,7 @@ struct OpenedLaunch {
 
 /// Tells whether a file the system opened in the game is a launch file: a .oalaunch file, by
 /// its extension in any case, or any other file whose text begins an Open Annihilation launch
-/// (launch_file_kind). TA Forever's INI is taken as a launch only after -c or --launch, or
+/// (launch_file_kind). A launcher's INI is taken as a launch only after -c or --launch, or
 /// named .oalaunch.
 ///
 /// @param extension the file's extension, without its dot

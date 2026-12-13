@@ -163,7 +163,7 @@ struct NetOptions {
     // preferences keep what they hold.
     oa::ui::frontend_multiplayer::DirectGame direct_game{};
     // --launch FILE, or "-" for standard input: a launch file, an .oalaunch
-    // or TA Forever's INI, as -c names one. Read once the other options are
+    // or the INI 3.1c's -c reads, as -c names one. Read once the other options are
     // known, so an option beside the file replaces one field.
     std::string launch_path{};
     // The launch settings' options, such as --metal 2000, in command-line
@@ -185,7 +185,7 @@ struct NetOptions {
     std::string launch_source{};
     // Where a later refusal of a field points (launch_place): the option
     // that replaced it, or the key of an INI that filled it, written
-    // "taforever.ini: mission".
+    // "launcher.ini: mission".
     std::vector<std::pair<std::string, std::string>> launch_replaced{};
     // Which of the direct-game options the command line itself named, so a
     // launch file does not replace them.
@@ -284,7 +284,7 @@ void allow_piped_launch() noexcept;
 ///
 /// @param field the dotted field, such as map
 /// @return the option that replaced it, such as --map, the INI's key that
-///         filled it, such as "taforever.ini: mission", or the launch's
+///         filled it, such as "launcher.ini: mission", or the launch's
 ///         source and the field, such as "host.oalaunch: map"
 [[nodiscard]] std::string launch_place(std::string_view field);
 

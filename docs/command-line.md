@@ -4,7 +4,7 @@ Open Annihilation takes options on its command line, and the switches of
 Total Annihilation 3.1c's command line, so a launcher or a shortcut written
 for 3.1c starts it the same way. This page lists every option, by what it is
 for, and every way to start a network game from another program, a script
-or a shortcut: a launch file, options alone, TA Forever's settings file, a
+or a shortcut: a launch file, options alone, a launcher's settings file, a
 launch piped in on standard input, and a launch file opened from the
 desktop. `open-annihilation --help` lists the same options.
 
@@ -70,15 +70,15 @@ On Linux, in a terminal in the game's folder:
 ./open-annihilation --version
 ```
 
-A launcher, such as TA Forever, that starts the game for play and hands it
-pipes for its output finds nothing on them: the game writes its log into
-its `logs` folder, as it does when started from the desktop. A pipe holds
-a few kilobytes, 4 on Windows, and one the launcher never reads would stop
-the game at its next line. Output sent to a file stays in the file, so a
-launcher that wants the game's log sends it to one, or names a folder with
-`--log-dir`. `--status-stdout` and `--mcp` keep standard output for their
-own lines, and `--list-content --json` for its listing. A check, and a run
-with its own `--preferences-file`, keep all their output where it goes.
+A launcher that starts the game for play and hands it pipes for its output
+finds nothing on them: the game writes its log into its `logs` folder, as
+it does when started from the desktop. A pipe holds a few kilobytes, 4 on
+Windows, and one the launcher never reads would stop the game at its next
+line. Output sent to a file stays in the file, so a launcher that wants
+the game's log sends it to one, or names a folder with `--log-dir`.
+`--status-stdout` and `--mcp` keep standard output for their own lines,
+and `--list-content --json` for its listing. A check, and a run with its
+own `--preferences-file`, keep all their output where it goes.
 
 ### How options and switches are read
 
@@ -351,7 +351,7 @@ Those two are the same GUID. Anything that is not a GUID of that form is
 refused, with the message `--dplay-guid expects a GUID, with or without
 braces`, and the game ends as it does for any other refused option.
 
-A launcher such as TA Forever starts each mod under a GUID of its own, a
+A launcher written for 3.1c starts each mod under a GUID of its own, a
 UUIDv5 of Total Annihilation's GUID and the mod's name. Pass that GUID and
 this game hosts under it and lists only games hosted under it. A player of
 that mod on 3.1c, started with the same GUID, then sees the game. A player
@@ -367,7 +367,7 @@ See [which games are listed](multiplayer/application-guid.md).
 
 | Option | What it does |
 |---|---|
-| `-c FILE` | Starts a network game from a launch file: an `.oalaunch` file or TA Forever's settings file. `-c -` reads it from standard input. This is 3.1c's switch ([below](#the-31c-command-line)). |
+| `-c FILE` | Starts a network game from a launch file: an `.oalaunch` file or a launcher's settings file. `-c -` reads it from standard input. This is 3.1c's switch ([below](#the-31c-command-line)). |
 | `--launch FILE` | The same as `-c FILE`; `--launch -` reads standard input. |
 | the launch settings' options | `--map NAME`, `--metal N`, `--computer-player SIDE` and the rest, one for each setting: [Launch settings](#launch-settings). |
 | `--list-content --json` | Prints the installed maps, mods and expansions, for a launcher to choose from ([Listing what is installed](#listing-what-is-installed)). |
@@ -1582,7 +1582,7 @@ ways to say what the game is:
 |---|---|---|
 | A launch file | `open-annihilation -c host-now.oalaunch` | an `.oalaunch` file: every setting of the battle room ([Launch files](#launch-files)) |
 | Options alone | `open-annihilation --host --map "Acid Foursome"` | the same settings, an option for each ([Launch settings](#launch-settings)) |
-| TA Forever's settings file | `open-annihilation -c taforever.ini` | the settings 3.1c's `-c` file holds ([The `-c` file](#the--c-file)) |
+| A launcher's settings file | `open-annihilation -c launcher.ini` | the settings 3.1c's `-c` file holds ([The `-c` file](#the--c-file)) |
 | A pipe | `cat host-now.oalaunch \| open-annihilation` | a launch file, from standard input ([Standard input and pipes](#standard-input-and-pipes)) |
 | Opening the file | a double-click on `host-now.oalaunch` | a launch file, as `-c FILE` reads it ([Opening a launch file](#opening-a-launch-file)) |
 
@@ -1593,13 +1593,13 @@ that address, as in 3.1c, and the game list shows the games there for the
 player to choose.
 
 `-c FILE` and `--launch FILE` are one option. Each names a launch file, which
-is either Open Annihilation's own `.oalaunch` file or the settings file TA
-Forever already writes. The game tells them apart by what the file holds,
-whatever its name: a file whose first line is `oalaunch: 1` is an
-`.oalaunch` file, and a file with a `[totala]` section is TA Forever's. A
-file that is neither is refused. `-c -` and `--launch -` read the file from
-standard input. `-c` and `--launch` cannot both name a file. `--launch`
-needs one; a `-c` with no word after it starts no launch, as in 3.1c.
+is either Open Annihilation's own `.oalaunch` file or the settings file a
+launcher already writes. The game tells them apart by what the file holds,
+whatever its name: a file whose first line is `oalaunch: 1` is an `.oalaunch`
+file, and a file with a `[totala]` section is a launcher's. A file that is
+neither is refused. `-c -` and `--launch -` read the file from standard
+input. `-c` and `--launch` cannot both name a file. `--launch` needs one; a
+`-c` with no word after it starts no launch, as in 3.1c.
 
 Each setting of a launch file has an option of its own. An option beside a
 file replaces that field of the file, whichever is written first. The
@@ -1679,9 +1679,9 @@ and takes its seat as Ben, on Core and team 1. A file that joins leaves
 and `game.name` chooses among several games at the address. When no game
 answers there, the game list says so, and you can try again by hand.
 
-#### TA Forever's settings file
+#### A launcher's settings file
 
-`taforever.ini`:
+`launcher.ini`:
 
 ```ini
 [totala]
@@ -1697,7 +1697,7 @@ lockOptions=0
 playerlimit=4
 pfs=0
 session=Friday game
-provider=TAForever
+provider=Launcher
 mission=Acid Foursome
 timelimit=0
 registeredonly=0
@@ -1706,14 +1706,14 @@ tournament=1
 ```
 
 ```sh
-open-annihilation -c taforever.ini
+open-annihilation -c launcher.ini
 ```
 
 The file names no `connect`, `creator` or `address`, so the game hosts over
 TCP/IP at once, on Acid Foursome for four players, with watchers allowed,
 a mapped start, random positions, cheats off, true line of sight, a
 commander's death ending that player's game and 1000 metal and energy. The
-battle room's Previous Menu reads TAForever. The log names `tournment` and
+battle room's Previous Menu reads Launcher. The log names `tournment` and
 `tournament`, which 3.1c does not read. `--join 192.0.2.10` beside the file
 joins that address instead.
 
@@ -1765,11 +1765,11 @@ map: Acid Foursome
 EOF
 ```
 
-TA Forever's file is read from standard input only after `-c -` or
-`--launch -`:
+A launcher's settings file is read from standard input only after
+`-c -` or `--launch -`:
 
 ```sh
-cat taforever.ini | open-annihilation -c -
+cat launcher.ini | open-annihilation -c -
 ```
 
 #### A shortcut
@@ -1875,8 +1875,8 @@ standard input sets the status stream too.
 
 A host on Acid Foursome for four players, Core on team 1, with two computer
 players and the made-up mod Ridge, which must be installed for the file to
-start. The GUID in the example is Total Annihilation's own; a launcher such
-as TA Forever passes the GUID it uses for Ridge.
+start. The GUID in the example is Total Annihilation's own; a launcher
+written for 3.1c passes the GUID it uses for Ridge.
 
 ```yaml
 oalaunch: 1
@@ -2056,8 +2056,8 @@ first byte. When none comes, or the bytes do not begin `oalaunch:`, it
 starts as usual, so a program that starts the game with a pipe it never
 writes to does not hold the start up. Once a launch has begun, the rest of
 it must arrive within two seconds, and the game refuses a launch that does
-not end by then. TA Forever's file is read from standard input only with
-`-c -` or `--launch -`.
+not end by then. A launcher's settings file is read from standard input
+only with `-c -` or `--launch -`.
 
 - **Linux:** the program reads its standard input when it is started from
   a terminal or by another program, as above.
@@ -2230,7 +2230,7 @@ switches, a `-b` that does nothing, a `-c` with no file, and `-h`, `-n` and
 | Switch | What it does here |
 |---|---|
 | `-b WORD` | Sets one of the battle room's options for the launch: `lock` locks the options; `deathplays`, `deathends` and `deathmatch` choose what a commander's death does; `truelos`, `circlos` and `permlos` the line of sight; `mapping` starts the map mapped; `fixedloc` uses fixed start positions; `cheating` allows the cheat codes; and `watching` allows watchers. The word is in any case, attached (`-bdeathends`) or the next word. It applies to the launch `-c`, `--launch`, `--host` or `--join` starts, as the file's key would, and an option such as `--cheats` replaces it. Without a launch, or with a word that names no option, it does nothing. |
-| `-c FILE` | Skips the intro and clears the launch, then reads FILE: TA Forever's settings file, read as 3.1c reads it ([below](#the--c-file)), or an `.oalaunch` file. `-c -` reads it from standard input. The next word is the file whatever it begins with. With no word after it, `-c` only skips the intro, and no launch starts. |
+| `-c FILE` | Skips the intro and clears the launch, then reads FILE: a launcher's settings file, read as 3.1c reads it ([below](#the--c-file)), or an `.oalaunch` file. `-c -` reads it from standard input. The next word is the file whatever it begins with. With no word after it, `-c` only skips the intro, and no launch starts. |
 | `-d`, `-df` | `-d` runs the game in a window, where the intro does not play, and `-df` full screen, for this run only: neither is remembered. Another letter after `d` counts as `-d`. |
 | `-e PERCENT` | Drops that percentage of this machine's outgoing network frames at random, to test a poor connection: 0 to 100. Anything else, or a value that begins with `-`, is 0. |
 | `-f` | Nothing. |
@@ -2248,9 +2248,8 @@ switches, a `-b` that does nothing, a `-c` with no file, and `-h`, `-n` and
 
 ### The `-c` file
 
-TA Forever, and other launchers written for 3.1c, write a settings file and
-pass it with `-c`: a `[TotalA]` section of `key=value` lines. This game reads
-it as 3.1c reads it:
+Launchers written for 3.1c write a settings file and pass it with `-c`: a
+`[TotalA]` section of `key=value` lines. This game reads it as 3.1c reads it:
 
 - A name with no `\`, `/` or `:` in it is looked for in the current folder,
   then in the game folder: the one `--game-dir` names, or else the one this
@@ -2271,9 +2270,9 @@ With TCP/IP and an address, the game is hosted at once when `creator` is not
 0, and the game at the address is joined at once when it is. With TCP/IP and
 no address, the multiplayer screens ask for the address; with another
 transport they open on the provider list; with none, the main menu waits for
-the player. When the file names none of the three, as TA Forever's does, the
-game hosts over TCP/IP at once: that rule is this game's own, so that those
-launchers start a game. `--join ADDRESS` beside such a file joins that
+the player. When the file names none of the three, the usual case for a
+launcher's file, the game hosts over TCP/IP at once: that rule is this
+game's own, so that those launchers start a game. `--join ADDRESS` beside such a file joins that
 address instead.
 
 `-c` clears the launch before it reads the file, as 3.1c does, so `-h`, `-n`
@@ -2377,7 +2376,7 @@ open-annihilation: --metal needs --host or --join
 open-annihilation: -c and --launch cannot both be given
 open-annihilation: host.oalaunch: rules.metal: 250000 is above 10000
 open-annihilation: host.oalaunch: map: "Acid Foursum" is not an installed map
-open-annihilation: taforever.ini: mission: "Acid Foursum" is not an installed map
+open-annihilation: launcher.ini: mission: "Acid Foursum" is not an installed map
 open-annihilation: nothere.oalaunch: the file: cannot be read from the current folder or the game folder
 ```
 

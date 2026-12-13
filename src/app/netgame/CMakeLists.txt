@@ -556,7 +556,7 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
       --added "${PROJECT_SOURCE_DIR}/tests/data/mutators/packages/ridge-add-unit"
       --scratch-root "${oa_netgame_checks}")
     set_tests_properties(native-replay-mutators PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
-    # A launch file, TA Forever's or this game's, opens the battle room on
+    # A launch file, a launcher's or this game's, opens the battle room on
     # the file's map and rules. A file the game cannot use, or a map or mod
     # it names that is not installed, ends before a window with the status
     # stream's exit line, --list-content --json prints the installed content

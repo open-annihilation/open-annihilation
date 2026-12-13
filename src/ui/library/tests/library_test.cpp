@@ -6718,8 +6718,8 @@ void test_replays() {
         lib::ReplayRow tad = replay_at(library, "Imported/anteer.tad");
         tad.replay.recorded_by = "open-annihilation 0.9.1";
         OA_CHECK(lib::replay_facts(library, tad)[1].value.ends_with("· open-annihilation 0.9.1"));
-        tad.replay.recorded_by = "taf-2026.1.18";
-        OA_CHECK(lib::replay_facts(library, tad)[1].value.ends_with("· taf-2026.1.18"));
+        tad.replay.recorded_by = "rec-2026.1.18";
+        OA_CHECK(lib::replay_facts(library, tad)[1].value.ends_with("· rec-2026.1.18"));
         lib::ReplayRow program = replay_at(library, "default/coast.oademo");
         program.replay.recorded_by = "open-annihilation 0.8.14-b2";
         OA_CHECK(

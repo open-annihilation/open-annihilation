@@ -10,7 +10,7 @@ The GUID is Total Annihilation's own unless
 [`--dplay-guid`](../command-line.md#--dplay-guid) names another. With none named, Open
 Annihilation and 3.1c list each other's games, as they do today.
 
-A launcher such as TA Forever gives each mod a GUID of its own, a UUIDv5
+A launcher written for 3.1c gives each mod a GUID of its own, a UUIDv5
 of Total Annihilation's GUID and the mod's name, and starts the game under
 it. Pass that GUID to Open Annihilation and the games of that mod are the
 ones listed, including a game a 3.1c player hosts under it. Games hosted

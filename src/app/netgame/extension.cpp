@@ -293,7 +293,7 @@ void report_launch_battle_room(mp::Lobby& lobby) {
 
 /// Takes the main menu to the multiplayer screens without input when the start names a transport and no game.
 ///
-/// "-n", or the connect key of TA Forever's file, names the transport. The
+/// "-n", or the connect key of a launcher's file, names the transport. The
 /// main menu then goes to multiplayer at once, as in 3.1c, whose frontend
 /// runs every frame; this game's frontend runs a pass when asked, so until a
 /// multiplayer screen first shows, each frame asks for one, for
