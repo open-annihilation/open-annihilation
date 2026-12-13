@@ -27,18 +27,6 @@ uint8_t& share_byte(char* text) {
     return *(reinterpret_cast<uint8_t*>(text) - 1);
 }
 
-void release_text(char* text) {
-    if (text == nullptr) {
-        return;
-    }
-    uint8_t& share = share_byte(text);
-    if (share == 0 || share == 0xff) {
-        ::operator delete(&share);
-        return;
-    }
-    share = static_cast<uint8_t>(share - 1);
-}
-
 void end_too_long() {
     std::fprintf(stderr, "counted string is too long\n");
     std::fflush(stderr);
@@ -81,6 +69,20 @@ void take_whole_string(CountedString& dest, const CountedString& source) {
 
 } // namespace
 
+void release_counted_string(CountedString& string) {
+    if (string.text != nullptr) {
+        uint8_t& share = share_byte(string.text);
+        if (share == 0 || share == 0xff) {
+            ::operator delete(&share);
+        } else {
+            share = static_cast<uint8_t>(share - 1);
+        }
+    }
+    string.text = nullptr;
+    string.length = 0;
+    string.capacity = 0;
+}
+
 std::span<const std::string_view> not_implemented_routines() noexcept {
     return {};
 }
@@ -94,23 +96,26 @@ WideNodeList* make_wide_node_list(
     dest.name.capacity = 0;
     take_whole_string(dest.name, source);
     dest.mark = mark;
-    dest.mark_high = static_cast<uint8_t>(mark >> 24);
-    auto* head = static_cast<WideNode*>(::operator new(0x48));
+    dest.nodes.tag = static_cast<uint8_t>(mark >> 24);
+    auto* head = static_cast<WideNode*>(::operator new(sizeof(WideNode)));
     head->next = head;
     head->previous = head;
-    dest.head = head;
-    dest.count = 0;
+    dest.nodes.head = head;
+    dest.nodes.count = 0;
     WideNode* node = head->next;
     if (node != head) {
         do {
             WideNode* next = node->next;
             WideNode* out = nullptr;
-            need(hooks.unlink_wide_node, "unlink_wide_node")(hooks.context, &dest, &out, node);
+            need(hooks.unlink_wide_node, "unlink_wide_node")(
+                hooks.context, &dest.nodes, &out, node
+            );
             node = next;
         } while (node != head);
     }
-    dest.current = dest.head->next;
-    release_text(source.text);
+    dest.current = dest.nodes.head->next;
+    CountedString held = source;
+    release_counted_string(held);
     return &dest;
 }
 
@@ -121,24 +126,27 @@ make_narrow_node_list(NarrowNodeList& dest, CountedString& source, const NarrowL
     dest.name.length = 0;
     dest.name.capacity = 0;
     take_whole_string(dest.name, source);
-    dest.capacity_high = static_cast<uint8_t>(source.capacity >> 24);
-    auto* head = static_cast<NarrowNode*>(::operator new(0x2c));
+    dest.nodes.tag = static_cast<uint8_t>(source.capacity >> 24);
+    auto* head = static_cast<NarrowNode*>(::operator new(sizeof(NarrowNode)));
     head->next = head;
     head->previous = head;
-    dest.head = head;
-    dest.count = 0;
+    dest.nodes.head = head;
+    dest.nodes.count = 0;
     dest.spare = 0;
     NarrowNode* node = head->next;
     if (node != head) {
         do {
             NarrowNode* next = node->next;
             NarrowNode* out = nullptr;
-            need(hooks.unlink_narrow_node, "unlink_narrow_node")(hooks.context, &dest, &out, node);
+            need(hooks.unlink_narrow_node, "unlink_narrow_node")(
+                hooks.context, &dest.nodes, &out, node
+            );
             node = next;
         } while (node != head);
     }
-    dest.current = dest.head->next;
-    release_text(source.text);
+    dest.current = dest.nodes.head->next;
+    CountedString held = source;
+    release_counted_string(held);
     return &dest;
 }
 
