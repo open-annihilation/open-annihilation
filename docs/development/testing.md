@@ -838,6 +838,12 @@ names, these run the game headless:
 `open-annihilation --play-demo FILE.tad` replays a recorded game through
 the path a watching machine receives a match on; with `--headless-check`
 and `--match-ticks N` it replays without a window.
+`native-demo-pack-map` (`tools/check_native_demo_pack_map.py`) plays the
+Show Down recording once against the game's own map and once with that
+map's two files left out of a scratch copy of the game folder and
+installed as a map pack under another file name. The pack play prints
+`demo map:` and reaches the same digest and summary. The first play
+prints no such line.
 
 ### The automation endpoint
 

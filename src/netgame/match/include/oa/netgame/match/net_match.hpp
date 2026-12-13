@@ -612,6 +612,27 @@ void net_match_enter_game(NetMatch* match) noexcept;
 /// @return How many packets were read; 0 outside a live game.
 uint32_t net_match_pump(NetMatch* match) noexcept;
 
+/// Tells whether the pump admits a record in this phase.
+///
+/// The same test `net_match_pump` uses: a wide record or a route-batch record
+/// only in the game, a route-batch record only while the receiver splits them,
+/// and a narrow record when its `record_phase_table` bit is set.
+///
+/// @param type The record's first byte.
+/// @param phase_bit `NetPhase` of the match.
+/// @param route_batches True when the receiver splits route-batch records.
+/// @return True when the pump would dispatch the record.
+[[nodiscard]] bool pump_admits_record(uint8_t type, uint8_t phase_bit, bool route_batches) noexcept;
+
+/// Tells whether dispatching this record ends the pump's drain.
+///
+/// A 0x08 start record does. Records already unpacked stay queued, so the
+/// next frame is not pulled until the next pump.
+///
+/// @param type The record's first byte.
+/// @return True for a 0x08 start record.
+[[nodiscard]] bool record_ends_pump(uint8_t type) noexcept;
+
 /// Sends one record from a local player id, suppressed for rejected slots.
 ///
 /// While machines are shared a broadcast goes to one player of each machine.

@@ -15,7 +15,9 @@ routines themselves do not throw.
   stamp routines, standard and altitude branches both.
 - `stamp_unit_sight`, `move_unit_sight` and `clear_unit_sight` build the
   descriptor from the canonical `Unit`, `UnitDef` and `Player` and write the
-  stamp words back.
+  stamp words back. `unit_sight_stamp` builds the descriptor alone, for a
+  caller that keeps its own stamps, as a match's watch of a recorded player
+  does.
 - `remember_sight` keeps the viewer's sight of a dead unit's position in the
   remembered-sight table; `expire_remembered_sight` lets it lapse through
   `remembered_sight_expired` and `compact_remembered_sight`.

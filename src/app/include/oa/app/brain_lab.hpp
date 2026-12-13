@@ -227,6 +227,129 @@ struct BrainLabResult {
 /// @return the word
 [[nodiscard]] std::string_view brain_lab_end_word(BrainLabEnd reason) noexcept;
 
+/// One seat of a `--brain-record` result. `outcome` is `won`, `lost` or
+/// `draw`. `reason` is the word the brain lab or brain match report prints.
+/// `team` is the seat's alliance number.
+struct BrainRecordSeat {
+    int seat{};
+    int team{};
+    bool winner{};
+    uint32_t units{};
+    std::string_view outcome{};
+    std::string_view reason{};
+};
+
+/// The result a seat records: `won` when it won, `draw` when the match drew
+/// or this seat still has units and nobody won, otherwise `lost`.
+///
+/// A match that reaches its tick limit with more than one team still in play
+/// has reason `time`. Every seat that still has units then draws.
+///
+/// @param winner true when this seat won
+/// @param units the units this seat still has
+/// @param reason the report's reason word
+/// @return `won`, `lost` or `draw`
+[[nodiscard]] std::string_view
+brain_record_outcome(bool winner, uint32_t units, std::string_view reason) noexcept;
+
+/// The level a `--brain-record` header writes for a built-in seat.
+///
+/// An empty level is `hard`, the same word a Brain Lab report uses. The
+/// match's difficulty is not consulted: a seat set to `hard` stays `hard`.
+///
+/// @param level the seat's own level
+/// @return that level, or `hard` when it is empty
+[[nodiscard]] std::string brain_record_builtin_level(std::string_view level);
+
+/// One `--brain-record` turn line, with a trailing newline.
+///
+/// Keys stay in this order: `kind`, `tick`, `seat`, `micros`, `charge`.
+/// `micros` is the game thread's processor time for the turn, in whole
+/// microseconds. `charge` is the instructions the turn was charged.
+///
+/// @param tick the game tick
+/// @param seat the seat, the engine's player index plus one
+/// @param micros the turn's processor time
+/// @param charge the instructions charged
+/// @return the line
+[[nodiscard]] std::string
+brain_record_turn_line(uint32_t tick, int seat, uint64_t micros, uint64_t charge);
+
+/// One `--brain-record` result line, with a trailing newline.
+///
+/// Keys stay in this order: `kind`, `seat`, `winner`, `tick`, `units`,
+/// `team`, `outcome`, `reason`. The first five are the line readers already
+/// know.
+///
+/// @param seat the result
+/// @param tick the tick the match stopped on
+/// @return the line
+[[nodiscard]] std::string brain_record_result_line(const BrainRecordSeat& seat, uint32_t tick);
+
+/// One replay seat's result line, with a trailing newline.
+///
+/// Keys stay in the order a match's result line keeps them: `kind`, `seat`,
+/// `winner`, `tick`, `units`, `outcome`, `reason`, then `decided` when the
+/// game was decided and `removed` when the seat was. A recording holds no
+/// fixed alliance number, so there is no `team`. When `decided` is set,
+/// `alliance` follows those keys and lists that alliance's seats, from 1,
+/// in slot order, as they stood at the decided tick. Seat 1 is recorded
+/// slot 0. A game that was not decided has no `alliance`. `reason` is
+/// `replay`, or `removed` for a seat removed before the end.
+///
+/// @param seat the recorded slot, from 1
+/// @param outcome `won`, `lost` or `unknown`
+/// @param tick the tick the playback ended at
+/// @param units the player's live units then
+/// @param decided the tick that decided the game, or empty
+/// @param removed the tick the seat was removed at, or empty
+/// @param alliance the deciding alliance's seats, from 1, in slot order;
+///     written only when `decided` is set
+/// @return the line, with its newline
+[[nodiscard]] std::string brain_record_replay_result_line(
+    int seat,
+    std::string_view outcome,
+    uint32_t tick,
+    uint32_t units,
+    std::optional<uint32_t> decided,
+    std::optional<uint32_t> removed,
+    std::span<const uint8_t> alliance
+);
+
+/// Which brain-log files a match keeps. A windowed Brain Lab match shows
+/// lines in its console and creates no file unless a flag names one.
+struct BrainLogHold {
+    bool files{};     ///< Create the trace-file holder
+    bool lines{};     ///< Set the line hook
+    bool samples{};   ///< Set the record hook
+    bool orders{};    ///< Set the order-log hook
+    bool log_hooks{}; ///< Call the brain log's set_log_hooks
+};
+
+/// Decides the brain log a match installs.
+///
+/// The file holder is created only when a trace, a record or an order log
+/// names a file. The line hook is set for a Brain Lab window or a trace
+/// file. set_log_hooks runs when a line or a sample hook is set.
+///
+/// @param lab true when a Brain Lab window is collecting lines
+/// @param trace_file true when `--brain-trace` names a file
+/// @param record_file true when `--brain-record` names a file
+/// @param order_file true when `--order-log` names a file
+/// @return what to create and which hooks to set
+[[nodiscard]] inline BrainLogHold
+brain_log_hold(bool lab, bool trace_file, bool record_file, bool order_file) noexcept {
+    BrainLogHold held;
+    if (!lab && !trace_file && !record_file && !order_file)
+        return held;
+    held.files = trace_file || record_file || order_file;
+    held.lines = lab || trace_file;
+    held.samples = record_file;
+    held.orders = order_file;
+    held.log_hooks = held.lines || held.samples;
+    return held;
+}
+
 /// Prints the report's first line: the map, the seat count, the seed and
 /// the ticks asked for.
 ///

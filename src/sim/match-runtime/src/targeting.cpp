@@ -697,7 +697,7 @@ sim::simulation_state::Order* Match::issue_attack_ground(
         host.resolve_order(sim::combat_state::attack_order_kind, request, nullptr, nullptr);
     if (kind == 0)
         return nullptr;
-    auto& order = issue_order(source_index, kind, queue, 0, &destination, 0, 0);
+    auto& order = issue_order(source_index, kind, queue, 0, &destination, 0, 0, "attack_ground");
     return order_refused(order) ? nullptr : &order;
 }
 

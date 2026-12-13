@@ -12,6 +12,30 @@ namespace {
 
 const Command replay_commands[] = {
     {
+        "builds",
+        "FILE.tad|FILE.ted [--game-dir DIR] [--mod-dir DIR] [--json]",
+        "Print every build in a recording.",
+        "Reads a .tad or a .ted and prints the map, the length and one line per player, then "
+        "each build: the tick it starts and the tick it finishes, the player, the built "
+        "unit's id, the builder's unit id, the unit type's name and the build position. The "
+        "map is not loaded and no match is started. --game-dir is the installed game; when it "
+        "is omitted, OA_GAME_DIR is used. Unit names come from that game, or from the mod "
+        "--mod-dir names, layered over it. The unit table has to be the recording's, as "
+        "--demo-unit-table strict requires, and one that differs is refused with the counts "
+        "and the first extra names. A file that is not a TA recording is refused. A recording "
+        "whose header is cut off before the unit checks end is refused. A recording cut off "
+        "after that, mid-record, prints the builds it holds and a last line 'truncated at "
+        "offset N', and exits 0. A recording whose packets hold route batch records is "
+        "refused. A frame due more than an hour of ticks beyond the ticks already reached is "
+        "refused, and the refusal names the offset and the tick. --json prints JSON Lines: one "
+        "header object, one object per build, and a "
+        "truncated object when the recording is cut.",
+        1,
+        any_count,
+        run_replay_builds,
+        {},
+    },
+    {
         "export",
         "FILE --format oademo|tad --out PATH [--no-oa-sectors] [--force]",
         "Export a replay as a .oademo or a .tad.",
@@ -477,6 +501,19 @@ const Command command_table[] = {
         {},
     },
     {
+        "hpi-omit",
+        "ARCHIVE OUTPUT PATH...",
+        "Write an archive with the named paths left out.",
+        "Reads an HPI archive and writes OUTPUT with those paths left out. A path matches an "
+        "entry with A-Z read as a-z, and with '\\' read as '/'. Every named path must be in "
+        "the archive. An entry that stays keeps the path the archive stored. Prints omitted N, "
+        "where N is how many entries were left out.",
+        3,
+        any_count,
+        run_hpi_omit,
+        {},
+    },
+    {
         "asset-extract",
         "ROOT ENTRY OUTPUT [ARCHIVE...]",
         "Copy one file from a game directory.",
@@ -713,9 +750,9 @@ const Command command_table[] = {
         "replay",
         "COMMAND",
         "Read a replay, or wrap and unwrap a recording.",
-        "Prints what a .oademo or a .tad holds, wraps a .tad as a .oademo, and writes a "
-        "replay's recording back as a .tad. Pack stores every packet plain and leaves an "
-        "address sector out.",
+        "Prints what a .oademo or a .tad holds, lists the builds in a recording, wraps a "
+        ".tad as a .oademo, and writes a replay's recording back as a .tad. Pack stores "
+        "every packet plain and leaves an address sector out.",
         0,
         0,
         nullptr,

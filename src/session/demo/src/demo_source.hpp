@@ -25,9 +25,23 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace oa::session::demo {
+
+/// Why a packet read stopped before a packet.
+enum class PacketFault : uint8_t {
+    none,   ///< a packet was read, or the packets ended
+    cut,    ///< the chunk length is missing, or the chunk runs past the end
+    failed, ///< the bytes could not be read, or the chunk does not parse
+};
+
+/// The fault of the last packet read, and the chunk it names.
+struct PacketStop {
+    PacketFault fault{PacketFault::none};
+    uint64_t offset{}; ///< file offset of the chunk; 0 when fault is none
+};
 
 /// A recording's bytes read in order from where the recording is.
 class RecordingBytes {
@@ -83,12 +97,23 @@ class PacketReader {
 
     /// Reads the next packet. Its payload views the reader's buffer until the next call.
     ///
+    /// A cut, and any other refusal, is also `stop()`. The text stays the one
+    /// a whole parse gives, so a caller that only prints it is unchanged.
+    ///
     /// @param[out] packet the packet, its file offset and the recorder's clock
     /// @param[out] ended true when no packet is left
     /// @return empty, the refusal the recording's bytes gave, or the text a
     ///         whole parse gives for the chunk (for a chunk that runs past the
     ///         end, or is too short to be a packet), with its offset
     [[nodiscard]] std::string next(formats::tad::Packet& packet, bool& ended);
+
+    /// Returns why the last `next` stopped, when it stopped.
+    ///
+    /// A packet, and a clean end, leave the fault as none. The offset is the
+    /// chunk's file offset for a cut and for a chunk that does not parse.
+    ///
+    /// @return the fault and its offset
+    [[nodiscard]] PacketStop stop() const noexcept { return stop_; }
 
     /// Returns where the next packet's chunk starts.
     ///
@@ -121,6 +146,7 @@ class PacketReader {
     uint64_t buffer_offset_{}; ///< recording offset of buffer_[0]
     uint64_t time_ms_{};
     bool bytes_ended_{};
+    PacketStop stop_{};
 };
 
 /// What carries from one packet to the next as frames are made from them.
@@ -176,8 +202,12 @@ struct PlaybackSource {
     uint64_t next_frame{};
     /// The frame made and not yet taken, with its index.
     std::optional<DemoFrame> pending{};
+    /// File offset of the packet `pending` was rebuilt from.
+    uint64_t pending_offset{};
     /// Why the delivery stopped reading the recording; empty while it reads.
     std::string failure{};
+    /// True when the frames were not counted. A normal end is then not a short read.
+    bool uncounted{};
     /// True once the session was told of `failure`.
     bool failure_told{};
 
@@ -187,5 +217,107 @@ struct PlaybackSource {
     /// @return empty, or why they cannot be read
     [[nodiscard]] std::string open_bytes(std::unique_ptr<RecordingBytes>& bytes) const;
 };
+
+/// Bytes of a recording already in memory. The span outlives the reader.
+///
+/// @param bytes the recording
+/// @return the reader
+[[nodiscard]] std::unique_ptr<RecordingBytes>
+recording_bytes_from_memory(std::span<const uint8_t> bytes);
+
+/// Bytes of a recording on disk.
+///
+/// @param path the file
+/// @param[out] bytes the reader, when the file opens
+/// @return empty, or why the file cannot be opened
+[[nodiscard]] std::string recording_bytes_from_file(
+    const std::filesystem::path& path, std::unique_ptr<RecordingBytes>& bytes
+);
+
+/// Reads a little-endian u16.
+///
+/// @param at two bytes
+/// @return the value
+[[nodiscard]] uint16_t load_u16(const uint8_t* at) noexcept;
+
+/// Reads the bytes before the first packet, growing from 64 KiB.
+///
+/// @param bytes the recording, from its start
+/// @param[out] first the bytes read
+/// @param[out] packets_at where the packets start; 0 when the head is not whole
+/// @return empty, or why the bytes cannot be read
+[[nodiscard]] std::string read_bytes_before_packets(
+    RecordingBytes& bytes, std::vector<uint8_t>& first, std::size_t& packets_at
+);
+
+/// The net ids `bind_recorded_players` gives the recording's players.
+struct SenderBinding {
+    std::array<uint32_t, sender_count> ids{};
+    uint32_t highest{}; ///< the greatest id, or 0 when there is no player
+    std::string refusal{};
+};
+
+/// The id rule of `bind_recorded_players`.
+///
+/// A player's id is the lobby block's when the recording has one, else the
+/// player number. Zero, a duplicate, or an id that cannot address a transport
+/// refuses.
+///
+/// @param demo the recording
+/// @return the ids, or a refusal
+[[nodiscard]] SenderBinding recorded_sender_ids(const formats::tad::Demo& demo);
+
+/// Gives the recorded 0x1a records to a joined client's unit table.
+///
+/// @param[in,out] playback the playback; its battleroom is replaced
+void receive_recorded_unit_checks(DemoPlayback* playback);
+
+/// The FBI hashes `recorded_unit_table` keeps for a playback.
+///
+/// @param playback the playback, its unit checks received
+/// @return the hashes
+[[nodiscard]] std::unordered_set<uint32_t> recorded_unit_hashes(const DemoPlayback& playback);
+
+/// Compares recorded FBI hashes with a local table.
+///
+/// `local_keys[i]` belongs to definition index i + 1. The counts are the ones
+/// `demo_check_unit_table` returns.
+///
+/// @param recorded the recording's hashes
+/// @param local_keys the local table, index 0 excluded
+/// @param[out] extra_indices indices into `local_keys` the recording lacks, appended when not null
+/// @return the counts
+[[nodiscard]] UnitTableCheck compare_unit_keys(
+    const std::unordered_set<uint32_t>& recorded,
+    std::span<const uint32_t> local_keys,
+    std::vector<std::size_t>* extra_indices
+);
+
+/// Tells whether playback admits route batch records for this count.
+///
+/// Playback admits them only when the recording holds at least one. A
+/// recording with none keeps the plain unit-state records.
+///
+/// @param route_batch_records how many route batch records the packets hold
+/// @return true when that count is not zero
+[[nodiscard]] inline bool recording_has_route_batches(uint32_t route_batch_records) noexcept {
+    return route_batch_records != 0;
+}
+
+/// How many route batch records a recording's packets hold.
+///
+/// The count is the one playback stores while it reads the packets. A cut
+/// stops the scan and leaves `failure` empty. Any other unread chunk sets
+/// `failure` to the packet reader's text.
+struct RouteBatchScan {
+    uint32_t records{};
+    std::string failure{};
+};
+
+/// Counts the route batch records playback would count.
+///
+/// @param playback the playback, its players bound and its unit-index width set
+/// @return the count, or why the packets cannot be read
+[[nodiscard]] RouteBatchScan scan_route_batches(const DemoPlayback& playback);
 
 } // namespace oa::session::demo

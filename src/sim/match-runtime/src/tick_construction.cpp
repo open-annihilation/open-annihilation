@@ -71,9 +71,17 @@ std::optional<uint8_t> Match::building_site(
         const uint8_t explored_by = options.mapped_player == no_site_units_player
                                         ? sight_.viewpoint_player
                                         : options.mapped_player;
-        if (!player_mapped(explored_by, centre))
-            return std::nullopt;
-        in_sight = point_visible(placing_player, centre);
+        // A brain's check reads what its seat reads: for a replay seat, its
+        // recorded player's own view rather than the whole map playback shows.
+        if (options.seat_view) {
+            if (!seat_explored(explored_by, centre))
+                return std::nullopt;
+            in_sight = seat_sees_point(placing_player, centre);
+        } else {
+            if (!player_mapped(explored_by, centre))
+                return std::nullopt;
+            in_sight = point_visible(placing_player, centre);
+        }
     }
     std::span<const uint8_t> yard;
     uint8_t max_slope = 255;

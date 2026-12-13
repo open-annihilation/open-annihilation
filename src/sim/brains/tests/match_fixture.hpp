@@ -15,6 +15,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "oa/test/match_services.hpp"
 
@@ -61,7 +62,33 @@ limit ARMRELAY 0
 
 using Services = oa::test::QuietServices;
 
-using Scenario = oa::test::EmptyScenario;
+// The computer-build map, with the header keys a brain reads. Every key the
+// fixture leaves at zero answers the same as an empty scenario.
+struct HeaderScenario : oa::test::EmptyScenario {
+    int32_t gravity = 0;
+    int32_t lava = 0;
+    int32_t water_does_damage = 0;
+    int32_t water_damage = 0;
+
+    /// Reads gravity, lavaworld, waterdoesdamage and waterdamage.
+    ///
+    /// @param key the header key
+    /// @param fallback the value for every other key
+    /// @return the stored header integer, or `fallback`
+    int32_t integer(std::string_view key, int32_t fallback) override {
+        if (key == "gravity")
+            return gravity;
+        if (key == "lavaworld")
+            return lava;
+        if (key == "waterdoesdamage")
+            return water_does_damage;
+        if (key == "waterdamage")
+            return water_damage;
+        return fallback;
+    }
+};
+
+using Scenario = HeaderScenario;
 
 // A flat 64x64-cell map with an ARM construction vehicle, a solar collector
 // and a relay it can build; player 0 is local, player 1 the computer. The
@@ -111,6 +138,18 @@ struct Fixture {
     /// @param per_player_limit the unit slots each player has
     /// @param unit_player_mask the players an Enhanced Mode pool lays out
     ///     slots for, one bit each; 0 when the rules leave Enhanced Mode Off
+    /// @param second_movement_class a movement class for the missile, or 0
+    ///     for none. Non-zero, and different from `movement_class`, gives
+    ///     that type its own class. Its maximum slope is 10 and its bad
+    ///     slope is 0, so a slope the vehicle can still enter slowly is
+    ///     blocked for this class.
+    /// @param altitude_sight the heights and ray tables true (altitude)
+    ///     sight reads, or null for none; a match whose visibility asks for
+    ///     altitude sight needs them. They must outlive the fixture.
+    /// @param map_gravity the map header's Gravity. Zero leaves it unset.
+    /// @param map_lava the map header's lavaworld flag.
+    /// @param map_water_does_damage the map header's waterdoesdamage flag.
+    /// @param map_water_damage the map header's waterdamage amount.
     explicit Fixture(
         uint32_t downloadable_type = 0,
         bool builder_income = true,
@@ -121,8 +160,18 @@ struct Fixture {
         uint16_t visibility = 2,
         bool armed_vehicle = false,
         uint16_t per_player_limit = 40,
-        uint16_t unit_player_mask = 0
+        uint16_t unit_player_mask = 0,
+        uint32_t second_movement_class = 0,
+        const sim::visibility_state::AltitudeSightData* altitude_sight = nullptr,
+        int32_t map_gravity = 0,
+        int32_t map_lava = 0,
+        int32_t map_water_does_damage = 0,
+        int32_t map_water_damage = 0
     ) {
+        scenario.gravity = map_gravity;
+        scenario.lava = map_lava;
+        scenario.water_does_damage = map_water_does_damage;
+        scenario.water_damage = map_water_damage;
         map.attribute_width = map.attribute_height = map_cells;
         map.attributes.resize(map_cells * map_cells);
         plots.resize(map_cells * map_cells);
@@ -202,9 +251,24 @@ struct Fixture {
             metadata[vehicle].bad_slope = 10;
             metadata[vehicle].max_water_depth = 10;
             metadata[vehicle].min_water_depth = -100;
+            defs[vehicle].max_slope = metadata[vehicle].max_slope;
+            defs[vehicle].max_water_slope = metadata[vehicle].max_water_slope;
+            defs[vehicle].max_water_depth = metadata[vehicle].max_water_depth;
+            defs[vehicle].min_water_depth = metadata[vehicle].min_water_depth;
             fields[collector].yard_mask = blocking_yard;
             fields[relay].yard_mask = blocking_yard;
             fields[silo].yard_mask = blocking_yard;
+        }
+        if (second_movement_class != 0 && second_movement_class != movement_class) {
+            fields[missile].movement_class = second_movement_class;
+            metadata[missile].max_slope = 10;
+            metadata[missile].bad_slope = 0;
+            metadata[missile].max_water_depth = 10;
+            metadata[missile].min_water_depth = -100;
+            defs[missile].max_slope = metadata[missile].max_slope;
+            defs[missile].max_water_slope = metadata[missile].max_water_slope;
+            defs[missile].max_water_depth = metadata[missile].max_water_depth;
+            defs[missile].min_water_depth = metadata[missile].min_water_depth;
         }
         if (armed_vehicle) {
             types[vehicle].simulation.flags |= OA_UNIT_DEF_FLAG_HAS_WEAPONS;
@@ -246,6 +310,8 @@ struct Fixture {
         input.rules = rules;
         input.limits = limits;
         input.unit_player_mask = unit_player_mask;
+        if (altitude_sight != nullptr)
+            input.altitude_sight = *altitude_sight;
         match = std::make_unique<sim::match_runtime::Match>(input, services);
         match->set_difficulty(OA_DIFFICULTY_MEDIUM);
         for (uint8_t p = 0; p < 2; ++p) {

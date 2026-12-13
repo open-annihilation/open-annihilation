@@ -93,6 +93,11 @@ struct UnitDefTables {
     UnitDefBlocks blocks;
     CategoryRegistry categories;
     DownloadMenuTable downloads;
+    // Each type's players' menu, from type 0: a count, then that many type
+    // ids, in GUI page and button order. Null when the menus were never
+    // stored. A non-null pointer is a stored menu, empty when the length is 0.
+    uint16_t* build_menu_runs{};
+    uint32_t build_menu_run_length{};
 };
 
 // Unit name of reserved record 0, which stays in the catalog.
@@ -116,9 +121,10 @@ bool unit_def_tables_allocate(UnitDefTables* tables, uint32_t count) noexcept;
 /// Releases the unit tables and everything their records point at.
 ///
 /// Each record's yard map, script and build list are dropped, then the data
-/// blocks, the records, the category registry and the download menus; the
-/// tables end up as unit_def_tables_init leaves them. Model pointer arrays and
-/// COB scripts belong to the runtime types and are not freed here.
+/// blocks, the records, the category registry, the download menus and the
+/// players' menus; the tables end up as unit_def_tables_init leaves them.
+/// Model pointer arrays and COB scripts belong to the runtime types and are
+/// not freed here.
 ///
 /// @param[in,out] tables tables to release
 void unit_def_tables_free(UnitDefTables* tables) noexcept;
@@ -170,6 +176,124 @@ bool load_download_menu(
     const char* variant,
     UnitDefTables* tables,
     const data::limits::BuildLists& lists = {}
+) noexcept;
+
+struct SideTable;
+
+/// Which page control a build-page button name is.
+///
+/// The build page takes these before a unit build, in this order: a name
+/// holding PREV, then NEXT, then ORDERS, then BUILD. The match is a
+/// case-sensitive substring. A name holding none of those words is none.
+enum class BuildPageControl : uint8_t {
+    none,
+    previous,
+    next,
+    orders,
+    build,
+};
+
+/// The page control `name` is.
+///
+/// @param name button name; null is none
+/// @return the first control word the name holds
+[[nodiscard]] BuildPageControl build_page_control(const char* name) noexcept;
+
+/// Whether a player can press this gadget as a unit on a build page.
+///
+/// The gadget is active, its type takes a click, its width and height are
+/// positive, it is not greyed, and its name is not a page control. A type
+/// takes a click when its id's low byte is at most 6, the hot-surface type;
+/// a font, a file or an image does not. `active` is the GUI record's low 8
+/// bits read as a signed byte, and the sizes are its low 16 bits read as
+/// signed words, so a raw field and a stored field agree. `grayed` is a
+/// button's grayed-out flag. The caller still requires the name to be a
+/// loaded unit. The HUD and load_build_menus both use this rule.
+///
+/// @param active the gadget's active field; 0 is hidden
+/// @param type the gadget id's low byte
+/// @param width the gadget's width field
+/// @param height the gadget's height field
+/// @param grayed true when a button is greyed out
+/// @param name the gadget's name; null is not a unit button
+/// @return true when the gadget is a unit button a player can press
+[[nodiscard]] bool build_page_unit_gadget(
+    int active, uint8_t type, int width, int height, bool grayed, const char* name
+) noexcept;
+
+/// How the page reader opened one build page.
+enum class BuildMenuPageStatus : uint8_t {
+    missing,   ///< neither the page nor its download page is a file
+    unshown,   ///< a page file is there and the HUD would not draw it
+    ready,     ///< gadgets holds the page the HUD would show
+    no_memory, ///< the page could not be stored
+};
+
+/// Bytes of a build-page gadget name, including the terminating zero.
+///
+/// A name read from the page is at most 15 characters. A download entry may
+/// replace it with the unit's full name.
+inline constexpr std::size_t build_menu_gadget_name_capacity = 33;
+
+/// One gadget of a build page, as the HUD's page loader reports it.
+struct BuildMenuGadget {
+    uint8_t type{};
+    int active{};  ///< the record's active field
+    int width{};   ///< the record's width, in pixels
+    int height{};  ///< the record's height, in pixels
+    bool grayed{}; ///< a button's grayed-out flag
+    char name[build_menu_gadget_name_capacity]{};
+};
+
+/// One page load_build_menus asks the page reader to open.
+struct BuildMenuPageQuery {
+    const Files* files{};                 ///< file boundary
+    const char* variant{};                ///< game-data variant suffix; null or empty for none
+    const UnitDef* unit{};                ///< the builder
+    int page{};                           ///< build page index, counting from 1
+    const char* side_prefix{};            ///< the builder's own side prefix; null is empty
+    const DownloadMenuGroup* downloads{}; ///< download menus, or null
+    uint32_t download_count{};            ///< how many download menus `downloads` holds
+};
+
+/// Reads one build page the way the HUD's page loader does.
+///
+/// The app supplies this with the HUD's parser and page loader. On ready,
+/// `*gadgets` is allocated with malloc and the caller frees it; the root
+/// panel is the first gadget.
+struct BuildMenuPageReader {
+    void* context{};
+    /// Opens `query`. On ready, `*gadgets` is malloc'd and the caller frees it.
+    BuildMenuPageStatus (*read)(
+        void* context, const BuildMenuPageQuery* query, BuildMenuGadget** gadgets, uint32_t* count
+    ) = nullptr;
+};
+
+/// Gathers each unit type's players' build menu from the pages a human sees.
+///
+/// The pages are 1 through gui_page_count - 1, or the single page when the
+/// count is 1. `reader` opens each page the way the HUD does: a missing page
+/// is that builder's side download page, including a captured builder, a page
+/// that is present and cannot be read is skipped, and download entries replace
+/// the gadget they name. A gadget is kept when build_page_unit_gadget accepts
+/// it and its name is a loaded unit. Each type id is kept once, the first
+/// time a page names it. The computer-player lists are left as
+/// load_build_lists and load_download_menu stored them.
+///
+/// @param files file boundary
+/// @param variant game-data variant suffix; null or empty for none
+/// @param[in,out] tables unit tables with a sorted catalog and its download menus
+/// @param reader the HUD's page reader; a null read fails and leaves any
+///     stored menus in place
+/// @param sides side table whose prefix names the download page; null uses
+///     each unit's own side text
+/// @return false when a menu cannot be stored; the tables then hold no menu
+bool load_build_menus(
+    const Files* files,
+    const char* variant,
+    UnitDefTables* tables,
+    const BuildMenuPageReader& reader,
+    const SideTable* sides = nullptr
 ) noexcept;
 
 // Replaces one type's COB with the named scripts\<unitname>.COB.

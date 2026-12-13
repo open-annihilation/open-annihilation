@@ -82,6 +82,15 @@ class Failure : public std::runtime_error {
 /// @throws Failure when the archive or the entry cannot be read, or the file cannot be written
 [[nodiscard]] int run_extract(std::span<const std::string> arguments, Output& output);
 
+/// Writes an archive with the named paths left out.
+///
+/// @param arguments the archive path, the output path and each path to leave out
+/// @param[in,out] output receives `omitted N`
+/// @return exit_done
+/// @throws Failure when the archive cannot be read, a named path is not in it,
+///         or the file cannot be written
+[[nodiscard]] int run_hpi_omit(std::span<const std::string> arguments, Output& output);
+
 /// Copies one file from a game directory's loose files or its archives.
 ///
 /// @param arguments the game directory, the entry, the output path and any archive paths
@@ -503,7 +512,28 @@ class Failure : public std::runtime_error {
 /// @return exit_done, or exit_usage when the arguments are not `--json`
 [[nodiscard]] int run_interface_words(std::span<const std::string> arguments, Output& output);
 
-// The replay commands, defined in replay.cpp.
+// The replay commands, defined in replay.cpp and replay_builds.cpp.
+
+/// Prints every build in a `.tad` or a `.ted`.
+///
+/// One positional argument is the recording. `--game-dir` is the installed
+/// game; when it is omitted, `OA_GAME_DIR` is used. `--mod-dir` names a mod
+/// folder whose unit table is layered over that game. The command prints the
+/// map, the length and one line per player, then each build. `--json` prints
+/// JSON Lines: one header object, one object per build, and a truncated
+/// object when the recording is cut. The recording's map is not loaded and
+/// no match is started. A unit table that is not the recording's is refused.
+/// A recording cut off mid-record prints the builds it holds and a last line
+/// `truncated at offset N`, and exits 0. A recording whose packets hold
+/// route batch records is refused. A frame due more than an hour of ticks
+/// beyond the ticks already reached is refused.
+///
+/// @param arguments the recording and any options
+/// @param[in,out] output receives the builds, or a usage line
+/// @return exit_done, exit_failed when the unit table does not match, or
+///     exit_usage when the arguments are not the command's
+/// @throws Failure when the recording or the game data cannot be read
+[[nodiscard]] int run_replay_builds(std::span<const std::string> arguments, Output& output);
 
 /// Writes a replay as a `.oademo` or a `.tad`.
 ///

@@ -202,6 +202,8 @@ bool cell_clear(
             match_runtime::BuildSiteOptions options;
             options.facing = facing;
             options.mapped_player = seat.player;
+            // The seat's own view: a replay seat's, not the whole map.
+            options.seat_view = true;
             clear = match.building_site(type, cell_x, cell_z, 0, seat.player, options).has_value();
         }
     } catch (...) {

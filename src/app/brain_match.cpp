@@ -38,15 +38,15 @@ PairSplit split_pair(std::string_view text, std::string_view& first, std::string
     return level == "easy" || level == "medium" || level == "hard";
 }
 
-[[nodiscard]] const char* end_word(BrainMatchEnd reason) noexcept {
+} // namespace
+
+const char* end_word(BrainMatchEnd reason) noexcept {
     if (reason == BrainMatchEnd::last_standing)
         return "last-standing";
     if (reason == BrainMatchEnd::draw)
         return "draw";
     return "time";
 }
-
-} // namespace
 
 bool brain_match_builtin(std::string_view spec) noexcept {
     return spec == "builtin";

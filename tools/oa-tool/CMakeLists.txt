@@ -9,7 +9,7 @@ add_library(oa-tool-commands STATIC commands.cpp arguments.cpp files.cpp archive
   brain_net.cpp onnx.cpp
   mutator.cpp mutator_diff.cpp
   mutator_report.cpp catalogue.cpp engine_feed.cpp passphrase.cpp registry.cpp expansion.cpp
-  replay.cpp interface_words.cpp)
+  replay.cpp replay_builds.cpp interface_words.cpp)
 add_library(oa::tool::commands ALIAS oa-tool-commands)
 target_include_directories(oa-tool-commands PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # The interface-word lists are headers in the modules that look the texts up.

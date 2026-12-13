@@ -3,7 +3,11 @@
 
 // The map packs installed in the player's Maps folder. Each pack's maps are
 // read from its manifest once and kept until the pack's SHA-256 changes.
-// Nothing here opens a map's OTA or TNT: a terrain's size is the file's size.
+// A refresh does not open a map's OTA or TNT: a terrain's size is the file's
+// size. Finding a recorded name reads each map's OTA mission name and keeps
+// those names until the next refresh. A recorded name that matches nothing
+// exactly is tried once more with every [ read as ( and every ] as ),
+// against file stems only, and that try reads no OTA.
 #pragma once
 
 #include "oa/data/map_fit/map_fit.hpp"
@@ -44,6 +48,34 @@ struct PackMap {
     std::vector<std::string> required_expansions{};
 };
 
+/// One installed pack map a recording's name selects.
+struct RecordedPackMap {
+    std::string name{};    ///< `<stem>@<id>`, the name playback selects
+    std::string pack_id{}; ///< the pack's id
+    int matched{};         ///< how many packs had a matching map
+};
+
+/// The pack map a recording's name selects, or every stem the folded name hits.
+struct RecordedPackChoice {
+    /// The one map. Empty when nothing matches, or more than one stem matches
+    /// the name with `[` read as `(` and `]` as `)`.
+    std::optional<RecordedPackMap> map{};
+    /// True when `map` or `names` came from reading brackets as parentheses.
+    /// An exact stem or mission name leaves this false.
+    bool brackets = false;
+    /// `<stem>@<id>` of every pack map whose stem matches the folded name,
+    /// sorted in byte order. Empty when the match was exact or nothing folded.
+    std::vector<std::string> names{};
+};
+
+/// One installed map a recorded-name choice can see.
+struct RecordedCandidate {
+    std::string name{};    ///< `<stem>@<id>`, the name playback selects
+    std::string pack_id{}; ///< the pack's id
+    std::string stem{};    ///< the file name without its extension
+    std::string mission{}; ///< the OTA mission name; empty when the map has none
+};
+
 /// The map packs in a Maps folder.
 ///
 /// `refresh` reads the folder. A pack's manifest is parsed only when the pack
@@ -65,7 +97,8 @@ class MapPacks {
     /// is not a folder. A pack whose manifest cannot be read is left out of
     /// `maps` and named by `problems`. A missing Maps folder lists nothing
     /// from Maps. A folder given to `set_replay_folder` is still read, and
-    /// its maps replace Maps maps of the same name.
+    /// its maps replace Maps maps of the same name. Cached mission names are
+    /// dropped, so the next recorded-name lookup reads the OTAs again.
     void refresh();
 
     /// Mounts one kept pack for the next refresh, or clears it.
@@ -105,6 +138,37 @@ class MapPacks {
     /// @return the lines; empty when every pack was read
     [[nodiscard]] std::vector<std::string> problems() const;
 
+    /// Finds an installed pack map for a name a recording stores.
+    ///
+    /// Reads each pack's manifest, already cached, and each map's OTA mission
+    /// name. Those names are kept until the next refresh. Nothing is mounted.
+    /// A mission name equal to `recorded`, with A-Z read as a-z, or a file
+    /// stem equal the same way, matches. The lowest pack id in unsigned byte
+    /// order wins, then the lowest stem in byte order. `matched` counts packs,
+    /// not maps. An empty name matches nothing. When the game's own maps
+    /// already answered, this returns nothing and reads no OTA.
+    ///
+    /// @param recorded the name the recording stores
+    /// @param game_answered true when the game's own maps already answered
+    /// @return the pack map, or nothing when none matches
+    [[nodiscard]] std::optional<RecordedPackMap>
+    find_recorded_map(std::string_view recorded, bool game_answered) const;
+
+    /// Finds the pack map playback uses for a name a recording stores.
+    ///
+    /// An exact stem or mission name wins, as `find_recorded_map` finds it, and
+    /// `brackets` stays false. When nothing matches exactly, every `[` in the
+    /// name is read as `(` and every `]` as `)`, and that text is compared with
+    /// file stems only, with A-Z read as a-z. A mission name is not read that
+    /// way. One such stem sets `map` and lists that map in `names`. More than
+    /// one leaves `map` empty and lists every joined name. A name with no
+    /// bracket, or an empty name, adds nothing. Nothing is mounted. The exact
+    /// check reads each map's OTA; the folded check does not use that name.
+    ///
+    /// @param recorded the name the recording stores
+    /// @return the map, or the stem names when the folded name matches more than one
+    [[nodiscard]] RecordedPackChoice choose_recorded_pack(std::string_view recorded) const;
+
     /// Counts each manifest a refresh parses, for a test.
     ///
     /// Hashing a manifest to form a key is not counted. A null function
@@ -118,6 +182,16 @@ class MapPacks {
 
     /// Reads the folder when nothing has yet.
     void ensure() const;
+
+    /// Reads each listed map's OTA mission name, once until the next refresh.
+    void read_mission_names() const;
+
+    /// The listed maps, each with the OTA mission name kept for it.
+    ///
+    /// The first call reads those names.
+    ///
+    /// @return one row per listed map
+    [[nodiscard]] std::vector<RecordedCandidate> recorded_candidates() const;
 
     std::filesystem::path maps_folder_{};
     /// One pack kept for a replay. Empty when playback uses Maps only.
@@ -135,6 +209,10 @@ class MapPacks {
     };
 
     std::vector<std::pair<std::string, Cached>> cache_{};
+    /// Joined name and the OTA mission name, kept until the next refresh.
+    mutable std::vector<std::pair<std::string, std::string>> mission_names_{};
+    /// True once `read_mission_names` has filled `mission_names_`.
+    mutable bool mission_names_ready_{};
 };
 
 /// Checks one map in a folder against the base game, with no mod.
@@ -230,6 +308,79 @@ class MapPacks {
 /// @return the old key; empty when that game has none
 [[nodiscard]] std::string
 legacy_compatibility_key(std::string_view base_game, std::string_view mod_key);
+
+/// Reads every `[` as `(` and every `]` as `)` in a recorded map name.
+///
+/// Every other byte stays as it is. A name with no bracket is unchanged.
+///
+/// @param recorded the name the recording stores
+/// @return the name with brackets read as parentheses
+[[nodiscard]] std::string parentheses_for_brackets(std::string_view recorded);
+
+/// Tells whether two recorded map names are equal, with A-Z read as a-z.
+///
+/// @param first one name
+/// @param second the other
+/// @return true when every byte matches after folding
+[[nodiscard]] bool same_recorded_name(std::string_view first, std::string_view second);
+
+/// The refusal when a folded recording name matches more than one map stem.
+///
+/// The names are written in the order given, each in quotes. Two names are
+/// joined with "and"; further names use commas, with "and" before the last.
+///
+/// @param recorded the name the recording stores
+/// @param names the maps' names, `<stem>@<id>` or a file stem
+/// @return the sentence playback reports
+[[nodiscard]] std::string
+folded_stem_refusal(std::string_view recorded, std::span<const std::string> names);
+
+/// Chooses a pack map from stems and mission names already read.
+///
+/// The rules are `choose_recorded_pack`'s. The lowest pack id in byte order
+/// wins an exact tie, then the lowest stem. A folded tie chooses nothing and
+/// lists every joined name. A stem may hold brackets here, so a test can show
+/// that an exact stem wins over the folded one; an installed pack's stem cannot.
+///
+/// @param recorded the name the recording stores
+/// @param candidates the maps
+/// @return the choice
+[[nodiscard]] RecordedPackChoice choose_recorded_candidates(
+    std::string_view recorded, std::span<const RecordedCandidate> candidates
+);
+
+/// How playback finishes a recorded map the game's own maps did not take.
+struct RecordedPlayback {
+    /// The name playback selects: a pack map's `<stem>@<id>`, or an installed
+    /// file stem. Empty when playback refuses.
+    std::string name{};
+    /// The log line, without a newline. Empty when playback refuses.
+    std::string line{};
+    /// The sentence playback reports. Empty when a map was chosen.
+    std::string refusal{};
+};
+
+/// Chooses the map, the log line or the refusal for a recorded name.
+///
+/// An exact pack map (`choice.map` set and `choice.brackets` clear) is
+/// selected, and `installed_stems` is ignored. Otherwise the folded pack
+/// names and, when `recorded` holds a `[` or a `]`, the installed stems are
+/// one list. More than one name is a refusal that names every one, in byte
+/// order. One folded pack map is selected and the line names the bracket
+/// rule. One installed stem is selected the same way, and the line names
+/// that stem. Nothing left is the not-installed refusal. The comparison of
+/// the bracket fold is the caller's: this reads the names it is given.
+///
+/// @param recorded the name the recording stores
+/// @param choice the pack lookup
+/// @param installed_stems file stems of the game's own maps that match the
+///        name with `[` read as `(` and `]` as `)`
+/// @return the map to select, the log line, or the refusal
+[[nodiscard]] RecordedPlayback resolve_recorded_playback(
+    std::string_view recorded,
+    const RecordedPackChoice& choice,
+    std::span<const std::string> installed_stems
+);
 
 /// One row of a map's compatible table.
 struct CompatibleFlag {

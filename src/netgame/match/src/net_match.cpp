@@ -2569,7 +2569,7 @@ bool dispatch_record(NetMatch* m, Player& from, Player& to, const Packet& packet
     case RecordType::game_start:
         world->game.session_flags =
             static_cast<uint8_t>(world->game.session_flags | kNetFlagGameStarted);
-        return false;
+        return !record_ends_pump(data[0]);
     case RecordType::unit_created:
     case RecordType::unit_link:
     case RecordType::unit_damage:
@@ -3367,6 +3367,20 @@ void net_match_loading_screen_status(const NetMatch* m, LoadingScreenStatus* out
     );
 }
 
+bool pump_admits_record(uint8_t type, uint8_t phase_bit, bool route_batches) noexcept {
+    const auto in_game = static_cast<uint8_t>(NetPhase::in_game);
+    const bool wide_admitted = is_wide_record_type(type) && (in_game & phase_bit) != 0;
+    const bool narrow_admitted =
+        is_record_type(type) && (record_phase_table[type] & phase_bit) != 0;
+    const bool batch_admitted =
+        is_route_batch_record_type(type) && route_batches && (in_game & phase_bit) != 0;
+    return wide_admitted || narrow_admitted || batch_admitted;
+}
+
+bool record_ends_pump(uint8_t type) noexcept {
+    return type == static_cast<uint8_t>(RecordType::game_start);
+}
+
 void net_match_enter_game(NetMatch* m) noexcept {
     auto& game = m->world->game;
     game.load_flags = static_cast<uint16_t>(game.load_flags | load_flag_loader_done);
@@ -3414,15 +3428,12 @@ uint32_t net_match_pump(NetMatch* m) noexcept {
             }
             continue;
         }
-        const bool wide_admitted = packet.size != 0 && is_wide_record_type(packet.data[0]) &&
-                                   (static_cast<uint8_t>(NetPhase::in_game) & phase_bit) != 0;
-        const bool narrow_admitted = packet.size != 0 && is_record_type(packet.data[0]) &&
-                                     (record_phase_table[packet.data[0]] & phase_bit) != 0;
-        const bool batch_admitted = packet.size != 0 &&
-                                    is_route_batch_record_type(packet.data[0]) &&
-                                    m->connection->packets->receiver.route_batches &&
-                                    (static_cast<uint8_t>(NetPhase::in_game) & phase_bit) != 0;
-        if (!wide_admitted && !narrow_admitted && !batch_admitted) {
+        const bool admitted =
+            packet.size != 0 &&
+            pump_admits_record(
+                packet.data[0], phase_bit, m->connection->packets->receiver.route_batches
+            );
+        if (!admitted) {
             ++m->records_refused;
             continue;
         }
@@ -3444,6 +3455,9 @@ uint32_t net_match_pump(NetMatch* m) noexcept {
         bump_rx_count(*from);
         from->last_update_time = now_time(m);
         // A route batch part is seen once, as it first arrives (handle_route_batch).
+        const bool batch_admitted = is_route_batch_record_type(packet.data[0]) &&
+                                    m->connection->packets->receiver.route_batches &&
+                                    (static_cast<uint8_t>(NetPhase::in_game) & phase_bit) != 0;
         if (m->hooks.record_seen != nullptr && !batch_admitted)
             m->hooks.record_seen(m->hooks.context, packet.from_id, packet.data, packet.size);
         if (m->rules.vote_reject)

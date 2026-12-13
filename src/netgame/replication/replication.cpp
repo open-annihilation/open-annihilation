@@ -36,8 +36,10 @@ void toggle_state_flags(
 }
 
 // The 0x09 record the receiver synthesises when a unit's def index changed.
+// `arrived_complete` is true for a delta or a route batch. A full record
+// passes false: its build byte is stored after this returns.
 void create_from_stream(
-    World* world, const ReplicationSim* sim, Unit* unit, uint16_t def_index
+    World* world, const ReplicationSim* sim, Unit* unit, uint16_t def_index, bool arrived_complete
 ) noexcept {
     if (sim == nullptr || sim->create_unit == nullptr)
         return;
@@ -50,7 +52,16 @@ void create_from_stream(
     record.bank_heading =
         static_cast<uint16_t>(unit->bank) | (static_cast<uint32_t>(unit->heading) << 16);
     record.pitch = static_cast<uint16_t>(unit->pitch);
-    sim->create_unit(sim->context, world, unit->owner_index, record);
+    // The flags are call-scoped state on the receiver's sim, which is not
+    // const in practice. A real unit-created record never comes through here.
+    auto* writable = const_cast<ReplicationSim*>(sim);
+    const bool previous = writable->creating_from_state;
+    const bool previous_full = writable->full_record_reveal;
+    writable->creating_from_state = arrived_complete;
+    writable->full_record_reveal = !arrived_complete;
+    writable->create_unit(writable->context, world, unit->owner_index, record);
+    writable->creating_from_state = previous;
+    writable->full_record_reveal = previous_full;
 }
 
 void link_unit(World* world, const ReplicationSim* sim, const UnitLinkRecord& record) noexcept {
@@ -295,7 +306,7 @@ WireError replication_apply_full_record(
             if (bit_reader_overrun(&ahead))
                 return WireError::truncated;
         }
-        create_from_stream(world, sim, unit, record.unit_def_index);
+        create_from_stream(world, sim, unit, record.unit_def_index, false);
     }
     const bool has_speed_word = !record.attached && unit->movement != 0;
     uint32_t speed_word = 0;
@@ -401,7 +412,7 @@ WireError replication_apply_unit_state(
                 read_unit_delta(&ahead, delta_layout(world, nullptr, def_index), &read_ahead);
             if (error != WireError::ok)
                 return error;
-            create_from_stream(world, sim, unit, def_index);
+            create_from_stream(world, sim, unit, def_index, true);
         }
         MovementRecord* m = movement_of(world, sim, unit);
         const auto layout = delta_layout(world, m, def_index);
@@ -675,7 +686,7 @@ WireError replication_apply_route_batch(
             Unit* unit = &first[index];
             const auto def_index = static_cast<uint16_t>(bit_reader_read(&reader, def_bits));
             if (unit->type_index != def_index)
-                create_from_stream(world, sim, unit, def_index);
+                create_from_stream(world, sim, unit, def_index, true);
             MovementRecord* m = movement_of(world, sim, unit);
             const auto layout = delta_layout(world, m, def_index);
             UnitDelta delta{};

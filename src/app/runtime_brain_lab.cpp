@@ -113,7 +113,7 @@ std::string brain_lab_type_name(const oa::World& world, uint16_t type) {
 }
 
 std::string builtin_level_word(std::string_view level) {
-    return level.empty() ? std::string(brain_lab_builtin_default_level) : std::string(level);
+    return brain_record_builtin_level(level);
 }
 
 /// Reads a Brain Lab setup file. A brain folder that is not absolute is
@@ -657,6 +657,21 @@ int Runtime::run_headless_brain_lab(std::size_t ticks) {
     }
     write_brain_lab_digest(std::cout, match_world_digest());
     std::cout.flush();
+    const std::string_view reason_word = brain_lab_end_word(result.reason);
+    const uint32_t stopped = match_->state().game.tick;
+    std::vector<BrainRecordSeat> recorded;
+    recorded.reserve(seats);
+    for (std::size_t player = 0; player < seats; ++player) {
+        BrainRecordSeat row;
+        row.seat = static_cast<int>(player) + 1;
+        row.team = static_cast<int>(brain_lab_alliance(setup->seats[player].team));
+        row.units = live[player];
+        row.winner = (result.winners & (uint16_t{1} << player)) != 0;
+        row.reason = reason_word;
+        row.outcome = brain_record_outcome(row.winner, row.units, row.reason);
+        recorded.push_back(row);
+    }
+    write_brain_record_results(recorded, stopped);
     return 0;
 }
 

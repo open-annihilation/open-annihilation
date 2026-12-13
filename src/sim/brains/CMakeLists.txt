@@ -32,7 +32,8 @@ add_library(oa-sim-brains src/seat.cpp src/profile.cpp src/read_only.cpp src/lua
   src/check.cpp src/handles.cpp src/lua_me.cpp src/events.cpp src/deliver.cpp src/classic.cpp
   src/random.cpp src/timers.cpp src/definitions.cpp src/lua_defs.cpp src/lua_chat.cpp
   src/failure.cpp src/save.cpp src/report.cpp src/lua_profile.cpp src/lua_map.cpp src/reach.cpp src/route.cpp src/lua_sight.cpp
-  src/lua_orders.cpp src/lua_sites.cpp src/lua_networks.cpp src/lua_grids.cpp src/seat_calls.cpp
+  src/lua_orders.cpp src/lua_sites.cpp src/lua_networks.cpp src/lua_grids.cpp
+  src/lua_unit_sets.cpp src/seat_calls.cpp
   src/shadow.cpp src/logs.cpp src/lua_record.cpp src/lua_counts.cpp src/lua_debug.cpp
   "${oa_classic_fingerprint_header}")
 add_library(oa::sim::brains ALIAS oa-sim-brains)
@@ -204,6 +205,16 @@ if(BUILD_TESTING)
   add_test(NAME sim-brains-orders COMMAND oa-sim-brains-orders-test)
   set_tests_properties(sim-brains-orders PROPERTIES TIMEOUT 180)
 
+  # An order log of one move, one attack and one build from a seated brain,
+  # and one move from a built-in seat. The made-up brain is order-log.
+  add_executable(oa-sim-brains-order-log-test tests/order_log_test.cpp)
+  target_include_directories(oa-sim-brains-order-log-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_link_libraries(oa-sim-brains-order-log-test PRIVATE oa-sim-brains oa-sim-unit-movement
+    oa-base-sha256 oa-test-match oa-options oa-sim-state-hash oa-sim-gameplay-input
+    oa-data-mission-types)
+  add_test(NAME sim-brains-order-log COMMAND oa-sim-brains-order-log-test)
+  set_tests_properties(sim-brains-order-log PROPERTIES TIMEOUT 180)
+
   # Building sites a seated brain judges, beside the match's own checks.
   add_executable(oa-sim-brains-sites-test tests/sites_test.cpp)
   target_link_libraries(oa-sim-brains-sites-test PRIVATE oa-sim-brains oa-sim-unit-movement
@@ -219,6 +230,15 @@ if(BUILD_TESTING)
     oa-formats-oann oa-base-sha256 oa-sim-unit-movement oa-test-match oa-options)
   add_test(NAME sim-brains-networks COMMAND oa-sim-brains-networks-test)
   set_tests_properties(sim-brains-networks PROPERTIES TIMEOUT 60)
+
+  # Unit sets as tensors. The made-up brain is steady-commander and the
+  # made-up mod is ridge. No installed-map fixture is read.
+  add_executable(oa-sim-brains-unit-sets-test tests/unit_sets_test.cpp)
+  target_include_directories(oa-sim-brains-unit-sets-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_link_libraries(oa-sim-brains-unit-sets-test PRIVATE oa-sim-brains oa-data-neural
+    oa-formats-oann oa-base-sha256 oa-sim-unit-movement oa-test-match oa-options)
+  add_test(NAME sim-brains-unit-sets COMMAND oa-sim-brains-unit-sets-test)
+  set_tests_properties(sim-brains-unit-sets PROPERTIES TIMEOUT 120)
 
   # The logging host, the recording squad view, and the comparison.
   add_executable(oa-sim-brains-shadow-test tests/shadow_test.cpp)
@@ -236,6 +256,14 @@ if(BUILD_TESTING)
     oa-base-sha256 oa-test-match oa-options oa-sim-state-hash)
   add_test(NAME sim-brains-shadow-match COMMAND oa-sim-brains-shadow-match-test)
   set_tests_properties(sim-brains-shadow-match PROPERTIES TIMEOUT 180)
+
+  # A replay seat beside a recorded player: its orders are refused, the match is
+  # unchanged, and it reads what a computer seat in that slot reads.
+  add_executable(oa-sim-brains-replay-seat-test tests/replay_seat_test.cpp)
+  target_link_libraries(oa-sim-brains-replay-seat-test PRIVATE oa-sim-brains
+    oa-sim-unit-movement oa-base-sha256 oa-test-match oa-options oa-sim-state-hash)
+  add_test(NAME sim-brains-replay-seat COMMAND oa-sim-brains-replay-seat-test)
+  set_tests_properties(sim-brains-replay-seat PROPERTIES TIMEOUT 120)
 
   # Classic beside the built-in player on the computer-player fake.
   # --data checks the installed ai/default.txt profile.

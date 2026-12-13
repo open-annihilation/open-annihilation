@@ -69,6 +69,19 @@ struct MovementRecord {
 struct ReplicationSim {
     void* context{};
 
+    /// True only while `create_unit` handles a unit a delta or a route batch
+    /// revealed because its definition changed. A real unit-created record
+    /// leaves it false, and so does a full record: that record carries its
+    /// own build byte. The replication layer sets it for that call and
+    /// restores the previous value after. Playback reads it to tell a unit
+    /// that arrived already complete from a nanoframe.
+    bool creating_from_state{};
+
+    /// True only while `create_unit` handles a unit a full record revealed
+    /// because its definition changed. That reveal is not born complete: the
+    /// record's build byte is what the seat reads. Restored after the call.
+    bool full_record_reveal{};
+
     /// Looks up the movement record of a unit (the side table behind Unit.movement).
     ///
     /// @param context ReplicationSim.context.

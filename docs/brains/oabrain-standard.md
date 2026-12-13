@@ -341,7 +341,7 @@ machine. A human seat is refused with `the player is not a computer`.
 | Campaign mission | The campaign seat follows the default brain the player set. A mission does not ignore that default. |
 | Network game | The machine that owns the computer seat runs the brain, full awareness included. The other machines do not. |
 | Saved game loaded later | The save names each seat. [10. Saved games and recordings](#10-saved-games-and-recordings) says what happens when the package is missing or the version differs. |
-| Recording played back | The recording stores the brains text. Playback applies the recorded packets. It does not seat a brain and does not call its hooks. |
+| Recording played back | The recording stores the brains text. Playback applies the recorded packets. It does not seat the brains that played and does not call their hooks. A headless playback may seat a replay seat beside each recorded player, which reads and changes nothing. [10.3 Replay seats](#103-replay-seats). |
 | Deathmatch or tournament | The launch seats no computer players. |
 
 The brain a seat plays is not an input of the simulation hash. Two matches
@@ -350,7 +350,8 @@ The mod's `ai.*` hack values are part of the mod profile that hash covers,
 so they still reach every machine. They are visible to the script as
 `game.mod.hacks` and `game:hack`.
 
-`game.mode` is `skirmish`, `campaign` or `network`.
+`game.mode` is `skirmish`, `campaign` or `network`, and `replay` for a
+replay seat.
 
 ### 4.1 The loadout entry
 
@@ -455,6 +456,18 @@ instead of that last clause. The turn's limit is 250 milliseconds, so the
 unit is `milliseconds`. A phase of 10,000 milliseconds is a whole number
 of seconds, so the unit is `seconds`.
 
+Writing a turn's `brain.record` lines does not count against those 250
+milliseconds. The lines are kept until the turn returns and written then,
+in the order the calls were made. The real-time limit stays 250 milliseconds
+for a match seat. A replay seat stays at 250 milliseconds unless the playback
+names another limit with `--replay-brain-millis`, from 1 millisecond through
+10 seconds, the same limit a load phase already has. That option does not
+change a match seat. The file is not brought up to date
+after each line. It is brought up to date when the match ends, when the file
+stops at 1 GiB, and when the file is closed. One turn keeps at most the
+bytes still left under that 1 GiB. A line that would pass it is left out and
+the file ends with `{"kind":"full"}`.
+
 ### 5.3 Numbers
 
 `fixed` counts 65536ths, the engine's 16.16 scale. The rules are
@@ -507,7 +520,8 @@ id, a zero byte, and the version. A load check has no match seed, so it
 uses 0. Draws from this stream do not advance the match's shared stream.
 
 `brain.shared_random` and `brain.setup_random` are Classic's, and a
-shadow's. [13. Classic](#13-classic).
+shadow's beside the built-in player. [13. Classic](#13-classic). A replay
+seat has neither.
 
 `brain.float_heap_order(distances)` returns the 1-based indexes of integer
 distances, nearest first. Equal keys keep the later entry. It is installed
@@ -750,7 +764,7 @@ name raises and `pairs(game)` yields both.
 | `game.expansions` | The expansions that are on, in the built-in order. The base game is not an expansion. |
 | `game:has_expansion(id)` | True when that expansion is on. |
 | `game.engine` | The engine's version. |
-| `game.mode` | `skirmish`, `campaign` or `network`. |
+| `game.mode` | `skirmish`, `campaign` or `network`. `replay` for a replay seat, whatever game was recorded. |
 | `game.starts` | `fixed` or `random`, the start rule the match used. Nil outside a match, and nil until the match has placed its players. |
 | `game.difficulty` | `easy`, `medium` or `hard`. |
 | `game.in_match` | True for a seated brain. False for a load check. |
@@ -761,11 +775,45 @@ name raises and `pairs(game)` yields both.
 | `game.ai_profile` | The profile the match's computer players read. [7.4 Profiles and strengths](#74-profiles-and-strengths). |
 | `game.ai_profiles()` | Every profile in the facts, in listed order. |
 | `game.parse_profile(text)` | Parses any text. The charge is the text's bytes plus one unit per word. |
-| `game.build_list(type)` | A new sequence of `units` records, the builder's list. |
-| `game.build_list_cap` | How many ids that list keeps. |
+| `game.build_list(type)` | A new sequence of `units` records, the builder's computer-player list. |
+| `game.build_menu(type)` | A new sequence of `units` records, the builder's players' menu. Nil outside a match, and nil when the match stored no menus. |
+| `game.build_list_cap` | How many ids the computer-player list keeps. |
 | `game.downloadables_allowed` | False when the computer players were configured for a campaign. Nil outside a match. |
 | `game.unit_limit` | How many units each player may have in this match. Nil outside a match. [7.5.2 Counting units](#752-counting-units). |
 | `game.units` | Full awareness only. [7.7 Full awareness](#77-full-awareness). |
+
+`game.build_list(type)` is the computer-player list. It holds that type's
+SIDEDATA `[CANBUILD]` entries, in file order, repeats kept, at most
+`game.build_list_cap` of them, then the download menus' entries while the
+list still has room. The built-in computer player chooses from this list.
+`game.build_menu(type)` is the players' menu. It holds the unit buttons on
+the type's GUI build pages, then on the download page that replaces a page
+the game does not have, in page and button order, each type once, with no
+cap. A button counts when a player can press it: it is active, of a gadget
+type that takes a click, with positive width and height, and not greyed,
+and its name holds none of PREV, NEXT, ORDERS or BUILD. It is what a human
+can build from that unit, and it is the list to learn from. Both are
+gathered from the pages and lists the match loaded. The call is nil outside
+a match, and nil when the match stored no menus. A stored menu with nothing
+on it is an empty sequence. During `start` both sequences are empty. The
+type table loads on the first computer turn, and both lists fill from the
+first `onTick`. A build, a queue or a requeue is accepted when the type is
+on either list. Those orders change the world, and the simulation hash with
+it. The menu data is gathered at load. It stays out of that hash, and out
+of the computer player's own builds.
+
+A missing page is replaced by the builder's side download page. The prefix
+is the builder's own side, so a captured or given builder keeps its own
+side's menu. When the HUD has to fetch a missing page, it uses the side of
+the player who is looking. The two pages are the same while the builder
+remains on its own side.
+
+The menu reads the width and height written in the page file. The HUD, once
+the page is loaded, replaces a button's size with its picture's frame, or
+with the shared BUTTONS0 frame when the button has no picture of its own.
+No unit button in the base game is written with a zero width or height, and
+none of the builders this programme checks is either, so the two readings
+name the same units. A button written at zero size stays off the menu.
 
 `game.mod.sides` lists every loaded SIDEDATA side in order from `SIDE0`,
 up to the mod's `limits.sides` (five without a mod). Lua indexes them from
@@ -779,7 +827,12 @@ its parameters, with no `on`:
 `game.starts` is the rule the match placed with. A campaign mission is
 `fixed`. So is a match whose players were placed by the map's own units.
 Otherwise it is the skirmish StartLocation, or the battle room's starts
-setting. The word is charged when `game` is built, like the other text
+setting. A replay seat reads `fixed` when the recording's host block has
+fixed locations, and `random` otherwise, including a recording with no
+host block. Under `random` the seat sees only its own start. Under
+`fixed` it sees every player's start from `start`.
+[10.3 Replay seats](#103-replay-seats)
+says where that start comes from. The word is charged when `game` is built, like the other text
 fields. A seat opened before the players are placed reads it once they are.
 
 ### 7.2 The map
@@ -797,6 +850,9 @@ fields. A seat opened before the players are placed reads it once they are.
 | `sea_level` | An integer. |
 | `tide` | An `f32`. |
 | `wind_min`, `wind_max` | The wind's strength range. |
+| `gravity` | The map header's Gravity, an integer in the map's own units. Zero when the map sets none; shells then use the engine's usual gravity. Nil outside a match. |
+| `lava` | The map header's lavaworld flag. Zero when the map is not a lava map. Nil outside a match. |
+| `water_damage` | The map header's waterdamage: how much damage a unit at or below sea level takes while the map's waterdoesdamage is on. Zero when the map sets none. Nil outside a match. |
 | `surface_metal` | The metal of the first cell that is not a metal deposit. |
 | `map:wind()` | The current speed and direction, two integers. |
 | `map:height()` | The height in cells. `map:height(cx, cz)` is that cell's corner height, or nil off the map. |
@@ -807,7 +863,7 @@ fields. A seat opened before the players are placed reads it once they are.
 | `map:metal_spots()` | Deposits in scan order, rows then columns. Each entry is `cx` and `cz`. One charge per cell. |
 | `map:geo_spots()` | The same for geothermal spots. Nil outside a match. |
 | `map:starts()` | Every start position of the schema in play, in StartPos order. Each entry is `index` (the StartPos number, from 1), `x` and `z` (world units) and `cx`, `cz` (the cell). An empty list when the map defines none. Nil outside a match. The charge is one unit per start, plus one. |
-| `map:classes()` | Movement classes the match's unit types use, in handle order. Each entry is `name`, `handle`, `footprint_x` and `footprint_z`. One charge per type. |
+| `map:classes()` | Movement classes the match's unit types use, in handle order. Each entry is `name`, `handle`, `footprint_x`, `footprint_z`, `max_slope`, `max_water_slope`, `min_water_depth` and `max_water_depth`. The four limits are the class's, as the unit type holds them. One charge per type. |
 | `map:passable(class, cx, cz)` | 0 blocked, 1 slow or not clear, 3 clear, and 0 off the map. It does not look at what the seat has seen. |
 | `map:anchor(class, position)` | The cell a unit of that class would stand on. |
 | `map:reachable(a, b, class)` | True when the two positions can meet through that class's open cells, including a diagonal step. |
@@ -935,6 +991,7 @@ is 2. It returns nil when the seat's table does not reach the type.
 | `me.energy_surplus`, `me.metal_surplus` | Produced less requested, per second, as Lua numbers. |
 | `me.tick` | The match tick. |
 | `me.handed_over` | False when the seat is made before the built-in player's set-up has run. |
+| `me.replay` | True for a replay seat, false for every other seat. [10.3 Replay seats](#103-replay-seats). |
 | `me.refused_assignments` | Assignments the seat refused. |
 | `me.knowledge` | `tick`, `builders`, `base`, and `knowledge:owned(type)`. Nil when the record is not there. |
 | `me.builds_held_until` | The tick a capturing builder waits for. Nil when the seat was not given that call. 0 is a real tick. |
@@ -1052,6 +1109,15 @@ solar collector costs 760 energy and 145 metal with a build time of 2495:
 an earlier engine they are nil. A brain that needs them asks for
 `">= 0.8.7"` in `requires.engine`
 ([3.7 works-with and requires](#37-works-with-and-requires)).
+
+A replay seat has no settlement. The recording's economy records carry the
+stores, the storage, and cumulative produced, requested and wasted totals.
+`me.energy` and `me.metal` are those stores. Playback turns the totals
+into `produced` and `requested` on the player, and the seat reads those,
+as a live seat reads its player's rates. `surplus` is produced less
+requested. `spent` is not on the player. From the second sample, it is
+how far produced grew, less wasted, less the change in the store, per
+second, and never below 0. Until a second sample arrives, `spent` stays 0.
 
 #### 7.5.2 Counting units
 
@@ -1187,16 +1253,19 @@ returns false and is counted. It is not raised.
 
 The first failing check is the one that counts: `dead`, `not_own`,
 `over_limit` (the turn has already passed 4,096 orders to the match),
-`not_seen`, or `not_buildable`. A match refusal counts as `by_engine` and
-does not reach Lua. `on` with nothing to change, a direct stance and a
+`not_seen`, or `not_buildable`. `not_buildable` is a build, a queue or a
+requeue whose unit is not a builder, or whose type is on neither the
+players' menu nor the computer-player list. A match refusal counts as `by_engine` and
+does not reach Lua. A replay seat refuses every order before any of these
+checks, and counts it as `replay`. `on` with nothing to change, a direct stance and a
 site check are not orders toward that limit.
 
 `brain.order_counts()` is this turn. `brain.order_counts("match")` is the
 match. Anything else is `order_counts expects ` and then the word match
 in quotes. With no seat the call raises `order_counts has no seat`. The
 fields are
-`given`, `not_own`, `dead`, `not_seen`, `not_buildable`, `over_limit` and
-`by_engine`. `start` is one turn. A live turn starts the turn's counts
+`given`, `not_own`, `dead`, `not_seen`, `not_buildable`, `over_limit`,
+`by_engine` and `replay`. `start` is one turn. A live turn starts the turn's counts
 again.
 
 Where a method takes a queue flag, a missing flag is false.
@@ -1234,7 +1303,8 @@ not a boolean is `stance expects true or false`.
 ### 8.1 Assign
 
 `me:assign(unit, squad)` calls the squad change at once. A unit the seat
-does not own, or a dead handle, returns false and counts one refusal.
+does not own, or a dead handle, returns false and counts one refusal. A
+replay seat's assign always returns false and counts one refusal.
 Squad 0 can still list a unit whose own squad field has moved on.
 
 ### 8.2 Chat
@@ -1246,6 +1316,7 @@ Text that is not a string is `say expects text`. A bad audience is
 9, the words in quotes. The call
 returns true when the line was queued, and otherwise false plus
 `not_a_seat`, `empty`, `command`, `too_soon`, `no_target` or `no_chat`.
+A replay seat sends nothing: false plus `replay`.
 It does not pace itself. The match does, at 30 ticks between lines a
 computer seat says. With no say hook, or outside a match, the answer is
 `no_chat`. The charge is 16.
@@ -1265,7 +1336,10 @@ On a seat with full awareness, `"site"` is the clear-for-site test and
 building (`site tests buildings; %s is not one`). `"site"` is the map-edge
 test and then
 the building site with the seat as the placing player, and `"yard"` is the
-building site alone. The mapped ground is the seat's own. Full awareness
+building site alone. The mapped ground is the seat's own, and so is the
+sight: a unit or a claimed plot the seat cannot see does not refuse the
+site. A replay seat's are its recorded player's
+([10.3 Replay seats](#103-replay-seats)). Full awareness
 is the only choice. Being Classic does not decide it.
 
 `brain.place(type, near, radius [, facing])` starts at the footprint cell
@@ -1403,9 +1477,10 @@ sequence or one longer than 10 is
 `brain.grid: the match could not be read`. Those refusals cost nothing.
 Outside a match the call returns nil and costs nothing.
 
-Rows run from north to south and columns from west to east. The ten names
-are `sight`, `explored`, `water`, `height`, `metal`, `own`, `allies`,
-`enemies`, `threat` and `radar`.
+Rows run from north to south and columns from west to east. The names are
+`sight`, `explored`, `water`, `height`, `metal`, `own`, `allies`,
+`enemies`, `threat`, `radar`, `reclaim_metal`, `reclaim_energy` and `geo`,
+and `passable:` followed by a movement class.
 
 | Layer | Value |
 | --- | --- |
@@ -1419,6 +1494,26 @@ are `sight`, `explored`, `water`, `height`, `metal`, `own`, `allies`,
 | `enemies` | Other players' live units the seat may see. |
 | `threat` | Those enemies whose type has weapons. |
 | `radar` | Radar and sonar contacts that are not also in sight. |
+| `reclaim_metal` | The metal of the features in the cell, in hundreds, truncated to 1/65536. |
+| `reclaim_energy` | The energy of the features in the cell, the same way. |
+| `geo` | The number of geothermal spots in the cell, stored as `n × 65536`. |
+| `passable:CLASS` | The share of the cell's plots that class `CLASS` can enter. A plot counts when `map:passable` would return 1 or 3. |
+
+A feature is a map plot whose feature word indexes a feature record. The
+other plots of a footprint are not a second feature. The record's metal
+and energy are whole numbers: the fractional part is dropped, and a value
+that is not a finite number, or that is past the whole numbers the record
+can hold, counts as zero. A feature is counted in the grid cell that holds
+its plot's centre. `geo` counts the spots `map:geo_spots` lists, in the
+cell that holds each spot's centre.
+
+`CLASS` is a movement class `map:classes()` lists. The name matches as
+`map:passable` matches a class name, ignoring ASCII case. A unit type's
+name is not a class name here. An unknown class is
+`brain.grid: unknown movement class 'boat'`, raised before the charge.
+Two `passable:` layers whose classes differ are distinct names. The same
+class twice is `brain.grid: layer 'passable:kbot' is repeated`, naming the
+second spelling.
 
 Full awareness shows units the seat could not otherwise see. It does not
 invent radar contacts.
@@ -1427,7 +1522,9 @@ The charge is one unit per 16 cells of `layers × size × size`, rounded
 up, plus one unit per unit slot when any of `own`, `allies`, `enemies`,
 `threat` or `radar` is asked, plus one unit per 64 map plots when
 `height` or `metal` is asked, plus one unit per 64 sight cells when
-`sight`, `explored` or `water` is asked.
+`sight`, `explored` or `water` is asked, plus one unit per feature on the
+map when any of `reclaim_metal`, `reclaim_energy` or `geo` is asked, plus
+one unit per 64 map plots, rounded up, for each `passable:` class.
 
 ### 9.5 Records
 
@@ -1459,6 +1556,90 @@ underscores. `decision` is an integer or a tensor. One call holds at most
 | Too many elements | `brain.record: at most 4194304 elements` |
 
 The file stops at 1 GiB. The last line is `{"kind":"full"}`.
+
+A call during a turn does not write the file then. The line is kept with
+that seat until the turn returns, then written. Lines keep the order of the
+calls, and seats keep that order because one seat finishes before the next
+starts. The file is brought up to date when the match ends, when the full
+line is written, and when the file is closed, not after each line. One turn
+keeps at most the bytes still left under 1 GiB.
+
+### 9.6 Unit sets
+
+`brain.unit_set{ who = W, fields = {...}, limit = N [, near = position] }`
+returns two values. The first is a tensor of shape `{#fields, limit, 1}`.
+The second is a sequence of the units' handles in row order, one handle
+for each unit the set keeps. Unused rows of the tensor are 0 and have no
+handle. Row `i` of the tensor is handle `i`. A contact has no unit
+handle, so for `contacts` each entry of the sequence is `false`.
+
+`who` is `own`, `allies`, `enemies` or `contacts`. `own` is the seat's
+live units. `allies` is other allied players' live units the seat may see
+now. `enemies` is every other live unit the seat may see now. An enemy
+the seat cannot see is not in `enemies`. `contacts` is radar and sonar
+contacts that are not in sight, leaving out the seat's own units and its
+allies. A unit that is in sight is not a contact. Full awareness adds
+units the seat could not otherwise see to `allies` and `enemies`. It does
+not invent contacts.
+
+`fields` is 1 to 16 distinct names, stored in the order they are named.
+`limit` is an integer from 1 to 1,024. `near`, when given, is a position
+as an order takes one. Without it, units are ordered by id. With it, they
+are ordered by distance from that position on the ground, measured on x
+and z, and units at the same distance by id. Only the first `limit` are
+kept.
+
+| Field | Value |
+| --- | --- |
+| `x` | East-west position as a share of the map's width, from 0 to 1. |
+| `z` | North-south position as a share of the map's height, from 0 to 1. |
+| `health` | Health as a share of the type's full health. 0 when that type hides its damage, unless the seat owns the unit or the brain has full awareness. |
+| `build` | How finished the unit is, from 0 to 1. A finished unit is 1. |
+| `vx`, `vz` | Velocity in world units a tick. 0 when the unit has no movement. |
+| `heading_x`, `heading_z` | The facing as a unit vector. `x` is the negated sine of the heading and `z` the negated cosine, so a heading of 0 is `x = 0` and `z = -1`. |
+| `type` | The type index, for an embedding. |
+| `cost` | The type's metal cost plus its energy cost divided by 60, in thousands. |
+| `builder` | 1 when the type is a builder, otherwise 0. |
+| `idle` | 1 when the unit has no order, or its order is marked idle, otherwise 0. Another player's unit reads 0, as handles read no other player's orders; full awareness shows it. |
+| `moving` | 1 when `vx` or `vz` is not 0, otherwise 0. |
+| `armed` | 1 when the unit carries weapons or its type has them, otherwise 0. |
+| `air` | 1 when the type can fly, otherwise 0. |
+
+For a contact, every field but `x`, `z` and `air` is 0. `air` is still 1
+when that contact's type can fly.
+
+A value is stored as `brain.tensor` stores a number. A share, a speed or
+a count of thousands is that quantity times 65536, truncated toward zero.
+A 0 or 1 is 0 or 65536. The type index is stored the same way, so an
+embedding input of exponent 0 reads the index. The tensor is a network
+input.
+
+Outside a match the call returns nil and does not read its argument. A
+match that cannot be read raises
+`brain.unit_set: the match could not be read`.
+
+| Refusal | Message |
+| --- | --- |
+| Not one table | `brain.unit_set: expects one table` |
+| Unknown `who` | `brain.unit_set: unknown who '%s'` |
+| The wrong field list | `brain.unit_set: expects 1 to 16 field names` |
+| An unknown field | `brain.unit_set: unknown field '%s'` |
+| A repeated field | `brain.unit_set: field '%s' is repeated` |
+| A bad `limit` | `brain.unit_set: limit must be from 1 to 1024` |
+| A position that is not a table | `brain.unit_set expects a position: a table with x and z` |
+| A bad coordinate | `brain.unit_set: x must be a fixed value or a whole number`, and the same for `y` and `z` |
+
+Those refusals cost nothing.
+
+The charge is one unit for the call, plus one unit for every unit slot
+the match holds, plus one unit for every element it writes. The slot
+count is the match's unit capacity, the same count a unit layer of
+`brain.grid` charges, and it is taken before the call walks the units.
+A live unit the set does not keep, including one the seat cannot see,
+does not change the charge. It writes one element for each named field
+of each unit the set keeps. Unused rows stay 0 and add nothing to the
+charge. When the allowance cannot hold the charge, the call stops before
+it returns a tensor.
 
 ## 10. Saved games and recordings
 
@@ -1503,7 +1684,8 @@ A content note names `brain`, `brain-version` and `brain-level` for each
 computer seat.
 
 A recording stores the same brains text in its brain sector. Playback
-does not run the brain.
+does not run the brains that played. A replay seat may watch a recorded
+player instead: [10.3 Replay seats](#103-replay-seats).
 
 ### 10.2 Loading
 
@@ -1527,6 +1709,122 @@ installed brain, the installed brain still plays and the saved Lua state
 is left out. The run prints
 `open-annihilation: brains: player `, the player index,
 `: the saved state was left out: it was saved by `, and the saved version.
+
+### 10.3 Replay seats
+
+A headless playback of a recording can seat a replay seat: a read-only copy
+of a brain beside a recorded player, which watches the game as that player
+saw it. The command line names the brain, the recorded players, the level
+and the options ([`--replay-brain`](../command-line.md#--replay-brain)). A
+replay seat is for collecting what a brain would see, with `brain.record`,
+from games already played. It is not `--brain-shadow`, which runs a brain
+beside the built-in player of a live match to compare their calls
+([13. Classic](#13-classic)): a replay seat watches a recording, has no copy
+of the shared stream and records no calls.
+
+The recorded player stays a recorded player: its units still move as the
+recording says. The replay seat is a seat beside it. It loads, `fits` and
+`start` run, and its turns run each tick, the same as a computer seat in
+that slot, on the same allowance and bank, and with its own random stream
+seeded the same way. A turn's `brain.record` lines are kept until the turn
+returns, so writing them does not count against the 250 milliseconds.
+`--replay-brain-millis` can give a replay seat's turn a longer real-time
+limit, up to 10 seconds. A match seat stays at 250 milliseconds.
+`--brain-turn-times` writes a line for each of those turns, as it does for
+a computer seat. Every read answers as it would for a computer seat in
+that slot of a match played under the recorded game's own visibility rules:
+`me` is that player; sight, explored ground, radar contacts, the seen list,
+grids, unit sets, handles, events and `brain.site` and `brain.place` are
+that player's; and full awareness is what the manifest says. Playback shows
+its viewer the whole map, but a replay seat's sight is stamped from its
+player's units under the recorded rules, mapping, line of sight and true
+sight, by the same sight code a match runs, kept apart from what the game
+reads. A game played without line of
+sight, or with the terrain mapped from the start, shows that much to the
+replay seat too: `me.sight` everywhere, or `me.explored` everywhere. The
+record's header states the rules. `game.mode` is `replay` and
+`me.replay` is true.
+
+`game.starts` is `fixed` when the recording's host block has fixed
+locations, and `random` when that bit is clear or the recording has no
+host block. The list is published before `start` runs. Under `fixed`,
+each player's start is the schema start nearest that player's first
+commander create in the opening frames, and every seat can read those
+from `start`. A player with no commander create in those frames keeps
+an empty start until the create arrives, and the turn after it sees the
+start. The dealing a live fixed-start seat uses is only a cross-check:
+when it names a different start, that difference is reported, and the
+seat still reads the recording's commander. When a later commander
+stands on a different start from the one published, that start replaces
+it from then on, and the player is reported once. The two do not always
+agree: a fixed-start game can place commanders in an order the host's
+slot dealing does not. Under `random`, a player's `start`, `start_x`
+and `start_z` stay nil until the recording creates that player's
+commander, on tick 1 or 2. A seat sees only its own start, and the
+other players' start fields stay nil. `start` runs before that create,
+so it still sees nil. The turn after the create sees the start.
+`game.map:starts()` is every position of the schema chosen for the
+recorded players who are not watching, the same list a live match
+publishes for that schema. Under `random` the position is the one on
+that list nearest where the recording created that player's commander.
+A recording leaves each player's stored start index at 0, which is
+not a start, and a start-position record is not what the seat reads.
+
+The seat's commander reads `finished` with `build_remaining` 0 from the
+first turn that sees it, and `brain.unit_set`'s `build` reads fully built,
+as a live seat's commander does. The same reading applies to any unit
+playback created because a unit-state record showed it already in the
+world. The unit in the match is left as playback built it, so the digest
+and the export are unchanged. A later unit that carries the commander
+flag, and a nanoframe a create record placed, stay unfinished until a
+later record finishes them. A building the recording created complete is
+that case: the finish follows the create. When both are applied before the
+turn, the turn sees the unit finished. When they fall in different steps,
+one turn can still see it unfinished. Once a full record of a unit has
+been applied, the seat reads the build that record stored.
+
+`produced` and `requested` are the rates playback stored on the player
+from the economy records. `spent` and `surplus` are the rates
+[7.5.1 The economy](#751-the-economy) describes for a replay seat. A
+recorded player is not settled.
+
+A replay seat's view differs from a computer seat's in these ways, on
+purpose:
+
+- `brain.strengths` is nil. A match refreshes a computer seat's strategic
+  bytes with draws from the shared random numbers, which a replay seat does
+  not touch.
+- Map sharing between recorded allies (`.sharelos`) is not followed: the
+  explored ground is what the player's own units mapped, which can be less
+  than the player was shown in a team game played with mapping.
+- Under allied vision the sight counts the allies' units as well as the
+  player's, and the radar contacts are what they all see together, as a
+  computer seat's are; the explored ground stays the player's own.
+- With line of sight off, a point is in sight where the player itself has
+  mapped it. A computer seat reads the mapped ground of the machine's
+  viewpoint player there, as 3.1c does.
+- The sight is brought up to date once a tick, just before the seat's
+  turn, from where the units stand then. A match restamps a unit as it
+  moves, which is also about once a tick, so the two differ only in rare
+  cases, such as a unit restamped twice in one tick.
+
+A replay seat changes nothing in the match:
+
+- Every order method returns false and counts `replay` in
+  `brain.order_counts`, before any other check.
+- `me:assign` returns false and counts a refused assignment.
+- `brain.say` sends nothing and returns false and `replay`.
+- It has no `brain.shared_random` and no `brain.setup_random`, even with
+  Classic's files.
+
+The playback prints the same digests, players' lines and summary, and ends
+with the same status, with replay seats or without them.
+
+A replay seat whose load, `fits` or `start` fails is not seated, and a turn
+that fails or runs past its allowance removes it, as
+[12. When a brain fails](#12-when-a-brain-fails) says for any seat. Either
+way the run prints `replay brain: slot N removed: ` and the reason, and the
+playback goes on. `N` is the recorded player's slot, from 1.
 
 ## 11. Compatibility
 
@@ -1769,4 +2067,5 @@ ask whether this build meets it. Reading the manifest does not.
 | `fixed` | A 16.16 count, 65536 to one world unit. |
 | `f32` | One binary32 value, the width of a player's resources. |
 | Network | A format-1 `.oann` file the manifest names, run with `brain.network`. |
+| Replay seat | A read-only copy of a brain beside a recorded player of a recording played back. It reads that player's view and changes nothing. [10.3 Replay seats](#103-replay-seats). |
 | Classic | The example brain whose files match this build's `brains/classic/` bytes. It draws the shared stream and may write standing bits directly. |

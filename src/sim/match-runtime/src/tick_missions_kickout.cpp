@@ -352,7 +352,7 @@ void TickHost::GroundMissions::send_off_site(
         return;
     if (!head) {
         // A unit without orders is sent as a move order.
-        match.issue_or_cancel_order(unit_index, move_kind, false, 0, &move, 0, 0);
+        match.issue_or_cancel_order(unit_index, move_kind, false, 0, &move, 0, 0, false);
     } else {
         auto* saved_next = head->next;
         auto& record = host.owned(*head);
@@ -372,11 +372,11 @@ void TickHost::GroundMissions::send_off_site(
             kickout::whole(to[0]) == 0 && kickout::whole(to[2]) == 0 && kickout::whole(to[1]) == 0
         ) {
             // An order without a point gives way to the move.
-            match.issue_or_cancel_order(unit_index, move_kind, false, 0, &move, 0, 0);
+            match.issue_or_cancel_order(unit_index, move_kind, false, 0, &move, 0, 0, false);
         } else if (on_kickout_move(host, slot)) {
             // A unit already sent is sent on, its later orders kept.
             head->next = nullptr;
-            match.issue_or_cancel_order(unit_index, move_kind, false, 0, &move, 0, 0);
+            match.issue_or_cancel_order(unit_index, move_kind, false, 0, &move, 0, 0, false);
             if (slot.unit->primary)
                 slot.unit->primary->next = saved_next;
         } else {
@@ -394,7 +394,9 @@ void TickHost::GroundMissions::send_off_site(
             (void)stopped.stop();
             head->next = nullptr;
             if (kind != 0)
-                match.issue_or_cancel_order(unit_index, kind, false, aimed_index, &point, 0, 0);
+                match.issue_or_cancel_order(
+                    unit_index, kind, false, aimed_index, &point, 0, 0, false
+                );
             if (slot.unit->primary) {
                 slot.unit->primary->next = saved_next;
                 push_move_front(host, slot, *slot.unit->primary, move_kind, move);

@@ -10,7 +10,11 @@
 // DragonsTeeth does not; a map placing a feature an expansion's archive
 // defines fits only with that expansion laid over, one placing a feature
 // nothing defines is refused naming it, and Core Contingency's
-// ArchiAquaOre1 is found in its own archive beside the base game's.
+// ArchiAquaOre1 is found in its own archive beside the base game's. A
+// recorded name matches an OTA mission name, not the manifest title, and
+// the lowest pack id then the lowest stem wins. A bracketed name selects
+// the stem that uses parentheses when nothing matches exactly, an exact
+// stem or mission name wins over that stem, and two such stems are named.
 
 #include "map_packs.hpp"
 
@@ -39,6 +43,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -876,6 +881,272 @@ void test_catalogue_verdict() {
     OA_CHECK(unkeyed.block == oa::app::MapListBlock::ask_files);
 }
 
+/// An OTA whose mission name is the text given.
+///
+/// @param mission the mission name
+/// @return the OTA text
+std::string mission_ota(std::string_view mission) {
+    return "[GlobalHeader]{missionname=" + std::string(mission) + ";}";
+}
+
+/// Writes one pack whose key is the digest of its manifest, with one OTA each.
+///
+/// @param folder the pack's folder
+/// @param id the pack's id
+/// @param maps the stem, the manifest title and the OTA mission name
+void write_recorded_pack(
+    const fs::path& folder,
+    std::string_view id,
+    const std::vector<std::tuple<std::string, std::string, std::string>>& maps
+) {
+    pack::Manifest manifest;
+    manifest.format = pack::format_version;
+    manifest.id = std::string(id);
+    manifest.name = std::string(id);
+    manifest.version = "1";
+    manifest.author = {"Ridge", {}};
+    manifest.packaging = {1, "2026-12-12", "Open Annihilation"};
+    manifest.requires_base = "ta-3.1c";
+    for (const auto& listed : maps) {
+        const std::string& stem = std::get<0>(listed);
+        pack::MapEntry entry;
+        entry.stem = stem;
+        entry.title = std::get<1>(listed);
+        entry.players = 2;
+        entry.size = "4x4";
+        entry.files = {"maps/" + stem + ".ota", "maps/" + stem + ".tnt"};
+        manifest.maps.push_back(std::move(entry));
+        write_bytes(folder / "maps" / (stem + ".ota"), mission_ota(std::get<2>(listed)));
+        write_bytes(folder / "maps" / (stem + ".tnt"), "tnt\n");
+    }
+    write_bytes(folder / "oamap.yaml", pack::write_manifest(manifest));
+}
+
+/// A recorded name selects the pack map whose mission name or stem matches.
+///
+/// The manifest title is not the key. Ties take the lowest pack id in byte
+/// order, then the lowest stem. A call that is told the game already
+/// answered reads no OTA. A refresh drops a cached mission name.
+void test_recorded_map(const Scratch& scratch) {
+    const fs::path maps = scratch.path() / "Recorded";
+    write_recorded_pack(maps / "a-pack", "a-pack", {{"renamed", "Not The Title", "Metal Clutch"}});
+    write_recorded_pack(maps / "b-pack", "b-pack", {{"Other", "Metal Clutch", "Elsewhere"}});
+
+    {
+        MapPacks early(maps);
+        OA_CHECK(!early.find_recorded_map("Metal Clutch", true));
+        write_bytes(maps / "a-pack" / "maps" / "renamed.ota", mission_ota("After"));
+        const std::optional<oa::app::RecordedPackMap> after =
+            early.find_recorded_map("After", false);
+        OA_CHECK(after.has_value());
+        if (after)
+            OA_CHECK(after->name == "renamed@a-pack" && after->matched == 1);
+        write_bytes(maps / "a-pack" / "maps" / "renamed.ota", mission_ota("Metal Clutch"));
+    }
+
+    MapPacks packs(maps);
+    const std::optional<oa::app::RecordedPackMap> clutch =
+        packs.find_recorded_map("metal clutch", false);
+    OA_CHECK(clutch.has_value());
+    if (clutch) {
+        OA_CHECK(clutch->name == "renamed@a-pack");
+        OA_CHECK(clutch->pack_id == "a-pack");
+        OA_CHECK(clutch->matched == 1);
+    }
+    OA_CHECK(!packs.find_recorded_map("metal clutch", true));
+    const std::optional<oa::app::RecordedPackMap> again =
+        packs.find_recorded_map("METAL CLUTCH", false);
+    OA_CHECK(again.has_value() && again->name == "renamed@a-pack" && again->matched == 1);
+    const std::optional<oa::app::RecordedPackMap> by_stem = packs.find_recorded_map("other", false);
+    OA_CHECK(by_stem.has_value());
+    if (by_stem)
+        OA_CHECK(by_stem->name == "Other@b-pack" && by_stem->matched == 1);
+    OA_CHECK(!packs.find_recorded_map("", false));
+    OA_CHECK(!packs.find_recorded_map("missing", false));
+
+    write_recorded_pack(maps / "c-pack", "c-pack", {{"later", "Later Title", "Metal Clutch"}});
+    packs.refresh();
+    const std::optional<oa::app::RecordedPackMap> tied =
+        packs.find_recorded_map("Metal Clutch", false);
+    OA_CHECK(tied.has_value());
+    if (tied) {
+        OA_CHECK(tied->name == "renamed@a-pack");
+        OA_CHECK(tied->pack_id == "a-pack");
+        OA_CHECK(tied->matched == 2);
+    }
+
+    write_recorded_pack(
+        maps / "a-pack",
+        "a-pack",
+        {{"aaa", "Also Not", "Metal Clutch"}, {"renamed", "Not The Title", "Metal Clutch"}}
+    );
+    packs.refresh();
+    const std::optional<oa::app::RecordedPackMap> lowest_stem =
+        packs.find_recorded_map("Metal Clutch", false);
+    OA_CHECK(lowest_stem.has_value());
+    if (lowest_stem) {
+        OA_CHECK(lowest_stem->name == "aaa@a-pack");
+        OA_CHECK(lowest_stem->matched == 2);
+    }
+
+    write_bytes(maps / "a-pack" / "maps" / "renamed.ota", mission_ota("Gone"));
+    write_bytes(maps / "a-pack" / "maps" / "aaa.ota", mission_ota("Gone"));
+    write_bytes(maps / "c-pack" / "maps" / "later.ota", mission_ota("Gone"));
+    const std::optional<oa::app::RecordedPackMap> cached =
+        packs.find_recorded_map("Metal Clutch", false);
+    OA_CHECK(cached.has_value() && cached->name == "aaa@a-pack");
+    packs.refresh();
+    OA_CHECK(!packs.find_recorded_map("Metal Clutch", false));
+    const std::optional<oa::app::RecordedPackMap> gone = packs.find_recorded_map("Gone", false);
+    OA_CHECK(gone.has_value() && gone->name == "aaa@a-pack" && gone->matched == 2);
+
+    write_bytes(maps / "b-pack" / "maps" / "Other.ota", "not an ota\n");
+    packs.refresh();
+    const std::optional<oa::app::RecordedPackMap> stem_only =
+        packs.find_recorded_map("other", false);
+    OA_CHECK(stem_only.has_value() && stem_only->name == "Other@b-pack");
+    OA_CHECK(!packs.find_recorded_map("Elsewhere", false));
+
+    const oa::app::RecordedPackChoice agreed = packs.choose_recorded_pack("other");
+    OA_CHECK(agreed.map.has_value() && !agreed.brackets && agreed.names.empty());
+    if (agreed.map && stem_only)
+        OA_CHECK(agreed.map->name == stem_only->name && agreed.map->matched == stem_only->matched);
+}
+
+/// A bracketed name selects the parenthesised stem. An exact stem or mission
+/// name wins, and two folded stems are refused by name.
+///
+/// @param scratch the test's folder
+void test_bracket_recorded_name(const Scratch& scratch) {
+    OA_CHECK(oa::app::parentheses_for_brackets("[L] A [B]") == "(L) A (B)");
+    OA_CHECK(oa::app::parentheses_for_brackets("Shore") == "Shore");
+    OA_CHECK(oa::app::same_recorded_name("(L) Marcellus", "(l) marcellus"));
+    const std::vector<std::string> three{"a", "b", "c"};
+    OA_CHECK(oa::app::folded_stem_refusal("N", three) == "demo map 'N' matches 'a', 'b' and 'c'");
+
+    // A stem the pack format would refuse still loses to nothing: the exact
+    // stem is the one played, and the parenthesised stem is not.
+    const std::vector<oa::app::RecordedCandidate> stem_rows{
+        {"[L] Shore@stem-exact", "stem-exact", "[L] Shore", "Not The Stem"},
+        {"(L) Shore@folded", "folded", "(L) Shore", "Elsewhere"},
+    };
+    const oa::app::RecordedPackChoice by_stem =
+        oa::app::choose_recorded_candidates("[L] Shore", stem_rows);
+    OA_CHECK(by_stem.map.has_value() && !by_stem.brackets && by_stem.names.empty());
+    if (by_stem.map) {
+        OA_CHECK(by_stem.map->name == "[L] Shore@stem-exact");
+        OA_CHECK(by_stem.map->pack_id == "stem-exact");
+        OA_CHECK(by_stem.map->matched == 1);
+    }
+
+    // An exact mission name wins over the parenthesised stem, lowest pack id.
+    const std::vector<oa::app::RecordedCandidate> mission_rows{
+        {"renamed@b-pack", "b-pack", "renamed", "[L] Marcellus"},
+        {"later@c-pack", "c-pack", "later", "[L] Marcellus"},
+        {"(L) Marcellus@zz00310", "zz00310", "(L) Marcellus", "Marcellus"},
+    };
+    const oa::app::RecordedPackChoice exact =
+        oa::app::choose_recorded_candidates("[L] Marcellus", mission_rows);
+    OA_CHECK(exact.map.has_value() && !exact.brackets && exact.names.empty());
+    if (exact.map) {
+        OA_CHECK(exact.map->name == "renamed@b-pack");
+        OA_CHECK(exact.map->matched == 2);
+    }
+
+    // Parentheses in a mission name are not the folded rule.
+    const std::vector<oa::app::RecordedCandidate> mission_only{
+        {"unrelated@mission-only", "mission-only", "unrelated", "(L) Only"},
+    };
+    const oa::app::RecordedPackChoice unread =
+        oa::app::choose_recorded_candidates("[L] Only", mission_only);
+    OA_CHECK(!unread.map && unread.names.empty() && !unread.brackets);
+
+    const std::vector<oa::app::RecordedCandidate> tide_rows{
+        {"(L) Tide@b-tide", "b-tide", "(L) Tide", "Nope"},
+        {"(L) Tide@a-tide", "a-tide", "(L) Tide", "Nope"},
+    };
+    const oa::app::RecordedPackChoice both =
+        oa::app::choose_recorded_candidates("[L] Tide", tide_rows);
+    OA_CHECK(!both.map && both.brackets && both.names.size() == 2);
+    OA_CHECK(
+        oa::app::folded_stem_refusal("[L] Tide", both.names) ==
+        "demo map '[L] Tide' matches '(L) Tide@a-tide' and '(L) Tide@b-tide'"
+    );
+
+    const fs::path maps = scratch.path() / "Brackets";
+    write_recorded_pack(maps / "zz00310", "zz00310", {{"(L) Marcellus", "Marcellus", "Marcellus"}});
+    MapPacks packs(maps);
+    const oa::app::RecordedPackChoice found = packs.choose_recorded_pack("[L] Marcellus");
+    OA_CHECK(found.brackets && found.map.has_value() && found.names.size() == 1);
+    if (found.map) {
+        OA_CHECK(found.map->name == "(L) Marcellus@zz00310");
+        OA_CHECK(found.map->pack_id == "zz00310");
+        OA_CHECK(found.map->matched == 1);
+    }
+    const oa::app::RecordedPackChoice lower = packs.choose_recorded_pack("[l] MARCELLUS");
+    OA_CHECK(lower.map.has_value() && lower.map->name == "(L) Marcellus@zz00310");
+    OA_CHECK(!packs.choose_recorded_pack("[L] Missing").map);
+
+    write_recorded_pack(maps / "a-tide", "a-tide", {{"(L) Tide", "Tide", "Nope"}});
+    write_recorded_pack(maps / "b-tide", "b-tide", {{"(L) Tide", "Tide", "Nope"}});
+    packs.refresh();
+    const oa::app::RecordedPackChoice installed = packs.choose_recorded_pack("[L] Tide");
+    OA_CHECK(!installed.map && installed.names.size() == 2);
+    OA_CHECK(
+        oa::app::folded_stem_refusal("[L] Tide", installed.names) ==
+        "demo map '[L] Tide' matches '(L) Tide@a-tide' and '(L) Tide@b-tide'"
+    );
+    // The exact mission name still wins once a pack has it.
+    write_recorded_pack(maps / "b-pack", "b-pack", {{"renamed", "Not The Title", "[L] Marcellus"}});
+    packs.refresh();
+    const oa::app::RecordedPackChoice won = packs.choose_recorded_pack("[L] Marcellus");
+    OA_CHECK(won.map.has_value() && !won.brackets && won.names.empty());
+    if (won.map)
+        OA_CHECK(won.map->name == "renamed@b-pack" && won.map->matched == 1);
+
+    // Playback's own step: an installed stem, one folded pack, and a refusal
+    // that names every folded match, packs and installed stems together.
+    const std::vector<std::string> one_stem{"(l) marcellus"};
+    const oa::app::RecordedPlayback installed_stem =
+        oa::app::resolve_recorded_playback("[L] Marcellus", {}, one_stem);
+    OA_CHECK(installed_stem.refusal.empty());
+    OA_CHECK(installed_stem.name == "(l) marcellus");
+    OA_CHECK(installed_stem.line == "demo map: (l) marcellus, 1 matched, [ ] as ( )");
+
+    const oa::app::RecordedPlayback folded_pack =
+        oa::app::resolve_recorded_playback("[L] Marcellus", found, {});
+    OA_CHECK(folded_pack.refusal.empty());
+    OA_CHECK(folded_pack.name == "(L) Marcellus@zz00310");
+    OA_CHECK(folded_pack.line == "demo map: zz00310, 1 matched, [ ] as ( )");
+
+    const std::vector<std::string> also_installed{"(l) marcellus"};
+    const oa::app::RecordedPlayback both_places =
+        oa::app::resolve_recorded_playback("[L] Marcellus", found, also_installed);
+    OA_CHECK(
+        both_places.refusal ==
+        "demo map '[L] Marcellus' matches '(L) Marcellus@zz00310' and '(l) marcellus'"
+    );
+    OA_CHECK(both_places.name.empty() && both_places.line.empty());
+
+    const oa::app::RecordedPlayback several =
+        oa::app::resolve_recorded_playback("[L] Tide", installed, {});
+    OA_CHECK(
+        several.refusal == "demo map '[L] Tide' matches '(L) Tide@a-tide' and '(L) Tide@b-tide'"
+    );
+
+    // An exact pack match ignores installed stems and keeps its own line.
+    const oa::app::RecordedPlayback exact_line =
+        oa::app::resolve_recorded_playback("[L] Marcellus", won, one_stem);
+    OA_CHECK(exact_line.refusal.empty());
+    OA_CHECK(exact_line.name == "renamed@b-pack");
+    OA_CHECK(exact_line.line == "demo map: b-pack, 1 matched");
+
+    // A name with no bracket does not take the installed stems.
+    const oa::app::RecordedPlayback plain =
+        oa::app::resolve_recorded_playback("Shore", {}, one_stem);
+    OA_CHECK(plain.refusal == "demo map 'Shore' is not installed");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -887,6 +1158,8 @@ int main(int argc, char** argv) {
         const Scratch scratch;
         test_index(scratch);
         test_fit_folders(scratch);
+        test_recorded_map(scratch);
+        test_bracket_recorded_name(scratch);
     }
     return oa::test::check_exit_status();
 }

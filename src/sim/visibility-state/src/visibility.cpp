@@ -352,6 +352,8 @@ void adjust_area_coverage(SightStamp& stamp, SightContext& context, uint16_t ste
         count_for(owner);
 }
 
+} // namespace
+
 SightStamp unit_sight_stamp(
     const oa::Unit& unit,
     const oa::UnitDef& def,
@@ -373,6 +375,8 @@ SightStamp unit_sight_stamp(
     stamp.position_z = unit.position.z;
     return stamp;
 }
+
+namespace {
 
 void store_unit_stamp(oa::Unit& unit, const SightStamp& stamp) noexcept {
     unit.sight_center_x = std::bit_cast<uint16_t>(stamp.center_x);

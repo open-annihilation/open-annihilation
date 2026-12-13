@@ -545,6 +545,11 @@ int push_spent(lua_State* lua, bool metal) {
         push_nil(lua);
         return 1;
     }
+    if (seat->replay_seat) {
+        const ReplayEconomy& rates = seat->replay_economy;
+        script_host::push_f32(lua, metal ? rates.metal_spent : rates.energy_spent);
+        return 1;
+    }
     const match_runtime::SettledSpending spending = seat->match->settled_spending(seat->player);
     script_host::push_f32(lua, metal ? spending.metal : spending.energy);
     return 1;
@@ -603,6 +608,13 @@ int getter_handed_over(lua_State* lua) {
     charge_one(lua);
     const Seat* seat = seat_of(lua);
     push_bool(lua, seat != nullptr && seat->handed_over);
+    return 1;
+}
+
+int getter_replay(lua_State* lua) {
+    charge_one(lua);
+    const Seat* seat = seat_of(lua);
+    push_bool(lua, seat != nullptr && seat->replay_seat);
     return 1;
 }
 
@@ -1052,7 +1064,8 @@ int method_assign(lua_State* lua) {
         return 0;
     charge_one(lua);
     Seat* seat = seat_of(lua);
-    if (seat == nullptr || !seat_owns(*seat, ref)) {
+    // A replay seat changes no squad.
+    if (seat == nullptr || seat->replay_seat || !seat_owns(*seat, ref)) {
         if (seat != nullptr)
             seat->refused_assignments += 1;
         push_bool(lua, false);
@@ -1232,6 +1245,7 @@ void install_me(lua_State* lua, Seat& seat) {
     add_me_getter(lua, "metal_surplus", getter_metal_surplus);
     add_me_getter(lua, "tick", getter_tick);
     add_me_getter(lua, "handed_over", getter_handed_over);
+    add_me_getter(lua, "replay", getter_replay);
     add_me_getter(lua, "refused_assignments", getter_refused);
     add_me_getter(lua, "knowledge", getter_knowledge);
     add_me_getter(lua, "builds_held_until", getter_builds_held_until);

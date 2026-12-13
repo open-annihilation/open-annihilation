@@ -233,6 +233,109 @@ the default. **Open replay files with Open Annihilation**, in
 Windows and Linux, and on macOS chooses whether this copy is the default
 opener of `.oademo`.
 
+## Exporting a recording's events
+
+`--demo-export FILE`, with `--play-demo`, writes what happens in the recording
+while it plays. The playback runs headless. The file is replaced when it is
+already there. Chat is not written. It cannot be combined with
+`--replay-keyframe-check` or `--replay-seek`. `--match-ticks` bounds how far
+the export runs, and it is 600 ticks when that option is left out. Playing
+the same recording twice writes the same file, and the digest and the
+`demo summary:` line are the ones a playback without the option prints.
+[The command line](command-line.md) lists the option.
+
+Each line is one JSON object, with the keys in the order shown. The first
+line names the map, the recorder, the unit table and the players as the
+recording lists them. A player's side, colour and watcher mark come from
+the lobby block playback binds, which is the status datagram when the
+recording has one. The header lists a watcher. A side is `arm`, `core` or
+`watcher`, or the side's number when it is none of those.
+
+```json
+{"kind":"header","format":1,"map":NAME,"recorder":TEXT,"unit_table_sha256":HEX,"mod":{"id":ID,"version":V},"players":[{"slot":S,"side":NAME,"colour":C,"name":NAME}]}
+```
+
+`mod` is `null` for the base game. A mod names itself, for example
+`{"id":"ridge","version":"ridge@28"}`. A name, the map and the recorder
+line are bytes of the game's code page, written as UTF-8 the same way the
+`.oademo` manifest writes them. A control byte is a `\u00` escape.
+
+Every 30 ticks, one line lists every unit still on the field, lowest id
+first:
+
+```json
+{"kind":"tracks","tick":T,"units":[[id,slot,type,x,z,health,build,vx,vz]]}
+```
+
+`type` is the unit's name. `x` and `z` are whole world units. `health` and
+`build` count 65536 as the full amount, and both read 0 for a new unit
+until its first full record. `vx` and `vz` are the velocity, in world units
+a tick, times 65536 and rounded. A unit that dies within 30 ticks of being
+created may never appear in a tracks line.
+
+Events are written as they happen:
+
+```json
+{"kind":"created","tick":T,"id":U,"slot":S,"type":NAME,"x":X,"z":Z}
+{"kind":"builder","tick":T,"id":U,"builder":B}
+{"kind":"finished","tick":T,"id":U}
+{"kind":"killed","tick":T,"id":U,"slot":S,"type":NAME}
+{"kind":"shot","tick":T,"id":U,"weapon":W,"target":ID,"x":X,"z":Z}
+{"kind":"give","tick":T,"from":S,"to":S,"what":"metal","amount":A}
+{"kind":"alliance","tick":T,"slot":S,"allies":[S]}
+```
+
+A shot at the ground has `"target":null`. A gift's `what` is `"metal"`,
+`"energy"` or `"unit"`. Sharing sight is not written as a gift. An amount
+that is not a finite number is `null`. `finished` is the tick a unit's
+build reaches full, and an instance gets that line once. An assist or a
+repair does not write it again. A starting commander gets that line when its
+first full unit record arrives, and so does any other unit that has no
+builder-link record: the line is the tick that record arrives. A unit that
+is already finished the first time it is seen does not get one.
+
+After a unit dies the game may give that id to a new unit. The `killed`
+line for the unit that left always comes before the `created` line of the
+unit that takes its id, and the later lines belong to the new one. A killed
+unit may stay on the field for its death, or to the end of the recording,
+so it can still appear in a tracks line after its `killed` line. It does
+not get a second `killed` line when it then leaves. A unit that leaves the
+field, or is replaced by another, gets a `killed` line even when no death
+record names it, which is how an unfinished build site can go. A unit that
+arrives with no create record gets a `created` line. A create record that
+repeats the unit already in the slot, with the same type, owner and
+position, writes nothing. Some recorders send a unit's create record twice
+when the game itself replaces the unit with a copy: each time the export
+writes `killed` then `created` for that id at one tick and one place, and
+that pair is not a loss. A death record for a slot that is already empty
+writes nothing. A `builder` line can name an id with no live unit, because
+it is the recording's own builder-link record.
+
+An alliance line is written for each recorded player when the export
+opens, at tick 0, with an empty list, and again whenever that player's
+allies change. A recorded alliance arrives with the first frame. In
+15111 and 14215 that is tick 1. `allies` is that slot's own row: the
+other slots it counts as allies, in slot order, and not itself. The row
+is one-way, the same row the end line writes for that slot. A player
+allied with nobody has an empty list. A reader takes each slot's last
+alliance line at or before the tick.
+
+The last line is the stretch that was played. `summary` is the whole
+`demo summary:` line. `commander` says whether that player's commander is
+still standing. `allies` lists the other slots that player is allied with
+at the end of playback, that slot's own one-way row. Alliances may change
+during a game, and the end line is the table after the players leave,
+which can list nobody. Who fought together is each slot's last alliance
+line at or before that tick. A playback that also writes a training
+record names the alliance that decided the game on each result line, as
+those seats stood at the decided tick. That `alliance` needs the slots to
+ally each other. Seat 1 in that line is recorded slot 0.
+[The command line](command-line.md#--replay-brain) gives the line.
+
+```json
+{"kind":"end","tick":T,"players":[{"slot":S,"units":N,"commander":true,"allies":[S]}],"summary":TEXT}
+```
+
 ## Playing one
 
 `--play-demo` takes a `.tad` or a `.oademo`. See
@@ -247,6 +350,38 @@ with a computer on every seat, leaves no slot for the viewer. 3.1c refuses
 it. Here the viewer takes no slot, sees the whole map and every unit on
 radar, and the recorded players play as they did
 ([Ten-Player Replay](mods/standard-hacks/recorder.ten-player-replay.md)).
+
+A recording names its map by the mission name stored in the map's OTA.
+Playback looks for that name among the game's own maps first, with A-Z
+read as a-z, and plays the map it finds today. When none of those maps
+has the name, playback looks through the map packs installed in Maps. A
+pack map whose mission name is the recorded name, or whose file name is,
+is played as `stem@id`. The pack's title is not the name that matches.
+When more than one pack has such a map, the pack with the lowest id in
+byte order is used, and within that pack the lowest file name. The log
+names that pack and how many packs matched, and only then:
+
+```
+demo map: archipelago, 2 matched
+```
+
+When no map of the game and no pack map has that name, playback reads the
+recorded name once more, with every `[` as `(` and every `]` as `)`, and
+looks for a file stem, with A-Z read as a-z, as the exact lookup does. A
+mission name is not read that way. One stem is played, and the log names
+the rule:
+
+```
+demo map: zz00310, 1 matched, [ ] as ( )
+```
+
+When more than one stem matches, including two packs that share a file
+name, playback refuses and names each map. It does not ask whether a map
+can be played with the mod. An exact stem or mission name always wins;
+this second reading never replaces it.
+
+The skirmish list and the battle room still choose a pack map by its
+joined name, `stem@id`.
 
 A replay opens with the host's commander in the middle of the picture,
 where it is drawn, on high ground or low, as near as keeps the whole
@@ -693,6 +828,105 @@ the file. `--no-oa-sectors` leaves out the mutators, brains and limits
 sectors and applies only to a `.tad`. Two exports of the same replay are
 the same bytes.
 
+`replay builds` reads a `.tad` or a `.ted` and prints each build, without
+loading the map or starting a match. A build is a unit a start-build record
+opened: a non-repeating 0x09. A unit that appears only because a full record
+named it, such as units 5, 6 and 7 of recording 14444, is not a build line.
+A line is one build:
+
+```text
+start 1200 finish 1455 player 0 unit 42 builder 1 type ARMMEX x 120 z 80
+```
+
+`start` and `finish` are the ticks playback applies the start-build record
+and first sees the unit finished, the same ticks `--demo-export` writes for
+that build. `finish` is `-` when that export has no finished line: the
+records never finish the unit, or the unit is removed the tick it is finished.
+A unit is removed that tick when its definition sets `isfeature`. The rule
+is that flag, not the unit's name. `builder` is `-` when no builder was linked.
+`unit` is the built unit's id. `player` is the owner's place in the recording.
+`x` and `z` are the build position in whole world units. Before the builds,
+the command prints the map, the length in milliseconds (the last whole
+packet's recorder clock) and one line per player:
+`player SLOT SIDE COLOUR NAME`. Map and player names are the bytes the
+recording stored, read as the game's code page (Windows-1252) and written
+as UTF-8.
+
+`--game-dir DIR` is the installed game the unit names are read from. When it
+is omitted, `OA_GAME_DIR` is used. `--mod-dir` names a mod (the made-up mod
+Ridge, for example) layered over that game. The table is checked against the
+recording's unit-check records by the same rule and the same sentence as
+`--demo-unit-table strict`. A table that differs is refused, with the counts
+and the first extra names, and no builds are printed. The plain table, the
+installed game with no mod, refuses a recording whose unit checks are not
+that table's: a recording that carries mutators, brains or a limits sector,
+and a campaign recording.
+
+A file that is not a TA recording is refused: `not a TA recording: FILE`,
+exit 1. A missing file is refused with the file's name and the reason it
+could not be opened. A recording cut off before the unit-check chunk ends
+is refused: `the recording's header is cut off at offset N`, exit 1. A
+recording cut off after that head, mid-record, prints every build up to the
+last whole record, then a last line `truncated at offset N`, and exits 0.
+The cut is the packet reader's own: a chunk whose length is missing, or
+whose bytes run past the end of the file. Playback of the same file is
+unchanged: it still refuses the file.
+
+A frame whose due tick is more than 108,000 ticks beyond the tick the
+command has reached, or beyond the highest due tick it has already seen,
+is refused, and the command exits 1. 108,000 ticks is one hour at the
+recorded pace of 30 ticks a second. A real gap between frames is a few
+hundred ticks, so an hour is far past one. The bound follows the
+recording's own ticks, so a recording made faster than real time is read.
+The refusal names the packet's file offset and the tick, and the command
+does not wait for that tick.
+
+A recording whose packets hold route batch records is refused with
+`route batches are not read as builds`, and the command exits 1. Playback
+admits those records only when the recording holds them, and takes the unit
+states from them. The command uses that same decision. It does not print
+builds for a recording it cannot apply the way playback does.
+
+`--json` prints JSON Lines, one object a line, and nothing that is not JSON.
+A finish that never comes, and a builder that was never linked, are `null`.
+Ticks are simulation ticks. `length_ms` is milliseconds on the recorder's
+clock. `feature` is not a field of this output: it is the definition flag
+above, and it leaves `finish` null.
+
+`{"kind":"header",...}` is the first line:
+
+| Field | Meaning |
+|---|---|
+| `kind` | `header` |
+| `map` | the map name, as UTF-8 |
+| `length_ms` | the last whole packet's recorder clock, in milliseconds |
+| `players` | the players, in the recording's order |
+
+Each player:
+
+| Field | Meaning |
+|---|---|
+| `slot` | the player's place in that order, from 0 |
+| `side` | `arm`, `core`, `watcher`, or the side number |
+| `colour` | the lobby colour, or the player chunk's colour |
+| `name` | the player name, as UTF-8 |
+
+`{"kind":"build",...}` is one line per build:
+
+| Field | Meaning |
+|---|---|
+| `kind` | `build` |
+| `start` | the tick playback applies the start-build record |
+| `finish` | the tick the unit first stands finished, or `null` |
+| `player` | `slot` of the owner |
+| `unit` | the built unit's id |
+| `builder` | the builder's id, or `null` when none was linked |
+| `type` | the unit type's name, or its index in decimal |
+| `x`, `z` | the build position, in whole world units |
+
+A cut after the head adds a last line
+`{"kind":"truncated","offset":N}`. `offset` is the file offset of the cut.
+
 ## Developer notes
 
 ### What the index pass costs
@@ -910,7 +1144,8 @@ traffic counters. `NetConnection::economy_periods` and `MatchBinding`
 **The playback** (`oa/session/demo.hpp`). `DemoPlayback`'s cursor, tick and
 statistics; `DemoSession`'s tick errors, last error, the full records' statistics,
 the type and place each slot's last full record gave, the tracked unit's
-samples and the economy samples. The recording's frames, its players and the
+samples (each marked with the stay in the slot it belongs to) and the
+economy samples. The recording's frames, its players and the
 battle room are fixed when it is loaded. The lines waiting for the console are
 dropped.
 
@@ -1181,6 +1416,17 @@ is quiet. Music plays on.
 A frame that cannot run every tick it was asked keeps the speed it did reach,
 so a slow machine does not fall behind without that being known. The ticks
 that frame did not run are not added to the next one.
+
+A headless playback checks the recording's pace. It follows the first
+player's first unit, and that unit's full records are one round of its
+sender's ticks apart, counted on the sender's clock. The round is the
+recording's unit limit. The check follows one stay in the slot. When the
+slot is empty, or another unit takes it, the next full record starts the
+count again, and the ticks while the slot was empty are not a missing
+record. A full record missing while that same unit still holds the slot
+fails the check. The last round before a unit dies, and the first round after
+its replacement is finished, are not required. An unfinished unit sends no
+full record, like an empty slot.
 
 The first keyframe is taken while the replay loads, before the first drawn
 frame, in the window and in a headless run that was asked to jump. A

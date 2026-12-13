@@ -15,6 +15,8 @@
 
 #include "oa/core/game_state.h"
 #include "oa/core/player.h"
+#include "oa/core/player_setup.h"
+#include "oa/core/world.h"
 #include "oa/data/neural/network.hpp"
 #include "oa/data/script_host/plain_data.hpp"
 #include "oa/data/unit_definitions.hpp"
@@ -152,14 +154,20 @@ const PackageFile* find_file(const SeatSpec& spec, std::string_view path) {
     return nullptr;
 }
 
-bool player_ready(match_runtime::Match& match, const SeatSpec& spec, SeatOutcome& outcome) {
+/// Tells whether a player may take a seat: a computer player for a seat that
+/// plays, a mirrored player for a replay seat during playback.
+bool player_ready(
+    match_runtime::Match& match, const SeatSpec& spec, SeatOutcome& outcome, bool replay
+) {
     if (spec.player >= OA_PLAYER_COUNT)
         return refuse(outcome, "the player is outside 0 to 9");
     const oa::Player& record = match.state().game.players[spec.player];
     if (record.in_use == 0)
         return refuse(outcome, "the player is not in the game");
-    if (record.status != OA_PLAYER_STATUS_COMPUTER)
+    if (!replay && record.status != OA_PLAYER_STATUS_COMPUTER)
         return refuse(outcome, "the player is not a computer");
+    if (replay && record.status != OA_PLAYER_STATUS_MIRRORED)
+        return refuse(outcome, "the player is not a recorded player");
     if (match.seat_hooks(spec.player).play != nullptr)
         return refuse(outcome, "the seat already has a brain");
     return true;
@@ -401,6 +409,93 @@ bool play_turn(void* context, match_runtime::Match& match, uint8_t player) {
     return deliver_turn(context, match, player);
 }
 
+/// One second of recorded play, in ticks. The same span a settlement covers.
+constexpr uint32_t replay_ticks_per_second = 30;
+
+float per_second(double later, double earlier, float seconds) noexcept {
+    return static_cast<float>((later - earlier) / static_cast<double>(seconds));
+}
+
+/// Fills a replay seat's spent rates from the recording's running totals.
+///
+/// Produced and requested stay on the player, where playback put them. The
+/// first sample only remembers the totals. A later sample, once any total or
+/// store has changed, sets spent from how far produced grew, less wasted,
+/// less the change in the store. A negative spent is 0. The player's own
+/// per-second fields are left as playback set them.
+///
+/// @param seat the replay seat
+/// @param match the match
+void sample_replay_economy(Seat& seat, match_runtime::Match& match) {
+    if (!seat.replay_seat || seat.player >= OA_PLAYER_COUNT)
+        return;
+    const oa::Player& record = match.state().game.players[seat.player];
+    const uint32_t tick = match.state().game.tick;
+    ReplayEconomy& rates = seat.replay_economy;
+    if (!rates.sampled) {
+        rates.sampled = true;
+        rates.tick = tick;
+        rates.energy_produced_total = record.energy_produced_total;
+        rates.energy_requested_total = record.energy_requested_total;
+        rates.energy_wasted_total = record.energy_wasted_total;
+        rates.metal_produced_total = record.metal_produced_total;
+        rates.metal_requested_total = record.metal_requested_total;
+        rates.metal_wasted_total = record.metal_wasted_total;
+        rates.energy = record.energy;
+        rates.metal = record.metal;
+        return;
+    }
+    const bool same = rates.energy_produced_total == record.energy_produced_total &&
+                      rates.energy_requested_total == record.energy_requested_total &&
+                      rates.energy_wasted_total == record.energy_wasted_total &&
+                      rates.metal_produced_total == record.metal_produced_total &&
+                      rates.metal_requested_total == record.metal_requested_total &&
+                      rates.metal_wasted_total == record.metal_wasted_total &&
+                      rates.energy == record.energy && rates.metal == record.metal;
+    if (same || tick <= rates.tick)
+        return;
+    const float seconds =
+        static_cast<float>(tick - rates.tick) / static_cast<float>(replay_ticks_per_second);
+    if (!(seconds > 0.0F))
+        return;
+    const float energy_produced =
+        per_second(record.energy_produced_total, rates.energy_produced_total, seconds);
+    const float energy_wasted =
+        per_second(record.energy_wasted_total, rates.energy_wasted_total, seconds);
+    const float energy_store = (record.energy - rates.energy) / seconds;
+    float energy_spent = energy_produced - energy_wasted - energy_store;
+    if (!(energy_spent > 0.0F))
+        energy_spent = 0.0F;
+    rates.energy_spent = energy_spent;
+    const float metal_produced =
+        per_second(record.metal_produced_total, rates.metal_produced_total, seconds);
+    const float metal_wasted =
+        per_second(record.metal_wasted_total, rates.metal_wasted_total, seconds);
+    const float metal_store = (record.metal - rates.metal) / seconds;
+    float metal_spent = metal_produced - metal_wasted - metal_store;
+    if (!(metal_spent > 0.0F))
+        metal_spent = 0.0F;
+    rates.metal_spent = metal_spent;
+    rates.tick = tick;
+    rates.energy_produced_total = record.energy_produced_total;
+    rates.energy_requested_total = record.energy_requested_total;
+    rates.energy_wasted_total = record.energy_wasted_total;
+    rates.metal_produced_total = record.metal_produced_total;
+    rates.metal_requested_total = record.metal_requested_total;
+    rates.metal_wasted_total = record.metal_wasted_total;
+    rates.energy = record.energy;
+    rates.metal = record.metal;
+}
+
+/// A replay seat's turn: the same delivery as a computer seat's. The match does
+/// not read what it returns. The economy rates are taken first, from the totals
+/// this tick's records have already stored.
+bool watch_turn(void* context, match_runtime::Match& match, uint8_t player) {
+    if (context != nullptr)
+        sample_replay_economy(*static_cast<Seat*>(context), match);
+    return deliver_turn(context, match, player);
+}
+
 } // namespace
 
 bool build_networks(Seat& seat, const SeatSpec& spec, SeatOutcome& outcome) {
@@ -581,6 +676,12 @@ bool brain_seated(const match_runtime::Match& match, uint8_t player) noexcept {
     return match.seat_hooks(player).play == play_turn;
 }
 
+bool replay_brain_seated(const match_runtime::Match& match, uint8_t player) noexcept {
+    if (player >= OA_PLAYER_COUNT)
+        return false;
+    return match.seat_hooks(player).play == watch_turn;
+}
+
 uint64_t seat_instructions(const match_runtime::Match& match, uint8_t player) noexcept {
     if (player >= OA_PLAYER_COUNT)
         return 0;
@@ -610,6 +711,7 @@ SeatOrders seat_orders(const match_runtime::Match& match, uint8_t player) noexce
     orders.not_buildable = tally.not_buildable;
     orders.over_limit = tally.over_limit;
     orders.by_engine = tally.by_engine;
+    orders.replay = tally.replay;
     return orders;
 }
 
@@ -659,15 +761,38 @@ struct KeptSeat {
 /// @param spec the package, the level and the options
 /// @param tick the tick its fits and start are logged at
 /// @param kept what the seat before it keeps; null for a new seat
+/// @param replay true for a replay seat beside a recorded player, which needs a
+///     mirrored player, keeps nothing and is never a comparison shadow
 /// @return seated, refused, failed or does not fit
 SeatOutcome seat_brain_at(
-    match_runtime::Match& match, const SeatSpec& spec, uint32_t tick, const KeptSeat* kept
+    match_runtime::Match& match,
+    const SeatSpec& spec,
+    uint32_t tick,
+    const KeptSeat* kept,
+    bool replay
 );
 
 } // namespace
 
 SeatOutcome seat_brain(match_runtime::Match& match, const SeatSpec& spec) {
-    return seat_brain_at(match, spec, 0, nullptr);
+    return seat_brain_at(match, spec, 0, nullptr, false);
+}
+
+SeatOutcome seat_replay_brain(match_runtime::Match& match, const SeatSpec& spec) {
+    // Opening the sandbox keeps the player's radar picture, and seating
+    // starts the match's watch. A replay seat that is not seated leaves the
+    // picture as it found it and the player unwatched.
+    const bool watched = spec.player < OA_PLAYER_COUNT && match.player_watched(spec.player);
+    const bool kept_before =
+        spec.player < OA_PLAYER_COUNT && match.player_contacts_kept(spec.player);
+    SeatOutcome outcome = seat_brain_at(match, spec, 0, nullptr, true);
+    if (outcome.result != SeatResult::seated && spec.player < OA_PLAYER_COUNT) {
+        if (!kept_before)
+            match.keep_player_contacts(spec.player, false);
+        if (!watched)
+            match.watch_player(spec.player, false);
+    }
+    return outcome;
 }
 
 ReloadOutcome reload_brain(match_runtime::Match& match, const SeatSpec& spec) {
@@ -682,6 +807,10 @@ ReloadOutcome reload_brain(match_runtime::Match& match, const SeatSpec& spec) {
     Seat* old = brains != nullptr ? brains->seats[spec.player].get() : nullptr;
     if (spec.shadow || (old != nullptr && old->shadow)) {
         refuse(outcome.seated, "a shadow seat is not reloaded");
+        return outcome;
+    }
+    if (old != nullptr && old->replay_seat) {
+        refuse(outcome.seated, "a replay seat is not reloaded");
         return outcome;
     }
     // The running code's state, as a saved game would keep it.
@@ -716,19 +845,27 @@ ReloadOutcome reload_brain(match_runtime::Match& match, const SeatSpec& spec) {
     SeatSpec fresh = spec;
     fresh.saved = saved.bytes();
     outcome.saved_bytes = fresh.saved.size();
-    outcome.seated = seat_brain_at(match, fresh, match.state().game.tick, keeps ? &kept : nullptr);
+    outcome.seated =
+        seat_brain_at(match, fresh, match.state().game.tick, keeps ? &kept : nullptr, false);
     return outcome;
 }
 
 namespace {
 
 SeatOutcome seat_brain_at(
-    match_runtime::Match& match, const SeatSpec& spec, uint32_t tick, const KeptSeat* kept
+    match_runtime::Match& match,
+    const SeatSpec& spec,
+    uint32_t tick,
+    const KeptSeat* kept,
+    bool replay
 ) {
     SeatOutcome outcome;
     outcome.result = SeatResult::failed;
-    if (!player_ready(match, spec, outcome) || !package_acceptable(spec, outcome))
+    if (!player_ready(match, spec, outcome, replay) || !package_acceptable(spec, outcome))
         return outcome;
+    // A replay seat is never a comparison shadow and
+    // starts with no saved state.
+    const bool compare = spec.shadow && !replay;
 
     Brains* brains = brains_from(match, outcome);
     if (brains == nullptr)
@@ -748,13 +885,15 @@ SeatOutcome seat_brain_at(
     const uint8_t player = spec.player;
     created->match = &match;
     created->facts = &brains->facts;
-    created->shadow = spec.shadow;
-    copy_sections(created->shadow_sections, spec.shadow_sections);
+    created->shadow = compare;
+    created->replay_seat = replay;
+    if (compare)
+        copy_sections(created->shadow_sections, spec.shadow_sections);
     brains->seats[player] = std::move(created);
     Seat& seat = *brains->seats[player];
     seat.match = &match;
     const auto& computer_slot = match.computer_player_state();
-    if (computer_slot) {
+    if (computer_slot && !replay) {
         const auto* computer_players =
             static_cast<const sim::ai::ComputerPlayers*>(computer_slot.get());
         seat.handed_over = computer_players->initialized != 0;
@@ -767,16 +906,28 @@ SeatOutcome seat_brain_at(
         seat.setup_copy = kept->setup_copy;
         seat.handed_over = kept->handed_over;
     }
-    if (spec.shadow)
+    if (compare)
         shadow_attach(seat, shadow_section_mask(seat.shadow_sections));
     else
         seat.calls = seat_calls_for_match(match);
-    if (spec.shadow && seat.shadow_body == nullptr) {
+    if (compare && seat.shadow_body == nullptr) {
         write_reason(outcome.reason, "the seat could not be stored");
         close_seat(*brains, player);
         return outcome;
     }
     log_arm_seat(seat);
+
+    // The match keeps a replay seat's player's sight and sightings from
+    // before the load, so `fits` and `start` read them too.
+    if (replay) {
+        try {
+            match.watch_player(player, true);
+        } catch (const std::exception&) {
+            write_reason(outcome.reason, "the seat could not be stored");
+            close_seat(*brains, player);
+            return outcome;
+        }
+    }
 
     if (!build_networks(seat, spec, outcome)) {
         close_seat(*brains, player);
@@ -805,8 +956,10 @@ SeatOutcome seat_brain_at(
 
             StartBox starting;
             starting.seat = &seat;
-            starting.saved = spec.saved.data();
-            starting.saved_count = spec.saved.size();
+            if (!replay) {
+                starting.saved = spec.saved.data();
+                starting.saved_count = spec.saved.size();
+            }
             script_host::CallHooks start_hooks;
             start_hooks.context = &starting;
             start_hooks.push = push_start;
@@ -827,7 +980,7 @@ SeatOutcome seat_brain_at(
             note_prints(seat);
         }
 
-        if (!seat.shadow) {
+        if (!seat.shadow && !seat.replay_seat) {
             sim::ai::computer_players_set_difficulty(
                 sim::ai::match_computer_players(match), player, spec.difficulty
             );
@@ -842,7 +995,9 @@ SeatOutcome seat_brain_at(
 
     match_runtime::SeatHooks hooks;
     hooks.context = brains->seats[player].get();
-    if (seat.shadow) {
+    if (seat.replay_seat) {
+        hooks.play = watch_turn;
+    } else if (seat.shadow) {
         hooks.play = shadow_play;
         hooks.set_up = shadow_set_up;
     } else {
@@ -893,6 +1048,121 @@ void publish_match_starts(
         lua_pushlstring(state, text, std::strlen(text));
         set_game_field(state, *seat, "starts");
     }
+}
+
+void note_replay_birth(match_runtime::Match& match, uint16_t slot, bool complete) {
+    const auto& held = match.seat_state();
+    if (!held)
+        return;
+    auto* brains = static_cast<Brains*>(held.get());
+    if (brains == nullptr)
+        return;
+    if (!complete && !brains->born_complete)
+        return;
+    try {
+        if (!brains->born_complete) {
+            uint32_t count = match.state().unit_slot_count;
+            if (count <= slot)
+                count = static_cast<uint32_t>(slot) + 1U;
+            brains->born_complete = std::make_unique<uint8_t[]>(count);
+            brains->born_complete_count = count;
+        }
+        if (slot < brains->born_complete_count)
+            brains->born_complete[slot] =
+                complete ? static_cast<uint8_t>(1) : static_cast<uint8_t>(0);
+    } catch (const std::exception&) {
+    }
+}
+
+void note_replay_commander_start(
+    match_runtime::Match& match, uint8_t player, int32_t x, int32_t z
+) {
+    if (player >= OA_PLAYER_COUNT)
+        return;
+    const auto& held = match.seat_state();
+    if (!held)
+        return;
+    auto* brains = static_cast<Brains*>(held.get());
+    // A live match publishes its own starts and never sets this. Noting a
+    // commander there would fill a start the live rules left empty.
+    if (brains == nullptr || !brains->replay_starts || brains->facts.map_starts.empty())
+        return;
+    int32_t best_index = -1;
+    uint64_t best_distance = ~uint64_t{0};
+    const int64_t across = static_cast<int64_t>(x) >> 16;
+    const int64_t down = static_cast<int64_t>(z) >> 16;
+    for (const oa::data::brain_facts::MapStart& marker : brains->facts.map_starts) {
+        const int64_t dx = static_cast<int64_t>(marker.x) - across;
+        const int64_t dz = static_cast<int64_t>(marker.z) - down;
+        const uint64_t distance = static_cast<uint64_t>(dx * dx) + static_cast<uint64_t>(dz * dz);
+        if (best_index < 0 || distance < best_distance ||
+            (distance == best_distance && marker.index < best_index)) {
+            best_distance = distance;
+            best_index = marker.index;
+        }
+    }
+    if (best_index < 0 || best_index > 32767)
+        return;
+    const auto nearest = static_cast<int16_t>(best_index);
+    // Only the first create is read. A start published before it is checked,
+    // and a commander on another start replaces that one. A later commander
+    // does not move it or count again.
+    if (brains->commander_noted[player] != 0)
+        return;
+    brains->commander_noted[player] = 1;
+    if (brains->facts.player_start[player] >= 0) {
+        if (brains->facts.player_start[player] != nearest) {
+            ++brains->start_disagreements;
+            brains->facts.player_start[player] = nearest;
+        }
+        return;
+    }
+    brains->facts.player_start[player] = nearest;
+}
+
+uint32_t replay_start_disagreements(const match_runtime::Match& match) noexcept {
+    const auto& held = match.seat_state();
+    if (!held)
+        return 0;
+    const auto* brains = static_cast<const Brains*>(held.get());
+    if (brains == nullptr)
+        return 0;
+    return brains->start_disagreements;
+}
+
+void publish_replay_start_list(
+    match_runtime::Match& match,
+    oa::data::brain_facts::StartRule rule,
+    std::span<const oa::data::brain_facts::MapStart> starts,
+    const std::array<int16_t, OA_PLAYER_COUNT>& dealt
+) {
+    const auto& held = match.seat_state();
+    if (!held)
+        return;
+    auto* brains = static_cast<Brains*>(held.get());
+    if (brains == nullptr || !brains->facts.map_starts.empty() || starts.empty())
+        return;
+    brains->replay_starts = true;
+    std::array<int16_t, OA_PLAYER_COUNT> placed{};
+    placed.fill(-1);
+    if (rule == oa::data::brain_facts::StartRule::fixed) {
+        for (std::size_t player = 0; player < placed.size(); ++player) {
+            const int16_t index = dealt[player];
+            if (index >= 0)
+                placed[player] = index;
+        }
+    }
+    publish_match_starts(match, rule, starts, placed);
+}
+
+bool replay_slot_born_complete(const match_runtime::Match& match, uint16_t slot) noexcept {
+    const auto& held = match.seat_state();
+    if (!held)
+        return false;
+    const auto* brains = static_cast<const Brains*>(held.get());
+    if (brains == nullptr || slot >= brains->born_complete_count || !brains->born_complete)
+        return false;
+    return brains->born_complete[slot] != 0;
 }
 
 struct ToolSeat::Body {

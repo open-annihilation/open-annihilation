@@ -197,9 +197,17 @@ bool Runtime::open_brain_lab_editor(int32_t seat) {
         // An installed brain is edited in its Workbench copy, which this
         // setup's seats of that brain play from from now on.
         bool made = false;
-        const std::optional<std::filesystem::path> copy = brain_lab_workbench_copy(
-            user_folder() / std::string(brains_folder_name), brain, made, error, file_words()
-        );
+        const std::filesystem::path brains = user_folder() / std::string(brains_folder_name);
+        // A new copy of an installed classic whose files are not this
+        // build's is made from the Classic that travels with the game.
+        // A copy already there is kept, as its own files.
+        std::string read_error;
+        const BrainForSeat source = read_brain_for_seat(brains, brain, false, read_error);
+        const std::vector<std::pair<std::string, std::vector<uint8_t>>>* shipped = nullptr;
+        if (source.swapped && source.brain)
+            shipped = &source.brain->files;
+        const std::optional<std::filesystem::path> copy =
+            brain_lab_workbench_copy(brains, brain, made, error, file_words(), shipped);
         if (!copy) {
             state.run_refusal = error;
             return false;

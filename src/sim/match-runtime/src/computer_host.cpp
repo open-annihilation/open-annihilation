@@ -214,7 +214,9 @@ bool host_order_attack_point(void* context, uint16_t unit, const oa::FixedVec3* 
     if (kind == data::mission_types::unknown_mission)
         return false;
     const auto point = point_of(at);
-    return !match.order_refused(match.issue_order(unit, kind, false, 0, &point, 0, 0));
+    return !match.order_refused(
+        match.issue_order(unit, kind, false, 0, &point, 0, 0, "attack_ground")
+    );
 }
 
 /// SurfaceMetal seeds every plot's metal before feature overlays replace it;
@@ -354,6 +356,10 @@ bool configure_match_computer_players(
     auto* state = match_computer_players(match);
     state->downloadables_restricted = campaign_session ? 1 : 0;
     return computer_players_configure(state, profile, build_lists);
+}
+
+bool set_match_build_menus(Match& match, std::span<const uint16_t> menus) {
+    return computer_players_set_build_menus(match_computer_players(match), menus);
 }
 
 bool reload_match_computer_profiles(Match& match, std::string_view profile) {

@@ -42,6 +42,7 @@
 #include "oa/data/brain_library/seats.hpp"
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/data/limits.hpp"
+#include "oa/sim/match_runtime/order_hooks.hpp"
 #include "oa/sim/gameplay_input/input.hpp"
 #include "oa/sim/gameplay_input/order_cursor.hpp"
 #include "oa/ui/gui_input/gadget_panel.hpp"
@@ -468,7 +469,19 @@ struct PackageOptions;
 
 class MapPacks;
 struct PackMap;
+struct RecordedPackChoice;
 class OaLayer;
+
+/// How a recorded file stem was taken.
+///
+/// Playback uses this when a folded map name matches one file of the game
+/// and no pack map. The skirmish selector is tried first. A file it refuses
+/// is offered to the campaign loader.
+enum class RecordedFile : uint8_t {
+    missing,  ///< neither took the file
+    selected, ///< the skirmish selector took it
+    mission,  ///< the campaign loader took it
+};
 
 namespace content {
 class Service;
@@ -949,6 +962,33 @@ class Runtime final : public menu::Host,
     ///
     /// @param fixed_by_setup true when the setup itself asked for fixed starts
     void publish_brain_starts(bool fixed_by_setup);
+
+    /// Publishes the recorded match's start list for a replay seat
+    /// (runtime_campaign.cpp).
+    ///
+    /// The list is every start of the schema chosen for the recorded players
+    /// who are not watching. The rule is fixed when the host block has fixed
+    /// locations, and random when it does not or there is no host block.
+    /// Under fixed starts `dealt` is each player's start taken from the
+    /// recording's opening commander creates, and a seat can read every one
+    /// that was found from `start`. A player with no such create stays empty
+    /// until the create is noted. Under random `dealt` is ignored and each
+    /// start is noted where that player's commander is created. Does nothing
+    /// without a match, brains state or a schema, and does not replace a list
+    /// already published. A live match never calls this.
+    ///
+    /// @param dealt one start index per player, -1 when the opening has none
+    void publish_replay_starts(const std::array<int32_t, OA_PLAYER_COUNT>& dealt);
+
+    /// The schema start nearest a map pixel, for a replay's opening creates.
+    ///
+    /// The schema is the one `publish_replay_starts` publishes. The index is
+    /// the schema's own, which a seat reads one higher.
+    ///
+    /// @param x map pixels across
+    /// @param z map pixels down
+    /// @return the index, or -1 when no schema start exists
+    [[nodiscard]] int32_t replay_schema_start_nearest(int32_t x, int32_t z) const;
 
     /// Tells whether the match's map places units for the neutral player,
     /// which the team start positions read.
@@ -7759,6 +7799,26 @@ class Runtime final : public menu::Host,
 
   public:
 
+    /// The pack map playback uses for a name a recording stores.
+    ///
+    /// An exact stem or mission name wins. When nothing matches, every `[`
+    /// is read as `(` and every `]` as `)`, against file stems only. The
+    /// pack is not mounted. The game's own maps are not consulted.
+    ///
+    /// @param recorded the name the recording stores
+    /// @param choice the one map, or every folded stem when more than one matches
+    void recorded_pack_choice(std::string_view recorded, RecordedPackChoice& choice) const;
+
+    /// Takes a file stem for playback: the skirmish selector, then the campaign loader.
+    ///
+    /// A stem the selector accepts is that map. A stem it refuses is a
+    /// campaign mission when the loader has the file. Nothing is mounted
+    /// from a map pack.
+    ///
+    /// @param stem the file name without its extension
+    /// @return which one took it; missing when neither did
+    [[nodiscard]] RecordedFile take_recorded_file(std::string_view stem);
+
     /// Replaces the mutators the next matches apply.
     ///
     /// The list is top first. An empty list applies nothing. A match already
@@ -8363,6 +8423,58 @@ class Runtime final : public menu::Host,
     /// @return the brains, in the order they were seated
     [[nodiscard]] const std::vector<BrainSeat>& seated_brains() const noexcept;
 
+    /// Seats a replay brain beside each recorded player a playback names,
+    /// before its first tick, then creates the brain log and the record file
+    /// the command named.
+    ///
+    /// `brain` is a brain folder (a path that holds `/` or `\`, or starts
+    /// with `.`), a `.oabrain` package, or an installed brain's id, read as
+    /// a brain seat reads it. A brain that cannot be read, or a level or an
+    /// option it does not have, throws std::runtime_error. Each replay seat
+    /// keeps its player's sight under the recording's own visibility rules,
+    /// which the record's header states. Each replay seat
+    /// seated prints `replay brain: slot N watches ID VERSION at LEVEL`; one
+    /// that does not fit or fails its load, `fits` or `start` prints
+    /// `replay brain: slot N removed: REASON` and the playback goes on. `N`
+    /// is the recorded player's slot from 1.
+    ///
+    /// @param brain the brain; empty seats no replay seat
+    /// @param level the level's id; empty is the brain's first level
+    /// @param options option ids and their text, in the order given
+    /// @param players the recorded players to watch, as engine player indices
+    /// @param visibility the recording's own rules: the mapping,
+    ///     line-of-sight and altitude-sight bits of Game.visibility_flags as
+    ///     the recorded game set them, before playback showed its viewer the
+    ///     whole map
+    /// @param turn_millis real time one replay seat's turn may run, in
+    ///     milliseconds. 0 keeps the 250 milliseconds a match seat uses. It
+    ///     does not change a match seat.
+    /// @param dealt each player's fixed start, or -1. Ignored when the
+    ///     recording's starts were not fixed.
+    void seat_replay_brains(
+        std::string_view brain,
+        std::string_view level,
+        const std::vector<std::pair<std::string, std::string>>& options,
+        std::span<const uint8_t> players,
+        uint8_t visibility,
+        uint32_t turn_millis,
+        const std::array<int32_t, OA_PLAYER_COUNT>& dealt
+    );
+
+    /// Follows the recorded game's outcome after one tick of a playback that
+    /// seated replay seats: the first tick at which every recorded player
+    /// outside one alliance has no live unit, once every recorded player has
+    /// had one, decides it. Later ticks change nothing.
+    void follow_replay_outcome();
+
+    /// Writes one result line to the record file for each replay seat the
+    /// playback seated, as the playback ends: the recorded player's outcome,
+    /// the tick that decided it, its live units, the tick a removed seat
+    /// was removed at, and, when the game was decided, the seats of that
+    /// alliance as they stood at the decided tick. Nothing is written
+    /// without a record file or replay seats.
+    void write_replay_brain_results();
+
     /// The seats the last successful load of a saved game handed to the match.
     ///
     /// Empty when that load seated no brain, and after a load that stopped
@@ -8942,6 +9054,9 @@ class Runtime final : public menu::Host,
     /// The open brain log and record file (runtime_brain_logs.cpp).
     struct BrainTraceFiles;
 
+    /// The open order log (runtime_brain_logs.cpp).
+    struct OrderLogState;
+
     /// The minimap movie, its track and the match they follow
     /// (runtime_minimap_movie.cpp).
     struct MinimapMovieRun;
@@ -8989,6 +9104,11 @@ class Runtime final : public menu::Host,
     ///
     /// @param state state to free; null is allowed
     static void destroy_brain_trace_files(BrainTraceFiles* state) noexcept;
+
+    /// Frees the order log.
+    ///
+    /// @param state state to free; null is allowed
+    static void destroy_order_log(OrderLogState* state) noexcept;
 
     /// Frees the pack maps' state.
     ///
@@ -12090,25 +12210,29 @@ class Runtime final : public menu::Host,
     /// Copies the playing campaign schema's start-position rules, in rule order.
     void note_campaign_map_starts();
 
-    /// Installs the brain log and record hooks when the command asked for a file.
+    /// Installs the brain log, record and order-log hooks.
     ///
-    /// Lines and samples that arrive before the files exist are kept until
-    /// `open_brain_log_files`. Neither hook is installed when no file was
-    /// asked for, so a match with no file plays as before.
+    /// A windowed Brain Lab match shows lines in its console and creates no
+    /// file holder unless `--brain-trace`, `--brain-record` or `--order-log`
+    /// names a file. Lines, samples and orders that arrive before the files
+    /// exist are kept until `open_brain_log_files`. A match with no file and
+    /// no Brain Lab window installs no hook.
     void install_brain_log_hooks();
 
-    /// Creates the brain log and the record file, when the command named them.
+    /// Creates the brain log, the record file and the order log, when the
+    /// command named them.
     ///
-    /// The record file's first line is its header. Samples kept before the
-    /// file existed follow that line. Throws std::runtime_error when a named
-    /// file cannot be created.
+    /// The record file's first line is its header, and so is the order log's.
+    /// Samples and orders kept before the files existed follow that line.
+    /// Throws std::runtime_error when a named file cannot be created.
     void open_brain_log_files();
 
-    /// Writes one result line for each seat of a brain match that played.
+    /// Writes one result line for each seat of a brain match or Brain Lab
+    /// match that played.
     ///
-    /// @param winner the winning player, or 255 when there is none
-    /// @param live live units of player 0 and player 1
-    void write_brain_record_results(uint8_t winner, const uint32_t* live);
+    /// @param seats the seats, in report order
+    /// @param tick the tick the match stopped on
+    void write_brain_record_results(std::span<const BrainRecordSeat> seats, uint32_t tick);
 
     /// Keeps one tick of the brain log. A null runtime does nothing.
     static void brain_log_lines(void* context, std::string_view text) noexcept;
@@ -12116,6 +12240,26 @@ class Runtime final : public menu::Host,
     /// Keeps one training sample. A null runtime does nothing.
     static void
     brain_log_sample(void* context, const oa::sim::brains::RecordSample& sample) noexcept;
+
+    /// Keeps one order a seat gave. A null runtime does nothing.
+    ///
+    /// @param context the runtime
+    /// @param order the order
+    static void
+    order_log_notice(void* context, const oa::sim::match_runtime::IssuedOrder& order) noexcept;
+
+    /// Notes the processor time around one seat's turn, and writes the record
+    /// lines that turn kept.
+    ///
+    /// `after` is false before the turn and true after it. A computer seat
+    /// and a replay seat are both noted. A turn line is written only when
+    /// `--brain-turn-times` is set. The lines a turn recorded are written
+    /// after it returns. The brain is not given a clock.
+    ///
+    /// @param context the runtime
+    /// @param player the engine's player index
+    /// @param after false before the turn, true once it has returned
+    static void brain_turn_bound(void* context, uint8_t player, bool after) noexcept;
 
     /// Remembers the computer seats a setup starts with and holds the brains
     /// the next match seats.
@@ -17176,7 +17320,13 @@ class Runtime final : public menu::Host,
     ///
     /// A paused match sends the click to the pause menu instead. Its page and
     /// menu requests are serviced here at once instead of waiting in
-    /// frame_flags for the next frame's page-flag pass.
+    /// frame_flags for the next frame's page-flag pass. Loading the page
+    /// writes each button's frame size over the size in the file, or the
+    /// shared BUTTONS0 frame when the button has no sequence of its own. A
+    /// button written at zero size is therefore not zero-size once the page
+    /// is showing. COREMPTY1 and COREMPTY2 are written at zero size and take
+    /// BUTTONS0. A button that is still zero-size after loading fails the
+    /// press rule, so a key bound to it does nothing.
     ///
     /// @param index gadget index in the match HUD
     /// @param left_button false for a right click
@@ -26159,6 +26309,51 @@ class Runtime final : public menu::Host,
     /// The brains the running match seated. Empty when no match is running.
     std::vector<BrainSeat> seated_brains_;
 
+    /// A replay seat a playback seated, as the record file names it.
+    struct ReplayBrainSeat {
+        uint8_t player{};        ///< the recorded player, 0 to 9
+        std::string id{};        ///< the brain's id
+        std::string version{};   ///< the brain's version
+        std::string level{};     ///< the level it plays
+        bool removed{};          ///< a turn failed or ran past its allowance
+        uint32_t removed_tick{}; ///< the tick it was removed at
+    };
+
+    /// The replay seats the last playback seated, in player order.
+    std::vector<ReplayBrainSeat> replay_brains_;
+
+    /// The recording's own visibility rules, from seat_replay_brains until
+    /// the record's header states them. Empty for a match.
+    std::optional<uint8_t> replay_visibility_{};
+
+    /// What follow_replay_outcome has found so far.
+    struct ReplayOutcome {
+        std::array<bool, OA_PLAYER_COUNT> had_units{}; ///< the player has had a live unit
+        bool decided{};                                ///< one alliance was left
+        uint32_t decided_tick{};                       ///< the tick that decided it
+        std::array<bool, OA_PLAYER_COUNT> won{};       ///< in the alliance left
+        /// Seats of the alliance that was left, from 1, in slot order.
+        std::array<uint8_t, OA_PLAYER_COUNT> alliance{};
+        uint8_t alliance_count{}; ///< how many entries of `alliance` are set
+    };
+
+    /// The outcome follow_replay_outcome has followed this playback.
+    ReplayOutcome replay_outcome_{};
+
+    /// Notes a replay seat's removal after its turn failed or spent its bank,
+    /// and prints `replay brain: slot N removed: REASON`.
+    ///
+    /// @param context the runtime
+    /// @param player the recorded player
+    /// @param tick the tick of the turn
+    /// @param error why the turn failed
+    static void replay_brain_stopped(
+        void* context,
+        uint8_t player,
+        uint32_t tick,
+        const oa::data::script_host::ScriptError& error
+    );
+
     /// A brain another machine's computer plays, as the room showed it.
     struct RemotePlayedBrain {
         int32_t player{};         ///< the player, 0 to 9
@@ -26247,6 +26442,10 @@ class Runtime final : public menu::Host,
     /// asks for either.
     std::unique_ptr<BrainTraceFiles, void (*)(BrainTraceFiles*) noexcept> brain_trace_files_{
         nullptr, destroy_brain_trace_files
+    };
+    /// The order log for this run. Null until a match asks for one.
+    std::unique_ptr<OrderLogState, void (*)(OrderLogState*) noexcept> order_log_{
+        nullptr, destroy_order_log
     };
     // The registries and their catalogues; null until start_content.
     std::unique_ptr<ContentState, void (*)(ContentState*) noexcept> content_{

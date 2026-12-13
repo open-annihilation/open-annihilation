@@ -7,17 +7,29 @@
 #include "oa/app/game_directory.hpp"
 #include "oa/app/enhanced_mode.hpp"
 #include "oa/app/runtime.hpp"
+#include "map_packs.hpp"
 #include "network_play.hpp"
 #include "oa/app/check_host.hpp"
 #include "oa/app/minimap_movie.hpp"
 #include "oa/app/replay_watch.hpp"
+#include "demo_export.hpp"
 #include "demo_state.hpp"
 #include "net_options.hpp"
 #include "wire_rules_binding.hpp"
 
+#include "oa/netgame/frame.hpp"
+#include "oa/netgame/match/launch.hpp"
 #include "oa/netgame/match/net_match.hpp"
+#include "oa/netgame/network.hpp"
+#include "oa/netgame/records.hpp"
+#include "oa/formats/tad.hpp"
 #include "oa/session/demo.hpp"
+#include "oa/session/demo/enhanced_sector.hpp"
+#include "oa/core/player.h"
+#include "oa/core/player_setup.h"
 #include "oa/core/unit_def.h"
+#include "oa/data/mod_profile.hpp"
+#include "oa/formats/oademo/oademo.hpp"
 #include "oa/data/brain_library/seats.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/mutators/choice.hpp"
@@ -35,6 +47,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -51,8 +64,68 @@ namespace {
 
 namespace demo = oa::session::demo;
 
-constexpr std::size_t kReportedExtraDefinitions = 8;
 constexpr int32_t kFixedOne = 1 << 16;
+// The first commander creates sit on these ticks. A player with none keeps
+// an empty start until the create arrives.
+constexpr uint32_t kOpeningCommanderTick = 2;
+
+// The start nearest each player's first commander create in the opening frames.
+// A player with no such create stays -1.
+void opening_commander_starts(
+    Runtime& runtime,
+    const demo::DemoPlayback& playback,
+    const oa::World& world,
+    std::array<int32_t, OA_PLAYER_COUNT>& starts
+) {
+    starts.fill(-1);
+    std::array<uint8_t, OA_PLAYER_COUNT> seen{};
+    const std::vector<demo::DemoFrame> frames =
+        demo::demo_frames_through(playback, kOpeningCommanderTick);
+    for (const demo::DemoFrame& frame : frames) {
+        const uint32_t player_id = playback.sender_ids[frame.sender];
+        int slot = -1;
+        for (uint8_t index = 0; index < OA_PLAYER_COUNT; ++index) {
+            const oa::Player& player = world.game.players[index];
+            if (player.in_use != 0 && player.player_id == player_id) {
+                slot = static_cast<int>(index);
+                break;
+            }
+        }
+        if (slot < 0 || seen[static_cast<std::size_t>(slot)] != 0)
+            continue;
+        const auto unwrapped = oa::netgame::network::unwrap_frame(frame.datagram);
+        if (!unwrapped.ok())
+            continue;
+        const auto& bytes = *unwrapped.value;
+        for (std::size_t offset = oa::netgame::frame_header_bytes; offset < bytes.size();) {
+            const std::size_t length = oa::formats::tad::record_length(
+                {bytes.data() + offset, bytes.size() - offset}, demo::forms_for(playback.limits)
+            );
+            if (length == 0)
+                break;
+            if (bytes[offset] == static_cast<uint8_t>(oa::netgame::RecordType::unit_created)) {
+                oa::netgame::UnitCreatedRecord created{};
+                if (oa::netgame::decode_record(bytes.data() + offset, length, &created) ==
+                    oa::netgame::WireError::ok) {
+                    const bool commander = world.unit_defs != nullptr &&
+                                           created.unit_def_index < world.unit_def_count &&
+                                           (world.unit_defs[created.unit_def_index].abilities &
+                                            OA_UNIT_DEF_ABILITY_COMMANDER) != 0;
+                    if (commander) {
+                        const int32_t index = runtime.replay_schema_start_nearest(
+                            created.position[0] >> 16, created.position[2] >> 16
+                        );
+                        if (index >= 0)
+                            starts[static_cast<std::size_t>(slot)] = index;
+                        seen[static_cast<std::size_t>(slot)] = 1;
+                    }
+                }
+            }
+            offset += length;
+        }
+    }
+}
+
 constexpr uint64_t kMillisecondsPerSecond = 1000;
 constexpr std::string_view kNeedsMod =
     "This recording needs a mod with {n} weapon types and {m} sides.";
@@ -73,6 +146,28 @@ std::string fill_recorded_refusal(std::string_view stored) {
     if (at != std::string::npos)
         sentence.replace(at, token.size(), stored);
     return sentence;
+}
+
+/// File stems of installed maps whose name is `folded`, with A-Z read as a-z.
+///
+/// Pack files are left out: a pack map is chosen from the Maps folder. The
+/// names are the store's own, which folds A-Z to a-z.
+///
+/// @param runtime the running game
+/// @param folded the recorded name with `[` read as `(` and `]` as `)`
+/// @return the stems, one each
+std::vector<std::string> installed_stems_matching(Runtime& runtime, std::string_view folded) {
+    const CheckHost host = check_host(runtime);
+    const oa::AssetStore* assets = host.assets == nullptr ? nullptr : host.assets(host.context);
+    if (assets == nullptr)
+        return {};
+    std::vector<std::string> found;
+    for (const std::string& path : assets->list_effective("maps", ".ota", false)) {
+        const std::string stem = path_to_utf8(path_from_utf8(path).stem());
+        if (same_recorded_name(stem, folded))
+            found.push_back(stem);
+    }
+    return found;
 }
 
 /// The catalogue sentence with the sector's two counts in place of {n} and {m}.
@@ -140,6 +235,45 @@ void mark_mission_units(void* context, oa::UnitDef* headers, uint32_t count) {
     }
 }
 
+/// The recorded players --replay-brain-seats names, as engine player indices.
+///
+/// Without a --replay-brain there are none. `all`, or no --replay-brain-seats, is
+/// every recorded player that is not a watcher. A slot that is not a
+/// recorded player, or a watcher's, throws std::runtime_error.
+///
+/// @param playback the recording
+/// @return the players, in the order named
+std::vector<uint8_t> replay_brain_players(const demo::DemoPlayback& playback) {
+    const NetOptions& options = net_options();
+    std::vector<uint8_t> players;
+    if (options.replay_brain.empty())
+        return players;
+    const std::size_t recorded = playback.players.size();
+    const auto watches = [&playback](std::size_t slot) {
+        return (playback.players[slot].info.options & OA_SETUP_OPTION_WATCHER) != 0;
+    };
+    if (!options.replay_brain_seats || options.replay_brain_seats->empty()) {
+        for (std::size_t slot = 0; slot < recorded && slot < OA_PLAYER_COUNT; ++slot)
+            if (!watches(slot))
+                players.push_back(static_cast<uint8_t>(slot));
+        return players;
+    }
+    for (const uint8_t named : *options.replay_brain_seats) {
+        const std::size_t slot = static_cast<std::size_t>(named) - 1;
+        if (named == 0 || slot >= recorded)
+            throw std::runtime_error(
+                "--replay-brain-seats: slot " + std::to_string(named) +
+                " is not a recorded player; the recording holds " + std::to_string(recorded)
+            );
+        if (watches(slot))
+            throw std::runtime_error(
+                "--replay-brain-seats: slot " + std::to_string(named) + " watched the recorded game"
+            );
+        players.push_back(static_cast<uint8_t>(slot));
+    }
+    return players;
+}
+
 } // namespace
 
 void NetworkPlay::destroy_demo_session(DemoState* session) noexcept {
@@ -173,26 +307,21 @@ void NetworkPlay::start_demo_playback() {
     namespace mode = oa::data::enhanced_mode;
     mode::Choice enhanced_choice{};
     std::string stored_version;
-    if (const auto* sector = oa::formats::tad::find_sector(
-            session->playback.demo, oa::formats::tad::SectorType::enhanced_mode
-        )) {
-        const auto saved = oa::formats::tad::decode_enhanced_mode_sector(*sector);
-        if (!saved)
-            throw std::runtime_error("demo playback: Enhanced Mode rules cannot be read");
-        const auto features = mode::features_from_sector_bits(saved->feature_bits);
-        if (saved->needed_version != 0) {
-            const uint32_t packed = saved->needed_version;
-            stored_version = std::to_string(packed >> 16) + "." +
-                             std::to_string((packed >> 8) & 0xffu) + "." +
-                             std::to_string(packed & 0xffu);
-        }
-        if (!features) {
-            const std::string sentence = fill_recorded_refusal(stored_version);
-            std::cerr << sentence << '\n';
-            throw std::runtime_error(sentence);
-        }
-        enhanced_choice.revision = saved->revision;
-        enhanced_choice.features = *features;
+    const demo::EnhancedSector enhanced = demo::enhanced_sector(session->playback.demo);
+    switch (enhanced.status) {
+    case demo::EnhancedSectorStatus::absent:
+        break;
+    case demo::EnhancedSectorStatus::unreadable:
+        throw std::runtime_error("demo playback: Enhanced Mode rules cannot be read");
+    case demo::EnhancedSectorStatus::unknown_features: {
+        const std::string sentence = fill_recorded_refusal(enhanced.version);
+        std::cerr << sentence << '\n';
+        throw std::runtime_error(sentence);
+    }
+    case demo::EnhancedSectorStatus::read:
+        enhanced_choice = enhanced.choice;
+        stored_version = enhanced.version;
+        break;
     }
     if (mode::choice_lacks_support(enhanced_choice)) {
         const std::string sentence = fill_recorded_refusal(stored_version);
@@ -275,6 +404,10 @@ void NetworkPlay::start_demo_playback() {
             }
         }
     }
+    // Replay seats watch the --play-demo recording only. The slots are checked
+    // before the match is built.
+    const std::vector<uint8_t> watched =
+        staged ? std::vector<uint8_t>{} : replay_brain_players(session->playback);
     const bool ignore_unit_table = staged ? !staged->strict : net_options().demo_ignore_unit_table;
     const auto& recording = session->playback.demo;
     const auto& players = recording.players;
@@ -292,8 +425,34 @@ void NetworkPlay::start_demo_playback() {
     const bool slotless = demo::demo_watches_without_slot(session->playback);
     if (players.size() >= OA_PLAYER_COUNT && !slotless)
         throw std::runtime_error(std::string{oa::data::languages::interface_text(kNoWatcherSlot)});
-    if (!select_map_named(recording.map_name))
-        throw std::runtime_error("demo map '" + recording.map_name + "' is not installed");
+    // The game's own maps, then a pack's mission name or stem, are matched
+    // exactly. A name that matches neither is tried once more with every [
+    // read as ( and every ] as ), against file stems only. Two such stems
+    // are refused by name. An exact match is never replaced by that try.
+    if (!select_map_named(recording.map_name)) {
+        RecordedPackChoice choice;
+        runtime_.recorded_pack_choice(recording.map_name, choice);
+        std::vector<std::string> installed;
+        const std::string folded = parentheses_for_brackets(recording.map_name);
+        if (folded != recording.map_name)
+            installed = installed_stems_matching(runtime_, folded);
+        const RecordedPlayback decided =
+            resolve_recorded_playback(recording.map_name, choice, installed);
+        if (!decided.refusal.empty())
+            throw std::runtime_error(decided.refusal);
+        // A pack map is `<stem>@<id>`. An installed stem is a file of the
+        // game, and one the skirmish selector refuses may be a campaign mission.
+        if (choice.map) {
+            if (!select_map_named(decided.name))
+                throw std::runtime_error("demo map '" + recording.map_name + "' is not installed");
+        } else {
+            const RecordedFile taken = runtime_.take_recorded_file(decided.name);
+            mission_map_taken_ = taken == RecordedFile::mission;
+            if (taken == RecordedFile::missing)
+                throw std::runtime_error("demo map '" + recording.map_name + "' is not installed");
+        }
+        std::cerr << decided.line << '\n';
+    }
     // The stream names the map. A map only the campaign loader accepts is a
     // mission, whatever the container's description says, and playback keeps
     // the definitions the recording's unit checks name.
@@ -362,29 +521,35 @@ void NetworkPlay::start_demo_playback() {
     const auto keys = unit_table_keys(runtime_.unit_table_.tables);
     std::vector<std::size_t> extra;
     const auto check = demo::demo_check_unit_table(session->playback, keys, &extra);
-    std::string table_line = "demo unit table: " + std::to_string(check.recorded) + " recorded, " +
-                             std::to_string(check.matched) + " matched, " +
-                             std::to_string(check.missing) + " missing, " +
-                             std::to_string(check.extra) + " extra here";
-    for (std::size_t i = 0; i < extra.size() && i < kReportedExtraDefinitions; ++i)
-        table_line += (i == 0 ? " (" : ", ") + runtime_.spawn_type_names_[extra[i] + 1];
-    if (!extra.empty())
-        table_line += extra.size() > kReportedExtraDefinitions ? ", ...)" : ")";
-    std::cerr << table_line << '\n';
+    std::vector<std::string> extra_names;
+    extra_names.reserve(extra.size());
+    for (const std::size_t index : extra)
+        extra_names.push_back(runtime_.spawn_type_names_[index + 1]);
+    const demo::UnitTableText table = demo::demo_unit_table_text(check, extra_names);
+    std::cerr << table.line << '\n';
     const oa::data::mutators::Loadout* applied = runtime_.match_loadout();
     const std::size_t applied_count = applied == nullptr ? 0 : applied->entries.size();
     std::cerr << "demo mutators: " << applied_count << " applied\n";
     if (!check.identical && !ignore_unit_table)
-        throw std::runtime_error(
-            "demo playback needs the recording's unit definitions: " + table_line
-        );
+        throw std::runtime_error(table.refusal);
     demo_unit_table_differs_ = !check.identical;
     session->unicode_chat = unicode_chat();
     // The recorded game's notices read in the language shown.
     session->game_text_context = this;
     session->translate_game_text = translate_text;
-    if (!demo::demo_session_begin(session.get(), runtime_.match_.get(), &error))
+    sim::match_runtime::Match* const played = runtime_.match_.get();
+    // The rules the recorded game was played under: these flags with the
+    // host's options applied, as binding the players applies them before
+    // the viewer is shown the whole map.
+    const uint8_t flags_before_binding = played->state().game.visibility_flags;
+    if (!demo::demo_session_begin(session.get(), played, &error))
         throw std::runtime_error("demo playback: " + error);
+    const oa::PlayerSetupInfo* recorded_host =
+        oa::netgame::match::launch_host_info(&played->state());
+    const uint8_t recorded_visibility =
+        recorded_host != nullptr
+            ? oa::netgame::match::match_host_visibility(flags_before_binding, *recorded_host)
+            : flags_before_binding;
     // The meteor storm's state is the runtime's, and the match's next tick reads it.
     session->keyframe_extension.context = &runtime_;
     session->keyframe_extension.save_sections = [](void* context,
@@ -402,6 +567,65 @@ void NetworkPlay::start_demo_playback() {
     };
     // Mission start rebuilds the sight grids once the players are seated.
     runtime_.reset_match_sight(true);
+    // Replay seats sit beside the recorded players before the first tick, and
+    // the record file opens with them. The players stay mirrored.
+    // Fixed starts are read only when a replay brain is being seated. A
+    // plain playback prints nothing about them. The starts are the ones the
+    // recording's opening commander creates stand on. The live deal is only
+    // a cross-check, printed when it differs. The profile's team rule is
+    // read for that call only.
+    std::array<int32_t, OA_PLAYER_COUNT> dealt{};
+    dealt.fill(-1);
+    const NetOptions& replay_options = net_options();
+    const bool seating_replay_brains =
+        !staged && !replay_options.replay_brain.empty() && !watched.empty();
+    const bool fixed_starts = seating_replay_brains && recorded_host != nullptr &&
+                              (recorded_host->options & OA_SETUP_OPTION_FIXED_LOCATIONS) != 0;
+    if (fixed_starts) {
+        oa::World& world = played->state();
+        opening_commander_starts(runtime_, session->playback, world, dealt);
+        std::array<int32_t, OA_PLAYER_COUNT> live_deal{};
+        live_deal.fill(-1);
+        std::array<uint32_t, OA_PLAYER_COUNT> host_slots{};
+        host_slots.fill(oa::netgame::match::no_player_id);
+        for (uint8_t slot = 0; slot < OA_PLAYER_COUNT; ++slot) {
+            oa::Player& player = world.game.players[slot];
+            if (player.in_use == 0 || oa::netgame::match::match_slot_watcher(&world, slot))
+                continue;
+            host_slots[slot] = player.player_id;
+        }
+        const auto* saved_rules = session->net.match_rules;
+        const bool saved_neutral = session->net.map_neutral_units;
+        if (const auto* profile = runtime_.mod_profile())
+            session->net.match_rules = &profile->rules;
+        session->net.map_neutral_units = runtime_.map_places_neutral_units();
+        (void)oa::netgame::match::net_match_fixed_start_positions(
+            &session->net, host_slots, live_deal
+        );
+        session->net.match_rules = saved_rules;
+        session->net.map_neutral_units = saved_neutral;
+        for (std::size_t player = 0; player < dealt.size(); ++player) {
+            if (dealt[player] < 0 || live_deal[player] < 0 || dealt[player] == live_deal[player])
+                continue;
+            std::fprintf(
+                stderr,
+                "replay starts: player %u the live deal gives start %d and the recording's "
+                "commander gives %d\n",
+                static_cast<unsigned>(player) + 1u,
+                static_cast<int>(live_deal[player]) + 1,
+                static_cast<int>(dealt[player]) + 1
+            );
+        }
+    }
+    runtime_.seat_replay_brains(
+        staged ? std::string_view{} : std::string_view{replay_options.replay_brain},
+        replay_options.replay_brain_level,
+        replay_options.replay_brain_options,
+        watched,
+        recorded_visibility,
+        replay_options.replay_brain_millis.value_or(0),
+        dealt
+    );
     // The recorded game is loaded, as a network game is; its players' pass
     // waits for the first tick.
     session->match->finish_load();
@@ -643,6 +867,150 @@ bool NetworkPlay::run_keyframe_check(uint32_t at, bool* finished) {
     return same && !faulted;
 }
 
+namespace {
+
+// The export the headless loop is writing, and the record hook it replaced.
+// Set only while that loop's hook is installed. A failed write stops further
+// lines and is reported once the playback returns.
+DemoExport* playback_export = nullptr;
+void (*playback_previous)(void*, uint32_t, const uint8_t*, std::size_t) = nullptr;
+bool playback_write_failed = false;
+
+/// The header for the recording now playing.
+///
+/// The base game, and a profile that only names that game, are not a mod.
+///
+/// @param session the playback
+/// @param profile the mod the game loaded, or null
+/// @return the header
+DemoExportHeader
+header_for(const demo::DemoSession& session, const oa::data::mod_profile::ModProfile* profile) {
+    DemoExportHeader described;
+    const auto& recording = session.playback.demo;
+    described.map = recording.map_name;
+    if (const auto* sector = oa::formats::tad::find_sector(
+            recording, oa::formats::tad::SectorType::recorder_version
+        ))
+        described.recorder = std::string(oa::formats::tad::sector_text(*sector));
+    described.unit_table_sha256 =
+        oa::formats::oademo::unit_table_digest(recording.unit_checks).sha256;
+    if (profile != nullptr && !profile->id.empty() && profile->id != "base-game" &&
+        profile->id != "ta-3.1c")
+        described.mod = DemoExportMod{profile->id, profile->version};
+    described.players.reserve(recording.players.size());
+    for (std::size_t index = 0; index < recording.players.size(); ++index) {
+        const auto& recorded = recording.players[index];
+        const auto bound = demo::demo_recorded_player(recording, recorded);
+        const bool watcher = (bound.info.options & OA_SETUP_OPTION_WATCHER) != 0;
+        described.players.push_back(header_player(
+            static_cast<uint8_t>(index), bound.info.side, bound.info.color, watcher, recorded.name
+        ));
+    }
+    return described;
+}
+
+/// Prints the export's one failure line.
+void report_export_failure() {
+    if (!playback_write_failed)
+        return;
+    std::printf("demo export: could not write the file\n");
+    std::fflush(stdout);
+}
+
+/// The record hook while an export is open: notes the line, then the hook it replaced.
+///
+/// @param context the playback session
+/// @param sender_id the record's sender
+/// @param record the record, type byte first
+/// @param size its length
+void export_on_record(void* context, uint32_t sender_id, const uint8_t* record, std::size_t size) {
+    if (playback_export != nullptr && !playback_write_failed && context != nullptr) {
+        try {
+            const auto& session = *static_cast<const demo::DemoSession*>(context);
+            if (session.match != nullptr)
+                playback_export->admit_record(
+                    session.match->state(),
+                    sender_id,
+                    session.net.rules.recorder_protocol,
+                    record,
+                    size
+                );
+        } catch (const std::exception&) {
+            playback_write_failed = true;
+        }
+    }
+    if (playback_previous != nullptr)
+        playback_previous(context, sender_id, record, size);
+}
+
+/// The unit's velocity from its movement object, or zero when it has none.
+///
+/// @param context the match
+/// @param id the unit
+/// @param along_x receives the east-west velocity
+/// @param along_z receives the north-south velocity
+void velocity_along(void* context, uint16_t id, int32_t& along_x, int32_t& along_z) {
+    along_x = 0;
+    along_z = 0;
+    auto* match = static_cast<sim::match_runtime::Match*>(context);
+    if (match == nullptr)
+        return;
+    try {
+        const auto* mover = match->ground_runtime(id);
+        if (mover == nullptr)
+            return;
+        along_x = mover->movement.velocity[0];
+        along_z = mover->movement.velocity[2];
+    } catch (const std::exception&) {
+        along_x = 0;
+        along_z = 0;
+    }
+}
+
+/// Installs the export's record hook for the headless loop and puts the old one back.
+struct ExportHook {
+    DemoState* session = nullptr;
+    void (*previous)(void*, uint32_t, const uint8_t*, std::size_t) = nullptr;
+    bool armed = false;
+
+    /// Replaces the session's record hook.
+    ///
+    /// @param playing the playback
+    /// @param file the export the hook writes
+    void arm(DemoState& playing, DemoExport& file) {
+        session = &playing;
+        previous = playing.net.hooks.record_seen;
+        playback_export = &file;
+        playback_previous = previous;
+        playback_write_failed = false;
+        playing.net.hooks.record_seen = export_on_record;
+        armed = true;
+    }
+
+    /// Puts the previous record hook back.
+    void disarm() noexcept {
+        if (armed && session != nullptr)
+            session->net.hooks.record_seen = previous;
+        armed = false;
+        session = nullptr;
+        playback_export = nullptr;
+        playback_previous = nullptr;
+    }
+
+    /// Forgets the hook after the session has already been destroyed.
+    void drop() noexcept {
+        armed = false;
+        session = nullptr;
+        playback_export = nullptr;
+        playback_previous = nullptr;
+    }
+
+    /// Puts the previous hook back when the loop leaves early.
+    ~ExportHook() { disarm(); }
+};
+
+} // namespace
+
 // Replays up to ticks networked ticks and reports the full unit records the
 // recording carried for the first recorded player's first unit, and how far
 // every unit had drifted from each of its full records.
@@ -698,12 +1066,56 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
         demo_->clock.reel().set_working_bytes(
             demo_->keyframe_scratch_bytes + demo_->keyframe_image_bytes
         );
+    // The export covers the replay after a keyframe check, seeks included, and
+    // not the check's own frames: those are restored and would not rewind the file.
+    std::optional<DemoExport> playback_file;
+    ExportHook playback_hook;
+    std::vector<DemoExportWatch> build_seen;
+    const auto export_write = [&](const auto& write) {
+        if (!playback_file || playback_write_failed)
+            return;
+        try {
+            write();
+        } catch (const std::exception&) {
+            playback_write_failed = true;
+        }
+    };
+    const auto recorded_players = static_cast<uint8_t>(
+        std::min(playback.demo.players.size(), static_cast<std::size_t>(OA_PLAYER_COUNT))
+    );
+    if (!net_options().demo_export.empty()) {
+        try {
+            playback_file.emplace(net_options().demo_export);
+            playback_file->write_header(header_for(*demo_, runtime_.mod_profile()));
+            playback_file->remember_units(world, build_seen);
+            playback_file->note_alliances(world.game.tick, world, recorded_players);
+            playback_hook.arm(*demo_, *playback_file);
+        } catch (const std::exception&) {
+            playback_write_failed = true;
+            playback_file.reset();
+        }
+    }
     follow_play_head(world.game.tick);
     perform_due_seeks(false, &finished, {}, false, nullptr);
+    if (!demo_) {
+        playback_hook.drop();
+        report_export_failure();
+        return 1;
+    }
     while (demo_ && !finished && world.game.tick < ticks) {
         step_demo_frame();
-        if (!demo_)
+        if (!demo_) {
+            playback_hook.drop();
             break;
+        }
+        export_write([&] {
+            playback_file->note_frame(world, build_seen);
+            playback_file->note_alliances(world.game.tick, world, recorded_players);
+            if (world.game.tick % 30u == 0)
+                playback_file->write_tracks(world.game.tick, world, velocity_along, demo_->match);
+        });
+        // A replay seat's result is decided when the recorded game is.
+        runtime_.follow_replay_outcome();
         if (drawing) {
             place_demo_camera();
             host.compose(host.context);
@@ -711,9 +1123,18 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
         follow_play_head(world.game.tick);
         finished = demo::demo_session_finished(*demo_);
         perform_due_seeks(false, &finished, {}, false, nullptr);
+        if (!demo_) {
+            playback_hook.drop();
+            break;
+        }
     }
-    if (!demo_)
+    if (!demo_) {
+        playback_hook.drop();
+        report_export_failure();
         return 1;
+    }
+    // Each replay seat's recorded player, as the playback ends.
+    runtime_.write_replay_brain_results();
     std::printf(
         "demo tick %u: digest %016llx, %u live units, frames %u/%zu%s\n",
         world.game.tick,
@@ -777,17 +1198,34 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
             drift->drift_max
         );
     const auto& stats = playback.stats;
-    std::printf("%s\n", demo::demo_summary_line(demo::demo_summary_of(*demo_)).c_str());
+    const std::string summary = demo::demo_summary_line(demo::demo_summary_of(*demo_));
+    if (playback_file) {
+        export_write([&] {
+            std::vector<DemoExportSeat> seats;
+            const auto recorded_count = demo_->playback.demo.players.size();
+            seats.reserve(recorded_count);
+            for (std::size_t index = 0; index < recorded_count; ++index)
+                seats.push_back(DemoExport::seat_of(world, static_cast<uint8_t>(index)));
+            playback_file->write_end(world.game.tick, seats, summary);
+            playback_hook.disarm();
+            playback_file->close();
+        });
+        if (playback_write_failed)
+            playback_hook.disarm();
+    }
+    std::printf("%s\n", summary.c_str());
     if (stats.unknown_senders != 0)
         std::printf("demo packets from unknown senders dropped: %u\n", stats.unknown_senders);
     std::fflush(stdout);
     if (drawing)
         write_ppm(options.snapshot, *host.surface(host.context));
     // The followed unit's full records ride on every units_per_player-th
-    // tick of its sender, counted on the sender's clock, so a recording of a
-    // machine that ran behind or ahead of the others is judged as the
-    // records were sent. Over a different unit table, record errors and
-    // creates past the table are only reported (demo_session_verdict).
+    // tick of its sender while that unit holds the slot, counted on the
+    // sender's clock, so a recording of a machine that ran behind or ahead
+    // of the others is judged as the records were sent. An empty slot, or
+    // another unit in it, starts the count again. Over a different unit
+    // table, record errors and creates past the table are only reported
+    // (demo_session_verdict).
     const auto period = static_cast<int64_t>(runtime_.match_->state().game.units_per_player);
     const auto verdict = demo::demo_session_verdict(*demo_, demo_unit_table_differs_);
     const bool clean = verdict.clean;
@@ -802,6 +1240,10 @@ int NetworkPlay::run_headless_demo(std::size_t ticks) {
             demo_->tracked_unit,
             static_cast<long long>(period)
         );
+    if (playback_write_failed) {
+        report_export_failure();
+        return 1;
+    }
     return clean && paced && keyframes_same ? 0 : 1;
 }
 

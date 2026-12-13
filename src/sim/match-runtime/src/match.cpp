@@ -1601,6 +1601,20 @@ bool Match::unit_shown(uint8_t player, uint16_t index) const {
 bool Match::unit_in_sight(
     uint8_t player, uint16_t index, sim::visibility_state::SightReading reading
 ) const {
+    return unit_seen(player, index, nullptr, reading);
+}
+
+bool Match::unit_seen(
+    uint8_t player,
+    uint16_t index,
+    const SightReadings* readings,
+    sim::visibility_state::SightReading reading
+) const {
+    // A unit is seen by any of four corners of its bounds.
+    const auto seen = [&](const std::array<uint32_t, 3>& corner) {
+        return readings != nullptr ? point_in_readings(*readings, corner, reading)
+                                   : point_in_sight(player, corner, reading);
+    };
     if (player >= simulation_.players.size()) {
         fault_.note("visibility owner outside player table");
         return false;
@@ -1628,17 +1642,17 @@ bool Match::unit_in_sight(
     if (!(unit.flags & OA_UNIT_FLAG_VIEWPOINT_OWNED) &&
         std::bit_cast<int32_t>(point[1]) < static_cast<int32_t>(simulation_.sea_level) * 65536)
         return false;
-    if (point_in_sight(player, point, reading))
+    if (seen(point))
         return true;
     point[0] += static_cast<uint32_t>(bounds->size_x);
-    if (point_in_sight(player, point, reading))
+    if (seen(point))
         return true;
     point[2] += static_cast<uint32_t>(bounds->size_z);
     point[1] -= static_cast<uint32_t>(bounds->size_y);
-    if (point_in_sight(player, point, reading))
+    if (seen(point))
         return true;
     point[0] -= static_cast<uint32_t>(bounds->size_x);
-    return point_in_sight(player, point, reading);
+    return seen(point);
 }
 
 namespace {
@@ -1672,12 +1686,28 @@ bool Match::point_in_sight(
     const std::array<uint32_t, 3>& position,
     sim::visibility_state::SightReading reading
 ) const {
+    // Outside line of sight a point reads the viewpoint's mapped bit.
     const auto coverage = player_coverage(player);
-    if ((state().game.visibility_flags & sim::visibility_state::update_sight_grid) == 0)
-        return point_mapped(position);
+    const SightReadings readings{
+        coverage,
+        sight_.player_bits,
+        sight_.viewpoint_player,
+        (state().game.visibility_flags & sim::visibility_state::update_sight_grid) != 0
+    };
+    return point_in_readings(readings, position, reading);
+}
+
+bool Match::point_in_readings(
+    const SightReadings& readings,
+    const std::array<uint32_t, 3>& position,
+    sim::visibility_state::SightReading reading
+) const {
     const auto index = sight_cell(sight_, position);
-    return index && *index < coverage.size() &&
-           sim::visibility_state::count_in_sight(coverage[*index], reading);
+    if (!readings.line_of_sight)
+        return index && *index < readings.mapped.size() &&
+               (readings.mapped[*index] & (1u << readings.mapped_player)) != 0;
+    return index && *index < readings.coverage.size() &&
+           sim::visibility_state::count_in_sight(readings.coverage[*index], reading);
 }
 
 bool Match::cell_or_footprint_corner_shown(
@@ -1720,6 +1750,15 @@ bool Match::player_mapped(uint8_t player, const std::array<uint32_t, 3>& positio
     if (!index)
         return false;
     return (sight_.player_bits[*index] & (1u << player)) != 0;
+}
+
+bool Match::seat_explored(uint8_t player, const std::array<uint32_t, 3>& position) const {
+    if (player >= OA_PLAYER_COUNT)
+        return false;
+    // A watched player's mapped words are its watch's, the size of the match's grid.
+    const auto mapped = seat_mapped(player);
+    const auto index = sight_cell(sight_, position);
+    return index && *index < mapped.size() && (mapped[*index] & (1u << player)) != 0;
 }
 
 bool Match::point_seen_by(uint8_t player, const std::array<uint32_t, 3>& position) const {
@@ -1805,6 +1844,119 @@ void Match::reset_sight_buffers(bool refill_mapped) {
     game.visibility_flags =
         static_cast<uint8_t>(game.visibility_flags & ~OA_VISIBILITY_FOG_MASK_CURRENT);
     game.radar_blink_flags = static_cast<uint16_t>(game.radar_blink_flags | OA_RADAR_MAPPED_DIRTY);
+}
+
+void Match::start_watch_sight(PlayerWatch& followed, uint8_t player) {
+    // The grids start as the match's start fills its own, under the followed's
+    // rules; no game is marked through them.
+    followed.sight.width = sight_.width;
+    followed.sight.height = sight_.height;
+    followed.sight.viewpoint_player = player;
+    followed.sight.game = nullptr;
+    const std::size_t cells = sight_.coverage.size();
+    const bool mapping = (followed.rules & sim::visibility_state::terrain_mapping) != 0;
+    const bool line_of_sight = (followed.rules & sim::visibility_state::update_sight_grid) != 0;
+    followed.sight.player_bits.assign(cells, mapping ? mapped_by_nobody : mapped_by_all);
+    followed.sight.coverage.assign(cells, line_of_sight ? unseen : seen_once);
+    followed.stamp_count = static_cast<uint32_t>(slots_.size());
+    followed.stamps = std::make_unique<WatchStamp[]>(slots_.size());
+    // Rules whose tables the match does not hold (altitude sight without its
+    // heights) stamp nothing: the grids stay as they were filled.
+    auto context = sight_context();
+    context.grid = &followed.sight;
+    context.visibility_flags = followed.rules;
+    if (sim::visibility_state::sight_context_error(context) != nullptr) {
+        followed.stamps.reset();
+        followed.stamp_count = 0;
+    }
+}
+
+void Match::update_watch_sight(uint8_t player) {
+    namespace visibility = sim::visibility_state;
+    if (player >= watches_.size())
+        return;
+    PlayerWatch& followed = watches_[player];
+    if (!followed.on || followed.stamps == nullptr)
+        return;
+    // The match's stamp tables and sea level, with the followed's rules, its own
+    // grid, and its own counts in the player's place.
+    auto context = sight_context();
+    context.grid = &followed.sight;
+    for (auto& counts : context.coverage)
+        counts = {};
+    context.coverage[player] = std::span<uint16_t>(followed.sight.coverage);
+    context.visibility_flags = followed.rules;
+    context.allied_vision = false;
+    // Under allied vision an ally's unit counts in the player's sight, and it
+    // maps only for its own owner.
+    auto ally_context = context;
+    ally_context.visibility_flags =
+        static_cast<uint16_t>(followed.rules & ~visibility::terrain_mapping);
+    const bool line_of_sight = (followed.rules & visibility::update_sight_grid) != 0;
+    const bool allied_vision = rules().intel.allied_los_sharing.enabled;
+    auto& world = state();
+    const auto& counted_for = world.game.players[player];
+    const uint32_t limit =
+        world.unit_slot_count < followed.stamp_count ? world.unit_slot_count : followed.stamp_count;
+    for (uint32_t slot = 1; slot < limit; ++slot) {
+        const oa::Unit& unit = world.units[slot];
+        WatchStamp& held = followed.stamps[slot];
+        const oa::UnitDef* def = unit.type_index != 0 && (unit.flags & OA_UNIT_FLAG_LIVE) != 0
+                                     ? oa::world_unit_def_of(&world, &unit)
+                                     : nullptr;
+        const bool own = def != nullptr && unit.owner_index == player;
+        const bool ally = def != nullptr && !own && allied_vision && owner_allies(unit, player);
+        const uint32_t generation =
+            own || ally ? bridge_->runtime(slots_[slot]).instance_generation : 0U;
+        // A unit that died, left the player or is another unit now takes its
+        // stamp out, as the kill handler takes a dying unit's out under line
+        // of sight.
+        if (held.counted && ((!own && !ally) || own != held.own || generation != held.generation)) {
+            if (line_of_sight) {
+                visibility::SightStamp gone{};
+                gone.owner = player;
+                gone.center_x = held.center_x;
+                gone.center_z = held.center_z;
+                gone.band = held.band;
+                gone.sight_distance = held.sight_distance;
+                visibility::remove_area_coverage(gone, context);
+            }
+            held = WatchStamp{};
+        }
+        if (!own && !ally)
+            continue;
+        auto stamp =
+            visibility::unit_sight_stamp(unit, *def, counted_for, context.minimum_height_cell);
+        if (held.counted) {
+            // A placed stamp moves when the unit's cell or band changed.
+            stamp.center_x = held.center_x;
+            stamp.center_z = held.center_z;
+            stamp.band = held.band;
+            visibility::update_area_coverage(stamp, own ? context : ally_context);
+        } else if (own) {
+            // A unit new to the followed is stamped afresh, as creation stamps it.
+            visibility::refresh_area_coverage(stamp, context);
+        } else if (line_of_sight) {
+            // An ally's unit is stamped afresh without mapping.
+            stamp.band = 0;
+            if ((followed.rules & visibility::altitude_sight_algorithm) != 0) {
+                visibility::update_area_coverage(stamp, ally_context);
+            } else {
+                const auto cell = visibility::project_sight_cell(stamp, ally_context);
+                stamp.center_x = static_cast<int16_t>(cell.center_x);
+                stamp.center_z = static_cast<int16_t>(cell.center_z);
+                stamp.band = static_cast<uint8_t>(cell.band);
+                visibility::add_area_coverage(stamp, ally_context);
+            }
+        }
+        held.center_x = stamp.center_x;
+        held.center_z = stamp.center_z;
+        held.band = stamp.band;
+        held.sight_distance = stamp.sight_distance;
+        held.counted = true;
+        held.own = own;
+        held.generation = generation;
+    }
 }
 
 void Match::notify_scenario_created(sim::unit_spawn::Slot& slot) {

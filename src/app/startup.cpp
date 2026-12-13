@@ -1148,6 +1148,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--first-run", &Options::first_run},
     {"--headless-check", &Options::headless_check},
     {"--benchmark-check", &Options::benchmark_check},
+    {"--brain-turn-times", &Options::brain_turn_times},
     {"--mute", &Options::mute},
     {"--check-match-dialogs", &Options::check_match_dialogs},
     {"--check-load-save", &Options::check_load_save},
@@ -1737,6 +1738,10 @@ take_match_option(std::string_view argument, ArgumentCursor& cursor, Options& op
     }
     if (argument == "--brain-record") {
         options.brain_record = option_value(cursor);
+        return true;
+    }
+    if (argument == "--order-log") {
+        options.order_log = option_value(cursor);
         return true;
     }
     if (argument == "--minimap-movie") {
@@ -2334,7 +2339,8 @@ void write_startup_line(std::string_view text) {
                      "SETUP] "
                      "[--brain-shadow BRAIN [--brain-shadow-sections LIST] "
                      "[--brain-shadow-log DIR]] "
-                     "[--brain-trace FILE] [--brain-record FILE] "
+                     "[--brain-trace FILE] [--brain-record FILE] [--brain-turn-times] "
+                     "[--order-log FILE] "
                      "[--minimap-movie FILE.png] [--minimap-track FILE.jsonl] "
                      "[--minimap-movie-speed TIMES] [--minimap-movie-fps N] "
                      "[--minimap-movie-scale N] "
@@ -2562,6 +2568,8 @@ void write_startup_line(std::string_view text) {
             {!result.brain_shadow.empty(), "--brain-shadow"},
             {!result.brain_trace.empty(), "--brain-trace"},
             {!result.brain_record.empty(), "--brain-record"},
+            {result.brain_turn_times, "--brain-turn-times"},
+            {!result.order_log.empty(), "--order-log"},
         };
         for (const auto& [given, name] : refused)
             if (given)
@@ -2664,8 +2672,20 @@ void write_startup_line(std::string_view text) {
     if (!result.brain_record.empty()) {
         if (!result.headless_check)
             throw std::runtime_error("--brain-record needs --headless-check");
-        if (!result.match_ticks)
+        // A recording played back ends at its own tick count when no
+        // --match-ticks bounds it.
+        if (!result.match_ticks && net_options().play_demo.empty())
             throw std::runtime_error("--brain-record needs --match-ticks");
+    }
+    if (result.brain_turn_times && result.brain_record.empty())
+        throw std::runtime_error("--brain-turn-times needs --brain-record");
+    if (!result.order_log.empty()) {
+        if (!result.headless_check)
+            throw std::runtime_error("--order-log needs --headless-check");
+        if (!result.match_ticks)
+            throw std::runtime_error("--order-log needs --match-ticks");
+        if (!result.load_file.empty())
+            throw std::runtime_error("--order-log cannot be used with --load");
     }
     if (!result.minimap_movie.empty() && !result.headless_check)
         throw std::runtime_error("--minimap-movie needs --headless-check");

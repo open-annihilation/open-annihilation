@@ -140,6 +140,8 @@ int brain_record(lua_State* state) {
         for (uint8_t index = 0; index < count; ++index)
             fill_feature(sample.features[index], held[index]);
         sample.decision = decision;
+        // The listener copies the sample. A match writes the line after the
+        // turn returns, so this call does not touch the record file.
         hooks.sample(hooks.context, sample);
     }
     return 0;

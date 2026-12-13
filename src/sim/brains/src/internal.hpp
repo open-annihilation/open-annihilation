@@ -71,6 +71,8 @@ struct OrderTally {
     uint32_t not_buildable{};
     uint32_t over_limit{};
     uint32_t by_engine{};
+    /// Refused because the seat is a replay seat during playback.
+    uint32_t replay{};
 };
 
 /// Registry reference that means a timer holds no function. Equal to LUA_NOREF.
@@ -147,6 +149,30 @@ struct UnitTally {
     uint32_t types{};
     /// The seat's units of each type index. Null until the first count.
     std::unique_ptr<uint32_t[]> by_type{};
+};
+
+/// Spent metal and energy a replay seat draws from the recording's totals.
+///
+/// Playback already stores produced and requested on the player, and the seat
+/// reads those. Spent is not among them. From the second sample, spent is
+/// how far produced grew, less wasted, less the change in the store, per
+/// second, and never below 0. The first sample only remembers the totals.
+struct ReplayEconomy {
+    /// True once one sample of the totals has been kept.
+    bool sampled{};
+    /// Match tick of that sample.
+    uint32_t tick{};
+    double energy_produced_total{};
+    double energy_requested_total{};
+    double energy_wasted_total{};
+    double metal_produced_total{};
+    double metal_requested_total{};
+    double metal_wasted_total{};
+    float energy{};
+    float metal{};
+    /// Per second. 0 until two samples exist.
+    float energy_spent{};
+    float metal_spent{};
 };
 
 /// One seated brain. The sources are declared before the sandbox, so the
@@ -247,6 +273,12 @@ struct Seat {
     UnitTally tally{};
     /// True when this brain runs beside the built-in player.
     bool shadow{};
+    /// True when this brain watches a recorded player during playback
+    /// (seat_replay_brain): it reads that player's view and every order,
+    /// line of chat and squad change it asks for is refused.
+    bool replay_seat{};
+    /// Rates derived from the recording's economy totals. A live seat leaves it empty.
+    ReplayEconomy replay_economy{};
     /// The calls Lua reaches the match through. Empty until the seat is filled.
     SeatCalls calls{};
     /// The built-in player's set-up draws. Meaningful when `setup_ready`.
@@ -311,7 +343,35 @@ struct Brains {
     LogHooks logs{};
     /// True once `brain log 1` has been handed to `logs.lines`.
     bool log_banner_sent{};
+    /// True once a replay published its start list. A live match never sets
+    /// this, so a commander created there does not write a player's start.
+    bool replay_starts{};
+    /// Slots playback created already complete, indexed by unit slot. A
+    /// replay seat reads one as finished while its build remainder is still
+    /// the unfinished spawn value. A live seat ignores it. Empty until the
+    /// first note.
+    std::unique_ptr<uint8_t[]> born_complete{};
+    /// How many slots `born_complete` holds.
+    uint32_t born_complete_count{};
+    /// Fixed starts whose commander stood on a different map start.
+    /// Each player is counted once, on its first commander create.
+    uint32_t start_disagreements{};
+    /// Players whose first commander create has already been noted.
+    std::array<uint8_t, OA_PLAYER_COUNT> commander_noted{};
 };
+
+/// Whether a replay seat reports `unit` finished while its remainder is still
+/// the value stored at creation.
+///
+/// That value is exactly 1. A full record of no progress stores exactly 1 as
+/// well, and applying the record clears the note, so afterwards the seat
+/// reads the remainder the record stored. Only a noted slot takes this path.
+/// A live seat does not.
+///
+/// @param seat the seat reading the unit
+/// @param unit the unit
+/// @return true when the seat should read the unit as finished
+[[nodiscard]] bool replay_reports_complete(const Seat& seat, const oa::Unit& unit) noexcept;
 
 /// Writes a refusal or a fits reason, cut to 255 bytes.
 ///
@@ -426,7 +486,9 @@ void note_prints(Seat& seat);
 ///
 /// The first call drains printed lines, calls `stopped` once, clears the
 /// seat's hooks and closes the sandbox. A later call only clears the hooks
-/// and closes the sandbox. The failing turn's play still returns true.
+/// and closes the sandbox. The failing turn's play still returns true. A
+/// replay seat also ends the match's watch of its player and
+/// drops that player's radar picture; the recording plays on.
 ///
 /// @param seat the seat
 /// @param error the script error; it must stay alive for this call
@@ -631,6 +693,7 @@ void note_line(Seat& seat, std::string_view text) noexcept;
 ///
 /// A Classic seat draws the match stream. A shadow draws its turn's copy,
 /// and only while that copy is armed. Neither is installed without a match.
+/// A replay seat never has it, whatever its files.
 ///
 /// @param state the sandbox state
 /// @param seat the seat being opened
@@ -645,7 +708,7 @@ void install_section(lua_State* state, Seat& seat);
 /// Installs `brain.setup_random` for a Classic seat and for a shadow.
 ///
 /// Installed with no match as well: the call then raises that the seat is
-/// not set up yet.
+/// not set up yet. A replay seat never has it.
 ///
 /// @param state the sandbox state
 /// @param seat the seat being opened
@@ -656,7 +719,8 @@ void install_setup_random(lua_State* state, Seat& seat);
 /// Classic keeps `attacking` on its own task tables. The match's computer
 /// player still owns the tasks a check reads, and the built-in player would
 /// have written the flag there. A shadow does not write: its built-in player
-/// already did, and a later tick of that player must see its own flag.
+/// already did, and a later tick of that player must see its own flag. A
+/// replay seat writes nothing either.
 ///
 /// @param state the sandbox state, during the seat's turn
 /// @param seat the seat whose turn just ran `onTick`

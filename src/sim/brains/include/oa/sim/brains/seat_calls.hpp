@@ -190,7 +190,9 @@ struct SeatCalls {
 
 /// The call table of a match: `match_computer_host` and the calls beside it.
 ///
-/// `section` does nothing. `refuse` is null.
+/// `section` does nothing. `refuse` is null. `host.unit_visible` and
+/// `host.point_visible` read the seat's own sight (Match::seat_sees_unit and
+/// seat_sees_point), which is the match's unless the player is watched.
 ///
 /// @param match the match
 /// @return the seat's calls

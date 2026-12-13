@@ -154,6 +154,8 @@ struct TestWorld {
     std::vector<MovementRecord> movement;
     ReplicationSim sim{};
     std::size_t creates = 0;
+    std::size_t from_state_creates = 0;
+    std::size_t full_reveal_creates = 0;
     std::size_t links = 0;
     std::size_t kills = 0;
 
@@ -206,6 +208,10 @@ struct TestWorld {
             if (unit == nullptr || r.unit_def_index >= self->defs.size())
                 return;
             ++self->creates;
+            if (self->sim.creating_from_state)
+                ++self->from_state_creates;
+            if (self->sim.full_record_reveal)
+                ++self->full_reveal_creates;
             self->spawn(unit, r.unit_def_index, true);
             unit->position = {r.position[0], r.position[1], r.position[2]};
         };
@@ -499,6 +505,8 @@ void stream_created_unit_waits_for_its_full_record() {
     step(1);
     const Unit& copy = remote.units[commander->id];
     CHECK(remote.creates == 1 && copy.type_index == 1);
+    CHECK(remote.from_state_creates == 1 && remote.full_reveal_creates == 0);
+    CHECK(!remote.sim.creating_from_state && !remote.sim.full_record_reveal);
     CHECK(copy.position.x == 0 && copy.position.y == 0 && copy.position.z == 0);
     CHECK(copy.health == 0);
     // The commander's full record rides on the tick that is a multiple of the
@@ -511,6 +519,35 @@ void stream_created_unit_waits_for_its_full_record() {
         copy.position.z == commander->position.z
     );
     CHECK(copy.health == commander->health);
+}
+
+// A full record that reveals an empty slot carries its own build byte. The
+// synthesised create is not marked arrived-complete, and the byte is what
+// the slot then stores. Byte 255 is exactly 1.
+void full_record_reveal_keeps_its_build_byte() {
+    TestWorld remote(
+        small_units_per_player, small_def_bits, small_classes, nullptr, std::size(small_classes)
+    );
+    FullUnitRecord record{};
+    record.unit_def_index = 3;
+    record.health = 100;
+    record.build_byte = 255;
+    const auto bytes =
+        encode([&](BitWriter* writer) { write_full_unit_record(writer, record, small_def_bits); });
+    BitReader reader;
+    bit_reader_init(&reader, bytes.data(), bytes.size());
+    Unit* slot = &remote.units[1];
+    CHECK(slot->type_index == 0);
+    CHECK(
+        replication_apply_full_record(remote.world.get(), &remote.sim, slot, &reader) ==
+        WireError::ok
+    );
+    CHECK(remote.creates == 1);
+    CHECK(remote.full_reveal_creates == 1 && remote.from_state_creates == 0);
+    CHECK(!remote.sim.creating_from_state && !remote.sim.full_record_reveal);
+    CHECK(slot->type_index == 3 && slot->health == 100);
+    CHECK(slot->build_remaining == unit_state_build_fraction(255));
+    CHECK(slot->build_remaining == 1.0F);
 }
 
 // The receiver's hook calls for one 0x2c, in order.
@@ -1367,6 +1404,7 @@ int main() {
         {"pack_apply_converges", pack_apply_converges},
         {"stream_created_unit_waits_for_its_full_record",
          stream_created_unit_waits_for_its_full_record},
+        {"full_record_reveal_keeps_its_build_byte", full_record_reveal_keeps_its_build_byte},
         {"receiver_calls_follow_the_record", receiver_calls_follow_the_record},
         {"event_records_follow_pump_rules", event_records_follow_pump_rules},
         {"wide_weapon_records_reach_the_hooks", wide_weapon_records_reach_the_hooks},

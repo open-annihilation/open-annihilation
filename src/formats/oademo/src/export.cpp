@@ -50,8 +50,8 @@ void append_utf8(std::string& out, char32_t code) {
     out.push_back(static_cast<char>(0x80U | (code & 0x3FU)));
 }
 
-/// The recording's text as UTF-8. Names, the map, the recorder line and the
-/// date are bytes of the game's code page.
+} // namespace
+
 std::string utf8_of(std::string_view bytes) {
     std::string text;
     text.reserve(bytes.size());
@@ -63,6 +63,8 @@ std::string utf8_of(std::string_view bytes) {
     }
     return text;
 }
+
+namespace {
 
 std::string side_name(uint8_t side) {
     if (side == static_cast<uint8_t>(tad::RecordedSide::arm))
