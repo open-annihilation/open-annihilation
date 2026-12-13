@@ -139,6 +139,9 @@ struct OrderDraft {
 /// calls. Combat binds the weapon queries. The generator state is not a field
 /// of the match record, so the caller passes it.
 struct VtolFormationHooks {
+    /// Three-word sum. Each component wraps at 32 bits. Returns the sum.
+    const WorldPos* (*add_position)(WorldPos& out, const WorldPos& left, const WorldPos& right) =
+        nullptr;
     /// Heading from `from` to `to`, low 16 bits used. The whole register is
     /// returned.
     uint32_t (*heading_between)(const WorldPos& from, const WorldPos& to) = nullptr;
@@ -183,6 +186,9 @@ struct VtolFormationHooks {
     uint32_t (*selected_weapon)(KingdomsUnit& unit) = nullptr;
     /// Nonzero when the unit engages `credit` with the selected weapon.
     int32_t (*engage)(KingdomsUnit& unit, KingdomsUnit& credit, uint32_t selected) = nullptr;
+    /// Larger-axis distance of the two cell deltas. The whole register is
+    /// compared.
+    int32_t (*larger_axis)(int32_t dx, int32_t dz) = nullptr;
     /// Low byte of the behavior query that withholds the weapon range.
     /// Zero means the range is added. A later nonzero answer requires the
     /// target's low two flag bits to be 1.
@@ -219,8 +225,7 @@ struct VtolFormationHooks {
     /// skipped and 0 when it runs. `third` is 0 at every call made here.
     void (*prepare_flight)(KingdomsUnit& unit, VtolOrder& order, int32_t third, int32_t fourth) =
         nullptr;
-    /// Nonzero when `unit` is beyond the span. Mode is 0 or 1. No motion,
-    /// no squad or a span outside 1 to 5 gives zero.
+    /// Nonzero when `unit` is inside the span. `mode` is 0 or 1.
     int32_t (*within_span)(KingdomsUnit& unit, int32_t mode, int32_t span) = nullptr;
     /// Writes a span point and returns it. `third` and `fourth` are the two
     /// small integers pushed with the unit.
@@ -252,10 +257,10 @@ struct VtolFormationHooks {
     ) = nullptr;
     /// Squad read. Nonzero means the seat has that squad entry.
     /// The first read must be nonzero. Any later nonzero read is enough.
-    int32_t (*squad_first)(uint32_t seat, uint32_t squad_index) = nullptr;
-    int32_t (*squad_second)(uint32_t seat, uint32_t squad_index) = nullptr;
-    int32_t (*squad_third)(uint32_t seat, uint32_t squad_index) = nullptr;
-    int32_t (*squad_fourth)(uint32_t seat, uint32_t squad_index) = nullptr;
+    int32_t (*squad_first)(uint32_t seat, uint32_t callback_word) = nullptr;
+    int32_t (*squad_second)(uint32_t seat, uint32_t callback_word) = nullptr;
+    int32_t (*squad_third)(uint32_t seat, uint32_t callback_word) = nullptr;
+    int32_t (*squad_fourth)(uint32_t seat, uint32_t callback_word) = nullptr;
     /// Drops the formation the unit is holding.
     void (*release_formation)(KingdomsUnit& unit) = nullptr;
     /// Clears a hold on the unit. The value is zero at the only call.
@@ -267,22 +272,22 @@ struct VtolFormationHooks {
 /// A blocked order or caller bit 0x200 returns 5. An altitude already at the
 /// match limit turns the unit back inside the map and returns 2. A stage byte
 /// of 5 or more queues VTOL_StepOut and returns 0, or 8 when that script is
-/// missing. Beyond the formation span the order queues
+/// missing. Outside the formation span the order queues
 /// VTOL_Move_FormationStandby and returns 5, or 7 when that script is missing.
 ///
 /// Phase 0 copies a zero goal from the unit, draws a heading, and returns 1.
 /// Phase 1 waits while the motion answer is 10 or less, otherwise steps back
 /// along the heading and returns 1. Phase 2 lands on a clear cell, searching
 /// outward when the current cell is blocked, and returns 1 or 2. Phase 3
-/// returns 5 when caller bit 0x100 is set, and 8 when it is clear. Any other
+/// returns 5 when caller bit 0x100 is set, and 7 when it is not. Any other
 /// phase returns 7.
 ///
-/// @param[in,out] unit unit carrying the order
-/// @param[in,out] order order being stepped
+/// @param unit unit carrying the order
+/// @param order order being stepped
 /// @param caller_flags bits from the caller. 0x200 cancels, 0x100 finishes
 ///        phase 3, and 0x700 steps the heading when the landing search fails
 /// @param game match record, for the map edge, the sea and the altitude limit
-/// @param[in,out] draw_state generator state. The caller keeps it
+/// @param draw_state generator state. The caller keeps it
 /// @param hooks calls into units that are not declared yet
 /// @return order result: 0, 1, 2, 5, 7 or 8
 /// @quirk A stage byte above 127 is negative and is not the high stage.
@@ -302,7 +307,7 @@ int32_t sim_order_vtol_get_repaired(
 ///
 /// The altitude limit returns 2, as the repair order does. A stage byte of 5
 /// or more queues VTOL_StepOutStandby, waits one tick, and returns 0, or 8
-/// when that script is missing. Beyond the formation span the order queues
+/// when that script is missing. Outside the span the order queues
 /// VTOL_Move_FormationStandby and returns 0, or 7 when that script is missing.
 ///
 /// Phase 0 of a flying unit with motion signals weapons, waits one tick, and
@@ -311,12 +316,8 @@ int32_t sim_order_vtol_get_repaired(
 /// are 2 queues VTOL_LANDIFCAN and returns 5 when that script exists. It then
 /// waits and returns 2. Any other phase returns 7.
 ///
-/// @param[in,out] unit unit carrying the order
-/// @param[in,out] order order being stepped
 /// @param caller_flags accepted and ignored
-/// @param game match record for the map edge and altitude limit
-/// @param[in,out] draw_state generator state kept by the caller
-/// @param hooks calls into other units
+/// @param draw_state generator state. The caller keeps it
 /// @return order result: 0, 1, 2, 3, 5, 7 or 8
 int32_t sim_step_vtol_air_order(
     KingdomsUnit& unit,
@@ -334,17 +335,13 @@ int32_t sim_step_vtol_air_order(
 /// VTOL_StepOut otherwise, then waits one tick and returns 0, or 8 when the
 /// script is missing.
 ///
-/// Beyond the span, phase 0 of a flying unit takes a span point and returns 1.
-/// Phase 1 snaps the goal onto the footprint and returns 0. Within the span,
+/// Inside the span, phase 0 of a flying unit takes a span point and returns 1.
+/// Phase 1 snaps the goal onto the footprint and returns 0. Outside the span,
 /// a squad that can spare a builder returns 3, a random step returns 0, and
 /// a squad that cannot returns 5. Any other phase returns 7.
 ///
-/// @param[in,out] unit unit carrying the order
-/// @param[in,out] order order being stepped
 /// @param caller_flags accepted and ignored
-/// @param game match record for the map edge and altitude limit
-/// @param[in,out] draw_state generator state kept by the caller
-/// @param hooks calls into other units
+/// @param draw_state generator state. The caller keeps it
 /// @return order result: 0, 1, 2, 3, 5, 7 or 8
 int32_t sim_order_vtol_standby_and_vtol_move_formation(
     KingdomsUnit& unit,
@@ -359,10 +356,9 @@ int32_t sim_order_vtol_standby_and_vtol_move_formation(
 ///
 /// The altitude limit returns 2. Once the phase is past 0, a stage byte of 5
 /// or more queues VTOL_StepOut and returns 0, or 8 when that script is missing.
-/// Beyond the first span, the order compares the goal with the span point.
-/// It may yield and return 2, otherwise it queues VTOL_Move_Formation with
-/// span -2. Within the first span and beyond the second, it queues the same
-/// order with span 4. Queuing returns 0, or 7 when the script is missing.
+/// Inside one span and outside the next, the order queues VTOL_Move_Formation
+/// and returns 0, or 7 when that script is missing. The other inside-span
+/// case compares the goal with the span point and may return 2.
 ///
 /// Phase 0 of a flying unit returns 1. Phase 1 snaps the goal and returns 1.
 /// Phase 2 returns 1 while caller bits 0x700 are set, otherwise engages or
@@ -371,12 +367,8 @@ int32_t sim_order_vtol_standby_and_vtol_move_formation(
 /// 4 when the unit is close to its mark and 7 when the follow-on script is
 /// missing. Any other phase returns 7.
 ///
-/// @param[in,out] unit unit carrying the order
-/// @param[in,out] order order being stepped
-/// @param caller_flags any bit in 0x700 makes phase 2 return 1
-/// @param game match record for the map edge and altitude limit
-/// @param[in,out] draw_state generator state kept by the caller
-/// @param hooks calls into other units
+/// @param caller_flags bit 0x700 makes phase 2 return 1
+/// @param draw_state generator state. The caller keeps it
 /// @return order result: 0, 1, 2, 4, 5, 7 or 8
 /// @quirk The distance test adds the high halves of the three squared deltas.
 ///        It does not add the squares first.

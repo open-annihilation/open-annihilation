@@ -7,9 +7,9 @@
 
 #include "oa/base/game_math.hpp"
 
-#include <bit>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 
 namespace oa::kingdoms::sim::orders {
 namespace {
@@ -81,9 +81,22 @@ int32_t goal_cell_z(const VtolOrder& order) noexcept {
     return high_word(order.goal_z);
 }
 
-/// Tests the whole altitude word against the match limit.
-bool at_altitude_limit(const KingdomsUnit& unit, const KingdomsGame& game) noexcept {
-    return std::bit_cast<int32_t>(unit.block_after_sight) == game.altitude_limit;
+int32_t held_altitude(const KingdomsUnit& unit) noexcept {
+    int32_t value = 0;
+    std::memcpy(&value, unit.block_after_sight, sizeof value);
+    return value;
+}
+
+int8_t stage_byte(const KingdomsUnit& unit) noexcept {
+    return unit.stage;
+}
+
+int32_t occupy_work(const KingdomsUnit& unit) noexcept {
+    return static_cast<int32_t>(unit.occupy_follow);
+}
+
+uint32_t callback_word(const KingdomsUnit& unit) noexcept {
+    return unit.squad_index;
 }
 
 bool zero_or_unordered(float value) noexcept {
@@ -187,17 +200,17 @@ void apply_move(VtolOrder& order, MoveTarget* move, const VtolFormationHooks& ho
     need(hooks.apply_move, "apply_move")(order, move);
 }
 
+WorldPos added(const WorldPos& left, const WorldPos& right, const VtolFormationHooks& hooks) {
+    WorldPos out{};
+    const WorldPos* sum = need(hooks.add_position, "add_position")(out, left, right);
+    if (sum == nullptr)
+        missing("add_position");
+    return *sum;
+}
+
 uint16_t
 heading_between(const WorldPos& from, const WorldPos& to, const VtolFormationHooks& hooks) {
     return static_cast<uint16_t>(need(hooks.heading_between, "heading_between")(from, to));
-}
-
-WorldPos stepped(const WorldPos& origin, uint16_t heading, int32_t reach) noexcept {
-    return WorldPos{
-        wrap_add(origin.x, -oa::base::game_math::sine_scaled(heading, reach)),
-        origin.y,
-        wrap_add(origin.z, -oa::base::game_math::cosine_scaled(heading, reach))
-    };
 }
 
 int32_t turn_inside(
@@ -208,12 +221,25 @@ int32_t turn_inside(
     clamped.x = clamp_axis(origin.x, game.screen_div_x);
     clamped.z = clamp_axis(origin.z, game.screen_div_y);
     const uint16_t heading = heading_between(origin, clamped, hooks);
-    const WorldPos sum = stepped(origin, heading, clamp_reach);
+    const WorldPos offset{
+        -oa::base::game_math::sine_scaled(heading, clamp_reach),
+        0,
+        -oa::base::game_math::cosine_scaled(heading, clamp_reach)
+    };
+    const WorldPos sum = added(origin, offset, hooks);
     MoveTarget* move = make_move(sum, order, hooks);
     hold_move(move, 0x80, hooks);
     order.flags |= move_hold_bits;
     apply_move(order, move, hooks);
     return 2;
+}
+
+WorldPos stepped(const WorldPos& origin, uint16_t heading, int32_t reach) noexcept {
+    return WorldPos{
+        wrap_add(origin.x, -oa::base::game_math::sine_scaled(heading, reach)),
+        origin.y,
+        wrap_add(origin.z, -oa::base::game_math::cosine_scaled(heading, reach))
+    };
 }
 
 int32_t
@@ -243,8 +269,8 @@ void prepare_flight(
 bool queue_step_out(
     KingdomsUnit& unit, const char* name, uint32_t& draw_state, const VtolFormationHooks& hooks
 ) {
-    const int32_t roll = static_cast<int32_t>(draw(draw_state, 0x0f));
     OrderDraft draft = blank_draft(script_of(name, hooks));
+    const int32_t roll = static_cast<int32_t>(draw(draw_state, 0x0f));
     const int32_t sum = roll + static_cast<int32_t>(unit.footprint_x);
     draft.heading_seed = static_cast<int32_t>(static_cast<uint32_t>(sum) << 4);
     VtolOrder& created = make_order(draft, hooks);
@@ -369,7 +395,7 @@ int32_t repair_phase_2(
     return repair_search(unit, order, caller_flags, draw_state, hooks);
 }
 
-int32_t queue_builder(KingdomsUnit& unit, const VtolFormationHooks& hooks) {
+int32_t queue_builder(KingdomsUnit& unit, VtolOrder& order, const VtolFormationHooks& hooks) {
     KingdomsUnit* builder = need(hooks.pick_builder, "pick_builder")(unit);
     if (builder == nullptr)
         return 0;
@@ -426,14 +452,14 @@ int32_t wait_two(VtolOrder& order, uint32_t& draw_state, const VtolFormationHook
 
 bool squad_ready(const KingdomsUnit& unit, const VtolFormationHooks& hooks) {
     const uint32_t seat = unit.seat;
-    const uint32_t squad = unit.squad_index;
-    if (need(hooks.squad_first, "squad_first")(seat, squad) == 0)
+    const uint32_t word = callback_word(unit);
+    if (need(hooks.squad_first, "squad_first")(seat, word) == 0)
         return false;
-    if (need(hooks.squad_second, "squad_second")(seat, squad) != 0)
+    if (need(hooks.squad_second, "squad_second")(seat, word) != 0)
         return true;
-    if (need(hooks.squad_third, "squad_third")(seat, squad) != 0)
+    if (need(hooks.squad_third, "squad_third")(seat, word) != 0)
         return true;
-    return need(hooks.squad_fourth, "squad_fourth")(seat, squad) != 0;
+    return need(hooks.squad_fourth, "squad_fourth")(seat, word) != 0;
 }
 
 int32_t accept_chosen(
@@ -511,7 +537,7 @@ bool credit_ready(
         return false;
     if (!zero_or_unordered(unit.build_remaining))
         return false;
-    if (unit.occupy_follow != 0)
+    if (occupy_work(unit) != 0)
         return false;
     if (unit.carrier != 0) {
         KingdomsUnit& carrier = unit_of(unit.carrier, hooks, "carrier");
@@ -531,16 +557,11 @@ bool credit_ready(
     const KingdomsWeapon* weapon = weapon_at(def, range_slot, hooks);
     if (weapon == nullptr)
         missing("weapon");
-    if (behavior_byte(*weapon, hooks.behavior_range, "behavior_range") == 0) {
-        const uint8_t selected_again = static_cast<uint8_t>(hooks.selected_weapon(unit));
-        const KingdomsWeapon* ranged = weapon_at(def, selected_again, hooks);
-        if (ranged == nullptr)
-            missing("weapon");
-        limit = wrap_add(limit, ranged->range);
-    }
+    if (behavior_byte(*weapon, hooks.behavior_range, "behavior_range") == 0)
+        limit = wrap_add(limit, weapon->range);
     const int32_t dx = high_word(credit.pos_x) - high_word(unit.pos_x);
     const int32_t dz = high_word(credit.pos_z) - high_word(unit.pos_z);
-    if (sim_order_axis_reach(dx, dz) >= limit)
+    if (need(hooks.larger_axis, "larger_axis")(dx, dz) >= limit)
         return false;
     return true;
 }
@@ -606,7 +627,9 @@ int32_t engage_phase(
     return accept_chosen(unit, order, credit, def, draw_state, hooks);
 }
 
-int32_t formation_far(KingdomsUnit& unit, VtolOrder& order, const VtolFormationHooks& hooks) {
+int32_t formation_far(
+    KingdomsUnit& unit, VtolOrder& order, uint32_t& draw_state, const VtolFormationHooks& hooks
+) {
     const KingdomsUnitDef& def = definition_of(unit, hooks);
     const int32_t goal_x = goal_cell_x(order);
     const int32_t goal_z = goal_cell_z(order);
@@ -666,9 +689,9 @@ int32_t sim_order_vtol_get_repaired(
         return 5;
     if ((caller_flags & cancel_bit) != 0)
         return 5;
-    if (at_altitude_limit(unit, game))
+    if (held_altitude(unit) == game.altitude_limit)
         return turn_inside(unit, order, game, hooks);
-    if (unit.stage >= 5) {
+    if (stage_byte(unit) >= 5) {
         if (!queue_step_out(unit, step_out_name, draw_state, hooks))
             return 8;
         wait_order(order, 1, hooks);
@@ -705,7 +728,7 @@ int32_t sim_order_vtol_get_repaired(
         return repair_phase_2(unit, order, caller_flags, game, draw_state, hooks);
     case 3:
         if ((caller_flags & finish_bit) == 0)
-            return 8;
+            return 7;
         need(hooks.motion_command, "motion_command")(unit, 1);
         return 5;
     default:
@@ -721,9 +744,9 @@ int32_t sim_step_vtol_air_order(
     uint32_t& draw_state,
     const VtolFormationHooks& hooks
 ) {
-    if (at_altitude_limit(unit, game))
+    if (held_altitude(unit) == game.altitude_limit)
         return turn_inside(unit, order, game, hooks);
-    if (unit.stage >= 5) {
+    if (stage_byte(unit) >= 5) {
         if (!queue_step_out(unit, step_out_standby_name, draw_state, hooks))
             return 8;
         wait_order(order, 1, hooks);
@@ -745,7 +768,7 @@ int32_t sim_step_vtol_air_order(
         }
         return 1;
     case 1:
-        if (queue_builder(unit, hooks) == 0)
+        if (queue_builder(unit, order, hooks) == 0)
             return 1;
         order.flags = 0;
         order.phase = 0;
@@ -779,9 +802,9 @@ int32_t sim_order_vtol_standby_and_vtol_move_formation(
     uint32_t& draw_state,
     const VtolFormationHooks& hooks
 ) {
-    if (at_altitude_limit(unit, game))
+    if (held_altitude(unit) == game.altitude_limit)
         return turn_inside(unit, order, game, hooks);
-    if (order.phase != 0 && unit.stage >= 5) {
+    if (order.phase != 0 && stage_byte(unit) >= 5) {
         const char* name =
             (order.script_flags & formation_bit) != 0 ? step_out_standby_name : step_out_name;
         if (!queue_step_out(unit, name, draw_state, hooks))
@@ -790,9 +813,9 @@ int32_t sim_order_vtol_standby_and_vtol_move_formation(
         return 0;
     }
     const int32_t span = order.span;
-    const bool positive_absent_or_exceeded = span <= 0 || within_span(unit, 0, span, hooks) != 0;
-    const bool negative_absent_or_exceeded = span >= 0 || within_span(unit, 1, -span, hooks) != 0;
-    if (positive_absent_or_exceeded && negative_absent_or_exceeded) {
+    const bool near_positive = span <= 0 || within_span(unit, 0, span, hooks) != 0;
+    const bool near_negative = span >= 0 || within_span(unit, 1, -span, hooks) != 0;
+    if (near_positive && near_negative) {
         switch (order.phase) {
         case 0:
             if (unit.motion == 0 || !can_fly(unit, hooks))
@@ -824,7 +847,7 @@ int32_t sim_order_vtol_standby_and_vtol_move_formation(
     }
     if ((order.script_flags & formation_bit) == 0 || !squad_ready(unit, hooks))
         return 5;
-    if (queue_builder(unit, hooks) != 0) {
+    if (queue_builder(unit, order, hooks) != 0) {
         order.flags = 0;
         order.phase = 0;
         return 3;
@@ -852,9 +875,9 @@ int32_t sim_order_vtol_move_formation_standby(
     uint32_t& draw_state,
     const VtolFormationHooks& hooks
 ) {
-    if (at_altitude_limit(unit, game))
+    if (held_altitude(unit) == game.altitude_limit)
         return turn_inside(unit, order, game, hooks);
-    if (order.phase != 0 && unit.stage >= 5) {
+    if (order.phase != 0 && stage_byte(unit) >= 5) {
         if (!queue_step_out(unit, step_out_name, draw_state, hooks))
             return 8;
         wait_order(order, 1, hooks);
@@ -911,7 +934,7 @@ int32_t sim_order_vtol_move_formation_standby(
     case 4:
         return 5;
     case 5:
-        return formation_far(unit, order, hooks);
+        return formation_far(unit, order, draw_state, hooks);
     default:
         return 7;
     }
