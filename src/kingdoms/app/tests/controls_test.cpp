@@ -177,6 +177,61 @@ void a_caption_takes_its_tracking_and_pairs() {
     }
 }
 
+void a_pair_inside_a_line_moves_the_next_glyph() {
+    auto font = tiny_font();
+    font.kerning.present = true;
+    font.kerning.pairs[static_cast<uint16_t>(('a' << 8) | 'b')] = 3;
+    {
+        // 'a' advances its width and the pair it forms with 'b': 'b' starts
+        // at 5.
+        Frame frame(16, 8);
+        OA_CHECK(draw_caption(frame, font, 0, 0, 16, 8, "ab", style::left | style::top));
+        OA_CHECK(inked(frame, 1) == (0x3U | 0x60U));
+    }
+    {
+        // The same pair widens the line: "ab" is 7 wide, so in 16 it starts
+        // at 4.
+        Frame frame(16, 8);
+        OA_CHECK(draw_caption(frame, font, 0, 0, 16, 8, "ab", style::top));
+        OA_CHECK(inked(frame, 1) == (0x30U | 0x600U));
+    }
+}
+
+void a_digit_takes_numeral_tracking_up_to_nine() {
+    auto font = tiny_font();
+    font.glyphs['9'] = font.glyphs['a'];
+    font.kerning.present = true;
+    font.kerning.tracking = 1;
+    font.kerning.numeral_tracking = 3;
+    Frame frame(16, 8);
+    OA_CHECK(draw_caption(frame, font, 0, 0, 16, 8, "9a", style::left | style::top));
+    OA_CHECK(inked(frame, 0) == (0x3U | 0x60U));
+}
+
+void a_byte_without_a_glyph_does_not_advance() {
+    // 'c' has no glyph: it adds nothing, so the second 'a' starts at 2.
+    Frame frame(16, 8);
+    OA_CHECK(draw_caption(frame, tiny_font(), 0, 0, 16, 8, "aca", style::left | style::top));
+    OA_CHECK(inked(frame, 0) == 0xfU);
+}
+
+void a_caption_fills_its_rectangle_exactly() {
+    const auto font = tiny_font();
+    {
+        // A glyph that brings the line to the width exactly is not drawn.
+        Frame frame(16, 8);
+        OA_CHECK(draw_caption(frame, font, 0, 0, 4, 8, "aa", style::left | style::top));
+        OA_CHECK(inked(frame, 0) == 0x3U);
+    }
+    {
+        // A second line that ends on the rectangle's bottom edge is drawn.
+        Frame frame(16, 8);
+        OA_CHECK(draw_caption(frame, font, 0, 0, 16, 4, "a\na", style::left | style::top));
+        OA_CHECK(inked(frame, 2) == 0x3U);
+        OA_CHECK(inked(frame, 3) == 0x3U);
+    }
+}
+
 void a_glyph_leaves_its_transparent_pixels() {
     const auto font = tiny_font();
     Frame frame(16, 8);
@@ -233,6 +288,10 @@ int main() {
     a_caption_is_placed_by_its_style();
     a_caption_is_cut_and_broken();
     a_caption_takes_its_tracking_and_pairs();
+    a_pair_inside_a_line_moves_the_next_glyph();
+    a_digit_takes_numeral_tracking_up_to_nine();
+    a_byte_without_a_glyph_does_not_advance();
+    a_caption_fills_its_rectangle_exactly();
     a_glyph_leaves_its_transparent_pixels();
     a_caption_it_cannot_draw_is_refused();
     a_run_draws_the_frames_it_is_given();
