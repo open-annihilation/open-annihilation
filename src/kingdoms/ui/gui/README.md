@@ -10,7 +10,7 @@ services. A missing operation stops the program when used. `kingdoms-ui-gui-widg
 packed records, drawing order, lock lifetime and scroll boundaries with stand-in services, against
 cases recorded from the original program.
 
-154 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+152 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -31,11 +31,17 @@ Each source registers its names. Routines that are not named yet are absent from
 | Named helpers. | `item_page_state.hpp` | `src/item_page_state.cpp` | 2 |
 | ListBox, SingleEdit. | `list_edit.hpp` | `src/list_edit.cpp` | 6 |
 | Progress, GroupBox. | `progress_group.hpp` | `src/progress_group.cpp` | 11 |
-| Panel. | `slider_list.hpp` | `src/slider_list.cpp` | 2 |
+| Panel, Slider, ListBox. | `slider_list.hpp` | `src/slider_list.cpp` | 0 |
 | NoFocusBtn, InputHandler, FontHandler, TextHandler. | `text_handler.hpp` | `src/text_handler.cpp` | 20 |
 | Named helpers. | `widget_stream_load.hpp` | `src/widget_stream_load.cpp` | 2 |
 | Dialog. | `window.hpp` | `src/window.cpp` | 1 |
 | Window. | `window_record.hpp` | `src/window_record.cpp` | 10 |
+
+`Panel::construct` sets up a panel in an existing window. `gui_set_slider_range` divides
+the value by the old maximum before scaling it. `gui_list_box_stream_read` restores the
+selection colours and visible rows before reading the gadget. These operations use the
+packed controls and require the host to supply `SliderListHooks`. The widget tests check
+the resulting records, the thumb request and the brush and gadget calls.
 
 Most window, slider, list, button, and desktop behaviour already lives in the shared toolkit,
 over that toolkit's own records. This module passes no parameters into it
