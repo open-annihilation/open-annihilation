@@ -28,6 +28,11 @@ if(BUILD_TESTING)
       oa::formats::fnt)
   add_test(NAME kingdoms-ui-text COMMAND oa-kingdoms-ui-text-test)
 
+  add_executable(oa-kingdoms-ui-text-captions-test tests/captions_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-text-captions-test
+    PRIVATE oa-kingdoms-ui-text oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-text-captions COMMAND oa-kingdoms-ui-text-captions-test)
+
   add_executable(oa-kingdoms-ui-text-font48-test tests/font48_kerning_test.cpp)
   target_link_libraries(oa-kingdoms-ui-text-font48-test
     PRIVATE

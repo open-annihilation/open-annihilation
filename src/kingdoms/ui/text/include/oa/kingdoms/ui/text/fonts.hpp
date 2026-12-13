@@ -407,6 +407,47 @@ void draw_text(
     int32_t count
 );
 
+/// Measures a run in pixels, leaving both outputs alone for an unused or invalid slot.
+///
+/// @param handler core font handler
+/// @param store host tables for that handler
+/// @param[out] width sum of advances and pairs between characters, in pixels
+/// @param[out] height single line height in pixels, even for empty text
+/// @param index slot, or -1 for the selected font
+/// @param text zero-terminated run, including any line breaks
+void gui_measure_font_text(
+    const oa::kingdoms::KingdomsFontHandler& handler,
+    const FontHostStore& store,
+    int32_t& width,
+    int32_t& height,
+    int32_t index,
+    const char* text
+);
+
+/// Fits and draws a caption, centring it on each axis without an edge flag.
+///
+/// @param handler core font handler
+/// @param store host tables and picture hooks
+/// @param x left edge in pixels
+/// @param y top edge in pixels
+/// @param width available width in pixels
+/// @param height available height in pixels
+/// @param text zero-terminated caption, of which at most 767 bytes are drawn
+/// @param style left (1) before right (2), top (4) before bottom (8), wrap (16)
+/// @param index slot, or -1 for the selected font
+/// @quirk Fitting includes the final pair and excludes a glyph that reaches the width exactly.
+void gui_draw_wrapped_text(
+    oa::kingdoms::KingdomsFontHandler& handler,
+    FontHostStore& store,
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height,
+    const char* text,
+    int32_t style,
+    int32_t index
+);
+
 /// Returns a new copy of one occupied slot's file name. The caller frees it.
 ///
 /// An empty slot, and an index outside 0..11, returns a new empty string,

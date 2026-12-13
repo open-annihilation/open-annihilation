@@ -62,6 +62,37 @@ int32_t pair_adjust(
     return oa::formats::fnt::kerning_adjustment(hold.table, first, second);
 }
 
+/// Returns a pen position after a step, wrapping at 32 bits.
+int32_t advance(int32_t pen, int32_t step) {
+    return static_cast<int32_t>(static_cast<uint32_t>(pen) + static_cast<uint32_t>(step));
+}
+
+/// Advances by one glyph and, when requested, its pair with the next byte.
+int32_t next_pen(
+    const FontHostStore& store,
+    const FontSlot& slot,
+    int32_t pen,
+    const char* text,
+    bool include_end
+) {
+    const auto base = static_cast<uint8_t>(slot.first_code);
+    const auto code = static_cast<uint8_t>(*text - base);
+    const auto& glyph = slot.glyphs[code];
+    pen = advance(advance(pen, glyph.width), glyph.extra);
+    if (include_end || text[1] != '\0')
+        pen = advance(pen, pair_adjust(store, slot, code, static_cast<uint8_t>(text[1] - base)));
+    return pen;
+}
+
+/// Places a run along one axis, giving the near edge priority over the far edge.
+int32_t aligned(int32_t start, int32_t extent, int32_t used, bool near_edge, bool far_edge) {
+    if (near_edge)
+        return start;
+    const auto spare =
+        static_cast<int32_t>(static_cast<uint32_t>(extent) - static_cast<uint32_t>(used));
+    return advance(start, far_edge ? spare : spare / 2);
+}
+
 bool channel_matches(int32_t stored, uint32_t channel) {
     return static_cast<uint32_t>(stored) == (channel & 0xffffu);
 }
@@ -444,15 +475,9 @@ void draw_text(
     FontSlot& slot = words.slots.at(static_cast<std::size_t>(index));
     if (slot.references == 0 || store.pictures == nullptr)
         return;
-    const auto* cursor = reinterpret_cast<const unsigned char*>(text);
-    const auto* const start = cursor;
-    if (*cursor == 0)
-        return;
-    const auto base = static_cast<unsigned char>(slot.first_code);
-    unsigned char adjusted = static_cast<unsigned char>(*cursor - base);
-    for (;;) {
-        if (static_cast<int32_t>(cursor - start) >= count)
-            return;
+    const auto base = static_cast<uint8_t>(slot.first_code);
+    for (; count > 0 && *text; --count, ++text) {
+        const auto adjusted = static_cast<uint8_t>(*text - base);
         const FontGlyph& glyph = slot.glyphs[adjusted];
         if (adjusted != ' ' && adjusted != '\n' && adjusted != '\r') {
             require_hook(reinterpret_cast<const void*>(store.pictures->blit), "blit");
@@ -460,19 +485,102 @@ void draw_text(
                 store.pictures->context,
                 glyph.surface,
                 x,
-                slot.line_height + y,
+                advance(y, slot.line_height),
                 glyph.width,
                 glyph.height,
                 0
             );
         }
-        x += glyph.extra + glyph.width;
-        const unsigned char next_adjusted = static_cast<unsigned char>(cursor[1] - base);
-        ++cursor;
-        x += pair_adjust(store, slot, adjusted, next_adjusted);
-        if (*cursor == 0)
+        x = next_pen(store, slot, x, text, true);
+    }
+}
+
+void gui_measure_font_text(
+    const oa::kingdoms::KingdomsFontHandler& handler,
+    const FontHostStore& store,
+    int32_t& width,
+    int32_t& height,
+    int32_t index,
+    const char* text
+) {
+    const auto& words = font_words(handler);
+    if (index == -1)
+        index = words.current;
+    if (!slot_in_range(index))
+        return;
+    const auto& slot = words.slots[static_cast<size_t>(index)];
+    if (!slot.references)
+        return;
+    width = 0;
+    for (; *text; ++text)
+        width = next_pen(store, slot, width, text, false);
+    height = slot.line_height;
+}
+
+void gui_draw_wrapped_text(
+    oa::kingdoms::KingdomsFontHandler& handler,
+    FontHostStore& store,
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height,
+    const char* text,
+    int32_t style,
+    int32_t index
+) {
+    constexpr int32_t left = 0x01;
+    constexpr int32_t right = 0x02;
+    constexpr int32_t top = 0x04;
+    constexpr int32_t bottom = 0x08;
+    constexpr int32_t wrap = 0x10;
+    constexpr size_t caption_bytes = 768;
+
+    const auto& words = font_words(handler);
+    if (index == -1)
+        index = words.current;
+    if (!slot_in_range(index))
+        return;
+    const auto& slot = words.slots[static_cast<size_t>(index)];
+    if (!slot.references)
+        return;
+
+    char copy[caption_bytes]{};
+    std::memcpy(copy, text, std::min(std::strlen(text), sizeof(copy) - 1));
+    int32_t run{};
+    int32_t pitch{};
+    gui_measure_font_text(handler, store, run, pitch, index, text);
+    int32_t lines = 1;
+    if (style & wrap) {
+        lines = text_wrap_font_line(handler, store, width, copy, index);
+        if (!lines)
             return;
-        adjusted = next_adjusted;
+        if (lines > 1)
+            pitch = slot.extra_spacing;
+    }
+    const auto used =
+        static_cast<int32_t>(static_cast<uint32_t>(lines) * static_cast<uint32_t>(pitch));
+    int32_t row = aligned(y, height, used, style & top, style & bottom);
+    const char* line = copy;
+    while (*line) {
+        const char* end = line;
+        int32_t count = 0;
+        run = 0;
+        for (; *end && *end != '\n'; ++end) {
+            if (run < width)
+                run = next_pen(store, slot, run, end, true);
+            if (run < width)
+                ++count;
+            else
+                run = width;
+        }
+        if (row >= y) {
+            const int32_t column = aligned(x, width, run, style & left, style & right);
+            draw_text(handler, store, column, row, index, line, count);
+        }
+        row = advance(row, pitch);
+        if (!*end || advance(row, pitch) > advance(y, height))
+            break;
+        line = end + 1;
     }
 }
 
