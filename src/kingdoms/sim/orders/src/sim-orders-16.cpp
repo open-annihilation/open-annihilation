@@ -5,7 +5,12 @@
 
 #include "oa/kingdoms/sim/orders.hpp"
 
+#include "oa/kingdoms/sim/map/terrain.hpp"
+
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <span>
 
 static_assert(oa::kingdoms::sim::orders::order_commands_not_implemented.size() == 0);
 
@@ -32,10 +37,12 @@ constexpr int32_t attack_ok = 1;
 constexpr int32_t dropped_attack = 2;
 constexpr int32_t attack_no = 3;
 constexpr int32_t guard_order = 5;
-constexpr int32_t repair_order = 6;
+constexpr int32_t repair_or_continue_order = 6;
+constexpr int32_t patrol_order = 7;
 constexpr int32_t resurrect_order = 0x0a;
 constexpr int32_t reclaim_order = 0x0b;
 constexpr int32_t load_order = 0x0c;
+constexpr int32_t transport_order = 0x0d;
 constexpr int32_t move_order = 0x0e;
 constexpr int32_t own_order = 0x0f;
 constexpr int32_t build_order = 0x10;
@@ -68,8 +75,8 @@ constexpr uint32_t no_air_bit = 0x8000u;
 constexpr uint32_t blocking_bit = 0x20u;
 constexpr uint32_t frozen_bit = 0x20000u;
 constexpr uint32_t feature_mark_bit = 0x2000u;
-constexpr uint32_t drag_bit = 8u;
-constexpr uint32_t right_button_bit = 0x10u;
+constexpr uint32_t search_flag_first = 8u;
+constexpr uint32_t search_flag_second = 0x10u;
 constexpr uint32_t occupy_mask = 3u;
 constexpr uint32_t occupy_air = 2u;
 
@@ -82,18 +89,6 @@ constexpr uint32_t seat_shift_mask = 31u;
 constexpr uint32_t slot_mask = 0xffu;
 constexpr uint32_t weapon_slot_count = 3u;
 constexpr uint32_t special_slot = 2u;
-constexpr uint32_t byte_mask = 0xffu;
-constexpr uint32_t high_keep = 0xffffff00u;
-constexpr uint32_t all_ones = 0xffffffffu;
-constexpr uint32_t result_add = 0x13u;
-constexpr uint32_t patrol_and = 0xf4u;
-constexpr uint32_t transport_and = 0xfau;
-constexpr uint32_t move_and = 0xfbu;
-constexpr uint32_t reach_again_and = 2u;
-constexpr uint32_t reach_again_add = 1u;
-constexpr uint32_t reach_last_and = 0xfeu;
-constexpr uint32_t reach_last_add = 3u;
-constexpr uint32_t feature_stride = 14u;
 constexpr uint16_t empty_feature = 0xffffu;
 constexpr uint16_t high_feature = 0xfffau;
 constexpr uint16_t link_feature = 0xfffeu;
@@ -104,8 +99,22 @@ struct Decision {
     bool again{};
 };
 
+using FeatureMark = int32_t (*)(
+    const oa::kingdoms::sim::map::MapPlot*,
+    const KingdomsGame&,
+    const KingdomsFeature*,
+    const FeatureAnimGate*
+) noexcept;
+
 [[noreturn]] void missing(const char* name) noexcept {
     not_implemented(name);
+}
+
+/// Ends the program for a state the game cannot be in.
+[[noreturn]] void impossible(const char* what) noexcept {
+    std::fprintf(stderr, "impossible state: %s\n", what);
+    std::fflush(stderr);
+    std::abort();
 }
 
 template <typename Fn>
@@ -129,31 +138,8 @@ int32_t as_one(int32_t value) noexcept {
     return refused_search;
 }
 
-int32_t masked_result(uint32_t flags, uint32_t bit, uint32_t low_and) noexcept {
-    const uint32_t wide = (flags & bit) != 0 ? all_ones : 0u;
-    const uint32_t low = (wide & byte_mask) & low_and;
-    const uint32_t high = wide & high_keep;
-    return static_cast<int32_t>((high | low) + result_add);
-}
-
-int32_t reach_again_result(int32_t answer) noexcept {
-    const uint32_t wide = answer != 0 ? all_ones : 0u;
-    return static_cast<int32_t>((wide & reach_again_and) + reach_again_add);
-}
-
-int32_t reach_last_result(int32_t answer) noexcept {
-    const uint32_t wide = answer != 0 ? all_ones : 0u;
-    const uint32_t low = (wide & byte_mask) & reach_last_and;
-    const uint32_t high = wide & high_keep;
-    return static_cast<int32_t>((high | low) + reach_last_add);
-}
-
 bool has_bit(uint32_t flags, uint32_t bit) noexcept {
     return (flags & bit) != 0;
-}
-
-uint32_t carried_occupy(const KingdomsUnit& unit) noexcept {
-    return unit.occupy_follow;
 }
 
 bool build_finished(float value) noexcept {
@@ -162,30 +148,30 @@ bool build_finished(float value) noexcept {
 
 const KingdomsUnitDef*
 definition_of(const KingdomsUnit& unit, const OrderCommandWorld& world) noexcept {
-    if (unit.def == 0 || world.definitions == nullptr || unit.def >= world.definition_count)
-        missing("unit definition");
-    return &world.definitions[unit.def];
+    if (unit.def == 0 || unit.def >= world.tables.definition_count)
+        impossible("unit definition");
+    return &world.tables.definitions[unit.def];
 }
 
 const KingdomsPlayer* player_of(const KingdomsUnit& unit, const OrderCommandWorld& world) noexcept {
     if (unit.seat == 0 || world.players == nullptr || unit.seat >= world.player_count)
-        missing("unit seat");
+        impossible("unit seat");
     return &world.players[unit.seat];
 }
 
 const KingdomsUnit* unit_at(uint32_t ref, const OrderCommandWorld& world) noexcept {
-    if (ref == 0 || world.units == nullptr || ref >= world.unit_count)
-        missing("carrier");
-    return &world.units[ref];
+    if (ref >= world.tables.unit_count)
+        impossible("carrier");
+    return &world.tables.units[ref];
 }
 
 const KingdomsWeapon*
 weapon_at(const KingdomsUnit& unit, uint32_t slot, const OrderCommandWorld& world) noexcept {
     if (slot >= weapon_slot_count)
-        missing("weapon slot");
+        impossible("weapon slot");
     const uint32_t ref = unit.weapons[slot].weapon;
     if (ref == 0 || world.weapons == nullptr || ref >= world.weapon_count)
-        missing("weapon");
+        impossible("weapon");
     return &world.weapons[ref];
 }
 
@@ -193,7 +179,7 @@ uint8_t behavior_byte(
     uint8_t (*fn)(const KingdomsWeapon&), const char* name, const KingdomsWeapon& weapon
 ) noexcept {
     if (weapon.behavior == 0)
-        missing("weapon behavior");
+        impossible("weapon behavior");
     return need(fn, name)(weapon);
 }
 
@@ -201,6 +187,9 @@ int32_t high_half(int32_t fixed) noexcept {
     return static_cast<int16_t>(static_cast<uint32_t>(fixed) >> high_shift);
 }
 
+/// Whether the seat of `unit` has the tile under `point` in sight. The
+/// grid holds one word for each tile, `los_pitch` words to a row, and the
+/// seat's bit is the match's periodic seat.
 bool sight_visible(
     const KingdomsUnit& unit,
     const OrderPoint& point,
@@ -218,20 +207,25 @@ bool sight_visible(
     const uint32_t index =
         seat->los_pitch * static_cast<uint32_t>(tile_z) + static_cast<uint32_t>(tile_x);
     if (world.sight_words == nullptr || index >= world.sight_word_count)
-        missing("sight grid");
+        impossible("sight grid");
     const uint32_t bit = 1u << (game.periodic_seat & seat_shift_mask);
     return (bit & world.sight_words[index]) != 0;
 }
 
+const oa::kingdoms::sim::map::MapPlot* plot_under(
+    const OrderPoint& point, const KingdomsGame& game, const OrderCommandWorld& world
+) noexcept {
+    return oa::kingdoms::sim::map::map_plot_cell_at_world(game, world.plots, point);
+}
+
 bool feature_matches(
     const OrderPoint& point,
-    const OrderCommandHooks& hooks,
-    uint8_t (*fn)(const oa::kingdoms::sim::map::MapPlot*),
-    const char* name
+    const KingdomsGame& game,
+    const OrderCommandWorld& world,
+    FeatureMark mark
 ) noexcept {
-    const oa::kingdoms::sim::map::MapPlot* cell =
-        need(hooks.feature_under, "feature under point")(point);
-    return need(fn, name)(cell) != 0;
+    const oa::kingdoms::sim::map::MapPlot* cell = plot_under(point, game, world);
+    return mark(cell, game, world.feature_defs, world.feature_animations) != 0;
 }
 
 bool sight_matches(
@@ -239,28 +233,28 @@ bool sight_matches(
     const OrderPoint* point,
     const KingdomsGame& game,
     const OrderCommandWorld& world,
-    const OrderCommandHooks& hooks,
-    uint8_t (*fn)(const oa::kingdoms::sim::map::MapPlot*),
-    const char* name
+    FeatureMark mark
 ) noexcept {
     if (point == nullptr)
-        missing("command point");
+        impossible("command point");
     if (!sight_visible(unit, *point, game, world))
         return false;
-    return feature_matches(*point, hooks, fn, name);
+    return feature_matches(*point, game, world, mark);
 }
 
 bool type_blocked(
-    const KingdomsUnitDef& definition, uint16_t type_index, const OrderCommandWorld& world
+    const KingdomsUnitDef& definition, uint16_t type_index, const OrderCommandHooks& hooks
 ) noexcept {
     if (definition.no_target == 0)
-        missing("no-target table");
+        impossible("no-target table");
+    const std::span<const uint32_t> words =
+        need(hooks.no_target_words, "no-target words")(definition.no_target);
     const uint32_t type = type_index;
     const uint32_t word = type >> type_shift;
     const uint32_t bit = 1u << (type & type_mask);
-    if (world.type_bits == nullptr || word >= world.type_bit_words)
-        missing("no-target table");
-    return (world.type_bits[word] & bit) != 0;
+    if (word >= words.size())
+        impossible("no-target table");
+    return (words[word] & bit) != 0;
 }
 
 int32_t feature_def_result(
@@ -269,7 +263,7 @@ int32_t feature_def_result(
     if (check_count && game.feature_def_count <= static_cast<int32_t>(static_cast<uint32_t>(type)))
         return attack_no;
     if (world.feature_defs == nullptr || type >= world.feature_def_limit)
-        missing("feature definition");
+        impossible("feature definition");
     const uint32_t flags = world.feature_defs[type].flags;
     if (!has_bit(flags, blocking_bit))
         return attack_no;
@@ -278,6 +272,8 @@ int32_t feature_def_result(
     return attack_ok;
 }
 
+/// The plot that starts the feature `cell` continues: back by `back_z` rows
+/// and `back_x` plots.
 const oa::kingdoms::sim::map::MapPlot* linked_feature(
     const oa::kingdoms::sim::map::MapPlot* cell,
     const KingdomsGame& game,
@@ -286,16 +282,9 @@ const oa::kingdoms::sim::map::MapPlot* linked_feature(
     const uint32_t steps =
         static_cast<uint32_t>(cell->back_z) * static_cast<uint32_t>(game.map_tiles_x) +
         static_cast<uint32_t>(cell->back_x);
-    const uint32_t back = steps * feature_stride;
-    if (world.features == nullptr)
-        missing("linked feature");
-    const auto* begin = reinterpret_cast<const char*>(world.features);
-    const auto* end = begin + static_cast<std::ptrdiff_t>(world.feature_count) *
-                                  static_cast<std::ptrdiff_t>(feature_stride);
-    const auto* raw = reinterpret_cast<const char*>(cell);
-    if (raw < begin || raw >= end || static_cast<uint32_t>(raw - begin) < back)
-        missing("linked feature");
-    return reinterpret_cast<const oa::kingdoms::sim::map::MapPlot*>(raw - back);
+    if (steps > static_cast<uint32_t>(cell - world.plots.data()))
+        impossible("linked feature");
+    return cell - steps;
 }
 
 int32_t feature_attack(
@@ -330,7 +319,7 @@ bool own_finished_unit(
         return false;
     if (!build_finished(live->build_remaining))
         return false;
-    if (carried_occupy(*live) != 0)
+    if (live->occupy_follow != 0)
         return false;
     if (live->carrier == 0)
         return true;
@@ -338,12 +327,48 @@ bool own_finished_unit(
     return has_bit(carrier->flags, airbase_bit);
 }
 
-bool can_repair_or_reclaim(
-    const KingdomsUnit& unit, const KingdomsUnit& target, const OrderCommandHooks& hooks
+/// Whether `unit` can lift `live` or carry on building it.
+bool can_repair_or_continue(
+    const KingdomsUnit& unit,
+    const KingdomsUnit& live,
+    const KingdomsGame& game,
+    const OrderCommandWorld& world,
+    const OrderCommandHooks& hooks
 ) noexcept {
-    if (need(hooks.can_repair, "unit can repair")(unit, target) != 0)
+    const KingdomsUnitDef& definition = *definition_of(unit, world);
+    const KingdomsPlayer& seat = *player_of(unit, world);
+    const KingdomsUnitDef* target_definition = definition_of(live, world);
+    const KingdomsPlayer* target_seat = player_of(live, world);
+    if (carrier_may_lift(
+            unit, definition, seat, &live, target_definition, target_seat, game.sea_level
+        ) != 0)
         return true;
-    return need(hooks.can_reclaim_unit, "unit can reclaim")(unit, target) != 0;
+    std::span<const int16_t> build_ids;
+    if ((definition.capability_flags & OA_KINGDOMS_CAP_BUILDER_LIMITED) != 0)
+        build_ids = need(hooks.build_ids, "build ids")(definition.build_list_b);
+    return unfinished_build_target(unit, definition, seat, &live, target_seat, build_ids) != 0;
+}
+
+/// Whether `unit` can load `live`.
+bool can_load_unit(
+    const KingdomsUnit& unit,
+    const KingdomsUnit& live,
+    const KingdomsGame& game,
+    const OrderCommandWorld& world
+) noexcept {
+    return transport_can_load(
+               unit,
+               *definition_of(unit, world),
+               *player_of(unit, world),
+               &live,
+               definition_of(live, world),
+               player_of(live, world),
+               std::span<const KingdomsUnit>(world.tables.units, world.tables.unit_count),
+               std::span<const KingdomsUnitDef>(
+                   world.tables.definitions, world.tables.definition_count
+               ),
+               game.sea_level
+           ) != 0;
 }
 
 int32_t moving_target_attack(
@@ -356,7 +381,7 @@ int32_t moving_target_attack(
     const int32_t accepted = need(hooks.weapon_accepts, "weapon accepts target")(weapon, target);
     if (accepted <= 0)
         return attack_no;
-    if (type_blocked(definition, target.type_index, world))
+    if (type_blocked(definition, target.type_index, hooks))
         return attack_no;
     const KingdomsUnitDef* target_def = definition_of(target, world);
     if (behavior_byte(hooks.behavior_stone, "weapon behavior stone", weapon) != 0 &&
@@ -391,15 +416,15 @@ int32_t still_target_attack(
     if (behavior_byte(hooks.behavior_freeze, "weapon behavior freeze", weapon) != 0 &&
         has_bit(target_def->special_flags, freeze_bit))
         return attack_no;
-    if (type_blocked(definition, target.type_index, world))
+    if (type_blocked(definition, target.type_index, hooks))
         return attack_no;
     const uint32_t selected = need(hooks.selected_weapon, "selected weapon")(unit);
     if (need(hooks.reach_target, "reach target")(unit, target, selected) != 0)
         return attack_no;
     const uint32_t again = need(hooks.selected_weapon, "selected weapon")(unit);
-    return reach_last_result(
-        need(hooks.reach_target_last, "reach target last")(unit, target, again)
-    );
+    if (need(hooks.reach_target_last, "reach target last")(unit, target, again) != 0)
+        return attack_ok;
+    return attack_no;
 }
 
 int32_t still_point_attack(
@@ -414,9 +439,9 @@ int32_t still_point_attack(
     if (has_bit(weapon.flags, to_air_bit))
         return attack_no;
     const uint32_t again = need(hooks.selected_weapon, "selected weapon")(unit);
-    return reach_again_result(
-        need(hooks.reach_point_again, "reach point again")(unit, point, again)
-    );
+    if (need(hooks.reach_point_again, "reach point again")(unit, point, again) != 0)
+        return attack_no;
+    return attack_ok;
 }
 
 int32_t resolve_attack(
@@ -453,9 +478,7 @@ int32_t resolve_attack(
     }
     if (point == nullptr)
         return attack_no;
-    const oa::kingdoms::sim::map::MapPlot* cell =
-        need(hooks.feature_under, "feature under point")(*point);
-    return feature_attack(cell, game, world);
+    return feature_attack(plot_under(*point, game, world), game, world);
 }
 
 Decision resolve_plain(
@@ -471,7 +494,7 @@ Decision resolve_plain(
     if (live == nullptr && point == nullptr)
         return stop(refused);
     const KingdomsUnitDef& definition = *definition_of(unit, world);
-    if (world.plain_stays_move == 0) {
+    if (world.plain_command_byte == 0) {
         if (own_finished_unit(live, game, world))
             return stop(own_order);
         if (hostile)
@@ -479,49 +502,41 @@ Decision resolve_plain(
         if (allied)
             return stop(allied_order);
         if (has_bit(definition.capability_flags, resurrect_bit) &&
-            sight_matches(
-                unit, point, game, world, hooks, hooks.feature_resurrectable, "feature resurrect"
-            ))
+            sight_matches(unit, point, game, world, feature_flight_mark))
             return stop(allied_order);
         if (has_bit(definition.capability_flags, animate_bit) &&
-            sight_matches(
-                unit, point, game, world, hooks, hooks.feature_animatable, "feature animate"
-            ))
+            sight_matches(unit, point, game, world, feature_wide_mark))
             return stop(allied_order);
         if (!has_bit(definition.capability_flags, reclaim_bit))
             return stop(refused);
-        if (!sight_matches(
-                unit, point, game, world, hooks, hooks.feature_reclaimable, "feature reclaim"
-            ))
+        if (!sight_matches(unit, point, game, world, feature_low_byte_mark))
             return stop(refused);
         return stop(allied_order);
     }
     if (has_bit(definition.capability_flags, weapon1_bit) && hostile)
         return repeat();
-    if (allied && live != nullptr && can_repair_or_reclaim(unit, *live, hooks))
-        return stop(repair_order);
+    if (allied && live != nullptr && can_repair_or_continue(unit, *live, game, world, hooks))
+        return stop(repair_or_continue_order);
     if (own_finished_unit(live, game, world))
         return stop(own_order);
     if (has_bit(definition.capability_flags, resurrect_bit) &&
-        sight_matches(
-            unit, point, game, world, hooks, hooks.feature_resurrectable, "feature resurrect"
-        ))
+        sight_matches(unit, point, game, world, feature_flight_mark))
         return stop(resurrect_order);
     if (has_bit(definition.capability_flags, animate_bit) &&
-        sight_matches(unit, point, game, world, hooks, hooks.feature_animatable, "feature animate"))
+        sight_matches(unit, point, game, world, feature_wide_mark))
         return stop(resurrect_order);
     if (has_bit(definition.capability_flags, reclaim_bit) &&
-        sight_matches(
-            unit, point, game, world, hooks, hooks.feature_reclaimable, "feature reclaim"
-        ))
+        sight_matches(unit, point, game, world, feature_low_byte_mark))
         return stop(reclaim_order);
-    return stop(masked_result(definition.capability_flags, move_bit, move_and));
+    if ((definition.capability_flags & move_bit) != 0)
+        return stop(move_order);
+    return stop(refused);
 }
 
 Decision resolve_once(
     uint32_t command,
-    KingdomsUnit& unit,
-    KingdomsUnit* target,
+    const KingdomsUnit& unit,
+    const KingdomsUnit* target,
     const OrderPoint* point,
     const KingdomsGame& game,
     const OrderCommandWorld& world,
@@ -536,7 +551,7 @@ Decision resolve_once(
     bool allied = false;
     bool hostile = false;
     bool feature_marked = false;
-    KingdomsUnit* live = target;
+    const KingdomsUnit* live = target;
     if (live != nullptr) {
         if (!has_bit(live->flags, alive_bit) || has_bit(live->flags, held_bit)) {
             live = nullptr;
@@ -544,15 +559,14 @@ Decision resolve_once(
             const KingdomsPlayer* actor_seat = player_of(unit, world);
             const KingdomsPlayer* target_seat = player_of(*live, world);
             if (target_seat->index >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
-                missing("unit seat");
+                impossible("unit seat");
             if (actor_seat->allied[target_seat->index] == 0 || actor_seat->units_live == 0 ||
                 target_seat->units_live == 0)
                 hostile = true;
             else
                 allied = true;
             if (point != nullptr) {
-                const oa::kingdoms::sim::map::MapPlot* cell =
-                    need(hooks.feature_under, "feature under point")(*point);
+                const oa::kingdoms::sim::map::MapPlot* cell = plot_under(*point, game, world);
                 if (cell != nullptr && has_bit(cell->marks, feature_mark_bit))
                     feature_marked = true;
             }
@@ -563,42 +577,37 @@ Decision resolve_once(
     if (index > command_span)
         return stop(refused);
 
+    const auto definition = [&]() -> const KingdomsUnitDef& { return *definition_of(unit, world); };
     switch (command) {
     case command_attack:
         return resolve_plain(unit, live, point, allied, hostile, game, world, hooks);
     case command_move:
         if (live == nullptr && point == nullptr)
             return stop(refused);
-        if (!has_bit(definition_of(unit, world)->capability_flags, move_bit))
+        if (!has_bit(definition().capability_flags, move_bit))
             return stop(refused);
-        if (has_bit(definition_of(unit, world)->capability_flags, resurrect_bit) &&
-            sight_matches(
-                unit, point, game, world, hooks, hooks.feature_resurrectable, "feature resurrect"
-            ))
+        if (has_bit(definition().capability_flags, resurrect_bit) &&
+            sight_matches(unit, point, game, world, feature_flight_mark))
             return stop(resurrect_order);
-        if (has_bit(definition_of(unit, world)->capability_flags, animate_bit) &&
-            sight_matches(
-                unit, point, game, world, hooks, hooks.feature_animatable, "feature animate"
-            ))
+        if (has_bit(definition().capability_flags, animate_bit) &&
+            sight_matches(unit, point, game, world, feature_wide_mark))
             return stop(resurrect_order);
         if (live != nullptr && unit.motion != 0 && !feature_marked) {
-            if (allied && can_repair_or_reclaim(unit, *live, hooks))
-                return stop(repair_order);
-            if (need(hooks.can_load, "unit can load")(unit, *live) != 0 &&
-                need(hooks.plain_load_unit, "plain load unit")(load_arg_fallback) != 0)
+            if (allied && can_repair_or_continue(unit, *live, game, world, hooks))
+                return stop(repair_or_continue_order);
+            if (can_load_unit(unit, *live, game, world) &&
+                selection_is_single_transport(game, world.tables, load_arg_fallback) != 0)
                 return stop(load_order);
-            if (has_bit(definition_of(unit, world)->capability_flags, guard_bit) && allied)
+            if (has_bit(definition().capability_flags, guard_bit) && allied)
                 return stop(guard_order);
         }
         return stop(move_order);
     case command_weapon:
-        return stop(resolve_attack(
-            unit, live, point, hostile, *definition_of(unit, world), game, world, hooks
-        ));
+        return stop(resolve_attack(unit, live, point, hostile, definition(), game, world, hooks));
     case command_dgun:
         if (live == nullptr && point == nullptr)
             return stop(refused);
-        if (!has_bit(definition_of(unit, world)->capability_flags, dgun_bit))
+        if (!has_bit(definition().capability_flags, dgun_bit))
             return stop(refused);
         {
             const KingdomsWeapon* weapon = weapon_at(unit, special_slot, world);
@@ -610,28 +619,28 @@ Decision resolve_once(
     case command_transport:
         if (live == nullptr && point == nullptr)
             return stop(refused);
-        return stop(masked_result(
-            definition_of(unit, world)->capability_flags, transport_bit, transport_and
-        ));
+        if (has_bit(definition().capability_flags, transport_bit))
+            return stop(transport_order);
+        return stop(refused);
     case command_load:
         if (live == nullptr) {
             if (point == nullptr)
                 return stop(load_order);
             return stop(refused);
         }
-        if (need(hooks.can_load, "unit can load")(unit, *live) == 0)
+        if (!can_load_unit(unit, *live, game, world))
             return stop(refused);
-        if (need(hooks.plain_load_unit, "plain load unit")(load_arg_plain) == 0)
+        if (selection_is_single_transport(game, world.tables, load_arg_plain) == 0)
             return stop(refused);
         return stop(load_order);
     case command_guard:
         if (live == nullptr && point == nullptr)
             return stop(refused);
-        if (!has_bit(definition_of(unit, world)->capability_flags, guard_bit))
+        if (!has_bit(definition().capability_flags, guard_bit))
             return stop(refused);
         if (!allied)
             return stop(refused);
-        if (!has_bit(definition_of(unit, world)->trait_flags, fly_bit) && live != nullptr &&
+        if (!has_bit(definition().trait_flags, fly_bit) && live != nullptr &&
             has_bit(definition_of(*live, world)->trait_flags, fly_bit))
             return stop(refused);
         return stop(guard_order);
@@ -640,28 +649,26 @@ Decision resolve_once(
             return stop(refused);
         if (!allied || live == nullptr)
             return stop(refused);
-        if (!can_repair_or_reclaim(unit, *live, hooks))
+        if (!can_repair_or_continue(unit, *live, game, world, hooks))
             return stop(refused);
-        return stop(repair_order);
+        return stop(repair_or_continue_order);
     case command_patrol:
         if (live == nullptr && point == nullptr)
             return stop(refused);
-        return stop(
-            masked_result(definition_of(unit, world)->capability_flags, patrol_bit, patrol_and)
-        );
+        if (has_bit(definition().capability_flags, patrol_bit))
+            return stop(patrol_order);
+        return stop(refused);
     case command_reclaim:
         if (live == nullptr && point == nullptr)
             return stop(reclaim_order);
-        if (!has_bit(definition_of(unit, world)->capability_flags, reclaim_bit))
+        if (!has_bit(definition().capability_flags, reclaim_bit))
             return stop(refused);
-        if (!sight_matches(
-                unit, point, game, world, hooks, hooks.feature_reclaimable, "feature reclaim"
-            ))
+        if (!sight_matches(unit, point, game, world, feature_low_byte_mark))
             return stop(refused);
         return stop(reclaim_order);
     case command_build:
-        if ((live != nullptr || point != nullptr) &&
-            definition_of(unit, world)->build_list_b != 0 && unit.motion != 0)
+        if ((live != nullptr || point != nullptr) && definition().build_list_b != 0 &&
+            unit.motion != 0)
             return stop(build_order);
         return stop(refused);
     default:
@@ -675,29 +682,29 @@ int32_t order_command_allowed_without_target(
     uint32_t command,
     const KingdomsGame& game,
     const OrderCommandWorld& world,
-    const OrderCommandHooks& hooks
+    const OrderCommandHooks&
 ) noexcept {
     const uint32_t which = (command & command_mask) - 1u;
     if (which > small_span)
         return refused_search;
     switch (which + 1u) {
     case command_attack:
-        if (world.plain_stays_move != 0)
+        if (world.plain_command_byte != 0)
             return refused_search;
-        if (!has_bit(game.command_flags, drag_bit) ||
-            !has_bit(game.command_flags, right_button_bit))
+        if ((game.command_flags & search_flag_first) == 0 ||
+            (game.command_flags & search_flag_second) == 0)
             return refused_search;
-        if (need(hooks.plain_attack_unit, "plain attack unit")() != 0)
+        if (selection_has_weapon(game, world.tables) != 0)
             return allowed;
-        if (need(hooks.plain_reclaim_unit, "plain reclaim unit")() != 0)
+        if (selection_has_reclaim_or_animate(game, world.tables) != 0)
             return allowed;
-        return as_one(need(hooks.plain_load_unit, "plain load unit")(load_arg_fallback));
+        return as_one(selection_is_single_transport(game, world.tables, load_arg_fallback));
     case command_weapon:
-        return as_one(need(hooks.plain_attack_unit, "plain attack unit")());
+        return as_one(selection_has_weapon(game, world.tables));
     case command_load:
-        return as_one(need(hooks.plain_load_unit, "plain load unit")(load_arg_plain));
+        return as_one(selection_is_single_transport(game, world.tables, load_arg_plain));
     case command_reclaim:
-        return as_one(need(hooks.plain_reclaim_unit, "plain reclaim unit")());
+        return as_one(selection_has_reclaim_or_animate(game, world.tables));
     default:
         return refused_search;
     }
@@ -705,8 +712,8 @@ int32_t order_command_allowed_without_target(
 
 int32_t sim_resolve_order_command(
     uint32_t command,
-    KingdomsUnit& unit,
-    KingdomsUnit* target,
+    const KingdomsUnit& unit,
+    const KingdomsUnit* target,
     const OrderPoint* point,
     const KingdomsGame& game,
     const OrderCommandWorld& world,
