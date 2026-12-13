@@ -68,9 +68,7 @@ class SavedVariable {
         set_environment(name, nullptr);
     }
 
-    ~SavedVariable() {
-        set_environment(name_.c_str(), old_ ? old_->c_str() : nullptr);
-    }
+    ~SavedVariable() { set_environment(name_.c_str(), old_ ? old_->c_str() : nullptr); }
 
     SavedVariable(const SavedVariable&) = delete;
     SavedVariable& operator=(const SavedVariable&) = delete;
@@ -909,6 +907,12 @@ void the_input_file_drives_the_menu() {
             else if (!same)
                 elsewhere = true;
         }
+    // Both letters of "OO" are centred, with a one-pixel gap. Clearing
+    // the resting caption alone would also change the help rectangle.
+    const std::array<int, 3> blue{0, 0, 255};
+    OA_CHECK(snapshot_pixel(over, 22, 1) == blue);
+    OA_CHECK(snapshot_pixel(over, 24, 1) != blue);
+    OA_CHECK(snapshot_pixel(over, 25, 1) == blue);
     OA_CHECK(help_changed);
     OA_CHECK(!elsewhere);
 

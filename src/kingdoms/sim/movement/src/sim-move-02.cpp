@@ -469,7 +469,7 @@ void store_corners(
         *caller.navigator,
         passed ? worlds : nullptr,
         passed,
-        choice.path_motion,
+        choice.motion,
         *choice.seat,
         counts,
         caller.units,

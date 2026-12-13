@@ -7,9 +7,11 @@
 
 #include "menu_controls.hpp"
 
+#include "oa/formats/fnt.hpp"
 #include "oa/formats/gaf.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
+#include "oa/kingdoms/ui/text/fonts.hpp"
 #include "oa/present/drawing/copy.hpp"
 
 #include <cstddef>
@@ -32,6 +34,7 @@ namespace {
 namespace gaf = oa::formats::gaf;
 namespace gui = oa::formats::gui;
 namespace fnt = oa::formats::fnt;
+namespace fonts = oa::kingdoms::ui::text::fonts;
 namespace palette = oa::kingdoms::present::palette;
 using oa::kingdoms::present::surface::Frame;
 
@@ -40,10 +43,6 @@ constexpr std::string_view kPictureFolder = "anims/";
 
 /// The folder a control's font is read from.
 constexpr std::string_view kFontFolder = "fonts/";
-
-/// The bytes a caption is drawn from, its end included: a longer caption is
-/// cut.
-constexpr std::size_t kCaptionBytes = 0x300;
 
 /// The main menu's movie buttons. They carry no picture of their own and
 /// show a movie of the menu's when the pointer is over them.
@@ -112,26 +111,53 @@ struct PictureFile {
     bool coloured{false};
 };
 
+/// One of the font handler's picture ids, with its signed hotspot and palette.
+struct GlyphPicture {
+    gaf::RenderedFrame frame;
+    const PictureFile* file{};
+};
+
+using Cache = PictureCache::Parts;
+
 } // namespace
 
-/// The picture files and fonts read so far, each read once.
+/// One reference per font, held until the menu closes.
 struct PictureCache::Parts {
+    Parts();
+
+    /// The hook that releases a glyph still has access to its picture here.
+    ~Parts() { fonts::destroy_font(handler, host); }
+
     std::map<std::string, std::unique_ptr<PictureFile>> pictures;
-    std::map<std::string, std::unique_ptr<fnt::Font>> fonts;
+    std::map<std::string, int32_t> slots;
+    std::vector<GlyphPicture> glyphs;
+    alignas(fonts::FontHandlerWords) KingdomsFontHandler handler{};
+    fonts::FontPictureHooks images{};
+    fonts::FontTableHooks tables{};
+    fonts::FontHostStore host{};
+    // The current drawing lends the hooks its files and destination.
+    oa::AssetStore* store{};
+    Frame* frame{};
+    std::string kerning;
+    std::string problem;
 };
 
 namespace {
 
-/// One drawing into a frame, with the files read so far.
+/// Binds the cache's hooks to the files and destination of this drawing only.
 struct Drawing {
-    Drawing(oa::AssetStore& files, Frame& target, PictureCache::Parts& read)
-        : store(files), frame(target), pictures(read.pictures), fonts(read.fonts) {}
+    Drawing(oa::AssetStore& files, Frame& target, Cache& read) : cache(read) {
+        cache.store = &files;
+        cache.frame = &target;
+        cache.problem.clear();
+    }
 
-    oa::AssetStore& store;
-    Frame& frame;
-    std::map<std::string, std::unique_ptr<PictureFile>>& pictures;
-    std::map<std::string, std::unique_ptr<fnt::Font>>& fonts;
-    std::string problem;
+    ~Drawing() {
+        cache.store = nullptr;
+        cache.frame = nullptr;
+    }
+
+    Cache& cache;
 };
 
 /// Stores an indexed picture as an interface picture and copies it into the
@@ -166,24 +192,33 @@ void draw_indexed(
 }
 
 /// Reads a picture file, once, with its colours.
-const PictureFile* picture_file(Drawing& drawing, const std::string& file) {
-    auto& slot = drawing.pictures[file];
+const PictureFile* picture_file(Cache& cache, const std::string& file, bool font = false) {
+    auto& slot = cache.pictures[file];
     if (slot)
         return slot.get();
-    const auto bytes = drawing.store.read_if_present(file);
+    const std::string label = (font ? "The font " : "The picture ") + file;
+    const auto bytes = cache.store->read_if_present(file);
     if (!bytes) {
-        drawing.problem = "The picture " + file + " is not in this installation.";
+        cache.problem = label + " is not in this installation.";
         return nullptr;
     }
-    auto parsed =
-        gaf::parse(bytes->bytes, gaf::PixelData::decoded, UINT16_MAX, gaf::Game::kingdoms);
+    if (font && bytes->bytes.size() > fnt::limit::input_bytes) {
+        cache.problem = label + " could not be read.";
+        return nullptr;
+    }
+    auto parsed = gaf::parse(
+        bytes->bytes,
+        gaf::PixelData::decoded,
+        font ? fnt::limit::text_glyph_side : UINT16_MAX,
+        gaf::Game::kingdoms
+    );
     if (!parsed.ok()) {
-        drawing.problem = "The picture " + file + " could not be read.";
+        cache.problem = label + " could not be read.";
         return nullptr;
     }
     auto loaded = std::make_unique<PictureFile>();
     loaded->archive = std::move(*parsed.archive);
-    if (const auto colours = fnt::picture_palette(drawing.store, file)) {
+    if (const auto colours = fnt::picture_palette(*cache.store, file)) {
         loaded->colours = *colours;
         loaded->coloured = true;
     }
@@ -191,14 +226,30 @@ const PictureFile* picture_file(Drawing& drawing, const std::string& file) {
     return slot.get();
 }
 
+/// Places a picture's origin at the requested point.
+void draw_picture_frame(
+    Frame& frame, const gaf::RenderedFrame& drawn, const PictureFile& picture, int32_t x, int32_t y
+) {
+    draw_indexed(
+        frame,
+        drawn.pixels,
+        drawn.width,
+        drawn.height,
+        drawn.transparency_index,
+        picture.colours,
+        x - drawn.origin_x,
+        y - drawn.origin_y
+    );
+}
+
 /// Draws the frame a control names with its origin at (x, y).
-bool draw_named(Drawing& drawing, const gui::Frame& named, int32_t x, int32_t y) {
+bool draw_named(Cache& cache, const gui::Frame& named, int32_t x, int32_t y) {
     const std::string file = std::string(kPictureFolder) + named.gaf.text;
-    const PictureFile* picture = picture_file(drawing, file);
+    const PictureFile* picture = picture_file(cache, file);
     if (picture == nullptr)
         return false;
     if (named.sequence.text.empty()) {
-        drawing.problem =
+        cache.problem =
             "The picture " + file + " is named without a sequence, which is not implemented.";
         return false;
     }
@@ -211,50 +262,85 @@ bool draw_named(Drawing& drawing, const gui::Frame& named, int32_t x, int32_t y)
                                    ? nullptr
                                    : gaf::frame_at(&*sequence, named.frame);
     if (chosen == nullptr) {
-        drawing.problem = "The picture " + file + " has no frame " + std::to_string(named.frame) +
-                          " of " + named.sequence.text + ".";
+        cache.problem = "The picture " + file + " has no frame " + std::to_string(named.frame) +
+                        " of " + named.sequence.text + ".";
         return false;
     }
     const auto rendered = gaf::render_normal(*chosen);
     if (!rendered.ok()) {
-        drawing.problem = "The picture " + file + " could not be drawn.";
+        cache.problem = "The picture " + file + " could not be drawn.";
         return false;
     }
     if (!picture->coloured) {
-        drawing.problem = "The picture " + file + " has no colours in this installation.";
+        cache.problem = "The picture " + file + " has no colours in this installation.";
         return false;
     }
-    const auto& drawn = *rendered.frame;
-    draw_indexed(
-        drawing.frame,
-        drawn.pixels,
-        drawn.width,
-        drawn.height,
-        drawn.transparency_index,
-        picture->colours,
-        x - drawn.origin_x,
-        y - drawn.origin_y
-    );
+    draw_picture_frame(*cache.frame, *rendered.frame, *picture, x, y);
     return true;
 }
 
-/// Reads a font, once, with its kerning and colours.
-const fnt::Font* font_file(Drawing& drawing, std::string_view name) {
-    const std::string file = std::string(kFontFolder) + std::string(name);
-    auto& slot = drawing.fonts[file];
-    if (slot)
-        return slot.get();
-    if (!drawing.store.read_if_present(file)) {
-        drawing.problem = "The font " + file + " is not in this installation.";
+/// Reads the table beside the font. Its text need only live until the next load.
+const char* read_kerning_text(void* context, const char* directory, const char* name) {
+    auto& cache = *static_cast<Cache*>(context);
+    const std::string_view file(name);
+    const std::string path =
+        std::string(directory) + std::string(file.substr(0, file.rfind('.'))) + ".tdf";
+    const auto data = cache.store->read_if_present(path);
+    if (!data)
         return nullptr;
+    cache.kerning.assign(data->bytes.begin(), data->bytes.end());
+    return cache.kerning.c_str();
+}
+
+/// Opens the first sequence of a font and checks the number of glyph pictures.
+int32_t count_frames(void* context, const char* path, char*, int32_t) {
+    auto& cache = *static_cast<Cache*>(context);
+    const auto* file = picture_file(cache, path, true);
+    if (!file)
+        return 0;
+    const auto& sequences = file->archive.sequences;
+    if (sequences.empty() || sequences.front().frames.size() > fnt::limit::glyph_count) {
+        cache.problem = std::string("The font ") + path + " could not be read.";
+        return 0;
     }
-    auto loaded = fnt::load_text_font(drawing.store, file);
-    if (!loaded.ok()) {
-        drawing.problem = "The font " + file + " could not be read.";
-        return nullptr;
+    if (!file->coloured) {
+        cache.problem = std::string("The font ") + path + " has no colours in this installation.";
+        return 0;
     }
-    slot = std::make_unique<fnt::Font>(std::move(*loaded.value));
-    return slot.get();
+    return static_cast<int32_t>(sequences.front().frames.size());
+}
+
+/// Keeps the raw origin so the pen and a control picture use the same keyed copy.
+int32_t load_frame(void* context, const char* path, char*, int32_t index) {
+    auto& cache = *static_cast<Cache*>(context);
+    const auto id = static_cast<int32_t>(cache.glyphs.size());
+    const auto* file = cache.pictures.at(path).get();
+    auto rendered =
+        gaf::render_normal(file->archive.sequences.front().frames.at(static_cast<size_t>(index)));
+    if (!rendered.ok() || rendered.frame->width > fnt::limit::text_glyph_side ||
+        rendered.frame->height > fnt::limit::text_glyph_side) {
+        cache.problem = std::string("The font ") + path + " could not be read.";
+        cache.glyphs.emplace_back();
+    } else {
+        cache.glyphs.push_back({std::move(*rendered.frame), file});
+    }
+    return id;
+}
+
+/// A repeated draw reuses its slot without adding another reference.
+int32_t font_slot(Cache& cache, const std::string& name) {
+    const auto found = cache.slots.find(name);
+    if (found != cache.slots.end())
+        return found->second;
+    const int32_t slot = fonts::load_font(cache.handler, cache.host, name.c_str());
+    if (slot < 0) {
+        cache.problem = "No font slot is available for " + name + ".";
+    } else if (!cache.problem.empty()) {
+        fonts::release_font(cache.handler, cache.host, slot);
+    } else {
+        cache.slots.emplace(name, slot);
+    }
+    return slot;
 }
 
 /// The frame a control names for the state it opens in, if it names one.
@@ -277,7 +363,7 @@ std::pair<std::string, int32_t> state_caption(const gui::Widget& control) {
 
 /// Draws one control and returns its line, or an empty line with the
 /// drawing's problem set.
-std::string draw_control(Drawing& drawing, const gui::Widget& control) {
+std::string draw_control(Cache& cache, const gui::Widget& control) {
     std::string line = "Control " + control.name.text + ": " +
                        std::string(kind_word(control.kind)) + " at " + std::to_string(control.x) +
                        "," + std::to_string(control.y) + ", " + std::to_string(control.width) +
@@ -309,33 +395,30 @@ std::string draw_control(Drawing& drawing, const gui::Widget& control) {
 
     bool picture_drawn = false;
     if (named != nullptr) {
-        if (!draw_named(drawing, *named, control.x, control.y))
+        if (!draw_named(cache, *named, control.x, control.y))
             return {};
         picture_drawn = true;
     }
     bool text_drawn = false;
     if (is_static && !text.empty()) {
         if (control.font.name.text.empty()) {
-            drawing.problem = "The control " + control.name.text + " has text and no font.";
+            cache.problem = "The control " + control.name.text + " has text and no font.";
             return {};
         }
-        const fnt::Font* font = font_file(drawing, control.font.name.text);
-        if (font == nullptr)
+        const int32_t slot = font_slot(cache, control.font.name.text);
+        if (!cache.problem.empty())
             return {};
-        if (!draw_caption(
-                drawing.frame,
-                *font,
-                control.x,
-                control.y,
-                control.width,
-                control.height,
-                text,
-                style
-            )) {
-            drawing.problem =
-                "The font of " + control.name.text + " has no colours in this installation.";
-            return {};
-        }
+        fonts::gui_draw_wrapped_text(
+            cache.handler,
+            cache.host,
+            control.x,
+            control.y,
+            control.width,
+            control.height,
+            text.c_str(),
+            style,
+            slot
+        );
         text_drawn = true;
     }
     if (picture_drawn && text_drawn)
@@ -351,32 +434,6 @@ std::string draw_control(Drawing& drawing, const gui::Widget& control) {
     return line + ".";
 }
 
-/// The step a character's glyph advances the pen: its width, the size of
-/// its x origin and the font's tracking (numeral tracking for a digit); 0
-/// for a byte without a glyph.
-int32_t glyph_advance(const fnt::Font& font, unsigned char c) {
-    const auto& glyph = font.glyphs[c];
-    if (!glyph)
-        return 0;
-    int32_t origin = glyph->origin_x;
-    if (origin < 0)
-        origin = -origin;
-    int32_t step = static_cast<int32_t>(glyph->width) + origin;
-    if (font.kerning.present)
-        step += c >= '0' && c <= '9' ? font.kerning.numeral_tracking : font.kerning.tracking;
-    return step;
-}
-
-/// The kerning pair two bytes form; 0 without a kerning table.
-int32_t pair_adjust(const fnt::Font& font, unsigned char first, unsigned char second) {
-    if (!font.kerning.present)
-        return 0;
-    const auto found = font.kerning.pairs.find(
-        static_cast<uint16_t>((static_cast<uint16_t>(first) << 8U) | second)
-    );
-    return found == font.kerning.pairs.end() ? 0 : found->second;
-}
-
 } // namespace
 
 bool same_name(std::string_view left, std::string_view right) noexcept {
@@ -388,50 +445,49 @@ bool same_name(std::string_view left, std::string_view right) noexcept {
     });
 }
 
+/// Connects the font handler to the menu's picture cache and target frame.
+PictureCache::Parts::Parts() {
+    fonts::construct_font(handler, host);
+    fonts::text_set_font_directory(handler, host, kFontFolder.data());
+    tables = {this, read_kerning_text};
+    images.context = this;
+    images.count_frames = count_frames;
+    images.load_frame = load_frame;
+    images.frame_size = [](void* context, int32_t id, int32_t* width, int32_t* height) {
+        const auto& glyph = static_cast<Parts*>(context)->glyphs.at(static_cast<size_t>(id)).frame;
+        *width = glyph.width;
+        *height = glyph.height;
+    };
+    images.frame_origin = [](void* context, int32_t id, int32_t* x, int32_t* y) {
+        const auto& glyph = static_cast<Parts*>(context)->glyphs.at(static_cast<size_t>(id)).frame;
+        *x = glyph.origin_x;
+        *y = glyph.origin_y;
+    };
+    images.blit = [](void* context, int32_t id, int32_t x, int32_t y, int32_t, int32_t, int32_t) {
+        if (id == -1)
+            return;
+        auto& cache = *static_cast<Parts*>(context);
+        const auto& glyph = cache.glyphs.at(static_cast<size_t>(id));
+        draw_picture_frame(*cache.frame, glyph.frame, *glyph.file, x, y);
+    };
+    images.release_frame = [](void* context, int32_t id) {
+        if (id != -1)
+            static_cast<Parts*>(context)->glyphs.at(static_cast<size_t>(id)) = {};
+    };
+    host.pictures = &images;
+    host.tables = &tables;
+}
+
 PictureCache::PictureCache() : parts(std::make_unique<Parts>()) {
 }
 
 PictureCache::~PictureCache() = default;
 
-int32_t wrap_caption(std::string& text, int32_t width, const fnt::Font& font) {
-    const auto advance = [&](unsigned char c) { return glyph_advance(font, c); };
-    const auto pair = [&](unsigned char first, unsigned char second) {
-        return pair_adjust(font, first, second);
-    };
-    if (width < 1)
-        return 0;
-    if (text.empty())
-        return 1;
-    const auto byte_at = [&](std::size_t at) -> unsigned char {
-        return at < text.size() ? static_cast<unsigned char>(text[at]) : 0;
-    };
-    int32_t breaks = 0;
-    int32_t used = 0;
-    std::size_t line_start = 0;
-    std::size_t last_space = 0;
-    std::size_t at = 0;
-    do {
-        const unsigned char c = byte_at(at);
-        used += advance(c) + pair(c, byte_at(at + 1));
-        if (used < width) {
-            if (c == '\n') {
-                used = 0;
-                ++breaks;
-            } else if (c == ' ') {
-                last_space = at;
-            }
-        } else {
-            if (last_space == line_start)
-                return 0;
-            used = 0;
-            ++breaks;
-            text[last_space] = '\n';
-            at = last_space;
-            line_start = last_space;
-        }
-        ++at;
-    } while (byte_at(at) != 0);
-    return breaks + 1;
+void set_hover_text(gui::Caption& caption, const std::string& text) {
+    constexpr int32_t wrapped = 0x10;
+    caption.alignment = wrapped;
+    caption.text.text = text;
+    caption.text.length = static_cast<int32_t>(text.size());
 }
 
 DrawnControls draw_controls(oa::AssetStore& store, const gui::Widget& root, Frame& frame) {
@@ -445,8 +501,9 @@ draw_cursor(oa::AssetStore& store, Frame& frame, int32_t x, int32_t y, PictureCa
     gui::Frame named;
     named.gaf.text = std::string(cursor_file);
     named.sequence.text = std::string(cursor_sequence);
-    if (!draw_named(drawing, named, x, y))
-        return drawing.problem.empty() ? "The cursor could not be drawn." : drawing.problem;
+    if (!draw_named(*cache.parts, named, x, y))
+        return cache.parts->problem.empty() ? "The cursor could not be drawn."
+                                            : cache.parts->problem;
     return {};
 }
 
@@ -455,107 +512,15 @@ draw_controls(oa::AssetStore& store, const gui::Widget& root, Frame& frame, Pict
     Drawing drawing(store, frame, *cache.parts);
     DrawnControls drawn;
     for (const gui::Widget& control : root.children) {
-        std::string line = draw_control(drawing, control);
-        if (!drawing.problem.empty()) {
+        std::string line = draw_control(*cache.parts, control);
+        if (!cache.parts->problem.empty()) {
             DrawnControls refused;
-            refused.problem = std::move(drawing.problem);
+            refused.problem = std::move(cache.parts->problem);
             return refused;
         }
         drawn.lines.push_back(std::move(line));
     }
     return drawn;
-}
-
-bool draw_caption(
-    Frame& frame,
-    const fnt::Font& font,
-    int32_t x,
-    int32_t y,
-    int32_t width,
-    int32_t height,
-    std::string_view text,
-    int32_t style
-) {
-    if (!font.palette)
-        return false;
-    // The caption is drawn from a copy of at most kCaptionBytes - 1 bytes,
-    // which wrapping writes its line breaks into.
-    std::string whole(text.substr(0, std::min({text.find('\0'), text.size(), kCaptionBytes - 1})));
-    const auto byte_at = [&](std::size_t at) -> unsigned char {
-        return at < whole.size() ? static_cast<unsigned char>(whole[at]) : 0;
-    };
-    const auto advance = [&](unsigned char c) { return glyph_advance(font, c); };
-    const auto pair = [&](unsigned char first, unsigned char second) {
-        return pair_adjust(font, first, second);
-    };
-    int32_t line_height = font.nominal_height;
-    int32_t lines = 1;
-    if ((style & caption_style::wrapped) != 0) {
-        lines = wrap_caption(whole, width, font);
-        if (lines == 0)
-            return true;
-        // Wrapped lines stand further apart: one and a half lines.
-        if (lines > 1)
-            line_height = font.nominal_height + font.nominal_height / 2;
-    }
-    int32_t row = y;
-    if ((style & caption_style::top) == 0) {
-        if ((style & caption_style::bottom) == 0)
-            row = y + (height - lines * line_height) / 2;
-        else
-            row = y - lines * line_height + height;
-    }
-    if (whole.empty())
-        return true;
-    std::size_t start = 0;
-    for (;;) {
-        // Measure the line, counting the characters that fit the width.
-        int32_t line_width = 0;
-        std::size_t fitting = 0;
-        std::size_t end = start;
-        while (byte_at(end) != '\n' && byte_at(end) != 0) {
-            const unsigned char c = byte_at(end);
-            if (line_width < width)
-                line_width += advance(c) + pair(c, byte_at(end + 1));
-            ++end;
-            if (line_width < width)
-                ++fitting;
-            else
-                line_width = width;
-        }
-        int32_t pen = x;
-        if ((style & caption_style::left) == 0) {
-            if ((style & caption_style::right) == 0)
-                pen = x + (width - line_width) / 2;
-            else
-                pen = x - line_width + width;
-        }
-        if (row >= y) {
-            for (std::size_t at = start; at < start + fitting; ++at) {
-                const unsigned char c = byte_at(at);
-                const auto& glyph = font.glyphs[c];
-                if (glyph && c != ' ' && c != '\n' && c != '\r')
-                    draw_indexed(
-                        frame,
-                        glyph->pixels,
-                        glyph->width,
-                        glyph->height,
-                        font.transparency_indices[c],
-                        *font.palette,
-                        pen - glyph->origin_x,
-                        row - glyph->origin_y
-                    );
-                pen += advance(c) + pair(c, byte_at(at + 1));
-            }
-        }
-        row += line_height;
-        if (y + height < row + line_height)
-            break;
-        if (byte_at(end) == 0)
-            break;
-        start = end + 1;
-    }
-    return true;
 }
 
 } // namespace oa::kingdoms::app

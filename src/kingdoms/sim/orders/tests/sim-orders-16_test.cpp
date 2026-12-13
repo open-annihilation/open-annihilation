@@ -8,11 +8,8 @@
 // as the game computed them. The tests below build the engine's records from
 // a case, run the engine's routine, and compare the result and the calls.
 //
-// The game's routines for the plain-unit searches, the plot under a point, the
-// three feature tests and the repair, build and load tests are answered in
-// the cases by stubs. The engine has those routines, so the test does not
-// bind them: it checks, before it runs a case, that each stubbed answer is the
-// answer the engine's own routine gives in the state the case describes.
+// The plain-unit searches, plot, feature and build checks run directly.
+// The repair and load hooks replay the recorded answers and check both units.
 
 #include "oa/kingdoms/sim/orders.hpp"
 
@@ -47,7 +44,6 @@ using oa::kingdoms::sim::orders::OrderCommandWorld;
 using oa::kingdoms::sim::orders::OrderPoint;
 using oa::kingdoms::sim::orders::order_command_allowed_without_target;
 using oa::kingdoms::sim::orders::order_commands_not_implemented;
-using oa::kingdoms::sim::orders::order_text_hooks;
 using oa::kingdoms::sim::orders::selection_has_reclaim_or_animate;
 using oa::kingdoms::sim::orders::selection_has_weapon;
 using oa::kingdoms::sim::orders::selection_is_single_transport;
@@ -800,6 +796,8 @@ Replay* replay = nullptr;
 
 bool hooked(ResolveCalled called) {
     switch (called) {
+    case resolve_calls_can_repair:
+    case resolve_calls_can_load:
     case resolve_calls_weapon_choice:
     case resolve_calls_behavior_ground:
     case resolve_calls_behavior_stone:
@@ -952,8 +950,16 @@ std::span<const int16_t> build_ids(uint32_t) {
     return {};
 }
 
-int32_t count_carried_children(const KingdomsUnit&) {
-    return 0;
+template <ResolveCalled check_kind>
+int32_t target_answer(const KingdomsUnit& actor, const KingdomsUnit& target) {
+    Seen* seen = nullptr;
+    const ResolveCall* call = answer_for(check_kind, seen);
+    if (seen != nullptr) {
+        seen->argument_count = 2;
+        seen->arguments[0] = unit_ref(actor);
+        seen->arguments[1] = unit_ref(target);
+    }
+    return static_cast<int32_t>(listed_value(call));
 }
 
 void bind(OrderCommandHooks& hooks) {
@@ -969,6 +975,8 @@ void bind(OrderCommandHooks& hooks) {
     hooks.reach_target_last = reach_target_last;
     hooks.no_target_words = no_target_words;
     hooks.build_ids = build_ids;
+    hooks.can_repair = target_answer<resolve_calls_can_repair>;
+    hooks.can_load = target_answer<resolve_calls_can_load>;
 }
 
 // ---- checking the answers the game's stubs gave against the engine's own routines ----------------------------
@@ -1027,19 +1035,6 @@ bool engine_agrees(const Sandbox& s, const ResolveCall& call) {
         return feature_low_byte_mark(
                    plot_of(s, call.arguments[0]), s.game, s.feature_defs, nullptr
                ) == listed;
-    case resolve_calls_can_repair: {
-        const KingdomsUnit& actor = unit_in(s, call.arguments[0]);
-        const KingdomsUnit& target = unit_in(s, call.arguments[1]);
-        return oa::kingdoms::sim::orders::carrier_may_lift(
-                   actor,
-                   definition_in(s, actor),
-                   seat_in(s, actor),
-                   &target,
-                   &definition_in(s, target),
-                   &seat_in(s, target),
-                   s.game.sea_level
-               ) == listed;
-    }
     case resolve_calls_can_continue_build: {
         const KingdomsUnit& actor = unit_in(s, call.arguments[0]);
         const KingdomsUnit& target = unit_in(s, call.arguments[1]);
@@ -1050,21 +1045,6 @@ bool engine_agrees(const Sandbox& s, const ResolveCall& call) {
                    &target,
                    &seat_in(s, target),
                    std::span<const int16_t>()
-               ) == listed;
-    }
-    case resolve_calls_can_load: {
-        const KingdomsUnit& actor = unit_in(s, call.arguments[0]);
-        const KingdomsUnit& target = unit_in(s, call.arguments[1]);
-        return oa::kingdoms::sim::orders::transport_can_load(
-                   actor,
-                   definition_in(s, actor),
-                   seat_in(s, actor),
-                   &target,
-                   &definition_in(s, target),
-                   &seat_in(s, target),
-                   std::span<const KingdomsUnit>(s.units, unit_count),
-                   std::span<const KingdomsUnitDef>(s.defs, definition_count),
-                   s.game.sea_level
                ) == listed;
     }
     default:
@@ -1189,6 +1169,8 @@ void expect_abort(const char* message, Run run) {
     OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
 }
 
+#endif
+
 const ResolveCase& case_named(const char* name) {
     for (const ResolveCase& c : resolve_cases) {
         if (std::strcmp(c.name, name) == 0)
@@ -1217,11 +1199,26 @@ int32_t resolve_changed(const char* name, bool give_target, bool give_point, Cha
     );
 }
 
+// An eligible cargo unit alone does not turn a move into a load.
+void test_move_without_selection() {
+    const int32_t result = resolve_changed("move loads", true, false, [](Sandbox& s) {
+        s.game.players[0].units_end = unit_base + 936;
+    });
+    replay = nullptr;
+    OA_CHECK(result == 14);
+}
+
+#ifndef _WIN32
 uint32_t choice_past_the_third_weapon(const KingdomsUnit&) {
     return 3;
 }
 
 void test_impossible_states() {
+    expect_abort("impossible state: unit seat\n", [] {
+        resolve_changed("move repairs an ally", true, false, [](Sandbox& s) {
+            s.players[1].index = 11;
+        });
+    });
     expect_abort("impossible state: unit definition\n", [] {
         resolve_changed("attack: dropped first weapon", false, true, [](Sandbox& s) {
             s.units[1].def = definition_count;
@@ -1264,8 +1261,8 @@ void test_names() {
 } // namespace
 
 int main() {
-    order_text_hooks.count_carried_children = count_carried_children;
     test_names();
+    test_move_without_selection();
     for (const ResolveCase& c : resolve_cases)
         run_resolve_case(c);
     for (const AllowedCase& c : allowed_cases)

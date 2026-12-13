@@ -141,7 +141,7 @@ bool draw_layer(
     }
     const auto& rgb = decoded.picture;
     Frame picture(static_cast<int32_t>(rgb.width), static_cast<int32_t>(rgb.height));
-    output::store_picture(
+    present::core::store_picture(
         rgb.pixels.data(),
         static_cast<int32_t>(rgb.width),
         static_cast<int32_t>(rgb.height),
@@ -206,10 +206,7 @@ bool compose_menu(Runtime& runtime) {
             const auto state = static_cast<std::size_t>(line.state);
             if (line.texts.size() <= state)
                 line.texts.resize(state + 1);
-            // The help line breaks its text into lines to fit.
-            line.texts[state].alignment = caption_style::wrapped;
-            line.texts[state].text.text = runtime.menu->help_text();
-            line.texts[state].text.length = static_cast<int32_t>(runtime.menu->help_text().size());
+            set_hover_text(line.texts[state], runtime.menu->help_text());
         }
     }
     runtime.composed = *runtime.background_frame;

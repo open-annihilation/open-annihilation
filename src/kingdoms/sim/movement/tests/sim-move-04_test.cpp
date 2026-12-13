@@ -104,11 +104,11 @@ void on_send(void*, KingdomsUnit&, int32_t kind, int32_t active) {
     }
 }
 
-void on_start(
+int32_t on_start(
     void*,
     uint32_t,
     const char* name,
-    int32_t arg0,
+    uint32_t callback,
     int32_t arg1,
     int32_t arg2,
     int32_t band,
@@ -119,11 +119,12 @@ void on_start(
     if (name != nullptr && std::strcmp(name, "MoveRate") == 0) {
         ++g_move_calls;
         g_move_band = band;
-        g_rate_args = {arg0, arg1, arg2, band, arg4, arg5, arg6};
+        g_rate_args = {static_cast<int32_t>(callback), arg1, arg2, band, arg4, arg5, arg6};
     }
     if (name != nullptr && std::strcmp(name, "setSFXoccupy") == 0) {
         ++g_sfx;
     }
+    return 1;
 }
 
 int32_t on_goal(void*, const LiveNavigator&) {
@@ -1800,7 +1801,7 @@ void check_init_motion() {
     OA_CHECK(motion.due == 0 && motion.stamp == 0);
     OA_CHECK(motion.movement_class == 9);
     OA_CHECK(motion.navigator == 1);
-    OA_CHECK(path.kind == 0 && path.goal == 0 && path.unit == 1);
+    OA_CHECK(path.kind == 3u && path.goal == 0 && path.unit == 1);
     OA_CHECK(path.point_count == 0 && path.stamp == 0);
     OA_CHECK(path.flags == 0x08);
     OA_CHECK(motion.along == 0 && motion.damped_x == 0);
@@ -1857,7 +1858,7 @@ void check_init_motion() {
     );
     OA_CHECK(motion.navigator == 1);
     OA_CHECK(remote.count == 0 && remote.spare == 0 && remote.copied == 0);
-    OA_CHECK(remote.kind == 0 && remote.goal == 0 && remote.unit == 1);
+    OA_CHECK(remote.kind == 4u && remote.goal == 0 && remote.unit == 1);
 
     seat.occupied = 0;
     seat.status = 3;

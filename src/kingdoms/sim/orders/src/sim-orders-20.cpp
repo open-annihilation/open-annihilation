@@ -6,12 +6,15 @@
 #include "oa/kingdoms/sim/orders/order_text.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/orders.hpp"
 
+#include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <limits>
 
 namespace oa::kingdoms::sim::orders {
 namespace {
@@ -22,15 +25,6 @@ constexpr double position_units = 65536.0;
 
 /// Ticks in one second of a height or a wait time.
 constexpr double time_units = 30.0;
-
-/// A token this long, or longer, is not an order.
-constexpr std::size_t order_token_limit = 256;
-
-/// First letter an order token may open with.
-constexpr unsigned order_letter_base = 0x41u;
-
-/// How far past that letter the token may still name an order.
-constexpr unsigned order_letter_span = 0x36u;
 
 /// Flag bits kept by standing fire mode 2. Bits 17, 18, and 20 are cleared.
 constexpr uint32_t standing_keep_mode_two = 0xffe9ffffu;
@@ -53,81 +47,19 @@ constexpr int32_t standing_mode_two = 2;
 /// Mode value that selects the first standing fire pattern.
 constexpr int32_t standing_mode_one = 1;
 
-/// Keeps every flag except move and fire, bits 16 through 19.
-constexpr uint32_t move_fire_keep = 0xfff0ffffu;
-
-/// Largest standing-order number a line may name. Zero is the smallest.
-constexpr int32_t order_value_limit = 2;
-
-/// An order refuses the unit while this flag bit is set.
-constexpr uint32_t order_refuses_unit = 0x1000u;
-
-/// A transport refuses the unit while this activity bit is set.
-constexpr uint8_t activity_refuses_load = 0x10u;
-
-/// Cleared once an order line has issued a command, unless that command
-/// asked not to make the unit selectable.
-constexpr uint32_t select_held = 0x20u;
-
-/// Low two bits of a standing-order number.
-constexpr uint32_t order_number_bits = 3u;
-
 /// Low two flag bits. They are the occupy kind stored on the unit.
 constexpr uint32_t occupy_bits = 3u;
 
 /// Occupy kind a lift requires.
 constexpr uint32_t occupy_ready = 1u;
 
-/// Occupy kind a transport will not load.
-constexpr uint32_t occupy_blocked = 2u;
+/// An order refuses the unit while this flag bit is set.
+constexpr uint32_t order_refuses_unit = 0x1000u;
 
-/// First byte that is a space besides the space character itself.
-constexpr unsigned space_first = 9u;
-
-/// Last byte that is a space besides the space character itself.
-constexpr unsigned space_last = 13u;
-
-/// The space character.
-constexpr unsigned space_char = ' ';
-
-/// First letter folded when names are compared.
-constexpr unsigned fold_first = 'A';
-
-/// Last letter folded when names are compared.
-constexpr unsigned fold_last = 'Z';
-
-/// Added to a folded letter.
-constexpr unsigned fold_delta = 0x20u;
-
-constexpr uint8_t command_move = 2;
-constexpr uint8_t command_attack = 3;
-constexpr uint8_t command_unload = 5;
-constexpr uint8_t command_guard = 7;
-constexpr uint8_t command_patrol = 9;
-constexpr uint8_t command_reclaim = 12;
-
-constexpr int32_t weapon_slot_first = 0;
-constexpr int32_t weapon_slot_second = 1;
-constexpr int32_t weapon_slot_third = 2;
-
-/// Word a mobile build always carries. The parsed count is not this word.
-constexpr int32_t mobile_build_carried = 1;
-
-/// Word a self-destruct order carries.
-constexpr int32_t self_destruct_carried = 1;
-
-/// Last word of a reclaim that names one point.
-constexpr int32_t reclaim_point_mark = 1;
-
-/// Word set when a reclaim names two corners.
-constexpr int32_t reclaim_area_mark = 1;
-
-constexpr int32_t carry_kind = -1;
-constexpr int32_t carry_extra = 0;
-constexpr int32_t carry_mark = 1;
-
-constexpr int32_t seat_status_one = 1;
-constexpr int32_t seat_status_two = 2;
+constexpr int32_t default_build_count = 1;
+constexpr int32_t append_order = 1;
+constexpr uint32_t reclaim_command = 12;
+constexpr uint32_t decimal_base = 10;
 
 [[noreturn]] void missing_call(const char* name) noexcept {
     std::fprintf(stderr, "missing call: %s\n", name);
@@ -142,30 +74,8 @@ constexpr int32_t seat_status_two = 2;
 }
 
 /// True when `value` is zero, with either sign, or is not a number.
-[[nodiscard]] bool zero_sets_c3(float value) noexcept {
+[[nodiscard]] bool zero_or_unordered(float value) noexcept {
     return value == 0.0f || std::isnan(value);
-}
-
-[[nodiscard]] bool order_space(unsigned char byte) noexcept {
-    return byte == space_char || (byte >= space_first && byte <= space_last);
-}
-
-[[nodiscard]] unsigned fold_letter(unsigned char byte) noexcept {
-    if (byte >= fold_first && byte <= fold_last)
-        return byte + fold_delta;
-    return byte;
-}
-
-/// Zero when the names match. Callers do not use the sign of a mismatch.
-[[nodiscard]] int compare_names(const char* left, const char* right) noexcept {
-    for (;;) {
-        const unsigned a = fold_letter(static_cast<unsigned char>(*left++));
-        const unsigned b = fold_letter(static_cast<unsigned char>(*right++));
-        if (a != b)
-            return a < b ? -1 : 1;
-        if (a == 0)
-            return 0;
-    }
 }
 
 [[nodiscard]] int32_t scale_coord(float value, int32_t mission_scale) noexcept {
@@ -176,494 +86,158 @@ constexpr int32_t seat_status_two = 2;
     );
 }
 
-[[nodiscard]] int32_t scale_time(float value) noexcept {
-    return oa::base::game_math::truncate_low32(static_cast<double>(value) * time_units);
+/// The decimal reader retains 24 significant digits. The smallest nonzero
+/// result needs at most 46 leading fractional places and the largest finite
+/// value has 39 whole digits. Each binary step halves or doubles this fixed
+/// decimal fraction, so no intermediate rounding depends on the host.
+struct Decimal {
+    static constexpr int precision = 24;
+    static constexpr int whole = 39;
+    static constexpr int places = 46;
+    std::array<uint8_t, precision> digits{};
+    int used{};
+    int power{};
+
+    void append(uint8_t digit_value, bool fraction) noexcept {
+        if (fraction)
+            --power;
+        if (used == 0 && digit_value == 0)
+            return;
+        if (used < precision) {
+            digits[static_cast<unsigned>(used++)] = digit_value;
+        } else {
+            ++power;
+        }
+    }
+
+    /// Before applying a decimal scale, the significant integer is cut to
+    /// 64 bits. Divide the decimal digits exactly and keep the shift separately.
+    [[nodiscard]] bool fits_word() const noexcept {
+        uint64_t word = 0;
+        for (int i = 0; i < used; ++i) {
+            const uint8_t digit_value = digits[static_cast<unsigned>(i)];
+            if (word > (UINT64_MAX - digit_value) / decimal_base)
+                return false;
+            word = word * decimal_base + digit_value;
+        }
+        return true;
+    }
+
+    static void halve(std::span<uint8_t> range) noexcept {
+        unsigned carry = 0;
+        for (auto& d : range) {
+            const unsigned pair = carry * decimal_base + d;
+            d = static_cast<uint8_t>(pair / 2);
+            carry = pair % 2;
+        }
+    }
+
+    [[nodiscard]] float magnitude() noexcept {
+        if (used == 0 || used + power < 1 - places)
+            return 0;
+        if (used + power > whole)
+            return std::numeric_limits<float>::infinity();
+        while (digits[static_cast<unsigned>(used - 1)] == 0) {
+            --used;
+            ++power;
+        }
+        int exponent = 0;
+        if (power != 0) {
+            while (!fits_word()) {
+                halve(std::span{digits}.first(static_cast<unsigned>(used)));
+                ++exponent;
+            }
+        }
+        // Halving a 39-digit integer needs up to 129 extra decimal places.
+        constexpr int half_places = std::numeric_limits<float>::max_exponent + 1;
+        std::array<uint8_t, whole + precision + half_places> decimal{};
+        std::copy_n(digits.begin(), used, decimal.begin() + (whole - used - power));
+
+        // Reduce to a fraction below one, then read its leading binary digits.
+        while (std::any_of(decimal.begin(), decimal.begin() + whole, [](uint8_t d) {
+            return d != 0;
+        })) {
+            halve(decimal);
+            ++exponent;
+        }
+        const auto bit = [&]() {
+            unsigned carry = 0;
+            for (auto i = decimal.size(); i > whole;) {
+                auto& d = decimal[--i];
+                const unsigned twice = 2u * d + carry;
+                d = static_cast<uint8_t>(twice % decimal_base);
+                carry = twice / decimal_base;
+            }
+            return carry;
+        };
+        while (bit() == 0)
+            --exponent;
+        constexpr int mantissa_bits = std::numeric_limits<float>::digits;
+        constexpr int bias = std::numeric_limits<float>::max_exponent - 1;
+        // The leading bit is already present. A guard bit rounds up only
+        // when there are bits beyond the following bit, even at a tie.
+        constexpr uint32_t leading = 1u << (mantissa_bits - 1);
+        uint32_t mantissa = 1;
+        for (int i = 1; i < mantissa_bits; ++i)
+            mantissa = 2 * mantissa + bit();
+        const unsigned guard = bit();
+        const unsigned next = bit();
+        const bool tail =
+            std::any_of(decimal.begin() + whole, decimal.end(), [](uint8_t d) { return d != 0; });
+        const uint32_t rounded = mantissa + static_cast<uint32_t>(guard && tail);
+        int field = exponent - 1 + bias;
+        if (field > 0 || (field == 0 && rounded == 2 * leading)) {
+            if (field > 2 * bias)
+                return std::numeric_limits<float>::infinity();
+            return std::bit_cast<float>(
+                static_cast<uint32_t>(field) * leading + (rounded - leading)
+            );
+        }
+        // A subnormal is shifted before rounding and drops one more bit
+        // afterwards. A carry into the next exponent changes the shift.
+        if (rounded == 2 * leading)
+            ++field;
+        if (field < -mantissa_bits)
+            return 0;
+        const unsigned shift = static_cast<unsigned>(-field);
+        const uint32_t low = (mantissa << 2) | (guard << 1) | next;
+        const bool more = tail || (low & ((1u << shift) - 1)) != 0;
+        const uint32_t kept =
+            (low >> (shift + 2)) + static_cast<uint32_t>(((low >> (shift + 1)) & 1) && more);
+        return std::bit_cast<float>(kept >> 1);
+    }
+};
+
+bool digit(char c) noexcept {
+    return c >= '0' && c <= '9';
 }
 
-[[nodiscard]] int32_t scale_whole(int32_t value, int32_t mission_scale) noexcept {
-    return static_cast<int32_t>(
-        static_cast<uint32_t>(value) * static_cast<uint32_t>(mission_scale)
-    );
+void skip_space(std::string_view& text) noexcept {
+    while (!text.empty() && (text.front() == ' ' || (text.front() >= '\t' && text.front() <= '\r')))
+        text.remove_prefix(1);
+}
+
+bool take(std::string_view& text, char c) noexcept {
+    if (!text.starts_with(c))
+        return false;
+    text.remove_prefix(1);
+    return true;
+}
+
+bool negative_sign(std::string_view& text) noexcept {
+    if (take(text, '-'))
+        return true;
+    take(text, '+');
+    return false;
+}
+
+/// True when `value` is zero, with either sign, or is not a number.
+[[nodiscard]] bool zero_sets_c3(float value) noexcept {
+    return value == 0.0f || std::isnan(value);
 }
 
 [[nodiscard]] int32_t signed_high_half(int32_t value) noexcept {
     return static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(value) >> 16));
-}
-
-struct Words {
-    uintptr_t w[8] = {};
-};
-
-void issue_named(KingdomsUnit& unit, const char* script, const Words& words) noexcept {
-    if (order_text_hooks.find_named_script == nullptr)
-        missing_call("find named script");
-    const uint8_t id = order_text_hooks.find_named_script(script);
-    if (order_text_hooks.issue_order == nullptr)
-        missing_call("issue order");
-    order_text_hooks.issue_order(
-        id,
-        1,
-        unit,
-        words.w[0],
-        words.w[1],
-        words.w[2],
-        words.w[3],
-        words.w[4],
-        words.w[5],
-        words.w[6],
-        words.w[7]
-    );
-}
-
-void issue_chosen(KingdomsUnit& unit, uint8_t script_id, const Words& words) noexcept {
-    if (order_text_hooks.issue_order == nullptr)
-        missing_call("issue order");
-    order_text_hooks.issue_order(
-        script_id,
-        1,
-        unit,
-        words.w[0],
-        words.w[1],
-        words.w[2],
-        words.w[3],
-        words.w[4],
-        words.w[5],
-        words.w[6],
-        words.w[7]
-    );
-}
-
-[[nodiscard]] uint8_t choose_script(
-    KingdomsUnit& unit, uint8_t command, int32_t other, const OrderPoint* position, int32_t trailing
-) noexcept {
-    if (order_text_hooks.choose_order_script == nullptr)
-        missing_call("choose order script");
-    return order_text_hooks.choose_order_script(command, unit, other, position, trailing);
-}
-
-[[nodiscard]] uint16_t unit_type_id(const char* name) noexcept {
-    if (order_text_hooks.find_unit_type_id == nullptr)
-        missing_call("find unit type");
-    return order_text_hooks.find_unit_type_id(name);
-}
-
-struct Parse {
-    KingdomsUnit& unit;
-    const KingdomsUnitDef& definition;
-    std::span<const int16_t> build_ids;
-    std::span<const MissionTypeName> names;
-    std::span<const int32_t> name_ids;
-    int32_t mission_scale = 0;
-    bool issued = false;
-    bool suppress_select = false;
-};
-
-[[nodiscard]] int32_t mission_count(const Parse& parse) noexcept {
-    if (parse.names.size() > static_cast<std::size_t>(INT32_MAX))
-        bad_index("mission names");
-    return static_cast<int32_t>(parse.names.size());
-}
-
-void order_standing(Parse& parse, const char* token) noexcept {
-    int first = 0;
-    int second = 0;
-    if (std::sscanf(token + 1, " %d %d", &first, &second) == 2 && first >= 0 &&
-        first <= order_value_limit && second >= 0 && second <= order_value_limit) {
-        const uint32_t packed = ((static_cast<uint32_t>(second) & order_number_bits) << 2 |
-                                 (static_cast<uint32_t>(first) & order_number_bits))
-                                << 16;
-        parse.unit.flags = packed | (parse.unit.flags & move_fire_keep);
-        return;
-    }
-    int mode = 0;
-    if (std::sscanf(token + 1, " %d", &mode) == 1 && mode >= 0 && mode <= order_value_limit)
-        set_standing_fire_order(&parse.unit, mode);
-}
-
-void order_move(Parse& parse, const char* token) noexcept {
-    const bool attack_move = token[1] == 'a' || token[1] == 'A';
-    const char* numbers = token + (attack_move ? 2 : 1);
-    float x = 0.0f;
-    float z = 0.0f;
-    if (std::sscanf(numbers, " %f %f", &x, &z) != 2)
-        return;
-    const OrderPoint pos{
-        scale_coord(x, parse.mission_scale), 0, scale_coord(z, parse.mission_scale)
-    };
-    const uint8_t script = choose_script(parse.unit, command_move, 0, &pos, 0);
-    if (script == 0)
-        return;
-    Words words;
-    words.w[1] = reinterpret_cast<uintptr_t>(&pos);
-    if (attack_move)
-        words.w[3] = static_cast<uintptr_t>(static_cast<intptr_t>(-1));
-    issue_chosen(parse.unit, script, words);
-    parse.issued = true;
-}
-
-void order_unload(Parse& parse, const char* token) noexcept {
-    float x = 0.0f;
-    float z = 0.0f;
-    if (std::sscanf(token + 1, " %f %f", &x, &z) != 2)
-        return;
-    const OrderPoint pos{
-        scale_coord(x, parse.mission_scale), 0, scale_coord(z, parse.mission_scale)
-    };
-    const uint8_t script = choose_script(parse.unit, command_unload, 0, &pos, 0);
-    if (script == 0)
-        return;
-    Words words;
-    words.w[1] = reinterpret_cast<uintptr_t>(&pos);
-    issue_chosen(parse.unit, script, words);
-    parse.issued = true;
-}
-
-void order_guard(Parse& parse, const char* token) noexcept {
-    char name[order_token_limit] = {};
-    if (std::sscanf(token + 1, " %[a-zA-Z0-9_.]", name) != 1)
-        return;
-    const int32_t id =
-        lookup_mission_type_id(name, parse.names, parse.name_ids, mission_count(parse), 0);
-    if (id == 0)
-        return;
-    const uint8_t script = choose_script(parse.unit, command_guard, id, nullptr, 0);
-    if (script == 0)
-        return;
-    Words words;
-    words.w[0] = static_cast<uintptr_t>(id);
-    issue_chosen(parse.unit, script, words);
-    parse.issued = true;
-}
-
-void order_patrol(Parse& parse, const char* token) noexcept {
-    float x = 0.0f;
-    float z = 0.0f;
-    float height = 0.0f;
-    if (std::sscanf(token + 1, " %f %f %f", &x, &z, &height) < 2)
-        return;
-    const OrderPoint pos{
-        scale_coord(x, parse.mission_scale), 0, scale_coord(z, parse.mission_scale)
-    };
-    const uint8_t script = choose_script(parse.unit, command_patrol, 0, &pos, 0);
-    if (script == 0)
-        return;
-    Words words;
-    words.w[1] = reinterpret_cast<uintptr_t>(&pos);
-    words.w[2] = static_cast<uintptr_t>(scale_time(height));
-    issue_chosen(parse.unit, script, words);
-    parse.issued = true;
-    parse.suppress_select = true;
-}
-
-void order_attack_point(Parse& parse, float x, float z) noexcept {
-    const OrderPoint pos{
-        scale_coord(x, parse.mission_scale), 0, scale_coord(z, parse.mission_scale)
-    };
-    const uint8_t script = choose_script(parse.unit, command_attack, 0, &pos, 0);
-    if (script == 0)
-        return;
-    Words words;
-    words.w[1] = reinterpret_cast<uintptr_t>(&pos);
-    issue_chosen(parse.unit, script, words);
-    parse.issued = true;
-    parse.suppress_select = true;
-}
-
-void order_attack_name(Parse& parse, const char* token) noexcept {
-    char name[order_token_limit] = {};
-    if (std::sscanf(token + 1, " %[a-zA-Z0-9_.]", name) != 1)
-        return;
-    const uint16_t type = unit_type_id(name);
-    if (type != 0) {
-        Words words;
-        words.w[2] = type;
-        issue_named(parse.unit, "ATTACKUTYPE", words);
-        parse.issued = true;
-        return;
-    }
-    const int32_t id =
-        lookup_mission_type_id(name, parse.names, parse.name_ids, mission_count(parse), 0);
-    if (id == 0)
-        return;
-    const uint8_t script = choose_script(parse.unit, command_attack, id, nullptr, 0);
-    if (script == 0)
-        return;
-    Words words;
-    words.w[0] = static_cast<uintptr_t>(id);
-    issue_chosen(parse.unit, script, words);
-    parse.issued = true;
-}
-
-void order_attack(Parse& parse, const char* token) noexcept {
-    float x = 0.0f;
-    float z = 0.0f;
-    if (std::sscanf(token + 1, " %f %f", &x, &z) == 2)
-        order_attack_point(parse, x, z);
-    else
-        order_attack_name(parse, token);
-}
-
-void order_weapon(Parse& parse, const char* token) noexcept {
-    int count = mobile_build_carried;
-    const unsigned char slot_char = static_cast<unsigned char>(token[2]);
-    int slot = weapon_slot_first;
-    const char* numbers = nullptr;
-    if (slot_char == space_char) {
-        slot = weapon_slot_first;
-        numbers = token + 2;
-    } else if (slot_char == '1') {
-        slot = weapon_slot_first;
-        numbers = token + 3;
-    } else if (slot_char == '2') {
-        slot = weapon_slot_second;
-        numbers = token + 3;
-    } else if (slot_char == '3') {
-        slot = weapon_slot_third;
-        numbers = token + 3;
-    } else {
-        return;
-    }
-    (void)std::sscanf(numbers, " %d", &count);
-    Words words;
-    words.w[2] = static_cast<uintptr_t>(slot);
-    words.w[3] = static_cast<uintptr_t>(count);
-    issue_named(parse.unit, "BUILDWEAPON", words);
-}
-
-void order_build(Parse& parse, const char* token) noexcept {
-    if (token[1] == 'w' || token[1] == 'W') {
-        order_weapon(parse, token);
-        return;
-    }
-    int count = mobile_build_carried;
-    if (parse.unit.motion != 0) {
-        char name[order_token_limit] = {};
-        float x = 0.0f;
-        float z = 0.0f;
-        if (std::sscanf(token + 1, " %[a-zA-Z0-9_.] %d %f %f", name, &count, &x, &z) != 4)
-            return;
-        (void)count;
-        const OrderPoint pos{
-            scale_coord(x, parse.mission_scale), 0, scale_coord(z, parse.mission_scale)
-        };
-        const uint16_t type = unit_type_id(name);
-        if (type == 0)
-            return;
-        if (build_list_has_type(parse.definition, parse.build_ids, type) == 0)
-            return;
-        const bool flyer = (parse.definition.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0;
-        Words words;
-        words.w[1] = reinterpret_cast<uintptr_t>(&pos);
-        words.w[2] = type;
-        words.w[3] = static_cast<uintptr_t>(mobile_build_carried);
-        issue_named(parse.unit, flyer ? "VTOL_MobileBuild" : "MOBILEBUILD", words);
-        parse.issued = true;
-        return;
-    }
-    char name[order_token_limit] = {};
-    if (std::sscanf(token + 1, " %[a-zA-Z0-9_.] %d", name, &count) < 1)
-        return;
-    const uint16_t type = unit_type_id(name);
-    if (type == 0)
-        return;
-    Words words;
-    words.w[2] = type;
-    words.w[3] = static_cast<uintptr_t>(count);
-    issue_named(parse.unit, "BUILDINGBUILD", words);
-    parse.issued = true;
-}
-
-void order_wait(Parse& parse, const char* token) noexcept {
-    if (token[1] == 'a' || token[1] == 'A') {
-        char name[order_token_limit] = {};
-        uintptr_t subject = 0;
-        if (std::sscanf(token + 2, " %[a-zA-Z0-9.]", name) == 1) {
-            const int32_t id =
-                lookup_mission_type_id(name, parse.names, parse.name_ids, mission_count(parse), 0);
-            if (id == 0)
-                return;
-            subject = static_cast<uintptr_t>(id);
-        } else {
-            subject = reinterpret_cast<uintptr_t>(&parse.unit);
-        }
-        Words words;
-        words.w[0] = subject;
-        issue_named(parse.unit, "WAITFORATTACK", words);
-        parse.issued = true;
-        return;
-    }
-    float amount = 0.0f;
-    int count = 0;
-    const int got = std::sscanf(token + 1, " %f %d", &amount, &count);
-    if (got == 1)
-        count = 0;
-    else if (got != 2)
-        return;
-    else
-        count = scale_whole(count, parse.mission_scale);
-    Words words;
-    words.w[2] = static_cast<uintptr_t>(scale_time(amount));
-    words.w[3] = static_cast<uintptr_t>(count);
-    issue_named(parse.unit, "WAIT", words);
-    parse.issued = true;
-}
-
-void order_self_destruct(Parse& parse) noexcept {
-    Words words;
-    words.w[2] = static_cast<uintptr_t>(self_destruct_carried);
-    issue_named(parse.unit, "SELFDESTRUCTFG", words);
-    parse.issued = true;
-    parse.suppress_select = true;
-}
-
-void order_make_selectable(Parse& parse) noexcept {
-    issue_named(parse.unit, "MAKESELECTABLE", Words{});
-    parse.issued = true;
-    parse.suppress_select = true;
-}
-
-void order_carry(Parse& parse, const char* token) noexcept {
-    char name[order_token_limit] = {};
-    if (std::sscanf(token + 1, " %[a-zA-Z0-9_.]", name) != 1)
-        return;
-    const int32_t id =
-        lookup_mission_type_id(name, parse.names, parse.name_ids, mission_count(parse), 0);
-    if (id == 0)
-        return;
-    if (order_text_hooks.send_carry_link == nullptr)
-        missing_call("send carry link");
-    order_text_hooks.send_carry_link(parse.unit, id, carry_kind, carry_extra, carry_mark);
-}
-
-void order_level(Parse& parse, const char* token) noexcept {
-    float level = 0.0f;
-    if (std::sscanf(token + 1, " %f", &level) != 1)
-        return;
-    parse.unit.level_override = level;
-}
-
-void order_reclaim(Parse& parse, const char* token) noexcept {
-    float a = 0.0f;
-    float b = 0.0f;
-    float c = 0.0f;
-    float d = 0.0f;
-    const int got = std::sscanf(token + 1, " %f %f %f %f", &a, &b, &c, &d);
-    if (got == 2) {
-        const OrderPoint pos{
-            scale_coord(a, parse.mission_scale), 0, scale_coord(b, parse.mission_scale)
-        };
-        const uint8_t script =
-            choose_script(parse.unit, command_reclaim, 0, &pos, reclaim_point_mark);
-        if (script == 0)
-            return;
-        Words words;
-        words.w[1] = reinterpret_cast<uintptr_t>(&pos);
-        issue_chosen(parse.unit, script, words);
-        parse.issued = true;
-        return;
-    }
-    if (got != 4)
-        return;
-    const OrderPoint first{
-        scale_coord(a, parse.mission_scale), 0, scale_coord(b, parse.mission_scale)
-    };
-    const OrderPoint second{
-        scale_coord(c, parse.mission_scale), 0, scale_coord(d, parse.mission_scale)
-    };
-    const uint8_t script = choose_script(parse.unit, command_reclaim, 0, nullptr, 0);
-    if (script == 0)
-        return;
-    Words words;
-    words.w[5] = static_cast<uintptr_t>(reclaim_area_mark);
-    words.w[6] = reinterpret_cast<uintptr_t>(&first);
-    words.w[7] = reinterpret_cast<uintptr_t>(&second);
-    issue_chosen(parse.unit, script, words);
-    parse.issued = true;
-}
-
-void order_cloak(Parse& parse) noexcept {
-    if (!(parse.definition.cloak_cost > 0.0f))
-        return;
-    parse.unit.flags |= OA_KINGDOMS_UNIT_CLOAKED;
-}
-
-void dispatch_token(Parse& parse, const char* token) noexcept {
-    const unsigned first = static_cast<unsigned char>(token[0]);
-    if (first - order_letter_base > order_letter_span)
-        return;
-    switch (first) {
-    case 'A':
-    case 'a':
-        order_attack(parse, token);
-        break;
-    case 'B':
-    case 'b':
-        order_build(parse, token);
-        break;
-    case 'C':
-    case 'c':
-        order_cloak(parse);
-        break;
-    case 'D':
-    case 'd':
-        order_self_destruct(parse);
-        break;
-    case 'G':
-    case 'g':
-        order_guard(parse, token);
-        break;
-    case 'I':
-    case 'i':
-        order_carry(parse, token);
-        break;
-    case 'M':
-    case 'm':
-        order_move(parse, token);
-        break;
-    case 'O':
-    case 'o':
-        order_standing(parse, token);
-        break;
-    case 'P':
-    case 'p':
-        order_patrol(parse, token);
-        break;
-    case 'R':
-    case 'r':
-        order_reclaim(parse, token);
-        break;
-    case 'S':
-    case 's':
-        order_make_selectable(parse);
-        break;
-    case 'U':
-    case 'u':
-        order_unload(parse, token);
-        break;
-    case 'V':
-    case 'v':
-        order_level(parse, token);
-        break;
-    case 'W':
-    case 'w':
-        order_wait(parse, token);
-        break;
-    default:
-        break;
-    }
-}
-
-void finish_line(Parse& parse) noexcept {
-    if (!parse.issued)
-        return;
-    parse.unit.flags &= ~select_held;
-    if (parse.suppress_select)
-        return;
-    issue_named(parse.unit, "MAKESELECTABLE", Words{});
-}
-
-[[nodiscard]] bool seat_in_play(const KingdomsPlayer& seat) noexcept {
-    return seat.occupied != 0 && (seat.status == seat_status_one || seat.status == seat_status_two);
 }
 
 [[nodiscard]] int32_t target_rise(const KingdomsUnit& target, const KingdomsUnitDef& def) noexcept {
@@ -672,101 +246,122 @@ void finish_line(Parse& parse) noexcept {
 
 } // namespace
 
-OrderTextHooks order_text_hooks{};
-
-int32_t lookup_mission_type_id(
-    const char* name,
-    std::span<const MissionTypeName> rows,
-    std::span<const int32_t> ids,
-    int32_t count,
-    int32_t start_id
-) noexcept {
-    int32_t begin = 0;
-    if (start_id != 0) {
-        if (ids.empty())
-            bad_index("mission ids");
-        if (ids[0] == start_id) {
-            begin = 1;
-        } else {
-            int32_t index = 1;
-            bool found = false;
-            while (index < count) {
-                const int32_t at = index;
-                ++index;
-                if (at < 0 || static_cast<std::size_t>(at) >= ids.size())
-                    bad_index("mission ids");
-                if (ids[static_cast<std::size_t>(at)] == start_id) {
-                    found = true;
-                    break;
-                }
-            }
-            if (!found)
-                return 0;
-            begin = index;
-        }
-    }
-    if (name == nullptr)
-        return 0;
-    for (int32_t index = begin; index < count; ++index) {
-        if (index < 0 || static_cast<std::size_t>(index) >= rows.size())
-            bad_index("mission names");
-        if (static_cast<std::size_t>(index) >= ids.size())
-            bad_index("mission ids");
-        const MissionTypeName& row = rows[static_cast<std::size_t>(index)];
-        const int32_t id = ids[static_cast<std::size_t>(index)];
-        if (row.alternate != nullptr && compare_names(row.alternate, name) == 0 && id != 0)
-            return id;
-        if (row.primary != nullptr && compare_names(row.primary, name) == 0 && id != 0)
-            return id;
-    }
-    return 0;
+bool OrderArguments::integer(int32_t& value) noexcept {
+    skip_space(remaining);
+    const bool negative = negative_sign(remaining);
+    if (remaining.empty() || !digit(remaining.front()))
+        return false;
+    uint32_t result = 0;
+    do {
+        result = result * decimal_base + static_cast<uint32_t>(remaining.front() - '0');
+        remaining.remove_prefix(1);
+    } while (!remaining.empty() && digit(remaining.front()));
+    value = static_cast<int32_t>(negative ? 0u - result : result);
+    return true;
 }
 
-void sim_parse_order_text(
-    KingdomsUnit& unit,
-    const KingdomsUnitDef& definition,
-    std::span<const int16_t> build_ids,
-    const char* text,
-    std::span<const MissionTypeName> names,
-    std::span<const int32_t> name_ids,
-    int32_t mission_scale
-) noexcept {
-    if (text == nullptr || text[0] == '\0')
-        return;
-    Parse parse{unit, definition, build_ids, names, name_ids, mission_scale, false, false};
-    const char* cursor = text;
-    for (;;) {
-        while (order_space(static_cast<unsigned char>(*cursor)))
-            ++cursor;
-        std::size_t length = 0;
-        while (cursor[length] != '\0' && cursor[length] != ',')
-            ++length;
-        const bool too_long = length >= order_token_limit;
-        char token[order_token_limit] = {};
-        if (!too_long) {
-            std::memcpy(token, cursor, length);
-            token[length] = '\0';
+bool OrderArguments::number(float& value) noexcept {
+    skip_space(remaining);
+    const bool negative = negative_sign(remaining);
+    Decimal decimal;
+    bool any = false;
+    bool fraction = false;
+    while (!remaining.empty()) {
+        if (!fraction && take(remaining, '.')) {
+            fraction = true;
+            continue;
         }
-        cursor += length;
-        if (*cursor == ',')
-            ++cursor;
-        if (!too_long)
-            dispatch_token(parse, token);
-        if (*cursor == '\0')
+        if (!digit(remaining.front()))
             break;
+        any = true;
+        decimal.append(static_cast<uint8_t>(remaining.front() - '0'), fraction);
+        remaining.remove_prefix(1);
     }
-    finish_line(parse);
+    if (!any)
+        return false;
+    if (take(remaining, 'e') || take(remaining, 'E')) {
+        const bool decrease = negative_sign(remaining);
+        int exponent = 0;
+        // Even a whole token of fractional digits cannot offset a larger exponent.
+        constexpr int limit = 256 + std::numeric_limits<float>::max_exponent10;
+        while (!remaining.empty() && digit(remaining.front())) {
+            if (exponent <= limit)
+                exponent = exponent * 10 + (remaining.front() - '0');
+            remaining.remove_prefix(1);
+        }
+        decimal.power += decrease ? -exponent : exponent;
+    }
+    const float magnitude = decimal.magnitude();
+    value = negative ? -magnitude : magnitude;
+    return true;
+}
+
+bool OrderArguments::point(OrderPoint& value, int32_t mission_scale) noexcept {
+    float x{}, z{};
+    if (!number(x) || !number(z))
+        return false;
+    value = {scale_coord(x, mission_scale), 0, scale_coord(z, mission_scale)};
+    return true;
+}
+
+bool OrderArguments::ticks(int32_t& value) noexcept {
+    float seconds{};
+    if (!number(seconds))
+        return false;
+    value = oa::base::game_math::truncate_low32(static_cast<double>(seconds) * time_units);
+    return true;
+}
+
+std::string_view OrderArguments::name(bool allow_underscore) noexcept {
+    skip_space(remaining);
+    const auto start = remaining;
+    for (char c : start) {
+        if (!digit(c) && !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && c != '.' &&
+            !(allow_underscore && c == '_'))
+            break;
+        remaining.remove_prefix(1);
+    }
+    return start.substr(0, start.size() - remaining.size());
+}
+
+uint8_t OrderTextHooks::choose(
+    uint32_t command, KingdomsUnit& unit, KingdomsUnit* target, const OrderPoint* point
+) const noexcept {
+    const bool skip_sight = command == reclaim_command && point != nullptr;
+    return sim_choose_order_script(
+        choice, game, view, assist, command, unit, target, point, skip_sight
+    );
+}
+
+void issue_weapon_order(
+    const OrderTextHooks& hooks, KingdomsUnit& unit, std::string_view token
+) noexcept {
+    if (token.size() < 3 || (token[0] != 'b' && token[0] != 'B') ||
+        (token[1] != 'w' && token[1] != 'W'))
+        return;
+    const char selector = token[2];
+    if (selector != ' ' && (selector < '1' || selector > '3'))
+        return;
+    const int32_t slot = selector == ' ' ? 0 : selector - '1';
+    int32_t count = default_build_count;
+    (void)OrderArguments{token.substr(3)}.integer(count);
+    if (!hooks.choice.script_index)
+        missing_call("script_index");
+    const uint8_t script = hooks.choice.script_index(hooks.choice.context, "BUILDWEAPON");
+    if (!hooks.issue_order)
+        missing_call("issue_order");
+    hooks.issue_order(
+        script, append_order, unit, nullptr, nullptr, slot, count, 0, 0, nullptr, nullptr
+    );
 }
 
 int32_t build_list_has_type(
     const KingdomsUnitDef& definition, std::span<const int16_t> build_ids, int32_t type_id
 ) noexcept {
     const int32_t count = static_cast<int32_t>(definition.build_list_a);
-    if (count <= 0)
-        return 0;
     const uint16_t want = static_cast<uint16_t>(type_id);
     for (int32_t index = 0; index < count; ++index) {
-        if (index < 0 || static_cast<std::size_t>(index) >= build_ids.size())
+        if (static_cast<std::size_t>(index) >= build_ids.size())
             bad_index("build list");
         if (static_cast<uint16_t>(build_ids[static_cast<std::size_t>(index)]) == want)
             return 1;
@@ -787,13 +382,21 @@ void set_standing_fire_order(KingdomsUnit* unit, int32_t mode) noexcept {
         unit->flags &= standing_keep_mode_other;
 }
 
-void notify_unit_callbacks(UnitCallbackNode* head, int32_t code) noexcept {
-    for (UnitCallbackNode* node = head; node != nullptr; node = node->next) {
-        if (node->target == nullptr)
+void notify_unit_callbacks(
+    const KingdomsUnit& unit,
+    std::span<const UnitCallbackNode> nodes,
+    int32_t code,
+    void (*notify)(oa_ref32, int32_t)
+) noexcept {
+    for (oa_ref32 link = unit.callback_list; link != 0; link = nodes[link].next) {
+        if (link >= nodes.size())
+            bad_index("unit callbacks");
+        const oa_ref32 object = nodes[link].object;
+        if (object == 0)
             continue;
-        if (order_text_hooks.notify_unit_callback == nullptr)
+        if (notify == nullptr)
             missing_call("unit callback");
-        order_text_hooks.notify_unit_callback(node->target, code);
+        notify(object, code);
     }
 }
 
@@ -859,7 +462,7 @@ int32_t unfinished_build_target(
         return 0;
     if ((target->flags & order_refuses_unit) != 0)
         return 0;
-    if (zero_sets_c3(target->build_remaining))
+    if (zero_or_unordered(target->build_remaining))
         return 0;
     if (target_seat != &seat)
         return 0;
@@ -874,98 +477,52 @@ int32_t unfinished_build_target(
     return 1;
 }
 
-int32_t carried_cargo_size(
-    const KingdomsUnit& carrier,
-    std::span<const KingdomsUnit> units,
-    std::span<const KingdomsUnitDef> definitions
+KingdomsUnit* find_placed_unit(const char*, const PlacedUnits&, const KingdomsUnit*) noexcept {
+    not_implemented("find_placed_unit");
+}
+
+void sim_parse_order_text(
+    const OrderTextHooks&,
+    KingdomsUnit&,
+    const KingdomsUnitDef&,
+    std::span<const int16_t>,
+    const char*,
+    const PlacedUnits&,
+    int32_t
 ) noexcept {
-    uint32_t sum = 0;
-    uint32_t link = carrier.chain;
-    while (link != 0) {
-        if (link >= units.size())
-            bad_index("carried units");
-        const KingdomsUnit& child = units[link];
-        if (child.carrier == static_cast<uint32_t>(carrier.slot_index)) {
-            if (child.def >= definitions.size())
-                bad_index("unit definitions");
-            sum += definitions[child.def].transported_size;
-        }
-        link = child.chain_next;
-    }
-    return static_cast<int32_t>(sum);
+    not_implemented("sim_parse_order_text");
+}
+
+int32_t can_repair_target(
+    const KingdomsUnit&,
+    const KingdomsUnitDef&,
+    const KingdomsPlayer&,
+    const KingdomsUnit*,
+    const KingdomsUnitDef*,
+    const KingdomsPlayer*,
+    uint8_t
+) noexcept {
+    not_implemented("can_repair_target");
+}
+
+int32_t carried_cargo_size(
+    const KingdomsUnit&, std::span<const KingdomsUnit>, std::span<const KingdomsUnitDef>
+) noexcept {
+    not_implemented("carried_cargo_size");
 }
 
 int32_t transport_can_load(
-    const KingdomsUnit& transport,
-    const KingdomsUnitDef& transport_def,
-    const KingdomsPlayer& transport_seat,
-    const KingdomsUnit* cargo,
-    const KingdomsUnitDef* cargo_def,
-    const KingdomsPlayer* cargo_seat,
-    std::span<const KingdomsUnit> units,
-    std::span<const KingdomsUnitDef> definitions,
-    uint8_t sea_level
+    const KingdomsUnit&,
+    const KingdomsUnitDef&,
+    const KingdomsPlayer&,
+    const KingdomsUnit*,
+    const KingdomsUnitDef*,
+    const KingdomsPlayer*,
+    std::span<const KingdomsUnit>,
+    std::span<const KingdomsUnitDef>,
+    uint8_t
 ) noexcept {
-    if ((transport.flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
-        return 0;
-    if ((transport.flags & order_refuses_unit) != 0)
-        return 0;
-    if (!zero_sets_c3(transport.build_remaining))
-        return 0;
-    if ((transport.activity & activity_refuses_load) != 0)
-        return 0;
-    if (cargo == nullptr || cargo == &transport)
-        return 0;
-    if (cargo_def == nullptr)
-        bad_index("unit definition");
-    if (cargo_seat == nullptr)
-        bad_index("seat");
-    if ((cargo->flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
-        return 0;
-    if ((cargo->flags & order_refuses_unit) != 0)
-        return 0;
-    if (!zero_sets_c3(cargo->build_remaining))
-        return 0;
-    if ((cargo->activity & activity_refuses_load) != 0)
-        return 0;
-    if (!seat_in_play(transport_seat) || !seat_in_play(*cargo_seat))
-        return 0;
-    if (cargo_seat != &transport_seat)
-        return 0;
-    if ((cargo_def->trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0)
-        return 0;
-    if ((cargo_def->capability_flags & OA_KINGDOMS_CAP_CANT_TRANSPORT) != 0)
-        return 0;
-    if ((transport_def.capability_flags & OA_KINGDOMS_CAP_CAN_TRANSPORT) == 0)
-        return 0;
-    if (cargo->motion == 0)
-        return 0;
-    if ((cargo->flags & occupy_bits) == occupy_blocked)
-        return 0;
-    if (cargo_def->transported_size > transport_def.transport_size)
-        return 0;
-    if ((transport_def.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) == 0 &&
-        cargo_def->min_water_depth >= 0) {
-        return 0;
-    }
-    const uint32_t height =
-        static_cast<uint32_t>(cargo_def->extent_or_model) + static_cast<uint32_t>(cargo->pos_y);
-    const int32_t sea = static_cast<int32_t>(static_cast<uint32_t>(sea_level) << 16);
-    if (static_cast<int32_t>(height) <= sea)
-        return 0;
-    if (!zero_sets_c3(cargo->build_remaining))
-        return 0;
-    if (order_text_hooks.count_carried_children == nullptr)
-        missing_call("count carried children");
-    const int32_t carried = order_text_hooks.count_carried_children(transport);
-    if (carried >= static_cast<int32_t>(transport_def.transport_capacity))
-        return 0;
-    const uint32_t used = static_cast<uint32_t>(carried_cargo_size(transport, units, definitions));
-    const uint32_t sum = used + cargo_def->transported_size;
-    const int32_t room = static_cast<int32_t>(transport_def.transport_size_capacity);
-    return static_cast<int32_t>(sum) <= room ? 1 : 0;
+    not_implemented("transport_can_load");
 }
 
 } // namespace oa::kingdoms::sim::orders
-
-static_assert(oa::kingdoms::sim::orders::order_text_not_implemented.empty());

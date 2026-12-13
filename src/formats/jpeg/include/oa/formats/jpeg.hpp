@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdio>
 #include <span>
 #include <vector>
 
@@ -66,6 +67,15 @@ struct Decoded {
     Picture picture{};
 };
 
+/// Receives the decoder's diagnostics before control returns to the caller.
+struct DiagnosticHooks {
+    /// Caller data passed back to write.
+    void* context{};
+    /// Receives a message without a trailing newline, valid until write returns.
+    /// A null hook discards it.
+    void (*write)(void* context, const char* message) noexcept {};
+};
+
 /// Draws one JPEG picture.
 ///
 /// The bytes are the whole file. Nothing is read from disk. The picture is
@@ -76,6 +86,7 @@ struct Decoded {
 ///
 /// @param bytes the whole picture
 /// @param palette empty, or 768 bytes of 256 red, green, blue colours
+/// @param diagnostic optional destination for library warnings and errors
 /// @return the drawn picture, or the reason it was refused
 /// @quirk A picture whose claimed width, height or component count is past
 ///        the limits is refused after the header is read and before it is
@@ -86,7 +97,23 @@ struct Decoded {
 ///        few times is refused, so a truncated file ends. A marker that asks
 ///        to skip past the last byte is refused. A palette of any other
 ///        length than 0 or 768 is refused.
-[[nodiscard]] Decoded decode(std::span<const uint8_t> bytes, std::span<const uint8_t> palette = {});
+[[nodiscard]] Decoded decode(
+    std::span<const uint8_t> bytes,
+    std::span<const uint8_t> palette = {},
+    DiagnosticHooks diagnostic = {}
+);
+
+/// Writes a baseline JPEG picture to an open stream.
+///
+/// @param[in,out] file binary output stream, left open for the caller
+/// @param rgb tightly packed rows of red, green and blue bytes
+/// @param width row width in pixels
+/// @param height number of rows
+/// @param quality requested quality, clamped by the compressor to 1 through 100
+/// @return true when the whole picture was written and flushed
+[[nodiscard]] bool encode(
+    std::FILE* file, std::span<const uint8_t> rgb, uint32_t width, uint32_t height, int quality
+) noexcept;
 
 /// Returns a short name for an error.
 ///

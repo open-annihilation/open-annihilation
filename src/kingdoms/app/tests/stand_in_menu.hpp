@@ -209,9 +209,9 @@ inline void put_u16(std::vector<uint8_t>& bytes, std::size_t at, uint16_t value)
     bytes[at + 1] = static_cast<uint8_t>(value >> 8);
 }
 
-/// A picture file of one sequence named `sequence` holding `frames`.
+/// Makes one sequence of frames, using raw palette indices unless a format is supplied.
 inline std::vector<uint8_t>
-gaf_file(std::string_view sequence, const std::vector<GafFrame>& frames) {
+gaf_file(std::string_view sequence, const std::vector<GafFrame>& frames, uint8_t format = 0) {
     const std::size_t sequence_at = 16;
     const std::size_t list_at = sequence_at + 40;
     const std::size_t records_at = list_at + 8 * frames.size();
@@ -236,6 +236,7 @@ gaf_file(std::string_view sequence, const std::vector<GafFrame>& frames) {
         put_u16(bytes, record + 4, static_cast<uint16_t>(frame.origin_x));
         put_u16(bytes, record + 6, static_cast<uint16_t>(frame.origin_y));
         bytes[record + 8] = frame.key;
+        bytes[record + 9] = format;
         const std::size_t pixels_at = bytes.size();
         for (int shift = 0; shift < 4; ++shift)
             bytes[record + 16 + static_cast<std::size_t>(shift)] =

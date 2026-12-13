@@ -16,164 +16,163 @@
 namespace oa::kingdoms::sim::orders {
 
 /// Routines of this unit that have no body yet.
-inline constexpr std::array<std::string_view, 0> order_text_not_implemented = {};
-
-/// Two names of one mission type.
-///
-/// A mission row is 40 bytes. Only these two names are read. The other bytes
-/// of the row are not used. `alternate` is the name at byte 4 and is tried
-/// first. `primary` is the name at byte 0.
-struct MissionTypeName {
-    const char* primary = nullptr;
-    const char* alternate = nullptr;
+inline constexpr std::array<std::string_view, 5> order_text_not_implemented = {
+    "find_placed_unit",
+    "sim_parse_order_text",
+    "can_repair_target",
+    "carried_cargo_size",
+    "transport_can_load",
 };
 
-/// A world point an order names, in scaled map units. Y is the height.
 using OrderPoint = oa::kingdoms::sim::map::CellPoint;
+struct OrderChoiceHooks;
+struct OrderChoiceView;
 
-/// One node of the list an activity change walks.
-///
-/// The list holds the next node and the target. The target's first word is
-/// the call. A null target is skipped. The unit stores the list head as a
-/// slot; the caller passes the node that slot names.
-struct UnitCallbackNode {
-    UnitCallbackNode* next = nullptr;
-    void* target = nullptr;
+#pragma pack(push, 1)
+
+/// One row in the mission's placement table. The identifier takes priority.
+struct MissionPlacement {
+    oa_ref32 unit_name{};
+    oa_ref32 identifier{};
+    uint8_t placement[32]{};
 };
 
-/// Calls this unit does not own.
-///
-/// A null call ends the program and names the call. A zero result is a real
-/// answer from the called routine and does not end the program.
-struct OrderTextHooks {
-    /// Script id for a move, attack, unload, guard, patrol, or reclaim.
-    ///
-    /// `command` is 2, 3, 5, 7, 9, or 12. `other` is a type id, or zero.
-    /// `position` is three scaled coordinates, or null. `trailing` is the
-    /// last word passed to the choice. The result is the script id in the
-    /// low byte. Zero means that command is not issued. The order-choice
-    /// unit binds this.
-    uint8_t (*choose_order_script)(
-        uint8_t command,
-        KingdomsUnit& unit,
-        int32_t other,
-        const OrderPoint* position,
-        int32_t trailing
-    ) = nullptr;
+/// Activity callbacks form a linked list. A node can have no object.
+struct UnitCallbackNode {
+    uint8_t list_data[8]{};
+    oa_ref32 next{};
+    oa_ref32 object{};
+};
 
-    /// Issues one order.
+#pragma pack(pop)
+
+OA_ASSERT_SIZE(MissionPlacement, 0x28);
+OA_ASSERT_OFFSET(MissionPlacement, unit_name, 0);
+OA_ASSERT_OFFSET(MissionPlacement, identifier, 4);
+OA_ASSERT_SIZE(UnitCallbackNode, 0x10);
+OA_ASSERT_OFFSET(UnitCallbackNode, next, 8);
+OA_ASSERT_OFFSET(UnitCallbackNode, object, 0xc);
+
+/// Mission rows, the units placed for them and the names their references denote.
+struct PlacedUnits {
+    std::span<const MissionPlacement> rows{};
+    std::span<KingdomsUnit* const> units{};
+    std::span<const char* const> names{};
+    int32_t count{};
+};
+
+/// Finds a placed unit by identifier or unit name. Not implemented yet.
+///
+/// Starts after `after` when given, comparing the first unit before checking
+/// the signed count. Ignores case in ASCII letters and skips empty placements.
+///
+/// @param name required name to find
+/// @param placed the mission's rows and live units
+/// @param after unit to start after, or null
+/// @return the first matching unit, or null
+[[nodiscard]] KingdomsUnit*
+find_placed_unit(const char* name, const PlacedUnits& placed, const KingdomsUnit* after) noexcept;
+
+/// Fields of one comma-delimited order. Each read skips leading white space.
+/// A failed conversion leaves the destination unchanged.
+struct OrderArguments {
+    std::string_view remaining{};
+
+    /// Reads a signed decimal integer modulo 2 to the power 32.
     ///
-    /// `script_id` zero does nothing in the called routine. The caller still treats
-    /// the order as issued. `mode` is 1 here. `word0` through `word7` are
-    /// the eight words after the unit. A word may be a count, a scaled
-    /// value, or the address of an `OrderPoint` or of the unit. The
-    /// order-queue unit binds this.
+    /// @param[out] value whole count or mode
+    /// @return true if at least one digit was read
+    [[nodiscard]] bool integer(int32_t& value) noexcept;
+    /// Reads a decimal number with an optional point and decimal exponent.
+    ///
+    /// @param[out] value level, coordinate or time
+    /// @return true if a decimal value was read
+    [[nodiscard]] bool number(float& value) noexcept;
+    /// Reads x and z, truncating each to map units before applying the mission scale.
+    ///
+    /// @param[out] value position in map units
+    /// @param mission_scale multiplier of the truncated coordinates
+    /// @return true when both coordinates were read
+    [[nodiscard]] bool point(OrderPoint& value, int32_t mission_scale) noexcept;
+    /// Reads a wait duration or patrol dwell time, in ticks.
+    ///
+    /// @param[out] value duration in ticks
+    /// @return true when the duration was present
+    [[nodiscard]] bool ticks(int32_t& value) noexcept;
+    /// Reads letters, digits and dots. Only wait-for-attack excludes underscores.
+    ///
+    /// @param allow_underscore false for wait-for-attack
+    /// @return the matching prefix, empty when no name was present
+    [[nodiscard]] std::string_view name(bool allow_underscore) noexcept;
+};
+
+/// Calls and match data used by a mission order. A missing call is fatal.
+struct OrderTextHooks {
+    const OrderChoiceHooks& choice;
+    const KingdomsGame& game;
+    const OrderChoiceView& view;
+    uint8_t assist{};
+
+    /// The queue receives the script byte, mode, unit and eight order words.
+    /// The first word is the unit to guard, attack or watch, or null.
     void (*issue_order)(
-        uint8_t script_id,
+        uint8_t script,
         int32_t mode,
         KingdomsUnit& unit,
-        uintptr_t word0,
-        uintptr_t word1,
-        uintptr_t word2,
-        uintptr_t word3,
-        uintptr_t word4,
-        uintptr_t word5,
-        uintptr_t word6,
-        uintptr_t word7
-    ) = nullptr;
+        KingdomsUnit* target,
+        const OrderPoint* point,
+        int32_t value,
+        int32_t count,
+        int32_t extra,
+        int32_t area,
+        const OrderPoint* first,
+        const OrderPoint* last
+    ){};
 
-    /// Low byte of the script-table index for `name`, or zero when the name
-    /// is absent. The orders unit that owns the named-script lookup binds
-    /// this. That routine is not declared in this module yet.
-    uint8_t (*find_named_script)(const char* name) = nullptr;
-
-    /// Definition id of `name` in the low 16 bits, or zero when the name is
-    /// absent. Callers keep only those 16 bits. The definition catalogue
-    /// binds this.
-    uint16_t (*find_unit_type_id)(const char* name) = nullptr;
-
-    /// Sends a carry link.
-    ///
-    /// `type_id` is the mission type that was found. `kind` is -1 and the
-    /// called routine reads its low byte. `extra` is 0 and that routine reads
-    /// its low byte. `mark` is the full value 1. The other game's carry link walks
-    /// that game's unit record. Nothing in this module binds it yet.
+    /// The definition catalogue answers with the low word, zero for no match.
+    uint16_t (*find_unit_type_id)(const char* name){};
+    /// The carry owner links the two units. Kind and extra use their low bytes.
     void (*send_carry_link)(
-        KingdomsUnit& unit, int32_t type_id, int32_t kind, int32_t extra, int32_t mark
-    ) = nullptr;
+        KingdomsUnit& unit, KingdomsUnit& carrier, int32_t kind, int32_t extra, int32_t mark
+    ){};
 
-    /// How many carried children name this unit as their carrier.
+    /// Chooses a script byte. Only reclaim at one point skips the sight test.
     ///
-    /// The other game's `attached_child_count` walks that game's unit record
-    /// and stops after 65,535 links. This game walks the carrier slot, the
-    /// chain slot, and the chain-next slot, and it does not stop at 65,535.
-    /// Nothing has made one routine serve both records yet.
-    int32_t (*count_carried_children)(const KingdomsUnit& carrier) = nullptr;
-
-    /// One activity callback. `target` is the object that is called and `code` is
-    /// its only argument. This unit binds the call.
-    void (*notify_unit_callback)(void* target, int32_t code) = nullptr;
+    /// @param command command requested by the token
+    /// @param unit unit receiving the order
+    /// @param target placed unit to guard or attack, or null
+    /// @param point location of the order, or null
+    /// @return the script index, or zero to skip this order
+    [[nodiscard]] uint8_t choose(
+        uint32_t command, KingdomsUnit& unit, KingdomsUnit* target, const OrderPoint* point
+    ) const noexcept;
 };
 
-/// The calls order text uses. A null pointer is an unset call.
-extern OrderTextHooks order_text_hooks;
-
-/// Finds `name` in the mission type table.
+/// Issues a weapon build for a complete bw token. The hold flag is unchanged.
 ///
-/// `count` is the signed number of rows. A count that is not positive
-/// returns 0. A start id of 0 scans from the first row. Any other start id
-/// is sought in `ids`, and the scan begins at the next row. A start id that
-/// is not in the table returns 0. On each row the alternate name is tried
-/// first, then the primary name. A match whose id is 0 is skipped. Letters
-/// A through Z match without regard to case. The caller passes the rows and
-/// the ids the mission table holds.
-///
-/// @param name type token to find
-/// @param rows mission names, two per row
-/// @param ids parallel id of each row
-/// @param count signed row count
-/// @param start_id id to start after, or 0 to scan from the first row
-/// @return the matching id, or 0
-[[nodiscard]] int32_t lookup_mission_type_id(
-    const char* name,
-    std::span<const MissionTypeName> rows,
-    std::span<const int32_t> ids,
-    int32_t count,
-    int32_t start_id
+/// @param hooks script table and queue
+/// @param unit unit receiving the order
+/// @param token one order without the following comma
+void issue_weapon_order(
+    const OrderTextHooks& hooks, KingdomsUnit& unit, std::string_view token
 ) noexcept;
 
-/// Reads one line of orders and applies it to `unit`.
+/// Applies a comma-separated mission order line. Not implemented yet.
 ///
-/// The line is split on commas. A token of 256 characters or more is
-/// skipped. A blank line changes nothing. A coordinate is multiplied by
-/// 65536, truncated toward zero, then multiplied by `mission_scale`, and
-/// the low 32 bits are kept. A finite value times 65536, and a finite value
-/// times 30, is exact in double. A height or a wait time is multiplied by
-/// 30 and truncated, and is not multiplied by `mission_scale`. A whole wait
-/// count is multiplied by `mission_scale` and wraps at 32 bits. The caller
-/// passes the definition `unit.def` names, the build-id list that definition
-/// points at, and the mission names and ids.
-///
-/// @param unit unit the line orders
-/// @param definition definition `unit.def` names
-/// @param build_ids build ids `definition` points at
-/// @param text the order line
-/// @param names mission type names
-/// @param name_ids parallel ids of `names`
-/// @param mission_scale scale applied to coordinates and to a whole wait count
-/// @quirk A value that is not a number does not turn the cloak on.
-/// @quirk The mobile-build count must parse, and the order still carries 1.
-/// @quirk A building build multiplies two stack numbers that this line never
-///        writes. Those products are not part of the order.
-/// @quirk A wait count other than one or two assignments is rejected. The
-///        multiply of that count runs only for two assignments.
+/// @param hooks match, choice and issue calls
+/// @param unit unit receiving the orders
+/// @param definition definition of the unit
+/// @param build_ids types available to a limited builder
+/// @param text required line of orders
+/// @param placed mission placements used for named targets
+/// @param mission_scale integer scale applied after coordinate truncation
 void sim_parse_order_text(
+    const OrderTextHooks& hooks,
     KingdomsUnit& unit,
     const KingdomsUnitDef& definition,
     std::span<const int16_t> build_ids,
     const char* text,
-    std::span<const MissionTypeName> names,
-    std::span<const int32_t> name_ids,
+    const PlacedUnits& placed,
     int32_t mission_scale
 ) noexcept;
 
@@ -203,17 +202,57 @@ void sim_parse_order_text(
 /// @param mode standing fire mode
 void set_standing_fire_order(KingdomsUnit* unit, int32_t mode) noexcept;
 
-/// Calls each activity callback on the unit's list with `code`.
+/// Calls each activity callback with the object as receiver and code as its only argument.
 ///
-/// A null target is skipped. The call takes the target as its object and
-/// `code` as its only argument. An unset call ends the program when a target
-/// is present. The caller passes the node `unit.callback_list` names.
+/// A zero link ends the list. A zero object skips the call. An invalid link
+/// or a missing call for a nonzero object ends the program.
 ///
-/// @param head first callback node, or null
-/// @param code value passed to each target
-void notify_unit_callbacks(UnitCallbackNode* head, int32_t code) noexcept;
+/// @param unit owner of the list
+/// @param nodes callback nodes indexed by reference
+/// @param code value passed to each object
+/// @param notify activity owner's call on the referenced object, with no result
+void notify_unit_callbacks(
+    const KingdomsUnit& unit,
+    std::span<const UnitCallbackNode> nodes,
+    int32_t code,
+    void (*notify)(oa_ref32 object, int32_t code)
+) noexcept;
+
+/// Whether `builder` may repair `target`. Not implemented yet.
+///
+/// The target must be a different alive unit, with the refused order bit
+/// clear, build remaining comparing equal to zero, health different from
+/// its full damage, the low two flag bits equal to 1, and an allied seat.
+/// The acting definition must have the builder capability. A flying builder that is not
+/// amphibious requires the target's high extent plus the high half of its
+/// height to be at least the sea level. A builder that is not a flyer
+/// requires that sum to be at least the sea level minus the builder's
+/// maximum water depth. A flyer that is also amphibious skips both depth
+/// checks. An invalid target seat index ends the program.
+///
+/// @param builder unit that would repair
+/// @param builder_def definition `builder.def` names
+/// @param builder_seat seat `builder.seat` names
+/// @param target unit to repair, or null
+/// @param target_def definition `target->def` names when `target` is set
+/// @param target_seat seat `target->seat` names when `target` is set
+/// @param sea_level sea level, the low byte of the map water level
+/// @return 1 when the repair is allowed, otherwise 0
+/// @quirk Build remaining that is not a number compares equal to zero, so
+///        the repair is still allowed.
+[[nodiscard]] int32_t can_repair_target(
+    const KingdomsUnit& builder,
+    const KingdomsUnitDef& builder_def,
+    const KingdomsPlayer& builder_seat,
+    const KingdomsUnit* target,
+    const KingdomsUnitDef* target_def,
+    const KingdomsPlayer* target_seat,
+    uint8_t sea_level
+) noexcept;
 
 /// Whether `carrier` may lift `target`.
+///
+/// The body stays until the shared unit-rule ticket replaces it: landed callers use it.
 ///
 /// The target must be a different alive unit, with the refused order bit
 /// clear, build remaining comparing equal to zero, health different from
@@ -272,7 +311,7 @@ void notify_unit_callbacks(UnitCallbackNode* head, int32_t code) noexcept;
     std::span<const int16_t> build_ids
 ) noexcept;
 
-/// Sum of the carried sizes of the units that name `carrier` as their carrier.
+/// Sum of the carried sizes of the units that name `carrier` as their carrier. Not implemented yet.
 ///
 /// The walk starts at `carrier.chain` and follows `chain_next`. A zero slot
 /// ends the walk. A child counts when its carrier slot equals
@@ -290,7 +329,7 @@ void notify_unit_callbacks(UnitCallbackNode* head, int32_t code) noexcept;
     std::span<const KingdomsUnitDef> definitions
 ) noexcept;
 
-/// Whether `transport` can load `cargo`.
+/// Whether `transport` can load `cargo`. Not implemented yet.
 ///
 /// Both units must be alive, finished, and free of the refused order bit and
 /// the refused activity bit. They must be different units on one seat, and
@@ -302,8 +341,7 @@ void notify_unit_callbacks(UnitCallbackNode* head, int32_t code) noexcept;
 /// negative. The cargo's model extent plus its height must sit strictly
 /// above the sea level shifted by 16 bits. The carried-child count must be
 /// below the transport's capacity, and the carried sizes plus this cargo's
-/// size must fit the transport's size capacity. The child count is the
-/// carried-children call. The sizes are summed here.
+/// size must fit the transport's size capacity.
 ///
 /// @param transport unit that would load
 /// @param transport_def definition `transport.def` names

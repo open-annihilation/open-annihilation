@@ -15,32 +15,29 @@
 
 namespace {
 
-struct FlyingSlot {
-    bool live{};
-    int32_t mark{};
-};
+using oa::kingdoms::sim::script::calls::FlyingSlot;
 
 void check_release_occupied() {
     namespace pool = oa::sim::debris_pool;
     FlyingSlot slots[100];
     for (int32_t index = 0; index < 100; ++index) {
         slots[index].live = false;
-        slots[index].mark = 0x5a5a0000 + index;
+        slots[index].block = 0x5a5a0000u + static_cast<uint32_t>(index);
     }
     slots[0].live = true;
-    slots[0].mark = 11;
+    slots[0].block = 11;
     slots[7].live = true;
-    slots[7].mark = 22;
+    slots[7].block = 22;
     slots[99].live = true;
-    slots[99].mark = 33;
+    slots[99].block = 33;
 
-    int32_t seen[3] = {};
+    uint32_t seen[3] = {};
     int32_t count = 0;
     pool::release_all(slots, 100, &FlyingSlot::live, [&](FlyingSlot& slot) {
         OA_CHECK(slot.live);
         OA_CHECK(count < 3);
         if (count < 3)
-            seen[count] = slot.mark;
+            seen[count] = slot.block;
         count += 1;
     });
     OA_CHECK(count == 3);
@@ -50,24 +47,24 @@ void check_release_occupied() {
     OA_CHECK(slots[0].live == false);
     OA_CHECK(slots[7].live == false);
     OA_CHECK(slots[99].live == false);
-    OA_CHECK(slots[0].mark == 11);
+    OA_CHECK(slots[0].block == 11);
     OA_CHECK(slots[1].live == false);
-    OA_CHECK(slots[1].mark == 0x5a5a0001);
+    OA_CHECK(slots[1].block == 0x5a5a0001);
     OA_CHECK(slots[98].live == false);
-    OA_CHECK(slots[98].mark == 0x5a5a0062);
+    OA_CHECK(slots[98].block == 0x5a5a0062);
 
     FlyingSlot full[100];
     for (int32_t index = 0; index < 100; ++index) {
         full[index].live = true;
-        full[index].mark = index;
+        full[index].block = static_cast<uint32_t>(index);
     }
-    int32_t order[100] = {};
+    uint32_t order[100] = {};
     int32_t walked = 0;
     pool::release_all(full, 100, &FlyingSlot::live, [&](FlyingSlot& slot) {
         OA_CHECK(slot.live);
         OA_CHECK(walked < 100);
         if (walked < 100)
-            order[walked] = slot.mark;
+            order[walked] = slot.block;
         walked += 1;
     });
     OA_CHECK(walked == 100);

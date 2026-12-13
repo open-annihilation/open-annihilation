@@ -34,6 +34,7 @@ struct ErrorState {
     jpeg_error_mgr pub;
     jmp_buf jump;
     volatile int code{};
+    DiagnosticHooks diagnostic{};
 };
 
 struct MemorySource {
@@ -47,12 +48,15 @@ extern "C" {
 static void oa_jpeg_message(j_common_ptr info) {
     char message[JMSG_LENGTH_MAX];
     (*info->err->format_message)(info, message);
+    const auto& diagnostic = reinterpret_cast<ErrorState*>(info->err)->diagnostic;
+    if (diagnostic.write)
+        diagnostic.write(diagnostic.context, message);
 }
 
 static void oa_jpeg_refuse(j_common_ptr info) {
     auto* state = reinterpret_cast<ErrorState*>(info->err);
     state->code = state->pub.msg_code;
-    oa_jpeg_message(info);
+    (*info->err->output_message)(info);
     longjmp(state->jump, 1);
 }
 
@@ -147,7 +151,9 @@ void release(jpeg_decompress_struct* info, uint8_t* pixels) {
     }
 }
 
-Raw draw(std::span<const uint8_t> bytes, std::span<const uint8_t> palette) {
+Raw draw(
+    std::span<const uint8_t> bytes, std::span<const uint8_t> palette, DiagnosticHooks diagnostic
+) {
     Raw raw;
     // The library returns errors by longjmp. The decompress record and the
     // colour planes live for the whole call, including that jump.
@@ -161,7 +167,7 @@ Raw draw(std::span<const uint8_t> bytes, std::span<const uint8_t> palette) {
     info->err = jpeg_std_error(&errors.pub);
     errors.pub.error_exit = oa_jpeg_refuse;
     errors.pub.output_message = oa_jpeg_message;
-    errors.code = 0;
+    errors.diagnostic = diagnostic;
 
     JSAMPLE red[kPaletteColours];
     JSAMPLE green[kPaletteColours];
@@ -288,15 +294,57 @@ Raw draw(std::span<const uint8_t> bytes, std::span<const uint8_t> palette) {
     return raw;
 }
 
+/// Writes RGB rows with the compressor record owned by the caller across a jump.
+bool write_rows(
+    jpeg_compress_struct& info,
+    std::FILE* file,
+    std::span<const uint8_t> rgb,
+    uint32_t width,
+    uint32_t height,
+    int quality
+) noexcept {
+    ErrorState errors{};
+    info.err = jpeg_std_error(&errors.pub);
+    errors.pub.error_exit = oa_jpeg_refuse;
+    if (setjmp(errors.jump) != 0) {
+        jpeg_destroy_compress(&info);
+        return false;
+    }
+
+    jpeg_create_compress(&info);
+    jpeg_stdio_dest(&info, file);
+    info.image_width = width;
+    info.image_height = height;
+    info.input_components = 3;
+    info.in_color_space = JCS_RGB;
+    jpeg_set_defaults(&info);
+    jpeg_set_quality(&info, quality, TRUE);
+    jpeg_start_compress(&info, TRUE);
+    const auto stride = static_cast<std::size_t>(width) * 3;
+    while (info.next_scanline < info.image_height) {
+        // The library takes a mutable row pointer even for read-only input.
+        JSAMPROW row = const_cast<JSAMPROW>(rgb.data() + info.next_scanline * stride);
+        if (jpeg_write_scanlines(&info, &row, 1) != 1) {
+            jpeg_destroy_compress(&info);
+            return false;
+        }
+    }
+    jpeg_finish_compress(&info);
+    jpeg_destroy_compress(&info);
+    return true;
+}
+
 } // namespace
 
-Decoded decode(std::span<const uint8_t> bytes, std::span<const uint8_t> palette) {
+Decoded decode(
+    std::span<const uint8_t> bytes, std::span<const uint8_t> palette, DiagnosticHooks diagnostic
+) {
     if (bytes.empty())
         return {Error::empty, {}};
     if (!palette.empty() && palette.size() != kPaletteBytes)
         return {Error::bad_palette, {}};
 
-    Raw raw = draw(bytes, palette);
+    Raw raw = draw(bytes, palette, diagnostic);
     Decoded decoded;
     decoded.error = raw.error;
     if (raw.error != Error::none || raw.pixels == nullptr) {
@@ -315,6 +363,16 @@ Decoded decode(std::span<const uint8_t> bytes, std::span<const uint8_t> palette)
     }
     std::free(raw.pixels);
     return decoded;
+}
+
+bool encode(
+    std::FILE* file, std::span<const uint8_t> rgb, uint32_t width, uint32_t height, int quality
+) noexcept {
+    if (!file || !width || !height || width > JPEG_MAX_DIMENSION || height > JPEG_MAX_DIMENSION ||
+        static_cast<uint64_t>(width) * height * 3 > rgb.size())
+        return false;
+    jpeg_compress_struct info{};
+    return write_rows(info, file, rgb, width, height, quality);
 }
 
 const char* error_text(Error error) noexcept {

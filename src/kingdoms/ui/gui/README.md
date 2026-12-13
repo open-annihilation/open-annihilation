@@ -18,6 +18,13 @@ packed records, drawing order, lock lifetime and scroll boundaries with stand-in
 cases recorded from the original program. The house overlay asks whether its dialog is shown through
 the toolkit's shared test, over the records `WidgetDrawHooks::records` resolves.
 
+`desktop_buttons.hpp` handles desktop drawing, focus, capture and hit testing, button
+events and streams, and radio pictures and captions. Window destruction restarts at the
+first slot after each removal. A vacant first slot leaves the pointer height as the deep
+hit until a window wins. Button tracking and keys, and radio construction and selection,
+remain pending.
+`kingdoms-ui-gui` checks the call order, record changes and stream errors.
+
 `grid_page.hpp` and `src/gui-runtime-23.cpp` hold the grid box, dock bar, page control and frame
 routines: their saves and loads over text streams, the cell and page lists, and their pointer, key
 and focus handlers. The lists are the records' own vectors in the screen owner's store
@@ -29,7 +36,7 @@ construction and cell fill wait on the toolkit's desktop and routing bodies, and
 draw on its widget draws. `kingdoms-ui-gui-grid-page` checks every routine against cases recorded
 from the original program.
 
-56 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+57 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -41,11 +48,11 @@ Each source registers its names. Routines that are not named yet are absent from
 | CheckBox. | `check_box.hpp` | `src/check_box.cpp`, `src/gui-runtime-18.cpp` | 1 |
 | Show and hide children. | `child_visibility.hpp` | `src/child_visibility.cpp` | 0 |
 | Check box state and desktop updates. | `controls.hpp` | `src/gui-runtime-09.cpp` | 0 |
-| Button, RadioButton. | `desktop_buttons.hpp` | `src/desktop_buttons.cpp` | 6 |
+| Desktop, Button, RadioButton. | `desktop_buttons.hpp` | `src/desktop_buttons.cpp` | 10 |
 | Named helpers. | `dialog.hpp` | `src/dialog.cpp` | 3 |
 | Gadget, Panel. | `gadget_panel.hpp` | `src/gadget_panel.cpp` | 0 |
 | GridBox, DockBar, PageControl, IWindow. | `grid_page.hpp` | `src/grid_page.cpp` | 2 |
-| Kingdoms_UI. | `gui_host.hpp` | `src/gui_host.cpp` | 2 |
+| Kingdoms_UI. | `gui_host.hpp` | `src/gui_host.cpp` | 0 |
 | Desktop, picture and text forwards. | `gui_services.hpp` | `src/gui_services.cpp` | 0 |
 | Button state, floating dock outlines, grid items and tabs. | `item_page_state.hpp` | `src/item_page_state.cpp` | 0 |
 | ListBox, SingleEdit. | `list_edit.hpp` | `src/list_edit.cpp` | 6 |
@@ -55,6 +62,13 @@ Each source registers its names. Routines that are not named yet are absent from
 | Named helpers. | `widget_stream_load.hpp` | `src/widget_stream_load.cpp` | 1 |
 | Dialog. | `window.hpp` | `src/window.cpp` | 0 |
 | Window. | `window_record.hpp` | `src/window_record.cpp` | 10 |
+
+`gui_label_activity_level` paints an activity label. `kingdoms_ui_destroy` shuts the interface
+down. `gui_load_console_static` uses `load_window_from_control` to copy the console label.
+`gui_edit_state_word` reads the frame id of the window's current state.
+The caller supplies the picture services, the interface call tables and handlers, the
+control reader and writer, and the store for the frame array. `kingdoms-ui-gui-runtime-24`
+checks the label, shutdown order, control text and signed frame selection.
 
 Gadget and panel loading reads a font, a brush, a cursor and a picture through the handler
 the caller supplies, reads an anchor layer's place and file name, and links those

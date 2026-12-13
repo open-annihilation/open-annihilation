@@ -218,6 +218,16 @@ uint32_t distance(int32_t x, int32_t z) noexcept {
     return static_cast<uint32_t>(static_cast<uint64_t>(planar_length(x, z)));
 }
 
+double planar_length(int32_t x, int32_t z, SumOfSquares) noexcept {
+    const double xx = rounded(static_cast<double>(x) * x);
+    const double zz = rounded(static_cast<double>(z) * z);
+    return square_root(rounded(xx + zz));
+}
+
+uint32_t distance(int32_t x, int32_t z, SumOfSquares method) noexcept {
+    return static_cast<uint32_t>(planar_length(x, z, method));
+}
+
 void scale_vector_fixed(int32_t out[3], const int32_t in[3], int32_t scale) noexcept {
     for (int i = 0; i < 3; ++i) {
         const auto product = static_cast<int64_t>(in[i]) * static_cast<int64_t>(scale);

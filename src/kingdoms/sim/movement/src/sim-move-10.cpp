@@ -6,29 +6,14 @@
 #include "oa/kingdoms/sim/movement/path_nav.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/movement/class_motion.hpp"
 
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
 
 namespace oa::kingdoms::sim::movement {
 
 namespace {
-
-/// Names `name` and ends the program. Nothing has been written past the list.
-[[noreturn]] void end_list_full(const char* name) noexcept {
-    std::fprintf(stderr, "list full: %s\n", name);
-    std::fflush(stderr);
-    std::abort();
-}
-
-/// Names the navigator unit and ends the program.
-[[noreturn]] void missing_navigator_unit() noexcept {
-    std::fprintf(stderr, "missing: %s\n", "navigator unit");
-    std::fflush(stderr);
-    std::abort();
-}
 
 /// High half of a 16.16 position, widened as a signed word.
 [[nodiscard]] int32_t high_half(int32_t position) noexcept {
@@ -41,8 +26,8 @@ namespace {
 }
 
 /// True when neither class bit of the move word is set.
-[[nodiscard]] bool plain_move(const PathMotion& motion) noexcept {
-    const uint16_t word = motion.move_flags;
+[[nodiscard]] bool plain_move(const Motion& motion) noexcept {
+    const uint16_t word = motion.flags;
     const auto low = static_cast<uint16_t>(static_cast<uint8_t>(word) & path_motion_low_class);
     const auto high = static_cast<uint16_t>((word >> 8) & path_motion_high_class);
     return low == 0 && high == 0;
@@ -89,10 +74,10 @@ void write_point(int32_t* out, const PathWaypoint& point) noexcept {
 
 /// The unit the navigator names. A slot that is not a unit ends the program.
 [[nodiscard]] KingdomsUnit&
-require_navigator_unit(const UnitWindow& units, oa_ref32 slot) noexcept {
+require_navigator_unit(const UnitWindow& units, oa_ref32 slot, const char* failure) noexcept {
     KingdomsUnit* unit = unit_from_window(units, slot);
     if (unit == nullptr) {
-        missing_navigator_unit();
+        not_implemented(failure);
     }
     return *unit;
 }
@@ -180,6 +165,7 @@ path_init_path_navigator(Navigator& nav, const KingdomsUnit* unit, const UnitWin
     const uint8_t kept = static_cast<uint8_t>(nav.flags & path_mark_kept);
     nav.point_count = path_init_clear;
     nav.stamp = static_cast<uint32_t>(path_init_clear);
+    nav.kind = navigator_kind_waypoint_path;
     nav.flags = static_cast<uint8_t>(kept | path_mark_changed);
     return nav;
 }
@@ -188,13 +174,16 @@ void path_store_waypoints(
     Navigator& nav,
     const PathWaypoint* points,
     int32_t count,
-    PathMotion* motion,
+    Motion* motion,
     const KingdomsPlayer& seat,
     std::span<int32_t, OA_KINGDOMS_PLAYER_COUNT> counts,
     const UnitWindow& units,
     const PathHooks& hooks,
     const NavigatorHooks& navigator_hooks
 ) {
+    if (count < path_arg_clear) {
+        not_implemented("path_store_waypoints");
+    }
     if (count == path_arg_clear) {
         if (nav.goal != static_cast<oa_ref32>(path_arg_clear)) {
             if (hooks.goal_accepts == nullptr) {
@@ -220,7 +209,7 @@ void path_store_waypoints(
     path_note_path_active(nav, path_note_release, seat, counts, units);
     nav.flags = static_cast<uint8_t>(nav.flags | path_mark_changed);
     if (nav.unit != static_cast<oa_ref32>(path_arg_clear) && motion != nullptr) {
-        motion->path_hold = path_hold_clear;
+        motion->due = path_hold_clear;
     }
 }
 
@@ -237,9 +226,11 @@ void path_note_path_active(
         }
         const uint32_t index = seat.index;
         if (index >= path_seat_count) {
-            end_list_full("active_path_counts");
+            not_implemented("path_note_path_active: missing active_path_counts");
         }
-        KingdomsUnit& unit = require_navigator_unit(units, nav.unit);
+        KingdomsUnit& unit = require_navigator_unit(
+            units, nav.unit, "path_note_path_active: missing navigator unit"
+        );
         counts[index] += 1;
         nav.flags = static_cast<uint8_t>(nav.flags | path_mark_counted);
         unit.flag_tail &= path_order_clear_first;
@@ -254,7 +245,7 @@ void path_note_path_active(
     }
     const uint32_t index = seat.index;
     if (index >= path_seat_count) {
-        end_list_full("active_path_counts");
+        not_implemented("path_note_path_active: missing active_path_counts");
     }
     counts[index] -= 1;
     nav.flags = static_cast<uint8_t>(nav.flags & path_mark_clear_counted);
@@ -280,6 +271,9 @@ void path_drop_waypoint_prefix(Navigator& nav, int32_t drop) {
     if (drop == path_arg_clear) {
         return;
     }
+    if (drop > nav.point_count) {
+        not_implemented("path_drop_waypoint_prefix");
+    }
     for (int32_t index = drop; index < nav.point_count; ++index) {
         put_pair(nav, index - drop, pair_at(nav, index));
     }
@@ -291,6 +285,9 @@ void path_drop_waypoint_prefix(Navigator& nav, int32_t drop) {
 }
 
 void path_expand_waypoints(const Navigator& nav, int32_t* out, int32_t request) {
+    if (request > path_expand_stop && nav.point_count <= path_arg_clear) {
+        not_implemented("path_expand_waypoints");
+    }
     if (request <= path_expand_stop) {
         return;
     }
@@ -341,7 +338,7 @@ void path_poll_path_goal(
     const KingdomsGame& game,
     uint32_t& random_state,
     std::span<int32_t, OA_KINGDOMS_PLAYER_COUNT> counts,
-    const PathMotion& motion,
+    const Motion& motion,
     const KingdomsUnitDef& def,
     const KingdomsPlayer& seat,
     const UnitWindow& units,
@@ -367,8 +364,9 @@ void path_poll_path_goal(
             }
         }
     }
+    constexpr auto missing_unit = "path_poll_path_goal: missing navigator unit";
     if (nav.point_count >= path_keep_stored) {
-        const KingdomsUnit& unit = require_navigator_unit(units, nav.unit);
+        const KingdomsUnit& unit = require_navigator_unit(units, nav.unit, missing_unit);
         const PathWaypoint arrived = pair_at(nav, path_arrive_index);
         const int32_t dx = high_half(unit.pos_x) - static_cast<int32_t>(arrived.x);
         const int32_t dz = high_half(unit.pos_z) - static_cast<int32_t>(arrived.z);
@@ -381,13 +379,13 @@ void path_poll_path_goal(
     if (nav.goal == static_cast<oa_ref32>(path_arg_clear)) {
         return;
     }
-    const uint16_t word = motion.move_flags;
+    const uint16_t word = motion.flags;
     const auto motion_low = static_cast<uint8_t>(word);
     if ((motion_low & path_motion_skip_wait) != 0 || nav.point_count < path_keep_stored) {
         arm_path(nav, seat, counts, units);
         return;
     }
-    const KingdomsUnit& ordered = require_navigator_unit(units, nav.unit);
+    const KingdomsUnit& ordered = require_navigator_unit(units, nav.unit, missing_unit);
     const auto order = static_cast<uint8_t>(ordered.flag_tail);
     const uint32_t speed = def.speed_byte;
     if ((order & path_order_first) != 0) {
@@ -497,6 +495,7 @@ void path_poll_path_goal(
 RemotePath&
 path_init_remote_path(RemotePath& nav, const KingdomsUnit* unit, const UnitWindow& units) {
     copy_prefix(nav.kind, nav.goal, nav.unit, unit, units);
+    nav.kind = navigator_kind_remote_path;
     nav.count = path_remote_clear;
     nav.spare = path_remote_clear;
     nav.copied = path_remote_clear;
@@ -504,6 +503,12 @@ path_init_remote_path(RemotePath& nav, const KingdomsUnit* unit, const UnitWindo
 }
 
 void path_expand_remote_points(const RemotePath& nav, int32_t* out, int32_t request) {
+    if (nav.count > path_remote_points) {
+        not_implemented("path_expand_remote_points");
+    }
+    if (request > path_expand_stop && nav.count <= path_arg_clear) {
+        not_implemented("path_expand_remote_points");
+    }
     if (request <= path_expand_stop) {
         return;
     }
@@ -517,8 +522,14 @@ void path_expand_remote_points(const RemotePath& nav, int32_t* out, int32_t requ
 }
 
 void path_drop_remote_prefix(RemotePath& nav, int32_t drop) {
+    if (nav.count > path_remote_points) {
+        not_implemented("path_drop_remote_prefix");
+    }
     if (drop == path_arg_clear) {
         return;
+    }
+    if (drop > nav.count) {
+        not_implemented("path_drop_remote_prefix");
     }
     for (int32_t index = drop; index < nav.count; ++index) {
         nav.points[static_cast<std::size_t>(index - drop)] =
@@ -538,6 +549,7 @@ void path_copy_remote_dword(const RemotePath& nav, int32_t& out) {
 VtolNavigator&
 path_init_vtol_navigator(VtolNavigator& nav, const KingdomsUnit* unit, const UnitWindow& units) {
     copy_prefix(nav.kind, nav.goal, nav.unit, unit, units);
+    nav.kind = navigator_kind_vtol_base;
     if (unit == nullptr) {
         return nav;
     }

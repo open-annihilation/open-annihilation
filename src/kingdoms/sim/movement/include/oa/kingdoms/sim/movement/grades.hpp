@@ -35,6 +35,15 @@ inline constexpr uint32_t navigator_kind_local_vtol = 1;
 /// Navigator built for a flyer steered by the peer.
 inline constexpr uint32_t navigator_kind_remote_vtol = 2;
 
+/// The waypoint builder replaces the base kind when it clears the count and stamp.
+inline constexpr uint32_t navigator_kind_waypoint_path = 3;
+
+/// The remote ground path has three points and its own count after the navigator prefix.
+inline constexpr uint32_t navigator_kind_remote_path = 4;
+
+/// Both flyer builders replace this kind after the common build, even without a unit.
+inline constexpr uint32_t navigator_kind_vtol_base = 5;
+
 /// Bytes of a navigator.
 inline constexpr std::size_t navigator_bytes = 0x115;
 

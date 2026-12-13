@@ -231,6 +231,25 @@ uint32_t distance(int32_t x, int32_t z) noexcept;
 /// @param z north-south component
 /// @return the length before truncation
 [[nodiscard]] double planar_length(int32_t x, int32_t z) noexcept;
+
+/// Select direct squares for distances that round each product and sum to double.
+/// Scaling by the larger component can move an integer length across a boundary.
+struct SumOfSquares {};
+
+/// Compute a planar length with each step rounded to double.
+///
+/// @param x east-west component
+/// @param z north-south component
+/// @return square root of the sum of the two squared components
+[[nodiscard]] double planar_length(int32_t x, int32_t z, SumOfSquares) noexcept;
+
+/// Truncate the length computed from the squared components.
+///
+/// @param x east-west component
+/// @param z north-south component
+/// @return whole units of length, including the unsigned high bit
+[[nodiscard]] uint32_t distance(int32_t x, int32_t z, SumOfSquares) noexcept;
+
 /// Scales a 16.16 vector by a 16.16 factor.
 ///
 /// @param[out] out scaled vector; may alias in

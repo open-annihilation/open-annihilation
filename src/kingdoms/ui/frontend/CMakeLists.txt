@@ -11,6 +11,7 @@ add_library(oa-kingdoms-ui-frontend
   src/ui-frontend-04.cpp
   src/ui-frontend-05.cpp
   src/ui-frontend-06.cpp
+  src/ui-frontend-07.cpp
   src/ui-frontend-08.cpp
   src/ui-frontend-09.cpp)
 add_library(oa::kingdoms::ui::frontend ALIAS oa-kingdoms-ui-frontend)
@@ -28,6 +29,7 @@ if(BUILD_TESTING)
     tests/ui-frontend-02_test.cpp
     tests/ui-frontend-03_test.cpp
     tests/ui-frontend-04_test.cpp
+    tests/ui-frontend-07_test.cpp
     tests/ui-frontend-08_test.cpp)
   target_link_libraries(oa-kingdoms-ui-frontend-test
     PRIVATE oa-kingdoms-ui-frontend oa-test-support oa-options oa-boneyards-toolkit

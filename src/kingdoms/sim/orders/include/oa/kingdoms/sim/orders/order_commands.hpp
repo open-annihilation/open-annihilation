@@ -104,6 +104,10 @@ struct OrderCommandHooks {
     /// Build ids the field `build_list_b` of a definition names. `stored` is
     /// that field.
     std::span<const int16_t> (*build_ids)(uint32_t stored) = nullptr;
+    /// The repair and load checks take the actor as receiver and the target
+    /// as their only argument. Both return a whole word and change neither unit.
+    int32_t (*can_repair)(const KingdomsUnit& actor, const KingdomsUnit& target) = nullptr;
+    int32_t (*can_load)(const KingdomsUnit& actor, const KingdomsUnit& target) = nullptr;
 };
 
 /// Reports whether a command with no target and no point is still allowed.

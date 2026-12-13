@@ -189,27 +189,15 @@ OA_ASSERT_SIZE(PathWaypoint, 4);
 OA_ASSERT_OFFSET(PathWaypoint, x, 0);
 OA_ASSERT_OFFSET(PathWaypoint, z, 2);
 
-/// Motion words this path reads.
-///
-/// Forty-eight bytes sit ahead of the hold word. The move word is two bytes
-/// after the hold word. Nothing here reads the bytes in between.
-struct PathMotion {
-    uint8_t before_hold[0x30]{};
-    int32_t path_hold{};
-    uint8_t before_move[2]{};
-    uint16_t move_flags{};
-};
-
-OA_ASSERT_SIZE(PathMotion, 0x38);
-OA_ASSERT_OFFSET(PathMotion, path_hold, 0x30);
-OA_ASSERT_OFFSET(PathMotion, move_flags, 0x36);
+/// Motion of one unit. Defined in `class_motion.hpp`. The due word is the hold.
+struct Motion;
 
 /// A path of three points.
 ///
 /// The kind, the goal and the unit are the navigator prefix. The three pairs
 /// follow that prefix. The count, the spare word and the copied word follow
 /// the pairs. Construction zeroes those three words and does not fill the
-/// pairs. A count of zero reads the unit slot as one pair.
+/// pairs. A count above three does not index past the three pairs.
 struct RemotePath {
     uint32_t kind{};
     oa_ref32 goal{};
@@ -274,8 +262,8 @@ struct PathHooks {
 /// Builds a waypoint path on a navigator.
 ///
 /// The navigator constructor stores the base kind, the unit slot and no goal.
-/// The count and the stamp become zero. Marks keep the bits in
-/// `path_mark_kept`, then the changed mark is set.
+/// The count and the stamp become zero, then the kind becomes the waypoint
+/// path. Marks keep the bits in `path_mark_kept`, then the changed mark is set.
 ///
 /// @param[in,out] nav path to build. Marks already on it are masked, not ignored
 /// @param unit unit stored on the path. May be null
@@ -293,13 +281,13 @@ path_init_path_navigator(Navigator& nav, const KingdomsUnit* unit, const UnitWin
 /// The stored mark is then cleared, and the count is left as it was. A nonzero
 /// count is capped at 64 when it is larger, the pairs are copied in order, and
 /// the stored mark is set. The path then leaves the active count, the changed
-/// mark is set, and a unit slot with motion has its hold word cleared.
+/// mark is set, and a unit slot with motion has its due word cleared.
 ///
 /// @param[in,out] nav path that receives the points
 /// @param points pairs to copy. Read only when `count` is nonzero
 /// @param count pairs offered. Zero clears the stored mark
-/// @param motion motion whose hold is cleared. Ignored when null, or when the
-///        path has no unit slot
+/// @param motion motion whose due word is cleared. Ignored when null, or when
+///        the path has no unit slot
 /// @param seat seat whose active-path count changes when the path was counted
 /// @param[in,out] counts one active-path count per seat
 /// @param units window that resolves the navigator's unit
@@ -307,11 +295,12 @@ path_init_path_navigator(Navigator& nav, const KingdomsUnit* unit, const UnitWin
 /// @param navigator_hooks mark of the goal's child. An unset mark names
 ///        `sim_or_child_flag`
 /// @quirk A count of 64 or more copies 64 pairs.
+/// @quirk A negative count ends the program and names `path_store_waypoints`.
 void path_store_waypoints(
     Navigator& nav,
     const PathWaypoint* points,
     int32_t count,
-    PathMotion* motion,
+    Motion* motion,
     const KingdomsPlayer& seat,
     std::span<int32_t, OA_KINGDOMS_PLAYER_COUNT> counts,
     const UnitWindow& units,
@@ -333,8 +322,8 @@ void path_store_waypoints(
 /// @param[in,out] counts one active-path count per seat
 /// @param units window that resolves the navigator's unit. Used on the rising edge
 /// @quirk The last clear of `flag_tail` masks the low byte, so bits above it stay.
-/// @quirk A seat index at or past the ten counts names `active_path_counts` and
-///        ends the program. The count, the mark and `flag_tail` are left as they were.
+/// @quirk A seat index at or past the ten counts ends the program and names
+///        `active_path_counts`. The count, the mark and `flag_tail` stay as they were.
 void path_note_path_active(
     Navigator& nav,
     int32_t active,
@@ -361,18 +350,20 @@ void path_toggle_nav_bit(Navigator& nav, int32_t held);
 /// @param[in,out] nav path whose points slide
 /// @param drop how many leading points to drop
 /// @quirk The pairs past the new count are left as they were.
+/// @quirk A drop larger than the count ends the program and names
+///        `path_drop_waypoint_prefix`.
 void path_drop_waypoint_prefix(Navigator& nav, int32_t drop);
 
 /// Expands stored pairs into 16.16 triples: horizontal, zero, vertical.
 ///
 /// A request at or below zero writes nothing. An index past the stored count
-/// repeats the last stored pair. A stored count of zero reads the unit slot
-/// as a pair.
+/// repeats the last stored pair. A request above zero with a count at or
+/// below zero ends the program and names `path_expand_waypoints`.
 ///
 /// @param nav path whose pairs are read
 /// @param[out] out three words per requested point
 /// @param request how many points to write
-/// @quirk A count of zero reads the unit slot, the pair before the first point.
+/// @quirk A request above zero does not read a pair when the count is not positive.
 void path_expand_waypoints(const Navigator& nav, int32_t* out, int32_t request);
 
 /// Polls the goal, advances a reached point, and arms the path when its wait ends.
@@ -408,7 +399,7 @@ void path_poll_path_goal(
     const KingdomsGame& game,
     uint32_t& random_state,
     std::span<int32_t, OA_KINGDOMS_PLAYER_COUNT> counts,
-    const PathMotion& motion,
+    const Motion& motion,
     const KingdomsUnitDef& def,
     const KingdomsPlayer& seat,
     const UnitWindow& units,
@@ -419,7 +410,8 @@ void path_poll_path_goal(
 /// Builds a remote path of three points.
 ///
 /// The navigator constructor stores the base kind, the unit slot and no goal.
-/// The count, the spare word and the copied word become zero.
+/// The kind is then the remote path. The count, the spare word and the
+/// copied word become zero.
 ///
 /// @param[in,out] nav remote path to build
 /// @param unit unit stored on the path. May be null
@@ -430,12 +422,14 @@ path_init_remote_path(RemotePath& nav, const KingdomsUnit* unit, const UnitWindo
 
 /// Expands the remote points into 16.16 triples.
 ///
-/// Same shape as the waypoint expand. A count of zero reads the unit slot.
+/// Same shape as the waypoint expand. A request above zero with a count at
+/// or below zero, or a count above three, ends the program and names
+/// `path_expand_remote_points`.
 ///
 /// @param nav remote path whose points are read
 /// @param[out] out three words per requested point
 /// @param request how many points to write
-/// @quirk A count of zero reads the unit slot, the pair before the first point.
+/// @quirk A request above zero does not read a pair when the count is not positive.
 void path_expand_remote_points(const RemotePath& nav, int32_t* out, int32_t request);
 
 /// Drops `drop` leading remote points and slides the rest down.
@@ -445,6 +439,8 @@ void path_expand_remote_points(const RemotePath& nav, int32_t* out, int32_t requ
 /// @param[in,out] nav remote path whose points slide
 /// @param drop how many leading points to drop
 /// @quirk The pairs past the new count are left as they were.
+/// @quirk A drop larger than the count, or a count above three, ends the
+///        program and names `path_drop_remote_prefix`.
 void path_drop_remote_prefix(RemotePath& nav, int32_t drop);
 
 /// Stores zero through `slot`. The navigator is not read.
@@ -461,8 +457,8 @@ void path_copy_remote_dword(const RemotePath& nav, int32_t& out);
 /// Builds a flying navigator.
 ///
 /// The navigator constructor stores the base kind, the unit slot and no goal.
-/// A null unit returns then. Otherwise the unit's position is copied, the
-/// second position is zeroed as three words, and the heading is copied.
+/// The kind becomes the flyer base before the null-unit check. With a unit,
+/// the path copies its position and heading and clears the second position.
 ///
 /// @param[in,out] nav flying navigator to build
 /// @param unit unit copied onto the navigator. Null leaves the positions alone

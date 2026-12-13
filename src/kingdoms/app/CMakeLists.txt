@@ -21,7 +21,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-options oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing
   oa-app-automation-input oa-formats-json oa-kingdoms-core-ui oa-kingdoms-ui-gui
-  oa-kingdoms-ui-frontend)
+  oa-kingdoms-ui-frontend oa-kingdoms-ui-text)
 if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-kingdoms-app PRIVATE oa-app-shell-render-host oa-ui-engine-settings
     oa-platform-render-probe oa-app-automation-device-events SDL3::SDL3)
@@ -54,11 +54,10 @@ if(BUILD_TESTING)
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
   endif()
 
-  # A caption's placement, cutting, tracking, pairs and transparent pixels,
-  # and how many frames a run draws.
+  # Menu pictures, font loading and how many frames a run draws.
   add_executable(oa-kingdoms-app-controls-test tests/controls_test.cpp)
   target_include_directories(oa-kingdoms-app-controls-test PRIVATE src)
-  target_link_libraries(oa-kingdoms-app-controls-test PRIVATE oa-kingdoms-app oa-formats-fnt
+  target_link_libraries(oa-kingdoms-app-controls-test PRIVATE oa-kingdoms-app oa-formats-hpi
     oa-formats-gui oa-kingdoms-present-surface oa-test-support ${oa_kingdoms_app_test_pattern}
     oa-options)
   add_test(NAME kingdoms-app-controls COMMAND oa-kingdoms-app-controls-test)

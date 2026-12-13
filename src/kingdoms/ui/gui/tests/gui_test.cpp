@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -120,7 +121,7 @@ int main() {
     total += oa::kingdoms::ui::gui::not_implemented_window().size();
     total += oa::kingdoms::ui::gui::not_implemented_window_record().size();
     std::printf("not implemented %zu\n", total);
-    OA_CHECK(total == 56);
+    OA_CHECK(total == 57);
     std::vector<std::string> names;
     names.reserve(total);
     for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_anim_buttons()) {
@@ -212,6 +213,11 @@ int main() {
 #ifndef _WIN32
     expect_named_end("ActiveRadioButton::construct");
     expect_named_end("gui_write_widget_type_and_fields");
+    expect_named_end("load gadget", [](std::string_view) {
+        oa::kingdoms::KingdomsButton button{};
+        std::istringstream input{"1"};
+        (void)oa::kingdoms::ui::gui::button_load_from_stream(button, input, {});
+    });
     expect_named_end("Window::construct", [](std::string_view) {
         oa::kingdoms::KingdomsDialog dialog{};
         oa::kingdoms::ui::gui::Dialog::construct(dialog, 93, {});

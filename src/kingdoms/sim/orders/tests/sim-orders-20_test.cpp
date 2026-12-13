@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/sim/orders/order_text.hpp"
 
+#include "oa/kingdoms/sim/orders.hpp"
 #include "oa/test/check.hpp"
 
 #include <bit>
@@ -23,179 +24,184 @@
 using oa::kingdoms::KingdomsPlayer;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
-using oa::kingdoms::sim::orders::MissionTypeName;
-using oa::kingdoms::sim::orders::OrderPoint;
-using oa::kingdoms::sim::orders::OrderTextHooks;
-using oa::kingdoms::sim::orders::UnitCallbackNode;
-using oa::kingdoms::sim::orders::build_list_has_type;
-using oa::kingdoms::sim::orders::carried_cargo_size;
-using oa::kingdoms::sim::orders::carrier_may_lift;
-using oa::kingdoms::sim::orders::lookup_mission_type_id;
-using oa::kingdoms::sim::orders::notify_unit_callbacks;
-using oa::kingdoms::sim::orders::order_text_hooks;
-using oa::kingdoms::sim::orders::order_text_not_implemented;
-using oa::kingdoms::sim::orders::set_standing_fire_order;
-using oa::kingdoms::sim::orders::sim_parse_order_text;
-using oa::kingdoms::sim::orders::transport_can_load;
-using oa::kingdoms::sim::orders::unfinished_build_target;
+using oa::kingdoms::KingdomsGame;
+using oa::kingdoms::oa_ref32;
+using namespace oa::kingdoms::sim::orders;
 
 namespace {
 
-constexpr uint32_t alive = 0x01000000u;
-constexpr uint32_t select_held = 0x20u;
-constexpr uint32_t cloaked = 0x200u;
-
-struct ChooseRec {
-    uint8_t command = 0;
-    int32_t other = 0;
-    int32_t trailing = 0;
-    bool has_pos = false;
-    int32_t x = 0;
-    int32_t y = 0;
-    int32_t z = 0;
+// clang-format off
+// Reference cases, generated: set rjzjtnxzzh, 10 cases. Do not edit by hand.
+enum StandingBuffer : int8_t { standing_unit };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct StandingRef {
+    int8_t buffer{};
+    int64_t offset{};
 };
-
-struct IssueRec {
-    uint8_t script_id = 0;
-    char name[32] = {};
-    uintptr_t w[8] = {};
-    bool has_p = false;
-    int32_t px = 0;
-    int32_t py = 0;
-    int32_t pz = 0;
-    bool has_q = false;
-    int32_t qx = 0;
-    int32_t qy = 0;
-    int32_t qz = 0;
+struct StandingCase {
+    const char* name{};
+    StandingRef unit_arg{};
+    int32_t mode{};
+    uint32_t unit_flags{};
+    /// Index into standing_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
 };
+inline constexpr StandingCase standing_cases[] = {
+    {"absent", {-1, 0}, 1, 4294967295u, 0, 0},
+    {"dead", {standing_unit, 0}, 2, 4278190079u, 0, 0},
+    {"clear", {standing_unit, 0}, 0, 4294967295u, 0, 1},
+    {"outside", {standing_unit, 0}, 3, 4294967295u, 1, 1},
+    {"negative", {standing_unit, 0}, -1, 4294967295u, 2, 1},
+    {"wide", {standing_unit, 0}, 257, 4294967295u, 3, 1},
+    {"one clear", {standing_unit, 0}, 1, 16777216u, 4, 1},
+    {"one set", {standing_unit, 0}, 1, 4294967295u, 5, 1},
+    {"two clear", {standing_unit, 0}, 2, 16777216u, 6, 1},
+    {"two set", {standing_unit, 0}, 2, 4294967295u, 7, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct StandingChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr StandingChange standing_changes[] = {
+    {standing_unit, 306, 0xc0},
+    {standing_unit, 306, 0xc0},
+    {standing_unit, 306, 0xc0},
+    {standing_unit, 306, 0xc0},
+    {standing_unit, 306, 0x18},
+    {standing_unit, 306, 0xd8},
+    {standing_unit, 306, 0x29},
+    {standing_unit, 306, 0xe9},
+};
+// End of reference cases rjzjtnxzzh.
 
-ChooseRec chooses[8];
-int choose_n = 0;
-IssueRec issues[8];
-int issue_n = 0;
-char last_name[32] = {};
-uint8_t choose_id = 5;
-uint8_t named_id = 4;
-uint16_t type_of_arm = 9;
-int carry_n = 0;
-int32_t carry_id = 0;
-int32_t carry_kind = 0;
-int32_t carry_extra = 0;
-int32_t carry_mark = 0;
-int callback_n = 0;
-int32_t callback_codes[4] = {};
-void* callback_targets[4] = {};
-int child_count = 0;
-unsigned pointer_mask = 0;
+// Reference cases, generated: set nptqzmrgrr, 9 cases. Do not edit by hand.
+enum MembershipBuffer : int8_t { membership_unit, membership_definition, membership_ids };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MembershipRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct MembershipCase {
+    const char* name{};
+    MembershipRef unit_arg{};
+    int32_t wanted{};
+    MembershipRef unit_definition{};
+    int32_t definition_length{};
+    MembershipRef definition_list{};
+    int16_t ids_items[3]{};
+    int32_t result{};
+};
+inline constexpr MembershipCase membership_cases[] = {
+    {"empty", {membership_unit, 0}, 19, {membership_definition, 0}, 0, {membership_ids, 0}, {19, -32749, 91}, 0},
+    {"negative", {membership_unit, 0}, 19, {membership_definition, 0}, -1, {membership_ids, 0}, {19, -32749, 91}, 0},
+    {"first", {membership_unit, 0}, 19, {membership_definition, 0}, 1, {membership_ids, 0}, {19, -32749, 91}, 1},
+    {"bit fifteen", {membership_unit, 0}, 32787, {membership_definition, 0}, 1, {membership_ids, 0}, {19, -32749, 91}, 0},
+    {"low word", {membership_unit, 0}, 65555, {membership_definition, 0}, 1, {membership_ids, 0}, {19, -32749, 91}, 1},
+    {"last", {membership_unit, 0}, 91, {membership_definition, 0}, 3, {membership_ids, 0}, {19, -32749, 91}, 1},
+    {"middle", {membership_unit, 0}, 32787, {membership_definition, 0}, 3, {membership_ids, 0}, {19, -32749, 91}, 1},
+    {"past end", {membership_unit, 0}, 91, {membership_definition, 0}, 2, {membership_ids, 0}, {19, -32749, 91}, 0},
+    {"missing", {membership_unit, 0}, 31, {membership_definition, 0}, 3, {membership_ids, 0}, {19, -32749, 91}, 0},
+};
+// End of reference cases nptqzmrgrr.
 
-void reset_hooks() {
-    choose_n = 0;
-    issue_n = 0;
-    last_name[0] = '\0';
-    choose_id = 5;
-    named_id = 4;
-    type_of_arm = 9;
-    carry_n = 0;
-    callback_n = 0;
-    child_count = 0;
-    pointer_mask = 0;
-    order_text_hooks = {};
-    order_text_hooks.choose_order_script = [](uint8_t command,
-                                              KingdomsUnit&,
-                                              int32_t other,
-                                              const OrderPoint* position,
-                                              int32_t trailing) {
-        last_name[0] = '\0';
-        if (choose_n < 8) {
-            ChooseRec& rec = chooses[choose_n++];
-            rec.command = command;
-            rec.other = other;
-            rec.trailing = trailing;
-            rec.has_pos = position != nullptr;
-            if (position != nullptr) {
-                rec.x = position->x;
-                rec.y = position->y;
-                rec.z = position->z;
-            }
-        }
-        return choose_id;
-    };
-    order_text_hooks.find_named_script = [](const char* name) {
-        std::snprintf(last_name, sizeof last_name, "%s", name);
-        return named_id;
-    };
-    order_text_hooks.issue_order = [](uint8_t script_id,
-                                      int32_t mode,
-                                      KingdomsUnit&,
-                                      uintptr_t w0,
-                                      uintptr_t w1,
-                                      uintptr_t w2,
-                                      uintptr_t w3,
-                                      uintptr_t w4,
-                                      uintptr_t w5,
-                                      uintptr_t w6,
-                                      uintptr_t w7) {
-        OA_CHECK(mode == 1);
-        if (issue_n >= 8)
-            return;
-        IssueRec& rec = issues[issue_n++];
-        rec.script_id = script_id;
-        std::snprintf(rec.name, sizeof rec.name, "%s", last_name);
-        rec.w[0] = w0;
-        rec.w[1] = w1;
-        rec.w[2] = w2;
-        rec.w[3] = w3;
-        rec.w[4] = w4;
-        rec.w[5] = w5;
-        rec.w[6] = w6;
-        rec.w[7] = w7;
-        auto take =
-            [&](unsigned bit, uintptr_t word, bool& has, int32_t& x, int32_t& y, int32_t& z) {
-                if ((pointer_mask & bit) == 0 || word == 0)
-                    return;
-                const OrderPoint* point = reinterpret_cast<const OrderPoint*>(word);
-                has = true;
-                x = point->x;
-                y = point->y;
-                z = point->z;
-            };
-        take(1u << 1, w1, rec.has_p, rec.px, rec.py, rec.pz);
-        take(1u << 6, w6, rec.has_p, rec.px, rec.py, rec.pz);
-        take(1u << 7, w7, rec.has_q, rec.qx, rec.qy, rec.qz);
-    };
-    order_text_hooks.find_unit_type_id = [](const char* name) {
-        return std::strcmp(name, "ARM") == 0 ? type_of_arm : static_cast<uint16_t>(0);
-    };
-    order_text_hooks.send_carry_link =
-        [](KingdomsUnit&, int32_t type_id, int32_t kind, int32_t extra, int32_t mark) {
-            ++carry_n;
-            carry_id = type_id;
-            carry_kind = kind;
-            carry_extra = extra;
-            carry_mark = mark;
-        };
-    order_text_hooks.notify_unit_callback = [](void* target, int32_t code) {
-        if (callback_n < 4) {
-            callback_targets[callback_n] = target;
-            callback_codes[callback_n] = code;
-            ++callback_n;
-        }
-    };
-    order_text_hooks.count_carried_children = [](const KingdomsUnit&) { return child_count; };
-}
+// Reference cases, generated: set kwsyjggmyw, 16 cases. Do not edit by hand.
+enum ConstructionBuffer : int8_t { construction_unit, construction_definition, construction_ids, construction_target, construction_seats };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ConstructionRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ConstructionCase {
+    const char* name{};
+    ConstructionRef unit_arg{};
+    ConstructionRef target_arg{};
+    ConstructionRef unit_definition{};
+    ConstructionRef unit_seat{};
+    uint32_t unit_motion{};
+    int32_t definition_length{};
+    ConstructionRef definition_list{};
+    uint32_t definition_traits{};
+    uint32_t definition_capabilities{};
+    int16_t ids_items[3]{};
+    ConstructionRef target_seat{};
+    uint32_t target_flags{};
+    uint32_t target_remaining{};
+    uint16_t target_kind{};
+    int32_t result{};
+};
+inline constexpr ConstructionCase construction_cases[] = {
+    {"listed", {construction_unit, 0}, {construction_target, 0}, {construction_definition, 0}, {construction_seats, 0}, 1u, 3, {construction_ids, 0}, 256u, 33554432u, {19, -32749, 91}, {construction_seats, 0}, 16777216u, 1056964608u, 91u, 1},
+    {"absent", {construction_unit, 0}, {-1, 0}, {construction_definition, 0}, {construction_seats, 0}, 1u, 3, {construction_ids, 0}, 256u, 33554432u, {19, -32749, 91}, {construction_seats, 0}, 16777216u, 1056964608u, 91u, 0},
+    {"self", {construction_unit, 0}, {construction_unit, 0}, {construction_definition, 0}, {construction_seats, 0}, 1u, 3, {construction_ids, 0}, 256u, 33554432u, {19, -32749, 91}, {construction_seats, 0}, 16777216u, 1056964608u, 91u, 0},
+    {"dead", {construction_unit, 0}, {construction_target, 0}, {construction_definition, 0}, {construction_seats, 0}, 1u, 3, {construction_ids, 0}, 256u, 33554432u, {19, -32749, 91}, {construction_seats, 0}, 0u, 1056964608u, 91u, 0},
+    {"held", {construction_unit, 0}, {construction_target, 0}, {construction_definition, 0}, {construction_seats, 0}, 1u, 3, {construction_ids, 0}, 256u, 33554432u, {19, -32749, 91}, {construction_seats, 0}, 16781312u, 1056964608u, 91u, 0},
+    {"other seat", {construction_unit, 0}, {construction_target, 0}, {construction_definition, 0}, {construction_seats, 0}, 1u, 3, {construction_ids, 0}, 256u, 33554432u, {19, -32749, 91}, {construction_seats, 272}, 16777216u, 1056964608u, 91u, 0},
+    {"no trait", {construction_unit, 0}, {construction_target, 0}, {construction_definition, 0}, {construction_seats, 0}, 1u, 3, {construction_ids, 0}, 0u, 33554432u, {19, -32749, 91}, {construction_seats, 0}, 16777216u, 1056964608u, 91u, 0},
+    {"stationary", {construction_unit, 0}, {construction_target, 0}, {construction_definition, 0}, {construction_seats, 0}, 0u, 3, {construction_ids, 0}, 256u, 33554432u, {19, -32749, 91}, {construction_seats, 0}, 16777216u, 1056964608u, 91u, 0},
+    {"excluded", {construction_unit, 0}, {construction_target, 0}, {construction_definition, 0}, {construction_seats, 0}, 1u, 3, {construction_ids, 0}, 256u, 33554432u, {19, -32749, 91}, {construction_seats, 0}, 16777216u, 1056964608u, 23u, 0},
+    {"unlimited", {construction_unit, 0}, {construction_target, 0}, {construction_definition, 0}, {construction_seats, 0}, 1u, 3, {construction_ids, 0}, 256u, 0u, {19, -32749, 91}, {construction_seats, 0}, 16777216u, 1056964608u, 23u, 1},
+    {"finished", {construction_unit, 0}, {construction_target, 0}, {construction_definition, 0}, {construction_seats, 0}, 1u, 3, {construction_ids, 0}, 256u, 33554432u, {19, -32749, 91}, {construction_seats, 0}, 16777216u, 0u, 91u, 0},
+    {"minus zero", {construction_unit, 0}, {construction_target, 0}, {construction_definition, 0}, {construction_seats, 0}, 1u, 3, {construction_ids, 0}, 256u, 33554432u, {19, -32749, 91}, {construction_seats, 0}, 16777216u, 2147483648u, 91u, 0},
+    {"unordered", {construction_unit, 0}, {construction_target, 0}, {construction_definition, 0}, {construction_seats, 0}, 1u, 3, {construction_ids, 0}, 256u, 33554432u, {19, -32749, 91}, {construction_seats, 0}, 16777216u, 2143289344u, 91u, 0},
+    {"negative", {construction_unit, 0}, {construction_target, 0}, {construction_definition, 0}, {construction_seats, 0}, 1u, 3, {construction_ids, 0}, 256u, 33554432u, {19, -32749, 91}, {construction_seats, 0}, 16777216u, 3212836864u, 91u, 1},
+    {"smallest", {construction_unit, 0}, {construction_target, 0}, {construction_definition, 0}, {construction_seats, 0}, 1u, 3, {construction_ids, 0}, 256u, 33554432u, {19, -32749, 91}, {construction_seats, 0}, 16777216u, 1u, 91u, 1},
+    {"occupied and free", {construction_unit, 0}, {construction_target, 0}, {construction_definition, 0}, {construction_seats, 0}, 1u, 3, {construction_ids, 0}, 256u, 33554432u, {19, -32749, 91}, {construction_seats, 0}, 16777217u, 1056964608u, 91u, 1},
+};
+// End of reference cases kwsyjggmyw.
 
-void parse_line(
-    KingdomsUnit& unit,
-    KingdomsUnitDef& def,
-    const char* text,
-    int32_t scale = 1,
-    std::span<const int16_t> builds = {},
-    std::span<const MissionTypeName> names = {},
-    std::span<const int32_t> ids = {}
-) {
-    sim_parse_order_text(unit, def, builds, text, names, ids, scale);
-}
+// Reference cases, generated: set jwhpwgnrtj, 5 cases. Do not edit by hand.
+enum ActivityBuffer : int8_t { activity_unit, activity_nodes, activity_objects, activity_table };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ActivityRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ActivityCase {
+    const char* name{};
+    ActivityRef unit_arg{};
+    int32_t code{};
+    ActivityRef unit_head{};
+    ActivityRef nodes_first{};
+    ActivityRef nodes_first_object{};
+    ActivityRef nodes_second{};
+    ActivityRef nodes_third_object{};
+    ActivityRef objects_tables[2]{};
+    /// Index into activity_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr ActivityCase activity_cases[] = {
+    {"empty", {activity_unit, 0}, 32, {-1, 0}, {activity_nodes, 16}, {activity_objects, 4}, {activity_nodes, 32}, {activity_objects, 0}, {{activity_table, 0}, {activity_table, 0}}, 0, 0},
+    {"skip middle", {activity_unit, 0}, 32, {activity_nodes, 0}, {activity_nodes, 16}, {activity_objects, 4}, {activity_nodes, 32}, {activity_objects, 0}, {{activity_table, 0}, {activity_table, 0}}, 0, 2},
+    {"single", {activity_unit, 0}, -7, {activity_nodes, 32}, {activity_nodes, 16}, {activity_objects, 4}, {-1, 0}, {activity_objects, 0}, {{activity_table, 0}, {activity_table, 0}}, 2, 1},
+    {"short chain", {activity_unit, 0}, 0, {activity_nodes, 0}, {-1, 0}, {activity_objects, 4}, {activity_nodes, 32}, {activity_objects, 0}, {{activity_table, 0}, {activity_table, 0}}, 3, 1},
+    {"empty object", {activity_unit, 0}, 4, {activity_nodes, 16}, {activity_nodes, 16}, {activity_objects, 4}, {-1, 0}, {activity_objects, 0}, {{activity_table, 0}, {activity_table, 0}}, 4, 0},
+};
+enum ActivityCalled : uint8_t { activity_calls_notify };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ActivityCall {
+    ActivityCalled called{};
+    uint8_t argument_count{};
+    ActivityRef arguments[2]{};
+    ActivityRef result{};
+};
+inline constexpr ActivityCall activity_calls[] = {
+    {activity_calls_notify, 2, {{activity_objects, 4}, {-1, 32}}, {-1, 0}},
+    {activity_calls_notify, 2, {{activity_objects, 0}, {-1, 32}}, {-1, 0}},
+    {activity_calls_notify, 2, {{activity_objects, 0}, {-1, 4294967289}}, {-1, 0}},
+    {activity_calls_notify, 2, {{activity_objects, 4}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases jwhpwgnrtj.
 
+// clang-format on
 #ifndef _WIN32
 void expect_abort(const char* text, void (*call)()) {
     int pipe_fds[2] = {-1, -1};
@@ -222,774 +228,473 @@ void expect_abort(const char* text, void (*call)()) {
 }
 #endif
 
-void check_names() {
-    std::printf("not implemented %zu\n", order_text_not_implemented.size());
-    OA_CHECK(order_text_not_implemented.empty());
+void check_standing() {
+    for (const auto& c : standing_cases) {
+        KingdomsUnit unit{};
+        unit.flags = c.unit_flags;
+        auto expected = unit;
+        auto bytes = std::as_writable_bytes(std::span{&expected, 1});
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& change = standing_changes[c.first_change + i];
+            OA_CHECK(change.buffer == standing_unit);
+            bytes[change.offset] = static_cast<std::byte>(change.value);
+        }
+        set_standing_fire_order(c.unit_arg.buffer == standing_unit ? &unit : nullptr, c.mode);
+        OA_CHECK(std::memcmp(&unit, &expected, sizeof unit) == 0);
+    }
 }
 
-void check_lookup() {
-    const MissionTypeName rows[] = {
-        {"first", "alt"},
-        {"zed", nullptr},
-        {"arm", "ARM"},
-        {"pri", "x"},
-    };
-    const int32_t ids[] = {4, 3, 8, 0};
-    const int32_t next_ids[] = {0, 5};
-    const MissionTypeName skip_rows[] = {{"x", nullptr}, {"x", nullptr}};
-    OA_CHECK(lookup_mission_type_id("Zed", rows, ids, 4, 0) == 3);
-    OA_CHECK(lookup_mission_type_id("Arm", rows, ids, 4, 0) == 8);
-    OA_CHECK(lookup_mission_type_id("ALT", rows, ids, 4, 0) == 4);
-    OA_CHECK(lookup_mission_type_id("missing", rows, ids, 4, 0) == 0);
-    OA_CHECK(lookup_mission_type_id("first", rows, ids, 4, 4) == 0);
-    OA_CHECK(lookup_mission_type_id("zed", rows, ids, 4, 4) == 3);
-    OA_CHECK(lookup_mission_type_id("nope", rows, ids, 4, 99) == 0);
-    OA_CHECK(lookup_mission_type_id("first", rows, ids, 0, 0) == 0);
-    OA_CHECK(lookup_mission_type_id("first", rows, ids, -1, 0) == 0);
-    OA_CHECK(lookup_mission_type_id("x", skip_rows, next_ids, 2, 0) == 5);
-    OA_CHECK(lookup_mission_type_id(nullptr, rows, ids, 4, 0) == 0);
+void check_builds() {
+    for (const auto& c : membership_cases) {
+        KingdomsUnitDef definition{};
+        definition.build_list_a = static_cast<uint32_t>(c.definition_length);
+        OA_CHECK(build_list_has_type(definition, c.ids_items, c.wanted) == c.result);
+    }
+    for (const auto& c : construction_cases) {
+        KingdomsPlayer seat{}, other{};
+        KingdomsUnit actor{}, target{};
+        KingdomsUnitDef definition{};
+        actor.motion = c.unit_motion;
+        definition.build_list_a = static_cast<uint32_t>(c.definition_length);
+        definition.trait_flags = c.definition_traits;
+        definition.capability_flags = c.definition_capabilities;
+        target.type_index = c.target_kind;
+        target.flags = c.target_flags;
+        target.build_remaining = std::bit_cast<float>(c.target_remaining);
+        const auto* selected = c.target_arg.buffer == construction_unit ? &actor : &target;
+        const auto* owner = c.target_seat.offset == c.unit_seat.offset ? &seat : &other;
+        OA_CHECK(
+            unfinished_build_target(
+                actor,
+                definition,
+                seat,
+                c.target_arg.buffer < 0 ? nullptr : selected,
+                owner,
+                c.ids_items
+            ) == c.result
+        );
+    }
 }
 
-void check_build_list() {
-    KingdomsUnitDef def{};
-    const int16_t ids[] = {1, 9, 1};
-    def.build_list_a = 0;
-    OA_CHECK(build_list_has_type(def, ids, 1) == 0);
-    def.build_list_a = 0xffffffffu;
-    OA_CHECK(build_list_has_type(def, ids, 1) == 0);
-    def.build_list_a = 3;
-    OA_CHECK(build_list_has_type(def, ids, 9) == 1);
-    OA_CHECK(build_list_has_type(def, ids, 0x10001) == 1);
-    OA_CHECK(build_list_has_type(def, ids, 4) == 0);
-    def.build_list_a = 1;
-    OA_CHECK(build_list_has_type(def, std::span<const int16_t>(ids + 2, 1), 1) == 1);
+oa_ref32 activity_slot(ActivityRef ref) {
+    if (ref.buffer < 0)
+        return 0;
+    const int64_t stride = ref.buffer == activity_nodes ? 16 : 4;
+    return static_cast<oa_ref32>(ref.offset / stride + 1);
 }
 
-void check_fire_order() {
-    set_standing_fire_order(nullptr, 2);
-    KingdomsUnit dead{};
-    dead.flags = 0x290000u;
-    set_standing_fire_order(&dead, 2);
-    OA_CHECK(dead.flags == 0x290000u);
-    KingdomsUnit unit{};
-    unit.flags = 0xffffffffu;
-    set_standing_fire_order(&unit, 2);
-    OA_CHECK(unit.flags == 0xffe9ffffu);
-    unit.flags = 0xffffffffu;
-    set_standing_fire_order(&unit, 1);
-    OA_CHECK(unit.flags == 0xffd8ffffu);
-    unit.flags = 0xffffffffu;
-    set_standing_fire_order(&unit, 0);
-    OA_CHECK(unit.flags == 0xffc0ffffu);
-    unit.flags = alive;
-    set_standing_fire_order(&unit, 2);
-    OA_CHECK(unit.flags == 0x01290000u);
-    unit.flags = alive;
-    set_standing_fire_order(&unit, 1);
-    OA_CHECK(unit.flags == 0x01180000u);
-    unit.flags = alive;
-    set_standing_fire_order(&unit, 3);
-    OA_CHECK(unit.flags == alive);
+const ActivityCase* active_case{};
+uint32_t observed{};
+
+void notified(oa_ref32 object, int32_t code) {
+    OA_CHECK(observed < active_case->call_count);
+    if (observed >= active_case->call_count)
+        return;
+    const auto& call = activity_calls[active_case->first_call + observed++];
+    OA_CHECK(call.called == activity_calls_notify && call.argument_count == 2);
+    OA_CHECK(object == activity_slot(call.arguments[0]));
+    OA_CHECK(static_cast<uint32_t>(code) == static_cast<uint32_t>(call.arguments[1].offset));
 }
 
-KingdomsUnitDef passing_def() {
-    KingdomsUnitDef def{};
-    def.capability_flags = 0x400u;
-    def.max_damage = 2;
-    def.max_water_depth = 0;
-    return def;
+void check_activity() {
+    for (const auto& c : activity_cases) {
+        active_case = &c;
+        observed = 0;
+        KingdomsUnit unit{};
+        unit.callback_list = activity_slot(c.unit_head);
+        UnitCallbackNode nodes[4]{};
+        nodes[1].next = activity_slot(c.nodes_first);
+        nodes[1].object = activity_slot(c.nodes_first_object);
+        nodes[2].next = activity_slot(c.nodes_second);
+        nodes[3].object = activity_slot(c.nodes_third_object);
+        notify_unit_callbacks(unit, nodes, c.code, notified);
+        OA_CHECK(observed == c.call_count);
+    }
 }
 
-void check_lift() {
-    KingdomsUnit carrier{};
-    KingdomsUnit target{};
-    KingdomsUnitDef carrier_def = passing_def();
-    KingdomsUnitDef target_def = passing_def();
-    KingdomsPlayer carrier_seat{};
-    KingdomsPlayer target_seat{};
-    target.flags = alive | 1u;
-    target.build_remaining = 0.0f;
-    target.health = 1;
-    target_seat.index = 0;
-    carrier_seat.allied[0] = 1;
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 0
-        ) == 1
-    );
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, nullptr, &target_def, &target_seat, 0
-        ) == 0
-    );
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &carrier, &target_def, &target_seat, 0
-        ) == 0
-    );
-    target.flags = 1u;
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 0
-        ) == 0
-    );
-    target.flags = alive | 1u | 0x1000u;
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 0
-        ) == 0
-    );
-    target.flags = alive | 1u;
-    target.build_remaining = 1.0f;
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 0
-        ) == 0
-    );
-    target.build_remaining = -0.0f;
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 0
-        ) == 1
-    );
-    target.build_remaining = std::bit_cast<float>(0x7fc00000u);
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 0
-        ) == 1
-    );
-    target.build_remaining = 0.0f;
-    carrier_def.capability_flags = 0;
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 0
-        ) == 0
-    );
-    carrier_def.capability_flags = 0x400u;
-    target.health = 2;
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 0
-        ) == 0
-    );
-    target.health = 1;
-    target.flags = alive | 2u;
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 0
-        ) == 0
-    );
-    target.flags = alive | 1u;
-    carrier_seat.allied[0] = 0;
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 0
-        ) == 0
-    );
-    carrier_seat.allied[0] = 1;
-    target_seat.index = 11;
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 0
-        ) == 0
-    );
-    target_seat.index = 0;
-    carrier_def.trait_flags = 0x800u;
-    target_def.extent_or_model = 0;
-    target.pos_y = 0;
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 5
-        ) == 0
-    );
-    target_def.extent_or_model = 5 << 16;
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 5
-        ) == 1
-    );
-    carrier_def.trait_flags = 0x800u | 0x200000u;
-    target_def.extent_or_model = 0;
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 5
-        ) == 1
-    );
-    carrier_def.trait_flags = 0;
-    carrier_def.max_water_depth = 0;
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 5
-        ) == 0
-    );
-    target_def.extent_or_model = 5 << 16;
-    OA_CHECK(
-        carrier_may_lift(
-            carrier, carrier_def, carrier_seat, &target, &target_def, &target_seat, 5
-        ) == 1
-    );
-}
+struct WeaponCase {
+    std::string_view token;
+    int issues{};
+    int32_t slot{};
+    int32_t count{};
+};
 
-void check_unfinished() {
-    KingdomsUnit unit{};
-    KingdomsUnit target{};
-    KingdomsUnitDef def{};
-    KingdomsPlayer seat{};
-    unit.motion = 1;
-    def.trait_flags = 0x100u;
-    target.flags = alive;
-    target.build_remaining = 1.0f;
-    target.type_index = 9;
-    const int16_t ids[] = {9};
-    def.build_list_a = 1;
-    OA_CHECK(unfinished_build_target(unit, def, seat, &target, &seat, ids) == 1);
-    OA_CHECK(unfinished_build_target(unit, def, seat, &unit, &seat, ids) == 0);
-    target.build_remaining = 0.0f;
-    OA_CHECK(unfinished_build_target(unit, def, seat, &target, &seat, ids) == 0);
-    target.build_remaining = -0.0f;
-    OA_CHECK(unfinished_build_target(unit, def, seat, &target, &seat, ids) == 0);
-    target.build_remaining = std::bit_cast<float>(0x7fc00000u);
-    OA_CHECK(unfinished_build_target(unit, def, seat, &target, &seat, ids) == 0);
-    target.build_remaining = 1.0f;
-    target.flags = alive | 0x1000u;
-    OA_CHECK(unfinished_build_target(unit, def, seat, &target, &seat, ids) == 0);
-    target.flags = alive;
-    KingdomsPlayer other{};
-    OA_CHECK(unfinished_build_target(unit, def, seat, &target, &other, ids) == 0);
-    def.trait_flags = 0;
-    OA_CHECK(unfinished_build_target(unit, def, seat, &target, &seat, ids) == 0);
-    def.trait_flags = 0x100u;
-    unit.motion = 0;
-    OA_CHECK(unfinished_build_target(unit, def, seat, &target, &seat, ids) == 0);
-    unit.motion = 1;
-    def.capability_flags = 0x2000000u;
-    OA_CHECK(unfinished_build_target(unit, def, seat, &target, &seat, ids) == 1);
-    target.type_index = 4;
-    OA_CHECK(unfinished_build_target(unit, def, seat, &target, &seat, ids) == 0);
-    def.capability_flags = 0;
-    OA_CHECK(unfinished_build_target(unit, def, seat, &target, &seat, ids) == 1);
-}
+constexpr WeaponCase weapons[] = {
+    {"b1 4", 0, 0, 0},     {"b2 4", 0, 0, 0},
+    {"b3 4", 0, 0, 0},     {"b4 4", 0, 0, 0},
+    {"bw 4", 1, 0, 4},     {"bw1 4", 1, 0, 4},
+    {"bw2 4", 1, 1, 4},    {"bw3 4", 1, 2, 4},
+    {"bw4 4", 0, 0, 0},    {"bw", 0, 0, 0},
+    {"bw ", 1, 0, 1},      {"bw2", 1, 1, 1},
+    {"BW3 -7", 1, 2, -7},  {"bw1 +4294967297", 1, 0, 1},
+    {"bw2 -2", 1, 1, -2},  {"bw2X", 1, 1, 1},
+    {"bW3 0", 1, 2, 0},    {"bw\t4", 0, 0, 0},
+    {"bw0 4", 0, 0, 0},    {"bw/ 4", 0, 0, 0},
+    {"bW2 +9", 1, 1, 9},   {"Bw1 90", 1, 0, 90},
+    {"bw1 99", 1, 0, 99},  {"bw1 9", 1, 0, 9},
+    {"bw1 10", 1, 0, 10},  {"bw1 -", 1, 0, 1},
+    {"bw1 0x10", 1, 0, 0}, {"bw2\t+3", 1, 1, 3},
+    {"B", 0, 0, 0},        {"xw1 4", 0, 0, 0},
+    {"bw3", 1, 2, 1},      {"bw1 1.5", 1, 0, 1},
+    {"bw1\r9", 1, 0, 9},   {"bw3 09", 1, 2, 9},
+};
 
-void check_cargo() {
-    KingdomsUnit units[5]{};
-    KingdomsUnitDef defs[1]{};
-    defs[0].transported_size = 5;
-    units[1].slot_index = 1;
-    units[1].chain = 2;
-    units[2].carrier = 1;
-    units[2].def = 0;
-    units[2].chain_next = 3;
-    units[3].carrier = 9;
-    units[3].def = 0;
-    units[3].chain_next = 4;
-    units[4].carrier = 1;
-    units[4].def = 0;
-    defs[0].transported_size = 5;
-    units[4].chain_next = 0;
-    OA_CHECK(carried_cargo_size(units[1], units, defs) == 10);
-    units[4].chain_next = 0;
-    units[2].chain_next = 0;
-    defs[0].transported_size = 7;
-    OA_CHECK(carried_cargo_size(units[1], units, defs) == 7);
-    units[1].chain = 0;
-    OA_CHECK(carried_cargo_size(units[1], units, defs) == 0);
-}
+const WeaponCase* current{};
+int issued{};
+int named{};
+KingdomsUnit actor{};
 
-void ready_transport(
-    KingdomsUnit& transport,
-    KingdomsUnitDef& transport_def,
-    KingdomsPlayer& seat,
-    KingdomsUnit& cargo,
-    KingdomsUnitDef& cargo_def
+void issue(
+    uint8_t script,
+    int32_t mode,
+    KingdomsUnit& unit,
+    KingdomsUnit* target,
+    const OrderPoint* point,
+    int32_t slot,
+    int32_t count,
+    int32_t extra,
+    int32_t area,
+    const OrderPoint* first,
+    const OrderPoint* last
 ) {
-    transport.flags = alive | 1u;
-    transport.build_remaining = 0.0f;
-    transport.activity = 0;
-    cargo.flags = alive | 1u;
-    cargo.build_remaining = 0.0f;
-    cargo.activity = 0;
-    cargo.motion = 1;
-    cargo.pos_y = 1;
-    seat.occupied = 1;
-    seat.status = 1;
-    transport_def.capability_flags = 0x200u;
-    transport_def.transport_size = 2;
-    transport_def.transport_capacity = 2;
-    transport_def.transport_size_capacity = 4;
-    cargo_def.transported_size = 1;
-    cargo_def.min_water_depth = -1;
-    cargo_def.extent_or_model = 0;
-    child_count = 0;
+    ++issued;
+    OA_CHECK(named == 1 && issued == 1);
+    OA_CHECK(script == 4 && mode == 1 && &unit == &actor);
+    OA_CHECK(target == nullptr && point == nullptr);
+    OA_CHECK(slot == current->slot && count == current->count);
+    OA_CHECK(extra == 0 && area == 0 && first == nullptr && last == nullptr);
 }
 
-void check_transport() {
-    KingdomsUnit transport{};
-    KingdomsUnit cargo{};
-    KingdomsUnitDef transport_def{};
-    KingdomsUnitDef cargo_def{};
-    KingdomsPlayer seat{};
-    KingdomsUnit units[1]{};
-    KingdomsUnitDef defs[1]{};
-    ready_transport(transport, transport_def, seat, cargo, cargo_def);
-    OA_CHECK(
-        transport_can_load(
-            transport, transport_def, seat, &cargo, &cargo_def, &seat, units, defs, 0
-        ) == 1
-    );
-    cargo.build_remaining = std::bit_cast<float>(0x7fc00000u);
-    OA_CHECK(
-        transport_can_load(
-            transport, transport_def, seat, &cargo, &cargo_def, &seat, units, defs, 0
-        ) == 1
-    );
-    cargo.build_remaining = 1.0f;
-    OA_CHECK(
-        transport_can_load(
-            transport, transport_def, seat, &cargo, &cargo_def, &seat, units, defs, 0
-        ) == 0
-    );
-    cargo.build_remaining = 0.0f;
-    transport.activity = 0x10u;
-    OA_CHECK(
-        transport_can_load(
-            transport, transport_def, seat, &cargo, &cargo_def, &seat, units, defs, 0
-        ) == 0
-    );
-    transport.activity = 0;
-    seat.status = 3;
-    OA_CHECK(
-        transport_can_load(
-            transport, transport_def, seat, &cargo, &cargo_def, &seat, units, defs, 0
-        ) == 0
-    );
-    seat.status = 2;
-    OA_CHECK(
-        transport_can_load(
-            transport, transport_def, seat, &cargo, &cargo_def, &seat, units, defs, 0
-        ) == 1
-    );
-    cargo_def.trait_flags = 0x800u;
-    OA_CHECK(
-        transport_can_load(
-            transport, transport_def, seat, &cargo, &cargo_def, &seat, units, defs, 0
-        ) == 0
-    );
-    cargo_def.trait_flags = 0;
-    cargo_def.min_water_depth = 0;
-    OA_CHECK(
-        transport_can_load(
-            transport, transport_def, seat, &cargo, &cargo_def, &seat, units, defs, 0
-        ) == 0
-    );
-    transport_def.trait_flags = 0x800u;
-    OA_CHECK(
-        transport_can_load(
-            transport, transport_def, seat, &cargo, &cargo_def, &seat, units, defs, 0
-        ) == 1
-    );
-    transport_def.trait_flags = 0;
-    cargo_def.min_water_depth = -1;
-    cargo.pos_y = 0;
-    cargo_def.extent_or_model = static_cast<int32_t>(0xffffffffu);
-    OA_CHECK(
-        transport_can_load(
-            transport, transport_def, seat, &cargo, &cargo_def, &seat, units, defs, 0
-        ) == 0
-    );
-    cargo.pos_y = 1;
-    cargo_def.extent_or_model = 0;
-    child_count = 2;
-    OA_CHECK(
-        transport_can_load(
-            transport, transport_def, seat, &cargo, &cargo_def, &seat, units, defs, 0
-        ) == 0
-    );
-    child_count = 0;
-    cargo_def.transported_size = 5;
-    OA_CHECK(
-        transport_can_load(
-            transport, transport_def, seat, &cargo, &cargo_def, &seat, units, defs, 0
-        ) == 0
-    );
-    cargo_def.transported_size = 1;
-    cargo.flags = alive | 2u;
-    OA_CHECK(
-        transport_can_load(
-            transport, transport_def, seat, &cargo, &cargo_def, &seat, units, defs, 0
-        ) == 0
-    );
+void check_weapons() {
+    static KingdomsGame game{};
+    OrderChoiceView view{};
+    OrderChoiceHooks choice{};
+    choice.script_index = [](void*, const char* name) -> uint8_t {
+        ++named;
+        OA_CHECK(std::string_view(name) == "BUILDWEAPON");
+        return 4;
+    };
+    OrderTextHooks hooks{choice, game, view};
+    hooks.issue_order = issue;
+    for (const auto& c : weapons) {
+        current = &c;
+        issued = 0;
+        named = 0;
+        actor = {};
+        actor.motion = 1;
+        actor.flags = 0x1000020u;
+        issue_weapon_order(hooks, actor, c.token);
+        OA_CHECK(issued == c.issues && named == c.issues);
+        OA_CHECK(actor.flags == 0x1000020u);
+    }
 }
 
-void check_callbacks() {
-    int a = 0;
-    int b = 0;
-    UnitCallbackNode second{nullptr, &b};
-    UnitCallbackNode skipped{&second, nullptr};
-    UnitCallbackNode first{&skipped, &a};
-    notify_unit_callbacks(&first, 6);
-    OA_CHECK(callback_n == 2);
-    OA_CHECK(callback_targets[0] == &a);
-    OA_CHECK(callback_targets[1] == &b);
-    OA_CHECK(callback_codes[0] == 6);
-    OA_CHECK(callback_codes[1] == 6);
-    notify_unit_callbacks(nullptr, 1);
-    OA_CHECK(callback_n == 2);
-}
-
-void expect_move(int index, int32_t x, int32_t z, uintptr_t attack) {
-    OA_CHECK(chooses[index].command == 2);
-    OA_CHECK(chooses[index].has_pos);
-    OA_CHECK(chooses[index].x == x);
-    OA_CHECK(chooses[index].y == 0);
-    OA_CHECK(chooses[index].z == z);
-    OA_CHECK(chooses[index].trailing == 0);
-    OA_CHECK(issues[index].script_id == 5);
-    OA_CHECK(issues[index].w[3] == attack);
-}
-
-void check_parse() {
-    KingdomsUnit unit{};
-    KingdomsUnitDef def{};
-    unit.flags = alive | select_held;
+void check_choice() {
+    static KingdomsGame game{};
+    OrderChoiceView view{};
+    OrderChoiceHooks choice{};
+    KingdomsUnitDef definition{};
+    definition.capability_flags = 0x9c0u;
+    choice.context = &definition;
+    choice.definition_of = [](void* context, const KingdomsUnit&) -> const KingdomsUnitDef* {
+        return static_cast<KingdomsUnitDef*>(context);
+    };
+    choice.script_index = [](void*, const char* name) -> uint8_t {
+        std::string_view script(name);
+        if (script == "PATROL" || script == "MOVE_GROUND" || script == "RECLAIM" ||
+            script == "RECLAIMAREA" || script == "FOLLOW_GROUND")
+            return 5;
+        return 0;
+    };
+    choice.feature_can_reclaim = [](void*, const oa::kingdoms::sim::map::MapPlot*) -> uint32_t {
+        return 1;
+    };
+    choice.seat_of = [](void*, const KingdomsUnit&) -> KingdomsPlayer* {
+        static KingdomsPlayer seat{};
+        seat.units_live = 1;
+        seat.allied[0] = 1;
+        return &seat;
+    };
+    OrderTextHooks hooks{choice, game, view};
+    KingdomsUnit unit{}, target{};
     unit.motion = 1;
-    parse_line(unit, def, "");
-    OA_CHECK(issue_n == 0);
-    OA_CHECK(unit.flags == (alive | select_held));
-    parse_line(unit, def, "o 1 2");
-    OA_CHECK(issue_n == 0);
-    OA_CHECK(unit.flags == (alive | select_held | 0x90000u));
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "o 1 3");
-    OA_CHECK(unit.flags == (0x01180000u | select_held));
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "o 3 1");
-    OA_CHECK(unit.flags == (alive | select_held));
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "m 1 2");
-    OA_CHECK(choose_n == 1);
-    OA_CHECK(issue_n == 2);
-    expect_move(0, 65536, 131072, 0);
-    OA_CHECK(std::strcmp(issues[1].name, "MAKESELECTABLE") == 0);
-    OA_CHECK((unit.flags & select_held) == 0);
-    reset_hooks();
-    order_text_hooks.choose_order_script =
-        [](uint8_t, KingdomsUnit&, int32_t, const OrderPoint*, int32_t) {
-            return static_cast<uint8_t>(0);
-        };
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "m 1 2");
-    OA_CHECK(issue_n == 0);
-    OA_CHECK((unit.flags & select_held) != 0);
-    reset_hooks();
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "ma 1 2");
-    OA_CHECK(issues[0].w[3] == static_cast<uintptr_t>(static_cast<intptr_t>(-1)));
-    OA_CHECK(chooses[0].y == 0);
-    reset_hooks();
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "m 1 2", 65536);
-    OA_CHECK(chooses[0].x == 0);
-    OA_CHECK(chooses[0].z == 0);
-    reset_hooks();
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "M 1 0", -1);
-    OA_CHECK(chooses[0].x == -65536);
-    OA_CHECK(chooses[0].z == 0);
-    reset_hooks();
-    unit.flags = alive | select_held;
-    parse_line(unit, def, " m 1 2");
-    OA_CHECK(choose_n == 1);
-    reset_hooks();
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "\tm 1 2");
-    OA_CHECK(choose_n == 1);
-    reset_hooks();
-    parse_line(unit, def, "\rm 1 2");
-    OA_CHECK(choose_n == 1);
-    reset_hooks();
-    parse_line(unit, def, "m 1 2,,m 3 4");
-    OA_CHECK(choose_n == 2);
-    OA_CHECK(chooses[1].x == 196608);
-    reset_hooks();
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "p 1 2 2", 3);
-    OA_CHECK(chooses[0].command == 9);
-    OA_CHECK(chooses[0].x == 196608);
-    OA_CHECK(issues[0].w[2] == 60u);
-    OA_CHECK(issue_n == 1);
-    OA_CHECK((unit.flags & select_held) == 0);
-    reset_hooks();
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "a 1 2");
-    OA_CHECK(chooses[0].command == 3);
-    OA_CHECK(issue_n == 1);
-    OA_CHECK((unit.flags & select_held) == 0);
-    reset_hooks();
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "a ARM");
-    OA_CHECK(issue_n == 2);
-    OA_CHECK(std::strcmp(issues[0].name, "ATTACKUTYPE") == 0);
-    OA_CHECK(issues[0].w[2] == 9u);
-    OA_CHECK(std::strcmp(issues[1].name, "MAKESELECTABLE") == 0);
-    reset_hooks();
-    const MissionTypeName names[] = {{"scout", nullptr}};
-    const int32_t ids[] = {12};
-    type_of_arm = 0;
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "a scout", 1, {}, names, ids);
-    OA_CHECK(chooses[0].command == 3);
-    OA_CHECK(chooses[0].other == 12);
-    OA_CHECK(issues[0].w[0] == 12u);
-    OA_CHECK(issue_n == 2);
-    reset_hooks();
-    type_of_arm = 9;
-    unit.flags = alive | select_held;
-    const int16_t builds[] = {9};
-    def.build_list_a = 1;
-    pointer_mask = 1u << 1;
-    parse_line(unit, def, "b ARM 9 1 2", 1, builds);
-    OA_CHECK(std::strcmp(issues[0].name, "MOBILEBUILD") == 0);
-    OA_CHECK(issues[0].w[2] == 9u);
-    OA_CHECK(issues[0].w[3] == 1u);
-    OA_CHECK(issues[0].has_p);
-    OA_CHECK(issues[0].px == 65536);
-    OA_CHECK(issues[0].pz == 131072);
-    OA_CHECK(issue_n == 2);
-    reset_hooks();
-    def.trait_flags = 0x800u;
-    pointer_mask = 1u << 1;
-    parse_line(unit, def, "b ARM 3 1 2", 1, builds);
-    OA_CHECK(std::strcmp(issues[0].name, "VTOL_MobileBuild") == 0);
-    OA_CHECK(issues[0].w[3] == 1u);
-    reset_hooks();
-    def.trait_flags = 0;
-    unit.motion = 0;
-    parse_line(unit, def, "b ARM 9", 1, builds);
-    OA_CHECK(std::strcmp(issues[0].name, "BUILDINGBUILD") == 0);
-    OA_CHECK(issues[0].w[2] == 9u);
-    OA_CHECK(issues[0].w[3] == 9u);
-    reset_hooks();
-    unit.motion = 0;
-    parse_line(unit, def, "b ARM", 1, builds);
-    OA_CHECK(issues[0].w[3] == 1u);
-    reset_hooks();
-    unit.motion = 1;
-    def.build_list_a = 0;
-    parse_line(unit, def, "b ARM 9 1 2", 1, builds);
-    OA_CHECK(issue_n == 0);
-    reset_hooks();
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "bw 4");
-    OA_CHECK(issue_n == 1);
-    OA_CHECK(std::strcmp(issues[0].name, "BUILDWEAPON") == 0);
-    OA_CHECK(issues[0].w[2] == 0u);
-    OA_CHECK(issues[0].w[3] == 4u);
-    OA_CHECK((unit.flags & select_held) != 0);
-    reset_hooks();
-    parse_line(unit, def, "b1 4");
-    OA_CHECK(issues[0].w[2] == 0u);
-    reset_hooks();
-    parse_line(unit, def, "b2 4");
-    OA_CHECK(issues[0].w[2] == 1u);
-    reset_hooks();
-    parse_line(unit, def, "b3 4");
-    OA_CHECK(issues[0].w[2] == 2u);
-    reset_hooks();
-    parse_line(unit, def, "b4 4");
-    OA_CHECK(issue_n == 0);
-    reset_hooks();
-    parse_line(unit, def, "bw ");
-    OA_CHECK(issues[0].w[3] == 1u);
-    reset_hooks();
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "w 2 3", 4);
-    OA_CHECK(std::strcmp(issues[0].name, "WAIT") == 0);
-    OA_CHECK(issues[0].w[2] == 60u);
-    OA_CHECK(issues[0].w[3] == 12u);
-    OA_CHECK(issue_n == 2);
-    reset_hooks();
-    parse_line(unit, def, "w 2");
-    OA_CHECK(issues[0].w[2] == 60u);
-    OA_CHECK(issues[0].w[3] == 0u);
-    reset_hooks();
-    parse_line(unit, def, "wa");
-    OA_CHECK(std::strcmp(issues[0].name, "WAITFORATTACK") == 0);
-    OA_CHECK(issues[0].w[0] == reinterpret_cast<uintptr_t>(&unit));
-    reset_hooks();
-    parse_line(unit, def, "wa scout", 1, {}, names, ids);
-    OA_CHECK(issues[0].w[0] == 12u);
-    reset_hooks();
-    parse_line(unit, def, "wa missing", 1, {}, names, ids);
-    OA_CHECK(issue_n == 0);
-    reset_hooks();
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "d");
-    OA_CHECK(issue_n == 1);
-    OA_CHECK(std::strcmp(issues[0].name, "SELFDESTRUCTFG") == 0);
-    OA_CHECK(issues[0].w[2] == 1u);
-    OA_CHECK((unit.flags & select_held) == 0);
-    reset_hooks();
-    named_id = 0;
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "d");
-    OA_CHECK(issue_n == 1);
-    OA_CHECK(issues[0].script_id == 0);
-    OA_CHECK((unit.flags & select_held) == 0);
-    reset_hooks();
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "s");
-    OA_CHECK(issue_n == 1);
-    OA_CHECK(std::strcmp(issues[0].name, "MAKESELECTABLE") == 0);
-    reset_hooks();
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "i scout", 1, {}, names, ids);
-    OA_CHECK(carry_n == 1);
-    OA_CHECK(carry_id == 12);
-    OA_CHECK(carry_kind == -1);
-    OA_CHECK(carry_extra == 0);
-    OA_CHECK(carry_mark == 1);
-    OA_CHECK(issue_n == 0);
-    OA_CHECK((unit.flags & select_held) != 0);
-    reset_hooks();
-    parse_line(unit, def, "v 1.5");
-    OA_CHECK(unit.level_override == 1.5f);
-    reset_hooks();
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "r 1 2");
-    OA_CHECK(chooses[0].command == 12);
-    OA_CHECK(chooses[0].trailing == 1);
-    OA_CHECK(chooses[0].x == 65536);
-    OA_CHECK(chooses[0].z == 131072);
-    OA_CHECK(issue_n == 2);
-    reset_hooks();
-    pointer_mask = (1u << 6) | (1u << 7);
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "r 1 2 3 4");
-    OA_CHECK(chooses[0].trailing == 0);
-    OA_CHECK(!chooses[0].has_pos);
-    OA_CHECK(issues[0].w[5] == 1u);
-    OA_CHECK(issues[0].px == 65536);
-    OA_CHECK(issues[0].pz == 131072);
-    OA_CHECK(issues[0].qx == 196608);
-    OA_CHECK(issues[0].qz == 262144);
-    reset_hooks();
-    def.cloak_cost = 1.0f;
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "c");
-    OA_CHECK((unit.flags & cloaked) != 0);
-    OA_CHECK(issue_n == 0);
-    OA_CHECK((unit.flags & select_held) != 0);
-    reset_hooks();
-    def.cloak_cost = 0.0f;
-    unit.flags = alive;
-    parse_line(unit, def, "c");
-    OA_CHECK((unit.flags & cloaked) == 0);
-    def.cloak_cost = std::bit_cast<float>(0x7fc00000u);
-    parse_line(unit, def, "c");
-    OA_CHECK((unit.flags & cloaked) == 0);
-    reset_hooks();
-    def.cloak_cost = 1.0f;
-    unit.flags = alive | select_held;
-    parse_line(unit, def, "c,m 1 2");
-    OA_CHECK((unit.flags & cloaked) != 0);
-    OA_CHECK(issue_n == 2);
-    reset_hooks();
-    parse_line(unit, def, "e 1");
-    OA_CHECK(issue_n == 0);
-    parse_line(unit, def, "x 1");
-    OA_CHECK(issue_n == 0);
-    reset_hooks();
-    char long_token[280];
-    std::memset(long_token, 'm', 256);
-    std::memcpy(long_token + 256, ",v 2.5", 7);
-    unit.level_override = 0.0f;
-    parse_line(unit, def, long_token);
-    OA_CHECK(unit.level_override == 2.5f);
-    OA_CHECK(issue_n == 0);
-    reset_hooks();
-    char fit[256];
-    fit[0] = 'v';
-    fit[1] = ' ';
-    fit[2] = '2';
-    std::memset(fit + 3, 'x', 252);
-    fit[255] = '\0';
-    unit.level_override = 0.0f;
-    parse_line(unit, def, fit);
-    OA_CHECK(unit.level_override == 2.0f);
-    reset_hooks();
-    parse_line(unit, def, "u 1 2");
-    OA_CHECK(chooses[0].command == 5);
-    OA_CHECK(chooses[0].y == 0);
-    reset_hooks();
-    parse_line(unit, def, "g scout", 1, {}, names, ids);
-    OA_CHECK(chooses[0].command == 7);
-    OA_CHECK(chooses[0].other == 12);
-    OA_CHECK(issues[0].w[0] == 12u);
+    unit.flags = target.flags = 0x1000020u;
+    const OrderPoint point{327680, 0, 524288};
+    OA_CHECK(hooks.choose(12, unit, nullptr, &point) == 5);
+    OA_CHECK(hooks.choose(12, unit, nullptr, nullptr) == 5);
+    OA_CHECK(hooks.choose(7, unit, &target, nullptr) == 5);
+    OA_CHECK(hooks.choose(9, unit, nullptr, &point) == 5);
+    OA_CHECK(hooks.choose(2, unit, nullptr, &point) == 5);
+
+    // A click outside sight cannot reclaim the feature at the same point.
+    definition.capability_flags = 0x800u;
+    OA_CHECK(hooks.choose(1, unit, nullptr, &point) == 0);
 }
 
-#ifndef _WIN32
-void abort_build_list() {
-    KingdomsUnitDef def{};
-    def.build_list_a = 1;
-    (void)build_list_has_type(def, {}, 1);
-}
+struct LevelCase {
+    std::string_view text;
+    uint32_t bits{};
+};
 
-void abort_callback() {
-    order_text_hooks = {};
-    int target = 0;
-    UnitCallbackNode node{nullptr, &target};
-    notify_unit_callbacks(&node, 1);
-}
+constexpr LevelCase levels[] = {
+    {"v 0x10", 0x0u},
+    {"v 0X1p3", 0x0u},
+    {"v inf", 0x0u},
+    {"v nan", 0x0u},
+    {"v infinity", 0x0u},
+    {"v +.5E+2", 0x42480000u},
+    {"v -7.", 0xc0e00000u},
+    {"v 1e+", 0x3f800000u},
+    {"v .", 0x0u},
+    {"v 1e-50", 0x0u},
+    {"v 1e40", 0x7f800000u},
+    {"v 1e-40", 0x116c2u},
+    {"v 1.23456789", 0x3f9e0652u},
+    {"v -0", 0x80000000u},
+    {"v +", 0x0u},
+    {"v 42e-", 0x42280000u},
+    {"v 4d2", 0x40800000u},
+    {"v 1e", 0x3f800000u},
+    {"v 1.17549435e-38", 8388608u},
+    {"v 7.e2", 0x442f0000u},
+    {"v 1e9999999999999", 0x7f800000u},
+    {"v 1e-9999999999999", 0x0u},
+    {"v 0e500", 0x0u},
+    {"v 9.09", 0x411170a4u},
+    {"v 1.2.3", 0x3f99999au},
+    {"v \t+9.0", 0x41100000u},
+    {"v \r9", 0x41100000u},
+    {"v 9e+09", 0x50061c46u},
+    {"v 9e-09", 0x321a9e6bu},
+    {"v 2E01", 0x41a00000u},
+    {"v 1.000000059604644775390625", 0x3f800000u},
+    {"v 1.000000178813934326171875", 0x3f800001u},
+    {"v 1.00000005960464477539063", 0x3f800000u},
+    {"v 3.4028235e38", 0x7f7fffffu},
+    {"v 3.4028236e38", 0x7f800000u},
+    {"v 1.4e-45", 0x1u},
+    {"v 0.0000000000000000012345", 0x21b62e17u},
+    {"v 1e0", 0x3f800000u},
+    {"v 1e-0", 0x3f800000u},
+    {"v +1", 0x3f800000u},
+    {"v -0.5", 0xbf000000u},
+    {"v -01.23e+02", 0xc2f60000u},
+    {"v 8.76543219", 0x410c3f36u},
+    {"v 0.099", 0x3dcac083u},
+    {"v 0.01", 0x3c23d70au},
+    {"v 1E+02", 0x42c80000u},
+    {"v 1e+09", 0x4e6e6b28u},
+    {"v 16777219", 0x4b800001u},
+    {"v 16777217", 0x4b800000u},
+    {"v 16777219.1", 0x4b800002u},
+    {"v 16777218.9", 0x4b800001u},
+    {"v 1.0000000596046448", 0x3f800001u},
+    {"v 1.0000000596046447", 0x3f800000u},
+    {"v 1.0000001788139344", 0x3f800002u},
+    {"v 16777219.000000000000001", 0x4b800001u},
+    {"v 0.00000011920928955078125", 0x34000000u},
+    {"v 1.00000005960464477539064", 0x3f800000u},
+    {"v 1.00000005960464477539061", 0x3f800000u},
+    {"v 7.00649232e-46", 0x1u},
+    {"v 1.00000017881393432617188", 0x3f800001u},
+    {"v 100000001490116119384765625e-26", 0x3f800000u},
+    {"v 3.5e+", 0x40600000u},
+    {"v 3.5E-", 0x40600000u},
+    {"v 1e2.2", 0x42c80000u},
+    {"v 1e-45", 0x0u},
+    {"v 1.0e-45", 0x0u},
+    {"v 10e-46", 0x0u},
+    {"v 1.1e-45", 0x1u},
+    {"v 1.2e-45", 0x1u},
+    {"v 1.25e-45", 0x1u},
+    {"v 1.3e-45", 0x1u},
+    {"v 1.5e-45", 0x1u},
+    {"v 1.6e-45", 0x1u},
+    {"v 1.7e-45", 0x1u},
+    {"v 1.8e-45", 0x1u},
+    {"v 1.9e-45", 0x1u},
+    {"v 2e-45", 0x1u},
+    {"v 2.1e-45", 0x1u},
+    {"v 2.2e-45", 0x1u},
+    {"v 3e-45", 0x2u},
+    {"v 3.5e-45", 0x2u},
+    {"v 4e-45", 0x3u},
+    {"v 5e-45", 0x3u},
+    {"v 7e-46", 0x0u},
+    {"v 7.1e-46", 0x0u},
+    {"v 7.5e-46", 0x0u},
+    {"v 8e-46", 0x0u},
+    {"v 9e-46", 0x0u},
+    {"v 9.9e-46", 0x0u},
+    {"v 1e-44", 0x7u},
+    {"v 1e-43", 0x47u},
+    {"v 1e-42", 0x2c9u},
+    {"v 1e-41", 0x1be0u},
+    {"v 1e-39", 0xae398u},
+    {"v 1e-38", 7136238u},
+    {"v 1e-37", 0x2081ceau},
+    {"v 1e-36", 0x3aa2425u},
+    {"v 1e-35", 0x554ad2eu},
+    {"v 1e-20", 0x1e3ce508u},
+    {"v 1e-4", 0x38d1b717u},
+    {"v 16777219.5", 0x4b800001u},
+    {"v 16777219.51", 0x4b800002u},
+    {"v 16777219.9", 0x4b800002u},
+    {"v 16777219.01", 0x4b800002u},
+    {"v 16777219.001", 0x4b800002u},
+    {"v 1.000000059604644775391", 0x3f800000u},
+    {"v 1.0000000596046447754", 0x3f800001u},
+    {"v 1.000000059604644776", 0x3f800001u},
+    {"v 1.00000005960464478", 0x3f800001u},
+    {"v 1.00000017881393432618187", 0x3f800001u},
+    {"v 1.00000029802322387697312", 0x3f800002u},
+    {"v 1.00000017881393432625187", 0x3f800002u},
+    {"v 1.00000029802322387703312", 0x3f800003u},
+    {"v 1.00000065565109252931687", 0x3f800006u},
+    {"v ", 0x0u},
+    {"v 1e2940", 0x7f800000u},
+    {"v 1.0000000000000000000000000000000000000000000000000", 0x3f800000u},
+    {"v 18446744073709551615e-19", 0x3fec1e4au},
+    {"v 1.17549432e-38", 8388608u},
+    {"v 1.1754943e-38", 8388607u},
+    {"v 1.1754942e-38", 8388607u},
+    {"v 1.174e-38", 8377944u},
+    {"v 6.3e-39", 4495830u},
+    {"v 6.4e-39", 4567192u},
+    {"v 6.6e-39", 4709917u},
+};
 
-void abort_chain() {
-    KingdomsUnit units[1]{};
-    units[0].chain = 4;
-    (void)carried_cargo_size(units[0], units, {});
-}
+void check_numbers() {
+    for (const auto& c : levels) {
+        float level = 0;
+        OrderArguments fields{c.text.substr(1)};
+        (void)fields.number(level);
+        if (std::bit_cast<uint32_t>(level) != c.bits)
+            std::printf(
+                "level %.*s: %08x\n",
+                static_cast<int>(c.text.size()),
+                c.text.data(),
+                std::bit_cast<uint32_t>(level)
+            );
+        OA_CHECK(std::bit_cast<uint32_t>(level) == c.bits);
+    }
 
-void abort_count() {
-    order_text_hooks = {};
-    KingdomsUnit transport{};
-    KingdomsUnit cargo{};
-    KingdomsUnitDef transport_def{};
-    KingdomsUnitDef cargo_def{};
-    KingdomsPlayer seat{};
-    transport.flags = alive | 1u;
-    cargo.flags = alive | 1u;
-    cargo.motion = 1;
-    cargo.pos_y = 1;
-    seat.occupied = 1;
-    seat.status = 1;
-    transport_def.capability_flags = 0x200u;
-    transport_def.transport_size = 2;
-    transport_def.transport_capacity = 2;
-    transport_def.transport_size_capacity = 4;
-    cargo_def.transported_size = 1;
-    cargo_def.min_water_depth = -1;
-    (void)transport_can_load(transport, transport_def, seat, &cargo, &cargo_def, &seat, {}, {}, 0);
+    for (std::string_view text : {"m 0x10 2", "mA 0x10 inf"}) {
+        OrderArguments fields{text.substr(text.find(' '))};
+        OrderPoint point{1, 2, 3};
+        OA_CHECK(!fields.point(point, 2));
+        OA_CHECK(point.x == 1 && point.y == 2 && point.z == 3);
+    }
+    for (std::string_view text : {"inf", "nan", "infinity", "+", "."}) {
+        float value = 1;
+        OA_CHECK(!OrderArguments{text}.number(value));
+        OA_CHECK(value == 1);
+    }
+
+    struct PointCase {
+        std::string_view text;
+        int32_t x, z;
+    };
+
+    constexpr PointCase points[] = {
+        {"a 250.75 0x10", 16433152, 0},
+        {"m 1e40 1", 0, 65536},
+        {"A 2 3", 131072, 196608},
+        {"p 5 7", 327680, 458752},
+        {"m 1e+ 3", 65536, 196608},
+        {"m 1+2", 65536, 131072}
+    };
+    for (const auto& c : points) {
+        OrderArguments fields{c.text.substr(1)};
+        OrderPoint point{};
+        OA_CHECK(fields.point(point, 1));
+        OA_CHECK(point.x == c.x && point.y == 0 && point.z == c.z);
+        if (c.text.front() == 'p') {
+            int32_t height = 0;
+            OA_CHECK(!fields.ticks(height));
+            OA_CHECK(height == 0);
+        }
+    }
+
+    OrderPoint scaled{};
+    OA_CHECK(OrderArguments{" 1.00001 -1.99999"}.point(scaled, 16));
+    OA_CHECK(scaled.x == 1048576 && scaled.z == -2097136);
+
+    struct WaitCase {
+        std::string_view text;
+        int32_t ticks, count;
+    };
+
+    constexpr WaitCase waits[] = {
+        {"w 1d2 1.5f", 30, 0},
+        {"w 2 99999999999", 60, 1215752191},
+        {"w 2 4294967297", 60, 1},
+        {"w -1.25 -4294967297", -37, -1},
+        {"w 2e-1 +7", 6, 7},
+        {"w 3.5f 8", 105, 0},
+        {"w 1. 017", 30, 17},
+        {"w 2 -8", 60, -8}
+    };
+    for (const auto& c : waits) {
+        OrderArguments fields{c.text.substr(1)};
+        int32_t ticks = 0;
+        int32_t count = 0;
+        OA_CHECK(fields.ticks(ticks));
+        (void)fields.integer(count);
+        OA_CHECK(ticks == c.ticks);
+        OA_CHECK(count == c.count);
+    }
+    OrderArguments blank{" "};
+    OA_CHECK(blank.name(false).empty());
+    OA_CHECK(blank.remaining.empty());
+    OrderArguments attack{" nan 1d2"};
+    float x = 0;
+    OA_CHECK(!attack.number(x));
+    OA_CHECK(attack.name(true) == "nan");
+    OA_CHECK(OrderArguments{" AZaz09._!"}.name(true) == "AZaz09._");
+    OA_CHECK(OrderArguments{" A_.9-X"}.name(true) == "A_.9");
+    OA_CHECK(OrderArguments{" Zinc_0"}.name(false) == "Zinc");
+    OA_CHECK(OrderArguments{" Zinc.1"}.name(false) == "Zinc.1");
+    OA_CHECK(OrderArguments{" [ABC"}.name(true).empty());
+    OA_CHECK(OrderArguments{" a{"}.name(true) == "a");
+    OA_CHECK(OrderArguments{" A@"}.name(true) == "A");
+    OA_CHECK(OrderArguments{" az:"}.name(true) == "az");
+    OA_CHECK(OrderArguments{" 99/"}.name(true) == "99");
 }
-#endif
 
 } // namespace
 
 int main() {
-    check_names();
-    check_lookup();
-    check_build_list();
-    check_fire_order();
-    check_lift();
-    check_unfinished();
-    check_cargo();
-    reset_hooks();
-    check_transport();
-    check_callbacks();
-    reset_hooks();
-    check_parse();
+    for (const auto name : order_text_not_implemented)
+        std::printf("not implemented %.*s\n", static_cast<int>(name.size()), name.data());
+    check_standing();
+    check_builds();
+    check_activity();
+    check_weapons();
+    check_numbers();
+    check_choice();
 #ifndef _WIN32
-    expect_abort("bad index: build list\n", abort_build_list);
-    expect_abort("missing call: unit callback\n", abort_callback);
-    expect_abort("bad index: carried units\n", abort_chain);
-    expect_abort("missing call: count carried children\n", abort_count);
+    expect_abort("not implemented: find_placed_unit\n", [] {
+        (void)find_placed_unit("Zinc", PlacedUnits{}, nullptr);
+    });
+    expect_abort("bad index: build list\n", [] {
+        KingdomsUnitDef def{};
+        def.build_list_a = 1;
+        (void)build_list_has_type(def, {}, 1);
+    });
+    expect_abort("bad index: unit callbacks\n", [] {
+        KingdomsUnit unit{};
+        unit.callback_list = 1;
+        UnitCallbackNode nodes[1]{};
+        notify_unit_callbacks(unit, nodes, 0, nullptr);
+    });
+    expect_abort("missing call: unit callback\n", [] {
+        KingdomsUnit unit{};
+        unit.callback_list = 1;
+        UnitCallbackNode nodes[2]{};
+        nodes[1].object = 1;
+        notify_unit_callbacks(unit, nodes, 0, nullptr);
+    });
 #endif
     return oa::test::check_exit_status();
 }

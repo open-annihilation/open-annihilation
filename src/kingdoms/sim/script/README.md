@@ -2,19 +2,27 @@
 
 Target `oa-kingdoms-sim-script`, header `oa/kingdoms/sim/script.hpp`, namespace `oa::kingdoms::sim::script`.
 
-The call group clamps a turn, packs piece angles, answers QueryBlood and stores the sea occupy code. The other groups name no routine. Loading a script file is the script reader. This module publishes the parameters below.
+The call group clamps a turn, places and queries pieces, packs their angles, stores the sea occupy code and flies detached pieces. The machine group configures the shared script machine. The other groups name no routine. Loading a script file is the script reader. This module publishes the parameters below.
 
 Six groups, each with a header, a source and a test:
 
-- `calls.hpp` and `src/sim-script-01.cpp` clamp a turn (`turn_direction`), pack a piece's angles onto the unit (`pack_piece_angles`), answer QueryBlood with that piece's point and direction (`query_blood_point`), and store the sea occupy code (`update_sfx_occupy`), starting setSFXoccupy only when it changes. An air unit takes `air_occupy_code` (5) and does not use the sea bands. `query_weapon_name` is `QueryWeapon` and `aim_from_name` is `AimFrom`: one name plus the weapon slot. Nothing in this group is left without a body.
-- `machine.hpp` and `src/sim-script-02.cpp` declare no routine. `thread_count` is 16. Eight instructions are published and not implemented here: a piece flag, shift left, arithmetic shift right, signed remainder, play sound, mission command, a piece and a string, and a piece query.
+- `calls.hpp` and `src/sim-script-01.cpp` clamp a turn (`turn_direction`), pack a piece's angles onto the unit (`pack_piece_angles`), answer QueryBlood with that piece's point and direction (`query_blood_point`), and store the sea occupy code (`update_sfx_occupy`), starting setSFXoccupy only when it changes. An air unit takes `air_occupy_code` (5) and does not use the sea bands. `query_weapon_name` is `QueryWeapon` and `aim_from_name` is `AimFrom`: one name plus the weapon slot.
+- `machine::profile` configures the shared script machine with 16 threads, the scheduler rate, the unit value limit and eight instruction bindings. The host clears the shadow flag through `dont_shadow` and sets it through `set_piece_flag`. Sound, mission and piece hooks resolve string indices in the loaded script. The shared unit-script calls run `tick(0)` after a successful immediate start. A missing function or full thread bank returns zero through a parameterized call’s callback. The VM has no operation to detach a callback by identity.
 - `values.hpp` and `src/sim-script-03.cpp` declare no routine. `last_unit_value` is 46.
 - `program.hpp` and `src/sim-script-06.cpp` declare no routine. Loading a script file is the shared script reader. A Kingdoms file is version 6, and the reader's default is the other game.
 - `pieces.hpp` and `src/sim-script-07.cpp` declare no routine. `shadow_bit` is bit 3 of the piece flag word. The call's second argument is the flag: 1 sets the bit and 0 clears it.
 - `wind.hpp` and `src/sim-script-08.cpp` declare no routine. `wind_change_name` is `WindChange`.
 
-SweetSpot, QueryNanoPiece and setSFXoccupy are not published again. Compiled match rules, and a mission script's own get and set, belong to the scenario module. Drawing a flying piece belongs to the model presenter. A callback lives in the thread.
+A launch finds a free slot among 100 and carves space in the 100,000-byte cache for a request, a machine, the copied pieces and their vertex room. A full pool or a failed carve leaves the unit unchanged. The root can take its children with it. The box uses model vertices across the original tree, starting at the first transformed vertex. Each tick checks expiry, sea and ground in order. The shared pool stores one tick less than requested because it tests the count before decrementing. A spent piece drops its emitter and releases both surfaces before the slot clears. Pieces never bounce.
 
-`not_implemented` prints `not implemented:` and the name, then ends the program. Every group returns none. An unset call hook ends the program the same way and names the call.
+A piece starts at its model offset plus its script translation. Each parent turns that point and adds its own offset and translation. The root parent adds the unit's angles. The model position reverses Z before the world position adds the unit's coordinates. A piece box starts at the origin and grows around the transformed vertices. Its centre uses all three coordinates as given.
 
-`kingdoms-sim-script` checks the published parameters, checks version 6 and the reader's default, checks the turn, the packed angles, the blood point and the sea occupy code, checks the flying-piece pool with no bounce, and checks that an unset call ends the program and names what it was given.
+QueryWeapon selects a piece when the caller supplies a negative index. AimFrom falls back to QueryWeapon only for an answer of -1. Both scripts receive the weapon slot as a byte in their second argument. SweetSpot returns the world centre of the selected piece's box. QueryNanoPiece returns the selected piece's world position.
+
+Compiled match rules, and a mission script's own get and set, belong to the scenario module. Drawing a flying piece belongs to the model presenter. A callback lives in the thread.
+
+`not_implemented` prints `not implemented:` and the name, then ends the program. The routine list `not_implemented_routines` is empty. An unset call hook ends the program the same way and names the call.
+
+`kingdoms-sim-script` checks the published parameters, checks version 6 and the reader's default, checks turns, positions, angles, piece queries and sea occupancy, checks subtree walks, launch, flight and release, and checks that an unset call ends the program and names what it was given.
+
+`kingdoms-sim-script` also checks name lookup, thread allocation, immediate and deferred calls, synchronous queries, scheduling, the instruction bindings, piece motion and the 16-thread save layout.

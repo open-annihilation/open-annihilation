@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A Kingdoms frame's samples: the game's own expansions for a picture file
-// of the frame and for a 5-6-5 display, the samples a JPEG picture is stored
-// as when the game loads it, the colour the window shows, a picture drawn
+// of the frame and for a 5-6-5 display, the colour the window shows, a picture drawn
 // into a frame, and the pictures a snapshot writes.
 
 #include "oa/kingdoms/present/output.hpp"
@@ -18,14 +17,7 @@
 #include <iterator>
 #include <random>
 #include <string>
-#include <utility>
 #include <vector>
-
-#ifndef _WIN32
-#include <csignal>
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
 
 // Reference cases, generated: set syjsrzxjjk, 2 cases. Do not edit by hand.
 enum ConvertRowsBuffer : int8_t {
@@ -212,165 +204,6 @@ inline constexpr WritePictureCall write_picture_calls[] = {
 };
 // End of reference cases hhyphvmtkh.
 
-// Reference cases, generated: set jgnptqyhwh, 2 cases. Do not edit by hand.
-enum LoadPictureFileBuffer : int8_t {
-    load_picture_file_file,
-    load_picture_file_table,
-    load_picture_file_bytes,
-    load_picture_file_decoded,
-    load_picture_file_rgb,
-    load_picture_file_samples
-};
-
-/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
-/// -2 the caller's stack, -3 the game's own data.
-struct LoadPictureFileRef {
-    int8_t buffer{};
-    int64_t offset{};
-};
-
-struct LoadPictureFileCase {
-    const char* name{};
-    LoadPictureFileRef file_ref{};
-    uint32_t unused{};
-    uint32_t path{};
-    LoadPictureFileRef file_table{};
-    uint32_t table_clear{};
-    int32_t decoded_width{};
-    int32_t decoded_height{};
-    int32_t decoded_stride{};
-    int32_t decoded_components{};
-    LoadPictureFileRef decoded_rgb{};
-    uint32_t result{};
-    /// Index into load_picture_file_changes.
-    uint32_t first_change{};
-    uint32_t change_count{};
-    /// Index into load_picture_file_calls.
-    uint32_t first_call{};
-    uint32_t call_count{};
-};
-
-inline constexpr LoadPictureFileCase load_picture_file_cases[] = {
-    {"four by two",
-     {load_picture_file_file, 0},
-     0u,
-     0u,
-     {load_picture_file_table, 0},
-     5755840u,
-     4,
-     2,
-     12,
-     3,
-     {load_picture_file_rgb, 0},
-     1u,
-     0,
-     20,
-     0,
-     10},
-    {"three by one in a wider row",
-     {load_picture_file_file, 0},
-     0u,
-     0u,
-     {load_picture_file_table, 0},
-     5755840u,
-     3,
-     2,
-     16,
-     3,
-     {load_picture_file_rgb, 0},
-     1u,
-     20,
-     16,
-     10,
-     10},
-};
-
-/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
-struct LoadPictureFileChange {
-    int8_t buffer{};
-    uint32_t offset{};
-    uint8_t value{};
-};
-
-inline constexpr LoadPictureFileChange load_picture_file_changes[] = {
-    {load_picture_file_file, 21, 0x15},    {load_picture_file_file, 23, 0x38},
-    {load_picture_file_file, 24, 0x04},    {load_picture_file_file, 28, 0x02},
-    {load_picture_file_samples, 0, 0xff},  {load_picture_file_samples, 1, 0xff},
-    {load_picture_file_samples, 2, 0x00},  {load_picture_file_samples, 3, 0x80},
-    {load_picture_file_samples, 4, 0x21},  {load_picture_file_samples, 5, 0x84},
-    {load_picture_file_samples, 6, 0x00},  {load_picture_file_samples, 7, 0xfc},
-    {load_picture_file_samples, 8, 0x1f},  {load_picture_file_samples, 9, 0x80},
-    {load_picture_file_samples, 10, 0x00}, {load_picture_file_samples, 11, 0x80},
-    {load_picture_file_samples, 12, 0x1f}, {load_picture_file_samples, 13, 0xfc},
-    {load_picture_file_samples, 14, 0x0f}, {load_picture_file_samples, 15, 0x82},
-    {load_picture_file_file, 21, 0x15},    {load_picture_file_file, 23, 0x38},
-    {load_picture_file_file, 24, 0x03},    {load_picture_file_file, 28, 0x02},
-    {load_picture_file_samples, 0, 0x65},  {load_picture_file_samples, 1, 0x84},
-    {load_picture_file_samples, 2, 0x54},  {load_picture_file_samples, 3, 0xc6},
-    {load_picture_file_samples, 4, 0xff},  {load_picture_file_samples, 5, 0xff},
-    {load_picture_file_samples, 6, 0x18},  {load_picture_file_samples, 7, 0xe3},
-    {load_picture_file_samples, 8, 0x18},  {load_picture_file_samples, 9, 0xe3},
-    {load_picture_file_samples, 10, 0x19}, {load_picture_file_samples, 11, 0xe3},
-};
-
-enum LoadPictureFileCalled : uint8_t {
-    load_picture_file_calls_clear,
-    load_picture_file_calls_open,
-    load_picture_file_calls_size,
-    load_picture_file_calls_allocate_bytes,
-    load_picture_file_calls_read,
-    load_picture_file_calls_close,
-    load_picture_file_calls_decode,
-    load_picture_file_calls_allocate_samples,
-    load_picture_file_calls_free_decoded,
-    load_picture_file_calls_free_bytes
-};
-
-/// Every call a case made to another routine, in order: which one, its arguments as it
-/// received them (the object first where it has one) and the value it was made to return.
-struct LoadPictureFileCall {
-    LoadPictureFileCalled called{};
-    uint8_t argument_count{};
-    LoadPictureFileRef arguments[3]{};
-    LoadPictureFileRef result{};
-};
-
-inline constexpr LoadPictureFileCall load_picture_file_calls[] = {
-    {load_picture_file_calls_clear, 1, {{load_picture_file_file, 0}}, {-1, 0}},
-    {load_picture_file_calls_open, 1, {{-3, 0}}, {-1, 4096}},
-    {load_picture_file_calls_size, 1, {{-1, 4096}}, {-1, 16}},
-    {load_picture_file_calls_allocate_bytes, 2, {{-3, 0}, {-1, 16}}, {load_picture_file_bytes, 0}},
-    {load_picture_file_calls_read,
-     3,
-     {{-1, 4096}, {load_picture_file_bytes, 0}, {-1, 16}},
-     {-1, 16}},
-    {load_picture_file_calls_close, 1, {{-1, 4096}}, {-1, 0}},
-    {load_picture_file_calls_decode,
-     3,
-     {{load_picture_file_bytes, 0}, {-1, 16}, {-1, 0}},
-     {load_picture_file_decoded, 0}},
-    {load_picture_file_calls_allocate_samples, 1, {{-1, 16}}, {load_picture_file_samples, 0}},
-    {load_picture_file_calls_free_decoded, 1, {{load_picture_file_decoded, 0}}, {-1, 0}},
-    {load_picture_file_calls_free_bytes, 1, {{load_picture_file_bytes, 0}}, {-1, 0}},
-    {load_picture_file_calls_clear, 1, {{load_picture_file_file, 0}}, {-1, 0}},
-    {load_picture_file_calls_open, 1, {{-3, 0}}, {-1, 4096}},
-    {load_picture_file_calls_size, 1, {{-1, 4096}}, {-1, 16}},
-    {load_picture_file_calls_allocate_bytes, 2, {{-3, 0}, {-1, 16}}, {load_picture_file_bytes, 0}},
-    {load_picture_file_calls_read,
-     3,
-     {{-1, 4096}, {load_picture_file_bytes, 0}, {-1, 16}},
-     {-1, 16}},
-    {load_picture_file_calls_close, 1, {{-1, 4096}}, {-1, 0}},
-    {load_picture_file_calls_decode,
-     3,
-     {{load_picture_file_bytes, 0}, {-1, 16}, {-1, 0}},
-     {load_picture_file_decoded, 0}},
-    {load_picture_file_calls_allocate_samples, 1, {{-1, 12}}, {load_picture_file_samples, 0}},
-    {load_picture_file_calls_free_decoded, 1, {{load_picture_file_decoded, 0}}, {-1, 0}},
-    {load_picture_file_calls_free_bytes, 1, {{load_picture_file_bytes, 0}}, {-1, 0}},
-};
-// End of reference cases jgnptqyhwh.
-
 namespace {
 
 using oa::kingdoms::present::output::Channels;
@@ -448,77 +281,6 @@ void the_expansion_matches_the_rows() {
         kPictureBottom[4],
         kPictureBottom[5]
     );
-}
-
-// The decoded rows each recorded load was given: red, green, blue, rows
-// load_picture_file_cases[].decoded_stride bytes apart.
-const std::vector<uint8_t> kLoadedRows[2] = {
-    {
-        0xff, 0xff, 0xff, 0x07, 0x07, 0x07, 0x08, 0x08, 0x08, 0xf8, 0x00,
-        0x00, 0x00, 0x00, 0xf8, 0x00, 0x00, 0x00, 0xf8, 0x00, 0xfe, 0x01,
-        0x80, 0x7f, 0x3f, 0x10, 0xe0, 0xc0, 0xa0, 0x10, 0x10, 0x10,
-    },
-    {
-        0x0f, 0x1f, 0x2f, 0x88, 0x90, 0xa0, 0xff, 0xfe, 0xfd, 0x11, 0x22,
-        0x33, 0x44, 0x55, 0x66, 0x77, 0xc0, 0xc1, 0xc2, 0xc3, 0xc4, 0xc5,
-        0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xcb, 0xcc, 0xcd, 0xce, 0xcf,
-    },
-};
-
-// Each recorded load stores the picture's samples, its width and its height
-// on the loader; the same rows stored here give the same samples.
-void the_picture_is_stored_as_the_loader_stores_it() {
-    for (int case_index = 0; case_index < 2; ++case_index) {
-        const LoadPictureFileCase& recorded = load_picture_file_cases[case_index];
-        OA_CHECK(recorded.result == 1u);
-        OA_CHECK(recorded.decoded_components == 3);
-        uint8_t file[32]{};
-        uint8_t samples[32];
-        std::memset(samples, 0xa5, sizeof samples);
-        for (uint32_t i = 0; i < recorded.change_count; ++i) {
-            const LoadPictureFileChange& change =
-                load_picture_file_changes[recorded.first_change + i];
-            if (change.buffer == load_picture_file_file)
-                file[change.offset] = change.value;
-            else if (change.buffer == load_picture_file_samples)
-                samples[change.offset] = change.value;
-        }
-        int32_t width = 0;
-        int32_t height = 0;
-        std::memcpy(&width, file + 24, 4);
-        std::memcpy(&height, file + 28, 4);
-        OA_CHECK(width == recorded.decoded_width);
-        OA_CHECK(height == recorded.decoded_height);
-        // The loader asks for two bytes a pixel.
-        const LoadPictureFileCall& asked = load_picture_file_calls[recorded.first_call + 7];
-        OA_CHECK(asked.called == load_picture_file_calls_allocate_samples);
-        OA_CHECK(asked.arguments[0].offset == int64_t{width} * height * 2);
-
-        Frame picture(width, height);
-        oa::kingdoms::present::output::store_picture(
-            kLoadedRows[case_index].data(), width, height, recorded.decoded_stride, picture
-        );
-        // Rows wider than the picture keep their slack.
-        Frame padded(width, height, width + 1);
-        oa::kingdoms::present::output::store_picture(
-            kLoadedRows[case_index].data(), width, height, recorded.decoded_stride, padded
-        );
-        for (int32_t row = 0; row < height; ++row) {
-            OA_CHECK(padded.pixels()[row * (width + 1) + width] == 0);
-            for (int32_t column = 0; column < width; ++column)
-                OA_CHECK(
-                    padded.pixels()[row * (width + 1) + column] ==
-                    picture.pixels()[row * width + column]
-                );
-        }
-        uint8_t stored[32];
-        std::memset(stored, 0xa5, sizeof stored);
-        std::memcpy(stored, picture.pixels(), static_cast<std::size_t>(width * height) * 2U);
-        OA_CHECK(std::memcmp(stored, samples, sizeof stored) == 0);
-    }
-    OA_CHECK(oa::kingdoms::present::output::picture_sample(0xff, 0xff, 0xff) == 0xffff);
-    OA_CHECK(oa::kingdoms::present::output::picture_sample(0x07, 0x07, 0x07) == 0x8000);
-    OA_CHECK(oa::kingdoms::present::output::picture_sample(0x08, 0x08, 0x08) == 0x8421);
 }
 
 // Every channel widened by repeating its top bits: black stays 0, full
@@ -670,72 +432,13 @@ void the_snapshot_is_the_window_colour() {
     ));
 }
 
-#ifndef _WIN32
-/// Stores a 3 by 2 picture into a frame of `width` by `height` in a child
-/// process, and returns what the child wrote to standard error and whether
-/// it ended on an abort.
-std::pair<std::string, bool> store_in_child(int32_t width, int32_t height) {
-    int pipe_fds[2] = {-1, -1};
-    OA_CHECK(pipe(pipe_fds) == 0);
-    if (pipe_fds[0] < 0)
-        return {};
-    std::fflush(nullptr);
-    const pid_t child = fork();
-    if (child == 0) {
-        dup2(pipe_fds[1], STDERR_FILENO);
-        close(pipe_fds[0]);
-        close(pipe_fds[1]);
-        const std::vector<uint8_t> rgb(3 * 3 * 2, 0x80);
-        Frame frame(width, height);
-        oa::kingdoms::present::output::store_picture(rgb.data(), 3, 2, 9, frame);
-        _exit(0);
-    }
-    close(pipe_fds[1]);
-    if (child < 0) {
-        close(pipe_fds[0]);
-        OA_CHECK(child > 0);
-        return {};
-    }
-    std::string written;
-    char buffer[256];
-    for (;;) {
-        const ssize_t got = read(pipe_fds[0], buffer, sizeof buffer);
-        if (got <= 0)
-            break;
-        written.append(buffer, static_cast<std::size_t>(got));
-    }
-    close(pipe_fds[0]);
-    int status = 0;
-    OA_CHECK(waitpid(child, &status, 0) == child);
-    return {written, WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT};
-}
-#endif
-
-// A frame whose size is not the picture's ends the program and names both
-// sizes, when only the width is wrong and when only the height is.
-void a_picture_of_another_size_ends_the_program() {
-#ifndef _WIN32
-    const auto narrow = store_in_child(2, 2);
-    OA_CHECK(narrow.second);
-    OA_CHECK(narrow.first == "a picture of 3 by 2 cannot be stored in a frame of 2 by 2\n");
-    const auto short_frame = store_in_child(3, 3);
-    OA_CHECK(short_frame.second);
-    OA_CHECK(short_frame.first == "a picture of 3 by 2 cannot be stored in a frame of 3 by 3\n");
-    const auto fitting = store_in_child(3, 2);
-    OA_CHECK(!fitting.second);
-    OA_CHECK(fitting.first.empty());
-#endif
-}
-
 } // namespace
 
 int main() {
     the_expansion_matches_the_rows();
-    the_picture_is_stored_as_the_loader_stores_it();
     the_window_colour_repeats_the_top_bits();
     the_window_rows_are_the_rectangle();
     the_picture_is_clipped_to_the_frame();
     the_snapshot_is_the_window_colour();
-    a_picture_of_another_size_ends_the_program();
     return oa::test::check_exit_status();
 }

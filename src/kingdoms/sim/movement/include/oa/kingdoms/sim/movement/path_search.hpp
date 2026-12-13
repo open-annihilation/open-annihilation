@@ -111,8 +111,6 @@ struct GridReleaseHooks {
 ///
 /// `goal` is the goal token. 0 means the unit has no goal. `navigator` is the
 /// word stored on the search for that goal. `motion` is the unit's motion.
-/// `path_motion` is the same motion, read as the path's hold word. The two
-/// records share a layout and are not converted one into the other.
 /// `footprint_class` is the class `motion.movement_class` names. `seat` is
 /// the unit's seat.
 struct SeatChoice {
@@ -123,7 +121,6 @@ struct SeatChoice {
     data::defs_movement::MovementClass* footprint_class{};
     ClassGrid* class_grid{};
     const KingdomsPlayer* seat{};
-    PathMotion* path_motion{};
 };
 
 /// Inclusive range in the match's unit window. Choice zero belongs to

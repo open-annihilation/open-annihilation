@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A Kingdoms frame on its way to the window: a picture file's colours stored
-// as the frame's 16-bit samples, a picture drawn into the frame, and the
+// A Kingdoms frame on its way to the window: a picture drawn into the frame, and the
 // frame's samples turned into the pixels the window's textures and a
 // snapshot take.
 //
@@ -10,6 +9,7 @@
 // bits 0 to 4. Bit 15 does not change the colour.
 #pragma once
 
+#include "oa/kingdoms/present/core/render_core_19.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 
 #include <cstddef>
@@ -49,30 +49,6 @@ struct Channels {
 /// @param sample the frame's sample
 /// @return the window pixel
 [[nodiscard]] uint32_t display_colour(uint16_t sample) noexcept;
-
-/// Returns the sample a picture file's colour is stored as when the game
-/// loads a JPEG picture: the top five bits of red, green and blue, with
-/// bit 15 set.
-///
-/// @param red red, 0 to 255
-/// @param green green, 0 to 255
-/// @param blue blue, 0 to 255
-/// @return the sample
-[[nodiscard]] uint16_t picture_sample(uint8_t red, uint8_t green, uint8_t blue) noexcept;
-
-/// Stores a decoded picture's rows of red, green and blue as samples
-/// (picture_sample), row by row, into a frame of the picture's size. A
-/// frame whose size is not the picture's ends the program, naming both
-/// sizes.
-///
-/// @param rgb the first row: three bytes a pixel, red first
-/// @param width pixels in a row
-/// @param height rows
-/// @param row_bytes bytes from one row to the next, at least `width` * 3
-/// @param[out] picture the frame the samples go to
-void store_picture(
-    const uint8_t* rgb, int32_t width, int32_t height, int32_t row_bytes, surface::Frame& picture
-) noexcept;
 
 /// The access through which the shared drawing code (oa/present/drawing)
 /// reads and writes a frame: its samples, its stride in bytes, its width and

@@ -5,7 +5,10 @@
 #pragma once
 
 #include "oa/kingdoms/core/ui.hpp"
+#include "oa/kingdoms/ui/gui/room_lists.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_store.hpp"
 
+#include <cstdint>
 #include <span>
 #include <string_view>
 
@@ -102,5 +105,25 @@ void gui_set_slot_string(
 
 /// Names in this part of the screen widgets that have no body yet.
 [[nodiscard]] std::span<const std::string_view> not_implemented_window() noexcept;
+
+/// Reads the frame id for the current window state.
+///
+/// @param window window with a valid frame entry at its signed state index
+/// @param store resolves the start of the window's array of 32-bit frame ids
+/// @return the complete signed id, including -1 for an empty frame
+/// @quirk A negative state index selects an entry before the start of the array.
+[[nodiscard]] int32_t gui_edit_state_word(const KingdomsWindow& window, const ToolkitStore& store);
+
+/// Loads the console label from the source control's text record.
+///
+/// The type code is consumed before the label reads its fields. Its separating
+/// space remains at the start of the record.
+///
+/// @param[out] destination console label receiving the record
+/// @param source control supplying the type code and fields
+/// @param hooks operations for writing the source and reading the destination
+void gui_load_console_static(
+    KingdomsWindow& destination, const KingdomsWindow& source, const RoomListHooks& hooks
+);
 
 } // namespace oa::kingdoms::ui::gui

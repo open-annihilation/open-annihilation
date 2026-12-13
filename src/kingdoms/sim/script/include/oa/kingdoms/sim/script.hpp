@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Kingdoms unit scripts. Loading a script file is the script reader.
-// The call group clamps a turn, packs piece angles, answers QueryBlood, and
-// updates the occupy code a script hears at sea.
+// The call group clamps a turn, places and queries pieces,
+// updates the occupy code and flies detached pieces.
 // The other groups name no routine.
 #pragma once
 
@@ -19,13 +19,9 @@
 
 namespace oa::kingdoms::sim::script {
 
-/// Names of the routines declared here that have no body yet.
+/// Lists the routines without a body.
 ///
-/// The call group, the machine, the unit values, the script file, the piece
-/// flags and the wind call all have bodies or are not declared here, so this
-/// list is empty.
-///
-/// @return those names
+/// @return an empty list
 [[nodiscard]] inline std::span<const std::string_view> not_implemented_routines() noexcept {
     return calls::not_implemented_routines();
 }

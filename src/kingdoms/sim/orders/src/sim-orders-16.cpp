@@ -327,48 +327,22 @@ bool own_finished_unit(
     return has_bit(carrier->flags, airbase_bit);
 }
 
-/// Whether `unit` can lift `live` or carry on building it.
+/// Whether `unit` can repair `live` or carry on building it.
 bool can_repair_or_continue(
     const KingdomsUnit& unit,
     const KingdomsUnit& live,
-    const KingdomsGame& game,
     const OrderCommandWorld& world,
     const OrderCommandHooks& hooks
 ) noexcept {
+    const KingdomsPlayer* target_seat = player_of(live, world);
+    if (need(hooks.can_repair, "can_repair_target")(unit, live) != 0)
+        return true;
     const KingdomsUnitDef& definition = *definition_of(unit, world);
     const KingdomsPlayer& seat = *player_of(unit, world);
-    const KingdomsUnitDef* target_definition = definition_of(live, world);
-    const KingdomsPlayer* target_seat = player_of(live, world);
-    if (carrier_may_lift(
-            unit, definition, seat, &live, target_definition, target_seat, game.sea_level
-        ) != 0)
-        return true;
     std::span<const int16_t> build_ids;
     if ((definition.capability_flags & OA_KINGDOMS_CAP_BUILDER_LIMITED) != 0)
         build_ids = need(hooks.build_ids, "build ids")(definition.build_list_b);
     return unfinished_build_target(unit, definition, seat, &live, target_seat, build_ids) != 0;
-}
-
-/// Whether `unit` can load `live`.
-bool can_load_unit(
-    const KingdomsUnit& unit,
-    const KingdomsUnit& live,
-    const KingdomsGame& game,
-    const OrderCommandWorld& world
-) noexcept {
-    return transport_can_load(
-               unit,
-               *definition_of(unit, world),
-               *player_of(unit, world),
-               &live,
-               definition_of(live, world),
-               player_of(live, world),
-               std::span<const KingdomsUnit>(world.tables.units, world.tables.unit_count),
-               std::span<const KingdomsUnitDef>(
-                   world.tables.definitions, world.tables.definition_count
-               ),
-               game.sea_level
-           ) != 0;
 }
 
 int32_t moving_target_attack(
@@ -515,7 +489,7 @@ Decision resolve_plain(
     }
     if (has_bit(definition.capability_flags, weapon1_bit) && hostile)
         return repeat();
-    if (allied && live != nullptr && can_repair_or_continue(unit, *live, game, world, hooks))
+    if (allied && live != nullptr && can_repair_or_continue(unit, *live, world, hooks))
         return stop(repair_or_continue_order);
     if (own_finished_unit(live, game, world))
         return stop(own_order);
@@ -593,9 +567,9 @@ Decision resolve_once(
             sight_matches(unit, point, game, world, feature_wide_mark))
             return stop(resurrect_order);
         if (live != nullptr && unit.motion != 0 && !feature_marked) {
-            if (allied && can_repair_or_continue(unit, *live, game, world, hooks))
+            if (allied && can_repair_or_continue(unit, *live, world, hooks))
                 return stop(repair_or_continue_order);
-            if (can_load_unit(unit, *live, game, world) &&
+            if (need(hooks.can_load, "transport_can_load")(unit, *live) != 0 &&
                 selection_is_single_transport(game, world.tables, load_arg_fallback) != 0)
                 return stop(load_order);
             if (has_bit(definition().capability_flags, guard_bit) && allied)
@@ -628,7 +602,7 @@ Decision resolve_once(
                 return stop(load_order);
             return stop(refused);
         }
-        if (!can_load_unit(unit, *live, game, world))
+        if (need(hooks.can_load, "transport_can_load")(unit, *live) == 0)
             return stop(refused);
         if (selection_is_single_transport(game, world.tables, load_arg_plain) == 0)
             return stop(refused);
@@ -649,7 +623,7 @@ Decision resolve_once(
             return stop(refused);
         if (!allied || live == nullptr)
             return stop(refused);
-        if (!can_repair_or_continue(unit, *live, game, world, hooks))
+        if (!can_repair_or_continue(unit, *live, world, hooks))
             return stop(refused);
         return stop(repair_or_continue_order);
     case command_patrol:

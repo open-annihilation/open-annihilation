@@ -47,7 +47,9 @@ void check_shared_picture_calls() {
     namespace tables = oa::formats::palette_sets;
     static_assert(std::is_same_v<
                   decltype(jpeg::decode),
-                  jpeg::Decoded(std::span<const uint8_t>, std::span<const uint8_t>)>);
+                  jpeg::Decoded(
+                      std::span<const uint8_t>, std::span<const uint8_t>, jpeg::DiagnosticHooks
+                  )>);
     static_assert(std::is_same_v<
                   decltype(tables::build_tables),
                   oa::base::bytes::Decoded<tables::TableSet>(std::span<const uint8_t>)>);
@@ -118,7 +120,7 @@ int main() {
     count += oa::kingdoms::present::core::pending_render_core_20().size();
     count += oa::kingdoms::present::core::pending_render_core_21().size();
     std::printf("not implemented %zu\n", count);
-    OA_CHECK(count == 153);
+    OA_CHECK(count == 144);
     OA_CHECK(oa::kingdoms::present::core::pending_name_count() == count);
     check_render_core_01();
     check_render_core_02();

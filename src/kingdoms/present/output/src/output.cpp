@@ -7,8 +7,6 @@
 
 #include "oa/present/drawing/copy.hpp"
 
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <string>
@@ -52,35 +50,6 @@ uint16_t sample_as_rgb565(uint16_t sample) noexcept {
 uint32_t display_colour(uint16_t sample) noexcept {
     return 0xff000000u | (widened((sample >> 10) & 0x1fu) << 16) |
            (widened((sample >> 5) & 0x1fu) << 8) | widened(sample & 0x1fu);
-}
-
-uint16_t picture_sample(uint8_t red, uint8_t green, uint8_t blue) noexcept {
-    return static_cast<uint16_t>(
-        0x8000u | ((red & 0xf8u) << 7) | ((green & 0xf8u) << 2) | (blue >> 3)
-    );
-}
-
-void store_picture(
-    const uint8_t* rgb, int32_t width, int32_t height, int32_t row_bytes, surface::Frame& picture
-) noexcept {
-    if (picture.width() != width || picture.height() != height) {
-        std::fprintf(
-            stderr,
-            "a picture of %d by %d cannot be stored in a frame of %d by %d\n",
-            static_cast<int>(width),
-            static_cast<int>(height),
-            static_cast<int>(picture.width()),
-            static_cast<int>(picture.height())
-        );
-        std::fflush(stderr);
-        std::abort();
-    }
-    for (int32_t y = 0; y < height; ++y) {
-        const uint8_t* in = rgb + static_cast<std::ptrdiff_t>(y) * row_bytes;
-        uint16_t* out = picture.pixels() + static_cast<std::ptrdiff_t>(y) * picture.stride();
-        for (int32_t x = 0; x < width; ++x, in += 3)
-            out[x] = picture_sample(in[0], in[1], in[2]);
-    }
 }
 
 void draw_picture(

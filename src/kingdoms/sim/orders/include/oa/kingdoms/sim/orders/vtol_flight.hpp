@@ -9,10 +9,15 @@
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 
+#include "oa/kingdoms/sim/orders/order_pieces.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/sim/orders/squad_slots.hpp"
+
 #include "oa/base/layout.h"
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 namespace oa::kingdoms::sim::orders {
@@ -30,92 +35,17 @@ struct FlightGoal {
 
 OA_ASSERT_SIZE(FlightGoal, 0x36);
 
-/// One order these routines read and build. 0x72 bytes, the size the store hands out.
+struct FlightHooks;
+
+/// Caller-owned storage. A step takes at most one reserved order slot from
+/// the queue's store and one goal. A full list or an empty slot stops the
+/// engine and names the list. Reserved slots must belong to queue->orders.
 ///
-/// `subject` is the unit the order carries. `next` is the following order.
-/// Both are 32-bit references. Zero is absent.
-#pragma pack(push, 1)
-
-struct FlightOrder {
-    uint32_t method{};
-    uint8_t script_id{};
-    uint8_t phase{};
-    uint32_t flags{};
-    int32_t ready_at{};
-    uint32_t bound{};
-    uint8_t link_gap[4]{};
-    uint32_t subject{};
-    uint8_t after_subject[4]{};
-    uint32_t self_order{};
-    int32_t goal_x{};
-    int32_t goal_y{};
-    int32_t goal_z{};
-    int16_t mark_x{};
-    int16_t mark_z{};
-    uint32_t carried_pair{};
-    int32_t area_a_x{};
-    int32_t area_a_y{};
-    int32_t area_a_z{};
-    int32_t area_b_x{};
-    int32_t area_b_y{};
-    int32_t area_b_z{};
-    int32_t heading_seed{};
-    int32_t tag{};
-    int32_t span{};
-    uint32_t script_flags{};
-    uint32_t issued_tick{};
-    uint32_t carried_62{};
-    uint32_t next{};
-    uint32_t tail_a{};
-    uint32_t move_target{};
-};
-
-#pragma pack(pop)
-
-OA_ASSERT_SIZE(FlightOrder, 0x72);
-OA_ASSERT_OFFSET(FlightOrder, script_id, 0x04);
-OA_ASSERT_OFFSET(FlightOrder, phase, 0x05);
-OA_ASSERT_OFFSET(FlightOrder, flags, 0x06);
-OA_ASSERT_OFFSET(FlightOrder, ready_at, 0x0a);
-OA_ASSERT_OFFSET(FlightOrder, bound, 0x0e);
-OA_ASSERT_OFFSET(FlightOrder, link_gap, 0x12);
-OA_ASSERT_OFFSET(FlightOrder, subject, 0x16);
-OA_ASSERT_OFFSET(FlightOrder, self_order, 0x1e);
-OA_ASSERT_OFFSET(FlightOrder, goal_x, 0x22);
-OA_ASSERT_OFFSET(FlightOrder, goal_y, 0x26);
-OA_ASSERT_OFFSET(FlightOrder, goal_z, 0x2a);
-OA_ASSERT_OFFSET(FlightOrder, heading_seed, 0x4e);
-OA_ASSERT_OFFSET(FlightOrder, tag, 0x52);
-OA_ASSERT_OFFSET(FlightOrder, span, 0x56);
-OA_ASSERT_OFFSET(FlightOrder, script_flags, 0x5a);
-OA_ASSERT_OFFSET(FlightOrder, next, 0x66);
-
-/// Arguments of one new order, in the order the constructor stores them.
-///
-/// `goal` null stores a zero goal. The constructor keeps the low eight bits of
-/// `script_id`. The areas are the six words stored after the span.
-struct FlightDraft {
-    uint8_t script_id{};
-    uint32_t subject{};
-    const FlightPos* goal{};
-    int32_t heading_seed{};
-    int32_t tag{};
-    int32_t span{};
-    FlightPos area_a{};
-    FlightPos area_b{};
-};
-
-/// Orders and goals the caller owns. One call takes at most one order and one goal.
-///
-/// A full order list or a full goal list ends the program and names the list.
-/// A null order slot does too: the new order's script byte is always read.
-/// A null goal slot is a failed goal and is still marked and attached.
-/// `visited` is the ground units one seek accepts. The seek reads only the
-/// first. The bound is the caller's unit pool, given here as the span. The
-/// visit call ends the program, naming "seek ground units", when that span
-/// is full. The seek clears `visit_count` before it returns.
+/// The map visits each unit once. Give visited one slot per unit in the
+/// match, since units of every allied seat may qualify. The seek follows
+/// the first match and resets visit_count when it finishes.
 struct FlightStore {
-    FlightOrder** orders{};
+    KingdomsOrder** orders{};
     uint32_t order_capacity{};
     uint32_t order_count{};
     FlightGoal** goals{};
@@ -124,120 +54,91 @@ struct FlightStore {
     KingdomsUnit** visited{};
     uint32_t visit_capacity{};
     uint32_t visit_count{};
+    OrderQueueEnv* queue{};
+    OrderPieceEnv* pieces{};
+    SquadSlot* squads{};
+    const SquadWithdrawHooks* withdrawal{};
+    std::span<const int16_t> build_ids{};
+    uint8_t sea_level{};
 };
 
-/// Calls these orders make into units that are not declared yet.
+/// State passed through the area walk for one search.
+struct GroundSearch {
+    const KingdomsUnit& searcher;
+    FlightStore& store;
+    const FlightHooks& hooks;
+
+    /// Reads the searcher's sight before conversion to 16.16 map coordinates.
+    ///
+    /// @return signed sight distance in whole map units
+    [[nodiscard]] int32_t sight_distance() const;
+};
+
+/// Appends a live allied ground unit other than the searcher, in visit order.
+/// A full list stops the engine naming "seek ground units". The engine also
+/// stops at a searcher seat index of 11 or more to guard the alliance table.
 ///
-/// An unset call ends the program and names the call. It does not skip.
-/// The generator state is not a field of the match, so the caller passes it
-/// beside these calls.
-///
-/// Who binds each call:
-/// - `construct_order`, `destroy_order`, `queue_at_head`, `queue_front`,
-///   `wait_order`, `attach_goal`, `pick_nearby`, `queue_chosen`, and
-///   `clear_orders`: the order-queue unit.
-/// - `script_id_of`: the order-name unit. It returns the script byte, or zero
-///   when the name is absent.
-/// - `construct_goal` and `mark_goal`: the placement unit. `mark_goal` is
-///   called with a null goal when the goal slot was empty. `hold` is the
-///   16-bit value stored on the goal.
-/// - `choose_script`: the order-choice unit. The result's low byte is the
-///   script. This call returns that byte. `command` is 8 for an unload
-///   follow and 7 for a seek follow. The last two integers are zero.
-/// - `can_lift` and `can_build`: the order-text unit. The whole register is
-///   the result. Nonzero means the unit can take that subject. The subject
-///   pointer is null when the followed order carries none.
-/// - `leave_squad`: the squad-slot unit. One argument, the unit.
-/// - `within_span`: the formation-span unit. Nonzero means the unit is
-///   outside the span. The middle argument is 1. The last is 4 for unload
-///   and seek, and 5 for evade.
-/// - `begin_flight`: movement. The last two integers are zero.
-/// - `weapon_notify`, `selected_weapon`, `weapon_target`, `weapon_damage`,
-///   and `store_target`: combat.
-///   `weapon_notify` is called with 3. Its result is not kept.
-///   `selected_weapon` returns a register whose low byte is the slot. The
-///   high bits are not a slot. Callers mask the low byte.
-///   `weapon_target` returns the whole unit pointer. Null means no target.
-///   `weapon_damage` takes the slot in the low byte. The whole register is
-///   the damage. Zero damage still stores the credit unit.
-///   `store_target` writes the credit unit into that slot.
-/// - `visit_ground`: the map walk. It appends units the ground-unit filter
-///   keeps: alive, flag bit 0x1000 clear, not the searcher, unable to fly,
-///   and allied to the searcher's seat. The first appended unit is the one
-///   the seek follows. `radius` is the definition's sight distance, sign
-///   extended and shifted left 16.
-/// - `unit_from_ref`, `definition_of`, `player_from_ref`, `weapon_from_ref`,
-///   `order_from_ref`, and `unit_ref`: the owners of those records. Zero is
-///   absent. A nonzero reference that does not resolve ends the program.
-///   `unit_ref` returns the reference an order stores for that unit. A live
-///   unit's reference is nonzero.
-/// - `category_bit`: the unit-definition owner. `table` is the word stored
-///   on the definition. That word selects a bitset, and the call tests bit
-///   `key & 31` of dword `key >> 5`. Nonzero means the bit is set. This unit
-///   does not turn the word into an address.
+/// @param[in,out] search searcher, record access and destination list
+/// @param candidate unit visited by the map
+void sim_push_ground_unit(GroundSearch& search, KingdomsUnit& candidate);
+
+/// Calls across the flight orders' module boundaries. A missing call or
+/// unresolved nonzero reference stops the engine and names the call.
 struct FlightHooks {
     void* context{};
+    /// Returns the script byte by name, zero for a miss.
     uint8_t (*script_id_of)(void* context, const char* name){};
-    void (*construct_order)(void* context, FlightOrder& order, const FlightDraft& draft){};
-    void (*destroy_order)(void* context, FlightOrder& order){};
-    void (*queue_at_head)(void* context, KingdomsUnit& unit, FlightOrder& order){};
-    void (*queue_front)(void* context, KingdomsUnit& unit, FlightOrder& order){};
-    void (*wait_order)(void* context, FlightOrder& order, int32_t delay){};
+    /// Movement constructs the goal at the given point for this order.
     void (*construct_goal)(
-        void* context, FlightGoal& goal, const FlightPos& pos, FlightOrder& order
+        void* context, FlightGoal& goal, const FlightPos& pos, KingdomsOrder& order
     ){};
-    void (*mark_goal)(void* context, FlightGoal* goal, uint16_t hold){};
-    void (*attach_goal)(void* context, FlightOrder& order, FlightGoal* goal){};
-    void (*clear_orders)(void* context, KingdomsUnit& unit, int32_t which){};
-    void (*leave_squad)(void* context, KingdomsUnit& unit){};
+    /// Sets the hold flag and stores the full 16-bit hold on the goal.
+    void (*mark_goal)(void* context, FlightGoal& goal, uint16_t hold){};
+    /// Replaces the moving order's goal. Null detaches it.
+    void (*attach_goal)(void* context, KingdomsOrder& order, FlightGoal* goal){};
+    /// Movement begins flight with the two trailing words zero.
     void (*begin_flight)(
-        void* context, KingdomsUnit& unit, FlightOrder& order, int32_t third, int32_t fourth
+        void* context, KingdomsUnit& unit, KingdomsOrder& order, int32_t third, int32_t fourth
     ){};
+    /// Returns a nonzero word outside the span. Modes 4 and 5 select the formation.
     int32_t (*within_span)(void* context, KingdomsUnit& unit, int32_t one, int32_t mode){};
-    int32_t (*queue_chosen)(
-        void* context,
-        KingdomsUnit& unit,
-        KingdomsUnit* other,
-        int32_t a,
-        int32_t b,
-        int32_t c,
-        int32_t d
-    ){};
-    KingdomsUnit* (*pick_nearby)(void* context, KingdomsUnit& unit){};
-    uint8_t (*choose_script)(
-        void* context,
-        int32_t command,
-        KingdomsUnit& unit,
-        KingdomsUnit* other,
-        int32_t third,
-        int32_t fourth
-    ){};
-    int32_t (*can_lift)(void* context, KingdomsUnit& unit, KingdomsUnit* subject){};
-    int32_t (*can_build)(void* context, KingdomsUnit& unit, KingdomsUnit* subject){};
+    /// Notifies the craft with code 3. The result is ignored.
     void (*weapon_notify)(void* context, KingdomsUnit& unit, int32_t code){};
+    /// Returns the weapon slot in the low byte.
     uint32_t (*selected_weapon)(void* context, KingdomsUnit& unit){};
+    /// Returns the unit aimed at by this slot, or null.
     KingdomsUnit* (*weapon_target)(void* context, KingdomsUnit& unit, uint32_t slot){};
+    /// Takes the slot in the low byte and returns the full damage word.
     int32_t (*weapon_damage)(
         void* context, KingdomsUnit& unit, KingdomsUnit& target, uint32_t slot
     ){};
+    /// Sets the slot's target to the credit unit.
     void (*store_target)(void* context, KingdomsUnit& unit, KingdomsUnit& credit, uint32_t slot){};
+    /// Walks the map in the signed 16.16 radius and invokes visitor for each unit.
     void (*visit_ground)(
         void* context,
         const FlightPos& pos,
         int32_t radius,
-        KingdomsUnit& searcher,
-        FlightStore& store
+        void (*visitor)(GroundSearch&, KingdomsUnit&),
+        GroundSearch& search
     ){};
+    /// Resolves a unit token. Zero is absent.
     KingdomsUnit* (*unit_from_ref)(void* context, uint32_t ref){};
+    /// Returns a live unit's nonzero token.
     uint32_t (*unit_ref)(void* context, const KingdomsUnit& unit){};
+    /// Returns the definition of the given unit.
     const KingdomsUnitDef* (*definition_of)(void* context, const KingdomsUnit& unit){};
+    /// Resolves a seat token.
     KingdomsPlayer* (*player_from_ref)(void* context, uint32_t ref){};
+    /// Resolves a mounted weapon token.
     const KingdomsWeapon* (*weapon_from_ref)(void* context, uint32_t ref){};
-    FlightOrder* (*order_from_ref)(void* context, uint32_t ref){};
+    /// Resolves a queue slot.
+    KingdomsOrder* (*order_from_ref)(void* context, uint32_t ref){};
+    /// Tests bit key & 31 in word key >> 5 of the definition's category table.
     int32_t (*category_bit)(void* context, uint32_t table, uint16_t key){};
 };
 
-/// Unloads `order.subject` from `unit`, or hands the flight to another order.
+/// Unloads `order.target` from `unit`, or hands the flight to another order.
 ///
 /// Returns 5 when the cargo is gone and a following order is already queued,
 /// or when a seek-guard order was queued in its place. Returns 0 when a step
@@ -249,22 +150,23 @@ struct FlightHooks {
 ///
 /// The dword carried after the unit's sight is compared with the match's
 /// altitude limit. That dword is still unnamed. `unit.stage` is compared
-/// with 5. A value below 5 skips the step out.
+/// with 5. A value below 5 skips the step out. The engine stops on a seat
+/// index of 11 or more to guard the alliance table when engaging a unit.
 ///
-/// @param unit craft carrying out the order
-/// @param order order being carried out
-/// @param reason bits supplied with this step. Bit 0x208 drops the cargo.
+/// @param[in,out] unit craft carrying out the order
+/// @param[in,out] order order being carried out
+/// @param reason bits supplied with this step. Either bit in 0x208 drops the cargo.
 ///        Bit 0x10 allows the credit unit to be engaged. Bits 0x700 turn the
 ///        orbit heading. Bit 0x200 is in the drop mask too, and that test is
 ///        first, so a reason of 0x700 never turns.
 /// @param game match, for the map edges, the altitude limit, and the tick
-/// @param random_state generator state, owned by the caller
-/// @param store orders, goals, and the seek's ground-unit list
+/// @param[in,out] random_state generator state, owned by the caller
+/// @param[in,out] store orders, goals, and the seek's ground-unit list
 /// @param hooks calls this unit does not own
 /// @return the step result above
 int32_t sim_order_vtol_unload(
     KingdomsUnit& unit,
-    FlightOrder& order,
+    KingdomsOrder& order,
     uint32_t reason,
     KingdomsGame& game,
     uint32_t& random_state,
@@ -279,21 +181,21 @@ int32_t sim_order_vtol_unload(
 /// returns 5. The other results match the unload order: 0 queued, 2 pushed
 /// back or orbiting, 8 leaving the squad or a missing step-out script, 7 not
 /// handled, 1 still flying, 5 when a nearby unit was queued. The orbit always
-/// uses the selected weapon's range. The formation tag is 0 when `order.tag`
-/// is below 100, and otherwise -1 or 1 from whether `order.span` is zero.
+/// uses the selected weapon's range. The formation tag is 0 when `order.extra`
+/// is below 100, and otherwise -1 or 1 from whether `order.limit` is zero.
 /// The formation span stored on the new order is -4.
 ///
-/// @param unit craft carrying out the order
-/// @param order order being carried out
+/// @param[in,out] unit craft carrying out the order
+/// @param[in,out] order order being carried out
 /// @param reason bits supplied with this step
 /// @param game match, for the map edges and the altitude limit
-/// @param random_state generator state, owned by the caller
-/// @param store orders and goals
+/// @param[in,out] random_state generator state, owned by the caller
+/// @param[in,out] store orders and goals
 /// @param hooks calls this unit does not own
 /// @return the step result above
 int32_t sim_order_vtol_evade(
     KingdomsUnit& unit,
-    FlightOrder& order,
+    KingdomsOrder& order,
     uint32_t reason,
     KingdomsGame& game,
     uint32_t& random_state,
@@ -310,17 +212,17 @@ int32_t sim_order_vtol_evade(
 /// whose script byte is zero returns 8. Phase 0 stores a heading and returns
 /// 1 without starting the flight.
 ///
-/// @param unit craft carrying out the order
-/// @param order order being carried out
+/// @param[in,out] unit craft carrying out the order
+/// @param[in,out] order order being carried out
 /// @param reason bits supplied with this step
 /// @param game match, for the map edges and the altitude limit
-/// @param random_state generator state, owned by the caller
-/// @param store orders, goals, and the ground-unit list
+/// @param[in,out] random_state generator state, owned by the caller
+/// @param[in,out] store orders, goals, and the ground-unit list
 /// @param hooks calls this unit does not own
 /// @return the step result above
 int32_t sim_order_vtol_seek_attack(
     KingdomsUnit& unit,
-    FlightOrder& order,
+    KingdomsOrder& order,
     uint32_t reason,
     KingdomsGame& game,
     uint32_t& random_state,

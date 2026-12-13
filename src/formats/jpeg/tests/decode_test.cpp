@@ -11,6 +11,7 @@
 #include "oa/test/check.hpp"
 
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
@@ -200,7 +201,48 @@ void check_bytes(const std::vector<uint8_t>& got, const uint8_t* want, std::size
         OA_CHECK(std::memcmp(got.data(), want, size) == 0);
 }
 
+/// Checks that a short row is refused and the complete rows make a readable picture.
+void check_encoder() {
+    const uint8_t rgb[] = {
+        52, 111, 193, 4, 86, 91, 130, 177, 65, 0, 128, 255, 255, 0, 32, 6, 72, 132
+    };
+    OA_CHECK(!jpeg::encode(nullptr, rgb, 3, 2, 1));
+#ifdef _MSC_VER
+    std::FILE* file{};
+    OA_CHECK(tmpfile_s(&file) == 0);
+#else
+    std::FILE* file = std::tmpfile();
+#endif
+    OA_CHECK(file != nullptr);
+    if (!file)
+        return;
+
+    OA_CHECK(!jpeg::encode(file, rgb, 0, 2, 1));
+    OA_CHECK(!jpeg::encode(file, rgb, 3, 0, 1));
+    OA_CHECK(!jpeg::encode(file, std::span(rgb).first(17), 3, 2, 1));
+    OA_CHECK(std::ftell(file) == 0);
+    OA_CHECK(jpeg::encode(file, rgb, 3, 2, 1));
+    OA_CHECK(std::ftell(file) == 630);
+    std::rewind(file);
+    uint8_t bytes[630]{};
+    OA_CHECK(std::fread(bytes, 1, sizeof(bytes), file) == sizeof(bytes));
+    std::rewind(file);
+    const std::vector<uint8_t> strip(65501 * 3);
+    OA_CHECK(jpeg::encode(file, strip, 1, 65500, 50));
+    OA_CHECK(jpeg::encode(file, strip, 65500, 1, 50));
+    OA_CHECK(!jpeg::encode(file, strip, 1, 65501, 50));
+    OA_CHECK(!jpeg::encode(file, strip, 65501, 1, 50));
+    OA_CHECK(std::fclose(file) == 0);
+    const auto decoded = jpeg::decode(bytes);
+    OA_CHECK(decoded.error == jpeg::Error::none);
+    OA_CHECK(decoded.picture.width == 3);
+    OA_CHECK(decoded.picture.height == 2);
+    OA_CHECK(decoded.picture.bytes_per_row == 9);
+}
+
 int main() {
+    check_encoder();
+
     const auto picture = jpeg::decode(kPicture);
     OA_CHECK(picture.error == jpeg::Error::none);
     OA_CHECK(std::strcmp(jpeg::error_text(picture.error), "none") == 0);
@@ -219,6 +261,20 @@ int main() {
     const auto not_jpeg = jpeg::decode(junk);
     OA_CHECK(not_jpeg.error == jpeg::Error::not_jpeg);
     OA_CHECK(not_jpeg.picture.pixels.empty());
+
+    int diagnostics = 0;
+    const jpeg::DiagnosticHooks hook{
+        &diagnostics, [](void* context, const char* message) noexcept {
+            ++*static_cast<int*>(context);
+            OA_CHECK(std::strcmp(message, "Not a JPEG file: starts with 0x01 0x02") == 0);
+        }
+    };
+    const auto reported = jpeg::decode(junk, {}, hook);
+    OA_CHECK(reported.error == jpeg::Error::not_jpeg);
+    OA_CHECK(reported.picture.pixels.empty());
+    OA_CHECK(diagnostics == 1);
+    OA_CHECK(jpeg::decode(kPicture, {}, hook).error == jpeg::Error::none);
+    OA_CHECK(diagnostics == 1);
 
     const uint8_t cut_short[] = {0xff, 0xd8, 0x00, 0x00};
     const auto cut = jpeg::decode(cut_short);

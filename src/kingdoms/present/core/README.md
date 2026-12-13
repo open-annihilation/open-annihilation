@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namespace `oa::kingdoms::present::core`.
 
-153 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here: the unit that holds the 8-bit copies registers none. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
+144 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here: the unit that holds the 8-bit copies registers none. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
 
 | What it holds | Header | Source | Names |
 | --- | --- | --- | --- |
@@ -19,7 +19,7 @@ Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namesp
 | The software backend's draw state and 16-bit colour. | `render_core_16.hpp` | `src/render-core-16.cpp` | 2 |
 | The software backend's sprite draw, surface records, clip, points and lines. | `render_core_17.hpp` | `src/render-core-17.cpp` | 19 |
 | Locked bits, clipped pixels, and the MMX software backend. | `render_core_18.hpp` | `src/render-core-18.cpp` | 13 |
-| JPEG and PNG picture files. | `render_core_19.hpp` | `src/render-core-19.cpp` | 9 |
+| JPEG and PNG picture files and image slot claims. | `render_core_19.hpp` | `src/render-core-19.cpp` | 0 |
 | Halved, blended, and stretched pictures. | `render_core_20.hpp` | `src/render-core-20.cpp` | 3 |
 | A held palette, a frame index, a picture header and load, and a picture-or-children draw. | `render_core_21.hpp` | `src/render-core-21.cpp` | 6 |
 
@@ -28,6 +28,14 @@ Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namesp
 Two shared calls are already usable from a test of this library. `oa::formats::jpeg::decode` takes the picture bytes and an optional palette. `oa::formats::palette_sets::build_tables` takes a palette of 1024 bytes. An empty picture is refused, and a palette of any other size is refused.
 
 `kingdoms-present-core` prints every registered name, checks each unit's list, checks those two calls, and checks that calling `not_implemented` ends the program and writes the name it was given.
+
+## Picture files
+
+`JPGFile::load` and `pngfile::read_image` consume a counted path from `ImageBuffers` and read the mounted game files. The JPEG reader accepts an optional diagnostic hook. The JPEG writer takes RGB triples or palette indices. Both use the shared JPEG library.
+
+`store_picture` packs RGB rows into a frame. `picture_sample` uses the palette module's 1-5-5-5 colours with bit 15 set for JPEG and clear for PNG. Indexed PNG pictures keep their indices and expand them only on first use. A short palette leaves the previous colours intact. The image cache requires the interface to bind `ImageSlotHooks`.
+
+`kingdoms-present-core` checks the handler calls, file loads, JPEG bytes and diagnostics, counted names, row pitches, palette and cached samples.
 
 ## Pictures and surfaces
 

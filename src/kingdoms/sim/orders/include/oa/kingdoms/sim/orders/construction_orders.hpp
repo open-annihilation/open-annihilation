@@ -9,12 +9,13 @@
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/sim/features/pool.hpp"
-#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 namespace oa::kingdoms::sim::orders {
@@ -52,7 +53,7 @@ inline constexpr uint32_t occupy_ground = 1;
 /// Mask of those two bits.
 inline constexpr uint32_t occupy_mask = 3;
 
-/// Pieces stored when a build or a feature starts, and when a feature's extra runs out.
+/// Pieces stored when a build or a feature starts.
 inline constexpr uint32_t pieces_site = 0x700;
 
 /// Pieces stored when a mobile build or a repair takes its cell.
@@ -145,12 +146,6 @@ inline constexpr int32_t park_shift = 4;
 /// Trait bit shifted into the park sum. It is the fly trait.
 inline constexpr int32_t park_trait_shift = 11;
 
-/// Highest state a build or a mobile build runs.
-inline constexpr uint32_t state_build_last = 4;
-
-/// Highest state a repair runs. One past it returns 7.
-inline constexpr uint32_t state_repair_last = 5;
-
 /// Highest state a feature order runs. One past it returns 7.
 inline constexpr uint32_t state_feature_last = 6;
 
@@ -187,12 +182,6 @@ inline constexpr int32_t mission_claim = 3;
 /// Plot mark required before a feature cell plays its animation. The map record does not name it.
 inline constexpr uint16_t plot_mark_anim = 0x800;
 
-/// Feature word below this is an index. A word at or above it is not.
-inline constexpr uint16_t site_feature_word_limit = 0xfffa;
-
-/// Feature word that steps back to the anchor cell.
-inline constexpr uint16_t feature_word_anchor = 0xfffe;
-
 /// Motion word bit that scales the turn rate by the road multiplier.
 inline constexpr uint16_t site_motion_road = 0x800;
 
@@ -226,12 +215,6 @@ inline constexpr uint32_t footprint_probe = 0;
 /// Repeated argument of the five-argument footprint test.
 inline constexpr uint32_t footprint_wide = 1;
 
-/// One order a builder, a mobile builder, a feature crew, or a repair unit carries.
-///
-/// References to other records are 32-bit slots. The caller resolves a slot
-/// through the hooks before a routine follows it.
-using BuildOrder = KingdomsOrder;
-
 /// Two signed words a feature locate writes.
 struct FeatureWords {
     int16_t x{};
@@ -254,16 +237,15 @@ OA_ASSERT_SIZE(FeatureCellNote, 6);
 
 /// Arguments of one queued script.
 ///
-/// `index` is the byte the name lookup wrote. `one` is the following dword.
-/// `subject` is the next pointer. `extra` holds the dwords after that, and
-/// `extra_count` is how many of them the call pushed.
+/// The built unit is the subject. Only getbuilt has a builder. PARK supplies
+/// a delay in the second of the seven remaining words.
 struct ScriptCall {
     const char* name{};
     uint8_t index{};
     uint32_t one{};
     KingdomsUnit* subject{};
-    uintptr_t extra[8]{};
-    int extra_count{};
+    KingdomsUnit* builder{};
+    uint32_t extra[7]{};
 };
 
 /// Arguments of placing one unit.
@@ -283,26 +265,16 @@ struct PlaceCall {
 /// Calls these routines make into other modules.
 ///
 /// An unset call ends the program and names the call. It is never skipped.
-/// The order-queue unit binds allocate, fill-facing, attach, rebind, retarget,
+/// The order-queue unit binds allocate, fill-order, attach, rebind, retarget,
 /// queue-script, script-index, store-cell, clear-bound, and sleep.
 /// Combat binds clear-weapon. The script unit binds run-script, emit, and
-/// bind-effect. The map binds the plot, height, kind, and cell-mark calls.
+/// bind-effect. The map binds the kind and cell-mark calls.
 /// Movement binds the motion word and the heading. The unit owner binds
 /// definition, seat, side, and unit-at. Features binds the animation field
 /// reads. Audio binds chatter. sim-orders-26 binds clear-piece. The unsettled
-/// order unit binds mark-unless, start-building, and the two advance calls.
+/// order unit binds start-building, and the two advance calls.
 struct ConstructionHooks {
     void* context{};
-
-    /// Forwards the script-bit mark. The whole result is returned.
-    ///
-    /// When bit 0 of the unit's script bits is clear, the call stores
-    /// `pieces | 4` into the order's pieces and returns 2. When the bit is
-    /// set, it returns 1 and leaves the order alone. Arguments are the unit,
-    /// the order, then `pieces`.
-    int32_t (*mark_unless_script_bit)(
-        void* context, KingdomsUnit& unit, BuildOrder& order, uint32_t pieces
-    ){};
 
     /// Sets or clears activity bits. The object is the unit. The stack is
     /// `bits`, then `mode`.
@@ -321,7 +293,7 @@ struct ConstructionHooks {
 
     /// Stores that index as the order's kind and folds the order's marks.
     /// The object is the order. One stack byte.
-    void (*retarget)(void* context, BuildOrder& order, uint8_t index){};
+    void (*retarget)(void* context, KingdomsOrder& order, uint8_t index){};
 
     /// Queues the script `call` describes. The name was already looked up.
     void (*queue_script)(void* context, const ScriptCall& call){};
@@ -329,37 +301,31 @@ struct ConstructionHooks {
     /// Stores two dwords on the order. The object is the order. The first dword
     /// is the cell for a build and the over word for a feature. The second is
     /// the footprint for a build and the out word for a feature.
-    void (*store_cell)(void* context, BuildOrder& order, uint32_t first, uint32_t second){};
+    void (*store_cell)(void* context, KingdomsOrder& order, uint32_t first, uint32_t second){};
 
     /// Clears the order's bound. The object is the order. One stack dword.
-    void (*clear_bound)(void* context, BuildOrder& order, int32_t value){};
+    void (*clear_bound)(void* context, KingdomsOrder& order, int32_t value){};
 
     /// Sleeps the order for `ticks`. The object is the order. One stack dword.
-    void (*sleep_order)(void* context, BuildOrder& order, int32_t ticks){};
+    void (*sleep_order)(void* context, KingdomsOrder& order, int32_t ticks){};
 
     /// Clears weapon-busy bits. The object is the unit. The stack byte is the
     /// slot mask; 3 clears all three.
     void (*clear_weapon)(void* context, KingdomsUnit& unit, uint32_t slot){};
 
-    /// Tests a footprint. Returns 0 when the cell is rejected. The whole
-    /// register is the result. `argc` is 3 or 5, and `args` holds them in
-    /// stack order after the unit: zero then the cell, and for five arguments
-    /// two further ones.
-    int32_t (*test_footprint)(
-        void* context, const KingdomsUnit& unit, const uint32_t* args, int argc
-    ){};
-
     /// Snaps a position to the definition. Two pointer arguments, the
     /// definition then the position.
-    void (*snap_position)(void* context, const KingdomsUnitDef& definition, int32_t* position){};
+    void (*snap_position)(
+        void* context, const KingdomsUnitDef& definition, map::CellPoint& position
+    ){};
 
     /// Places a unit. Returns the new unit, or null when none was placed.
     /// The returned pointer is what the link is given.
     KingdomsUnit* (*place_unit)(void* context, const PlaceCall& call){};
 
-    /// Links `placed` on the order's link bytes, or clears the link when
-    /// `placed` is null. The object is the four link bytes.
-    void (*rebind)(void* context, uint8_t* link, KingdomsUnit* placed){};
+    /// Links `placed` on the order, or clears the link when
+    /// `placed` is null. The link begins at callback_method.
+    void (*rebind)(void* context, KingdomsOrder& order, KingdomsUnit* placed){};
 
     /// Counts units of a type on a seat. Returns the count in the whole
     /// register. Stack order is the seat byte, then the type word.
@@ -370,22 +336,25 @@ struct ConstructionHooks {
     uint32_t (*allow_type)(void* context, uint8_t seat, uint16_t type, uint32_t count){};
 
     /// Allocates one order of `bytes`. Null means the store had none.
-    BuildOrder* (*allocate_order)(void* context, uint32_t bytes){};
+    KingdomsOrder* (*allocate_order)(void* context, uint32_t bytes){};
 
-    /// Fills `made` as a facing order. The heading is the low 16 bits. The
-    /// name is the script. Two zero points and four zero dwords are pushed
-    /// ahead of the subject and the heading byte.
-    void (*fill_facing)(
-        void* context, BuildOrder& made, const char* name, uint16_t heading, KingdomsUnit* subject
+    /// Constructs an order for a facing point or for help on a raised target.
+    /// The script index is a byte. Targeted orders have a zero heading.
+    void (*fill_order)(
+        void* context,
+        KingdomsOrder& made,
+        uint8_t script_index,
+        KingdomsUnit* subject,
+        uint16_t heading
     ){};
 
     /// Attaches `made` to the unit. `made` is null when the store had none.
-    void (*attach_order)(void* context, KingdomsUnit& unit, BuildOrder* made){};
+    void (*attach_order)(void* context, KingdomsUnit& unit, KingdomsOrder* made){};
 
     /// Aims the builder at the order. Arguments are the unit, the order, then
     /// the low 16 bits of the heading delta, zero-extended.
     void (*start_building)(
-        void* context, KingdomsUnit& unit, BuildOrder& order, uint32_t heading_delta
+        void* context, KingdomsUnit& unit, KingdomsOrder& order, uint32_t heading_delta
     ){};
 
     /// Applies one build step. Returns nonzero when a spark should play.
@@ -400,8 +369,7 @@ struct ConstructionHooks {
         void* context, KingdomsUnit& builder, KingdomsUnit& target, float amount, uint32_t one
     ){};
 
-    /// Emits one spark. The object is `machine`. Stack order is `second`, then
-    /// `first`.
+    /// Emits one spark. The object is `machine`. The arguments are the end of the spark and its effect.
     void (*emit_effect)(void* context, uint32_t machine, int32_t first, int32_t second){};
 
     /// Definition of a unit. Null ends the program when a definition is required.
@@ -425,9 +393,9 @@ struct ConstructionHooks {
 
     /// Heading from the unit position to the point, on a circle of 65536.
     /// The height is not read. The low 16 bits are the heading. Movement binds
-    /// this; the heading routine is not declared on this branch yet.
+    /// this call.
     uint16_t (*heading_between)(
-        void* context, int32_t from_x, int32_t from_z, int32_t to_x, int32_t to_z
+        void* context, const map::CellPoint& from, const map::CellPoint& to
     ){};
 
     /// Whether a mobile build may start on the target. The object is the
@@ -436,14 +404,12 @@ struct ConstructionHooks {
 
     /// Whether a repair may start on the target. The object is the builder.
     /// One pointer argument, the target. Zero means it may not.
-    int32_t (*can_repair)(void* context, KingdomsUnit& builder, KingdomsUnit& target){};
+    int32_t (*can_repair)(void* context, const KingdomsUnit& builder, const KingdomsUnit& target){};
 
-    /// Plot under a position, or null when the position is off the map.
-    /// One pointer argument.
-    const map::MapPlot* (*plot_at)(void* context, const int32_t* position){};
-
-    /// Plot under a position using the second lookup. One pointer argument.
-    const map::MapPlot* (*anchored_plot)(void* context, const int32_t* position){};
+    /// Checks the builder and target for the help-build script before repair.
+    int32_t (*can_help_build)(
+        void* context, const KingdomsUnit& builder, const KingdomsUnit& target
+    ){};
 
     /// Low byte is nonzero when the plot can be resurrected.
     uint8_t (*resurrect_kind)(void* context, const map::MapPlot* plot){};
@@ -455,12 +421,8 @@ struct ConstructionHooks {
     /// `over` and two into `out`. The low 16 bits of the result are the
     /// feature id. 0xffff means there is no feature.
     uint32_t (*locate_feature)(
-        void* context, const int32_t* position, FeatureWords* over, FeatureWords* out
+        void* context, const map::CellPoint& position, FeatureWords* over, FeatureWords* out
     ){};
-
-    /// Ground height at a point whose height word is not set yet. Returns the
-    /// height added to the feature roll.
-    int32_t (*ground_height)(void* context, int32_t x, int32_t z){};
 
     /// Definition id of a feature name. The low 16 bits are the id. Zero means
     /// the name is absent.
@@ -480,7 +442,7 @@ struct ConstructionHooks {
     void (*copy_anim_pose)(void* context, features::FeatureAnimation& anim, KingdomsUnit& unit){};
 
     /// Marks a plot. The plot is the result of the position lookup. The second
-    /// argument is zero. The lookup itself is `plot_at`.
+    /// argument is zero.
     void (*mark_cell)(void* context, const map::MapPlot* plot, uint32_t zero){};
 
     /// Mission value of the match. The object is the mission reference. No
@@ -501,15 +463,10 @@ struct ConstructionHooks {
     /// has not named that field. Stack order is the effect, then zero.
     void (*bind_effect)(void* context, KingdomsUnit& spawned, uint32_t effect){};
 
-    /// Byte a resurrected unit should face. The whole returned byte is the
-    /// heading. Zero means the unit does not turn. Arguments are the builder,
-    /// then the target.
-    uint8_t (*resurrect_heading)(void* context, KingdomsUnit& builder, KingdomsUnit& target){};
-
     /// Clears one piece bit. Arguments are the unit, then the order.
     /// sim-orders-26 owns the real routine; its declared signature is a
     /// different record, so this stays a hook until that record is the order.
-    void (*clear_piece)(void* context, KingdomsUnit& unit, BuildOrder& order){};
+    void (*clear_piece)(void* context, KingdomsUnit& unit, KingdomsOrder& order){};
 };
 
 /// Match tables, generator state, and calls for one construction step.
@@ -524,24 +481,14 @@ struct ConstructionEnv {
     const KingdomsUnitDef* unit_defs{};
     const KingdomsFeature* feature_defs{};
     features::FeatureAnimation* feature_anims{};
-    const map::MapPlot* plots{};
+    std::span<const map::MapPlot> plots{};
+    /// Occupants and yard data for the two placement checks.
+    map::MapWorld map_world{};
+    map::FootprintHooks footprint{};
+    const uint8_t* yard{};
     uint32_t* random_state{};
     ConstructionHooks hooks{};
 };
-
-/// Forwards the script-bit mark and returns that result.
-///
-/// The only call into this routine passes 2 as `pieces`. This routine passes
-/// `pieces` through and returns that result unchanged.
-///
-/// @param unit unit the mark reads
-/// @param order order the mark may store into
-/// @param pieces value passed as the mark's third argument
-/// @param env calls
-/// @return the mark's result
-[[nodiscard]] int32_t sim_forward_script_bit(
-    KingdomsUnit& unit, BuildOrder& order, uint32_t pieces, ConstructionEnv& env
-);
 
 /// Builds the unit named by the order's count.
 ///
@@ -552,15 +499,15 @@ struct ConstructionEnv {
 /// State 2 asks the script-bit mark. State 3 applies one worker step. State 4
 /// parks when the extra is at the keep threshold.
 ///
-/// @param unit builder
-/// @param order build order
+/// @param[in,out] unit builder
+/// @param[in,out] order build order
 /// @param flags command bits
-/// @param env tables, generator, and calls
+/// @param[in,out] env tables, generator, and calls
 /// @return 0 when the order is retargeted, 1 when a state repeats, 2 when it
 ///         waits, 5 when it is cancelled or finished, 7 when it cannot run,
 ///         8 when it fails
 [[nodiscard]] int32_t
-sim_order_build(KingdomsUnit& unit, BuildOrder& order, uint32_t flags, ConstructionEnv& env);
+sim_order_build(KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags, ConstructionEnv& env);
 
 /// Builds the order's target where that target already stands.
 ///
@@ -570,30 +517,32 @@ sim_order_build(KingdomsUnit& unit, BuildOrder& order, uint32_t flags, Construct
 /// worker step. State 4 parks and retargets a mobile build when the extra is
 /// at the keep threshold.
 ///
-/// @param unit builder
-/// @param order mobile-build order
+/// @param[in,out] unit builder
+/// @param[in,out] order mobile-build order
 /// @param flags command bits
-/// @param env tables, generator, and calls
+/// @param[in,out] env tables, generator, and calls
 /// @return the same codes as sim_order_build
-[[nodiscard]] int32_t
-sim_order_mobile_build(KingdomsUnit& unit, BuildOrder& order, uint32_t flags, ConstructionEnv& env);
+[[nodiscard]] int32_t sim_order_mobile_build(
+    KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags, ConstructionEnv& env
+);
 
 /// Raises a feature into a unit, or animates the feature in place.
 ///
 /// The cancel bit returns 5. A position with no feature chats and returns 8.
 /// State 0 chooses resurrect or animate from the plot and the builder's
 /// capabilities. Later states keep that choice. State 3 picks the unit type
-/// and the extra. State 4 spends the pool and may spawn the unit. State 5
-/// places it. State 6 faces it and returns 5.
+/// and its duration. State 4 spends the pool. State 5 places the unit.
+/// State 6 queues help or repair for a raised unit and returns 5.
 ///
-/// @param unit builder
-/// @param order feature order
+/// @param[in,out] unit builder
+/// @param[in,out] order feature order
 /// @param flags command bits
-/// @param env tables, generator, and calls
+/// @param[in,out] env tables, generator, and calls
 /// @return 1 when a state repeats, 2 when it waits, 5 when it is cancelled or
 ///         done, 7 when it cannot run, 8 when it fails
-[[nodiscard]] int32_t
-sim_order_from_feature(KingdomsUnit& unit, BuildOrder& order, uint32_t flags, ConstructionEnv& env);
+[[nodiscard]] int32_t sim_order_from_feature(
+    KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags, ConstructionEnv& env
+);
 
 /// Repairs the order's target.
 ///
@@ -605,13 +554,13 @@ sim_order_from_feature(KingdomsUnit& unit, BuildOrder& order, uint32_t flags, Co
 /// step while the target is below its max health. State 5 clears activity and
 /// returns 5.
 ///
-/// @param unit builder
-/// @param order repair order
+/// @param[in,out] unit builder
+/// @param[in,out] order repair order
 /// @param flags command bits
-/// @param env tables, generator, and calls
+/// @param[in,out] env tables, generator, and calls
 /// @return 1 when a state repeats, 2 when it waits, 4 when the state changes,
 ///         5 when it stops, 7 when it cannot run, 8 when it fails
 [[nodiscard]] int32_t
-sim_order_repair(KingdomsUnit& unit, BuildOrder& order, uint32_t flags, ConstructionEnv& env);
+sim_order_repair(KingdomsUnit& unit, KingdomsOrder& order, uint32_t flags, ConstructionEnv& env);
 
 } // namespace oa::kingdoms::sim::orders

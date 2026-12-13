@@ -3856,6 +3856,7 @@ void check_profiles();
 void check_screens();
 void check_options();
 void check_startup();
+void check_dialogs();
 
 int main() {
     const auto messages = oa::kingdoms::ui::frontend::messages::not_implemented_routines();
@@ -3886,6 +3887,7 @@ int main() {
     pthread_atfork(nullptr, nullptr, [] { prctl(PR_SET_DUMPABLE, 0); });
 #endif
     check_startup();
+    check_dialogs();
 #ifndef _WIN32
     expect_named_end("ui_open_map_chooser");
     expect_named_end("ui_submit_help_line");

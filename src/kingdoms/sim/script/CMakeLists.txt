@@ -2,8 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Kingdoms unit scripts. The call group clamps a turn, packs piece angles,
-# answers QueryBlood and updates the sea occupy code. Loading a script file
-# is the script reader.
+# answers QueryBlood, updates the sea occupy code and flies detached pieces.
 add_library(oa-kingdoms-sim-script
   src/script.cpp
   src/sim-script-01.cpp
@@ -17,8 +16,13 @@ target_include_directories(oa-kingdoms-sim-script PUBLIC include)
 target_link_libraries(oa-kingdoms-sim-script
   PUBLIC
     oa::kingdoms::core::unit
+    oa::kingdoms::sim::map
+    oa::sim::debris_pool
+    oa::sim::script_vm
   PRIVATE
     oa::base::game_math
+    oa::kingdoms::sim::core
+    oa::sim::piece_query
     oa::sim::occupy
     oa-options)
 target_compile_features(oa-kingdoms-sim-script PUBLIC cxx_std_20)
@@ -35,7 +39,11 @@ if(BUILD_TESTING)
     PRIVATE
       oa-kingdoms-sim-script
       oa::formats::cob
+      oa::kingdoms::sim::core
       oa::sim::debris_pool
+      oa::sim::script_state
+      oa::sim::script_vm
+      oa::sim::unit_script
       oa-test-support
       oa-options)
   add_test(NAME kingdoms-sim-script COMMAND oa-kingdoms-sim-script-test)

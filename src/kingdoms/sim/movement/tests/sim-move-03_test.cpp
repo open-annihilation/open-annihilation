@@ -73,7 +73,7 @@ struct Seen {
     int ground_calls = 0;
     int water_calls = 0;
     int factor_calls = 0;
-    const char* script_name = nullptr;
+    char script_name[32]{};
     int32_t script_degrees = 0;
     int script_starts = 0;
     RouteSpan spans[2]{};
@@ -196,11 +196,11 @@ int32_t* scaled_limit(void* context, KingdomsUnit*, int32_t* out) {
     return out;
 }
 
-void start_script(
+int32_t start_script(
     void* context,
     uint32_t,
     const char* name,
-    int32_t,
+    uint32_t,
     int32_t,
     int32_t,
     int32_t degrees,
@@ -209,9 +209,10 @@ void start_script(
     int32_t
 ) {
     auto* seen = static_cast<Seen*>(context);
-    seen->script_name = name;
+    std::snprintf(seen->script_name, sizeof seen->script_name, "%s", name ? name : "");
     seen->script_degrees = degrees;
     ++seen->script_starts;
+    return 1;
 }
 
 GroundHooks all_hooks(Seen& seen) {

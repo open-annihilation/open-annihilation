@@ -373,6 +373,127 @@ inline constexpr CaptionCall caption_calls[] = {
     {caption_calls_blit, 7, {{caption_image, 0}, {-1, 17}, {-1, 2147483665}, {-1, 33}, {-1, 4}, {-1, 5}, {-1, 0}}, {-1, 0}},
 };
 // End of reference cases kmqmrkswzz.
+// Reference cases, generated: set ymkzwyhpxz, 12 cases. Do not edit by hand.
+enum LineBreakBuffer : int8_t { line_break_handler, line_break_text };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LineBreakRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct LineBreakCase {
+    const char* name{};
+    LineBreakRef font_handler{};
+    int32_t width{};
+    LineBreakRef caption{};
+    int32_t slot{};
+    uint32_t handler_loaded{};
+    uint32_t handler_first{};
+    uint32_t handler_kerning{};
+    int32_t handler_width_a{};
+    int32_t handler_extra_a{};
+    int32_t handler_width_space{};
+    int32_t handler_extra_space{};
+    int32_t handler_width_b{};
+    int32_t handler_extra_b{};
+    int32_t handler_width_feed{};
+    int32_t handler_extra_feed{};
+    uint8_t text_codes[6]{};
+    int32_t result{};
+    /// Index into line_break_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr LineBreakCase line_break_cases[] = {
+    {"fits on one line", {line_break_handler, 0}, 16, {line_break_text, 0}, 0, 1u, 0u, 0u, 2, 0, 2, 0, 2, 1, 0, 0, {97u, 97u, 0u, 0u, 0u, 0u}, 1, 0, 0},
+    {"breaks at the last space that fits", {line_break_handler, 0}, 7, {line_break_text, 0}, 0, 1u, 0u, 0u, 2, 0, 2, 0, 2, 1, 0, 0, {97u, 97u, 32u, 97u, 97u, 0u}, 2, 0, 1},
+    {"exactly the width does not fit", {line_break_handler, 0}, 6, {line_break_text, 0}, 0, 1u, 0u, 0u, 2, 0, 2, 0, 2, 1, 0, 0, {97u, 32u, 97u, 97u, 0u, 0u}, 2, 1, 1},
+    {"no space to break at", {line_break_handler, 0}, 5, {line_break_text, 0}, 0, 1u, 0u, 0u, 2, 0, 2, 0, 2, 1, 0, 0, {97u, 97u, 97u, 97u, 0u, 0u}, 0, 2, 0},
+    {"a line feed ends a line", {line_break_handler, 0}, 16, {line_break_text, 0}, 0, 1u, 0u, 0u, 2, 0, 2, 0, 2, 1, 0, 0, {97u, 10u, 97u, 0u, 0u, 0u}, 2, 2, 0},
+    {"width below 1", {line_break_handler, 0}, 0, {line_break_text, 0}, 0, 1u, 0u, 0u, 2, 0, 2, 0, 2, 1, 0, 0, {97u, 0u, 0u, 0u, 0u, 0u}, 0, 2, 0},
+    {"empty text", {line_break_handler, 0}, 16, {line_break_text, 0}, 0, 1u, 0u, 0u, 2, 0, 2, 0, 2, 1, 0, 0, {0u, 0u, 0u, 0u, 0u, 0u}, 1, 2, 0},
+    {"three lines", {line_break_handler, 0}, 5, {line_break_text, 0}, 0, 1u, 0u, 0u, 2, 0, 2, 0, 2, 1, 0, 0, {97u, 32u, 97u, 32u, 97u, 0u}, 3, 2, 2},
+    {"space at the start", {line_break_handler, 0}, 3, {line_break_text, 0}, 0, 1u, 0u, 0u, 2, 0, 2, 0, 2, 1, 0, 0, {32u, 32u, 97u, 97u, 97u, 0u}, 0, 4, 0},
+    {"extra counts", {line_break_handler, 0}, 8, {line_break_text, 0}, 0, 1u, 0u, 0u, 2, 0, 2, 0, 2, 1, 0, 0, {98u, 98u, 32u, 98u, 98u, 0u}, 0, 4, 0},
+    {"empty text at width 1", {line_break_handler, 0}, 1, {line_break_text, 0}, 0, 1u, 0u, 0u, 2, 0, 2, 0, 2, 1, 0, 0, {0u, 0u, 0u, 0u, 0u, 0u}, 1, 4, 0},
+    {"one narrow line at width 3", {line_break_handler, 0}, 3, {line_break_text, 0}, 0, 1u, 0u, 0u, 2, 0, 2, 0, 2, 1, 0, 0, {97u, 0u, 0u, 0u, 0u, 0u}, 1, 4, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct LineBreakChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr LineBreakChange line_break_changes[] = {
+    {line_break_text, 2, 0x0a},
+    {line_break_text, 1, 0x0a},
+    {line_break_text, 1, 0x0a},
+    {line_break_text, 3, 0x0a},
+};
+// End of reference cases ymkzwyhpxz.
+// Reference cases, generated: set knphppqjps, 3 cases. Do not edit by hand.
+enum PairPlacementBuffer : int8_t { pair_placement_font, pair_placement_line, pair_placement_table, pair_placement_image, pair_placement_methods };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PairPlacementRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PairPlacementCase {
+    const char* name{};
+    PairPlacementRef object{};
+    int32_t x{};
+    int32_t y{};
+    int32_t width{};
+    int32_t height{};
+    PairPlacementRef text{};
+    int32_t style{};
+    int32_t index{};
+    int32_t font_users{};
+    int32_t font_base{};
+    int32_t font_current{};
+    int32_t font_last{};
+    PairPlacementRef font_pairs{};
+    int32_t font_advance{};
+    uint8_t line_codes[9]{};
+    /// Index into pair_placement_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr PairPlacementCase pair_placement_cases[] = {
+    {"raw pair reaches the edge", {pair_placement_font, 0}, 13, 21, 15, 18, {pair_placement_line, 0}, 16, 0, 1, 1, -1, 1, {pair_placement_table, 0}, 4, {66u, 67u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 0, 3},
+    {"raw pair fits", {pair_placement_font, 0}, 13, 21, 16, 18, {pair_placement_line, 0}, 16, 0, 1, 1, -1, 1, {pair_placement_table, 0}, 4, {66u, 67u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 3, 9},
+    {"relative pair at the edge", {pair_placement_font, 0}, 13, 21, 11, 18, {pair_placement_line, 0}, 0, 0, 1, 1, -1, 1, {pair_placement_table, 0}, 4, {66u, 67u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 12, 5},
+};
+enum PairPlacementCalled : uint8_t { pair_placement_calls_pair, pair_placement_calls_blit };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PairPlacementCall {
+    PairPlacementCalled called{};
+    uint8_t argument_count{};
+    PairPlacementRef arguments[7]{};
+    PairPlacementRef result{};
+};
+inline constexpr PairPlacementCall pair_placement_calls[] = {
+    {pair_placement_calls_pair, 3, {{pair_placement_table, 0}, {-2, 0}, {pair_placement_line, 66}}, {-1, 2}},
+    {pair_placement_calls_pair, 3, {{pair_placement_table, 0}, {pair_placement_line, 66}, {-1, 67}}, {-1, 4}},
+    {pair_placement_calls_pair, 3, {{pair_placement_table, 0}, {pair_placement_line, 67}, {-1, 0}}, {-1, 4}},
+    {pair_placement_calls_pair, 3, {{pair_placement_table, 0}, {-2, 0}, {pair_placement_line, 66}}, {-1, 2}},
+    {pair_placement_calls_pair, 3, {{pair_placement_table, 0}, {pair_placement_line, 66}, {-1, 67}}, {-1, 4}},
+    {pair_placement_calls_pair, 3, {{pair_placement_table, 0}, {pair_placement_line, 67}, {-1, 0}}, {-1, 4}},
+    {pair_placement_calls_pair, 3, {{pair_placement_table, 0}, {-1, 65}, {pair_placement_line, 66}}, {-1, 2}},
+    {pair_placement_calls_pair, 3, {{pair_placement_table, 0}, {-1, 66}, {pair_placement_line, 255}}, {-1, 2}},
+    {pair_placement_calls_blit, 7, {{pair_placement_image, 0}, {-1, 17}, {-1, 15}, {-1, 33}, {-1, 4}, {-1, 5}, {-1, 0}}, {-1, 0}},
+    {pair_placement_calls_pair, 3, {{pair_placement_table, 0}, {pair_placement_line, 65}, {-1, 66}}, {-1, 2}},
+    {pair_placement_calls_blit, 7, {{pair_placement_image, 0}, {-1, 18}, {-1, 22}, {-1, 33}, {-1, 3}, {-1, 6}, {-1, 0}}, {-1, 0}},
+    {pair_placement_calls_pair, 3, {{pair_placement_table, 0}, {pair_placement_line, 66}, {-1, 255}}, {-1, 2}},
+    {pair_placement_calls_pair, 3, {{pair_placement_table, 0}, {-2, 0}, {pair_placement_line, 66}}, {-1, 2}},
+    {pair_placement_calls_pair, 3, {{pair_placement_table, 0}, {-1, 65}, {pair_placement_line, 66}}, {-1, 2}},
+    {pair_placement_calls_pair, 3, {{pair_placement_table, 0}, {-1, 66}, {pair_placement_line, 255}}, {-1, 2}},
+    {pair_placement_calls_blit, 7, {{pair_placement_image, 0}, {-1, 17}, {-1, 13}, {-1, 33}, {-1, 4}, {-1, 5}, {-1, 0}}, {-1, 0}},
+    {pair_placement_calls_pair, 3, {{pair_placement_table, 0}, {pair_placement_line, 65}, {-1, 66}}, {-1, 2}},
+};
+// End of reference cases knphppqjps.
 // clang-format on
 
 using Blit = std::array<int32_t, 6>;
@@ -453,9 +574,41 @@ void check_measurement(const MeasureCase& c) {
     OA_CHECK(fixture.drawn.empty());
 }
 
+/// Checks the line count and the entire buffer, including any spaces left intact.
+void check_line_break(const LineBreakCase& c) {
+    alignas(fonts::FontHandlerWords) oa::kingdoms::KingdomsFontHandler handler{};
+    fonts::FontHostStore store{};
+    fonts::construct_font(handler, store);
+    auto& slot = fonts::font_words(handler).slots[0];
+    slot.references = static_cast<int32_t>(c.handler_loaded);
+    slot.first_code = static_cast<int32_t>(c.handler_first);
+    slot.kerning = c.handler_kerning;
+    slot.glyphs['a'] = {c.handler_width_a, 0, c.handler_extra_a};
+    slot.glyphs['b'] = {c.handler_width_b, 0, c.handler_extra_b};
+    slot.glyphs[' '] = {c.handler_width_space, 0, c.handler_extra_space};
+    slot.glyphs['\n'] = {c.handler_width_feed, 0, c.handler_extra_feed};
+    std::string text(reinterpret_cast<const char*>(c.text_codes), sizeof(c.text_codes));
+    auto expected = text;
+    for (uint32_t i = 0; i < c.change_count; ++i) {
+        const auto& byte = line_break_changes[c.first_change + i];
+        OA_CHECK(byte.buffer == line_break_text);
+        expected.at(byte.offset) = static_cast<char>(byte.value);
+    }
+    OA_CHECK(fonts::text_wrap_font_line(handler, store, c.width, text.data(), c.slot) == c.result);
+    OA_CHECK(text == expected);
+}
+
 /// Checks picture order, positions, dimensions and drawing mode.
-void check_caption(const CaptionCase& c) {
+void check_caption(const auto& c, const auto& calls, auto pair, auto table, auto image) {
     Fixture fixture(c);
+    // With first code 1, wrapping sees BC and C-NUL, but placement and
+    // drawing see AB and B-255. Only the raw pairs add four pixels.
+    if (c.font_base == 1 && c.font_pairs.buffer >= 0) {
+        const auto& slot = fonts::font_words(fixture.handler).slots[0];
+        auto& pairs = fixture.store.kerning.at(slot.kerning).table.pairs;
+        pairs[0x4243] = 4;
+        pairs[0x4300] = 4;
+    }
     std::string text(reinterpret_cast<const char*>(c.line_codes), sizeof(c.line_codes));
     if (std::strcmp(c.name, "wide copy") == 0)
         text = std::string(765, ' ') + "ABA";
@@ -466,13 +619,18 @@ void check_caption(const CaptionCase& c) {
     OA_CHECK(text == before);
     std::vector<Blit> expected;
     for (uint32_t i = 0; i < c.call_count; ++i) {
-        const auto& call = caption_calls[c.first_call + i];
-        if (call.called == caption_calls_pair) {
-            OA_CHECK(call.arguments[0].buffer == caption_table);
-            OA_CHECK(call.result.offset == 2);
+        const auto& call = calls[c.first_call + i];
+        if (call.called == pair) {
+            OA_CHECK(call.arguments[0].buffer == table);
+            const bool raw = c.font_base == 1 && (c.style & 0x10) && (i == 1 || i == 2);
+            if (raw) {
+                OA_CHECK(static_cast<uint8_t>(call.arguments[1].offset) == c.line_codes[i - 1]);
+                OA_CHECK(static_cast<uint8_t>(call.arguments[2].offset) == c.line_codes[i]);
+            }
+            OA_CHECK(call.result.offset == (raw ? 4 : 2));
             continue;
         }
-        OA_CHECK(call.arguments[0].buffer == caption_image);
+        OA_CHECK(call.arguments[0].buffer == image);
         Blit args{};
         for (size_t j = 0; j < args.size(); ++j)
             args[j] = static_cast<int32_t>(call.arguments[j + 1].offset);
@@ -487,6 +645,16 @@ int main() {
     for (const auto& c : measure_cases)
         check_measurement(c);
     for (const auto& c : caption_cases)
-        check_caption(c);
+        check_caption(c, caption_calls, caption_calls_pair, caption_table, caption_image);
+    for (const auto& c : line_break_cases)
+        check_line_break(c);
+    for (const auto& c : pair_placement_cases)
+        check_caption(
+            c,
+            pair_placement_calls,
+            pair_placement_calls_pair,
+            pair_placement_table,
+            pair_placement_image
+        );
     return oa::test::check_exit_status();
 }
