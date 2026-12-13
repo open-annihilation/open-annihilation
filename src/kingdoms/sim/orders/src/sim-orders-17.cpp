@@ -3,6 +3,7 @@
 
 // Choosing the order script for a command.
 
+#include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
 
 #include <cstdint>
@@ -15,8 +16,8 @@ using oa::kingdoms::sim::map::MapPlot;
 
 static_assert(order_choice_not_implemented.size() == 0);
 
-/// Held. The unit record does not name this flag yet.
-constexpr uint32_t k_held = 0x1000u;
+/// Unit flag tested beside the alive flag. The unit record does not name it.
+constexpr uint32_t unit_order_bit = 0x1000;
 
 /// Builder bit the assist click refuses. The unit record does not name it yet.
 constexpr uint32_t k_builder_bit = 0x20u;
@@ -91,7 +92,7 @@ Fn* need(Fn* fn, const char* name) {
 }
 
 [[nodiscard]] bool living(const KingdomsUnit& unit) noexcept {
-    return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && (unit.flags & k_held) == 0;
+    return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && (unit.flags & unit_order_bit) == 0;
 }
 
 [[nodiscard]] bool flies(const KingdomsUnitDef& definition) noexcept {
@@ -268,7 +269,7 @@ engages(const State& state, const KingdomsWeapon& weapon, const KingdomsUnit& ta
 }
 
 [[nodiscard]] const MapPlot* plotted(const State& state, const OrderPoint& point) {
-    return need(state.hooks.plot_at, "plot_at")(state.hooks.context, point);
+    return oa::kingdoms::sim::map::map_plot_cell_at_world(state.game, state.view.plots, point);
 }
 
 [[nodiscard]] bool
@@ -387,7 +388,7 @@ reclaim_chosen(const State& state, const KingdomsUnitDef& definition, uint8_t& i
     KingdomsUnit& target = *state.target;
     if (target.seat_byte != state.game.local_seat)
         return false;
-    if ((target.flags & OA_KINGDOMS_UNIT_ALIVE) == 0 || (target.flags & k_held) != 0)
+    if ((target.flags & OA_KINGDOMS_UNIT_ALIVE) == 0 || (target.flags & unit_order_bit) != 0)
         return false;
     if ((target.flags & k_builder_bit) == 0)
         return false;

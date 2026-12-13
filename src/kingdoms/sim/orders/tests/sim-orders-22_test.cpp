@@ -21389,11 +21389,6 @@ void on_script_id(void*, uint8_t* out_id, const char* name) {
     ++F->name_at;
 }
 
-const oa::kingdoms::sim::map::MapPlot*
-choice_plot(void*, const oa::kingdoms::sim::map::CellPoint&) {
-    return nullptr;
-}
-
 uint32_t choice_feature(void*, const oa::kingdoms::sim::map::MapPlot*) {
     return 0;
 }
@@ -21500,7 +21495,6 @@ void bind(Fixture& fx) {
     fx.game->order_def = 0;
     fx.hooks.script_id = on_script_id;
     fx.choice_hooks.script_index = choice_index;
-    fx.choice_hooks.plot_at = choice_plot;
     fx.choice_hooks.feature_can_resurrect = choice_feature;
     fx.choice_hooks.feature_can_animate = choice_feature;
     fx.choice_hooks.feature_can_reclaim = choice_feature;

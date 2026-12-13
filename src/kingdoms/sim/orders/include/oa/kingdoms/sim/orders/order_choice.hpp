@@ -12,6 +12,7 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 namespace oa::kingdoms::sim::orders {
@@ -19,35 +20,30 @@ namespace oa::kingdoms::sim::orders {
 /// Routines of this unit that have no body yet.
 inline constexpr std::array<std::string_view, 0> order_choice_not_implemented = {};
 
-/// Words and feature definitions the choice reads. The caller resolves the
-/// match's sight grid and feature-definition table.
+/// Words, feature definitions, and map cells the choice reads. The caller
+/// resolves the match's sight grid, feature-definition table, and cell array.
 struct OrderChoiceView {
     const uint16_t* sight{};
     const KingdomsFeature* features{};
+    std::span<const oa::kingdoms::sim::map::MapPlot> plots{};
 };
 
 /// Calls the choice makes into other units.
 ///
 /// An unset call ends the program and names the call. It is not skipped.
-/// The script-index unit binds script_index. The map binds plot_at. The
-/// order-queue unit binds the three feature gates. The order-text unit binds
-/// help, repair, and loading. Combat binds the selected slot, whether a
-/// weapon engages, and the three behavior queries. The issue-orders unit
-/// binds the local builder count. The caller binds the definition, the seat,
-/// a weapon reference, a carrier, and the excluded-type words.
+/// The script-index unit binds script_index. The choice reads map cells
+/// from the view. The order-queue unit binds the three feature gates. The
+/// order-text unit binds help, repair, and loading. Combat binds the
+/// selected slot, whether a weapon engages, and the three behavior queries.
+/// The issue-orders unit binds the local builder count. The caller binds the
+/// definition, the seat, a weapon reference, a carrier, and the excluded-type
+/// words.
 struct OrderChoiceHooks {
     void* context{};
 
     /// Index byte of a script name. The whole result is not used: only the
     /// low byte is stored. Zero is a real index.
     uint8_t (*script_index)(void* context, const char* name){};
-
-    /// Cell under a point, or null when the point is off the map.
-    ///
-    /// The pointer is an element of the map's cell array. A continuation
-    /// steps back through that array. Bit 0x20 of the high byte of `marks`
-    /// keeps a guard from following.
-    const oa::kingdoms::sim::map::MapPlot* (*plot_at)(void* context, const OrderPoint& point){};
 
     /// Low byte is nonzero when the cell's feature can be resurrected.
     ///
@@ -157,9 +153,9 @@ struct OrderChoiceHooks {
 /// refuses a water weapon. An air attack accepts a negative engage result.
 /// A ground attack does not.
 ///
-/// @param hooks calls into the script table, the map, and combat
+/// @param hooks calls into the script table and combat
 /// @param game match whose sight, sea, and map width are read
-/// @param view sight words and feature definitions
+/// @param view sight words, feature definitions, and map cells
 /// @param assist zero for an ordinary click, any other byte for assist
 /// @param command order command; only the low byte is read
 /// @param unit unit that would carry out the order
