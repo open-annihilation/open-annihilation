@@ -548,6 +548,7 @@ const std::vector<ValueCase>& value_cases() {
         {"--keys", "ridge-grid", {}},
         {"--mod-dir", "mods/x", {}},
         {"--snapshot", "frame.ppm", {}},
+        {"--input-events", "steps.json", {}},
         {"--preferences-file", "p.conf", {}},
         {"--data-dir", "data", {}},
         {"--user-folder", "own", {}},
@@ -1395,6 +1396,11 @@ void value_options() {
             files.archives[1] == path_from_utf8("b.hpi") &&
             files.snapshot == path_from_utf8("frame.ppm") && files.mod_dir == path_from_utf8("m"),
         "--archive adds each archive in order, and --snapshot and --mod-dir take their paths"
+    );
+    expect(
+        parse({"--input-events", "steps.json"}).input_events == path_from_utf8("steps.json") &&
+            parse({"--snapshot", "frame.ppm"}).input_events.empty(),
+        "--input-events takes its path, and is empty when not given"
     );
     const auto lengths = parse({"--frames", "10", "--benchmark", "60", "--draw-threads", "3"});
     expect(

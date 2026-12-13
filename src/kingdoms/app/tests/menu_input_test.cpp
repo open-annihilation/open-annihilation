@@ -1,0 +1,475 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The main menu's pointer and keys over its window records. The menu here
+// has the main menu's controls, rectangles, states, sounds and help captions.
+// The pointer hovers each control and the help line names it; Options and
+// Exit show themselves pressed while held over them and act only when let go
+// over them; the movie buttons act when pressed inside their hit boxes;
+// Escape does what the menu's help text says. The input file's steps are
+// read and refused as they should be.
+
+#include "input_script.hpp"
+#include "menu_input.hpp"
+
+#include "oa/test/check.hpp"
+
+#include "oa/formats/gui.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <vector>
+
+namespace {
+
+namespace gui = oa::formats::gui;
+using oa::kingdoms::app::MenuEvent;
+using oa::kingdoms::app::MenuInput;
+
+/// The controls' places among the root's children, in the file's order.
+enum Child : std::size_t {
+    version,
+    play_computer,
+    play_story,
+    options,
+    play_player,
+    help_text,
+    exit_button,
+    credits,
+};
+
+gui::TextSpan span(std::string_view text) {
+    gui::TextSpan made;
+    made.length = static_cast<int32_t>(text.size());
+    made.text = std::string(text);
+    return made;
+}
+
+gui::Widget control(
+    gui::Kind kind,
+    std::string_view name,
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height,
+    int32_t state,
+    int32_t states,
+    std::vector<std::string_view> sounds,
+    std::string_view help
+) {
+    gui::Widget made;
+    made.kind = kind;
+    made.x = x;
+    made.y = y;
+    made.width = width;
+    made.height = height;
+    made.enabled = 1;
+    made.name = span(name);
+    made.state = state;
+    made.state_count = states;
+    for (const auto sound : sounds) {
+        gui::Named named;
+        named.kind = 1;
+        named.name = span(sound);
+        made.sounds.push_back(named);
+    }
+    made.help.kind = 2;
+    made.help.text = span(help);
+    return made;
+}
+
+/// The main menu's screen: its panel and its eight controls.
+gui::Widget main_menu(std::string_view escape = "") {
+    gui::Widget root = control(gui::Kind::window, "MainMenu", 0, 0, 640, 480, 1, 2, {}, "");
+    root.hittable = 1;
+    root.escape_key = std::string(escape);
+    const auto button = gui::Kind::button;
+    const auto text = gui::Kind::static_widget;
+    root.children = {
+        control(text, "Version", 174, 408, 295, 14, 1, 2, {}, ""),
+        control(
+            button,
+            "PlayComputer",
+            40,
+            192,
+            149,
+            188,
+            2,
+            3,
+            {"Default", "skirmish.wav", "Default"},
+            "Play the Machine"
+        ),
+        control(
+            button,
+            "PlayStory",
+            242,
+            202,
+            148,
+            192,
+            2,
+            3,
+            {"", "single.wav", ""},
+            "Play the Adventure"
+        ),
+        control(button, "Options", 524, 406, 58, 56, 2, 3, {"", "menubutton.wav", ""}, "Options"),
+        control(
+            button,
+            "PlayPlayer",
+            419,
+            136,
+            161,
+            243,
+            2,
+            3,
+            {"Default", "multi.wav", "Default"},
+            "Play an Opponent"
+        ),
+        control(text, "HelpText", 172, 441, 296, 31, 1, 2, {}, ""),
+        control(
+            button,
+            "Exit",
+            68,
+            407,
+            39,
+            51,
+            2,
+            3,
+            {"Default", "previous.wav", "Default"},
+            "Exit to Windows"
+        ),
+        control(button, "Credits", 67, 20, 143, 156, 2, 3, {"", "", ""}, ""),
+        // A control with no name, away from the others.
+        control(text, "", 600, 0, 20, 20, 1, 2, {}, ""),
+    };
+    return root;
+}
+
+MenuEvent move(int32_t x, int32_t y) {
+    return MenuEvent{MenuEvent::Kind::move, x, y, 0};
+}
+
+MenuEvent press(int32_t x, int32_t y) {
+    return MenuEvent{MenuEvent::Kind::press, x, y, 0};
+}
+
+MenuEvent release(int32_t x, int32_t y) {
+    return MenuEvent{MenuEvent::Kind::release, x, y, 0};
+}
+
+MenuEvent key(int32_t code) {
+    return MenuEvent{MenuEvent::Kind::key, 0, 0, code};
+}
+
+void the_help_line_names_the_control_under_the_pointer() {
+    MenuInput menu(main_menu());
+    OA_CHECK(menu.help_text().empty());
+    OA_CHECK(menu.help_line() == help_text);
+
+    OA_CHECK(menu.handle(move(553, 434)));
+    OA_CHECK(menu.hover_name() == "Options");
+    OA_CHECK(menu.help_text() == "Options");
+    OA_CHECK(menu.pointer_x() == 553 && menu.pointer_y() == 434);
+
+    // The game's "Exit to Windows" reads "Exit to the system".
+    OA_CHECK(menu.handle(move(87, 432)));
+    OA_CHECK(menu.hover_name() == "Exit");
+    OA_CHECK(menu.help_text() == "Exit to the system");
+
+    // A movie button takes the pointer inside its hit box only.
+    OA_CHECK(menu.handle(move(121, 298)));
+    OA_CHECK(menu.hover_name() == "PlayComputer");
+    OA_CHECK(menu.help_text() == "Play the Machine");
+    OA_CHECK(menu.handle(move(45, 195)));
+    OA_CHECK(menu.hover_name() == "MainMenu");
+    OA_CHECK(menu.help_text().empty());
+
+    OA_CHECK(menu.handle(move(320, 300)));
+    OA_CHECK(menu.help_text() == "Play the Adventure");
+    OA_CHECK(menu.handle(move(518, 300)));
+    OA_CHECK(menu.help_text() == "Play an Opponent");
+
+    // Moving within the same control changes nothing.
+    OA_CHECK(!menu.handle(move(519, 301)));
+
+    // Controls without a help caption leave the line empty.
+    OA_CHECK(menu.handle(move(159, 107)));
+    OA_CHECK(menu.hover_name() == "Credits");
+    OA_CHECK(menu.help_text().empty());
+    OA_CHECK(!menu.handle(move(300, 455)));
+    OA_CHECK(menu.hover_name() == "HelpText");
+    OA_CHECK(!menu.handle(move(300, 412)));
+    OA_CHECK(menu.hover_name() == "Version");
+
+    // A control without a name is hovered as one.
+    (void)menu.handle(move(610, 10));
+    OA_CHECK(menu.hover_name().empty());
+    OA_CHECK(menu.help_text().empty());
+
+    // Hovering presses nothing and plays nothing.
+    for (std::size_t child = 0; child <= credits; ++child)
+        OA_CHECK(menu.state(child) == main_menu().children[child].state);
+    OA_CHECK(menu.sounds().empty());
+    OA_CHECK(!menu.quit());
+}
+
+void the_hit_boxes_take_their_far_edges() {
+    MenuInput menu(main_menu());
+    // PlayStory's box is 289,217 62x168.
+    (void)menu.handle(move(289, 217));
+    OA_CHECK(menu.hover_name() == "PlayStory");
+    (void)menu.handle(move(351, 385));
+    OA_CHECK(menu.hover_name() == "PlayStory");
+    (void)menu.handle(move(352, 385));
+    OA_CHECK(menu.hover_name() == "MainMenu");
+    (void)menu.handle(move(288, 217));
+    OA_CHECK(menu.hover_name() == "MainMenu");
+    (void)menu.handle(move(289, 216));
+    OA_CHECK(menu.hover_name() == "MainMenu");
+    // PlayPlayer 487,216 63x157; Credits 124,42 71x130.
+    (void)menu.handle(move(550, 373));
+    OA_CHECK(menu.hover_name() == "PlayPlayer");
+    (void)menu.handle(move(551, 373));
+    OA_CHECK(menu.hover_name() == "MainMenu");
+    (void)menu.handle(move(124, 42));
+    OA_CHECK(menu.hover_name() == "Credits");
+    (void)menu.handle(move(123, 42));
+    OA_CHECK(menu.hover_name() == "MainMenu");
+    // Exit's rectangle is 68,407 39x51.
+    (void)menu.handle(move(107, 458));
+    OA_CHECK(menu.hover_name() == "Exit");
+    (void)menu.handle(move(108, 458));
+    OA_CHECK(menu.hover_name() == "MainMenu");
+    (void)menu.handle(move(67, 407));
+    OA_CHECK(menu.hover_name() == "MainMenu");
+}
+
+void exit_is_pressed_while_held_and_ends_the_game_when_let_go_over_it() {
+    MenuInput menu(main_menu());
+    (void)menu.handle(move(87, 432));
+    OA_CHECK(menu.handle(press(87, 432)));
+    OA_CHECK(menu.state(exit_button) == 1);
+    OA_CHECK(menu.sounds() == std::vector<std::string>{"previous.wav"});
+    OA_CHECK(!menu.quit());
+    // Dragged off, it shows itself resting; back over it, pressed again.
+    OA_CHECK(menu.handle(move(300, 300)));
+    OA_CHECK(menu.state(exit_button) == 2);
+    OA_CHECK(menu.handle(move(70, 409)));
+    OA_CHECK(menu.state(exit_button) == 1);
+    // The help line stays while the button holds the pointer.
+    OA_CHECK(menu.help_text() == "Exit to the system");
+    OA_CHECK(menu.handle(release(70, 409)));
+    OA_CHECK(menu.state(exit_button) == 2);
+    OA_CHECK(menu.quit());
+    OA_CHECK(menu.take_reports() == std::vector<std::string>{"Exit was clicked: the game ends."});
+    OA_CHECK(menu.take_reports().empty());
+    OA_CHECK((menu.sounds() == std::vector<std::string>{"previous.wav", "Default"}));
+}
+
+void a_button_let_go_off_it_does_nothing() {
+    MenuInput menu(main_menu());
+    (void)menu.handle(move(553, 434));
+    (void)menu.handle(press(553, 434));
+    OA_CHECK(menu.state(options) == 1);
+    (void)menu.handle(move(10, 10));
+    OA_CHECK(menu.state(options) == 2);
+    (void)menu.handle(release(10, 10));
+    OA_CHECK(menu.state(options) == 2);
+    OA_CHECK(menu.take_reports().empty());
+    OA_CHECK(!menu.quit());
+    OA_CHECK(menu.sounds() == std::vector<std::string>{"menubutton.wav"});
+    // Exit let go off it does not end the game either.
+    (void)menu.handle(press(87, 432));
+    (void)menu.handle(release(200, 432));
+    OA_CHECK(!menu.quit());
+    OA_CHECK(menu.state(exit_button) == 2);
+    // A release with nothing pressed does nothing.
+    OA_CHECK(!menu.handle(release(87, 432)));
+    OA_CHECK(!menu.quit());
+}
+
+void the_other_controls_say_they_are_not_available() {
+    MenuInput menu(main_menu());
+    (void)menu.handle(press(553, 434));
+    (void)menu.handle(release(553, 434));
+    OA_CHECK(
+        menu.take_reports() ==
+        std::vector<std::string>{"Options was clicked, which is not available yet."}
+    );
+    // A movie button acts when pressed inside its hit box, before the release.
+    (void)menu.handle(press(320, 300));
+    OA_CHECK(
+        menu.take_reports() ==
+        std::vector<std::string>{"PlayStory was clicked, which is not available yet."}
+    );
+    OA_CHECK(!menu.handle(release(320, 300)));
+    OA_CHECK(menu.take_reports().empty());
+    OA_CHECK(menu.state(play_story) == 4);
+    // Inside its rectangle but outside its box, a press reaches no button.
+    (void)menu.handle(press(250, 210));
+    (void)menu.handle(release(250, 210));
+    OA_CHECK(menu.take_reports().empty());
+    for (const auto& [x, y, name] : {
+             std::tuple{121, 298, "PlayComputer"},
+             std::tuple{518, 300, "PlayPlayer"},
+             std::tuple{159, 107, "Credits"},
+         }) {
+        (void)menu.handle(press(x, y));
+        (void)menu.handle(release(x, y));
+        OA_CHECK(
+            menu.take_reports() ==
+            std::vector<std::string>{
+                std::string(name) + " was clicked, which is not available yet."
+            }
+        );
+    }
+    OA_CHECK(!menu.quit());
+    OA_CHECK(
+        (menu.sounds() ==
+         std::vector<std::string>{
+             "menubutton.wav", "single.wav", "skirmish.wav", "Default", "multi.wav", "Default"
+         })
+    );
+}
+
+void escape_clicks_what_the_help_text_names() {
+    {
+        // The main menu's help text names no control for Escape or Enter.
+        MenuInput menu(main_menu());
+        // A press on the panel gives it the keys.
+        (void)menu.handle(press(1, 1));
+        (void)menu.handle(release(1, 1));
+        (void)menu.handle(move(87, 432));
+        OA_CHECK(!menu.handle(key(oa::kingdoms::app::menu_keys::escape)));
+        OA_CHECK(!menu.handle(key(oa::kingdoms::app::menu_keys::enter)));
+        OA_CHECK(!menu.quit());
+        OA_CHECK(menu.take_reports().empty());
+        OA_CHECK(menu.state(exit_button) == 2);
+    }
+    {
+        // A menu whose help text names Exit for Escape clicks it.
+        MenuInput menu(main_menu("Exit"));
+        (void)menu.handle(press(1, 1));
+        OA_CHECK(!menu.quit());
+        (void)menu.handle(key(oa::kingdoms::app::menu_keys::escape));
+        OA_CHECK(menu.quit());
+        OA_CHECK(
+            menu.take_reports() == std::vector<std::string>{"Exit was clicked: the game ends."}
+        );
+    }
+    {
+        // A key leaves the pointer where it is.
+        MenuInput menu(main_menu("Exit"));
+        (void)menu.handle(move(553, 434));
+        (void)menu.handle(key(oa::kingdoms::app::menu_keys::enter));
+        OA_CHECK(menu.pointer_x() == 553 && menu.pointer_y() == 434);
+        OA_CHECK(menu.help_text() == "Options");
+    }
+    {
+        // A control that takes the focus passes a key it does not use to the
+        // menu's panel, which clicks what Escape names.
+        gui::Widget root = main_menu("Exit");
+        root.children[options].hittable = 1;
+        MenuInput menu(root);
+        (void)menu.handle(press(553, 434));
+        (void)menu.handle(release(10, 10));
+        OA_CHECK(menu.take_reports().empty());
+        (void)menu.handle(key(oa::kingdoms::app::menu_keys::escape));
+        OA_CHECK(menu.quit());
+    }
+}
+
+void captions_and_keys_are_translated() {
+    using oa::kingdoms::app::cross_platform_caption;
+    using oa::kingdoms::app::menu_key;
+    OA_CHECK(cross_platform_caption("Exit to Windows") == "Exit to the system");
+    OA_CHECK(
+        cross_platform_caption("Back to Windows, to Windows") == "Back to the system, to the system"
+    );
+    OA_CHECK(cross_platform_caption("Play the Machine") == "Play the Machine");
+    OA_CHECK(cross_platform_caption("") == "");
+    OA_CHECK(menu_key(0x0d) == 0x0d);
+    OA_CHECK(menu_key(0x1b) == 0x1b);
+    OA_CHECK(menu_key('a') == 'a');
+    OA_CHECK(menu_key('z') == 'z');
+    OA_CHECK(menu_key('0') == '0');
+    OA_CHECK(menu_key('9') == '9');
+    OA_CHECK(menu_key(' ') == ' ');
+    OA_CHECK(menu_key('A') == 0);
+    OA_CHECK(menu_key('{') == 0);
+    OA_CHECK(menu_key(0x4000004f) == 0);
+    oa::kingdoms::app::HitBox box;
+    OA_CHECK(oa::kingdoms::app::movie_hit_box("playstory", box));
+    OA_CHECK(box.x == 289 && box.y == 217 && box.width == 62 && box.height == 168);
+    OA_CHECK(!oa::kingdoms::app::movie_hit_box("Options", box));
+}
+
+void the_input_file_is_read_step_by_step() {
+    using oa::kingdoms::app::read_input_script;
+    namespace automation = oa::app::automation;
+    const auto script = read_input_script(
+        R"({"steps": [{"frame": 2, "events": [{"kind": "pointer_move", "x": 1, "y": 1}]},)"
+        R"( {"frame": 5, "events": [{"kind": "button_down", "x": 87, "y": 432},)"
+        R"( {"kind": "button_up"}]}]})"
+    );
+    OA_CHECK(script.problem.empty());
+    OA_CHECK(script.steps.size() == 2);
+    if (script.steps.size() == 2) {
+        OA_CHECK(script.steps[0].frame == 2);
+        OA_CHECK(script.steps[0].events.size() == 1);
+        OA_CHECK(script.steps[0].events[0].kind == automation::InputKind::pointer_move);
+        OA_CHECK(script.steps[0].events[0].x == 1 && script.steps[0].events[0].y == 1);
+        OA_CHECK(script.steps[1].frame == 5);
+        OA_CHECK(script.steps[1].events.size() == 2);
+        OA_CHECK(script.steps[1].events[1].kind == automation::InputKind::button_up);
+        OA_CHECK(!script.steps[1].events[1].has_point);
+    }
+    OA_CHECK(read_input_script(R"({"steps": []})").problem.empty());
+    OA_CHECK(!read_input_script("steps").problem.empty());
+    OA_CHECK(
+        read_input_script(R"({"step": []})").problem == "The input file has no list of steps."
+    );
+    const std::string late =
+        "Step 2 of the input file needs a frame from 1, after the step before it.";
+    OA_CHECK(
+        read_input_script(R"({"steps": [{"frame": 3, "events": []}, {"frame": 3, "events": []}]})")
+            .problem == late
+    );
+    OA_CHECK(
+        read_input_script(R"({"steps": [{"frame": "two", "events": []}]})").problem ==
+        "Step 1 of the input file needs a frame from 1, after the step before it."
+    );
+    OA_CHECK(
+        read_input_script(R"({"steps": [{"events": []}]})").problem ==
+        "Step 1 of the input file needs a frame from 1, after the step before it."
+    );
+    OA_CHECK(
+        read_input_script(R"({"steps": [{"frame": 0, "events": []}]})").problem ==
+        "Step 1 of the input file needs a frame from 1, after the step before it."
+    );
+    OA_CHECK(
+        read_input_script(
+            R"({"steps": [{"frame": 1, "events": [{"kind": "finger_down", "x": 1, "y": 1}]}]})"
+        )
+            .problem ==
+        "Step 1 of the input file touches the screen: the menu takes a pointer and keys."
+    );
+    OA_CHECK(read_input_script(R"({"steps": [{"frame": 1, "events": [{"kind": "fly"}]}]})")
+                 .problem.starts_with("Step 1 of the input file: "));
+}
+
+} // namespace
+
+int main() {
+    the_help_line_names_the_control_under_the_pointer();
+    the_hit_boxes_take_their_far_edges();
+    exit_is_pressed_while_held_and_ends_the_game_when_let_go_over_it();
+    a_button_let_go_off_it_does_nothing();
+    the_other_controls_say_they_are_not_available();
+    escape_clicks_what_the_help_text_names();
+    captions_and_keys_are_translated();
+    the_input_file_is_read_step_by_step();
+    return oa::test::check_exit_status();
+}

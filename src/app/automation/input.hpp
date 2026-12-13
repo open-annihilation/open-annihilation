@@ -10,20 +10,12 @@
 // let go when the client leaves.
 #pragma once
 
+#include "device_events.hpp"
 #include "endpoint.hpp"
 
 #include <SDL3/SDL.h>
 
 namespace oa::app::automation {
-
-/// Where the game's window shows the canvas: what places a canvas point in
-/// the window.
-struct WindowPlacement {
-    SDL_Window* window{};     ///< the game's window; null without one
-    SDL_Renderer* renderer{}; ///< its renderer; null without one
-    SDL_WindowID window_id{}; ///< the window's id; 0 without one
-    float density{1.0F};      ///< the window's pixels to a window coordinate
-};
 
 /// Returns where the game's window shows the canvas now.
 ///
@@ -36,19 +28,6 @@ struct WindowPlacement {
 /// @param endpoint the endpoint, served
 /// @return the placement
 [[nodiscard]] WindowPlacement window_placement(const Endpoint& endpoint);
-
-/// Places a canvas point in the window, in window coordinates, as the
-/// game's own mapping of the pointer takes it back.
-///
-/// @param placement where the window shows the canvas
-/// @param x canvas column
-/// @param y canvas row
-/// @param[out] window_x the window's column, in window coordinates
-/// @param[out] window_y the window's row, in window coordinates
-/// @return false when the renderer cannot place it
-[[nodiscard]] bool canvas_to_window(
-    const WindowPlacement& placement, float x, float y, float& window_x, float& window_y
-);
 
 /// Answers input: checks the events and expect_screen, pushes the events
 /// and holds the request until the game has taken them.

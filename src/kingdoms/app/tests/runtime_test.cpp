@@ -184,7 +184,10 @@ struct PictureFolder {
     TemporaryDirectory folder{"oa-kingdoms-picture-menu"};
 
     explicit PictureFolder(
-        std::string_view menu = "", std::string_view list_text = "", bool picture = true
+        std::string_view menu = "",
+        std::string_view list_text = "",
+        bool picture = true,
+        bool cursor = true
     ) {
         write_version_stub(folder.path());
         write_bytes(
@@ -216,6 +219,23 @@ struct PictureFolder {
             folder.path() / "anims" / "grey.jpg",
             std::string_view(reinterpret_cast<const char*>(grey), sizeof grey)
         );
+        if (cursor) {
+            // The resting cursor: one transparent pixel, so it draws nothing
+            // over the pictures these tests compare.
+            using oa::kingdoms::app::stand_in::GafFrame;
+            const auto cursors = oa::kingdoms::app::stand_in::gaf_file(
+                "cursornormal", {GafFrame{1, 1, 0, 0, 4, {4}}}
+            );
+            write_bytes(
+                folder.path() / "anims" / "cursors.gaf",
+                std::string_view(reinterpret_cast<const char*>(cursors.data()), cursors.size())
+            );
+            const auto colours = oa::kingdoms::app::stand_in::palette_picture({{4, 0, 248, 0}});
+            write_bytes(
+                folder.path() / "anims" / "cursors.pcx",
+                std::string_view(reinterpret_cast<const char*>(colours.data()), colours.size())
+            );
+        }
     }
 
     const std::filesystem::path& path() const { return folder.path(); }
@@ -310,8 +330,10 @@ std::string picture_report(bool window) {
                "Control Credits: window at 0,0, 1x1, state 0 of 1, no picture: the main menu "
                "makes it a movie button, which draws nothing at rest.\n"
                "The intro is not played.\n"
-               "The main menu shows its background picture and its controls as they rest. It "
-               "plays no movie, shows no pointer, and its buttons do not open a game.\n"
+               "The main menu shows its background picture, its controls and the pointer. Options "
+               "and Exit show themselves pressed while held, the help line names the control "
+               "under the pointer, and Exit ends the game. It plays no movie, and its other "
+               "buttons open nothing.\n"
            ) +
            (window ? "The frame is presented in the window.\n"
                    : "The frame is not presented: this run has no window.\n") +
@@ -780,6 +802,185 @@ void the_bars_are_black() {
 
 } // namespace
 
+int run_input(
+    const std::filesystem::path& folder,
+    bool headless,
+    std::size_t frames,
+    const std::filesystem::path& snapshot,
+    const std::filesystem::path& input,
+    std::string& out,
+    std::string& err
+) {
+    oa::app::GameStartFacts facts;
+    facts.folder = folder;
+    const std::vector<std::string> words{"--game", "--game-dir", "--input-events"};
+    facts.command_words = words;
+    facts.headless = headless;
+    facts.frame_limit = frames;
+    facts.snapshot = snapshot;
+    facts.input_events = input;
+    std::ostringstream output;
+    std::ostringstream errors;
+    std::streambuf* const previous_out = std::cout.rdbuf(output.rdbuf());
+    std::streambuf* const previous_err = std::cerr.rdbuf(errors.rdbuf());
+    const int status = oa::kingdoms::app::start_from_command_line(facts);
+    std::cout.rdbuf(previous_out);
+    std::cerr.rdbuf(previous_err);
+    out = output.str();
+    err = errors.str();
+    return status;
+}
+
+/// The stand-in's Options button is at 12,1, 3 by 2: its centre.
+constexpr std::string_view kOntoOptions = R"({"kind": "pointer_move", "x": 13, "y": 2})";
+
+/// An input file that hovers Options before frame 1, clicks it before frame
+/// 2 (the release without a point, where the pointer is), and presses
+/// Escape before frame 3.
+std::string clicks_and_escape() {
+    return std::string(R"({"steps": [{"frame": 1, "events": [)") + std::string(kOntoOptions) +
+           R"(]}, {"frame": 2, "events": [{"kind": "button_down", "x": 13, "y": 2}, )"
+           R"({"kind": "button_up"}]}, {"frame": 3, "events": [{"kind": "key_down", )"
+           R"("scancode": 41, "keycode": 27}]}]})";
+}
+
+/// What the stand-in's clicks print after the report: Options clicked, then
+/// clicked again by Escape, which the menu's help text gives it.
+constexpr std::string_view kClickLines = "Options was clicked, which is not available yet.\n"
+                                         "Options was clicked, which is not available yet.\n";
+
+// The input file reaches the menu: a click on Options and Escape, which the
+// menu's help text names Options for, are each reported once, after the
+// report, headless and in a window alike; the hover shows Options' help
+// caption on the help line, so the picture differs from the one at rest.
+void the_input_file_drives_the_menu() {
+    const ControlsFolder stand_in;
+    std::string out;
+    std::string err;
+    const std::filesystem::path input = stand_in.path() / "input.json";
+    write_bytes(input, clicks_and_escape());
+    const std::filesystem::path clicked = stand_in.path() / "clicked.ppm";
+    const int status = run_input(stand_in.path(), true, 3, clicked, input, out, err);
+    if (status != 0 || !err.empty())
+        std::fprintf(stderr, "input %d\n%s%s", status, out.c_str(), err.c_str());
+    OA_CHECK(status == 0);
+    OA_CHECK(err.empty());
+    OA_CHECK(out.ends_with(
+        "No skirmish, campaign, saved game, sound or network game can be started.\n" +
+        std::string(kClickLines)
+    ));
+
+    // At rest, and with the pointer over Options: the help line draws "OO".
+    const std::filesystem::path rest = stand_in.path() / "rest.ppm";
+    OA_CHECK(run_picture(stand_in.path(), true, 1, rest, out, err) == 0);
+    const std::filesystem::path hover_input = stand_in.path() / "hover.json";
+    write_bytes(
+        hover_input,
+        std::string(R"({"steps": [{"frame": 1, "events": [)") + std::string(kOntoOptions) + "]}]}"
+    );
+    const std::filesystem::path hovered = stand_in.path() / "hovered.ppm";
+    OA_CHECK(run_input(stand_in.path(), true, 1, hovered, hover_input, out, err) == 0);
+    OA_CHECK(err.empty());
+    const std::string at_rest = read_all(rest);
+    const std::string over = read_all(hovered);
+    OA_CHECK(!at_rest.empty() && at_rest.size() == over.size());
+    // The help line is 20,0 10x3, and its glyphs reach one row below it:
+    // only rows 0 to 3 change, at columns 20 to 29 (with the help line's own
+    // text, "I", gone).
+    bool help_changed = false;
+    bool elsewhere = false;
+    for (int y = 0; y < 10; ++y)
+        for (int x = 0; x < 30; ++x) {
+            const bool same = snapshot_pixel(at_rest, x, y) == snapshot_pixel(over, x, y);
+            if (!same && x >= 20 && y < 4)
+                help_changed = true;
+            else if (!same)
+                elsewhere = true;
+        }
+    OA_CHECK(help_changed);
+    OA_CHECK(!elsewhere);
+
+#ifdef OA_KINGDOMS_TEST_WINDOW
+    // The same events pushed into a window on SDL's dummy driver give the
+    // same lines and the same picture.
+    const std::filesystem::path window_picture = stand_in.path() / "window-clicked.ppm";
+    const int windowed = run_input(stand_in.path(), false, 3, window_picture, input, out, err);
+    if (windowed != 0 || !err.empty())
+        std::fprintf(stderr, "window input %d\n%s%s", windowed, out.c_str(), err.c_str());
+    OA_CHECK(windowed == 0);
+    OA_CHECK(err.empty());
+    OA_CHECK(out.ends_with(
+        "No skirmish, campaign, saved game, sound or network game can be started.\n" +
+        std::string(kClickLines)
+    ));
+    OA_CHECK(read_all(window_picture) == read_all(clicked));
+    // Options let go over it rests again: the picture is the hovered one.
+    OA_CHECK(read_all(clicked) == over);
+
+    // Options held on the last frame shows its pressed state in the window
+    // too, which the frame before did not.
+    const std::filesystem::path held_input = stand_in.path() / "held.json";
+    write_bytes(
+        held_input,
+        std::string(R"({"steps": [{"frame": 1, "events": [)") + std::string(kOntoOptions) +
+            R"(]}, {"frame": 2, "events": [{"kind": "button_down"}]}]})"
+    );
+    const std::filesystem::path held_headless = stand_in.path() / "held-headless.ppm";
+    const std::filesystem::path held_window = stand_in.path() / "held-window.ppm";
+    OA_CHECK(run_input(stand_in.path(), true, 2, held_headless, held_input, out, err) == 0);
+    OA_CHECK(run_input(stand_in.path(), false, 2, held_window, held_input, out, err) == 0);
+    OA_CHECK(err.empty());
+    OA_CHECK(read_all(held_headless) != over);
+    OA_CHECK(read_all(held_window) == read_all(held_headless));
+#endif
+}
+
+// An input file the start cannot follow ends it with the reason.
+void an_input_file_it_cannot_follow_is_named() {
+    const ControlsFolder stand_in;
+    std::string out;
+    std::string err;
+    const std::filesystem::path missing = stand_in.path() / "missing.json";
+    const int absent = run_input(stand_in.path(), true, 1, {}, missing, out, err);
+    expect_refused(
+        absent,
+        out,
+        err,
+        "The input file " + oa::platform::path_to_utf8(missing) + " could not be read."
+    );
+
+    const std::filesystem::path broken = stand_in.path() / "broken.json";
+    write_bytes(broken, R"({"steps": [{"frame": 0, "events": []}]})");
+    const int early = run_input(stand_in.path(), true, 1, {}, broken, out, err);
+    expect_refused(
+        early, out, err, "Step 1 of the input file needs a frame from 1, after the step before it."
+    );
+
+    // Headless, a key needs its key code and a point the game's space; the
+    // report is out by then, so standard output holds it.
+    const std::filesystem::path keyless = stand_in.path() / "keyless.json";
+    write_bytes(
+        keyless, R"({"steps": [{"frame": 2, "events": [{"kind": "key_down", "scancode": 41}]}]})"
+    );
+    OA_CHECK(run_input(stand_in.path(), true, 2, {}, keyless, out, err) == 1);
+    OA_CHECK(err == "A key of a run without a window needs its keycode.\n");
+    const std::filesystem::path windowed = stand_in.path() / "windowed.json";
+    write_bytes(
+        windowed,
+        R"({"steps": [{"frame": 1, "events": [{"kind": "pointer_move", "x": 1, "y": 1, )"
+        R"("space": "window"}]}]})"
+    );
+    OA_CHECK(run_input(stand_in.path(), true, 1, {}, windowed, out, err) == 1);
+    OA_CHECK(err == "A run without a window takes points in the game's space only.\n");
+
+    // No cursor picture: the start ends with its name.
+    const PictureFolder no_cursor("", "", true, false);
+    const int cursorless = run_picture(no_cursor.path(), true, std::nullopt, {}, out, err);
+    expect_refused(
+        cursorless, out, err, "The picture anims/cursors.gaf is not in this installation."
+    );
+}
+
 int main() {
     std::string out;
     std::string err;
@@ -810,6 +1011,7 @@ int main() {
         "--headless-check",
         "--frames",
         "--snapshot",
+        "--input-events",
     };
     const int from_options = run_options(empty.path(), honoured, out, err);
     expect_refused(from_options, out, err, "This folder does not hold a Kingdoms installation.");
@@ -818,7 +1020,7 @@ int main() {
     // first one given, before the folder is looked at.
     const std::string takes_only =
         " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
-        "--preferences-file, --headless-check, --frames and --snapshot.";
+        "--preferences-file, --headless-check, --frames, --snapshot and --input-events.";
     const int match = run_options(
         "/no/such/kingdoms",
         {"--game", "--headless-check", "--match-ticks", "--seed", "--trace-digest"},
@@ -913,6 +1115,8 @@ int main() {
     a_picture_that_cannot_be_drawn_is_named();
     the_controls_are_drawn();
     a_control_that_cannot_be_drawn_is_named();
+    the_input_file_drives_the_menu();
+    an_input_file_it_cannot_follow_is_named();
 #ifdef OA_KINGDOMS_TEST_WINDOW
     the_window_shows_the_frame();
     a_close_request_ends_the_events();

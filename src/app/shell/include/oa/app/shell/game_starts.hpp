@@ -27,6 +27,9 @@ struct GameStartFacts {
     bool headless{false};
     /// The picture `--snapshot` named, or empty when it was not given.
     std::filesystem::path snapshot{};
+    /// The file of device events `--input-events` named, or empty when it
+    /// was not given.
+    std::filesystem::path input_events{};
     /// The frames `--frames` allows the run, or none when it was not given.
     std::optional<std::size_t> frame_limit{};
 };

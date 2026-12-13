@@ -17,6 +17,10 @@
 #include <cstddef>
 #include <cstdint>
 
+#include <algorithm>
+#include <iterator>
+#include <string>
+#include <vector>
 #include <optional>
 #include <string_view>
 
@@ -241,9 +245,430 @@ void a_glyph_leaves_its_transparent_pixels() {
     OA_CHECK(inked(frame, 1) == 0x3U);
 }
 
+void a_wrapped_caption_breaks_at_its_last_space() {
+    const auto font = tiny_font();
+    {
+        // "aa aa" in a width of 7: the second "aa" would end at 8, so the
+        // space becomes a line break; two lines stand 3 rows apart.
+        Frame frame(16, 8);
+        OA_CHECK(draw_caption(
+            frame, font, 0, 0, 7, 8, "aa aa", style::wrapped | style::left | style::top
+        ));
+        OA_CHECK(inked(frame, 0) == 0xfU);
+        OA_CHECK(inked(frame, 1) == 0xfU);
+        OA_CHECK(inked(frame, 2) == 0);
+        OA_CHECK(inked(frame, 3) == 0xfU);
+        OA_CHECK(inked(frame, 4) == 0xfU);
+        OA_CHECK(inked(frame, 5) == 0);
+    }
+    {
+        // Centred both ways: two lines of 3 rows in 8 start at row 1, each
+        // line 4 wide in 7 at column 1.
+        Frame frame(16, 8);
+        OA_CHECK(draw_caption(frame, font, 0, 0, 7, 8, "aa aa", style::wrapped));
+        OA_CHECK(inked(frame, 0) == 0);
+        OA_CHECK(inked(frame, 1) == 0x1eU);
+        OA_CHECK(inked(frame, 2) == 0x1eU);
+        OA_CHECK(inked(frame, 3) == 0);
+        OA_CHECK(inked(frame, 4) == 0x1eU);
+        OA_CHECK(inked(frame, 5) == 0x1eU);
+        OA_CHECK(inked(frame, 6) == 0);
+    }
+    {
+        // A caption that fits is one line, placed as without wrapping.
+        Frame frame(16, 8);
+        OA_CHECK(draw_caption(frame, font, 0, 0, 16, 8, "aa", style::wrapped));
+        OA_CHECK(inked(frame, 3) == 0x3c0U);
+        OA_CHECK(inked(frame, 4) == 0x3c0U);
+        OA_CHECK(inked(frame, 2) == 0 && inked(frame, 5) == 0);
+    }
+    {
+        // Exactly the width does not fit: "aaa" is 6 wide in 6 and breaks.
+        Frame frame(16, 8);
+        OA_CHECK(
+            draw_caption(frame, font, 0, 0, 6, 8, "a aa", style::wrapped | style::left | style::top)
+        );
+        OA_CHECK(inked(frame, 0) == 0x3U);
+        OA_CHECK(inked(frame, 3) == 0xfU);
+    }
+    {
+        // A line with no space to break at draws nothing.
+        Frame frame(16, 8);
+        OA_CHECK(draw_caption(frame, font, 0, 0, 5, 8, "aaaa", style::wrapped));
+        OA_CHECK(blank(frame));
+        // Nor does a width below 1.
+        OA_CHECK(draw_caption(frame, font, 0, 0, 0, 8, "a", style::wrapped));
+        OA_CHECK(blank(frame));
+    }
+}
+
+// The program's own line breaking, recorded: each case's glyph widths and
+// extra steps for 'a', the space, 'b' and the line feed, the width, the
+// result and the bytes it rewrote.
+// Reference cases, generated: set vgkxhqkqjh, 12 cases. Do not edit by hand.
+enum WrapCaptionBuffer : int8_t { wrap_caption_handler, wrap_caption_text };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct WrapCaptionRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct WrapCaptionCase {
+    const char* name{};
+    WrapCaptionRef font_handler{};
+    int32_t width{};
+    WrapCaptionRef caption{};
+    int32_t slot{};
+    uint32_t handler_loaded{};
+    uint32_t handler_first{};
+    uint32_t handler_kerning{};
+    int32_t handler_width_a{};
+    int32_t handler_extra_a{};
+    int32_t handler_width_space{};
+    int32_t handler_extra_space{};
+    int32_t handler_width_b{};
+    int32_t handler_extra_b{};
+    int32_t handler_width_feed{};
+    int32_t handler_extra_feed{};
+    int32_t result{};
+    /// Index into wrap_caption_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr WrapCaptionCase wrap_caption_cases[] = {
+    {"fits on one line",
+     {wrap_caption_handler, 0},
+     16,
+     {wrap_caption_text, 0},
+     0,
+     1u,
+     0u,
+     0u,
+     2,
+     0,
+     2,
+     0,
+     2,
+     1,
+     0,
+     0,
+     1,
+     0,
+     0},
+    {"breaks at the last space that fits",
+     {wrap_caption_handler, 0},
+     7,
+     {wrap_caption_text, 0},
+     0,
+     1u,
+     0u,
+     0u,
+     2,
+     0,
+     2,
+     0,
+     2,
+     1,
+     0,
+     0,
+     2,
+     0,
+     1},
+    {"exactly the width does not fit",
+     {wrap_caption_handler, 0},
+     6,
+     {wrap_caption_text, 0},
+     0,
+     1u,
+     0u,
+     0u,
+     2,
+     0,
+     2,
+     0,
+     2,
+     1,
+     0,
+     0,
+     2,
+     1,
+     1},
+    {"no space to break at",
+     {wrap_caption_handler, 0},
+     5,
+     {wrap_caption_text, 0},
+     0,
+     1u,
+     0u,
+     0u,
+     2,
+     0,
+     2,
+     0,
+     2,
+     1,
+     0,
+     0,
+     0,
+     2,
+     0},
+    {"a line feed ends a line",
+     {wrap_caption_handler, 0},
+     16,
+     {wrap_caption_text, 0},
+     0,
+     1u,
+     0u,
+     0u,
+     2,
+     0,
+     2,
+     0,
+     2,
+     1,
+     0,
+     0,
+     2,
+     2,
+     0},
+    {"width below 1",
+     {wrap_caption_handler, 0},
+     0,
+     {wrap_caption_text, 0},
+     0,
+     1u,
+     0u,
+     0u,
+     2,
+     0,
+     2,
+     0,
+     2,
+     1,
+     0,
+     0,
+     0,
+     2,
+     0},
+    {"empty text",
+     {wrap_caption_handler, 0},
+     16,
+     {wrap_caption_text, 0},
+     0,
+     1u,
+     0u,
+     0u,
+     2,
+     0,
+     2,
+     0,
+     2,
+     1,
+     0,
+     0,
+     1,
+     2,
+     0},
+    {"three lines",
+     {wrap_caption_handler, 0},
+     5,
+     {wrap_caption_text, 0},
+     0,
+     1u,
+     0u,
+     0u,
+     2,
+     0,
+     2,
+     0,
+     2,
+     1,
+     0,
+     0,
+     3,
+     2,
+     2},
+    {"space at the start",
+     {wrap_caption_handler, 0},
+     3,
+     {wrap_caption_text, 0},
+     0,
+     1u,
+     0u,
+     0u,
+     2,
+     0,
+     2,
+     0,
+     2,
+     1,
+     0,
+     0,
+     0,
+     4,
+     0},
+    {"extra counts",
+     {wrap_caption_handler, 0},
+     8,
+     {wrap_caption_text, 0},
+     0,
+     1u,
+     0u,
+     0u,
+     2,
+     0,
+     2,
+     0,
+     2,
+     1,
+     0,
+     0,
+     0,
+     4,
+     0},
+    {"empty text at width 1",
+     {wrap_caption_handler, 0},
+     1,
+     {wrap_caption_text, 0},
+     0,
+     1u,
+     0u,
+     0u,
+     2,
+     0,
+     2,
+     0,
+     2,
+     1,
+     0,
+     0,
+     1,
+     4,
+     0},
+    {"one narrow line at width 3",
+     {wrap_caption_handler, 0},
+     3,
+     {wrap_caption_text, 0},
+     0,
+     1u,
+     0u,
+     0u,
+     2,
+     0,
+     2,
+     0,
+     2,
+     1,
+     0,
+     0,
+     1,
+     4,
+     0},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct WrapCaptionChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr WrapCaptionChange wrap_caption_changes[] = {
+    {wrap_caption_text, 2, 0x0a},
+    {wrap_caption_text, 1, 0x0a},
+    {wrap_caption_text, 1, 0x0a},
+    {wrap_caption_text, 3, 0x0a},
+};
+// End of reference cases vgkxhqkqjh.
+
+/// The caption each recorded case broke, by its name.
+struct WrapCaptionText {
+    std::string_view name;
+    std::string_view text;
+};
+
+constexpr WrapCaptionText kWrapCaptionTexts[] = {
+    {"fits on one line", "aa"},
+    {"breaks at the last space that fits", "aa aa"},
+    {"exactly the width does not fit", "a aa"},
+    {"no space to break at", "aaaa"},
+    {"a line feed ends a line", "a\na"},
+    {"width below 1", "a"},
+    {"empty text", ""},
+    {"three lines", "a a a"},
+    {"space at the start", "  aaa"},
+    {"extra counts", "bb bb"},
+    {"empty text at width 1", ""},
+    {"one narrow line at width 3", "a"},
+};
+
+void a_caption_breaks_as_the_game_breaks_it() {
+    using oa::kingdoms::app::wrap_caption;
+    OA_CHECK(std::size(kWrapCaptionTexts) == std::size(wrap_caption_cases));
+    for (const WrapCaptionCase& recorded : wrap_caption_cases) {
+        const auto named = std::find_if(
+            std::begin(kWrapCaptionTexts),
+            std::end(kWrapCaptionTexts),
+            [&](const WrapCaptionText& each) { return each.name == recorded.name; }
+        );
+        OA_CHECK(named != std::end(kWrapCaptionTexts));
+        if (named == std::end(kWrapCaptionTexts))
+            continue;
+        oa::formats::fnt::Font font;
+        font.nominal_height = 1;
+        // The extra step is the size of the x origin when there is no
+        // tracking.
+        const auto glyph = [](int32_t width, int32_t extra) {
+            const auto columns = static_cast<std::size_t>(width);
+            return oa::formats::fnt::Glyph{
+                static_cast<uint16_t>(width),
+                1,
+                static_cast<int16_t>(-extra),
+                0,
+                std::vector<uint8_t>(columns, 0),
+                std::vector<uint8_t>(columns, 0)
+            };
+        };
+        font.glyphs['a'] = glyph(recorded.handler_width_a, recorded.handler_extra_a);
+        font.glyphs[' '] = glyph(recorded.handler_width_space, recorded.handler_extra_space);
+        font.glyphs['b'] = glyph(recorded.handler_width_b, recorded.handler_extra_b);
+        font.glyphs['\n'] = glyph(recorded.handler_width_feed, recorded.handler_extra_feed);
+        OA_CHECK(recorded.handler_kerning == 0 && recorded.handler_first == 0);
+        std::string text(named->text);
+        std::string expected = text;
+        for (uint32_t index = recorded.first_change;
+             index < recorded.first_change + recorded.change_count;
+             ++index) {
+            const WrapCaptionChange& change = wrap_caption_changes[index];
+            OA_CHECK(change.buffer == wrap_caption_text);
+            if (change.offset < expected.size())
+                expected[change.offset] = static_cast<char>(change.value);
+        }
+        OA_CHECK(wrap_caption(text, recorded.width, font) == recorded.result);
+        OA_CHECK(text == expected);
+    }
+}
+
+void a_caption_is_drawn_from_its_first_767_bytes() {
+    const auto font = tiny_font();
+    for (const std::size_t offset : {std::size_t{766}, std::size_t{767}}) {
+        // Spaces advance 2 and draw nothing; the 'a' after them lands at
+        // column 2 * offset.
+        std::string text(offset, ' ');
+        text += 'a';
+        Frame frame(1600, 4);
+        OA_CHECK(draw_caption(frame, font, 0, 0, 1600, 4, text, style::left | style::top));
+        const int32_t column = static_cast<int32_t>(2 * offset);
+        const bool drawn = at(frame, column, 0) == kInk;
+        OA_CHECK(drawn == (offset < 767));
+    }
+}
+
 void a_caption_it_cannot_draw_is_refused() {
     Frame frame(16, 8);
-    OA_CHECK(!draw_caption(frame, tiny_font(), 0, 0, 16, 8, "a", 0x10));
     auto pale = tiny_font();
     pale.palette.reset();
     OA_CHECK(!draw_caption(frame, pale, 0, 0, 16, 8, "a", 0));
@@ -293,6 +718,9 @@ int main() {
     a_byte_without_a_glyph_does_not_advance();
     a_caption_fills_its_rectangle_exactly();
     a_glyph_leaves_its_transparent_pixels();
+    a_wrapped_caption_breaks_at_its_last_space();
+    a_caption_breaks_as_the_game_breaks_it();
+    a_caption_is_drawn_from_its_first_767_bytes();
     a_caption_it_cannot_draw_is_refused();
     a_run_draws_the_frames_it_is_given();
     names_are_compared_ignoring_case();

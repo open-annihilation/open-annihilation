@@ -47,9 +47,17 @@ inline std::string menu_text() {
 
 /// A main menu whose first control is `width` by `height` at (x, y), opens in
 /// `state` and names, for each of its two states, frame 0 and frame 1 of
-/// sequence `sequence` in the picture list `list`; then its eight controls.
+/// sequence `sequence` in the picture list `list`, with the help text
+/// `help`; then its eight controls.
 inline std::string picture_menu_text(
-    int x, int y, int width, int height, int state, std::string_view list, std::string_view sequence
+    int x,
+    int y,
+    int width,
+    int height,
+    int state,
+    std::string_view list,
+    std::string_view sequence,
+    std::string_view help = ""
 ) {
     const auto span = [](std::string_view text) {
         return std::to_string(text.size()) + " " + std::string(text);
@@ -58,7 +66,8 @@ inline std::string picture_menu_text(
                        std::to_string(width) + " " + std::to_string(height) +
                        " 1 1 0 0 3 0 0 0 0 1 0 0 1 0 8 MainMenu " + std::to_string(state) +
                        " 2 2 1 " + span(list) + " " + span(sequence) + " 0 9 1 " + span(list) +
-                       " " + span(sequence) + " 1 9 0 0 2 0 0 8";
+                       " " + span(sequence) + " 1 9 0 0 2 0 " +
+                       (help.empty() ? std::string("0") : span(help)) + " 8";
     const char* names[] = {
         "Version",
         "PlayComputer",
@@ -140,7 +149,7 @@ inline std::string static_control(
 
 /// A button at (x, y), `width` by `height`, opening in `state` of 3, whose
 /// three states name frames 0, 1 and 2 of `sequence` in the picture file
-/// `picture`.
+/// `picture`, with the help caption `help`.
 inline std::string button_control(
     std::string_view name,
     int x,
@@ -149,7 +158,8 @@ inline std::string button_control(
     int height,
     std::string_view picture,
     std::string_view sequence,
-    int state = 2
+    int state = 2,
+    std::string_view help = ""
 ) {
     std::string text = "4 1 1 2 " + std::to_string(x) + " " + std::to_string(y) + " " +
                        std::to_string(width) + " " + std::to_string(height) +
@@ -157,23 +167,25 @@ inline std::string button_control(
                        std::to_string(state) + " 3 3";
     for (int frame = 0; frame < 3; ++frame)
         text += " 1 " + span(picture) + " " + span(sequence) + " " + std::to_string(frame) + " 9";
-    return text + " 3 2 0 0 2 0 0 2 0 0 3 1 0 1 0 1 0 2 0 0 0";
+    return text + " 3 2 0 0 2 0 0 2 0 0 3 1 0 1 0 1 0 2 0 " +
+           (help.empty() ? std::string("0") : span(help)) + " 0";
 }
 
 /// The picture menu's root (the three-block picture at (2, 1), 30 by 10),
-/// then the Version static in the font `font`, the Options button in
-/// `picture`'s `sequence`, PlayComputer naming that same picture, a
+/// whose help text names Options for Escape, then the Version static in the
+/// font `font`, the Options button in `picture`'s `sequence` with the help
+/// caption "OO", PlayComputer naming that same picture, a
 /// HelpText static opening in state 0 showing "I", an Exit button opening in
 /// state 0 in the same picture, and the other three controls as plain
 /// windows.
 inline std::string
 controls_menu_text(std::string_view font, std::string_view picture, std::string_view sequence) {
-    std::string text = picture_menu_text(2, 1, 30, 10, 1, "Pics.tsf", "AShown");
+    std::string text = picture_menu_text(2, 1, 30, 10, 1, "Pics.tsf", "AShown", "#Esc#Options");
     text.resize(text.find(" " + window("Version", 1, 1, 0)));
     text += " " + static_control("Version", 3, 2, 24, 7, font, "Version");
     text += " " + button_control("PlayComputer", 20, 8, 3, 2, picture, sequence);
     text += " " + window("PlayStory", 1, 1, 0);
-    text += " " + button_control("Options", 12, 1, 3, 2, picture, sequence);
+    text += " " + button_control("Options", 12, 1, 3, 2, picture, sequence, 2, "OO");
     text += " " + window("PlayPlayer", 1, 1, 0);
     text += " " + static_control("HelpText", 20, 0, 10, 3, font, "I", 0);
     text += " " + button_control("Exit", 4, 8, 3, 2, picture, sequence, 0);

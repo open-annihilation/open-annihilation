@@ -15,6 +15,7 @@
 #include "oa/kingdoms/present/surface.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -41,7 +42,7 @@ inline constexpr int32_t right = 0x2;
 inline constexpr int32_t top = 0x4;
 /// The last line ends at the rectangle's bottom edge.
 inline constexpr int32_t bottom = 0x8;
-/// The text is wrapped to the rectangle's width, which is not implemented.
+/// The text is broken into lines at spaces to fit the rectangle's width.
 inline constexpr int32_t wrapped = 0x10;
 } // namespace caption_style
 
@@ -51,6 +52,26 @@ inline constexpr int32_t wrapped = 0x10;
 /// @param right the other
 /// @return true when they are the same name
 [[nodiscard]] bool same_name(std::string_view left, std::string_view right) noexcept;
+
+/// The picture file that holds the pointer's cursor.
+inline constexpr std::string_view cursor_file = "cursors.gaf";
+
+/// The sequence of cursor_file the resting pointer shows.
+inline constexpr std::string_view cursor_sequence = "cursornormal";
+
+/// The picture files and fonts a drawing has read, kept so the next drawing
+/// reads none of them again.
+struct PictureCache {
+    /// Makes a cache that has read nothing.
+    PictureCache();
+    /// Lets go of everything read.
+    ~PictureCache();
+    PictureCache(const PictureCache&) = delete;
+    PictureCache& operator=(const PictureCache&) = delete;
+
+    struct Parts;
+    std::unique_ptr<Parts> parts;
+};
 
 /// What draw_controls drew, or why it stopped.
 struct DrawnControls {
@@ -86,6 +107,57 @@ struct DrawnControls {
     oa::kingdoms::present::surface::Frame& frame
 );
 
+/// Draws the controls as draw_controls does, reading each picture file and
+/// font once for every drawing that shares `cache`.
+///
+/// @param store the installation's files
+/// @param root the screen's first control, whose children are drawn
+/// @param[in,out] frame the frame the background is already in
+/// @param[in,out] cache the files read so far
+/// @return a line per control, or the reason a picture or font could not be
+///     drawn
+[[nodiscard]] DrawnControls draw_controls(
+    oa::AssetStore& store,
+    const oa::formats::gui::Widget& root,
+    oa::kingdoms::present::surface::Frame& frame,
+    PictureCache& cache
+);
+
+/// Draws the resting pointer's cursor, the first frame of cursor_sequence in
+/// `anims/` cursor_file in that file's colours, with its origin at the
+/// pointer, leaving out its transparent samples.
+///
+/// @param store the installation's files
+/// @param[in,out] frame the frame drawn into
+/// @param x the pointer's column
+/// @param y the pointer's row
+/// @param[in,out] cache the files read so far
+/// @return empty when it was drawn; otherwise why it could not be
+[[nodiscard]] std::string draw_cursor(
+    oa::AssetStore& store,
+    oa::kingdoms::present::surface::Frame& frame,
+    int32_t x,
+    int32_t y,
+    PictureCache& cache
+);
+
+/// Breaks a caption into lines no wider than `width`, measured as
+/// draw_caption measures them: a character's step and the pair it forms
+/// with the next byte add up while they stay below the width; a line feed
+/// starts a new line; the character that reaches the width breaks the line
+/// at the last space before it, which becomes a line feed, and the count
+/// starts again after it.
+///
+/// @param[in,out] text the caption, its spaces turned into line feeds where
+///     it breaks
+/// @param width the widest a line may be
+/// @param font the font that measures it
+/// @return the number of lines; 0 when `width` is below 1, or when a line
+///     reaches the width with no space after its start to break at (lines
+///     broken before it stay broken)
+[[nodiscard]] int32_t
+wrap_caption(std::string& text, int32_t width, const oa::formats::fnt::Font& font);
+
 /// Draws a caption in a font inside a rectangle of the frame.
 ///
 /// Each line ends at a line feed or at the end of the text. A character
@@ -97,8 +169,11 @@ struct DrawnControls {
 /// `style` puts it at the left or the right edge, and the text is centred in
 /// the height unless `style` puts it at the top or the bottom; a line that
 /// would start above the rectangle is not drawn, and lines stop once the
-/// next would end below it. Spaces, carriage returns and line feeds are not
-/// drawn. A glyph is drawn with its origin at the pen, in the font's colours
+/// next would end below it. With `caption_style::wrapped`, the text is first
+/// broken into lines no wider than the rectangle at its last space that
+/// fits, and more than one line stand one and a half line heights apart; a
+/// line with no space to break at draws nothing. Spaces, carriage returns
+/// and line feeds are not drawn. At most 767 bytes of the caption are drawn. A glyph is drawn with its origin at the pen, in the font's colours
 /// as an interface picture, leaving out pixels of its transparency index.
 ///
 /// @param[in,out] frame the frame drawn into
@@ -109,8 +184,7 @@ struct DrawnControls {
 /// @param height the rectangle's height
 /// @param text the caption's bytes; a zero byte ends it
 /// @param style caption_style bits
-/// @return false, drawing nothing, when `style` asks for wrapping or the font
-///     has no colours
+/// @return false, drawing nothing, when the font has no colours
 [[nodiscard]] bool draw_caption(
     oa::kingdoms::present::surface::Frame& frame,
     const oa::formats::fnt::Font& font,

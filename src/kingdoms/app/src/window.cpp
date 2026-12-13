@@ -5,6 +5,9 @@
 
 #include "window.hpp"
 
+#include "device_events.hpp"
+
+#include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/render_policy.hpp"
 #include "oa/app/shell/scaled_world.hpp"
@@ -77,6 +80,8 @@ struct Window::Parts {
     oa::app::TiledTexture texture{};
     bool video{};
     bool uploaded{};
+    /// The keys, buttons and pointer the pushed events hold.
+    oa::app::automation::HeldDevices held{};
     /// Whether the renderer's pixel-art scale mode works, once probed.
     std::optional<bool> pixelart{};
     /// The Menu scaling setting's default: the start reads no settings.
@@ -108,20 +113,88 @@ void Window::open(const char* title, int32_t width, int32_t height) {
     if (parts.window == nullptr)
         throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
     parts.host.create(parts.window);
+    // The game draws the pointer's cursor into its frame.
+    if (!SDL_HideCursor())
+        throw std::runtime_error(std::string("SDL_HideCursor: ") + SDL_GetError());
 }
 
 bool Window::pump(uint32_t wait_ms) {
+    std::vector<MenuEvent> ignored;
+    return pump(wait_ms, ignored);
+}
+
+namespace {
+
+/// The menu's event for an SDL event already in the frame's coordinates;
+/// false for an event the menu does not take.
+[[nodiscard]] bool menu_event(const SDL_Event& event, MenuEvent& made) noexcept {
+    switch (event.type) {
+    case SDL_EVENT_MOUSE_MOTION:
+        made.kind = MenuEvent::Kind::move;
+        made.x = static_cast<int32_t>(event.motion.x);
+        made.y = static_cast<int32_t>(event.motion.y);
+        return true;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (event.button.button != SDL_BUTTON_LEFT)
+            return false;
+        made.kind = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? MenuEvent::Kind::press
+                                                              : MenuEvent::Kind::release;
+        made.x = static_cast<int32_t>(event.button.x);
+        made.y = static_cast<int32_t>(event.button.y);
+        return true;
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
+        made.key = menu_key(static_cast<uint32_t>(event.key.key));
+        made.kind =
+            event.type == SDL_EVENT_KEY_DOWN ? MenuEvent::Kind::key : MenuEvent::Kind::key_up;
+        return static_cast<bool>(made.key);
+    default:
+        return false;
+    }
+}
+
+} // namespace
+
+bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
     bool open = true;
     SDL_Event event{};
     bool waiting = SDL_WaitEventTimeout(&event, static_cast<Sint32>(wait_ms));
     while (waiting) {
-        if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
+        if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
             open = false;
-        else if (parts_->host.take_event(event))
+        } else if (parts_->host.take_event(event)) {
             parts_->remake();
+        } else {
+            MenuEvent made;
+            if (oa::app::convert_event_to_frame(parts_->host.renderer(), event) &&
+                menu_event(event, made))
+                events.push_back(made);
+        }
         waiting = SDL_PollEvent(&event);
     }
     return open;
+}
+
+std::string Window::push(const std::vector<oa::app::automation::InputEvent>& events) {
+    Parts& parts = *parts_;
+    oa::app::automation::WindowPlacement placement;
+    placement.window = parts.window;
+    placement.renderer = parts.host.renderer();
+    placement.window_id = parts.window != nullptr ? SDL_GetWindowID(parts.window) : 0;
+    const float density = parts.window != nullptr ? SDL_GetWindowPixelDensity(parts.window) : 0.0F;
+    if (density > 0.0F)
+        placement.density = density;
+    oa::app::automation::StepMaker maker(placement, parts.held, 0, 0);
+    for (const auto& event : events)
+        if (!maker.make(event, 0, false))
+            return std::string("A point of the input file cannot be placed in the window: ") +
+                   SDL_GetError();
+    for (oa::app::automation::Step& step : maker.steps())
+        if (step.pushed && !SDL_PushEvent(&step.event))
+            return std::string("SDL's event queue refused an event: ") + SDL_GetError();
+    parts.held = maker.held();
+    return {};
 }
 
 void Window::Parts::remake() {

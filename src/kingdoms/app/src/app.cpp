@@ -3,16 +3,19 @@
 
 // Kingdoms behind the shell's game hooks. The start refuses an option it
 // cannot honour, mounts the archives, opens the main menu, draws its
-// background picture and its controls as they rest into the 16-bit frame
-// and presents that frame in a
-// window through the shell's renderer host, frame after frame, until the
-// window closes or the frames asked for are drawn; without a window it draws
-// one frame, or the frames asked for. It says what it cannot do yet.
+// background picture, its controls and the pointer's cursor into the 16-bit
+// frame and presents that frame in a window through the shell's renderer
+// host, frame after frame, until the window closes, Exit is clicked or the
+// frames asked for are drawn; without a window it draws one frame, or the
+// frames asked for. The pointer and keys reach the menu from the window, or
+// from the file --input-events names. It says what it cannot do yet.
 
 #include "oa/kingdoms/app/start.hpp"
 
-#include "run_frames.hpp"
+#include "input_script.hpp"
 #include "menu_controls.hpp"
+#include "menu_input.hpp"
+#include "run_frames.hpp"
 #include "window.hpp"
 
 #include "oa/app/shell/game_hooks.hpp"
@@ -35,7 +38,9 @@
 #include <array>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <span>
@@ -63,12 +68,27 @@ struct Runtime {
     bool headless{false};
     std::filesystem::path snapshot{};
     std::optional<std::size_t> frame_limit{};
+    /// The steps of the input file, and the next one to give.
+    InputScript script{};
+    std::size_t next_step{0};
 
     std::unique_ptr<oa::AssetStore> store{};
     std::size_t archives_mounted{0};
     oa::kingdoms::ui::shell::OpenedScreen screen{};
-    /// The 16-bit frame the screen is drawn into.
+    /// The 16-bit frame that is presented: the menu with the cursor over it.
     std::optional<Frame> frame{};
+    /// The background alone, which each drawing of the menu starts from.
+    std::optional<Frame> background_frame{};
+    /// The background with the controls as they are now, without the cursor.
+    std::optional<Frame> composed{};
+    /// The screen's first control, as the file gives it.
+    oa::formats::gui::Widget root{};
+    /// The picture files and fonts read so far.
+    PictureCache pictures{};
+    /// The menu's controls as window records, and what input does to them.
+    std::unique_ptr<MenuInput> menu{};
+    /// What clicks did, waiting for standard output.
+    std::vector<std::string> pending{};
     /// The picture file the background was drawn from.
     std::string background{};
     /// One line for each of the menu's controls: what it is and what of it
@@ -172,6 +192,52 @@ bool draw_background(Runtime& runtime, const oa::formats::gui::Widget& root) {
     return true;
 }
 
+/// Draws the menu as it is now into `composed`: the background, then the
+/// controls in the states the pointer left them in, the help line showing
+/// its text.
+bool compose_menu(Runtime& runtime) {
+    oa::formats::gui::Widget shown = runtime.root;
+    for (std::size_t index = 0; index < shown.children.size(); ++index)
+        shown.children[index].state = runtime.menu->state(index);
+    if (runtime.menu->help_line() < shown.children.size()) {
+        auto& line = shown.children[runtime.menu->help_line()];
+        if (line.state >= 0) {
+            const auto state = static_cast<std::size_t>(line.state);
+            if (line.texts.size() <= state)
+                line.texts.resize(state + 1);
+            // The help line breaks its text into lines to fit.
+            line.texts[state].alignment = caption_style::wrapped;
+            line.texts[state].text.text = runtime.menu->help_text();
+            line.texts[state].text.length = static_cast<int32_t>(runtime.menu->help_text().size());
+        }
+    }
+    runtime.composed = *runtime.background_frame;
+    auto drawn = draw_controls(*runtime.store, shown, *runtime.composed, runtime.pictures);
+    if (!drawn.problem.empty()) {
+        fail(runtime, std::move(drawn.problem));
+        return false;
+    }
+    return true;
+}
+
+/// Puts the menu with the cursor at the pointer into the presented frame.
+bool draw_pointer(Runtime& runtime) {
+    runtime.frame = *runtime.composed;
+    std::string problem = draw_cursor(
+        *runtime.store,
+        *runtime.frame,
+        runtime.menu->pointer_x(),
+        runtime.menu->pointer_y(),
+        runtime.pictures
+    );
+    if (!problem.empty()) {
+        fail(runtime, std::move(problem));
+        return false;
+    }
+    runtime.changed = true;
+    return true;
+}
+
 bool create_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
     runtime.store = std::make_unique<oa::AssetStore>(runtime.folder);
@@ -199,12 +265,18 @@ bool create_game(void* context) {
     runtime.frame.emplace(runtime.screen.width, runtime.screen.height);
     if (!draw_background(runtime, decoded.value->roots.front()))
         return false;
-    auto drawn = draw_controls(*runtime.store, decoded.value->roots.front(), *runtime.frame);
+    runtime.background_frame = *runtime.frame;
+    runtime.root = decoded.value->roots.front();
+    auto drawn = draw_controls(*runtime.store, runtime.root, *runtime.frame, runtime.pictures);
     if (!drawn.problem.empty()) {
         fail(runtime, std::move(drawn.problem));
         return false;
     }
     runtime.controls = std::move(drawn.lines);
+    runtime.composed = *runtime.frame;
+    runtime.menu = std::make_unique<MenuInput>(runtime.root);
+    if (!draw_pointer(runtime))
+        return false;
     if (!runtime.headless) {
         runtime.window = std::make_unique<Window>();
         runtime.window->open(
@@ -216,11 +288,91 @@ bool create_game(void* context) {
     return true;
 }
 
+/// The menu's event for a device event of a run without a window, whose
+/// points are in the game's space; false for one the menu does not take.
+bool headless_event(
+    Runtime& runtime, const oa::app::automation::InputEvent& event, MenuEvent& made
+) {
+    namespace automation = oa::app::automation;
+    if (event.has_point && event.space != automation::PointSpace::game) {
+        fail(runtime, "A run without a window takes points in the game's space only.");
+        return false;
+    }
+    made.x = event.has_point ? event.x : runtime.menu->pointer_x();
+    made.y = event.has_point ? event.y : runtime.menu->pointer_y();
+    switch (event.kind) {
+    case automation::InputKind::pointer_move:
+        made.kind = MenuEvent::Kind::move;
+        return true;
+    case automation::InputKind::button_down:
+    case automation::InputKind::button_up:
+        made.kind = event.kind == automation::InputKind::button_down ? MenuEvent::Kind::press
+                                                                     : MenuEvent::Kind::release;
+        return event.button == automation::PointerButton::left;
+    case automation::InputKind::key_down:
+    case automation::InputKind::key_up:
+        if (event.keycode == 0) {
+            fail(runtime, "A key of a run without a window needs its keycode.");
+            return false;
+        }
+        made.kind = event.kind == automation::InputKind::key_down ? MenuEvent::Kind::key
+                                                                  : MenuEvent::Kind::key_up;
+        made.key = menu_key(event.keycode);
+        return made.key != 0;
+    default:
+        return false;
+    }
+}
+
 bool receive_input(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
     if (!another_frame(runtime.frame_limit, runtime.frames_drawn, runtime.window != nullptr))
         return false;
-    return !runtime.window || runtime.window->pump(kFrameWaitMs);
+    std::vector<MenuEvent> events;
+    // The input file's step for the frame about to be drawn.
+    if (runtime.next_step < runtime.script.steps.size() &&
+        runtime.script.steps[runtime.next_step].frame == runtime.frames_drawn + 1) {
+        const InputStep& step = runtime.script.steps[runtime.next_step++];
+        if (runtime.window) {
+            std::string problem = runtime.window->push(step.events);
+            if (!problem.empty()) {
+                fail(runtime, std::move(problem));
+                runtime.failed = true;
+                return false;
+            }
+        } else {
+            for (const auto& event : step.events) {
+                MenuEvent made;
+                if (headless_event(runtime, event, made))
+                    events.push_back(made);
+                else if (!runtime.problem.empty()) {
+                    runtime.failed = true;
+                    return false;
+                }
+            }
+        }
+    }
+    const bool open = !runtime.window || runtime.window->pump(kFrameWaitMs, events);
+    const int32_t x = runtime.menu->pointer_x();
+    const int32_t y = runtime.menu->pointer_y();
+    bool changed = false;
+    for (const MenuEvent& event : events) {
+        changed = runtime.menu->handle(event) || changed;
+        for (std::string& line : runtime.menu->take_reports())
+            runtime.pending.push_back(std::move(line));
+        if (runtime.menu->quit())
+            break;
+    }
+    if (changed && !compose_menu(runtime)) {
+        runtime.failed = true;
+        return false;
+    }
+    if ((changed || x != runtime.menu->pointer_x() || y != runtime.menu->pointer_y()) &&
+        !draw_pointer(runtime)) {
+        runtime.failed = true;
+        return false;
+    }
+    return open && !runtime.menu->quit();
 }
 
 bool step_game(void*) {
@@ -236,8 +388,10 @@ void write_report(const Runtime& runtime) {
     for (const std::string& line : runtime.controls)
         std::cout << line << '\n';
     std::cout << "The intro is not played.\n"
-              << "The main menu shows its background picture and its controls as they rest. It "
-                 "plays no movie, shows no pointer, and its buttons do not open a game.\n";
+              << "The main menu shows its background picture, its controls and the pointer. "
+                 "Options and Exit show themselves pressed while held, the help line names the "
+                 "control under the pointer, and Exit ends the game. It plays no movie, and its "
+                 "other buttons open nothing.\n";
     if (runtime.window)
         std::cout << "The frame is presented in the window.\n";
     else
@@ -246,12 +400,21 @@ void write_report(const Runtime& runtime) {
               << std::flush;
 }
 
+/// Writes what clicks did since the last frame.
+void write_pending(Runtime& runtime) {
+    for (const std::string& line : runtime.pending)
+        std::cout << line << '\n';
+    std::cout << std::flush;
+    runtime.pending.clear();
+}
+
 void produce_frame(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
     if (!runtime.reported) {
         write_report(runtime);
         runtime.reported = true;
     }
+    write_pending(runtime);
     ++runtime.frames_drawn;
     if (runtime.window) {
         // A window's snapshot is read back on the last of the frames asked
@@ -266,8 +429,22 @@ void produce_frame(void* context) {
 
 void shutdown_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
+    // Exit clicked before the first frame still reports the menu it reached.
+    if (!runtime.reported && runtime.menu && runtime.menu->quit()) {
+        write_report(runtime);
+        runtime.reported = true;
+    }
+    if (runtime.reported)
+        write_pending(runtime);
     if (runtime.window)
         runtime.window->close();
+    // A window's snapshot is taken on the last of the frames asked for; a
+    // run that ended before it writes none, and says so.
+    if (runtime.window && runtime.reported && !runtime.snapshot.empty() && runtime.frame_limit &&
+        runtime.frames_drawn < *runtime.frame_limit)
+        std::cout << "The run ended after " << runtime.frames_drawn << " of "
+                  << *runtime.frame_limit << " frames: no snapshot is written.\n"
+                  << std::flush;
     // A run without a window writes the frame it ends on in the window's
     // colours.
     if (runtime.headless && runtime.reported && !runtime.snapshot.empty()) {
@@ -308,6 +485,24 @@ int started(const Launch& launch) {
     runtime.headless = launch.headless;
     runtime.snapshot = launch.snapshot;
     runtime.frame_limit = launch.frame_limit;
+    if (!launch.input_events.empty()) {
+        std::ifstream file(launch.input_events, std::ios::binary);
+        if (!file) {
+            write_problem(
+                "The input file " + oa::platform::path_to_utf8(launch.input_events) +
+                " could not be read."
+            );
+            return 1;
+        }
+        const std::string text{
+            std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()
+        };
+        runtime.script = read_input_script(text);
+        if (!runtime.script.problem.empty()) {
+            write_problem(runtime.script.problem);
+            return 1;
+        }
+    }
     if (runtime.folder.empty()) {
         if (const char* named = std::getenv("OA_KINGDOMS_GAME_DIR"))
             runtime.folder = named;
@@ -349,7 +544,7 @@ int run(const Launch& launch) {
 
 namespace {
 
-constexpr std::array<std::string_view, 8> kHonouredOptions{
+constexpr std::array<std::string_view, 9> kHonouredOptions{
     "--game",
     "--game-dir",
     "--skip-intro",
@@ -358,6 +553,7 @@ constexpr std::array<std::string_view, 8> kHonouredOptions{
     "--headless-check",
     "--frames",
     "--snapshot",
+    "--input-events",
 };
 
 } // namespace
@@ -374,7 +570,7 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
         message.append(refused);
         message.append(
             " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
-            "--preferences-file, --headless-check, --frames and --snapshot."
+            "--preferences-file, --headless-check, --frames, --snapshot and --input-events."
         );
         write_problem(message);
         return 2;
@@ -395,6 +591,7 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     launch.headless = facts.headless;
     launch.snapshot = facts.snapshot;
     launch.frame_limit = facts.frame_limit;
+    launch.input_events = facts.input_events;
     return run(launch);
 }
 

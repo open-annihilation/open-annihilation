@@ -25,6 +25,14 @@ bool Window::pump(uint32_t) {
     return false;
 }
 
+bool Window::pump(uint32_t, std::vector<MenuEvent>&) {
+    return false;
+}
+
+std::string Window::push(const std::vector<oa::app::automation::InputEvent>&) {
+    return "This build opens no window.";
+}
+
 void Window::present(
     const oa::kingdoms::present::surface::Frame&, bool, const std::filesystem::path*
 ) {

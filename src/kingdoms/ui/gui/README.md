@@ -220,3 +220,12 @@ begin with one; the desktop is `KingdomsUiBlock`) and holds no pointer to them.
    its arguments and answers the recorded result), call your routine, and compare the bytes with
    the recorded changes. Record a new case with `oa-record-cases` only where none exists.
    `kingdoms-ui-gui-toolkit-access` runs one shared body of each family this way.
+5. A caller in a later layer, which may not use the toolkit's headers (the game's start, for one),
+   binds the same store and hooks (`ToolkitHooks` and `WindowNotify` are in
+   [toolkit_hooks.hpp](include/oa/kingdoms/ui/gui/toolkit_hooks.hpp), apart from the access) and
+   calls the plain functions of [desktop_routing.hpp](include/oa/kingdoms/ui/gui/desktop_routing.hpp)
+   (`src/desktop_routing.cpp`): `route_desktop_message`, `release_button`, `activate_button`,
+   `play_window_sound`, `window_hit`, `window_child_at`, `window_contains`,
+   `window_focus_target`, `window_named`, `window_key_down`, `window_key_up` and the desktop's
+   capture and hover. Each builds the access from a `DesktopRecords` and calls the shared body
+   with `toolkit_rules`' values. `kingdoms-app-input` drives them through the main menu.

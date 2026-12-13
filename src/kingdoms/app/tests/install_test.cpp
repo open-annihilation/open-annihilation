@@ -60,8 +60,9 @@ constexpr const char* kMenu =
     "Control Credits: button at 67,20, 143x156, state 2 of 3, no picture: the main menu makes "
     "it a movie button, which draws nothing at rest.\n"
     "The intro is not played.\n"
-    "The main menu shows its background picture and its controls as they rest. It plays no "
-    "movie, shows no pointer, and its buttons do not open a game.\n"
+    "The main menu shows its background picture, its controls and the pointer. Options and "
+    "Exit show themselves pressed while held, the help line names the control under the "
+    "pointer, and Exit ends the game. It plays no movie, and its other buttons open nothing.\n"
     "The frame is not presented: this run has no window.\n"
     "No skirmish, campaign, saved game, sound or network game can be started.\n";
 

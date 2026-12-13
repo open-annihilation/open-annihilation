@@ -10,6 +10,7 @@ add_library(oa-kingdoms-ui-gui
   src/child_visibility.cpp
   src/controls.cpp
   src/desktop_buttons.cpp
+  src/desktop_routing.cpp
   src/dialog.cpp
   src/gadget_panel.cpp
   src/grid_page.cpp

@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Starts Kingdoms: its name, its archives and the main menu, whose
-// background picture and controls as they rest are drawn into the 16-bit
-// frame and presented in a window through the shell's renderer host. The
-// intro is not played, no movie plays, no pointer is shown, the buttons open
-// nothing, and the start says what it cannot do. An option it cannot honour
-// is refused before anything is read.
+// background picture, controls and pointer are drawn into the 16-bit frame
+// and presented in a window through the shell's renderer host. The pointer
+// hovers and presses the controls, the help line names the one under it,
+// and Exit ends the game. The intro is not played, no movie plays, the other
+// buttons open nothing, and the start says what it cannot do. An option it
+// cannot honour is refused before anything is read.
 #pragma once
 
 #include "oa/app/shell/game_starts.hpp"
@@ -32,6 +33,9 @@ struct Launch {
     /// The frames the run draws (`--frames`); none draws until the window
     /// closes, or one frame in a run with no window.
     std::optional<std::size_t> frame_limit{};
+    /// The file of device events the run plays (`--input-events`); empty
+    /// for none.
+    std::filesystem::path input_events{};
 };
 
 /// Starts Kingdoms, reaches the main menu, draws its background picture and
@@ -47,9 +51,15 @@ struct Launch {
 /// game's version. The main menu's four movie buttons draw nothing at rest.
 /// A picture or font that cannot be drawn ends the start with its reason.
 ///
+/// The pointer's cursor is drawn over the menu at the pointer, which rests
+/// at 0,0 until it moves. The pointer and keys reach the menu from the
+/// window, or from `input_events` (menu_input.hpp says what they do): Exit
+/// clicked ends the run, and a click on another control is reported as not
+/// available yet on standard output.
+///
 /// Without `headless` the start opens a window through the shell's renderer
 /// host and presents the frame in it, frame after frame, until the window
-/// is asked to close or `frame_limit` frames are drawn. With `headless` it
+/// is asked to close, Exit is clicked or `frame_limit` frames are drawn. With `headless` it
 /// opens no window and draws one frame, or `frame_limit` frames.
 ///
 /// At the first frame the report goes to standard output: the game's name,
@@ -58,18 +68,20 @@ struct Launch {
 /// control saying what it is and what of it is drawn, whether the frame is
 /// presented, and what this start cannot do. With `snapshot`, the picture
 /// the run ends on is written there as a binary PPM: with a window, read
-/// back from its renderer on the last of `frame_limit` frames; without one,
+/// back from its renderer on the last of `frame_limit` frames (a run that
+/// ends sooner says so and writes none); without one,
 /// the frame in the window's colours. A start that cannot reach the menu,
 /// draw its picture or write the snapshot writes the reason to standard
 /// error.
 ///
 /// @param launch the folder and what the run is asked to do
-/// @return 0 when the main menu was drawn, 1 when it was not
+/// @return 0 when the main menu was drawn, 1 when it was not or the input
+///     file cannot be read
 [[nodiscard]] int run(const Launch& launch);
 
 /// The options this start honours: `--game`, `--game-dir`, `--skip-intro`,
-/// `--mute`, `--preferences-file`, `--headless-check`, `--frames` and
-/// `--snapshot`. It plays no intro, opens no audio device and opens no
+/// `--mute`, `--preferences-file`, `--headless-check`, `--frames`,
+/// `--snapshot` and `--input-events`. It plays no intro, opens no audio device and opens no
 /// preferences, so `--skip-intro`, `--mute` and `--preferences-file` change
 /// nothing.
 ///
@@ -81,8 +93,8 @@ struct Launch {
 /// The first command word that is not one of honoured_options() ends the
 /// start: standard error names it, nothing is read and the status is 2. So
 /// does `--frames 0`, and `--snapshot` with a window but without `--frames`.
-/// Otherwise the folder, `--headless-check`, `--frames` and `--snapshot` go
-/// to run().
+/// Otherwise the folder, `--headless-check`, `--frames`, `--snapshot` and
+/// `--input-events` go to run().
 ///
 /// @param facts the folder, the command words and the run's options
 /// @return 2 when an option was refused, else what run() returns

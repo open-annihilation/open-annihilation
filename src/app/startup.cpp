@@ -1342,6 +1342,10 @@ take_folder_option(std::string_view argument, ArgumentCursor& cursor, Options& o
         options.snapshot = path_from_utf8(option_value(cursor));
         return true;
     }
+    if (argument == "--input-events") {
+        options.input_events = path_from_utf8(option_value(cursor));
+        return true;
+    }
     if (argument == "--preferences-file") {
         options.preferences_file = path_from_utf8(option_value(cursor));
         return true;
@@ -2223,7 +2227,8 @@ void write_startup_line(std::string_view text) {
                      "[--content GAME[:EXPANSION,...]] [--print-profile] "
                      "[--accept-unimplemented-hacks] "
                      "[--skip-intro] [--first-run] [--frames N] [--headless-check] "
-                     "[--snapshot PATH.ppm] [--preferences-file PATH] [--data-dir PATH] "
+                     "[--snapshot PATH.ppm] [--input-events PATH.json] [--preferences-file PATH] "
+                     "[--data-dir PATH] "
                      "[--user-folder PATH] [--core-prime-api URL] [--log-dir PATH] "
                      "[--mute] "
                      "[--check-navigation [screens|orders|outcomes|zoom|zoom-1366x768|"

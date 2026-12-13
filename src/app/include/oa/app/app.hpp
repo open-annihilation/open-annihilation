@@ -401,6 +401,9 @@ struct Options {
     // (--accept-unimplemented-hacks).
     bool accept_unimplemented_hacks = false;
     fs::path snapshot;
+    // --input-events: a file of device events a game started by --game
+    // reads and plays at the frames it names; empty when not given.
+    fs::path input_events;
     std::optional<fs::path> preferences_file;
     // The player's own folder, which holds the saved games, screenshots,
     // films, recordings and mods (--user-folder); unset: the preferences'

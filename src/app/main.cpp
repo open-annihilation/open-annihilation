@@ -2806,9 +2806,13 @@ int main(int argc, char** argv) {
                 facts.headless = parsed.headless_check;
                 facts.snapshot = parsed.snapshot;
                 facts.frame_limit = parsed.frame_limit;
+                facts.input_events = parsed.input_events;
                 return chosen->start(facts);
             }
         }
+        // Only a game started by --game reads its input from a file.
+        if (!parsed.input_events.empty())
+            throw std::runtime_error("--input-events is taken only by a game that reads it");
         // The restart after an update may name the player's own preferences
         // file; that start is the player's own, from the guard below on.
         forget_own_preferences_file(parsed);

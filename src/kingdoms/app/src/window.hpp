@@ -7,11 +7,17 @@
 // asked to close.
 #pragma once
 
+#include "menu_input.hpp"
+
+#include "input_events.hpp"
+
 #include "oa/kingdoms/present/surface.hpp"
 
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace oa::kingdoms::app {
 
@@ -30,7 +36,8 @@ class Window {
     /// Starts SDL's video, opens the window at a size and makes its renderer
     /// through the shell's renderer host (oa::app::RendererHost::create),
     /// walking SDL's render drivers as the other game does, or taking
-    /// SDL_RENDER_DRIVER's. The window is drawn at one pixel per point.
+    /// SDL_RENDER_DRIVER's. The window is drawn at one pixel per point. The
+    /// system's pointer is hidden over the window: the game draws its own.
     ///
     /// Throws std::runtime_error when SDL's video, the window or the
     /// renderer cannot be made, and in a build without the platform layer,
@@ -51,6 +58,26 @@ class Window {
     /// @param wait_ms the longest wait for the first event, in milliseconds
     /// @return false once the window was asked to close
     [[nodiscard]] bool pump(uint32_t wait_ms);
+
+    /// Takes the events that are waiting as pump(uint32_t) does, and gives
+    /// the pointer's moves, the left button's presses and releases, and the
+    /// keys that have a character code (Enter, Escape, letters, digits) to
+    /// `events`, the pointer placed in the frame's coordinates through the
+    /// renderer's presentation (oa::app::convert_event_to_frame).
+    ///
+    /// @param wait_ms the longest wait for the first event, in milliseconds
+    /// @param[out] events the menu's events, appended in order
+    /// @return false once the window was asked to close
+    [[nodiscard]] bool pump(uint32_t wait_ms, std::vector<MenuEvent>& events);
+
+    /// Pushes device events onto SDL's event queue as the window's own, as
+    /// the automation endpoint pushes an input request's
+    /// (oa/app/automation device_events.hpp): a point in the game's space is
+    /// placed in the window through the renderer. The next pump takes them.
+    ///
+    /// @param events the events, in order
+    /// @return empty when every event was pushed; otherwise why not
+    [[nodiscard]] std::string push(const std::vector<oa::app::automation::InputEvent>& events);
 
     /// Presents a frame. The texture, in the format the host gives the
     /// opaque layers (32-bit, or 5-6-5 on a 16-bit window), is made at the

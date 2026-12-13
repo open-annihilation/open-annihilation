@@ -41,6 +41,10 @@ constexpr std::string_view kPictureFolder = "anims/";
 /// The folder a control's font is read from.
 constexpr std::string_view kFontFolder = "fonts/";
 
+/// The bytes a caption is drawn from, its end included: a longer caption is
+/// cut.
+constexpr std::size_t kCaptionBytes = 0x300;
+
 /// The main menu's movie buttons. They carry no picture of their own and
 /// show a movie of the menu's when the pointer is over them.
 constexpr std::string_view kMovieButtons[] = {
@@ -108,14 +112,25 @@ struct PictureFile {
     bool coloured{false};
 };
 
-/// What one drawing of the controls has read so far.
+} // namespace
+
+/// The picture files and fonts read so far, each read once.
+struct PictureCache::Parts {
+    std::map<std::string, std::unique_ptr<PictureFile>> pictures;
+    std::map<std::string, std::unique_ptr<fnt::Font>> fonts;
+};
+
+namespace {
+
+/// One drawing into a frame, with the files read so far.
 struct Drawing {
-    Drawing(oa::AssetStore& files, Frame& target) : store(files), frame(target) {}
+    Drawing(oa::AssetStore& files, Frame& target, PictureCache::Parts& read)
+        : store(files), frame(target), pictures(read.pictures), fonts(read.fonts) {}
 
     oa::AssetStore& store;
     Frame& frame;
-    std::map<std::string, std::unique_ptr<PictureFile>> pictures;
-    std::map<std::string, std::unique_ptr<fnt::Font>> fonts;
+    std::map<std::string, std::unique_ptr<PictureFile>>& pictures;
+    std::map<std::string, std::unique_ptr<fnt::Font>>& fonts;
     std::string problem;
 };
 
@@ -317,8 +332,8 @@ std::string draw_control(Drawing& drawing, const gui::Widget& control) {
                 text,
                 style
             )) {
-            drawing.problem = "The text of " + control.name.text +
-                              " is wrapped, or its font has no colours, which is not implemented.";
+            drawing.problem =
+                "The font of " + control.name.text + " has no colours in this installation.";
             return {};
         }
         text_drawn = true;
@@ -336,6 +351,32 @@ std::string draw_control(Drawing& drawing, const gui::Widget& control) {
     return line + ".";
 }
 
+/// The step a character's glyph advances the pen: its width, the size of
+/// its x origin and the font's tracking (numeral tracking for a digit); 0
+/// for a byte without a glyph.
+int32_t glyph_advance(const fnt::Font& font, unsigned char c) {
+    const auto& glyph = font.glyphs[c];
+    if (!glyph)
+        return 0;
+    int32_t origin = glyph->origin_x;
+    if (origin < 0)
+        origin = -origin;
+    int32_t step = static_cast<int32_t>(glyph->width) + origin;
+    if (font.kerning.present)
+        step += c >= '0' && c <= '9' ? font.kerning.numeral_tracking : font.kerning.tracking;
+    return step;
+}
+
+/// The kerning pair two bytes form; 0 without a kerning table.
+int32_t pair_adjust(const fnt::Font& font, unsigned char first, unsigned char second) {
+    if (!font.kerning.present)
+        return 0;
+    const auto found = font.kerning.pairs.find(
+        static_cast<uint16_t>((static_cast<uint16_t>(first) << 8U) | second)
+    );
+    return found == font.kerning.pairs.end() ? 0 : found->second;
+}
+
 } // namespace
 
 bool same_name(std::string_view left, std::string_view right) noexcept {
@@ -347,8 +388,71 @@ bool same_name(std::string_view left, std::string_view right) noexcept {
     });
 }
 
+PictureCache::PictureCache() : parts(std::make_unique<Parts>()) {
+}
+
+PictureCache::~PictureCache() = default;
+
+int32_t wrap_caption(std::string& text, int32_t width, const fnt::Font& font) {
+    const auto advance = [&](unsigned char c) { return glyph_advance(font, c); };
+    const auto pair = [&](unsigned char first, unsigned char second) {
+        return pair_adjust(font, first, second);
+    };
+    if (width < 1)
+        return 0;
+    if (text.empty())
+        return 1;
+    const auto byte_at = [&](std::size_t at) -> unsigned char {
+        return at < text.size() ? static_cast<unsigned char>(text[at]) : 0;
+    };
+    int32_t breaks = 0;
+    int32_t used = 0;
+    std::size_t line_start = 0;
+    std::size_t last_space = 0;
+    std::size_t at = 0;
+    do {
+        const unsigned char c = byte_at(at);
+        used += advance(c) + pair(c, byte_at(at + 1));
+        if (used < width) {
+            if (c == '\n') {
+                used = 0;
+                ++breaks;
+            } else if (c == ' ') {
+                last_space = at;
+            }
+        } else {
+            if (last_space == line_start)
+                return 0;
+            used = 0;
+            ++breaks;
+            text[last_space] = '\n';
+            at = last_space;
+            line_start = last_space;
+        }
+        ++at;
+    } while (byte_at(at) != 0);
+    return breaks + 1;
+}
+
 DrawnControls draw_controls(oa::AssetStore& store, const gui::Widget& root, Frame& frame) {
-    Drawing drawing(store, frame);
+    PictureCache cache;
+    return draw_controls(store, root, frame, cache);
+}
+
+std::string
+draw_cursor(oa::AssetStore& store, Frame& frame, int32_t x, int32_t y, PictureCache& cache) {
+    Drawing drawing(store, frame, *cache.parts);
+    gui::Frame named;
+    named.gaf.text = std::string(cursor_file);
+    named.sequence.text = std::string(cursor_sequence);
+    if (!draw_named(drawing, named, x, y))
+        return drawing.problem.empty() ? "The cursor could not be drawn." : drawing.problem;
+    return {};
+}
+
+DrawnControls
+draw_controls(oa::AssetStore& store, const gui::Widget& root, Frame& frame, PictureCache& cache) {
+    Drawing drawing(store, frame, *cache.parts);
     DrawnControls drawn;
     for (const gui::Widget& control : root.children) {
         std::string line = draw_control(drawing, control);
@@ -372,39 +476,34 @@ bool draw_caption(
     std::string_view text,
     int32_t style
 ) {
-    if ((style & caption_style::wrapped) != 0 || !font.palette)
+    if (!font.palette)
         return false;
-    const std::string_view whole = text.substr(0, std::min(text.find('\0'), text.size()));
+    // The caption is drawn from a copy of at most kCaptionBytes - 1 bytes,
+    // which wrapping writes its line breaks into.
+    std::string whole(text.substr(0, std::min({text.find('\0'), text.size(), kCaptionBytes - 1})));
     const auto byte_at = [&](std::size_t at) -> unsigned char {
         return at < whole.size() ? static_cast<unsigned char>(whole[at]) : 0;
     };
-    const auto advance = [&](unsigned char c) -> int32_t {
-        const auto& glyph = font.glyphs[c];
-        if (!glyph)
-            return 0;
-        int32_t origin = glyph->origin_x;
-        if (origin < 0)
-            origin = -origin;
-        int32_t step = static_cast<int32_t>(glyph->width) + origin;
-        if (font.kerning.present)
-            step += c >= '0' && c <= '9' ? font.kerning.numeral_tracking : font.kerning.tracking;
-        return step;
+    const auto advance = [&](unsigned char c) { return glyph_advance(font, c); };
+    const auto pair = [&](unsigned char first, unsigned char second) {
+        return pair_adjust(font, first, second);
     };
-    const auto pair = [&](unsigned char first, unsigned char second) -> int32_t {
-        if (!font.kerning.present)
-            return 0;
-        const auto found = font.kerning.pairs.find(
-            static_cast<uint16_t>((static_cast<uint16_t>(first) << 8U) | second)
-        );
-        return found == font.kerning.pairs.end() ? 0 : found->second;
-    };
-    const int32_t line_height = font.nominal_height;
+    int32_t line_height = font.nominal_height;
+    int32_t lines = 1;
+    if ((style & caption_style::wrapped) != 0) {
+        lines = wrap_caption(whole, width, font);
+        if (lines == 0)
+            return true;
+        // Wrapped lines stand further apart: one and a half lines.
+        if (lines > 1)
+            line_height = font.nominal_height + font.nominal_height / 2;
+    }
     int32_t row = y;
     if ((style & caption_style::top) == 0) {
         if ((style & caption_style::bottom) == 0)
-            row = y + (height - line_height) / 2;
+            row = y + (height - lines * line_height) / 2;
         else
-            row = y - line_height + height;
+            row = y - lines * line_height + height;
     }
     if (whole.empty())
         return true;

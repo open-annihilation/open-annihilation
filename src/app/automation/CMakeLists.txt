@@ -35,6 +35,16 @@ add_library(oa::app::automation_input ALIAS oa-app-automation-input)
 target_include_directories(oa-app-automation-input PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(oa-app-automation-input PUBLIC oa-app-automation-protocol PRIVATE oa-options)
 
+# What those events become as SDL events in a game's window
+# (device_events.hpp): the automation endpoint pushes them, and so does a
+# game that reads its events from a file. Built where SDL is.
+if(TARGET SDL3::SDL3)
+  add_library(oa-app-automation-device-events STATIC device_events.cpp)
+  add_library(oa::app::automation_device_events ALIAS oa-app-automation-device-events)
+  target_link_libraries(oa-app-automation-device-events PUBLIC oa-app-automation-input SDL3::SDL3
+    PRIVATE oa-app-shell-includes)
+endif()
+
 if(TARGET oa-game)
   # A window the automation check drives: one button and the idle clock on
   # the main menu, listed by the endpoint when --fixture-window is given. It
@@ -75,7 +85,8 @@ if(TARGET oa-game)
     "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/include")
   target_link_libraries(oa-app-automation-core
     PUBLIC oa-app-automation-reports
-    PRIVATE oa-app-automation-input oa-app-automation-options oa-app-headers
+    PRIVATE oa-app-automation-input oa-app-automation-device-events oa-app-automation-options
+      oa-app-headers
       oa-ui-frontend-multiplayer oa-ui-frontend-renderer
       oa-ui-key-bindings oa-present
       oa-sim-messages oa-formats-png SDL3::SDL3)
