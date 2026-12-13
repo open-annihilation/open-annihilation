@@ -5,7 +5,7 @@
 #pragma once
 
 #include "oa/kingdoms/sim/map/cells.hpp"
-#include "oa/kingdoms/sim/orders/ground_orders.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
 
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
@@ -23,27 +23,6 @@ inline constexpr std::array<std::string_view, 0> air_strike_not_implemented{};
 /// One world point, three 16.16 coordinates.
 using StrikePoint = oa::kingdoms::sim::map::CellPoint;
 
-/// Move built for one step. Cruise, formation, and hover moves are 0x36 bytes.
-/// The attack run's move is 0x2c bytes and uses the same slot.
-struct AirMove {
-    uint8_t bytes[0x36]{};
-};
-
-/// Orders and moves the caller owns.
-///
-/// One call takes at most one order and one move. A full list ends the program
-/// and names the list. The order list is "air orders". The move list is
-/// "air moves". Giving a slot back after a missing script returns that one
-/// order to the list; the call took it and then released it.
-struct AirStore {
-    KingdomsOrder* orders{};
-    uint32_t order_capacity{};
-    uint32_t order_count{};
-    AirMove* moves{};
-    uint32_t move_capacity{};
-    uint32_t move_count{};
-};
-
 /// Motion words an attack run reads. `surge` is scaled by 0x20000 and shifted
 /// down 16. `surface` bit 0x800 selects the road multiplier and bit 0x1000 the
 /// water multiplier. `pace` is the third point of the attack move.
@@ -56,21 +35,30 @@ struct AirMotion {
 /// Calls these orders make into units that are not declared yet.
 ///
 /// An unset call ends the program and names the call. It does not skip.
-/// The generator state is not a field here; the caller passes it beside these
-/// calls.
+///
+/// New orders come from the order store and new goals from the goal store of
+/// the queue's `OrderQueueEnv`; the order queue's own routines build, queue and
+/// release the orders, and the script kind for a name comes from the queue's
+/// `kind_for_name`. The generator state is not a field here; the caller passes
+/// it beside these calls.
 ///
 /// Who binds each call:
-/// - `script_id_of`, `construct_order`, `destroy_order`, `queue_order`,
-///   `queue_front`, `sleep_order`, `replace_bound`, `pick_nearby`, and
-///   `queue_chosen`: the order-queue unit. `script_id_of` returns the script
-///   byte, or zero when the name is absent. Zero is a real result: the order
-///   is destroyed and the strike takes the failure return. `construct_order`
-///   stores the draft, including the script byte. `queue_front` inserts at the
-///   head; `queue_order` inserts at the tail. `replace_bound` accepts a null
-///   move and then clears the previous bound. `queue_chosen` returns nonzero
-///   when it queued a replacement. Its last four integers are 0, 0, 1, 0.
-/// - `within_span`: the formation-span unit. Nonzero means the unit is inside
-///   the span. The middle argument is 1 and the last is 5.
+/// - `pick_nearby`: the order-queue unit, with `order_pick_nearby_builder` on
+///   the queue's environment. It is a call here because it reads the seats'
+///   pictures and the gather buffer of that environment and draws from its
+///   generator. Returns the unit picked, or null.
+/// - `queue_chosen`: the order-queue unit, with `sim_queue_chosen_order` on the
+///   same environment, for the same reason. It returns nonzero when it queued
+///   an order against `other`. The arguments here are `engage` 0, no position,
+///   `counted` 1 and `force` 0.
+/// - `sleep_order`: the order-queue unit. Puts the order to sleep for that many
+///   ticks.
+/// - `replace_bound`: the order-queue unit. Replaces the order's goal with the
+///   goal token, which is the goal store's grant plus one. A zero token
+///   detaches the goal.
+/// - `beyond_span`: the formation-span unit. Nonzero means the unit is
+///   farther than its span. The second argument is the test's mode, 1, and the
+///   last is the span, 5.
 /// - `rewrite_squad`: the squad-slot unit. One argument, the unit.
 /// - `begin_flight`: movement. The last two integers are zero.
 /// - `selected_weapon`, `set_busy`, `clear_busy`, `store_aim`, `write_aim`,
@@ -81,10 +69,10 @@ struct AirMotion {
 ///   `aim_ground` stores the point's x and z high halves. A z high half of
 ///   0x8000 is stored as 0x8001.
 /// - `make_move_at`, `make_move_bound`, `make_attack_move`, `move_radius`,
-///   `move_heading`, `move_height`, and `move_face`: movement.
-///   `make_move_at` and `make_move_bound` fill a 0x36-byte move.
-///   `make_attack_move` fills a 0x2c-byte move. The radius, heading, height,
-///   and face calls store one word on the move.
+///   `move_heading`, `move_height`, and `move_face`: movement. They write the
+///   goal's bytes. `make_move_at` and `make_move_bound` fill 0x36 bytes and
+///   `make_attack_move` fills 0x2c. The radius, heading, height, and face
+///   calls store one word on the goal.
 /// - `unit_from_ref`, `order_from_ref`, `definition_of`, and `weapon_from_ref`:
 ///   the owners of those records. Zero is absent. A nonzero reference that
 ///   does not resolve ends the program.
@@ -95,25 +83,20 @@ struct AirMotion {
 ///   program when an attack run reads it.
 struct AirHooks {
     void* context{};
-    uint8_t (*script_id_of)(void* context, const char* name){};
-    void (*construct_order)(void* context, KingdomsOrder& order, const OrderSpec& spec){};
-    void (*destroy_order)(void* context, KingdomsOrder& order){};
-    void (*queue_order)(void* context, KingdomsUnit& unit, KingdomsOrder& order){};
-    void (*queue_front)(void* context, KingdomsUnit& unit, KingdomsOrder& order){};
-    void (*sleep_order)(void* context, KingdomsOrder& order, int32_t ticks){};
-    void (*replace_bound)(void* context, KingdomsOrder& order, AirMove* move){};
-    int32_t (*within_span)(void* context, KingdomsUnit& unit, int32_t one, int32_t span){};
-    void (*rewrite_squad)(void* context, KingdomsUnit& unit){};
     KingdomsUnit* (*pick_nearby)(void* context, KingdomsUnit& unit){};
     int32_t (*queue_chosen)(
         void* context,
         KingdomsUnit& unit,
-        KingdomsUnit* other,
-        int32_t third,
-        int32_t fourth,
-        int32_t fifth,
-        int32_t sixth
+        KingdomsUnit& other,
+        int32_t engage,
+        const int32_t* position,
+        int32_t counted,
+        int32_t force
     ){};
+    void (*sleep_order)(void* context, KingdomsOrder& order, int32_t ticks){};
+    void (*replace_bound)(void* context, KingdomsOrder& order, uint32_t goal){};
+    int32_t (*beyond_span)(void* context, KingdomsUnit& unit, int32_t mode, int32_t span){};
+    void (*rewrite_squad)(void* context, KingdomsUnit& unit){};
     void (*begin_flight)(
         void* context, KingdomsUnit& unit, KingdomsOrder& order, int32_t third, int32_t fourth
     ){};
@@ -126,26 +109,26 @@ struct AirHooks {
         void* context, KingdomsUnit& unit, const StrikePoint& point, uint32_t slot
     ){};
     void (*make_move_at)(
-        void* context, AirMove& move, KingdomsOrder& order, const StrikePoint& point
+        void* context, uint8_t* goal, KingdomsOrder& order, const StrikePoint& point
     ){};
     void (*make_move_bound)(
         void* context,
-        AirMove& move,
+        uint8_t* goal,
         KingdomsOrder& order,
         KingdomsUnit* subject,
         const StrikePoint& point
     ){};
     void (*make_attack_move)(
         void* context,
-        AirMove& move,
+        uint8_t* goal,
         KingdomsOrder& order,
         const StrikePoint& point,
         const StrikePoint& pace
     ){};
-    void (*move_radius)(void* context, AirMove& move, int32_t word){};
-    void (*move_heading)(void* context, AirMove& move, int32_t word){};
-    void (*move_height)(void* context, AirMove& move, int32_t word){};
-    void (*move_face)(void* context, AirMove& move, int32_t word){};
+    void (*move_radius)(void* context, uint8_t* goal, int32_t word){};
+    void (*move_heading)(void* context, uint8_t* goal, int32_t word){};
+    void (*move_height)(void* context, uint8_t* goal, int32_t word){};
+    void (*move_face)(void* context, uint8_t* goal, int32_t word){};
     KingdomsUnit* (*unit_from_ref)(void* context, uint32_t ref){};
     KingdomsOrder* (*order_from_ref)(void* context, uint32_t ref){};
     const KingdomsUnitDef* (*definition_of)(void* context, const KingdomsUnit& unit){};
@@ -158,48 +141,52 @@ struct AirHooks {
 ///
 /// Returns 7 when the unit cannot strike, 5 when the order is finished or
 /// replaced, 2 when a move was issued, 0 when the order yielded, 8 when the
-/// unit left the span or the step-out script is missing, and 1 while the
-/// strike continues.
+/// unit is beyond its span while the formation mark is already set and the
+/// draw below 2 is 0, or when the step-out or evade script is missing, and 1
+/// while the strike continues. The formation script missing returns 7.
+///
+/// The seek orders are appended to the unit's queue. The formation, step-out
+/// and evade orders go to the head of it.
 ///
 /// @param unit the unit carrying the order out
 /// @param order the order being carried out
 /// @param flags low byte bits 0x28 and 0x40 change the step; the rest is kept
 ///     for the caller
-/// @param game screen edges and the altitude limit
 /// @param random_state caller-owned generator state
-/// @param store orders and moves this call may take
+/// @param env the order queue's match, order store and goal store; this call
+///     takes at most one order and one goal from them, and a full store ends
+///     the program naming "order" or "goal"
 /// @param hooks calls into units that are not declared yet
 /// @return the status above
 int32_t sim_order_air_strike(
     KingdomsUnit& unit,
     KingdomsOrder& order,
     uint32_t flags,
-    KingdomsGame& game,
     uint32_t& random_state,
-    AirStore& store,
+    OrderQueueEnv& env,
     const AirHooks& hooks
 );
 
 /// Runs one step of an armed hover unit's air-to-ground order.
 ///
 /// The status values match the air strike, and 4 means the hover step changed
-/// phase and will be visited again.
+/// phase and will be visited again. The pause is tested before the limit.
+/// Each new order is queued where the air strike queues it.
 ///
 /// @param unit the unit carrying the order out
 /// @param order the order being carried out
 /// @param flags low byte bits 0x28 and 0x40, and bits 0xe00000, change the step
-/// @param game screen edges and the altitude limit
 /// @param random_state caller-owned generator state
-/// @param store orders and moves this call may take
+/// @param env the order queue's match, order store and goal store; this call
+///     takes at most one order and one goal from them
 /// @param hooks calls into units that are not declared yet
 /// @return the status above
 int32_t sim_order_air_to_ground(
     KingdomsUnit& unit,
     KingdomsOrder& order,
     uint32_t flags,
-    KingdomsGame& game,
     uint32_t& random_state,
-    AirStore& store,
+    OrderQueueEnv& env,
     const AirHooks& hooks
 );
 

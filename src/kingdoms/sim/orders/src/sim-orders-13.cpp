@@ -6,11 +6,12 @@
 #include "oa/kingdoms/sim/orders.hpp"
 
 #include "oa/base/game_math.hpp"
-#include "oa/base/game_math/extended.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace oa::kingdoms::sim::orders {
 namespace {
@@ -21,8 +22,8 @@ constexpr uint32_t k_unit_held = 0x1000u;
 /// Low two flag bits. A target with neither set is not struck.
 constexpr uint32_t k_unit_class_mask = 0x3u;
 
-/// Flag bits 2 and 3. A grounded target with either clear is slept on.
-constexpr uint32_t k_unit_bits_0xc = 0xcu;
+/// Target flag bits 2 and 3. A hover step waits while the target has no motion or either is clear.
+constexpr uint32_t k_unit_flags_move_gate = 0xcu;
 
 /// Activity bit set while the target is searching.
 constexpr uint8_t k_activity_search = 0x4u;
@@ -92,6 +93,18 @@ constexpr uint32_t k_pieces_hover = 0x768u;
 
 /// Pieces stored for a hover wander around the target.
 constexpr uint32_t k_pieces_wander = 0xe70768u;
+
+/// Arguments of the chosen order's queueing: it does not force an engagement,
+/// takes no position, counts the order and does not force the maneuver.
+constexpr int32_t k_chosen_engage = 0;
+constexpr int32_t k_chosen_counted = 1;
+constexpr int32_t k_chosen_force = 0;
+
+/// Bytes of a flight goal.
+constexpr uint32_t k_goal_bytes = 0x36u;
+
+/// Bytes of an attack run's goal.
+constexpr uint32_t k_attack_goal_bytes = 0x2cu;
 
 /// One tick.
 constexpr int32_t k_sleep_one = 1;
@@ -189,32 +202,13 @@ Fn* need(Fn* fn, const char* name) {
     return static_cast<int32_t>(oa::base::game_math::random_bounded(state, bound));
 }
 
-/// Truncates a 64-bit value toward zero and keeps the low 32 bits.
-/// A magnitude that does not fit in a signed 64-bit integer becomes 0.
-[[nodiscard]] int32_t truncate_low32(oa::base::game_math::Extended value) noexcept {
-    if (value.significand == 0 || value.exponent < 0 || value.exponent > 62) {
-        return 0;
-    }
-    const uint32_t shift = static_cast<uint32_t>(63 - value.exponent);
-    const uint64_t shifted = value.significand >> shift;
-    int32_t low = static_cast<int32_t>(static_cast<uint32_t>(shifted));
-    if (value.negative) {
-        low = neg32(low);
-    }
-    return low;
+[[nodiscard]] int32_t sub32(int32_t left, int32_t right) noexcept {
+    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
 }
 
+/// Length in the plane, as the shared tier works it.
 [[nodiscard]] int32_t planar_length(int32_t dx, int32_t dz) noexcept {
-    using oa::base::game_math::Extended;
-    using oa::base::game_math::Precision;
-    const Extended xe = oa::base::game_math::to_extended(dx);
-    const Extended ze = oa::base::game_math::to_extended(dz);
-    const Extended sum = oa::base::game_math::add(
-        oa::base::game_math::multiply(xe, xe, Precision::bits_64),
-        oa::base::game_math::multiply(ze, ze, Precision::bits_64),
-        Precision::bits_64
-    );
-    return truncate_low32(oa::base::game_math::square_root(sum, Precision::bits_64));
+    return oa::base::game_math::truncated_length(dx, 0, dz);
 }
 
 [[nodiscard]] int32_t scaled_product(int32_t left, int32_t right) noexcept {
@@ -307,29 +301,81 @@ slot_weapon(const AirHooks& hooks, const KingdomsUnit& unit, uint32_t slot) {
     return need(hooks.motion_of, "motion_of")(hooks.context, unit);
 }
 
-[[nodiscard]] KingdomsOrder* take_order(AirStore& store) {
-    if (store.orders == nullptr || store.order_count >= store.order_capacity) {
-        end_named("air orders");
+/// The match record the order queue was given.
+[[nodiscard]] const KingdomsGame& game_of(const OrderQueueEnv& env) {
+    if (env.game == nullptr) {
+        not_implemented("game");
     }
-    return &store.orders[store.order_count++];
+    return *env.game;
 }
 
-void release_order(AirStore& store) noexcept {
-    if (store.order_count > 0) {
-        --store.order_count;
+/// Takes the next free slot of the order store, after the one handed out last.
+/// The program allocates each order from the heap with no limit of its own;
+/// the engine's bound is the store's slots, and a store with no free slot ends
+/// the program naming "order". The slot is held until the order is destroyed:
+/// the order queue's own routines give it back, and `build_order` does when the
+/// script is missing.
+[[nodiscard]] KingdomsOrder& take_order(OrderQueueEnv& env) {
+    OrderStore* store = env.orders;
+    if (store == nullptr || store->orders == nullptr || store->in_use == nullptr ||
+        store->capacity < 2) {
+        end_named("order");
     }
+    const uint32_t slots = store->capacity - 1u;
+    for (uint32_t step = 1; step <= slots; ++step) {
+        const uint32_t slot = (store->cursor + step - 1u) % slots + 1u;
+        if (store->in_use[slot] == 0) {
+            store->in_use[slot] = 1;
+            store->cursor = slot;
+            KingdomsOrder& order = store->orders[slot];
+            order = KingdomsOrder{};
+            return order;
+        }
+    }
+    end_named("order");
 }
 
-[[nodiscard]] AirMove* take_move(AirStore& store) {
-    if (store.moves == nullptr || store.move_count >= store.move_capacity) {
-        end_named("air moves");
+/// Gives an order's slot back to the store. The order queue's destroy leaves it
+/// to the caller.
+void release_order(OrderQueueEnv& env, const KingdomsOrder& order) noexcept {
+    env.orders->in_use[&order - env.orders->orders] = 0;
+}
+
+/// One goal granted from the goal store: the token the order keeps, and the
+/// bytes the movement calls fill.
+struct AirGoal {
+    uint32_t token{};
+    uint8_t* bytes{};
+};
+
+/// Takes the next free slot of the goal store, after the one handed out last.
+/// The program allocates each goal from the heap with no limit of its own and
+/// does not survive a null result; the engine's bound is the store's slots, and
+/// a store with no free slot ends the program naming "goal". The token is the
+/// slot plus one, and the slot is given back when the goal is released.
+[[nodiscard]] AirGoal take_goal(OrderQueueEnv& env, uint32_t bytes) {
+    GoalStore* store = env.goals;
+    if (bytes > goal_slot_bytes || store == nullptr || store->bytes == nullptr ||
+        store->in_use == nullptr || store->slot_count == 0) {
+        end_named("goal");
     }
-    return &store.moves[store.move_count++];
+    for (uint32_t step = 1; step <= store->slot_count; ++step) {
+        const uint32_t slot = (store->cursor + step) % store->slot_count;
+        if (store->in_use[slot] == 0) {
+            store->in_use[slot] = 1;
+            store->cursor = slot;
+            AirGoal goal{};
+            goal.token = slot + 1u;
+            goal.bytes = store->bytes + static_cast<std::size_t>(slot) * goal_slot_bytes;
+            std::memset(goal.bytes, 0, bytes);
+            return goal;
+        }
+    }
+    end_named("goal");
 }
 
 [[nodiscard]] KingdomsOrder* build_order(
-    const AirHooks& hooks,
-    AirStore& store,
+    OrderQueueEnv& env,
     const char* name,
     KingdomsUnit* subject,
     const int32_t* position,
@@ -337,37 +383,34 @@ void release_order(AirStore& store) noexcept {
     int32_t extra,
     int32_t limit
 ) {
-    KingdomsOrder* slot = take_order(store);
-    OrderSpec spec{};
-    spec.kind = need(hooks.script_id_of, "script_id_of")(hooks.context, name);
-    spec.target = subject;
-    spec.position = position;
-    spec.count = count;
-    spec.extra = extra;
-    spec.limit = limit;
-    need(hooks.construct_order, "construct_order")(hooks.context, *slot, spec);
-    if (slot->kind == 0) {
-        need(hooks.destroy_order, "destroy_order")(hooks.context, *slot);
-        release_order(store);
+    KingdomsOrder& slot = take_order(env);
+    const uint8_t kind = need(env.hooks.kind_for_name, "kind_for_name")(env.hooks.context, name);
+    order_construct(slot, kind, subject, position, count, extra, limit, 0, 0, 0, 0, 0, 0, env);
+    if (slot.kind == 0) {
+        order_destroy(slot, env);
+        release_order(env, slot);
         return nullptr;
     }
-    return slot;
+    return &slot;
 }
 
-void queue_tail(const AirHooks& hooks, KingdomsUnit& unit, KingdomsOrder& order) {
-    need(hooks.queue_order, "queue_order")(hooks.context, unit, order);
+/// Puts the order at the head of the unit's queue.
+void queue_head(KingdomsUnit& unit, KingdomsOrder& order, OrderQueueEnv& env) {
+    order_queue_at_head(unit, &order, env);
 }
 
-void queue_head(const AirHooks& hooks, KingdomsUnit& unit, KingdomsOrder& order) {
-    need(hooks.queue_front, "queue_front")(hooks.context, unit, order);
+/// Puts the order at the end of the unit's queue.
+void queue_tail(KingdomsUnit& unit, KingdomsOrder& order, OrderQueueEnv& env) {
+    order_queue_front_or_drop(unit, &order, env);
 }
 
 void sleep_for(const AirHooks& hooks, KingdomsOrder& order, int32_t ticks) {
     need(hooks.sleep_order, "sleep_order")(hooks.context, order, ticks);
 }
 
-void bind_move(const AirHooks& hooks, KingdomsOrder& order, AirMove* move) {
-    need(hooks.replace_bound, "replace_bound")(hooks.context, order, move);
+/// Sets the order's goal to the grant, or to none when the token is 0.
+void bind_goal(const AirHooks& hooks, KingdomsOrder& order, uint32_t token) {
+    need(hooks.replace_bound, "replace_bound")(hooks.context, order, token);
 }
 
 [[nodiscard]] int32_t clamp_edge(int32_t coord, int32_t screen) noexcept {
@@ -382,13 +425,9 @@ void bind_move(const AirHooks& hooks, KingdomsOrder& order, AirMove* move) {
     return coord;
 }
 
-[[nodiscard]] int32_t issue_cruise(
-    KingdomsUnit& unit,
-    KingdomsOrder& order,
-    const KingdomsGame& game,
-    AirStore& store,
-    const AirHooks& hooks
-) {
+[[nodiscard]] int32_t
+issue_cruise(KingdomsUnit& unit, KingdomsOrder& order, OrderQueueEnv& env, const AirHooks& hooks) {
+    const KingdomsGame& game = game_of(env);
     const int32_t level = need(hooks.cruise_level, "cruise_level")(hooks.context, unit);
     if (level != game.altitude_limit) {
         return -1;
@@ -397,15 +436,15 @@ void bind_move(const AirHooks& hooks, KingdomsOrder& order, AirMove* move) {
     clamped.x = clamp_edge(unit.pos_x, game.screen_div_x);
     clamped.z = clamp_edge(unit.pos_z, game.screen_div_y);
     const uint16_t heading =
-        oa::base::game_math::direction(unit.pos_x - clamped.x, unit.pos_z - clamped.z);
+        oa::base::game_math::direction(sub32(unit.pos_x, clamped.x), sub32(unit.pos_z, clamped.z));
     const int32_t along_x = neg32(oa::base::game_math::sine_scaled(heading, k_cruise_magnitude));
     const int32_t along_z = neg32(oa::base::game_math::cosine_scaled(heading, k_cruise_magnitude));
     const StrikePoint point{add32(unit.pos_x, along_x), unit.pos_y, add32(unit.pos_z, along_z)};
-    AirMove* move = take_move(store);
-    need(hooks.make_move_at, "make_move_at")(hooks.context, *move, order, point);
-    need(hooks.move_radius, "move_radius")(hooks.context, *move, k_cruise_radius);
+    const AirGoal goal = take_goal(env, k_goal_bytes);
+    need(hooks.make_move_at, "make_move_at")(hooks.context, goal.bytes, order, point);
+    need(hooks.move_radius, "move_radius")(hooks.context, goal.bytes, k_cruise_radius);
     order.pieces |= k_pieces_cruise;
-    bind_move(hooks, order, move);
+    bind_goal(hooks, order, goal.token);
     return 2;
 }
 
@@ -413,8 +452,8 @@ void bind_move(const AirHooks& hooks, KingdomsOrder& order, AirMove* move) {
     if (order.limit == 0) {
         return false;
     }
-    const int32_t dx = high_half(unit.pos_x) - static_cast<int32_t>(order.mark_x);
-    const int32_t dz = high_half(unit.pos_z) - static_cast<int32_t>(order.mark_z);
+    const int32_t dx = sub32(high_half(unit.pos_x), static_cast<int32_t>(order.mark_x));
+    const int32_t dz = sub32(high_half(unit.pos_z), static_cast<int32_t>(order.mark_z));
     return planar_length(dx, dz) >= order.limit;
 }
 
@@ -430,12 +469,12 @@ void bind_move(const AirHooks& hooks, KingdomsOrder& order, AirMove* move) {
     KingdomsUnit& unit,
     KingdomsOrder& order,
     uint32_t& random_state,
-    AirStore& store,
+    OrderQueueEnv& env,
     const AirHooks& hooks
 ) {
-    const int32_t inside =
-        need(hooks.within_span, "within_span")(hooks.context, unit, k_span_mode, k_span_limit);
-    if (inside != 0) {
+    const int32_t beyond =
+        need(hooks.beyond_span, "beyond_span")(hooks.context, unit, k_span_mode, k_span_limit);
+    if (beyond != 0) {
         if ((order.marks & k_mark_formation) != 0 && draw(random_state, k_draw_coin) == 0) {
             KingdomsOrder* next = resolve_order(hooks, order.next);
             const bool rewrite = next == nullptr || (next->marks & k_mark_keep) == 0 ||
@@ -447,13 +486,12 @@ void bind_move(const AirHooks& hooks, KingdomsOrder& order, AirMove* move) {
         }
         order.marks |= k_mark_formation;
         const int32_t extra = formation_extra(order);
-        KingdomsOrder* built = build_order(
-            hooks, store, k_script_formation, nullptr, nullptr, 0, extra, k_formation_limit
-        );
+        KingdomsOrder* built =
+            build_order(env, k_script_formation, nullptr, nullptr, 0, extra, k_formation_limit);
         if (built == nullptr) {
             return 7;
         }
-        queue_tail(hooks, unit, *built);
+        queue_head(unit, *built, env);
         return 0;
     }
     if ((order.marks & k_mark_formation) != 0 && draw(random_state, k_draw_formation) == 0) {
@@ -471,25 +509,24 @@ void bind_move(const AirHooks& hooks, KingdomsOrder& order, AirMove* move) {
     return !alive || held;
 }
 
-[[nodiscard]] int32_t queue_seek(KingdomsUnit& unit, KingdomsOrder* built, const AirHooks& hooks) {
+[[nodiscard]] int32_t queue_seek(KingdomsUnit& unit, KingdomsOrder* built, OrderQueueEnv& env) {
     if (built == nullptr) {
         return 5;
     }
-    queue_head(hooks, unit, *built);
+    queue_tail(unit, *built, env);
     return 5;
 }
 
-[[nodiscard]] int32_t
-early_seek(KingdomsUnit& unit, KingdomsOrder& order, AirStore& store, const AirHooks& hooks) {
+[[nodiscard]] int32_t early_seek(KingdomsUnit& unit, KingdomsOrder& order, OrderQueueEnv& env) {
     if (order.next != 0) {
         return 5;
     }
-    KingdomsOrder* built = build_order(hooks, store, k_script_seek, nullptr, &unit.pos_x, 0, 0, 0);
-    return queue_seek(unit, built, hooks);
+    KingdomsOrder* built = build_order(env, k_script_seek, nullptr, &unit.pos_x, 0, 0, 0);
+    return queue_seek(unit, built, env);
 }
 
 [[nodiscard]] int32_t
-late_seek(KingdomsUnit& unit, KingdomsOrder& order, AirStore& store, const AirHooks& hooks) {
+late_seek(KingdomsUnit& unit, KingdomsOrder& order, OrderQueueEnv& env, const AirHooks& hooks) {
     if (order.next != 0) {
         return 5;
     }
@@ -498,8 +535,8 @@ late_seek(KingdomsUnit& unit, KingdomsOrder& order, AirStore& store, const AirHo
     }
     KingdomsUnit* target = resolve_unit(hooks, order.target);
     KingdomsUnit* subject = dead_or_held(target) ? nullptr : target;
-    KingdomsOrder* built = build_order(hooks, store, k_script_seek, subject, &order.pos_x, 0, 0, 0);
-    return queue_seek(unit, built, hooks);
+    KingdomsOrder* built = build_order(env, k_script_seek, subject, &order.pos_x, 0, 0, 0);
+    return queue_seek(unit, built, env);
 }
 
 [[nodiscard]] bool target_rejected(const KingdomsUnit& target) noexcept {
@@ -521,6 +558,8 @@ void copy_position(KingdomsOrder& order, const KingdomsUnit& from) noexcept {
     order.pos_z = from.pos_z;
 }
 
+/// Asks for a nearby unit to engage instead. Returns 5 when the order queue
+/// took one and queued an order against it, otherwise -1.
 [[nodiscard]] int32_t
 chosen_or_continue(KingdomsUnit& unit, KingdomsOrder& order, const AirHooks& hooks) {
     KingdomsUnit* picked = need(hooks.pick_nearby, "pick_nearby")(hooks.context, unit);
@@ -531,8 +570,9 @@ chosen_or_continue(KingdomsUnit& unit, KingdomsOrder& order, const AirHooks& hoo
     if (picked == target) {
         return -1;
     }
-    const int32_t queued =
-        need(hooks.queue_chosen, "queue_chosen")(hooks.context, unit, picked, 0, 0, 1, 0);
+    const int32_t queued = need(hooks.queue_chosen, "queue_chosen")(
+        hooks.context, unit, *picked, k_chosen_engage, nullptr, k_chosen_counted, k_chosen_force
+    );
     return queued != 0 ? 5 : -1;
 }
 
@@ -578,7 +618,7 @@ int32_t issue_attack(
     KingdomsOrder& order,
     StrikePoint point,
     int32_t saved,
-    AirStore& store,
+    OrderQueueEnv& env,
     const AirHooks& hooks
 ) {
     KingdomsUnit* target = resolve_unit(hooks, order.target);
@@ -586,12 +626,15 @@ int32_t issue_attack(
         not_implemented("unit");
     }
     const AirMotion pace = motion_of(hooks, *target);
-    AirMove* move = take_move(store);
-    need(hooks.make_attack_move, "make_attack_move")(hooks.context, *move, order, point, pace.pace);
-    const uint16_t facing =
-        oa::base::game_math::direction(unit.pos_x - order.pos_x, unit.pos_z - order.pos_z);
-    need(hooks.move_face, "move_face")(hooks.context, *move, static_cast<int32_t>(facing));
-    bind_move(hooks, order, move);
+    const AirGoal goal = take_goal(env, k_attack_goal_bytes);
+    need(hooks.make_attack_move, "make_attack_move")(
+        hooks.context, goal.bytes, order, point, pace.pace
+    );
+    const uint16_t facing = oa::base::game_math::direction(
+        sub32(unit.pos_x, order.pos_x), sub32(unit.pos_z, order.pos_z)
+    );
+    need(hooks.move_face, "move_face")(hooks.context, goal.bytes, static_cast<int32_t>(facing));
+    bind_goal(hooks, order, goal.token);
     sleep_for(hooks, order, saved);
     order.pieces |= k_pieces_attack;
     return 2;
@@ -609,7 +652,8 @@ StrikePoint approach_point(
     const AirMotion motion = motion_of(hooks, unit);
     StrikePoint point{order.pos_x, order.pos_y, order.pos_z};
     apply_surge(point, unit, *def, motion);
-    uint16_t heading = oa::base::game_math::direction(point.x - unit.pos_x, point.z - unit.pos_z);
+    uint16_t heading =
+        oa::base::game_math::direction(sub32(point.x, unit.pos_x), sub32(point.z, unit.pos_z));
     if (jitter) {
         const int32_t turn = draw(random_state, k_draw_heading);
         heading = static_cast<uint16_t>(
@@ -626,12 +670,12 @@ int32_t direct_approach(
     int32_t range,
     int32_t saved,
     uint32_t& random_state,
-    AirStore& store,
+    OrderQueueEnv& env,
     const AirHooks& hooks
 ) {
     const int32_t magnitude = static_cast<int32_t>(static_cast<uint32_t>(range) << 16);
     const StrikePoint point = approach_point(unit, order, magnitude, random_state, false, hooks);
-    return issue_attack(unit, order, point, saved, store, hooks);
+    return issue_attack(unit, order, point, saved, env, hooks);
 }
 
 int32_t break_approach(
@@ -641,7 +685,7 @@ int32_t break_approach(
     int32_t half,
     int32_t saved,
     uint32_t& random_state,
-    AirStore& store,
+    OrderQueueEnv& env,
     const AirHooks& hooks
 ) {
     const int32_t first = draw(random_state, static_cast<uint32_t>(half));
@@ -651,7 +695,7 @@ int32_t break_approach(
     const int32_t units = add32(add32(range, spread), second);
     const int32_t magnitude = static_cast<int32_t>(static_cast<uint32_t>(units) << 16);
     const StrikePoint point = approach_point(unit, order, magnitude, random_state, true, hooks);
-    return issue_attack(unit, order, point, saved, store, hooks);
+    return issue_attack(unit, order, point, saved, env, hooks);
 }
 
 int32_t evade_or_approach(
@@ -660,41 +704,41 @@ int32_t evade_or_approach(
     int32_t range,
     int32_t saved,
     uint32_t& random_state,
-    AirStore& store,
+    OrderQueueEnv& env,
     const AirHooks& hooks
 ) {
-    order.count += saved;
+    order.count = add32(order.count, saved);
     const int32_t sum = draw(random_state, k_draw_count) + draw(random_state, k_draw_count);
     if (order.count < sum) {
-        return direct_approach(unit, order, range, saved, random_state, store, hooks);
+        return direct_approach(unit, order, range, saved, random_state, env, hooks);
     }
-    bind_move(hooks, order, nullptr);
+    bind_goal(hooks, order, 0);
     KingdomsUnit* target = resolve_unit(hooks, order.target);
-    KingdomsOrder* built = build_order(hooks, store, k_script_evade, target, nullptr, 0, 0, 0);
+    KingdomsOrder* built = build_order(env, k_script_evade, target, nullptr, 0, 0, 0);
     if (built == nullptr) {
         return 8;
     }
-    queue_tail(hooks, unit, *built);
+    queue_head(unit, *built, env);
     order.count = 0;
     order.pieces = 0;
     return 0;
 }
 
 struct Bearings {
-    int32_t g1_0{};
-    int32_t g1_2{};
-    int32_t g1_6{};
-    int32_t g1_ok{};
-    int32_t g2_0{};
-    int32_t g2_2{};
-    int32_t g2_6{};
-    int32_t g2_ok{};
+    int32_t target_to_unit_0{};
+    int32_t target_to_unit_2{};
+    int32_t target_to_unit_6{};
+    int32_t target_to_unit_all{};
+    int32_t unit_to_target_0{};
+    int32_t unit_to_target_2{};
+    int32_t unit_to_target_6{};
+    int32_t unit_to_target_all{};
     int32_t ahead{};
     int32_t second_group_ready{};
     int32_t both_bearings_off{};
 };
 
-[[nodiscard]] int32_t group_ok(const KingdomsUnit& first, const KingdomsUnit& second) {
+[[nodiscard]] int32_t all_three_ahead(const KingdomsUnit& first, const KingdomsUnit& second) {
     if (sim_vtol_bearing_ahead(first, second, 0) == 0) {
         return 0;
     }
@@ -706,20 +750,20 @@ struct Bearings {
 
 [[nodiscard]] Bearings read_bearings(const KingdomsUnit& unit, const KingdomsUnit& target) {
     Bearings out{};
-    out.g1_0 = sim_vtol_bearing_ahead(target, unit, 0);
-    out.g1_2 = sim_vtol_bearing_ahead(target, unit, 2);
-    out.g1_6 = sim_vtol_bearing_ahead(target, unit, 6);
-    out.g1_ok = group_ok(target, unit);
-    out.g2_0 = sim_vtol_bearing_ahead(unit, target, 0);
-    out.g2_2 = sim_vtol_bearing_ahead(unit, target, 2);
-    out.g2_6 = sim_vtol_bearing_ahead(unit, target, 6);
-    out.g2_ok = group_ok(unit, target);
-    if (out.g1_0 == 0 && out.g2_0 != 0) {
+    out.target_to_unit_0 = sim_vtol_bearing_ahead(target, unit, 0);
+    out.target_to_unit_2 = sim_vtol_bearing_ahead(target, unit, 2);
+    out.target_to_unit_6 = sim_vtol_bearing_ahead(target, unit, 6);
+    out.target_to_unit_all = all_three_ahead(target, unit);
+    out.unit_to_target_0 = sim_vtol_bearing_ahead(unit, target, 0);
+    out.unit_to_target_2 = sim_vtol_bearing_ahead(unit, target, 2);
+    out.unit_to_target_6 = sim_vtol_bearing_ahead(unit, target, 6);
+    out.unit_to_target_all = all_three_ahead(unit, target);
+    if (out.target_to_unit_0 == 0 && out.unit_to_target_0 != 0) {
         out.ahead = 1;
     }
-    if (out.g1_0 == 0) {
-        out.second_group_ready = out.g2_ok != 0 ? 1 : 0;
-        out.both_bearings_off = out.g2_0 == 0 ? 1 : 0;
+    if (out.target_to_unit_0 == 0) {
+        out.second_group_ready = out.unit_to_target_all != 0 ? 1 : 0;
+        out.both_bearings_off = out.unit_to_target_0 == 0 ? 1 : 0;
     }
     return out;
 }
@@ -729,7 +773,7 @@ int32_t strike_state_two(
     KingdomsOrder& order,
     int32_t saved,
     uint32_t& random_state,
-    AirStore& store,
+    OrderQueueEnv& env,
     const AirHooks& hooks
 ) {
     const uint32_t aim_slot =
@@ -748,15 +792,18 @@ int32_t strike_state_two(
         if (target == nullptr) {
             not_implemented("unit");
         }
-        const int32_t count = (rolled + static_cast<int32_t>(target->footprint_x) +
-                               static_cast<int32_t>(unit.footprint_x))
-                              << k_count_shift;
-        KingdomsOrder* built =
-            build_order(hooks, store, k_script_step, nullptr, nullptr, count, 0, 0);
+        const int32_t count = static_cast<int32_t>(
+            static_cast<uint32_t>(
+                rolled + static_cast<int32_t>(target->footprint_x) +
+                static_cast<int32_t>(unit.footprint_x)
+            )
+            << k_count_shift
+        );
+        KingdomsOrder* built = build_order(env, k_script_step, nullptr, nullptr, count, 0, 0);
         if (built == nullptr) {
             return 8;
         }
-        queue_tail(hooks, unit, *built);
+        queue_head(unit, *built, env);
         sleep_for(hooks, order, k_sleep_one);
         return 0;
     }
@@ -765,7 +812,8 @@ int32_t strike_state_two(
         not_implemented("unit");
     }
     const Bearings bearings = read_bearings(unit, *target);
-    const int32_t length = planar_length(unit.pos_x - order.pos_x, unit.pos_z - order.pos_z);
+    const int32_t length =
+        planar_length(sub32(unit.pos_x, order.pos_x), sub32(unit.pos_z, order.pos_z));
     const int32_t high = high_half(length);
     const uint32_t slot =
         need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit) & 0xffu;
@@ -787,65 +835,64 @@ int32_t strike_state_two(
             return 5;
         }
     }
-    const bool stay_clear = bearings.both_bearings_off == 0 && bearings.g1_0 == 0;
+    const bool stay_clear = bearings.both_bearings_off == 0 && bearings.target_to_unit_0 == 0;
     auto stay = [&]() {
         if (!stay_clear) {
             order.count = 0;
         }
-        return direct_approach(unit, order, range, saved, random_state, store, hooks);
+        return direct_approach(unit, order, range, saved, random_state, env, hooks);
     };
     if (bearings.ahead != 0) {
         // Break off.
-    } else if (bearings.g1_ok != 0) {
-        if (bearings.g2_ok == 0) {
+    } else if (bearings.target_to_unit_all != 0) {
+        if (bearings.unit_to_target_all == 0) {
             return stay();
         }
     } else if (below_quarter) {
         // Break off.
-    } else if (bearings.g2_0 != 0 && below_half) {
+    } else if (bearings.unit_to_target_0 != 0 && below_half) {
         // Break off.
     } else if (above_three) {
         return stay();
-    } else if (bearings.g1_6 != 0 && bearings.g2_6 != 0) {
+    } else if (bearings.target_to_unit_6 != 0 && bearings.unit_to_target_6 != 0) {
         // Break off.
-    } else if (bearings.g1_2 != 0 && bearings.g2_2 != 0) {
+    } else if (bearings.target_to_unit_2 != 0 && bearings.unit_to_target_2 != 0) {
         // Break off.
     } else {
         return stay();
     }
     if (bearings.second_group_ready != 0 && draw(random_state, k_draw_coin) == 0) {
-        return evade_or_approach(unit, order, range, saved, random_state, store, hooks);
+        return evade_or_approach(unit, order, range, saved, random_state, env, hooks);
     }
     if (bearings.ahead != 0 && draw(random_state, k_draw_ahead) == 0) {
-        return evade_or_approach(unit, order, range, saved, random_state, store, hooks);
+        return evade_or_approach(unit, order, range, saved, random_state, env, hooks);
     }
     if (draw(random_state, k_draw_break) != 0) {
-        if (bearings.g1_ok != 0 && bearings.g2_ok != 0) {
+        if (bearings.target_to_unit_all != 0 && bearings.unit_to_target_all != 0) {
             if (draw(random_state, k_draw_five) == 0) {
-                order.count += saved;
+                order.count = add32(order.count, saved);
             }
         } else {
-            order.count += saved;
+            order.count = add32(order.count, saved);
         }
         const int32_t sum = draw(random_state, k_draw_count) + draw(random_state, k_draw_count);
         if (order.count < sum) {
-            return direct_approach(unit, order, range, saved, random_state, store, hooks);
+            return direct_approach(unit, order, range, saved, random_state, env, hooks);
         }
-        return break_approach(unit, order, range, half, saved, random_state, store, hooks);
+        return break_approach(unit, order, range, half, saved, random_state, env, hooks);
     }
-    return evade_or_approach(unit, order, range, saved, random_state, store, hooks);
+    return evade_or_approach(unit, order, range, saved, random_state, env, hooks);
 }
 
 int32_t strike_body(
     KingdomsUnit& unit,
     KingdomsOrder& order,
     uint32_t flags,
-    const KingdomsGame& game,
     uint32_t& random_state,
-    AirStore& store,
+    OrderQueueEnv& env,
     const AirHooks& hooks
 ) {
-    const int32_t cruising = issue_cruise(unit, order, game, store, hooks);
+    const int32_t cruising = issue_cruise(unit, order, env, hooks);
     if (cruising >= 0) {
         return cruising;
     }
@@ -856,7 +903,7 @@ int32_t strike_body(
         sleep_for(hooks, order, k_sleep_one);
         return 0;
     }
-    const int32_t formed = formation_step(unit, order, random_state, store, hooks);
+    const int32_t formed = formation_step(unit, order, random_state, env, hooks);
     if (formed >= 0) {
         return formed;
     }
@@ -890,7 +937,7 @@ int32_t strike_body(
         return 1;
     }
     if (order.state == 2) {
-        return strike_state_two(unit, order, saved, random_state, store, hooks);
+        return strike_state_two(unit, order, saved, random_state, env, hooks);
     }
     return 7;
 }
@@ -924,31 +971,40 @@ hover_altitude(const AirHooks& hooks, const KingdomsUnit& unit, uint32_t slot) {
 }
 
 void finish_hover_move(
-    KingdomsOrder& order, AirMove& move, int32_t altitude, uint32_t pieces, const AirHooks& hooks
+    KingdomsOrder& order,
+    const AirGoal& goal,
+    int32_t altitude,
+    uint32_t pieces,
+    const AirHooks& hooks
 ) {
-    need(hooks.move_radius, "move_radius")(hooks.context, move, k_wander_radius);
-    need(hooks.move_height, "move_height")(hooks.context, move, altitude);
-    bind_move(hooks, order, &move);
+    need(hooks.move_radius, "move_radius")(hooks.context, goal.bytes, k_wander_radius);
+    need(hooks.move_height, "move_height")(hooks.context, goal.bytes, altitude);
+    bind_goal(hooks, order, goal.token);
     order.pieces = pieces;
 }
 
-AirMove* hover_move(
+AirGoal hover_move(
     KingdomsOrder& order,
     const StrikePoint& point,
     KingdomsUnit* target,
-    AirStore& store,
+    OrderQueueEnv& env,
     const AirHooks& hooks
 ) {
-    AirMove* move = take_move(store);
+    const AirGoal move = take_goal(env, k_goal_bytes);
     if (target != nullptr) {
-        need(hooks.make_move_bound, "make_move_bound")(hooks.context, *move, order, target, point);
+        need(hooks.make_move_bound, "make_move_bound")(
+            hooks.context, move.bytes, order, target, point
+        );
         return move;
     }
-    need(hooks.make_move_at, "make_move_at")(hooks.context, *move, order, point);
+    need(hooks.make_move_at, "make_move_at")(hooks.context, move.bytes, order, point);
     const StrikePoint order_point{order.pos_x, order.pos_y, order.pos_z};
-    const uint16_t heading =
-        oa::base::game_math::direction(point.x - order_point.x, point.z - order_point.z);
-    need(hooks.move_heading, "move_heading")(hooks.context, *move, static_cast<int32_t>(heading));
+    const uint16_t heading = oa::base::game_math::direction(
+        sub32(point.x, order_point.x), sub32(point.z, order_point.z)
+    );
+    need(hooks.move_heading, "move_heading")(
+        hooks.context, move.bytes, static_cast<int32_t>(heading)
+    );
     return move;
 }
 
@@ -958,7 +1014,7 @@ int32_t ground_case_three(
     int32_t hover,
     int32_t altitude,
     uint32_t& random_state,
-    AirStore& store,
+    OrderQueueEnv& env,
     const AirHooks& hooks
 ) {
     KingdomsUnit* target = resolve_unit(hooks, order.target);
@@ -968,21 +1024,23 @@ int32_t ground_case_three(
         const StrikePoint aim{order.pos_x, order.pos_y, order.pos_z};
         need(hooks.write_aim, "write_aim")(hooks.context, unit, aim, slot);
     }
-    uint32_t heading_word =
-        oa::base::game_math::direction(unit.pos_x - order.pos_x, unit.pos_z - order.pos_z);
+    uint32_t heading_word = oa::base::game_math::direction(
+        sub32(unit.pos_x, order.pos_x), sub32(unit.pos_z, order.pos_z)
+    );
     if (draw(random_state, k_draw_percent) == 0) {
         if (draw(random_state, k_draw_coin) == 0) {
             const int32_t turn = draw(random_state, k_draw_turn);
-            heading_word = static_cast<uint32_t>(static_cast<int32_t>(heading_word) + turn);
+            heading_word = static_cast<uint32_t>(add32(static_cast<int32_t>(heading_word), turn));
         } else {
             const int32_t turn = draw(random_state, k_draw_turn);
-            heading_word = static_cast<uint32_t>(static_cast<int32_t>(heading_word) - turn);
+            heading_word = static_cast<uint32_t>(sub32(static_cast<int32_t>(heading_word), turn));
         }
     }
-    const int32_t length = planar_length(unit.pos_x - order.pos_x, unit.pos_z - order.pos_z);
+    const int32_t length =
+        planar_length(sub32(unit.pos_x, order.pos_x), sub32(unit.pos_z, order.pos_z));
     const int32_t high = high_half(length);
     int32_t magnitude_units = high;
-    if (abs32(high - hover) > k_hover_close) {
+    if (abs32(sub32(high, hover)) > k_hover_close) {
         magnitude_units =
             abs32(add32(add32(draw(random_state, k_draw_eight), hover), -k_hover_bias));
     } else if (draw(random_state, k_draw_percent) == 0) {
@@ -992,8 +1050,8 @@ int32_t ground_case_three(
     const int32_t magnitude = static_cast<int32_t>(static_cast<uint32_t>(magnitude_units) << 16);
     StrikePoint point{order.pos_x, order.pos_y, order.pos_z};
     subtract_negated_trig(point, static_cast<uint16_t>(heading_word), magnitude);
-    AirMove* move = hover_move(order, point, target, store, hooks);
-    finish_hover_move(order, *move, altitude, k_pieces_wander, hooks);
+    const AirGoal move = hover_move(order, point, target, env, hooks);
+    finish_hover_move(order, move, altitude, k_pieces_wander, hooks);
     const int32_t ticks = draw(random_state, k_draw_delay) + k_sleep_approach;
     sleep_for(hooks, order, ticks);
     return 1;
@@ -1003,23 +1061,22 @@ int32_t ground_body(
     KingdomsUnit& unit,
     KingdomsOrder& order,
     uint32_t flags,
-    const KingdomsGame& game,
     uint32_t& random_state,
-    AirStore& store,
+    OrderQueueEnv& env,
     const AirHooks& hooks
 ) {
-    const int32_t cruising = issue_cruise(unit, order, game, store, hooks);
+    const int32_t cruising = issue_cruise(unit, order, env, hooks);
     if (cruising >= 0) {
         return cruising;
-    }
-    if (outside_limit(unit, order)) {
-        return 5;
     }
     if ((flags & k_flags_pause) != 0) {
         sleep_for(hooks, order, k_sleep_one);
         return 0;
     }
-    const int32_t formed = formation_step(unit, order, random_state, store, hooks);
+    if (outside_limit(unit, order)) {
+        return 5;
+    }
+    const int32_t formed = formation_step(unit, order, random_state, env, hooks);
     if (formed >= 0) {
         return formed;
     }
@@ -1055,13 +1112,16 @@ int32_t ground_body(
             copy_position(order, *target);
         }
         need(hooks.set_busy, "set_busy")(hooks.context, unit, k_busy_aim);
-        const int32_t length = planar_length(order.pos_x - unit.pos_x, order.pos_z - unit.pos_z);
+        const int32_t length =
+            planar_length(sub32(order.pos_x, unit.pos_x), sub32(order.pos_z, unit.pos_z));
         if (high_half(length) > hover + k_hover_far) {
             const StrikePoint aim{order.pos_x, order.pos_y, order.pos_z};
-            AirMove* move = take_move(store);
-            need(hooks.make_move_at, "make_move_at")(hooks.context, *move, order, aim);
-            need(hooks.move_radius, "move_radius")(hooks.context, *move, hover + k_hover_radius);
-            bind_move(hooks, order, move);
+            const AirGoal move = take_goal(env, k_goal_bytes);
+            need(hooks.make_move_at, "make_move_at")(hooks.context, move.bytes, order, aim);
+            need(hooks.move_radius, "move_radius")(
+                hooks.context, move.bytes, hover + k_hover_radius
+            );
+            bind_goal(hooks, order, move.token);
             order.pieces = k_pieces_hover;
             sleep_for(hooks, order, k_sleep_approach);
             return 2;
@@ -1089,14 +1149,14 @@ int32_t ground_body(
         return 1;
     }
     if (order.state == 3) {
-        return ground_case_three(unit, order, hover, altitude, random_state, store, hooks);
+        return ground_case_three(unit, order, hover, altitude, random_state, env, hooks);
     }
     if (order.state == 4) {
         if (unit.stage < k_stage_step) {
             if ((flags & k_flags_wait) != 0 && draw(random_state, k_draw_coin) == 0) {
                 KingdomsUnit* target = resolve_unit(hooks, order.target);
                 if (target != nullptr &&
-                    (target->motion == 0 || (target->flags & k_unit_bits_0xc) == 0)) {
+                    (target->motion == 0 || (target->flags & k_unit_flags_move_gate) == 0)) {
                     sleep_for(hooks, order, k_sleep_one);
                     return 1;
                 }
@@ -1105,7 +1165,7 @@ int32_t ground_body(
             sleep_for(hooks, order, k_sleep_one);
             return 4;
         }
-        order.count += 1;
+        order.count = add32(order.count, 1);
         if (order.extra != 0 && draw(random_state, k_draw_coin) == 0) {
             const int32_t replaced = chosen_or_continue(unit, order, hooks);
             if (replaced == 5) {
@@ -1114,13 +1174,14 @@ int32_t ground_body(
         }
         const int32_t rolled = draw(random_state, k_draw_ten) + draw(random_state, k_draw_ten) +
                                draw(random_state, k_draw_ten);
-        const int32_t count = (rolled + static_cast<int32_t>(unit.footprint_x)) << k_count_shift;
-        KingdomsOrder* built =
-            build_order(hooks, store, k_script_step, nullptr, nullptr, count, 0, 0);
+        const int32_t count = static_cast<int32_t>(
+            static_cast<uint32_t>(rolled + static_cast<int32_t>(unit.footprint_x)) << k_count_shift
+        );
+        KingdomsOrder* built = build_order(env, k_script_step, nullptr, nullptr, count, 0, 0);
         if (built == nullptr) {
             return 8;
         }
-        queue_tail(hooks, unit, *built);
+        queue_head(unit, *built, env);
         order.pieces = 0;
         const int32_t threshold =
             draw(random_state, k_draw_five) + draw(random_state, k_draw_five) + 1;
@@ -1136,8 +1197,8 @@ int32_t ground_body(
     StrikePoint point{order.pos_x, order.pos_y, order.pos_z};
     subtract_negated_trig(point, heading, magnitude);
     KingdomsUnit* target = resolve_unit(hooks, order.target);
-    AirMove* move = hover_move(order, point, target, store, hooks);
-    finish_hover_move(order, *move, altitude, k_pieces_hover, hooks);
+    const AirGoal move = hover_move(order, point, target, env, hooks);
+    finish_hover_move(order, move, altitude, k_pieces_hover, hooks);
     order.state = 3;
     return 4;
 }
@@ -1146,8 +1207,9 @@ int32_t ground_body(
 
 int32_t
 sim_vtol_bearing_ahead(const KingdomsUnit& first, const KingdomsUnit& second, int32_t offset) {
-    const uint16_t bearing =
-        oa::base::game_math::direction(second.pos_x - first.pos_x, second.pos_z - first.pos_z);
+    const uint16_t bearing = oa::base::game_math::direction(
+        sub32(second.pos_x, first.pos_x), sub32(second.pos_z, first.pos_z)
+    );
     const int32_t bearing_sine =
         neg32(oa::base::game_math::sine_scaled(bearing, k_bearing_magnitude));
     const int32_t bearing_cosine =
@@ -1171,34 +1233,32 @@ int32_t sim_order_air_strike(
     KingdomsUnit& unit,
     KingdomsOrder& order,
     uint32_t flags,
-    KingdomsGame& game,
     uint32_t& random_state,
-    AirStore& store,
+    OrderQueueEnv& env,
     const AirHooks& hooks
 ) {
     if ((unit.flags & OA_KINGDOMS_UNIT_ARMED) == 0) {
         return 7;
     }
     if ((flags & k_flags_seek) != 0) {
-        return late_seek(unit, order, store, hooks);
+        return late_seek(unit, order, env, hooks);
     }
     KingdomsUnit* target = resolve_unit(hooks, order.target);
     if (target != nullptr && target_rejected(*target)) {
-        return late_seek(unit, order, store, hooks);
+        return late_seek(unit, order, env, hooks);
     }
     if (target == nullptr && (order.marks & k_mark_seek) != 0) {
-        return early_seek(unit, order, store, hooks);
+        return early_seek(unit, order, env);
     }
-    return strike_body(unit, order, flags, game, random_state, store, hooks);
+    return strike_body(unit, order, flags, random_state, env, hooks);
 }
 
 int32_t sim_order_air_to_ground(
     KingdomsUnit& unit,
     KingdomsOrder& order,
     uint32_t flags,
-    KingdomsGame& game,
     uint32_t& random_state,
-    AirStore& store,
+    OrderQueueEnv& env,
     const AirHooks& hooks
 ) {
     if ((unit.flags & OA_KINGDOMS_UNIT_ARMED) == 0) {
@@ -1213,19 +1273,19 @@ int32_t sim_order_air_to_ground(
     const KingdomsWeapon* gate_weapon = weapon_of(hooks, def_weapon_ref(*def, gate_slot));
     const bool weapon_seeks = (gate_weapon->flags & k_weapon_seek) != 0;
     if ((flags & k_flags_seek) != 0) {
-        return late_seek(unit, order, store, hooks);
+        return late_seek(unit, order, env, hooks);
     }
     KingdomsUnit* target = resolve_unit(hooks, order.target);
     if (target != nullptr && target_rejected(*target)) {
-        return late_seek(unit, order, store, hooks);
+        return late_seek(unit, order, env, hooks);
     }
     if (weapon_seeks) {
-        return late_seek(unit, order, store, hooks);
+        return late_seek(unit, order, env, hooks);
     }
     if (target == nullptr && (order.marks & k_mark_seek) != 0) {
-        return early_seek(unit, order, store, hooks);
+        return early_seek(unit, order, env);
     }
-    return ground_body(unit, order, flags, game, random_state, store, hooks);
+    return ground_body(unit, order, flags, random_state, env, hooks);
 }
 
 } // namespace oa::kingdoms::sim::orders

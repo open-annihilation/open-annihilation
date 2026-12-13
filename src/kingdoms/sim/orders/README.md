@@ -5,7 +5,7 @@ namespace `oa::kingdoms::sim::orders`.
 
 The library is the orders a Kingdoms unit is given. Twenty-three units, one
 source each. Units 04 to 08 hold the computer players' squads and build
-planning. 6 routines are named and have no body yet. VTOL patrol is declared. Air strike and air-to-ground orders have bodies. Reclaim, resurrect, mine standby, a special attack, and a pickup seek have bodies. The ground orders are declared. The builder-squad
+planning. 6 routines are named and have no body yet. VTOL patrol and air-to-air orders are declared. Air strike and air-to-ground orders have bodies. Reclaim, resurrect, mine standby, a special attack, and a pickup seek have bodies. The ground orders are declared. The builder-squad
 routines and the VTOL formation orders and the landing orders are declared. Unit 26 holds the
 piece queue, the step, and self-destruct, and those routines are declared.
 The squad-slot tallies are declared and implemented. Issuing a building and
