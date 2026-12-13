@@ -6,11 +6,13 @@
 #include "oa/kingdoms/sim/map/footprint.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/movement/flyers.hpp"
 
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <span>
 
 namespace oa::kingdoms::sim::map {
 namespace {
@@ -52,10 +54,30 @@ constexpr int32_t los_cell_on = 1;
     std::abort();
 }
 
+[[noreturn]] void missing_phase(int32_t phase) noexcept {
+    std::fprintf(stderr, "not implemented: spray phase %d\n", phase);
+    std::fflush(stderr);
+    std::abort();
+}
+
 [[nodiscard]] const KingdomsGame& match_of(const MapWorld& world) {
-    if (world.game == nullptr)
+    if (world.game == nullptr) {
         missing("match");
+    }
     return *world.game;
+}
+
+[[nodiscard]] std::span<const MapPlot> plot_span(const MapWorld& world) {
+    const KingdomsGame& game = match_of(world);
+    if (game.map_tiles_x < 0 || game.map_tiles_y < 0) {
+        missing("plots");
+    }
+    const auto tiles =
+        static_cast<std::size_t>(game.map_tiles_x) * static_cast<std::size_t>(game.map_tiles_y);
+    if (tiles > 0 && world.plots == nullptr) {
+        missing("plots");
+    }
+    return std::span<const MapPlot>(world.plots, tiles);
 }
 
 [[nodiscard]] uint32_t pack_cell(int32_t x, int32_t z) noexcept {
@@ -106,10 +128,23 @@ constexpr int32_t los_cell_on = 1;
     return world.units + slot;
 }
 
-[[nodiscard]] KingdomsUnit& unit_required(const MapWorld& world, uint32_t ref, const char* name) {
-    KingdomsUnit* unit = unit_from_ref(world, ref);
-    if (unit == nullptr)
+/// A grid link, a chain link and an aim unit word are the unit's slot. 0 is none.
+[[nodiscard]] KingdomsUnit* unit_from_slot(const MapWorld& world, uint32_t slot) noexcept {
+    if (slot == 0 || world.units == nullptr || world.units_end < world.units) {
+        return nullptr;
+    }
+    const auto last = static_cast<uint32_t>(world.units_end - world.units);
+    if (slot > last) {
+        return nullptr;
+    }
+    return world.units + slot;
+}
+
+[[nodiscard]] KingdomsUnit& unit_required(const MapWorld& world, uint32_t slot, const char* name) {
+    KingdomsUnit* unit = unit_from_slot(world, slot);
+    if (unit == nullptr) {
         missing(name);
+    }
     return *unit;
 }
 
@@ -179,31 +214,59 @@ definition_of(const MapWorld& world, const KingdomsUnit& unit) {
     return world.features + index;
 }
 
+[[nodiscard]] GridCell& grid_cell_of(const FootprintHooks& hooks, KingdomsUnit& unit) {
+    if (hooks.unit_grid_cell == nullptr) {
+        missing("unit_grid_cell");
+    }
+    GridCell* cell = hooks.unit_grid_cell(hooks.context, unit);
+    if (cell == nullptr) {
+        missing("unit_grid_cell");
+    }
+    return *cell;
+}
+
+[[nodiscard]] const MotionClock& motion_of(const MapWorld& world, oa_ref32 motion) {
+    if (motion == 0 || world.motions == nullptr) {
+        missing("motion");
+    }
+    const uint32_t index = motion - 1u;
+    if (index >= static_cast<uint32_t>(world.motion_count)) {
+        missing("motion");
+    }
+    return world.motions[index];
+}
+
 /// -1 rejects the cell, 1 starts the grade at one, 0 leaves the grade alone.
+/// A continuation whose anchor is at or past the feature table ends the program.
 [[nodiscard]] int32_t grade_feature(const MapWorld& world, const MapPlot& plot) {
+    const KingdomsGame& game = match_of(world);
     const uint16_t word = plot.feature;
-    if (word == feature_none)
+    if (word == feature_none) {
         return 0;
+    }
     uint16_t index = word;
     if (word >= feature_index_limit) {
-        if (word != feature_continuation)
+        if (word != feature_continuation) {
             return -1;
-        const uint16_t anchor = anchor_of(world, plot).feature;
-        if (anchor >= feature_index_limit)
-            return 0;
-        // A continuation names a real feature. An index past the table has no record.
-        if (anchor >= match_of(world).feature_def_count)
+        }
+        const uint16_t anchor = feature_index(game, plot);
+        if (static_cast<int32_t>(anchor) >= game.feature_def_count) {
             missing("feature_defs");
+        }
         index = anchor;
-    } else if (index >= match_of(world).feature_def_count)
+    } else if (static_cast<int32_t>(index) >= game.feature_def_count) {
         return -1;
-    const KingdomsFeature* feature = feature_at(world, index);
-    if (feature == nullptr)
-        return -1;
-    if ((feature->flags & OA_KINGDOMS_FEATURE_BLOCKING) == 0)
+    }
+    if (world.features == nullptr) {
+        missing("feature_defs");
+    }
+    const KingdomsFeature& feature = world.features[index];
+    if ((feature.flags & OA_KINGDOMS_FEATURE_BLOCKING) == 0) {
         return 0;
-    if ((feature->flags & OA_KINGDOMS_FEATURE_DECAYS) != 0)
+    }
+    if ((feature.flags & OA_KINGDOMS_FEATURE_DECAYS) != 0) {
         return 1;
+    }
     return -1;
 }
 
@@ -292,21 +355,14 @@ void apply_gate_mark(MapPlot& plot, const KingdomsUnitDef& def, uint8_t yard) {
         plot.marks = static_cast<uint16_t>(plot.marks & static_cast<uint16_t>(~plot_mark_gate));
 }
 
-[[nodiscard]] bool below_sea(uint8_t height, uint8_t sea) noexcept {
-    return static_cast<int32_t>(height) + shore_height_bias < static_cast<int32_t>(sea);
+[[nodiscard]] bool below_sea(int32_t height, uint8_t sea) noexcept {
+    return height + shore_height_bias < static_cast<int32_t>(sea);
 }
 
 [[nodiscard]] uint8_t read_cell_height(const FootprintHooks& hooks, int16_t x, int16_t z) {
     if (hooks.cell_height == nullptr)
         missing("cell_height");
     return hooks.cell_height(hooks.context, x, z);
-}
-
-[[nodiscard]] int32_t
-read_ground_height(const FootprintHooks& hooks, int32_t x, int32_t y, int32_t z) {
-    if (hooks.ground_height == nullptr)
-        missing("ground_height");
-    return hooks.ground_height(hooks.context, x, y, z);
 }
 
 [[nodiscard]] KingdomsUnit* link_unit(const MapWorld& world, uint32_t ref) {
@@ -414,6 +470,41 @@ void stamp_visited(void* context, KingdomsUnit& unit) {
     map_stamp_footprint(unit, *visit->world, *visit->hooks);
 }
 
+[[nodiscard]] KingdomsUnit& linked_unit(const MapWorld& world, uint32_t slot) {
+    KingdomsUnit* unit = unit_from_slot(world, slot);
+    if (unit == nullptr) {
+        missing("unit_grid");
+    }
+    return *unit;
+}
+
+void visit_chain(
+    const MapWorld& world,
+    uint32_t head,
+    int32_t x0,
+    int32_t z0,
+    int32_t x1,
+    int32_t z1,
+    void (*visit)(void*, KingdomsUnit&),
+    void* context
+) {
+    for (uint32_t link = head; link != 0;) {
+        KingdomsUnit& unit = linked_unit(world, link);
+        if (x0 <= unit.pos_x && unit.pos_x <= x1 && z0 <= unit.pos_z && unit.pos_z <= z1) {
+            visit(context, unit);
+        }
+        for (uint32_t child = unit.chain; child != 0;) {
+            KingdomsUnit& linked = linked_unit(world, child);
+            if (x0 <= linked.pos_x && linked.pos_x <= x1 && z0 <= linked.pos_z &&
+                linked.pos_z <= z1) {
+                visit(context, linked);
+            }
+            child = linked.chain_next;
+        }
+        link = unit.chain_next;
+    }
+}
+
 [[nodiscard]] int32_t remember_grade(CellGradeWindow& window, int32_t x, int32_t z, int32_t grade) {
     map_store_window_grade(window, x, z, grade);
     return grade;
@@ -424,6 +515,24 @@ void stamp_visited(void* context, KingdomsUnit& unit) {
     if (index < 0 || index >= grade_window_cells)
         missing("cell_window");
     return index;
+}
+
+[[nodiscard]] int32_t add_coordinate(int32_t value, int32_t delta) noexcept {
+    return static_cast<int32_t>(static_cast<uint32_t>(value) + static_cast<uint32_t>(delta));
+}
+
+[[nodiscard]] int32_t move_accepted(
+    const FootprintHooks& hooks,
+    const KingdomsUnitDef& def,
+    const uint8_t* yard,
+    uint32_t cell,
+    int32_t& accepted_height,
+    const MapWorld& world
+) {
+    if (hooks.test_move_cells == nullptr) {
+        missing("map_test_move_cells");
+    }
+    return hooks.test_move_cells(hooks.context, def, yard, 0, cell, 1, 0, accepted_height, world);
 }
 
 } // namespace
@@ -448,100 +557,104 @@ int32_t map_load_window_grade(const CellGradeWindow& window, int32_t x, int32_t 
 }
 
 int32_t map_walk_until_shore_change(
-    const int16_t cell[2],
-    int32_t heading,
-    int16_t out_cell[2],
-    const KingdomsGame& game,
-    const FootprintHooks& hooks
+    const CellIndex& cell, int32_t heading, CellIndex& out_cell, const MapWorld& world
 ) {
-    const int32_t start_x = cell[0];
-    const int32_t start_z = cell[1];
+    const KingdomsGame& game = match_of(world);
+    const int32_t start_x = cell.x;
+    const int32_t start_z = cell.z;
     if (static_cast<uint32_t>(start_x) >= static_cast<uint32_t>(game.map_tiles_x) ||
-        static_cast<uint32_t>(start_z) >= static_cast<uint32_t>(game.map_tiles_y))
+        static_cast<uint32_t>(start_z) >= static_cast<uint32_t>(game.map_tiles_y)) {
         return 0;
-    const bool shore = below_sea(read_cell_height(hooks, cell[0], cell[1]), game.sea_level);
+    }
+    const bool shore =
+        below_sea(map_cell_height_byte(game, plot_span(world), cell), game.sea_level);
     const uint32_t scaled = static_cast<uint32_t>(heading) * shore_heading_scale;
     const auto angle = static_cast<uint16_t>(scaled);
     const int32_t step_x =
         -oa::base::game_math::sine_scaled(angle, static_cast<int32_t>(shore_step));
     const int32_t step_z =
         -oa::base::game_math::cosine_scaled(angle, static_cast<int32_t>(shore_step));
-    out_cell[0] = cell[0];
-    out_cell[1] = cell[1];
-    uint32_t pos_x = (static_cast<uint32_t>(start_x) << cell_shift) + (shore_step / 2);
-    uint32_t pos_z = (static_cast<uint32_t>(start_z) << cell_shift) + (shore_step / 2);
-    while (static_cast<uint32_t>(static_cast<int32_t>(out_cell[0])) <
+    out_cell = cell;
+    const uint32_t half_cell = shore_step / 2;
+    uint32_t pos_x = (static_cast<uint32_t>(start_x) << cell_shift) + half_cell;
+    uint32_t pos_z = (static_cast<uint32_t>(start_z) << cell_shift) + half_cell;
+    while (static_cast<uint32_t>(static_cast<int32_t>(out_cell.x)) <
                static_cast<uint32_t>(game.map_tiles_x) &&
-           static_cast<uint32_t>(static_cast<int32_t>(out_cell[1])) <
+           static_cast<uint32_t>(static_cast<int32_t>(out_cell.z)) <
                static_cast<uint32_t>(game.map_tiles_y) &&
-           below_sea(read_cell_height(hooks, out_cell[0], out_cell[1]), game.sea_level) == shore) {
+           below_sea(map_cell_height_byte(game, plot_span(world), out_cell), game.sea_level) ==
+               shore) {
         pos_x += static_cast<uint32_t>(step_x);
         pos_z += static_cast<uint32_t>(step_z);
-        out_cell[0] = static_cast<int16_t>(static_cast<uint16_t>(pos_x >> cell_shift));
-        out_cell[1] = static_cast<int16_t>(static_cast<uint16_t>(pos_z >> cell_shift));
+        out_cell.x = static_cast<int16_t>(static_cast<uint16_t>(pos_x >> cell_shift));
+        out_cell.z = static_cast<int16_t>(static_cast<uint16_t>(pos_z >> cell_shift));
     }
-    if (static_cast<uint32_t>(static_cast<int32_t>(out_cell[0])) <
+    if (static_cast<uint32_t>(static_cast<int32_t>(out_cell.x)) <
             static_cast<uint32_t>(game.map_tiles_x) &&
-        static_cast<uint32_t>(static_cast<int32_t>(out_cell[1])) <
+        static_cast<uint32_t>(static_cast<int32_t>(out_cell.z)) <
             static_cast<uint32_t>(game.map_tiles_y))
         return 1;
     return 0;
 }
 
 int32_t map_resolve_aim_position(
-    AimPosition& aim, int32_t out_xyz[3], const MapWorld& world, const FootprintHooks& hooks
+    AimPosition& aim, CellPoint& out, const MapWorld& world, const FootprintHooks& hooks
 ) {
     const KingdomsGame& game = match_of(world);
     const bool carried = (aim.flags & aim_use_carried) != 0 && (aim.flags & aim_force_plain) == 0;
     if (carried) {
-        if (aim.carried_unit == 0)
+        if (aim.carried_unit == 0) {
             return 0;
+        }
         KingdomsUnit& unit = unit_required(world, aim.carried_unit, "aim_unit");
-        if (grid_word(hooks, unit) == static_cast<uint32_t>(game.altitude_limit))
+        if (&grid_cell_of(hooks, unit) == world.off_map_cell) {
             return 0;
-        if (hooks.aim_piece_point == nullptr)
+        }
+        if (hooks.aim_piece_point == nullptr) {
             missing("aim_piece_point");
-        int32_t piece[3] = {};
+        }
+        CellPoint piece{};
         hooks.aim_piece_point(hooks.context, piece, unit, aim.piece);
-        aim.x = piece[0];
-        aim.y = piece[1];
-        aim.z = piece[2];
+        aim.x = piece.x;
+        aim.y = piece.y;
+        aim.z = piece.z;
         if ((aim.flags & aim_add_heading) != 0) {
             uint16_t facing = unit.heading;
-            if ((aim.flags & aim_add_bias) != 0)
+            if ((aim.flags & aim_add_bias) != 0) {
                 facing = static_cast<uint16_t>(facing + aim.heading_bias);
-            aim.x += oa::base::game_math::sine_scaled(facing, aim.magnitude);
-            aim.z += oa::base::game_math::cosine_scaled(facing, aim.magnitude);
+            }
+            aim.x = add_coordinate(aim.x, oa::base::game_math::sine_scaled(facing, aim.magnitude));
+            aim.z =
+                add_coordinate(aim.z, oa::base::game_math::cosine_scaled(facing, aim.magnitude));
         }
-        aim.y += static_cast<int32_t>(aim.rise) << height_shift;
+        aim.y = static_cast<int32_t>(
+            static_cast<uint32_t>(aim.y) + (static_cast<uint32_t>(aim.rise) << height_shift)
+        );
     } else if ((aim.flags & aim_keep_height) == 0) {
         KingdomsUnit& unit = unit_required(world, aim.plain_unit, "aim_unit");
         const KingdomsUnitDef& def = definition_of(world, unit);
         int32_t sum = 0;
-        if ((def.trait_flags & OA_KINGDOMS_TRAIT_CRUISE_SIGNED) != 0)
+        if ((def.trait_flags & OA_KINGDOMS_TRAIT_CRUISE_SIGNED) != 0) {
             sum = static_cast<int32_t>(def.cruise_alt) + static_cast<int32_t>(game.sea_level);
-        else {
-            if (hooks.cruise_extra == nullptr)
-                missing("cruise_extra");
-            sum = static_cast<int32_t>(hooks.cruise_extra(hooks.context, unit)) +
+        } else {
+            sum = static_cast<int32_t>(grid_cell_of(hooks, unit).plain_aim) +
                   static_cast<int32_t>(def.cruise_alt);
         }
         aim.y = sum << height_shift;
     }
-    if (aim.y > aim_height_limit)
+    if (aim.y > aim_height_limit) {
         aim.y = aim_height_limit;
-    out_xyz[0] = aim.x;
-    out_xyz[1] = aim.y;
-    out_xyz[2] = aim.z;
+    }
+    out = {aim.x, aim.y, aim.z};
     return 1;
 }
 
-int32_t
-map_step_water_spray(WaterSpray& spray, const KingdomsGame& game, const FootprintHooks& hooks) {
-    spray.x += spray.dx;
-    spray.y += spray.dy;
-    spray.z += spray.dz;
-    const int32_t height = read_ground_height(hooks, spray.x, spray.y, spray.z);
+int32_t map_step_water_spray(WaterDroplet& spray, const MapWorld& world) {
+    const KingdomsGame& game = match_of(world);
+    spray.x = add_coordinate(spray.x, spray.dx);
+    spray.y = add_coordinate(spray.y, spray.dy);
+    spray.z = add_coordinate(spray.z, spray.dz);
+    const int32_t height = map_ground_height(game, plot_span(world), {spray.x, spray.y, spray.z});
     if (static_cast<int32_t>(game.sea_level) <= height)
         return with_low_byte(height, 0);
     spray.countdown -= 1;
@@ -551,6 +664,9 @@ map_step_water_spray(WaterSpray& spray, const KingdomsGame& game, const Footprin
         spray.phase += 1;
         if (spray.phase > spray_phase_limit - 1)
             return with_low_byte(spray.phase, 0);
+        if (spray.phase < 0) {
+            missing_phase(spray.phase);
+        }
         mixed = static_cast<int32_t>(spray_phase_value[spray.phase]);
         spray.phase_value = spray_phase_value[spray.phase];
     }
@@ -559,24 +675,26 @@ map_step_water_spray(WaterSpray& spray, const KingdomsGame& game, const Footprin
 
 int32_t map_step_spray_list(
     SprayList& list,
-    WaterSpray* nodes,
+    SprayNode* nodes,
     int32_t node_count,
     uint32_t& free_head,
-    const KingdomsGame& game,
-    const FootprintHooks& hooks
+    const MapWorld& world
 ) {
-    if (nodes == nullptr || list.sentinel >= static_cast<uint32_t>(node_count))
+    if (nodes == nullptr || list.sentinel >= static_cast<uint32_t>(node_count)) {
         missing("spray");
+    }
     uint32_t index = nodes[list.sentinel].next;
     while (index != list.sentinel) {
-        if (index >= static_cast<uint32_t>(node_count))
+        if (index >= static_cast<uint32_t>(node_count)) {
             missing("spray");
-        WaterSpray& spray = nodes[index];
+        }
+        SprayNode& spray = nodes[index];
         const uint32_t next = spray.next;
-        if ((map_step_water_spray(spray, game, hooks) & 0xff) == 0) {
+        if ((map_step_water_spray(spray.drop, world) & 0xff) == 0) {
             if (spray.prev >= static_cast<uint32_t>(node_count) ||
-                next >= static_cast<uint32_t>(node_count))
+                next >= static_cast<uint32_t>(node_count)) {
                 missing("spray");
+            }
             nodes[spray.prev].next = next;
             nodes[next].prev = spray.prev;
             spray.next = free_head;
@@ -588,12 +706,10 @@ int32_t map_step_spray_list(
     return (list.count & static_cast<int32_t>(0xffffff00u)) | (list.count != 0 ? 1 : 0);
 }
 
-int32_t map_sample_above_sea(
-    const SeaProbe& probe, int32_t sample, const KingdomsGame& game, const FootprintHooks& hooks
-) {
+int32_t map_sample_above_sea(const SeaProbe& probe, int32_t sample, const MapWorld& world) {
+    const KingdomsGame& game = match_of(world);
     if (sample <= probe.limit) {
-        const int32_t height =
-            read_ground_height(hooks, probe.point[0], probe.point[1], probe.point[2]);
+        const int32_t height = map_ground_height(game, plot_span(world), probe.point);
         if (height < static_cast<int32_t>(game.sea_level))
             return 0;
     }
@@ -696,11 +812,13 @@ void map_visit_units_in_world_rect(
     void (*visit)(void* context, KingdomsUnit& unit),
     void* context
 ) {
-    if (visit == nullptr)
+    if (visit == nullptr) {
         missing("visit");
+    }
     const KingdomsGame& game = match_of(world);
-    if (world.unit_grid == nullptr)
+    if (world.world_grid == nullptr) {
         missing("unit_grid");
+    }
     const auto clamp = [](int32_t world_pos, int32_t size) {
         const int32_t bucket = world_pos >> world_bucket_shift;
         if (static_cast<uint32_t>(bucket) >= static_cast<uint32_t>(size))
@@ -714,9 +832,7 @@ void map_visit_units_in_world_rect(
     for (int32_t z = bz0; z <= bz1; ++z) {
         for (int32_t x = bx0; x <= bx1; ++x) {
             const std::ptrdiff_t slot = static_cast<std::ptrdiff_t>(game.unit_grid_x) * z + x;
-            visit_chain(
-                world, world.unit_grid[slot].first, 0, 0, 0, 0, true, x0, z0, x1, z1, visit, context
-            );
+            visit_chain(world, world.world_grid[slot].head, x0, z0, x1, z1, visit, context);
         }
     }
 }
@@ -1173,81 +1289,84 @@ int32_t map_test_move_cells(
 }
 
 int32_t map_grade_rect(
-    CellGrader& grader,
+    const data::defs_movement::MovementClass& grader,
     int32_t origin_x,
     int32_t origin_z,
     int32_t width,
     int32_t height,
     CellGradeWindow& window,
-    const MapWorld& world,
-    const FootprintHooks& hooks
+    const MapWorld& world
 ) {
     const KingdomsGame& game = match_of(world);
     if (origin_x < 0 || origin_z < 0 || origin_x + width >= game.map_tiles_x ||
         origin_z + height >= game.map_tiles_y)
         return 0;
     int32_t best = grade_best;
-    MapPlot* row = &plot_on_map(world, origin_x, origin_z);
     for (int32_t z = 0; z < height; ++z) {
-        MapPlot* plot = row;
-        for (int32_t x = 0; x < width; ++x, ++plot) {
+        for (int32_t x = 0; x < width; ++x) {
+            const MapPlot* plot = map_plot_cell(game, plot_span(world), origin_x + x, origin_z + z);
+            if (plot == nullptr) {
+                missing("plot");
+            }
             const int32_t grade =
-                map_grade_cell(grader, *plot, origin_x + x, origin_z + z, window, world, hooks);
-            if (grade == 0)
+                map_grade_cell(grader, *plot, origin_x + x, origin_z + z, window, world);
+            if (grade == 0) {
                 return 0;
+            }
             if (grade < best)
                 best = grade;
         }
-        row += game.map_tiles_x;
     }
     return best;
 }
 
 int32_t map_grade_rect_with_edges(
-    CellGrader& grader,
+    const data::defs_movement::MovementClass& grader,
     int32_t origin_x,
     int32_t origin_z,
     CellGradeWindow& window,
-    const MapWorld& world,
-    const FootprintHooks& hooks
+    const MapWorld& world
 ) {
-    const int32_t span_x = grader.span_x;
-    const int32_t span_z = grader.span_z;
-    const int32_t inner =
-        map_grade_rect(grader, origin_x, origin_z, span_x, span_z, window, world, hooks);
+    const int32_t span_x = grader.footprint_x;
+    const int32_t span_z = grader.footprint_z;
+    const int32_t inner = map_grade_rect(grader, origin_x, origin_z, span_x, span_z, window, world);
     if (inner <= grade_edge_keep)
         return inner;
-    if (map_grade_rect(grader, origin_x - 1, origin_z - 1, span_x + 1, 1, window, world, hooks) <
-        grade_edge_low)
+    if (map_grade_rect(grader, origin_x - 1, origin_z - 1, span_x + 1, 1, window, world) <
+        grade_edge_low) {
         return grade_edge_keep;
-    if (map_grade_rect(
-            grader, origin_x + span_x, origin_z - 1, 1, span_z + 1, window, world, hooks
-        ) < grade_edge_low)
+    }
+    if (map_grade_rect(grader, origin_x + span_x, origin_z - 1, 1, span_z + 1, window, world) <
+        grade_edge_low) {
         return grade_edge_keep;
-    if (map_grade_rect(grader, origin_x, origin_z + span_z, span_x + 1, 1, window, world, hooks) <
-        grade_edge_low)
+    }
+    if (map_grade_rect(grader, origin_x, origin_z + span_z, span_x + 1, 1, window, world) <
+        grade_edge_low) {
         return grade_edge_keep;
-    if (map_grade_rect(grader, origin_x - 1, origin_z, 1, span_z + 1, window, world, hooks) <
-        grade_edge_low)
+    }
+    if (map_grade_rect(grader, origin_x - 1, origin_z, 1, span_z + 1, window, world) <
+        grade_edge_low) {
         return grade_edge_keep;
+    }
     return inner;
 }
 
 int32_t map_grade_cell(
-    const CellGrader& grader,
+    const data::defs_movement::MovementClass& grader,
     const MapPlot& plot,
     int32_t x,
     int32_t z,
     CellGradeWindow& window,
-    const MapWorld& world,
-    const FootprintHooks& hooks
+    const MapWorld& world
 ) {
     const int32_t stored = map_load_window_grade(window, x, z);
-    if (stored != 0)
+    if (stored != 0) {
         return stored - 1;
+    }
     const int32_t feature = grade_feature(world, plot);
-    if (feature < 0)
+    if (feature < 0) {
         return remember_grade(window, x, z, 0);
+    }
     int32_t grade = feature > 0 ? 1 : grade_best;
     const KingdomsGame& game = match_of(world);
     KingdomsUnit* other = occupant_alive(world, plot.ground_unit);
@@ -1256,42 +1375,50 @@ int32_t map_grade_cell(
         const bool gate = (def.capability_flags & OA_KINGDOMS_CAP_GATE) != 0 &&
                           (plot.marks & plot_mark_gate) != 0;
         if (gate) {
-            if (grade > grade_gate)
+            if (grade > grade_gate) {
                 grade = grade_gate;
-        } else if (other->motion == 0)
+            }
+        } else if (other->motion == 0) {
             return remember_grade(window, x, z, 0);
-        else if (static_cast<uint32_t>(other - world.units) + 1u != grader.ignore_unit) {
-            if (hooks.motion_tick == nullptr)
-                missing("motion_tick");
-            const uint32_t tick = hooks.motion_tick(hooks.context, other->motion);
-            if (tick < grader.tick_hard)
+        } else if (static_cast<uint32_t>(other - world.units) + 1u != grader.noted_unit) {
+            const uint32_t tick = motion_of(world, other->motion).stamp;
+            if (tick < grader.far_tick) {
                 return remember_grade(window, x, z, 0);
-            if (tick < grader.tick_soft && grade > grade_recent)
+            }
+            if (tick < grader.near_tick && grade > grade_recent) {
                 grade = grade_recent;
+            }
         }
     }
     const int32_t sea = game.sea_level;
     const int32_t low = plot.low_height;
     const int32_t high = plot.high_height;
-    if (low < sea - static_cast<int32_t>(grader.below_limit) ||
-        high > sea - static_cast<int32_t>(grader.above_limit))
+    if (low < sea - static_cast<int32_t>(grader.max_water_depth) ||
+        high > sea - static_cast<int32_t>(grader.min_water_depth)) {
         return remember_grade(window, x, z, 0);
+    }
     const uint8_t slope = static_cast<uint8_t>(plot.high_height - plot.low_height);
     const bool underwater = plot.low_height < game.sea_level;
-    const uint8_t soft = underwater ? grader.slope_below_soft : grader.slope_above_soft;
-    const uint8_t hard = underwater ? grader.slope_below_hard : grader.slope_above_hard;
+    const uint8_t soft = underwater ? grader.bad_water_slope : grader.bad_slope;
+    const uint8_t hard = underwater ? grader.max_water_slope : grader.max_slope;
     const bool road = (plot.marks & plot_mark_road) != 0;
-    if (slope > hard)
-        return remember_grade(window, x, z, 0);
-    // A road is not charged for a marginal slope, but it still has to sit in the band.
     if (slope <= soft || road) {
-        if (grade > grade_edge_keep && (low < sea - static_cast<int32_t>(grader.band_low) ||
-                                        high > sea - static_cast<int32_t>(grader.band_high)))
+        if (slope > soft && slope > hard) {
+            return remember_grade(window, x, z, 0);
+        }
+        if (grade > grade_edge_keep &&
+            (low < sea - static_cast<int32_t>(grader.bad_max_water_depth) ||
+             high > sea - static_cast<int32_t>(grader.bad_min_water_depth))) {
             grade = grade_edge_keep;
-    } else if (grade > grade_edge_keep)
+        }
+    } else if (slope > hard)
+        return remember_grade(window, x, z, 0);
+    else if (grade > grade_edge_keep) {
         grade = grade_edge_keep;
-    if (!road && grade > grade_edge_low)
+    }
+    if (!road && grade > grade_edge_low) {
         grade = grade_edge_low;
+    }
     return remember_grade(window, x, z, grade);
 }
 
@@ -1303,8 +1430,9 @@ uint32_t map_find_passable_cell(
     const MapWorld& world,
     const FootprintHooks& hooks
 ) {
-    if (map_test_move_cells(def, yard, 0, packed_cell, 1, 0, accepted_height, world, hooks) != 0)
+    if (move_accepted(hooks, def, yard, packed_cell, accepted_height, world) != 0) {
         return packed_cell;
+    }
     const int32_t origin_x = low_half(packed_cell);
     const int32_t origin_z = high_half(packed_cell);
     int32_t z_low = origin_z;
@@ -1312,38 +1440,39 @@ uint32_t map_find_passable_cell(
     const KingdomsGame& game = match_of(world);
     for (int32_t radius = 1; radius < passable_ring_limit; ++radius) {
         int16_t z_cell = static_cast<int16_t>(origin_z - radius);
-        while (z_cell <= static_cast<int16_t>(origin_z + radius)) {
+        while (static_cast<int32_t>(z_cell) <= origin_z + radius) {
             if (z_cell >= 0 && z_cell < game.map_tiles_y) {
                 int32_t x0 = origin_x - radius;
-                if (x0 < 0)
+                if (x0 < 0) {
                     x0 = 0;
+                }
                 int32_t x1 = origin_x + radius;
-                if (x1 >= game.map_tiles_x)
+                if (x1 >= game.map_tiles_x) {
                     x1 = game.map_tiles_x - 1;
+                }
                 for (int32_t x = x0; static_cast<int16_t>(x) <= static_cast<int16_t>(x1); ++x) {
                     const uint32_t cell = pack_cell(x, z_cell);
-                    if (map_test_move_cells(
-                            def, yard, 0, cell, 1, 0, accepted_height, world, hooks
-                        ) != 0)
+                    if (move_accepted(hooks, def, yard, cell, accepted_height, world) != 0) {
                         return cell;
+                    }
                 }
             }
             z_cell = static_cast<int16_t>(z_cell + static_cast<int16_t>(radius * 2));
         }
         int16_t x_cell = static_cast<int16_t>(origin_x - radius);
-        while (x_cell <= static_cast<int16_t>(origin_x + radius)) {
+        while (static_cast<int32_t>(x_cell) <= origin_x + radius) {
             if (x_cell >= 0 && x_cell < game.map_tiles_x) {
                 const int32_t za = z_low < 0 ? 0 : z_low;
                 const int32_t zb = z_high >= game.map_tiles_y ? game.map_tiles_y - 1 : z_high;
                 for (int32_t z = za; static_cast<int16_t>(z) <= static_cast<int16_t>(zb); ++z) {
                     const uint32_t cell = pack_cell(x_cell, z);
-                    if (map_test_move_cells(
-                            def, yard, 0, cell, 1, 0, accepted_height, world, hooks
-                        ) != 0)
+                    if (move_accepted(hooks, def, yard, cell, accepted_height, world) != 0) {
                         return cell;
+                    }
                 }
             }
-            x_cell = static_cast<int16_t>(x_cell + static_cast<int16_t>(radius * 2));
+            const int32_t column_step = radius * 2;
+            x_cell = static_cast<int16_t>(x_cell + static_cast<int16_t>(column_step));
         }
         z_low -= 1;
         z_high += 1;

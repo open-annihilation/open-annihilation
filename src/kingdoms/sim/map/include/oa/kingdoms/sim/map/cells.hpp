@@ -50,6 +50,41 @@ OA_ASSERT_OFFSET(CellPoint, x, 0);
 OA_ASSERT_OFFSET(CellPoint, y, 4);
 OA_ASSERT_OFFSET(CellPoint, z, 8);
 
+#pragma pack(push, 1)
+
+/// List head of the units standing on one grid cell.
+///
+/// The head is a unit slot at byte 6. Slot 0 is an empty list. Byte 1 is the
+/// plain aim height a unit reads through its grid-cell link. Grade and link
+/// routines do not read the bytes before the head. The head stays at byte 6.
+struct GridCell {
+    uint8_t before{};
+    uint8_t plain_aim{};
+    uint8_t rest[4]{};
+    oa_ref32 head{};
+};
+
+OA_ASSERT_SIZE(GridCell, 10);
+OA_ASSERT_OFFSET(GridCell, plain_aim, 1);
+OA_ASSERT_OFFSET(GridCell, head, 6);
+
+/// Clock read from a unit's motion when a grade meets an occupant.
+///
+/// The stamp is the only field the grade reads. The bytes before it are
+/// carried so the stamp stays at byte 0x28. The motion record's owner should
+/// name that field. A unit motion of 0 is no motion. Any other value is one
+/// past the index in the clocks passed with the map, and a value past that
+/// list ends the program.
+struct MotionClock {
+    uint8_t leading[0x28]{};
+    uint32_t stamp{};
+};
+
+OA_ASSERT_SIZE(MotionClock, 0x2c);
+OA_ASSERT_OFFSET(MotionClock, stamp, 0x28);
+
+#pragma pack(pop)
+
 /// A run of units in the match's unit array. `end` is the last unit, included.
 /// The run is empty when `end` is before `begin`.
 struct UnitWindow {

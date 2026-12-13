@@ -637,15 +637,14 @@ int32_t map_score_rect_edges(
 }
 
 void map_fill_grade_window(
-    const map::CellGrader& grader,
+    const data::defs_movement::MovementClass& grader,
     int32_t x,
     int32_t z,
     int32_t width,
     int32_t height,
     std::span<int32_t> grades,
     map::CellGradeWindow& window,
-    const map::MapWorld& world,
-    const map::FootprintHooks& hooks
+    const map::MapWorld& world
 ) noexcept {
     map::map_clear_cell_window(window, wrap_add(x, -1), wrap_add(z, -1));
     if (height <= 0) {
@@ -669,8 +668,7 @@ void map_fill_grade_window(
             }
             const map::MapPlot& plot =
                 world.plots[static_cast<std::ptrdiff_t>(game->map_tiles_x) * cell_z + cell_x];
-            grades[cursor] =
-                map::map_grade_cell(grader, plot, cell_x, cell_z, window, world, hooks);
+            grades[cursor] = map::map_grade_cell(grader, plot, cell_x, cell_z, window, world);
             ++cursor;
         }
     }

@@ -7,6 +7,7 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -103,57 +104,21 @@ OA_ASSERT_OFFSET(UnitGridCell, first, 6);
 
 /// Grades remembered for a seventeen-by-seventeen patch of cells.
 ///
-/// A stored grade is one more than the grade returned to the caller. Zero in
-/// a slot means the cell has not been graded. The window belongs to the caller.
+/// A stored grade is one more than the grade returned to the caller. A
+/// rejected cell stores 1. Zero in a slot means the cell has not been graded.
+/// The window belongs to the caller. The origin column is stored before the
+/// origin row.
 struct CellGradeWindow {
     int32_t origin_x{};
     int32_t origin_z{};
     int32_t cells[grade_window_cells]{};
 };
 
-/// Limits used while grading one unit's move.
+/// One spray droplet. The first twelve bytes are not list links.
 ///
-/// The ignored unit is one plus a slot, or 0 to ignore nobody. The two tick
-/// limits are compared unsigned with the occupant's motion tick.
-struct CellGrader {
-    uint8_t before[4]{};
-    int16_t span_x{};
-    int16_t span_z{};
-    int16_t below_limit{};
-    int16_t above_limit{};
-    int16_t band_low{};
-    int16_t band_high{};
-    uint8_t slope_above_hard{};
-    uint8_t slope_above_soft{};
-    uint8_t slope_below_hard{};
-    uint8_t slope_below_soft{};
-    uint8_t gap[0x328]{};
-    uint32_t ignore_unit{};
-    uint8_t gap_after_ignore[0xc]{};
-    uint32_t tick_soft{};
-    uint32_t tick_hard{};
-};
-
-OA_ASSERT_SIZE(CellGrader, 0x354);
-OA_ASSERT_OFFSET(CellGrader, span_x, 0x4);
-OA_ASSERT_OFFSET(CellGrader, span_z, 0x6);
-OA_ASSERT_OFFSET(CellGrader, below_limit, 0x8);
-OA_ASSERT_OFFSET(CellGrader, above_limit, 0xa);
-OA_ASSERT_OFFSET(CellGrader, band_low, 0xc);
-OA_ASSERT_OFFSET(CellGrader, band_high, 0xe);
-OA_ASSERT_OFFSET(CellGrader, slope_above_hard, 0x10);
-OA_ASSERT_OFFSET(CellGrader, slope_above_soft, 0x11);
-OA_ASSERT_OFFSET(CellGrader, slope_below_hard, 0x12);
-OA_ASSERT_OFFSET(CellGrader, slope_below_soft, 0x13);
-OA_ASSERT_OFFSET(CellGrader, ignore_unit, 0x33c);
-OA_ASSERT_OFFSET(CellGrader, tick_soft, 0x34c);
-OA_ASSERT_OFFSET(CellGrader, tick_hard, 0x350);
-
-/// One spray droplet. Links are indexes into the caller's pool.
-struct WaterSpray {
-    uint32_t next{};
-    uint32_t prev{};
-    uint8_t gap[4]{};
+/// The links sit on SprayNode, and this record begins at byte 8 of that node.
+struct WaterDroplet {
+    uint8_t leading[12]{};
     uint32_t phase_value{};
     int32_t x{};
     int32_t y{};
@@ -166,19 +131,31 @@ struct WaterSpray {
     int32_t countdown{};
 };
 
-OA_ASSERT_SIZE(WaterSpray, 0x34);
-OA_ASSERT_OFFSET(WaterSpray, phase_value, 0xc);
-OA_ASSERT_OFFSET(WaterSpray, x, 0x10);
-OA_ASSERT_OFFSET(WaterSpray, y, 0x14);
-OA_ASSERT_OFFSET(WaterSpray, z, 0x18);
-OA_ASSERT_OFFSET(WaterSpray, dx, 0x1c);
-OA_ASSERT_OFFSET(WaterSpray, dy, 0x20);
-OA_ASSERT_OFFSET(WaterSpray, dz, 0x24);
-OA_ASSERT_OFFSET(WaterSpray, phase, 0x28);
-OA_ASSERT_OFFSET(WaterSpray, phase_delay, 0x2c);
-OA_ASSERT_OFFSET(WaterSpray, countdown, 0x30);
+OA_ASSERT_SIZE(WaterDroplet, 0x34);
+OA_ASSERT_OFFSET(WaterDroplet, phase_value, 0xc);
+OA_ASSERT_OFFSET(WaterDroplet, x, 0x10);
+OA_ASSERT_OFFSET(WaterDroplet, y, 0x14);
+OA_ASSERT_OFFSET(WaterDroplet, z, 0x18);
+OA_ASSERT_OFFSET(WaterDroplet, dx, 0x1c);
+OA_ASSERT_OFFSET(WaterDroplet, dy, 0x20);
+OA_ASSERT_OFFSET(WaterDroplet, dz, 0x24);
+OA_ASSERT_OFFSET(WaterDroplet, phase, 0x28);
+OA_ASSERT_OFFSET(WaterDroplet, phase_delay, 0x2c);
+OA_ASSERT_OFFSET(WaterDroplet, countdown, 0x30);
 
-/// A ring of spray droplets. The sentinel is an index into the pool.
+/// List node in front of one droplet. next and prev are indexes into the pool.
+struct SprayNode {
+    uint32_t next{};
+    uint32_t prev{};
+    WaterDroplet drop{};
+};
+
+OA_ASSERT_SIZE(SprayNode, 0x3c);
+OA_ASSERT_OFFSET(SprayNode, next, 0);
+OA_ASSERT_OFFSET(SprayNode, prev, 4);
+OA_ASSERT_OFFSET(SprayNode, drop, 8);
+
+/// A ring of spray nodes. The sentinel is an index into the pool.
 struct SprayList {
     uint8_t gap[8]{};
     uint32_t sentinel{};
@@ -192,8 +169,8 @@ OA_ASSERT_OFFSET(SprayList, count, 0xc);
 /// A sample that asks whether a point is at or above the sea.
 struct SeaProbe {
     uint8_t gap[4]{};
-    int32_t point[3]{};
-    uint8_t gap_after_point[0x30]{};
+    CellPoint point{};
+    uint8_t gap_before_limit[0x30]{};
     int32_t limit{};
 };
 
@@ -203,7 +180,7 @@ OA_ASSERT_OFFSET(SeaProbe, limit, 0x40);
 
 #pragma pack(push, 1)
 
-/// Aim request. Unit fields are one plus a slot, or 0 when absent.
+/// Aim request. plain_unit and carried_unit are unit slots. Slot 0 is none.
 struct AimPosition {
     uint8_t before[8]{};
     uint16_t flags{};
@@ -250,26 +227,25 @@ struct MapWorld {
     const uint16_t* sight_words{};
     /// Generator the flying-footprint restore draws from. No draw leaves it unread.
     uint32_t* random_state{};
+    /// Grid cells. A head of 0 is an empty list. Any other head is a unit slot.
+    GridCell* world_grid{};
+    /// Motion clocks. A unit motion of 0 is no motion. Any other value is one
+    /// past the index in this list.
+    const MotionClock* motions{};
+    int32_t motion_count{};
+    /// Grid cell used when a footprint leaves the map. A carried aim whose
+    /// grid cell is this one returns 0.
+    GridCell* off_map_cell{};
 };
 
 /// Calls this unit does not make itself.
 ///
 /// A null function the routine reaches ends the program and names the call.
-/// The grid-bucket word is not a field of the unit: grid_link returns the
-/// word kept beside that unit. Off the map the word equals the match altitude
-/// limit. Zero means the unit is not in the grid.
 struct FootprintHooks {
     void* context{};
 
     /// Height byte of one cell. Zero when the cell is off the map.
     uint8_t (*cell_height)(void* context, int16_t x, int16_t z){};
-
-    /// Ground height at a world point, in the low 32 bits. Below the sea is negative
-    /// relative to the sea byte when the point is over water.
-    int32_t (*ground_height)(void* context, int32_t x, int32_t y, int32_t z){};
-
-    /// Tick stored for a motion reference. The reference is the unit's motion field.
-    uint32_t (*motion_tick)(void* context, oa_ref32 motion){};
 
     /// Stores the match tick on a motion reference.
     void (*note_motion_tick)(void* context, oa_ref32 motion, uint32_t tick){};
@@ -292,29 +268,44 @@ struct FootprintHooks {
     /// the extent is the footprint plus two cells, both packed.
     void (*grow_footprint)(void* context, uint32_t packed_origin, uint32_t packed_extent){};
 
-    /// Writes the three world coordinates of a piece on a carried unit.
-    void (*aim_piece_point)(void* context, int32_t out[3], KingdomsUnit& unit, int16_t piece){};
-
-    /// Byte added to a plain cruise altitude. It is the byte after the object
-    /// the unit's grid link addresses.
-    uint8_t (*cruise_extra)(void* context, const KingdomsUnit& unit){};
-
     /// The grid-bucket word kept beside the unit. The returned pointer is the word.
     uint32_t* (*grid_link)(void* context, KingdomsUnit& unit){};
 
     /// Yard bytes of a unit's definition. One byte per footprint cell, row by row.
     const uint8_t* (*yard_bytes)(void* context, const KingdomsUnit& unit){};
 
-    /// Appends one slot on a flying unit's track list. The flying footprint binds this.
-    void (*append_track)(void* context, KingdomsUnit& unit, uint16_t slot){};
+    /// Writes the three world coordinates of a piece on a carried unit.
+    ///
+    /// Match::piece_world_position is the shared body, and it is not declared
+    /// over a Kingdoms unit, so the aim keeps this hook.
+    void (*aim_piece_point)(void* context, CellPoint& out, KingdomsUnit& unit, int16_t piece){};
 
-    /// Removes one slot from a flying unit's track list. The flying footprint binds this.
-    void (*remove_track)(void* context, KingdomsUnit& unit, uint16_t slot){};
+    /// Grid cell addressed from the unit. Null ends the program and names the
+    /// grid cell. The plain aim height is byte 1 of the cell.
+    GridCell* (*unit_grid_cell)(void* context, KingdomsUnit& unit){};
+
+    /// Whether a definition can occupy a packed cell.
+    ///
+    /// This is map_test_move_cells, which waits on K3.L29 with
+    /// spatial_state::can_occupy. An unset function ends the program and names
+    /// map_test_move_cells. The finder passes an allowed slot of 0, mode 1 and
+    /// allow_moving 0.
+    int32_t (*test_move_cells)(
+        void* context,
+        const KingdomsUnitDef& def,
+        const uint8_t* yard,
+        uint16_t allowed_slot,
+        uint32_t packed_cell,
+        int32_t mode,
+        int32_t allow_moving,
+        int32_t& accepted_height,
+        const MapWorld& world
+    ){};
 };
 
 /// Names of the footprint routines declared here that have no body yet.
 ///
-/// @return those names; every routine here has a body, so the list is empty
+/// @return an empty list while all footprint routines have bodies
 [[nodiscard]] std::span<const std::string_view> footprint_not_implemented() noexcept;
 
 /// Walks from a cell along a heading until the shore changes or the map ends.
@@ -327,17 +318,11 @@ struct FootprintHooks {
 /// @param cell starting cell, x then z
 /// @param heading direction, low 16 bits used
 /// @param[out] out_cell cell where the walk stopped
-/// @param game match whose size and sea level are read
-/// @param hooks cell height
+/// @param world match whose size, sea level and plots are read
 /// @return 1 when the stopping cell is on the map, otherwise 0
 /// @quirk A start that is already off the map returns 0 and does not read a height.
-///        The low byte of that result is what a caller tests.
 int32_t map_walk_until_shore_change(
-    const int16_t cell[2],
-    int32_t heading,
-    int16_t out_cell[2],
-    const KingdomsGame& game,
-    const FootprintHooks& hooks
+    const CellIndex& cell, int32_t heading, CellIndex& out_cell, const MapWorld& world
 );
 
 /// Resolves an aim point into three world coordinates.
@@ -347,27 +332,26 @@ int32_t map_walk_until_shore_change(
 /// aim_keep_height is set. A height above the aim limit is pulled down to it.
 ///
 /// @param[in,out] aim request and its working point
-/// @param[out] out_xyz three coordinates copied from the aim point
-/// @param world units and definitions the aim names
-/// @param hooks piece point, grid link and cruise byte
-/// @return 0 when the carried unit is missing or its grid link is the altitude
-///         limit, otherwise 1
+/// @param[out] out three coordinates copied from the aim point
+/// @param world units, definitions and the off-map grid cell
+/// @param hooks piece point and the unit's grid cell
+/// @return 0 when the carried unit is missing or its grid cell is the off-map
+///         cell, otherwise 1
 int32_t map_resolve_aim_position(
-    AimPosition& aim, int32_t out_xyz[3], const MapWorld& world, const FootprintHooks& hooks
+    AimPosition& aim, CellPoint& out, const MapWorld& world, const FootprintHooks& hooks
 );
 
 /// Advances one spray droplet and reports whether it is still in the water.
 ///
-/// The low byte is 0 when the droplet has hit the sea surface or finished its
-/// phases, and 1 while it continues. The high bits are the height, the new
-/// countdown, or the phase value that was just stored.
+/// The low byte is 0 when the ground under the droplet is not below the sea,
+/// or when the phases are finished, and 1 while it continues. The high bits
+/// are the height, the new countdown, or the phase value that was just stored.
+/// A phase below 0 ends the program and names that phase.
 ///
-/// @param[in,out] spray droplet
-/// @param game match whose sea level is read
-/// @param hooks ground height
+/// @param[in,out] spray droplet, not the list node in front of it
+/// @param world match whose sea level and plots are read
 /// @return the mixed result above
-int32_t
-map_step_water_spray(WaterSpray& spray, const KingdomsGame& game, const FootprintHooks& hooks);
+int32_t map_step_water_spray(WaterDroplet& spray, const MapWorld& world);
 
 /// Steps every droplet in a ring and returns finished ones to the free list.
 ///
@@ -376,19 +360,17 @@ map_step_water_spray(WaterSpray& spray, const KingdomsGame& game, const Footprin
 /// still holds a droplet.
 ///
 /// @param[in,out] list ring
-/// @param nodes pool the indexes name
+/// @param nodes pool the indexes name. Each entry is a node, then its droplet.
 /// @param node_count entries in the pool
-/// @param[in,out] free_head first free droplet, or spray_link_none
-/// @param game match passed to each droplet
-/// @param hooks ground height
+/// @param[in,out] free_head first free node, or spray_link_none
+/// @param world match passed to each droplet
 /// @return the count in the high bits and 1 in the low byte when the count is not 0
 int32_t map_step_spray_list(
     SprayList& list,
-    WaterSpray* nodes,
+    SprayNode* nodes,
     int32_t node_count,
     uint32_t& free_head,
-    const KingdomsGame& game,
-    const FootprintHooks& hooks
+    const MapWorld& world
 );
 
 /// Reports whether a sample is at or above the sea.
@@ -398,12 +380,10 @@ int32_t map_step_spray_list(
 ///
 /// @param probe point and limit
 /// @param sample value compared with the limit
-/// @param game match whose sea level is read
-/// @param hooks ground height
+/// @param world match whose sea level and plots are read
 /// @return 0 when the ground is below the sea, otherwise 1
-[[nodiscard]] int32_t map_sample_above_sea(
-    const SeaProbe& probe, int32_t sample, const KingdomsGame& game, const FootprintHooks& hooks
-);
+[[nodiscard]] int32_t
+map_sample_above_sea(const SeaProbe& probe, int32_t sample, const MapWorld& world);
 
 /// Writes a unit's footprint onto the plots when the pending flag is set.
 ///
@@ -574,23 +554,22 @@ void map_clear_cell_window(CellGradeWindow& window, int32_t origin_x, int32_t or
 
 /// Grades a rectangle and, when the grade is high, the four edges around it.
 ///
-/// The spans are the grader's. An edge whose grade is below 6 pulls the result
-/// down to 4. An edge off the map grades as 0 and pulls the result down.
+/// The spans are the class footprint. An edge whose grade is below 6 pulls
+/// the result down to 4. An edge off the map grades as 0 and pulls the result
+/// down.
 ///
-/// @param grader spans and the limits passed to each cell
+/// @param grader class whose footprint and limits are read
 /// @param origin_x left cell
 /// @param origin_z top cell
 /// @param[in,out] window grade memory
-/// @param world plots and the match
-/// @param hooks motion tick used when a cell is occupied
+/// @param world plots, units, motions and the match
 /// @return the grade, or 0 when a cell is blocked
 [[nodiscard]] int32_t map_grade_rect_with_edges(
-    CellGrader& grader,
+    const data::defs_movement::MovementClass& grader,
     int32_t origin_x,
     int32_t origin_z,
     CellGradeWindow& window,
-    const MapWorld& world,
-    const FootprintHooks& hooks
+    const MapWorld& world
 );
 
 /// Returns the lowest grade in a rectangle, or 0 when any cell is blocked.
@@ -604,45 +583,48 @@ void map_clear_cell_window(CellGradeWindow& window, int32_t origin_x, int32_t or
 /// @param width cells across
 /// @param height cells down
 /// @param[in,out] window grade memory
-/// @param world plots and the match
-/// @param hooks motion tick
+/// @param world plots, units, motions and the match
 /// @return the lowest grade, or 0
 [[nodiscard]] int32_t map_grade_rect(
-    CellGrader& grader,
+    const data::defs_movement::MovementClass& grader,
     int32_t origin_x,
     int32_t origin_z,
     int32_t width,
     int32_t height,
     CellGradeWindow& window,
-    const MapWorld& world,
-    const FootprintHooks& hooks
+    const MapWorld& world
 );
 
 /// Grades one plot and remembers the grade in the window.
 ///
-/// A remembered grade is returned without reading the plot again. A blocking
-/// feature that does not decay rejects the cell. A blocking feature that decays
-/// starts the grade at 1. A gate on the cell pulls a higher grade down to 3.
+/// A remembered grade is returned without reading the plot again. The stored
+/// word is the grade plus one, so a rejected cell stores 1 and 0 is the empty
+/// slot. A blocking feature that does not decay rejects the cell. A blocking
+/// feature that decays starts the grade at 1. A gate on the cell pulls a
+/// higher grade down to 3.
 ///
-/// @param[in] grader limits and the unit to ignore
+/// The slope is compared with the soft limit first. Only a slope above that
+/// limit is compared with the hard limit.
+///
+/// @param grader class limits and the unit noted for this class
 /// @param plot cell being graded
 /// @param x cell column, stored in the window
 /// @param z cell row, stored in the window
 /// @param[in,out] window grade memory
-/// @param world features, units and the match
-/// @param hooks motion tick
+/// @param world features, units, motions and the match
 /// @return the grade, or 0 when the cell is rejected
 int32_t map_grade_cell(
-    const CellGrader& grader,
+    const data::defs_movement::MovementClass& grader,
     const MapPlot& plot,
     int32_t x,
     int32_t z,
     CellGradeWindow& window,
-    const MapWorld& world,
-    const FootprintHooks& hooks
+    const MapWorld& world
 );
 
 /// Stores one plus the grade at the window slot for a cell.
+///
+/// An index outside 0..288 ends the program and names cell_window.
 ///
 /// @param[in,out] window grade memory
 /// @param x cell column
@@ -651,6 +633,8 @@ int32_t map_grade_cell(
 void map_store_window_grade(CellGradeWindow& window, int32_t x, int32_t z, int32_t grade);
 
 /// Returns the raw window slot for a cell, including the added one.
+///
+/// An index outside 0..288 ends the program and names cell_window.
 ///
 /// @param window grade memory
 /// @param x cell column
@@ -680,6 +664,7 @@ void map_visit_units_in_rect(
 /// Calls visit for each unit whose world position lies in an inclusive rectangle.
 ///
 /// Each edge is shifted down to a grid bucket and clamped into the grid.
+/// A grid link is a unit slot. Slot 0 is the end of the list.
 ///
 /// @param x0 left world coordinate
 /// @param z0 top world coordinate
@@ -698,18 +683,22 @@ void map_visit_units_in_world_rect(
     void* context
 );
 
-/// Returns the packed cell, or the nearest cell a move test accepts.
+/// Returns the packed cell, or the nearest cell the move test accepts.
 ///
 /// The search walks square rings out to the ring limit. Horizontal rows are
-/// tested before the vertical sides of the same ring. When none is accepted
-/// the original cell is returned.
+/// tested before the vertical sides of the same ring. The ring counter is a
+/// sign-extended 16-bit value compared with the full sum of the cell and the
+/// radius. When none is accepted the original cell is returned.
+///
+/// The move test is the hook. It names map_test_move_cells until K3.L29 binds
+/// spatial_state::can_occupy.
 ///
 /// @param def definition passed to the move test
 /// @param yard yard bytes passed to the move test
 /// @param packed_cell cell to try first
 /// @param[out] accepted_height set when a yard test runs
 /// @param world plots and the match
-/// @param hooks hooks the move test reaches
+/// @param hooks move test
 /// @return the packed cell that was accepted, or packed_cell
 [[nodiscard]] uint32_t map_find_passable_cell(
     const KingdomsUnitDef& def,

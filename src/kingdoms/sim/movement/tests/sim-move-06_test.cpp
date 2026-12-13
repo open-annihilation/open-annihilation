@@ -250,8 +250,6 @@ using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
 using oa::kingdoms::data::defs_movement::MovementClass;
 using oa::kingdoms::sim::map::CellGradeWindow;
-using oa::kingdoms::sim::map::CellGrader;
-using oa::kingdoms::sim::map::FootprintHooks;
 using oa::kingdoms::sim::map::MapPlot;
 using oa::kingdoms::sim::map::MapWorld;
 using oa::kingdoms::sim::movement::GoalHooks;
@@ -923,12 +921,12 @@ MapWorld world_view(World& world) {
     return view;
 }
 
-CellGrader open_grader() {
-    CellGrader grader;
-    grader.slope_above_hard = 255;
-    grader.slope_above_soft = 255;
-    grader.slope_below_hard = 255;
-    grader.slope_below_soft = 255;
+MovementClass open_grader() {
+    MovementClass grader;
+    grader.max_slope = 255;
+    grader.bad_slope = 255;
+    grader.max_water_slope = 255;
+    grader.bad_water_slope = 255;
     return grader;
 }
 
@@ -1086,25 +1084,18 @@ void check_vtol_and_window() {
 
     int32_t out[4] = {};
     CellGradeWindow window{};
-    FootprintHooks footprint_hooks;
-    map_fill_grade_window(
-        open_grader(), 3, 5, 2, 2, out, window, world_view(world), footprint_hooks
-    );
+    map_fill_grade_window(open_grader(), 3, 5, 2, 2, out, window, world_view(world));
     OA_CHECK(out[0] == 7);
     OA_CHECK(out[1] == 6);
     OA_CHECK(out[2] == 6);
     OA_CHECK(out[3] == 6);
     OA_CHECK(window.origin_x == 2);
     OA_CHECK(window.origin_z == 4);
-    map_fill_grade_window(
-        open_grader(), 0, 0, 2, 0, out, window, world_view(world), footprint_hooks
-    );
+    map_fill_grade_window(open_grader(), 0, 0, 2, 0, out, window, world_view(world));
     OA_CHECK(window.origin_x == -1);
     OA_CHECK(window.origin_z == -1);
     int32_t origin_grade[1] = {};
-    map_fill_grade_window(
-        open_grader(), 0, 0, 1, 1, origin_grade, window, world_view(world), footprint_hooks
-    );
+    map_fill_grade_window(open_grader(), 0, 0, 1, 1, origin_grade, window, world_view(world));
     OA_CHECK(origin_grade[0] == 6);
 }
 
@@ -1566,9 +1557,8 @@ void call_missing_nav() {
 void call_short_grades() {
     World world(4, 4);
     CellGradeWindow window{};
-    FootprintHooks hooks;
     std::span<int32_t> grades;
-    map_fill_grade_window(open_grader(), 0, 0, 1, 1, grades, window, world_view(world), hooks);
+    map_fill_grade_window(open_grader(), 0, 0, 1, 1, grades, window, world_view(world));
 }
 
 void call_score_match() {
@@ -1686,34 +1676,30 @@ void call_fill_north() {
     World world(4, 4);
     int32_t grades[1] = {};
     CellGradeWindow window{};
-    FootprintHooks hooks;
-    map_fill_grade_window(open_grader(), 0, -1, 1, 1, grades, window, world_view(world), hooks);
+    map_fill_grade_window(open_grader(), 0, -1, 1, 1, grades, window, world_view(world));
 }
 
 void call_fill_no_plots() {
     World world(4, 4);
     int32_t grades[1] = {};
     CellGradeWindow window{};
-    FootprintHooks hooks;
     MapWorld view = world_view(world);
     view.plots = nullptr;
-    map_fill_grade_window(open_grader(), 0, 0, 1, 1, grades, window, view, hooks);
+    map_fill_grade_window(open_grader(), 0, 0, 1, 1, grades, window, view);
 }
 
 void call_fill_east() {
     World world(4, 4);
     int32_t grades[2] = {};
     CellGradeWindow window{};
-    FootprintHooks hooks;
-    map_fill_grade_window(open_grader(), 3, 0, 2, 1, grades, window, world_view(world), hooks);
+    map_fill_grade_window(open_grader(), 3, 0, 2, 1, grades, window, world_view(world));
 }
 
 void call_fill_south() {
     World world(4, 4);
     int32_t grades[2] = {};
     CellGradeWindow window{};
-    FootprintHooks hooks;
-    map_fill_grade_window(open_grader(), 0, 3, 1, 2, grades, window, world_view(world), hooks);
+    map_fill_grade_window(open_grader(), 0, 3, 1, 2, grades, window, world_view(world));
 }
 
 void call_link_stray() {

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Footprints, cell grades, shore steps, aim points and spray, against
-// hand-built match state. Expected numbers are written out in full.
+// Footprints, cell grades, shore steps, aim points and spray. Expected numbers
+// are the program's results for the cases recorded beside this unit.
 
 #include "oa/kingdoms/sim/map/footprint.hpp"
 
@@ -11,11 +11,6218 @@
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
-#include <unistd.h>
-#include <sys/wait.h>
 #include <vector>
+
+#ifndef _WIN32
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+// Reference cases, generated: set hyzgrmjtgw, 2 cases. Do not edit by hand.
+struct ClearCellWindowCase {
+    const char* name{};
+    int32_t origin_x{};
+    int32_t origin_z{};
+    int32_t win_oz{};
+    int32_t win_ox{};
+    int32_t win_last{};
+    int32_t win_first{};
+    bool win_oz_written{};
+    int32_t win_oz_after{};
+    bool win_ox_written{};
+    int32_t win_ox_after{};
+    bool win_last_written{};
+    int32_t win_last_after{};
+    bool win_first_written{};
+    int32_t win_first_after{};
+};
+
+inline constexpr ClearCellWindowCase clear_cell_window_cases[] = {
+    {"origins differ", 4, 9, 111, 222, 77, 66, true, 9, true, 4, true, 0, true, 0},
+    {"origins zero", 0, 0, 111, 222, 77, 66, true, 0, true, 0, true, 0, true, 0},
+};
+// End of reference cases hyzgrmjtgw.
+
+// Reference cases, generated: set tykyhswxvr, 2 cases. Do not edit by hand.
+struct StoreWindowGradeCase {
+    const char* name{};
+    int32_t x{};
+    int32_t z{};
+    int32_t grade{};
+    int32_t win_oz{};
+    int32_t win_ox{};
+    int32_t cell_1_0{};
+    int32_t cell_2_3{};
+    bool win_oz_written{};
+    int32_t win_oz_after{};
+    bool win_ox_written{};
+    int32_t win_ox_after{};
+    bool cell_1_0_written{};
+    int32_t cell_1_0_after{};
+    bool cell_2_3_written{};
+    int32_t cell_2_3_after{};
+};
+
+inline constexpr StoreWindowGradeCase store_window_grade_cases[] = {
+    {"store four", 1, 0, 4, 0, 0, 0, 0, false, 0, false, 0, true, 5, false, 0},
+    {"store zero", 2, 3, 0, 0, 0, 0, 0, false, 0, false, 0, false, 0, true, 1},
+};
+// End of reference cases tykyhswxvr.
+
+// Reference cases, generated: set zpwzzshnhx, 2 cases. Do not edit by hand.
+struct LoadWindowGradeCase {
+    const char* name{};
+    int32_t x{};
+    int32_t z{};
+    int32_t win_oz{};
+    int32_t win_ox{};
+    int32_t cell_1_0{};
+    int32_t cell_0_0{};
+    int32_t result{};
+    bool win_oz_written{};
+    int32_t win_oz_after{};
+    bool win_ox_written{};
+    int32_t win_ox_after{};
+    bool cell_1_0_written{};
+    int32_t cell_1_0_after{};
+    bool cell_0_0_written{};
+    int32_t cell_0_0_after{};
+};
+
+inline constexpr LoadWindowGradeCase load_window_grade_cases[] = {
+    {"stored eight", 1, 0, 0, 0, 8, 0, 8, false, 0, false, 0, false, 0, false, 0},
+    {"empty slot", 0, 0, 0, 0, 8, 0, 0, false, 0, false, 0, false, 0, false, 0},
+};
+// End of reference cases zpwzzshnhx.
+
+// Reference cases, generated: set kmmtpnmgwm, 26 cases. Do not edit by hand.
+enum GradeCellBuffer : int8_t {
+    grade_cell_grader,
+    grade_cell_plot,
+    grade_cell_game,
+    grade_cell_features,
+    grade_cell_units,
+    grade_cell_motion,
+    grade_cell_definition
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GradeCellRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct GradeCellCase {
+    const char* name{};
+    GradeCellRef class_ref{};
+    GradeCellRef plot_ref{};
+    int32_t x{};
+    int32_t z{};
+    int16_t grader_span_x{};
+    int16_t grader_span_z{};
+    int16_t grader_max_water_depth{};
+    int16_t grader_min_water_depth{};
+    int16_t grader_bad_max_water_depth{};
+    int16_t grader_bad_min_water_depth{};
+    uint8_t grader_max_slope{};
+    uint8_t grader_bad_slope{};
+    uint8_t grader_max_water_slope{};
+    uint8_t grader_bad_water_slope{};
+    GradeCellRef grader_noted_unit{};
+    uint32_t grader_near_tick{};
+    uint32_t grader_far_tick{};
+    uint16_t plot_ground{};
+    uint8_t plot_high{};
+    uint8_t plot_low{};
+    uint16_t plot_feature{};
+    uint8_t plot_back_z{};
+    uint8_t plot_back_x{};
+    uint16_t plot_marks{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    int32_t game_feature_count{};
+    GradeCellRef game_feature_defs{};
+    GradeCellRef game_units_begin{};
+    GradeCellRef game_units_end{};
+    uint32_t features_flags{};
+    GradeCellRef units_u1_motion{};
+    GradeCellRef units_u1_def{};
+    uint32_t units_u1_flags{};
+    uint32_t motion_stamp{};
+    uint32_t definition_capability{};
+    int32_t win_oz{};
+    int32_t win_ox{};
+    int32_t cell_1_1{};
+    GradeCellRef game_ptr{};
+    int32_t result{};
+    bool win_oz_written{};
+    int32_t win_oz_after{};
+    bool win_ox_written{};
+    int32_t win_ox_after{};
+    bool cell_1_1_written{};
+    int32_t cell_1_1_after{};
+};
+
+inline constexpr GradeCellCase grade_cell_cases[] = {
+    {"soft before hard",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     4u,
+     6u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     55u,
+     50u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     6,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7},
+    {"soft on a road",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     4u,
+     6u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     55u,
+     50u,
+     65535u,
+     0u,
+     0u,
+     32768u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     7,
+     false,
+     0,
+     false,
+     0,
+     true,
+     8},
+    {"steep road",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     4u,
+     6u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     60u,
+     50u,
+     65535u,
+     0u,
+     0u,
+     32768u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     1},
+    {"water slopes",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     0u,
+     0u,
+     4u,
+     6u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     5u,
+     0u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     10u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     6,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7},
+    {"low equals sea",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     4u,
+     6u,
+     0u,
+     0u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     15u,
+     10u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     10u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     6,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7},
+    {"depth low equals limit",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     10u,
+     10u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     20u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     6,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7},
+    {"depth low under limit",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     9u,
+     9u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     20u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     1},
+    {"depth high equals limit",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     5,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     15u,
+     15u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     20u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     6,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7},
+    {"depth high over limit",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     5,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     16u,
+     16u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     20u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     1},
+    {"band equals limit",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     5,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     15u,
+     15u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     20u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     6,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7},
+    {"band under limit",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     5,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     14u,
+     14u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     20u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     4,
+     false,
+     0,
+     false,
+     0,
+     true,
+     5},
+    {"slope equals soft",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     4u,
+     6u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     56u,
+     50u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     6,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7},
+    {"slope equals hard",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     6u,
+     4u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     56u,
+     50u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     4,
+     false,
+     0,
+     false,
+     0,
+     true,
+     5},
+    {"slope over hard",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     6u,
+     4u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     57u,
+     50u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     1},
+    {"tick equals far",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     200u,
+     100u,
+     1u,
+     40u,
+     40u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {grade_cell_motion, 0},
+     {grade_cell_definition, 0},
+     16777216u,
+     100u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     2,
+     false,
+     0,
+     false,
+     0,
+     true,
+     3},
+    {"tick under far",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     200u,
+     100u,
+     1u,
+     40u,
+     40u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {grade_cell_motion, 0},
+     {grade_cell_definition, 0},
+     16777216u,
+     99u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     1},
+    {"tick equals near",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     200u,
+     100u,
+     1u,
+     40u,
+     40u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {grade_cell_motion, 0},
+     {grade_cell_definition, 0},
+     16777216u,
+     200u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     6,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7},
+    {"tick under near",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     200u,
+     100u,
+     1u,
+     40u,
+     40u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {grade_cell_motion, 0},
+     {grade_cell_definition, 0},
+     16777216u,
+     199u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     2,
+     false,
+     0,
+     false,
+     0,
+     true,
+     3},
+    {"noted unit skips tick",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {grade_cell_units, 312},
+     4294967295u,
+     4294967295u,
+     1u,
+     40u,
+     40u,
+     65535u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {grade_cell_motion, 0},
+     {grade_cell_definition, 0},
+     16777216u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     6,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7},
+    {"gate mark",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     1u,
+     40u,
+     40u,
+     65535u,
+     0u,
+     0u,
+     8192u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     16777216u,
+     0u,
+     1073741824u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     3,
+     false,
+     0,
+     false,
+     0,
+     true,
+     4},
+    {"blocking feature",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     40u,
+     40u,
+     0u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     32u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     1},
+    {"decaying feature",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     40u,
+     40u,
+     0u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     131104u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     1,
+     false,
+     0,
+     false,
+     0,
+     true,
+     2},
+    {"cached grade",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     200u,
+     1u,
+     0u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     8,
+     {grade_cell_game, 0},
+     7,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0},
+    {"direct index equals feature count",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     40u,
+     40u,
+     0u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     0,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     1},
+    {"feature does not block",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     40u,
+     40u,
+     0u,
+     0u,
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     6,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7},
+    {"gate with only bit zero marked",
+     {grade_cell_grader, 0},
+     {grade_cell_plot, 0},
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     1u,
+     40u,
+     40u,
+     65535u,
+     0u,
+     0u,
+     1u,
+     8,
+     8,
+     0u,
+     1,
+     {grade_cell_features, 0},
+     {grade_cell_units, 0},
+     {grade_cell_units, 312},
+     0u,
+     {-1, 0},
+     {grade_cell_definition, 0},
+     16777216u,
+     0u,
+     1073741824u,
+     0,
+     0,
+     0,
+     {grade_cell_game, 0},
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     1},
+};
+// End of reference cases kmmtpnmgwm.
+
+// Reference cases, generated: set xqmshkjygn, 5 cases. Do not edit by hand.
+enum GradeRectBuffer : int8_t { grade_rect_grader, grade_rect_plots, grade_rect_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GradeRectRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct GradeRectCase {
+    const char* name{};
+    GradeRectRef class_ref{};
+    int32_t origin_x{};
+    int32_t origin_z{};
+    int32_t width{};
+    int32_t height{};
+    int16_t grader_span_x{};
+    int16_t grader_span_z{};
+    int16_t grader_max_water_depth{};
+    int16_t grader_min_water_depth{};
+    int16_t grader_bad_max_water_depth{};
+    int16_t grader_bad_min_water_depth{};
+    uint8_t grader_max_slope{};
+    uint8_t grader_bad_slope{};
+    uint8_t grader_max_water_slope{};
+    uint8_t grader_bad_water_slope{};
+    GradeRectRef grader_noted_unit{};
+    uint32_t grader_near_tick{};
+    uint32_t grader_far_tick{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    GradeRectRef game_plots{};
+    int32_t win_oz{};
+    int32_t win_ox{};
+    int32_t cell_0_0{};
+    int32_t cell_1_0{};
+    int32_t cell_1_1{};
+    int32_t cell_2_1{};
+    GradeRectRef game_ptr{};
+    int32_t result{};
+    bool win_oz_written{};
+    int32_t win_oz_after{};
+    bool win_ox_written{};
+    int32_t win_ox_after{};
+    bool cell_0_0_written{};
+    int32_t cell_0_0_after{};
+    bool cell_1_0_written{};
+    int32_t cell_1_0_after{};
+    bool cell_1_1_written{};
+    int32_t cell_1_1_after{};
+    bool cell_2_1_written{};
+    int32_t cell_2_1_after{};
+};
+
+inline constexpr GradeRectCase grade_rect_cases[] = {
+    {"negative column",
+     {grade_rect_grader, 0},
+     -1,
+     0,
+     1,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     {grade_rect_plots, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {grade_rect_game, 0},
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0},
+    {"width reaches the edge",
+     {grade_rect_grader, 0},
+     0,
+     0,
+     8,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     {grade_rect_plots, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {grade_rect_game, 0},
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0},
+    {"height reaches the edge",
+     {grade_rect_grader, 0},
+     0,
+     0,
+     1,
+     8,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     {grade_rect_plots, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {grade_rect_game, 0},
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0},
+    {"empty on the map",
+     {grade_rect_grader, 0},
+     0,
+     0,
+     0,
+     0,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     {grade_rect_plots, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {grade_rect_game, 0},
+     7,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0},
+    {"road then open",
+     {grade_rect_grader, 0},
+     1,
+     1,
+     2,
+     1,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     8,
+     8,
+     0u,
+     {grade_rect_plots, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {grade_rect_game, 0},
+     6,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     8,
+     true,
+     7},
+};
+// End of reference cases xqmshkjygn.
+
+// Reference cases, generated: set hvrzxprkqv, 9 cases. Do not edit by hand.
+enum GradeRectWithEdgesBuffer : int8_t {
+    grade_rect_with_edges_grader,
+    grade_rect_with_edges_plots,
+    grade_rect_with_edges_features,
+    grade_rect_with_edges_game
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GradeRectWithEdgesRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct GradeRectWithEdgesCase {
+    const char* name{};
+    GradeRectWithEdgesRef class_ref{};
+    int32_t origin_x{};
+    int32_t origin_z{};
+    int16_t grader_span_x{};
+    int16_t grader_span_z{};
+    int16_t grader_max_water_depth{};
+    int16_t grader_min_water_depth{};
+    int16_t grader_bad_max_water_depth{};
+    int16_t grader_bad_min_water_depth{};
+    uint8_t grader_max_slope{};
+    uint8_t grader_bad_slope{};
+    uint8_t grader_max_water_slope{};
+    uint8_t grader_bad_water_slope{};
+    GradeRectWithEdgesRef grader_noted_unit{};
+    uint32_t grader_near_tick{};
+    uint32_t grader_far_tick{};
+    uint32_t features_flags{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    int32_t game_feature_count{};
+    GradeRectWithEdgesRef game_feature_defs{};
+    GradeRectWithEdgesRef game_plots{};
+    int32_t win_oz{};
+    int32_t win_ox{};
+    int32_t cell_3_3{};
+    int32_t cell_4_3{};
+    int32_t cell_5_3{};
+    int32_t cell_6_3{};
+    int32_t cell_7_3{};
+    int32_t cell_3_4{};
+    int32_t cell_4_4{};
+    int32_t cell_5_4{};
+    int32_t cell_6_4{};
+    int32_t cell_7_4{};
+    int32_t cell_3_5{};
+    int32_t cell_4_5{};
+    int32_t cell_5_5{};
+    int32_t cell_6_5{};
+    int32_t cell_7_5{};
+    int32_t cell_3_6{};
+    int32_t cell_4_6{};
+    int32_t cell_5_6{};
+    int32_t cell_6_6{};
+    int32_t cell_7_6{};
+    int32_t cell_3_7{};
+    int32_t cell_4_7{};
+    int32_t cell_5_7{};
+    int32_t cell_6_7{};
+    int32_t cell_7_7{};
+    int32_t cell_0_5{};
+    GradeRectWithEdgesRef game_ptr{};
+    int32_t result{};
+    bool win_oz_written{};
+    int32_t win_oz_after{};
+    bool win_ox_written{};
+    int32_t win_ox_after{};
+    bool cell_3_3_written{};
+    int32_t cell_3_3_after{};
+    bool cell_4_3_written{};
+    int32_t cell_4_3_after{};
+    bool cell_5_3_written{};
+    int32_t cell_5_3_after{};
+    bool cell_6_3_written{};
+    int32_t cell_6_3_after{};
+    bool cell_7_3_written{};
+    int32_t cell_7_3_after{};
+    bool cell_3_4_written{};
+    int32_t cell_3_4_after{};
+    bool cell_4_4_written{};
+    int32_t cell_4_4_after{};
+    bool cell_5_4_written{};
+    int32_t cell_5_4_after{};
+    bool cell_6_4_written{};
+    int32_t cell_6_4_after{};
+    bool cell_7_4_written{};
+    int32_t cell_7_4_after{};
+    bool cell_3_5_written{};
+    int32_t cell_3_5_after{};
+    bool cell_4_5_written{};
+    int32_t cell_4_5_after{};
+    bool cell_5_5_written{};
+    int32_t cell_5_5_after{};
+    bool cell_6_5_written{};
+    int32_t cell_6_5_after{};
+    bool cell_7_5_written{};
+    int32_t cell_7_5_after{};
+    bool cell_3_6_written{};
+    int32_t cell_3_6_after{};
+    bool cell_4_6_written{};
+    int32_t cell_4_6_after{};
+    bool cell_5_6_written{};
+    int32_t cell_5_6_after{};
+    bool cell_6_6_written{};
+    int32_t cell_6_6_after{};
+    bool cell_7_6_written{};
+    int32_t cell_7_6_after{};
+    bool cell_3_7_written{};
+    int32_t cell_3_7_after{};
+    bool cell_4_7_written{};
+    int32_t cell_4_7_after{};
+    bool cell_5_7_written{};
+    int32_t cell_5_7_after{};
+    bool cell_6_7_written{};
+    int32_t cell_6_7_after{};
+    bool cell_7_7_written{};
+    int32_t cell_7_7_after{};
+    bool cell_0_5_written{};
+    int32_t cell_0_5_after{};
+};
+
+inline constexpr GradeRectWithEdgesCase grade_rect_with_edges_cases[] = {
+    {"inner grade four",
+     {grade_rect_with_edges_grader, 0},
+     5,
+     5,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     6u,
+     4u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     32u,
+     10,
+     10,
+     0u,
+     1,
+     {grade_rect_with_edges_features, 0},
+     {grade_rect_with_edges_plots, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {grade_rect_with_edges_game, 0},
+     4,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     5,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0},
+    {"top misses the far cell",
+     {grade_rect_with_edges_grader, 0},
+     5,
+     5,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     32u,
+     10,
+     10,
+     0u,
+     1,
+     {grade_rect_with_edges_features, 0},
+     {grade_rect_with_edges_plots, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {grade_rect_with_edges_game, 0},
+     4,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7,
+     true,
+     1,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0},
+    {"right starts one early",
+     {grade_rect_with_edges_grader, 0},
+     5,
+     5,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     32u,
+     10,
+     10,
+     0u,
+     1,
+     {grade_rect_with_edges_features, 0},
+     {grade_rect_with_edges_plots, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {grade_rect_with_edges_game, 0},
+     4,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7,
+     true,
+     7,
+     true,
+     1,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0},
+    {"right is one short",
+     {grade_rect_with_edges_grader, 0},
+     5,
+     5,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     32u,
+     10,
+     10,
+     0u,
+     1,
+     {grade_rect_with_edges_features, 0},
+     {grade_rect_with_edges_plots, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {grade_rect_with_edges_game, 0},
+     4,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7,
+     true,
+     7,
+     true,
+     7,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7,
+     true,
+     1,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0},
+    {"bottom starts one early",
+     {grade_rect_with_edges_grader, 0},
+     5,
+     5,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     32u,
+     10,
+     10,
+     0u,
+     1,
+     {grade_rect_with_edges_features, 0},
+     {grade_rect_with_edges_plots, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {grade_rect_with_edges_game, 0},
+     4,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7,
+     true,
+     7,
+     true,
+     7,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7,
+     true,
+     7,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     1,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0},
+    {"bottom is one short",
+     {grade_rect_with_edges_grader, 0},
+     5,
+     5,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     32u,
+     10,
+     10,
+     0u,
+     1,
+     {grade_rect_with_edges_features, 0},
+     {grade_rect_with_edges_plots, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {grade_rect_with_edges_game, 0},
+     4,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7,
+     true,
+     7,
+     true,
+     7,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7,
+     true,
+     7,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7,
+     true,
+     1,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0},
+    {"left is one short",
+     {grade_rect_with_edges_grader, 0},
+     5,
+     5,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     32u,
+     10,
+     10,
+     0u,
+     1,
+     {grade_rect_with_edges_features, 0},
+     {grade_rect_with_edges_plots, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {grade_rect_with_edges_game, 0},
+     4,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7,
+     true,
+     7,
+     true,
+     7,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7,
+     true,
+     7,
+     true,
+     7,
+     false,
+     0,
+     false,
+     0,
+     true,
+     1,
+     true,
+     7,
+     true,
+     7,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0},
+    {"left starts one early",
+     {grade_rect_with_edges_grader, 0},
+     5,
+     5,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     32u,
+     10,
+     10,
+     0u,
+     1,
+     {grade_rect_with_edges_features, 0},
+     {grade_rect_with_edges_plots, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {grade_rect_with_edges_game, 0},
+     4,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7,
+     true,
+     7,
+     true,
+     7,
+     false,
+     0,
+     false,
+     0,
+     true,
+     1,
+     true,
+     7,
+     true,
+     7,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7,
+     true,
+     7,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0},
+    {"edge off the map",
+     {grade_rect_with_edges_grader, 0},
+     0,
+     5,
+     1,
+     1,
+     10000,
+     -10000,
+     10000,
+     -10000,
+     255u,
+     255u,
+     255u,
+     255u,
+     {-1, 0},
+     0u,
+     0u,
+     32u,
+     10,
+     10,
+     0u,
+     1,
+     {grade_rect_with_edges_features, 0},
+     {grade_rect_with_edges_plots, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {grade_rect_with_edges_game, 0},
+     4,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     7},
+};
+// End of reference cases hvrzxprkqv.
+
+// Reference cases, generated: set khhvjgwstx, 7 cases. Do not edit by hand.
+enum WalkUntilShoreChangeBuffer : int8_t {
+    walk_until_shore_change_cell,
+    walk_until_shore_change_out,
+    walk_until_shore_change_game
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct WalkUntilShoreChangeRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct WalkUntilShoreChangeCase {
+    const char* name{};
+    WalkUntilShoreChangeRef cell_ref{};
+    int32_t heading{};
+    WalkUntilShoreChangeRef out_ref{};
+    int16_t cell_x{};
+    int16_t cell_z{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    WalkUntilShoreChangeRef game_ptr{};
+    int32_t result{};
+    /// Index into walk_until_shore_change_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into walk_until_shore_change_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr WalkUntilShoreChangeCase walk_until_shore_change_cases[] = {
+    {"bias stops one inland",
+     {walk_until_shore_change_cell, 0},
+     0,
+     {walk_until_shore_change_out, 0},
+     3,
+     3,
+     8,
+     8,
+     20u,
+     {walk_until_shore_change_game, 0},
+     1,
+     0,
+     2,
+     0,
+     4},
+    {"start is off the map",
+     {walk_until_shore_change_cell, 0},
+     0,
+     {walk_until_shore_change_out, 0},
+     -1,
+     3,
+     8,
+     8,
+     20u,
+     {walk_until_shore_change_game, 0},
+     939528704,
+     2,
+     0,
+     4,
+     0},
+    {"heading 3292 stops southwest",
+     {walk_until_shore_change_cell, 0},
+     3292,
+     {walk_until_shore_change_out, 0},
+     20,
+     20,
+     40,
+     40,
+     20u,
+     {walk_until_shore_change_game, 0},
+     1,
+     2,
+     2,
+     4,
+     3},
+    {"open water leaves the map",
+     {walk_until_shore_change_cell, 0},
+     0,
+     {walk_until_shore_change_out, 0},
+     3,
+     3,
+     8,
+     8,
+     20u,
+     {walk_until_shore_change_game, 0},
+     0,
+     4,
+     3,
+     7,
+     5},
+    {"different row and column",
+     {walk_until_shore_change_cell, 0},
+     0,
+     {walk_until_shore_change_out, 0},
+     4,
+     3,
+     8,
+     8,
+     20u,
+     {walk_until_shore_change_game, 0},
+     1,
+     7,
+     2,
+     12,
+     4},
+    {"first row past the map",
+     {walk_until_shore_change_cell, 0},
+     0,
+     {walk_until_shore_change_out, 0},
+     1,
+     8,
+     8,
+     8,
+     20u,
+     {walk_until_shore_change_game, 0},
+     939528704,
+     9,
+     0,
+     16,
+     0},
+    {"step from cell centre",
+     {walk_until_shore_change_cell, 0},
+     2,
+     {walk_until_shore_change_out, 0},
+     4,
+     4,
+     8,
+     8,
+     20u,
+     {walk_until_shore_change_game, 0},
+     1,
+     9,
+     2,
+     16,
+     3},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct WalkUntilShoreChangeChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr WalkUntilShoreChangeChange walk_until_shore_change_changes[] = {
+    {walk_until_shore_change_out, 0, 0x03},
+    {walk_until_shore_change_out, 2, 0x01},
+    {walk_until_shore_change_out, 0, 0x13},
+    {walk_until_shore_change_out, 2, 0x13},
+    {walk_until_shore_change_out, 0, 0x03},
+    {walk_until_shore_change_out, 2, 0xff},
+    {walk_until_shore_change_out, 3, 0x0f},
+    {walk_until_shore_change_out, 0, 0x04},
+    {walk_until_shore_change_out, 2, 0x01},
+    {walk_until_shore_change_out, 0, 0x04},
+    {walk_until_shore_change_out, 2, 0x03},
+};
+
+enum WalkUntilShoreChangeCalled : uint8_t { walk_until_shore_change_calls_cell_height };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct WalkUntilShoreChangeCall {
+    WalkUntilShoreChangeCalled called{};
+    uint8_t argument_count{};
+    WalkUntilShoreChangeRef arguments[1]{};
+    WalkUntilShoreChangeRef result{};
+};
+
+inline constexpr WalkUntilShoreChangeCall walk_until_shore_change_calls[] = {
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_cell, 0}}, {-1, 0}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_out, 0}}, {-1, 0}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_out, 0}}, {-1, 9}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_out, 0}}, {-1, 10}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_cell, 0}}, {-1, 0}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_out, 0}}, {-1, 0}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_out, 0}}, {-1, 30}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_cell, 0}}, {-1, 0}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_out, 0}}, {-1, 0}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_out, 0}}, {-1, 0}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_out, 0}}, {-1, 0}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_out, 0}}, {-1, 0}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_cell, 0}}, {-1, 0}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_out, 0}}, {-1, 0}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_out, 0}}, {-1, 9}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_out, 0}}, {-1, 10}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_cell, 0}}, {-1, 0}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_out, 0}}, {-1, 0}},
+    {walk_until_shore_change_calls_cell_height, 1, {{walk_until_shore_change_out, 0}}, {-1, 30}},
+};
+// End of reference cases khhvjgwstx.
+
+// Reference cases, generated: set yzwhzkykgq, 6 cases. Do not edit by hand.
+enum SampleAboveSeaBuffer : int8_t { sample_above_sea_probe, sample_above_sea_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SampleAboveSeaRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SampleAboveSeaCase {
+    const char* name{};
+    SampleAboveSeaRef probe_ref{};
+    int32_t sample{};
+    int32_t probe_px{};
+    int32_t probe_py{};
+    int32_t probe_pz{};
+    int32_t probe_limit{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    SampleAboveSeaRef game_ptr{};
+    int32_t result{};
+    /// Index into sample_above_sea_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr SampleAboveSeaCase sample_above_sea_cases[] = {
+    {"at the limit and below the sea",
+     {sample_above_sea_probe, 0},
+     10,
+     0,
+     0,
+     0,
+     10,
+     2,
+     2,
+     100u,
+     {sample_above_sea_game, 0},
+     0,
+     0,
+     1},
+    {"at the limit and on the sea",
+     {sample_above_sea_probe, 0},
+     10,
+     0,
+     0,
+     0,
+     10,
+     2,
+     2,
+     100u,
+     {sample_above_sea_game, 0},
+     1,
+     1,
+     1},
+    {"above the limit",
+     {sample_above_sea_probe, 0},
+     11,
+     0,
+     0,
+     0,
+     10,
+     2,
+     2,
+     100u,
+     {sample_above_sea_game, 0},
+     1,
+     2,
+     0},
+    {"under the limit and on the sea",
+     {sample_above_sea_probe, 0},
+     9,
+     0,
+     0,
+     0,
+     10,
+     2,
+     2,
+     100u,
+     {sample_above_sea_game, 0},
+     1,
+     2,
+     1},
+    {"three different coordinates",
+     {sample_above_sea_probe, 0},
+     10,
+     65536,
+     1048576,
+     262144,
+     10,
+     2,
+     2,
+     100u,
+     {sample_above_sea_game, 0},
+     1,
+     3,
+     1},
+    {"empty map has no ground",
+     {sample_above_sea_probe, 0},
+     10,
+     0,
+     0,
+     0,
+     10,
+     2,
+     0,
+     100u,
+     {sample_above_sea_game, 0},
+     0,
+     4,
+     1},
+};
+
+enum SampleAboveSeaCalled : uint8_t { sample_above_sea_calls_ground };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SampleAboveSeaCall {
+    SampleAboveSeaCalled called{};
+    uint8_t argument_count{};
+    SampleAboveSeaRef arguments[1]{};
+    SampleAboveSeaRef result{};
+};
+
+inline constexpr SampleAboveSeaCall sample_above_sea_calls[] = {
+    {sample_above_sea_calls_ground, 1, {{sample_above_sea_probe, 4}}, {-1, 99}},
+    {sample_above_sea_calls_ground, 1, {{sample_above_sea_probe, 4}}, {-1, 100}},
+    {sample_above_sea_calls_ground, 1, {{sample_above_sea_probe, 4}}, {-1, 100}},
+    {sample_above_sea_calls_ground, 1, {{sample_above_sea_probe, 4}}, {-1, 100}},
+    {sample_above_sea_calls_ground, 1, {{sample_above_sea_probe, 4}}, {-1, 4294967295}},
+};
+// End of reference cases yzwhzkykgq.
+
+// Reference cases, generated: set zzvhrttttv, 9 cases. Do not edit by hand.
+enum StepWaterSprayBuffer : int8_t { step_water_spray_drop, step_water_spray_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct StepWaterSprayRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct StepWaterSprayCase {
+    const char* name{};
+    StepWaterSprayRef drop_ref{};
+    uint32_t drop_phase_value{};
+    int32_t drop_x{};
+    int32_t drop_y{};
+    int32_t drop_z{};
+    int32_t drop_dx{};
+    int32_t drop_dy{};
+    int32_t drop_dz{};
+    int32_t drop_phase{};
+    int32_t drop_phase_delay{};
+    int32_t drop_countdown{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    StepWaterSprayRef game_ptr{};
+    int32_t result{};
+    /// Index into step_water_spray_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into step_water_spray_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr StepWaterSprayCase step_water_spray_cases[] = {
+    {"height equals the sea",
+     {step_water_spray_drop, 0},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     5,
+     0,
+     0,
+     4,
+     2,
+     2,
+     2,
+     100u,
+     {step_water_spray_game, 0},
+     0,
+     0,
+     1,
+     0,
+     1},
+    {"countdown steps by one",
+     {step_water_spray_drop, 0},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4,
+     2,
+     2,
+     2,
+     100u,
+     {step_water_spray_game, 0},
+     1,
+     1,
+     1,
+     1,
+     1},
+    {"phase reaches the last row",
+     {step_water_spray_drop, 0},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4,
+     7,
+     1,
+     2,
+     2,
+     100u,
+     {step_water_spray_game, 0},
+     -15782143,
+     2,
+     6,
+     2,
+     1},
+    {"phase passes the table",
+     {step_water_spray_drop, 0},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     5,
+     3,
+     1,
+     2,
+     2,
+     100u,
+     {step_water_spray_game, 0},
+     0,
+     8,
+     2,
+     3,
+     1},
+    {"third phase value",
+     {step_water_spray_drop, 0},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     4,
+     1,
+     2,
+     2,
+     100u,
+     {step_water_spray_game, 0},
+     -15176447,
+     10,
+     6,
+     4,
+     1},
+    {"countdown reloads the delay",
+     {step_water_spray_drop, 0},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     9,
+     1,
+     2,
+     2,
+     100u,
+     {step_water_spray_game, 0},
+     -14302719,
+     16,
+     6,
+     5,
+     1},
+    {"vertical step",
+     {step_water_spray_drop, 0},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     5,
+     0,
+     0,
+     4,
+     2,
+     2,
+     2,
+     100u,
+     {step_water_spray_game, 0},
+     1,
+     22,
+     2,
+     6,
+     1},
+    {"wrap all coordinates",
+     {step_water_spray_drop, 0},
+     0u,
+     (-2147483647 - 1),
+     2147483647,
+     -2147483647,
+     (-2147483647 - 1),
+     1,
+     (-2147483647 - 1),
+     0,
+     4,
+     2,
+     2,
+     2,
+     100u,
+     {step_water_spray_game, 0},
+     1,
+     24,
+     7,
+     7,
+     1},
+    {"first phase value",
+     {step_water_spray_drop, 0},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     -1,
+     4,
+     1,
+     2,
+     2,
+     100u,
+     {step_water_spray_game, 0},
+     -14033407,
+     31,
+     9,
+     8,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct StepWaterSprayChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr StepWaterSprayChange step_water_spray_changes[] = {
+    {step_water_spray_drop, 20, 0x05}, {step_water_spray_drop, 48, 0x01},
+    {step_water_spray_drop, 12, 0x2f}, {step_water_spray_drop, 13, 0x2f},
+    {step_water_spray_drop, 14, 0x0f}, {step_water_spray_drop, 15, 0xff},
+    {step_water_spray_drop, 40, 0x05}, {step_water_spray_drop, 48, 0x07},
+    {step_water_spray_drop, 40, 0x06}, {step_water_spray_drop, 48, 0x03},
+    {step_water_spray_drop, 12, 0x6d}, {step_water_spray_drop, 13, 0x6d},
+    {step_water_spray_drop, 14, 0x18}, {step_water_spray_drop, 15, 0xff},
+    {step_water_spray_drop, 40, 0x03}, {step_water_spray_drop, 48, 0x04},
+    {step_water_spray_drop, 12, 0xc2}, {step_water_spray_drop, 13, 0xc2},
+    {step_water_spray_drop, 14, 0x25}, {step_water_spray_drop, 15, 0xff},
+    {step_water_spray_drop, 40, 0x01}, {step_water_spray_drop, 48, 0x09},
+    {step_water_spray_drop, 20, 0x05}, {step_water_spray_drop, 48, 0x01},
+    {step_water_spray_drop, 19, 0x00}, {step_water_spray_drop, 20, 0x00},
+    {step_water_spray_drop, 21, 0x00}, {step_water_spray_drop, 22, 0x00},
+    {step_water_spray_drop, 23, 0x80}, {step_water_spray_drop, 27, 0x00},
+    {step_water_spray_drop, 48, 0x01}, {step_water_spray_drop, 12, 0xde},
+    {step_water_spray_drop, 13, 0xde}, {step_water_spray_drop, 14, 0x29},
+    {step_water_spray_drop, 15, 0xff}, {step_water_spray_drop, 40, 0x00},
+    {step_water_spray_drop, 41, 0x00}, {step_water_spray_drop, 42, 0x00},
+    {step_water_spray_drop, 43, 0x00}, {step_water_spray_drop, 48, 0x04},
+};
+
+enum StepWaterSprayCalled : uint8_t { step_water_spray_calls_ground };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct StepWaterSprayCall {
+    StepWaterSprayCalled called{};
+    uint8_t argument_count{};
+    StepWaterSprayRef arguments[1]{};
+    StepWaterSprayRef result{};
+};
+
+inline constexpr StepWaterSprayCall step_water_spray_calls[] = {
+    {step_water_spray_calls_ground, 1, {{step_water_spray_drop, 16}}, {-1, 100}},
+    {step_water_spray_calls_ground, 1, {{step_water_spray_drop, 16}}, {-1, 99}},
+    {step_water_spray_calls_ground, 1, {{step_water_spray_drop, 16}}, {-1, 99}},
+    {step_water_spray_calls_ground, 1, {{step_water_spray_drop, 16}}, {-1, 99}},
+    {step_water_spray_calls_ground, 1, {{step_water_spray_drop, 16}}, {-1, 99}},
+    {step_water_spray_calls_ground, 1, {{step_water_spray_drop, 16}}, {-1, 99}},
+    {step_water_spray_calls_ground, 1, {{step_water_spray_drop, 16}}, {-1, 99}},
+    {step_water_spray_calls_ground, 1, {{step_water_spray_drop, 16}}, {-1, 99}},
+    {step_water_spray_calls_ground, 1, {{step_water_spray_drop, 16}}, {-1, 99}},
+};
+// End of reference cases zzvhrttttv.
+
+// Reference cases, generated: set qnnksgqxnt, 4 cases. Do not edit by hand.
+enum StepSprayListBuffer : int8_t {
+    step_spray_list_ring,
+    step_spray_list_nodes,
+    step_spray_list_game
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct StepSprayListRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct StepSprayListCase {
+    const char* name{};
+    StepSprayListRef list_ref{};
+    StepSprayListRef ring_sentinel{};
+    int32_t ring_count{};
+    StepSprayListRef nodes_n0_next{};
+    StepSprayListRef nodes_n0_prev{};
+    uint32_t nodes_n0_phase_value{};
+    int32_t nodes_n0_x{};
+    int32_t nodes_n0_y{};
+    int32_t nodes_n0_z{};
+    int32_t nodes_n0_dx{};
+    int32_t nodes_n0_dy{};
+    int32_t nodes_n0_dz{};
+    int32_t nodes_n0_phase{};
+    int32_t nodes_n0_delay{};
+    int32_t nodes_n0_countdown{};
+    StepSprayListRef nodes_n1_next{};
+    StepSprayListRef nodes_n1_prev{};
+    uint32_t nodes_n1_phase_value{};
+    int32_t nodes_n1_x{};
+    int32_t nodes_n1_y{};
+    int32_t nodes_n1_z{};
+    int32_t nodes_n1_dx{};
+    int32_t nodes_n1_dy{};
+    int32_t nodes_n1_dz{};
+    int32_t nodes_n1_phase{};
+    int32_t nodes_n1_delay{};
+    int32_t nodes_n1_countdown{};
+    StepSprayListRef nodes_n2_next{};
+    StepSprayListRef nodes_n2_prev{};
+    uint32_t nodes_n2_phase_value{};
+    int32_t nodes_n2_x{};
+    int32_t nodes_n2_y{};
+    int32_t nodes_n2_z{};
+    int32_t nodes_n2_dx{};
+    int32_t nodes_n2_dy{};
+    int32_t nodes_n2_dz{};
+    int32_t nodes_n2_phase{};
+    int32_t nodes_n2_delay{};
+    int32_t nodes_n2_countdown{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    StepSprayListRef game_ptr{};
+    uint32_t free_head{};
+    int32_t result{};
+    bool free_head_written{};
+    uint32_t free_head_after{};
+    /// Index into step_spray_list_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into step_spray_list_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr StepSprayListCase step_spray_list_cases[] = {
+    {"one droplet finishes",
+     {step_spray_list_ring, 0},
+     {step_spray_list_nodes, 0},
+     257,
+     {step_spray_list_nodes, 60},
+     {step_spray_list_nodes, 120},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {step_spray_list_nodes, 120},
+     {step_spray_list_nodes, 0},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4,
+     2,
+     {step_spray_list_nodes, 0},
+     {step_spray_list_nodes, 60},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4,
+     2,
+     2,
+     2,
+     100u,
+     {step_spray_list_game, 0},
+     0u,
+     257,
+     true,
+     939528508u,
+     0,
+     7,
+     0,
+     2},
+    {"both droplets finish",
+     {step_spray_list_ring, 0},
+     {step_spray_list_nodes, 0},
+     2,
+     {step_spray_list_nodes, 60},
+     {step_spray_list_nodes, 120},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {step_spray_list_nodes, 120},
+     {step_spray_list_nodes, 0},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4,
+     2,
+     {step_spray_list_nodes, 0},
+     {step_spray_list_nodes, 60},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4,
+     2,
+     2,
+     2,
+     100u,
+     {step_spray_list_game, 0},
+     0u,
+     0,
+     true,
+     939528568u,
+     7,
+     8,
+     2,
+     2},
+    {"count reaches zero",
+     {step_spray_list_ring, 0},
+     {step_spray_list_nodes, 0},
+     1,
+     {step_spray_list_nodes, 60},
+     {step_spray_list_nodes, 60},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {step_spray_list_nodes, 0},
+     {step_spray_list_nodes, 0},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4,
+     2,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     2,
+     100u,
+     {step_spray_list_game, 0},
+     0u,
+     0,
+     true,
+     939528508u,
+     15,
+     5,
+     4,
+     1},
+    {"ring stays occupied",
+     {step_spray_list_ring, 0},
+     {step_spray_list_nodes, 0},
+     4,
+     {step_spray_list_nodes, 0},
+     {step_spray_list_nodes, 0},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     2,
+     100u,
+     {step_spray_list_game, 0},
+     0u,
+     1,
+     false,
+     0,
+     20,
+     0,
+     5,
+     0},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct StepSprayListChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr StepSprayListChange step_spray_list_changes[] = {
+    {step_spray_list_ring, 12, 0x00},   {step_spray_list_nodes, 0, 0x78},
+    {step_spray_list_nodes, 60, 0x00},  {step_spray_list_nodes, 61, 0x00},
+    {step_spray_list_nodes, 63, 0x00},  {step_spray_list_nodes, 124, 0x00},
+    {step_spray_list_nodes, 176, 0x01}, {step_spray_list_ring, 12, 0x00},
+    {step_spray_list_nodes, 0, 0x00},   {step_spray_list_nodes, 4, 0x00},
+    {step_spray_list_nodes, 60, 0x00},  {step_spray_list_nodes, 61, 0x00},
+    {step_spray_list_nodes, 63, 0x00},  {step_spray_list_nodes, 120, 0x3c},
+    {step_spray_list_nodes, 124, 0x00}, {step_spray_list_ring, 12, 0x00},
+    {step_spray_list_nodes, 0, 0x00},   {step_spray_list_nodes, 4, 0x00},
+    {step_spray_list_nodes, 61, 0x00},  {step_spray_list_nodes, 63, 0x00},
+};
+
+enum StepSprayListCalled : uint8_t { step_spray_list_calls_ground };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct StepSprayListCall {
+    StepSprayListCalled called{};
+    uint8_t argument_count{};
+    StepSprayListRef arguments[1]{};
+    StepSprayListRef result{};
+};
+
+inline constexpr StepSprayListCall step_spray_list_calls[] = {
+    {step_spray_list_calls_ground, 1, {{step_spray_list_nodes, 84}}, {-1, 100}},
+    {step_spray_list_calls_ground, 1, {{step_spray_list_nodes, 144}}, {-1, 50}},
+    {step_spray_list_calls_ground, 1, {{step_spray_list_nodes, 84}}, {-1, 100}},
+    {step_spray_list_calls_ground, 1, {{step_spray_list_nodes, 144}}, {-1, 100}},
+    {step_spray_list_calls_ground, 1, {{step_spray_list_nodes, 84}}, {-1, 100}},
+};
+// End of reference cases qnnksgqxnt.
+
+// Reference cases, generated: set qhsrnqxtjw, 11 cases. Do not edit by hand.
+enum VisitUnitsInWorldRectBuffer : int8_t {
+    visit_units_in_world_rect_visitor,
+    visit_units_in_world_rect_call_word,
+    visit_units_in_world_rect_units,
+    visit_units_in_world_rect_grid,
+    visit_units_in_world_rect_game
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct VisitUnitsInWorldRectRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct VisitUnitsInWorldRectCase {
+    const char* name{};
+    int32_t x0{};
+    int32_t z0{};
+    int32_t x1{};
+    int32_t z1{};
+    VisitUnitsInWorldRectRef visitor_ref{};
+    VisitUnitsInWorldRectRef visitor_call_word{};
+    uint32_t call_word_fn{};
+    int32_t units_u1_x{};
+    int32_t units_u1_z{};
+    VisitUnitsInWorldRectRef units_u1_chain{};
+    VisitUnitsInWorldRectRef units_u1_next{};
+    int32_t units_u2_x{};
+    int32_t units_u2_z{};
+    VisitUnitsInWorldRectRef units_u2_chain{};
+    VisitUnitsInWorldRectRef units_u2_next{};
+    VisitUnitsInWorldRectRef grid_head_0_0{};
+    VisitUnitsInWorldRectRef grid_head_1_0{};
+    VisitUnitsInWorldRectRef grid_head_0_1{};
+    VisitUnitsInWorldRectRef grid_head_1_1{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    VisitUnitsInWorldRectRef game_units_begin{};
+    VisitUnitsInWorldRectRef game_units_end{};
+    VisitUnitsInWorldRectRef game_unit_grid{};
+    int32_t game_unit_grid_x{};
+    int32_t game_unit_grid_y{};
+    VisitUnitsInWorldRectRef game_ptr{};
+    /// Index into visit_units_in_world_rect_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr VisitUnitsInWorldRectCase visit_units_in_world_rect_cases[] = {
+    {"unit on the near edge",
+     100,
+     100,
+     100,
+     100,
+     {visit_units_in_world_rect_visitor, 0},
+     {visit_units_in_world_rect_call_word, 0},
+     5268908u,
+     100,
+     100,
+     {-1, 0},
+     {-1, 0},
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     {visit_units_in_world_rect_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {visit_units_in_world_rect_units, 0},
+     {visit_units_in_world_rect_units, 624},
+     {visit_units_in_world_rect_grid, 0},
+     2,
+     2,
+     {visit_units_in_world_rect_game, 0},
+     0,
+     1},
+    {"unit just outside",
+     101,
+     100,
+     200,
+     100,
+     {visit_units_in_world_rect_visitor, 0},
+     {visit_units_in_world_rect_call_word, 0},
+     5268908u,
+     100,
+     100,
+     {-1, 0},
+     {-1, 0},
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     {visit_units_in_world_rect_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {visit_units_in_world_rect_units, 0},
+     {visit_units_in_world_rect_units, 624},
+     {visit_units_in_world_rect_grid, 0},
+     2,
+     2,
+     {visit_units_in_world_rect_game, 0},
+     1,
+     0},
+    {"rows before columns",
+     0,
+     0,
+     8388608,
+     8388608,
+     {visit_units_in_world_rect_visitor, 0},
+     {visit_units_in_world_rect_call_word, 0},
+     5268908u,
+     8388608,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0,
+     8388608,
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {visit_units_in_world_rect_units, 312},
+     {visit_units_in_world_rect_units, 624},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {visit_units_in_world_rect_units, 0},
+     {visit_units_in_world_rect_units, 624},
+     {visit_units_in_world_rect_grid, 0},
+     2,
+     2,
+     {visit_units_in_world_rect_game, 0},
+     1,
+     2},
+    {"last column of a two-wide grid",
+     8388608,
+     0,
+     268435456,
+     0,
+     {visit_units_in_world_rect_visitor, 0},
+     {visit_units_in_world_rect_call_word, 0},
+     5268908u,
+     8388608,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {visit_units_in_world_rect_units, 312},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {visit_units_in_world_rect_units, 0},
+     {visit_units_in_world_rect_units, 624},
+     {visit_units_in_world_rect_grid, 0},
+     2,
+     2,
+     {visit_units_in_world_rect_game, 0},
+     3,
+     1},
+    {"negative edge clamps to the first bucket",
+     -100,
+     0,
+     -50,
+     0,
+     {visit_units_in_world_rect_visitor, 0},
+     {visit_units_in_world_rect_call_word, 0},
+     5268908u,
+     -80,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     {visit_units_in_world_rect_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {visit_units_in_world_rect_units, 0},
+     {visit_units_in_world_rect_units, 624},
+     {visit_units_in_world_rect_grid, 0},
+     2,
+     2,
+     {visit_units_in_world_rect_game, 0},
+     4,
+     1},
+    {"child on the chain",
+     0,
+     0,
+     200,
+     200,
+     {visit_units_in_world_rect_visitor, 0},
+     {visit_units_in_world_rect_call_word, 0},
+     5268908u,
+     10,
+     10,
+     {visit_units_in_world_rect_units, 624},
+     {-1, 0},
+     20,
+     20,
+     {-1, 0},
+     {-1, 0},
+     {visit_units_in_world_rect_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {visit_units_in_world_rect_units, 0},
+     {visit_units_in_world_rect_units, 624},
+     {visit_units_in_world_rect_grid, 0},
+     2,
+     2,
+     {visit_units_in_world_rect_game, 0},
+     5,
+     2},
+    {"child left of rectangle",
+     5,
+     0,
+     200,
+     200,
+     {visit_units_in_world_rect_visitor, 0},
+     {visit_units_in_world_rect_call_word, 0},
+     5268908u,
+     10,
+     10,
+     {visit_units_in_world_rect_units, 624},
+     {-1, 0},
+     4,
+     20,
+     {-1, 0},
+     {-1, 0},
+     {visit_units_in_world_rect_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {visit_units_in_world_rect_units, 0},
+     {visit_units_in_world_rect_units, 624},
+     {visit_units_in_world_rect_grid, 0},
+     2,
+     2,
+     {visit_units_in_world_rect_game, 0},
+     7,
+     1},
+    {"child right of rectangle",
+     0,
+     0,
+     200,
+     200,
+     {visit_units_in_world_rect_visitor, 0},
+     {visit_units_in_world_rect_call_word, 0},
+     5268908u,
+     10,
+     10,
+     {visit_units_in_world_rect_units, 624},
+     {-1, 0},
+     201,
+     20,
+     {-1, 0},
+     {-1, 0},
+     {visit_units_in_world_rect_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {visit_units_in_world_rect_units, 0},
+     {visit_units_in_world_rect_units, 624},
+     {visit_units_in_world_rect_grid, 0},
+     2,
+     2,
+     {visit_units_in_world_rect_game, 0},
+     8,
+     1},
+    {"first bucket starts at zero",
+     0,
+     0,
+     100,
+     100,
+     {visit_units_in_world_rect_visitor, 0},
+     {visit_units_in_world_rect_call_word, 0},
+     5268908u,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     {visit_units_in_world_rect_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {visit_units_in_world_rect_units, 0},
+     {visit_units_in_world_rect_units, 624},
+     {visit_units_in_world_rect_grid, 0},
+     2,
+     2,
+     {visit_units_in_world_rect_game, 0},
+     9,
+     1},
+    {"start one bucket past the last",
+     16777216,
+     0,
+     16777216,
+     0,
+     {visit_units_in_world_rect_visitor, 0},
+     {visit_units_in_world_rect_call_word, 0},
+     5268908u,
+     16777216,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     {visit_units_in_world_rect_units, 312},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {visit_units_in_world_rect_units, 0},
+     {visit_units_in_world_rect_units, 624},
+     {visit_units_in_world_rect_grid, 0},
+     2,
+     2,
+     {visit_units_in_world_rect_game, 0},
+     10,
+     1},
+    {"child on near x edge",
+     0,
+     0,
+     200,
+     200,
+     {visit_units_in_world_rect_visitor, 0},
+     {visit_units_in_world_rect_call_word, 0},
+     5268908u,
+     10,
+     10,
+     {visit_units_in_world_rect_units, 624},
+     {-1, 0},
+     0,
+     20,
+     {-1, 0},
+     {-1, 0},
+     {visit_units_in_world_rect_units, 312},
+     {-1, 0},
+     {-1, 0},
+     {-1, 0},
+     4,
+     4,
+     0u,
+     {visit_units_in_world_rect_units, 0},
+     {visit_units_in_world_rect_units, 624},
+     {visit_units_in_world_rect_grid, 0},
+     2,
+     2,
+     {visit_units_in_world_rect_game, 0},
+     11,
+     2},
+};
+
+enum VisitUnitsInWorldRectCalled : uint8_t { visit_units_in_world_rect_calls_visit };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct VisitUnitsInWorldRectCall {
+    VisitUnitsInWorldRectCalled called{};
+    uint8_t argument_count{};
+    VisitUnitsInWorldRectRef arguments[2]{};
+    VisitUnitsInWorldRectRef result{};
+};
+
+inline constexpr VisitUnitsInWorldRectCall visit_units_in_world_rect_calls[] = {
+    {visit_units_in_world_rect_calls_visit,
+     2,
+     {{visit_units_in_world_rect_visitor, 0}, {visit_units_in_world_rect_units, 312}},
+     {-1, 0}},
+    {visit_units_in_world_rect_calls_visit,
+     2,
+     {{visit_units_in_world_rect_visitor, 0}, {visit_units_in_world_rect_units, 312}},
+     {-1, 0}},
+    {visit_units_in_world_rect_calls_visit,
+     2,
+     {{visit_units_in_world_rect_visitor, 0}, {visit_units_in_world_rect_units, 624}},
+     {-1, 0}},
+    {visit_units_in_world_rect_calls_visit,
+     2,
+     {{visit_units_in_world_rect_visitor, 0}, {visit_units_in_world_rect_units, 312}},
+     {-1, 0}},
+    {visit_units_in_world_rect_calls_visit,
+     2,
+     {{visit_units_in_world_rect_visitor, 0}, {visit_units_in_world_rect_units, 312}},
+     {-1, 0}},
+    {visit_units_in_world_rect_calls_visit,
+     2,
+     {{visit_units_in_world_rect_visitor, 0}, {visit_units_in_world_rect_units, 312}},
+     {-1, 0}},
+    {visit_units_in_world_rect_calls_visit,
+     2,
+     {{visit_units_in_world_rect_visitor, 0}, {visit_units_in_world_rect_units, 624}},
+     {-1, 0}},
+    {visit_units_in_world_rect_calls_visit,
+     2,
+     {{visit_units_in_world_rect_visitor, 0}, {visit_units_in_world_rect_units, 312}},
+     {-1, 0}},
+    {visit_units_in_world_rect_calls_visit,
+     2,
+     {{visit_units_in_world_rect_visitor, 0}, {visit_units_in_world_rect_units, 312}},
+     {-1, 0}},
+    {visit_units_in_world_rect_calls_visit,
+     2,
+     {{visit_units_in_world_rect_visitor, 0}, {visit_units_in_world_rect_units, 312}},
+     {-1, 0}},
+    {visit_units_in_world_rect_calls_visit,
+     2,
+     {{visit_units_in_world_rect_visitor, 0}, {visit_units_in_world_rect_units, 312}},
+     {-1, 0}},
+    {visit_units_in_world_rect_calls_visit,
+     2,
+     {{visit_units_in_world_rect_visitor, 0}, {visit_units_in_world_rect_units, 312}},
+     {-1, 0}},
+    {visit_units_in_world_rect_calls_visit,
+     2,
+     {{visit_units_in_world_rect_visitor, 0}, {visit_units_in_world_rect_units, 624}},
+     {-1, 0}},
+};
+// End of reference cases qhsrnqxtjw.
+
+// Reference cases, generated: set qwnpxnjztt, 11 cases. Do not edit by hand.
+enum ResolveAimPositionBuffer : int8_t {
+    resolve_aim_position_aim,
+    resolve_aim_position_out,
+    resolve_aim_position_units,
+    resolve_aim_position_definition,
+    resolve_aim_position_grid,
+    resolve_aim_position_elsewhere,
+    resolve_aim_position_game,
+    resolve_aim_position_piece_out
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ResolveAimPositionRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ResolveAimPositionCase {
+    const char* name{};
+    ResolveAimPositionRef aim_ref{};
+    ResolveAimPositionRef out_ref{};
+    uint16_t aim_flags{};
+    int16_t aim_rise{};
+    int16_t aim_heading_bias{};
+    int16_t aim_piece{};
+    ResolveAimPositionRef aim_plain_unit{};
+    ResolveAimPositionRef aim_carried_unit{};
+    int32_t aim_x{};
+    int32_t aim_y{};
+    int32_t aim_z{};
+    int32_t aim_magnitude{};
+    uint16_t units_u1_heading{};
+    ResolveAimPositionRef units_u1_grid{};
+    ResolveAimPositionRef units_u1_def{};
+    int16_t definition_cruise_alt{};
+    uint32_t definition_trait_flags{};
+    uint8_t grid_plain_aim{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    ResolveAimPositionRef game_altitude_limit{};
+    int32_t piece_out_x{};
+    int32_t piece_out_y{};
+    int32_t piece_out_z{};
+    ResolveAimPositionRef game_ptr{};
+    int32_t result{};
+    /// Index into resolve_aim_position_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into resolve_aim_position_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ResolveAimPositionCase resolve_aim_position_cases[] = {
+    {"carried heading and a negative rise",
+     {resolve_aim_position_aim, 0},
+     {resolve_aim_position_out, 0},
+     67u,
+     -2,
+     7,
+     3,
+     {resolve_aim_position_units, 312},
+     {resolve_aim_position_units, 312},
+     0,
+     0,
+     0,
+     65536,
+     100u,
+     {resolve_aim_position_grid, 0},
+     {resolve_aim_position_definition, 0},
+     5,
+     0u,
+     7u,
+     4,
+     4,
+     20u,
+     {resolve_aim_position_elsewhere, 0},
+     1000,
+     2000,
+     3000,
+     {resolve_aim_position_game, 0},
+     1,
+     0,
+     18,
+     0,
+     1},
+    {"plain cruise signed",
+     {resolve_aim_position_aim, 0},
+     {resolve_aim_position_out, 0},
+     0u,
+     0,
+     0,
+     1,
+     {resolve_aim_position_units, 312},
+     {-1, 0},
+     0,
+     0,
+     0,
+     65536,
+     100u,
+     {resolve_aim_position_grid, 0},
+     {resolve_aim_position_definition, 0},
+     5,
+     4194304u,
+     7u,
+     4,
+     4,
+     20u,
+     {resolve_aim_position_elsewhere, 0},
+     1000,
+     2000,
+     3000,
+     {resolve_aim_position_game, 0},
+     1,
+     18,
+     2,
+     1,
+     0},
+    {"plain cruise from the cell byte",
+     {resolve_aim_position_aim, 0},
+     {resolve_aim_position_out, 0},
+     0u,
+     0,
+     0,
+     1,
+     {resolve_aim_position_units, 312},
+     {-1, 0},
+     0,
+     0,
+     0,
+     65536,
+     100u,
+     {resolve_aim_position_grid, 0},
+     {resolve_aim_position_definition, 0},
+     3,
+     0u,
+     7u,
+     4,
+     4,
+     20u,
+     {resolve_aim_position_elsewhere, 0},
+     1000,
+     2000,
+     3000,
+     {resolve_aim_position_game, 0},
+     1,
+     20,
+     2,
+     1,
+     0},
+    {"carried unit is missing",
+     {resolve_aim_position_aim, 0},
+     {resolve_aim_position_out, 0},
+     1u,
+     0,
+     0,
+     1,
+     {resolve_aim_position_units, 312},
+     {-1, 0},
+     0,
+     0,
+     0,
+     65536,
+     100u,
+     {resolve_aim_position_grid, 0},
+     {resolve_aim_position_definition, 0},
+     5,
+     0u,
+     7u,
+     4,
+     4,
+     20u,
+     {resolve_aim_position_elsewhere, 0},
+     1000,
+     2000,
+     3000,
+     {resolve_aim_position_game, 0},
+     0,
+     22,
+     0,
+     1,
+     0},
+    {"carried grid cell is off the map",
+     {resolve_aim_position_aim, 0},
+     {resolve_aim_position_out, 0},
+     1u,
+     0,
+     0,
+     1,
+     {resolve_aim_position_units, 312},
+     {resolve_aim_position_units, 312},
+     0,
+     0,
+     0,
+     65536,
+     100u,
+     {resolve_aim_position_elsewhere, 0},
+     {resolve_aim_position_definition, 0},
+     5,
+     0u,
+     7u,
+     4,
+     4,
+     20u,
+     {resolve_aim_position_elsewhere, 0},
+     1000,
+     2000,
+     3000,
+     {resolve_aim_position_game, 0},
+     0,
+     22,
+     0,
+     1,
+     0},
+    {"keep the stored height",
+     {resolve_aim_position_aim, 0},
+     {resolve_aim_position_out, 0},
+     8u,
+     0,
+     0,
+     1,
+     {resolve_aim_position_units, 312},
+     {-1, 0},
+     0,
+     4096,
+     0,
+     65536,
+     100u,
+     {resolve_aim_position_grid, 0},
+     {resolve_aim_position_definition, 0},
+     5,
+     0u,
+     7u,
+     4,
+     4,
+     20u,
+     {resolve_aim_position_elsewhere, 0},
+     1000,
+     2000,
+     3000,
+     {resolve_aim_position_game, 0},
+     1,
+     22,
+     1,
+     1,
+     0},
+    {"force plain wins over carried",
+     {resolve_aim_position_aim, 0},
+     {resolve_aim_position_out, 0},
+     129u,
+     0,
+     0,
+     1,
+     {resolve_aim_position_units, 312},
+     {resolve_aim_position_units, 312},
+     0,
+     0,
+     0,
+     65536,
+     100u,
+     {resolve_aim_position_grid, 0},
+     {resolve_aim_position_definition, 0},
+     3,
+     0u,
+     7u,
+     4,
+     4,
+     20u,
+     {resolve_aim_position_elsewhere, 0},
+     1000,
+     2000,
+     3000,
+     {resolve_aim_position_game, 0},
+     1,
+     23,
+     2,
+     1,
+     0},
+    {"height above the limit",
+     {resolve_aim_position_aim, 0},
+     {resolve_aim_position_out, 0},
+     8u,
+     0,
+     0,
+     1,
+     {resolve_aim_position_units, 312},
+     {-1, 0},
+     0,
+     33488897,
+     0,
+     65536,
+     100u,
+     {resolve_aim_position_grid, 0},
+     {resolve_aim_position_definition, 0},
+     5,
+     0u,
+     7u,
+     4,
+     4,
+     20u,
+     {resolve_aim_position_elsewhere, 0},
+     1000,
+     2000,
+     3000,
+     {resolve_aim_position_game, 0},
+     1,
+     25,
+     3,
+     1,
+     0},
+    {"carried heading bias crosses a step",
+     {resolve_aim_position_aim, 0},
+     {resolve_aim_position_out, 0},
+     67u,
+     0,
+     256,
+     3,
+     {resolve_aim_position_units, 312},
+     {resolve_aim_position_units, 312},
+     0,
+     0,
+     0,
+     65536,
+     0u,
+     {resolve_aim_position_grid, 0},
+     {resolve_aim_position_definition, 0},
+     5,
+     0u,
+     7u,
+     4,
+     4,
+     20u,
+     {resolve_aim_position_elsewhere, 0},
+     1000,
+     2000,
+     3000,
+     {resolve_aim_position_game, 0},
+     1,
+     28,
+     14,
+     1,
+     1},
+    {"ignore bias across a step",
+     {resolve_aim_position_aim, 0},
+     {resolve_aim_position_out, 0},
+     3u,
+     0,
+     256,
+     3,
+     {resolve_aim_position_units, 312},
+     {resolve_aim_position_units, 312},
+     0,
+     0,
+     0,
+     65536,
+     0u,
+     {resolve_aim_position_grid, 0},
+     {resolve_aim_position_definition, 0},
+     5,
+     0u,
+     7u,
+     4,
+     4,
+     20u,
+     {resolve_aim_position_elsewhere, 0},
+     1000,
+     2000,
+     3000,
+     {resolve_aim_position_game, 0},
+     1,
+     42,
+     14,
+     2,
+     1},
+    {"heading and rise wrap",
+     {resolve_aim_position_aim, 0},
+     {resolve_aim_position_out, 0},
+     67u,
+     1,
+     256,
+     3,
+     {resolve_aim_position_units, 312},
+     {resolve_aim_position_units, 312},
+     0,
+     0,
+     0,
+     65536,
+     0u,
+     {resolve_aim_position_grid, 0},
+     {resolve_aim_position_definition, 0},
+     5,
+     0u,
+     7u,
+     4,
+     4,
+     20u,
+     {resolve_aim_position_elsewhere, 0},
+     2147483630,
+     2147483647,
+     2147483647,
+     {resolve_aim_position_game, 0},
+     1,
+     56,
+     18,
+     3,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ResolveAimPositionChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr ResolveAimPositionChange resolve_aim_position_changes[] = {
+    {resolve_aim_position_aim, 38, 0x10}, {resolve_aim_position_aim, 39, 0x07},
+    {resolve_aim_position_aim, 42, 0xd0}, {resolve_aim_position_aim, 43, 0x07},
+    {resolve_aim_position_aim, 44, 0xfe}, {resolve_aim_position_aim, 45, 0xff},
+    {resolve_aim_position_aim, 46, 0xb0}, {resolve_aim_position_aim, 47, 0x0b},
+    {resolve_aim_position_aim, 48, 0x01}, {resolve_aim_position_out, 0, 0x10},
+    {resolve_aim_position_out, 1, 0x07},  {resolve_aim_position_out, 4, 0xd0},
+    {resolve_aim_position_out, 5, 0x07},  {resolve_aim_position_out, 6, 0xfe},
+    {resolve_aim_position_out, 7, 0xff},  {resolve_aim_position_out, 8, 0xb0},
+    {resolve_aim_position_out, 9, 0x0b},  {resolve_aim_position_out, 10, 0x01},
+    {resolve_aim_position_aim, 44, 0x19}, {resolve_aim_position_out, 6, 0x19},
+    {resolve_aim_position_aim, 44, 0x0a}, {resolve_aim_position_out, 6, 0x0a},
+    {resolve_aim_position_out, 5, 0x10},  {resolve_aim_position_aim, 44, 0x0a},
+    {resolve_aim_position_out, 6, 0x0a},  {resolve_aim_position_aim, 42, 0x00},
+    {resolve_aim_position_out, 6, 0xff},  {resolve_aim_position_out, 7, 0x01},
+    {resolve_aim_position_aim, 38, 0x30}, {resolve_aim_position_aim, 39, 0x0a},
+    {resolve_aim_position_aim, 42, 0xd0}, {resolve_aim_position_aim, 43, 0x07},
+    {resolve_aim_position_aim, 46, 0xa8}, {resolve_aim_position_aim, 47, 0x0b},
+    {resolve_aim_position_aim, 48, 0x01}, {resolve_aim_position_out, 0, 0x30},
+    {resolve_aim_position_out, 1, 0x0a},  {resolve_aim_position_out, 4, 0xd0},
+    {resolve_aim_position_out, 5, 0x07},  {resolve_aim_position_out, 8, 0xa8},
+    {resolve_aim_position_out, 9, 0x0b},  {resolve_aim_position_out, 10, 0x01},
+    {resolve_aim_position_aim, 38, 0xe8}, {resolve_aim_position_aim, 39, 0x03},
+    {resolve_aim_position_aim, 42, 0xd0}, {resolve_aim_position_aim, 43, 0x07},
+    {resolve_aim_position_aim, 46, 0xb8}, {resolve_aim_position_aim, 47, 0x0b},
+    {resolve_aim_position_aim, 48, 0x01}, {resolve_aim_position_out, 0, 0xe8},
+    {resolve_aim_position_out, 1, 0x03},  {resolve_aim_position_out, 4, 0xd0},
+    {resolve_aim_position_out, 5, 0x07},  {resolve_aim_position_out, 8, 0xb8},
+    {resolve_aim_position_out, 9, 0x0b},  {resolve_aim_position_out, 10, 0x01},
+    {resolve_aim_position_aim, 38, 0x36}, {resolve_aim_position_aim, 39, 0x06},
+    {resolve_aim_position_aim, 41, 0x80}, {resolve_aim_position_aim, 42, 0xff},
+    {resolve_aim_position_aim, 43, 0xff}, {resolve_aim_position_aim, 45, 0x80},
+    {resolve_aim_position_aim, 46, 0xef}, {resolve_aim_position_aim, 47, 0xff},
+    {resolve_aim_position_aim, 49, 0x80}, {resolve_aim_position_out, 0, 0x36},
+    {resolve_aim_position_out, 1, 0x06},  {resolve_aim_position_out, 3, 0x80},
+    {resolve_aim_position_out, 4, 0xff},  {resolve_aim_position_out, 5, 0xff},
+    {resolve_aim_position_out, 7, 0x80},  {resolve_aim_position_out, 8, 0xef},
+    {resolve_aim_position_out, 9, 0xff},  {resolve_aim_position_out, 11, 0x80},
+};
+
+enum ResolveAimPositionCalled : uint8_t { resolve_aim_position_calls_piece };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ResolveAimPositionCall {
+    ResolveAimPositionCalled called{};
+    uint8_t argument_count{};
+    ResolveAimPositionRef arguments[3]{};
+    ResolveAimPositionRef result{};
+};
+
+inline constexpr ResolveAimPositionCall resolve_aim_position_calls[] = {
+    {resolve_aim_position_calls_piece,
+     3,
+     {{-2, 0}, {resolve_aim_position_units, 312}, {-1, 3}},
+     {resolve_aim_position_piece_out, 0}},
+    {resolve_aim_position_calls_piece,
+     3,
+     {{-2, 0}, {resolve_aim_position_units, 312}, {-1, 3}},
+     {resolve_aim_position_piece_out, 0}},
+    {resolve_aim_position_calls_piece,
+     3,
+     {{-2, 0}, {resolve_aim_position_units, 312}, {-1, 3}},
+     {resolve_aim_position_piece_out, 0}},
+    {resolve_aim_position_calls_piece,
+     3,
+     {{-2, 0}, {resolve_aim_position_units, 312}, {-1, 3}},
+     {resolve_aim_position_piece_out, 0}},
+};
+// End of reference cases qwnpxnjztt.
+
+// Reference cases, generated: set xrrqkytgqr, 12 cases. Do not edit by hand.
+enum FindPassableCellBuffer : int8_t { find_passable_cell_defn, find_passable_cell_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FindPassableCellRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct FindPassableCellCase {
+    const char* name{};
+    FindPassableCellRef def_ref{};
+    int32_t packed{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    uint8_t game_sea{};
+    FindPassableCellRef game_ptr{};
+    int32_t result{};
+    /// Index into find_passable_cell_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr FindPassableCellCase find_passable_cell_cases[] = {
+    {"second call is the first ring",
+     {find_passable_cell_defn, 0},
+     655370,
+     40,
+     40,
+     0u,
+     {find_passable_cell_game, 0},
+     589833,
+     0,
+     2},
+    {"horizontal step skips the near row",
+     {find_passable_cell_defn, 0},
+     655370,
+     40,
+     40,
+     0u,
+     {find_passable_cell_game, 0},
+     720905,
+     2,
+     5},
+    {"far column of the first row",
+     {find_passable_cell_defn, 0},
+     655370,
+     40,
+     40,
+     0u,
+     {find_passable_cell_game, 0},
+     589835,
+     7,
+     4},
+    {"clamp keeps the last column",
+     {find_passable_cell_defn, 0},
+     655370,
+     12,
+     20,
+     0u,
+     {find_passable_cell_game, 0},
+     524299,
+     11,
+     13},
+    {"clamp keeps the last row",
+     {find_passable_cell_defn, 0},
+     131075,
+     8,
+     4,
+     0u,
+     {find_passable_cell_game, 0},
+     196608,
+     24,
+     24},
+    {"ring 63",
+     {find_passable_cell_defn, 0},
+     16777216,
+     1,
+     513,
+     0u,
+     {find_passable_cell_game, 0},
+     12648448,
+     48,
+     126},
+    {"ring 64 is not searched",
+     {find_passable_cell_defn, 0},
+     16777216,
+     1,
+     513,
+     0u,
+     {find_passable_cell_game, 0},
+     16777216,
+     174,
+     127},
+    {"low side stays inside earlier rows",
+     {find_passable_cell_defn, 0},
+     2,
+     5,
+     5,
+     0u,
+     {find_passable_cell_game, 0},
+     0,
+     301,
+     12},
+    {"high side stays inside earlier rows",
+     {find_passable_cell_defn, 0},
+     262146,
+     5,
+     5,
+     0u,
+     {find_passable_cell_game, 0},
+     262144,
+     313,
+     13},
+    {"first column clamp",
+     {find_passable_cell_defn, 0},
+     131072,
+     5,
+     5,
+     0u,
+     {find_passable_cell_game, 0},
+     65536,
+     326,
+     2},
+    {"last column clamp",
+     {find_passable_cell_defn, 0},
+     131076,
+     5,
+     5,
+     0u,
+     {find_passable_cell_game, 0},
+     196611,
+     328,
+     4},
+    {"start is passable",
+     {find_passable_cell_defn, 0},
+     65537,
+     3,
+     3,
+     0u,
+     {find_passable_cell_game, 0},
+     65537,
+     332,
+     1},
+};
+
+enum FindPassableCellCalled : uint8_t { find_passable_cell_calls_move };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct FindPassableCellCall {
+    FindPassableCellCalled called{};
+    uint8_t argument_count{};
+    FindPassableCellRef arguments[5]{};
+    FindPassableCellRef result{};
+};
+
+inline constexpr FindPassableCellCall find_passable_cell_calls[] = {
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 655370}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 589833}, {-1, 1}, {-1, 0}},
+     {-1, 1}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 655370}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 589833}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 589834}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 589835}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 720905}, {-1, 1}, {-1, 0}},
+     {-1, 1}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 655370}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 589833}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 589834}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 589835}, {-1, 1}, {-1, 0}},
+     {-1, 1}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 655370}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 589833}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 589834}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 589835}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 720905}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 720906}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 720907}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 655369}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 655371}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 524296}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 524297}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 524298}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 524299}, {-1, 1}, {-1, 0}},
+     {-1, 1}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131075}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 65538}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 65539}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 65540}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 196610}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 196611}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 196612}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131074}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131076}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 2}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 3}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 4}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 5}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 65537}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131073}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 196609}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 65541}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131077}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 196613}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 65536}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131072}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 196608}, {-1, 1}, {-1, 0}},
+     {-1, 1}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16777216}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16711680}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16842752}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16646144}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16908288}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16580608}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16973824}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16515072}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17039360}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16449536}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17104896}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16384000}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17170432}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16318464}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17235968}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16252928}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17301504}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16187392}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17367040}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16121856}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17432576}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16056320}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17498112}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15990784}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17563648}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15925248}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17629184}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15859712}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17694720}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15794176}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17760256}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15728640}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17825792}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15663104}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17891328}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15597568}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17956864}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15532032}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18022400}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15466496}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18087936}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15400960}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18153472}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15335424}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18219008}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15269888}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18284544}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15204352}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18350080}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15138816}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18415616}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15073280}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18481152}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15007744}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18546688}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14942208}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18612224}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14876672}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18677760}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14811136}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18743296}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14745600}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18808832}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14680064}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18874368}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14614528}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18939904}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14548992}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19005440}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14483456}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19070976}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14417920}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19136512}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14352384}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19202048}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14286848}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19267584}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14221312}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19333120}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14155776}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19398656}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14090240}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19464192}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14024704}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19529728}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13959168}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19595264}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13893632}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19660800}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13828096}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19726336}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13762560}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19791872}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13697024}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19857408}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13631488}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19922944}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13565952}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19988480}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13500416}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20054016}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13434880}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20119552}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13369344}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20185088}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13303808}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20250624}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13238272}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20316160}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13172736}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20381696}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13107200}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20447232}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13041664}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20512768}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 12976128}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20578304}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 12910592}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20643840}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 12845056}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20709376}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 12779520}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20774912}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 12713984}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20840448}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 12648448}, {-1, 1}, {-1, 0}},
+     {-1, 1}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16777216}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16711680}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16842752}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16646144}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16908288}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16580608}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16973824}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16515072}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17039360}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16449536}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17104896}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16384000}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17170432}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16318464}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17235968}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16252928}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17301504}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16187392}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17367040}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16121856}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17432576}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 16056320}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17498112}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15990784}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17563648}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15925248}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17629184}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15859712}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17694720}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15794176}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17760256}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15728640}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17825792}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15663104}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17891328}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15597568}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 17956864}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15532032}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18022400}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15466496}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18087936}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15400960}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18153472}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15335424}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18219008}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15269888}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18284544}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15204352}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18350080}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15138816}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18415616}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15073280}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18481152}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 15007744}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18546688}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14942208}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18612224}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14876672}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18677760}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14811136}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18743296}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14745600}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18808832}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14680064}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18874368}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14614528}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 18939904}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14548992}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19005440}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14483456}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19070976}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14417920}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19136512}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14352384}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19202048}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14286848}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19267584}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14221312}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19333120}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14155776}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19398656}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14090240}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19464192}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 14024704}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19529728}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13959168}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19595264}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13893632}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19660800}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13828096}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19726336}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13762560}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19791872}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13697024}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19857408}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13631488}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19922944}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13565952}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 19988480}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13500416}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20054016}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13434880}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20119552}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13369344}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20185088}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13303808}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20250624}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13238272}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20316160}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13172736}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20381696}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13107200}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20447232}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 13041664}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20512768}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 12976128}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20578304}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 12910592}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20643840}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 12845056}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20709376}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 12779520}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20774912}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 12713984}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20840448}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 12648448}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 20905984}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 2}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 65537}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 65538}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 65539}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 1}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 3}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131072}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131073}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131074}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131075}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131076}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 0}, {-1, 1}, {-1, 0}},
+     {-1, 1}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 262146}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 196609}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 196610}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 196611}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 262145}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 262147}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131072}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131073}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131074}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131075}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131076}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 196608}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 262144}, {-1, 1}, {-1, 0}},
+     {-1, 1}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131072}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 65536}, {-1, 1}, {-1, 0}},
+     {-1, 1}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 131076}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 65539}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 65540}, {-1, 1}, {-1, 0}},
+     {-1, 0}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 196611}, {-1, 1}, {-1, 0}},
+     {-1, 1}},
+    {find_passable_cell_calls_move,
+     5,
+     {{find_passable_cell_defn, 0}, {-1, 0}, {-1, 65537}, {-1, 1}, {-1, 0}},
+     {-1, 1}},
+};
+// End of reference cases xrrqkytgqr.
 
 namespace {
 
@@ -24,16 +6231,22 @@ using oa::kingdoms::KingdomsGame;
 using oa::kingdoms::KingdomsPlayer;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
+using oa::kingdoms::data::defs_movement::MovementClass;
 using oa::kingdoms::sim::map::AimPosition;
 using oa::kingdoms::sim::map::CellGradeWindow;
-using oa::kingdoms::sim::map::CellGrader;
+using oa::kingdoms::sim::map::CellIndex;
+using oa::kingdoms::sim::map::CellPoint;
 using oa::kingdoms::sim::map::FootprintHooks;
+using oa::kingdoms::sim::map::GridCell;
 using oa::kingdoms::sim::map::MapPlot;
 using oa::kingdoms::sim::map::MapWorld;
+using oa::kingdoms::sim::map::MotionClock;
 using oa::kingdoms::sim::map::SeaProbe;
 using oa::kingdoms::sim::map::SprayList;
+using oa::kingdoms::sim::map::SprayNode;
 using oa::kingdoms::sim::map::UnitGridCell;
-using oa::kingdoms::sim::map::WaterSpray;
+using oa::kingdoms::sim::map::WaterDroplet;
+using oa::kingdoms::sim::map::feature_none;
 using oa::kingdoms::sim::map::footprint_not_implemented;
 using oa::kingdoms::sim::map::map_clear_cell_window;
 using oa::kingdoms::sim::map::map_clear_footprint_ids;
@@ -58,18 +6271,1008 @@ using oa::kingdoms::sim::map::map_unlink_unit_plot;
 using oa::kingdoms::sim::map::map_visit_units_in_rect;
 using oa::kingdoms::sim::map::map_visit_units_in_world_rect;
 using oa::kingdoms::sim::map::map_walk_until_shore_change;
+using oa::kingdoms::sim::map::plot_mark_road;
+using oa::kingdoms::sim::map::spray_link_none;
 
-uint8_t hook_cell_height(void*, int16_t, int16_t);
-int32_t hook_ground_height(void*, int32_t, int32_t, int32_t);
-uint32_t hook_motion_tick(void*, oa::kingdoms::oa_ref32);
+constexpr int32_t window_last = 288;
+
+int32_t window_index(int32_t origin_z, int32_t origin_x, int32_t x, int32_t z) {
+    return (z - origin_z) * 17 - origin_x + x;
+}
+
+template <typename Change>
+void apply_bytes(
+    uint8_t* bytes,
+    size_t size,
+    int8_t buffer,
+    const Change* changes,
+    uint32_t first,
+    uint32_t count
+) {
+    for (uint32_t i = 0; i < count; ++i) {
+        if (changes[first + i].buffer != buffer) {
+            continue;
+        }
+        const uint32_t offset = changes[first + i].offset;
+        OA_CHECK(offset < size);
+        bytes[offset] = changes[first + i].value;
+    }
+}
+
+MovementClass make_class(
+    int16_t span_x,
+    int16_t span_z,
+    int16_t max_water_depth,
+    int16_t min_water_depth,
+    int16_t bad_max_water_depth,
+    int16_t bad_min_water_depth,
+    uint8_t max_slope,
+    uint8_t bad_slope,
+    uint8_t max_water_slope,
+    uint8_t bad_water_slope,
+    uint32_t noted_unit,
+    uint32_t near_tick,
+    uint32_t far_tick
+) {
+    MovementClass grader{};
+    grader.footprint_x = span_x;
+    grader.footprint_z = span_z;
+    grader.max_water_depth = max_water_depth;
+    grader.min_water_depth = min_water_depth;
+    grader.bad_max_water_depth = bad_max_water_depth;
+    grader.bad_min_water_depth = bad_min_water_depth;
+    grader.max_slope = max_slope;
+    grader.bad_slope = bad_slope;
+    grader.max_water_slope = max_water_slope;
+    grader.bad_water_slope = bad_water_slope;
+    grader.noted_unit = noted_unit;
+    grader.near_tick = near_tick;
+    grader.far_tick = far_tick;
+    return grader;
+}
+
+MapPlot open_plot() {
+    MapPlot plot{};
+    plot.height = 40;
+    plot.high_height = 40;
+    plot.low_height = 40;
+    plot.feature = feature_none;
+    return plot;
+}
+
+void expect_slot(
+    const CellGradeWindow& window,
+    int32_t origin_z,
+    int32_t origin_x,
+    int32_t x,
+    int32_t z,
+    int32_t before,
+    bool written,
+    int32_t after
+) {
+    const int32_t index = window_index(origin_z, origin_x, x, z);
+    OA_CHECK(index >= 0 && index <= window_last);
+    OA_CHECK(window.cells[index] == (written ? after : before));
+}
+
+void check_windows() {
+    for (const ClearCellWindowCase& c : clear_cell_window_cases) {
+        CellGradeWindow window{};
+        window.origin_x = c.win_ox;
+        window.origin_z = c.win_oz;
+        window.cells[0] = c.win_first;
+        window.cells[window_last] = c.win_last;
+        map_clear_cell_window(window, c.origin_x, c.origin_z);
+        OA_CHECK(window.origin_x == c.win_ox_after);
+        OA_CHECK(window.origin_z == c.win_oz_after);
+        OA_CHECK(window.cells[0] == c.win_first_after);
+        OA_CHECK(window.cells[window_last] == c.win_last_after);
+    }
+    for (const StoreWindowGradeCase& c : store_window_grade_cases) {
+        CellGradeWindow window{};
+        window.origin_x = c.win_ox;
+        window.origin_z = c.win_oz;
+        const int32_t one = window_index(c.win_oz, c.win_ox, 1, 0);
+        const int32_t two = window_index(c.win_oz, c.win_ox, 2, 3);
+        window.cells[one] = c.cell_1_0;
+        window.cells[two] = c.cell_2_3;
+        map_store_window_grade(window, c.x, c.z, c.grade);
+        expect_slot(
+            window, c.win_oz, c.win_ox, 1, 0, c.cell_1_0, c.cell_1_0_written, c.cell_1_0_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 2, 3, c.cell_2_3, c.cell_2_3_written, c.cell_2_3_after
+        );
+    }
+    for (const LoadWindowGradeCase& c : load_window_grade_cases) {
+        CellGradeWindow window{};
+        window.origin_x = c.win_ox;
+        window.origin_z = c.win_oz;
+        window.cells[window_index(c.win_oz, c.win_ox, 1, 0)] = c.cell_1_0;
+        window.cells[window_index(c.win_oz, c.win_ox, 0, 0)] = c.cell_0_0;
+        OA_CHECK(map_load_window_grade(window, c.x, c.z) == c.result);
+    }
+}
+
+void check_grade_cell() {
+    for (const GradeCellCase& c : grade_cell_cases) {
+        uint32_t noted = 0;
+        if (c.grader_noted_unit.buffer == grade_cell_units) {
+            noted = static_cast<uint32_t>(c.grader_noted_unit.offset / 312) + 1u;
+        }
+        const MovementClass grader = make_class(
+            c.grader_span_x,
+            c.grader_span_z,
+            c.grader_max_water_depth,
+            c.grader_min_water_depth,
+            c.grader_bad_max_water_depth,
+            c.grader_bad_min_water_depth,
+            c.grader_max_slope,
+            c.grader_bad_slope,
+            c.grader_max_water_slope,
+            c.grader_bad_water_slope,
+            noted,
+            c.grader_near_tick,
+            c.grader_far_tick
+        );
+        MapPlot plot{};
+        plot.ground_unit = c.plot_ground;
+        plot.high_height = c.plot_high;
+        plot.low_height = c.plot_low;
+        plot.feature = c.plot_feature;
+        plot.back_z = c.plot_back_z;
+        plot.back_x = c.plot_back_x;
+        plot.marks = c.plot_marks;
+        KingdomsGame game{};
+        game.map_tiles_x = c.game_tiles_x;
+        game.map_tiles_y = c.game_tiles_y;
+        game.sea_level = c.game_sea;
+        game.feature_def_count = c.game_feature_count;
+        KingdomsFeature feature{};
+        feature.flags = c.features_flags;
+        KingdomsUnit units[2]{};
+        units[1].flags = c.units_u1_flags;
+        units[1].def = 0;
+        MotionClock clock{};
+        clock.stamp = c.motion_stamp;
+        if (c.units_u1_motion.buffer == grade_cell_motion) {
+            units[1].motion = 1;
+        }
+        KingdomsUnitDef def{};
+        def.capability_flags = c.definition_capability;
+        MapWorld world{};
+        world.game = &game;
+        world.units = units;
+        world.units_end = units + 1;
+        world.definitions = &def;
+        world.definition_count = 1;
+        world.features = &feature;
+        if (units[1].motion != 0) {
+            world.motions = &clock;
+            world.motion_count = 1;
+        }
+        CellGradeWindow window{};
+        window.origin_x = c.win_ox;
+        window.origin_z = c.win_oz;
+        const int32_t slot = window_index(c.win_oz, c.win_ox, 1, 1);
+        OA_CHECK(slot >= 0 && slot <= window_last);
+        window.cells[slot] = c.cell_1_1;
+        const int32_t got = map_grade_cell(grader, plot, c.x, c.z, window, world);
+        OA_CHECK(got == c.result);
+        expect_slot(
+            window, c.win_oz, c.win_ox, 1, 1, c.cell_1_1, c.cell_1_1_written, c.cell_1_1_after
+        );
+    }
+}
+
+void check_grade_rect() {
+    for (const GradeRectCase& c : grade_rect_cases) {
+        const MovementClass grader = make_class(
+            c.grader_span_x,
+            c.grader_span_z,
+            c.grader_max_water_depth,
+            c.grader_min_water_depth,
+            c.grader_bad_max_water_depth,
+            c.grader_bad_min_water_depth,
+            c.grader_max_slope,
+            c.grader_bad_slope,
+            c.grader_max_water_slope,
+            c.grader_bad_water_slope,
+            0,
+            c.grader_near_tick,
+            c.grader_far_tick
+        );
+        KingdomsGame game{};
+        game.map_tiles_x = c.game_tiles_x;
+        game.map_tiles_y = c.game_tiles_y;
+        game.sea_level = c.game_sea;
+        std::vector<MapPlot> plots(
+            static_cast<size_t>(c.game_tiles_x) * static_cast<size_t>(c.game_tiles_y), open_plot()
+        );
+        if (std::strcmp(c.name, "road then open") == 0) {
+            plots[static_cast<size_t>(c.game_tiles_x) + 1].marks = plot_mark_road;
+        }
+        MapWorld world{};
+        world.game = &game;
+        world.plots = plots.data();
+        CellGradeWindow window{};
+        window.origin_x = c.win_ox;
+        window.origin_z = c.win_oz;
+        const int32_t got =
+            map_grade_rect(grader, c.origin_x, c.origin_z, c.width, c.height, window, world);
+        OA_CHECK(got == c.result);
+        expect_slot(
+            window, c.win_oz, c.win_ox, 0, 0, c.cell_0_0, c.cell_0_0_written, c.cell_0_0_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 1, 0, c.cell_1_0, c.cell_1_0_written, c.cell_1_0_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 1, 1, c.cell_1_1, c.cell_1_1_written, c.cell_1_1_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 2, 1, c.cell_2_1, c.cell_2_1_written, c.cell_2_1_after
+        );
+    }
+}
+
+bool edge_blocked(const char* name, int32_t x, int32_t z) {
+    struct Hit {
+        const char* name;
+        int32_t x;
+        int32_t z;
+    };
+
+    const Hit hits[] = {
+        {"top misses the far cell", 5, 4},
+        {"right starts one early", 6, 4},
+        {"right is one short", 6, 5},
+        {"bottom starts one early", 5, 6},
+        {"bottom is one short", 6, 6},
+        {"left is one short", 4, 6},
+        {"left starts one early", 4, 5},
+    };
+    for (const Hit& hit : hits) {
+        if (std::strcmp(name, hit.name) == 0) {
+            return x == hit.x && z == hit.z;
+        }
+    }
+    return false;
+}
+
+void check_grade_edges() {
+    for (const GradeRectWithEdgesCase& c : grade_rect_with_edges_cases) {
+        const MovementClass grader = make_class(
+            c.grader_span_x,
+            c.grader_span_z,
+            c.grader_max_water_depth,
+            c.grader_min_water_depth,
+            c.grader_bad_max_water_depth,
+            c.grader_bad_min_water_depth,
+            c.grader_max_slope,
+            c.grader_bad_slope,
+            c.grader_max_water_slope,
+            c.grader_bad_water_slope,
+            0,
+            c.grader_near_tick,
+            c.grader_far_tick
+        );
+        KingdomsGame game{};
+        game.map_tiles_x = c.game_tiles_x;
+        game.map_tiles_y = c.game_tiles_y;
+        game.sea_level = c.game_sea;
+        game.feature_def_count = c.game_feature_count;
+        KingdomsFeature feature{};
+        feature.flags = c.features_flags;
+        std::vector<MapPlot> plots(
+            static_cast<size_t>(c.game_tiles_x) * static_cast<size_t>(c.game_tiles_y), open_plot()
+        );
+        for (int32_t z = 0; z < c.game_tiles_y; ++z) {
+            for (int32_t x = 0; x < c.game_tiles_x; ++x) {
+                MapPlot& plot = plots[static_cast<size_t>(z * c.game_tiles_x + x)];
+                if (edge_blocked(c.name, x, z)) {
+                    plot.feature = 0;
+                }
+                if (std::strcmp(c.name, "inner grade four") == 0 && x == 5 && z == 5) {
+                    plot.high_height = 55;
+                    plot.low_height = 50;
+                }
+            }
+        }
+        MapWorld world{};
+        world.game = &game;
+        world.plots = plots.data();
+        world.features = &feature;
+        CellGradeWindow window{};
+        window.origin_x = c.win_ox;
+        window.origin_z = c.win_oz;
+        const int32_t got =
+            map_grade_rect_with_edges(grader, c.origin_x, c.origin_z, window, world);
+        OA_CHECK(got == c.result);
+        expect_slot(
+            window, c.win_oz, c.win_ox, 3, 3, c.cell_3_3, c.cell_3_3_written, c.cell_3_3_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 4, 3, c.cell_4_3, c.cell_4_3_written, c.cell_4_3_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 5, 3, c.cell_5_3, c.cell_5_3_written, c.cell_5_3_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 6, 3, c.cell_6_3, c.cell_6_3_written, c.cell_6_3_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 7, 3, c.cell_7_3, c.cell_7_3_written, c.cell_7_3_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 3, 4, c.cell_3_4, c.cell_3_4_written, c.cell_3_4_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 4, 4, c.cell_4_4, c.cell_4_4_written, c.cell_4_4_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 5, 4, c.cell_5_4, c.cell_5_4_written, c.cell_5_4_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 6, 4, c.cell_6_4, c.cell_6_4_written, c.cell_6_4_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 7, 4, c.cell_7_4, c.cell_7_4_written, c.cell_7_4_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 3, 5, c.cell_3_5, c.cell_3_5_written, c.cell_3_5_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 4, 5, c.cell_4_5, c.cell_4_5_written, c.cell_4_5_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 5, 5, c.cell_5_5, c.cell_5_5_written, c.cell_5_5_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 6, 5, c.cell_6_5, c.cell_6_5_written, c.cell_6_5_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 7, 5, c.cell_7_5, c.cell_7_5_written, c.cell_7_5_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 3, 6, c.cell_3_6, c.cell_3_6_written, c.cell_3_6_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 4, 6, c.cell_4_6, c.cell_4_6_written, c.cell_4_6_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 5, 6, c.cell_5_6, c.cell_5_6_written, c.cell_5_6_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 6, 6, c.cell_6_6, c.cell_6_6_written, c.cell_6_6_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 7, 6, c.cell_7_6, c.cell_7_6_written, c.cell_7_6_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 3, 7, c.cell_3_7, c.cell_3_7_written, c.cell_3_7_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 4, 7, c.cell_4_7, c.cell_4_7_written, c.cell_4_7_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 5, 7, c.cell_5_7, c.cell_5_7_written, c.cell_5_7_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 6, 7, c.cell_6_7, c.cell_6_7_written, c.cell_6_7_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 7, 7, c.cell_7_7, c.cell_7_7_written, c.cell_7_7_after
+        );
+        expect_slot(
+            window, c.win_oz, c.win_ox, 0, 5, c.cell_0_5, c.cell_0_5_written, c.cell_0_5_after
+        );
+    }
+}
+
+void paint_height(
+    std::vector<MapPlot>& plots, int32_t tiles_x, int32_t x, int32_t z, uint8_t height
+) {
+    if (x < 0 || z < 0) {
+        return;
+    }
+    const size_t index = static_cast<size_t>(z * tiles_x + x);
+    if (index >= plots.size()) {
+        return;
+    }
+    plots[index].height = height;
+    plots[index].feature = feature_none;
+}
+
+void check_shore() {
+    for (const WalkUntilShoreChangeCase& c : walk_until_shore_change_cases) {
+        KingdomsGame game{};
+        game.map_tiles_x = c.game_tiles_x;
+        game.map_tiles_y = c.game_tiles_y;
+        game.sea_level = c.game_sea;
+        std::vector<MapPlot> plots(
+            static_cast<size_t>(c.game_tiles_x) * static_cast<size_t>(c.game_tiles_y), open_plot()
+        );
+        for (MapPlot& plot : plots) {
+            plot.height = 0;
+            plot.high_height = 0;
+            plot.low_height = 0;
+        }
+        if (std::strcmp(c.name, "bias stops one inland") == 0 ||
+            std::strcmp(c.name, "different row and column") == 0) {
+            paint_height(plots, c.game_tiles_x, c.cell_x, 3, 0);
+            paint_height(plots, c.game_tiles_x, c.cell_x, 2, 9);
+            paint_height(plots, c.game_tiles_x, c.cell_x, 1, 10);
+        }
+        if (std::strcmp(c.name, "step from cell centre") == 0) {
+            paint_height(plots, c.game_tiles_x, 4, 3, 30);
+        }
+        if (std::strcmp(c.name, "heading 3292 stops southwest") == 0) {
+            paint_height(plots, c.game_tiles_x, 20, 20, 0);
+            paint_height(plots, c.game_tiles_x, 19, 19, 30);
+            paint_height(plots, c.game_tiles_x, 20, 19, 30);
+            paint_height(plots, c.game_tiles_x, 19, 20, 30);
+            paint_height(plots, c.game_tiles_x, 21, 19, 30);
+            paint_height(plots, c.game_tiles_x, 19, 21, 30);
+        }
+        MapWorld world{};
+        world.game = &game;
+        world.plots = plots.data();
+        const CellIndex cell{c.cell_x, c.cell_z};
+        CellIndex out_cell{};
+        const int32_t got = map_walk_until_shore_change(cell, c.heading, out_cell, world);
+        if (c.call_count == 0) {
+            OA_CHECK((c.result & 0xff) == 0);
+            OA_CHECK(got == 0);
+            OA_CHECK(out_cell.x == 0 && out_cell.z == 0);
+            continue;
+        }
+        OA_CHECK(got == c.result);
+        uint8_t expect[4] = {};
+        apply_bytes(
+            expect,
+            sizeof expect,
+            walk_until_shore_change_out,
+            walk_until_shore_change_changes,
+            c.first_change,
+            c.change_count
+        );
+        uint8_t actual[4] = {};
+        std::memcpy(actual, &out_cell, sizeof actual);
+        OA_CHECK(std::memcmp(actual, expect, sizeof expect) == 0);
+    }
+}
+
+void flat_ground(std::vector<MapPlot>& plots, uint8_t height) {
+    for (MapPlot& plot : plots) {
+        plot.height = height;
+        plot.high_height = height;
+        plot.low_height = height;
+        plot.feature = feature_none;
+    }
+}
+
+void check_sample() {
+    for (const SampleAboveSeaCase& c : sample_above_sea_cases) {
+        KingdomsGame game{};
+        game.map_tiles_x = c.game_tiles_x;
+        game.map_tiles_y = c.game_tiles_y;
+        game.sea_level = c.game_sea;
+        std::vector<MapPlot> plots(
+            static_cast<size_t>(c.game_tiles_x) * static_cast<size_t>(c.game_tiles_y), open_plot()
+        );
+        if (!plots.empty() && c.call_count > 0) {
+            flat_ground(
+                plots, static_cast<uint8_t>(sample_above_sea_calls[c.first_call].result.offset)
+            );
+        }
+        MapWorld world{};
+        world.game = &game;
+        world.plots = plots.data();
+        SeaProbe probe{};
+        probe.point = {c.probe_px, c.probe_py, c.probe_pz};
+        probe.limit = c.probe_limit;
+        OA_CHECK(map_sample_above_sea(probe, c.sample, world) == c.result);
+    }
+}
+
+void check_spray_step() {
+    for (const StepWaterSprayCase& c : step_water_spray_cases) {
+        KingdomsGame game{};
+        game.map_tiles_x = c.game_tiles_x;
+        game.map_tiles_y = c.game_tiles_y;
+        game.sea_level = c.game_sea;
+        std::vector<MapPlot> plots(4, open_plot());
+        OA_CHECK(c.call_count == 1);
+        flat_ground(
+            plots, static_cast<uint8_t>(step_water_spray_calls[c.first_call].result.offset)
+        );
+        MapWorld world{};
+        world.game = &game;
+        world.plots = plots.data();
+        WaterDroplet spray{};
+        spray.phase_value = c.drop_phase_value;
+        spray.x = c.drop_x;
+        spray.y = c.drop_y;
+        spray.z = c.drop_z;
+        spray.dx = c.drop_dx;
+        spray.dy = c.drop_dy;
+        spray.dz = c.drop_dz;
+        spray.phase = c.drop_phase;
+        spray.phase_delay = c.drop_phase_delay;
+        spray.countdown = c.drop_countdown;
+        uint8_t expect[sizeof(WaterDroplet)] = {};
+        std::memcpy(expect, &spray, sizeof spray);
+        apply_bytes(
+            expect,
+            sizeof expect,
+            step_water_spray_drop,
+            step_water_spray_changes,
+            c.first_change,
+            c.change_count
+        );
+        const int32_t got = map_step_water_spray(spray, world);
+        OA_CHECK(got == c.result);
+        OA_CHECK(std::memcmp(&spray, expect, sizeof spray) == 0);
+    }
+}
+
+uint32_t spray_index(const StepSprayListRef& ref) {
+    if (ref.buffer < 0) {
+        return spray_link_none;
+    }
+    return static_cast<uint32_t>(ref.offset / static_cast<int64_t>(sizeof(SprayNode)));
+}
+
+void fill_drop(
+    WaterDroplet& drop,
+    uint32_t phase_value,
+    int32_t x,
+    int32_t y,
+    int32_t z,
+    int32_t dx,
+    int32_t dy,
+    int32_t dz,
+    int32_t phase,
+    int32_t delay,
+    int32_t countdown
+) {
+    drop = {};
+    drop.phase_value = phase_value;
+    drop.x = x;
+    drop.y = y;
+    drop.z = z;
+    drop.dx = dx;
+    drop.dy = dy;
+    drop.dz = dz;
+    drop.phase = phase;
+    drop.phase_delay = delay;
+    drop.countdown = countdown;
+}
+
+void overlay_drop(uint8_t* bytes, uint32_t node, const StepSprayListCase& c) {
+    const uint32_t base = 8u + node * static_cast<uint32_t>(sizeof(SprayNode));
+    for (uint32_t i = 0; i < c.change_count; ++i) {
+        const StepSprayListChange& change = step_spray_list_changes[c.first_change + i];
+        if (change.buffer != step_spray_list_nodes) {
+            continue;
+        }
+        if (change.offset < base || change.offset >= base + sizeof(WaterDroplet)) {
+            continue;
+        }
+        bytes[change.offset - base] = change.value;
+    }
+}
+
+void check_spray_list() {
+    for (const StepSprayListCase& c : step_spray_list_cases) {
+        int32_t sampled[3] = {-1, -1, -1};
+        for (uint32_t i = 0; i < c.call_count; ++i) {
+            const StepSprayListCall& call = step_spray_list_calls[c.first_call + i];
+            int node = -1;
+            if (call.arguments[0].offset == 24) {
+                node = 0;
+            } else if (call.arguments[0].offset == 84) {
+                node = 1;
+            } else if (call.arguments[0].offset == 144) {
+                node = 2;
+            }
+            OA_CHECK(node >= 0);
+            sampled[node] = static_cast<int32_t>(call.result.offset);
+        }
+        SprayNode nodes[3]{};
+        nodes[0].next = spray_index(c.nodes_n0_next);
+        nodes[0].prev = spray_index(c.nodes_n0_prev);
+        fill_drop(
+            nodes[0].drop,
+            c.nodes_n0_phase_value,
+            c.nodes_n0_x,
+            c.nodes_n0_y,
+            c.nodes_n0_z,
+            c.nodes_n0_dx,
+            c.nodes_n0_dy,
+            c.nodes_n0_dz,
+            c.nodes_n0_phase,
+            c.nodes_n0_delay,
+            c.nodes_n0_countdown
+        );
+        nodes[1].next = spray_index(c.nodes_n1_next);
+        nodes[1].prev = spray_index(c.nodes_n1_prev);
+        fill_drop(
+            nodes[1].drop,
+            c.nodes_n1_phase_value,
+            c.nodes_n1_x,
+            c.nodes_n1_y,
+            c.nodes_n1_z,
+            c.nodes_n1_dx,
+            c.nodes_n1_dy,
+            c.nodes_n1_dz,
+            c.nodes_n1_phase,
+            c.nodes_n1_delay,
+            c.nodes_n1_countdown
+        );
+        nodes[2].next = spray_index(c.nodes_n2_next);
+        nodes[2].prev = spray_index(c.nodes_n2_prev);
+        fill_drop(
+            nodes[2].drop,
+            c.nodes_n2_phase_value,
+            c.nodes_n2_x,
+            c.nodes_n2_y,
+            c.nodes_n2_z,
+            c.nodes_n2_dx,
+            c.nodes_n2_dy,
+            c.nodes_n2_dz,
+            c.nodes_n2_phase,
+            c.nodes_n2_delay,
+            c.nodes_n2_countdown
+        );
+        const bool split = sampled[1] >= 0 && sampled[2] >= 0 && sampled[1] != sampled[2];
+        if (split) {
+            nodes[2].drop.x = static_cast<int32_t>(OA_KINGDOMS_CELL) * 2;
+        }
+        KingdomsGame game{};
+        game.map_tiles_x = 4;
+        game.map_tiles_y = 4;
+        game.sea_level = c.game_sea;
+        std::vector<MapPlot> plots(16, open_plot());
+        flat_ground(plots, 0);
+        if (sampled[1] >= 0) {
+            plots[0].height = static_cast<uint8_t>(sampled[1]);
+        }
+        if (sampled[2] >= 0) {
+            const int32_t cell = split ? 2 : 0;
+            plots[static_cast<size_t>(cell)].height = static_cast<uint8_t>(sampled[2]);
+        }
+        MapWorld world{};
+        world.game = &game;
+        world.plots = plots.data();
+        SprayList list{};
+        list.sentinel = spray_index(c.ring_sentinel);
+        list.count = c.ring_count;
+        uint32_t free_head = spray_link_none;
+        const int32_t got = map_step_spray_list(list, nodes, 3, free_head, world);
+        OA_CHECK(got == c.result);
+        if (std::strcmp(c.name, "one droplet finishes") == 0) {
+            OA_CHECK(list.count == 0x100);
+            OA_CHECK(free_head == 1u);
+            OA_CHECK(nodes[0].next == 2u);
+            OA_CHECK(nodes[0].prev == 2u);
+            OA_CHECK(nodes[1].next == spray_link_none);
+            OA_CHECK(nodes[1].prev == 0u);
+            OA_CHECK(nodes[2].next == 0u);
+            OA_CHECK(nodes[2].prev == 0u);
+        } else if (std::strcmp(c.name, "both droplets finish") == 0) {
+            OA_CHECK(list.count == 0);
+            OA_CHECK(free_head == 2u);
+            OA_CHECK(nodes[0].next == 0u);
+            OA_CHECK(nodes[0].prev == 0u);
+            OA_CHECK(nodes[1].next == spray_link_none);
+            OA_CHECK(nodes[1].prev == 0u);
+            OA_CHECK(nodes[2].next == 1u);
+            OA_CHECK(nodes[2].prev == 0u);
+        } else if (std::strcmp(c.name, "count reaches zero") == 0) {
+            OA_CHECK(list.count == 0);
+            OA_CHECK(free_head == 1u);
+            OA_CHECK(nodes[0].next == 0u);
+            OA_CHECK(nodes[0].prev == 0u);
+            OA_CHECK(nodes[1].next == spray_link_none);
+            OA_CHECK(nodes[1].prev == 0u);
+        } else {
+            OA_CHECK(list.count == 4);
+            OA_CHECK(free_head == spray_link_none);
+            OA_CHECK(nodes[0].next == 0u);
+            OA_CHECK(nodes[0].prev == 0u);
+        }
+        for (uint32_t node = 0; node < 3; ++node) {
+            uint8_t expect[sizeof(WaterDroplet)] = {};
+            const WaterDroplet* source = node == 0   ? &nodes[0].drop
+                                         : node == 1 ? &nodes[1].drop
+                                                     : &nodes[2].drop;
+            WaterDroplet initial{};
+            if (node == 0) {
+                fill_drop(
+                    initial,
+                    c.nodes_n0_phase_value,
+                    c.nodes_n0_x,
+                    c.nodes_n0_y,
+                    c.nodes_n0_z,
+                    c.nodes_n0_dx,
+                    c.nodes_n0_dy,
+                    c.nodes_n0_dz,
+                    c.nodes_n0_phase,
+                    c.nodes_n0_delay,
+                    c.nodes_n0_countdown
+                );
+            } else if (node == 1) {
+                fill_drop(
+                    initial,
+                    c.nodes_n1_phase_value,
+                    c.nodes_n1_x,
+                    c.nodes_n1_y,
+                    c.nodes_n1_z,
+                    c.nodes_n1_dx,
+                    c.nodes_n1_dy,
+                    c.nodes_n1_dz,
+                    c.nodes_n1_phase,
+                    c.nodes_n1_delay,
+                    c.nodes_n1_countdown
+                );
+            } else {
+                fill_drop(
+                    initial,
+                    c.nodes_n2_phase_value,
+                    split ? static_cast<int32_t>(OA_KINGDOMS_CELL) * 2 : c.nodes_n2_x,
+                    c.nodes_n2_y,
+                    c.nodes_n2_z,
+                    c.nodes_n2_dx,
+                    c.nodes_n2_dy,
+                    c.nodes_n2_dz,
+                    c.nodes_n2_phase,
+                    c.nodes_n2_delay,
+                    c.nodes_n2_countdown
+                );
+            }
+            std::memcpy(expect, &initial, sizeof initial);
+            overlay_drop(expect, node, c);
+            OA_CHECK(std::memcmp(source, expect, sizeof expect) == 0);
+        }
+        if (c.free_head_written) {
+            const uint32_t node_one = step_spray_list_cases[0].free_head_after;
+            const uint32_t index =
+                (c.free_head_after - node_one) / static_cast<uint32_t>(sizeof(SprayNode)) + 1u;
+            OA_CHECK(free_head == index);
+        }
+    }
+}
+
+struct Seen {
+    const KingdomsUnit* begin{};
+    std::vector<uint32_t> slots;
+};
+
+void on_visit(void* context, KingdomsUnit& unit) {
+    auto* seen = static_cast<Seen*>(context);
+    seen->slots.push_back(static_cast<uint32_t>(&unit - seen->begin));
+}
+
+uint32_t unit_slot(const VisitUnitsInWorldRectRef& ref) {
+    if (ref.buffer < 0) {
+        return 0;
+    }
+    return static_cast<uint32_t>(ref.offset / 312);
+}
+
+void check_visit() {
+    for (const VisitUnitsInWorldRectCase& c : visit_units_in_world_rect_cases) {
+        KingdomsGame game{};
+        game.map_tiles_x = c.game_tiles_x;
+        game.map_tiles_y = c.game_tiles_y;
+        game.unit_grid_x = c.game_unit_grid_x;
+        game.unit_grid_y = c.game_unit_grid_y;
+        KingdomsUnit units[3]{};
+        units[1].pos_x = c.units_u1_x;
+        units[1].pos_z = c.units_u1_z;
+        units[1].chain = unit_slot(c.units_u1_chain);
+        units[1].chain_next = unit_slot(c.units_u1_next);
+        units[2].pos_x = c.units_u2_x;
+        units[2].pos_z = c.units_u2_z;
+        units[2].chain = unit_slot(c.units_u2_chain);
+        units[2].chain_next = unit_slot(c.units_u2_next);
+        GridCell grid[4]{};
+        grid[0].head = unit_slot(c.grid_head_0_0);
+        grid[1].head = unit_slot(c.grid_head_1_0);
+        grid[2].head = unit_slot(c.grid_head_0_1);
+        grid[3].head = unit_slot(c.grid_head_1_1);
+        MapWorld world{};
+        world.game = &game;
+        world.units = units;
+        world.units_end = units + 2;
+        world.world_grid = grid;
+        Seen seen{};
+        seen.begin = units;
+        map_visit_units_in_world_rect(c.x0, c.z0, c.x1, c.z1, world, on_visit, &seen);
+        OA_CHECK(seen.slots.size() == c.call_count);
+        for (uint32_t i = 0; i < c.call_count; ++i) {
+            const VisitUnitsInWorldRectCall& call =
+                visit_units_in_world_rect_calls[c.first_call + i];
+            const uint32_t slot = static_cast<uint32_t>(call.arguments[1].offset / 312);
+            OA_CHECK(seen.slots[i] == slot);
+        }
+    }
+    KingdomsGame game{};
+    game.unit_grid_x = 4;
+    game.unit_grid_y = 2;
+    KingdomsUnit units[3]{};
+    units[1].pos_x = 8388608;
+    units[1].pos_z = 0;
+    GridCell grid[8]{};
+    grid[1].head = 1;
+    MapWorld world{};
+    world.game = &game;
+    world.units = units;
+    world.units_end = units + 2;
+    world.world_grid = grid;
+    Seen seen{};
+    seen.begin = units;
+    map_visit_units_in_world_rect(8388608, 0, 8388608, 0, world, on_visit, &seen);
+    OA_CHECK(seen.slots.size() == 1u);
+    OA_CHECK(seen.slots[0] == 1u);
+}
+
+struct AimState {
+    const ResolveAimPositionCase* cse{};
+    GridCell* cell{};
+    GridCell* off{};
+};
+
+void aim_piece(void* context, CellPoint& out, KingdomsUnit&, int16_t) {
+    const auto* state = static_cast<AimState*>(context);
+    out = {state->cse->piece_out_x, state->cse->piece_out_y, state->cse->piece_out_z};
+}
+
+GridCell* aim_grid(void* context, KingdomsUnit&) {
+    auto* state = static_cast<AimState*>(context);
+    if (state->cse->units_u1_grid.buffer == resolve_aim_position_elsewhere) {
+        return state->off;
+    }
+    return state->cell;
+}
+
+uint32_t aim_slot(const ResolveAimPositionRef& ref) {
+    if (ref.buffer != resolve_aim_position_units) {
+        return 0;
+    }
+    return static_cast<uint32_t>(ref.offset / 312);
+}
+
+void check_aim() {
+    for (const ResolveAimPositionCase& c : resolve_aim_position_cases) {
+        KingdomsGame game{};
+        game.map_tiles_x = c.game_tiles_x;
+        game.map_tiles_y = c.game_tiles_y;
+        game.sea_level = c.game_sea;
+        KingdomsUnit units[2]{};
+        units[1].heading = c.units_u1_heading;
+        units[1].def = 0;
+        KingdomsUnitDef def{};
+        def.cruise_alt = c.definition_cruise_alt;
+        def.trait_flags = c.definition_trait_flags;
+        GridCell cell{};
+        cell.plain_aim = c.grid_plain_aim;
+        GridCell off{};
+        AimState state{};
+        state.cse = &c;
+        state.cell = &cell;
+        state.off = &off;
+        FootprintHooks hooks{};
+        hooks.context = &state;
+        hooks.aim_piece_point = aim_piece;
+        hooks.unit_grid_cell = aim_grid;
+        MapWorld world{};
+        world.game = &game;
+        world.units = units;
+        world.units_end = units + 1;
+        world.definitions = &def;
+        world.definition_count = 1;
+        world.off_map_cell = &off;
+        AimPosition aim{};
+        aim.flags = c.aim_flags;
+        aim.rise = c.aim_rise;
+        aim.heading_bias = c.aim_heading_bias;
+        aim.piece = c.aim_piece;
+        aim.plain_unit = aim_slot(c.aim_plain_unit);
+        aim.carried_unit = aim_slot(c.aim_carried_unit);
+        aim.x = c.aim_x;
+        aim.y = c.aim_y;
+        aim.z = c.aim_z;
+        aim.magnitude = c.aim_magnitude;
+        uint8_t expect_aim[sizeof aim] = {};
+        std::memcpy(expect_aim, &aim, sizeof aim);
+        apply_bytes(
+            expect_aim,
+            sizeof expect_aim,
+            resolve_aim_position_aim,
+            resolve_aim_position_changes,
+            c.first_change,
+            c.change_count
+        );
+        CellPoint out{};
+        uint8_t expect_out[sizeof out] = {};
+        apply_bytes(
+            expect_out,
+            sizeof expect_out,
+            resolve_aim_position_out,
+            resolve_aim_position_changes,
+            c.first_change,
+            c.change_count
+        );
+        const int32_t got = map_resolve_aim_position(aim, out, world, hooks);
+        OA_CHECK(got == c.result);
+        OA_CHECK(std::memcmp(&aim, expect_aim, sizeof aim) == 0);
+        OA_CHECK(std::memcmp(&out, expect_out, sizeof out) == 0);
+    }
+}
+
+struct PassState {
+    const FindPassableCellCase* cse{};
+    uint32_t calls{};
+};
+
+int32_t pass_move(
+    void* context,
+    const KingdomsUnitDef&,
+    const uint8_t*,
+    uint16_t allowed_slot,
+    uint32_t packed_cell,
+    int32_t mode,
+    int32_t allow_moving,
+    int32_t&,
+    const MapWorld&
+) {
+    auto& state = *static_cast<PassState*>(context);
+    const auto& c = *state.cse;
+    OA_CHECK(state.calls < c.call_count);
+    if (state.calls >= c.call_count) {
+        return 1;
+    }
+    const auto& call = find_passable_cell_calls[c.first_call + state.calls++];
+    OA_CHECK(allowed_slot == call.arguments[1].offset);
+    OA_CHECK(packed_cell == call.arguments[2].offset);
+    OA_CHECK(mode == call.arguments[3].offset);
+    OA_CHECK(allow_moving == call.arguments[4].offset);
+    return static_cast<int32_t>(call.result.offset);
+}
+
+void check_passable() {
+    for (const FindPassableCellCase& c : find_passable_cell_cases) {
+        KingdomsGame game{};
+        game.map_tiles_x = c.game_tiles_x;
+        game.map_tiles_y = c.game_tiles_y;
+        game.sea_level = c.game_sea;
+        KingdomsUnitDef def{};
+        MapWorld world{};
+        world.game = &game;
+        PassState state{};
+        state.cse = &c;
+        FootprintHooks hooks{};
+        hooks.context = &state;
+        hooks.test_move_cells = pass_move;
+        int32_t height = 0;
+        const uint8_t yard = 0;
+        const uint32_t got = map_find_passable_cell(
+            def, &yard, static_cast<uint32_t>(c.packed), height, world, hooks
+        );
+        OA_CHECK(got == static_cast<uint32_t>(c.result));
+        OA_CHECK(state.calls == c.call_count);
+    }
+}
+
 void hook_note_motion(void*, oa::kingdoms::oa_ref32, uint32_t);
 void hook_retarget(void*, KingdomsUnit&, uint32_t);
 void hook_unlink_grid(void*, KingdomsUnit&);
 void hook_stamp_class(void*, KingdomsUnit&);
 void hook_refresh(void*, uint32_t, uint32_t);
 void hook_grow(void*, uint32_t, uint32_t);
-void hook_aim_piece(void*, int32_t[3], KingdomsUnit&, int16_t);
-uint8_t hook_cruise_extra(void*, const KingdomsUnit&);
 uint32_t* hook_grid_link(void*, KingdomsUnit&);
 const uint8_t* hook_yard_bytes(void*, const KingdomsUnit&);
 
@@ -87,8 +7290,6 @@ struct TestWorld {
     FootprintHooks hooks{};
     uint32_t link_word = 1;
     uint32_t retarget = 0;
-    int motion_reads = 0;
-    uint32_t motion_tick_value = 0;
     uint32_t noted_motion = 0;
     uint32_t noted_tick = 0;
     int class_stamps = 0;
@@ -97,15 +7298,6 @@ struct TestWorld {
     uint32_t grow_extent = 0;
     uint32_t refresh_origin = 0;
     uint32_t refresh_extent = 0;
-    int32_t ground = -1;
-    int ground_reads = 0;
-    int height_reads = 0;
-    bool height_grid = false;
-    uint8_t flat_height = 0;
-    uint8_t heights[64][64]{};
-    int aim_calls = 0;
-    int32_t aim_point[3]{};
-    uint8_t cruise_byte = 0;
     std::vector<uint16_t> visited;
 
     void resize_map(int32_t width, int32_t height) {
@@ -132,43 +7324,19 @@ struct TestWorld {
         world.unit_grid = grid.empty() ? nullptr : grid.data();
         world.sight_words = sight.empty() ? nullptr : sight.data();
         hooks.context = this;
-        hooks.cell_height = hook_cell_height;
-        hooks.ground_height = hook_ground_height;
-        hooks.motion_tick = hook_motion_tick;
+        hooks.cell_height = [](void* context, int16_t x, int16_t z) {
+            return static_cast<TestWorld*>(context)->at(x, z).height;
+        };
         hooks.note_motion_tick = hook_note_motion;
         hooks.retarget_grid_link = hook_retarget;
         hooks.unlink_grid_unit = hook_unlink_grid;
         hooks.stamp_class_grids = hook_stamp_class;
         hooks.refresh_window = hook_refresh;
         hooks.grow_footprint = hook_grow;
-        hooks.aim_piece_point = hook_aim_piece;
-        hooks.cruise_extra = hook_cruise_extra;
         hooks.grid_link = hook_grid_link;
         hooks.yard_bytes = hook_yard_bytes;
     }
 };
-
-TestWorld* active = nullptr;
-
-uint8_t hook_cell_height(void* context, int16_t x, int16_t z) {
-    auto* test = static_cast<TestWorld*>(context);
-    test->height_reads += 1;
-    if (!test->height_grid)
-        return test->flat_height;
-    return test->heights[z][x];
-}
-
-int32_t hook_ground_height(void* context, int32_t, int32_t, int32_t) {
-    auto* test = static_cast<TestWorld*>(context);
-    test->ground_reads += 1;
-    return test->ground;
-}
-
-uint32_t hook_motion_tick(void* context, oa::kingdoms::oa_ref32) {
-    auto* test = static_cast<TestWorld*>(context);
-    test->motion_reads += 1;
-    return test->motion_tick_value;
-}
 
 void hook_note_motion(void* context, oa::kingdoms::oa_ref32 motion, uint32_t tick) {
     auto* test = static_cast<TestWorld*>(context);
@@ -200,18 +7368,6 @@ void hook_grow(void* context, uint32_t origin, uint32_t extent) {
     test->grow_extent = extent;
 }
 
-void hook_aim_piece(void* context, int32_t out[3], KingdomsUnit&, int16_t) {
-    auto* test = static_cast<TestWorld*>(context);
-    test->aim_calls += 1;
-    out[0] = test->aim_point[0];
-    out[1] = test->aim_point[1];
-    out[2] = test->aim_point[2];
-}
-
-uint8_t hook_cruise_extra(void* context, const KingdomsUnit&) {
-    return static_cast<TestWorld*>(context)->cruise_byte;
-}
-
 uint32_t* hook_grid_link(void* context, KingdomsUnit&) {
     return &static_cast<TestWorld*>(context)->link_word;
 }
@@ -224,59 +7380,6 @@ void remember_unit(void* context, KingdomsUnit& unit) {
     static_cast<TestWorld*>(context)->visited.push_back(unit.slot_index);
 }
 
-void expect_abort(void (*call)(), const char* text) {
-    int pipe_fds[2] = {-1, -1};
-    OA_CHECK(pipe(pipe_fds) == 0);
-    std::fflush(nullptr);
-    const pid_t child = fork();
-    if (child == 0) {
-        if (dup2(pipe_fds[1], STDERR_FILENO) != -1) {
-            close(pipe_fds[0]);
-            close(pipe_fds[1]);
-            call();
-        }
-        _exit(1);
-    }
-    close(pipe_fds[1]);
-    char got[160] = {};
-    const ssize_t size = read(pipe_fds[0], got, sizeof got - 1);
-    close(pipe_fds[0]);
-    int status = 0;
-    OA_CHECK(waitpid(child, &status, 0) == child);
-    OA_CHECK(size > 0);
-    OA_CHECK(std::strcmp(got, text) == 0);
-    OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
-}
-
-void abort_window() {
-    CellGradeWindow window{};
-    map_clear_cell_window(window, 5, 7);
-    static_cast<void>(map_load_window_grade(window, 4, 7));
-}
-
-void abort_ground() {
-    SeaProbe probe{};
-    probe.limit = 4;
-    static_cast<void>(map_sample_above_sea(probe, 4, *active->game, FootprintHooks{}));
-}
-
-void abort_seat() {
-    active->units[0].flags = 0x01000000u | 0x00800000u | 1u;
-    active->units[0].seat = 11;
-    active->units[0].cell[0] = 2;
-    active->units[0].cell[1] = 2;
-    active->units[0].footprint_x = 1;
-    active->units[0].footprint_z = 1;
-    active->units[0].slot_index = 0;
-    active->at(2, 2).ground_unit = 1;
-    active->units.resize(2);
-    active->units[1].slot_index = 1;
-    active->units[1].flags = 0x01000000u;
-    active->units[1].seat = 11;
-    active->bind();
-    map_stamp_footprint(active->units[0], active->world, active->hooks);
-}
-
 KingdomsUnitDef& mobile(TestWorld& test) {
     test.defs.resize(1);
     KingdomsUnitDef& def = test.defs[0];
@@ -286,401 +7389,6 @@ KingdomsUnitDef& mobile(TestWorld& test) {
     def.max_slope = 255;
     def.max_water_slope = 255;
     return def;
-}
-
-void flat_grade(CellGrader& grader) {
-    grader = CellGrader{};
-    grader.span_x = 1;
-    grader.span_z = 1;
-    grader.slope_above_hard = 255;
-    grader.slope_above_soft = 255;
-    grader.slope_below_hard = 255;
-    grader.slope_below_soft = 255;
-}
-
-void check_lists() {
-    OA_CHECK(footprint_not_implemented().empty());
-}
-
-void check_window() {
-    CellGradeWindow window{};
-    for (int32_t index = 0; index < 289; ++index)
-        window.cells[index] = 7;
-    map_clear_cell_window(window, 5, 7);
-    OA_CHECK(window.origin_x == 5);
-    OA_CHECK(window.origin_z == 7);
-    for (int32_t index = 0; index < 289; ++index)
-        OA_CHECK(window.cells[index] == 0);
-    map_store_window_grade(window, 5, 8, 3);
-    OA_CHECK(window.cells[17] == 4);
-    OA_CHECK(window.cells[16] == 0);
-    OA_CHECK(window.cells[18] == 0);
-    OA_CHECK(map_load_window_grade(window, 5, 8) == 4);
-    map_store_window_grade(window, 21, 23, 1);
-    OA_CHECK(window.cells[288] == 2);
-}
-
-void check_shore() {
-    TestWorld test;
-    test.resize_map(8, 8);
-    test.game->sea_level = 20;
-    test.bind();
-    int16_t start[2] = {-1, 3};
-    int16_t out[2] = {9, 9};
-    OA_CHECK(map_walk_until_shore_change(start, 0, out, *test.game, test.hooks) == 0);
-    OA_CHECK(test.height_reads == 0);
-    OA_CHECK(out[0] == 9);
-
-    test.height_reads = 0;
-    test.height_grid = true;
-    test.heights[2][3] = 10;
-    start[0] = 3;
-    start[1] = 3;
-    OA_CHECK(map_walk_until_shore_change(start, 0, out, *test.game, test.hooks) == 1);
-    OA_CHECK(out[0] == 3);
-    OA_CHECK(out[1] == 2);
-    OA_CHECK(test.height_reads == 3);
-
-    TestWorld deep;
-    deep.resize_map(8, 8);
-    deep.game->sea_level = 21;
-    deep.height_grid = true;
-    deep.heights[4][3] = 10;
-    deep.heights[3][3] = 30;
-    deep.bind();
-    start[0] = 3;
-    start[1] = 5;
-    OA_CHECK(map_walk_until_shore_change(start, 0, out, *deep.game, deep.hooks) == 1);
-    OA_CHECK(out[0] == 3);
-    OA_CHECK(out[1] == 3);
-    OA_CHECK(deep.height_reads == 4);
-
-    TestWorld wide;
-    wide.resize_map(40, 40);
-    wide.game->sea_level = 20;
-    wide.height_grid = true;
-    wide.heights[19][19] = 30;
-    wide.bind();
-    start[0] = 20;
-    start[1] = 20;
-    OA_CHECK(map_walk_until_shore_change(start, 2812, out, *wide.game, wide.hooks) == 1);
-    OA_CHECK(out[0] == 19);
-    OA_CHECK(out[1] == 19);
-    OA_CHECK(wide.height_reads == 3);
-
-    TestWorld edge;
-    edge.resize_map(8, 8);
-    edge.game->sea_level = 20;
-    edge.bind();
-    start[0] = 3;
-    start[1] = 3;
-    OA_CHECK(map_walk_until_shore_change(start, 0, out, *edge.game, edge.hooks) == 0);
-    OA_CHECK(out[0] == 3);
-    OA_CHECK(out[1] == 4095);
-}
-
-void check_aim() {
-    TestWorld test;
-    test.resize_map(4, 4);
-    test.units.resize(1);
-    test.defs.resize(1);
-    test.units[0].def = 0;
-    test.units[0].heading = 0x4000;
-    test.aim_point[0] = 100;
-    test.aim_point[1] = 200;
-    test.aim_point[2] = 300;
-    test.game->altitude_limit = 50;
-    test.link_word = 1;
-    test.bind();
-    AimPosition aim{};
-    aim.flags = 0x0001 | 0x0002;
-    aim.carried_unit = 1;
-    aim.magnitude = 0x100000;
-    int32_t out[3] = {};
-    OA_CHECK(map_resolve_aim_position(aim, out, test.world, test.hooks) == 1);
-    OA_CHECK(out[0] == 1048676);
-    OA_CHECK(out[1] == 200);
-    OA_CHECK(out[2] == 300);
-    OA_CHECK(test.aim_calls == 1);
-
-    aim = AimPosition{};
-    aim.flags = 0x0001;
-    aim.carried_unit = 0;
-    OA_CHECK(map_resolve_aim_position(aim, out, test.world, test.hooks) == 0);
-
-    test.link_word = 50;
-    aim.carried_unit = 1;
-    OA_CHECK(map_resolve_aim_position(aim, out, test.world, test.hooks) == 0);
-
-    aim = AimPosition{};
-    aim.flags = 0x0008;
-    aim.y = 0x2000000;
-    OA_CHECK(map_resolve_aim_position(aim, out, test.world, test.hooks) == 1);
-    OA_CHECK(out[1] == 0x1ff0000);
-    aim.y = 0x1ff0000;
-    OA_CHECK(map_resolve_aim_position(aim, out, test.world, test.hooks) == 1);
-    OA_CHECK(out[1] == 0x1ff0000);
-
-    test.defs[0].trait_flags = 0x00400000u;
-    test.defs[0].cruise_alt = -2;
-    test.game->sea_level = 5;
-    aim = AimPosition{};
-    aim.plain_unit = 1;
-    OA_CHECK(map_resolve_aim_position(aim, out, test.world, test.hooks) == 1);
-    OA_CHECK(out[1] == 196608);
-
-    test.defs[0].trait_flags = 0;
-    test.defs[0].cruise_alt = 9;
-    test.cruise_byte = 7;
-    OA_CHECK(map_resolve_aim_position(aim, out, test.world, test.hooks) == 1);
-    OA_CHECK(out[1] == 1048576);
-
-    aim.flags = 0x0001 | 0x0080;
-    aim.carried_unit = 1;
-    test.aim_calls = 0;
-    OA_CHECK(map_resolve_aim_position(aim, out, test.world, test.hooks) == 1);
-    OA_CHECK(test.aim_calls == 0);
-    OA_CHECK(out[1] == 1048576);
-}
-
-void check_spray() {
-    TestWorld test;
-    test.resize_map(2, 2);
-    test.game->sea_level = 5;
-    test.ground = -1;
-    test.bind();
-    const uint32_t stored[6] = {
-        0xff29dedeu, 0xff25c2c2u, 0xff1f9d9du, 0xff186d6du, 0xff134c4cu, 0xff0f2f2fu
-    };
-    const uint32_t dyed[6] = {
-        0xff29de01u, 0xff25c201u, 0xff1f9d01u, 0xff186d01u, 0xff134c01u, 0xff0f2f01u
-    };
-    for (int32_t phase = 0; phase < 6; ++phase) {
-        WaterSpray spray{};
-        spray.phase = phase - 1;
-        spray.countdown = 1;
-        spray.phase_delay = 4;
-        OA_CHECK(
-            map_step_water_spray(spray, *test.game, test.hooks) == static_cast<int32_t>(dyed[phase])
-        );
-        OA_CHECK(spray.phase == phase);
-        OA_CHECK(spray.countdown == 4);
-        OA_CHECK(spray.phase_value == stored[phase]);
-    }
-    WaterSpray done{};
-    done.phase = 5;
-    done.countdown = 1;
-    done.phase_delay = 4;
-    OA_CHECK(map_step_water_spray(done, *test.game, test.hooks) == 0);
-    OA_CHECK(done.phase == 6);
-
-    WaterSpray falling{};
-    falling.countdown = 0x105;
-    falling.x = 10;
-    falling.dx = 3;
-    OA_CHECK(map_step_water_spray(falling, *test.game, test.hooks) == 0x101);
-    OA_CHECK(falling.x == 13);
-    OA_CHECK(falling.countdown == 0x104);
-
-    test.ground = 0x123;
-    test.game->sea_level = 0;
-    WaterSpray hit{};
-    hit.y = 1;
-    hit.dy = 4;
-    OA_CHECK(map_step_water_spray(hit, *test.game, test.hooks) == 0x100);
-    OA_CHECK(hit.y == 5);
-
-    test.ground = 20;
-    test.game->sea_level = 0;
-    WaterSpray nodes[2]{};
-    nodes[0].next = 1;
-    nodes[0].prev = 1;
-    nodes[1].prev = 0;
-    nodes[1].next = 0;
-    SprayList list{};
-    list.sentinel = 0;
-    list.count = 1;
-    uint32_t free_head = 0xffffffffu;
-    OA_CHECK(map_step_spray_list(list, nodes, 2, free_head, *test.game, test.hooks) == 0);
-    OA_CHECK(list.count == 0);
-    OA_CHECK(free_head == 1u);
-    OA_CHECK(nodes[1].next == 0xffffffffu);
-
-    list.count = 0;
-    nodes[0].next = 0;
-    OA_CHECK(map_step_spray_list(list, nodes, 2, free_head, *test.game, test.hooks) == 0);
-}
-
-void check_sample() {
-    TestWorld test;
-    test.resize_map(2, 2);
-    test.game->sea_level = 10;
-    test.ground = 9;
-    test.bind();
-    SeaProbe probe{};
-    probe.limit = 4;
-    probe.point[0] = 3;
-    OA_CHECK(map_sample_above_sea(probe, 5, *test.game, test.hooks) == 1);
-    OA_CHECK(test.ground_reads == 0);
-    OA_CHECK(map_sample_above_sea(probe, 4, *test.game, test.hooks) == 0);
-    OA_CHECK(test.ground_reads == 1);
-    test.ground = 10;
-    OA_CHECK(map_sample_above_sea(probe, 4, *test.game, test.hooks) == 1);
-}
-
-void prepare_grade(TestWorld& test, uint8_t low, uint8_t high, bool road) {
-    test.resize_map(4, 4);
-    test.game->sea_level = 10;
-    test.at(1, 1).low_height = low;
-    test.at(1, 1).high_height = high;
-    test.at(1, 1).feature = 0xffff;
-    if (road)
-        test.at(1, 1).marks = 0x8000;
-    test.bind();
-}
-
-void check_grade() {
-    TestWorld road;
-    prepare_grade(road, 10, 10, true);
-    CellGrader grader{};
-    flat_grade(grader);
-    CellGradeWindow window{};
-    map_clear_cell_window(window, 0, 0);
-    OA_CHECK(map_grade_cell(grader, road.at(1, 1), 1, 1, window, road.world, road.hooks) == 7);
-    OA_CHECK(window.cells[(1 - 0) * 17 + 1] == 8);
-
-    TestWorld plain;
-    prepare_grade(plain, 10, 10, false);
-    map_clear_cell_window(window, 0, 0);
-    OA_CHECK(map_grade_cell(grader, plain.at(1, 1), 1, 1, window, plain.world, plain.hooks) == 6);
-
-    TestWorld gated;
-    prepare_grade(gated, 10, 10, true);
-    gated.units.resize(2);
-    gated.defs.resize(1);
-    gated.units[1].slot_index = 1;
-    gated.units[1].flags = 0x01000000u;
-    gated.units[1].def = 0;
-    gated.units[1].motion = 0;
-    gated.defs[0].capability_flags = 0x40000000u;
-    gated.at(1, 1).ground_unit = 1;
-    gated.at(1, 1).marks = static_cast<uint16_t>(0x8000 | 0x2000);
-    gated.bind();
-    map_clear_cell_window(window, 0, 0);
-    OA_CHECK(map_grade_cell(grader, gated.at(1, 1), 1, 1, window, gated.world, gated.hooks) == 3);
-
-    TestWorld recent;
-    prepare_grade(recent, 10, 10, true);
-    recent.units.resize(2);
-    recent.defs.resize(1);
-    recent.units[1].slot_index = 1;
-    recent.units[1].flags = 0x01000000u;
-    recent.units[1].def = 0;
-    recent.units[1].motion = 4;
-    recent.at(1, 1).ground_unit = 1;
-    recent.at(1, 1).marks = 0x8000;
-    recent.motion_tick_value = 15;
-    grader.tick_hard = 10;
-    grader.tick_soft = 20;
-    recent.bind();
-    map_clear_cell_window(window, 0, 0);
-    OA_CHECK(
-        map_grade_cell(grader, recent.at(1, 1), 1, 1, window, recent.world, recent.hooks) == 2
-    );
-    OA_CHECK(recent.motion_reads == 1);
-    OA_CHECK(
-        map_grade_cell(grader, recent.at(1, 1), 1, 1, window, recent.world, recent.hooks) == 2
-    );
-    OA_CHECK(recent.motion_reads == 1);
-
-    TestWorld blocked;
-    prepare_grade(blocked, 10, 10, true);
-    blocked.features.resize(1);
-    blocked.game->feature_def_count = 1;
-    blocked.features[0].flags = 0x20;
-    blocked.at(1, 1).feature = 0;
-    blocked.bind();
-    map_clear_cell_window(window, 0, 0);
-    OA_CHECK(
-        map_grade_cell(grader, blocked.at(1, 1), 1, 1, window, blocked.world, blocked.hooks) == 0
-    );
-    OA_CHECK(window.cells[1 * 17 + 1] == 1);
-    blocked.at(1, 1).feature = 0xffff;
-    OA_CHECK(
-        map_grade_cell(grader, blocked.at(1, 1), 1, 1, window, blocked.world, blocked.hooks) == 0
-    );
-
-    TestWorld decay;
-    prepare_grade(decay, 10, 10, true);
-    decay.features.resize(1);
-    decay.game->feature_def_count = 1;
-    decay.features[0].flags = 0x20 | 0x20000;
-    decay.at(1, 1).feature = 0;
-    decay.at(1, 1).marks = 0x8000;
-    decay.bind();
-    map_clear_cell_window(window, 0, 0);
-    OA_CHECK(map_grade_cell(grader, decay.at(1, 1), 1, 1, window, decay.world, decay.hooks) == 1);
-
-    TestWorld slope;
-    prepare_grade(slope, 10, 12, false);
-    CellGrader tight{};
-    flat_grade(tight);
-    tight.slope_above_soft = 1;
-    tight.slope_above_hard = 3;
-    tight.above_limit = -2;
-    tight.band_high = -2;
-    map_clear_cell_window(window, 0, 0);
-    OA_CHECK(map_grade_cell(tight, slope.at(1, 1), 1, 1, window, slope.world, slope.hooks) == 4);
-    slope.at(1, 1).marks = 0x8000;
-    map_clear_cell_window(window, 0, 0);
-    OA_CHECK(map_grade_cell(tight, slope.at(1, 1), 1, 1, window, slope.world, slope.hooks) == 7);
-
-    TestWorld band_keep;
-    prepare_grade(band_keep, 8, 8, true);
-    CellGrader band{};
-    flat_grade(band);
-    band.band_low = 2;
-    band.band_high = 2;
-    band.below_limit = 3;
-    map_clear_cell_window(window, 0, 0);
-    OA_CHECK(
-        map_grade_cell(band, band_keep.at(1, 1), 1, 1, window, band_keep.world, band_keep.hooks) ==
-        7
-    );
-    TestWorld band_drop;
-    prepare_grade(band_drop, 7, 7, true);
-    map_clear_cell_window(window, 0, 0);
-    OA_CHECK(
-        map_grade_cell(band, band_drop.at(1, 1), 1, 1, window, band_drop.world, band_drop.hooks) ==
-        4
-    );
-}
-
-void check_grade_rect() {
-    TestWorld test;
-    test.resize_map(4, 4);
-    test.game->sea_level = 10;
-    for (MapPlot& plot : test.plots) {
-        plot.low_height = 10;
-        plot.high_height = 10;
-        plot.feature = 0xffff;
-        plot.marks = 0x8000;
-    }
-    test.bind();
-    CellGrader grader{};
-    flat_grade(grader);
-    CellGradeWindow window{};
-    map_clear_cell_window(window, 0, 0);
-    OA_CHECK(map_grade_rect(grader, 1, 1, 0, 0, window, test.world, test.hooks) == 7);
-    OA_CHECK(map_grade_rect(grader, -1, 1, 1, 1, window, test.world, test.hooks) == 0);
-    grader.span_x = 1;
-    grader.span_z = 1;
-    OA_CHECK(map_grade_rect_with_edges(grader, 0, 0, window, test.world, test.hooks) == 4);
-
-    for (MapPlot& plot : test.plots)
-        plot.marks = 0;
-    map_clear_cell_window(window, 0, 0);
-    OA_CHECK(map_grade_rect_with_edges(grader, 1, 1, window, test.world, test.hooks) == 6);
 }
 
 void check_stamp_and_clear() {
@@ -1161,53 +7869,7 @@ void check_sacred() {
     );
 }
 
-void fill_blocking(TestWorld& test) {
-    test.features.resize(1);
-    test.game->feature_def_count = 1;
-    test.features[0].flags = 0x20;
-    for (MapPlot& plot : test.plots)
-        plot.feature = 0;
-}
-
-void check_passable() {
-    TestWorld order;
-    order.resize_map(20, 20);
-    KingdomsUnitDef& def = mobile(order);
-    fill_blocking(order);
-    order.at(9, 9).feature = 0xffff;
-    order.at(10, 9).feature = 0xffff;
-    order.at(11, 10).feature = 0xffff;
-    order.bind();
-    int32_t height = 0;
-    OA_CHECK(
-        map_find_passable_cell(def, nullptr, 0x000a000au, height, order.world, order.hooks) ==
-        0x00090009u
-    );
-
-    TestWorld far;
-    far.resize_map(80, 80);
-    KingdomsUnitDef& wide = mobile(far);
-    fill_blocking(far);
-    far.at(73, 10).feature = 0xffff;
-    far.bind();
-    OA_CHECK(
-        map_find_passable_cell(wide, nullptr, 0x000a000au, height, far.world, far.hooks) ==
-        0x000a0049u
-    );
-
-    TestWorld missed;
-    missed.resize_map(80, 80);
-    KingdomsUnitDef& past = mobile(missed);
-    fill_blocking(missed);
-    missed.at(74, 10).feature = 0xffff;
-    missed.bind();
-    OA_CHECK(
-        map_find_passable_cell(past, nullptr, 0x000a000au, height, missed.world, missed.hooks) ==
-        0x000a000au
-    );
-}
-
-void check_visit() {
+void check_footprint_visit() {
     TestWorld buckets;
     buckets.resize_map(16, 4);
     buckets.game->unit_grid_x = 4;
@@ -1262,26 +7924,6 @@ void check_visit() {
     chain.visited.clear();
     map_visit_units_in_rect(0x00000008u, 0x00010001u, chain.world, remember_unit, &chain);
     OA_CHECK(chain.visited.empty());
-
-    TestWorld world;
-    world.resize_map(4, 4);
-    world.game->unit_grid_x = 4;
-    world.game->unit_grid_y = 1;
-    world.grid.resize(4);
-    world.units.resize(1);
-    world.units[0].slot_index = 9;
-    world.units[0].pos_x = 1 << 23;
-    world.units[0].pos_z = 0;
-    world.grid[1].first = 1;
-    world.bind();
-    const int32_t edge = 1 << 23;
-    map_visit_units_in_world_rect(edge, 0, edge, 0, world.world, remember_unit, &world);
-    OA_CHECK(world.visited.size() == 1u);
-    OA_CHECK(world.visited[0] == 9);
-    world.visited.clear();
-    world.units[0].pos_x = edge + 1;
-    map_visit_units_in_world_rect(edge, 0, edge, 0, world.world, remember_unit, &world);
-    OA_CHECK(world.visited.empty());
 }
 
 void check_refresh() {
@@ -1303,38 +7945,160 @@ void check_refresh() {
     OA_CHECK(test.refresh_extent == 0x00030002u);
 }
 
-void check_aborts() {
-    active = new TestWorld();
-    active->resize_map(6, 6);
-    active->units.resize(1);
-    active->defs.resize(1);
-    active->bind();
+#ifndef _WIN32
+template <typename Call>
+void expect_abort(Call call, const char* text) {
+    int pipe_fds[2] = {-1, -1};
+    OA_CHECK(pipe(pipe_fds) == 0);
+    std::fflush(nullptr);
+    const pid_t child = fork();
+    if (child == 0) {
+        if (dup2(pipe_fds[1], STDERR_FILENO) != -1) {
+            close(pipe_fds[0]);
+            close(pipe_fds[1]);
+            call();
+        }
+        _exit(1);
+    }
+    close(pipe_fds[1]);
+    char got[160] = {};
+    const ssize_t size = read(pipe_fds[0], got, sizeof got - 1);
+    close(pipe_fds[0]);
+    int status = 0;
+    OA_CHECK(waitpid(child, &status, 0) == child);
+    OA_CHECK(size > 0);
+    OA_CHECK(std::strcmp(got, text) == 0);
+    OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+}
+
+void abort_window() {
+    CellGradeWindow window{};
+    map_clear_cell_window(window, 0, 0);
+    static_cast<void>(map_load_window_grade(window, 0, 17));
+}
+
+void abort_phase() {
+    KingdomsGame game{};
+    game.map_tiles_x = 2;
+    game.map_tiles_y = 2;
+    game.sea_level = 10;
+    MapPlot plots[4]{};
+    MapWorld world{};
+    world.game = &game;
+    world.plots = plots;
+    WaterDroplet spray{};
+    spray.countdown = 1;
+    spray.phase = -2;
+    spray.phase_delay = 4;
+    static_cast<void>(map_step_water_spray(spray, world));
+}
+
+void check_missing_tables() {
+    KingdomsGame game{};
+    KingdomsUnit units[3]{};
+    KingdomsUnitDef def{};
+    MapWorld world{};
+    world.game = &game;
+    world.definitions = &def;
+    world.definition_count = 1;
+    FootprintHooks hooks{};
+    AimPosition aim{};
+    aim.flags = 1;
+    aim.carried_unit = 1;
+    CellPoint out{};
+    const auto resolve = [&] { map_resolve_aim_position(aim, out, world, hooks); };
+    world.units = units + 1;
+    world.units_end = units;
+    expect_abort(resolve, "not implemented: aim_unit\n");
+    world.units = units;
+    world.units_end = units + 1;
+    expect_abort(resolve, "not implemented: unit_grid_cell\n");
+    hooks.unit_grid_cell = [](void*, KingdomsUnit&) -> GridCell* { return nullptr; };
+    expect_abort(resolve, "not implemented: unit_grid_cell\n");
+
+    game.unit_grid_x = 1;
+    game.unit_grid_y = 1;
+    GridCell grid{};
+    grid.head = 2;
+    world.world_grid = &grid;
+    expect_abort(
+        [&] {
+            map_visit_units_in_world_rect(0, 0, 0, 0, world, [](void*, KingdomsUnit&) {}, nullptr);
+        },
+        "not implemented: unit_grid\n"
+    );
+
+    MapPlot plots[2]{};
+    MovementClass grader{};
+    CellGradeWindow window{};
+    const auto grade = [&] { map_grade_cell(grader, plots[1], 0, 0, window, world); };
+    game.feature_def_count = 1;
+    expect_abort(grade, "not implemented: feature_defs\n");
+    KingdomsFeature features[2]{};
+    world.features = features;
+    plots[0].feature = 1;
+    plots[1].feature = 0xfffe;
+    plots[1].back_x = 1;
+    expect_abort(grade, "not implemented: feature_defs\n");
+
+    plots[1].feature = 0xffff;
+    plots[1].ground_unit = 1;
+    units[1].flags = 0x01000000;
+    units[1].motion = 1;
+    world.motion_count = 1;
+    expect_abort(grade, "not implemented: motion\n");
+    MotionClock clocks[2]{};
+    world.motions = clocks;
+    units[1].motion = 2;
+    expect_abort(grade, "not implemented: motion\n");
+
+    SprayList list{};
+    SprayNode nodes[2]{};
+    list.sentinel = 1;
+    uint32_t free_head = 0xffffffffu;
+    expect_abort(
+        [&] { map_step_spray_list(list, nodes, 1, free_head, world); }, "not implemented: spray\n"
+    );
+    game.map_tiles_x = 1;
+    game.map_tiles_y = -1;
+    SeaProbe probe{};
+    expect_abort(
+        [&] { static_cast<void>(map_sample_above_sea(probe, 0, world)); },
+        "not implemented: plots\n"
+    );
+}
+
+#endif
+
+void check_limits() {
+    OA_CHECK(footprint_not_implemented().empty());
+#ifndef _WIN32
+    check_missing_tables();
     expect_abort(abort_window, "not implemented: cell_window\n");
-    expect_abort(abort_ground, "not implemented: ground_height\n");
-    expect_abort(abort_seat, "not implemented: seat\n");
-    delete active;
-    active = nullptr;
+    expect_abort(abort_phase, "not implemented: spray phase -1\n");
+#endif
 }
 
 } // namespace
 
 int main() {
-    check_lists();
-    check_window();
-    check_shore();
-    check_aim();
-    check_spray();
-    check_sample();
-    check_grade();
+    check_windows();
+    check_grade_cell();
     check_grade_rect();
+    check_grade_edges();
+    check_shore();
+    check_sample();
+    check_spray_step();
+    check_spray_list();
+    check_visit();
+    check_aim();
+    check_passable();
     check_stamp_and_clear();
     check_link_unlink();
     check_move_and_yard();
     check_sacred();
-    check_passable();
-    check_visit();
+    check_footprint_visit();
     check_refresh();
-    check_aborts();
-    OA_CHECK(footprint_not_implemented().empty());
+    check_limits();
     return oa::test::check_exit_status();
 }

@@ -144,33 +144,8 @@ OA_ASSERT_SIZE(RemoteGoalTemporary, 0x38);
 OA_ASSERT_OFFSET(RemoteGoalTemporary, second_goal, 8);
 OA_ASSERT_OFFSET(RemoteGoalTemporary, link_unit, 0x16);
 
-/// List head of the units standing on one grid cell.
-///
-/// The head is a unit slot at byte 6. Slot 0 is an empty list. These routines
-/// do not read the bytes before the head. A later owner can extend the cell;
-/// the head stays at byte 6.
-struct GridCell {
-    uint8_t leading[6]{};
-    oa_ref32 head{};
-};
-
-OA_ASSERT_SIZE(GridCell, 10);
-OA_ASSERT_OFFSET(GridCell, head, 6);
-
-/// Clock read from a unit's motion when a grade meets an occupant.
-///
-/// The stamp is the only field the grade reads. The bytes before it are
-/// carried so the stamp stays at byte 0x28. The motion record's owner should
-/// name that field. A unit motion of 0 is no motion. Any other value is one
-/// past the index in the clocks passed with the map, and a value past that
-/// list ends the program.
-struct MotionClock {
-    uint8_t leading[0x28]{};
-    uint32_t stamp{};
-};
-
-OA_ASSERT_SIZE(MotionClock, 0x2c);
-OA_ASSERT_OFFSET(MotionClock, stamp, 0x28);
+using GridCell = oa::kingdoms::sim::map::GridCell;
+using MotionClock = oa::kingdoms::sim::map::MotionClock;
 
 /// Twelve-byte sample a goal writes: x, height, then z.
 using NavigatorSample = oa::kingdoms::sim::map::CellPoint;
@@ -456,18 +431,16 @@ void sim_retarget_grid_link(
 /// @param height cells south
 /// @param grades words that receive the grades
 /// @param window grade memory cleared at the decremented origin
-/// @param world plots and the match
-/// @param hooks motion tick used when a cell is occupied
+/// @param world match, plots, occupants and their motion clocks
 void map_fill_grade_window(
-    const map::CellGrader& grader,
+    const data::defs_movement::MovementClass& grader,
     int32_t x,
     int32_t z,
     int32_t width,
     int32_t height,
     std::span<int32_t> grades,
     map::CellGradeWindow& window,
-    const map::MapWorld& world,
-    const map::FootprintHooks& hooks
+    const map::MapWorld& world
 ) noexcept;
 
 /// Whether a unit's footprint can stand on the cells under `position`.
