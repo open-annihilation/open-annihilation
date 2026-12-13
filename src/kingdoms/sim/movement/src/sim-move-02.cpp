@@ -6,9 +6,9 @@
 
 #include "oa/kingdoms/sim/movement/path_search.hpp"
 
-#include "oa/kingdoms/sim/map/paths.hpp"
-
+#include <algorithm>
 #include <bit>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -18,133 +18,108 @@ namespace oa::kingdoms::sim::movement {
 namespace {
 
 constexpr int32_t age_cap = 300;
-constexpr int32_t age_gate = 7;
-constexpr int32_t age_times = 5;
-constexpr int32_t retry_age_step = 30;
-constexpr int32_t age_bias = 35;
-constexpr int32_t budget_high = 0x140000;
-constexpr int32_t budget_low = 0x10000;
-constexpr int32_t road_gate = 0x14000;
-constexpr int32_t turn_high = 1000;
-constexpr int32_t turn_low = 200;
-constexpr int32_t turn_divisor = 800;
-constexpr int32_t expand_at = 100;
-constexpr int32_t expand_add = 0x28f;
-constexpr int32_t expand_cap = 0x320000;
-constexpr int32_t pop_cost = 10;
-constexpr int32_t goal_cost = 0x32;
-constexpr int32_t visit_cost = 7;
-constexpr int32_t prepare_cost = 500;
-constexpr int32_t share_weight = 5;
-constexpr uint8_t seat_status_a = 1;
-constexpr uint8_t seat_status_b = 2;
-constexpr uint8_t seat_status_c = 3;
-constexpr int32_t picture_reach = 4;
-constexpr int32_t store_cap = 0x40;
-constexpr int32_t world_double = 2;
-constexpr int32_t world_shift = 3;
-constexpr int32_t speed_dividend = 0x32;
-constexpr int32_t nearest_start = 0x7fffffff;
-constexpr int32_t class_below = 4;
-constexpr int32_t class_five = 5;
-constexpr int32_t class_seven = 7;
-constexpr int32_t step_slot_count = 8;
-constexpr int32_t probe_stride = 2;
+constexpr int32_t age_young = 7;
+constexpr int32_t age_step = 5;
+constexpr int32_t retry_age = 30;
+constexpr int32_t age_offset = 35;
+constexpr int32_t weight_high = 0x140000;
+constexpr int32_t weight_low = 0x10000;
+constexpr int32_t road_multiplier_gate = 0x14000;
+constexpr int32_t turn_fast = 1000;
+constexpr int32_t turn_slow = 200;
+constexpr int32_t turn_scale = 800;
+constexpr int32_t expand_weight_after = 100;
+constexpr int32_t expand_weight_step = 0x28f;
+constexpr int32_t expand_weight_cap = 0x320000;
+constexpr int32_t pop_work = 10;
+constexpr int32_t goal_work = 0x32;
+constexpr int32_t visit_work = 7;
+constexpr int32_t prepare_work = 500;
+constexpr int32_t live_share = 5;
+constexpr uint8_t seat_open = 1;
+constexpr uint8_t seat_placing = 2;
+constexpr uint8_t seat_playing = 3;
+constexpr int32_t corner_cap = 0x40;
+constexpr int32_t cell_double = 2;
+constexpr int32_t cell_shift = 3;
+constexpr int32_t near_dividend = 0x32;
+constexpr int32_t distance_sentinel = 0x7fffffff;
+constexpr int32_t class_rough = 4;
+constexpr int32_t class_wide = 5;
+constexpr int32_t class_steep = 7;
+constexpr int32_t octant_count = 8;
 constexpr int32_t float_depth_shift = 1;
-constexpr int32_t picture_direction = 0;
-constexpr int32_t mark_low_mask = 3;
-constexpr int32_t mark_goal_bit = 4;
-constexpr int32_t mark_closed = 2;
-constexpr int32_t mark_open_low = 1;
-constexpr int32_t mark_new = 3;
-constexpr int32_t mark_kept = 5;
-constexpr int32_t mark_wide = 0x40;
-constexpr int32_t mark_skip_class = 0x18;
-constexpr int32_t word_shift = 8;
-constexpr int32_t bit_shift = 3;
-constexpr int32_t bit_mask = 0x1f;
+constexpr int32_t mark_state = 3;
+constexpr int32_t mark_goal = 4;
+constexpr int32_t mark_closed_state = 2;
+constexpr int32_t mark_open_state = 1;
+constexpr int32_t mark_blocked_state = 3;
+constexpr int32_t mark_reached = 5;
+constexpr int32_t mark_class_wide = 0x40;
+constexpr int32_t mark_class_skip = 0x18;
+constexpr int32_t group_shift = 8;
+constexpr int32_t bit_in_word = 3;
+constexpr int32_t bit_in_group = 0x1f;
+constexpr int32_t cells_per_bit = 8;
+constexpr int32_t mark_round = 0xff;
 constexpr int32_t note_blocked = 0x1000;
-constexpr int32_t note_off_grid = 0x2000;
-constexpr int32_t retry_flag = 3;
-constexpr int32_t step_bits = 7;
-constexpr int32_t span_base = 2;
-constexpr int32_t grow_full = -1;
-constexpr int32_t free_none = -1;
-constexpr int32_t depth_bonus = 3;
-constexpr int32_t extra_default = 0x88;
-constexpr int32_t extra_flat = 0x10;
-constexpr int32_t class_cost_7 = 8;
-constexpr int32_t class_cost_other = 0x18;
-constexpr int32_t class_cost_4 = 0x30;
-constexpr int32_t class_cost_4_float = 0x140;
-constexpr int32_t class_cost_5 = 0x50;
-constexpr int32_t float_extra = 5;
-constexpr int32_t step_0 = 0;
-constexpr int32_t step_50 = 0x50;
-constexpr int32_t step_78 = 0x78;
-constexpr int32_t step_a0 = 0xa0;
-constexpr int32_t step_c8 = 0xc8;
-constexpr int32_t factor_80 = 0x50;
-constexpr int32_t factor_120 = 0x78;
-constexpr int32_t factor_160 = 0xa0;
-constexpr int32_t factor_200 = 0xc8;
-constexpr int32_t factor_3 = 3;
-constexpr int32_t factor_add = 0x10;
-constexpr uint16_t mark_road = 0x800;
-constexpr uint16_t mark_water = 0x1000;
-constexpr uint32_t route_keep_0 = 0xfffffffeu;
-constexpr uint32_t route_keep_1 = 0xfffffffd;
-constexpr uint32_t route_keep_2 = 0xfffffffb;
-constexpr uint32_t route_keep_3 = 0xfffffff7;
-constexpr uint32_t route_set_0 = 1;
-constexpr uint32_t route_set_1 = 2;
-constexpr uint32_t route_set_2 = 4;
-constexpr uint32_t route_set_3 = 8;
-constexpr uint64_t bits_scale_plain = 0x3ff8000000000000ull;
-constexpr uint64_t bits_scale_float = 0x4008000000000000ull;
-constexpr uint64_t bits_age_scale = 0x40b999999999999aull;
-constexpr uint64_t bits_unit_scale = 0x40f0000000000000ull;
-constexpr uint64_t bits_road_24 = 0x3f38000000000000ull;
-constexpr uint64_t bits_road_1 = 0x3ef0000000000000ull;
-constexpr uint64_t bits_road_80 = 0x3f54000000000000ull;
-constexpr int32_t picture_mask = 0xe0;
-constexpr int32_t picture_mask_other = 0xeb;
-constexpr int32_t picture_base_0 = 0x78;
-constexpr int32_t picture_base_other = 0x3f;
-constexpr int32_t picture_base_2 = 0x6d;
-constexpr int32_t picture_base_3 = 0x67;
-constexpr int32_t picture_base_4 = 0x73;
-constexpr int32_t picture_base_5 = 0x75;
-constexpr int32_t picture_base_6 = 0x63;
-constexpr int32_t picture_base_7 = 0x66;
+constexpr int32_t note_outside = 0x2000;
+constexpr int32_t retry_give_up = 3;
+constexpr int32_t octant_mask = 7;
+constexpr int32_t span_straight = 2;
+constexpr int32_t no_free_node = -1;
+constexpr int32_t depth_pad = 3;
+constexpr int32_t extra_turn = 0x88;
+constexpr int32_t extra_straight = 0x10;
+constexpr int32_t cost_steep = 8;
+constexpr int32_t cost_plain = 0x18;
+constexpr int32_t cost_rough = 0x30;
+constexpr int32_t cost_rough_float = 0x140;
+constexpr int32_t cost_wide = 0x50;
+constexpr int32_t float_extra_scale = 5;
+constexpr int32_t turn_straight = 0;
+constexpr int32_t turn_shallow = 0x50;
+constexpr int32_t turn_mid = 0x78;
+constexpr int32_t turn_quarter = 0xa0;
+constexpr int32_t turn_about = 0xc8;
+constexpr int32_t scale_shallow = 0x50;
+constexpr int32_t scale_mid = 0x78;
+constexpr int32_t scale_quarter = 0xa0;
+constexpr int32_t scale_about = 0xc8;
+constexpr int32_t scale_depth = 3;
+constexpr int32_t extra_add = 0x10;
+constexpr uint16_t flag_road = 0x800;
+constexpr uint16_t flag_water = 0x1000;
+constexpr uint32_t route_clear_near = 0xfffffffeu;
+constexpr uint32_t route_clear_beyond = 0xfffffffd;
+constexpr uint32_t route_clear_result = 0xfffffffb;
+constexpr uint32_t route_clear_long = 0xfffffff7;
+constexpr uint32_t route_near = 1;
+constexpr uint32_t route_beyond = 2;
+constexpr uint32_t route_result = 4;
+constexpr uint32_t route_long = 8;
+constexpr uint64_t scale_plain_bits = 0x3ff8000000000000ull;
+constexpr uint64_t scale_float_bits = 0x4008000000000000ull;
+constexpr uint64_t scale_age_bits = 0x40b999999999999aull;
+constexpr uint64_t scale_unit_bits = 0x40f0000000000000ull;
+constexpr uint64_t road_plain_bits = 0x3f38000000000000ull;
+constexpr uint64_t road_unit_bits = 0x3ef0000000000000ull;
+constexpr uint64_t road_wide_bits = 0x3f54000000000000ull;
 constexpr int8_t step_dx[8] = {0, -1, -1, -1, 0, 1, 1, 1};
 constexpr int8_t step_dy[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
 
-/// The route word is `flag_tail`, the word carried after `flags`.
-uint32_t route_word(const KingdomsUnit& unit) {
-    return unit.flag_tail;
-}
-
-void set_route_word(KingdomsUnit& unit, uint32_t word) {
-    unit.flag_tail = word;
-}
-
-[[noreturn]] void end_list_full(const char* name) noexcept {
-    std::fprintf(stderr, "list full: %s\n", name);
-    std::fflush(stderr);
-    std::abort();
-}
-
-template <typename Fn>
-Fn* need(Fn* function, const char* name) {
-    if (function == nullptr) {
-        not_implemented(name);
-    }
-    return function;
-}
-
 [[nodiscard]] int32_t wrap_add(int32_t left, int32_t right) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
+}
+
+[[nodiscard]] int32_t wrap_sub(int32_t left, int32_t right) noexcept {
+    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
+}
+
+[[noreturn]] void missing_record(const char* routine, const char* part) noexcept {
+    std::fprintf(stderr, "%s: missing %s\n", routine, part);
+    std::fflush(stderr);
+    std::abort();
 }
 
 [[nodiscard]] int32_t trunc_low32(double value) noexcept {
@@ -162,796 +137,386 @@ Fn* need(Fn* function, const char* name) {
 
 [[nodiscard]] int32_t abs_diff(int32_t value) noexcept {
     const int32_t mask = value >> 31;
-    return (value ^ mask) - mask;
+    return wrap_sub(value ^ mask, mask);
 }
 
-[[nodiscard]] uint32_t pack_cell(int16_t x, int16_t y) noexcept {
-    return static_cast<uint32_t>(static_cast<uint16_t>(x)) |
-           (static_cast<uint32_t>(static_cast<uint16_t>(y)) << 16);
+template <typename T>
+[[nodiscard]] T& slot_at(std::span<T> span, int32_t index, const char* name) {
+    if (index < 0 || static_cast<std::size_t>(index) >= span.size()) {
+        not_implemented(name);
+    }
+    return span[static_cast<std::size_t>(index)];
 }
 
-[[nodiscard]] bool floats(const KingdomsUnit& unit, const PathSearchHooks& hooks) {
+[[nodiscard]] bool unit_floats(
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& definition,
+    const Motion* motion,
+    const char* routine
+) {
     if (unit.motion == 0) {
         return false;
     }
-    const KingdomsUnitDef* def = need(hooks.definition, "definition")(hooks.context, unit);
-    if (def == nullptr) {
-        not_implemented("definition");
+    if (motion == nullptr) {
+        missing_record(routine, "motion");
     }
-    if ((def->trait_flags & OA_KINGDOMS_TRAIT_FLOATER) == 0) {
+    if ((definition.trait_flags & OA_KINGDOMS_TRAIT_FLOATER) == 0) {
         return false;
     }
-    return def->min_water_depth > 0;
+    return definition.min_water_depth > 0;
 }
 
-[[nodiscard]] uint16_t turn_now(const KingdomsUnit& unit, const PathSearchHooks& hooks) {
-    const uint16_t marks = need(hooks.motion_marks, "motion_marks")(hooks.context, unit.motion);
-    const KingdomsUnitDef* def = need(hooks.definition, "definition")(hooks.context, unit);
-    if (def == nullptr) {
-        not_implemented("definition");
-    }
-    const double unit_scale = bit_double(bits_road_1);
-    if ((marks & mark_road) != 0) {
-        const double scaled = static_cast<double>(def->turn_rate) *
-                              static_cast<double>(def->road_multiplier) * unit_scale;
+[[nodiscard]] uint16_t turn_rate_now(const KingdomsUnitDef& definition, const Motion& motion) {
+    const double unit_scale = bit_double(road_unit_bits);
+    if ((motion.flags & flag_road) != 0) {
+        const double scaled = static_cast<double>(definition.turn_rate) *
+                              static_cast<double>(definition.road_multiplier) * unit_scale;
         return static_cast<uint16_t>(static_cast<uint32_t>(trunc_low32(scaled)));
     }
-    if ((marks & mark_water) != 0) {
-        const double scaled = static_cast<double>(def->turn_rate) *
-                              static_cast<double>(def->water_multiplier) * unit_scale;
+    if ((motion.flags & flag_water) != 0) {
+        const double scaled = static_cast<double>(definition.turn_rate) *
+                              static_cast<double>(definition.water_multiplier) * unit_scale;
         return static_cast<uint16_t>(static_cast<uint32_t>(trunc_low32(scaled)));
     }
-    return def->turn_rate;
+    return definition.turn_rate;
 }
 
 [[nodiscard]] int32_t divide_turn(uint16_t turn, int32_t factor) noexcept {
-    const int32_t gap = turn_high - static_cast<int32_t>(turn);
-    return (gap * factor) / turn_divisor;
+    const int32_t gap = turn_fast - static_cast<int32_t>(turn);
+    return (gap * factor) / turn_scale;
 }
 
-void store_path(const PathSearchHooks& hooks, const PathSearchPoint* points, int32_t count) {
-    need(hooks.store_waypoints, "path_store_waypoints")(hooks.context, points, count);
-}
-
-[[nodiscard]] int32_t active_at(const PathSearchWorld& world, uint32_t index) {
-    if (world.active_counts == nullptr || static_cast<int32_t>(index) >= world.active_slots ||
-        static_cast<int32_t>(index) < 0) {
-        end_list_full("active paths");
+[[nodiscard]] int32_t active_at(const SearchCaller& caller, int32_t seat, const char* routine) {
+    if (seat < 0 || caller.active_counts.size() <= static_cast<std::size_t>(seat)) {
+        missing_record(routine, "active paths");
     }
-    return world.active_counts[index];
+    return caller.active_counts[static_cast<std::size_t>(seat)];
 }
 
-[[nodiscard]] PathCell&
-cell_at(PathSearch& search, PathSearchMemory& memory, int32_t x, int32_t y) {
+[[nodiscard]] map::SearchCell&
+cell_at(const map::PathSearch& search, SearchStores& stores, int32_t x, int32_t y) {
     const uint32_t index =
         static_cast<uint32_t>(search.width) * static_cast<uint32_t>(y) + static_cast<uint32_t>(x);
-    if (memory.cells == nullptr || index >= static_cast<uint32_t>(memory.cell_capacity)) {
-        end_list_full("path grid");
-    }
-    return memory.cells[index];
+    return slot_at(stores.cells, static_cast<int32_t>(index), "path grid");
 }
 
-void set_block_bit(PathSearchMemory& memory, uint32_t index) {
-    const int32_t word = static_cast<int32_t>(index >> word_shift);
-    const uint32_t bit = (index >> bit_shift) & static_cast<uint32_t>(bit_mask);
-    if (memory.marks == nullptr || word < 0 || word >= memory.mark_capacity) {
-        end_list_full("path marks");
-    }
-    memory.marks[word] |= 1u << bit;
+void set_block_bit(SearchStores& stores, uint32_t index) {
+    const int32_t word = static_cast<int32_t>(index >> group_shift);
+    const uint32_t bit = (index >> bit_in_word) & static_cast<uint32_t>(bit_in_group);
+    slot_at(stores.touched, word, "path marks") |= 1u << bit;
 }
 
-[[nodiscard]] SearchNode& node_slot(PathSearchMemory& memory, int32_t slot) {
-    if (memory.nodes == nullptr || slot < 0 || slot >= memory.node_capacity) {
-        end_list_full("path nodes");
-    }
-    return memory.nodes[slot];
+[[nodiscard]] map::SearchNode& node_at(SearchStores& stores, int32_t slot) {
+    return slot_at(stores.nodes, slot, "path nodes");
 }
 
-[[nodiscard]] SearchNode*& heap_at(PathSearchMemory& memory, int32_t index) {
-    if (memory.heap == nullptr || index < 0 || index >= memory.heap_capacity) {
-        end_list_full("path heap");
-    }
-    return memory.heap[index];
+[[nodiscard]] int32_t& heap_at(SearchStores& stores, int32_t index) {
+    return slot_at(stores.heap, index, "path heap");
 }
 
-void sift_new(PathSearchMemory& memory, int32_t index) {
-    auto** view = reinterpret_cast<oa::kingdoms::sim::map::PathHeapNode**>(memory.heap);
-    oa::kingdoms::sim::map::path_sift_heap_up(view, index);
+void sift_up(map::PathSearch& search, SearchStores& stores, int32_t index) {
+    if (stores.sift_up == nullptr) {
+        not_implemented("path_sift_heap_up");
+    }
+    stores.sift_up(stores.heap_context, search, stores.nodes, stores.heap, index);
 }
 
-void bubble_existing(PathSearchMemory& memory, int32_t heap_pos) {
-    if (heap_pos == 0) {
-        return;
+void sift_down(map::PathSearch& search, SearchStores& stores, int32_t index) {
+    if (stores.sift_down == nullptr) {
+        not_implemented("path_sift_heap_down");
     }
-    SearchNode* const moving = heap_at(memory, heap_pos);
-    int32_t parent = (heap_pos - 1) >> 1;
-    SearchNode* parent_node = heap_at(memory, parent);
-    if (moving->key >= parent_node->key) {
-        return;
-    }
-    heap_at(memory, heap_pos) = parent_node;
-    parent_node->heap_index = heap_pos;
-    int32_t hole = parent;
-    while (hole != 0) {
-        parent = (hole - 1) >> 1;
-        parent_node = heap_at(memory, parent);
-        if (moving->key >= parent_node->key) {
-            break;
-        }
-        heap_at(memory, hole) = parent_node;
-        parent_node->heap_index = hole;
-        hole = parent;
-        if (hole == 0) {
-            break;
-        }
-    }
-    heap_at(memory, hole) = moving;
-    moving->heap_index = hole;
+    stores.sift_down(stores.heap_context, search, stores.nodes, stores.heap, index);
 }
 
-void unlink_node(
-    PathSearch& search, PathSearchMemory& memory, SearchNode& node, const PathSearchHooks& hooks
-) {
-    const int32_t slot = static_cast<int32_t>(&node - memory.nodes);
-    const int32_t old_pos = node.heap_index;
-    node.heap_index = search.free_head;
-    search.free_head = slot;
-    search.heap_count -= 1;
-    if (old_pos < search.heap_count) {
-        SearchNode* const moved = heap_at(memory, search.heap_count);
-        heap_at(memory, old_pos) = moved;
-        moved->heap_index = old_pos;
-        need(hooks.sift_down, "sift_down")(hooks.context, search, memory, old_pos);
+void grow_nodes(map::PathSearch& search, SearchStores& stores) {
+    if (stores.grow_nodes == nullptr) {
+        not_implemented("path_grow_node_heap");
     }
+    stores.grow_nodes(stores.heap_context, search, stores.nodes, stores.heap);
 }
 
-[[nodiscard]] PathParent view_of(const SearchNode& node) noexcept {
-    PathParent parent{};
-    parent.x = node.x;
-    parent.y = node.y;
-    parent.g = node.g;
-    parent.key = node.key;
-    parent.step_cost = node.step_cost;
-    parent.depth = node.depth;
-    return parent;
+void remove_at(map::PathSearch& search, SearchStores& stores, int32_t index) {
+    if (stores.remove_at == nullptr) {
+        not_implemented("path_heap_remove");
+    }
+    stores.remove_at(stores.heap_context, search, stores.nodes, stores.heap, index);
 }
 
-[[nodiscard]] int32_t step_word(const PathSearch& search, int32_t kind) noexcept {
+[[nodiscard]] int16_t class_step(const map::PathSearch& search, int32_t kind) noexcept {
     int32_t word = search.cost_class_other;
-    if (kind == class_five) {
+    if (kind == class_wide) {
         word = search.cost_class_5;
-    } else if (kind == class_below) {
+    } else if (kind == class_rough) {
         word = search.cost_class_4;
-    } else if (kind == class_seven) {
+    } else if (kind == class_steep) {
         word = search.cost_class_7;
     }
-    return static_cast<int16_t>(static_cast<uint16_t>(word));
+    return static_cast<int16_t>(word);
+}
+
+[[nodiscard]] int32_t grown_cost(
+    const map::PathSearch& search,
+    int32_t octant,
+    int32_t step,
+    int32_t step_cost,
+    int32_t parent_cost,
+    int16_t parent_depth
+) noexcept {
+    int32_t grown = wrap_add(search.move_cost[octant], search.turn_cost[step]);
+    grown = wrap_add(grown, step_cost);
+    grown = wrap_add(grown, parent_cost);
+    if (step != 0 && static_cast<int32_t>(parent_depth) < search.depth_limit) {
+        grown = wrap_add(grown, search.extra_cost);
+    }
+    return grown;
+}
+
+[[nodiscard]] int32_t keyed(int32_t weight, int32_t cost, int32_t grown) noexcept {
+    const int64_t wide = static_cast<int64_t>(weight) * static_cast<int64_t>(cost);
+    const int32_t shifted = static_cast<int32_t>(wide >> 16);
+    const auto summed = static_cast<uint32_t>(grown) + static_cast<uint32_t>(shifted);
+    return static_cast<int32_t>(summed);
 }
 
 void write_node(
-    SearchNode& node,
+    map::SearchNode& node,
     int32_t heap_pos,
     int16_t x,
     int16_t y,
-    int32_t g,
+    int32_t cost,
     int32_t key,
     int16_t step,
     int16_t depth
 ) noexcept {
-    node.heap_index = heap_pos;
+    node.heap_slot = heap_pos;
     node.x = x;
     node.y = y;
-    node.g = g;
+    node.cost_so_far = cost;
     node.key = key;
     node.step_cost = step;
     node.depth = depth;
 }
 
-[[nodiscard]] int32_t picture_base(int32_t kind) noexcept {
-    if (kind == 0) {
-        return picture_base_0;
-    }
-    if (kind == 2) {
-        return picture_base_2;
-    }
-    if (kind == 3) {
-        return picture_base_3;
-    }
-    if (kind == class_below) {
-        return picture_base_4;
-    }
-    if (kind == class_five) {
-        return picture_base_5;
-    }
-    if (kind == 6) {
-        return picture_base_6;
-    }
-    if (kind == class_seven) {
-        return picture_base_7;
-    }
-    return picture_base_other;
+void clear_bit(std::span<map::SearchCell> cells, int32_t slot) {
+    map::SearchCell& cell = slot_at(cells, slot, "path grid");
+    cell.mark = 0;
 }
 
-[[nodiscard]] int32_t picture_and(int32_t kind) noexcept {
-    if (kind < 0 || kind > 7 || kind == 1) {
-        return picture_mask_other;
-    }
-    return picture_mask;
-}
-
-void give_up_picture(PathSearch& search, PathSearchMemory& memory, const PathSearchHooks& hooks) {
-    volatile uint8_t kept = 0;
-    for (int32_t x = -picture_reach; x <= picture_reach; ++x) {
-        for (int32_t y = -picture_reach; y <= picture_reach; ++y) {
-            const int32_t cell_x = static_cast<int32_t>(search.start_x) + x;
-            const int32_t cell_y = static_cast<int32_t>(search.start_y) + y;
-            const int32_t kind = need(hooks.terrain_class, "terrain_class")(
-                hooks.context, search, cell_x, cell_y, picture_direction
-            );
-            const int32_t blocked = need(hooks.cell_blocked, "cell_blocked")(
-                hooks.context, search.navigator, cell_x, cell_y
-            );
-            const uint8_t bits = blocked == 0 ? 0 : 0xff;
-            const auto mask = static_cast<uint8_t>(picture_and(kind));
-            const auto base = static_cast<uint8_t>(picture_base(kind));
-            kept = static_cast<uint8_t>((bits & mask) + base);
-        }
-    }
-    (void)kept;
-    store_path(hooks, nullptr, 0);
-    path_release_search(search, memory, hooks);
-}
-
-void clear_marked(PathSearch& search, PathSearchMemory& memory) {
-    oa::kingdoms::sim::map::MarkedCells marked{};
-    marked.cells = reinterpret_cast<oa::kingdoms::sim::map::PathCell*>(memory.cells);
-    marked.count = search.cell_count;
-    marked.marks = memory.marks;
-    oa::kingdoms::sim::map::path_clear_marked_cells(marked);
-}
-
-void scale_road(PathSearch& search, const KingdomsUnit& unit, const PathSearchHooks& hooks) {
-    const KingdomsUnitDef* def = need(hooks.definition, "definition")(hooks.context, unit);
-    if (def == nullptr) {
-        not_implemented("definition");
-    }
-    const int32_t road = def->road_multiplier;
-    if (road < road_gate) {
+/// Clears one mark word. A full group clears each set bit's own eight cells.
+/// The last group judges every bit by the group's first eight indexes.
+void clear_group(
+    std::span<map::SearchCell> cells,
+    std::span<uint32_t> touched,
+    int32_t group,
+    int32_t count,
+    bool last
+) {
+    uint32_t mask = slot_at(touched, group, "path marks");
+    if (mask == 0) {
         return;
     }
-    search.cost_class_other = trunc_low32(static_cast<double>(road) * bit_double(bits_road_24));
-    const KingdomsUnitDef* again = need(hooks.definition, "definition")(hooks.context, unit);
-    const double scaled_class = static_cast<double>(again->road_multiplier) *
-                                static_cast<double>(search.cost_class_4) * bit_double(bits_road_1);
-    search.cost_class_4 = trunc_low32(scaled_class);
-    const KingdomsUnitDef* third = need(hooks.definition, "definition")(hooks.context, unit);
-    search.cost_class_5 =
-        trunc_low32(static_cast<double>(third->road_multiplier) * bit_double(bits_road_80));
+    touched[static_cast<std::size_t>(group)] = 0;
+    int32_t bit = 0;
+    while (mask != 0) {
+        if ((mask & 1u) != 0) {
+            const int32_t base = (group << group_shift) + bit * cells_per_bit;
+            int32_t check = group << group_shift;
+            for (int32_t left = cells_per_bit; left != 0; --left) {
+                const int32_t slot = base + (cells_per_bit - left);
+                if (!last || check < count) {
+                    clear_bit(cells, slot);
+                }
+                ++check;
+            }
+        }
+        mask >>= 1;
+        ++bit;
+    }
 }
 
-void write_turn_costs(PathSearch& search, const KingdomsUnit& unit, const PathSearchHooks& hooks) {
-    search.step_cost[0] = step_0;
-    search.step_cost[1] = step_50;
-    search.step_cost[2] = step_78;
-    search.step_cost[3] = step_a0;
-    search.step_cost[4] = step_c8;
-    search.step_cost[5] = step_a0;
-    search.step_cost[6] = step_78;
-    search.step_cost[7] = step_50;
-    search.extra_cost = extra_default;
-    search.depth_limit = static_cast<int32_t>(unit.footprint_x) + depth_bonus;
-    const uint16_t first = turn_now(unit, hooks);
-    if (first >= turn_high) {
-        for (int32_t slot = 1; slot < step_slot_count; ++slot) {
-            search.step_cost[slot] = step_0;
+void clear_marked(
+    map::PathSearch& search, std::span<map::SearchCell> cells, std::span<uint32_t> touched
+) {
+    const int32_t summed = static_cast<int32_t>(
+        static_cast<uint32_t>(search.cell_count) + static_cast<uint32_t>(mark_round)
+    );
+    const int32_t groups = (summed >> group_shift) - 1;
+    int32_t group = 0;
+    for (; group < groups; ++group) {
+        clear_group(cells, touched, group, search.cell_count, false);
+    }
+    clear_group(cells, touched, group, search.cell_count, true);
+}
+
+void scale_road(map::PathSearch& search, const KingdomsUnitDef& definition) {
+    const int32_t road = definition.road_multiplier;
+    if (road < road_multiplier_gate) {
+        return;
+    }
+    search.cost_class_other =
+        trunc_low32(static_cast<double>(definition.road_multiplier) * bit_double(road_plain_bits));
+    const double scaled_rough = static_cast<double>(definition.road_multiplier) *
+                                static_cast<double>(search.cost_class_4) *
+                                bit_double(road_unit_bits);
+    search.cost_class_4 = trunc_low32(scaled_rough);
+    search.cost_class_5 =
+        trunc_low32(static_cast<double>(definition.road_multiplier) * bit_double(road_wide_bits));
+}
+
+void write_turn_costs(
+    map::PathSearch& search, const KingdomsUnit& unit, const SeatChoice& choice, const char* routine
+) {
+    if (choice.motion == nullptr) {
+        missing_record(routine, "motion");
+    }
+    const KingdomsUnitDef& definition = *choice.definition;
+    Motion& motion = *choice.motion;
+    search.turn_cost[0] = turn_straight;
+    search.turn_cost[1] = turn_shallow;
+    search.turn_cost[2] = turn_mid;
+    search.turn_cost[3] = turn_quarter;
+    search.turn_cost[4] = turn_about;
+    search.turn_cost[5] = turn_quarter;
+    search.turn_cost[6] = turn_mid;
+    search.turn_cost[7] = turn_shallow;
+    search.extra_cost = extra_turn;
+    search.depth_limit = static_cast<int32_t>(unit.footprint_x) + depth_pad;
+    const uint16_t first = turn_rate_now(definition, motion);
+    if (first >= turn_fast) {
+        for (int32_t slot = 1; slot < octant_count; ++slot) {
+            search.turn_cost[slot] = turn_straight;
         }
-        search.extra_cost = extra_flat;
+        search.extra_cost = extra_straight;
         search.depth_limit = static_cast<int32_t>(unit.footprint_x);
         return;
     }
-    const uint16_t second = turn_now(unit, hooks);
-    if (second <= turn_low) {
+    const uint16_t second = turn_rate_now(definition, motion);
+    if (second <= turn_slow) {
         return;
     }
     const int32_t factors[7] = {
-        factor_80, factor_120, factor_160, factor_200, factor_160, factor_120, factor_80
+        scale_shallow,
+        scale_mid,
+        scale_quarter,
+        scale_about,
+        scale_quarter,
+        scale_mid,
+        scale_shallow
     };
-    for (int32_t slot = 1; slot < step_slot_count; ++slot) {
-        search.step_cost[slot] = divide_turn(turn_now(unit, hooks), factors[slot - 1]);
+    for (int32_t slot = 1; slot < octant_count; ++slot) {
+        search.turn_cost[slot] = divide_turn(turn_rate_now(definition, motion), factors[slot - 1]);
     }
-    search.extra_cost = divide_turn(turn_now(unit, hooks), factor_120) + factor_add;
-    search.depth_limit =
-        divide_turn(turn_now(unit, hooks), factor_3) + static_cast<int32_t>(unit.footprint_x);
+    search.extra_cost = divide_turn(turn_rate_now(definition, motion), scale_mid) + extra_add;
+    search.depth_limit = divide_turn(turn_rate_now(definition, motion), scale_depth) +
+                         static_cast<int32_t>(unit.footprint_x);
 }
 
 [[nodiscard]] uint16_t world_axis(uint16_t cell, uint16_t along) noexcept {
     const auto doubled =
-        static_cast<uint16_t>(static_cast<uint32_t>(cell) * static_cast<uint32_t>(world_double));
+        static_cast<uint16_t>(static_cast<uint32_t>(cell) * static_cast<uint32_t>(cell_double));
     const auto summed = static_cast<uint16_t>(static_cast<uint32_t>(doubled) + along);
-    return static_cast<uint16_t>(static_cast<uint32_t>(summed) << world_shift);
+    return static_cast<uint16_t>(static_cast<uint32_t>(summed) << cell_shift);
 }
 
-void reverse_store(
-    PathSearch& search, const PathSearchPoint* ring, int32_t raw, const PathSearchHooks& hooks
+void note_goal(const SearchCaller& caller, uint32_t bits, const char* routine) {
+    if (caller.navigator == nullptr) {
+        missing_record(routine, "navigator");
+    }
+    if (caller.navigator_hooks.mark_goal == nullptr) {
+        missing_record(routine, "mark_goal");
+    }
+    caller.navigator_hooks.mark_goal(caller.navigator_hooks.context, caller.navigator->goal, bits);
+}
+
+void store_corners(
+    const SearchCaller& caller,
+    const SeatChoice& choice,
+    const PathWaypoint* ring,
+    int32_t raw,
+    const char* routine
 ) {
-    const int32_t passed = raw >= store_cap ? store_cap : raw;
-    PathSearchPoint worlds[store_cap]{};
-    if (passed > 0) {
-        const FootprintShift shift =
-            need(hooks.footprint_shift, "footprint_shift")(hooks.context, search.footprint);
+    if (caller.navigator == nullptr) {
+        missing_record(routine, "navigator");
+    }
+    if (choice.seat == nullptr) {
+        missing_record(routine, "seat");
+    }
+    const int32_t passed = std::min(raw, corner_cap);
+    PathWaypoint worlds[corner_cap]{};
+    if (passed) {
+        if (choice.footprint_class == nullptr) {
+            missing_record(routine, "footprint");
+        }
+        const auto along_x = static_cast<uint16_t>(choice.footprint_class->footprint_x);
+        const auto along_z = static_cast<uint16_t>(choice.footprint_class->footprint_z);
         int32_t index = raw;
         for (int32_t wrote = 0; wrote < passed; ++wrote) {
             index -= 1;
-            const PathSearchPoint& point = ring[index & (store_cap - 1)];
-            worlds[wrote].x = static_cast<int16_t>(
-                world_axis(static_cast<uint16_t>(point.x), static_cast<uint16_t>(shift.along_x))
-            );
-            worlds[wrote].y = static_cast<int16_t>(
-                world_axis(static_cast<uint16_t>(point.y), static_cast<uint16_t>(shift.along_y))
-            );
+            const PathWaypoint& point = ring[index & (corner_cap - 1)];
+            worlds[wrote].x =
+                static_cast<int16_t>(world_axis(static_cast<uint16_t>(point.x), along_x));
+            worlds[wrote].z =
+                static_cast<int16_t>(world_axis(static_cast<uint16_t>(point.z), along_z));
         }
     }
-    store_path(hooks, worlds, passed);
-}
-
-} // namespace
-
-void path_mark_cell(PathSearch& search, PathSearchMemory& memory, uint32_t x, uint32_t y) {
-    if (x >= static_cast<uint32_t>(search.width) || y >= static_cast<uint32_t>(search.height)) {
-        return;
+    if (caller.counts.size() != static_cast<std::size_t>(OA_KINGDOMS_PLAYER_COUNT)) {
+        missing_record(routine, "active paths");
     }
-    const uint32_t index = static_cast<uint32_t>(search.width) * y + x;
-    if (memory.cells == nullptr || index >= static_cast<uint32_t>(memory.cell_capacity)) {
-        end_list_full("path grid");
-    }
-    memory.cells[index].mark = static_cast<uint8_t>(memory.cells[index].mark | mark_goal_bit);
-    set_block_bit(memory, index);
-}
-
-void path_expand_neighbor(
-    PathSearch& search,
-    PathSearchMemory& memory,
-    const PathParent& parent,
-    PathCell& cell,
-    int32_t step,
-    const PathSearchHooks& hooks
-) {
-    const int32_t octant = (static_cast<int32_t>(cell.direction) + step) & step_bits;
-    const int32_t next_x = static_cast<int32_t>(parent.x) + step_dx[octant];
-    const int32_t next_y = static_cast<int32_t>(parent.y) + step_dy[octant];
-    if (static_cast<uint32_t>(next_x) >= static_cast<uint32_t>(search.width) ||
-        static_cast<uint32_t>(next_y) >= static_cast<uint32_t>(search.height)) {
-        cell.node_index = static_cast<int16_t>(octant);
-        return;
-    }
-    PathCell& grid = cell_at(search, memory, next_x, next_y);
-    const uint32_t low = grid.mark & static_cast<uint32_t>(mark_low_mask);
-    if (low == static_cast<uint32_t>(mark_closed) || low == static_cast<uint32_t>(mark_new)) {
-        grid.node_index = static_cast<int16_t>(octant);
-        return;
-    }
-    if (low == 0u) {
-        const uint32_t index = static_cast<uint32_t>(search.width) * static_cast<uint32_t>(next_y) +
-                               static_cast<uint32_t>(next_x);
-        set_block_bit(memory, index);
-        const int32_t kind = need(hooks.terrain_class, "terrain_class")(
-            hooks.context, search, next_x, next_y, octant
-        );
-        if (kind == class_five) {
-            grid.mark = static_cast<uint8_t>(grid.mark | mark_wide);
-        }
-        if (static_cast<uint32_t>(kind) < static_cast<uint32_t>(class_below) &&
-            (grid.mark & mark_skip_class) == 0) {
-            grid.mark = static_cast<uint8_t>(grid.mark | mark_new);
-            return;
-        }
-        const int32_t cost =
-            need(hooks.cell_cost, "cell_cost")(hooks.context, search.navigator, next_x, next_y);
-        if (cost > search.cost_limit) {
-            grid.mark = static_cast<uint8_t>(grid.mark | mark_open_low);
-        } else {
-            grid.mark = static_cast<uint8_t>(grid.mark | mark_kept);
-        }
-        grid.direction = static_cast<uint8_t>(octant);
-        const int16_t depth =
-            step == 0 ? static_cast<int16_t>(parent.depth + 1) : static_cast<int16_t>(1);
-        const int16_t step_cost = static_cast<int16_t>(step_word(search, kind));
-        int32_t grown = wrap_add(search.direction_cost[octant], search.step_cost[step]);
-        grown = wrap_add(grown, static_cast<int32_t>(step_cost));
-        grown = wrap_add(grown, parent.g);
-        if (step != 0 && static_cast<int32_t>(parent.depth) < search.depth_limit) {
-            grown = wrap_add(grown, search.extra_cost);
-        }
-        const int64_t wide = static_cast<int64_t>(search.budget) * static_cast<int64_t>(cost);
-        const int32_t shifted = static_cast<int32_t>(wide >> 16);
-        const int32_t key = wrap_add(grown, shifted);
-        if (search.root_pending != 0) {
-            SearchNode& root = *heap_at(memory, 0);
-            root.x = static_cast<int16_t>(next_x);
-            root.y = static_cast<int16_t>(next_y);
-            root.g = grown;
-            root.key = key;
-            root.step_cost = step_cost;
-            root.depth = depth;
-            need(hooks.sift_down, "sift_down")(hooks.context, search, memory, 0);
-            search.root_pending = 0;
-            grid.node_index = static_cast<int16_t>(&root - memory.nodes);
-            return;
-        }
-        if (search.heap_count == search.capacity) {
-            need(hooks.grow_nodes, "grow_nodes")(hooks.context, search, memory, grow_full);
-        }
-        const int32_t heap_pos = search.heap_count;
-        search.heap_count = heap_pos + 1;
-        int32_t slot = search.free_head;
-        if (slot == free_none) {
-            slot = search.high_water;
-            search.high_water = slot + 1;
-        } else {
-            search.free_head = node_slot(memory, slot).heap_index;
-        }
-        SearchNode& node = node_slot(memory, slot);
-        write_node(
-            node,
-            heap_pos,
-            static_cast<int16_t>(next_x),
-            static_cast<int16_t>(next_y),
-            grown,
-            key,
-            step_cost,
-            depth
-        );
-        heap_at(memory, heap_pos) = &node;
-        sift_new(memory, heap_pos);
-        grid.node_index = static_cast<int16_t>(slot);
-        return;
-    }
-    const auto slot = static_cast<uint16_t>(grid.node_index);
-    SearchNode& node = node_slot(memory, static_cast<int32_t>(slot));
-    int32_t grown = wrap_add(search.direction_cost[octant], search.step_cost[step]);
-    grown = wrap_add(grown, static_cast<int32_t>(node.step_cost));
-    grown = wrap_add(grown, parent.g);
-    if (step != 0 && static_cast<int32_t>(parent.depth) < search.depth_limit) {
-        grown = wrap_add(grown, search.extra_cost);
-    }
-    if (grown >= node.g) {
-        grid.node_index = static_cast<int16_t>(octant);
-        return;
-    }
-    grid.direction = static_cast<uint8_t>(octant);
-    const int32_t old_g = node.g;
-    node.g = grown;
-    node.key = wrap_add(node.key, wrap_add(grown, -old_g));
-    node.depth = step == 0 ? static_cast<int16_t>(parent.depth + 1) : static_cast<int16_t>(1);
-    if (search.root_pending != 0) {
-        SearchNode* const old_root = heap_at(memory, 0);
-        if (node.heap_index != 0) {
-            bubble_existing(memory, node.heap_index);
-        }
-        if (old_root->heap_index != 0) {
-            search.root_pending = 0;
-            unlink_node(search, memory, *old_root, hooks);
-        }
-        return;
-    }
-    if (node.heap_index != 0) {
-        bubble_existing(memory, node.heap_index);
-    }
-}
-
-int32_t
-path_pop_and_expand(PathSearch& search, PathSearchMemory& memory, const PathSearchHooks& hooks) {
-    search.expand_count += 1;
-    search.expand_total += 1;
-    if (search.expand_count > expand_at) {
-        search.budget = wrap_add(search.budget, expand_add);
-        if (search.budget > expand_cap) {
-            search.budget = expand_cap;
-        }
-    }
-    if (search.root_pending != 0) {
-        search.root_pending = 0;
-        unlink_node(search, memory, *heap_at(memory, 0), hooks);
-    }
-    SearchNode* const root = heap_at(memory, 0);
-    const PathParent parent = view_of(*root);
-    if (search.root_pending == 0) {
-        search.root_pending = 1;
-    } else {
-        unlink_node(search, memory, *heap_at(memory, 0), hooks);
-    }
-    PathCell& grid = cell_at(search, memory, parent.x, parent.y);
-    if ((grid.mark & mark_goal_bit) != 0) {
-        search.found_cell = pack_cell(parent.x, parent.y);
-        return 1;
-    }
-    grid.mark =
-        static_cast<uint8_t>((grid.mark & static_cast<uint8_t>(~mark_open_low)) | mark_closed);
-    const int32_t span = search.neighbor_span;
-    int32_t step = -span;
-    if (step > span) {
-        return 0;
-    }
-    while (step <= search.neighbor_span) {
-        const PathParent copy = parent;
-        path_expand_neighbor(search, memory, copy, grid, step & step_bits, hooks);
-        step += 1;
-    }
-    return 0;
-}
-
-void path_trace_waypoints(
-    PathSearch& search, PathSearchMemory& memory, uint32_t mode, const PathSearchHooks& hooks
-) {
-    PathSearchPoint ring[store_cap]{};
-    int32_t raw = 0;
-    if (mode != 0) {
-        ring[0].x = static_cast<int16_t>(search.found_cell);
-        ring[0].y = static_cast<int16_t>(search.found_cell >> 16);
-        ring[1].x = search.start_x;
-        ring[1].y = search.start_y;
-        raw = 2;
-        if (memory.unit == nullptr) {
-            end_list_full("path unit");
-        }
-        if (search.straight_flag != 0) {
-            set_route_word(*memory.unit, route_word(*memory.unit) | route_set_0);
-        } else if (search.around_flag != 0) {
-            set_route_word(*memory.unit, route_word(*memory.unit) | route_set_1);
-        }
-        reverse_store(search, ring, raw, hooks);
-        return;
-    }
-    if (memory.unit == nullptr) {
-        end_list_full("path unit");
-    }
-    if (search.cost_limit > 0) {
-        set_route_word(*memory.unit, route_word(*memory.unit) | route_set_2);
-    }
-    int16_t walk_x = static_cast<int16_t>(search.found_cell);
-    int16_t walk_y = static_cast<int16_t>(search.found_cell >> 16);
-    ring[0].x = walk_x;
-    ring[0].y = walk_y;
-    raw = 1;
-    PathCell& goal_cell = cell_at(search, memory, walk_x, walk_y);
-    int32_t direction = static_cast<int8_t>(goal_cell.direction);
-    const int32_t goal_x = static_cast<int32_t>(walk_x);
-    const int32_t goal_y = static_cast<int32_t>(walk_y);
-    const int32_t manhattan = abs_diff(goal_x - static_cast<int32_t>(search.start_x)) +
-                              abs_diff(goal_y - static_cast<int32_t>(search.start_y));
-    int32_t walked = 0;
-    while (walk_x != search.start_x || walk_y != search.start_y) {
-        walked += 1;
-        PathCell& here = cell_at(search, memory, walk_x, walk_y);
-        if ((here.mark & mark_wide) != 0 && search.cost_limit == 0) {
-            const KingdomsUnitDef* def =
-                need(hooks.definition, "definition")(hooks.context, *memory.unit);
-            if (def != nullptr && def->speed_byte != 0) {
-                uint32_t route = route_word(*memory.unit);
-                if ((route & route_set_0) == 0) {
-                    const int32_t threshold =
-                        speed_dividend / static_cast<int32_t>(def->speed_byte);
-                    const int32_t away_x = abs_diff(static_cast<int32_t>(walk_x) - search.start_x);
-                    const int32_t away_y = abs_diff(static_cast<int32_t>(walk_y) - search.start_y);
-                    if (away_x < threshold && away_y < threshold) {
-                        route |= route_set_0;
-                    } else if ((route & route_set_1) == 0) {
-                        route |= route_set_1;
-                    }
-                } else if ((route & route_set_1) == 0) {
-                    route |= route_set_1;
-                }
-                set_route_word(*memory.unit, route);
-            }
-        }
-        const int32_t next_dir = static_cast<int8_t>(here.direction);
-        if (next_dir != direction) {
-            ring[raw & (store_cap - 1)].x = walk_x;
-            ring[raw & (store_cap - 1)].y = walk_y;
-            raw += 1;
-            direction = next_dir;
-        }
-        if (direction < 0 || direction > step_bits) {
-            end_list_full("direction");
-        }
-        walk_x = static_cast<int16_t>(walk_x - step_dx[direction]);
-        walk_y = static_cast<int16_t>(walk_y - step_dy[direction]);
-    }
-    ring[raw & (store_cap - 1)].x = search.start_x;
-    ring[raw & (store_cap - 1)].y = search.start_y;
-    raw += 1;
-    if (walked > manhattan) {
-        set_route_word(*memory.unit, route_word(*memory.unit) | route_set_3);
-        set_route_word(*memory.unit, route_word(*memory.unit) & route_keep_0);
-        set_route_word(*memory.unit, route_word(*memory.unit) & route_keep_1);
-    }
-    reverse_store(search, ring, raw, hooks);
-}
-
-void path_prepare_search(
-    PathSearch& search,
-    PathSearchMemory& memory,
-    uint32_t navigator,
-    const PathSearchWorld& world,
-    const PathSearchHooks& hooks
-) {
-    int32_t budget = 0;
-    path_budget_from_tick_age(search, memory, &budget, world, hooks);
-    search.budget = budget;
-    if (search.budget > budget_high || search.budget < budget_low) {
-        search.budget = budget_high;
-    }
-    search.straight_flag = 0;
-    search.around_flag = 0;
-    if (memory.unit == nullptr) {
-        end_list_full("path unit");
-    }
-    set_route_word(*memory.unit, route_word(*memory.unit) & route_keep_0);
-    set_route_word(*memory.unit, route_word(*memory.unit) & route_keep_1);
-    set_route_word(*memory.unit, route_word(*memory.unit) & route_keep_2);
-    set_route_word(*memory.unit, route_word(*memory.unit) & route_keep_3);
-    KingdomsUnit& unit = *memory.unit;
-    search.cost_class_7 = class_cost_7;
-    search.cost_class_other = class_cost_other;
-    search.cost_class_4 = class_cost_4;
-    if (floats(unit, hooks)) {
-        search.cost_class_4 = class_cost_4_float;
-    }
-    search.cost_class_5 = class_cost_5;
-    scale_road(search, unit, hooks);
-    write_turn_costs(search, unit, hooks);
-    if (floats(unit, hooks)) {
-        search.depth_limit =
-            static_cast<int32_t>(static_cast<uint32_t>(search.depth_limit) << float_depth_shift);
-        search.extra_cost = static_cast<int32_t>(
-            static_cast<uint32_t>(search.extra_cost) * static_cast<uint32_t>(float_extra)
-        );
-    }
-    search.navigator = navigator;
-    search.footprint = need(hooks.motion_follower, "motion_follower")(hooks.context, unit.motion);
-    search.start_x = unit.cell[0];
-    search.start_y = unit.cell[1];
-    const int32_t primed = search.retry == retry_flag ? 1 : 0;
-    need(hooks.prime_footprint, "prime_footprint")(hooks.context, search.footprint, &unit, primed);
-    clear_marked(search, memory);
-    PathProbeList probes{};
-    probes.tag = static_cast<uint8_t>(navigator >> 24);
-    need(hooks.probe_points, "probe_points")(hooks.context, search.navigator, &probes);
-    int32_t best = nearest_start;
-    for (int16_t* cursor = probes.begin; cursor != probes.end; cursor += probe_stride) {
-        const int32_t px = static_cast<int32_t>(cursor[0]);
-        const int32_t py = static_cast<int32_t>(cursor[1]);
-        path_mark_cell(search, memory, static_cast<uint32_t>(px), static_cast<uint32_t>(py));
-        const auto dx = static_cast<uint32_t>(static_cast<int32_t>(search.start_x) - px);
-        const auto dy = static_cast<uint32_t>(static_cast<int32_t>(search.start_y) - py);
-        const int32_t distance = static_cast<int32_t>(dx * dx + dy * dy);
-        if (distance < best) {
-            best = distance;
-            search.nearest_x = px;
-            search.nearest_y = py;
-        }
-    }
-    const int32_t blocked = need(hooks.cell_blocked, "cell_blocked")(
-        hooks.context, search.navigator, search.start_x, search.start_y
+    const std::span<int32_t, OA_KINGDOMS_PLAYER_COUNT> counts(
+        caller.counts.data(), caller.counts.size()
     );
-    if (blocked != 0) {
-        need(hooks.note_search, "note_search")(hooks.context, search.navigator, note_blocked);
-        store_path(hooks, nullptr, 0);
-        path_release_search(search, memory, hooks);
-        std::free(probes.begin);
-        return;
-    }
-    const int32_t cost = need(hooks.cell_cost, "cell_cost")(
-        hooks.context, search.navigator, search.start_x, search.start_y
+    path_store_waypoints(
+        *caller.navigator,
+        passed ? worlds : nullptr,
+        passed,
+        choice.path_motion,
+        *choice.seat,
+        counts,
+        caller.units,
+        caller.path_hooks,
+        caller.navigator_hooks
     );
-    search.stored_cell_cost = cost;
-    const auto sx = static_cast<uint32_t>(static_cast<int32_t>(search.start_x));
-    const auto sy = static_cast<uint32_t>(static_cast<int32_t>(search.start_y));
-    if (sx >= static_cast<uint32_t>(search.width) || sy >= static_cast<uint32_t>(search.height)) {
-        need(hooks.note_search, "note_search")(hooks.context, search.navigator, note_off_grid);
-        store_path(hooks, nullptr, 0);
-        path_release_search(search, memory, hooks);
-        std::free(probes.begin);
-        return;
-    }
-    search.cleared = 0;
-    std::free(probes.begin);
 }
 
-void path_release_search(
-    PathSearch& search, PathSearchMemory& memory, const PathSearchHooks& hooks
-) {
-    need(hooks.restamp, "restamp")(hooks.context, search.footprint, memory.unit);
-    memory.unit = nullptr;
-    search.unit_slot = 0;
-    search.footprint = 0;
+void require_unit_for_route(KingdomsUnit* unit, const char* routine) {
+    if (unit == nullptr) {
+        missing_record(routine, "path unit");
+    }
 }
 
-void path_release_search_if_match(
-    PathSearch& search, PathSearchMemory& memory, PathSearchGoal* goal, const PathSearchHooks& hooks
-) {
-    if (goal != memory.goal) {
-        return;
+/// Check the seat range before indexing either the match or the choices.
+[[nodiscard]] const SeatWalk&
+walk_at(const SearchCaller& caller, int32_t seat, const char* routine) {
+    if (caller.walks.size() != static_cast<std::size_t>(path_search_seats) || seat < 0 ||
+        seat >= path_search_seats) {
+        missing_record(routine, "seat walks");
     }
-    if (memory.unit != nullptr) {
-        search.release_count += 1;
-        if (search.footprint != 0) {
-            need(hooks.restamp, "restamp")(hooks.context, search.footprint, memory.unit);
-        }
+    const SeatWalk& walk = caller.walks[static_cast<std::size_t>(seat)];
+    const UnitWindow& units = caller.units;
+    if (units.begin == nullptr || units.end == nullptr || units.end < units.begin ||
+        walk.first_slot == 0 || walk.last_slot < walk.first_slot ||
+        walk.last_slot > static_cast<oa_ref32>(units.end - units.begin)) {
+        missing_record(routine, "unit window");
     }
-    memory.unit = nullptr;
-    search.unit_slot = 0;
-    memory.goal = nullptr;
-    search.goal_slot = 0;
-    search.navigator = 0;
-    search.footprint = 0;
+    return walk;
 }
 
-int32_t* path_budget_from_tick_age(
-    PathSearch& search,
-    PathSearchMemory& memory,
-    int32_t* out,
-    const PathSearchWorld& world,
-    const PathSearchHooks& hooks
-) {
-    if (memory.unit == nullptr || world.game == nullptr || out == nullptr) {
-        end_list_full("path unit");
+[[nodiscard]] const SeatChoice&
+choice_at(const SeatWalk& walk, oa_ref32 slot, const char* routine) {
+    const auto index = slot - walk.first_slot;
+    if (index >= walk.choices.size()) {
+        missing_record(routine, "seat choices");
     }
-    const KingdomsPlayer* seat = need(hooks.seat_of, "seat_of")(hooks.context, *memory.unit);
-    if (seat == nullptr) {
-        not_implemented("seat_of");
-    }
-    const int32_t count = active_at(world, seat->index);
-    if (search.seat_cursor >= path_search_seats) {
-        end_list_full("seat stamps");
-    }
-    const int32_t seat_index = search.seat_cursor;
-    if (search.seat_stamp[seat_index] == 0) {
-        search.seat_stamp[seat_index] = static_cast<int32_t>(world.game->sim_tick);
-    }
-    uint32_t age = world.game->sim_tick - static_cast<uint32_t>(search.seat_stamp[seat_index]);
-    if (age > static_cast<uint32_t>(age_cap)) {
-        age = static_cast<uint32_t>(age_cap);
-    }
-    if (search.retry > 0) {
-        const auto extra =
-            static_cast<uint32_t>(search.retry) * static_cast<uint32_t>(retry_age_step);
-        age += extra;
-    }
-    double scale = bit_double(bits_scale_plain);
-    if (floats(*memory.unit, hooks)) {
-        scale = bit_double(bits_scale_float);
-    }
-    const int32_t signed_age = static_cast<int32_t>(age);
-    const double unit_scale = bit_double(bits_unit_scale);
-    double raw = 0;
-    if (signed_age >= age_gate) {
-        uint32_t term = static_cast<uint32_t>(signed_age) * static_cast<uint32_t>(age_times) -
-                        static_cast<uint32_t>(age_bias);
-        if (count > world.path_count_limit) {
-            term =
-                term - static_cast<uint32_t>(world.path_count_limit) + static_cast<uint32_t>(count);
-        }
-        raw = static_cast<double>(static_cast<int32_t>(term)) * bit_double(bits_age_scale) +
-              scale * unit_scale;
-    } else if (count < world.path_count_limit) {
-        raw = scale * unit_scale;
-    } else {
-        const int32_t gap = count - world.path_count_limit;
-        raw = static_cast<double>(gap) * bit_double(bits_age_scale) + scale * unit_scale;
-    }
-    *out = trunc_low32(raw);
-    return out;
+    return walk.choices[index];
 }
 
-void path_free_search_grid(PathSearchMemory& memory) {
-    std::free(memory.mask_block);
-    std::free(memory.grid_block);
-    std::free(memory.node_block);
-    std::free(memory.heap_block);
+[[nodiscard]] KingdomsUnit*
+unit_at(const UnitWindow& units, const SeatWalk& walk, oa_ref32 slot, const char* routine) {
+    if (slot < walk.first_slot || slot > walk.last_slot) {
+        missing_record(routine, "unit cursor");
+    }
+    return units.begin + slot;
 }
-
-namespace {
 
 struct SeatWeight {
     int32_t unweighted{};
@@ -962,8 +527,7 @@ struct SeatWeight {
     if (seat.occupied == 0) {
         return false;
     }
-    if (seat.status != seat_status_a && seat.status != seat_status_b &&
-        seat.status != seat_status_c) {
+    if (seat.status != seat_open && seat.status != seat_placing && seat.status != seat_playing) {
         return false;
     }
     if (seat.index == static_cast<uint8_t>(path_search_seats)) {
@@ -972,11 +536,11 @@ struct SeatWeight {
     return active > 0;
 }
 
-[[nodiscard]] SeatWeight weigh_seats(const PathSearchWorld& world) {
+[[nodiscard]] SeatWeight weigh_seats(const SearchCaller& caller, const char* routine) {
     SeatWeight weight{};
     for (int32_t seat = 0; seat < path_search_seats; ++seat) {
-        const int32_t active = active_at(world, static_cast<uint32_t>(seat));
-        const KingdomsPlayer& player = world.game->players[seat];
+        const int32_t active = active_at(caller, seat, routine);
+        const KingdomsPlayer& player = caller.game->players[seat];
         if (!seat_eligible(player, active)) {
             continue;
         }
@@ -989,7 +553,7 @@ struct SeatWeight {
     return weight;
 }
 
-void rotate_seat(PathSearch& search) {
+void rotate_seat(map::PathSearch& search) {
     auto advance = [&]() {
         uint8_t next = static_cast<uint8_t>(search.seat_cursor + 1);
         if (next >= path_search_seats) {
@@ -1003,188 +567,750 @@ void rotate_seat(PathSearch& search) {
     }
 }
 
-void run_phase(
-    PathSearch& search,
-    PathSearchMemory& memory,
-    int32_t& step,
-    bool& worked,
-    const PathSearchWorld& world,
-    const PathSearchHooks& hooks
+void open_new_node(
+    map::PathSearch& search,
+    SearchStores& stores,
+    map::SearchCell& grid,
+    int32_t x,
+    int32_t y,
+    int32_t grown,
+    int32_t key,
+    int16_t step_cost,
+    int16_t depth
 ) {
-    if (search.phase == 0) {
-        step = prepare_cost;
-        search.phase = 1;
-        worked = true;
-        if (memory.goal == nullptr) {
-            not_implemented("navigator_of_goal");
+    if (search.root_pending != 0) {
+        const int32_t root_slot = heap_at(stores, 0);
+        map::SearchNode& root = node_at(stores, root_slot);
+        root.x = static_cast<int16_t>(x);
+        root.y = static_cast<int16_t>(y);
+        root.cost_so_far = grown;
+        root.key = key;
+        root.step_cost = step_cost;
+        root.depth = depth;
+        sift_down(search, stores, 0);
+        search.root_pending = 0;
+        grid.node_index = static_cast<int16_t>(root_slot);
+        return;
+    }
+    if (search.heap_count == search.node_capacity) {
+        grow_nodes(search, stores);
+    }
+    const int32_t heap_pos = search.heap_count;
+    search.heap_count = wrap_add(heap_pos, 1);
+    int32_t slot = search.free_head;
+    if (slot == no_free_node) {
+        slot = search.node_high_water;
+        search.node_high_water = wrap_add(slot, 1);
+    } else {
+        search.free_head = node_at(stores, slot).heap_slot;
+    }
+    map::SearchNode& node = node_at(stores, slot);
+    write_node(
+        node,
+        heap_pos,
+        static_cast<int16_t>(x),
+        static_cast<int16_t>(y),
+        grown,
+        key,
+        step_cost,
+        depth
+    );
+    heap_at(stores, heap_pos) = slot;
+    sift_up(search, stores, heap_pos);
+    grid.node_index = static_cast<int16_t>(slot);
+}
+
+void cheapen_open(
+    map::PathSearch& search,
+    SearchStores& stores,
+    map::SearchNode& node,
+    int32_t step,
+    int32_t grown,
+    int16_t parent_depth
+) {
+    const int32_t old_cost = node.cost_so_far;
+    node.cost_so_far = grown;
+    node.key = wrap_add(node.key, wrap_sub(grown, old_cost));
+    node.depth = step == 0 ? static_cast<int16_t>(parent_depth + 1) : static_cast<int16_t>(1);
+    if (search.root_pending != 0) {
+        const int32_t root_slot = heap_at(stores, 0);
+        if (node.heap_slot != 0) {
+            sift_up(search, stores, node.heap_slot);
         }
-        const uint32_t navigator =
-            need(hooks.navigator_of_goal, "navigator_of_goal")(hooks.context, *memory.goal);
-        path_prepare_search(search, memory, navigator, world, hooks);
+        if (node_at(stores, root_slot).heap_slot != 0) {
+            search.root_pending = 0;
+            remove_at(search, stores, node_at(stores, root_slot).heap_slot);
+        }
         return;
     }
-    if (search.phase == 1) {
-        worked = true;
-        search.phase = 2;
-        need(hooks.seed_search, "seed_search")(hooks.context, search, memory);
+    if (node.heap_slot != 0) {
+        sift_up(search, stores, node.heap_slot);
+    }
+}
+
+} // namespace
+
+void path_mark_cell(
+    map::PathSearch& search,
+    std::span<map::SearchCell> cells,
+    std::span<uint32_t> touched,
+    uint32_t x,
+    uint32_t y
+) {
+    if (x >= static_cast<uint32_t>(search.width) || y >= static_cast<uint32_t>(search.height)) {
         return;
     }
-    if (search.phase == 2 && (search.heap_count - search.root_pending) != 0 &&
-        search.expand_count < search.expand_limit) {
-        worked = true;
-        if (search.budget_left <= 0) {
+    const uint32_t index = static_cast<uint32_t>(search.width) * y + x;
+    map::SearchCell& cell = slot_at(cells, static_cast<int32_t>(index), "path grid");
+    cell.mark = static_cast<uint8_t>(cell.mark | mark_goal);
+    const int32_t word = static_cast<int32_t>(index >> group_shift);
+    const uint32_t bit = (index >> bit_in_word) & static_cast<uint32_t>(bit_in_group);
+    slot_at(touched, word, "path marks") |= 1u << bit;
+}
+
+void path_expand_neighbor(
+    map::PathSearch& search,
+    SearchStores& stores,
+    const map::SearchNode& parent,
+    map::SearchCell& cell,
+    int32_t step,
+    const TerrainClassHooks& terrain,
+    void* held,
+    const map::HeldCallHooks& held_hooks
+) {
+    constexpr const char* routine = "path_expand_neighbor";
+    if (step < 0 || step >= octant_count) {
+        missing_record(routine, "direction");
+    }
+    const int32_t octant = (static_cast<int32_t>(cell.direction) + step) & octant_mask;
+    const int32_t next_x = static_cast<int32_t>(parent.x) + step_dx[octant];
+    const int32_t next_y = static_cast<int32_t>(parent.y) + step_dy[octant];
+    if (static_cast<uint32_t>(next_x) >= static_cast<uint32_t>(search.width) ||
+        static_cast<uint32_t>(next_y) >= static_cast<uint32_t>(search.height)) {
+        return;
+    }
+    map::SearchCell& grid = cell_at(search, stores, next_x, next_y);
+    const uint32_t low = grid.mark & static_cast<uint32_t>(mark_state);
+    if (low == static_cast<uint32_t>(mark_closed_state) ||
+        low == static_cast<uint32_t>(mark_blocked_state)) {
+        return;
+    }
+    if (low == 0u) {
+        const uint32_t index = static_cast<uint32_t>(search.width) * static_cast<uint32_t>(next_y) +
+                               static_cast<uint32_t>(next_x);
+        set_block_bit(stores, index);
+        if (terrain.terrain_class == nullptr) {
+            not_implemented("terrain_class");
+        }
+        const int32_t kind = terrain.terrain_class(terrain.context, search, next_x, next_y, octant);
+        if (kind == class_wide) {
+            grid.mark = static_cast<uint8_t>(grid.mark | mark_class_wide);
+        } else if (
+            static_cast<uint32_t>(kind) < static_cast<uint32_t>(class_rough) &&
+            (grid.mark & mark_class_skip) == 0
+        ) {
+            grid.mark = static_cast<uint8_t>(grid.mark | mark_blocked_state);
             return;
         }
-        while ((search.heap_count - search.root_pending) != 0) {
-            step = wrap_add(step, pop_cost);
-            if (path_pop_and_expand(search, memory, hooks) != 0) {
-                step = wrap_add(step, goal_cost);
-                path_trace_waypoints(search, memory, 0, hooks);
-                path_release_search(search, memory, hooks);
+        const int32_t cost = static_cast<int32_t>(map::forward_held_call(
+            held, static_cast<uint32_t>(next_x), static_cast<uint32_t>(next_y), held_hooks
+        ));
+        if (cost > search.cell_search_result) {
+            grid.mark = static_cast<uint8_t>(grid.mark | mark_open_state);
+        } else {
+            grid.mark = static_cast<uint8_t>(grid.mark | mark_reached);
+        }
+        grid.direction = static_cast<uint8_t>(octant);
+        const int16_t depth =
+            step == 0 ? static_cast<int16_t>(parent.depth + 1) : static_cast<int16_t>(1);
+        const int16_t step_cost = class_step(search, kind);
+        const int32_t grown =
+            grown_cost(search, octant, step, step_cost, parent.cost_so_far, parent.depth);
+        const int32_t key = keyed(search.distance_weight, cost, grown);
+        open_new_node(search, stores, grid, next_x, next_y, grown, key, step_cost, depth);
+        return;
+    }
+    const auto slot = static_cast<uint16_t>(grid.node_index);
+    map::SearchNode& node = node_at(stores, static_cast<int32_t>(slot));
+    const int32_t grown =
+        grown_cost(search, octant, step, node.step_cost, parent.cost_so_far, parent.depth);
+    if (grown >= node.cost_so_far) {
+        return;
+    }
+    grid.direction = static_cast<uint8_t>(octant);
+    cheapen_open(search, stores, node, step, grown, parent.depth);
+}
+
+int32_t path_pop_and_expand(
+    map::PathSearch& search,
+    SearchStores& stores,
+    const TerrainClassHooks& terrain,
+    void* held,
+    const map::HeldCallHooks& held_hooks
+) {
+    search.expand_count = wrap_add(search.expand_count, 1);
+    search.expand_total = wrap_add(search.expand_total, 1);
+    if (search.expand_count > expand_weight_after) {
+        search.distance_weight = wrap_add(search.distance_weight, expand_weight_step);
+        if (search.distance_weight > expand_weight_cap) {
+            search.distance_weight = expand_weight_cap;
+        }
+    }
+    if (search.root_pending != 0) {
+        search.root_pending = 0;
+        remove_at(search, stores, 0);
+    }
+    const map::SearchNode parent = node_at(stores, heap_at(stores, 0));
+    if (search.root_pending == 0) {
+        search.root_pending = 1;
+    } else {
+        remove_at(search, stores, 0);
+    }
+    map::SearchCell& grid = cell_at(search, stores, parent.x, parent.y);
+    if ((grid.mark & mark_goal) != 0) {
+        search.found_x = parent.x;
+        search.found_y = parent.y;
+        return 1;
+    }
+    grid.mark = static_cast<uint8_t>(
+        (grid.mark & static_cast<uint8_t>(~mark_open_state)) | mark_closed_state
+    );
+    const int32_t span = search.neighbor_span;
+    int32_t step = wrap_sub(0, span);
+    if (step > span) {
+        return 0;
+    }
+    while (step <= search.neighbor_span) {
+        const map::SearchNode copy = parent;
+        path_expand_neighbor(
+            search, stores, copy, grid, step & octant_mask, terrain, held, held_hooks
+        );
+        step = wrap_add(step, 1);
+    }
+    return 0;
+}
+
+void path_trace_waypoints(
+    map::PathSearch& search,
+    std::span<map::SearchCell> cells,
+    KingdomsUnit* unit,
+    const SeatChoice& choice,
+    uint32_t mode,
+    const SearchCaller& caller
+) {
+    constexpr const char* routine = "path_trace_waypoints";
+    PathWaypoint ring[corner_cap]{};
+    int32_t raw = 0;
+    if (mode != 0) {
+        ring[0].x = search.found_x;
+        ring[0].z = search.found_y;
+        ring[1].x = search.start_x;
+        ring[1].z = search.start_y;
+        raw = 2;
+        if (search.class5_near_start != 0) {
+            require_unit_for_route(unit, routine);
+            unit->flag_tail |= route_near;
+        } else if (search.class5_beyond_start != 0) {
+            require_unit_for_route(unit, routine);
+            unit->flag_tail |= route_beyond;
+        }
+        store_corners(caller, choice, ring, raw, routine);
+        return;
+    }
+    if (search.cell_search_result > 0) {
+        require_unit_for_route(unit, routine);
+        unit->flag_tail |= route_result;
+    }
+    int16_t walk_x = search.found_x;
+    int16_t walk_y = search.found_y;
+    ring[0].x = walk_x;
+    ring[0].z = walk_y;
+    raw = 1;
+    const int32_t goal_index = static_cast<int32_t>(search.width) * walk_y + walk_x;
+    int32_t direction = static_cast<int8_t>(slot_at(cells, goal_index, "path grid").direction);
+    const int32_t manhattan = abs_diff(static_cast<int32_t>(walk_x) - search.start_x) +
+                              abs_diff(static_cast<int32_t>(walk_y) - search.start_y);
+    int32_t walked = 0;
+    while (walk_x != search.start_x || walk_y != search.start_y) {
+        walked += 1;
+        const int32_t here_index = static_cast<int32_t>(search.width) * walk_y + walk_x;
+        map::SearchCell& here = slot_at(cells, here_index, "path grid");
+        if ((here.mark & mark_class_wide) != 0 && search.cell_search_result == 0) {
+            if (choice.definition == nullptr) {
+                missing_record(routine, "definition");
+            }
+            if (unit == nullptr) {
+                missing_record(routine, "path unit");
+            }
+            if (choice.definition->speed_byte != 0) {
+                uint32_t route = unit->flag_tail;
+                const int32_t threshold =
+                    near_dividend / static_cast<int32_t>(choice.definition->speed_byte);
+                const int32_t away_x = abs_diff(static_cast<int32_t>(walk_x) - search.start_x);
+                const int32_t away_y = abs_diff(static_cast<int32_t>(walk_y) - search.start_y);
+                if ((route & route_near) == 0 && away_x < threshold && away_y < threshold) {
+                    route |= route_near;
+                    unit->flag_tail = route;
+                } else if ((route & route_beyond) == 0) {
+                    route |= route_beyond;
+                    unit->flag_tail = route;
+                }
+            }
+        }
+        const int32_t next_dir = static_cast<int8_t>(here.direction);
+        if (next_dir != direction) {
+            ring[raw & (corner_cap - 1)].x = walk_x;
+            ring[raw & (corner_cap - 1)].z = walk_y;
+            raw += 1;
+            direction = next_dir;
+        }
+        if (direction < 0 || direction > octant_mask) {
+            missing_record(routine, "direction");
+        }
+        walk_x = static_cast<int16_t>(walk_x - step_dx[direction]);
+        walk_y = static_cast<int16_t>(walk_y - step_dy[direction]);
+    }
+    ring[raw & (corner_cap - 1)].x = search.start_x;
+    ring[raw & (corner_cap - 1)].z = search.start_y;
+    raw += 1;
+    if (walked > manhattan) {
+        require_unit_for_route(unit, routine);
+        unit->flag_tail |= route_long;
+        unit->flag_tail &= route_clear_near;
+        unit->flag_tail &= route_clear_beyond;
+    }
+    store_corners(caller, choice, ring, raw, routine);
+}
+
+void path_prepare_search(
+    map::PathSearch& search,
+    std::span<map::SearchCell> cells,
+    std::span<uint32_t> touched,
+    KingdomsUnit& unit,
+    const SeatChoice& choice,
+    const SearchCaller& caller
+) {
+    constexpr const char* routine = "path_prepare_search";
+    if (choice.definition == nullptr) {
+        missing_record(routine, "definition");
+    }
+    if (choice.seat == nullptr) {
+        missing_record(routine, "seat");
+    }
+    if (caller.game == nullptr) {
+        missing_record(routine, "game");
+    }
+    int32_t budget = 0;
+    path_budget_from_tick_age(
+        search,
+        unit,
+        *choice.definition,
+        choice.motion,
+        *choice.seat,
+        &budget,
+        *caller.game,
+        caller.active_counts,
+        caller.path_count_limit
+    );
+    search.distance_weight = budget;
+    if (search.distance_weight > weight_high || search.distance_weight < weight_low) {
+        search.distance_weight = weight_high;
+    }
+    search.class5_near_start = 0;
+    search.class5_beyond_start = 0;
+    unit.flag_tail &= route_clear_near;
+    unit.flag_tail &= route_clear_beyond;
+    unit.flag_tail &= route_clear_result;
+    unit.flag_tail &= route_clear_long;
+    search.cost_class_7 = cost_steep;
+    search.cost_class_other = cost_plain;
+    search.cost_class_4 = cost_rough;
+    if (unit_floats(unit, *choice.definition, choice.motion, routine)) {
+        search.cost_class_4 = cost_rough_float;
+    }
+    search.cost_class_5 = cost_wide;
+    scale_road(search, *choice.definition);
+    write_turn_costs(search, unit, choice, routine);
+    if (unit_floats(unit, *choice.definition, choice.motion, routine)) {
+        search.depth_limit =
+            static_cast<int32_t>(static_cast<uint32_t>(search.depth_limit) << float_depth_shift);
+        search.extra_cost = static_cast<int32_t>(
+            static_cast<uint32_t>(search.extra_cost) * static_cast<uint32_t>(float_extra_scale)
+        );
+    }
+    search.navigator = choice.navigator;
+    search.footprint = choice.motion->movement_class;
+    search.start_x = unit.cell[0];
+    search.start_y = unit.cell[1];
+    // No declared function primes the footprint from the retry.
+    clear_marked(search, cells, touched);
+    int32_t best = distance_sentinel;
+    for (const PathWaypoint& probe : caller.probes) {
+        const int32_t px = probe.x;
+        const int32_t py = probe.z;
+        path_mark_cell(
+            search, cells, touched, static_cast<uint32_t>(px), static_cast<uint32_t>(py)
+        );
+        const auto dx = static_cast<uint32_t>(static_cast<int32_t>(search.start_x) - px);
+        const auto dy = static_cast<uint32_t>(static_cast<int32_t>(search.start_y) - py);
+        const int32_t distance = static_cast<int32_t>(dx * dx + dy * dy);
+        if (distance < best) {
+            best = distance;
+            search.goal_x = px;
+            search.goal_y = py;
+        }
+    }
+    if (caller.start_blocked != 0) {
+        note_goal(caller, static_cast<uint32_t>(note_blocked), routine);
+        store_corners(caller, choice, nullptr, 0, routine);
+        path_release_search(
+            search, &unit, choice.motion, choice.footprint_class, choice.class_grid
+        );
+        return;
+    }
+    search.start_distance = static_cast<int32_t>(map::forward_held_call(
+        caller.held,
+        static_cast<uint32_t>(static_cast<int32_t>(search.start_x)),
+        static_cast<uint32_t>(static_cast<int32_t>(search.start_y)),
+        caller.held_hooks
+    ));
+    const auto sx = static_cast<uint32_t>(static_cast<int32_t>(search.start_x));
+    const auto sy = static_cast<uint32_t>(static_cast<int32_t>(search.start_y));
+    if (sx >= static_cast<uint32_t>(search.width) || sy >= static_cast<uint32_t>(search.height)) {
+        note_goal(caller, static_cast<uint32_t>(note_outside), routine);
+        store_corners(caller, choice, nullptr, 0, routine);
+        path_release_search(
+            search, &unit, choice.motion, choice.footprint_class, choice.class_grid
+        );
+        return;
+    }
+    search.cell_search_phase = 0;
+}
+
+void path_release_search(
+    map::PathSearch& search,
+    KingdomsUnit* unit,
+    Motion* motion,
+    data::defs_movement::MovementClass* footprint_class,
+    ClassGrid* class_grid
+) {
+    constexpr const char* routine = "path_release_search";
+    if (footprint_class != nullptr) {
+        if (class_grid == nullptr) {
+            missing_record(routine, "class grid");
+        }
+        sim_restamp_stale_unit(*footprint_class, *class_grid, unit, motion);
+    }
+    search.unit_slot = 0;
+    search.footprint = 0;
+}
+
+void path_release_search_if_match(
+    map::PathSearch& search,
+    KingdomsUnit* unit,
+    Motion* motion,
+    uint32_t goal,
+    data::defs_movement::MovementClass* footprint_class,
+    ClassGrid* class_grid
+) {
+    constexpr const char* routine = "path_release_search_if_match";
+    if (goal != search.goal_slot) {
+        return;
+    }
+    if (search.unit_slot != 0) {
+        search.release_count = wrap_add(search.release_count, 1);
+        if (search.footprint != 0 && footprint_class != nullptr) {
+            if (class_grid == nullptr) {
+                missing_record(routine, "class grid");
+            }
+            sim_restamp_stale_unit(*footprint_class, *class_grid, unit, motion);
+        }
+    }
+    search.unit_slot = 0;
+    search.goal_slot = 0;
+    search.navigator = 0;
+    search.footprint = 0;
+}
+
+int32_t* path_budget_from_tick_age(
+    map::PathSearch& search,
+    const KingdomsUnit& unit,
+    const KingdomsUnitDef& definition,
+    const Motion* motion,
+    const KingdomsPlayer& seat,
+    int32_t* out,
+    const KingdomsGame& game,
+    std::span<const int32_t> active_counts,
+    int32_t path_count_limit
+) {
+    constexpr const char* routine = "path_budget_from_tick_age";
+    if (out == nullptr) {
+        missing_record(routine, "budget");
+    }
+    if (seat.index >= active_counts.size()) {
+        missing_record(routine, "active paths");
+    }
+    const int32_t count = active_counts[seat.index];
+    if (search.seat_cursor >= path_search_seats) {
+        missing_record(routine, "seat stamps");
+    }
+    const int32_t seat_index = search.seat_cursor;
+    if (search.seat_stamp[seat_index] == 0) {
+        search.seat_stamp[seat_index] = static_cast<int32_t>(game.sim_tick);
+    }
+    uint32_t age = game.sim_tick - static_cast<uint32_t>(search.seat_stamp[seat_index]);
+    if (age > static_cast<uint32_t>(age_cap)) {
+        age = static_cast<uint32_t>(age_cap);
+    }
+    if (search.retry > 0) {
+        const auto extra = static_cast<uint32_t>(search.retry) * static_cast<uint32_t>(retry_age);
+        age += extra;
+    }
+    double scale = bit_double(scale_plain_bits);
+    if (unit_floats(unit, definition, motion, routine)) {
+        scale = bit_double(scale_float_bits);
+    }
+    const int32_t signed_age = static_cast<int32_t>(age);
+    const double unit_scale = bit_double(scale_unit_bits);
+    double raw = 0;
+    if (signed_age >= age_young) {
+        uint32_t term = static_cast<uint32_t>(signed_age) * static_cast<uint32_t>(age_step) -
+                        static_cast<uint32_t>(age_offset);
+        if (count > path_count_limit) {
+            term = term - static_cast<uint32_t>(path_count_limit) + static_cast<uint32_t>(count);
+        }
+        raw = static_cast<double>(static_cast<int32_t>(term)) * bit_double(scale_age_bits) +
+              scale * unit_scale;
+    } else if (count < path_count_limit) {
+        raw = scale * unit_scale;
+    } else {
+        const int32_t gap = wrap_sub(count, path_count_limit);
+        raw = static_cast<double>(gap) * bit_double(scale_age_bits) + scale * unit_scale;
+    }
+    *out = trunc_low32(raw);
+    return out;
+}
+
+void path_free_search_grid(const map::PathSearch& search, const GridReleaseHooks& hooks) {
+    if (hooks.release_blocks == nullptr) {
+        not_implemented("path_free_search_grid");
+    }
+    hooks.release_blocks(
+        hooks.context, search.touched_slot, search.cells_slot, search.node_slot, search.heap_slot
+    );
+}
+
+namespace {
+
+void give_up(
+    map::PathSearch& search,
+    const SearchCaller& caller,
+    KingdomsUnit* unit,
+    const SeatChoice& choice,
+    const char* routine
+) {
+    store_corners(caller, choice, nullptr, 0, routine);
+    path_release_search(search, unit, choice.motion, choice.footprint_class, choice.class_grid);
+}
+
+void run_phase(
+    map::PathSearch& search,
+    SearchStores& stores,
+    bool& worked,
+    const SearchCaller& caller,
+    const TerrainClassHooks& terrain,
+    KingdomsUnit* unit,
+    const SeatChoice& choice,
+    const char* routine
+) {
+    if (search.stage == 0) {
+        search.work_spent = prepare_work;
+        search.stage = 1;
+        worked = true;
+        path_prepare_search(search, stores.cells, stores.touched, *unit, choice, caller);
+        return;
+    }
+    if (search.stage == 1) {
+        worked = true;
+        search.stage = 2;
+        if (choice.definition == nullptr) {
+            missing_record(routine, "definition");
+        }
+        map::path_seed_search_node(
+            search,
+            *caller.game,
+            stores.cells,
+            stores.touched,
+            stores.nodes,
+            stores.heap,
+            unit,
+            choice.definition,
+            caller.seed_hooks
+        );
+        return;
+    }
+    if (search.stage == 2 && search.heap_count != search.root_pending &&
+        search.expand_count < search.expand_limit) {
+        worked = true;
+        while (search.heap_count != search.root_pending) {
+            search.work_spent = wrap_add(search.work_spent, pop_work);
+            if (path_pop_and_expand(search, stores, terrain, caller.held, caller.held_hooks) != 0) {
+                search.work_spent = wrap_add(search.work_spent, goal_work);
+                path_trace_waypoints(search, stores.cells, unit, choice, 0, caller);
+                path_release_search(
+                    search, unit, choice.motion, choice.footprint_class, choice.class_grid
+                );
                 return;
             }
             const int32_t extra = search.retry > 0 ? 1 : 0;
-            search.neighbor_span = extra + span_base;
-            if (step >= search.budget_left) {
+            search.neighbor_span = extra + span_straight;
+            if (search.work_spent >= search.work_budget) {
                 return;
             }
         }
         return;
     }
     worked = true;
-    if (search.retry >= retry_flag) {
-        give_up_picture(search, memory, hooks);
+    if (search.retry >= retry_give_up) {
+        give_up(search, caller, unit, choice, routine);
         return;
     }
-    search.retry += 1;
-    search.retry_total += 1;
-    search.phase = 0;
+    search.retry = wrap_add(search.retry, 1);
+    search.retry_total = wrap_add(search.retry_total, 1);
+    search.stage = 0;
 }
 
 void visit_seat(
-    PathSearch& search,
-    PathSearchMemory& memory,
-    int32_t& step,
+    map::PathSearch& search,
     bool& worked,
-    const PathSearchWorld& world,
-    const PathSearchHooks& hooks,
-    int32_t* visited
+    const SearchCaller& caller,
+    int32_t* visited,
+    const char* routine
 ) {
     const int32_t seat = search.seat_cursor;
-    step = wrap_add(step, visit_cost);
+    search.work_spent = wrap_add(search.work_spent, visit_work);
     visited[seat] += 1;
-    const KingdomsPlayer& player = world.game->players[seat];
-    const UnitWindow window = need(hooks.unit_window, "unit_window")(hooks.context, player);
-    KingdomsUnit*& cursor = memory.unit_cursor[static_cast<std::size_t>(seat)];
-    if (cursor == window.end) {
-        search.seat_stamp[seat] = static_cast<int32_t>(world.game->sim_tick);
-        cursor = window.begin;
+    const SeatWalk& walk = walk_at(caller, seat, routine);
+    const oa_ref32 slot = search.unit_cursor[seat];
+    if (slot < walk.first_slot || slot > walk.last_slot) {
+        missing_record(routine, "unit cursor");
+    }
+    if (slot == walk.last_slot) {
+        search.seat_stamp[seat] = static_cast<int32_t>(caller.game->sim_tick);
+        search.unit_cursor[seat] = walk.first_slot;
     } else {
-        cursor += 1;
+        search.unit_cursor[seat] = slot + 1;
     }
-    KingdomsUnit* const unit = cursor;
-    if (unit == nullptr) {
+    KingdomsUnit* const unit = caller.units.begin + search.unit_cursor[seat];
+    if ((unit->flags & OA_KINGDOMS_UNIT_ALIVE) == 0) {
         return;
     }
-    const bool alive = (unit->flags & OA_KINGDOMS_UNIT_ALIVE) != 0;
-    const bool held = (unit->flags & unit_path_hold) != 0;
-    if (!alive || held || unit->motion == 0) {
+    if ((unit->flags & unit_path_hold) != 0) {
         return;
     }
-    const uint32_t follower =
-        need(hooks.motion_follower, "motion_follower")(hooks.context, unit->motion);
-    if (follower == 0) {
+    if (unit->motion == 0) {
         return;
     }
-    PathSearchGoal* const goal = need(hooks.query_goal, "query_goal")(hooks.context, unit->motion);
-    memory.goal = goal;
-    search.goal_slot = goal == nullptr ? 0 : 1;
-    if (goal == nullptr) {
+    const SeatChoice& choice = choice_at(walk, search.unit_cursor[seat], routine);
+    if (choice.motion == nullptr) {
+        missing_record(routine, "motion");
+    }
+    if (choice.motion->movement_class == 0) {
+        return;
+    }
+    search.goal_slot = choice.goal;
+    if (choice.goal == 0) {
         return;
     }
     worked = true;
-    memory.unit = unit;
-    search.unit_slot = 1;
+    search.unit_slot = search.unit_cursor[seat];
     search.retry = 0;
-    search.phase = 0;
+    search.stage = 0;
 }
 
 } // namespace
 
 void path_advance_seat_searches(
-    PathSearch& search,
-    PathSearchMemory& memory,
+    map::PathSearch& search,
+    SearchStores& stores,
     int32_t divisor,
-    const PathSearchWorld& world,
-    const PathSearchHooks& hooks
+    const SearchCaller& caller,
+    const TerrainClassHooks& terrain
 ) {
-    if (divisor <= 0 || world.game == nullptr || world.game->player_count == 0) {
+    constexpr const char* routine = "path_advance_seat_searches";
+    if (divisor <= 0) {
         return;
     }
-    search.pass_count += 1;
-    const SeatWeight weight = weigh_seats(world);
+    if (caller.game == nullptr) {
+        missing_record(routine, "game");
+    }
+    if (caller.game->player_count == 0) {
+        return;
+    }
+    search.pass_count = wrap_add(search.pass_count, 1);
+    const SeatWeight weight = weigh_seats(caller, routine);
     if (weight.unweighted + weight.weighted == 0) {
-        search.empty_count += 1;
+        search.empty_count = wrap_add(search.empty_count, 1);
         return;
     }
-    const int32_t weighted_total = weight.unweighted + weight.weighted * share_weight;
+    const int32_t weighted_total = weight.unweighted + weight.weighted * live_share;
     const int32_t base = (search.share_numerator / divisor) / weighted_total;
-    search.budget_left = 0;
+    search.work_budget = 0;
     int32_t modulus[path_search_seats]{};
     int32_t visited[path_search_seats]{};
     for (int32_t seat = 0; seat < path_search_seats; ++seat) {
-        const int32_t active = active_at(world, static_cast<uint32_t>(seat));
-        const KingdomsPlayer& player = world.game->players[seat];
+        const int32_t active = active_at(caller, seat, routine);
+        const KingdomsPlayer& player = caller.game->players[seat];
         if (!seat_eligible(player, active)) {
             search.seat_share[seat] = 0;
             modulus[seat] = 0;
             continue;
         }
-        const int32_t share = player.units_live == 0 ? base : base * share_weight;
+        const int32_t share = player.units_live == 0 ? base : base * live_share;
         search.seat_share[seat] = share;
-        search.budget_left += share;
-        modulus[seat] = world.visit_modulus;
+        search.work_budget = wrap_add(search.work_budget, share);
+        modulus[seat] = caller.visit_modulus;
     }
     bool worked = false;
-    while (search.budget_left > 0) {
-        search.step_spent = 0;
-        bool skip_step = false;
-        if (memory.unit == nullptr) {
+    while (search.work_budget > 0) {
+        search.work_spent = 0;
+        bool choose_unit = search.unit_slot == 0;
+        if (!choose_unit) {
+            const SeatWalk& walk = walk_at(caller, search.seat_cursor, routine);
+            KingdomsUnit* const held = unit_at(caller.units, walk, search.unit_slot, routine);
+            const SeatChoice& choice = choice_at(walk, search.unit_slot, routine);
+            const bool alive = (held->flags & OA_KINGDOMS_UNIT_ALIVE) != 0;
+            const bool on_hold = (held->flags & unit_path_hold) != 0;
+            if (!alive || on_hold) {
+                path_release_search_if_match(
+                    search,
+                    held,
+                    choice.motion,
+                    search.goal_slot,
+                    choice.footprint_class,
+                    choice.class_grid
+                );
+                choose_unit = true;
+            } else {
+                run_phase(search, stores, worked, caller, terrain, held, choice, routine);
+            }
+        }
+        if (choose_unit) {
             rotate_seat(search);
             const int32_t seat = search.seat_cursor;
             if (visited[seat] >= modulus[seat]) {
-                search.budget_left -= search.seat_share[seat];
+                search.work_budget = wrap_sub(search.work_budget, search.seat_share[seat]);
                 search.seat_share[seat] = 0;
-                skip_step = true;
-            } else {
-                visit_seat(search, memory, search.step_spent, worked, world, hooks, visited);
+                continue;
             }
-        } else {
-            const bool alive = (memory.unit->flags & OA_KINGDOMS_UNIT_ALIVE) != 0;
-            const bool held = (memory.unit->flags & unit_path_hold) != 0;
-            if (!alive || held) {
-                path_release_search_if_match(search, memory, memory.goal, hooks);
-                rotate_seat(search);
-                const int32_t seat = search.seat_cursor;
-                if (visited[seat] >= modulus[seat]) {
-                    search.budget_left -= search.seat_share[seat];
-                    search.seat_share[seat] = 0;
-                    skip_step = true;
-                } else {
-                    visit_seat(search, memory, search.step_spent, worked, world, hooks, visited);
-                }
-            } else {
-                run_phase(search, memory, search.step_spent, worked, world, hooks);
-            }
+            visit_seat(search, worked, caller, visited, routine);
         }
-        if (skip_step) {
-            continue;
-        }
-        search.budget_left -= search.step_spent;
-        search.seat_share[search.seat_cursor] -= search.step_spent;
+        search.work_budget = wrap_sub(search.work_budget, search.work_spent);
+        search.seat_share[search.seat_cursor] =
+            wrap_sub(search.seat_share[search.seat_cursor], search.work_spent);
     }
     if (worked) {
-        search.worked_count += 1;
+        search.worked_count = wrap_add(search.worked_count, 1);
     }
 }
 

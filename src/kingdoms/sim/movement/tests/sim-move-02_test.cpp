@@ -1,41 +1,46 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// One seat's path search. Expected values are literals.
+// One seat's path search. The cases are the program's.
 
 #include "oa/kingdoms/sim/movement/path_search.hpp"
 
 #include "oa/test/check.hpp"
 
+#include <cstddef>
 #include <cstdint>
-#include <cstdlib>
+#include <cstdio>
 #include <cstring>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #ifndef _WIN32
 #include <csignal>
-#include <cstdio>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
 
 namespace {
 
+namespace data = oa::kingdoms::data;
+namespace map = oa::kingdoms::sim::map;
+
 using oa::kingdoms::KingdomsGame;
 using oa::kingdoms::KingdomsPlayer;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
-using oa::kingdoms::sim::movement::FootprintShift;
-using oa::kingdoms::sim::movement::PathCell;
-using oa::kingdoms::sim::movement::SearchNode;
-using oa::kingdoms::sim::movement::PathParent;
-using oa::kingdoms::sim::movement::PathSearch;
-using oa::kingdoms::sim::movement::PathSearchGoal;
-using oa::kingdoms::sim::movement::PathSearchHooks;
-using oa::kingdoms::sim::movement::PathSearchMemory;
-using oa::kingdoms::sim::movement::PathSearchPoint;
-using oa::kingdoms::sim::movement::PathSearchWorld;
+using oa::kingdoms::oa_ref32;
+using oa::kingdoms::sim::movement::ClassGrid;
+using oa::kingdoms::sim::movement::GridReleaseHooks;
+using oa::kingdoms::sim::movement::Motion;
+using oa::kingdoms::sim::movement::Navigator;
+using oa::kingdoms::sim::movement::PathWaypoint;
+using oa::kingdoms::sim::movement::SearchCaller;
+using oa::kingdoms::sim::movement::SearchStores;
+using oa::kingdoms::sim::movement::SeatChoice;
+using oa::kingdoms::sim::movement::SeatWalk;
+using oa::kingdoms::sim::movement::TerrainClassHooks;
 using oa::kingdoms::sim::movement::UnitWindow;
 using oa::kingdoms::sim::movement::path_advance_seat_searches;
 using oa::kingdoms::sim::movement::path_budget_from_tick_age;
@@ -46,1054 +51,6149 @@ using oa::kingdoms::sim::movement::path_pop_and_expand;
 using oa::kingdoms::sim::movement::path_prepare_search;
 using oa::kingdoms::sim::movement::path_release_search;
 using oa::kingdoms::sim::movement::path_release_search_if_match;
+using oa::kingdoms::sim::movement::path_search_seats;
 using oa::kingdoms::sim::movement::path_trace_waypoints;
 
-uint32_t route_of(const KingdomsUnit& unit) {
-    return unit.flag_tail;
+// Reference cases, generated: set hxqvvwyjsz, 4 cases. Do not edit by hand.
+enum PathMarkCellBuffer : int8_t {
+    path_mark_cell_search,
+    path_mark_cell_cells,
+    path_mark_cell_marks
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathMarkCellRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PathMarkCellCase {
+    const char* name{};
+    PathMarkCellRef search_ref{};
+    uint32_t x{};
+    uint32_t y{};
+    PathMarkCellRef search_cells_ptr{};
+    int32_t search_width{};
+    int32_t search_height{};
+    PathMarkCellRef search_marks_ptr{};
+    uint8_t cells_mark0{};
+    uint8_t cells_mark17{};
+    uint32_t marks_word0{};
+    /// Index into path_mark_cell_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr PathMarkCellCase path_mark_cell_cases[] = {
+    {"on grid",
+     {path_mark_cell_search, 0},
+     1u,
+     2u,
+     {path_mark_cell_cells, 0},
+     8,
+     8,
+     {path_mark_cell_marks, 0},
+     0u,
+     1u,
+     0u,
+     0,
+     2},
+    {"x outside",
+     {path_mark_cell_search, 0},
+     8u,
+     0u,
+     {path_mark_cell_cells, 0},
+     8,
+     8,
+     {path_mark_cell_marks, 0},
+     9u,
+     0u,
+     0u,
+     2,
+     0},
+    {"y outside",
+     {path_mark_cell_search, 0},
+     0u,
+     8u,
+     {path_mark_cell_cells, 0},
+     8,
+     8,
+     {path_mark_cell_marks, 0},
+     9u,
+     0u,
+     0u,
+     2,
+     0},
+    {"bit already set",
+     {path_mark_cell_search, 0},
+     0u,
+     0u,
+     {path_mark_cell_cells, 0},
+     8,
+     8,
+     {path_mark_cell_marks, 0},
+     1u,
+     0u,
+     1u,
+     2,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PathMarkCellChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PathMarkCellChange path_mark_cell_changes[] = {
+    {path_mark_cell_cells, 68, 0x05},
+    {path_mark_cell_marks, 0, 0x04},
+    {path_mark_cell_cells, 0, 0x05},
+};
+// End of reference cases hxqvvwyjsz.
+
+// Reference cases, generated: set tsnthtnvxj, 10 cases. Do not edit by hand.
+enum PathBudgetFromTickAgeBuffer : int8_t {
+    path_budget_from_tick_age_search,
+    path_budget_from_tick_age_unit,
+    path_budget_from_tick_age_seat,
+    path_budget_from_tick_age_definition,
+    path_budget_from_tick_age_motion,
+    path_budget_from_tick_age_game,
+    path_budget_from_tick_age_out
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathBudgetFromTickAgeRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PathBudgetFromTickAgeCase {
+    const char* name{};
+    PathBudgetFromTickAgeRef search_ref{};
+    PathBudgetFromTickAgeRef out_ref{};
+    PathBudgetFromTickAgeRef search_unit_ptr{};
+    uint8_t search_seat_cursor{};
+    int32_t search_stamp0{};
+    int32_t search_retry{};
+    PathBudgetFromTickAgeRef unit_motion_ptr{};
+    PathBudgetFromTickAgeRef unit_def_ptr{};
+    PathBudgetFromTickAgeRef unit_seat_ptr{};
+    uint8_t seat_index{};
+    int16_t definition_min_water{};
+    uint32_t definition_traits{};
+    uint32_t game_tick{};
+    int32_t out_value{};
+    PathBudgetFromTickAgeRef game_ptr{};
+    int32_t limit{};
+    int32_t active0{};
+    PathBudgetFromTickAgeRef result{};
+    bool limit_written{};
+    int32_t limit_after{};
+    bool active0_written{};
+    int32_t active0_after{};
+    /// Index into path_budget_from_tick_age_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr PathBudgetFromTickAgeCase path_budget_from_tick_age_cases[] = {
+    {"age 6 under the limit",
+     {path_budget_from_tick_age_search, 0},
+     {path_budget_from_tick_age_out, 0},
+     {path_budget_from_tick_age_unit, 0},
+     0u,
+     94,
+     0,
+     {-1, 0},
+     {path_budget_from_tick_age_definition, 0},
+     {path_budget_from_tick_age_seat, 0},
+     0u,
+     0,
+     0u,
+     100u,
+     0,
+     {path_budget_from_tick_age_game, 0},
+     10,
+     0,
+     {path_budget_from_tick_age_out, 0},
+     false,
+     0,
+     false,
+     0,
+     0,
+     2},
+    {"age 6 over the limit",
+     {path_budget_from_tick_age_search, 0},
+     {path_budget_from_tick_age_out, 0},
+     {path_budget_from_tick_age_unit, 0},
+     0u,
+     94,
+     0,
+     {-1, 0},
+     {path_budget_from_tick_age_definition, 0},
+     {path_budget_from_tick_age_seat, 0},
+     0u,
+     0,
+     0u,
+     100u,
+     0,
+     {path_budget_from_tick_age_game, 0},
+     10,
+     13,
+     {path_budget_from_tick_age_out, 0},
+     false,
+     0,
+     false,
+     0,
+     2,
+     3},
+    {"age 7",
+     {path_budget_from_tick_age_search, 0},
+     {path_budget_from_tick_age_out, 0},
+     {path_budget_from_tick_age_unit, 0},
+     0u,
+     100,
+     0,
+     {-1, 0},
+     {path_budget_from_tick_age_definition, 0},
+     {path_budget_from_tick_age_seat, 0},
+     0u,
+     0,
+     0u,
+     107u,
+     0,
+     {path_budget_from_tick_age_game, 0},
+     10,
+     0,
+     {path_budget_from_tick_age_out, 0},
+     false,
+     0,
+     false,
+     0,
+     5,
+     2},
+    {"age 300",
+     {path_budget_from_tick_age_search, 0},
+     {path_budget_from_tick_age_out, 0},
+     {path_budget_from_tick_age_unit, 0},
+     0u,
+     100,
+     0,
+     {-1, 0},
+     {path_budget_from_tick_age_definition, 0},
+     {path_budget_from_tick_age_seat, 0},
+     0u,
+     0,
+     0u,
+     400u,
+     0,
+     {path_budget_from_tick_age_game, 0},
+     10,
+     0,
+     {path_budget_from_tick_age_out, 0},
+     false,
+     0,
+     false,
+     0,
+     7,
+     1},
+    {"age 301",
+     {path_budget_from_tick_age_search, 0},
+     {path_budget_from_tick_age_out, 0},
+     {path_budget_from_tick_age_unit, 0},
+     0u,
+     100,
+     0,
+     {-1, 0},
+     {path_budget_from_tick_age_definition, 0},
+     {path_budget_from_tick_age_seat, 0},
+     0u,
+     0,
+     0u,
+     401u,
+     0,
+     {path_budget_from_tick_age_game, 0},
+     10,
+     0,
+     {path_budget_from_tick_age_out, 0},
+     false,
+     0,
+     false,
+     0,
+     8,
+     1},
+    {"floater age 6",
+     {path_budget_from_tick_age_search, 0},
+     {path_budget_from_tick_age_out, 0},
+     {path_budget_from_tick_age_unit, 0},
+     0u,
+     94,
+     0,
+     {path_budget_from_tick_age_motion, 0},
+     {path_budget_from_tick_age_definition, 0},
+     {path_budget_from_tick_age_seat, 0},
+     0u,
+     1,
+     524288u,
+     100u,
+     0,
+     {path_budget_from_tick_age_game, 0},
+     10,
+     0,
+     {path_budget_from_tick_age_out, 0},
+     false,
+     0,
+     false,
+     0,
+     9,
+     1},
+    {"stamp zero",
+     {path_budget_from_tick_age_search, 0},
+     {path_budget_from_tick_age_out, 0},
+     {path_budget_from_tick_age_unit, 0},
+     0u,
+     0,
+     0,
+     {-1, 0},
+     {path_budget_from_tick_age_definition, 0},
+     {path_budget_from_tick_age_seat, 0},
+     0u,
+     0,
+     0u,
+     50u,
+     0,
+     {path_budget_from_tick_age_game, 0},
+     10,
+     0,
+     {path_budget_from_tick_age_out, 0},
+     false,
+     0,
+     false,
+     0,
+     10,
+     3},
+    {"retry two",
+     {path_budget_from_tick_age_search, 0},
+     {path_budget_from_tick_age_out, 0},
+     {path_budget_from_tick_age_unit, 0},
+     0u,
+     94,
+     2,
+     {-1, 0},
+     {path_budget_from_tick_age_definition, 0},
+     {path_budget_from_tick_age_seat, 0},
+     0u,
+     0,
+     0u,
+     100u,
+     0,
+     {path_budget_from_tick_age_game, 0},
+     10,
+     0,
+     {path_budget_from_tick_age_out, 0},
+     false,
+     0,
+     false,
+     0,
+     13,
+     1},
+    {"age zero",
+     {path_budget_from_tick_age_search, 0},
+     {path_budget_from_tick_age_out, 0},
+     {path_budget_from_tick_age_unit, 0},
+     0u,
+     10,
+     0,
+     {-1, 0},
+     {path_budget_from_tick_age_definition, 0},
+     {path_budget_from_tick_age_seat, 0},
+     0u,
+     0,
+     0u,
+     10u,
+     0,
+     {path_budget_from_tick_age_game, 0},
+     10,
+     0,
+     {path_budget_from_tick_age_out, 0},
+     false,
+     0,
+     false,
+     0,
+     14,
+     2},
+    {"young count gap wraps",
+     {path_budget_from_tick_age_search, 0},
+     {path_budget_from_tick_age_out, 0},
+     {path_budget_from_tick_age_unit, 0},
+     0u,
+     94,
+     0,
+     {-1, 0},
+     {path_budget_from_tick_age_definition, 0},
+     {path_budget_from_tick_age_seat, 0},
+     0u,
+     0,
+     0u,
+     100u,
+     0,
+     {path_budget_from_tick_age_game, 0},
+     -2147483647,
+     2147483647,
+     {path_budget_from_tick_age_out, 0},
+     false,
+     0,
+     false,
+     0,
+     16,
+     3},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PathBudgetFromTickAgeChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PathBudgetFromTickAgeChange path_budget_from_tick_age_changes[] = {
+    {path_budget_from_tick_age_out, 1, 0x80},      {path_budget_from_tick_age_out, 2, 0x01},
+    {path_budget_from_tick_age_out, 0, 0xcc},      {path_budget_from_tick_age_out, 1, 0xcc},
+    {path_budget_from_tick_age_out, 2, 0x01},      {path_budget_from_tick_age_out, 1, 0x80},
+    {path_budget_from_tick_age_out, 2, 0x01},      {path_budget_from_tick_age_out, 2, 0x94},
+    {path_budget_from_tick_age_out, 2, 0x94},      {path_budget_from_tick_age_out, 2, 0x03},
+    {path_budget_from_tick_age_search, 361, 0x32}, {path_budget_from_tick_age_out, 1, 0x80},
+    {path_budget_from_tick_age_out, 2, 0x01},      {path_budget_from_tick_age_out, 2, 0x1f},
+    {path_budget_from_tick_age_out, 1, 0x80},      {path_budget_from_tick_age_out, 2, 0x01},
+    {path_budget_from_tick_age_out, 0, 0xcc},      {path_budget_from_tick_age_out, 1, 0x4c},
+    {path_budget_from_tick_age_out, 2, 0x01},
+};
+// End of reference cases tsnthtnvxj.
+
+// Reference cases, generated: set zvxkpswxgt, 2 cases. Do not edit by hand.
+enum PathFreeSearchGridBuffer : int8_t {
+    path_free_search_grid_search,
+    path_free_search_grid_nodes,
+    path_free_search_grid_heap,
+    path_free_search_grid_cells,
+    path_free_search_grid_marks
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathFreeSearchGridRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PathFreeSearchGridCase {
+    const char* name{};
+    PathFreeSearchGridRef search_ref{};
+    PathFreeSearchGridRef search_nodes_ptr{};
+    PathFreeSearchGridRef search_heap_ptr{};
+    PathFreeSearchGridRef search_cells_ptr{};
+    PathFreeSearchGridRef search_marks_ptr{};
+    /// Index into path_free_search_grid_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr PathFreeSearchGridCase path_free_search_grid_cases[] = {
+    {"four blocks",
+     {path_free_search_grid_search, 0},
+     {path_free_search_grid_nodes, 0},
+     {path_free_search_grid_heap, 0},
+     {path_free_search_grid_cells, 0},
+     {path_free_search_grid_marks, 0},
+     0,
+     4},
+    {"nothing stored", {path_free_search_grid_search, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, 4, 4},
+};
+
+enum PathFreeSearchGridCalled : uint8_t {
+    path_free_search_grid_calls_mask_free,
+    path_free_search_grid_calls_block_free
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PathFreeSearchGridCall {
+    PathFreeSearchGridCalled called{};
+    uint8_t argument_count{};
+    PathFreeSearchGridRef arguments[1]{};
+    PathFreeSearchGridRef result{};
+};
+
+inline constexpr PathFreeSearchGridCall path_free_search_grid_calls[] = {
+    {path_free_search_grid_calls_mask_free, 1, {{path_free_search_grid_marks, 0}}, {-1, 0}},
+    {path_free_search_grid_calls_block_free, 1, {{path_free_search_grid_cells, 0}}, {-1, 0}},
+    {path_free_search_grid_calls_block_free, 1, {{path_free_search_grid_nodes, 0}}, {-1, 0}},
+    {path_free_search_grid_calls_block_free, 1, {{path_free_search_grid_heap, 0}}, {-1, 0}},
+    {path_free_search_grid_calls_mask_free, 1, {{-1, 0}}, {-1, 0}},
+    {path_free_search_grid_calls_block_free, 1, {{-1, 0}}, {-1, 0}},
+    {path_free_search_grid_calls_block_free, 1, {{-1, 0}}, {-1, 0}},
+    {path_free_search_grid_calls_block_free, 1, {{-1, 0}}, {-1, 0}},
+};
+// End of reference cases zvxkpswxgt.
+
+// Reference cases, generated: set rvrhwggxyq, 3 cases. Do not edit by hand.
+enum PathReleaseSearchBuffer : int8_t {
+    path_release_search_search,
+    path_release_search_unit,
+    path_release_search_foot
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathReleaseSearchRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PathReleaseSearchCase {
+    const char* name{};
+    PathReleaseSearchRef search_ref{};
+    PathReleaseSearchRef search_unit_ptr{};
+    uint32_t search_goal_word{};
+    uint32_t search_navigator_word{};
+    PathReleaseSearchRef search_foot_ptr{};
+    /// Index into path_release_search_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into path_release_search_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr PathReleaseSearchCase path_release_search_cases[] = {
+    {"unit and footprint",
+     {path_release_search_search, 0},
+     {path_release_search_unit, 0},
+     7u,
+     9u,
+     {path_release_search_foot, 0},
+     0,
+     4,
+     0,
+     1},
+    {"no footprint",
+     {path_release_search_search, 0},
+     {path_release_search_unit, 0},
+     7u,
+     9u,
+     {-1, 0},
+     4,
+     2,
+     1,
+     1},
+    {"already clear", {path_release_search_search, 0}, {-1, 0}, 3u, 0u, {-1, 0}, 6, 0, 2, 1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PathReleaseSearchChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PathReleaseSearchChange path_release_search_changes[] = {
+    {path_release_search_search, 89, 0x00},
+    {path_release_search_search, 91, 0x00},
+    {path_release_search_search, 109, 0x00},
+    {path_release_search_search, 111, 0x00},
+    {path_release_search_search, 89, 0x00},
+    {path_release_search_search, 91, 0x00},
+};
+
+enum PathReleaseSearchCalled : uint8_t { path_release_search_calls_restamp };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PathReleaseSearchCall {
+    PathReleaseSearchCalled called{};
+    uint8_t argument_count{};
+    PathReleaseSearchRef arguments[2]{};
+    PathReleaseSearchRef result{};
+};
+
+inline constexpr PathReleaseSearchCall path_release_search_calls[] = {
+    {path_release_search_calls_restamp,
+     2,
+     {{path_release_search_foot, 0}, {path_release_search_unit, 0}},
+     {-1, 0}},
+    {path_release_search_calls_restamp, 2, {{-1, 0}, {path_release_search_unit, 0}}, {-1, 0}},
+    {path_release_search_calls_restamp, 2, {{-1, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases rvrhwggxyq.
+
+// Reference cases, generated: set yjsjxmqxvj, 5 cases. Do not edit by hand.
+enum PathReleaseSearchIfMatchBuffer : int8_t {
+    path_release_search_if_match_search,
+    path_release_search_if_match_unit,
+    path_release_search_if_match_foot
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathReleaseSearchIfMatchRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PathReleaseSearchIfMatchCase {
+    const char* name{};
+    PathReleaseSearchIfMatchRef search_ref{};
+    uint32_t goal{};
+    PathReleaseSearchIfMatchRef search_unit_ptr{};
+    uint32_t search_goal_word{};
+    uint32_t search_navigator_word{};
+    PathReleaseSearchIfMatchRef search_foot_ptr{};
+    int32_t search_release_count{};
+    /// Index into path_release_search_if_match_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into path_release_search_if_match_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr PathReleaseSearchIfMatchCase path_release_search_if_match_cases[] = {
+    {"different goal",
+     {path_release_search_if_match_search, 0},
+     2u,
+     {path_release_search_if_match_unit, 0},
+     5u,
+     8u,
+     {path_release_search_if_match_foot, 0},
+     1,
+     0,
+     0,
+     0,
+     0},
+    {"match with footprint",
+     {path_release_search_if_match_search, 0},
+     5u,
+     {path_release_search_if_match_unit, 0},
+     5u,
+     8u,
+     {path_release_search_if_match_foot, 0},
+     1,
+     0,
+     7,
+     0,
+     1},
+    {"match without footprint",
+     {path_release_search_if_match_search, 0},
+     5u,
+     {path_release_search_if_match_unit, 0},
+     5u,
+     8u,
+     {-1, 0},
+     4,
+     7,
+     5,
+     1,
+     0},
+    {"match without a unit",
+     {path_release_search_if_match_search, 0},
+     5u,
+     {-1, 0},
+     5u,
+     8u,
+     {path_release_search_if_match_foot, 0},
+     2,
+     12,
+     4,
+     1,
+     0},
+    {"release count wraps",
+     {path_release_search_if_match_search, 0},
+     5u,
+     {path_release_search_if_match_unit, 0},
+     5u,
+     8u,
+     {path_release_search_if_match_foot, 0},
+     2147483647,
+     16,
+     10,
+     1,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PathReleaseSearchIfMatchChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PathReleaseSearchIfMatchChange path_release_search_if_match_changes[] = {
+    {path_release_search_if_match_search, 89, 0x00},
+    {path_release_search_if_match_search, 91, 0x00},
+    {path_release_search_if_match_search, 100, 0x00},
+    {path_release_search_if_match_search, 104, 0x00},
+    {path_release_search_if_match_search, 109, 0x00},
+    {path_release_search_if_match_search, 111, 0x00},
+    {path_release_search_if_match_search, 425, 0x02},
+    {path_release_search_if_match_search, 89, 0x00},
+    {path_release_search_if_match_search, 91, 0x00},
+    {path_release_search_if_match_search, 100, 0x00},
+    {path_release_search_if_match_search, 104, 0x00},
+    {path_release_search_if_match_search, 425, 0x05},
+    {path_release_search_if_match_search, 100, 0x00},
+    {path_release_search_if_match_search, 104, 0x00},
+    {path_release_search_if_match_search, 109, 0x00},
+    {path_release_search_if_match_search, 111, 0x00},
+    {path_release_search_if_match_search, 89, 0x00},
+    {path_release_search_if_match_search, 91, 0x00},
+    {path_release_search_if_match_search, 100, 0x00},
+    {path_release_search_if_match_search, 104, 0x00},
+    {path_release_search_if_match_search, 109, 0x00},
+    {path_release_search_if_match_search, 111, 0x00},
+    {path_release_search_if_match_search, 425, 0x00},
+    {path_release_search_if_match_search, 426, 0x00},
+    {path_release_search_if_match_search, 427, 0x00},
+    {path_release_search_if_match_search, 428, 0x80},
+};
+
+enum PathReleaseSearchIfMatchCalled : uint8_t { path_release_search_if_match_calls_restamp };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PathReleaseSearchIfMatchCall {
+    PathReleaseSearchIfMatchCalled called{};
+    uint8_t argument_count{};
+    PathReleaseSearchIfMatchRef arguments[2]{};
+    PathReleaseSearchIfMatchRef result{};
+};
+
+inline constexpr PathReleaseSearchIfMatchCall path_release_search_if_match_calls[] = {
+    {path_release_search_if_match_calls_restamp,
+     2,
+     {{path_release_search_if_match_foot, 0}, {path_release_search_if_match_unit, 0}},
+     {-1, 0}},
+    {path_release_search_if_match_calls_restamp,
+     2,
+     {{path_release_search_if_match_foot, 0}, {path_release_search_if_match_unit, 0}},
+     {-1, 0}},
+};
+// End of reference cases yjsjxmqxvj.
+
+// Reference cases, generated: set tsnmyqtmss, 20 cases. Do not edit by hand.
+enum PathExpandNeighborBuffer : int8_t {
+    path_expand_neighbor_search,
+    path_expand_neighbor_parent,
+    path_expand_neighbor_cellarg,
+    path_expand_neighbor_nodes,
+    path_expand_neighbor_heap,
+    path_expand_neighbor_cells,
+    path_expand_neighbor_marks
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathExpandNeighborRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PathExpandNeighborCase {
+    const char* name{};
+    PathExpandNeighborRef search_ref{};
+    PathExpandNeighborRef parent_ref{};
+    PathExpandNeighborRef cell_ref{};
+    int32_t step{};
+    PathExpandNeighborRef search_nodes_ptr{};
+    PathExpandNeighborRef search_heap_ptr{};
+    int32_t search_free_head{};
+    int32_t search_node_high{};
+    int32_t search_node_cap{};
+    int32_t search_heap_count{};
+    int32_t search_root_pending{};
+    PathExpandNeighborRef search_cells_ptr{};
+    int32_t search_width{};
+    int32_t search_height{};
+    PathExpandNeighborRef search_marks_ptr{};
+    int32_t search_result_cost{};
+    int32_t search_weight{};
+    int32_t search_turn[8]{};
+    int32_t search_move[8]{};
+    int32_t search_extra{};
+    int32_t search_depth_limit{};
+    int32_t search_cost4{};
+    int32_t search_cost_other{};
+    int32_t search_cost7{};
+    int32_t search_cost5{};
+    int16_t parent_px{};
+    int16_t parent_py{};
+    int32_t parent_pcost{};
+    int16_t parent_pdepth{};
+    uint8_t cellarg_dir{};
+    int16_t cellarg_node{};
+    int32_t nodes_n0_slot{};
+    int32_t nodes_n0_key{};
+    int32_t nodes_n1_slot{};
+    int32_t nodes_n1_cost{};
+    int32_t nodes_n1_key{};
+    int16_t nodes_n1_step{};
+    int32_t nodes_n4_cost{};
+    PathExpandNeighborRef heap_h0{};
+    PathExpandNeighborRef heap_h1{};
+    uint8_t cells_c_mark{};
+    uint8_t cells_c_dir{};
+    int16_t cells_c_node{};
+    /// Index into path_expand_neighbor_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into path_expand_neighbor_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
+    {"octant 0",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0,
+     0,
+     10,
+     0,
+     2},
+    {"octant 1",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     1,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0,
+     10,
+     11,
+     2,
+     2},
+    {"octant 2",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     2,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0,
+     21,
+     11,
+     4,
+     2},
+    {"octant 3",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     3,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0,
+     32,
+     11,
+     6,
+     2},
+    {"octant 4",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     4,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0,
+     43,
+     11,
+     8,
+     2},
+    {"octant 5",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     5,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0,
+     54,
+     11,
+     10,
+     2},
+    {"octant 6",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     6,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0,
+     65,
+     11,
+     12,
+     2},
+    {"octant 7",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     7,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0,
+     76,
+     11,
+     14,
+     2},
+    {"off the grid",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     4,
+     4,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     3u,
+     9,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0,
+     87,
+     0,
+     16,
+     0},
+    {"mark low bits 2",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     0,
+     0u,
+     6,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     2u,
+     0u,
+     6,
+     87,
+     0,
+     16,
+     0},
+    {"mark low bits 3",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     0,
+     0u,
+     5,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     3u,
+     0u,
+     5,
+     87,
+     0,
+     16,
+     0},
+    {"open and not cheaper",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4,
+     4,
+     5,
+     0,
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     {-1, 0},
+     {-1, 0},
+     1u,
+     0u,
+     4,
+     87,
+     0,
+     16,
+     0},
+    {"class below 4 blocks",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     0,
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0,
+     87,
+     2,
+     16,
+     1},
+    {"class 5 still opens",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     80,
+     4,
+     4,
+     0,
+     2,
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0,
+     89,
+     10,
+     17,
+     2},
+    {"parent cost",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     1,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4,
+     4,
+     7,
+     1,
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0,
+     99,
+     10,
+     19,
+     2},
+    {"extra while shallow",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     1,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     9,
+     4,
+     0,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     0,
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0,
+     109,
+     10,
+     21,
+     2},
+    {"bubble swaps",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     2,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     0,
+     0u,
+     0,
+     0,
+     100,
+     1,
+     100,
+     50,
+     0,
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_nodes, 20},
+     1u,
+     0u,
+     1,
+     119,
+     8,
+     23,
+     0},
+    {"bubble stays",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     2,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     0,
+     0u,
+     0,
+     0,
+     20,
+     1,
+     20,
+     40,
+     3,
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_nodes, 20},
+     1u,
+     0u,
+     1,
+     127,
+     3,
+     23,
+     0},
+    {"cheaper node displaces pending root",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     2,
+     1,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     5,
+     0u,
+     0,
+     0,
+     100,
+     1,
+     100,
+     50,
+     0,
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_nodes, 20},
+     1u,
+     0u,
+     1,
+     130,
+     17,
+     23,
+     0},
+    {"at the result cost",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     0,
+     4,
+     0,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     10,
+     0,
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     80,
+     4,
+     4,
+     0,
+     2,
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0,
+     147,
+     10,
+     23,
+     2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PathExpandNeighborChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PathExpandNeighborChange path_expand_neighbor_changes[] = {
+    {path_expand_neighbor_search, 12, 0x01}, {path_expand_neighbor_search, 20, 0x01},
+    {path_expand_neighbor_nodes, 4, 0x04},   {path_expand_neighbor_nodes, 6, 0x03},
+    {path_expand_neighbor_nodes, 8, 0x4e},   {path_expand_neighbor_nodes, 12, 0x4e},
+    {path_expand_neighbor_nodes, 16, 0x30},  {path_expand_neighbor_nodes, 18, 0x04},
+    {path_expand_neighbor_cells, 208, 0x01}, {path_expand_neighbor_marks, 0, 0x40},
+    {path_expand_neighbor_search, 12, 0x01}, {path_expand_neighbor_search, 20, 0x01},
+    {path_expand_neighbor_nodes, 4, 0x03},   {path_expand_neighbor_nodes, 6, 0x03},
+    {path_expand_neighbor_nodes, 8, 0x50},   {path_expand_neighbor_nodes, 12, 0x50},
+    {path_expand_neighbor_nodes, 16, 0x30},  {path_expand_neighbor_nodes, 18, 0x01},
+    {path_expand_neighbor_cells, 204, 0x01}, {path_expand_neighbor_cells, 205, 0x01},
+    {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_search, 12, 0x01},
+    {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x03},
+    {path_expand_neighbor_nodes, 6, 0x04},   {path_expand_neighbor_nodes, 8, 0x52},
+    {path_expand_neighbor_nodes, 12, 0x52},  {path_expand_neighbor_nodes, 16, 0x30},
+    {path_expand_neighbor_nodes, 18, 0x01},  {path_expand_neighbor_cells, 268, 0x01},
+    {path_expand_neighbor_cells, 269, 0x02}, {path_expand_neighbor_marks, 1, 0x01},
+    {path_expand_neighbor_search, 12, 0x01}, {path_expand_neighbor_search, 20, 0x01},
+    {path_expand_neighbor_nodes, 4, 0x03},   {path_expand_neighbor_nodes, 6, 0x05},
+    {path_expand_neighbor_nodes, 8, 0x54},   {path_expand_neighbor_nodes, 12, 0x54},
+    {path_expand_neighbor_nodes, 16, 0x30},  {path_expand_neighbor_nodes, 18, 0x01},
+    {path_expand_neighbor_cells, 332, 0x01}, {path_expand_neighbor_cells, 333, 0x03},
+    {path_expand_neighbor_marks, 1, 0x04},   {path_expand_neighbor_search, 12, 0x01},
+    {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x04},
+    {path_expand_neighbor_nodes, 6, 0x05},   {path_expand_neighbor_nodes, 8, 0x56},
+    {path_expand_neighbor_nodes, 12, 0x56},  {path_expand_neighbor_nodes, 16, 0x30},
+    {path_expand_neighbor_nodes, 18, 0x01},  {path_expand_neighbor_cells, 336, 0x01},
+    {path_expand_neighbor_cells, 337, 0x04}, {path_expand_neighbor_marks, 1, 0x04},
+    {path_expand_neighbor_search, 12, 0x01}, {path_expand_neighbor_search, 20, 0x01},
+    {path_expand_neighbor_nodes, 4, 0x05},   {path_expand_neighbor_nodes, 6, 0x05},
+    {path_expand_neighbor_nodes, 8, 0x58},   {path_expand_neighbor_nodes, 12, 0x58},
+    {path_expand_neighbor_nodes, 16, 0x30},  {path_expand_neighbor_nodes, 18, 0x01},
+    {path_expand_neighbor_cells, 340, 0x01}, {path_expand_neighbor_cells, 341, 0x05},
+    {path_expand_neighbor_marks, 1, 0x04},   {path_expand_neighbor_search, 12, 0x01},
+    {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x05},
+    {path_expand_neighbor_nodes, 6, 0x04},   {path_expand_neighbor_nodes, 8, 0x5a},
+    {path_expand_neighbor_nodes, 12, 0x5a},  {path_expand_neighbor_nodes, 16, 0x30},
+    {path_expand_neighbor_nodes, 18, 0x01},  {path_expand_neighbor_cells, 276, 0x01},
+    {path_expand_neighbor_cells, 277, 0x06}, {path_expand_neighbor_marks, 1, 0x01},
+    {path_expand_neighbor_search, 12, 0x01}, {path_expand_neighbor_search, 20, 0x01},
+    {path_expand_neighbor_nodes, 4, 0x05},   {path_expand_neighbor_nodes, 6, 0x03},
+    {path_expand_neighbor_nodes, 8, 0x5c},   {path_expand_neighbor_nodes, 12, 0x5c},
+    {path_expand_neighbor_nodes, 16, 0x30},  {path_expand_neighbor_nodes, 18, 0x01},
+    {path_expand_neighbor_cells, 212, 0x01}, {path_expand_neighbor_cells, 213, 0x07},
+    {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_cells, 208, 0x03},
+    {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_search, 12, 0x01},
+    {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x04},
+    {path_expand_neighbor_nodes, 6, 0x03},   {path_expand_neighbor_nodes, 8, 0x50},
+    {path_expand_neighbor_nodes, 12, 0x50},  {path_expand_neighbor_nodes, 16, 0x50},
+    {path_expand_neighbor_nodes, 18, 0x03},  {path_expand_neighbor_cells, 208, 0x41},
+    {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_search, 12, 0x01},
+    {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x03},
+    {path_expand_neighbor_nodes, 6, 0x03},   {path_expand_neighbor_nodes, 8, 0x07},
+    {path_expand_neighbor_nodes, 12, 0x07},  {path_expand_neighbor_nodes, 18, 0x01},
+    {path_expand_neighbor_cells, 204, 0x01}, {path_expand_neighbor_cells, 205, 0x01},
+    {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_search, 12, 0x01},
+    {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x03},
+    {path_expand_neighbor_nodes, 6, 0x03},   {path_expand_neighbor_nodes, 8, 0x09},
+    {path_expand_neighbor_nodes, 12, 0x09},  {path_expand_neighbor_nodes, 18, 0x01},
+    {path_expand_neighbor_cells, 204, 0x01}, {path_expand_neighbor_cells, 205, 0x01},
+    {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_nodes, 0, 0x01},
+    {path_expand_neighbor_nodes, 20, 0x00},  {path_expand_neighbor_nodes, 28, 0x00},
+    {path_expand_neighbor_nodes, 32, 0xce},  {path_expand_neighbor_nodes, 33, 0xff},
+    {path_expand_neighbor_nodes, 34, 0xff},  {path_expand_neighbor_nodes, 35, 0xff},
+    {path_expand_neighbor_nodes, 38, 0x01},  {path_expand_neighbor_nodes, 28, 0x03},
+    {path_expand_neighbor_nodes, 32, 0x17},  {path_expand_neighbor_nodes, 38, 0x01},
+    {path_expand_neighbor_search, 8, 0x00},  {path_expand_neighbor_search, 9, 0x00},
+    {path_expand_neighbor_search, 10, 0x00}, {path_expand_neighbor_search, 11, 0x00},
+    {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_search, 24, 0x00},
+    {path_expand_neighbor_nodes, 0, 0xff},   {path_expand_neighbor_nodes, 1, 0xff},
+    {path_expand_neighbor_nodes, 2, 0xff},   {path_expand_neighbor_nodes, 3, 0xff},
+    {path_expand_neighbor_nodes, 20, 0x00},  {path_expand_neighbor_nodes, 28, 0x00},
+    {path_expand_neighbor_nodes, 32, 0xce},  {path_expand_neighbor_nodes, 33, 0xff},
+    {path_expand_neighbor_nodes, 34, 0xff},  {path_expand_neighbor_nodes, 35, 0xff},
+    {path_expand_neighbor_nodes, 38, 0x06},  {path_expand_neighbor_search, 12, 0x01},
+    {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x04},
+    {path_expand_neighbor_nodes, 6, 0x03},   {path_expand_neighbor_nodes, 8, 0x50},
+    {path_expand_neighbor_nodes, 12, 0x50},  {path_expand_neighbor_nodes, 16, 0x50},
+    {path_expand_neighbor_nodes, 18, 0x03},  {path_expand_neighbor_cells, 208, 0x45},
+    {path_expand_neighbor_marks, 0, 0x40},
+};
+
+enum PathExpandNeighborCalled : uint8_t {
+    path_expand_neighbor_calls_terrain,
+    path_expand_neighbor_calls_held
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PathExpandNeighborCall {
+    PathExpandNeighborCalled called{};
+    uint8_t argument_count{};
+    PathExpandNeighborRef arguments[3]{};
+    PathExpandNeighborRef result{};
+};
+
+inline constexpr PathExpandNeighborCall path_expand_neighbor_calls[] = {
+    {path_expand_neighbor_calls_terrain,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     {-1, 4}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     {-1, 10}},
+    {path_expand_neighbor_calls_terrain,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 3}},
+     {-1, 4}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 3}},
+     {-1, 10}},
+    {path_expand_neighbor_calls_terrain,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 4}},
+     {-1, 4}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 4}},
+     {-1, 10}},
+    {path_expand_neighbor_calls_terrain,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 5}},
+     {-1, 4}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 5}},
+     {-1, 10}},
+    {path_expand_neighbor_calls_terrain,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 5}},
+     {-1, 4}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 5}},
+     {-1, 10}},
+    {path_expand_neighbor_calls_terrain,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 5}, {-1, 5}},
+     {-1, 4}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 5}, {-1, 5}},
+     {-1, 10}},
+    {path_expand_neighbor_calls_terrain,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 5}, {-1, 4}},
+     {-1, 4}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 5}, {-1, 4}},
+     {-1, 10}},
+    {path_expand_neighbor_calls_terrain,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 5}, {-1, 3}},
+     {-1, 4}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 5}, {-1, 3}},
+     {-1, 10}},
+    {path_expand_neighbor_calls_terrain,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     {-1, 1}},
+    {path_expand_neighbor_calls_terrain,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     {-1, 5}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     {-1, 10}},
+    {path_expand_neighbor_calls_terrain,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 3}},
+     {-1, 6}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 3}},
+     {-1, 3}},
+    {path_expand_neighbor_calls_terrain,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 3}},
+     {-1, 6}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 3}},
+     {-1, 3}},
+    {path_expand_neighbor_calls_terrain,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     {-1, 5}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     {-1, 10}},
+};
+// End of reference cases tsnmyqtmss.
+
+// Reference cases, generated: set mhxzrzqwrs, 7 cases. Do not edit by hand.
+enum PathPopAndExpandBuffer : int8_t {
+    path_pop_and_expand_search,
+    path_pop_and_expand_nodes,
+    path_pop_and_expand_heap,
+    path_pop_and_expand_cells
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathPopAndExpandRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PathPopAndExpandCase {
+    const char* name{};
+    PathPopAndExpandRef search_ref{};
+    PathPopAndExpandRef search_nodes_ptr{};
+    PathPopAndExpandRef search_heap_ptr{};
+    int32_t search_free_head{};
+    int32_t search_heap_count{};
+    int32_t search_root_pending{};
+    PathPopAndExpandRef search_cells_ptr{};
+    int32_t search_width{};
+    int32_t search_height{};
+    int32_t search_span{};
+    int32_t search_weight{};
+    int32_t search_expand_count{};
+    int32_t search_expand_total{};
+    int32_t nodes_n0_slot{};
+    int16_t nodes_n0_x{};
+    int16_t nodes_n0_y{};
+    int32_t nodes_n1_slot{};
+    int16_t nodes_n1_x{};
+    int16_t nodes_n1_y{};
+    PathPopAndExpandRef heap_h0{};
+    PathPopAndExpandRef heap_h1{};
+    uint8_t cells_goal_mark{};
+    uint8_t cells_other_mark{};
+    int32_t result{};
+    /// Index into path_pop_and_expand_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr PathPopAndExpandCase path_pop_and_expand_cases[] = {
+    {"goal mark",
+     {path_pop_and_expand_search, 0},
+     {path_pop_and_expand_nodes, 0},
+     {path_pop_and_expand_heap, 0},
+     -1,
+     1,
+     0,
+     {path_pop_and_expand_cells, 0},
+     8,
+     8,
+     0,
+     0,
+     3,
+     3,
+     0,
+     1,
+     1,
+     0,
+     0,
+     0,
+     {path_pop_and_expand_nodes, 0},
+     {-1, 0},
+     4u,
+     0u,
+     1,
+     0,
+     5},
+    {"negative span",
+     {path_pop_and_expand_search, 0},
+     {path_pop_and_expand_nodes, 0},
+     {path_pop_and_expand_heap, 0},
+     -1,
+     1,
+     0,
+     {path_pop_and_expand_cells, 0},
+     8,
+     8,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     1,
+     1,
+     0,
+     0,
+     0,
+     {path_pop_and_expand_nodes, 0},
+     {-1, 0},
+     1u,
+     0u,
+     0,
+     5,
+     4},
+    {"weight past 100",
+     {path_pop_and_expand_search, 0},
+     {path_pop_and_expand_nodes, 0},
+     {path_pop_and_expand_heap, 0},
+     -1,
+     1,
+     0,
+     {path_pop_and_expand_cells, 0},
+     8,
+     8,
+     0,
+     3276799,
+     100,
+     100,
+     0,
+     1,
+     1,
+     0,
+     0,
+     0,
+     {path_pop_and_expand_nodes, 0},
+     {-1, 0},
+     4u,
+     0u,
+     1,
+     9,
+     8},
+    {"unlink the last node",
+     {path_pop_and_expand_search, 0},
+     {path_pop_and_expand_nodes, 0},
+     {path_pop_and_expand_heap, 0},
+     -1,
+     1,
+     1,
+     {path_pop_and_expand_cells, 0},
+     8,
+     8,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     1,
+     0,
+     0,
+     0,
+     {path_pop_and_expand_nodes, 0},
+     {-1, 0},
+     4u,
+     0u,
+     1,
+     17,
+     13},
+    {"unlink a node that is not last",
+     {path_pop_and_expand_search, 0},
+     {path_pop_and_expand_nodes, 0},
+     {path_pop_and_expand_heap, 0},
+     -1,
+     2,
+     1,
+     {path_pop_and_expand_cells, 0},
+     8,
+     8,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     1,
+     1,
+     2,
+     2,
+     {path_pop_and_expand_nodes, 0},
+     {path_pop_and_expand_nodes, 20},
+     0u,
+     4u,
+     1,
+     30,
+     14},
+    {"both expansion counts wrap",
+     {path_pop_and_expand_search, 0},
+     {path_pop_and_expand_nodes, 0},
+     {path_pop_and_expand_heap, 0},
+     -1,
+     1,
+     0,
+     {path_pop_and_expand_cells, 0},
+     8,
+     8,
+     0,
+     0,
+     2147483647,
+     2147483647,
+     0,
+     1,
+     1,
+     0,
+     0,
+     0,
+     {path_pop_and_expand_nodes, 0},
+     {-1, 0},
+     4u,
+     0u,
+     1,
+     44,
+     11},
+    {"growth below cap",
+     {path_pop_and_expand_search, 0},
+     {path_pop_and_expand_nodes, 0},
+     {path_pop_and_expand_heap, 0},
+     -1,
+     1,
+     0,
+     {path_pop_and_expand_cells, 0},
+     8,
+     8,
+     0,
+     120000,
+     100,
+     100,
+     0,
+     1,
+     1,
+     0,
+     0,
+     0,
+     {path_pop_and_expand_nodes, 0},
+     {-1, 0},
+     4u,
+     0u,
+     1,
+     55,
+     7},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PathPopAndExpandChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PathPopAndExpandChange path_pop_and_expand_changes[] = {
+    {path_pop_and_expand_search, 24, 0x01},  {path_pop_and_expand_search, 52, 0x01},
+    {path_pop_and_expand_search, 54, 0x01},  {path_pop_and_expand_search, 401, 0x04},
+    {path_pop_and_expand_search, 405, 0x04}, {path_pop_and_expand_search, 24, 0x01},
+    {path_pop_and_expand_search, 401, 0x01}, {path_pop_and_expand_search, 405, 0x01},
+    {path_pop_and_expand_cells, 36, 0x02},   {path_pop_and_expand_search, 24, 0x01},
+    {path_pop_and_expand_search, 52, 0x01},  {path_pop_and_expand_search, 54, 0x01},
+    {path_pop_and_expand_search, 84, 0x00},  {path_pop_and_expand_search, 85, 0x00},
+    {path_pop_and_expand_search, 86, 0x32},  {path_pop_and_expand_search, 401, 0x65},
+    {path_pop_and_expand_search, 405, 0x65}, {path_pop_and_expand_search, 8, 0x00},
+    {path_pop_and_expand_search, 9, 0x00},   {path_pop_and_expand_search, 10, 0x00},
+    {path_pop_and_expand_search, 11, 0x00},  {path_pop_and_expand_search, 20, 0x00},
+    {path_pop_and_expand_search, 52, 0x01},  {path_pop_and_expand_search, 54, 0x01},
+    {path_pop_and_expand_search, 401, 0x01}, {path_pop_and_expand_search, 405, 0x01},
+    {path_pop_and_expand_nodes, 0, 0xff},    {path_pop_and_expand_nodes, 1, 0xff},
+    {path_pop_and_expand_nodes, 2, 0xff},    {path_pop_and_expand_nodes, 3, 0xff},
+    {path_pop_and_expand_search, 8, 0x00},   {path_pop_and_expand_search, 9, 0x00},
+    {path_pop_and_expand_search, 10, 0x00},  {path_pop_and_expand_search, 11, 0x00},
+    {path_pop_and_expand_search, 20, 0x01},  {path_pop_and_expand_search, 52, 0x02},
+    {path_pop_and_expand_search, 54, 0x02},  {path_pop_and_expand_search, 401, 0x01},
+    {path_pop_and_expand_search, 405, 0x01}, {path_pop_and_expand_nodes, 0, 0xff},
+    {path_pop_and_expand_nodes, 1, 0xff},    {path_pop_and_expand_nodes, 2, 0xff},
+    {path_pop_and_expand_nodes, 3, 0xff},    {path_pop_and_expand_nodes, 20, 0x00},
+    {path_pop_and_expand_search, 24, 0x01},  {path_pop_and_expand_search, 52, 0x01},
+    {path_pop_and_expand_search, 54, 0x01},  {path_pop_and_expand_search, 401, 0x00},
+    {path_pop_and_expand_search, 402, 0x00}, {path_pop_and_expand_search, 403, 0x00},
+    {path_pop_and_expand_search, 404, 0x80}, {path_pop_and_expand_search, 405, 0x00},
+    {path_pop_and_expand_search, 406, 0x00}, {path_pop_and_expand_search, 407, 0x00},
+    {path_pop_and_expand_search, 408, 0x80}, {path_pop_and_expand_search, 24, 0x01},
+    {path_pop_and_expand_search, 52, 0x01},  {path_pop_and_expand_search, 54, 0x01},
+    {path_pop_and_expand_search, 84, 0x4f},  {path_pop_and_expand_search, 85, 0xd7},
+    {path_pop_and_expand_search, 401, 0x65}, {path_pop_and_expand_search, 405, 0x65},
+};
+// End of reference cases mhxzrzqwrs.
+
+// Reference cases, generated: set smhtppqhxh, 4 cases. Do not edit by hand.
+enum PathTraceWaypointsBuffer : int8_t {
+    path_trace_waypoints_search,
+    path_trace_waypoints_cells,
+    path_trace_waypoints_unit,
+    path_trace_waypoints_nav,
+    path_trace_waypoints_klass,
+    path_trace_waypoints_definition
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathTraceWaypointsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PathTraceWaypointsCase {
+    const char* name{};
+    PathTraceWaypointsRef search_ref{};
+    uint32_t mode{};
+    PathTraceWaypointsRef search_cells_ptr{};
+    int32_t search_width{};
+    int32_t search_height{};
+    int16_t search_start_x{};
+    int16_t search_start_y{};
+    int16_t search_found_x{};
+    int16_t search_found_y{};
+    int32_t search_result{};
+    int32_t search_near{};
+    int32_t search_beyond{};
+    PathTraceWaypointsRef search_unit_ptr{};
+    PathTraceWaypointsRef search_goal_ptr{};
+    PathTraceWaypointsRef search_class_ptr{};
+    uint8_t cells_d209{};
+    uint8_t cells_d301{};
+    uint8_t cells_d305{};
+    uint8_t cells_d309{};
+    uint8_t cells_d393{};
+    uint8_t cells_d397{};
+    uint8_t cells_d405{};
+    uint8_t cells_d493{};
+    uint8_t cells_d497{};
+    uint8_t cells_d501{};
+    uint8_t cells_d593{};
+    uint8_t cells_d689{};
+    uint8_t cells_d785{};
+    uint8_t cells_d2005{};
+    uint8_t cells_d2097{};
+    uint8_t cells_d2101{};
+    uint8_t cells_d2193{};
+    uint8_t cells_d2197{};
+    uint8_t cells_d2289{};
+    uint8_t cells_d2293{};
+    uint8_t cells_d2385{};
+    uint8_t cells_d2389{};
+    uint8_t cells_d2481{};
+    uint8_t cells_d2485{};
+    uint8_t cells_d2577{};
+    uint8_t cells_d2581{};
+    uint8_t cells_d2673{};
+    uint8_t cells_d2677{};
+    uint8_t cells_d2769{};
+    uint8_t cells_d2773{};
+    uint8_t cells_d2865{};
+    uint8_t cells_d2869{};
+    uint8_t cells_d2961{};
+    uint8_t cells_d2965{};
+    uint8_t cells_d3057{};
+    uint8_t cells_d3061{};
+    uint8_t cells_d3153{};
+    uint8_t cells_d3157{};
+    uint8_t cells_d3249{};
+    uint8_t cells_d3253{};
+    uint8_t cells_d3345{};
+    uint8_t cells_d3349{};
+    uint8_t cells_d3441{};
+    uint8_t cells_d3445{};
+    uint8_t cells_d3537{};
+    uint8_t cells_d3541{};
+    uint8_t cells_d3633{};
+    uint8_t cells_d3637{};
+    uint8_t cells_d3729{};
+    uint8_t cells_d3733{};
+    uint8_t cells_d3825{};
+    uint8_t cells_d3829{};
+    uint8_t cells_d3921{};
+    uint8_t cells_d3925{};
+    uint8_t cells_d4017{};
+    uint8_t cells_d4021{};
+    uint8_t cells_d4113{};
+    uint8_t cells_d4117{};
+    uint8_t cells_d4209{};
+    uint8_t cells_d4213{};
+    uint8_t cells_d4305{};
+    uint8_t cells_d4309{};
+    uint8_t cells_d4401{};
+    uint8_t cells_d4405{};
+    uint8_t cells_d4497{};
+    uint8_t cells_d4501{};
+    uint8_t cells_d4593{};
+    uint8_t cells_d4597{};
+    uint8_t cells_d4689{};
+    uint8_t cells_d4693{};
+    uint8_t cells_d4785{};
+    uint8_t cells_d4789{};
+    uint8_t cells_d4881{};
+    uint8_t cells_d4885{};
+    uint8_t cells_d4977{};
+    uint8_t cells_d4981{};
+    uint8_t cells_d5073{};
+    uint8_t cells_d5077{};
+    uint8_t cells_d5169{};
+    uint8_t cells_d5173{};
+    uint8_t cells_d5265{};
+    uint8_t cells_d5269{};
+    uint8_t cells_d5361{};
+    uint8_t cells_d5365{};
+    uint8_t cells_d5457{};
+    uint8_t cells_d5461{};
+    uint8_t cells_d5553{};
+    uint8_t cells_d5557{};
+    uint8_t cells_d5649{};
+    uint8_t cells_d5653{};
+    uint8_t cells_d5745{};
+    uint8_t cells_d5749{};
+    uint8_t cells_d5841{};
+    uint8_t cells_mark{};
+    uint8_t cells_d409{};
+    uint8_t cells_d413{};
+    uint8_t cells_d417{};
+    uint8_t cells_d421{};
+    uint8_t cells_d425{};
+    uint8_t cells_d429{};
+    uint8_t cells_d433{};
+    uint8_t cells_d437{};
+    uint8_t cells_d441{};
+    uint8_t cells_d445{};
+    uint8_t cells_d449{};
+    uint8_t cells_d453{};
+    uint8_t cells_d457{};
+    uint8_t cells_d461{};
+    uint8_t cells_d465{};
+    uint8_t cells_open_mark{};
+    uint32_t unit_route{};
+    PathTraceWaypointsRef unit_definition_ptr{};
+    int16_t klass_fx{};
+    int16_t klass_fz{};
+    uint8_t definition_speed{};
+    /// Index into path_trace_waypoints_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr PathTraceWaypointsCase path_trace_waypoints_cases[] = {
+    {"straight path at the near limit",
+     {path_trace_waypoints_search, 0},
+     0u,
+     {path_trace_waypoints_cells, 0},
+     24,
+     64,
+     4,
+     4,
+     20,
+     4,
+     0,
+     0,
+     0,
+     {path_trace_waypoints_unit, 0},
+     {path_trace_waypoints_nav, 0},
+     {path_trace_waypoints_klass, 0},
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     6u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     64u,
+     6u,
+     6u,
+     6u,
+     6u,
+     6u,
+     6u,
+     6u,
+     6u,
+     6u,
+     6u,
+     6u,
+     6u,
+     6u,
+     6u,
+     6u,
+     1u,
+     0u,
+     {path_trace_waypoints_definition, 0},
+     1,
+     2,
+     3u,
+     0,
+     8},
+    {"corner walk with a northward step",
+     {path_trace_waypoints_search, 0},
+     0u,
+     {path_trace_waypoints_cells, 0},
+     24,
+     64,
+     5,
+     3,
+     4,
+     8,
+     1,
+     0,
+     0,
+     {path_trace_waypoints_unit, 0},
+     {path_trace_waypoints_nav, 0},
+     {path_trace_waypoints_klass, 0},
+     2u,
+     3u,
+     0u,
+     0u,
+     3u,
+     0u,
+     0u,
+     5u,
+     0u,
+     0u,
+     5u,
+     4u,
+     4u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {-1, 0},
+     1,
+     2,
+     0u,
+     8,
+     15},
+    {"longer than 64",
+     {path_trace_waypoints_search, 0},
+     0u,
+     {path_trace_waypoints_cells, 0},
+     24,
+     64,
+     20,
+     20,
+     20,
+     60,
+     0,
+     0,
+     0,
+     {path_trace_waypoints_unit, 0},
+     {path_trace_waypoints_nav, 0},
+     {path_trace_waypoints_klass, 0},
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     6u,
+     2u,
+     4u,
+     4u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     3u,
+     {-1, 0},
+     1,
+     2,
+     0u,
+     23,
+     255},
+    {"two ends",
+     {path_trace_waypoints_search, 0},
+     1u,
+     {path_trace_waypoints_cells, 0},
+     24,
+     64,
+     4,
+     5,
+     2,
+     3,
+     0,
+     1,
+     0,
+     {path_trace_waypoints_unit, 0},
+     {path_trace_waypoints_nav, 0},
+     {path_trace_waypoints_klass, 0},
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {-1, 0},
+     1,
+     2,
+     0u,
+     278,
+     7},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PathTraceWaypointsChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PathTraceWaypointsChange path_trace_waypoints_changes[] = {
+    {path_trace_waypoints_unit, 308, 0x02}, {path_trace_waypoints_nav, 12, 0x48},
+    {path_trace_waypoints_nav, 14, 0x50},   {path_trace_waypoints_nav, 16, 0x48},
+    {path_trace_waypoints_nav, 17, 0x01},   {path_trace_waypoints_nav, 18, 0x50},
+    {path_trace_waypoints_nav, 268, 0x02},  {path_trace_waypoints_nav, 276, 0x09},
+    {path_trace_waypoints_unit, 308, 0x0c}, {path_trace_waypoints_nav, 12, 0x58},
+    {path_trace_waypoints_nav, 14, 0x40},   {path_trace_waypoints_nav, 16, 0x58},
+    {path_trace_waypoints_nav, 18, 0x30},   {path_trace_waypoints_nav, 20, 0x48},
+    {path_trace_waypoints_nav, 22, 0x30},   {path_trace_waypoints_nav, 24, 0x28},
+    {path_trace_waypoints_nav, 26, 0x50},   {path_trace_waypoints_nav, 28, 0x48},
+    {path_trace_waypoints_nav, 30, 0x70},   {path_trace_waypoints_nav, 32, 0x48},
+    {path_trace_waypoints_nav, 34, 0x90},   {path_trace_waypoints_nav, 268, 0x06},
+    {path_trace_waypoints_nav, 276, 0x09},  {path_trace_waypoints_unit, 308, 0x08},
+    {path_trace_waypoints_nav, 12, 0x48},   {path_trace_waypoints_nav, 13, 0x01},
+    {path_trace_waypoints_nav, 14, 0x50},   {path_trace_waypoints_nav, 15, 0x01},
+    {path_trace_waypoints_nav, 16, 0x58},   {path_trace_waypoints_nav, 17, 0x01},
+    {path_trace_waypoints_nav, 18, 0x50},   {path_trace_waypoints_nav, 19, 0x01},
+    {path_trace_waypoints_nav, 20, 0x58},   {path_trace_waypoints_nav, 21, 0x01},
+    {path_trace_waypoints_nav, 22, 0x60},   {path_trace_waypoints_nav, 23, 0x01},
+    {path_trace_waypoints_nav, 24, 0x48},   {path_trace_waypoints_nav, 25, 0x01},
+    {path_trace_waypoints_nav, 26, 0x60},   {path_trace_waypoints_nav, 27, 0x01},
+    {path_trace_waypoints_nav, 28, 0x48},   {path_trace_waypoints_nav, 29, 0x01},
+    {path_trace_waypoints_nav, 30, 0x70},   {path_trace_waypoints_nav, 31, 0x01},
+    {path_trace_waypoints_nav, 32, 0x58},   {path_trace_waypoints_nav, 33, 0x01},
+    {path_trace_waypoints_nav, 34, 0x70},   {path_trace_waypoints_nav, 35, 0x01},
+    {path_trace_waypoints_nav, 36, 0x58},   {path_trace_waypoints_nav, 37, 0x01},
+    {path_trace_waypoints_nav, 38, 0x80},   {path_trace_waypoints_nav, 39, 0x01},
+    {path_trace_waypoints_nav, 40, 0x48},   {path_trace_waypoints_nav, 41, 0x01},
+    {path_trace_waypoints_nav, 42, 0x80},   {path_trace_waypoints_nav, 43, 0x01},
+    {path_trace_waypoints_nav, 44, 0x48},   {path_trace_waypoints_nav, 45, 0x01},
+    {path_trace_waypoints_nav, 46, 0x90},   {path_trace_waypoints_nav, 47, 0x01},
+    {path_trace_waypoints_nav, 48, 0x58},   {path_trace_waypoints_nav, 49, 0x01},
+    {path_trace_waypoints_nav, 50, 0x90},   {path_trace_waypoints_nav, 51, 0x01},
+    {path_trace_waypoints_nav, 52, 0x58},   {path_trace_waypoints_nav, 53, 0x01},
+    {path_trace_waypoints_nav, 54, 0xa0},   {path_trace_waypoints_nav, 55, 0x01},
+    {path_trace_waypoints_nav, 56, 0x48},   {path_trace_waypoints_nav, 57, 0x01},
+    {path_trace_waypoints_nav, 58, 0xa0},   {path_trace_waypoints_nav, 59, 0x01},
+    {path_trace_waypoints_nav, 60, 0x48},   {path_trace_waypoints_nav, 61, 0x01},
+    {path_trace_waypoints_nav, 62, 0xb0},   {path_trace_waypoints_nav, 63, 0x01},
+    {path_trace_waypoints_nav, 64, 0x58},   {path_trace_waypoints_nav, 65, 0x01},
+    {path_trace_waypoints_nav, 66, 0xb0},   {path_trace_waypoints_nav, 67, 0x01},
+    {path_trace_waypoints_nav, 68, 0x58},   {path_trace_waypoints_nav, 69, 0x01},
+    {path_trace_waypoints_nav, 70, 0xc0},   {path_trace_waypoints_nav, 71, 0x01},
+    {path_trace_waypoints_nav, 72, 0x48},   {path_trace_waypoints_nav, 73, 0x01},
+    {path_trace_waypoints_nav, 74, 0xc0},   {path_trace_waypoints_nav, 75, 0x01},
+    {path_trace_waypoints_nav, 76, 0x48},   {path_trace_waypoints_nav, 77, 0x01},
+    {path_trace_waypoints_nav, 78, 0xd0},   {path_trace_waypoints_nav, 79, 0x01},
+    {path_trace_waypoints_nav, 80, 0x58},   {path_trace_waypoints_nav, 81, 0x01},
+    {path_trace_waypoints_nav, 82, 0xd0},   {path_trace_waypoints_nav, 83, 0x01},
+    {path_trace_waypoints_nav, 84, 0x58},   {path_trace_waypoints_nav, 85, 0x01},
+    {path_trace_waypoints_nav, 86, 0xe0},   {path_trace_waypoints_nav, 87, 0x01},
+    {path_trace_waypoints_nav, 88, 0x48},   {path_trace_waypoints_nav, 89, 0x01},
+    {path_trace_waypoints_nav, 90, 0xe0},   {path_trace_waypoints_nav, 91, 0x01},
+    {path_trace_waypoints_nav, 92, 0x48},   {path_trace_waypoints_nav, 93, 0x01},
+    {path_trace_waypoints_nav, 94, 0xf0},   {path_trace_waypoints_nav, 95, 0x01},
+    {path_trace_waypoints_nav, 96, 0x58},   {path_trace_waypoints_nav, 97, 0x01},
+    {path_trace_waypoints_nav, 98, 0xf0},   {path_trace_waypoints_nav, 99, 0x01},
+    {path_trace_waypoints_nav, 100, 0x58},  {path_trace_waypoints_nav, 101, 0x01},
+    {path_trace_waypoints_nav, 103, 0x02},  {path_trace_waypoints_nav, 104, 0x48},
+    {path_trace_waypoints_nav, 105, 0x01},  {path_trace_waypoints_nav, 107, 0x02},
+    {path_trace_waypoints_nav, 108, 0x48},  {path_trace_waypoints_nav, 109, 0x01},
+    {path_trace_waypoints_nav, 110, 0x10},  {path_trace_waypoints_nav, 111, 0x02},
+    {path_trace_waypoints_nav, 112, 0x58},  {path_trace_waypoints_nav, 113, 0x01},
+    {path_trace_waypoints_nav, 114, 0x10},  {path_trace_waypoints_nav, 115, 0x02},
+    {path_trace_waypoints_nav, 116, 0x58},  {path_trace_waypoints_nav, 117, 0x01},
+    {path_trace_waypoints_nav, 118, 0x20},  {path_trace_waypoints_nav, 119, 0x02},
+    {path_trace_waypoints_nav, 120, 0x48},  {path_trace_waypoints_nav, 121, 0x01},
+    {path_trace_waypoints_nav, 122, 0x20},  {path_trace_waypoints_nav, 123, 0x02},
+    {path_trace_waypoints_nav, 124, 0x48},  {path_trace_waypoints_nav, 125, 0x01},
+    {path_trace_waypoints_nav, 126, 0x30},  {path_trace_waypoints_nav, 127, 0x02},
+    {path_trace_waypoints_nav, 128, 0x58},  {path_trace_waypoints_nav, 129, 0x01},
+    {path_trace_waypoints_nav, 130, 0x30},  {path_trace_waypoints_nav, 131, 0x02},
+    {path_trace_waypoints_nav, 132, 0x58},  {path_trace_waypoints_nav, 133, 0x01},
+    {path_trace_waypoints_nav, 134, 0x40},  {path_trace_waypoints_nav, 135, 0x02},
+    {path_trace_waypoints_nav, 136, 0x48},  {path_trace_waypoints_nav, 137, 0x01},
+    {path_trace_waypoints_nav, 138, 0x40},  {path_trace_waypoints_nav, 139, 0x02},
+    {path_trace_waypoints_nav, 140, 0x48},  {path_trace_waypoints_nav, 141, 0x01},
+    {path_trace_waypoints_nav, 142, 0x50},  {path_trace_waypoints_nav, 143, 0x02},
+    {path_trace_waypoints_nav, 144, 0x58},  {path_trace_waypoints_nav, 145, 0x01},
+    {path_trace_waypoints_nav, 146, 0x50},  {path_trace_waypoints_nav, 147, 0x02},
+    {path_trace_waypoints_nav, 148, 0x58},  {path_trace_waypoints_nav, 149, 0x01},
+    {path_trace_waypoints_nav, 150, 0x60},  {path_trace_waypoints_nav, 151, 0x02},
+    {path_trace_waypoints_nav, 152, 0x48},  {path_trace_waypoints_nav, 153, 0x01},
+    {path_trace_waypoints_nav, 154, 0x60},  {path_trace_waypoints_nav, 155, 0x02},
+    {path_trace_waypoints_nav, 156, 0x48},  {path_trace_waypoints_nav, 157, 0x01},
+    {path_trace_waypoints_nav, 158, 0x70},  {path_trace_waypoints_nav, 159, 0x02},
+    {path_trace_waypoints_nav, 160, 0x58},  {path_trace_waypoints_nav, 161, 0x01},
+    {path_trace_waypoints_nav, 162, 0x70},  {path_trace_waypoints_nav, 163, 0x02},
+    {path_trace_waypoints_nav, 164, 0x58},  {path_trace_waypoints_nav, 165, 0x01},
+    {path_trace_waypoints_nav, 166, 0x80},  {path_trace_waypoints_nav, 167, 0x02},
+    {path_trace_waypoints_nav, 168, 0x48},  {path_trace_waypoints_nav, 169, 0x01},
+    {path_trace_waypoints_nav, 170, 0x80},  {path_trace_waypoints_nav, 171, 0x02},
+    {path_trace_waypoints_nav, 172, 0x48},  {path_trace_waypoints_nav, 173, 0x01},
+    {path_trace_waypoints_nav, 174, 0x90},  {path_trace_waypoints_nav, 175, 0x02},
+    {path_trace_waypoints_nav, 176, 0x58},  {path_trace_waypoints_nav, 177, 0x01},
+    {path_trace_waypoints_nav, 178, 0x90},  {path_trace_waypoints_nav, 179, 0x02},
+    {path_trace_waypoints_nav, 180, 0x58},  {path_trace_waypoints_nav, 181, 0x01},
+    {path_trace_waypoints_nav, 182, 0xa0},  {path_trace_waypoints_nav, 183, 0x02},
+    {path_trace_waypoints_nav, 184, 0x48},  {path_trace_waypoints_nav, 185, 0x01},
+    {path_trace_waypoints_nav, 186, 0xa0},  {path_trace_waypoints_nav, 187, 0x02},
+    {path_trace_waypoints_nav, 188, 0x48},  {path_trace_waypoints_nav, 189, 0x01},
+    {path_trace_waypoints_nav, 190, 0xb0},  {path_trace_waypoints_nav, 191, 0x02},
+    {path_trace_waypoints_nav, 192, 0x58},  {path_trace_waypoints_nav, 193, 0x01},
+    {path_trace_waypoints_nav, 194, 0xb0},  {path_trace_waypoints_nav, 195, 0x02},
+    {path_trace_waypoints_nav, 196, 0x58},  {path_trace_waypoints_nav, 197, 0x01},
+    {path_trace_waypoints_nav, 198, 0xc0},  {path_trace_waypoints_nav, 199, 0x02},
+    {path_trace_waypoints_nav, 200, 0x48},  {path_trace_waypoints_nav, 201, 0x01},
+    {path_trace_waypoints_nav, 202, 0xc0},  {path_trace_waypoints_nav, 203, 0x02},
+    {path_trace_waypoints_nav, 204, 0x48},  {path_trace_waypoints_nav, 205, 0x01},
+    {path_trace_waypoints_nav, 206, 0xd0},  {path_trace_waypoints_nav, 207, 0x02},
+    {path_trace_waypoints_nav, 208, 0x58},  {path_trace_waypoints_nav, 209, 0x01},
+    {path_trace_waypoints_nav, 210, 0xd0},  {path_trace_waypoints_nav, 211, 0x02},
+    {path_trace_waypoints_nav, 212, 0x58},  {path_trace_waypoints_nav, 213, 0x01},
+    {path_trace_waypoints_nav, 214, 0xe0},  {path_trace_waypoints_nav, 215, 0x02},
+    {path_trace_waypoints_nav, 216, 0x48},  {path_trace_waypoints_nav, 217, 0x01},
+    {path_trace_waypoints_nav, 218, 0xe0},  {path_trace_waypoints_nav, 219, 0x02},
+    {path_trace_waypoints_nav, 220, 0x48},  {path_trace_waypoints_nav, 221, 0x01},
+    {path_trace_waypoints_nav, 222, 0xf0},  {path_trace_waypoints_nav, 223, 0x02},
+    {path_trace_waypoints_nav, 224, 0x58},  {path_trace_waypoints_nav, 225, 0x01},
+    {path_trace_waypoints_nav, 226, 0xf0},  {path_trace_waypoints_nav, 227, 0x02},
+    {path_trace_waypoints_nav, 228, 0x58},  {path_trace_waypoints_nav, 229, 0x01},
+    {path_trace_waypoints_nav, 231, 0x03},  {path_trace_waypoints_nav, 232, 0x48},
+    {path_trace_waypoints_nav, 233, 0x01},  {path_trace_waypoints_nav, 235, 0x03},
+    {path_trace_waypoints_nav, 236, 0x48},  {path_trace_waypoints_nav, 237, 0x01},
+    {path_trace_waypoints_nav, 238, 0x10},  {path_trace_waypoints_nav, 239, 0x03},
+    {path_trace_waypoints_nav, 240, 0x58},  {path_trace_waypoints_nav, 241, 0x01},
+    {path_trace_waypoints_nav, 242, 0x10},  {path_trace_waypoints_nav, 243, 0x03},
+    {path_trace_waypoints_nav, 244, 0x58},  {path_trace_waypoints_nav, 245, 0x01},
+    {path_trace_waypoints_nav, 246, 0x20},  {path_trace_waypoints_nav, 247, 0x03},
+    {path_trace_waypoints_nav, 248, 0x48},  {path_trace_waypoints_nav, 249, 0x01},
+    {path_trace_waypoints_nav, 250, 0x20},  {path_trace_waypoints_nav, 251, 0x03},
+    {path_trace_waypoints_nav, 252, 0x48},  {path_trace_waypoints_nav, 253, 0x01},
+    {path_trace_waypoints_nav, 254, 0x30},  {path_trace_waypoints_nav, 255, 0x03},
+    {path_trace_waypoints_nav, 256, 0x58},  {path_trace_waypoints_nav, 257, 0x01},
+    {path_trace_waypoints_nav, 258, 0x30},  {path_trace_waypoints_nav, 259, 0x03},
+    {path_trace_waypoints_nav, 260, 0x58},  {path_trace_waypoints_nav, 261, 0x01},
+    {path_trace_waypoints_nav, 262, 0x40},  {path_trace_waypoints_nav, 263, 0x03},
+    {path_trace_waypoints_nav, 264, 0x48},  {path_trace_waypoints_nav, 265, 0x01},
+    {path_trace_waypoints_nav, 266, 0x40},  {path_trace_waypoints_nav, 267, 0x03},
+    {path_trace_waypoints_nav, 268, 0x40},  {path_trace_waypoints_nav, 276, 0x09},
+    {path_trace_waypoints_unit, 308, 0x01}, {path_trace_waypoints_nav, 12, 0x48},
+    {path_trace_waypoints_nav, 14, 0x60},   {path_trace_waypoints_nav, 16, 0x28},
+    {path_trace_waypoints_nav, 18, 0x40},   {path_trace_waypoints_nav, 268, 0x02},
+    {path_trace_waypoints_nav, 276, 0x09},
+};
+// End of reference cases smhtppqhxh.
+
+// Reference cases, generated: set ktrqwkxzgp, 8 cases. Do not edit by hand.
+enum PathPrepareSearchBuffer : int8_t {
+    path_prepare_search_search,
+    path_prepare_search_nav,
+    path_prepare_search_object,
+    path_prepare_search_unit,
+    path_prepare_search_motion,
+    path_prepare_search_definition,
+    path_prepare_search_seat,
+    path_prepare_search_game,
+    path_prepare_search_cells,
+    path_prepare_search_marks,
+    path_prepare_search_probe_list
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathPrepareSearchRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PathPrepareSearchCase {
+    const char* name{};
+    PathPrepareSearchRef search_ref{};
+    PathPrepareSearchRef nav_ref{};
+    PathPrepareSearchRef search_cells_ptr{};
+    int32_t search_width{};
+    int32_t search_height{};
+    int32_t search_cell_count{};
+    PathPrepareSearchRef search_marks_ptr{};
+    PathPrepareSearchRef search_unit_ptr{};
+    uint8_t search_seat_cursor{};
+    int32_t search_stamp0{};
+    int32_t search_move0{};
+    PathPrepareSearchRef nav_word{};
+    uint32_t object_blocked{};
+    uint32_t object_probe{};
+    PathPrepareSearchRef unit_motion_ptr{};
+    int16_t unit_cell_x{};
+    int16_t unit_cell_y{};
+    int16_t unit_foot_x{};
+    PathPrepareSearchRef unit_def_ptr{};
+    PathPrepareSearchRef unit_seat_ptr{};
+    uint32_t unit_route{};
+    uint16_t motion_flags{};
+    int32_t definition_water{};
+    int32_t definition_road{};
+    uint16_t definition_turn{};
+    int16_t definition_min_water{};
+    uint32_t definition_traits{};
+    uint8_t seat_index{};
+    uint32_t game_tick{};
+    uint8_t cells_mark0{};
+    uint8_t cells_mark8{};
+    uint8_t cells_mark7{};
+    uint32_t marks_word0{};
+    uint32_t marks_word1{};
+    int16_t probe_list_point[4]{};
+    PathPrepareSearchRef game_ptr{};
+    int32_t limit{};
+    int32_t active0{};
+    bool limit_written{};
+    int32_t limit_after{};
+    bool active0_written{};
+    int32_t active0_after{};
+    /// Index into path_prepare_search_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into path_prepare_search_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr PathPrepareSearchCase path_prepare_search_cases[] = {
+    {"road",
+     {path_prepare_search_search, 0},
+     {path_prepare_search_nav, 0},
+     {path_prepare_search_cells, 0},
+     8,
+     8,
+     64,
+     {path_prepare_search_marks, 0},
+     {path_prepare_search_unit, 0},
+     0u,
+     100,
+     0,
+     {path_prepare_search_object, 0},
+     5131936u,
+     5121136u,
+     {path_prepare_search_motion, 0},
+     1,
+     1,
+     4,
+     {path_prepare_search_definition, 0},
+     {path_prepare_search_seat, 0},
+     15u,
+     2048u,
+     0,
+     81920,
+     100u,
+     0,
+     0u,
+     0u,
+     100u,
+     17u,
+     34u,
+     0u,
+     1u,
+     0u,
+     {0, 0, 0, 0},
+     {path_prepare_search_game, 0},
+     10,
+     0,
+     false,
+     0,
+     false,
+     0,
+     0,
+     23,
+     0,
+     5},
+    {"water",
+     {path_prepare_search_search, 0},
+     {path_prepare_search_nav, 0},
+     {path_prepare_search_cells, 0},
+     8,
+     8,
+     64,
+     {path_prepare_search_marks, 0},
+     {path_prepare_search_unit, 0},
+     0u,
+     100,
+     0,
+     {path_prepare_search_object, 0},
+     5131936u,
+     5121136u,
+     {path_prepare_search_motion, 0},
+     1,
+     1,
+     4,
+     {path_prepare_search_definition, 0},
+     {path_prepare_search_seat, 0},
+     15u,
+     4096u,
+     32768,
+     0,
+     500u,
+     0,
+     0u,
+     0u,
+     100u,
+     17u,
+     34u,
+     0u,
+     1u,
+     0u,
+     {0, 0, 0, 0},
+     {path_prepare_search_game, 0},
+     10,
+     0,
+     false,
+     0,
+     false,
+     0,
+     23,
+     23,
+     5,
+     5},
+    {"turn 200",
+     {path_prepare_search_search, 0},
+     {path_prepare_search_nav, 0},
+     {path_prepare_search_cells, 0},
+     8,
+     8,
+     64,
+     {path_prepare_search_marks, 0},
+     {path_prepare_search_unit, 0},
+     0u,
+     100,
+     0,
+     {path_prepare_search_object, 0},
+     5131936u,
+     5121136u,
+     {path_prepare_search_motion, 0},
+     1,
+     1,
+     4,
+     {path_prepare_search_definition, 0},
+     {path_prepare_search_seat, 0},
+     15u,
+     0u,
+     0,
+     0,
+     200u,
+     0,
+     0u,
+     0u,
+     100u,
+     17u,
+     34u,
+     0u,
+     1u,
+     0u,
+     {0, 0, 0, 0},
+     {path_prepare_search_game, 0},
+     10,
+     0,
+     false,
+     0,
+     false,
+     0,
+     46,
+     23,
+     10,
+     5},
+    {"turn 201",
+     {path_prepare_search_search, 0},
+     {path_prepare_search_nav, 0},
+     {path_prepare_search_cells, 0},
+     8,
+     8,
+     64,
+     {path_prepare_search_marks, 0},
+     {path_prepare_search_unit, 0},
+     0u,
+     100,
+     0,
+     {path_prepare_search_object, 0},
+     5131936u,
+     5121136u,
+     {path_prepare_search_motion, 0},
+     1,
+     1,
+     4,
+     {path_prepare_search_definition, 0},
+     {path_prepare_search_seat, 0},
+     15u,
+     0u,
+     0,
+     0,
+     201u,
+     0,
+     0u,
+     0u,
+     100u,
+     17u,
+     34u,
+     0u,
+     1u,
+     0u,
+     {0, 0, 0, 0},
+     {path_prepare_search_game, 0},
+     10,
+     0,
+     false,
+     0,
+     false,
+     0,
+     69,
+     23,
+     15,
+     5},
+    {"turn 999",
+     {path_prepare_search_search, 0},
+     {path_prepare_search_nav, 0},
+     {path_prepare_search_cells, 0},
+     8,
+     8,
+     64,
+     {path_prepare_search_marks, 0},
+     {path_prepare_search_unit, 0},
+     0u,
+     100,
+     0,
+     {path_prepare_search_object, 0},
+     5131936u,
+     5121136u,
+     {path_prepare_search_motion, 0},
+     1,
+     1,
+     4,
+     {path_prepare_search_definition, 0},
+     {path_prepare_search_seat, 0},
+     15u,
+     0u,
+     0,
+     0,
+     999u,
+     0,
+     0u,
+     0u,
+     100u,
+     17u,
+     34u,
+     0u,
+     1u,
+     0u,
+     {0, 0, 0, 0},
+     {path_prepare_search_game, 0},
+     10,
+     0,
+     false,
+     0,
+     false,
+     0,
+     92,
+     16,
+     20,
+     5},
+    {"turn 1000",
+     {path_prepare_search_search, 0},
+     {path_prepare_search_nav, 0},
+     {path_prepare_search_cells, 0},
+     8,
+     8,
+     64,
+     {path_prepare_search_marks, 0},
+     {path_prepare_search_unit, 0},
+     0u,
+     100,
+     27,
+     {path_prepare_search_object, 0},
+     5131936u,
+     5121136u,
+     {path_prepare_search_motion, 0},
+     1,
+     1,
+     4,
+     {path_prepare_search_definition, 0},
+     {path_prepare_search_seat, 0},
+     15u,
+     0u,
+     0,
+     0,
+     1000u,
+     0,
+     0u,
+     0u,
+     100u,
+     17u,
+     34u,
+     0u,
+     1u,
+     0u,
+     {0, 0, 0, 0},
+     {path_prepare_search_game, 0},
+     10,
+     0,
+     false,
+     0,
+     false,
+     0,
+     108,
+     16,
+     25,
+     5},
+    {"floater with two probes",
+     {path_prepare_search_search, 0},
+     {path_prepare_search_nav, 0},
+     {path_prepare_search_cells, 0},
+     16,
+     16,
+     256,
+     {path_prepare_search_marks, 0},
+     {path_prepare_search_unit, 0},
+     0u,
+     100,
+     0,
+     {path_prepare_search_object, 0},
+     5131936u,
+     5121136u,
+     {path_prepare_search_motion, 0},
+     1,
+     1,
+     4,
+     {path_prepare_search_definition, 0},
+     {path_prepare_search_seat, 0},
+     15u,
+     1u,
+     0,
+     0,
+     500u,
+     1,
+     524288u,
+     0u,
+     100u,
+     17u,
+     34u,
+     15u,
+     1u,
+     1u,
+     {6, 6, 2, 3},
+     {path_prepare_search_game, 0},
+     10,
+     0,
+     false,
+     0,
+     false,
+     0,
+     124,
+     30,
+     30,
+     5},
+    {"wrapped count at the minimum weight",
+     {path_prepare_search_search, 0},
+     {path_prepare_search_nav, 0},
+     {path_prepare_search_cells, 0},
+     8,
+     8,
+     64,
+     {path_prepare_search_marks, 0},
+     {path_prepare_search_unit, 0},
+     0u,
+     100,
+     0,
+     {path_prepare_search_object, 0},
+     5131936u,
+     5121136u,
+     {path_prepare_search_motion, 0},
+     1,
+     1,
+     4,
+     {path_prepare_search_definition, 0},
+     {path_prepare_search_seat, 0},
+     15u,
+     0u,
+     0,
+     0,
+     200u,
+     0,
+     0u,
+     0u,
+     100u,
+     17u,
+     34u,
+     0u,
+     1u,
+     0u,
+     {0, 0, 0, 0},
+     {path_prepare_search_game, 0},
+     -2147483644,
+     2147483647,
+     false,
+     0,
+     false,
+     0,
+     154,
+     22,
+     35,
+     5},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PathPrepareSearchChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PathPrepareSearchChange path_prepare_search_changes[] = {
+    {path_prepare_search_search, 48, 0x01},  {path_prepare_search_search, 50, 0x01},
+    {path_prepare_search_search, 85, 0x80},  {path_prepare_search_search, 86, 0x01},
+    {path_prepare_search_search, 105, 0x13}, {path_prepare_search_search, 107, 0x38},
+    {path_prepare_search_search, 116, 0x50}, {path_prepare_search_search, 120, 0x78},
+    {path_prepare_search_search, 124, 0xa0}, {path_prepare_search_search, 128, 0xc8},
+    {path_prepare_search_search, 132, 0xa0}, {path_prepare_search_search, 136, 0x78},
+    {path_prepare_search_search, 140, 0x50}, {path_prepare_search_search, 176, 0x2a},
+    {path_prepare_search_search, 180, 0x88}, {path_prepare_search_search, 184, 0x07},
+    {path_prepare_search_search, 188, 0x3c}, {path_prepare_search_search, 192, 0x1e},
+    {path_prepare_search_search, 196, 0x08}, {path_prepare_search_search, 200, 0x64},
+    {path_prepare_search_unit, 308, 0x00},   {path_prepare_search_cells, 0, 0x00},
+    {path_prepare_search_marks, 0, 0x00},    {path_prepare_search_search, 48, 0x01},
+    {path_prepare_search_search, 50, 0x01},  {path_prepare_search_search, 85, 0x80},
+    {path_prepare_search_search, 86, 0x01},  {path_prepare_search_search, 105, 0x13},
+    {path_prepare_search_search, 107, 0x38}, {path_prepare_search_search, 116, 0x4b},
+    {path_prepare_search_search, 120, 0x70}, {path_prepare_search_search, 124, 0x96},
+    {path_prepare_search_search, 128, 0xbb}, {path_prepare_search_search, 132, 0x96},
+    {path_prepare_search_search, 136, 0x70}, {path_prepare_search_search, 140, 0x4b},
+    {path_prepare_search_search, 176, 0x2a}, {path_prepare_search_search, 180, 0x80},
+    {path_prepare_search_search, 184, 0x06}, {path_prepare_search_search, 188, 0x30},
+    {path_prepare_search_search, 192, 0x18}, {path_prepare_search_search, 196, 0x08},
+    {path_prepare_search_search, 200, 0x50}, {path_prepare_search_unit, 308, 0x00},
+    {path_prepare_search_cells, 0, 0x00},    {path_prepare_search_marks, 0, 0x00},
+    {path_prepare_search_search, 48, 0x01},  {path_prepare_search_search, 50, 0x01},
+    {path_prepare_search_search, 85, 0x80},  {path_prepare_search_search, 86, 0x01},
+    {path_prepare_search_search, 105, 0x13}, {path_prepare_search_search, 107, 0x38},
+    {path_prepare_search_search, 116, 0x50}, {path_prepare_search_search, 120, 0x78},
+    {path_prepare_search_search, 124, 0xa0}, {path_prepare_search_search, 128, 0xc8},
+    {path_prepare_search_search, 132, 0xa0}, {path_prepare_search_search, 136, 0x78},
+    {path_prepare_search_search, 140, 0x50}, {path_prepare_search_search, 176, 0x2a},
+    {path_prepare_search_search, 180, 0x88}, {path_prepare_search_search, 184, 0x07},
+    {path_prepare_search_search, 188, 0x30}, {path_prepare_search_search, 192, 0x18},
+    {path_prepare_search_search, 196, 0x08}, {path_prepare_search_search, 200, 0x50},
+    {path_prepare_search_unit, 308, 0x00},   {path_prepare_search_cells, 0, 0x00},
+    {path_prepare_search_marks, 0, 0x00},    {path_prepare_search_search, 48, 0x01},
+    {path_prepare_search_search, 50, 0x01},  {path_prepare_search_search, 85, 0x80},
+    {path_prepare_search_search, 86, 0x01},  {path_prepare_search_search, 105, 0x13},
+    {path_prepare_search_search, 107, 0x38}, {path_prepare_search_search, 116, 0x4f},
+    {path_prepare_search_search, 120, 0x77}, {path_prepare_search_search, 124, 0x9f},
+    {path_prepare_search_search, 128, 0xc7}, {path_prepare_search_search, 132, 0x9f},
+    {path_prepare_search_search, 136, 0x77}, {path_prepare_search_search, 140, 0x4f},
+    {path_prepare_search_search, 176, 0x2a}, {path_prepare_search_search, 180, 0x87},
+    {path_prepare_search_search, 184, 0x06}, {path_prepare_search_search, 188, 0x30},
+    {path_prepare_search_search, 192, 0x18}, {path_prepare_search_search, 196, 0x08},
+    {path_prepare_search_search, 200, 0x50}, {path_prepare_search_unit, 308, 0x00},
+    {path_prepare_search_cells, 0, 0x00},    {path_prepare_search_marks, 0, 0x00},
+    {path_prepare_search_search, 48, 0x01},  {path_prepare_search_search, 50, 0x01},
+    {path_prepare_search_search, 85, 0x80},  {path_prepare_search_search, 86, 0x01},
+    {path_prepare_search_search, 105, 0x13}, {path_prepare_search_search, 107, 0x38},
+    {path_prepare_search_search, 176, 0x2a}, {path_prepare_search_search, 180, 0x10},
+    {path_prepare_search_search, 184, 0x04}, {path_prepare_search_search, 188, 0x30},
+    {path_prepare_search_search, 192, 0x18}, {path_prepare_search_search, 196, 0x08},
+    {path_prepare_search_search, 200, 0x50}, {path_prepare_search_unit, 308, 0x00},
+    {path_prepare_search_cells, 0, 0x00},    {path_prepare_search_marks, 0, 0x00},
+    {path_prepare_search_search, 48, 0x01},  {path_prepare_search_search, 50, 0x01},
+    {path_prepare_search_search, 85, 0x80},  {path_prepare_search_search, 86, 0x01},
+    {path_prepare_search_search, 105, 0x13}, {path_prepare_search_search, 107, 0x38},
+    {path_prepare_search_search, 176, 0x2a}, {path_prepare_search_search, 180, 0x10},
+    {path_prepare_search_search, 184, 0x04}, {path_prepare_search_search, 188, 0x30},
+    {path_prepare_search_search, 192, 0x18}, {path_prepare_search_search, 196, 0x08},
+    {path_prepare_search_search, 200, 0x50}, {path_prepare_search_unit, 308, 0x00},
+    {path_prepare_search_cells, 0, 0x00},    {path_prepare_search_marks, 0, 0x00},
+    {path_prepare_search_search, 48, 0x01},  {path_prepare_search_search, 50, 0x01},
+    {path_prepare_search_search, 56, 0x02},  {path_prepare_search_search, 60, 0x03},
+    {path_prepare_search_search, 86, 0x03},  {path_prepare_search_search, 105, 0x13},
+    {path_prepare_search_search, 107, 0x38}, {path_prepare_search_search, 116, 0x32},
+    {path_prepare_search_search, 120, 0x4b}, {path_prepare_search_search, 124, 0x64},
+    {path_prepare_search_search, 128, 0x7d}, {path_prepare_search_search, 132, 0x64},
+    {path_prepare_search_search, 136, 0x4b}, {path_prepare_search_search, 140, 0x32},
+    {path_prepare_search_search, 176, 0x2a}, {path_prepare_search_search, 180, 0xc7},
+    {path_prepare_search_search, 181, 0x01}, {path_prepare_search_search, 184, 0x0a},
+    {path_prepare_search_search, 188, 0x40}, {path_prepare_search_search, 189, 0x01},
+    {path_prepare_search_search, 192, 0x18}, {path_prepare_search_search, 196, 0x08},
+    {path_prepare_search_search, 200, 0x50}, {path_prepare_search_unit, 308, 0x00},
+    {path_prepare_search_cells, 0, 0x00},    {path_prepare_search_cells, 28, 0x00},
+    {path_prepare_search_cells, 200, 0x04},  {path_prepare_search_cells, 408, 0x04},
+    {path_prepare_search_marks, 0, 0x40},    {path_prepare_search_marks, 1, 0x10},
+    {path_prepare_search_search, 48, 0x01},  {path_prepare_search_search, 50, 0x01},
+    {path_prepare_search_search, 86, 0x01},  {path_prepare_search_search, 105, 0x13},
+    {path_prepare_search_search, 107, 0x38}, {path_prepare_search_search, 116, 0x50},
+    {path_prepare_search_search, 120, 0x78}, {path_prepare_search_search, 124, 0xa0},
+    {path_prepare_search_search, 128, 0xc8}, {path_prepare_search_search, 132, 0xa0},
+    {path_prepare_search_search, 136, 0x78}, {path_prepare_search_search, 140, 0x50},
+    {path_prepare_search_search, 176, 0x2a}, {path_prepare_search_search, 180, 0x88},
+    {path_prepare_search_search, 184, 0x07}, {path_prepare_search_search, 188, 0x30},
+    {path_prepare_search_search, 192, 0x18}, {path_prepare_search_search, 196, 0x08},
+    {path_prepare_search_search, 200, 0x50}, {path_prepare_search_unit, 308, 0x00},
+    {path_prepare_search_cells, 0, 0x00},    {path_prepare_search_marks, 0, 0x00},
+};
+
+enum PathPrepareSearchCalled : uint8_t {
+    path_prepare_search_calls_prime,
+    path_prepare_search_calls_note,
+    path_prepare_search_calls_blocked,
+    path_prepare_search_calls_cost,
+    path_prepare_search_calls_list_free,
+    path_prepare_search_calls_restamp
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PathPrepareSearchCall {
+    PathPrepareSearchCalled called{};
+    uint8_t argument_count{};
+    PathPrepareSearchRef arguments[3]{};
+    PathPrepareSearchRef result{};
+};
+
+inline constexpr PathPrepareSearchCall path_prepare_search_calls[] = {
+    {path_prepare_search_calls_prime,
+     3,
+     {{-1, 0}, {path_prepare_search_unit, 0}, {-1, 0}},
+     {-1, 0}},
+    {path_prepare_search_calls_note, 2, {{path_prepare_search_nav, 0}, {-2, 0}}, {-1, 0}},
+    {path_prepare_search_calls_blocked,
+     3,
+     {{path_prepare_search_nav, 0}, {-1, 1}, {-1, 1}},
+     {-1, 0}},
+    {path_prepare_search_calls_cost,
+     3,
+     {{path_prepare_search_search, 0}, {-1, 1}, {-1, 1}},
+     {-1, 42}},
+    {path_prepare_search_calls_list_free, 1, {{-1, 0}}, {-1, 0}},
+    {path_prepare_search_calls_prime,
+     3,
+     {{-1, 0}, {path_prepare_search_unit, 0}, {-1, 0}},
+     {-1, 0}},
+    {path_prepare_search_calls_note, 2, {{path_prepare_search_nav, 0}, {-2, 0}}, {-1, 0}},
+    {path_prepare_search_calls_blocked,
+     3,
+     {{path_prepare_search_nav, 0}, {-1, 1}, {-1, 1}},
+     {-1, 0}},
+    {path_prepare_search_calls_cost,
+     3,
+     {{path_prepare_search_search, 0}, {-1, 1}, {-1, 1}},
+     {-1, 42}},
+    {path_prepare_search_calls_list_free, 1, {{-1, 0}}, {-1, 0}},
+    {path_prepare_search_calls_prime,
+     3,
+     {{-1, 0}, {path_prepare_search_unit, 0}, {-1, 0}},
+     {-1, 0}},
+    {path_prepare_search_calls_note, 2, {{path_prepare_search_nav, 0}, {-2, 0}}, {-1, 0}},
+    {path_prepare_search_calls_blocked,
+     3,
+     {{path_prepare_search_nav, 0}, {-1, 1}, {-1, 1}},
+     {-1, 0}},
+    {path_prepare_search_calls_cost,
+     3,
+     {{path_prepare_search_search, 0}, {-1, 1}, {-1, 1}},
+     {-1, 42}},
+    {path_prepare_search_calls_list_free, 1, {{-1, 0}}, {-1, 0}},
+    {path_prepare_search_calls_prime,
+     3,
+     {{-1, 0}, {path_prepare_search_unit, 0}, {-1, 0}},
+     {-1, 0}},
+    {path_prepare_search_calls_note, 2, {{path_prepare_search_nav, 0}, {-2, 0}}, {-1, 0}},
+    {path_prepare_search_calls_blocked,
+     3,
+     {{path_prepare_search_nav, 0}, {-1, 1}, {-1, 1}},
+     {-1, 0}},
+    {path_prepare_search_calls_cost,
+     3,
+     {{path_prepare_search_search, 0}, {-1, 1}, {-1, 1}},
+     {-1, 42}},
+    {path_prepare_search_calls_list_free, 1, {{-1, 0}}, {-1, 0}},
+    {path_prepare_search_calls_prime,
+     3,
+     {{-1, 0}, {path_prepare_search_unit, 0}, {-1, 0}},
+     {-1, 0}},
+    {path_prepare_search_calls_note, 2, {{path_prepare_search_nav, 0}, {-2, 0}}, {-1, 0}},
+    {path_prepare_search_calls_blocked,
+     3,
+     {{path_prepare_search_nav, 0}, {-1, 1}, {-1, 1}},
+     {-1, 0}},
+    {path_prepare_search_calls_cost,
+     3,
+     {{path_prepare_search_search, 0}, {-1, 1}, {-1, 1}},
+     {-1, 42}},
+    {path_prepare_search_calls_list_free, 1, {{-1, 0}}, {-1, 0}},
+    {path_prepare_search_calls_prime,
+     3,
+     {{-1, 0}, {path_prepare_search_unit, 0}, {-1, 0}},
+     {-1, 0}},
+    {path_prepare_search_calls_note, 2, {{path_prepare_search_nav, 0}, {-2, 0}}, {-1, 0}},
+    {path_prepare_search_calls_blocked,
+     3,
+     {{path_prepare_search_nav, 0}, {-1, 1}, {-1, 1}},
+     {-1, 0}},
+    {path_prepare_search_calls_cost,
+     3,
+     {{path_prepare_search_search, 0}, {-1, 1}, {-1, 1}},
+     {-1, 42}},
+    {path_prepare_search_calls_list_free, 1, {{-1, 0}}, {-1, 0}},
+    {path_prepare_search_calls_prime,
+     3,
+     {{-1, 0}, {path_prepare_search_unit, 0}, {-1, 0}},
+     {-1, 0}},
+    {path_prepare_search_calls_note, 2, {{path_prepare_search_nav, 0}, {-2, 0}}, {-1, 0}},
+    {path_prepare_search_calls_blocked,
+     3,
+     {{path_prepare_search_nav, 0}, {-1, 1}, {-1, 1}},
+     {-1, 0}},
+    {path_prepare_search_calls_cost,
+     3,
+     {{path_prepare_search_search, 0}, {-1, 1}, {-1, 1}},
+     {-1, 42}},
+    {path_prepare_search_calls_list_free, 1, {{path_prepare_search_probe_list, 0}}, {-1, 0}},
+    {path_prepare_search_calls_prime,
+     3,
+     {{-1, 0}, {path_prepare_search_unit, 0}, {-1, 0}},
+     {-1, 0}},
+    {path_prepare_search_calls_note, 2, {{path_prepare_search_nav, 0}, {-2, 0}}, {-1, 0}},
+    {path_prepare_search_calls_blocked,
+     3,
+     {{path_prepare_search_nav, 0}, {-1, 1}, {-1, 1}},
+     {-1, 0}},
+    {path_prepare_search_calls_cost,
+     3,
+     {{path_prepare_search_search, 0}, {-1, 1}, {-1, 1}},
+     {-1, 42}},
+    {path_prepare_search_calls_list_free, 1, {{-1, 0}}, {-1, 0}},
+};
+// End of reference cases ktrqwkxzgp.
+
+// Reference cases, generated: set zrqpqwkyyx, 9 cases. Do not edit by hand.
+enum PathAdvanceSeatSearchesBuffer : int8_t {
+    path_advance_seat_searches_search,
+    path_advance_seat_searches_game,
+    path_advance_seat_searches_unit,
+    path_advance_seat_searches_holder,
+    path_advance_seat_searches_modulus_owner
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PathAdvanceSeatSearchesRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PathAdvanceSeatSearchesCase {
+    const char* name{};
+    PathAdvanceSeatSearchesRef search_ref{};
+    int32_t divisor{};
+    PathAdvanceSeatSearchesRef search_unit_ptr{};
+    int32_t search_goal{};
+    uint8_t search_seat_cursor{};
+    PathAdvanceSeatSearchesRef search_cursor0{};
+    int32_t search_numerator{};
+    uint32_t game_tick{};
+    uint16_t game_players{};
+    int32_t game_p0_occupied{};
+    PathAdvanceSeatSearchesRef game_p0_begin{};
+    PathAdvanceSeatSearchesRef game_p0_end{};
+    uint8_t game_p0_live{};
+    uint8_t game_p0_status{};
+    uint8_t game_p0_index{};
+    int32_t game_p1_occupied{};
+    uint8_t game_p1_live{};
+    uint8_t game_p1_status{};
+    uint8_t game_p1_index{};
+    uint32_t unit_flags{};
+    PathAdvanceSeatSearchesRef holder_owner{};
+    int32_t modulus_owner_modulus{};
+    PathAdvanceSeatSearchesRef game_ptr{};
+    int32_t active0{};
+    int32_t active1{};
+    PathAdvanceSeatSearchesRef holder_ptr{};
+    bool active0_written{};
+    int32_t active0_after{};
+    bool active1_written{};
+    int32_t active1_after{};
+    /// Index into path_advance_seat_searches_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr PathAdvanceSeatSearchesCase path_advance_seat_searches_cases[] = {
+    {"divisor is not positive",
+     {path_advance_seat_searches_search, 0},
+     0,
+     {-1, 0},
+     0,
+     9u,
+     {-1, 0},
+     20,
+     100u,
+     1u,
+     1,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     1u,
+     0u,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     {path_advance_seat_searches_modulus_owner, 0},
+     1,
+     {path_advance_seat_searches_game, 0},
+     1,
+     0,
+     {path_advance_seat_searches_holder, 0},
+     false,
+     0,
+     false,
+     0,
+     0,
+     0},
+    {"no players",
+     {path_advance_seat_searches_search, 0},
+     1,
+     {-1, 0},
+     0,
+     0u,
+     {-1, 0},
+     20,
+     100u,
+     0u,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     {path_advance_seat_searches_modulus_owner, 0},
+     1,
+     {path_advance_seat_searches_game, 0},
+     0,
+     0,
+     {path_advance_seat_searches_holder, 0},
+     false,
+     0,
+     false,
+     0,
+     0,
+     0},
+    {"no occupied seat",
+     {path_advance_seat_searches_search, 0},
+     1,
+     {-1, 0},
+     0,
+     0u,
+     {-1, 0},
+     20,
+     100u,
+     1u,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     {path_advance_seat_searches_modulus_owner, 0},
+     1,
+     {path_advance_seat_searches_game, 0},
+     0,
+     0,
+     {path_advance_seat_searches_holder, 0},
+     false,
+     0,
+     false,
+     0,
+     0,
+     2},
+    {"modulus zero exhausts",
+     {path_advance_seat_searches_search, 0},
+     1,
+     {-1, 0},
+     0,
+     9u,
+     {-1, 0},
+     20,
+     100u,
+     1u,
+     1,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     1u,
+     0u,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     {path_advance_seat_searches_modulus_owner, 0},
+     0,
+     {path_advance_seat_searches_game, 0},
+     1,
+     0,
+     {path_advance_seat_searches_holder, 0},
+     false,
+     0,
+     false,
+     0,
+     2,
+     2},
+    {"share of zero rotates",
+     {path_advance_seat_searches_search, 0},
+     1,
+     {-1, 0},
+     0,
+     9u,
+     {-1, 0},
+     20,
+     100u,
+     2u,
+     0,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     1,
+     0u,
+     1u,
+     0u,
+     0u,
+     {path_advance_seat_searches_modulus_owner, 0},
+     0,
+     {path_advance_seat_searches_game, 0},
+     0,
+     1,
+     {path_advance_seat_searches_holder, 0},
+     false,
+     0,
+     false,
+     0,
+     4,
+     2},
+    {"one visit then the seat is exhausted",
+     {path_advance_seat_searches_search, 0},
+     1,
+     {-1, 0},
+     0,
+     9u,
+     {path_advance_seat_searches_unit, 0},
+     20,
+     100u,
+     1u,
+     1,
+     {path_advance_seat_searches_unit, 0},
+     {path_advance_seat_searches_unit, 0},
+     0u,
+     1u,
+     0u,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     {path_advance_seat_searches_modulus_owner, 0},
+     1,
+     {path_advance_seat_searches_game, 0},
+     1,
+     0,
+     {path_advance_seat_searches_holder, 0},
+     false,
+     0,
+     false,
+     0,
+     6,
+     3},
+    {"a dead unit is released",
+     {path_advance_seat_searches_search, 0},
+     1,
+     {path_advance_seat_searches_unit, 0},
+     5,
+     9u,
+     {-1, 0},
+     20,
+     100u,
+     1u,
+     1,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     1u,
+     0u,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     {path_advance_seat_searches_modulus_owner, 0},
+     0,
+     {path_advance_seat_searches_game, 0},
+     1,
+     0,
+     {path_advance_seat_searches_holder, 0},
+     false,
+     0,
+     false,
+     0,
+     9,
+     7},
+    {"a held unit is released",
+     {path_advance_seat_searches_search, 0},
+     1,
+     {path_advance_seat_searches_unit, 0},
+     5,
+     9u,
+     {-1, 0},
+     20,
+     100u,
+     1u,
+     1,
+     {-1, 0},
+     {-1, 0},
+     0u,
+     1u,
+     0u,
+     0,
+     0u,
+     0u,
+     0u,
+     16781312u,
+     {path_advance_seat_searches_modulus_owner, 0},
+     0,
+     {path_advance_seat_searches_game, 0},
+     1,
+     0,
+     {path_advance_seat_searches_holder, 0},
+     false,
+     0,
+     false,
+     0,
+     16,
+     7},
+    {"a live seat shares with a placing seat",
+     {path_advance_seat_searches_search, 0},
+     1,
+     {-1, 0},
+     0,
+     9u,
+     {path_advance_seat_searches_unit, 0},
+     6,
+     100u,
+     2u,
+     1,
+     {path_advance_seat_searches_unit, 0},
+     {path_advance_seat_searches_unit, 0},
+     0u,
+     2u,
+     0u,
+     1,
+     1u,
+     3u,
+     1u,
+     0u,
+     {path_advance_seat_searches_modulus_owner, 0},
+     1,
+     {path_advance_seat_searches_game, 0},
+     1,
+     1,
+     {path_advance_seat_searches_holder, 0},
+     false,
+     0,
+     false,
+     0,
+     23,
+     13},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PathAdvanceSeatSearchesChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PathAdvanceSeatSearchesChange path_advance_seat_searches_changes[] = {
+    {path_advance_seat_searches_search, 413, 0x01}, {path_advance_seat_searches_search, 421, 0x01},
+    {path_advance_seat_searches_search, 276, 0x00}, {path_advance_seat_searches_search, 413, 0x01},
+    {path_advance_seat_searches_search, 276, 0x01}, {path_advance_seat_searches_search, 413, 0x01},
+    {path_advance_seat_searches_search, 276, 0x00}, {path_advance_seat_searches_search, 361, 0x64},
+    {path_advance_seat_searches_search, 413, 0x01}, {path_advance_seat_searches_search, 89, 0x00},
+    {path_advance_seat_searches_search, 90, 0x00},  {path_advance_seat_searches_search, 91, 0x00},
+    {path_advance_seat_searches_search, 100, 0x00}, {path_advance_seat_searches_search, 276, 0x00},
+    {path_advance_seat_searches_search, 413, 0x01}, {path_advance_seat_searches_search, 425, 0x01},
+    {path_advance_seat_searches_search, 89, 0x00},  {path_advance_seat_searches_search, 90, 0x00},
+    {path_advance_seat_searches_search, 91, 0x00},  {path_advance_seat_searches_search, 100, 0x00},
+    {path_advance_seat_searches_search, 276, 0x00}, {path_advance_seat_searches_search, 413, 0x01},
+    {path_advance_seat_searches_search, 425, 0x01}, {path_advance_seat_searches_search, 72, 0x07},
+    {path_advance_seat_searches_search, 276, 0x00}, {path_advance_seat_searches_search, 317, 0xfa},
+    {path_advance_seat_searches_search, 318, 0xff}, {path_advance_seat_searches_search, 319, 0xff},
+    {path_advance_seat_searches_search, 320, 0xff}, {path_advance_seat_searches_search, 321, 0x05},
+    {path_advance_seat_searches_search, 357, 0xff}, {path_advance_seat_searches_search, 358, 0xff},
+    {path_advance_seat_searches_search, 359, 0xff}, {path_advance_seat_searches_search, 360, 0xff},
+    {path_advance_seat_searches_search, 361, 0x64}, {path_advance_seat_searches_search, 413, 0x01},
+};
+// End of reference cases zrqpqwkyyx.
+
+void paint_trace_directions(
+    std::vector<map::SearchCell>& cells, const PathTraceWaypointsCase& item
+) {
+    cells[209 / 4].direction = item.cells_d209;
+    cells[301 / 4].direction = item.cells_d301;
+    cells[305 / 4].direction = item.cells_d305;
+    cells[309 / 4].direction = item.cells_d309;
+    cells[393 / 4].direction = item.cells_d393;
+    cells[397 / 4].direction = item.cells_d397;
+    cells[405 / 4].direction = item.cells_d405;
+    cells[409 / 4].direction = item.cells_d409;
+    cells[413 / 4].direction = item.cells_d413;
+    cells[417 / 4].direction = item.cells_d417;
+    cells[421 / 4].direction = item.cells_d421;
+    cells[425 / 4].direction = item.cells_d425;
+    cells[429 / 4].direction = item.cells_d429;
+    cells[433 / 4].direction = item.cells_d433;
+    cells[437 / 4].direction = item.cells_d437;
+    cells[441 / 4].direction = item.cells_d441;
+    cells[445 / 4].direction = item.cells_d445;
+    cells[449 / 4].direction = item.cells_d449;
+    cells[453 / 4].direction = item.cells_d453;
+    cells[457 / 4].direction = item.cells_d457;
+    cells[461 / 4].direction = item.cells_d461;
+    cells[465 / 4].direction = item.cells_d465;
+    cells[493 / 4].direction = item.cells_d493;
+    cells[497 / 4].direction = item.cells_d497;
+    cells[501 / 4].direction = item.cells_d501;
+    cells[593 / 4].direction = item.cells_d593;
+    cells[689 / 4].direction = item.cells_d689;
+    cells[785 / 4].direction = item.cells_d785;
+    cells[2005 / 4].direction = item.cells_d2005;
+    cells[2097 / 4].direction = item.cells_d2097;
+    cells[2101 / 4].direction = item.cells_d2101;
+    cells[2193 / 4].direction = item.cells_d2193;
+    cells[2197 / 4].direction = item.cells_d2197;
+    cells[2289 / 4].direction = item.cells_d2289;
+    cells[2293 / 4].direction = item.cells_d2293;
+    cells[2385 / 4].direction = item.cells_d2385;
+    cells[2389 / 4].direction = item.cells_d2389;
+    cells[2481 / 4].direction = item.cells_d2481;
+    cells[2485 / 4].direction = item.cells_d2485;
+    cells[2577 / 4].direction = item.cells_d2577;
+    cells[2581 / 4].direction = item.cells_d2581;
+    cells[2673 / 4].direction = item.cells_d2673;
+    cells[2677 / 4].direction = item.cells_d2677;
+    cells[2769 / 4].direction = item.cells_d2769;
+    cells[2773 / 4].direction = item.cells_d2773;
+    cells[2865 / 4].direction = item.cells_d2865;
+    cells[2869 / 4].direction = item.cells_d2869;
+    cells[2961 / 4].direction = item.cells_d2961;
+    cells[2965 / 4].direction = item.cells_d2965;
+    cells[3057 / 4].direction = item.cells_d3057;
+    cells[3061 / 4].direction = item.cells_d3061;
+    cells[3153 / 4].direction = item.cells_d3153;
+    cells[3157 / 4].direction = item.cells_d3157;
+    cells[3249 / 4].direction = item.cells_d3249;
+    cells[3253 / 4].direction = item.cells_d3253;
+    cells[3345 / 4].direction = item.cells_d3345;
+    cells[3349 / 4].direction = item.cells_d3349;
+    cells[3441 / 4].direction = item.cells_d3441;
+    cells[3445 / 4].direction = item.cells_d3445;
+    cells[3537 / 4].direction = item.cells_d3537;
+    cells[3541 / 4].direction = item.cells_d3541;
+    cells[3633 / 4].direction = item.cells_d3633;
+    cells[3637 / 4].direction = item.cells_d3637;
+    cells[3729 / 4].direction = item.cells_d3729;
+    cells[3733 / 4].direction = item.cells_d3733;
+    cells[3825 / 4].direction = item.cells_d3825;
+    cells[3829 / 4].direction = item.cells_d3829;
+    cells[3921 / 4].direction = item.cells_d3921;
+    cells[3925 / 4].direction = item.cells_d3925;
+    cells[4017 / 4].direction = item.cells_d4017;
+    cells[4021 / 4].direction = item.cells_d4021;
+    cells[4113 / 4].direction = item.cells_d4113;
+    cells[4117 / 4].direction = item.cells_d4117;
+    cells[4209 / 4].direction = item.cells_d4209;
+    cells[4213 / 4].direction = item.cells_d4213;
+    cells[4305 / 4].direction = item.cells_d4305;
+    cells[4309 / 4].direction = item.cells_d4309;
+    cells[4401 / 4].direction = item.cells_d4401;
+    cells[4405 / 4].direction = item.cells_d4405;
+    cells[4497 / 4].direction = item.cells_d4497;
+    cells[4501 / 4].direction = item.cells_d4501;
+    cells[4593 / 4].direction = item.cells_d4593;
+    cells[4597 / 4].direction = item.cells_d4597;
+    cells[4689 / 4].direction = item.cells_d4689;
+    cells[4693 / 4].direction = item.cells_d4693;
+    cells[4785 / 4].direction = item.cells_d4785;
+    cells[4789 / 4].direction = item.cells_d4789;
+    cells[4881 / 4].direction = item.cells_d4881;
+    cells[4885 / 4].direction = item.cells_d4885;
+    cells[4977 / 4].direction = item.cells_d4977;
+    cells[4981 / 4].direction = item.cells_d4981;
+    cells[5073 / 4].direction = item.cells_d5073;
+    cells[5077 / 4].direction = item.cells_d5077;
+    cells[5169 / 4].direction = item.cells_d5169;
+    cells[5173 / 4].direction = item.cells_d5173;
+    cells[5265 / 4].direction = item.cells_d5265;
+    cells[5269 / 4].direction = item.cells_d5269;
+    cells[5361 / 4].direction = item.cells_d5361;
+    cells[5365 / 4].direction = item.cells_d5365;
+    cells[5457 / 4].direction = item.cells_d5457;
+    cells[5461 / 4].direction = item.cells_d5461;
+    cells[5553 / 4].direction = item.cells_d5553;
+    cells[5557 / 4].direction = item.cells_d5557;
+    cells[5649 / 4].direction = item.cells_d5649;
+    cells[5653 / 4].direction = item.cells_d5653;
+    cells[5745 / 4].direction = item.cells_d5745;
+    cells[5749 / 4].direction = item.cells_d5749;
+    cells[5841 / 4].direction = item.cells_d5841;
 }
 
-void set_route(KingdomsUnit& unit, uint32_t word) {
-    unit.flag_tail = word;
+struct ByteSkip {
+    uint32_t begin{};
+    uint32_t end{};
+};
+
+[[nodiscard]] bool skipped(uint32_t offset, const ByteSkip* skips, int count) {
+    for (int index = 0; index < count; ++index) {
+        if (offset >= skips[index].begin && offset < skips[index].end) {
+            return true;
+        }
+    }
+    return false;
 }
 
-struct Fake {
-    KingdomsUnitDef def{};
-    const KingdomsPlayer* seat = nullptr;
-    uint16_t marks = 0;
-    int mark_reads = 0;
-    uint32_t follower = 1;
-    PathSearchGoal* goal = nullptr;
-    uint32_t navigator = 7;
-    UnitWindow window{};
-    int terrain_calls = 0;
-    int blocked_calls = 0;
-    int last_direction = -1;
-    int terrain_kind = 6;
-    int zero_directions = 0;
-    int cost_value = 1;
-    int cost_calls = 0;
-    int blocked_value = 0;
-    int note_code = -1;
-    int note_calls = 0;
-    int prime_flag = -1;
-    int prime_calls = 0;
-    int restamp_calls = 0;
-    uint32_t restamp_foot = 0;
-    KingdomsUnit* restamp_unit = nullptr;
-    int seed_calls = 0;
-    int grow_calls = 0;
-    int grow_request = 0;
-    int sift_calls = 0;
-    FootprintShift shift{};
-    int store_calls = 0;
-    int store_count = -1;
-    PathSearchPoint stored[8]{};
-    int16_t* probe_begin = nullptr;
-    int16_t* probe_end = nullptr;
-    uint8_t probe_tag = 0;
-    int probe_calls = 0;
-    int span_after_first = -1;
-    int expand_seen = 0;
+template <typename T>
+[[nodiscard]] std::vector<unsigned char> snap_of(const T& value) {
+    std::vector<unsigned char> bytes(sizeof value);
+    std::memcpy(bytes.data(), &value, sizeof value);
+    return bytes;
+}
 
-    static Fake* self(void* context) { return static_cast<Fake*>(context); }
-
-    static const KingdomsUnitDef* definition(void* context, const KingdomsUnit&) {
-        return &self(context)->def;
+[[nodiscard]] std::vector<unsigned char> snap_bytes(const void* data, std::size_t size) {
+    std::vector<unsigned char> bytes(size);
+    if (size != 0) {
+        std::memcpy(bytes.data(), data, size);
     }
+    return bytes;
+}
 
-    static const KingdomsPlayer* seat_of(void* context, const KingdomsUnit&) {
-        return self(context)->seat;
-    }
-
-    static uint16_t motion_marks(void* context, uint32_t) {
-        Fake* fake = self(context);
-        fake->mark_reads += 1;
-        return fake->marks;
-    }
-
-    static uint32_t motion_follower(void* context, uint32_t) { return self(context)->follower; }
-
-    static PathSearchGoal* query_goal(void* context, uint32_t) { return self(context)->goal; }
-
-    static uint32_t navigator_of_goal(void* context, const PathSearchGoal&) {
-        return self(context)->navigator;
-    }
-
-    static UnitWindow unit_window(void* context, const KingdomsPlayer&) {
-        return self(context)->window;
-    }
-
-    static int32_t
-    terrain_class(void* context, PathSearch& search, int32_t, int32_t, int32_t direction) {
-        Fake* fake = self(context);
-        fake->terrain_calls += 1;
-        fake->last_direction = direction;
-        if (direction == 0) {
-            fake->zero_directions += 1;
+template <typename Change>
+void expect_recorded(
+    const char* name,
+    int8_t id,
+    const void* live,
+    std::size_t size,
+    const std::vector<unsigned char>& before,
+    const Change* changes,
+    uint32_t first,
+    uint32_t count,
+    const ByteSkip* skips,
+    int skip_count
+) {
+    std::vector<unsigned char> expected = before;
+    for (uint32_t index = 0; index < count; ++index) {
+        const Change& change = changes[first + index];
+        if (change.buffer != id) {
+            continue;
         }
-        if (fake->terrain_calls == 1) {
-            search.step_spent = 1000;
+        if (change.offset >= size || skipped(change.offset, skips, skip_count)) {
+            OA_CHECK(change.offset < size);
+            continue;
         }
-        return fake->terrain_kind;
+        expected[change.offset] = change.value;
     }
-
-    static int32_t cell_cost(void* context, uint32_t, int32_t, int32_t) {
-        Fake* fake = self(context);
-        fake->cost_calls += 1;
-        return fake->cost_value;
+    const auto* bytes = static_cast<const unsigned char*>(live);
+    for (std::size_t index = 0; index < size; ++index) {
+        if (skipped(static_cast<uint32_t>(index), skips, skip_count)) {
+            continue;
+        }
+        if (bytes[index] != expected[index]) {
+            std::fprintf(
+                stderr,
+                "%s buffer %d offset %zu got %u want %u\n",
+                name,
+                static_cast<int>(id),
+                index,
+                bytes[index],
+                expected[index]
+            );
+            OA_CHECK(bytes[index] == expected[index]);
+            return;
+        }
     }
+}
 
-    static int32_t cell_blocked(void* context, uint32_t, int32_t, int32_t) {
-        Fake* fake = self(context);
-        fake->blocked_calls += 1;
-        return fake->blocked_value;
+/// Convert a resolved unit to its match slot, reserving zero for no unit.
+[[nodiscard]] oa_ref32 slot_of(const UnitWindow& units, const KingdomsUnit* unit) {
+    if (unit == nullptr || units.begin == nullptr || unit < units.begin || unit > units.end) {
+        return 0;
     }
+    return static_cast<oa_ref32>(unit - units.begin);
+}
 
-    static void
-    probe_points(void* context, uint32_t, oa::kingdoms::sim::movement::PathProbeList* list) {
-        Fake* fake = self(context);
-        fake->probe_calls += 1;
-        fake->probe_tag = list->tag;
-        list->begin = fake->probe_begin;
-        list->end = fake->probe_end;
-    }
+struct NodePack {
+    std::vector<map::SearchNode> nodes{};
+    std::vector<int32_t> heap{};
+    int32_t sift_calls{};
+    int32_t up_index{-1};
 
-    static void prime_footprint(void* context, uint32_t, KingdomsUnit*, int32_t retry_is_three) {
-        Fake* fake = self(context);
-        fake->prime_calls += 1;
-        fake->prime_flag = retry_is_three;
-    }
-
-    static void restamp(void* context, uint32_t footprint, KingdomsUnit* unit) {
-        Fake* fake = self(context);
-        fake->restamp_calls += 1;
-        fake->restamp_foot = footprint;
-        fake->restamp_unit = unit;
-    }
-
-    static void note_search(void* context, uint32_t, int32_t code) {
-        Fake* fake = self(context);
-        fake->note_calls += 1;
-        fake->note_code = code;
-    }
-
-    static void sift_down(void* context, PathSearch&, PathSearchMemory&, int32_t) {
-        self(context)->sift_calls += 1;
-    }
-
-    static void grow_nodes(void* context, PathSearch&, PathSearchMemory&, int32_t request) {
-        Fake* fake = self(context);
-        fake->grow_calls += 1;
-        fake->grow_request = request;
-    }
-
-    static void seed_search(void* context, PathSearch&, PathSearchMemory&) {
-        self(context)->seed_calls += 1;
-    }
-
-    static FootprintShift footprint_shift(void* context, uint32_t) { return self(context)->shift; }
-
-    static void store_waypoints(void* context, const PathSearchPoint* points, int32_t count) {
-        Fake* fake = self(context);
-        fake->store_calls += 1;
-        fake->store_count = count;
-        const int32_t keep = count > 8 ? 8 : count;
-        for (int32_t i = 0; i < keep; ++i) {
-            fake->stored[i] = points[i];
+    static void sift_up(
+        void* context,
+        map::PathSearch&,
+        std::span<map::SearchNode> nodes,
+        std::span<int32_t> heap,
+        int32_t index
+    ) {
+        static_cast<NodePack*>(context)->up_index = index;
+        while (index > 0) {
+            const auto child = static_cast<std::size_t>(index);
+            const auto parent = (child - 1) / 2;
+            auto& lower = nodes[static_cast<std::size_t>(heap[child])];
+            auto& upper = nodes[static_cast<std::size_t>(heap[parent])];
+            if (lower.key >= upper.key) {
+                break;
+            }
+            std::swap(heap[child], heap[parent]);
+            upper.heap_slot = index;
+            index = static_cast<int32_t>(parent);
+            lower.heap_slot = index;
         }
     }
 
-    [[nodiscard]] PathSearchHooks hooks() {
-        PathSearchHooks out{};
-        out.context = this;
-        out.definition = definition;
-        out.seat_of = seat_of;
-        out.motion_marks = motion_marks;
-        out.motion_follower = motion_follower;
-        out.query_goal = query_goal;
-        out.navigator_of_goal = navigator_of_goal;
-        out.unit_window = unit_window;
-        out.terrain_class = terrain_class;
-        out.cell_cost = cell_cost;
-        out.cell_blocked = cell_blocked;
-        out.probe_points = probe_points;
-        out.prime_footprint = prime_footprint;
-        out.restamp = restamp;
-        out.note_search = note_search;
-        out.sift_down = sift_down;
-        out.grow_nodes = grow_nodes;
-        out.seed_search = seed_search;
-        out.footprint_shift = footprint_shift;
-        out.store_waypoints = store_waypoints;
+    static void remove_at(
+        void* context,
+        map::PathSearch& search,
+        std::span<map::SearchNode> nodes,
+        std::span<int32_t> heap,
+        int32_t index
+    ) {
+        const auto pos = static_cast<std::size_t>(index);
+        const int32_t slot = heap[pos];
+        nodes[static_cast<std::size_t>(slot)].heap_slot = search.free_head;
+        search.free_head = slot;
+        --search.heap_count;
+        if (index < search.heap_count) {
+            heap[pos] = heap[static_cast<std::size_t>(search.heap_count)];
+            nodes[static_cast<std::size_t>(heap[pos])].heap_slot = index;
+            // Each removal case leaves only one entry to sift.
+            static_cast<NodePack*>(context)->sift_calls += 1;
+            OA_CHECK(search.heap_count == 1);
+        }
+    }
+
+    int32_t grow_calls{};
+
+    void reset(std::size_t node_count, std::size_t heap_count) {
+        nodes.assign(node_count, {});
+        heap.assign(heap_count, 0);
+        up_index = -1;
+        sift_calls = 0;
+        grow_calls = 0;
+    }
+
+    [[nodiscard]] SearchStores
+    stores(std::span<map::SearchCell> cells, std::span<uint32_t> touched) {
+        SearchStores out{};
+        out.cells = cells;
+        out.touched = touched;
+        out.nodes = nodes;
+        out.heap = heap;
+        out.heap_context = this;
+        out.sift_up = sift_up;
+        out.remove_at = remove_at;
         return out;
     }
 };
 
-struct Board {
-    PathSearch search{};
-    PathSearchMemory memory{};
-    std::vector<PathCell> cells;
-    std::vector<uint32_t> marks;
-    std::vector<SearchNode> nodes;
-    std::vector<SearchNode*> heap;
+void count_sift(
+    void* context, map::PathSearch&, std::span<map::SearchNode>, std::span<int32_t>, int32_t
+) {
+    static_cast<NodePack*>(context)->sift_calls += 1;
+}
 
-    void bind(int32_t width, int32_t height) {
-        search.width = width;
-        search.height = height;
-        search.cell_count = width * height;
-        cells.assign(static_cast<std::size_t>(width * height), PathCell{});
-        const int32_t words = (width * height + 255) / 256;
-        marks.assign(static_cast<std::size_t>(words == 0 ? 1 : words), 0u);
-        nodes.assign(8, SearchNode{});
-        heap.assign(8, nullptr);
-        memory.cells = cells.data();
-        memory.cell_capacity = width * height;
-        memory.marks = marks.data();
-        memory.mark_capacity = static_cast<int32_t>(marks.size());
-        memory.nodes = nodes.data();
-        memory.node_capacity = static_cast<int32_t>(nodes.size());
-        memory.heap = heap.data();
-        memory.heap_capacity = static_cast<int32_t>(heap.size());
-        search.free_head = -1;
-        search.high_water = 0;
-        search.heap_count = 0;
-        search.root_pending = 0;
-        search.capacity = 8;
-    }
+void grow_to_seventeen(
+    void* context, map::PathSearch& search, std::span<map::SearchNode>, std::span<int32_t>
+) {
+    static_cast<NodePack*>(context)->grow_calls += 1;
+    search.node_capacity = 17;
+}
+
+constexpr int8_t k_step_dx[8] = {0, -1, -1, -1, 0, 1, 1, 1};
+constexpr int8_t k_step_dy[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
+
+struct ExpandAnswers {
+    const PathExpandNeighborCall* calls{};
+    uint32_t cursor{};
+    uint32_t end{};
 };
 
-int32_t take_budget(
-    uint32_t tick,
-    int32_t stamp,
-    int32_t retry,
-    int32_t count,
-    int32_t limit,
-    bool floater,
-    uint32_t motion
-) {
-    auto game = std::make_unique<KingdomsGame>();
-    game->sim_tick = tick;
-    game->players[0].index = 0;
-    KingdomsUnit unit{};
-    unit.motion = motion;
-    Fake fake;
-    fake.seat = &game->players[0];
-    fake.def.trait_flags = floater ? OA_KINGDOMS_TRAIT_FLOATER : 0;
-    fake.def.min_water_depth = floater ? 1 : 0;
-    PathSearch search{};
-    search.seat_cursor = 0;
-    search.seat_stamp[0] = stamp;
-    search.retry = retry;
-    PathSearchMemory memory{};
-    memory.unit = &unit;
-    int32_t counts[11] = {};
-    counts[0] = count;
-    PathSearchWorld world{};
-    world.game = game.get();
-    world.active_counts = counts;
-    world.active_slots = 11;
-    world.path_count_limit = limit;
-    int32_t out = -1;
-    OA_CHECK(path_budget_from_tick_age(search, memory, &out, world, fake.hooks()) == &out);
-    if (stamp == 0) {
-        OA_CHECK(search.seat_stamp[0] == static_cast<int32_t>(tick));
+int32_t take_expand(ExpandAnswers& answers, PathExpandNeighborCalled which) {
+    if (answers.cursor >= answers.end) {
+        OA_CHECK(answers.cursor < answers.end);
+        return 0;
     }
-    return out;
+    const PathExpandNeighborCall& call = answers.calls[answers.cursor];
+    OA_CHECK(call.called == which);
+    OA_CHECK(call.result.buffer < 0);
+    answers.cursor += 1;
+    return static_cast<int32_t>(call.result.offset);
 }
 
-void check_budget_values() {
-    OA_CHECK(take_budget(10, 10, 0, 0, 10, false, 0) == 98304);
-    OA_CHECK(take_budget(10, 10, 0, 0, 10, true, 1) == 196608);
-    OA_CHECK(take_budget(16, 10, 0, 0, 10, false, 0) == 98304);
-    OA_CHECK(take_budget(16, 10, 0, 11, 10, false, 0) == 104857);
-    OA_CHECK(take_budget(17, 10, 0, 0, 10, false, 0) == 98304);
-    OA_CHECK(take_budget(18, 10, 0, 0, 10, false, 0) == 131072);
-    OA_CHECK(take_budget(18, 10, 0, 11, 10, false, 0) == 137625);
-    OA_CHECK(take_budget(310, 10, 0, 0, 10, false, 0) == 9699328);
-    OA_CHECK(take_budget(309, 10, 0, 0, 10, false, 0) == 9666560);
-    OA_CHECK(take_budget(311, 10, 0, 0, 10, false, 0) == 9699328);
-    OA_CHECK(take_budget(10, 10, 0, 10, 10, false, 0) == 98304);
-    OA_CHECK(take_budget(19, 10, 0, 5, 5, false, 0) == 163840);
-    OA_CHECK(take_budget(11, 10, 0, 0, 1, true, 1) == 196608);
-    OA_CHECK(take_budget(10, 10, 1, 0, 10, false, 0) == 851968);
-    OA_CHECK(take_budget(40, 0, 0, 0, 10, false, 0) == 98304);
+int32_t expand_terrain(void* context, map::PathSearch&, int32_t, int32_t, int32_t) {
+    return take_expand(*static_cast<ExpandAnswers*>(context), path_expand_neighbor_calls_terrain);
 }
 
-void check_mark_cell() {
-    Board board;
-    board.bind(16, 4);
-    path_mark_cell(board.search, board.memory, 7, 0);
-    OA_CHECK(board.cells[7].mark == 4);
-    OA_CHECK(board.marks[0] == 1u);
-    path_mark_cell(board.search, board.memory, 16, 0);
-    OA_CHECK(board.cells[7].mark == 4);
-    board.bind(256, 2);
-    path_mark_cell(board.search, board.memory, 0, 1);
-    OA_CHECK(board.marks[1] == 1u);
-    OA_CHECK(board.marks[0] == 0u);
-    OA_CHECK(board.cells[256].mark == 4);
+uint32_t expand_held(void* context, void*, uint32_t, uint32_t) {
+    return static_cast<uint32_t>(
+        take_expand(*static_cast<ExpandAnswers*>(context), path_expand_neighbor_calls_held)
+    );
 }
 
-void check_expand_new_node() {
-    Board board;
-    board.bind(8, 8);
-    board.search.direction_cost[0] = 3;
-    board.search.step_cost[0] = 4;
-    board.search.cost_class_other = 10;
-    board.search.cost_limit = 10;
-    board.search.budget = 65536;
-    board.search.navigator = 9;
-    PathParent parent{};
-    parent.x = 2;
-    parent.y = 2;
-    parent.g = 5;
-    PathCell origin{};
-    Fake fake;
-    fake.cost_value = 2;
-    path_expand_neighbor(board.search, board.memory, parent, origin, 0, fake.hooks());
-    PathCell& next = board.cells[8 * 1 + 2];
-    OA_CHECK(next.mark == 5);
-    OA_CHECK(next.direction == 0);
-    OA_CHECK(next.node_index == 0);
-    OA_CHECK(board.marks[0] == 2u);
-    OA_CHECK(board.nodes[0].g == 22);
-    OA_CHECK(board.nodes[0].key == 24);
-    OA_CHECK(board.nodes[0].depth == 1);
-    OA_CHECK(board.nodes[0].x == 2);
-    OA_CHECK(board.nodes[0].y == 1);
-    OA_CHECK(board.heap[0] == &board.nodes[0]);
-    OA_CHECK(board.search.heap_count == 1);
-    OA_CHECK(fake.terrain_calls == 1);
-    OA_CHECK(fake.last_direction == 0);
-    OA_CHECK(fake.cost_calls == 1);
+struct CallCount {
+    int32_t terrain{};
+};
 
-    board.bind(8, 8);
-    board.heap.assign(16, nullptr);
-    board.memory.heap = board.heap.data();
-    board.memory.heap_capacity = 16;
-    for (int32_t slot = 0; slot < 8; ++slot) {
-        board.heap[static_cast<std::size_t>(slot)] = &board.nodes[1];
+int32_t count_terrain(void* context, map::PathSearch&, int32_t, int32_t, int32_t) {
+    static_cast<CallCount*>(context)->terrain += 1;
+    return 4;
+}
+
+uint32_t held_distance(void*, void*, uint32_t, uint32_t) {
+    return 42u;
+}
+
+struct Freed {
+    int calls{};
+    uint32_t touched{};
+    uint32_t cells{};
+    uint32_t nodes{};
+    uint32_t heap{};
+};
+
+void on_release(void* context, uint32_t touched, uint32_t cells, uint32_t nodes, uint32_t heap) {
+    Freed& freed = *static_cast<Freed*>(context);
+    freed.calls += 1;
+    freed.touched = touched;
+    freed.cells = cells;
+    freed.nodes = nodes;
+    freed.heap = heap;
+}
+
+[[nodiscard]] int32_t heap_index(int8_t buffer, int64_t offset) {
+    if (buffer < 0) {
+        return -1;
     }
-    board.nodes[1].key = 0;
-    board.search.heap_count = 8;
-    board.search.capacity = 8;
-    board.search.direction_cost[0] = 0;
-    board.search.step_cost[0] = 0;
-    board.search.cost_limit = 100;
-    board.search.budget = 0;
-    parent.x = 2;
-    parent.y = 2;
-    parent.g = 0;
-    origin = PathCell{};
-    fake.terrain_kind = 6;
-    fake.cost_value = 1;
-    fake.grow_calls = 0;
-    path_expand_neighbor(board.search, board.memory, parent, origin, 0, fake.hooks());
-    OA_CHECK(fake.grow_calls == 1);
-    OA_CHECK(fake.grow_request == -1);
+    OA_CHECK(offset % 0x14 == 0);
+    return static_cast<int32_t>(offset / 0x14);
 }
 
-void check_expand_edges() {
-    Board board;
-    board.bind(8, 8);
-    PathParent parent{};
-    PathCell origin{};
-    origin.direction = 0;
-    Fake fake;
-    path_expand_neighbor(board.search, board.memory, parent, origin, 0, fake.hooks());
-    OA_CHECK(origin.node_index == 0);
-    OA_CHECK(fake.terrain_calls == 0);
-
-    board.bind(8, 8);
-    parent.x = 3;
-    parent.y = 3;
-    board.cells[8 * 2 + 2].mark = 2;
-    origin = PathCell{};
-    path_expand_neighbor(board.search, board.memory, parent, origin, 1, fake.hooks());
-    OA_CHECK(board.cells[8 * 2 + 2].node_index == 1);
-    OA_CHECK(fake.terrain_calls == 0);
-
-    board.bind(8, 8);
-    board.search.direction_cost[0] = 1;
-    board.search.step_cost[0] = 1;
-    board.search.cost_class_other = 1;
-    board.search.cost_limit = 0;
-    parent.x = 2;
-    parent.y = 2;
-    parent.g = 0;
-    origin = PathCell{};
-    fake.cost_value = 5;
-    path_expand_neighbor(board.search, board.memory, parent, origin, 0, fake.hooks());
-    OA_CHECK(board.cells[8 * 1 + 2].mark == 1);
-
-    board.bind(8, 8);
-    board.search.cost_class_5 = 20;
-    board.search.direction_cost[0] = 0;
-    board.search.step_cost[0] = 0;
-    board.search.cost_limit = 100;
-    board.search.budget = 0;
-    parent.g = 0;
-    origin = PathCell{};
-    fake.terrain_calls = 0;
-    fake.cost_value = 1;
-    fake.terrain_kind = 5;
-    path_expand_neighbor(board.search, board.memory, parent, origin, 0, fake.hooks());
-    OA_CHECK((board.cells[8 * 1 + 2].mark & 0x40) == 0x40);
-    OA_CHECK(board.nodes[0].step_cost == 20);
-
-    board.bind(8, 8);
-    board.cells[8 * 1 + 2].mark = 1;
-    board.cells[8 * 1 + 2].node_index = 4;
-    board.nodes[0].g = 5;
-    board.nodes[0].key = 9;
-    board.nodes[0].step_cost = 1;
-    board.nodes[0].heap_index = 0;
-    board.search.direction_cost[0] = 100;
-    board.search.step_cost[0] = 100;
-    parent.g = 0;
-    origin = PathCell{};
-    path_expand_neighbor(board.search, board.memory, parent, origin, 0, fake.hooks());
-    OA_CHECK(board.cells[8 * 1 + 2].node_index == 0);
-    OA_CHECK(board.nodes[0].g == 5);
-
-    board.cells[8 * 1 + 1].mark = 1;
-    board.cells[8 * 1 + 1].node_index = 0;
-    board.nodes[0].g = 100;
-    board.nodes[0].key = 40;
-    board.nodes[0].step_cost = 1;
-    board.nodes[0].heap_index = 0;
-    board.search.direction_cost[1] = 1;
-    board.search.step_cost[1] = 1;
-    board.search.extra_cost = 7;
-    board.search.depth_limit = 4;
-    parent.depth = 1;
-    parent.g = 3;
-    origin.direction = 0;
-    path_expand_neighbor(board.search, board.memory, parent, origin, 1, fake.hooks());
-    OA_CHECK(board.nodes[0].g == 13);
-    OA_CHECK(board.nodes[0].key == -47);
-
-    board.bind(8, 8);
-    fake.terrain_kind = 3;
-    fake.terrain_calls = 0;
-    fake.cost_calls = 0;
-    parent.x = 2;
-    parent.y = 2;
-    parent.g = 0;
-    origin = PathCell{};
-    path_expand_neighbor(board.search, board.memory, parent, origin, 0, fake.hooks());
-    OA_CHECK(board.cells[8 * 1 + 2].mark == 3);
-    OA_CHECK(fake.cost_calls == 0);
-
-    board.bind(8, 8);
-    board.cells[8 * 1 + 2].mark = 0x08;
-    board.search.cost_limit = 100;
-    board.search.budget = 0;
-    board.search.direction_cost[0] = 0;
-    board.search.step_cost[0] = 0;
-    fake.terrain_kind = 3;
-    fake.cost_calls = 0;
-    fake.cost_value = 1;
-    origin = PathCell{};
-    path_expand_neighbor(board.search, board.memory, parent, origin, 0, fake.hooks());
-    OA_CHECK(fake.cost_calls == 1);
-}
-
-void check_pop() {
-    Board board;
-    board.bind(8, 8);
-    board.search.heap_count = 1;
-    board.search.capacity = 8;
-    board.nodes[0].x = 1;
-    board.nodes[0].y = 1;
-    board.nodes[0].heap_index = 0;
-    board.heap[0] = &board.nodes[0];
-    board.cells[8 * 1 + 1].mark = 4;
-    Fake fake;
-    OA_CHECK(path_pop_and_expand(board.search, board.memory, fake.hooks()) == 1);
-    OA_CHECK(board.search.found_cell == 0x00010001u);
-    OA_CHECK(board.search.expand_count == 1);
-    OA_CHECK(fake.terrain_calls == 0);
-
-    board.bind(8, 8);
-    board.search.heap_count = 1;
-    board.search.expand_count = 100;
-    board.search.budget = 10;
-    board.nodes[0].x = 1;
-    board.nodes[0].y = 1;
-    board.heap[0] = &board.nodes[0];
-    board.search.neighbor_span = 0;
-    OA_CHECK(path_pop_and_expand(board.search, board.memory, fake.hooks()) == 0);
-    OA_CHECK(board.search.budget == 10 + 0x28f);
-    OA_CHECK(fake.terrain_calls == 1);
-    OA_CHECK((board.cells[9].mark & 2) == 2);
-
-    board.search.budget = 0x320000;
-    board.search.expand_count = 100;
-    board.search.neighbor_span = -1;
-    fake.terrain_calls = 0;
-    OA_CHECK(path_pop_and_expand(board.search, board.memory, fake.hooks()) == 0);
-    OA_CHECK(board.search.budget == 0x320000);
-    OA_CHECK(fake.terrain_calls == 0);
-}
-
-void check_trace_and_world() {
-    Board board;
-    board.bind(8, 8);
-    KingdomsUnit unit{};
-    set_route(unit, 0);
-    board.memory.unit = &unit;
-    board.search.found_cell = 0x00020001u;
-    board.search.start_x = 3;
-    board.search.start_y = 4;
-    board.search.straight_flag = 1;
-    Fake fake;
-    fake.shift.along_x = 1;
-    fake.shift.along_y = 0;
-    path_trace_waypoints(board.search, board.memory, 1, fake.hooks());
-    OA_CHECK(route_of(unit) == 1u);
-    OA_CHECK(fake.store_count == 2);
-    OA_CHECK(fake.stored[0].x == 56);
-    OA_CHECK(fake.stored[0].y == 64);
-    OA_CHECK(fake.stored[1].x == 24);
-
-    set_route(unit, 0);
-    board.search.straight_flag = 0;
-    board.search.around_flag = 1;
-    path_trace_waypoints(board.search, board.memory, 1, fake.hooks());
-    OA_CHECK(route_of(unit) == 2u);
-
-    set_route(unit, 0);
-    board.search.around_flag = 0;
-    board.search.cost_limit = 1;
-    board.search.found_cell = 0;
-    board.search.start_x = 0;
-    board.search.start_y = 0;
-    board.cells[0].direction = 0;
-    path_trace_waypoints(board.search, board.memory, 0, fake.hooks());
-    OA_CHECK(route_of(unit) == 4u);
-
-    board.bind(8, 8);
-    set_route(unit, 0);
-    board.memory.unit = &unit;
-    board.search.cost_limit = 0;
-    board.search.found_cell = 0x00000002u;
-    board.search.start_x = 0;
-    board.search.start_y = 0;
-    board.cells[2].direction = 0;
-    board.cells[2].mark = 0;
-    board.cells[8 * 1 + 2].direction = 6;
-    board.cells[8 * 1 + 1].direction = 4;
-    board.cells[1].direction = 6;
-    fake.def.speed_byte = 0;
-    fake.shift = FootprintShift{};
-    path_trace_waypoints(board.search, board.memory, 0, fake.hooks());
-    OA_CHECK(route_of(unit) == 8u);
-    OA_CHECK(fake.store_count == 5);
-    OA_CHECK(fake.stored[0].x == 0);
-    OA_CHECK(fake.stored[1].x == 16);
-    OA_CHECK(fake.stored[4].x == 32);
-
-    board.search.found_cell = 4000;
-    board.search.start_x = 0;
-    board.search.start_y = 0;
-    fake.shift.along_x = 1;
-    path_trace_waypoints(board.search, board.memory, 1, fake.hooks());
-    OA_CHECK(fake.stored[1].x == static_cast<int16_t>(64008));
-
-    board.bind(64, 1);
-    set_route(unit, 0);
-    board.memory.unit = &unit;
-    board.search.cost_limit = 0;
-    board.search.straight_flag = 0;
-    board.search.around_flag = 0;
-    board.search.found_cell = 50;
-    board.search.start_x = 0;
-    board.search.start_y = 0;
-    for (int32_t x = 1; x <= 50; ++x) {
-        board.cells[static_cast<std::size_t>(x)].direction = 6;
+void check_mark() {
+    for (const PathMarkCellCase& item : path_mark_cell_cases) {
+        map::PathSearch search{};
+        search.width = item.search_width;
+        search.height = item.search_height;
+        std::vector<map::SearchCell> cells(64);
+        std::vector<uint32_t> marks(4);
+        cells[0].mark = item.cells_mark0;
+        cells[17].mark = item.cells_mark17;
+        marks[0] = item.marks_word0;
+        const auto search_before = snap_of(search);
+        const auto cells_before = snap_bytes(cells.data(), cells.size() * sizeof(map::SearchCell));
+        const auto marks_before = snap_bytes(marks.data(), marks.size() * sizeof(uint32_t));
+        path_mark_cell(search, cells, marks, item.x, item.y);
+        expect_recorded(
+            item.name,
+            path_mark_cell_search,
+            &search,
+            sizeof search,
+            search_before,
+            path_mark_cell_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+        expect_recorded(
+            item.name,
+            path_mark_cell_cells,
+            cells.data(),
+            cells_before.size(),
+            cells_before,
+            path_mark_cell_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+        expect_recorded(
+            item.name,
+            path_mark_cell_marks,
+            marks.data(),
+            marks_before.size(),
+            marks_before,
+            path_mark_cell_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
     }
-    board.cells[50].mark = 0x40;
-    fake.def.speed_byte = 1;
-    fake.shift = FootprintShift{};
-    path_trace_waypoints(board.search, board.memory, 0, fake.hooks());
-    OA_CHECK(route_of(unit) == 2u);
 }
 
-void check_prepare() {
-    auto game = std::make_unique<KingdomsGame>();
-    game->sim_tick = 10;
-    game->players[0].index = 0;
-    KingdomsUnit unit{};
-    unit.motion = 1;
-    unit.cell[0] = 2;
-    unit.cell[1] = 3;
-    unit.footprint_x = 4;
-    set_route(unit, 0x1f);
-    Board board;
-    board.bind(8, 8);
-    board.memory.unit = &unit;
-    board.search.seat_stamp[0] = 10;
-    Fake fake;
-    fake.seat = &game->players[0];
-    fake.def.turn_rate = 0;
-    fake.def.road_multiplier = 0;
-    fake.def.speed_byte = 1;
-    PathSearchWorld world{};
-    world.game = game.get();
-    int32_t counts[11] = {};
-    world.active_counts = counts;
-    world.active_slots = 11;
-    world.path_count_limit = 10;
-    path_prepare_search(board.search, board.memory, 0x5a000000u, world, fake.hooks());
-    OA_CHECK(board.search.budget == 98304);
-    OA_CHECK(route_of(unit) == 0x10u);
-    OA_CHECK(board.search.cost_class_7 == 8);
-    OA_CHECK(board.search.cost_class_other == 0x18);
-    OA_CHECK(board.search.cost_class_4 == 0x30);
-    OA_CHECK(board.search.cost_class_5 == 0x50);
-    OA_CHECK(board.search.step_cost[0] == 0);
-    OA_CHECK(board.search.step_cost[1] == 0x50);
-    OA_CHECK(board.search.step_cost[2] == 0x78);
-    OA_CHECK(board.search.step_cost[3] == 0xa0);
-    OA_CHECK(board.search.step_cost[4] == 0xc8);
-    OA_CHECK(board.search.step_cost[7] == 0x50);
-    OA_CHECK(board.search.extra_cost == 0x88);
-    OA_CHECK(board.search.depth_limit == 7);
-    OA_CHECK(board.search.direction_cost[0] == 0);
-    OA_CHECK(fake.mark_reads == 2);
-    OA_CHECK(fake.prime_flag == 0);
-    OA_CHECK(fake.probe_tag == 0x5a);
-    OA_CHECK(board.search.stored_cell_cost == 1);
-    OA_CHECK(board.search.cleared == 0);
-    OA_CHECK(board.search.start_x == 2);
-    OA_CHECK(board.search.start_y == 3);
+void check_budget() {
+    for (const PathBudgetFromTickAgeCase& item : path_budget_from_tick_age_cases) {
+        map::PathSearch search{};
+        search.seat_cursor = item.search_seat_cursor;
+        search.seat_stamp[0] = item.search_stamp0;
+        search.retry = item.search_retry;
+        KingdomsUnit unit{};
+        Motion motion{};
+        const Motion* motion_arg = nullptr;
+        if (item.unit_motion_ptr.buffer >= 0) {
+            unit.motion = 1;
+            motion_arg = &motion;
+        }
+        KingdomsUnitDef definition{};
+        definition.min_water_depth = item.definition_min_water;
+        definition.trait_flags = item.definition_traits;
+        KingdomsPlayer seat{};
+        seat.index = item.seat_index;
+        auto game = std::make_unique<KingdomsGame>();
+        game->sim_tick = item.game_tick;
+        int32_t active[1] = {item.active0};
+        int32_t out = item.out_value;
+        const auto search_before = snap_of(search);
+        const auto out_before = snap_of(out);
+        path_budget_from_tick_age(
+            search, unit, definition, motion_arg, seat, &out, *game, active, item.limit
+        );
+        expect_recorded(
+            item.name,
+            path_budget_from_tick_age_search,
+            &search,
+            sizeof search,
+            search_before,
+            path_budget_from_tick_age_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+        expect_recorded(
+            item.name,
+            path_budget_from_tick_age_out,
+            &out,
+            sizeof out,
+            out_before,
+            path_budget_from_tick_age_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+    }
+}
 
-    set_route(unit, 1);
-    path_prepare_search(board.search, board.memory, 0, world, fake.hooks());
-    OA_CHECK(route_of(unit) == 0);
-    set_route(unit, 2);
-    path_prepare_search(board.search, board.memory, 0, world, fake.hooks());
-    OA_CHECK(route_of(unit) == 0);
-    set_route(unit, 4);
-    path_prepare_search(board.search, board.memory, 0, world, fake.hooks());
-    OA_CHECK(route_of(unit) == 0);
-    set_route(unit, 8);
-    path_prepare_search(board.search, board.memory, 0, world, fake.hooks());
-    OA_CHECK(route_of(unit) == 0);
-
-    fake.def.turn_rate = 201;
-    fake.mark_reads = 0;
-    path_prepare_search(board.search, board.memory, 0, world, fake.hooks());
-    OA_CHECK(fake.mark_reads == 11);
-    OA_CHECK(board.search.step_cost[1] == 79);
-    OA_CHECK(board.search.step_cost[2] == 119);
-    OA_CHECK(board.search.step_cost[3] == 159);
-    OA_CHECK(board.search.step_cost[4] == 199);
-    OA_CHECK(board.search.extra_cost == 135);
-    OA_CHECK(board.search.depth_limit == 6);
-
-    fake.def.turn_rate = 500;
-    path_prepare_search(board.search, board.memory, 0, world, fake.hooks());
-    OA_CHECK(board.search.step_cost[1] == 50);
-
-    fake.def.turn_rate = 1000;
-    path_prepare_search(board.search, board.memory, 0, world, fake.hooks());
-    OA_CHECK(board.search.step_cost[1] == 0);
-    OA_CHECK(board.search.extra_cost == 0x10);
-    OA_CHECK(board.search.depth_limit == 4);
-
-    fake.def.turn_rate = 0;
-    fake.def.trait_flags = OA_KINGDOMS_TRAIT_FLOATER;
-    fake.def.min_water_depth = 1;
-    path_prepare_search(board.search, board.memory, 0, world, fake.hooks());
-    OA_CHECK(board.search.budget == 196608);
-    OA_CHECK(board.search.cost_class_4 == 0x140);
-    OA_CHECK(board.search.extra_cost == 680);
-    OA_CHECK(board.search.depth_limit == 14);
-
-    fake.def.trait_flags = 0;
-    fake.def.min_water_depth = 0;
-    fake.def.road_multiplier = 0x14000;
-    fake.def.turn_rate = 0;
-    path_prepare_search(board.search, board.memory, 0, world, fake.hooks());
-    OA_CHECK(board.search.cost_class_other == 30);
-    OA_CHECK(board.search.cost_class_4 == 60);
-    OA_CHECK(board.search.cost_class_5 == 100);
-    OA_CHECK(board.search.cost_class_7 == 8);
-
-    fake.def.road_multiplier = 0x13fff;
-    path_prepare_search(board.search, board.memory, 0, world, fake.hooks());
-    OA_CHECK(board.search.cost_class_other == 0x18);
-    fake.def.road_multiplier = -1;
-    path_prepare_search(board.search, board.memory, 0, world, fake.hooks());
-    OA_CHECK(board.search.cost_class_4 == 0x30);
-
-    fake.marks = 0x800;
-    fake.def.turn_rate = 800;
-    fake.def.road_multiplier = 32768;
-    path_prepare_search(board.search, board.memory, 0, world, fake.hooks());
-    OA_CHECK(board.search.step_cost[1] == 60);
-    fake.marks = 0x1000;
-    fake.def.road_multiplier = 0;
-    fake.def.water_multiplier = 32768;
-    path_prepare_search(board.search, board.memory, 0, world, fake.hooks());
-    OA_CHECK(board.search.step_cost[1] == 60);
-    fake.marks = 0;
-    fake.def.turn_rate = 0;
-    fake.def.water_multiplier = 0;
-
-    board.search.seat_stamp[0] = 10;
-    game->sim_tick = 310;
-    fake.def.road_multiplier = 0;
-    fake.def.trait_flags = 0;
-    path_prepare_search(board.search, board.memory, 0, world, fake.hooks());
-    OA_CHECK(board.search.budget == 1310720);
-
-    fake.blocked_value = 1;
-    fake.note_code = 0;
-    board.memory.unit = &unit;
-    path_prepare_search(board.search, board.memory, 3, world, fake.hooks());
-    OA_CHECK(fake.note_code == 0x1000);
-    OA_CHECK(fake.store_count == 0);
-    OA_CHECK(board.memory.unit == nullptr);
-    OA_CHECK(fake.restamp_calls > 0);
-
-    board.memory.unit = &unit;
-    unit.cell[0] = 80;
-    fake.blocked_value = 0;
-    path_prepare_search(board.search, board.memory, 3, world, fake.hooks());
-    OA_CHECK(fake.note_code == 0x2000);
-    OA_CHECK(board.memory.unit == nullptr);
-
-    int16_t* pairs = static_cast<int16_t*>(std::malloc(4 * sizeof(int16_t)));
-    OA_CHECK(pairs != nullptr);
-    pairs[0] = 1;
-    pairs[1] = 1;
-    pairs[2] = 4;
-    pairs[3] = 4;
-    fake.probe_begin = pairs;
-    fake.probe_end = pairs + 4;
-    board.memory.unit = &unit;
-    unit.cell[0] = 2;
-    unit.cell[1] = 3;
-    board.search.retry = 3;
-    path_prepare_search(board.search, board.memory, 0, world, fake.hooks());
-    OA_CHECK(board.cells[8 * 1 + 1].mark == 4);
-    OA_CHECK(board.search.nearest_x == 1);
-    OA_CHECK(board.search.nearest_y == 1);
-    OA_CHECK(fake.prime_flag == 1);
+void check_free() {
+    for (const PathFreeSearchGridCase& item : path_free_search_grid_cases) {
+        map::PathSearch search{};
+        const uint32_t touched = item.search_marks_ptr.buffer < 0 ? 0u : 1u;
+        const uint32_t cells = item.search_cells_ptr.buffer < 0 ? 0u : 2u;
+        const uint32_t nodes = item.search_nodes_ptr.buffer < 0 ? 0u : 3u;
+        const uint32_t heap = item.search_heap_ptr.buffer < 0 ? 0u : 4u;
+        search.touched_slot = touched;
+        search.cells_slot = cells;
+        search.node_slot = nodes;
+        search.heap_slot = heap;
+        Freed freed{};
+        GridReleaseHooks hooks{};
+        hooks.context = &freed;
+        hooks.release_blocks = on_release;
+        const auto before = snap_of(search);
+        path_free_search_grid(search, hooks);
+        OA_CHECK(std::memcmp(&search, before.data(), sizeof search) == 0);
+        OA_CHECK(freed.calls == 1);
+        OA_CHECK(freed.touched == touched);
+        OA_CHECK(freed.cells == cells);
+        OA_CHECK(freed.nodes == nodes);
+        OA_CHECK(freed.heap == heap);
+        OA_CHECK(item.call_count == 4);
+    }
 }
 
 void check_release() {
-    Board board;
-    board.bind(4, 4);
-    KingdomsUnit unit{};
-    PathSearchGoal goal;
-    PathSearchGoal other;
-    board.memory.unit = &unit;
-    board.memory.goal = &goal;
-    board.search.footprint = 9;
-    board.search.navigator = 4;
-    Fake fake;
-    path_release_search_if_match(board.search, board.memory, &other, fake.hooks());
-    OA_CHECK(board.memory.unit == &unit);
-    OA_CHECK(fake.restamp_calls == 0);
-    path_release_search_if_match(board.search, board.memory, &goal, fake.hooks());
-    OA_CHECK(board.search.release_count == 1);
-    OA_CHECK(fake.restamp_calls == 1);
-    OA_CHECK(fake.restamp_foot == 9u);
-    OA_CHECK(board.memory.unit == nullptr);
-    OA_CHECK(board.memory.goal == nullptr);
-    OA_CHECK(board.search.navigator == 0);
-    OA_CHECK(board.search.footprint == 0);
-
-    board.memory.unit = &unit;
-    board.search.footprint = 3;
-    board.search.navigator = 8;
-    board.memory.goal = &goal;
-    path_release_search(board.search, board.memory, fake.hooks());
-    OA_CHECK(board.memory.unit == nullptr);
-    OA_CHECK(board.search.footprint == 0);
-    OA_CHECK(board.search.navigator == 8);
-    OA_CHECK(board.memory.goal == &goal);
+    for (const PathReleaseSearchCase& item : path_release_search_cases) {
+        map::PathSearch search{};
+        KingdomsUnit units[4]{};
+        const UnitWindow window{units, units + 3};
+        const ByteSkip pointers[] = {{0x58, 0x5c}, {0x6c, 0x70}};
+        KingdomsUnit* unit_arg = nullptr;
+        if (item.search_unit_ptr.buffer >= 0) {
+            unit_arg = &units[3];
+            search.unit_slot = slot_of(window, unit_arg);
+        }
+        search.goal_slot = item.search_goal_word;
+        search.navigator = item.search_navigator_word;
+        data::defs_movement::MovementClass klass{};
+        ClassGrid grid{};
+        data::defs_movement::MovementClass* klass_arg = nullptr;
+        if (item.search_foot_ptr.buffer >= 0) {
+            search.footprint = 1;
+            klass.noted_unit = 7;
+            klass_arg = &klass;
+        }
+        const auto before = snap_of(search);
+        path_release_search(
+            search, unit_arg, nullptr, klass_arg, klass_arg == nullptr ? nullptr : &grid
+        );
+        expect_recorded(
+            item.name,
+            path_release_search_search,
+            &search,
+            sizeof search,
+            before,
+            path_release_search_changes,
+            item.first_change,
+            item.change_count,
+            pointers,
+            2
+        );
+        OA_CHECK(search.unit_slot == 0);
+        OA_CHECK(search.footprint == 0);
+        if (klass_arg != nullptr) {
+            OA_CHECK(klass.noted_unit == 0);
+        }
+    }
 }
 
-void check_free_grid() {
-    PathSearchMemory memory{};
-    memory.mask_block = std::malloc(4);
-    memory.grid_block = std::malloc(4);
-    memory.node_block = std::malloc(4);
-    memory.heap_block = std::malloc(4);
-    OA_CHECK(memory.mask_block != nullptr);
-    path_free_search_grid(memory);
-    OA_CHECK(memory.mask_block != nullptr);
-    PathSearchMemory empty{};
-    path_free_search_grid(empty);
+void check_release_match() {
+    for (const PathReleaseSearchIfMatchCase& item : path_release_search_if_match_cases) {
+        map::PathSearch search{};
+        KingdomsUnit units[4]{};
+        const UnitWindow window{units, units + 3};
+        const ByteSkip pointers[] = {{0x58, 0x5c}, {0x6c, 0x70}};
+        KingdomsUnit* unit_arg = nullptr;
+        if (item.search_unit_ptr.buffer >= 0) {
+            unit_arg = &units[3];
+            search.unit_slot = slot_of(window, unit_arg);
+        }
+        search.goal_slot = item.search_goal_word;
+        search.navigator = item.search_navigator_word;
+        search.release_count = item.search_release_count;
+        data::defs_movement::MovementClass klass{};
+        ClassGrid grid{};
+        data::defs_movement::MovementClass* klass_arg = nullptr;
+        if (item.search_foot_ptr.buffer >= 0) {
+            search.footprint = 1;
+            klass.noted_unit = 7;
+            klass_arg = &klass;
+        }
+        const auto before = snap_of(search);
+        path_release_search_if_match(
+            search, unit_arg, nullptr, item.goal, klass_arg, klass_arg == nullptr ? nullptr : &grid
+        );
+        expect_recorded(
+            item.name,
+            path_release_search_if_match_search,
+            &search,
+            sizeof search,
+            before,
+            path_release_search_if_match_changes,
+            item.first_change,
+            item.change_count,
+            pointers,
+            2
+        );
+        if (item.search_release_count == 0x7fffffff) {
+            OA_CHECK(static_cast<uint32_t>(search.release_count) == 0x80000000u);
+        }
+        if (item.goal != item.search_goal_word) {
+            OA_CHECK(search.unit_slot == slot_of(window, unit_arg));
+            OA_CHECK(search.footprint == 1u);
+        } else {
+            OA_CHECK(search.unit_slot == 0);
+            OA_CHECK(search.goal_slot == 0);
+            OA_CHECK(search.navigator == 0);
+            OA_CHECK(search.footprint == 0);
+        }
+        if (klass_arg != nullptr && item.call_count != 0) {
+            OA_CHECK(klass.noted_unit == 0);
+        }
+        if (klass_arg == nullptr || item.call_count == 0) {
+            OA_CHECK(klass_arg == nullptr || klass.noted_unit == 7);
+        }
+    }
 }
 
-void fill_seat(KingdomsPlayer& seat, uint8_t status, uint8_t index, uint8_t live) {
-    seat.occupied = 1;
-    seat.status = status;
-    seat.index = index;
-    seat.units_live = live;
+void check_expand() {
+    for (const PathExpandNeighborCase& item : path_expand_neighbor_cases) {
+        map::PathSearch search{};
+        search.free_head = item.search_free_head;
+        search.node_high_water = item.search_node_high;
+        search.node_capacity = item.search_node_cap;
+        search.heap_count = item.search_heap_count;
+        search.root_pending = item.search_root_pending;
+        search.width = item.search_width;
+        search.height = item.search_height;
+        search.cell_search_result = item.search_result_cost;
+        search.distance_weight = item.search_weight;
+        for (int index = 0; index < 8; ++index) {
+            search.turn_cost[index] = item.search_turn[index];
+            search.move_cost[index] = item.search_move[index];
+        }
+        search.extra_cost = item.search_extra;
+        search.depth_limit = item.search_depth_limit;
+        search.cost_class_4 = item.search_cost4;
+        search.cost_class_other = item.search_cost_other;
+        search.cost_class_7 = item.search_cost7;
+        search.cost_class_5 = item.search_cost5;
+        const std::size_t cell_count = static_cast<std::size_t>(item.search_width) *
+                                       static_cast<std::size_t>(item.search_height);
+        std::vector<map::SearchCell> cells(cell_count);
+        std::vector<uint32_t> marks(4);
+        const int octant = (item.cellarg_dir + item.step) & 7;
+        const int next_x = item.parent_px + k_step_dx[octant];
+        const int next_y = item.parent_py + k_step_dy[octant];
+        if (next_x >= 0 && next_y >= 0 && next_x < item.search_width &&
+            next_y < item.search_height) {
+            map::SearchCell& grid =
+                cells[static_cast<std::size_t>(item.search_width * next_y + next_x)];
+            grid.mark = item.cells_c_mark;
+            grid.direction = item.cells_c_dir;
+            grid.node_index = item.cells_c_node;
+        }
+        NodePack pack{};
+        pack.reset(8, 8);
+        pack.nodes[0].heap_slot = item.nodes_n0_slot;
+        pack.nodes[0].key = item.nodes_n0_key;
+        pack.nodes[1].heap_slot = item.nodes_n1_slot;
+        pack.nodes[1].cost_so_far = item.nodes_n1_cost;
+        pack.nodes[1].key = item.nodes_n1_key;
+        pack.nodes[1].step_cost = item.nodes_n1_step;
+        pack.nodes[4].cost_so_far = item.nodes_n4_cost;
+        const int32_t heap0 = heap_index(item.heap_h0.buffer, item.heap_h0.offset);
+        const int32_t heap1 = heap_index(item.heap_h1.buffer, item.heap_h1.offset);
+        if (heap0 >= 0) {
+            pack.heap[0] = heap0;
+        }
+        if (heap1 >= 0) {
+            pack.heap[1] = heap1;
+        }
+        map::SearchNode parent{};
+        parent.x = item.parent_px;
+        parent.y = item.parent_py;
+        parent.cost_so_far = item.parent_pcost;
+        parent.depth = item.parent_pdepth;
+        map::SearchCell cellarg{};
+        cellarg.direction = item.cellarg_dir;
+        cellarg.node_index = item.cellarg_node;
+        ExpandAnswers answers{};
+        answers.calls = path_expand_neighbor_calls;
+        answers.cursor = item.first_call;
+        answers.end = item.first_call + item.call_count;
+        TerrainClassHooks terrain{};
+        terrain.context = &answers;
+        terrain.terrain_class = expand_terrain;
+        map::HeldCallHooks held{};
+        held.context = &answers;
+        held.held_call = expand_held;
+        SearchStores stores = pack.stores(cells, marks);
+        const auto search_before = snap_of(search);
+        const auto cells_before = snap_bytes(cells.data(), cells.size() * sizeof(map::SearchCell));
+        const auto marks_before = snap_bytes(marks.data(), marks.size() * sizeof(uint32_t));
+        const auto nodes_before =
+            snap_bytes(pack.nodes.data(), pack.nodes.size() * sizeof(map::SearchNode));
+        const auto cell_before = snap_of(cellarg);
+        path_expand_neighbor(search, stores, parent, cellarg, item.step, terrain, nullptr, held);
+        OA_CHECK(cellarg.direction == item.cellarg_dir);
+        OA_CHECK(cellarg.node_index == item.cellarg_node);
+        OA_CHECK(answers.cursor == answers.end);
+        expect_recorded(
+            item.name,
+            path_expand_neighbor_search,
+            &search,
+            sizeof search,
+            search_before,
+            path_expand_neighbor_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+        expect_recorded(
+            item.name,
+            path_expand_neighbor_cells,
+            cells.data(),
+            cells_before.size(),
+            cells_before,
+            path_expand_neighbor_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+        expect_recorded(
+            item.name,
+            path_expand_neighbor_marks,
+            marks.data(),
+            marks_before.size(),
+            marks_before,
+            path_expand_neighbor_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+        expect_recorded(
+            item.name,
+            path_expand_neighbor_nodes,
+            pack.nodes.data(),
+            nodes_before.size(),
+            nodes_before,
+            path_expand_neighbor_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+        expect_recorded(
+            item.name,
+            path_expand_neighbor_cellarg,
+            &cellarg,
+            sizeof cellarg,
+            cell_before,
+            path_expand_neighbor_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+    }
+}
+
+void check_pop() {
+    for (const PathPopAndExpandCase& item : path_pop_and_expand_cases) {
+        map::PathSearch search{};
+        search.free_head = item.search_free_head;
+        search.heap_count = item.search_heap_count;
+        search.root_pending = item.search_root_pending;
+        search.width = item.search_width;
+        search.height = item.search_height;
+        search.neighbor_span = item.search_span;
+        search.distance_weight = item.search_weight;
+        search.expand_count = item.search_expand_count;
+        search.expand_total = item.search_expand_total;
+        std::vector<map::SearchCell> cells(64);
+        std::vector<uint32_t> marks(4);
+        NodePack pack{};
+        pack.reset(8, 8);
+        pack.nodes[0].heap_slot = item.nodes_n0_slot;
+        pack.nodes[0].x = item.nodes_n0_x;
+        pack.nodes[0].y = item.nodes_n0_y;
+        pack.nodes[1].heap_slot = item.nodes_n1_slot;
+        pack.nodes[1].x = item.nodes_n1_x;
+        pack.nodes[1].y = item.nodes_n1_y;
+        const int32_t heap0 = heap_index(item.heap_h0.buffer, item.heap_h0.offset);
+        const int32_t heap1 = heap_index(item.heap_h1.buffer, item.heap_h1.offset);
+        if (heap0 >= 0) {
+            pack.heap[0] = heap0;
+        }
+        if (heap1 >= 0) {
+            pack.heap[1] = heap1;
+        }
+        const int goal = item.search_width * item.nodes_n0_y + item.nodes_n0_x;
+        const int other = item.search_width * item.nodes_n1_y + item.nodes_n1_x;
+        cells[static_cast<std::size_t>(goal)].mark = item.cells_goal_mark;
+        cells[static_cast<std::size_t>(other)].mark = item.cells_other_mark;
+        CallCount counted{};
+        TerrainClassHooks terrain{};
+        terrain.context = &counted;
+        terrain.terrain_class = count_terrain;
+        map::HeldCallHooks held{};
+        SearchStores stores = pack.stores(cells, marks);
+        stores.sift_down = count_sift;
+        const auto search_before = snap_of(search);
+        const auto cells_before = snap_bytes(cells.data(), cells.size() * sizeof(map::SearchCell));
+        const auto nodes_before =
+            snap_bytes(pack.nodes.data(), pack.nodes.size() * sizeof(map::SearchNode));
+        const int32_t result = path_pop_and_expand(search, stores, terrain, nullptr, held);
+        OA_CHECK(result == item.result);
+        OA_CHECK(counted.terrain == 0);
+        const int32_t expect_sift =
+            (item.search_heap_count > 1 && item.search_root_pending != 0) ? 1 : 0;
+        OA_CHECK(pack.sift_calls == expect_sift);
+        expect_recorded(
+            item.name,
+            path_pop_and_expand_search,
+            &search,
+            sizeof search,
+            search_before,
+            path_pop_and_expand_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+        expect_recorded(
+            item.name,
+            path_pop_and_expand_cells,
+            cells.data(),
+            cells_before.size(),
+            cells_before,
+            path_pop_and_expand_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+        expect_recorded(
+            item.name,
+            path_pop_and_expand_nodes,
+            pack.nodes.data(),
+            nodes_before.size(),
+            nodes_before,
+            path_pop_and_expand_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+    }
+}
+
+void check_trace() {
+    for (const PathTraceWaypointsCase& item : path_trace_waypoints_cases) {
+        map::PathSearch search{};
+        search.width = item.search_width;
+        search.height = item.search_height;
+        search.start_x = item.search_start_x;
+        search.start_y = item.search_start_y;
+        search.found_x = item.search_found_x;
+        search.found_y = item.search_found_y;
+        search.cell_search_result = item.search_result;
+        search.class5_near_start = item.search_near;
+        search.class5_beyond_start = item.search_beyond;
+        std::vector<map::SearchCell> cells(
+            static_cast<std::size_t>(item.search_width) *
+            static_cast<std::size_t>(item.search_height)
+        );
+        paint_trace_directions(cells, item);
+        cells[4 * 24 + 20].mark = item.cells_mark;
+        cells[4 * 24 + 18].mark = item.cells_open_mark;
+        KingdomsUnitDef definition{};
+        definition.speed_byte = item.definition_speed;
+        KingdomsUnit unit{};
+        unit.flag_tail = item.unit_route;
+        data::defs_movement::MovementClass klass{};
+        klass.footprint_x = item.klass_fx;
+        klass.footprint_z = item.klass_fz;
+        KingdomsPlayer seat{};
+        Navigator nav{};
+        int32_t counts[OA_KINGDOMS_PLAYER_COUNT] = {};
+        SeatChoice choice{};
+        choice.seat = &seat;
+        choice.definition = item.unit_definition_ptr.buffer >= 0 ? &definition : nullptr;
+        choice.footprint_class = &klass;
+        SearchCaller caller{};
+        caller.navigator = &nav;
+        caller.counts = counts;
+        caller.units = UnitWindow{&unit, &unit};
+        const auto search_before = snap_of(search);
+        const auto cells_before = snap_bytes(cells.data(), cells.size() * sizeof(map::SearchCell));
+        const auto unit_before = snap_of(unit);
+        const auto nav_before = snap_of(nav);
+        path_trace_waypoints(search, cells, &unit, choice, item.mode, caller);
+        expect_recorded(
+            item.name,
+            path_trace_waypoints_search,
+            &search,
+            sizeof search,
+            search_before,
+            path_trace_waypoints_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+        expect_recorded(
+            item.name,
+            path_trace_waypoints_cells,
+            cells.data(),
+            cells_before.size(),
+            cells_before,
+            path_trace_waypoints_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+        expect_recorded(
+            item.name,
+            path_trace_waypoints_unit,
+            &unit,
+            sizeof unit,
+            unit_before,
+            path_trace_waypoints_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+        expect_recorded(
+            item.name,
+            path_trace_waypoints_nav,
+            &nav,
+            sizeof nav,
+            nav_before,
+            path_trace_waypoints_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+    }
+}
+
+void check_prepare() {
+    const ByteSkip navigator_word{0x68, 0x6c};
+    for (const PathPrepareSearchCase& item : path_prepare_search_cases) {
+        map::PathSearch search{};
+        search.width = item.search_width;
+        search.height = item.search_height;
+        search.cell_count = item.search_cell_count;
+        search.seat_cursor = item.search_seat_cursor;
+        search.seat_stamp[0] = item.search_stamp0;
+        search.move_cost[0] = item.search_move0;
+        std::vector<map::SearchCell> cells(static_cast<std::size_t>(item.search_cell_count));
+        std::vector<uint32_t> marks(4);
+        cells[0].mark = item.cells_mark0;
+        cells[7].mark = item.cells_mark7;
+        cells[8].mark = item.cells_mark8;
+        marks[0] = item.marks_word0;
+        marks[1] = item.marks_word1;
+        KingdomsUnit unit{};
+        unit.motion = 1;
+        unit.cell[0] = item.unit_cell_x;
+        unit.cell[1] = item.unit_cell_y;
+        unit.footprint_x = item.unit_foot_x;
+        unit.flag_tail = item.unit_route;
+        Motion motion{};
+        motion.flags = item.motion_flags;
+        KingdomsUnitDef definition{};
+        definition.water_multiplier = item.definition_water;
+        definition.road_multiplier = item.definition_road;
+        definition.turn_rate = item.definition_turn;
+        definition.min_water_depth = item.definition_min_water;
+        definition.trait_flags = item.definition_traits;
+        KingdomsPlayer seat{};
+        seat.index = item.seat_index;
+        auto game = std::make_unique<KingdomsGame>();
+        game->sim_tick = item.game_tick;
+        int32_t active[OA_KINGDOMS_PLAYER_COUNT] = {};
+        active[0] = item.active0;
+        int32_t counts[OA_KINGDOMS_PLAYER_COUNT] = {};
+        SeatChoice choice{};
+        choice.navigator = 7;
+        choice.motion = &motion;
+        choice.definition = &definition;
+        choice.seat = &seat;
+        SearchCaller caller{};
+        caller.counts = counts;
+        caller.units = UnitWindow{&unit, &unit};
+        caller.held_hooks.held_call = held_distance;
+        caller.game = game.get();
+        caller.active_counts = active;
+        caller.path_count_limit = item.limit;
+        const PathWaypoint probes[] = {
+            {item.probe_list_point[0], item.probe_list_point[1]},
+            {item.probe_list_point[2], item.probe_list_point[3]}
+        };
+        if (item.probe_list_point[0] != 0) {
+            caller.probes = probes;
+        }
+        const auto search_before = snap_of(search);
+        const auto unit_before = snap_of(unit);
+        const auto cells_before = snap_bytes(cells.data(), cells.size() * sizeof(map::SearchCell));
+        const auto marks_before = snap_bytes(marks.data(), marks.size() * sizeof(uint32_t));
+        path_prepare_search(search, cells, marks, unit, choice, caller);
+        expect_recorded(
+            item.name,
+            path_prepare_search_search,
+            &search,
+            sizeof search,
+            search_before,
+            path_prepare_search_changes,
+            item.first_change,
+            item.change_count,
+            &navigator_word,
+            1
+        );
+        expect_recorded(
+            item.name,
+            path_prepare_search_unit,
+            &unit,
+            sizeof unit,
+            unit_before,
+            path_prepare_search_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+        expect_recorded(
+            item.name,
+            path_prepare_search_cells,
+            cells.data(),
+            cells_before.size(),
+            cells_before,
+            path_prepare_search_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+        expect_recorded(
+            item.name,
+            path_prepare_search_marks,
+            marks.data(),
+            marks_before.size(),
+            marks_before,
+            path_prepare_search_changes,
+            item.first_change,
+            item.change_count,
+            nullptr,
+            0
+        );
+        OA_CHECK(search.navigator == 7u);
+        OA_CHECK(search.cell_search_phase == 0);
+    }
 }
 
 void check_advance() {
+    const ByteSkip unit_word{0x58, 0x5c};
+    for (const PathAdvanceSeatSearchesCase& item : path_advance_seat_searches_cases) {
+        map::PathSearch search{};
+        search.seat_cursor = item.search_seat_cursor;
+        search.goal_slot = static_cast<uint32_t>(item.search_goal);
+        search.share_numerator = item.search_numerator;
+        KingdomsUnit units[4]{};
+        KingdomsUnit& unit = units[3];
+        const UnitWindow window{units, units + 3};
+        const auto slot = slot_of(window, &unit);
+        search.unit_cursor[0] = item.search_cursor0.buffer >= 0 ? slot : 0;
+        const bool held_unit = item.search_unit_ptr.buffer >= 0;
+        search.unit_slot = held_unit ? slot : 0;
+        unit.flags = item.unit_flags;
+        SeatChoice choice{};
+        std::vector<SeatWalk> walks(static_cast<std::size_t>(path_search_seats));
+        for (SeatWalk& walk : walks) {
+            walk.first_slot = slot;
+            walk.last_slot = slot;
+            walk.choices = std::span<const SeatChoice>(&choice, 1);
+        }
+        auto game = std::make_unique<KingdomsGame>();
+        game->sim_tick = item.game_tick;
+        game->player_count = item.game_players;
+        game->players[0].occupied = static_cast<uint32_t>(item.game_p0_occupied);
+        game->players[0].units_live = item.game_p0_live;
+        game->players[0].status = item.game_p0_status;
+        game->players[0].index = item.game_p0_index;
+        game->players[1].occupied = static_cast<uint32_t>(item.game_p1_occupied);
+        game->players[1].units_live = item.game_p1_live;
+        game->players[1].status = item.game_p1_status;
+        game->players[1].index = item.game_p1_index;
+        int32_t active[OA_KINGDOMS_PLAYER_COUNT] = {};
+        active[0] = item.active0;
+        active[1] = item.active1;
+        int32_t counts[OA_KINGDOMS_PLAYER_COUNT] = {};
+        std::vector<map::SearchCell> cells(8);
+        std::vector<uint32_t> marks(1);
+        NodePack pack{};
+        pack.reset(2, 2);
+        CallCount counted{};
+        TerrainClassHooks terrain{};
+        terrain.context = &counted;
+        terrain.terrain_class = count_terrain;
+        SearchCaller caller{};
+        caller.counts = counts;
+        caller.units = window;
+        caller.game = game.get();
+        caller.active_counts = active;
+        caller.visit_modulus = item.modulus_owner_modulus;
+        caller.walks = walks;
+        SearchStores stores = pack.stores(cells, marks);
+        const auto before = snap_of(search);
+        path_advance_seat_searches(search, stores, item.divisor, caller, terrain);
+        const ByteSkip* skips = held_unit ? &unit_word : nullptr;
+        const int skip_count = held_unit ? 1 : 0;
+        expect_recorded(
+            item.name,
+            path_advance_seat_searches_search,
+            &search,
+            sizeof search,
+            before,
+            path_advance_seat_searches_changes,
+            item.first_change,
+            item.change_count,
+            skips,
+            skip_count
+        );
+        if (held_unit) {
+            OA_CHECK(search.unit_slot == 0);
+        }
+        OA_CHECK(counted.terrain == 0);
+    }
+}
+
+void check_phase_and_limit() {
     auto game = std::make_unique<KingdomsGame>();
+    game->sim_tick = 100;
     game->player_count = 1;
-    game->sim_tick = 20;
-    fill_seat(game->players[0], 1, 0, 1);
-    fill_seat(game->players[1], 1, 1, 0);
-    int32_t counts[11] = {};
-    counts[0] = 1;
-    counts[1] = 1;
-    PathSearchWorld world{};
-    world.game = game.get();
-    world.active_counts = counts;
-    world.active_slots = 11;
-    world.path_count_limit = 10;
-    world.visit_modulus = 3;
-    KingdomsUnit unit{};
+    game->players[0].occupied = 1;
+    game->players[0].status = 1;
+    game->players[0].index = 0;
+    KingdomsUnit units[2]{};
+    KingdomsUnit& unit = units[1];
     unit.flags = OA_KINGDOMS_UNIT_ALIVE;
     unit.motion = 1;
     unit.cell[0] = 1;
     unit.cell[1] = 1;
-    unit.footprint_x = 0;
-    PathSearchGoal goal;
-    Board board;
-    board.bind(8, 8);
-    board.memory.unit = &unit;
-    board.memory.goal = &goal;
-    board.search.phase = 0;
-    board.search.seat_cursor = 0;
-    board.search.share_numerator = 100;
-    Fake fake;
-    fake.seat = &game->players[0];
-    fake.goal = &goal;
-    fake.def.turn_rate = 0;
-    path_advance_seat_searches(board.search, board.memory, 1, world, fake.hooks());
-    OA_CHECK(board.search.pass_count == 1);
-    OA_CHECK(board.search.worked_count == 1);
-    OA_CHECK(board.search.budget_left == -404);
-    OA_CHECK(board.search.seat_share[0] == -420);
-    OA_CHECK(board.search.seat_share[1] == 16);
-    OA_CHECK(board.search.phase == 1);
-    OA_CHECK(fake.prime_calls == 1);
+    unit.footprint_x = 4;
+    Motion motion{};
+    KingdomsUnitDef definition{};
+    definition.turn_rate = 200;
+    KingdomsPlayer seat{};
+    SeatChoice choice{};
+    choice.motion = &motion;
+    choice.definition = &definition;
+    choice.seat = &seat;
+    choice.navigator = 7;
+    std::vector<SeatWalk> walks(static_cast<std::size_t>(path_search_seats));
+    for (SeatWalk& walk : walks) {
+        walk.first_slot = 1;
+        walk.last_slot = 1;
+        walk.choices = std::span<const SeatChoice>(&choice, 1);
+    }
+    int32_t active[OA_KINGDOMS_PLAYER_COUNT] = {};
+    active[0] = 1;
+    int32_t counts[OA_KINGDOMS_PLAYER_COUNT] = {};
+    std::vector<map::SearchCell> cells(64);
+    std::vector<uint32_t> marks(4);
+    NodePack pack{};
+    pack.reset(4, 4);
+    SearchCaller caller{};
+    caller.counts = counts;
+    caller.units = UnitWindow{units, &unit};
+    caller.held_hooks.held_call = held_distance;
+    caller.game = game.get();
+    caller.active_counts = active;
+    caller.path_count_limit = 10;
+    caller.visit_modulus = 0;
+    caller.walks = walks;
+    map::PathSearch search{};
+    search.width = 8;
+    search.height = 8;
+    search.cell_count = 64;
+    search.seat_cursor = 0;
+    search.seat_stamp[0] = 100;
+    search.unit_slot = 1;
+    search.share_numerator = 500;
+    search.cell_search_phase = 3;
+    SearchStores stores = pack.stores(cells, marks);
+    TerrainClassHooks terrain{};
+    path_advance_seat_searches(search, stores, 1, caller, terrain);
+    OA_CHECK(search.stage == 1);
+    OA_CHECK(search.cell_search_phase == 0);
+    OA_CHECK(search.start_distance == 42);
+    OA_CHECK(search.work_spent == 500);
+    OA_CHECK(search.expand_count == 0);
 
-    PathSearch skipped{};
-    skipped.share_numerator = 100;
-    path_advance_seat_searches(skipped, board.memory, 0, world, fake.hooks());
-    OA_CHECK(skipped.pass_count == 0);
-    game->player_count = 0;
-    path_advance_seat_searches(skipped, board.memory, 1, world, fake.hooks());
-    OA_CHECK(skipped.pass_count == 0);
+    map::PathSearch limited{};
+    limited.width = 8;
+    limited.height = 8;
+    limited.cell_count = 64;
+    limited.seat_cursor = 0;
+    limited.seat_stamp[0] = 100;
+    limited.unit_slot = 1;
+    limited.share_numerator = 1;
+    limited.stage = 2;
+    limited.heap_count = 1;
+    limited.root_pending = 0;
+    limited.expand_count = 0;
+    limited.expand_limit = 0;
+    limited.retry = 0;
+    limited.neighbor_span = -1;
+    pack.nodes[0].x = 1;
+    pack.nodes[0].y = 1;
+    pack.nodes[0].heap_slot = 0;
+    pack.heap[0] = 0;
+    cells[8 * 1 + 1].mark = 0;
+    stores = pack.stores(cells, marks);
+    path_advance_seat_searches(limited, stores, 1, caller, terrain);
+    OA_CHECK(limited.expand_count == 0);
+    OA_CHECK(limited.retry == 1);
+}
+
+void check_give_up() {
+    auto game = std::make_unique<KingdomsGame>();
+    game->sim_tick = 100;
     game->player_count = 1;
-
-    PathSearch empty{};
-    empty.share_numerator = 100;
-    counts[0] = 0;
-    counts[1] = 0;
-    path_advance_seat_searches(empty, board.memory, 1, world, fake.hooks());
-    OA_CHECK(empty.pass_count == 1);
-    OA_CHECK(empty.empty_count == 1);
-
-    counts[0] = 1;
-    game->players[0].status = 2;
-    PathSearch status_b{};
-    status_b.share_numerator = 10;
-    board.memory.unit = nullptr;
-    path_advance_seat_searches(status_b, board.memory, 1, world, fake.hooks());
-    OA_CHECK(status_b.empty_count == 0);
-    game->players[0].status = 4;
-    PathSearch status_bad{};
-    status_bad.share_numerator = 10;
-    path_advance_seat_searches(status_bad, board.memory, 1, world, fake.hooks());
-    OA_CHECK(status_bad.empty_count == 1);
+    game->players[0].occupied = 1;
     game->players[0].status = 1;
-    game->players[0].index = 10;
-    PathSearch index_ten{};
-    path_advance_seat_searches(index_ten, board.memory, 1, world, fake.hooks());
-    OA_CHECK(index_ten.empty_count == 1);
-
     game->players[0].index = 0;
-    game->players[0].occupied = 0;
-    fill_seat(game->players[10], 1, 3, 1);
-    counts[0] = 0;
-    counts[10] = 4;
-    PathSearch past{};
-    past.share_numerator = 10;
-    path_advance_seat_searches(past, board.memory, 1, world, fake.hooks());
-    OA_CHECK(past.empty_count == 1);
-    OA_CHECK(past.pass_count == 1);
-}
-
-void check_give_up_square() {
-    auto game = std::make_unique<KingdomsGame>();
-    game->player_count = 1;
-    game->sim_tick = 4;
-    fill_seat(game->players[0], 3, 0, 1);
-    int32_t counts[11] = {};
-    counts[0] = 2;
-    PathSearchWorld world{};
-    world.game = game.get();
-    world.active_counts = counts;
-    world.active_slots = 11;
-    world.visit_modulus = 1;
-    KingdomsUnit unit{};
+    KingdomsUnit units[2]{};
+    KingdomsUnit& unit = units[1];
     unit.flags = OA_KINGDOMS_UNIT_ALIVE;
-    unit.motion = 1;
-    Board board;
-    board.bind(4, 4);
-    board.memory.unit = &unit;
-    board.search.phase = 4;
-    board.search.retry = 3;
-    board.search.share_numerator = 10;
-    board.search.navigator = 1;
-    Fake fake;
-    fake.seat = &game->players[0];
-    path_advance_seat_searches(board.search, board.memory, 1, world, fake.hooks());
-    OA_CHECK(fake.terrain_calls == 81);
-    OA_CHECK(fake.blocked_calls == 81);
-    OA_CHECK(fake.zero_directions == 81);
-    OA_CHECK(fake.store_count == 0);
-    OA_CHECK(board.memory.unit == nullptr);
-    OA_CHECK(board.search.worked_count == 1);
-    OA_CHECK(fake.restamp_calls == 1);
+    KingdomsPlayer seat{};
+    Navigator nav{};
+    SeatChoice choice{};
+    choice.seat = &seat;
+    std::vector<SeatWalk> walks(static_cast<std::size_t>(path_search_seats));
+    for (SeatWalk& walk : walks) {
+        walk.first_slot = 1;
+        walk.last_slot = 1;
+        walk.choices = std::span<const SeatChoice>(&choice, 1);
+    }
+    int32_t active[OA_KINGDOMS_PLAYER_COUNT] = {};
+    active[0] = 1;
+    int32_t counts[OA_KINGDOMS_PLAYER_COUNT] = {};
+    std::vector<map::SearchCell> cells(4);
+    std::vector<uint32_t> marks(1);
+    NodePack pack{};
+    pack.reset(2, 2);
+    CallCount counted{};
+    TerrainClassHooks terrain{};
+    terrain.context = &counted;
+    terrain.terrain_class = count_terrain;
+    SearchCaller caller{};
+    caller.navigator = &nav;
+    caller.counts = counts;
+    caller.units = UnitWindow{units, &unit};
+    caller.game = game.get();
+    caller.active_counts = active;
+    caller.visit_modulus = 0;
+    caller.walks = walks;
+    map::PathSearch search{};
+    search.seat_cursor = 0;
+    search.unit_slot = 1;
+    search.share_numerator = 20;
+    search.stage = 2;
+    search.retry = 3;
+    search.heap_count = 0;
+    search.root_pending = 0;
+    search.expand_limit = 100;
+    SearchStores stores = pack.stores(cells, marks);
+    path_advance_seat_searches(search, stores, 1, caller, terrain);
+    OA_CHECK(search.unit_slot == 0);
+    OA_CHECK(search.retry == 3);
+    OA_CHECK(nav.flags == 8);
+    OA_CHECK(search.expand_count == 0);
+    OA_CHECK(counted.terrain == 0);
+    OA_CHECK(search.pass_count == 1);
 }
 
-void check_step_costs() {
-    auto game = std::make_unique<KingdomsGame>();
-    game->player_count = 1;
-    game->sim_tick = 1;
-    fill_seat(game->players[0], 1, 0, 1);
-    int32_t counts[11] = {};
-    counts[0] = 1;
-    PathSearchWorld world{};
-    world.game = game.get();
-    world.active_counts = counts;
-    world.active_slots = 11;
-    world.path_count_limit = 10;
+void check_grow() {
+    map::PathSearch search{};
+    search.free_head = -1;
+    search.node_high_water = 1;
+    search.node_capacity = 1;
+    search.heap_count = 1;
+    search.root_pending = 0;
+    search.width = 16;
+    search.height = 16;
+    search.cost_class_4 = 48;
+    std::vector<map::SearchCell> cells(256);
+    std::vector<uint32_t> marks(4);
+    NodePack pack{};
+    pack.reset(32, 32);
+    pack.nodes[0].heap_slot = 0;
+    pack.heap[0] = 0;
+    map::SearchNode parent{};
+    parent.x = 4;
+    parent.y = 4;
+    map::SearchCell cellarg{};
+    ExpandAnswers answers{};
+    PathExpandNeighborCall calls[] = {
+        {path_expand_neighbor_calls_terrain, 3, {}, {-1, 4}},
+        {path_expand_neighbor_calls_held, 3, {}, {-1, 10}},
+    };
+    answers.calls = calls;
+    answers.cursor = 0;
+    answers.end = 2;
+    TerrainClassHooks terrain{};
+    terrain.context = &answers;
+    terrain.terrain_class = expand_terrain;
+    map::HeldCallHooks held{};
+    held.context = &answers;
+    held.held_call = expand_held;
+    SearchStores stores = pack.stores(cells, marks);
+    stores.grow_nodes = grow_to_seventeen;
+    stores.sift_down = count_sift;
+    path_expand_neighbor(search, stores, parent, cellarg, 0, terrain, nullptr, held);
+    OA_CHECK(pack.grow_calls == 1);
+    OA_CHECK(search.node_capacity == 17);
+    OA_CHECK(search.heap_count == 2);
+    OA_CHECK(answers.cursor == answers.end);
+}
+
+struct GoalNotes {
+    int32_t calls{};
+    uint32_t bits{};
+};
+
+void count_goal(void* context, oa::kingdoms::oa_ref32, uint32_t bits) {
+    GoalNotes& notes = *static_cast<GoalNotes*>(context);
+    notes.calls += 1;
+    notes.bits = bits;
+}
+
+int32_t pin_kind(void* context, map::PathSearch&, int32_t, int32_t, int32_t) {
+    return *static_cast<const int32_t*>(context);
+}
+
+uint32_t pin_cost(void* context, void*, uint32_t, uint32_t) {
+    return *static_cast<const uint32_t*>(context);
+}
+
+struct OpenGrid {
+    map::PathSearch search{};
+    std::vector<map::SearchCell> cells{256};
+    std::vector<uint32_t> marks{4};
+    NodePack pack{};
+    int32_t kind{4};
+    uint32_t held_cost{1};
+    map::SearchNode parent{};
+
+    OpenGrid() {
+        pack.reset(8, 8);
+        search.width = 16;
+        search.height = 16;
+        search.free_head = -1;
+        search.node_capacity = 8;
+        parent.x = 4;
+        parent.y = 4;
+    }
+
+    void open(int32_t step) {
+        map::SearchCell cellarg{};
+        TerrainClassHooks terrain{};
+        terrain.context = &kind;
+        terrain.terrain_class = pin_kind;
+        map::HeldCallHooks held{};
+        held.context = &held_cost;
+        held.held_call = pin_cost;
+        SearchStores stores = pack.stores(cells, marks);
+        stores.sift_down = count_sift;
+        path_expand_neighbor(search, stores, parent, cellarg, step, terrain, nullptr, held);
+    }
+};
+
+struct Prepared {
+    std::unique_ptr<KingdomsGame> game{std::make_unique<KingdomsGame>()};
     KingdomsUnit unit{};
-    unit.flags = OA_KINGDOMS_UNIT_ALIVE;
-    unit.motion = 1;
-    Board board;
-    board.bind(8, 8);
-    board.memory.unit = &unit;
-    board.search.phase = 2;
-    board.search.heap_count = 1;
-    board.search.capacity = 8;
-    board.search.expand_count = 0;
-    board.search.expand_limit = 50;
-    board.search.neighbor_span = -1;
-    board.search.share_numerator = 10;
-    board.search.start_x = 1;
-    board.search.start_y = 1;
-    board.nodes[0].x = 1;
-    board.nodes[0].y = 1;
-    board.nodes[0].heap_index = 0;
-    board.heap[0] = &board.nodes[0];
-    Fake fake;
-    fake.seat = &game->players[0];
-    path_advance_seat_searches(board.search, board.memory, 1, world, fake.hooks());
-    OA_CHECK(board.search.step_spent == 10);
-    OA_CHECK(board.search.neighbor_span == 2);
+    KingdomsUnitDef definition{};
+    KingdomsPlayer seat{};
+    Motion motion{};
+    Navigator nav{};
+    GoalNotes notes{};
+    int32_t active[OA_KINGDOMS_PLAYER_COUNT]{};
+    int32_t counts[OA_KINGDOMS_PLAYER_COUNT]{};
+    SeatChoice choice{};
+    SearchCaller caller{};
+    map::PathSearch search{};
+    std::vector<map::SearchCell> cells{64};
+    std::vector<uint32_t> marks{4};
 
-    board.bind(8, 8);
-    board.memory.unit = &unit;
-    board.search.phase = 2;
-    board.search.heap_count = 1;
-    board.search.capacity = 8;
-    board.search.expand_count = 0;
-    board.search.expand_limit = 50;
-    board.search.neighbor_span = -1;
-    board.search.share_numerator = 10;
-    board.search.start_x = 1;
-    board.search.start_y = 1;
-    board.nodes[0].x = 1;
-    board.nodes[0].y = 1;
-    board.nodes[0].heap_index = 0;
-    board.heap[0] = &board.nodes[0];
-    board.cells[9].mark = 4;
-    path_advance_seat_searches(board.search, board.memory, 1, world, fake.hooks());
-    OA_CHECK(board.search.step_spent == 60);
-}
+    Prepared() {
+        game->sim_tick = 100;
+        game->player_count = 1;
+        unit.motion = 1;
+        unit.cell[0] = 1;
+        unit.cell[1] = 1;
+        definition.turn_rate = 200;
+        choice.motion = &motion;
+        choice.definition = &definition;
+        choice.seat = &seat;
+        choice.navigator = 7;
+        caller.navigator = &nav;
+        caller.counts = counts;
+        caller.units = UnitWindow{&unit, &unit};
+        caller.game = game.get();
+        caller.active_counts = active;
+        caller.path_count_limit = 10;
+        caller.held_hooks.held_call = held_distance;
+        caller.navigator_hooks.context = &notes;
+        caller.navigator_hooks.mark_goal = count_goal;
+        search.width = 8;
+        search.height = 8;
+        search.cell_count = 64;
+        search.seat_stamp[0] = 100;
+    }
 
-void check_hold_releases() {
+    void run() { path_prepare_search(search, cells, marks, unit, choice, caller); }
+};
+
+struct AdvanceRig {
+    std::unique_ptr<KingdomsGame> game{std::make_unique<KingdomsGame>()};
+    KingdomsUnit units[5]{};
+    Motion motion{};
+    SeatChoice choice{};
+    std::vector<SeatWalk> walks{static_cast<std::size_t>(path_search_seats)};
+    int32_t active[OA_KINGDOMS_PLAYER_COUNT]{};
+    std::vector<map::SearchCell> cells{4};
+    std::vector<uint32_t> marks{1};
+    NodePack pack{};
+    SearchCaller caller{};
+    map::PathSearch search{};
+
+    AdvanceRig() {
+        game->player_count = 1;
+        game->sim_tick = 10;
+        game->players[0].occupied = 1;
+        game->players[0].status = 1;
+        game->players[0].index = 0;
+        pack.reset(2, 2);
+        choice.motion = &motion;
+        for (SeatWalk& walk : walks) {
+            walk.first_slot = 1;
+            walk.last_slot = 1;
+            walk.choices = std::span<const SeatChoice>(&choice, 1);
+        }
+        active[0] = 1;
+        caller.game = game.get();
+        caller.active_counts = active;
+        caller.units = UnitWindow{units, units + 4};
+        caller.walks = walks;
+        caller.visit_modulus = 1;
+        search.share_numerator = 40;
+    }
+
+    void go() {
+        SearchStores stores = pack.stores(cells, marks);
+        path_advance_seat_searches(search, stores, 1, caller, TerrainClassHooks{});
+    }
+};
+
+void check_budget_edges() {
     auto game = std::make_unique<KingdomsGame>();
-    game->player_count = 1;
-    game->sim_tick = 1;
-    fill_seat(game->players[0], 1, 0, 1);
-    int32_t counts[11] = {};
-    counts[0] = 1;
-    PathSearchWorld world{};
-    world.game = game.get();
-    world.active_counts = counts;
-    world.active_slots = 11;
-    world.path_count_limit = 10;
+    game->sim_tick = 50;
     KingdomsUnit unit{};
-    unit.flags = OA_KINGDOMS_UNIT_ALIVE | 0x1000u;
     unit.motion = 1;
-    Board board;
-    board.bind(4, 4);
-    board.memory.unit = &unit;
-    board.search.phase = 0;
-    board.search.footprint = 1;
-    board.search.share_numerator = 10;
-    Fake fake;
-    fake.seat = &game->players[0];
-    path_advance_seat_searches(board.search, board.memory, 1, world, fake.hooks());
-    OA_CHECK(board.search.phase == 0);
-    OA_CHECK(fake.prime_calls == 0);
-    OA_CHECK(fake.restamp_calls == 1);
-    OA_CHECK(board.memory.unit == nullptr);
+    Motion motion{};
+    KingdomsUnitDef definition{};
+    definition.min_water_depth = 3;
+    KingdomsPlayer seat{};
+    map::PathSearch search{};
+    int32_t active[OA_KINGDOMS_PLAYER_COUNT]{};
+    int32_t out = 0;
+    path_budget_from_tick_age(search, unit, definition, &motion, seat, &out, *game, active, 10);
+    OA_CHECK(out == 98304);
+    definition.trait_flags = OA_KINGDOMS_TRAIT_FLOATER;
+    definition.min_water_depth = 0;
+    search.seat_stamp[0] = 0;
+    out = 0;
+    path_budget_from_tick_age(search, unit, definition, &motion, seat, &out, *game, active, 10);
+    OA_CHECK(out == 98304);
+    definition.trait_flags = 0;
+    search.seat_stamp[0] = 100;
+    game->sim_tick = 400;
+    out = 0;
+    path_budget_from_tick_age(search, unit, definition, &motion, seat, &out, *game, active, 10);
+    OA_CHECK(out == 9699328);
+    game->sim_tick = 401;
+    out = 0;
+    path_budget_from_tick_age(search, unit, definition, &motion, seat, &out, *game, active, 10);
+    OA_CHECK(out == 9699328);
 }
 
-void check_visit_cost() {
-    auto game = std::make_unique<KingdomsGame>();
-    game->player_count = 1;
-    game->sim_tick = 1;
-    fill_seat(game->players[0], 1, 0, 1);
-    int32_t counts[11] = {};
-    counts[0] = 1;
-    PathSearchWorld world{};
-    world.game = game.get();
-    world.active_counts = counts;
-    world.active_slots = 11;
-    world.path_count_limit = 10;
-    world.visit_modulus = 10;
-    Board board;
-    board.bind(4, 4);
-    board.search.share_numerator = 10;
-    Fake fake;
-    fake.seat = &game->players[0];
-    path_advance_seat_searches(board.search, board.memory, 1, world, fake.hooks());
-    OA_CHECK(board.search.step_spent == 7);
-    OA_CHECK(board.search.budget_left == -4);
+void check_open_edges() {
+    OpenGrid keyed{};
+    keyed.search.move_cost[0] = 10;
+    keyed.search.distance_weight = 0x10000;
+    keyed.open(0);
+    OA_CHECK(keyed.pack.nodes[0].cost_so_far == 10);
+    OA_CHECK(keyed.pack.nodes[0].key == 11);
+    OA_CHECK(keyed.pack.up_index == 0);
+
+    OpenGrid steep{};
+    steep.kind = 7;
+    steep.search.cost_class_7 = 99;
+    steep.search.cost_class_other = 11;
+    steep.open(0);
+    OA_CHECK(steep.pack.nodes[0].step_cost == 99);
+
+    OpenGrid straight{};
+    straight.search.extra_cost = 50;
+    straight.search.depth_limit = 5;
+    straight.open(0);
+    OA_CHECK(straight.pack.nodes[0].cost_so_far == 0);
+
+    OpenGrid limited{};
+    limited.search.extra_cost = 50;
+    limited.search.depth_limit = 3;
+    limited.parent.depth = 3;
+    limited.open(1);
+    OA_CHECK(limited.pack.nodes[0].cost_so_far == 0);
+
+    OpenGrid second{};
+    second.search.heap_count = 1;
+    second.search.node_high_water = 1;
+    second.pack.heap[0] = 0;
+    second.pack.nodes[0].heap_slot = 0;
+    second.search.move_cost[0] = 10;
+    second.open(0);
+    OA_CHECK(second.pack.nodes[1].heap_slot == 1);
+    OA_CHECK(second.pack.up_index == 1);
+
+    OpenGrid rooted{};
+    rooted.search.root_pending = 1;
+    rooted.search.heap_count = 1;
+    rooted.pack.heap[0] = 0;
+    rooted.pack.nodes[0].heap_slot = 0;
+    rooted.open(0);
+    OA_CHECK(rooted.search.root_pending == 0);
+    OA_CHECK(rooted.pack.sift_calls == 1);
+
+    OpenGrid cheaper{};
+    cheaper.cells[3 * 16 + 3].mark = 1;
+    cheaper.cells[3 * 16 + 3].node_index = 0;
+    cheaper.pack.nodes[0].cost_so_far = 100;
+    cheaper.open(1);
+    OA_CHECK(cheaper.pack.nodes[0].depth == 1);
+
+    OpenGrid closed{};
+    closed.cells[3 * 16 + 4].mark = 2;
+    closed.cells[3 * 16 + 4].direction = 5;
+    closed.cells[3 * 16 + 4].node_index = 0;
+    closed.pack.nodes[0].cost_so_far = 100;
+    closed.open(0);
+    OA_CHECK(closed.pack.nodes[0].cost_so_far == 100);
+    OA_CHECK(closed.cells[3 * 16 + 4].direction == 5);
+    OA_CHECK(closed.cells[3 * 16 + 4].node_index == 0);
+}
+
+void check_pop_weight() {
+    OpenGrid grid{};
+    grid.search.expand_count = 99;
+    grid.search.distance_weight = 5;
+    grid.search.heap_count = 1;
+    grid.pack.heap[0] = 0;
+    grid.pack.nodes[0].x = 1;
+    grid.pack.nodes[0].y = 1;
+    grid.pack.nodes[0].heap_slot = 0;
+    grid.cells[1 * 16 + 1].mark = 4;
+    SearchStores stores = grid.pack.stores(grid.cells, grid.marks);
+    stores.sift_down = count_sift;
+    const int32_t found = path_pop_and_expand(
+        grid.search, stores, TerrainClassHooks{}, nullptr, map::HeldCallHooks{}
+    );
+    OA_CHECK(found == 1);
+    OA_CHECK(grid.search.expand_count == 100);
+    OA_CHECK(grid.search.distance_weight == 5);
+}
+
+void check_route_bits() {
+    map::PathSearch search{};
+    search.width = 4;
+    search.height = 4;
+    search.start_x = 1;
+    search.start_y = 0;
+    search.found_x = 1;
+    search.found_y = 1;
+    std::vector<map::SearchCell> cells(16);
+    cells[1 * 4 + 1].mark = 0x40;
+    cells[1 * 4 + 1].direction = 4;
+    KingdomsUnit unit{};
+    KingdomsUnitDef definition{};
+    definition.speed_byte = 10;
+    data::defs_movement::MovementClass klass{};
+    KingdomsPlayer seat{};
+    Navigator nav{};
+    int32_t counts[OA_KINGDOMS_PLAYER_COUNT]{};
+    SeatChoice choice{};
+    choice.seat = &seat;
+    choice.definition = &definition;
+    choice.footprint_class = &klass;
+    SearchCaller caller{};
+    caller.navigator = &nav;
+    caller.counts = counts;
+    caller.units = UnitWindow{&unit, &unit};
+    path_trace_waypoints(search, cells, &unit, choice, 0, caller);
+    OA_CHECK(unit.flag_tail == 1u);
+
+    unit.flag_tail = 1;
+    cells[1 * 4 + 1].mark = 0x40;
+    cells[1 * 4 + 1].direction = 4;
+    path_trace_waypoints(search, cells, &unit, choice, 0, caller);
+    OA_CHECK(unit.flag_tail == 3u);
+}
+
+void check_prepare_edges() {
+    Prepared aged{};
+    aged.game->sim_tick = 400;
+    aged.search.turn_cost[0] = 9;
+    aged.run();
+    OA_CHECK(aged.search.distance_weight == 0x140000);
+    OA_CHECK(aged.search.turn_cost[0] == 0);
+
+    Prepared marked{};
+    marked.cells.assign(300, {});
+    marked.marks.assign(4, 0);
+    marked.search.cell_count = 257;
+    marked.marks[1] = 1u;
+    marked.cells[256].mark = 9;
+    marked.cells[257].mark = 7;
+    marked.run();
+    OA_CHECK(marked.cells[256].mark == 0);
+    OA_CHECK(marked.cells[257].mark == 7);
+
+    Prepared blocked{};
+    blocked.caller.start_blocked = 1;
+    blocked.run();
+    OA_CHECK(blocked.notes.calls == 1);
+    OA_CHECK(blocked.notes.bits == 0x1000u);
+
+    Prepared outside{};
+    outside.unit.cell[0] = 100;
+    outside.run();
+    OA_CHECK(outside.notes.calls == 1);
+    OA_CHECK(outside.notes.bits == 0x2000u);
+}
+
+void check_release_without_footprint() {
+    map::PathSearch search{};
+    search.goal_slot = 4;
+    search.unit_slot = 1;
+    KingdomsUnit unit{};
+    data::defs_movement::MovementClass klass{};
+    klass.noted_unit = 7;
+    ClassGrid grid{};
+    path_release_search_if_match(search, &unit, nullptr, 4, &klass, &grid);
+    OA_CHECK(klass.noted_unit == 7);
+}
+
+void check_seat_edges() {
+    AdvanceRig visited{};
+    SeatChoice choices[2]{};
+    visited.walks[0] = SeatWalk{3, 4, choices};
+    visited.motion.movement_class = 1;
+    for (int i = 0; i < 2; ++i) {
+        auto& unit = visited.units[i + 3];
+        unit.flags = OA_KINGDOMS_UNIT_ALIVE;
+        unit.motion = 1;
+        choices[i].motion = &visited.motion;
+        choices[i].goal = static_cast<oa_ref32>(10 + i);
+    }
+    visited.search.stage = 5;
+    visited.search.unit_cursor[0] = 3;
+    visited.search.share_numerator = 7;
+    visited.go();
+    OA_CHECK(visited.search.stage == 0);
+    OA_CHECK(visited.search.unit_slot == slot_of(visited.caller.units, &visited.units[4]));
+    OA_CHECK(visited.search.unit_cursor[0] == 4u);
+    OA_CHECK(visited.search.goal_slot == 11u);
+    OA_CHECK(visited.search.seat_stamp[0] == 0);
+    OA_CHECK(visited.search.worked_count == 1);
+
+    visited.search.unit_slot = 0;
+    visited.go();
+    OA_CHECK(visited.search.unit_slot == slot_of(visited.caller.units, &visited.units[3]));
+    OA_CHECK(visited.search.unit_cursor[0] == 3u);
+    OA_CHECK(visited.search.goal_slot == 10u);
+    OA_CHECK(visited.search.seat_stamp[0] == 10);
+    OA_CHECK(visited.search.worked_count == 2);
+
+    AdvanceRig last_share{};
+    last_share.search.share_numerator = 1;
+    last_share.search.seat_cursor = 9;
+    last_share.caller.visit_modulus = 0;
+    last_share.go();
+    OA_CHECK(last_share.search.seat_cursor == 0);
+    OA_CHECK(last_share.search.work_budget == 0);
+    OA_CHECK(last_share.search.seat_share[0] == 0);
+
+    AdvanceRig idle{};
+    idle.active[0] = 0;
+    idle.go();
+    OA_CHECK(idle.search.empty_count == 1);
+    OA_CHECK(idle.search.work_budget == 0);
+}
+
+void check_second_expand() {
+    AdvanceRig rig{};
+    rig.units[1].flags = 0x01000001u;
+    rig.units[1].motion = 1;
+    rig.search.unit_slot = 1;
+    rig.search.stage = 2;
+    rig.search.share_numerator = 15;
+    rig.search.width = 16;
+    rig.search.height = 16;
+    rig.search.heap_count = 1;
+    rig.search.node_capacity = 8;
+    rig.search.free_head = -1;
+    rig.search.node_high_water = 1;
+    rig.search.expand_limit = 100;
+    rig.search.neighbor_span = 0;
+    rig.cells.assign(256, {});
+    rig.marks.assign(4, 0);
+    rig.pack.reset(8, 8);
+    rig.pack.heap[0] = 0;
+    rig.pack.nodes[0].x = 4;
+    rig.pack.nodes[0].y = 4;
+    rig.pack.nodes[0].heap_slot = 0;
+    int32_t kind = 4;
+    uint32_t cost = 10;
+    TerrainClassHooks terrain{};
+    terrain.context = &kind;
+    terrain.terrain_class = pin_kind;
+    rig.caller.held_hooks.context = &cost;
+    rig.caller.held_hooks.held_call = pin_cost;
+    SearchStores stores = rig.pack.stores(rig.cells, rig.marks);
+    stores.sift_down = count_sift;
+    path_advance_seat_searches(rig.search, stores, 1, rig.caller, terrain);
+    OA_CHECK(rig.search.expand_count == 2);
+    OA_CHECK(rig.search.neighbor_span == 2);
+    OA_CHECK(rig.search.work_spent == 20);
+    OA_CHECK(rig.search.work_budget == -5);
+    OA_CHECK(rig.search.seat_share[0] == -5);
+}
+
+void check_goal_work() {
+    AdvanceRig rig{};
+    rig.units[1].flags = 0x01000001u;
+    rig.units[1].motion = 1;
+    rig.search.unit_slot = 1;
+    rig.search.stage = 2;
+    rig.search.share_numerator = 60;
+    rig.search.width = 2;
+    rig.search.height = 2;
+    rig.search.heap_count = 1;
+    rig.search.expand_limit = 100;
+    rig.cells[0].mark = 4;
+    Navigator nav{};
+    KingdomsPlayer player{};
+    data::defs_movement::MovementClass footprint{};
+    int32_t counts[OA_KINGDOMS_PLAYER_COUNT]{};
+    rig.choice.seat = &player;
+    rig.choice.footprint_class = &footprint;
+    ClassGrid grid{};
+    rig.choice.class_grid = &grid;
+    rig.caller.navigator = &nav;
+    rig.caller.counts = counts;
+    rig.go();
+    OA_CHECK(rig.search.work_spent == 60);
+    OA_CHECK(rig.search.work_budget == 0);
+    OA_CHECK(rig.search.unit_slot == 0);
+}
+
+void check_pins() {
+    OA_CHECK(path_free_search_grid_calls[0].argument_count == 1);
+    OA_CHECK(path_release_search_calls[0].argument_count == 2);
+    OA_CHECK(path_release_search_if_match_calls[0].argument_count == 2);
+    OA_CHECK(path_prepare_search_calls[0].argument_count == 3);
+    check_budget_edges();
+    check_open_edges();
+    check_pop_weight();
+    check_route_bits();
+    check_prepare_edges();
+    check_release_without_footprint();
+    check_seat_edges();
+    check_second_expand();
+    check_goal_work();
 }
 
 #ifndef _WIN32
-PathSearch* death_search = nullptr;
-PathSearchMemory* death_memory = nullptr;
-PathSearchWorld* death_world = nullptr;
-PathSearchHooks* death_hooks = nullptr;
+map::PathSearch* death_search = nullptr;
+KingdomsUnit* death_unit = nullptr;
+KingdomsUnitDef* death_definition = nullptr;
+KingdomsPlayer* death_seat = nullptr;
+KingdomsGame* death_game = nullptr;
+int32_t* death_counts = nullptr;
+std::size_t death_count_slots = 0;
+SeatChoice* death_choice = nullptr;
+SearchCaller* death_caller = nullptr;
+std::vector<map::SearchCell>* death_cells = nullptr;
+std::vector<uint32_t>* death_marks = nullptr;
 
-void call_unset_seat() {
+void call_mark_past() {
+    std::span<map::SearchCell> cells{};
+    std::span<uint32_t> marks{};
+    path_mark_cell(*death_search, cells, marks, 0, 0);
+}
+
+void call_budget_null() {
+    path_budget_from_tick_age(
+        *death_search,
+        *death_unit,
+        *death_definition,
+        nullptr,
+        *death_seat,
+        nullptr,
+        *death_game,
+        std::span<const int32_t>(death_counts, death_count_slots),
+        10
+    );
+}
+
+void call_active_past() {
     int32_t out = 0;
-    path_budget_from_tick_age(*death_search, *death_memory, &out, *death_world, *death_hooks);
+    path_budget_from_tick_age(
+        *death_search,
+        *death_unit,
+        *death_definition,
+        nullptr,
+        *death_seat,
+        &out,
+        *death_game,
+        std::span<const int32_t>(death_counts, death_count_slots),
+        10
+    );
 }
 
-void call_unset_store() {
-    path_trace_waypoints(*death_search, *death_memory, 1, *death_hooks);
+int32_t death_class(void*, map::PathSearch&, int32_t, int32_t, int32_t) {
+    return 4;
 }
 
-void call_full_grid() {
-    path_mark_cell(*death_search, *death_memory, 0, 0);
+uint32_t death_held(void*, void*, uint32_t, uint32_t) {
+    return 10;
 }
 
-void call_full_active() {
-    int32_t out = 0;
-    path_budget_from_tick_age(*death_search, *death_memory, &out, *death_world, *death_hooks);
+void call_unset_remove() {
+    NodePack pack{};
+    pack.reset(2, 2);
+    death_search->root_pending = 1;
+    SearchStores stores = pack.stores(*death_cells, *death_marks);
+    stores.remove_at = nullptr;
+    (void)path_pop_and_expand(
+        *death_search, stores, TerrainClassHooks{}, nullptr, map::HeldCallHooks{}
+    );
+}
+
+void call_unset_sift() {
+    OpenGrid grid{};
+    grid.search.root_pending = 1;
+    grid.search.heap_count = 1;
+    TerrainClassHooks terrain{nullptr, death_class};
+    map::HeldCallHooks held{};
+    held.held_call = death_held;
+    map::SearchCell cell{};
+    SearchStores stores = grid.pack.stores(grid.cells, grid.marks);
+    path_expand_neighbor(grid.search, stores, grid.parent, cell, 0, terrain, nullptr, held);
+}
+
+void call_unset_up() {
+    OpenGrid grid{};
+    TerrainClassHooks terrain{nullptr, death_class};
+    map::HeldCallHooks held{};
+    held.held_call = death_held;
+    map::SearchCell cell{};
+    SearchStores stores = grid.pack.stores(grid.cells, grid.marks);
+    stores.sift_up = nullptr;
+    path_expand_neighbor(grid.search, stores, grid.parent, cell, 0, terrain, nullptr, held);
+}
+
+void call_unset_grow() {
+    NodePack pack{};
+    pack.reset(4, 4);
+    pack.nodes[0].heap_slot = 0;
+    pack.heap[0] = 0;
+    death_search->free_head = -1;
+    death_search->node_high_water = 1;
+    death_search->node_capacity = 1;
+    death_search->heap_count = 1;
+    death_search->root_pending = 0;
+    death_search->cost_class_4 = 48;
+    SearchStores stores = pack.stores(*death_cells, *death_marks);
+    map::SearchNode parent{};
+    parent.x = 1;
+    parent.y = 1;
+    map::SearchCell cellarg{};
+    TerrainClassHooks terrain{};
+    terrain.terrain_class = death_class;
+    map::HeldCallHooks held{};
+    held.held_call = death_held;
+    path_expand_neighbor(*death_search, stores, parent, cellarg, 0, terrain, nullptr, held);
+}
+
+void call_unset_terrain() {
+    NodePack pack{};
+    pack.reset(2, 2);
+    SearchStores stores = pack.stores(*death_cells, *death_marks);
+    map::SearchNode parent{};
+    parent.x = 1;
+    parent.y = 1;
+    map::SearchCell cellarg{};
+    TerrainClassHooks terrain{};
+    map::HeldCallHooks held{};
+    path_expand_neighbor(*death_search, stores, parent, cellarg, 0, terrain, nullptr, held);
+}
+
+void call_unset_release() {
+    path_free_search_grid(*death_search, GridReleaseHooks{});
+}
+
+void call_unset_mark() {
+    path_prepare_search(
+        *death_search, *death_cells, *death_marks, *death_unit, *death_choice, *death_caller
+    );
+}
+
+void call_missing_definition() {
+    SeatChoice choice{};
+    SearchCaller caller{};
+    path_prepare_search(*death_search, *death_cells, *death_marks, *death_unit, choice, caller);
+}
+
+void call_active_nine() {
+    AdvanceRig rig{};
+    rig.caller.active_counts = std::span<const int32_t>(rig.active, 9);
+    rig.go();
+}
+
+void call_seat_past() {
+    AdvanceRig rig{};
+    rig.search.seat_cursor = 10;
+    rig.search.unit_slot = 1;
+    rig.go();
+}
+
+void call_choice_short() {
+    AdvanceRig rig{};
+    rig.units[2].flags = OA_KINGDOMS_UNIT_ALIVE;
+    for (SeatWalk& walk : rig.walks) {
+        walk.last_slot = 2;
+    }
+    rig.search.unit_slot = 2;
+    rig.go();
+}
+
+void call_zero_first_slot() {
+    AdvanceRig rig{};
+    rig.walks[0].first_slot = 0;
+    rig.search.unit_slot = 1;
+    rig.go();
+}
+
+void call_held_outside_seat() {
+    AdvanceRig rig{};
+    rig.search.unit_slot = 2;
+    rig.go();
+}
+
+void call_bad_cursor() {
+    AdvanceRig rig{};
+    rig.search.unit_cursor[0] = 2;
+    rig.go();
+}
+
+void call_cursor_null() {
+    AdvanceRig rig{};
+    rig.caller.units = {};
+    rig.search.unit_slot = 1;
+    rig.go();
+}
+
+void call_step_eight() {
+    OpenGrid grid{};
+    grid.open(8);
+}
+
+void call_bad_trace_direction() {
+    map::PathSearch search{};
+    search.width = 2;
+    search.found_x = 1;
+    std::vector<map::SearchCell> cells(2);
+    cells[1].direction = 8;
+    path_trace_waypoints(search, cells, nullptr, SeatChoice{}, 0, SearchCaller{});
+}
+
+void call_route_without_unit() {
+    map::PathSearch search{};
+    search.class5_near_start = 1;
+    std::vector<map::SearchCell> cells(1);
+    SeatChoice choice{};
+    SearchCaller caller{};
+    path_trace_waypoints(search, cells, nullptr, choice, 1, caller);
 }
 
 void expect_program_end(const char* expected, void (*call)()) {
@@ -1135,71 +6235,94 @@ void expect_program_end(const char* expected, void (*call)()) {
 }
 
 void check_ends() {
+    map::PathSearch search{};
+    search.width = 4;
+    search.height = 4;
+    KingdomsUnit unit{};
+    KingdomsUnitDef definition{};
+    KingdomsPlayer seat{};
     auto game = std::make_unique<KingdomsGame>();
     game->sim_tick = 1;
-    KingdomsUnit unit{};
-    PathSearch search{};
-    PathSearchMemory memory{};
-    memory.unit = &unit;
-    PathSearchWorld world{};
-    world.game = game.get();
-    int32_t counts[1] = {0};
-    world.active_counts = counts;
-    world.active_slots = 1;
-    world.path_count_limit = 10;
-    Fake fake;
-    fake.seat = &game->players[0];
-    PathSearchHooks hooks = fake.hooks();
-    hooks.seat_of = nullptr;
+    int32_t one_count[1] = {0};
     death_search = &search;
-    death_memory = &memory;
-    death_world = &world;
-    death_hooks = &hooks;
-    expect_program_end("not implemented: seat_of\n", call_unset_seat);
+    death_unit = &unit;
+    death_definition = &definition;
+    death_seat = &seat;
+    death_game = game.get();
+    death_counts = one_count;
+    death_count_slots = 1;
+    expect_program_end("not implemented: path grid\n", call_mark_past);
+    expect_program_end("path_budget_from_tick_age: missing budget\n", call_budget_null);
+    seat.index = 3;
+    expect_program_end("path_budget_from_tick_age: missing active paths\n", call_active_past);
 
-    hooks = fake.hooks();
-    hooks.store_waypoints = nullptr;
-    search.found_cell = 0;
-    search.start_x = 0;
-    search.start_y = 0;
-    death_hooks = &hooks;
-    expect_program_end("not implemented: path_store_waypoints\n", call_unset_store);
+    std::vector<map::SearchCell> cells(16);
+    std::vector<uint32_t> marks(1);
+    death_cells = &cells;
+    death_marks = &marks;
+    expect_program_end("not implemented: terrain_class\n", call_unset_terrain);
+    expect_program_end("not implemented: path_heap_remove\n", call_unset_remove);
+    expect_program_end("not implemented: path_sift_heap_up\n", call_unset_up);
+    expect_program_end("not implemented: path_sift_heap_down\n", call_unset_sift);
+    expect_program_end("not implemented: path_grow_node_heap\n", call_unset_grow);
+    expect_program_end("not implemented: path_free_search_grid\n", call_unset_release);
 
-    Board board;
-    board.bind(4, 4);
-    board.memory.cell_capacity = 0;
-    death_search = &board.search;
-    death_memory = &board.memory;
-    expect_program_end("list full: path grid\n", call_full_grid);
-
-    game->players[0].index = 3;
-    world.active_slots = 2;
-    hooks = fake.hooks();
-    death_search = &search;
-    death_memory = &memory;
-    death_world = &world;
-    death_hooks = &hooks;
-    expect_program_end("list full: active paths\n", call_full_active);
+    search.cell_count = 0;
+    search.seat_cursor = 0;
+    search.seat_stamp[0] = 1;
+    seat.index = 0;
+    int32_t active[OA_KINGDOMS_PLAYER_COUNT] = {};
+    int32_t counts[OA_KINGDOMS_PLAYER_COUNT] = {};
+    Motion motion{};
+    Navigator nav{};
+    SeatChoice choice{};
+    choice.motion = &motion;
+    choice.definition = &definition;
+    choice.seat = &seat;
+    SearchCaller caller{};
+    caller.navigator = &nav;
+    caller.counts = counts;
+    caller.game = game.get();
+    caller.active_counts = active;
+    caller.path_count_limit = 10;
+    caller.start_blocked = 1;
+    death_choice = &choice;
+    death_caller = &caller;
+    caller.navigator = nullptr;
+    expect_program_end("path_prepare_search: missing navigator\n", call_unset_mark);
+    caller.navigator = &nav;
+    expect_program_end("path_prepare_search: missing mark_goal\n", call_unset_mark);
+    expect_program_end("path_prepare_search: missing definition\n", call_missing_definition);
+    expect_program_end("path_advance_seat_searches: missing active paths\n", call_active_nine);
+    expect_program_end("path_advance_seat_searches: missing seat walks\n", call_seat_past);
+    expect_program_end("path_advance_seat_searches: missing seat choices\n", call_choice_short);
+    expect_program_end("path_advance_seat_searches: missing unit window\n", call_cursor_null);
+    expect_program_end("path_advance_seat_searches: missing unit window\n", call_zero_first_slot);
+    expect_program_end("path_advance_seat_searches: missing unit cursor\n", call_held_outside_seat);
+    expect_program_end("path_advance_seat_searches: missing unit cursor\n", call_bad_cursor);
+    expect_program_end("path_trace_waypoints: missing direction\n", call_bad_trace_direction);
+    expect_program_end("path_expand_neighbor: missing direction\n", call_step_eight);
+    expect_program_end("path_trace_waypoints: missing path unit\n", call_route_without_unit);
 }
 #endif
 
 } // namespace
 
 int main() {
-    check_budget_values();
-    check_mark_cell();
-    check_expand_new_node();
-    check_expand_edges();
-    check_pop();
-    check_trace_and_world();
-    check_prepare();
+    check_mark();
+    check_budget();
+    check_free();
     check_release();
-    check_free_grid();
+    check_release_match();
+    check_expand();
+    check_pop();
+    check_trace();
+    check_prepare();
     check_advance();
-    check_give_up_square();
-    check_step_costs();
-    check_hold_releases();
-    check_visit_cost();
+    check_phase_and_limit();
+    check_give_up();
+    check_grow();
+    check_pins();
 #ifndef _WIN32
     check_ends();
 #endif
