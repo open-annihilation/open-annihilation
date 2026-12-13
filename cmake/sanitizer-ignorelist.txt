@@ -1,15 +1,16 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Where an OA_SANITIZERS build with Clang leaves alignment unchecked
-# (-fsanitize-ignorelist). The canonical records keep their packed layouts,
-# so whether a field sits at an address its type aligns to depends on where
-# its record sits. The code below still binds references to fields that the
-# World's tables place at aligned addresses, and would be reported for a
-# record placed elsewhere. Everywhere else, the readers of game files
-# included, a misaligned load or reference stops the test that makes it.
-# Drop a directory once its code copies packed fields out instead of reading
-# them in place.
+# Where an OA_SANITIZERS build with Clang leaves a check out
+# (-fsanitize-ignorelist): alignment in the code below, and one shift check in the
+# vendored JPEG decoder (the last section). The canonical records keep their
+# packed layouts, so whether a field sits at an address its type aligns to
+# depends on where its record sits. The code below still binds references to
+# fields that the World's tables place at aligned addresses, and would be
+# reported for a record placed elsewhere. Everywhere else, the readers of
+# game files included, a misaligned load or reference stops the test that
+# makes it. Drop a directory once its code copies packed fields out instead
+# of reading them in place.
 #
 # The standard library headers are listed too: a misaligned reference handed
 # to them is reported where the caller binds it, unless the caller is listed.
@@ -22,3 +23,11 @@ src:*/src/app/*
 src:*/src/sim/match-runtime/*
 src:*/src/sim/unit-spawn/*
 src:*/include/c[+][+]/*
+
+# The vendored IJG JPEG decoder (third_party/libjpeg) fills its Huffman bit
+# buffer by shifting a signed long left past its top bit (jdhuff.c), which
+# the shift-base check reports. This hides that check, and only that check,
+# for the decoder's own files; the engine's code that calls it is still
+# checked.
+[shift-base]
+src:*/third_party/libjpeg/*
