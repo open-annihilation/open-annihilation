@@ -412,7 +412,7 @@ token_float(void* context, const ConsoleCommand& command, int32_t index, double 
 void report_cache_size(void* context) noexcept {
     auto* log = static_cast<CacheLog*>(context);
     log->calls += 1;
-    log->held_when_reported = log->object_cache != nullptr && log->object_cache->held != nullptr;
+    log->held_when_reported = log->object_cache != nullptr && log->object_cache->held != 0;
 }
 
 void check_scale(int32_t count, double parsed, uint32_t want, int parses) {
@@ -424,10 +424,9 @@ void check_scale(int32_t count, double parsed, uint32_t want, int parses) {
     ConsoleHooks console{};
     console.context = &tokens;
     console.token_float = token_float;
-    int held_block = 0;
     ObjectCache object_cache{};
     object_cache.capacity = 0;
-    object_cache.held = &held_block;
+    object_cache.held = 0x444;
     CacheLog cache_log{};
     cache_log.object_cache = &object_cache;
     CacheHooks cache{};
@@ -443,7 +442,7 @@ void check_scale(int32_t count, double parsed, uint32_t want, int parses) {
     }
     OA_CHECK(cache_log.calls == 1);
     OA_CHECK(cache_log.held_when_reported);
-    OA_CHECK(object_cache.held == nullptr);
+    OA_CHECK(object_cache.held == 0);
 }
 
 void check_scale() {

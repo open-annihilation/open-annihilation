@@ -5,6 +5,8 @@
 
 #include "oa/kingdoms/sim/core/cache.hpp"
 
+#include "oa/kingdoms/sim/core.hpp"
+
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -12,27 +14,45 @@
 namespace oa::kingdoms::sim::core::cache {
 namespace {
 
-/// Signed add that wraps as a 32-bit sum.
-[[nodiscard]] int32_t wrapping_add(int32_t left, int32_t right) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
+/// The 32 bits of a signed value.
+[[nodiscard]] uint32_t bits(int32_t value) noexcept {
+    return static_cast<uint32_t>(value);
 }
 
-/// The block's prefix at `raw`.
-[[nodiscard]] CacheBlock* header_at(uint8_t* raw) noexcept {
-    return reinterpret_cast<CacheBlock*>(raw);
+/// The signed value of 32 bits.
+[[nodiscard]] int32_t signed_of(uint32_t value) noexcept {
+    return static_cast<int32_t>(value);
 }
 
-/// Forgets the owner when it still points at this block's usable bytes.
-void drop_live_owner(uint8_t* raw) noexcept {
-    CacheBlock* header = header_at(raw);
-    void** owner = header->owner;
-    if (owner != nullptr && *owner == raw + cache_block_header)
-        *owner = nullptr;
+/// The block's prefix `offset` bytes from the base.
+[[nodiscard]] CacheBlock read_block(const ObjectCache& cache, int32_t offset) noexcept {
+    CacheBlock block{};
+    std::memcpy(&block, cache.base + offset, sizeof block);
+    return block;
 }
 
-/// One byte past the buffer, from the base and the capacity as they stand now.
-[[nodiscard]] uint8_t* buffer_end(const ObjectCache& cache) noexcept {
-    return reinterpret_cast<uint8_t*>(cache.base) + cache.capacity;
+/// Writes the owner word of the block `offset` bytes from the base.
+void write_owner(ObjectCache& cache, int32_t offset, oa_ref32 owner) noexcept {
+    std::memcpy(cache.base + offset, &owner, sizeof owner);
+}
+
+/// Writes the length of the block `offset` bytes from the base.
+void write_bytes(ObjectCache& cache, int32_t offset, int32_t bytes) noexcept {
+    std::memcpy(cache.base + offset + sizeof(oa_ref32), &bytes, sizeof bytes);
+}
+
+/// Forgets the owner when its slot still holds this block's usable bytes.
+void drop_live_owner(ObjectCache& cache, int32_t offset) noexcept {
+    const oa_ref32 owner = read_block(cache, offset).owner;
+    if (owner == 0)
+        return;
+    if (cache.resolve_slot == nullptr)
+        oa::kingdoms::sim::core::not_implemented("object cache slot");
+    oa_ref32* const slot = cache.resolve_slot(cache.context, owner);
+    if (slot == nullptr)
+        oa::kingdoms::sim::core::not_implemented("object cache slot");
+    if (*slot == bits(offset) + bits(cache_block_header))
+        *slot = 0;
 }
 
 } // namespace
@@ -41,100 +61,90 @@ std::span<const std::string_view> not_implemented_routines() noexcept {
     return cache_not_implemented;
 }
 
-int32_t sim_cache_block_size(const void* user) noexcept {
-    if (user == nullptr)
+int32_t sim_cache_block_size(const ObjectCache& cache, oa_ref32 user) noexcept {
+    if (user == 0)
         return 0;
     int32_t bytes = 0;
-    std::memcpy(&bytes, static_cast<const uint8_t*>(user) - sizeof bytes, sizeof bytes);
+    std::memcpy(&bytes, cache.base + (static_cast<int32_t>(user) - 4), sizeof bytes);
     return bytes;
 }
 
-int32_t sim_carve_cache_block(ObjectCache& cache, void*& slot, int32_t bytes) noexcept {
+int32_t sim_carve_cache_block(
+    ObjectCache& cache, oa_ref32& slot, oa_ref32 slot_name, int32_t bytes
+) noexcept {
     if (bytes <= 0) {
-        slot = nullptr;
+        slot = 0;
         return 0;
     }
-    const int32_t need = wrapping_add(bytes, cache_block_header);
-    if (sim_cache_block_size(slot) >= need)
+    const int32_t need = signed_of(bits(bytes) + bits(cache_block_header));
+    if (sim_cache_block_size(cache, slot) >= need)
         return 1;
     if (need > cache.capacity) {
-        slot = nullptr;
+        slot = 0;
         return 0;
     }
 
-    uint8_t* const base = reinterpret_cast<uint8_t*>(cache.base);
-    uint8_t* const cursor = reinterpret_cast<uint8_t*>(cache.cursor);
-    const bool wrap = reinterpret_cast<uintptr_t>(cursor) + static_cast<uintptr_t>(need) >
-                      reinterpret_cast<uintptr_t>(base) + static_cast<uintptr_t>(cache.capacity);
-    uint8_t* start = cursor;
-    if (wrap) {
+    int32_t start = cache.cursor;
+    if (static_cast<int64_t>(cache.cursor) + need > cache.capacity) {
         std::fputs("*** Cache Wrap ***\n", stderr);
         std::fflush(stderr);
-        uint8_t* walk = cursor;
-        while (walk < buffer_end(cache)) {
-            const int32_t span = header_at(walk)->bytes;
-            drop_live_owner(walk);
-            walk += span;
+        int32_t walk = cache.cursor;
+        while (walk < cache.capacity) {
+            drop_live_owner(cache, walk);
+            walk = signed_of(bits(walk) + bits(read_block(cache, walk).bytes));
         }
-        start = base;
+        start = 0;
     }
 
     int32_t accumulated = 0;
     if (need > 0) {
-        uint8_t* walk = start;
+        int32_t walk = start;
         do {
-            const int32_t span = header_at(walk)->bytes;
-            accumulated = wrapping_add(accumulated, span);
-            drop_live_owner(walk);
-            walk += span;
+            accumulated = signed_of(bits(accumulated) + bits(read_block(cache, walk).bytes));
+            drop_live_owner(cache, walk);
+            walk = signed_of(bits(walk) + bits(read_block(cache, walk).bytes));
         } while (accumulated < need);
     }
 
-    const uint32_t leftover = static_cast<uint32_t>(accumulated) - static_cast<uint32_t>(need);
-    uint8_t* new_cursor = nullptr;
+    const uint32_t leftover = bits(accumulated) - bits(need);
     int32_t taken = 0;
-    if (leftover <= static_cast<uint32_t>(cache_block_header)) {
+    if (leftover <= bits(cache_block_header)) {
         taken = accumulated;
-        new_cursor = start + accumulated;
-        if (new_cursor >= buffer_end(cache))
-            new_cursor = base;
+        cache.cursor = signed_of(bits(start) + bits(accumulated));
+        if (cache.cursor >= cache.capacity)
+            cache.cursor = 0;
     } else {
-        new_cursor = start + need;
-        CacheBlock* remainder = header_at(new_cursor);
-        remainder->owner = nullptr;
-        remainder->bytes = static_cast<int32_t>(leftover);
+        cache.cursor = signed_of(bits(start) + bits(need));
+        write_owner(cache, cache.cursor, 0);
+        write_bytes(cache, cache.cursor, static_cast<int32_t>(leftover));
         taken = need;
     }
 
-    cache.cursor = reinterpret_cast<CacheBlock*>(new_cursor);
-    CacheBlock* carved = header_at(start);
-    carved->owner = &slot;
-    carved->bytes = taken;
-    slot = start + cache_block_header;
+    write_owner(cache, start, slot_name);
+    write_bytes(cache, start, taken);
+    slot = bits(start) + bits(cache_block_header);
     return 1;
 }
 
 void sim_rebuild_object_cache(ObjectCache& cache) noexcept {
     if (cache.capacity != 0) {
-        const int32_t request = static_cast<int32_t>(
-            static_cast<uint32_t>(cache.capacity) - static_cast<uint32_t>(cache_block_header)
-        );
-        sim_carve_cache_block(cache, cache.held, request);
+        const int32_t request = signed_of(bits(cache.capacity) - bits(cache_block_header));
+        sim_carve_cache_block(cache, cache.held, cache.held_name, request);
     }
-    cache.held = nullptr;
+    cache.held = 0;
 }
 
-void sim_clear_cache_user(ObjectCache& cache, void*& slot) noexcept {
+void sim_clear_cache_user(ObjectCache& cache, oa_ref32 slot_name) noexcept {
     if (cache.capacity <= 0)
         return;
-    uint8_t* walk = reinterpret_cast<uint8_t*>(cache.base);
+    int32_t walk = 0;
     int32_t walked = 0;
     do {
-        const int32_t span = header_at(walk)->bytes;
-        walked = wrapping_add(walked, span);
-        if (header_at(walk)->owner == &slot)
-            header_at(walk)->owner = nullptr;
-        walk += span;
+        const int32_t span = read_block(cache, walk).bytes;
+        walked = signed_of(bits(walked) + bits(span));
+        if (read_block(cache, walk).owner == slot_name)
+            write_owner(cache, walk, 0);
+        walk = signed_of(bits(walk) + bits(span));
     } while (walked < cache.capacity);
 }
 
