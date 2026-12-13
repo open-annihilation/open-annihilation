@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Path-node heap, the start of a flight, a pitched speed limit, and steering.
+// The start of a flight, a pitched speed limit, and steering.
 #pragma once
 
 #include "oa/kingdoms/sim/movement/class_motion.hpp"
@@ -12,58 +12,12 @@
 #include "oa/kingdoms/core/unit.hpp"
 
 #include <cstdint>
-#include <span>
 
 namespace oa::kingdoms::sim::script::calls {
 struct ScriptCallHooks;
 }
 
 namespace oa::kingdoms::sim::movement {
-
-/// Nodes a path heap can hold.
-///
-/// A node index is stored in a 16-bit cell and read back widened with zeros,
-/// so the last index that fits is 65535 and the store holds 65536 nodes.
-inline constexpr int32_t path_node_limit = 65536;
-
-/// Bytes in one path node. The heap walks nodes by this stride.
-inline constexpr int32_t path_node_bytes = 0x14;
-
-/// One node in a path heap. The key orders the heap. The slot is the node's index.
-#pragma pack(push, 1)
-
-struct PathNode {
-    /// Index of this node in the heap order. A sift writes the index it lands on.
-    int32_t heap_slot{};
-    int32_t payload_a{};
-    int32_t payload_b{};
-    /// Signed key. A smaller key is nearer the root.
-    int32_t key{};
-    int32_t payload_c{};
-};
-
-#pragma pack(pop)
-
-OA_ASSERT_SIZE(PathNode, 0x14);
-OA_ASSERT_OFFSET(PathNode, heap_slot, 0x0);
-OA_ASSERT_OFFSET(PathNode, payload_a, 0x4);
-OA_ASSERT_OFFSET(PathNode, payload_b, 0x8);
-OA_ASSERT_OFFSET(PathNode, key, 0xc);
-OA_ASSERT_OFFSET(PathNode, payload_c, 0x10);
-
-/// The path-node store and the heap that orders it.
-///
-/// `nodes` and `order` are the bases of the spans the owner passes to a grow.
-/// The free head, the live node count and the heap count are left as stored
-/// when the store grows. The capacity is the number of nodes the store can hold.
-struct PathNodeHeap {
-    PathNode* nodes{};
-    PathNode** order{};
-    int32_t free_head{};
-    int32_t node_count{};
-    int32_t capacity{};
-    int32_t heap_count{};
-};
 
 /// One straight span of a route: the point left and the point aimed at.
 ///
@@ -76,19 +30,6 @@ struct RouteSpan {
 OA_ASSERT_SIZE(RouteSpan, 24);
 OA_ASSERT_OFFSET(RouteSpan, from, 0);
 OA_ASSERT_OFFSET(RouteSpan, to, 12);
-
-/// Motion of one ground unit. This is the unit's motion record, `Motion`.
-///
-/// A flight, a speed cap and a steer use these words of it. The navigator word
-/// is the movement object that answers goals, routes and terrain; 0 is none.
-/// The speed cap writes the velocity into `along` (x), `cross` (height, always
-/// 0 here) and `lateral` (z). `speed` is 16.16 and never stored negative. The
-/// turn step a script turn reads is the first 0x28 bytes: `turn` is the step
-/// last applied to the heading and `started_degrees` the degree count last given
-/// to a turn script. `rest_heading` is the heading to take once the unit has
-/// stopped with the stop bit set. `flags` holds the road, water, stop, lookahead
-/// and speed-mode bits; see the flag constants.
-using GroundMotion = Motion;
 
 /// Low two flag bits select the motion mode. Mode 1 is the one a flight leaves.
 inline constexpr uint16_t motion_mode_mask = 0x3;
@@ -103,8 +44,8 @@ inline constexpr uint16_t motion_lookahead_shift = 5;
 ///
 /// Each function that a path calls must be set. A call through an unset one
 /// ends the program and names the hook. The program has no path that skips
-/// the call. A missing motion, seat or navigator ends the program and names that
-/// record at the read that uses it.
+/// the call. A missing motion, seat or navigator ends the program and names
+/// the routine and that record at the read that uses it.
 struct GroundHooks {
     void* context{};
 
@@ -140,40 +81,42 @@ struct GroundHooks {
     /// The whole return is ignored. The script-event post binds this.
     void (*post_script_event)(void* context, KingdomsUnit* unit, const char* name){};
 
-    /// Reports whether terrain adjusts this motion. Called on this motion's navigator word.
+    /// Reports whether terrain adjusts this motion. Called on the navigator the caller hands in.
     ///
     /// The whole return is tested. Zero skips the terrain adjustment. The
     /// movement class binds this.
-    int32_t (*terrain_enabled)(void* context, uint32_t navigator){};
+    int32_t (*terrain_enabled)(void* context, const LiveNavigator& navigator){};
 
-    /// Reports whether the seat has terrain for `class_index`.
+    /// Reports whether the seat has terrain for the unit's squad.
     ///
     /// The whole return is tested. Zero skips the ground and water samples.
-    /// The terrain query binds this.
+    /// The terrain query binds this. `squad_index` is `KingdomsUnit::squad_index`.
     int32_t (*terrain_present)(void* context, KingdomsPlayer* seat, int32_t squad_index){};
 
-    /// Ground speed factor for the seat and `class_index`. The whole return is the factor.
+    /// Ground speed factor for the seat and the unit's squad. The whole return is the factor.
     int32_t (*terrain_ground)(void* context, KingdomsPlayer* seat, int32_t squad_index){};
 
-    /// Water speed factor for the seat and `class_index`. The whole return is the factor.
+    /// Water speed factor for the seat and the unit's squad. The whole return is the factor.
     int32_t (*terrain_water)(void* context, KingdomsPlayer* seat, int32_t squad_index){};
 
     /// Writes one speed factor through `out` and returns that pointer.
     ///
-    /// Called on the unit motion's navigator word, with one out pointer. The factor is
+    /// Called on the unit motion's navigator, with one out pointer. The factor is
     /// the word written through the returned pointer. The movement class binds this.
-    int32_t* (*terrain_factor)(void* context, uint32_t navigator, int32_t* out){};
+    int32_t* (*terrain_factor)(void* context, const LiveNavigator& navigator, int32_t* out){};
 
-    /// Reports whether the motion has a goal. Called on this motion's navigator word.
+    /// Reports whether the motion has a goal. Called on this motion's navigator.
     ///
     /// The whole return is tested. Zero means there is no goal. The goal driver binds this.
-    int32_t (*goal_present)(void* context, uint32_t navigator){};
+    int32_t (*goal_present)(void* context, const LiveNavigator& navigator){};
 
-    /// Writes route span `index` through `out`. Called on this motion's navigator word.
+    /// Writes route span `index` through `out`. Called on this motion's navigator.
     ///
     /// The whole return is ignored. Index 2 is the first aim and index 3 is the
     /// aim after that. The goal driver binds this.
-    void (*read_route)(void* context, uint32_t navigator, RouteSpan* out, int32_t index){};
+    void (*read_route)(
+        void* context, const LiveNavigator& navigator, RouteSpan* out, int32_t index
+    ){};
 
     /// Writes the road-or-water scaled speed limit through `out` and returns that pointer.
     ///
@@ -183,43 +126,6 @@ struct GroundHooks {
     int32_t* (*scaled_speed_limit)(void* context, KingdomsUnit* unit, int32_t* out){};
 };
 
-/// Restores the heap under the node at `index`.
-///
-/// The smaller child replaces the node, and the walk follows that child. When
-/// the keys are equal the left child is the candidate. The walk stops when the
-/// candidate is not smaller than the node being placed. A node with only a left
-/// child uses that child. The node is stored at the index where the walk stops,
-/// and that index is written into the node.
-///
-/// @param[in,out] heap heap whose order and node slots change
-/// @param index index to sift from
-/// @quirk Equal keys do not swap. The left child is still the candidate, and a
-///        candidate that is not smaller stops the walk.
-void path_sift_heap_down(PathNodeHeap& heap, int32_t index);
-
-/// Grows the path-node store to at least `requested` nodes.
-///
-/// A request below the capacity becomes the capacity plus half the capacity
-/// plus 16. A request at or above the capacity becomes the capacity. The live
-/// nodes are copied and each heap pointer is moved by whole nodes of
-/// `path_node_bytes`. The free head, the live count and the heap count stay.
-/// The node and order pointers stay at the span bases: this store does not
-/// move. A capacity below zero, above `path_node_limit`, or past either span
-/// ends the program and names `path_nodes`.
-///
-/// @param[in,out] heap heap whose capacity is written
-/// @param node_store owner storage for the nodes. `heap.nodes` is its base.
-/// @param order_store owner storage for the heap order. `heap.order` is its base.
-/// @param requested count asked for. A negative request is below any capacity.
-/// @quirk A request equal to the capacity leaves the capacity as it is. Only a
-///        smaller request adds half the capacity and 16.
-void path_grow_node_heap(
-    PathNodeHeap& heap,
-    std::span<PathNode> node_store,
-    std::span<PathNode*> order_store,
-    int32_t requested
-);
-
 /// Starts a flight: clears weapons, drops a carry, marks the activity, and may
 /// play BeginFlight and leave motion mode 1.
 ///
@@ -228,7 +134,7 @@ void path_grow_node_heap(
 /// unit's script slot and posts that name. The motion flags are read after those
 /// calls. When their low two bits are 1, `sim_set_motion_mode` stores mode 2 on
 /// this motion. That call also sends activity (1, 1). A missing motion ends the
-/// program at that read and names `unit.motion`.
+/// program at that read and names `sim_begin_flight: unit.motion`.
 ///
 /// @param unit unit that is taking off
 /// @param kept_second not read
@@ -262,17 +168,17 @@ void sim_begin_flight(
 /// `unit_motion`, which may be a different motion from the one being updated.
 /// Road wins over water. Both the speed limit and the definition's top speed are
 /// scaled. Flag bits in 0x700 then scale both again: 0x100 by 0xaac0 and 0x200
-/// by 0x553f, the product shifted 16 bits toward zero. That second scale is not
-/// applied again when terrain later replaces the limit.
+/// by 0x553f, the product shifted 16 bits toward minus infinity. That second
+/// scale is not applied again when terrain later replaces the limit.
 ///
-/// When this motion's navigator reports terrain, an occupied seat whose status is 1
-/// or 2 samples the ground, or the water when the definition floats and its
-/// minimum water depth is above zero. The sample is `class_index`, which the
-/// caller passes because the unit record does not name that word yet. Any
-/// other seat asks the unit motion's navigator for one factor. A positive factor
-/// below a quarter of the surfaced top speed is raised to that quarter. While
-/// the factor stays under the already scaled top speed, and that top speed is
-/// above zero, the limit becomes the limit-to-top ratio times the factor.
+/// When this motion's navigator word is not zero and that navigator reports
+/// terrain, an occupied seat whose status is 1 or 2 samples the ground, or the
+/// water when the definition floats and its minimum water depth is above zero.
+/// The sample is `unit.squad_index`. Any other seat asks the unit motion's
+/// navigator for one factor. A positive factor below a quarter of the surfaced
+/// top speed is raised to that quarter. While the factor stays under the already
+/// scaled top speed, and that top speed is above zero, the limit becomes the
+/// limit-to-top ratio times the factor.
 ///
 /// The pitch word, read as signed and shifted 11 bits, is clamped to -5..5 and
 /// selects 25, 55, 70, 85, 100, 100, 75, 50, 25, 20 or 15. That percent, times
@@ -280,28 +186,31 @@ void sim_begin_flight(
 /// x is the negated sine, y is zero and z is the negated cosine.
 ///
 /// @param[in,out] motion motion whose speed and velocity are written
-/// @param[in,out] unit unit whose limit, pitch and heading are read
+/// @param[in,out] unit unit whose limit, pitch, heading and squad are read
 /// @param unit_motion motion whose road and water bits are read. Null ends the
-///        program and names `unit.motion`.
+///        program and names `sim_limit_speed_by_pitch: unit.motion`.
 /// @param definition top speed, road and water multipliers, floater trait and
 ///        minimum water depth
 /// @param seat seat sampled for terrain. Null ends the program and names
-///        `unit.seat` only on the path that reads the seat.
+///        `sim_limit_speed_by_pitch: unit.seat` only on the path that reads the seat.
 /// @param speed_delta added to the speed before the cap. Negative slows the unit.
-/// @param class_index movement class passed to the terrain samples
+/// @param navigator navigator of the motion being updated. Used when its navigator
+///        word is not zero.
+/// @param unit_navigator navigator of `unit_motion`, used for the terrain factor.
 /// @param hooks terrain queries and the terrain factor
-/// @quirk The mode scale runs before terrain and is not applied to a limit that
-///        terrain replaces.
+/// @quirk A navigator word of 0 skips terrain. The mode scale runs before terrain
+///        and is not applied to a limit that terrain replaces.
 /// @quirk A pitch index below -5 uses the -5 percent, and one above 5 uses the
 ///        5 percent.
 void sim_limit_speed_by_pitch(
-    GroundMotion& motion,
+    Motion& motion,
     KingdomsUnit& unit,
-    GroundMotion* unit_motion,
+    Motion* unit_motion,
     const KingdomsUnitDef& definition,
     KingdomsPlayer* seat,
     int32_t speed_delta,
-    int32_t class_index,
+    const LiveNavigator& navigator,
+    const LiveNavigator& unit_navigator,
     const GroundHooks& hooks
 );
 
@@ -309,16 +218,17 @@ void sim_limit_speed_by_pitch(
 ///
 /// With no goal, the unit turns by a zero step, then slows by the surfaced brake
 /// rate. Once the stop bit is set and the speed is zero, it faces `rest_heading`
-/// in place. The brake bits come from `unit_motion`. The stop bit and the rest
-/// heading come from `motion`.
+/// in place. The brake bits, and the road and water bits of a nonzero turn, come
+/// from `unit_motion`. The stop bit and the rest heading come from `motion`.
 ///
 /// With a goal, the first route span is index 2. A lookahead field of zero uses
 /// five cells and any other value uses one. The radius is that count shifted 20
 /// bits. When the aim is outside the radius and the segment is at least one
 /// world unit long, the aim is pulled back along the segment by the smaller of
 /// the segment and the distance past the radius. The unit then turns toward that
-/// aim. The next span is index 3. Its distance is taken before it is pulled, and
-/// a distance above 0x500000 is the far choice. The far pull uses that same
+/// aim. A nonzero step reads the road and water bits from `unit_motion`. The
+/// next span is index 3. Its distance is taken before it is pulled, and a
+/// distance above 0x500000 is the far choice. The far pull uses that same
 /// distance as its radius. The squares that choose braking use the points after
 /// any pull. The high halves of the two squares are added with no carry from the
 /// low halves.
@@ -331,13 +241,14 @@ void sim_limit_speed_by_pitch(
 /// first aim's square is above the high half of the squared brake ratio.
 /// Otherwise it brakes.
 ///
-/// @param[in,out] motion motion being steered. Its navigator answers the goal and the routes.
+/// @param[in,out] motion motion being steered. Its navigator word selects the goal.
 /// @param[in,out] unit unit whose position, heading and speed limit change
 /// @param unit_motion motion whose road and water bits scale the brake, the
-///        acceleration and the turn rate
+///        acceleration and a nonzero turn
 /// @param definition brake, acceleration, multipliers and turn rate
 /// @param seat seat passed on to the speed cap
-/// @param class_index movement class passed on to the speed cap
+/// @param navigator navigator of the motion being steered
+/// @param unit_navigator navigator of `unit_motion`, passed on to the speed cap
 /// @param hooks goal, routes, the scaled limit and the speed cap's terrain
 /// @param scripts named-script start used when a turn starts one
 /// @quirk Any nonzero lookahead field selects one cell. The field is not itself
@@ -349,13 +260,15 @@ void sim_limit_speed_by_pitch(
 ///        those same headings widened with zeros.
 /// @quirk A short aim brakes. Its square's high half is zero, and that fails the
 ///        speed-up test.
+/// @quirk A zero turn step does not read the road and water bits.
 void sim_steer_toward_goal(
-    GroundMotion& motion,
+    Motion& motion,
     KingdomsUnit& unit,
-    GroundMotion* unit_motion,
+    Motion* unit_motion,
     const KingdomsUnitDef& definition,
     KingdomsPlayer* seat,
-    int32_t class_index,
+    const LiveNavigator& navigator,
+    const LiveNavigator& unit_navigator,
     const GroundHooks& hooks,
     const script::calls::ScriptCallHooks& scripts
 );

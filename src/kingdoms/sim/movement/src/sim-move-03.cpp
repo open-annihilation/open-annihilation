@@ -1,12 +1,11 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Path-node heap, the start of a flight, a pitched speed limit, and steering.
+// The start of a flight, a pitched speed limit, and steering.
 
 #include "oa/kingdoms/sim/movement/ground.hpp"
 
 #include "oa/base/game_math.hpp"
-#include "oa/kingdoms/sim/movement/class_motion.hpp"
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
 
@@ -22,9 +21,11 @@ namespace {
 using script::calls::ScriptCallHooks;
 using script::calls::TurnStep;
 
-static_assert(offsetof(GroundMotion, turn) == offsetof(TurnStep, clamped_step));
-static_assert(offsetof(GroundMotion, started_degrees) == offsetof(TurnStep, started_degrees));
-static_assert(path_node_bytes == static_cast<int32_t>(sizeof(PathNode)));
+// The script turn reads the step and the degree count out of the motion record.
+// Those two words sit at the same offsets in `TurnStep`. The script owner owns
+// that overlay.
+static_assert(offsetof(Motion, turn) == offsetof(TurnStep, clamped_step));
+static_assert(offsetof(Motion, started_degrees) == offsetof(TurnStep, started_degrees));
 
 /// Road bit on a motion flag word. It wins over the water bit.
 constexpr uint16_t road_scale = 0x800;
@@ -47,7 +48,8 @@ constexpr int32_t mode_fast_mul = 0xaac0;
 /// 16.16 scale for mode 0x200. 0x10000 becomes 21823.
 constexpr int32_t mode_slow_mul = 0x553f;
 
-/// Shift that turns a 16.16 product into a whole number, toward zero.
+/// Arithmetic shift that turns a 16.16 product into a whole number.
+/// A negative product rounds toward minus infinity.
 constexpr int32_t scale_bits = 16;
 
 /// Pitch index is the signed pitch shifted by this many bits.
@@ -98,9 +100,6 @@ constexpr int32_t route_first = 2;
 /// Second route index asked of the goal.
 constexpr int32_t route_second = 3;
 
-/// Added to the capacity, on top of half the capacity, when a grow expands.
-constexpr int32_t grow_extra = 0x10;
-
 /// Name played and posted when a flight is not suppressed.
 constexpr const char* begin_flight = "BeginFlight";
 
@@ -126,9 +125,9 @@ constexpr int32_t flight_next_mode = 2;
 /// Mode whose low two bits make a flight change the mode.
 constexpr uint16_t flight_from_mode = 1;
 
-/// Names `name` and ends the program. Nothing past the store is written.
-[[noreturn]] void end_list_full(const char* name) noexcept {
-    std::fprintf(stderr, "list full: %s\n", name);
+/// Ends the program and names the routine and the record it would have read.
+[[noreturn]] void missing_record(const char* routine, const char* record) noexcept {
+    std::fprintf(stderr, "%s: %s\n", routine, record);
     std::fflush(stderr);
     std::abort();
 }
@@ -156,7 +155,7 @@ Fn* require_hook(Fn* hook, const char* name) {
     return static_cast<int32_t>(static_cast<uint64_t>(value) >> 32);
 }
 
-/// `value * multiplier / 65536`, truncated toward zero.
+/// `value * multiplier / 65536`. The shift rounds toward minus infinity.
 [[nodiscard]] int32_t mul_shift(int32_t value, int32_t multiplier) noexcept {
     return static_cast<int32_t>((static_cast<int64_t>(value) * multiplier) >> scale_bits);
 }
@@ -242,17 +241,18 @@ void pull_back(WorldPoint& to, const WorldPoint& from, int32_t dist, int32_t rad
     to.z -= mul_shift(unit_z, pull);
 }
 
-/// Applies one turn. `steering` is this motion's flag word.
+/// Applies one turn. `steering` carries the road and water bits. A zero step does not read them.
 void apply_turn(
-    GroundMotion& motion,
+    Motion& motion,
     KingdomsUnit& unit,
     const KingdomsUnitDef& definition,
+    uint16_t steering,
     int16_t step,
     int32_t in_place,
     const ScriptCallHooks& scripts
 ) {
     auto& turn = *reinterpret_cast<TurnStep*>(&motion);
-    script::calls::turn_direction(turn, unit, definition, motion.flags, step, in_place, scripts);
+    script::calls::turn_direction(turn, unit, definition, steering, step, in_place, scripts);
 }
 
 /// Wrapped 16-bit heading step from the unit toward `aim`.
@@ -272,6 +272,15 @@ void apply_turn(
     return (delta ^ mask) - mask;
 }
 
+/// Road and water bits for a turn. A zero step leaves them unread.
+[[nodiscard]] uint16_t turn_steering(Motion* unit_motion, int16_t step) noexcept {
+    if (step == 0)
+        return 0;
+    if (unit_motion == nullptr)
+        missing_record("sim_steer_toward_goal", "unit.motion");
+    return unit_motion->flags;
+}
+
 struct Pace {
     int32_t brake{};
     int32_t accel{};
@@ -280,13 +289,13 @@ struct Pace {
 /// Near-aim brake and acceleration. Each limit site is one call.
 [[nodiscard]] Pace pace_near(
     KingdomsUnit& unit,
-    GroundMotion* unit_motion,
+    Motion* unit_motion,
     const KingdomsUnitDef& definition,
     const GroundHooks& hooks
 ) {
     const int32_t third = third_of(read_scaled(unit, hooks));
     if (unit_motion == nullptr)
-        not_implemented("unit.motion");
+        missing_record("sim_steer_toward_goal", "unit.motion");
     uint16_t flags = unit_motion->flags;
     const int32_t brake_s = surface(flags, definition.brake_rate, definition);
     int32_t brake = 0;
@@ -316,12 +325,12 @@ struct Pace {
 /// Far-aim brake and acceleration. The first four surfaces share one flag read.
 [[nodiscard]] Pace pace_far(
     KingdomsUnit& unit,
-    GroundMotion* unit_motion,
+    Motion* unit_motion,
     const KingdomsUnitDef& definition,
     const GroundHooks& hooks
 ) {
     if (unit_motion == nullptr)
-        not_implemented("unit.motion");
+        missing_record("sim_steer_toward_goal", "unit.motion");
     uint16_t flags = unit_motion->flags;
     const int32_t limit = surface(flags, unit.speed_limit, definition);
     const int32_t brake_s = surface(flags, definition.brake_rate, definition);
@@ -348,20 +357,21 @@ struct Pace {
 }
 
 /// Asks the goal for one route span.
-void read_route(GroundMotion& motion, RouteSpan& out, int32_t index, const GroundHooks& hooks) {
-    if (motion.navigator == 0)
-        not_implemented("motion.navigator");
-    require_hook(hooks.read_route, "read_route")(hooks.context, motion.navigator, &out, index);
+void read_route(
+    const LiveNavigator& navigator, RouteSpan& out, int32_t index, const GroundHooks& hooks
+) {
+    require_hook(hooks.read_route, "read_route")(hooks.context, navigator, &out, index);
 }
 
 /// Speed-up or brake from the two square highs, then the pitched speed.
 void apply_pace(
-    GroundMotion& motion,
+    Motion& motion,
     KingdomsUnit& unit,
-    GroundMotion* unit_motion,
+    Motion* unit_motion,
     const KingdomsUnitDef& definition,
     KingdomsPlayer* seat,
-    int32_t class_index,
+    const LiveNavigator& navigator,
+    const LiveNavigator& unit_navigator,
     const GroundHooks& hooks,
     const Pace& pace,
     int32_t goal_high,
@@ -369,7 +379,7 @@ void apply_pace(
     int32_t abs_delta
 ) {
     if (unit_motion == nullptr)
-        not_implemented("unit.motion");
+        missing_record("sim_steer_toward_goal", "unit.motion");
     const uint16_t flags = unit_motion->flags;
     int32_t rate = 0;
     if ((flags & road_scale) != 0)
@@ -399,90 +409,11 @@ void apply_pace(
     const int32_t four = static_cast<int32_t>(static_cast<uint32_t>(quot_high) << 2);
     const int32_t delta = (goal_high > four && first_high > ratio_high) ? pace.accel : -pace.brake;
     sim_limit_speed_by_pitch(
-        motion, unit, unit_motion, definition, seat, delta, class_index, hooks
+        motion, unit, unit_motion, definition, seat, delta, navigator, unit_navigator, hooks
     );
 }
 
 } // namespace
-
-void path_sift_heap_down(PathNodeHeap& heap, int32_t index) {
-    PathNode* const node = heap.order[index];
-    const int32_t count = heap.heap_count;
-    while (true) {
-        const int32_t left = index + index + 1;
-        const int32_t right = index + index + 2;
-        if (right < count) {
-            PathNode* const right_node = heap.order[right];
-            PathNode* const left_node = heap.order[left];
-            if (right_node->key < left_node->key) {
-                if (right_node->key >= node->key)
-                    break;
-                heap.order[index] = right_node;
-                right_node->heap_slot = index;
-                index = right;
-            } else {
-                if (left_node->key >= node->key)
-                    break;
-                heap.order[index] = left_node;
-                left_node->heap_slot = index;
-                index = left;
-            }
-        } else if (left < count) {
-            PathNode* const left_node = heap.order[left];
-            if (left_node->key >= node->key)
-                break;
-            heap.order[index] = left_node;
-            left_node->heap_slot = index;
-            index = left;
-        } else {
-            break;
-        }
-    }
-    heap.order[index] = node;
-    node->heap_slot = index;
-}
-
-void path_grow_node_heap(
-    PathNodeHeap& heap,
-    std::span<PathNode> node_store,
-    std::span<PathNode*> order_store,
-    int32_t requested
-) {
-    int32_t new_cap = requested;
-    if (requested < heap.capacity) {
-        const int64_t grown =
-            static_cast<int64_t>(heap.capacity) + (heap.capacity >> 1) + grow_extra;
-        if (grown < 0 || grown > path_node_limit)
-            end_list_full("path_nodes");
-        new_cap = static_cast<int32_t>(grown);
-    }
-    if (new_cap < 0 || new_cap > path_node_limit)
-        end_list_full("path_nodes");
-    if (static_cast<std::size_t>(new_cap) > node_store.size() ||
-        static_cast<std::size_t>(new_cap) > order_store.size())
-        end_list_full("path_nodes");
-    if (heap.nodes != node_store.data() || heap.order != order_store.data())
-        end_list_full("path_nodes");
-    if (heap.node_count < 0 || heap.heap_count < 0 || heap.node_count > new_cap ||
-        heap.heap_count > new_cap)
-        end_list_full("path_nodes");
-
-    PathNode* const old_base = heap.nodes;
-    for (int32_t i = 0; i < heap.node_count; ++i) {
-        const PathNode node = node_store[static_cast<std::size_t>(i)];
-        node_store[static_cast<std::size_t>(i)] = node;
-    }
-    for (int32_t i = 0; i < heap.heap_count; ++i) {
-        const char* const old_ptr = reinterpret_cast<const char*>(heap.order[i]);
-        const std::ptrdiff_t delta = old_ptr - reinterpret_cast<const char*>(old_base);
-        const int32_t node_index = static_cast<int32_t>(delta / path_node_bytes);
-        heap.order[i] = reinterpret_cast<PathNode*>(
-            reinterpret_cast<char*>(heap.nodes) +
-            static_cast<std::ptrdiff_t>(node_index) * path_node_bytes
-        );
-    }
-    heap.capacity = new_cap;
-}
 
 void sim_begin_flight(
     KingdomsUnit& unit,
@@ -517,19 +448,20 @@ void sim_begin_flight(
         );
     }
     if (motion == nullptr)
-        not_implemented("unit.motion");
+        missing_record("sim_begin_flight", "unit.motion");
     if ((motion->flags & motion_mode_mask) == flight_from_mode)
         sim_set_motion_mode(*motion, unit, game, links, flight_next_mode, class_hooks);
 }
 
 void sim_limit_speed_by_pitch(
-    GroundMotion& motion,
+    Motion& motion,
     KingdomsUnit& unit,
-    GroundMotion* unit_motion,
+    Motion* unit_motion,
     const KingdomsUnitDef& definition,
     KingdomsPlayer* seat,
     int32_t speed_delta,
-    int32_t class_index,
+    const LiveNavigator& navigator,
+    const LiveNavigator& unit_navigator,
     const GroundHooks& hooks
 ) {
     const int32_t summed = static_cast<int32_t>(
@@ -537,7 +469,7 @@ void sim_limit_speed_by_pitch(
     );
     motion.speed = summed < 0 ? 0 : summed;
     if (unit_motion == nullptr)
-        not_implemented("unit.motion");
+        missing_record("sim_limit_speed_by_pitch", "unit.motion");
 
     const uint16_t unit_flags = unit_motion->flags;
     int32_t limit = surface(unit_flags, unit.speed_limit, definition);
@@ -547,35 +479,37 @@ void sim_limit_speed_by_pitch(
 
     if (motion.navigator != 0) {
         const int32_t enabled =
-            require_hook(hooks.terrain_enabled, "terrain_enabled")(hooks.context, motion.navigator);
+            require_hook(hooks.terrain_enabled, "terrain_enabled")(hooks.context, navigator);
         if (enabled != 0) {
             if (seat == nullptr)
-                not_implemented("unit.seat");
+                missing_record("sim_limit_speed_by_pitch", "unit.seat");
             int32_t factor = 0;
             bool have_factor = false;
+            const int32_t squad = static_cast<int32_t>(unit.squad_index);
             if (seat->occupied != 0 && (seat->status == 1 || seat->status == 2)) {
                 const int32_t present = require_hook(hooks.terrain_present, "terrain_present")(
-                    hooks.context, seat, class_index
+                    hooks.context, seat, squad
                 );
                 if (present != 0) {
-                    const bool water = unit_motion != nullptr &&
-                                       (definition.trait_flags & OA_KINGDOMS_TRAIT_FLOATER) != 0 &&
+                    const bool water = (definition.trait_flags & OA_KINGDOMS_TRAIT_FLOATER) != 0 &&
                                        definition.min_water_depth > 0;
                     if (water) {
                         factor = require_hook(hooks.terrain_water, "terrain_water")(
-                            hooks.context, seat, class_index
+                            hooks.context, seat, squad
                         );
                     } else {
                         factor = require_hook(hooks.terrain_ground, "terrain_ground")(
-                            hooks.context, seat, class_index
+                            hooks.context, seat, squad
                         );
                     }
                     have_factor = true;
                 }
             } else {
+                if (unit_motion->navigator == 0)
+                    missing_record("sim_limit_speed_by_pitch", "unit.motion.navigator");
                 int32_t slot = 0;
                 int32_t* const returned = require_hook(hooks.terrain_factor, "terrain_factor")(
-                    hooks.context, unit_motion->navigator, &slot
+                    hooks.context, unit_navigator, &slot
                 );
                 if (returned == nullptr)
                     not_implemented("terrain_factor");
@@ -624,31 +558,33 @@ void sim_limit_speed_by_pitch(
 }
 
 void sim_steer_toward_goal(
-    GroundMotion& motion,
+    Motion& motion,
     KingdomsUnit& unit,
-    GroundMotion* unit_motion,
+    Motion* unit_motion,
     const KingdomsUnitDef& definition,
     KingdomsPlayer* seat,
-    int32_t class_index,
+    const LiveNavigator& navigator,
+    const LiveNavigator& unit_navigator,
     const GroundHooks& hooks,
     const ScriptCallHooks& scripts
 ) {
     if (motion.navigator == 0)
-        not_implemented("motion.navigator");
-    const int32_t goal =
-        require_hook(hooks.goal_present, "goal_present")(hooks.context, motion.navigator);
+        missing_record("sim_steer_toward_goal", "motion.navigator");
+    const int32_t goal = require_hook(hooks.goal_present, "goal_present")(hooks.context, navigator);
     if (goal == 0) {
-        apply_turn(motion, unit, definition, 0, 0, scripts);
+        apply_turn(motion, unit, definition, 0, 0, 0, scripts);
         if (unit_motion == nullptr)
-            not_implemented("unit.motion");
+            missing_record("sim_steer_toward_goal", "unit.motion");
         const int32_t brake = surface(unit_motion->flags, definition.brake_rate, definition);
         sim_limit_speed_by_pitch(
-            motion, unit, unit_motion, definition, seat, -brake, class_index, hooks
+            motion, unit, unit_motion, definition, seat, -brake, navigator, unit_navigator, hooks
         );
         if ((motion.flags & motion_stop_and_face) != 0 && motion.speed == 0) {
             const int16_t step =
                 static_cast<int16_t>(static_cast<uint16_t>(motion.rest_heading) - unit.heading);
-            apply_turn(motion, unit, definition, step, 1, scripts);
+            apply_turn(
+                motion, unit, definition, turn_steering(unit_motion, step), step, step != 0, scripts
+            );
         }
         return;
     }
@@ -659,13 +595,14 @@ void sim_steer_toward_goal(
     const int32_t radius = lookahead << radius_shift;
 
     RouteSpan first{};
-    read_route(motion, first, route_first, hooks);
+    read_route(navigator, first, route_first, hooks);
     const int32_t dist = hypot_low(first.to.x - unit.pos_x, first.to.z - unit.pos_z);
     pull_back(first.to, first.from, dist, radius);
-    apply_turn(motion, unit, definition, heading_step(unit, first.to), 0, scripts);
+    const int16_t step = heading_step(unit, first.to);
+    apply_turn(motion, unit, definition, turn_steering(unit_motion, step), step, 0, scripts);
 
     RouteSpan second{};
-    read_route(motion, second, route_second, hooks);
+    read_route(navigator, second, route_second, hooks);
     const int32_t dist2 = hypot_low(second.to.x - unit.pos_x, second.to.z - unit.pos_z);
     const bool near = dist2 <= far_span;
     if (!near)
@@ -682,7 +619,8 @@ void sim_steer_toward_goal(
         unit_motion,
         definition,
         seat,
-        class_index,
+        navigator,
+        unit_navigator,
         hooks,
         pace,
         goal_high,

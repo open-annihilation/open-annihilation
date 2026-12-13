@@ -343,7 +343,11 @@ void release_tracked(KingdomsUnit& unit, FlyerWorld& world) {
 } // namespace
 
 std::span<const std::string_view> not_implemented_routines() noexcept {
-    return {};
+    static constexpr std::string_view names[] = {
+        "path_sift_heap_down",
+        "path_grow_node_heap",
+    };
+    return names;
 }
 
 /// Prints `not implemented:` and the name, then ends the program.

@@ -27,7 +27,7 @@ inline constexpr uint32_t unit_path_hold = 0x1000u;
 
 #pragma pack(push, 1)
 
-/// One open-list node, the same twenty bytes as `PathNode`.
+/// One open-list node. It is twenty bytes.
 ///
 /// The heap header stores the cell, the cost so far and the step as three
 /// words. This search reads the cell as two coordinates, the next word as the
@@ -52,12 +52,6 @@ OA_ASSERT_OFFSET(SearchNode, g, 8);
 OA_ASSERT_OFFSET(SearchNode, key, 0xc);
 OA_ASSERT_OFFSET(SearchNode, step_cost, 0x10);
 OA_ASSERT_OFFSET(SearchNode, depth, 0x12);
-static_assert(sizeof(SearchNode) == sizeof(PathNode));
-static_assert(offsetof(SearchNode, heap_index) == offsetof(PathNode, heap_slot));
-static_assert(offsetof(SearchNode, x) == offsetof(PathNode, payload_a));
-static_assert(offsetof(SearchNode, g) == offsetof(PathNode, payload_b));
-static_assert(offsetof(SearchNode, key) == offsetof(PathNode, key));
-static_assert(offsetof(SearchNode, step_cost) == offsetof(PathNode, payload_c));
 
 /// The view a neighbor expansion reads. It is the node from its x word on.
 struct PathParent {

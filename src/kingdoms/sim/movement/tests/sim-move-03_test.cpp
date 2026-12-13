@@ -1,18 +1,17 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Path-node heap, flight start, pitched speed and steering.
+// Flight start, pitched speed and steering.
 // Expected values are literals.
 
-#include "oa/kingdoms/sim/movement/ground.hpp"
+#include "oa/kingdoms/sim/movement.hpp"
 
-#include "oa/kingdoms/sim/movement/class_motion.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
 #include "oa/test/check.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <span>
 
 #ifndef _WIN32
 #include <csignal>
@@ -29,14 +28,11 @@ using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
 using oa::kingdoms::sim::movement::ClassMotionHooks;
 using oa::kingdoms::sim::movement::GroundHooks;
-using oa::kingdoms::sim::movement::GroundMotion;
+using oa::kingdoms::sim::movement::LiveNavigator;
 using oa::kingdoms::sim::movement::Motion;
-using oa::kingdoms::sim::movement::UnitLinks;
-using oa::kingdoms::sim::movement::PathNode;
-using oa::kingdoms::sim::movement::PathNodeHeap;
 using oa::kingdoms::sim::movement::RouteSpan;
-using oa::kingdoms::sim::movement::path_grow_node_heap;
-using oa::kingdoms::sim::movement::path_sift_heap_down;
+using oa::kingdoms::sim::movement::UnitLinks;
+using oa::kingdoms::sim::movement::not_implemented_routines;
 using oa::kingdoms::sim::movement::sim_begin_flight;
 using oa::kingdoms::sim::movement::sim_limit_speed_by_pitch;
 using oa::kingdoms::sim::movement::sim_steer_toward_goal;
@@ -68,14 +64,18 @@ struct Seen {
     int32_t sent_active = -1;
     const char* play_name = nullptr;
     const char* post_name = nullptr;
-    uint32_t on_navigator = 0;
-    uint32_t factor_navigator = 0;
-    uint32_t goal_navigator = 0;
+    const LiveNavigator* on_navigator = nullptr;
+    const LiveNavigator* factor_navigator = nullptr;
+    const LiveNavigator* goal_navigator = nullptr;
     int route_index[4]{};
     int routes = 0;
     int scaled_calls = 0;
     int ground_calls = 0;
     int water_calls = 0;
+    int factor_calls = 0;
+    const char* script_name = nullptr;
+    int32_t script_degrees = 0;
+    int script_starts = 0;
     RouteSpan spans[2]{};
 };
 
@@ -131,10 +131,10 @@ void send_activity(void* context, KingdomsUnit&, int32_t kind, int32_t active) {
     seen->sent_active = active;
 }
 
-int32_t terrain_on(void* context, uint32_t navigator) {
+int32_t terrain_on(void* context, const LiveNavigator& navigator) {
     auto* seen = static_cast<Seen*>(context);
     note(seen, "terrain_enabled");
-    seen->on_navigator = navigator;
+    seen->on_navigator = &navigator;
     return seen->terrain_on;
 }
 
@@ -161,22 +161,23 @@ int32_t terrain_water(void* context, KingdomsPlayer*, int32_t squad) {
     return seen->water;
 }
 
-int32_t* terrain_factor(void* context, uint32_t navigator, int32_t* out) {
+int32_t* terrain_factor(void* context, const LiveNavigator& navigator, int32_t* out) {
     auto* seen = static_cast<Seen*>(context);
     note(seen, "terrain_factor");
-    seen->factor_navigator = navigator;
+    seen->factor_navigator = &navigator;
+    ++seen->factor_calls;
     *out = seen->factor;
     return out;
 }
 
-int32_t goal_present(void* context, uint32_t navigator) {
+int32_t goal_present(void* context, const LiveNavigator& navigator) {
     auto* seen = static_cast<Seen*>(context);
     note(seen, "goal_present");
-    seen->goal_navigator = navigator;
+    seen->goal_navigator = &navigator;
     return seen->goal;
 }
 
-void read_route(void* context, uint32_t navigator, RouteSpan* out, int32_t index) {
+void read_route(void* context, const LiveNavigator& navigator, RouteSpan* out, int32_t index) {
     auto* seen = static_cast<Seen*>(context);
     note(seen, "read_route");
     (void)navigator;
@@ -193,6 +194,24 @@ int32_t* scaled_limit(void* context, KingdomsUnit*, int32_t* out) {
     ++seen->scaled_calls;
     *out = seen->scaled_value;
     return out;
+}
+
+void start_script(
+    void* context,
+    uint32_t,
+    const char* name,
+    int32_t,
+    int32_t,
+    int32_t,
+    int32_t degrees,
+    int32_t,
+    int32_t,
+    int32_t
+) {
+    auto* seen = static_cast<Seen*>(context);
+    seen->script_name = name;
+    seen->script_degrees = degrees;
+    ++seen->script_starts;
 }
 
 GroundHooks all_hooks(Seen& seen) {
@@ -220,133 +239,21 @@ void expect_name(const Seen& seen, int index, const char* name) {
         OA_CHECK(std::strcmp(seen.names[index], name) == 0);
 }
 
-void check_sift(const int32_t* keys, int count, const int* order_of, const int* slots) {
-    PathNode nodes[8]{};
-    PathNode* order[8]{};
-    for (int i = 0; i < count; ++i) {
-        nodes[i].key = keys[i];
-        nodes[i].heap_slot = 99;
-        order[i] = &nodes[i];
-    }
-    PathNodeHeap heap{};
-    heap.nodes = nodes;
-    heap.order = order;
-    heap.node_count = count;
-    heap.heap_count = count;
-    path_sift_heap_down(heap, 0);
-    for (int i = 0; i < count; ++i) {
-        OA_CHECK(order[i] == &nodes[order_of[i]]);
-        OA_CHECK(nodes[i].heap_slot == slots[i]);
-    }
-}
-
-void check_sift_cases() {
-    const int32_t a[] = {5, 1, 4};
-    const int ao[] = {1, 0, 2};
-    const int as[] = {1, 0, 99};
-    check_sift(a, 3, ao, as);
-
-    const int32_t b[] = {5, 4, 1};
-    const int bo[] = {2, 1, 0};
-    const int bs[] = {2, 99, 0};
-    check_sift(b, 3, bo, bs);
-
-    const int32_t c[] = {2, 2, 2};
-    const int co[] = {0, 1, 2};
-    const int cs[] = {0, 99, 99};
-    check_sift(c, 3, co, cs);
-
-    const int32_t d[] = {1, 0, 2};
-    const int dorder[] = {1, 0, 2};
-    const int ds[] = {1, 0, 99};
-    check_sift(d, 3, dorder, ds);
-
-    const int32_t e[] = {9, 8, 7, 3, 6, 5, 1};
-    const int eo[] = {2, 1, 6, 3, 4, 5, 0};
-    const int es[] = {6, 99, 0, 99, 99, 99, 2};
-    check_sift(e, 7, eo, es);
-
-    const int32_t f[] = {5, 2, 2};
-    const int fo[] = {1, 0, 2};
-    const int fs[] = {1, 0, 99};
-    check_sift(f, 3, fo, fs);
-
-    const int32_t g[] = {5, 1};
-    const int go[] = {1, 0};
-    const int gs[] = {1, 0};
-    check_sift(g, 2, go, gs);
-}
-
-void grow_to(
-    PathNodeHeap& heap, std::span<PathNode> nodes, std::span<PathNode*> order, int32_t requested
-) {
-    heap.nodes = nodes.data();
-    heap.order = order.data();
-    path_grow_node_heap(heap, nodes, order, requested);
-}
-
-void check_grow_cases() {
-    PathNode nodes[80]{};
-    PathNode* order[80]{};
-    nodes[0].payload_a = 123;
-    order[0] = &nodes[1];
-    PathNodeHeap heap{};
-    heap.free_head = 7;
-    heap.node_count = 1;
-    heap.heap_count = 1;
-    heap.capacity = 16;
-    grow_to(heap, nodes, order, -1);
-    OA_CHECK(heap.capacity == 40);
-    OA_CHECK(heap.free_head == 7);
-    OA_CHECK(heap.node_count == 1);
-    OA_CHECK(heap.heap_count == 1);
-    OA_CHECK(heap.nodes == nodes);
-    OA_CHECK(order[0] == &nodes[1]);
-    OA_CHECK(nodes[0].payload_a == 123);
-
-    heap.capacity = 16;
-    grow_to(heap, nodes, order, 16);
-    OA_CHECK(heap.capacity == 16);
-
-    heap.capacity = 16;
-    grow_to(heap, nodes, order, 50);
-    OA_CHECK(heap.capacity == 50);
-
-    heap.capacity = 40;
-    order[0] = &nodes[1];
-    grow_to(heap, nodes, order, -1);
-    OA_CHECK(heap.capacity == 76);
-    OA_CHECK(order[0] == &nodes[1]);
-}
-
-void check_grow_accepts_last_index() {
-    static PathNode nodes[65536];
-    static PathNode* order[65536];
-    PathNodeHeap heap{};
-    heap.free_head = 4;
-    heap.node_count = 0;
-    heap.heap_count = 0;
-    heap.capacity = 1;
-    grow_to(heap, std::span<PathNode>(nodes, 65536), std::span<PathNode*>(order, 65536), 65536);
-    OA_CHECK(heap.capacity == 65536);
-    OA_CHECK(heap.free_head == 4);
-    OA_CHECK(heap.node_count == 0);
-    OA_CHECK(heap.heap_count == 0);
-}
-
 struct Bench {
-    GroundMotion motion{};
-    GroundMotion other{};
+    Motion motion{};
+    Motion other{};
     KingdomsUnit unit{};
     KingdomsUnitDef def{};
     KingdomsPlayer seat{};
     Seen seen{};
-    uint32_t navigator_a = 1;
-    uint32_t navigator_b = 2;
+    LiveNavigator navigator{};
+    LiveNavigator unit_navigator{};
     ScriptCallHooks scripts{};
 };
 
-void limit(Bench& bench, GroundMotion* unit_motion, int32_t delta, int32_t class_index = 0) {
+void limit(Bench& bench, Motion* unit_motion, int32_t delta) {
+    const LiveNavigator& unit_nav =
+        unit_motion == &bench.motion ? bench.navigator : bench.unit_navigator;
     sim_limit_speed_by_pitch(
         bench.motion,
         bench.unit,
@@ -354,16 +261,24 @@ void limit(Bench& bench, GroundMotion* unit_motion, int32_t delta, int32_t class
         bench.def,
         &bench.seat,
         delta,
-        class_index,
+        bench.navigator,
+        unit_nav,
         all_hooks(bench.seen)
     );
 }
 
-void expect_velocity(const GroundMotion& motion, int32_t speed, int32_t x, int32_t y, int32_t z) {
+void expect_velocity(const Motion& motion, int32_t speed, int32_t x, int32_t y, int32_t z) {
     OA_CHECK(motion.speed == speed);
     OA_CHECK(motion.along == x);
     OA_CHECK(motion.cross == y);
     OA_CHECK(motion.lateral == z);
+}
+
+void prepare_base(Bench& bench) {
+    bench.motion.navigator = 1;
+    bench.seen.terrain_on = 1;
+    bench.unit.speed_limit = 0x40000;
+    bench.def.max_velocity = 0x80000;
 }
 
 void check_speed_cases() {
@@ -428,41 +343,43 @@ void check_speed_cases() {
     expect_velocity(water.motion, 10911, 0, 0, -10911);
 
     Bench ground;
-    ground.motion.navigator = ground.navigator_a;
+    ground.motion.navigator = 1;
     ground.motion.cross = 0x1234;
     ground.seen.terrain_on = 1;
     ground.seen.present = 1;
     ground.seen.ground = 0x8000;
     ground.seat.occupied = 1;
     ground.seat.status = 1;
+    ground.unit.squad_index = 7;
     ground.unit.speed_limit = 0x40000;
     ground.def.max_velocity = 0x80000;
-    limit(ground, &ground.motion, 100000, 7);
+    limit(ground, &ground.motion, 100000);
     expect_velocity(ground.motion, 65536, 0, 0, -65536);
     OA_CHECK(ground.seen.ground_calls == 1);
     OA_CHECK(ground.seen.water_calls == 0);
     OA_CHECK(ground.seen.squad == 7);
-    OA_CHECK(ground.seen.on_navigator == ground.navigator_a);
+    OA_CHECK(ground.seen.on_navigator == &ground.navigator);
 
     Bench floater;
-    floater.motion.navigator = floater.navigator_a;
+    floater.motion.navigator = 1;
     floater.seen.terrain_on = 1;
     floater.seen.present = 1;
     floater.seen.water = 0x20000;
     floater.seat.occupied = 1;
     floater.seat.status = 2;
+    floater.unit.squad_index = 9;
     floater.unit.speed_limit = 0x40000;
     floater.def.trait_flags = OA_KINGDOMS_TRAIT_FLOATER;
     floater.def.min_water_depth = 1;
     floater.def.max_velocity = 0x80000;
-    limit(floater, &floater.motion, 100000, 9);
+    limit(floater, &floater.motion, 100000);
     expect_velocity(floater.motion, 65536, 0, 0, -65536);
     OA_CHECK(floater.seen.water_calls == 1);
     OA_CHECK(floater.seen.ground_calls == 0);
     OA_CHECK(floater.seen.squad == 9);
 
     Bench absent;
-    absent.motion.navigator = absent.navigator_a;
+    absent.motion.navigator = 1;
     absent.seen.terrain_on = 1;
     absent.seen.present = 0;
     absent.seat.occupied = 1;
@@ -473,8 +390,8 @@ void check_speed_cases() {
     OA_CHECK(absent.seen.ground_calls == 0);
 
     Bench factor;
-    factor.motion.navigator = factor.navigator_a;
-    factor.other.navigator = factor.navigator_b;
+    factor.motion.navigator = 1;
+    factor.other.navigator = 2;
     factor.seen.terrain_on = 1;
     factor.seen.factor = 200000;
     factor.seat.occupied = 0;
@@ -482,12 +399,12 @@ void check_speed_cases() {
     factor.def.max_velocity = 0x80000;
     limit(factor, &factor.other, 100000);
     expect_velocity(factor.motion, 100000, 0, 0, -100000);
-    OA_CHECK(factor.seen.on_navigator == factor.navigator_a);
-    OA_CHECK(factor.seen.factor_navigator == factor.navigator_b);
+    OA_CHECK(factor.seen.on_navigator == &factor.navigator);
+    OA_CHECK(factor.seen.factor_navigator == &factor.unit_navigator);
 
     Bench kept;
     kept.motion.flags = 0x100;
-    kept.motion.navigator = kept.navigator_a;
+    kept.motion.navigator = 1;
     kept.seen.terrain_on = 1;
     kept.seen.present = 1;
     kept.seen.ground = 0x8000;
@@ -497,6 +414,88 @@ void check_speed_cases() {
     kept.def.max_velocity = 0x80000;
     limit(kept, &kept.motion, 100000);
     expect_velocity(kept.motion, 65536, 0, 0, -65536);
+
+    Bench empty_seat;
+    prepare_base(empty_seat);
+    empty_seat.seat.occupied = 0;
+    empty_seat.seat.status = 1;
+    empty_seat.seen.factor = 0x30000;
+    limit(empty_seat, &empty_seat.motion, 100000);
+    expect_velocity(empty_seat.motion, 98304, 0, 0, -98304);
+    OA_CHECK(empty_seat.seen.factor_calls == 1);
+    OA_CHECK(empty_seat.seen.ground_calls == 0);
+    OA_CHECK(empty_seat.seen.water_calls == 0);
+    expect_name(empty_seat.seen, 0, "terrain_enabled");
+    expect_name(empty_seat.seen, 1, "terrain_factor");
+
+    Bench mode_ground;
+    prepare_base(mode_ground);
+    mode_ground.motion.flags = 0x100;
+    mode_ground.seat.occupied = 1;
+    mode_ground.seat.status = 1;
+    mode_ground.seen.present = 1;
+    mode_ground.seen.ground = 0x60000;
+    limit(mode_ground, &mode_ground.motion, 0x100000);
+    expect_velocity(mode_ground.motion, 174848, 0, 0, -174848);
+
+    Bench dry_floater;
+    prepare_base(dry_floater);
+    dry_floater.seat.occupied = 1;
+    dry_floater.seat.status = 1;
+    dry_floater.seen.present = 1;
+    dry_floater.def.trait_flags = OA_KINGDOMS_TRAIT_FLOATER;
+    dry_floater.def.min_water_depth = 0;
+    dry_floater.seen.ground = 0x8000;
+    dry_floater.seen.water = 0x30000;
+    limit(dry_floater, &dry_floater.motion, 0x100000);
+    OA_CHECK(dry_floater.seen.ground_calls == 1);
+    OA_CHECK(dry_floater.seen.water_calls == 0);
+    expect_velocity(dry_floater.motion, 65536, 0, 0, -65536);
+
+    Bench wet_hull;
+    prepare_base(wet_hull);
+    wet_hull.seat.occupied = 1;
+    wet_hull.seat.status = 1;
+    wet_hull.seen.present = 1;
+    wet_hull.def.min_water_depth = 1;
+    wet_hull.seen.ground = 0x8000;
+    wet_hull.seen.water = 0x30000;
+    limit(wet_hull, &wet_hull.motion, 0x100000);
+    OA_CHECK(wet_hull.seen.ground_calls == 1);
+    OA_CHECK(wet_hull.seen.water_calls == 0);
+    expect_velocity(wet_hull.motion, 65536, 0, 0, -65536);
+
+    Bench zero_ground;
+    prepare_base(zero_ground);
+    zero_ground.seat.occupied = 1;
+    zero_ground.seat.status = 1;
+    zero_ground.seen.present = 1;
+    zero_ground.seen.ground = 0;
+    limit(zero_ground, &zero_ground.motion, 0x100000);
+    expect_velocity(zero_ground.motion, 262144, 0, 0, -262144);
+
+    Bench road_ground;
+    prepare_base(road_ground);
+    road_ground.other.flags = 0x800;
+    road_ground.def.road_multiplier = 0x8000;
+    road_ground.seat.occupied = 1;
+    road_ground.seat.status = 1;
+    road_ground.seen.present = 1;
+    road_ground.seen.ground = 0x8000;
+    limit(road_ground, &road_ground.other, 0x100000);
+    expect_velocity(road_ground.motion, 32768, 0, 0, -32768);
+
+    Bench own_road;
+    prepare_base(own_road);
+    own_road.motion.flags = 0x800;
+    own_road.other.flags = 0;
+    own_road.def.road_multiplier = 0x8000;
+    own_road.seat.occupied = 1;
+    own_road.seat.status = 1;
+    own_road.seen.present = 1;
+    own_road.seen.ground = 0x8000;
+    limit(own_road, &own_road.other, 0x100000);
+    expect_velocity(own_road.motion, 65536, 0, 0, -65536);
 }
 
 ClassMotionHooks class_hooks_for(Seen& seen) {
@@ -504,6 +503,634 @@ ClassMotionHooks class_hooks_for(Seen& seen) {
     hooks.context = &seen;
     hooks.send_activity = send_activity;
     return hooks;
+}
+
+// clang-format off
+// Reference cases, generated: set txmmvmgmgz, 5 cases. Do not edit by hand.
+enum BeginFlightBuffer : int8_t { begin_flight_unit, begin_flight_motion };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BeginFlightRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct BeginFlightCase {
+    const char* name{};
+    BeginFlightRef unit_arg{};
+    int32_t kept_second{};
+    int32_t kept_third{};
+    int32_t suppress{};
+    BeginFlightRef unit_motion{};
+    uint32_t unit_carrier{};
+    uint32_t unit_script{};
+    uint16_t motion_flags{};
+    /// Index into begin_flight_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into begin_flight_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr BeginFlightCase begin_flight_cases[] = {
+    {"suppress other than one", {begin_flight_unit, 0}, 11, 22, 2, {begin_flight_motion, 0}, 0u, 7u, 0u, 0, 0, 0, 2},
+    {"play the name", {begin_flight_unit, 0}, 0, 0, 0, {begin_flight_motion, 0}, 0u, 7u, 0u, 0, 0, 2, 4},
+    {"carried and quiet", {begin_flight_unit, 0}, 1, 2, 1, {begin_flight_motion, 0}, 4u, 3u, 4u, 0, 0, 6, 3},
+    {"mode bit beside other bits", {begin_flight_unit, 0}, 0, 0, 1, {begin_flight_motion, 0}, 0u, 9u, 2053u, 0, 1, 9, 3},
+    {"other mode bits stay", {begin_flight_unit, 0}, 0, 0, 1, {begin_flight_motion, 0}, 0u, 9u, 2050u, 1, 0, 12, 2},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct BeginFlightChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr BeginFlightChange begin_flight_changes[] = {
+    {begin_flight_motion, 54, 0x06},
+};
+enum BeginFlightCalled : uint8_t { begin_flight_calls_clear_weapon_busy, begin_flight_calls_send_carry_link, begin_flight_calls_toggle_activity, begin_flight_calls_play_and_post, begin_flight_calls_post_script_event };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct BeginFlightCall {
+    BeginFlightCalled called{};
+    uint8_t argument_count{};
+    BeginFlightRef arguments[5]{};
+    BeginFlightRef result{};
+};
+inline constexpr BeginFlightCall begin_flight_calls[] = {
+    {begin_flight_calls_clear_weapon_busy, 2, {{begin_flight_unit, 0}, {-1, 3}}, {-1, 0}},
+    {begin_flight_calls_toggle_activity, 3, {{begin_flight_unit, 0}, {-1, 1}, {-1, 1}}, {-1, 0}},
+    {begin_flight_calls_clear_weapon_busy, 2, {{begin_flight_unit, 0}, {-1, 3}}, {-1, 0}},
+    {begin_flight_calls_toggle_activity, 3, {{begin_flight_unit, 0}, {-1, 1}, {-1, 1}}, {-1, 0}},
+    {begin_flight_calls_play_and_post, 4, {{-1, 7}, {-3, 0}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {begin_flight_calls_post_script_event, 2, {{begin_flight_unit, 0}, {-3, 0}}, {-1, 0}},
+    {begin_flight_calls_clear_weapon_busy, 2, {{begin_flight_unit, 0}, {-1, 3}}, {-1, 0}},
+    {begin_flight_calls_send_carry_link, 5, {{begin_flight_unit, 0}, {-1, 0}, {-1, 4294967295}, {-1, 2}, {-1, 1}}, {-1, 0}},
+    {begin_flight_calls_toggle_activity, 3, {{begin_flight_unit, 0}, {-1, 1}, {-1, 1}}, {-1, 0}},
+    {begin_flight_calls_clear_weapon_busy, 2, {{begin_flight_unit, 0}, {-1, 3}}, {-1, 0}},
+    {begin_flight_calls_toggle_activity, 3, {{begin_flight_unit, 0}, {-1, 1}, {-1, 1}}, {-1, 0}},
+    {begin_flight_calls_toggle_activity, 3, {{begin_flight_unit, 0}, {-1, 1}, {-1, 1}}, {-1, 0}},
+    {begin_flight_calls_clear_weapon_busy, 2, {{begin_flight_unit, 0}, {-1, 3}}, {-1, 0}},
+    {begin_flight_calls_toggle_activity, 3, {{begin_flight_unit, 0}, {-1, 1}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases txmmvmgmgz.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set qpwxzxsvhr, 6 cases. Do not edit by hand.
+enum LimitSpeedBuffer : int8_t { limit_speed_motion, limit_speed_unit_motion, limit_speed_unit, limit_speed_definition, limit_speed_seat, limit_speed_navigator, limit_speed_unit_navigator, limit_speed_methods, limit_speed_answers };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LimitSpeedRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct LimitSpeedCase {
+    const char* name{};
+    LimitSpeedRef motion_arg{};
+    LimitSpeedRef unit_arg{};
+    int32_t delta{};
+    LimitSpeedRef motion_navigator{};
+    int32_t motion_speed{};
+    uint16_t motion_flags{};
+    LimitSpeedRef unit_motion_navigator{};
+    uint16_t unit_motion_flags{};
+    LimitSpeedRef unit_motion{};
+    uint16_t unit_heading{};
+    uint16_t unit_pitch{};
+    LimitSpeedRef unit_definition{};
+    LimitSpeedRef unit_seat{};
+    uint32_t unit_squad{};
+    int32_t unit_speed_limit{};
+    int32_t definition_max_velocity{};
+    int32_t definition_water_multiplier{};
+    int32_t definition_road_multiplier{};
+    int16_t definition_min_water_depth{};
+    uint32_t definition_trait_flags{};
+    uint32_t seat_occupied{};
+    uint8_t seat_status{};
+    LimitSpeedRef navigator_methods{};
+    LimitSpeedRef unit_navigator_methods{};
+    uint32_t methods_enabled{};
+    uint32_t methods_factor{};
+    int32_t answers_factor{};
+    /// Index into limit_speed_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into limit_speed_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr LimitSpeedCase limit_speed_cases[] = {
+    {"empty seat asks for a factor", {limit_speed_motion, 0}, {limit_speed_unit, 0}, 100000, {limit_speed_navigator, 0}, 0, 0u, {limit_speed_unit_navigator, 0}, 0u, {limit_speed_motion, 0}, 0u, 0u, {limit_speed_definition, 0}, {limit_speed_seat, 0}, 7u, 262144, 524288, 0, 0, 0, 0u, 0u, 1u, {limit_speed_methods, 0}, {limit_speed_methods, 0}, 4198400u, 4198416u, 196608, 0, 5, 0, 2},
+    {"mode scale stays on the ground factor", {limit_speed_motion, 0}, {limit_speed_unit, 0}, 1048576, {limit_speed_navigator, 0}, 0, 256u, {limit_speed_unit_navigator, 0}, 256u, {limit_speed_motion, 0}, 0u, 0u, {limit_speed_definition, 0}, {limit_speed_seat, 0}, 7u, 262144, 524288, 0, 0, 0, 0u, 1u, 1u, {limit_speed_methods, 0}, {limit_speed_methods, 0}, 4198400u, 4198416u, 0, 5, 5, 2, 3},
+    {"floater with no depth stays on the ground", {limit_speed_motion, 0}, {limit_speed_unit, 0}, 1048576, {limit_speed_navigator, 0}, 0, 0u, {limit_speed_unit_navigator, 0}, 0u, {limit_speed_motion, 0}, 0u, 0u, {limit_speed_definition, 0}, {limit_speed_seat, 0}, 9u, 262144, 524288, 0, 0, 0, 524288u, 1u, 1u, {limit_speed_methods, 0}, {limit_speed_methods, 0}, 4198400u, 4198416u, 0, 10, 3, 5, 3},
+    {"a zero ground factor is not raised", {limit_speed_motion, 0}, {limit_speed_unit, 0}, 1048576, {limit_speed_navigator, 0}, 0, 0u, {limit_speed_unit_navigator, 0}, 0u, {limit_speed_motion, 0}, 0u, 0u, {limit_speed_definition, 0}, {limit_speed_seat, 0}, 7u, 262144, 524288, 0, 0, 0, 0u, 1u, 1u, {limit_speed_methods, 0}, {limit_speed_methods, 0}, 4198400u, 4198416u, 0, 13, 3, 8, 3},
+    {"road bits on the unit motion", {limit_speed_motion, 0}, {limit_speed_unit, 0}, 1048576, {limit_speed_navigator, 0}, 0, 0u, {limit_speed_unit_navigator, 0}, 2048u, {limit_speed_unit_motion, 0}, 0u, 0u, {limit_speed_definition, 0}, {limit_speed_seat, 0}, 7u, 262144, 524288, 0, 32768, 0, 0u, 1u, 1u, {limit_speed_methods, 0}, {limit_speed_methods, 0}, 4198400u, 4198416u, 0, 16, 4, 11, 3},
+    {"road bits on the motion being steered", {limit_speed_motion, 0}, {limit_speed_unit, 0}, 1048576, {limit_speed_navigator, 0}, 0, 2048u, {limit_speed_unit_navigator, 0}, 0u, {limit_speed_unit_motion, 0}, 0u, 0u, {limit_speed_definition, 0}, {limit_speed_seat, 0}, 9u, 262144, 524288, 0, 32768, 0, 0u, 1u, 1u, {limit_speed_methods, 0}, {limit_speed_methods, 0}, 4198400u, 4198416u, 0, 20, 3, 14, 3},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct LimitSpeedChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr LimitSpeedChange limit_speed_changes[] = {
+    {limit_speed_motion, 17, 0x80},
+    {limit_speed_motion, 18, 0xfe},
+    {limit_speed_motion, 19, 0xff},
+    {limit_speed_motion, 33, 0x80},
+    {limit_speed_motion, 34, 0x01},
+    {limit_speed_motion, 17, 0x55},
+    {limit_speed_motion, 18, 0xfd},
+    {limit_speed_motion, 19, 0xff},
+    {limit_speed_motion, 33, 0xab},
+    {limit_speed_motion, 34, 0x02},
+    {limit_speed_motion, 18, 0xff},
+    {limit_speed_motion, 19, 0xff},
+    {limit_speed_motion, 34, 0x01},
+    {limit_speed_motion, 18, 0xfc},
+    {limit_speed_motion, 19, 0xff},
+    {limit_speed_motion, 34, 0x04},
+    {limit_speed_motion, 17, 0x80},
+    {limit_speed_motion, 18, 0xff},
+    {limit_speed_motion, 19, 0xff},
+    {limit_speed_motion, 33, 0x80},
+    {limit_speed_motion, 18, 0xff},
+    {limit_speed_motion, 19, 0xff},
+    {limit_speed_motion, 34, 0x01},
+};
+enum LimitSpeedCalled : uint8_t { limit_speed_calls_terrain_enabled, limit_speed_calls_terrain_factor, limit_speed_calls_terrain_present, limit_speed_calls_terrain_ground, limit_speed_calls_terrain_water };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct LimitSpeedCall {
+    LimitSpeedCalled called{};
+    uint8_t argument_count{};
+    LimitSpeedRef arguments[2]{};
+    LimitSpeedRef result{};
+};
+inline constexpr LimitSpeedCall limit_speed_calls[] = {
+    {limit_speed_calls_terrain_enabled, 1, {{limit_speed_navigator, 0}}, {-1, 1}},
+    {limit_speed_calls_terrain_factor, 2, {{limit_speed_navigator, 0}, {-2, 0}}, {-1, 3141628}},
+    {limit_speed_calls_terrain_enabled, 1, {{limit_speed_navigator, 0}}, {-1, 1}},
+    {limit_speed_calls_terrain_present, 2, {{limit_speed_seat, 0}, {-1, 7}}, {-1, 1}},
+    {limit_speed_calls_terrain_ground, 2, {{limit_speed_seat, 0}, {-1, 7}}, {-1, 393216}},
+    {limit_speed_calls_terrain_enabled, 1, {{limit_speed_navigator, 0}}, {-1, 1}},
+    {limit_speed_calls_terrain_present, 2, {{limit_speed_seat, 0}, {-1, 9}}, {-1, 1}},
+    {limit_speed_calls_terrain_ground, 2, {{limit_speed_seat, 0}, {-1, 9}}, {-1, 32768}},
+    {limit_speed_calls_terrain_enabled, 1, {{limit_speed_navigator, 0}}, {-1, 1}},
+    {limit_speed_calls_terrain_present, 2, {{limit_speed_seat, 0}, {-1, 7}}, {-1, 1}},
+    {limit_speed_calls_terrain_ground, 2, {{limit_speed_seat, 0}, {-1, 7}}, {-1, 0}},
+    {limit_speed_calls_terrain_enabled, 1, {{limit_speed_navigator, 0}}, {-1, 1}},
+    {limit_speed_calls_terrain_present, 2, {{limit_speed_seat, 0}, {-1, 7}}, {-1, 1}},
+    {limit_speed_calls_terrain_ground, 2, {{limit_speed_seat, 0}, {-1, 7}}, {-1, 32768}},
+    {limit_speed_calls_terrain_enabled, 1, {{limit_speed_navigator, 0}}, {-1, 1}},
+    {limit_speed_calls_terrain_present, 2, {{limit_speed_seat, 0}, {-1, 9}}, {-1, 1}},
+    {limit_speed_calls_terrain_ground, 2, {{limit_speed_seat, 0}, {-1, 9}}, {-1, 32768}},
+};
+// End of reference cases qpwxzxsvhr.
+// clang-format on
+
+// clang-format off
+// Reference cases, generated: set qptvvkryqn, 1 case. Do not edit by hand.
+enum SteerTowardGoalBuffer : int8_t { steer_toward_goal_motion, steer_toward_goal_unit, steer_toward_goal_definition, steer_toward_goal_seat, steer_toward_goal_navigator, steer_toward_goal_methods };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SteerTowardGoalRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SteerTowardGoalCase {
+    const char* name{};
+    SteerTowardGoalRef motion_arg{};
+    SteerTowardGoalRef unit_arg{};
+    SteerTowardGoalRef motion_navigator{};
+    int32_t motion_speed{};
+    int16_t motion_turn{};
+    int16_t motion_started_degrees{};
+    int16_t motion_rest_heading{};
+    uint16_t motion_flags{};
+    SteerTowardGoalRef unit_motion{};
+    uint16_t unit_heading{};
+    SteerTowardGoalRef unit_definition{};
+    SteerTowardGoalRef unit_seat{};
+    uint32_t unit_script{};
+    uint32_t unit_squad{};
+    int32_t unit_speed_limit{};
+    int32_t definition_max_velocity{};
+    int32_t definition_brake_rate{};
+    int32_t definition_acceleration{};
+    uint16_t definition_turn_rate{};
+    uint16_t definition_turn_in_place_rate{};
+    uint32_t seat_occupied{};
+    uint8_t seat_status{};
+    SteerTowardGoalRef navigator_methods{};
+    uint32_t methods_goal{};
+    uint32_t methods_enabled{};
+    /// Index into steer_toward_goal_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into steer_toward_goal_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SteerTowardGoalCase steer_toward_goal_cases[] = {
+    {"no goal, braking", {steer_toward_goal_motion, 0}, {steer_toward_goal_unit, 0}, {steer_toward_goal_navigator, 0}, 500, 9, 0, 0, 0u, {steer_toward_goal_motion, 0}, 0u, {steer_toward_goal_definition, 0}, {steer_toward_goal_seat, 0}, 7u, 7u, 100000, 200000, 100, 5000, 5000u, 5000u, 1u, 1u, {steer_toward_goal_methods, 0}, 4198432u, 4198400u, 0, 6, 0, 2},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SteerTowardGoalChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr SteerTowardGoalChange steer_toward_goal_changes[] = {
+    {steer_toward_goal_motion, 16, 0x70},
+    {steer_toward_goal_motion, 17, 0xfe},
+    {steer_toward_goal_motion, 18, 0xff},
+    {steer_toward_goal_motion, 19, 0xff},
+    {steer_toward_goal_motion, 32, 0x90},
+    {steer_toward_goal_motion, 36, 0x00},
+};
+enum SteerTowardGoalCalled : uint8_t { steer_toward_goal_calls_goal_present, steer_toward_goal_calls_terrain_enabled, steer_toward_goal_calls_start_named_script };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SteerTowardGoalCall {
+    SteerTowardGoalCalled called{};
+    uint8_t argument_count{};
+    SteerTowardGoalRef arguments[1]{};
+    SteerTowardGoalRef result{};
+};
+inline constexpr SteerTowardGoalCall steer_toward_goal_calls[] = {
+    {steer_toward_goal_calls_goal_present, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+    {steer_toward_goal_calls_terrain_enabled, 1, {{steer_toward_goal_navigator, 0}}, {-1, 0}},
+};
+// End of reference cases qptvvkryqn.
+// clang-format on
+
+struct FlightLog {
+    struct Arg {
+        int8_t buffer = -1;
+        int64_t value = 0;
+    };
+
+    struct Call {
+        BeginFlightCalled called{};
+        uint8_t count = 0;
+        Arg args[5]{};
+    };
+
+    Call calls[8]{};
+    int count = 0;
+    KingdomsUnit* unit = nullptr;
+
+    void push(BeginFlightCalled called, const Arg* args, uint8_t argc) {
+        if (count >= 8)
+            return;
+        Call& call = calls[count++];
+        call.called = called;
+        call.count = argc;
+        for (uint8_t i = 0; i < argc && i < 5; ++i)
+            call.args[i] = args[i];
+    }
+};
+
+int64_t flight_word(int32_t value) {
+    return static_cast<int64_t>(static_cast<uint32_t>(value));
+}
+
+void flight_clear(void* context, KingdomsUnit* unit, int32_t slots) {
+    auto* log = static_cast<FlightLog*>(context);
+    const FlightLog::Arg args[] = {{begin_flight_unit, 0}, {-1, flight_word(slots)}};
+    OA_CHECK(unit == log->unit);
+    log->push(begin_flight_calls_clear_weapon_busy, args, 2);
+}
+
+void flight_carry(
+    void* context, KingdomsUnit* unit, int32_t parent, int32_t piece, int32_t mode, int32_t flag
+) {
+    auto* log = static_cast<FlightLog*>(context);
+    const FlightLog::Arg args[] = {
+        {begin_flight_unit, 0},
+        {-1, flight_word(parent)},
+        {-1, flight_word(piece)},
+        {-1, flight_word(mode)},
+        {-1, flight_word(flag)},
+    };
+    OA_CHECK(unit == log->unit);
+    log->push(begin_flight_calls_send_carry_link, args, 5);
+}
+
+void flight_toggle(void* context, KingdomsUnit* unit, int32_t kind, int32_t value) {
+    auto* log = static_cast<FlightLog*>(context);
+    const FlightLog::Arg args[] = {
+        {begin_flight_unit, 0}, {-1, flight_word(kind)}, {-1, flight_word(value)}
+    };
+    OA_CHECK(unit == log->unit);
+    log->push(begin_flight_calls_toggle_activity, args, 3);
+}
+
+void flight_play(void* context, uint32_t script, const char* name, int32_t arg0, int32_t arg1) {
+    auto* log = static_cast<FlightLog*>(context);
+    OA_CHECK(std::strcmp(name, "BeginFlight") == 0);
+    const FlightLog::Arg args[] = {
+        {-1, flight_word(static_cast<int32_t>(script))},
+        {-3, 0},
+        {-1, flight_word(arg0)},
+        {-1, flight_word(arg1)}
+    };
+    log->push(begin_flight_calls_play_and_post, args, 4);
+}
+
+void flight_post(void* context, KingdomsUnit* unit, const char* name) {
+    auto* log = static_cast<FlightLog*>(context);
+    OA_CHECK(unit == log->unit);
+    OA_CHECK(std::strcmp(name, "BeginFlight") == 0);
+    const FlightLog::Arg args[] = {{begin_flight_unit, 0}, {-3, 0}};
+    log->push(begin_flight_calls_post_script_event, args, 2);
+}
+
+void flight_send(void* context, KingdomsUnit& unit, int32_t kind, int32_t active) {
+    auto* log = static_cast<FlightLog*>(context);
+    const FlightLog::Arg args[] = {
+        {begin_flight_unit, 0}, {-1, flight_word(kind)}, {-1, flight_word(active)}
+    };
+    OA_CHECK(&unit == log->unit);
+    log->push(begin_flight_calls_toggle_activity, args, 3);
+}
+
+void check_recorded_flights() {
+    for (const BeginFlightCase& item : begin_flight_cases) {
+        KingdomsUnit unit{};
+        Motion motion{};
+        unit.carrier = item.unit_carrier;
+        unit.script = item.unit_script;
+        motion.flags = item.motion_flags;
+        FlightLog log;
+        log.unit = &unit;
+        GroundHooks hooks{};
+        hooks.context = &log;
+        hooks.clear_weapon_busy = flight_clear;
+        hooks.send_carry_link = flight_carry;
+        hooks.toggle_activity = flight_toggle;
+        hooks.play_and_post = flight_play;
+        hooks.post_script_event = flight_post;
+        ClassMotionHooks class_hooks{};
+        class_hooks.context = &log;
+        class_hooks.send_activity = flight_send;
+        const KingdomsGame game{};
+        const UnitLinks links{};
+        sim_begin_flight(
+            unit,
+            item.kept_second,
+            item.kept_third,
+            item.suppress,
+            &motion,
+            game,
+            links,
+            class_hooks,
+            hooks
+        );
+        OA_CHECK(log.count == static_cast<int>(item.call_count));
+        for (uint32_t index = 0; index < item.call_count && index < 8; ++index) {
+            const BeginFlightCall& want = begin_flight_calls[item.first_call + index];
+            const FlightLog::Call& got = log.calls[index];
+            OA_CHECK(got.called == want.called);
+            OA_CHECK(got.count == want.argument_count);
+            for (uint8_t arg = 0; arg < want.argument_count && arg < 5; ++arg) {
+                OA_CHECK(got.args[arg].buffer == want.arguments[arg].buffer);
+                OA_CHECK(got.args[arg].value == want.arguments[arg].offset);
+            }
+            OA_CHECK(want.result.buffer == -1);
+            OA_CHECK(want.result.offset == 0);
+        }
+        uint8_t image[sizeof(Motion)]{};
+        uint8_t expect[sizeof(Motion)]{};
+        std::memcpy(image, &motion, sizeof(Motion));
+        std::memcpy(expect + offsetof(Motion, flags), &item.motion_flags, sizeof item.motion_flags);
+        for (uint32_t change = 0; change < item.change_count; ++change) {
+            const BeginFlightChange& byte = begin_flight_changes[item.first_change + change];
+            OA_CHECK(byte.buffer == begin_flight_motion);
+            OA_CHECK(byte.offset < sizeof expect);
+            expect[byte.offset] = byte.value;
+        }
+        OA_CHECK(std::memcmp(image, expect, sizeof image) == 0);
+        OA_CHECK(unit.carrier == item.unit_carrier);
+        OA_CHECK(unit.script == item.unit_script);
+    }
+}
+
+struct SpeedLog {
+    const LimitSpeedCase* item = nullptr;
+    uint32_t next = 0;
+    KingdomsPlayer* seat = nullptr;
+    const LiveNavigator* steered = nullptr;
+    const LiveNavigator* unit_nav = nullptr;
+};
+
+const LimitSpeedCall& speed_call(SpeedLog* log) {
+    const LimitSpeedCall& call = limit_speed_calls[log->item->first_call + log->next];
+    ++log->next;
+    return call;
+}
+
+int32_t speed_enabled(void* context, const LiveNavigator& navigator) {
+    auto* log = static_cast<SpeedLog*>(context);
+    const LimitSpeedCall& call = speed_call(log);
+    OA_CHECK(call.called == limit_speed_calls_terrain_enabled);
+    OA_CHECK(call.arguments[0].buffer == limit_speed_navigator);
+    OA_CHECK(&navigator == log->steered);
+    OA_CHECK(call.result.buffer == -1);
+    return static_cast<int32_t>(call.result.offset);
+}
+
+int32_t speed_present(void* context, KingdomsPlayer* seat, int32_t squad) {
+    auto* log = static_cast<SpeedLog*>(context);
+    const LimitSpeedCall& call = speed_call(log);
+    OA_CHECK(call.called == limit_speed_calls_terrain_present);
+    OA_CHECK(call.arguments[0].buffer == limit_speed_seat);
+    OA_CHECK(seat == log->seat);
+    OA_CHECK(static_cast<int64_t>(squad) == call.arguments[1].offset);
+    OA_CHECK(call.result.buffer == -1);
+    return static_cast<int32_t>(call.result.offset);
+}
+
+int32_t speed_ground(void* context, KingdomsPlayer* seat, int32_t squad) {
+    auto* log = static_cast<SpeedLog*>(context);
+    const LimitSpeedCall& call = speed_call(log);
+    OA_CHECK(call.called == limit_speed_calls_terrain_ground);
+    OA_CHECK(seat == log->seat);
+    OA_CHECK(static_cast<int64_t>(squad) == call.arguments[1].offset);
+    OA_CHECK(call.result.buffer == -1);
+    return static_cast<int32_t>(call.result.offset);
+}
+
+int32_t speed_water(void* context, KingdomsPlayer* seat, int32_t squad) {
+    auto* log = static_cast<SpeedLog*>(context);
+    const LimitSpeedCall& call = speed_call(log);
+    OA_CHECK(call.called == limit_speed_calls_terrain_water);
+    OA_CHECK(seat == log->seat);
+    OA_CHECK(static_cast<int64_t>(squad) == call.arguments[1].offset);
+    OA_CHECK(call.result.buffer == -1);
+    return static_cast<int32_t>(call.result.offset);
+}
+
+int32_t* speed_factor(void* context, const LiveNavigator& navigator, int32_t* out) {
+    auto* log = static_cast<SpeedLog*>(context);
+    const LimitSpeedCall& call = speed_call(log);
+    OA_CHECK(call.called == limit_speed_calls_terrain_factor);
+    OA_CHECK(&navigator == log->unit_nav);
+    *out = log->item->answers_factor;
+    return out;
+}
+
+void check_recorded_speeds() {
+    for (const LimitSpeedCase& item : limit_speed_cases) {
+        Motion motion{};
+        Motion other{};
+        motion.navigator = 1;
+        motion.speed = item.motion_speed;
+        motion.flags = item.motion_flags;
+        other.navigator = 1;
+        other.flags = item.unit_motion_flags;
+        KingdomsUnit unit{};
+        unit.heading = item.unit_heading;
+        unit.pitch = item.unit_pitch;
+        unit.squad_index = item.unit_squad;
+        unit.speed_limit = item.unit_speed_limit;
+        KingdomsUnitDef definition{};
+        definition.max_velocity = item.definition_max_velocity;
+        definition.water_multiplier = item.definition_water_multiplier;
+        definition.road_multiplier = item.definition_road_multiplier;
+        definition.min_water_depth = item.definition_min_water_depth;
+        definition.trait_flags = item.definition_trait_flags;
+        KingdomsPlayer seat{};
+        seat.occupied = item.seat_occupied;
+        seat.status = item.seat_status;
+        Motion* unit_motion = item.unit_motion.buffer == limit_speed_motion ? &motion : &other;
+        LiveNavigator steered{};
+        LiveNavigator unit_nav{};
+        const LiveNavigator& unit_nav_ref = unit_motion == &motion ? steered : unit_nav;
+        SpeedLog log;
+        log.item = &item;
+        log.seat = &seat;
+        log.steered = &steered;
+        log.unit_nav = &unit_nav_ref;
+        GroundHooks hooks{};
+        hooks.context = &log;
+        hooks.terrain_enabled = speed_enabled;
+        hooks.terrain_present = speed_present;
+        hooks.terrain_ground = speed_ground;
+        hooks.terrain_water = speed_water;
+        hooks.terrain_factor = speed_factor;
+        uint8_t before[sizeof(Motion)]{};
+        std::memcpy(before, &motion, sizeof(Motion));
+        sim_limit_speed_by_pitch(
+            motion, unit, unit_motion, definition, &seat, item.delta, steered, unit_nav_ref, hooks
+        );
+        OA_CHECK(log.next == item.call_count);
+        uint8_t after[sizeof(Motion)]{};
+        std::memcpy(after, &motion, sizeof(Motion));
+        for (uint32_t change = 0; change < item.change_count; ++change) {
+            const LimitSpeedChange& byte = limit_speed_changes[item.first_change + change];
+            OA_CHECK(byte.buffer == limit_speed_motion);
+            OA_CHECK(byte.offset < sizeof before);
+            before[byte.offset] = byte.value;
+        }
+        OA_CHECK(std::memcmp(after, before, sizeof after) == 0);
+    }
+}
+
+struct SteerLog {
+    const SteerTowardGoalCase* item = nullptr;
+    uint32_t next = 0;
+    const LiveNavigator* navigator = nullptr;
+};
+
+const SteerTowardGoalCall& steer_recorded_call(SteerLog* log) {
+    const SteerTowardGoalCall& call = steer_toward_goal_calls[log->item->first_call + log->next];
+    ++log->next;
+    return call;
+}
+
+int32_t steer_recorded_goal(void* context, const LiveNavigator& navigator) {
+    auto* log = static_cast<SteerLog*>(context);
+    const SteerTowardGoalCall& call = steer_recorded_call(log);
+    OA_CHECK(call.called == steer_toward_goal_calls_goal_present);
+    OA_CHECK(call.argument_count == 1);
+    OA_CHECK(call.arguments[0].buffer == steer_toward_goal_navigator);
+    OA_CHECK(&navigator == log->navigator);
+    OA_CHECK(call.result.buffer == -1);
+    return static_cast<int32_t>(call.result.offset);
+}
+
+int32_t steer_recorded_enabled(void* context, const LiveNavigator& navigator) {
+    auto* log = static_cast<SteerLog*>(context);
+    const SteerTowardGoalCall& call = steer_recorded_call(log);
+    OA_CHECK(call.called == steer_toward_goal_calls_terrain_enabled);
+    OA_CHECK(call.argument_count == 1);
+    OA_CHECK(call.arguments[0].buffer == steer_toward_goal_navigator);
+    OA_CHECK(&navigator == log->navigator);
+    OA_CHECK(call.result.buffer == -1);
+    return static_cast<int32_t>(call.result.offset);
+}
+
+void check_recorded_steers() {
+    for (const SteerTowardGoalCase& item : steer_toward_goal_cases) {
+        Motion motion{};
+        if (item.motion_navigator.buffer == steer_toward_goal_navigator)
+            motion.navigator = 1;
+        motion.speed = item.motion_speed;
+        motion.turn = item.motion_turn;
+        motion.started_degrees = item.motion_started_degrees;
+        motion.rest_heading = item.motion_rest_heading;
+        motion.flags = item.motion_flags;
+        KingdomsUnit unit{};
+        unit.heading = item.unit_heading;
+        unit.script = item.unit_script;
+        unit.squad_index = item.unit_squad;
+        unit.speed_limit = item.unit_speed_limit;
+        KingdomsUnitDef definition{};
+        definition.max_velocity = item.definition_max_velocity;
+        definition.brake_rate = item.definition_brake_rate;
+        definition.acceleration = item.definition_acceleration;
+        definition.turn_rate = item.definition_turn_rate;
+        definition.turn_in_place_rate = item.definition_turn_in_place_rate;
+        KingdomsPlayer seat{};
+        seat.occupied = item.seat_occupied;
+        seat.status = item.seat_status;
+        LiveNavigator navigator{};
+        SteerLog log;
+        log.item = &item;
+        log.navigator = &navigator;
+        GroundHooks hooks{};
+        hooks.context = &log;
+        hooks.goal_present = steer_recorded_goal;
+        hooks.terrain_enabled = steer_recorded_enabled;
+        const ScriptCallHooks scripts{};
+        OA_CHECK(item.motion_arg.buffer == steer_toward_goal_motion);
+        OA_CHECK(item.unit_motion.buffer == steer_toward_goal_motion);
+        OA_CHECK(item.unit_seat.buffer == steer_toward_goal_seat);
+        uint8_t before[sizeof(Motion)]{};
+        std::memcpy(before, &motion, sizeof(Motion));
+        uint8_t unit_before[sizeof(KingdomsUnit)]{};
+        std::memcpy(unit_before, &unit, sizeof(KingdomsUnit));
+        sim_steer_toward_goal(
+            motion, unit, &motion, definition, &seat, navigator, navigator, hooks, scripts
+        );
+        OA_CHECK(log.next == item.call_count);
+        uint8_t after[sizeof(Motion)]{};
+        std::memcpy(after, &motion, sizeof(Motion));
+        for (uint32_t change = 0; change < item.change_count; ++change) {
+            const SteerTowardGoalChange& byte =
+                steer_toward_goal_changes[item.first_change + change];
+            OA_CHECK(byte.buffer == steer_toward_goal_motion);
+            OA_CHECK(byte.offset < sizeof before);
+            before[byte.offset] = byte.value;
+        }
+        OA_CHECK(std::memcmp(after, before, sizeof after) == 0);
+        uint8_t unit_after[sizeof(KingdomsUnit)]{};
+        std::memcpy(unit_after, &unit, sizeof(KingdomsUnit));
+        OA_CHECK(std::memcmp(unit_after, unit_before, sizeof unit_after) == 0);
+    }
 }
 
 void check_flight_cases() {
@@ -557,23 +1184,86 @@ void check_flight_cases() {
     expect_name(quiet.seen, 0, "clear_weapon_busy");
     expect_name(quiet.seen, 1, "toggle_activity");
     OA_CHECK(quiet_motion.flags == 0);
+
+    Bench suppressed;
+    Motion suppressed_motion{};
+    suppressed_motion.flags = 0;
+    sim_begin_flight(
+        suppressed.unit,
+        0,
+        0,
+        2,
+        &suppressed_motion,
+        game,
+        links,
+        class_hooks_for(suppressed.seen),
+        all_hooks(suppressed.seen)
+    );
+    OA_CHECK(suppressed.seen.count == 2);
+    expect_name(suppressed.seen, 0, "clear_weapon_busy");
+    expect_name(suppressed.seen, 1, "toggle_activity");
+    OA_CHECK(suppressed_motion.flags == 0);
+
+    Bench masked;
+    Motion masked_motion{};
+    masked_motion.flags = 0x0805;
+    sim_begin_flight(
+        masked.unit,
+        0,
+        0,
+        1,
+        &masked_motion,
+        game,
+        links,
+        class_hooks_for(masked.seen),
+        all_hooks(masked.seen)
+    );
+    OA_CHECK(masked.seen.count == 3);
+    expect_name(masked.seen, 0, "clear_weapon_busy");
+    expect_name(masked.seen, 1, "toggle_activity");
+    expect_name(masked.seen, 2, "send_activity");
+    OA_CHECK(masked.seen.sent_kind == 1);
+    OA_CHECK(masked.seen.sent_active == 1);
+    OA_CHECK(masked_motion.flags == 0x0806);
+
+    Bench staying;
+    Motion staying_motion{};
+    staying_motion.flags = 0x0802;
+    sim_begin_flight(
+        staying.unit,
+        0,
+        0,
+        1,
+        &staying_motion,
+        game,
+        links,
+        class_hooks_for(staying.seen),
+        all_hooks(staying.seen)
+    );
+    OA_CHECK(staying.seen.count == 2);
+    expect_name(staying.seen, 0, "clear_weapon_busy");
+    expect_name(staying.seen, 1, "toggle_activity");
+    OA_CHECK(staying_motion.flags == 0x0802);
 }
 
-void steer_goal(Bench& bench, GroundMotion* unit_motion) {
+void steer_goal(Bench& bench, Motion* unit_motion) {
+    const LiveNavigator& unit_nav =
+        unit_motion == &bench.motion ? bench.navigator : bench.unit_navigator;
     sim_steer_toward_goal(
         bench.motion,
         bench.unit,
         unit_motion,
         bench.def,
         &bench.seat,
-        0,
+        bench.navigator,
+        unit_nav,
         all_hooks(bench.seen),
         bench.scripts
     );
 }
 
 void prepare_goal(Bench& bench) {
-    bench.motion.navigator = bench.navigator_a;
+    bench.motion.navigator = 1;
     bench.seen.goal = 1;
     bench.seen.terrain_on = 0;
     bench.seen.scaled_value = 9000;
@@ -586,11 +1276,13 @@ void prepare_goal(Bench& bench) {
     bench.def.water_multiplier = 0x10000;
     bench.unit.speed_limit = 100000;
     bench.motion.speed = 5000;
+    bench.scripts.context = &bench.seen;
+    bench.scripts.start_named_script = start_script;
 }
 
 void check_steer_cases() {
     Bench coast;
-    coast.motion.navigator = coast.navigator_a;
+    coast.motion.navigator = 1;
     coast.seen.goal = 0;
     coast.motion.speed = 500;
     coast.def.brake_rate = 100;
@@ -600,8 +1292,31 @@ void check_steer_cases() {
     OA_CHECK(coast.motion.turn == 0);
     OA_CHECK(coast.unit.heading == 0);
 
+    Bench cleared;
+    cleared.motion.navigator = 1;
+    cleared.seen.goal = 0;
+    cleared.motion.speed = 500;
+    cleared.motion.turn = 9;
+    cleared.def.brake_rate = 0;
+    cleared.unit.speed_limit = 100000;
+    steer_goal(cleared, &cleared.motion);
+    OA_CHECK(cleared.motion.turn == 0);
+    OA_CHECK(cleared.motion.speed == 500);
+
+    Bench one_place;
+    one_place.motion.navigator = 1;
+    one_place.seen.goal = 0;
+    one_place.motion.flags = 0x10;
+    one_place.motion.rest_heading = 1;
+    one_place.def.turn_rate = 5000;
+    one_place.def.turn_in_place_rate = 0;
+    one_place.unit.speed_limit = 100000;
+    steer_goal(one_place, &one_place.motion);
+    OA_CHECK(one_place.motion.turn == 0);
+    OA_CHECK(one_place.unit.heading == 0);
+
     Bench face;
-    face.motion.navigator = face.navigator_a;
+    face.motion.navigator = 1;
     face.seen.goal = 0;
     face.motion.speed = 50;
     face.motion.flags = 0x10;
@@ -618,7 +1333,7 @@ void check_steer_cases() {
     OA_CHECK((face.unit.flags & heading_changed_bit) == heading_changed_bit);
 
     Bench stand;
-    stand.motion.navigator = stand.navigator_a;
+    stand.motion.navigator = 1;
     stand.seen.goal = 0;
     stand.motion.speed = 50;
     stand.motion.flags = 0x10;
@@ -633,8 +1348,44 @@ void check_steer_cases() {
     OA_CHECK(stand.motion.turn == 30);
     OA_CHECK(stand.unit.heading == 70);
 
+    Bench road_turn;
+    road_turn.motion.navigator = 1;
+    road_turn.seen.goal = 0;
+    road_turn.motion.flags = 0x10;
+    road_turn.other.flags = 0x800;
+    road_turn.motion.speed = 50;
+    road_turn.motion.rest_heading = 100;
+    road_turn.def.brake_rate = 100;
+    road_turn.def.turn_rate = 5000;
+    road_turn.def.turn_in_place_rate = 50;
+    road_turn.def.road_multiplier = 0x8000;
+    road_turn.unit.heading = 40;
+    road_turn.unit.speed_limit = 100000;
+    steer_goal(road_turn, &road_turn.other);
+    OA_CHECK(road_turn.motion.turn == 25);
+    OA_CHECK(road_turn.unit.heading == 65);
+    OA_CHECK(road_turn.motion.speed == 0);
+
+    Bench plain_turn;
+    plain_turn.motion.navigator = 1;
+    plain_turn.seen.goal = 0;
+    plain_turn.motion.flags = 0x810;
+    plain_turn.other.flags = 0;
+    plain_turn.motion.speed = 50;
+    plain_turn.motion.rest_heading = 100;
+    plain_turn.def.brake_rate = 100;
+    plain_turn.def.turn_rate = 5000;
+    plain_turn.def.turn_in_place_rate = 50;
+    plain_turn.def.road_multiplier = 0x8000;
+    plain_turn.unit.heading = 40;
+    plain_turn.unit.speed_limit = 100000;
+    steer_goal(plain_turn, &plain_turn.other);
+    OA_CHECK(plain_turn.motion.turn == 50);
+    OA_CHECK(plain_turn.unit.heading == 90);
+    OA_CHECK(plain_turn.motion.speed == 0);
+
     Bench road_brake;
-    road_brake.motion.navigator = road_brake.navigator_a;
+    road_brake.motion.navigator = 1;
     road_brake.seen.goal = 0;
     road_brake.other.flags = 0x800;
     road_brake.def.road_multiplier = 0x20000;
@@ -643,6 +1394,22 @@ void check_steer_cases() {
     road_brake.unit.speed_limit = 100000;
     steer_goal(road_brake, &road_brake.other);
     OA_CHECK(road_brake.motion.speed == 300);
+
+    Bench moving_face;
+    moving_face.motion.navigator = 1;
+    moving_face.seen.goal = 0;
+    moving_face.motion.flags = 0x10;
+    moving_face.motion.speed = 500;
+    moving_face.motion.rest_heading = 100;
+    moving_face.def.brake_rate = 100;
+    moving_face.def.turn_rate = 5000;
+    moving_face.def.turn_in_place_rate = 5000;
+    moving_face.unit.heading = 40;
+    moving_face.unit.speed_limit = 100000;
+    steer_goal(moving_face, &moving_face.motion);
+    OA_CHECK(moving_face.motion.speed == 400);
+    OA_CHECK(moving_face.unit.heading == 40);
+    OA_CHECK(moving_face.motion.turn == 0);
 
     Bench brake;
     prepare_goal(brake);
@@ -712,6 +1479,142 @@ void check_steer_cases() {
     OA_CHECK(pull1.unit.heading == 60536);
     expect_velocity(pull1.motion, 4000, 1842, 0, -3551);
     OA_CHECK(pull1.seen.scaled_calls == 4);
+
+    Bench unit_span;
+    prepare_goal(unit_span);
+    unit_span.seen.spans[0].from.x = 0x10000;
+    unit_span.seen.spans[0].from.z = -0x600000;
+    unit_span.seen.spans[0].to.x = 0;
+    unit_span.seen.spans[0].to.z = -0x600000;
+    unit_span.seen.spans[1].from.z = -10;
+    unit_span.seen.spans[1].to.z = -100;
+    steer_goal(unit_span, &unit_span.motion);
+    OA_CHECK(unit_span.motion.turn == -109);
+    OA_CHECK(unit_span.unit.heading == 65427);
+    expect_velocity(unit_span.motion, 4000, 49, 0, -4000);
+
+    Bench one_count;
+    prepare_goal(one_count);
+    one_count.unit.heading = 65535;
+    one_count.other.flags = 0x800;
+    one_count.def.road_multiplier = 0;
+    one_count.def.turn_rate = 5000;
+    one_count.seen.spans[0].to.z = -1000;
+    one_count.seen.spans[1].to.z = -1000;
+    steer_goal(one_count, &one_count.other);
+    OA_CHECK(one_count.motion.turn == 0);
+    OA_CHECK(one_count.unit.heading == 65535);
+
+    Bench short_span;
+    prepare_goal(short_span);
+    short_span.seen.spans[0].from.x = 0xffff;
+    short_span.seen.spans[0].from.z = -0x600000;
+    short_span.seen.spans[0].to.x = 0;
+    short_span.seen.spans[0].to.z = -0x600000;
+    short_span.seen.spans[1].from.z = -10;
+    short_span.seen.spans[1].to.z = -100;
+    steer_goal(short_span, &short_span.motion);
+    OA_CHECK(short_span.motion.turn == 0);
+    OA_CHECK(short_span.unit.heading == 0);
+    expect_velocity(short_span.motion, 4000, 0, 0, -4000);
+
+    Bench far_brake;
+    prepare_goal(far_brake);
+    far_brake.seen.spans[0].to.z = -1000;
+    far_brake.seen.spans[1].from.z = -10;
+    far_brake.seen.spans[1].to.z = -0x200000;
+    steer_goal(far_brake, &far_brake.motion);
+    OA_CHECK(far_brake.motion.speed == 4000);
+
+    Bench wide;
+    prepare_goal(wide);
+    wide.motion.speed = 0x10000;
+    wide.def.turn_rate = 1000;
+    wide.unit.heading = 0xC000;
+    wide.def.max_velocity = 0x200000;
+    wide.unit.speed_limit = 0x200000;
+    wide.seen.spans[0].to.z = -0x400000;
+    wide.seen.spans[1].from.z = -10;
+    wide.seen.spans[1].to.z = -0x400000;
+    steer_goal(wide, &wide.motion);
+    OA_CHECK(wide.seen.script_starts == 1);
+    OA_CHECK(std::strcmp(wide.seen.script_name, "TurnDirection") == 0);
+    OA_CHECK(wide.seen.script_degrees == 90);
+    OA_CHECK(wide.motion.turn == 1000);
+    OA_CHECK(wide.unit.heading == 50152);
+    OA_CHECK(wide.motion.started_degrees == 90);
+    expect_velocity(wide.motion, 64536, 64229, 0, -6326);
+
+    Bench lookahead_pull;
+    prepare_goal(lookahead_pull);
+    lookahead_pull.motion.flags = 0x20;
+    lookahead_pull.motion.speed = 0x10000;
+    lookahead_pull.def.turn_rate = 1000;
+    lookahead_pull.unit.heading = 31000;
+    lookahead_pull.def.max_velocity = 0x200000;
+    lookahead_pull.unit.speed_limit = 0x200000;
+    lookahead_pull.seen.spans[0].from.z = -0x3ffff6;
+    lookahead_pull.seen.spans[0].to.z = -0x400000;
+    lookahead_pull.seen.spans[1].from.z = -0x300000;
+    lookahead_pull.seen.spans[1].to.z = -0x700000;
+    steer_goal(lookahead_pull, &lookahead_pull.motion);
+    OA_CHECK(lookahead_pull.seen.script_starts == 1);
+    OA_CHECK(lookahead_pull.seen.script_degrees == -170);
+    OA_CHECK(lookahead_pull.motion.turn == -1000);
+    OA_CHECK(lookahead_pull.unit.heading == 30000);
+    expect_velocity(lookahead_pull.motion, 70536, -18814, 0, 67979);
+    OA_CHECK(lookahead_pull.seen.scaled_calls == 2);
+}
+
+struct SteerBind {
+    Bench* bench{};
+    Motion* unit_motion{};
+};
+
+void bound_steer(void* context, Motion& motion, KingdomsUnit& unit) {
+    auto* bind = static_cast<SteerBind*>(context);
+    Bench& bench = *bind->bench;
+    const LiveNavigator& unit_nav =
+        bind->unit_motion == &bench.motion ? bench.navigator : bench.unit_navigator;
+    sim_steer_toward_goal(
+        motion,
+        unit,
+        bind->unit_motion,
+        bench.def,
+        &bench.seat,
+        bench.navigator,
+        unit_nav,
+        all_hooks(bench.seen),
+        bench.scripts
+    );
+}
+
+void check_steer_binds() {
+    Bench coast;
+    coast.motion.navigator = 1;
+    coast.seen.goal = 0;
+    coast.motion.speed = 500;
+    coast.def.brake_rate = 100;
+    coast.unit.speed_limit = 100000;
+    SteerBind bind{&coast, &coast.motion};
+    ClassMotionHooks class_hooks{};
+    class_hooks.context = &bind;
+    class_hooks.steer_toward_goal = bound_steer;
+    class_hooks.steer_toward_goal(class_hooks.context, coast.motion, coast.unit);
+    expect_velocity(coast.motion, 400, 0, 0, -400);
+}
+
+void check_shared_names() {
+    bool sift = false;
+    bool grow = false;
+    for (const std::string_view name : not_implemented_routines()) {
+        if (name == "path_sift_heap_down")
+            sift = true;
+        if (name == "path_grow_node_heap")
+            grow = true;
+    }
+    OA_CHECK(sift);
+    OA_CHECK(grow);
 }
 
 #ifndef _WIN32
@@ -751,25 +1654,16 @@ void expect_program_end(const char* expected, void (*call)()) {
     OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
 }
 
-void call_grow_past_limit() {
-    static PathNode nodes[65537];
-    static PathNode* order[65537];
-    PathNodeHeap heap{};
-    heap.nodes = nodes;
-    heap.order = order;
-    heap.capacity = 1;
-    path_grow_node_heap(
-        heap, std::span<PathNode>(nodes, 65537), std::span<PathNode*>(order, 65537), 65537
-    );
-}
-
 void call_null_motion() {
-    GroundMotion motion{};
+    Motion motion{};
     KingdomsUnit unit{};
     KingdomsUnitDef def{};
     Seen seen{};
+    LiveNavigator navigator{};
     unit.speed_limit = 1000;
-    sim_limit_speed_by_pitch(motion, unit, nullptr, def, nullptr, 1, 0, all_hooks(seen));
+    sim_limit_speed_by_pitch(
+        motion, unit, nullptr, def, nullptr, 1, navigator, navigator, all_hooks(seen)
+    );
 }
 
 void call_null_navigator() {
@@ -781,10 +1675,18 @@ void call_null_navigator() {
 
 void call_null_seat() {
     Bench bench;
-    bench.motion.navigator = bench.navigator_a;
+    bench.motion.navigator = 1;
     bench.seen.terrain_on = 1;
     sim_limit_speed_by_pitch(
-        bench.motion, bench.unit, &bench.motion, bench.def, nullptr, 1, 0, all_hooks(bench.seen)
+        bench.motion,
+        bench.unit,
+        &bench.motion,
+        bench.def,
+        nullptr,
+        1,
+        bench.navigator,
+        bench.navigator,
+        all_hooks(bench.seen)
     );
 }
 
@@ -794,7 +1696,15 @@ void call_unset_goal() {
     GroundHooks hooks = all_hooks(bench.seen);
     hooks.goal_present = nullptr;
     sim_steer_toward_goal(
-        bench.motion, bench.unit, &bench.motion, bench.def, &bench.seat, 0, hooks, bench.scripts
+        bench.motion,
+        bench.unit,
+        &bench.motion,
+        bench.def,
+        &bench.seat,
+        bench.navigator,
+        bench.navigator,
+        hooks,
+        bench.scripts
     );
 }
 
@@ -806,7 +1716,15 @@ void call_unset_scaled() {
     GroundHooks hooks = all_hooks(bench.seen);
     hooks.scaled_speed_limit = nullptr;
     sim_steer_toward_goal(
-        bench.motion, bench.unit, &bench.motion, bench.def, &bench.seat, 0, hooks, bench.scripts
+        bench.motion,
+        bench.unit,
+        &bench.motion,
+        bench.def,
+        &bench.seat,
+        bench.navigator,
+        bench.navigator,
+        hooks,
+        bench.scripts
     );
 }
 
@@ -842,27 +1760,28 @@ void call_flight_null() {
 }
 
 void check_ends() {
-    expect_program_end("list full: path_nodes\n", call_grow_past_limit);
-    expect_program_end("not implemented: unit.motion\n", call_null_motion);
-    expect_program_end("not implemented: motion.navigator\n", call_null_navigator);
-    expect_program_end("not implemented: unit.seat\n", call_null_seat);
+    expect_program_end("sim_limit_speed_by_pitch: unit.motion\n", call_null_motion);
+    expect_program_end("sim_steer_toward_goal: motion.navigator\n", call_null_navigator);
+    expect_program_end("sim_limit_speed_by_pitch: unit.seat\n", call_null_seat);
     expect_program_end("not implemented: goal_present\n", call_unset_goal);
     expect_program_end("not implemented: scaled_speed_limit\n", call_unset_scaled);
     expect_program_end("not implemented: clear_weapon_busy\n", call_unset_clear);
     expect_program_end("not implemented: send_activity\n", call_unset_send);
-    expect_program_end("not implemented: unit.motion\n", call_flight_null);
+    expect_program_end("sim_begin_flight: unit.motion\n", call_flight_null);
 }
 #endif
 
 } // namespace
 
 int main() {
-    check_sift_cases();
-    check_grow_cases();
-    check_grow_accepts_last_index();
+    check_shared_names();
     check_speed_cases();
+    check_recorded_flights();
+    check_recorded_speeds();
+    check_recorded_steers();
     check_flight_cases();
     check_steer_cases();
+    check_steer_binds();
 #ifndef _WIN32
     check_ends();
 #endif
