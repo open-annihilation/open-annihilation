@@ -9,7 +9,8 @@ planning. 6 routines are named and have no body yet. VTOL patrol is declared. Ai
 routines and the VTOL formation orders and the landing orders are declared. Unit 26 holds the
 piece queue, the step, and self-destruct, and those routines are declared.
 The squad-slot tallies are declared and implemented. Issuing a building and
-seeking a site are declared. Choosing the order script for a command has a body. Unit 27 holds the seat sight grids, footprint grades, the chain mark, and order sounds. Releasing the seat sight grids, the footprint grade, the chain mark and the order sound have bodies; preparing them is declared and not implemented. Issuing a build or a move, the drag that picks its units, and the activity bits an order sets are declared and implemented.
+seeking a site have bodies, and `build_sites.hpp` holds the module's squad
+records (`SquadState`, `BuildSquad`, `BuildSquadTable`) in the game's layout. Choosing the order script for a command has a body. Unit 27 holds the seat sight grids, footprint grades, the chain mark, and order sounds. Releasing the seat sight grids, the footprint grade, the chain mark and the order sound have bodies; preparing them is declared and not implemented. Issuing a build or a move, the drag that picks its units, and the activity bits an order sets are declared and implemented.
 Build, mobile build, feature construction, and repair are declared and implemented.
 Nearby-unit gathering, the build drawn from a seat picture, and the cell class have bodies.
 Reading an order line, looking up a mission type, and checking a lift, an unfinished build, and a load are declared.

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Issuing a building and seeking a site.
+// Issuing a building and seeking a site, and the module's squad records.
 #pragma once
 
 #include "oa/base/layout.h"
@@ -9,6 +9,12 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/orders/nearby_units.hpp"
+#include "oa/kingdoms/sim/orders/order_choice.hpp"
+#include "oa/kingdoms/sim/orders/order_pieces.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/sim/orders/vtol_build.hpp"
 
 #include <array>
 #include <cstdint>
@@ -18,6 +24,10 @@ namespace oa::kingdoms::sim::orders {
 
 /// Routines of this unit that have no body yet.
 inline constexpr std::array<std::string_view, 0> build_sites_not_implemented = {};
+
+/// Squad slots on a seat's squad table. Slot 0 is the first entry and holds no
+/// squad. The game places squads in slots 1 through 0x62.
+inline constexpr int32_t squad_table_slot_count = 0x63;
 
 /// Builder-band squad slots, inclusive, stepped by two.
 inline constexpr int32_t builder_slot_first = 0x15;
@@ -30,133 +40,184 @@ inline constexpr int32_t high_slot_last = 0x4f;
 /// Scatter samples taken while placing a building away from other units.
 inline constexpr int32_t scatter_attempts = 0x14;
 
-/// Units one gather will hold. A match keeps at most the unit modulus on each
-/// of the ten seats. A full store ends the program and names the list.
-inline constexpr int32_t nearby_unit_limit =
-    OA_KINGDOMS_PLAYER_COUNT * OA_KINGDOMS_UNIT_MODULUS_MAX;
+/// Bytes of one entry of a squad's unit list. List positions step by this.
+inline constexpr uint32_t squad_list_entry_bytes = 4;
 
-/// World point. X and Z are the ground axes. Y is height.
-using SitePoint = oa::kingdoms::sim::map::CellPoint;
+/// Words of a squad's state that the squad's kind gives a meaning. They follow
+/// the squad's number and one word after it.
+inline constexpr int32_t squad_value_count = 8;
 
-/// Order node on a unit. The next node is the following order.
+/// Words of a build-site squad, the kind these routines drive.
+///
+/// The squad whose slot is counted together with this one.
+inline constexpr int32_t squad_value_paired_slot = 0;
+/// Progress at which the commander seeks a site instead of building.
+inline constexpr int32_t squad_value_threshold = 1;
+/// Units the paired count must stay below for the squad to be chosen.
+inline constexpr int32_t squad_value_quota = 3;
+/// Pool slot of the unit last remembered, or zero when none is.
+inline constexpr int32_t squad_value_saved_slot = 4;
+/// Cleared when the squad is taken as an empty builder slot.
+inline constexpr int32_t squad_value_cleared = 5;
+
+/// Words of a builder squad.
+///
+/// Its build site: 0 is none, a positive value is one past a primary index, a
+/// negative value is the ones' complement of an alternate index.
+inline constexpr int32_t builder_value_site = 0;
+/// The first of its four quotas. The others follow it.
+inline constexpr int32_t builder_value_quota_first = 1;
+/// The first of its three budgets. The others follow it.
+inline constexpr int32_t builder_value_budget_first = 5;
+
 #pragma pack(push, 1)
 
-struct BuildOrderNode {
-    uint8_t carried_head[0x4];
-    /// Order id compared with the id of a build order.
-    uint8_t command{};
-    uint8_t carried_after_command[0x11];
-    /// Unit this order is aimed at.
-    KingdomsUnit* target_unit{};
-    uint8_t carried_after_target[0x4];
-    int32_t target_x{};
-    uint8_t carried_after_x[0x4];
-    int32_t target_z{};
-    uint8_t carried_mid[0x20];
-    /// Definition index of the piece the order builds.
-    int32_t piece_index{};
-    uint8_t carried_after_piece[0x8];
-    /// Busy, aimed-at-a-unit, aimed-at-a-point, and not-blocking bits.
-    uint32_t flags{};
-    uint8_t carried_after_flags[0x8];
-    BuildOrderNode* next{};
-};
-
-OA_ASSERT_OFFSET(BuildOrderNode, command, 0x4);
-OA_ASSERT_OFFSET(BuildOrderNode, target_unit, 0x16);
-OA_ASSERT_OFFSET(BuildOrderNode, target_x, 0x22);
-OA_ASSERT_OFFSET(BuildOrderNode, target_z, 0x2a);
-OA_ASSERT_OFFSET(BuildOrderNode, piece_index, 0x4e);
-OA_ASSERT_OFFSET(BuildOrderNode, flags, 0x5a);
-OA_ASSERT_OFFSET(BuildOrderNode, next, 0x66);
-
-/// Kind byte of an order, read from the record named by the node's command.
-struct BuildOrderKind {
-    uint8_t carried[0x10];
-    uint8_t code{};
-};
-
-OA_ASSERT_OFFSET(BuildOrderKind, code, 0x10);
-
-/// Float the build gate compares with seven tenths.
-struct SquadPace {
-    uint8_t carried[0x8];
-    float level{};
-};
-
-OA_ASSERT_OFFSET(SquadPace, level, 0x8);
-
-/// Seat object a squad table points at. The draw word gates a costly build.
-struct SquadInner {
-    uint8_t carried[0xe8];
-    uint16_t draw_word{};
-    uint8_t carried_after_word[0x22];
-    SquadPace* pace{};
-};
-
-OA_ASSERT_OFFSET(SquadInner, draw_word, 0xe8);
-OA_ASSERT_OFFSET(SquadInner, pace, 0x10c);
-
-/// State kept beside one squad.
+/// The state of one squad, 0xc4 bytes. A seat keeps one per squad slot, in
+/// slot order. References are 32-bit.
+///
+/// The unit list holds four-byte unit references. Its begin and end are list
+/// positions (see `SquadLinks::list_entry`). A begin of zero is an empty list,
+/// and the end is exclusive.
 struct SquadState {
-    uint8_t carried_head[0x0c];
-    /// Slot of the squad counted together with this one.
-    int32_t paired_index{};
-    int32_t threshold{};
-    uint8_t carried_after_threshold[0x4];
-    int32_t quota{};
-    /// Pool slot of the unit last saved, or zero when none is saved.
-    uint32_t saved_slot{};
-    /// Cleared when an empty builder slot is taken.
-    int32_t cleared{};
-    uint8_t carried_tail[0x94];
-    /// Units on the squad. A null begin is an empty list. The end is exclusive.
-    KingdomsUnit** units_begin{};
-    KingdomsUnit** units_end{};
+    /// Seat that owns the squad (`KingdomsPlayer`).
+    oa_ref32 seat{};
+    /// The squad's number. Squad 1 draws the wider builder quotas.
+    int32_t number{};
+    uint8_t carried_after_number[4]{};
+    /// Words the squad's kind gives a meaning; see the `squad_value_` and
+    /// `builder_value_` indices.
+    int32_t values[squad_value_count]{};
+    uint8_t carried_after_values[0x8c]{};
+    /// First list position of the squad's units, or zero for an empty list.
+    oa_ref32 units_begin{};
+    /// List position one past the last unit.
+    oa_ref32 units_end{};
+    uint8_t carried_after_units[4]{};
 };
 
-OA_ASSERT_OFFSET(SquadState, paired_index, 0x0c);
-OA_ASSERT_OFFSET(SquadState, threshold, 0x10);
-OA_ASSERT_OFFSET(SquadState, quota, 0x18);
-OA_ASSERT_OFFSET(SquadState, saved_slot, 0x1c);
-OA_ASSERT_OFFSET(SquadState, cleared, 0x20);
+OA_ASSERT_SIZE(SquadState, 0xc4);
+OA_ASSERT_OFFSET(SquadState, seat, 0x0);
+OA_ASSERT_OFFSET(SquadState, number, 0x4);
+OA_ASSERT_OFFSET(SquadState, carried_after_number, 0x8);
+OA_ASSERT_OFFSET(SquadState, values, 0xc);
+OA_ASSERT_OFFSET(SquadState, carried_after_values, 0x2c);
 OA_ASSERT_OFFSET(SquadState, units_begin, 0xb8);
-OA_ASSERT_OFFSET(SquadState, units_end, 0xc0);
+OA_ASSERT_OFFSET(SquadState, units_end, 0xbc);
+OA_ASSERT_OFFSET(SquadState, carried_after_units, 0xc0);
 
-struct BuildSquadTable;
-
-/// One squad the build orders walk. The operation table is not called.
+/// One squad, 0x14 bytes: the object a squad-table slot names. Every kind of
+/// squad has this layout. The kind is the operation table.
 struct BuildSquad {
-    void* operations{};
-    BuildSquadTable* parent{};
-    SquadState* state{};
-    uint32_t carried{};
-    /// Key passed to the piece and position lookups.
-    void* query{};
+    /// Operation table. The kind of squad is read from it, and the squad's
+    /// position call is its third entry.
+    oa_ref32 operations{};
+    /// Squad table that holds this squad (`BuildSquadTable`).
+    oa_ref32 table{};
+    /// State of this squad (`SquadState`).
+    oa_ref32 state{};
+    /// Simulation tick on which a builder squad next wakes. Zero when the
+    /// squad is made.
+    uint32_t wake_tick{};
+    /// The table's seat index, widened from its byte when the squad is made.
+    uint32_t seat_index{};
 };
 
-OA_ASSERT_OFFSET(BuildSquad, parent, 0x8);
-OA_ASSERT_OFFSET(BuildSquad, state, 0x10);
-OA_ASSERT_OFFSET(BuildSquad, query, 0x1c);
+OA_ASSERT_SIZE(BuildSquad, 0x14);
+OA_ASSERT_OFFSET(BuildSquad, operations, 0x0);
+OA_ASSERT_OFFSET(BuildSquad, table, 0x4);
+OA_ASSERT_OFFSET(BuildSquad, state, 0x8);
+OA_ASSERT_OFFSET(BuildSquad, wake_tick, 0xc);
+OA_ASSERT_OFFSET(BuildSquad, seat_index, 0x10);
 
-/// Squad pointers for one seat. Slot 0 is the first entry. The ready tick is
-/// compared with the simulation tick.
+/// A seat's squad table, 0x1a7 bytes: the squads of one computer seat by slot.
 struct BuildSquadTable {
-    SquadInner* inner{};
-    uint8_t seat_byte{};
-    uint8_t after_seat[0x8];
+    /// Seat whose squads these are (`KingdomsPlayer`).
+    oa_ref32 seat{};
+    /// The seat's index byte.
+    uint8_t seat_index{};
+    /// A word set to 30 and a word set to zero when the table is made.
+    uint8_t carried_after_seat_index[8]{};
+    /// Simulation tick from which a commander builds plainly.
     uint32_t ready_tick{};
-    BuildSquad* squads[0x50]{};
+    /// Squad in each slot (`BuildSquad`). Slot 0 is zero.
+    oa_ref32 squads[squad_table_slot_count]{};
+    /// Cleared with the slots when the table is made. No squad is placed here.
+    uint32_t after_squads{};
+    /// Unit the finished-unit walk visits next. The seat's last unit when the
+    /// table is made.
+    oa_ref32 cursor{};
+    /// Returned when the activate gate is not open. 1 when the seat's status
+    /// is 2 at creation.
+    uint8_t gate_fallback{};
+    /// Set after the opening assignment has run once.
+    uint8_t opening_done{};
 };
 
-OA_ASSERT_OFFSET(BuildSquadTable, seat_byte, 0x8);
-OA_ASSERT_OFFSET(BuildSquadTable, ready_tick, 0x11);
-OA_ASSERT_OFFSET(BuildSquadTable, squads, 0x15);
+OA_ASSERT_SIZE(BuildSquadTable, 0x1a7);
+OA_ASSERT_OFFSET(BuildSquadTable, seat, 0x0);
+OA_ASSERT_OFFSET(BuildSquadTable, seat_index, 0x4);
+OA_ASSERT_OFFSET(BuildSquadTable, carried_after_seat_index, 0x5);
+OA_ASSERT_OFFSET(BuildSquadTable, ready_tick, 0xd);
+OA_ASSERT_OFFSET(BuildSquadTable, squads, 0x11);
+OA_ASSERT_OFFSET(BuildSquadTable, after_squads, 0x19d);
+OA_ASSERT_OFFSET(BuildSquadTable, cursor, 0x1a1);
+OA_ASSERT_OFFSET(BuildSquadTable, gate_fallback, 0x1a5);
+OA_ASSERT_OFFSET(BuildSquadTable, opening_done, 0x1a6);
 
 #pragma pack(pop)
 
-/// Calls these routines make into other units. An unset call ends the program
-/// and names the call. It does not skip.
+/// Finds the records that the squad records' 32-bit references name.
+///
+/// A call that is unset ends the program and names the call. So does a
+/// reference that names nothing.
+struct SquadLinks {
+    void* context{};
+
+    /// Seat a table or a state names.
+    KingdomsPlayer* (*seat_at)(void* context, oa_ref32 seat){};
+
+    /// Squad table a squad names.
+    BuildSquadTable* (*table_at)(void* context, oa_ref32 table){};
+
+    /// Squad a table slot names.
+    BuildSquad* (*squad_at)(void* context, oa_ref32 squad){};
+
+    /// State a squad names.
+    SquadState* (*state_at)(void* context, oa_ref32 state){};
+
+    /// Unit reference stored at a list position. Positions are byte positions:
+    /// the next entry of a list is four further on.
+    oa_ref32 (*list_entry)(void* context, oa_ref32 position){};
+
+    /// Unit a unit reference names.
+    KingdomsUnit* (*unit_at)(void* context, oa_ref32 unit){};
+};
+
+/// Units on a squad's list. A zero begin counts nothing. The difference of the
+/// two positions wraps and is shifted down arithmetically, as entries of four
+/// bytes.
+///
+/// @param state squad state
+/// @return the number of entries
+[[nodiscard]] inline int32_t squad_list_count(const SquadState& state) noexcept {
+    if (state.units_begin == 0)
+        return 0;
+    return static_cast<int32_t>(state.units_end - state.units_begin) >> 2;
+}
+
+/// True when a squad's list holds no whole entry. A zero begin is empty.
+///
+/// @param state squad state
+/// @return true when the list is empty
+[[nodiscard]] inline bool squad_list_empty(const SquadState& state) noexcept {
+    if (state.units_begin == 0)
+        return true;
+    return ((state.units_end - state.units_begin) & 0xfffffffcu) == 0u;
+}
+
+/// Calls these routines make into other units, and what the routines of other
+/// units that they call directly need. An unset call ends the program and names
+/// the call. It does not skip.
 ///
 /// Results that the callers test in the low byte are `uint8_t`. Results they
 /// test in the whole register are `int32_t`. The random draw is not a call
@@ -164,79 +225,85 @@ OA_ASSERT_OFFSET(BuildSquadTable, squads, 0x15);
 struct BuildSiteHooks {
     void* context{};
 
-    /// Squad position. The low byte is the result. On success the three words
-    /// are written. X is the first, Z is the third.
-    uint8_t (*squad_position)(void* context, const BuildSquad& squad, SitePoint& point){};
+    /// The squad records' references. The caller binds them.
+    SquadLinks links{};
 
-    /// Position used when the squad position call returns zero. The result
-    /// register is ignored. The query is the squad's query key.
-    void (*query_position)(void* context, const void* query, SitePoint& point){};
+    /// Order a reference names. The order-queue unit binds this.
+    KingdomsOrder* (*order_at)(void* context, oa_ref32 order){};
 
-    /// Definition of a live unit.
-    const KingdomsUnitDef* (*unit_definition)(void* context, const KingdomsUnit& unit){};
+    /// Definition a unit's definition reference names.
+    const KingdomsUnitDef* (*unit_definition)(void* context, oa_ref32 definition){};
 
-    /// Definition at a pool index. The index is the low 16 bits of a piece lookup.
-    const KingdomsUnitDef* (*definition_at)(
-        void* context, const KingdomsGame& game, uint16_t index
-    ){};
+    /// First entry of the match's definition array. A piece index selects an
+    /// entry of it.
+    const KingdomsUnitDef* (*definition_array)(void* context, oa_ref32 definitions){};
 
-    /// Definition array a piece index selects. The issue path walks it.
-    const KingdomsUnitDef* (*definition_table)(void* context, const KingdomsGame& game){};
+    /// Weapon a weapon slot's reference names. Zero is not passed.
+    const KingdomsWeapon* (*weapon_at)(void* context, oa_ref32 weapon){};
 
-    /// Weapon in a live slot, or null when the slot is empty. Slot 0 is the
-    /// first weapon and slot 2 is the third.
-    const KingdomsWeapon* (*slot_weapon)(void* context, const KingdomsUnit& unit, int32_t slot){};
+    /// Production pool a seat's pool reference names.
+    const KingdomsPlayerPool* (*pool_at)(void* context, oa_ref32 pool){};
 
-    /// First order node, or null when the unit has none.
-    BuildOrderNode* (*order_node)(void* context, const KingdomsUnit& unit){};
+    /// The word at motion plus four, as the object a yard probe takes. Null
+    /// means that word is zero, and the cell is then accepted without a probe.
+    void* (*motion_probe)(void* context, oa_ref32 motion){};
 
-    /// Object at motion plus four. Null means that word was zero, and the cell
-    /// is then accepted without a probe. The motion reference itself is required.
-    void* (*motion_probe)(void* context, const KingdomsUnit& unit){};
+    /// Squad position: the third operation of the squad's table, dispatched on
+    /// the squad's kind. The low byte is the result. On success the three
+    /// words are written. X is the first, Z is the third.
+    uint8_t (*squad_position)(void* context, const BuildSquad& squad, map::CellPoint& point){};
+
+    /// Position used when the squad position call returns zero: the seat's
+    /// stored build position. The result register is ignored. Unit 08 of the
+    /// orders module binds this.
+    void (*query_position)(void* context, uint32_t seat_index, map::CellPoint& point){};
 
     /// Whole-register measure whose square root becomes a search radius.
-    /// `which` is 1.
+    /// `which` is 1. The builder-squad tallies bind this.
     int32_t (*site_measure)(void* context, const BuildSquad& squad, int32_t which){};
 
-    /// Whole-register count. Callers compare it with zero and with values above zero.
-    /// `which` is 4.
+    /// Whole-register count. Callers compare it with zero and with values
+    /// above zero. `which` is 4. The builder-squad tallies bind this.
     int32_t (*order_count)(void* context, const BuildSquad& squad, int32_t which){};
 
-    /// Whole-register progress, compared with the squad threshold. `which` is 2.
+    /// Whole-register progress, compared with the squad threshold. `which` is
+    /// 2. The builder-squad tallies bind this.
     int32_t (*build_progress)(void* context, const BuildSquad& squad, int32_t which){};
 
-    /// Order kind. The object is the node's command byte. The byte at offset
-    /// 0x10 is the kind. A kind of 1 or 2 stops the issue.
-    const BuildOrderKind* (*order_kind)(void* context, const BuildOrderNode& node){};
+    /// Script record named by an order's kind byte. A code of 1 or 2 stops
+    /// the issue.
+    const ScriptKind* (*order_kind)(void* context, uint8_t kind){};
 
     /// Order id written for a name. The low byte is the id.
     uint8_t (*order_id)(void* context, const char* name){};
 
     /// Piece index. The low 16 bits are the definition index. A zero low half
     /// means there is no piece. `flag` is 0 or 1. The whole register is kept
-    /// for the class query.
+    /// for the class query. Unit 08 of the orders module binds this.
     uint32_t (*piece_index)(
-        void* context, const void* query, const KingdomsUnit& unit, int32_t flag
+        void* context, uint32_t seat_index, const KingdomsUnit& unit, int32_t flag
     ){};
 
-    /// Whole-register class of a piece. Compared with 4, and also folded to 0 or 1.
-    int32_t (*piece_class)(void* context, const void* query, uint32_t piece){};
+    /// Whole-register count of the seat's units of a piece's type. Compared
+    /// with 4, and also folded to 0 or 1. The computer player binds this.
+    int32_t (*piece_class)(void* context, uint32_t seat_index, uint32_t piece){};
 
     /// Places a footprint. The low byte is the result. On success X and Z of
-    /// `out_point` are written. Y is left as the caller passed it.
+    /// `out_point` are written. Y is left as the caller passed it. Unit 08 of
+    /// the orders module binds this.
     uint8_t (*place_footprint)(
         void* context,
-        const void* query,
-        const SitePoint& position,
+        uint32_t seat_index,
+        const map::CellPoint& position,
         int32_t radius,
         const KingdomsUnitDef& definition,
-        SitePoint& out_point
+        map::CellPoint& out_point
     ){};
 
     /// Yard probe. The low byte is the result. Nonzero accepts the cell.
     /// Called only when the motion probe is non-null. The six integers are the
     /// unit cell, a pair of ones, the adjusted cell, the adjusted footprint,
-    /// one, and zero.
+    /// one, and zero. The placement unit binds this.
     uint8_t (*probe_cell)(
         void* context,
         void* probe,
@@ -249,81 +316,38 @@ struct BuildSiteHooks {
     ){};
 
     /// Phase sample. Called with 0x21 before a probe and 0x22 after it, and
-    /// only when phase marks are enabled. The result is ignored.
+    /// only when phase marks are enabled. The result is ignored. The phase
+    /// clock of the core binds this.
     void (*phase_mark)(void* context, KingdomsPhaseTimer& timer, int32_t mark){};
 
-    /// Clears a script. The code is zero. The result is ignored.
-    void (*clear_order)(void* context, KingdomsUnit& unit, int32_t code){};
-
     /// Float left by the third weapon's cost query. `weapon` is that weapon.
-    /// The unit is the stack argument.
+    /// The unit is the stack argument. Combat binds this.
     float (*shot_cost)(void* context, const KingdomsWeapon& weapon, const KingdomsUnit& unit){};
 
     /// Whole-register reach of the first weapon against another unit. A value
-    /// above zero keeps the unit. The weapon is the object.
+    /// above zero keeps the unit. Combat binds this.
     int32_t (*weapon_reach)(
         void* context, const KingdomsWeapon& weapon, const KingdomsUnit& other
     ){};
 
     /// Low byte of the first weapon's behavior query. No further argument.
+    /// Combat binds this.
     uint8_t (*weapon_behavior)(void* context, const KingdomsWeapon& weapon){};
 
-    /// Records an empty builder slot. The inner object, the slot, and zero.
-    /// The result is ignored.
-    void (*note_empty_slot)(void* context, const SquadInner* inner, int32_t slot, int32_t zero){};
+    /// Records an empty builder slot: the table's seat, the slot, and zero.
+    /// The result is ignored. The placement unit binds this.
+    void (*note_empty_slot)(void* context, oa_ref32 seat, int32_t slot, int32_t zero){};
 
-    /// Units near a point. `seat` is the table's seat byte. `zero` is zero.
-    /// `marker` is the top byte of the unit address. Writes at most `capacity`
-    /// pointers and sets `count`. The result is ignored.
-    void (*gather_units)(
-        void* context,
-        uint8_t seat,
-        const SitePoint& point,
-        int32_t radius,
-        int32_t zero,
-        KingdomsUnit** storage,
-        int32_t capacity,
-        int32_t& count,
-        uint8_t marker
-    ){};
-
-    /// Called on the gather record before an early return from a seek. The
-    /// result is ignored.
-    void (*release_nearby)(void* context, KingdomsUnit** units, int32_t count, uint8_t marker){};
-
-    /// Whole-register footprint test. Nonzero means the cell is legal.
-    /// `slot_word` keeps the high half of the footprint height shifted up 19
-    /// bits and the unit's pool slot in the low half. `one` is 1 and `zero` is 0.
-    int32_t (*footprint_ok)(
-        void* context,
-        const KingdomsUnitDef& definition,
-        uint32_t slot_word,
-        uint32_t cell_word,
-        int32_t one,
-        int32_t zero
-    ){};
-
-    /// Starts a script. Returns a pointer whose first byte must be nonzero for
-    /// the order to be queued. `kind` is 2, 9, or 0xe.
-    uint8_t* (*begin_script)(
-        void* context,
-        uint8_t* slot,
-        int32_t kind,
-        KingdomsUnit* unit,
-        int32_t fourth,
-        const SitePoint* point,
-        int32_t sixth
-    ){};
-
-    /// Queues a script. The first word's low byte is the script id. The result
-    /// is ignored. A zero low byte makes the queue return without writing.
+    /// Queues a script. Only the script byte is read: a zero byte makes the
+    /// queue return without writing. The result is ignored. The order-queue
+    /// unit binds this.
     void (*queue_script)(
         void* context,
-        uint32_t script_word,
+        uint8_t script,
         int32_t second,
         KingdomsUnit* unit,
         int32_t fourth,
-        const SitePoint* point,
+        const map::CellPoint* point,
         int32_t sixth,
         int32_t seventh,
         int32_t eighth,
@@ -332,20 +356,35 @@ struct BuildSiteHooks {
         int32_t eleventh
     ){};
 
-    /// Issues a build by the definition's unit name. The third argument is 1.
-    /// The result is ignored. The build-by-name routine binds this.
-    void (*issue_by_name)(void* context, const char* name, KingdomsUnit& unit, int32_t one){};
+    /// What the order-script choice reads. The HUD's mode byte is `assist`.
+    const OrderChoiceHooks* choice{};
+    OrderChoiceView choice_view{};
+    uint8_t assist{};
+
+    /// Nearby-unit pictures of the ten seats, for the gather.
+    SeatPicture* const* seat_pictures{};
+
+    /// Piece store and calls, for dropping a unit's order pieces.
+    OrderPieceEnv* pieces{};
+
+    /// Yard bytes, plots and the calls the footprint test makes.
+    const uint8_t* yard{};
+    const map::MapWorld* map_world{};
+    const map::FootprintHooks* footprint{};
+
+    /// Calls the build-by-name issue makes.
+    const VtolBuildHooks* build_by_name{};
 };
 
 /// True when a squad unit is busy building a piece whose yard cell is solid.
 ///
-/// Walks the squad's unit list from begin to end. A unit counts when its order
-/// node is set, the node's low flag byte has bit 0x8 set, and the piece
+/// Walks the squad's unit list from begin to end. A unit counts when its first
+/// order is set, the order's low mark byte has bit 0x8 set, and the piece
 /// definition has the yard-solid capability. The result is the low byte.
 ///
 /// @param squad squad whose units are walked
-/// @param definitions definition array indexed by the node's piece index
-/// @param hooks order-node call
+/// @param definitions definition array indexed by the order's piece index
+/// @param hooks references and the order lookup
 /// @return 1 when such a piece is present, otherwise 0
 [[nodiscard]] uint8_t squad_has_yard_solid_piece(
     const BuildSquad& squad, const KingdomsUnitDef* definitions, const BuildSiteHooks& hooks
@@ -391,7 +430,8 @@ struct BuildSiteHooks {
 ///
 /// @param squad squad that keeps the slot
 /// @param unit unit to remember, or null
-void remember_build_unit(BuildSquad& squad, const KingdomsUnit* unit) noexcept;
+/// @param links references
+void remember_build_unit(BuildSquad& squad, const KingdomsUnit* unit, const SquadLinks& links);
 
 /// Unit remembered on the squad, when it is still an alive unit in the pool.
 ///
@@ -402,27 +442,30 @@ void remember_build_unit(BuildSquad& squad, const KingdomsUnit* unit) noexcept;
 /// @param squad squad that keeps the slot
 /// @param pool first unit of the pool
 /// @param pool_end last address that is still inside the pool
+/// @param links references
 /// @return the unit, or null
-[[nodiscard]] KingdomsUnit*
-saved_build_unit(const BuildSquad& squad, KingdomsUnit* pool, KingdomsUnit* pool_end) noexcept;
+[[nodiscard]] KingdomsUnit* saved_build_unit(
+    const BuildSquad& squad, KingdomsUnit* pool, KingdomsUnit* pool_end, const SquadLinks& links
+);
 
-/// Units on this squad plus units on the squad its paired index names.
+/// Units on this squad plus units on the squad its paired slot names.
 ///
-/// A null list begin contributes zero. The paired squad is the pointer at
-/// that slot. Its list is counted the same way.
+/// A zero list begin contributes zero. The paired squad is the squad at that
+/// slot of this squad's table. Its list is counted the same way.
 ///
 /// @param squad squad being counted
+/// @param links references
 /// @return the sum of the two counts
-[[nodiscard]] int32_t paired_squad_count(const BuildSquad& squad) noexcept;
+[[nodiscard]] int32_t paired_squad_count(const BuildSquad& squad, const SquadLinks& links);
 
 /// First empty builder-band slot, or zero when every slot is in use.
 ///
 /// Slots run from 0x15 through 0x31, stepping by two. An empty list stores
-/// zero at the squad's cleared field and notes the slot. The noted object is
-/// the table's inner pointer, and the third argument is zero.
+/// zero at the squad's cleared word and notes the slot with the table's seat
+/// and zero.
 ///
 /// @param table squad table
-/// @param hooks empty-slot call
+/// @param hooks references and the empty-slot call
 /// @return the slot, or zero
 [[nodiscard]] int32_t open_builder_slot(BuildSquadTable& table, const BuildSiteHooks& hooks);
 
@@ -431,8 +474,10 @@ saved_build_unit(const BuildSquad& squad, KingdomsUnit* pool, KingdomsUnit* pool
 /// Slots run from 0x33 through 0x4f, stepping by two. Nothing is written.
 ///
 /// @param table squad table
+/// @param links references
 /// @return the slot, or zero
-[[nodiscard]] int32_t find_empty_high_squad_slot(const BuildSquadTable& table) noexcept;
+[[nodiscard]] int32_t
+find_empty_high_squad_slot(const BuildSquadTable& table, const SquadLinks& links);
 
 /// Builder-band slot closest to a point, or zero when none reports a position.
 ///
@@ -442,10 +487,10 @@ saved_build_unit(const BuildSquad& squad, KingdomsUnit* pool, KingdomsUnit* pool
 ///
 /// @param table squad table
 /// @param point point being measured. Y is not read
-/// @param hooks position call
+/// @param hooks references and the position call
 /// @return the slot, or zero
 [[nodiscard]] int32_t nearest_builder_squad(
-    const BuildSquadTable& table, const SitePoint& point, const BuildSiteHooks& hooks
+    const BuildSquadTable& table, const map::CellPoint& point, const BuildSiteHooks& hooks
 );
 
 /// Closest builder-band slot whose paired count is below its quota.
@@ -455,10 +500,10 @@ saved_build_unit(const BuildSquad& squad, KingdomsUnit* pool, KingdomsUnit* pool
 ///
 /// @param table squad table
 /// @param point point being measured. Y is not read
-/// @param hooks position call
+/// @param hooks references and the position call
 /// @return the slot, or zero
 [[nodiscard]] int32_t nearest_builder_squad_under_quota(
-    const BuildSquadTable& table, const SitePoint& point, const BuildSiteHooks& hooks
+    const BuildSquadTable& table, const map::CellPoint& point, const BuildSiteHooks& hooks
 );
 
 /// Issues a building for one unit, then seeks a site.
@@ -467,7 +512,7 @@ saved_build_unit(const BuildSquad& squad, KingdomsUnit* pool, KingdomsUnit* pool
 /// @param unit unit that will build
 /// @param commit low byte selects the commit path. The whole word is passed on
 ///        to the seek
-/// @param game match, for the tick and the phase timer
+/// @param game match, for the tick, the definitions and the phase timer
 /// @param random_state generator the caller owns
 /// @param hooks calls this routine makes
 void sim_issue_building_build(
@@ -487,10 +532,15 @@ void sim_issue_building_build(
 ///
 /// @param squad squad giving the order
 /// @param unit unit that will build
+/// @param game match, for the order-script choice
 /// @param random_state generator the caller owns
 /// @param hooks calls this routine makes
 void issue_scattered_build(
-    BuildSquad& squad, KingdomsUnit& unit, uint32_t& random_state, const BuildSiteHooks& hooks
+    BuildSquad& squad,
+    KingdomsUnit& unit,
+    const KingdomsGame& game,
+    uint32_t& random_state,
+    const BuildSiteHooks& hooks
 );
 
 /// Seeks a place to build, and queues the order when two sites are accepted.
@@ -498,7 +548,7 @@ void issue_scattered_build(
 /// @param squad squad giving the order
 /// @param unit unit that will build
 /// @param commit low byte, together with the armed flag, selects the early draw
-///        and the radius mode. The upper bits are kept on a queued script word
+///        and the radius mode
 /// @param game match, for the map size
 /// @param random_state generator the caller owns
 /// @param hooks calls this routine makes
@@ -513,15 +563,15 @@ void sim_seek_build_site(
 
 /// Gates a building order and may issue it by the definition's unit name.
 ///
-/// The pace is the float on the seat. A pace below seven tenths of one third
-/// returns. An order already named for the upper-case build order returns.
-/// A missing piece returns. A pace below seven tenths and a cost above 500
-/// draws once, and a nonzero draw takes a second draw that can return. The
+/// The pace is the seat's production ratio. A pace below seven tenths of one
+/// third returns. An order already named for the upper-case build order
+/// returns. A missing piece returns. A pace below seven tenths and a cost above
+/// 500 draws once, and a nonzero draw takes a second draw that can return. The
 /// issue passes the definition's unit name, the unit, and 1.
 ///
 /// @param squad squad giving the order
 /// @param unit unit that would build
-/// @param game match, passed to the definition lookup
+/// @param game match, for the definitions and the issue
 /// @param random_state generator the caller owns
 /// @param hooks calls this routine makes
 void sim_gate_building_build(

@@ -8,6 +8,7 @@
 #include "oa/base/game_math.hpp"
 
 #include <bit>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -15,14 +16,17 @@
 namespace oa::kingdoms::sim::orders {
 namespace {
 
-/// Busy order. The node record does not name this bit yet.
-constexpr uint32_t k_node_busy = 0x8u;
-/// Order aimed at a unit. The node record does not name this bit yet.
-constexpr uint32_t k_node_aimed_unit = 0x200u;
-/// Order aimed at a point. The node record does not name this bit yet.
-constexpr uint32_t k_node_aimed_point = 0x400u;
-/// Order that still blocks another build. The node record does not name this bit yet.
-constexpr uint32_t k_node_blocking = 0x2000u;
+using map::CellPoint;
+
+/// Busy order. The order record does not name this bit yet.
+constexpr uint32_t k_order_busy = 0x8u;
+/// Order aimed at a unit. The order record does not name this bit yet.
+constexpr uint32_t k_order_aimed_unit = 0x200u;
+/// Order aimed at a point. The order record does not name this bit yet.
+constexpr uint32_t k_order_aimed_point = 0x400u;
+/// Order the queue drops from its head before it queues another. The order
+/// record does not name this bit yet.
+constexpr uint32_t k_order_droppable = 0x2000u;
 /// Unit the seek walks past. The unit record does not name this bit yet.
 constexpr uint32_t k_unit_held = 0x1000u;
 /// Second unit flag the seek walks past. The unit record does not name this bit yet.
@@ -50,9 +54,9 @@ constexpr int32_t k_cell_bias = 0x80000;
 constexpr int32_t k_cell_shift = 20;
 constexpr int32_t k_footprint_shift = 19;
 constexpr int32_t k_scatter_script = 0x10;
-constexpr int32_t k_issue_kind = 0x0e;
-constexpr int32_t k_move_kind = 2;
-constexpr int32_t k_fly_kind = 9;
+constexpr uint32_t k_issue_kind = 0x0e;
+constexpr uint32_t k_move_kind = 2;
+constexpr uint32_t k_fly_kind = 9;
 constexpr int32_t k_phase_before = 0x21;
 constexpr int32_t k_phase_after = 0x22;
 constexpr int32_t k_probe_one = 1;
@@ -67,6 +71,7 @@ constexpr int32_t k_measure_which = 1;
 constexpr int32_t k_progress_which = 2;
 constexpr int32_t k_count_which = 4;
 constexpr int32_t k_queue_marker = -1;
+constexpr int32_t k_commander_slot = 2;
 
 constexpr uint64_t k_seven_tenths_bits = 0x3fe6666666666666ull;
 constexpr uint64_t k_one_third_bits = 0x3fd5555555555555ull;
@@ -86,10 +91,23 @@ Fn* need(Fn* fn, const char* name) {
     return fn;
 }
 
-[[noreturn]] void end_full(const char* name) noexcept {
-    std::fprintf(stderr, "list full: %s\n", name);
+[[noreturn]] void end_with(const char* what, const char* name) noexcept {
+    std::fprintf(stderr, "%s: %s\n", what, name);
     std::fflush(stderr);
     std::abort();
+}
+
+/// A reference that names no record, or a record the routine needs that the
+/// caller did not give.
+[[noreturn]] void end_missing(const char* name) noexcept {
+    end_with("missing record", name);
+}
+
+template <typename T>
+T& present(T* value, const char* name) {
+    if (value == nullptr)
+        end_missing(name);
+    return *value;
 }
 
 [[nodiscard]] int32_t draw(uint32_t& state, uint32_t bound) noexcept {
@@ -98,6 +116,10 @@ Fn* need(Fn* fn, const char* name) {
 
 [[nodiscard]] int32_t wrapping_add(int32_t left, int32_t right) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(left) + static_cast<uint32_t>(right));
+}
+
+[[nodiscard]] int32_t wrapping_sub(int32_t left, int32_t right) noexcept {
+    return static_cast<int32_t>(static_cast<uint32_t>(left) - static_cast<uint32_t>(right));
 }
 
 [[nodiscard]] int32_t wrapping_neg(int32_t value) noexcept {
@@ -140,39 +162,16 @@ Fn* need(Fn* fn, const char* name) {
     return std::bit_cast<float>(bits);
 }
 
-[[nodiscard]] int32_t pointer_bytes(const void* end, const void* begin) noexcept {
-    const uint32_t bytes = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(end)) -
-                           static_cast<uint32_t>(reinterpret_cast<uintptr_t>(begin));
-    return static_cast<int32_t>(bytes);
-}
-
-[[nodiscard]] bool
-units_empty(const KingdomsUnit* const* begin, const KingdomsUnit* const* end) noexcept {
-    if (begin == nullptr)
-        return true;
-    return (static_cast<uint32_t>(pointer_bytes(end, begin)) & 0xfffffffcu) == 0u;
-}
-
-[[nodiscard]] int32_t
-units_count(const KingdomsUnit* const* begin, const KingdomsUnit* const* end) noexcept {
-    if (begin == nullptr)
-        return 0;
-    return pointer_bytes(end, begin) >> 2;
-}
-
 [[nodiscard]] const KingdomsUnitDef*
 definition_at_index(const KingdomsUnitDef* table, int32_t index) noexcept {
-    const auto stride = static_cast<std::ptrdiff_t>(sizeof(KingdomsUnitDef));
-    return reinterpret_cast<const KingdomsUnitDef*>(
-        reinterpret_cast<const std::uint8_t*>(table) + static_cast<std::ptrdiff_t>(index) * stride
-    );
+    return table + static_cast<std::ptrdiff_t>(index);
 }
 
 [[nodiscard]] int32_t cell_axis(int32_t placed, int16_t footprint) noexcept {
     const int32_t shifted = static_cast<int32_t>(
         static_cast<uint32_t>(static_cast<int32_t>(footprint)) << k_footprint_shift
     );
-    return (placed - shifted + k_cell_bias) >> k_cell_shift;
+    return wrapping_add(wrapping_sub(placed, shifted), k_cell_bias) >> k_cell_shift;
 }
 
 [[nodiscard]] uint32_t pack_words(uint16_t low, uint16_t high) noexcept {
@@ -181,13 +180,6 @@ definition_at_index(const KingdomsUnitDef* table, int32_t index) noexcept {
 
 [[nodiscard]] uint32_t unit_cell_word(const KingdomsUnit& unit) noexcept {
     return pack_words(static_cast<uint16_t>(unit.cell[0]), static_cast<uint16_t>(unit.cell[1]));
-}
-
-[[nodiscard]] uint32_t slot_word(const KingdomsUnit& unit) noexcept {
-    const int32_t shifted = static_cast<int32_t>(
-        static_cast<uint32_t>(static_cast<int32_t>(unit.footprint_z)) << k_footprint_shift
-    );
-    return (static_cast<uint32_t>(shifted) & 0xffff0000u) | unit.slot_index;
 }
 
 struct AdjustedCell {
@@ -219,9 +211,12 @@ struct AdjustedCell {
     return static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(trunc) >> 16));
 }
 
+[[nodiscard]] double square(int32_t value) noexcept {
+    return static_cast<double>(value) * static_cast<double>(value);
+}
+
 [[nodiscard]] double planar_squares(int32_t dx, int32_t dz) noexcept {
-    return static_cast<double>(dx) * static_cast<double>(dx) +
-           static_cast<double>(dz) * static_cast<double>(dz);
+    return square(dx) + square(dz);
 }
 
 [[nodiscard]] int32_t wider(int32_t left, int32_t right) noexcept {
@@ -229,7 +224,7 @@ struct AdjustedCell {
 }
 
 void offset_heading(
-    SitePoint& dest,
+    CellPoint& dest,
     int32_t origin_x,
     int32_t origin_y,
     int32_t origin_z,
@@ -244,64 +239,155 @@ void offset_heading(
     dest.z = wrapping_add(origin_z, wrapping_neg(cosine));
 }
 
+// References.
+
+[[nodiscard]] SquadState& state_of(const SquadLinks& links, const BuildSquad& squad) {
+    return present(need(links.state_at, "state_at")(links.context, squad.state), "squad state");
+}
+
+[[nodiscard]] BuildSquadTable& table_of(const SquadLinks& links, const BuildSquad& squad) {
+    return present(need(links.table_at, "table_at")(links.context, squad.table), "squad table");
+}
+
+[[nodiscard]] BuildSquad&
+squad_in(const SquadLinks& links, const BuildSquadTable& table, int32_t slot) {
+    if (slot < 0 || slot >= squad_table_slot_count)
+        end_missing("squad slot");
+    return present(need(links.squad_at, "squad_at")(links.context, table.squads[slot]), "squad");
+}
+
+[[nodiscard]] KingdomsUnit& unit_on_list(const SquadLinks& links, oa_ref32 position) {
+    const oa_ref32 ref = need(links.list_entry, "list_entry")(links.context, position);
+    return present(need(links.unit_at, "unit_at")(links.context, ref), "squad unit");
+}
+
+[[nodiscard]] const KingdomsPlayerPool&
+pool_of(const BuildSiteHooks& hooks, const BuildSquad& squad) {
+    const BuildSquadTable& table = table_of(hooks.links, squad);
+    const KingdomsPlayer& seat =
+        present(need(hooks.links.seat_at, "seat_at")(hooks.links.context, table.seat), "seat");
+    return present(
+        need(hooks.pool_at, "pool_at")(hooks.context, seat.float_object), "production pool"
+    );
+}
+
+[[nodiscard]] const KingdomsPlayer&
+seat_of_table(const SquadLinks& links, const BuildSquad& squad) {
+    const BuildSquadTable& table = table_of(links, squad);
+    return present(need(links.seat_at, "seat_at")(links.context, table.seat), "seat");
+}
+
 [[nodiscard]] const KingdomsUnitDef&
 definition_of(const KingdomsUnit& unit, const BuildSiteHooks& hooks) {
-    const KingdomsUnitDef* definition =
-        need(hooks.unit_definition, "unit_definition")(hooks.context, unit);
-    if (definition == nullptr)
-        not_implemented("unit_definition");
-    return *definition;
+    return present(
+        need(hooks.unit_definition, "unit_definition")(hooks.context, unit.def), "unit definition"
+    );
 }
 
-[[nodiscard]] BuildOrderNode* node_of(const KingdomsUnit& unit, const BuildSiteHooks& hooks) {
-    return need(hooks.order_node, "order_node")(hooks.context, unit);
+[[nodiscard]] const KingdomsUnitDef*
+definitions_of(const KingdomsGame& game, const BuildSiteHooks& hooks) {
+    return &present(
+        need(hooks.definition_array, "definition_array")(hooks.context, game.unit_defs),
+        "unit definitions"
+    );
 }
 
-void clear_if_busy(KingdomsUnit& unit, const BuildSiteHooks& hooks) {
-    const BuildOrderNode* node = node_of(unit, hooks);
-    if (node != nullptr && (node->flags & k_node_busy) != 0)
-        need(hooks.clear_order, "clear_order")(hooks.context, unit, 0);
+[[nodiscard]] KingdomsOrder* order_of(const BuildSiteHooks& hooks, oa_ref32 ref) {
+    if (ref == 0)
+        return nullptr;
+    return &present(need(hooks.order_at, "order_at")(hooks.context, ref), "order");
+}
+
+[[nodiscard]] KingdomsOrder* first_order(const KingdomsUnit& unit, const BuildSiteHooks& hooks) {
+    return order_of(hooks, unit.node_list);
+}
+
+[[nodiscard]] const KingdomsWeapon*
+slot_weapon(const KingdomsUnit& unit, int32_t slot, const BuildSiteHooks& hooks) {
+    const oa_ref32 ref = unit.weapons[slot].weapon;
+    if (ref == 0)
+        return nullptr;
+    return &present(need(hooks.weapon_at, "weapon_at")(hooks.context, ref), "weapon");
+}
+
+// Routines of other units.
+
+void drop_pieces_if_busy(KingdomsUnit& unit, const BuildSiteHooks& hooks) {
+    const KingdomsOrder* order = first_order(unit, hooks);
+    if (order != nullptr && (order->marks & k_order_busy) != 0)
+        sim_drop_order_pieces(unit, 0, present(hooks.pieces, "order pieces"));
 }
 
 [[nodiscard]] bool footprint_legal(
     const KingdomsUnit& unit,
     const KingdomsUnitDef& definition,
-    const SitePoint& point,
+    const CellPoint& point,
     const BuildSiteHooks& hooks
 ) {
     const auto cell = pack_words(
         static_cast<uint16_t>(cell_axis(point.x, unit.footprint_x)),
         static_cast<uint16_t>(cell_axis(point.z, unit.footprint_z))
     );
-    const int32_t ok = need(hooks.footprint_ok, "footprint_ok")(
-        hooks.context, definition, slot_word(unit), cell, k_probe_one, k_probe_zero
+    int32_t height{};
+    const int32_t ok = map_test_move_cells(
+        definition,
+        hooks.yard,
+        unit.slot_index,
+        cell,
+        k_probe_one,
+        k_probe_zero,
+        height,
+        present(hooks.map_world, "map world"),
+        present(hooks.footprint, "footprint calls")
     );
     return ok != 0;
 }
 
 void queue_order(
     const BuildSiteHooks& hooks,
-    uint32_t word,
+    uint8_t script,
     int32_t second,
     KingdomsUnit* unit,
     int32_t fourth,
-    const SitePoint* point,
+    const CellPoint* point,
     int32_t sixth,
     int32_t seventh
 ) {
     need(hooks.queue_script, "queue_script")(
-        hooks.context, word, second, unit, fourth, point, sixth, seventh, 0, 0, 0, 0
+        hooks.context, script, second, unit, fourth, point, sixth, seventh, 0, 0, 0, 0
     );
 }
 
-[[nodiscard]] uint8_t* start_script(
+[[nodiscard]] uint8_t choose_script(
     const BuildSiteHooks& hooks,
-    uint8_t* slot,
-    int32_t kind,
-    KingdomsUnit* unit,
-    const SitePoint* point
+    const KingdomsGame& game,
+    uint32_t kind,
+    KingdomsUnit& unit,
+    const CellPoint& point
 ) {
-    return need(hooks.begin_script, "begin_script")(hooks.context, slot, kind, unit, 0, point, 0);
+    return sim_choose_order_script(
+        present(hooks.choice, "order choice"),
+        game,
+        hooks.choice_view,
+        hooks.assist,
+        kind,
+        unit,
+        nullptr,
+        &point,
+        0
+    );
+}
+
+void gather_near(
+    const BuildSiteHooks& hooks,
+    const BuildSquadTable& table,
+    const CellPoint& point,
+    int32_t radius,
+    NearbyUnitList& out
+) {
+    sim_insert_sorted(
+        static_cast<int32_t>(table.seat_index), point, radius, 0, out, hooks.seat_pictures
+    );
 }
 
 [[nodiscard]] bool place_piece(
@@ -310,8 +396,8 @@ void queue_order(
     const KingdomsUnitDef& piece,
     const KingdomsUnitDef& builder,
     int32_t mode,
-    const SitePoint& position,
-    SitePoint& out_point,
+    const CellPoint& position,
+    CellPoint& out_point,
     KingdomsGame& game,
     const BuildSiteHooks& hooks
 ) {
@@ -319,7 +405,7 @@ void queue_order(
     if (build_search_radius(squad, mode, radius, hooks) == 0)
         return false;
     const uint8_t placed = need(hooks.place_footprint, "place_footprint")(
-        hooks.context, squad.query, position, radius, piece, out_point
+        hooks.context, squad.seat_index, position, radius, piece, out_point
     );
     if (placed == 0)
         return false;
@@ -327,8 +413,9 @@ void queue_order(
     if (game.phase_timer.phase_marks != 0) {
         need(hooks.phase_mark, "phase_mark")(hooks.context, game.phase_timer, k_phase_before);
     }
-    // A null word at motion plus four accepts the cell. The motion reference itself is required.
-    void* probe = need(hooks.motion_probe, "motion")(hooks.context, unit);
+    if (unit.motion == 0)
+        end_missing("unit motion");
+    void* probe = need(hooks.motion_probe, "motion_probe")(hooks.context, unit.motion);
     bool accepted = true;
     if (probe != nullptr) {
         const uint8_t answer = need(hooks.probe_cell, "probe_cell")(
@@ -351,24 +438,25 @@ void queue_order(
 
 [[nodiscard]] int32_t builder_band_slot(
     const BuildSquadTable& table,
-    const SitePoint& point,
+    const CellPoint& point,
     const BuildSiteHooks& hooks,
     bool under_quota
 ) {
     int32_t best_slot = 0;
     int32_t best_distance = 0;
     for (int32_t slot = builder_slot_first; slot <= builder_slot_last; slot += 2) {
-        const BuildSquad* squad = table.squads[slot];
-        const SquadState* state = squad->state;
-        if (units_empty(state->units_begin, state->units_end))
+        const BuildSquad& squad = squad_in(hooks.links, table, slot);
+        const SquadState& state = state_of(hooks.links, squad);
+        if (squad_list_empty(state))
             continue;
-        if (under_quota && paired_squad_count(*squad) >= state->quota)
+        if (under_quota &&
+            paired_squad_count(squad, hooks.links) >= state.values[squad_value_quota])
             continue;
-        SitePoint at{};
-        const uint8_t got = need(hooks.squad_position, "squad_position")(hooks.context, *squad, at);
+        CellPoint at{};
+        const uint8_t got = need(hooks.squad_position, "squad_position")(hooks.context, squad, at);
         if (got == 0)
             continue;
-        const int32_t sum = high_sum(at.x - point.x, at.z - point.z);
+        const int32_t sum = high_sum(wrapping_sub(at.x, point.x), wrapping_sub(at.z, point.z));
         if (best_slot == 0 || sum < best_distance) {
             best_slot = slot;
             best_distance = sum;
@@ -382,19 +470,20 @@ void queue_order(
 uint8_t squad_has_yard_solid_piece(
     const BuildSquad& squad, const KingdomsUnitDef* definitions, const BuildSiteHooks& hooks
 ) {
-    KingdomsUnit* const* cursor = squad.state->units_begin;
-    KingdomsUnit* const* const end = squad.state->units_end;
+    const SquadState& state = state_of(hooks.links, squad);
+    oa_ref32 cursor = state.units_begin;
+    const oa_ref32 end = state.units_end;
     if (cursor == end)
         return 0;
     while (cursor != end) {
-        KingdomsUnit* const unit = *cursor;
-        const BuildOrderNode* node = node_of(*unit, hooks);
-        if (node != nullptr && (node->flags & k_node_busy) != 0) {
-            const KingdomsUnitDef* piece = definition_at_index(definitions, node->piece_index);
+        const KingdomsUnit& unit = unit_on_list(hooks.links, cursor);
+        const KingdomsOrder* order = first_order(unit, hooks);
+        if (order != nullptr && (order->marks & k_order_busy) != 0) {
+            const KingdomsUnitDef* piece = definition_at_index(definitions, order->count);
             if ((piece->capability_flags & OA_KINGDOMS_CAP_YARD_SOLID) != 0)
                 return 1;
         }
-        ++cursor;
+        cursor += squad_list_entry_bytes;
     }
     return 0;
 }
@@ -422,7 +511,7 @@ int32_t build_spacing_scaled(int32_t mode) noexcept {
 uint8_t build_search_radius(
     const BuildSquad& squad, int32_t mode, int32_t& radius, const BuildSiteHooks& hooks
 ) {
-    SitePoint position{};
+    CellPoint position{};
     const uint8_t got =
         need(hooks.squad_position, "squad_position")(hooks.context, squad, position);
     if (got == 0)
@@ -441,85 +530,86 @@ uint8_t build_search_radius(
     return 1;
 }
 
-void remember_build_unit(BuildSquad& squad, const KingdomsUnit* unit) noexcept {
+void remember_build_unit(BuildSquad& squad, const KingdomsUnit* unit, const SquadLinks& links) {
+    SquadState& state = state_of(links, squad);
     if (unit == nullptr || (unit->flags & OA_KINGDOMS_UNIT_ALIVE) == 0) {
-        squad.state->saved_slot = 0;
+        state.values[squad_value_saved_slot] = 0;
         return;
     }
-    squad.state->saved_slot = unit->slot_index;
+    state.values[squad_value_saved_slot] = static_cast<int32_t>(unit->slot_index);
 }
 
-KingdomsUnit*
-saved_build_unit(const BuildSquad& squad, KingdomsUnit* pool, KingdomsUnit* pool_end) noexcept {
-    const uint32_t slot = squad.state->saved_slot & 0xffffu;
+KingdomsUnit* saved_build_unit(
+    const BuildSquad& squad, KingdomsUnit* pool, KingdomsUnit* pool_end, const SquadLinks& links
+) {
+    const uint32_t slot =
+        static_cast<uint32_t>(state_of(links, squad).values[squad_value_saved_slot]) & 0xffffu;
     if (slot == 0)
         return nullptr;
-    auto* unit = reinterpret_cast<KingdomsUnit*>(
-        reinterpret_cast<std::uint8_t*>(pool) +
-        static_cast<std::size_t>(slot) * sizeof(KingdomsUnit)
-    );
-    const auto address = reinterpret_cast<uintptr_t>(unit);
-    const auto first = reinterpret_cast<uintptr_t>(pool);
-    const auto last = reinterpret_cast<uintptr_t>(pool_end);
-    if (unit == nullptr || address < first || address > last)
+    // The slot is not negative, so the unit is never below the pool.
+    KingdomsUnit* unit = pool + static_cast<std::ptrdiff_t>(slot);
+    if (unit > pool_end)
         return nullptr;
     if ((unit->flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
         return nullptr;
     return unit;
 }
 
-int32_t paired_squad_count(const BuildSquad& squad) noexcept {
-    const int32_t own = units_count(squad.state->units_begin, squad.state->units_end);
-    const BuildSquad* paired = squad.parent->squads[squad.state->paired_index];
-    const SquadState* other = paired->state;
-    if (other->units_begin == nullptr)
-        return own;
-    return own + units_count(other->units_begin, other->units_end);
+int32_t paired_squad_count(const BuildSquad& squad, const SquadLinks& links) {
+    const SquadState& state = state_of(links, squad);
+    const int32_t own = squad_list_count(state);
+    const BuildSquad& paired =
+        squad_in(links, table_of(links, squad), state.values[squad_value_paired_slot]);
+    // A list with a zero begin counts nothing.
+    return wrapping_add(own, squad_list_count(state_of(links, paired)));
 }
 
 int32_t open_builder_slot(BuildSquadTable& table, const BuildSiteHooks& hooks) {
     for (int32_t slot = builder_slot_first; slot <= builder_slot_last; slot += 2) {
-        BuildSquad* squad = table.squads[slot];
-        SquadState* state = squad->state;
-        if (!units_empty(state->units_begin, state->units_end))
+        const BuildSquad& squad = squad_in(hooks.links, table, slot);
+        SquadState& state = state_of(hooks.links, squad);
+        if (!squad_list_empty(state))
             continue;
-        state->cleared = 0;
-        need(hooks.note_empty_slot, "note_empty_slot")(hooks.context, table.inner, slot, 0);
+        state.values[squad_value_cleared] = 0;
+        need(hooks.note_empty_slot, "note_empty_slot")(hooks.context, table.seat, slot, 0);
         return slot;
     }
     return 0;
 }
 
-int32_t find_empty_high_squad_slot(const BuildSquadTable& table) noexcept {
+int32_t find_empty_high_squad_slot(const BuildSquadTable& table, const SquadLinks& links) {
     for (int32_t slot = high_slot_first; slot <= high_slot_last; slot += 2) {
-        const BuildSquad* squad = table.squads[slot];
-        const SquadState* state = squad->state;
-        if (units_empty(state->units_begin, state->units_end))
+        const BuildSquad& squad = squad_in(links, table, slot);
+        if (squad_list_empty(state_of(links, squad)))
             return slot;
     }
     return 0;
 }
 
 int32_t nearest_builder_squad(
-    const BuildSquadTable& table, const SitePoint& point, const BuildSiteHooks& hooks
+    const BuildSquadTable& table, const CellPoint& point, const BuildSiteHooks& hooks
 ) {
     return builder_band_slot(table, point, hooks, false);
 }
 
 int32_t nearest_builder_squad_under_quota(
-    const BuildSquadTable& table, const SitePoint& point, const BuildSiteHooks& hooks
+    const BuildSquadTable& table, const CellPoint& point, const BuildSiteHooks& hooks
 ) {
     return builder_band_slot(table, point, hooks, true);
 }
 
 void issue_scattered_build(
-    BuildSquad& squad, KingdomsUnit& unit, uint32_t& random_state, const BuildSiteHooks& hooks
+    BuildSquad& squad,
+    KingdomsUnit& unit,
+    const KingdomsGame& game,
+    uint32_t& random_state,
+    const BuildSiteHooks& hooks
 ) {
-    SitePoint origin{};
+    CellPoint origin{};
     const uint8_t positioned =
         need(hooks.squad_position, "squad_position")(hooks.context, squad, origin);
     if (positioned == 0) {
-        need(hooks.query_position, "query_position")(hooks.context, squad.query, origin);
+        need(hooks.query_position, "query_position")(hooks.context, squad.seat_index, origin);
     }
     origin.y = unit.pos_y;
     int32_t radius = 0;
@@ -528,7 +618,7 @@ void issue_scattered_build(
 
     const KingdomsUnitDef& definition = definition_of(unit, hooks);
     const bool flyer = (definition.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0;
-    SitePoint points[scatter_attempts]{};
+    CellPoint points[scatter_attempts]{};
     uint8_t legal[scatter_attempts]{};
     bool any_legal = false;
     for (int32_t attempt = 0; attempt < scatter_attempts; ++attempt) {
@@ -545,26 +635,13 @@ void issue_scattered_build(
     if (!any_legal)
         return;
 
-    const uint8_t marker =
-        static_cast<uint8_t>(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&unit)) >> 24);
-    KingdomsUnit* gathered[nearby_unit_limit]{};
-    int32_t gathered_count = 0;
-    need(hooks.gather_units, "gather_units")(
-        hooks.context,
-        squad.parent->seat_byte,
-        origin,
-        radius,
-        0,
-        gathered,
-        nearby_unit_limit,
-        gathered_count,
-        marker
-    );
-    if (gathered_count > nearby_unit_limit)
-        end_full("nearby units");
+    // Bounded by the gather's own limit: ten seats of 500 units.
+    KingdomsUnit* gathered[k_nearby_unit_limit];
+    NearbyUnitList near{gathered, 0, k_nearby_unit_limit};
+    gather_near(hooks, table_of(hooks.links, squad), origin, radius, near);
 
     int32_t chosen = 0;
-    if (gathered_count == 0) {
+    if (near.count == 0) {
         for (int32_t attempt = 0; attempt < scatter_attempts; ++attempt) {
             if (legal[attempt] != 0) {
                 chosen = attempt;
@@ -579,10 +656,12 @@ void issue_scattered_build(
             if (legal[attempt] == 0)
                 continue;
             int32_t nearest = 0x7fffffff;
-            for (int32_t index = 0; index < gathered_count; ++index) {
-                const KingdomsUnit* other = gathered[index];
-                const int32_t sum =
-                    high_sum(points[attempt].x - other->pos_x, points[attempt].z - other->pos_z);
+            for (int32_t index = 0; index < near.count; ++index) {
+                const KingdomsUnit& other = *near.units[index];
+                const int32_t sum = high_sum(
+                    wrapping_sub(points[attempt].x, other.pos_x),
+                    wrapping_sub(points[attempt].z, other.pos_z)
+                );
                 if (sum < nearest)
                     nearest = sum;
             }
@@ -593,14 +672,10 @@ void issue_scattered_build(
         }
     }
 
-    uint8_t script_slot = 1;
-    uint8_t* started = start_script(hooks, &script_slot, k_move_kind, &unit, &points[chosen]);
-    if (*started == 0)
+    const uint8_t script = choose_script(hooks, game, k_move_kind, unit, points[chosen]);
+    if (script == 0)
         return;
-    // With no gathered units the upper bits of this word were never stored. They stay zero.
-    const uint32_t stored = gathered_count > 0 ? static_cast<uint32_t>(gathered_count) : 0u;
-    const uint32_t script_word = (stored & 0xffffff00u) | *started;
-    queue_order(hooks, script_word, 0, &unit, 0, &points[chosen], k_scatter_script, 0);
+    queue_order(hooks, script, 0, &unit, 0, &points[chosen], k_scatter_script, 0);
     if (!flyer)
         return;
 
@@ -609,18 +684,14 @@ void issue_scattered_build(
         << k_fly_shift
     );
     const uint32_t fly_heading = static_cast<uint32_t>(draw(random_state, k_heading_bound));
-    SitePoint fly{};
+    CellPoint fly{};
     offset_heading(
         fly, points[chosen].x, points[chosen].y, points[chosen].z, fly_magnitude, fly_heading
     );
-    const uint32_t unit_bits = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&unit));
-    uint8_t fly_slot = static_cast<uint8_t>(unit_bits >> 24);
-    uint8_t* fly_started = start_script(hooks, &fly_slot, k_fly_kind, &unit, &fly);
-    if (*fly_started == 0)
+    const uint8_t fly_script = choose_script(hooks, game, k_fly_kind, unit, fly);
+    if (fly_script == 0)
         return;
-    const uint32_t fly_word =
-        (unit_bits & 0x00ffff00u) | (static_cast<uint32_t>(fly_slot) << 24) | *fly_started;
-    queue_order(hooks, fly_word, 1, &unit, 0, &fly, 0, 0);
+    queue_order(hooks, fly_script, 1, &unit, 0, &fly, 0, 0);
 }
 
 void sim_seek_build_site(
@@ -631,21 +702,23 @@ void sim_seek_build_site(
     uint32_t& random_state,
     const BuildSiteHooks& hooks
 ) {
-    const BuildOrderNode* node = node_of(unit, hooks);
-    const bool open_order = node == nullptr || (node->flags & k_node_blocking) == 0;
+    // No order, or a first order the queue would drop, skips every one-in-fifty
+    // draw and the walk over the selected units, and allows more attempts.
+    const KingdomsOrder* order = first_order(unit, hooks);
+    const bool unhurried = order == nullptr || (order->marks & k_order_droppable) != 0;
     const bool commit_on = (commit & 0xffu) != 0;
     const bool armed = (unit.flags & OA_KINGDOMS_UNIT_ARMED) != 0;
     const KingdomsUnitDef& definition = definition_of(unit, hooks);
-    if ((!commit_on || !armed) && !open_order) {
+    if ((!commit_on || !armed) && !unhurried) {
         if (draw(random_state, k_early_draw) != 0)
             return;
     }
 
-    SitePoint origin{};
+    CellPoint origin{};
     const uint8_t positioned =
         need(hooks.squad_position, "squad_position")(hooks.context, squad, origin);
     if (positioned == 0) {
-        need(hooks.query_position, "query_position")(hooks.context, squad.query, origin);
+        need(hooks.query_position, "query_position")(hooks.context, squad.seat_index, origin);
     }
     origin.y = unit.pos_y;
 
@@ -674,35 +747,20 @@ void sim_seek_build_site(
             radius = k_radius_floor;
     }
 
-    KingdomsUnit* gathered[nearby_unit_limit]{};
-    int32_t gathered_count = 0;
-    uint8_t gather_marker = 0;
-    KingdomsUnit* selected[nearby_unit_limit]{};
+    // Both stores are bounded by the gather's own limit: ten seats of 500 units.
+    KingdomsUnit* gathered[k_nearby_unit_limit];
+    NearbyUnitList near{gathered, 0, k_nearby_unit_limit};
+    KingdomsUnit* selected[k_nearby_unit_limit];
     int32_t selected_count = 0;
     const KingdomsWeapon* weapon = nullptr;
     const int32_t sight = static_cast<int32_t>(definition.sight_distance);
 
     if (commit_on && armed) {
-        weapon = need(hooks.slot_weapon, "slot_weapon")(hooks.context, unit, 0);
-        if (weapon == nullptr)
-            not_implemented("slot_weapon");
-        const int32_t gather_radius = wider(sight, weapon->range) + radius;
-        gather_marker = static_cast<uint8_t>(commit >> 24);
-        need(hooks.gather_units, "gather_units")(
-            hooks.context,
-            squad.parent->seat_byte,
-            origin,
-            gather_radius,
-            0,
-            gathered,
-            nearby_unit_limit,
-            gathered_count,
-            gather_marker
-        );
-        if (gathered_count > nearby_unit_limit)
-            end_full("nearby units");
-        for (int32_t index = 0; index < gathered_count; ++index) {
-            KingdomsUnit* candidate = gathered[index];
+        weapon = &present(slot_weapon(unit, 0, hooks), "first weapon");
+        const int32_t gather_radius = wrapping_add(wider(sight, weapon->range), radius);
+        gather_near(hooks, table_of(hooks.links, squad), origin, gather_radius, near);
+        for (int32_t index = 0; index < near.count; ++index) {
+            KingdomsUnit* candidate = near.units[index];
             if ((candidate->flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
                 continue;
             if ((candidate->flags & k_unit_held) != 0)
@@ -719,47 +777,37 @@ void sim_seek_build_site(
                 need(hooks.weapon_reach, "weapon_reach")(hooks.context, *weapon, *candidate);
             if (reach <= 0)
                 continue;
-            if (selected_count >= nearby_unit_limit)
-                end_full("selected units");
+            // The selected units are some of the gathered ones, so the store cannot fill.
             selected[selected_count++] = candidate;
         }
 
-        const auto give_up = [&]() {
-            need(hooks.release_nearby, "release_nearby")(
-                hooks.context, gathered, gathered_count, gather_marker
-            );
-        };
         if (selected_count == 0) {
-            if (!open_order && draw(random_state, k_early_draw) != 0) {
-                give_up();
+            if (!unhurried && draw(random_state, k_early_draw) != 0)
                 return;
-            }
-        } else if (!open_order) {
+        } else if (!unhurried) {
             for (int32_t index = 0; index < selected_count; ++index) {
                 KingdomsUnit* candidate = selected[index];
-                const BuildOrderNode* current = node_of(unit, hooks);
-                if (current != nullptr && (current->flags & k_node_aimed_unit) != 0 &&
-                    current->target_unit == candidate) {
-                    if (draw(random_state, k_early_draw) != 0) {
-                        give_up();
+                const KingdomsOrder* current = first_order(unit, hooks);
+                if (current != nullptr && (current->marks & k_order_aimed_unit) != 0 &&
+                    current->target != 0 &&
+                    need(hooks.links.unit_at, "unit_at")(hooks.links.context, current->target) ==
+                        candidate) {
+                    if (draw(random_state, k_early_draw) != 0)
                         return;
-                    }
                     break;
                 }
                 const int32_t reach = wider(sight, weapon->range);
-                if (current != nullptr && (current->flags & k_node_aimed_point) != 0) {
-                    const int32_t dx = current->target_x - candidate->pos_x;
-                    const int32_t dz = current->target_z - candidate->pos_z;
+                if (current != nullptr && (current->marks & k_order_aimed_point) != 0) {
+                    const int32_t dx = wrapping_sub(current->pos_x, candidate->pos_x);
+                    const int32_t dz = wrapping_sub(current->pos_z, candidate->pos_z);
                     if (high_word_length(planar_squares(dx, dz)) <= reach) {
-                        if (draw(random_state, k_early_draw) != 0) {
-                            give_up();
+                        if (draw(random_state, k_early_draw) != 0)
                             return;
-                        }
                         break;
                     }
                 }
-                const int32_t dx = unit.pos_x - candidate->pos_x;
-                const int32_t dz = unit.pos_z - candidate->pos_z;
+                const int32_t dx = wrapping_sub(unit.pos_x, candidate->pos_x);
+                const int32_t dz = wrapping_sub(unit.pos_z, candidate->pos_z);
                 if (high_word_length(planar_squares(dx, dz)) <= reach) {
                     if (draw(random_state, k_early_draw) != 0)
                         return;
@@ -769,105 +817,94 @@ void sim_seek_build_site(
         }
     }
 
-    const auto release = [&]() {
-        need(hooks.release_nearby, "release_nearby")(
-            hooks.context, gathered, gathered_count, gather_marker
-        );
-    };
-
-    int32_t limit = k_seek_default_attempts;
-    if (selected_count > 0)
-        limit = k_seek_selected_attempts + (open_order ? k_seek_open_extra : 0);
-    SitePoint candidates[2]{};
-    int32_t found = 0;
-    int32_t counter = 0;
-    while (found < 2) {
-        ++counter;
-        SitePoint candidate{};
-        bool reject = false;
-        if (found == 0 && selected_count > 0 && counter < k_seek_selected_attempts) {
-            int32_t span = weapon->range;
-            if (counter >= k_seek_near_attempts)
-                span = wider(sight, weapon->range);
-            const int32_t magnitude = static_cast<int32_t>(
-                static_cast<uint32_t>(draw(random_state, static_cast<uint32_t>(span))) << 16
-            );
-            const uint32_t heading = static_cast<uint32_t>(draw(random_state, k_heading_bound));
-            const int32_t pick = draw(random_state, static_cast<uint32_t>(selected_count));
-            KingdomsUnit* around = selected[pick];
-            offset_heading(
-                candidate, around->pos_x, around->pos_y, around->pos_z, magnitude, heading
-            );
-            const int32_t dx = candidate.x - origin.x;
-            const int32_t dy = candidate.y - unit.pos_y;
-            const int32_t dz = candidate.z - origin.z;
-            const double squares =
-                planar_squares(dx, dz) + static_cast<double>(dy) * static_cast<double>(dy);
-            if (high_word_length(squares) > wider(sight, weapon->range) + radius)
+    // Each site has its own attempts. Only the first, with selected units, has more.
+    CellPoint candidates[2]{};
+    for (int32_t found = 0; found < 2; ++found) {
+        int32_t limit = k_seek_default_attempts;
+        if (found == 0 && selected_count > 0)
+            limit = k_seek_selected_attempts + (unhurried ? k_seek_open_extra : 0);
+        int32_t counter = 0;
+        bool accepted = false;
+        do {
+            ++counter;
+            CellPoint candidate{};
+            bool reject = false;
+            if (found == 0 && selected_count > 0 && counter < k_seek_selected_attempts) {
+                int32_t span = weapon->range;
+                if (counter >= k_seek_near_attempts)
+                    span = wider(sight, weapon->range);
+                const int32_t magnitude = static_cast<int32_t>(
+                    static_cast<uint32_t>(draw(random_state, static_cast<uint32_t>(span))) << 16
+                );
+                const uint32_t heading = static_cast<uint32_t>(draw(random_state, k_heading_bound));
+                const int32_t pick = draw(random_state, static_cast<uint32_t>(selected_count));
+                const KingdomsUnit& around = *selected[pick];
+                offset_heading(
+                    candidate, around.pos_x, around.pos_y, around.pos_z, magnitude, heading
+                );
+                const int32_t dx = wrapping_sub(candidate.x, origin.x);
+                const int32_t dy = wrapping_sub(candidate.y, unit.pos_y);
+                const int32_t dz = wrapping_sub(candidate.z, origin.z);
+                const double squares = square(dz) + square(dy) + square(dx);
+                if (high_word_length(squares) > wrapping_add(wider(sight, weapon->range), radius))
+                    reject = true;
+            } else {
+                const int32_t half = toward_zero_half(radius);
+                const auto near_draw =
+                    static_cast<uint32_t>(draw(random_state, static_cast<uint32_t>(half)));
+                const auto far_draw =
+                    static_cast<uint32_t>(draw(random_state, static_cast<uint32_t>(radius)));
+                const int32_t magnitude = static_cast<int32_t>((near_draw + far_draw) << 16);
+                const uint32_t heading = static_cast<uint32_t>(draw(random_state, k_heading_bound));
+                offset_heading(candidate, origin.x, unit.pos_y, origin.z, magnitude, heading);
+            }
+            if (!reject) {
+                const int32_t limit_x =
+                    static_cast<int32_t>(static_cast<uint32_t>(game.map_pixels_x) << 16);
+                const int32_t limit_z =
+                    static_cast<int32_t>(static_cast<uint32_t>(game.map_pixels_y) << 16);
+                if (candidate.x < 0 || candidate.x >= limit_x || candidate.z < 0 ||
+                    candidate.z >= limit_z)
+                    reject = true;
+            }
+            if (!reject && !flyer && !footprint_legal(unit, definition, candidate, hooks))
                 reject = true;
-        } else {
-            const int32_t half = toward_zero_half(radius);
-            const uint32_t summed =
-                static_cast<uint32_t>(draw(random_state, static_cast<uint32_t>(half))) +
-                static_cast<uint32_t>(draw(random_state, static_cast<uint32_t>(radius)));
-            const int32_t magnitude = static_cast<int32_t>(summed << 16);
-            const uint32_t heading = static_cast<uint32_t>(draw(random_state, k_heading_bound));
-            offset_heading(candidate, origin.x, unit.pos_y, origin.z, magnitude, heading);
-        }
-        if (!reject) {
-            const int32_t limit_x =
-                static_cast<int32_t>(static_cast<uint32_t>(game.map_pixels_x) << 16);
-            const int32_t limit_z =
-                static_cast<int32_t>(static_cast<uint32_t>(game.map_pixels_y) << 16);
-            if (candidate.x < 0 || candidate.x >= limit_x || candidate.z < 0 ||
-                candidate.z >= limit_z)
+            if (!reject && found == 1 &&
+                high_sum(
+                    wrapping_sub(candidates[0].x, candidate.x),
+                    wrapping_sub(candidates[0].z, candidate.z)
+                ) < k_separation)
                 reject = true;
-        }
-        if (!reject && !flyer && !footprint_legal(unit, definition, candidate, hooks))
-            reject = true;
-        if (!reject && found == 1 &&
-            high_sum(candidates[0].x - candidate.x, candidates[0].z - candidate.z) < k_separation)
-            reject = true;
-        if (reject) {
-            if (counter < limit)
-                continue;
-            release();
+            if (!reject) {
+                candidates[found] = candidate;
+                accepted = true;
+            }
+        } while (!accepted && counter < limit);
+        if (!accepted)
             return;
-        }
-        candidates[found] = candidate;
-        ++found;
     }
 
-    uint8_t script_slot = static_cast<uint8_t>(commit >> 24);
-    uint8_t* first = start_script(hooks, &script_slot, k_move_kind, &unit, &origin);
-    const uint8_t first_byte = *first;
-    uint8_t* second = start_script(hooks, &script_slot, k_move_kind, &unit, &candidates[0]);
-    const uint8_t second_byte = *second;
-    if (first_byte == 0 || second_byte == 0)
+    const uint8_t first = choose_script(hooks, game, k_move_kind, unit, origin);
+    const uint8_t second = choose_script(hooks, game, k_move_kind, unit, candidates[0]);
+    if (first == 0 || second == 0)
         return;
-    const uint32_t unit_bits = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&unit));
-    const uint32_t script_one = (unit_bits & 0xffffff00u) | first_byte;
-    const uint32_t script_two = (commit & 0xffffff00u) | second_byte;
     if (flyer) {
-        const int32_t dx = unit.pos_x - origin.x;
-        const int32_t dz = unit.pos_z - origin.z;
+        const int32_t dx = wrapping_sub(unit.pos_x, origin.x);
+        const int32_t dz = wrapping_sub(unit.pos_z, origin.z);
         if (high_word_length(planar_squares(dx, dz)) > radius) {
-            queue_order(hooks, script_one, 0, &unit, 0, &origin, radius, 0);
-            queue_order(hooks, script_two, 1, &unit, 0, &candidates[0], 0, k_queue_marker);
+            queue_order(hooks, first, 0, &unit, 0, &origin, radius, 0);
+            queue_order(hooks, second, 1, &unit, 0, &candidates[0], 0, k_queue_marker);
         } else {
-            queue_order(hooks, script_two, 0, &unit, 0, &candidates[0], 0, k_queue_marker);
+            queue_order(hooks, second, 0, &unit, 0, &candidates[0], 0, k_queue_marker);
         }
     } else {
-        queue_order(hooks, script_one, 0, &unit, 0, &origin, radius, 0);
-        queue_order(hooks, script_two, 1, &unit, 0, &candidates[0], 0, k_queue_marker);
+        queue_order(hooks, first, 0, &unit, 0, &origin, radius, 0);
+        queue_order(hooks, second, 1, &unit, 0, &candidates[0], 0, k_queue_marker);
     }
-    uint8_t* third = start_script(hooks, &script_slot, k_fly_kind, &unit, &candidates[1]);
-    if (*third == 0) {
-        release();
+    const uint8_t third = choose_script(hooks, game, k_fly_kind, unit, candidates[1]);
+    if (third == 0)
         return;
-    }
-    const uint32_t script_three = (commit & 0xffffff00u) | *third;
-    queue_order(hooks, script_three, 1, &unit, 0, &candidates[1], 0, 0);
+    queue_order(hooks, third, 1, &unit, 0, &candidates[1], 0, 0);
 }
 
 void sim_issue_building_build(
@@ -878,14 +915,14 @@ void sim_issue_building_build(
     uint32_t& random_state,
     const BuildSiteHooks& hooks
 ) {
-    const float pace = squad.parent->inner->pace->level;
+    const float pace = pool_of(hooks, squad).ratio;
     const double tenths = as_double(k_seven_tenths_bits);
     const bool low_pace = !(static_cast<double>(pace) >= tenths);
-    SitePoint position{};
+    CellPoint position{};
     const uint8_t positioned =
         need(hooks.squad_position, "squad_position")(hooks.context, squad, position);
     if (positioned == 0) {
-        need(hooks.query_position, "query_position")(hooks.context, squad.query, position);
+        need(hooks.query_position, "query_position")(hooks.context, squad.seat_index, position);
     }
 
     const KingdomsUnitDef& self = definition_of(unit, hooks);
@@ -895,8 +932,7 @@ void sim_issue_building_build(
     bool plain = !commander;
     if (commander) {
         bool tight = false;
-        const KingdomsWeapon* third =
-            need(hooks.slot_weapon, "slot_weapon")(hooks.context, unit, 2);
+        const KingdomsWeapon* third = slot_weapon(unit, k_commander_slot, hooks);
         if (third != nullptr) {
             const float first_cost =
                 need(hooks.shot_cost, "shot_cost")(hooks.context, *third, unit);
@@ -910,8 +946,9 @@ void sim_issue_building_build(
             }
         }
         int32_t multiplier = 1;
-        const float ratio = unit.mana_current / unit.mana_max;
-        if (!(static_cast<double>(ratio) > as_double(k_half_bits)))
+        const double ratio =
+            static_cast<double>(unit.mana_current) / static_cast<double>(unit.mana_max);
+        if (!(ratio > as_double(k_half_bits)))
             multiplier = 2;
         const uint32_t product = self.max_damage * static_cast<uint32_t>(multiplier);
         const uint32_t divisor = static_cast<uint32_t>((tight ? 2 : 1) * 4);
@@ -922,38 +959,41 @@ void sim_issue_building_build(
         if (below) {
             forced = true;
             if (commit_on) {
-                clear_if_busy(unit, hooks);
-                issue_scattered_build(squad, unit, random_state, hooks);
+                drop_pieces_if_busy(unit, hooks);
+                issue_scattered_build(squad, unit, game, random_state, hooks);
                 return;
             }
         } else {
-            const BuildOrderNode* node = node_of(unit, hooks);
-            if (node != nullptr) {
-                const BuildOrderKind* kind =
-                    need(hooks.order_kind, "order_kind")(hooks.context, *node);
+            const KingdomsOrder* order = first_order(unit, hooks);
+            if (order != nullptr) {
+                const ScriptKind* kind = &present(
+                    need(hooks.order_kind, "order_kind")(hooks.context, order->kind), "script kind"
+                );
                 if (kind->code == 1)
                     return;
-                kind = need(hooks.order_kind, "order_kind")(hooks.context, *node);
+                kind = &present(
+                    need(hooks.order_kind, "order_kind")(hooks.context, order->kind), "script kind"
+                );
                 if (kind->code == 2)
                     return;
             }
             if (commit_on &&
                 need(hooks.order_count, "order_count")(hooks.context, squad, k_count_which) == 0) {
-                clear_if_busy(unit, hooks);
+                drop_pieces_if_busy(unit, hooks);
                 sim_seek_build_site(squad, unit, commit, game, random_state, hooks);
                 return;
             }
         }
         const int32_t progress =
             need(hooks.build_progress, "build_progress")(hooks.context, squad, k_progress_which);
-        if (progress >= squad.state->threshold) {
+        if (progress >= state_of(hooks.links, squad).values[squad_value_threshold]) {
             sim_seek_build_site(squad, unit, commit, game, random_state, hooks);
             return;
         }
-        if (game.sim_tick >= squad.parent->ready_tick) {
+        if (game.sim_tick >= table_of(hooks.links, squad).ready_tick) {
             plain = true;
         } else if (forced) {
-            issue_scattered_build(squad, unit, random_state, hooks);
+            issue_scattered_build(squad, unit, game, random_state, hooks);
             return;
         } else {
             sim_seek_build_site(squad, unit, commit, game, random_state, hooks);
@@ -962,40 +1002,42 @@ void sim_issue_building_build(
     }
 
     if (plain) {
-        const BuildOrderNode* node = node_of(unit, hooks);
-        if (node != nullptr && (node->flags & k_node_busy) != 0)
+        const KingdomsOrder* order = first_order(unit, hooks);
+        if (order != nullptr && (order->marks & k_order_busy) != 0)
             return;
         forced = false;
-        const KingdomsUnitDef* table =
-            need(hooks.definition_table, "definition_table")(hooks.context, game);
+        const KingdomsUnitDef* table = definitions_of(game, hooks);
         uint32_t piece = 0;
         bool place_first = !low_pace;
         if (!low_pace) {
-            piece = need(hooks.piece_index, "piece_index")(hooks.context, squad.query, unit, 0);
+            piece =
+                need(hooks.piece_index, "piece_index")(hooks.context, squad.seat_index, unit, 0);
             if ((piece & 0xffffu) == 0)
                 place_first = false;
         }
-        SitePoint placed{};
+        CellPoint placed{};
         if (place_first) {
             const KingdomsUnitDef* piece_def =
                 definition_at_index(table, static_cast<int32_t>(piece & 0xffffu));
             bool skip = false;
             if (piece_def->bmcode == 0 && static_cast<int32_t>(piece_def->build_list_a) > 0) {
-                KingdomsUnit* const* cursor = squad.state->units_begin;
-                KingdomsUnit* const* const end = squad.state->units_end;
-                while (cursor != end) {
-                    KingdomsUnit* member = *cursor;
-                    if (member->type_index == static_cast<uint16_t>(piece)) {
-                        const BuildOrderNode* member_node = node_of(*member, hooks);
-                        const uint8_t id =
-                            need(hooks.order_id, "order_id")(hooks.context, k_build_name);
-                        if (member_node == nullptr || member_node->command != id) {
+                const SquadState& state = state_of(hooks.links, squad);
+                for (oa_ref32 at = state.units_begin; at != state.units_end;
+                     at += squad_list_entry_bytes) {
+                    const KingdomsUnit& member = unit_on_list(hooks.links, at);
+                    if (member.type_index == static_cast<uint16_t>(piece)) {
+                        // The id is asked for only when the member has an order.
+                        const KingdomsOrder* member_order = first_order(member, hooks);
+                        const bool building =
+                            member_order != nullptr &&
+                            member_order->kind ==
+                                need(hooks.order_id, "order_id")(hooks.context, k_build_name);
+                        if (!building) {
                             piece = 0;
                             skip = true;
                             break;
                         }
                     }
-                    ++cursor;
                 }
             }
             if (!skip) {
@@ -1004,8 +1046,9 @@ void sim_issue_building_build(
                     (piece_def->trait_flags & OA_KINGDOMS_TRAIT_HAS_WEAPONS) != 0 &&
                     piece_def->build_list_a == 0;
                 if (special && commander) {
-                    const int32_t kind =
-                        need(hooks.piece_class, "piece_class")(hooks.context, squad.query, piece);
+                    const int32_t kind = need(hooks.piece_class, "piece_class")(
+                        hooks.context, squad.seat_index, piece
+                    );
                     if (kind >= k_piece_class_limit)
                         skip = true;
                 }
@@ -1013,7 +1056,7 @@ void sim_issue_building_build(
                     int32_t mode = special ? 1 : 2;
                     if (commander) {
                         const int32_t kind = need(hooks.piece_class, "piece_class")(
-                            hooks.context, squad.query, piece
+                            hooks.context, squad.seat_index, piece
                         );
                         mode = 2 + (kind != 0 ? 1 : 0);
                     }
@@ -1027,12 +1070,12 @@ void sim_issue_building_build(
 
         bool second_ok = false;
         const uint32_t piece_two =
-            need(hooks.piece_index, "piece_index")(hooks.context, squad.query, unit, 1);
+            need(hooks.piece_index, "piece_index")(hooks.context, squad.seat_index, unit, 1);
         if ((piece_two & 0xffffu) != 0 && squad_has_yard_solid_piece(squad, table, hooks) == 0) {
             const KingdomsUnitDef* piece_def =
                 definition_at_index(table, static_cast<int32_t>(piece_two & 0xffffu));
             const int32_t mode = commander ? 2 : 1;
-            SitePoint second{};
+            CellPoint second{};
             if (place_piece(squad, unit, *piece_def, self, mode, position, second, game, hooks)) {
                 placed = second;
                 piece = piece_two;
@@ -1040,15 +1083,10 @@ void sim_issue_building_build(
             }
         }
         if (forced || second_ok) {
-            uint8_t flag = forced ? 1 : 0;
-            uint8_t* started = start_script(hooks, &flag, k_issue_kind, &unit, &placed);
-            if (*started != 0) {
-                const uint32_t unit_bits =
-                    static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&unit));
-                const uint32_t word =
-                    (unit_bits & 0x00ffff00u) | (static_cast<uint32_t>(flag) << 24) | *started;
+            const uint8_t script = choose_script(hooks, game, k_issue_kind, unit, placed);
+            if (script != 0) {
                 queue_order(
-                    hooks, word, 0, &unit, 0, &placed, static_cast<int32_t>(piece & 0xffffu), 1
+                    hooks, script, 0, &unit, 0, &placed, static_cast<int32_t>(piece & 0xffffu), 1
                 );
             }
         }
@@ -1063,24 +1101,23 @@ void sim_gate_building_build(
     uint32_t& random_state,
     const BuildSiteHooks& hooks
 ) {
-    const float pace = squad.parent->inner->pace->level;
+    const float pace = pool_of(hooks, squad).ratio;
     const double product = as_double(k_seven_tenths_bits) * as_double(k_one_third_bits);
     if (product > static_cast<double>(pace))
         return;
-    const BuildOrderNode* node = node_of(unit, hooks);
-    while (node != nullptr) {
+    const KingdomsOrder* order = first_order(unit, hooks);
+    while (order != nullptr) {
         const uint8_t id = need(hooks.order_id, "order_id")(hooks.context, k_build_name_upper);
-        if (node->command == id)
+        if (order->kind == id)
             return;
-        node = node->next;
+        order = order_of(hooks, order->next);
     }
     const uint32_t piece =
-        need(hooks.piece_index, "piece_index")(hooks.context, squad.query, unit, 0);
+        need(hooks.piece_index, "piece_index")(hooks.context, squad.seat_index, unit, 0);
     if ((piece & 0xffffu) == 0)
         return;
-    const KingdomsUnitDef* definition = need(hooks.definition_at, "definition_at")(
-        hooks.context, game, static_cast<uint16_t>(piece)
-    );
+    const KingdomsUnitDef* definition =
+        definition_at_index(definitions_of(game, hooks), static_cast<int32_t>(piece & 0xffffu));
     const double tenths = as_double(k_seven_tenths_bits);
     if (!(static_cast<double>(pace) >= tenths)) {
         const float five_hundred = as_float(k_five_hundred_bits);
@@ -1093,12 +1130,14 @@ void sim_gate_building_build(
             if (draw(random_state, static_cast<uint32_t>(bound)) != 0) {
                 const int32_t roll =
                     draw(random_state, static_cast<uint32_t>(k_gate_second)) + k_gate_second;
-                if (static_cast<int32_t>(squad.parent->inner->draw_word) < roll)
+                if (static_cast<int32_t>(seat_of_table(hooks.links, squad).unit_limit) < roll)
                     return;
             }
         }
     }
-    need(hooks.issue_by_name, "issue_by_name")(hooks.context, definition->unitname, unit, 1);
+    sim_issue_build_by_name(
+        definition->unitname, unit, 1, game, present(hooks.build_by_name, "build-by-name calls")
+    );
 }
 
 } // namespace oa::kingdoms::sim::orders
