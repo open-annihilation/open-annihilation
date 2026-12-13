@@ -17,10 +17,10 @@ namespace oa::kingdoms::sim::core::phases {
 inline constexpr std::array<std::string_view, 0> phases_not_implemented = {};
 
 /// Rows of stored phase samples.
-inline constexpr int32_t phase_history_rows = 20;
+inline constexpr int32_t phase_history_rows = OA_KINGDOMS_PHASE_HISTORY_ROWS;
 
 /// Samples in one history row. The last column is the share of the sum.
-inline constexpr int32_t phase_row_samples = 44;
+inline constexpr int32_t phase_row_samples = OA_KINGDOMS_PHASE_ROW_SAMPLES;
 
 #pragma pack(push, 1)
 
@@ -50,50 +50,8 @@ struct CycleSnapshots {
 static_assert(sizeof(CycleSnapshots) == 48);
 static_assert(offsetof(CycleSnapshots, live) == 24);
 
-/// Phase clock carried with the match's phase timer.
-///
-/// The cycle total, the stamp, and the sum are 64-bit values, low half then
-/// high half. Forty-three published samples follow the sum. Twenty rows of
-/// forty-four samples follow those. Forty-three accumulators follow the rows,
-/// then the calibration word, the sampling word, the phase marks, the gap
-/// word, the sample count, the sample index, and forty-three held words.
-/// A held word that is not zero keeps that slot's accumulator from growing.
-struct PhaseClock {
-    uint32_t cycles_lo{};
-    uint32_t cycles_hi{};
-    uint32_t stamp_lo{};
-    uint32_t stamp_hi{};
-    uint32_t sum_lo{};
-    uint32_t sum_hi{};
-    KingdomsPhaseSample published[OA_KINGDOMS_PHASE_SLOT_COUNT]{};
-    KingdomsPhaseSample history[phase_history_rows][phase_row_samples]{};
-    KingdomsPhaseSample accum[OA_KINGDOMS_PHASE_SLOT_COUNT]{};
-    uint32_t calibrated{};
-    uint32_t sampling{};
-    uint32_t phase_marks{};
-    uint32_t gap{};
-    int32_t sample_count{};
-    int32_t sample_index{};
-    uint32_t held[OA_KINGDOMS_PHASE_SLOT_COUNT]{};
-};
-
-static_assert(sizeof(PhaseClock) == sizeof(KingdomsPhaseTimer));
-static_assert(offsetof(PhaseClock, stamp_lo) == offsetof(KingdomsPhaseTimer, sample_lo));
-static_assert(offsetof(PhaseClock, stamp_hi) == offsetof(KingdomsPhaseTimer, sample_hi));
-static_assert(offsetof(PhaseClock, sum_lo) == offsetof(KingdomsPhaseTimer, block_after_sample));
-static_assert(
-    offsetof(PhaseClock, published) ==
-    offsetof(KingdomsPhaseTimer, block_after_sample) + sizeof(uint32_t) * 2
-);
-static_assert(
-    offsetof(PhaseClock, history) + sizeof(PhaseClock::history) == offsetof(PhaseClock, accum)
-);
-static_assert(offsetof(PhaseClock, accum) == offsetof(KingdomsPhaseTimer, accum));
-static_assert(offsetof(PhaseClock, calibrated) == offsetof(KingdomsPhaseTimer, block_after_accum));
-static_assert(offsetof(PhaseClock, sampling) == offsetof(KingdomsPhaseTimer, sampling));
-static_assert(offsetof(PhaseClock, phase_marks) == offsetof(KingdomsPhaseTimer, phase_marks));
-static_assert(offsetof(PhaseClock, gap) == offsetof(KingdomsPhaseTimer, block_after_phase_marks));
-static_assert(offsetof(PhaseClock, held) == offsetof(KingdomsPhaseTimer, held));
+/// Uses the phase samples and totals embedded in the match.
+using PhaseClock = KingdomsPhaseTimer;
 
 /// The seat's second alliance row, one byte per seat.
 ///

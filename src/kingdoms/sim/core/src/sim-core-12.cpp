@@ -260,9 +260,7 @@ void write_activity_bytes(KingdomsUnit& unit, int8_t severity, uint8_t wreck) no
         not_implemented("unit motion");
     }
     units::UnitMotion& block = env.motion.blocks[unit.motion - 1];
-    uint32_t object{};
-    std::memcpy(&object, block.bytes, sizeof object);
-    return object == 0 ? nullptr : &block;
+    return block.navigator == 0 ? nullptr : &block;
 }
 
 void kill_one(units::UnitEnv& env, KingdomsUnit& unit, const DeathHooks& hooks) {

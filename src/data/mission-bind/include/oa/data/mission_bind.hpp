@@ -17,6 +17,15 @@
 
 namespace oa::data::mission_bind {
 
+/// Returns the session kind stored at the start of a mission.
+///
+/// @param file the active mission record
+/// @return the full kind, in the game's own type
+template <typename File>
+[[nodiscard]] auto campaign_kind(const File* file) noexcept {
+    return file->kind;
+}
+
 /// Returns the mission's name.
 ///
 /// @param file mission record

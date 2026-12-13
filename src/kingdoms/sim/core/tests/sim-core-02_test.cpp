@@ -151,6 +151,7 @@ struct World {
     uint32_t slot_seed = 1;
     sim::combat::ShotEnv shots{};
     sim::visibility::SightHooks sight{};
+    sim::visibility::SightQueue queue{};
     movement::FlyerWorld flyers{};
     KingdomsUnitDef flyer_defs[2]{};
     map::MapPlot plots[16]{};
@@ -160,6 +161,10 @@ struct World {
     orders::OrderScript order_script{};
     orders::OrderPieceEnv orders{};
     int navigator = 0;
+    KingdomsMatchSettings settings{};
+    uint32_t grid_link = 0;
+    uint8_t los_byte = 0;
+    uint16_t sight_word = 0;
 };
 
 World w;
@@ -229,9 +234,19 @@ void on_unit_quiet(void*, KingdomsUnit&) {
 void on_unit_slot(void*, KingdomsUnit&, int32_t) {
 }
 
-void on_unit_placed(void*, KingdomsUnit&) {
+void on_retarget(void*, KingdomsUnit&, uint32_t) {
     note("place,");
     ++g.place;
+}
+
+void on_motion_tick(void*, oa_ref32, uint32_t) {
+}
+
+uint32_t* on_grid_word(void*, KingdomsUnit&) {
+    return &w.grid_link;
+}
+
+void on_class_grids(void*, KingdomsUnit&) {
 }
 
 void on_unit_pair(void*, KingdomsUnit&, KingdomsUnit&) {
@@ -247,10 +262,12 @@ void on_unit_removed(void*, KingdomsUnit&) {
 void on_unit_log(void*, const char*, int32_t) {
 }
 
-void on_unit_owner_sight(void*, KingdomsUnit&, int32_t) {
+void on_unit_release_machine(void*, oa_ref32) {
 }
 
-void on_unit_release_machine(void*, oa_ref32) {
+KingdomsUnitDef* quiet_definitions() {
+    static KingdomsUnitDef defs[160];
+    return defs;
 }
 
 int32_t on_seat_limit(void*, uint32_t, uint32_t, int32_t) {
@@ -290,24 +307,32 @@ walk::WalkWorld world_for(KingdomsGame& game) {
     w.units.slot_seed = &w.slot_seed;
     w.units.shots = &w.shots;
     w.units.sight = &w.sight;
+    w.units.sight_queue = &w.queue;
+    w.units.settings = &w.settings;
+    w.units.los_bytes = &w.los_byte;
+    w.units.sight_words = &w.sight_word;
+    w.units.map.game = &game;
+    w.units.map.definitions = quiet_definitions();
+    w.units.map.definition_count = 160;
+    w.units.footprint.note_motion_tick = on_motion_tick;
+    w.units.footprint.retarget_grid_link = on_retarget;
+    w.units.footprint.grid_link = on_grid_word;
+    w.units.footprint.stamp_class_grids = on_class_grids;
+    w.units.settle.settle_pieces = on_unit_quiet;
+    for (KingdomsUnit& unit : w.place_units)
+        unit.seat = 1;
     units::UnitCalls& calls = w.units.calls;
     calls.bind_script = on_unit_quiet;
-    calls.note_unit_ready = on_unit_quiet;
     calls.clear_weapon_words = on_unit_slot;
     calls.ready_weapon_slot = on_unit_slot;
     calls.assign_squad = on_unit_slot;
-    calls.note_unit_motion = on_unit_placed;
-    calls.note_unit_footprint = on_unit_quiet;
     calls.send_unit_spawn = on_unit_quiet;
     calls.send_build_complete = on_unit_pair;
     calls.notify_placed = on_unit_quiet;
     calls.mission_placed = on_unit_mission;
     calls.write_log = on_unit_log;
-    calls.hide_owner_sight = on_unit_owner_sight;
     calls.mission_removed = on_unit_mission;
     calls.notify_removed = on_unit_removed;
-    calls.note_unit_released = on_unit_quiet;
-    calls.note_flying_release = on_unit_quiet;
     calls.release_script_machine = on_unit_release_machine;
     calls.seat_type_limit = on_seat_limit;
     w.shots.definitions.items = w.place_defs;

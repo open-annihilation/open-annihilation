@@ -62,8 +62,8 @@ void check_reset_keeps_bytes() {
     std::memset(static_cast<void*>(&clock), 0xa5, sizeof clock);
     phases::CycleSnapshots snapshots{};
     phases::sim_reset_phase_timer(clock, snapshots);
-    OA_CHECK(bytes_are(&clock.stamp_lo, sizeof clock.stamp_lo, 0xa5));
-    OA_CHECK(bytes_are(&clock.stamp_hi, sizeof clock.stamp_hi, 0xa5));
+    OA_CHECK(bytes_are(&clock.sample_lo, sizeof clock.sample_lo, 0xa5));
+    OA_CHECK(bytes_are(&clock.sample_hi, sizeof clock.sample_hi, 0xa5));
     OA_CHECK(bytes_are(&clock.sum_lo, sizeof clock.sum_lo, 0xa5));
     OA_CHECK(bytes_are(&clock.sum_hi, sizeof clock.sum_hi, 0xa5));
     OA_CHECK(sizeof clock.published == 344u);
@@ -86,8 +86,8 @@ void check_reset() {
     clock.sampling = 9u;
     clock.sample_count = 9;
     clock.sample_index = 9;
-    clock.stamp_lo = 0xa5a5a5a5u;
-    clock.stamp_hi = 0xa5a5a5a5u;
+    clock.sample_lo = 0xa5a5a5a5u;
+    clock.sample_hi = 0xa5a5a5a5u;
     clock.sum_lo = 0xa5a5a5a5u;
     clock.sum_hi = 0xa5a5a5a5u;
     mark_sample(clock.published[0]);
@@ -115,8 +115,8 @@ void check_reset() {
     OA_CHECK(clock.sampling == 0u);
     OA_CHECK(clock.sample_count == 1);
     OA_CHECK(clock.sample_index == -1);
-    OA_CHECK(clock.stamp_lo == 0xa5a5a5a5u);
-    OA_CHECK(clock.stamp_hi == 0xa5a5a5a5u);
+    OA_CHECK(clock.sample_lo == 0xa5a5a5a5u);
+    OA_CHECK(clock.sample_hi == 0xa5a5a5a5u);
     OA_CHECK(clock.sum_lo == 0xa5a5a5a5u);
     OA_CHECK(clock.sum_hi == 0xa5a5a5a5u);
     OA_CHECK(clock.published[0].low == 0xa5a5a5a5u);
@@ -359,8 +359,8 @@ void check_roll() {
     OA_CHECK(clock.sample_index == 0);
     OA_CHECK(clock.cycles_lo == 2u);
     OA_CHECK(clock.cycles_hi == 0u);
-    OA_CHECK(clock.stamp_lo == 0u);
-    OA_CHECK(clock.stamp_hi == 0u);
+    OA_CHECK(clock.sample_lo == 0u);
+    OA_CHECK(clock.sample_hi == 0u);
     OA_CHECK(clock.calibrated == 5u);
     OA_CHECK(clock.sampling == 0u);
     OA_CHECK(clock.gap == 0x11111111u);
@@ -474,7 +474,7 @@ void check_roll() {
     carried.sample_count = 1;
     carried.sample_index = -1;
     set_qword(carried.cycles_lo, carried.cycles_hi, 1u);
-    set_qword(carried.stamp_lo, carried.stamp_hi, 0x1234567800000077u);
+    set_qword(carried.sample_lo, carried.sample_hi, 0x1234567800000077u);
     set_sample(carried.accum[0], 0xffffffff);
     set_sample(carried.accum[1], 1);
     set_sample(carried.accum[2], 0x500000008);
@@ -486,8 +486,8 @@ void check_roll() {
     OA_CHECK(carried.published[2].high == 5u);
     OA_CHECK(carried.accum[2].low == 0u);
     OA_CHECK(carried.accum[2].high == 0u);
-    OA_CHECK(carried.stamp_lo == 0u);
-    OA_CHECK(carried.stamp_hi == 0u);
+    OA_CHECK(carried.sample_lo == 0u);
+    OA_CHECK(carried.sample_hi == 0u);
     OA_CHECK(carried.history[19][43].low == 8000000u);
     OA_CHECK(carried.history[19][43].high == 0u);
 }
@@ -506,8 +506,8 @@ void check_calibrate() {
     OA_CHECK(clock.sampling == 0x55u);
     OA_CHECK(clock.cycles_lo == 1500u);
     OA_CHECK(clock.cycles_hi == 0u);
-    OA_CHECK(clock.stamp_lo == 9000u);
-    OA_CHECK(clock.stamp_hi == 0u);
+    OA_CHECK(clock.sample_lo == 9000u);
+    OA_CHECK(clock.sample_hi == 0u);
     OA_CHECK(clock.sample_index == 5);
     OA_CHECK(snapshots.live[2] == 4u);
     OA_CHECK(log.count == 11);
@@ -540,7 +540,7 @@ void check_calibrate() {
     phases::sim_calibrate_and_roll_phases(quiet, quiet_snaps, phase_hooks(masked));
     OA_CHECK(quiet.calibrated == 1u);
     OA_CHECK(quiet.sampling == 0u);
-    OA_CHECK(quiet.stamp_lo == 0u);
+    OA_CHECK(quiet.sample_lo == 0u);
     OA_CHECK(quiet.sample_index == 2);
     OA_CHECK(masked.count == 1);
     OA_CHECK(masked.seen[0].kind == 1);
@@ -559,7 +559,7 @@ void check_calibrate() {
     OA_CHECK(skipped.seen[0].kind == 5);
     OA_CHECK(again.calibrated == 5u);
     OA_CHECK(again.sampling == 8u);
-    OA_CHECK(again.stamp_lo == 1000u);
+    OA_CHECK(again.sample_lo == 1000u);
     OA_CHECK(again.sample_index == 3);
 
     phases::PhaseClock unmarked{};
@@ -601,7 +601,7 @@ uint64_t probe_cycles(void* context) noexcept {
 void check_accumulate() {
     phases::PhaseClock clock{};
     clock.sampling = 1u;
-    set_qword(clock.stamp_lo, clock.stamp_hi, 10u);
+    set_qword(clock.sample_lo, clock.sample_hi, 10u);
     set_sample(clock.accum[3], 3);
     CycleProbe probe{};
     probe.now = 25u;
@@ -612,7 +612,7 @@ void check_accumulate() {
     OA_CHECK(probe.reads == 1);
     OA_CHECK(clock.accum[3].low == 18u);
     OA_CHECK(clock.accum[3].high == 0u);
-    OA_CHECK(clock.stamp_lo == 25u);
+    OA_CHECK(clock.sample_lo == 25u);
 
     clock.held[3] = 1u;
     set_sample(clock.accum[3], 3);
@@ -620,10 +620,10 @@ void check_accumulate() {
     probe.reads = 0;
     phases::sim_accumulate_phase_cycles(clock, 3, hooks);
     OA_CHECK(clock.accum[3].low == 3u);
-    OA_CHECK(clock.stamp_lo == 40u);
+    OA_CHECK(clock.sample_lo == 40u);
 
     clock.held[3] = 0u;
-    set_qword(clock.stamp_lo, clock.stamp_hi, 10u);
+    set_qword(clock.sample_lo, clock.sample_hi, 10u);
     set_sample(clock.accum[3], 0);
     probe.now = 4u;
     phases::sim_accumulate_phase_cycles(clock, 3, hooks);
@@ -631,41 +631,41 @@ void check_accumulate() {
     OA_CHECK(clock.accum[3].high == 0xffffffffu);
 
     set_sample(clock.accum[42], 2);
-    set_qword(clock.stamp_lo, clock.stamp_hi, 1u);
+    set_qword(clock.sample_lo, clock.sample_hi, 1u);
     probe.now = 6u;
     phases::sim_accumulate_phase_cycles(clock, 42, hooks);
     OA_CHECK(clock.accum[42].low == 7u);
 
     clock.sampling = 0u;
     probe.reads = 0;
-    set_qword(clock.stamp_lo, clock.stamp_hi, 11u);
+    set_qword(clock.sample_lo, clock.sample_hi, 11u);
     phases::PhaseClockHooks none{};
     phases::sim_accumulate_phase_cycles(clock, 3, none);
     OA_CHECK(probe.reads == 0);
-    OA_CHECK(clock.stamp_lo == 11u);
+    OA_CHECK(clock.sample_lo == 11u);
     OA_CHECK(clock.accum[3].low == 0xfffffffau);
 
     phases::PhaseClock wide{};
     wide.sampling = 1u;
-    set_qword(wide.stamp_lo, wide.stamp_hi, 10u);
+    set_qword(wide.sample_lo, wide.sample_hi, 10u);
     set_sample(wide.accum[3], 0xffffffff);
     probe.now = 0x20000000bu;
     phases::sim_accumulate_phase_cycles(wide, 3, hooks);
     OA_CHECK(wide.accum[3].low == 0u);
     OA_CHECK(wide.accum[3].high == 3u);
-    OA_CHECK(wide.stamp_lo == 0xbu);
-    OA_CHECK(wide.stamp_hi == 2u);
+    OA_CHECK(wide.sample_lo == 0xbu);
+    OA_CHECK(wide.sample_hi == 2u);
 
     phases::PhaseClock kept{};
     kept.sampling = 1u;
     kept.held[3] = 1u;
-    set_qword(kept.stamp_lo, kept.stamp_hi, 10u);
+    set_qword(kept.sample_lo, kept.sample_hi, 10u);
     set_sample(kept.accum[3], 0xffffffff);
     phases::sim_accumulate_phase_cycles(kept, 3, hooks);
     OA_CHECK(kept.accum[3].low == 0xffffffffu);
     OA_CHECK(kept.accum[3].high == 0u);
-    OA_CHECK(kept.stamp_lo == 0xbu);
-    OA_CHECK(kept.stamp_hi == 2u);
+    OA_CHECK(kept.sample_lo == 0xbu);
+    OA_CHECK(kept.sample_hi == 2u);
 
     phases::PhaseClock off{};
     std::memset(static_cast<void*>(&off), 0x5a, sizeof off);

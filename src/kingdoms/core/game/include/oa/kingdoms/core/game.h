@@ -59,6 +59,8 @@ OA_KINGDOMS_END
 
 /* Phase-timer samples and the words that gate them. */
 #define OA_KINGDOMS_PHASE_SLOT_COUNT 0x2b
+#define OA_KINGDOMS_PHASE_HISTORY_ROWS 20
+#define OA_KINGDOMS_PHASE_ROW_SAMPLES 44
 
 /* Bytes of the short text stored in a seat's info block. */
 #define OA_KINGDOMS_INFO_TEXT_BYTES 6
@@ -322,19 +324,26 @@ typedef struct KingdomsPlayer {
 } KingdomsPlayer;
 
 /* Samples taken around the simulation step. Embedded in the match state.
- * Creation stores 1 in the first word and 0 in the second, zeroes a run of
- * words up to the accumulators, then zeroes the held slots. */
+ * Creation stores 1 in the cycle total's low half and 0 in its high half,
+ * zeroes the history rows, the calibration and sampling words, stores 1 as
+ * the sample count and -1 as the sample index, then zeroes the held slots. */
 typedef struct KingdomsPhaseTimer {
-    uint8_t block_before_sample[0x8]; /* carried; creation writes the two words described above */
-    uint32_t sample_lo;               /* low half of the previous time sample */
-    uint32_t sample_hi; /* high half of the same sample; the new sample replaces both */
-    uint8_t block_after_sample[0x1ce0];                      /* carried with the phase timer */
+    uint32_t cycles_lo; /* cycles counted in one measured second, low half */
+    uint32_t cycles_hi; /* high half of the same total */
+    uint32_t sample_lo; /* previous time sample, low half first */
+    uint32_t sample_hi;
+    uint32_t sum_lo; /* total of the slots at the last roll, low half */
+    uint32_t sum_hi; /* high half of the same total */
+    KingdomsPhaseSample published[OA_KINGDOMS_PHASE_SLOT_COUNT]; /* each slot's last rolled total */
+    /* each slot's share at each roll, newest row last; the last column is the sum's share */
+    KingdomsPhaseSample history[OA_KINGDOMS_PHASE_HISTORY_ROWS][OA_KINGDOMS_PHASE_ROW_SAMPLES];
     KingdomsPhaseSample accum[OA_KINGDOMS_PHASE_SLOT_COUNT]; /* one total per slot */
-    uint8_t block_after_accum[0x4];                          /* carried; creation stores 0 */
+    uint32_t calibrated;  /* nonzero once the cycle total has been measured */
     uint32_t sampling;    /* the step returns at once when this is 0 */
     uint32_t phase_marks; /* nonzero lets the step take samples */
-    uint8_t
-        block_after_phase_marks[0xc]; /* carried; creation stores 1 and -1 in the last two words */
+    uint32_t gap;         /* carried with the timer; no step reads it */
+    int32_t sample_count; /* steps from one roll to the next */
+    int32_t sample_index; /* steps since the last roll; a roll sets it to 0 */
     uint32_t held[OA_KINGDOMS_PHASE_SLOT_COUNT]; /* nonzero: that slot's sample is not added */
 } KingdomsPhaseTimer;
 
@@ -730,15 +739,21 @@ OA_ASSERT_OFFSET(KingdomsPlayer, block_after_team_seat, 0x101);
 OA_ASSERT_OFFSET(KingdomsPlayer, float_object, 0x10c);
 
 OA_ASSERT_SIZE(KingdomsPhaseTimer, 0x1f0c);
-OA_ASSERT_OFFSET(KingdomsPhaseTimer, block_before_sample, 0x0);
+OA_ASSERT_OFFSET(KingdomsPhaseTimer, cycles_lo, 0x0);
+OA_ASSERT_OFFSET(KingdomsPhaseTimer, cycles_hi, 0x4);
 OA_ASSERT_OFFSET(KingdomsPhaseTimer, sample_lo, 0x8);
 OA_ASSERT_OFFSET(KingdomsPhaseTimer, sample_hi, 0xc);
-OA_ASSERT_OFFSET(KingdomsPhaseTimer, block_after_sample, 0x10);
+OA_ASSERT_OFFSET(KingdomsPhaseTimer, sum_lo, 0x10);
+OA_ASSERT_OFFSET(KingdomsPhaseTimer, sum_hi, 0x14);
+OA_ASSERT_OFFSET(KingdomsPhaseTimer, published, 0x18);
+OA_ASSERT_OFFSET(KingdomsPhaseTimer, history, 0x170);
 OA_ASSERT_OFFSET(KingdomsPhaseTimer, accum, 0x1cf0);
-OA_ASSERT_OFFSET(KingdomsPhaseTimer, block_after_accum, 0x1e48);
+OA_ASSERT_OFFSET(KingdomsPhaseTimer, calibrated, 0x1e48);
 OA_ASSERT_OFFSET(KingdomsPhaseTimer, sampling, 0x1e4c);
 OA_ASSERT_OFFSET(KingdomsPhaseTimer, phase_marks, 0x1e50);
-OA_ASSERT_OFFSET(KingdomsPhaseTimer, block_after_phase_marks, 0x1e54);
+OA_ASSERT_OFFSET(KingdomsPhaseTimer, gap, 0x1e54);
+OA_ASSERT_OFFSET(KingdomsPhaseTimer, sample_count, 0x1e58);
+OA_ASSERT_OFFSET(KingdomsPhaseTimer, sample_index, 0x1e5c);
 OA_ASSERT_OFFSET(KingdomsPhaseTimer, held, 0x1e60);
 
 OA_ASSERT_SIZE(KingdomsSide, 0xe0);

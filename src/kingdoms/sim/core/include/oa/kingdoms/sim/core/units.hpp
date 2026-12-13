@@ -7,6 +7,13 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/sim/map/areas.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/movement/class_motion.hpp"
+#include "oa/kingdoms/sim/orders/issue_orders.hpp"
+#include "oa/kingdoms/sim/visibility/sight.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -17,21 +24,17 @@ namespace oa::kingdoms::sim::combat {
 struct ShotEnv;
 }
 
-namespace oa::kingdoms::sim::visibility {
-struct SightHooks;
-}
-
 namespace oa::kingdoms::sim::core::units {
 
-/// Bytes in the motion record stored for a unit whose movement code is 1.
-inline constexpr std::size_t unit_motion_bytes = 0x38;
+/// The motion record the movement module pins. A unit stores a 1-based index, and 0 is none.
+using UnitMotion = movement::Motion;
 
-/// One motion record. The caller owns the array; a unit stores a 1-based index, and 0 is none.
-struct UnitMotion {
-    uint8_t bytes[unit_motion_bytes]{};
-};
-
-/// Free motion records. `free_ids` holds 1-based indexes. A full store ends the program.
+/// Free motion records. `free_ids` holds 1-based indexes.
+///
+/// Allow one record per unit slot with movement code 1. A replacement
+/// normally reuses the record returned by the death handler. If the script
+/// holds the old unit through the spawn, allow a spare record for the new
+/// motion. Exhausting the store ends the match.
 struct MotionStore {
     UnitMotion* blocks = nullptr;
     int32_t* free_ids = nullptr;
@@ -39,9 +42,17 @@ struct MotionStore {
     int32_t free_count = 0;
 };
 
-/// Message that places one unit into a numbered slot. 31 bytes.
 #pragma pack(push, 1)
 
+/// The first word of the mission selected for this match.
+struct MissionHeader {
+    int32_t kind{};
+};
+
+OA_ASSERT_SIZE(MissionHeader, 4);
+OA_ASSERT_OFFSET(MissionHeader, kind, 0);
+
+/// Message that places one unit into a numbered slot. 31 bytes.
 struct UnitSpawnMessage {
     uint8_t message_type{};
     uint16_t type{};
@@ -75,79 +86,53 @@ OA_ASSERT_OFFSET(UnitSpawnMessage, flag_bits, 27);
 /// A null log is the one skip: the line is not written.
 ///
 /// Who binds each one:
-/// - `show_finished_unit`: visibility. Copies the unit position into its sight record.
-/// - `mark_phase`: the phase-timer owner. The phase id is the whole second value.
-/// - `clear_weapon_words`: orders. Slot index 0, 1, or 2. It does not write the
-///   aim words of the slot record this module can see.
-/// - `ready_weapon_slot`: orders. The slot index is the whole second value.
+/// - `clear_weapon_words`: combat. Clears two words of slot 0, 1 or 2.
+/// - `ready_weapon_slot`: combat. Takes the slot index in the low byte.
 /// - `assign_squad`: sim/ai. The second value is 0. It may write the squad index.
-/// - `construct_motion`: the motion owner. Given the reserved block and the unit.
-///   A null return stores no motion and does not return the block to the store.
-/// - `destroy_motion`: the motion owner. Called before the block returns to the store.
+/// - `release_navigator`: movement. Release the navigator object with flag 1
+///   before returning its motion record to the store.
 /// - `bind_script`: the script module.
-/// - `note_unit_ready`: no owner yet. It writes nothing.
 /// - `seat_type_limit`: sim/ai. The whole result is tested. Zero rejects the placement.
-///   Arguments are the seat, the type, and the counted live units, each the whole value.
-/// - `note_unit_motion` and `note_unit_footprint`: no owner yet. The result is ignored.
+///   Takes the low byte of the seat, the type and the number of live units.
 /// - `send_unit_spawn`: net records.
 /// - `send_build_complete`: the network session, once that code is shared. Both
 ///   arguments are the unit just placed.
-/// - `send_unit_activity`: orders. Both extra values are 1.
 /// - `mission_placed` and `mission_removed`: the mission-end object named by the match.
 /// - `notify_placed` and `notify_removed`: the match's unit-notify object. No owner yet.
 /// - `write_log`: the log sink. Null means the log is closed. The bytes exclude the
 ///   terminating NUL. The length is the whole second value.
-/// - `send_unit_death`: combat. The extra value is 0. The result is ignored.
-/// - `hide_owner_sight`: visibility, when the owner's index is the periodic seat.
-///   The extra value is 60. The object is the unit's own sight record.
-/// - `hide_other_sight`: visibility, for every other owner. Both extra values are 0.
-/// - `note_unit_released`: no owner yet. It writes nothing.
+/// - `send_unit_death`: combat. Sends reason 0 and applies the death locally
+///   before returning. A script hold can delay removal.
 /// - `send_carry_link`: no owner yet. Values are 0, -1, 1, 0. Do not call the
 ///   shared carry link; it has no record-type argument yet.
-/// - `note_flying_release`: no owner yet.
 /// - `place_feature`: the features module. Five values: the unit, then four integers.
+///   The third integer selects the corpse. The second asks for the effect.
 /// - `notify_activity`: combat. The extra value is 1 when the high nibble of the
 ///   step code is 5, and 0 otherwise.
-/// - `release_heap`: the block owner. The reference is not deleted here. The field
-///   is then cleared.
 /// - `release_script`: the script module. The extra value is 1. The reference is
 ///   then cleared.
-/// - `release_script_machine`: the script module. The reference is then cleared.
-/// - `mission_word`: the first word of the object the match's mission slot names.
-///   Called twice when a removal drops the seat's unit count to 0. The whole
-///   result is tested.
-/// - `mission_word_three`: the hud, when a mission word is 3. The value is the
+/// - `release_script_machine`: the model, `render_free_model_object_state`.
+///   The reference is then cleared.
+/// - `mission_word_three`: the hud, when the mission word is 3. The value is the
 ///   seat's network id.
-/// - `mission_word_two`: the hud, when a mission word is 2. The value is the seat.
+/// - `mission_word_two`: the hud, when the mission word is 2. The value is the seat.
 struct UnitCalls {
     void* context = nullptr;
-    void (*show_finished_unit)(void* context, KingdomsUnit& unit) = nullptr;
-    void (*mark_phase)(void* context, KingdomsPhaseTimer& timer, int32_t phase) = nullptr;
     void (*clear_weapon_words)(void* context, KingdomsUnit& unit, int32_t slot) = nullptr;
     void (*ready_weapon_slot)(void* context, KingdomsUnit& unit, int32_t slot) = nullptr;
     void (*assign_squad)(void* context, KingdomsUnit& unit, int32_t which) = nullptr;
-    void* (*construct_motion)(void* context, void* block, KingdomsUnit& unit) = nullptr;
-    void (*destroy_motion)(void* context, void* block, KingdomsUnit& unit) = nullptr;
+    void (*release_navigator)(void* context, oa_ref32 navigator, int32_t release) = nullptr;
     void (*bind_script)(void* context, KingdomsUnit& unit) = nullptr;
-    void (*note_unit_ready)(void* context, KingdomsUnit& unit) = nullptr;
     int32_t (*seat_type_limit)(void* context, uint32_t seat, uint32_t type, int32_t count) =
         nullptr;
-    void (*note_unit_motion)(void* context, KingdomsUnit& unit) = nullptr;
-    void (*note_unit_footprint)(void* context, KingdomsUnit& unit) = nullptr;
     void (*send_unit_spawn)(void* context, KingdomsUnit& unit) = nullptr;
     void (*send_build_complete)(void* context, KingdomsUnit& unit, KingdomsUnit& same) = nullptr;
-    void (*send_unit_activity)(void* context, KingdomsUnit& unit, int32_t first, int32_t second) =
-        nullptr;
     void (*mission_placed)(void* context, KingdomsGame& game, KingdomsUnit& unit) = nullptr;
     void (*mission_removed)(void* context, KingdomsGame& game, KingdomsUnit& unit) = nullptr;
     void (*notify_placed)(void* context, KingdomsUnit& unit) = nullptr;
     void (*notify_removed)(void* context, KingdomsUnit& unit) = nullptr;
     void (*write_log)(void* context, const char* bytes, int32_t length) = nullptr;
     void (*send_unit_death)(void* context, KingdomsUnit& unit, int32_t zero) = nullptr;
-    void (*hide_owner_sight)(void* context, KingdomsUnit& unit, int32_t code) = nullptr;
-    void (*hide_other_sight)(void* context, KingdomsUnit& unit, int32_t zero, int32_t zero_b) =
-        nullptr;
-    void (*note_unit_released)(void* context, KingdomsUnit& unit) = nullptr;
     void (*send_carry_link)(
         void* context,
         KingdomsUnit& unit,
@@ -156,7 +141,6 @@ struct UnitCalls {
         int32_t fourth,
         int32_t fifth
     ) = nullptr;
-    void (*note_flying_release)(void* context, KingdomsUnit& unit) = nullptr;
     void (*place_feature)(
         void* context,
         KingdomsUnit& unit,
@@ -166,10 +150,8 @@ struct UnitCalls {
         int32_t fifth
     ) = nullptr;
     void (*notify_activity)(void* context, KingdomsUnit& unit, int32_t high_is_five) = nullptr;
-    void (*release_heap)(void* context, oa_ref32 heap) = nullptr;
     void (*release_script)(void* context, KingdomsUnit& unit, int32_t one) = nullptr;
     void (*release_script_machine)(void* context, oa_ref32 machine) = nullptr;
-    int32_t (*mission_word)(void* context, KingdomsGame& game) = nullptr;
     void (*mission_word_three)(void* context, uint32_t directplay_id) = nullptr;
     void (*mission_word_two)(void* context, KingdomsPlayer& player) = nullptr;
 };
@@ -177,7 +159,7 @@ struct UnitCalls {
 /// Records and stores one placement reads. The caller owns every array.
 ///
 /// `units` is the match array. A seat's unit range holds inclusive indexes into it.
-/// `defs` is indexed by the type id. Index 0 is not a live type.
+/// `defs` is indexed by the type id. Only a received spawn may select index 0.
 /// `pools` is indexed by a seat's pool reference. Reference 0 is none; any other
 /// reference is 1 plus the array index.
 /// `draw_state` is the match's shared generator. `slot_seed` is the caller-owned
@@ -186,6 +168,9 @@ struct UnitCalls {
 /// A unit's `seat` is 1 plus the player index. `credit_unit` uses the same
 /// 1-based rule, and 0 means no credited unit. `motion` is a 1-based index into
 /// `motion.blocks`, and 0 means none.
+///
+/// `mission` names the match's current mission. `offer` supplies the new motion's
+/// navigator. A null pointer for the chosen kind leaves the motion without one.
 struct UnitEnv {
     KingdomsGame* game = nullptr;
     KingdomsUnit* units = nullptr;
@@ -199,6 +184,21 @@ struct UnitEnv {
     MotionStore motion{};
     combat::ShotEnv* shots = nullptr;
     visibility::SightHooks* sight = nullptr;
+    KingdomsMatchSettings* settings = nullptr;
+    uint8_t* los_bytes = nullptr;
+    uint16_t* sight_words = nullptr;
+    const uint8_t* height_bytes = nullptr;
+    map::SightHooks area_sight{};
+    map::MapWorld map{};
+    std::span<const map::MapPlot> plots{};
+    map::FootprintHooks footprint{};
+    map::SettleHooks settle{};
+    visibility::SightQueue* sight_queue = nullptr;
+    phases::PhaseClockHooks phase{};
+    movement::NavigatorOffer offer{};
+    movement::NavigatorHooks navigator_hooks{};
+    const MissionHeader* mission = nullptr;
+    orders::IssueOrderHooks* activity = nullptr;
     UnitCalls calls{};
 };
 
@@ -212,22 +212,22 @@ struct UnitEnv {
 /// The seat is walked when it is occupied and its status is 1 or 2, or when the
 /// local player's team byte for this seat's index is set. Indexes 0 through 9
 /// are read from that player. A larger index uses the sight hooks' team byte.
-/// Each unit that is
-/// alive, not held, and finished building is shown. A range whose first index
+/// Shows live, finished units unless held. A range whose first index
 /// is past the last index visits nothing.
 ///
-/// @param env match, units, and calls
+/// @param[in,out] env match, units, and calls
 /// @param player seat whose units are walked
+/// @quirk An unordered build remainder counts as finished, as does either signed zero.
 void walk_finished_units(UnitEnv& env, KingdomsPlayer& player);
 
 /// Visits every occupied playing seat, then marks the phase when marks are on.
 ///
 /// Ten seats are considered. A seat is kept when it is occupied, its status is
 /// 1, 2, or 3, and its index is not the absent seat. A failed seat is skipped.
-/// The phase id is passed to `mark_phase` only after a seat that was kept, and
-/// only when the phase marks are not zero.
+/// After a seat that was kept, and only when the phase marks are not zero,
+/// slot 27 of the match phase clock is accumulated.
 ///
-/// @param env match and calls
+/// @param[in,out] env match and calls
 void walk_occupied_seats(UnitEnv& env);
 
 /// Fills one empty slot from the definition named by its type id.
@@ -238,8 +238,8 @@ void walk_occupied_seats(UnitEnv& env);
 /// The heading draw is bounded by the build angle. The following draw stores
 /// a word from 0 through 65535.
 ///
-/// @param env match, definitions, generator, and calls
-/// @param unit slot to fill; its type id is already stored
+/// @param[in,out] env match, definitions, generator, and calls
+/// @param[in,out] unit slot to fill; its type id is already stored
 /// @param pos_x world x, in 16.16
 /// @param pos_y world y, in 16.16
 /// @param pos_z world z, in 16.16
@@ -248,21 +248,22 @@ void fill_unit_slot(
     UnitEnv& env, KingdomsUnit& unit, int32_t pos_x, int32_t pos_y, int32_t pos_z, int32_t selector
 );
 
-/// Reserves one motion record, constructs it, and stores its index on the unit.
+/// Reserves one motion record, builds it, and stores its index on the unit.
 ///
-/// A full store ends the program and names `unit motion`. A constructor that
-/// returns null stores no motion and does not return the record to the store.
+/// A full store ends the program and names `unit motion`. The unit stores the
+/// index of the record the builder returns. A null navigator offer for the
+/// kind that is built leaves the navigator word at 0 and still stores the index.
 ///
-/// @param env motion store and calls
-/// @param unit unit that receives the motion
+/// @param[in,out] env motion store and calls
+/// @param[in,out] unit unit that receives the motion
 void attach_unit_motion(UnitEnv& env, KingdomsUnit& unit);
 
 /// Writes the type id, fills the slot, binds its script, and may attach motion.
 ///
 /// Motion is attached only when the definition's movement code is exactly 1.
 ///
-/// @param env match, definitions, and calls
-/// @param unit slot already chosen
+/// @param[in,out] env match, definitions, and calls
+/// @param[in,out] unit slot already chosen
 /// @param type type id; the low 16 bits are stored
 /// @param pos_x world x, in 16.16
 /// @param pos_y world y, in 16.16
@@ -298,10 +299,9 @@ void prepare_placed_unit(
 
 /// Draws a spread from 0 through 200 and scales it.
 ///
-/// The 900 is added once, inside the scaling. The generator state advances
-/// unless the bound would not advance it.
+/// Advances the generator once. Scaling adds 900 to the draw.
 ///
-/// @param state match generator state
+/// @param[in,out] state match generator state
 /// @return the scaled draw
 [[nodiscard]] int32_t draw_scaled_spread(uint32_t& state) noexcept;
 
@@ -328,7 +328,7 @@ void prepare_placed_unit(
 /// definition's stored mogrium to the pool of the seat already written on the
 /// unit: the same value is added to the level, the total, and the cap.
 ///
-/// @param env match, units, definitions, pools, seeds, and calls
+/// @param[in,out] env match, units, definitions, pools, seeds, and calls
 /// @param seat seat index; the low 8 bits select the player
 /// @param type type id
 /// @param pos_x world x, in 16.16
@@ -359,13 +359,13 @@ void prepare_placed_unit(
 /// The seat index must be below 10, the seat occupied, its status 1, 2, or 3,
 /// and its index not the absent seat. A slot word of 0 is refused. The slot
 /// must lie in the match array. It is not checked against the seat's own range.
-/// A live dying unit is removed first. A live unit that is not dying is told
-/// to die, and is not removed. The slot is then filled with selector 0. The
+/// A dying unit is removed first. For any other live unit, the death handler
+/// decides removal. The slot is then filled with selector 0. The
 /// message speed is stored as the speed limit. The two low flag bits are replaced
 /// from the message. The seat's unit count increases by one, and a unit that is
 /// not a feature also increases the placement count.
 ///
-/// @param env match, units, definitions, and calls
+/// @param[in,out] env match, units, definitions, and calls
 /// @param seat seat index
 /// @param message spawn message
 /// @return the filled unit, or null when the seat or slot is refused
@@ -378,12 +378,14 @@ net_handle_unit_spawn(UnitEnv& env, uint8_t seat, const UnitSpawnMessage& messag
 /// hidden, the mission and the notify object are told, and a carried unit is
 /// unlinked. The high nibble of the step code selects a kill credit, a loss
 /// tally, or neither. High nibbles 14 and 15 also ask for a feature, and a
-/// nonzero low nibble asks for one more. The script, the motion, and a heap
-/// block are released. The live bit is cleared and the seat's unit count drops
-/// by one. A count that lands on 0 reads the mission word twice.
+/// nonzero low nibble asks for one more. The heap word is cleared, then the
+/// script, the model state, and the motion are released. The live bit is
+/// cleared and the seat's unit count drops by one. A count that lands on 0
+/// reads the mission word twice.
 ///
-/// @param env match, units, pools, motion store, and calls
-/// @param unit unit to remove
+/// @param[in,out] env match, units, pools, motion store, and calls
+/// @param[in,out] unit unit to remove
+/// @quirk Credit seat 10 skips the seat tally but still permits credit to a unit.
 void sim_remove_unit(UnitEnv& env, KingdomsUnit& unit);
 
 } // namespace oa::kingdoms::sim::core::units

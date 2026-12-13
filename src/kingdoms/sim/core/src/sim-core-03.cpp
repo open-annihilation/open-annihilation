@@ -96,7 +96,7 @@ oa_ref32 seat_offset(const KingdomsGame& game, const KingdomsPlayer& player) noe
 }
 
 phases::PhaseClock& phase_clock(KingdomsGame& game) noexcept {
-    return *reinterpret_cast<phases::PhaseClock*>(&game.phase_timer);
+    return game.phase_timer;
 }
 
 // The sample returns at once when sampling is zero. The call is still made

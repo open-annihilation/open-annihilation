@@ -29,6 +29,7 @@ namespace {
 
 using oa::kingdoms::KingdomsFeature;
 using oa::kingdoms::KingdomsGame;
+using oa::kingdoms::KingdomsMatchSettings;
 using oa::kingdoms::KingdomsPlayer;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
@@ -2200,6 +2201,16 @@ inline constexpr FreePoolCall free_pool_calls[] = {
 // End of reference cases tnysgnhxkt.
 // clang-format on
 
+KingdomsUnitDef* removal_definitions() {
+    static KingdomsUnitDef defs[8]{};
+    return defs;
+}
+
+uint32_t* on_removal_grid(void* context, KingdomsUnit&);
+
+void on_removal_grids(void*, KingdomsUnit&) {
+}
+
 /// A test match whose units the walks and removals reach.
 struct Match {
     std::unique_ptr<KingdomsGame> game = fresh_game();
@@ -2212,6 +2223,13 @@ struct Match {
     int announce_called = 0;
     int remove_called = 0;
     int8_t units_buffer = 0;
+    KingdomsMatchSettings settings{};
+    oa::kingdoms::sim::visibility::SightQueue queue{};
+    oa::kingdoms::sim::visibility::SightHooks sight{};
+    oa::kingdoms::sim::map::UnitGridCell grid{};
+    uint32_t grid_link = 0;
+    uint8_t los_byte = 0;
+    uint16_t sight_word = 0;
 
     Match() {
         env.game = game.get();
@@ -2220,6 +2238,20 @@ struct Match {
         env.motion.blocks = motion_blocks;
         env.motion.free_ids = motion_free;
         env.motion.capacity = 8;
+        env.settings = &settings;
+        env.sight_queue = &queue;
+        env.sight = &sight;
+        env.footprint.context = this;
+        env.los_bytes = &los_byte;
+        env.sight_words = &sight_word;
+        env.defs = removal_definitions();
+        env.def_count = 8;
+        env.map.game = game.get();
+        env.map.unit_grid = &grid;
+        env.map.definitions = removal_definitions();
+        env.map.definition_count = 8;
+        env.footprint.grid_link = on_removal_grid;
+        env.footprint.stamp_class_grids = on_removal_grids;
         game->local_seat = 0;
         for (KingdomsPlayer& player : game->players) {
             player.unit_limit = 100;
@@ -2231,20 +2263,17 @@ struct Match {
     }
 };
 
+uint32_t* on_removal_grid(void* context, KingdomsUnit&) {
+    return &static_cast<Match*>(context)->grid_link;
+}
+
 void log_remove(Match& match, KingdomsUnit& unit) {
     Seen& seen = match.log.add(match.remove_called);
     put(seen, match.units_buffer, match.unit_offset(unit));
 }
 
-void on_owner_sight(void* context, KingdomsUnit& unit, int32_t) {
+void on_game_unit(void* context, KingdomsGame&, KingdomsUnit& unit) {
     log_remove(*static_cast<Match*>(context), unit);
-}
-
-void on_other_sight(void* context, KingdomsUnit& unit, int32_t, int32_t) {
-    log_remove(*static_cast<Match*>(context), unit);
-}
-
-void on_game_unit(void*, KingdomsGame&, KingdomsUnit&) {
 }
 
 void on_unit(void*, KingdomsUnit&) {
@@ -2256,22 +2285,18 @@ void on_feature(void*, KingdomsUnit&, int32_t, int32_t, int32_t, int32_t) {
 void on_activity(void*, KingdomsUnit&, int32_t) {
 }
 
-void on_destroy_motion(void*, void*, KingdomsUnit&) {
+void on_release_navigator(void*, oa::kingdoms::oa_ref32, int32_t) {
 }
 
 /// Binds every call a removal makes. A removal is logged once, at its first call.
 void bind_removal(Match& match) {
     units::UnitCalls& calls = match.env.calls;
     calls.context = &match;
-    calls.hide_owner_sight = on_owner_sight;
-    calls.hide_other_sight = on_other_sight;
     calls.mission_removed = on_game_unit;
     calls.notify_removed = on_unit;
-    calls.note_unit_released = on_unit;
-    calls.note_flying_release = on_unit;
     calls.place_feature = on_feature;
     calls.notify_activity = on_activity;
-    calls.destroy_motion = on_destroy_motion;
+    calls.release_navigator = on_release_navigator;
 }
 
 void walk_stop(void* context, KingdomsUnit& unit, int32_t which) {
@@ -3435,11 +3460,7 @@ void death_removed(DeathMatch& match, KingdomsUnit& unit) {
     put_unit(match.log.add(unit_death_calls_remove), match, &unit);
 }
 
-void death_owner_sight(void* context, KingdomsUnit& unit, int32_t) {
-    death_removed(death_of(context), unit);
-}
-
-void death_other_sight(void* context, KingdomsUnit& unit, int32_t, int32_t) {
+void death_mission(void* context, KingdomsGame&, KingdomsUnit& unit) {
     death_removed(death_of(context), unit);
 }
 
@@ -3491,8 +3512,7 @@ void check_death_case(std::size_t k) {
     match.units_buffer = unit_death_units;
     bind_removal(match);
     match.env.calls.context = &match;
-    match.env.calls.hide_owner_sight = death_owner_sight;
-    match.env.calls.hide_other_sight = death_other_sight;
+    match.env.calls.mission_removed = death_mission;
     match.game->periodic_seat = 5;
     match.input = death_inputs[k];
     match.credit = {calls, unit_death_calls_credit};
@@ -3509,12 +3529,15 @@ void check_death_case(std::size_t k) {
             const auto id = static_cast<uint32_t>(motion.offset / 8) + 1u;
             unit.motion = id;
             const UnitDeathRef object = c.*death_fields.block[id - 1];
-            write32(bytes_of(match.motion_blocks[id - 1].bytes), object.buffer < 0 ? 0u : 1u);
+            match.motion_blocks[id - 1].navigator = object.buffer < 0 ? 0u : 1u;
         }
         const UnitDeathRef credit = c.*death_fields.credit[u];
         unit.credit_unit =
             credit.buffer < 0 ? 0u : static_cast<uint32_t>(credit.offset / unit_bytes) + 1u;
         unit.seat = 1;
+        // These cases stop at the removal call. Keep its kill tally out of
+        // the death record comparison. check_credit_reaches_killer covers it.
+        unit.build_remaining = 1.0f;
         match.holds[u] = c.*death_fields.hold[u];
     }
     match.env.unit_count = static_cast<int32_t>(c.game_end.offset / unit_bytes) + 1;
@@ -3585,8 +3608,7 @@ void check_credit_reaches_killer() {
     match.units_buffer = unit_death_units;
     bind_removal(match);
     match.env.calls.context = &match;
-    match.env.calls.hide_owner_sight = death_owner_sight;
-    match.env.calls.hide_other_sight = death_other_sight;
+    match.env.calls.mission_removed = death_mission;
     KingdomsGame& game = *match.game;
     game.periodic_seat = 5;
     KingdomsUnitDef defs[2]{};

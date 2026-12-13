@@ -6,9 +6,11 @@
 #include "oa/kingdoms/sim/core.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/data/mission_bind.hpp"
 #include "oa/kingdoms/sim/combat/shots.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -142,8 +144,8 @@ constexpr int slot_draw_shift = 16;
 constexpr uint32_t slot_draw_mask = 0x7fffu;
 constexpr int32_t slot_divisor = 0x8000;
 
-/// Sight argument used when the removed unit's owner is the periodic seat.
-constexpr int32_t owner_sight_code = 0x3c;
+/// Delay added to the simulation tick when the owner's sight is queued.
+constexpr int32_t sight_stamp_delay = 60;
 
 /// Send bit that withholds the experience tally.
 constexpr uint8_t withhold_experience = 0x04u;
@@ -281,7 +283,7 @@ oa_ref32 weapon_at(const KingdomsUnitDef& def, uint32_t index) noexcept {
 int32_t cell_of(int32_t pos, int16_t footprint) noexcept {
     const uint32_t shifted = static_cast<uint32_t>(static_cast<int32_t>(footprint))
                              << cell_footprint_shift;
-    const uint32_t moved = static_cast<uint32_t>(pos - static_cast<int32_t>(shifted)) + cell_bias;
+    const uint32_t moved = static_cast<uint32_t>(pos) - shifted + cell_bias;
     return static_cast<int32_t>(moved) >> cell_coord_shift;
 }
 
@@ -421,6 +423,11 @@ void finish_counts(
     write_placement_log(env, seat_index, def);
 }
 
+/// Treats both zero and an unordered build remainder as finished.
+[[nodiscard]] bool counts_as_zero(float value) noexcept {
+    return !(value < 0.0f || value > 0.0f);
+}
+
 void apply_selector(
     UnitEnv& env, KingdomsUnit& unit, const KingdomsUnitDef& def, int32_t selector
 ) noexcept {
@@ -430,9 +437,9 @@ void apply_selector(
         env.calls.context, unit, unit
     );
     if ((def.trait_flags & OA_KINGDOMS_TRAIT_ACTIVATE_WHEN_BUILT) != 0) {
-        require_call(env.calls.send_unit_activity, "send_unit_activity")(
-            env.calls.context, unit, 1, 1
-        );
+        if (env.activity == nullptr)
+            not_implemented("net_send_unit_activity");
+        orders::net_send_unit_activity(unit, 1, 1, *env.activity);
     }
     if ((def.trait_flags & OA_KINGDOMS_TRAIT_FEATURE) != 0) {
         unit.credit_state = feature_credit;
@@ -459,27 +466,27 @@ void credit_kill(
     UnitEnv& env, KingdomsGame& game, KingdomsUnit& unit, KingdomsPlayer& owner
 ) noexcept {
     credit_loss(env, game, unit, owner);
-    if (unit.credit_seat == no_credit_seat)
-        return;
-    if (unit.build_remaining != 0.0f)
-        return;
-    if (unit.seat_byte == unit.credit_seat)
-        return;
-    if (unit.credit_seat > OA_KINGDOMS_PLAYER_COUNT)
-        not_implemented("credit seat");
-    KingdomsPlayer& credited = game.players[unit.credit_seat];
-    credited.pos_a = static_cast<uint16_t>(credited.pos_a + 1u);
-    const KingdomsUnitDef& def = definition_at(env, unit.def);
-    if ((game.send_enable & withhold_experience) == 0) {
-        credited.pos_c = static_cast<uint32_t>(credited.pos_c + def.experience);
+    const bool skip_tally = unit.credit_seat == no_credit_seat ||
+                            !counts_as_zero(unit.build_remaining) ||
+                            unit.seat_byte == unit.credit_seat;
+    if (!skip_tally) {
+        if (unit.credit_seat > OA_KINGDOMS_PLAYER_COUNT)
+            not_implemented("credit seat");
+        KingdomsPlayer& credited = game.players[unit.credit_seat];
+        credited.pos_a = static_cast<uint16_t>(credited.pos_a + 1u);
+        const KingdomsUnitDef& def = definition_at(env, unit.def);
+        if ((game.send_enable & withhold_experience) == 0) {
+            credited.pos_c = static_cast<uint32_t>(credited.pos_c + def.experience);
+        }
+        add_pool_term(def.mogrium_bounty, pool_at(env, credited), false);
     }
-    add_pool_term(def.mogrium_bounty, pool_at(env, credited), false);
     if (unit.credit_unit == 0)
         return;
-    if (unit.build_remaining != 0.0f)
+    if (!counts_as_zero(unit.build_remaining))
         return;
     if (unit.seat_byte == unit.credit_seat)
         return;
+    const KingdomsUnitDef& def = definition_at(env, unit.def);
     KingdomsUnit& killer = credit_at(env, unit.credit_unit);
     killer.kill_count = static_cast<uint16_t>(killer.kill_count + 1u);
     killer.experience =
@@ -490,24 +497,107 @@ void release_motion(UnitEnv& env, KingdomsUnit& unit) noexcept {
     if (unit.motion == 0)
         return;
     UnitMotion& block = motion_block(env.motion, static_cast<int32_t>(unit.motion));
-    require_call(env.calls.destroy_motion, "destroy_motion")(env.calls.context, block.bytes, unit);
+    if (block.navigator != 0)
+        require_call(env.calls.release_navigator, "release_navigator")(
+            env.calls.context, block.navigator, 1
+        );
     give_motion(env.motion, static_cast<int32_t>(unit.motion));
     unit.motion = 0;
 }
 
-void on_count_zero(UnitEnv& env, KingdomsGame& game, KingdomsPlayer& owner) noexcept {
-    const int32_t first =
-        require_call(env.calls.mission_word, "mission_word")(env.calls.context, game);
+[[nodiscard]] int32_t mission_word_of(UnitEnv& env) noexcept {
+    if (env.mission == nullptr)
+        not_implemented("mission word");
+    return oa::data::mission_bind::campaign_kind(env.mission);
+}
+
+void on_count_zero(UnitEnv& env, KingdomsPlayer& owner) noexcept {
+    const int32_t first = mission_word_of(env);
     if (first == mission_word_three) {
         require_call(env.calls.mission_word_three, "mission_word_three")(
             env.calls.context, owner.directplay_id
         );
     }
-    const int32_t second =
-        require_call(env.calls.mission_word, "mission_word")(env.calls.context, game);
+    const int32_t second = mission_word_of(env);
     if (second == mission_word_two) {
         require_call(env.calls.mission_word_two, "mission_word_two")(env.calls.context, owner);
     }
+}
+
+void show_finished(UnitEnv& env, KingdomsGame& game, KingdomsUnit& unit, KingdomsPlayer& player) {
+    if (env.settings == nullptr)
+        not_implemented("settings");
+    if (env.los_bytes == nullptr || env.sight_words == nullptr)
+        not_implemented("sight");
+    map::clamp_height_above_sea(
+        unit,
+        player,
+        env.los_bytes,
+        game,
+        *env.settings,
+        env.sight_words,
+        env.height_bytes,
+        env.area_sight
+    );
+}
+
+void mark_finished_phase(UnitEnv& env, KingdomsGame& game) {
+    if (game.phase_timer.phase_marks == 0)
+        return;
+    phases::sim_accumulate_phase_cycles(game.phase_timer, finished_phase, env.phase);
+}
+
+/// Motion and footprint lookups share the same inclusive range of slots.
+map::UnitWindow unit_window(UnitEnv& env) noexcept {
+    if (env.units == nullptr || env.unit_count <= 0)
+        not_implemented("units");
+    return {env.units, env.units + (env.unit_count - 1)};
+}
+
+map::MapWorld map_world(UnitEnv& env) noexcept {
+    const auto window = unit_window(env);
+    auto world = env.map;
+    world.game = env.game;
+    world.units = window.begin;
+    world.units_end = window.end;
+    if (world.definitions == nullptr) {
+        world.definitions = env.defs;
+        world.definition_count = env.def_count;
+    }
+    return world;
+}
+
+void settle_and_link(UnitEnv& env, KingdomsUnit& unit, const KingdomsUnitDef& def) {
+    map::map_settle_placed_height(*env.game, env.plots, unit, def, env.settle);
+    map::map_link_unit_plot(unit, map_world(env), env.footprint);
+}
+
+void hide_sight(UnitEnv& env, KingdomsGame& game, KingdomsUnit& unit, KingdomsPlayer& owner) {
+    if (owner.index == game.periodic_seat) {
+        if (env.settings == nullptr)
+            not_implemented("settings");
+        if (env.sight_queue == nullptr)
+            not_implemented("sight queue");
+        if (env.sight == nullptr)
+            not_implemented("queue_sight_stamp");
+        visibility::queue_sight_stamp(
+            unit, sight_stamp_delay, game, *env.settings, *env.sight_queue, *env.sight
+        );
+        return;
+    }
+    if (env.los_bytes == nullptr || env.sight_words == nullptr)
+        not_implemented("sight");
+    map::stamp_sight_disk(
+        unit.sight,
+        owner,
+        env.los_bytes,
+        game,
+        env.sight_words,
+        env.height_bytes,
+        0,
+        0,
+        env.area_sight
+    );
 }
 
 } // namespace
@@ -552,10 +642,8 @@ void walk_finished_units(UnitEnv& env, KingdomsPlayer& player) {
         return;
     for (uint32_t index = player.units_begin;; ++index) {
         KingdomsUnit& unit = unit_at(env, index);
-        if (alive_unit(unit) && !held_unit(unit) && unit.build_remaining == 0.0) {
-            require_call(env.calls.show_finished_unit, "show_finished_unit")(
-                env.calls.context, unit
-            );
+        if (alive_unit(unit) && !held_unit(unit) && counts_as_zero(unit.build_remaining)) {
+            show_finished(env, game, unit, player);
         }
         if (index == player.units_end)
             return;
@@ -572,11 +660,7 @@ void walk_occupied_seats(UnitEnv& env) {
         if (!playing || player.index == absent_seat)
             continue;
         walk_finished_units(env, player);
-        if (game.phase_timer.phase_marks != 0) {
-            require_call(env.calls.mark_phase, "mark_phase")(
-                env.calls.context, game.phase_timer, finished_phase
-            );
-        }
+        mark_finished_phase(env, game);
     }
 }
 
@@ -704,10 +788,11 @@ void fill_unit_slot(
 void attach_unit_motion(UnitEnv& env, KingdomsUnit& unit) {
     const int32_t id = take_motion(env.motion);
     UnitMotion& block = motion_block(env.motion, id);
-    void* constructed = require_call(env.calls.construct_motion, "construct_motion")(
-        env.calls.context, block.bytes, unit
-    );
-    unit.motion = constructed == nullptr ? 0u : static_cast<oa_ref32>(id);
+    movement::UnitLinks links{};
+    links.definition = &definition_at(env, unit.def);
+    links.seat = &player_from_ref(match_of(env), unit.seat);
+    movement::sim_init_motion(block, unit, links, env.offer, unit_window(env), env.navigator_hooks);
+    unit.motion = static_cast<oa_ref32>(id);
 }
 
 void prepare_placed_unit(
@@ -725,7 +810,6 @@ void prepare_placed_unit(
     fill_unit_slot(env, unit, pos_x, pos_y, pos_z, selector);
     require_call(env.calls.bind_script, "bind_script")(env.calls.context, unit);
     combat::attach_weapon_slots(unit, *env.shots);
-    require_call(env.calls.note_unit_ready, "note_unit_ready")(env.calls.context, unit);
     const KingdomsUnitDef& def = definition_at(env, unit.type_index);
     if (def.bmcode == 1)
         attach_unit_motion(env, unit);
@@ -791,8 +875,7 @@ KingdomsUnit* sim_place_unit(
     merge_low_flags(*chosen, flag_merge);
     const KingdomsUnitDef& placed = definition_at(env, chosen->type_index);
     write_speed(env, *chosen, placed);
-    require_call(env.calls.note_unit_motion, "note_unit_motion")(env.calls.context, *chosen);
-    require_call(env.calls.note_unit_footprint, "note_unit_footprint")(env.calls.context, *chosen);
+    settle_and_link(env, *chosen, placed);
     require_call(env.calls.send_unit_spawn, "send_unit_spawn")(env.calls.context, *chosen);
     apply_selector(env, *chosen, placed, selector);
     finish_counts(env, player, *chosen, placed, seat_index);
@@ -827,14 +910,13 @@ KingdomsUnit* net_handle_unit_spawn(UnitEnv& env, uint8_t seat, const UnitSpawnM
     prepare_placed_unit(env, unit, message.type, message.pos_x, message.pos_y, message.pos_z, 0);
     merge_low_flags(unit, message.flag_bits);
     unit.speed_limit = message.speed;
-    require_call(env.calls.note_unit_motion, "note_unit_motion")(env.calls.context, unit);
-    require_call(env.calls.note_unit_footprint, "note_unit_footprint")(env.calls.context, unit);
+    const KingdomsUnitDef& placed = definition_at(env, unit.type_index);
+    settle_and_link(env, unit, placed);
     player.unit_limit = static_cast<uint16_t>(player.unit_limit + 1u);
-    const KingdomsUnitDef& def = definition_at(env, unit.type_index);
-    if ((def.trait_flags & OA_KINGDOMS_TRAIT_FEATURE) == 0)
+    if ((placed.trait_flags & OA_KINGDOMS_TRAIT_FEATURE) == 0)
         ++player.pos_d;
     require_call(env.calls.mission_placed, "mission_placed")(env.calls.context, game, unit);
-    write_placement_log(env, seat, def);
+    write_placement_log(env, seat, placed);
     return &unit;
 }
 
@@ -845,22 +927,15 @@ void sim_remove_unit(UnitEnv& env, KingdomsUnit& unit) {
     if (game.local_seat >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
         not_implemented("local seat");
     KingdomsPlayer& owner = player_from_ref(game, unit.seat);
-    if (owner.index == game.periodic_seat) {
-        require_call(env.calls.hide_owner_sight, "hide_owner_sight")(
-            env.calls.context, unit, owner_sight_code
-        );
-    } else {
-        require_call(env.calls.hide_other_sight, "hide_other_sight")(env.calls.context, unit, 0, 0);
-    }
+    hide_sight(env, game, unit, owner);
     require_call(env.calls.mission_removed, "mission_removed")(env.calls.context, game, unit);
     require_call(env.calls.notify_removed, "notify_removed")(env.calls.context, unit);
-    require_call(env.calls.note_unit_released, "note_unit_released")(env.calls.context, unit);
     if (unit.carrier != 0) {
         require_call(env.calls.send_carry_link, "send_carry_link")(
             env.calls.context, unit, 0, -1, 1, 0
         );
     }
-    require_call(env.calls.note_flying_release, "note_flying_release")(env.calls.context, unit);
+    map::map_unlink_unit_plot(unit, map_world(env), env.footprint);
 
     const StepKind kind = step_kind(unit.step_code);
     if (kind == StepKind::credit)
@@ -870,12 +945,12 @@ void sim_remove_unit(UnitEnv& env, KingdomsUnit& unit) {
 
     const uint8_t high = static_cast<uint8_t>(unit.step_code & high_nibble_mask);
     if (high == corpse_high) {
-        require_call(env.calls.place_feature, "place_feature")(env.calls.context, unit, 0, 1, 0, 0);
+        require_call(env.calls.place_feature, "place_feature")(env.calls.context, unit, 0, 0, 1, 0);
     }
     if (high == wreck_high) {
         require_call(env.calls.place_feature, "place_feature")(env.calls.context, unit, 0, 0, 0, 1);
     }
-    if (unit.activity_gate > 0 && unit.build_remaining == 0.0f &&
+    if (unit.activity_gate > 0 && counts_as_zero(unit.build_remaining) &&
         (game.link_flags & OA_KINGDOMS_LINK_LOCAL_LOST) == 0) {
         const int32_t high_is_five = high == activity_high ? 1 : 0;
         require_call(env.calls.notify_activity, "notify_activity")(
@@ -889,10 +964,8 @@ void sim_remove_unit(UnitEnv& env, KingdomsUnit& unit) {
         );
     }
 
-    if (unit.heap_block != 0) {
-        require_call(env.calls.release_heap, "release_heap")(env.calls.context, unit.heap_block);
-        unit.heap_block = 0;
-    }
+    // Unit slots have no separate storage for this block.
+    unit.heap_block = 0;
     if (unit.script != 0) {
         require_call(env.calls.release_script, "release_script")(env.calls.context, unit, 1);
         unit.script = 0;
@@ -911,7 +984,7 @@ void sim_remove_unit(UnitEnv& env, KingdomsUnit& unit) {
     unit.def = 0;
     owner.unit_limit = static_cast<uint16_t>(owner.unit_limit - 1u);
     if (owner.unit_limit == 0)
-        on_count_zero(env, game, owner);
+        on_count_zero(env, owner);
 }
 
 } // namespace units

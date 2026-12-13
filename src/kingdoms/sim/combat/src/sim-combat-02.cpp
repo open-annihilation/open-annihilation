@@ -316,7 +316,8 @@ int32_t roll_against(const KingdomsUnit& unit, float scale, ShotEnv& env) {
         missing("random_state");
     const int32_t draw = draw_rand(*env.random_state);
     const int32_t roll = divide_draw(draw, k_percent_span);
-    const int32_t threshold = truncate_toward_zero(static_cast<double>(percent) * static_cast<double>(scale));
+    const int32_t threshold =
+        truncate_toward_zero(static_cast<double>(percent) * static_cast<double>(scale));
     return roll < threshold ? 2 : 1;
 }
 
@@ -405,9 +406,8 @@ void match_effect_labels(const EffectLabels& labels, uint8_t& flag, ShotEnv& env
         k_word_fire, k_word_joy, k_word_frozen, k_word_blue, k_word_reload
     };
     for (int32_t index = 1; index <= k_label_count; ++index) {
-        const char* got = need(env.calls.label_at, "label_at")(
-            env.calls.context, labels, index, k_empty
-        );
+        const char* got =
+            need(env.calls.label_at, "label_at")(env.calls.context, labels, index, k_empty);
         if (!same_text(got, words[index - 1]))
             return;
     }
@@ -417,7 +417,8 @@ void match_effect_labels(const EffectLabels& labels, uint8_t& flag, ShotEnv& env
 int32_t scale_veteran_damage(
     const KingdomsUnit& veteran, const KingdomsUnit& target, int32_t count, ShotEnv& env
 ) {
-    const float scale = need(env.calls.experience_scale, "experience_scale")(env.calls.context, veteran);
+    const float scale =
+        need(env.calls.experience_scale, "experience_scale")(env.calls.context, veteran);
     const KingdomsUnitDef* veteran_def = def_of(env, veteran);
     const KingdomsUnitDef* target_def = def_of(env, target);
     if (veteran_def == nullptr || target_def == nullptr)
@@ -454,7 +455,8 @@ void emit_spread_shot(const SpreadSource& source, oa_ref32 subject, uint32_t mar
         );
         burst.across = static_cast<int32_t>(across << k_spread_across_shift);
         burst.vertical = static_cast<int32_t>(
-            static_cast<uint32_t>(k_spread_center - static_cast<int32_t>(vertical)) << k_spread_shift
+            static_cast<uint32_t>(k_spread_center - static_cast<int32_t>(vertical))
+            << k_spread_shift
         );
         burst.reach = k_spread_reach;
         burst.primary = (marks & (1u << k_mark_primary_shift)) != 0 ? 1 : 0;
@@ -537,7 +539,8 @@ int32_t scatter_weapon_damage(KingdomsShot& shot, KingdomsUnit& unit, float scal
     if (env.damage_scale != nullptr && env.damage_scale->doubled != 0)
         stored = static_cast<float>(static_cast<double>(stored) + static_cast<double>(stored));
     if (env.damage_scale != nullptr && env.damage_scale->halved != 0)
-        stored = static_cast<float>(static_cast<double>(stored) * std::bit_cast<double>(k_half_bits));
+        stored =
+            static_cast<float>(static_cast<double>(stored) * std::bit_cast<double>(k_half_bits));
     const uint16_t facing = oa::base::game_math::direction(
         wrapped_diff(shot.live_x, unit.pos_x), wrapped_diff(shot.live_z, unit.pos_z)
     );
@@ -570,7 +573,8 @@ int32_t shot_impact(KingdomsShot& shot, ShotEnv& env) {
                 return 2;
         }
     }
-    const int32_t average = (static_cast<int32_t>(plot->high_height) + static_cast<int32_t>(plot->low_height)) / 2;
+    const int32_t average =
+        (static_cast<int32_t>(plot->high_height) + static_cast<int32_t>(plot->low_height)) / 2;
     shot.sample_height = static_cast<int16_t>(average);
     const KingdomsWeapon* weapon = weapon_from(env.weapons, shot.weapon);
     if (weapon == nullptr)
@@ -578,10 +582,12 @@ int32_t shot_impact(KingdomsShot& shot, ShotEnv& env) {
     if (plot->ground_unit != 0) {
         KingdomsUnit* ground = indexed_unit(env.units, plot->ground_unit);
         if (alive_in_window(env.units, ground) && ground->seat_byte != shot.owner_byte) {
-            const uint8_t hits = need(env.calls.hits_unit, "hits_unit")(env.calls.context, weapon->behavior);
-            const int32_t blocked = hits != 0
-                ? 0
-                : need(env.calls.unit_blocks, "unit_blocks")(env.calls.context, *ground, live);
+            const uint8_t hits =
+                need(env.calls.hits_unit, "hits_unit")(env.calls.context, weapon->behavior);
+            const int32_t blocked =
+                hits != 0
+                    ? 0
+                    : need(env.calls.unit_blocks, "unit_blocks")(env.calls.context, *ground, live);
             if (hits != 0 || blocked == 0) {
                 shot.hit_unit = ref_of(env.units, ground);
                 return 2;
@@ -609,7 +615,8 @@ int32_t shot_impact(KingdomsShot& shot, ShotEnv& env) {
         if (index < sim::map::feature_index_limit &&
             index < static_cast<uint16_t>(env.game->feature_def_count)) {
             const KingdomsFeature& feature = env.features[index];
-            const int32_t limit = static_cast<int32_t>(feature.height) + static_cast<int32_t>(plot->low_height);
+            const int32_t limit =
+                static_cast<int32_t>(feature.height) + static_cast<int32_t>(plot->low_height);
             const auto height = static_cast<int32_t>(static_cast<int16_t>(shot.live_y >> 16));
             if (height <= limit)
                 return 2;
@@ -645,10 +652,12 @@ void compact_shots(ShotEnv& env) {
     const int32_t original = pool.count;
     int32_t kept = original;
     KingdomsShot* dest = nullptr;
+
     struct LinkFix {
         uint16_t dest_index;
         uint16_t target_index;
     };
+
     LinkFix fixes[k_shot_limit];
     int32_t fix_count = 0;
     for (int32_t index = 0; index < original; ++index) {
@@ -707,9 +716,11 @@ void attach_weapon_slots(KingdomsUnit& unit, ShotEnv& env) {
         slot.flags = next;
         next = static_cast<uint16_t>((next & k_slot_high_keep) | OA_KINGDOMS_SLOT_ATTACHED);
         slot.flags = next;
-        const KingdomsUnitDef* def = def_of(env, unit);
-        if (def == nullptr)
+        // A received spawn may name definition zero during attachment.
+        if (env.definitions.items == nullptr ||
+            static_cast<int64_t>(unit.def) >= env.definitions.count)
             missing("unit_def");
+        const KingdomsUnitDef* def = &env.definitions.items[unit.def];
         const oa_ref32 refs[k_slot_count] = {def->weapon_1, def->weapon_2, def->weapon_3};
         slot.weapon = refs[index];
         const KingdomsWeapon* weapon = weapon_from(env.weapons, slot.weapon);
@@ -787,8 +798,7 @@ void fire_weapon(KingdomsUnit& unit, KingdomsWeaponSlot& slot, ShotEnv& env) {
     if (weapon == nullptr)
         missing("weapon");
     const int32_t reload = weapon->reload_time;
-    const double scaled_wide =
-        static_cast<double>(reload) * std::bit_cast<double>(k_fifth_bits);
+    const double scaled_wide = static_cast<double>(reload) * std::bit_cast<double>(k_fifth_bits);
     const int32_t scaled = truncate_toward_zero(scaled_wide);
     if (env.random_state == nullptr)
         missing("random_state");
@@ -820,9 +830,8 @@ void fire_weapon(KingdomsUnit& unit, KingdomsWeaponSlot& slot, ShotEnv& env) {
     need(env.calls.after_fire, "after_fire")(env.calls.context, unit, slot_index);
 }
 
-KingdomsShot* spawn_shot(
-    oa_ref32 behavior, KingdomsUnit& unit, const ProjectileNotice& notice, ShotEnv& env
-) {
+KingdomsShot*
+spawn_shot(oa_ref32 behavior, KingdomsUnit& unit, const ProjectileNotice& notice, ShotEnv& env) {
     if (env.pool == nullptr)
         missing("shot_pool");
     if (notice.weapon_index >= k_slot_count)

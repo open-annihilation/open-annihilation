@@ -480,7 +480,7 @@ bool campaign_has_mission_name(const CampaignFile* file) noexcept {
 }
 
 SessionKind campaign_kind(const CampaignFile* file) noexcept {
-    return file->kind;
+    return oa::data::mission_bind::campaign_kind(file);
 }
 
 int32_t campaign_mission_file_size(const CampaignFile* file) noexcept {

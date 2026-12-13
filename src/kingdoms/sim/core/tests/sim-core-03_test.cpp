@@ -273,10 +273,6 @@ void walk_phase_mark(oa::kingdoms::KingdomsPhaseTimer&, int32_t slot) {
     add(*walking_world, "walk_phase_mark", slot);
 }
 
-void seat_phase_mark(void* context, oa::kingdoms::KingdomsPhaseTimer&, int32_t phase) {
-    add(world_of(context), "mark_phase", phase);
-}
-
 void stamp_sight(
     void* context, oa::kingdoms::sim::visibility::SightStamp& sight, uint8_t apply, uint8_t extra
 ) {
@@ -581,7 +577,6 @@ TickRecords records_of(Fixture& held, World& world) {
     held.walk.phase_mark = walk_phase_mark;
     held.units.game = &held.game;
     held.units.calls.context = &world;
-    held.units.calls.mark_phase = seat_phase_mark;
     TickRecords records{};
     records.units = &held.units;
     records.walk = &held.walk;
@@ -603,7 +598,6 @@ void bind_start(MatchStartArgs& args, Fixture& held, World& world) {
     held.path.refresh_move_class = refresh_class;
     held.units.game = &held.game;
     held.units.calls.context = &world;
-    held.units.calls.mark_phase = seat_phase_mark;
     args.units = &held.units;
 }
 
@@ -2066,6 +2060,7 @@ void run_tick(KingdomsGame& game, MatchClock& clock, int32_t network, World& wor
     TickHooks hooks{};
     bind(hooks, world);
     const TickRecords records = records_of(fixture(), world);
+    fixture().units.phase = hooks.phase;
     oa::kingdoms::sim::core::tick::sim_tick(game, clock, network, records, hooks);
 }
 
@@ -2288,7 +2283,7 @@ void check_tick() {
     run_tick(game, clock, 0, world);
     const char* tail[] = {
         "sim_accumulate_phase_cycles",
-        "mark_phase",
+        "sim_accumulate_phase_cycles",
         "sight stamp",
         "sim_accumulate_phase_cycles",
         "net_advance_message_ring",
@@ -2301,7 +2296,7 @@ void check_tick() {
     OA_CHECK(world.count == tail_count);
     for (int i = 0; i < tail_count && i < world.count; ++i)
         OA_CHECK(std::strcmp(world.names[i], tail[i]) == 0);
-    OA_CHECK(game.phase_timer.accum[0x1b].low == 1u);
+    OA_CHECK(game.phase_timer.accum[0x1b].low == 2u);
     OA_CHECK(held.queue.count == 0);
 }
 
@@ -2311,6 +2306,7 @@ void run_pump(
     TickHooks hooks{};
     bind(hooks, world);
     const TickRecords records = records_of(fixture(), world);
+    fixture().units.phase = hooks.phase;
     oa::kingdoms::sim::core::tick::sim_pump_frame(game, clock, speed, input, records, hooks);
 }
 
@@ -2593,7 +2589,7 @@ void check_start() {
     OA_CHECK(held.runtime_seed >= static_cast<uint32_t>(before));
     OA_CHECK(held.runtime_seed <= static_cast<uint32_t>(after));
     OA_CHECK(game.sim_tick == 0u);
-    OA_CHECK(named(world, "mark_phase") == 1);
+    OA_CHECK(named(world, "sim_accumulate_phase_cycles") == 0);
     OA_CHECK(game.start_percent == 100);
     OA_CHECK(game.loaded_gate == 0x0e);
     OA_CHECK(named(world, "defs_reload_unit_fbi") == 1);
@@ -2923,6 +2919,7 @@ void abort_on_movie() {
     TickHooks hooks{};
     bind(hooks, world);
     const TickRecords records = records_of(fixture(), world);
+    fixture().units.phase = hooks.phase;
     oa::kingdoms::sim::core::tick::sim_pump_frame(game, clock, speed, input, records, hooks);
 }
 #endif

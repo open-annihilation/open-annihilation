@@ -301,7 +301,7 @@ void sim_calibrate_and_roll_phases(
         }
         stamp = hooks.read_cycles(hooks.context);
     }
-    store_qword(clock.stamp_lo, clock.stamp_hi, stamp);
+    store_qword(clock.sample_lo, clock.sample_hi, stamp);
     const int32_t next = static_cast<int32_t>(static_cast<uint32_t>(clock.sample_index) + 1u);
     clock.sample_index = next;
     if (next >= clock.sample_count) {
@@ -326,11 +326,11 @@ void sim_accumulate_phase_cycles(
     }
     const uint64_t now = hooks.read_cycles(hooks.context);
     if (clock.held[slot] == k_held_open) {
-        const uint64_t delta = now - as_qword(clock.stamp_lo, clock.stamp_hi);
+        const uint64_t delta = now - as_qword(clock.sample_lo, clock.sample_hi);
         const uint64_t total = as_qword(clock.accum[slot].low, clock.accum[slot].high) + delta;
         store_qword(clock.accum[slot].low, clock.accum[slot].high, total);
     }
-    store_qword(clock.stamp_lo, clock.stamp_hi, now);
+    store_qword(clock.sample_lo, clock.sample_hi, now);
 }
 
 int32_t sim_phase_sample_by_count(const PhaseClock& clock, int32_t slot) noexcept {
