@@ -7,6 +7,8 @@
 
 #include "oa/app/runtime.hpp"
 
+#include "oa/app/content/service.hpp"
+
 #include "oa/base/sha256.hpp"
 #include "oa/data/catalogue/catalogue.hpp"
 #include "oa/data/mutator_library/library.hpp"
@@ -254,7 +256,10 @@ Look look_up(
         if (fetch && !opened.offer.registry_known)
             opened.offer = registry_offer(registry, true, true, true);
         for (const oa::data::catalogue::Package& package : registry.catalogue->packages) {
-            if (package.kind != oa::data::catalogue::Kind::oamut || !same_key(package.id, id))
+            // A list for the game being played is what a lobby may offer.
+            // Another game's mutator of the same id and hash is not that offer.
+            if (package.kind != oa::data::catalogue::Kind::oamut || !same_key(package.id, id) ||
+                !content::package_listed_for(package, {}))
                 continue;
             const mp::MutatorOffer offer = package_offer(registry, package, usable, downloads);
             const bool exact = starts_with_prefix(offer.sha256, prefix);

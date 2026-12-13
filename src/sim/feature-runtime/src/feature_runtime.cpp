@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/feature_runtime.hpp"
+
 #include "oa/base/bytes.hpp"
+#include "oa/sim/feature_lists.hpp"
 
 #include <cstring>
 #include <initializer_list>
@@ -415,28 +417,35 @@ int32_t alloc_feature_slot(World& world) noexcept {
 }
 
 void move_feature_slot(World& world, int32_t slot, FeatureList to) noexcept {
-    auto* record = feature_record(world, slot);
-    if (record == nullptr)
-        return;
-    auto* records = feature_records(world);
-    if (record->prev == no_slot) {
-        for (const auto list :
-             {FeatureList::active, FeatureList::settled, FeatureList::free_slots}) {
-            if (feature_list_head(world, list) == slot) {
-                set_feature_list_head(world, list, record->next);
-                break;
-            }
-        }
-    } else {
-        records[record->prev].next = record->next;
+    // Active, then settled, then free: the first head equal to the slot is the
+    // list the record is leaving. A slot outside the table is left untouched.
+    constexpr int32_t head_count = 3;
+    constexpr bool reject_invalid_slot = true;
+    int32_t* heads[head_count] = {
+        &world.game.feature_active_head,
+        &world.game.feature_settled_head,
+        &world.game.feature_free_head,
+    };
+    int32_t* destination = &world.game.feature_free_head;
+    switch (to) {
+    case FeatureList::active:
+        destination = &world.game.feature_active_head;
+        break;
+    case FeatureList::settled:
+        destination = &world.game.feature_settled_head;
+        break;
+    case FeatureList::free_slots:
+        break;
     }
-    if (record->next != no_slot)
-        records[record->next].prev = record->prev;
-    record->prev = no_slot;
-    record->next = static_cast<int16_t>(feature_list_head(world, to));
-    set_feature_list_head(world, to, slot);
-    if (record->next != no_slot)
-        records[record->next].prev = static_cast<int16_t>(slot);
+    oa::sim::feature_lists::move_slot(
+        feature_records(world),
+        slot,
+        destination,
+        heads,
+        head_count,
+        world.placed_feature_count,
+        reject_invalid_slot
+    );
 }
 
 bool clear_plot_feature(

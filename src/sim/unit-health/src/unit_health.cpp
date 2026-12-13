@@ -3,6 +3,7 @@
 
 #include "oa/sim/unit_health.hpp"
 #include "oa/base/game_math.hpp"
+#include "oa/sim/unit_events.hpp"
 #include "oa/sim/unit_health/veterancy.hpp"
 #include <algorithm>
 #include <bit>
@@ -15,6 +16,36 @@ using base::game_math::truncate_low32;
 namespace {
 int32_t wrap_multiply(int32_t left, int32_t right) noexcept {
     return std::bit_cast<int32_t>(static_cast<uint32_t>(left) * static_cast<uint32_t>(right));
+}
+
+constexpr oa::sim::unit_events::HitPolicy hit_policy{
+    .record_type = shared_hit_record_type,
+    .healing_kind = healing_damage_kind,
+    .kept_kind = unshared_damage_kind,
+    .scaling_flag = damage_scaling_flag,
+    .scaling_limit = damage_scaling_limit,
+    .mirrored_status = mirrored_owner_status,
+    .required_flags = 0,
+    .refused_flags = 0,
+};
+
+/// The percentage a non-healing hit still takes, or null for a heal.
+///
+/// @param target unit hit
+/// @param kind hit kind
+/// @param rules the match's rules
+/// @param[out] stored where the percentage is written when one is computed
+/// @return pointer to `stored`, or null when the kind heals
+const int32_t* damage_taken_percent(
+    const Unit& target,
+    uint32_t kind,
+    const data::match_rules::MatchRulesView& rules,
+    int32_t& stored
+) noexcept {
+    if (kind == healing_damage_kind)
+        return nullptr;
+    stored = veteran_damage_taken_percent(rules, target.type_index, target.veteran_level);
+    return &stored;
 }
 
 /// Tests whether a float counts as zero.
@@ -273,25 +304,11 @@ HealthEvent make_health_event(
     uint32_t direction_word,
     const data::match_rules::MatchRulesView& rules
 ) noexcept {
-    int32_t adjusted = amount;
-    if (kind != healing_damage_kind) {
-        if ((target.state_flags & damage_scaling_flag) != 0 && amount < damage_scaling_limit) {
-            const auto product = static_cast<int64_t>(target.type->damage_scale_16_16) * amount;
-            adjusted = static_cast<int32_t>(product >> 16);
-        }
-        // Wrapping at 32 bits, amount x percent equals 3.1c's
-        // amount x (25 - level) x 4.
-        const auto percent =
-            veteran_damage_taken_percent(rules, target.type_index, target.veteran_level);
-        adjusted = wrap_multiply(adjusted, percent) / whole_percent;
-    }
-    return {
-        target.identity,
-        source ? source->identity : UnitIdentity{},
-        static_cast<int16_t>(static_cast<uint16_t>(adjusted)),
-        static_cast<uint8_t>(direction_word >> 8U),
-        static_cast<uint8_t>(kind)
-    };
+    int32_t percent = 0;
+    const int32_t* veteran = damage_taken_percent(target, kind, rules, percent);
+    return oa::sim::unit_events::make_hit<Unit, HealthEvent>(
+        source, target, amount, kind, direction_word, hit_policy, veteran, true
+    );
 }
 
 bool submit_damage(
@@ -302,29 +319,17 @@ bool submit_damage(
     DamageHost& host,
     uint32_t direction_word
 ) {
-    if (!target.type)
+    if (target.type == nullptr)
         return false;
-    const auto event = make_health_event(source, target, amount, kind, direction_word, host.rules);
-    if (host.target_is_live(target)) {
-        if (event.kind == healing_damage_kind)
-            target.health = healed_health(target.health, event.amount, target.type->maximum_health);
-        else
-            host.apply_health_event(target, source, event);
-    }
-    if (host.target_owner_present(target) &&
-        host.target_owner_status(target) == mirrored_owner_status && kind != unshared_damage_kind) {
-        const auto route = source ? host.source_owner_route(*source) : host.fallback_route();
-        host.share_health_event(route, event);
-    }
-    return true;
+    int32_t percent = 0;
+    const int32_t* veteran = damage_taken_percent(target, kind, host.rules, percent);
+    return oa::sim::unit_events::submit_hit<Unit, HealthEvent>(
+        source, target, amount, kind, host, direction_word, hit_policy, veteran, 0, true
+    );
 }
 
 int16_t healed_health(int16_t health, int16_t amount, uint32_t maximum_health) noexcept {
-    auto sum = static_cast<uint32_t>(static_cast<uint16_t>(amount)) +
-               static_cast<uint32_t>(static_cast<int32_t>(health));
-    if (maximum_health <= sum)
-        sum = maximum_health;
-    return static_cast<int16_t>(static_cast<uint16_t>(sum));
+    return oa::sim::unit_events::healed_health(health, amount, maximum_health);
 }
 
 RecoveryResult recover_health(Unit& repairer, Unit& target, float rate, RecoveryHost& host) {

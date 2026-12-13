@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Kingdoms unit scripts. Two routines are named and have no body yet.
-# The machine, the unit values and the script file are the shared ones.
+# Kingdoms unit scripts. One routine is named and is not implemented.
+# Loading a script file is the shared script reader.
 add_library(oa-kingdoms-sim-script
   src/script.cpp
   src/sim-script-01.cpp
@@ -27,9 +27,6 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-sim-script-test
     PRIVATE
       oa-kingdoms-sim-script
-      oa::sim::script_vm
-      oa::sim::world_environment
-      oa::sim::unit_script
       oa::formats::cob
       oa-test-support
       oa-options)

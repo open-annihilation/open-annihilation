@@ -15,11 +15,12 @@ void check_program() {
     using namespace oa::kingdoms::sim::script::program;
     using oa::formats::cob::ParseLimits;
     using oa::formats::cob::Rules;
-    std::printf("script_version=%u\n", script_version);
+    using oa::formats::cob::version_kingdoms;
+    using oa::formats::cob::version_ta;
+    std::printf("version_kingdoms=%u\n", version_kingdoms);
     OA_CHECK(not_implemented_routines().empty());
-    OA_CHECK(script_version == 6);
-    OA_CHECK(script_version == oa::formats::cob::version_kingdoms);
-    OA_CHECK(script_version != oa::formats::cob::version_ta);
+    OA_CHECK(version_kingdoms == 6);
+    OA_CHECK(version_kingdoms != version_ta);
     OA_CHECK(ParseLimits{}.rules == Rules::total_annihilation);
     OA_CHECK(Rules::kingdoms != Rules::total_annihilation);
 }

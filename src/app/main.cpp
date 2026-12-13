@@ -22,6 +22,7 @@
 #include "oa/app/full_screen.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
+#include "oa/app/shell/tone_for_game.hpp"
 #include "oa/app/content_copy.hpp"
 #include "oa/app/long_work.hpp"
 #include "oa/data/languages/interface_text.hpp"
@@ -1900,6 +1901,9 @@ int run_once(
     ModSwitchMemory& switch_memory,
     RestartCarry& carried
 ) {
+    // This start draws in the game's tone set. The game picker passes no
+    // game and draws in the neutral set.
+    select_tone_set(&oa::platform::game_in_play());
     options.game_dir_named = !options.game_dir.empty();
     start_player_evicted_fetch(options);
     resolve_launch_mod(options);

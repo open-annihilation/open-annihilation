@@ -506,10 +506,12 @@ struct Identity {
     std::array<int32_t, 2> replay_network_version{3, 1};
     /// identity.display-version: Main-menu version text. 3.1c: v3.1.
     std::string display_version{"v3.1"};
-    /// identity.side-names: Names of the side slots that the game itself uses for AI player names,
-    /// elimination messages and side-button gadget names (SIDEDATA keeps its own copies for
-    /// everything else): one a side, two or more, and no more than the profile's limits.sides;
-    /// every side past the last name takes the last. 3.1c: [Arm, Core].
+    /// identity.side-names: Names the game uses for computer players, elimination messages and the
+    /// side-button gadgets: one a side, in the game's side-data order, and no more than the
+    /// profile's limits.sides; a side past the last name takes the last. The campaign list's side
+    /// key, and the campaign it opens on, stay the names in the game's side data. When no side
+    /// count has been loaded from that data, the lobby's side count is the number of these names.
+    /// 3.1c: [Arm, Core].
     std::vector<std::string> side_names{"Arm", "Core"};
     /// identity.watcher-side-frame: Frame of the battle room's SIDEx art that a watching player's
     /// side button shows, 0 to 63. 3.1c draws frame 2, the art after Arm and Core; a mod whose

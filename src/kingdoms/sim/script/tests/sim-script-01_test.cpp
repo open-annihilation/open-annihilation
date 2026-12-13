@@ -1,14 +1,11 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The two named routines have no body yet. Calling the helper ends the
-// program and names what it was given. The weapon and aim names, and the
-// air occupy code, are what the shared calls lack.
+// The named routine has no body yet. Calling the helper ends the program
+// and names what it was given.
 
 #include "oa/kingdoms/sim/script.hpp"
 
-#include "oa/sim/unit_script.hpp"
-#include "oa/sim/world_environment/wind.hpp"
 #include "oa/test/check.hpp"
 
 #include <cstdio>
@@ -24,19 +21,16 @@
 namespace {
 
 constexpr std::string_view k_expected[] = {
-    "sim_query_unit_blood",
     "sim_script_turn_direction",
 };
 
 void check_calls() {
     using namespace oa::kingdoms::sim::script;
     using namespace oa::kingdoms::sim::script::calls;
-    using oa::sim::unit_script::ScriptFunction;
-    using oa::sim::unit_script::script_function_name;
     const auto names = oa::kingdoms::sim::script::not_implemented_routines();
     const auto registered = calls::not_implemented_routines();
     std::printf("not implemented %zu\n", names.size());
-    OA_CHECK(names.size() == 2);
+    OA_CHECK(names.size() == 1);
     OA_CHECK(registered.size() == names.size());
     for (std::size_t i = 0; i < names.size(); ++i) {
         std::printf("%.*s\n", static_cast<int>(names[i].size()), names[i].data());
@@ -46,28 +40,7 @@ void check_calls() {
     std::printf("query=%s aim=%s air=%d\n", query_weapon_name, aim_from_name, air_occupy_code);
     OA_CHECK(std::strcmp(query_weapon_name, "QueryWeapon") == 0);
     OA_CHECK(std::strcmp(aim_from_name, "AimFrom") == 0);
-    OA_CHECK(
-        std::strcmp(query_weapon_name, script_function_name(ScriptFunction::query_primary)) != 0
-    );
-    OA_CHECK(
-        std::strcmp(query_weapon_name, script_function_name(ScriptFunction::query_secondary)) != 0
-    );
-    OA_CHECK(
-        std::strcmp(query_weapon_name, script_function_name(ScriptFunction::query_tertiary)) != 0
-    );
-    OA_CHECK(
-        std::strcmp(aim_from_name, script_function_name(ScriptFunction::aim_from_primary)) != 0
-    );
-    OA_CHECK(
-        std::strcmp(aim_from_name, script_function_name(ScriptFunction::aim_from_secondary)) != 0
-    );
-    OA_CHECK(
-        std::strcmp(aim_from_name, script_function_name(ScriptFunction::aim_from_tertiary)) != 0
-    );
     OA_CHECK(air_occupy_code == 5);
-    OA_CHECK(air_occupy_code != oa::sim::world_environment::sea_occupy_above);
-    OA_CHECK(oa::sim::world_environment::sea_occupy_above == 4);
-    OA_CHECK(oa::sim::world_environment::sea_surface_depth_limit == -5);
 }
 
 #ifndef _WIN32

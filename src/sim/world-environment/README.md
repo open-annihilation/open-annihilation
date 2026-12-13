@@ -32,7 +32,10 @@ machine with a host setup state, or the caller's fallback. The generator's
 words have no padding, so the match keeps it as rule state as it is.
 `shared_wind_test.cpp` checks it against the standard library's MT19937.
 
-`meteor.hpp` runs mission meteor showers. The strike schedule, target and
-origin draws use the `rand()` stream as the game does; projectiles are
-spawned through `MeteorHost`. The velocity's `origin * 0xfff + target` product
-wraps in the 20-bit shift to `(target - origin)` cells over 90 ticks.
+`meteor.hpp` runs mission meteor showers through the shared storm in
+`oa::sim::meteor`. This module supplies its own `MeteorState` and
+`MeteorSettings`, the meteor-weapon check, the missing-weapon fallback, and
+the tick and map size. The strike schedule, target and origin draws use the
+`rand()` stream; projectiles are spawned through `MeteorHost`. The velocity's
+`origin * 0xfff + target` product wraps in the 20-bit shift to
+`(target - origin)` cells over 90 ticks.

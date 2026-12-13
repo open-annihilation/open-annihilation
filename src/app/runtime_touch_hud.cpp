@@ -12,6 +12,7 @@
 // window's size or its density changes, and only its painted rows are
 // uploaded.
 #include "oa/app/runtime.hpp"
+#include "oa/app/touch_hud_colour.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/kit/theme.hpp"
@@ -44,100 +45,36 @@ namespace text_font = oa::platform::text_font;
 namespace kit = oa::ui::kit;
 using hud::Control;
 
-// ---- Style: the approved settings mock-up's colours --------------------------------------
+// ---- Style: the active tone set, read when a control is drawn ----------------------------
 
 /// Panels and buttons: gunmetal at 85% opacity.
-const paint::Rgba panel_colour{
-    kit::hud_colour::panel.r,
-    kit::hud_colour::panel.g,
-    kit::hud_colour::panel.b,
-    kit::hud_colour::panel.a
-};
+const TouchHudColour panel_colour = touch_hud_colour(kit::hud_colour::panel);
 /// Sheets and the radial's ring: darker and nearly opaque, over the battlefield.
-const paint::Rgba sheet_colour{
-    kit::hud_colour::sheet.r,
-    kit::hud_colour::sheet.g,
-    kit::hud_colour::sheet.b,
-    kit::hud_colour::sheet.a
-};
+const TouchHudColour sheet_colour = touch_hud_colour(kit::hud_colour::sheet);
 /// An empty cell of the drawer or the MORE sheet, which a 3.1c gadget covers.
-const paint::Rgba cell_colour{
-    kit::hud_colour::cell.r,
-    kit::hud_colour::cell.g,
-    kit::hud_colour::cell.b,
-    kit::hud_colour::cell.a
-};
+const TouchHudColour cell_colour = touch_hud_colour(kit::hud_colour::cell);
 /// A control a finger rests on: a lighter gunmetal.
-const paint::Rgba pressed_colour{
-    kit::hud_colour::pressed.r,
-    kit::hud_colour::pressed.g,
-    kit::hud_colour::pressed.b,
-    kit::hud_colour::pressed.a
-};
+const TouchHudColour pressed_colour = touch_hud_colour(kit::hud_colour::pressed);
 /// The hairline round panels and buttons.
-const paint::Rgba edge_colour{
-    kit::hud_colour::edge.r,
-    kit::hud_colour::edge.g,
-    kit::hud_colour::edge.b,
-    kit::hud_colour::edge.a
-};
+const TouchHudColour edge_colour = touch_hud_colour(kit::hud_colour::edge);
 /// Lit, latched and armed controls.
-const paint::Rgba lit_colour{
-    kit::hud_colour::lit.r, kit::hud_colour::lit.g, kit::hud_colour::lit.b, kit::hud_colour::lit.a
-};
+const TouchHudColour lit_colour = touch_hud_colour(kit::hud_colour::lit);
 /// A lit control a finger rests on.
-const paint::Rgba lit_pressed_colour{
-    kit::hud_colour::lit_pressed.r,
-    kit::hud_colour::lit_pressed.g,
-    kit::hud_colour::lit_pressed.b,
-    kit::hud_colour::lit_pressed.a
-};
+const TouchHudColour lit_pressed_colour = touch_hud_colour(kit::hud_colour::lit_pressed);
 /// Labels and icons on a lit control.
-const paint::Rgba ink_colour{
-    kit::hud_colour::ink.r, kit::hud_colour::ink.g, kit::hud_colour::ink.b, kit::hud_colour::ink.a
-};
+const TouchHudColour ink_colour = touch_hud_colour(kit::hud_colour::ink);
 /// Labels and icons.
-const paint::Rgba label_colour{
-    kit::hud_colour::label.r,
-    kit::hud_colour::label.g,
-    kit::hud_colour::label.b,
-    kit::hud_colour::label.a
-};
+const TouchHudColour label_colour = touch_hud_colour(kit::hud_colour::label);
 /// The quieter text of the drawer's caption and page dots.
-const paint::Rgba quiet_colour{
-    kit::hud_colour::quiet.r,
-    kit::hud_colour::quiet.g,
-    kit::hud_colour::quiet.b,
-    kit::hud_colour::quiet.a
-};
+const TouchHudColour quiet_colour = touch_hud_colour(kit::hud_colour::quiet);
 /// SELF-DESTRUCT · HOLD's red: its edge, and its fill as the hold fills it.
-const paint::Rgba danger_colour{
-    kit::hud_colour::danger.r,
-    kit::hud_colour::danger.g,
-    kit::hud_colour::danger.b,
-    kit::hud_colour::danger.a
-};
+const TouchHudColour danger_colour = touch_hud_colour(kit::hud_colour::danger);
 /// SELF-DESTRUCT · HOLD's panel before its hold fills it.
-const paint::Rgba danger_panel_colour{
-    kit::hud_colour::danger_panel.r,
-    kit::hud_colour::danger_panel.g,
-    kit::hud_colour::danger_panel.b,
-    kit::hud_colour::danger_panel.a
-};
+const TouchHudColour danger_panel_colour = touch_hud_colour(kit::hud_colour::danger_panel);
 /// SELF-DESTRUCT · HOLD's label before its hold fills it.
-const paint::Rgba danger_label_colour{
-    kit::hud_colour::danger_label.r,
-    kit::hud_colour::danger_label.g,
-    kit::hud_colour::danger_label.b,
-    kit::hud_colour::danger_label.a
-};
+const TouchHudColour danger_label_colour = touch_hud_colour(kit::hud_colour::danger_label);
 /// The lines between the radial's wedges.
-const paint::Rgba wedge_gap_colour{
-    kit::hud_colour::wedge_gap.r,
-    kit::hud_colour::wedge_gap.g,
-    kit::hud_colour::wedge_gap.b,
-    kit::hud_colour::wedge_gap.a
-};
+const TouchHudColour wedge_gap_colour = touch_hud_colour(kit::hud_colour::wedge_gap);
 /// Greyed items show at this opacity.
 constexpr float greyed_opacity = kit::hud_colour::greyed_opacity;
 

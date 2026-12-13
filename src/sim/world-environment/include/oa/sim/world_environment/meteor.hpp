@@ -7,16 +7,17 @@
 // target every strike interval.
 
 #include "oa/core/world.h"
+#include "oa/sim/meteor.hpp"
 
 #include <stdint.h>
 
 namespace oa::sim::world_environment {
 
-inline constexpr float meteor_ticks_per_second = 30.0f;
+inline constexpr float meteor_ticks_per_second = oa::sim::meteor::ticks_per_second;
 // Launch height and speed: 15 world units per tick for 90 ticks.
-inline constexpr oa_fixed meteor_fall_speed = static_cast<oa_fixed>(0xfff10000u);
-inline constexpr int32_t meteor_fall_ticks = 0x5a;
-inline constexpr int32_t meteor_origin_weight = 0xfff;
+inline constexpr oa_fixed meteor_fall_speed = oa::sim::meteor::fall_speed;
+inline constexpr int32_t meteor_fall_ticks = oa::sim::meteor::fall_ticks;
+inline constexpr int32_t meteor_origin_weight = oa::sim::meteor::origin_weight;
 
 #pragma pack(push, 1)
 

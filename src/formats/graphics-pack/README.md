@@ -13,7 +13,9 @@ library `oa-formats-graphics-pack`.
 
 - `read_manifest` reads `oagfx.yaml`. It collects every broken rule and leaves
   the caller's manifest unchanged when any rule is broken. A key the standard
-  does not name is refused. An archive path must already be the stored form.
+  does not name is refused. `supportedGames` left out means `totala`. A file
+  or shader path that contains a colon is refused. An `original` must already
+  be the stored name the picture asks for.
 - `describe` writes `oagfx.yaml:<line>:<column>: <key>: <message>`.
 - `canonical_archive_name`, `archive_names_equal` and `archive_name_hash` are
   the path rules the pack and the enhanced-asset lookup share. The comparison
@@ -27,9 +29,9 @@ not build a lookup.
 
 ## The example
 
-`examples/example-units` is one pack: five 2×2 unit pictures, one model and
-one surface shader, for the base game. The pictures and the model are
-original bytes. The shader is stored; this build does not compile it.
+`examples/example-units` is one pack for the base game. `make_example.py`
+beside it draws five 64×64 face textures and one glTF binary whose nodes
+carry the commander's piece names. The shader text is stored and is not run.
 
 ## Tests
 

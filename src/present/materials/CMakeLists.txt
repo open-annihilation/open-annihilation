@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # How a surface is drawn, and the lookup from an original asset to an enhanced one.
-add_library(oa-present-materials src/materials.cpp)
+add_library(oa-present-materials src/materials.cpp src/installed_pack.cpp)
 add_library(oa::present::materials ALIAS oa-present-materials)
 target_include_directories(oa-present-materials PUBLIC include)
 target_link_libraries(oa-present-materials PUBLIC oa-formats-graphics-pack PRIVATE oa-options)

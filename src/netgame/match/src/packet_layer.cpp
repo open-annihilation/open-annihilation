@@ -90,13 +90,7 @@ void init_channels(PacketLayer* layer) {
 /// @param id Transport id.
 /// @return False without a bound table, or when no player record carries the id.
 bool names_player(const PacketLayer* layer, uint32_t id) {
-    const Player* players = layer->receiver.players;
-    if (players == nullptr)
-        return false;
-    for (std::size_t i = 0; i < OA_PLAYER_COUNT; ++i)
-        if (players[i].player_id == id)
-            return true;
-    return false;
+    return player_id_listed(layer->receiver.players, id);
 }
 
 /// Returns the channel for a destination, claiming a free slot for a new unicast id.
@@ -120,7 +114,8 @@ SendChannel* channel_for(PacketLayer* layer, uint32_t to_id) {
             free_slot = &channel;
     }
     for (std::size_t i = 1;
-         i < channel_count && free_slot == nullptr && layer->receiver.players != nullptr;
+         i < channel_count && free_slot == nullptr && layer->receiver.players.records != nullptr &&
+         layer->receiver.players.count != 0;
          ++i)
         if (!names_player(layer, layer->channels[i].destination_id))
             free_slot = &layer->channels[i];
@@ -276,7 +271,7 @@ void packet_layer_create(PacketLayer* layer) noexcept {
     condenser_init(&layer->send_condenser);
     condenser_init(&layer->receive_condenser);
     layer->traffic = TrafficStats{};
-    layer->receiver.players = nullptr;
+    layer->receiver.players = {};
     frame_receiver_init(&layer->receiver);
     reset_receive(layer);
 }

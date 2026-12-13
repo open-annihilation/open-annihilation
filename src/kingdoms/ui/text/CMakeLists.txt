@@ -23,7 +23,6 @@ if(BUILD_TESTING)
       oa-kingdoms-ui-text
       oa-test-support
       oa-options
-      oa::formats::fnt
-      oa::present)
+      oa::formats::fnt)
   add_test(NAME kingdoms-ui-text COMMAND oa-kingdoms-ui-text-test)
 endif()

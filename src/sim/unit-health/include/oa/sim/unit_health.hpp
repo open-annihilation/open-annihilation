@@ -20,6 +20,9 @@ inline constexpr uint8_t unshared_damage_kind = 11;
 inline constexpr uint8_t mirrored_owner_status = 3;
 inline constexpr uint8_t damage_scaling_flag = 0x02;
 inline constexpr int32_t damage_scaling_limit = 30000;
+/// Type byte of a hit told to another seat. The sender writes this byte
+/// itself and does not read it from the event.
+inline constexpr uint8_t shared_hit_record_type = 0x0b;
 
 // The requested, accepted and gate words of a unit's ResourceAccumulator.
 struct EconomyDebit {
@@ -266,6 +269,8 @@ struct HealthEvent {
     int16_t amount{};
     uint8_t direction{};
     uint8_t kind{};
+    /// Type byte of a hit told to another seat. The sender writes its own.
+    uint8_t record_type{};
 };
 
 // submit_damage builds and submits the event. Healing (kind 10) is applied here;

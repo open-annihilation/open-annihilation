@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Piece position, angle and flags. The shared script host stores them.
-// This group adds no routine.
+// Piece position, angle and flags. This group adds no routine.
 #pragma once
 
 #include <cstdint>
@@ -11,7 +10,7 @@
 
 namespace oa::kingdoms::sim::script::pieces {
 
-/// Bit of a piece's flag word that records a shadow. The shared host ignores that call.
+/// Bit of a piece's flag word that records a shadow.
 inline constexpr uint32_t shadow_bit = 3;
 
 /// Names of this group that have no body yet.

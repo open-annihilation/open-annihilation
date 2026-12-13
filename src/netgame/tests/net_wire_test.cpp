@@ -952,7 +952,7 @@ void receiver_orders_and_holds_frames() {
     oa::Player players[OA_PLAYER_COUNT]{};
     for (std::size_t i = 0; i < OA_PLAYER_COUNT; ++i)
         players[i].player_id = static_cast<uint32_t>(rx->peers[i].peer_id);
-    rx->players = players;
+    rx->players = player_ids_of(players);
     CHECK(
         frame_receiver_accept(rx.get(), 200, 0, first.data(), first.size(), &out) ==
         WireError::unknown_peer

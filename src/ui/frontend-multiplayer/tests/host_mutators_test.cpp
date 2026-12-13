@@ -7,6 +7,9 @@
 // registry that is off or whose downloads are off is said so.
 #include "oa/ui/frontend_multiplayer/host_mutators.hpp"
 
+#include "oa/app/content/service.hpp"
+#include "oa/data/catalogue/catalogue.hpp"
+
 #include <array>
 #include <cstdio>
 #include <string>
@@ -250,6 +253,30 @@ void a_registry_off_or_its_downloads() {
     );
 }
 
+/// The lobby lookup offers a mutator only when the lists for the game being
+/// played show it. A Kingdoms-only entry of the same id and hash is not that
+/// offer; one that omits supportedGames is Total Annihilation and is.
+void a_kingdoms_only_mutator_is_not_offered() {
+    oa::data::catalogue::Package kingdoms;
+    kingdoms.kind = oa::data::catalogue::Kind::oamut;
+    kingdoms.id = "brisk-build";
+    kingdoms.sha256.fill(0x22);
+    kingdoms.supported_games = {"kingdoms"};
+
+    oa::data::catalogue::Package annihilation = kingdoms;
+    annihilation.supported_games.clear();
+
+    expect(
+        kingdoms.id == annihilation.id && kingdoms.sha256 == annihilation.sha256 &&
+            !oa::app::content::package_listed_for(kingdoms, {}),
+        "a Kingdoms-only mutator of the same id and hash is not offered"
+    );
+    expect(
+        oa::app::content::package_listed_for(annihilation, {}),
+        "the same id and hash with supportedGames omitted is listed for Total Annihilation"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -258,6 +285,7 @@ int main() {
     the_prefix_is_only_the_first_sixteen_digits();
     another_release_is_never_fetched();
     a_registry_off_or_its_downloads();
+    a_kingdoms_only_mutator_is_not_offered();
     if (failures != 0)
         std::fprintf(stderr, "%d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;

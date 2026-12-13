@@ -3,6 +3,8 @@
 
 #include "tick_internal.hpp"
 
+#include "oa/sim/unit_events.hpp"
+
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -349,26 +351,39 @@ void TickHost::kill_unit(oa::Unit& record, uint8_t kind) {
         killed_flag = 0;
     } else {
         // A type with no maximum health takes a quotient of 0.
-        const auto maximum = u.type->maximum_health;
-        const auto quotient =
-            maximum != 0 ? (static_cast<int32_t>(u.health) * -100) / static_cast<int32_t>(maximum)
-                         : 0;
-        killed_percent =
-            static_cast<int32_t>(quotient + static_cast<int32_t>(u.previous_health_percent)) / 2;
-        if (killed_percent < 1)
-            killed_percent = 1;
-        if (killed_percent > 100)
-            killed_percent = 100;
+        struct KilledReading {
+            int32_t health{};
+            uint32_t maximum_health{};
+            int32_t previous_percent{};
+        };
+
+        const KilledReading reading{
+            static_cast<int32_t>(u.health),
+            u.type->maximum_health,
+            static_cast<int32_t>(u.previous_health_percent),
+        };
+        killed_percent = sim::unit_events::killed_percent(reading, true);
         if (auto* instance = match.instance(s.unit_index); instance && instance->script()) {
             std::array<int32_t, 4> args{killed_percent, killed_flag, 0, 0};
-            instance->script()->query(ScriptFunction::killed, args);
+            sim::unit_events::run_killed(
+                args.data(), args.size(), [&](int32_t* values, std::size_t) {
+                    std::array<int32_t, 4> query_args{values[0], values[1], values[2], values[3]};
+                    instance->script()->query(ScriptFunction::killed, query_args);
+                    values[0] = query_args[0];
+                    values[1] = query_args[1];
+                    values[2] = query_args[2];
+                    values[3] = query_args[3];
+                }
+            );
             killed_percent = args[0];
             killed_flag = args[1];
         }
     }
-    // Unfinished units leave no wreck.
-    if (std::bit_cast<uint32_t>(s.record.build_remaining) != 0)
-        killed_flag = 0;
+    // Unfinished units leave no wreck. Any bit of the fraction counts,
+    // including a negative zero.
+    killed_flag = sim::unit_events::wreck_left(
+        killed_flag, std::bit_cast<uint32_t>(s.record.build_remaining)
+    );
     // A last attacker whose player's slot has gone free credits nobody, here
     // and on the other players' machines, as in 3.1c.
     if (const auto* attacker_owner = world_player(&match.state(), s.record.last_attacker_owner);

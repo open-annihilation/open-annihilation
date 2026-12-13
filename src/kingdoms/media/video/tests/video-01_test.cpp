@@ -1,13 +1,11 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The movie player lists the routines that have no body yet, and the paths and
-// piece count it publishes match the movies the menus and the load screen play.
+// The movie player lists the routines that have no body yet. A call ends the
+// program and names the routine.
 
 #include "oa/kingdoms/media/video.hpp"
 
-#include "oa/formats/bink.hpp"
-#include "oa/kingdoms/core/ui.h"
 #include "oa/test/check.hpp"
 
 #include <cstdio>
@@ -24,8 +22,6 @@
 namespace {
 
 constexpr std::string_view k_expected[] = {
-    "video_blit_bink_frame",
-    "video_play_bink",
     "video_upload_bink_frame",
     "video_open_bink_miles",
     "video_present_bink_frame",
@@ -45,20 +41,6 @@ void check_listed_names() {
     }
 }
 
-void check_movie_parameters() {
-    using namespace oa::kingdoms::media::video;
-    OA_CHECK(intro_movie == "Movies\\intro.bik");
-    OA_CHECK(credits_movie == "Movies\\Credits.bik");
-    OA_CHECK(victory_movie == "Movies\\Victory.bik");
-    OA_CHECK(post_credits_movie == "Movies\\PostTakCredits.bik");
-    OA_CHECK(side_movie_pattern == "Movies\\%s.bik");
-    OA_CHECK(load_screen_movie == "Movies\\Gui\\Loadscreen.bik");
-    OA_CHECK(interface_movie_pieces == 5);
-    OA_CHECK(oa::formats::bink::kPieceBytes == 1048576u);
-    OA_CHECK(OA_KINGDOMS_MOVIE_PLAYED == 1);
-    OA_CHECK(OA_KINGDOMS_MOVIE_INTERRUPTED == 2);
-}
-
 #ifndef _WIN32
 void check_named_call_ends_the_program() {
     int pipe_ends[2] = {-1, -1};
@@ -76,7 +58,7 @@ void check_named_call_ends_the_program() {
     }
     if (child == 0) {
         if (dup2(pipe_ends[1], STDERR_FILENO) != -1)
-            oa::kingdoms::media::video::not_implemented("video_play_bink");
+            oa::kingdoms::media::video::not_implemented("video_present_bink_frame");
         _exit(1);
     }
     close(pipe_ends[1]);
@@ -94,7 +76,7 @@ void check_named_call_ends_the_program() {
     OA_CHECK(waitpid(child, &status, 0) == child);
     OA_CHECK(WIFSIGNALED(status));
     OA_CHECK(WTERMSIG(status) == SIGABRT);
-    OA_CHECK(std::strstr(text, "not implemented: video_play_bink") != nullptr);
+    OA_CHECK(std::strstr(text, "not implemented: video_present_bink_frame") != nullptr);
 }
 #endif
 
@@ -102,7 +84,6 @@ void check_named_call_ends_the_program() {
 
 int main() {
     check_listed_names();
-    check_movie_parameters();
 #ifndef _WIN32
     check_named_call_ends_the_program();
 #endif

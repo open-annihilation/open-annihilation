@@ -57,7 +57,7 @@ name: Example units
 version: "1.0"
 author:
   name: The Open Annihilation Authors
-game: totala
+licence: Original work.
 )";
 
 /// A manifest that sets every optional field the standard names.
@@ -70,7 +70,8 @@ author:
   email: dev@example.com
 description: Every field.
 priority: 10
-game: kingdoms
+supportedGames: [kingdoms]
+licence: Original work.
 requires:
   engine: ">= 0.0.0"
 homepage: https://example.com/pack
@@ -84,8 +85,8 @@ assets:
     height: 2
     frame: 3
     team: 1
-  - original: objects3d/armcom
-    file: objects3d/armcom
+  - original: objects3d/armcom.3do
+    file: objects3d/armcom.glb
     role: model
 materials:
   - original: textures/armcom.rgba
@@ -188,7 +189,8 @@ void test_every_field() {
     OA_CHECK(manifest.author.email == "dev@example.com");
     OA_CHECK(manifest.description == "Every field.");
     OA_CHECK(manifest.priority == 10);
-    OA_CHECK(manifest.game == pack::Game::kingdoms);
+    OA_CHECK(manifest.supported_games == std::vector<std::string>{"kingdoms"});
+    OA_CHECK(manifest.licence == "Original work.");
     OA_CHECK(manifest.requires_engine == ">= 0.0.0");
     OA_CHECK(manifest.homepage == "https://example.com/pack");
     OA_CHECK(manifest.tags.size() == 1);
@@ -245,10 +247,11 @@ void test_the_example_pack() {
         std::fprintf(stderr, "%s\n", pack::describe(problem).c_str());
     OA_CHECK(manifest.id == "example-units");
     OA_CHECK(manifest.priority == 10);
-    OA_CHECK(manifest.game == pack::Game::totala);
+    OA_CHECK(manifest.supported_games == std::vector<std::string>{"totala"});
+    OA_CHECK(manifest.licence.find("GPL-3.0-only") != std::string::npos);
     OA_CHECK(manifest.requires_engine.empty());
     OA_CHECK(manifest.assets.size() == 6);
-    OA_CHECK(manifest.materials.size() == 5);
+    OA_CHECK(manifest.materials.size() == 1);
     OA_CHECK(manifest.shader == "shaders/surface.glsl");
     int textures = 0;
     int models = 0;
@@ -259,8 +262,16 @@ void test_the_example_pack() {
             ++models;
         std::vector<uint8_t> file;
         OA_CHECK(read_file(root + "/" + asset.file, file));
-        if (asset.role == pack::AssetRole::texture)
-            OA_CHECK(file.size() == 16);
+        if (asset.role == pack::AssetRole::texture) {
+            OA_CHECK(file.size() == 64u * 64u * 4u);
+            OA_CHECK(asset.original.find('/') == std::string::npos);
+            OA_CHECK(asset.original.find('.') == std::string::npos);
+        }
+        if (asset.role == pack::AssetRole::model) {
+            OA_CHECK(asset.original == "objects3d/armcom.3do");
+            OA_CHECK(file.size() >= 4);
+            OA_CHECK(file[0] == 'g' && file[1] == 'l' && file[2] == 'T' && file[3] == 'F');
+        }
     }
     OA_CHECK(textures == 5);
     OA_CHECK(models == 1);
@@ -272,7 +283,120 @@ void test_the_example_pack() {
     }
     std::vector<uint8_t> shader;
     OA_CHECK(read_file(root + "/shaders/surface.glsl", shader));
-    OA_CHECK(!shader.empty());
+    const std::string shader_text{shader.begin(), shader.end()};
+    OA_CHECK(shader_text.find("not run") != std::string::npos);
+}
+
+/// Leaving supportedGames out means the base game. A bad list is refused.
+void test_supported_games() {
+    pack::Manifest omitted;
+    std::vector<pack::Problem> problems;
+    OA_CHECK(pack::read_manifest(as_bytes(kSmall), omitted, problems));
+    OA_CHECK(omitted.supported_games == std::vector<std::string>{"totala"});
+
+    const std::string both = std::string{kSmall} + "supportedGames: [totala, kingdoms]\n";
+    pack::Manifest listed;
+    problems.clear();
+    OA_CHECK(pack::read_manifest(as_bytes(both), listed, problems));
+    OA_CHECK(listed.supported_games == (std::vector<std::string>{"totala", "kingdoms"}));
+
+    const std::string empty = std::string{kSmall} + "supportedGames: []\n";
+    pack::Manifest kept;
+    kept.id = "keep";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(empty), kept, problems));
+    OA_CHECK(kept.id == "keep");
+
+    const std::string bare = std::string{kSmall} + "supportedGames: totala\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(bare), kept, problems));
+    OA_CHECK(kept.id == "keep");
+
+    const std::string repeated = std::string{kSmall} + "supportedGames: [totala, totala]\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(repeated), kept, problems));
+    bool saw_repeat = false;
+    for (const pack::Problem& problem : problems) {
+        if (problem.message.find("repeats") != std::string::npos)
+            saw_repeat = true;
+    }
+    OA_CHECK(saw_repeat);
+
+    const std::string unknown = std::string{kSmall} + "supportedGames: [nope]\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(unknown), kept, problems));
+
+    std::string too_many = std::string{kSmall} + "supportedGames: [";
+    for (int index = 0; index < 17; ++index) {
+        if (index != 0)
+            too_many += ", ";
+        too_many += "totala";
+    }
+    too_many += "]\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(too_many), kept, problems));
+    bool saw_cap = false;
+    for (const pack::Problem& problem : problems) {
+        if (problem.message.find("at most") != std::string::npos)
+            saw_cap = true;
+    }
+    OA_CHECK(saw_cap);
+
+    const std::string no_licence =
+        "oagfx: 1\nid: example-units\nname: Example units\nversion: \"1.0\"\n"
+        "author:\n  name: The Open Annihilation Authors\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(no_licence), kept, problems));
+    OA_CHECK(kept.id == "keep");
+    bool saw_licence = false;
+    for (const pack::Problem& problem : problems) {
+        if (problem.key == "licence")
+            saw_licence = true;
+    }
+    OA_CHECK(saw_licence);
+
+    const std::string old_key = std::string{kSmall} + "game: totala\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(old_key), kept, problems));
+    OA_CHECK(kept.id == "keep");
+    bool saw_game = false;
+    for (const pack::Problem& problem : problems) {
+        if (problem.key == "game")
+            saw_game = true;
+    }
+    OA_CHECK(saw_game);
+}
+
+/// A colon in a file or shader path is refused, and the manifest is unchanged.
+void test_a_colon_in_a_path_is_refused() {
+    const std::string file = std::string{kSmall} + "assets:\n"
+                                                   "  - original: armpanel3\n"
+                                                   "    file: C:/x\n"
+                                                   "    role: texture\n"
+                                                   "    width: 1\n"
+                                                   "    height: 1\n";
+    pack::Manifest manifest;
+    manifest.id = "keep";
+    std::vector<pack::Problem> problems;
+    OA_CHECK(!pack::read_manifest(as_bytes(file), manifest, problems));
+    OA_CHECK(manifest.id == "keep");
+    bool saw_colon = false;
+    for (const pack::Problem& problem : problems) {
+        if (problem.message.find("colon") != std::string::npos)
+            saw_colon = true;
+    }
+    OA_CHECK(saw_colon);
+
+    const std::string shader = std::string{kSmall} + "shader: C:/x.glsl\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(shader), manifest, problems));
+    OA_CHECK(manifest.id == "keep");
+    saw_colon = false;
+    for (const pack::Problem& problem : problems) {
+        if (problem.message.find("colon") != std::string::npos)
+            saw_colon = true;
+    }
+    OA_CHECK(saw_colon);
 }
 
 } // namespace
@@ -283,5 +407,7 @@ int main() {
     test_an_unknown_key_is_refused();
     test_every_field();
     test_the_example_pack();
+    test_supported_games();
+    test_a_colon_in_a_path_is_refused();
     return oa::test::check_exit_status();
 }

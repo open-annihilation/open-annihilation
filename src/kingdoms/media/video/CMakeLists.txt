@@ -14,8 +14,18 @@ if(BUILD_TESTING)
     PRIVATE
       oa-kingdoms-media-video
       oa-test-support
-      oa-options
-      oa::formats::bink
-      oa::kingdoms::core::ui)
+      oa-options)
   add_test(NAME kingdoms-media-video COMMAND oa-kingdoms-media-video-test)
+
+  add_executable(oa-kingdoms-media-video-install-test tests/install_test.cpp)
+  target_link_libraries(oa-kingdoms-media-video-install-test
+    PRIVATE
+      oa-kingdoms-media-video
+      oa-kingdoms-data-defs-sides
+      oa-formats-hpi
+      oa-test-support
+      oa-test-game-data
+      oa-options)
+  oa_add_kingdoms_game_data_test(kingdoms-media-video-data
+    oa-kingdoms-media-video-install-test)
 endif()

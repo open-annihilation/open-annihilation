@@ -63,7 +63,9 @@ OA_KINGDOMS_END
 /* Bytes of the short text stored in a seat's info block. */
 #define OA_KINGDOMS_INFO_TEXT_BYTES 6
 
-/* Samples kept for a seat's pool. The averages sum the older twenty-nine. */
+/* Thirty samples of a seat's pool. The window figures use the older
+ * twenty-nine: the level figure is their average, and the produced and
+ * requested figures are that sum scaled by 30/29. */
 #define OA_KINGDOMS_POOL_SAMPLE_COUNT 30
 
 /* Side is clamped to this domain. A value above the fold threshold is stored
@@ -223,11 +225,11 @@ typedef struct KingdomsPlayerInfo {
 } KingdomsPlayerInfo;
 
 /* One slot of a seat's pool window: the level, what was produced, and what
- * was shared away. Thirty of these follow the named pool values. */
+ * was asked for. Thirty of these follow the named pool values. */
 typedef struct KingdomsPoolSample {
     float level;
     float produced;
-    float shared;
+    float requested;
 } KingdomsPoolSample;
 
 /* The pool a seat's float_object slot points at. The first ten seats get
@@ -239,16 +241,19 @@ typedef struct KingdomsPlayerPool {
                     threshold, otherwise left at 1 */
     float ratio; /* ? level over the scaled production, or 1 when level is at least that product */
     float produced; /* ? accumulates the same term as level */
-    /* Amount this seat gave away during the tick. Sharing adds to it. The
-     * sample step copies it into the newest sample, then stores 0. */
-    float shared;
+    /* Amount asked of the pool during the tick: the full cost of building
+     * and repair work, and what the seat gave to another seat. The sample
+     * step copies it into the newest sample, then stores 0. */
+    float requested;
     float gate;   /* ? when this is above a small threshold, the added term is zero */
     double total; /* ? accumulates the same term as level */
-    /* Running total of the amount taken off level when it was below zero
-     * or above cap. */
-    double clamped;
-    /* The averages sum the older twenty-nine samples. The sample step
-     * writes the newest in the last slot. */
+    /* Running total of what the clamp removed from level: the excess above
+     * cap is added, and a level below zero is added as it stands, which
+     * lowers the total. */
+    double wasted;
+    /* The window figures use the older twenty-nine samples. Only the level
+     * figure is an average. Produced and requested are the same sum scaled
+     * by 30/29. The sample step writes the newest in the last slot. */
     KingdomsPoolSample samples[OA_KINGDOMS_POOL_SAMPLE_COUNT];
 } KingdomsPlayerPool;
 
@@ -659,16 +664,16 @@ OA_ASSERT_OFFSET(KingdomsPlayerPool, level, 0x0);
 OA_ASSERT_OFFSET(KingdomsPlayerPool, cap, 0x4);
 OA_ASSERT_OFFSET(KingdomsPlayerPool, ratio, 0x8);
 OA_ASSERT_OFFSET(KingdomsPlayerPool, produced, 0xc);
-OA_ASSERT_OFFSET(KingdomsPlayerPool, shared, 0x10);
+OA_ASSERT_OFFSET(KingdomsPlayerPool, requested, 0x10);
 OA_ASSERT_OFFSET(KingdomsPlayerPool, gate, 0x14);
 OA_ASSERT_OFFSET(KingdomsPlayerPool, total, 0x18);
-OA_ASSERT_OFFSET(KingdomsPlayerPool, clamped, 0x20);
+OA_ASSERT_OFFSET(KingdomsPlayerPool, wasted, 0x20);
 OA_ASSERT_OFFSET(KingdomsPlayerPool, samples, 0x28);
 
 OA_ASSERT_SIZE(KingdomsPoolSample, 0xc);
 OA_ASSERT_OFFSET(KingdomsPoolSample, level, 0x0);
 OA_ASSERT_OFFSET(KingdomsPoolSample, produced, 0x4);
-OA_ASSERT_OFFSET(KingdomsPoolSample, shared, 0x8);
+OA_ASSERT_OFFSET(KingdomsPoolSample, requested, 0x8);
 
 OA_ASSERT_SIZE(KingdomsPlayer, 0x110);
 OA_ASSERT_OFFSET(KingdomsPlayer, occupied, 0x0);

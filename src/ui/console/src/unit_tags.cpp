@@ -1,39 +1,19 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Mission tag table registration, ordering and lookup.
+// Mission tag table registration. Ordering, lookup and dropping the live
+// count are oa::ui::label_table, over the caller's record. The blocks below
+// are 3.1c's. The table holds up to 256 records.
 #include "oa/ui/console/unit_tags.hpp"
 
-#include <cstring>
+#include "oa/ui/label_table/table.hpp"
+
 #include <iterator>
 
 namespace oa::ui::console {
+namespace label_table = oa::ui::label_table;
+
 namespace {
-
-// Sort runs at or below this length are left to the final insertion pass.
-constexpr ptrdiff_t kInsertionRun = 16;
-
-/// Lowers an ASCII capital letter; other characters are returned unchanged.
-///
-/// @param c Character.
-/// @return The lower-case character.
-char lower_ascii(char c) noexcept {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
-/// Compares two names, ignoring ASCII case.
-///
-/// @param a First name.
-/// @param b Second name.
-/// @return Negative, zero or positive as `a` sorts before, with or after `b`.
-int compare_nocase(const char* a, const char* b) noexcept {
-    for (;; ++a, ++b) {
-        const auto ca = static_cast<unsigned char>(lower_ascii(*a));
-        const auto cb = static_cast<unsigned char>(lower_ascii(*b));
-        if (ca != cb || ca == 0)
-            return static_cast<int>(ca) - static_cast<int>(cb);
-    }
-}
 
 // The four static registration blocks, each in 3.1c's record order.
 // The unnamed Ready record, which sorts first.
@@ -117,175 +97,40 @@ const MissionTagRecord kCommandRecords[] = {
     {"Ready with orders", 0x00000002, {0x07, 0x00, 0x04, 0x00, 0x00}, "QPatrol"},
 };
 
-/// Sorts a range by name with an insertion sort.
-///
-/// A record below the first moves to the front at once; the others move down
-/// until an earlier record is not above them.
-///
-/// @param[in,out] first First record of the range.
-/// @param last One past the last record.
-void insertion_sort(MissionTagRecord* first, MissionTagRecord* last) noexcept {
-    if (first == last)
-        return;
-    for (MissionTagRecord* next = first + 1; next != last; ++next) {
-        const MissionTagRecord value = *next;
-        MissionTagRecord* hole = next;
-        if (mission_tag_less(value, *first)) {
-            std::memmove(first + 1, first, static_cast<size_t>(next - first) * sizeof *first);
-            *first = value;
-            continue;
-        }
-        while (mission_tag_less(value, *(hole - 1))) {
-            *hole = *(hole - 1);
-            --hole;
-        }
-        *hole = value;
-    }
-}
-
-/// Insertion-sorts a range whose every record has a smaller-or-equal record before it.
-///
-/// Past the first run every record has a smaller-or-equal record before it,
-/// so the inner loop needs no bound check.
-///
-/// @param[in,out] first First record to place.
-/// @param last One past the last record.
-void unguarded_insertion_sort(MissionTagRecord* first, MissionTagRecord* last) noexcept {
-    for (MissionTagRecord* next = first; next != last; ++next) {
-        const MissionTagRecord value = *next;
-        MissionTagRecord* hole = next;
-        while (mission_tag_less(value, *(hole - 1))) {
-            *hole = *(hole - 1);
-            --hole;
-        }
-        *hole = value;
-    }
-}
-
-/// Picks the median of three records by name.
-///
-/// @param a First record.
-/// @param b Middle record.
-/// @param c Last record.
-/// @return The record whose name lies between the other two.
-const MissionTagRecord& median_of_three(
-    const MissionTagRecord& a, const MissionTagRecord& b, const MissionTagRecord& c
-) noexcept {
-    if (mission_tag_less(a, b)) {
-        if (mission_tag_less(b, c))
-            return b;
-        return mission_tag_less(a, c) ? c : a;
-    }
-    if (mission_tag_less(a, c))
-        return a;
-    return mission_tag_less(b, c) ? c : b;
-}
-
-/// Partitions a range around a pivot name.
-///
-/// @param[in,out] first First record of the range.
-/// @param last One past the last record.
-/// @param pivot Pivot record (a copy, so swaps do not move it).
-/// @return The first record of the upper part; every record before it is not
-///         above the pivot and every record from it on is not below.
-MissionTagRecord*
-partition(MissionTagRecord* first, MissionTagRecord* last, const MissionTagRecord& pivot) noexcept {
-    for (;;) {
-        while (mission_tag_less(*first, pivot))
-            ++first;
-        --last;
-        while (mission_tag_less(pivot, *last))
-            --last;
-        if (!(first < last))
-            return first;
-        const MissionTagRecord swap = *first;
-        *first = *last;
-        *last = swap;
-        ++first;
-    }
-}
-
-/// Quicksorts a range until every unsorted run is at most kInsertionRun records.
-///
-/// The pivot is the median of the first, middle and last records. The smaller
-/// side is sorted by recursion and the larger one by the loop, which bounds
-/// the recursion depth. The runs left are ordered by the insertion pass.
-///
-/// @param[in,out] first First record of the range.
-/// @param last One past the last record.
-void quicksort_runs(MissionTagRecord* first, MissionTagRecord* last) noexcept {
-    while (last - first > kInsertionRun) {
-        const MissionTagRecord pivot =
-            median_of_three(*first, first[(last - first) / 2], *(last - 1));
-        MissionTagRecord* middle = partition(first, last, pivot);
-        if (middle - first < last - middle) {
-            quicksort_runs(first, middle);
-            first = middle;
-        } else {
-            quicksort_runs(middle, last);
-            last = middle;
-        }
-    }
-}
-
 } // namespace
 
 bool mission_tag_less(const MissionTagRecord& a, const MissionTagRecord& b) noexcept {
-    return compare_nocase(a.name, b.name) < 0;
+    return label_table::label_less(a, b);
 }
 
 bool mission_tag_name_less(const MissionTagRecord& record, const char* name) noexcept {
-    return compare_nocase(record.name, name) < 0;
+    return label_table::label_name_less(record, name);
 }
 
 void mission_tags_sort(MissionTagRecord* first, MissionTagRecord* last) noexcept {
-    if (last - first <= kInsertionRun) {
-        insertion_sort(first, last);
-        return;
-    }
-    quicksort_runs(first, last);
-    insertion_sort(first, first + kInsertionRun);
-    unguarded_insertion_sort(first + kInsertionRun, last);
+    label_table::labels_sort(first, last);
 }
 
 bool mission_tags_insert(
     MissionTagTable* table, const MissionTagRecord* block, uint32_t count
 ) noexcept {
-    if (count > kMissionTagCapacity - table->count)
-        return false;
-    std::memcpy(table->records + table->count, block, count * sizeof *block);
-    table->count += count;
-    mission_tags_sort(table->records, table->records + table->count);
-    return true;
+    return label_table::labels_insert(
+        table->records, &table->count, kMissionTagCapacity, block, count
+    );
 }
 
 const MissionTagRecord* mission_tags_lower_bound(
     const MissionTagRecord* first, const MissionTagRecord* last, const char* name
 ) noexcept {
-    ptrdiff_t length = last - first;
-    while (length > 0) {
-        const ptrdiff_t half = length / 2;
-        const MissionTagRecord* middle = first + half;
-        if (mission_tag_name_less(*middle, name)) {
-            first = middle + 1;
-            length -= half + 1;
-        } else {
-            length = half;
-        }
-    }
-    return first;
+    return label_table::labels_lower_bound(first, last, name);
 }
 
 uint8_t mission_tags_find(const MissionTagTable* table, const char* name) noexcept {
-    const MissionTagRecord* end = table->records + table->count;
-    const MissionTagRecord* found = mission_tags_lower_bound(table->records, end, name);
-    if (found == end || compare_nocase(found->name, name) != 0)
-        return 0;
-    return static_cast<uint8_t>(found - table->records);
+    return label_table::labels_find(table->records, table->count, name);
 }
 
 const MissionTagRecord* mission_tags_entry(const MissionTagTable* table, uint8_t index) noexcept {
-    return index < table->count ? &table->records[index] : nullptr;
+    return label_table::labels_entry(table->records, table->count, index);
 }
 
 bool register_ground_missions(MissionTagTable* table) noexcept {

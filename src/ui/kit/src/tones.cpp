@@ -97,6 +97,7 @@ struct ToneTable {
     Colour hud_wedge_gap{};
 };
 
+// Each colour is red, green and blue.
 constexpr ToneTable kTotalAnnihilation{
     .band = hex_colour(0x12, 0x14, 0x10),
     .list = hex_colour(0x17, 0x1a, 0x15),

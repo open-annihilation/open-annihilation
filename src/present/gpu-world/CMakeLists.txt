@@ -6,7 +6,7 @@
 # test, so that a part lands and is tested alone. A unit frame can be drawn
 # here when a truecolour picture stands in for a palette frame.
 add_library(oa-present-gpu-world src/terrain_atlas.cpp src/terrain_pictures.cpp src/sprite_pages.cpp
-  src/model_meshes.cpp src/face_textures.cpp src/card_rotation.cpp)
+  src/sprite_pictures.cpp src/model_meshes.cpp src/face_textures.cpp src/card_rotation.cpp)
 add_library(oa::present::gpu_world ALIAS oa-present-gpu-world)
 target_include_directories(oa-present-gpu-world PUBLIC include)
 # The terrain atlas reads a parsed TNT map and the palette bytes; the sprite
@@ -78,9 +78,20 @@ if(BUILD_TESTING)
   # team frames kept, and the classic model image left unchanged.
   add_executable(oa-present-gpu-world-face-textures-test tests/face_textures_test.cpp)
   target_link_libraries(oa-present-gpu-world-face-textures-test PRIVATE oa-present-gpu-world
-    oa-test-support)
+    oa-app-package-install oa-formats-zip oa-formats-gltf oa-present-model-binding
+    oa-base-sha256 ZLIB::ZLIB oa-test-support)
+  target_compile_definitions(oa-present-gpu-world-face-textures-test PRIVATE
+    "OA_GRAPHICS_PACK_EXAMPLES=\"${PROJECT_SOURCE_DIR}/src/formats/graphics-pack/examples/example-units\"")
   add_test(NAME present-gpu-world-face-textures COMMAND oa-present-gpu-world-face-textures-test)
   set_tests_properties(present-gpu-world-face-textures PROPERTIES TIMEOUT 60)
+
+  # Truecolour sprites: a feature and an explosion drawn from pictures with
+  # their own alpha, held to stored frames, on the original animation's clock.
+  add_executable(oa-present-gpu-world-sprite-pictures-test tests/sprite_pictures_test.cpp)
+  target_link_libraries(oa-present-gpu-world-sprite-pictures-test PRIVATE oa-present-gpu-world
+    oa-sim-sprite-animation oa-test-support)
+  add_test(NAME present-gpu-world-sprite-pictures COMMAND oa-present-gpu-world-sprite-pictures-test)
+  set_tests_properties(present-gpu-world-sprite-pictures PROPERTIES TIMEOUT 60)
 
   # Truecolour terrain: a replacement picture sharper than the tiles, the
   # stored frame, and the byte budget of the largest shipped map.

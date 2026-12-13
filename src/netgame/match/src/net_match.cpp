@@ -3059,7 +3059,7 @@ void net_match_begin(
             &world->player_info[slot]
         )[player_info_recorder_protocol_offset];
     m->phase = NetPhase::loading;
-    connection->packets->receiver.players = world->game.players;
+    connection->packets->receiver.players = player_ids_of(world->game.players);
     connection->packets->send_options = &world->game;
     auto& game = world->game;
     game.session_flags = static_cast<uint8_t>(game.session_flags | kNetFlagLive);

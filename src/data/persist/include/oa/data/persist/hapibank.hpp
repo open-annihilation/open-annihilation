@@ -1,238 +1,59 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// HAPIBANK: the savegame container. A bank holds named accounts; an account
-// holds typed fields (integer, double, string) and byte blobs addressed by id
-// or name. Field and blob calls act on the currently open account, and blob
-// byte I/O on that account's open blob, as in the game.
+// HAPIBANK: Total Annihilation's savegame container. The bank, its accounts
+// and the block codec live in the shared saved-game bank. This header keeps
+// this game's record layout and description, and the calls its sources
+// already make.
 #pragma once
+
+#include "oa/data/save_bank/bank.hpp"
 
 #include <cstddef>
 #include <cstdint>
 
 namespace oa::data::persist {
 
-enum class BankFieldType : int32_t { unset = 0, integer = 1, real = 2, text = 3 };
+using save_bank::BankFieldType;
+using save_bank::BankField;
+using save_bank::BankBlob;
+using save_bank::BankAccount;
+using save_bank::BankAccounts;
+using save_bank::Bank;
+using save_bank::ByteImage;
+using save_bank::byte_image_free;
+using save_bank::byte_image_assign;
+using save_bank::bank_init;
+using save_bank::bank_destroy;
+using save_bank::bank_reset;
+using save_bank::bank_open_account;
+using save_bank::bank_find_field;
+using save_bank::bank_has_field;
+using save_bank::bank_set_int;
+using save_bank::bank_set_real;
+using save_bank::bank_set_text;
+using save_bank::bank_get_int;
+using save_bank::bank_get_real;
+using save_bank::bank_get_text;
+using save_bank::bank_find_blob_id;
+using save_bank::bank_find_blob_name;
+using save_bank::bank_open_blob_id;
+using save_bank::bank_open_blob_name;
+using save_bank::bank_blob_size;
+using save_bank::bank_blob_seek;
+using save_bank::bank_blob_read;
+using save_bank::bank_blob_write;
+using save_bank::bank_image_byte_limit;
+using save_bank::bank_pool_append;
+using save_bank::bank_format_audit;
+using save_bank::BankError;
+using save_bank::FileSink;
+using save_bank::FileSource;
+using save_bank::stdio_file_sink;
+using save_bank::stdio_file_source;
+using save_bank::BankLayout;
 
-struct BankField {
-    char* name{};
-    BankFieldType type{};
-    int32_t integer{};
-    double real{};
-    char* text{}; // owned when type == text
-};
-
-struct BankBlob {
-    int32_t named{}; // 0: addressed by id, 1: by name
-    int32_t id{};
-    char* name{};
-    int32_t size{};
-    int32_t position{};
-    uint8_t* data{};
-};
-
-struct BankAccount {
-    char* name{};
-    int32_t field_count{};
-    int32_t blob_count{};
-    int32_t open_blob{}; // -1 none
-    BankField* fields{};
-    BankBlob* blobs{};
-};
-
-struct BankAccounts {
-    int32_t count{};
-    BankAccount* items{};
-    int32_t open{}; // -1 none
-};
-
-// A bank: its account table.
-struct Bank {
-    BankAccounts* accounts{};
-};
-
-// Growable byte buffer used for bank images, audit text and file contents.
-struct ByteImage {
-    uint8_t* data{};
-    uint32_t size{};
-    uint32_t capacity{};
-};
-
-/// Frees a byte buffer and empties it.
-///
-/// @param[in,out] image buffer to release
-void byte_image_free(ByteImage* image);
-
-/// Replaces a byte buffer's contents, reusing its storage when it is large enough.
-///
-/// @param[in,out] image buffer to fill; its size is 0 when the call fails
-/// @param data bytes to copy; may be null when `size` is 0
-/// @param size number of bytes; at most bank_image_byte_limit
-/// @return false when the buffer cannot grow
-bool byte_image_assign(ByteImage* image, const uint8_t* data, uint32_t size);
-
-/// Clears the account-table pointer without releasing it.
-///
-/// @param[out] bank bank to reset
-void bank_init(Bank* bank);
-
-/// Releases every account, field, string and blob, and the account table.
-///
-/// @param[in,out] bank bank to release; left with no account table
-void bank_destroy(Bank* bank);
-
-/// Releases the bank and starts an empty account table with no open account.
-///
-/// @param[in,out] bank bank to reset
-/// @return false when the table cannot be allocated (the bank is left without one)
-bool bank_reset(Bank* bank);
-
-/// Opens an account by name, creating it when absent.
-///
-/// Opening an account closes its open blob.
-///
-/// @param[in,out] bank bank with an account table
-/// @param name account name, matched case-insensitively; copied for a new account
-/// @return true when the account already existed; false when it was created,
-///     when there is no table or no name, or when the creation failed (which
-///     leaves no account open)
-bool bank_open_account(Bank* bank, const char* name);
-
-/// Finds a field in the open account, optionally appending an unset one.
-///
-/// @param[in,out] bank bank with an open account
-/// @param name field name, matched case-insensitively; copied for a new field
-/// @param create true to append the field when it is absent
-/// @return field index, or -1 when absent (and not created), when no account
-///     is open or `name` is null
-int32_t bank_find_field(Bank* bank, const char* name, bool create);
-
-/// Tests whether the open account has a field, of any type.
-///
-/// @param[in,out] bank bank with an open account
-/// @param name field name, matched case-insensitively
-/// @return true when the field exists
-bool bank_has_field(Bank* bank, const char* name);
-
-/// Stores an integer field in the open account, replacing any value of any type.
-///
-/// @param[in,out] bank bank with an open account
-/// @param name field name, matched case-insensitively
-/// @param value value to store
-/// @return false when no account is open or the field cannot be created
-bool bank_set_int(Bank* bank, const char* name, int32_t value);
-
-/// Stores a double field in the open account, replacing any value of any type.
-///
-/// @param[in,out] bank bank with an open account
-/// @param name field name, matched case-insensitively
-/// @param value value to store
-/// @return false when no account is open or the field cannot be created
-bool bank_set_real(Bank* bank, const char* name, double value);
-
-/// Stores a copy of a string field in the open account, replacing any value of any type.
-///
-/// @param[in,out] bank bank with an open account
-/// @param name field name, matched case-insensitively
-/// @param value NUL-terminated text to copy
-/// @return false when `value` is null, no account is open or an allocation fails
-bool bank_set_text(Bank* bank, const char* name, const char* value);
-
-/// Reads an integer field of the open account.
-///
-/// @param[in,out] bank bank with an open account
-/// @param name field name, matched case-insensitively
-/// @param fallback value returned when the field is missing or not an integer
-/// @return the stored integer, or `fallback`
-int32_t bank_get_int(Bank* bank, const char* name, int32_t fallback);
-
-/// Reads a double field of the open account.
-///
-/// @param[in,out] bank bank with an open account
-/// @param name field name, matched case-insensitively
-/// @param fallback value returned when the field is missing or not a double
-/// @return the stored double, or `fallback`
-double bank_get_real(Bank* bank, const char* name, double fallback);
-
-/// Reads a string field of the open account.
-///
-/// @param[in,out] bank bank with an open account
-/// @param name field name, matched case-insensitively
-/// @param fallback value returned when the field is missing or not a string
-/// @return the stored text, owned by the bank, or `fallback`
-const char* bank_get_text(Bank* bank, const char* name, const char* fallback);
-
-/// Finds an id-addressed blob in the open account, optionally appending an empty one.
-///
-/// @param[in,out] bank bank with an open account
-/// @param id blob id
-/// @param create true to append the blob when it is absent
-/// @return blob index, or -1 when absent (and not created) or no account is open
-int32_t bank_find_blob_id(Bank* bank, int32_t id, bool create);
-
-/// Finds a name-addressed blob in the open account, optionally appending an empty one.
-///
-/// @param[in,out] bank bank with an open account
-/// @param name blob name, matched case-insensitively; copied for a new blob
-/// @param create true to append the blob when it is absent
-/// @return blob index, or -1 when absent (and not created), when no account is
-///     open or `name` is null
-int32_t bank_find_blob_name(Bank* bank, const char* name, bool create);
-
-/// Makes an id-addressed blob of the open account current, creating it when absent.
-///
-/// The blob keeps its read/write position.
-///
-/// @param[in,out] bank bank with an open account
-/// @param id blob id
-/// @return true when the blob holds data
-bool bank_open_blob_id(Bank* bank, int32_t id);
-
-/// Makes a name-addressed blob of the open account current, creating it when absent.
-///
-/// The blob keeps its read/write position.
-///
-/// @param[in,out] bank bank with an open account
-/// @param name blob name, matched case-insensitively
-/// @return true when the blob holds data
-bool bank_open_blob_name(Bank* bank, const char* name);
-
-/// Returns the size of the open blob.
-///
-/// @param bank bank with an open account and blob
-/// @return size in bytes, or 0 when no blob is open
-int32_t bank_blob_size(const Bank* bank);
-
-/// Moves the open blob's read/write position.
-///
-/// @param[in,out] bank bank with an open account and blob; nothing happens without one
-/// @param position byte offset, clamped to [0, size]
-void bank_blob_seek(Bank* bank, int32_t position);
-
-/// Reads bytes from the open blob at its position and advances it.
-///
-/// @param[in,out] bank bank with an open account and blob
-/// @param[out] out destination for up to `bytes` bytes
-/// @param bytes number of bytes wanted
-/// @return number of bytes read: fewer at the end of the blob, 0 when no blob is open
-uint32_t bank_blob_read(Bank* bank, void* out, uint32_t bytes);
-
-/// Writes bytes into the open blob at its position, growing the blob, and advances it.
-///
-/// @param[in,out] bank bank with an open account and blob
-/// @param data bytes to write
-/// @param bytes number of bytes
-/// @return `bytes`, or 0 when no blob is open, the blob would pass 2 GiB or it
-///     cannot grow
-uint32_t bank_blob_write(Bank* bank, const void* data, uint32_t bytes);
-
-/// Largest bank image read or written, in bytes: the file, an account's
-/// unpacked data, the unpacked name pool, and the blob bytes one read copies
-/// in all. A save of the most units the engine plays, 65,530, stays under
-/// 260 MB.
-inline constexpr uint32_t bank_image_byte_limit = 512u << 20;
-
-// On-disk layout.
+// On-disk layout of a Total Annihilation saved-game bank.
 inline constexpr char bank_magic[8] = {'H', 'A', 'P', 'I', 'B', 'A', 'N', 'K'};
 inline constexpr uint32_t bank_header_bytes = 0x22;
 inline constexpr uint32_t bank_format_version = 1;
@@ -252,11 +73,56 @@ inline constexpr std::size_t size = 0x0, name = 0x4, int_count = 0x8, real_count
                              text_count = 0x10, blob_count = 0x14, packed = 0x18;
 } // namespace account_header
 
+/// Returns the record layout of a Total Annihilation saved-game bank.
+///
+/// @return header, account and entry positions for this game's files
+inline constexpr BankLayout totala_bank_layout() {
+    BankLayout layout{};
+    layout.header_bytes = bank_header_bytes;
+    layout.format_version = bank_format_version;
+    for (std::size_t i = 0; i < sizeof(bank_magic); ++i)
+        layout.magic[i] = bank_magic[i];
+    layout.magic_bytes = static_cast<uint32_t>(sizeof(bank_magic));
+    layout.magic_at = static_cast<uint32_t>(bank_header::magic);
+    layout.description_at = static_cast<uint32_t>(bank_header::description);
+    layout.pool_offset_at = static_cast<uint32_t>(bank_header::pool_offset);
+    layout.first_account_at = static_cast<uint32_t>(bank_header::first_account);
+    layout.version_at = static_cast<uint32_t>(bank_header::version);
+    layout.pool_packed_at = static_cast<uint32_t>(bank_header::pool_packed);
+    layout.account_header_bytes = account_header_bytes;
+    layout.account_size_at = static_cast<uint32_t>(account_header::size);
+    layout.account_name_at = static_cast<uint32_t>(account_header::name);
+    layout.account_int_count_at = static_cast<uint32_t>(account_header::int_count);
+    layout.account_real_count_at = static_cast<uint32_t>(account_header::real_count);
+    layout.account_text_count_at = static_cast<uint32_t>(account_header::text_count);
+    layout.account_blob_count_at = static_cast<uint32_t>(account_header::blob_count);
+    layout.account_packed_at = static_cast<uint32_t>(account_header::packed);
+    layout.packed_flag = 1;
+    layout.int_stride = int_entry_bytes;
+    layout.int_name_at = 0;
+    layout.int_value_at = 4;
+    layout.real_stride = real_entry_bytes;
+    layout.real_name_at = 0;
+    layout.real_bits_at = 4;
+    layout.text_stride = text_entry_bytes;
+    layout.text_name_at = 0;
+    layout.text_value_at = 4;
+    layout.blob_stride = blob_entry_bytes;
+    layout.blob_name_at = 0;
+    layout.blob_id_at = 4;
+    layout.blob_data_at = 8;
+    layout.blob_size_at = 12;
+    layout.blob_id_marker = -1;
+    layout.carry_real_name_into_blob_id = true;
+    layout.blob_id_initial = 0;
+    return layout;
+}
+
 /// Serializes a bank as a HAPIBANK file image.
 ///
 /// The header comes first, then one record per account (accounts with
 /// neither fields nor blobs are omitted), then the string pool, which is
-/// LZ77-packed when that is smaller.
+/// LZ77-packed when that is smaller. The image uses this game's record layout.
 ///
 /// @param bank bank to write; must hold at least one account
 /// @param description description stored in the pool; null counts as ""
@@ -264,15 +130,17 @@ inline constexpr std::size_t size = 0x0, name = 0x4, int_count = 0x8, real_count
 /// @param[out] out image; its previous contents are replaced
 /// @return false when the bank is empty or a buffer cannot grow
 /// @quirk The pool's packing budget uses the zlib percentage although LZ77 packs it.
-bool bank_write_image(
-    const Bank* bank, const char* description, bool pack_accounts, ByteImage* out
-);
+inline bool
+bank_write_image(const Bank* bank, const char* description, bool pack_accounts, ByteImage* out) {
+    return save_bank::bank_write_image(bank, description, pack_accounts, out, totala_bank_layout());
+}
 
 /// Appends one account record to an image; its names and strings go to a pool.
 ///
 /// The record holds a 32-byte header, then the integer, double, string and
 /// blob entry tables and the blob bytes; blob data offsets are file positions
-/// of the unpacked record. Blobs of size 0 are left out.
+/// of the unpacked record. Blobs of size 0 are left out. The record uses this
+/// game's layout.
 ///
 /// @param bank bank holding the account
 /// @param account account index
@@ -281,38 +149,20 @@ bool bank_write_image(
 /// @param pack true to LZ77-pack the payload when that is smaller
 /// @return false when a buffer cannot grow; an account with neither fields nor
 ///     blobs writes nothing and succeeds
-/// @quirk The id slot of a named blob entry repeats the name offset of the
-///     previous double or the id of the previous id-addressed blob, whichever
-///     came last (0 before either).
-bool bank_write_account(
-    const Bank* bank, int32_t account, ByteImage* file, ByteImage* pool, bool pack
-);
-
-/// Appends a NUL-terminated string to a pool.
-///
-/// @param[in,out] pool string pool
-/// @param text text to append, with its terminator
-/// @return the string's offset in the pool, or -1 when the pool cannot grow
-int32_t bank_pool_append(ByteImage* pool, const char* text);
-
-/// Formats the human-readable account listing written next to a save on request.
-///
-/// Lists every account with its fields (value and type) and blobs (id or name
-/// and size). Line ends are CRLF, as in 3.1c's listing.
-///
-/// @param bank bank to list
-/// @param[out] out text; its previous contents are replaced
-/// @return false when the bank has no account table or the buffer cannot grow
-bool bank_format_audit(const Bank* bank, ByteImage* out);
-
-struct BankError {
-    char message[160]{};
-};
+/// @quirk This game's layout carries a double's name offset into the id slot
+///     of a later named blob, and starts that slot at 0. An id-addressed blob
+///     stores its id there for a named blob that follows it. A reader ignores
+///     the slot of a named blob.
+inline bool
+bank_write_account(const Bank* bank, int32_t account, ByteImage* file, ByteImage* pool, bool pack) {
+    return save_bank::bank_write_account(bank, account, file, pool, pack, totala_bank_layout());
+}
 
 /// Replaces a bank with the accounts of a HAPIBANK image.
 ///
 /// The header, layout and (optionally) description are checked before the
-/// bank is reset; the string pool is unpacked when packed.
+/// bank is reset; the string pool is unpacked when packed. The image is read
+/// as this game's record layout.
 ///
 /// @param[in,out] bank bank to replace
 /// @param image file image
@@ -323,49 +173,24 @@ struct BankError {
 /// @param[out] error receives a message on failure (cleared first); may be null
 /// @return false when the image is not a version-1 HAPIBANK, is out of range,
 ///     fails to unpack, has another description or holds a malformed account
-bool bank_read_image(
+inline bool bank_read_image(
     Bank* bank,
     const uint8_t* image,
     uint32_t size,
     const char* description,
     const char* only_account,
     BankError* error
-);
-
-// Platform file boundary.
-struct FileSink {
-    void* context{};
-    bool (*write_file)(void* context, const char* path, const uint8_t* data, std::size_t size) =
-        nullptr;
-};
-
-struct FileSource {
-    void* context{};
-    bool (*read_file)(void* context, const char* path, ByteImage* out) = nullptr;
-};
-
-/// Returns a file sink that writes whole files through C stdio.
-///
-/// The sink reads its paths as UTF-8 and opens each by its wide spelling on
-/// Windows, so that a name outside the system's code page, such as a save
-/// named in Chinese or a user folder under such a name, is written whatever
-/// the code page. A path that is not UTF-8 opens nothing.
-///
-/// @return the sink; it needs no context
-FileSink stdio_file_sink();
-
-/// Returns a file source that reads whole files (up to bank_image_byte_limit) through C stdio.
-///
-/// The source reads its paths as UTF-8, as stdio_file_sink does.
-///
-/// @return the source; it needs no context
-FileSource stdio_file_source();
+) {
+    return save_bank::bank_read_image(
+        bank, image, size, description, only_account, error, totala_bank_layout()
+    );
+}
 
 /// Writes a bank to a file.
 ///
 /// With `audit`, the audit listing is written first beside it (same name with
 /// its extension replaced by .cpa, however long the path); a failed audit
-/// write is ignored.
+/// write is ignored. The file uses this game's record layout.
 ///
 /// @param bank bank to write; must hold at least one account
 /// @param path file path
@@ -375,14 +200,18 @@ FileSource stdio_file_source();
 /// @param files file boundary
 /// @return false when the bank is empty, an argument is null, or the image
 ///     cannot be built or written
-bool bank_write_file(
+inline bool bank_write_file(
     const Bank* bank,
     const char* path,
     const char* description,
     bool pack_accounts,
     bool audit,
     const FileSink* files
-);
+) {
+    return save_bank::bank_write_file(
+        bank, path, description, pack_accounts, audit, files, totala_bank_layout()
+    );
+}
 
 /// Replaces a bank with the accounts of a HAPIBANK file.
 ///
@@ -393,14 +222,18 @@ bool bank_write_file(
 /// @param files file boundary
 /// @param[out] error receives a message on failure; may be null
 /// @return false when the file cannot be read or bank_read_image fails
-bool bank_read_file(
+inline bool bank_read_file(
     Bank* bank,
     const char* path,
     const char* description,
     const char* only_account,
     const FileSource* files,
     BankError* error
-);
+) {
+    return save_bank::bank_read_file(
+        bank, path, description, only_account, files, error, totala_bank_layout()
+    );
+}
 
 // Description string the game stores in every save.
 inline constexpr const char* savegame_description = "Total Annihilation 3.0";

@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A wind change starts one script. The shared call table has no such name.
-// This group adds no routine.
+// A wind change starts one script. This group adds no routine.
 #pragma once
 
 #include <span>

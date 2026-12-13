@@ -1,0 +1,206 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Reads one installed graphics pack into a lookup. The shader text is read
+// so a missing file is noticed, and then discarded: it is not run.
+
+#include "oa/present/materials/installed_pack.hpp"
+
+#include "oa/formats/graphics_pack.hpp"
+
+#include <cstdint>
+#include <fstream>
+#include <iterator>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace oa::present::materials {
+namespace {
+
+namespace fs = std::filesystem;
+namespace packs = oa::formats::graphics_pack;
+
+/// The most bytes of one picture or model this loader will read.
+constexpr std::size_t most_asset_bytes = 256u * 1024u * 1024u;
+
+/// The most bytes of a shader file. The text is not run.
+constexpr std::size_t most_shader_bytes = 256u * 1024u;
+
+/// Reads a file, stopping once it passes `most` bytes.
+///
+/// @param path the file
+/// @param most the most bytes accepted
+/// @param[out] bytes the bytes, when the file was within the limit
+/// @param[out] error why it was not read
+/// @return true when `bytes` holds the file
+bool read_capped(
+    const fs::path& path, std::size_t most, std::vector<uint8_t>& bytes, std::string& error
+) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        error = "the pack is missing a file it names";
+        return false;
+    }
+    bytes.clear();
+    for (std::istreambuf_iterator<char> at{in}, end; at != end; ++at) {
+        if (bytes.size() >= most) {
+            error = "a file in the pack is larger than it may be";
+            return false;
+        }
+        bytes.push_back(static_cast<uint8_t>(*at));
+    }
+    return true;
+}
+
+/// Joins a package path onto a folder, refusing a colon before the join.
+///
+/// @param folder the pack folder
+/// @param relative the package path
+/// @param[out] joined the file, when the path was safe
+/// @param[out] error why the path was refused
+/// @return true when `joined` was set
+bool join_pack_file(
+    const fs::path& folder, std::string_view relative, fs::path& joined, std::string& error
+) {
+    if (relative.find(':') != std::string_view::npos) {
+        error = "the pack names a path with a colon, and it is not joined to the folder";
+        return false;
+    }
+    if (relative.empty() || relative.find('\\') != std::string_view::npos ||
+        relative.front() == '/') {
+        error = "the pack names a path this folder will not join";
+        return false;
+    }
+    joined = folder;
+    std::size_t start = 0;
+    while (start < relative.size()) {
+        const std::size_t slash = relative.find('/', start);
+        const std::string_view part = relative.substr(
+            start, slash == std::string_view::npos ? std::string_view::npos : slash - start
+        );
+        if (part.empty() || part == "." || part == "..") {
+            error = "the pack names a path this folder will not join";
+            return false;
+        }
+        joined /= std::string{part};
+        if (slash == std::string_view::npos)
+            break;
+        start = slash + 1;
+    }
+    return true;
+}
+
+/// Installs one asset from the folder.
+///
+/// @param folder the pack folder
+/// @param asset the manifest's asset
+/// @param source the pack id and priority
+/// @param lookup the lookup
+/// @param[out] error why it was not installed
+/// @return true when the asset was installed
+bool install_asset(
+    const fs::path& folder,
+    const packs::Asset& asset,
+    AssetSource source,
+    Lookup& lookup,
+    std::string& error
+) {
+    fs::path path;
+    if (!join_pack_file(folder, asset.file, path, error))
+        return false;
+    std::vector<uint8_t> bytes;
+    if (!read_capped(path, most_asset_bytes, bytes, error))
+        return false;
+    if (asset.role == packs::AssetRole::model) {
+        if (bytes.empty()) {
+            error = "the pack's model is empty";
+            return false;
+        }
+        ModelAsset model;
+        model.name = asset.original;
+        model.bytes = bytes;
+        const InstallResult result = lookup.install(model, source);
+        if (result.status == InstallStatus::refused) {
+            error = "the pack's model was not installed";
+            return false;
+        }
+        return true;
+    }
+    const std::size_t channels = packs::bytes_per_pixel_of(asset.format);
+    const uint64_t count =
+        static_cast<uint64_t>(asset.width) * static_cast<uint64_t>(asset.height) * channels;
+    if (asset.width <= 0 || asset.height <= 0 || count != bytes.size()) {
+        error = "the pack's picture is not the size it names";
+        return false;
+    }
+    TextureAsset texture;
+    texture.name = asset.original;
+    texture.picture.width = static_cast<uint32_t>(asset.width);
+    texture.picture.height = static_cast<uint32_t>(asset.height);
+    texture.picture.pixels = bytes;
+    texture.picture.format = asset.format;
+    texture.frame = asset.frame;
+    texture.team = asset.team;
+    const InstallResult result = lookup.install(texture, source);
+    if (result.status == InstallStatus::refused) {
+        error = "the pack's picture was not installed";
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+std::unique_ptr<Lookup> lookup_from_installed_folder(
+    const fs::path& folder, bool programmable_materials, std::string& error
+) {
+    if (!programmable_materials) {
+        error.clear();
+        return nullptr;
+    }
+    error.clear();
+    try {
+        fs::path manifest_path;
+        if (!join_pack_file(folder, packs::manifest_file, manifest_path, error))
+            return nullptr;
+        std::vector<uint8_t> manifest_bytes;
+        if (!read_capped(manifest_path, 256u * 1024u, manifest_bytes, error))
+            return nullptr;
+        packs::Manifest manifest;
+        std::vector<packs::Problem> problems;
+        if (!packs::read_manifest(manifest_bytes, manifest, problems)) {
+            error = problems.empty() ? "the pack's manifest cannot be read"
+                                     : packs::describe(problems.front());
+            return nullptr;
+        }
+        std::unique_ptr<Lookup> lookup = make_lookup(true);
+        if (!lookup) {
+            error = "the picture does not claim programmable materials";
+            return nullptr;
+        }
+        const AssetSource source{manifest.id, manifest.priority};
+        for (const packs::Asset& asset : manifest.assets) {
+            if (!install_asset(folder, asset, source, *lookup, error))
+                return nullptr;
+        }
+        if (!manifest.shader.empty()) {
+            fs::path shader_path;
+            if (!join_pack_file(folder, manifest.shader, shader_path, error))
+                return nullptr;
+            std::vector<uint8_t> shader;
+            if (!read_capped(shader_path, most_shader_bytes, shader, error))
+                return nullptr;
+            if (shader.empty()) {
+                error = "the pack's shader is empty";
+                return nullptr;
+            }
+        }
+        return lookup;
+    } catch (const std::exception&) {
+        error = "the pack folder could not be read";
+        return nullptr;
+    }
+}
+
+} // namespace oa::present::materials

@@ -11,6 +11,7 @@
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -36,7 +37,11 @@ using units::UnitTable;
 
 constexpr char kCopyright[] = "Copyright 1999 Humongous Entertainment. All rights reserved.";
 constexpr double kTick = 1.0 / 30.0;
-constexpr double kGuided = 0x1.104b57cf969ep-11;
+// Least byte first: 9e 96 cf 57 4b 10 43 3f.
+constexpr double kGuided = 0x1.3104b57cf969ep-11;
+static_assert(std::bit_cast<uint64_t>(kGuided) == 0x3f43104b57cf969eu);
+constexpr uint32_t kGuided180 = 0x3dd67750u;
+constexpr uint32_t kGuided120 = 0x3d8efa35u;
 // Standing orders on, and a missing self-destruct countdown stored as 2.
 constexpr uint32_t kStandingCaps = OA_KINGDOMS_CAP_MOBILE_STAND | OA_KINGDOMS_CAP_FIRE_STAND |
                                    OA_KINGDOMS_CAP_UNIT_STAND | (2u << 21);
@@ -210,6 +215,30 @@ void speed_pitch_and_build() {
     OA_CHECK(pace->def.max_velocity == 65536);
     OA_CHECK(pace->def.speed_byte == 6);
     OA_CHECK(pace->def.pitch_scale == 0x8000);
+
+    struct PaceRow {
+        const char* velocity{};
+        int32_t fixed{};
+        uint8_t byte{};
+    };
+    const PaceRow rows[] = {
+        {"0.00002", 1, 1},
+        {"0.00008", 5, 1},
+        {"0.0001", 6, 255},
+        {"0.00013", 8, 1},
+        {"0.0003", 19, 255},
+        {"1.3", 85196, 5},
+    };
+    for (const PaceRow& row : rows) {
+        std::string paced = "unitname=Pace;\nmaxvelocity=" + std::string(row.velocity) + ";\n";
+        mobile(&paced);
+        OA_CHECK(load_one(info_file(paced), "pace", &table, nullptr));
+        const LoadedUnit* unit = only_unit(table);
+        if (unit == nullptr)
+            return;
+        OA_CHECK(unit->def.max_velocity == row.fixed);
+        OA_CHECK(unit->def.speed_byte == row.byte);
+    }
 
     body = "unitname=Fly;\nmaxvelocity=1;\ncanfly=1;\n";
     mobile(&body);
@@ -419,6 +448,14 @@ void weapon_kinds() {
     OA_CHECK(table.weapons[0].assets.lightning.inner_color == 0xff010203u);
     OA_CHECK(std::strcmp(table.weapons[0].assets.lightning.hardware_effect, "spark") == 0);
 
+    const char saturated[] =
+        "[WEAPON1]\n{name=Wide;\ntype=Line of Sight;\nsubtype=lightning;\n"
+        "innercolor=4294967296 0 0;\n}\n";
+    OA_CHECK(
+        load_one(file_with("unitname=Wide;\nbmcode=0;\n", saturated), "wide", &table, nullptr)
+    );
+    OA_CHECK(table.weapons[0].assets.lightning.inner_color == 0xffff0000u);
+
     const char flame[] =
         "[WEAPON1]\n{name=Flame;\ntype=Line of Sight;\nsubtype=bluefire;\nemittime=4;\n}\n";
     OA_CHECK(load_one(file_with("unitname=Flame;\nbmcode=0;\n", flame), "flame", &table, nullptr));
@@ -458,11 +495,7 @@ void weapon_kinds() {
     OA_CHECK(table.weapons[0].weapon.turn_rate == 6);
     OA_CHECK(table.weapons[0].weapon.reload_time == 30);
     OA_CHECK(table.weapons[0].weapon.switch_reload_time == 60);
-    expect_u32(
-        "guided",
-        bits_of(table.weapons[0].assets.guided.guided_turn),
-        bits_of(static_cast<float>(180.0 * kGuided))
-    );
+    expect_u32("guided", bits_of(table.weapons[0].assets.guided.guided_turn), kGuided180);
 
     const char wander[] =
         "[WEAPON1]\n{name=Wind;\ntype=Wandering;\nwanderstartart=start;\nduration=0.5;\n"
@@ -556,6 +589,26 @@ void hostile_numbers() {
         return;
     OA_CHECK(mobile->assets.yard.empty());
     OA_CHECK(mobile->def.yard == 0);
+
+    const auto edges = [](int32_t cells, int32_t min_x, int32_t max_x) {
+        const std::string text = info_file(
+            "unitname=Wide;\nbmcode=0;\nFootPrintX=" + std::to_string(cells) +
+            ";\nFootPrintZ=" + std::to_string(cells) + ";\n"
+        );
+        UnitTable edges_table;
+        OA_CHECK(load_one(text, "wide", &edges_table, nullptr));
+        const LoadedUnit* wide = only_unit(edges_table);
+        if (wide == nullptr)
+            return;
+        expect_i32("min", wide->def.extent_min_x, min_x);
+        expect_i32("max", wide->def.extent_max_x, max_x);
+    };
+    expect_i32("huge-min", unit->def.extent_min_x, -696254464);
+    expect_i32("huge-max", unit->def.extent_max_x, 696254464);
+    edges(2, -1048576, 1048576);
+    edges(2048, -1073741824, -1073741824);
+    edges(4096, 0, 0);
+    edges(30000, -696254464, 696254464);
 }
 
 void dropped_middle_unit() {
@@ -1153,11 +1206,13 @@ void installed_sets() {
         const auto& guided = standard.weapons[bow->def.weapon_2 - 1];
         OA_CHECK(guided.assets.kind == BehaviorKind::guided);
         OA_CHECK(guided.weapon.turn_rate == 6);
-        expect_u32(
-            "arrow",
-            bits_of(guided.assets.guided.guided_turn),
-            bits_of(static_cast<float>(180.0 * kGuided))
-        );
+        expect_u32("arrow", bits_of(guided.assets.guided.guided_turn), kGuided180);
+    }
+    const LoadedUnit* ship = units::find_by_stem(&standard, "tarcship");
+    if (ship != nullptr && ship->def.weapon_1 != 0) {
+        const auto& shot = standard.weapons[ship->def.weapon_1 - 1];
+        OA_CHECK(shot.assets.kind == BehaviorKind::guided);
+        expect_u32("ship", bits_of(shot.assets.guided.guided_turn), kGuided120);
     }
     const LoadedUnit* cloak = units::find_by_stem(&standard, "tarkam");
     if (cloak != nullptr) {

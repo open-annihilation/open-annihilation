@@ -31,8 +31,9 @@ inline constexpr uint64_t most_shader_bytes = uint64_t{256} << 10;
 
 /// Reads an oagfx package's manifest, checks the files it may hold, that a
 /// texture is the size its width, height and format describe, that a model
-/// and the shader are within their limits, and that requires.engine is met
-/// by this build. Nothing is written.
+/// and the shader are within their limits, that requires.engine is met by
+/// this build, and that supportedGames names the game being played. A list
+/// left out means the base game. Nothing is written.
 ///
 /// @param manifest the manifest's bytes
 /// @param context the options, the source name and a reader for the files

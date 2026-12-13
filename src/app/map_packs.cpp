@@ -513,7 +513,7 @@ bool id_listed(std::span<const std::string> ids, std::string_view id) {
 /// @param base_game the id; empty means Total Annihilation
 /// @return the id
 std::string_view base_id(std::string_view base_game) {
-    return base_game.empty() ? bundles::default_base_game_id : base_game;
+    return base_game.empty() ? ::oa::platform::total_annihilation().id : base_game;
 }
 
 /// The name a player sees for a bundle.
@@ -717,7 +717,7 @@ MapListVerdict map_list_verdict(
     FileFit files
 ) {
     const std::string_view game = base_id(base_game);
-    const bool supports = supported_games.empty() ? game == bundles::default_base_game_id
+    const bool supports = supported_games.empty() ? game == ::oa::platform::total_annihilation().id
                                                   : id_listed(supported_games, game);
     if (!supports) {
         MapListVerdict verdict;

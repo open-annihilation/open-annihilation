@@ -104,6 +104,20 @@ int main() {
     const auto too_many_missions = load_campaign(missions);
     OA_CHECK(!too_many_missions.ok);
     OA_CHECK(too_many_missions.table.count == 64);
+    OA_CHECK(
+        std::strcmp(
+            too_many_missions.error, "the campaign names more missions than the table holds"
+        ) == 0
+    );
+
+    const auto gapped = load_campaign(
+        "[MISSION0]\n{\nmissionname=one;\nmissionfile=a.ota;\n}\n"
+        "[MISSION64]\n{\nmissionname=later;\nmissionfile=b.ota;\n}\n"
+    );
+    OA_CHECK(gapped.ok);
+    OA_CHECK(gapped.table.count == 1);
+    OA_CHECK(std::strcmp(gapped.table.missions[0].name, "one") == 0);
+    OA_CHECK(std::strcmp(gapped.table.missions[0].file, "a.ota") == 0);
 
     std::string unit_text;
     for (int index = 0; index < 257; ++index) {

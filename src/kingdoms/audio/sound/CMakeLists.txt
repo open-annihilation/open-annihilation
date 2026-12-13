@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Kingdoms sound. Publishes the device format, the startup wave and the view levels.
+# Kingdoms sound. Names audio_report_init_failure and audio_play_positional, which
+# have no body yet, and publishes the device format, the startup wave and the view level.
 add_library(oa-kingdoms-audio-sound
   src/audio-01.cpp
   src/audio-02.cpp)

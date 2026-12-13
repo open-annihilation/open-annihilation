@@ -1,125 +1,142 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+// This module's meteor shower: its own records, weapon check and map, run by
+// the shared storm.
 #include "oa/sim/world_environment/meteor.hpp"
-
-#include "oa/base/game_math.hpp"
-#include "oa/sim/unit_movement/movement.hpp"
-
-#include <cstring>
 
 namespace oa::sim::world_environment {
 namespace {
 
-constexpr int64_t lcg_rand_range = 0x8000;
-constexpr int32_t cell_shift = 20;
-constexpr int32_t origin_spread_x = 30;
-constexpr int32_t origin_spread_z = 10;
-constexpr int32_t origin_offset = 15;
-constexpr int32_t full_turn = 0x10000;
+struct MeteorBinding {
+    const World* world{};
+    const MeteorHost* host{};
+};
 
-int32_t lcg(const MeteorHost& host) noexcept {
+/// Draws one rand() value from the host, or 0 when the host has none.
+int32_t host_random(void* context) noexcept {
+    const auto* binding = static_cast<const MeteorBinding*>(context);
+    const MeteorHost& host = *binding->host;
     return host.lcg_random != nullptr ? host.lcg_random(host.context) : 0;
 }
 
-// rand() * range / 32768 with a 64-bit product, truncated toward zero.
-int32_t scaled_rand(const MeteorHost& host, int64_t range) noexcept {
-    return static_cast<int32_t>(static_cast<int64_t>(lcg(host)) * range / lcg_rand_range);
+/// Looks up a weapon name through the host, or 0 when the host has no lookup.
+uint32_t host_find_weapon(void* context, const char* name) noexcept {
+    const auto* binding = static_cast<const MeteorBinding*>(context);
+    const MeteorHost& host = *binding->host;
+    if (host.find_weapon == nullptr)
+        return 0;
+    return host.find_weapon(host.context, name);
 }
 
-// Seconds to ticks at 30 per second, rounded to a double, then truncated
-// toward zero as in 3.1c.
-int32_t ticks(float seconds) noexcept {
-    const double product = static_cast<double>(seconds) * meteor_ticks_per_second;
-    return base::game_math::truncate_low32(product);
+/// Tells whether the weapon definition carries the meteor flag.
+bool host_weapon_is_meteor(void* context, uint32_t weapon) noexcept {
+    const auto* binding = static_cast<const MeteorBinding*>(context);
+    const auto* definition = world_weapon_def(binding->world, weapon);
+    return definition != nullptr && (definition->flags & OA_WEAPON_FLAG_METEOR) != 0;
 }
 
-int32_t shifted_cell(int32_t cell) noexcept {
-    return static_cast<int32_t>(static_cast<uint32_t>(cell) << cell_shift);
+/// Spawns one projectile through the host.
+void host_spawn(
+    void* context,
+    uint32_t weapon,
+    const oa::sim::meteor::MeteorVec3* position,
+    const oa::sim::meteor::MeteorVec3* velocity
+) noexcept {
+    const auto* binding = static_cast<const MeteorBinding*>(context);
+    const MeteorHost& host = *binding->host;
+    if (host.spawn_projectile == nullptr || position == nullptr || velocity == nullptr)
+        return;
+    const FixedVec3 fixed_position{position->x, position->y, position->z};
+    const FixedVec3 fixed_velocity{velocity->x, velocity->y, velocity->z};
+    host.spawn_projectile(host.context, weapon, &fixed_position, &fixed_velocity);
+}
+
+/// Binds the shared callbacks to this module's world and host.
+oa::sim::meteor::MeteorServices services_for(MeteorBinding& binding) noexcept {
+    oa::sim::meteor::MeteorServices services{};
+    services.context = &binding;
+    services.random = host_random;
+    services.find_weapon = host_find_weapon;
+    services.weapon_is_meteor = host_weapon_is_meteor;
+    services.missing_weapon = oa_ref_from_index(0);
+    services.spawn = host_spawn;
+    return services;
+}
+
+/// Members of this module's storm record.
+constexpr oa::sim::meteor::StormFields<MeteorState> meteor_fields() noexcept {
+    return {
+        .next_strike_tick = &MeteorState::next_strike_tick,
+        .weapon_name = &MeteorState::weapon_name,
+        .radius = &MeteorState::radius,
+        .hit_interval = &MeteorState::hit_interval,
+        .active = &MeteorState::active,
+        .strike_end_tick = &MeteorState::strike_end_tick,
+        .origin_x = &MeteorState::origin_x,
+        .origin_z = &MeteorState::origin_z,
+        .duration = &MeteorState::duration,
+        .weapon = &MeteorState::weapon,
+        .enabled = &MeteorState::enabled,
+        .next_hit_tick = &MeteorState::next_hit_tick,
+        .target_x = &MeteorState::target_x,
+        .target_z = &MeteorState::target_z,
+        .strike_interval = &MeteorState::strike_interval,
+    };
+}
+
+/// Members of this module's meteor settings.
+constexpr oa::sim::meteor::StormSettings<MeteorSettings> meteor_keys() noexcept {
+    return {
+        .weapon = &MeteorSettings::weapon,
+        .radius = &MeteorSettings::radius,
+        .density = &MeteorSettings::density,
+        .duration = &MeteorSettings::duration,
+        .interval = &MeteorSettings::interval,
+    };
 }
 
 } // namespace
 
 void configure_meteors(MeteorState& state, const MeteorSettings& settings) noexcept {
-    std::memcpy(state.weapon_name, settings.weapon, sizeof(state.weapon_name));
-    state.weapon_name[sizeof(state.weapon_name) - 1] = '\0';
-    state.radius = settings.radius;
-    // The quotient is rounded to a double, then truncated toward zero; a
-    // density of 0, as a game folder without meteor defaults leaves it,
-    // makes an infinite quotient, which truncates to 0 on every machine.
-    const double hits_per_tick = static_cast<double>(meteor_ticks_per_second) / settings.density;
-    state.hit_interval = base::game_math::truncate_low32(hits_per_tick);
-    state.duration = ticks(settings.duration);
-    state.strike_interval = ticks(settings.interval);
+    oa::sim::meteor::configure_meteors(state, meteor_fields(), settings, meteor_keys());
 }
 
 void enable_meteors(MeteorState& state) noexcept {
-    state.enabled = 1;
+    oa::sim::meteor::enable_meteors(state, &MeteorState::enabled);
 }
 
 void disable_meteors(MeteorState& state) noexcept {
-    state.enabled = 0;
+    oa::sim::meteor::disable_meteors(state, &MeteorState::enabled);
 }
 
 void reset_meteors(MeteorState& state, const World& world, const MeteorHost& host) noexcept {
-    state.active = 0;
-    state.next_strike_tick = static_cast<uint32_t>(state.hit_interval);
-    state.weapon =
-        host.find_weapon != nullptr ? host.find_weapon(host.context, state.weapon_name) : 0;
-    const auto* weapon = world_weapon_def(&world, state.weapon);
-    if (weapon == nullptr || (weapon->flags & OA_WEAPON_FLAG_METEOR) == 0)
-        state.weapon = oa_ref_from_index(0);
+    MeteorBinding binding{&world, &host};
+    oa::sim::meteor::reset_meteors(state, meteor_fields(), services_for(binding));
 }
 
 void start_meteor_strike(MeteorState& state, const World& world, const MeteorHost& host) noexcept {
-    const auto tick = world.game.tick;
-    state.active = 1;
-    state.strike_end_tick = static_cast<uint32_t>(state.duration) + tick;
-    state.next_strike_tick = static_cast<uint32_t>(state.strike_interval) + state.strike_end_tick;
-    state.next_hit_tick = tick;
-    state.target_z = static_cast<int16_t>(scaled_rand(host, world.game.map_height));
-    state.target_x = static_cast<int16_t>(scaled_rand(host, world.game.map_width));
-    const auto dz = scaled_rand(host, origin_spread_z) - origin_offset;
-    const auto dx = scaled_rand(host, origin_spread_x) - origin_offset;
-    state.origin_x = static_cast<int16_t>(state.target_x + dx);
-    state.origin_z = static_cast<int16_t>(state.target_z + dz);
+    MeteorBinding binding{&world, &host};
+    oa::sim::meteor::start_meteor_strike(
+        state,
+        meteor_fields(),
+        world.game.tick,
+        world.game.map_width,
+        world.game.map_height,
+        services_for(binding)
+    );
 }
 
 void step_meteors(MeteorState& state, const World& world, const MeteorHost& host) noexcept {
-    const auto tick = world.game.tick;
-    if (state.next_strike_tick <= tick) {
-        start_meteor_strike(state, world, host);
-        if (state.enabled == 0)
-            state.active = 0;
-    }
-    if (state.active == 0)
-        return;
-    if (state.next_hit_tick <= tick) {
-        state.next_hit_tick = static_cast<uint32_t>(state.hit_interval) + tick;
-        FixedVec3 velocity{};
-        velocity.x = shifted_cell(state.origin_x * meteor_origin_weight + state.target_x) /
-                     meteor_fall_ticks;
-        velocity.y = meteor_fall_speed;
-        velocity.z = shifted_cell(state.origin_z * meteor_origin_weight + state.target_z) /
-                     meteor_fall_ticks;
-        const auto distance =
-            static_cast<oa_fixed>(static_cast<uint32_t>(scaled_rand(host, state.radius)) << 16);
-        const auto angle = static_cast<uint16_t>(scaled_rand(host, full_turn));
-        FixedVec3 position{};
-        position.x = static_cast<oa_fixed>(
-            static_cast<uint32_t>(shifted_cell(state.origin_x)) -
-            static_cast<uint32_t>(sim::unit_movement::sine_scaled(angle, distance))
-        );
-        position.y = -meteor_fall_speed * meteor_fall_ticks;
-        position.z = static_cast<oa_fixed>(
-            static_cast<uint32_t>(shifted_cell(state.origin_z)) -
-            static_cast<uint32_t>(sim::unit_movement::cosine_scaled(angle, distance))
-        );
-        if (host.spawn_projectile != nullptr)
-            host.spawn_projectile(host.context, state.weapon, &position, &velocity);
-    }
-    if (state.strike_end_tick <= tick)
-        state.active = 0;
+    MeteorBinding binding{&world, &host};
+    oa::sim::meteor::step_meteors(
+        state,
+        meteor_fields(),
+        world.game.tick,
+        world.game.map_width,
+        world.game.map_height,
+        services_for(binding)
+    );
 }
 
 } // namespace oa::sim::world_environment

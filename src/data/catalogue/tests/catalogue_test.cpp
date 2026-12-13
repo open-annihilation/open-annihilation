@@ -862,6 +862,54 @@ void test_content_needs() {
     );
 }
 
+/// An omitted supportedGames is Total Annihilation's id, for a mod and a
+/// language pack. The reader keeps an expansion of that game, leaves out an
+/// expansion of Kingdoms, and keeps the same expansion when the entry names
+/// kingdoms.
+void test_omitted_supported_games_mean_total_annihilation() {
+    const auto pin = [](std::string_view kind, std::string_view id) {
+        const auto kept =
+            read_ok(catalogue_of(bare(kind, id, "\"requiredExpansions\":[\"core-contingency\"]")));
+        OA_CHECK(kept.problems.empty());
+        OA_CHECK(kept.packages.size() == 1);
+        if (!kept.packages.empty()) {
+            OA_CHECK(kept.packages[0].id == id);
+            OA_CHECK(kept.packages[0].supported_games.empty());
+            OA_CHECK(
+                kept.packages[0].required_expansions == std::vector<std::string>{"core-contingency"}
+            );
+        }
+
+        const auto plague = read_ok(catalogue_of(
+            bare(kind, id, "\"requiredExpansions\":[\"iron-plague\"]") + "," +
+            bare("oamod", "keeper")
+        ));
+        OA_CHECK(plague.packages.size() == 1);
+        if (!plague.packages.empty())
+            OA_CHECK(plague.packages[0].id == "keeper");
+        OA_CHECK(plague.problems.size() == 1);
+        if (!plague.problems.empty()) {
+            OA_CHECK(plague.problems[0].find("packages[0]") != std::string::npos);
+            OA_CHECK(plague.problems[0].find("iron-plague") != std::string::npos);
+        }
+
+        const auto named = read_ok(catalogue_of(bare(
+            kind, id, "\"supportedGames\":[\"kingdoms\"],\"requiredExpansions\":[\"iron-plague\"]"
+        )));
+        OA_CHECK(named.problems.empty());
+        OA_CHECK(named.packages.size() == 1);
+        if (!named.packages.empty()) {
+            OA_CHECK(named.packages[0].id == id);
+            OA_CHECK(named.packages[0].supported_games == std::vector<std::string>{"kingdoms"});
+            OA_CHECK(
+                named.packages[0].required_expansions == std::vector<std::string>{"iron-plague"}
+            );
+        }
+    };
+    pin("oamod", "ridge");
+    pin("oalang", "fr");
+}
+
 /// An expansion entry. The file's last segment ends `.oaexp`.
 ///
 /// @param id the package id
@@ -2118,6 +2166,7 @@ int main() {
     test_utc_time();
     test_published();
     test_content_needs();
+    test_omitted_supported_games_mean_total_annihilation();
     test_expansion();
     test_mutator();
     test_brain();

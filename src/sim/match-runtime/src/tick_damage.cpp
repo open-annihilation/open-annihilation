@@ -6,6 +6,7 @@
 #include "tick_internal.hpp"
 #include "enhanced_state.hpp"
 #include "oa/data/enhanced_mode.hpp"
+#include "oa/sim/unit_events.hpp"
 #include "oa/sim/weapon_execution/projectile_pool.hpp"
 #include "oa/formats/tdf.hpp"
 
@@ -569,12 +570,18 @@ void Match::release_target_observers(sim::simulation_state::Unit& target) {
 
 void Match::lose_target(RuntimeOrder& entry, const sim::simulation_state::Unit& target) {
     constexpr uint32_t target_lost_event = 0x08;
-    entry.order.raised_events |= target_lost_event;
-    if (entry.attack.target == &target)
-        entry.attack.target = nullptr;
-    if (entry.construction.target == &target)
-        entry.construction.target = nullptr;
-    entry.observer_next = nullptr;
+    sim::unit_events::notify_and_unlink(
+        entry.attack,
+        &AttackOrderState::target,
+        [&](AttackOrderState&) { entry.order.raised_events |= target_lost_event; },
+        [&](AttackOrderState& attack) {
+            if (attack.target == &target)
+                attack.target = nullptr;
+            if (entry.construction.target == &target)
+                entry.construction.target = nullptr;
+            entry.observer_next = nullptr;
+        }
+    );
 }
 
 void Match::link_target_observer(RuntimeOrder& entry, sim::simulation_state::Unit* target) {

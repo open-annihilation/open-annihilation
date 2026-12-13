@@ -1,53 +1,55 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Five unit pictures, one model and one surface shader, drawn for this engine.
+# Five face textures and one model, drawn by make_example.py beside this
+# file. supportedGames is left out, which means the base game. The shader
+# text is stored and is not run.
 oagfx: 1
 id: example-units
 name: Example units
 version: "1.0"
 author:
   name: The Open Annihilation Authors
-description: Five small unit pictures, one model and one surface shader.
+description: Five unit pictures and one model, drawn for this engine.
 priority: 10
-game: totala
+licence: GPL-3.0-only. Original work of the Open Annihilation Authors.
 assets:
-  - original: textures/armcom.rgba
-    file: textures/armcom.rgba
+  - original: armpanel3
+    file: textures/armpanel3.rgba
     role: texture
     format: rgba8
-    width: 2
-    height: 2
-  - original: textures/corcom.rgba
-    file: textures/corcom.rgba
+    width: 64
+    height: 64
+  - original: corve01b
+    file: textures/corve01b.rgba
     role: texture
     format: rgba8
-    width: 2
-    height: 2
-  - original: textures/armfig.rgba
-    file: textures/armfig.rgba
+    width: 64
+    height: 64
+  - original: armpanel2
+    file: textures/armpanel2.rgba
     role: texture
     format: rgba8
-    width: 2
-    height: 2
-  - original: textures/armham.rgba
-    file: textures/armham.rgba
+    width: 64
+    height: 64
+  - original: armpanel1
+    file: textures/armpanel1.rgba
     role: texture
     format: rgba8
-    width: 2
-    height: 2
-  - original: textures/corak.rgba
-    file: textures/corak.rgba
+    width: 64
+    height: 64
+  - original: graynoise3
+    file: textures/graynoise3.rgba
     role: texture
     format: rgba8
-    width: 2
-    height: 2
-  - original: objects3d/armcom
-    file: objects3d/armcom
+    width: 64
+    height: 64
+  - original: objects3d/armcom.3do
+    file: objects3d/armcom.glb
     role: model
 materials:
-  - original: textures/armcom.rgba
-    base: textures/armcom.rgba
+  - original: armpanel3
+    base: armpanel3
     roughness-factor: 0.6
     blend: cutout
     format: rgba8
@@ -57,12 +59,4 @@ materials:
       count: 16
     map-role:
       base: colour
-  - original: textures/corcom.rgba
-    base: textures/corcom.rgba
-  - original: textures/armfig.rgba
-    base: textures/armfig.rgba
-  - original: textures/armham.rgba
-    base: textures/armham.rgba
-  - original: textures/corak.rgba
-    base: textures/corak.rgba
 shader: shaders/surface.glsl

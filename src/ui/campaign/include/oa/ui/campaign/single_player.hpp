@@ -12,6 +12,10 @@
 #include <string>
 #include <string_view>
 
+namespace oa::data::defs {
+struct SideTable;
+}
+
 namespace oa::ui::campaign {
 
 inline constexpr std::size_t kSideNameBytes = 30;
@@ -70,6 +74,33 @@ void campaign_setup_free(CampaignSetup* setup);
 std::size_t build_side_name_list(
     const char (*names)[kSideNameBytes], uint32_t count, char* out, std::size_t capacity
 );
+
+/// Copies a side's name from the game's side data as the campaign list spells it.
+///
+/// Letters a to z are raised, which is how a campaign file names its side.
+/// A side whose data has no name keeps the base game's spelling, Arm or Core.
+/// The profile's side names are not read.
+///
+/// @param[out] out Destination; untouched when null or empty.
+/// @param size Size of `out` in bytes.
+/// @param sides The game's side data.
+/// @param side Side index; 0 is Arm when that side has no name, any other is Core.
+void copy_campaign_side_key(
+    char* out, std::size_t size, const oa::data::defs::SideTable& sides, uint8_t side
+);
+
+/// The campaign the new-game list opens on.
+///
+/// The game's side-data name, with every letter after the first brought down,
+/// and " Campaign". ARM opens on "Arm Campaign", the same title the list
+/// had for the base game. A side whose data has no name keeps Arm or Core.
+/// The profile's side names are not read.
+///
+/// @param sides The game's side data.
+/// @param side Side index; 0 is Arm when that side has no name, any other is Core.
+/// @return The title, such as "Arm Campaign".
+[[nodiscard]] std::string
+campaign_default_title(const oa::data::defs::SideTable& sides, uint8_t side);
 
 /// Mirrors the chosen side into both players and the side radio groups.
 ///

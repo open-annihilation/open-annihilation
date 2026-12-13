@@ -403,6 +403,8 @@ std::string refusal_text(const Problem& problem) {
     case Refusal::engine_unmet:
         return problem.detail.empty() ? fill("It needs a different Open Annihilation.", {})
                                       : problem.detail;
+    case Refusal::unfit:
+        return problem.detail.empty() ? fill("It cannot be read.", {}) : problem.detail;
     case Refusal::not_a_pack:
         return fill(
             "The folder {name} does not hold this graphics pack. It is left as it is.",

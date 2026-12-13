@@ -6,6 +6,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/data/move_classes/read.hpp"
 
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -42,8 +43,9 @@ constexpr char copyright_fallback[] = "Run to the Village!  Warn your brother!";
 constexpr double seconds_per_tick = 1.0 / 30.0;
 constexpr double ticks_per_second = 30.0;
 constexpr double velocity_per_second = 65536.0 / 30.0;
-// Guided turn, stored as a float with no truncation to an integer.
-constexpr double guided_turn_scale = 0x1.104b57cf969ep-11;
+// Guided turn scale. Least byte first the value is 9e 96 cf 57 4b 10 43 3f.
+constexpr double guided_turn_scale = 0x1.3104b57cf969ep-11;
+static_assert(std::bit_cast<uint64_t>(guided_turn_scale) == 0x3f43104b57cf969eu);
 constexpr int32_t text_cap = 499;
 constexpr uint32_t blood_default = 0x000000ffu;
 // Most cells a yard stores. A larger footprint keeps the yard reference clear.
@@ -119,9 +121,11 @@ uint32_t read_color(const Block* block, const char* key, uint32_t fallback) noex
     const char* cursor = text;
     for (int channel = 0; channel < 3; ++channel) {
         char* end = nullptr;
-        const unsigned long value = std::strtoul(cursor, &end, 10);
+        const unsigned long long parsed = std::strtoull(cursor, &end, 10);
         if (end == nullptr || end == cursor)
             break;
+        const uint32_t value =
+            parsed > 0xffffffffull ? 0xffffffffu : static_cast<uint32_t>(parsed);
         bytes[channel] = static_cast<uint8_t>(value);
         cursor = end;
     }
@@ -138,12 +142,16 @@ uint8_t speed_byte(int32_t water, int32_t road, int32_t velocity) noexcept {
         scale = road;
     if (scale < 0x10000)
         scale = 0x10000;
-    const int64_t span = (static_cast<int64_t>(scale) * velocity) >> 16;
+    // Low 32 bits of the shifted product, read as signed.
+    const int32_t span = static_cast<int32_t>(
+        static_cast<uint32_t>((static_cast<int64_t>(scale) * velocity) >> 16)
+    );
     if (span <= 0)
         return 0xff;
     const double step = static_cast<double>(span) * (1.0 / 65536.0);
-    const double ticks = std::trunc(8.0 / step * 65536.0);
-    const int32_t high = static_cast<int32_t>(static_cast<int64_t>(ticks) >> 16);
+    const int16_t high = static_cast<int16_t>(static_cast<uint16_t>(
+        static_cast<uint32_t>(truncate_low32(8.0 / step * 65536.0)) >> 16
+    ));
     if (high < 1)
         return 1;
     if (high > 0xff)
@@ -151,9 +159,12 @@ uint8_t speed_byte(int32_t water, int32_t road, int32_t velocity) noexcept {
     return static_cast<uint8_t>(high);
 }
 
+// Near and far edges. The cell count times 0x100000 wraps in 32 bits, then halves toward zero.
 int32_t half_extent(int16_t cells, int32_t sign) noexcept {
-    const auto product = static_cast<int64_t>(cells) * sign * 0x100000;
-    return static_cast<int32_t>(product / 2);
+    const uint32_t product = static_cast<uint32_t>(cells) * 0x100000u;
+    if (sign < 0)
+        return static_cast<int32_t>(0u - product) / 2;
+    return static_cast<int32_t>(product) / 2;
 }
 
 int32_t wrapping_add(int32_t left, int32_t right) noexcept {
@@ -417,15 +428,18 @@ void select_behavior(
     }
     if (is("Wandering")) {
         assets->kind = BehaviorKind::wandering;
-        auto art = [&](const char* key, std::string* dest, uint32_t* ref) {
+        auto present = [&](const char* key, std::string* dest) {
             if (!key_present(section, key))
-                return;
+                return false;
             *dest = read_text(section, key, text_cap, "");
-            *ref = named_asset;
+            return true;
         };
-        art("wanderstartart", &assets->wander_start, &assets->wandering.wander_start_art);
-        art("wanderloopart", &assets->wander_loop, &assets->wandering.wander_loop_art);
-        art("wanderendart", &assets->wander_end, &assets->wandering.wander_end_art);
+        if (present("wanderstartart", &assets->wander_start))
+            assets->wandering.wander_start_art = named_asset;
+        if (present("wanderloopart", &assets->wander_loop))
+            assets->wandering.wander_loop_art = named_asset;
+        if (present("wanderendart", &assets->wander_end))
+            assets->wandering.wander_end_art = named_asset;
         assets->wandering.wander_duration =
             ticks_of(formats::tdf::get_double(section, "duration", 0.0));
         assets->wandering.variation_time =
@@ -465,12 +479,11 @@ void load_damage(const Block* weapon_section, KingdomsWeapon* weapon, WeaponAsse
     weapon->damage = assets->damage_map ? named_asset : 0u;
 }
 
-void name_asset(const Block* section, const char* key, std::string* dest, uint32_t* ref) {
+bool name_asset(const Block* section, const char* key, std::string* dest) {
     if (!key_present(section, key))
-        return;
+        return false;
     *dest = read_text(section, key, text_cap, "");
-    if (ref != nullptr)
-        *ref = named_asset;
+    return true;
 }
 
 void load_weapon(
@@ -579,14 +592,21 @@ void load_weapon(
     weapon->shake_magnitude = formats::tdf::get_int(section, "shakemagnitude", 0);
     weapon->shake_duration = ticks_of(formats::tdf::get_double(section, "shakeduration", 0.0));
     weapon->smoke_delay = formats::tdf::get_int(section, "smokedelay", 0);
-    name_asset(section, "model", &assets->model, &weapon->model);
-    name_asset(section, "veteranmodel", &assets->veteran_model, &weapon->veteran_model);
+    if (name_asset(section, "model", &assets->model))
+        weapon->model = named_asset;
+    if (name_asset(section, "veteranmodel", &assets->veteran_model))
+        weapon->veteran_model = named_asset;
     weapon->veteran_level = formats::tdf::get_int(section, "veteranlevel", 10);
-    name_asset(section, "weaponart", &assets->weapon_art, &weapon->weapon_art);
-    name_asset(section, "ButtonImageUp", &assets->button_up, &weapon->button_up);
-    name_asset(section, "ButtonImageDown", &assets->button_down, &weapon->button_down);
-    name_asset(section, "ButtonImageDisabled", &assets->button_disabled, &weapon->button_disabled);
-    name_asset(section, "ButtonImageSelected", &assets->button_selected, &weapon->button_selected);
+    if (name_asset(section, "weaponart", &assets->weapon_art))
+        weapon->weapon_art = named_asset;
+    if (name_asset(section, "ButtonImageUp", &assets->button_up))
+        weapon->button_up = named_asset;
+    if (name_asset(section, "ButtonImageDown", &assets->button_down))
+        weapon->button_down = named_asset;
+    if (name_asset(section, "ButtonImageDisabled", &assets->button_disabled))
+        weapon->button_disabled = named_asset;
+    if (name_asset(section, "ButtonImageSelected", &assets->button_selected))
+        weapon->button_selected = named_asset;
     weapon->explosion_class = OA_KINGDOMS_NO_EXPLOSION;
     if (key_present(section, "explosionclass"))
         assets->explosion_class = read_text(section, "explosionclass", text_cap, "");

@@ -641,7 +641,10 @@ out the Killed percentage and the wreck level (`KillOutcome`), drops a last
 attacker whose player's slot has gone free, and, for a unit simulated here,
 shares them through `MultiplayerHooks::unit_killed` before it clears the
 unit's orders and tears it down, so the record still names the unit's owner
-and last attacker. `Match::kill_unit` runs the kill handler on one unit;
+and last attacker. The killed percentage, the Killed arguments and an
+unfinished build's wreck come from `oa::sim::unit_events`, as does the moment
+an order loses the unit it was watching. `Match::kill_unit` runs the kill
+handler on one unit;
 death kind 0 kills a unit whose slot another player's new unit takes, by its
 own health and with no statistics. `Match::apply_kill` applies a death
 another player's machine settled: the unit takes that machine's last

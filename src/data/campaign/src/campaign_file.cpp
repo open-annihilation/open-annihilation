@@ -521,7 +521,9 @@ int32_t campaign_count_missions(CampaignFile* file) noexcept {
         return 0;
     const int32_t count =
         oa::data::mission_table::count_missions(file->campaign.root, kMaxCampaignMissions);
-    if (count == 0)
+    // A missing number stops the count and leaves the cursor at the root. The
+    // cursor stays on the last mission only when the table is full.
+    if (count < kMaxCampaignMissions)
         oa::formats::tdf::reset_cursor(&file->campaign);
     else
         select_mission_section(&file->campaign, count - 1);

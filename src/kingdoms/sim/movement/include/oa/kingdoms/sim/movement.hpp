@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// How Kingdoms units move. Flying footprints are declared in their own
-// header. Path slots, squad size and carry links are not called from here.
+// How Kingdoms units move. Flying footprints and path grids are declared in
+// their own headers. Path slots, squad size and carry links are not called
+// from here.
 #pragma once
 
 #include "oa/kingdoms/sim/movement/flyers.hpp"
+#include "oa/kingdoms/sim/movement/path_grids.hpp"
 
 #include <span>
 #include <string_view>

@@ -284,6 +284,9 @@ void synthetic_tests() {
     expect(campaign_load_file(file, &env, "Test Campaign"), "campaign loads");
     expect(std::strcmp(file->paths[0], "camps/Test Campaign.TDF") == 0, "campaign path");
     expect(campaign_count_missions(file) == 2, "mission count stops at the first gap");
+    expect(
+        oa::formats::tdf::cursor(&file->campaign) == nullptr, "count leaves the cursor at the root"
+    );
     char names[4][kCampaignNameBytes]{};
     expect(campaign_load_mission_list(file, names, 4) == 2, "mission list count");
     expect(std::strcmp(names[0], "1: First") == 0, "mission name");
@@ -397,6 +400,10 @@ void synthetic_tests() {
     env.difficulty = 1;
 
     expect(campaign_has_next_mission(file, 1) && !campaign_has_next_mission(file, 2), "has next");
+    expect(
+        oa::formats::tdf::cursor(&file->campaign) == nullptr,
+        "has-next leaves the cursor at the root"
+    );
     memory.messages.clear();
     expect(campaign_advance_next_mission(file, &env), "advance to mission 1");
     expect(file->mission_index == 1 && campaign_mission_index(file) == 1, "index advanced");

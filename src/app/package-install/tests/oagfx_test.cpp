@@ -43,7 +43,7 @@ name: Example units
 version: "1.0"
 author:
   name: Ada
-game: totala
+licence: Original work.
 assets:
   - original: textures/armcom.rgba
     file: textures/armcom.rgba
@@ -273,7 +273,9 @@ void test_file_asks_and_catalogue_installs(const Scratch& scratch) {
     const Installed from_file = open_and_plan(file, graphics, file_origin(), &install_change);
     OA_CHECK(from_file.result.changed);
     const fs::path folder = graphics / std::string(kId);
-    OA_CHECK(packs::read_installed(folder).id == kId);
+    const install::InstalledPackage recorded = packs::read_installed(folder);
+    OA_CHECK(recorded.id == kId);
+    OA_CHECK(recorded.supported_games == std::vector<std::string>{"totala"});
     const install::PackagePrompt installed =
         packs::installed_prompt(from_file.incoming, folder, true);
     OA_CHECK(installed.prompt.title == "GRAPHICS PACK INSTALLED");
@@ -321,6 +323,8 @@ void test_refuses(const Scratch& scratch) {
         "does not hold that file",
         install::Refusal::missing_entry
     );
+    const std::string kingdoms = std::string{kManifest} + "supportedGames: [kingdoms]\n";
+    expect_refused(scratch, good_pieces(kingdoms), "this package is for", install::Refusal::unfit);
 }
 
 } // namespace

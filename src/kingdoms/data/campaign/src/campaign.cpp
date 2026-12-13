@@ -57,8 +57,9 @@ CampaignLoad load_campaign(std::string_view text, std::string_view language) {
     load.ok = true;
     const int32_t count =
         oa::data::mission_table::count_missions(document.root, campaign_mission_capacity);
-    if (oa::data::mission_table::mission_block(document.root, campaign_mission_capacity) !=
-        nullptr) {
+    if (count == campaign_mission_capacity &&
+        oa::data::mission_table::mission_block(document.root, campaign_mission_capacity) !=
+            nullptr) {
         load.ok = false;
         copy_text(load.error, sizeof load.error, kMissionOverflow);
     }

@@ -1645,7 +1645,7 @@ entries:
   identity.side-names:
     kind: identity
     area: sides
-    summary: "Names of the side slots that the game itself uses for AI player names, elimination messages and side-button gadget names (SIDEDATA keeps its own copies for everything else): one a side, two or more, and no more than the profile's limits.sides; every side past the last name takes the last."
+    summary: "Names the game uses for computer players, elimination messages and the side-button gadgets: one a side, in the game's side-data order, and no more than the profile's limits.sides; a side past the last name takes the last. The campaign list's side key, and the campaign it opens on, stay the names in the game's side data. When no side count has been loaded from that data, the lobby's side count is the number of these names."
     ownership: all-machines
     scope: sim
     key: side-names

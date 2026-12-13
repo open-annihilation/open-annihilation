@@ -16,9 +16,9 @@ namespace oa::kingdoms::ui::frontend::messages {
 /// ui_show_matchmaking_wait shows the wait line.
 /// ui_show_main_menu opens the main menu.
 /// ui_read_player_options reads the saved player options.
-/// ui_fill_game_summary fills one listed game.
+/// ui_fill_game_summary refreshes the whole game list. The name is known to be wrong.
 /// ui_describe_game_rules writes that game's rules.
-/// ui_show_join_error shows why a join failed.
+/// ui_show_join_error joins the selected game; the error box is only the failure. The name is known to be wrong.
 /// ui_handle_game_list_clicks handles clicks on the game list.
 ///
 /// @return those names, in this order

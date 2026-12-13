@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/ui/hud/order_overlays.hpp"
+#include "oa/ui/range_rings.hpp"
 
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/sim/unit_movement/movement.hpp"
@@ -423,99 +424,73 @@ void draw_unit_ranges(const OverlayContext& context, const OrderOverlay& order) 
     const auto* def = world_unit_def_of(context.world, unit);
     if (def == nullptr)
         return;
-    const FixedVec3 center = shown_place(context, *unit);
-    const auto cloak = def->min_cloak_distance;
-    const auto& game = context.world->game;
+    namespace rings = oa::ui::range_rings;
+    const auto field = [](size_t offset, rings::Width width) -> rings::Field {
+        return {static_cast<uint16_t>(offset), width};
+    };
+    rings::Layout layout;
+    layout.slot_origin = static_cast<uint16_t>(offsetof(Unit, weapons));
+    layout.slot_stride = static_cast<uint16_t>(sizeof(UnitWeapon));
+    layout.slot_count = 3;
+    layout.slot_reference = static_cast<uint16_t>(offsetof(UnitWeapon, def));
+    layout.slot_flags = static_cast<uint16_t>(offsetof(UnitWeapon, flags));
+    layout.enabled_mask = OA_UNIT_WEAPON_ENABLED;
+    layout.third_uses_first_enable = !context.third_ring_own_weapon;
+    layout.weapon_range = field(offsetof(WeaponDef, range), rings::Width::signed_32);
+    layout.weapon_area = field(offsetof(WeaponDef, area_of_effect), rings::Width::unsigned_16);
+    layout.min_cloak = field(offsetof(UnitDef, min_cloak_distance), rings::Width::signed_16);
+    layout.sight = field(offsetof(UnitDef, sight_distance), rings::Width::signed_16);
+    layout.radar = field(offsetof(UnitDef, radar_distance), rings::Width::signed_16);
+    layout.sonar = field(offsetof(UnitDef, sonar_distance), rings::Width::signed_16);
+    layout.radar_jam = field(offsetof(UnitDef, radar_distance_jam), rings::Width::signed_16);
+    layout.sonar_jam = field(offsetof(UnitDef, sonar_distance_jam), rings::Width::signed_16);
+    layout.build = field(offsetof(UnitDef, build_distance), rings::Width::unsigned_16);
+    layout.maneuver = field(offsetof(UnitDef, maneuver_leash_length), rings::Width::unsigned_16);
+    layout.kamikaze = field(offsetof(UnitDef, kamikaze_distance), rings::Width::unsigned_16);
+    layout.definition_flags = field(offsetof(UnitDef, flags), rings::Width::unsigned_32);
+    layout.kamikaze_mask = OA_UNIT_DEF_FLAG_KAMIKAZE;
+    layout.explode_as = field(offsetof(UnitDef, explode_as), rings::Width::unsigned_32);
+    layout.state_flags = field(offsetof(Unit, state_flags), rings::Width::byte);
+    layout.cloaked_mask = kUnitStateCloaked;
+    layout.movement = field(offsetof(Unit, movement), rings::Width::unsigned_32);
+    layout.palette_debug = kUiColorDebugRange;
+    layout.palette_range = kUiColorRange;
+    layout.palette_blink = kUiColorRangeBlink;
+    layout.palette_cloak = kUiColorCloakRange;
+    layout.pulse_period = kPulseTicks;
+    layout.pulse_minimum = kPulseMinimum;
+
+    const FixedVec3 place = shown_place(context, *unit);
+    const auto& colors = context.world->game.ui_colors;
+    auto resolve = [&](uint32_t reference) { return world_weapon_def(context.world, reference); };
+    auto emit = [&](const rings::Circle& circle) {
+        draw_range_circle(
+            context,
+            FixedVec3{circle.x, circle.y, circle.z},
+            circle.radius,
+            static_cast<uint8_t>(circle.color),
+            circle.label,
+            circle.label_place,
+            circle.dashed
+        );
+    };
     // Weapon rings blink between colours 12 and 4. With cues in effect a
     // ring this function already draws, for a unit that is not the local
     // player's and not an ally's, is dashed. Cues add no ring of their own.
-    const auto weapon_rings = [&](bool dashed, bool labelled) {
-        const auto ring =
-            ui_color(context, (game.tick & 1u) == 0 ? kUiColorRange : kUiColorRangeBlink);
-        static const char* const weapon_labels[] = {
-            "weapon1 range", "weapon2 range", "weapon3 range"
-        };
-        for (std::size_t weapon = 0; weapon < 3; ++weapon) {
-            // The third weapon's circle is gated on the first weapon's enable bit,
-            // or on its own under third_ring_own_weapon.
-            if (!weapon_enabled(*unit, weapon == 2 && !context.third_ring_own_weapon ? 0 : weapon))
-                continue;
-            const auto* weapon_def = weapon_of(context, *unit, weapon);
-            if (weapon_def != nullptr && weapon_def->range != 0)
-                draw_range_circle(
-                    context,
-                    center,
-                    static_cast<uint32_t>(weapon_def->range),
-                    ring,
-                    labelled ? weapon_labels[weapon] : nullptr,
-                    static_cast<int32_t>(weapon),
-                    dashed
-                );
-        }
-    };
-    if (!context.show_ranges) {
-        if (cloak != 0 && (unit->state_flags & kUnitStateCloaked) != 0)
-            draw_range_circle(
-                context,
-                center,
-                static_cast<uint32_t>(cloak),
-                ui_color(context, kUiColorCloakRange),
-                nullptr,
-                0
-            );
-        if ((def->flags & OA_UNIT_DEF_FLAG_KAMIKAZE) == 0)
-            return;
-        const auto* blast = world_weapon_def(context.world, def->explode_as);
-        if (blast == nullptr)
-            return;
-        const uint32_t half = static_cast<uint16_t>(blast->area_of_effect) >> 1;
-        uint32_t pulse = ((game.tick % kPulseTicks) * half * 2) / kPulseTicks;
-        if (pulse < kPulseMinimum)
-            pulse = kPulseMinimum;
-        if (half <= pulse)
-            pulse = half;
-        const auto color = ui_color(context, kUiColorRange);
-        draw_range_circle(context, center, pulse, color, nullptr, 0);
-        const auto reach = unit->movement == 0
-                               ? static_cast<uint32_t>(static_cast<int32_t>(def->sight_distance))
-                               : static_cast<uint16_t>(def->kamikaze_distance);
-        draw_range_circle(context, center, reach, color, nullptr, 0);
-        return;
-    }
-
-    struct Range {
-        int32_t value;
-        const char* label;
-    };
-
-    const Range ranges[] = {
-        {def->sight_distance, "sight"},
-        {def->radar_distance, "radar"},
-        {def->sonar_distance, "sonar"},
-        {def->radar_distance_jam, "radarjam"},
-        {def->sonar_distance_jam, "sonarjam"},
-        {static_cast<uint16_t>(def->build_distance), "build distance"},
-        {static_cast<uint16_t>(def->maneuver_leash_length), "maneuver"},
-    };
-    const auto debug = ui_color(context, kUiColorDebugRange);
-    int32_t slot = 0;
-    if (cloak != 0)
-        draw_range_circle(context, center, static_cast<uint32_t>(cloak), debug, "mincloak", slot++);
-    for (const auto& range : ranges)
-        if (range.value != 0)
-            draw_range_circle(
-                context, center, static_cast<uint32_t>(range.value), debug, range.label, slot++
-            );
-    if (def->kamikaze_distance != 0)
-        draw_range_circle(
-            context,
-            center,
-            static_cast<uint16_t>(def->kamikaze_distance),
-            debug,
-            "kamikazedistance",
-            slot
-        );
-    weapon_rings(range_is_dashed(context, *unit), true);
+    rings::draw(
+        unit,
+        def,
+        layout,
+        {},
+        resolve,
+        rings::Center{place.x, place.y, place.z},
+        context.world->game.tick,
+        context.show_ranges,
+        range_is_dashed(context, *unit),
+        colors,
+        static_cast<uint32_t>(sizeof colors),
+        emit
+    );
 }
 
 void draw_order_target(const OverlayContext& context, OrderOverlay& order, FixedVec3& point) {

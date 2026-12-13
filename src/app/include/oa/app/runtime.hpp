@@ -176,8 +176,12 @@ struct ModelDisplay;
 struct ModelRef;
 } // namespace oa::present::model
 
-namespace oa::data::persist {
+namespace oa::data::save_bank {
 struct Bank;
+} // namespace oa::data::save_bank
+
+namespace oa::data::persist {
+using save_bank::Bank;
 struct SaveContext;
 } // namespace oa::data::persist
 

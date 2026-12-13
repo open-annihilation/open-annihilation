@@ -41,12 +41,12 @@ inline constexpr std::size_t record_slot_count = 0x2f;
 
 /// Lengths, phases and the accepted type range, copied into the shared layout by the test.
 struct RecordNumbers {
-    std::uint16_t length[record_slot_count];
-    std::uint8_t phase[record_slot_count];
-    std::uint8_t first_type;
-    std::uint8_t last_type;
-    std::uint8_t self_sized_first;
-    std::uint8_t self_sized_last;
+    uint16_t length[record_slot_count]{};
+    uint8_t phase[record_slot_count]{};
+    uint8_t first_type{};
+    uint8_t last_type{};
+    uint8_t self_sized_first{};
+    uint8_t self_sized_last{};
 };
 
 /// Lengths and phases a Kingdoms match accepts: types 0x02..0x2e, self-sized 0x2c..0x2e.

@@ -6,6 +6,10 @@
 #include "oa/ui/campaign/single_player.hpp"
 
 #include "oa/data/campaign/campaign_assets.hpp"
+#include "oa/data/defs/asset_files.hpp"
+#include "oa/data/defs/layout.hpp"
+#include "oa/data/defs/sides.hpp"
+#include "oa/data/mod_profile.hpp"
 #include "oa/core/unit_def.h"
 #include "oa/core/world.h"
 #include "oa/test/game_assets.hpp"
@@ -21,6 +25,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -982,6 +987,206 @@ void solar_system_tests() {
     delete campaign;
 }
 
+/// Campaign names a side's key lists, in the order the campaign list shows them.
+std::vector<std::string>
+campaign_names(const oa::data::campaign::CampaignFiles& files, const char* side) {
+    char packed[64 * 1024];
+    packed[0] = '\0';
+    const int32_t count =
+        oa::data::campaign::campaign_load_names(&files, side, packed, sizeof(packed));
+    std::vector<std::string> names;
+    for (const char* cursor = packed; *cursor != '\0'; cursor += std::strlen(cursor) + 1)
+        names.emplace_back(cursor);
+    expect(static_cast<int32_t>(names.size()) == count, "campaign name count matches the list");
+    return names;
+}
+
+/// A profile that renames its sides still lists the same campaigns, under the
+/// same keys and default titles, as the names in the game's side data.
+///
+/// @param installed the installed game, or null for a stand-in side table and campaigns
+void renamed_profile_keeps_campaign_lists(const oa::AssetStore* installed) {
+    constexpr std::string_view text = "oamod: 1\n"
+                                      "id: renamed-sides\n"
+                                      "name: Renamed sides\n"
+                                      "version: \"1\"\n"
+                                      "requires: {base: ta-3.1c, catalogue: 1}\n"
+                                      "author: {name: unknown}\n"
+                                      "packaging: {revision: 1, date: 2026-10-04, packager: t}\n"
+                                      "identity:\n"
+                                      "  side-names: [North, South]\n";
+    oa::data::mod_profile::ResolveOptions options;
+    options.accept_unimplemented_hacks = true;
+    const auto resolved = oa::data::mod_profile::resolve_profile(
+        std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), text.size()),
+        "renamed-sides.oamod",
+        options
+    );
+    if (!resolved.resolution) {
+        for (const auto& error : resolved.errors)
+            std::cerr << oa::data::mod_profile::format_diagnostic(error) << '\n';
+    }
+    expect(resolved.resolution.has_value(), "renamed sides: the profile loads");
+    if (!resolved.resolution)
+        return;
+    const auto& profile_names = resolved.resolution->profile.identity.side_names;
+    expect(
+        profile_names.size() == 2 && profile_names[0] == "North" && profile_names[1] == "South",
+        "renamed sides: the profile names North and South"
+    );
+
+    struct RestoreLayout {
+        oa::data::defs::DataLayout saved{oa::data::defs::data_layout()};
+
+        ~RestoreLayout() { oa::data::defs::use_data_layout(saved); }
+    } restore;
+
+    auto layout = restore.saved;
+    layout.side_names = profile_names;
+    oa::data::defs::use_data_layout(layout);
+    expect(std::string_view(oa::data::defs::side_name(0)) == "North", "the layout name is North");
+    expect(std::string_view(oa::data::defs::side_name(1)) == "South", "the layout name is South");
+
+    oa::data::defs::SideTable sides{};
+    oa::base::text::copy_terminated(sides.sides[0].name, "Arm");
+    oa::base::text::copy_terminated(sides.sides[1].name, "Core");
+    sides.count = 2;
+    char arm_key[kSideNameBytes];
+    char core_key[kSideNameBytes];
+    copy_campaign_side_key(arm_key, sizeof arm_key, sides, 0);
+    copy_campaign_side_key(core_key, sizeof core_key, sides, 1);
+    expect(std::strcmp(arm_key, "ARM") == 0, "Arm's campaign key stays ARM");
+    expect(std::strcmp(core_key, "CORE") == 0, "Core's campaign key stays CORE");
+    expect(
+        campaign_default_title(sides, 0) == "Arm Campaign", "Arm's campaign opens on Arm Campaign"
+    );
+    expect(
+        campaign_default_title(sides, 1) == "Core Campaign",
+        "Core's campaign opens on Core Campaign"
+    );
+    oa::base::text::copy_terminated(sides.sides[0].name, "ARM");
+    oa::base::text::copy_terminated(sides.sides[1].name, "CORE");
+    copy_campaign_side_key(arm_key, sizeof arm_key, sides, 0);
+    copy_campaign_side_key(core_key, sizeof core_key, sides, 1);
+    expect(
+        std::strcmp(arm_key, "ARM") == 0 && std::strcmp(core_key, "CORE") == 0,
+        "capital side-data names stay ARM and CORE"
+    );
+    expect(
+        campaign_default_title(sides, 0) == "Arm Campaign" &&
+            campaign_default_title(sides, 1) == "Core Campaign",
+        "capital side-data names open on Arm Campaign and Core Campaign"
+    );
+
+    oa::data::defs::SideTable unnamed{};
+    char unnamed_key[kSideNameBytes];
+    copy_campaign_side_key(unnamed_key, sizeof unnamed_key, unnamed, 1);
+    expect(std::strcmp(unnamed_key, "CORE") == 0, "a side with no name keeps CORE");
+    expect(
+        campaign_default_title(unnamed, 0) == "Arm Campaign",
+        "a side with no name keeps Arm Campaign"
+    );
+
+    namespace fs = std::filesystem;
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const fs::path scratch =
+        fs::temp_directory_path() / ("oa-campaign-sides-" + std::to_string(stamp));
+    fs::create_directories(scratch);
+    const auto tdf = [](std::string_view side, std::string_view title) {
+        const std::string body = std::string("[HEADER]\n{\ncampaignside=") + std::string(side) +
+                                 ";\n}\n[MISSION0]\n{\nmissionname=" + std::string(title) +
+                                 ";\nmissionfile=MISSION.ota;\n}\n";
+        return std::vector<uint8_t>(body.begin(), body.end());
+    };
+    const std::vector<oa::HpiWriteFile> entries{
+        {"camps/Arm Campaign.tdf", tdf("ARM", "Arm")},
+        {"camps/Second.tdf", tdf("ARM", "Second")},
+        {"camps/Core Campaign.tdf", tdf("CORE", "Core")},
+        {"camps/North Campaign.tdf", tdf("NORTH", "North")},
+    };
+    const auto bytes = oa::write_hpi(entries);
+    {
+        std::ofstream stream(scratch / "camps.hpi", std::ios::binary | std::ios::trunc);
+        stream.write(
+            reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())
+        );
+        expect(static_cast<bool>(stream), "renamed sides: campaign archive written");
+    }
+    oa::AssetStore store(scratch);
+    store.mount(scratch / "camps.hpi");
+    const auto files = oa::data::campaign::campaign_asset_files(store);
+    const auto arm = campaign_names(files, arm_key);
+    const auto core = campaign_names(files, core_key);
+    expect(arm == campaign_names(files, "ARM"), "Arm campaigns stay under ARM");
+    expect(core == campaign_names(files, "CORE"), "Core campaigns stay under CORE");
+    expect(
+        std::find(arm.begin(), arm.end(), "Arm Campaign") != arm.end() &&
+            std::find(arm.begin(), arm.end(), "North Campaign") == arm.end(),
+        "the renamed profile does not move Arm's campaigns"
+    );
+    expect(
+        core.size() == 1 && core[0] == "Core Campaign", "Core's campaign stays under its own key"
+    );
+
+    Recorder recorder;
+    const auto host = recording_host(recorder);
+    auto* setup = new CampaignSetup;
+    campaign_setup_init(setup);
+    setup->env.files = &files;
+    setup->side = 0;
+    setup->side_count = 2;
+    oa::base::text::copy_terminated(setup->side_names[0], arm_key);
+    oa::base::text::copy_terminated(setup->side_names[1], core_key);
+    populate_campaign_list(setup, &host);
+    expect(
+        campaign_names(files, arm_key).size() == static_cast<std::size_t>(setup->campaign_count),
+        "the campaign list shows Arm's campaigns"
+    );
+    expect(
+        std::strcmp(campaign_list_entry(setup, 0), "Arm Campaign") == 0,
+        "the campaign list opens on Arm Campaign"
+    );
+    campaign_setup_free(setup);
+    delete setup;
+    std::error_code ignored;
+    fs::remove_all(scratch, ignored);
+
+    if (installed == nullptr)
+        return;
+    oa::data::defs::SideTable loaded{};
+    const auto installed_files = oa::data::defs::asset_store_files(installed);
+    expect(
+        oa::data::defs::load_side_data(&installed_files, &loaded, nullptr, nullptr),
+        "installed side data loads"
+    );
+    if (loaded.count < 2)
+        return;
+    char installed_arm[kSideNameBytes];
+    char installed_core[kSideNameBytes];
+    copy_campaign_side_key(installed_arm, sizeof installed_arm, loaded, 0);
+    copy_campaign_side_key(installed_core, sizeof installed_core, loaded, 1);
+    const auto game = oa::data::campaign::campaign_asset_files(*installed);
+    expect(
+        campaign_names(game, installed_arm) == campaign_names(game, "ARM"),
+        "installed Arm campaigns stay under ARM"
+    );
+    expect(
+        campaign_names(game, installed_core) == campaign_names(game, "CORE"),
+        "installed Core campaigns stay under CORE"
+    );
+    expect(
+        campaign_default_title(loaded, 0) == "Arm Campaign" &&
+            campaign_default_title(loaded, 1) == "Core Campaign",
+        "installed campaigns open on Arm Campaign and Core Campaign"
+    );
+    const auto installed_arm_names = campaign_names(game, installed_arm);
+    expect(
+        std::find(installed_arm_names.begin(), installed_arm_names.end(), "Arm Campaign") !=
+            installed_arm_names.end(),
+        "the installed list still holds Arm Campaign"
+    );
+}
+
 } // namespace
 
 /// Answers campaign names as a language's text table does: 3.1c's German
@@ -1029,9 +1234,10 @@ void campaign_name_tests() {
 
 int main(int argc, char** argv) {
     if (oa::test::game_data_requested(argc, argv)) {
-        installed_data_tests(
-            oa::test::require_game_assets("the campaign screens over the installed campaigns")
-        );
+        const oa::AssetStore assets =
+            oa::test::require_game_assets("the campaign screens over the installed campaigns");
+        installed_data_tests(assets);
+        renamed_profile_keeps_campaign_lists(&assets);
     } else {
         wrap_tests();
         page_tests();
@@ -1041,6 +1247,7 @@ int main(int argc, char** argv) {
         campaign_name_tests();
         new_game_tests();
         layered_campaign_list_tests();
+        renamed_profile_keeps_campaign_lists(nullptr);
         empty_use_only_tests();
         solar_system_tests();
     }

@@ -4,9 +4,11 @@ Groundwork for the tier in which the graphics card draws the battlefield
 itself: the card-ready forms of the game's assets, built on the processor
 from the same decoded data the processor draws from today, in pure C++20
 with no window and no graphics API. A model's faces can also be drawn here
-into one frame, a truecolour picture standing in for a palette frame, and a
-map's terrain can be drawn from a truecolour picture at a higher resolution
-than its tiles. The module is one library,
+into one frame, a truecolour picture standing in for a palette frame, a
+feature, an explosion or another sprite animation can be drawn from a
+truecolour frame whose alpha is its own, and a map's terrain can be drawn
+from a truecolour picture at a higher resolution than its tiles. The module
+is one library,
 `oa-present-gpu-world` (`oa::present::gpu_world`), whose main header
 `include/oa/present/gpu_world.hpp` includes every part; each part has its
 own header under `include/oa/present/gpu_world/`, its own source and its
@@ -328,6 +330,36 @@ draws sprites from when zoomed out, follows, and the cells are aligned for
 it; until then the Full tier's sprite stage samples level 0 linear when
 zoomed out. The gray table is the caller's, as the palette is; the pages
 build neither.
+
+## Truecolour sprites
+
+`draw_sprite_frame` (`include/oa/present/gpu_world/sprite_pictures.hpp`)
+draws one frame of a feature, an explosion or another sprite animation over
+a canvas. The name it asks the lookup for is the sequence name. The frame
+is the one the original animation is showing, so the picture changes when
+that animation's duration runs out and not before. The palette frame still
+gives the rectangle and the hotspot.
+
+A truecolour picture is sampled across that rectangle. Pixel `x` of a frame
+`dest` wide reads source texel `x * (source - 1) / (dest - 1)`, truncating,
+and the same down, so a picture of another size stays in the animation's
+box and the last pixel reads the last texel. Its alpha is its own. Alpha 0
+is left unwritten. Otherwise the result's alpha is source alpha plus the
+canvas alpha times (255 - source alpha) / 255, and each colour is
+(source * source alpha + canvas * canvas alpha / 255 * (255 - source alpha))
+/ result alpha, every division truncating. There is no gamma on a
+replacement.
+
+When the picture that is drawing does not claim programmable materials, the
+lookup is null, or it has no usable rgba8 picture for that frame, the
+palette frame is drawn: a covered pixel is the palette entry with the
+display gamma applied, opaque, and an uncovered pixel is left. An exact
+frame beats an unframed picture. An unframed picture still stands in for a
+frame that has none of its own. The classic sprite drawers do not call this.
+
+`present-gpu-world-sprite-pictures` draws a replaced feature and a replaced
+explosion and compares each with a stored frame, and advances a two-frame
+animation by its own durations.
 
 ## Model meshes
 

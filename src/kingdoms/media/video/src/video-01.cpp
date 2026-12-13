@@ -13,8 +13,6 @@ namespace oa::kingdoms::media::video {
 namespace {
 
 constexpr std::string_view k_pending[] = {
-    "video_blit_bink_frame",
-    "video_play_bink",
     "video_upload_bink_frame",
     "video_open_bink_miles",
     "video_present_bink_frame",

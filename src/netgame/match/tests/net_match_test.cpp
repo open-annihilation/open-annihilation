@@ -339,7 +339,7 @@ void packet_layer_reclaims_lobby_slots() {
     packet_layer_create(receiver.get());
     packet_layer_start(receiver.get(), transport);
     auto game = std::make_unique<Game>();
-    receiver->receiver.players = game->players;
+    receiver->receiver.players = player_ids_of(game->players);
     const uint8_t probe = static_cast<uint8_t>(RecordType::probe);
     const auto send_from = [&](uint32_t id) {
         CHECK(
@@ -1251,7 +1251,7 @@ void channel_reclaimed_from_a_departed_player() {
     packet_layer_create(layer.get());
     packet_layer_start(layer.get(), NetTransport{&link, link_send, nullptr});
     auto game = std::make_unique<Game>();
-    layer->receiver.players = game->players;
+    layer->receiver.players = player_ids_of(game->players);
     const uint8_t probe = static_cast<uint8_t>(RecordType::probe);
     for (uint32_t id = 101; id <= 110; ++id) {
         game->players[id - 101].player_id = id;
@@ -1268,7 +1268,7 @@ void channel_reclaimed_from_a_departed_player() {
     CHECK(std::count(destinations.begin(), destinations.end(), 105u) == 0);
     CHECK(destinations.size() == 10);
     // Without a bound player table nothing is reclaimed.
-    layer->receiver.players = nullptr;
+    layer->receiver.players = {};
     CHECK(packet_layer_send(layer.get(), 7, 112, &probe, 1, 100) == WireError::overflow);
 }
 
@@ -2463,7 +2463,10 @@ void two_machines_lobby_to_match() {
     CHECK(host->net.open(host->net.context, &providers[0], "127.0.0.1"));
     CHECK(mp::connect_host(*host->lobby, *host->connect));
     CHECK(host->connection.hosting && host->connection.local_id != 0);
-    CHECK(host->connection.packets->receiver.players == host->game->players);
+    CHECK(
+        host->connection.packets->receiver.players.records ==
+        reinterpret_cast<const uint8_t*>(host->game->players)
+    );
     CHECK(mp::local_info(*host->lobby).color == 0);
     auto& host_info = mp::local_info(*host->lobby);
     host_info.max_units = kUnitsPerPlayer;
@@ -2484,7 +2487,10 @@ void two_machines_lobby_to_match() {
     const auto host_id = host->connection.local_id;
     const auto client_id = client->connection.local_id;
     CHECK(client_id != 0 && client_id != host_id);
-    CHECK(client->connection.packets->receiver.players == client->game->players);
+    CHECK(
+        client->connection.packets->receiver.players.records ==
+        reinterpret_cast<const uint8_t*>(client->game->players)
+    );
     CHECK(mp::local_info(*client->lobby).color == mp::kNoColor);
 
     // Both battle rooms learn about each other.

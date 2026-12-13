@@ -2835,7 +2835,7 @@ library::Inputs Runtime::library_inputs() {
                 registry.address = view.registry.url;
             else
                 registry.address = formats::url::url_text(descriptor.catalogue);
-            registry.packages = view.catalogue ? view.catalogue->packages.size() : 0;
+            registry.packages = view.catalogue ? content::listed_package_count(*view.catalogue) : 0;
             if (view.checked)
                 registry.checked_ago = std::max(now - *view.checked, int64_t{0});
             registry.mirrors = view.registry.player_mirrors.size();

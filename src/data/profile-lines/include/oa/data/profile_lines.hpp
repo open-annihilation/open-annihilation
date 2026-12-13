@@ -5,9 +5,9 @@
 //
 // Words are separated by space, tab, carriage return, line feed, vertical
 // tab or form feed. A '#' ends the line. The words of one line share 126
-// bytes of text. The word limit is the caller's: one game keeps 20 words
-// on a line and the other keeps 128. A plan line either leaves later lines
-// accepted, or is reported so the caller can decide.
+// bytes, counting the NULs between them. The word limit is the caller's:
+// one game keeps 20 words on a line and the other keeps 128. A plan line
+// either leaves later lines accepted, or is reported so the caller can decide.
 #pragma once
 
 #include <cstddef>
@@ -23,7 +23,7 @@ inline constexpr uint32_t profile_words_totala = 20;
 /// Words kept on one line by the Kingdoms profile table.
 inline constexpr uint32_t profile_words_kingdoms = 128;
 
-/// Bytes of text the words of one line share, not counting the NULs between them.
+/// Bytes the words of one line share, counting the NULs between them.
 inline constexpr uint32_t profile_text_bytes = 0x7e;
 
 /// What a `plan` line does to the lines after it.

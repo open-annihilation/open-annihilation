@@ -9,7 +9,7 @@ The file is the same strict YAML a mod profile uses: UTF-8, at most 256 KiB,
 one document, no anchors, aliases, tags, merge keys or block scalars. A `#`
 starts a comment.
 
-The reader refuses a key this standard does not name.
+The reader refuses a key this standard does not name. There is no `game` key.
 
 ## Top level
 
@@ -22,13 +22,24 @@ The reader refuses a key this standard does not name.
 | `author` | yes | a mapping; `name` is required and `email` is optional |
 | `description` | no | 1 to 2000 bytes; a line feed is allowed |
 | `priority` | no | a whole number from -1000 to 1000; the default is 0 |
-| `game` | yes | `totala`, `totala-demo`, `kingdoms` or `kingdoms-demo` |
+| `supportedGames` | no | a list of base-game ids; leaving it out means `[totala]` |
+| `licence` | yes | 1 to 2000 bytes, the licence the author fills in; a line feed is allowed |
 | `requires` | no | a mapping whose only key is `engine` |
 | `homepage` | no | an `http://` or `https://` address |
 | `tags` | no | one to four lower-case kebab-case tags |
 | `assets` | no | a list of at most 4096 assets |
 | `materials` | no | a list of at most 4096 materials |
 | `shader` | no | one package path ending in `.glsl` |
+
+`supportedGames` names `totala`, `totala-demo`, `kingdoms` and
+`kingdoms-demo`, in the order written. An empty list is refused. At most 16
+ids, none repeated. Leaving the key out means the pack is for `totala`. The
+install refuses a pack that does not list the game it is being installed
+for, with the same sentence the other package kinds use. A demo and the full
+game of one title count as the same title.
+
+`licence` is text the author writes. It names the terms the pack is offered
+under. A line feed is allowed. Any other control character is refused.
 
 `requires.engine` is an engine requirement, the same grammar a mod uses.
 `homepage` and `tags` follow the shared package-key rules. An empty tag list
@@ -37,11 +48,18 @@ is refused: leave the key out.
 `priority` decides which pack supplies a name they both hold. A higher
 priority wins. Equal priorities, the pack installed later wins. Removing the
 winner restores the other. Removing a name drops every pack's copy of that
-name. A lookup holds the packs of one game; `game` is not part of the name.
+name. A lookup holds the packs of one game. The game is not part of the name.
 
-## Archive paths
+## What a pack may not carry
 
-An `original`, and every map name, is an archive path in stored form:
+A pack holds only its author's own work, or work the author may distribute.
+It must not hold either game's files. A picture made by editing, upscaling
+or tracing a shipped texture is made from game data and is not accepted. A
+model made from a shipped model is made from game data and is not accepted.
+
+## How to name what a pack replaces
+
+Every `original`, and every map name, is already in stored form:
 
 - ASCII letters are lower case.
 - Separators are `/`. A `\` is not stored form.
@@ -50,17 +68,135 @@ An `original`, and every map name, is an archive path in stored form:
   segment, so it is refused rather than collapsed.
 - No NUL byte.
 - At most 256 bytes.
-- The extension is part of the name. `textures/logo` is not `textures/logo.pcx`.
 
-A draw finds a stored path by folding ASCII case and turning `\` into `/`.
-`textures\Logo.PCX` finds `textures/logo.pcx`. That comparison does not drop a
-leading slash and does not collapse a repeated slash, so `/textures/logo.pcx`
-and `textures//logo.pcx` are different names from `textures/logo.pcx`.
+A draw finds a stored name by folding ASCII case and turning `\` into `/`.
+That comparison does not drop a leading slash and does not collapse a
+repeated slash, so `/armpanel3` and `armpanel3` are different names, and
+`maps//plain.tnt` and `maps/plain.tnt` are different names.
+
+The string is not the same kind of name for every thing a pack can replace.
+It is the string the picture asks the lookup for.
+
+### A unit's face texture
+
+The string is the texture's sequence name, as the model library keys it,
+with no extension and no directory. The engine asks the lookup for that
+sequence name: `face_picture` passes `MeshTexture::name`, which is the
+sequence name, case-folded.
+
+Total Annihilation, the commander's panel: `armpanel3`
+
+Kingdoms, the academy's pad: `creonpad`
+
+### A model
+
+The string is the model file's archive path in stored form, and the
+extension is part of the name. The lookup is asked for that string. The
+bytes are then read with the glTF binary reader and bound by piece name.
+`objects3d/armcom` is not `objects3d/armcom.3do`.
+
+Total Annihilation, the commander: `objects3d/armcom.3do`
+
+Kingdoms, the academy: `objects3d/creacad.3do`
+
+### A feature or a sprite
+
+The string is the sequence name, case-folded, with no extension. When a
+picture is drawing replacements, `sprite_picture` asks the lookup for that
+name and for the frame the original animation is showing. `draw_sprite_frame`
+draws it across that frame. The animation's durations decide when the frame
+changes. The picture's alpha is how much of it covers what is already drawn:
+0 leaves it, 255 replaces it, and a value between blends. A feature, an
+explosion and any other sprite animation use this name.
+
+Total Annihilation, a tree: `tree1`
+
+Kingdoms, a bone: `cavbones01`
+
+### A map's terrain
+
+The string is the map file's archive path in stored form, extension
+included. When a picture is drawing replacements, `map_terrain_picture`
+asks the lookup for that name.
+
+Total Annihilation: `maps/coast to coast.tnt`
+
+Kingdoms: `maps/alkhest quadrille.tnt`
+
+## A file path
 
 A `file` or `shader` path is a package path: `/` separates parts, no part is
 empty, `.` or `..`, no leading slash and no `\`, and the path is at most 256
-bytes. `shader` ends in `.glsl`. File paths are unique under the same folding
-as an archive path, and the shader path is unique against them.
+bytes. A colon is refused. `C:/x` is not a package path, and it is refused
+before any install joins the path onto a folder. `shader` ends in `.glsl`.
+File paths are unique under the same folding as a stored name, and the
+shader path is unique against them.
+
+## Picture bytes
+
+A texture file is raw. It has no header. Rows run from top to bottom, and
+pixels in a row run from left to right. The bytes are tightly packed: a row
+has no padding at the end.
+
+| Format | Bytes of one pixel | Order |
+| --- | --- | --- |
+| `rgba8` | 4 | red, green, blue, alpha, one byte each |
+| `r8` | 1 | one byte |
+| `rg8` | 2 | two bytes |
+| `rgba16` | 8 | red, green, blue, alpha, two bytes a channel |
+| `palette8` | 1 | one index |
+
+`width * height *` that size is at most 256 MiB. An edge is from 1 to 16384.
+
+A colour map (`map-role` `colour`, which is the default for `base`,
+`emissive` and `team-colour`) is a colour, read as sRGB. A data map
+(`map-role` `data`, which is the default for `normal` and `roughness`) is
+numbers, read as data, not as a colour.
+
+`palette8` is one byte, an index from 0 to 255 into the game palette.
+
+`rgba16` is eight bytes a pixel in the channel order above. No picture in
+this build reads an `rgba16` file, and this standard does not add a byte
+order inside a channel. A colour an author must reproduce exactly should be
+`rgba8`.
+
+## Model bytes
+
+A model file is a glTF 2.0 binary (`.glb`). The engine's reader is
+`load_binary` in `src/formats/gltf`. Pieces bind by name, ignoring ASCII
+case, in `src/present/model-binding`. A node carries the piece's name. Extra
+nodes are allowed. A piece with no node is refused, and so is a piece name
+longer than 256 bytes.
+
+The reader takes the whole file. The length word must equal the file's size.
+Positions are signed 16.16 fixed point: 65536 is one file unit. It copies
+triangle lists only (`mode` 4, or omitted) and a `POSITION` accessor of
+`FLOAT` `VEC3`. It refuses a field past the file, a count over its limit, a
+second JSON or binary chunk, a buffer named by a URI, a sparse accessor, a
+required extension, a node that is its own ancestor, a position that is not
+finite or does not fit in 16.16, a skin, morph targets, a node with two
+parents, a scene root that is also a child, and a scene that lists a node
+twice. `asset.version` is exactly `2.0`. At most one buffer, and it has no
+URI. A view shared by two accessors must set `byteStride`. A matrix's last
+row is `0, 0, 0, 1`.
+
+Normals, texture coordinates, tangents and materials are not copied, so a
+replacement cannot yet be textured or lit by this reader. Animations,
+cameras, materials, textures and images are ignored, and an image URI is
+never followed.
+
+The limits are 256 bytes for a name, 4096 nodes, 4096 meshes, 8192
+primitives, accessors and buffer views, 256 children of one node, 65536
+vertices of one primitive, 262144 vertices in the file, 786432 indices,
+1048576 elements in one accessor, a JSON chunk of 4 MiB and 262144 JSON
+values. A JSON number is rounded to the nearest step, ties to even.
+
+## The shader
+
+`shader` is reserved. The text is stored and is not run. This build does
+not compile it. It is given no stage, no shading-language version, and no
+names it may use. The path still has to be a package path ending in `.glsl`,
+and the file is at most 256 KiB. An author may leave the key out.
 
 ## Assets
 
@@ -68,7 +204,7 @@ Each asset is a mapping.
 
 | Key | Required | What it holds |
 | --- | --- | --- |
-| `original` | yes | the archive path of the picture or model the game already has |
+| `original` | yes | the stored name from [How to name what a pack replaces](#how-to-name-what-a-pack-replaces) |
 | `file` | yes | the package path of the bytes in this pack |
 | `role` | yes | `texture` or `model` |
 | `format` | texture | `rgba8`, `r8`, `rg8`, `rgba16` or `palette8`; the default is `rgba8` |
@@ -77,9 +213,6 @@ Each asset is a mapping.
 | `frame` | no | a whole number from 0 to 255; absent matches any frame |
 | `team` | no | a whole number from 0 to 9; absent matches any team |
 
-A pixel of `rgba8` is 4 bytes, `r8` is 1, `rg8` is 2, `rgba16` is 8 and
-`palette8` is 1. `width * height *` that size is at most 256 MiB.
-
 A model carries none of `format`, `width`, `height`, `frame` or `team`.
 
 `original`, `role`, `frame` and `team` together are unique. Two frames of one
@@ -87,29 +220,34 @@ picture are two assets. A texture and a model may share an `original`.
 
 ## Materials
 
-Each material is a mapping. One material per `original`. A map name is an
-archive path in stored form. It need not be a file in the pack. An empty
-string is refused: leave the key out.
+Each material is a mapping. One material per `original`. A map name is a
+stored name, under the same rules as an `original`. It need not be a file in
+the pack. An empty string is refused: leave the key out.
+
+Every field in this table is recorded. No picture reads any of them. A draw
+of a face reads the texture asset by its sequence name. It does not read the
+material. The fields stay in the manifest so a later picture can use them
+without a new key.
 
 | Key | Required | What it holds |
 | --- | --- | --- |
-| `original` | yes | the archive path the material restates |
-| `base` | no | the base map |
-| `normal` | no | the normal map |
-| `roughness` | no | the roughness map |
-| `emissive` | no | the emissive map |
-| `team-colour` | no | the team-colour map |
-| `base-colour` | no | four whole numbers from 0 to 255, red, green, blue, alpha; the default is 255, 255, 255, 255 |
-| `roughness-factor` | no | a number from 0 to 1; the default is 1 |
-| `metallic` | no | a number from 0 to 1; the default is 0 |
-| `emissive-strength` | no | a number from 0 to 16; the default is 0 |
-| `tiling` | no | a number greater than 0 and at most 64; the default is 1 |
-| `blend` | no | `opaque`, `cutout`, `alpha` or `additive`; the default is `opaque` |
-| `two-sided` | no | `true` or `false`; the default is `false` |
-| `format` | no | a pixel format; the default is `rgba8` |
-| `frames` | no | a whole number from 1 to 256; the default is 1 |
-| `team-range` | no | a mapping of `first` and `count` |
-| `map-role` | no | a mapping of map names to `colour` or `data` |
+| `original` | yes | the stored name the material restates |
+| `base` | no | the base map; recorded, not used by any picture |
+| `normal` | no | the normal map; recorded, not used by any picture |
+| `roughness` | no | the roughness map; recorded, not used by any picture |
+| `emissive` | no | the emissive map; recorded, not used by any picture |
+| `team-colour` | no | the team-colour map; recorded, not used by any picture |
+| `base-colour` | no | four whole numbers from 0 to 255, red, green, blue, alpha; the default is 255, 255, 255, 255; recorded, not used by any picture |
+| `roughness-factor` | no | a number from 0 to 1; the default is 1; recorded, not used by any picture |
+| `metallic` | no | a number from 0 to 1; the default is 0; recorded, not used by any picture |
+| `emissive-strength` | no | a number from 0 to 16; the default is 0; recorded, not used by any picture |
+| `tiling` | no | a number greater than 0 and at most 64; the default is 1; recorded, not used by any picture |
+| `blend` | no | `opaque`, `cutout`, `alpha` or `additive`; the default is `opaque`; recorded, not used by any picture |
+| `two-sided` | no | `true` or `false`; the default is `false`; recorded, not used by any picture |
+| `format` | no | a pixel format; the default is `rgba8`; recorded, not used by any picture |
+| `frames` | no | a whole number from 1 to 256; the default is 1; recorded, not used by any picture |
+| `team-range` | no | a mapping of `first` and `count`; recorded, not used by any picture |
+| `map-role` | no | a mapping of map names to `colour` or `data`; recorded, not used by any picture |
 
 `team-range.first` is a whole number from 0 to 255. `team-range.count` is a
 whole number from 1 to 256. `first + count` is at most 256. Absent means the
@@ -125,6 +263,9 @@ installed in total. An exact frame or team beats an unframed picture, even
 when the unframed picture comes from a pack with a higher priority. Among
 matches of the same kind, priority and then install order decide.
 
+A picture that claims programmable materials is what reads an installed pack
+into a lookup. With that claim off, resolving a name allocates nothing.
+
 ## Network play
 
 A graphics pack is not part of presence, the simulation hash, or the unit
@@ -133,6 +274,9 @@ table. A catalogue entry of kind `oagfx` carries neither `sim_hash` nor `hacks`.
 ## The example
 
 This tree ships one pack at
-`src/formats/graphics-pack/examples/example-units`: five 2×2 unit pictures,
-one model and one surface shader, under the same licence as the engine. The
-pictures and the model are original bytes. The shader is stored text.
+`src/formats/graphics-pack/examples/example-units`. `make_example.py` beside
+it draws five 64×64 pictures and one glTF binary. The pictures replace
+`armpanel3`, `corve01b`, `armpanel2`, `armpanel1` and `graynoise3`. The model
+replaces `objects3d/armcom.3do`, and its nodes carry the commander's piece
+names. The shader file is stored and is not run. The bytes are original work
+under the same licence as the engine. The script does not read a game's files.

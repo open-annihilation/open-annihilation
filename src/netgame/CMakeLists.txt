@@ -5,30 +5,25 @@
 # records, bitstream and unit-state codecs, the DirectPlay 4 core protocol
 # over TCP/IP, TA's session layer, the player slots and the sockets
 # (socket/socket_host.cpp, the one source that calls the system's socket
-# functions). The modules below build the match, the multiplayer frontend
-# states and the network console commands on it.
+# functions). The session, frame, condenser and wire rules live in
+# transport/, which both games may call. The modules below build the match,
+# the multiplayer frontend states and the network console commands on it.
+add_subdirectory(transport)
 add_library(oa-netgame
   network.cpp
   wire/records.cpp
-  wire/bitstream.cpp
   wire/unit_state.cpp
-  wire/frame.cpp
-  wire/condenser.cpp
   wire/content_hash.cpp
   wire/private_channel.cpp
   wire/recorder_session.cpp
   wire/unicode_chat.cpp
   wire/presence.cpp
-  wire/route_batch.cpp
-  wire/dplay.cpp
-  dplay/protocol.cpp
-  dplay/engine.cpp
-  session/session.cpp
   players/player_slots.cpp)
 add_library(oa::netgame ALIAS oa-netgame)
 target_link_libraries(oa-netgame PRIVATE oa-base-game-math oa-base-text oa-present)
 target_include_directories(oa-netgame PUBLIC include)
-target_link_libraries(oa-netgame PUBLIC oa-base-bytes oa-formats-sqsh oa-options oa-core-types
+target_link_libraries(oa-netgame PUBLIC oa-netgame-transport oa-base-bytes oa-formats-sqsh
+  oa-options oa-core-types
   PRIVATE oa-base-game-loop)
 # The sockets, and the system library they need on Windows.
 add_subdirectory(socket)

@@ -1173,11 +1173,12 @@ bool extends_one(const bundles::Bundle& expansion, const std::vector<std::string
 /// Reads supportedGames and requiredExpansions when the entry names them.
 ///
 /// A missing key leaves the list empty. An omitted supportedGames means
-/// totala for every kind, a language pack included. supportedGames must
+/// Total Annihilation for every kind, a language pack included: that
+/// record's id, not whichever game is being played. supportedGames must
 /// name at least one base game. requiredExpansions may be empty. Each id
 /// is a bundle of that kind, none repeated, at most 16. An expansion has
-/// to extend a game the entry names, or totala when the entry omits
-/// supportedGames.
+/// to extend a game the entry names, or Total Annihilation when the entry
+/// omits supportedGames.
 ///
 /// @param object the package
 /// @param[in,out] package the package being read; its kind and requires_base are set
@@ -1234,9 +1235,10 @@ bool read_content_lists(const json::Json& object, Package& package, std::string&
     }
     std::vector<std::string> extends_against = games;
     if (!games_written) {
-        // An omitted supportedGames means totala for every kind, which is
-        // also what requires.base ta-3.1c means.
-        extends_against.emplace_back(bundles::default_base_game_id);
+        // An omitted supportedGames means Total Annihilation for every kind,
+        // the record's id, not whichever game is being played. The same id
+        // package_game_refusal uses, and what requires.base ta-3.1c means.
+        extends_against.emplace_back(::oa::platform::total_annihilation().id);
     }
     for (const std::string& id : expansions) {
         const bundles::Bundle* bundle = bundles::find_bundle(id);

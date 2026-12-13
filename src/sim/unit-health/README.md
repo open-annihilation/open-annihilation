@@ -26,7 +26,9 @@ rule and the unit type's own thresholds and accuracy rate through a
 `MatchRulesView`; with the rule at its baseline each gives 3.1c's result
 (a level per 5 kills, capped at 5). The shooter's machine scales both sides
 of a hit, the victim's reduction by the victim's own type
-(`make_health_event`).
+(`make_health_event`). The hit, the local heal and the decision to tell another
+seat are `oa::sim::unit_events`; this module supplies 3.1c's records, kinds
+and veteran percentage.
 
 `recover_health` runs one repair step under `repair.rate`: 3.1c's one point
 a step (`clamp-max-1`), at least one point (`clamp-min-1`), or the exact heal

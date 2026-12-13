@@ -10,8 +10,10 @@
 
 #include "oa/app/package_install/oagfx.hpp"
 #include "oa/app/shell/user_folder.hpp"
+#include "oa/data/content_bundles/content_needs.hpp"
 #include "oa/formats/graphics_pack.hpp"
 #include "oa/formats/oamod.hpp"
+#include "oa/platform/preferences/identity.hpp"
 
 #include <cstdint>
 #include <exception>
@@ -302,6 +304,7 @@ InstalledPackage installed_of(const packs::Manifest& manifest) {
     installed.revision = 0;
     installed.author = manifest.author.name;
     installed.description = manifest.description;
+    installed.supported_games = manifest.supported_games;
     return installed;
 }
 
@@ -408,6 +411,15 @@ bool read_manifest(
             );
             return false;
         }
+    }
+    // A list left out was stored as totala. A pack that does not name the
+    // game being played is refused with the sentence the other kinds use.
+    const std::string for_other_game = oa::data::content_bundles::package_game_refusal(
+        manifest.supported_games, oa::platform::game_in_play().id
+    );
+    if (!for_other_game.empty()) {
+        problem = problem_of(Refusal::unfit, {}, for_other_game);
+        return false;
     }
     return true;
 }

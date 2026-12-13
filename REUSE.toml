@@ -120,7 +120,7 @@ SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
-path = "src/formats/graphics-pack/examples/example-units/objects3d/armcom"
+path = "src/formats/graphics-pack/examples/example-units/objects3d/armcom.glb"
 SPDX-FileCopyrightText = "The Open Annihilation Authors; see COPYRIGHT"
 SPDX-License-Identifier = "GPL-3.0-only"
 

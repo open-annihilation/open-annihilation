@@ -8,7 +8,6 @@
 #include "oa/kingdoms/ui/text.hpp"
 
 #include "oa/formats/fnt.hpp"
-#include "oa/present/raster.hpp"
 #include "oa/test/check.hpp"
 
 #include <cstdint>
@@ -43,19 +42,6 @@ void check_kerning() {
     static_assert(std::is_same_v<
                   decltype(font::layout_width),
                   int32_t(const font::Font&, std::string_view) noexcept>);
-    static_assert(std::is_same_v<
-                  decltype(oa::present::draw_font_text),
-                  void(
-                      uint8_t*,
-                      int32_t,
-                      const uint8_t*,
-                      const char*,
-                      int32_t,
-                      int32_t,
-                      uint8_t,
-                      uint8_t,
-                      uint8_t
-                  ) noexcept>);
 
     constexpr std::string_view table_text = "[Kerning Table]\n"
                                             "{\n"

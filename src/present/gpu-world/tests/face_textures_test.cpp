@@ -7,19 +7,30 @@
 
 #include "oa/present/gpu_world/face_textures.hpp"
 
+#include "oa/app/package_install.hpp"
+#include "oa/app/package_install/oagfx.hpp"
+#include "oa/base/sha256.hpp"
+#include "oa/formats/gltf.hpp"
+#include "oa/formats/graphics_pack.hpp"
+#include "oa/formats/zip.hpp"
 #include "oa/present/display.hpp"
 #include "oa/present/materials.hpp"
+#include "oa/present/materials/installed_pack.hpp"
 #include "oa/present/model/model_draw.hpp"
 #include "oa/present/model/model_library.hpp"
+#include "oa/present/model_binding.hpp"
 #include "oa/present/renderer.hpp"
 #include "oa/sim/model_runtime/instance.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <string>
@@ -880,11 +891,305 @@ void check_a_unit_with_a_replacement() {
     OA_CHECK(none.width == 0 && none.pixels.empty());
 }
 
+/// Hex of the SHA-256 digest of `bytes`.
+std::string digest_hex(const std::vector<uint8_t>& bytes) {
+    const auto hex = oa::base::sha256::to_hex(oa::base::sha256::digest_of(bytes));
+    return {hex.begin(), hex.end()};
+}
+
+/// The commander's piece names, in the order the example model lists them.
+constexpr std::array<std::string_view, 15> kCommanderPieces{
+    "ground",
+    "pelvis",
+    "lthigh",
+    "lleg",
+    "rthigh",
+    "rleg",
+    "torso",
+    "ruparm",
+    "biggun",
+    "rbigflash",
+    "luparm",
+    "nanolath",
+    "lfirept",
+    "nanospray",
+    "head",
+};
+
+/// Digests of the windowless frame without the pack and with it.
+/// Filled once the draw is stable. A graphics card is not part of this check.
+constexpr std::string_view kFrameWithoutPack =
+    "5cb96ed7b561a52d10b88aaa66702612deb7e3244e00765fdff9c22ce6eed591";
+constexpr std::string_view kFrameWithPack =
+    "5a597c623ae0c958c2c9e8daccc7bb49691342a432ffa5caf142b94c9eef5747";
+
+/// Reads a whole file.
+std::vector<uint8_t> file_bytes(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    OA_CHECK(input.is_open());
+    input.seekg(0, std::ios::end);
+    const std::streamoff size = input.tellg();
+    input.seekg(0);
+    if (size < 0)
+        return {};
+    std::vector<uint8_t> bytes(static_cast<std::size_t>(size));
+    if (!bytes.empty()) {
+        input.read(
+            reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())
+        );
+        OA_CHECK(static_cast<bool>(input));
+    }
+    return bytes;
+}
+
+/// Zips the example, installs it, and returns the installed pack folder.
+std::filesystem::path install_example_pack(const std::filesystem::path& scratch) {
+    namespace fs = std::filesystem;
+    namespace pkg = oa::app::package_install;
+    namespace gfx = pkg::oagfx;
+    namespace zip = oa::formats::zip;
+    namespace manifest = oa::formats::graphics_pack;
+    const fs::path root = OA_GRAPHICS_PACK_EXAMPLES;
+    const std::vector<uint8_t> yaml = file_bytes(root / "oagfx.yaml");
+    manifest::Manifest document;
+    std::vector<manifest::Problem> problems;
+    OA_CHECK(manifest::read_manifest(yaml, document, problems));
+
+    // The archive's spans borrow these buffers, so the buffers outlive the write.
+    struct Held {
+        std::string name;
+        std::vector<uint8_t> bytes;
+    };
+
+    std::vector<Held> held;
+    held.push_back({"oagfx.yaml", yaml});
+    for (const manifest::Asset& asset : document.assets)
+        held.push_back({asset.file, file_bytes(root / asset.file)});
+    if (!document.shader.empty())
+        held.push_back({document.shader, file_bytes(root / document.shader)});
+    std::vector<zip::NewEntry> entries;
+    entries.reserve(held.size());
+    for (const Held& piece : held)
+        entries.push_back({piece.name, piece.bytes});
+    std::vector<uint8_t> archive;
+    zip::ZipError zip_error{};
+    OA_CHECK(zip::write_archive(entries, archive, zip_error));
+    const fs::path package = scratch / "example-units.oagfx";
+    std::ofstream out(package, std::ios::binary | std::ios::trunc);
+    out.write(
+        reinterpret_cast<const char*>(archive.data()), static_cast<std::streamsize>(archive.size())
+    );
+    OA_CHECK(static_cast<bool>(out));
+
+    const pkg::PackageKind* kind = pkg::find_kind("oagfx");
+    OA_CHECK(kind != nullptr);
+    if (kind == nullptr)
+        return {};
+    const auto opened = pkg::open_package(package);
+    if (!opened.package) {
+        std::fprintf(stderr, "pack open: %s\n", gfx::refusal_text(opened.problem).c_str());
+        OA_CHECK(opened.package);
+        return {};
+    }
+    const fs::path graphics = scratch / "Graphics";
+    pkg::Incoming incoming = opened.package->incoming;
+    pkg::Origin origin{};
+    origin.installed = "2000-01-01";
+    incoming.origin = origin;
+    const pkg::InstallPlan plan = gfx::plan_install(incoming, pkg::folder_hooks(*kind, graphics));
+    pkg::Problem problem{};
+    pkg::Unpacking unpacking;
+    const pkg::InstalledPackage expected{};
+    if (!unpacking.start(*opened.package, graphics, plan.target, expected, origin, problem)) {
+        std::fprintf(stderr, "pack unpack: %s\n", gfx::refusal_text(problem).c_str());
+        OA_CHECK(false);
+        return {};
+    }
+    auto step = zip::StreamStep::more;
+    while (step == zip::StreamStep::more)
+        step = unpacking.step(uint64_t{1} << 20, problem);
+    if (step != zip::StreamStep::done) {
+        unpacking.cancel();
+        std::fprintf(stderr, "pack step: %s\n", gfx::refusal_text(problem).c_str());
+        OA_CHECK(false);
+        return {};
+    }
+    pkg::ChangeOptions options{};
+    options.expected = expected;
+    options.first_retry_ms = 0;
+    const pkg::ChangeResult result =
+        pkg::commit_change(*kind, graphics, plan.target, pkg::Change::install, options);
+    pkg::Discarder discarder;
+    discarder.add(result.discards);
+    discarder.add(unpacking.discards());
+    while (discarder.step()) {
+    }
+    OA_CHECK(result.changed);
+    const fs::path folder = graphics / plan.target;
+    OA_CHECK(gfx::read_installed(folder).supported_games == std::vector<std::string>{"totala"});
+    return folder;
+}
+
+/// The example pack, installed through the library, replaces one real face.
+///
+/// The frame is a windowless software picture. A graphics card is not asked.
+void test_an_installed_pack_changes_one_frame() {
+    namespace fs = std::filesystem;
+    const fs::path scratch = oa::test::make_scratch_directory("oa-graphics-pack-frame-");
+
+    struct ScratchGuard {
+        fs::path path;
+
+        ~ScratchGuard() {
+            std::error_code ignored;
+            fs::remove_all(path, ignored);
+        }
+    } guard{scratch};
+
+    std::string absent_error = "stale";
+    OA_CHECK(
+        materials::lookup_from_installed_folder(scratch / "missing", false, absent_error) == nullptr
+    );
+    OA_CHECK(absent_error.empty());
+
+    const fs::path folder = install_example_pack(scratch);
+    OA_CHECK(!folder.empty());
+    if (folder.empty())
+        return;
+
+    std::string gated;
+    OA_CHECK(materials::lookup_from_installed_folder(folder, false, gated) == nullptr);
+    OA_CHECK(gated.empty());
+
+    std::string error;
+    const std::unique_ptr<materials::Lookup> lookup =
+        materials::lookup_from_installed_folder(folder, true, error);
+    if (!lookup)
+        std::fprintf(stderr, "pack lookup: %s\n", error.c_str());
+    OA_CHECK(lookup != nullptr);
+    if (!lookup)
+        return;
+
+    const fs::path root = OA_GRAPHICS_PACK_EXAMPLES;
+    std::vector<uint8_t> yaml = file_bytes(root / "oagfx.yaml");
+    oa::formats::graphics_pack::Manifest document;
+    std::vector<oa::formats::graphics_pack::Problem> problems;
+    OA_CHECK(oa::formats::graphics_pack::read_manifest(yaml, document, problems));
+    std::vector<uint8_t> model_bytes;
+    for (const oa::formats::graphics_pack::Asset& asset : document.assets) {
+        const std::vector<uint8_t> file = file_bytes(root / asset.file);
+        if (asset.role == oa::formats::graphics_pack::AssetRole::texture) {
+            const materials::Picture blank{};
+            const materials::ResolvedTexture resolved = lookup->texture(asset.original, blank);
+            OA_CHECK(resolved.enhanced);
+            OA_CHECK(resolved.picture.pixels.size() == file.size());
+            OA_CHECK(std::equal(file.begin(), file.end(), resolved.picture.pixels.begin()));
+        } else {
+            const materials::ResolvedModel resolved = lookup->model(asset.original, {});
+            OA_CHECK(resolved.enhanced);
+            OA_CHECK(resolved.bytes.size() == file.size());
+            OA_CHECK(std::equal(file.begin(), file.end(), resolved.bytes.begin()));
+            model_bytes.assign(resolved.bytes.begin(), resolved.bytes.end());
+        }
+    }
+
+    const oa::base::bytes::Decoded<oa::formats::gltf::Document> decoded =
+        oa::formats::gltf::load_binary(model_bytes);
+    if (!decoded.ok()) {
+        std::fprintf(
+            stderr,
+            "glb: %s at %llu\n",
+            decoded.error.message != nullptr ? decoded.error.message : "",
+            static_cast<unsigned long long>(decoded.error.offset)
+        );
+    }
+    OA_CHECK(decoded.ok());
+    if (!decoded.ok())
+        return;
+    const oa::present::model_binding::BindResult bound =
+        oa::present::model_binding::bind(kCommanderPieces, *decoded.value);
+    if (!bound.accepted)
+        std::fprintf(stderr, "bind: %s\n", bound.message.c_str());
+    OA_CHECK(bound.accepted);
+    if (bound.accepted) {
+        for (std::size_t index = 0; index < kCommanderPieces.size(); ++index)
+            OA_CHECK(bound.model.piece_name(index) == kCommanderPieces[index]);
+    }
+
+    TextureFixture textures;
+    textures.add("armpanel3", 1, 16, 16, false);
+    auto shape = unit_model();
+    shape->objects[0].primitives[0].texture_name = "Armpanel3";
+    Scene scene(std::move(shape), std::move(textures.library));
+    const ModelMesh mesh = scene.mesh();
+    const MeshTexture* panel = texture_named(mesh, "armpanel3");
+    OA_CHECK(panel != nullptr);
+    if (panel == nullptr)
+        return;
+    OA_CHECK(panel->name == "armpanel3");
+    const std::vector<uint8_t> panel_file = file_bytes(root / "textures" / "armpanel3.rgba");
+    const FacePicture found = face_picture(*panel, 0, 0, true, lookup.get());
+    OA_CHECK(picture_is(found, panel_file));
+
+    const ClassicImage classic = classic_image(scene.instance, *scene.prepared, team_colour);
+    const ClassicImage other = classic_image(scene.instance, *scene.prepared, 0);
+    OA_CHECK(!classic.pixels.empty());
+    materials::Lookup empty;
+    const UnitFrame without = draw_team(mesh, scene.instance, classic, team_colour, true, nullptr);
+    const UnitFrame empty_frame =
+        draw_team(mesh, scene.instance, classic, team_colour, true, &empty);
+    const UnitFrame ignored =
+        draw_team(mesh, scene.instance, classic, team_colour, false, lookup.get());
+    OA_CHECK(matches_palette(classic, without));
+    OA_CHECK(without.pixels == empty_frame.pixels);
+    OA_CHECK(without.pixels == ignored.pixels);
+
+    const UnitFrame with =
+        draw_team(mesh, scene.instance, classic, team_colour, true, lookup.get());
+    OA_CHECK(with.pixels != without.pixels);
+    bool body_replaced = false;
+    bool teams_hold = true;
+    if (with.pixels.size() == without.pixels.size() &&
+        classic.pixels.size() == other.pixels.size()) {
+        for (std::size_t i = 0; i < classic.pixels.size(); ++i) {
+            const uint8_t* packed = with.pixels.data() + i * texel_bytes;
+            const uint8_t* plain = without.pixels.data() + i * texel_bytes;
+            if (classic.pixels[i] == draw::image_key)
+                continue;
+            if (classic.pixels[i] != other.pixels[i]) {
+                if (packed[0] != plain[0] || packed[1] != plain[1] || packed[2] != plain[2] ||
+                    packed[3] != plain[3])
+                    teams_hold = false;
+                continue;
+            }
+            if (packed[0] != plain[0] || packed[1] != plain[1] || packed[2] != plain[2] ||
+                packed[3] != plain[3])
+                body_replaced = true;
+        }
+    }
+    OA_CHECK(body_replaced);
+    OA_CHECK(teams_hold);
+
+    const std::string without_hex = digest_hex(without.pixels);
+    const std::string with_hex = digest_hex(with.pixels);
+    if (without_hex != kFrameWithoutPack || with_hex != kFrameWithPack) {
+        std::fprintf(
+            stderr,
+            "PACK_FRAME without %s\nwith %s\nPACK_FRAME_END\n",
+            without_hex.c_str(),
+            with_hex.c_str()
+        );
+    }
+    OA_CHECK(without_hex == kFrameWithoutPack);
+    OA_CHECK(with_hex == kFrameWithPack);
+}
+
 } // namespace
 
 int main() {
     check_sampling();
     check_the_picture_that_is_drawing();
     check_a_unit_with_a_replacement();
+    test_an_installed_pack_changes_one_frame();
     return oa::test::check_exit_status();
 }

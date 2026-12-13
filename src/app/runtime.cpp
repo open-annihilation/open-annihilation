@@ -1491,7 +1491,10 @@ int Runtime::drive_on_shell() {
     };
     hooks.step = [](void* context) { return static_cast<Runtime*>(context)->shell_step(); };
     hooks.produce_frame = [](void* context) { static_cast<Runtime*>(context)->shell_produce(); };
-    hooks.shutdown = [](void* context) { static_cast<Runtime*>(context)->end_run(); };
+    hooks.shutdown = [](void* context) {
+        // The run's status is read by the caller of the session; the hook has nowhere to return it.
+        static_cast<void>(static_cast<Runtime*>(context)->end_run());
+    };
     GameSession session;
     if (!session.start(hooks))
         return 1;

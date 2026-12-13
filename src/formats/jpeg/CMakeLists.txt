@@ -78,6 +78,7 @@ if(BUILD_TESTING)
     ${oa_jpeg_dir}/jfdctfst.c
     ${oa_jpeg_dir}/jfdctint.c)
   add_library(oa-formats-jpeg-encode STATIC ${oa_jpeg_encoder_sources})
+  add_library(oa::formats::jpeg_encode ALIAS oa-formats-jpeg-encode)
   target_include_directories(oa-formats-jpeg-encode SYSTEM PRIVATE ${oa_jpeg_dir})
   if(MSVC)
     target_compile_options(oa-formats-jpeg-encode PRIVATE /W0 /fp:strict)

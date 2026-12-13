@@ -134,7 +134,8 @@ int main(void) {
         offsetof(KingdomsCheckBox, caption_inset) != 0x79 ||
         offsetof(KingdomsStageButton, latched_state) != 0x79 ||
         offsetof(KingdomsStageButton, latched_text) != 0x7d ||
-        offsetof(KingdomsSlider, maximum) != 0x79 || offsetof(KingdomsSlider, spare_span) != 0x91 ||
+        offsetof(KingdomsSlider, maximum) != 0x79 ||
+        offsetof(KingdomsSlider, repeat_delay) != 0x91 ||
         offsetof(KingdomsProgress, value) != 0x79 || offsetof(KingdomsProgress, reverse) != 0x85 ||
         offsetof(KingdomsListBox, item_count) != 0x7d ||
         offsetof(KingdomsListBox, hide_slider_only) != 0x97 ||

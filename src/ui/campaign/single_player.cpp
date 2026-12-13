@@ -4,6 +4,7 @@
 // SINGLE.GUI menu and the NEWGAME.GUI campaign setup panel.
 #include "oa/ui/campaign/single_player.hpp"
 #include "oa/data/defs/layout.hpp"
+#include "oa/data/defs/sides.hpp"
 #include "oa/data/match_rules/difficulty_names.hpp"
 
 #include <cctype>
@@ -162,6 +163,45 @@ std::size_t build_side_name_list(
     }
     out[used] = '\0';
     return used + 1;
+}
+
+namespace {
+
+/// The name the campaign list uses for a side: its side-data name, or the
+/// base game's when that side has none.
+std::string_view campaign_side_data_name(const oa::data::defs::SideTable& sides, uint8_t side) {
+    const oa::Side* record = oa::data::defs::side_at(sides, side);
+    if (record != nullptr && record->name[0] != '\0')
+        return std::string_view(record->name, strnlen(record->name, sizeof record->name));
+    return side == 0 ? "Arm" : "Core";
+}
+
+} // namespace
+
+void copy_campaign_side_key(
+    char* out, std::size_t size, const oa::data::defs::SideTable& sides, uint8_t side
+) {
+    if (out == nullptr || size == 0)
+        return;
+    const std::string_view name = campaign_side_data_name(sides, side);
+    std::size_t written = 0;
+    for (; written < name.size() && written + 1 < size; ++written) {
+        const auto letter = static_cast<unsigned char>(name[written]);
+        out[written] =
+            static_cast<char>(letter >= 'a' && letter <= 'z' ? letter - 'a' + 'A' : letter);
+    }
+    out[written] = '\0';
+}
+
+std::string campaign_default_title(const oa::data::defs::SideTable& sides, uint8_t side) {
+    std::string title(campaign_side_data_name(sides, side));
+    for (std::size_t index = 1; index < title.size(); ++index) {
+        const auto letter = static_cast<unsigned char>(title[index]);
+        if (letter >= 'A' && letter <= 'Z')
+            title[index] = static_cast<char>(letter - 'A' + 'a');
+    }
+    title += " Campaign";
+    return title;
 }
 
 void apply_side_selection(CampaignSetup* setup, const FrontendHost* host) {

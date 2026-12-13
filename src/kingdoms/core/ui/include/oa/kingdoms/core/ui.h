@@ -229,7 +229,7 @@ typedef struct KingdomsDockBar {
     int32_t spare_fourth; /* ? the saver writes it */
     int32_t point_x;      /* the file supplies the point; a caller may replace it */
     int32_t point_y;
-    int32_t spare_tail; /* ? the saver writes it */
+    int32_t child_gap; /* extra pixels around a child; constructed as 5 */
 } KingdomsDockBar;
 
 typedef struct KingdomsEditBox {
@@ -281,8 +281,8 @@ typedef struct KingdomsSlider {
     int32_t step;        /* constructed as 1 */
     int32_t track_start; /* track end supplied by the file */
     int32_t track_end;
-    int32_t spare_zero; /* ? set to 0 when a slider is read */
-    int32_t spare_span; /* ? set to 30 when a slider is read */
+    int32_t repeat_count; /* ticks the button or the track has been held */
+    int32_t repeat_delay; /* the repeat waits until the count passes this; constructed as 30 */
 } KingdomsSlider;
 
 typedef struct KingdomsListBox {
@@ -344,16 +344,16 @@ typedef struct KingdomsSingleEdit {
     int32_t colour_tail;      /* colour handle */
     int32_t selection_height; /* highlight height; -1 uses the text size */
     int32_t repeat_counter;
-    int32_t inset;               /* horizontal inset of the text */
-    int32_t spare_before_period; /* ? the saver writes it */
-    int32_t repeat_period;       /* resets the counter when the counter reaches it */
-    uint8_t repeat_gated;        /* when set, the repeat also waits out half the period */
-    uint8_t repeat_on;           /* when set, the draw runs the repeat */
-    uint8_t filled;              /* when set and active, the draw fills the control */
-    uint8_t block_after_filled;  /* the loader stores it and the saver writes it */
-    uint8_t scrolls;             /* set: wide text slides; clear: wide text is cut to fit */
-    int32_t spare_after_repeat;  /* ? the loader stores 0 */
-    int32_t spare_tail;          /* ? the loader stores 0 */
+    int32_t inset;           /* horizontal inset of the text */
+    int32_t length_limit;    /* 0 means no limit */
+    int32_t repeat_period;   /* resets the counter when the counter reaches it */
+    uint8_t repeat_gated;    /* when set, the repeat also waits out half the period */
+    uint8_t repeat_on;       /* when set, the draw runs the repeat */
+    uint8_t focus_frame;     /* when set and active, the draw adds the frame around the control */
+    uint8_t notifies_typing; /* when set, a typed character runs the change call */
+    uint8_t scrolls;         /* set: wide text slides; clear: wide text is cut to fit */
+    int32_t visible_start;   /* first character the draw paints */
+    int32_t visible_end;     /* one past the last character the draw paints */
 } KingdomsSingleEdit;
 
 /* The block the interface object keeps beside its handlers. No call table. */
@@ -709,7 +709,7 @@ OA_ASSERT_OFFSET(KingdomsDockBar, spare_third, 0x9e);
 OA_ASSERT_OFFSET(KingdomsDockBar, spare_fourth, 0xa2);
 OA_ASSERT_OFFSET(KingdomsDockBar, point_x, 0xa6);
 OA_ASSERT_OFFSET(KingdomsDockBar, point_y, 0xaa);
-OA_ASSERT_OFFSET(KingdomsDockBar, spare_tail, 0xae);
+OA_ASSERT_OFFSET(KingdomsDockBar, child_gap, 0xae);
 
 OA_ASSERT_SIZE(KingdomsEditBox, OA_KINGDOMS_EDIT_BOX_BYTES);
 OA_ASSERT_OFFSET(KingdomsEditBox, window, 0x0);
@@ -754,8 +754,8 @@ OA_ASSERT_OFFSET(KingdomsSlider, value, 0x7d);
 OA_ASSERT_OFFSET(KingdomsSlider, step, 0x81);
 OA_ASSERT_OFFSET(KingdomsSlider, track_start, 0x85);
 OA_ASSERT_OFFSET(KingdomsSlider, track_end, 0x89);
-OA_ASSERT_OFFSET(KingdomsSlider, spare_zero, 0x8d);
-OA_ASSERT_OFFSET(KingdomsSlider, spare_span, 0x91);
+OA_ASSERT_OFFSET(KingdomsSlider, repeat_count, 0x8d);
+OA_ASSERT_OFFSET(KingdomsSlider, repeat_delay, 0x91);
 OA_ASSERT_SIZE(KingdomsListBox, OA_KINGDOMS_LIST_BOX_BYTES);
 OA_ASSERT_OFFSET(KingdomsListBox, window, 0x0);
 OA_ASSERT_OFFSET(KingdomsListBox, item_limit, 0x79);
@@ -813,15 +813,15 @@ OA_ASSERT_OFFSET(KingdomsSingleEdit, colour_tail, 0xa1);
 OA_ASSERT_OFFSET(KingdomsSingleEdit, selection_height, 0xa5);
 OA_ASSERT_OFFSET(KingdomsSingleEdit, repeat_counter, 0xa9);
 OA_ASSERT_OFFSET(KingdomsSingleEdit, inset, 0xad);
-OA_ASSERT_OFFSET(KingdomsSingleEdit, spare_before_period, 0xb1);
+OA_ASSERT_OFFSET(KingdomsSingleEdit, length_limit, 0xb1);
 OA_ASSERT_OFFSET(KingdomsSingleEdit, repeat_period, 0xb5);
 OA_ASSERT_OFFSET(KingdomsSingleEdit, repeat_gated, 0xb9);
 OA_ASSERT_OFFSET(KingdomsSingleEdit, repeat_on, 0xba);
-OA_ASSERT_OFFSET(KingdomsSingleEdit, filled, 0xbb);
-OA_ASSERT_OFFSET(KingdomsSingleEdit, block_after_filled, 0xbc);
+OA_ASSERT_OFFSET(KingdomsSingleEdit, focus_frame, 0xbb);
+OA_ASSERT_OFFSET(KingdomsSingleEdit, notifies_typing, 0xbc);
 OA_ASSERT_OFFSET(KingdomsSingleEdit, scrolls, 0xbd);
-OA_ASSERT_OFFSET(KingdomsSingleEdit, spare_after_repeat, 0xbe);
-OA_ASSERT_OFFSET(KingdomsSingleEdit, spare_tail, 0xc2);
+OA_ASSERT_OFFSET(KingdomsSingleEdit, visible_start, 0xbe);
+OA_ASSERT_OFFSET(KingdomsSingleEdit, visible_end, 0xc2);
 
 OA_ASSERT_SIZE(KingdomsUiBlock, OA_KINGDOMS_UI_BLOCK_BYTES);
 OA_ASSERT_OFFSET(KingdomsUiBlock, leading, 0x0);

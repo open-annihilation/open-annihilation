@@ -115,7 +115,7 @@ void start_session(NetConnection* c, bool hosting, uint32_t local_id, const Play
     c->hosting = hosting;
     c->local_id = local_id;
     packet_layer_start(c->packets, session::session_transport(&c->session));
-    c->packets->receiver.players = players;
+    c->packets->receiver.players = player_ids_of(players);
     // An OA machine always reads presence records; only OA sends them,
     // each alone in its frame.
     c->packets->receiver.presence_records = true;

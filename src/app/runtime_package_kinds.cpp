@@ -119,7 +119,9 @@ bool Runtime::package_target_in_use(
     // A layout is read whole when it is chosen. Nothing holds its folder open.
     if (kind.name == "oakeys")
         return false;
-    // A graphics pack is read when a picture is drawn. Nothing holds its folder open.
+    // A graphics pack is not read here. A picture that claims programmable
+    // materials reads an installed pack into a lookup. Nothing holds its
+    // folder open, and installing one does not reload the game.
     if (kind.name == "oagfx")
         return false;
     return false;
@@ -180,8 +182,9 @@ void Runtime::package_changed(const package_install::PackageKind& kind, const fs
     // the layout in use, it is read again so an update plays at once.
     if (kind.name == "oakeys")
         reload_key_layout_if_in_use(folder);
-    // A graphics pack is read again the next time a picture is drawn. The
-    // runtime keeps no listing of packs.
+    // Installing a graphics pack does not reload the game. The runtime keeps
+    // no folder and no listing of packs. A picture that claims programmable
+    // materials reads an installed pack into a lookup.
     if (kind.name == "oagfx")
         return;
 }

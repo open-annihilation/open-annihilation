@@ -9,6 +9,7 @@
 #include "oa/platform/preferences/identity.hpp"
 
 #include <chrono>
+#include <cstddef>
 #include <exception>
 #include <string>
 #include <system_error>
@@ -243,6 +244,16 @@ bool refresh_due(
 bool package_listed_for(const data::catalogue::Package& package, std::string_view game_id) {
     const std::string_view playing = game_id.empty() ? oa::platform::game_in_play().id : game_id;
     return data::content_bundles::package_game_refusal(package.supported_games, playing).empty();
+}
+
+std::size_t
+listed_package_count(const data::catalogue::Catalogue& catalogue, std::string_view game_id) {
+    std::size_t count = 0;
+    for (const data::catalogue::Package& package : catalogue.packages) {
+        if (package_listed_for(package, game_id))
+            ++count;
+    }
+    return count;
 }
 
 Snapshot make_snapshot(

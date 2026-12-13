@@ -2,9 +2,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 add_library(oa-data-persist
-  src/squash.cpp
-  src/hapibank.cpp
-  src/hapibank_file.cpp
   src/save_sections.cpp
   src/save_features.cpp
   src/save_units.cpp
@@ -16,7 +13,7 @@ add_library(oa-data-persist
 add_library(oa::data::persist ALIAS oa-data-persist)
 target_include_directories(oa-data-persist PUBLIC include)
 target_compile_features(oa-data-persist PUBLIC cxx_std_20)
-target_link_libraries(oa-data-persist PUBLIC oa-core-types oa-sim-world-environment PRIVATE oa-base-text oa-base-bytes oa-platform-shims oa-formats-sqsh ZLIB::ZLIB oa-options oa-data-defs oa-data-mission-types)
+target_link_libraries(oa-data-persist PUBLIC oa-core-types oa-sim-world-environment oa-data-save-bank PRIVATE oa-base-text oa-base-bytes oa-options oa-data-defs oa-data-mission-types)
 
 if(BUILD_TESTING)
   foreach(test_id IN ITEMS squash hapibank sections orders features profile enhanced-mode mutators brains)

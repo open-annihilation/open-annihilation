@@ -180,6 +180,17 @@ struct Snapshot {
 [[nodiscard]] bool
 package_listed_for(const data::catalogue::Package& package, std::string_view game_id);
 
+/// How many packages in a catalogue the lists for one game show.
+///
+/// An empty `game_id` is the game being played. The registry card counts
+/// with that, so a package for another game is not part of the number.
+///
+/// @param catalogue the catalogue
+/// @param game_id a bundle id, a demo id or a profile id; empty for the game being played
+/// @return the number of packages listed for that game
+[[nodiscard]] std::size_t
+listed_package_count(const data::catalogue::Catalogue& catalogue, std::string_view game_id = {});
+
 /// Builds the merged snapshot from registry views.
 ///
 /// Entries come only from a registry that is enabled, not conflicting,

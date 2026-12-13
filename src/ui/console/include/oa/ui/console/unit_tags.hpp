@@ -5,6 +5,8 @@
 // VTOL_Patrol, ...) registered from static blocks and kept sorted by name, so
 // a mission's index is its position in case-insensitive name order. The
 // debug overlay and the self-destruct hotkey look missions up by name.
+// Ordering, lookup and dropping the live count are oa::ui::label_table.
+// This header supplies 3.1c's record and its four blocks.
 #pragma once
 
 #include <cstddef>

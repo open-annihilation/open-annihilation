@@ -9,7 +9,7 @@ Four groups, each with a header, a source, and a test:
 - `frontend/screens.hpp` and `src/ui-frontend-03.cpp` name `ui_submit_help_line`, `ui_commit_help_text`, `ui_open_confirm_box`, `ui_fill_key_binding_row`, `ui_handle_leave_match_clicks`, `ui_confirm_surrender`, `ui_return_to_main_menu`, `ui_bind_interface_options`, `ui_set_ingame_chat_off`, and `ui_open_sound_options`.
 - `frontend/options.hpp` and `src/ui-frontend-04.cpp` name `ui_bind_visual_options`, `ui_format_screen_size`, `ui_apply_visual_defaults`, `ui_select_visual_page`, `ui_open_options`, and `ui_open_options_section`.
 
-None of the 30 has a signature yet. Routines that are not named yet are not declared. Counting start positions and reading a map description already exist outside this library. Kingdoms cannot call them yet, and this library does not repeat them.
+None of the 30 has a signature yet. Routines that are not named yet are not declared. Counting start positions already exists outside this library. Kingdoms cannot call it yet, and this library does not repeat it.
 
 `not_implemented` prints `not implemented:` and the name, then ends the program. `not_implemented_routines` on each group returns that group's names.
 

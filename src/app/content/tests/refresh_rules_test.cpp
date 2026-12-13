@@ -308,6 +308,11 @@ void test_lists_follow_the_game() {
     aramon.supported_games.push_back("kingdoms");
     OA_CHECK(package_listed_for(aramon, "tak-30bb"));
     OA_CHECK(!package_listed_for(aramon, "totala"));
+
+    // The registry card counts only the game being played. Empty is that game.
+    OA_CHECK(listed_package_count(*loaded) == annihilation.size());
+    OA_CHECK(listed_package_count(*loaded, "totala") == annihilation.size());
+    OA_CHECK(listed_package_count(*loaded, "kingdoms") == kingdoms_ids.size());
 }
 
 } // namespace

@@ -35,6 +35,12 @@ inline constexpr std::size_t most_name_bytes = oamut::most_name_bytes;
 /// The most bytes of a pack's description, line feeds included.
 inline constexpr std::size_t most_description_bytes = oamut::most_description_bytes;
 
+/// The most bytes of the licence text, line feeds included.
+inline constexpr std::size_t most_licence_bytes = most_description_bytes;
+
+/// The most base-game ids one pack may name.
+inline constexpr std::size_t most_supported_games = 16;
+
 /// The most tags a pack carries.
 inline constexpr std::size_t most_tags = oamut::most_tags;
 
@@ -88,7 +94,7 @@ enum class AssetRole : uint8_t {
 
 /// One file the pack supplies for an original asset.
 struct Asset {
-    std::string original{};                 ///< the archive path, already in stored form
+    std::string original{};                 ///< the stored name a picture asks for
     std::string file{};                     ///< the package path of the bytes
     AssetRole role{AssetRole::texture};     ///< texture or model
     PixelFormat format{PixelFormat::rgba8}; ///< a texture's pixel format
@@ -109,10 +115,10 @@ struct MaterialDecl {
     std::string roughness{};                   ///< the roughness map, or empty
     std::string emissive{};                    ///< the emissive map, or empty
     std::string team_colour{};                 ///< the team-colour map, or empty
-    uint8_t base_red{255};                ///< the base colour's red
-    uint8_t base_green{255};              ///< the base colour's green
-    uint8_t base_blue{255};               ///< the base colour's blue
-    uint8_t base_alpha{255};              ///< the base colour's alpha
+    uint8_t base_red{255};                     ///< the base colour's red
+    uint8_t base_green{255};                   ///< the base colour's green
+    uint8_t base_blue{255};                    ///< the base colour's blue
+    uint8_t base_alpha{255};                   ///< the base colour's alpha
     double roughness_factor{1};                ///< multiplies the roughness
     double metallic{0};                        ///< how metallic the surface is
     double emissive_strength{0};               ///< multiplies the emissive map
@@ -132,19 +138,20 @@ struct MaterialDecl {
 
 /// A graphics pack, as its manifest describes it.
 struct Manifest {
-    int64_t format{0};                     ///< the oagfx value, 1 when read
-    std::string id{};                      ///< the pack id
-    std::string name{};                    ///< the pack's name
-    oamut::Version version{};              ///< the pack's version
-    oamut::Author author{};                ///< who wrote the pack
-    std::string description{};             ///< the description; empty when unwritten
-    int32_t priority{0};                   ///< which pack wins a shared name
-    Game game{Game::totala};               ///< which game the pack replaces pictures for
-    std::string requires_engine{};         ///< the engine requirement, as written
-    std::string homepage{};                ///< an address; empty when unwritten
-    std::vector<std::string> tags{};       ///< tags, in the order written
-    std::vector<Asset> assets{};           ///< the files, in the order written
-    std::vector<MaterialDecl> materials{}; ///< the surfaces, in the order written
+    int64_t format{0};                          ///< the oagfx value, 1 when read
+    std::string id{};                           ///< the pack id
+    std::string name{};                         ///< the pack's name
+    oamut::Version version{};                   ///< the pack's version
+    oamut::Author author{};                     ///< who wrote the pack
+    std::string description{};                  ///< the description; empty when unwritten
+    int32_t priority{0};                        ///< which pack wins a shared name
+    std::vector<std::string> supported_games{}; ///< base-game ids; omitted means totala
+    std::string licence{};                      ///< the licence text the author filled in
+    std::string requires_engine{};              ///< the engine requirement, as written
+    std::string homepage{};                     ///< an address; empty when unwritten
+    std::vector<std::string> tags{};            ///< tags, in the order written
+    std::vector<Asset> assets{};                ///< the files, in the order written
+    std::vector<MaterialDecl> materials{};      ///< the surfaces, in the order written
     std::string shader{}; ///< the surface shader's package path; empty when unwritten
 };
 
@@ -156,17 +163,18 @@ using Problem = oamut::Problem;
 /// Collects every broken rule. A document that is not the strict YAML of a
 /// mod profile is one problem. `homepage`, `tags` and `requires.engine`
 /// follow the shared package-key rules, and tags are then limited to four.
-/// An archive path must already be the stored form from
-/// canonical_archive_name. The manifest is left unchanged when any rule is
-/// broken. This function does not open files and does not build a lookup.
+/// `supportedGames` left out means `totala`. `licence` is required.
+/// A `file` or `shader` path that contains a colon is refused. An `original`
+/// must already be the stored form from canonical_archive_name. The manifest
+/// is left unchanged when any rule is broken. This function does not open
+/// files and does not build a lookup.
 ///
 /// @param bytes the manifest's bytes
 /// @param[out] manifest the manifest; left unchanged when any rule is broken
 /// @param[in,out] problems one entry appended for each broken rule
 /// @return true when the manifest was read and `problems` gained nothing
-[[nodiscard]] bool read_manifest(
-    std::span<const uint8_t> bytes, Manifest& manifest, std::vector<Problem>& problems
-);
+[[nodiscard]] bool
+read_manifest(std::span<const uint8_t> bytes, Manifest& manifest, std::vector<Problem>& problems);
 
 /// Describes a problem the way a manifest's diagnostics read.
 ///

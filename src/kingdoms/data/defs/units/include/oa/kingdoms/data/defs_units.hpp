@@ -6,8 +6,9 @@
 // One loader reads both the standard unit directory and the Crusades Balance
 // directory. Slot 0 is the empty definition. A definition whose copyright the
 // game rejects is left out, and a later definition may move into its slot.
-// The name and the description are stored as the file wrote them. The program
-// stores the translated wording of those two strings.
+// The name and the description are stored as the file wrote them. The game
+// shows a unit's name and description in the player's language, and a caller
+// that shows them looks the wording up.
 #pragma once
 
 #include "oa/formats/hpi.hpp"

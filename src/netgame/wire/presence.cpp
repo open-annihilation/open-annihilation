@@ -999,21 +999,6 @@ void write_brain_item(
 
 } // namespace
 
-WireError
-presence_record_length(const uint8_t* bytes, std::size_t available, uint16_t* length) noexcept {
-    if (bytes == nullptr || length == nullptr)
-        return WireError::bad_argument;
-    if (available < 3)
-        return WireError::truncated;
-    if (bytes[0] != presence_record_type)
-        return WireError::invalid_type;
-    const auto word = load_u16(bytes + 1);
-    if (word < presence_record_header_bytes || word > presence_record_max_bytes)
-        return WireError::length_mismatch;
-    *length = word;
-    return WireError::ok;
-}
-
 WireError encode_presence(
     const PresenceRecord& record, uint8_t* out, std::size_t capacity, std::size_t* written
 ) noexcept {

@@ -20,7 +20,9 @@ downloaded files, and keeps the packages' badge pictures the Library shows.
 - `make_snapshot` merges registry views into that snapshot without a network.
   Its entries are the packages listed for one game. An entry that omits
   `supportedGames` is listed for Total Annihilation. `package_listed_for`
-  is that rule on one package. An empty game id is the game being played.
+  is that rule on one package. `listed_package_count` is how many a
+  catalogue lists for the game; the registry card uses it with an empty
+  game id, which is the game being played.
 - `reference_urls` resolves a catalogue reference against the host that
   served the catalogue, then the registry's other sources.
 - `run_on_worker` queues a job on the worker, behind the work already

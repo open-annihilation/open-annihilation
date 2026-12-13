@@ -53,7 +53,7 @@ static_assert(offsetof(oa::kingdoms::KingdomsCheckBox, caption_inset) == 0x79);
 static_assert(offsetof(oa::kingdoms::KingdomsStageButton, latched_state) == 0x79);
 static_assert(offsetof(oa::kingdoms::KingdomsStageButton, latched_text) == 0x7d);
 static_assert(offsetof(oa::kingdoms::KingdomsSlider, maximum) == 0x79);
-static_assert(offsetof(oa::kingdoms::KingdomsSlider, spare_span) == 0x91);
+static_assert(offsetof(oa::kingdoms::KingdomsSlider, repeat_delay) == 0x91);
 static_assert(offsetof(oa::kingdoms::KingdomsProgress, value) == 0x79);
 static_assert(offsetof(oa::kingdoms::KingdomsProgress, reverse) == 0x85);
 static_assert(offsetof(oa::kingdoms::KingdomsListBox, item_count) == 0x7d);

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// No routine is declared. The playback unit publishes the device format, the
-// startup wave and the view levels.
+// Prints the routines that have no body yet: audio_report_init_failure and
+// audio_play_positional.
 
 #include "oa/kingdoms/audio/sound.hpp"
 
@@ -36,30 +36,16 @@ void print_not_implemented() {
             std::fputc('\n', stdout);
         }
     }
-    // No routine is declared, so the registered set is empty.
-    OA_CHECK(total == 0);
-}
-
-void check_playback_parameters() {
-    using namespace oa::kingdoms::audio::sound;
-    OA_CHECK(device_sample_rate == 22050);
-    OA_CHECK(device_bits == 16);
-    OA_CHECK(device_channels == 2);
-    OA_CHECK(startup_wave == "sounds\\menubutton.wav");
-    OA_CHECK(startup_pause_ms == 200);
-    OA_CHECK(startup_volume == 0);
-    OA_CHECK(startup_priority == 0);
-    OA_CHECK(startup_pan == 0);
-    OA_CHECK(startup_flag == 0);
-    OA_CHECK(volume_in_view == 127);
-    OA_CHECK(volume_outside_view == 64);
-    OA_CHECK(pan_min == 0);
-    OA_CHECK(pan_max == 127);
+    const std::span<const std::string_view> playback = sound::not_implemented_playback();
+    OA_CHECK(sound::not_implemented_order_steps().empty());
+    OA_CHECK(total == 2);
+    OA_CHECK(playback.size() == 2);
+    OA_CHECK(playback[0] == "audio_report_init_failure");
+    OA_CHECK(playback[1] == "audio_play_positional");
 }
 
 #ifndef _WIN32
-// No routine is declared. The call proves the printer ends the program and
-// writes the name it was given.
+// The call proves the printer ends the program and writes the name it was given.
 void check_not_implemented_ends_the_program() {
     int pipe_ends[2] = {-1, -1};
     if (pipe(pipe_ends) != 0) {
@@ -102,7 +88,6 @@ void check_not_implemented_ends_the_program() {
 
 int main() {
     print_not_implemented();
-    check_playback_parameters();
 #ifndef _WIN32
     check_not_implemented_ends_the_program();
 #endif

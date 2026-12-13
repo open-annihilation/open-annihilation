@@ -108,7 +108,7 @@ if(BUILD_TESTING)
   # catalogue lists at another SHA-256.
   add_executable(oa-ui-frontend-multiplayer-host-mutators-test tests/host_mutators_test.cpp)
   target_link_libraries(oa-ui-frontend-multiplayer-host-mutators-test PRIVATE
-    oa-ui-frontend-multiplayer oa-netgame)
+    oa-ui-frontend-multiplayer oa-netgame oa-app-content)
   add_test(NAME ui-multiplayer-host-mutators COMMAND oa-ui-frontend-multiplayer-host-mutators-test)
   set_tests_properties(ui-multiplayer-host-mutators PROPERTIES TIMEOUT 30)
   add_executable(oa-ui-frontend-multiplayer-team-rules-test tests/team_rules_test.cpp)

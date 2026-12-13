@@ -700,6 +700,18 @@ void test_list_rules() {
     );
     OA_CHECK(kingdoms_here.block == oa::app::MapListBlock::other_game);
 
+    // An omitted supportedGames is Total Annihilation, including when the
+    // base-game id is left empty. It does not follow Kingdoms.
+    const oa::app::MapListVerdict omitted_here =
+        oa::app::map_list_verdict({}, {}, "", {}, "", oa::app::ListedFit::fits, {}, {});
+    OA_CHECK(omitted_here.block == oa::app::MapListBlock::playable);
+    const oa::app::MapListVerdict omitted_named =
+        oa::app::map_list_verdict({}, {}, "totala", {}, "", oa::app::ListedFit::fits, {}, {});
+    OA_CHECK(omitted_named.block == oa::app::MapListBlock::playable);
+    const oa::app::MapListVerdict omitted_kingdoms =
+        oa::app::map_list_verdict({}, {}, "kingdoms", {}, "", oa::app::ListedFit::fits, {}, {});
+    OA_CHECK(omitted_kingdoms.block == oa::app::MapListBlock::other_game && !omitted_kingdoms.demo);
+
     OA_CHECK(demo.block == oa::app::MapListBlock::other_game && demo.demo);
     OA_CHECK(oa::app::map_list_row_reason(demo) == "for the TA demo");
     OA_CHECK(oa::app::map_list_explanation(demo, "No Mod") == "This map is for the TA demo.");

@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms unit scripts. The shared machine steps a script, reads the shared
-// unit values, and loads a script file. Two routines are named here and have
-// no body yet. The other groups name none.
+// Kingdoms unit scripts. Loading a script file is the shared script reader.
+// One routine is named here and is not implemented. The other groups name none.
 #pragma once
 
 #include "oa/kingdoms/sim/script/calls.hpp"

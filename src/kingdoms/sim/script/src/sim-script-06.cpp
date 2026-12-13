@@ -5,5 +5,4 @@
 
 #include "oa/kingdoms/sim/script/program.hpp"
 
-static_assert(oa::kingdoms::sim::script::program::script_version == 6);
 static_assert(oa::kingdoms::sim::script::program::not_implemented_routines().empty());

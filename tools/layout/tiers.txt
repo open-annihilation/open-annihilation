@@ -72,6 +72,7 @@ src/data/persist totala
 src/data/profile-lines shared
 src/data/registry shared
 src/data/replays shared
+src/data/save-bank shared
 src/data/saves shared
 src/data/script-host shared
 src/data/unit-definitions totala
@@ -117,6 +118,7 @@ src/netgame/match totala
 src/netgame/messages totala
 src/netgame/replication totala
 src/netgame/sync totala
+src/netgame/transport shared
 src/platform shared
 src/platform/app-menu shared
 src/platform/display-modes shared
@@ -153,12 +155,14 @@ src/sim/brains shared
 src/sim/combat-state totala
 src/sim/detection totala
 src/sim/effect-particles totala
+src/sim/feature-lists shared
 src/sim/feature-runtime totala
 src/sim/gameplay-input totala
 src/sim/ground-orders totala
 src/sim/map-runtime totala
 src/sim/match-runtime totala
 src/sim/messages totala
+src/sim/meteor shared
 src/sim/mission-units totala
 src/sim/model-runtime totala
 src/sim/profile shared
@@ -175,6 +179,7 @@ src/sim/state-hash shared
 src/sim/trace shared
 src/sim/unit-activation totala
 src/sim/unit-effects totala
+src/sim/unit-events shared
 src/sim/unit-health totala
 src/sim/unit-movement totala
 src/sim/unit-script totala
@@ -203,6 +208,7 @@ src/ui/hud totala
 src/ui/key-bindings shared
 src/ui/key-editor shared
 src/ui/kit shared
+src/ui/label-table shared
 src/ui/library shared
 src/ui/map-browser shared
 src/ui/map-previews shared
@@ -210,6 +216,7 @@ src/ui/mutator-picker shared
 src/ui/pad-controls shared
 src/ui/paint shared
 src/ui/photo-panel shared
+src/ui/range-rings shared
 src/ui/replay-viewer shared
 src/ui/screen-registry shared
 src/ui/services shared
@@ -289,6 +296,7 @@ src/kingdoms/session/recording kingdoms
 src/kingdoms/sim/ai kingdoms
 src/kingdoms/sim/brains kingdoms
 src/kingdoms/sim/combat kingdoms
+src/kingdoms/sim/construction kingdoms
 src/kingdoms/sim/core kingdoms
 src/kingdoms/sim/economy kingdoms
 src/kingdoms/sim/features kingdoms

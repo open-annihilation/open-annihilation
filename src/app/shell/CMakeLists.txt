@@ -146,9 +146,17 @@ target_include_directories(oa-app-shell-game PUBLIC include)
 target_compile_features(oa-app-shell-game PUBLIC cxx_std_20)
 target_link_libraries(oa-app-shell-game PRIVATE oa-options)
 
+# The kit's tone set for the game the shell is showing. No game is the
+# neutral set drawn before a game is chosen.
+add_library(oa-app-shell-tone src/tone_for_game.cpp)
+add_library(oa::app::shell_tone ALIAS oa-app-shell-tone)
+target_include_directories(oa-app-shell-tone PUBLIC include)
+target_compile_features(oa-app-shell-tone PUBLIC cxx_std_20)
+target_link_libraries(oa-app-shell-tone PUBLIC oa-ui-kit PRIVATE oa-options)
+
 set(oa_app_shell_parts oa-app-shell-includes oa-app-shell-user-folder oa-app-shell-renderer-records
   oa-app-shell-renderer-state oa-app-shell-window-icon oa-app-shell-render-policy
-  oa-app-shell-acceleration oa-app-shell-frame oa-app-shell-game)
+  oa-app-shell-acceleration oa-app-shell-frame oa-app-shell-game oa-app-shell-tone)
 
 if(OA_BUILD_PLATFORM)
   # What the platform provides beyond SDL (haptics, the default game folder,
@@ -385,4 +393,14 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-shell-game-session-test PRIVATE oa-app-shell-game
     oa-test-support oa-options)
   add_test(NAME app-game-session COMMAND oa-app-shell-game-session-test)
+
+  # The picker draws in the neutral set, starting each game selects its set,
+  # a Total Annihilation start draws the accent it has drawn, and a touch HUD
+  # colour changes when the set changes.
+  add_executable(oa-app-tone-for-game-test tests/tone_for_game_test.cpp)
+  target_include_directories(oa-app-tone-for-game-test PRIVATE
+    "${PROJECT_SOURCE_DIR}/src/app/include")
+  target_link_libraries(oa-app-tone-for-game-test PRIVATE oa-app-shell-tone oa-ui-kit
+    oa-test-support oa-options)
+  add_test(NAME app-tone-for-game COMMAND oa-app-tone-for-game-test)
 endif()
