@@ -157,10 +157,6 @@ void sim_mark_allied_team_bytes(KingdomsGame& game, const AlliedHooks& hooks) no
             start = found + allied_scan_step;
         }
     }
-
-    if (hooks.seats.finish == nullptr)
-        not_implemented("finish");
-    hooks.seats.finish(hooks.seats.context, &object);
 }
 
 } // namespace oa::kingdoms::sim::core::remote
