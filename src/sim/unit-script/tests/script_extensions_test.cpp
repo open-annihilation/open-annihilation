@@ -12,12 +12,20 @@
 #include "unit_script_fixture.hpp"
 
 #include <bit>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
 namespace us = oa::sim::unit_script;
 namespace mr = oa::data::match_rules;
 namespace op = oa::sim::script_vm::opcode;
+
+using RulesServices = us::UnitValueServices<
+    std::nullptr_t,
+    std::nullptr_t,
+    std::nullptr_t,
+    std::nullptr_t,
+    mr::MatchRulesView>;
 
 namespace {
 
@@ -78,7 +86,7 @@ get(Ranges& ranges,
     if (table != nullptr)
         rules.script_get = *table;
     rules.script_fidelity = fidelity;
-    us::UnitValueServices services{};
+    RulesServices services{};
     services.rules.match = &rules;
     return us::unit_script_get_value(
         ranges.world, &ranges.world->units[caller], selector, argument, 0, services
@@ -141,7 +149,7 @@ void enhanced_max_id_follows_allocated_ranges() {
     world->game.max_units_setting = limit;
     mr::MatchRules rules{};
     rules.script_get = community_table();
-    us::UnitValueServices services{};
+    RulesServices services{};
     services.rules.match = &rules;
     const auto highest = [&] {
         return us::unit_script_get_value(world, &world->units[1], 70, 0, 0, services);
@@ -244,7 +252,7 @@ void every_set_wakes_the_unit() {
     const mr::ScriptExtensionTable table = community_table();
     mr::MatchRules rules{};
     rules.script_get = table;
-    us::UnitValueServices services{};
+    RulesServices services{};
     services.rules.match = &rules;
     for (const int32_t selector : {71, 74, 21, 1000}) {
         oa::Unit& unit = ranges.world->units[1];
@@ -257,8 +265,9 @@ void every_set_wakes_the_unit() {
 }
 
 // A host whose GET goes to the engine's handler, as a match's does.
+template <class Services>
 struct ValueHost : us::test::RecordingHost {
-    ValueHost(oa::World* world, oa::Unit* unit, const us::UnitValueServices& services)
+    ValueHost(oa::World* world, oa::Unit* unit, const Services& services)
         : RecordingHost(2), world(world), unit(unit), services(services) {}
 
     int32_t
@@ -267,9 +276,9 @@ struct ValueHost : us::test::RecordingHost {
         return us::unit_script_get_value(world, unit, selector, first, second, services);
     }
 
-    oa::World* world;
-    oa::Unit* unit;
-    us::UnitValueServices services;
+    oa::World* world{};
+    oa::Unit* unit{};
+    Services services;
     std::size_t reads = 0;
 };
 
@@ -328,7 +337,7 @@ void a_script_walks_every_unit_id() {
     const mr::ScriptExtensionTable table = community_table();
     mr::MatchRules rules{};
     rules.script_get = table;
-    us::UnitValueServices services{};
+    RulesServices services{};
     services.rules.match = &rules;
     oa::formats::cob::CobProgram cob;
     cob.code = scan_code();
@@ -350,7 +359,7 @@ void a_script_walks_every_unit_id() {
     OA_CHECK(host.reads == 2 + 20 * 3);
 
     // Without the extensions the loop never starts: MAX_ID reads 0.
-    ValueHost bare(ranges.world, &ranges.world->units[1], us::UnitValueServices{});
+    ValueHost bare(ranges.world, &ranges.world->units[1], us::UnitValueServices<>{});
     oa::sim::script_vm::Vm plain(shared, bare);
     OA_CHECK(plain.program().code.data() == vm.program().code.data());
     OA_CHECK(plain.start(0, {}).ok());
@@ -371,7 +380,7 @@ void a_full_table_walk_fits_one_tick() {
     const mr::ScriptExtensionTable table = community_table();
     mr::MatchRules rules{};
     rules.script_get = table;
-    us::UnitValueServices services{};
+    RulesServices services{};
     services.rules.match = &rules;
     oa::formats::cob::CobProgram cob;
     cob.code = scan_code();

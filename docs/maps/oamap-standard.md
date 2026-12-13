@@ -147,11 +147,12 @@ the share the game's map pictures show, and it is not listed in `files`. The
 manifest is the first file in the package. Sounds, units, weapons and the
 palette are never packed. A file a map names that the folder does not hold
 is reported as needed from the game and left out of the package. When every
-map is a Kingdoms map and the header names only Total Annihilation, which is
-also what leaving `supportedGames` out means, the packed manifest says
-`supportedGames: [kingdoms]` and leaves `requires.base` out. A `requires.base`
-that already names Kingdoms' profile, `tak-30bb`, is left as written. A header
-that already names some other game is an error.
+map is a Kingdoms map and the header leaves `supportedGames` out, the packed
+manifest says `supportedGames: [kingdoms]` and leaves `requires.base` out.
+A header that writes `supportedGames` as only Total Annihilation, or that
+names some other game, is an error: these maps are for Total Annihilation:
+Kingdoms, and oamap.yaml names another game. A `requires.base` that already
+names Kingdoms' profile, `tak-30bb`, is left as written.
 
 | Key | In a packed entry | Rule |
 | --- | --- | --- |

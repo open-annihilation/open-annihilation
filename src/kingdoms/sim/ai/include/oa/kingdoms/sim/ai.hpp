@@ -1,14 +1,21 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms computer players. The library is registered. The behaviour is not in it yet.
+// Kingdoms computer players: the profile, the per-definition tables,
+// and the squad records. Each group lives in its own header.
 #pragma once
+
+#include "oa/kingdoms/sim/ai/knowledge.hpp"
+#include "oa/kingdoms/sim/ai/profile.hpp"
+#include "oa/kingdoms/sim/ai/squads.hpp"
+
+#include <string_view>
 
 namespace oa::kingdoms::sim::ai {
 
-/// Reports that this library is linked into the program.
+/// Prints `not implemented:` and the name, then ends the program.
 ///
-/// @return true while the library is part of the program
-[[nodiscard]] bool module_present() noexcept;
+/// @param name the routine that has no body yet
+[[noreturn]] void not_implemented(std::string_view name) noexcept;
 
 } // namespace oa::kingdoms::sim::ai

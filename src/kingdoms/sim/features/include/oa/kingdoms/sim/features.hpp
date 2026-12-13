@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Kingdoms map features in a battle. This header publishes the size of a
-// feature-animation record, the link that ends a list, and which match
-// fields head the active, settled and free lists. No routine is declared.
+// feature-animation record, the link that ends a list, which match fields
+// head the active, settled and free lists, and the move of one record
+// between those lists.
 #pragma once
 
 #include "oa/kingdoms/sim/features/pool.hpp"
@@ -15,9 +16,6 @@
 #include <type_traits>
 
 namespace oa::kingdoms::sim::features {
-
-/// Bytes from one feature-animation record to the next.
-inline constexpr int32_t feature_anim_bytes = 0x60;
 
 /// A next or previous link that names no record.
 ///
@@ -41,6 +39,7 @@ static_assert(std::is_same_v<decltype(KingdomsGame::feature_slot), int32_t>);
 static_assert(std::is_same_v<decltype(KingdomsGame::feature_extra), uint32_t>);
 static_assert(OA_KINGDOMS_FEATURE_ANIM_COUNT * feature_anim_bytes == 0x30000);
 static_assert(feature_link_none == -1);
+static_assert(sizeof(FeatureAnimation) == static_cast<std::size_t>(feature_anim_bytes));
 
 /// Names of the feature routines declared here that have no body yet.
 ///

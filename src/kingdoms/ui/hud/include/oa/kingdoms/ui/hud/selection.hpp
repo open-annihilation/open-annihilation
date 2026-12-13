@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Desktop refresh, the selection plate and the magic-death mark. These routines have no body yet.
+// The battle view frame, the health bar and the selection redraw. These routines have no body yet.
 #pragma once
 
 #include <span>

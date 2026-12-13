@@ -95,13 +95,10 @@ rr::Layout common_layout() {
     layout.enabled_mask = 0x80;
     layout.kamikaze_mask = 0x40;
     layout.cloaked_mask = 0x01;
-    layout.palette_debug = 2;
     layout.palette_range = 3;
-    layout.palette_blink = 5;
     layout.palette_cloak = 7;
     layout.pulse_period = 10;
     layout.pulse_minimum = 3;
-    layout.third_uses_first_enable = true;
     return layout;
 }
 
@@ -199,12 +196,6 @@ rr::Layout narrow_layout() {
     layout.weapon_area = at(offsetof(NarrowWeapon, area), rr::Width::unsigned_16);
     layout.min_cloak = at(offsetof(NarrowDef, min_cloak), rr::Width::signed_16);
     layout.sight = at(offsetof(NarrowDef, sight), rr::Width::signed_16);
-    layout.radar = at(offsetof(NarrowDef, radar), rr::Width::signed_16);
-    layout.sonar = at(offsetof(NarrowDef, sonar), rr::Width::signed_16);
-    layout.radar_jam = at(offsetof(NarrowDef, radar_jam), rr::Width::signed_16);
-    layout.sonar_jam = at(offsetof(NarrowDef, sonar_jam), rr::Width::signed_16);
-    layout.build = at(offsetof(NarrowDef, build), rr::Width::unsigned_16);
-    layout.maneuver = at(offsetof(NarrowDef, maneuver), rr::Width::unsigned_16);
     layout.kamikaze = at(offsetof(NarrowDef, kamikaze), rr::Width::unsigned_16);
     layout.definition_flags = at(offsetof(NarrowDef, flags), rr::Width::unsigned_32);
     layout.explode_as = at(offsetof(NarrowDef, explode), rr::Width::unsigned_32);
@@ -225,12 +216,6 @@ rr::Layout wide_layout() {
     layout.weapon_area = at(offsetof(WideWeapon, area), rr::Width::unsigned_16);
     layout.min_cloak = at(offsetof(WideDef, min_cloak), rr::Width::signed_16);
     layout.sight = at(offsetof(WideDef, sight), rr::Width::signed_16);
-    layout.radar = at(offsetof(WideDef, radar), rr::Width::signed_16);
-    layout.sonar = at(offsetof(WideDef, sonar), rr::Width::signed_16);
-    layout.radar_jam = at(offsetof(WideDef, radar_jam), rr::Width::signed_16);
-    layout.sonar_jam = at(offsetof(WideDef, sonar_jam), rr::Width::signed_16);
-    layout.build = at(offsetof(WideDef, build), rr::Width::unsigned_16);
-    layout.maneuver = at(offsetof(WideDef, maneuver), rr::Width::unsigned_16);
     layout.kamikaze = at(offsetof(WideDef, kamikaze), rr::Width::unsigned_16);
     layout.definition_flags = at(offsetof(WideDef, flags), rr::Width::unsigned_32);
     layout.explode_as = at(offsetof(WideDef, explode), rr::Width::unsigned_32);
@@ -256,27 +241,46 @@ const NarrowWeapon* resolve_narrow(Shelf& shelf, uint32_t reference) {
     return shelf.by_reference[reference];
 }
 
-void draw_narrow(
+void play_narrow(
     const NarrowUnit& unit,
     const NarrowDef& def,
     const rr::Layout& layout,
     Shelf& shelf,
     Recorded& recorded,
-    uint32_t tick,
-    bool show_ranges,
-    bool dashed
+    uint32_t tick
+) {
+    auto resolve = [&](uint32_t reference) { return resolve_narrow(shelf, reference); };
+    rr::draw_in_play(
+        &unit,
+        &def,
+        layout,
+        resolve,
+        kNarrowCenter,
+        tick,
+        palette,
+        8,
+        [&](const rr::Circle& circle) { recorded(circle); }
+    );
+}
+
+void list_narrow(
+    const NarrowUnit& unit,
+    const NarrowDef& def,
+    const rr::Layout& layout,
+    Shelf& shelf,
+    std::span<const rr::Ring> rings,
+    Recorded& recorded,
+    uint32_t tick
 ) {
     auto resolve = [&](uint32_t reference) { return resolve_narrow(shelf, reference); };
     rr::draw(
         &unit,
         &def,
         layout,
-        {},
+        rings,
         resolve,
         kNarrowCenter,
         tick,
-        show_ranges,
-        dashed,
         palette,
         8,
         [&](const rr::Circle& circle) { recorded(circle); }
@@ -285,15 +289,9 @@ void draw_narrow(
 
 void check_narrow() {
     fill_palette();
-    NarrowWeapon gun{};
-    gun.range = 300;
-    NarrowWeapon third{};
-    third.range = 40;
     NarrowWeapon blast{};
     blast.area = 100;
     Shelf shelf{};
-    shelf.by_reference[7] = &gun;
-    shelf.by_reference[9] = &third;
     shelf.by_reference[4] = &blast;
 
     NarrowUnit unit{};
@@ -301,13 +299,13 @@ void check_narrow() {
     rr::Layout layout = narrow_layout();
     Recorded recorded;
 
-    draw_narrow(unit, def, layout, shelf, recorded, 0, false, false);
+    play_narrow(unit, def, layout, shelf, recorded, 0);
     expect(recorded.circles, {}, kNarrowCenter);
 
     unit.state = 0x01;
     def.min_cloak = 12;
     recorded.clear();
-    draw_narrow(unit, def, layout, shelf, recorded, 0, false, false);
+    play_narrow(unit, def, layout, shelf, recorded, 0);
     expect(recorded.circles, {{12, kCloak, false, nullptr, 0, false}}, kNarrowCenter);
 
     unit.state = 0;
@@ -316,14 +314,14 @@ void check_narrow() {
     def.sight = 100;
     def.kamikaze = 40;
     recorded.clear();
-    draw_narrow(unit, def, layout, shelf, recorded, 0, false, false);
+    play_narrow(unit, def, layout, shelf, recorded, 0);
     expect(
         recorded.circles,
         {{3, kRange, false, nullptr, 0, false}, {100, kRange, false, nullptr, 0, false}},
         kNarrowCenter
     );
     recorded.clear();
-    draw_narrow(unit, def, layout, shelf, recorded, 5, false, false);
+    play_narrow(unit, def, layout, shelf, recorded, 5);
     expect(
         recorded.circles,
         {{50, kRange, false, nullptr, 0, false}, {100, kRange, false, nullptr, 0, false}},
@@ -331,7 +329,7 @@ void check_narrow() {
     );
     unit.movement = 9;
     recorded.clear();
-    draw_narrow(unit, def, layout, shelf, recorded, 5, false, false);
+    play_narrow(unit, def, layout, shelf, recorded, 5);
     expect(
         recorded.circles,
         {{50, kRange, false, nullptr, 0, false}, {40, kRange, false, nullptr, 0, false}},
@@ -339,60 +337,12 @@ void check_narrow() {
     );
     blast.area = 4;
     recorded.clear();
-    draw_narrow(unit, def, layout, shelf, recorded, 0, false, false);
+    play_narrow(unit, def, layout, shelf, recorded, 0);
     expect(
         recorded.circles,
         {{2, kRange, false, nullptr, 0, false}, {40, kRange, false, nullptr, 0, false}},
         kNarrowCenter
     );
-    blast.area = 100;
-
-    unit = {};
-    def = {};
-    def.min_cloak = 5;
-    def.sight = 100;
-    def.sonar = 7;
-    def.sonar_jam = 8;
-    def.build = 65535;
-    def.kamikaze = 9;
-    unit.slots[0].reference = 7;
-    unit.slots[0].flags = 0x80;
-    unit.slots[2].reference = 9;
-    recorded.clear();
-    draw_narrow(unit, def, layout, shelf, recorded, 1, true, true);
-    expect(
-        recorded.circles,
-        {
-            {5, kDebug, false, "mincloak", 0, false},
-            {100, kDebug, false, "sight", 1, false},
-            {7, kDebug, false, "sonar", 2, false},
-            {8, kDebug, false, "sonarjam", 3, false},
-            {65535, kDebug, false, "build distance", 4, false},
-            {9, kDebug, false, "kamikazedistance", 5, false},
-            {300, kBlink, false, "weapon1 range", 0, true},
-            {40, kBlink, false, "weapon3 range", 2, true},
-        },
-        kNarrowCenter
-    );
-
-    unit.slots[0].flags = 0;
-    unit.slots[2].flags = 0x80;
-    def = {};
-    recorded.clear();
-    draw_narrow(unit, def, layout, shelf, recorded, 0, true, false);
-    expect(recorded.circles, {}, kNarrowCenter);
-    layout.third_uses_first_enable = false;
-    recorded.clear();
-    draw_narrow(unit, def, layout, shelf, recorded, 0, true, false);
-    expect(recorded.circles, {{40, kRange, false, "weapon3 range", 2, false}}, kNarrowCenter);
-
-    def = {};
-    def.sight = -2;
-    unit = {};
-    layout.third_uses_first_enable = true;
-    recorded.clear();
-    draw_narrow(unit, def, layout, shelf, recorded, 0, true, false);
-    expect(recorded.circles, {{0xfffffffeu, kDebug, false, "sight", 0, false}}, kNarrowCenter);
 }
 
 const WideWeapon* resolve_wide(uint32_t) {
@@ -405,9 +355,7 @@ void draw_wide(
     const rr::Layout& layout,
     std::span<const rr::Ring> rings,
     Recorded& recorded,
-    uint32_t tick,
-    bool show_ranges,
-    bool dashed
+    uint32_t tick
 ) {
     rr::draw(
         &unit,
@@ -417,8 +365,26 @@ void draw_wide(
         resolve_wide,
         kWideCenter,
         tick,
-        show_ranges,
-        dashed,
+        palette,
+        8,
+        [&](const rr::Circle& circle) { recorded(circle); }
+    );
+}
+
+void play_wide(
+    const WideUnit& unit,
+    const WideDef& def,
+    const rr::Layout& layout,
+    Recorded& recorded,
+    uint32_t tick
+) {
+    rr::draw_in_play(
+        &unit,
+        &def,
+        layout,
+        resolve_wide,
+        kWideCenter,
+        tick,
         palette,
         8,
         [&](const rr::Circle& circle) { recorded(circle); }
@@ -454,16 +420,8 @@ void check_wide() {
     unit.slots[2].weapon = &third;
     rr::Layout layout = wide_layout();
     Recorded recorded;
-    draw_wide(unit, def, layout, {}, recorded, 0, true, true);
-    expect(
-        recorded.circles,
-        {
-            {80, kDebug, false, "sight", 0, false},
-            {15, kRange, false, "weapon1 range", 0, true},
-            {21, kRange, false, "weapon3 range", 2, true},
-        },
-        kWideCenter
-    );
+    draw_wide(unit, def, layout, {}, recorded, 0);
+    expect(recorded.circles, {}, kWideCenter);
 
     unit.state = 0x01;
     def.min_cloak = 12;
@@ -471,7 +429,7 @@ void check_wide() {
     def.explode = &blast;
     def.kamikaze = 9;
     recorded.clear();
-    draw_wide(unit, def, layout, {}, recorded, 0, false, false);
+    play_wide(unit, def, layout, recorded, 0);
     expect(
         recorded.circles,
         {
@@ -497,35 +455,35 @@ void check_wide() {
     const rr::Ring rings[] = {
         distance_ring("wild", at(40000, rr::Width::signed_32), rr::ColorKind::direct, 0x1, true),
         distance_ring(
-            "sight",
+            "eyes",
             at(offsetof(WideDef, sight), rr::Width::signed_16),
             rr::ColorKind::direct,
             0xaabbccdd,
             true
         ),
         distance_ring(
-            "radar",
+            "scan",
             at(offsetof(WideDef, radar), rr::Width::signed_16),
             rr::ColorKind::direct,
             0x01010101,
             true
         ),
         distance_ring(
-            "maneuver",
+            "leash",
             at(offsetof(WideDef, maneuver), rr::Width::unsigned_16),
             rr::ColorKind::palette,
             2,
             false
         ),
         distance_ring(
-            "build distance",
+            "yard",
             at(offsetof(WideDef, build), rr::Width::unsigned_16),
             rr::ColorKind::direct,
             0x33333333,
             true
         ),
         distance_ring(
-            "armor",
+            "plate",
             at(offsetof(WideDef, armor), rr::Width::signed_32),
             rr::ColorKind::direct,
             0x44444444,
@@ -533,7 +491,7 @@ void check_wide() {
         ),
         [] {
             rr::Ring ring;
-            ring.label = "weapon1 range";
+            ring.label = "slot-zero";
             ring.from_weapon = true;
             ring.weapon_slot = 0;
             ring.require_enabled = false;
@@ -546,7 +504,7 @@ void check_wide() {
         }(),
         [] {
             rr::Ring ring;
-            ring.label = "weapon2 range";
+            ring.label = "slot-one";
             ring.from_weapon = true;
             ring.weapon_slot = 1;
             ring.require_enabled = false;
@@ -556,7 +514,7 @@ void check_wide() {
         }(),
         [] {
             rr::Ring ring;
-            ring.label = "weapon3 range";
+            ring.label = "slot-two";
             ring.from_weapon = true;
             ring.weapon_slot = 2;
             ring.require_enabled = true;
@@ -568,27 +526,131 @@ void check_wide() {
         }(),
     };
     const std::vector<Seen> listed = {
-        {10, 0xaabbccdd, true, "sight", 0, false},
-        {4, kDebug, false, "maneuver", 1, false},
-        {6, 0x33333333, true, "build distance", 1, false},
-        {0xfffffffe, 0x44444444, true, "armor", 2, false},
-        {55, 0x11223344, true, "weapon1 range", 0, false},
+        {10, 0xaabbccdd, true, "eyes", 0, false},
+        {4, kDebug, false, "leash", 1, false},
+        {6, 0x33333333, true, "yard", 1, false},
+        {0xfffffffe, 0x44444444, true, "plate", 2, false},
+        {55, 0x11223344, true, "slot-zero", 0, false},
     };
     recorded.clear();
-    draw_wide(unit, def, layout, rings, recorded, 4, false, true);
+    draw_wide(unit, def, layout, rings, recorded, 4);
     expect(recorded.circles, listed, kWideCenter);
     recorded.clear();
-    draw_wide(unit, def, layout, rings, recorded, 5, false, true);
+    draw_wide(unit, def, layout, rings, recorded, 5);
     std::vector<Seen> odd = listed;
     odd.back().color = 0x55667788;
     expect(recorded.circles, odd, kWideCenter);
 
     unit.slots[2].flags = 0x80;
     recorded.clear();
-    draw_wide(unit, def, layout, rings, recorded, 4, false, true);
+    draw_wide(unit, def, layout, rings, recorded, 4);
     std::vector<Seen> with_third = listed;
-    with_third.push_back({80, 0x99, true, "weapon3 range", 2, false});
+    with_third.push_back({80, 0x99, true, "slot-two", 2, false});
     expect(recorded.circles, with_third, kWideCenter);
+}
+
+void check_listed() {
+    fill_palette();
+    NarrowWeapon gun{};
+    gun.range = 300;
+    NarrowWeapon third{};
+    third.range = 40;
+    Shelf shelf{};
+    shelf.by_reference[7] = &gun;
+    shelf.by_reference[9] = &third;
+    NarrowUnit unit{};
+    NarrowDef def{};
+    unit.state = 0x01;
+    def.min_cloak = 12;
+    def.sight = 100;
+    def.radar = 20;
+    unit.slots[0].reference = 7;
+    unit.slots[0].flags = 0x80;
+    unit.slots[2].reference = 9;
+    unit.slots[2].flags = 0x80;
+    const rr::Layout layout = narrow_layout();
+    Recorded recorded;
+    // Cloak, distances and live weapons are set. An empty list still draws nothing.
+    list_narrow(unit, def, layout, shelf, {}, recorded, 0);
+    expect(recorded.circles, {}, kNarrowCenter);
+
+    rr::Ring solid = distance_ring(
+        "near",
+        at(offsetof(NarrowDef, sight), rr::Width::signed_16),
+        rr::ColorKind::palette,
+        2,
+        true
+    );
+    rr::Ring broken = distance_ring(
+        "far",
+        at(offsetof(NarrowDef, radar), rr::Width::signed_16),
+        rr::ColorKind::direct,
+        0x11,
+        true
+    );
+    broken.dashed = true;
+    const rr::Ring dashed_rings[] = {solid, broken};
+    recorded.clear();
+    list_narrow(unit, def, layout, shelf, dashed_rings, recorded, 0);
+    expect(
+        recorded.circles,
+        {{100, kDebug, false, "near", 0, false}, {20, 0x11, true, "far", 1, true}},
+        kNarrowCenter
+    );
+
+    unit = {};
+    def = {};
+    unit.slots[2].reference = 9;
+    rr::Ring gated{};
+    gated.label = "gated";
+    gated.from_weapon = true;
+    gated.weapon_slot = 2;
+    gated.require_enabled = true;
+    gated.enable_slot = 0;
+    gated.color_kind = rr::ColorKind::direct;
+    gated.color = 0x42;
+    gated.counted = false;
+    gated.label_index = 2;
+    gated.dashed = true;
+    const rr::Ring gate_rings[] = {gated};
+    recorded.clear();
+    list_narrow(unit, def, layout, shelf, gate_rings, recorded, 0);
+    expect(recorded.circles, {}, kNarrowCenter);
+    unit.slots[0].flags = 0x80;
+    recorded.clear();
+    list_narrow(unit, def, layout, shelf, gate_rings, recorded, 2);
+    expect(recorded.circles, {{40, 0x42, true, "gated", 2, true}}, kNarrowCenter);
+
+    def.sight = 8;
+    rr::Ring blink = distance_ring(
+        "blink",
+        at(offsetof(NarrowDef, sight), rr::Width::signed_16),
+        rr::ColorKind::palette_by_tick,
+        2,
+        true
+    );
+    blink.alternate = 5;
+    const rr::Ring blink_rings[] = {blink};
+    recorded.clear();
+    list_narrow(unit, def, layout, shelf, blink_rings, recorded, 4);
+    expect(recorded.circles, {{8, kDebug, false, "blink", 0, false}}, kNarrowCenter);
+    recorded.clear();
+    list_narrow(unit, def, layout, shelf, blink_rings, recorded, 5);
+    expect(recorded.circles, {{8, kBlink, false, "blink", 0, false}}, kNarrowCenter);
+
+    def.sight = -2;
+    const rr::Ring negative[] = {
+        distance_ring(
+            "signed",
+            at(offsetof(NarrowDef, sight), rr::Width::signed_16),
+            rr::ColorKind::direct,
+            0x7,
+            true
+        ),
+    };
+    recorded.clear();
+    list_narrow(unit, def, layout, shelf, negative, recorded, 0);
+    expect(recorded.circles, {{0xfffffffeu, 0x7, true, "signed", 0, false}}, kNarrowCenter);
 }
 
 } // namespace
@@ -597,6 +659,7 @@ int main() {
     try {
         check_narrow();
         check_wide();
+        check_listed();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

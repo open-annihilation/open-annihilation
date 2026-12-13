@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Footprint cells, contour spans and the end-of-match banner. These routines have no body yet.
+// Footprint cells, contour spans and the scroll gate. These routines have no body yet.
 #pragma once
 
 #include <span>

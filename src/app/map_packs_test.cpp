@@ -23,6 +23,7 @@
 #include "oa/data/map_pack/manifest.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/tnt.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -48,6 +49,12 @@ namespace fs = std::filesystem;
 namespace pack = oa::data::map_pack;
 using oa::app::MapPacks;
 using oa::app::PackMap;
+
+/// Total Annihilation, named so a fit cannot leave the game out.
+const std::vector<std::string>& totala_games() {
+    static const std::vector<std::string> games{std::string(oa::platform::total_annihilation().id)};
+    return games;
+}
 
 /// A scratch folder, deleted when the test ends.
 class Scratch {
@@ -469,19 +476,20 @@ void test_content_fit(const fs::path& game_dir, const std::string& gaf) {
     const pack::MapEntry west = write_placing_map(folder, "west", "zz nowhere ore");
 
     const oa::data::map_fit::Fit alone =
-        oa::app::check_base_game_fit(game_dir, folder, east, "ridge-pack");
+        oa::app::check_base_game_fit(game_dir, folder, east, "ridge-pack", totala_games());
     OA_CHECK(undefined(alone, "zz ridge ore"));
     const std::vector<fs::path> just_the_game{game_dir};
     OA_CHECK(undefined(
-        oa::app::check_content_fit(just_the_game, folder, east, "ridge-pack"), "zz ridge ore"
+        oa::app::check_content_fit(just_the_game, folder, east, "ridge-pack", totala_games()),
+        "zz ridge ore"
     ));
     const std::vector<fs::path> with_expansion{expansion, game_dir};
     const oa::data::map_fit::Fit fitted =
-        oa::app::check_content_fit(with_expansion, folder, east, "ridge-pack");
+        oa::app::check_content_fit(with_expansion, folder, east, "ridge-pack", totala_games());
     print_failures("east", fitted);
     OA_CHECK(fitted.fits());
     const oa::data::map_fit::Fit missing =
-        oa::app::check_content_fit(with_expansion, folder, west, "ridge-pack");
+        oa::app::check_content_fit(with_expansion, folder, west, "ridge-pack", totala_games());
     OA_CHECK(!missing.fits() && undefined(missing, "zz nowhere ore"));
 
     // Core Contingency's water metal, which three of Cavedog's maps place,
@@ -507,12 +515,13 @@ void test_content_fit(const fs::path& game_dir, const std::string& gaf) {
         return;
     }
     const pack::MapEntry isle = write_placing_map(folder, "isle", "ArchiAquaOre1");
-    OA_CHECK(
-        undefined(oa::app::check_base_game_fit(base, folder, isle, "ridge-pack"), "ArchiAquaOre1")
-    );
+    OA_CHECK(undefined(
+        oa::app::check_base_game_fit(base, folder, isle, "ridge-pack", totala_games()),
+        "ArchiAquaOre1"
+    ));
     const std::vector<fs::path> copies{contingency, base};
     const oa::data::map_fit::Fit watered =
-        oa::app::check_content_fit(copies, folder, isle, "ridge-pack");
+        oa::app::check_content_fit(copies, folder, isle, "ridge-pack", totala_games());
     print_failures("isle", watered);
     OA_CHECK(watered.fits());
 }
@@ -580,7 +589,7 @@ void test_base_fit() {
     };
     const pack::MapEntry passing = entry("north", "features/ridgepack/marker.tdf");
     const oa::data::map_fit::Fit fitted =
-        oa::app::check_base_game_fit(game_dir, folder, passing, "ridge-pack");
+        oa::app::check_base_game_fit(game_dir, folder, passing, "ridge-pack", totala_games());
     if (!fitted.fits()) {
         for (const auto& failure : fitted.failures)
             std::fprintf(stderr, "fitting: %s\n", oa::data::map_fit::describe(failure).c_str());
@@ -589,7 +598,7 @@ void test_base_fit() {
 
     const pack::MapEntry clashing = entry("south", "features/ridgepack/clash.tdf");
     const oa::data::map_fit::Fit clash =
-        oa::app::check_base_game_fit(game_dir, folder, clashing, "ridge-pack");
+        oa::app::check_base_game_fit(game_dir, folder, clashing, "ridge-pack", totala_games());
     bool redefined = false;
     for (const auto& failure : clash.failures) {
         if (failure.rule == oa::data::map_fit::Rule::new_names && failure.subject == "DragonsTeeth")

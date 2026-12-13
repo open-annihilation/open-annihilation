@@ -47,7 +47,8 @@ refuses the same way. What a built-in renderer can do is its row of
 `renderer_table`, and that row's type is the seam's `Capabilities`. Depth,
 programmable materials and heat distortion are claims of their own, written
 in that one place. Legacy 3D and Full 3D claim depth and heat distortion.
-Neither claims programmable materials.
+Neither claims programmable materials. No built-in renderer draws a
+replacement sprite yet: that picture is recorded, not used by any picture.
 
 The app owns renderer selection, input and fallback
 ([renderer_registry.hpp](../../src/app/shell/include/oa/app/shell/renderer_registry.hpp),

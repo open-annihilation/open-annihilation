@@ -331,9 +331,14 @@ namespace {
 /// @param folder the map pack's folder, staged or installed
 /// @param map the map's manifest entry
 /// @param id the pack's id
+/// @param supported_games the pack's supported games, which choose the terrain versions
 /// @return every rule the map broke
 fit::Fit fit_in_store(
-    oa::AssetStore& store, const fs::path& folder, const pack::MapEntry& map, std::string_view id
+    oa::AssetStore& store,
+    const fs::path& folder,
+    const pack::MapEntry& map,
+    std::string_view id,
+    std::span<const std::string> supported_games
 ) {
     oa::PackLayerSpec spec{};
     spec.kind = oa::PackLayerKind::folder;
@@ -348,7 +353,8 @@ fit::Fit fit_in_store(
     const std::unique_ptr<fit::MapFiles> files = fit::mounted_map_files(store);
     if (!files)
         return store_failure("the map's files cannot be read");
-    return fit::check_map(store, names, *files, map, id, layout);
+    const fit::TerrainVersions versions = fit::versions_for(supported_games);
+    return fit::check_map(store, names, *files, map, id, layout, versions);
 }
 
 /// Tells whether two paths name one folder.
@@ -400,9 +406,20 @@ copied_expansion(const fs::path& user_folder, const oa::data::content_bundles::B
 } // namespace
 
 fit::Fit check_base_game_fit(
-    const fs::path& game_dir, const fs::path& folder, const pack::MapEntry& map, std::string_view id
+    const fs::path& game_dir,
+    const fs::path& folder,
+    const pack::MapEntry& map,
+    std::string_view id,
+    std::span<const std::string> supported_games
 ) {
     try {
+        if (oa::inspect_kingdoms_install(game_dir).present) {
+            oa::AssetStore store(game_dir);
+            std::ignore = store.discover(oa::kingdoms_discovery_plan());
+            if (store.mount_paths().empty())
+                return store_failure("the base game cannot be read");
+            return fit_in_store(store, folder, map, id, supported_games);
+        }
         const GameInstall install = inspect_game_install(game_dir);
         if (!usable(install) || install.folders.empty())
             return store_failure("the base game cannot be read");
@@ -414,7 +431,7 @@ fit::Fit check_base_game_fit(
                     error.empty() ? "an archive of the base game cannot be read" : error
                 );
         }
-        return fit_in_store(store, folder, map, id);
+        return fit_in_store(store, folder, map, id, supported_games);
     } catch (const std::exception& error) {
         return store_failure(error.what());
     } catch (...) {
@@ -460,12 +477,13 @@ fit::Fit check_content_fit(
     std::span<const fs::path> folders,
     const fs::path& folder,
     const pack::MapEntry& map,
-    std::string_view id
+    std::string_view id,
+    std::span<const std::string> supported_games
 ) {
     if (folders.empty())
         return store_failure("the base game cannot be read");
     if (folders.size() == 1)
-        return check_base_game_fit(folders.front(), folder, map, id);
+        return check_base_game_fit(folders.front(), folder, map, id, supported_games);
     try {
         // The archives of every folder, mounted as the game mounts a base
         // game and its expansions, with their loose files. An archive that
@@ -474,7 +492,7 @@ fit::Fit check_content_fit(
         std::ignore = store.discover(discovery_plan_of(nullptr));
         if (store.mount_paths().empty())
             return store_failure("the base game cannot be read");
-        return fit_in_store(store, folder, map, id);
+        return fit_in_store(store, folder, map, id, supported_games);
     } catch (const std::exception& error) {
         return store_failure(error.what());
     } catch (...) {

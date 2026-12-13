@@ -146,6 +146,8 @@ struct Manifest {
     std::string description{};                  ///< the description; empty when unwritten
     int32_t priority{0};                        ///< which pack wins a shared name
     std::vector<std::string> supported_games{}; ///< base-game ids; omitted means totala
+    /// Expansions that must be on. Empty when the manifest names none.
+    std::vector<std::string> required_expansions{};
     std::string licence{};                      ///< the licence text the author filled in
     std::string requires_engine{};              ///< the engine requirement, as written
     std::string homepage{};                     ///< an address; empty when unwritten
@@ -163,7 +165,8 @@ using Problem = oamut::Problem;
 /// Collects every broken rule. A document that is not the strict YAML of a
 /// mod profile is one problem. `homepage`, `tags` and `requires.engine`
 /// follow the shared package-key rules, and tags are then limited to four.
-/// `supportedGames` left out means `totala`. `licence` is required.
+/// `supportedGames` left out means `totala`. `requiredExpansions` left out
+/// means none. `iron-plague` is an expansion, not a base game. `licence` is required.
 /// A `file` or `shader` path that contains a colon is refused. An `original`
 /// must already be the stored form from canonical_archive_name. The manifest
 /// is left unchanged when any rule is broken. This function does not open

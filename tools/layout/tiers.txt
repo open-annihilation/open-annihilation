@@ -153,6 +153,7 @@ src/sim/air totala
 src/sim/ballistics totala
 src/sim/brains shared
 src/sim/combat-state totala
+src/sim/debris-pool shared
 src/sim/detection totala
 src/sim/effect-particles totala
 src/sim/feature-lists shared
@@ -165,11 +166,14 @@ src/sim/messages totala
 src/sim/meteor shared
 src/sim/mission-units totala
 src/sim/model-runtime totala
+src/sim/occupy shared
+src/sim/piece-query shared
 src/sim/profile shared
 src/sim/scenario totala
-src/sim/script-state totala
-src/sim/script-vm totala
+src/sim/script-state shared
+src/sim/script-vm shared
 src/sim/selection totala
+src/sim/selection/shared shared
 src/sim/session totala
 src/sim/simulation-state totala
 src/sim/spatial-state totala
@@ -182,7 +186,7 @@ src/sim/unit-effects totala
 src/sim/unit-events shared
 src/sim/unit-health totala
 src/sim/unit-movement totala
-src/sim/unit-script totala
+src/sim/unit-script shared
 src/sim/unit-spawn totala
 src/sim/visibility-state totala
 src/sim/weapon-execution totala
@@ -222,6 +226,7 @@ src/ui/screen-registry shared
 src/ui/services shared
 src/ui/touch-gestures shared
 src/ui/touch-hud shared
+src/ui/traffic-readout shared
 
 # Kingdoms modules, and the shared format modules Kingdoms adds.
 # The online client is shared, so a Kingdoms module there can use it.
@@ -233,6 +238,7 @@ src/boneyards/extension totala
 src/boneyards/kingdoms kingdoms
 src/boneyards/reporter totala
 src/formats/bink shared
+src/formats/content-needs shared
 src/formats/crt shared
 src/formats/gltf shared
 src/formats/graphics-pack shared

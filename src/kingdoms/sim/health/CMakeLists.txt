@@ -2,12 +2,16 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Kingdoms unit experience. A veteran level becomes stored experience for a
-# unit that gains veteran levels and has no level override. No routine is
-# declared.
+# unit that gains veteran levels and has no numeric level override.
 add_library(oa-kingdoms-sim-health src/sim-health-01.cpp)
 add_library(oa::kingdoms::sim::health ALIAS oa-kingdoms-sim-health)
 target_include_directories(oa-kingdoms-sim-health PUBLIC include)
-target_link_libraries(oa-kingdoms-sim-health PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-sim-health
+  PUBLIC
+    oa::kingdoms::core::unit
+  PRIVATE
+    oa::base::game_math
+    oa-options)
 target_compile_features(oa-kingdoms-sim-health PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

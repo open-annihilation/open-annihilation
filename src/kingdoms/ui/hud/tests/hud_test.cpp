@@ -23,7 +23,7 @@
 namespace {
 
 struct Part {
-    std::span<const std::string_view> (*list)() noexcept;
+    std::span<const std::string_view> (*list)() noexcept = nullptr;
     std::vector<std::string_view> expected;
 };
 
@@ -35,7 +35,6 @@ void check_registered_names() {
                 "ui_hud_draw_footprint_cells",
                 "ui_hud_walk_cell_row",
                 "ui_hud_trace_cell_span",
-                "ui_hud_draw_polygon_hack",
                 "ui_hud_pick_end_banner",
                 "ui_hud_query_desktop_page",
             },
@@ -78,29 +77,10 @@ void check_registered_names() {
             },
         },
         {
-            oa::kingdoms::ui::hud::not_implemented_overlay,
-            {
-                "ui_hud_submit_overlay_quad",
-                "ui_hud_bind_composite_buffer",
-                "ui_hud_draw_overlay_layer",
-                "ui_hud_draw_overlay_scene",
-                "ui_hud_build_overlay_mesh",
-            },
-        },
-        {
-            oa::kingdoms::ui::hud::not_implemented_picture,
-            {
-                "ui_hud_project_overlay_point",
-            },
-        },
-        {
             oa::kingdoms::ui::hud::not_implemented_plates,
             {
                 "ui_hud_draw_rect_edge",
                 "ui_hud_draw_rect_frame",
-                "ui_hud_draw_debug_plate",
-                "ui_hud_draw_cell_quad",
-                "ui_hud_draw_scene_node",
                 "ui_hud_draw_profile_meters",
                 "ui_hud_format_tenths",
             },
@@ -112,7 +92,6 @@ void check_registered_names() {
                 "ui_hud_refresh_selection",
                 "ui_hud_draw_selection_plate",
                 "ui_hud_pose_unit_model",
-                "ui_hud_mark_magic_death",
             },
         },
         {
@@ -120,7 +99,6 @@ void check_registered_names() {
             {
                 "ui_hud_format_path_debug",
                 "ui_hud_format_unit_debug",
-                "ui_hud_format_bandwidth",
                 "ui_hud_format_side_debug",
                 "ui_hud_draw_selected_model",
             },
@@ -132,14 +110,16 @@ void check_registered_names() {
             },
         },
         {
-            oa::kingdoms::ui::hud::not_implemented_radar,
-            {
-                "render_plot_radar_blob",
-                "ui_hud_overlay_span_edge",
-                "ui_hud_build_overlay_span",
-                "ui_hud_overlay_span_case",
-                "ui_hud_project_overlay_span",
-            },
+            oa::kingdoms::ui::hud::not_implemented_battle_widgets,
+            {},
+        },
+        {
+            oa::kingdoms::ui::hud::not_implemented_messages,
+            {},
+        },
+        {
+            oa::kingdoms::ui::hud::not_implemented_playfield,
+            {},
         },
     };
     std::size_t total = 0;
@@ -154,7 +134,7 @@ void check_registered_names() {
         }
         total += names.size();
     }
-    OA_CHECK(total == 62);
+    OA_CHECK(total == 45);
 }
 
 #ifndef _WIN32

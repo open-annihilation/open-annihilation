@@ -25,6 +25,11 @@
       "from": "oa-kingdoms-core-combat",
       "to": "oa-base-layout",
       "reason": "both games' packed records include the shared size and offset checks, which live in base so neither game owns them"
+    },
+    {
+      "from": "oa-kingdoms-core-ui",
+      "to": "oa-base-layout",
+      "reason": "both games' packed records include the shared size and offset checks, which live in base so neither game owns them"
     }
   ],
   "tier_exceptions": [
@@ -245,11 +250,6 @@
     },
     {
       "from": "src/media",
-      "to": "src/present",
-      "reason": "this shared module still includes or links the game module"
-    },
-    {
-      "from": "src/media",
       "to": "src/sim/match-runtime",
       "reason": "this shared module still includes or links the game module"
     },
@@ -396,11 +396,6 @@
     {
       "from": "src/sim/state-hash",
       "to": "src/sim/match-runtime",
-      "reason": "this shared module still includes or links the game module"
-    },
-    {
-      "from": "src/sim/state-hash",
-      "to": "src/sim/script-state",
       "reason": "this shared module still includes or links the game module"
     },
     {

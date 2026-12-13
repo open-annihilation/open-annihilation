@@ -1324,12 +1324,17 @@ int pack_map(const PackMapRequest& request, Output& output) {
             every_kingdoms = false;
     }
     if (every_kingdoms) {
-        if (only_total_annihilation(header.supported_games))
-            header.supported_games = {std::string(oa::platform::kingdoms().id)};
-        else if (!map_pack::kingdoms_pack(header.supported_games))
-            throw Failure(
-                "these maps are for Total Annihilation: Kingdoms, and oamap.yaml names another game"
-            );
+        // A folder that left supportedGames out reads as Total Annihilation.
+        // One that wrote that game named it, and is refused like any other game.
+        if (!map_pack::kingdoms_pack(header.supported_games)) {
+            if (!header.supported_games_written && only_total_annihilation(header.supported_games))
+                header.supported_games = {std::string(oa::platform::kingdoms().id)};
+            else
+                throw Failure(
+                    "these maps are for Total Annihilation: Kingdoms, and oamap.yaml names "
+                    "another game"
+                );
+        }
         const oa::platform::GameIdentity& totala = oa::platform::total_annihilation();
         if (header.requires_base.empty() || header.requires_base == totala.profile_id ||
             header.requires_base == totala.id)

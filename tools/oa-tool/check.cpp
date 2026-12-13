@@ -25,6 +25,7 @@
 #include "oa/data/map_pack/manifest.hpp"
 #include "oa/data/mod_profile.hpp"
 #include "oa/data/mod_profile/registry.hpp"
+#include "oa/formats/graphics_pack.hpp"
 #include "oa/formats/oabrain/manifest.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/zip/stream.hpp"
@@ -879,6 +880,15 @@ int report(
     if (oabrain)
         append_brain_problems(*package, problems, brain);
 
+    const bool oagfx = package != nullptr && kind != nullptr && kind->name == "oagfx";
+    oa::formats::graphics_pack::Manifest graphics;
+    if (oagfx) {
+        std::vector<oa::formats::graphics_pack::Problem> graphics_problems;
+        static_cast<void>(oa::formats::graphics_pack::read_manifest(
+            read_packaged_manifest(*package), graphics, graphics_problems
+        ));
+    }
+
     const bool oakeys = package != nullptr && kind != nullptr && kind->name == "oakeys";
     KeysChecked keys;
     if (oakeys) {
@@ -910,7 +920,7 @@ int report(
         write_text(writer, "name", package->incoming.name);
         write_text(writer, "version", package->incoming.version);
         writer.key("revision");
-        if (oamut || oabrain || oakeys)
+        if (oamut || oabrain || oakeys || oagfx)
             writer.null();
         else
             writer.integer(package->incoming.revision);
@@ -941,6 +951,8 @@ int report(
             describe_oabrain(*package, writer, brain);
         else if (oakeys)
             describe_oakeys(*package, writer, keys);
+        else if (oagfx)
+            write_game_lists(writer, graphics.supported_games, graphics.required_expansions);
     }
     writer.end_object();
 
@@ -1016,6 +1028,7 @@ std::string keys_manifest_conflict(const fs::path& folder) {
         "oaexp.yaml",
         "oamut.yaml",
         "oabrain.yaml",
+        "oagfx.yaml",
     };
     std::string found;
     int count = 0;

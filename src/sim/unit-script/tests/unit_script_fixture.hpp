@@ -3,7 +3,9 @@
 
 #pragma once
 
+#include "oa/core/world.h"
 #include "oa/formats/cob.hpp"
+#include "oa/sim/script_vm.hpp"
 #include "oa/sim/unit_script.hpp"
 
 #include <cstdint>

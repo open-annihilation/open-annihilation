@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The quick-start profile. A call names the routine and ends the program.
-// Nothing here answers as if the routine had run.
+// No routine of this unit is named. not_implemented prints the name it is
+// given and ends the program.
 
 #include "oa/kingdoms/data/tdf.hpp"
 
@@ -10,19 +10,10 @@
 #include <cstdlib>
 
 namespace oa::kingdoms::data::tdf {
-namespace {
-
-constexpr std::string_view k_quickstart_not_implemented[] = {
-    // Loads a quick-start profile.
-    "tdf_load_quickstart",
-};
-
-} // namespace
-
 namespace quickstart {
 
 std::span<const std::string_view> not_implemented_routines() noexcept {
-    return k_quickstart_not_implemented;
+    return {};
 }
 
 } // namespace quickstart

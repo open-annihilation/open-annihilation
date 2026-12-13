@@ -44,6 +44,22 @@ than a new script language or a complete COB runtime.
 Opcode `0x10037000` is bitwise XOR and `0x10038000` unary NOT, although some
 published COB opcode tables label them otherwise.
 
+## Caller profile
+
+`MachineProfile` carries the thread count, the sleep time scale, opcode
+bindings and the unit-value hooks. The default is eight threads, the shared
+opcodes, and every unit-value selector sent to the host. A binding replaces
+the built-in case for its word, including the stack depth measured when the
+program is prepared. Selectors above the common range go to the hook only
+when that hook is set, and only through the profile's last selector. A get
+past the last selector pushes zero; a set past it changes nothing.
+
+`step_move`, `step_spin` and `step_turn` are the move, spin and turn
+arithmetic, templates over the axis record's members. The machine steps its
+own motion through them. Spin adds its acceleration once per call. A move or
+turn completes from either side, and a turn's angle stays in 16 bits.
+`export_state` and `import_state` remain the eight-thread payload.
+
 ## Bounds and unsupported operations
 
 The component keeps the game's eight contexts. Each has the stack and local

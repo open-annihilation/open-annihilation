@@ -517,10 +517,11 @@ const Command command_table[] = {
         "pack",
         "FOLDER [--out FILE] [--force] [--game-dir DIR]",
         "Pack a folder as a mod, a language package, a map pack, an expansion, a mutator, a "
-        "brain or a key layout.",
-        "Reads FOLDER and writes a .oamod, a .oalang, a .oamap, a .oaexp, a .oamut, a .oabrain or "
-        "a .oakeys. The folder's top holds one manifest, oamod.yaml, language.yaml, oamap.yaml, "
-        "oaexp.yaml, oamut.yaml, oabrain.yaml or oakeys.yaml. The manifest is written first, then "
+        "brain, a key layout or a graphics pack.",
+        "Reads FOLDER and writes a .oamod, a .oalang, a .oamap, a .oaexp, a .oamut, a .oabrain, "
+        "a .oakeys or a .oagfx. The folder's top holds one manifest, oamod.yaml, language.yaml, "
+        "oamap.yaml, oaexp.yaml, oamut.yaml, oabrain.yaml, oakeys.yaml or oagfx.yaml. The manifest "
+        "is written first, then "
         "every other file in byte "
         "order of its path, with fixed times. A file whose extension, without case, is png, jpg, "
         "jpeg, gif, ogg, mp3, zip, gz, bz2, xz, 7z, oamod, oalang or oamap, and an empty file, is "
@@ -530,7 +531,8 @@ const Command command_table[] = {
         "mutator's default name is <id>-<version>.oamut. A brain's default name is "
         "<id>-<version>.oabrain. A key layout's default name is <id>-<version>.oakeys. A key "
         "layout stores a .png and deflates every other file, and the archive records no clock "
-        "time. --force replaces an existing file. A folder the installer would "
+        "time. A graphics pack's default name is <id>-<version>.oagfx. --force replaces an "
+        "existing file. A folder the installer would "
         "refuse is not packed. A mutator whose manifest, Lua source or rule file is broken is not "
         "packed, and every problem is listed. A brain whose manifest, layout, Lua source, network "
         "SHA-256 or icon is broken is not packed, and every problem is listed. A key layout whose "
@@ -541,7 +543,8 @@ const Command command_table[] = {
         "homepage, tags, author, requires, works_with, base, keyboard, pointer, helpers, changes, "
         "triggers, unknown_actions, clashes and icon. A map pack reads the game's palette from "
         "--game-dir: map packs need the game's palette for previews. --game-dir on a mod, a "
-        "language pack, an expansion, a mutator, a brain or a key layout is a usage error.",
+        "language pack, an expansion, a mutator, a brain, a key layout or a graphics pack is a "
+        "usage error.",
         1,
         any_count,
         run_pack,
@@ -565,7 +568,8 @@ const Command command_table[] = {
         "for a brain, summary, description, homepage, tags, author, requires, works_with, levels, "
         "full_awareness, networks, network_bytes, options, icon, entry, scripts and data; for a "
         "key layout, summary, description, homepage, tags, author, requires, works_with, base, "
-        "keyboard, pointer, helpers, changes, triggers, unknown_actions, clashes and icon. "
+        "keyboard, pointer, helpers, changes, triggers, unknown_actions, clashes and icon; for a "
+        "graphics pack, supportedGames and requiredExpansions. "
         "A mutator's Lua is compiled and its rule files are parsed, and neither is run. A brain's "
         "Lua is compiled and not run, and a .oann file is hashed and not interpreted. "
         "full_awareness is a boolean and network_bytes is a whole number, and both are always "
@@ -575,13 +579,15 @@ const Command command_table[] = {
         "supportedGames instead of requires.base, or requiredExpansions instead of an expansion "
         "archive named in layout.installation-archives. A key the package does not have is left "
         "out, and revision is null when a language pack has no packaging revision, for every "
-        "mutator, for every brain and for every key layout. keyboard, base, changes, triggers, "
+        "mutator, for every brain, for every key layout and for every graphics pack. keyboard, "
+        "base, changes, triggers, "
         "unknown_actions and clashes are always written for a key layout. A key layout may also "
         "be a folder whose top holds oakeys.yaml; the report then names that folder, and the "
         "size and hash are the package the folder would pack to. --strict refuses a key layout "
         "that has a warning and keeps those warnings in the report. It changes no other kind. "
         "An expansion does not take "
         "--game-dir. A brain does not take --game-dir. A key layout does not take --game-dir. "
+        "A graphics pack does not take --game-dir. "
         "A map pack needs --game-dir, "
         "the game folder. The check builds each target the way the game would. Each --mod "
         "FOLDER[=KEY] is one more target, after the base game ta-3.1c. The key is the text "

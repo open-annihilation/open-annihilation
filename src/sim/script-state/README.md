@@ -25,6 +25,15 @@ save-file section framing (`Script_%i` unit sections) is handled elsewhere;
   own statics, contexts and piece motion, and a save still writes one payload
   per unit.
 
+## Caller layout
+
+`encode_layout`, `decode_layout` and the span form of `claim_context` take the
+thread count and the piece field positions as a `MachineLayout`. `encode` and
+`decode` pass the eight-thread packed layout: a core of `0x528` bytes and
+pieces of `0x6c` bytes. A context record stays nine header words and 32 slots
+either way. Each piece stride is cleared before its fields are written, so a
+stride with gaps keeps those bytes zero.
+
 ## Payload layout
 
 All words are 32-bit little-endian values. The exact size is:

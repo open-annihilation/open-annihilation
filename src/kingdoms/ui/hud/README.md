@@ -2,20 +2,20 @@
 
 Target `oa-kingdoms-ui-hud`, header `oa/kingdoms/ui/hud.hpp`, namespace `oa::kingdoms::ui::hud`.
 
-62 routines are named and have no body yet. Ten parts each have a header, a source and a test. Each source registers its names. Routines that are not named yet are absent from these lists.
+45 routines are named and have no body yet. Ten parts each have a header, a source and a test. Three of those parts have no named routine yet. Each source that has names registers them. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
 | --- | --- | --- | --- |
-| Footprint cells, contour spans and the end-of-match banner | `footprints.hpp` | `src/footprints.cpp` | 6 |
-| Build menu, command buttons and the progress readout | `commands.hpp` | `src/commands.cpp` | 13 |
-| Bottom bar, unit card and the desktop that holds them | `unit_card.hpp` | `src/unit_card.cpp` | 14 |
-| Overlay mesh, composite buffer and submitted quads | `overlay.hpp` | `src/overlay.cpp` | 5 |
-| Overlay picture: projection and pixel fill | `picture.hpp` | `src/picture.cpp` | 1 |
-| Frames, plates, the scene node and the profile meters | `plates.hpp` | `src/plates.cpp` | 7 |
-| Desktop refresh, the selection plate and the magic-death mark | `selection.hpp` | `src/selection.cpp` | 5 |
-| Debug readouts and the selected model | `readout.hpp` | `src/readout.cpp` | 5 |
-| Desktop root query and the command-mode bytes around it | `desktop.hpp` | `src/desktop.cpp` | 1 |
-| Radar blob and overlay span fill | `radar.hpp` | `src/radar.cpp` | 5 |
+| Footprint cells, contour spans and the scroll gate. | `footprints.hpp` | `src/footprints.cpp` | 5 |
+| Build menu, command buttons and the progress readout. | `commands.hpp` | `src/commands.cpp` | 13 |
+| Bottom bar, unit card and the selection display. | `unit_card.hpp` | `src/unit_card.cpp` | 14 |
+| Tiled picture layers, frames and the profile meters. | `plates.hpp` | `src/plates.cpp` | 4 |
+| The battle view frame, the health bar and the selection redraw. | `selection.hpp` | `src/selection.cpp` | 4 |
+| Debug readouts, the builder probe and the drag rectangle. | `readout.hpp` | `src/readout.cpp` | 4 |
+| The selection-display reset. | `desktop.hpp` | `src/desktop.cpp` | 1 |
+| Build-button actions, the cursor holder and the radar picture widget. | `battle_widgets.hpp` | `src/battle_widgets.cpp` | 0 |
+| The message list and the death line. | `messages.hpp` | `src/messages.cpp` | 0 |
+| Playfield helpers that stay with the battle display. | `playfield.hpp` | `src/playfield.cpp` | 0 |
 
 `not_implemented` prints `not implemented:` and the name it is given, then ends the program.
 

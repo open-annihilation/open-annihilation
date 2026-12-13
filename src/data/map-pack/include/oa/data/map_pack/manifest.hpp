@@ -88,6 +88,10 @@ struct Manifest {
     /// omitted and requires.base does not name another title. A Kingdoms pack
     /// is still read; the lists grey it while this game is the other one.
     std::vector<std::string> supported_games{};
+    /// True when supportedGames was written. False when the list is the
+    /// default for an omitted key, so a folder that left the key out is not
+    /// the same as one that wrote Total Annihilation.
+    bool supported_games_written{false};
     /// Expansions that must be on. Empty when the manifest names none.
     std::vector<std::string> required_expansions{};
     std::vector<MapEntry> maps{}; ///< the maps, in the order written
@@ -139,7 +143,7 @@ struct Problem {
 ///
 /// @param games the pack's supported games
 /// @return true when the list is non-empty and every id is one of those
-[[nodiscard]] bool kingdoms_pack(const std::vector<std::string>& games);
+[[nodiscard]] bool kingdoms_pack(std::span<const std::string> games);
 
 /// Writes a manifest as strict YAML.
 ///

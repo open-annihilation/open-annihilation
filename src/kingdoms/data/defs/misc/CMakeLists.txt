@@ -18,5 +18,6 @@ if(BUILD_TESTING)
   target_link_libraries(
     oa-kingdoms-data-defs-misc-install-test
     PRIVATE oa-kingdoms-data-defs-misc oa-formats-hpi oa-test-game-data oa-test-support oa-options)
-  add_test(NAME kingdoms-data-defs-misc-data COMMAND oa-kingdoms-data-defs-misc-install-test)
+  oa_add_kingdoms_game_data_test(kingdoms-data-defs-misc-data
+    oa-kingdoms-data-defs-misc-install-test)
 endif()

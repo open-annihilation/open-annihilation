@@ -173,6 +173,16 @@ enum class TerrainVersions : uint8_t {
     kingdoms,           ///< version 0x4000 only
 };
 
+/// The terrain versions a pack's supported games accept.
+///
+/// Kingdoms when `map_pack::kingdoms_pack` is true. Total Annihilation
+/// otherwise, a list that names both titles included, and a list the
+/// manifest left as Total Annihilation.
+///
+/// @param games the pack's supported games
+/// @return the versions `check_map` and `uses_of` take for that pack
+[[nodiscard]] TerrainVersions versions_for(std::span<const std::string> games);
+
 /// The first little-endian word of a file, or zero when it is shorter than one.
 ///
 /// @param bytes the file
@@ -226,7 +236,7 @@ struct MapUses {
     const oa::data::defs::DataLayout& layout,
     MapUses& uses,
     std::string* error,
-    TerrainVersions versions = TerrainVersions::total_annihilation
+    TerrainVersions versions
 );
 
 /// Names the features and units one map places. No scenario bytes are read.
@@ -244,7 +254,7 @@ struct MapUses {
     const oa::data::defs::DataLayout& layout,
     MapUses& uses,
     std::string* error,
-    TerrainVersions versions = TerrainVersions::total_annihilation
+    TerrainVersions versions
 );
 
 /// What one feature section uses: a sprite, a model, a burn weapon and links.
@@ -294,7 +304,7 @@ struct SectionReferences {
     const oa::data::map_pack::MapEntry& map,
     std::string_view id,
     const oa::data::defs::DataLayout& layout,
-    TerrainVersions versions = TerrainVersions::total_annihilation
+    TerrainVersions versions
 );
 
 /// Describes one failure in a sentence a log can print.

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Desktop root query and the command-mode bytes around it. These routines have no body yet.
+// The selection-display reset. These routines have no body yet.
 #pragma once
 
 #include <span>

@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Kingdoms unit experience. A veteran level becomes stored experience for a
-// unit that gains veteran levels and has no level override. This library
-// declares no routine.
+// unit that gains veteran levels and has no numeric level override.
 #pragma once
 
 #include "oa/kingdoms/sim/health/experience.hpp"
@@ -15,7 +14,7 @@ namespace oa::kingdoms::sim::health {
 
 /// Names of the experience routines declared here that have no body yet.
 ///
-/// @return those names; this module declares none
+/// @return those names; every routine of this unit has a body
 [[nodiscard]] inline std::span<const std::string_view> not_implemented_routines() noexcept {
     return experience_not_implemented;
 }

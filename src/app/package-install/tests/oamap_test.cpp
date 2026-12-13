@@ -338,7 +338,8 @@ oa::data::map_fit::Fit fail_first(
     const fs::path&,
     const pack::MapEntry&,
     std::string_view,
-    std::span<const std::string> required
+    std::span<const std::string> required,
+    std::span<const std::string>
 ) {
     auto* state = static_cast<HookState*>(context);
     ++state->calls;

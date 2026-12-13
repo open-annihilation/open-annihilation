@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Debug readouts and the selected model.
+// Debug readouts, the builder probe and the drag rectangle.
 
 #include "oa/kingdoms/ui/hud/readout.hpp"
 
@@ -14,7 +14,6 @@ int main() {
     constexpr std::string_view expected[] = {
         "ui_hud_format_path_debug",
         "ui_hud_format_unit_debug",
-        "ui_hud_format_bandwidth",
         "ui_hud_format_side_debug",
         "ui_hud_draw_selected_model",
     };

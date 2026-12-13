@@ -4,6 +4,7 @@
 #include "oa/sim/model_runtime/instance.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/sim/piece_query.hpp"
 
 #include <algorithm>
 #include <array>
@@ -220,37 +221,65 @@ const PieceState& Instance::piece_for_script_index(uint32_t index) const {
 
 oa::formats::objects3d::FixedVector3
 Instance::attachment_position(uint32_t piece_index, RotationWords root_rotation) const {
-    oa::formats::objects3d::FixedVector3 result{};
     if (piece_index >= pieces_.size())
-        return result;
-    auto current = piece_index;
-    while (current != kNoPiece) {
-        const auto& piece = pieces_[current];
-        const auto& object = model_->objects[piece.object_index];
-        result.x = low32(
-            static_cast<int64_t>(result.x) + negate(object.offset_from_parent.x) +
-            piece.translation.x
-        );
-        result.y = low32(
-            static_cast<int64_t>(result.y) + object.offset_from_parent.y + piece.translation.y
-        );
-        result.z = low32(
-            static_cast<int64_t>(result.z) + negate(object.offset_from_parent.z) +
-            piece.translation.z
-        );
-        if (piece.parent == kNoPiece)
-            break;
-        auto rotation = pieces_[piece.parent].rotation;
-        if (pieces_[piece.parent].parent == kNoPiece) {
-            rotation.xy = static_cast<int16_t>(rotation.xy + root_rotation.xy);
-            rotation.xz = static_cast<int16_t>(rotation.xz + root_rotation.xz);
-            rotation.yz = static_cast<int16_t>(rotation.yz + root_rotation.yz);
+        return {};
+
+    // This model's object offsets are stored with X and Z opposite the sign
+    // the walk adds. The flip is how the record is read.
+    struct Table {
+        const PieceState* pieces{};
+        const oa::formats::objects3d::Object* objects{};
+        int32_t count{};
+
+        [[nodiscard]] int32_t piece_count() const { return count; }
+
+        [[nodiscard]] int32_t parent_of(int32_t piece) const {
+            const auto parent = pieces[piece].parent;
+            return parent == kNoPiece ? -1 : static_cast<int32_t>(parent);
         }
-        rotate(result, rotation);
-        current = piece.parent;
-    }
-    result.z = negate(result.z);
-    return result;
+
+        [[nodiscard]] const oa::formats::objects3d::Object& object(int32_t piece) const {
+            return objects[pieces[piece].object_index];
+        }
+
+        [[nodiscard]] int32_t offset_x(int32_t piece) const {
+            return negate(object(piece).offset_from_parent.x);
+        }
+
+        [[nodiscard]] int32_t offset_y(int32_t piece) const {
+            return object(piece).offset_from_parent.y;
+        }
+
+        [[nodiscard]] int32_t offset_z(int32_t piece) const {
+            return negate(object(piece).offset_from_parent.z);
+        }
+
+        [[nodiscard]] int32_t translation_x(int32_t piece) const {
+            return pieces[piece].translation.x;
+        }
+
+        [[nodiscard]] int32_t translation_y(int32_t piece) const {
+            return pieces[piece].translation.y;
+        }
+
+        [[nodiscard]] int32_t translation_z(int32_t piece) const {
+            return pieces[piece].translation.z;
+        }
+
+        [[nodiscard]] int16_t turn_xy(int32_t piece) const { return pieces[piece].rotation.xy; }
+
+        [[nodiscard]] int16_t turn_xz(int32_t piece) const { return pieces[piece].rotation.xz; }
+
+        [[nodiscard]] int16_t turn_yz(int32_t piece) const { return pieces[piece].rotation.yz; }
+    };
+
+    const Table table{pieces_.data(), model_->objects.data(), static_cast<int32_t>(pieces_.size())};
+    const auto point = piece_query::model_position(
+        table,
+        static_cast<int32_t>(piece_index),
+        piece_query::Turns{root_rotation.xy, root_rotation.xz, root_rotation.yz}
+    );
+    return {point.x, point.y, point.z};
 }
 
 RotationWords Instance::turning_words(uint32_t piece_index, RotationWords root_rotation) const {

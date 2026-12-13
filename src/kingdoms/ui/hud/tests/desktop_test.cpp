@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Desktop root query and the command-mode bytes around it.
+// The selection-display reset.
 
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 

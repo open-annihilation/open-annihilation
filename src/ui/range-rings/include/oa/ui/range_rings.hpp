@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Circles drawn around a unit to show its ranges. The records are the
-// caller's: a layout gives every field offset, width and weapon-slot stride,
-// and the caller resolves a weapon reference. With no ring list the circles
-// are the ones Total Annihilation draws. A list draws those rings only.
+// Circles drawn around a unit to show its ranges. The records and the ring
+// list are the caller's: a layout gives the weapon-slot stride and the fields
+// the in-play circles read, and the caller resolves a weapon reference. An
+// empty ring list draws nothing.
 #pragma once
 
 #include <cstddef>
@@ -87,9 +87,8 @@ struct Ring {
     bool dashed{};
 };
 
-/// Offsets and widths of the records the no-list rings read, and the palette
-/// slots those rings use. A listed ring reads `distance` or a weapon slot
-/// from this same layout.
+/// Weapon-slot stride, and the fields and palette slots `draw_in_play` reads.
+/// A ring carries its own distance. A weapon ring reads `weapon_range`.
 struct Layout {
     uint16_t slot_origin{};
     uint16_t slot_stride{};
@@ -102,18 +101,10 @@ struct Layout {
     /// Offset of the enable flag byte within a slot.
     uint16_t slot_flags{};
     uint32_t enabled_mask{};
-    /// When set, weapon slot 2 is drawn only when slot 0's enable flag is on.
-    bool third_uses_first_enable{};
     Field weapon_range{};
     Field weapon_area{};
     Field min_cloak{};
     Field sight{};
-    Field radar{};
-    Field sonar{};
-    Field radar_jam{};
-    Field sonar_jam{};
-    Field build{};
-    Field maneuver{};
     Field kamikaze{};
     Field definition_flags{};
     uint32_t kamikaze_mask{};
@@ -122,12 +113,12 @@ struct Layout {
     Field state_flags{};
     uint32_t cloaked_mask{};
     Field movement{};
-    uint8_t palette_debug{};
+    /// Palette slot of the pulsing blast and its reach circle.
     uint8_t palette_range{};
-    uint8_t palette_blink{};
+    /// Palette slot of the cloak circle.
     uint8_t palette_cloak{};
     /// Blast circle pulse, in ticks, and the smallest radius it holds before
-    /// the half-area cap. The no-list rings use these; a ring list does not.
+    /// the half-area cap. `draw_in_play` uses these; a ring list does not.
     uint32_t pulse_period{60};
     uint32_t pulse_minimum{8};
 };
@@ -147,7 +138,7 @@ using ResolveWeapon = const uint8_t* (*)(void* user, uint32_t reference, uint32_
 /// @param circle the circle to draw
 using EmitCircle = void (*)(void* user, const Circle& circle);
 
-/// Chooses the range circles and reports each one.
+/// Chooses the range circles for a ring list and reports each one.
 ///
 /// The unit and the definition are raw records. Fields that do not fit in
 /// the record that holds them read as zero, so no circle is drawn for them.
@@ -155,43 +146,29 @@ using EmitCircle = void (*)(void* user, const Circle& circle);
 /// weapon are all "no weapon". A radius keeps the widened bit pattern, so a
 /// negative distance stays negative as an unsigned radius.
 ///
-/// With no rings (a null list or a count of zero) the circles are Total
-/// Annihilation's. In play (`show_ranges` clear): the minimum cloak distance
-/// while the cloaked flag is on, and for a unit whose definition carries the
-/// kamikaze flag a blast circle pulsing up to half the explosion's area plus
-/// the reach (sight distance when the movement reference is zero, otherwise
-/// the kamikaze distance). With the range display on: labelled minimum cloak,
-/// sight, radar, sonar, jammer, build, maneuver and kamikaze distances, then
-/// the weapon ranges. Weapon rings blink between the two palette slots as the
-/// tick's low bit changes, and they are dashed when `dashed_weapons` is set.
-/// The kamikaze label keeps the next counted place instead of advancing it.
-/// Weapon labels use the weapon's own index, "weapon1 range" through
-/// "weapon3 range".
-///
-/// A ring list draws exactly those rings and ignores `show_ranges` and
-/// `dashed_weapons`. Each ring carries its own dash, colour and label place.
+/// A null list or a count of zero draws nothing. Each ring carries its own
+/// dash, colour and label place. A distance of zero is skipped and does not
+/// take a counted label place. A weapon ring is drawn when that slot's weapon
+/// is present and its range is non-zero. When `require_enabled` is set, the
+/// enable flag of `enable_slot` must be on, or of `weapon_slot` when
+/// `enable_slot` is negative.
 ///
 /// @param unit the unit record; nothing is drawn when null
 /// @param unit_size size of `unit` in bytes
 /// @param definition the unit's definition; nothing is drawn when null
 /// @param definition_size size of `definition` in bytes
 /// @param weapon_size size of a weapon reached by a native pointer
-/// @param layout field offsets, slot stride and the no-list palette slots
-/// @param rings rings to draw, or null for Total Annihilation's own rings
-/// @param ring_count number of rings; zero selects those own rings
+/// @param layout weapon-slot stride and the fields a weapon ring reads
+/// @param rings rings to draw; null draws nothing
+/// @param ring_count number of rings; zero draws nothing
 /// @param resolve turns a 4-byte weapon reference into weapon bytes
 /// @param resolve_user passed to `resolve`
 /// @param center circle centre, 16.16 fixed-point per axis
 /// @param tick the match tick; its low bit picks a blinking colour
-/// @param show_ranges true draws the labelled ranges; false draws the in-play
-///        cloak and kamikaze circles. Ignored when `rings` is not empty
-/// @param dashed_weapons true dashes the no-list weapon rings
-/// @param palette palette bytes the no-list rings and palette ring colours index
+/// @param palette palette bytes a palette colour indexes
 /// @param palette_count number of bytes in `palette`
 /// @param emit called once per circle, before `draw_at` returns
 /// @param emit_user passed to `emit`
-/// @quirk Weapon slot 2 of the no-list rings follows slot 0's enable flag when
-///        `layout.third_uses_first_enable` is set.
 void draw_at(
     const uint8_t* unit,
     uint32_t unit_size,
@@ -205,8 +182,46 @@ void draw_at(
     void* resolve_user,
     Center center,
     uint32_t tick,
-    bool show_ranges,
-    bool dashed_weapons,
+    const uint8_t* palette,
+    uint32_t palette_count,
+    EmitCircle emit,
+    void* emit_user
+);
+
+/// Draws the cloak circle and the pulsing blast.
+///
+/// The cloak circle is drawn when the cloak distance is non-zero and the
+/// cloaked flag is on. When the definition's kamikaze flag is on and the
+/// explosion weapon resolves, a blast circle pulses up to half that weapon's
+/// area and a reach circle follows it: sight when the unit has no movement,
+/// otherwise the kamikaze distance. Neither circle is labelled or dashed.
+/// This is separate from `draw_at`: an empty ring list does not draw it.
+///
+/// @param unit the unit record; nothing is drawn when null
+/// @param unit_size size of `unit` in bytes
+/// @param definition the unit's definition; nothing is drawn when null
+/// @param definition_size size of `definition` in bytes
+/// @param weapon_size size of a weapon reached by a native pointer
+/// @param layout fields and palette slots these circles read
+/// @param resolve turns a 4-byte weapon reference into weapon bytes
+/// @param resolve_user passed to `resolve`
+/// @param center circle centre, 16.16 fixed-point per axis
+/// @param tick the match tick; it advances the blast pulse
+/// @param palette palette bytes a palette colour indexes
+/// @param palette_count number of bytes in `palette`
+/// @param emit called once per circle, before this returns
+/// @param emit_user passed to `emit`
+void draw_in_play_at(
+    const uint8_t* unit,
+    uint32_t unit_size,
+    const uint8_t* definition,
+    uint32_t definition_size,
+    uint32_t weapon_size,
+    const Layout& layout,
+    ResolveWeapon resolve,
+    void* resolve_user,
+    Center center,
+    uint32_t tick,
     const uint8_t* palette,
     uint32_t palette_count,
     EmitCircle emit,
@@ -216,25 +231,21 @@ void draw_at(
 /// Chooses the range circles for one unit and definition type.
 ///
 /// The two records may be any size, and every field may sit at any offset:
-/// `layout` carries those offsets. `resolve` takes a 4-byte reference and
-/// returns a pointer to the weapon record, or null. `emit` is called with
-/// each circle before this returns. See `draw_at` for which circles are drawn.
+/// `layout` carries the weapon-slot stride and the range a weapon ring reads.
+/// `resolve` takes a 4-byte reference and returns a pointer to the weapon
+/// record, or null. `emit` is called with each circle before this returns.
+/// See `draw_at` for which circles are drawn. An empty `rings` draws nothing.
 ///
 /// @param unit the unit; nothing is drawn when null
 /// @param definition the unit's definition; nothing is drawn when null
-/// @param layout field offsets, slot stride and the no-list palette slots
-/// @param rings rings to draw; empty selects Total Annihilation's own rings
+/// @param layout weapon-slot stride and the fields a weapon ring reads
+/// @param rings rings to draw; empty draws nothing
 /// @param resolve turns a 4-byte weapon reference into a weapon, or null
 /// @param center circle centre, 16.16 fixed-point per axis
 /// @param tick the match tick; its low bit picks a blinking colour
-/// @param show_ranges true draws the labelled ranges. Ignored when `rings`
-///        is not empty
-/// @param dashed_weapons true dashes the no-list weapon rings
 /// @param palette palette bytes indexed by a palette colour
 /// @param palette_count number of bytes in `palette`
 /// @param emit called once per circle
-/// @quirk Weapon slot 2 of the no-list rings follows slot 0's enable flag when
-///        `layout.third_uses_first_enable` is set.
 template <class Unit, class Definition, class Resolve, class Emit>
 void draw(
     const Unit* unit,
@@ -244,8 +255,6 @@ void draw(
     Resolve&& resolve,
     Center center,
     uint32_t tick,
-    bool show_ranges,
-    bool dashed_weapons,
     const uint8_t* palette,
     uint32_t palette_count,
     Emit&& emit
@@ -307,8 +316,94 @@ void draw(
         &resolved,
         center,
         tick,
-        show_ranges,
-        dashed_weapons,
+        palette,
+        palette_count,
+        &EmitBridge::call,
+        &emitted
+    );
+}
+
+/// Draws the cloak circle and the pulsing blast for these record types.
+///
+/// See `draw_in_play_at`. An empty ring list passed to `draw` does not draw
+/// these circles; the caller asks for them here.
+///
+/// @param unit the unit; nothing is drawn when null
+/// @param definition the unit's definition; nothing is drawn when null
+/// @param layout fields and palette slots these circles read
+/// @param resolve turns a 4-byte weapon reference into a weapon, or null
+/// @param center circle centre, 16.16 fixed-point per axis
+/// @param tick the match tick; it advances the blast pulse
+/// @param palette palette bytes indexed by a palette colour
+/// @param palette_count number of bytes in `palette`
+/// @param emit called once per circle
+template <class Unit, class Definition, class Resolve, class Emit>
+void draw_in_play(
+    const Unit* unit,
+    const Definition* definition,
+    const Layout& layout,
+    Resolve&& resolve,
+    Center center,
+    uint32_t tick,
+    const uint8_t* palette,
+    uint32_t palette_count,
+    Emit&& emit
+) {
+    using ResolveFn = std::remove_reference_t<Resolve>;
+    using EmitFn = std::remove_reference_t<Emit>;
+    using Weapon = std::remove_cv_t<
+        std::remove_pointer_t<decltype(std::declval<ResolveFn&>()(std::declval<uint32_t>()))>>;
+
+    struct ResolveBridge {
+        ResolveFn* function{};
+
+        /// Resolves one weapon reference through the caller's function.
+        ///
+        /// @param user the bridge
+        /// @param reference the stored reference
+        /// @param byte_count receives the weapon's size
+        /// @return the weapon's bytes, or null
+        static const uint8_t* call(void* user, uint32_t reference, uint32_t* byte_count) {
+            auto* self = static_cast<ResolveBridge*>(user);
+            const Weapon* weapon = (*self->function)(reference);
+            if (weapon == nullptr) {
+                if (byte_count != nullptr)
+                    *byte_count = 0;
+                return nullptr;
+            }
+            if (byte_count != nullptr)
+                *byte_count = static_cast<uint32_t>(sizeof(Weapon));
+            return reinterpret_cast<const uint8_t*>(weapon);
+        }
+    };
+
+    struct EmitBridge {
+        EmitFn* function{};
+
+        /// Forwards one circle to the caller's function.
+        ///
+        /// @param user the bridge
+        /// @param circle the circle to draw
+        static void call(void* user, const Circle& circle) {
+            (*static_cast<EmitBridge*>(user)->function)(circle);
+        }
+    };
+
+    if (unit == nullptr || definition == nullptr)
+        return;
+    ResolveBridge resolved{&resolve};
+    EmitBridge emitted{&emit};
+    draw_in_play_at(
+        reinterpret_cast<const uint8_t*>(unit),
+        static_cast<uint32_t>(sizeof(Unit)),
+        reinterpret_cast<const uint8_t*>(definition),
+        static_cast<uint32_t>(sizeof(Definition)),
+        static_cast<uint32_t>(sizeof(Weapon)),
+        layout,
+        &ResolveBridge::call,
+        &resolved,
+        center,
+        tick,
         palette,
         palette_count,
         &EmitBridge::call,

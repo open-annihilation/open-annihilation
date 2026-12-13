@@ -62,13 +62,15 @@ namespace {
 /// @param map the map
 /// @param id the pack's id
 /// @param required the expansions the pack needs
+/// @param supported_games the pack's supported games, which choose the terrain versions
 /// @return every rule the map broke
 oa::data::map_fit::Fit check_runtime_base_fit(
     void* context,
     const fs::path& staged,
     const oa::data::map_pack::MapEntry& map,
     std::string_view id,
-    std::span<const std::string> required
+    std::span<const std::string> required,
+    std::span<const std::string> supported_games
 ) {
     const auto* where = static_cast<const FitContent*>(context);
     if (where == nullptr)
@@ -76,7 +78,7 @@ oa::data::map_fit::Fit check_runtime_base_fit(
     const std::vector<fs::path> folders = map_pack_fit_folders(
         where->played, where->mod_folder, where->game_dir, where->user_folder, required
     );
-    return check_content_fit(folders, staged, map, id);
+    return check_content_fit(folders, staged, map, id, supported_games);
 }
 
 } // namespace

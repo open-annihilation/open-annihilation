@@ -75,10 +75,12 @@ uint32_t source_texel(uint32_t pos, uint32_t dest, uint32_t src) noexcept {
 
 /// Covers one canvas pixel with a straight-alpha texel.
 ///
-/// Alpha 0 is left unwritten. The result alpha is source alpha + canvas
-/// alpha * (255 - source alpha) / 255, and each colour is
-/// (source * source alpha + canvas * canvas alpha / 255 * (255 - source alpha))
-/// / result alpha. Division truncates.
+/// Alpha 0 is left unwritten. One denominator,
+/// den = source alpha * 255 + canvas alpha * (255 - source alpha), gives
+/// the result alpha as den / 255 and each colour as
+/// (source * source alpha * 255 + canvas * canvas alpha * (255 - source
+/// alpha)) / den. Division truncates. Both are weighted means, so neither
+/// passes 255.
 ///
 /// @param dst the canvas pixel, four bytes
 /// @param red source red
@@ -88,18 +90,16 @@ uint32_t source_texel(uint32_t pos, uint32_t dest, uint32_t src) noexcept {
 void composite(uint8_t* dst, uint8_t red, uint8_t green, uint8_t blue, uint8_t alpha) noexcept {
     if (alpha == 0)
         return;
-    const uint32_t inverse = 255u - alpha;
     const uint32_t under = dst[3];
-    const uint32_t out_alpha = alpha + under * inverse / 255u;
-    if (out_alpha == 0)
-        return;
+    const uint32_t inverse = 255u - alpha;
+    const uint32_t den = static_cast<uint32_t>(alpha) * 255u + under * inverse;
     const uint8_t source[3] = {red, green, blue};
     for (int channel = 0; channel < 3; ++channel) {
-        const uint32_t mixed = static_cast<uint32_t>(source[channel]) * alpha +
-                               (static_cast<uint32_t>(dst[channel]) * under / 255u) * inverse;
-        dst[channel] = static_cast<uint8_t>(mixed / out_alpha);
+        const uint32_t mixed = static_cast<uint32_t>(source[channel]) * alpha * 255u +
+                               static_cast<uint32_t>(dst[channel]) * under * inverse;
+        dst[channel] = static_cast<uint8_t>(mixed / den);
     }
-    dst[3] = static_cast<uint8_t>(out_alpha);
+    dst[3] = static_cast<uint8_t>(den / 255u);
 }
 
 } // namespace
@@ -112,30 +112,25 @@ materials::ResolvedTexture sprite_picture(
     return lookup->texture(name, {}, frame, -1);
 }
 
-SpriteFrame draw_sprite_frame(
+bool draw_sprite_frame(
     const SpriteSource& source,
     SpritePlace place,
-    const SpriteCanvas& canvas,
+    SpriteCanvas canvas,
     const Palette& palette,
     float gamma,
     bool replacements,
     const materials::Lookup* lookup
 ) {
-    SpriteFrame drawn;
     const formats::gaf::RenderedFrame* palette_frame = source.palette_frame;
     if (!canvas_accepted(canvas) || palette_frame == nullptr || palette_frame->width == 0 ||
         palette_frame->height == 0)
-        return drawn;
+        return false;
 
     const materials::ResolvedTexture resolved =
         sprite_picture(source.name, source.frame, replacements, lookup);
     const bool replaced = resolved.enhanced && usable_picture(resolved.picture);
     if (!replaced && !palette_readable(*palette_frame))
-        return drawn;
-
-    drawn.width = canvas.width;
-    drawn.height = canvas.height;
-    drawn.pixels.assign(canvas.pixels.begin(), canvas.pixels.end());
+        return false;
 
     const int64_t left = static_cast<int64_t>(place.x) - palette_frame->origin_x;
     const int64_t top = static_cast<int64_t>(place.y) - palette_frame->origin_y;
@@ -149,9 +144,9 @@ SpriteFrame draw_sprite_frame(
             const int64_t column = left + static_cast<int64_t>(x);
             if (column < 0 || column >= static_cast<int64_t>(canvas.width))
                 continue;
-            uint8_t* dst = drawn.pixels.data() + (static_cast<uint64_t>(row) * canvas.width +
-                                                  static_cast<uint64_t>(column)) *
-                                                     texel_bytes;
+            uint8_t* dst = canvas.pixels.data() + (static_cast<uint64_t>(row) * canvas.width +
+                                                   static_cast<uint64_t>(column)) *
+                                                      texel_bytes;
             if (replaced) {
                 const uint32_t source_x = source_texel(x, dest_width, resolved.picture.width);
                 const uint32_t source_y = source_texel(y, dest_height, resolved.picture.height);
@@ -175,7 +170,7 @@ SpriteFrame draw_sprite_frame(
             );
         }
     }
-    return drawn;
+    return true;
 }
 
 } // namespace oa::present::gpu_world

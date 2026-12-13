@@ -7,10 +7,14 @@
 // stays inside the terrain picture budget.
 #include "oa/present/gpu_world.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
 
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
 #include <vector>
 
 namespace {
@@ -242,6 +246,16 @@ void test_budget() {
     OA_CHECK(largest.chunks.empty());
     OA_CHECK(gw::plan_terrain_picture(1, 1, 2, 2).chunks.empty());
 
+    OA_CHECK(gw::kept_covering_scale(60, 60, 4) == 2);
+    const gw::TerrainPicturePlan reduced = gw::plan_terrain_picture(60, 60, 4, 4096);
+    OA_CHECK(reduced.texels_per_map_pixel == 2);
+    OA_CHECK(reduced.width == 60U * gw::tile_edge * 2U);
+    OA_CHECK(reduced.height == 60U * gw::tile_edge * 2U);
+    OA_CHECK(!reduced.chunks.empty());
+    OA_CHECK(gw::kept_covering_scale(gw::largest_shipped_map_tiles, gw::largest_shipped_map_tiles, 4) ==
+             0);
+    OA_CHECK(gw::reduced_source_texel(3, 4, 2) == 6);
+
     std::printf(
         "terrain pictures: %u slots at 2 texels per map pixel, %llu bytes (%.1f MiB), "
         "budget %llu bytes (%.1f MiB)\n",
@@ -253,6 +267,64 @@ void test_budget() {
     );
 }
 
+/// Writes one pack folder: a 1 by 1 picture and a manifest for one game.
+void write_pack(
+    const std::filesystem::path& folder, std::string_view id, std::string_view game, uint8_t red,
+    uint8_t green
+) {
+    std::filesystem::create_directories(folder);
+    {
+        std::ofstream picture(folder / "ground.rgba", std::ios::binary);
+        const unsigned char bytes[] = {red, green, 0, 255};
+        picture.write(reinterpret_cast<const char*>(bytes), 4);
+    }
+    std::ofstream manifest(folder / "oagfx.yaml");
+    manifest << "oagfx: 1\nid: " << id << "\nname: " << id
+             << "\nversion: \"1.0\"\nauthor:\n  name: Test\nlicence: Original work.\n"
+             << "supportedGames: [" << game << "]\nassets:\n"
+             << "  - original: maps/plain.tnt\n    file: ground.rgba\n    role: texture\n"
+             << "    format: rgba8\n    width: 1\n    height: 1\n";
+}
+
+/// A pack for the other game is not drawn. Two folders, one picture each.
+void test_pack_game() {
+    const std::filesystem::path root = oa::test::make_scratch_directory("terrain-packs");
+    const std::filesystem::path kingdoms = root / "kingdoms";
+    const std::filesystem::path totala = root / "totala";
+    write_pack(kingdoms, "kingdoms-ground", "kingdoms", 255, 0);
+    write_pack(totala, "totala-ground", "totala", 0, 255);
+    const std::filesystem::path folders[] = {kingdoms, totala};
+    std::string error;
+    const gw::InstalledTerrainPicture played = gw::map_terrain_from_packs(
+        "maps/plain.tnt", true, folders, "totala", error
+    );
+    OA_CHECK(error.empty());
+    OA_CHECK(played.enhanced);
+    OA_CHECK(played.pixels.size() == 4);
+    if (played.pixels.size() == 4) {
+        OA_CHECK(played.pixels[0] == 0);
+        OA_CHECK(played.pixels[1] == 255);
+    }
+    const gw::InstalledTerrainPicture other = gw::map_terrain_from_packs(
+        "maps/plain.tnt", true, folders, "kingdoms", error
+    );
+    OA_CHECK(other.enhanced);
+    if (other.pixels.size() == 4)
+        OA_CHECK(other.pixels[0] == 255);
+    const std::filesystem::path only_other[] = {kingdoms};
+    const gw::InstalledTerrainPicture skipped = gw::map_terrain_from_packs(
+        "maps/plain.tnt", true, only_other, "totala", error
+    );
+    OA_CHECK(!skipped.enhanced);
+    OA_CHECK(error.empty());
+    const gw::InstalledTerrainPicture closed = gw::map_terrain_from_packs(
+        "maps/plain.tnt", false, folders, "totala", error
+    );
+    OA_CHECK(!closed.enhanced);
+    std::error_code removed;
+    std::filesystem::remove_all(root, removed);
+}
+
 } // namespace
 
 int main() {
@@ -260,5 +332,6 @@ int main() {
     test_lookup();
     test_tile_pictures();
     test_budget();
+    test_pack_game();
     return oa::test::check_exit_status();
 }

@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <bit>
 #include <cstring>
 #include <limits>
 #include <utility>
@@ -22,14 +21,6 @@ std::atomic<uint64_t> next_turn_revision{turn_revisions_per_vm};
 // The PUSH and POP families, whose low bits name the operand's kind.
 constexpr uint32_t push_family = opcode::push_constant & opcode_dispatch_mask;
 constexpr uint32_t pop_family = opcode::pop_local & opcode_dispatch_mask;
-
-int32_t as_signed(uint32_t value) noexcept {
-    return std::bit_cast<int32_t>(value);
-}
-
-uint32_t as_unsigned(int32_t value) noexcept {
-    return std::bit_cast<uint32_t>(value);
-}
 
 Error make_error(
     ErrorCode code, std::size_t context, uint32_t pc, uint32_t raw_opcode, std::string message
@@ -54,6 +45,32 @@ StackEffect stack_effect(const Program& program, uint32_t pc) {
     auto word = [&](uint32_t offset) -> uint32_t {
         return pc + offset < program.code.size() ? program.code[pc + offset] : 0;
     };
+    for (const auto& binding : program.opcodes) {
+        if (binding.word == 0 || binding.effect == OpcodeEffect::none)
+            continue;
+        if ((binding.word & opcode_dispatch_mask) != op)
+            continue;
+        switch (binding.effect) {
+        case OpcodeEffect::set_shadow:
+        case OpcodeEffect::clear_shadow:
+            return {2, 0, 0};
+        case OpcodeEffect::shift_left:
+        case OpcodeEffect::shift_right:
+        case OpcodeEffect::signed_remainder:
+            return {1, 2, 1};
+        case OpcodeEffect::play_sound:
+            return {2, 1, 1};
+        case OpcodeEffect::mission_command:
+            return {3, word(2), 1};
+        case OpcodeEffect::piece_and_string:
+            return {3, 0, 0};
+        case OpcodeEffect::piece_query:
+            return {2, 0, 0};
+        case OpcodeEffect::none:
+            break;
+        }
+        break;
+    }
     switch (op) {
     case opcode::ignored_piece_op:
         return {2, 2, 0};
@@ -200,42 +217,95 @@ void prepare_in_place(Program& program) {
     program.prepared = true;
 }
 
-std::shared_ptr<const Program> adopt_program(std::shared_ptr<const Program> program) {
+std::size_t accepted_threads(std::size_t requested) noexcept {
+    if (requested == 0 || requested > thread_limit)
+        return context_count;
+    return requested;
+}
+
+bool profile_binds_opcode(const MachineProfile& profile) noexcept {
+    for (const auto& binding : profile.opcodes) {
+        if (binding.word != 0 && binding.effect != OpcodeEffect::none)
+            return true;
+    }
+    return false;
+}
+
+std::shared_ptr<const Program>
+adopt_profile(std::shared_ptr<const Program> program, const MachineProfile& profile) {
     if (program && program->prepared)
         return program;
-    return prepare_program(program ? Program{*program} : Program{});
+    Program copy = program ? Program{*program} : Program{};
+    if (profile_binds_opcode(profile))
+        copy.opcodes = profile.opcodes;
+    return prepare_program(std::move(copy));
 }
 } // namespace
 
-std::shared_ptr<const Program> prepare_program(Program program) {
+std::shared_ptr<const Program>
+prepare_program(Program program, std::span<const OpcodeBinding> opcodes) {
+    if (!program.prepared && !opcodes.empty()) {
+        const auto count = std::min(opcodes.size(), program.opcodes.size());
+        for (std::size_t index = 0; index < count; ++index)
+            program.opcodes[index] = opcodes[index];
+        for (std::size_t index = count; index < program.opcodes.size(); ++index)
+            program.opcodes[index] = {};
+    }
     prepare_in_place(program);
     return std::make_shared<const Program>(std::move(program));
 }
 
-Vm::Vm(std::shared_ptr<const Program> program, int32_t time_scale)
-    : program_(adopt_program(std::move(program))), time_scale_(time_scale),
+Vm::Vm(std::shared_ptr<const Program> program, const MachineProfile& profile)
+    : program_(adopt_profile(std::move(program), profile)), time_scale_(profile.time_scale),
+      thread_count_(accepted_threads(profile.thread_count)), opcodes_(profile.opcodes),
+      hooks_(profile.hooks), last_unit_value_(profile.last_unit_value),
       turn_revision_(
           next_turn_revision.fetch_add(turn_revisions_per_vm, std::memory_order_relaxed)
       ) {
     if (program_->refusal != nullptr) {
         program_error_ =
-            make_error(ErrorCode::invalid_program, context_count, 0, 0, program_->refusal);
+            make_error(ErrorCode::invalid_program, thread_count_, 0, 0, program_->refusal);
+    } else if (profile.thread_count == 0 || profile.thread_count > thread_limit) {
+        program_error_ = make_error(
+            ErrorCode::invalid_state,
+            thread_count_,
+            0,
+            0,
+            "script thread count is outside the machine limit"
+        );
     }
     statics_.resize(program_->static_count);
     motions_.resize(program_->piece_count * piece_axis_count);
     piece_active_.resize(program_->piece_count);
     stack_slots_ = program_->stack_slots;
-    stack_block_ = std::make_unique<uint32_t[]>(stack_slots_ * context_count);
-    for (std::size_t index = 0; index < contexts_.size(); ++index)
+    stack_block_ = std::make_unique<uint32_t[]>(stack_slots_ * thread_count_);
+    contexts_ = std::make_unique<StoredContext[]>(thread_count_);
+    for (std::size_t index = 0; index < thread_count_; ++index)
         contexts_[index].slots = {stack_block_.get() + index * stack_slots_, stack_slots_};
+}
+
+Vm::Vm(std::shared_ptr<const Program> program, int32_t time_scale)
+    : Vm(std::move(program), MachineProfile{.time_scale = time_scale}) {
 }
 
 Vm::Vm(Program program, int32_t time_scale) : Vm(prepare_program(std::move(program)), time_scale) {
 }
 
-Vm::Vm(std::shared_ptr<const Program> program, Host& host, int32_t time_scale)
-    : Vm(std::move(program), time_scale) {
+Vm::Vm(Program program, const MachineProfile& profile)
+    : Vm(std::make_shared<const Program>(std::move(program)), profile) {
+}
+
+Vm::Vm(std::shared_ptr<const Program> program, Host& host, const MachineProfile& profile)
+    : Vm(std::move(program), profile) {
     host_ = &host;
+}
+
+Vm::Vm(Program program, Host& host, const MachineProfile& profile)
+    : Vm(std::make_shared<const Program>(std::move(program)), host, profile) {
+}
+
+Vm::Vm(std::shared_ptr<const Program> program, Host& host, int32_t time_scale)
+    : Vm(std::move(program), host, MachineProfile{.time_scale = time_scale}) {
 }
 
 Vm::Vm(Program program, Host& host, int32_t time_scale)
@@ -245,7 +315,7 @@ Vm::Vm(Program program, Host& host, int32_t time_scale)
 std::optional<std::size_t> Vm::allocate_context(uint32_t script_index) {
     if (script_index >= program_->entry_points.size())
         return std::nullopt;
-    for (std::size_t i = 0; i < contexts_.size(); ++i) {
+    for (std::size_t i = 0; i < thread_count_; ++i) {
         auto& context = contexts_[i];
         if (context.state != ContextState::stopped)
             continue;
@@ -265,10 +335,10 @@ StartResult Vm::start(
 ) {
     if (script_index >= program_->entry_points.size()) {
         return {
-            context_count,
+            thread_count_,
             make_error(
                 ErrorCode::invalid_script,
-                context_count,
+                thread_count_,
                 0,
                 0,
                 "script index is outside the entry-point table"
@@ -277,10 +347,10 @@ StartResult Vm::start(
     }
     if (arguments.size() > stack_capacity) {
         return {
-            context_count,
+            thread_count_,
             make_error(
                 ErrorCode::stack_overflow,
-                context_count,
+                thread_count_,
                 0,
                 0,
                 "initial arguments exceed the 32-slot context stack"
@@ -290,9 +360,14 @@ StartResult Vm::start(
     const auto allocated = allocate_context(script_index);
     if (!allocated) {
         return {
-            context_count,
+            thread_count_,
             make_error(
-                ErrorCode::no_free_context, context_count, 0, 0, "all eight VM contexts are active"
+                ErrorCode::no_free_context,
+                thread_count_,
+                0,
+                0,
+                thread_count_ == context_count ? "all eight VM contexts are active"
+                                               : "every script thread is active"
             )
         };
     }
@@ -312,10 +387,10 @@ StartResult Vm::start_parameterized(
 ) {
     if (argument_count > locals.size())
         return {
-            context_count,
+            thread_count_,
             make_error(
                 ErrorCode::invalid_argument_count,
-                context_count,
+                thread_count_,
                 0,
                 0,
                 "parameterized engine call accepts at most four arguments"
@@ -333,7 +408,7 @@ QueryResult Vm::query(uint32_t script_index, const std::array<int32_t*, 4>& argu
             false,
             make_error(
                 ErrorCode::invalid_script,
-                context_count,
+                thread_count_,
                 0,
                 0,
                 "script index is outside the entry-point table"
@@ -345,7 +420,12 @@ QueryResult Vm::query(uint32_t script_index, const std::array<int32_t*, 4>& argu
         return {
             false,
             make_error(
-                ErrorCode::no_free_context, context_count, 0, 0, "all eight VM contexts are active"
+                ErrorCode::no_free_context,
+                thread_count_,
+                0,
+                0,
+                thread_count_ == context_count ? "all eight VM contexts are active"
+                                               : "every script thread is active"
             )
         };
     }
@@ -365,7 +445,8 @@ QueryResult Vm::query(uint32_t script_index, const std::array<int32_t*, 4>& argu
 }
 
 void Vm::wake_callers(std::size_t child) {
-    for (auto& context : contexts_) {
+    for (std::size_t index = 0; index < thread_count_; ++index) {
+        auto& context = contexts_[index];
         if (context.state == ContextState::waiting_for_child && context.child == child)
             context.state = ContextState::active;
     }
@@ -380,6 +461,30 @@ void Vm::stop_context(std::size_t index) {
     wake_callers(index);
 }
 
+namespace {
+struct LiveAxis {
+    int32_t move_target = 0;
+    int32_t move_speed = 0;
+    uint32_t turn_target = 0;
+    int32_t turn_speed = 0;
+    int32_t spin_target_speed = 0;
+    int32_t spin_acceleration = 0;
+    int32_t position = 0;
+    uint32_t angle = 0;
+};
+
+constexpr MotionMembers<LiveAxis> live_axis_fields{
+    &LiveAxis::move_target,
+    &LiveAxis::move_speed,
+    &LiveAxis::turn_target,
+    &LiveAxis::turn_speed,
+    &LiveAxis::spin_target_speed,
+    &LiveAxis::spin_acceleration,
+    &LiveAxis::position,
+    &LiveAxis::angle,
+};
+} // namespace
+
 void Vm::advance_motions(uint32_t elapsed) {
     if (!host_ || !motions_active_ || elapsed == 0)
         return;
@@ -391,68 +496,42 @@ void Vm::advance_motions(uint32_t elapsed) {
         for (std::size_t axis = 0; axis < piece_axis_count; ++axis) {
             auto& motion = motions_[piece * piece_axis_count + axis];
             if (motion.move_speed != 0) {
-                const auto current = host_->piece_position(
+                LiveAxis live;
+                live.move_target = motion.move_target;
+                live.move_speed = motion.move_speed;
+                live.position = host_->piece_position(
                     static_cast<uint32_t>(piece), static_cast<uint32_t>(axis)
                 );
-                auto next =
-                    as_signed(as_unsigned(current) + as_unsigned(motion.move_speed) * elapsed);
-                const bool complete =
-                    motion.move_speed < 0 ? next <= motion.move_target : next >= motion.move_target;
-                if (complete) {
-                    next = motion.move_target;
-                    motion.move_speed = 0;
-                } else {
+                if (step_move(live, live_axis_fields, elapsed))
                     piece_active_[piece] = 1;
-                }
+                motion.move_speed = live.move_speed;
                 host_->set_piece_position(
-                    static_cast<uint32_t>(piece), static_cast<uint32_t>(axis), next
+                    static_cast<uint32_t>(piece), static_cast<uint32_t>(axis), live.position
                 );
             }
 
             if (motion.spin_acceleration != 0) {
-                auto next_speed = as_signed(
-                    as_unsigned(motion.turn_speed) + as_unsigned(motion.spin_acceleration)
-                );
-                const bool reached = motion.spin_acceleration < 0
-                                         ? next_speed <= motion.spin_target_speed
-                                         : next_speed >= motion.spin_target_speed;
-                if (reached) {
-                    next_speed = motion.spin_target_speed;
-                    motion.spin_acceleration = 0;
-                }
-                set_turn_speed(motion, next_speed);
+                LiveAxis live;
+                live.turn_speed = motion.turn_speed;
+                live.spin_target_speed = motion.spin_target_speed;
+                live.spin_acceleration = motion.spin_acceleration;
+                step_spin(live, live_axis_fields);
+                motion.spin_acceleration = live.spin_acceleration;
+                set_turn_speed(motion, live.turn_speed);
             }
 
             if (motion.turn_speed != 0) {
-                const auto current_raw =
-                    host_->piece_angle(static_cast<uint32_t>(piece), static_cast<uint32_t>(axis));
-                const auto delta = as_signed(as_unsigned(motion.turn_speed) * elapsed);
-                auto next = (as_unsigned(current_raw) + as_unsigned(delta)) & unit::angle_mask;
-                if (motion.turn_target != unit::continuous_spin_target) {
-                    const auto dividend = motion.turn_speed < 0
-                                              ? as_signed(
-                                                    as_unsigned(current_raw) - motion.turn_target +
-                                                    unit::angle_units_per_revolution
-                                                )
-                                              : as_signed(
-                                                    motion.turn_target - as_unsigned(current_raw) +
-                                                    unit::angle_units_per_revolution
-                                                );
-                    const auto distance =
-                        dividend % static_cast<int32_t>(unit::angle_units_per_revolution);
-                    const auto threshold =
-                        motion.turn_speed < 0 ? as_signed(0U - as_unsigned(delta)) : delta;
-                    if (distance <= threshold) {
-                        next = motion.turn_target;
-                        set_turn_speed(motion, 0);
-                    } else {
-                        piece_active_[piece] = 1;
-                    }
-                } else {
+                LiveAxis live;
+                live.turn_target = motion.turn_target;
+                live.turn_speed = motion.turn_speed;
+                live.angle = as_unsigned(
+                    host_->piece_angle(static_cast<uint32_t>(piece), static_cast<uint32_t>(axis))
+                );
+                if (step_turn(live, live_axis_fields, elapsed))
                     piece_active_[piece] = 1;
-                }
+                set_turn_speed(motion, live.turn_speed);
                 host_->set_piece_angle(
-                    static_cast<uint32_t>(piece), static_cast<uint32_t>(axis), next
+                    static_cast<uint32_t>(piece), static_cast<uint32_t>(axis), live.angle
                 );
             }
         }
@@ -498,6 +577,12 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
         previous = pc;
         const uint32_t raw = program_->code[pc];
         const uint32_t op = raw & opcode_dispatch_mask;
+        if (const auto* binding = binding_for(op)) {
+            if (auto error = execute_binding(index, binding->effect))
+                return error;
+            ++instructions;
+            continue;
+        }
         auto fail = [&](ErrorCode code, std::string message) -> std::optional<Error> {
             return make_error(code, index, pc, raw, std::move(message));
         };
@@ -777,32 +862,62 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
         }
         case opcode::get_unit_value:
         case opcode::get: {
-            if (!host_)
-                return fail(ErrorCode::missing_host, "unit query opcode requires a Host");
             const int32_t argument_count = op == opcode::get_unit_value ? 1 : 5;
+            // A machine with no unit-value hook still asks the host before it
+            // looks at the stack, so a missing host is reported first.
+            if (hooks_.get_unit_value == nullptr && !host_)
+                return fail(ErrorCode::missing_host, "unit query opcode requires a Host");
             if (!need_stack(argument_count))
                 return fail(ErrorCode::stack_underflow, "unit query lacks stack arguments");
+            const auto selector = as_signed(top(argument_count - 1));
+            const bool extension =
+                hooks_.get_unit_value != nullptr && selector > common_unit_value_last;
+            if (!extension && !host_)
+                return fail(ErrorCode::missing_host, "unit query opcode requires a Host");
             std::array<int32_t, 5> arguments{};
             for (int32_t argument = argument_count - 1; argument >= 0; --argument)
                 arguments[static_cast<std::size_t>(argument)] =
                     as_signed(top(argument_count - 1 - argument));
             context.sp -= argument_count;
-            const auto value = host_->get_unit_value(
-                arguments[0], arguments[1], arguments[2], arguments[3], arguments[4]
-            );
+            int32_t value = 0;
+            if (extension) {
+                if (selector <= last_unit_value_) {
+                    value = hooks_.get_unit_value(
+                        hooks_.context,
+                        arguments[0],
+                        arguments[1],
+                        arguments[2],
+                        arguments[3],
+                        arguments[4]
+                    );
+                }
+            } else {
+                value = host_->get_unit_value(
+                    arguments[0], arguments[1], arguments[2], arguments[3], arguments[4]
+                );
+            }
             context.slots[static_cast<std::size_t>(++context.sp)] = as_unsigned(value);
             ++context.pc;
             break;
         }
         case opcode::set_unit_value: {
-            if (!host_)
+            if (hooks_.set_unit_value == nullptr && !host_)
                 return fail(ErrorCode::missing_host, "SET_VALUE requires a Host");
             if (!need_stack(2))
                 return fail(ErrorCode::stack_underflow, "SET_VALUE requires two values");
             const auto value = as_signed(top());
             const auto selector = as_signed(top(1));
+            const bool extension =
+                hooks_.set_unit_value != nullptr && selector > common_unit_value_last;
+            if (!extension && !host_)
+                return fail(ErrorCode::missing_host, "SET_VALUE requires a Host");
             context.sp -= 2;
-            host_->set_unit_value(selector, value);
+            if (extension) {
+                if (selector <= last_unit_value_)
+                    hooks_.set_unit_value(hooks_.context, selector, value);
+            } else {
+                host_->set_unit_value(selector, value);
+            }
             ++context.pc;
             break;
         }
@@ -1085,7 +1200,7 @@ Vm::execute_context(std::size_t index, std::size_t& instructions, std::size_t in
                 return fail(ErrorCode::stack_underflow, "SIGNAL requires a mask");
             const auto signal_mask = top();
             --context.sp;
-            for (std::size_t target = 0; target < contexts_.size(); ++target) {
+            for (std::size_t target = 0; target < thread_count_; ++target) {
                 if (contexts_[target].state != ContextState::stopped &&
                     (contexts_[target].signal_mask & signal_mask) != 0) {
                     stop_context(target);
@@ -1110,12 +1225,12 @@ TickResult Vm::tick(uint32_t elapsed, std::size_t instruction_budget) {
     TickResult result;
     if (instruction_budget == 0) {
         result.error = make_error(
-            ErrorCode::instruction_limit, context_count, 0, 0, "instruction budget is zero"
+            ErrorCode::instruction_limit, thread_count_, 0, 0, "instruction budget is zero"
         );
         return result;
     }
-    // The thread pass visits the fixed eight-context array in ascending order.
-    for (std::size_t i = 0; i < contexts_.size(); ++i) {
+    // The thread pass visits the machine's threads in ascending order.
+    for (std::size_t i = 0; i < thread_count_; ++i) {
         if (contexts_[i].state == ContextState::stopped)
             continue;
         auto step = tick_context(i, elapsed, instruction_budget - result.instructions);
@@ -1140,13 +1255,14 @@ TickResult Vm::tick(uint32_t elapsed, std::size_t instruction_budget) {
 
 TickResult Vm::tick_context(std::size_t index, uint32_t elapsed, std::size_t instruction_budget) {
     TickResult result;
-    if (index >= contexts_.size()) {
+    if (index >= thread_count_) {
         result.error = make_error(
             ErrorCode::invalid_state,
             index,
             0,
             0,
-            "context index is outside the eight-context array"
+            thread_count_ == context_count ? "context index is outside the eight-context array"
+                                           : "context index is outside the script thread array"
         );
         return result;
     }
@@ -1177,12 +1293,24 @@ std::size_t Vm::active_count() const noexcept {
 }
 
 StateResult Vm::export_state(uint32_t script_identity_token) const {
+    if (thread_count_ != context_count) {
+        return {
+            std::nullopt,
+            make_error(
+                ErrorCode::invalid_state,
+                thread_count_,
+                0,
+                0,
+                "saved script state records eight threads"
+            )
+        };
+    }
     if (program_->piece_count != 0 && host_ == nullptr) {
         return {
             std::nullopt,
             make_error(
                 ErrorCode::missing_host,
-                context_count,
+                thread_count_,
                 0,
                 0,
                 "exporting piece state requires a Host"
@@ -1193,7 +1321,7 @@ StateResult Vm::export_state(uint32_t script_identity_token) const {
     sim::script_state::State state;
     state.script_identity_token = script_identity_token;
     state.active_context_count = static_cast<uint32_t>(active_count_);
-    for (std::size_t index = 0; index < contexts_.size(); ++index) {
+    for (std::size_t index = 0; index < thread_count_; ++index) {
         const auto& source = contexts_[index];
         auto& destination = state.contexts[index];
         destination.execution_state = static_cast<uint32_t>(source.state);
@@ -1244,10 +1372,19 @@ StateResult Vm::export_state(uint32_t script_identity_token) const {
 }
 
 std::optional<Error> Vm::import_state(const sim::script_state::State& state) {
+    if (thread_count_ != context_count) {
+        return make_error(
+            ErrorCode::invalid_state,
+            thread_count_,
+            0,
+            0,
+            "saved script state records eight threads"
+        );
+    }
     if (state.statics.size() != statics_.size() || state.pieces.size() != program_->piece_count) {
         return make_error(
             ErrorCode::invalid_state,
-            context_count,
+            thread_count_,
             0,
             0,
             "saved static or piece count does not match the loaded program"
@@ -1255,7 +1392,7 @@ std::optional<Error> Vm::import_state(const sim::script_state::State& state) {
     }
     if (program_->piece_count != 0 && host_ == nullptr) {
         return make_error(
-            ErrorCode::missing_host, context_count, 0, 0, "restoring piece state requires a Host"
+            ErrorCode::missing_host, thread_count_, 0, 0, "restoring piece state requires a Host"
         );
     }
 
@@ -1307,14 +1444,14 @@ std::optional<Error> Vm::import_state(const sim::script_state::State& state) {
     if (state.active_context_count != counted_active) {
         return make_error(
             ErrorCode::invalid_state,
-            context_count,
+            thread_count_,
             0,
             0,
             "saved active count does not match its context states"
         );
     }
 
-    for (std::size_t index = 0; index < contexts_.size(); ++index) {
+    for (std::size_t index = 0; index < thread_count_; ++index) {
         const auto& source = state.contexts[index];
         auto& destination = contexts_[index];
         destination.state = static_cast<ContextState>(source.execution_state);
@@ -1369,7 +1506,7 @@ std::optional<Error> Vm::import_state(const sim::script_state::State& state) {
 }
 
 ContextSnapshot Vm::context(std::size_t index) const {
-    if (index >= contexts_.size())
+    if (index >= thread_count_)
         return {};
     const auto& source = contexts_[index];
     ContextSnapshot result;
@@ -1444,6 +1581,140 @@ std::array<int32_t, piece_axis_count> Vm::turn_speeds(uint32_t piece) const noex
     for (std::size_t axis = 0; axis < rates.size(); ++axis)
         rates[axis] = motions_[first + axis].turn_speed;
     return rates;
+}
+
+const OpcodeBinding* Vm::binding_for(uint32_t masked_op) const noexcept {
+    for (const auto& binding : opcodes_) {
+        if (binding.word == 0 || binding.effect == OpcodeEffect::none)
+            continue;
+        if ((binding.word & opcode_dispatch_mask) == masked_op)
+            return &binding;
+    }
+    return nullptr;
+}
+
+std::optional<Error> Vm::execute_binding(std::size_t index, OpcodeEffect effect) {
+    auto& context = contexts_[index];
+    const uint32_t pc = context.pc;
+    const uint32_t raw = program_->code[pc];
+    auto fail = [&](ErrorCode code, const char* message) {
+        return make_error(code, index, pc, raw, message);
+    };
+    auto need_words = [&](std::size_t count) { return count <= program_->code.size() - pc; };
+    auto need_stack = [&](int32_t count) { return context.sp + 1 >= count; };
+    auto has_push_room = [&] {
+        return context.sp + 1 < static_cast<int32_t>(context.slots.size());
+    };
+    auto top = [&](int32_t depth = 0) -> uint32_t& {
+        return context.slots[static_cast<std::size_t>(context.sp - depth)];
+    };
+
+    switch (effect) {
+    case OpcodeEffect::set_shadow:
+    case OpcodeEffect::clear_shadow: {
+        if (hooks_.set_piece_flag == nullptr)
+            return fail(ErrorCode::missing_host, "piece shadow opcode requires a hook");
+        if (!need_words(2))
+            return fail(ErrorCode::truncated_instruction, "piece shadow opcode lacks its piece");
+        hooks_.set_piece_flag(
+            hooks_.context, program_->code[pc + 1], effect == OpcodeEffect::set_shadow ? 1 : 0
+        );
+        context.pc += 2;
+        return std::nullopt;
+    }
+    case OpcodeEffect::shift_left:
+    case OpcodeEffect::shift_right:
+    case OpcodeEffect::signed_remainder: {
+        if (!need_stack(2))
+            return fail(ErrorCode::stack_underflow, "shift or remainder requires two values");
+        const auto lhs = top(1);
+        const auto rhs = top();
+        uint32_t result = 0;
+        if (effect == OpcodeEffect::shift_left) {
+            result = lhs << (rhs & 31U);
+        } else if (effect == OpcodeEffect::shift_right) {
+            result = as_unsigned(as_signed(lhs) >> static_cast<int>(rhs & 31U));
+        } else {
+            if (rhs == 0)
+                return fail(ErrorCode::divide_by_zero, "signed remainder divisor is zero");
+            if (as_signed(lhs) == std::numeric_limits<int32_t>::min() && as_signed(rhs) == -1) {
+                return fail(ErrorCode::signed_divide_overflow, "signed remainder would overflow");
+            }
+            result = as_unsigned(as_signed(lhs) % as_signed(rhs));
+        }
+        top(1) = result;
+        --context.sp;
+        ++context.pc;
+        return std::nullopt;
+    }
+    case OpcodeEffect::play_sound: {
+        if (hooks_.play_sound == nullptr)
+            return fail(ErrorCode::missing_host, "play-sound opcode requires a hook");
+        if (!need_words(2))
+            return fail(ErrorCode::truncated_instruction, "play-sound opcode lacks its string");
+        if (!need_stack(1))
+            return fail(ErrorCode::stack_underflow, "play-sound opcode requires a volume");
+        const auto volume = as_signed(top());
+        const auto sound = hooks_.play_sound(hooks_.context, program_->code[pc + 1], volume);
+        top() = as_unsigned(sound);
+        context.pc += 2;
+        return std::nullopt;
+    }
+    case OpcodeEffect::mission_command: {
+        if (hooks_.mission_command == nullptr)
+            return fail(ErrorCode::missing_host, "mission-command opcode requires a hook");
+        if (!need_words(3)) {
+            return fail(
+                ErrorCode::truncated_instruction, "mission-command opcode lacks its operands"
+            );
+        }
+        const auto argc = program_->code[pc + 2];
+        if (argc > static_cast<uint32_t>(std::numeric_limits<int32_t>::max()) ||
+            (argc != 0 && !need_stack(static_cast<int32_t>(argc)))) {
+            return fail(ErrorCode::stack_underflow, "mission-command arguments are unavailable");
+        }
+        if (argc == 0 && !has_push_room())
+            return fail(ErrorCode::stack_overflow, "mission-command result exceeds the stack");
+        const uint32_t* args = nullptr;
+        if (argc != 0) {
+            const auto first =
+                static_cast<std::size_t>(context.sp - static_cast<int32_t>(argc) + 1);
+            args = context.slots.data() + first;
+        }
+        const auto result =
+            hooks_.mission_command(hooks_.context, program_->code[pc + 1], args, argc);
+        context.sp -= static_cast<int32_t>(argc);
+        context.slots[static_cast<std::size_t>(++context.sp)] = as_unsigned(result);
+        context.pc += 3;
+        return std::nullopt;
+    }
+    case OpcodeEffect::piece_and_string: {
+        if (hooks_.piece_and_string == nullptr)
+            return fail(ErrorCode::missing_host, "piece-and-string opcode requires a hook");
+        if (!need_words(3)) {
+            return fail(
+                ErrorCode::truncated_instruction, "piece-and-string opcode lacks its operands"
+            );
+        }
+        hooks_.piece_and_string(hooks_.context, program_->code[pc + 1], program_->code[pc + 2]);
+        context.pc += 3;
+        return std::nullopt;
+    }
+    case OpcodeEffect::piece_query: {
+        if (hooks_.piece_query == nullptr)
+            return fail(ErrorCode::missing_host, "piece-query opcode requires a hook");
+        if (!need_words(2))
+            return fail(ErrorCode::truncated_instruction, "piece-query opcode lacks its piece");
+        static_cast<void>(hooks_.piece_query(hooks_.context, program_->code[pc + 1]));
+        context.pc += 2;
+        return std::nullopt;
+    }
+    case OpcodeEffect::none:
+        break;
+    }
+    note_script_fault({ErrorCode::unsupported_opcode, index, pc, raw, 0, 0, 0, 0, 0});
+    end_script(index);
+    return std::nullopt;
 }
 
 int32_t find_script(std::span<const char* const> script_names, const char* name) noexcept {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/match_runtime/unit.hpp"
+#include "oa/sim/piece_query.hpp"
 #include "oa/sim/unit_script.hpp"
 #include <algorithm>
 #include <bit>
@@ -115,7 +116,11 @@ UnitInstance::UnitInstance(
             );
             // Engine callers reach this interpreter through the World's script table.
             oa::sim::unit_script::unit_script_attach(
-                &world_, &slot_.record, &script_->vm(), *loaded.script
+                &world_,
+                &slot_.record,
+                &script_->vm(),
+                *loaded.script,
+                oa::sim::script_vm::find_script
             );
         }
     }
@@ -141,36 +146,59 @@ uint32_t UnitInstance::query_weapon_piece(uint8_t slot) {
         ScriptFunction::query_secondary,
         ScriptFunction::query_tertiary
     };
-    if (slot >= names.size()) {
+    if (slot >= names.size())
         note("weapon query slot outside 0..2");
-        return no_piece;
-    }
-    if (!script_) {
+    else if (!script_)
         note("weapon query requires COB instance");
-        return no_piece;
-    }
-    std::array<int32_t, 4> args{};
-    script_->query(names[slot], args);
-    return std::bit_cast<uint32_t>(args[0]);
+    return piece_query::weapon_piece(
+        script_ != nullptr && slot < names.size(),
+        slot,
+        static_cast<uint8_t>(names.size()),
+        no_piece,
+        [&](uint8_t asked, std::array<int32_t, 4>& args) { script_->query(names[asked], args); }
+    );
 }
 
 std::array<uint32_t, 3> UnitInstance::query_weapon_world(uint8_t slot) {
-    return piece_world(query_weapon_piece(slot));
+    constexpr std::array names{
+        ScriptFunction::query_primary,
+        ScriptFunction::query_secondary,
+        ScriptFunction::query_tertiary
+    };
+    if (slot >= names.size())
+        note("weapon query slot outside 0..2");
+    else if (!script_)
+        note("weapon query requires COB instance");
+    return piece_query::weapon_world(
+        script_ != nullptr && slot < names.size(),
+        slot,
+        static_cast<uint8_t>(names.size()),
+        no_piece,
+        [&](uint8_t asked, std::array<int32_t, 4>& args) { script_->query(names[asked], args); },
+        [&](uint32_t piece) { return piece_world(piece); }
+    );
 }
 
 std::array<uint32_t, 3> UnitInstance::query_nano_world() {
     if (!script_ || !slot_.unit)
         return slot_.unit ? slot_.unit->position : std::array<uint32_t, 3>{};
-    std::array<int32_t, 4> args{};
-    script_->query(ScriptFunction::query_nano_piece, args);
-    return piece_world(std::bit_cast<uint32_t>(args[0]));
+    return piece_query::placed_piece(
+        true,
+        0,
+        [&](std::array<int32_t, 4>& args) {
+            script_->query(ScriptFunction::query_nano_piece, args);
+        },
+        [&](uint32_t piece) { return piece_world(piece); }
+    );
 }
 
 std::array<uint32_t, 3> UnitInstance::sweet_spot_world() {
-    std::array<int32_t, 4> args{};
-    if (script_)
-        script_->query(ScriptFunction::sweet_spot, args);
-    return piece_box_center(std::bit_cast<uint32_t>(args[0]));
+    return piece_query::placed_piece(
+        script_ != nullptr,
+        0,
+        [&](std::array<int32_t, 4>& args) { script_->query(ScriptFunction::sweet_spot, args); },
+        [&](uint32_t piece) { return piece_box_center(piece); }
+    );
 }
 
 std::array<uint32_t, 3> UnitInstance::aim_from_world(uint8_t slot) {
@@ -179,17 +207,20 @@ std::array<uint32_t, 3> UnitInstance::aim_from_world(uint8_t slot) {
         ScriptFunction::aim_from_secondary,
         ScriptFunction::aim_from_tertiary
     };
-    if (slot >= names.size()) {
+    if (slot >= names.size())
         note("weapon aim slot outside 0..2");
-        return piece_world(no_piece);
-    }
-    if (!script_) {
+    else if (!script_)
         note("weapon aim requires COB instance");
-        return piece_world(no_piece);
-    }
-    std::array<int32_t, 4> args{-1, 0, 0, 0};
-    script_->query(names[slot], args);
-    return piece_world(args[0] == -1 ? query_weapon_piece(slot) : std::bit_cast<uint32_t>(args[0]));
+    return piece_query::aim_from_world(
+        script_ != nullptr && slot < names.size(),
+        slot,
+        static_cast<uint8_t>(names.size()),
+        -1,
+        no_piece,
+        [&](uint8_t asked, std::array<int32_t, 4>& args) { script_->query(names[asked], args); },
+        [&](uint8_t asked) { return query_weapon_piece(asked); },
+        [&](uint32_t piece) { return piece_world(piece); }
+    );
 }
 
 void UnitInstance::set_max_reload_time(int32_t milliseconds) {
@@ -206,42 +237,56 @@ std::array<uint32_t, 3> UnitInstance::piece_box_center(uint32_t piece) const {
     if (!slot_.unit)
         return {};
     const std::array<uint32_t, 3> position = slot_.unit->position;
-    if (piece >= model_.pieces().size())
-        return position;
-    // The piece is placed from the unit's own pieces and attitude, never from
-    // the transforms a draw last left in the model instance. The box grows
-    // from (0,0,0).
-    const auto box = model_.piece_box(
-        piece, {slot_.record.bank, std::bit_cast<int16_t>(slot_.yaw), slot_.record.pitch}, {}
+    int32_t low_x = 0;
+    int32_t low_y = 0;
+    int32_t low_z = 0;
+    int32_t high_x = 0;
+    int32_t high_y = 0;
+    int32_t high_z = 0;
+    if (piece < model_.pieces().size()) {
+        // The piece is placed from the unit's own pieces and attitude, never
+        // from the transforms a draw last left in the model instance. The box
+        // grows from (0,0,0).
+        const auto box = model_.piece_box(
+            piece, {slot_.record.bank, std::bit_cast<int16_t>(slot_.yaw), slot_.record.pitch}, {}
+        );
+        low_x = box.low.x;
+        low_y = box.low.y;
+        low_z = box.low.z;
+        high_x = box.high.x;
+        high_y = box.high.y;
+        high_z = box.high.z;
+    }
+    const auto centre = piece_query::box_center(
+        low_x, low_y, low_z, high_x, high_y, high_z, position[0], position[1], position[2]
     );
-    return {
-        position[0] + std::bit_cast<uint32_t>((box.high.x + box.low.x) / 2),
-        position[1] + std::bit_cast<uint32_t>((box.high.y + box.low.y) / 2),
-        position[2] + std::bit_cast<uint32_t>((box.high.z + box.low.z) / 2)
-    };
+    return {centre.x, centre.y, centre.z};
 }
 
 sim::model_runtime::RotationWords UnitInstance::piece_attitude(uint32_t piece) const {
     const auto& rotation = model_.piece_for_script_index(piece).rotation;
-    return {
-        static_cast<int16_t>(slot_.record.bank + rotation.xy),
-        static_cast<int16_t>(slot_.yaw + static_cast<uint16_t>(rotation.xz)),
-        static_cast<int16_t>(slot_.record.pitch + rotation.yz)
+    const piece_query::Turns piece_turns{rotation.xy, rotation.xz, rotation.yz};
+    const piece_query::Turns unit_turns{
+        static_cast<int16_t>(slot_.record.bank),
+        static_cast<int16_t>(slot_.yaw),
+        static_cast<int16_t>(slot_.record.pitch)
     };
+    const auto sum = piece_query::piece_direction(piece_turns, unit_turns);
+    return {sum.xy, sum.xz, sum.yz};
 }
 
 std::array<uint32_t, 3> UnitInstance::piece_world(uint32_t piece) const {
     if (!slot_.unit)
         return {};
-    if (std::bit_cast<int32_t>(piece) < 0 || piece >= model_.pieces().size())
-        return slot_.unit->position;
-    const auto local = model_.attachment_position(
-        piece, {slot_.record.bank, std::bit_cast<int16_t>(slot_.yaw), slot_.record.pitch}
-    );
-    return {
-        slot_.unit->position[0] + static_cast<uint32_t>(local.x),
-        slot_.unit->position[1] + static_cast<uint32_t>(local.y),
-        slot_.unit->position[2] + static_cast<uint32_t>(local.z)
-    };
+    const std::array<uint32_t, 3> position = slot_.unit->position;
+    piece_query::Vec3 local{};
+    if (std::bit_cast<int32_t>(piece) >= 0 && piece < model_.pieces().size()) {
+        const auto at = model_.attachment_position(
+            piece, {slot_.record.bank, std::bit_cast<int16_t>(slot_.yaw), slot_.record.pitch}
+        );
+        local = {at.x, at.y, at.z};
+    }
+    const auto world = piece_query::world_point(local, position[0], position[1], position[2]);
+    return {world.x, world.y, world.z};
 }
 } // namespace oa::sim::match_runtime

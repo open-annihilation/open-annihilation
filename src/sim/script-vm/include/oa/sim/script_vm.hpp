@@ -4,6 +4,7 @@
 #pragma once
 
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -121,6 +122,52 @@ inline constexpr uint32_t angle_mask = angle_units_per_revolution - 1U;
 inline constexpr uint32_t continuous_spin_target = 0xffffffffU;
 } // namespace unit
 
+/// What a caller-supplied opcode does. The word it replaces is the caller's.
+enum class OpcodeEffect : uint8_t {
+    none = 0,
+    /// Inline piece, pops nothing, asks the piece-flag hook to set the shadow bit.
+    set_shadow,
+    /// Inline piece, pops nothing, asks the piece-flag hook to clear the shadow bit.
+    clear_shadow,
+    /// Pops two values and pushes the left shifted by the right, masked to five bits.
+    shift_left,
+    /// Pops two values and pushes the arithmetic right shift of the left by the right.
+    shift_right,
+    /// Pops two values and pushes the signed remainder. A zero divisor and
+    /// the overflow case are refused, as signed division is.
+    signed_remainder,
+    /// Inline string index, pops a volume and pushes the hook's result.
+    play_sound,
+    /// Inline string index and argument count, pops that many values and
+    /// pushes the hook's result. The first pushed value is argument 0.
+    mission_command,
+    /// Inline piece and string index. Pops and pushes nothing.
+    piece_and_string,
+    /// Inline piece. The hook is called and its result is not pushed.
+    piece_query,
+};
+
+/// One opcode word a game runs as OpcodeEffect instead of the built-in case.
+///
+/// A word of zero is unused. The first matching binding wins. A binding
+/// replaces the built-in case for that word, including the stack effect
+/// measured when the program is prepared.
+struct OpcodeBinding {
+    uint32_t word = 0;
+    OpcodeEffect effect = OpcodeEffect::none;
+};
+
+/// Bindings one program or one machine holds. The capacity is not a list of words.
+inline constexpr std::size_t opcode_binding_limit = 8;
+
+/// Selectors both games share, through the armored state. A game that sets
+/// a unit-value hook names how far past this its own selectors go.
+inline constexpr int32_t common_unit_value_last = 20;
+
+/// Most threads one machine accepts. A count of zero or above this keeps
+/// context_count threads and reports invalid_state.
+inline constexpr std::size_t thread_limit = 64;
+
 /// Code and entry points of one unit script, shared by every VM that runs it.
 ///
 /// `code` and `entry_points` view words the caller already holds. `owner`
@@ -148,6 +195,9 @@ struct Program {
     /// Keeps the words `code` and `entry_points` refer to alive. Null when
     /// those spans are empty, or when the caller keeps the words alive.
     std::shared_ptr<const void> owner{};
+    /// Opcode words counted while measuring the stack. Empty unless a caller
+    /// supplied bindings. A word of zero is unused.
+    std::array<OpcodeBinding, opcode_binding_limit> opcodes{};
 };
 
 /// Validates a program, records the stack its deepest script needs, and
@@ -159,10 +209,16 @@ struct Program {
 /// outside its code is cleared and comes back refused: its spans are empty,
 /// its refusal says why, and it starts no script. A program that was already
 /// prepared is shared as it is. The code of a prepared program is never written.
+/// Bindings in `opcodes` are copied onto a program that is not yet prepared,
+/// and the stack walk counts them. A prepared program keeps the bindings it
+/// already has.
 ///
 /// @param program code and entry-point views, their owner, and the counts
+/// @param opcodes bindings copied when the program is not yet prepared; empty
+///        leaves bindings already on the program
 /// @return a shared program VMs keep alive for as long as they run it
-[[nodiscard]] std::shared_ptr<const Program> prepare_program(Program program);
+[[nodiscard]] std::shared_ptr<const Program>
+prepare_program(Program program, std::span<const OpcodeBinding> opcodes = {});
 
 /// Finds a script by exact, case-sensitive name in a COB name table.
 ///
@@ -304,6 +360,156 @@ class Host {
     /// @return a value below bound
     virtual uint32_t random_bounded(uint32_t bound) = 0;
 };
+
+/// Hooks a game binds for opcode words and unit values that are not the
+/// shared machine's. A null hook makes that call fail with missing_host.
+/// The mission-command pointer addresses the context stack and is valid
+/// only for the duration of the call; the hook must not keep it.
+struct MachineHooks {
+    void* context = nullptr;
+    /// `on` is 1 to set the piece shadow bit and 0 to clear it.
+    void (*set_piece_flag)(void* context, uint32_t piece, int32_t on) = nullptr;
+    int32_t (*play_sound)(void* context, uint32_t string_index, int32_t volume) = nullptr;
+    /// `args` is the first of `argc` stack words, argument 0 first. Each word
+    /// is the two's-complement bits of the value. Null when `argc` is zero.
+    int32_t (*mission_command)(
+        void* context, uint32_t string_index, const uint32_t* args, std::size_t argc
+    ) = nullptr;
+    void (*piece_and_string)(void* context, uint32_t piece, uint32_t string_index) = nullptr;
+    int32_t (*piece_query)(void* context, uint32_t piece) = nullptr;
+    int32_t (*get_unit_value)(
+        void* context,
+        int32_t selector,
+        int32_t second,
+        int32_t third,
+        int32_t fourth,
+        int32_t fifth
+    ) = nullptr;
+    void (*set_unit_value)(void* context, int32_t selector, int32_t value) = nullptr;
+};
+
+/// What a game's script machine does differently from the eight-thread machine.
+///
+/// The default runs the shared opcodes, sends every unit-value selector to
+/// the host, and scales sleep by one second. A unit-value hook is consulted
+/// only for selectors above common_unit_value_last and through
+/// last_unit_value. Above that, a get pushes zero and a set changes nothing.
+/// With no unit-value hook, every selector still goes to the host.
+struct MachineProfile {
+    std::size_t thread_count = context_count;
+    int32_t time_scale = unit::milliseconds_per_second;
+    int32_t last_unit_value = common_unit_value_last;
+    std::array<OpcodeBinding, opcode_binding_limit> opcodes{};
+    MachineHooks hooks{};
+};
+
+/// Returns the signed reading of a script word's bits.
+[[nodiscard]] inline int32_t as_signed(uint32_t value) noexcept {
+    return std::bit_cast<int32_t>(value);
+}
+
+/// Returns the bits of a signed script value as a word.
+[[nodiscard]] inline uint32_t as_unsigned(int32_t value) noexcept {
+    return std::bit_cast<uint32_t>(value);
+}
+
+/// Members one axis record uses for move, spin and turn.
+///
+/// Every pointer is required. The record may pad and reorder the fields;
+/// the step functions touch only these members.
+template <class Record>
+struct MotionMembers {
+    int32_t Record::* move_target{};
+    int32_t Record::* move_speed{};
+    uint32_t Record::* turn_target{};
+    int32_t Record::* turn_speed{};
+    int32_t Record::* spin_target_speed{};
+    int32_t Record::* spin_acceleration{};
+    int32_t Record::* position{};
+    uint32_t Record::* angle{};
+};
+
+/// Steps one axis's move by `elapsed` ticks.
+///
+/// A speed of zero leaves the record unchanged and returns false. Otherwise
+/// the position advances by speed times elapsed, and a target reached from
+/// either side snaps to the target and clears the speed. Returns true while
+/// the axis is still moving.
+template <class Record>
+[[nodiscard]] bool
+step_move(Record& record, const MotionMembers<Record>& fields, uint32_t elapsed) noexcept {
+    const auto speed = record.*(fields.move_speed);
+    if (speed == 0)
+        return false;
+    const auto current = record.*(fields.position);
+    auto next = as_signed(as_unsigned(current) + as_unsigned(speed) * elapsed);
+    const auto target = record.*(fields.move_target);
+    const bool complete = speed < 0 ? next <= target : next >= target;
+    if (complete) {
+        next = target;
+        record.*(fields.move_speed) = 0;
+    }
+    record.*(fields.position) = next;
+    return !complete;
+}
+
+/// Adds one axis's spin acceleration to its turn speed, once.
+///
+/// Acceleration of zero leaves the record unchanged. The speed is not
+/// multiplied by an elapsed time. Reaching the target speed from either
+/// side snaps to it and clears the acceleration.
+template <class Record>
+void step_spin(Record& record, const MotionMembers<Record>& fields) noexcept {
+    const auto acceleration = record.*(fields.spin_acceleration);
+    if (acceleration == 0)
+        return;
+    auto next_speed =
+        as_signed(as_unsigned(record.*(fields.turn_speed)) + as_unsigned(acceleration));
+    const auto target = record.*(fields.spin_target_speed);
+    const bool reached = acceleration < 0 ? next_speed <= target : next_speed >= target;
+    if (reached) {
+        next_speed = target;
+        record.*(fields.spin_acceleration) = 0;
+    }
+    record.*(fields.turn_speed) = next_speed;
+}
+
+/// Steps one axis's turn by `elapsed` ticks.
+///
+/// A speed of zero leaves the record unchanged and returns false. The angle
+/// stays in the low 16 bits. The remaining distance is the difference modulo
+/// one revolution. Reaching the target snaps to it and clears the speed,
+/// except a continuous spin, which never completes. Returns true while the
+/// axis is still turning.
+template <class Record>
+[[nodiscard]] bool
+step_turn(Record& record, const MotionMembers<Record>& fields, uint32_t elapsed) noexcept {
+    const auto speed = record.*(fields.turn_speed);
+    if (speed == 0)
+        return false;
+    const auto current = record.*(fields.angle);
+    const auto delta = as_signed(as_unsigned(speed) * elapsed);
+    auto next = (current + as_unsigned(delta)) & unit::angle_mask;
+    bool moving = false;
+    if (record.*(fields.turn_target) != unit::continuous_spin_target) {
+        const auto target = record.*(fields.turn_target);
+        const auto dividend = speed < 0
+                                  ? as_signed(current - target + unit::angle_units_per_revolution)
+                                  : as_signed(target - current + unit::angle_units_per_revolution);
+        const auto distance = dividend % static_cast<int32_t>(unit::angle_units_per_revolution);
+        const auto threshold = speed < 0 ? as_signed(0U - as_unsigned(delta)) : delta;
+        if (distance <= threshold) {
+            next = target;
+            record.*(fields.turn_speed) = 0;
+        } else {
+            moving = true;
+        }
+    } else {
+        moving = true;
+    }
+    record.*(fields.angle) = next;
+    return moving;
+}
 
 using ReturnCallback = std::function<void(int32_t)>;
 
@@ -500,6 +706,32 @@ class Vm {
     Vm(std::shared_ptr<const Program> program,
        Host& host,
        int32_t time_scale = unit::milliseconds_per_second);
+    /// Creates a VM for a program from a machine profile, with no host.
+    ///
+    /// A program that is not yet prepared is prepared with the profile's
+    /// opcode bindings, so the stack depth counts them. The same bindings
+    /// are the ones the VM runs.
+    ///
+    /// @param program code, entry points and static and piece counts
+    /// @param profile thread count, time scale, bindings and hooks
+    explicit Vm(Program program, const MachineProfile& profile);
+    /// Creates a VM that runs a shared program from a machine profile, with no host.
+    ///
+    /// @param program shared code, entry points and counts; kept alive by the VM
+    /// @param profile thread count, time scale, bindings and hooks
+    explicit Vm(std::shared_ptr<const Program> program, const MachineProfile& profile);
+    /// Creates a VM for a program and a host from a machine profile.
+    ///
+    /// @param program code, entry points and static and piece counts
+    /// @param host host the VM calls; must outlive the VM
+    /// @param profile thread count, time scale, bindings and hooks
+    Vm(Program program, Host& host, const MachineProfile& profile);
+    /// Creates a VM that runs a shared program and calls a host, from a profile.
+    ///
+    /// @param program shared code, entry points and counts; kept alive by the VM
+    /// @param host host the VM calls; must outlive the VM
+    /// @param profile thread count, time scale, bindings and hooks
+    Vm(std::shared_ptr<const Program> program, Host& host, const MachineProfile& profile);
 
     /// Starts a script in the lowest free context with its arguments on the stack.
     ///
@@ -560,7 +792,7 @@ class Vm {
     /// A context waiting on a finished turn or move, or whose sleep has run
     /// out, becomes active first.
     ///
-    /// @param index context index, 0..7
+    /// @param index context index, below thread_count()
     /// @param elapsed scheduler ticks charged to a sleeping context
     /// @param instruction_budget instructions allowed
     /// @return instructions executed, and any fault
@@ -606,13 +838,23 @@ class Vm {
 
     /// Returns the number of contexts that are not stopped.
     ///
-    /// @return 0..8
+    /// @return 0..thread_count()
     [[nodiscard]] std::size_t active_count() const noexcept;
+
+    /// Returns the threads this machine was given.
+    ///
+    /// The default is context_count. Zero, or a count above thread_limit,
+    /// is refused: the machine keeps context_count threads and program_error
+    /// reports invalid_state.
+    ///
+    /// @return the thread count
+    [[nodiscard]] std::size_t thread_count() const noexcept { return thread_count_; }
+
     /// Copies one context's state.
     ///
-    /// @param index context index, 0..7
+    /// @param index context index, below thread_count()
     /// @return the context's state, registers and stack slots; a stopped, empty
-    ///         context for an index past the eight contexts
+    ///         context for an index past the machine's threads
     [[nodiscard]] ContextSnapshot context(std::size_t index) const;
     /// Reads a static variable.
     ///
@@ -708,8 +950,12 @@ class Vm {
     // the program.
     std::unique_ptr<uint32_t[]> stack_block_;
     std::size_t stack_slots_ = stack_capacity;
-    std::array<StoredContext, context_count> contexts_{};
-    int32_t time_scale_;
+    std::unique_ptr<StoredContext[]> contexts_{};
+    int32_t time_scale_ = unit::milliseconds_per_second;
+    std::size_t thread_count_ = context_count;
+    std::array<OpcodeBinding, opcode_binding_limit> opcodes_{};
+    MachineHooks hooks_{};
+    int32_t last_unit_value_ = common_unit_value_last;
     std::size_t active_count_ = 0;
 
     struct AxisMotion {
@@ -788,6 +1034,17 @@ class Vm {
     /// @return the fault, or nullopt
     [[nodiscard]] std::optional<Error>
     execute_context(std::size_t index, std::size_t& instructions, std::size_t instruction_budget);
+    /// Runs one caller-supplied opcode, or reports why it could not.
+    ///
+    /// @param index context index
+    /// @param effect what the binding does
+    /// @return the fault, or nullopt when the instruction completed
+    [[nodiscard]] std::optional<Error> execute_binding(std::size_t index, OpcodeEffect effect);
+    /// Finds the binding for one masked opcode word.
+    ///
+    /// @param masked_op opcode word with the dispatch mask applied
+    /// @return the binding, or null when none replaces that word
+    [[nodiscard]] const OpcodeBinding* binding_for(uint32_t masked_op) const noexcept;
 };
 
 } // namespace oa::sim::script_vm

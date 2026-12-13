@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Debug readouts and the selected model. These routines have no body yet.
+// Debug readouts, the builder probe and the drag rectangle. These routines have no body yet.
 #pragma once
 
 #include <span>

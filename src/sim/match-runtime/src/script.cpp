@@ -385,8 +385,8 @@ void bridge_yard(void* context, oa::World*, oa::Unit*, int32_t open) {
     bridge.host.set_yard_open(bridge.slot, open);
 }
 
-oa::sim::unit_script::UnitValueServices services(ValueBridge& bridge) {
-    return {
+auto services(ValueBridge& bridge) {
+    return oa::sim::unit_script::UnitValueServices{
         &bridge,
         bridge_piece_world,
         bridge_direction,
@@ -425,7 +425,7 @@ void set_unit_value(
         return;
     ValueBridge bridge{host, slot};
     oa::sim::unit_script::unit_script_set_value(
-        nullptr, &slot.record, selector, value, services(bridge)
+        static_cast<oa::World*>(nullptr), &slot.record, selector, value, services(bridge)
     );
 }
 } // namespace oa::sim::match_runtime

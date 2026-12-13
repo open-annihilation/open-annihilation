@@ -449,7 +449,12 @@ bool check_staged(
         std::vector<oa::data::map_fit::Failure> failures;
         for (const pack::MapEntry& map : manifest.maps) {
             const oa::data::map_fit::Fit fit = hooks->check_base_fit(
-                hooks->context, staging, map, manifest.id, manifest.required_expansions
+                hooks->context,
+                staging,
+                map,
+                manifest.id,
+                manifest.required_expansions,
+                manifest.supported_games
             );
             for (const oa::data::map_fit::Failure& failure : fit.failures)
                 failures.push_back(failure);

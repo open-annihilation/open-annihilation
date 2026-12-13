@@ -1,13 +1,16 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Saved Kingdoms games. The engine's bank and block codec live in a module of
-# the other game's tier today and have to move before this module can use
-# them. This library names the description every Kingdoms save carries.
+# Saved Kingdoms games. The bank and block codec are not linked. Sight-grid
+# and command-line save calls go through hooks until that module can be called.
 add_library(oa-kingdoms-data-persist src/persist.cpp src/save-01.cpp)
 add_library(oa::kingdoms::data::persist ALIAS oa-kingdoms-data-persist)
 target_include_directories(oa-kingdoms-data-persist PUBLIC include)
-target_link_libraries(oa-kingdoms-data-persist PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-data-persist
+  PUBLIC
+    oa::kingdoms::core::game
+  PRIVATE
+    oa-options)
 target_compile_features(oa-kingdoms-data-persist PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -15,6 +18,7 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-data-persist-test
     PRIVATE
       oa-kingdoms-data-persist
+      oa::formats::sqsh
       oa-test-support
       oa-options)
   add_test(NAME kingdoms-data-persist COMMAND oa-kingdoms-data-persist-test)

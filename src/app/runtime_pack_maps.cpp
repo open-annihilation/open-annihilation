@@ -457,7 +457,10 @@ const fit::Fit& Runtime::pack_map_fit(const PackMap& map) {
         if (files && settings)
             files =
                 std::make_unique<SettledMapFiles>(std::move(files), shown_ota_path(map), settings);
-        checked = files ? fit::check_map(assets_, *state.game_names, *files, entry, map.id, layout)
+        const fit::TerrainVersions versions = fit::versions_for(map.supported_games);
+        checked = files ? fit::check_map(
+                              assets_, *state.game_names, *files, entry, map.id, layout, versions
+                          )
                         : unreadable_fit(map.name, "could not be read from its pack's folder");
     } catch (const std::exception& error) {
         checked = unreadable_fit(map.name, std::string("could not be checked: ") + error.what());
@@ -635,13 +638,15 @@ bool Runtime::prepare_pack_map(std::string_view name, std::string* reason) {
         if (!state.game_names)
             state.game_names = fit::collect_game_names(assets_, oa::data::defs::data_layout());
         const std::unique_ptr<fit::MapFiles> files = fit::mounted_map_files(assets_);
+        const fit::TerrainVersions versions = fit::versions_for(map->supported_games);
         mounted = files ? fit::check_map(
                               assets_,
                               *state.game_names,
                               *files,
                               entry,
                               map->id,
-                              oa::data::defs::data_layout()
+                              oa::data::defs::data_layout(),
+                              versions
                           )
                         : unreadable_fit(map->name, "could not be read as mounted");
     } catch (const std::exception& caught) {

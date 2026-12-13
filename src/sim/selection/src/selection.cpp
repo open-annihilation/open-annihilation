@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/selection.hpp"
+#include "oa/sim/selection_shared.hpp"
 
 #include "oa/sim/simulation_state.hpp"
 
@@ -9,6 +10,8 @@
 
 namespace oa::sim::selection {
 namespace {
+
+namespace shared = oa::sim::selection_shared;
 
 inline constexpr uint32_t occupancy_air = 1;
 
@@ -75,6 +78,53 @@ Unit* selected_unit_at(World& world, uint16_t id) noexcept {
     return unit != nullptr && (unit->flags & OA_UNIT_FLAG_SELECTED) != 0 ? unit : nullptr;
 }
 
+// The game unit record, read by field name. Map coordinates are the whole
+// numbers the box test and the squad average already use.
+struct TaAccess {
+    static uint32_t type_id(const Unit& unit) noexcept { return unit.type_index; }
+
+    static uint32_t flags(const Unit& unit) noexcept { return unit.flags; }
+
+    static void set_flags(Unit& unit, uint32_t value) noexcept { unit.flags = value; }
+
+    static int32_t squad(const Unit& unit) noexcept { return unit.squad; }
+
+    static int32_t map_x(const Unit& unit) noexcept { return whole(unit.position.x); }
+
+    static int32_t map_y(const Unit& unit) noexcept { return whole(unit.position.y); }
+
+    static int32_t map_z(const Unit& unit) noexcept { return whole(unit.position.z); }
+};
+
+shared::TypeBits type_bits_of(const TypeMask& mask) noexcept {
+    return {mask.words, mask.word_count * 32u};
+}
+
+struct UnitSpan {
+    Unit* first{};
+    uint32_t count{};
+};
+
+UnitSpan units_of(World& world, const Player* player) noexcept {
+    UnitSpan span;
+    if (player != nullptr)
+        span.first = world_player_units(&world, player, &span.count);
+    return span;
+}
+
+struct ConstUnitSpan {
+    const Unit* first{};
+    uint32_t count{};
+};
+
+ConstUnitSpan units_of(const World& world) noexcept {
+    ConstUnitSpan span;
+    const Player* player = world_player(&world, world.game.local_player_index);
+    if (player != nullptr)
+        span.first = world_player_units(const_cast<World*>(&world), player, &span.count);
+    return span;
+}
+
 } // namespace
 
 Rect32 game_view_rect(const World& world) noexcept {
@@ -126,18 +176,16 @@ void collect_visible_units(World& world, const VisibleLists& lists, const Hooks&
 }
 
 bool unit_listed(const World& world, const VisibleLists& lists, uint16_t unit) noexcept {
-    if (lists.units == nullptr || world.game.hot_unit_count <= 0)
-        return false;
-    const auto count = static_cast<uint32_t>(world.game.hot_unit_count);
-    for (uint32_t i = 0; i < count && i < lists.unit_capacity; ++i)
-        if (lists.units[i] == unit)
-            return true;
-    return false;
+    return shared::id_listed(lists.units, world.game.hot_unit_count, lists.unit_capacity, unit);
 }
 
 void clear_selection(World& world, const Hooks& hooks) {
-    for (uint32_t slot = 0; slot < world.unit_slot_count; ++slot)
-        world.units[slot].flags &= selection_clear_keep;
+    shared::clear_flag_bits<Unit, TaAccess>(
+        world.units,
+        world.unit_slot_count,
+        OA_UNIT_FLAG_SELECTED | OA_UNIT_FLAG_CYCLE_VISITED | OA_UNIT_FLAG_CYCLE_SKIP,
+        [](const Unit&) noexcept { return true; }
+    );
     if (hooks.selection_cleared != nullptr)
         hooks.selection_cleared(hooks.context);
 }
@@ -159,19 +207,16 @@ void select_all(World& world, const Hooks& hooks) {
 void select_matching_types(World& world, const Hooks& hooks, uint32_t type_bits) {
     data::defs::CategoryMaskStorage storage;
     TypeMask mask = data::defs::category_mask_over(storage, type_bits);
-    if (const Player* player = local_player(world)) {
-        for_player_units(world, *player, [&](Unit& unit) {
-            if ((unit.flags & OA_UNIT_FLAG_SELECTED) != 0)
-                data::defs::category_mask_set(&mask, unit.type_index);
-            return true;
-        });
-        for_player_units(world, *player, [&](Unit& unit) {
-            if (selectable(world, unit) &&
-                data::defs::category_mask_contains(&mask, unit.type_index))
-                unit.flags |= OA_UNIT_FLAG_SELECTED;
-            return true;
-        });
-    }
+    const UnitSpan span = units_of(world, local_player(world));
+    shared::select_matching<Unit, TaAccess>(
+        span.first,
+        span.count,
+        type_bits_of(mask),
+        OA_UNIT_FLAG_SELECTED,
+        [](const Unit& unit) noexcept { return (unit.flags & OA_UNIT_FLAG_SELECTED) != 0; },
+        [&](const Unit& unit) noexcept { return selectable(world, unit); },
+        [](const Unit&) noexcept { return true; }
+    );
     world.game.panel_unit_id = 0;
     reset_command(hooks);
     mark_selection_changed(world);
@@ -180,17 +225,16 @@ void select_matching_types(World& world, const Hooks& hooks, uint32_t type_bits)
 void apply_type_mask_selection(
     World& world, const TypeMask& mask, bool additive, const Hooks& hooks
 ) {
-    if (const Player* player = local_player(world)) {
-        for_player_units(world, *player, [&](Unit& unit) {
-            if (!selectable(world, unit))
-                return true;
-            if (data::defs::category_mask_contains(&mask, unit.type_index))
-                unit.flags |= OA_UNIT_FLAG_SELECTED;
-            else if (!additive)
-                unit.flags &= ~OA_UNIT_FLAG_SELECTED;
-            return true;
-        });
-    }
+    const UnitSpan span = units_of(world, local_player(world));
+    shared::apply_type_mask<Unit, TaAccess>(
+        span.first,
+        span.count,
+        type_bits_of(mask),
+        additive,
+        OA_UNIT_FLAG_SELECTED,
+        [&](const Unit& unit) noexcept { return selectable(world, unit); },
+        [](const Unit&) noexcept { return true; }
+    );
     world.game.panel_unit_id = 0;
     reset_command(hooks);
     mark_selection_changed(world);
@@ -199,39 +243,37 @@ void apply_type_mask_selection(
 void select_type_mask_on_screen(
     World& world, const VisibleLists& lists, const TypeMask& mask, bool additive, const Hooks& hooks
 ) {
-    if (const Player* player = local_player(world)) {
-        for_player_units(world, *player, [&](Unit& unit) {
-            if (!selectable(world, unit))
-                return true;
-            const bool on_screen = unit_listed(world, lists, unit.id);
-            const bool tagged = data::defs::category_mask_contains(&mask, unit.type_index);
-            if (on_screen && tagged)
-                unit.flags |= OA_UNIT_FLAG_SELECTED;
-            else if (!additive)
-                unit.flags &= ~OA_UNIT_FLAG_SELECTED;
-            return true;
-        });
-    }
+    const UnitSpan span = units_of(world, local_player(world));
+    shared::apply_type_mask<Unit, TaAccess>(
+        span.first,
+        span.count,
+        type_bits_of(mask),
+        additive,
+        OA_UNIT_FLAG_SELECTED,
+        [&](const Unit& unit) noexcept { return selectable(world, unit); },
+        [&](const Unit& unit) noexcept { return unit_listed(world, lists, unit.id); }
+    );
     world.game.panel_unit_id = 0;
     reset_command(hooks);
     mark_selection_changed(world);
 }
 
 void select_visible_units(World& world, const VisibleLists& lists, const Hooks& hooks) {
-    bool any = false;
     clear_selection(world, hooks);
     const int32_t count = world.game.hot_unit_count;
     if (count <= 0)
         return;
-    for (int32_t i = 0; i < count && static_cast<uint32_t>(i) < lists.unit_capacity; ++i) {
-        Unit* unit = world_unit_at(&world, lists.units[i]);
-        if (unit == nullptr || !selectable(world, *unit) ||
-            unit->owner_index != world.game.local_player_index)
-            continue;
-        unit->flags |= OA_UNIT_FLAG_SELECTED;
-        any = true;
-    }
-    if (any) {
+    const int32_t selected = shared::select_listed<Unit, TaAccess>(
+        lists.units,
+        count,
+        lists.unit_capacity,
+        OA_UNIT_FLAG_SELECTED,
+        [&](uint16_t id) noexcept { return world_unit_at(&world, id); },
+        [&](const Unit& unit) noexcept {
+            return selectable(world, unit) && unit.owner_index == world.game.local_player_index;
+        }
+    );
+    if (selected > 0) {
         reset_command(hooks);
         world.game.panel_unit_id = 0;
         mark_selection_changed(world);
@@ -239,8 +281,9 @@ void select_visible_units(World& world, const VisibleLists& lists, const Hooks& 
 }
 
 void clear_cycle_marks(World& world) noexcept {
-    for (uint32_t slot = 0; slot < world.unit_slot_count; ++slot)
-        world.units[slot].flags &= ~cycle_marks;
+    shared::clear_flag_bits<Unit, TaAccess>(
+        world.units, world.unit_slot_count, cycle_marks, [](const Unit&) noexcept { return true; }
+    );
 }
 
 Unit* next_selected_unit(World& world, const Unit* from, bool backward) noexcept {
@@ -252,37 +295,22 @@ Unit* next_selected_unit(World& world, const Unit* from, bool backward) noexcept
     uint16_t start = from != nullptr ? from->id : 0;
     if (start < first || start > last)
         start = first;
-    if (!backward) {
-        for (uint16_t id = start; id != last;)
-            if (Unit* unit = selected_unit_at(world, ++id))
-                return unit;
-        for (uint16_t id = first;; ++id) {
-            if (Unit* unit = selected_unit_at(world, id))
-                return unit;
-            if (id == start)
-                break;
-        }
-    } else {
-        for (uint16_t id = start; id != first;)
-            if (Unit* unit = selected_unit_at(world, --id))
-                return unit;
-        for (uint16_t id = last;; --id) {
-            if (Unit* unit = selected_unit_at(world, id))
-                return unit;
-            if (id == start)
-                break;
-        }
-    }
-    return nullptr;
+    return shared::next_selected<Unit>(first, last, start, backward, [&](uint16_t id) noexcept {
+        return selected_unit_at(world, id);
+    });
 }
 
 void mark_visible_local(World& world, const VisibleLists& lists) noexcept {
     const auto count = static_cast<uint32_t>(world.game.hot_unit_count);
-    for (uint32_t i = 0; i < count && i < lists.unit_capacity; ++i) {
-        Unit* unit = world_unit_at(&world, lists.units[i]);
-        if (unit != nullptr && unit->owner_index == world.game.local_player_index)
-            unit->flags = (unit->flags & ~OA_UNIT_FLAG_CYCLE_SKIP) | OA_UNIT_FLAG_CYCLE_VISITED;
-    }
+    shared::mark_listed<Unit, TaAccess>(
+        lists.units,
+        count,
+        lists.unit_capacity,
+        OA_UNIT_FLAG_CYCLE_SKIP,
+        OA_UNIT_FLAG_CYCLE_VISITED,
+        [&](uint16_t id) noexcept { return world_unit_at(&world, id); },
+        [&](const Unit& unit) noexcept { return unit.owner_index == world.game.local_player_index; }
+    );
 }
 
 namespace {
@@ -295,36 +323,24 @@ bool select_units_taken(
 ) {
     if (!toggle)
         clear_selection(world, hooks);
-    bool changed = false;
-    int32_t selected = 0;
-    const Unit* last_selected = nullptr;
-    if (const Player* player = local_player(world)) {
-        for_player_units(world, *player, [&](Unit& unit) {
-            if (!selectable(world, unit))
-                return true;
-            if (in_box(unit)) {
-                if (toggle)
-                    unit.flags ^= OA_UNIT_FLAG_SELECTED;
-                else
-                    unit.flags |= OA_UNIT_FLAG_SELECTED;
-                changed = true;
-            }
-            if ((unit.flags & OA_UNIT_FLAG_SELECTED) != 0) {
-                ++selected;
-                last_selected = &unit;
-            }
-            return true;
-        });
-    }
+    const UnitSpan span = units_of(world, local_player(world));
+    const shared::PickResult<Unit> picked = shared::select_where<Unit, TaAccess>(
+        span.first,
+        span.count,
+        toggle,
+        OA_UNIT_FLAG_SELECTED,
+        [&](const Unit& unit) noexcept { return selectable(world, unit); },
+        [&](const Unit& unit) noexcept { return in_box(unit); }
+    );
     world.game.panel_unit_id = 0;
     clear_cycle_marks(world);
     mark_visible_local(world, lists);
-    if (changed)
+    if (picked.changed)
         mark_selection_changed(world);
-    if (selected == 0)
+    if (picked.selected == 0)
         return false;
-    if (selected == 1)
-        speak(hooks, *last_selected);
+    if (picked.selected == 1)
+        speak(hooks, *picked.last);
     else if (hooks.play_sound != nullptr)
         hooks.play_sound(hooks.context, sound_select_multiple);
     return true;
@@ -349,31 +365,22 @@ bool select_units_in_box(World& world, const VisibleLists& lists, bool toggle, c
     const Game& game = world.game;
     const auto camera_x = static_cast<int32_t>(game.camera_x);
     const auto camera_y = static_cast<int32_t>(game.camera_y);
-    const int32_t start_x = game.drag_start[0];
-    const int32_t start_y = game.drag_start[1];
-    const int32_t start_z = game.drag_start[2];
-    const int32_t end_x = game.drag_end[0];
-    const int32_t end_y = game.drag_end[1];
-    const int32_t end_z = game.drag_end[2];
-    int32_t min_x = start_x - camera_x + view_origin_x;
-    int32_t max_x = end_x - camera_x + view_origin_x;
-    int32_t min_y = start_z - (start_y >> 1) - camera_y + view_origin_y;
-    int32_t max_y = end_z - (end_y >> 1) - camera_y + view_origin_y;
-    if (max_x < min_x) {
-        const int32_t swap = min_x;
-        min_x = max_x;
-        max_x = swap;
-    }
-    if (max_y < min_y) {
-        const int32_t swap = min_y;
-        min_y = max_y;
-        max_y = swap;
-    }
+    const shared::ScreenBox box = shared::screen_box(
+        game.drag_start[0],
+        game.drag_start[1],
+        game.drag_start[2],
+        game.drag_end[0],
+        game.drag_end[1],
+        game.drag_end[2],
+        camera_x,
+        camera_y,
+        view_origin_x,
+        view_origin_y
+    );
     return select_units_taken(world, lists, toggle, hooks, [&](const Unit& unit) {
-        const int32_t x = whole(unit.position.x) - camera_x + view_origin_x;
-        const int32_t y =
-            whole(unit.position.z) - (whole(unit.position.y) >> 1) - camera_y + view_origin_y;
-        return min_x <= x && x <= max_x && min_y <= y && y <= max_y;
+        return shared::unit_in_screen_box<Unit, TaAccess>(
+            unit, box, camera_x, camera_y, view_origin_x, view_origin_y
+        );
     });
 }
 
@@ -563,15 +570,15 @@ void assign_squad(World& world, int32_t squad, const Hooks& hooks) {
     const Player* player = local_player(world);
     if (player == nullptr)
         return;
-    for_player_units(world, *player, [&](Unit& unit) {
-        if (unit.type_index == 0)
-            return true;
-        if ((unit.flags & OA_UNIT_FLAG_SELECTED) != 0)
-            set_squad(hooks, unit, squad);
-        else if (unit.squad == squad)
-            set_squad(hooks, unit, 0);
-        return true;
-    });
+    const UnitSpan span = units_of(world, player);
+    shared::assign_squad<Unit, TaAccess>(
+        span.first,
+        span.count,
+        squad,
+        OA_UNIT_FLAG_SELECTED,
+        [](const Unit& unit) noexcept { return unit.type_index != 0; },
+        [&](Unit& unit, int32_t number) { set_squad(hooks, unit, number); }
+    );
 }
 
 bool select_squad(World& world, int32_t squad, bool add, const TypeMask& skip, const Hooks& hooks) {
@@ -581,82 +588,54 @@ bool select_squad(World& world, int32_t squad, bool add, const TypeMask& skip, c
     // view on the average of the units' map positions (the signed high words,
     // divided as integers), however long after the first press, and stops
     // following a unit. 3.1c's recall leaves the camera alone; this is OA's.
-    bool already = true;
-    int32_t sum_x = 0;
-    int32_t sum_z = 0;
-    int32_t members = 0;
+    shared::SquadRecall<Unit> recall;
+    recall.already = false;
     if (const Player* player = local_player(world)) {
-        for_player_units(world, *player, [&](const Unit& unit) {
-            const bool live = selectable(world, unit);
-            const bool in_squad = unit.squad == squad;
-            const bool skipped = skip_types && in_squad &&
-                                 data::defs::category_mask_contains(&skip, unit.type_index);
-            const bool chosen = live && in_squad && !skipped;
-            const bool selected_now = (unit.flags & OA_UNIT_FLAG_SELECTED) != 0;
-            if (live && selected_now != chosen)
-                already = false;
-            if (chosen) {
-                sum_x += whole(unit.position.x);
-                sum_z += whole(unit.position.z);
-                ++members;
+        const UnitSpan span = units_of(world, player);
+        recall = shared::recall_squad<Unit, TaAccess>(
+            span.first,
+            span.count,
+            squad,
+            add,
+            OA_UNIT_FLAG_SELECTED,
+            [&](const Unit& unit) noexcept { return selectable(world, unit); },
+            [&](const Unit& unit) noexcept {
+                return skip_types && unit.squad == squad &&
+                       data::defs::category_mask_contains(&skip, unit.type_index);
             }
-            return true;
-        });
-    } else
-        already = false;
-    int32_t selected = 0;
-    if (const Player* player = local_player(world)) {
-        for_player_units(world, *player, [&](Unit& unit) {
-            if (!selectable(world, unit))
-                return true;
-            if (unit.squad == squad) {
-                if (skip_types && data::defs::category_mask_contains(&skip, unit.type_index))
-                    unit.flags &= ~OA_UNIT_FLAG_SELECTED;
-                else {
-                    unit.flags |= OA_UNIT_FLAG_SELECTED;
-                    ++selected;
-                }
-            } else if (!add)
-                unit.flags &= ~OA_UNIT_FLAG_SELECTED;
-            return true;
-        });
+        );
     }
     reset_command(hooks);
     world.game.panel_unit_id = 0;
     mark_selection_changed(world);
-    if (already && members > 0) {
+    if (recall.already && recall.members > 0) {
         if (hooks.stop_follow != nullptr)
             hooks.stop_follow(hooks.context);
         const auto pack = [](int32_t total, int32_t count) {
             return static_cast<int32_t>(static_cast<uint32_t>(total / count) << 16);
         };
-        center_camera(hooks, FixedVec3{pack(sum_x, members), 0, pack(sum_z, members)});
+        center_camera(
+            hooks,
+            FixedVec3{pack(recall.sum_x, recall.members), 0, pack(recall.sum_z, recall.members)}
+        );
     }
-    return selected > 0;
+    return recall.selected > 0;
 }
 
 bool squad_has_type(const World& world, int32_t squad, const TypeMask& mask) {
-    const Player* player = world_player(&world, world.game.local_player_index);
-    bool found = false;
-    if (player != nullptr)
-        for_player_units(world, *player, [&](const Unit& unit) {
-            found = selectable(world, unit) && unit.squad == squad &&
-                    data::defs::category_mask_contains(&mask, unit.type_index);
-            return !found;
-        });
-    return found;
+    const ConstUnitSpan span = units_of(world);
+    return shared::any_where(span.first, span.count, [&](const Unit& unit) noexcept {
+        return selectable(world, unit) && unit.squad == squad &&
+               data::defs::category_mask_contains(&mask, unit.type_index);
+    });
 }
 
 bool squad_has_armed_unit(const World& world, int32_t squad) {
-    const Player* player = world_player(&world, world.game.local_player_index);
-    bool found = false;
-    if (player != nullptr)
-        for_player_units(world, *player, [&](const Unit& unit) {
-            found = selectable(world, unit) && unit.squad == squad &&
-                    (unit.flags & OA_UNIT_FLAG_HAS_WEAPONS) != 0;
-            return !found;
-        });
-    return found;
+    const ConstUnitSpan span = units_of(world);
+    return shared::any_where(span.first, span.count, [&](const Unit& unit) noexcept {
+        return selectable(world, unit) && unit.squad == squad &&
+               (unit.flags & OA_UNIT_FLAG_HAS_WEAPONS) != 0;
+    });
 }
 
 } // namespace oa::sim::selection

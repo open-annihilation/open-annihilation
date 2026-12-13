@@ -7,13 +7,13 @@
 #include "oa/kingdoms/ui/hud/footprints.hpp"
 #include "oa/kingdoms/ui/hud/commands.hpp"
 #include "oa/kingdoms/ui/hud/unit_card.hpp"
-#include "oa/kingdoms/ui/hud/overlay.hpp"
-#include "oa/kingdoms/ui/hud/picture.hpp"
 #include "oa/kingdoms/ui/hud/plates.hpp"
 #include "oa/kingdoms/ui/hud/selection.hpp"
 #include "oa/kingdoms/ui/hud/readout.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
-#include "oa/kingdoms/ui/hud/radar.hpp"
+#include "oa/kingdoms/ui/hud/battle_widgets.hpp"
+#include "oa/kingdoms/ui/hud/messages.hpp"
+#include "oa/kingdoms/ui/hud/playfield.hpp"
 
 #include <cstdio>
 #include <cstdlib>

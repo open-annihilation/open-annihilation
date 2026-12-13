@@ -5,6 +5,8 @@
 // pixel. The palette atlas is drawn by its own reader when no picture applies.
 #include "oa/present/gpu_world/terrain_pictures.hpp"
 
+#include "oa/present/materials/installed_pack.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <limits>
@@ -111,11 +113,11 @@ TerrainPicturePlan plan_terrain_picture(
     if (texels_per_map_pixel == 0 || texels_per_map_pixel > max_texels_per_map_pixel ||
         chunk_limit < least_chunk_limit)
         return plan;
-    const uint64_t bytes = covering_picture_bytes(tiles_across, tiles_down, texels_per_map_pixel);
-    if (!terrain_picture_within_budget(bytes))
+    const uint32_t scale = kept_covering_scale(tiles_across, tiles_down, texels_per_map_pixel);
+    if (scale == 0)
         return plan;
-    const uint32_t width = picture_extent(tiles_across, texels_per_map_pixel);
-    const uint32_t height = picture_extent(tiles_down, texels_per_map_pixel);
+    const uint32_t width = picture_extent(tiles_across, scale);
+    const uint32_t height = picture_extent(tiles_down, scale);
     if (width == 0 || height == 0)
         return plan;
     const uint32_t stride = chunk_limit - 2U;
@@ -128,7 +130,7 @@ TerrainPicturePlan plan_terrain_picture(
     const std::vector<ChunkSpan> rows = cut_axis(height, chunk_limit);
     if (columns.size() * rows.size() > most_terrain_picture_chunks)
         return plan;
-    plan.texels_per_map_pixel = texels_per_map_pixel;
+    plan.texels_per_map_pixel = scale;
     plan.width = width;
     plan.height = height;
     plan.chunks.reserve(columns.size() * rows.size());
@@ -156,6 +158,32 @@ map_terrain_picture(std::string_view name, bool replacements, const materials::L
     return lookup->texture(name, {});
 }
 
+InstalledTerrainPicture map_terrain_from_packs(
+    std::string_view name,
+    bool replacements,
+    std::span<const std::filesystem::path> folders,
+    std::string_view playing_id,
+    std::string& error
+) {
+    InstalledTerrainPicture picture;
+    if (!replacements) {
+        error.clear();
+        return picture;
+    }
+    const std::unique_ptr<materials::Lookup> lookup =
+        materials::lookup_from_installed_folders(folders, true, playing_id, error);
+    if (!lookup)
+        return picture;
+    const materials::ResolvedTexture resolved = map_terrain_picture(name, true, lookup.get());
+    if (!resolved.enhanced)
+        return picture;
+    picture.enhanced = true;
+    picture.width = resolved.picture.width;
+    picture.height = resolved.picture.height;
+    picture.pixels.assign(resolved.picture.pixels.begin(), resolved.picture.pixels.end());
+    return picture;
+}
+
 TerrainFrame draw_terrain_picture(
     uint32_t tiles_across,
     uint32_t tiles_down,
@@ -165,20 +193,27 @@ TerrainFrame draw_terrain_picture(
     TerrainFrame frame;
     if (!frame_accepted(view))
         return frame;
-    const uint32_t scale = covering_scale(tiles_across, tiles_down, picture.width, picture.height);
+    const uint32_t declared =
+        covering_scale(tiles_across, tiles_down, picture.width, picture.height);
+    if (declared == 0)
+        return frame;
+    const uint64_t declared_bytes = covering_picture_bytes(tiles_across, tiles_down, declared);
+    if (picture.pixels.size() != declared_bytes)
+        return frame;
+    const uint32_t scale = kept_covering_scale(tiles_across, tiles_down, declared);
     if (scale == 0)
         return frame;
-    const uint64_t bytes = covering_picture_bytes(tiles_across, tiles_down, scale);
-    if (!terrain_picture_within_budget(bytes) || picture.pixels.size() != bytes)
-        return frame;
+    const uint32_t step = declared / scale;
     frame.width = view.width;
     frame.height = view.height;
     frame.pixels.resize(static_cast<std::size_t>(uint64_t{view.width} * view.height) * texel_bytes);
     for (uint32_t y = 0; y < view.height; ++y) {
-        const int64_t texel_y = picture_texel(view.camera_y, y, scale);
+        const int64_t kept_y = picture_texel(view.camera_y, y, scale);
+        const int64_t texel_y = kept_y < 0 ? kept_y : kept_y * int64_t{step};
         for (uint32_t x = 0; x < view.width; ++x) {
             uint8_t* pixel = frame.pixels.data() + (uint64_t{y} * view.width + x) * texel_bytes;
-            const int64_t texel_x = picture_texel(view.camera_x, x, scale);
+            const int64_t kept_x = picture_texel(view.camera_x, x, scale);
+            const int64_t texel_x = kept_x < 0 ? kept_x : kept_x * int64_t{step};
             if (texel_x < 0 || texel_y < 0 || texel_x >= int64_t{picture.width} ||
                 texel_y >= int64_t{picture.height}) {
                 write_black(pixel);

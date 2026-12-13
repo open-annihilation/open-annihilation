@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-add_library(oa-data-content-bundles src/content_bundles.cpp src/content_choice.cpp src/content_needs.cpp
+add_library(oa-data-content-bundles src/content_bundles.cpp src/content_choice.cpp
   src/content_record.cpp src/expansion_package.cpp)
 # The table checks every file against every earlier file while compiling.
 # Kingdoms' rows push that past Clang's default constexpr step limit, and
@@ -18,7 +18,7 @@ add_library(oa::data::content_bundles ALIAS oa-data-content-bundles)
 target_include_directories(oa-data-content-bundles PUBLIC include)
 target_compile_features(oa-data-content-bundles PUBLIC cxx_std_20)
 target_link_libraries(oa-data-content-bundles PUBLIC oa-base-sha256 oa-formats-oamod
-  oa-platform-preferences PRIVATE oa-options)
+  oa-formats-content-needs oa-platform-preferences PRIVATE oa-options)
 if(BUILD_TESTING)
   add_executable(oa-data-content-bundles-test tests/content_bundles_test.cpp)
   target_link_libraries(oa-data-content-bundles-test PRIVATE oa-data-content-bundles oa-test-support

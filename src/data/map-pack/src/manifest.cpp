@@ -1035,6 +1035,7 @@ void read_document_manifest(
     // A pack for the other title is still a valid manifest. The map lists
     // grey it while this game is the other one; reading the file does not.
     manifest.supported_games = std::move(needs.supported_games);
+    manifest.supported_games_written = needs.games_written;
     manifest.required_expansions = std::move(needs.required_expansions);
 
     const oamod::Node* maps = oamod::find_entry(root, "maps");
@@ -1078,7 +1079,7 @@ void read_document_manifest(
 
 } // namespace
 
-bool kingdoms_pack(const std::vector<std::string>& games) {
+bool kingdoms_pack(std::span<const std::string> games) {
     if (games.empty())
         return false;
     const oa::platform::GameIdentity& kingdoms = oa::platform::kingdoms();

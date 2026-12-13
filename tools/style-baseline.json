@@ -459,7 +459,7 @@
    "tier-heap-container": 4
   },
   "src/sim/script-state/src/script_state.cpp": {
-   "tier-heap-container": 4
+   "tier-heap-container": 3
   },
   "src/sim/script-vm/include/oa/sim/script_vm.hpp": {
    "tier-heap-container": 4,
@@ -493,9 +493,6 @@
   },
   "src/sim/unit-movement/include/oa/sim/unit_movement/movement.hpp": {
    "tier-virtual": 5
-  },
-  "src/sim/unit-script/src/unit_script.cpp": {
-   "tier-heap-container": 1
   },
   "src/sim/unit-spawn/include/oa/sim/unit_spawn/legacy_views.hpp": {
    "tier-heap-container": 7

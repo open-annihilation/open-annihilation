@@ -6,6 +6,7 @@
 
 #include "oa/present/materials/installed_pack.hpp"
 
+#include "oa/formats/content_needs.hpp"
 #include "oa/formats/graphics_pack.hpp"
 
 #include <cstdint>
@@ -150,6 +151,82 @@ bool install_asset(
     return true;
 }
 
+/// Reads a folder's manifest.
+///
+/// @param folder the pack folder
+/// @param[out] manifest the manifest
+/// @param[out] error why it was not read
+/// @return true when the manifest was read
+bool read_manifest_file(const fs::path& folder, packs::Manifest& manifest, std::string& error) {
+    fs::path manifest_path;
+    if (!join_pack_file(folder, packs::manifest_file, manifest_path, error))
+        return false;
+    std::vector<uint8_t> manifest_bytes;
+    if (!read_capped(manifest_path, 256u * 1024u, manifest_bytes, error))
+        return false;
+    std::vector<packs::Problem> problems;
+    if (!packs::read_manifest(manifest_bytes, manifest, problems)) {
+        error = problems.empty() ? "the pack's manifest cannot be read"
+                                 : packs::describe(problems.front());
+        return false;
+    }
+    return true;
+}
+
+/// Installs one manifest's assets into a lookup.
+///
+/// @param folder the pack folder
+/// @param manifest the manifest
+/// @param lookup the lookup
+/// @param[out] error why an asset was not installed
+/// @return true when every asset was installed
+bool install_manifest(
+    const fs::path& folder, const packs::Manifest& manifest, Lookup& lookup, std::string& error
+) {
+    const AssetSource source{manifest.id, manifest.priority};
+    for (const packs::Asset& asset : manifest.assets) {
+        if (!install_asset(folder, asset, source, lookup, error))
+            return false;
+    }
+    if (manifest.shader.empty())
+        return true;
+    fs::path shader_path;
+    if (!join_pack_file(folder, manifest.shader, shader_path, error))
+        return false;
+    std::vector<uint8_t> shader;
+    if (!read_capped(shader_path, most_shader_bytes, shader, error))
+        return false;
+    if (shader.empty()) {
+        error = "the pack's shader is empty";
+        return false;
+    }
+    return true;
+}
+
+/// Loads one folder into a new lookup, without asking which game it is for.
+///
+/// @param folder the pack folder
+/// @param[out] error why it was not loaded
+/// @return the lookup, or null
+std::unique_ptr<Lookup> load_folder(const fs::path& folder, std::string& error) {
+    try {
+        packs::Manifest manifest;
+        if (!read_manifest_file(folder, manifest, error))
+            return nullptr;
+        std::unique_ptr<Lookup> lookup = make_lookup(true);
+        if (!lookup) {
+            error = "the picture does not claim programmable materials";
+            return nullptr;
+        }
+        if (!install_manifest(folder, manifest, *lookup, error))
+            return nullptr;
+        return lookup;
+    } catch (const std::exception&) {
+        error = "the pack folder could not be read";
+        return nullptr;
+    }
+}
+
 } // namespace
 
 std::unique_ptr<Lookup> lookup_from_installed_folder(
@@ -160,42 +237,39 @@ std::unique_ptr<Lookup> lookup_from_installed_folder(
         return nullptr;
     }
     error.clear();
+    return load_folder(folder, error);
+}
+
+std::unique_ptr<Lookup> lookup_from_installed_folders(
+    std::span<const fs::path> folders,
+    bool programmable_materials,
+    std::string_view playing_id,
+    std::string& error
+) {
+    if (!programmable_materials) {
+        error.clear();
+        return nullptr;
+    }
+    error.clear();
     try {
-        fs::path manifest_path;
-        if (!join_pack_file(folder, packs::manifest_file, manifest_path, error))
-            return nullptr;
-        std::vector<uint8_t> manifest_bytes;
-        if (!read_capped(manifest_path, 256u * 1024u, manifest_bytes, error))
-            return nullptr;
-        packs::Manifest manifest;
-        std::vector<packs::Problem> problems;
-        if (!packs::read_manifest(manifest_bytes, manifest, problems)) {
-            error = problems.empty() ? "the pack's manifest cannot be read"
-                                     : packs::describe(problems.front());
-            return nullptr;
-        }
         std::unique_ptr<Lookup> lookup = make_lookup(true);
         if (!lookup) {
             error = "the picture does not claim programmable materials";
             return nullptr;
         }
-        const AssetSource source{manifest.id, manifest.priority};
-        for (const packs::Asset& asset : manifest.assets) {
-            if (!install_asset(folder, asset, source, *lookup, error))
+        for (const fs::path& folder : folders) {
+            packs::Manifest manifest;
+            if (!read_manifest_file(folder, manifest, error))
+                return nullptr;
+            const std::string refusal = oa::formats::content_needs::package_game_refusal(
+                manifest.supported_games, playing_id
+            );
+            if (!refusal.empty())
+                continue;
+            if (!install_manifest(folder, manifest, *lookup, error))
                 return nullptr;
         }
-        if (!manifest.shader.empty()) {
-            fs::path shader_path;
-            if (!join_pack_file(folder, manifest.shader, shader_path, error))
-                return nullptr;
-            std::vector<uint8_t> shader;
-            if (!read_capped(shader_path, most_shader_bytes, shader, error))
-                return nullptr;
-            if (shader.empty()) {
-                error = "the pack's shader is empty";
-                return nullptr;
-            }
-        }
+        error.clear();
         return lookup;
     } catch (const std::exception&) {
         error = "the pack folder could not be read";

@@ -177,11 +177,12 @@ struct Tally {
 
 // A host whose GET and SET go to the engine's handlers, checking each mounted
 // GET against the extension table.
+template <class Services>
 struct CheckingHost : us::test::RecordingHost {
     CheckingHost(
         oa::World* world,
         oa::Unit* unit,
-        const us::UnitValueServices& services,
+        const Services& services,
         Tally& tally,
         std::string name,
         size_t pieces
@@ -222,9 +223,9 @@ struct CheckingHost : us::test::RecordingHost {
         us::unit_script_set_value(world, unit, selector, value, services);
     }
 
-    oa::World* world;
-    oa::Unit* unit;
-    us::UnitValueServices services;
+    oa::World* world{};
+    oa::Unit* unit{};
+    Services services;
     Tally& tally;
     std::string name;
     std::set<uint32_t> walked;

@@ -65,8 +65,8 @@ None with other hacks.
   `src/app/netgame/wire_rules_binding.cpp`.
 - `src/netgame/match/src/session_lobby.cpp` copies it to
   `Session::publish_without_password`.
-- `session_update_game_info` in `src/netgame/session/session.cpp` and
-  `engine_set_session_desc` in `src/netgame/dplay/engine.cpp` apply it.
+- `session_update_game_info` in `src/netgame/transport/src/session.cpp` and
+  `engine_set_session_desc` in `src/netgame/transport/src/engine.cpp` apply it.
   The engine-side field is `Engine::publish_without_password`.
 - Tests:
   - `join_and_description_messages_carry_what_the_game_sends` in

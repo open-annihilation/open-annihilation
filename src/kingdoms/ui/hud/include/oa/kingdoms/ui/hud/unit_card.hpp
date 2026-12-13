@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Bottom bar, unit card and the desktop that holds them. These routines have no body yet.
+// Bottom bar, unit card and the selection display. These routines have no body yet.
 #pragma once
 
 #include <span>

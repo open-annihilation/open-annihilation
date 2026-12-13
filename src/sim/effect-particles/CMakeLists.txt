@@ -4,7 +4,7 @@
 add_library(oa-sim-effect-particles src/particles.cpp src/explosions.cpp)
 add_library(oa::sim::effect_particles ALIAS oa-sim-effect-particles)
 target_include_directories(oa-sim-effect-particles PUBLIC include)
-target_link_libraries(oa-sim-effect-particles PUBLIC oa-core-types oa-sim-sprite-animation oa-base-game-math oa-base-geometry oa-sim-unit-movement oa-data-limits)
+target_link_libraries(oa-sim-effect-particles PUBLIC oa-core-types oa-sim-sprite-animation oa-base-game-math oa-base-geometry oa-sim-unit-movement oa-data-limits oa-sim-debris-pool)
 target_compile_features(oa-sim-effect-particles PUBLIC cxx_std_20)
 if(TARGET oa-options)
   target_link_libraries(oa-sim-effect-particles PUBLIC oa-options)

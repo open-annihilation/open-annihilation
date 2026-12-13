@@ -7,6 +7,7 @@
 #include "oa/core/unit.h"
 #include "oa/core/world.h"
 #include "oa/data/limits.hpp"
+#include "oa/sim/debris_pool.hpp"
 #include "oa/sim/unit_movement/movement.hpp"
 #include "oa/formats/gaf.hpp"
 #include "oa/sim/sprite_animation.hpp"
@@ -22,11 +23,13 @@ struct Model;
 // Sprite and pixel effects the simulation spawns and advances: the ten
 // ordered emitter lists, the 300-record explosion table with its three
 // procedural flash tiers, the hundred whole-piece debris slots, and the 300
-// polygon fragments a shattering piece breaks into. They live here, not in
-// the Game record, whose effect_layers and sprite_and_effect_tables stand in
-// for them. The particles draw from the rand() random stream, so spawns stay
-// in the game's order even when a record cannot be stored; shattering draws
-// from the synced stream every player shares.
+// polygon fragments a shattering piece breaks into. The slots' flight is
+// oa::sim::debris_pool, which both games call with their own piece record.
+// They live here, not in the Game record, whose effect_layers and
+// sprite_and_effect_tables stand in for them. The particles draw from the
+// rand() random stream, so spawns stay in the game's order even when a
+// record cannot be stored; shattering draws from the synced stream every
+// player shares.
 namespace oa::sim::effect_particles {
 
 // Boundaries owned by the match: both generators and two terrain queries.
@@ -240,7 +243,7 @@ inline constexpr uint16_t wake_pool_capacity = 4096;
 inline constexpr uint16_t smoke_pool_capacity = 8192;
 
 inline constexpr int32_t explosion_capacity = 300;
-inline constexpr int32_t debris_capacity = 100;
+inline constexpr int32_t debris_capacity = oa::sim::debris_pool::slot_count;
 inline constexpr int32_t flash_tier_count = 3;
 inline constexpr int32_t fragment_capacity = 300;
 
@@ -298,13 +301,14 @@ struct ShatterFragment {
     FragmentLook look{};
 };
 
-// COB explode flags as packed into DebrisPiece.flags.
-inline constexpr uint32_t debris_fire = 0x01U;
-inline constexpr uint32_t debris_smoke = 0x02U;
-inline constexpr uint32_t debris_shatter = 0x04U;
-inline constexpr uint32_t debris_fall = 0x08U;
-inline constexpr uint32_t debris_explode_on_landing = 0x10U;
-inline constexpr uint32_t debris_shatter_explodes = 0x20U;
+// COB explode flags as packed into DebrisPiece.flags. The values are the
+// pool's, so a caller of either game tests the same bits.
+inline constexpr uint32_t debris_fire = oa::sim::debris_pool::fire;
+inline constexpr uint32_t debris_smoke = oa::sim::debris_pool::smoke;
+inline constexpr uint32_t debris_shatter = oa::sim::debris_pool::shatter;
+inline constexpr uint32_t debris_fall = oa::sim::debris_pool::fall;
+inline constexpr uint32_t debris_explode_on_landing = oa::sim::debris_pool::explode_on_landing;
+inline constexpr uint32_t debris_shatter_explodes = oa::sim::debris_pool::shatter_explodes;
 
 // The debris request a COB explode builds, followed by what it copies of the
 // piece: its rotation words, its origin and its loaded object.

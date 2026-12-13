@@ -45,6 +45,7 @@ target_link_libraries(oa-tool-commands
     oa-data-map-pack oa-data-map-fit oa-data-script-host oa-data-mutator-import
     oa-data-mutators oa-data-defs oa-data-defs-assets oa-formats-tdf
     oa-formats-oamod oa-formats-oamut oa-formats-oabrain oa-formats-oakeys oa-formats-oann
+    oa-formats-graphics-pack
     oa-data-key-library oa-ui-key-bindings oa-ui-kit
     oa-data-neural
     oa-formats-soft-mutator oa-formats-json oa-formats-ota oa-formats-tnt
@@ -78,8 +79,9 @@ if(BUILD_TESTING)
   # source and stand-in game folders are left in the test's working folder.
   add_executable(oa-tool-pack-map-test tests/pack_map_test.cpp)
   target_link_libraries(oa-tool-pack-map-test PRIVATE oa-tool-commands oa-data-map-pack
-    oa-data-map-fit oa-app-package-install oa-formats-hpi oa-formats-zip oa-formats-png
-    oa-formats-tnt oa-base-sha256 oa-platform-shims oa-test-support oa-test-game-data oa-options)
+    oa-data-map-fit oa-app-package-install oa-app-map-packs oa-formats-hpi oa-formats-zip
+    oa-formats-png oa-formats-tnt oa-base-sha256 oa-platform-shims oa-test-support
+    oa-test-game-data oa-options)
   add_test(NAME tools-oa-tool-pack-map COMMAND oa-tool-pack-map-test)
   set_tests_properties(tools-oa-tool-pack-map PROPERTIES TIMEOUT 60)
   oa_add_kingdoms_game_data_test(kingdoms-map-pack-data oa-tool-pack-map-test --kingdoms)

@@ -8,8 +8,10 @@ The next link is the record's first 16-bit field and the previous link is the fi
 
 The three heads are fields of the match. `active_list` is `KingdomsGame.feature_index`: a taken slot is linked there. `settled_list` is `KingdomsGame.feature_slot`: a slot that has stopped is linked there. `free_list` is `KingdomsGame.feature_extra`: a removed slot is linked back there. The free head is an unsigned word. A move reads and writes it as a signed index.
 
-No routine of this module is declared. `pool_not_implemented` is empty, and `not_implemented_routines()` returns it. `not_implemented` prints `not implemented:` and a name, then ends the program.
+`FeatureAnimation` is one record: `next` at the first 16-bit field, `prev` at the next, then the bytes the list move does not read. `sim_unlink_feature_slot` takes that record off the list that holds it and pushes it onto the 32-bit head the caller passes. The heads it searches are `active_list`, `settled_list` and `free_list`, in that order. The free head is read and written as a signed index. A slot is indexed as it is given.
 
-`kingdoms-sim-features` prints that empty list and the parameters, checks the record size, the link and the three heads, and checks that `not_implemented` ends the program and names what it was given.
+`pool_not_implemented` is empty, and `not_implemented_routines()` returns it. `not_implemented` prints `not implemented:` and a name, then ends the program.
 
-The feature-animation record is not a pinned record of its own. This module supplies its size, the link that ends a list and the three heads.
+`kingdoms-sim-features` prints that empty list and the parameters, checks the record size, the link and the three heads, checks that `not_implemented` ends the program and names what it was given, and checks the list move on hand-built lists.
+
+The feature-animation record is pinned here for its size and its two links. The bytes after the links stay unnamed.

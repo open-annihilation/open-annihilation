@@ -4,9 +4,10 @@
 #pragma once
 
 // Kingdoms options kept in memory. A caller that saves them writes the same
-// names into the engine's preferences file. The fallback for each option is
-// the value the caller's record already holds.
+// names into the engine's preferences file. A missing value plays as the
+// caller's own, except GameSpeed (10), AllowCreon (1) and the language.
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -15,11 +16,24 @@
 
 namespace oa::kingdoms::platform {
 
-/// Language played when InterfaceOptions\\Language is missing or empty.
+/// Language played when InterfaceOptions\\Language is missing, empty, or too long.
 inline constexpr std::string_view default_language = "english";
+
+/// Bytes InterfaceOptions\\Language accepts, counting the terminating zero.
+/// A stored name of this length or longer plays as default_language.
+inline constexpr std::size_t language_limit = 64;
 
 /// UseHardwareCursor when RendererOptions has no such value.
 inline constexpr bool default_hardware_cursor = false;
+
+/// GameSpeed when InterfaceOptions has no such value.
+inline constexpr int32_t default_game_speed = 10;
+
+/// AllowCreon when GameOptions has no such value.
+inline constexpr int32_t default_allow_creon = 1;
+
+/// Section a mission script uses. The script names the value, which is an exact dword.
+inline constexpr std::string_view mission_script_section = "Mission Scripts";
 
 /// Inclusive range of VisualOptions\\UnitRedrawPct.
 inline constexpr int32_t unit_redraw_minimum = 0;
@@ -41,20 +55,42 @@ enum class OptionKind : uint8_t {
 ///
 /// `low` and `high` apply to a ranged option and to a side choice. A flag
 /// uses 0 and 1. An exact dword ignores them.
+///
+/// When `stated_fallback` is set, a missing value plays as `fallback`.
+/// Otherwise it plays as the value the caller passes. That value is not
+/// clamped, except that a side choice above 3 plays as 7.
 struct OptionSpec {
     std::string_view section;
     std::string_view name;
     OptionKind kind{OptionKind::exact};
     int32_t low{0};
     int32_t high{0};
+    bool stated_fallback{false};
+    int32_t fallback{0};
 };
 
-/// Game, visual and renderer options, with the range each one keeps.
+/// One text option and how many bytes its reader accepts, counting the terminating zero.
 ///
-/// The seven game flags, the two side choices, MonarchDeath, MultiTimeOutSecs
-/// and FavoriteUnitsPerPlayer come from the game-options record. The screen
-/// size, the visual flags and the three visual ranges come from the visual
-/// record, and UseHardwareCursor from the renderer record.
+/// A stored text of `capacity` or longer is missing. When `empty_is_default`
+/// is set, a missing, empty, or over-long text plays as `empty_text`.
+struct TextOptionSpec {
+    std::string_view section;
+    std::string_view name;
+    uint32_t capacity{0};
+    bool empty_is_default{false};
+    std::string_view empty_text{};
+};
+
+/// Game, interface, sound and visual options, with the range each one keeps.
+///
+/// Names match without regard to letter case. The fallback is the caller's own
+/// value, except AllowCreon, which plays as 1 when missing, and GameSpeed,
+/// which plays as 10 when missing.
+///
+/// The last row is the flag whose section is "Game" joined to "Options" and
+/// whose name is "corpse", "allowed", "frozen", "bluefire" and "reloadtime"
+/// joined. A mission script's own value is not a row: it is an exact dword
+/// under mission_script_section, named by the script.
 inline constexpr OptionSpec option_rules[] = {
     {"GameOptions", "RandomStartLocations", OptionKind::flag, 0, 1},
     {"GameOptions", "MappingOn", OptionKind::flag, 0, 1},
@@ -86,12 +122,39 @@ inline constexpr OptionSpec option_rules[] = {
      unit_redraw_minimum,
      unit_redraw_maximum},
     {"RendererOptions", "UseHardwareCursor", OptionKind::flag, 0, 1},
+    {"ConsoleOptions", "NoShake", OptionKind::flag, 0, 1},
+    {"GameOptions", "AllowCreon", OptionKind::flag, 0, 1, true, default_allow_creon},
+    {"InterfaceOptions", "ChatLevel", OptionKind::flag, 0, 1},
+    {"InterfaceOptions", "UseLeftClickIface", OptionKind::flag, 0, 1},
+    {"InterfaceOptions", "UseDefaultAlt", OptionKind::flag, 0, 1},
+    {"InterfaceOptions", "DisplayOnScreenClock", OptionKind::flag, 0, 1},
+    {"InterfaceOptions", "TextScrollTime", OptionKind::ranged, 0, 20},
+    {"InterfaceOptions", "MaxTextLines", OptionKind::ranged, 0, 20},
+    {"InterfaceOptions", "ScrollSpeed", OptionKind::ranged, 1, 64},
+    {"InterfaceOptions", "GameSpeed", OptionKind::ranged, 0, 20, true, default_game_speed},
+    {"MusicOptions", "MusicOn", OptionKind::flag, 0, 1},
+    {"MusicOptions", "MusicVolume", OptionKind::ranged, 0, 127},
+    {"SoundOptions", "SoundVolume", OptionKind::ranged, 0, 64},
+    {"SoundOptions", "SoundMode", OptionKind::flag, 0, 1},
+    {"SoundOptions", "SpeechFXOn", OptionKind::flag, 0, 1},
+    {"GameOptions", "corpseallowedfrozenbluefirereloadtime", OptionKind::flag, 0, 1},
+};
+
+/// Text the game reads, with the byte count each reader accepts.
+inline constexpr TextOptionSpec text_rules[] = {
+    {"InterfaceOptions", "Language", 64, true, default_language},
+    {"GameOptions", "IPAddress", 16, false, ""},
+    {"GameOptions", "PlayerName", 16, false, ""},
+    {"GameOptions", "GameName", 16, false, ""},
+    {"GameOptions", "GamePassword", 16, false, ""},
+    {"GameOptions", "FavoriteUser", 256, false, ""},
+    {"GameOptions", "FavoriteCampaign", 256, false, ""},
 };
 
 /// Returns the language a stored name plays as.
 ///
-/// An empty name plays as default_language. Any other name is kept, including
-/// its letters' case.
+/// An empty name, or a name of language_limit bytes or more, plays as
+/// default_language. Any shorter name is kept, including its letters' case.
 ///
 /// @param stored the stored name; empty when the option is missing
 /// @return the name to play
@@ -113,6 +176,10 @@ inline constexpr OptionSpec option_rules[] = {
 ) noexcept;
 
 /// Kingdoms options, keyed by section and name, as in InterfaceOptions\\Language.
+///
+/// A preference key is `section\\name`, or `name` when the section is empty.
+/// Letter case does not matter. The other game's setting keys use
+/// `section|name`, so the two can share one preferences file.
 class Options {
   public:
 
@@ -189,7 +256,9 @@ class Options {
     /// @return the flag
     [[nodiscard]] bool flag(std::string_view section, std::string_view name, bool fallback) const;
 
-    /// Returns the language option, or default_language when it is missing or empty.
+    /// Returns the language option.
+    ///
+    /// A missing, empty, or over-long name plays as default_language.
     ///
     /// @return the name to play
     [[nodiscard]] std::string language() const;
@@ -197,7 +266,8 @@ class Options {
     /// Copies the options into preference entries.
     ///
     /// Each key is `section\\name`, or `name` when the section is empty. The
-    /// map is suitable for the engine's preferences file.
+    /// map is suitable for the engine's preferences file. A key of the other
+    /// game, written as `section|name`, is a different entry.
     ///
     /// @return the entries
     [[nodiscard]] std::map<std::string, std::string> preference_entries() const;
@@ -216,14 +286,43 @@ class Options {
     /// @return `section\\name`, or `name` when the section is empty
     [[nodiscard]] static std::string key_of(std::string_view section, std::string_view name);
 
+    [[nodiscard]] const std::string* find_value(std::string_view key) const;
+    [[nodiscard]] std::string* find_value(std::string_view key);
+
     std::map<std::string, std::string> values_{};
 };
+
+/// Returns the text `spec` plays.
+///
+/// A missing text, or one of `spec.capacity` bytes or more, plays as
+/// `fallback`, unless `spec` says an empty text plays as its own default.
+/// A stored empty text plays as that default or as an empty name.
+///
+/// @param options the stored options
+/// @param spec the name and the byte count
+/// @param fallback the text used when the stored text is missing and has no default
+/// @return the text to play
+[[nodiscard]] std::string
+text_value(const Options& options, const TextOptionSpec& spec, std::string_view fallback);
+
+/// Returns a mission script's exact dword, or `fallback` when it is missing.
+///
+/// The section is mission_script_section. The script chooses `name`. The stored
+/// bits are kept, including a value with the high bit set.
+///
+/// @param options the stored options
+/// @param name the value the script named
+/// @param fallback the value used when the value is missing or not a whole dword
+/// @return the value to play
+[[nodiscard]] int32_t
+mission_script_dword(const Options& options, std::string_view name, int32_t fallback);
 
 /// Returns the value `spec` plays, using `fallback` when the option is missing.
 ///
 /// A flag is 1 or 0. A side choice above 3, including a fallback above 3, is 7.
 /// An exact dword is the stored bits. `fallback` is the caller's own value and
-/// is not clamped, except for that side-choice step.
+/// is not clamped, except for that side-choice step. An option that states a
+/// constant uses that constant instead of `fallback` when the value is missing.
 ///
 /// @param options the stored options
 /// @param spec the name, kind and range

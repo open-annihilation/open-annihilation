@@ -21,6 +21,10 @@ The pack layer is never part of that game.
   reads the store's mounted pack layer, and borrows the store.
   `layer_files` lists the paths the store would show: the OTA and the TNT at
   `maps/<stem>@<id>.ota` and `.tnt`, and every other file at its own path.
+- `versions_for` answers the terrain versions a pack's supported games
+  accept: Kingdoms when every id is Kingdoms or its demo, Total
+  Annihilation otherwise. `check_map` and `uses_of` take that answer. They
+  have no default, so a caller cannot leave the pack's game out.
 - `uses_of` names the features and units the map places, and where each name
   was written. `features_from` is parallel to the feature names ("the TNT"
   or "Schema 2's features"). `units_from` is parallel to the unit names

@@ -37,6 +37,7 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr std::string_view kPackId = "isles";
+constexpr map_fit::TerrainVersions kTotala = map_fit::TerrainVersions::total_annihilation;
 
 const char* kBaseFeatures = "[rock1]\n"
                             "{\n"
@@ -483,7 +484,9 @@ WrittenMap isle_map(
 /// @return the result
 map_fit::Fit check_folder(const Game& game, const WrittenMap& written, std::string_view id) {
     const auto files = map_fit::folder_map_files(written.folder, written.entry, id);
-    return map_fit::check_map(*game.store, game.names, *files, written.entry, id, game.layout);
+    return map_fit::check_map(
+        *game.store, game.names, *files, written.entry, id, game.layout, kTotala
+    );
 }
 
 /// Mounts a map and requires the same result as the folder check.
@@ -504,8 +507,9 @@ void expect_same_mounted(Game& game, const WrittenMap& written, const map_fit::F
         return;
     }
     const auto files = map_fit::mounted_map_files(*game.store);
-    const auto mounted =
-        map_fit::check_map(*game.store, game.names, *files, written.entry, kPackId, game.layout);
+    const auto mounted = map_fit::check_map(
+        *game.store, game.names, *files, written.entry, kPackId, game.layout, kTotala
+    );
     if (!same_fit(folder_fit, mounted)) {
         std::fprintf(stderr, "folder and mounted results differ\nfolder:\n");
         print_failures(folder_fit);
@@ -662,7 +666,7 @@ void check_uses(const oa::data::defs::DataLayout& layout) {
     const auto tnt_bytes = tnt_named({"isle_rock", "tree1", "torch"});
     map_fit::MapUses uses;
     std::string error;
-    OA_CHECK(map_fit::uses_of(ota, tnt_bytes, layout, uses, &error));
+    OA_CHECK(map_fit::uses_of(ota, tnt_bytes, layout, uses, &error, kTotala));
     OA_CHECK(error.empty());
     const char* features[] = {"isle_rock", "tree1", "torch", "rock1", "isle_rock", "loop"};
     const char* from[] = {
@@ -693,11 +697,11 @@ void check_uses(const oa::data::defs::DataLayout& layout) {
     kept.units.push_back("stay");
     kept.units_from.push_back("Schema 0's units");
     const auto bad = bytes_of("[");
-    OA_CHECK(!map_fit::uses_of(bad, tnt_bytes, layout, kept, &error));
+    OA_CHECK(!map_fit::uses_of(bad, tnt_bytes, layout, kept, &error, kTotala));
     OA_CHECK(error.starts_with("OTA: "));
     OA_CHECK(kept.features.size() == 1 && kept.features[0] == "stay");
     OA_CHECK(kept.units.size() == 1 && kept.units[0] == "stay");
-    OA_CHECK(!map_fit::uses_of(bad, tnt_bytes, layout, kept, nullptr));
+    OA_CHECK(!map_fit::uses_of(bad, tnt_bytes, layout, kept, nullptr, kTotala));
     OA_CHECK(kept.features.size() == 1 && kept.units.size() == 1);
 }
 
@@ -830,7 +834,7 @@ void check_accepted_versions(const oa::data::defs::DataLayout& layout) {
     const auto crt = scenario_unit("ARCHER");
     map_fit::MapUses uses;
     std::string error;
-    OA_CHECK(map_fit::uses_of(ota, ta_tnt, crt, layout, uses, &error));
+    OA_CHECK(map_fit::uses_of(ota, ta_tnt, crt, layout, uses, &error, kTotala));
     OA_CHECK(error.empty());
     OA_CHECK(uses.units.empty());
     OA_CHECK(!uses.scenario);
@@ -925,7 +929,7 @@ void check_isolated(Game& game, const WrittenMap& fitting, const map_fit::Fit& b
     }
     const auto folder_files = map_fit::folder_map_files(fitting.folder, fitting.entry, kPackId);
     const auto during = map_fit::check_map(
-        *game.store, game.names, *folder_files, fitting.entry, kPackId, game.layout
+        *game.store, game.names, *folder_files, fitting.entry, kPackId, game.layout, kTotala
     );
     if (!same_fit(before, during)) {
         std::fprintf(stderr, "the folder check changed while another map was mounted\n");
@@ -937,8 +941,9 @@ void check_isolated(Game& game, const WrittenMap& fitting, const map_fit::Fit& b
         OA_CHECK(failure.rule != map_fit::Rule::isolated);
 
     const auto mounted = map_fit::mounted_map_files(*game.store);
-    const auto fit =
-        map_fit::check_map(*game.store, game.names, *mounted, fitting.entry, kPackId, game.layout);
+    const auto fit = map_fit::check_map(
+        *game.store, game.names, *mounted, fitting.entry, kPackId, game.layout, kTotala
+    );
     bool saw = false;
     for (const auto& failure : fit.failures) {
         if (failure.rule == map_fit::Rule::isolated && failure.subject == "other pack" &&
@@ -1269,12 +1274,14 @@ void installed_game() {
         OA_CHECK(!store.provided_above_pack_layer(file.path));
     }
     const auto files = map_fit::folder_map_files(fitting.folder, fitting.entry, id);
-    const auto fitted = map_fit::check_map(store, names, *files, fitting.entry, id, layout);
+    const auto fitted =
+        map_fit::check_map(store, names, *files, fitting.entry, id, layout, kTotala);
     expect_fits(fitted);
 
     const auto clashing = write_marker(true);
     const auto clash_files = map_fit::folder_map_files(clashing.folder, clashing.entry, id);
-    const auto clash = map_fit::check_map(store, names, *clash_files, clashing.entry, id, layout);
+    const auto clash =
+        map_fit::check_map(store, names, *clash_files, clashing.entry, id, layout, kTotala);
     const auto known = names.feature_sections.find(std::string("dragonsteeth"));
     OA_CHECK(known != names.feature_sections.end());
     if (known == names.feature_sections.end())

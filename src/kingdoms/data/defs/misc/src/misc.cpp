@@ -27,8 +27,8 @@ constexpr std::size_t kTrackFieldCap = 0x100;
 constexpr std::size_t kTrackNumberLimit = 31;
 
 struct KeySchemaEntry {
-    int32_t code;
-    const char* name;
+    int32_t code = 0;
+    const char* name = nullptr;
 };
 
 #include "key_schema.inc"

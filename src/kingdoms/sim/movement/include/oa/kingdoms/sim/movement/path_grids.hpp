@@ -4,36 +4,22 @@
 // Shoreline samples and the path grid of each movement class.
 #pragma once
 
+#include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/data/defs_movement.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include <string_view>
+#include <vector>
 
 namespace oa::kingdoms::sim::movement {
-
-/// Movement classes the path-grid pass walks, CLASS0 through CLASS31.
-inline constexpr std::size_t path_move_class_count = 32;
 
 /// Start positions the pass turns into shoreline samples.
 inline constexpr int32_t path_start_count = 10;
 
 /// Shoreline directions stored on one sample.
 inline constexpr int32_t path_shore_slots = 24;
-
-/// Bytes of one shoreline sample: a live byte, a packed tile and twenty-four slots.
-inline constexpr std::size_t path_sample_bytes = 101;
-
-/// Bytes before the first shoreline slot.
-inline constexpr std::size_t path_sample_header_bytes = 5;
-
-/// Bytes of a start position: horizontal, height, vertical.
-inline constexpr std::size_t path_position_bytes = 12;
-
-/// Byte offset of the vertical word inside a start position.
-inline constexpr std::size_t path_position_z = 8;
 
 /// Logical shift from a 16.16 start position to a tile index.
 ///
@@ -55,52 +41,84 @@ inline constexpr std::size_t path_setup_progress_index = 5;
 /// Bytes from load_percent to that progress byte.
 inline constexpr std::size_t path_setup_progress_after_load_percent = 6;
 
-/// One list of 101-byte shoreline samples.
-///
-/// `begin` is the first byte, `end` is one past the last sample, and `limit`
-/// is one past the bytes reserved for the list. The insert hook may move all
-/// three when it grows the list.
-struct PathSampleList {
-    uint8_t* begin{};
-    uint8_t* end{};
-    uint8_t* limit{};
+#pragma pack(push, 1)
+
+/// One map tile, a column and a row.
+struct PathTile {
+    uint16_t column{};
+    uint16_t row{};
 };
 
-/// Calls the path-grid pass makes into the rest of the match.
+OA_ASSERT_SIZE(PathTile, 4);
+OA_ASSERT_OFFSET(PathTile, column, 0);
+OA_ASSERT_OFFSET(PathTile, row, 2);
+
+/// One shoreline sample.
 ///
-/// A null function pointer skips that call. The sample pointer passed to
-/// `insert_samples` is valid only until the call returns; the hook copies it.
+/// The live byte is first. The sample's own tile follows, then twenty-four
+/// shore tiles. A walk writes one packed tile into a shore slot. A clear
+/// writes zero in the live byte and all-ones in every sixteen-bit word after it.
+struct PathShoreSample {
+    uint8_t live{};
+    PathTile tile{};
+    PathTile shores[24]{};
+};
+
+OA_ASSERT_SIZE(PathShoreSample, 101);
+OA_ASSERT_OFFSET(PathShoreSample, live, 0);
+OA_ASSERT_OFFSET(PathShoreSample, tile, 1);
+OA_ASSERT_OFFSET(PathShoreSample, shores, 5);
+
+/// A start position: horizontal 16.16, height, then vertical 16.16.
+///
+/// The tile of a start position is the horizontal word and the vertical word
+/// each shifted right by path_position_tile_shift as an unsigned value, and
+/// each result kept as sixteen bits. The height word is not a tile.
+struct PathStartPosition {
+    uint32_t horizontal{};
+    uint32_t height{};
+    uint32_t vertical{};
+};
+
+OA_ASSERT_SIZE(PathStartPosition, 12);
+OA_ASSERT_OFFSET(PathStartPosition, horizontal, 0);
+OA_ASSERT_OFFSET(PathStartPosition, height, 4);
+OA_ASSERT_OFFSET(PathStartPosition, vertical, 8);
+
+#pragma pack(pop)
+
+/// Calls this pass makes into the rest of the match.
+///
+/// Each function must be set. A call through an unset one ends the program
+/// and names the hook. The program has no path that skips the call.
 struct PathGridHooks {
     void* context{};
 
-    /// Looks up start position `id` on mission record `mission`.
+    /// Looks up start position `id` on the mission record. Must be set.
     ///
-    /// Writes path_position_bytes at `position`: horizontal 16.16, height, then
-    /// vertical 16.16. Returns nonzero when that id is present. Null returns
-    /// zero and writes nothing.
-    int32_t (*start_position)(void* context, uint32_t mission, uint8_t* position, int32_t id){};
-
-    /// Clears one shoreline sample. Null leaves the zeroes the caller prepared.
-    void (*clear_sample)(void* context, uint8_t* sample){};
-
-    /// Walks one shoreline direction from the packed tile at `tile`.
-    ///
-    /// `slot` runs from 0 to path_shore_slots - 1. Writes four bytes at `out`.
-    /// The low eight bits of the return are nonzero when the walk stays on the
-    /// map. Null returns zero.
-    int32_t (*shore_slot)(void* context, const uint8_t* tile, int32_t slot, uint8_t* out){};
-
-    /// Inserts `count` copies of a shoreline sample at `at` in `list`.
-    ///
-    /// The pass calls this with `at` equal to the list's end and `count` 1.
-    /// Null leaves the list unchanged.
-    void (*insert_samples)(
-        void* context, PathSampleList* list, uint8_t* at, uint32_t count, const uint8_t* sample
+    /// Called on `mission`. Writes the twelve-byte position: horizontal 16.16,
+    /// height, then vertical 16.16. Any nonzero return means that id is present.
+    int32_t (*start_position)(
+        void* context, uint32_t mission, PathStartPosition* position, int32_t id
     ){};
 
-    /// Allocates the class path grid for a map of `tiles_x` by `tiles_y`.
+    /// Clears one shoreline sample. Must be set.
     ///
-    /// Null skips the allocation.
+    /// Writes zero in the live byte and all-ones in every byte after it through
+    /// the end of the sample.
+    void (*clear_sample)(void* context, PathShoreSample* sample){};
+
+    /// Walks one shoreline direction from `tile`. Must be set.
+    ///
+    /// `slot` runs from 0 through 23. Writes the packed tile at `out` when the
+    /// walk stays on the map. Only the low eight bits of the return count: a
+    /// nonzero low byte accepts the tile, and any other return leaves the slot
+    /// as it was stored.
+    int32_t (*shore_slot)(void* context, const PathTile* tile, int32_t slot, PathTile* out){};
+
+    /// Allocates the class path grid for a map of `tiles_x` by `tiles_y`. Must be set.
+    ///
+    /// Called on the movement class.
     void (*allocate_path_grid)(
         void* context,
         data::defs_movement::MovementClass* move_class,
@@ -108,17 +126,20 @@ struct PathGridHooks {
         int32_t tiles_y
     ){};
 
-    /// Fills the class path grid from the map plots. Null skips the fill.
+    /// Fills the class path grid from the map plots. Must be set.
+    ///
+    /// Called on the movement class.
     void (*fill_path_grid)(void* context, data::defs_movement::MovementClass* move_class){};
 
-    /// Refreshes one live class from the shoreline samples. Null skips the refresh.
+    /// Refreshes one live class from the shoreline samples. Must be set.
+    ///
+    /// Called on the movement class.
     void (*refresh_move_class)(void* context, data::defs_movement::MovementClass* move_class){};
 };
 
 /// Progress shown while path grids are built.
 ///
-/// The pass writes the low eight bits of each quotient here and finishes at
-/// path_progress_done.
+/// The pass writes each quotient here and finishes by storing 100.
 ///
 /// @param[in,out] game match that shows the progress
 /// @return the progress byte
@@ -130,48 +151,42 @@ struct PathGridHooks {
 /// live movement class.
 ///
 /// The ten start positions are looked up, cleared, packed when present, and
-/// appended to `start_samples`. Samples already in `kept_samples` then refresh
-/// any shoreline slot whose walk stays on the map. Each class whose name is
-/// nonzero is given a path grid of map_tiles_x by map_tiles_y. The class is
-/// refreshed only when mission_script is zero. The progress byte advances with
-/// the live classes and finishes at 100.
+/// appended to `start_samples`. ? `map_object_samples` is the list map-object
+/// placement appends to and the build-candidate search reads. Samples already
+/// there then refresh any shoreline slot whose walk stays on the map. Each
+/// class whose name is nonzero is given a path grid of map_tiles_x by
+/// map_tiles_y. The class is refreshed only when mission_script is zero. The
+/// progress byte advances with the live classes and finishes at 100.
 ///
 /// @param[in,out] game match whose progress, map size and mission script are used
-/// @param classes the path_move_class_count movement classes
+/// @param classes the movement classes
 /// @param[in,out] start_samples samples built from the start positions
-/// @param[in,out] kept_samples samples already held
-/// @param hooks lookup, clear, shore walk, insert, grid allocate, grid fill and refresh
+/// @param[in,out] map_object_samples samples already placed for map objects
+/// @param hooks lookup, clear, shore walk, grid allocate, grid fill and refresh
 /// @quirk A position west or north of the origin is shifted as an unsigned
 ///        value, so its tile index wraps through the high bits.
-/// @quirk The progress byte keeps the low eight bits of each quotient, and the
-///        pass always finishes by storing 100.
 /// @quirk A shoreline slot whose walk returns zero in the low eight bits keeps
 ///        the bytes already stored there.
 /// @quirk A class whose match has a mission script still receives a path grid;
 ///        only the refresh is skipped.
-/// @quirk The kept-sample walk keeps the list base it already holds and reads
-///        the list end again for every sample. The index is compared as an
-///        unsigned count, so a list whose end sits below its base does not stop.
-void prepare_path_grids(
+/// @quirk The pass always finishes by storing 100.
+void sim_build_class_paths(
     KingdomsGame& game,
-    std::span<data::defs_movement::MovementClass, path_move_class_count> classes,
-    PathSampleList& start_samples,
-    PathSampleList& kept_samples,
+    std::span<data::defs_movement::MovementClass, data::defs_movement::move_class_count> classes,
+    std::vector<PathShoreSample>& start_samples,
+    std::vector<PathShoreSample>& map_object_samples,
     const PathGridHooks& hooks
 );
 
 /// Refreshes every movement class whose name is nonzero.
 ///
-/// @param classes the path_move_class_count movement classes
-/// @param hooks class refresh; a null refresh skips every class
-void refresh_live_move_classes(
-    std::span<data::defs_movement::MovementClass, path_move_class_count> classes,
+/// An unset refresh ends the program and names the hook.
+///
+/// @param classes the movement classes
+/// @param hooks class refresh, which must be set before a live class is reached
+void sim_refresh_movement_classes(
+    std::span<data::defs_movement::MovementClass, data::defs_movement::move_class_count> classes,
     const PathGridHooks& hooks
 );
-
-/// Names of the path-grid routines declared here that have no body yet.
-///
-/// @return those names; both routines have a body, so the list is empty
-[[nodiscard]] std::span<const std::string_view> path_grids_not_implemented() noexcept;
 
 } // namespace oa::kingdoms::sim::movement

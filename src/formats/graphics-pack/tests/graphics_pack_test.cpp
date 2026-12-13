@@ -6,6 +6,9 @@
 
 #include "oa/formats/graphics_pack.hpp"
 
+#include "oa/data/languages/language_pack.hpp"
+#include "oa/data/map_pack/manifest.hpp"
+#include "oa/data/mod_profile.hpp"
 #include "oa/test/check.hpp"
 
 #include <cstdint>
@@ -317,7 +320,7 @@ void test_supported_games() {
     OA_CHECK(!pack::read_manifest(as_bytes(repeated), kept, problems));
     bool saw_repeat = false;
     for (const pack::Problem& problem : problems) {
-        if (problem.message.find("repeats") != std::string::npos)
+        if (problem.message.find("is repeated") != std::string::npos)
             saw_repeat = true;
     }
     OA_CHECK(saw_repeat);
@@ -365,6 +368,160 @@ void test_supported_games() {
             saw_game = true;
     }
     OA_CHECK(saw_game);
+
+    const std::string plague =
+        std::string{kSmall} + "supportedGames: [kingdoms]\nrequiredExpansions: [iron-plague]\n";
+    pack::Manifest accepted;
+    problems.clear();
+    OA_CHECK(pack::read_manifest(as_bytes(plague), accepted, problems));
+    OA_CHECK(accepted.supported_games == std::vector<std::string>{"kingdoms"});
+    OA_CHECK(accepted.required_expansions == std::vector<std::string>{"iron-plague"});
+
+    const std::string as_game = std::string{kSmall} + "supportedGames: [iron-plague]\n";
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(as_game), kept, problems));
+    bool saw_base = false;
+    for (const pack::Problem& problem : problems) {
+        if (problem.message.find("'iron-plague' is not a base game") != std::string::npos)
+            saw_base = true;
+    }
+    OA_CHECK(saw_base);
+}
+
+/// The same field, read by a mod, a map pack, a language pack and a graphics pack.
+void test_four_kinds_agree() {
+    const std::string games = "supportedGames: [totala, kingdoms]\nrequiredExpansions: [music]\n";
+    const std::string mod = "oamod: 1\n"
+                            "id: sample\n"
+                            "name: t\n"
+                            "version: \"1\"\n"
+                            "requires: {base: ta-3.1c, catalogue: 1}\n"
+                            "author: {name: unknown}\n"
+                            "packaging: {revision: 1, date: 2026-10-04, packager: t}\n" +
+                            games;
+    const auto resolved = oa::data::mod_profile::resolve_profile(as_bytes(mod), "oamod.yaml");
+    OA_CHECK(resolved.resolution.has_value());
+    if (!resolved.resolution)
+        return;
+    const std::string map = "oamap: 1\n"
+                            "id: archipelago\n"
+                            "name: Archipelago Pack\n"
+                            "version: \"1\"\n"
+                            "author: {name: Core Prime}\n"
+                            "packaging: {revision: 1, date: 2026-11-01, packager: t}\n"
+                            "maps:\n"
+                            "  - stem: isle\n" +
+                            games;
+    oa::data::map_pack::Manifest map_manifest;
+    std::vector<oa::data::map_pack::Problem> map_problems;
+    OA_CHECK(oa::data::map_pack::read_manifest(
+        as_bytes(map), oa::data::map_pack::ManifestUse::source, map_manifest, map_problems
+    ));
+    const std::string language = "oalang: 1\n"
+                                 "tag: zh-Hans\n"
+                                 "word: Chinese\n" +
+                                 games;
+    oa::data::languages::PackManifest language_manifest;
+    std::string language_error;
+    OA_CHECK(oa::data::languages::read_manifest(as_bytes(language), language_manifest, &language_error));
+    const std::string graphics = std::string{kSmall} + games;
+    pack::Manifest graphics_manifest;
+    std::vector<pack::Problem> graphics_problems;
+    OA_CHECK(pack::read_manifest(as_bytes(graphics), graphics_manifest, graphics_problems));
+
+    const std::vector<std::string> wanted_games{"totala", "kingdoms"};
+    const std::vector<std::string> wanted_expansions{"music"};
+    OA_CHECK(resolved.resolution->profile.supported_games == wanted_games);
+    OA_CHECK(resolved.resolution->profile.required_expansions == wanted_expansions);
+    OA_CHECK(map_manifest.supported_games == wanted_games);
+    OA_CHECK(map_manifest.required_expansions == wanted_expansions);
+    OA_CHECK(language_manifest.supported_games == wanted_games);
+    OA_CHECK(language_manifest.required_expansions == wanted_expansions);
+    OA_CHECK(graphics_manifest.supported_games == wanted_games);
+    OA_CHECK(graphics_manifest.required_expansions == wanted_expansions);
+
+    const std::string bad = "supportedGames: [nope]\n";
+    const auto bad_mod = oa::data::mod_profile::resolve_profile(
+        as_bytes(
+            "oamod: 1\n"
+            "id: sample\n"
+            "name: t\n"
+            "version: \"1\"\n"
+            "requires: {base: ta-3.1c, catalogue: 1}\n"
+            "author: {name: unknown}\n"
+            "packaging: {revision: 1, date: 2026-10-04, packager: t}\n" +
+            bad
+        ),
+        "oamod.yaml"
+    );
+    OA_CHECK(!bad_mod.resolution.has_value());
+    std::string mod_text;
+    for (const oa::data::mod_profile::Diagnostic& diagnostic : bad_mod.errors) {
+        if (diagnostic.message.find("is not a base game") != std::string::npos)
+            mod_text = diagnostic.message;
+    }
+    std::vector<oa::data::map_pack::Problem> bad_map_problems;
+    oa::data::map_pack::Manifest ignored_map;
+    OA_CHECK(!oa::data::map_pack::read_manifest(
+        as_bytes(
+            "oamap: 1\n"
+            "id: archipelago\n"
+            "name: Archipelago Pack\n"
+            "version: \"1\"\n"
+            "author: {name: Core Prime}\n"
+            "packaging: {revision: 1, date: 2026-11-01, packager: t}\n"
+            "maps:\n"
+            "  - stem: isle\n" +
+            bad
+        ),
+        oa::data::map_pack::ManifestUse::source,
+        ignored_map,
+        bad_map_problems
+    ));
+    std::string map_text;
+    for (const oa::data::map_pack::Problem& problem : bad_map_problems) {
+        if (problem.message.find("is not a base game") != std::string::npos)
+            map_text = problem.message;
+    }
+    std::string language_text;
+    oa::data::languages::PackManifest ignored_language;
+    OA_CHECK(!oa::data::languages::read_manifest(
+        as_bytes("oalang: 1\ntag: zh-Hans\nword: Chinese\n" + bad), ignored_language, &language_text
+    ));
+    std::vector<pack::Problem> bad_graphics;
+    pack::Manifest ignored_graphics;
+    OA_CHECK(!pack::read_manifest(as_bytes(std::string{kSmall} + bad), ignored_graphics, bad_graphics));
+    std::string graphics_text;
+    for (const pack::Problem& problem : bad_graphics) {
+        if (problem.message.find("is not a base game") != std::string::npos)
+            graphics_text = problem.message;
+    }
+    OA_CHECK(!mod_text.empty());
+    OA_CHECK(mod_text == map_text);
+    OA_CHECK(map_text == graphics_text);
+    OA_CHECK(language_text.find(graphics_text) != std::string::npos);
+}
+
+/// Damaged manifests are refused without reading past the document.
+void test_hostile_manifests() {
+    const std::string text{kSmall};
+    for (int index = 0; index < 4096; ++index) {
+        std::string damaged = text;
+        damaged[static_cast<std::size_t>(index) % damaged.size()] =
+            static_cast<char>(index * 17);
+        if (index % 5 == 0)
+            damaged.resize(static_cast<std::size_t>(index % 64));
+        pack::Manifest manifest;
+        std::vector<pack::Problem> problems;
+        static_cast<void>(pack::read_manifest(as_bytes(damaged), manifest, problems));
+    }
+    const std::string huge(300000, 'A');
+    pack::Manifest manifest;
+    std::vector<pack::Problem> problems;
+    OA_CHECK(!pack::read_manifest(as_bytes(huge), manifest, problems));
+    const std::string nuls(64, '\0');
+    problems.clear();
+    OA_CHECK(!pack::read_manifest(as_bytes(nuls), manifest, problems));
 }
 
 /// A colon in a file or shader path is refused, and the manifest is unchanged.
@@ -408,6 +565,8 @@ int main() {
     test_every_field();
     test_the_example_pack();
     test_supported_games();
+    test_four_kinds_agree();
+    test_hostile_manifests();
     test_a_colon_in_a_path_is_refused();
     return oa::test::check_exit_status();
 }

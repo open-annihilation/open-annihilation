@@ -143,16 +143,20 @@ class MapPacks {
 /// mounted from the folder, and the check uses the base layout. A store that
 /// cannot be built is a failure, so the install is refused.
 ///
-/// @param game_dir the base game's folder
+/// @param game_dir the base game's folder. A Kingdoms install is read with
+///        Kingdoms' own discovery; any other folder is the base game's archives
 /// @param folder the map pack's folder, staged or installed
 /// @param map the map's manifest entry
 /// @param id the pack's id
+/// @param supported_games the pack's supported games, which choose the terrain
+///        versions. Kingdoms when every id is Kingdoms or its demo
 /// @return every rule the map broke; a failure when the base game cannot be read
 [[nodiscard]] oa::data::map_fit::Fit check_base_game_fit(
     const std::filesystem::path& game_dir,
     const std::filesystem::path& folder,
     const oa::data::map_pack::MapEntry& map,
-    std::string_view id
+    std::string_view id,
+    std::span<const std::string> supported_games
 );
 
 /// Lists the folders whose content a map pack's maps are checked against as
@@ -194,12 +198,15 @@ class MapPacks {
 /// @param folder the map pack's folder, staged or installed
 /// @param map the map's manifest entry
 /// @param id the pack's id
+/// @param supported_games the pack's supported games, which choose the terrain
+///        versions, as check_base_game_fit takes them
 /// @return every rule the map broke; a failure when no archive can be read
 [[nodiscard]] oa::data::map_fit::Fit check_content_fit(
     std::span<const std::filesystem::path> folders,
     const std::filesystem::path& folder,
     const oa::data::map_pack::MapEntry& map,
-    std::string_view id
+    std::string_view id,
+    std::span<const std::string> supported_games
 );
 
 /// The compatibility key of a base game, the expansions that are on, and a mod.

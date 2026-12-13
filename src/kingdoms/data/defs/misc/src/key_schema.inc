@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Key names a command file can set, in the order the commands are read.
 // Each line is the key code and the name the file uses.
 inline constexpr KeySchemaEntry kKeySchema[] = {

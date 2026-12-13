@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms definition text. The shared reader parses it. One routine is named
-// here and has no body yet.
+// Kingdoms definition text. The shared reader parses it. No routine here is named.
 #pragma once
 
 #include "oa/kingdoms/data/tdf/document.hpp"

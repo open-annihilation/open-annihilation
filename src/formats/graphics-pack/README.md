@@ -13,7 +13,9 @@ library `oa-formats-graphics-pack`.
 
 - `read_manifest` reads `oagfx.yaml`. It collects every broken rule and leaves
   the caller's manifest unchanged when any rule is broken. A key the standard
-  does not name is refused. `supportedGames` left out means `totala`. A file
+  does not name is refused. `supportedGames` and `requiredExpansions` are read
+  by the shared content-needs reader. `supportedGames` left out means `totala`.
+  `requiredExpansions` left out means none. A file
   or shader path that contains a colon is refused. An `original` must already
   be the stored name the picture asks for.
 - `describe` writes `oagfx.yaml:<line>:<column>: <key>: <message>`.

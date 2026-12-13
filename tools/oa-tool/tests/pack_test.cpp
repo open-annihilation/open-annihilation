@@ -504,6 +504,39 @@ void test_usage(const fs::path& scratch) {
     OA_CHECK(none.status == oa::tool::exit_usage);
 }
 
+void test_graphics(const fs::path& scratch) {
+    const fs::path folder = scratch / "graphics";
+    fs::create_directories(folder);
+    write_text(
+        folder / "oagfx.yaml",
+        "oagfx: 1\n"
+        "id: example-units\n"
+        "name: Example units\n"
+        "version: \"1.0\"\n"
+        "author:\n"
+        "  name: Test\n"
+        "licence: Original work.\n"
+        "supportedGames: [totala, kingdoms]\n"
+        "requiredExpansions: [music]\n"
+    );
+    const fs::path out = scratch / "example-units.oagfx";
+    const Captured packed = run({"pack", folder.string(), "--out", out.string()});
+    OA_CHECK(packed.status == oa::tool::exit_done);
+    OA_CHECK(contains(packed.out, "packed "));
+    OA_CHECK(fs::is_regular_file(out));
+    const Captured checked = run({"check", out.string()});
+    OA_CHECK(checked.status == oa::tool::exit_done);
+    OA_CHECK(contains(checked.out, "kind: oagfx\n"));
+    OA_CHECK(contains(checked.out, "supportedGames: "));
+    OA_CHECK(contains(checked.out, "kingdoms"));
+    OA_CHECK(contains(checked.out, "requiredExpansions: "));
+    OA_CHECK(contains(checked.out, "music"));
+    const Captured game_dir =
+        run({"pack", folder.string(), "--game-dir", scratch.string(), "--out", (scratch / "no.oagfx").string()});
+    OA_CHECK(game_dir.status == oa::tool::exit_usage);
+    OA_CHECK(contains(game_dir.err, "--game-dir is not for a graphics pack"));
+}
+
 void test_help() {
     const Captured help = run({"help", "pack"});
     OA_CHECK(help.status == oa::tool::exit_done);
@@ -538,6 +571,7 @@ int main(int argc, char** argv) {
     run("test_name_rules", [] { test_name_rules(); });
     run("test_refusals", [&] { test_refusals(scratch.path); });
     run("test_usage", [&] { test_usage(scratch.path); });
+    run("test_graphics", [&] { test_graphics(scratch.path); });
     run("test_help", [] { test_help(); });
     return oa::test::check_exit_status();
 }

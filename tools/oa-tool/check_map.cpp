@@ -551,7 +551,15 @@ bool check_target(
                     layer.on = true;
                     const std::unique_ptr<map_fit::MapFiles> files =
                         map_fit::mounted_map_files(store);
-                    fit = map_fit::check_map(store, names, *files, map, id, layout);
+                    fit = map_fit::check_map(
+                        store,
+                        names,
+                        *files,
+                        map,
+                        id,
+                        layout,
+                        map_fit::TerrainVersions::total_annihilation
+                    );
                 }
             }
             if (base && !fit.fits()) {

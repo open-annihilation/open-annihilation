@@ -11,6 +11,7 @@
 
 namespace oa::sim::effect_particles {
 using base::game_math::truncate_low32;
+namespace pool = oa::sim::debris_pool;
 
 namespace {
 constexpr double flash_scale = 32.0;
@@ -28,7 +29,6 @@ constexpr int32_t explosion_smoke_duration = 15;
 constexpr int32_t large_flash = 2; // COB explode bitmaps
 constexpr int32_t small_flash = 0; // landing debris and fragments
 constexpr int32_t no_flash = -1;
-constexpr int32_t debris_rest_speed = 0x1ffff;
 constexpr uint32_t cob_bitmap_first = 0x100U;
 constexpr uint32_t cob_bitmap_count = 6;
 // Shattering's draws: each axis of the fling is (80 - rand(160)) * 512, the
@@ -46,6 +46,18 @@ constexpr double thickness_scale = 65535.0; // one unit less a step
 // 16.16 to units by 1/65535, rounded to single.
 constexpr float fixed_to_units = std::bit_cast<float>(0x37800080U);
 constexpr int32_t fixed_unit = 0x10000;
+
+// The debris record's own fields. The pool steps these; the unit, the model
+// and the object index ride along in the copy and are not read here.
+constexpr pool::PieceFields<DebrisPiece, FixedVec3> debris_fields{
+    &DebrisPiece::live,
+    &DebrisPiece::lifetime,
+    &DebrisPiece::flags,
+    &DebrisPiece::velocity,
+    &DebrisPiece::position,
+    &DebrisPiece::spin_rate,
+    &DebrisPiece::spin,
+};
 
 int32_t wrap_add(int32_t a, int32_t b) noexcept {
     return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) + std::bit_cast<uint32_t>(b));
@@ -205,19 +217,6 @@ void drop_spent_records(EffectWorld& world) noexcept {
         --world.explosion_count;
     }
 }
-
-void move_debris(DebrisPiece& piece, const oa::Game& game) noexcept {
-    piece.position = {
-        wrap_add(piece.position.x, piece.velocity.x),
-        wrap_add(piece.position.y, piece.velocity.y),
-        wrap_add(piece.position.z, piece.velocity.z)
-    };
-    piece.spin[0] = add_angle(piece.spin[0], piece.spin_rate[1]);
-    piece.spin[1] = add_angle(piece.spin[1], piece.spin_rate[2]);
-    piece.spin[2] = add_angle(piece.spin[2], piece.spin_rate[0]);
-    if ((piece.flags & debris_fall) != 0)
-        piece.velocity.y = wrap_sub(piece.velocity.y, game.gravity);
-}
 } // namespace
 
 int32_t build_flash_frame(int32_t size, uint8_t* shade, const EffectHost& host) {
@@ -344,61 +343,44 @@ void log_cob_explosions(
 }
 
 bool add_debris(EffectWorld& world, const DebrisPiece& piece) {
-    if ((piece.flags & debris_shatter) != 0)
-        return false;
-    const auto index = find_free_debris_slot(world);
-    if (index < 0)
-        return false;
-    auto& slot = world.debris[index];
-    slot = piece;
-    slot.live = true;
-    return true;
+    return pool::claim_slot(world.debris, debris_capacity, piece, debris_fields, debris_shatter);
 }
 
 int32_t find_free_debris_slot(const EffectWorld& world) noexcept {
-    for (int32_t index = 0; index < debris_capacity; ++index)
-        if (!world.debris[index].live)
-            return index;
-    return -1;
+    return pool::find_free_slot(world.debris, debris_capacity, debris_fields.live);
 }
 
 void settle_all_debris(EffectWorld& world, const oa::Game& game, const EffectHost& host) {
-    for (auto& piece : world.debris)
-        if (piece.live && !settle_debris(piece, world, game, host))
-            piece.live = false;
+    pool::settle_slots(world.debris, debris_capacity, debris_fields, [&](DebrisPiece& piece) {
+        return settle_debris(piece, world, game, host);
+    });
 }
 
 bool settle_debris(
     DebrisPiece& piece, EffectWorld& world, const oa::Game& game, const EffectHost& host
 ) {
-    if (piece.lifetime-- == 0)
-        return false;
-    if (sea_level_fixed(game) < piece.position.y) {
-        const auto vertical = piece.velocity.y;
-        const auto ground = host.ground_height(host.context, piece.position);
-        if (static_cast<int32_t>(static_cast<uint32_t>(ground) << 16) <
-            wrap_add(vertical, piece.position.y)) {
-            move_debris(piece, game);
-            return true;
+    return pool::settle_piece(
+        piece,
+        debris_fields,
+        game.gravity,
+        true,
+        pool::rest_speed,
+        [&](const DebrisPiece& item) { return sea_level_fixed(game) < item.position.y; },
+        [&](const DebrisPiece& item) {
+            const auto ground = host.ground_height(host.context, item.position);
+            return static_cast<int32_t>(static_cast<uint32_t>(ground) << 16) <
+                   wrap_add(item.velocity.y, item.position.y);
+        },
+        [&](const DebrisPiece& item) {
+            log_explosion(
+                world, game, host, item.position, fx(world, Fx::explosion), small_flash, false
+            );
+        },
+        [&](const DebrisPiece& item) {
+            if (!world.no_sea_level_trigger)
+                log_explosion(world, game, host, item.position, splash(world), no_flash, true);
         }
-        piece.velocity.x >>= 1;
-        piece.velocity.z >>= 1;
-        piece.velocity.y = -(vertical >> 1);
-        if (piece.velocity.y > debris_rest_speed) {
-            move_debris(piece, game);
-            return true;
-        }
-        if ((piece.flags & debris_explode_on_landing) == 0)
-            return false;
-        log_explosion(
-            world, game, host, piece.position, fx(world, Fx::explosion), small_flash, false
-        );
-        return false;
-    }
-    if ((piece.flags & debris_explode_on_landing) == 0 || world.no_sea_level_trigger)
-        return false;
-    log_explosion(world, game, host, piece.position, splash(world), no_flash, true);
-    return false;
+    );
 }
 
 int16_t claim_fragment(EffectWorld& world) noexcept {

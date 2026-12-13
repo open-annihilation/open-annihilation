@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// This unit registers no routine. The shared reader reports the section the
-// cursor is on, and how many sections a block holds, with no further parameter.
+// This unit names no routine. child_count takes the block and nothing else.
 
 #include "oa/kingdoms/data/tdf.hpp"
 
@@ -24,11 +23,6 @@ void check_shared_reader() {
     const text::Block* section = text::child_at(root, 0);
     OA_CHECK(section != nullptr);
     OA_CHECK(text::child_count(section) == 0);
-    // cursor takes the document and nothing else.
-    text::set_cursor(document.get(), section);
-    OA_CHECK(text::cursor(document.get()) == section);
-    text::reset_cursor(document.get());
-    OA_CHECK(text::cursor(document.get()) == nullptr);
 }
 
 } // namespace

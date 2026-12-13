@@ -581,6 +581,11 @@ GameNames collect_game_names(const oa::AssetStore& store, const defs::DataLayout
     return names;
 }
 
+TerrainVersions versions_for(std::span<const std::string> games) {
+    return map_pack::kingdoms_pack(games) ? TerrainVersions::kingdoms
+                                          : TerrainVersions::total_annihilation;
+}
+
 Fit check_map(
     const oa::AssetStore& store,
     const GameNames& game,

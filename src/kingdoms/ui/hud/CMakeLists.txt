@@ -6,13 +6,13 @@ add_library(oa-kingdoms-ui-hud
   src/footprints.cpp
   src/commands.cpp
   src/unit_card.cpp
-  src/overlay.cpp
-  src/picture.cpp
   src/plates.cpp
   src/selection.cpp
   src/readout.cpp
   src/desktop.cpp
-  src/radar.cpp)
+  src/battle_widgets.cpp
+  src/messages.cpp
+  src/playfield.cpp)
 add_library(oa::kingdoms::ui::hud ALIAS oa-kingdoms-ui-hud)
 target_include_directories(oa-kingdoms-ui-hud PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-hud PRIVATE oa-options)
@@ -36,14 +36,6 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-ui-hud-unit_card-test
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
   add_test(NAME kingdoms-ui-hud-unit_card COMMAND oa-kingdoms-ui-hud-unit_card-test)
-  add_executable(oa-kingdoms-ui-hud-overlay-test tests/overlay_test.cpp)
-  target_link_libraries(oa-kingdoms-ui-hud-overlay-test
-    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
-  add_test(NAME kingdoms-ui-hud-overlay COMMAND oa-kingdoms-ui-hud-overlay-test)
-  add_executable(oa-kingdoms-ui-hud-picture-test tests/picture_test.cpp)
-  target_link_libraries(oa-kingdoms-ui-hud-picture-test
-    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
-  add_test(NAME kingdoms-ui-hud-picture COMMAND oa-kingdoms-ui-hud-picture-test)
   add_executable(oa-kingdoms-ui-hud-plates-test tests/plates_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-plates-test
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
@@ -60,8 +52,16 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-ui-hud-desktop-test
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
   add_test(NAME kingdoms-ui-hud-desktop COMMAND oa-kingdoms-ui-hud-desktop-test)
-  add_executable(oa-kingdoms-ui-hud-radar-test tests/radar_test.cpp)
-  target_link_libraries(oa-kingdoms-ui-hud-radar-test
+  add_executable(oa-kingdoms-ui-hud-battle_widgets-test tests/battle_widgets_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-battle_widgets-test
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
-  add_test(NAME kingdoms-ui-hud-radar COMMAND oa-kingdoms-ui-hud-radar-test)
+  add_test(NAME kingdoms-ui-hud-battle_widgets COMMAND oa-kingdoms-ui-hud-battle_widgets-test)
+  add_executable(oa-kingdoms-ui-hud-messages-test tests/messages_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-messages-test
+    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-messages COMMAND oa-kingdoms-ui-hud-messages-test)
+  add_executable(oa-kingdoms-ui-hud-playfield-test tests/playfield_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-playfield-test
+    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-playfield COMMAND oa-kingdoms-ui-hud-playfield-test)
 endif()

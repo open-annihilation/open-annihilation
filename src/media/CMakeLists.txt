@@ -86,13 +86,15 @@ if(BUILD_TESTING)
   add_test(NAME media-director-planner COMMAND oa-media-director-planner-test)
 endif()
 
+# Playback is header templates over the caller's frame. The library maps
+# pixel formats and does not link a game presenter.
 add_library(oa-media-movie-surface src/movie_surface.cpp)
 add_library(oa::media::movie_surface ALIAS oa-media-movie-surface)
 target_include_directories(oa-media-movie-surface PUBLIC include)
-target_link_libraries(oa-media-movie-surface PUBLIC oa-present PRIVATE oa-options)
+target_link_libraries(oa-media-movie-surface PRIVATE oa-options)
 if(BUILD_TESTING)
   add_executable(oa-movie-surface-test tests/movie_surface_test.cpp)
-  target_link_libraries(oa-movie-surface-test PRIVATE oa-media-movie-surface oa-options)
+  target_link_libraries(oa-movie-surface-test PRIVATE oa-media-movie-surface oa-present oa-options)
   add_test(NAME movie-surface COMMAND oa-movie-surface-test)
   add_executable(oa-intro-player-null-test tests/intro_player_null_test.cpp)
   target_link_libraries(oa-intro-player-null-test PRIVATE oa-media-intro-player-null oa-options)

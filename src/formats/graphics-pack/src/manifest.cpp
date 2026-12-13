@@ -7,6 +7,7 @@
 
 #include "oa/formats/graphics_pack.hpp"
 
+#include "oa/formats/content_needs.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/oamod/package_keys.hpp"
 #include "oa/formats/oamut/shared.hpp"
@@ -26,7 +27,7 @@ namespace oamod = oa::formats::oamod;
 namespace shared = oa::formats::oamut::shared;
 
 /// The top-level keys a manifest may hold.
-constexpr std::array<std::string_view, 15> manifest_keys{
+constexpr std::array<std::string_view, 16> manifest_keys{
     "oagfx",
     "id",
     "name",
@@ -35,6 +36,7 @@ constexpr std::array<std::string_view, 15> manifest_keys{
     "description",
     "priority",
     "supportedGames",
+    "requiredExpansions",
     "licence",
     "requires",
     "homepage",
@@ -101,7 +103,7 @@ constexpr std::array<std::string_view, 5> texture_only_keys{
     "team",
 };
 
-static_assert(manifest_keys.size() == 15);
+static_assert(manifest_keys.size() == 16);
 
 /// Tells whether a key is one of a list.
 ///
@@ -941,76 +943,25 @@ void read_material(
         materials.push_back(std::move(material));
 }
 
-/// Reads supportedGames. Leaving the key out means totala.
+/// Reads supportedGames and requiredExpansions with the shared package reader.
+///
+/// Leaving supportedGames out means totala. requires.base is not a key of
+/// this manifest, so the requires block is not offered as a base.
 ///
 /// @param root the document
 /// @param[out] manifest the manifest
 /// @param[in,out] problems the problems
-void read_supported_games(
+void read_content_needs(
     const oamod::Node& root, Manifest& manifest, std::vector<Problem>& problems
 ) {
-    const oamod::Node* node = oamod::find_entry(root, "supportedGames");
-    if (node == nullptr) {
-        manifest.supported_games.emplace_back("totala");
-        return;
-    }
-    if (node->kind != oamod::NodeKind::sequence) {
-        shared::add_problem(
-            problems, node->position, "supportedGames", "supportedGames must be a list of game ids"
-        );
-        return;
-    }
-    if (node->children.empty()) {
-        shared::add_problem(
-            problems, node->position, "supportedGames", "supportedGames must name at least one game"
-        );
-        return;
-    }
-    bool accepted = true;
-    if (node->children.size() > most_supported_games) {
-        shared::add_problem(
-            problems,
-            node->position,
-            "supportedGames",
-            "supportedGames lists " + std::to_string(node->children.size()) + " games; at most " +
-                std::to_string(most_supported_games)
-        );
-        accepted = false;
-    }
-    std::vector<std::string> games;
-    const std::size_t limit =
-        node->children.size() < most_supported_games ? node->children.size() : most_supported_games;
-    for (std::size_t index = 0; index < limit; ++index) {
-        const oamod::Node& item = node->children[index];
-        const std::string path = index_path("supportedGames", index);
-        const std::optional<Game> parsed =
-            item.kind == oamod::NodeKind::string ? game_named(item.text) : std::nullopt;
-        if (!parsed) {
-            shared::add_problem(
-                problems,
-                item.position,
-                path,
-                "supportedGames must be totala, totala-demo, kingdoms or kingdoms-demo"
-            );
-            accepted = false;
-            continue;
-        }
-        bool repeated = false;
-        for (const std::string& known : games) {
-            if (known == item.text)
-                repeated = true;
-        }
-        if (repeated) {
-            shared::add_problem(
-                problems, item.position, path, "supportedGames repeats " + item.text
-            );
-            accepted = false;
-            continue;
-        }
-        games.push_back(item.text);
-    }
-    if (accepted)
-        manifest.supported_games = std::move(games);
+    namespace needs = oa::formats::content_needs;
+    needs::ContentNeeds read;
+    std::vector<oamod::KeyProblem> found;
+    needs::read_content_needs(root, nullptr, needs::GamesWhenOmitted::totala, read, found);
+    for (const oamod::KeyProblem& problem : found)
+        shared::add_problem(problems, problem.position, problem.path, problem.message);
+    manifest.supported_games = std::move(read.supported_games);
+    manifest.required_expansions = std::move(read.required_expansions);
 }
 
 /// Reads the required licence text.
@@ -1195,7 +1146,7 @@ void read_document_manifest(
         }
     }
 
-    read_supported_games(root, manifest, problems);
+    read_content_needs(root, manifest, problems);
     read_licence(root, manifest, problems);
 
     const oamod::Node* requires_node = oamod::find_entry(root, "requires");

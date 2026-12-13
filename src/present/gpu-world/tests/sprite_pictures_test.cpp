@@ -134,7 +134,13 @@ oa::formats::gaf::RenderedFrame explosion_frame() {
     return frame;
 }
 
-gw::SpriteFrame draw_on(
+/// The canvas after one draw. `drew` is false when the canvas was left as given.
+struct Drawn {
+    bool drew{false};
+    std::vector<uint8_t> pixels{};
+};
+
+Drawn draw_on(
     std::string_view name,
     int32_t frame_index,
     const oa::formats::gaf::RenderedFrame& palette_frame,
@@ -145,6 +151,8 @@ gw::SpriteFrame draw_on(
     bool replacements,
     const materials::Lookup* lookup
 ) {
+    Drawn drawn;
+    drawn.pixels = background;
     gw::SpriteSource source;
     source.name = name;
     source.frame = frame_index;
@@ -152,8 +160,10 @@ gw::SpriteFrame draw_on(
     gw::SpriteCanvas canvas;
     canvas.width = width;
     canvas.height = height;
-    canvas.pixels = {background.data(), background.size()};
-    return gw::draw_sprite_frame(source, place, canvas, game_palette(), 1.F, replacements, lookup);
+    canvas.pixels = {drawn.pixels.data(), drawn.pixels.size()};
+    drawn.drew =
+        gw::draw_sprite_frame(source, place, canvas, game_palette(), 1.F, replacements, lookup);
+    return drawn;
 }
 
 void install_rgba(
@@ -186,7 +196,7 @@ void test_stored_frames() {
     install_rgba(lookup, "tree1", 0, feature_picture, 4, 2);
     install_rgba(lookup, "explode1", 0, explosion_picture, 3, 1);
 
-    const gw::SpriteFrame ignored = draw_on(
+    const Drawn ignored = draw_on(
         "tree1",
         0,
         feature,
@@ -197,11 +207,11 @@ void test_stored_frames() {
         false,
         &lookup
     );
-    OA_CHECK(ignored.pixels.size() == sizeof stored_palette);
+    OA_CHECK(ignored.drew);
     OA_CHECK(same_bytes(ignored.pixels.data(), stored_palette, sizeof stored_palette));
     OA_CHECK(!gw::sprite_picture("tree1", 0, false, &lookup).enhanced);
 
-    const gw::SpriteFrame drawn_feature = draw_on(
+    const Drawn drawn_feature = draw_on(
         "Tree1",
         0,
         feature,
@@ -212,18 +222,16 @@ void test_stored_frames() {
         true,
         &lookup
     );
-    OA_CHECK(drawn_feature.width == feature_width && drawn_feature.height == feature_height);
-    OA_CHECK(drawn_feature.pixels.size() == sizeof stored_feature);
+    OA_CHECK(drawn_feature.drew);
     OA_CHECK(same_bytes(drawn_feature.pixels.data(), stored_feature, sizeof stored_feature));
 
-    const gw::SpriteFrame drawn_explosion =
+    const Drawn drawn_explosion =
         draw_on("Explode1", 0, explosion, explosion_ground, 5, 3, explosion_place, true, &lookup);
-    OA_CHECK(drawn_explosion.width == 5 && drawn_explosion.height == 3);
-    OA_CHECK(drawn_explosion.pixels.size() == sizeof stored_explosion);
+    OA_CHECK(drawn_explosion.drew);
     OA_CHECK(same_bytes(drawn_explosion.pixels.data(), stored_explosion, sizeof stored_explosion));
 
     OA_CHECK(lookup.remove_texture("tree1"));
-    const gw::SpriteFrame restored = draw_on(
+    const Drawn restored = draw_on(
         "tree1",
         0,
         feature,
@@ -277,36 +285,36 @@ void test_frame_timing() {
             &lookup
         );
     };
-    const gw::SpriteFrame first = shown(cursor.frame_index);
+    const Drawn first = shown(cursor.frame_index);
     OA_CHECK(same_bytes(first.pixels.data(), stored_feature, sizeof stored_feature));
 
     for (uint16_t tick = 1; tick < first_duration; ++tick) {
         OA_CHECK(!anim::tick(cursor));
         OA_CHECK(cursor.frame_index == 0);
-        const gw::SpriteFrame held = shown(cursor.frame_index);
+        const Drawn held = shown(cursor.frame_index);
         OA_CHECK(same_bytes(held.pixels.data(), stored_feature, sizeof stored_feature));
     }
     OA_CHECK(anim::tick(cursor));
     OA_CHECK(cursor.frame_index == 1);
     OA_CHECK(anim::frame_duration(cursor) == second_duration);
-    const gw::SpriteFrame second = shown(cursor.frame_index);
+    const Drawn second = shown(cursor.frame_index);
     OA_CHECK(same_bytes(second.pixels.data(), stored_second, sizeof stored_second));
 
     for (uint16_t tick = 1; tick < second_duration; ++tick) {
         OA_CHECK(!anim::tick(cursor));
         OA_CHECK(cursor.frame_index == 1);
-        const gw::SpriteFrame held = shown(cursor.frame_index);
+        const Drawn held = shown(cursor.frame_index);
         OA_CHECK(same_bytes(held.pixels.data(), stored_second, sizeof stored_second));
     }
     OA_CHECK(anim::tick(cursor));
     OA_CHECK(cursor.frame_index == 0);
-    const gw::SpriteFrame wrapped = shown(cursor.frame_index);
+    const Drawn wrapped = shown(cursor.frame_index);
     OA_CHECK(same_bytes(wrapped.pixels.data(), stored_feature, sizeof stored_feature));
 
     // A frame with no exact picture takes the unframed one.
     materials::Lookup unframed;
     install_rgba(unframed, "tree1", -1, feature_picture, 4, 2);
-    const gw::SpriteFrame any_frame = draw_on(
+    const Drawn any_frame = draw_on(
         "tree1", 7, feature, feature_ground, feature_width, feature_height, place, true, &unframed
     );
     OA_CHECK(same_bytes(any_frame.pixels.data(), stored_feature, sizeof stored_feature));
@@ -332,8 +340,7 @@ void test_sampling_and_refusal() {
     install_rgba(lookup, "smoke", 0, source.data(), 8, 1);
     constexpr uint8_t black[] = {0, 0, 0, 255};
     const std::vector<uint8_t> background = fill(4, 1, black);
-    const gw::SpriteFrame sampled =
-        draw_on("smoke", 0, narrow, background, 4, 1, {0, 0}, true, &lookup);
+    const Drawn sampled = draw_on("smoke", 0, narrow, background, 4, 1, {0, 0}, true, &lookup);
     constexpr uint8_t stored_sample[] = {
         0,
         9,
@@ -352,7 +359,7 @@ void test_sampling_and_refusal() {
         9,
         255,
     };
-    OA_CHECK(sampled.pixels.size() == sizeof stored_sample);
+    OA_CHECK(sampled.drew);
     OA_CHECK(same_bytes(sampled.pixels.data(), stored_sample, sizeof stored_sample));
 
     std::vector<uint8_t> scalar(4, 7);
@@ -364,38 +371,303 @@ void test_sampling_and_refusal() {
     data.picture.pixels = {scalar.data(), scalar.size()};
     data.picture.format = materials::PixelFormat::r8;
     OA_CHECK(lookup.install(data).status == materials::InstallStatus::installed);
-    const gw::SpriteFrame not_colour =
-        draw_on("smoke", 1, narrow, background, 4, 1, {0, 0}, true, &lookup);
+    const Drawn not_colour = draw_on("smoke", 1, narrow, background, 4, 1, {0, 0}, true, &lookup);
     constexpr uint8_t stored_index[] = {
         8, 16, 24, 255, 8, 16, 24, 255, 8, 16, 24, 255, 8, 16, 24, 255
     };
     OA_CHECK(same_bytes(not_colour.pixels.data(), stored_index, sizeof stored_index));
 
-    const gw::SpriteFrame no_lookup =
-        draw_on("smoke", 0, narrow, background, 4, 1, {0, 0}, true, nullptr);
+    const Drawn no_lookup = draw_on("smoke", 0, narrow, background, 4, 1, {0, 0}, true, nullptr);
     OA_CHECK(same_bytes(no_lookup.pixels.data(), stored_index, sizeof stored_index));
 
     std::vector<uint8_t> short_canvas = background;
     short_canvas.pop_back();
+    const std::vector<uint8_t> short_before = short_canvas;
     gw::SpriteSource sprite;
     sprite.name = "smoke";
     sprite.frame = 0;
     sprite.palette_frame = &narrow;
     gw::SpriteCanvas canvas{4, 1, {short_canvas.data(), short_canvas.size()}};
-    const gw::SpriteFrame refused =
-        gw::draw_sprite_frame(sprite, {0, 0}, canvas, game_palette(), 1.F, true, &lookup);
-    OA_CHECK(refused.pixels.empty());
+    OA_CHECK(!gw::draw_sprite_frame(sprite, {0, 0}, canvas, game_palette(), 1.F, true, &lookup));
+    OA_CHECK(same_bytes(short_canvas.data(), short_before.data(), short_before.size()));
 
+    std::vector<uint8_t> intact = background;
     sprite.palette_frame = nullptr;
-    canvas.pixels = {background.data(), background.size()};
-    const gw::SpriteFrame missing =
-        gw::draw_sprite_frame(sprite, {0, 0}, canvas, game_palette(), 1.F, true, &lookup);
-    OA_CHECK(missing.pixels.empty());
+    canvas.pixels = {intact.data(), intact.size()};
+    OA_CHECK(!gw::draw_sprite_frame(sprite, {0, 0}, canvas, game_palette(), 1.F, true, &lookup));
+    OA_CHECK(same_bytes(intact.data(), background.data(), background.size()));
 
     narrow.coverage.clear();
-    const gw::SpriteFrame malformed =
-        draw_on("smoke", 1, narrow, background, 4, 1, {0, 0}, true, &lookup);
-    OA_CHECK(malformed.pixels.empty());
+    const Drawn malformed = draw_on("smoke", 1, narrow, background, 4, 1, {0, 0}, true, &lookup);
+    OA_CHECK(!malformed.drew);
+    OA_CHECK(same_bytes(malformed.pixels.data(), background.data(), background.size()));
+}
+
+/// A larger picture is anchored on the hotspot and stretched to the frame.
+void test_anchored_scale() {
+    oa::formats::gaf::RenderedFrame frame;
+    frame.width = 2;
+    frame.height = 1;
+    frame.origin_x = 1;
+    frame.origin_y = 0;
+    frame.pixels = {1, 1};
+    frame.coverage = {1, 1};
+    constexpr uint8_t picture[] = {
+        10,
+        0,
+        0,
+        255,
+        20,
+        0,
+        0,
+        255,
+        30,
+        0,
+        0,
+        255,
+        40,
+        0,
+        0,
+        255,
+    };
+    materials::Lookup lookup;
+    install_rgba(lookup, "wide", 0, picture, 4, 1);
+    constexpr uint8_t ground_texel[] = {1, 2, 3, 255};
+    const std::vector<uint8_t> background = fill(4, 1, ground_texel);
+    // Hotspot (2, 0) and origin 1 put the two frame pixels at columns 1 and 2.
+    // A frame 2 wide samples texels 0 and 3 of a picture 4 wide.
+    const Drawn drawn = draw_on("wide", 0, frame, background, 4, 1, {2, 0}, true, &lookup);
+    constexpr uint8_t stored[] = {
+        1,
+        2,
+        3,
+        255,
+        10,
+        0,
+        0,
+        255,
+        40,
+        0,
+        0,
+        255,
+        1,
+        2,
+        3,
+        255,
+    };
+    OA_CHECK(drawn.drew);
+    OA_CHECK(same_bytes(drawn.pixels.data(), stored, sizeof stored));
+}
+
+/// Literal bytes over a canvas that is not opaque, including white of alpha
+/// 1 over white of alpha 100.
+void test_translucent_canvas() {
+    oa::formats::gaf::RenderedFrame frame;
+    frame.width = 4;
+    frame.height = 1;
+    frame.pixels = {1, 1, 1, 1};
+    frame.coverage = {1, 1, 1, 1};
+    constexpr uint8_t picture[] = {
+        255,
+        255,
+        255,
+        1,
+        200,
+        0,
+        0,
+        200,
+        0,
+        0,
+        0,
+        0,
+        255,
+        128,
+        0,
+        255,
+    };
+    constexpr uint8_t background_bytes[] = {
+        255,
+        255,
+        255,
+        100,
+        50,
+        0,
+        0,
+        50,
+        9,
+        8,
+        7,
+        40,
+        0,
+        0,
+        0,
+        0,
+    };
+    // den = 1 * 255 + 100 * 254 = 25655, so white stays 255 and alpha is 100.
+    // Red 200 over red 50 is (192, 0, 0, 210). Alpha 0 leaves (9, 8, 7, 40).
+    // Opaque orange over an empty pixel is the orange.
+    constexpr uint8_t stored[] = {
+        255,
+        255,
+        255,
+        100,
+        192,
+        0,
+        0,
+        210,
+        9,
+        8,
+        7,
+        40,
+        255,
+        128,
+        0,
+        255,
+    };
+    materials::Lookup lookup;
+    install_rgba(lookup, "flash", 0, picture, 4, 1);
+    const std::vector<uint8_t> background(
+        background_bytes, background_bytes + sizeof background_bytes
+    );
+    const Drawn drawn = draw_on("flash", 0, frame, background, 4, 1, {0, 0}, true, &lookup);
+    OA_CHECK(drawn.drew);
+    OA_CHECK(same_bytes(drawn.pixels.data(), stored, sizeof stored));
+}
+
+/// One colour pair across every source alpha and every canvas alpha.
+///
+/// @param source_colour the source red, green and blue
+/// @param canvas_colour the canvas red, green and blue
+/// @param white_exact white over white must stay 255 wherever it is written
+/// @return 0 when every pixel is within 1 of the 64-bit formula, else a
+///     pixel index starting at 1
+uint32_t blend_mismatch(uint8_t source_colour, uint8_t canvas_colour, bool white_exact) {
+    constexpr uint32_t width = 255;
+    constexpr uint32_t height = 256;
+    std::vector<uint8_t> picture(std::size_t{width} * height * gw::texel_bytes);
+    std::vector<uint8_t> canvas_bytes(picture.size());
+    for (uint32_t y = 0; y < height; ++y) {
+        for (uint32_t x = 0; x < width; ++x) {
+            uint8_t* texel = picture.data() + (std::size_t{y} * width + x) * gw::texel_bytes;
+            texel[0] = source_colour;
+            texel[1] = source_colour;
+            texel[2] = source_colour;
+            texel[3] = static_cast<uint8_t>(x + 1u);
+            uint8_t* pixel = canvas_bytes.data() + (std::size_t{y} * width + x) * gw::texel_bytes;
+            pixel[0] = canvas_colour;
+            pixel[1] = canvas_colour;
+            pixel[2] = canvas_colour;
+            pixel[3] = static_cast<uint8_t>(y);
+        }
+    }
+    oa::formats::gaf::RenderedFrame frame;
+    frame.width = static_cast<uint16_t>(width);
+    frame.height = static_cast<uint16_t>(height);
+    materials::Lookup lookup;
+    install_rgba(lookup, "blend", 0, picture.data(), width, height);
+    gw::SpriteSource source;
+    source.name = "blend";
+    source.palette_frame = &frame;
+    gw::SpriteCanvas canvas{width, height, {canvas_bytes.data(), canvas_bytes.size()}};
+    if (!gw::draw_sprite_frame(source, {0, 0}, canvas, game_palette(), 1.F, true, &lookup))
+        return 1;
+    for (uint32_t y = 0; y < height; ++y) {
+        for (uint32_t x = 0; x < width; ++x) {
+            const uint64_t source_alpha = static_cast<uint64_t>(x) + 1u;
+            const uint64_t canvas_alpha = y;
+            const uint64_t inverse = 255u - source_alpha;
+            const uint64_t den = source_alpha * 255u + canvas_alpha * inverse;
+            const uint64_t expect_alpha = den / 255u;
+            const uint64_t expect_colour =
+                (static_cast<uint64_t>(source_colour) * source_alpha * 255u +
+                 static_cast<uint64_t>(canvas_colour) * canvas_alpha * inverse) /
+                den;
+            const uint8_t* pixel =
+                canvas_bytes.data() + (std::size_t{y} * width + x) * gw::texel_bytes;
+            for (int channel = 0; channel < 3; ++channel) {
+                const int delta =
+                    static_cast<int>(pixel[channel]) - static_cast<int>(expect_colour);
+                if (delta > 1 || delta < -1)
+                    return y * width + x + 1u;
+            }
+            const int alpha_delta = static_cast<int>(pixel[3]) - static_cast<int>(expect_alpha);
+            if (alpha_delta > 1 || alpha_delta < -1)
+                return y * width + x + 1u;
+            if (white_exact && pixel[3] != 0 &&
+                (pixel[0] != 255 || pixel[1] != 255 || pixel[2] != 255))
+                return y * width + x + 1u;
+        }
+    }
+    return 0;
+}
+
+/// White over white, 200 over 50, 0 over 255 and 255 over 0, every alpha.
+void test_blend_range() {
+    OA_CHECK(blend_mismatch(255, 255, true) == 0);
+    OA_CHECK(blend_mismatch(200, 50, false) == 0);
+    OA_CHECK(blend_mismatch(0, 255, false) == 0);
+    OA_CHECK(blend_mismatch(255, 0, false) == 0);
+}
+
+/// A frame with a size and a hotspot and no samples: a Kingdoms 16-bit
+/// frame has nothing for the palette fall-back to read.
+void test_sixteen_bit_frame() {
+    oa::formats::gaf::RenderedFrame bare;
+    bare.width = 4;
+    bare.height = 2;
+    bare.origin_x = 1;
+    bare.origin_y = 1;
+    const std::vector<uint8_t> feature_ground = fill(feature_width, feature_height, ground);
+    const gw::SpritePlace place{2, 2};
+    materials::Lookup lookup;
+    install_rgba(lookup, "tree1", 0, feature_picture, 4, 2);
+    const Drawn replaced = draw_on(
+        "tree1", 0, bare, feature_ground, feature_width, feature_height, place, true, &lookup
+    );
+    OA_CHECK(replaced.drew);
+    OA_CHECK(same_bytes(replaced.pixels.data(), stored_feature, sizeof stored_feature));
+
+    const Drawn plain = draw_on(
+        "tree1", 0, bare, feature_ground, feature_width, feature_height, place, false, &lookup
+    );
+    OA_CHECK(!plain.drew);
+    OA_CHECK(same_bytes(plain.pixels.data(), feature_ground.data(), feature_ground.size()));
+}
+
+/// A team picture is not used. A frame past 255 takes the unframed picture,
+/// or the palette frame when there is none.
+void test_team_and_unnamed_frame() {
+    const oa::formats::gaf::RenderedFrame feature = feature_frame();
+    const std::vector<uint8_t> feature_ground = fill(feature_width, feature_height, ground);
+    const gw::SpritePlace place{2, 2};
+
+    materials::Lookup teamed;
+    materials::TextureAsset asset;
+    asset.name = "tree1";
+    asset.frame = 0;
+    asset.team = 0;
+    asset.picture = {4, 2, {feature_picture, sizeof feature_picture}};
+    OA_CHECK(teamed.install(asset).status == materials::InstallStatus::installed);
+    const Drawn by_team = draw_on(
+        "tree1", 0, feature, feature_ground, feature_width, feature_height, place, true, &teamed
+    );
+    OA_CHECK(by_team.drew);
+    OA_CHECK(same_bytes(by_team.pixels.data(), stored_palette, sizeof stored_palette));
+
+    materials::Lookup high;
+    install_rgba(high, "tree1", -1, feature_picture, 4, 2);
+    const Drawn past = draw_on(
+        "tree1", 256, feature, feature_ground, feature_width, feature_height, place, true, &high
+    );
+    OA_CHECK(past.drew);
+    OA_CHECK(same_bytes(past.pixels.data(), stored_feature, sizeof stored_feature));
+
+    materials::Lookup none;
+    const Drawn palette_only = draw_on(
+        "tree1", 256, feature, feature_ground, feature_width, feature_height, place, true, &none
+    );
+    OA_CHECK(palette_only.drew);
+    OA_CHECK(same_bytes(palette_only.pixels.data(), stored_palette, sizeof stored_palette));
 }
 
 } // namespace
@@ -404,5 +676,10 @@ int main() {
     test_stored_frames();
     test_frame_timing();
     test_sampling_and_refusal();
+    test_anchored_scale();
+    test_translucent_canvas();
+    test_blend_range();
+    test_sixteen_bit_frame();
+    test_team_and_unnamed_frame();
     return oa::test::check_exit_status();
 }

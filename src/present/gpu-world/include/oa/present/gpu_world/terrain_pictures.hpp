@@ -14,8 +14,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -138,6 +140,55 @@ static_assert(!terrain_picture_within_budget(
 ));
 static_assert(fit_terrain_picture_scale(slot_limit) == 0);
 
+/// The scale a covering picture is kept at.
+///
+/// `declared` is the picture's texels per map pixel, from 1 to
+/// max_texels_per_map_pixel. The result is the highest scale from 1 to
+/// `declared` that divides `declared` and whose covering picture fits in
+/// terrain_picture_budget. 0 when `declared` is not an allowed scale, or
+/// when no such scale fits. A scale that fits but does not divide
+/// `declared` is not used: the store takes the top-left texel of each
+/// block of (declared / kept) texels.
+///
+/// @param tiles_across tile columns
+/// @param tiles_down tile rows
+/// @param declared the picture's scale
+/// @return the scale the store keeps, or 0
+[[nodiscard]] constexpr uint32_t kept_covering_scale(
+    uint32_t tiles_across, uint32_t tiles_down, uint32_t declared
+) noexcept {
+    if (declared == 0 || declared > max_texels_per_map_pixel)
+        return 0;
+    for (uint32_t scale = declared; scale > 0; --scale) {
+        if (declared % scale != 0)
+            continue;
+        if (terrain_picture_within_budget(covering_picture_bytes(tiles_across, tiles_down, scale)))
+            return scale;
+    }
+    return 0;
+}
+
+/// The source texel a kept picture reads for one of its texels.
+///
+/// The kept picture takes the top-left texel of each block. 0 when `kept`
+/// is 0.
+///
+/// @param kept_texel a texel of the kept picture, along one axis
+/// @param declared the picture's declared scale
+/// @param kept the scale the store keeps
+/// @return the source texel along that axis
+[[nodiscard]] constexpr uint32_t
+reduced_source_texel(uint32_t kept_texel, uint32_t declared, uint32_t kept) noexcept {
+    if (kept == 0 || declared < kept || declared % kept != 0)
+        return 0;
+    return kept_texel * (declared / kept);
+}
+
+static_assert(kept_covering_scale(60, 60, 4) == 2);
+static_assert(kept_covering_scale(2, 1, 2) == 2);
+static_assert(kept_covering_scale(largest_shipped_map_tiles, largest_shipped_map_tiles, 2) == 0);
+static_assert(reduced_source_texel(3, 4, 2) == 6);
+
 /// One chunk of a covering picture: a texture of at most the caller's
 /// limit on a side, and the part of it that is drawn. Where a chunk meets
 /// another, the texture holds one texel of that neighbour past the part it
@@ -154,10 +205,11 @@ struct TerrainPictureChunk {
 };
 
 /// A covering picture cut into chunks the card can hold, without copying
-/// the texels. Empty when the picture's bytes exceed the budget, the grid
+/// the texels. Empty when no dividing scale fits in the budget, the grid
 /// or the scale is 0, the scale is past max_texels_per_map_pixel, a side
 /// does not fit in 32 bits, the limit is below 3, or the cut would be more
-/// than most_terrain_picture_chunks chunks.
+/// than most_terrain_picture_chunks chunks. The scale stored is
+/// kept_covering_scale of the scale the caller declared.
 struct TerrainPicturePlan {
     uint32_t texels_per_map_pixel{};
     uint32_t width{};  ///< texels across the whole picture
@@ -169,7 +221,10 @@ struct TerrainPicturePlan {
 /// side.
 ///
 /// The picture is the tile grid at `texels_per_map_pixel` texels per map
-/// pixel. A picture whose bytes exceed terrain_picture_budget is not cut.
+/// pixel. When that picture's bytes exceed terrain_picture_budget, the
+/// plan is the grid at kept_covering_scale: the highest lower scale that
+/// divides the declared scale and fits. The picture is not cut when no
+/// such scale fits.
 ///
 /// @param tiles_across tile columns
 /// @param tiles_down tile rows
@@ -195,6 +250,42 @@ struct TerrainPicturePlan {
 /// @return the enhanced picture, or an empty picture when none applies
 [[nodiscard]] materials::ResolvedTexture
 map_terrain_picture(std::string_view name, bool replacements, const materials::Lookup* lookup);
+
+/// A terrain picture copied out of the pack folders that supplied it.
+///
+/// The bytes are this value's own. A lookup built only to answer one name
+/// does not outlive the call, so the picture cannot be a view into it.
+struct InstalledTerrainPicture {
+    bool enhanced{false};          ///< true when a pack for this game supplied the picture
+    uint32_t width{};              ///< texels across
+    uint32_t height{};             ///< texels down
+    std::vector<uint8_t> pixels{}; ///< packed pixels, empty when not enhanced
+};
+
+/// The picture installed for a map, from every pack folder that is for the
+/// game being played.
+///
+/// A folder whose supportedGames do not share a title with `playing_id` is
+/// skipped. The other folders are installed in order; a higher priority
+/// wins, and equal priority, the later folder wins. When `replacements` is
+/// false the folders are not opened. A folder that cannot be read refuses
+/// the whole lookup. When every folder is for another game, the result is
+/// not enhanced.
+///
+/// @param name the map's terrain name
+/// @param replacements the picture that is drawing claims programmable materials
+/// @param folders installed pack folders, each holding oagfx.yaml
+/// @param playing_id the base game being played
+/// @param[out] error why a folder for this game was not loaded; cleared when
+///             the folders were skipped or read
+/// @return the picture, copied; not enhanced when none applies
+[[nodiscard]] InstalledTerrainPicture map_terrain_from_packs(
+    std::string_view name,
+    bool replacements,
+    std::span<const std::filesystem::path> folders,
+    std::string_view playing_id,
+    std::string& error
+);
 
 /// A window of the terrain, in output pixels, at one output pixel per
 /// picture texel. The camera is in map pixels.
@@ -224,9 +315,12 @@ struct TerrainFrame {
 /// own bytes are written, with no palette and no gamma.
 ///
 /// The frame is empty when the picture's bytes are not its width times its
-/// height times four, when those bytes exceed the budget, when the size is
-/// not the grid at an allowed scale, or when the window is empty or larger
-/// than max_terrain_frame_edge or max_terrain_frame_pixels.
+/// height times four, when the size is not the grid at an allowed scale,
+/// when no dividing scale fits in the budget, or when the window is empty
+/// or larger than max_terrain_frame_edge or max_terrain_frame_pixels.
+/// A declared scale that does not fit is drawn at kept_covering_scale.
+/// Output pixel (x, y) is then the top-left source texel of the block at
+/// the kept coordinate (camera times the kept scale, plus the pixel).
 ///
 /// @param tiles_across tile columns
 /// @param tiles_down tile rows

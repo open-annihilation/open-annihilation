@@ -1,21 +1,17 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The module declares no routine. The parameter is the half level added
-// before a veteran level is multiplied by the definition's experience.
+// Stored experience for a veteran level. Each expected count is a literal.
 // Calling the helper ends the program and names what it was given.
 
 #include "oa/kingdoms/sim/health.hpp"
 
-#include "oa/kingdoms/core/unit.hpp"
-
 #include "oa/test/check.hpp"
 
-#include <cstddef>
+#include <bit>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <type_traits>
 
 #ifndef _WIN32
 #include <csignal>
@@ -25,40 +21,84 @@
 
 namespace {
 
+using oa::kingdoms::KingdomsUnit;
+using oa::kingdoms::KingdomsUnitDef;
+using oa::kingdoms::sim::health::not_implemented_routines;
+using oa::kingdoms::sim::health::set_veteran_level;
+
+struct LevelCase {
+    const char* name;
+    int32_t level;
+    uint32_t step;
+    uint32_t flags;
+    uint32_t override_bits;
+    int32_t prior;
+    int32_t want;
+};
+
 void check_names() {
-    using oa::kingdoms::sim::health::experience_not_implemented;
-    using oa::kingdoms::sim::health::not_implemented_routines;
     const auto names = not_implemented_routines();
-    const auto registered = experience_not_implemented;
     std::printf("not implemented %zu\n", names.size());
     OA_CHECK(names.empty());
-    OA_CHECK(registered.empty());
-    OA_CHECK(names.size() == registered.size());
+    OA_CHECK(oa::kingdoms::sim::health::experience_not_implemented.empty());
 }
 
-void check_parameters() {
-    using oa::kingdoms::KingdomsUnit;
-    using oa::kingdoms::KingdomsUnitDef;
-    using oa::kingdoms::sim::health::level_half;
-    std::printf(
-        "parameters level_half=%.1f no_veteran=%u\n", level_half, OA_KINGDOMS_SPECIAL_NO_VETERAN
-    );
-    std::printf(
-        "records unit.experience unit.level_override unit.def definition.experience "
-        "definition.special_flags\n"
-    );
-    OA_CHECK(level_half == 0.5);
-    OA_CHECK(OA_KINGDOMS_SPECIAL_NO_VETERAN == 0x10u);
-    OA_CHECK((std::is_same_v<decltype(KingdomsUnit::experience), int32_t>));
-    OA_CHECK((std::is_same_v<decltype(KingdomsUnit::level_override), float>));
-    OA_CHECK((std::is_same_v<decltype(KingdomsUnit::def), oa::kingdoms::oa_ref32>));
-    OA_CHECK((std::is_same_v<decltype(KingdomsUnitDef::experience), uint32_t>));
-    OA_CHECK((std::is_same_v<decltype(KingdomsUnitDef::special_flags), uint32_t>));
-    OA_CHECK((offsetof(KingdomsUnit, experience) == 0xf0));
-    OA_CHECK((offsetof(KingdomsUnit, level_override) == 0xf4));
-    OA_CHECK((offsetof(KingdomsUnit, def) == 0xb4));
-    OA_CHECK((offsetof(KingdomsUnitDef, experience) == 0x1c2));
-    OA_CHECK((offsetof(KingdomsUnitDef, special_flags) == 0x268));
+void apply(const LevelCase& item) {
+    KingdomsUnit unit{};
+    KingdomsUnitDef definition{};
+    unit.experience = item.prior;
+    unit.level_override = std::bit_cast<float>(item.override_bits);
+    unit.kill_count = 9;
+    definition.experience = item.step;
+    definition.special_flags = item.flags;
+    set_veteran_level(unit, definition, item.level);
+    if (unit.experience != item.want)
+        std::printf("%s stored %d\n", item.name, static_cast<int>(unit.experience));
+    OA_CHECK(unit.experience == item.want);
+    OA_CHECK(std::bit_cast<uint32_t>(unit.level_override) == item.override_bits);
+    OA_CHECK(unit.kill_count == 9);
+}
+
+void check_levels() {
+    constexpr int32_t kept = 7;
+    const LevelCase cases[] = {
+        {"half of 100", 0, 100, 0, 0, kept, 50},
+        {"one and a half times 100", 1, 100, 0, 0, kept, 150},
+        {"two and a half times 10", 2, 10, 0, 0, kept, 25},
+        {"four and a half times 10", 4, 10, 0, 0, kept, 45},
+        {"one and a half", 1, 1, 0, 0, kept, 1},
+        {"half of one", 0, 1, 0, 0, kept, 0},
+        {"half of three", 0, 3, 0, 0, kept, 1},
+        {"zero step", 5, 0, 0, 0, kept, 0},
+        {"minus a half times 100", -1, 100, 0, 0, kept, -50},
+        {"minus one and a half times 100", -2, 100, 0, 0, kept, -150},
+        {"minus two and a half times 100", -3, 100, 0, 0, kept, -250},
+        {"minus a half times three", -1, 3, 0, 0, kept, -1},
+        {"negative step", 1, 0xffffffffu, 0, 0, kept, -1},
+        {"step at the signed boundary", 1, 0x80000000u, 0, 0, kept, 1073741824},
+        {"step just below the signed boundary", 9, 0x80000001u, 0, 0, kept, 1073741834},
+        {"largest level times two", 2147483647, 2, 0, 0, kept, -1},
+        {"largest level times three", 2147483647, 3, 0, 0, kept, 2147483646},
+        {"smallest level", -2147483648, 1, 0, 0, kept, -2147483647},
+        {"wide product", 8388608, 2147483647u, 0, 0, kept, 1065353216},
+        {"no veteran", 3, 100, OA_KINGDOMS_SPECIAL_NO_VETERAN, 0, kept, kept},
+        {"no veteran and a ghost", 3, 100,
+         OA_KINGDOMS_SPECIAL_NO_VETERAN | OA_KINGDOMS_SPECIAL_GHOST, 0, kept, kept},
+        {"ghost only", 3, 100, OA_KINGDOMS_SPECIAL_GHOST, 0, kept, 350},
+        {"optimize only", 3, 100, OA_KINGDOMS_SPECIAL_OPTIMIZE, 0, kept, 350},
+        {"override one", 3, 100, 0, 0x3f800000u, kept, kept},
+        {"override tiny", 3, 100, 0, 0x00000001u, kept, kept},
+        {"override negative zero", 3, 100, 0, 0x80000000u, kept, 350},
+        {"override positive infinity", 3, 100, 0, 0x7f800000u, kept, kept},
+        {"override negative infinity", 3, 100, 0, 0xff800000u, kept, kept},
+        {"override not a number", 3, 100, 0, 0x7fc00000u, kept, 350},
+        {"override signaling not a number", 3, 100, 0, 0x7f800001u, kept, 350},
+        {"no veteran and an override", 5, 40, OA_KINGDOMS_SPECIAL_NO_VETERAN, 0x3f800000u, kept,
+         kept},
+    };
+    std::printf("levels %zu\n", sizeof cases / sizeof cases[0]);
+    for (const LevelCase& item : cases)
+        apply(item);
 }
 
 #ifndef _WIN32
@@ -103,7 +143,7 @@ void expect_named_end() {
 
 int main() {
     check_names();
-    check_parameters();
+    check_levels();
 #ifndef _WIN32
     expect_named_end();
 #endif

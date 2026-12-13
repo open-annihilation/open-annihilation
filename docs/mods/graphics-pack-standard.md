@@ -23,6 +23,7 @@ The reader refuses a key this standard does not name. There is no `game` key.
 | `description` | no | 1 to 2000 bytes; a line feed is allowed |
 | `priority` | no | a whole number from -1000 to 1000; the default is 0 |
 | `supportedGames` | no | a list of base-game ids; leaving it out means `[totala]` |
+| `requiredExpansions` | no | a list of expansion ids; leaving it out, or an empty list, means none |
 | `licence` | yes | 1 to 2000 bytes, the licence the author fills in; a line feed is allowed |
 | `requires` | no | a mapping whose only key is `engine` |
 | `homepage` | no | an `http://` or `https://` address |
@@ -37,6 +38,14 @@ ids, none repeated. Leaving the key out means the pack is for `totala`. The
 install refuses a pack that does not list the game it is being installed
 for, with the same sentence the other package kinds use. A demo and the full
 game of one title count as the same title.
+
+`requiredExpansions` names built-in expansions, in the order written. An
+empty list means none. At most 16 ids, none repeated. An expansion must
+extend at least one of the supported games. `iron-plague` extends
+`kingdoms` (and `kingdoms-demo` counts as that title). It is accepted with
+`supportedGames: [kingdoms]`. `iron-plague` is not a base game: writing it
+in `supportedGames` is refused. The same reader, and the same refusal text,
+is what a mod, a map pack and a language pack use for these two keys.
 
 `licence` is text the author writes. It names the terms the pack is offered
 under. A line feed is allowed. Any other control character is refused.
@@ -86,7 +95,7 @@ sequence name, case-folded.
 
 Total Annihilation, the commander's panel: `armpanel3`
 
-Kingdoms, the academy's pad: `creonpad`
+Kingdoms, an Aramon archer, from the base game's archives: `tuniclogo4`
 
 ### A model
 
@@ -97,21 +106,40 @@ bytes are then read with the glTF binary reader and bound by piece name.
 
 Total Annihilation, the commander: `objects3d/armcom.3do`
 
-Kingdoms, the academy: `objects3d/creacad.3do`
+Kingdoms, that archer, from the base game's archives: `objects3d/araarch.3do`
 
 ### A feature or a sprite
 
 The string is the sequence name, case-folded, with no extension. When a
 picture is drawing replacements, `sprite_picture` asks the lookup for that
-name and for the frame the original animation is showing. `draw_sprite_frame`
-draws it across that frame. The animation's durations decide when the frame
-changes. The picture's alpha is how much of it covers what is already drawn:
-0 leaves it, 255 replaces it, and a value between blends. A feature, an
-explosion and any other sprite animation use this name.
+name and for the frame the original animation is showing. The animation's
+durations decide which frame that is. No built-in renderer draws a
+replacement sprite yet (recorded, not used by any picture): no row of
+`renderer_table` claims programmable materials.
+
+The picture may be any size and is stretched to the palette frame's box,
+hotspot included, so its proportions should be the frame's. Pixel `x` of a
+frame `dest` wide reads source texel `x * (source width - 1) / (dest - 1)`,
+truncating, and the same down. A one-pixel edge reads texel 0, and the last
+pixel reads the last texel. Alpha 0 leaves the canvas pixel unwritten.
+Otherwise `den = source alpha * 255 + canvas alpha * (255 - source alpha)`,
+the result alpha is `den / 255`, and each colour is
+`(source * source alpha * 255 + canvas * canvas alpha * (255 - source alpha)) / den`,
+every division truncating.
+
+A `team` on a feature or sprite picture is never matched, because the query
+asks for no team. A frame past 255 cannot be named, so it takes the unframed
+picture or the palette frame. The canvas that would be drawn is at most
+4096 pixels on an edge and at most 4194304 pixels; past either limit it is
+left unwritten. The picture itself is a lookup picture: one picture is at
+most 256 MiB, and the lookup at most 512 MiB, and a picture past that is
+not installed.
+
+A feature, an explosion and any other sprite animation use this name.
 
 Total Annihilation, a tree: `tree1`
 
-Kingdoms, a bone: `cavbones01`
+Kingdoms, an Aramon tree, from the base game's archives: `aratree01`
 
 ### A map's terrain
 
@@ -121,7 +149,42 @@ asks the lookup for that name.
 
 Total Annihilation: `maps/coast to coast.tnt`
 
-Kingdoms: `maps/alkhest quadrille.tnt`
+Kingdoms, from the base game's archives: `maps/inner circle.tnt`
+
+A pack that needs Iron Plague says so:
+
+```yaml
+supportedGames: [kingdoms]
+requiredExpansions: [iron-plague]
+```
+
+Those names are in the expansion's archives, not the base game's. The
+academy's pad: `creonpad`. The academy: `objects3d/creacad.3do`. A cave
+bone: `cavbones01`. A map: `maps/alkhest quadrille.tnt`.
+
+### Covering picture or tiles
+
+A pack supplies one covering picture for a map, or one picture per distinct
+tile. The store keeps one of those.
+
+A covering picture's edges are the map's tiles, times 32, times the scale.
+The scale is 1, 2, 3 or 4 texels per map pixel, the same on both edges. The
+picture is packed red, green, blue, alpha, four bytes a texel. It has to
+fit in 192 MiB.
+
+When the declared scale does not fit, the store keeps the highest scale
+from 1 to that declared scale which divides it and whose picture fits. It
+keeps the top-left texel of each block of (declared divided by kept) texels
+on a side. A scale that fits but does not divide the declared scale is not
+used. When no scale fits, the covering picture is not kept. The map stays
+on its palette atlas, or on one picture per distinct tile when the pack
+supplied those and they fit.
+
+Seven Islands is 640 tiles on a side. One covering picture of it does not
+fit at any scale from 1 to 4, so that map is not drawn from one picture of
+the whole ground. A 60 by 60 map declared at 4 texels per map pixel does
+not fit at 4; 3 would fit the byte budget but does not divide 4, so the
+store keeps scale 2.
 
 ## A file path
 

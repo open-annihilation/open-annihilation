@@ -13,6 +13,8 @@
 #include "command.hpp"
 #include "pack_map.hpp"
 
+#include "map_packs.hpp"
+
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/oamap.hpp"
 #include "oa/platform/preferences/identity.hpp"
@@ -1112,6 +1114,43 @@ void test_kingdoms_pack() {
     }
     OA_CHECK(refused);
     OA_CHECK(contains(refused_text, "another game"));
+
+    write_text(
+        source / "oamap.yaml",
+        "oamap: 1\n"
+        "id: \"shores\"\n"
+        "name: \"Shores\"\n"
+        "version: \"1\"\n"
+        "supportedGames: [\"totala\"]\n"
+        "author:\n"
+        "  name: \"Core Prime\"\n"
+        "packaging:\n"
+        "  revision: 1\n"
+        "  date: \"2026-11-01\"\n"
+        "  packager: \"oa-tool 0.8\"\n"
+        "maps:\n"
+        "  - stem: \"gate\"\n"
+    );
+    const fs::path named_totala = root / "pack-map-kingdoms-totala.oamap";
+    fs::remove(named_totala, error);
+    bool named_refused = false;
+    std::string named_text;
+    try {
+        std::ostringstream named_out;
+        std::ostringstream named_err;
+        oa::tool::Output named_output{named_out, named_err};
+        const int named_status = oa::tool::pack_map(
+            oa::tool::PackMapRequest{source, named_totala, true, game}, named_output
+        );
+        named_refused = named_status == oa::tool::exit_failed;
+        named_text = named_err.str();
+    } catch (const oa::tool::Failure& failure) {
+        named_refused = true;
+        named_text = failure.what();
+    }
+    OA_CHECK(named_refused);
+    OA_CHECK(contains(named_text, "another game"));
+    OA_CHECK(!fs::exists(named_totala));
 }
 
 /// The Kingdoms store a fit hook checks, and how many times it was called.
@@ -1132,6 +1171,7 @@ map_fit::Fit fit_against_kingdoms(
     const fs::path& staged,
     const map_pack::MapEntry& map,
     std::string_view id,
+    std::span<const std::string>,
     std::span<const std::string>
 ) {
     auto* state = static_cast<KingdomsFitState*>(context);
@@ -1341,12 +1381,28 @@ void installed_kingdoms_pack() {
     // While the game in play is Total Annihilation the installer does not fit
     // a Kingdoms pack. The same hook, asked over the Kingdoms store, does.
     OA_CHECK(state.calls == 0);
-    const map_fit::Fit fit =
-        fit_against_kingdoms(&state, unpacking.staging(), read.maps[0], read.id, {});
+    // The application's own fit, over the Kingdoms install, not a hook that
+    // names the versions itself. The same call told the pack is Total
+    // Annihilation refuses the terrain version.
+    const map_fit::Fit fit = oa::app::check_base_game_fit(
+        folder, unpacking.staging(), read.maps[0], read.id, read.supported_games
+    );
     for (const map_fit::Failure& failure : fit.failures)
         std::fprintf(stderr, "%s\n", map_fit::describe(failure).c_str());
-    OA_CHECK(state.calls == 1);
     OA_CHECK(fit.failures.empty());
+    const std::vector<std::string> as_totala{std::string(oa::platform::total_annihilation().id)};
+    const map_fit::Fit refused =
+        oa::app::check_base_game_fit(folder, unpacking.staging(), read.maps[0], read.id, as_totala);
+    bool version = false;
+    for (const map_fit::Failure& failure : refused.failures) {
+        if (failure.detail.find("unsupported TNT version") != std::string::npos)
+            version = true;
+    }
+    if (!version) {
+        for (const map_fit::Failure& failure : refused.failures)
+            std::fprintf(stderr, "as totala: %s\n", map_fit::describe(failure).c_str());
+    }
+    OA_CHECK(version);
     unpacking.cancel();
 }
 

@@ -27,8 +27,10 @@ The public rules are [the OAMAP standard](../../../docs/maps/oamap-standard.md).
   package-key rules. The text of `requires.engine` is kept as written.
   `supportedGames` and `requiredExpansions` are read by the shared
   content-needs rules. Leaving `supportedGames` out means `totala`, or
-  `kingdoms` when `requires.base` is `tak-30bb`. `kingdoms_pack` tells whether
-  every supported game is Kingdoms or its demo, and not a profile id.
+  `kingdoms` when `requires.base` is `tak-30bb`. `supported_games_written`
+  is true only when the key was written, so a folder that left it out is
+  not the same as one that wrote Total Annihilation. `kingdoms_pack` tells
+  whether every supported game is Kingdoms or its demo, and not a profile id.
   A Kingdoms pack is a valid
   manifest. The lists grey it while this game is the other one; reading the
   file does not refuse it. A Kingdoms-only pack may also list each map's

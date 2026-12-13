@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The module names the one routine it has not written, and calling it ends
-// the program with that name.
+// No routine is named. The three lists are empty. Calling not_implemented
+// still prints the name it is given and ends the program.
 
 #include "oa/kingdoms/data/tdf.hpp"
 
@@ -10,8 +10,6 @@
 
 #include <cstdio>
 #include <cstring>
-#include <iterator>
-#include <string_view>
 
 #ifndef _WIN32
 #include <csignal>
@@ -21,26 +19,16 @@
 
 namespace {
 
-constexpr std::string_view k_not_implemented[] = {
-    "tdf_load_quickstart",
-};
-
 void check_not_implemented_names() {
-    using oa::kingdoms::data::tdf::document::not_implemented_routines;
     const auto quickstart = oa::kingdoms::data::tdf::quickstart::not_implemented_routines();
     const auto loads = oa::kingdoms::data::tdf::loads::not_implemented_routines();
-    const auto document = not_implemented_routines();
+    const auto document = oa::kingdoms::data::tdf::document::not_implemented_routines();
     const std::size_t count = quickstart.size() + loads.size() + document.size();
     std::printf("not implemented %zu\n", count);
-    OA_CHECK(count == std::size(k_not_implemented));
+    OA_CHECK(count == 0);
+    OA_CHECK(quickstart.empty());
     OA_CHECK(loads.empty());
     OA_CHECK(document.empty());
-    OA_CHECK(quickstart.size() == std::size(k_not_implemented));
-    for (std::size_t i = 0; i < quickstart.size() && i < std::size(k_not_implemented); ++i) {
-        std::fwrite(quickstart[i].data(), 1, quickstart[i].size(), stdout);
-        std::fputc('\n', stdout);
-        OA_CHECK(quickstart[i] == k_not_implemented[i]);
-    }
 }
 
 #ifndef _WIN32
@@ -60,7 +48,7 @@ void check_named_call_ends_the_program() {
     }
     if (child == 0) {
         if (dup2(pipe_ends[1], STDERR_FILENO) != -1)
-            oa::kingdoms::data::tdf::not_implemented("tdf_load_quickstart");
+            oa::kingdoms::data::tdf::not_implemented("called");
         _exit(1);
     }
     close(pipe_ends[1]);
@@ -78,7 +66,7 @@ void check_named_call_ends_the_program() {
     OA_CHECK(waitpid(child, &status, 0) == child);
     OA_CHECK(WIFSIGNALED(status));
     OA_CHECK(WTERMSIG(status) == SIGABRT);
-    OA_CHECK(std::strstr(text, "not implemented: tdf_load_quickstart") != nullptr);
+    OA_CHECK(std::strstr(text, "not implemented: called") != nullptr);
 }
 #endif
 

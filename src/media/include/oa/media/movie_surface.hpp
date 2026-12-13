@@ -3,60 +3,21 @@
 
 #pragma once
 
-// In-game SMK movie playback onto the 8-bit presentation surfaces. The
-// decoder sits behind MovieDecoder and the window's input behind MovieInput.
-
-#include "oa/present/display.hpp"
-#include "oa/present/surface.h"
+// Movie playback that does not know which game's frame it draws into.
+// The caller supplies the playback record, the frame, the decoder and the
+// choices that differ from one game to the other.
 
 #include <cstdint>
 
 namespace oa::media::movie {
 
+/// Height of the canvas an 8-bit movie is centred on, in rows.
 inline constexpr int32_t movie_canvas_height = 480;
 
-// SMK decoder boundary: opening, pacing, decoding and palettes of one movie.
-struct MovieDecoder {
-    void* user = nullptr;
-    // Opens a movie; returns non-zero on success.
-    int32_t (*open)(void* user, const char* path) = nullptr;
-    void (*close)(void* user) = nullptr;
-    // Enables or disables the movie's sound track.
-    void (*set_sound)(void* user, int32_t enabled) = nullptr;
-    // Non-zero while the next frame is not due yet.
-    int32_t (*wait)(void* user) = nullptr;
-    // Decodes the current frame into 8-bit pixels at (x, y).
-    void (*decode_frame)(void* user, uint8_t* pixels, int32_t pitch, int32_t x, int32_t y) =
-        nullptr;
-    void (*next_frame)(void* user) = nullptr;
-    // Current frame's palette as 256 RGB triples, or null when unchanged.
-    const uint8_t* (*frame_palette)(void* user) = nullptr;
-    // Non-zero when the last decode refreshed the whole frame.
-    int32_t (*full_frame_updated)(void* user) = nullptr;
-    int32_t (*frame_index)(void* user) = nullptr;
-    int32_t (*frame_count)(void* user) = nullptr;
-    int32_t (*width)(void* user) = nullptr;
-    int32_t (*height)(void* user) = nullptr;
-};
+/// How many stop keys a policy can name.
+inline constexpr int32_t max_stop_keys = 4;
 
-enum class MovieEvent : uint8_t {
-    none,
-    other,    // any other input; playback continues
-    key_char, // a typed character: stop playback
-    quit_key, // Alt+F4: stop playback and quit the game
-};
-
-struct MovieInput {
-    void* user = nullptr;
-    // Returns the next pending event, or none.
-    MovieEvent (*poll)(void* user) = nullptr;
-    // Non-zero while the game window has input focus.
-    int32_t (*focused)(void* user) = nullptr;
-    // Requests application shutdown.
-    void (*request_quit)(void* user) = nullptr;
-};
-
-// Decoder colour-remap flags of a display pixel format (0 = 8-bit).
+/// Decoder colour-remap flags of a display pixel format (0 = 8-bit).
 enum MovieFormat : uint32_t {
     movie_format_8bit = 0,
     movie_format_rgb555 = 0x80000000u,
@@ -65,90 +26,357 @@ enum MovieFormat : uint32_t {
     movie_format_rgb655 = 0xE0000000u, // 0xFC00/0x03E0/0x001F masks
 };
 
-// One movie's playback state.
+/// One input event the playback loop understands.
+enum class MovieEvent : uint8_t {
+    none,     ///< nothing waiting
+    other,    ///< an event the caller has not named as a stop key
+    key_char, ///< a character key
+    quit_key, ///< a quit key
+};
+
+/// Opens, paces and decodes one movie. The caller fills the pointers it uses.
+struct MovieDecoder {
+    void* user{};
+    /// Opens a movie with the caller's flags. Returns non-zero on success.
+    int32_t (*open)(void* user, const char* path, uint32_t flags){};
+    /// Closes the movie. Null skips the call.
+    void (*close)(void* user){};
+    /// Enables or disables the movie's sound track. Null skips the call.
+    void (*set_sound)(void* user, int32_t enabled){};
+    /// Non-zero while the next frame is not due yet. Null means the frame is due.
+    int32_t (*wait)(void* user){};
+    /// Decodes the current frame at a pixel origin. `pitch` is the row stride in bytes.
+    void (*decode_frame)(void* user, uint8_t* pixels, int32_t pitch, int32_t x, int32_t y){};
+    /// Advances to the next frame. Null leaves the frame number where it is.
+    void (*next_frame)(void* user){};
+    /// Current frame's palette as RGB triples, or null when unchanged.
+    const uint8_t* (*frame_palette)(void* user){};
+    /// Non-zero when the last decode refreshed the whole frame.
+    int32_t (*full_frame_updated)(void* user){};
+    /// Frame number the movie is at. Null is read as 0.
+    int32_t (*frame_index)(void* user){};
+    /// Frame count. Null is read as 0.
+    int32_t (*frame_count)(void* user){};
+    /// Frame width in pixels. Null is read as 0.
+    int32_t (*width)(void* user){};
+    /// Frame height in rows. Null is read as 0.
+    int32_t (*height)(void* user){};
+};
+
+/// The window's input. A null pointer skips that call.
+struct MovieInput {
+    void* user{};
+    /// Returns the next pending event, or none.
+    MovieEvent (*poll)(void* user){};
+    /// Non-zero while the window has input focus. Null means it has focus.
+    int32_t (*focused)(void* user){};
+    /// Requests that the game leave.
+    void (*request_quit)(void* user){};
+};
+
+/// When the play loop stops asking for another frame.
+enum class PlaybackEnd : uint8_t {
+    /// Draw while the stopped word is clear. The frame routine sets it.
+    until_stopped,
+    /// Stop when the frame number equals the frame count, before that frame is drawn.
+    until_number_reaches_count,
+};
+
+/// One event that ends playback, and what the loop reports for it.
+struct StopKey {
+    MovieEvent event{MovieEvent::none};
+    int32_t result{};      ///< value play_movie returns for this event
+    int32_t quits{};       ///< non-zero: ask the input to leave the game
+    int32_t returns_now{}; ///< non-zero: return result at once
+    int32_t set_stopped{}; ///< non-zero: set the playback record's stopped word
+};
+
+/// The choices a caller makes. Nothing here is a particular game's value
+/// unless that caller stored it.
+struct MoviePolicy {
+    PlaybackEnd end{PlaybackEnd::until_stopped};
+    /// The drawn frame is the last when its number plus this equals the frame count.
+    int32_t last_index_offset{};
+    /// Canvas width in pixels. Zero leaves the horizontal origin at 0.
+    int32_t canvas_width{};
+    /// Canvas height in rows. Zero leaves the vertical origin at 0.
+    int32_t canvas_height{};
+    /// Flags passed to the decoder's open.
+    uint32_t open_flags{};
+    /// Non-zero: hand the frame's RGB palette to the presenter.
+    int32_t copy_palette{};
+    /// Non-zero: skip a frame while the window lacks focus.
+    int32_t check_focus{};
+    StopKey stop_keys[max_stop_keys]{};
+    /// How many entries of stop_keys are used, at most max_stop_keys.
+    int32_t stop_key_count{};
+    /// Called when a frame is not due yet. Null polls again.
+    void (*when_not_due)(void* user){};
+    void* when_not_due_user{};
+};
+
+/// One movie's playback, for a caller that keeps no palette of its own.
+///
+/// A caller may use any record that has these four members. Their offsets
+/// and the record's size are the caller's.
 struct MoviePlayback {
     MovieDecoder decoder{};
-    int32_t last_full_frame = 0; // one past the last full-frame update
-    int32_t stopped = 0;         // nonzero once the last frame shows or a key stops playback
-    Palette palette{};
-    uint32_t format = 0;     // a MovieFormat value; stays movie_format_8bit
-    int32_t owns_device = 0; // cleared by open_movie() and close_movie(); never read
+    int32_t last_full_frame{}; ///< one past the last full-frame update
+    int32_t stopped{};         ///< non-zero once playback should end
+    uint32_t format{};         ///< a MovieFormat value the caller stored
+    int32_t owns_device{};     ///< cleared by open and close; never read
 };
 
 /// Opens a movie and sets its sound on or off.
 ///
-/// Resets the stopped flag and full-frame counter first.
+/// Clears the stopped word and the full-frame counter first. Runs `simulate`
+/// once when it is set and `simulate_rate` is not 0, then asks the decoder
+/// to open `path` with `open_flags`.
 ///
-/// @param[in,out] movie Playback record whose decoder opens the file.
-/// @param path Movie file path.
-/// @param sound Nonzero to play the movie's sound track.
-/// @param simulate_rate Rate passed to `simulate` before opening; 0 skips the call.
-/// @param simulate Optional pacing hook run once before opening; may be null.
-/// @return 1 when the movie opened, 0 when it cannot be opened.
+/// @tparam Playback record with decoder, stopped, last_full_frame and owns_device
+/// @param[in,out] movie playback record whose decoder opens the file
+/// @param path movie file path
+/// @param sound non-zero to play the movie's sound track
+/// @param simulate_rate rate passed to `simulate`; 0 skips the call
+/// @param simulate pacing hook run once before opening; null skips the call
+/// @param open_flags flags passed to the decoder's open
+/// @return 1 when the movie opened, 0 when it cannot be opened
+template <class Playback>
 int32_t open_movie(
-    MoviePlayback& movie,
+    Playback& movie,
     const char* path,
     int32_t sound,
     int32_t simulate_rate,
-    int32_t (*simulate)(int32_t rate)
-) noexcept;
+    int32_t (*simulate)(int32_t rate),
+    uint32_t open_flags
+) noexcept {
+    movie.stopped = 0;
+    movie.last_full_frame = 0;
+    if (simulate != nullptr && simulate_rate != 0) {
+        simulate(simulate_rate);
+    }
+    if (movie.decoder.open == nullptr ||
+        movie.decoder.open(movie.decoder.user, path, open_flags) == 0) {
+        return 0;
+    }
+    if (movie.decoder.set_sound != nullptr) {
+        movie.decoder.set_sound(movie.decoder.user, sound != 0 ? 1 : 0);
+    }
+    movie.owns_device = 0;
+    return 1;
+}
 
 /// Closes the movie.
 ///
-/// @param[in,out] movie Playback record whose decoder closes.
-void close_movie(MoviePlayback& movie) noexcept;
+/// @tparam Playback record with decoder and owns_device
+/// @param[in,out] movie playback record whose decoder closes
+template <class Playback>
+void close_movie(Playback& movie) noexcept {
+    if (movie.decoder.close != nullptr) {
+        movie.decoder.close(movie.decoder.user);
+    }
+    movie.owns_device = 0;
+}
 
 /// Maps a display pixel format to the decoder's colour-remap flags.
 ///
-/// @param bits Bits per pixel of the display.
-/// @param red_mask Red channel mask.
-/// @param green_mask Green channel mask.
-/// @param blue_mask Blue channel mask.
-/// @return A MovieFormat value; 0 for 8-bit and for unsupported formats.
+/// @param bits bits per pixel of the display
+/// @param red_mask red channel mask
+/// @param green_mask green channel mask
+/// @param blue_mask blue channel mask
+/// @return a MovieFormat value; 0 for 8-bit and for unsupported formats
 [[nodiscard]] uint32_t movie_pixel_format(
     int32_t bits, uint32_t red_mask, uint32_t green_mask, uint32_t blue_mask
 ) noexcept;
 
-/// Seeds the movie palette from the system palette.
+/// Copies RGB triples into a palette record.
 ///
-/// The 236 non-reserved entries are marked no-collapse; the ten reserved
-/// colours at each end get no flags.
+/// Writes `count` colours. Each colour is three bytes, red then green then
+/// blue. The palette's entries may sit at any offset and have any stride.
 ///
-/// @param[out] movie Playback record whose palette is replaced.
-/// @param system System palette to copy.
-void read_system_palette(MoviePlayback& movie, const Palette& system) noexcept;
+/// @tparam Palette record with an `entries` array of members r, g and b
+/// @param[in,out] palette palette whose colours are replaced
+/// @param rgb `count` RGB triples
+/// @param count number of colours to copy
+template <class Palette>
+void copy_frame_palette(Palette& palette, const uint8_t* rgb, int32_t count) noexcept {
+    for (int32_t i = 0; i < count; ++i) {
+        palette.entries[i].r = rgb[i * 3];
+        palette.entries[i].g = rgb[i * 3 + 1];
+        palette.entries[i].b = rgb[i * 3 + 2];
+    }
+}
 
-/// Loads the frame's RGB palette into the movie palette and the display.
+/// Copies a system palette and marks the colours a movie may replace.
 ///
-/// @param[in,out] movie Playback record whose palette colours are replaced.
-/// @param rgb 256 RGB triples (768 bytes).
-void copy_frame_palette(MoviePlayback& movie, const uint8_t* rgb) noexcept;
+/// The first `reserved_count` colours and the last `reserved_count` colours
+/// get no flags. Every other colour gets `no_collapse`.
+///
+/// @tparam Palette record with an `entries` array of a flags member, and assignable
+/// @param[out] destination palette that receives the copy and the flags
+/// @param system palette to copy
+/// @param count number of colours
+/// @param reserved_count colours held at each end
+/// @param no_collapse flag stored on a colour the movie may replace
+template <class Palette>
+void read_system_palette(
+    Palette& destination,
+    const Palette& system,
+    int32_t count,
+    int32_t reserved_count,
+    uint8_t no_collapse
+) noexcept {
+    destination = system;
+    for (int32_t i = 0; i < count; ++i) {
+        const bool reserved = i < reserved_count || i >= count - reserved_count;
+        destination.entries[i].flags = reserved ? 0 : no_collapse;
+    }
+}
 
-/// Clears the playback surface to colour 0.
+/// Decodes and presents one frame.
 ///
-/// @param[out] surface Surface to clear.
-void clear_movie_surface(Surface* surface) noexcept;
+/// Does nothing once the movie has stopped. When the policy checks focus,
+/// does nothing while the window lacks it. Otherwise copies a palette when
+/// the policy and the decoder have one, centres the frame in the policy's
+/// canvas, asks the presenter to show it, and either stops on the last frame
+/// or advances.
+///
+/// `Frame` provides `pixels` (the first byte) and `pitch` (bytes per row),
+/// at any offset. `Presenter` provides `apply_palette(Playback&, const uint8_t*)`
+/// when a palette is copied, `activate(Frame&)` before the decode and
+/// `present(Frame&)` after it.
+///
+/// @tparam Playback record with decoder, stopped and last_full_frame
+/// @tparam Frame record with pixels and pitch
+/// @tparam Presenter the caller's activate, present and palette steps
+/// @param[in,out] movie playback record
+/// @param input window input, used for the focus test
+/// @param[in,out] frame frame the decoder writes
+/// @param[in,out] presenter caller's show and palette steps
+/// @param policy canvas, palette, focus and last-frame choices
+/// @quirk A movie larger than the canvas centres with an unsigned shift, so
+///     the origin wraps instead of going negative.
+template <class Playback, class Frame, class Presenter>
+void render_movie_frame(
+    Playback& movie,
+    const MovieInput& input,
+    Frame& frame,
+    Presenter& presenter,
+    const MoviePolicy& policy
+) noexcept {
+    if (movie.stopped != 0) {
+        return;
+    }
+    if (policy.check_focus != 0 && input.focused != nullptr && input.focused(input.user) == 0) {
+        return;
+    }
+    const MovieDecoder& decoder = movie.decoder;
+    if (policy.copy_palette != 0 && decoder.frame_palette != nullptr) {
+        if (const uint8_t* rgb = decoder.frame_palette(decoder.user)) {
+            presenter.apply_palette(movie, rgb);
+        }
+    }
+    presenter.activate(frame);
+    const int32_t height = decoder.height != nullptr ? decoder.height(decoder.user) : 0;
+    int32_t origin_y = 0;
+    if (policy.canvas_height != 0) {
+        origin_y = static_cast<int32_t>(static_cast<uint32_t>(policy.canvas_height - height) >> 1);
+    }
+    int32_t origin_x = 0;
+    if (policy.canvas_width != 0) {
+        const int32_t width = decoder.width != nullptr ? decoder.width(decoder.user) : 0;
+        origin_x = static_cast<int32_t>(static_cast<uint32_t>(policy.canvas_width - width) >> 1);
+    }
+    if (decoder.decode_frame != nullptr) {
+        decoder.decode_frame(decoder.user, frame.pixels, frame.pitch, origin_x, origin_y);
+    }
+    presenter.present(frame);
+    const int32_t index = decoder.frame_index != nullptr ? decoder.frame_index(decoder.user) : 0;
+    if (decoder.full_frame_updated != nullptr && decoder.full_frame_updated(decoder.user) != 0) {
+        movie.last_full_frame = index + 1;
+    }
+    const int32_t count = decoder.frame_count != nullptr ? decoder.frame_count(decoder.user) : 0;
+    if (index + policy.last_index_offset == count) {
+        movie.stopped = 1;
+    } else if (decoder.next_frame != nullptr) {
+        decoder.next_frame(decoder.user);
+    }
+}
 
-/// Decodes and presents one frame onto the off-screen surface.
+/// Plays until the policy's end or a stop key.
 ///
-/// The frame is vertically centred on a 480-line canvas. Nothing happens
-/// while the window lacks focus or the movie has stopped; the movie stops
-/// after its last frame.
+/// Each pass polls once. With nothing waiting, draws a frame when it is due
+/// and otherwise runs the policy's not-due hook. A stop key sets the stopped
+/// word, asks to leave, and returns, each only as that key asks. Any other
+/// event leaves playback running.
 ///
-/// @param[in,out] movie Playback record.
-/// @param input Window input boundary, used for the focus test.
-/// @param[in,out] offscreen 8-bit surface the frame is decoded into and presented from.
-void render_movie_frame(MoviePlayback& movie, const MovieInput& input, Surface& offscreen) noexcept;
-
-/// Plays until the last frame or a key or quit event.
-///
-/// A quit key also requests application shutdown.
-///
-/// @param[in,out] movie Playback record.
-/// @param input Window input boundary polled between frames.
-/// @param[in,out] offscreen 8-bit surface frames are decoded into.
-/// @return Nonzero when the player skipped the movie or quit (the caller
-///         clears its skip flag), 0 when it played to the end.
-int32_t play_movie(MoviePlayback& movie, const MovieInput& input, Surface& offscreen) noexcept;
+/// @tparam Playback record with decoder and stopped
+/// @tparam Frame record render_movie_frame draws into
+/// @tparam Presenter the caller's show and palette steps
+/// @param[in,out] movie playback record
+/// @param input window input polled between frames
+/// @param[in,out] frame frame the decoder writes
+/// @param[in,out] presenter caller's show and palette steps
+/// @param policy end rule, keys, canvas and palette choices
+/// @return the stop key's result, or 0 when playback reaches the policy's end
+template <class Playback, class Frame, class Presenter>
+int32_t play_movie(
+    Playback& movie,
+    const MovieInput& input,
+    Frame& frame,
+    Presenter& presenter,
+    const MoviePolicy& policy
+) noexcept {
+    const auto still_running = [&movie, &policy]() noexcept {
+        if (movie.stopped != 0) {
+            return false;
+        }
+        if (policy.end != PlaybackEnd::until_number_reaches_count) {
+            return true;
+        }
+        const int32_t index = movie.decoder.frame_index != nullptr
+                                  ? movie.decoder.frame_index(movie.decoder.user)
+                                  : 0;
+        const int32_t count = movie.decoder.frame_count != nullptr
+                                  ? movie.decoder.frame_count(movie.decoder.user)
+                                  : 0;
+        return index != count;
+    };
+    int32_t result = 0;
+    while (still_running()) {
+        const MovieEvent event = input.poll != nullptr ? input.poll(input.user) : MovieEvent::none;
+        if (event == MovieEvent::none) {
+            if (movie.decoder.wait == nullptr || movie.decoder.wait(movie.decoder.user) == 0) {
+                render_movie_frame(movie, input, frame, presenter, policy);
+            } else if (policy.when_not_due != nullptr) {
+                policy.when_not_due(policy.when_not_due_user);
+            }
+            continue;
+        }
+        const int32_t counted =
+            policy.stop_key_count < max_stop_keys ? policy.stop_key_count : max_stop_keys;
+        const StopKey* key = nullptr;
+        for (int32_t i = 0; i < counted; ++i) {
+            if (policy.stop_keys[i].event == event) {
+                key = &policy.stop_keys[i];
+                break;
+            }
+        }
+        if (key == nullptr) {
+            continue;
+        }
+        if (key->set_stopped != 0) {
+            movie.stopped = 1;
+        }
+        if (key->quits != 0 && input.request_quit != nullptr) {
+            input.request_quit(input.user);
+        }
+        if (key->returns_now != 0) {
+            return key->result;
+        }
+        result = key->result;
+    }
+    return result;
+}
 
 } // namespace oa::media::movie

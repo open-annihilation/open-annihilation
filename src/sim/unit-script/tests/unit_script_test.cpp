@@ -49,10 +49,15 @@ struct Bound {
     explicit Bound(oa::formats::cob::CobProgram program)
         : cob(std::move(program)), host(cob.piece_names.size()), shared(us::test::vm_program(cob)),
           vm(shared, host) {
-        require(us::unit_script_attach(fixture.world, fixture.unit(1), &vm, cob), "attach");
+        require(
+            us::unit_script_attach(
+                fixture.world, fixture.unit(1), &vm, cob, oa::sim::script_vm::find_script
+            ),
+            "attach"
+        );
     }
 
-    ~Bound() { us::unit_script_detach(fixture.world, fixture.unit(1)); }
+    ~Bound() { us::unit_script_detach<oa::sim::script_vm::Vm>(fixture.world, fixture.unit(1)); }
 
     int32_t stat(std::size_t index) const { return *vm.static_value(index); }
 
@@ -92,7 +97,8 @@ void engine_names_are_exact() {
 
 void attach_resolves_names_and_detach_releases() {
     Bound bound(assemble({{"Create", finish}, {"AimPrimary", finish}}));
-    auto* script = us::unit_script_of(bound.fixture.world, bound.fixture.unit(1));
+    auto* script =
+        us::unit_script_of<oa::sim::script_vm::Vm>(bound.fixture.world, bound.fixture.unit(1));
     require(script != nullptr && script->vm == &bound.vm, "attached script is found");
     require(
         script->function_index[static_cast<std::size_t>(us::ScriptFunction::create)] == 0,
@@ -107,11 +113,12 @@ void attach_resolves_names_and_detach_releases() {
         "absent Killed"
     );
     require(
-        us::unit_script_of(bound.fixture.world, bound.fixture.unit(2)) == nullptr,
+        us::unit_script_of<oa::sim::script_vm::Vm>(bound.fixture.world, bound.fixture.unit(2)) ==
+            nullptr,
         "other slot unbound"
     );
     require(
-        us::unit_script_call(
+        us::unit_script_call<oa::sim::script_vm::Vm>(
             bound.fixture.world, bound.fixture.unit(2), us::ScriptFunction::create, {}
         ) == us::ScriptCallStatus::no_script,
         "unbound unit reports no script"
@@ -124,19 +131,34 @@ void attach_resolves_names_and_detach_releases() {
     );
     us::unit_script_detach(bound.fixture.world, bound.fixture.unit(1), &replaced);
     require(
-        us::unit_script_of(bound.fixture.world, bound.fixture.unit(1)) != nullptr,
+        us::unit_script_of<oa::sim::script_vm::Vm>(bound.fixture.world, bound.fixture.unit(1)) !=
+            nullptr,
         "detaching another interpreter keeps the attached one"
     );
     us::unit_script_detach(bound.fixture.world, bound.fixture.unit(1), &bound.vm);
     require(
-        us::unit_script_of(bound.fixture.world, bound.fixture.unit(1)) == nullptr, "detach clears"
+        us::unit_script_of<oa::sim::script_vm::Vm>(bound.fixture.world, bound.fixture.unit(1)) ==
+            nullptr,
+        "detach clears"
     );
     require(
-        us::unit_script_attach(bound.fixture.world, bound.fixture.unit(1), &bound.vm, bound.cob),
+        us::unit_script_attach(
+            bound.fixture.world,
+            bound.fixture.unit(1),
+            &bound.vm,
+            bound.cob,
+            oa::sim::script_vm::find_script
+        ),
         "reattach"
     );
     require(
-        !us::unit_script_attach(bound.fixture.world, bound.fixture.unit(0), &bound.vm, bound.cob),
+        !us::unit_script_attach(
+            bound.fixture.world,
+            bound.fixture.unit(0),
+            &bound.vm,
+            bound.cob,
+            oa::sim::script_vm::find_script
+        ),
         "reserved slot 0 is refused"
     );
 }
@@ -150,7 +172,7 @@ void argument_call_writes_four_locals_and_sets_stack_pointer() {
     auto* world = bound.fixture.world;
     auto* unit = bound.fixture.unit(1);
     require(
-        us::unit_script_call(
+        us::unit_script_call<oa::sim::script_vm::Vm>(
             world, unit, us::ScriptFunction::hit_by_weapon, us::script_args(-40, 25)
         ) == us::ScriptCallStatus::started,
         "HitByWeapon starts"
@@ -162,7 +184,7 @@ void argument_call_writes_four_locals_and_sets_stack_pointer() {
 
     us::ScriptArgs drop{{7, 0x00120034, 0, 0}, 1};
     require(
-        us::unit_script_call(
+        us::unit_script_call<oa::sim::script_vm::Vm>(
             world, unit, us::ScriptFunction::transport_drop, drop, us::ScriptRun::immediate
         ) == us::ScriptCallStatus::started,
         "TransportDrop starts immediately"
@@ -178,13 +200,18 @@ void bare_call_leaves_stack_empty() {
     auto* world = bound.fixture.world;
     auto* unit = bound.fixture.unit(1);
     require(
-        us::unit_script_call_bare(world, unit, us::ScriptFunction::activate) ==
-            us::ScriptCallStatus::started,
+        us::unit_script_call_bare<oa::sim::script_vm::Vm>(
+            world, unit, us::ScriptFunction::activate
+        ) == us::ScriptCallStatus::started,
         "bare call starts"
     );
     require(bound.vm.context(0).stack_pointer == -1, "bare call pushes nothing");
     require(bound.stat(0) == 0, "deferred bare call waits for the tick");
-    require(us::unit_script_tick(world, unit, 0) == us::ScriptCallStatus::started, "tick");
+    require(
+        us::unit_script_tick<oa::sim::script_vm::Vm>(world, unit, 0) ==
+            us::ScriptCallStatus::started,
+        "tick"
+    );
     require(bound.stat(0) == 9, "bare call ran on the tick");
 }
 
@@ -198,24 +225,27 @@ void query_reads_back_stack_slots() {
     auto* unit = bound.fixture.unit(1);
     int32_t piece = 0;
     require(
-        us::unit_script_query(world, unit, us::ScriptFunction::query_primary, &piece) ==
-            us::ScriptCallStatus::started,
+        us::unit_script_query<oa::sim::script_vm::Vm>(
+            world, unit, us::ScriptFunction::query_primary, &piece
+        ) == us::ScriptCallStatus::started,
         "QueryPrimary runs"
     );
     require(piece == 1, "query result comes from local 0");
     int32_t severity = 55;
     int32_t corpse = -1;
     require(
-        us::unit_script_query(world, unit, us::ScriptFunction::killed, &severity, &corpse) ==
-            us::ScriptCallStatus::started,
+        us::unit_script_query<oa::sim::script_vm::Vm>(
+            world, unit, us::ScriptFunction::killed, &severity, &corpse
+        ) == us::ScriptCallStatus::started,
         "Killed runs"
     );
     require(severity == 55 && corpse == 56, "Killed receives severity and returns corpse type");
     require(bound.vm.active_count() == 0, "queries finish synchronously");
     int32_t untouched = 12;
     require(
-        us::unit_script_query(world, unit, us::ScriptFunction::sweet_spot, &untouched) ==
-            us::ScriptCallStatus::no_function,
+        us::unit_script_query<oa::sim::script_vm::Vm>(
+            world, unit, us::ScriptFunction::sweet_spot, &untouched
+        ) == us::ScriptCallStatus::no_function,
         "missing query"
     );
     require(untouched == 12, "missing query leaves the value");
@@ -234,7 +264,7 @@ void failures_follow_the_game_callback_rule() {
     auto record = [&](int32_t value) { returned.push_back(value); };
 
     require(
-        us::unit_script_call(
+        us::unit_script_call<oa::sim::script_vm::Vm>(
             world,
             unit,
             us::ScriptFunction::aim_primary,
@@ -247,7 +277,7 @@ void failures_follow_the_game_callback_rule() {
     require(returned.size() == 1 && returned[0] == 0x2000, "RETURN value reaches the aim callback");
 
     require(
-        us::unit_script_call(
+        us::unit_script_call<oa::sim::script_vm::Vm>(
             world,
             unit,
             us::ScriptFunction::aim_secondary,
@@ -259,7 +289,7 @@ void failures_follow_the_game_callback_rule() {
     );
     require(returned.size() == 2 && returned[1] == 0, "a failed argument call reports 0");
     require(
-        us::unit_script_call_bare(
+        us::unit_script_call_bare<oa::sim::script_vm::Vm>(
             world, unit, us::ScriptFunction::aim_secondary, us::ScriptRun::deferred, record
         ) == us::ScriptCallStatus::no_function,
         "missing bare function"
@@ -268,14 +298,14 @@ void failures_follow_the_game_callback_rule() {
 
     for (int i = 0; i < 8; ++i)
         require(
-            us::unit_script_call_bare(
+            us::unit_script_call_bare<oa::sim::script_vm::Vm>(
                 world, unit, us::ScriptFunction::create, us::ScriptRun::immediate
             ) == us::ScriptCallStatus::started,
             "sleeping context"
         );
     require(bound.vm.active_count() == 8, "all contexts busy");
     require(
-        us::unit_script_call(
+        us::unit_script_call<oa::sim::script_vm::Vm>(
             world,
             unit,
             us::ScriptFunction::aim_primary,
@@ -287,8 +317,9 @@ void failures_follow_the_game_callback_rule() {
     );
     require(returned.size() == 3 && returned[2] == 0, "a full machine reports 0");
     require(
-        us::unit_script_call_index(world, unit, 0, us::script_args(), us::ScriptRun::deferred) ==
-            us::ScriptCallStatus::no_free_context,
+        us::unit_script_call_index<oa::sim::script_vm::Vm>(
+            world, unit, 0, us::script_args(), us::ScriptRun::deferred
+        ) == us::ScriptCallStatus::no_free_context,
         "index path shares the context limit"
     );
 }

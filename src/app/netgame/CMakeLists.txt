@@ -52,7 +52,7 @@ add_library(oa-app-netgame-traffic-overlay STATIC traffic_overlay.cpp)
 add_library(oa::app::netgame_traffic_overlay ALIAS oa-app-netgame-traffic-overlay)
 target_include_directories(oa-app-netgame-traffic-overlay PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(oa-app-netgame-traffic-overlay PUBLIC oa::app::headers oa-netgame oa-core-types
-  PRIVATE oa-netgame-match oa-present-world-renderer oa-ui-console)
+  PRIVATE oa-netgame-match oa-ui-traffic-readout oa-ui-console)
 
 # The handler a request to end the program runs, as the game keeps it
 # installed through its application modes and matches, which its test runs

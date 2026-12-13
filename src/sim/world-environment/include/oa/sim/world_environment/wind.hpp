@@ -260,6 +260,10 @@ struct SeaOccupyHost {
 
 /// Updates the unit's sea occupy code and tells its script when it changes.
 ///
+/// The checks are the shared sea-occupy update, given this game's unit,
+/// definition and sea level. An air unit takes the same bands as a ground
+/// unit. The host chooses the band order.
+///
 /// A ground or air unit above sea level is above (4); otherwise the checks run
 /// in order and the last match wins: less than 5 below the sea is the surface
 /// (1), the waterline at sea level is the waterline (2), and a model top below

@@ -795,6 +795,7 @@ void test_content_needs() {
     Manifest omitted;
     if (read_ok(source_header(), ManifestUse::source, omitted)) {
         OA_CHECK(omitted.supported_games == std::vector<std::string>{"totala"});
+        OA_CHECK(!omitted.supported_games_written);
         OA_CHECK(omitted.required_expansions.empty());
     }
     const std::string written = pack::write_manifest(omitted);
@@ -824,6 +825,7 @@ maps:
     Manifest manifest;
     if (read_ok(named, ManifestUse::source, manifest)) {
         OA_CHECK(manifest.supported_games == (std::vector<std::string>{"totala-demo", "totala"}));
+        OA_CHECK(manifest.supported_games_written);
         OA_CHECK(manifest.required_expansions == std::vector<std::string>{"music"});
         const std::string again = pack::write_manifest(manifest);
         OA_CHECK(again.find("supportedGames:") != std::string::npos);
@@ -903,12 +905,16 @@ maps:
     const auto maps_at = other_title.find("maps:");
     other_title.insert(maps_at, "supportedGames: [\"kingdoms\"]\n");
     Manifest kingdoms;
-    if (read_ok(other_title, ManifestUse::package, kingdoms))
+    if (read_ok(other_title, ManifestUse::package, kingdoms)) {
         OA_CHECK(kingdoms.supported_games == std::vector<std::string>{"kingdoms"});
+        OA_CHECK(kingdoms.supported_games_written);
+    }
     std::string base_only = replaced(valid_manifest(), "base: \"ta-3.1c\"", "base: \"tak-30bb\"");
     Manifest from_base;
-    if (read_ok(base_only, ManifestUse::package, from_base))
+    if (read_ok(base_only, ManifestUse::package, from_base)) {
         OA_CHECK(from_base.supported_games == std::vector<std::string>{"kingdoms"});
+        OA_CHECK(!from_base.supported_games_written);
+    }
 
     std::string both_titles = valid_manifest();
     both_titles.insert(both_titles.find("maps:"), "supportedGames: [\"totala\", \"kingdoms\"]\n");

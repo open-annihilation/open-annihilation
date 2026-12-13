@@ -19,7 +19,6 @@ struct Pass {
     void* resolve_user{};
     Center center{};
     uint32_t tick{};
-    bool dashed_weapons{};
     const uint8_t* palette{};
     uint32_t palette_count{};
     EmitCircle emit{};
@@ -170,19 +169,6 @@ WeaponBytes explosion_of(const Pass& pass) {
     return {data, size};
 }
 
-const char* weapon_label(uint32_t index) {
-    switch (index) {
-    case 0:
-        return "weapon1 range";
-    case 1:
-        return "weapon2 range";
-    case 2:
-        return "weapon3 range";
-    default:
-        return nullptr;
-    }
-}
-
 uint32_t pulsing(uint32_t tick, uint32_t half, uint32_t period, uint32_t minimum) {
     if (period == 0)
         return 0;
@@ -194,44 +180,8 @@ uint32_t pulsing(uint32_t tick, uint32_t half, uint32_t period, uint32_t minimum
     return pulse;
 }
 
-void draw_distance(const Pass& pass, Field field, const char* label, bool advance, int32_t& place) {
-    const uint32_t bits = read_field(pass.definition, pass.definition_size, field);
-    if (bits == 0)
-        return;
-    const uint32_t color = palette_at(pass.palette, pass.palette_count, pass.layout->palette_debug);
-    emit_circle(pass, radius_of(bits, field.width), color, false, label, place, false);
-    if (advance)
-        ++place;
-}
-
-void draw_weapons(const Pass& pass) {
-    const Layout& layout = *pass.layout;
-    const bool even = (pass.tick & 1u) == 0;
-    const uint32_t slot_index = even ? layout.palette_range : layout.palette_blink;
-    const uint32_t color = palette_at(pass.palette, pass.palette_count, slot_index);
-    for (uint32_t index = 0; index < layout.slot_count; ++index) {
-        const uint32_t gate = layout.third_uses_first_enable && index == 2 ? 0u : index;
-        if (!slot_enabled(pass, gate))
-            continue;
-        const WeaponBytes weapon = weapon_at(pass, index);
-        if (weapon.data == nullptr)
-            continue;
-        const uint32_t bits = read_field(weapon.data, weapon.size, layout.weapon_range);
-        if (bits == 0)
-            continue;
-        emit_circle(
-            pass,
-            radius_of(bits, layout.weapon_range.width),
-            color,
-            false,
-            weapon_label(index),
-            static_cast<int32_t>(index),
-            pass.dashed_weapons
-        );
-    }
-}
-
-/// In-play cloak and the pulsing kamikaze blast, when the range display is off.
+// Cloak circle, then the pulsing blast and its reach. The caller asks for
+// this by name; an empty ring list does not select it.
 void draw_in_play(const Pass& pass) {
     const Layout& layout = *pass.layout;
     const uint32_t cloak = read_field(pass.unit, pass.unit_size, layout.state_flags);
@@ -259,31 +209,6 @@ void draw_in_play(const Pass& pass) {
     const Field reach_field = movement == 0 ? layout.sight : layout.kamikaze;
     const uint32_t reach = read_field(pass.definition, pass.definition_size, reach_field);
     emit_circle(pass, radius_of(reach, reach_field.width), color, false, nullptr, 0, false);
-}
-
-/// Labelled distances and weapon ranges of the range display.
-void draw_display(const Pass& pass) {
-    const Layout& layout = *pass.layout;
-    int32_t place = 0;
-    draw_distance(pass, layout.min_cloak, "mincloak", true, place);
-    draw_distance(pass, layout.sight, "sight", true, place);
-    draw_distance(pass, layout.radar, "radar", true, place);
-    draw_distance(pass, layout.sonar, "sonar", true, place);
-    draw_distance(pass, layout.radar_jam, "radarjam", true, place);
-    draw_distance(pass, layout.sonar_jam, "sonarjam", true, place);
-    draw_distance(pass, layout.build, "build distance", true, place);
-    draw_distance(pass, layout.maneuver, "maneuver", true, place);
-    // The kamikaze distance keeps this place. Weapon labels use the weapon index.
-    draw_distance(pass, layout.kamikaze, "kamikazedistance", false, place);
-    draw_weapons(pass);
-}
-
-void draw_own(const Pass& pass, bool show_ranges) {
-    if (!show_ranges) {
-        draw_in_play(pass);
-        return;
-    }
-    draw_display(pass);
 }
 
 uint32_t ring_color(const Pass& pass, const Ring& ring, bool& direct) {
@@ -357,8 +282,45 @@ void draw_at(
     void* resolve_user,
     Center center,
     uint32_t tick,
-    bool show_ranges,
-    bool dashed_weapons,
+    const uint8_t* palette,
+    uint32_t palette_count,
+    EmitCircle emit,
+    void* emit_user
+) {
+    if (unit == nullptr || definition == nullptr || emit == nullptr)
+        return;
+    if (rings == nullptr || ring_count == 0)
+        return;
+    const Pass pass{
+        unit,
+        unit_size,
+        definition,
+        definition_size,
+        weapon_size,
+        &layout,
+        resolve,
+        resolve_user,
+        center,
+        tick,
+        palette,
+        palette_count,
+        emit,
+        emit_user,
+    };
+    draw_listed(pass, rings, ring_count);
+}
+
+void draw_in_play_at(
+    const uint8_t* unit,
+    uint32_t unit_size,
+    const uint8_t* definition,
+    uint32_t definition_size,
+    uint32_t weapon_size,
+    const Layout& layout,
+    ResolveWeapon resolve,
+    void* resolve_user,
+    Center center,
+    uint32_t tick,
     const uint8_t* palette,
     uint32_t palette_count,
     EmitCircle emit,
@@ -377,16 +339,12 @@ void draw_at(
         resolve_user,
         center,
         tick,
-        dashed_weapons,
         palette,
         palette_count,
         emit,
         emit_user,
     };
-    if (rings == nullptr || ring_count == 0)
-        draw_own(pass, show_ranges);
-    else
-        draw_listed(pass, rings, ring_count);
+    draw_in_play(pass);
 }
 
 } // namespace oa::ui::range_rings

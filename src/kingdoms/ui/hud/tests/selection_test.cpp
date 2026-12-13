@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Desktop refresh, the selection plate and the magic-death mark.
+// The battle view frame, the health bar and the selection redraw.
 
 #include "oa/kingdoms/ui/hud/selection.hpp"
 
@@ -16,7 +16,6 @@ int main() {
         "ui_hud_refresh_selection",
         "ui_hud_draw_selection_plate",
         "ui_hud_pose_unit_model",
-        "ui_hud_mark_magic_death",
     };
     const auto names = oa::kingdoms::ui::hud::not_implemented_selection();
     OA_CHECK(names.size() == std::size(expected));

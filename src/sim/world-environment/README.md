@@ -14,11 +14,12 @@ float, and changed flag behavior.
 `refresh_wind(Game&, ...)` and `initialize_wind(Game&, ...)` run the same
 scheduler over the canonical `Game` wind fields. Each run says how it ended
 (`WindRefresh`): waiting, changed, or stopped by a rand() value above 32767 or
-a zero strength divisor, which leave the `Game` fields as they were. `update_sea_occupy` reads the
-canonical `Unit`/`UnitDef` and keeps the occupy code in
-`Unit.last_occupy_code`; the match's movement tick runs it for every unit it
-moves, and its hook runs the unit script's `setSFXoccupy`. The hook also says
-whether a mod's water state rules reorder the checks (units.water-state-rules).
+a zero strength divisor, which leave the `Game` fields as they were. `update_sea_occupy` asks
+the shared sea-occupy update (`oa::sim::occupy`) to read this game's `Unit`, `UnitDef` and sea
+level and to keep the occupy code in `Unit.last_occupy_code`. An air unit uses the same bands as
+a ground unit. The match's movement tick runs it for every unit it moves, and its hook runs the
+unit script's `setSFXoccupy`. The hook also says whether a mod's water state rules reorder the
+checks (units.water-state-rules).
 
 A mod's deterministic-wind rule replaces the draws with one shared generator,
 so that every machine plays the same wind: `refresh_shared_wind` keeps the

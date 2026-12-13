@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Frames, plates, the scene node and the profile meters.
+// Tiled picture layers, frames and the profile meters.
 
 #include "oa/kingdoms/ui/hud/plates.hpp"
 
@@ -14,9 +14,6 @@ int main() {
     constexpr std::string_view expected[] = {
         "ui_hud_draw_rect_edge",
         "ui_hud_draw_rect_frame",
-        "ui_hud_draw_debug_plate",
-        "ui_hud_draw_cell_quad",
-        "ui_hud_draw_scene_node",
         "ui_hud_draw_profile_meters",
         "ui_hud_format_tenths",
     };

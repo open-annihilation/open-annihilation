@@ -334,32 +334,47 @@ build neither.
 ## Truecolour sprites
 
 `draw_sprite_frame` (`include/oa/present/gpu_world/sprite_pictures.hpp`)
-draws one frame of a feature, an explosion or another sprite animation over
-a canvas. The name it asks the lookup for is the sequence name. The frame
-is the one the original animation is showing, so the picture changes when
-that animation's duration runs out and not before. The palette frame still
-gives the rectangle and the hotspot.
+draws one frame of a feature, an explosion or another sprite animation into
+a canvas the caller already holds. It writes only that sprite's pixels and
+does not copy the canvas. The name it asks the lookup for is the sequence
+name. The frame is the one the original animation is showing, so the
+picture changes when that animation's duration runs out and not before. The
+palette frame still gives the rectangle and the hotspot. No built-in
+renderer calls this.
 
-A truecolour picture is sampled across that rectangle. Pixel `x` of a frame
-`dest` wide reads source texel `x * (source - 1) / (dest - 1)`, truncating,
-and the same down, so a picture of another size stays in the animation's
-box and the last pixel reads the last texel. Its alpha is its own. Alpha 0
-is left unwritten. Otherwise the result's alpha is source alpha plus the
-canvas alpha times (255 - source alpha) / 255, and each colour is
-(source * source alpha + canvas * canvas alpha / 255 * (255 - source alpha))
-/ result alpha, every division truncating. There is no gamma on a
-replacement.
+A truecolour picture may be any size. It is stretched to the palette
+frame's box, hotspot included, so its proportions should be the frame's.
+Pixel `x` of a frame `dest` wide reads source texel
+`x * (source - 1) / (dest - 1)`, truncating, and the same down. A one-pixel
+edge reads texel 0, and the last pixel reads the last texel. Its alpha is
+its own. There is no gamma on a replacement. Alpha 0 is left unwritten.
+Otherwise one denominator,
+`den = source alpha * 255 + canvas alpha * (255 - source alpha)`, gives the
+result alpha as `den / 255` and each colour as
+`(source * source alpha * 255 + canvas * canvas alpha * (255 - source alpha)) / den`,
+every division truncating.
 
 When the picture that is drawing does not claim programmable materials, the
 lookup is null, or it has no usable rgba8 picture for that frame, the
 palette frame is drawn: a covered pixel is the palette entry with the
-display gamma applied, opaque, and an uncovered pixel is left. An exact
-frame beats an unframed picture. An unframed picture still stands in for a
-frame that has none of its own. The classic sprite drawers do not call this.
+display gamma applied, opaque, and an uncovered pixel is left. A frame of
+16-bit samples has no palette indices. The caller passes its size and its
+hotspot and leaves the samples empty. The fall-back does not draw that
+frame, so with no picture the canvas is left unwritten. A replacement still
+uses the size and the hotspot. An exact frame beats an unframed picture. An
+unframed picture still stands in for a frame that has none of its own,
+including a frame past 255, which a pack cannot name. The query asks for no
+team, so a team picture does not match.
+
+A canvas is at most 4096 pixels on an edge and at most 4,194,304 pixels.
+Past either limit it is left unwritten. A replacement picture is a lookup
+picture, so one picture is at most 256 MiB and the lookup at most 512 MiB.
 
 `present-gpu-world-sprite-pictures` draws a replaced feature and a replaced
 explosion and compares each with a stored frame, and advances a two-frame
-animation by its own durations.
+animation by its own durations. It also holds the blend over a canvas that
+is not opaque, a frame with no samples, and a larger picture anchored on
+the hotspot.
 
 ## Model meshes
 
