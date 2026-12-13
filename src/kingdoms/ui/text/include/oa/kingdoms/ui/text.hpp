@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Kingdoms on-screen text. The kerning table and the 1-bit raster already
-// exist outside this library. No routine is declared here.
+// exist outside this library. Startup declares the routines that load the
+// default font, draw and measure a glyph run, copy a font name and reload
+// the fonts.
 #pragma once
 
 #include "oa/kingdoms/ui/text/fonts.hpp"
