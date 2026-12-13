@@ -144,6 +144,8 @@ void clear_trail() {
 int32_t g_pointer_notes = 0;
 bool g_refuse_click_focus = false;
 int32_t g_focus_notes = 0;
+int32_t g_click_asked = 0;      // slot the click filter was last asked about
+bool g_asked_backwards = false; // direction of the last focus target asked
 
 struct OddAccess {
     int32_t window_count(const OddDesktop* desk) const { return desk->count; }
@@ -175,7 +177,10 @@ struct OddAccess {
 
     void note_pointer(OddDesktop*, const OddMessage*) const { ++g_pointer_notes; }
 
-    bool click_focus_allowed(const OddWindow*) const { return !g_refuse_click_focus; }
+    bool click_focus_allowed(const OddWindow* w) const {
+        g_click_asked = slot_of(w);
+        return !g_refuse_click_focus;
+    }
 
     bool route_key(OddDesktop* desk, const OddMessage* msg) const {
         return ops::desktop_key_to_focus(desk, msg, *this);
@@ -200,6 +205,7 @@ struct OddAccess {
 
     OddWindow* focus_target(OddWindow* w, OddWindow* from, bool backwards) const {
         note('f', slot_of(w));
+        g_asked_backwards = backwards;
         switch (w->kind) {
         case Kind::panel:
             return ops::panel_focus_target(w, from, backwards, ops::ParentAsk::forwards, *this);
@@ -385,7 +391,23 @@ void test_route() {
     check(ops::desktop_route(&desk, &press, codes, access), "a refused focus");
     check(std::strcmp(g_trail, "f1d1") == 0 && desk.focus == 3, "the focus stays");
     g_refuse_click_focus = false;
+    // The filter is asked about the window that would take the focus, not
+    // the window pressed: the inner window does not take focus, so the front
+    // window it hands the focus to is the one asked.
+    inner->focusable = 0;
+    desk.focus = 0;
+    g_click_asked = 0;
+    g_refuse_click_focus = true;
     clear_trail();
+    press = message(31, 62, 62);
+    check(ops::desktop_route(&desk, &press, codes, access), "a press on a window without focus");
+    check(g_click_asked == 2, "the filter is asked about the focus target");
+    check(std::strcmp(g_trail, "f3f2d3") == 0 && desk.focus == 0, "refused, the press still lands");
+    g_refuse_click_focus = false;
+    inner->focusable = 1;
+    desk.focus = 3;
+    clear_trail();
+    press = message(31, 5, 5);
     press.code = 39;
     check(ops::desktop_route(&desk, &press, codes, access), "the last button code");
     check(std::strcmp(g_trail, "f1l3L3G1a1c1d1") == 0, "the old focus hears it leave");
@@ -399,9 +421,11 @@ void test_route() {
     // The capture hears pointer messages first; keys go to the focus.
     desk.capture = static_cast<int16_t>(slot_of(back));
     clear_trail();
+    g_pointer_notes = 0;
     press = message(31, 62, 62);
     check(ops::desktop_route(&desk, &press, codes, access), "the capture takes the press");
     check(std::strcmp(g_trail, "d1") == 0, "only the capture hears it");
+    check(g_pointer_notes == 1, "the pointer is noted before the capture hears it");
     clear_trail();
     OddMessage key = message(20, 0, 0);
     g_pointer_notes = 0;
@@ -480,6 +504,12 @@ void test_focus_scans() {
     clear_trail();
     OddWindow* got = ops::panel_focus_target(panel, p1, true, ops::ParentAsk::forwards, access);
     check(got == nullptr && std::strcmp(g_trail, "f4f3f1") == 0, "children then the parent");
+    check(!g_asked_backwards, "the parent is asked forwards");
+    // Asked in the same direction, the parent hears backwards.
+    clear_trail();
+    got = ops::panel_focus_target(panel, p1, true, ops::ParentAsk::same_direction, access);
+    check(got == nullptr && std::strcmp(g_trail, "f4f3f1") == 0, "the same walk");
+    check(g_asked_backwards, "the parent is asked backwards");
     p2->focusable = 1;
     clear_trail();
     got = ops::panel_focus_target(panel, p1, true, ops::ParentAsk::forwards, access);
