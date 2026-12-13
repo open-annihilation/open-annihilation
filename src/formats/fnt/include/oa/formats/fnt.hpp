@@ -67,6 +67,9 @@ struct Font {
     std::optional<palette_sets::Palette> palette;
     KerningTable kerning;
     std::array<std::optional<Glyph>, limit::glyph_count> glyphs;
+    // Set by parse_gaf: each glyph frame's transparency index, the index its
+    // picture names for the pixels it leaves unwritten. Zero for an FNT font.
+    std::array<uint8_t, limit::glyph_count> transparency_indices{};
 };
 
 /// Parses a 1-bit FNT bitmap font.
@@ -147,6 +150,17 @@ struct Font {
 ///         parse_gaf's error, or a table file that does not parse
 [[nodiscard]] base::bytes::Decoded<Font>
 load_text_font(AssetStore& assets, std::string_view resource);
+/// Returns the colours a Kingdoms text font or interface picture draws with.
+///
+/// The colours are the colour map of the picture's sibling `pcx`; when that
+/// file is absent or carries none, a sibling `pal` of 1024 bytes; otherwise
+/// `palettes/guipal.pal` when that file is 1024 bytes.
+///
+/// @param assets asset store searched
+/// @param resource virtual path of the GAF file
+/// @return the 256 colours, four bytes each, or none when no file supplies them
+[[nodiscard]] std::optional<palette_sets::Palette>
+picture_palette(AssetStore& assets, std::string_view resource);
 /// Returns the width a Kingdoms caption takes, in pixels.
 ///
 /// Each character that has a glyph adds that glyph's width, the size of its

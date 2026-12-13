@@ -2,21 +2,23 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # The Kingdoms game runtime: the options it honours, the archive mount, the
-# main menu, its background picture drawn into the frame and presented in a
-# window through the shell's renderer host, the extension table, and what
-# this start cannot do. It registers its start, so open-annihilation --game
-# kingdoms runs it (cmake/OaGameStarts.cmake). A build without the platform
-# layer opens no window (src/window_none.cpp).
+# main menu, its background picture and its controls drawn into the frame and
+# presented in a window through the shell's renderer host, the extension
+# table, and what this start cannot do. It registers its start, so
+# open-annihilation --game kingdoms runs it (cmake/OaGameStarts.cmake). A
+# build without the platform layer opens no window (src/window_none.cpp).
 if(OA_BUILD_PLATFORM)
-  add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/window.cpp)
+  add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/menu_controls.cpp src/window.cpp)
 else()
-  add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/window_none.cpp)
+  add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/menu_controls.cpp
+    src/window_none.cpp)
 endif()
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
 target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-formats-hpi
   oa-formats-gui oa-formats-tsf oa-formats-jpeg oa-platform-shims oa-platform-preferences
-  oa-options oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface)
+  oa-options oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
+  oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing)
 if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-kingdoms-app PRIVATE oa-app-shell-render-host oa-ui-engine-settings
     oa-platform-render-probe SDL3::SDL3)
@@ -49,6 +51,15 @@ if(BUILD_TESTING)
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
   endif()
 
+  # A caption's placement, cutting, tracking, pairs and transparent pixels,
+  # and how many frames a run draws.
+  add_executable(oa-kingdoms-app-controls-test tests/controls_test.cpp)
+  target_include_directories(oa-kingdoms-app-controls-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-controls-test PRIVATE oa-kingdoms-app oa-formats-fnt
+    oa-formats-gui oa-kingdoms-present-surface oa-test-support ${oa_kingdoms_app_test_pattern}
+    oa-options)
+  add_test(NAME kingdoms-app-controls COMMAND oa-kingdoms-app-controls-test)
+
   # The extension table's test. It is added here, with the app, because the
   # table is part of this target.
   add_executable(oa-kingdoms-app-extension-test tests/extension_table_test.cpp)
@@ -66,8 +77,9 @@ if(BUILD_TESTING)
   # The game itself, each run held to its exit status, its whole standard
   # output and its whole standard error (tests/check_native_start.py), with
   # a HOME of its own. The plain start opens a window on SDL's dummy video
-  # driver and its software renderer, presents the main menu's background
-  # for three frames, and writes the last as the renderer drew it. A start
+  # driver and its software renderer, presents the main menu, its background
+  # and its controls as they rest, for three frames, and writes the last as
+  # the renderer drew it. A start
   # with --headless-check and --game-dir, without OA_KINGDOMS_GAME_DIR, opens
   # no window and writes its frame: the same picture. The picture's SHA-256
   # and size are pinned, so a start that draws something else, or nothing,
@@ -90,9 +102,27 @@ if(BUILD_TESTING)
       "Exit\n"
       "Credits\n"
       "Background: anims/TitleScreen.jpg, 640x480\n"
+      "Control Version: static at 174,408, 295x14, state 1 of 2, no picture, font times new "
+      "roman (100b).gaf, text \"v4.0BB\": its text is drawn.\n"
+      "Control PlayComputer: button at 40,192, 149x188, state 2 of 3, picture singlemachine.gaf "
+      "SingleMachine0 frame 2: the main menu makes it a movie button, which draws nothing at "
+      "rest.\n"
+      "Control PlayStory: button at 242,202, 148x192, state 2 of 3, picture bodgirl.gaf BODGirl0 "
+      "frame 2: the main menu makes it a movie button, which draws nothing at rest.\n"
+      "Control Options: button at 524,406, 58x56, state 2 of 3, picture MainScreen.gaf "
+      "OptionsButton frame 2: its picture is drawn.\n"
+      "Control PlayPlayer: button at 419,136, 161x243, state 2 of 3, picture multiknight.gaf "
+      "MultiKnight0 frame 2: the main menu makes it a movie button, which draws nothing at "
+      "rest.\n"
+      "Control HelpText: static at 172,441, 296x31, state 1 of 2, no picture, font times new "
+      "roman (100b).gaf, no text: nothing is drawn.\n"
+      "Control Exit: button at 68,407, 39x51, state 2 of 3, picture MainScreen.gaf ExitButton "
+      "frame 2: its picture is drawn.\n"
+      "Control Credits: button at 67,20, 143x156, state 2 of 3, no picture: the main menu makes "
+      "it a movie button, which draws nothing at rest.\n"
       "The intro is not played.\n"
-      "The main menu shows its background picture. Its buttons and text are not drawn, and its "
-      "buttons do not open a game.\n")
+      "The main menu shows its background picture and its controls as they rest. It plays no "
+      "movie, shows no pointer, and its buttons do not open a game.\n")
     set(oa_kingdoms_last
       "No skirmish, campaign, saved game, sound or network game can be started.\n")
     file(WRITE "${oa_kingdoms_checks}/main-menu.txt" ${oa_kingdoms_menu}
@@ -103,10 +133,11 @@ if(BUILD_TESTING)
       "Kingdoms cannot do what --match-ticks asks yet. This start takes only --game, "
       "--game-dir, --skip-intro, --mute, --preferences-file, --headless-check, --frames and "
       "--snapshot.\n")
-    # The main menu's background as the window shows it: the installation's
-    # picture in the frame's colours, 640x480, written as a binary PPM.
+    # The main menu as the window shows it: the installation's background
+    # picture, the Options and Exit pictures and the version text, in the
+    # frame's colours, 640x480, written as a binary PPM.
     set(oa_kingdoms_menu_picture
-      --size 640x480 --sha256 6e4ee82ef228d800a5edd5e2036cb380c4eb2099c219066edfddf1be41b193db)
+      --size 640x480 --sha256 2af63648e5432fa63c27262f3f6136eeb94d69fdd312192e1bd72dc50773066b)
     set(oa_kingdoms_start_check ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_start.py")
     oa_add_kingdoms_native_check(native-kingdoms-main-menu ${oa_kingdoms_start_check} --status 0

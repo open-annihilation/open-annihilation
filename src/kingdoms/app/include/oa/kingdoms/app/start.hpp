@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Starts Kingdoms: its name, its archives and the main menu, whose
-// background picture is drawn into the 16-bit frame and presented in a
-// window through the shell's renderer host. The intro is not played, the
-// menu's buttons and text are not drawn, and the start says what it cannot
-// do. An option it cannot honour is refused before anything is read.
+// background picture and controls as they rest are drawn into the 16-bit
+// frame and presented in a window through the shell's renderer host. The
+// intro is not played, no movie plays, no pointer is shown, the buttons open
+// nothing, and the start says what it cannot do. An option it cannot honour
+// is refused before anything is read.
 #pragma once
 
 #include "oa/app/shell/game_starts.hpp"
@@ -33,14 +34,18 @@ struct Launch {
     std::optional<std::size_t> frame_limit{};
 };
 
-/// Starts Kingdoms, reaches the main menu, draws its background picture
-/// and presents it, then returns.
+/// Starts Kingdoms, reaches the main menu, draws its background picture and
+/// its controls as they rest, and presents them, then returns.
 ///
 /// The background is the picture the menu's first control names for the
 /// state it opens in: a frame of a sequence in a picture list under
 /// `anims/`, whose JPEG layers are read, stored as 16-bit samples and drawn
 /// into a frame of the menu's size. A picture of another kind, or one placed
-/// by an anchor, is not drawn and ends the start with its reason.
+/// by an anchor, is not drawn and ends the start with its reason. Then each
+/// control is drawn over it: its picture for the state it opens in, and a
+/// static control's text in its font, the Version control showing the
+/// game's version. The main menu's four movie buttons draw nothing at rest.
+/// A picture or font that cannot be drawn ends the start with its reason.
 ///
 /// Without `headless` the start opens a window through the shell's renderer
 /// host and presents the frame in it, frame after frame, until the window
@@ -49,7 +54,8 @@ struct Launch {
 ///
 /// At the first frame the report goes to standard output: the game's name,
 /// how many archives were mounted, the line `main menu`, the menu's
-/// controls, the picture drawn and the frame's size, whether the frame is
+/// controls, the picture drawn and the frame's size, a line for each
+/// control saying what it is and what of it is drawn, whether the frame is
 /// presented, and what this start cannot do. With `snapshot`, the picture
 /// the run ends on is written there as a binary PPM: with a window, read
 /// back from its renderer on the last of `frame_limit` frames; without one,

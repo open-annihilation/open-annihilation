@@ -234,6 +234,65 @@ void test_parse_gaf() {
     }
     const auto totala = oa::formats::fnt::parse_gaf(runs);
     CHECK(!totala.ok() && totala.error.code == DecodeCode::malformed);
+
+    // Each glyph keeps the transparency index its frame names.
+    auto keyed = one_glyph_gaf(2);
+    keyed[frame_at + 8] = 9;
+    const auto with_key = oa::formats::fnt::parse_gaf(keyed);
+    CHECK(with_key.ok() && with_key.value->transparency_indices[0] == 9);
+    CHECK(with_key.ok() && with_key.value->transparency_indices[1] == 0);
+}
+
+/// A version-5 picture of one pixel whose colour map gives colour `index`
+/// the channels index, 2 * index and 255 - index.
+std::vector<uint8_t> palette_picture() {
+    std::vector<uint8_t> bytes(128 + 2 + 1 + 768, 0);
+    bytes[0] = 0x0a;
+    bytes[1] = 5;
+    bytes[2] = 1;
+    bytes[3] = 8;
+    bytes[128] = 0xc1;
+    bytes[130] = 0x0c;
+    for (std::size_t index = 0; index < 256; ++index) {
+        bytes[131 + index * 3] = static_cast<uint8_t>(index);
+        bytes[132 + index * 3] = static_cast<uint8_t>(index * 2);
+        bytes[133 + index * 3] = static_cast<uint8_t>(255 - index);
+    }
+    return bytes;
+}
+
+// A picture takes its sibling picture's colour map, else a sibling 1024-byte
+// colour file, else palettes/guipal.pal, else no colours.
+void test_picture_palette() {
+    const auto root = oa::test::make_scratch_directory("oa-font-format-picture-palette");
+    oa::AssetStore assets(root);
+    CHECK(!oa::formats::fnt::picture_palette(assets, "anims/plain.gaf"));
+
+    std::vector<uint8_t> guipal(1024);
+    for (std::size_t at = 0; at < guipal.size(); ++at)
+        guipal[at] = static_cast<uint8_t>(at / 4 + 1);
+    write_bytes(root / "palettes" / "guipal.pal", guipal);
+    std::vector<uint8_t> raw(1024, 7);
+    write_bytes(root / "anims" / "raw.pal", raw);
+    write_bytes(root / "anims" / "mapped.pcx", palette_picture());
+    write_bytes(root / "anims" / "mapped.pal", raw);
+    // A sibling picture with no colour map gives way to the colour file.
+    write_bytes(root / "anims" / "plainmap.pcx", std::vector<uint8_t>{1, 2, 3});
+    write_bytes(root / "anims" / "plainmap.pal", raw);
+    // A colour file of another size is not one.
+    write_bytes(root / "anims" / "short.pal", std::vector<uint8_t>(1023, 7));
+    assets.mark_loose_shadows();
+
+    const auto mapped = oa::formats::fnt::picture_palette(assets, "anims/mapped.gaf");
+    CHECK(mapped && (*mapped)[4 * 3] == 3 && (*mapped)[4 * 3 + 1] == 6);
+    CHECK(mapped && (*mapped)[4 * 3 + 2] == 252 && (*mapped)[4 * 3 + 3] == 0);
+    const auto own = oa::formats::fnt::picture_palette(assets, "anims/raw.gaf");
+    CHECK(own && (*own)[0] == 7 && (*own)[1023] == 7);
+    const auto after = oa::formats::fnt::picture_palette(assets, "anims/plainmap.gaf");
+    CHECK(after && (*after)[5] == 7);
+    const auto fallback = oa::formats::fnt::picture_palette(assets, "anims/short.gaf");
+    CHECK(fallback && (*fallback)[0] == 1 && (*fallback)[1023] == 0);
+    std::filesystem::remove_all(root);
 }
 
 void test_kerning_layout() {
@@ -322,6 +381,7 @@ void test_named_fonts() {
 int main() {
     test_parse_fnt();
     test_parse_gaf();
+    test_picture_palette();
     test_kerning_layout();
     test_named_fonts();
     if (failures != 0) {

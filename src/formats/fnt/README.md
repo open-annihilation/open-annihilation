@@ -35,7 +35,11 @@ A Kingdoms text font is the same 256-frame GAF, plus the kerning table and
 palette that sit beside it. `load_text_font` reads the picture with Kingdoms'
 frame formats, then `<name>.tdf` and the sibling palette picture. With no sibling picture it uses `palettes/guipal.pal`
 when that file is present. The table's section holds `Tracking`,
-`NumeralTracking` and four pair sections. `layout_width` is the width of a
+`NumeralTracking` and four pair sections. `picture_palette` is that palette
+rule on its own, for an interface picture as for a font: the sibling picture's
+colour map, else a sibling 1024-byte `pal`, else `palettes/guipal.pal`. A font
+`parse_gaf` reads keeps each glyph frame's transparency index
+(`transparency_indices`), the index a drawing of the glyph leaves unwritten. `layout_width` is the width of a
 caption: each glyph adds its width and the size of its x origin, a digit adds
 numeral tracking and every other glyph adds tracking, and each character then
 adds the pair it forms with the next. `measure_text` stays the sum of glyph

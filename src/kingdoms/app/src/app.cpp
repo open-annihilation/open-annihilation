@@ -3,13 +3,16 @@
 
 // Kingdoms behind the shell's game hooks. The start refuses an option it
 // cannot honour, mounts the archives, opens the main menu, draws its
-// background picture into the 16-bit frame and presents that frame in a
+// background picture and its controls as they rest into the 16-bit frame
+// and presents that frame in a
 // window through the shell's renderer host, frame after frame, until the
 // window closes or the frames asked for are drawn; without a window it draws
 // one frame, or the frames asked for. It says what it cannot do yet.
 
 #include "oa/kingdoms/app/start.hpp"
 
+#include "run_frames.hpp"
+#include "menu_controls.hpp"
 #include "window.hpp"
 
 #include "oa/app/shell/game_hooks.hpp"
@@ -39,6 +42,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace oa::kingdoms::app {
 
@@ -67,6 +71,9 @@ struct Runtime {
     std::optional<Frame> frame{};
     /// The picture file the background was drawn from.
     std::string background{};
+    /// One line for each of the menu's controls: what it is and what of it
+    /// is drawn.
+    std::vector<std::string> controls{};
     std::unique_ptr<Window> window{};
     std::string problem{};
     std::size_t frames_drawn{0};
@@ -79,17 +86,8 @@ void fail(Runtime& runtime, std::string problem) {
     runtime.problem = std::move(problem);
 }
 
-[[nodiscard]] bool same_text(std::string_view left, std::string_view right) noexcept {
-    const auto lower = [](char c) {
-        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-    };
-    return std::equal(left.begin(), left.end(), right.begin(), right.end(), [&](char a, char b) {
-        return lower(a) == lower(b);
-    });
-}
-
 [[nodiscard]] bool jpeg_name(std::string_view name) noexcept {
-    return name.size() >= 4 && same_text(name.substr(name.size() - 4), ".jpg");
+    return name.size() >= 4 && same_name(name.substr(name.size() - 4), ".jpg");
 }
 
 /// Draws one layer's picture into the frame with its first pixel at (x, y).
@@ -159,7 +157,7 @@ bool draw_background(Runtime& runtime, const oa::formats::gui::Widget& root) {
         parsed.sequences.begin(),
         parsed.sequences.end(),
         [&](const oa::formats::tsf::Sequence& each) {
-            return same_text(each.name, named.sequence.text);
+            return same_name(each.name, named.sequence.text);
         }
     );
     if (sequence == parsed.sequences.end() || named.frame < 0 ||
@@ -201,6 +199,12 @@ bool create_game(void* context) {
     runtime.frame.emplace(runtime.screen.width, runtime.screen.height);
     if (!draw_background(runtime, decoded.value->roots.front()))
         return false;
+    auto drawn = draw_controls(*runtime.store, decoded.value->roots.front(), *runtime.frame);
+    if (!drawn.problem.empty()) {
+        fail(runtime, std::move(drawn.problem));
+        return false;
+    }
+    runtime.controls = std::move(drawn.lines);
     if (!runtime.headless) {
         runtime.window = std::make_unique<Window>();
         runtime.window->open(
@@ -214,11 +218,9 @@ bool create_game(void* context) {
 
 bool receive_input(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
-    if (runtime.frame_limit && runtime.frames_drawn >= *runtime.frame_limit)
+    if (!another_frame(runtime.frame_limit, runtime.frames_drawn, runtime.window != nullptr))
         return false;
-    if (!runtime.window)
-        return runtime.frames_drawn == 0 || runtime.frame_limit.has_value();
-    return runtime.window->pump(kFrameWaitMs);
+    return !runtime.window || runtime.window->pump(kFrameWaitMs);
 }
 
 bool step_game(void*) {
@@ -230,10 +232,12 @@ void write_report(const Runtime& runtime) {
               << "Archives mounted: " << runtime.archives_mounted << '\n';
     oa::kingdoms::ui::shell::write_menu(std::cout, runtime.screen);
     std::cout << "Background: " << runtime.background << ", " << runtime.frame->width() << 'x'
-              << runtime.frame->height() << '\n'
-              << "The intro is not played.\n"
-              << "The main menu shows its background picture. Its buttons and text are not "
-                 "drawn, and its buttons do not open a game.\n";
+              << runtime.frame->height() << '\n';
+    for (const std::string& line : runtime.controls)
+        std::cout << line << '\n';
+    std::cout << "The intro is not played.\n"
+              << "The main menu shows its background picture and its controls as they rest. It "
+                 "plays no movie, shows no pointer, and its buttons do not open a game.\n";
     if (runtime.window)
         std::cout << "The frame is presented in the window.\n";
     else

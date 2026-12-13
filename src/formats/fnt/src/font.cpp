@@ -94,8 +94,7 @@ Decoded<Font> parse_gaf(std::span<const uint8_t> b, uint16_t side_limit, formats
             "GAF font exceeds the 4 MiB safety limit"
         };
     // A glyph's size is refused before any of its pixels are decoded.
-    const auto parsed =
-        formats::gaf::parse(b, formats::gaf::PixelData::decoded, side_limit, game);
+    const auto parsed = formats::gaf::parse(b, formats::gaf::PixelData::decoded, side_limit, game);
     if (!parsed.ok() && parsed.error && parsed.error->code == formats::gaf::ErrorCode::side_limit)
         return DecodeError{
             DecodeCode::out_of_range,
@@ -136,6 +135,7 @@ Decoded<Font> parse_gaf(std::span<const uint8_t> b, uint16_t side_limit, formats
                 static_cast<uint16_t>(c)
             };
         out.glyphs[c] = Glyph{f.width, f.height, f.origin_x, f.origin_y, f.pixels, f.coverage};
+        out.transparency_indices[c] = f.transparency_index;
     }
     if (out.glyphs[height_reference]) {
         out.nominal_height = out.glyphs[height_reference]->height;
@@ -229,16 +229,16 @@ std::string with_extension(std::string_view path, std::string_view extension) {
     return out;
 }
 
-void take_palette(Font& font, std::span<const uint8_t> bytes) {
+std::optional<formats::palette_sets::Palette> palette_of(std::span<const uint8_t> bytes) {
     if (bytes.size() == formats::palette_sets::palette_bytes) {
         formats::palette_sets::Palette palette{};
         std::copy(bytes.begin(), bytes.end(), palette.begin());
-        font.palette = palette;
-        return;
+        return palette;
     }
     const auto picture = formats::palette_sets::palette_from_picture(bytes);
     if (picture.ok())
-        font.palette = *picture.value;
+        return *picture.value;
+    return std::nullopt;
 }
 } // namespace
 
@@ -288,19 +288,24 @@ Decoded<Font> load_text_font(AssetStore& assets, std::string_view resource) {
             return kerning.error;
         font.value->kerning = std::move(*kerning.value);
     }
-    const auto picture_path = with_extension(resource, "pcx");
-    if (const auto picture = assets.read_if_present(picture_path))
-        take_palette(*font.value, picture->bytes);
-    if (!font.value->palette) {
-        const auto palette_path = with_extension(resource, "pal");
-        if (const auto palette = assets.read_if_present(palette_path))
-            take_palette(*font.value, palette->bytes);
-    }
-    if (!font.value->palette) {
-        if (const auto fallback = assets.read_if_present("palettes/guipal.pal"))
-            take_palette(*font.value, fallback->bytes);
-    }
+    font.value->palette = picture_palette(assets, resource);
     return font;
+}
+
+std::optional<palette_sets::Palette>
+picture_palette(AssetStore& assets, std::string_view resource) {
+    std::optional<palette_sets::Palette> colours;
+    if (const auto picture = assets.read_if_present(with_extension(resource, "pcx")))
+        colours = palette_of(picture->bytes);
+    if (!colours) {
+        if (const auto palette = assets.read_if_present(with_extension(resource, "pal")))
+            colours = palette_of(palette->bytes);
+    }
+    if (!colours) {
+        if (const auto fallback = assets.read_if_present("palettes/guipal.pal"))
+            colours = palette_of(fallback->bytes);
+    }
+    return colours;
 }
 
 int32_t layout_width(const Font& font, std::string_view text) noexcept {

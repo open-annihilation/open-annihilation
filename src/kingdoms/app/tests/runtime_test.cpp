@@ -29,6 +29,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -293,9 +294,24 @@ std::string picture_report(bool window) {
                "Exit\n"
                "Credits\n"
                "Background: anims/Blocks.JPG, 30x10\n"
+               "Control Version: window at 0,0, 1x1, state 0 of 1, no picture: nothing is "
+               "drawn.\n"
+               "Control PlayComputer: window at 0,0, 1x1, state 0 of 1, no picture: the main "
+               "menu makes it a movie button, which draws nothing at rest.\n"
+               "Control PlayStory: window at 0,0, 1x1, state 0 of 1, no picture: the main menu "
+               "makes it a movie button, which draws nothing at rest.\n"
+               "Control Options: window at 0,0, 1x1, state 0 of 1, no picture: nothing is "
+               "drawn.\n"
+               "Control PlayPlayer: window at 0,0, 1x1, state 0 of 1, no picture: the main "
+               "menu makes it a movie button, which draws nothing at rest.\n"
+               "Control HelpText: window at 0,0, 1x1, state 0 of 1, no picture: nothing is "
+               "drawn.\n"
+               "Control Exit: window at 0,0, 1x1, state 0 of 1, no picture: nothing is drawn.\n"
+               "Control Credits: window at 0,0, 1x1, state 0 of 1, no picture: the main menu "
+               "makes it a movie button, which draws nothing at rest.\n"
                "The intro is not played.\n"
-               "The main menu shows its background picture. Its buttons and text are not "
-               "drawn, and its buttons do not open a game.\n"
+               "The main menu shows its background picture and its controls as they rest. It "
+               "plays no movie, shows no pointer, and its buttons do not open a game.\n"
            ) +
            (window ? "The frame is presented in the window.\n"
                    : "The frame is not presented: this run has no window.\n") +
@@ -442,6 +458,206 @@ void a_picture_that_cannot_be_drawn_is_named() {
         expect_picture_refused(
             junk, "The picture anims/junk.jpg could not be read as a colour picture."
         );
+    }
+}
+
+// A folder whose menu has a Version static in a stand-in font, an Options
+// button and a PlayComputer button in a stand-in picture file, and a
+// HelpText static showing "I" and an Exit button, both opening in state 0,
+// over the three-block background.
+//
+// The picture file's sequence Knob has three frames of 3 by 2 with their
+// origin one column in. Frame 2 is red (7) with green (5), its key, at
+// (1, 0) and (2, 1); frames 0 and 1 swap the two. The font's 256 glyphs are
+// 2 by 3, origin row 2, blue (3) with green (9), their key, at (1, 1). The
+// font's tracking is 1 and its numeral tracking 2.
+struct ControlsFolder : PictureFolder {
+    explicit ControlsFolder(
+        std::string_view sequence = "Knob", int frames = 3, bool colours = true, bool font = true
+    )
+        : PictureFolder(
+              oa::kingdoms::app::stand_in::controls_menu_text("tiny.gaf", "Knobs.gaf", sequence)
+          ) {
+        using oa::kingdoms::app::stand_in::GafFrame;
+        std::vector<GafFrame> knobs;
+        for (int frame = 0; frame < frames; ++frame) {
+            const bool shown = frame == 2;
+            const uint8_t a = shown ? 7 : 5;
+            const uint8_t b = shown ? 5 : 7;
+            knobs.push_back(GafFrame{3, 2, 1, 0, 5, {a, b, a, a, a, b}});
+        }
+        write_file("anims/knobs.gaf", oa::kingdoms::app::stand_in::gaf_file("Knob", knobs));
+        if (colours)
+            write_file(
+                "anims/knobs.pcx",
+                oa::kingdoms::app::stand_in::palette_picture({{5, 0, 248, 0}, {7, 248, 0, 0}})
+            );
+        if (font) {
+            std::vector<GafFrame> glyphs(256, GafFrame{2, 3, 0, 2, 9, {3, 3, 3, 9, 3, 3}});
+            write_file("fonts/tiny.gaf", oa::kingdoms::app::stand_in::gaf_file("Tiny", glyphs));
+            write_file(
+                "fonts/tiny.pcx",
+                oa::kingdoms::app::stand_in::palette_picture({{3, 0, 0, 248}, {9, 0, 248, 0}})
+            );
+            write_bytes(
+                path() / "fonts" / "tiny.tdf",
+                "[Kerning Table]\n{\n\tTracking = 1;\n\tNumeralTracking = 2;\n}\n"
+            );
+        }
+    }
+
+    void write_file(const char* name, const std::vector<uint8_t>& bytes) const {
+        write_bytes(
+            path() / name,
+            std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size())
+        );
+    }
+};
+
+// One pixel of a 30 by 10 snapshot: red, green and blue.
+std::array<int, 3> snapshot_pixel(const std::string& snapshot, int x, int y) {
+    const std::size_t at =
+        std::string_view("P6\n30 10\n255\n").size() + static_cast<std::size_t>(y * 30 + x) * 3;
+    if (snapshot.size() < at + 3)
+        return {-1, -1, -1};
+    return {
+        static_cast<unsigned char>(snapshot[at]),
+        static_cast<unsigned char>(snapshot[at + 1]),
+        static_cast<unsigned char>(snapshot[at + 2]),
+    };
+}
+
+// The controls folder's report, after its background line.
+constexpr std::string_view kControlsLines =
+    "Control Version: static at 3,2, 24x7, state 1 of 2, no picture, font tiny.gaf, text "
+    "\"v4.0BB\": its text is drawn.\n"
+    "Control PlayComputer: button at 20,8, 3x2, state 2 of 3, picture Knobs.gaf Knob frame 2: "
+    "the main menu makes it a movie button, which draws nothing at rest.\n"
+    "Control PlayStory: window at 0,0, 1x1, state 0 of 1, no picture: the main menu makes it a "
+    "movie button, which draws nothing at rest.\n"
+    "Control Options: button at 12,1, 3x2, state 2 of 3, picture Knobs.gaf Knob frame 2: its "
+    "picture is drawn.\n"
+    "Control PlayPlayer: window at 0,0, 1x1, state 0 of 1, no picture: the main menu makes it a "
+    "movie button, which draws nothing at rest.\n"
+    "Control HelpText: static at 20,0, 10x3, state 0 of 2, no picture, font tiny.gaf, text "
+    "\"I\": its text is drawn.\n"
+    "Control Exit: button at 4,8, 3x2, state 0 of 3, picture Knobs.gaf Knob frame 0: its picture "
+    "is drawn.\n"
+    "Control Credits: window at 0,0, 1x1, state 0 of 1, no picture: the main menu makes it a "
+    "movie button, which draws nothing at rest.\n"
+    "The intro is not played.\n";
+
+// The controls are drawn over the background as they rest: the Options
+// picture's frame for state 2 with its origin at the control's corner and
+// its key left out, the version text in the font, centred, with its glyphs'
+// key left out, and nothing for the movie button.
+void the_controls_are_drawn() {
+    const ControlsFolder stand_in;
+    std::string out;
+    std::string err;
+    const std::filesystem::path picture = stand_in.path() / "controls.ppm";
+    const int status = run_picture(stand_in.path(), true, std::nullopt, picture, out, err);
+    if (status != 0 || !err.empty())
+        std::fprintf(stderr, "controls %d\n%s%s", status, out.c_str(), err.c_str());
+    OA_CHECK(status == 0);
+    OA_CHECK(err.empty());
+    const std::string lines =
+        std::string("Background: anims/Blocks.JPG, 30x10\n") + std::string(kControlsLines);
+    OA_CHECK(out.find(lines) != std::string::npos);
+    const std::string snapshot = read_all(picture);
+    using Pixel = std::array<int, 3>;
+    const Pixel red{255, 0, 0};
+    const Pixel blue{0, 0, 255};
+    const Pixel black{0, 0, 0};
+    const Pixel white{255, 255, 255};
+    const Pixel grey{132, 132, 132};
+    // Options: frame 2 drawn one column left of (12, 1).
+    OA_CHECK(snapshot_pixel(snapshot, 11, 1) == red);
+    OA_CHECK(snapshot_pixel(snapshot, 12, 1) == white);
+    OA_CHECK(snapshot_pixel(snapshot, 13, 1) == red);
+    OA_CHECK(snapshot_pixel(snapshot, 11, 2) == red);
+    OA_CHECK(snapshot_pixel(snapshot, 12, 2) == red);
+    OA_CHECK(snapshot_pixel(snapshot, 13, 2) == white);
+    OA_CHECK(snapshot_pixel(snapshot, 14, 1) == white);
+    OA_CHECK(snapshot_pixel(snapshot, 10, 1) == white);
+    // The movie button draws nothing.
+    OA_CHECK(snapshot_pixel(snapshot, 19, 8) == grey);
+    OA_CHECK(snapshot_pixel(snapshot, 20, 8) == grey);
+    // "v4.0BB" is 20 pixels wide in a 24-pixel rectangle from column 3, so
+    // it starts at column 5; its line of 3 rows starts at row 4 of 2..8, and
+    // each glyph sits one row below the line. The glyphs start at columns 5,
+    // 8, 12, 15, 19 and 22.
+    for (const int pen : {5, 8, 12, 15, 19, 22}) {
+        OA_CHECK(snapshot_pixel(snapshot, pen, 5) == blue);
+        OA_CHECK(snapshot_pixel(snapshot, pen + 1, 5) == blue);
+        OA_CHECK(snapshot_pixel(snapshot, pen, 6) == blue);
+        OA_CHECK(snapshot_pixel(snapshot, pen, 7) == blue);
+        OA_CHECK(snapshot_pixel(snapshot, pen + 1, 7) == blue);
+        OA_CHECK(snapshot_pixel(snapshot, pen, 4) != blue);
+        OA_CHECK(snapshot_pixel(snapshot, pen, 8) != blue);
+    }
+    // Exit opens in state 0: frame 0 has red at (1, 0) and (2, 1), drawn one
+    // column left of (4, 8).
+    OA_CHECK(snapshot_pixel(snapshot, 4, 8) == red);
+    OA_CHECK(snapshot_pixel(snapshot, 5, 9) == red);
+    OA_CHECK(snapshot_pixel(snapshot, 3, 8) == black);
+    OA_CHECK(snapshot_pixel(snapshot, 4, 9) == black);
+    // HelpText's "I" is 3 wide in 10 from column 20: column 23, rows 1 to 3.
+    OA_CHECK(snapshot_pixel(snapshot, 23, 1) == blue);
+    OA_CHECK(snapshot_pixel(snapshot, 24, 3) == blue);
+    OA_CHECK(snapshot_pixel(snapshot, 24, 2) == grey);
+    OA_CHECK(snapshot_pixel(snapshot, 22, 1) == grey);
+    // The key pixel of a glyph shows the background.
+    OA_CHECK(snapshot_pixel(snapshot, 6, 6) == black);
+    OA_CHECK(snapshot_pixel(snapshot, 23, 6) == grey);
+    // Between glyphs, and before the first, the background.
+    OA_CHECK(snapshot_pixel(snapshot, 4, 5) == black);
+    OA_CHECK(snapshot_pixel(snapshot, 7, 5) == black);
+    OA_CHECK(snapshot_pixel(snapshot, 24, 5) == grey);
+}
+
+void expect_controls_refused(const ControlsFolder& folder, const std::string& message) {
+    std::string out;
+    std::string err;
+    const int status = run_picture(folder.path(), true, std::nullopt, {}, out, err);
+    if (status != 1 || !out.empty() || err != message + "\n")
+        std::fprintf(stderr, "status %d\n%s%s", status, out.c_str(), err.c_str());
+    OA_CHECK(status == 1);
+    OA_CHECK(out.empty());
+    OA_CHECK(err == message + "\n");
+}
+
+// Each way a control's picture or font cannot be drawn ends the start with
+// its reason.
+void a_control_that_cannot_be_drawn_is_named() {
+    expect_controls_refused(
+        ControlsFolder("Nope"), "The picture anims/Knobs.gaf has no frame 2 of Nope."
+    );
+    expect_controls_refused(
+        ControlsFolder("Knob", 2), "The picture anims/Knobs.gaf has no frame 2 of Knob."
+    );
+    expect_controls_refused(
+        ControlsFolder("Knob", 3, false),
+        "The picture anims/Knobs.gaf has no colours in this installation."
+    );
+    expect_controls_refused(
+        ControlsFolder("Knob", 3, true, false),
+        "The font fonts/tiny.gaf is not in this installation."
+    );
+    {
+        const ControlsFolder gone;
+        std::filesystem::remove(gone.path() / "anims" / "knobs.gaf");
+        expect_controls_refused(gone, "The picture anims/Knobs.gaf is not in this installation.");
+    }
+    {
+        const ControlsFolder junk;
+        write_bytes(junk.path() / "anims" / "knobs.gaf", "not a picture");
+        expect_controls_refused(junk, "The picture anims/Knobs.gaf could not be read.");
+    }
+    {
+        const ControlsFolder junk;
+        write_bytes(junk.path() / "fonts" / "tiny.gaf", "not a font");
+        expect_controls_refused(junk, "The font fonts/tiny.gaf could not be read.");
     }
 }
 
@@ -695,6 +911,8 @@ int main() {
 
     the_picture_is_drawn_and_presented();
     a_picture_that_cannot_be_drawn_is_named();
+    the_controls_are_drawn();
+    a_control_that_cannot_be_drawn_is_named();
 #ifdef OA_KINGDOMS_TEST_WINDOW
     the_window_shows_the_frame();
     a_close_request_ends_the_events();

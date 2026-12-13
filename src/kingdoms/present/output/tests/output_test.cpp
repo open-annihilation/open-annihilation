@@ -11,13 +11,21 @@
 #include "oa/test/check.hpp"
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
+
+#ifndef _WIN32
+#include <csignal>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 // Reference cases, generated: set syjsrzxjjk, 2 cases. Do not edit by hand.
 enum ConvertRowsBuffer : int8_t {
@@ -662,6 +670,63 @@ void the_snapshot_is_the_window_colour() {
     ));
 }
 
+#ifndef _WIN32
+/// Stores a 3 by 2 picture into a frame of `width` by `height` in a child
+/// process, and returns what the child wrote to standard error and whether
+/// it ended on an abort.
+std::pair<std::string, bool> store_in_child(int32_t width, int32_t height) {
+    int pipe_fds[2] = {-1, -1};
+    OA_CHECK(pipe(pipe_fds) == 0);
+    if (pipe_fds[0] < 0)
+        return {};
+    std::fflush(nullptr);
+    const pid_t child = fork();
+    if (child == 0) {
+        dup2(pipe_fds[1], STDERR_FILENO);
+        close(pipe_fds[0]);
+        close(pipe_fds[1]);
+        const std::vector<uint8_t> rgb(3 * 3 * 2, 0x80);
+        Frame frame(width, height);
+        oa::kingdoms::present::output::store_picture(rgb.data(), 3, 2, 9, frame);
+        _exit(0);
+    }
+    close(pipe_fds[1]);
+    if (child < 0) {
+        close(pipe_fds[0]);
+        OA_CHECK(child > 0);
+        return {};
+    }
+    std::string written;
+    char buffer[256];
+    for (;;) {
+        const ssize_t got = read(pipe_fds[0], buffer, sizeof buffer);
+        if (got <= 0)
+            break;
+        written.append(buffer, static_cast<std::size_t>(got));
+    }
+    close(pipe_fds[0]);
+    int status = 0;
+    OA_CHECK(waitpid(child, &status, 0) == child);
+    return {written, WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT};
+}
+#endif
+
+// A frame whose size is not the picture's ends the program and names both
+// sizes, when only the width is wrong and when only the height is.
+void a_picture_of_another_size_ends_the_program() {
+#ifndef _WIN32
+    const auto narrow = store_in_child(2, 2);
+    OA_CHECK(narrow.second);
+    OA_CHECK(narrow.first == "a picture of 3 by 2 cannot be stored in a frame of 2 by 2\n");
+    const auto short_frame = store_in_child(3, 3);
+    OA_CHECK(short_frame.second);
+    OA_CHECK(short_frame.first == "a picture of 3 by 2 cannot be stored in a frame of 3 by 3\n");
+    const auto fitting = store_in_child(3, 2);
+    OA_CHECK(!fitting.second);
+    OA_CHECK(fitting.first.empty());
+#endif
+}
+
 } // namespace
 
 int main() {
@@ -671,5 +736,6 @@ int main() {
     the_window_rows_are_the_rectangle();
     the_picture_is_clipped_to_the_frame();
     the_snapshot_is_the_window_colour();
+    a_picture_of_another_size_ends_the_program();
     return oa::test::check_exit_status();
 }
