@@ -3833,10 +3833,10 @@ bool Runtime::draw_match_surface() {
         hooks.resize = picture_resize;
         hooks.draw = draw_registered_bands;
         hooks.teardown = picture_teardown;
-        const oa::ui::engine_settings::Renderer drawing = active_renderer();
+        const oa::ui::engine_settings::Renderer selected_renderer = active_renderer();
         const oa::ui::engine_settings::Renderer classic =
-            picture_path(drawing) == oa::present::renderer::Path::classic
-                ? drawing
+            picture_path(selected_renderer) == oa::present::renderer::Path::classic
+                ? selected_renderer
                 : oa::ui::engine_settings::Renderer::software;
         bind_engine_path(oa::present::renderer::Path::classic, classic, hooks);
         clear_engine_live_picture();

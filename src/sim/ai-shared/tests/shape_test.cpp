@@ -427,7 +427,10 @@ template <class Type>
 void arm_type(Type& type, bool downloadable, const char* text, uint32_t lock) {
     type.downloadable = downloadable ? 1 : 0;
     type.lock = lock;
-    std::strncpy(type.text, text, sizeof(type.text) - 1);
+    // At most one byte short of the field, the rest of it zero.
+    const std::size_t length = ::strnlen(text, sizeof(type.text) - 1);
+    std::memcpy(type.text, text, length);
+    std::memset(type.text + length, 0, sizeof(type.text) - 1 - length);
 }
 
 template <class Type, class Access>

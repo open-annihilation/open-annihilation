@@ -843,7 +843,9 @@ void check_tabs() {
             return owner.pairs.at((entry - owner.start) / sizeof(PagePair));
         };
         try {
-            OA_CHECK(gui_has_notify_id(pages, sample.tab, hooks) == sample.result);
+            OA_CHECK(
+                static_cast<int>(gui_has_notify_id(pages, sample.tab, hooks)) == sample.result
+            );
         } catch (const std::out_of_range&) {
             OA_CHECK(false && "page lookup outside the supplied records");
         }
@@ -857,7 +859,7 @@ void check_buttons() {
     for (const auto& sample : disabled_cases) {
         KingdomsWindow window{};
         window.state_index = sample.window_state;
-        OA_CHECK(gui_is_disabled(window) == sample.result);
+        OA_CHECK(static_cast<int>(gui_is_disabled(window)) == sample.result);
     }
 }
 

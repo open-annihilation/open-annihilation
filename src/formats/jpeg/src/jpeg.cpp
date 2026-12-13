@@ -172,11 +172,20 @@ Raw draw(std::span<const uint8_t> bytes, std::span<const uint8_t> palette) {
     // is an ordinary local, and the branch after the jump would not see it.
     uint8_t* volatile pixels = nullptr;
 
+    // Visual Studio warns about every setjmp in C++. Nothing live across the
+    // jump has a destructor: the records, the planes and the pointers are plain.
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4611)
+#endif
     if (setjmp(errors.jump) != 0) {
         raw.error = error_from_code(errors.code);
         release(info, pixels);
         return raw;
     }
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 
     jpeg_create_decompress(info);
     install_source(info, &source, bytes);

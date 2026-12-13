@@ -103,7 +103,7 @@ void check_checked_up() {
         oa::kingdoms::KingdomsCheckBox box{};
         box.window.state_index = item.box_state;
         const auto before = box;
-        OA_CHECK(gui::gui_is_checked_up(box) == item.result);
+        OA_CHECK(static_cast<uint32_t>(gui::gui_is_checked_up(box)) == item.result);
         OA_CHECK(std::memcmp(&box, &before, sizeof box) == 0);
     }
 }

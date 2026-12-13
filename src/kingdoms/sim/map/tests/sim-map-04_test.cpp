@@ -16,10 +16,12 @@
 #include <cstring>
 #include <memory>
 #include <string>
-#include <unistd.h>
 #include <vector>
+#ifndef _WIN32
 #include <sys/mman.h>
 #include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -75,6 +77,7 @@ constexpr int32_t note_cap = 4;
 constexpr int32_t name_cap = 256;
 constexpr int32_t slot_cap = 10;
 
+#ifndef _WIN32
 template <class Fn>
 [[nodiscard]] bool died(Fn&& fn) {
     const pid_t pid = fork();
@@ -134,6 +137,17 @@ void expect_end(const char* expected, Fn&& fn) {
     OA_CHECK(std::strcmp(buffer, expected) == 0);
     OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
 }
+#else
+// Windows has no fork: the checks that a call ends the program run on the other systems.
+template <class Fn>
+[[nodiscard]] bool died(Fn&&) {
+    return true;
+}
+
+template <class Fn>
+void expect_end(const char*, Fn&&) {
+}
+#endif
 
 void put_name(AreaRecord& record, const char* text) {
     std::memset(record.name, 0, sizeof record.name);
@@ -277,8 +291,8 @@ void check_stamp_and_refresh() {
 
     world.sight.live = 0;
     world.sight.height = 0;
-    std::fill(world.los.begin(), world.los.end(), 0);
-    std::fill(world.words.begin(), world.words.end(), 0);
+    std::fill(world.los.begin(), world.los.end(), uint8_t{0});
+    std::fill(world.words.begin(), world.words.end(), uint16_t{0});
     stamp(world, 1, 1);
     OA_CHECK(world.los[3 + 3 * 8] == 1);
     OA_CHECK(world.los[0 + 2 * 8] == 0);
@@ -320,8 +334,8 @@ void check_stamp_and_refresh() {
     world.sight.cell_z = 1;
     world.sight.height = 15;
     world.sight.extent = 0;
-    std::fill(world.los.begin(), world.los.end(), 0);
-    std::fill(world.words.begin(), world.words.end(), 0);
+    std::fill(world.los.begin(), world.los.end(), uint8_t{0});
+    std::fill(world.words.begin(), world.words.end(), uint16_t{0});
     world.effect_calls = 0;
     world.player.index = 0;
     world.game->periodic_seat = 9;
@@ -339,8 +353,8 @@ void check_stamp_and_refresh() {
     OA_CHECK(world.los[1 + 8] == 1);
     OA_CHECK(world.words[1 + 4] == 1);
 
-    std::fill(world.los.begin(), world.los.end(), 0);
-    std::fill(world.words.begin(), world.words.end(), 0);
+    std::fill(world.los.begin(), world.los.end(), uint8_t{0});
+    std::fill(world.words.begin(), world.words.end(), uint16_t{0});
     world.sight.pos_copy[0] = static_cast<int32_t>(0xffff0000u);
     world.sight.cell_x = 3;
     world.sight.height = 0;
@@ -757,6 +771,7 @@ void check_free_cell() {
         );
     }));
 
+#ifndef _WIN32
     // The first row is already past the last, so the centre is written and the snap ends
     // the program. The shared words are that centre: x 0x300000, y 0, z 0x400000.
     auto* pos = static_cast<int32_t*>(mmap(
@@ -789,6 +804,7 @@ void check_free_cell() {
     OA_CHECK(pos[1] == 0);
     OA_CHECK(pos[2] == 0x00400000);
     munmap(pos, sizeof(int32_t) * 3);
+#endif
 }
 
 void put_text(TypedInput& in, int offset, const char* text) {
@@ -2914,6 +2930,7 @@ void check_program_cases() {
         }
     }
 
+#ifndef _WIN32
     {
         // The snap ends the program after the position is written. The shared words hold
         // that position, which must be the recorded x, y and z (all 0).
@@ -2966,6 +2983,7 @@ void check_program_cases() {
         OA_CHECK(std::memcmp(pos, written, sizeof written) == 0);
         munmap(pos, sizeof(int32_t) * 3);
     }
+#endif
 
     {
         // The recorded calls are the runtime frees. This store clears the same words and does

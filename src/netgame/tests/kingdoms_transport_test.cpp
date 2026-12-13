@@ -15,6 +15,7 @@
 #include "oa/netgame/socket_host.hpp"
 #include "oa/netgame/wire_rules.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/platform/system.hpp"
 #include "oa/ui/frontend_multiplayer/lobby_net.hpp"
 
 #include <cstdint>
@@ -613,7 +614,8 @@ bool split_payload(const std::vector<uint8_t>& payload, const RecordLayout* layo
 
 int run_corpus() {
     current_test = "corpus";
-    const char* dir = std::getenv("OA_KINGDOMS_CORPUS_DIR");
+    const auto named = oa::platform::environment_value("OA_KINGDOMS_CORPUS_DIR");
+    const char* dir = named ? named->c_str() : nullptr;
     std::error_code ec;
     if (dir == nullptr || dir[0] == '\0' || !std::filesystem::is_directory(dir, ec)) {
         std::printf(

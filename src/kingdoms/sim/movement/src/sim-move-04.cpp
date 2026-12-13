@@ -279,6 +279,12 @@ void sim_damp_and_bank(
     not_implemented("sim_damp_and_bank");
 }
 
+// Visual Studio calls the steps after sim_damp_and_bank unreachable while that
+// routine is not implemented.
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4702)
+#endif
 void sim_set_motion_mode(
     Motion& motion,
     KingdomsUnit& unit,
@@ -305,6 +311,9 @@ void sim_set_motion_mode(
     const auto low = static_cast<uint16_t>(static_cast<uint8_t>(mode));
     motion.flags = static_cast<uint16_t>(((flags ^ low) & k_mode_mask) ^ flags);
 }
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 
 void sim_step_flyer_velocity(
     Motion&,
@@ -572,6 +581,12 @@ Motion& sim_init_motion(
     return motion;
 }
 
+// Visual Studio calls the steps after sim_step_flyer_velocity unreachable while that
+// routine is not implemented.
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4702)
+#endif
 void sim_step_motion(
     Motion& motion,
     KingdomsUnit& unit,
@@ -626,6 +641,9 @@ void sim_step_motion(
     sim_set_move_rate(motion, unit, links, scripts);
     script::calls::update_sfx_occupy(unit, *definition, game.sea_level, scripts);
 }
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 
 data::defs_movement::MovementClass&
 sim_init_movement_class(data::defs_movement::MovementClass& move_class) {

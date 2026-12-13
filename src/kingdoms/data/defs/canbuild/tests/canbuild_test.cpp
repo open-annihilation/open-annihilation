@@ -7,6 +7,7 @@
 #include "oa/formats/tdf.hpp"
 #include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 
@@ -56,7 +57,7 @@ struct ScratchTree {
     void write(const char* path, const char* text) const {
         const std::filesystem::path file = root / path;
         std::filesystem::create_directories(file.parent_path());
-        FILE* out = std::fopen(file.string().c_str(), "wb");
+        FILE* out = oa::platform::open_file(file, "wb");
         OA_CHECK(out != nullptr);
         if (out == nullptr)
             return;

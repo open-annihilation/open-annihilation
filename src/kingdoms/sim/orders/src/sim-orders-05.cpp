@@ -233,7 +233,8 @@ int32_t empty_slot(const BuildSquadTable& table, const BuilderTickHooks& hooks) 
     }
     if constexpr (Last == k_high_slot_last)
         return sim_first_empty_high_slot(roster);
-    return sim_find_empty_squad_slot(group);
+    else
+        return sim_find_empty_squad_slot(group);
 }
 
 [[nodiscard]] int32_t draw(uint32_t& state, int32_t bound) noexcept {
@@ -722,7 +723,8 @@ uint8_t sim_squad_anchor_position(
     int32_t cell = 0;
     if (sim_load_build_site(state, sites, &cell) == 0) {
         return query_roster(state, hooks, [&](const SquadHelper& helper) {
-            return sim_average_squad_position(helper, position, 0, hooks.squad) ? 1 : 0;
+            const bool averaged = sim_average_squad_position(helper, position, 0, hooks.squad);
+            return static_cast<uint8_t>(averaged ? 1 : 0);
         });
     }
     const uint32_t packed = static_cast<uint32_t>(cell);

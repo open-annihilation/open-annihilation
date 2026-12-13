@@ -20,6 +20,10 @@
 #include <string>
 #include <vector>
 
+#if defined(_WIN32)
+#include <malloc.h>
+#endif
+
 /// Allocations made through the test's replacements of operator new.
 std::size_t g_allocations = 0;
 
@@ -38,9 +42,24 @@ void* operator new(std::size_t size, std::align_val_t alignment) {
     if (size == 0)
         size = align;
     void* pointer = nullptr;
+#if defined(_WIN32)
+    pointer = _aligned_malloc(size, align);
+    if (pointer == nullptr)
+        throw std::bad_alloc();
+#else
     if (posix_memalign(&pointer, align, size) != 0)
         throw std::bad_alloc();
+#endif
     return pointer;
+}
+
+/// Frees a block the aligned operator new above returned.
+void release_aligned(void* pointer) noexcept {
+#if defined(_WIN32)
+    _aligned_free(pointer);
+#else
+    std::free(pointer);
+#endif
 }
 
 void* operator new[](std::size_t size) {
@@ -60,11 +79,11 @@ void operator delete(void* pointer, std::size_t) noexcept {
 }
 
 void operator delete(void* pointer, std::align_val_t) noexcept {
-    std::free(pointer);
+    release_aligned(pointer);
 }
 
 void operator delete(void* pointer, std::size_t, std::align_val_t) noexcept {
-    std::free(pointer);
+    release_aligned(pointer);
 }
 
 void operator delete[](void* pointer) noexcept {
@@ -76,11 +95,11 @@ void operator delete[](void* pointer, std::size_t) noexcept {
 }
 
 void operator delete[](void* pointer, std::align_val_t) noexcept {
-    std::free(pointer);
+    release_aligned(pointer);
 }
 
 void operator delete[](void* pointer, std::size_t, std::align_val_t) noexcept {
-    std::free(pointer);
+    release_aligned(pointer);
 }
 
 namespace materials = oa::present::materials;

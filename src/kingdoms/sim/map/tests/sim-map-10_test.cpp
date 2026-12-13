@@ -1220,42 +1220,22 @@ void test_attribute_and_impact() {
     wet[0].high_height = 5;
     game->sea_level = 1;
     log = {};
-#if defined(__clang__)
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wconstant-conversion"
-#else
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Woverflow"
-#endif
+    // Only the low byte of each flag reaches the routine: 256 arrives as 0.
+    uint8_t flag = static_cast<uint8_t>(256 & 0xff);
     sim_resolve_area_impact(
-        *game, wet, shot, weapon, nullptr, nullptr, nullptr, 0, 256, 0, nullptr, impact_hooks(log)
+        *game, wet, shot, weapon, nullptr, nullptr, nullptr, 0, flag, 0, nullptr, impact_hooks(log)
     );
-#if defined(__clang__)
-#pragma clang diagnostic pop
-#else
-#pragma GCC diagnostic pop
-#endif
     OA_CHECK(log.prepares == 0);
     OA_CHECK(log.sounds == 1);
 
     weapon.explosion_class = 3;
     weapon.flags = 0;
     log = {};
-#if defined(__clang__)
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wconstant-conversion"
-#else
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Woverflow"
-#endif
+    // 0x101 arrives as 1.
+    flag = static_cast<uint8_t>(0x101 & 0xff);
     sim_resolve_area_impact(
-        *game, wet, shot, weapon, nullptr, nullptr, nullptr, 0, 0, 0x101, nullptr, impact_hooks(log)
+        *game, wet, shot, weapon, nullptr, nullptr, nullptr, 0, 0, flag, nullptr, impact_hooks(log)
     );
-#if defined(__clang__)
-#pragma clang diagnostic pop
-#else
-#pragma GCC diagnostic pop
-#endif
     OA_CHECK(log.spawns == 1);
 }
 

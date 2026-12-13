@@ -1971,9 +1971,9 @@ GameRules rules(
 
 ListedGame example() {
     ListedGame game{};
-    std::strcpy(game.game, "Game0");
-    std::strcpy(game.host, "Host!");
-    std::strcpy(game.map, "Coast");
+    std::memcpy(game.game, "Game0", sizeof "Game0");
+    std::memcpy(game.host, "Host!", sizeof "Host!");
+    std::memcpy(game.map, "Coast", sizeof "Coast");
     game.description = rules(21, 7, 0, 0);
     game.instance = {{9, 8, 7, 6}};
     return game;
@@ -2535,7 +2535,7 @@ void check_description() {
         info.stored_mark = item.info_bytes_per_player;
         info.block_after_unit_modulus_low[0] = item.info_players;
         b.online = item.online_mode;
-        OA_CHECK(ui_can_join_game(info, b.hooks) == item.result);
+        OA_CHECK(static_cast<int>(ui_can_join_game(info, b.hooks)) == item.result);
     }
     OA_CHECK(b.launch_reads == 4);
 }
@@ -3547,8 +3547,8 @@ inline constexpr HostClickCall host_click_calls[] = {
 /// A listed game as the recorded enumeration wrote it.
 ListedGame listed_row(uint16_t version, uint8_t mark, const char* name) {
     ListedGame row{};
-    std::strcpy(row.game, name);
-    std::strcpy(row.host, "Host!");
+    std::memcpy(row.game, name, std::strlen(name) + 1);
+    std::memcpy(row.host, "Host!", sizeof "Host!");
     row.description.version = version;
     row.description.stored_mark = mark;
     return row;
@@ -3670,7 +3670,7 @@ void check_describe_replay() {
         b.rows.selection = 1;
         auto& row = (*b.table)[1];
         row = example();
-        std::strcpy(row.game, "Game1");
+        std::memcpy(row.game, "Game1", sizeof "Game1");
         row.description = published[i];
         b.online = item.online_mode;
         b.calls.clear();

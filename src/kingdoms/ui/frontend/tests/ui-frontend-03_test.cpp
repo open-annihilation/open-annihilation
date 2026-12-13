@@ -2783,7 +2783,7 @@ void measure_phrase(void* context, oa_ref32, int32_t width, char* phrase, int32_
     auto* stage = stage_of(context);
     note(stage, "measure", width, style, 0, 0, phrase);
     if (stage->measured != nullptr && phrase != nullptr)
-        std::strcpy(phrase, stage->measured);
+        std::memcpy(phrase, stage->measured, std::strlen(stage->measured) + 1);
 }
 
 const char* lookup(void* context, const char* key) {
@@ -3216,7 +3216,7 @@ void check_clear_cases() {
 
 void put_text(char* dest, int size, const char* text) {
     std::memset(dest, 0, static_cast<std::size_t>(size));
-    std::strncpy(dest, text, static_cast<std::size_t>(size - 1));
+    std::memcpy(dest, text, ::strnlen(text, static_cast<std::size_t>(size - 1)));
 }
 
 void check_expand_cases() {

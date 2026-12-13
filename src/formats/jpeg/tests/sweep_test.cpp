@@ -8,6 +8,7 @@
 #include "oa/base/sha256.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/jpeg.hpp"
+#include "oa/platform/system.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 
@@ -281,8 +282,9 @@ int main() {
         palette[index * 3 + 2] = source[index * 4 + 2];
     }
 
-    const char* dump_env = std::getenv("OA_JPEG_DUMP_DIR");
-    const std::filesystem::path dump = dump_env == nullptr ? std::filesystem::path{} : dump_env;
+    const auto dump_env = oa::platform::environment_value("OA_JPEG_DUMP_DIR");
+    const std::filesystem::path dump =
+        dump_env ? std::filesystem::path(*dump_env) : std::filesystem::path{};
     if (!dump.empty())
         std::filesystem::create_directories(dump);
 

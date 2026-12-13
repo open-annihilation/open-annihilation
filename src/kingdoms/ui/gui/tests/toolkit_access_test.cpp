@@ -2268,7 +2268,7 @@ void check_state_text(const ToolkitAccess& access) {
         char* text = nullptr;
         if (c.text.buffer >= 0) {
             text = reinterpret_cast<char*>(arena_byte(nullptr, b.at[state_text_src]));
-            std::strcpy(text, sources[n]);
+            std::memcpy(text, sources[n], std::strlen(sources[n]) + 1);
         }
         Image after = snapshot(b.at[state_text_row], 12);
         apply_changes(after, state_text_changes, c.first_change, c.change_count, state_text_row);

@@ -14,6 +14,7 @@
 // destroys through its call, and the build-by-name issue asks for the type by name.
 
 #include "oa/kingdoms/sim/orders.hpp"
+#include "oa/platform/system.hpp"
 
 #include "oa/test/check.hpp"
 
@@ -5455,7 +5456,7 @@ const Row& expect(const char* called) {
         return none;
     }
     const Row& row = t.rows[t.next++];
-    if (std::getenv("OA_TEST_TRACE") != nullptr)
+    if (oa::platform::environment_value("OA_TEST_TRACE").has_value())
         std::printf("  %s: %s\n", t.name, row.called);
     if (std::strncmp(row.called, called, std::strlen(called)) != 0) {
         std::printf("case %s: called %s where the game called %s\n", t.name, called, row.called);
@@ -5820,7 +5821,7 @@ void begin(const Case& c, const char* routine) {
     t.name = routine;
     if constexpr (requires { c.name; })
         t.name = c.name;
-    if (std::getenv("OA_TEST_TRACE") != nullptr)
+    if (oa::platform::environment_value("OA_TEST_TRACE").has_value())
         std::printf("begin %s\n", t.name);
     std::memset(t.w.bytes, 0, sizeof t.w.bytes);
     uint32_t place = 0;
@@ -5908,7 +5909,7 @@ void finish(const Case& c) {
                 wanted |= (after == 0 && mine == kept ? kept : after) << k;
             }
         }
-        if (std::getenv("OA_TEST_TRACE") != nullptr)
+        if (oa::platform::environment_value("OA_TEST_TRACE").has_value())
             std::printf(
                 "  %s: draw %u, game %u, written %d\n",
                 t.name,

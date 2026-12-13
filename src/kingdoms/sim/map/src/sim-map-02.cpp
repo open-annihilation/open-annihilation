@@ -137,12 +137,12 @@ colinear_with_goal(const PathSearch& search, int32_t step_x, int32_t step_y) noe
     int32_t move_x = step_x - search.follow_x;
     int32_t move_y = step_y - search.follow_y;
     if (goal_x < 0) {
-        goal_x = static_cast<int32_t>(-static_cast<uint32_t>(goal_x));
-        move_x = static_cast<int32_t>(-static_cast<uint32_t>(move_x));
+        goal_x = static_cast<int32_t>(0U - static_cast<uint32_t>(goal_x));
+        move_x = static_cast<int32_t>(0U - static_cast<uint32_t>(move_x));
     }
     if (goal_y < 0) {
-        goal_y = static_cast<int32_t>(-static_cast<uint32_t>(goal_y));
-        move_y = static_cast<int32_t>(-static_cast<uint32_t>(move_y));
+        goal_y = static_cast<int32_t>(0U - static_cast<uint32_t>(goal_y));
+        move_y = static_cast<int32_t>(0U - static_cast<uint32_t>(move_y));
     }
     if (move_y == 0 && move_x > 0 && move_x <= goal_x) {
         return true;

@@ -105,7 +105,7 @@ constexpr uint32_t position_written_bit = 0x4000;
 
 /// Negates a delta. The most negative value stays most negative.
 [[nodiscard]] int32_t negate_delta(int32_t delta) noexcept {
-    return static_cast<int32_t>(-static_cast<uint32_t>(delta));
+    return static_cast<int32_t>(0U - static_cast<uint32_t>(delta));
 }
 
 /// Corner width for a movement class.
@@ -122,7 +122,7 @@ constexpr uint32_t position_written_bit = 0x4000;
 /// Grows `store` to `count` or ends the program when the store cannot hold it.
 template <typename Store, typename Value>
 void grow_or_stop(Store& store, uint32_t count, Value fill, Value* values, const char* name) {
-    if (store.count < 0 || store.capacity < store.count ||
+    if (store.count < 0 || store.count > store.capacity ||
         count > static_cast<uint32_t>(store.capacity)) {
         end_list_full(name);
     }

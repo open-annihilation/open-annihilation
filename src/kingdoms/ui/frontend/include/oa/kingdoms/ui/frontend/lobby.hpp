@@ -24,8 +24,10 @@ namespace oa::kingdoms::ui::frontend {
 // first byte is the share count and the characters follow it. A vector's
 // end is its block's reference plus four bytes per entry.
 
+#pragma pack(push, 1)
+
 /// Vector of references as the core declares it: a leading byte, then begin,
-/// end and capacity.
+/// end and capacity. Packed, as the battle menu holds it at an odd offset.
 struct PointerList {
     uint8_t lead{};
     uint8_t padding[3]{};
@@ -33,8 +35,6 @@ struct PointerList {
     oa_ref32 end{};
     oa_ref32 capacity{};
 };
-
-#pragma pack(push, 1)
 
 /// Seven option children, each the reference of its block.
 ///

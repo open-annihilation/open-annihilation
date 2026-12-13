@@ -1128,7 +1128,10 @@ class ToolkitAccess {
     /// does: at most the buffer's bytes, the rest filled with zero bytes.
     void copy_text(KingdomsEditBox* self, const char* text, int32_t) const {
         char* buffer = box_text(self);
-        std::strncpy(buffer, text, static_cast<std::size_t>(toolkit_rules::edit_box_text_bytes));
+        constexpr auto capacity = static_cast<std::size_t>(toolkit_rules::edit_box_text_bytes);
+        const std::size_t length = ::strnlen(text, capacity);
+        std::memcpy(buffer, text, length);
+        std::memset(buffer + length, 0, capacity - length);
     }
 
     /// An empty text clears the first byte; any other ends the buffer.

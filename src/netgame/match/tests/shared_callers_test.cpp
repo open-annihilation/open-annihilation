@@ -94,7 +94,7 @@ oa::World* two_seats(
     second.in_use = 1;
     second.player_id = second_id;
     second.status = second_status;
-    world->game.local_player_index = local_index;
+    world->game.local_player_index = static_cast<uint8_t>(local_index);
     world->game.session_flags = oa::ui::frontend_multiplayer::kNetFlagLive;
     return world;
 }

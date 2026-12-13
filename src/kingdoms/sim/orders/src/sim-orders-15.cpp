@@ -226,6 +226,11 @@ using ListLink = unsigned char*;
     return reinterpret_cast<ListLink>(field);
 }
 
+/// The link word of an order, by its byte address.
+[[nodiscard]] ListLink next_link(KingdomsOrder* order) noexcept {
+    return reinterpret_cast<ListLink>(order) + offsetof(KingdomsOrder, next);
+}
+
 [[nodiscard]] uint32_t load_link(ListLink link) noexcept {
     uint32_t value = 0;
     std::memcpy(&value, link, sizeof value);
@@ -659,7 +664,7 @@ void order_insert_in_queue(
         if (node == nullptr) {
             not_implemented("order link");
         }
-        link = link_to(&node->next);
+        link = next_link(node);
         cursor = node->next;
     }
     store_link(link, order_slot(env, order));
@@ -693,7 +698,7 @@ void order_unlink_and_destroy(
         if (node == nullptr) {
             return;
         }
-        link = link_to(&node->next);
+        link = next_link(node);
         cursor = node->next;
         if (cursor == 0) {
             return;
@@ -720,14 +725,14 @@ void order_move_to_queue_tail(
         if (node == nullptr) {
             not_implemented("order link");
         }
-        link = link_to(&node->next);
+        link = next_link(node);
         cursor = node->next;
     }
     uint32_t rest = order->next;
     store_link(link, rest);
     while (rest != 0) {
         KingdomsOrder* node = order_from_slot(env, rest);
-        link = link_to(&node->next);
+        link = next_link(node);
         rest = node->next;
     }
     store_link(link, self);
@@ -820,7 +825,7 @@ void order_queue_interrupt(KingdomsUnit& unit, KingdomsOrder* order, OrderQueueE
             queued->next = order_slot(env, order);
             return;
         }
-        link = link_to(&queued->next);
+        link = next_link(queued);
         cursor = queued->next;
     }
     order->next = 0;

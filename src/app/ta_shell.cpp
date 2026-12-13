@@ -480,8 +480,8 @@ int run_game_restart_check(
     bool attach_window,
     const ShellExtension& shell
 ) {
-    const char* child_flag = std::getenv("OA_GAME_RESTART_CHILD");
-    const bool child = child_flag != nullptr && std::strcmp(child_flag, "1") == 0;
+    const auto child_flag = oa::platform::environment_value("OA_GAME_RESTART_CHILD");
+    const bool child = child_flag.has_value() && *child_flag == "1";
     if (!options.match_ticks)
         options.match_ticks = 30;
     if (!options.seed)

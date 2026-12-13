@@ -695,7 +695,9 @@ void check_descendants() {
             OA_CHECK(child && child != token(store.input.target));
             return store.windows[child / 256 - 1];
         };
-        OA_CHECK(gui::gui_has_descendant(root, token(c.target), hooks) == c.result);
+        OA_CHECK(
+            static_cast<int>(gui::gui_has_descendant(root, token(c.target), hooks)) == c.result
+        );
     }
 }
 
@@ -751,7 +753,9 @@ void check_motion() {
         };
         const gui::WindowMessage event{0, 0, c.message_x, c.message_y, 0};
         const auto* message = c.event.buffer == motion_message ? &event : nullptr;
-        OA_CHECK(gui::gui_is_hit_or_manager(desktop.window, message, hooks) == c.result);
+        OA_CHECK(
+            static_cast<int>(gui::gui_is_hit_or_manager(desktop.window, message, hooks)) == c.result
+        );
         OA_CHECK(desktop.calls.remaining.empty());
         OA_CHECK(std::memcmp(&before, &desktop.window, sizeof before) == 0);
     }
@@ -2219,16 +2223,18 @@ const char* text(auto ref, const uint8_t* bytes) {
 
 void check_names() {
     for (const auto& c : equal_cases) {
-        OA_CHECK(
-            kit::names_equal(text(c.left, c.first_text), text(c.right, c.second_text)) == c.result
-        );
+        const int equal =
+            kit::names_equal(text(c.left, c.first_text), text(c.right, c.second_text));
+        OA_CHECK(equal == c.result);
     }
     for (const auto& c : named_cases) {
         kit::Window w{};
         auto name = std::to_array(c.first_text);
         w.name =
             c.window_label.buffer == named_first ? reinterpret_cast<char*>(name.data()) : nullptr;
-        OA_CHECK(kit::window_is_named(&w, text(c.right, c.second_text)) == c.result);
+        OA_CHECK(
+            static_cast<int>(kit::window_is_named(&w, text(c.right, c.second_text))) == c.result
+        );
     }
     for (const auto& c : rename_cases) {
         kit::Window w{};
@@ -2504,7 +2510,7 @@ void check_services() {
         w.states.count = c.window_count;
         auto frame = c.frames_id;
         w.states.images = &frame;
-        OA_CHECK(kit::window_draw_background(&w) == c.result);
+        OA_CHECK(static_cast<int>(kit::window_draw_background(&w)) == c.result);
         OA_CHECK(calls.remaining.empty());
     }
     kit::services_install(saved);
@@ -2535,13 +2541,13 @@ void check_walks() {
     }
     auto& root = windows[0];
     for (const auto& c : plain_draw_cases) {
-        OA_CHECK(kit::k_window_ops.draw(&root) == c.result);
+        OA_CHECK(static_cast<int>(kit::k_window_ops.draw(&root)) == c.result);
     }
     for (const auto& c : dispatch_cases) {
         visited.clear();
         kit::Message event{};
         event.code = static_cast<kit::MessageCode>(c.message_code);
-        OA_CHECK(kit::window_dispatch(&root, &event) == c.result);
+        OA_CHECK(static_cast<int>(kit::window_dispatch(&root, &event)) == c.result);
         OA_CHECK(visited.size() == c.call_count);
         if (c.call_count) {
             OA_CHECK(visited.at(0) == &windows[dispatch_calls[c.first_call].arguments[0].buffer]);

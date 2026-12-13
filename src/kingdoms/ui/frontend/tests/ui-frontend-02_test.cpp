@@ -238,7 +238,7 @@ void page_edges() {
                 OA_CHECK(change.buffer == item.self.buffer && change.offset == 29);
                 expected.current = change.value - 16;
             }
-            OA_CHECK(move(cursor, std::span{pages}) == item.result);
+            OA_CHECK(static_cast<int>(move(cursor, std::span{pages})) == item.result);
             OA_CHECK(std::memcmp(&cursor, &expected, sizeof cursor) == 0);
         }
     };

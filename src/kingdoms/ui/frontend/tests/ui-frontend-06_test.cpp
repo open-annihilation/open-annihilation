@@ -347,7 +347,7 @@ void check_keys() {
     hooks.expansion_ready = [](void*) { return static_cast<uint8_t>(1); };
     hooks.bind_list = [](void*, int32_t, uint32_t) {};
     hooks.bind_leave = [](void*, uint32_t) {};
-    std::strcpy(session.player, "Ada");
+    std::memcpy(session.player, "Ada", sizeof "Ada");
     session.list_open = 4;
     session.list_id = 9;
     session.token = 3;
@@ -1466,7 +1466,7 @@ void check_leave() {
     FrontendSession session{};
     session.mode = 2;
     session.joined = 1;
-    std::strcpy(session.title, "Hello");
+    std::memcpy(session.title, "Hello", sizeof "Hello");
     BattleLeaveHooks hooks{};
     quiet_play(hooks.play);
     hooks.lock_screen = [](void*) {};
@@ -7745,7 +7745,7 @@ void check_recorded_battle() {
         session.mode = static_cast<int32_t>(item.session_mode);
         session.joined = 1;
         session.carried_flag = item.session_mark;
-        std::strcpy(session.title, "Hello");
+        std::memcpy(session.title, "Hello", sizeof "Hello");
         BattleLeaveHooks hooks{};
         quiet_play(hooks.play);
         hooks.context = &bag;

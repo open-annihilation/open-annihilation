@@ -636,7 +636,7 @@ void test_installed(const oa::AssetStore& assets) {
 // A RIFF file whose tag is not 1 still plays as the 8-bit or 16-bit samples
 // its format chunk describes, the same bytes as tag 1.
 std::vector<uint8_t> tagged_riff(uint16_t tag, uint16_t bits, const std::vector<uint8_t>& samples) {
-    const uint16_t channels = 1;
+    const uint16_t mono = 1;
     const uint32_t rate = 22050;
     const bool extensible = tag == 0xfffe;
     const uint32_t format_bytes = extensible ? 40U : 16U;
@@ -647,7 +647,7 @@ std::vector<uint8_t> tagged_riff(uint16_t tag, uint16_t bits, const std::vector<
     audio_test::put_tag(out, "fmt ");
     audio_test::put32(out, format_bytes);
     audio_test::put16(out, tag);
-    audio_test::put16(out, channels);
+    audio_test::put16(out, mono);
     audio_test::put32(out, rate);
     audio_test::put32(out, rate * (bits / 8U));
     audio_test::put16(out, static_cast<uint16_t>(bits / 8U));

@@ -307,7 +307,7 @@ Error prepare_audio(
 void reset_audio(AudioState& audio) {
     for (AudioState::Track& track : audio.tracks) {
         track.first = true;
-        std::fill(track.previous.begin(), track.previous.end(), 0);
+        std::fill(track.previous.begin(), track.previous.end(), int16_t{0});
     }
     audio.heard.clear();
 }

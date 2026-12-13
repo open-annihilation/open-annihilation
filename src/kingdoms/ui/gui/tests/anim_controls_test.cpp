@@ -2853,7 +2853,7 @@ void check_simple() {
     const char* labels[] = {"AnimStatic", "animStatic", "AnimStatic1", nullptr};
     size_t index = 0;
     for (const auto& c : class_name_cases) {
-        OA_CHECK(AnimStatic::class_name_is(labels[index++]) == c.result);
+        OA_CHECK(static_cast<int>(AnimStatic::class_name_is(labels[index++])) == c.result);
     }
     for (const auto& c : captions_cases) {
         AnimButton button{};
@@ -2874,7 +2874,7 @@ void check_simple() {
         KingdomsWindow w{};
         t.target = &w;
         t.read(c, fit_calls, {"width", "height", "set_width", "set_height"});
-        OA_CHECK(fit_game_desktop(w, window_hooks(t)) == c.result);
+        OA_CHECK(static_cast<int>(fit_game_desktop(w, window_hooks(t))) == c.result);
         OA_CHECK(t.cursor == t.calls.size());
     }
     constexpr uint32_t counts[] = {1, 1, 2, 0, 0, 1};
@@ -2946,7 +2946,7 @@ void check_draw(const Case& c, const Entry* calls, const Change* changes) {
     t.read(c, calls, {"shown", "brush", "image", "text", "focus", "children", "plain"});
     const auto expected = edited(widget, c, changes, c.self.buffer);
     const auto expected_flags = edited(data.flags, c, changes, c.widget_delays.buffer);
-    OA_CHECK(widget.draw(store, window_hooks(t)) == c.result);
+    OA_CHECK(static_cast<int>(widget.draw(store, window_hooks(t))) == c.result);
     same(widget, expected);
     same(data.flags, expected_flags);
     OA_CHECK(t.cursor == t.calls.size());

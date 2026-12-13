@@ -663,10 +663,10 @@ void check_allied_walk() {
     want[1][0] = 1;
     want[6][7] = 1;
     for (int seat = 0; seat < 10; ++seat) {
-        for (int index = 0; index < 10; ++index) {
-            const uint8_t byte = want[seat][index] == 0 ? 0x5A : 1;
-            OA_CHECK(table.players[seat].team_seat[index] == byte);
-            OA_CHECK(table.follows[seat].mark[index] == byte);
+        for (int slot = 0; slot < 10; ++slot) {
+            const uint8_t byte = want[seat][slot] == 0 ? 0x5A : 1;
+            OA_CHECK(table.players[seat].team_seat[slot] == byte);
+            OA_CHECK(table.follows[seat].mark[slot] == byte);
         }
     }
 }

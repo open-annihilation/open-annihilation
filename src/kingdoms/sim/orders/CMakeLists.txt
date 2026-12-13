@@ -78,7 +78,7 @@ if(BUILD_TESTING)
     COMMAND oa-kingdoms-sim-orders-05-test)
   add_executable(oa-kingdoms-sim-orders-06-test tests/sim-orders-06_test.cpp)
   target_link_libraries(oa-kingdoms-sim-orders-06-test
-    PRIVATE oa-kingdoms-sim-orders oa::base::game_math oa-test-support oa-options)
+    PRIVATE oa-kingdoms-sim-orders oa::base::game_math oa-platform-shims oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-build-sites
     COMMAND oa-kingdoms-sim-orders-06-test)
   add_executable(oa-kingdoms-sim-orders-07-test tests/sim-orders-07_test.cpp)

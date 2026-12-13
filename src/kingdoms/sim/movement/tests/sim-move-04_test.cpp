@@ -2232,24 +2232,24 @@ void check_classes() {
 
     auto table = std::make_unique<MovementTable>();
     table->classes[0].name = 1;
-    std::strcpy(table->names[0], "First");
+    std::memcpy(table->names[0], "First", sizeof "First");
     OA_CHECK(
         oa::kingdoms::sim::movement::sim_find_movement_class(*table, "first") == &table->classes[0]
     );
     OA_CHECK(oa::kingdoms::sim::movement::sim_find_movement_class(*table, "") == nullptr);
     table->classes[31].name = 32;
-    std::strcpy(table->names[31], "Last");
+    std::memcpy(table->names[31], "Last", sizeof "Last");
     OA_CHECK(
         oa::kingdoms::sim::movement::sim_find_movement_class(*table, "last") == &table->classes[31]
     );
     OA_CHECK(oa::kingdoms::sim::movement::sim_find_movement_class(*table, "Z") == nullptr);
-    std::strcpy(table->names[31], "Zed");
+    std::memcpy(table->names[31], "Zed", sizeof "Zed");
     OA_CHECK(
         oa::kingdoms::sim::movement::sim_find_movement_class(*table, "zed") == &table->classes[31]
     );
     OA_CHECK(oa::kingdoms::sim::movement::sim_find_movement_class(*table, "Ze") == nullptr);
     table->classes[0].name = 0;
-    std::strcpy(table->names[0], "zed");
+    std::memcpy(table->names[0], "zed", sizeof "zed");
     OA_CHECK(
         oa::kingdoms::sim::movement::sim_find_movement_class(*table, "zed") == &table->classes[31]
     );

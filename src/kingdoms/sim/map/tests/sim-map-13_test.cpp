@@ -18,8 +18,10 @@
 #include <utility>
 #include <vector>
 
+#ifndef _WIN32
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
 
 namespace {
 
@@ -409,6 +411,7 @@ void check_roads() {
     OA_CHECK(map_footprint_cells_marked(moving_unit(0, 0, 1, 2), almost_hooks) == 0);
 }
 
+#ifndef _WIN32
 void expect_program_end(const char* expected, void (*call)()) {
     int pipe_fds[2] = {-1, -1};
     OA_CHECK(pipe(pipe_fds) == 0);
@@ -473,6 +476,7 @@ void check_ends() {
     expect_program_end("not implemented: plot_at\n", call_plot_unset);
     expect_program_end("not implemented: map_snap_immobile_to_cell\n", call_snap_unset);
 }
+#endif
 
 } // namespace
 
@@ -481,7 +485,9 @@ int main() {
     check_path_costs();
     check_rectangles();
     check_roads();
+#ifndef _WIN32
     check_ends();
+#endif
     const auto missing = map_cell_not_implemented();
     OA_CHECK(missing.size() == 1);
     OA_CHECK(missing[0] == "map_snap_immobile_to_cell");

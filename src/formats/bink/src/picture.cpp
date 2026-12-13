@@ -1535,7 +1535,7 @@ Error Reader::decode_next(Frame* frame) {
             detail_ = bits.why;
             if (!have_previous_) {
                 for (std::vector<uint8_t>& channel : plane_[dest].data)
-                    std::fill(channel.begin(), channel.end(), 0);
+                    std::fill(channel.begin(), channel.end(), uint8_t{0});
             }
             return Error::bad_frame;
         }
@@ -1568,7 +1568,7 @@ Error Reader::decode_next(Frame* frame) {
             }
             if (!have_previous_) {
                 for (std::vector<uint8_t>& channel : plane_[dest].data)
-                    std::fill(channel.begin(), channel.end(), 0);
+                    std::fill(channel.begin(), channel.end(), uint8_t{0});
             }
             return error;
         }
