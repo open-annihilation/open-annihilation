@@ -1647,10 +1647,11 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-app-battle-benchmark oa-app-benchmark-suite
   oa-app-shell-user-folder
   oa-app-shell
-  oa-app-render-pattern
   oa-app-view-rules
   oa-app-shell-window-icon
   oa-app-shell-capture oa-app-shell-render-host
+  # After the render host, which calls it: a static link reads archives in order.
+  oa-app-render-pattern
   oa-ui-frontend-renderer oa-ui-gui-input oa-ui-frontend-state oa-audio-sdl
   oa-platform-preferences oa-app-command-line oa-formats-tnt oa-sim-unit-spawn-runtime oa-data-mission-types oa-data-limits oa-data-pe-icon oa-present-world-renderer oa-sim-combat-state oa-sim-match-runtime oa-sim-brains oa-sim-unit-effects oa-sim-map-runtime oa-base-game-loop oa-sim-gameplay-input oa-sim-sprite-animation oa-ui-screen-registry oa-options
   oa-ui-hud oa-present-model oa-present-unit-playout oa-present-photo oa-ui-frontend oa-ui-campaign oa-sim-session oa-ui-console

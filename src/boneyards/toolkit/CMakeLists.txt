@@ -25,12 +25,16 @@ target_compile_definitions(oa-boneyards-toolkit PUBLIC
 
 # The faces that travel with the game. The extension and the chat tests link
 # this; the toolkit library does not, so a toolkit test keeps linking without them.
-add_library(oa-boneyards-toolkit-chat STATIC src/modern_chat_engine.cpp)
-add_library(oa::boneyards::toolkit_chat ALIAS oa-boneyards-toolkit-chat)
-target_link_libraries(oa-boneyards-toolkit-chat
-  PUBLIC oa-boneyards-toolkit oa-app-headers oa-present
-  PRIVATE oa-platform-text-font SDL3::SDL3 oa-options)
-target_compile_features(oa-boneyards-toolkit-chat PUBLIC cxx_std_20)
+# A tree without the platform layer (a tools-only build, which has no SDL) has
+# no game to carry them.
+if(OA_BUILD_PLATFORM)
+  add_library(oa-boneyards-toolkit-chat STATIC src/modern_chat_engine.cpp)
+  add_library(oa::boneyards::toolkit_chat ALIAS oa-boneyards-toolkit-chat)
+  target_link_libraries(oa-boneyards-toolkit-chat
+    PUBLIC oa-boneyards-toolkit oa-app-headers oa-present
+    PRIVATE oa-platform-text-font SDL3::SDL3 oa-options)
+  target_compile_features(oa-boneyards-toolkit-chat PUBLIC cxx_std_20)
+endif()
 
 if(BUILD_TESTING)
   # Installed-data fixtures shared with the screen tests. The header has its
