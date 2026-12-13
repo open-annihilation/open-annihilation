@@ -53,6 +53,26 @@ over that toolkit's own records. This module passes no parameters into it
 parameters are supplied, and checks that calling `not_implemented` ends the program and
 writes the name it was given. Each part's test checks that part's list.
 
+## Text ticker
+
+`text_ticker.hpp` and `src/gui-runtime-02.cpp` handle the six ticker operations.
+`queue_ticker_line` puts tips behind pending lines and announcements in front.
+`save_ticker_announcement` compares only the first saved line. A click requests a tip
+or speeds up the current one. `gui_layout_text_line` advances one pulse, including
+the pause at the centre and both sound cues. The largest random draw can choose
+the sentinel or a fifth movement style that stays still.
+
+The screen gives `TickerState` its three sentinel nodes and nothing more: the node and string
+stores are vectors that grow when no slot is free, up to `ticker_store_limit` slots each, and
+past that the engine ends the program naming the store. Each list starts with a distinct
+sentinel linked to itself. Pictures, text and sounds go through the toolkit's image, text
+and sound services, and the random choices through the shared random stream; the screen
+only supplies `TickerHooks`: the visibility test, the window's font and the release of the
+window itself. `kingdoms-ui-gui-ticker` installs services of its own and checks each routine
+against cases recorded from the program: drawing, closing, the click, queueing a line,
+saving an announcement and the pulse (movement, refills and sound limits), and how the
+stores grow.
+
 ## Moving text and help popups
 
 `chat_popup.hpp` and `src/gui-runtime-04.cpp` handle moving text, help popup

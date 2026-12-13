@@ -22,6 +22,7 @@
 #include "oa/kingdoms/ui/gui/progress_group.hpp"
 #include "oa/kingdoms/ui/gui/slider_list.hpp"
 #include "oa/kingdoms/ui/gui/text_handler.hpp"
+#include "oa/kingdoms/ui/gui/text_ticker.hpp"
 #include "oa/kingdoms/ui/gui/widget_stream_load.hpp"
 #include "oa/kingdoms/ui/gui/window.hpp"
 #include "oa/kingdoms/ui/gui/window_record.hpp"
