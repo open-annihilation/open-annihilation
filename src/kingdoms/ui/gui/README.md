@@ -10,7 +10,7 @@ services. A missing operation stops the program when used. `kingdoms-ui-gui-widg
 packed records, drawing order, lock lifetime and scroll boundaries with stand-in services, against
 cases recorded from the original program.
 
-150 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+148 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -28,7 +28,7 @@ Each source registers its names. Routines that are not named yet are absent from
 | GridBox, DockBar, PageControl, IWindow. | `grid_page.hpp` | `src/grid_page.cpp` | 22 |
 | Kingdoms_UI. | `gui_host.hpp` | `src/gui_host.cpp` | 2 |
 | Named helpers. | `gui_services.hpp` | `src/gui_services.cpp` | 3 |
-| Named helpers. | `item_page_state.hpp` | `src/item_page_state.cpp` | 2 |
+| Button state, floating dock outlines, grid items and tabs. | `item_page_state.hpp` | `src/item_page_state.cpp` | 0 |
 | ListBox, SingleEdit. | `list_edit.hpp` | `src/list_edit.cpp` | 6 |
 | Progress, GroupBox. | `progress_group.hpp` | `src/progress_group.cpp` | 11 |
 | Panel, Slider, ListBox. | `slider_list.hpp` | `src/slider_list.cpp` | 0 |
@@ -36,6 +36,14 @@ Each source registers its names. Routines that are not named yet are absent from
 | Named helpers. | `widget_stream_load.hpp` | `src/widget_stream_load.cpp` | 2 |
 | Dialog. | `window.hpp` | `src/window.cpp` | 1 |
 | Window. | `window_record.hpp` | `src/window_record.cpp` | 10 |
+
+`gui_is_disabled` tests the window state. `gui_move_dock_outline` fits the drag rectangle to
+the desktop, checking the near edge first on each axis. `gui_enable_grid_item` and
+`gui_disable_grid_item` change the first exact name match and refresh the page even when
+the state is unchanged. `gui_has_notify_id` recognises a tab even if it has no page.
+The screen owner must supply desktop dimensions, list and record access, and grid refresh
+through `ItemPageHooks`. The tests check the changed bytes of the packed records, the order of
+desktop queries and the state that the grid displays at refresh.
 
 `Panel::construct` sets up a panel in an existing window. `gui_set_slider_range` divides
 the value by the old maximum before scaling it. `gui_list_box_stream_read` restores the

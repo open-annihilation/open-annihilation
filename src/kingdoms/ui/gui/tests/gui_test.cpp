@@ -46,7 +46,7 @@ namespace {
 
 #ifndef _WIN32
 void expect_named_end(
-    std::string_view name, void (*run)(std::string_view) = oa::kingdoms::ui::gui::not_implemented
+    std::string_view name, void (*invoke)(std::string_view) = oa::kingdoms::ui::gui::not_implemented
 ) {
     int pipe_fds[2] = {-1, -1};
     OA_CHECK(pipe(pipe_fds) == 0);
@@ -59,7 +59,7 @@ void expect_named_end(
         dup2(pipe_fds[1], STDERR_FILENO);
         close(pipe_fds[0]);
         close(pipe_fds[1]);
-        run(name);
+        invoke(name);
         _exit(0);
     }
     close(pipe_fds[1]);
@@ -120,7 +120,7 @@ int main() {
     total += oa::kingdoms::ui::gui::not_implemented_window().size();
     total += oa::kingdoms::ui::gui::not_implemented_window_record().size();
     std::printf("not implemented %zu\n", total);
-    OA_CHECK(total == 150);
+    OA_CHECK(total == 148);
     std::vector<std::string> names;
     names.reserve(total);
     for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_anim_buttons()) {
@@ -212,6 +212,10 @@ int main() {
 #ifndef _WIN32
     expect_named_end("ActiveRadioButton::construct");
     expect_named_end("gui_write_widget_type_and_fields");
+    expect_named_end("gui_desktop_width", [](std::string_view) {
+        oa::kingdoms::KingdomsDockBar bar{};
+        oa::kingdoms::ui::gui::gui_move_dock_outline(bar, 1, 1, {});
+    });
     expect_named_end("gui_bind_slider_thumb", [](std::string_view) {
         oa::kingdoms::KingdomsSlider slider{};
         slider.maximum = 9;
