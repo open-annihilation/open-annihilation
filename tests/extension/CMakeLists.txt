@@ -94,6 +94,14 @@ if(BUILD_TESTING)
   target_link_libraries(oa-extension-game-activation PRIVATE oa-app-extensions oa-app-command-line
     oa-ui-console oa-ui-hud oa-sim-messages oa-options oa-test-support)
   add_test(NAME extension-game-activation COMMAND oa-extension-game-activation)
+  # A Kingdoms extension is called only while its own list is running. A
+  # Total Annihilation list can be active beside it and does not call it.
+  # No game data and no window.
+  add_executable(oa-extension-kingdoms-activation kingdoms_activation.cpp)
+  target_link_libraries(oa-extension-kingdoms-activation PRIVATE oa-app-extensions
+    oa-app-command-line oa-ui-console oa-ui-hud oa-sim-messages oa-options oa-test-support
+    oa-kingdoms-app)
+  add_test(NAME extension-kingdoms-activation COMMAND oa-extension-kingdoms-activation)
   # A unit compiled with a members header, linked with the layout marker
   # compiled without one, as oa-game's would be in another build: the link
   # must fail on the marker of the layout the unit sees. Built only by the
@@ -112,4 +120,33 @@ if(BUILD_TESTING)
     "-DSYMBOL=runtime_layout_with_extension_members|oa_runtime_layout" "-DCONFIG=$<CONFIG>"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/expect_link_failure.cmake")
   set_tests_properties(extension-layout-mismatch PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE)
+endif()
+
+# A Kingdoms test extension, off in the shipped game and in the default
+# build, as OA_RECORD_EXTENSION_HOOKS is for the Total Annihilation recorder.
+# It links only oa::kingdoms::app::extension, so the header comes from that
+# target. The native check starts --game kingdoms and requires the init
+# line, then --game totala and requires the probe file to stay absent.
+# Removing the RunningExtensions line in the Kingdoms start drops the init
+# line and this check fails.
+option(OA_KINGDOMS_EXTENSION_PROBE
+  "Build the Kingdoms test extension and the check that it runs only for Kingdoms" OFF)
+if(OA_KINGDOMS_EXTENSION_PROBE)
+  add_library(oa-kingdoms-extension-probe STATIC kingdoms_probe.cpp)
+  add_library(oa::kingdoms::extension::probe ALIAS oa-kingdoms-extension-probe)
+  target_compile_features(oa-kingdoms-extension-probe PRIVATE cxx_std_20)
+  target_link_libraries(oa-kingdoms-extension-probe PRIVATE oa::kingdoms::app::extension)
+  oa_add_extension(oa-kingdoms-extension-probe INIT oa_kingdoms_extension_probe_init GAME kingdoms)
+  if(BUILD_TESTING)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+      oa_add_kingdoms_native_check(native-kingdoms-extension-probe ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/check_native_kingdoms_probe.py"
+        --game $<TARGET_FILE:oa-game>
+        --scratch "${CMAKE_CURRENT_BINARY_DIR}/kingdoms-probe")
+      if(TEST native-kingdoms-extension-probe)
+        set_tests_properties(native-kingdoms-extension-probe PROPERTIES TIMEOUT 240)
+      endif()
+    endif()
+  endif()
 endif()

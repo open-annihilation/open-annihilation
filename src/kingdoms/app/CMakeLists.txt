@@ -3,14 +3,14 @@
 
 # The Kingdoms game runtime: the options it honours, the archive mount, the
 # main menu, its background picture drawn into the frame and presented in a
-# window through the shell's renderer host, and what this start cannot do. It
-# registers its start, so open-annihilation --game kingdoms runs it
-# (cmake/OaGameStarts.cmake). A build without the platform layer opens no
-# window (src/window_none.cpp).
+# window through the shell's renderer host, the extension table, and what
+# this start cannot do. It registers its start, so open-annihilation --game
+# kingdoms runs it (cmake/OaGameStarts.cmake). A build without the platform
+# layer opens no window (src/window_none.cpp).
 if(OA_BUILD_PLATFORM)
-  add_library(oa-kingdoms-app src/app.cpp src/window.cpp)
+  add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/window.cpp)
 else()
-  add_library(oa-kingdoms-app src/app.cpp src/window_none.cpp)
+  add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/window_none.cpp)
 endif()
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
@@ -48,6 +48,13 @@ if(BUILD_TESTING)
     set_tests_properties(kingdoms-app PROPERTIES
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
   endif()
+
+  # The extension table's test. It is added here, with the app, because the
+  # table is part of this target.
+  add_executable(oa-kingdoms-app-extension-test tests/extension_table_test.cpp)
+  target_link_libraries(oa-kingdoms-app-extension-test PRIVATE oa-kingdoms-app oa-test-support
+    oa-options)
+  add_test(NAME kingdoms-app-extension COMMAND oa-kingdoms-app-extension-test)
 
   add_executable(oa-kingdoms-app-data-test tests/install_test.cpp)
   target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-app oa-formats-hpi

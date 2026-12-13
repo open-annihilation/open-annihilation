@@ -17,6 +17,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/jpeg.hpp"
 #include "oa/formats/tsf.hpp"
+#include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
@@ -315,8 +316,11 @@ int started(const Launch& launch) {
             "The folder " + oa::platform::path_to_utf8(runtime.folder) + " does not exist.";
     else if (!oa::inspect_kingdoms_install(runtime.folder).present)
         runtime.problem = "This folder does not hold a Kingdoms installation.";
-    else
+    else {
+        // Active for this menu run. An empty registration leaves the printed report unchanged.
+        [[maybe_unused]] const RunningExtensions online;
         open_menu(runtime);
+    }
     if (!runtime.reported || runtime.failed) {
         write_problem(
             runtime.problem.empty() ? "Kingdoms did not reach the main menu." : runtime.problem

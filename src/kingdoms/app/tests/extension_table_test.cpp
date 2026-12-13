@@ -1,0 +1,462 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Kingdoms' extension table. A build with no extension leaves the War Room
+// entry on the connection screen. A test extension is called only while the
+// list is running.
+
+#include "oa/kingdoms/app/extension.hpp"
+#include "oa/kingdoms/app/hook_call.hpp"
+
+#include "oa/test/check.hpp"
+
+#include <cstring>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+using oa::kingdoms::app::BattleHandover;
+using oa::kingdoms::app::Extension;
+using oa::kingdoms::app::ExtensionList;
+using oa::kingdoms::app::GameReport;
+using oa::kingdoms::app::LobbyLaunch;
+using oa::kingdoms::app::LobbyRequest;
+using oa::kingdoms::app::OnlineEntry;
+using oa::kingdoms::app::RegisteredExtension;
+using oa::kingdoms::app::RunningExtensions;
+using oa::kingdoms::app::HookError;
+using oa::kingdoms::app::call_hook;
+using oa::kingdoms::app::hand_over_battle;
+using oa::kingdoms::app::offer_lobby_launch;
+using oa::kingdoms::app::offer_war_room;
+using oa::kingdoms::app::registered_extensions;
+using oa::kingdoms::app::report_end_of_game;
+
+struct Probe {
+    int inits{0};
+    int releases{0};
+    int online{0};
+    int lobby{0};
+    int battles{0};
+    int reports{0};
+    OnlineEntry online_answer{OnlineEntry::unavailable};
+    LobbyLaunch lobby_answer{LobbyLaunch::declined};
+    bool throw_online{false};
+    const char* seen_address{};
+    const char* seen_player{};
+    const char* seen_map{};
+    int32_t seen_players{0};
+    int32_t seen_winner{0};
+    std::vector<std::string>* order{};
+    const char* label{};
+};
+
+std::vector<std::string> calls;
+
+void note(Probe& probe, const char* what) {
+    if (probe.order != nullptr)
+        probe.order->push_back(std::string(probe.label) + " " + what);
+}
+
+OnlineEntry probe_online(void* context) {
+    auto& probe = *static_cast<Probe*>(context);
+    ++probe.online;
+    note(probe, "online");
+    if (probe.throw_online)
+        throw std::runtime_error("online entry refused");
+    return probe.online_answer;
+}
+
+LobbyLaunch probe_lobby(void* context, const LobbyRequest& request) {
+    auto& probe = *static_cast<Probe*>(context);
+    ++probe.lobby;
+    probe.seen_address = request.address;
+    probe.seen_player = request.player_name;
+    note(probe, "lobby");
+    return probe.lobby_answer;
+}
+
+void probe_battle(void* context, const BattleHandover& battle) {
+    auto& probe = *static_cast<Probe*>(context);
+    ++probe.battles;
+    probe.seen_map = battle.map_name;
+    probe.seen_players = battle.players;
+    note(probe, "battle");
+}
+
+void probe_report(void* context, const GameReport& report) {
+    auto& probe = *static_cast<Probe*>(context);
+    ++probe.reports;
+    probe.seen_map = report.map_name;
+    probe.seen_winner = report.winner;
+    note(probe, "report");
+}
+
+void init_probe(Extension* table, Probe& probe) {
+    ++probe.inits;
+    table->context = &probe;
+    table->online_entry = probe_online;
+    table->lobby_launch = probe_lobby;
+    table->battle_handover = probe_battle;
+    table->end_of_game_report = probe_report;
+}
+
+Probe early_probe;
+Probe later_probe;
+Probe kept_probe;
+
+void init_early(Extension* table) {
+    init_probe(table, early_probe);
+}
+
+void init_later(Extension* table) {
+    init_probe(table, later_probe);
+}
+
+void init_kept(Extension* table) {
+    init_probe(table, kept_probe);
+}
+
+void release_probe(void* context) {
+    auto& probe = *static_cast<Probe*>(context);
+    ++probe.releases;
+}
+
+void reset(Probe& probe) {
+    probe = {};
+}
+
+const RegisteredExtension kExtensions[] = {
+    {"early", init_early, release_probe},
+    {"later", init_later, release_probe},
+    {"kept", init_kept, nullptr},
+};
+
+void check_absent() {
+    const Extension empty{};
+    const auto stayed = offer_war_room(empty);
+    OA_CHECK(!stayed.opened);
+    OA_CHECK(stayed.notice != nullptr);
+    OA_CHECK(std::strcmp(stayed.notice, "The War Room is not in this build.") == 0);
+    const LobbyRequest launch{"alpha.example", "Ada"};
+    OA_CHECK(offer_lobby_launch(empty, launch) == LobbyLaunch::declined);
+    hand_over_battle(empty, BattleHandover{"Athri Cay", 2});
+    report_end_of_game(empty, GameReport{"Athri Cay", -1});
+
+    ExtensionList idle(registered_extensions(), false);
+    OA_CHECK(!idle.running());
+    const auto registered = offer_war_room(idle.table());
+    OA_CHECK(!registered.opened);
+    OA_CHECK(std::strcmp(registered.notice, "The War Room is not in this build.") == 0);
+}
+
+void check_only_while_running() {
+    reset(early_probe);
+    reset(later_probe);
+    reset(kept_probe);
+    early_probe.label = "early";
+    later_probe.label = "later";
+    kept_probe.label = "kept";
+    early_probe.order = &calls;
+    later_probe.order = &calls;
+    kept_probe.order = &calls;
+    calls.clear();
+
+    ExtensionList list(std::span(kExtensions, 3), false);
+    OA_CHECK(!list.running());
+    OA_CHECK(early_probe.inits == 0);
+    OA_CHECK(list.context_of("early") == nullptr);
+    OA_CHECK(!offer_war_room(list.table()).opened);
+    OA_CHECK(early_probe.online == 0);
+    OA_CHECK(later_probe.online == 0);
+
+    list.activate();
+    OA_CHECK(list.running());
+    OA_CHECK(early_probe.inits == 1);
+    OA_CHECK(later_probe.inits == 1);
+    OA_CHECK(kept_probe.inits == 1);
+    OA_CHECK(list.context_of("early") == &early_probe);
+    OA_CHECK(list.context_of("kept") == &kept_probe);
+    OA_CHECK(list.context_of("missing") == nullptr);
+    OA_CHECK(list.context_of(nullptr) == nullptr);
+
+    list.activate();
+    OA_CHECK(early_probe.inits == 1);
+
+    kept_probe.online_answer = OnlineEntry::taken;
+    const auto taken_last = offer_war_room(list.table());
+    OA_CHECK(taken_last.opened);
+    OA_CHECK(taken_last.notice == nullptr);
+    OA_CHECK(kept_probe.online == 1);
+    OA_CHECK(later_probe.online == 0);
+    OA_CHECK(early_probe.online == 0);
+    OA_CHECK(calls.size() == 1);
+    OA_CHECK(calls[0] == "kept online");
+
+    kept_probe.online_answer = OnlineEntry::unavailable;
+    later_probe.online_answer = OnlineEntry::taken;
+    calls.clear();
+    const auto opened = offer_war_room(list.table());
+    OA_CHECK(opened.opened);
+    OA_CHECK(opened.notice == nullptr);
+    OA_CHECK(kept_probe.online == 2);
+    OA_CHECK(later_probe.online == 1);
+    OA_CHECK(early_probe.online == 0);
+    OA_CHECK(calls.size() == 2);
+    OA_CHECK(calls[0] == "kept online");
+    OA_CHECK(calls[1] == "later online");
+
+    later_probe.online_answer = OnlineEntry::unavailable;
+    early_probe.online_answer = OnlineEntry::taken;
+    calls.clear();
+    OA_CHECK(offer_war_room(list.table()).opened);
+    OA_CHECK(kept_probe.online == 3);
+    OA_CHECK(later_probe.online == 2);
+    OA_CHECK(early_probe.online == 1);
+    OA_CHECK(calls.size() == 3);
+    OA_CHECK(calls[0] == "kept online");
+    OA_CHECK(calls[1] == "later online");
+    OA_CHECK(calls[2] == "early online");
+
+    later_probe.lobby_answer = LobbyLaunch::started;
+    calls.clear();
+    const LobbyRequest launch{"alpha.example", "Ada"};
+    OA_CHECK(offer_lobby_launch(list.table(), launch) == LobbyLaunch::started);
+    OA_CHECK(kept_probe.lobby == 1);
+    OA_CHECK(later_probe.lobby == 1);
+    OA_CHECK(early_probe.lobby == 0);
+    OA_CHECK(std::strcmp(later_probe.seen_address, "alpha.example") == 0);
+    OA_CHECK(std::strcmp(later_probe.seen_player, "Ada") == 0);
+    OA_CHECK(calls.size() == 2);
+    OA_CHECK(calls[0] == "kept lobby");
+    OA_CHECK(calls[1] == "later lobby");
+
+    calls.clear();
+    hand_over_battle(list.table(), BattleHandover{"Athri Cay", 4});
+    OA_CHECK(early_probe.battles == 1);
+    OA_CHECK(later_probe.battles == 1);
+    OA_CHECK(kept_probe.battles == 1);
+    OA_CHECK(early_probe.seen_players == 4);
+    OA_CHECK(std::strcmp(early_probe.seen_map, "Athri Cay") == 0);
+    OA_CHECK(calls.size() == 3);
+    OA_CHECK(calls[0] == "early battle");
+    OA_CHECK(calls[1] == "later battle");
+    OA_CHECK(calls[2] == "kept battle");
+
+    calls.clear();
+    report_end_of_game(list.table(), GameReport{"Athri Cay", 2});
+    OA_CHECK(early_probe.reports == 1);
+    OA_CHECK(later_probe.reports == 1);
+    OA_CHECK(kept_probe.reports == 1);
+    OA_CHECK(early_probe.seen_winner == 2);
+    OA_CHECK(calls.size() == 3);
+    OA_CHECK(calls[0] == "early report");
+    OA_CHECK(calls[1] == "later report");
+    OA_CHECK(calls[2] == "kept report");
+
+    later_probe.throw_online = true;
+    calls.clear();
+    bool threw = false;
+    try {
+        (void)offer_war_room(list.table());
+    } catch (const std::runtime_error& error) {
+        threw = true;
+        OA_CHECK(std::strcmp(error.what(), "online entry refused") == 0);
+    }
+    OA_CHECK(threw);
+    OA_CHECK(kept_probe.online == 4);
+    OA_CHECK(later_probe.online == 3);
+    OA_CHECK(early_probe.online == 1);
+    later_probe.throw_online = false;
+
+    const int early_online = early_probe.online;
+    kept_probe.online_answer = OnlineEntry::taken;
+    const int kept_online = kept_probe.online;
+    list.deactivate();
+    OA_CHECK(!list.running());
+    OA_CHECK(early_probe.releases == 1);
+    OA_CHECK(later_probe.releases == 1);
+    OA_CHECK(kept_probe.releases == 0);
+    OA_CHECK(list.context_of("early") == nullptr);
+    OA_CHECK(list.context_of("kept") == nullptr);
+    OA_CHECK(kept_probe.online == kept_online);
+    OA_CHECK(!offer_war_room(list.table()).opened);
+    OA_CHECK(
+        std::strcmp(offer_war_room(list.table()).notice, "The War Room is not in this build.") == 0
+    );
+    OA_CHECK(early_probe.online == early_online);
+
+    list.activate();
+    OA_CHECK(early_probe.inits == 2);
+    OA_CHECK(later_probe.inits == 2);
+    OA_CHECK(kept_probe.inits == 1);
+    OA_CHECK(list.context_of("kept") == &kept_probe);
+    list.deactivate();
+    OA_CHECK(early_probe.releases == 2);
+    OA_CHECK(kept_probe.inits == 1);
+}
+
+Probe owned_probe;
+int partial_calls{0};
+bool partial_saw_dirty{false};
+
+void init_owned(Extension* table) {
+    ++owned_probe.inits;
+    table->context = &owned_probe;
+}
+
+void init_throws(Extension*) {
+    throw std::runtime_error("second init failed");
+}
+
+void release_owned_probe(void* context) {
+    ++static_cast<Probe*>(context)->releases;
+}
+
+void init_partial(Extension* table) {
+    ++partial_calls;
+    if (partial_calls == 1) {
+        table->online_entry = probe_online;
+        table->lobby_launch = probe_lobby;
+        table->battle_handover = probe_battle;
+        table->end_of_game_report = probe_report;
+        table->context = &owned_probe;
+        throw std::runtime_error("init stopped");
+    }
+    partial_saw_dirty = table->online_entry != nullptr || table->lobby_launch != nullptr ||
+                        table->battle_handover != nullptr || table->end_of_game_report != nullptr ||
+                        table->context != nullptr;
+    init_probe(table, owned_probe);
+}
+
+OnlineEntry throw_online_message(void*) {
+    throw std::runtime_error("online entry refused");
+}
+
+OnlineEntry throw_other(void*) {
+    throw 1;
+}
+
+void check_destructor_releases() {
+    reset(owned_probe);
+    const RegisteredExtension row{"owned", init_owned, release_owned_probe};
+    {
+        ExtensionList list(std::span(&row, 1), true);
+        OA_CHECK(list.running());
+        OA_CHECK(owned_probe.inits == 1);
+        OA_CHECK(owned_probe.releases == 0);
+    }
+    OA_CHECK(owned_probe.releases == 1);
+}
+
+void check_constructor_releases() {
+    reset(owned_probe);
+    const RegisteredExtension rows[] = {
+        {"owned", init_owned, release_owned_probe},
+        {"second", init_throws, release_owned_probe},
+    };
+    bool threw = false;
+    try {
+        ExtensionList list(std::span(rows, 2), true);
+        (void)list;
+    } catch (const std::runtime_error& error) {
+        threw = true;
+        OA_CHECK(std::strcmp(error.what(), "second init failed") == 0);
+    }
+    OA_CHECK(threw);
+    OA_CHECK(owned_probe.inits == 1);
+    OA_CHECK(owned_probe.releases == 1);
+}
+
+void check_retry_after_stopped_init() {
+    reset(owned_probe);
+    partial_calls = 0;
+    partial_saw_dirty = false;
+    const RegisteredExtension row{"partial", init_partial, release_owned_probe};
+    ExtensionList list(std::span(&row, 1), false);
+    bool threw = false;
+    try {
+        list.activate();
+    } catch (const std::runtime_error& error) {
+        threw = true;
+        OA_CHECK(std::strcmp(error.what(), "init stopped") == 0);
+    }
+    OA_CHECK(threw);
+    OA_CHECK(!list.running());
+    list.activate();
+    OA_CHECK(list.running());
+    OA_CHECK(!partial_saw_dirty);
+    OA_CHECK(owned_probe.inits == 1);
+    OA_CHECK(list.context_of("partial") == &owned_probe);
+}
+
+void check_call_hook_resets() {
+    HookError error;
+    Extension table{};
+    table.online_entry = throw_online_message;
+    const OnlineEntry refused = call_hook<&Extension::online_entry>(table, error);
+    OA_CHECK(refused == OnlineEntry::unavailable);
+    OA_CHECK(error.caught);
+    OA_CHECK(error.message == "online entry refused");
+
+    table.online_entry = nullptr;
+    const OnlineEntry quiet = call_hook<&Extension::online_entry>(table, error);
+    OA_CHECK(quiet == OnlineEntry::unavailable);
+    OA_CHECK(!error.caught);
+    OA_CHECK(error.message.empty());
+}
+
+void check_other_exception() {
+    Extension table{};
+    table.online_entry = throw_other;
+    bool threw = false;
+    try {
+        (void)offer_war_room(table);
+    } catch (const std::runtime_error& error) {
+        threw = true;
+        OA_CHECK(std::strcmp(error.what(), "an exception that is not a std::exception") == 0);
+    }
+    OA_CHECK(threw);
+}
+
+void check_missing_init() {
+    const RegisteredExtension broken{"broken", nullptr, nullptr};
+    bool threw = false;
+    try {
+        ExtensionList list(std::span(&broken, 1), true);
+        (void)list;
+    } catch (const std::runtime_error& error) {
+        threw = true;
+        OA_CHECK(std::string(error.what()) == "the extension broken registers no init");
+    }
+    OA_CHECK(threw);
+}
+
+void check_this_build_starts() {
+    const RunningExtensions online;
+    const auto stayed = offer_war_room(online.table());
+    if (online.table().online_entry == nullptr) {
+        OA_CHECK(!stayed.opened);
+        OA_CHECK(std::strcmp(stayed.notice, "The War Room is not in this build.") == 0);
+    }
+}
+
+} // namespace
+
+int main() {
+    OA_CHECK(oa::kingdoms::app::kingdoms_extension_api_version == 1);
+    OA_CHECK(OA_KINGDOMS_EXTENSION_API_VERSION == 1);
+    check_absent();
+    check_only_while_running();
+    check_destructor_releases();
+    check_constructor_releases();
+    check_retry_after_stopped_init();
+    check_call_hook_resets();
+    check_other_exception();
+    check_missing_init();
+    check_this_build_starts();
+    return oa::test::check_exit_status();
+}

@@ -11,7 +11,7 @@
 #     INIT <function>               # fills the zeroed table of GAME
 #     [SHELL_INIT <function>]       # also fills the shell table; totala only
 #     [SWITCHES <letters>]          # the game switches its handler takes
-#     [GAME shell|totala]           # which table INIT fills; totala when omitted
+#     [GAME shell|totala|kingdoms]  # which table INIT fills; totala when omitted
 #     [GAME_FILES <COMMAND ...>])   # what it copies beside the game
 #
 # <target> is the library that defines <function>, a global C++ function
@@ -19,14 +19,19 @@
 # the default, is void <function>(oa::app::Extension* table), the Total
 # Annihilation table (src/app/include/oa/app/extension.hpp). shell is
 # void <function>(oa::app::ShellExtension* table), the shell table
-# (src/app/shell/include/oa/app/shell/extension.hpp). SHELL_INIT, only with
-# GAME totala, names a second function
+# (src/app/shell/include/oa/app/shell/extension.hpp). kingdoms is
+# void <function>(oa::kingdoms::app::Extension* table), the Kingdoms table
+# (src/kingdoms/app/include/oa/kingdoms/app/extension.hpp). SHELL_INIT, with
+# GAME totala or GAME kingdoms, names a second function
 # void <function>(oa::app::ShellExtension* table) so one extension fills
 # both tables: network play fills the shell's option hooks and the Total
 # Annihilation match hooks. The shell activates a totala extension only
-# while Total Annihilation is the active game, and activates a shell
-# extension, and every SHELL_INIT, for the whole process. A GAME other than
-# shell or totala is an error.
+# while Total Annihilation is the active game, a kingdoms extension only
+# while Kingdoms is running, and a shell extension, and every SHELL_INIT,
+# for the whole process. A GAME other than shell, totala or kingdoms is
+# an error. A kingdoms library links oa-kingdoms-app-extension
+# (oa::kingdoms::app::extension) for the header and does not link
+# oa-kingdoms-app: the game links both.
 # SWITCHES names the letters of the game's command line the extension's
 # switch handler takes, in lower case; the tests that start the game with
 # such a switch expect what the extensions declare. GAME_FILES holds COMMAND
@@ -54,13 +59,14 @@ function(oa_add_extension target)
   if(NOT arg_GAME)
     set(arg_GAME totala)
   endif()
-  if(NOT arg_GAME STREQUAL "shell" AND NOT arg_GAME STREQUAL "totala")
-    message(FATAL_ERROR "oa_add_extension(${target}): GAME must be shell or totala, "
+  if(NOT arg_GAME STREQUAL "shell" AND NOT arg_GAME STREQUAL "totala"
+      AND NOT arg_GAME STREQUAL "kingdoms")
+    message(FATAL_ERROR "oa_add_extension(${target}): GAME must be shell, totala or kingdoms, "
       "not \"${arg_GAME}\"")
   endif()
   if(arg_SHELL_INIT AND arg_GAME STREQUAL "shell")
     message(FATAL_ERROR "oa_add_extension(${target}): SHELL_INIT is the shell table of a "
-      "totala extension; GAME shell's INIT already fills that table")
+      "totala or kingdoms extension; GAME shell's INIT already fills that table")
   endif()
   if(arg_SHELL_INIT AND NOT "${arg_SHELL_INIT}" MATCHES "^[A-Za-z_][A-Za-z0-9_]*$")
     message(FATAL_ERROR "oa_add_extension(${target}): SHELL_INIT must name a global C++ function, "
@@ -191,6 +197,9 @@ function(_oa_finish_extension_list)
   # The source that lists them.
   set(declarations "")
   set(entries "")
+  set(kingdoms_declarations "")
+  set(kingdoms_entries "")
+  set(kingdoms_targets "")
   set(switches "")
   set(game_files "")
   foreach(extension IN LISTS ordered)
@@ -202,7 +211,17 @@ function(_oa_finish_extension_list)
     if(NOT game)
       set(game totala)
     endif()
-    if(game STREQUAL "shell")
+    if(game STREQUAL "kingdoms")
+      string(APPEND kingdoms_declarations
+        "void ${init}(oa::kingdoms::app::Extension* table);\n")
+      string(APPEND kingdoms_entries "    {\"${extension}\", ${init}},\n")
+      list(APPEND kingdoms_targets "${extension}")
+      if(shell_init)
+        string(APPEND declarations "void ${shell_init}(oa::app::ShellExtension* table);\n")
+        string(APPEND entries
+          "    {\"${extension}\", nullptr, ExtensionGame::shell, ${shell_init}},\n")
+      endif()
+    elseif(game STREQUAL "shell")
       string(APPEND declarations "void ${init}(oa::app::ShellExtension* table);\n")
       string(APPEND entries
         "    {\"${extension}\", nullptr, ExtensionGame::shell, ${init}},\n")
@@ -218,7 +237,7 @@ function(_oa_finish_extension_list)
     string(APPEND switches "${letters}")
     list(APPEND game_files ${files})
   endforeach()
-  if(ordered)
+  if(entries)
     string(CONCAT list_body
       "constexpr RegisteredExtension kRegisteredExtensions[] = {\n${entries}};\n\n"
       "} // namespace\n\n"
@@ -247,6 +266,43 @@ namespace {
     target_sources(oa-game PRIVATE "${list_source}")
     if(ordered)
       target_link_libraries(oa-game PRIVATE ${ordered})
+    endif()
+  endif()
+
+  # Kingdoms' own list. A kingdoms extension is not an init of the Total
+  # Annihilation table; SHELL_INIT on it is the shell entry above. The list
+  # is compiled into oa-kingdoms-app. The header an extension includes comes
+  # from oa-kingdoms-app-extension (oa::kingdoms::app::extension). A kingdoms
+  # extension must not link oa-kingdoms-app back.
+  if(kingdoms_entries)
+    string(CONCAT kingdoms_body
+      "constexpr RegisteredExtension kRegisteredExtensions[] = {\n${kingdoms_entries}};\n\n"
+      "} // namespace\n\n"
+      "std::span<const RegisteredExtension> registered_extensions() noexcept {\n"
+      "    return kRegisteredExtensions;\n}\n")
+  else()
+    string(CONCAT kingdoms_body
+      "} // namespace\n\n"
+      "std::span<const RegisteredExtension> registered_extensions() noexcept {\n"
+      "    return {};\n}\n")
+  endif()
+  set(kingdoms_list_source "${engine_binary_dir}/generated/registered_kingdoms_extensions.cpp")
+  file(CONFIGURE OUTPUT "${kingdoms_list_source}" @ONLY CONTENT
+"// Generated by cmake/OaExtensions.cmake from the Kingdoms extensions this
+// build registers; changes are lost at the next configure.
+#include \"oa/kingdoms/app/extension.hpp\"
+
+@kingdoms_declarations@
+namespace oa::kingdoms::app {
+namespace {
+
+@kingdoms_body@
+} // namespace oa::kingdoms::app
+")
+  if(TARGET oa-kingdoms-app)
+    target_sources(oa-kingdoms-app PRIVATE "${kingdoms_list_source}")
+    if(kingdoms_targets)
+      target_link_libraries(oa-kingdoms-app PUBLIC ${kingdoms_targets})
     endif()
   endif()
 
