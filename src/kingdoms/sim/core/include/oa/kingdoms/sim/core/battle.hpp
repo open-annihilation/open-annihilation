@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A scaled draw, aim words taken from the tick, units of another seat,
-// turns of a three-axis vector, and a cleared startup-argument record.
+// and turns of a three-axis vector.
 #pragma once
 
 #include "oa/base/game_math.hpp"
@@ -74,48 +74,20 @@ OA_ASSERT_OFFSET(AxisAngles, xy, 0);
 OA_ASSERT_OFFSET(AxisAngles, xz, 2);
 OA_ASSERT_OFFSET(AxisAngles, yz, 4);
 
-/// Startup arguments after they have been split.
-///
-/// `text` is the copied line. `plain_count` and `plain_args` are the
-/// arguments that do not start with `-` or `/`. `switch_count` and
-/// `switch_args` are the arguments that do; each stored word is the text
-/// after that mark. `kept_after_switches` and `kept_tail` are cleared with
-/// the rest and are not read by the split.
-struct SplitArguments {
-    uint32_t text{};
-    int32_t plain_count{};
-    int32_t switch_count{};
-    uint32_t plain_args{};
-    uint32_t switch_args{};
-    uint32_t kept_after_switches{};
-    uint32_t kept_tail{};
-};
-
-OA_ASSERT_SIZE(SplitArguments, 28);
-OA_ASSERT_OFFSET(SplitArguments, text, 0);
-OA_ASSERT_OFFSET(SplitArguments, plain_count, 4);
-OA_ASSERT_OFFSET(SplitArguments, switch_count, 8);
-OA_ASSERT_OFFSET(SplitArguments, plain_args, 12);
-OA_ASSERT_OFFSET(SplitArguments, switch_args, 16);
-OA_ASSERT_OFFSET(SplitArguments, kept_after_switches, 20);
-OA_ASSERT_OFFSET(SplitArguments, kept_tail, 24);
-
 #pragma pack(pop)
 
-/// Advances a draw state and scales the new state into the unit interval.
+/// Advances the shot's draw state once and scales the new value.
 ///
 /// The next state is `state * 16807 - (state / 127773) * (2^31 - 1)`, with
-/// each product and the difference wrapping at 32 bits. An all-zero result
-/// is replaced by `2^31 - 1`. That magnitude, including a value with the
-/// high bit set, is multiplied by `2^-31` and then by `scale`. Each product
-/// is rounded to a 64-bit significand, nearest, ties to even.
+/// each product and the difference wrapping at 32 bits. Multiply the new
+/// unsigned state by `2^-31` and then by `scale`. Each product rounds to
+/// a 53-bit significand, to nearest with ties to even.
 ///
-/// @param[in,out] state draw state; replaced by the next state
-/// @param scale finite scale applied after the unit interval
+/// @param[in,out] state shot's draw state, replaced by the next state
+/// @param scale finite factor applied after `2^-31`
 /// @return the scaled magnitude
-/// @quirk A wrapped product other than zero is kept. Only an all-zero
-///        product becomes `2^31 - 1`, and the kept product is scaled as a
-///        positive magnitude.
+/// @quirk Only a zero result becomes `2^31 - 1`. Values with the high bit
+///        set are kept and can give a magnitude above one before scaling.
 [[nodiscard]] oa::base::game_math::Extended
 sim_park_miller_next(uint32_t& state, float scale) noexcept;
 
@@ -127,8 +99,6 @@ sim_park_miller_next(uint32_t& state, float scale) noexcept;
 ///
 /// @param game match whose tick is read
 /// @param[in,out] slot weapon slot that receives the aim words
-/// @quirk Each aim word keeps one byte of the tick in its high half and
-///        clears its low half.
 void sim_store_tick_in_pair(const KingdomsGame& game, KingdomsWeaponSlot& slot) noexcept;
 
 /// Appends a unit whose type is set and whose seat is not the seat being walked.
@@ -188,13 +158,5 @@ void sim_rotate_vector_xz(const AxisVector& src, AxisVector& dst, int16_t angle)
 /// @param[out] dst vector that receives the turn
 /// @param angle yz angle, 65536 to a full turn
 void sim_rotate_vector_yz(const AxisVector& src, AxisVector& dst, int16_t angle) noexcept;
-
-/// Clears a split startup-argument record.
-///
-/// The copied line, both counts, both argument lists, and the two words
-/// kept with them all become zero.
-///
-/// @param[in,out] args record to clear
-void sim_clear_matching_target(SplitArguments& args) noexcept;
 
 } // namespace oa::kingdoms::sim::core::battle

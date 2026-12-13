@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // A scaled draw, aim words taken from the tick, units of another seat,
-// turns of a three-axis vector, and a cleared startup-argument record.
+// and turns of a three-axis vector.
 
 #include "oa/kingdoms/sim/core/battle.hpp"
 
@@ -32,7 +32,7 @@ constexpr uint32_t park_modulus = 0x7fffffff;
 /// Added when a draw step wraps to zero. The sum is the modulus.
 constexpr uint32_t park_zero_residue = 0x7fffffff;
 
-/// Binary32 bits of 2^-31, the scale from a draw state into the unit interval.
+/// Binary32 bits of 2^-31, the first scale applied to the unsigned draw state.
 constexpr uint32_t unit_scale_bits = 0x30000000;
 
 /// How far the low tick byte moves into the high half of an aim word.
@@ -43,9 +43,6 @@ constexpr uint32_t tick_high_mask = 0xff00;
 
 /// A type index of zero is not a unit.
 constexpr uint16_t empty_type = 0;
-
-/// Value written into every word of a cleared argument record.
-constexpr uint32_t cleared = 0;
 
 /// Names `name` and ends the program.
 ///
@@ -74,9 +71,9 @@ Extended sim_park_miller_next(uint32_t& state, float scale) noexcept {
     const Extended scaled = multiply(
         to_extended(static_cast<double>(next)),
         to_extended(static_cast<double>(unit_scale)),
-        Precision::bits_64
+        Precision::bits_53
     );
-    return multiply(scaled, to_extended(static_cast<double>(scale)), Precision::bits_64);
+    return multiply(scaled, to_extended(static_cast<double>(scale)), Precision::bits_53);
 }
 
 void sim_store_tick_in_pair(const KingdomsGame& game, KingdomsWeaponSlot& slot) noexcept {
@@ -145,16 +142,6 @@ void sim_rotate_vector_yz(const AxisVector& src, AxisVector& dst, int16_t angle)
     dst.x = x;
     dst.y = y;
     dst.z = z;
-}
-
-void sim_clear_matching_target(SplitArguments& args) noexcept {
-    args.plain_count = static_cast<int32_t>(cleared);
-    args.switch_count = static_cast<int32_t>(cleared);
-    args.kept_after_switches = cleared;
-    args.kept_tail = cleared;
-    args.plain_args = cleared;
-    args.switch_args = cleared;
-    args.text = cleared;
 }
 
 } // namespace oa::kingdoms::sim::core::battle

@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Scaled draws, aim words, foreign units, vector turns, and a cleared
-// argument record. Every expected value is a literal.
+// Scaled draws, aim words, foreign units, and vector turns.
 
 #include "oa/kingdoms/sim/core/battle.hpp"
 
@@ -28,9 +27,7 @@ using oa::kingdoms::KingdomsWeaponSlot;
 using oa::kingdoms::sim::core::battle::AxisAngles;
 using oa::kingdoms::sim::core::battle::AxisVector;
 using oa::kingdoms::sim::core::battle::ForeignUnitList;
-using oa::kingdoms::sim::core::battle::SplitArguments;
 using oa::kingdoms::sim::core::battle::foreign_unit_limit;
-using oa::kingdoms::sim::core::battle::sim_clear_matching_target;
 using oa::kingdoms::sim::core::battle::sim_park_miller_next;
 using oa::kingdoms::sim::core::battle::sim_push_unit_if_foreign;
 using oa::kingdoms::sim::core::battle::sim_rotate_vector_three_axes;
@@ -83,6 +80,10 @@ void check_draws() {
         {"all ones", 0xffffffff, one, 0x41a7, 0x834e000000000000ull, -17, false},
         {"below modulus", 0x7ffffffe, one, 0xffffbe59, 0xffffbe5900000000ull, 0, false},
         {"second", 0x41a7, one, 0x10d63af1, 0x86b1d78800000000ull, -3, false},
+        {"round up", 0x7ffffffe, 0x3dcccccd, 0xffffbe59, 0xcccc987a66594800ull, -3, false},
+        {"tie to even", 0x12345679, 0x40490fdb, 0x2a192b45, 0x844179d8f83c2000ull, 0, false},
+        {"round down", 0x7ffffffe, 0x41200001, 0xffffbe59, 0x9fffd7f79fbe5800ull, 4, false},
+        {"negative scale", 0x00c0ffee, 0xc1a66666, 0x7ee262a4, 0xa4f3196fb14ab000ull, 4, true},
     };
     for (const Draw& item : cases) {
         expect_draw(item);
@@ -166,6 +167,20 @@ void check_foreign_units() {
     sim_push_unit_if_foreign(list, game, marked);
     OA_CHECK(list.count == 3);
     OA_CHECK(storage[2] == &marked);
+
+    game.periodic_seat = 0x00;
+    sim_push_unit_if_foreign(list, game, marked);
+    OA_CHECK(list.count == 4);
+    OA_CHECK(storage[3] == &marked);
+
+    KingdomsUnit unmarked{};
+    unmarked.type_index = 1;
+    unmarked.seat_byte = 0x00;
+    game.periodic_seat = 0x80;
+    list.count = 0;
+    sim_push_unit_if_foreign(list, game, unmarked);
+    OA_CHECK(list.count == 1);
+    OA_CHECK(storage[0] == &unmarked);
 
     const KingdomsUnit* second[2] = {&home, nullptr};
     ForeignUnitList appended{second, 1};
@@ -269,32 +284,28 @@ void check_turns() {
     expect_vector("yz alias", alias, 9, 5, 10);
 }
 
-void check_cleared_arguments() {
-    OA_CHECK(sizeof(SplitArguments) == 28);
+void check_single_angle_steps() {
+    const AxisVector src{1000000, -2000000, 3000000};
+    AxisVector dst{};
+    sim_rotate_vector_three_axes(src, dst, AxisAngles{0, 0, 0});
+    expect_vector("large still", dst, 1000000, -2000000, 3000000);
+    sim_rotate_vector_three_axes(src, dst, AxisAngles{0x1234, 0x2345, -0x3456});
+    expect_vector("large mixed", dst, -502521, 2490575, 2746727);
+    sim_rotate_vector_three_axes(src, dst, AxisAngles{0x1235, 0x2345, -0x3456});
+    expect_vector("mixed plus one xy step", dst, -502313, 2490622, 2746722);
 
-    struct Held {
-        SplitArguments args{};
-        uint32_t tail = 0;
-    };
-
-    Held held{};
-    held.args.text = 0x11111111;
-    held.args.plain_count = 4;
-    held.args.switch_count = 2;
-    held.args.plain_args = 0x22222222;
-    held.args.switch_args = 0x33333333;
-    held.args.kept_after_switches = 0x44444444;
-    held.args.kept_tail = 0x55555555;
-    held.tail = 0x5a5a5a5a;
-    sim_clear_matching_target(held.args);
-    OA_CHECK(held.args.text == 0);
-    OA_CHECK(held.args.plain_count == 0);
-    OA_CHECK(held.args.switch_count == 0);
-    OA_CHECK(held.args.plain_args == 0);
-    OA_CHECK(held.args.switch_args == 0);
-    OA_CHECK(held.args.kept_after_switches == 0);
-    OA_CHECK(held.args.kept_tail == 0);
-    OA_CHECK(held.tail == 0x5a5a5a5a);
+    sim_rotate_vector_xy(src, dst, 1);
+    expect_vector("xy one step", dst, 1000192, -1999904, 3000000);
+    sim_rotate_vector_xy(src, dst, 0x4001);
+    expect_vector("xy past quarter", dst, 1999904, 1000192, 3000000);
+    sim_rotate_vector_xz(src, dst, 1);
+    expect_vector("xz one step", dst, 999712, -2000000, 3000096);
+    sim_rotate_vector_xz(src, dst, -0x2001);
+    expect_vector("xz past negative eighth", dst, 2828563, -2000000, 1413942);
+    sim_rotate_vector_yz(src, dst, 1);
+    expect_vector("yz one step", dst, 1000000, -2000288, 2999808);
+    sim_rotate_vector_yz(src, dst, 0x7fff);
+    expect_vector("yz short of half", dst, 1000000, 1999712, -3000192);
 }
 
 void check_names() {
@@ -363,7 +374,7 @@ int main() {
     check_aims();
     check_foreign_units();
     check_turns();
-    check_cleared_arguments();
+    check_single_angle_steps();
 #ifndef _WIN32
     expect_program_end("list full: foreign_units\n", call_full_foreign_list);
 #endif
