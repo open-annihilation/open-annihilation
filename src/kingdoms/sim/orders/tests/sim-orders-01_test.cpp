@@ -34,11 +34,9 @@ using oa::kingdoms::sim::orders::OrderEnv;
 using oa::kingdoms::sim::orders::OrderSpec;
 using oa::kingdoms::sim::orders::order_bytes;
 
-constexpr uint32_t order_held_bit = 0x1000u;
 constexpr uint32_t selectable_bit = 0x20u;
 constexpr uint32_t carried_hold_bit = 0x2000u;
 constexpr uint32_t repeat_mark = 0x08000000u;
-constexpr uint32_t move_order_one = 0x10000u;
 constexpr uint32_t fire_keep_mode_0 = 0xffc0ffffu;
 constexpr uint32_t fire_mode_1 = 0x180000u;
 constexpr uint32_t fire_keep_mode_1 = 0xffd8ffffu;

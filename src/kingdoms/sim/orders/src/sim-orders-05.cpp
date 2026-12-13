@@ -93,9 +93,6 @@ constexpr int32_t k_radius_gather = 2;
 /// Spacing mode passed to the scaled spacing call.
 constexpr int32_t k_spacing_mode = 1;
 
-/// Site key used when the motion object has no site list.
-constexpr int32_t k_any_site = -2;
-
 /// Held unit. The unit record does not name this flag yet.
 constexpr uint32_t k_unit_held = 0x1000u;
 

@@ -51,9 +51,7 @@ using oa::kingdoms::sim::orders::sim_tick_builder;
 namespace {
 
 constexpr uint32_t k_alive = 0x01000000u;
-constexpr uint32_t k_held = 0x1000u;
 constexpr uint32_t k_ready = 0x20u;
-constexpr uint32_t k_structure = 0x02000000u;
 constexpr uint32_t k_armed = 0x08000000u;
 constexpr int32_t k_slots = 21;
 
