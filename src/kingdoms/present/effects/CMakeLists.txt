@@ -1,15 +1,58 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Kingdoms battle effects. Registered empty; the behaviour is not here yet.
-add_library(oa-kingdoms-present-effects src/effects.cpp)
+# Kingdoms battle effects: texture emitters, the world-effect list, wake,
+# flame, smoke, spray, hail and circle particles, the effect grid, the
+# piece-effect dispatch and lightning. One source and one test per unit.
+add_library(oa-kingdoms-present-effects
+  src/render-effects-03.cpp
+  src/render-effects-04.cpp
+  src/render-effects-05.cpp
+  src/render-effects-06.cpp
+  src/render-effects-07.cpp
+  src/render-effects-08.cpp
+  src/render-effects-09.cpp
+  src/render-effects-10.cpp)
 add_library(oa::kingdoms::present::effects ALIAS oa-kingdoms-present-effects)
 target_include_directories(oa-kingdoms-present-effects PUBLIC include)
 target_link_libraries(oa-kingdoms-present-effects PRIVATE oa-options)
 target_compile_features(oa-kingdoms-present-effects PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
-  add_executable(oa-kingdoms-present-effects-test tests/module_test.cpp)
-  target_link_libraries(oa-kingdoms-present-effects-test PRIVATE oa-kingdoms-present-effects oa-test-support oa-options)
+  add_executable(oa-kingdoms-present-effects-test tests/effects_test.cpp)
+  target_link_libraries(oa-kingdoms-present-effects-test
+    PRIVATE oa-kingdoms-present-effects oa-test-support oa-options)
   add_test(NAME kingdoms-present-effects COMMAND oa-kingdoms-present-effects-test)
+  add_executable(oa-kingdoms-present-effects-03-test tests/render-effects-03_test.cpp)
+  target_link_libraries(oa-kingdoms-present-effects-03-test
+    PRIVATE oa-kingdoms-present-effects oa-test-support oa-options)
+  add_test(NAME kingdoms-present-effects-03 COMMAND oa-kingdoms-present-effects-03-test)
+  add_executable(oa-kingdoms-present-effects-04-test tests/render-effects-04_test.cpp)
+  target_link_libraries(oa-kingdoms-present-effects-04-test
+    PRIVATE oa-kingdoms-present-effects oa-test-support oa-options)
+  add_test(NAME kingdoms-present-effects-04 COMMAND oa-kingdoms-present-effects-04-test)
+  add_executable(oa-kingdoms-present-effects-05-test tests/render-effects-05_test.cpp)
+  target_link_libraries(oa-kingdoms-present-effects-05-test
+    PRIVATE oa-kingdoms-present-effects oa-test-support oa-options)
+  add_test(NAME kingdoms-present-effects-05 COMMAND oa-kingdoms-present-effects-05-test)
+  add_executable(oa-kingdoms-present-effects-06-test tests/render-effects-06_test.cpp)
+  target_link_libraries(oa-kingdoms-present-effects-06-test
+    PRIVATE oa-kingdoms-present-effects oa-test-support oa-options)
+  add_test(NAME kingdoms-present-effects-06 COMMAND oa-kingdoms-present-effects-06-test)
+  add_executable(oa-kingdoms-present-effects-07-test tests/render-effects-07_test.cpp)
+  target_link_libraries(oa-kingdoms-present-effects-07-test
+    PRIVATE oa-kingdoms-present-effects oa-test-support oa-options)
+  add_test(NAME kingdoms-present-effects-07 COMMAND oa-kingdoms-present-effects-07-test)
+  add_executable(oa-kingdoms-present-effects-08-test tests/render-effects-08_test.cpp)
+  target_link_libraries(oa-kingdoms-present-effects-08-test
+    PRIVATE oa-kingdoms-present-effects oa-test-support oa-options)
+  add_test(NAME kingdoms-present-effects-08 COMMAND oa-kingdoms-present-effects-08-test)
+  add_executable(oa-kingdoms-present-effects-09-test tests/render-effects-09_test.cpp)
+  target_link_libraries(oa-kingdoms-present-effects-09-test
+    PRIVATE oa-kingdoms-present-effects oa-test-support oa-options)
+  add_test(NAME kingdoms-present-effects-09 COMMAND oa-kingdoms-present-effects-09-test)
+  add_executable(oa-kingdoms-present-effects-10-test tests/render-effects-10_test.cpp)
+  target_link_libraries(oa-kingdoms-present-effects-10-test
+    PRIVATE oa-kingdoms-present-effects oa-test-support oa-options)
+  add_test(NAME kingdoms-present-effects-10 COMMAND oa-kingdoms-present-effects-10-test)
 endif()
