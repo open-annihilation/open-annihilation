@@ -18,7 +18,7 @@ packed records, drawing order, lock lifetime and scroll boundaries with stand-in
 cases recorded from the original program. The house overlay asks whether its dialog is shown through
 the toolkit's shared test, over the records `WidgetDrawHooks::records` resolves.
 
-134 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+124 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -32,7 +32,7 @@ Each source registers its names. Routines that are not named yet are absent from
 | Check box state and desktop updates. | `controls.hpp` | `src/gui-runtime-09.cpp` | 0 |
 | Button, RadioButton. | `desktop_buttons.hpp` | `src/desktop_buttons.cpp` | 6 |
 | Named helpers. | `dialog.hpp` | `src/dialog.cpp` | 3 |
-| Gadget, Panel. | `gadget_panel.hpp` | `src/gadget_panel.cpp` | 10 |
+| Gadget, Panel. | `gadget_panel.hpp` | `src/gadget_panel.cpp` | 0 |
 | GridBox, DockBar, PageControl, IWindow. | `grid_page.hpp` | `src/grid_page.cpp` | 22 |
 | Kingdoms_UI. | `gui_host.hpp` | `src/gui_host.cpp` | 2 |
 | Desktop, picture and text forwards. | `gui_services.hpp` | `src/gui_services.cpp` | 0 |
@@ -44,6 +44,13 @@ Each source registers its names. Routines that are not named yet are absent from
 | Named helpers. | `widget_stream_load.hpp` | `src/widget_stream_load.cpp` | 1 |
 | Dialog. | `window.hpp` | `src/window.cpp` | 0 |
 | Window. | `window_record.hpp` | `src/window_record.cpp` | 10 |
+
+Gadget and panel loading reads a font, a brush, a cursor and a picture through the handler
+the caller supplies, reads an anchor layer's place and file name, and links those
+layers from a head the caller owns. Drawing a gadget or a panel and constructing a
+slider call the toolkit's shared bodies through `ToolkitAccess`, over the records the
+owner's `ToolkitStore` resolves (`GadgetPanelHooks`): a window under a hidden parent
+paints nothing. The slider's gadget part and the paints are the screen's routines.
 
 The caller supplies the desktop, the picture handler or the text handler. The part stores a
 desktop width or height, reads or writes a picture id, and reads a text id or a text width.

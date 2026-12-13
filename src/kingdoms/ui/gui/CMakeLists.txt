@@ -95,6 +95,11 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-ui-gui-test PRIVATE oa-boneyards-toolkit)
   add_test(NAME kingdoms-ui-gui COMMAND oa-kingdoms-ui-gui-test)
 
+  add_executable(oa-kingdoms-ui-gui-gadget-panel-test tests/gui-runtime-16_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-gui-gadget-panel-test
+    PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options oa-boneyards-toolkit)
+  add_test(NAME kingdoms-ui-gui-gadget-panel COMMAND oa-kingdoms-ui-gui-gadget-panel-test)
+
   add_executable(oa-kingdoms-ui-gui-controls-test tests/gui-runtime-09_test.cpp)
   target_link_libraries(oa-kingdoms-ui-gui-controls-test
     PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
