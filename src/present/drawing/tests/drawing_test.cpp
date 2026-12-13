@@ -666,6 +666,46 @@ void check_leaf_and_other_form() {
     OA_CHECK(target.odd_pixels != before.odd_pixels);
 }
 
+// The presenter's band trim and its display target, through its own entry
+// points: a sprite reaching the band's end row stops one row short of it, a
+// null target clears the back buffer, and after set_active_surface the active
+// surface instead.
+void check_band_and_display_target() {
+    std::vector<uint8_t> pixels(8 * 6, 1);
+    oa::Surface surface{};
+    oa::present::init_surface(surface, 8, 6, 8, pixels.data());
+    oa::present::set_surface_band(surface, 1, 4);
+    oa::Rect32 src{0, 0, 2, 3};
+    oa::Rect32 dst{2, 1, 4, 4};
+    oa::present::trim_to_surface(src, dst, surface);
+    OA_CHECK(dst.x1 == 2 && dst.y1 == 1 && dst.x2 == 4 && dst.y2 == 3);
+    OA_CHECK(src.x1 == 0 && src.y1 == 0 && src.x2 == 2 && src.y2 == 2);
+    src = oa::Rect32{0, 0, 2, 3};
+    dst = oa::Rect32{2, -1, 4, 2};
+    oa::present::trim_to_surface(src, dst, surface);
+    OA_CHECK(dst.x1 == 2 && dst.y1 == 1 && dst.x2 == 4 && dst.y2 == 2);
+    OA_CHECK(src.x1 == 0 && src.y1 == 2 && src.x2 == 2 && src.y2 == 3);
+
+    oa::present::DisplayContext display{};
+    std::vector<uint8_t> back(4 * 3, 7);
+    std::vector<uint8_t> front(4 * 3, 7);
+    oa::present::init_surface(display.back_buffer, 4, 3, 4, back.data());
+    oa::Surface active{};
+    oa::present::init_surface(active, 4, 3, 4, front.data());
+    oa::present::bind_display(&display);
+    OA_CHECK(oa::present::clear_surface(nullptr, 0x2A) == 1);
+    for (size_t i = 0; i < back.size(); ++i) {
+        OA_CHECK(back[i] == 0x2A && front[i] == 7);
+    }
+    oa::present::set_active_surface(&active);
+    OA_CHECK(display.use_active_surface == 1 && display.active_surface == &active);
+    OA_CHECK(oa::present::clear_surface(nullptr, 0x3B) == 1);
+    for (size_t i = 0; i < back.size(); ++i) {
+        OA_CHECK(back[i] == 0x2A && front[i] == 0x3B);
+    }
+    oa::present::bind_display(nullptr);
+}
+
 } // namespace
 
 int main() {
@@ -679,5 +719,6 @@ int main() {
     check_palette_sprite_draws();
     check_leaf_and_other_form();
     check_game_entry_points();
+    check_band_and_display_target();
     return oa::test::check_exit_status();
 }
