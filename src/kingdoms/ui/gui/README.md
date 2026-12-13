@@ -29,7 +29,7 @@ construction and cell fill wait on the toolkit's desktop and routing bodies, and
 draw on its widget draws. `kingdoms-ui-gui-grid-page` checks every routine against cases recorded
 from the original program.
 
-76 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+56 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -51,7 +51,7 @@ Each source registers its names. Routines that are not named yet are absent from
 | ListBox, SingleEdit. | `list_edit.hpp` | `src/list_edit.cpp` | 6 |
 | Progress, GroupBox. | `progress_group.hpp` | `src/progress_group.cpp` | 11 |
 | Panel, Slider, ListBox. | `slider_list.hpp` | `src/slider_list.cpp` | 0 |
-| NoFocusBtn, InputHandler, FontHandler, TextHandler. | `text_handler.hpp` | `src/text_handler.cpp` | 20 |
+| NoFocusBtn, InputHandler, FontHandler, TextHandler. | `text_handler.hpp` | `src/gui-runtime-21.cpp` | 0 |
 | Named helpers. | `widget_stream_load.hpp` | `src/widget_stream_load.cpp` | 1 |
 | Dialog. | `window.hpp` | `src/window.cpp` | 0 |
 | Window. | `window_record.hpp` | `src/window_record.cpp` | 10 |
@@ -180,6 +180,22 @@ slider is still placed, and the program ends, naming the slider, before the labe
 The screen that owns the controls binds `RoomListHooks` and `SliderChildHooks`. An unset
 operation ends the program and names the call. `kingdoms-ui-gui-room-lists` checks the
 recorded results.
+
+## Text and input
+
+`text_handler.hpp` and `src/gui-runtime-21.cpp` manage the 1,500 text slots, measure
+glyphs and text prefixes, draw labels, copy image names and save and load text and
+focus-free buttons. Glyph widths use the text module’s named font fields.
+The desktop supplies the text spans, method references
+and `TextHooks` for resolving records, looking up names, drawing, button operations
+and polling input. A missing operation stops the program when used. A text slot
+keeps its style after the last release. Peeking and taking a `WindowMessage` both
+prefer mouse input to keys and keys to changes in the display sample. Only taking
+the sample updates the generation. The screen still needs to supply the fields
+inside the text, input and image records. `kingdoms-ui-gui` checks these operations,
+including stream errors, slot limits and the shared button class test.
+`TextHandler::retain_string` adds a reference to any of the 1,500 slots whose count is
+not zero.
 
 ## Animated buttons and help text
 

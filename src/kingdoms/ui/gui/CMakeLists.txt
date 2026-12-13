@@ -30,7 +30,7 @@ add_library(oa-kingdoms-ui-gui
   src/list_edit.cpp
   src/progress_group.cpp
   src/slider_list.cpp
-  src/text_handler.cpp
+  src/gui-runtime-21.cpp
   src/widget_stream_load.cpp
   src/window.cpp
   src/window_record.cpp)
@@ -39,6 +39,7 @@ target_include_directories(oa-kingdoms-ui-gui PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-options oa-boneyards-toolkit oa-base-rand15)
 target_link_libraries(oa-kingdoms-ui-gui PUBLIC oa-kingdoms-core-ui PRIVATE oa-base-game-math)
 target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-base-text)
+target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-kingdoms-ui-text)
 target_compile_features(oa-kingdoms-ui-gui PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -94,13 +95,14 @@ if(BUILD_TESTING)
   tests/list_edit_test.cpp
   tests/progress_group_test.cpp
   tests/slider_list_test.cpp
-  tests/text_handler_test.cpp
+  tests/gui-runtime-21_test.cpp
   tests/widget_stream_load_test.cpp
   tests/window_test.cpp
   tests/window_record_test.cpp)
   target_link_libraries(oa-kingdoms-ui-gui-test
     PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
   target_link_libraries(oa-kingdoms-ui-gui-test PRIVATE oa-boneyards-toolkit)
+  target_link_libraries(oa-kingdoms-ui-gui-test PRIVATE oa-kingdoms-ui-text)
   add_test(NAME kingdoms-ui-gui COMMAND oa-kingdoms-ui-gui-test)
 
   add_executable(oa-kingdoms-ui-gui-gadget-panel-test tests/gui-runtime-16_test.cpp)
