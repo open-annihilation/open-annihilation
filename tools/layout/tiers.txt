@@ -173,6 +173,7 @@ src/sim/occupy shared
 src/sim/piece-query shared
 src/sim/profile shared
 src/sim/scenario totala
+src/sim/script-checksum shared
 src/sim/script-state shared
 src/sim/script-vm shared
 src/sim/selection totala

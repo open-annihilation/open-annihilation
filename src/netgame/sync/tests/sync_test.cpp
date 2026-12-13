@@ -120,6 +120,11 @@ void unit_checksum_tests() {
     auto cob_hash = mix_unit_file_checksum(cob_only, "ARMCOM", 0, 0);
     expect(cob_hash && cob_hash.value == 0x41414141u, "the script alone");
 
+    SyncAssets missing_script;
+    missing_script.files["download/ARMCOM.tdf"] = "B";
+    auto no_script = mix_unit_file_checksum(missing_script, "ARMCOM", 0, 0);
+    expect(no_script && no_script.value == 0x42424242u, "a missing script adds nothing");
+
     SyncAssets with_download;
     with_download.files["scripts/ARMCOM.cob"] = "A";
     with_download.files["download/ARMCOM.tdf"] = "B";

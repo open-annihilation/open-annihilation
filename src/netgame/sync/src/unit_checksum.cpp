@@ -4,8 +4,9 @@
 #include "oa/netgame/sync/unit_checksum.hpp"
 #include "oa/data/defs/layout.hpp"
 
+#include "oa/formats/cob.hpp"
 #include "oa/formats/hpi.hpp"
-#include "oa/formats/tdf.hpp"
+#include "oa/sim/script_checksum.hpp"
 
 #include <array>
 #include <exception>
@@ -49,11 +50,8 @@ unit_script_checksum(std::string bytes, std::span<const data::content_shims::Shi
 }
 
 uint32_t unit_file_checksum(std::string_view bytes) noexcept {
-    if (bytes.empty() ||
-        bytes.size() > static_cast<std::size_t>(std::numeric_limits<int32_t>::max()))
-        return 0;
-    return oa::formats::tdf::buffer_hash(
-        reinterpret_cast<const uint8_t*>(bytes.data()), static_cast<int32_t>(bytes.size())
+    return oa::sim::script_checksum::file_hash(
+        std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size())
     );
 }
 
@@ -182,16 +180,47 @@ uint32_t mix_unit_files(
     return mixed ^ weapon_checksum;
 }
 
+/// The identity word fold_script_checksum reads. The word starts clear, so the
+/// fold stores the script hash.
+struct ScriptIdentity {
+    std::string_view name;
+    uint32_t word{};
+
+    [[nodiscard]] std::string_view unit_name() const noexcept { return name; }
+
+    [[nodiscard]] uint32_t identity() const noexcept { return word; }
+
+    void store_identity(uint32_t value) noexcept { word = value; }
+};
+
 /// Hashes a unit's script.
 ///
 /// @param assets catalog the script is read from
 /// @param unit_name unit name, holding no path separator
 /// @return the hash of scripts/<unit_name>.cob as the engine runs it
-///         (unit_script_checksum), 0 when it cannot be read
+///         (the same correction and hash as unit_script_checksum), 0 when it
+///         cannot be read
 uint32_t script_checksum(const CatalogAssetReader& assets, std::string_view unit_name) {
-    if (auto cob = assets.read(std::string("scripts/") + std::string(unit_name) + ".cob"))
-        return unit_script_checksum(std::move(cob.value));
-    return 0;
+    std::string held;
+    ScriptIdentity identity{unit_name, 0};
+    oa::sim::script_checksum::fold_script_checksum(
+        identity, oa::formats::cob::version_ta, [&](std::string_view name, uint32_t) {
+            oa::sim::script_checksum::ScriptFile file;
+            const auto loaded = assets.read(std::string("scripts/") + std::string(name) + ".cob");
+            if (!loaded)
+                return file;
+            held = std::move(loaded.value);
+            (void)data::content_shims::apply_shims(
+                data::content_shims::FileKind::unit_script,
+                std::span<uint8_t>(reinterpret_cast<uint8_t*>(held.data()), held.size())
+            );
+            file.data = reinterpret_cast<const uint8_t*>(held.data());
+            file.size = held.size();
+            file.present = true;
+            return file;
+        }
+    );
+    return identity.word;
 }
 
 } // namespace
