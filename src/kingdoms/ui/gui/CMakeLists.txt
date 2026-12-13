@@ -22,6 +22,7 @@ add_library(oa-kingdoms-ui-gui
   src/gui-runtime-09.cpp
   src/gui-runtime-06.cpp
   src/gui-runtime-07.cpp
+  src/gui-runtime-13.cpp
   src/gui-runtime-18.cpp
   src/gui_host.cpp
   src/gui_services.cpp
@@ -41,6 +42,11 @@ target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-base-text)
 target_compile_features(oa-kingdoms-ui-gui PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-ui-gui-anim-buttons-test tests/gui-runtime-13_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-gui-anim-buttons-test
+    PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options oa-boneyards-toolkit)
+  add_test(NAME kingdoms-ui-gui-anim-buttons COMMAND oa-kingdoms-ui-gui-anim-buttons-test)
+
   add_executable(oa-kingdoms-ui-gui-popup-test tests/gui-runtime-04_test.cpp)
   target_link_libraries(oa-kingdoms-ui-gui-popup-test PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options)
   add_test(NAME kingdoms-ui-gui-popup COMMAND oa-kingdoms-ui-gui-popup-test)

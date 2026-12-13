@@ -29,12 +29,12 @@ construction and cell fill wait on the toolkit's desktop and routing bodies, and
 draw on its widget draws. `kingdoms-ui-gui-grid-page` checks every routine against cases recorded
 from the original program.
 
-104 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+76 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
 | --- | --- | --- | --- |
-| KingdomsGroupBox, AnimButton, BinkAnimButton, AnimProgressBar. | `anim_buttons.hpp` | `src/anim_buttons.cpp` | 28 |
+| KingdomsGroupBox, AnimButton, BinkAnimButton, AnimProgressBar. | `anim_buttons.hpp` | `src/gui-runtime-13.cpp` | 0 |
 | Animated controls, dialog backdrop, chat rows and desktop sizing. | `anim_controls.hpp` | `src/anim_controls.cpp` | 0 |
 | Window, SingleEdit, PageControl, SButton. | `button_edit.hpp` | `src/button_edit.cpp` | 14 |
 | Moving text, help popup, consoles, pane control. | `chat_popup.hpp` | `src/gui-runtime-04.cpp` | 0 |
@@ -180,6 +180,20 @@ slider is still placed, and the program ends, naming the slider, before the labe
 The screen that owns the controls binds `RoomListHooks` and `SliderChildHooks`. An unset
 operation ends the program and names the call. `kingdoms-ui-gui-room-lists` checks the
 recorded results.
+
+## Animated buttons and help text
+
+`anim_buttons.hpp` covers group box notices, message box answers, animated buttons,
+movie buttons, active radios, progress children, hover help and child cursor changes.
+The screen supplies `WidgetHooks` with the desktop, record store and resource handlers.
+The button uses the same `AnimButton` and picture rows as the drawing code. Each row
+must have space for its longest sequence, including one entry for a missing picture.
+The last extension of the file name gives way to the state number. States 1 and 6 loop.
+
+A release in state 1 or 3 selects state 4 and activates only on a hit. The shared
+toolkit handles the release through `ToolkitAccess`. The screen still owns control
+construction, attachment and teardown. `kingdoms-ui-gui-anim-buttons` checks these
+operations, their notifications and the changed records.
 
 ## Calling the toolkit
 
