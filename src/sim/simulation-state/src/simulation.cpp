@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/simulation_state.hpp"
+
+#include "oa/sim/order_scheduler.hpp"
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -10,25 +13,46 @@
 
 namespace oa::sim::simulation_state {
 namespace {
-constexpr uint32_t timer_event = 1, weapon_event = 0x10000;
-constexpr uint8_t secondary_flag = 4, detached_flag = 1, retry_flag = 0x80;
+namespace sched = oa::sim::order_scheduler;
+
 constexpr uint32_t height_dirty = OA_UNIT_FLAG_POSITION_DIRTY,
                    can_hover_type = OA_UNIT_DEF_FLAG_CAN_HOVER;
 constexpr uint8_t live_multiplayer_game = 1, periodic_enabled = 2;
+// Mission kinds whose orders sit on the second list: BuildWeapon and SelfDestruct.
+constexpr uint8_t build_weapon_kind = 13, self_destruct_kind = 38;
 
-// Takes one step from the budget; false when none is left.
-[[nodiscard]] bool spend(std::size_t& budget) noexcept {
-    if (budget == 0)
-        return false;
-    --budget;
-    return true;
+// This game's order record, list marks, sleep draw and handler results.
+constexpr sched::Parameters ta_order_parameters() {
+    sched::Parameters settings;
+    settings.timer_bit = 1;
+    settings.weapon_mask = 0x10000;
+    settings.weapon_slots = 3;
+    settings.wake_sent = 0xffffffffu;
+    settings.sleep_bias = 30;
+    settings.wait_bound = 15;
+    settings.retry_bound = 30;
+    settings.keep_mask = 4;
+    settings.secondary_mask = 4;
+    settings.detached_mask = 1;
+    settings.retry_mask = 0x80;
+    settings.result_advance = 1;
+    settings.result_keep = 2;
+    settings.result_wait = 3;
+    settings.result_keep_too = 4;
+    settings.result_done = 5;
+    settings.result_rotate = 6;
+    settings.result_drop = 8;
+    settings.result_retry = 9;
+    settings.result_stop = 6;
+    settings.result_stop_too = 7;
+    settings.count_steps = true;
+    settings.bound_walks = true;
+    settings.report_ended = true;
+    settings.walk_budget = default_order_budget;
+    return settings;
 }
 
-void wait(oa::World& w, Order& o, Host& h, uint32_t range) {
-    const auto random = h.random_bounded(range);
-    o.wait_events |= timer_event;
-    o.wake_tick = w.game.tick + random + 30u;
-}
+constexpr sched::Parameters ta_order_settings = ta_order_parameters();
 
 const oa::UnitDef* type(oa::World& w, const oa::Unit& u) noexcept {
     return oa::world_unit_def_of(&w, &u);
@@ -41,6 +65,112 @@ uint32_t waterline(const oa::UnitDef& t) noexcept {
 
 uint32_t position_word(oa::oa_fixed value) noexcept {
     return static_cast<uint32_t>(value);
+}
+
+// The order record and the two list heads this game gives the shared scheduler.
+struct TaBinder {
+    using Order = ::oa::sim::simulation_state::Order;
+    // A list head and an order's link hold the next order's address.
+    using Link = Order*;
+
+    oa::World* world{};
+    OrderQueue* queue{};
+    oa::Unit* unit{};
+    Host* host{};
+    std::size_t budget{};
+
+    const sched::Parameters& parameters() const { return ta_order_settings; }
+
+    std::size_t& step_budget() { return budget; }
+
+    Order*& primary() { return queue->primary; }
+
+    Order*& secondary() { return queue->secondary; }
+
+    Order*& link(Order& order) { return order.next; }
+
+    Order* at(Link link) const { return link; }
+
+    Link of(Order& order) const { return &order; }
+
+    Link empty() const { return nullptr; }
+
+    uint8_t kind(const Order& order) const { return order.kind; }
+
+    uint8_t& phase(Order& order) { return order.phase; }
+
+    uint32_t& wait(Order& order) { return order.wait_events; }
+
+    uint32_t& wake(Order& order) { return order.wake_tick; }
+
+    uint32_t& raised(Order& order) { return order.raised_events; }
+
+    bool kept(const Order& order) const {
+        return (static_cast<uint32_t>(order.preserve_flags) & parameters().keep_mask) != 0;
+    }
+
+    bool on_secondary(const Order& order) const {
+        return (static_cast<uint32_t>(order.flags) & parameters().secondary_mask) != 0;
+    }
+
+    void mark_detached(Order& order) {
+        order.flags = static_cast<uint8_t>(order.flags | parameters().detached_mask);
+    }
+
+    void mark_retry(Order& order) {
+        order.flags = static_cast<uint8_t>(order.flags | parameters().retry_mask);
+    }
+
+    uint32_t tick() const { return world->game.tick; }
+
+    uint32_t unit_events() const { return unit->events; }
+
+    void clear_unit_events(uint32_t mask) {
+        unit->events = static_cast<uint16_t>(unit->events & ~mask);
+    }
+
+    uint32_t draw(uint32_t bound) { return host->random_bounded(bound); }
+
+    uint32_t dispatch(Order& order, uint32_t events) {
+        return host->dispatch_mission(*world, *unit, order, events);
+    }
+
+    void destroy(Order& order) { host->destroy_order(*unit, order); }
+
+    void clear_weapon(uint32_t slot) { host->clear_weapon_target(*unit, slot); }
+
+    void report(const Order& order, bool done) {
+        if (host->order_ends.ended != nullptr)
+            host->order_ends.ended(host->order_ends.context, *unit, order, done);
+    }
+
+    sched::Fault on_idle() {
+        if (locally_simulated(*world, *unit)) {
+            const auto* def = type(*world, *unit);
+            if (!def)
+                return sched::Fault::no_type;
+            if (def->default_mission_type != 0)
+                host->queue_default_mission(*world, *unit);
+        }
+        return sched::Fault::none;
+    }
+
+    // Asked only when a caller guards the pass. This game does not.
+    sched::Guard guard() { return sched::Guard::stop; }
+};
+
+StepFault as_step(sched::Fault fault) noexcept {
+    switch (fault) {
+    case sched::Fault::none:
+        return StepFault::none;
+    case sched::Fault::budget_spent:
+        return StepFault::order_budget_spent;
+    case sched::Fault::not_queued:
+        return StepFault::order_not_queued;
+    case sched::Fault::no_type:
+        return StepFault::untyped_unit;
+    }
+    return StepFault::none;
 }
 } // namespace
 
@@ -138,191 +268,73 @@ bool unit_selectable(const oa::World& w, const oa::Unit& u) {
     return !parent || (w.units[parent].flags & OA_UNIT_FLAG_AIR_BASE) != 0;
 }
 
-StepFault remove_order(OrderQueue& q, oa::Unit& u, Order& o, Host& h) {
-    Order* original = q.primary;
-    Order** link = (o.flags & secondary_flag) ? &q.secondary : &q.primary;
-    std::size_t budget = default_order_budget;
-    while (*link && *link != &o) {
-        if (!spend(budget))
-            return StepFault::order_budget_spent;
-        link = &(*link)->next;
-    }
-    if (!*link)
-        return StepFault::none;
-    *link = o.next;
-    if (&o != original)
-        o.flags |= detached_flag;
-    h.destroy_order(u, o);
-    return StepFault::none;
+StepFault remove_order(OrderQueue& queue, oa::Unit& unit, Order& order, Host& host) {
+    TaBinder binder;
+    binder.queue = &queue;
+    binder.unit = &unit;
+    binder.host = &host;
+    return as_step(sched::remove_order(binder, order));
 }
 
-StepFault rotate_primary(OrderQueue& q, Order& o) {
-    Order** link = &q.primary;
-    std::size_t budget = default_order_budget;
-    while (*link != &o) {
-        if (!spend(budget))
-            return StepFault::order_budget_spent;
-        if (!*link)
-            return StepFault::order_not_queued;
-        link = &(*link)->next;
-    }
-    // The tail is found before the order is unlinked, so a walk that runs out
-    // of budget leaves the queue as it was.
-    Order** tail = &o.next;
-    while (*tail) {
-        if (!spend(budget))
-            return StepFault::order_budget_spent;
-        tail = &(*tail)->next;
-    }
-    if (tail == &o.next)
-        return StepFault::none;
-    *link = o.next;
-    *tail = &o;
-    o.next = nullptr;
-    return StepFault::none;
+StepFault rotate_primary(OrderQueue& queue, Order& order) {
+    TaBinder binder;
+    binder.queue = &queue;
+    return as_step(sched::rotate_primary(binder, order));
 }
 
-StepFault clear_orders(OrderQueue& q, oa::Unit& u, bool all, Host& h) {
-    Order* original = q.primary;
-    Order** link = &q.primary;
-    std::size_t budget = default_order_budget;
-    while (*link) {
-        if (!spend(budget))
-            return StepFault::order_budget_spent;
-        Order& o = **link;
-        if (!all && (o.preserve_flags & 4))
-            link = &o.next;
-        else {
-            *link = o.next;
-            if (&o != original)
-                o.flags |= detached_flag;
-            h.destroy_order(u, o);
-        }
-    }
-    if (all)
-        while (q.secondary) {
-            if (!spend(budget))
-                return StepFault::order_budget_spent;
-            if (const auto fault = remove_order(q, u, *q.secondary, h); fault != StepFault::none)
-                return fault;
-        }
-    return StepFault::none;
+StepFault clear_orders(OrderQueue& queue, oa::Unit& unit, bool all, Host& host) {
+    TaBinder binder;
+    binder.queue = &queue;
+    binder.unit = &unit;
+    binder.host = &host;
+    return as_step(sched::clear_orders(binder, all));
 }
 
-namespace {
-/// Reports an order its handler ended, when the host asks to hear it.
-void report_ended(Host& host, const oa::Unit& unit, const Order& order, bool done) {
-    if (host.order_ends.ended != nullptr)
-        host.order_ends.ended(host.order_ends.context, unit, order, done);
-}
-} // namespace
-
-StepFault primary_orders(oa::World& w, OrderQueue& q, oa::Unit& u, Host& h, std::size_t budget) {
-    for (;;) {
-        if (!spend(budget))
-            return StepFault::order_budget_spent;
-        Order* o = q.primary;
-        if (!o) {
-            if (locally_simulated(w, u)) {
-                const auto* def = type(w, u);
-                if (!def)
-                    return StepFault::untyped_unit;
-                if (def->default_mission_type != 0)
-                    h.queue_default_mission(w, u);
-            }
-            return StepFault::none;
-        }
-        if (o->wake_tick <= w.game.tick) {
-            o->wake_tick = 0xffffffffu;
-            o->raised_events |= timer_event;
-        }
-        const auto events = (static_cast<uint32_t>(u.events) | o->raised_events) & o->wait_events;
-        if (o->wait_events && !events)
-            return StepFault::none;
-        u.events = static_cast<uint16_t>(u.events & ~events);
-        o->wait_events = 0;
-        o->raised_events &= ~events;
-        if (events & weapon_event)
-            for (uint32_t slot = 0; slot < 3; ++slot)
-                h.clear_weapon_target(u, slot);
-        const auto result = h.dispatch_mission(w, u, *o, events);
-        switch (result) {
-        case 0:
-            o->phase = 0;
-            break;
-        case 1:
-            ++o->phase;
-            break;
-        case 2:
-        case 4:
-            break;
-        case 3:
-            wait(w, *o, h, 15);
-            break;
-        case 5:
-        case 8:
-            report_ended(h, u, *o, result == 5);
-            if (const auto fault = remove_order(q, u, *o, h); fault != StepFault::none)
-                return fault;
-            break;
-        case 6:
-            if (const auto fault = rotate_primary(q, *o); fault != StepFault::none)
-                return fault;
-            break;
-        case 9:
-            o->flags |= retry_flag;
-            if (o->next) {
-                report_ended(h, u, *o, false);
-                if (const auto fault = remove_order(q, u, *o, h); fault != StepFault::none)
-                    return fault;
-            } else {
-                o->phase = 0;
-                wait(w, *o, h, 30);
-            }
-            break;
-        default:
-            report_ended(h, u, *o, false);
-            return clear_orders(q, u, true, h);
-        }
-    }
+StepFault primary_orders(
+    oa::World& world, OrderQueue& queue, oa::Unit& unit, Host& host, std::size_t budget
+) {
+    TaBinder binder;
+    binder.world = &world;
+    binder.queue = &queue;
+    binder.unit = &unit;
+    binder.host = &host;
+    binder.budget = budget;
+    return as_step(sched::primary_orders(binder));
 }
 
-StepFault secondary_orders(oa::World& w, OrderQueue& q, oa::Unit& u, Host& h, std::size_t budget) {
-    for (;;) {
-        Order* o = q.secondary;
-        while (o && o->wait_events && o->wake_tick > w.game.tick) {
-            if (!spend(budget))
-                return StepFault::order_budget_spent;
-            o = o->next;
+StepFault secondary_orders(
+    oa::World& world, OrderQueue& queue, oa::Unit& unit, Host& host, std::size_t budget
+) {
+    TaBinder binder;
+    binder.world = &world;
+    binder.queue = &queue;
+    binder.unit = &unit;
+    binder.host = &host;
+    binder.budget = budget;
+    return as_step(sched::secondary_orders(binder));
+}
+
+Order* find_order(const OrderQueue& queue, uint8_t kind) noexcept {
+    struct Find {
+        using Order = ::oa::sim::simulation_state::Order;
+        using Link = Order*;
+        const OrderQueue& queue;
+
+        Order* list_for_kind(uint8_t sought) const {
+            if (sought == build_weapon_kind || sought == self_destruct_kind)
+                return queue.secondary;
+            return queue.primary;
         }
-        if (!o)
-            return StepFault::none;
-        if (!spend(budget))
-            return StepFault::order_budget_spent;
-        o->wait_events = 0;
-        const auto result = h.dispatch_mission(w, u, *o, 0);
-        switch (result) {
-        case 0:
-            o->phase = 0;
-            break;
-        case 1:
-            ++o->phase;
-            break;
-        case 2:
-        case 4:
-            break;
-        case 3:
-            wait(w, *o, h, 15);
-            break;
-        case 6:
-        case 7:
-            return remove_order(q, u, *o, h);
-        default:
-            if (const auto fault = remove_order(q, u, *o, h); fault != StepFault::none)
-                return fault;
-            break;
-        }
-    }
+
+        Order* next_of(const Order& order) const { return order.next; }
+
+        Order* at(Link link) const { return link; }
+
+        uint8_t kind(const Order& order) const { return order.kind; }
+    };
+
+    Find finder{queue};
+    return sched::find_order(finder, kind);
 }
 
 StepFault update_height(oa::World& w, oa::Unit& u, Host& h) {

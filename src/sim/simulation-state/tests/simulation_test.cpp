@@ -157,6 +157,175 @@ void ended_orders_are_reported() {
     }
 }
 
+// Numbers the order passes keep: a past wake, the retry draw, a weapon bit that
+// is only the weapon bit, and a list walk of the order budget.
+void pinned_order_numbers() {
+    TestWorld tw(2, 2);
+    auto& world = *tw;
+    Fixture host;
+    auto& unit = tw.units[1];
+    unit.def = oa::oa_ref_from_index(1);
+    auto& player = tw.player(0);
+    player.in_use = 1;
+    player.status = 1;
+    unit.owner = oa::world_player_ref_of(&world, &player);
+    auto& queue = tw.orders[1];
+    Order order{};
+    queue.primary = &order;
+    world.game.tick = 100;
+    host.handler = [](Unit&, Order&) { return 2; };
+    CHECK(primary_orders(world, queue, unit, host, 1) == StepFault::order_budget_spent);
+    CHECK(order.wake_tick == 0xffffffffu);
+    CHECK(order.raised_events == 1);
+
+    order = {};
+    queue.primary = &order;
+    order.wake_tick = 200;
+    world.game.tick = 100;
+    host.random_value = 4;
+    host.calls.clear();
+    host.handler = [](Unit&, Order&) { return 9; };
+    primary_orders(world, queue, unit, host);
+    CHECK(order.wake_tick == 134);
+    CHECK(order.flags == 0x80);
+    CHECK(host.calls == std::vector<std::string>({"dispatch", "random30"}));
+
+    order = {};
+    queue.primary = &order;
+    order.wake_tick = 200;
+    order.wait_events = 0x10000;
+    order.raised_events = 0x10000;
+    host.calls.clear();
+    host.random_value = 4;
+    host.handler = [](Unit&, Order&) { return 3; };
+    primary_orders(world, queue, unit, host);
+    CHECK(
+        host.calls ==
+        std::vector<std::string>({"weapon0", "weapon1", "weapon2", "dispatch", "random15"})
+    );
+
+    order = {};
+    queue.primary = &order;
+    order.wake_tick = 200;
+    order.wait_events = 1;
+    order.raised_events = 1;
+    host.calls.clear();
+    host.handler = [](Unit&, Order&) { return 2; };
+    CHECK(primary_orders(world, queue, unit, host, 1) == StepFault::order_budget_spent);
+    CHECK(host.calls == std::vector<std::string>({"dispatch"}));
+
+    order = {};
+    order.flags = 1;
+    queue.primary = &order;
+    queue.secondary = nullptr;
+    unit.id = 9;
+    host.seen_id = 0;
+    remove_order(queue, unit, order, host);
+    CHECK(queue.primary == nullptr);
+    CHECK(host.seen_id == 9);
+
+    order = {};
+    order.preserve_flags = 1;
+    queue.primary = &order;
+    unit.id = 9;
+    host.seen_id = 0;
+    clear_orders(queue, unit, false, host);
+    CHECK(queue.primary == nullptr);
+    CHECK(host.seen_id == 9);
+
+    Order secondary_weapon{};
+    Order secondary_destruct{};
+    secondary_weapon.kind = 13;
+    secondary_destruct.kind = 38;
+    secondary_weapon.next = &secondary_destruct;
+    Order primary_stop{};
+    primary_stop.kind = 45;
+    const OrderQueue seeker{&primary_stop, &secondary_weapon};
+    CHECK(find_order(seeker, 38) == &secondary_destruct);
+    CHECK(find_order(seeker, 13) == &secondary_weapon);
+    CHECK(find_order(seeker, 45) == &primary_stop);
+
+    queue.primary = nullptr;
+    queue.secondary = nullptr;
+    host.calls.clear();
+    CHECK(primary_orders(world, queue, unit, host) == StepFault::none);
+    CHECK(host.calls.empty());
+    tw.defs[1].default_mission_type = 7;
+    primary_orders(world, queue, unit, host);
+    CHECK(host.calls == std::vector<std::string>({"idle"}));
+    host.calls.clear();
+    tw.defs[1].default_mission_type = 0;
+    primary_orders(world, queue, unit, host);
+    CHECK(host.calls.empty());
+    player.status = 3;
+    tw.defs[1].default_mission_type = 7;
+    primary_orders(world, queue, unit, host);
+    CHECK(host.calls.empty());
+    player.status = 1;
+    unit.def = oa::oa_ref32{0};
+    CHECK(primary_orders(world, queue, unit, host) == StepFault::untyped_unit);
+
+    constexpr std::size_t walk_bound = 100000;
+    std::vector<Order> tail(walk_bound + 1);
+    for (std::size_t index = 0; index < walk_bound; ++index)
+        tail[index].next = &tail[index + 1];
+    OrderQueue long_queue;
+    long_queue.primary = &tail[0];
+    CHECK(rotate_primary(long_queue, tail[walk_bound]) == StepFault::none);
+    std::vector<Order> over(walk_bound + 2);
+    for (std::size_t index = 0; index + 1 < over.size(); ++index)
+        over[index].next = &over[index + 1];
+    long_queue.primary = &over[0];
+    CHECK(rotate_primary(long_queue, over[walk_bound + 1]) == StepFault::order_budget_spent);
+    CHECK(long_queue.primary == &over[0]);
+    CHECK(over[0].next == &over[1]);
+
+    Order kept{};
+    kept.flags = 4;
+    queue.primary = nullptr;
+    queue.secondary = &kept;
+    host.calls.clear();
+    unit.id = 9;
+    host.seen_id = 0;
+    host.handler = [](Unit&, Order&) { return 2; };
+    CHECK(secondary_orders(world, queue, unit, host, 1) == StepFault::order_budget_spent);
+    CHECK(queue.secondary == &kept);
+    CHECK(host.seen_id == 9);
+    CHECK(host.calls == std::vector<std::string>({"dispatch"}));
+    host.calls.clear();
+    host.handler = [](Unit&, Order&) { return 4; };
+    CHECK(secondary_orders(world, queue, unit, host, 1) == StepFault::order_budget_spent);
+    CHECK(queue.secondary == &kept);
+    CHECK(kept.phase == 0);
+
+    Order stop_head{};
+    Order stop_tail{};
+    stop_head.flags = 4;
+    stop_tail.flags = 4;
+    stop_head.next = &stop_tail;
+    queue.primary = nullptr;
+    queue.secondary = &stop_head;
+    host.calls.clear();
+    host.handler = [](Unit&, Order&) { return 6; };
+    CHECK(secondary_orders(world, queue, unit, host) == StepFault::none);
+    CHECK(queue.secondary == &stop_tail);
+    CHECK(stop_tail.flags == 4);
+    CHECK(host.calls == std::vector<std::string>({"dispatch", "destroy"}));
+
+    // A full clear also empties the second list; its order was not the primary head.
+    Order full_head{};
+    Order full_side{};
+    full_side.flags = 4;
+    queue.primary = &full_head;
+    queue.secondary = &full_side;
+    host.calls.clear();
+    CHECK(clear_orders(queue, unit, true, host) == StepFault::none);
+    CHECK(queue.primary == nullptr && queue.secondary == nullptr);
+    CHECK(full_head.flags == 0);
+    CHECK(full_side.flags == 5);
+    CHECK(host.calls == std::vector<std::string>({"destroy", "destroy"}));
+}
+
 int main() {
     Player inactive{};
     CHECK(!player_active(inactive));
@@ -626,5 +795,6 @@ int main() {
             );
     }
     ended_orders_are_reported();
+    pinned_order_numbers();
     std::cout << "simulation state tests passed\n";
 }

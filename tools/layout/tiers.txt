@@ -177,6 +177,7 @@ src/sim/meteor shared
 src/sim/mission-units totala
 src/sim/model-runtime totala
 src/sim/occupy shared
+src/sim/order-scheduler shared
 src/sim/piece-query shared
 src/sim/profile shared
 src/sim/scenario totala

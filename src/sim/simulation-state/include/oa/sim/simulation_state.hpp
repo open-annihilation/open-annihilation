@@ -81,14 +81,7 @@ struct OrderQueue {
 /// @param queue the unit's order lists
 /// @param kind mission kind
 /// @return the first matching order, or null
-[[nodiscard]] inline Order* find_order(const OrderQueue& queue, uint8_t kind) noexcept {
-    const bool secondary = kind == 13 || kind == 38;
-    for (auto* order = secondary ? queue.secondary : queue.primary; order != nullptr;
-         order = order->next)
-        if (order->kind == kind)
-            return order;
-    return nullptr;
-}
+[[nodiscard]] Order* find_order(const OrderQueue& queue, uint8_t kind) noexcept;
 
 /// Finds the smallest player mark in 1..10 that no active player holds in Player.machine_group.
 ///

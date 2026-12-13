@@ -73,6 +73,7 @@ struct Fixture final : Host {
     /// @param e events that woke it
     /// @return the handler's result, or 3 (wait) without one
     uint32_t dispatch_mission(World&, Unit& u, Order& o, uint32_t e) override {
+        seen_id = u.id;
         calls.push_back("dispatch");
         events.push_back(e);
         return handler ? handler(u, o) : 3;
@@ -100,8 +101,14 @@ struct Fixture final : Host {
         calls.push_back("weapon" + std::to_string(n));
     }
 
-    /// Records a destroyed order.
-    void destroy_order(Unit&, Order&) override { calls.push_back("destroy"); }
+    /// Records a destroyed order and the unit it belonged to.
+    void destroy_order(Unit& unit, Order&) override {
+        seen_id = unit.id;
+        calls.push_back("destroy");
+    }
+
+    // Identity of the unit the last dispatch or destruction named.
+    uint16_t seen_id{};
 
     /// Records a script step.
     void tick_script(Unit&, uint32_t) override { calls.push_back("script"); }

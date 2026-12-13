@@ -1,8 +1,12 @@
 # Simulation state
 
 The first slice of the per-tick unit update: player eligibility, the unit sweep
-and its timers, health percentage history, both order schedulers, order-queue
+and its timers, health percentage history, the order passes, order-queue
 changes and height correction. It is not a complete movement or combat engine.
+
+The order passes are the shared scheduler in
+`../order-scheduler/README.md`. This module supplies this game's order record,
+its list heads, its sleep draw and its result numbers.
 
 Call `oa::sim::simulation_state::update_units(world, orders, host)` from the game
 loop's unit-movement step (`Step::tick_unit_movement`) with the game tick
