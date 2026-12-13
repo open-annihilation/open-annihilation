@@ -73,7 +73,10 @@ int32_t line_height(void*, Handle) {
     return 12;
 }
 
+int g_key_queries = 0;
+
 bool key_down(void*, int32_t k) {
+    ++g_key_queries;
     return (k == key::shift && g_fakes.shift) || (k == key::control && g_fakes.control);
 }
 
@@ -190,6 +193,18 @@ void test_colours() {
     single_edit_set_caret_color(edit, 1, 2, 3, 4);
     check(g_color_releases == releases + 1, "an unset caret colour is not released");
     check(rgba_of(edit->caret_color) == 0x01020304u, "new caret colour");
+    window_destroy(&edit->base);
+}
+
+// Home reads Shift once. A typed character reads no modifier.
+void test_home_reads_shift_once() {
+    SingleEdit* edit = make_edit(false);
+    g_key_queries = 0;
+    press(edit, key::home);
+    check(g_key_queries == 1, "Home in a single edit reads Shift once");
+    g_key_queries = 0;
+    press(edit, 'a');
+    check(g_key_queries == 0, "a typed character reads no modifier");
     window_destroy(&edit->base);
 }
 
@@ -414,6 +429,7 @@ int main(int argc, char** argv) {
     }
     const Services previous = services_install(fake_services());
     test_defaults();
+    test_home_reads_shift_once();
     test_colours();
     test_typing_and_erasing();
     test_selection();

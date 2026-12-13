@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "oa/boneyards/operations.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "ops_defaults.hpp"
 
@@ -25,7 +26,11 @@ bool forward_right_down(Window* self, const Message* msg) {
 }
 
 bool window_is_pressed(const Window* self) {
-    return self->states.current == button_state::pressed;
+    struct Pressed {
+        int32_t state(const Window& window) const { return window.states.current; }
+    };
+
+    return ops::window_is_pressed(self, button_state::pressed, Pressed{});
 }
 
 } // namespace detail
@@ -35,6 +40,50 @@ namespace {
 using detail::forward_left_down;
 using detail::forward_left_up;
 using detail::forward_right_down;
+
+/// Field and service calls for the button handlers.
+struct ControlAccess {
+    int32_t state(const Window& self) const { return self.states.current; }
+
+    int32_t state_count(const Window& self) const { return self.states.count; }
+
+    void set_state(Window& self, int32_t value) const { self.states.current = value; }
+
+    int32_t sound_at(const Window& self, int32_t index) const { return self.states.sounds[index]; }
+
+    void play_sound(int32_t handle) const { sound_play(handle); }
+
+    Window* parent(const Window* self) const { return self->parent; }
+
+    void release_capture() const { services_desktop_release_capture(); }
+
+    Window* captured() const { return services_desktop_captured(); }
+
+    bool contains(Window* self, int32_t x, int32_t y) const {
+        return self->ops->contains(self, x, y);
+    }
+
+    int32_t message_x(const Message* msg) const { return msg->x; }
+
+    int32_t message_y(const Message* msg) const { return msg->y; }
+
+    uint32_t message_buttons(const Message* msg) const { return msg->buttons; }
+
+    int32_t cursor(const Window& self) const { return self.cursor; }
+
+    void apply_cursor(int32_t cursor) const { cursor_set(cursor); }
+
+    const Message* null_message() const { return nullptr; }
+
+    void deliver_notify(
+        Window* parent, Window* source, int32_t code, int32_t value, const Message* msg
+    ) const {
+        Notify notify{static_cast<NotifyCode>(code), source, value, msg};
+        parent->ops->on_notify(parent, &notify);
+    }
+
+    void activate(Window* self) const;
+};
 
 constexpr int32_t k_button_states = button_state::count;
 constexpr int32_t k_check_box_states = 5;
@@ -196,8 +245,17 @@ void button_set_caption(Window* self, const char* text, int32_t style) {
 ///
 /// @param self button that was used
 void button_activate(Window* self) {
-    window_play_sound(self, 2);
-    window_notify_parent(self, NotifyCode::activated, 0);
+    ops::button_activate(
+        self,
+        2,
+        static_cast<int32_t>(NotifyCode::activated),
+        ops::ActivateOrder::sound_first,
+        ControlAccess{}
+    );
+}
+
+void ControlAccess::activate(Window* self) const {
+    button_activate(self);
 }
 
 /// Draws a button: its face, its caption and, while focused, the focus frame.
@@ -274,21 +332,10 @@ bool button_left_down(Window* self, const Message* /*msg*/) {
 ///     handled
 /// @return true (handled), or false for a null message
 bool button_left_up(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    services_desktop_release_capture();
     // A toolkit button has one pressed state and returns to Unpressed.
     static constexpr int32_t pressed[] = {button_state::pressed};
     const PressRule release{pressed, 1, button_state::unpressed};
-    int32_t next = 0;
-    if (take_press_release(self->states, &WindowStates::current, release, next)) {
-        window_set_state(self, next);
-        if (self->ops->contains(self, msg->x, msg->y)) {
-            button_activate(self);
-        }
-    }
-    return true;
+    return ops::button_left_up(self, msg, release, ControlAccess{});
 }
 
 /// Tracks a held pointer the button has captured: Pressed while over the
@@ -420,15 +467,14 @@ bool scroll_button_left_down(Window* self, const Message* /*msg*/) {
 /// @param msg left_up message; null is not handled
 /// @return true (handled), or false for a null message
 bool scroll_button_left_up(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    services_desktop_release_capture();
-    window_notify_parent(self, NotifyCode::scroll_released, 0);
-    if (self->states.current == button_state::pressed) {
-        window_set_state(self, button_state::unpressed);
-    }
-    return true;
+    return ops::scroll_button_left_up(
+        self,
+        msg,
+        button_state::pressed,
+        button_state::unpressed,
+        static_cast<int32_t>(NotifyCode::scroll_released),
+        ControlAccess{}
+    );
 }
 
 /// Tracks a held pointer the button has captured and reports each move to the
@@ -445,22 +491,16 @@ bool scroll_button_left_up(Window* self, const Message* msg) {
 /// @return true; for a disabled button the default mouse_move result; false
 ///     for a null message
 bool scroll_button_mouse_move(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    if ((msg->buttons & button_any) != 0 && services_desktop_captured() == self) {
-        if (self->states.current == button_state::disabled) {
-            services_desktop_release_capture();
-            return window_default_mouse_move(self, msg);
-        }
-        const bool inside = self->ops->contains(self, msg->x, msg->y);
-        window_set_state(self, inside ? button_state::pressed : button_state::unpressed);
-        if (self->parent != nullptr) {
-            Notify notify{NotifyCode::dragged, self, 0, msg};
-            self->parent->ops->on_notify(self->parent, &notify);
-        }
-    }
-    return true;
+    return ops::scroll_button_mouse_move(
+        self,
+        msg,
+        button_state::disabled,
+        button_state::pressed,
+        button_state::unpressed,
+        static_cast<int32_t>(NotifyCode::dragged),
+        button_any,
+        ControlAccess{}
+    );
 }
 
 constexpr WindowOps make_scroll_button_ops() {

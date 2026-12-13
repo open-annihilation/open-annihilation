@@ -1,6 +1,14 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
+# Shared record operations. Header only: no toolkit library, so a caller
+# whose records are not toolkit windows does not link the presenter.
+add_library(oa-boneyards-toolkit-records INTERFACE)
+add_library(oa::boneyards::toolkit_records ALIAS oa-boneyards-toolkit-records)
+target_include_directories(oa-boneyards-toolkit-records INTERFACE
+  "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_compile_features(oa-boneyards-toolkit-records INTERFACE cxx_std_20)
+
 file(GLOB oa_boneyards_toolkit_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
 # The faces that travel with the game are compiled into the game and the chat
 # test, not into this library, so a toolkit test keeps linking without them.
@@ -33,6 +41,42 @@ if(BUILD_TESTING)
   target_include_directories(oa-boneyards-toolkit-fixtures INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/share")
   file(GLOB oa_boneyards_toolkit_tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/*_test.cpp")
+  # The shape check links only the header library. The toolkit window check
+  # lives in the window test, which links the toolkit.
+  list(FILTER oa_boneyards_toolkit_tests EXCLUDE REGEX "records_shape_test\\.cpp$")
+  list(FILTER oa_boneyards_toolkit_tests EXCLUDE REGEX "kingdoms_records_test\\.cpp$")
+  list(FILTER oa_boneyards_toolkit_tests EXCLUDE REGEX "window_test\\.cpp$")
+  list(FILTER oa_boneyards_toolkit_tests EXCLUDE REGEX "single_edit_test\\.cpp$")
+  list(FILTER oa_boneyards_toolkit_tests EXCLUDE REGEX "gamepad_focus_test\\.cpp$")
+  add_executable(oa-boneyards-records-shape-test tests/records_shape_test.cpp)
+  target_link_libraries(oa-boneyards-records-shape-test PRIVATE oa-boneyards-toolkit-records)
+  oa_boneyards_ctest_name(oa_records_ctest_name "boneyards-records-shape-test")
+  add_test(NAME ${oa_records_ctest_name} COMMAND oa-boneyards-records-shape-test)
+  set_tests_properties(${oa_records_ctest_name} PROPERTIES TIMEOUT 120)
+  # Instantiates the shared operations over packed records. The kingdoms
+  # header is included only from this test. It links no presenter archive.
+  add_executable(oa-boneyards-kingdoms-records-test tests/kingdoms_records_test.cpp)
+  target_link_libraries(oa-boneyards-kingdoms-records-test PRIVATE
+    oa-boneyards-toolkit-records oa-kingdoms-core-ui)
+  oa_boneyards_ctest_name(oa_kingdoms_records_ctest_name "boneyards-kingdoms-records-test")
+  add_test(NAME ${oa_kingdoms_records_ctest_name} COMMAND oa-boneyards-kingdoms-records-test)
+  set_tests_properties(${oa_kingdoms_records_ctest_name} PROPERTIES TIMEOUT 120)
+  add_executable(oa-boneyards-window-test tests/window_test.cpp)
+  add_executable(oa-boneyards-single-edit-test tests/single_edit_test.cpp)
+  add_executable(oa-boneyards-gamepad-focus-test tests/gamepad_focus_test.cpp)
+  foreach(test_id IN ITEMS window-test single-edit-test gamepad-focus-test)
+    target_link_libraries(oa-boneyards-${test_id} PRIVATE oa-boneyards-toolkit oa-formats-hpi
+      oa-boneyards-tests-installs oa-boneyards-toolkit-fixtures oa-options)
+  endforeach()
+  oa_boneyards_ctest_name(oa_window_ctest_name "boneyards-window-test")
+  add_test(NAME ${oa_window_ctest_name} COMMAND oa-boneyards-window-test)
+  set_tests_properties(${oa_window_ctest_name} PROPERTIES TIMEOUT 120)
+  oa_boneyards_ctest_name(oa_single_edit_ctest_name "boneyards-single-edit-test")
+  add_test(NAME ${oa_single_edit_ctest_name} COMMAND oa-boneyards-single-edit-test)
+  set_tests_properties(${oa_single_edit_ctest_name} PROPERTIES TIMEOUT 120)
+  oa_boneyards_ctest_name(oa_gamepad_ctest_name "boneyards-gamepad-focus-test")
+  add_test(NAME ${oa_gamepad_ctest_name} COMMAND oa-boneyards-gamepad-focus-test)
+  set_tests_properties(${oa_gamepad_ctest_name} PROPERTIES TIMEOUT 120)
   foreach(test_source IN LISTS oa_boneyards_toolkit_tests)
     get_filename_component(test_name "${test_source}" NAME_WE)
     string(REPLACE "_" "-" test_id "${test_name}")

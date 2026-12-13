@@ -264,13 +264,6 @@ struct Window {
     uint8_t access_set{0};
 };
 
-/// Member pointers for a toolkit window's rectangle.
-///
-/// @return x, y, width and height of Window
-[[nodiscard]] inline WindowGeometry<Window> boneyards_window_geometry() noexcept {
-    return {&Window::x, &Window::y, &Window::width, &Window::height};
-}
-
 // Class names used by `is_class`.
 namespace class_name {
 inline constexpr const char* gadget = "Gadget";

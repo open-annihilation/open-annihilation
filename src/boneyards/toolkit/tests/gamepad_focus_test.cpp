@@ -37,8 +37,10 @@ void log_notify(Window*, const Notify* notify) {
 }
 
 uint8_t g_keys[0x200];
+int g_key_queries = 0;
 
 bool key_is_down(void*, int32_t key) {
+    ++g_key_queries;
     return key >= 0 && key < 0x200 && g_keys[key] != 0;
 }
 
@@ -797,6 +799,15 @@ int main() {
     texts.release = caption_release;
     services.texts = &texts;
     services_install(services);
+
+    // A letter is not Tab or F6, so routing it reads no modifier.
+    g_key_queries = 0;
+    desktop_set_focus(&desktop, nullptr);
+    Message letter{};
+    letter.code = MessageCode::key_down;
+    letter.key = 'a';
+    desktop_route(&desktop, &letter);
+    check(g_key_queries == 0, "a letter routed through a desktop reads no modifier");
 
     Window* host = gadget_create();
     host->ops = &host_ops;

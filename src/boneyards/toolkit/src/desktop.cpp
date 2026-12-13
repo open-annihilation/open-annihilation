@@ -995,12 +995,11 @@ bool route_key(Desktop* desktop, const Message* msg) {
     if (msg->code == MessageCode::key_down) {
         const bool confined = navigation_confined(desktop);
         const KeyCodes keys = toolkit_keys();
-        const bool shift = input_key_down(keys.shift);
         if (nav_command(msg->key, keys) == NavCommand::tab && confined)
-            return move_tab(desktop, shift);
+            return move_tab(desktop, input_key_down(keys.shift));
         if (nav_command(msg->key, keys) == NavCommand::f6 &&
             (confined || (desktop->focus == nullptr && region_shown(desktop))))
-            return move_f6(desktop, shift);
+            return move_f6(desktop, input_key_down(keys.shift));
     }
     Window* modal = top_modal(desktop);
     const bool outside = focus_outside(modal, desktop->focus);

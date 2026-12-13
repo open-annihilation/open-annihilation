@@ -49,10 +49,18 @@ void show_item(Window* cell, const char* name, int32_t value, const Handle* imag
 /// @param[in,out] self grid (a GridBox record) that was placed
 void grid_box_create_cells(Window* self) {
     GridBox* grid = as_grid(self);
-    const GridShape<GridBox> shape{
-        &GridBox::cell_width, &GridBox::cell_height, &GridBox::rows, &GridBox::columns
+
+    struct GridAccess {
+        int32_t rows(const GridBox& self) const { return self.rows; }
+
+        int32_t columns(const GridBox& self) const { return self.columns; }
+
+        int32_t cell_width(const GridBox& self) const { return self.cell_width; }
+
+        int32_t cell_height(const GridBox& self) const { return self.cell_height; }
     };
-    place_grid_cells(*grid, shape, self->x, self->y, [&](const CellPlace& place) {
+
+    place_grid_cells(*grid, self->x, self->y, GridAccess{}, [&](const CellPlace& place) {
         Window* cell = gadget_create();
         window_create(cell, k_empty_cell, place.x, place.y, place.width, place.height, self, false);
         for (int32_t i = 0; i < k_cell_handles; ++i) {

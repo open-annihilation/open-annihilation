@@ -8,10 +8,327 @@
 
 #include "list.hpp"
 #include "ops_defaults.hpp"
+#include "oa/boneyards/operations.hpp"
 #include "oa/boneyards/toolkit.hpp"
 
 namespace oa::boneyards {
 namespace {
+
+/// Reads and writes a toolkit window, and calls the toolkit services. The
+/// shared operations call these instead of taking a pointer to a member.
+struct WindowAccess {
+    int32_t x(const Window& self) const { return self.x; }
+
+    int32_t y(const Window& self) const { return self.y; }
+
+    int32_t width(const Window& self) const { return self.width; }
+
+    int32_t height(const Window& self) const { return self.height; }
+
+    void set_x(Window& self, int32_t value) const { self.x = value; }
+
+    void set_y(Window& self, int32_t value) const { self.y = value; }
+
+    void set_width(Window& self, int32_t value) const { self.width = value; }
+
+    void set_height(Window& self, int32_t value) const { self.height = value; }
+
+    Window* parent(const Window* self) const { return self->parent; }
+
+    void set_parent(Window& self, Window* parent) const { self.parent = parent; }
+
+    uint8_t shown(const Window* self) const { return self->visible; }
+
+    void set_shown(Window& self, uint8_t value) const { self.visible = value; }
+
+    char* name(const Window& self) const { return self.name; }
+
+    void set_name(Window& self, char* value) const { self.name = value; }
+
+    int32_t state(const Window& self) const { return self.states.current; }
+
+    int32_t state(const WindowStates& self) const { return self.current; }
+
+    int32_t state_count(const Window& self) const { return self.states.count; }
+
+    int32_t state_count(const WindowStates& self) const { return self.count; }
+
+    void set_state(Window& self, int32_t value) const { self.states.current = value; }
+
+    void set_state(WindowStates& self, int32_t value) const { self.current = value; }
+
+    void set_state_count(Window& self, int32_t value) const { self.states.count = value; }
+
+    uint8_t focusable(const Window& self) const { return self.focusable; }
+
+    void set_focusable(Window& self, uint8_t value) const { self.focusable = value; }
+
+    uint8_t focused(const Window& self) const { return self.focused; }
+
+    uint8_t keep_place(const Window& self) const { return self.keep_place; }
+
+    void set_keep_place(Window& self, uint8_t value) const { self.keep_place = value; }
+
+    int32_t cursor(const Window& self) const { return self.cursor; }
+
+    void set_cursor_id(Window& self, int32_t value) const { self.cursor = value; }
+
+    int32_t color(const Window& self) const { return self.color; }
+
+    void set_color(Window& self, int32_t value) const { self.color = value; }
+
+    int32_t font(const Window& self) const { return self.font; }
+
+    void set_font(Window& self, int32_t value) const { self.font = value; }
+
+    int32_t text_handle(const Window& self) const { return self.text_handle; }
+
+    void set_text_handle(Window& self, int32_t value) const { self.text_handle = value; }
+
+    uint8_t reserved(const Window& self) const { return self.reserved_after_text_handle; }
+
+    void set_reserved(Window& self, uint8_t value) const {
+        self.reserved_after_text_handle = value;
+    }
+
+    uint32_t created(const Window& self) const { return self.created; }
+
+    void set_created(Window& self, uint32_t value) const { self.created = value; }
+
+    void clear(Window& self) const { self = Window{}; }
+
+    void set_ops(Window& self, const WindowOps* ops) const { self.ops = ops; }
+
+    int32_t empty_handle() const { return k_no_handle; }
+
+    int32_t child_count(const Window* self) const { return self->children.count; }
+
+    Window* child_at(const Window* self, int32_t index) const {
+        return self->children.items[index];
+    }
+
+    void remove_child_at(Window* self, int32_t index) const {
+        list_remove_at(&self->children, index);
+    }
+
+    bool remove_child(Window* parent, Window* child) const {
+        return list_remove(&parent->children, child);
+    }
+
+    void insert_child(Window* parent, Window* child, int32_t position) const {
+        list_insert_unique(&parent->children, child, position);
+    }
+
+    void add_child(Window* parent, Window* child) const {
+        list_add_unique(&parent->children, child);
+    }
+
+    void free_children(Window* self) const { list_free(&self->children); }
+
+    int32_t image_at(const Window& self, int32_t index) const { return self.states.images[index]; }
+
+    void set_image_at(Window& self, int32_t index, int32_t value) const {
+        self.states.images[index] = value;
+    }
+
+    int32_t text_at(const Window& self, int32_t index) const { return self.states.texts[index]; }
+
+    void set_text_at(Window& self, int32_t index, int32_t value) const {
+        self.states.texts[index] = value;
+    }
+
+    int32_t sound_at(const Window& self, int32_t index) const { return self.states.sounds[index]; }
+
+    void set_sound_at(Window& self, int32_t index, int32_t value) const {
+        self.states.sounds[index] = value;
+    }
+
+    void release_image(int32_t handle) const { image_release(handle); }
+
+    void add_image(int32_t handle) const { image_add_ref(handle); }
+
+    void draw_image(int32_t x, int32_t y, int32_t width, int32_t height, int32_t image) const {
+        image_draw(x, y, width, height, image);
+    }
+
+    void release_text(int32_t handle) const { text_release(handle); }
+
+    int32_t create_text(const char* text, int32_t style) const { return text_create(text, style); }
+
+    void release_sound(int32_t handle) const { sound_release(handle); }
+
+    void play_sound(int32_t handle) const { sound_play(handle); }
+
+    void resize_images(Window& self, int32_t old_count, int32_t count) const {
+        self.states.images =
+            ops::resize_handle_row(self.states.images, old_count, count, k_no_handle);
+    }
+
+    void resize_texts(Window& self, int32_t old_count, int32_t count) const {
+        self.states.texts =
+            ops::resize_handle_row(self.states.texts, old_count, count, k_no_handle);
+    }
+
+    void resize_sounds(Window& self, int32_t old_count, int32_t count) const {
+        self.states.sounds =
+            ops::resize_handle_row(self.states.sounds, old_count, count, k_no_handle);
+    }
+
+    void free_images(Window& self) const { std::free(self.states.images); }
+
+    void free_texts(Window& self) const { std::free(self.states.texts); }
+
+    void free_sounds(Window& self) const { std::free(self.states.sounds); }
+
+    void clear_states(Window& self) const { self.states = WindowStates{}; }
+
+    void release_color(int32_t handle) const { color_release(handle); }
+
+    int32_t create_color(uint8_t r, uint8_t g, uint8_t b, uint8_t a) const {
+        return color_create(r, g, b, a);
+    }
+
+    void fill_color(int32_t x, int32_t y, int32_t width, int32_t height, int32_t color) const {
+        color_fill(x, y, width, height, color);
+    }
+
+    void release_font(int32_t handle) const { font_release(handle); }
+
+    void add_font(int32_t handle) const { font_add_ref(handle); }
+
+    int32_t load_font(const char* name) const { return font_load(name); }
+
+    int32_t desktop_width() const { return services_desktop_width(); }
+
+    int32_t desktop_height() const { return services_desktop_height(); }
+
+    void desktop_add(Window* self) const { services_desktop_add(self); }
+
+    void desktop_remove(Window* self) const { services_desktop_remove(self); }
+
+    void desktop_raise(Window* self) const { services_desktop_raise(self); }
+
+    void desktop_focus(Window* self) const { services_desktop_focus(self); }
+
+    Window* captured() const { return services_desktop_captured(); }
+
+    void release_capture() const { services_desktop_release_capture(); }
+
+    void capture(Window* self) const { services_desktop_capture(self); }
+
+    Window* hover() const { return services_desktop_hover(); }
+
+    void set_hover(Window* self) const { services_desktop_set_hover(self); }
+
+    bool key_is_down(int32_t key) const { return input_key_down(key); }
+
+    void apply_cursor(int32_t cursor) const { cursor_set(cursor); }
+
+    uint32_t next_serial() const;
+
+    void refresh(Window* self) const { self->ops->refresh(self); }
+
+    bool contains(Window* self, int32_t x, int32_t y) const {
+        return self->ops->contains(self, x, y);
+    }
+
+    bool draw(Window* self) const { return self->ops->draw(self); }
+
+    void on_bounds(Window* self) const { self->ops->on_bounds(self); }
+
+    void on_destroy(Window* self) const { self->ops->on_destroy(self); }
+
+    void destroy_slot(Window* self) const { self->ops->destroy(self); }
+
+    Window* focus_target(Window* self, Window* from, bool backwards) const {
+        return self->ops->focus_target(self, from, backwards);
+    }
+
+    void raise(Window* self) const { self->ops->raise(self); }
+
+    bool is_class(Window* self, const char* name) const { return self->ops->is_class(name); }
+
+    Window* child_hit(Window* self, int32_t x, int32_t y) const {
+        return self->ops->child_at(self, x, y);
+    }
+
+    bool key_down(Window* self, const Message* msg) const { return self->ops->key_down(self, msg); }
+
+    bool key_up(Window* self, const Message* msg) const { return self->ops->key_up(self, msg); }
+
+    bool mouse_move(Window* self, const Message* msg) const {
+        return self->ops->mouse_move(self, msg);
+    }
+
+    void pulse(Window* self) const { self->ops->pulse(self); }
+
+    bool on_reserved_2(Window* self) const { return self->ops->on_reserved_2(self); }
+
+    bool on_reserved_3(Window* self) const { return self->ops->on_reserved_3(self); }
+
+    bool focus_gained(Window* self) const { return self->ops->focus_gained(self); }
+
+    bool focus_lost(Window* self) const { return self->ops->focus_lost(self); }
+
+    bool left_down(Window* self, const Message* msg) const {
+        return self->ops->left_down(self, msg);
+    }
+
+    bool left_up(Window* self, const Message* msg) const { return self->ops->left_up(self, msg); }
+
+    bool left_double(Window* self, const Message* msg) const {
+        return self->ops->left_double(self, msg);
+    }
+
+    bool right_down(Window* self, const Message* msg) const {
+        return self->ops->right_down(self, msg);
+    }
+
+    bool right_up(Window* self, const Message* msg) const { return self->ops->right_up(self, msg); }
+
+    bool right_double(Window* self, const Message* msg) const {
+        return self->ops->right_double(self, msg);
+    }
+
+    bool middle_down(Window* self, const Message* msg) const {
+        return self->ops->middle_down(self, msg);
+    }
+
+    bool middle_up(Window* self, const Message* msg) const {
+        return self->ops->middle_up(self, msg);
+    }
+
+    bool middle_double(Window* self, const Message* msg) const {
+        return self->ops->middle_double(self, msg);
+    }
+
+    bool wheel(Window* self, const Message* msg) const { return self->ops->wheel(self, msg); }
+
+    int32_t message_code(const Message* msg) const { return static_cast<int32_t>(msg->code); }
+
+    int32_t message_key(const Message* msg) const { return msg->key; }
+
+    int32_t message_x(const Message* msg) const { return msg->x; }
+
+    int32_t message_y(const Message* msg) const { return msg->y; }
+
+    uint32_t message_buttons(const Message* msg) const { return msg->buttons; }
+
+    Message blank_message(int32_t code) const {
+        Message msg{};
+        msg.code = static_cast<MessageCode>(code);
+        return msg;
+    }
+
+    const Message* null_message() const { return nullptr; }
+
+    void deliver_notify(
+        Window* parent, Window* source, int32_t code, int32_t value, const Message* msg
+    ) const {
+        Notify notify{static_cast<NotifyCode>(code), source, value, msg};
+        parent->ops->on_notify(parent, &notify);
+    }
+};
 
 constexpr int32_t k_default_state_count = 2;
 constexpr int32_t k_state_normal = 1;
@@ -19,62 +336,8 @@ constexpr int32_t k_state_normal = 1;
 // Base state names ("Disabled", "Normal").
 const char* const k_base_state_names[] = {"Disabled", "Normal"};
 
-void release_state_handles(Window* self) {
-    WindowStates& s = self->states;
-    for (int32_t i = 0; i < s.count; ++i) {
-        if (s.images[i] >= 0) {
-            image_release(s.images[i]);
-            s.images[i] = k_no_handle;
-        }
-        if (s.texts[i] >= 0) {
-            text_release(s.texts[i]);
-            s.texts[i] = k_no_handle;
-        }
-        if (s.sounds[i] >= 0) {
-            sound_release(s.sounds[i]);
-            s.sounds[i] = k_no_handle;
-        }
-    }
-}
-
-Handle* resize_handles(Handle* handles, int32_t old_count, int32_t count) {
-    if (count <= 0) {
-        std::free(handles);
-        return nullptr;
-    }
-    auto* resized = static_cast<Handle*>(std::realloc(handles, sizeof(Handle) * count));
-    if (resized == nullptr) {
-        std::abort();
-    }
-    for (int32_t i = old_count; i < count; ++i) {
-        resized[i] = k_no_handle;
-    }
-    return resized;
-}
-
 bool state_in_range(const Window* self, int32_t state) {
     return state >= 0 && state < self->states.count;
-}
-
-// Rectangle a window may occupy: its parent's, or the desktop inset so at
-// least a margin stays visible.
-void movement_bounds(const Window* self, int32_t* x1, int32_t* y1, int32_t* x2, int32_t* y2) {
-    if (self->parent == nullptr) {
-        top_level_limits(
-            *self,
-            boneyards_window_geometry(),
-            services_desktop_width(),
-            services_desktop_height(),
-            toolkit_desktop_margin,
-            x1,
-            y1,
-            x2,
-            y2
-        );
-        return;
-    }
-    const Window* parent = self->parent;
-    parent_limits(parent->x, parent->y, parent->width, parent->height, x1, y1, x2, y2);
 }
 
 } // namespace
@@ -103,25 +366,11 @@ const char* window_plain_state_text(Window* self, int32_t state) {
 }
 
 int32_t window_plain_state_index(Window* self, const char* state_name) {
-    if (state_name == nullptr) {
-        return -1;
-    }
-    // At most the two base names are searched, however many states the
-    // window has.
-    const int32_t limit = self->states.count < 2 ? self->states.count : 2;
-    for (int32_t i = 0; i < limit; ++i) {
-        if (std::strcmp(k_base_state_names[i], state_name) == 0) {
-            return i;
-        }
-    }
-    return -1;
+    return ops::window_plain_state_index(self, state_name, k_base_state_names, 2, WindowAccess{});
 }
 
 const char* window_plain_state_name(Window* self, int32_t state) {
-    if (state < 0 || state >= self->states.count || state >= 2) {
-        return nullptr;
-    }
-    return k_base_state_names[state];
+    return ops::window_plain_state_name(self, state, k_base_state_names, 2, WindowAccess{});
 }
 
 bool window_plain_is_class(const char* name) {
@@ -168,8 +417,8 @@ bool false_window(Window*) {
     return false;
 }
 
-bool window_plain_draw(Window*) {
-    return true;
+bool window_plain_draw(Window* self) {
+    return ops::window_plain_draw(self);
 }
 
 bool false_message(Window*, const Message*) {
@@ -211,52 +460,45 @@ uint32_t next_window_serial() {
 
 } // namespace detail
 
+namespace {
+
+uint32_t WindowAccess::next_serial() const {
+    return detail::next_window_serial();
+}
+
+ops::DispatchCodes toolkit_dispatch_codes() {
+    return {
+        static_cast<int32_t>(MessageCode::draw),
+        static_cast<int32_t>(MessageCode::reserved_2),
+        static_cast<int32_t>(MessageCode::reserved_3),
+        static_cast<int32_t>(MessageCode::focus_gained),
+        static_cast<int32_t>(MessageCode::focus_lost),
+        static_cast<int32_t>(MessageCode::key_down),
+        static_cast<int32_t>(MessageCode::key_up),
+        static_cast<int32_t>(MessageCode::mouse_move),
+        static_cast<int32_t>(MessageCode::left_down),
+        static_cast<int32_t>(MessageCode::left_up),
+        static_cast<int32_t>(MessageCode::left_double),
+        static_cast<int32_t>(MessageCode::right_down),
+        static_cast<int32_t>(MessageCode::right_up),
+        static_cast<int32_t>(MessageCode::right_double),
+        static_cast<int32_t>(MessageCode::middle_down),
+        static_cast<int32_t>(MessageCode::middle_up),
+        static_cast<int32_t>(MessageCode::middle_double),
+        static_cast<int32_t>(MessageCode::wheel),
+    };
+}
+
+} // namespace
+
 constinit const WindowOps k_window_ops = detail::plain_window_ops();
 
 void window_init(Window* self, const WindowOps* ops) {
-    *self = Window{};
-    self->ops = ops;
-    self->focusable = 1;
-    self->color = k_no_handle;
-    self->cursor = -1;
-    self->font = k_no_handle;
-    self->text_handle = k_no_handle;
-    self->reserved_after_text_handle = 1;
-    self->created = detail::next_window_serial();
-    window_set_state_count(self, k_default_state_count);
-    window_set_state(self, k_state_normal);
-    window_set_color(self, 0xFF, 0xFF, 0xFF, 0xFF);
+    ops::window_init(self, ops, k_default_state_count, k_state_normal, WindowAccess{});
 }
 
 void window_release(Window* self) {
-    while (self->children.count > 0) {
-        Window* child = self->children.items[0];
-        if (child == nullptr) {
-            list_remove_at(&self->children, 0);
-            continue;
-        }
-        window_destroy(child);
-    }
-    std::free(self->name);
-    self->name = nullptr;
-    if (self->color >= 0) {
-        color_release(self->color);
-        self->color = k_no_handle;
-    }
-    if (self->font >= 0) {
-        font_release(self->font);
-        self->font = k_no_handle;
-    }
-    release_state_handles(self);
-    if (self->text_handle >= 0) {
-        text_release(self->text_handle);
-        self->text_handle = k_no_handle;
-    }
-    std::free(self->states.images);
-    std::free(self->states.texts);
-    std::free(self->states.sounds);
-    self->states = WindowStates{};
-    list_free(&self->children);
+    ops::window_release(self, WindowAccess{});
 }
 
 Window* window_create_plain() {
@@ -269,34 +511,7 @@ Window* window_create_plain() {
 }
 
 void window_destroy(Window* self) {
-    if (self == nullptr) {
-        return;
-    }
-    if (self->focused != 0) {
-        services_desktop_focus(nullptr);
-    }
-    if (services_desktop_captured() == self) {
-        services_desktop_release_capture();
-    }
-    if (services_desktop_hover() == self) {
-        services_desktop_set_hover(nullptr);
-    }
-    self->ops->on_destroy(self);
-    while (self->children.count > 0) {
-        Window* child = self->children.items[0];
-        if (child == nullptr) {
-            list_remove_at(&self->children, 0);
-            continue;
-        }
-        window_destroy(child);
-    }
-    if (self->parent != nullptr) {
-        list_remove(&self->parent->children, self);
-        self->parent = nullptr;
-    } else {
-        services_desktop_remove(self);
-    }
-    self->ops->destroy(self);
+    ops::window_destroy(self, WindowAccess{});
 }
 
 void window_create(
@@ -309,409 +524,163 @@ void window_create(
     Window* parent,
     bool visible
 ) {
-    window_set_name(self, name);
-    window_set_bounds(self, x, y, width, height, parent, visible);
+    ops::window_create(self, name, x, y, width, height, parent, visible, WindowAccess{});
 }
 
 void window_set_bounds(
     Window* self, int32_t x, int32_t y, int32_t width, int32_t height, Window* parent, bool visible
 ) {
-    self->x = x;
-    self->y = y;
-    self->width = width;
-    self->height = height;
-    window_set_parent(self, parent);
-    self->visible = visible ? 1 : 0;
-    self->ops->on_bounds(self);
+    ops::window_set_bounds(self, x, y, width, height, parent, visible, WindowAccess{});
 }
 
 void window_set_width(Window* self, int32_t width) {
-    store_width(*self, boneyards_window_geometry(), width);
-    self->ops->refresh(self);
+    ops::window_set_width(self, width, WindowAccess{});
 }
 
 void window_set_height(Window* self, int32_t height) {
-    store_height(*self, boneyards_window_geometry(), height);
-    self->ops->refresh(self);
+    ops::window_set_height(self, height, WindowAccess{});
 }
 
 void window_set_size(Window* self, int32_t width, int32_t height) {
-    store_size(*self, boneyards_window_geometry(), width, height);
-    self->ops->refresh(self);
+    ops::window_set_size(self, width, height, WindowAccess{});
 }
 
 void window_set_rect(Window* self, const Rect32& rect) {
-    store_rect(
-        *self, boneyards_window_geometry(), rect.x1, rect.y1, rect.x2, rect.y2, toolkit_rect_span
+    ops::window_set_rect(
+        self, rect.x1, rect.y1, rect.x2, rect.y2, toolkit_rect_span, WindowAccess{}
     );
-    self->ops->refresh(self);
 }
 
 void window_set_name(Window* self, const char* name) {
-    replace_name(*self, &Window::name, name);
+    ops::window_set_name(self, name, WindowAccess{});
 }
 
 void window_set_parent(Window* self, Window* parent, int32_t position) {
-    if (self->parent == nullptr) {
-        services_desktop_remove(self);
-    } else {
-        list_remove(&self->parent->children, self);
-    }
-    self->parent = parent;
-    if (parent != nullptr) {
-        if (self->font == k_no_handle && parent->font >= 0) {
-            font_add_ref(parent->font);
-            self->font = parent->font;
-        }
-        list_insert_unique(&parent->children, self, position);
-        return;
-    }
-    services_desktop_add(self);
+    ops::window_set_parent(self, parent, position, WindowAccess{});
 }
 
 void window_set_state(Window* self, int32_t state) {
-    store_state_index(self->states, &WindowStates::current, &WindowStates::count, state);
+    ops::window_set_state(self, state, WindowAccess{});
 }
 
 void window_set_state_count(Window* self, int32_t count) {
-    if (count < 0) {
-        count = 0;
-    }
-    release_state_handles(self);
-    WindowStates& s = self->states;
-    s.images = resize_handles(s.images, s.count, count);
-    s.texts = resize_handles(s.texts, s.count, count);
-    s.sounds = resize_handles(s.sounds, s.count, count);
-    s.count = count;
+    ops::window_set_state_count(self, count, WindowAccess{});
 }
 
 void window_set_state_image(Window* self, int32_t state, Handle image) {
-    if (!state_in_range(self, state)) {
-        return;
-    }
-    Handle& slot = self->states.images[state];
-    if (slot >= 0) {
-        image_release(slot);
-    }
-    slot = image;
-    image_add_ref(image);
+    ops::window_set_state_image(self, state, image, WindowAccess{});
 }
 
 void window_set_state_text(Window* self, int32_t state, const char* text, int32_t style) {
-    if (!state_in_range(self, state)) {
-        return;
-    }
-    Handle& slot = self->states.texts[state];
-    if (slot >= 0) {
-        text_release(slot);
-    }
-    slot = text != nullptr && text[0] != '\0' ? text_create(text, style) : k_no_handle;
+    ops::window_set_state_text(self, state, text, style, WindowAccess{});
 }
 
 void window_set_state_sound(Window* self, int32_t state, Handle sound) {
-    if (state < 0 || state >= self->states.count) {
-        return;
-    }
-    Handle& slot = self->states.sounds[state];
-    if (slot >= 0) {
-        sound_release(slot);
-    }
-    slot = sound;
+    ops::window_set_state_sound(self, state, sound, WindowAccess{});
 }
 
 void window_set_font_handle(Window* self, Handle font) {
-    if (self->font >= 0)
-        font_release(self->font);
-    if (font >= 0)
-        font_add_ref(font);
-    self->font = font >= 0 ? font : k_no_handle;
+    ops::window_set_font_handle(self, font, WindowAccess{});
 }
 
 void window_set_font(Window* self, const char* name) {
-    if (self->font >= 0) {
-        font_release(self->font);
-    }
-    self->font = font_load(name);
+    ops::window_set_font(self, name, WindowAccess{});
 }
 
 void window_set_color(Window* self, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
-    if (self->color >= 0) {
-        color_release(self->color);
-    }
-    self->color = color_create(r, g, b, a);
+    ops::window_set_color(self, r, g, b, a, WindowAccess{});
 }
 
 void window_move_to(Window* self, int32_t x, int32_t y) {
-    const int32_t old_x = self->x;
-    const int32_t old_y = self->y;
-    int32_t x1 = 0;
-    int32_t y1 = 0;
-    int32_t x2 = 0;
-    int32_t y2 = 0;
-    movement_bounds(self, &x1, &y1, &x2, &y2);
-    place_clamped(*self, boneyards_window_geometry(), x, y, x1, y1, x2, y2);
-    for (int32_t i = 0; i < self->children.count; ++i) {
-        if (self->children.items[i] != nullptr) {
-            window_move_by(self->children.items[i], self->x - old_x, self->y - old_y);
-        }
-    }
+    ops::window_move_to(self, x, y, toolkit_desktop_margin, WindowAccess{});
 }
 
 void window_move_by(Window* self, int32_t dx, int32_t dy) {
-    int32_t x1 = 0;
-    int32_t y1 = 0;
-    int32_t x2 = 0;
-    int32_t y2 = 0;
-    movement_bounds(self, &x1, &y1, &x2, &y2);
-    clamp_move_delta(*self, boneyards_window_geometry(), dx, dy, x1, y1, x2, y2);
-    self->y += dy;
-    self->x += dx;
-    for (int32_t i = 0; i < self->children.count; ++i) {
-        if (self->children.items[i] != nullptr) {
-            window_move_by(self->children.items[i], dx, dy);
-        }
-    }
+    ops::window_move_by(self, dx, dy, toolkit_desktop_margin, WindowAccess{});
 }
 
 bool window_is_shown(const Window* self) {
-    return shown_with_ancestors(self, &Window::visible, &Window::parent);
+    return ops::window_is_shown(self, WindowAccess{});
 }
 
 bool window_is_named(const Window* self, const char* name) {
-    return name != nullptr && self->name != nullptr && std::strcmp(self->name, name) == 0;
+    return ops::window_is_named(self, name, WindowAccess{});
 }
 
 Window* window_find_named(Window* self, const char* name, const char* class_filter) {
-    if (name == nullptr) {
-        return nullptr;
-    }
-    for (int32_t i = 0; i < self->children.count; ++i) {
-        Window* child = self->children.items[i];
-        if (child == nullptr) {
-            continue;
-        }
-        if (window_is_named(child, name) &&
-            (class_filter == nullptr || child->ops->is_class(class_filter))) {
-            return child;
-        }
-        Window* found = window_find_named(child, name, class_filter);
-        if (found != nullptr) {
-            return found;
-        }
-    }
-    return nullptr;
+    return ops::window_find_named(self, name, class_filter, WindowAccess{});
 }
 
 Window* window_hit_test(Window* self, int32_t x, int32_t y) {
-    return deepest_hit(
-        self,
-        x,
-        y,
-        [](const Window* window) { return window_is_shown(window); },
-        [](Window* window, int32_t px, int32_t py) {
-            return window->ops->contains(window, px, py);
-        },
-        [](const Window* window) { return window->children.count; },
-        [](Window* window, int32_t index) { return window->children.items[index]; }
-    );
+    return ops::window_hit_test(self, x, y, WindowAccess{});
 }
 
 bool window_dispatch(Window* self, const Message* msg) {
-    const WindowOps* ops = self->ops;
-    switch (msg->code) {
-    case MessageCode::draw:
-        return ops->draw(self);
-    case MessageCode::reserved_2:
-        return ops->on_reserved_2(self);
-    case MessageCode::reserved_3:
-        return ops->on_reserved_3(self);
-    case MessageCode::focus_gained:
-        return ops->focus_gained(self);
-    case MessageCode::focus_lost:
-        return ops->focus_lost(self);
-    case MessageCode::key_down:
-        return ops->key_down(self, msg);
-    case MessageCode::key_up:
-        return ops->key_up(self, msg);
-    case MessageCode::mouse_move:
-        return ops->mouse_move(self, msg);
-    case MessageCode::left_down:
-        return ops->left_down(self, msg);
-    case MessageCode::left_up:
-        return ops->left_up(self, msg);
-    case MessageCode::left_double:
-        return ops->left_double(self, msg);
-    case MessageCode::right_down:
-        return ops->right_down(self, msg);
-    case MessageCode::right_up:
-        return ops->right_up(self, msg);
-    case MessageCode::right_double:
-        return ops->right_double(self, msg);
-    case MessageCode::middle_down:
-        return ops->middle_down(self, msg);
-    case MessageCode::middle_up:
-        return ops->middle_up(self, msg);
-    case MessageCode::middle_double:
-        return ops->middle_double(self, msg);
-    case MessageCode::wheel:
-        return ops->wheel(self, msg);
-    }
-    return false;
+    return ops::window_dispatch(self, msg, toolkit_dispatch_codes(), WindowAccess{});
 }
 
 bool window_send(Window* self, MessageCode code) {
-    Message msg{};
-    msg.code = code;
-    return window_dispatch(self, &msg);
-}
-
-void window_draw_children(Window* self) {
-    Message msg{};
-    msg.code = MessageCode::draw;
-    for (int32_t i = 0; i < self->children.count; ++i) {
-        if (self->children.items[i] != nullptr) {
-            window_dispatch(self->children.items[i], &msg);
-        }
-    }
-}
-
-bool window_draw_background(Window* self) {
-    if (!window_is_shown(self)) {
-        return detail::window_plain_draw(self);
-    }
-    const Handle image = state_in_range(self, self->states.current)
-                             ? self->states.images[self->states.current]
-                             : k_no_handle;
-    if (image >= 0) {
-        image_draw(self->x, self->y, self->width, self->height, image);
-    } else if (self->color >= 0) {
-        color_fill(self->x, self->y, self->width, self->height, self->color);
-    }
-    window_draw_children(self);
-    return detail::window_plain_draw(self);
-}
-
-Window* window_default_focus_target(Window* self, Window* from, bool backwards) {
-    if (window_is_shown(self) && self->focusable != 0) {
-        return self;
-    }
-    Window* parent = self->parent;
-    if (parent != nullptr && from != parent) {
-        return parent->ops->focus_target(parent, self, backwards);
-    }
-    return nullptr;
-}
-
-void window_keep_place(Window* window) {
-    if (window != nullptr)
-        window->keep_place = 1;
-}
-
-void window_move_child_last(Window* parent, Window* child) {
-    if (parent == nullptr || child == nullptr || child->parent != parent)
-        return;
-    if (list_remove(&parent->children, child))
-        list_add_unique(&parent->children, child);
-    // Tab follows the order windows were made in, so the move counts too.
-    child->created = detail::next_window_serial();
-}
-
-void window_default_raise(Window* self) {
-    Window* parent = self->parent;
-    if (parent == nullptr) {
-        services_desktop_raise(self);
-        return;
-    }
-    if (self->keep_place == 0 && list_remove(&parent->children, self))
-        list_add_unique(&parent->children, self);
-    parent->ops->raise(parent);
-}
-
-bool window_default_contains(Window* self, int32_t x, int32_t y) {
-    return contains_rect(*self, boneyards_window_geometry(), x, y);
-}
-
-Window* window_default_child_at(Window* self, int32_t x, int32_t y) {
-    return child_at_over(
-        self,
-        x,
-        y,
-        [](Window* window, int32_t px, int32_t py) {
-            return window->ops->contains(window, px, py) && window_is_shown(window);
-        },
-        ChildMiss::self,
-        HitOrder::last,
-        [](const Window* window) { return window->children.count; },
-        [](Window* window, int32_t index) { return window->children.items[index]; },
-        [](Window* child, int32_t px, int32_t py) { return child->ops->child_at(child, px, py); }
+    return ops::window_send(
+        self, static_cast<int32_t>(code), toolkit_dispatch_codes(), WindowAccess{}
     );
 }
 
+void window_draw_children(Window* self) {
+    ops::window_draw_children(self, toolkit_dispatch_codes(), WindowAccess{});
+}
+
+bool window_draw_background(Window* self) {
+    return ops::window_draw_background(self, toolkit_dispatch_codes(), WindowAccess{});
+}
+
+Window* window_default_focus_target(Window* self, Window* from, bool backwards) {
+    return ops::window_default_focus_target(
+        self, from, backwards, ops::ParentAsk::same_direction, WindowAccess{}
+    );
+}
+
+void window_keep_place(Window* window) {
+    ops::window_keep_place(window, WindowAccess{});
+}
+
+void window_move_child_last(Window* parent, Window* child) {
+    ops::window_move_child_last(parent, child, WindowAccess{});
+}
+
+void window_default_raise(Window* self) {
+    ops::window_default_raise(self, WindowAccess{});
+}
+
+bool window_default_contains(Window* self, int32_t x, int32_t y) {
+    return ops::window_default_contains(self, x, y, WindowAccess{});
+}
+
+Window* window_default_child_at(Window* self, int32_t x, int32_t y) {
+    return ops::window_default_child_at(self, x, y, WindowAccess{});
+}
+
 bool window_default_key_down(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    // F6 is the desktop's, and only while a dialog or a region confines it.
-    // An unconfined desktop leaves the key for whoever had it before.
-    const KeyCodes keys = toolkit_keys();
-    if (nav_command(msg->key, keys) == NavCommand::f6)
-        return false;
-    // Tab is this control's when nothing confines it, as it was: the parent
-    // (or this window) picks the next target. A dialog or a region takes the
-    // key before it gets here.
-    if (nav_command(msg->key, keys) == NavCommand::tab) {
-        const bool backwards = input_key_down(keys.shift);
-        Window* owner = self->parent != nullptr ? self->parent : self;
-        Window* target = owner->ops->focus_target(owner, self, backwards);
-        if (target != nullptr)
-            services_desktop_focus(target);
-        return true;
-    }
-    if (self->parent != nullptr) {
-        return self->parent->ops->key_down(self->parent, msg);
-    }
-    return false;
+    return ops::window_default_key_down(self, msg, toolkit_keys(), WindowAccess{});
 }
 
 bool window_default_key_up(Window* self, const Message* msg) {
-    if (msg != nullptr && self->parent != nullptr) {
-        return self->parent->ops->key_up(self->parent, msg);
-    }
-    return false;
+    return ops::window_default_key_up(self, msg, WindowAccess{});
 }
 
 bool window_default_mouse_move(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    if (services_desktop_captured() != self && !self->ops->contains(self, msg->x, msg->y)) {
-        return false;
-    }
-    cursor_set(self->cursor);
-    return true;
+    return ops::window_default_mouse_move(self, msg, WindowAccess{});
 }
 
 void window_play_sound(Window* self, int32_t index) {
-    if (index >= 0 && index < self->states.count) {
-        sound_play(self->states.sounds[index]);
-    }
+    ops::window_play_sound(self, index, WindowAccess{});
 }
 
 void window_pulse_tree(Window* self) {
-    self->ops->pulse(self);
-    for (int32_t i = 0; i < self->children.count; ++i) {
-        if (self->children.items[i] != nullptr) {
-            window_pulse_tree(self->children.items[i]);
-        }
-    }
+    ops::window_pulse_tree(self, WindowAccess{});
 }
 
 void window_notify_parent(Window* self, NotifyCode code, int32_t value) {
-    if (self->parent == nullptr) {
-        return;
-    }
-    Notify notify{code, self, value, nullptr};
-    self->parent->ops->on_notify(self->parent, &notify);
+    ops::window_notify_parent(self, static_cast<int32_t>(code), value, WindowAccess{});
 }
 
 } // namespace oa::boneyards

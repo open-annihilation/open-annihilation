@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "list.hpp"
+#include "oa/boneyards/operations.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "ops_defaults.hpp"
 
@@ -180,6 +181,71 @@ bool dialog_is_class(const char* name) {
     return names_equal(name, class_name::dialog);
 }
 
+/// Field and service calls for a dialog and a draggable frame.
+struct ContainerAccess {
+    Window* parent(const Window* self) const { return self->parent; }
+
+    uint8_t shown(const Window* self) const { return self->visible; }
+
+    uint8_t focusable(const Window& self) const { return self.focusable; }
+
+    int32_t child_count(const Window* self) const { return self->children.count; }
+
+    Window* child_at(const Window* self, int32_t index) const {
+        return self->children.items[index];
+    }
+
+    Window* focus_target(Window* self, Window* from, bool backwards) const {
+        return self->ops->focus_target(self, from, backwards);
+    }
+
+    bool contains(Window* self, int32_t x, int32_t y) const {
+        return self->ops->contains(self, x, y);
+    }
+
+    int32_t message_x(const Message* msg) const { return msg->x; }
+
+    int32_t message_y(const Message* msg) const { return msg->y; }
+
+    void beep() const { sound_beep(); }
+
+    uint8_t minimized(Window* self) const { return reinterpret_cast<IWindow*>(self)->minimized; }
+
+    void capture(Window* self) const { services_desktop_capture(self); }
+
+    void set_dragging(Window* self, uint8_t value) const {
+        reinterpret_cast<IWnd*>(self)->dragging = value;
+    }
+
+    void set_drag_point(Window* self, int32_t x, int32_t y) const {
+        IWnd* frame = reinterpret_cast<IWnd*>(self);
+        frame->drag_x = x;
+        frame->drag_y = y;
+    }
+
+    uint8_t dragging(Window* self) const { return reinterpret_cast<IWnd*>(self)->dragging; }
+
+    int32_t drag_x(Window* self) const { return reinterpret_cast<IWnd*>(self)->drag_x; }
+
+    int32_t drag_y(Window* self) const { return reinterpret_cast<IWnd*>(self)->drag_y; }
+
+    int32_t x(const Window& self) const { return self.x; }
+
+    int32_t y(const Window& self) const { return self.y; }
+
+    int32_t width(const Window& self) const { return self.width; }
+
+    int32_t height(const Window& self) const { return self.height; }
+
+    void set_x(Window& self, int32_t value) const { self.x = value; }
+
+    void set_y(Window& self, int32_t value) const { self.y = value; }
+
+    int32_t desktop_width() const { return services_desktop_width(); }
+
+    int32_t desktop_height() const { return services_desktop_height(); }
+};
+
 /// Keeps the focus inside a shown dialog: the first child after `from`
 /// (wrapping round) that offers a target, otherwise the dialog itself.
 ///
@@ -190,11 +256,9 @@ bool dialog_is_class(const char* name) {
 /// @param backwards true for Shift+Tab
 /// @return the window to focus
 Window* dialog_focus_target(Window* self, Window* from, bool backwards) {
-    if (!window_is_shown(self)) {
-        return window_default_focus_target(self, from, backwards);
-    }
-    Window* target = scan_children_wrapping(self, from, backwards);
-    return target != nullptr ? target : self;
+    return ops::dialog_focus_target(
+        self, from, backwards, ops::ParentAsk::same_direction, ContainerAccess{}
+    );
 }
 
 /// Finds the window under a point: the last child whose child_at slot reports
@@ -227,10 +291,7 @@ Window* dialog_child_at(Window* self, int32_t x, int32_t y) {
 /// @param msg press message with the pointer position; must not be null
 /// @return true (handled)
 bool dialog_click(Window* self, const Message* msg) {
-    if (!self->ops->contains(self, msg->x, msg->y)) {
-        sound_beep();
-    }
-    return true;
+    return ops::dialog_click(self, msg, ContainerAccess{});
 }
 
 constexpr WindowOps make_dialog_ops() {
@@ -477,13 +538,9 @@ void iwnd_on_bounds(Window* self) {
 /// @param backwards true for Shift+Tab
 /// @return the window to focus, or null
 Window* iwnd_focus_target(Window* self, Window* from, bool backwards) {
-    if (reinterpret_cast<IWindow*>(self)->minimized == 0) {
-        Window* target = scan_children_wrapping(self, from, backwards);
-        if (target != nullptr) {
-            return target;
-        }
-    }
-    return window_default_focus_target(self, from, backwards);
+    return ops::iwnd_focus_target(
+        self, from, backwards, ops::ParentAsk::same_direction, ContainerAccess{}
+    );
 }
 
 /// Moves the frame to the top of its parent's children without raising the
@@ -543,17 +600,7 @@ bool iwnd_key_down(Window* self, const Message* msg) {
 ///     handled
 /// @return true, or false for a null message
 bool iwnd_left_down(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    if (self->ops->contains(self, msg->x, msg->y)) {
-        auto* frame = reinterpret_cast<IWnd*>(self);
-        services_desktop_capture(self);
-        frame->dragging = 1;
-        frame->drag_x = msg->x;
-        frame->drag_y = msg->y;
-    }
-    return true;
+    return ops::iwnd_left_down(self, msg, ContainerAccess{});
 }
 
 /// Ends a drag: releases the pointer capture and clears the dragging flag.
@@ -592,35 +639,7 @@ bool iwnd_left_double(Window* self, const Message* /*msg*/) {
 ///     handled
 /// @return true, or false for a null message
 bool iwnd_mouse_move(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    auto* frame = reinterpret_cast<IWnd*>(self);
-    if (frame->dragging != 0) {
-        int32_t dx = msg->x - frame->drag_x;
-        int32_t dy = msg->y - frame->drag_y;
-        if (frame->window.minimized == 0) {
-            window_move_by(self, dx, dy);
-        } else {
-            const int32_t area_w = services_desktop_width();
-            const int32_t area_h = services_desktop_height();
-            if (dx + self->x < 0) {
-                dx = -self->x;
-            } else if (area_w < self->width + self->x + dx) {
-                dx = (area_w - self->width) - self->x;
-            }
-            if (dy + self->y < 0) {
-                dy = -self->y;
-            } else if (area_h < self->height + self->y + dy) {
-                dy = (area_h - self->height) - self->y;
-            }
-            self->x += dx;
-            self->y += dy;
-        }
-        frame->drag_x = msg->x;
-        frame->drag_y = msg->y;
-    }
-    return true;
+    return ops::iwnd_mouse_move(self, msg, toolkit_desktop_margin, ContainerAccess{});
 }
 
 constexpr WindowOps make_iwnd_ops() {

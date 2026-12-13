@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "oa/boneyards/operations.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "oa/boneyards/utf8.hpp"
 #include "ops_defaults.hpp"
@@ -130,6 +131,71 @@ void edit_box_on_bounds(Window* self) {
     as_edit(self)->caret_height = height + k_caret_extra_height;
 }
 
+// The access methods share these names with the helpers above. A pointer keeps
+// the call on the helper rather than the method.
+const auto call_usable_width = &usable_width;
+const auto call_shown_width = &shown_width;
+const auto call_insert_bytes = &insert_bytes;
+const auto call_composing = &composing;
+
+/// Field and service calls for the edit box caption and key handlers.
+struct EditAccess {
+    void set_composition(Window* self, const char* text) const {
+        edit_box_set_composition(as_edit(self), text);
+    }
+
+    ops::TextMeasure measure_text(const char* text, int32_t capacity, int32_t byte_limit) const {
+        const utf8::Slice slice = utf8::measure_limited(text, capacity, byte_limit);
+        return {slice.bytes, slice.chars};
+    }
+
+    void copy_text(Window* self, const char* text, int32_t bytes) const {
+        std::memcpy(as_edit(self)->text, text, static_cast<std::size_t>(bytes));
+    }
+
+    void terminate_text(Window* self, int32_t bytes) const { as_edit(self)->text[bytes] = '\0'; }
+
+    void set_text_length(Window* self, int32_t chars) const { as_edit(self)->length = chars; }
+
+    void set_caret(Window* self, int32_t caret) const { as_edit(self)->caret = caret; }
+
+    int32_t caret(Window* self) const { return as_edit(self)->caret; }
+
+    int32_t text_length(Window* self) const { return as_edit(self)->length; }
+
+    int32_t usable_width(Window* self) const { return call_usable_width(as_edit(self)); }
+
+    int32_t shown_width(Window* self) const { return call_shown_width(as_edit(self)); }
+
+    void delete_char(Window* self, bool forward) const { edit_box_delete(as_edit(self), forward); }
+
+    int32_t message_key(const Message* msg) const { return msg->key; }
+
+    bool is_composing(Window* self) const { return call_composing(as_edit(self)); }
+
+    bool character_taken(int32_t key) const { return utf8::taken(static_cast<char32_t>(key)); }
+
+    void insert_key(Window* self, int32_t key) const {
+        char encoded[4];
+        const int32_t count = utf8::encode(static_cast<char32_t>(key), encoded);
+        call_insert_bytes(as_edit(self), encoded, count);
+    }
+
+    void beep() const { sound_beep(); }
+
+    Window* parent(const Window* self) const { return self->parent; }
+
+    bool key_is_down(int32_t key) const { return input_key_down(key); }
+
+    Window* focus_target(Window* self, Window* from, bool backwards) const {
+        return self->ops->focus_target(self, from, backwards);
+    }
+
+    void desktop_focus(Window* self) const { services_desktop_focus(self); }
+
+    bool key_down(Window* self, const Message* msg) const { return self->ops->key_down(self, msg); }
+};
+
 /// Replaces the text and puts the caret at its end, then deletes characters
 /// from the end until the text fits the box less its padding.
 ///
@@ -142,23 +208,8 @@ void edit_box_on_bounds(Window* self) {
 /// @param text new text; null changes nothing
 /// @param style text_style bits (unused)
 void edit_box_set_caption(Window* self, const char* text, int32_t /*style*/) {
-    EditBox* box = as_edit(self);
-    if (text == nullptr) {
-        return;
-    }
-    edit_box_set_composition(box, nullptr);
-    const utf8::Slice slice =
-        utf8::measure_limited(text, k_edit_box_capacity, k_edit_box_bytes - 1);
-    if (slice.bytes > 0) {
-        std::memcpy(box->text, text, static_cast<std::size_t>(slice.bytes));
-    }
-    box->text[slice.bytes] = '\0';
-    box->length = slice.chars;
-    box->caret = slice.chars;
-    // Stop on an empty field. A caller that omits that test trims without it.
-    trim_while(
-        [&] { return usable_width(box) < shown_width(box) && box->length > 0; },
-        [&] { edit_box_delete(box, false); }
+    ops::edit_box_set_caption(
+        self, text, k_edit_box_capacity, k_edit_box_bytes - 1, ops::TrimStop::at_empty, EditAccess{}
     );
 }
 
@@ -270,71 +321,7 @@ bool edit_box_draw(Window* self) {
 /// @return true for inserting, deleting, Left/Right and a composition;
 ///     otherwise the default key_down result
 bool edit_box_key_down(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    EditBox* box = as_edit(self);
-    const int32_t k = msg->key;
-    const KeyCodes keys = toolkit_keys();
-    // An edit box does not refuse keys while disabled. It does hold a composition.
-    const TextKeyGate gate = text_key_gate(
-        k,
-        keys,
-        TextKeyOptions{
-            .skip_when_disabled = false,
-            .hold_composition = true,
-            .disabled = false,
-            .composing = composing(box),
-        }
-    );
-    if (gate == TextKeyGate::hold) {
-        return true;
-    }
-    if (is_typed_character(k)) {
-        char encoded[4];
-        const int32_t count = utf8::encode(static_cast<char32_t>(k), encoded);
-        insert_bytes(box, encoded, count);
-        return true;
-    }
-    switch (nav_command(k, keys)) {
-    case NavCommand::del:
-        edit_box_delete(box, true);
-        return true;
-    case NavCommand::backspace:
-        edit_box_delete(box, false);
-        return true;
-    case NavCommand::left:
-        if (box->caret != 0) {
-            --box->caret;
-        } else {
-            sound_beep();
-        }
-        return true;
-    case NavCommand::right:
-        if (box->caret < box->length) {
-            ++box->caret;
-        } else {
-            sound_beep();
-        }
-        return true;
-    case NavCommand::home:
-        if (box->caret != 0) {
-            box->caret = 0;
-            return window_default_key_down(self, msg);
-        }
-        sound_beep();
-        break;
-    case NavCommand::end:
-        if (box->caret != box->length) {
-            box->caret = box->length;
-            return window_default_key_down(self, msg);
-        }
-        sound_beep();
-        break;
-    default:
-        break;
-    }
-    return window_default_key_down(self, msg);
+    return ops::edit_box_key_down(self, msg, toolkit_keys(), EditAccess{});
 }
 
 void edit_box_destroy(Window* self) {

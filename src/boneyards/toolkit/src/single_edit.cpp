@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "oa/boneyards/operations.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "oa/boneyards/utf8.hpp"
 #include "ops_defaults.hpp"
@@ -379,6 +380,75 @@ bool single_edit_draw(Window* self) {
     return true;
 }
 
+/// Field and service calls for single_edit_key_down. Shift and Control are read
+/// only from the key branches that use them.
+struct SingleEditKeyAccess {
+    int32_t state(const Window& self) const { return self.states.current; }
+
+    int32_t message_key(const Message* msg) const { return msg->key; }
+
+    bool is_composing(Window* self) const { return composing(as_single_edit(self)); }
+
+    bool character_taken(int32_t key) const { return utf8::taken(static_cast<char32_t>(key)); }
+
+    bool selected(Window* self) const { return has_selection(as_single_edit(self)); }
+
+    void erase_selection(Window* self) const { single_edit_erase_selection(as_single_edit(self)); }
+
+    void insert_char(Window* self, int32_t key) const {
+        single_edit_insert(as_single_edit(self), key);
+    }
+
+    bool wants_change(Window* self) const { return as_single_edit(self)->notify_changes != 0; }
+
+    void notify_changed(Window* self) const {
+        SingleEdit* edit = as_single_edit(self);
+        if (edit->on_changed != nullptr) {
+            edit->on_changed(edit);
+        }
+    }
+
+    void move_end(Window* self, bool extend) const {
+        single_edit_move_end(as_single_edit(self), extend);
+    }
+
+    void erase_char(Window* self, bool forward) const {
+        single_edit_erase(as_single_edit(self), forward);
+    }
+
+    void move_home(Window* self, bool extend) const {
+        single_edit_move_home(as_single_edit(self), extend);
+    }
+
+    bool key_is_down(int32_t key) const { return input_key_down(key); }
+
+    void move_word_left(Window* self, bool extend) const {
+        single_edit_move_word_left(as_single_edit(self), extend);
+    }
+
+    void move_left(Window* self, bool extend) const {
+        single_edit_move_left(as_single_edit(self), extend);
+    }
+
+    void move_word_right(Window* self, bool extend) const {
+        single_edit_move_word_right(as_single_edit(self), extend);
+    }
+
+    void move_right(Window* self, bool extend) const {
+        single_edit_move_right(as_single_edit(self), extend);
+    }
+
+    Window* parent(const Window* self) const { return self->parent; }
+
+    Window* focus_target(Window* self, Window* from, bool backwards) const {
+        return self->ops->focus_target(self, from, backwards);
+    }
+
+    void desktop_focus(Window* self) const { services_desktop_focus(self); }
+
+    bool key_down(Window* self, const Message* msg) const { return self->ops->key_down(self, msg); }
+};
+
 /// Handles typing, deletion and caret keys in a SingleEdit.
 ///
 /// A character the player can type replaces the selection and is inserted
@@ -393,79 +463,14 @@ bool single_edit_draw(Window* self) {
 /// @param msg key_down message; null is not handled
 /// @return true for the keys above, otherwise the default key_down result
 bool single_edit_key_down(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    SingleEdit* edit = as_single_edit(self);
-    const int32_t k = msg->key;
-    const KeyCodes keys = toolkit_keys();
-    const TextKeyGate gate = text_key_gate(
-        k,
-        keys,
-        TextKeyOptions{
-            .skip_when_disabled = true,
-            .hold_composition = true,
-            .disabled = self->states.current == k_state_disabled,
-            .composing = composing(edit),
-        }
+    return ops::single_edit_key_down(
+        self,
+        msg,
+        toolkit_keys(),
+        k_state_disabled,
+        ops::TextKeyRules{.skip_when_disabled = true, .hold_composition = true},
+        SingleEditKeyAccess{}
     );
-    if (gate == TextKeyGate::pass) {
-        return window_default_key_down(self, msg);
-    }
-    if (gate == TextKeyGate::hold) {
-        return true;
-    }
-    if (is_editable_char(k)) {
-        if (has_selection(edit)) {
-            single_edit_erase_selection(edit);
-        }
-        single_edit_insert(edit, k);
-        if (edit->notify_changes != 0 && edit->on_changed != nullptr) {
-            edit->on_changed(edit);
-        }
-        return true;
-    }
-    const bool shift = input_key_down(keys.shift);
-    const bool control = input_key_down(keys.control);
-    switch (nav_command(k, keys)) {
-    case NavCommand::end:
-        single_edit_move_end(edit, shift);
-        return true;
-    case NavCommand::backspace:
-        if (has_selection(edit)) {
-            single_edit_erase_selection(edit);
-        } else {
-            single_edit_erase(edit, false);
-        }
-        return true;
-    case NavCommand::del:
-        if (has_selection(edit)) {
-            single_edit_erase_selection(edit);
-        } else {
-            single_edit_erase(edit, true);
-        }
-        return true;
-    case NavCommand::home:
-        single_edit_move_home(edit, shift);
-        return true;
-    case NavCommand::left:
-        if (control) {
-            single_edit_move_word_left(edit, shift);
-        } else {
-            single_edit_move_left(edit, shift);
-        }
-        return true;
-    case NavCommand::right:
-        if (control) {
-            single_edit_move_word_right(edit, shift);
-        } else {
-            single_edit_move_right(edit, shift);
-        }
-        return true;
-    default:
-        break;
-    }
-    return window_default_key_down(self, msg);
 }
 
 /// Looks up a SingleEdit state name ("Disabled", "Enabled").

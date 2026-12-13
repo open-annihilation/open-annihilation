@@ -4,11 +4,24 @@ Windows, rows, edits, the bitmap faces and the modern chat line.
 
 ## Entry points
 
-`oa/boneyards/toolkit.hpp`. The same operations over a caller's own record,
-key table and rectangle rule are `oa/boneyards/records.hpp`. The library is
+`oa/boneyards/toolkit.hpp`. Formulas, and the window, button, slider, list,
+edit and dialog operations that take a caller's record, are
+`oa/boneyards/records.hpp` and `oa/boneyards/operations.hpp`, in the header
+library `oa-boneyards-toolkit-records` (no further dependency). The toolkit library is
 `oa-boneyards-toolkit`. The chat line that calls the engine is
 `oa-boneyards-toolkit-chat` (`src/modern_chat_engine.cpp`), which the toolkit
 library does not compile.
+
+What differs between callers is a parameter: the record access, the key
+codes, the message codes, the rectangle span, the desktop margin and the
+slider delay, and five rules: how an edit box stores a typed key and
+measures its text (`insert_key`, `measure_text`), whether its trim loop
+stops at an empty field (`TrimStop`), whether a button notifies before it
+plays its sound (`ActivateOrder`), the direction a record that cannot take
+focus asks its parent in (`ParentAsk`), and whether a single-line edit
+tests its disabled state and a composition (`TextKeyRules`). The toolkit
+passes its own: UTF-8, stop at empty, sound first, the same direction, both
+tests.
 
 ## State
 
@@ -25,10 +38,17 @@ engine is not part of the toolkit archive, so a test that wants it links
 ## Tests
 
 `boneyards-font-atlases`, `boneyards-modern-chat`, `boneyards-records-shape`,
-and the window, edit and resource checks. Names that contained the word
-"test" drop that word. `boneyards-records-shape` runs the shared operations
-on a second record whose stride and field offsets differ from a toolkit
-window.
+`boneyards-kingdoms-records`, and the window, edit and resource checks.
+Names that contained the word "test" drop that word.
+`boneyards-records-shape` runs the shared formulas on a packed record whose
+parent, name and children are 32-bit slots and whose integers are unaligned,
+and on a record that keeps native pointers. It links `oa-boneyards-toolkit-records`
+only. `boneyards-kingdoms-records` instantiates the shared operations over
+packed Kingdoms records and links that header library plus the Kingdoms
+record headers, and checks the edit box, the button activation and the
+focus fallback against reference cases. `boneyards-shared-bodies` runs the
+same bodies on the toolkit's own windows. `boneyards-window` also walks a
+tree whose pulse and draw slots remove a later sibling.
 
 ## Limitations
 

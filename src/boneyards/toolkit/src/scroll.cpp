@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "list.hpp"
+#include "oa/boneyards/operations.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "ops_defaults.hpp"
 
@@ -274,30 +275,45 @@ bool slider_draw(Window* self) {
 /// @param msg key message; null, a code other than key_down, or a disabled
 ///     slider is not handled
 /// @return true for the keys above, otherwise the default key_down result
+struct SliderKeyAccess {
+    int32_t state(const Window& self) const { return self.states.current; }
+
+    int32_t message_code(const Message* msg) const { return static_cast<int32_t>(msg->code); }
+
+    int32_t message_key(const Message* msg) const { return msg->key; }
+
+    int32_t slider_index(Window* self) const {
+        return oa::boneyards::slider_index(as_slider(self));
+    }
+
+    int32_t page_step(Window* self) const { return as_slider(self)->page_step; }
+
+    void set_slider_value(Window* self, int32_t value) const {
+        slider_set_value(as_slider(self), value);
+    }
+
+    bool key_is_down(int32_t key) const { return input_key_down(key); }
+
+    Window* parent(const Window* self) const { return self->parent; }
+
+    Window* focus_target(Window* self, Window* from, bool backwards) const {
+        return self->ops->focus_target(self, from, backwards);
+    }
+
+    void desktop_focus(Window* self) const { services_desktop_focus(self); }
+
+    bool key_down(Window* self, const Message* msg) const { return self->ops->key_down(self, msg); }
+};
+
 bool slider_key_down(Window* self, const Message* msg) {
-    if (msg == nullptr || self->states.current == button_state::disabled ||
-        msg->code != MessageCode::key_down) {
-        return false;
-    }
-    Slider* s = as_slider(self);
-    switch (nav_command(msg->key, toolkit_keys())) {
-    case NavCommand::page_up:
-        slider_set_value(s, slider_index(s) + s->page_step);
-        return true;
-    case NavCommand::page_down:
-        slider_set_value(s, slider_index(s) - s->page_step);
-        return true;
-    case NavCommand::left:
-    case NavCommand::down:
-        slider_set_value(s, slider_index(s) - 1);
-        return true;
-    case NavCommand::up:
-    case NavCommand::right:
-        slider_set_value(s, slider_index(s) + 1);
-        return true;
-    default:
-        return window_default_key_down(self, msg);
-    }
+    return ops::slider_key_down(
+        self,
+        msg,
+        toolkit_keys(),
+        button_state::disabled,
+        static_cast<int32_t>(MessageCode::key_down),
+        SliderKeyAccess{}
+    );
 }
 
 /// Presses the track: records the press point and, unless the track is
@@ -643,71 +659,46 @@ Window* list_child_at(Window* self, int32_t x, int32_t y) {
 /// @param msg key message; null is not handled
 /// @return true for the keys above (also when nothing moves), otherwise the
 ///     default key_down result
+struct ListKeyAccess {
+    int32_t message_code(const Message* msg) const { return static_cast<int32_t>(msg->code); }
+
+    int32_t message_key(const Message* msg) const { return msg->key; }
+
+    int32_t log_mode(Window* self) const { return as_list(self)->log_mode; }
+
+    int32_t list_top(Window* self) const { return as_list(self)->top; }
+
+    int32_t list_selected(Window* self) const { return as_list(self)->selected; }
+
+    int32_t list_count(Window* self) const { return as_list(self)->count; }
+
+    int32_t list_last(Window* self) const { return as_list(self)->last; }
+
+    int32_t list_page(Window* self) const { return as_list(self)->page; }
+
+    void list_scroll(Window* self, int32_t delta) const { list_box_scroll(as_list(self), delta); }
+
+    void list_scroll_to_end(Window* self) const { list_box_scroll_to_end(as_list(self)); }
+
+    void list_select(Window* self, int32_t index) const { list_box_select(as_list(self), index); }
+
+    bool key_is_down(int32_t key) const { return input_key_down(key); }
+
+    Window* parent(const Window* self) const { return self->parent; }
+
+    Window* focus_target(Window* self, Window* from, bool backwards) const {
+        return self->ops->focus_target(self, from, backwards);
+    }
+
+    void desktop_focus(Window* self) const { services_desktop_focus(self); }
+
+    bool key_down(Window* self, const Message* msg) const { return self->ops->key_down(self, msg); }
+};
+
 bool list_key_down(Window* self, const Message* msg) {
-    if (msg == nullptr) {
-        return false;
-    }
-    ListBox* list = as_list(self);
-    const bool log = list->log_mode != 0;
-    if (msg->code == MessageCode::key_down) {
-        switch (nav_command(msg->key, toolkit_keys())) {
-        case NavCommand::home:
-            if (log) {
-                if (list->top != 0) {
-                    list_box_scroll(list, -list->top);
-                }
-            } else if (list->selected != 0) {
-                list_box_select(list, 0);
-            }
-            return true;
-        case NavCommand::end:
-            if (log) {
-                list_box_scroll_to_end(list);
-            } else if (list->selected != list->count - 1) {
-                list_box_select(list, list->count - 1);
-            }
-            return true;
-        case NavCommand::page_up:
-            if (log) {
-                if (list->top > 0) {
-                    list_box_scroll(list, -list->page);
-                }
-            } else if (list->selected > 0) {
-                list_box_select(list, list->selected - list->page);
-            }
-            return true;
-        case NavCommand::page_down:
-            if (log) {
-                if (list->last < list->count - 1) {
-                    list_box_scroll(list, list->page);
-                }
-            } else if (list->selected < list->count - 1) {
-                list_box_select(list, list->page + list->selected);
-            }
-            return true;
-        case NavCommand::up:
-            if (log) {
-                if (list->top > 0) {
-                    list_box_scroll(list, -1);
-                }
-            } else if (list->selected > 0) {
-                list_box_select(list, list->selected - 1);
-            }
-            return true;
-        case NavCommand::down:
-            if (log) {
-                if (list->last < list->count - 1) {
-                    list_box_scroll(list, 1);
-                }
-            } else if (list->selected < list->count - 1) {
-                list_box_select(list, list->selected + 1);
-            }
-            return true;
-        default:
-            break;
-        }
-    }
-    return window_default_key_down(self, msg);
+    return ops::list_key_down(
+        self, msg, toolkit_keys(), static_cast<int32_t>(MessageCode::key_down), ListKeyAccess{}
+    );
 }
 
 /// Frees a ListBox: releases the selection colours that are set, runs the
@@ -752,14 +743,83 @@ constexpr WindowOps make_list_ops() {
 constinit const WindowOps k_slider_ops = make_slider_ops();
 constinit const WindowOps k_list_box_ops = make_list_ops();
 
+struct SliderInitAccess {
+    void init_window(Slider* self, const WindowOps* ops) const { window_init(&self->base, ops); }
+
+    void set_range(Slider& self, int32_t value) const { self.range = value; }
+
+    void set_index(Slider& self, int32_t value) const { self.index = value; }
+
+    void set_page_step(Slider& self, int32_t value) const { self.page_step = value; }
+
+    void set_repeat_delay(Slider& self, int32_t pulses) const { self.repeat_delay = pulses; }
+
+    int32_t state_count(const Slider& self) const { return self.base.states.count; }
+
+    void set_state_count(Slider& self, int32_t value) const { self.base.states.count = value; }
+
+    void set_state(Slider& self, int32_t value) const { self.base.states.current = value; }
+
+    int32_t empty_handle() const { return k_no_handle; }
+
+    int32_t image_at(const Slider& self, int32_t index) const {
+        return self.base.states.images[index];
+    }
+
+    void set_image_at(Slider& self, int32_t index, int32_t value) const {
+        self.base.states.images[index] = value;
+    }
+
+    int32_t text_at(const Slider& self, int32_t index) const {
+        return self.base.states.texts[index];
+    }
+
+    void set_text_at(Slider& self, int32_t index, int32_t value) const {
+        self.base.states.texts[index] = value;
+    }
+
+    int32_t sound_at(const Slider& self, int32_t index) const {
+        return self.base.states.sounds[index];
+    }
+
+    void set_sound_at(Slider& self, int32_t index, int32_t value) const {
+        self.base.states.sounds[index] = value;
+    }
+
+    void release_image(int32_t handle) const { image_release(handle); }
+
+    void release_text(int32_t handle) const { text_release(handle); }
+
+    void release_sound(int32_t handle) const { sound_release(handle); }
+
+    void resize_images(Slider& self, int32_t old_count, int32_t count) const {
+        self.base.states.images =
+            ops::resize_handle_row(self.base.states.images, old_count, count, k_no_handle);
+    }
+
+    void resize_texts(Slider& self, int32_t old_count, int32_t count) const {
+        self.base.states.texts =
+            ops::resize_handle_row(self.base.states.texts, old_count, count, k_no_handle);
+    }
+
+    void resize_sounds(Slider& self, int32_t old_count, int32_t count) const {
+        self.base.states.sounds =
+            ops::resize_handle_row(self.base.states.sounds, old_count, count, k_no_handle);
+    }
+};
+
 void slider_init(Slider* slider, const WindowOps* ops) {
-    window_init(&slider->base, ops);
-    slider->range = k_slider_default_range;
-    slider->index = k_slider_default_index;
-    slider->page_step = 1;
-    store_repeat_delay(*slider, &Slider::repeat_delay, toolkit_slider_repeat_delay);
-    window_set_state_count(&slider->base, 3);
-    window_set_state(&slider->base, button_state::unpressed);
+    ops::slider_init(
+        slider,
+        ops,
+        k_slider_default_range,
+        k_slider_default_index,
+        1,
+        toolkit_slider_repeat_delay,
+        3,
+        button_state::unpressed,
+        SliderInitAccess{}
+    );
 }
 
 Slider* slider_create() {
