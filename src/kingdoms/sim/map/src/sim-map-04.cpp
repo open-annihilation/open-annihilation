@@ -5,6 +5,11 @@
 
 #include "oa/kingdoms/sim/map/areas.hpp"
 
+#include "oa/formats/tdf.hpp"
+#include "oa/kingdoms/sim/core/effect_slot.hpp"
+
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -21,19 +26,15 @@ constexpr int32_t height_slack = 5;
 constexpr int32_t sea_level_bias = 1;
 constexpr int32_t sea_level_shift = 16;
 constexpr int32_t half_cell = 0x80000;
-constexpr int32_t all_players_length = 11;
-constexpr int32_t all_players_short = 12;
 constexpr int32_t area_margin = 10000;
 constexpr int32_t area_origin = static_cast<int32_t>(0xffffd8f0u);
 constexpr int32_t skipped_name_table = 0x110;
 constexpr int32_t skipped_wide_table = 0x238;
 constexpr uint8_t seat_note_code = 0x73;
-constexpr int32_t name_scan_limit = 4096;
 constexpr int32_t blob_part_count = 5;
 constexpr int32_t blob_part_bytes = 0x40;
 constexpr int32_t blob_head_bytes = 4;
-constexpr int32_t tag_shift = 24;
-constexpr int32_t effect_mark_at = 0x48;
+constexpr int32_t pair_tag_shift = 24;
 constexpr int32_t render_byte_offset = 4;
 constexpr char all_players[] = "All Players";
 constexpr char anywhere_name[] = "Anywhere";
@@ -47,84 +48,6 @@ constexpr char field_join[] = " %d ";
 
 [[nodiscard]] int32_t div32_toward_zero(int32_t value) noexcept {
     return (value + ((value >> 31) & cell_divisor_bias)) >> cell_divisor_shift;
-}
-
-[[nodiscard]] int32_t text_length(const char* text, const char* what) noexcept {
-    int32_t length = 0;
-    while (text[length] != '\0') {
-        ++length;
-        if (length > name_scan_limit) {
-            stop(what);
-        }
-    }
-    return length;
-}
-
-/// Folds A–Z and compares at most `count` bytes. Zero means equal.
-[[nodiscard]] int32_t compare_folded(const char* left, const char* right, int32_t count) noexcept {
-    if (count == 0) {
-        return 0;
-    }
-    auto left_byte = static_cast<unsigned char>(*left);
-    auto right_byte = static_cast<unsigned char>(*right);
-    while (count != 0) {
-        left_byte = static_cast<unsigned char>(*left);
-        right_byte = static_cast<unsigned char>(*right);
-        if (left_byte == 0 || right_byte == 0) {
-            break;
-        }
-        ++left;
-        ++right;
-        if (left_byte > 0x40 && left_byte < 0x5b) {
-            left_byte = static_cast<unsigned char>(left_byte + 0x20);
-        }
-        if (right_byte > 0x40 && right_byte < 0x5b) {
-            right_byte = static_cast<unsigned char>(right_byte + 0x20);
-        }
-        if (left_byte != right_byte) {
-            break;
-        }
-        --count;
-    }
-    if (left_byte < right_byte) {
-        return -1;
-    }
-    if (left_byte > right_byte) {
-        return 1;
-    }
-    return 0;
-}
-
-[[nodiscard]] bool is_ascii_space(unsigned char byte) noexcept {
-    return byte == ' ' || (byte >= 0x09 && byte <= 0x0d);
-}
-
-[[nodiscard]] int32_t parse_decimal(const char* text) noexcept {
-    const auto* bytes = reinterpret_cast<const unsigned char*>(text);
-    while (is_ascii_space(*bytes)) {
-        ++bytes;
-    }
-    const unsigned char sign = *bytes;
-    if (sign == '-' || sign == '+') {
-        ++bytes;
-    }
-    int32_t value = 0;
-    while (*bytes >= '0' && *bytes <= '9') {
-        value = static_cast<int32_t>(
-            static_cast<uint32_t>(value) * 10u + static_cast<uint32_t>(*bytes - '0')
-        );
-        ++bytes;
-    }
-    if (sign == '-') {
-        value = static_cast<int32_t>(0u - static_cast<uint32_t>(value));
-    }
-    return value;
-}
-
-void clear_triple(BufferTriple& triple) noexcept {
-    triple.begin = 0;
-    triple.end = 0;
-    triple.cap = 0;
 }
 
 const char* input_at(const TypedInput& in, int32_t offset) noexcept {
@@ -158,12 +81,10 @@ void append_text_at(TypedField& out, const char* text) noexcept {
 
 void store_player_number(TypedField& out, const TypedInput& in) noexcept {
     const char* name = input_at(in, 4);
-    const int32_t length = text_length(name, "player name");
-    const int32_t compared = length < all_players_short ? all_players_length : length;
-    if (compare_folded(name, all_players, compared) == 0) {
+    if (oa::formats::tdf::compare_nocase(name, all_players) == 0) {
         out.first = -1;
     } else {
-        out.first = parse_decimal(input_at(in, 0xb)) - 1;
+        out.first = oa::formats::tdf::parse_int(input_at(in, 0xb)) - 1;
     }
 }
 
@@ -187,6 +108,13 @@ void read_exact(const AreaHooks& hooks, void* file, void* dest, int32_t size) no
     return count;
 }
 
+void close_loaded_file(const AreaHooks& hooks, void* file) noexcept {
+    if (hooks.close_file == nullptr) {
+        stop("close file");
+    }
+    hooks.close_file(hooks.context, file);
+}
+
 void skip_table(const AreaHooks& hooks, void* file, int32_t count, uint32_t stride) noexcept {
     if (hooks.tell_file == nullptr || hooks.seek_file == nullptr) {
         stop("file position");
@@ -197,40 +125,16 @@ void skip_table(const AreaHooks& hooks, void* file, int32_t count, uint32_t stri
     hooks.seek_file(hooks.context, file, next);
 }
 
-void read_blob_run(const AreaHooks& hooks, void* file, uint8_t* triple) noexcept {
-    const int32_t count = read_count(hooks, file);
-    uint8_t blob[area_blob_bytes];
-    for (int32_t index = 0; index < count; ++index) {
-        read_exact(hooks, file, blob, blob_head_bytes);
-        for (int32_t part = 0; part < blob_part_count; ++part) {
-            read_exact(
-                hooks, file, blob + blob_head_bytes + part * blob_part_bytes, blob_part_bytes
-            );
-        }
-    }
-    // The list pointer is kept only until this item is released. A positive
-    // count leaves a nonzero token so the kept copy still shows the run.
-    triple[0] = count > 0 ? 1 : 0;
-    triple[4] = static_cast<uint8_t>(count);
+void clear_words(ListWords& words) noexcept {
+    words.begin = 0;
+    words.end = 0;
+    words.cap = 0;
 }
 
-void init_member_buffers(MemberBuffers& buffers) noexcept {
-    const auto tag = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(&buffers) >> tag_shift);
-    buffers.tag_areas = tag;
-    buffers.tag_records = tag;
-    buffers.tag_mid = tag;
-    buffers.tag_high = tag;
-    clear_triple(buffers.areas);
-    clear_triple(buffers.mid);
-    clear_triple(buffers.high);
-    buffers.records = nullptr;
-    buffers.record_count = 0;
-    buffers.area_count = 0;
-    for (MemberSlot& slot : buffers.slots) {
-        slot.tag = tag;
-        slot.tag_b = tag;
-        clear_triple(slot.first);
-        clear_triple(slot.second);
+void read_entry(const AreaHooks& hooks, void* file, AreaEntry& entry) noexcept {
+    read_exact(hooks, file, &entry.head, blob_head_bytes);
+    for (int32_t part = 0; part < blob_part_count; ++part) {
+        read_exact(hooks, file, entry.parts[part], blob_part_bytes);
     }
 }
 
@@ -278,6 +182,18 @@ void release_picture_rows(
     }
 }
 
+void read_entry_run(
+    const AreaHooks& hooks, void* file, AreaEntry* entries, int32_t& count
+) noexcept {
+    count = read_count(hooks, file);
+    if (count < 0 || count > area_entry_limit) {
+        stop("area entries");
+    }
+    for (int32_t index = 0; index < count; ++index) {
+        read_entry(hooks, file, entries[index]);
+    }
+}
+
 void place_cell(
     int32_t& pos_x,
     int32_t& pos_y,
@@ -309,16 +225,12 @@ int32_t is_space(const char* text) noexcept {
     return *text == ' ' ? 1 : 0;
 }
 
-int32_t find_record_by_name(const NameRecord* records, int32_t count, const char* name) noexcept {
+int32_t find_record_by_name(const AreaRecord* records, int32_t count, const char* name) noexcept {
     if (records == nullptr || count <= 0) {
         return -1;
     }
     for (int32_t index = 0; index < count; ++index) {
-        const char* record_name = records[index].name;
-        const int32_t record_length = text_length(record_name, "record name");
-        const int32_t name_length = text_length(name, "record name");
-        const int32_t compared = name_length < record_length ? record_length : name_length;
-        if (compare_folded(record_name, name, compared) == 0) {
+        if (oa::formats::tdf::compare_nocase(records[index].name, name) == 0) {
             return index;
         }
     }
@@ -326,17 +238,17 @@ int32_t find_record_by_name(const NameRecord* records, int32_t count, const char
 }
 
 void stamp_sight_disk(
-    LosDisk& disk,
+    KingdomsSight& sight,
     const KingdomsPlayer& player,
     uint8_t* los_bytes,
     const KingdomsGame& game,
     uint16_t* sight_words,
-    const HeightGrid& heights,
+    const uint8_t* height_bytes,
     uint8_t apply,
     uint8_t mark,
     const SightHooks& hooks
 ) noexcept {
-    if ((disk.live == 0) == (apply == 0)) {
+    if ((sight.live == 0) == (apply == 0)) {
         return;
     }
     const int8_t delta = apply != 0 ? static_cast<int8_t>(1) : static_cast<int8_t>(-1);
@@ -344,19 +256,19 @@ void stamp_sight_disk(
         if (hooks.effect_object == nullptr) {
             stop("effect object");
         }
-        uint8_t* effect = hooks.effect_object(hooks.context);
-        effect[effect_mark_at] = 1;
+        oa::kingdoms::sim::core::tick::EffectSlot* effect = hooks.effect_object(hooks.context);
+        effect->mark = 1;
     }
     const auto seat_bit = static_cast<uint16_t>(1u << (player.index & 31));
     const int32_t half_x = game.map_tiles_x / 2;
     const int32_t half_z = game.map_tiles_y / 2;
-    const int32_t cell_x = disk.cell_x;
-    const int32_t cell_z = disk.cell_z;
-    const int32_t radius = div32_toward_zero(static_cast<int32_t>(disk.sight_distance) * 2);
+    const int32_t cell_x = sight.cell_x;
+    const int32_t cell_z = sight.cell_z;
+    const int32_t radius = div32_toward_zero(static_cast<int32_t>(sight.sight_distance) * 2);
     const int32_t radius2 = radius * radius;
     const float quotient = static_cast<float>(
-        static_cast<double>(disk.sight_distance) /
-        (static_cast<double>(disk.extent) * static_cast<double>(extent_scale))
+        static_cast<double>(sight.sight_distance) /
+        (static_cast<double>(sight.extent) * static_cast<double>(extent_scale))
     );
     int32_t x1 = cell_x + radius;
     int32_t x0 = cell_x - radius;
@@ -385,9 +297,9 @@ void stamp_sight_disk(
                     cover = true;
                 } else if (dist2 <= radius2) {
                     const uint8_t* pair =
-                        heights.bytes + (static_cast<int64_t>(heights.columns) * z + x) * 2;
-                    const int32_t drop_high = disk.height - static_cast<int32_t>(pair[1]);
-                    const int32_t drop_low = disk.height - static_cast<int32_t>(pair[0]);
+                        height_bytes + (static_cast<int64_t>(game.height_columns) * z + x) * 2;
+                    const int32_t drop_high = sight.height - static_cast<int32_t>(pair[1]);
+                    const int32_t drop_low = sight.height - static_cast<int32_t>(pair[0]);
                     const int32_t drop = drop_high > drop_low ? drop_high : drop_low;
                     if (drop >= 0) {
                         const double scaled =
@@ -410,40 +322,50 @@ void stamp_sight_disk(
             }
         }
     }
-    disk.live = apply;
+    sight.live = apply;
 }
 
 void refresh_sight_disk(
-    LosDisk& disk,
+    KingdomsSight& sight,
     const KingdomsPlayer& player,
     uint8_t* los_bytes,
     const KingdomsGame& game,
     const KingdomsMatchSettings& settings,
     uint16_t* sight_words,
-    const HeightGrid& heights,
+    const uint8_t* height_bytes,
     const SightHooks& hooks
 ) noexcept {
-    const auto ix = static_cast<int16_t>(static_cast<uint32_t>(disk.pos_x) >> 16);
-    const auto iy = static_cast<int16_t>(static_cast<uint32_t>(disk.pos_y) >> 16);
-    const auto iz = static_cast<int16_t>(static_cast<uint32_t>(disk.pos_z) >> 16);
+    const auto ix = static_cast<int16_t>(static_cast<uint32_t>(sight.pos_copy[0]) >> 16);
+    const auto iy = static_cast<int16_t>(static_cast<uint32_t>(sight.pos_copy[1]) >> 16);
+    const auto iz = static_cast<int16_t>(static_cast<uint32_t>(sight.pos_copy[2]) >> 16);
     const int32_t cell_x = div32_toward_zero(ix);
     const int32_t cell_z = div32_toward_zero(iz);
-    const int32_t height = static_cast<int32_t>(disk.extent) + static_cast<int32_t>(iy);
-    int32_t difference = disk.height - height;
+    const int32_t height = static_cast<int32_t>(sight.extent) + static_cast<int32_t>(iy);
+    int32_t difference = sight.height - height;
     if (difference < 0) {
         difference = -difference;
     }
-    if (disk.cell_x != cell_x || disk.cell_z != cell_z || difference > height_slack) {
-        if (disk.live != 0 || settings.los_on != 0) {
-            stamp_sight_disk(disk, player, los_bytes, game, sight_words, heights, 0, 0, hooks);
-        }
-        disk.cell_x = static_cast<int16_t>(cell_x);
-        disk.cell_z = static_cast<int16_t>(cell_z);
-        disk.height = height;
-        if (static_cast<uint32_t>(cell_x) < static_cast<uint32_t>(heights.columns) &&
-            static_cast<uint32_t>(cell_z) < static_cast<uint32_t>(heights.rows)) {
+    if (sight.cell_x != cell_x || sight.cell_z != cell_z || difference > height_slack) {
+        if (sight.live != 0 || settings.los_on != 0) {
             stamp_sight_disk(
-                disk, player, los_bytes, game, sight_words, heights, 1, settings.mapping_on, hooks
+                sight, player, los_bytes, game, sight_words, height_bytes, 0, 0, hooks
+            );
+        }
+        sight.cell_x = static_cast<int16_t>(cell_x);
+        sight.cell_z = static_cast<int16_t>(cell_z);
+        sight.height = height;
+        if (static_cast<uint32_t>(cell_x) < static_cast<uint32_t>(game.height_columns) &&
+            static_cast<uint32_t>(cell_z) < static_cast<uint32_t>(game.height_rows)) {
+            stamp_sight_disk(
+                sight,
+                player,
+                los_bytes,
+                game,
+                sight_words,
+                height_bytes,
+                1,
+                settings.mapping_on,
+                hooks
             );
         }
     }
@@ -451,28 +373,25 @@ void refresh_sight_disk(
 
 void clamp_height_above_sea(
     KingdomsUnit& unit,
-    LosDisk& disk,
     const KingdomsPlayer& player,
     uint8_t* los_bytes,
     const KingdomsGame& game,
     const KingdomsMatchSettings& settings,
     uint16_t* sight_words,
-    const HeightGrid& heights,
+    const uint8_t* height_bytes,
     const SightHooks& hooks
 ) noexcept {
-    disk.pos_x = unit.pos_x;
-    disk.pos_y = unit.pos_y;
-    disk.pos_z = unit.pos_z;
     unit.sight.pos_copy[0] = unit.pos_x;
     unit.sight.pos_copy[1] = unit.pos_y;
     unit.sight.pos_copy[2] = unit.pos_z;
     const int32_t floor_y = (static_cast<int32_t>(game.sea_level) + sea_level_bias)
                             << sea_level_shift;
-    if (disk.pos_y < floor_y) {
-        disk.pos_y = floor_y;
+    if (unit.sight.pos_copy[1] < floor_y) {
         unit.sight.pos_copy[1] = floor_y;
     }
-    refresh_sight_disk(disk, player, los_bytes, game, settings, sight_words, heights, hooks);
+    refresh_sight_disk(
+        unit.sight, player, los_bytes, game, settings, sight_words, height_bytes, hooks
+    );
 }
 
 void open_first_listed_map(const MapListHooks& hooks) noexcept {
@@ -483,7 +402,7 @@ void open_first_listed_map(const MapListHooks& hooks) noexcept {
     if (hooks.list_map_files == nullptr) {
         stop("list map files");
     }
-    hooks.list_map_files(hooks.context, first, &first_count, second, &second_count);
+    hooks.list_map_files(hooks.context, first, &first_count, second, &second_count, map_name_limit);
     if (first_count > map_name_limit || second_count > map_name_limit) {
         stop("map names");
     }
@@ -502,28 +421,29 @@ void open_first_listed_map(const MapListHooks& hooks) noexcept {
     }
 }
 
-void release_member_buffers(MemberBuffers& buffers) noexcept {
+void release_member_buffers(AreaLoadRecord& record) noexcept {
     for (int32_t index = member_slot_count - 1; index >= 0; --index) {
-        clear_triple(buffers.slots[index].second);
-        clear_triple(buffers.slots[index].first);
+        clear_words(record.head.slots[index].second);
+        clear_words(record.head.slots[index].first);
     }
-    clear_triple(buffers.high);
-    clear_triple(buffers.mid);
-    if (buffers.record_count > 0 && buffers.records == nullptr) {
-        stop("member records");
+    clear_words(record.head.notes.words);
+    clear_words(record.head.nines.words);
+    for (int32_t index = 0; index < record.packed_count; ++index) {
+        record.packed[index].field_begin = 0;
+        record.packed[index].field_end = 0;
+        record.packed[index].field_cap = 0;
+        record.packed[index].rule_begin = 0;
+        record.packed[index].rule_end = 0;
+        record.packed[index].rule_cap = 0;
     }
-    for (int32_t index = 0; index < buffers.record_count; ++index) {
-        buffers.records[index].high = {};
-        buffers.records[index].low = {};
-    }
-    buffers.records = nullptr;
-    buffers.record_count = 0;
-    clear_triple(buffers.areas);
-    buffers.area_count = 0;
+    clear_words(record.head.pairs.words);
+    record.packed_count = 0;
+    clear_words(record.head.areas.words);
+    record.area_count = 0;
 }
 
 void decode_typed_fields(
-    const NameRecord* records,
+    const AreaRecord* records,
     int32_t count,
     TypedField& out,
     const TypedInput& in,
@@ -534,16 +454,16 @@ void decode_typed_fields(
     switch (in.type) {
     case 0:
     case 1:
-        out.first = parse_decimal(input_at(in, 4));
-        out.second = parse_decimal(input_at(in, 0x44));
+        out.first = oa::formats::tdf::parse_int(input_at(in, 4));
+        out.second = oa::formats::tdf::parse_int(input_at(in, 0x44));
         break;
     case 2:
         out.mark = static_cast<uint8_t>(*input_at(in, 4));
-        out.first = parse_decimal(input_at(in, 0x44));
+        out.first = oa::formats::tdf::parse_int(input_at(in, 0x44));
         break;
     case 3:
     case 4:
-        out.first = parse_decimal(input_at(in, 4));
+        out.first = oa::formats::tdf::parse_int(input_at(in, 4));
         out.mark = static_cast<uint8_t>(*input_at(in, 0x44));
         break;
     case 7:
@@ -555,7 +475,7 @@ void decode_typed_fields(
     case 10:
     case 11:
         out.type_word = unit_type_word(hooks, input_at(in, 4));
-        out.first = parse_decimal(input_at(in, 0x44));
+        out.first = oa::formats::tdf::parse_int(input_at(in, 0x44));
         out.name_index = find_record_by_name(records, count, input_at(in, 0x84));
         break;
     case 0xd:
@@ -571,7 +491,7 @@ void decode_typed_fields(
     case 0x11:
     case 0x12:
     case 0x13:
-        out.first = parse_decimal(input_at(in, 4));
+        out.first = oa::formats::tdf::parse_int(input_at(in, 4));
         break;
     case 0x19:
         store_player_number(out, in);
@@ -621,12 +541,14 @@ void find_free_cell(
     }
     for (int32_t z = z0;; ++z) {
         if (z > z1) {
-            const auto x_mid = static_cast<int16_t>(
-                static_cast<int16_t>((x1 - x0) / 2) + static_cast<int16_t>(x0)
-            );
-            const auto z_mid = static_cast<int16_t>(
-                static_cast<int16_t>((z1 - z0) / 2) + static_cast<int16_t>(z0)
-            );
+            const auto x_span =
+                static_cast<int32_t>(static_cast<uint32_t>(x1) - static_cast<uint32_t>(x0));
+            const auto z_span =
+                static_cast<int32_t>(static_cast<uint32_t>(z1) - static_cast<uint32_t>(z0));
+            const auto x_mid =
+                static_cast<int16_t>(static_cast<int16_t>(x_span / 2) + static_cast<int16_t>(x0));
+            const auto z_mid =
+                static_cast<int16_t>(static_cast<int16_t>(z_span / 2) + static_cast<int16_t>(z0));
             place_cell(pos_x, pos_y, pos_z, *def, x_mid, z_mid, hooks);
             return;
         }
@@ -658,9 +580,8 @@ void load_areas(
     int32_t seat_index,
     uint8_t player_mark,
     const KingdomsGame& game,
-    MemberBuffers& scratch,
-    SeatRecord* seats,
-    int32_t& seat_count,
+    AreaLoadRecord* records,
+    int32_t& record_count,
     const AreaHooks& hooks
 ) noexcept {
     if (hooks.open_file == nullptr) {
@@ -672,91 +593,83 @@ void load_areas(
     }
     float version = 0.f;
     read_exact(hooks, file, &version, 4);
-    if (static_cast<double>(version) != 1.0) {
-        if (hooks.close_file == nullptr) {
-            stop("close file");
-        }
-        hooks.close_file(hooks.context, file);
+    if (!std::isnan(version) && version != 1.0f) {
+        close_loaded_file(hooks, file);
         return;
     }
     skip_table(hooks, file, read_count(hooks, file), skipped_name_table);
     skip_table(hooks, file, read_count(hooks, file), skipped_wide_table);
-    init_member_buffers(scratch);
-    const int32_t groups = read_count(hooks, file);
-    const auto pair_tag = static_cast<uint8_t>(static_cast<uint32_t>(group_seat + 1) >> tag_shift);
-    uint8_t kept[area_pair_limit][area_pair_bytes]{};
+    AreaLoadRecord local{};
+    const auto pair_tag =
+        static_cast<uint8_t>(static_cast<uint32_t>(group_seat + 1) >> pair_tag_shift);
+    KeptPair kept[area_pair_limit]{};
     int32_t kept_count = 0;
+    const int32_t groups = read_count(hooks, file);
     for (int32_t group = 0; group < groups; ++group) {
         const int32_t items = read_count(hooks, file);
         for (int32_t item = 0; item < items; ++item) {
-            uint8_t pair[area_pair_bytes]{};
-            pair[0] = pair_tag;
-            pair[0x10] = pair_tag;
-            read_blob_run(hooks, file, pair + 4);
-            read_blob_run(hooks, file, pair + 0x14);
+            KeptPair pair{};
+            pair.tag = pair_tag;
+            pair.tag_b = pair_tag;
+            read_entry_run(hooks, file, pair.first, pair.first_count);
+            read_entry_run(hooks, file, pair.second, pair.second_count);
             if (group == 0 || group == group_seat + 1) {
                 if (kept_count >= area_pair_limit) {
                     stop("area pairs");
                 }
-                std::memcpy(kept[kept_count], pair, area_pair_bytes);
+                kept[kept_count] = pair;
                 ++kept_count;
             }
         }
     }
-    if (scratch.area_count >= area_record_limit) {
+    if (local.area_count >= area_record_limit) {
         stop("area records");
     }
-    AreaRecord& anywhere = scratch.area_items[scratch.area_count];
+    AreaRecord& anywhere = local.areas[local.area_count];
     anywhere = {};
-    std::memcpy(anywhere.name, anywhere_name, sizeof(anywhere_name));
+    std::memcpy(anywhere.name, anywhere_name, sizeof anywhere_name);
     anywhere.x0 = area_origin;
     anywhere.z0 = area_origin;
     anywhere.x1 = game.map_tiles_x + area_margin;
     anywhere.z1 = game.map_tiles_y + area_margin;
-    ++scratch.area_count;
-    const int32_t area_count = read_count(hooks, file);
-    for (int32_t index = 0; index < area_count; ++index) {
-        if (scratch.area_count >= area_record_limit) {
+    ++local.area_count;
+    const int32_t areas = read_count(hooks, file);
+    for (int32_t index = 0; index < areas; ++index) {
+        if (local.area_count >= area_record_limit) {
             stop("area records");
         }
         read_exact(
-            hooks,
-            file,
-            &scratch.area_items[scratch.area_count],
-            static_cast<int32_t>(area_record_bytes)
+            hooks, file, &local.areas[local.area_count], static_cast<int32_t>(area_record_bytes)
         );
-        ++scratch.area_count;
+        ++local.area_count;
     }
-    if (hooks.close_file == nullptr) {
-        stop("close file");
-    }
-    hooks.close_file(hooks.context, file);
-    if (seat_count >= seat_record_limit) {
+    close_loaded_file(hooks, file);
+    if (record_count >= seat_record_limit) {
         stop("seat records");
     }
-    SeatRecord& seat = seats[seat_count];
-    seat = {};
-    seat.seat = seat_index;
-    ++seat_count;
+    local.head.seat = seat_index;
+    records[record_count] = local;
+    ++record_count;
+    AreaLoadRecord& stored = records[record_count - 1];
     for (int32_t index = 0; index < kept_count; ++index) {
         if (hooks.pack_rule == nullptr) {
             stop("pack rule");
         }
-        uint8_t packed[area_pair_bytes]{};
-        hooks.pack_rule(hooks.context, packed, kept[index]);
-        if (seat.nested_count >= area_pair_limit) {
+        if (stored.packed_count >= area_pair_limit) {
             stop("seat rules");
         }
-        std::memcpy(seat.nested[seat.nested_count], packed, area_pair_bytes);
-        ++seat.nested_count;
+        PackedPair packed{};
+        hooks.pack_rule(hooks.context, &packed, &kept[index]);
+        stored.packed[stored.packed_count] = packed;
+        ++stored.packed_count;
     }
-    if (seat.note_count >= seat_note_limit) {
+    if (stored.note_count >= seat_note_limit) {
         stop("seat notes");
     }
-    seat.notes[seat.note_count].code = seat_note_code;
-    seat.notes[seat.note_count].value = player_mark;
-    ++seat.note_count;
-    release_member_buffers(scratch);
+    stored.notes[stored.note_count].code = seat_note_code;
+    stored.notes[stored.note_count].value = player_mark;
+    ++stored.note_count;
+    release_member_buffers(local);
 }
 
 void release_loaded_maps(
@@ -783,7 +696,6 @@ void release_loaded_maps(
     }
     pictures.effects = nullptr;
     pictures.effect_count = 0;
-    pictures.colorlogos_tail = nullptr;
     if (hooks.release_slot == nullptr) {
         stop("release slot");
     }

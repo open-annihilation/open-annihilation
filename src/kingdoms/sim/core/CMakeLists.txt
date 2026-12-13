@@ -14,6 +14,12 @@ add_library(oa-kingdoms-sim-core
   src/sim-core-15.cpp
   src/sim-core-17.cpp)
 add_library(oa::kingdoms::sim::core ALIAS oa-kingdoms-sim-core)
+# The effect record alone, so a map stamp can name its mark byte without
+# linking this library back (this library links the map).
+add_library(oa-kingdoms-sim-core-effect INTERFACE)
+add_library(oa::kingdoms::sim::core_effect ALIAS oa-kingdoms-sim-core-effect)
+target_include_directories(oa-kingdoms-sim-core-effect INTERFACE include)
+target_link_libraries(oa-kingdoms-sim-core-effect INTERFACE oa-base-layout)
 target_include_directories(oa-kingdoms-sim-core PUBLIC include)
 target_link_libraries(oa-kingdoms-sim-core PRIVATE oa-options oa::kingdoms::sim::health)
 target_link_libraries(oa-kingdoms-sim-core

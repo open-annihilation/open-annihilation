@@ -8,11 +8,16 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/packed_pair.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string_view>
+
+namespace oa::kingdoms::sim::core::tick {
+struct EffectSlot;
+}
 
 namespace oa::kingdoms::sim::map {
 
@@ -21,26 +26,50 @@ namespace oa::kingdoms::sim::map {
 /// @return the names; every routine of this unit has a body
 [[nodiscard]] std::span<const std::string_view> area_not_implemented() noexcept;
 
-/// How many map names one list holds. A further name ends the program.
+/// How many map names one list holds.
+///
+/// Nothing in the program caps either name list. This unit's two arrays hold
+/// 256 names, and that capacity is passed to the list hook before it writes.
+/// A count above 256 ends the program. The lists are built when a map is
+/// opened, not stored in a shipped file, so no file was measured.
 inline constexpr int32_t map_name_limit = 256;
 
 /// How many area records one load keeps, including the Anywhere record.
+///
+/// Nothing in the program caps the area list. Anywhere is one record, then
+/// the file's areas. The largest run recorded for this load is 2. The store
+/// holds 32, a margin of 30. Shipped scenario archives were not unpacked.
 inline constexpr int32_t area_record_limit = 32;
 
-/// How many group pairs one load keeps.
+/// How many kept pairs one load hands to the pack hook.
+///
+/// Nothing in the program caps the kept-pair list. The largest run recorded
+/// for this load is 2. The store holds 32, a margin of 30. Shipped scenario
+/// archives were not unpacked.
 inline constexpr int32_t area_pair_limit = 32;
 
-/// How many seat records one map source holds.
-inline constexpr int32_t seat_record_limit = 8;
+/// How many 324-byte entries one side of a kept pair holds.
+///
+/// Nothing in the program caps a run of entries. The largest run recorded
+/// for this load is 4. The store holds 8, a margin of 4. Shipped scenario
+/// archives were not unpacked.
+inline constexpr int32_t area_entry_limit = 8;
 
-/// How many five-byte notes one seat record holds.
+/// How many load records one caller holds.
+///
+/// One record is appended for each seat that loads. The match walks ten seats
+/// (OA_KINGDOMS_PLAYER_COUNT). The program's list grows without a smaller cap,
+/// so the store holds one record per seat.
+inline constexpr int32_t seat_record_limit = 10;
+
+/// How many five-byte notes one load record holds.
+///
+/// Nothing in the program caps the note list. This routine appends one note.
+/// The store holds 4, a margin of 3 over that one note.
 inline constexpr int32_t seat_note_limit = 4;
 
-/// Member slots released together.
+/// Slots of two lists built with the load record. The setup walks ten.
 inline constexpr int32_t member_slot_count = 10;
-
-/// Bytes of one named record. The name is the leading C string.
-inline constexpr std::size_t name_record_bytes = 0x110;
 
 /// Bytes of one area or free-cell window. The four cell edges are the last four words.
 inline constexpr std::size_t area_record_bytes = 0x110;
@@ -51,26 +80,14 @@ inline constexpr std::size_t typed_input_bytes = 0x144;
 /// Bytes copied out of a typed field.
 inline constexpr std::size_t typed_field_bytes = 0x57;
 
-/// Bytes of one member record whose two buffer triples are released.
-inline constexpr std::size_t member_record_bytes = 0x21;
-
-/// Bytes of one text blob read for a group item: a four-byte head and five 64-byte parts.
-inline constexpr std::size_t area_blob_bytes = 0x144;
-
-/// Bytes of one kept group pair.
-inline constexpr std::size_t area_pair_bytes = 0x20;
-
-/// One named record. Only the leading C string is compared.
-struct NameRecord {
-    char name[name_record_bytes]{};
-};
-
-OA_ASSERT_SIZE(NameRecord, name_record_bytes);
+/// Bytes of one file entry: a dword and five 64-byte parts.
+inline constexpr std::size_t area_entry_bytes = 0x144;
 
 /// One area record, also the window a free-cell search reads.
 ///
 /// The name occupies the first 256 bytes. x0, z0, x1 and z1 are the last four
-/// words. A free-cell search reads only those four.
+/// words. A free-cell search reads only those four. A name search compares
+/// the leading C string.
 struct AreaRecord {
     char name[0x100]{};
     int32_t x0{};
@@ -92,6 +109,14 @@ struct TypedInput {
 };
 
 OA_ASSERT_SIZE(TypedInput, typed_input_bytes);
+
+/// One 324-byte entry read from a group pair and kept for the pack hook.
+struct AreaEntry {
+    int32_t head{};
+    uint8_t parts[5][0x40]{};
+};
+
+OA_ASSERT_SIZE(AreaEntry, area_entry_bytes);
 
 #pragma pack(push, 1)
 
@@ -119,65 +144,50 @@ OA_ASSERT_OFFSET(TypedField, type_word, 0x4d);
 OA_ASSERT_OFFSET(TypedField, name_index, 0x4f);
 OA_ASSERT_OFFSET(TypedField, name_index_b, 0x53);
 
-/// The sight record a disk is stamped from.
-///
-/// This is the sight stored on a unit. The cell, the height, the extent and
-/// the live byte are still unnamed on that record, so the disk is passed
-/// beside the unit. The position copy is the same three words the unit stores.
-struct LosDisk {
-    uint8_t carried[8]{};
-    int32_t pos_x{};
-    int32_t pos_y{};
-    int32_t pos_z{};
-    int16_t cell_x{};
-    int16_t cell_z{};
-    int32_t height{};
-    int16_t sight_distance{};
-    uint8_t extent{};
-    uint8_t live{};
-};
-
-OA_ASSERT_SIZE(LosDisk, 0x20);
-OA_ASSERT_OFFSET(LosDisk, pos_x, 0x8);
-OA_ASSERT_OFFSET(LosDisk, pos_y, 0xc);
-OA_ASSERT_OFFSET(LosDisk, pos_z, 0x10);
-OA_ASSERT_OFFSET(LosDisk, cell_x, 0x14);
-OA_ASSERT_OFFSET(LosDisk, cell_z, 0x16);
-OA_ASSERT_OFFSET(LosDisk, height, 0x18);
-OA_ASSERT_OFFSET(LosDisk, sight_distance, 0x1c);
-OA_ASSERT_OFFSET(LosDisk, extent, 0x1e);
-OA_ASSERT_OFFSET(LosDisk, live, 0x1f);
-
-/// Three words of a buffer list. Zero means the list is empty.
-struct BufferTriple {
+/// Three words of a list. Zero means the list is empty.
+struct ListWords {
     int32_t begin{};
     int32_t end{};
     int32_t cap{};
 };
 
-/// One of the ten slots released with a member buffer.
+/// Tag and three words of one list.
+///
+/// The setup leaves `tag` unset. This store writes 0. A host address is never
+/// stored in a record.
+struct ListHeader {
+    uint8_t tag{};
+    uint8_t pad[3]{};
+    ListWords words{};
+};
+
+OA_ASSERT_SIZE(ListHeader, 16);
+
+/// One of the ten slots. Each holds two lists. The tags are left unset by
+/// the setup; this store writes 0.
 struct MemberSlot {
     uint8_t tag{};
     uint8_t pad[3]{};
-    BufferTriple first{};
+    ListWords first{};
     uint8_t tag_b{};
     uint8_t pad_b[3]{};
-    BufferTriple second{};
+    ListWords second{};
 };
 
 OA_ASSERT_SIZE(MemberSlot, 0x20);
 
-/// One walked member. The two triples sit at byte 5 and byte 0x15.
-struct MemberRecord {
-    uint8_t head[5]{};
-    BufferTriple low{};
-    uint8_t gap[4]{};
-    BufferTriple high{};
+/// The 392-byte load record: a seat, four lists, and ten slots of two lists.
+struct AreaLoadHeader {
+    int32_t seat{};
+    uint8_t pad_after_seat[4]{};
+    ListHeader areas{};
+    ListHeader pairs{};
+    ListHeader nines{};
+    ListHeader notes{};
+    MemberSlot slots[member_slot_count]{};
 };
 
-OA_ASSERT_SIZE(MemberRecord, member_record_bytes);
-OA_ASSERT_OFFSET(MemberRecord, low, 0x5);
-OA_ASSERT_OFFSET(MemberRecord, high, 0x15);
+OA_ASSERT_SIZE(AreaLoadHeader, 0x188);
 
 /// Five bytes stored for one seat: a code, then a word.
 struct SeatNote {
@@ -189,26 +199,49 @@ OA_ASSERT_SIZE(SeatNote, 5);
 
 #pragma pack(pop)
 
-/// Two height bytes per cell. `columns` is also the column count of the grid
-/// a refreshed disk must lie inside, and `rows` is the row count.
-struct HeightGrid {
-    const uint8_t* bytes{};
-    int32_t columns{};
-    int32_t rows{};
+/// One load record. The 392-byte header is the record the program appends.
+/// The areas, packed pairs and notes it appends to sit in the stores after
+/// that header. The nine-byte list and the ten slots are headers only.
+struct AreaLoadRecord {
+    AreaLoadHeader head{};
+    AreaRecord areas[area_record_limit]{};
+    int32_t area_count{};
+    PackedPair packed[area_pair_limit]{};
+    int32_t packed_count{};
+    SeatNote notes[seat_note_limit]{};
+    int32_t note_count{};
+};
+
+OA_ASSERT_OFFSET(AreaLoadRecord, areas, 0x188);
+
+/// A kept group pair, including every 324-byte entry read for it.
+///
+/// `tag` and `tag_b` are the high byte of the seat group plus one. The pack
+/// hook receives this pair.
+struct KeptPair {
+    uint8_t tag{};
+    uint8_t pad[3]{};
+    int32_t first_count{};
+    AreaEntry first[area_entry_limit]{};
+    uint8_t tag_b{};
+    uint8_t pad_b[3]{};
+    int32_t second_count{};
+    AreaEntry second[area_entry_limit]{};
 };
 
 /// The effect object marked when the stamped seat is the periodic seat.
 ///
-/// A null function ends the program on that path. The disk stores 1 in the
+/// A null function ends the program on that path. The stamp stores 1 in the
 /// returned object's mark byte.
 struct SightHooks {
     void* context{};
-    uint8_t* (*effect_object)(void* context){};
+    oa::kingdoms::sim::core::tick::EffectSlot* (*effect_object)(void* context){};
 };
 
 /// Lists of map names, the open of the first name, and the release of each name.
 ///
-/// `list_map_files` fills both lists and does not itself open a map.
+/// `list_map_files` fills both lists and does not itself open a map. `capacity`
+/// is how many names each array can hold; the hook must not write past it.
 /// `open_listed_map` receives the first name of the second list. A null
 /// function ends the program when that call is reached.
 /// `release_shared_text` is called with the address of each name slot, second
@@ -220,7 +253,8 @@ struct MapListHooks {
         const char** first,
         int32_t* first_count,
         const char** second,
-        int32_t* second_count
+        int32_t* second_count,
+        int32_t capacity
     ){};
     void (*open_listed_map)(void* context, const char* name){};
     void (*release_shared_text)(void* context, const char** slot){};
@@ -232,7 +266,8 @@ struct MapListHooks {
 /// returns 0. The file calls ignore their result except `open_file`, whose
 /// zero result means the load stops, and `tell_file`, whose result is the
 /// absolute position. A null function ends the program when the call is
-/// reached. `read_file` writes `size` bytes at `dest`.
+/// reached. `read_file` writes `size` bytes at `dest`. `pack_rule` reads the
+/// kept pair, entries included, and writes one 33-byte packed pair.
 struct AreaHooks {
     void* context{};
     uint32_t (*find_unit_type)(void* context, const char* name){};
@@ -241,8 +276,7 @@ struct AreaHooks {
     void (*close_file)(void* context, void* file){};
     int32_t (*tell_file)(void* context, void* file){};
     void (*seek_file)(void* context, void* file, int32_t position){};
-    /// Rewrites `pair` from `kept`. Both are area_pair_bytes long.
-    void (*pack_rule)(void* context, uint8_t* pair, const uint8_t* kept){};
+    void (*pack_rule)(void* context, PackedPair* out, const KeptPair* kept){};
 };
 
 /// One picture body. `slots` holds `slot_count` pointers when that count is
@@ -261,9 +295,11 @@ struct PictureRow {
 /// Picture tables and surface slots that sit in unnamed bytes of the match.
 ///
 /// The four surface words are the slots released before the weapon pictures.
-/// `colorlogos_tail` is the word released before those slots. `effects` is the
-/// list walked and then dropped. The three picture rows are released in the
-/// order rows_full, rows_partial, rows_free.
+/// `colorlogos_tail` is the word released before those slots. The allocation
+/// behind it is not one this record owns, so the stored word is left as it
+/// stands and is not cleared. `effects` is the list walked and then dropped.
+/// The three picture rows are released in the order rows_full, rows_partial,
+/// rows_free.
 struct LoadedPictures {
     void* colorlogos_tail{};
     oa_ref32 surface_slot[4]{};
@@ -296,51 +332,28 @@ struct LoadedMapHooks {
     void (*release_slot)(void* context, void* surface, void* field, int32_t kind){};
 };
 
-/// Member buffers a load builds on the stack and then releases.
-struct MemberBuffers {
-    uint8_t tag_areas{};
-    BufferTriple areas{};
-    uint8_t tag_records{};
-    MemberRecord* records{};
-    int32_t record_count{};
-    uint8_t tag_mid{};
-    BufferTriple mid{};
-    uint8_t tag_high{};
-    BufferTriple high{};
-    MemberSlot slots[member_slot_count]{};
-    AreaRecord area_items[area_record_limit]{};
-    int32_t area_count{};
-};
-
-/// One seat record appended by a map load.
-struct SeatRecord {
-    int32_t seat{};
-    uint8_t nested[area_pair_limit][area_pair_bytes]{};
-    int32_t nested_count{};
-    SeatNote notes[seat_note_limit]{};
-    int32_t note_count{};
-};
-
 /// Reports whether the first byte is a space.
 ///
 /// @param text the byte that is tested; the following bytes are not read
 /// @return 1 when the byte is 0x20, otherwise 0
 [[nodiscard]] int32_t is_space(const char* text) noexcept;
 
-/// Returns the index of the record whose leading name matches.
+/// Returns the index of the first area whose leading name matches.
 ///
-/// The compare walks the longer of the two lengths, folds A through Z, and
-/// stops at the first empty byte. An empty name matches an empty name.
+/// The compare is the whole of both names, folding A through Z, and it stops
+/// at the first empty byte. An empty name matches an empty name. Comparing
+/// the longer length and stopping at that empty byte is equal exactly when
+/// the whole names are: a name that only begins with the other does not match.
 ///
-/// @param records the records, or null when the list is absent
+/// @param records the areas, or null when the list is absent
 /// @param count how many records `records` holds
 /// @param name the name to find
-/// @return the index, or -1 when the list is absent, `count` is not positive,
-///         or no name matches
+/// @return the first index, or -1 when the list is absent, `count` is not
+///         positive, or no name matches
 [[nodiscard]] int32_t
-find_record_by_name(const NameRecord* records, int32_t count, const char* name) noexcept;
+find_record_by_name(const AreaRecord* records, int32_t count, const char* name) noexcept;
 
-/// Paints or clears one sight disk.
+/// Paints or clears one sight disk on the unit's own sight.
 ///
 /// A live disk asked to paint, or a clear disk asked to clear, changes
 /// nothing. Otherwise each covered cell gains or loses one on the seat's
@@ -348,24 +361,25 @@ find_record_by_name(const NameRecord* records, int32_t count, const char* name) 
 /// covered. Farther cells are covered when the height difference, scaled by
 /// the sight distance over the extent, reaches them. The seat bit is merged
 /// into the sight words only when `mark` is not zero. The periodic seat also
-/// marks its effect object.
+/// marks its effect object. `height_bytes` is the buffer `game.height_bytes`
+/// refers to, two bytes per cell, `game.height_columns` of them per row.
 ///
-/// @param disk the sight being stamped; live becomes `apply` when the call does not return early
+/// @param sight the unit's sight; live becomes `apply` when the call does not return early
 /// @param player the seat whose line-of-sight bytes and index are used
 /// @param los_bytes the seat's per-cell bytes; the pitch is `player.los_pitch`
-/// @param game the match whose map size and periodic seat are read
+/// @param game the match whose map size, height counts and periodic seat are read
 /// @param sight_words the sight-word grid, one word per cell of the half map
-/// @param heights the two height bytes per cell
-/// @param apply 0 clears, any other value paints
+/// @param height_bytes two height bytes per cell, or null when the disk never reads them
+/// @param apply 0 clears, any other value paints and is stored in live
 /// @param mark when not zero, the seat bit is merged into each painted sight word
 /// @param hooks the effect object used for the periodic seat
 void stamp_sight_disk(
-    LosDisk& disk,
+    KingdomsSight& sight,
     const KingdomsPlayer& player,
     uint8_t* los_bytes,
     const KingdomsGame& game,
     uint16_t* sight_words,
-    const HeightGrid& heights,
+    const uint8_t* height_bytes,
     uint8_t apply,
     uint8_t mark,
     const SightHooks& hooks
@@ -379,49 +393,47 @@ void stamp_sight_disk(
 /// alone. A live disk, or a match with line of sight on, is cleared first.
 /// The new disk is painted only when the cell lies inside the height grid.
 ///
-/// @param disk the sight, including the copied position
+/// @param sight the unit's sight, including the copied position
 /// @param player the seat passed to the stamp
 /// @param los_bytes the seat's per-cell bytes
 /// @param game the match
 /// @param settings line of sight and mapping; a null settings pointer is not used
 /// @param sight_words the sight-word grid
-/// @param heights the height grid and its size
+/// @param height_bytes the height bytes, two per cell
 /// @param hooks the effect object used while clearing or painting
 void refresh_sight_disk(
-    LosDisk& disk,
+    KingdomsSight& sight,
     const KingdomsPlayer& player,
     uint8_t* los_bytes,
     const KingdomsGame& game,
     const KingdomsMatchSettings& settings,
     uint16_t* sight_words,
-    const HeightGrid& heights,
+    const uint8_t* height_bytes,
     const SightHooks& hooks
 ) noexcept;
 
-/// Copies the unit position onto the sight and lifts the copy above the sea.
+/// Copies the unit position onto its sight and lifts that copy above the sea.
 ///
 /// The unit's own position is left as it stands. The copied vertical position
-/// is raised to one level above the sea when it is below that. The sight disk
-/// is then refreshed.
+/// is raised to one level above the sea when it is below that, and that is
+/// the only place the copy is written. The sight disk is then refreshed.
 ///
-/// @param unit the unit whose position is copied
-/// @param disk the sight that receives the copy and is refreshed
+/// @param unit the unit whose position is copied onto `unit.sight`
 /// @param player the seat passed to the refresh
 /// @param los_bytes the seat's per-cell bytes
 /// @param game the match, including the sea level
 /// @param settings line of sight and mapping
 /// @param sight_words the sight-word grid
-/// @param heights the height grid
+/// @param height_bytes the height bytes
 /// @param hooks the effect object used by the refresh
 void clamp_height_above_sea(
     KingdomsUnit& unit,
-    LosDisk& disk,
     const KingdomsPlayer& player,
     uint8_t* los_bytes,
     const KingdomsGame& game,
     const KingdomsMatchSettings& settings,
     uint16_t* sight_words,
-    const HeightGrid& heights,
+    const uint8_t* height_bytes,
     const SightHooks& hooks
 ) noexcept;
 
@@ -430,26 +442,32 @@ void clamp_height_above_sea(
 /// @param hooks the list, the open, and the text release
 void open_first_listed_map(const MapListHooks& hooks) noexcept;
 
-/// Releases every buffer a member record owns, last slot first.
+/// Releases every buffer a load record owns, last slot first.
 ///
-/// Each of the ten slots drops both of its triples. The high triple, the mid
-/// triple, both triples of each walked record, the record list and the area
-/// triple follow. The tags and the bytes between those triples are left as
-/// they stand. Payload bytes already stored in `area_items` are left in
-/// place; `area_count` becomes 0.
+/// Each of the ten slots drops both of its list words. The note list, the
+/// nine-byte list, both list words of each packed pair, the pair list and the
+/// area list follow. The tags and the bytes between those words are left as
+/// they stand. Area and note bytes already stored are left in place;
+/// `area_count` and `packed_count` become 0.
 ///
-/// @param buffers the buffers
-void release_member_buffers(MemberBuffers& buffers) noexcept;
+/// @param record the load record
+void release_member_buffers(AreaLoadRecord& record) noexcept;
 
 /// Decodes one typed field into the 0x57-byte head.
 ///
-/// @param records the name list consulted by the name cases
+/// "All Players" is recognised by comparing the whole name. A compare that
+/// stops at the first zero byte is equal exactly when the whole names are,
+/// so a longer name that only begins with those eleven letters does not match.
+/// A number that is not that name is parsed at the eleventh byte and then
+/// reduced by one.
+///
+/// @param records the areas consulted by the name cases
 /// @param count how many records `records` holds
 /// @param[out] out the decoded head; words the case does not write are 0
 /// @param in the typed input
 /// @param hooks `find_unit_type` for the cases that name a unit
 void decode_typed_fields(
-    const NameRecord* records,
+    const AreaRecord* records,
     int32_t count,
     TypedField& out,
     const TypedInput& in,
@@ -461,9 +479,11 @@ void decode_typed_fields(
 /// A null window or a null definition writes three zeros. A cell whose plot
 /// is out of the map, whose ground id is 0, or whose unit is missing or not
 /// alive is free. The scan walks z outside x. A finished scan uses the centre
-/// of the window. The position is written with a vertical value of 0, then
-/// passed to map_snap_immobile_to_cell. That call ends the program until the
-/// footprint snap has a body, so the written position is not returned.
+/// of the window. The centre subtracts the edges as unsigned values and then
+/// halves that difference as signed, so a window whose far edge wraps still
+/// reaches the centre. The position is written with a vertical value of 0,
+/// then passed to map_snap_immobile_to_cell. That call ends the program until
+/// the footprint snap has a body, so the written position is not returned.
 ///
 /// @param[out] pos_x horizontal result, in 16.16 world units
 /// @param[out] pos_y vertical result; the search stores 0 before the snap
@@ -474,7 +494,9 @@ void decode_typed_fields(
 /// @param plots the plot grid, row by row, `game.map_tiles_x` plots per row
 /// @param units the unit array the ground id indexes; a null array makes every
 ///        nonzero id free
-/// @param unit_count how many units `units` holds
+/// @param unit_count one past the last index the caller counts. The program's
+///        bound is inclusive: a unit at the end of the array is read. Passing
+///        one past that last index makes `id >= unit_count` the same test
 /// @param hooks the footprint height
 void find_free_cell(
     int32_t& pos_x,
@@ -489,40 +511,44 @@ void find_free_cell(
     const CellHeightHooks& hooks
 ) noexcept;
 
-/// Reads an area section and attaches it to one seat.
+/// Reads an area file and appends one load record.
 ///
-/// A file that does not open leaves every record alone. A leading float other
-/// than 1 closes the file and returns. Two counted tables are skipped, then
-/// the groups, an Anywhere window, and the area records are read. The seat
-/// index is stored on a new seat record, each kept group is packed into that
-/// record, and a note of code 0x73 is stored with `player_mark`. The scratch
-/// buffers are then released.
+/// A file that does not open leaves every record alone. A leading float of 1
+/// is accepted, and so is a value that is not a number. Any other value
+/// closes the file and returns. Two counted
+/// tables are skipped. Every 324-byte entry of each pair is kept. Pairs whose
+/// group is 0 or one past `group_seat` are handed to the pack hook. Anywhere
+/// is stored first, then the file's areas, on the record that is appended.
+/// Each kept pair becomes one 33-byte packed pair on that record, and a note
+/// of code 0x73 is stored with `player_mark`. The scratch record is then
+/// released. `player_mark` is the last byte before the colour on the seat's
+/// player info. The owner of KingdomsPlayerInfo is asked to name that byte;
+/// until then the load takes it as this argument.
 ///
 /// @param path the file name; the load passes it to `open_file`
 /// @param group_seat a group whose index is 0 or this value plus one is kept
-/// @param seat_index stored on the new seat record
-/// @param player_mark stored with the 0x73 note
+/// @param seat_index stored on the new record
+/// @param player_mark stored with the 0x73 note; the last byte before the colour
 /// @param game the match whose map size sizes the Anywhere window
-/// @param[in,out] scratch the stack buffers; filled, then released
-/// @param[in,out] seats the seat records
-/// @param[in,out] seat_count how many of `seats` are in use
-/// @param hooks the file, the pack, and the member release
+/// @param records the load records
+/// @param[in,out] record_count how many of `records` are in use
+/// @param hooks the file and the pack
 void load_areas(
     const char* path,
     int32_t group_seat,
     int32_t seat_index,
     uint8_t player_mark,
     const KingdomsGame& game,
-    MemberBuffers& scratch,
-    SeatRecord* seats,
-    int32_t& seat_count,
+    AreaLoadRecord* records,
+    int32_t& record_count,
     const AreaHooks& hooks
 ) noexcept;
 
 /// Releases the pictures and tables a loaded map owns.
 ///
 /// @param game the match; the named picture fields are released by address
-/// @param[in,out] pictures the unnamed tables; counts are cleared
+/// @param[in,out] pictures the unnamed tables; counts are cleared. The
+///        colour-logo tail is left as it stands
 /// @param hooks the surface, the effect, and the picture releases
 void release_loaded_maps(
     KingdomsGame& game, LoadedPictures& pictures, const LoadedMapHooks& hooks

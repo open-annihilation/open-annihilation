@@ -575,17 +575,22 @@ typedef struct KingdomsGame {
     oa_ref32
         sight_grid;    /* word grid; the periodic seat's bit is tested when line of sight is off */
     uint8_t sea_level; /* low byte of the map water level; scaled and compared as a signed height */
-    uint8_t block_after_sea_level[0xb];    /* carried with the match record */
-    oa_ref32 plot_memory;                  /* per-cell plot record for the whole map */
-    uint8_t block_after_plot_memory[0x10]; /* carried with the match record */
-    oa_ref32 unit_grid;                    /* spatial hash of units */
-    int32_t unit_grid_x;                   /* column count of the unit grid, and its pitch */
-    int32_t unit_grid_y;                   /* row count of the unit grid */
-    uint8_t block_after_unit_grid_y[0xc];  /* carried with the match record */
-    int32_t altitude_limit;                /* ? flying units are compared with this altitude */
-    uint32_t last_clock;                   /* previous clock sample, in milliseconds */
-    int32_t tick_iterations;               /* how many times the simulation step loops */
-    int32_t clock_step;                    /* ? milliseconds since the previous clock sample */
+    uint8_t block_after_sea_level[0xb]; /* carried with the match record */
+    oa_ref32 plot_memory;               /* per-cell plot record for the whole map */
+    /* Height bytes, two per cell. The match-record owner is asked to keep this name.
+     * The word is a reference, so a reader passes the resolved bytes beside the match. */
+    oa_ref32 height_bytes;
+    int32_t height_columns;               /* column count of the height bytes */
+    int32_t height_rows;                  /* row count of the height bytes */
+    uint8_t block_after_height_rows[0x4]; /* carried with the match record */
+    oa_ref32 unit_grid;                   /* spatial hash of units */
+    int32_t unit_grid_x;                  /* column count of the unit grid, and its pitch */
+    int32_t unit_grid_y;                  /* row count of the unit grid */
+    uint8_t block_after_unit_grid_y[0xc]; /* carried with the match record */
+    int32_t altitude_limit;               /* ? flying units are compared with this altitude */
+    uint32_t last_clock;                  /* previous clock sample, in milliseconds */
+    int32_t tick_iterations;              /* how many times the simulation step loops */
+    int32_t clock_step;                   /* ? milliseconds since the previous clock sample */
     float clock_accum; /* ? fractional ticks left after the iteration count is taken */
     /* Incremented by one each simulation step. Also compared unsigned,
      * including modulo 30 and modulo 3. */
@@ -952,7 +957,10 @@ OA_ASSERT_OFFSET(KingdomsGame, sight_grid, 0x19ef4);
 OA_ASSERT_OFFSET(KingdomsGame, sea_level, 0x19ef8);
 OA_ASSERT_OFFSET(KingdomsGame, block_after_sea_level, 0x19ef9);
 OA_ASSERT_OFFSET(KingdomsGame, plot_memory, 0x19f04);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_plot_memory, 0x19f08);
+OA_ASSERT_OFFSET(KingdomsGame, height_bytes, 0x19f08);
+OA_ASSERT_OFFSET(KingdomsGame, height_columns, 0x19f0c);
+OA_ASSERT_OFFSET(KingdomsGame, height_rows, 0x19f10);
+OA_ASSERT_OFFSET(KingdomsGame, block_after_height_rows, 0x19f14);
 OA_ASSERT_OFFSET(KingdomsGame, unit_grid, 0x19f18);
 OA_ASSERT_OFFSET(KingdomsGame, unit_grid_x, 0x19f1c);
 OA_ASSERT_OFFSET(KingdomsGame, unit_grid_y, 0x19f20);

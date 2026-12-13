@@ -251,20 +251,27 @@ typedef struct KingdomsWeaponSlot {
     uint16_t flags;
 } KingdomsWeaponSlot;
 
-/* Sight record stored on a live unit. */
+/* Sight record stored on a live unit.
+ * The unit-record owner is asked to keep cell_x, cell_z, height, extent and live. */
 typedef struct KingdomsSight {
-    /* Seat the unit is shown for. */
+    /* Reference to the player. */
     oa_ref32 selected_seat;
     /* Carried. The fill stores 0. */
     uint8_t block_after_seat[0x4];
     /* Copy of the unit position made when this record is filled. */
     int32_t pos_copy[3];
-    /* Carried. The fill stores an all-ones word in each of the first two words, then zero. */
-    uint8_t block_after_pos[0x8];
+    /* Cell column. The fill stores an all-ones word. */
+    int16_t cell_x;
+    /* Cell row. The fill stores an all-ones word. */
+    int16_t cell_z;
+    /* Height stored with the cell. The fill stores zero. */
+    int32_t height;
     /* Copy of the definition's sight distance. */
     int16_t sight_distance;
-    /* Carried. The fill stores 0. */
-    uint8_t block_after_sight[0x2];
+    /* Added to the copied height when the disk is refreshed. The fill stores 0. */
+    uint8_t extent;
+    /* Live byte. A stamp writes the apply argument here. The fill stores 0. */
+    uint8_t live;
 } KingdomsSight;
 
 /* One live unit. */
@@ -673,9 +680,12 @@ OA_ASSERT_SIZE(KingdomsSight, 0x20);
 OA_ASSERT_OFFSET(KingdomsSight, selected_seat, 0x0);
 OA_ASSERT_OFFSET(KingdomsSight, block_after_seat, 0x4);
 OA_ASSERT_OFFSET(KingdomsSight, pos_copy, 0x8);
-OA_ASSERT_OFFSET(KingdomsSight, block_after_pos, 0x14);
+OA_ASSERT_OFFSET(KingdomsSight, cell_x, 0x14);
+OA_ASSERT_OFFSET(KingdomsSight, cell_z, 0x16);
+OA_ASSERT_OFFSET(KingdomsSight, height, 0x18);
 OA_ASSERT_OFFSET(KingdomsSight, sight_distance, 0x1c);
-OA_ASSERT_OFFSET(KingdomsSight, block_after_sight, 0x1e);
+OA_ASSERT_OFFSET(KingdomsSight, extent, 0x1e);
+OA_ASSERT_OFFSET(KingdomsSight, live, 0x1f);
 
 OA_ASSERT_SIZE(KingdomsUnit, 0x138);
 OA_ASSERT_OFFSET(KingdomsUnit, type_index, 0x0);

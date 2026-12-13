@@ -8,6 +8,7 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/data/defs_movement.hpp"
 #include "oa/kingdoms/sim/core/commands.hpp"
+#include "oa/kingdoms/sim/core/effect_slot.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/sim/core/walk.hpp"
@@ -91,22 +92,6 @@ struct CounterParts {
     uint32_t low{};
     uint32_t high{};
 };
-
-/// Countdown each simulation step decrements. When it is not positive it
-/// reloads 7 and flips the toggle. The bytes in front are carried with that
-/// object.
-#pragma pack(push, 1)
-
-struct EffectSlot {
-    uint8_t carried[0x49]{};
-    int32_t countdown{};
-    uint8_t toggle{};
-};
-
-#pragma pack(pop)
-
-OA_ASSERT_OFFSET(EffectSlot, countdown, 0x49);
-OA_ASSERT_OFFSET(EffectSlot, toggle, 0x4d);
 
 /// Records match start passes to the sight refill and the movement refresh.
 struct MatchStartArgs {
