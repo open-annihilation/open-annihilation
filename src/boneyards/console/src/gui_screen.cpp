@@ -6,6 +6,7 @@
 
 #include "widgets.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/boneyards/message_box.hpp"
 #include "oa/boneyards/rover_session.hpp"
 #include "oa/boneyards/shown_text.hpp"
@@ -143,7 +144,7 @@ void tint_caption(Window* window, uint16_t colorf) {
 
 void store_caption(GuiControl* control, const char* text) {
     copy_text(control->caption, sizeof control->caption, text);
-    convert_escaped_newlines(control->caption);
+    oa::base::text::convert_escaped_newlines(control->caption);
 }
 
 void split_help(

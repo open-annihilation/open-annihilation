@@ -104,11 +104,6 @@ void message_box_set_opened(MessageBoxOpened opened);
 /// @return the button
 Window* blank_button_create(Window* parent, int32_t dx, int32_t dy, const char* caption);
 
-/// Rewrites every literal backslash-n pair as CR LF, in place.
-///
-/// @param[in,out] text NUL-terminated text to rewrite
-void convert_escaped_newlines(char* text);
-
 /// Finds the open (not yet closed) message box among the desktop's top-level windows.
 ///
 /// @param desktop desktop to search; may be null

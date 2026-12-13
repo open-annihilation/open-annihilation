@@ -6848,6 +6848,19 @@ if(TARGET oa-game)
   # The registered extensions are listed and linked when the configure ends.
   oa_schedule_extension_list()
 endif()
+# The interface toolkit's window, control and record bodies serve both games'
+# interfaces, so they are built whether or not the Boneyards are, on every
+# platform. Its tests use the Boneyards module's helpers and installs, so
+# they are built only with that module, as before. Without the module only
+# what the games' interfaces link is built; the chat faces are not.
+set(oa_toolkit_build_testing "${BUILD_TESTING}")
+set(oa_toolkit_exclude "")
+if(NOT OA_BONEYARDS)
+  set(BUILD_TESTING OFF)
+  set(oa_toolkit_exclude EXCLUDE_FROM_ALL)
+endif()
+add_subdirectory(src/boneyards/toolkit ${oa_toolkit_exclude})
+set(BUILD_TESTING "${oa_toolkit_build_testing}")
 # tools/check_runtime_surface.py, which holds an extension's members header,
 # when it has one, and its use of Runtime's private names to
 # tools/runtime-surface-baseline.json,

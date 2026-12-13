@@ -4,7 +4,6 @@
 // Message dialogs, search timing, saved settings and session browser actions.
 
 #include "oa/kingdoms/ui/frontend.hpp"
-#include "oa/boneyards/message_box.hpp"
 #include "oa/boneyards/toolkit.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/test/check.hpp"

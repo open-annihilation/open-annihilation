@@ -74,10 +74,6 @@ void on_closed(void*, MessageBox*) {
 }
 
 void test_behaviour(Desktop* desktop) {
-    char text[] = "Line one\\nLine two";
-    convert_escaped_newlines(text);
-    CHECK(std::strcmp(text, "Line one\r\nLine two") == 0);
-
     bool accepted = true;
     bool declined = true;
     MessageBox* box =

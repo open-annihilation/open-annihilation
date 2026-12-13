@@ -6,7 +6,7 @@ add_library(oa-boneyards-console ${oa_boneyards_console_sources})
 add_library(oa::boneyards::console ALIAS oa-boneyards-console)
 target_include_directories(oa-boneyards-console PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(oa-boneyards-console PUBLIC oa-boneyards-toolkit oa-boneyards-screens oa-boneyards-client
-  oa-formats-gaf oa-boneyards-html oa-ui-frontend-renderer PRIVATE oa-base-rand15 oa-formats-png ZLIB::ZLIB oa-options
+  oa-formats-gaf oa-boneyards-html oa-ui-frontend-renderer PRIVATE oa-base-rand15 oa-base-text oa-formats-png ZLIB::ZLIB oa-options
   oa-formats-tdf oa-ui-gui-layout oa-data-languages oa-platform-shims oa-present-colour-vision)
 target_compile_features(oa-boneyards-console PUBLIC cxx_std_20)
 
@@ -56,8 +56,8 @@ if(BUILD_TESTING)
     string(REPLACE "_" "-" test_id "${test_id}")
     add_executable(oa-boneyards-console-${test_id} "${test_source}")
     target_link_libraries(oa-boneyards-console-${test_id}
-      PRIVATE oa-boneyards-console oa-boneyards-html oa-boneyards-tests-installs oa-base-rand15 oa-options
-      ZLIB::ZLIB)
+      PRIVATE oa-boneyards-console oa-boneyards-html oa-boneyards-tests-installs oa-base-rand15 oa-base-text
+      oa-options ZLIB::ZLIB)
     # The QuickPlay, Locator, registration and side prompt checks write their
     # faces as pictures with --frames DIR.
     if(test_id STREQUAL "ad-banner" OR test_id STREQUAL "quickplay" OR test_id STREQUAL "locator" OR

@@ -15,7 +15,7 @@ target_link_libraries(oa-kingdoms-ui-frontend
   PUBLIC oa-kingdoms-core-game oa-kingdoms-core-ui oa-kingdoms-core-net
          oa-kingdoms-platform oa-netgame-transport
   PUBLIC oa-kingdoms-data-tdf
-  PRIVATE oa-options oa-boneyards-screens)
+  PRIVATE oa-options oa-base-text)
 target_compile_features(oa-kingdoms-ui-frontend PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -27,7 +27,7 @@ if(BUILD_TESTING)
     tests/ui-frontend-08_test.cpp)
   target_link_libraries(oa-kingdoms-ui-frontend-test
     PRIVATE oa-kingdoms-ui-frontend oa-test-support oa-options oa-boneyards-toolkit
-            oa-boneyards-screens oa-formats-hpi oa-test-game-data)
+            oa-formats-hpi oa-test-game-data)
   add_test(NAME kingdoms-ui-frontend COMMAND oa-kingdoms-ui-frontend-test)
   oa_kingdoms_game_data_tests(kingdoms-ui-frontend)
 endif()

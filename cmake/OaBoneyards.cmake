@@ -4,7 +4,10 @@
 # The built-in module: its libraries, the analogue atlas, coreprime.ccx and
 # the extension oa-game links. Included from the root list while OA_BONEYARDS
 # is on, after oa-netgame-test-installs exists and before the extension list
-# is finished, so this extension is registered last and is asked first.
+# is finished, so this extension is registered last and is asked first. The
+# interface toolkit in src/boneyards/toolkit serves both games, so the root
+# list adds it whether or not this file is included; its tests, which use the
+# helpers below, are built only with this module.
 
 # Unfinished features. Off, Matchmaking stays behind an Admin or Beta Tester
 # account and the registration form behind the BetaLoginUX preference.
@@ -170,8 +173,6 @@ add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/rover"
   "${CMAKE_BINARY_DIR}/src/boneyards/rover")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/platform"
   "${CMAKE_BINARY_DIR}/src/boneyards/platform")
-add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/toolkit"
-  "${CMAKE_BINARY_DIR}/src/boneyards/toolkit")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/html"
   "${CMAKE_BINARY_DIR}/src/boneyards/html")
 add_subdirectory("${open_annihilation_SOURCE_DIR}/src/boneyards/screens"

@@ -4,6 +4,7 @@
 // Boneyards message box and its blank caption buttons.
 #include "oa/boneyards/message_box.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/boneyards/shown_text.hpp"
 
 #include <cctype>
@@ -440,7 +441,7 @@ void message_box_build(
         std::abort();
     }
     std::memcpy(copy, source, length);
-    convert_escaped_newlines(copy);
+    oa::base::text::convert_escaped_newlines(copy);
     label->ops->set_caption(label, copy, text_style::wrap);
     std::free(copy);
     grow_for_text(box, label);
@@ -509,15 +510,6 @@ Window* blank_button_create(Window* parent, int32_t dx, int32_t dy, const char* 
         window_set_state_text(button, state, face, 0);
     }
     return button;
-}
-
-void convert_escaped_newlines(char* text) {
-    for (; *text != '\0'; ++text) {
-        if (text[0] == '\\' && text[1] == 'n') {
-            text[0] = '\r';
-            text[1] = '\n';
-        }
-    }
 }
 
 MessageBox* message_box_find_open(Desktop* desktop) {

@@ -4,8 +4,9 @@
 #pragma once
 
 // Copying and appending zero-terminated text in fixed-size character fields,
-// without writing outside the field, and cutting text where it does not
-// split a UTF-8 character. Nothing here allocates or throws.
+// without writing outside the field, cutting text where it does not split a
+// UTF-8 character, and turning written line breaks into real ones. Nothing
+// here allocates or throws.
 
 #include <algorithm>
 #include <cstddef>
@@ -78,6 +79,22 @@ inline char* cut_at_last_dot(char* path) noexcept {
         }
     }
     return path;
+}
+
+/// Rewrites every backslash followed by 'n' as a carriage return and a line
+/// feed, in place.
+///
+/// The text keeps its length: each two-byte pair becomes the two-byte line
+/// break.
+///
+/// @param text the zero-terminated text, in the caller's buffer
+inline void convert_escaped_newlines(char* text) noexcept {
+    for (; *text != '\0'; ++text) {
+        if (text[0] == '\\' && text[1] == 'n') {
+            text[0] = '\r';
+            text[1] = '\n';
+        }
+    }
 }
 
 /// Gives how much of a text a limit keeps without cutting a UTF-8 character

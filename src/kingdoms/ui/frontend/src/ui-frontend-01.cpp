@@ -5,7 +5,7 @@
 
 #include "oa/kingdoms/ui/frontend.hpp"
 
-#include "oa/boneyards/message_box.hpp"
+#include "oa/base/text.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -52,7 +52,7 @@ void ui_wrap_message_lines(char* text) {
 }
 
 void ui_expand_message_breaks(char* text) {
-    oa::boneyards::convert_escaped_newlines(text);
+    oa::base::text::convert_escaped_newlines(text);
 }
 
 void ui_open_message_box(

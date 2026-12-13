@@ -19,6 +19,11 @@ buffers. Target `oa-base-text`, header `oa/base/text.hpp`, namespace
   even when that dot is in a directory name, and returns the path. A path
   with no '.' is left as it is.
 
+- `convert_escaped_newlines` rewrites, in place, every backslash followed
+  by `n` as a carriage return and a line feed, the line break the games'
+  message texts write that way. The online client's message boxes and the
+  Kingdoms message box call it.
+
 None of them writes outside the field it is given, and `copy_padded` reads
 no further into its text than the field is long. Every compiler the engine
 supports accepts them as they are written: Visual Studio's C library marks
@@ -35,4 +40,4 @@ when it is wider than the row. Its test is `base-text-line-break`.
 
 The module is in the base layer and is only a header: it allocates nothing
 and throws nothing. Its test, `base-text`, covers text shorter than, as long
-as and longer than each field.
+as and longer than each field, and a written line break.

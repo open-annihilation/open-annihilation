@@ -3,7 +3,7 @@
 
 // copy_padded, copy_terminated, append_terminated and cut_at_last_dot with text shorter than,
 // as long as and longer than the field, and the bytes each leaves after the
-// text.
+// text; convert_escaped_newlines on a written line break.
 
 #include "oa/base/text.hpp"
 #include "oa/test/check.hpp"
@@ -16,6 +16,7 @@
 namespace {
 
 using oa::base::text::append_terminated;
+using oa::base::text::convert_escaped_newlines;
 using oa::base::text::copy_padded;
 using oa::base::text::copy_terminated;
 using oa::base::text::cut_at_last_dot;
@@ -140,7 +141,14 @@ void cuts_at_the_last_dot() {
     OA_CHECK(std::memcmp(empty, "\0\xee", 2) == 0);
 }
 
+void converts_escaped_newlines() {
+    char text[] = "Line one\\nLine two";
+    convert_escaped_newlines(text);
+    OA_CHECK(std::strcmp(text, "Line one\r\nLine two") == 0);
+}
+
 int main() {
+    converts_escaped_newlines();
     cuts_at_the_last_dot();
     cuts_between_characters();
     padded_copies();
