@@ -570,17 +570,16 @@ std::vector<Option> first_run_options(const Model& model) {
         option.action.role = options.empty() ? Role::button_main : Role::button;
         options.push_back(std::move(option));
     }
-    if (model.offers_pick_folder && (!model.kingdoms || model.offers_copy_yourself)) {
+    if (model.kingdoms ? model.offers_pick_files : model.offers_pick_folder) {
         Option option{};
         option.glyph = Glyph::disk;
         if (model.kingdoms) {
-            option.title = tr("Choose installer");
-            option.text = tr(
-                "Kingdoms installers cannot be opened yet. Choose an installed game folder instead."
+            option.title = tr("Choose the demo's installer");
+            option.text = fill(
+                "The demo's installer: recognised, never run, {size} unpacked.",
+                {{"size", size_text(oa::platform::kingdoms().demo_archive.size_bytes)}}
             );
-            option.short_text = tr("Use an installed Kingdoms folder for now.");
-            option.action.label = tr("Unavailable");
-            option.action.enabled = false;
+            option.short_text = option.text;
         } else {
             option.title = tr("Play the 1997 demo");
             option.text = fill(
@@ -592,10 +591,10 @@ std::vector<Option> first_run_options(const Model& model) {
                 "The demo's installer: recognised, never run, {size} unpacked.",
                 {{"size", std::string(detail::demo_data_size_text)}}
             );
-            option.action.label = tr("Choose installer");
-            option.action.control = {ControlKind::choose_installer};
-            option.action.command = Command::pick_installer;
         }
+        option.action.label = tr("Choose installer");
+        option.action.control = {ControlKind::choose_installer};
+        option.action.command = Command::pick_installer;
         options.push_back(std::move(option));
     }
     return options;
@@ -934,7 +933,8 @@ int add_part_row(
         text_x,
         middle,
         right - text_x,
-        detail::part_name(row, managing),
+        model.kingdoms && row.kind == PartKind::demo ? tr(oa::platform::kingdoms().demo_name)
+                                                     : detail::part_name(row, managing),
         {metrics.row_title, true, title_colour, TextStyle::row_title}
     );
     int at = text_x + taken + gap;
@@ -1882,7 +1882,9 @@ Column checking_column(const Form& form, int x, int room) {
         room - 2 * pad,
         model.demo ? fill(
                          "Unpacking the demo's game data ({size})…",
-                         {{"size", std::string(detail::demo_data_size_text)}}
+                         {{"size",
+                           model.kingdoms ? size_text(model.copy_bytes)
+                                          : std::string(detail::demo_data_size_text)}}
                      )
                    : tr("Checking the copied files with the game's own check…"),
         {metrics.panel_text, false, text_colour, TextStyle::body}

@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Recognising the installer of the Total Annihilation demo (1997) and
-// unpacking the game data archive it carries.
+// Recognising demo installers and unpacking their game data archives.
 #include "oa/app/demo_installer.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/data/content_bundles/record.hpp"
+#include "oa/formats/installshield.hpp"
 #include "oa/formats/pe.hpp"
+#include "oa/formats/zip.hpp"
 #include "oa/platform/file_clone.hpp"
 #include "oa/platform/file_time.hpp"
 #include <algorithm>
@@ -220,6 +221,92 @@ void remove_abandoned_temporaries(const fs::path& folder, const DemoRelease& rel
     return fs::exists(archive_status) && !fs::is_regular_file(archive_status);
 }
 
+/// Reads just the game archive from the Kingdoms demo. No cabinet path becomes a disk path.
+[[nodiscard]] std::vector<uint8_t>
+cabinet_archive(std::span<const uint8_t> bytes, const DemoRelease& release, std::string& problem) {
+    namespace zip = formats::zip;
+    namespace cabinet = formats::installshield;
+    // The zip offsets include the program at the front. Its end record precedes
+    // the zero padding that rounds the installer up to a whole disk sector.
+    constexpr size_t padding = 54;
+    zip::CentralDirectory directory;
+    zip::ZipError error;
+    if (bytes.size() < padding) {
+        problem = "the demo installer is incomplete";
+        return {};
+    }
+    const auto archive = bytes.first(bytes.size() - padding);
+    if (!zip::read_directory(archive, directory, error)) {
+        problem = zip::zip_status_message(error.status);
+        return {};
+    }
+    const auto* header = zip::find_entry(directory, "data1.hdr");
+    const auto* volume = zip::find_entry(directory, "data1.cab");
+    if (!header || !volume) {
+        problem = "the demo installer is missing its cabinet";
+        return {};
+    }
+    std::vector<uint8_t> table, data;
+    if (!zip::read_entry(archive, *header, table, error) ||
+        !zip::read_entry(archive, *volume, data, error)) {
+        problem = error.entry + ": " + zip::zip_status_message(error.status);
+        return {};
+    }
+    const auto files = cabinet::file_table(table, data);
+    if (!files.ok()) {
+        problem = files.error.message;
+        return {};
+    }
+    for (const auto& file : *files.value) {
+        if (file.path != release.archive_name)
+            continue;
+        auto expanded = cabinet::read_file(data, file);
+        if (!expanded.ok()) {
+            problem = expanded.error.message;
+            return {};
+        }
+        return std::move(*expanded.value);
+    }
+    problem = "the demo cabinet is missing its game data";
+    return {};
+}
+
+/// Returns the game archive as a view of the installer or of the expanded cabinet file.
+[[nodiscard]] std::span<const uint8_t> archive_bytes(
+    std::span<const uint8_t> bytes,
+    const DemoRelease& release,
+    std::vector<uint8_t>& expanded,
+    std::string& problem
+) {
+    std::span<const uint8_t> archive;
+    if (release.zipped_cabinet) {
+        expanded = cabinet_archive(bytes, release, problem);
+        if (expanded.empty())
+            return {};
+        archive = expanded;
+    } else {
+        const auto lookup = formats::pe::find_resource(
+            bytes,
+            {release.archive_resource_type,
+             release.archive_resource_id,
+             release.archive_resource_language}
+        );
+        if (lookup.error != formats::pe::Error::none) {
+            problem = "its game data could not be found in it: " +
+                      std::string(formats::pe::describe(lookup.error)) + " (at byte " +
+                      std::to_string(lookup.error_offset) + ")";
+            return {};
+        }
+        archive = bytes.subspan(lookup.range.offset, lookup.range.size);
+    }
+    if (archive.size() != release.archive_size) {
+        problem = "its game data is " + std::to_string(archive.size()) + " bytes, where " +
+                  std::to_string(release.archive_size) + " were expected";
+        return {};
+    }
+    return archive;
+}
+
 /// Unpacks the installer's archive resource into setup.archive, checking it on the way.
 ///
 /// @param bytes the recognised installer
@@ -237,26 +324,12 @@ void unpack(std::span<const uint8_t> bytes, const DemoRelease& release, DemoSetu
                 path_to_utf8(setup.folder) + ", and about " + megabytes(available) + " is free"
         );
     };
-    const auto lookup = formats::pe::find_resource(
-        bytes,
-        {release.archive_resource_type,
-         release.archive_resource_id,
-         release.archive_resource_language}
-    );
-    if (lookup.error != formats::pe::Error::none)
-        return fail(
-            DemoOutcome::unpack_failed,
-            "its game data could not be found in it: " +
-                std::string(formats::pe::describe(lookup.error)) + " (at byte " +
-                std::to_string(lookup.error_offset) + ")"
-        );
-    if (lookup.range.size != release.archive_size)
-        return fail(
-            DemoOutcome::unpack_failed,
-            "its game data is " + std::to_string(lookup.range.size) + " bytes, where " +
-                std::to_string(release.archive_size) + " were expected"
-        );
-    const auto archive = bytes.subspan(lookup.range.offset, lookup.range.size);
+    std::vector<uint8_t> expanded;
+    const auto archive = archive_bytes(bytes, release, expanded, setup.problem);
+    if (archive.empty()) {
+        setup.outcome = DemoOutcome::unpack_failed;
+        return;
+    }
 
     std::error_code error;
     fs::create_directories(setup.folder, error);
@@ -350,38 +423,13 @@ void write_bundle_record(const DemoSetup& setup, const DemoRelease& release) {
     if (!text)
         return;
     const fs::path record_path = setup.folder / fs::path(std::string(content_record_name));
+    if (fs::is_symlink(fs::symlink_status(record_path, error)))
+        return;
     std::ofstream output(record_path, std::ios::binary | std::ios::trunc);
     output << *text;
     if (!output)
         return;
     note_content_bundles_changed();
-}
-
-/// The archive resource of a recognised installer.
-///
-/// @param bytes the installer
-/// @param release the release
-/// @param[out] problem why the archive is not there, when the result is empty
-/// @return the archive's bytes, or an empty span
-[[nodiscard]] std::span<const uint8_t>
-archive_bytes(std::span<const uint8_t> bytes, const DemoRelease& release, std::string& problem) {
-    const auto lookup = formats::pe::find_resource(
-        bytes,
-        {release.archive_resource_type,
-         release.archive_resource_id,
-         release.archive_resource_language}
-    );
-    if (lookup.error != formats::pe::Error::none) {
-        problem = "its game data could not be found in it: " +
-                  std::string(formats::pe::describe(lookup.error));
-        return {};
-    }
-    if (lookup.range.size != release.archive_size) {
-        problem = "its game data is " + std::to_string(lookup.range.size) + " bytes, where " +
-                  std::to_string(release.archive_size) + " were expected";
-        return {};
-    }
-    return bytes.subspan(lookup.range.offset, lookup.range.size);
 }
 
 /// The earlier unpack, `data_folder`/demo-1997/release.archive_name.
@@ -463,7 +511,17 @@ copy_archive_file(const fs::path& source, const fs::path& destination, const Dem
 DemoSetup
 set_up_demo(const fs::path& folder, const fs::path& player_folder, const DemoRelease& release) {
     DemoSetup setup;
-    const auto candidates = list_candidates(folder, release);
+    InstallerCandidates candidates;
+    std::error_code status;
+    const bool single = fs::is_regular_file(fs::symlink_status(folder, status));
+    if (single) {
+        if (fs::file_size(folder, status) == release.installer_size)
+            candidates.same_size.push_back(folder);
+        else
+            candidates.programs.push_back(folder);
+    } else {
+        candidates = list_candidates(folder, release);
+    }
     if (candidates.same_size.empty()) {
         setup.rejected = candidates.programs;
         setup.outcome =
@@ -479,28 +537,25 @@ set_up_demo(const fs::path& folder, const fs::path& player_folder, const DemoRel
         !player_folder.empty() && fs::exists(games_status) && !fs::is_directory(games_status);
     const bool linked =
         !player_folder.empty() && (games_linked || leads_elsewhere(unpacked_folder, archive));
-    if (!player_folder.empty() && !linked) {
+    const bool usable = !player_folder.empty() && !linked;
+    if (usable)
         remove_abandoned_temporaries(unpacked_folder, release);
-        // An archive unpacked before that passes its check needs nothing
-        // from the installer: the first file of its size is taken for it
-        // unread.
-        if (archive_matches(archive, release)) {
-            setup.outcome = DemoOutcome::ready;
-            setup.installer = candidates.same_size.front();
-            setup.rejected = candidates.programs;
-            setup.folder = unpacked_folder;
-            setup.archive = archive;
-            write_bundle_record(setup, release);
+    const bool reuse = usable && archive_matches(archive, release);
+    InstallerSearch search;
+    // A checked archive lets the 1997 folder search skip rereading the installer.
+    // Always verify a picked installer, even when its archive is already present.
+    if (reuse && !single && !release.zipped_cabinet) {
+        setup.installer = candidates.same_size.front();
+        setup.rejected = candidates.programs;
+    } else {
+        search = find_installer(candidates, release);
+        setup.rejected = std::move(search.rejected);
+        if (search.installer.empty()) {
+            setup.outcome = DemoOutcome::unrecognised;
             return setup;
         }
+        setup.installer = std::move(search.installer);
     }
-    auto search = find_installer(candidates, release);
-    setup.rejected = std::move(search.rejected);
-    if (search.installer.empty()) {
-        setup.outcome = DemoOutcome::unrecognised;
-        return setup;
-    }
-    setup.installer = std::move(search.installer);
     if (player_folder.empty()) {
         setup.outcome = DemoOutcome::unpack_failed;
         setup.problem = "no per-user data folder is known to unpack it to";
@@ -515,7 +570,10 @@ set_up_demo(const fs::path& folder, const fs::path& player_folder, const DemoRel
                         "through one";
         return setup;
     }
-    unpack(search.bytes, release, setup);
+    if (reuse)
+        setup.outcome = DemoOutcome::ready;
+    else
+        unpack(search.bytes, release, setup);
     if (setup.outcome == DemoOutcome::ready)
         write_bundle_record(setup, release);
     return setup;
@@ -533,11 +591,14 @@ bool DemoInstallerSource::open(std::string* error) {
     if (opened_)
         return true;
     std::error_code failure;
+    const std::string title = release_->zipped_cabinet
+                                  ? std::string(oa::platform::kingdoms().demo_name)
+                                  : "Total Annihilation demo (1997)";
     if (fs::is_regular_file(place_, failure)) {
         auto bytes = read_file(place_, release_->installer_size);
         if (!bytes || sha256::digest_of(*bytes) != release_->installer_sha256) {
             if (error != nullptr)
-                *error = "that file is not the installer of the Total Annihilation demo (1997)";
+                *error = "that file is not the installer of the " + title;
             return false;
         }
         installer_ = place_;
@@ -550,14 +611,14 @@ bool DemoInstallerSource::open(std::string* error) {
             *error = "the installer could not be read";
         return false;
     }
-    const auto search = find_installer(list_candidates(place_, *release_), *release_);
+    auto search = find_installer(list_candidates(place_, *release_), *release_);
     if (search.installer.empty()) {
         if (error != nullptr)
-            *error = "that folder holds no installer of the Total Annihilation demo (1997)";
+            *error = "that folder holds no installer of the " + title;
         return false;
     }
     installer_ = search.installer;
-    bytes_ = search.bytes;
+    bytes_ = std::move(search.bytes);
     opened_ = true;
     return true;
 }
@@ -588,7 +649,8 @@ bool DemoInstallerSource::stream_file(
         return false;
     }
     std::string problem;
-    const std::span<const uint8_t> archive = archive_bytes(bytes_, *release_, problem);
+    std::vector<uint8_t> expanded;
+    const auto archive = archive_bytes(bytes_, *release_, expanded, problem);
     if (archive.empty()) {
         if (error != nullptr)
             *error = problem.empty() ? "its game data could not be found in it" : problem;

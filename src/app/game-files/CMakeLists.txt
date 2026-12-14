@@ -7,6 +7,11 @@ if(BUILD_TESTING)
     oa-options)
   add_test(NAME kingdoms-game-files-start COMMAND oa-app-kingdoms-start-test)
 
+  add_executable(oa-app-kingdoms-demo-test tests/kingdoms_demo_test.cpp)
+  target_link_libraries(oa-app-kingdoms-demo-test PRIVATE oa-app-kingdoms-files oa-formats-zip
+    oa-base-bytes oa-formats-pe-test-image oa-test-support oa-test-game-data oa-options)
+  add_test(NAME kingdoms-game-files-demo COMMAND oa-app-kingdoms-demo-test)
+
   add_executable(oa-app-kingdoms-screen-test tests/kingdoms_screen_test.cpp)
   target_link_libraries(oa-app-kingdoms-screen-test PRIVATE oa-app-kingdoms-files oa-test-support
     oa-test-game-data oa-options)

@@ -525,6 +525,18 @@ inline constexpr GameIdentity k_kingdoms{
     .demo_bundle_id = "kingdoms-demo",
     .demo_name = "Total Annihilation: Kingdoms demo",
     .demo_letters = "DEMO",
+    .demo_installer =
+        HashedFile{
+            "",
+            45315072,
+            "45dbab72cc9c8d11e4159782218082ef4cb0212b68c9a00a0c9579ca583b1ec2",
+        },
+    .demo_archive =
+        HashedFile{
+            "demo.hpi",
+            30058928,
+            "8359b445eaa32bc4565a5885be7f458bbee7c3b6ead3a425d72b91d9d2bf2766",
+        },
     .hack_overrides_key = "open-annihilation.hack-overrides.tak-30bb",
     .engine_can_start = false,
 };

@@ -1721,6 +1721,18 @@ void kingdoms_screens() {
     OA_CHECK(text.find("1997") == std::string::npos);
     OA_CHECK(text.find("about 1 GB. Movies are optional.") != std::string::npos);
     OA_CHECK(text.find("checked at every start") != std::string::npos);
+    Model folders_only = first;
+    folders_only.offers_pick_files = false;
+    OA_CHECK(!has_control(lay_out(folders_only, forms().front()), {ControlKind::choose_installer}));
+    Model demo = first;
+    demo.demo = true;
+    demo.step = Step::ready_to_copy;
+    demo.copy_bytes = 30058928;
+    OA_CHECK(all_text(demo).find("Total Annihilation: Kingdoms demo") != std::string::npos);
+    demo.step = Step::problem;
+    demo.problem = Problem::not_demo_installer;
+    OA_CHECK(all_text(demo).find("1997") == std::string::npos);
+    OA_CHECK(all_text(demo).find("Choose the demo's installer") != std::string::npos);
     Model chooser = folder_choices();
     const std::string list = all_text(chooser);
     OA_CHECK(list.find("Choose a game folder") != std::string::npos);
@@ -1744,7 +1756,9 @@ void kingdoms_screens() {
             press(first, form, {ControlKind::choose_folder}).command == Command::pick_game_folder
         );
         OA_CHECK(press(first, form, {ControlKind::i_have_copied}).command == Command::check_copied);
-        OA_CHECK(!has_control(lay_out(first, form), {ControlKind::choose_installer}));
+        OA_CHECK(
+            press(first, form, {ControlKind::choose_installer}).command == Command::pick_installer
+        );
         const auto picked = press(chooser, form, {ControlKind::nested_choice, 1});
         OA_CHECK(picked.command == Command::use_nested && picked.index == 1);
         OA_CHECK(press(notice, form, {ControlKind::nested_choice}).command == Command::use_nested);

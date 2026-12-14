@@ -1,13 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The installer of the Total Annihilation demo (1997) as a base game: the
-// installer is recognised by its size and SHA-256, whatever its name, and the
-// game data archive it carries is unpacked into Games/<folder> of the
-// player's folder, with the .oa-content record of that base game, where the
-// engine mounts it. Once that archive is there and passes its check, the
-// installer is recognised by its size alone. The installer is only read;
-// nothing in it runs.
+// Demo installers as base games. Each installer is recognised by its
+// size and SHA-256, whatever its name. Its game archive and .oa-content
+// record go in Games/<folder> of the player's folder. The installer is
+// only read. Nothing in it runs.
 #pragma once
 
 #include "oa/app/content_copy.hpp"
@@ -23,10 +20,7 @@ namespace oa::app {
 
 namespace fs = std::filesystem;
 
-/// What identifies a release of the Total Annihilation demo (1997): its installer and the archive in it.
-///
-/// demo_1997 is the release the engine recognises; tests substitute their
-/// own.
+/// Identifies a demo by its installer and the archive it carries.
 struct DemoRelease {
     /// The installer's size, in bytes.
     uint64_t installer_size{};
@@ -43,6 +37,8 @@ struct DemoRelease {
     std::string_view folder_name;
     /// The unpacked archive's file name.
     std::string_view archive_name;
+    /// A zip containing an InstallShield cabinet instead of a program resource.
+    bool zipped_cabinet{};
 };
 
 /// The release of the Total Annihilation demo (1997) this engine recognises.
@@ -60,6 +56,20 @@ inline constexpr DemoRelease demo_1997{
     base::sha256::parse_hex(oa::platform::total_annihilation().demo_archive.sha256_hex).value(),
     oa::platform::total_annihilation().demo_bundle_id,
     oa::platform::total_annihilation().demo_archive.file_name,
+};
+
+/// The Kingdoms demo carries its archive inside a cabinet in a self-extracting zip.
+inline constexpr DemoRelease kingdoms_demo{
+    .installer_size = oa::platform::kingdoms().demo_installer.size_bytes,
+    .installer_sha256 =
+        base::sha256::parse_hex(oa::platform::kingdoms().demo_installer.sha256_hex).value(),
+    .archive_resource_type = {},
+    .archive_size = oa::platform::kingdoms().demo_archive.size_bytes,
+    .archive_sha256 =
+        base::sha256::parse_hex(oa::platform::kingdoms().demo_archive.sha256_hex).value(),
+    .folder_name = oa::platform::kingdoms().demo_bundle_id,
+    .archive_name = oa::platform::kingdoms().demo_archive.file_name,
+    .zipped_cabinet = true,
 };
 
 /// The folder a release's archive is unpacked into.
@@ -107,17 +117,15 @@ struct DemoSetup {
     std::string problem;
 };
 
-/// Recognises the installer of the Total Annihilation demo (1997) in a folder and prepares its archive.
+/// Recognises a demo installer and prepares its archive.
 ///
 /// The archive goes to `player_folder`/Games/release.folder_name/release.archive_name.
 /// When that folder name is a base game, the folder also gains its
 /// .oa-content record. An archive already there with the archive's size and
-/// SHA-256 is reused,
-/// and the first regular file directly in `folder`, in name order, whose size
-/// is the installer's is then taken for the installer without being read:
-/// only unpacking needs its bytes. Otherwise every such file is hashed, and
-/// the first whose SHA-256 is the installer's is the installer, whatever its
-/// name; its archive resource is written to a temporary file beside the
+/// SHA-256 is reused. Only the 1997 folder search then accepts a file of the
+/// right size without reading it. Otherwise the first file of the right size
+/// and SHA-256 in name order is used, whatever its name. Its archive is
+/// written to a temporary file beside the
 /// archive, whose size and SHA-256 are checked before it is renamed into
 /// place, and a failed attempt leaves no temporary file. Temporary files an
 /// unpacking that stopped part way left there, unwritten for a minute or
@@ -125,7 +133,7 @@ struct DemoSetup {
 /// folder or the archive's name in it is a link, nothing is read, removed or
 /// written through it, and the unpacking fails.
 ///
-/// @param folder the game folder the player named or chose
+/// @param folder the game folder or single installer the player chose
 /// @param player_folder the player's folder, which holds Games/; empty when
 ///     none is known, which fails the unpacking
 /// @param release the release to recognise

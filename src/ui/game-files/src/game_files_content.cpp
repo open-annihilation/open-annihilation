@@ -313,12 +313,16 @@ ProblemContent problem_content(const Model& model) {
     case Problem::not_demo_installer:
         content.title = tr("This is not the demo's installer");
         content.glyph = Glyph::file;
-        content.paragraphs.push_back(fill(
-            "{file} is not the release of the Total Annihilation demo (1997) that Open "
-            "Annihilation recognises. Installers of the full game are Windows programs, which "
-            "Open Annihilation never runs: install the game on a computer, then copy its folder.",
-            {{"file", model.file.empty() ? tr("This file") : model.file}}
-        ));
+        if (model.kingdoms)
+            content.paragraphs.push_back(tr("Choose the demo's installer"));
+        else
+            content.paragraphs.push_back(fill(
+                "{file} is not the release of the Total Annihilation demo (1997) that Open "
+                "Annihilation recognises. Installers of the full game are Windows programs, which "
+                "Open Annihilation never runs: install the game on a computer, then copy its "
+                "folder.",
+                {{"file", model.file.empty() ? tr("This file") : model.file}}
+            ));
         content.actions = {
             action(
                 "Choose another file",

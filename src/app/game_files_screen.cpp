@@ -1021,18 +1021,8 @@ void GameFilesScreen::State::update_progress(const game_files::RunSnapshot& snap
 void GameFilesScreen::State::show_picker(PickKind kind) {
     pick_kind_ = kind;
     retry_ = Retry::picker;
-    if (kingdoms_.system_picker()) {
-        fs::path folder;
-        std::string error;
-        const auto result = pick_folder_with_dialog(
-            {},
-            "Choose your Total Annihilation or TA: Kingdoms folder",
-            &folder,
-            &error,
-            request_.window
-        );
-        return act(kingdoms_.picked(result, folder, error));
-    }
+    if (kingdoms_.system_picker())
+        return act(kingdoms_.pick_on_desktop(kind, request_.window, pick_folder_with_dialog));
     if (hooks_.show_picker == nullptr) {
         show_problem(view::Problem::picker_failed, "this system offers no file picker");
         return;
@@ -1081,7 +1071,9 @@ void GameFilesScreen::State::deliver_picker_answer() {
     if (answer.paths.empty())
         return; // Cancelled: nothing changes and nothing is said.
     if (model.kingdoms)
-        return act(kingdoms_.picked(FolderPick::chosen, path_from_utf8(answer.paths.front()), {}));
+        return act(kingdoms_.picked(
+            FolderPick::chosen, path_from_utf8(answer.paths.front()), {}, pick_kind_
+        ));
     picked_ = answer.paths;
     picked_movable_ = answer.movable;
     SourceKind kind = SourceKind::game_folder;

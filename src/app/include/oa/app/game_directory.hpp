@@ -711,13 +711,15 @@ pick_game_folder_with_dialog(const fs::path& start, fs::path* chosen, std::strin
 /// @param[out] chosen the folder picked
 /// @param[out] error why no folder came back, for FolderPick::unavailable
 /// @param window the game's window, when one exists; none before the window does
+/// @param file choose one file instead of a folder
 /// @return what the dialog gave; unavailable where the build offers none
 [[nodiscard]] FolderPick pick_folder_with_dialog(
     const fs::path& start,
     std::string_view title,
     fs::path* chosen,
     std::string* error,
-    SDL_Window* window = nullptr
+    SDL_Window* window = nullptr,
+    bool file = false
 );
 
 /// Inspects a folder the chooser picked and returns it as chosen (it is remembered) when it

@@ -407,7 +407,7 @@ add_library(oa-app-game-directory src/app/game_directory.cpp src/app/demo_instal
 add_library(oa::app::game_directory ALIAS oa-app-game-directory)
 target_link_libraries(oa-app-game-directory PUBLIC oa-app-headers oa-base-sha256 oa-platform-preferences
   oa-app-mod-profile oa-platform-game-installs oa-data-content-bundles
-  PRIVATE oa-formats-hpi oa-formats-pe oa-platform-shims oa-options)
+  PRIVATE oa-formats-hpi oa-formats-pe oa-formats-zip oa-formats-installshield oa-platform-shims oa-options)
 # oa-game's mod profile: a folder's oamod.yaml found and resolved with the
 # settings it binds, the mod folders a game folder offers, the layout and
 # discovery a profile sets, the --mod and --print-profile options, and the

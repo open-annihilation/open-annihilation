@@ -635,6 +635,12 @@ bool SourceScan::busy() const noexcept {
     return shared_ && shared_->running.load();
 }
 
+bool kingdoms_demo_candidate(const fs::path& file, const DemoRelease& release) {
+    std::error_code error;
+    return fs::is_regular_file(fs::symlink_status(file, error)) &&
+           fs::file_size(file, error) == release.installer_size;
+}
+
 namespace {
 
 namespace installs = oa::platform::game_installs;

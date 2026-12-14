@@ -39,9 +39,10 @@ KingdomsScreen::KingdomsScreen(
     Model& screen,
     LocatedInstall* selection,
     const fs::path& destination,
-    const GameFilesHooks& hooks
+    const GameFilesHooks& hooks,
+    const DemoRelease& demo
 )
-    : model(screen), selection_(selection), destination_(destination), hooks_(hooks) {
+    : model(screen), selection_(selection), destination_(destination), hooks_(hooks), demo_(demo) {
 }
 
 KingdomsScreen::~KingdomsScreen() {
@@ -65,6 +66,8 @@ bool KingdomsScreen::open(Search search) {
         return false;
     model.kingdoms = true;
     model.offers_pick_folder = true;
+    if (system_picker())
+        model.offers_pick_files = true;
     update_space();
     if (!model.offers_copy_yourself)
         offer_installs(search);
@@ -94,10 +97,22 @@ bool KingdomsScreen::poll() {
     if (!finished_.exchange(false))
         return false;
     release();
-    if (error_.empty())
-        ready();
-    else
+    if (!error_.empty())
         problem(Problem::staging_unwritable, error_);
+    else if (!model.demo)
+        ready();
+    else if (setup_.outcome == DemoOutcome::disk_full)
+        problem(Problem::short_space, setup_.problem);
+    else if (setup_.outcome == DemoOutcome::unpack_failed)
+        problem(Problem::staging_unwritable, setup_.problem);
+    else if (setup_.outcome != DemoOutcome::ready)
+        problem(Problem::not_demo_installer, {});
+    else {
+        model.uses_bytes = demo_.archive_size;
+        model.ready_summary = oa::platform::kingdoms().demo_name;
+        *selection_ = {setup_.folder, "kingdoms", {}};
+        step(Step::ready_to_play);
+    }
     return true;
 }
 
@@ -135,13 +150,47 @@ void KingdomsScreen::offer_installs(Search search) {
     }
 }
 
-view::Outcome
-KingdomsScreen::picked(FolderPick result, const fs::path& folder, const std::string& error) {
+view::Outcome KingdomsScreen::pick_on_desktop(
+    PickKind kind, SDL_Window* window, decltype(pick_folder_with_dialog)& dialog
+) {
+    fs::path chosen;
+    std::string error;
+    const bool installer = kind == PickKind::demo_installer;
+    const auto result = dialog(
+        {},
+        installer ? "Choose the Kingdoms demo installer"
+                  : "Choose your Total Annihilation or TA: Kingdoms folder",
+        &chosen,
+        &error,
+        window,
+        installer
+    );
+    return picked(result, chosen, error, kind);
+}
+
+view::Outcome KingdomsScreen::picked(
+    FolderPick result, const fs::path& folder, const std::string& error, PickKind kind
+) {
     if (result == FolderPick::cancelled)
         return {};
     release();
     if (result == FolderPick::unavailable) {
         problem(view::Problem::picker_failed, error);
+        return {};
+    }
+    model.demo = kind == PickKind::demo_installer;
+    if (model.demo) {
+        source_ = folder;
+        if (!kingdoms_demo_candidate(folder, demo_)) {
+            release();
+            problem(Problem::not_demo_installer, {});
+            return {};
+        }
+        model.location = path_to_utf8(folder.filename());
+        model.parts = {{.kind = view::PartKind::demo, .bytes = demo_.archive_size, .count = 1}};
+        model.source_checked = false;
+        update_space();
+        step(Step::ready_to_copy);
         return {};
     }
     const auto report = kingdoms_presence(folder);
@@ -199,8 +248,9 @@ void KingdomsScreen::copy() {
         // an existing staging folder into the player's files.
         const auto staging = destination.parent_path() / "Kingdoms.incoming";
         try {
-            fs::create_directories(destination.parent_path());
-            if (!fs::create_directory(staging)) {
+            if (state.model.demo) {
+                state.setup_ = set_up_demo(state.source_, destination.parent_path(), state.demo_);
+            } else if (!fs::create_directories(staging)) {
                 state.error_ = "The incoming game folder is already in use.";
             } else {
                 std::error_code error;
@@ -273,6 +323,7 @@ view::Outcome KingdomsScreen::handle(Outcome outcome) {
         break;
     case Command::back:
         release();
+        model.demo = false;
         model.choosing_install = false;
         model.found_install = false;
         model.nested.clear();
@@ -280,7 +331,7 @@ view::Outcome KingdomsScreen::handle(Outcome outcome) {
         step(Step::first_run);
         break;
     case Command::retry:
-        return {Command::pick_game_folder};
+        return {model.demo ? Command::pick_installer : Command::pick_game_folder};
     default:
         return outcome;
     }

@@ -112,7 +112,8 @@ FolderPick pick_folder_titled(
     fs::path* chosen,
     std::string* error,
     std::string_view title_text,
-    SDL_Window* window
+    SDL_Window* window,
+    bool file = false
 ) {
     auto& dialogs = *static_cast<NativeDialogs*>(context);
     if (!start_video(dialogs)) {
@@ -147,7 +148,9 @@ FolderPick pick_folder_titled(
             SDL_SetPointerProperty(properties, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, window);
     }
     DialogWait wait;
-    SDL_ShowFileDialogWithProperties(SDL_FILEDIALOG_OPENFOLDER, folder_chosen, &wait, properties);
+    SDL_ShowFileDialogWithProperties(
+        file ? SDL_FILEDIALOG_OPENFILE : SDL_FILEDIALOG_OPENFOLDER, folder_chosen, &wait, properties
+    );
     SDL_DestroyProperties(properties);
     // A worker thread may still hold `wait`, so the loop cannot end early.
     // Pumping delivers the desktop portal's answer.
@@ -466,16 +469,17 @@ FolderPick pick_folder_with_dialog(
     std::string_view title,
     fs::path* chosen,
     std::string* error,
-    SDL_Window* window
+    SDL_Window* window,
+    bool file
 ) {
 #if OA_NATIVE_FOLDER_DIALOG
     NativeDialogs dialogs;
     // Windows reports a choice with no folder on disk behind it (This PC, a
     // library) as a failure, so a failure opens the dialog once more.
-    FolderPick pick = pick_folder_titled(&dialogs, start, chosen, error, title, window);
+    FolderPick pick = pick_folder_titled(&dialogs, start, chosen, error, title, window, file);
     if (pick == FolderPick::unavailable) {
         error->clear();
-        pick = pick_folder_titled(&dialogs, start, chosen, error, title, window);
+        pick = pick_folder_titled(&dialogs, start, chosen, error, title, window, file);
     }
     return pick;
 #else
@@ -483,6 +487,7 @@ FolderPick pick_folder_with_dialog(
     std::ignore = title;
     std::ignore = chosen;
     std::ignore = window;
+    std::ignore = file;
     *error = "this build offers no folder dialog";
     return FolderPick::unavailable;
 #endif

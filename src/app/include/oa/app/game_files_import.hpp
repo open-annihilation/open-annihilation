@@ -730,24 +730,30 @@ inline constexpr std::string_view kingdoms_folder_name = "Kingdoms";
     return false;
 }
 
-/// A way a TA: Kingdoms folder can be offered. A disk image, a package, an offline installer
-/// and the demo's installer are named so a later reader can fill them; only a game folder is
-/// accepted.
+/// A way TA: Kingdoms game files can be offered.
 enum class KingdomsSourceKind : uint8_t {
     game_folder,       ///< a folder whose data.hpi is a version-2 archive
     disk_image,        ///< not accepted
     package,           ///< not accepted
     offline_installer, ///< not accepted
-    demo_installer,    ///< not accepted
+    demo_installer,    ///< the Kingdoms demo installer
 };
 
 /// Tells whether a source kind is read.
 ///
 /// @param kind the kind
-/// @return true only for a game folder
+/// @return true for a game folder or the demo installer
 [[nodiscard]] constexpr bool kingdoms_source_accepted(KingdomsSourceKind kind) noexcept {
-    return kind == KingdomsSourceKind::game_folder;
+    return kind == KingdomsSourceKind::game_folder || kind == KingdomsSourceKind::demo_installer;
 }
+
+/// Checks a chosen file by size before copying. Unpacking checks its SHA-256.
+///
+/// @param file the picked installer
+/// @param release the expected demo
+/// @return true for a regular file of the installer's size
+[[nodiscard]] bool
+kingdoms_demo_candidate(const fs::path& file, const DemoRelease& release = kingdoms_demo);
 
 /// The parts Ready to copy groups for TA: Kingdoms. The base is required. The others can be
 /// left out.

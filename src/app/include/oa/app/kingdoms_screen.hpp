@@ -34,7 +34,8 @@ class KingdomsScreen {
         Model& model,
         LocatedInstall* selection,
         const fs::path& destination,
-        const GameFilesHooks& hooks
+        const GameFilesHooks& hooks,
+        const DemoRelease& demo = kingdoms_demo
     );
     /// Waits for the worker before releasing the selected folder.
     ~KingdomsScreen();
@@ -45,9 +46,16 @@ class KingdomsScreen {
     [[nodiscard]] bool open(Search search = locate_game_folders_here);
     /// The desktop uses the system dialog where a device supplies a picker.
     [[nodiscard]] bool system_picker() const;
-    /// Takes the picker's answer and returns any command for the window.
+    /// Opens the desktop file or folder dialog and takes its answer.
     [[nodiscard]] Outcome
-    picked(FolderPick result, const fs::path& folder, const std::string& error);
+    pick_on_desktop(PickKind kind, SDL_Window* window, decltype(pick_folder_with_dialog)& dialog);
+    /// Takes the picker's answer and returns any command for the window.
+    [[nodiscard]] Outcome picked(
+        FolderPick result,
+        const fs::path& folder,
+        const std::string& error,
+        PickKind kind = PickKind::game_folder
+    );
     /// Applies a kit command and returns any remaining action for the window.
     [[nodiscard]] Outcome handle(Outcome outcome);
     /// The window must poll until the worker's result is shown.
@@ -78,6 +86,8 @@ class KingdomsScreen {
     LocatedInstall* selection_;
     fs::path destination_;
     GameFilesHooks hooks_;
+    DemoRelease demo_;
+    DemoSetup setup_{};
     std::vector<LocatedInstall> installs_{};
     fs::path source_{};
     KingdomsSwitches switches_{};

@@ -230,7 +230,7 @@ void each_part(const fs::path& root) {
     OA_CHECK(!kingdoms_source_accepted(KingdomsSourceKind::disk_image));
     OA_CHECK(!kingdoms_source_accepted(KingdomsSourceKind::package));
     OA_CHECK(!kingdoms_source_accepted(KingdomsSourceKind::offline_installer));
-    OA_CHECK(!kingdoms_source_accepted(KingdomsSourceKind::demo_installer));
+    OA_CHECK(kingdoms_source_accepted(KingdomsSourceKind::demo_installer));
     OA_CHECK(kingdoms_copy_folder(root / "Open Annihilation").filename() == "Kingdoms");
     OA_CHECK(!kingdoms_known_file("data.hpi", sizeof version_two));
 }
