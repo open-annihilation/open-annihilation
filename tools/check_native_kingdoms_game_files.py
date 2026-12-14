@@ -11,6 +11,8 @@ import subprocess
 import sys
 import tempfile
 
+import native_offline
+
 
 def main():
     with tempfile.TemporaryDirectory() as scratch:
@@ -19,12 +21,8 @@ def main():
                    SDL_AUDIO_DRIVER="dummy", SDL_RENDER_DRIVER="software",
                    XDG_DATA_HOME=str(home / "data"), XDG_CONFIG_HOME=str(home / "config"))
         source = env.pop("OA_KINGDOMS_GAME_DIR")
-        # Kingdoms takes a preferences file but cannot use the offline helper's --data-dir.
-        (home / "preferences.conf").write_text(
-            'open-annihilation-preferences 1\n'
-            '"open-annihilation.update-check" "never"\n'
-            '"open-annihilation.content-updates" "never"\n', encoding="utf-8")
-        common = [*sys.argv[1:], "--preferences-file", str(home / "preferences.conf"),
+        preferences = native_offline.ensure(home / "preferences.conf")
+        common = [*sys.argv[1:], "--preferences-file", str(preferences),
                   "--skip-intro", "--mute"]
         result = subprocess.run(
             [*common, "--check-game-files", "--game-files-route", "folder",

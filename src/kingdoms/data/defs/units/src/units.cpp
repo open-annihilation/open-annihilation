@@ -164,10 +164,10 @@ uint8_t speed_byte(int32_t water, int32_t road, int32_t velocity) noexcept {
 
 // Near and far edges. The cell count times 0x100000 wraps in 32 bits, then halves toward zero.
 int32_t half_extent(int16_t cells, int32_t sign) noexcept {
-    const uint32_t product = static_cast<uint32_t>(cells) * 0x100000u;
-    if (sign < 0)
-        return static_cast<int32_t>(0u - product) / 2;
-    return static_cast<int32_t>(product) / 2;
+    const uint32_t count = static_cast<uint32_t>(cells);
+    const uint32_t extent = (sign < 0 ? 0u - count : count) << 20;
+    // The wrapped extent is even, including the most negative value at 2048 cells.
+    return static_cast<int32_t>(extent) >> 1;
 }
 
 int32_t wrapping_add(int32_t left, int32_t right) noexcept {

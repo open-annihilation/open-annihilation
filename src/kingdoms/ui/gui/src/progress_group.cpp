@@ -28,6 +28,17 @@ T required(T service, const char* name) {
     return service;
 }
 
+/// The separator consumes the field width even on a failed stream. A newline that
+/// cannot be written sets badbit before the base widget sees the stream.
+void finish_widget_line(std::ostream& out) {
+    if (out.good()) {
+        out.put('\n').flush();
+    } else {
+        out.width(0);
+        out.setstate(std::ios::badbit);
+    }
+}
+
 bool low_byte(int32_t value) {
     return static_cast<uint8_t>(value) != 0;
 }
@@ -103,9 +114,11 @@ progress_load(KingdomsProgress& self, std::istream& file, const ProgressGroupSer
 void progress_write(
     KingdomsProgress& self, std::ostream& out, const ProgressGroupServices& services
 ) {
-    out << progress_direction_version << ' ' << self.value << ' ' << self.block_after_value << ' '
-        << self.range << ' ' << static_cast<bool>(self.reverse) << " \n"
-        << std::flush;
+    if (out.good()) {
+        out << progress_direction_version << ' ' << self.value << ' ' << self.block_after_value
+            << ' ' << self.range << ' ' << static_cast<bool>(self.reverse) << ' ';
+    }
+    finish_widget_line(out);
     required(services.write_gadget, "write gadget")(services.context, self, out);
 }
 
@@ -229,7 +242,10 @@ group_box_load(KingdomsGroupBox& box, std::istream& file, const ProgressGroupSer
 void group_box_write(
     KingdomsGroupBox& box, std::ostream& out, const ProgressGroupServices& services
 ) {
-    out << group_box_version << " \n" << std::flush;
+    if (out.good()) {
+        out << group_box_version << ' ';
+    }
+    finish_widget_line(out);
     required(services.write_panel, "write panel")(services.context, box, out);
 }
 

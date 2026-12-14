@@ -271,6 +271,11 @@ void linked_folder(const fs::path& file, const fs::path& player, const DemoRelea
     fs::create_directory_symlink(elsewhere, player / "Games", error);
     if (error)
         return; // Some systems require privileges to make links.
+#ifdef _WIN32
+    // Wine can report success without creating the directory link.
+    if (!fs::is_symlink(player / "Games", error))
+        return;
+#endif
     const auto folder = elsewhere / "kingdoms-demo";
     fs::create_directory(folder);
     const auto old = folder / "demo.hpi.unpacking-1";

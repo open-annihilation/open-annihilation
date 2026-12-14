@@ -3915,9 +3915,9 @@ void check_formation() {
     OA_CHECK(formation(unit, order, 0, draw) == 7);
 }
 
+#ifndef _WIN32
 template <typename Fn>
 void expect_abort(Fn&& call) {
-#ifndef _WIN32
     const pid_t child = fork();
     if (child == 0) {
         call();
@@ -3926,10 +3926,6 @@ void expect_abort(Fn&& call) {
     int status = 0;
     OA_CHECK(waitpid(child, &status, 0) == child);
     OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
-#else
-    (void)call;
-    OA_CHECK(false);
-#endif
 }
 
 void check_abort() {
@@ -3957,6 +3953,7 @@ void check_abort() {
     active->null_order = true;
     expect_abort([&] { repair(unit, order, 0, draw); });
 }
+#endif
 
 } // namespace
 
@@ -3979,6 +3976,10 @@ int main() {
     check_standby();
     check_formation_target_flags();
     check_formation();
+#ifndef _WIN32
     check_abort();
+#else
+    std::puts("Skipping abort checks because Windows lacks fork and waitpid.");
+#endif
     return oa::test::check_exit_status();
 }

@@ -3482,8 +3482,15 @@ struct LineCheck {
     std::ostream out{&buffer};
     std::string expected;
     int flushes{};
-    bool failed{};
+    std::ios::iostate expected_state{std::ios::goodbit};
     int base_writes{};
+
+    void start_failed() {
+        out.width(8);
+        out.setstate(std::ios::failbit);
+        expected.clear();
+        expected_state = std::ios::failbit | std::ios::badbit;
+    }
 
     void base(std::ostream& stream) {
         ++base_writes;
@@ -3491,7 +3498,8 @@ struct LineCheck {
         OA_CHECK(buffer.flushes == flushes);
         OA_CHECK(buffer.str() == expected);
         OA_CHECK(buffer.flushed == expected);
-        OA_CHECK(stream.bad() == failed);
+        OA_CHECK(stream.rdstate() == expected_state);
+        OA_CHECK(stream.width() == 0);
     }
 };
 
@@ -3500,8 +3508,8 @@ void check_flush(LineCheck& line, const Call& call, int sync, int report) {
     if (call.called == sync) {
         ++line.flushes;
         line.buffer.result = static_cast<int32_t>(call.result.offset);
-    } else if (call.called == report) {
-        line.failed = (call.arguments[1].offset & 4) != 0;
+    } else if (call.called == report && (call.arguments[1].offset & 4) != 0) {
+        line.expected_state = std::ios::badbit;
     }
 }
 
@@ -3533,8 +3541,7 @@ void check_progress_write() {
             );
         }
         if (item.stream_state != 0) {
-            line.out.setstate(std::ios::failbit);
-            line.expected.clear();
+            line.start_failed();
         }
         ProgressGroupServices services{};
         services.context = &line;
@@ -3565,8 +3572,7 @@ void check_group_write() {
             check_flush(line, call, group_line_calls_sync_buffer, group_line_calls_report_stream);
         }
         if (item.stream_state != 0) {
-            line.out.setstate(std::ios::failbit);
-            line.expected.clear();
+            line.start_failed();
         }
         ProgressGroupServices services{};
         services.context = &line;

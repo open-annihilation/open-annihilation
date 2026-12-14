@@ -700,10 +700,18 @@ fs::path make_shipped_application(const fs::path& app, bool markers) {
         write_file(game / "readme.txt", "named");
     }
     std::error_code error;
-    fs::create_symlink(
-        fs::path(".") / "Contents" / "Resources" / "drive_c", inner / "drive_c", error
-    );
+    const fs::path link = inner / "drive_c";
+    const fs::path target = fs::path(".") / "Contents" / "Resources" / "drive_c";
+    fs::create_directory_symlink(target, link, error);
+#ifdef _WIN32
+    // Windows may require link privileges and Wine can succeed without making a link.
+    // The real drive is still present for every discovery check.
+    if (error || !fs::is_symlink(link, error))
+        return game;
+#endif
     OA_CHECK(!error);
+    OA_CHECK(fs::is_symlink(link));
+    OA_CHECK(fs::read_symlink(link) == target);
     return game;
 }
 
@@ -853,12 +861,6 @@ void check_store_copies(const fs::path& temporary) {
     const fs::path named_applications = root / "named-applications";
     const fs::path named_shipped = named_applications / "Total Annihilation Kingdoms.app";
     const fs::path named_shipped_game = make_shipped_application(named_shipped, false);
-    const fs::path shipped_link = shipped_app / "Contents" / "Resources" / "game" /
-                                  "Total Annihilation Kingdoms.app" / "drive_c";
-    OA_CHECK(fs::is_symlink(shipped_link));
-    OA_CHECK(
-        fs::read_symlink(shipped_link) == fs::path(".") / "Contents" / "Resources" / "drive_c"
-    );
 
     installs::SearchRoots roots;
     roots.steam_roots = {steam};

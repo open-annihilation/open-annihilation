@@ -16,7 +16,9 @@
 
 #include <chrono>
 #include <fstream>
+#include <iomanip>
 #include <map>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -64,13 +66,16 @@ void write_text(const fs::path& file, std::string_view text) {
     return files;
 }
 
-/// The preferences text a 0.7 release writes when it remembers `game`.
+/// Quotes paths as a 0.7 preferences file does, including Windows backslashes.
 ///
-/// @param game the game folder, absolute
+/// @param key the preference name
+/// @param folder the absolute folder
 /// @return the file's bytes
-[[nodiscard]] std::string preferences_naming_game(const fs::path& game) {
-    return "open-annihilation-preferences 1\n\"open-annihilation.game-directory\" \"" +
-           oa::platform::path_to_utf8(game) + "\"\n";
+[[nodiscard]] std::string folder_preferences(std::string_view key, const fs::path& folder) {
+    std::ostringstream out;
+    out << "open-annihilation-preferences 1\n"
+        << std::quoted(key) << ' ' << std::quoted(oa::platform::path_to_utf8(folder)) << '\n';
+    return out.str();
 }
 
 /// Writes one home folder as a 0.7 release left it: macOS, Windows and Linux
@@ -80,7 +85,7 @@ void write_text(const fs::path& file, std::string_view text) {
 /// @param game the game folder the preferences name
 /// @param moved the player's folder a second preferences file names
 void write_release(const fs::path& home, const fs::path& game, const fs::path& moved) {
-    const std::string preferences = preferences_naming_game(game);
+    const std::string preferences = folder_preferences("open-annihilation.game-directory", game);
     write_text(
         home / "Library" / "Application Support" / "net.coreprime.open-annihilation" /
             "preferences.conf",
@@ -145,9 +150,7 @@ void write_release(const fs::path& home, const fs::path& game, const fs::path& m
     write_text(moved / "Saves" / "Moved.SAV", "moved\n");
     write_text(moved / "Saves" / "Deep" / "Nested.SAV", "nested\n");
     write_text(
-        home / "moved-preferences.conf",
-        "open-annihilation-preferences 1\n\"open-annihilation.user-folder\" \"" +
-            oa::platform::path_to_utf8(moved) + "\"\n"
+        home / "moved-preferences.conf", folder_preferences("open-annihilation.user-folder", moved)
     );
 }
 
@@ -183,7 +186,7 @@ void find_release(
     OA_CHECK(stored.has_value());
     if (!stored.has_value())
         return;
-    OA_CHECK(fs::path(*stored) == game);
+    OA_CHECK(oa::platform::path_from_utf8(*stored) == game);
     OA_CHECK(installs::holds_game_archive(game));
     OA_CHECK(read_text(game / "totala1.hpi") == "marker\n");
 

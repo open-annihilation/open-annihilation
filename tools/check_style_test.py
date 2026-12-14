@@ -10,6 +10,7 @@ run time from pieces, so that this file itself holds none of them.
 import contextlib
 import io
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -375,6 +376,11 @@ def test_game_baseline(scratch):
     write_tree(root, {"src/kingdoms/sim/x/src/a.cpp": "int values;\n"})
     status, output = run_main(["--root", str(root), "--baseline", str(baseline)])
     check(status == 1 and "lower it" in output, f"game baseline: a Kingdoms row was not slack ({output})")
+    # Windows builds can run from a source archive without a Git executable.
+    # Only the distinction between tracked and untracked files needs Git.
+    if shutil.which("git") is None:
+        print("check_style_test: skipping untracked files because Git is unavailable")
+        return
     repo = scratch / "untracked"
     write_tree(repo, {
         "src/m/a.cpp": "int a;\n",

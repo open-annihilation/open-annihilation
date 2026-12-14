@@ -60,6 +60,11 @@ void visit_lines(const LineDisplay& display, const PopupHooks& hooks, Visit visi
     }
 }
 
+/// Expired timers store positive zero even for a negative zero result. Keep unordered times.
+double timer_left(double ticks) {
+    return std::signbit(ticks) && !std::isnan(ticks) ? expired : ticks;
+}
+
 /// Limits only the edge in the direction of travel. A stationary line uses the lower edge.
 float stepped(float position, float step) {
     const double sum = double(step) + position;
@@ -234,10 +239,8 @@ void advance_moving_lines(const LineDisplay& display, float elapsed, const Popup
     }
     visit_lines(display, hooks, [elapsed](MovingLine& line) {
         const auto before = truncate_low32(line.remaining);
-        const double remaining = double(line.remaining) - elapsed;
-        line.remaining = remaining <= expired ? expired : float(remaining);
-        const double delay = double(line.delay) - elapsed;
-        const double waiting = delay <= expired ? expired : delay;
+        line.remaining = float(timer_left(double(line.remaining) - elapsed));
+        const double waiting = timer_left(double(line.delay) - elapsed);
         line.delay = float(waiting);
         if (before != truncate_low32(line.remaining) && !(waiting > expired)) {
             line.x = stepped(line.x, line.step_x);

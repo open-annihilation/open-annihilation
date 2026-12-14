@@ -109,9 +109,11 @@ def apply(command):
             preferences = str(Path.cwd() / "offline.conf")
             if not leave_update:
                 extra.extend(["--preferences-file", preferences])
-        data_dir = str(Path(preferences).parent / "offline-data") if preferences else str(Path.cwd() / "offline-data")
-        Path(data_dir).mkdir(parents=True, exist_ok=True)
-        extra.extend(["--data-dir", data_dir])
+        # Kingdoms uses its private home and refuses --data-dir.
+        if _last_flag(arguments, "--game") != "kingdoms":
+            data_dir = str(Path(preferences).parent / "offline-data") if preferences else str(Path.cwd() / "offline-data")
+            Path(data_dir).mkdir(parents=True, exist_ok=True)
+            extra.extend(["--data-dir", data_dir])
     if preferences and not leave_update:
         ensure(preferences, catalogue)
     if not extra:
