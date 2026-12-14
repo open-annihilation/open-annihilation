@@ -805,6 +805,7 @@ void Runtime::play_bench() {
     std::vector<bench_timers::Totals> frame_totals;
     frame_totals.reserve(kExpectedFrames);
     bench_timers::reset(view.stage_timers);
+    bench_timers::timers.card_sync = view.stage_timers && view.card_sync;
     const uint32_t first_tick = match_timing_.tick;
     check_gameplay();
     const CombatCounts combat_at_measure = combat;
@@ -1314,6 +1315,36 @@ void Runtime::play_bench() {
         scene.card_models
     );
     std::printf("bench: GROUND revisions %.0f in %zu frames\n", totals.ground_revisions, frames);
+    if (const auto& card = totals.card; card.frames > 0) {
+        // The Full tier's card frames, a frame on average: what they held,
+        // what they asked of SDL's renderer, and the world target last drawn
+        // through.
+        const auto mean = [&](double total) { return total / card.frames; };
+        std::printf(
+            "bench: FULL frames %.0f of %zu vertices %.0f models %.0f sprites %.0f shadows %.0f "
+            "indices %.0f batches %.0f draw_calls %.1f triangles %.0f target_switches %.1f "
+            "queued_vertices %.0f page_bytes %.0f overlay_bytes %.0f target_pixels %.0f "
+            "world_target %ux%u factor %u\n",
+            card.frames,
+            frames,
+            mean(card.vertices),
+            mean(card.model_vertices),
+            mean(card.sprite_vertices),
+            mean(card.shadow_vertices),
+            mean(card.indices),
+            mean(card.batches),
+            mean(card.draw_calls),
+            mean(card.triangles),
+            mean(card.target_switches),
+            mean(card.queued_vertices),
+            mean(card.page_bytes),
+            mean(card.overlay_bytes),
+            mean(card.target_pixels),
+            full_ ? full_->world_target_width : 0U,
+            full_ ? full_->world_target_height : 0U,
+            full_ ? full_->drawn_plan.factor : 0U
+        );
+    }
     if (view.frame_log && match_) {
         // Cold metadata makes the actual mesh reference auditable without
         // adding geometry work or output inside a measured frame.

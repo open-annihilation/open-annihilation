@@ -69,6 +69,10 @@ struct View {
     bool stage_timers = true; ///< whether the stage timers measure
     bool frame_log{};         ///< whether a FRAME line is printed for each frame of the span
     bool plan_work{};         ///< whether model planning work is recorded with the frame log
+    /// Whether each frame waits for the card to finish it before it is
+    /// presented, so that the card's time shows (present.card_wait); it
+    /// serialises the processor and the card.
+    bool card_sync{};
 };
 
 /// Reads a view file's text: one "KEY VALUE" a line; blank lines and lines

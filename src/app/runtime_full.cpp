@@ -1681,10 +1681,16 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             return false;
         }
         const auto* gamma = gamma_identity_ ? nullptr : &gamma_table_;
+        using bench_timers::Span;
+        using bench_timers::Stage;
         const auto upload_start = std::chrono::steady_clock::now();
-        upload_rgb24_frame(
-            match_hud_tex_, match_hud_cpu_, accelerated_.hud_revision, &spare_match_hud_
-        );
+        {
+            const Span timed(Stage::present_hud_upload);
+            upload_rgb24_frame(
+                match_hud_tex_, match_hud_cpu_, accelerated_.hud_revision, &spare_match_hud_
+            );
+        }
+        Span overlay_upload_timed(Stage::present_overlay_upload);
         // What the painters painted on the canvas, by its key, uploaded in
         // the bands that changed and hold it now or held it at the last
         // upload, so the texture holds this frame's overlay whatever came
@@ -1705,6 +1711,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             full.overlay_texture
         );
         full.overlay_ns = nanoseconds_since(overlay_start);
+        overlay_upload_timed.stop();
         const auto present_start = std::chrono::steady_clock::now();
         full.upload_ns = nanoseconds_since(upload_start);
         phase_times_.upload += static_cast<int64_t>(full.upload_ns);
@@ -1714,8 +1721,10 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             throw_present_error("SDL_RenderClear");
         // In placed mode the HUD's pieces are drawn after the world
         // (finish_match_layers).
-        if (hud_layer && !oa::ui::display_layout::placed_mode(match_layout_))
+        if (hud_layer && !oa::ui::display_layout::placed_mode(match_layout_)) {
+            const Span timed(Stage::present_layers);
             draw_accelerated_hud_strips();
+        }
 
         // A battlefield the painters covered whole, as the open megamap
         // covers it, hides all the card would draw there: the card draws
@@ -1752,6 +1761,10 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // The card's frame: the terrain from the pages, by the level rule at
         // the zoom, and everything over it.
         const auto build_start = std::chrono::steady_clock::now();
+        Span card_frame_timed(Stage::card_frame);
+        // What SDL's renderer has done so far, for the bench's counts of
+        // the calls this frame makes.
+        const card::Counts counts_before = full.executor.counts();
         auto& frame = full.frame;
         frame.reset();
         const card::Rect battlefield{
@@ -1820,6 +1833,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                                        const card::Rect* scissor) {
             if (!fogged || fog.dithered)
                 return;
+            const Span timed(Stage::card_fog);
             if (classic) {
                 fog_quads += full_fog::append_unseen_terrain_classic(
                     frame,
@@ -1873,6 +1887,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                                           const card::Rect* scissor) {
             if (water_art.offsets.empty())
                 return;
+            const Span timed(Stage::card_ground);
             for (const ft::TerrainPass& pass : passes) {
                 const std::size_t mosaic = pass.level - ft::first_mosaic_level;
                 if (pass.level >= ft::first_mosaic_level && mosaic < ft::mosaic_level_count &&
@@ -2069,10 +2084,13 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                     water_rules
                 );
             };
-            full.models.prepare_body_images(model_inputs, scene, full.executor);
-            // Every model draw's polygons gathered on the drawing threads,
-            // which the emission below then takes in the list's order.
-            full.models.prepare_draws(model_inputs, scene, full.executor, draw_pool_.get());
+            {
+                const Span timed(Stage::card_model_prepare);
+                full.models.prepare_body_images(model_inputs, scene, full.executor);
+                // Every model draw's polygons gathered on the drawing threads,
+                // which the emission below then takes in the list's order.
+                full.models.prepare_draws(model_inputs, scene, full.executor, draw_pool_.get());
+            }
             {
                 full::SpriteFrame sprites(sprite_inputs, full.sprite_pages, hooks, frame);
                 std::size_t before = frame.vertices.size();
@@ -2080,9 +2098,11 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                     before = frame.vertices.size();
                     const auto first_water_index = frame.indices.size();
                     if (full::sprite_kind(draw.kind)) {
+                        const Span timed(Stage::card_sprites);
                         sprites.emit(draw);
                         full.frame_vertices.sprites += frame.vertices.size() - before;
                     } else if (full::model_kind(draw.kind)) {
+                        const Span timed(Stage::card_model_emit);
                         // Only finished naval hulls consume model heights for reflections.
                         // Underwater shimmer keeps its own per-corner height calculation.
                         model_inputs.vertex_heights =
@@ -2094,6 +2114,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                         full.frame_vertices.models += frame.vertices.size() - before;
                     }
                     water.vertex_heights = vertex_heights;
+                    const Span water_timed(Stage::card_water);
                     renderer_water_classic::objects(
                         frame, water, models.draws, draw, before, first_water_index
                     );
@@ -2119,12 +2140,19 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                     if (!lies_on_sea_bed(draw))
                         emit_draw(draw);
                 before = frame.vertices.size();
-                full.models.emit_shadows(model_inputs, scene, full.executor, frame);
+                {
+                    const Span timed(Stage::card_shadows);
+                    full.models.emit_shadows(model_inputs, scene, full.executor, frame);
+                }
                 full.frame_vertices.shadows += frame.vertices.size() - before;
-                renderer_water_classic::surface(frame, water);
+                {
+                    const Span timed(Stage::card_water);
+                    renderer_water_classic::surface(frame, water);
+                }
                 for (const WorldDraw& draw : list_draws.subspan(ground_pass))
                     if (!lies_on_sea_bed(draw))
                         emit_draw(draw);
+                const Span finish_timed(Stage::card_sprites);
                 full.sprites = sprites.finish();
             }
             if (full.sprites.pages_overflowed && !full.overflow_logged) {
@@ -2141,12 +2169,15 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                           << "; it draws on without what it could not make\n"
                           << std::flush;
             }
-            full.note_page_memory();
-            full.upload_sprite_pages();
-            if (!full.models.upload(full.executor))
-                throw FullCardError(
-                    "the model stage's pages could not be uploaded: " + full.models.error()
-                );
+            {
+                const Span timed(Stage::card_page_upload);
+                full.note_page_memory();
+                full.upload_sprite_pages();
+                if (!full.models.upload(full.executor))
+                    throw FullCardError(
+                        "the model stage's pages could not be uploaded: " + full.models.error()
+                    );
+            }
             bench_timers::body_counts = full.models.body_lod_counts();
             full.stage_ns += nanoseconds_since(stage_start);
         };
@@ -2194,6 +2225,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                                          const card::Rect* scissor) {
             if (!fogged)
                 return;
+            const Span timed(Stage::card_fog);
             const full_fog::FogPlacement placement = fog_placement(where);
             if (classic) {
                 if (fog.dithered && ensure_dither_page())
@@ -2315,6 +2347,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                     full.greyed_mosaic_pages[mosaic].empty())
                     return false;
             }
+            const Span timed(Stage::card_fog);
             if (!ensure_fog_mask())
                 return false;
             if (!full.fog_mask.any_unseen)
@@ -2413,9 +2446,12 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                 static_cast<float>(-offset.y * static_cast<double>(target_view.scale));
             target_view.width = supersampled.size_width;
             target_view.height = supersampled.size_height;
-            quads += ft::append_terrain_tiles(
-                frame, full.atlas, full.pages, target_view, pass, full.world_target, nullptr
-            );
+            {
+                const Span timed(Stage::card_ground);
+                quads += ft::append_terrain_tiles(
+                    frame, full.atlas, full.pages, target_view, pass, full.world_target, nullptr
+                );
+            }
             append_moved_art(target_view, {&pass, 1}, full.world_target, nullptr);
             const std::array<full_fog::GreyedLevel, 1> levels{{{pass.level, pass.sampling, 1.0F}}};
             append_unseen(target_view, levels, full.world_target, nullptr);
@@ -2457,9 +2493,12 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                 target_view.width = full.target_width;
                 target_view.height = full.target_height;
                 const ft::TerrainPass& pass = full.plan.passes[0];
-                quads += ft::append_terrain_tiles(
-                    frame, full.atlas, full.pages, target_view, pass, full.target, nullptr
-                );
+                {
+                    const Span timed(Stage::card_ground);
+                    quads += ft::append_terrain_tiles(
+                        frame, full.atlas, full.pages, target_view, pass, full.target, nullptr
+                    );
+                }
                 append_moved_art(target_view, {&pass, 1}, full.target, nullptr);
                 const std::array<full_fog::GreyedLevel, 1> levels{
                     {{pass.level, pass.sampling, 1.0F}}
@@ -2484,9 +2523,18 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             } else {
                 ft::TerrainPass pass = full.plan.passes[0];
                 pass.sampling = card::Sampling::linear;
-                quads += ft::append_terrain_tiles(
-                    frame, full.atlas, full.pages, view, pass, card::TargetHandle{}, &battlefield
-                );
+                {
+                    const Span timed(Stage::card_ground);
+                    quads += ft::append_terrain_tiles(
+                        frame,
+                        full.atlas,
+                        full.pages,
+                        view,
+                        pass,
+                        card::TargetHandle{},
+                        &battlefield
+                    );
+                }
                 append_moved_art(view, {&pass, 1}, card::TargetHandle{}, &battlefield);
                 const std::array<full_fog::GreyedLevel, 1> levels{
                     {{pass.level, pass.sampling, 1.0F}}
@@ -2531,6 +2579,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                 frame.batches.push_back(clear);
             }
             std::array<full_fog::GreyedLevel, ft::most_terrain_passes> levels{};
+            Span ground_timed(Stage::card_ground);
             for (uint32_t index = 0; index < full.plan.pass_count; ++index) {
                 const ft::TerrainPass& pass = full.plan.passes[index];
                 // A zoomed-out level whose mosaic was made is drawn from it,
@@ -2554,6 +2603,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                     );
                 levels[index] = {pass.level, pass.sampling, 1.0F};
             }
+            ground_timed.stop();
             append_moved_art(
                 over_view,
                 {full.plan.passes.data(), full.plan.pass_count},
@@ -2580,8 +2630,13 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // painters' quads.
         if (!fog_in_target)
             append_fog_over(over_view, over_target, over_scissor);
-        world_quads = append_world_quads(frame, full.world_quads, painted, over_target);
+        {
+            const Span timed(Stage::card_world_quads);
+            world_quads = append_world_quads(frame, full.world_quads, painted, over_target);
+        }
         full.build_ns = nanoseconds_since(build_start) - full.stage_ns;
+        card_frame_timed.stop();
+        Span execute_timed(Stage::present_execute);
         const auto execute_start = std::chrono::steady_clock::now();
         // The failure --check-renderer-ladder forces stands in for the
         // card's own.
@@ -2591,12 +2646,14 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             throw_frame_failure(full.executor, "the frame");
         oa::base::float_precision::restore_program_float_control();
         full.execute_ns = nanoseconds_since(execute_start);
+        execute_timed.stop();
         // Process the actual GPU world before interface and order overlays.
         // The moved target keeps its extra border and density, so distortion
         // and lighting follow the same fractional camera move as the scene.
         // The failure --check-renderer-ladder forces stands in for the
         // effects pass's own.
         const bool effects_fault = render_fault_due(RenderFaultPoint::effects);
+        Span effects_timed(Stage::present_effects);
         const auto effects_start = std::chrono::steady_clock::now();
         if (effects_fault || match_effects_enabled()) {
             const auto place = match_view_place();
@@ -2678,6 +2735,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             }
         }
         full.effects_ns = nanoseconds_since(effects_start);
+        effects_timed.stop();
         // The frame counts towards the stage of Full's first frames.
         if (render_run_)
             render_run_->paths_drawn = static_cast<PathSet>(
@@ -2703,6 +2761,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         // (view_shift), so that the ground, everything on it and the
         // painters' marks move together; else over the window.
         const auto& shift = accelerated_.frame_shift;
+        Span overlay_draw_timed(Stage::present_overlay_draw);
         if (moved) {
             SDL_Texture* into = full.executor.target_texture(full.moved_target);
             const SDL_FRect in_target{
@@ -2785,6 +2844,34 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                 moved,
                 full.final_target
             );
+        overlay_draw_timed.stop();
+        // What the frame held and asked of SDL's renderer, for the bench.
+        if (bench_timers::timers.on) {
+            const card::Counts& counts = full.executor.counts();
+            bench_timers::CardFrameCounts card_counts;
+            card_counts.frames = 1;
+            card_counts.vertices = static_cast<double>(frame.vertices.size());
+            card_counts.model_vertices = static_cast<double>(full.frame_vertices.models);
+            card_counts.sprite_vertices = static_cast<double>(full.frame_vertices.sprites);
+            card_counts.shadow_vertices = static_cast<double>(full.frame_vertices.shadows);
+            card_counts.indices = static_cast<double>(frame.indices.size());
+            card_counts.batches = static_cast<double>(frame.batches.size());
+            card_counts.draw_calls =
+                static_cast<double>(counts.draw_calls - counts_before.draw_calls);
+            card_counts.triangles = static_cast<double>(counts.triangles - counts_before.triangles);
+            card_counts.target_switches =
+                static_cast<double>(counts.target_switches - counts_before.target_switches);
+            card_counts.queued_vertices =
+                static_cast<double>(counts.queued_vertices - counts_before.queued_vertices);
+            card_counts.page_bytes =
+                static_cast<double>(counts.uploaded_bytes - counts_before.uploaded_bytes);
+            card_counts.overlay_bytes = static_cast<double>(full.overlay_bytes);
+            if (through_target && supersampled.factor > 1)
+                card_counts.target_pixels = static_cast<double>(full.world_target_width) *
+                                            full.world_target_height * full.world_target_factor *
+                                            full.world_target_factor;
+            bench_timers::count_card_frame(card_counts);
+        }
         const auto finish_start = std::chrono::steady_clock::now();
         finish_match_layers(frame_format, dialogs, upload_start, present_start);
         full.present_ns = nanoseconds_since(finish_start);

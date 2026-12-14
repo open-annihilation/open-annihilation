@@ -7,6 +7,7 @@
 #include "oa/app/frame_coordinates.hpp"
 #include "oa/app/window_surface.hpp"
 #include "oa/app/runtime.hpp"
+#include "bench_timers.hpp"
 #include "oa/platform/screen_reader.hpp"
 #include "photo_state.hpp"
 #include "oa/app/game_directory.hpp"
@@ -1197,6 +1198,7 @@ void Runtime::finish_match_layers(
     // A frame drawn again to be read back is read as the battlefield stands.
     if (accelerated_.reading_back)
         return;
+    bench_timers::Span layers_timed(bench_timers::Stage::present_layers);
     // The layers laid out 1:1 reach the display's pixels on a window at
     // native density: NEAREST, but in the accelerated tier at a density
     // that is not a whole number.
@@ -1233,8 +1235,26 @@ void Runtime::finish_match_layers(
         throw PresentError("injected present error");
     if (render_fault_due(RenderFaultPoint::float_state))
         std::fesetround(FE_TOWARDZERO);
+    layers_timed.stop();
+    // The bench runs SDL's queue before the present, which runs it too
+    // otherwise, so that the time SDL takes to turn its queue into the
+    // card's commands and the time the present waits are told apart.
+    if (bench_timers::timers.on) {
+        const bench_timers::Span flush_timed(bench_timers::Stage::present_flush);
+        std::ignore = SDL_FlushRenderer(sdl_.renderer);
+    }
+    // With the view's card_sync, one pixel read back waits for the card to
+    // finish everything the frame asked of it.
+    if (bench_timers::timers.on && bench_timers::timers.card_sync) {
+        const bench_timers::Span wait_timed(bench_timers::Stage::present_card_wait);
+        const SDL_Rect pixel{0, 0, 1, 1};
+        if (SDL_Surface* read = SDL_RenderReadPixels(sdl_.renderer, &pixel))
+            SDL_DestroySurface(read);
+    }
+    bench_timers::Span swap_timed(bench_timers::Stage::present_swap);
     if (!SDL_RenderPresent(sdl_.renderer))
         note_present_refused("SDL_RenderPresent");
+    swap_timed.stop();
     oa::base::float_precision::restore_program_float_control();
     phase_times_.present += elapsed_since(present_start);
     const auto present_ns = static_cast<uint64_t>(elapsed_since(upload_start));
@@ -1620,6 +1640,9 @@ void Runtime::render() {
         }
     } shown_viewpoint{*this};
 
+    // The bench's timers: the frame's preparation, its composing and its
+    // present, one after another.
+    bench_timers::Span prepare_timed(bench_timers::Stage::loop_prepare);
     // The frame is drawn at the window's size, including a size that changed
     // with no resize. A headless check and a director lay the match out at a
     // size of their own; the window must not replace it.
@@ -1639,8 +1662,11 @@ void Runtime::render() {
     run_renderer_frames();
     // The window presents a turned view through the card's device.
     follow_card_presentation();
+    prepare_timed.stop();
     const auto compose_start = std::chrono::steady_clock::now();
     {
+        const bench_timers::Span compose_timed(bench_timers::Stage::loop_compose);
+
         // What this frame draws is drawn to be presented.
         struct Presenting {
             bool& flag;
@@ -1673,6 +1699,7 @@ void Runtime::render() {
         note_shown_frame();
         return;
     }
+    const bench_timers::Span present_timed(bench_timers::Stage::loop_present);
     try {
         if (screen_ == Screen::match && match_use_layers_) {
             present_match_layers();

@@ -4,6 +4,7 @@
 // Runtime construction, main loop and screen loading.
 #include "oa/app/runtime.hpp"
 #include "bench.hpp"
+#include "bench_timers.hpp"
 #include "oa_layer.hpp"
 #include "photo_clipboard.hpp"
 #include "photo_state.hpp"
@@ -1455,6 +1456,9 @@ void Runtime::run_frame(bool& running) {
     // own; the window must not replace it.
     if (!options_.headless_check && director_ == nullptr)
         sync_live_window_size();
+    // The bench's timers: the events and housekeeping around the frame's
+    // update, which idle_tick times part by part.
+    bench_timers::Span events_timed(bench_timers::Stage::loop_events);
     begin_loop_frame();
     // A screen reader's press or key is queued before this frame's poll, as
     // ui.click and ui.key are, so this frame takes it.
@@ -1501,7 +1505,9 @@ void Runtime::run_frame(bool& running) {
     // A pause, a menu or a resize since the last event settles Window edge
     // before this frame is drawn.
     apply_window_edge();
+    events_timed.stop();
     idle_tick();
+    events_timed.start();
     const auto now_ms = static_cast<uint32_t>(SDL_GetTicks());
     if (oa::platform::finished_stream_sweep_due(now_ms, last_stream_sweep_ms_)) {
         audio_player_.collect_finished();
@@ -1707,6 +1713,9 @@ void Runtime::idle_tick() {
     // so it matches the frame the endpoint answers with.
     if (options_.remote_controlled)
         ++extension_clock_frame_;
+    using bench_timers::Span;
+    using bench_timers::Stage;
+    Span update_timed(Stage::loop_update);
     take_frame_time();
     camera_moved_ = false;
     tick_screen_packages();
@@ -1755,7 +1764,12 @@ void Runtime::idle_tick() {
     // The pause the window's absence holds ends a moment after it is back,
     // before the match clock steps.
     settle_away_pause();
-    step_match_frame();
+    update_timed.stop();
+    {
+        const Span ticks_timed(Stage::loop_ticks);
+        step_match_frame();
+    }
+    Span after_ticks_timed(Stage::loop_after_ticks);
     if (screen_ == Screen::match && match_)
         present_match_outcome();
     // A Brain Lab match ends by its own rule, and one that is due starts.
@@ -1797,7 +1811,9 @@ void Runtime::idle_tick() {
     // once the main menu is free, the next file once its notice has closed.
     take_opened_replays();
     tell_challenges();
+    after_ticks_timed.stop();
     render();
+    const Span after_present_timed(Stage::loop_after_present);
     presentation_alpha_ = 1.0F;
     capture_film_frame();
     if (profiled && match_)
