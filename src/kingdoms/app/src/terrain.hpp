@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/present/surface.hpp"
 
+#include <cstddef>
 #include <optional>
 #include <string>
 
@@ -14,17 +15,21 @@ class AssetStore;
 
 namespace oa::kingdoms::app {
 
-/// Draws the ground around StartPos1 at its own resolution, without a match,
-/// in the colours of the map's kingdom (`palettes/<kingdom>.pcx`).
+/// Checks a map and optionally draws the ground around StartPos1, in the
+/// colours of the map's kingdom (`palettes/<kingdom>.pcx`).
 ///
 /// @param store the installation with its archives mounted
 /// @param name the map name under maps, without an extension
+/// @param snapshot whether to draw the ground
+/// @param match_ticks ticks requested for a skirmish, empty for the ground alone
 /// @param[out] frame the terrain picture on success
 /// @param[out] report the map and view coordinates on success
 /// @return the reason the view could not be drawn, empty on success
-[[nodiscard]] std::string draw_terrain(
+[[nodiscard]] std::string check_terrain(
     AssetStore& store,
     const std::string& name,
+    bool snapshot,
+    std::optional<std::size_t> match_ticks,
     std::optional<present::surface::Frame>& frame,
     std::string& report
 );

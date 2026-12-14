@@ -73,6 +73,7 @@ struct Runtime {
     bool headless{false};
     std::filesystem::path snapshot{};
     std::string terrain_map{};
+    std::optional<std::size_t> match_ticks{};
     std::string terrain_report{};
     std::optional<std::size_t> frame_limit{};
     /// The steps of the input file, and the next one to give.
@@ -269,8 +270,13 @@ bool create_game(void* context) {
         if (archive.mounted)
             ++runtime.archives_mounted;
     if (!runtime.terrain_map.empty()) {
-        runtime.problem = draw_terrain(
-            *runtime.store, runtime.terrain_map, runtime.frame, runtime.terrain_report
+        runtime.problem = check_terrain(
+            *runtime.store,
+            runtime.terrain_map,
+            !runtime.snapshot.empty(),
+            runtime.match_ticks,
+            runtime.frame,
+            runtime.terrain_report
         );
         return runtime.problem.empty();
     }
@@ -678,9 +684,16 @@ void drive_game(Runtime& runtime) {
 }
 
 int started(const Launch& launch) {
+    const bool single_view =
+        launch.headless && launch.input_events.empty() && launch.frame_limit.value_or(1) == 1;
+    if (launch.match_ticks && (launch.terrain_map.empty() || !single_view)) {
+        write_problem(
+            "--match-ticks needs --headless-check and --terrain, one frame and no --input-events."
+        );
+        return 2;
+    }
     if (!launch.terrain_map.empty()) {
-        if (!launch.headless || launch.snapshot.empty() || !launch.input_events.empty() ||
-            launch.frame_limit.value_or(1) != 1) {
+        if (!launch.match_ticks && (!single_view || launch.snapshot.empty())) {
             write_problem(
                 "--terrain needs --headless-check and --snapshot, one frame and no --input-events."
             );
@@ -693,6 +706,7 @@ int started(const Launch& launch) {
     }
     Runtime runtime;
     runtime.terrain_map = launch.terrain_map;
+    runtime.match_ticks = launch.match_ticks;
     runtime.folder = launch.folder;
     runtime.headless = launch.headless;
     runtime.snapshot = launch.snapshot;
@@ -738,7 +752,8 @@ int started(const Launch& launch) {
         );
         return 1;
     }
-    return 0;
+    // Setup reports its inputs, but the requested match has not started.
+    return launch.match_ticks ? 2 : 0;
 }
 
 } // namespace
@@ -756,7 +771,7 @@ int run(const Launch& launch) {
 
 namespace {
 
-constexpr std::array<std::string_view, 10> kHonouredOptions{
+constexpr std::array<std::string_view, 11> kHonouredOptions{
     "--game",
     "--game-dir",
     "--skip-intro",
@@ -767,6 +782,7 @@ constexpr std::array<std::string_view, 10> kHonouredOptions{
     "--snapshot",
     "--input-events",
     "--terrain",
+    "--match-ticks",
 };
 
 } // namespace
@@ -783,8 +799,8 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
         message.append(refused);
         message.append(
             " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
-            "--preferences-file, --headless-check, --frames, --snapshot, --input-events and "
-            "--terrain."
+            "--preferences-file, --headless-check, --frames, --snapshot, --input-events, "
+            "--terrain and --match-ticks."
         );
         write_problem(message);
         return 2;
@@ -807,6 +823,7 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     launch.frame_limit = facts.frame_limit;
     launch.input_events = facts.input_events;
     launch.terrain_map = facts.terrain_map;
+    launch.match_ticks = facts.match_ticks;
     return run(launch);
 }
 

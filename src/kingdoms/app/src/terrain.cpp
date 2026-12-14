@@ -5,6 +5,7 @@
 #include "terrain.hpp"
 
 #include "menu_controls.hpp"
+#include "skirmish.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/ota.hpp"
 #include "oa/formats/palette_sets.hpp"
@@ -53,8 +54,13 @@ int32_t origin(int32_t cell, int32_t extent, int32_t view) {
 
 } // namespace
 
-std::string draw_terrain(
-    AssetStore& store, const std::string& name, std::optional<Frame>& frame, std::string& report
+std::string check_terrain(
+    AssetStore& store,
+    const std::string& name,
+    bool snapshot,
+    std::optional<std::size_t> match_ticks,
+    std::optional<Frame>& frame,
+    std::string& report
 ) {
     const std::string base = "maps/" + name;
     const auto description = store.read_if_present(base + ".ota");
@@ -84,6 +90,29 @@ std::string draw_terrain(
     if (width == 0 || height == 0 || start->x < 0 || start->z < 0 ||
         start->x >= static_cast<int32_t>(map.width) || start->z >= static_cast<int32_t>(map.height))
         return "StartPos1 lies outside " + base + ".tnt.";
+
+    std::ostringstream out;
+    out << "Terrain: " << name << ", " << map.width << 'x' << map.height << " cells\n"
+        << "StartPos1: " << start->x << ',' << start->z << " cells\n";
+    if (match_ticks) {
+        const auto second = std::find_if(markers.begin(), markers.end(), [](const auto& marker) {
+            return same_name(marker.special_what, "StartPos2");
+        });
+        if (second == markers.end())
+            return "No StartPos2 in " + base + ".ota.";
+        if (second->x < 0 || second->z < 0 || second->x >= static_cast<int32_t>(map.width) ||
+            second->z >= static_cast<int32_t>(map.height))
+            return "StartPos2 lies outside " + base + ".tnt.";
+        const auto problem = check_skirmish(
+            store, *parsed.metadata, *loaded.map, *start, *second, *match_ticks, out
+        );
+        if (!problem.empty())
+            return problem;
+        if (!snapshot) {
+            report = out.str();
+            return {};
+        }
+    }
 
     const int32_t columns = std::min(width, view_columns);
     const int32_t rows = std::min(height, view_rows);
@@ -127,10 +156,7 @@ std::string draw_terrain(
         }
     }
 
-    std::ostringstream out;
-    out << "Terrain: " << name << ", " << map.width << 'x' << map.height << " cells\n"
-        << "StartPos1: " << start->x << ',' << start->z << " cells\n"
-        << "View: " << frame->width() << 'x' << frame->height() << " at " << left * tile_pixels
+    out << "View: " << frame->width() << 'x' << frame->height() << " at " << left * tile_pixels
         << ',' << top * tile_pixels << " pixels\n"
         << "Colours: " << colours << '\n'
         << "Ground textures only. No match was started.\n";

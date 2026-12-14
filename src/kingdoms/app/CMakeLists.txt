@@ -14,7 +14,7 @@ else()
   add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/menu_controls.cpp
     src/menu_input.cpp src/input_script.cpp src/window_none.cpp)
 endif()
-target_sources(oa-kingdoms-app PRIVATE src/terrain.cpp)
+target_sources(oa-kingdoms-app PRIVATE src/terrain.cpp src/skirmish.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
 target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-formats-hpi
@@ -23,7 +23,9 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing
   oa-app-automation-input oa-formats-json oa-kingdoms-core-ui oa-kingdoms-ui-gui
   oa-kingdoms-ui-frontend oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt
-  oa-kingdoms-present-terrain-cache oa-formats-palette-sets)
+  oa-kingdoms-present-terrain-cache oa-formats-palette-sets oa-kingdoms-data-defs-sides
+  oa-kingdoms-data-defs-units oa-kingdoms-data-defs-features oa-kingdoms-sim-core
+  oa::data::mission_bind oa-base-sha256 oa-base-bytes)
 if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-kingdoms-app PRIVATE oa-app-shell-render-host oa-ui-engine-settings
     oa-platform-render-probe oa-app-automation-device-events SDL3::SDL3)
@@ -145,9 +147,9 @@ if(BUILD_TESTING)
     file(WRITE "${oa_kingdoms_checks}/main-menu-headless.txt" ${oa_kingdoms_menu}
       "The frame is not presented: this run has no window.\n" ${oa_kingdoms_last})
     file(WRITE "${oa_kingdoms_checks}/refused-match.txt"
-      "Kingdoms cannot do what --match-ticks asks yet. This start takes only --game, "
+      "Kingdoms cannot do what --seed asks yet. This start takes only --game, "
       "--game-dir, --skip-intro, --mute, --preferences-file, --headless-check, --frames, "
-      "--snapshot, --input-events and --terrain.\n")
+      "--snapshot, --input-events, --terrain and --match-ticks.\n")
     # The main menu as the window shows it: the installation's background
     # picture, the Options and Exit pictures, the version text and the
     # cursor with the pointer at 0,0, where it rests until it moves, in the
@@ -178,6 +180,44 @@ if(BUILD_TESTING)
       --trace-digest "${oa_kingdoms_checks}/refused-match.trace")
     set(oa_kingdoms_menu_checks native-kingdoms-main-menu native-kingdoms-main-menu-folder
       native-kingdoms-refuses-match)
+
+    # The empty pool and its two requested starts. The optional snapshot
+    # stays a ground view. A blocked start never reports a simulation tick.
+    set(oa_setup_report
+      "Total Annihilation: Kingdoms\nArchives mounted: 16\n"
+      "Terrain: Abnar's Terrace, 288x224 cells\nStartPos1: 37,190 cells\n"
+      "Skirmish setup: 8 sides, 203 unit types, 31 feature types\n"
+      "Unit pool: 1501 slots, 150 per seat, one spare\n"
+      "Seat 0 (local, ARA), slots 1-150: StartPos1 37,190 cells, raw XZ 38797312,199229440, "
+      "definition ARAKING #14, max health 16000\n"
+      "Seat 1 (computer, TAR), slots 151-300: StartPos2 215,38 cells, raw XZ 225443840,39845888, "
+      "definition TARNECRO #125, max health 16000\n"
+      "Setup SHA-256: 22498e86fdf3800132719a497ddb4b8feb5d3b7aee1ca580794e93f6e8ec02dc\n"
+      "Match start blocked. Units placed: 0. No live positions, facings or health.\n")
+    set(oa_pending_start
+      "Pending: ui_start_match_loading prepare_seat net_init_named_seat "
+      "defs_reload_unit_fbi defs_select_mission_units core_init_mission_state sim_open_map_script "
+      "sim_init_seat_grids sim_alloc_seat_resources net_tick_player_status net_send_loaded_and_roster "
+      "sim_marker_point sim_assign_unit_squad sim_bind_unit_script refill_sight expire_sight_queue")
+    set(oa_setup_path "${oa_kingdoms_checks}/skirmish")
+    file(WRITE "${oa_setup_path}.txt" ${oa_setup_report}
+      "Ticks run: 0 of 0. No simulation digest.\n" ${oa_pending_start} "\n")
+    oa_add_kingdoms_native_check(native-kingdoms-skirmish-setup ${oa_kingdoms_start_check}
+      --status 2 --stdout "${oa_setup_path}.txt" --home "${oa_setup_path}-home"
+      ${oa_kingdoms_window}
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+      --terrain "Abnar's Terrace" --match-ticks 0)
+    file(WRITE "${oa_setup_path}-ticks.txt" ${oa_setup_report}
+      "Ticks run: 0 of 200. No simulation digest.\n" ${oa_pending_start}
+      " video_scale_display_clock sim_scan_live_units sim_step_shot_records\n"
+      "View: 1280x960 at 0,2560 pixels\nColours: palettes/veruna.pcx\n"
+      "Ground textures only. No match was started.\n")
+    oa_add_kingdoms_native_check(native-kingdoms-skirmish-ticks ${oa_kingdoms_start_check}
+      --status 2 --stdout "${oa_setup_path}-ticks.txt" --home "${oa_setup_path}-ticks-home"
+      ${oa_kingdoms_window} --picture "${oa_setup_path}.ppm" --size 1280x960
+      --sha256 4ed2730ceda3367ac7e074cd25c2d24dfeae0bf510921d4c3492d10a5c9aad57
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+      --terrain "Abnar's Terrace" --match-ticks 200 --snapshot "${oa_setup_path}.ppm")
 
     # One view from the first start marker, in the colours of the map's
     # kingdom. Castle reaches the top edge, Iapur Narrows the left edge of a
@@ -219,6 +259,12 @@ if(BUILD_TESTING)
     endfunction()
     set(oa_terrain_usage
       "--terrain needs --headless-check and --snapshot, one frame and no --input-events.")
+    set(oa_skirmish_usage
+      "--match-ticks needs --headless-check and --terrain, one frame and no --input-events.")
+    oa_kingdoms_terrain_refusal(no-map 2 "${oa_skirmish_usage}"
+      --game kingdoms --headless-check --match-ticks 0)
+    oa_kingdoms_terrain_refusal(match-window 2 "${oa_skirmish_usage}"
+      --game kingdoms --terrain Castle --frames 1 --match-ticks 1)
     oa_kingdoms_terrain_refusal(missing 1 "Could not find maps/Absent Map.ota."
       --game kingdoms --headless-check --terrain "Absent Map")
     oa_kingdoms_terrain_refusal(path 2 "--terrain takes a map name without a path."

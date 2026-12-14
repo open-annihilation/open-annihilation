@@ -1340,6 +1340,7 @@ int main() {
         "--snapshot",
         "--input-events",
         "--terrain",
+        "--match-ticks",
     };
     const int from_options = run_options(empty.path(), honoured, out, err);
     expect_refused(from_options, out, err, "This folder does not hold a Kingdoms installation.");
@@ -1348,14 +1349,15 @@ int main() {
     // first one given, before the folder is looked at.
     const std::string takes_only =
         " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
-        "--preferences-file, --headless-check, --frames, --snapshot, --input-events and --terrain.";
+        "--preferences-file, --headless-check, --frames, --snapshot, --input-events, --terrain and "
+        "--match-ticks.";
     const int match = run_options(
         "/no/such/kingdoms",
         {"--game", "--headless-check", "--match-ticks", "--seed", "--trace-digest"},
         out,
         err
     );
-    expect_refused(match, out, err, "Kingdoms cannot do what --match-ticks" + takes_only, 2);
+    expect_refused(match, out, err, "Kingdoms cannot do what --seed" + takes_only, 2);
     const int seeded = run_options(empty.path(), {"--game", "--mute", "--seed"}, out, err);
     expect_refused(seeded, out, err, "Kingdoms cannot do what --seed" + takes_only, 2);
     for (const char* word :

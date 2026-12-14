@@ -104,6 +104,7 @@ template <class Command, class Choose>
         .input_events = options.input_events,
         .frame_limit = options.frame_limit,
         .terrain_map = options.terrain_map,
+        .match_ticks = options.match_ticks,
     });
 }
 

@@ -37,15 +37,19 @@ struct Launch {
     /// The file of device events the run plays (`--input-events`); empty
     /// for none.
     std::filesystem::path input_events{};
-    /// Built-in map for one headless terrain snapshot, empty for the menu.
+    /// Built-in map for a headless terrain or skirmish check, empty for the menu.
     std::string terrain_map{};
+    /// Ticks requested for a headless match, including zero for the start alone.
+    std::optional<std::size_t> match_ticks{};
 };
 
 /// Starts Kingdoms, reaches the main menu, draws its background picture and
 /// its controls as they rest, and presents them, then returns.
 ///
-/// With `terrain_map`, draws only the terrain around the map's first start
-/// marker. This needs a headless run with a snapshot and no input events.
+/// With `terrain_map`, checks one headless view without input events.
+/// A snapshot draws the ground around the first marker. With `match_ticks`,
+/// the snapshot is optional and the report covers skirmish setup through
+/// the empty unit pool. Match start and ticks are not implemented.
 ///
 /// The background is the picture the menu's first control names for the
 /// state it opens in: a frame of a sequence in a picture list under
@@ -82,12 +86,13 @@ struct Launch {
 ///
 /// @param launch the folder and what the run is asked to do
 /// @return 0 for a successful run, 1 for a load, drawing or file error,
-///     2 for invalid terrain snapshot options
+///     2 for invalid view options or a match that cannot start
 [[nodiscard]] int run(const Launch& launch);
 
 /// The options this start honours: `--game`, `--game-dir`, `--skip-intro`,
 /// `--mute`, `--preferences-file`, `--headless-check`, `--frames`,
-/// `--snapshot`, `--input-events` and `--terrain`. It plays no intro, opens no audio device and opens no
+/// `--snapshot`, `--input-events`, `--terrain` and `--match-ticks`. It plays
+/// no intro, opens no audio device and opens no
 /// preferences, so `--skip-intro`, `--mute` and `--preferences-file` change
 /// nothing.
 ///
@@ -100,7 +105,7 @@ struct Launch {
 /// start: standard error names it, nothing is read and the status is 2. So
 /// does `--frames 0`, and `--snapshot` with a window but without `--frames`.
 /// Otherwise the folder, `--headless-check`, `--frames`, `--snapshot`,
-/// `--input-events` and `--terrain` go to run().
+/// `--input-events`, `--terrain` and `--match-ticks` go to run().
 ///
 /// @param facts the folder, the command words and the run's options
 /// @return 2 when an option was refused, else what run() returns

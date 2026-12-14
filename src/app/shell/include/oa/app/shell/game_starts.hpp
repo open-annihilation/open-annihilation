@@ -34,6 +34,8 @@ struct GameStartFacts {
     std::optional<std::size_t> frame_limit{};
     /// The map named by `--terrain`, empty for a normal start.
     std::string terrain_map{};
+    /// Ticks requested for a headless match, including zero for the start alone.
+    std::optional<std::size_t> match_ticks{};
 };
 
 /// One game the build can start.
