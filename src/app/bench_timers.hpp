@@ -78,6 +78,8 @@ enum class Stage : uint8_t {
     card_fog,               ///< the fog's passes
     card_model_prepare,     ///< the model stage's images and polygons, on the drawing threads
     card_model_emit,        ///< the models' vertices emitted in the list's order
+    card_model_gather_here, ///< of it, the draws the threads did not gather, gathered then
+    card_model_write,       ///< of it, the gathered polygons written as the frame's vertices
     card_sprites,           ///< the sprite stage's vertices
     card_water,             ///< the water's objects and surface
     card_shadows,           ///< the model stage's shadows
@@ -172,6 +174,8 @@ inline constexpr std::array<StageName, stage_count> stage_names{
      {"card_fog", true},
      {"card_model_prepare", true},
      {"card_model_emit", true},
+     {"card_model_gather_here", true},
+     {"card_model_write", true},
      {"card_sprites", true},
      {"card_water", true},
      {"card_shadows", true},

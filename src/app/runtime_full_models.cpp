@@ -35,6 +35,7 @@
 // reads.
 // Nothing here writes the match or the planner's state.
 #include "runtime_full.hpp"
+#include "bench_timers.hpp"
 #include "full_plane_orders.hpp"
 #include "full_polygon_shape.hpp"
 #include "renderer_model_shading.hpp"
@@ -5646,8 +5647,13 @@ void Emitter::draw_model(const ModelDraw& drawn) {
         false,
         !drawn.on_map && drawn.stand_in < 0
     };
-    if (!take_prepared(drawn, model, *mesh))
+    if (!take_prepared(drawn, model, *mesh)) {
+        // The bench's timers: a draw the drawing threads did not gather is
+        // gathered here, on the frame's own thread.
+        const bench_timers::Span timed(bench_timers::Stage::card_model_gather_here);
         gather_model(drawn, model, *mesh);
+    }
+    const bench_timers::Span timed(bench_timers::Stage::card_model_write);
     emit_polygons(canvas);
     emit_outline(canvas);
 }
