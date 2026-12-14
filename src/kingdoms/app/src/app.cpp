@@ -71,6 +71,10 @@ constexpr uint32_t kFrameWaitMs = 16;
 struct Runtime {
     std::filesystem::path folder{};
     bool headless{false};
+    bool demo{};
+    /// The name shown in the window and the start report.
+    std::string_view title{oa::platform::kingdoms().name};
+    std::string_view version{version_text};
     std::filesystem::path snapshot{};
     std::string terrain_map{};
     std::optional<std::size_t> match_ticks{};
@@ -236,7 +240,8 @@ bool compose_menu(Runtime& runtime) {
             return false;
         }
     }
-    auto drawn = draw_controls(*runtime.store, shown, *runtime.composed, runtime.pictures);
+    auto drawn =
+        draw_controls(*runtime.store, shown, *runtime.composed, runtime.pictures, runtime.version);
     if (!drawn.problem.empty()) {
         fail(runtime, std::move(drawn.problem));
         return false;
@@ -266,9 +271,25 @@ bool draw_pointer(Runtime& runtime) {
 bool create_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
     runtime.store = std::make_unique<oa::AssetStore>(runtime.folder);
-    for (const auto& archive : runtime.store->discover(oa::kingdoms_discovery_plan()))
+    auto plan = oa::kingdoms_discovery_plan();
+    const auto& game = oa::platform::kingdoms();
+    if (runtime.demo) {
+        runtime.title = game.demo_name;
+        runtime.version = "v2.0 Demo";
+        plan.hpi_pattern = game.demo_archive.file_name;
+        plan.ufo_pattern.clear();
+        plan.signature_key = "demo.key";
+    } else {
+        // Keep a neighbouring demo out of the full game's wildcard scan.
+        plan.installation_archives.emplace_back(game.demo_archive.file_name);
+    }
+    for (const auto& archive : runtime.store->discover(plan))
         if (archive.mounted)
             ++runtime.archives_mounted;
+    if (runtime.demo && runtime.archives_mounted == 0) {
+        fail(runtime, "This folder does not hold a Kingdoms installation.");
+        return false;
+    }
     if (!runtime.terrain_map.empty()) {
         runtime.problem = check_terrain(
             *runtime.store,
@@ -314,25 +335,24 @@ bool create_game(void* context) {
     } else if (!draw_background(runtime, runtime.root))
         return false;
     runtime.background_frame = *runtime.frame;
-    auto drawn = draw_controls(*runtime.store, runtime.root, *runtime.frame, runtime.pictures);
+    auto drawn = draw_controls(
+        *runtime.store, runtime.root, *runtime.frame, runtime.pictures, runtime.version
+    );
     if (!drawn.problem.empty()) {
         fail(runtime, std::move(drawn.problem));
         return false;
     }
     runtime.controls = std::move(drawn.lines);
     runtime.composed = *runtime.frame;
-    runtime.menu = std::make_unique<MenuInput>(runtime.root);
+    runtime.menu =
+        std::make_unique<MenuInput>(runtime.root, runtime.demo ? runtime.store.get() : nullptr);
     runtime.overlay.open_menu(runtime.script.earlier_menu ? "mainmenu" : "mainmenu1");
     runtime.overlay.draw(&*runtime.composed, draw_pixel);
     if (!draw_pointer(runtime))
         return false;
     if (!runtime.headless) {
         runtime.window = std::make_unique<Window>();
-        runtime.window->open(
-            std::string(oa::platform::kingdoms().name).c_str(),
-            runtime.screen.width,
-            runtime.screen.height
-        );
+        runtime.window->open(runtime.title.data(), runtime.screen.width, runtime.screen.height);
     }
     return true;
 }
@@ -579,8 +599,7 @@ bool step_game(void*) {
 }
 
 void write_report(const Runtime& runtime) {
-    std::cout << oa::platform::kingdoms().name << '\n'
-              << "Archives mounted: " << runtime.archives_mounted << '\n';
+    std::cout << runtime.title << '\n' << "Archives mounted: " << runtime.archives_mounted << '\n';
     if (!runtime.terrain_map.empty()) {
         std::cout << runtime.terrain_report << std::flush;
         return;
@@ -590,11 +609,16 @@ void write_report(const Runtime& runtime) {
               << runtime.frame->height() << '\n';
     for (const std::string& line : runtime.controls)
         std::cout << line << '\n';
-    std::cout << "The intro is not played.\n"
-              << "The main menu shows its background picture, its controls and the pointer. "
-                 "Options and Exit show themselves pressed while held, the help line names the "
-                 "control under the pointer, and Exit ends the game. It plays no movie, and its "
-                 "other buttons open nothing.\n";
+    std::cout << "The intro is not played.\n";
+    if (runtime.demo)
+        std::cout << "The demo can load skirmish and campaign data. The full game adds more "
+                     "maps, missions, units and multiplayer.\n";
+    else
+        std::cout
+            << "The main menu shows its background picture, its controls and the pointer. "
+               "Options and Exit show themselves pressed while held, the help line names the "
+               "control under the pointer, and Exit ends the game. It plays no movie, and its "
+               "other buttons open nothing.\n";
     if (runtime.window)
         std::cout << "The frame is presented in the window.\n";
     else
@@ -739,9 +763,10 @@ int started(const Launch& launch) {
     else if (!std::filesystem::exists(runtime.folder))
         runtime.problem =
             "The folder " + oa::platform::path_to_utf8(runtime.folder) + " does not exist.";
-    else if (!oa::inspect_kingdoms_install(runtime.folder).present)
-        runtime.problem = "This folder does not hold a Kingdoms installation.";
-    else {
+    else if (!oa::inspect_kingdoms_install(runtime.folder).present) {
+        runtime.demo = true;
+        drive_game(runtime);
+    } else {
         // Active for this run. An empty registration leaves the printed report unchanged.
         [[maybe_unused]] const RunningExtensions online;
         drive_game(runtime);

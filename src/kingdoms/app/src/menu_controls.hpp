@@ -25,7 +25,7 @@ namespace oa::kingdoms::app {
 inline constexpr std::string_view version_text = "v4.0BB";
 
 /// The control whose caption for `version_state` the main menu replaces
-/// with `version_text`.
+/// with the edition’s version.
 inline constexpr std::string_view version_control = "Version";
 
 /// The state whose caption the main menu replaces on its Version control.
@@ -82,7 +82,7 @@ struct DrawnControls {
 /// copied into the frame with its keyed samples left out, its origin at the
 /// control's corner. A static control then draws its caption for that state
 /// in its font under `fonts/` through the font handler; the Version control's
-/// caption is `version_text`. PlayStory, PlayPlayer, PlayComputer and Credits
+/// caption is set when the menu opens. PlayStory, PlayPlayer, PlayComputer and Credits
 /// are the main menu's movie buttons: they carry no picture and draw nothing
 /// at rest. A control of a kind this start does not draw, and a control
 /// inside a control, is described as not drawn.
@@ -105,13 +105,15 @@ struct DrawnControls {
 /// @param root the screen's first control, whose children are drawn
 /// @param[in,out] frame the frame the background is already in
 /// @param[in,out] cache the files read so far
+/// @param version the version shown on the main menu
 /// @return a line per control, or the reason a picture or font could not be
 ///     drawn
 [[nodiscard]] DrawnControls draw_controls(
     oa::AssetStore& store,
     const oa::formats::gui::Widget& root,
     oa::kingdoms::present::surface::Frame& frame,
-    PictureCache& cache
+    PictureCache& cache,
+    std::string_view version = version_text
 );
 
 /// Draws a dialog or main menu's own picture from its picture file.

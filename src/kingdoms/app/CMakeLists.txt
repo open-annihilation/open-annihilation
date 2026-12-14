@@ -9,10 +9,10 @@
 # build without the platform layer opens no window (src/window_none.cpp).
 if(OA_BUILD_PLATFORM)
   add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/menu_controls.cpp
-    src/menu_input.cpp src/input_script.cpp src/window.cpp)
+    src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window.cpp)
 else()
   add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/menu_controls.cpp
-    src/menu_input.cpp src/input_script.cpp src/window_none.cpp)
+    src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp)
 endif()
 target_sources(oa-kingdoms-app PRIVATE src/terrain.cpp src/skirmish.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
@@ -23,6 +23,8 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing
   oa-app-automation-input oa-formats-json oa-kingdoms-core-ui oa-kingdoms-ui-gui
   oa-kingdoms-ui-frontend oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt
+  oa-kingdoms-platform oa-kingdoms-data-campaign
+  oa-kingdoms-data-defs-ai oa-kingdoms-data-defs-canbuild oa-kingdoms-data-defs-movement
   oa-kingdoms-present-terrain-cache oa-formats-palette-sets oa-kingdoms-data-defs-sides
   oa-kingdoms-data-defs-units oa-kingdoms-data-defs-features oa-kingdoms-sim-core
   oa::data::mission_bind oa-base-sha256 oa-base-bytes)
@@ -89,6 +91,21 @@ if(BUILD_TESTING)
   oa_kingdoms_game_data_tests(kingdoms-app-data)
   set_tests_properties(kingdoms-app-data PROPERTIES TIMEOUT 180)
 
+  # Either the installed bundle itself or the unpacked demo distribution.
+  set(oa_kingdoms_demo "$ENV{OA_KINGDOMS_DEMO_DIR}")
+  if(EXISTS "${oa_kingdoms_demo}/files/TA_Kingdoms_Demo/demo.hpi")
+    string(APPEND oa_kingdoms_demo "/files/TA_Kingdoms_Demo")
+  endif()
+  add_executable(oa-kingdoms-app-demo-test tests/demo_test.cpp)
+  target_include_directories(oa-kingdoms-app-demo-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-demo-test PRIVATE oa-kingdoms-app oa-formats-hpi
+    oa-formats-gui oa-platform-preferences oa-test-support oa-test-game-data
+    ${oa_kingdoms_app_test_pattern} oa-options)
+  add_test(NAME kingdoms-app-demo COMMAND oa-kingdoms-app-demo-test)
+  oa_add_kingdoms_game_data_test(kingdoms-app-demo-data oa-kingdoms-app-demo-test --data)
+  set_tests_properties(kingdoms-app-demo-data PROPERTIES TIMEOUT 120
+    ENVIRONMENT "OA_KINGDOMS_DEMO_DIR=${oa_kingdoms_demo}")
+
   # The game itself, each run held to its exit status, its whole standard
   # output and its whole standard error (tests/check_native_start.py), with
   # a HOME of its own. The plain start opens a window on SDL's dummy video
@@ -103,6 +120,15 @@ if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(TARGET oa-game AND Python3_Interpreter_FOUND)
     set(oa_kingdoms_checks "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+    if(EXISTS "${oa_kingdoms_demo}/demo.hpi")
+      # Building the demo checks also builds the program the native check starts.
+      add_dependencies(oa-kingdoms-app-demo-test oa-game)
+      add_test(NAME native-kingdoms-demo COMMAND ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_demo.py"
+        $<TARGET_FILE:oa-game> --game kingdoms --game-dir "${oa_kingdoms_demo}"
+        --headless-check --skip-intro --mute)
+      set_tests_properties(native-kingdoms-demo PROPERTIES TIMEOUT 120)
+    endif()
     set(oa_kingdoms_menu
       "Total Annihilation: Kingdoms\n"
       "Archives mounted: 16\n"

@@ -14,6 +14,7 @@
 #pragma once
 
 #include "oa/formats/gui.hpp"
+#include "oa/formats/hpi.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -101,7 +102,8 @@ class MenuInput {
     /// boxes; HelpText is the help line.
     ///
     /// @param root the screen's first control
-    explicit MenuInput(const oa::formats::gui::Widget& root);
+    /// @param demo the demo's files for the life of this menu, null for the full game
+    explicit MenuInput(const oa::formats::gui::Widget& root, const oa::AssetStore* demo = nullptr);
     /// Lets go of the records.
     ~MenuInput();
     MenuInput(const MenuInput&) = delete;
@@ -144,7 +146,7 @@ class MenuInput {
     [[nodiscard]] bool resumed() const noexcept;
 
     /// The lines that say what each click did, since the last call: Exit
-    /// ends the game; any other control is not available yet.
+    /// ends the game and demo selections report what they opened.
     ///
     /// @return the lines, in order; the list is then emptied
     [[nodiscard]] std::vector<std::string> take_reports();

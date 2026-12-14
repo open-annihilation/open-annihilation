@@ -352,9 +352,10 @@ const gui::Frame* state_frame(const gui::Widget& control) noexcept {
 }
 
 /// The caption a control shows for the state it opens in, and its style.
-std::pair<std::string, int32_t> state_caption(const gui::Widget& control) {
+std::pair<std::string, int32_t>
+state_caption(const gui::Widget& control, std::string_view version) {
     if (same_name(control.name.text, version_control) && control.state == version_state)
-        return {std::string(version_text), 0};
+        return {std::string(version), 0};
     if (control.state < 0 || static_cast<std::size_t>(control.state) >= control.texts.size())
         return {};
     const gui::Caption& caption = control.texts[static_cast<std::size_t>(control.state)];
@@ -363,7 +364,7 @@ std::pair<std::string, int32_t> state_caption(const gui::Widget& control) {
 
 /// Draws one control and returns its line, or an empty line with the
 /// drawing's problem set.
-std::string draw_control(Cache& cache, const gui::Widget& control) {
+std::string draw_control(Cache& cache, const gui::Widget& control, std::string_view version) {
     std::string line = "Control " + control.name.text + ": " +
                        std::string(kind_word(control.kind)) + " at " + std::to_string(control.x) +
                        "," + std::to_string(control.y) + ", " + std::to_string(control.width) +
@@ -385,7 +386,7 @@ std::string draw_control(Cache& cache, const gui::Widget& control) {
     const bool is_static = control.kind == gui::Kind::static_widget;
     const bool drawable =
         is_static || control.kind == gui::Kind::button || control.kind == gui::Kind::window;
-    const auto [text, style] = state_caption(control);
+    const auto [text, style] = state_caption(control, version);
     if (is_static) {
         line += ", font " + (control.font.name.text.empty() ? "none" : control.font.name.text);
         line += text.empty() ? ", no text" : ", text \"" + text + "\"";
@@ -518,12 +519,17 @@ draw_cursor(oa::AssetStore& store, Frame& frame, int32_t x, int32_t y, PictureCa
     return {};
 }
 
-DrawnControls
-draw_controls(oa::AssetStore& store, const gui::Widget& root, Frame& frame, PictureCache& cache) {
+DrawnControls draw_controls(
+    oa::AssetStore& store,
+    const gui::Widget& root,
+    Frame& frame,
+    PictureCache& cache,
+    std::string_view version
+) {
     Drawing drawing(store, frame, *cache.parts);
     DrawnControls drawn;
     for (const gui::Widget& control : root.children) {
-        std::string line = draw_control(*cache.parts, control);
+        std::string line = draw_control(*cache.parts, control, version);
         if (!cache.parts->problem.empty()) {
             DrawnControls refused;
             refused.problem = std::move(cache.parts->problem);

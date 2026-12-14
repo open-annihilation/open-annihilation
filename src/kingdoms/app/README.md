@@ -4,6 +4,10 @@ Starts Kingdoms from its installation, mounts its archives, opens the main menu,
 
 Target `oa-kingdoms-app`, header `oa/kingdoms/app/start.hpp`, namespace `oa::kingdoms::app`.
 
+## Full game
+
+For the single-archive edition, see [Kingdoms demo](#kingdoms-demo).
+
 The module registers its start with `oa_add_game_start` ([cmake/OaGameStarts.cmake](../../../cmake/OaGameStarts.cmake)), so `open-annihilation --game kingdoms` calls `start_from_command_line`. That start takes only the options `honoured_options` lists: `--game`, `--game-dir`, `--skip-intro`, `--mute`, `--preferences-file`, `--headless-check`, `--frames`, `--snapshot`, `--input-events`, `--terrain` and `--match-ticks`. The first other option the command line gives ends the start before anything is read: standard error names it and the exit status is 2. So does `--frames 0`, and `--snapshot` with a window but without `--frames`. Otherwise the folder and the run's options go to `run`.
 
 For a ground texture snapshot, run with the installation set in `OA_KINGDOMS_GAME_DIR` or pass `--game-dir`.
@@ -47,3 +51,35 @@ At the first frame `run` prints the game's name, the number of archives it mount
 The folder is `Launch::folder` when that is set, and otherwise `OA_KINGDOMS_GAME_DIR`. A folder that does not exist, or that holds no Kingdoms `data.hpi`, does not start. A build without the platform layer opens no window (`src/window_none.cpp`), and only a headless run draws there.
 
 The test `kingdoms-app` checks a start that does not reach the menu, the options a start refuses, a stand-in archive whose menu names no picture, a stand-in folder whose menu's picture is drawn headless and in a window on SDL's dummy driver to the same snapshot, each reason a picture is not drawn, a stand-in folder whose controls (a picture file, a font) are drawn over that picture, and each reason a control's picture or font is not drawn. The test `kingdoms-app-controls` checks font loading across frames, wrapped help and keyed glyph placement, and that a run draws exactly the frames it is given. With the platform layer it also checks the window itself, on SDL's dummy driver: what it presents, read back from its renderer, an unchanged frame not filled again, a reset device's texture made and filled again, black bars, a snapshot that cannot be written, and the close request and quit that end its events. The test `kingdoms-app-data` checks a headless start of an installation when `OA_KINGDOMS_GAME_DIR` names one, and that same stand-in archive when it does not. With an installation, [tests/check_native_start.py](tests/check_native_start.py) runs the game with a HOME of its own: `native-kingdoms-main-menu` opens the window on SDL's dummy drivers, presents three frames and requires exit status 0, the whole report on standard output, nothing on standard error, and a 640x480 snapshot of a pinned SHA-256: the background with the Options and Exit pictures and the version text; `native-kingdoms-main-menu-folder` requires the same picture from a headless start with `--game-dir` and no `OA_KINGDOMS_GAME_DIR`; and `native-kingdoms-refuses-match` requires that a seeded match with a trace is refused with status 2, by name, and writes no trace.
+
+## Kingdoms demo
+
+Give `--game kingdoms --game-dir` the folder containing `demo.hpi`. The
+full game takes precedence when `data.hpi` is also installed. Each start
+leaves the other edition's archive out. The demo uses the same screen,
+picture, input and font readers, displays `v2.0 Demo` and leaves online
+extensions inactive. Play an Opponent explains on the help line what the
+full game adds. Moving the pointer restores the usual help.
+
+Play the Machine opens the loose map under `maps/`. Play the Adventure
+opens the Book of Darien in chapter order, including chapters whose map
+header has `ismission=0`. Both read the standard units, sides, movement
+classes, build menus, map descriptions, terrain and computer profiles.
+The available sides have a loaded commander. Only loaded units count in
+mission lists and profile entries. The menu reports what loaded. It cannot
+run a match or advance a chapter yet.
+
+Options shows the demo language and the number of demo saves. Only the
+demo reads `kingdoms-demo/preferences.conf` under the preferences folder
+and lists `kingdoms-demo/Saves` under the player folder. Neither the menu
+nor the checks write settings or saved games into those player folders.
+The demo has no save writer or resume action yet.
+
+Set `OA_KINGDOMS_DEMO_DIR` when configuring tests to the folder holding
+`demo.hpi` or its distribution with `files/TA_Kingdoms_Demo` inside.
+`kingdoms-app-demo` checks missing and damaged files with a small map
+and a one-chapter campaign. `kingdoms-app-demo-data` checks the selections,
+the four chapters, absent units, the separate player files in a scratch
+home and the other archives left out. `native-kingdoms-demo` checks the installed archive's size and
+digest, starts the game headless and compares the menu before and after
+the opponent button is pressed.

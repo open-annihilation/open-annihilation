@@ -1307,7 +1307,38 @@ void the_cursor_is_drawn_at_the_pointer() {
     OA_CHECK(snapshot_pixel(moved, 0, 0) != red);
 }
 
+// A full install beside the demo keeps its own menu. A demo alone ignores
+// expansion archives and uses its own key.
+void edition_selection() {
+    const ControlsFolder menu;
+    const auto path = menu.path();
+    const auto bytes = oa::kingdoms::app::stand_in::archive();
+    menu.write_file("demo.hpi", bytes);
+    std::string out, err;
+    OA_CHECK(run_picture(path, true, 1, path / "full.ppm", out, err) == 0);
+    OA_CHECK(out.starts_with("Total Annihilation: Kingdoms\nArchives mounted: 0\nmain menu\n"));
+    OA_CHECK(out.find("text \"v4.0BB\"") != std::string::npos);
+    std::filesystem::remove(path / "data.hpi");
+    menu.write_file("extra.hpi", bytes);
+    menu.write_file("extra.ufo", bytes);
+    write_bytes(path / "Kingdoms.key", "broken");
+    OA_CHECK(run_picture(path, true, 1, path / "demo.ppm", out, err) == 0);
+    OA_CHECK(
+        out.starts_with("Total Annihilation: Kingdoms demo\nArchives mounted: 1\nmain menu\n")
+    );
+    OA_CHECK(out.find("text \"v2.0 Demo\"") != std::string::npos);
+    OA_CHECK(
+        out.find("The full game adds more maps, missions, units and multiplayer.") !=
+        std::string::npos
+    );
+    OA_CHECK(read_all(path / "demo.ppm") != read_all(path / "full.ppm"));
+    write_bytes(path / "demo.key", "broken");
+    const int invalid = run_picture(path, true, 1, path / "invalid.ppm", out, err);
+    expect_refused(invalid, out, err, "This folder does not hold a Kingdoms installation.");
+}
+
 int main() {
+    edition_selection();
     terrain_failures();
     std::string out;
     std::string err;

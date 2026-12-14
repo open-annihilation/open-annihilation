@@ -7,6 +7,7 @@
 
 #include "menu_input.hpp"
 
+#include "demo.hpp"
 #include "menu_controls.hpp"
 
 #include "oa/kingdoms/core/ui.hpp"
@@ -154,6 +155,8 @@ struct MenuInput::Records {
     int32_t pointer_y{0};
     uint32_t held{0};
     bool quit{false};
+    const oa::AssetStore* demo{};
+    std::string notice{};
     bool resumed{false};
     std::string help_text{};
     std::vector<std::string> reports{};
@@ -298,6 +301,13 @@ struct MenuInput::Records {
             quit = true;
             reports.push_back(name + " was clicked: the game ends.");
             return;
+        }
+        if (demo) {
+            notice = demo_choice(*demo, name, reports);
+            if (!notice.empty()) {
+                reports.push_back(notice);
+                return;
+            }
         }
         reports.push_back(name + " was clicked, which is not available yet.");
     }
@@ -562,7 +572,9 @@ struct MenuInput::Records {
     }
 };
 
-MenuInput::MenuInput(const oa::formats::gui::Widget& root) : records_(std::make_unique<Records>()) {
+MenuInput::MenuInput(const oa::formats::gui::Widget& root, const oa::AssetStore* demo)
+    : records_(std::make_unique<Records>()) {
+    records_->demo = demo;
     records_->bind();
     records_->build(root);
 }
@@ -577,6 +589,7 @@ bool MenuInput::handle(const MenuEvent& event) {
     case MenuEvent::Kind::pad:
         return false;
     case MenuEvent::Kind::move:
+        r.notice.clear();
         message.code = codes.mouse_move;
         break;
     case MenuEvent::Kind::press:
@@ -605,7 +618,7 @@ bool MenuInput::handle(const MenuEvent& event) {
     message.buttons = r.held;
     r.changed = false;
     (void)gui::route_desktop_message(r.desk(), message);
-    std::string help = r.hover_help();
+    std::string help = r.notice.empty() ? r.hover_help() : r.notice;
     if (help != r.help_text) {
         r.help_text = std::move(help);
         r.changed = true;
