@@ -3,25 +3,13 @@
 
 #include "oa/sim/model_runtime/model_host.hpp"
 
+#include "oa/sim/script_vm/piece.hpp"
+
 #include <bit>
 #include <cstdint>
 
 namespace oa::sim::model_runtime {
 namespace {
-
-// The VM checks the axis operand against 0..2; any other axis names nothing.
-int32_t* component(oa::formats::objects3d::FixedVector3& value, uint32_t axis) noexcept {
-    switch (axis) {
-    case 0:
-        return &value.x;
-    case 1:
-        return &value.y;
-    case 2:
-        return &value.z;
-    default:
-        return nullptr;
-    }
-}
 
 int16_t* angle(RotationWords& value, uint32_t axis) noexcept {
     // COB axis 0 is the piece's yz rotation word, axis 1 its xz word and
@@ -46,14 +34,15 @@ uint16_t piece_flags(const Instance& instance, uint32_t piece) noexcept {
 
 int32_t ModelHost::piece_position(uint32_t piece, uint32_t axis) const {
     auto* state = instance_.find_piece(piece);
-    const auto* stored = state ? component(state->translation, axis) : nullptr;
-    return stored ? *stored : 0;
+    return state ? script_vm::piece_position(state->translation, axis) : 0;
 }
 
 int32_t ModelHost::piece_angle(uint32_t piece, uint32_t axis) const {
-    auto* state = instance_.find_piece(piece);
-    const auto* stored = state ? angle(state->rotation, axis) : nullptr;
-    return stored ? static_cast<int32_t>(static_cast<uint16_t>(*stored)) : 0;
+    const auto* state = instance_.find_piece(piece);
+    return state ? script_vm::piece_angle(
+                       axis, state->rotation.yz, state->rotation.xz, state->rotation.xy
+                   )
+                 : 0;
 }
 
 uint32_t ModelHost::piece_visible(uint32_t piece) const {
@@ -70,9 +59,7 @@ uint32_t ModelHost::piece_shaded(uint32_t piece) const {
 
 void ModelHost::set_piece_position(uint32_t piece, uint32_t axis, int32_t value) {
     auto* state = instance_.find_piece(piece);
-    auto* stored = state ? component(state->translation, axis) : nullptr;
-    if (stored && *stored != value) {
-        *stored = value;
+    if (state && script_vm::set_piece_position(state->translation, axis, value)) {
         state->transform_marker = 0;
         instance_.transforms_dirty_ = true;
         instance_.pose_revision_.note_change();

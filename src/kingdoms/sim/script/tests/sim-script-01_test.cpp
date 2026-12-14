@@ -3721,6 +3721,25 @@ int main() {
     check_pieces();
     check_wind();
 #ifndef _WIN32
+    expect_abort(
+        [] {
+            namespace script = oa::kingdoms::sim::script;
+            script::calls::PieceMachine machines[2]{};
+            script::values::ValueWorld world{};
+            world.machines = {machines, 1};
+            KingdomsUnit unit{};
+            unit.script_machine = 2;
+            script::values::cob_set_unit_value(world, unit, 31, 0);
+        },
+        "script_machine"
+    );
+    expect_abort(
+        [] {
+            KingdomsUnit unit{};
+            (void)oa::kingdoms::sim::script::values::cob_query_unit_value({}, unit, 32, 0, 0);
+        },
+        "veteran_level"
+    );
     expect_abort_message(exhaust_owner_title, "script owner title storage exhausted\n");
     expect_abort(abort_turn, "start_named_script");
     expect_abort(abort_query, "query_script");

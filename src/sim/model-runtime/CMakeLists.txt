@@ -17,4 +17,8 @@ if(BUILD_TESTING)
   add_executable(oa-model-runtime-test tests/instance_test.cpp)
   target_link_libraries(oa-model-runtime-test PRIVATE oa-sim-model-runtime)
   add_test(NAME model-runtime-instance COMMAND oa-model-runtime-test)
+
+  add_executable(oa-model-runtime-piece-test tests/piece_values_test.cpp)
+  target_link_libraries(oa-model-runtime-piece-test PRIVATE oa-sim-model-runtime oa-test-support)
+  add_test(NAME model-runtime-piece-values COMMAND oa-model-runtime-piece-test)
 endif()

@@ -10,6 +10,7 @@
 
 #include "oa/base/layout.h"
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string_view>
@@ -224,7 +225,11 @@ struct PieceMachine {
     oa_ref32 unit{};
     uint8_t carried{};
     uint8_t active{};
-    uint8_t before_surfaces[0x12]{};
+    uint8_t active_second{};
+    uint8_t active_third{};
+    uint8_t before_scale[4]{};
+    float scale{};
+    uint8_t before_surfaces[8]{};
     PieceSurface first_surface{};
     PieceSurface second_surface{};
     uint8_t before_emitter[0xb4]{};
@@ -285,6 +290,9 @@ OA_ASSERT_OFFSET(PieceMachine, piece_count, 0);
 OA_ASSERT_OFFSET(PieceMachine, transforms_valid, 4);
 OA_ASSERT_OFFSET(PieceMachine, refresh, 8);
 OA_ASSERT_OFFSET(PieceMachine, active, 0x11);
+OA_ASSERT_OFFSET(PieceMachine, active_second, 0x12);
+OA_ASSERT_OFFSET(PieceMachine, active_third, 0x13);
+OA_ASSERT_OFFSET(PieceMachine, scale, 0x18);
 OA_ASSERT_OFFSET(PieceMachine, first_surface, 0x24);
 OA_ASSERT_OFFSET(PieceMachine, second_surface, 0x78);
 OA_ASSERT_OFFSET(PieceMachine, emitter, 0x180);
@@ -308,11 +316,29 @@ struct FlyingSlot {
     oa_ref32 block{};
 };
 
+/// Takes the current slot order before a carve can invalidate an older block.
+[[nodiscard]] inline std::array<FlyingSlot, flying_capacity>
+live_slots(const FlyingPool& pool) noexcept {
+    std::array<FlyingSlot, flying_capacity> slots{};
+    for (size_t i = 0; i < slots.size(); ++i) {
+        const oa_ref32 ref = pool.slots[i];
+        slots[i] = FlyingSlot{.live = ref != 0, .block = ref};
+    }
+    return slots;
+}
+
 /// References in the cache are byte distances from its base. The owner
 /// supplies the initialized cache named by storage, with capacity bytes.
 struct FlyingStore {
     FlyingPool& pool;
     std::span<uint8_t> bytes;
+
+    /// Gives up this view of the bounded cache. A null reference owns no bytes.
+    /// @param storage current storage reference of the pool
+    void release_storage(oa_ref32 storage) noexcept {
+        if (storage != 0)
+            bytes = {};
+    }
 };
 
 /// Resolves parent, child and sibling links, model pieces and either set of vertices.

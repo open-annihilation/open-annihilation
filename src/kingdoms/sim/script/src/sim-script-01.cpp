@@ -285,17 +285,6 @@ T& cached(std::span<uint8_t> bytes, oa_ref32 offset) noexcept {
 constexpr debris::PieceFields<FlyingSlot, map::CellPoint> slot_fields{
     .live = &FlyingSlot::live, .flags = &FlyingSlot::flags
 };
-using Slots = std::array<FlyingSlot, flying_capacity>;
-
-/// Takes the current slot order before a carve can invalidate an older block.
-Slots live_slots(const FlyingPool& pool) noexcept {
-    Slots slots{};
-    for (size_t i = 0; i < slots.size(); ++i) {
-        const oa_ref32 ref = pool.slots[i];
-        slots[i] = FlyingSlot{.live = ref != 0, .block = ref};
-    }
-    return slots;
-}
 
 /// Maps a one-based cache owner back to the slot the cache must clear on reuse.
 oa_ref32* owner_slot(void* context, oa_ref32 owner) noexcept {
