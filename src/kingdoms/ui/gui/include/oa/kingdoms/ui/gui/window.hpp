@@ -57,6 +57,8 @@ struct WindowHooks {
     int32_t (*load_frame)(void*, const char* name, int32_t option){};
 };
 
+struct DesktopRecords;
+
 /// Provides dialog operations on a window-sized record.
 struct Dialog {
     /// Initializes a window and then installs the dialog's operations.
@@ -67,6 +69,34 @@ struct Dialog {
     /// @return the same dialog
     static KingdomsDialog&
     construct(KingdomsDialog& dialog, oa_ref32 calls, const WindowHooks& hooks);
+
+    /// Handles a left press, sounding the refusal beep outside the dialog.
+    ///
+    /// @param dialog dialog receiving the press
+    /// @param message pointer event in screen pixels
+    /// @param records window store, point test and beep service
+    /// @return true even for a press outside the dialog
+    [[nodiscard]] static bool
+    left_down(KingdomsWindow& dialog, const WindowMessage& message, const DesktopRecords& records);
+
+    /// Handles a right press, sounding the refusal beep outside the dialog.
+    ///
+    /// @param dialog dialog receiving the press
+    /// @param message pointer event in screen pixels
+    /// @param records window store, point test and beep service
+    /// @return true even for a press outside the dialog
+    [[nodiscard]] static bool
+    right_down(KingdomsWindow& dialog, const WindowMessage& message, const DesktopRecords& records);
+
+    /// Handles a middle press, sounding the refusal beep outside the dialog.
+    ///
+    /// @param dialog dialog receiving the press
+    /// @param message pointer event in screen pixels
+    /// @param records window store, point test and beep service
+    /// @return true even for a press outside the dialog
+    [[nodiscard]] static bool middle_down(
+        KingdomsWindow& dialog, const WindowMessage& message, const DesktopRecords& records
+    );
 };
 
 /// Searches descendants in child order, visiting each subtree before the next sibling.

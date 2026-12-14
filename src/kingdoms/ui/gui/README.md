@@ -36,12 +36,18 @@ construction and cell fill wait on the toolkit's desktop and routing bodies, and
 draw on its widget draws. `kingdoms-ui-gui-grid-page` checks every routine against cases recorded
 from the original program.
 
+The dialog routines in `src/dialog.cpp` cycle focus, handle the three pointer buttons,
+close a window, pump messages, send a named left click and hit-test children. A shown
+dialog keeps a miss and the last child hit wins. A hidden dialog asks its parent
+for focus forwards. Closing a filled window tests visibility again before updating
+the covering count. `kingdoms-ui-gui` checks the records and call order.
+
 `progress_group.hpp` covers progress bar construction and states, desktop sizing, text streams,
 group box drawing, hit testing, focus and notifications, and desktop window lookup, ordering
 and destruction. The desktop owner releases the window list after the last child is gone.
 `kingdoms-ui-gui` checks the records, stream text, flush failures and call order.
 
-25 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+22 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -53,8 +59,8 @@ Each source registers its names. Routines that are not named yet are absent from
 | CheckBox. | `check_box.hpp` | `src/check_box.cpp`, `src/gui-runtime-18.cpp` | 1 |
 | Show and hide children. | `child_visibility.hpp` | `src/child_visibility.cpp` | 0 |
 | Check box state and desktop updates. | `controls.hpp` | `src/gui-runtime-09.cpp` | 0 |
-| Desktop, Button, RadioButton. | `desktop_buttons.hpp` | `src/desktop_buttons.cpp` | 10 |
-| Named helpers. | `dialog.hpp` | `src/dialog.cpp` | 3 |
+| Desktop, Button, RadioButton. | `desktop_buttons.hpp` | `src/desktop_buttons.cpp` | 9 |
+| Dialog and window events. | `dialog.hpp`, `window.hpp` | `src/dialog.cpp` | 0 |
 | Gadget, Panel. | `gadget_panel.hpp` | `src/gadget_panel.cpp` | 0 |
 | GridBox, DockBar, PageControl, IWindow. | `grid_page.hpp` | `src/grid_page.cpp` | 1 |
 | Kingdoms_UI. | `gui_host.hpp` | `src/gui_host.cpp` | 0 |
