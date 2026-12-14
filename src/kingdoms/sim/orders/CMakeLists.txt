@@ -26,12 +26,14 @@ add_library(oa-kingdoms-sim-orders
   src/sim-orders-19.cpp
   src/sim-orders-20.cpp
   src/sim-orders-21.cpp
+  src/seat_selection.cpp
   src/sim-orders-22.cpp
   src/sim-orders-23.cpp
   src/sim-orders-24.cpp
   src/sim-orders-25.cpp
   src/sim-orders-26.cpp
-  src/sim-orders-27.cpp)
+  src/sim-orders-27.cpp
+  src/sim-orders-28.cpp)
 add_library(oa::kingdoms::sim::orders ALIAS oa-kingdoms-sim-orders)
 target_include_directories(oa-kingdoms-sim-orders PUBLIC include)
 target_link_libraries(oa-kingdoms-sim-orders
@@ -206,4 +208,9 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-sim-orders oa::kingdoms::data::defs_movement oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-seat-grids
     COMMAND oa-kingdoms-sim-orders-27-test)
+  add_executable(oa-kingdoms-sim-orders-28-test tests/sim-orders-28_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-28-test
+    PRIVATE oa-kingdoms-sim-orders oa::kingdoms::sim::core oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-command-dispatch
+    COMMAND oa-kingdoms-sim-orders-28-test)
 endif()

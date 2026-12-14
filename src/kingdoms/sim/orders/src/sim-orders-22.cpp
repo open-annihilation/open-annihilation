@@ -5,6 +5,8 @@
 
 #include "oa/kingdoms/sim/orders.hpp"
 
+#include "seat_selection.hpp"
+
 #include "oa/base/game_math.hpp"
 #include "oa/sim/selection_shared.hpp"
 
@@ -14,6 +16,17 @@
 
 namespace oa::kingdoms::sim::orders {
 namespace {
+
+using seat_selection::high_word;
+using seat_selection::k_unit_stride;
+using seat_selection::live_free;
+using seat_selection::live_selected;
+using seat_selection::local_window;
+using seat_selection::seat_run;
+using seat_selection::selected_count;
+using seat_selection::unit_at;
+using seat_selection::unit_in_drag_box;
+using seat_selection::Window;
 
 constexpr uint8_t k_notice_kind = 0x11;
 constexpr uint8_t k_activity_on = 0x01;
@@ -34,7 +47,6 @@ constexpr uint32_t k_crt_multiplier = 214013u;
 constexpr uint32_t k_crt_increment = 2531011u;
 constexpr int32_t k_crt_shift = 16;
 constexpr uint32_t k_crt_mask = 0x7fffu;
-constexpr int32_t k_word_shift = 16;
 constexpr uint32_t k_low_mask = 0xffffff00u;
 constexpr uint32_t k_slot_mask = 0xffffu;
 constexpr uint32_t k_low_bit = 1u;
@@ -65,7 +77,6 @@ constexpr uint32_t k_mark_reclaim_bit = 0x20u;
 constexpr int32_t k_target_passes = 3;
 constexpr int32_t k_issue_zero = 0;
 constexpr int32_t k_issue_one = 1;
-constexpr uint32_t k_unit_stride = 0x138u;
 
 [[noreturn]] void list_full(const char* name) noexcept {
     std::fprintf(stderr, "list full: %s\n", name);
@@ -78,12 +89,6 @@ Fn* need(Fn* fn, const char* name) {
     if (fn == nullptr)
         not_implemented(name);
     return fn;
-}
-
-[[nodiscard]] int32_t high_word(int32_t packed) noexcept {
-    return static_cast<int32_t>(
-        static_cast<int16_t>(static_cast<uint32_t>(packed) >> k_word_shift)
-    );
 }
 
 [[nodiscard]] int32_t wrap_sub(int32_t left, int32_t right) noexcept {
@@ -111,29 +116,6 @@ void set_low(uint32_t& slot, uint8_t value) noexcept {
     slot = (slot & k_low_mask) | value;
 }
 
-[[nodiscard]] bool live_free(uint32_t flags) noexcept {
-    return (flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && (flags & k_order_held) == 0;
-}
-
-[[nodiscard]] bool live_selected(uint32_t flags) noexcept {
-    return live_free(flags) && (flags & k_order_selected) != 0;
-}
-
-struct Window {
-    uint32_t begin{};
-    uint32_t end{};
-    bool empty{true};
-};
-
-[[nodiscard]] Window local_window(const KingdomsGame& game) noexcept {
-    const KingdomsPlayer& player = game.players[game.local_seat];
-    Window window;
-    window.begin = player.units_begin;
-    window.end = player.units_end;
-    window.empty = window.begin > window.end;
-    return window;
-}
-
 [[nodiscard]] KingdomsUnit*
 unit_by_slot(const KingdomsGame& game, const IssueTables& tables, uint32_t slot) {
     const uint32_t begin = game.unit_array_begin;
@@ -144,21 +126,6 @@ unit_by_slot(const KingdomsGame& game, const IssueTables& tables, uint32_t slot)
     if (tables.units == nullptr || slot >= tables.unit_count)
         not_implemented("unit pool");
     return &tables.units[slot];
-}
-
-[[nodiscard]] KingdomsUnit&
-unit_at(const KingdomsGame& game, const IssueTables& tables, uint32_t address) {
-    const uint32_t begin = game.unit_array_begin;
-    const uint32_t end = game.unit_array_end;
-    if (address == 0 || address < begin || address > end || tables.units == nullptr)
-        not_implemented("unit pool");
-    const uint32_t delta = address - begin;
-    if (delta % k_unit_stride != 0)
-        not_implemented("unit pool");
-    const uint32_t slot = delta / k_unit_stride;
-    if (slot >= tables.unit_count)
-        not_implemented("unit pool");
-    return tables.units[slot];
 }
 
 [[nodiscard]] KingdomsUnit*
@@ -205,35 +172,6 @@ definition_of(const KingdomsUnit& unit, const IssueTables& tables) {
     return *player;
 }
 
-/// A unit's whole map numbers, for the shared screen-box test.
-struct UnitMapAccess {
-    [[nodiscard]] static int32_t map_x(const KingdomsUnit& unit) noexcept {
-        return high_word(unit.pos_x);
-    }
-
-    [[nodiscard]] static int32_t map_y(const KingdomsUnit& unit) noexcept {
-        return high_word(unit.pos_y);
-    }
-
-    [[nodiscard]] static int32_t map_z(const KingdomsUnit& unit) noexcept {
-        return high_word(unit.pos_z);
-    }
-};
-
-[[nodiscard]] bool unit_in_drag_box(
-    const KingdomsGame& game,
-    const KingdomsUnit& unit,
-    int32_t left,
-    int32_t right,
-    int32_t top,
-    int32_t bottom
-) noexcept {
-    const oa::sim::selection_shared::ScreenBox box{left, right, top, bottom};
-    return oa::sim::selection_shared::unit_in_screen_box<KingdomsUnit, UnitMapAccess>(
-        unit, box, game.view_x, game.view_y, 0, 0
-    );
-}
-
 [[nodiscard]] bool in_command_rect(const CommandRect& rect, int32_t x, int32_t y) noexcept {
     return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
 }
@@ -254,30 +192,6 @@ void push_unit(UnitList& list, KingdomsUnit* unit, const char* name) {
 
 void clear_list(UnitList& list) noexcept {
     list.count = 0;
-}
-
-/// The local seat's inclusive window as a run of units. False when the window is empty.
-[[nodiscard]] bool seat_run(
-    const KingdomsGame& game, const IssueTables& tables, const KingdomsUnit*& first, uint32_t& count
-) {
-    const Window window = local_window(game);
-    if (window.empty)
-        return false;
-    const KingdomsUnit& begin = unit_at(game, tables, window.begin);
-    const KingdomsUnit& end = unit_at(game, tables, window.end);
-    first = &begin;
-    count = static_cast<uint32_t>(&end - &begin) + 1u;
-    return true;
-}
-
-[[nodiscard]] int32_t selected_count(const KingdomsGame& game, const IssueTables& tables) {
-    const KingdomsUnit* first = nullptr;
-    uint32_t count{};
-    if (!seat_run(game, tables, first, count))
-        return 0;
-    return oa::sim::selection_shared::count_where(first, count, [](const KingdomsUnit& unit) {
-        return live_selected(unit.flags);
-    });
 }
 
 [[nodiscard]] uint8_t lookup_script(const IssueOrderHooks& hooks, const char* name) {
@@ -751,29 +665,8 @@ void net_send_unit_activity(
     need(hooks.send_notice, "send_notice")(hooks.context, seat.directplay_id, notice);
 }
 
-void order_drag_rectangle(
-    const KingdomsGame& game, int32_t& left, int32_t& right, int32_t& top, int32_t& bottom
-) {
-    const oa::sim::selection_shared::ScreenBox box = oa::sim::selection_shared::screen_box(
-        high_word(game.drag_x0),
-        high_word(game.drag_z0),
-        high_word(game.drag_y0),
-        high_word(game.drag_x1),
-        high_word(game.drag_z1),
-        high_word(game.drag_y1),
-        game.view_x,
-        game.view_y,
-        0,
-        0
-    );
-    left = box.min_x;
-    right = box.max_x;
-    top = box.min_y;
-    bottom = box.max_y;
-}
-
 int32_t selection_has_weapon(const KingdomsGame& game, const IssueTables& tables) {
-    const KingdomsUnit* first = nullptr;
+    KingdomsUnit* first = nullptr;
     uint32_t count{};
     if (!seat_run(game, tables, first, count))
         return 0;
@@ -786,7 +679,7 @@ int32_t selection_has_weapon(const KingdomsGame& game, const IssueTables& tables
 }
 
 int32_t selection_has_reclaim_or_animate(const KingdomsGame& game, const IssueTables& tables) {
-    const KingdomsUnit* first = nullptr;
+    KingdomsUnit* first = nullptr;
     uint32_t count{};
     if (!seat_run(game, tables, first, count))
         return 0;
@@ -801,7 +694,7 @@ int32_t selection_has_reclaim_or_animate(const KingdomsGame& game, const IssueTa
 int32_t selection_is_single_transport(
     const KingdomsGame& game, const IssueTables& tables, int32_t skip_weapon
 ) {
-    const KingdomsUnit* first = nullptr;
+    KingdomsUnit* first = nullptr;
     uint32_t count{};
     if (!seat_run(game, tables, first, count))
         return 0;

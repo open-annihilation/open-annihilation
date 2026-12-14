@@ -34,6 +34,7 @@
 #include "oa/kingdoms/sim/orders/order_pieces.hpp"
 #include "oa/kingdoms/sim/orders/seat_orders.hpp"
 #include "oa/kingdoms/sim/orders/seat_grids.hpp"
+#include "oa/kingdoms/sim/orders/command_dispatch.hpp"
 
 #include <array>
 #include <cstddef>
@@ -45,9 +46,8 @@
 namespace oa::kingdoms::sim::orders {
 
 /// Orders shared by several handlers that still need a home in this module.
-inline constexpr std::array<std::string_view, 7> unassigned_order_calls{
+inline constexpr std::array<std::string_view, 6> unassigned_order_calls{
     "sim_advance_build_remaining",
-    "sim_apply_scaled_repair",
     "sim_mark_unless_script_bit",
     "sim_find_named_index",
     "sim_named_record_at",
@@ -70,9 +70,10 @@ inline constexpr std::size_t not_implemented_count =
     formation_span_not_implemented.size() + issue_orders_not_implemented.size() +
     order_reach_not_implemented.size() + construction_orders_not_implemented.size() +
     order_pieces_not_implemented.size() + seat_orders_not_implemented.size() +
-    seat_grids_not_implemented.size() + unassigned_order_calls.size();
+    seat_grids_not_implemented.size() + dispatch_not_implemented.size() +
+    unassigned_order_calls.size();
 
-static_assert(not_implemented_count == 23);
+static_assert(not_implemented_count == 24);
 
 /// Names of the routines declared here and not implemented yet, in unit order.
 [[nodiscard]] inline std::span<const std::string_view> not_implemented_routines() noexcept {
@@ -110,6 +111,7 @@ static_assert(not_implemented_count == 23);
         add(order_pieces_not_implemented);
         add(seat_orders_not_implemented);
         add(seat_grids_not_implemented);
+        add(dispatch_not_implemented);
         add(unassigned_order_calls);
         return out;
     }();
