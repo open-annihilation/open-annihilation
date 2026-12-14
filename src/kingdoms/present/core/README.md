@@ -2,11 +2,11 @@
 
 Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namespace `oa::kingdoms::present::core`.
 
-144 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here: the unit that holds the 8-bit copies registers none. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
+146 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here: the unit that holds the 8-bit copies registers none. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
 
 | What it holds | Header | Source | Names |
 | --- | --- | --- | --- |
-| A span row and an image block; the unit's other picture draws are engine code this library does not link yet. | `render_core_01.hpp` | `src/render-core-01.cpp` | 2 |
+| Indexed pictures, surface views, clips, rectangle copies, cursor updates and surface release. | `render_core_01.hpp` | `src/render-core-01.cpp` | 4 |
 | 8-bit picture copies drawn by engine code this library does not link yet. This unit registers no name. | `render_core_02.hpp` | `src/render-core-02.cpp` | 0 |
 | Cached pictures, a packed sprite sample, and palette ramps. | `render_core_03.hpp` | `src/render-core-03.cpp` | 14 |
 | A loaded-surface log, packed nodes and bounds, and palette runs. | `render_core_04.hpp` | `src/render-core-04.cpp` | 7 |
@@ -42,3 +42,18 @@ Two shared calls are already usable from a test of this library. `oa::formats::j
 `picture_records.hpp` holds the 8-bit picture (`Picture`) and the surface it is drawn on (`PictureSurface`), both pinned, and `PictureAccess`, through which the shared drawing code (`oa-present-drawing`, `oa/present/drawing/`) reads and writes them. The records hold 32-bit references; the access's caller resolves them. Through it this library can call the shared clip, surface, rectangle copy, row-command and picture draws: `trim_to_clip`, `init_surface`, `surface_from_sprite`, `reset_clip`, `set_surface_clip`, `surface_clip`, `clear_surface` (a surface without `picture_surface_in_memory` is not cleared), `copy_surface_clipped`, `blit_rect`, `draw_sprite` (the leaf flag is the low byte of its fifth argument; alternating runs go to the caller's own draw), `draw_sprite_opaque`, `draw_sprite_blended`, `draw_sprite_lit`, `draw_sprite_gray`, `erase_sprite_dithered` and `draw_sprite_shadow` (the caller tests the display flag first and passes `picture_light_ramp_base`). A lock and the active surface take the display record's own access, whose idle surface is null: a lock while the display does not draw on its active surface copies nothing.
 
 `kingdoms-present-core-picture-surface` and `kingdoms-present-core-picture-draw` run those calls on the game's own cases and check every byte the game changed. A picture wholly outside the clip is not drawn by the shared shadow draw; the game's own shadow draw does not return for it.
+
+The first unit draws keyed, opaque, lit, blended, gray and dithered pictures through the shared drawing library. `render_blit_frame_tree` reads only the low byte of the leaf flag. A zero byte lets a composite choose keyed or blended drawing for each child. Both the cursor and opaque composites use this path, including alternating runs on keyed children. `CursorDisplay` supplies the alpha, light and gray tables. The core test checks the pictures, clips, surface records and rectangle copies through the Kingdoms entry points.
+
+Four operations await support in the shared drawing library (`src/present/drawing`).
+
+- `draw_sprite_shadow` needs to pass inverted rectangles on to shading when the display enables shadows.
+- `composite_depth_sprite` needs the entire source extent even past the target's far edges.
+- `capture_under_sprite` needs to copy from the surface into the picture at its hotspot.
+- `create_surface` needs one allocation holding both the surface and its pixels for `release_picture_surface`.
+
+## Software cursor
+
+`CursorDisplay` holds the current sample and three surface references for the saved background, the new background and the composed picture. The display supplies a writable `CursorUpdate::target` before drawing. The update records areas with exclusive far edges. The pointer service supplies the position in screen pixels and the picture store supplies the encoded bytes through `CursorHooks`.
+
+`render_blit_span_row` draws alternating runs. Left clipping can consume encoded bytes during the first transparent run, so a literal can reach the following row. Reads and writes stop at the supplied buffers. `kingdoms-present-core` checks these runs, the cursor gates, overlapping moves, saved pixels and the surface ownership flag.
