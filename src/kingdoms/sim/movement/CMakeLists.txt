@@ -16,6 +16,7 @@ target_link_libraries(oa-kingdoms-sim-movement
     oa::kingdoms::sim::map
     oa::data::save_bank
   PRIVATE
+    oa::sim::air_flight_shared
     oa::base::game_math
     oa::kingdoms::sim::script
     oa-options)
@@ -57,6 +58,11 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-sim-move-03-test
     PRIVATE oa-kingdoms-sim-movement oa::kingdoms::sim::script oa-test-support oa-options)
   add_test(NAME kingdoms-sim-move-03 COMMAND oa-kingdoms-sim-move-03-test)
+
+  add_executable(oa-kingdoms-sim-movement-flight-test tests/flight_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-movement-flight-test
+    PRIVATE oa-kingdoms-sim-movement oa::kingdoms::sim::script oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-movement-flight COMMAND oa-kingdoms-sim-movement-flight-test)
 
   add_executable(oa-kingdoms-sim-class-motion-test tests/sim-move-04_test.cpp)
   target_link_libraries(oa-kingdoms-sim-class-motion-test

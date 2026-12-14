@@ -195,7 +195,7 @@ struct ClassMotionHooks {
     ///
     /// Called on the navigator. `goal` is x, height, z. `desired` is along,
     /// an unused middle word, and lateral. `heading` receives one word.
-    /// The flying step that would call this waits on the shared flight step.
+    /// The return is ignored. The flying step requires this call in mode 2.
     void (*navigator_aim)(
         void* context,
         void* navigator,
@@ -220,20 +220,13 @@ struct ClassMotionHooks {
     ){};
 };
 
-/// Waits on the shared attitude step.
+/// Damps the change in velocity and banks and pitches about the current heading.
 ///
-/// That step is `oa::sim::air::air_attitude` in tier `totala`. It must first
-/// take a unit and a motion record as parameters, and the game must supply the
-/// vertical term. Kingdoms truncates gravity times 19.99877937137626. The
-/// other game divides gravity shifted 16 by 0xccd. The decay, the add, the
-/// heading rotation and both angles are the same. This name is on the module's
-/// not-implemented list. Callers that would reach it say they wait.
-///
-/// @param motion motion the shared step would damp
-/// @param unit unit the shared step would bank
-/// @param game match the shared step would read
-/// @param links definition the shared step would read
-/// @param delta along, cross and lateral the shared step would add
+/// @param[in,out] motion stores the filtered vector
+/// @param[in,out] unit receives bank and pitch
+/// @param game match supplying gravity
+/// @param links definition supplying both angle scales
+/// @param delta along, cross and lateral changes in 16.16
 void sim_damp_and_bank(
     Motion& motion,
     KingdomsUnit& unit,
@@ -244,8 +237,8 @@ void sim_damp_and_bank(
 
 /// Sets the low two motion-flag bits when they differ from `mode`.
 ///
-/// Mode 1 clears along, speed, cross and lateral, then waits on the shared
-/// attitude step, so the send is not reached. Any other mode sends activity
+/// Mode 1 clears along, speed, cross and lateral, eases the bank and
+/// sends activity (1, 0). Any other mode sends activity
 /// (1, 1). The flag word is read again after that send. The stored word is
 /// `((flags ^ mode) & 3) ^ flags` from that second read. The low two bits come
 /// from the low byte of `mode`.
@@ -253,9 +246,9 @@ void sim_damp_and_bank(
 /// @param[in,out] motion motion whose flags change
 /// @param[in,out] unit unit the activity is sent for
 /// @param game match passed to the attitude step
-/// @param links definition the attitude step would read
+/// @param links definition supplying both angle scales
 /// @param mode new mode; only its low two bits are stored
-/// @param hooks activity send, reached only when the bits change and the mode is not 1
+/// @param hooks activity send, reached only when the mode changes
 void sim_set_motion_mode(
     Motion& motion,
     KingdomsUnit& unit,
@@ -265,30 +258,24 @@ void sim_set_motion_mode(
     const ClassMotionHooks& hooks
 );
 
-/// Waits on the shared flight step.
+/// Steers towards the navigator's point, velocity and heading in the air.
+/// Other modes stop the motion without querying the navigator.
 ///
-/// That step is `oa::sim::air::air_flight_step`. The mode test, the damping,
-/// the brake turned onto the heading, the climb limit, the turn, the gain,
-/// the acceleration clamp, the speed and the attitude are the same. Kingdoms
-/// scales the caps from the unit's own speed limit by the road or water bit
-/// on the motion the unit names, keeps the damping quotient in floating point,
-/// doubles the limit near the goal, tests the unit's altitude word, and keeps
-/// the x term at 53 bits until the truncation. A copy is not kept. Callers
-/// that would reach this step say they wait.
-///
-/// @param motion flying motion the shared step would advance
-/// @param unit flying unit
-/// @param game match
+/// @param[in,out] motion velocity, turn, speed and damped change
+/// @param[in,out] unit flying unit
+/// @param game match supplying gravity and the off-map link
 /// @param links definition and the motion the unit names
-/// @param navigator navigator the aim would use
-/// @param hooks aim the shared step would call
+/// @param navigator navigator supplying the aim
+/// @param hooks navigator calls
+/// @param scripts starts TurnDirection on a change of turn direction
 void sim_step_flyer_velocity(
     Motion& motion,
     KingdomsUnit& unit,
     const KingdomsGame& game,
     const UnitLinks& links,
     const LiveNavigator& navigator,
-    const ClassMotionHooks& hooks
+    const ClassMotionHooks& hooks,
+    const script::calls::ScriptCallHooks& scripts
 );
 
 /// Moves a carried unit onto its piece, or a free unit by its velocity.
@@ -301,17 +288,15 @@ void sim_step_flyer_velocity(
 ///
 /// A free unit whose position and mode are unchanged returns. Otherwise the
 /// moved tick is stored. The same cell and the same mode write the position
-/// and the position-written flag. Past that, the block stage is the other
-/// game's unattached step (`oa::sim::unit_movement::integrate_unattached`)
-/// with a Kingdoms first-block stage, this motion's blocked bit, and the
-/// unit's own speed limit. That stage waits on the shared step.
+/// and the position-written flag. A first block limits the unit to half
+/// speed. Further blocks limit it to a fifth until a cell test succeeds.
 ///
 /// @param[in,out] motion motion being stepped
 /// @param[in,out] unit unit being moved
 /// @param game match whose tick and sea level are read
 /// @param links definition, seat, carrier and motions
 /// @param hooks piece position and piece pose
-/// @param world plots and the match a carried unit's cell move reads
+/// @param world plots and match used for a cell move
 /// @param footprint calls that cell move makes
 /// @quirk `build_remaining` compared with zero takes the equal bit. An
 ///        unordered compare sets that bit, so a not-a-number counts as
@@ -420,7 +405,7 @@ Motion& sim_init_motion(
 /// The road bit follows the footprint. The water bit follows the high half of
 /// the height against the sea. While phase marks are set, phases 38, 41, 25,
 /// 39 or 40 are sampled around the navigator, the order and the steer. A query
-/// that is due runs the order. A flyer waits on the shared flight step. Anyone
+/// that is due runs the order. A flyer steers toward its aim. Anyone
 /// else is steered by `sim_steer_toward_goal`, which receives this navigator
 /// for the motion and again for the motion the unit names. The walk names
 /// this motion, so both are the object the caller resolved. The carried or
@@ -435,7 +420,7 @@ Motion& sim_init_motion(
 /// @param ground goal and terrain the steer reads
 /// @param scripts MoveRate and the occupy sound
 /// @param plots road lookup
-/// @param world plots and the match a carried unit's cell move reads
+/// @param world plots and match used for a cell move
 /// @param footprint calls that cell move makes
 void sim_step_motion(
     Motion& motion,

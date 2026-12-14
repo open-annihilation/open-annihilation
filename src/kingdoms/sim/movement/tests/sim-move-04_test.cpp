@@ -248,31 +248,6 @@ uint32_t load_carried(const MovementClass& move_class, int offset) {
     return value;
 }
 
-// The attitude step, the flight step and the ground block stage wait on shared
-// routines. The numbers below are the program's results for those steps. This
-// test does not run them against the waiting bodies.
-struct FlyerProgram {
-    int32_t along{};
-    int32_t cross{};
-    int32_t lateral{};
-    int32_t damped_x{};
-    int32_t damped_y{};
-    int32_t damped_z{};
-    int32_t speed{};
-    uint16_t bank{};
-    uint16_t pitch{};
-};
-
-constexpr FlyerProgram k_flyer_program[] = {
-    {66500, 0, -33410, -64572, 0, -33410, 74420, 0x3ebd, 0x3d7b},
-    {-37510, 0, -116473, -168582, 0, -214777, 122364, 0x3f84, 0x3f09},
-    {90198, 65536, -56805, -40874, 65536, -56805, 125129, 0x3e02, 0x3c07},
-};
-
-constexpr int32_t k_ground_program_speed = 0x10000;
-constexpr int32_t k_ground_program_x = 0x3fffff;
-constexpr uint32_t k_ground_program_flags = 0x4001u;
-
 #ifndef _WIN32
 Motion g_motion{};
 KingdomsUnit g_unit{};
@@ -292,9 +267,7 @@ void call_stop_mode() {
     hooks.send_activity = on_send;
     KingdomsGame game{};
     g_motion.flags = 0;
-    oa::kingdoms::sim::movement::sim_set_motion_mode(
-        g_motion, g_unit, game, links_of(&g_def, nullptr, nullptr), 1, hooks
-    );
+    oa::kingdoms::sim::movement::sim_set_motion_mode(g_motion, g_unit, game, {}, 1, hooks);
 }
 
 void call_missing_seat() {
@@ -325,17 +298,16 @@ void call_missing_motion() {
 void call_damp() {
     KingdomsGame game{};
     const int32_t still[3] = {};
-    oa::kingdoms::sim::movement::sim_damp_and_bank(
-        g_motion, g_unit, game, links_of(&g_def, nullptr, nullptr), still
-    );
+    oa::kingdoms::sim::movement::sim_damp_and_bank(g_motion, g_unit, game, {}, still);
 }
 
 void call_flyer() {
     KingdomsGame game{};
     ClassMotionHooks hooks{};
     LiveNavigator live{};
+    g_motion.flags = 2;
     oa::kingdoms::sim::movement::sim_step_flyer_velocity(
-        g_motion, g_unit, game, links_of(&g_def, nullptr, nullptr), live, hooks
+        g_motion, g_unit, game, links_of(&g_def, nullptr, nullptr), live, hooks, {}
     );
 }
 
@@ -1382,16 +1354,6 @@ inline constexpr MotionModeCall motion_mode_calls[] = {
 };
 // End of reference cases pjhgpzsmkm.
 
-void check_damp() {
-    OA_CHECK(sizeof k_flyer_program / sizeof k_flyer_program[0] == 3);
-    OA_CHECK(k_flyer_program[0].along == 66500);
-    OA_CHECK(k_flyer_program[1].speed == 122364);
-    OA_CHECK(k_flyer_program[2].bank == 0x3e02);
-    OA_CHECK(k_ground_program_speed == 0x10000);
-    OA_CHECK(k_ground_program_x == 0x3fffff);
-    OA_CHECK(k_ground_program_flags == 0x4001u);
-}
-
 void check_mode() {
     reset_counts();
     Motion motion{};
@@ -1974,6 +1936,32 @@ void check_step_and_flyer() {
     OA_CHECK(g_phases.size() == 6);
     OA_CHECK(g_phases[0] == 0x26 && g_phases[1] == 0x29 && g_phases[2] == 0x29);
     OA_CHECK(g_phases[3] == 0x19 && g_phases[4] == 0x29 && g_phases[5] == 0x28);
+
+    // An aircraft that just landed comes to rest before the flight phase ends.
+    reset_counts();
+    def.trait_flags = OA_KINGDOMS_TRAIT_CAN_FLY;
+    motion.along = 134567;
+    motion.cross = -21123;
+    motion.lateral = -45213;
+    motion.speed = 420117;
+    motion.turn = 23;
+    oa::kingdoms::sim::movement::sim_step_motion(
+        motion,
+        unit,
+        *game,
+        links_of(&def, &seat, &motion),
+        live,
+        hooks,
+        ground,
+        scripts,
+        plots,
+        world,
+        footprint
+    );
+    OA_CHECK(motion.along == 0 && motion.cross == 0 && motion.lateral == 0);
+    OA_CHECK(motion.speed == 0 && motion.turn == 0);
+    OA_CHECK(g_phases.size() == 6 && g_phases.back() == 0x27);
+    def.trait_flags = 0;
 
     reset_counts();
     Motion level{};
@@ -2641,7 +2629,6 @@ void check_bad_depth_copy() {
 } // namespace
 
 int main() {
-    check_damp();
     check_mode();
     check_percents();
     check_move_rate();
@@ -2656,10 +2643,10 @@ int main() {
     g_unit = {};
     g_def = {};
     expect_program_end("not implemented: send_activity\n", call_unset_send);
-    expect_program_end("not implemented: sim_damp_and_bank\n", call_stop_mode);
-    expect_program_end("not implemented: sim_damp_and_bank\n", call_damp);
-    expect_program_end("not implemented: sim_step_flyer_velocity\n", call_flyer);
-    expect_program_end("not implemented: sim_step_carried_or_ground\n", call_ground_block);
+    expect_program_end("sim_damp_and_bank: missing definition\n", call_stop_mode);
+    expect_program_end("sim_damp_and_bank: missing definition\n", call_damp);
+    expect_program_end("sim_step_flyer_velocity: missing navigator\n", call_flyer);
+    expect_program_end("sim_step_carried_or_ground: missing seat\n", call_ground_block);
     expect_program_end("sim_init_motion: missing seat\n", call_missing_seat);
     expect_program_end("sim_alloc_class_grid: missing class_grid\n", call_short_grid);
     expect_program_end("sim_speed_percent: missing motion\n", call_missing_motion);

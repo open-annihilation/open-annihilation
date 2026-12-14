@@ -88,11 +88,11 @@ void check_names() {
         if (name == "sim_step_flyer_velocity")
             flight = true;
     }
-    OA_CHECK(names.size() == 4);
+    OA_CHECK(names.size() == 2);
     OA_CHECK(sift);
     OA_CHECK(grow);
-    OA_CHECK(damp);
-    OA_CHECK(flight);
+    OA_CHECK(!damp);
+    OA_CHECK(!flight);
 }
 
 void check_holds() {

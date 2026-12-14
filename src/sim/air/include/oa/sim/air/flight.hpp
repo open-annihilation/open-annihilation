@@ -7,6 +7,7 @@
 // toward the air driver's point, then bank and pitch from the change.
 
 #include "oa/sim/air/driver.hpp"
+#include "oa/sim/air_flight_shared.hpp"
 #include "oa/sim/unit_movement/movement.hpp"
 
 #include <array>
@@ -53,7 +54,7 @@ void rotate_xz(int16_t angle, int32_t* x, int32_t* z) noexcept;
 // Per-tick decay of the movement record's filtered velocity change, and the
 // divisor that turns gravity into the vertical side of the bank and pitch
 // angles.
-inline constexpr sim::unit_movement::Fixed attitude_decay = 0xf333;
+inline constexpr sim::unit_movement::Fixed attitude_decay = air_flight_shared::attitude_decay;
 inline constexpr sim::unit_movement::Fixed attitude_gravity_divisor = 0xccd;
 
 /// Updates the filtered velocity change and derives bank and pitch from it.

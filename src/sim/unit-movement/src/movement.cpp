@@ -3,6 +3,7 @@
 
 #include "oa/sim/unit_movement/movement.hpp"
 #include "oa/base/game_math.hpp"
+#include "oa/sim/air_flight_shared.hpp"
 #include <algorithm>
 #include <bit>
 #include <limits>
@@ -13,7 +14,8 @@ namespace {
 constexpr std::array<int8_t, 11> slope_speed_percent{25, 55, 70, 85, 100, 100, 75, 50, 25, 20, 15};
 constexpr int fraction_bits = 16, slope_shift = 11, maximum_slope_bucket = 5;
 constexpr int64_t fixed_one = 65536;
-constexpr uint32_t half_cell = 0x80000, cell_interior_radius = half_cell - 1;
+namespace flight = oa::sim::air_flight_shared;
+using flight::cell_for;
 
 Fixed bits(uint32_t v) noexcept {
     return std::bit_cast<Fixed>(v);
@@ -39,10 +41,31 @@ int16_t narrow16(uint32_t a) noexcept {
     return std::bit_cast<int16_t>(static_cast<uint16_t>(a));
 }
 
-int16_t cell_for(Fixed position, int16_t footprint) noexcept {
-    const auto biased = uint32_t(position) - uint32_t(footprint) * half_cell + half_cell;
-    return narrow16(uint32_t(bits(biased) >> 20));
-}
+struct Occupancy {
+    Unit& unit;
+    Host& host;
+    bool local_simulation{};
+
+    /// Tests only units controlled by this machine.
+    bool local() const { return local_simulation; }
+
+    /// Checks the proposed origin and layer.
+    bool can_occupy(flight::Cell cell, uint8_t mode) const {
+        return host.can_occupy(unit, cell, mode);
+    }
+
+    /// Removes the old footprint.
+    void clear() const { host.remove_occupancy(unit); }
+
+    /// Registers the new footprint.
+    void link() const { host.insert_occupancy(unit); }
+
+    /// Refreshes sight after the move.
+    void update() const { host.update_spatial_membership(unit); }
+
+    /// Returns the type limit in 16.16.
+    Fixed speed_limit() const { return unit.type.maximum_speed; }
+};
 } // namespace
 
 Fixed sine_scaled(uint16_t heading, Fixed magnitude) noexcept {
@@ -127,54 +150,10 @@ std::optional<int64_t> braking_distance(Fixed speed, Fixed deceleration) noexcep
 }
 
 void integrate_unattached(Unit& u, Movement& m, uint32_t tick, bool local_simulation, Host& host) {
-    std::array<Fixed, 3> next;
-    for (std::size_t i = 0; i < next.size(); ++i)
-        next[i] = add(u.position[i], m.velocity[i]);
-    const auto occupancy = uint8_t(m.flags & occupancy_mask);
-    if (next == u.position && occupancy == (u.flags & occupancy_mask))
-        return;
-    m.last_motion_tick = tick;
-    const std::array<int16_t, 2> cell{
-        cell_for(next[0], u.footprint[0]), cell_for(next[2], u.footprint[1])
-    };
-    if (cell == u.cell && occupancy == (u.flags & occupancy_mask)) {
-        u.position = next;
-        u.flags |= position_dirty;
-        return;
-    }
-    if (local_simulation) {
-        const bool blocked = !host.can_occupy(u, cell, occupancy);
-        m.flags = uint8_t((m.flags & ~collision_blocked) | (blocked ? collision_blocked : 0));
-    }
-    if ((m.flags & collision_blocked) == 0) {
-        host.remove_occupancy(u);
-        u.position = next;
-        u.cell = cell;
-        u.flags = (u.flags & ~occupancy_mask) | occupancy;
-        host.insert_occupancy(u);
-        u.flags |= position_dirty;
-        host.update_spatial_membership(u);
-    } else {
-        for (std::size_t axis = 0; axis < 2; ++axis) {
-            const auto center =
-                bits((uint32_t(u.footprint[axis]) + uint32_t(u.cell[axis]) * 2u) * half_cell);
-            const auto lower = bits(uint32_t(center) - cell_interior_radius);
-            const auto upper = bits(uint32_t(center) + cell_interior_radius);
-            // Keep the game's upper-first signed comparisons, including wraparound.
-            auto& coordinate = next[axis * 2];
-            if (coordinate > upper)
-                coordinate = upper;
-            else if (coordinate < lower)
-                coordinate = lower;
-        }
-        const Fixed reduced = u.type.maximum_speed / 2;
-        if (m.speed > reduced) {
-            m.speed = reduced;
-            velocity(u, m);
-        }
-        u.position = next;
-        u.flags |= position_dirty;
-    }
+    constexpr flight::GroundRules rules{position_dirty, 0, 0, 2};
+    flight::integrate_unattached(
+        u, m, tick, rules, flight::ArrayFields{}, Occupancy{u, host, local_simulation}
+    );
 }
 
 void write_position(

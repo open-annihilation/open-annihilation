@@ -8,6 +8,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/movement/ground.hpp"
 #include "oa/kingdoms/sim/script/calls.hpp"
+#include "oa/sim/air_flight_shared.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -44,8 +45,7 @@ constexpr uint32_t k_mode_mask = 3;
 constexpr uint32_t k_flag_keep = 0xe001;
 constexpr int32_t k_open_depth = 10000;
 constexpr int32_t k_closed_depth = -10000;
-constexpr int32_t k_cell_bias = 0x80000;
-constexpr int32_t k_cell_shift = 20;
+namespace flight = oa::sim::air_flight_shared;
 constexpr uint32_t k_slope_open = 0xff;
 
 [[noreturn]] void missing_record(const char* routine, const char* name) noexcept {
@@ -218,15 +218,6 @@ void write_cost(
     return load_u32(&unit.footprint_x);
 }
 
-[[nodiscard]] int32_t cell_index(int32_t position, int16_t footprint) noexcept {
-    const uint32_t shifted = static_cast<uint32_t>(static_cast<int32_t>(footprint)) << 19;
-    const int32_t pulled = static_cast<int32_t>(static_cast<uint32_t>(position) - shifted);
-    return static_cast<int32_t>(
-               static_cast<uint32_t>(pulled) + static_cast<uint32_t>(k_cell_bias)
-           ) >>
-           k_cell_shift;
-}
-
 [[nodiscard]] void*
 navigator_object(const Motion& motion, const LiveNavigator& live, const char* routine) {
     if (motion.navigator == 0 || live.object == nullptr) {
@@ -271,20 +262,102 @@ turn_divisor(uint16_t rate, uint16_t flags, const KingdomsUnitDef& def) noexcept
     return value;
 }
 
+/// Reads and writes each packed coordinate by value.
+struct MotionFields {
+    /// Reads the centre in world coordinates.
+    static flight::Vector position(const KingdomsUnit& unit) {
+        return {unit.pos_x, unit.pos_y, unit.pos_z};
+    }
+
+    /// Stores the centre without changing the cell.
+    static void set_position(KingdomsUnit& unit, flight::Vector point) {
+        unit.pos_x = point[0];
+        unit.pos_y = point[1];
+        unit.pos_z = point[2];
+    }
+
+    /// Reads the displacement for this tick.
+    static flight::Vector velocity(const Motion& motion) {
+        return {motion.along, motion.cross, motion.lateral};
+    }
+
+    /// Stores the displacement in world axes.
+    static void set_velocity(Motion& motion, flight::Vector value) {
+        motion.along = value[0];
+        motion.cross = value[1];
+        motion.lateral = value[2];
+    }
+
+    /// Reads the width along each map axis.
+    static flight::Cell footprint(const KingdomsUnit& unit) {
+        return {unit.footprint_x, unit.footprint_z};
+    }
+
+    /// Records the tick of the last position or layer change.
+    static void moved(Motion& motion, uint32_t tick) { motion.moved_tick = tick; }
+};
+
+struct GroundMap {
+    KingdomsUnit& unit;
+    const UnitLinks& links;
+    const map::MapWorld& world;
+    const map::FootprintHooks& footprint;
+    static constexpr const char* routine = "sim_step_carried_or_ground";
+
+    /// Tests moves for occupied local seats.
+    bool local() const {
+        const auto& seat = *seat_of(links, routine);
+        return seat.occupied != 0 && (seat.status == 1 || seat.status == 2);
+    }
+
+    /// Checks the destination with only this unit allowed to overlap.
+    bool can_occupy(flight::Cell cell, uint8_t mode) const {
+        const auto& def = *definition_of(links, routine);
+        const uint32_t packed = uint16_t(cell[0]) | (uint32_t(uint16_t(cell[1])) << 16);
+        const uint8_t* yard = nullptr;
+        if (def.bmcode == 0 && def.yard != 0)
+            yard = require_hook(footprint.yard_bytes, "yard_bytes")(footprint.context, unit);
+        int32_t height = 0;
+        return map::map_test_move_cells(
+                   def, yard, unit.slot_index, packed, mode, 0, height, world, footprint
+               ) != 0;
+    }
+
+    /// Releases the previous footprint.
+    void clear() const { map::map_clear_footprint_ids(unit, world, footprint); }
+
+    /// Links the footprint and spatial grid together.
+    void link() const { map::map_link_unit_plot(unit, world, footprint); }
+
+    /// Reads the surface on the motion named by the unit.
+    int32_t speed_limit() const {
+        const auto flags = named_motion(unit, links, routine)->flags;
+        const auto& def = *definition_of(links, routine);
+        return three_way(flags, unit.speed_limit, def.road_multiplier, def.water_multiplier);
+    }
+};
+
 } // namespace
 
 void sim_damp_and_bank(
-    Motion&, KingdomsUnit&, const KingdomsGame&, const UnitLinks&, const int32_t*
+    Motion& motion,
+    KingdomsUnit& unit,
+    const KingdomsGame& game,
+    const UnitLinks& links,
+    const int32_t delta[3]
 ) {
-    not_implemented("sim_damp_and_bank");
+    constexpr double gravity_scale = 19.99877937137626;
+    const int32_t vertical = oa::base::game_math::truncate_low32(game.gravity * gravity_scale);
+    const auto& def = *definition_of(links, "sim_damp_and_bank");
+    flight::Vector filtered{motion.damped_x, motion.damped_y, motion.damped_z};
+    unit.bank = flight::attitude(
+        unit, filtered, {delta[0], delta[1], delta[2]}, def.bank_scale, def.pitch_scale, vertical
+    );
+    motion.damped_x = filtered[0];
+    motion.damped_y = filtered[1];
+    motion.damped_z = filtered[2];
 }
 
-// Visual Studio calls the steps after sim_damp_and_bank unreachable while that
-// routine is not implemented.
-#if defined(_MSC_VER)
-#pragma warning(push)
-#pragma warning(disable : 4702)
-#endif
 void sim_set_motion_mode(
     Motion& motion,
     KingdomsUnit& unit,
@@ -311,19 +384,60 @@ void sim_set_motion_mode(
     const auto low = static_cast<uint16_t>(static_cast<uint8_t>(mode));
     motion.flags = static_cast<uint16_t>(((flags ^ low) & k_mode_mask) ^ flags);
 }
-#if defined(_MSC_VER)
-#pragma warning(pop)
-#endif
 
 void sim_step_flyer_velocity(
-    Motion&,
-    KingdomsUnit&,
-    const KingdomsGame&,
-    const UnitLinks&,
-    const LiveNavigator&,
-    const ClassMotionHooks&
+    Motion& motion,
+    KingdomsUnit& unit,
+    const KingdomsGame& game,
+    const UnitLinks& links,
+    const LiveNavigator& navigator,
+    const ClassMotionHooks& hooks,
+    const script::calls::ScriptCallHooks& scripts
 ) {
-    not_implemented("sim_step_flyer_velocity");
+    constexpr flight::FlightRules rules{flight::SteeringRounding::gain, 2};
+    constexpr const char* routine = "sim_step_flyer_velocity";
+    const auto aim = [&] {
+        map::CellPoint goal{}, desired{};
+        uint16_t heading{};
+        void* object = navigator_object(motion, navigator, routine);
+        require_hook(hooks.navigator_aim, "navigator_aim")(
+            hooks.context, object, &goal, &desired, &heading
+        );
+        const auto& def = *definition_of(links, routine);
+        const auto flags = named_motion(unit, links, routine)->flags;
+        const auto scaled = [&](int32_t value) {
+            return three_way(flags, value, def.road_multiplier, def.water_multiplier);
+        };
+        const int32_t limit = scaled(unit.speed_limit);
+        const int32_t rate = scaled(def.acceleration);
+        const int32_t acceleration = rate < limit ? rate : limit;
+        const auto damping =
+            oa::base::game_math::truncate_low32((double(acceleration) / limit) * flight::fixed_one);
+        const bool outside = unit.held_altitude == game.altitude_limit;
+        return flight::Steering{
+            {goal.x, goal.y, goal.z},
+            desired.x,
+            desired.z,
+            heading,
+            acceleration,
+            scaled(def.brake_rate),
+            damping,
+            outside
+        };
+    };
+    const auto turn = [&](int16_t step) {
+        script::calls::TurnStep state{};
+        state.started_degrees = motion.started_degrees;
+        script::calls::turn_direction(
+            state, unit, *links.definition, links.motion->flags, step, 0, scripts
+        );
+        motion.turn = state.clamped_step;
+        motion.started_degrees = state.started_degrees;
+    };
+    const auto bank = [&](const flight::Vector& change) {
+        sim_damp_and_bank(motion, unit, game, links, change.data());
+    };
+    flight::step_velocity(unit, motion, rules, MotionFields{}, aim, turn, bank);
 }
 
 void sim_step_carried_or_ground(
@@ -393,28 +507,10 @@ void sim_step_carried_or_ground(
         motion.flags = static_cast<uint16_t>(motion.flags & k_drop_surface);
         return;
     }
-    const int32_t new_x = unit.pos_x + motion.along;
-    const int32_t new_y = unit.pos_y + motion.cross;
-    const int32_t new_z = unit.pos_z + motion.lateral;
-    const int32_t mode = motion.flags & k_mode_mask;
-    if (new_x == unit.pos_x && new_z == unit.pos_z && new_y == unit.pos_y &&
-        (unit.flags & k_mode_mask) == static_cast<uint32_t>(mode)) {
-        return;
-    }
-    motion.moved_tick = game.sim_tick;
-    const int32_t cell_x = cell_index(new_x, unit.footprint_x);
-    const int32_t cell_z = cell_index(new_z, unit.footprint_z);
-    const auto cell_x16 = static_cast<int16_t>(cell_x);
-    const auto cell_z16 = static_cast<int16_t>(cell_z);
-    if (cell_x16 == unit.cell[0] && cell_z16 == unit.cell[1] &&
-        (unit.flags & k_mode_mask) == static_cast<uint32_t>(mode)) {
-        unit.pos_x = new_x;
-        unit.pos_y = new_y;
-        unit.pos_z = new_z;
-        unit.flags |= k_position_written;
-        return;
-    }
-    not_implemented("sim_step_carried_or_ground");
+    constexpr flight::GroundRules rules{k_position_written, 8, 0x40000, 5};
+    flight::integrate_unattached(
+        unit, motion, game.sim_tick, rules, MotionFields{}, GroundMap{unit, links, world, footprint}
+    );
 }
 
 void sim_set_move_rate(
@@ -581,12 +677,6 @@ Motion& sim_init_motion(
     return motion;
 }
 
-// Visual Studio calls the steps after sim_step_flyer_velocity unreachable while that
-// routine is not implemented.
-#if defined(_MSC_VER)
-#pragma warning(push)
-#pragma warning(disable : 4702)
-#endif
 void sim_step_motion(
     Motion& motion,
     KingdomsUnit& unit,
@@ -627,7 +717,7 @@ void sim_step_motion(
     take_phase(game, hooks, 0x29);
     const KingdomsUnitDef* definition = definition_of(links, "sim_step_motion");
     if ((definition->trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0) {
-        sim_step_flyer_velocity(motion, unit, game, links, navigator, hooks);
+        sim_step_flyer_velocity(motion, unit, game, links, navigator, hooks, scripts);
         take_phase(game, hooks, 0x27);
     } else {
         auto* seat = const_cast<KingdomsPlayer*>(links.seat);
@@ -641,9 +731,6 @@ void sim_step_motion(
     sim_set_move_rate(motion, unit, links, scripts);
     script::calls::update_sfx_occupy(unit, *definition, game.sea_level, scripts);
 }
-#if defined(_MSC_VER)
-#pragma warning(pop)
-#endif
 
 data::defs_movement::MovementClass&
 sim_init_movement_class(data::defs_movement::MovementClass& move_class) {

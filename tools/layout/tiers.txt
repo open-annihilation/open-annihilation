@@ -164,6 +164,7 @@ src/session/demo totala
 src/sim/ai totala
 src/sim/ai-shared shared
 src/sim/air totala
+src/sim/air-flight-shared shared
 src/sim/air-goal-shared shared
 src/sim/ballistics totala
 src/sim/brains shared
