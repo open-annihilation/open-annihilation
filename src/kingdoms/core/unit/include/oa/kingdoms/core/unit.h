@@ -313,8 +313,14 @@ typedef struct KingdomsUnit {
     uint16_t drawn_word;
     /* Sight record filled when the unit is created. */
     KingdomsSight sight;
-    /* Carried with the unit. */
-    uint8_t block_after_sight[0x4];
+
+    union {
+        /* Held flight altitude, compared with the match altitude limit. */
+        int32_t held_altitude;
+        /* Byte view retained for the other flight orders. */
+        uint8_t block_after_sight[0x4];
+    };
+
     /* Unit carrying this one. */
     oa_ref32 carrier;
     /* ? First unit of the chain a kill walks. A reparent returns when this is set. */
@@ -706,6 +712,7 @@ OA_ASSERT_OFFSET(KingdomsUnit, heading, 0x7e);
 OA_ASSERT_OFFSET(KingdomsUnit, pitch, 0x80);
 OA_ASSERT_OFFSET(KingdomsUnit, drawn_word, 0x82);
 OA_ASSERT_OFFSET(KingdomsUnit, sight, 0x84);
+OA_ASSERT_OFFSET(KingdomsUnit, held_altitude, 0xa4);
 OA_ASSERT_OFFSET(KingdomsUnit, block_after_sight, 0xa4);
 OA_ASSERT_OFFSET(KingdomsUnit, carrier, 0xa8);
 OA_ASSERT_OFFSET(KingdomsUnit, chain, 0xac);

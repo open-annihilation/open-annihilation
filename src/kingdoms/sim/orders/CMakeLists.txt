@@ -29,6 +29,7 @@ add_library(oa-kingdoms-sim-orders
   src/sim-orders-22.cpp
   src/sim-orders-23.cpp
   src/sim-orders-24.cpp
+  src/sim-orders-25.cpp
   src/sim-orders-26.cpp
   src/sim-orders-27.cpp)
 add_library(oa::kingdoms::sim::orders ALIAS oa-kingdoms-sim-orders)
@@ -40,7 +41,9 @@ target_link_libraries(oa-kingdoms-sim-orders
     oa::kingdoms::core::combat
     oa::kingdoms::sim::map
     oa::kingdoms::sim::features
+    oa::kingdoms::sim::movement
   PRIVATE
+    oa::base::bytes
     oa::base::game_math
     oa::kingdoms::sim::movement
     oa::sim::air_goal_shared
@@ -188,6 +191,11 @@ if(BUILD_TESTING)
   target_compile_features(oa-kingdoms-sim-orders-24-test PRIVATE cxx_std_20)
   add_test(NAME kingdoms-sim-orders-construction-orders
     COMMAND oa-kingdoms-sim-orders-24-test)
+  add_executable(oa-kingdoms-sim-orders-25-test tests/sim-orders-25_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-25-test
+    PRIVATE oa-kingdoms-sim-orders oa::base::game_math oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-seat-and-vtol
+    COMMAND oa-kingdoms-sim-orders-25-test)
   add_executable(oa-kingdoms-sim-orders-26-test tests/sim-orders-26_test.cpp)
   target_link_libraries(oa-kingdoms-sim-orders-26-test
     PRIVATE oa-kingdoms-sim-orders oa::base::game_math oa-test-support oa-options)
