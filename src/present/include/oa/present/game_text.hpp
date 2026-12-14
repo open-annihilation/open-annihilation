@@ -264,6 +264,9 @@ struct GameTextHooks {
     /// Gives the palette 8-bit GUI surfaces are drawn in: entries of red,
     /// green, blue and one more byte.
     std::span<const uint8_t> (*palette)(void* context){};
+
+    /// Compare the complete registration, including the owning context.
+    bool operator==(const GameTextHooks&) const = default;
 };
 
 /// Installs the hooks game text draws through.

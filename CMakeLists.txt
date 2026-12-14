@@ -343,6 +343,8 @@ add_subdirectory(src/ui/photo-panel)
 add_subdirectory(src/ui/game-files)
 # The in-engine game folder chooser's model.
 add_subdirectory(src/ui/folder-chooser)
+# The game switch's screens: the choice, the question and the Games section.
+add_subdirectory(src/ui/settings)
 # The Library's model: packages to get and installed, search and queue lines.
 add_subdirectory(src/ui/library)
 # The playback bar along the foot of a replay.
@@ -1653,6 +1655,7 @@ set_property(SOURCE src/app/runtime_director.cpp src/app/runtime_engine_settings
   src/app/runtime_photo_capture.cpp src/app/runtime_photo_check.cpp APPEND
   PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-game-directory oa-app-mod-profile
+  oa-app-game-switch oa-ui-settings oa-app-automation-device-events oa-app-automation-input
   oa-data-enhanced-mode
   oa-app-battle-benchmark oa-app-benchmark-suite
   oa-app-shell-user-folder
@@ -1701,6 +1704,8 @@ add_library(oa-app-extensions src/app/extension_list.cpp)
 add_library(oa::app::extensions ALIAS oa-app-extensions)
 target_link_libraries(oa-app-extensions PUBLIC oa-app-headers
   PRIVATE oa-app-command-line oa-ui-console oa-ui-hud oa-sim-messages oa-options)
+# The shell chooses and activates one game at a time.
+add_subdirectory(src/app/game-switch)
 if(BUILD_TESTING)
   # Each rule by which it combines two extensions' hooks.
   add_executable(oa-app-extension-list-test src/app/extension_list_test.cpp)
@@ -2310,6 +2315,26 @@ if(OA_BUILD_PLATFORM)
       set_tests_properties(native-game-restart PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_game_restart_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+      # A Total Annihilation skirmish, Kingdoms, then the same skirmish, in one
+      # process, each digest equal to a fresh process. Kingdoms' folder is the
+      # one OA_KINGDOMS_GAME_DIR names.
+      if(IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}")
+        add_test(NAME native-games-choice COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_game_choice.py" $<TARGET_FILE:oa-game>)
+        set_tests_properties(native-games-choice PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+          ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+        set(oa_game_switch_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/game-switch")
+        file(MAKE_DIRECTORY "${oa_game_switch_dir}")
+        add_test(NAME native-games-switch COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_game_switch.py"
+          $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --skip-intro --mute --headless-check --check-game-switch
+          --match-ticks 30 --seed 1
+          --preferences-file "${oa_game_switch_dir}/game-switch.conf")
+        set_tests_properties(native-games-switch PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+          WORKING_DIRECTORY "${oa_game_switch_dir}"
+          ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software;OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+      endif()
       # Mutators at match start: none, then ridge-tough's commanders at 4000
       # with the layer mounted, then none again with the first health back,
       # then ridge-commander-boom stopping the start and leaving no layer.
@@ -6868,6 +6893,10 @@ if(TARGET oa-game)
   endif()
   if(OA_BONEYARDS)
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/OaBoneyards.cmake")
+    if(TEST native-games-switch)
+      set_property(TEST native-games-switch APPEND PROPERTY ENVIRONMENT
+        "OA_CHECK_OVERLAY_EXTENSION=oa-boneyards-extension")
+    endif()
   endif()
   # The registered extensions are listed and linked when the configure ends.
   oa_schedule_extension_list()

@@ -85,10 +85,15 @@ struct FloatControlGuard {
 /// @param saved settings from save_float_control
 void restore_float_control(const FloatControl& saved) noexcept;
 
+/// Chooses the older unit's extended result width for this thread or
+/// restores its startup width. Renderer resets keep the chosen width.
+void select_extended_precision(bool extended) noexcept;
+
 /// Puts back any floating-point setting of the calling thread that differs from the guard's.
 ///
 /// Checks the settings against guard.saved, and the precision against a
-/// double's (rounds_to_double). When any differs it restores them, calls
+/// double's, except while the program guard protects extended results.
+/// When any differs it restores them, calls
 /// guard.hooks.changed the first time only and marks the guard reported;
 /// when none differs it changes nothing.
 ///

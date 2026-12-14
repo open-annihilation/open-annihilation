@@ -12,9 +12,14 @@ earlier name, the Windows publisher folder, the Saves folder, the Games
 folder and the saved-game extension. Each game has its own record of the
 same shape (`total_annihilation()`, `kingdoms()`): names, archives,
 expansions, store ids, hashed installers and the preference namespace.
-`game_in_play()` is the game being played; today it is Total Annihilation.
-A second game supplies its own record and does not take this application's
-folder or the preferences file's place. The settings file's name stays on
+The application keeps one preferences file for both games. Each game
+reads and writes its own install folder. Total Annihilation keeps its Mods,
+Common Tweaks and Developer values. Kingdoms does not use those settings.
+`open-annihilation.last-game` remembers `totala` or `kingdoms`. Kingdoms'
+install folder is `open-annihilation.kingdoms.game-directory`. Kingdoms
+keeps the player's files in `Kingdoms` inside the Open Annihilation folder
+(`game_files_folder`); Total Annihilation keeps using that folder itself,
+so saved games stay where they are. The settings file's name stays on
 the generated mod profile. Preference keys spell their own prefix; the
 application's XDG folder name is only the config and data folder. The
 `preferences` test states every field of the application's record and of

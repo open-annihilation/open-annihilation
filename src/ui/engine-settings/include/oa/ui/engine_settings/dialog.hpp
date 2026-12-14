@@ -1155,6 +1155,10 @@ struct RegisteredPage {
     /// Called by the host once per key OK changed, after the preferences are written.
     void (*applied)(void* state, const char* key, const char* value){};
     void* state{}; ///< what applied is called with
+    /// The host's immediate action for button rows, if any.
+    void (*act)(void* state, oa::ui::kit::ActionId action){};
+    /// A page can ask for a taller section entry and buttons for fingers.
+    int32_t minimum_height{};
 };
 
 /// One key OK changed on a registered page, and who the host tells once it is saved.
@@ -1521,6 +1525,8 @@ struct Dialog {
     /// with Touch, Controller and Game files all listed, scrolls a little
     /// too.
     int32_t nav_scroll{};
+    /// A finger on the section list can pull later sections into view.
+    std::optional<int32_t> nav_finger_y{};
     /// The part of a source pixel the wheel has turned over the section list
     /// and not yet scrolled.
     float nav_wheel_rows{};

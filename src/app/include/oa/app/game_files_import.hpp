@@ -719,9 +719,6 @@ bool adopt_copied_files(const ImportPaths& paths, const CopiedFiles& found, std:
     const GameFilesHooks& hooks, const ImportPaths& paths, Part part, std::string_view mod_id = {}
 );
 
-/// Where a copy of TA: Kingdoms is kept: `Kingdoms` inside the player's Open Annihilation folder.
-inline constexpr std::string_view kingdoms_folder_name = "Kingdoms";
-
 /// The network word is fixed and is not read from the installed module, so a copy leaves the
 /// module file out.
 ///

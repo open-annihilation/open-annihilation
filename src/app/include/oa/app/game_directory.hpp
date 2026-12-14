@@ -151,6 +151,11 @@ using GameFilesOverlay = fs::path (*)(
 /// @param overlay the query, or null
 void set_game_files_overlay(GameFilesOverlay overlay);
 
+/// Returns the query set_game_files_overlay last stored.
+///
+/// @return the query, or null when none is set
+[[nodiscard]] GameFilesOverlay game_files_overlay_query() noexcept;
+
 /// Returns the folder to lay over a game folder, or empty when none is set.
 ///
 /// A query that throws is an empty folder, so a failure there leaves the
@@ -422,18 +427,26 @@ struct GameDirectory {
 /// @return that file, else the platform's default preferences file
 [[nodiscard]] fs::path preference_file(const std::optional<fs::path>& explicit_file);
 
-/// Reads the remembered game folder from the preferences.
+/// Reads the remembered folder of one game from the preferences.
 ///
 /// @param values loaded preferences
+/// @param game game whose installation to look up
 /// @return the folder as UTF-8, or nullopt before the first choice
-[[nodiscard]] std::optional<std::string>
-stored_game_directory(const oa::platform::preferences::Values& values);
+[[nodiscard]] std::optional<std::string> stored_game_directory(
+    const oa::platform::preferences::Values& values,
+    oa::platform::preferences::GameScope game = oa::platform::preferences::GameScope::totala
+);
 
-/// Stores a game folder in the preferences.
+/// Stores a game folder in the preferences, preserving the other game's choice.
 ///
 /// @param[in,out] values preferences to update
-/// @param folder chosen folder; stored absolute and normalised, as UTF-8
-void remember_game_directory(oa::platform::preferences::Values& values, const fs::path& folder);
+/// @param folder chosen folder, stored absolute and normalised as UTF-8
+/// @param game game the player chose the folder for
+void remember_game_directory(
+    oa::platform::preferences::Values& values,
+    const fs::path& folder,
+    oa::platform::preferences::GameScope game = oa::platform::preferences::GameScope::totala
+);
 
 /// Picks the mod folder a run plays: --mod-dir, else none with --base-game,
 /// else the one the preferences remember.

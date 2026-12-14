@@ -11,6 +11,8 @@
 
 namespace oa::app {
 
+class ExtensionList;
+
 /// A runtime the shell started, and the status its run returned.
 struct PlayedRuntime {
     std::unique_ptr<Runtime> runtime; ///< the runtime; null when the start was refused
@@ -62,6 +64,10 @@ struct PlayedRuntime {
 /// Starts a headless skirmish, shuts it down and starts it again, and checks
 /// each match's digest against a fresh process.
 ///
+/// With --check-game-switch, Kingdoms runs in between the matches. The
+/// check observes registrations, runtime hooks and the engine heap after
+/// all three shutdowns, with Total Annihilation's extensions inactive.
+///
 /// The fresh process is this program with the same game, seed and tick
 /// count. Throws std::runtime_error when a digest differs, a run fails, or
 /// the match stops short of the ticks asked for.
@@ -74,7 +80,8 @@ struct PlayedRuntime {
 /// @param renderer_host what made `renderer`; null for none
 /// @param full_screen the full-screen switch the window already holds
 /// @param attach_window points the remembered window place at each runtime
-/// @param shell the shell hooks (ExtensionList::shell); omitted, no shell hook runs
+/// @param shell the shell hooks (ExtensionList::shell)
+/// @param extensions the list that owns both hook tables
 /// @return 0 when the three digests are equal
 [[nodiscard]] int run_game_restart_check(
     Options options,
@@ -85,7 +92,8 @@ struct PlayedRuntime {
     RendererHost* renderer_host,
     const FullScreenSwitch& full_screen,
     bool attach_window,
-    const ShellExtension& shell = {}
+    const ShellExtension& shell,
+    ExtensionList& extensions
 );
 
 } // namespace oa::app

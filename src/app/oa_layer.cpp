@@ -36,6 +36,7 @@
 #include "oa/platform/system.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/present/game_text.hpp"
+#include "oa/ui/settings/settings.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
@@ -4245,6 +4246,9 @@ void Runtime::apply_menu_keyboard_focus(std::vector<AutomationControl>& controls
         case MenuKeyboardKind::library:
             match = control.window.empty() && control.name == library;
             break;
+        case MenuKeyboardKind::game_switch:
+            match = control.name == "oa.game-switch";
+            break;
         case MenuKeyboardKind::settings:
             match = control.name == kSettingsButtonName;
             break;
@@ -5595,6 +5599,16 @@ void OaLayer::automation_controls(std::vector<AutomationControl>& controls) cons
             std::string(kSettingsButtonText),
             {beside.x, beside.y, beside.width, beside.height}
         );
+        const auto game = Runtime::EngineSettingsMenuHost::switch_rect(runtime_);
+        if (game.width > 0) {
+            namespace games = oa::ui::settings;
+            const auto menu = games::open_menu("oa_ta_main_menu", games::current_request());
+            add_button(
+                "oa.game-switch",
+                std::string(oa::data::languages::interface_text(menu.controls.front().label_key)),
+                {game.x, game.y, game.width, game.height}
+            );
+        }
     }
     // The screens that show, from the top, down to the first that takes
     // every input: nothing under it takes any.

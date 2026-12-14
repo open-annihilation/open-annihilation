@@ -32370,3 +32370,171 @@
 	es={steps}, llamado Kingdoms.;
 	it={steps}, chiamato Kingdoms.;
 	}
+
+[Choose a game]
+	{
+	de=Wähle ein Spiel;
+	fr=Choisis un jeu;
+	es=Elige un juego;
+	it=Scegli un gioco;
+	}
+
+[Switch to Total Annihilation?]
+	{
+	de=Zu Total Annihilation wechseln?;
+	fr=Passer à Total Annihilation ?;
+	es=¿Cambiar a Total Annihilation?;
+	it=Passare a Total Annihilation?;
+	}
+
+[Switch to Total Annihilation: Kingdoms?]
+	{
+	de=Zu Total Annihilation: Kingdoms wechseln?;
+	fr=Passer à Total Annihilation: Kingdoms ?;
+	es=¿Cambiar a Total Annihilation: Kingdoms?;
+	it=Passare a Total Annihilation: Kingdoms?;
+	}
+
+[Kingdoms closes. Total Annihilation starts at its main menu. Each game keeps its own settings, saved games and recordings.]
+	{
+	de=Kingdoms wird geschlossen. Total Annihilation startet in seinem Hauptmenü. Jedes Spiel behält seine eigenen Einstellungen, Speicherstände und Aufnahmen.;
+	fr=Kingdoms se ferme. Total Annihilation s'ouvre sur son menu principal. Chaque jeu garde ses réglages, ses parties sauvegardées et ses enregistrements.;
+	es=Kingdoms se cierra. Total Annihilation empieza en su menú principal. Cada juego conserva sus ajustes, partidas guardadas y grabaciones.;
+	it=Kingdoms si chiude. Total Annihilation si apre sul suo menu principale. Ogni gioco tiene le proprie impostazioni, partite salvate e registrazioni.;
+	}
+
+[Total Annihilation closes. Total Annihilation: Kingdoms starts at its main menu. Each game keeps its own settings, saved games and recordings.]
+	{
+	de=Total Annihilation wird geschlossen. Total Annihilation: Kingdoms startet in seinem Hauptmenü. Jedes Spiel behält seine eigenen Einstellungen, Speicherstände und Aufnahmen.;
+	fr=Total Annihilation se ferme. Total Annihilation: Kingdoms s'ouvre sur son menu principal. Chaque jeu garde ses réglages, ses parties sauvegardées et ses enregistrements.;
+	es=Total Annihilation se cierra. Total Annihilation: Kingdoms empieza en su menú principal. Cada juego conserva sus ajustes, partidas guardadas y grabaciones.;
+	it=Total Annihilation si chiude. Total Annihilation: Kingdoms si apre sul suo menu principale. Ogni gioco tiene le proprie impostazioni, partite salvate e registrazioni.;
+	}
+
+[Play Total Annihilation]
+	{
+	de=Total Annihilation spielen;
+	fr=Jouer à Total Annihilation;
+	es=Jugar a Total Annihilation;
+	it=Gioca a Total Annihilation;
+	}
+
+[Play Total Annihilation: Kingdoms]
+	{
+	de=Total Annihilation: Kingdoms spielen;
+	fr=Jouer à Total Annihilation: Kingdoms;
+	es=Jugar a Total Annihilation: Kingdoms;
+	it=Gioca a Total Annihilation: Kingdoms;
+	}
+
+[Open Annihilation settings]
+	{
+	de=Open Annihilation-Einstellungen;
+	fr=Réglages d'Open Annihilation;
+	es=Ajustes de Open Annihilation;
+	it=Impostazioni di Open Annihilation;
+	}
+
+[Exit to the system]
+	{
+	de=Zum System beenden;
+	fr=Quitter vers le système;
+	es=Salir al sistema;
+	it=Esci al sistema;
+	}
+
+[Not set up]
+	{
+	de=Nicht eingerichtet;
+	fr=Pas configuré;
+	es=Sin configurar;
+	it=Non configurato;
+	}
+
+[Locate…]
+	{
+	de=Suchen…;
+	fr=Localiser…;
+	es=Localizar…;
+	it=Trova…;
+	}
+
+[Set up…]
+	{
+	de=Einrichten…;
+	fr=Configurer…;
+	es=Configurar…;
+	it=Configura…;
+	}
+
+[Locked during a game. Switch games from the main menu.]
+	{
+	de=Während eines Spiels gesperrt. Wechsle das Spiel im Hauptmenü.;
+	fr=Verrouillé pendant une partie. Change de jeu depuis le menu principal.;
+	es=Bloqueado durante una partida. Cambia de juego desde el menú principal.;
+	it=Bloccato durante una partita. Cambia gioco dal menu principale.;
+	}
+
+[The command line chose this run's game.]
+	{
+	de=Die Befehlszeile hat das Spiel dieses Starts gewählt.;
+	fr=La ligne de commande a choisi le jeu de ce lancement.;
+	es=La línea de órdenes eligió el juego de esta ejecución.;
+	it=La riga di comando ha scelto il gioco di questa esecuzione.;
+	}
+
+[Play this game]
+	{
+	de=Dieses Spiel spielen;
+	fr=Jouer à ce jeu;
+	es=Jugar a este juego;
+	it=Gioca a questo gioco;
+	}
+
+[Play the Demo]
+	{
+	de=Die Demo spielen;
+	fr=Jouer à la démo;
+	es=Jugar a la demo;
+	it=Gioca alla demo;
+	}
+
+[v4.0BB · GOG 30BB, the reference build]
+	{
+	de=v4.0BB · GOG 30BB, der Referenzbau;
+	fr=v4.0BB · GOG 30BB, la version de référence;
+	es=v4.0BB · GOG 30BB, la compilación de referencia;
+	it=v4.0BB · GOG 30BB, la build di riferimento;
+	}
+
+[Record network games]
+	{
+	de=Netzwerkspiele aufzeichnen;
+	fr=Enregistrer les parties en réseau;
+	es=Grabar partidas en red;
+	it=Registra le partite in rete;
+	}
+
+[Common Tweaks]
+	{
+	de=Allgemeine Anpassungen;
+	fr=Réglages courants;
+	es=Ajustes habituales;
+	it=Regolazioni comuni;
+	}
+
+[Off or Basic]
+	{
+	de=Aus oder Einfach;
+	fr=Désactivé ou Simple;
+	es=Desactivada o Básica;
+	it=Disattivata o Base;
+	}
+
+[Atlas]
+	{
+	de=Atlas;
+	fr=Atlas;
+	es=Atlas;
+	it=Atlas;
+	}

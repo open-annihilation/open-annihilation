@@ -15,7 +15,7 @@ size no earlier pair gave, every press goes to the centre of the control's
 window rectangle, where the control is drawn:
 
 - Settings opens from the main menu's Settings button and Tab shows the
-  focus; each section's entry shows its section;
+  focus; scroll to each section's entry and check it shows its section;
 - in each section, from its top and then a few wheel notches at a time to
   its end, each control that shows and takes a press, the footer's and the
   title bar's included, takes the focus where it is pressed, and the press
@@ -432,6 +432,23 @@ def walk_section(client, walk, frame_done):
             return
 
 
+def section_control(client, entry):
+    """Scroll the section list until the whole entry can take a click."""
+    for _ in range(MOST_WHEEL_STEPS):
+        entries = [c for c in listed(client) if c["name"].startswith("oa.settings.nav.")]
+        target = named(entries, entry)
+        if target is None or (target.get("visible") and has_room(target)):
+            return target
+        showing = [c for c in entries if c.get("visible") and has_room(c)]
+        if not showing:
+            break
+        middle = showing[len(showing) // 2]
+        direction = 1 if entries.index(target) < entries.index(middle) else -1
+        send(client, [at_window("wheel", centre(middle), dx=0, dy=direction)],
+             f"scrolling the section list to {entry}")
+    return named(listed(client), entry)
+
+
 def walk_settings(client, walk):
     """Walks every section of Settings, then closes it with Cancel."""
     open_settings(client)
@@ -442,7 +459,7 @@ def walk_settings(client, walk):
         raise AutomationFailure("Settings lists no section's entry")
     frame_done = set()
     for entry in entries:
-        control = named(listed(client), entry)
+        control = section_control(client, entry)
         if control is None or not control.get("visible") or not has_room(control):
             walk.fail(f"{entry} does not show")
             continue

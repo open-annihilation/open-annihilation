@@ -496,6 +496,17 @@ DrawnControls draw_controls(oa::AssetStore& store, const gui::Widget& root, Fram
 }
 
 std::string
+draw_panel(oa::AssetStore& store, const gui::Widget& root, Frame& frame, PictureCache& cache) {
+    const auto* named = state_frame(root);
+    if (!named)
+        return "The menu has no panel picture.";
+    Drawing drawing(store, frame, *cache.parts);
+    if (!draw_named(*cache.parts, *named, root.x, root.y))
+        return cache.parts->problem;
+    return {};
+}
+
+std::string
 draw_cursor(oa::AssetStore& store, Frame& frame, int32_t x, int32_t y, PictureCache& cache) {
     Drawing drawing(store, frame, *cache.parts);
     gui::Frame named;

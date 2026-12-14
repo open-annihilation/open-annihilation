@@ -33,12 +33,12 @@ struct MenuEvent {
         release, ///< the left button came up at (x, y)
         key,     ///< a key went down
         key_up,  ///< a key came up
+        pad,     ///< a gamepad button went down
     };
     Kind kind{};
     int32_t x{}; ///< the pointer's column
     int32_t y{}; ///< the pointer's row
-    /// A key's character code: Enter 13, Escape 27, a letter or digit its
-    /// character. Other keys are not given to the menu.
+    /// A key's SDL code or a gamepad button's SDL number.
     int32_t key{};
 };
 
@@ -48,10 +48,17 @@ namespace menu_keys {
 inline constexpr int32_t enter = 0x0d;
 /// The Escape key.
 inline constexpr int32_t escape = 0x1b;
+/// SDL navigation keys, also taken by the menu without a window.
+inline constexpr int32_t tab = 9;
+inline constexpr int32_t f2 = 0x4000003b;
+inline constexpr int32_t right = 0x4000004f;
+inline constexpr int32_t left = 0x40000050;
+inline constexpr int32_t down = 0x40000051;
+inline constexpr int32_t up = 0x40000052;
 } // namespace menu_keys
 
 /// The menu's key code of a key code as SDL gives it: its character for
-/// Enter, Escape, the space bar, a letter or a digit; 0 for any other key,
+/// Enter, Escape, the space bar, a letter or a digit, or the code of a navigation key or F2; 0 for any other key,
 /// which the menu does not take.
 ///
 /// @param keycode the key code
@@ -132,6 +139,9 @@ class MenuInput {
 
     /// True once Exit was clicked.
     [[nodiscard]] bool quit() const noexcept;
+
+    /// True once Resume was clicked on a pause menu.
+    [[nodiscard]] bool resumed() const noexcept;
 
     /// The lines that say what each click did, since the last call: Exit
     /// ends the game; any other control is not available yet.

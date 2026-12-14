@@ -18,7 +18,7 @@ add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
 target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-formats-hpi
   oa-formats-gui oa-formats-tsf oa-formats-jpeg oa-platform-shims oa-platform-preferences
-  oa-options oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
+  oa-options oa-ui-settings oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing
   oa-app-automation-input oa-formats-json oa-kingdoms-core-ui oa-kingdoms-ui-gui
   oa-kingdoms-ui-frontend oa-kingdoms-ui-text)
@@ -38,7 +38,7 @@ if(BUILD_TESTING)
     set(oa_kingdoms_app_test_pattern oa-app-shell-render-host oa-app-render-pattern)
   endif()
   add_executable(oa-kingdoms-app-test tests/runtime_test.cpp)
-  target_link_libraries(oa-kingdoms-app-test PRIVATE oa-kingdoms-app oa-formats-hpi oa-test-support
+  target_link_libraries(oa-kingdoms-app-test PRIVATE oa-kingdoms-app oa-formats-hpi oa-test-support oa-ui-settings
     oa-kingdoms-present-output oa-kingdoms-present-surface oa-platform-shims
     ${oa_kingdoms_app_test_pattern} oa-options oa-app-automation-input oa-formats-gui)
   add_test(NAME kingdoms-app COMMAND oa-kingdoms-app-test)
@@ -74,7 +74,7 @@ if(BUILD_TESTING)
   # The extension table's test. It is added here, with the app, because the
   # table is part of this target.
   add_executable(oa-kingdoms-app-extension-test tests/extension_table_test.cpp)
-  target_link_libraries(oa-kingdoms-app-extension-test PRIVATE oa-kingdoms-app oa-test-support
+  target_link_libraries(oa-kingdoms-app-extension-test PRIVATE oa-kingdoms-app oa-test-support oa-platform-shims
     oa-options)
   add_test(NAME kingdoms-app-extension COMMAND oa-kingdoms-app-extension-test)
 
@@ -151,7 +151,7 @@ if(BUILD_TESTING)
     # cursor with the pointer at 0,0, where it rests until it moves, in the
     # frame's colours, 640x480, written as a binary PPM.
     set(oa_kingdoms_menu_picture
-      --size 640x480 --sha256 1e6a4713194aa8c63a0718d6360509e5ac5c02e4074a2f1c0e30d088d3a7ec0d)
+      --size 640x480 --sha256 ed656c3e0db7b28fd58d3c3a176128620eb98f70266c06425e5f8df073f82a54)
     set(oa_kingdoms_start_check ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_start.py")
     set(oa_kingdoms_window --set SDL_VIDEO_DRIVER=dummy --set SDL_AUDIO_DRIVER=dummy
@@ -222,16 +222,16 @@ if(BUILD_TESTING)
     endfunction()
     set(oa_kingdoms_capture_pointer
       "{\"frame\": 2, \"events\": [{\"kind\": \"pointer_move\", \"x\": 1, \"y\": 0}]}")
-    oa_kingdoms_input_check(menu-pointer 2 8f596d11975ce717cf797cff74a35568f4c9e178e27fc8e1fd335fc669ec3f47 STEPS "${oa_kingdoms_capture_pointer}")
-    oa_kingdoms_input_check(menu-pointer-headless 2 8f596d11975ce717cf797cff74a35568f4c9e178e27fc8e1fd335fc669ec3f47
+    oa_kingdoms_input_check(menu-pointer 2 f703b663b425ea043f2467cea714b22244b80035dc4d8e4f957bd926dad6fce7 STEPS "${oa_kingdoms_capture_pointer}")
+    oa_kingdoms_input_check(menu-pointer-headless 2 f703b663b425ea043f2467cea714b22244b80035dc4d8e4f957bd926dad6fce7
       STEPS "${oa_kingdoms_capture_pointer}" HEADLESS)
     foreach(hover IN ITEMS
-        "options:553:434:1632820d558e583682a059110cc45b286b08eb2903184c9fd6b61c890170538e"
-        "exit:87:432:a298af2605ef9f3b4e215e023f192890a9b00f0effa830914d6acc8e46217d52"
-        "play-computer:121:298:cb7ec4fe17865aa0c1076f5c401bf2cd6f7e914d881e68da1b8e3e50db8b5d13"
-        "play-story:320:300:1f9c60f78a5aed799d02f85593174704ce32c929904d8faf7f64a9fc30592f4e"
-        "play-player:518:300:82ca7b010d4c67db18b2fb3ae4de8661051bb1c9ba6658d9f7a8b749c339972b"
-        "credits:159:107:881321349260b28ed01431adc0763437da996382140d5f867f207fb2b3488bc5")
+        "options:553:434:2842ad3cc7caa6997a5694014e1d3c3cc968f07a9ef7328aff2aa1eb2d92bea8"
+        "exit:87:432:919f9de51e639f539eded83068ddc4dc91219871d04dca01fe55aadccaa4869c"
+        "play-computer:121:298:653b846e07ad9ef0f0ad2b63014d3231dbedded0e6270d9d316479548e8b8eec"
+        "play-story:320:300:39fb9622f064b22b93d8606098921c5efd2625d4ef266cc33d7bf44cf32d9986"
+        "play-player:518:300:69fbb3f34c43e934f8b4460d56653059c27c2f97617c50d78bfc613ab19d2ca3"
+        "credits:159:107:d134dcf7b5eb29e772874ab929f4fa8331beb538e1566e2c4e94a142d80547b7")
       string(REPLACE ":" ";" hover "${hover}")
       list(GET hover 0 control)
       list(GET hover 1 x)
@@ -244,17 +244,17 @@ if(BUILD_TESTING)
       "{\"frame\": 1, \"events\": [{\"kind\": \"pointer_move\", \"x\": 87, \"y\": 432}]}")
     # The press comes before frame 2, so frame 2 already shows it, and the
     # snapshot is of frame 3.
-    oa_kingdoms_input_check(menu-exit-pressed 3 533a4df887ec06d6321ab57ce038b85cabe8707a728c0fa46a4cf60644260132 STEPS
+    oa_kingdoms_input_check(menu-exit-pressed 3 1033b24fbe15e91be91f6002ffeac8144c81b9b96b5ae37fd1ab67c3f5c09d27 STEPS
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}")
-    oa_kingdoms_input_check(menu-exit-dragged-off 5 7137f932fff55aa6c87f877de89ab6f38dce553dd580796c54c7ab3c47df955d STEPS
+    oa_kingdoms_input_check(menu-exit-dragged-off 5 21df555b5c98b150b83f09be87a7876b3fa25001db8de3a04aca0d6fca3e6d93 STEPS
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"pointer_move\", \"x\": 300, \"y\": 300}]}, "
       "{\"frame\": 4, \"events\": [{\"kind\": \"button_up\"}]}")
-    oa_kingdoms_input_check(menu-escape 3 a298af2605ef9f3b4e215e023f192890a9b00f0effa830914d6acc8e46217d52 STEPS
+    oa_kingdoms_input_check(menu-escape 3 919f9de51e639f539eded83068ddc4dc91219871d04dca01fe55aadccaa4869c STEPS
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"key_down\", "
       "\"scancode\": 41, \"keycode\": 27}, {\"kind\": \"key_up\", \"scancode\": 41, "
       "\"keycode\": 27}]}")
-    oa_kingdoms_input_check(menu-not-available 6 8eefbfe93e146777a975a6128b9555dc35f707d2d77a557dd1f070edbc1abc80
+    oa_kingdoms_input_check(menu-not-available 6 adf59afbe976aae7e256f8fba68e02c5e6ec93c79ea71be16d9345551f4a4ec7
       OUTPUT "Options was clicked, which is not available yet.\n"
       "PlayStory was clicked, which is not available yet.\n"
       STEPS "{\"frame\": 2, \"events\": [{\"kind\": \"button_down\", \"x\": 553, \"y\": 434}]}, "
@@ -266,10 +266,22 @@ if(BUILD_TESTING)
       "The run ended after 2 of 10 frames: no snapshot is written.\n"
       STEPS "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"button_up\"}]}")
-    oa_kingdoms_input_check(menu-exit-click-headless 10 a298af2605ef9f3b4e215e023f192890a9b00f0effa830914d6acc8e46217d52
+    oa_kingdoms_input_check(menu-exit-click-headless 10 919f9de51e639f539eded83068ddc4dc91219871d04dca01fe55aadccaa4869c
       OUTPUT "Exit was clicked: the game ends.\n"
       STEPS "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"button_up\"}]}" HEADLESS)
+    # An explicit game locks Play. A remembered one can actually switch.
+    set(oa_kingdoms_switch_check ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_switch.py" $<TARGET_FILE:oa-game>)
+    oa_add_kingdoms_native_check(native-kingdoms-settings ${oa_kingdoms_switch_check} --locked)
+    if(TEST native-kingdoms-settings)
+      set_tests_properties(native-kingdoms-settings PROPERTIES TIMEOUT 360)
+      if(IS_DIRECTORY "${OA_GAME_DIR}")
+        add_test(NAME native-games-kingdoms-switch COMMAND ${oa_kingdoms_switch_check})
+        set_tests_properties(native-games-kingdoms-switch PROPERTIES TIMEOUT 360
+          ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+      endif()
+    endif()
     foreach(check IN LISTS oa_kingdoms_menu_checks)
       if(TEST ${check})
         set_tests_properties(${check} PROPERTIES TIMEOUT 120)

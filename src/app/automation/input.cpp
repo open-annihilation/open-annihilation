@@ -18,6 +18,7 @@
 #include <deque>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -47,7 +48,7 @@ InputState& input_state() {
 
 /// Returns the first touch screen SDL knows of.
 ///
-/// @return its id, or 0 when the machine has none
+/// @return its id, a virtual touch screen on the dummy video driver, or 0 without one
 SDL_TouchID touch_screen() {
     int count = 0;
     SDL_TouchID* devices = SDL_GetTouchDevices(&count);
@@ -56,7 +57,7 @@ SDL_TouchID touch_screen() {
         if (SDL_GetTouchDeviceType(devices[index]) == SDL_TOUCH_DEVICE_DIRECT)
             found = devices[index];
     SDL_free(devices);
-    return found;
+    return found == 0 ? virtual_touch_screen() : found;
 }
 
 /// Pushes made events onto SDL's event queue, holding what each holds down
@@ -149,6 +150,18 @@ void let_go(const CheckHost& check, const AutomationHost& automation, HeldDevice
         up.button.clicks = 1;
         up.button.x = held.pointer_x;
         up.button.y = held.pointer_y;
+        (void)SDL_PushEvent(&up);
+    }
+    for (bool& down : held.pad) {
+        if (!std::exchange(down, false))
+            continue;
+        const auto button = &down - held.pad.data();
+        SDL_Event up{};
+        up.type = SDL_EVENT_GAMEPAD_BUTTON_UP;
+        up.gbutton.timestamp = now;
+        up.gbutton.which = 0;
+        up.gbutton.down = false;
+        up.gbutton.button = static_cast<uint8_t>(button);
         (void)SDL_PushEvent(&up);
     }
     std::optional<SDL_TouchID> touch;

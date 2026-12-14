@@ -6,6 +6,7 @@
 // start is refused while the first is up, including during its shutdown,
 // and is allowed once shutdown has returned. A create that is null, returns
 // false or throws leaves nothing running and calls no shutdown.
+#include "oa/app/shell/extension.hpp"
 #include "oa/app/shell/game_hooks.hpp"
 
 #include "oa/test/check.hpp"
@@ -65,6 +66,7 @@ void produce_frame(void* context) {
 
 void shutdown_game(void* context) {
     auto* probe = static_cast<Probe*>(context);
+    OA_CHECK(GameSession::active());
     ++probe->shutdowns;
     if (probe->block == nullptr)
         return;
@@ -94,8 +96,11 @@ GameHooks hooks_for(Probe& probe) {
 void a_run_loops_until_receive_ends_it_and_shuts_down_once() {
     Probe probe;
     GameSession session;
+    OA_CHECK(!GameSession::active());
     OA_CHECK(session.start(hooks_for(probe)));
+    OA_CHECK(GameSession::active());
     session.drive();
+    OA_CHECK(!GameSession::active());
     session.drive();
     OA_CHECK(probe.creates == 1);
     OA_CHECK(probe.receives == 3);
@@ -261,6 +266,23 @@ void a_null_shutdown_still_allows_another_start() {
     OA_CHECK(probe.shutdowns == 1);
 }
 
+void shell_hooks_belong_to_the_process() {
+    using namespace oa::app;
+    ShellExtension before;
+    before.text = [](void*, ExtensionText) { return "Help"; };
+    before.switch_handler = [](void*) -> const ShellSwitchHandler* { return nullptr; };
+    auto after = before;
+    OA_CHECK(before == after);
+    after.text = nullptr;
+    OA_CHECK(before != after);
+    after = before;
+    after.switch_handler = nullptr;
+    OA_CHECK(before != after);
+    after = before;
+    after.context = &before;
+    OA_CHECK(before != after);
+}
+
 void drive_without_a_start_does_nothing() {
     Probe probe;
     GameSession session;
@@ -281,5 +303,6 @@ int main() {
     destroying_a_session_without_drive_shuts_the_game_down();
     a_null_shutdown_still_allows_another_start();
     drive_without_a_start_does_nothing();
+    shell_hooks_belong_to_the_process();
     return oa::test::check_exit_status();
 }

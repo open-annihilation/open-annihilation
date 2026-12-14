@@ -8,6 +8,7 @@
 #include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/app/hook_call.hpp"
 
+#include "oa/platform/allocator.hpp"
 #include "oa/test/check.hpp"
 
 #include <cstring>
@@ -435,6 +436,19 @@ void check_missing_init() {
     OA_CHECK(threw);
 }
 
+void check_table_storage() {
+    const auto before = oa::platform::heap_stats();
+    {
+        const ExtensionList empty({}, true);
+        const auto live = oa::platform::heap_stats();
+        OA_CHECK(live.live_blocks == before.live_blocks + 1);
+        OA_CHECK(live.live_bytes > before.live_bytes);
+    }
+    const auto after = oa::platform::heap_stats();
+    OA_CHECK(after.live_blocks == before.live_blocks);
+    OA_CHECK(after.live_bytes == before.live_bytes);
+}
+
 void check_this_build_starts() {
     const RunningExtensions online;
     const auto stayed = offer_war_room(online.table());
@@ -457,6 +471,7 @@ int main() {
     check_call_hook_resets();
     check_other_exception();
     check_missing_init();
+    check_table_storage();
     check_this_build_starts();
     return oa::test::check_exit_status();
 }

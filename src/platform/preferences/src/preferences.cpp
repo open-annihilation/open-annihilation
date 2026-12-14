@@ -521,4 +521,26 @@ void overwrite(const std::filesystem::path& file, const Values& values) {
     if (!output)
         throw io_error("cannot rewrite preferences", file);
 }
+
+void remember_last_game(Values& values, std::string_view game_id) {
+    if (game_id != "totala" && game_id != "kingdoms")
+        return;
+    values[std::string(last_game_key)] = std::string(game_id);
+}
+
+std::optional<std::string> last_game(const Values& values) {
+    const auto found = values.find(std::string(last_game_key));
+    if (found == values.end())
+        return std::nullopt;
+    if (found->second == "totala" || found->second == "kingdoms")
+        return found->second;
+    return std::nullopt;
+}
+
+std::filesystem::path game_files_folder(const std::filesystem::path& root, GameScope game) {
+    if (game == GameScope::kingdoms)
+        return root / "Kingdoms";
+    return root;
+}
+
 } // namespace oa::platform::preferences

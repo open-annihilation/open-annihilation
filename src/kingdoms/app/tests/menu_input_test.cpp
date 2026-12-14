@@ -268,6 +268,19 @@ void exit_is_pressed_while_held_and_ends_the_game_when_let_go_over_it() {
     OA_CHECK((menu.sounds() == std::vector<std::string>{"previous.wav", "Default"}));
 }
 
+void resume_returns_from_pause_only_on_release() {
+    auto root = main_menu();
+    root.children[options].name = span("Resume");
+    MenuInput menu(root);
+    (void)menu.handle(move(553, 434));
+    OA_CHECK(menu.handle(press(553, 434)));
+    OA_CHECK(!menu.resumed());
+    OA_CHECK(menu.handle(release(553, 434)));
+    OA_CHECK(menu.resumed());
+    OA_CHECK(!menu.quit());
+    OA_CHECK(menu.take_reports().empty());
+}
+
 void a_button_let_go_off_it_does_nothing() {
     MenuInput menu(main_menu());
     (void)menu.handle(move(553, 434));
@@ -399,7 +412,13 @@ void captions_and_keys_are_translated() {
     OA_CHECK(menu_key(' ') == ' ');
     OA_CHECK(menu_key('A') == 0);
     OA_CHECK(menu_key('{') == 0);
-    OA_CHECK(menu_key(0x4000004f) == 0);
+    OA_CHECK(menu_key(9) == 9);
+    OA_CHECK(menu_key(0x4000003b) == 0x4000003b);
+    OA_CHECK(menu_key(0x4000004f) == 0x4000004f);
+    OA_CHECK(menu_key(0x40000050) == 0x40000050);
+    OA_CHECK(menu_key(0x40000051) == 0x40000051);
+    OA_CHECK(menu_key(0x40000052) == 0x40000052);
+    OA_CHECK(menu_key(0x40000053) == 0);
     oa::kingdoms::app::HitBox box;
     OA_CHECK(oa::kingdoms::app::movie_hit_box("playstory", box));
     OA_CHECK(box.x == 289 && box.y == 217 && box.width == 62 && box.height == 168);
@@ -449,12 +468,24 @@ void the_input_file_is_read_step_by_step() {
         read_input_script(R"({"steps": [{"frame": 0, "events": []}]})").problem ==
         "Step 1 of the input file needs a frame from 1, after the step before it."
     );
+    const auto touch = read_input_script(
+        R"({"menu":"mainmenu","steps":[{"frame":1,"events":[{"kind":"finger_down","x":1,"y":1}]}]})"
+    );
+    OA_CHECK(touch.problem.empty() && touch.earlier_menu);
     OA_CHECK(
-        read_input_script(
-            R"({"steps": [{"frame": 1, "events": [{"kind": "finger_down", "x": 1, "y": 1}]}]})"
-        )
-            .problem ==
-        "Step 1 of the input file touches the screen: the menu takes a pointer and keys."
+        touch.steps.size() == 1 && touch.steps[0].events.size() == 1 &&
+        touch.steps[0].events[0].kind == automation::InputKind::finger_down
+    );
+    OA_CHECK(!script.earlier_menu);
+    const auto title = read_input_script(R"({"menu":"mainmenu1","steps":[]})");
+    OA_CHECK(title.problem.empty() && !title.earlier_menu);
+    OA_CHECK(
+        read_input_script(R"({"menu":"other","steps":[]})").problem ==
+        "The input file's menu must be mainmenu or mainmenu1."
+    );
+    OA_CHECK(
+        read_input_script(R"({"menu":1,"steps":[]})").problem ==
+        "The input file's menu must be a name."
     );
     OA_CHECK(read_input_script(R"({"steps": [{"frame": 1, "events": [{"kind": "fly"}]}]})")
                  .problem.starts_with("Step 1 of the input file: "));
@@ -466,6 +497,7 @@ int main() {
     the_help_line_names_the_control_under_the_pointer();
     the_hit_boxes_take_their_far_edges();
     exit_is_pressed_while_held_and_ends_the_game_when_let_go_over_it();
+    resume_returns_from_pause_only_on_release();
     a_button_let_go_off_it_does_nothing();
     the_other_controls_say_they_are_not_available();
     escape_clicks_what_the_help_text_names();

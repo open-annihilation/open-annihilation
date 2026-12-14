@@ -57,6 +57,11 @@ class GameSession {
     GameSession(GameSession&&) = delete;
     GameSession& operator=(GameSession&&) = delete;
 
+    /// Tells whether a game owns the session, including during its shutdown.
+    ///
+    /// @return true until that game's shutdown hook returns
+    [[nodiscard]] static bool active() noexcept;
+
     /// Starts the game.
     ///
     /// Returns false when create is null or returns false. Throws

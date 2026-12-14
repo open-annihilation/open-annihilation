@@ -31,6 +31,7 @@
 #include "oa/app/update/build.hpp"
 #include "oa/app/update/centre.hpp"
 #include "oa/ui/engine_settings/file_types.hpp"
+#include "oa/ui/settings/settings.hpp"
 #include "oa/ui/first_run/first_run.hpp"
 #include "oa/netgame/presence.hpp"
 #include "oa/app/view_rules.hpp"
@@ -2406,6 +2407,54 @@ settings::Dialog& Runtime::open_engine_settings_dialog(settings::DialogKind kind
             page.state = desc.state;
             pages.push_back(std::move(page));
         }
+        namespace games = oa::ui::settings;
+        auto request = games::current_request();
+        request.during_match = screen_ != Screen::main_menu;
+        const games::Screen games_page = games::open_games(request);
+        const games::Control& play = games_page.controls[0];
+        auto& rows = state.games_rows;
+        rows.clear();
+        rows.push_back(kit::heading<kit::PreferenceModel>("totala", "Total Annihilation"));
+        rows.push_back(
+            kit::text<kit::PreferenceModel>(
+                "playing", games_page.playing_badge, [](const kit::PreferenceModel&) {
+                    return std::string("3.1c");
+                }
+            )
+        );
+        rows.push_back(
+            kit::heading<kit::PreferenceModel>("kingdoms", "Total Annihilation: Kingdoms")
+        );
+        if (games_page.locked) {
+            rows.push_back(kit::text<kit::PreferenceModel>("locked", games_page.locked, nullptr));
+        } else {
+            rows.push_back(
+                kit::value_and_button<kit::PreferenceModel>(
+                    play.id,
+                    games_page.message ? games_page.message : "v4.0BB",
+                    nullptr,
+                    play.label_key,
+                    {},
+                    static_cast<kit::ActionId>(play.action)
+                )
+            );
+            rows.back().control_width = play.width;
+        }
+        settings::RegisteredPage games_section;
+        games_section.id = "games";
+        games_section.title = oa::data::languages::interface_text(games_page.title);
+        games_section.owner = "Open Annihilation";
+        games_section.rows = rows.data();
+        games_section.row_count = rows.size();
+        games_section.state = this;
+        games_section.minimum_height = games::minimum_target;
+        games_section.act = [](void* context, kit::ActionId action) {
+            auto& runtime = *static_cast<Runtime*>(context);
+            if (action == static_cast<kit::ActionId>(games::Action::play_this_game) ||
+                action == static_cast<kit::ActionId>(games::Action::locate))
+                runtime.ask_game_switch();
+        };
+        pages.push_back(std::move(games_section));
         settings::set_registered_pages(dialog, pages, preference_values_);
     }
     // On macOS the six switches show what the system reports now, not the

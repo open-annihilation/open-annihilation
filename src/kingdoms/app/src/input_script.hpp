@@ -27,6 +27,8 @@ struct InputStep {
 
 /// The steps of a file, or why it cannot be read.
 struct InputScript {
+    /// Which of the two installed main menus opens.
+    bool earlier_menu{false};
     /// The steps, their frames rising.
     std::vector<InputStep> steps{};
     /// Empty when the file was read; otherwise what is wrong with it.
@@ -38,8 +40,8 @@ struct InputScript {
 /// The file is one JSON object whose member `steps` is a list of objects,
 /// each with `frame`, a whole number from 1, larger than the frame before
 /// it, and `events`, a list of an input request's events
-/// (oa::app::automation::decode_input_events). Finger events are refused:
-/// the menu takes a pointer and keys.
+/// (oa::app::automation::decode_input_events). A `menu` of `mainmenu` opens
+/// the earlier screen instead of the usual `mainmenu1`.
 ///
 /// @param text the file's text
 /// @return the steps, or the reason they cannot be read

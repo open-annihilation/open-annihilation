@@ -19,7 +19,7 @@ def main():
         home = Path(scratch).resolve()
         env = dict(os.environ, HOME=str(home), SDL_VIDEO_DRIVER="dummy",
                    SDL_AUDIO_DRIVER="dummy", SDL_RENDER_DRIVER="software",
-                   XDG_DATA_HOME=str(home / "data"), XDG_CONFIG_HOME=str(home / "config"))
+                   XDG_DATA_HOME=str(home / "offline-data"), XDG_CONFIG_HOME=str(home / "config"))
         source = env.pop("OA_KINGDOMS_GAME_DIR")
         preferences = native_offline.ensure(home / "preferences.conf")
         common = [*sys.argv[1:], "--preferences-file", str(preferences),
@@ -38,7 +38,7 @@ def main():
         subprocess.run([*common, "--headless-check", "--snapshot", str(picture)],
                        cwd=home, env=env, check=True)
         digest = hashlib.sha256(picture.read_bytes()).hexdigest()
-        if digest != "1e6a4713194aa8c63a0718d6360509e5ac5c02e4074a2f1c0e30d088d3a7ec0d":
+        if digest != "ed656c3e0db7b28fd58d3c3a176128620eb98f70266c06425e5f8df073f82a54":
             sys.exit(f"Unexpected Kingdoms main menu: {digest}")
         print(f"Kingdoms main menu from copy: {digest}")
 

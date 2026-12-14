@@ -10,6 +10,7 @@
 #include "engine_settings_state.hpp"
 #include "oa_layer.hpp"
 #include "touch_state.hpp"
+#include "device_events.hpp"
 #include "oa/app/extension.hpp"
 #include "oa/app/shell/input_hints.hpp"
 #include "oa/sim/gameplay_input/order_cursor.hpp"
@@ -415,8 +416,12 @@ bool Runtime::take_touch_event(SDL_Event& event, bool& running) {
 bool TouchDispatchAccess::take_finger(Runtime& runtime, const SDL_Event& event, bool& running) {
     const auto& finger = event.tfinger;
     const auto* made = runtime.touch_state_if_made();
+    // A remote endpoint running on the dummy driver supplies virtual fingers.
+    const bool scripted = runtime.options_.remote_controlled && finger.touchID != 0 &&
+                          finger.touchID == automation::virtual_touch_screen();
     if (!accepted_touch_device(
-            finger.touchID, made != nullptr && made->dispatch.accept_unregistered_touch
+            finger.touchID,
+            scripted || (made != nullptr && made->dispatch.accept_unregistered_touch)
         ))
         return false;
     const bool was_active = runtime.touch_controls_active();

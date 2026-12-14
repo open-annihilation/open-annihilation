@@ -907,16 +907,31 @@ fs::path preference_file(const std::optional<fs::path>& explicit_file) {
     return explicit_file ? *explicit_file : oa::platform::preferences::default_file();
 }
 
-std::optional<std::string> stored_game_directory(const oa::platform::preferences::Values& values) {
-    const auto found = values.find(std::string(kGameDirectoryPreference));
+namespace {
+/// Selects the install preference shared by a game's folder chooser and startup.
+std::string install_folder_key(oa::platform::preferences::GameScope game) {
+    namespace prefs = oa::platform::preferences;
+    return std::string(
+        game == prefs::GameScope::kingdoms ? prefs::kingdoms_install_key : kGameDirectoryPreference
+    );
+}
+} // namespace
+
+std::optional<std::string> stored_game_directory(
+    const oa::platform::preferences::Values& values, oa::platform::preferences::GameScope game
+) {
+    const auto found = values.find(install_folder_key(game));
     if (found == values.end())
         return std::nullopt;
     return found->second;
 }
 
-void remember_game_directory(oa::platform::preferences::Values& values, const fs::path& folder) {
-    values[std::string(kGameDirectoryPreference)] =
-        path_to_utf8(fs::absolute(folder).lexically_normal());
+void remember_game_directory(
+    oa::platform::preferences::Values& values,
+    const fs::path& folder,
+    oa::platform::preferences::GameScope game
+) {
+    values[install_folder_key(game)] = path_to_utf8(fs::absolute(folder).lexically_normal());
 }
 
 fs::path chosen_mod_directory(
@@ -1349,6 +1364,10 @@ oa::data::content_bundles::ContentChoice content_choice_from_preferences(
 
 void set_game_files_overlay(GameFilesOverlay overlay) {
     g_game_files_overlay = overlay;
+}
+
+GameFilesOverlay game_files_overlay_query() noexcept {
+    return g_game_files_overlay;
 }
 
 fs::path game_files_overlay(

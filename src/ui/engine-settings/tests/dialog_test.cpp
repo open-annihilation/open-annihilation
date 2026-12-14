@@ -12115,6 +12115,84 @@ std::vector<std::string> nav_texts(const settings::Dialog& dialog) {
     return texts;
 }
 
+/// A swipe on a section entry scrolls the list without choosing the entry.
+/// The final page can ask for a full finger target on both its entry and
+/// its action. A tap or a key sends that action before the dialog closes.
+void a_finger_reaches_a_registered_action() {
+    kit::PreferenceRow row =
+        kit::value_and_button<kit::PreferenceModel>("play", "Installed", nullptr, "Play", {}, 17);
+    row.control_width = 196;
+    std::vector<kit::ActionId> actions;
+    settings::RegisteredPage page;
+    page.id = "games";
+    page.title = "Games";
+    page.owner = "Open Annihilation";
+    page.rows = &row;
+    page.row_count = 1;
+    page.minimum_height = 44;
+    page.state = &actions;
+    page.act = [](void* context, kit::ActionId action) {
+        static_cast<std::vector<kit::ActionId>*>(context)->push_back(action);
+    };
+    settings::Dialog dialog = opened(Page::controls);
+    settings::set_registered_pages(dialog, std::span(&page, 1), {});
+    const int32_t entry = settings::registered_nav_control(0);
+    CHECK(find_part(settings::dialog_layout(dialog), {}, entry) == nullptr);
+    const Point start = centre(geometry::dialog_list_item(dialog, Page::graphics));
+    const int32_t limit = geometry::nav_layout(dialog).limit;
+    CHECK(limit > 6);
+    CHECK(settings::dialog_finger_down(dialog, start.x, start.y, 22) == DialogAction::redraw);
+    static_cast<void>(settings::dialog_pointer_move(dialog, start.x, start.y - 5));
+    CHECK(dialog.nav_scroll == 0 && dialog.nav_finger_y.has_value());
+    // A mouse press takes over a finger's interrupted swipe.
+    static_cast<void>(settings::dialog_pointer_down(dialog, start.x, start.y));
+    CHECK(!dialog.nav_finger_y);
+    static_cast<void>(settings::dialog_pointer_move(dialog, start.x, start.y - 20));
+    CHECK(dialog.nav_scroll == 0);
+    static_cast<void>(settings::dialog_pointer_up(dialog, 0, 0));
+    CHECK(settings::dialog_finger_down(dialog, start.x, start.y, 22) == DialogAction::redraw);
+    CHECK(settings::dialog_pointer_move(dialog, start.x, start.y - 6) == DialogAction::redraw);
+    CHECK(dialog.nav_scroll == 6);
+    const int32_t end = start.y - limit - 10;
+    CHECK(settings::dialog_pointer_move(dialog, start.x, end) == DialogAction::redraw);
+    CHECK(dialog.nav_scroll == limit);
+    CHECK(settings::dialog_pointer_up(dialog, start.x, end) == DialogAction::redraw);
+    CHECK(!dialog.nav_finger_y);
+    CHECK(dialog.page == Page::controls);
+    const auto games = find_part(settings::dialog_layout(dialog), {}, entry);
+    CHECK(games != nullptr && games->rect.height == 44);
+    const auto tap = [&](Point point) {
+        CHECK(settings::dialog_finger_down(dialog, point.x, point.y, 22) == DialogAction::redraw);
+        CHECK(settings::dialog_pointer_up(dialog, point.x, point.y) == DialogAction::redraw);
+    };
+    tap(centre(games->rect));
+    CHECK(dialog.page == Page::registered);
+    const auto play = find_part(settings::dialog_layout(dialog), {}, settings::first_row_control);
+    CHECK(play != nullptr && play->text == "Play");
+    CHECK(play->tracking == 0 && play->font == settings::DialogFont::small);
+    CHECK(play->rect.height == 44 && play->rect.width == 196);
+    tap(centre(play->rect));
+    CHECK(actions == std::vector<kit::ActionId>{17});
+    CHECK(settings::dialog_key(dialog, DialogKey::tab) == DialogAction::redraw);
+    CHECK(dialog.focused == settings::first_row_control);
+    CHECK(settings::dialog_key(dialog, DialogKey::enter) == DialogAction::redraw);
+    CHECK((actions == std::vector<kit::ActionId>{17, 17}));
+    CHECK(settings::registered_writes(dialog).empty());
+    // A switch writes its own preference without firing a button action.
+    const auto toggle = kit::preference_toggle("music", "Music", "check.music", "1");
+    page.rows = &toggle;
+    settings::set_registered_pages(dialog, std::span(&page, 1), {});
+    dialog.page = Page::registered;
+    dialog.focused = settings::first_row_control;
+    dialog.focus_shown = true;
+    CHECK(settings::dialog_key(dialog, DialogKey::enter) == DialogAction::changed);
+    const auto button = find_part(settings::dialog_layout(dialog), {}, settings::first_row_control);
+    CHECK(button != nullptr);
+    if (button != nullptr)
+        static_cast<void>(click(dialog, centre(button->rect)));
+    CHECK((actions == std::vector<kit::ActionId>{17, 17}));
+}
+
 /// Registered pages: two owners in order under labelled dividers, sixteen
 /// pages scrolling at Compact with Tab reaching every entry, each page's
 /// rows inside the dialog at every size class, Tab in row order, OK writing
@@ -13542,6 +13620,7 @@ int main(int argc, char** argv) {
         updates_entry_shows_its_badge_where_the_caption_keeps_its_width();
         the_larger_classes_press_each_control_where_it_is_drawn();
         every_control_answers_where_its_fonts_draw_it();
+        a_finger_reaches_a_registered_action();
         registered_pages_list_under_their_owners_and_write_on_ok();
     }
     if (failures != 0)

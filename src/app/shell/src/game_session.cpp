@@ -22,6 +22,10 @@ bool& game_is_running() {
 
 } // namespace
 
+bool GameSession::active() noexcept {
+    return game_is_running();
+}
+
 GameSession::~GameSession() {
     try {
         shutdown_once();

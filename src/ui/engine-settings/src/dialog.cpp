@@ -1243,9 +1243,13 @@ NavLayout nav_layout(const Dialog& dialog, const Sizes* sizes) {
     };
     const auto add_entry = [&](NavPiece entry) {
         entry.kind = NavPiece::Kind::entry;
-        entry.rect = {list_item_left, cursor, sized.list_item_width, nav.entry_height};
+        const int32_t height =
+            entry.registered
+                ? std::max(nav.entry_height, dialog.registered_pages[entry.index].minimum_height)
+                : nav.entry_height;
+        entry.rect = {list_item_left, cursor, sized.list_item_width, height};
         layout.pieces.push_back(std::move(entry));
-        cursor += nav.entry_height;
+        cursor += height;
     };
     bool any = false;
     NavGroup group = NavGroup::play;
@@ -2810,6 +2814,17 @@ DialogAction dialog_pointer_move(Dialog& dialog, int32_t x, int32_t y) {
     const auto finish = [hid](DialogAction action) {
         return hid && action == DialogAction::none ? DialogAction::redraw : action;
     };
+    if (dialog.nav_finger_y && section_entry(dialog, dialog.pressed)) {
+        const int32_t delta = *dialog.nav_finger_y - y;
+        constexpr int32_t drag_distance = 6;
+        if (dialog.dragging || std::abs(delta) >= drag_distance) {
+            const auto nav = layout::nav_layout(dialog);
+            dialog.nav_scroll = std::clamp(dialog.nav_scroll + delta, int32_t{0}, nav.limit);
+            dialog.nav_finger_y = y;
+            dialog.dragging = true;
+            return DialogAction::redraw;
+        }
+    }
     layout::ScrolledRows open = drawn_rows(dialog);
     // An open list marks the item under the pointer.
     if (const auto list = open_list(dialog, open)) {
@@ -2850,6 +2865,7 @@ DialogAction dialog_pointer_move(Dialog& dialog, int32_t x, int32_t y) {
 }
 
 DialogAction dialog_pointer_down(Dialog& dialog, int32_t x, int32_t y) {
+    dialog.nav_finger_y.reset();
     dialog.finger_shift_x = 0;
     dialog.finger_shift_y = 0;
     note_pointer(dialog, x, y);
@@ -2937,11 +2953,14 @@ DialogAction dialog_finger_down(Dialog& dialog, int32_t x, int32_t y, int32_t re
     if (press_held(dialog)) {
         dialog.finger_shift_x = target.x - x;
         dialog.finger_shift_y = target.y - y;
+        if (section_entry(dialog, dialog.pressed))
+            dialog.nav_finger_y = target.y;
     }
     return action;
 }
 
 DialogAction dialog_pointer_up(Dialog& dialog, int32_t x, int32_t y) {
+    dialog.nav_finger_y.reset();
     // A finger's release lands as its press was moved; the next press
     // starts afresh.
     if (press_held(dialog)) {

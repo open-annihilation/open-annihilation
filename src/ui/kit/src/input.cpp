@@ -637,6 +637,8 @@ strip_levels(const Control& control, const Rect& area, const LevelsLook& look) {
     entry.shown = in_view(control);
     entry.enabled = control.enabled;
     entry.focused = interaction.focused != no_control && interaction.focused == control.id;
+    if (control.kind == ControlKind::button)
+        entry.pressed = interaction.pressed == control.id;
     entry.checked = control.checked;
     entry.text = control.text;
     entry.focusable = control.focusable;

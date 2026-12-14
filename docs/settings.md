@@ -28,6 +28,7 @@ Accessibility have a second picture of their end.
 ## Contents
 
 - [Opening the settings](#opening-the-settings)
+- [Games](#games)
 - [OK, Cancel and Restore defaults](#ok-cancel-and-restore-defaults)
 - [Controls](#controls)
 - [Engine Limits](#engine-limits)
@@ -104,6 +105,48 @@ middle. **Reset window positions**, in
 A mod's own options are not here: where a mod's profile turns them on,
 Ctrl+F2 in a match opens them in a dialog of their own
 ([ui.options-dialog](mods/standard-hacks/ui.options-dialog.md)).
+
+## Games
+
+If Open Annihilation finds both games and you have no last game, it
+opens **Choose a game** in neutral colours. Select **Play** with the
+arrow keys and Enter, the pad's directions and A, or a tap. On the next
+ordinary start it opens the game you last played. If that game's folder
+has gone missing, the chooser lets you locate it or play the other game.
+**Locate…** (**Set up…** on a phone) opens the game's file chooser.
+
+On either main menu, use the left medallion to switch games when both
+are installed. The right OA medallion opens settings. In Total
+Annihilation choose **Games** in the list of sections. In Kingdoms the
+OA medallion opens **Games** directly, in Kingdoms colours. The page
+marks the game you are playing and offers **Play this game** for the
+other one, or a way to find its files.
+
+- In Total Annihilation, Tab or the pad's right shoulder button moves
+  between menu controls. In Kingdoms use Left and Right.
+- Press Enter or A, click or tap. A medallion's target is at least 44
+  points square, including the smaller one beside **Resume**.
+- **OK** closes the current game and opens the other's main menu in
+  the same process. **Cancel**, Escape or B backs out.
+- Starting with `--game totala` or `--game kingdoms` locks switching
+  for this run and leaves your remembered choice alone. Switching is
+  also locked during a match. TA network launches and recordings go
+  straight to Total Annihilation, even if you last played Kingdoms.
+
+Kingdoms currently reaches the main menu. F2 or the pad's Start button
+previews the single-player pause menu. Hover **Play the Machine** for
+skirmish or **Play an Opponent** for multiplayer before pressing it.
+The OA medallion beside **Resume** opens Games with switching locked.
+These are previews. Kingdoms cannot start a match or load a save yet.
+The other OA settings sections in Kingdoms, demo actions, Atlas and
+buttons to open or change an installed folder are unavailable here.
+
+Each game remembers its own installation folder. Both use the same
+interface language. Mods, Common Tweaks and Developer settings apply
+to Total Annihilation. Kingdoms does not read or change those settings.
+Total Annihilation keeps its existing user folder. Kingdoms uses the
+**Kingdoms** subfolder of **Open Annihilation** for its copy and its
+own files. An earlier Kingdoms folder choice is carried forward.
 
 ## OK, Cancel and Restore defaults
 

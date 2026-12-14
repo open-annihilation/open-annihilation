@@ -5,6 +5,9 @@
 // read with its fields and their defaults, as a client sends a click, a
 // typed character and a held key; and the events that cannot be read,
 // each refused with what is wrong and the field it is in.
+#ifdef OA_TEST_DEVICE_EVENTS
+#include "device_events.hpp"
+#endif
 #include "input_events.hpp"
 #include "oa/test/check.hpp"
 
@@ -101,6 +104,30 @@ void check_read() {
         OA_CHECK((*others)[3].finger == 0 && (*others)[3].space == automation::PointSpace::game);
     }
 
+    using automation::PadButton;
+    const auto pad = decode(
+        R"({"events":[{"kind":"pad_down","button":"a"},{"kind":"pad_up","button":"b"},)"
+        R"({"kind":"pad_down","button":"left"},{"kind":"pad_up","button":"right"},)"
+        R"({"kind":"pad_down","button":"up"},{"kind":"pad_up","button":"down"},)"
+        R"({"kind":"pad_down","button":"lb"},{"kind":"pad_up","button":"rb"},)"
+        R"({"kind":"pad_down","button":"start"}]})",
+        error
+    );
+    OA_CHECK(pad && pad->size() == 9);
+    if (pad && pad->size() == 9) {
+        OA_CHECK((*pad)[0].kind == InputKind::pad_down && (*pad)[0].pad == PadButton::a);
+        OA_CHECK((*pad)[1].kind == InputKind::pad_up && (*pad)[1].pad == PadButton::b);
+        OA_CHECK((*pad)[2].pad == PadButton::left);
+        OA_CHECK((*pad)[3].pad == PadButton::right);
+        OA_CHECK((*pad)[4].pad == PadButton::up);
+        OA_CHECK((*pad)[5].pad == PadButton::down);
+        OA_CHECK((*pad)[6].pad == PadButton::lb);
+        OA_CHECK((*pad)[7].pad == PadButton::rb);
+        OA_CHECK((*pad)[8].pad == PadButton::start);
+    }
+    OA_CHECK(refused(R"({"events":[{"kind":"pad_down"}]})", "no gamepad button"));
+    OA_CHECK(refused(R"({"events":[{"kind":"pad_up","button":"f"}]})", "unknown gamepad button"));
+
     const auto none = decode(R"({"events":[]})", error);
     OA_CHECK(none && none->empty());
 }
@@ -146,10 +173,58 @@ void check_refused() {
     OA_CHECK(refused(many, "more than"));
 }
 
+#ifdef OA_TEST_DEVICE_EVENTS
+/// A held pad button keeps input active until its own release.
+void check_pad_steps() {
+    const automation::WindowPlacement placement{};
+    automation::StepMaker maker(placement, {}, 0, 0);
+    automation::InputEvent press;
+    press.kind = InputKind::pad_down;
+    press.pad = automation::PadButton::start;
+    OA_CHECK(!maker.held().any());
+    const auto before = SDL_GetTicksNS();
+    OA_CHECK(maker.make(press, 0, false));
+    OA_CHECK(maker.held().any());
+    OA_CHECK(maker.held().pad[SDL_GAMEPAD_BUTTON_START]);
+    press.kind = InputKind::pad_up;
+    OA_CHECK(maker.make(press, 0, false));
+    OA_CHECK(!maker.held().any());
+    const auto& steps = maker.steps();
+    OA_CHECK(steps.size() == 2);
+    if (steps.size() == 2) {
+        OA_CHECK(steps[0].event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
+        const auto pressed = steps[0].event.gbutton.timestamp;
+        const auto released = steps[1].event.gbutton.timestamp;
+        OA_CHECK(before <= pressed && pressed <= released && released <= SDL_GetTicksNS());
+        OA_CHECK(steps[0].event.gbutton.which == 0);
+        OA_CHECK(steps[0].event.gbutton.button == SDL_GAMEPAD_BUTTON_START);
+        OA_CHECK(steps[0].event.gbutton.down);
+        OA_CHECK(steps[1].event.type == SDL_EVENT_GAMEPAD_BUTTON_UP);
+        OA_CHECK(steps[1].event.gbutton.which == 0);
+        OA_CHECK(steps[1].event.gbutton.button == SDL_GAMEPAD_BUTTON_START);
+        OA_CHECK(!steps[1].event.gbutton.down);
+    }
+}
+#endif
+
 } // namespace
 
 int main() {
     check_read();
     check_refused();
+#ifdef OA_TEST_DEVICE_EVENTS
+    OA_CHECK(automation::virtual_touch_screen() == 0);
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    OA_CHECK(SDL_Init(SDL_INIT_VIDEO));
+    OA_CHECK(automation::virtual_touch_screen() == 1);
+    check_pad_steps();
+    SDL_Quit();
+    // A headless driver that can supply real devices must not invent one.
+    SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "offscreen", SDL_HINT_OVERRIDE);
+    if (SDL_Init(SDL_INIT_VIDEO)) {
+        OA_CHECK(automation::virtual_touch_screen() == 0);
+        SDL_Quit();
+    }
+#endif
     return oa::test::check_exit_status();
 }

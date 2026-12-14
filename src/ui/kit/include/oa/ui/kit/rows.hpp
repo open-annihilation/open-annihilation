@@ -1027,6 +1027,8 @@ struct RowPlacement {
     int32_t control_height{};
     /// 0 keeps a text field at field_height. Above 0, the field takes this height.
     int32_t field_height{};
+    /// A value row may give its button more room for a finger.
+    int32_t minimum_button_height{};
 };
 
 /// One row, placed. An empty rectangle is a part the row does not have.

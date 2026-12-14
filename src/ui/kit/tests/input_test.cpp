@@ -968,6 +968,7 @@ void automation_reads_the_named_controls() {
     kit::Interaction interaction;
     interaction.focus_shown = true;
     interaction.focused = 1;
+    interaction.pressed = 1;
     const std::vector<kit::AutomationEntry> entries = kit::automation_entries(list, interaction);
     OA_CHECK(entries.size() == 4u);
     OA_CHECK(entries[0].name == "screen.ok");
@@ -976,6 +977,7 @@ void automation_reads_the_named_controls() {
     OA_CHECK(entries[0].rect.width == 30 && entries[0].rect.height == 16);
     OA_CHECK(entries[0].shown && entries[0].enabled && entries[0].focused && entries[0].checked);
     OA_CHECK(entries[0].text == "OK");
+    OA_CHECK(entries[0].pressed && !entries[3].pressed);
     OA_CHECK(entries[1].name == "screen.row");
     OA_CHECK(!entries[1].shown && !entries[1].focused);
     OA_CHECK(entries[1].text == "A row");
@@ -984,10 +986,11 @@ void automation_reads_the_named_controls() {
     OA_CHECK(entries[3].name == "screen.ok" && !entries[3].focused);
 
     interaction.focus_shown = false;
+    interaction.pressed = kit::no_control;
     const std::vector<kit::AutomationEntry> plain = kit::automation_entries(list, interaction);
     // The tree names the focused control from the moment it is focused,
     // whether or not the ring is drawn.
-    OA_CHECK(plain[0].focused);
+    OA_CHECK(plain[0].focused && !plain[0].pressed);
     OA_CHECK(!plain[1].focused);
 
     OA_CHECK(kit::control_named(list, "screen.ok") == 1);

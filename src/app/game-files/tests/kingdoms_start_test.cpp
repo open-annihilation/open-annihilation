@@ -113,7 +113,11 @@ void desktop(const fs::path& root) {
     options.game = "tak";
     const auto file = root / "desktop.conf";
     options.preferences_file = file;
-    prefs::save(file, {{"keep", "unchanged"}});
+    const auto ta_folder = root / "Total Annihilation";
+    prefs::Values values{{"keep", "unchanged"}, {"open-annihilation.mod-directory", "ridge"}};
+    remember_game_directory(values, ta_folder);
+    prefs::save(file, values);
+    OA_CHECK(!stored_game_directory(prefs::load(file), prefs::GameScope::kingdoms));
     const auto source = root / "installed";
     const auto copy = root / "Open Annihilation" / "Kingdoms";
     install(source);
@@ -124,9 +128,20 @@ void desktop(const fs::path& root) {
     OA_CHECK(run.paths.data_folder == copy.parent_path());
     const auto saved = prefs::load(file);
     OA_CHECK(saved.at("keep") == "unchanged");
-    OA_CHECK(saved.at("kingdoms-folder") == path_to_utf8(source));
+    OA_CHECK(saved.at("open-annihilation.mod-directory") == "ridge");
+    OA_CHECK(saved.contains("open-annihilation.game-directory"));
+    OA_CHECK(stored_game_directory(saved) == path_to_utf8(ta_folder));
+    OA_CHECK(stored_game_directory(saved, prefs::GameScope::kingdoms) == path_to_utf8(source));
+    OA_CHECK(saved.contains("open-annihilation.kingdoms.game-directory"));
+    auto changed = saved;
+    remember_game_directory(changed, root / "moved");
+    prefs::save(file, changed);
+    const auto reloaded = prefs::load(file);
+    OA_CHECK(stored_game_directory(reloaded) == path_to_utf8(root / "moved"));
+    OA_CHECK(stored_game_directory(reloaded, prefs::GameScope::kingdoms) == path_to_utf8(source));
     options.game_dir.clear();
     run = {};
+    run.quit = true;
     OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
     OA_CHECK(!run.asked && run.folder == source);
     install(copy);
@@ -153,7 +168,7 @@ void desktop(const fs::path& root) {
     OA_CHECK(!start_named_game(options, games, {}, {}, choose));
     OA_CHECK(run.asked && !run.started);
     OA_CHECK(options.game == "totala" && options.game_dir == root / "other");
-    OA_CHECK(prefs::load(file) == saved);
+    OA_CHECK(prefs::load(file) == changed);
 }
 
 /// A device ignores desktop selections and always starts from its copy.
@@ -175,6 +190,18 @@ void device(const fs::path& root) {
     };
     OA_CHECK(start_named_game(options, games, missing, {}, choose) == 17);
     OA_CHECK(!run.asked && run.folder == root / "external");
+    const auto migrated = prefs::load(file);
+    OA_CHECK(!migrated.contains("kingdoms-folder"));
+    OA_CHECK(!stored_game_directory(migrated));
+    OA_CHECK(
+        migrated.at("open-annihilation.kingdoms.game-directory") == path_to_utf8(root / "external")
+    );
+    auto stale = migrated;
+    stale["kingdoms-folder"] = "obsolete";
+    prefs::save(file, stale);
+    options.game_dir.clear();
+    OA_CHECK(start_named_game(options, games, missing, {}, choose) == 17);
+    OA_CHECK(prefs::load(file) == migrated);
     options.game_dir.clear();
     missing.game_folder = [](void*, std::string*) { return true; };
     OA_CHECK(start_named_game(options, games, missing, {}, choose) == 17);
@@ -190,7 +217,10 @@ void device(const fs::path& root) {
     run.choice = {copy, "kingdoms", {}};
     OA_CHECK(start_named_game(options, games, hooks, {}, choose) == 17);
     OA_CHECK(run.asked && run.paths.game_folder == copy && run.folder == copy);
-    OA_CHECK(prefs::load(file).at("kingdoms-folder") == path_to_utf8(root / "external"));
+    OA_CHECK(
+        prefs::load(file).at("open-annihilation.kingdoms.game-directory") ==
+        path_to_utf8(root / "external")
+    );
     install(copy);
     options.game_dir.clear();
     run = {};

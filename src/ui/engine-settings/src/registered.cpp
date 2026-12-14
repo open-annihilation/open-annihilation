@@ -113,6 +113,7 @@ RegisteredContent registered_content(const Dialog& dialog, const geometry::Sizes
     placement.row_padding = geometry::row_padding;
     placement.tall = tall;
     placement.first_control = first_row_control;
+    placement.minimum_button_height = page->minimum_height;
     geometry::modern_control_heights(placement, dialog, sized.size_class);
     kit::PlacedRows placed = kit::place_rows(views, placement);
     content.scroll = kit::rows_scroll(
@@ -201,6 +202,9 @@ void append_registered_content(
             keep(LayoutPart{area, view.text, DialogFont::regular, 0, row.control});
             break;
         case kit::RowKind::value_and_button:
+            if (!view.buttons.empty())
+                keep(LayoutPart{area, view.buttons.front(), DialogFont::small, 0, row.control});
+            break;
         case kit::RowKind::buttons:
         case kit::RowKind::link:
         case kit::RowKind::text:
@@ -232,6 +236,8 @@ std::optional<DialogAction> activate_registered(Dialog& dialog, int32_t control)
         return std::nullopt;
     const RegisteredPage& page = dialog.registered_pages[dialog.registered_page];
     const kit::RowResult result = kit::activate(page.rows[index], dialog.registered_values, 0);
+    if (result.event == kit::RowEvent::action && page.act)
+        page.act(page.state, result.action);
     if (result.event == kit::RowEvent::changed)
         return DialogAction::changed;
     return DialogAction::redraw;
@@ -250,6 +256,8 @@ press_registered_row(Dialog& dialog, int32_t control, kit::Point point) {
     const RegisteredPage& page = dialog.registered_pages[dialog.registered_page];
     const kit::RowResult result =
         kit::press(page.rows[index], dialog.registered_values, content.placed.rows[index], point);
+    if (result.event == kit::RowEvent::action && page.act)
+        page.act(page.state, result.action);
     if (result.event == kit::RowEvent::changed)
         return DialogAction::changed;
     return DialogAction::redraw;

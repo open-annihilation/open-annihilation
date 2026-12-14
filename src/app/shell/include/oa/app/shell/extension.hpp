@@ -291,6 +291,9 @@ struct ShellExtension {
     /// @param context ShellExtension::context
     /// @param session the session being destroyed
     void (*release_runtime)(void* context, ShellSession* session){};
+
+    /// Compare every hook and the context it receives across game sessions.
+    bool operator==(const ShellExtension&) const = default;
 };
 
 } // namespace oa::app

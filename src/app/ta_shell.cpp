@@ -7,9 +7,21 @@
 
 #include "photo_clipboard.hpp"
 
+#include "oa/app/extension_list.hpp"
+#include "oa/app/game_directory.hpp"
+#include "oa/app/game_switch.hpp"
+#include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/app/shell/game_hooks.hpp"
+#include "oa/app/shell/platform_hooks.hpp"
+#include "oa/app/shell/game_starts.hpp"
+#include "oa/app/shell/tone_for_game.hpp"
+#include "oa/data/languages/translation.hpp"
+#include "oa/data/languages/unit_texts.hpp"
+#include "oa/platform/allocator.hpp"
 #include "oa/platform/files.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/system.hpp"
+#include "oa/present/game_text.hpp"
 #include "oa/ui/frontend_renderer/game_text.hpp"
 #include "oa/ui/gadget_render.hpp"
 
@@ -19,10 +31,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -61,8 +73,12 @@ struct ShellGameAccess {
     /// Finishes a run the loop has ended.
     [[nodiscard]] static int end_run(Runtime& runtime) { return runtime.end_run(); }
 
-    /// Digests the match the runtime is playing.
-    [[nodiscard]] static uint64_t digest(const Runtime& runtime) {
+    /// Each comparison must have been stepped by the shell. A headless
+    /// match completed during preparation can give the same world digest
+    /// without exercising the frame or presentation hooks.
+    [[nodiscard]] static uint64_t digest(const Runtime& runtime, std::size_t ticks) {
+        if (runtime.frame_drive_.frames != ticks)
+            throw std::runtime_error("the shell did not produce the requested match frames");
         return runtime.match_world_digest();
     }
 
@@ -370,6 +386,9 @@ PlayedMatch play_match(
     const ShellExtension& shell
 ) {
     restore_preferences(preferences);
+    // Every match in this comparison uses the restart path. Only the shell
+    // needs to know whether the two matches have a different game between them.
+    options.check_game_restart = true;
     std::srand(1);
     PlayedRuntime played = play_runtime(
         std::move(options),
@@ -389,7 +408,7 @@ PlayedMatch play_match(
     if (played.runtime == nullptr)
         throw std::runtime_error("the game did not start");
     PlayedMatch played_match;
-    played_match.digest = ShellGameAccess::digest(*played.runtime);
+    played_match.digest = ShellGameAccess::digest(*played.runtime, ticks);
     played_match.tick = ShellGameAccess::tick(*played.runtime);
     played_match.status = played.runtime->finish_minimap_movie(played.status);
     detach_window_place_values();
@@ -416,6 +435,116 @@ void add_path(std::vector<std::string>& argv, const char* flag, const fs::path& 
         return;
     argv.emplace_back(flag);
     argv.push_back(oa::platform::path_to_utf8(path));
+}
+
+/// The process's registrations stay put across a switch. A game must leave
+/// no live session, game-owned hook, folder overlay or engine heap block.
+/// The heap counters cover the engine allocator, including the storage of
+/// Kingdoms' extension table, not third-party or general C++ allocations.
+struct SwitchAudit {
+    const ShellExtension shell;
+    const std::span<const GameStart> starts = registered_game_starts();
+    const oa::platform::HeapStats heap = oa::platform::heap_stats();
+    const PlatformHooks platform = platform_hooks();
+    const GameFilesHooks files = game_files_hooks();
+    const GameFilesOverlay overlay = game_files_overlay_query();
+    const unsigned long process = process_id();
+
+    /// Each registered game extension must be active again before play.
+    void before_match(const ExtensionList& list) const {
+        if (!float_mode_is_active(GameId::totala))
+            throw std::runtime_error("Total Annihilation precision was not restored");
+        if (game_files_overlay_query() != overlay)
+            throw std::runtime_error("Total Annihilation's folder overlay was not restored");
+        for (const auto& item : registered_extensions()) {
+            if (item.game != ExtensionGame::totala)
+                continue;
+            if (!list.active(item.game))
+                throw std::runtime_error("Total Annihilation's extensions are inactive");
+        }
+        if (const auto name = oa::platform::environment_value("OA_CHECK_OVERLAY_EXTENSION")) {
+            if (list.context_of(name->c_str()) == nullptr || overlay == nullptr)
+                throw std::runtime_error("the expansion extension or its overlay is missing");
+        }
+    }
+
+    /// Compares the running process with its state before the first match.
+    void after_shutdown(const ExtensionList& list, const char* game) const {
+        const auto fail = [game](const char* what) {
+            throw std::runtime_error(std::string("game-switch-leaks after ") + game + ": " + what);
+        };
+        if (process_id() != process)
+            fail("process changed");
+        if (GameSession::active())
+            fail("game session still running");
+        const auto registered = registered_game_starts();
+        if (registered.data() != starts.data() || registered.size() != starts.size())
+            fail("game-start registrations changed");
+        if (list.shell() != shell)
+            fail("shell extension hooks changed");
+        if (platform_hooks().context != platform.context ||
+            platform_hooks().window_ready != platform.window_ready ||
+            game_files_hooks().context != files.context ||
+            game_files_hooks().show_picker != files.show_picker)
+            fail("platform hooks changed");
+        if (list.active(ExtensionGame::totala) || list.combined().register_screens ||
+            list.combined().draw_match_overlay || list.combined().run_mode)
+            fail("Total Annihilation extension hooks still active");
+        for (const auto& item : registered_extensions()) {
+            if (item.game == ExtensionGame::totala && list.context_of(item.name) != nullptr)
+                fail(item.name);
+        }
+        if (game_files_overlay_query() != nullptr)
+            fail("folder overlay still installed");
+        if (oa::present::game_text_hooks() != oa::present::GameTextHooks{})
+            fail("game text hooks still installed");
+        if (oa::data::languages::translation_hooks() != oa::data::languages::TranslationHooks{} ||
+            oa::data::languages::unit_text_sink())
+            fail("language hooks still installed");
+        const auto live = oa::platform::heap_stats();
+        if (live.live_blocks != heap.live_blocks || live.live_bytes != heap.live_bytes)
+            fail("live engine heap blocks or bytes changed");
+        std::printf("game-switch-leaks 0 after %s\n", game);
+    }
+};
+
+/// Runs Kingdoms through its registered start with no Total Annihilation
+/// hooks active, then restores Total Annihilation for the second match.
+void visit_kingdoms(const SwitchAudit& audit, ExtensionList& extensions) {
+    const auto folder = oa::platform::environment_value("OA_KINGDOMS_GAME_DIR");
+    if (!folder || folder->empty())
+        throw std::runtime_error("OA_KINGDOMS_GAME_DIR is not set");
+    const GameStart* kingdoms = find_game_start(audit.starts, "kingdoms");
+    if (!kingdoms || !kingdoms->start)
+        throw std::runtime_error("this build cannot start Total Annihilation: Kingdoms");
+
+    const std::vector<std::string> words{
+        "--game", "--game-dir", "--skip-intro", "--mute", "--headless-check", "--frames"
+    };
+    GameStartFacts facts;
+    facts.folder = oa::platform::path_from_utf8(*folder);
+    facts.command_words = words;
+    facts.headless = true;
+    facts.frame_limit = 1;
+    select_tone_set(&oa::platform::kingdoms());
+    apply_float_mode(GameId::kingdoms);
+    const auto before = oa::platform::heap_stats();
+    const int status = kingdoms->start(facts);
+    if (!float_mode_is_active(GameId::kingdoms))
+        throw std::runtime_error("Kingdoms precision changed during the game");
+    if (status != 0)
+        throw std::runtime_error(
+            "Kingdoms returned " + std::to_string(status) + " from the switch"
+        );
+    audit.after_shutdown(extensions, "Kingdoms");
+    if (oa::platform::heap_stats().total_allocations == before.total_allocations)
+        throw std::runtime_error("Kingdoms did not allocate its extension table");
+
+    apply_float_mode(GameId::totala);
+    select_tone_set(&oa::platform::total_annihilation());
+    extensions.activate(ExtensionGame::totala);
+    set_game_files_overlay(audit.overlay);
+    audit.before_match(extensions);
 }
 
 } // namespace
@@ -478,10 +607,11 @@ int run_game_restart_check(
     RendererHost* renderer_host,
     const FullScreenSwitch& full_screen,
     bool attach_window,
-    const ShellExtension& shell
+    const ShellExtension& shell,
+    ExtensionList& extensions
 ) {
     const auto child_flag = oa::platform::environment_value("OA_GAME_RESTART_CHILD");
-    const bool child = child_flag.has_value() && *child_flag == "1";
+    const bool child = !options.check_game_switch && child_flag.has_value() && *child_flag == "1";
     if (!options.match_ticks)
         options.match_ticks = 30;
     if (!options.seed)
@@ -533,6 +663,9 @@ int run_game_restart_check(
         return 0;
     }
 
+    const SwitchAudit audit{shell};
+    if (options.check_game_switch)
+        audit.before_match(extensions);
     const PlayedMatch first = play_match(
         options,
         assets,
@@ -546,6 +679,12 @@ int run_game_restart_check(
         ticks,
         shell
     );
+    if (options.check_game_switch) {
+        extensions.deactivate(ExtensionGame::totala);
+        set_game_files_overlay(nullptr);
+        audit.after_shutdown(extensions, "first Total Annihilation match");
+        visit_kingdoms(audit, extensions);
+    }
     const PlayedMatch second = play_match(
         options,
         assets,
@@ -560,6 +699,24 @@ int run_game_restart_check(
         shell
     );
 
+    if (options.check_game_switch) {
+        extensions.deactivate(ExtensionGame::totala);
+        set_game_files_overlay(nullptr);
+        audit.after_shutdown(extensions, "second Total Annihilation match");
+    }
+#ifdef SDL_PLATFORM_IOS
+    // An app on this platform cannot start a second copy of itself.
+    if (options.check_game_switch) {
+        if (first.digest != second.digest)
+            throw std::runtime_error("The match digest changed after switching games");
+        std::printf(
+            "game-switch: digest %s matches the first match\n", digest_text(first.digest).c_str()
+        );
+        std::printf("game-switch: same process\n");
+        std::fflush(stdout);
+        return 0;
+    }
+#endif
     const std::string executable = oa::platform::program_executable();
     if (executable.empty())
         throw std::runtime_error("the game's program was not found");
@@ -602,10 +759,13 @@ int run_game_restart_check(
         );
     }
     std::printf(
-        "game-restart: digest %s matches a fresh process\n", digest_text(first.digest).c_str()
+        "%s: digest %s matches a fresh process\n",
+        options.check_game_switch ? "game-switch" : "game-restart",
+        digest_text(first.digest).c_str()
     );
+    if (options.check_game_switch)
+        std::printf("game-switch: same process\n");
     std::fflush(stdout);
     return 0;
 }
-
 } // namespace oa::app

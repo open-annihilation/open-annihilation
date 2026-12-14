@@ -907,11 +907,13 @@ PlacedRows place_rows(std::span<const RowView> views, const RowPlacement& placem
             }
             lock_width = std::min(dropped, std::max(width, int32_t{1}));
         }
-        // A switch and a level strip grow with the class. A button stays on
-        // the regular line, as does a lock that has dropped under the label.
+        // A switch and a level strip grow with the class. A button keeps
+        // the regular line unless its page asks for a larger touch target.
         const bool grows = view.kind == RowKind::toggle || view.kind == RowKind::levels;
         const int32_t grown = placement.control_height > 0 ? placement.control_height : line_height;
-        const int32_t control_line = grows ? grown : line_height;
+        const int32_t control_line = view.kind == RowKind::value_and_button
+                                         ? std::max(line_height, placement.minimum_button_height)
+                                         : (grows ? grown : line_height);
         const int32_t label_line = on_label && grows ? grown : line_height;
         int32_t control_top = label_top;
         if (drop_line) {

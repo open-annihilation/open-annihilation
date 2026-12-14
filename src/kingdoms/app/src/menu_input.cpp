@@ -72,7 +72,7 @@ constexpr std::string_view kExitControl = "Exit";
 constexpr std::string_view kHelpControl = "HelpText";
 
 /// The plain buttons of the main menu.
-constexpr std::string_view kPlainButtons[] = {"Options", "Exit"};
+constexpr std::string_view kPlainButtons[] = {"Options", "Exit", "Resume"};
 
 struct MovieBox {
     std::string_view name;
@@ -98,6 +98,17 @@ enum class Role : uint8_t {
 } // namespace
 
 int32_t menu_key(uint32_t keycode) noexcept {
+    switch (keycode) {
+    case menu_keys::tab:
+    case menu_keys::f2:
+    case menu_keys::left:
+    case menu_keys::right:
+    case menu_keys::up:
+    case menu_keys::down:
+        return static_cast<int32_t>(keycode);
+    default:
+        break;
+    }
     const bool letter = keycode >= 'a' && keycode <= 'z';
     const bool digit = keycode >= '0' && keycode <= '9';
     if (keycode == static_cast<uint32_t>(menu_keys::enter) ||
@@ -152,6 +163,7 @@ struct MenuInput::Records {
     int32_t pointer_y{0};
     uint32_t held{0};
     bool quit{false};
+    bool resumed{false};
     std::string help_text{};
     std::vector<std::string> reports{};
     std::vector<std::string> played{};
@@ -329,6 +341,10 @@ struct MenuInput::Records {
     /// The menu hears a control it holds was activated.
     void clicked(oa_ref32 source) {
         const std::string name = name_of(source);
+        if (same_name(name, "Resume")) {
+            resumed = true;
+            return;
+        }
         if (same_name(name, kExitControl)) {
             quit = true;
             reports.push_back(name + " was clicked: the game ends.");
@@ -607,6 +623,8 @@ bool MenuInput::handle(const MenuEvent& event) {
     const auto codes = gui::window_codes();
     WindowMessage message;
     switch (event.kind) {
+    case MenuEvent::Kind::pad:
+        return false;
     case MenuEvent::Kind::move:
         message.code = codes.mouse_move;
         break;
@@ -673,6 +691,10 @@ int32_t MenuInput::pointer_y() const noexcept {
 
 bool MenuInput::quit() const noexcept {
     return records_->quit;
+}
+
+bool MenuInput::resumed() const noexcept {
+    return records_->resumed;
 }
 
 std::vector<std::string> MenuInput::take_reports() {

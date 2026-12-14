@@ -35,6 +35,14 @@ InputScript read_input_script(std::string_view text) {
     if (steps == nullptr || steps->type() != JsonType::array)
         return refused("The input file has no list of steps.");
     InputScript script;
+    if (const auto* menu = parsed->find("menu")) {
+        const auto* name = menu->string();
+        if (name == nullptr)
+            return refused("The input file's menu must be a name.");
+        if (*name != "mainmenu" && *name != "mainmenu1")
+            return refused("The input file's menu must be mainmenu or mainmenu1.");
+        script.earlier_menu = *name == "mainmenu";
+    }
     std::size_t last = 0;
     for (const Json& each : steps->elements()) {
         const Json* frame = each.type() == JsonType::object ? each.find("frame") : nullptr;
@@ -51,14 +59,6 @@ InputScript read_input_script(std::string_view text) {
                 "Step " + std::to_string(script.steps.size() + 1) +
                 " of the input file: " + wrong.message + "."
             );
-        for (const automation::InputEvent& event : *events)
-            if (event.kind == automation::InputKind::finger_down ||
-                event.kind == automation::InputKind::finger_move ||
-                event.kind == automation::InputKind::finger_up)
-                return refused(
-                    "Step " + std::to_string(script.steps.size() + 1) +
-                    " of the input file touches the screen: the menu takes a pointer and keys."
-                );
         last = static_cast<std::size_t>(*number);
         script.steps.push_back(InputStep{last, std::move(*events)});
     }

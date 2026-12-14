@@ -207,4 +207,43 @@ struct MusicOptions {
 /// @param[in,out] options music settings; musicvol becomes 0x20 and cdmode 4,
 ///        and bit 0 of the flag word is set when clear, every other bit kept
 void restore_music_defaults(MusicOptions& options) noexcept;
+
+/// Which game a stored value belongs to.
+enum class GameScope : uint8_t {
+    totala,   ///< Total Annihilation
+    kingdoms, ///< Total Annihilation: Kingdoms
+};
+
+/// The shared key that names the game played last: "totala" or "kingdoms".
+inline constexpr std::string_view last_game_key = "open-annihilation.last-game";
+
+/// Kingdoms' install folder. Total Annihilation keeps open-annihilation.game-directory.
+inline constexpr std::string_view kingdoms_install_key =
+    "open-annihilation.kingdoms.game-directory";
+
+/// Writes the game played last.
+///
+/// A word other than "totala" or "kingdoms" is ignored.
+///
+/// @param[in,out] values the preferences
+/// @param game_id "totala" or "kingdoms"
+void remember_last_game(Values& values, std::string_view game_id);
+
+/// Reads the game played last.
+///
+/// @param values the preferences
+/// @return "totala" or "kingdoms", or nullopt when the key is absent or another word
+[[nodiscard]] std::optional<std::string> last_game(const Values& values);
+
+/// The folder one game keeps the player's files in.
+///
+/// Total Annihilation uses `root` unchanged, so saved games stay where they
+/// are. Kingdoms uses `root/Kingdoms`.
+///
+/// @param root the player's Open Annihilation folder
+/// @param game which game
+/// @return that game's folder
+[[nodiscard]] std::filesystem::path
+game_files_folder(const std::filesystem::path& root, GameScope game);
+
 } // namespace oa::platform::preferences

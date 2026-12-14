@@ -9,7 +9,10 @@
 
 #include "oa/kingdoms/app/hook_call.hpp"
 
+#include "oa/platform/allocator.hpp"
+
 #include <cstring>
+#include <new>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -105,7 +108,17 @@ void install(ListState& state) {
 
 } // namespace
 
-struct ExtensionList::State : ListState {};
+// The list belongs to the game, not the process. Count its actual storage
+// on the engine heap so shutdown can account for it even with no extensions.
+struct ExtensionList::State : ListState {
+    static void* operator new(std::size_t bytes) {
+        if (void* block = oa::platform::heap_alloc(bytes, "Kingdoms extension table"))
+            return block;
+        throw std::bad_alloc();
+    }
+
+    static void operator delete(void* block) noexcept { oa::platform::heap_free(block); }
+};
 
 ExtensionList::ExtensionList(std::span<const RegisteredExtension> extensions, bool running)
     : state_(std::make_unique<State>()) {

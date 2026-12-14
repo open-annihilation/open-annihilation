@@ -243,9 +243,12 @@ bool Runtime::take_pad_event(SDL_Event& event, bool& running) {
     case SDL_EVENT_GAMEPAD_BUTTON_UP: {
         auto& state = pad_state();
         const auto* pad = open_pad_of(state.pads, event.gbutton.which);
-        if (pad == nullptr)
+        // The automation endpoint's virtual pad has no hardware id. Drop
+        // events from a physical controller that is no longer connected.
+        if (pad == nullptr && event.gbutton.which != 0)
             return true;
-        const auto button = button_of(event.gbutton.button, pad->traits.type);
+        const auto button =
+            button_of(event.gbutton.button, pad ? pad->traits.type : pc::PadType::standard);
         if (!button)
             return true;
         const RunningScope scope(state.running, running);

@@ -15,7 +15,7 @@
 #include "oa/app/mod_profile_loader.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/formats/hpi.hpp"
-#include "oa/platform/preferences/identity.hpp"
+#include "oa/platform/preferences.hpp"
 #include "oa/formats/zip.hpp"
 #include "oa/platform/file_time.hpp"
 
@@ -1202,7 +1202,8 @@ bool same_game_file_name(std::string_view left, std::string_view right) noexcept
 }
 
 fs::path kingdoms_copy_folder(const fs::path& open_annihilation_folder) {
-    return open_annihilation_folder / fs::path(std::string(kingdoms_folder_name));
+    namespace prefs = oa::platform::preferences;
+    return prefs::game_files_folder(open_annihilation_folder, prefs::GameScope::kingdoms);
 }
 
 KingdomsReport kingdoms_presence(const fs::path& folder) {

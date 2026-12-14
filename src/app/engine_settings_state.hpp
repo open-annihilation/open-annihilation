@@ -96,6 +96,8 @@ struct Runtime::EngineSettingsState {
     /// which OK writes and Cancel puts back; it outlives the runtime. Null
     /// when no retry cleared them.
     RendererHost* records_host{};
+    /// The Games page's rows live as long as the dialog that lists them.
+    std::vector<oa::ui::kit::PreferenceRow> games_rows{};
     std::optional<oa::ui::engine_settings::Dialog> dialog; ///< the open dialog
     /// The section the dialog showed when it last closed; it opens there,
     /// and on its first section, Controls, the first time.

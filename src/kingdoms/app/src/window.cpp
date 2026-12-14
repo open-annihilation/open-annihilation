@@ -18,6 +18,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <map>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -78,7 +79,10 @@ struct Window::Parts {
     SDL_Window* window{};
     oa::app::RendererHost host{};
     oa::app::TiledTexture texture{};
-    bool video{};
+    /// SDL subsystems opened by this window, including those shared with the shell.
+    SDL_InitFlags subsystems{};
+    /// Pads connected while this menu is open.
+    std::map<SDL_JoystickID, std::unique_ptr<SDL_Gamepad, decltype(&SDL_CloseGamepad)>> pads{};
     bool uploaded{};
     /// The keys, buttons and pointer the pushed events hold.
     oa::app::automation::HeldDevices held{};
@@ -108,7 +112,10 @@ void Window::open(const char* title, int32_t width, int32_t height) {
     Parts& parts = *parts_;
     if (!SDL_Init(SDL_INIT_VIDEO))
         throw std::runtime_error(std::string("SDL_Init: ") + SDL_GetError());
-    parts.video = true;
+    parts.subsystems = SDL_INIT_VIDEO;
+    // Gamepads are optional. SDL sends one added event per connected pad.
+    if (SDL_InitSubSystem(SDL_INIT_GAMEPAD))
+        parts.subsystems |= SDL_INIT_GAMEPAD;
     parts.window = SDL_CreateWindow(title, width, height, 0);
     if (parts.window == nullptr)
         throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
@@ -129,14 +136,29 @@ namespace {
 /// false for an event the menu does not take.
 [[nodiscard]] bool menu_event(const SDL_Event& event, MenuEvent& made) noexcept {
     switch (event.type) {
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        made.kind = MenuEvent::Kind::pad;
+        made.key = event.gbutton.button;
+        return true;
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_MOTION:
+    case SDL_EVENT_FINGER_UP:
+        made.kind = event.type == SDL_EVENT_FINGER_DOWN ? MenuEvent::Kind::press
+                    : event.type == SDL_EVENT_FINGER_UP ? MenuEvent::Kind::release
+                                                        : MenuEvent::Kind::move;
+        made.x = static_cast<int32_t>(event.tfinger.x);
+        made.y = static_cast<int32_t>(event.tfinger.y);
+        return true;
     case SDL_EVENT_MOUSE_MOTION:
+        if (event.motion.which == SDL_TOUCH_MOUSEID)
+            return false;
         made.kind = MenuEvent::Kind::move;
         made.x = static_cast<int32_t>(event.motion.x);
         made.y = static_cast<int32_t>(event.motion.y);
         return true;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (event.button.button != SDL_BUTTON_LEFT)
+        if (event.button.button != SDL_BUTTON_LEFT || event.button.which == SDL_TOUCH_MOUSEID)
             return false;
         made.kind = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? MenuEvent::Kind::press
                                                               : MenuEvent::Kind::release;
@@ -163,6 +185,15 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
     while (waiting) {
         if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
             open = false;
+        } else if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
+            const SDL_JoystickID id = event.gdevice.which;
+            if (auto* pad = SDL_OpenGamepad(id))
+                parts_->pads.emplace(
+                    id,
+                    std::unique_ptr<SDL_Gamepad, decltype(&SDL_CloseGamepad)>(pad, SDL_CloseGamepad)
+                );
+        } else if (event.type == SDL_EVENT_GAMEPAD_REMOVED) {
+            parts_->pads.erase(event.gdevice.which);
         } else if (parts_->host.take_event(event)) {
             parts_->remake();
         } else {
@@ -276,14 +307,19 @@ void Window::present(
 void Window::close() noexcept {
     Parts& parts = *parts_;
     parts.texture.reset();
+    parts.pads.clear();
     parts.host.close();
     if (parts.window != nullptr) {
         SDL_DestroyWindow(parts.window);
         parts.window = nullptr;
     }
-    if (parts.video) {
-        SDL_Quit();
-        parts.video = false;
+    // A switch may leave another owner of the input devices. Release our
+    // references and finish SDL only if the window was its last user.
+    if (parts.subsystems) {
+        SDL_QuitSubSystem(parts.subsystems);
+        parts.subsystems = 0;
+        if (!SDL_WasInit(0))
+            SDL_Quit();
     }
 }
 

@@ -473,6 +473,7 @@ const std::vector<FlagCase>& flag_cases() {
         {"--check-saved-brains", &Options::check_saved_brains, {}},
         {"--check-simulation-hash", &Options::check_simulation_hash, {}},
         {"--check-game-restart", &Options::check_game_restart, {}},
+        {"--check-game-switch", &Options::check_game_switch, {}},
         {"--check-enhanced-mode", &Options::check_enhanced_mode, {}},
         {"--check-enhanced-room", &Options::check_enhanced_room, {}},
         {"--check-guest-mutators", &Options::check_guest_mutators, {}},

@@ -384,6 +384,7 @@ void check_game_files_options(Options& options) {
         {options.check_saved_brains, "--check-saved-brains"},
         {options.check_simulation_hash, "--check-simulation-hash"},
         {options.check_game_restart, "--check-game-restart"},
+        {options.check_game_switch, "--check-game-switch"},
         {options.check_enhanced_mode, "--check-enhanced-mode"},
         {options.check_zoom_memory, "--check-zoom-memory"},
         {!options.check_unit_language.empty(), "--check-unit-language"},
@@ -780,6 +781,7 @@ void check_director_options(Options& options) {
         {options.check_saved_brains, "--check-saved-brains"},
         {options.check_simulation_hash, "--check-simulation-hash"},
         {options.check_game_restart, "--check-game-restart"},
+        {options.check_game_switch, "--check-game-switch"},
         {options.check_enhanced_mode, "--check-enhanced-mode"},
         {options.check_zoom_memory, "--check-zoom-memory"},
         {!options.check_unit_language.empty(), "--check-unit-language"},
@@ -921,6 +923,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_saved_brains, "--check-saved-brains"},
             {options.check_simulation_hash, "--check-simulation-hash"},
             {options.check_game_restart, "--check-game-restart"},
+            {options.check_game_switch, "--check-game-switch"},
             {options.check_enhanced_mode, "--check-enhanced-mode"},
             {options.check_zoom_memory, "--check-zoom-memory"},
             {!options.check_unit_language.empty(), "--check-unit-language"},
@@ -1237,6 +1240,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-saved-brains", &Options::check_saved_brains},
     {"--check-simulation-hash", &Options::check_simulation_hash},
     {"--check-game-restart", &Options::check_game_restart},
+    {"--check-game-switch", &Options::check_game_switch},
     {"--check-enhanced-mode", &Options::check_enhanced_mode},
     {"--check-zoom-memory", &Options::check_zoom_memory},
     {"--check-language-switch", &Options::check_language_switch},
@@ -2248,6 +2252,7 @@ void write_startup_line(std::string_view text) {
                      "[--check-unit-pages whole|scaled:TYPE,...] "
                      "[--check-kill-board] [--check-paused-save] [--check-saved-brains] "
                      "[--check-simulation-hash] [--check-game-restart] "
+                     "[--check-game-switch] "
                      "[--check-enhanced-mode] "
                      "[--check-zoom-memory] "
                      "[--check-unit-language TAG] "
@@ -2802,7 +2807,7 @@ void write_startup_line(std::string_view text) {
         );
     if (result.check_languages.size() > 1 && result.check_language_switch)
         throw std::runtime_error("--check-language-switch takes one --check-language");
-    if (result.check_game_restart) {
+    if (result.check_game_restart || result.check_game_switch) {
         result.headless_check = true;
         result.skip_intro = true;
     }

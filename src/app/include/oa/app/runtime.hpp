@@ -10063,6 +10063,12 @@ class Runtime final : public menu::Host,
     /// settings screen.
     void open_engine_settings_from_menu();
 
+    /// The confirmation on the main menu or over the Games page.
+    struct SwitchScreen;
+
+    /// Asks before handing the run to Kingdoms or opening its folder chooser.
+    void ask_game_switch();
+
     // The Library on the OA layer (library_host.hpp, runtime_library.cpp):
     // the main menu's OA button opens it, Settings › Language links to it,
     // and it is fed from the content service, the updates its worker finds
@@ -16492,13 +16498,14 @@ class Runtime final : public menu::Host,
 
     /// Which stop of the main menu or of map selection the cross-family order is on.
     enum class MenuKeyboardKind : uint8_t {
-        reported,  ///< the first stop, reported, with nothing new drawn
-        gadget,    ///< one of the screen's own controls
-        extension, ///< a button of an extension's window
-        library,   ///< the Library icon
-        settings,  ///< the Settings icon
-        pill,      ///< the update pill
-        more_maps  ///< More maps… on map selection
+        reported,    ///< the first stop, reported, with nothing new drawn
+        gadget,      ///< one of the screen's own controls
+        extension,   ///< a button of an extension's window
+        library,     ///< the Library icon
+        settings,    ///< the Settings icon
+        game_switch, ///< the other game's medallion
+        pill,        ///< the update pill
+        more_maps    ///< More maps… on map selection
     };
 
   private:

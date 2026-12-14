@@ -18,6 +18,7 @@
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/system.hpp"
+#include "oa/ui/settings/settings.hpp"
 
 #ifdef OA_KINGDOMS_TEST_WINDOW
 #include "window.hpp"
@@ -777,7 +778,51 @@ void the_window_shows_the_frame() {
     push(SDL_EVENT_QUIT);
     OA_CHECK(!window.pump(0));
     window.close();
+    // A second close must not shut down SDL state the next game has created.
+    const auto properties = SDL_GetGlobalProperties();
+    OA_CHECK(SDL_SetBooleanProperty(properties, "oa.next-game", true));
     window.close();
+    OA_CHECK(SDL_GetBooleanProperty(properties, "oa.next-game", false));
+    SDL_ClearProperty(properties, "oa.next-game");
+}
+
+// A second user of SDL can keep its subsystem after the window closes.
+// The opened device itself belongs to the menu and must close with it.
+void the_window_opens_and_releases_gamepads() {
+    using oa::kingdoms::app::MenuEvent;
+    oa::kingdoms::app::Window window;
+    window.open("gamepad", 640, 480);
+    OA_CHECK(SDL_WasInit(SDL_INIT_GAMEPAD) == SDL_INIT_GAMEPAD);
+    OA_CHECK(SDL_InitSubSystem(SDL_INIT_GAMEPAD));
+    SDL_VirtualJoystickDesc pad;
+    SDL_INIT_INTERFACE(&pad);
+    pad.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    pad.name = "Menu gamepad";
+    pad.button_mask = 1U << SDL_GAMEPAD_BUTTON_START;
+    pad.nbuttons = 1;
+    const auto id = SDL_AttachVirtualJoystick(&pad);
+    OA_CHECK(id != 0);
+    OA_CHECK(window.pump(0));
+    auto* gamepad = SDL_GetGamepadFromID(id);
+    OA_CHECK(gamepad != nullptr);
+    if (gamepad) {
+        auto* joystick = SDL_GetGamepadJoystick(gamepad);
+        OA_CHECK(SDL_SetJoystickVirtualButton(joystick, 0, true));
+        SDL_UpdateJoysticks();
+        std::vector<MenuEvent> events;
+        OA_CHECK(window.pump(0, events));
+        bool start = false;
+        for (const auto& event : events)
+            if (event.kind == MenuEvent::Kind::pad && event.key == SDL_GAMEPAD_BUTTON_START)
+                start = true;
+        OA_CHECK(start);
+    }
+    window.close();
+    OA_CHECK(SDL_GetGamepadFromID(id) == nullptr);
+    OA_CHECK(SDL_WasInit(SDL_INIT_VIDEO) == 0);
+    OA_CHECK(SDL_WasInit(SDL_INIT_GAMEPAD) == SDL_INIT_GAMEPAD);
+    OA_CHECK(SDL_DetachVirtualJoystick(id));
+    SDL_Quit();
 }
 
 void a_close_request_ends_the_events() {
@@ -949,6 +994,194 @@ void the_input_file_drives_the_menu() {
     OA_CHECK(read_all(held_headless) != over);
     OA_CHECK(read_all(held_window) == read_all(held_headless));
 #endif
+}
+
+// A click on Exit can finish the run before the first frame. A right
+// button at the same point never activates it.
+void exit_before_the_first_frame_is_reported() {
+    const ControlsFolder folder;
+    namespace stand_in = oa::kingdoms::app::stand_in;
+    auto menu = stand_in::picture_menu_text(0, 0, 640, 480, 1, "Knobs.gaf", "Knob");
+    const auto exit = stand_in::window("Exit", 1, 1, 0);
+    menu.replace(
+        menu.find(exit),
+        exit.size(),
+        stand_in::button_control("Exit", 68, 407, 39, 51, "Knobs.gaf", "Knob")
+    );
+    write_bytes(folder.path() / "guis" / "mainmenu.gui", menu);
+    const auto input = folder.path() / "exit.json";
+    const auto run = [&](bool headless, std::string_view button) {
+        // Once Exit has been released, the second click of a double
+        // click belongs to a menu that has already gone away.
+        const std::string click = std::string(R"({"kind":"button_down","button":")") +
+                                  std::string(button) + R"("},{"kind":"button_up","button":")" +
+                                  std::string(button) + R"("})";
+        write_bytes(
+            input,
+            R"({"menu":"mainmenu","steps":[{"frame":1,"events":[)"
+            R"({"kind":"pointer_move","x":80,"y":421},)" +
+                click + "," + click + R"(]}]})"
+        );
+        std::string out;
+        std::string err;
+        const auto shot =
+            folder.path() / (std::string(button) + (headless ? "-headless.ppm" : "-window.ppm"));
+        OA_CHECK(run_input(folder.path(), headless, 2, shot, input, out, err) == 0);
+        OA_CHECK(err.empty());
+        OA_CHECK(out.find("main menu\n") != std::string::npos);
+        const bool clicked = button == "left";
+        constexpr std::string_view exit_line = "Exit was clicked: the game ends.\n";
+        OA_CHECK((out.find(exit_line) != std::string::npos) == clicked);
+        OA_CHECK(out.find(exit_line) == out.rfind(exit_line));
+        if (clicked && !headless)
+            OA_CHECK(out.ends_with("The run ended after 0 of 2 frames: no snapshot is written.\n"));
+        OA_CHECK(std::filesystem::exists(shot) == (headless || !clicked));
+    };
+    run(true, "left");
+    run(true, "right");
+#ifdef OA_KINGDOMS_TEST_WINDOW
+    run(false, "left");
+    run(false, "right");
+#endif
+}
+
+void pause_uses_its_own_panel() {
+    using oa::kingdoms::app::stand_in::picture_menu_text;
+    const ControlsFolder folder;
+    const auto root = folder.path();
+    const auto input = root / "pause.json";
+    const auto pause = root / "guis" / "f2menusingleplayer.gui";
+    const auto shot = root / "paused.ppm";
+    write_bytes(
+        input, R"({"steps":[{"frame":1,"events":[{"kind":"pad_down","button":"start"}]}]})"
+    );
+    std::string out;
+    std::string err;
+    const auto refused = [&](std::string_view reason) {
+        OA_CHECK(run_input(root, true, 1, {}, input, out, err) == 1);
+        OA_CHECK(out.empty());
+        OA_CHECK(err == reason);
+    };
+    refused("The game folder has no f2menusingleplayer menu.\n");
+    write_bytes(pause, "not a menu");
+    refused("The f2menusingleplayer menu could not be read.\n");
+    write_bytes(pause, "  ");
+    refused("The f2menusingleplayer menu is empty.\n");
+    write_bytes(pause, picture_menu_text(8, 4, 10, 4, 1, "Absent.gaf", "Knob"));
+    refused("The picture anims/Absent.gaf is not in this installation.\n");
+
+    // Frame 1 has a red pixel at its origin. The panel keeps the game's
+    // coordinates even though the picture's own origin is a column in.
+    write_bytes(pause, picture_menu_text(8, 4, 10, 4, 1, "Knobs.gaf", "Knob"));
+    OA_CHECK(run_input(root, true, 1, shot, input, out, err) == 0);
+    OA_CHECK(err.empty());
+    OA_CHECK(out.ends_with("OA screen f2menusingleplayer\n"));
+    const auto pixels = read_all(shot);
+    const std::array<int, 3> red{255, 0, 0};
+    OA_CHECK(snapshot_pixel(pixels, 8, 4) == red);
+    OA_CHECK(snapshot_pixel(pixels, 4, 8) != red);
+
+    // The earlier main menu has its own panel too. A missing picture
+    // must name the file before any of its controls can be drawn.
+    write_bytes(input, R"({"menu":"mainmenu","steps":[]})");
+    write_bytes(
+        root / "guis" / "mainmenu.gui", picture_menu_text(0, 0, 640, 480, 1, "Title.gaf", "Knob")
+    );
+    refused("The picture anims/Title.gaf is not in this installation.\n");
+}
+
+// A full-size canvas over a tiny picture. Exercise the same switch with and
+// without SDL. Cancelling the first question must leave the menu running.
+void the_menu_switches_only_after_confirmation() {
+    namespace settings = oa::ui::settings;
+    using oa::kingdoms::app::stand_in::picture_menu_text;
+    const ControlsFolder folder;
+    const auto root = folder.path();
+    const auto input = root / "switch.json";
+    const auto panel = picture_menu_text(0, 0, 640, 480, 1, "Knobs.gaf", "Knob");
+    write_bytes(root / "guis" / "mainmenu.gui", panel);
+    write_bytes(root / "guis" / "f2menusingleplayer.gui", panel);
+    write_bytes(
+        input,
+        R"({"menu":"mainmenu","steps":[)"
+        R"({"frame":2,"events":[{"kind":"pad_down","button":"start"}]},)"
+        R"({"frame":3,"events":[{"kind":"finger_down","x":410,"y":224}]},)"
+        R"({"frame":4,"events":[{"kind":"pad_down","button":"a"},{"kind":"pad_down","button":"b"}]},)"
+        R"({"frame":5,"events":[{"kind":"key_down","scancode":41,"keycode":27}]},)"
+        R"({"frame":6,"events":[{"kind":"key_down","scancode":80,"keycode":1073741904},)"
+        R"({"kind":"key_down","scancode":40,"keycode":13}]},)"
+        R"({"frame":7,"events":[{"kind":"finger_down","x":220,"y":292}]},)"
+        R"({"frame":8,"events":[{"kind":"key_down","scancode":80,"keycode":1073741904},)"
+        R"({"kind":"key_down","scancode":43,"keycode":9},{"kind":"pad_down","button":"a"}]},)"
+        R"({"frame":9,"events":[{"kind":"key_down","scancode":81,"keycode":1073741905},)"
+        R"({"kind":"key_down","scancode":82,"keycode":1073741906},{"kind":"pad_down","button":"a"}]},)"
+        R"({"frame":10,"events":[{"kind":"key_down","scancode":82,"keycode":1073741906}]},)"
+        R"({"frame":11,"events":[{"kind":"key_down","scancode":40,"keycode":13}]}]})"
+    );
+    int switches = 0;
+    settings::SwitchHooks hooks;
+    hooks.request.both_installed = true;
+    hooks.request.playing = settings::GameShown::kingdoms;
+    hooks.context = &switches;
+    hooks.switch_game = [](void* count) { ++*static_cast<int*>(count); };
+    settings::set_switch_hooks(hooks);
+    std::string out;
+    std::string err;
+    // The picture occupies three columns at the top. Away from it only
+    // the drawn menu marks and modal dialogs can colour the black frame.
+    const auto lit = [&](std::size_t frames, int x, int y) {
+        const auto shot = root / "screen.ppm";
+        OA_CHECK(run_input(root, true, frames, shot, input, out, err) == 0);
+        const auto bytes = read_all(shot);
+        constexpr std::string_view header = "P6\n640 480\n255\n";
+        OA_CHECK(bytes.starts_with(header));
+        const auto pixel = header.size() + static_cast<std::size_t>(y * 640 + x) * 3;
+        return bytes.size() >= pixel + 3 && bytes.compare(pixel, 3, std::string(3, '\0')) != 0;
+    };
+    // On a narrow menu the right mark falls outside the picture. A
+    // write beyond its right edge would wrap onto the following row.
+    const auto main_menu = root / "guis" / "mainmenu.gui";
+    write_bytes(main_menu, picture_menu_text(0, 0, 320, 480, 1, "Knobs.gaf", "Knob"));
+    const auto narrow = root / "narrow.ppm";
+    OA_CHECK(run_input(root, true, 1, narrow, input, out, err) == 0);
+    constexpr std::string_view narrow_header = "P6\n320 480\n255\n";
+    const auto bytes = read_all(narrow);
+    OA_CHECK(bytes.starts_with(narrow_header));
+    const auto wrapped = narrow_header.size() + (401 * 320 + 292) * 3;
+    OA_CHECK(bytes.size() >= wrapped + 3 && bytes.compare(wrapped, 3, std::string(3, '\0')) == 0);
+    write_bytes(main_menu, panel);
+    OA_CHECK(lit(1, 28, 400));
+    OA_CHECK(lit(1, 612, 400));
+    OA_CHECK(!lit(1, 414, 226));
+    OA_CHECK(lit(2, 414, 226));
+    OA_CHECK(lit(3, 123, 174));
+    OA_CHECK(lit(6, 123, 174));
+    OA_CHECK(switches == 0);
+    const auto run = [&](bool headless) {
+        switches = 0;
+        const int result = run_input(root, headless, 11, {}, input, out, err);
+        if (result != 0 || switches != 1)
+            std::fprintf(stderr, "switch %d\n%s%s", result, out.c_str(), err.c_str());
+        OA_CHECK(result == 0);
+        OA_CHECK(err.empty());
+        OA_CHECK(switches == 1);
+        OA_CHECK(out.find("Background: anims/Knobs.gaf, 640x480") != std::string::npos);
+        OA_CHECK(out.ends_with(
+            "OA screen f2menusingleplayer\n"
+            "OA screen oa_settings__games Locked during a game. Switch games from the main menu.\n"
+            "OA screen f2menusingleplayer\n"
+            "OA screen mainmenu\n"
+            "OA screen oa_box_game_switch\n"
+            "OA screen mainmenu\n"
+            "OA screen oa_settings__games\n"
+            "OA screen oa_box_game_switch\n"
+        ));
+    };
+    run(true);
+#ifdef OA_KINGDOMS_TEST_WINDOW
+    run(false);
+#endif
+    settings::set_switch_hooks({});
 }
 
 // An input file the start cannot follow ends it with the reason.
@@ -1171,10 +1404,14 @@ int main() {
     the_controls_are_drawn();
     a_control_that_cannot_be_drawn_is_named();
     the_input_file_drives_the_menu();
+    exit_before_the_first_frame_is_reported();
+    pause_uses_its_own_panel();
+    the_menu_switches_only_after_confirmation();
     an_input_file_it_cannot_follow_is_named();
     the_cursor_is_drawn_at_the_pointer();
 #ifdef OA_KINGDOMS_TEST_WINDOW
     the_window_shows_the_frame();
+    the_window_opens_and_releases_gamepads();
     a_close_request_ends_the_events();
     the_bars_are_black();
 #endif

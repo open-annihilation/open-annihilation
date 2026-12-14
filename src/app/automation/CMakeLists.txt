@@ -132,6 +132,10 @@ if(BUILD_TESTING)
   add_executable(oa-app-automation-input-test tests/input_test.cpp)
   target_link_libraries(oa-app-automation-input-test PRIVATE oa-app-automation-input
     oa-test-support oa-options)
+  if(TARGET oa-app-automation-device-events)
+    target_link_libraries(oa-app-automation-input-test PRIVATE oa-app-automation-device-events)
+    target_compile_definitions(oa-app-automation-input-test PRIVATE OA_TEST_DEVICE_EVENTS)
+  endif()
   add_test(NAME automation-input COMMAND oa-app-automation-input-test)
   if(TARGET oa-app-automation-reports)
     # The match and room answers and the events, over records and a lobby
@@ -185,6 +189,14 @@ if(BUILD_TESTING)
   endif()
 endif()
 
+# Build the runner even on a builder without the two installations.
+# Only register the live journey when both games can start.
+if(BUILD_TESTING AND TARGET oa-game)
+  add_executable(oa-app-game-journey-test tests/game_journey_test.cpp)
+  target_link_libraries(oa-app-game-journey-test PRIVATE SDL3::SDL3 oa-test-support oa-options)
+  add_dependencies(oa-app-game-journey-test oa-game)
+endif()
+
 # The endpoint in a running game, over the installation OA_GAME_DIR names.
 if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
   find_package(Python3 COMPONENTS Interpreter QUIET)
@@ -209,6 +221,14 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
       --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
       --scratch-root "${oa_automation_checks}")
     set_tests_properties(native-automation-settings PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+    # Each input family opens the switch from the menu and from Settings.
+    if(IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}")
+      add_test(NAME native-games-automation-switch COMMAND oa-app-game-journey-test
+        "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check_native_automation_switch.py"
+        $<TARGET_FILE:oa-game> "${OA_GAME_DIR}" "${oa_automation_checks}")
+      set_tests_properties(native-games-automation-switch PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software;OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+    endif()
     # Each control of Settings, the Library and the key editor pressed at the
     # centre of where it is drawn, at every Interface size and Window size
     # Settings offers, in the classic look and the modern one: it takes the

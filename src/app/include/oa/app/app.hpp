@@ -701,6 +701,9 @@ struct Options {
     // Starts a headless skirmish, shuts it down and starts it again, and checks
     // each match's digest against a fresh process.
     bool check_game_restart = false;
+    // Plays a skirmish, switches to Kingdoms and back in this process, and
+    // checks each match's digest against a fresh process.
+    bool check_game_switch = false;
     bool check_enhanced_mode = false;
     // Eases a large battlefield's zoom out and back with a small model
     // budget and returns to the main menu.

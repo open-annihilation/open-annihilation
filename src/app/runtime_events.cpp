@@ -638,6 +638,7 @@ struct MenuKeyboardAccess {
         return kind == Runtime::MenuKeyboardKind::extension ||
                kind == Runtime::MenuKeyboardKind::library ||
                kind == Runtime::MenuKeyboardKind::settings ||
+               kind == Runtime::MenuKeyboardKind::game_switch ||
                kind == Runtime::MenuKeyboardKind::pill ||
                kind == Runtime::MenuKeyboardKind::more_maps;
     }
@@ -836,6 +837,15 @@ struct MenuKeyboardAccess {
                 settings_at.width,
                 settings_at.height
             );
+            const auto game = Runtime::EngineSettingsMenuHost::switch_rect(runtime);
+            append(
+                Runtime::MenuKeyboardKind::game_switch,
+                "game-switch",
+                game.x,
+                game.y,
+                game.width,
+                game.height
+            );
         }
         if (runtime.oa_layer_ != nullptr) {
             LayerScreen* screen = runtime.oa_layer_->find(oa::ui::kit::update_pill_word);
@@ -893,6 +903,8 @@ struct MenuKeyboardAccess {
                 return item.kind == Runtime::MenuKeyboardKind::library;
             case Runtime::MenuKeyboardKind::settings:
                 return item.kind == Runtime::MenuKeyboardKind::settings;
+            case Runtime::MenuKeyboardKind::game_switch:
+                return item.kind == Runtime::MenuKeyboardKind::game_switch;
             case Runtime::MenuKeyboardKind::pill:
                 return item.kind == Runtime::MenuKeyboardKind::pill;
             default:
@@ -1071,6 +1083,9 @@ struct MenuKeyboardAccess {
             return true;
         case Runtime::MenuKeyboardKind::library:
             runtime.open_library(std::nullopt);
+            return true;
+        case Runtime::MenuKeyboardKind::game_switch:
+            runtime.ask_game_switch();
             return true;
         case Runtime::MenuKeyboardKind::settings:
             runtime.open_engine_settings_from_menu();

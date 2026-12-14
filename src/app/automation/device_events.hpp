@@ -20,6 +20,11 @@
 
 namespace oa::app::automation {
 
+/// SDL's dummy display has no touch hardware. This is the one screen ID
+/// shared by the scripted event producer and the game's touch dispatcher.
+/// Returns zero for every driver which must supply a real screen.
+[[nodiscard]] SDL_TouchID virtual_touch_screen() noexcept;
+
 /// Where the game's window shows the canvas: what places a canvas point in
 /// the window.
 struct WindowPlacement {
@@ -66,9 +71,10 @@ inline constexpr float kFingerPressure = 1.0F;
 /// What the endpoint holds down and where its pointer is: the devices the
 /// client drives, kept between its requests.
 struct HeldDevices {
-    std::array<bool, scancode_limit> keys{};    ///< by scancode
-    SDL_MouseButtonFlags buttons{};             ///< SDL_BUTTON_MASK bits
-    bool pointer_known{};                       ///< an event has placed the pointer
+    std::array<bool, scancode_limit> keys{};          ///< by scancode
+    std::array<bool, SDL_GAMEPAD_BUTTON_COUNT> pad{}; ///< by gamepad button
+    SDL_MouseButtonFlags buttons{};                   ///< SDL_BUTTON_MASK bits
+    bool pointer_known{};                             ///< an event has placed the pointer
     float pointer_x{};                          ///< the pointer's column, in window coordinates
     float pointer_y{};                          ///< the pointer's row, in window coordinates
     std::array<bool, max_finger + 1> fingers{}; ///< the fingers on the screen
@@ -93,7 +99,8 @@ struct HeldDevices {
     [[nodiscard]] bool any() const noexcept {
         const auto down = [](bool held) { return held; };
         return buttons != 0 || std::any_of(keys.begin(), keys.end(), down) ||
-               std::any_of(fingers.begin(), fingers.end(), down);
+               std::any_of(fingers.begin(), fingers.end(), down) ||
+               std::any_of(pad.begin(), pad.end(), down);
     }
 };
 
@@ -178,6 +185,27 @@ class StepMaker {
             made.key.down = down;
             made.key.repeat = repeat;
             step.holds_key = true;
+            break;
+        }
+        case InputKind::pad_down:
+        case InputKind::pad_up: {
+            static_assert(static_cast<int>(PadButton::a) == SDL_GAMEPAD_BUTTON_SOUTH);
+            static_assert(static_cast<int>(PadButton::b) == SDL_GAMEPAD_BUTTON_EAST);
+            static_assert(static_cast<int>(PadButton::start) == SDL_GAMEPAD_BUTTON_START);
+            static_assert(static_cast<int>(PadButton::lb) == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+            static_assert(static_cast<int>(PadButton::rb) == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+            static_assert(static_cast<int>(PadButton::up) == SDL_GAMEPAD_BUTTON_DPAD_UP);
+            static_assert(static_cast<int>(PadButton::down) == SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+            static_assert(static_cast<int>(PadButton::left) == SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+            static_assert(static_cast<int>(PadButton::right) == SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+            const bool down = event.kind == InputKind::pad_down;
+            made.type = down ? SDL_EVENT_GAMEPAD_BUTTON_DOWN : SDL_EVENT_GAMEPAD_BUTTON_UP;
+            made.gbutton.timestamp = now;
+            // Virtual pad events have no physical controller instance.
+            made.gbutton.which = 0;
+            made.gbutton.button = static_cast<uint8_t>(event.pad);
+            made.gbutton.down = down;
+            held_.pad[made.gbutton.button] = down;
             break;
         }
         case InputKind::text:

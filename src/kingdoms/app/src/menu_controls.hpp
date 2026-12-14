@@ -114,6 +114,20 @@ struct DrawnControls {
     PictureCache& cache
 );
 
+/// Draws a dialog or main menu's own picture from its picture file.
+///
+/// @param store the installation's files
+/// @param root the screen whose picture is drawn
+/// @param[in,out] frame the target
+/// @param[in,out] cache the pictures loaded so far
+/// @return empty on success or a description of what is missing
+[[nodiscard]] std::string draw_panel(
+    oa::AssetStore& store,
+    const oa::formats::gui::Widget& root,
+    oa::kingdoms::present::surface::Frame& frame,
+    PictureCache& cache
+);
+
 /// Draws the resting pointer's cursor, the first frame of cursor_sequence in
 /// `anims/` cursor_file in that file's colours, with its origin at the
 /// pointer, leaving out its transparent samples.

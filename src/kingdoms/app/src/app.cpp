@@ -25,6 +25,8 @@
 #include "oa/formats/tsf.hpp"
 #include "oa/kingdoms/app/extension.hpp"
 #include "oa/kingdoms/present/output.hpp"
+#include "oa/kingdoms/present/palette.hpp"
+#include "oa/ui/settings/settings.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/ui/shell.hpp"
 #include "oa/platform/files.hpp"
@@ -54,6 +56,7 @@ namespace oa::kingdoms::app {
 
 namespace {
 
+namespace settings = oa::ui::settings;
 namespace output = oa::kingdoms::present::output;
 using oa::kingdoms::present::surface::Frame;
 
@@ -88,6 +91,10 @@ struct Runtime {
     PictureCache pictures{};
     /// The menu's controls as window records, and what input does to them.
     std::unique_ptr<MenuInput> menu{};
+    /// Main menu kept under the F2 menu, when open.
+    std::unique_ptr<MenuInput> covered_menu{};
+    oa::formats::gui::Widget pause_root{};
+    settings::Overlay overlay{};
     /// What clicks did, waiting for standard output.
     std::vector<std::string> pending{};
     /// The picture file the background was drawn from.
@@ -193,11 +200,19 @@ bool draw_background(Runtime& runtime, const oa::formats::gui::Widget& root) {
     return true;
 }
 
+/// Composes a kit pixel into the game's 1-5-5-5 frame.
+void draw_pixel(void* context, int x, int y, uint8_t r, uint8_t g, uint8_t b) {
+    auto& frame = *static_cast<Frame*>(context);
+    if (x >= 0 && x < frame.width() && y >= 0 && y < frame.height())
+        frame.pixels()[static_cast<std::ptrdiff_t>(y) * frame.stride() + x] =
+            present::palette::pack_opaque(r, g, b);
+}
+
 /// Draws the menu as it is now into `composed`: the background, then the
 /// controls in the states the pointer left them in, the help line showing
 /// its text.
 bool compose_menu(Runtime& runtime) {
-    oa::formats::gui::Widget shown = runtime.root;
+    oa::formats::gui::Widget shown = runtime.covered_menu ? runtime.pause_root : runtime.root;
     for (std::size_t index = 0; index < shown.children.size(); ++index)
         shown.children[index].state = runtime.menu->state(index);
     if (runtime.menu->help_line() < shown.children.size()) {
@@ -210,11 +225,19 @@ bool compose_menu(Runtime& runtime) {
         }
     }
     runtime.composed = *runtime.background_frame;
+    if (runtime.covered_menu) {
+        auto problem = draw_panel(*runtime.store, shown, *runtime.composed, runtime.pictures);
+        if (!problem.empty()) {
+            fail(runtime, std::move(problem));
+            return false;
+        }
+    }
     auto drawn = draw_controls(*runtime.store, shown, *runtime.composed, runtime.pictures);
     if (!drawn.problem.empty()) {
         fail(runtime, std::move(drawn.problem));
         return false;
     }
+    runtime.overlay.draw(&*runtime.composed, draw_pixel);
     return true;
 }
 
@@ -242,7 +265,10 @@ bool create_game(void* context) {
     for (const auto& archive : runtime.store->discover(oa::kingdoms_discovery_plan()))
         if (archive.mounted)
             ++runtime.archives_mounted;
-    const auto menu = runtime.store->read_if_present(oa::kingdoms::ui::shell::main_menu_resource);
+    const auto menu = runtime.store->read_if_present(
+        runtime.script.earlier_menu ? "guis/mainmenu.gui"
+                                    : oa::kingdoms::ui::shell::main_menu_resource
+    );
     if (!menu) {
         fail(runtime, "This installation has no main menu screen.");
         return false;
@@ -261,10 +287,18 @@ bool create_game(void* context) {
         return false;
     }
     runtime.frame.emplace(runtime.screen.width, runtime.screen.height);
-    if (!draw_background(runtime, decoded.value->roots.front()))
+    runtime.root = decoded.value->roots.front();
+    if (runtime.script.earlier_menu) {
+        auto problem = draw_panel(*runtime.store, runtime.root, *runtime.frame, runtime.pictures);
+        if (!problem.empty()) {
+            fail(runtime, std::move(problem));
+            return false;
+        }
+        runtime.background = std::string(kPictureFolder) +
+                             runtime.root.frames[static_cast<size_t>(runtime.root.state)].gaf.text;
+    } else if (!draw_background(runtime, runtime.root))
         return false;
     runtime.background_frame = *runtime.frame;
-    runtime.root = decoded.value->roots.front();
     auto drawn = draw_controls(*runtime.store, runtime.root, *runtime.frame, runtime.pictures);
     if (!drawn.problem.empty()) {
         fail(runtime, std::move(drawn.problem));
@@ -273,6 +307,8 @@ bool create_game(void* context) {
     runtime.controls = std::move(drawn.lines);
     runtime.composed = *runtime.frame;
     runtime.menu = std::make_unique<MenuInput>(runtime.root);
+    runtime.overlay.open_menu(runtime.script.earlier_menu ? "mainmenu" : "mainmenu1");
+    runtime.overlay.draw(&*runtime.composed, draw_pixel);
     if (!draw_pointer(runtime))
         return false;
     if (!runtime.headless) {
@@ -296,9 +332,22 @@ bool headless_event(
         fail(runtime, "A run without a window takes points in the game's space only.");
         return false;
     }
-    made.x = event.has_point ? event.x : runtime.menu->pointer_x();
-    made.y = event.has_point ? event.y : runtime.menu->pointer_y();
+    if (event.has_point) {
+        made.x = event.x;
+        made.y = event.y;
+    }
     switch (event.kind) {
+    case automation::InputKind::pad_down:
+        made.kind = MenuEvent::Kind::pad;
+        made.key = static_cast<int32_t>(event.pad);
+        return true;
+    case automation::InputKind::finger_down:
+        made.kind = MenuEvent::Kind::press;
+        return true;
+    case automation::InputKind::finger_up:
+        made.kind = MenuEvent::Kind::release;
+        return true;
+    case automation::InputKind::finger_move:
     case automation::InputKind::pointer_move:
         made.kind = MenuEvent::Kind::move;
         return true;
@@ -322,6 +371,125 @@ bool headless_event(
     }
 }
 
+/// The menu previews use the same installed dialogs and settings as a paused game.
+/// Until a game can start, the play button under the pointer determines the dialog.
+bool open_pause(Runtime& runtime) {
+    const auto hover = runtime.menu->hover_name();
+    const char* name = same_name(hover, "PlayComputer") ? "f2menuskirmish"
+                       : same_name(hover, "PlayPlayer") ? "f2menumultiplayer"
+                                                        : "f2menusingleplayer";
+    const auto bytes = runtime.store->read_if_present(std::string("guis/") + name + ".gui");
+    if (!bytes) {
+        fail(runtime, "The game folder has no " + std::string(name) + " menu.");
+        return false;
+    }
+    const auto decoded = oa::formats::gui::parse(
+        std::string_view(reinterpret_cast<const char*>(bytes->bytes.data()), bytes->bytes.size())
+    );
+    if (!decoded.ok()) {
+        fail(runtime, "The " + std::string(name) + " menu could not be read.");
+        return false;
+    }
+    if (decoded.value->roots.empty()) {
+        fail(runtime, "The " + std::string(name) + " menu is empty.");
+        return false;
+    }
+    runtime.pause_root = decoded.value->roots.front();
+    runtime.covered_menu = std::move(runtime.menu);
+    runtime.menu = std::make_unique<MenuInput>(runtime.pause_root);
+    runtime.overlay.open_menu(name);
+    return true;
+}
+
+void close_pause(Runtime& runtime) {
+    runtime.menu = std::move(runtime.covered_menu);
+    runtime.pause_root = oa::formats::gui::Widget{};
+    runtime.overlay.open_menu(runtime.script.earlier_menu ? "mainmenu" : "mainmenu1");
+}
+
+/// Gives the overlay first use of its navigation keys, pad buttons and taps.
+bool settings_event(settings::Overlay& overlay, const MenuEvent& event) {
+    using Button = oa::app::automation::PadButton;
+    using settings::Key;
+    using settings::PadButton;
+    if (event.kind == MenuEvent::Kind::press)
+        return overlay.touch(event.x, event.y);
+    if (event.kind == MenuEvent::Kind::pad) {
+        switch (static_cast<Button>(event.key)) {
+        case Button::a:
+            return overlay.pad(PadButton::accept);
+        case Button::b:
+            return overlay.pad(PadButton::cancel);
+        case Button::up:
+            return overlay.pad(PadButton::up);
+        case Button::down:
+            return overlay.pad(PadButton::down);
+        case Button::lb:
+        case Button::left:
+            return overlay.pad(PadButton::left);
+        case Button::rb:
+        case Button::right:
+            return overlay.pad(PadButton::right);
+        default:
+            return false;
+        }
+    }
+    if (event.kind == MenuEvent::Kind::key) {
+        switch (event.key) {
+        case menu_keys::left:
+            return overlay.key(Key::left);
+        case menu_keys::right:
+            return overlay.key(Key::right);
+        case menu_keys::up:
+            return overlay.key(Key::up);
+        case menu_keys::down:
+            return overlay.key(Key::down);
+        case menu_keys::tab:
+            return overlay.key(Key::tab);
+        case menu_keys::escape:
+            return overlay.key(Key::escape);
+        case menu_keys::enter:
+        case ' ':
+            return overlay.key(Key::enter);
+        default:
+            return false;
+        }
+    }
+    return false;
+}
+
+bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
+    using Button = oa::app::automation::PadButton;
+    const bool key = event.kind == MenuEvent::Kind::key;
+    const bool pad = event.kind == MenuEvent::Kind::pad;
+    if (!runtime.overlay.modal()) {
+        const bool pause = (key && event.key == menu_keys::f2) ||
+                           (pad && event.key == static_cast<int32_t>(Button::start));
+        const bool resume = (key && event.key == menu_keys::escape) ||
+                            (pad && event.key == static_cast<int32_t>(Button::b));
+        if (runtime.covered_menu && (pause || resume)) {
+            close_pause(runtime);
+            return true;
+        }
+        if (pause)
+            return open_pause(runtime);
+    }
+    if (event.kind == MenuEvent::Kind::move) {
+        const bool highlight = runtime.overlay.hover(event.x, event.y);
+        return runtime.menu->handle(event) || highlight;
+    }
+    if (settings_event(runtime.overlay, event))
+        return true;
+    if (runtime.overlay.modal())
+        return false;
+    const bool changed = runtime.menu->handle(event);
+    if (runtime.menu->resumed()) {
+        close_pause(runtime);
+        return true;
+    }
+    return changed;
+}
+
 bool receive_input(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
     if (!another_frame(runtime.frame_limit, runtime.frames_drawn, runtime.window != nullptr))
@@ -339,8 +507,12 @@ bool receive_input(void* context) {
                 return false;
             }
         } else {
+            // A press without a point uses the last move, including a move
+            // earlier in this step that the menu has not seen yet.
+            MenuEvent made;
+            made.x = runtime.menu->pointer_x();
+            made.y = runtime.menu->pointer_y();
             for (const auto& event : step.events) {
-                MenuEvent made;
                 if (headless_event(runtime, event, made))
                     events.push_back(made);
                 else if (!runtime.problem.empty()) {
@@ -355,10 +527,22 @@ bool receive_input(void* context) {
     const int32_t y = runtime.menu->pointer_y();
     bool changed = false;
     for (const MenuEvent& event : events) {
-        changed = runtime.menu->handle(event) || changed;
+        const std::string_view before = runtime.overlay.screen().id;
+        changed = take_menu_input(runtime, event) || changed;
+        if (!runtime.problem.empty()) {
+            runtime.failed = true;
+            return false;
+        }
+        const auto& shown = runtime.overlay.screen();
+        if (before != shown.id) {
+            std::string line = "OA screen " + std::string(shown.id);
+            if (shown.locked)
+                line += " " + std::string(shown.locked);
+            runtime.pending.push_back(std::move(line));
+        }
         for (std::string& line : runtime.menu->take_reports())
             runtime.pending.push_back(std::move(line));
-        if (runtime.menu->quit())
+        if (runtime.menu->quit() || runtime.overlay.switching())
             break;
     }
     if (changed && !compose_menu(runtime)) {
@@ -370,7 +554,7 @@ bool receive_input(void* context) {
         runtime.failed = true;
         return false;
     }
-    return open && !runtime.menu->quit();
+    return open && !runtime.menu->quit() && !runtime.overlay.switching();
 }
 
 bool step_game(void*) {
@@ -428,7 +612,8 @@ void produce_frame(void* context) {
 void shutdown_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
     // Exit clicked before the first frame still reports the menu it reached.
-    if (!runtime.reported && runtime.menu && runtime.menu->quit()) {
+    if (!runtime.reported && runtime.menu &&
+        (runtime.menu->quit() || runtime.overlay.switching())) {
         write_report(runtime);
         runtime.reported = true;
     }

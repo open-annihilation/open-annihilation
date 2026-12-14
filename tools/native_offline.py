@@ -91,7 +91,7 @@ def _last_flag(arguments, flag):
     return value
 
 
-def apply(command):
+def apply(command, env=None):
     """Returns the command with offline flags added when it starts the game."""
     arguments = _text(command)
     if arguments is None or not _game(arguments):
@@ -113,7 +113,10 @@ def apply(command):
         if _last_flag(arguments, "--game") != "kingdoms":
             data_dir = str(Path(preferences).parent / "offline-data") if preferences else str(Path.cwd() / "offline-data")
             Path(data_dir).mkdir(parents=True, exist_ok=True)
-            extra.extend(["--data-dir", data_dir])
+            # A launch with a private home can already have selected this
+            # very directory through its environment.
+            if not env or env.get("XDG_DATA_HOME") != data_dir:
+                extra.extend(["--data-dir", data_dir])
     if preferences and not leave_update:
         ensure(preferences, catalogue)
     if not extra:
@@ -122,11 +125,11 @@ def apply(command):
 
 
 def _wrap_run(command, *args, **kwargs):
-    return _RUN(apply(command), *args, **kwargs)
+    return _RUN(apply(command, kwargs.get("env")), *args, **kwargs)
 
 
 def _wrap_popen(command, *args, **kwargs):
-    return _POPEN(apply(command), *args, **kwargs)
+    return _POPEN(apply(command, kwargs.get("env")), *args, **kwargs)
 
 
 subprocess.run = _wrap_run

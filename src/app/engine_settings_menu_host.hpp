@@ -24,6 +24,13 @@
 namespace oa::app {
 
 struct Runtime::EngineSettingsMenuHost {
+    bool switch_hovered{}; ///< the pointer is over the game switch
+    bool switch_pressed{}; ///< a press on the game switch is held
+
+    /// Returns the game switch's square on a main menu with two games,
+    /// or an empty square when this launch fixed the game.
+    [[nodiscard]] static oa::ui::frontend_renderer::SourceRect switch_rect(const Runtime& runtime);
+
     bool button_hovered{};   ///< the pointer is over the OA button
     bool button_pressed{};   ///< a press on the OA button is held
     bool settings_hovered{}; ///< the pointer is over the Settings button

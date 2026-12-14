@@ -232,7 +232,8 @@ and the tree places each window under the package.
 | `pointer_move` | `x`, `y` and `space`: `game`, the canvas (the default), or `window`, the window's own pixels |
 | `button_down`, `button_up` | `x` and `y` (else the pointer's last place), `space`, `button` (`left`, the default, `right` or `middle`) and `clicks` (2 for a double click's second press) |
 | `wheel` | `dx` and `dy`, the turn in notches, `dy` positive away from the player; `x`, `y` and `space` optional |
-| `finger_down`, `finger_move`, `finger_up` | `x`, `y`, `space` and `finger` (0 to 255), on the machine's touch screen |
+| `pad_down`, `pad_up` | `button` names a gamepad button (`a`, `b`, `start`, `lb`, `rb`, `left`, `right`, `up`, `down`) |
+| `finger_down`, `finger_move`, `finger_up` | `x`, `y`, `space` and `finger` (0 to 255), on the machine's touch screen or the virtual one on SDL's dummy video driver |
 
 The events are pushed onto SDL's event queue at the frame's pump, in
 order, and the main loop's next poll hands them to the game exactly as it
