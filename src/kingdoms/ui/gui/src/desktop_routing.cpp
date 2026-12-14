@@ -45,6 +45,16 @@ bool route_desktop_message(const DesktopRecords& records, const WindowMessage& m
     );
 }
 
+bool press_button(const DesktopRecords& records, KingdomsWindow& button) {
+    return ops::button_left_down(&button, toolkit_rules::controls, access_of(records));
+}
+
+bool track_button(
+    const DesktopRecords& records, KingdomsWindow& button, const WindowMessage* message
+) {
+    return ops::button_mouse_move(&button, message, toolkit_rules::controls, access_of(records));
+}
+
 bool release_button(
     const DesktopRecords& records, KingdomsWindow& button, const WindowMessage& message
 ) {

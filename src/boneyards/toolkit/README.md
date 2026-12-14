@@ -32,6 +32,24 @@ toolkit routes keys through its keyboard navigation, keeps a click's focus
 from a disabled face or a window with no name, caption or area, and keeps its
 keyboard ring and the window that opened a dialog there.
 
+### Standard controls
+
+`oa/boneyards/controls.hpp` shares gadget, label, push button, radio and
+check box construction. The caller supplies storage, the base constructor,
+the handler table installer and the field setters. Radios use
+`ops::button_create` with their own table. Each class uses
+`ops::is_class_named`, and the controls with named states, including progress
+bars, pass their label tables to `ops::window_plain_state_index` and
+`ops::window_plain_state_name`. Both the state count and table length bound the lookup.
+
+The key and pointer handlers take the window, the caller's access and
+`ControlRules`. The toolkit passes moves outside an uncaptured window on,
+limits sound and caption slots to the visual state count and writes the
+tracked check box face even if unchanged. Callers with fixed slots provide
+storage for each slot they use. The stage stores the previous state and
+caption through a callback, and radios check the sibling count again after
+each selection notice.
+
 ## State
 
 Reads the installed services and the font atlases. Writes the windows'
@@ -63,6 +81,13 @@ panel's focus scan against reference cases. `boneyards-routing-shape` runs the
 same bodies on a made-up record shape. Both link the header library only. `boneyards-shared-bodies` runs the
 same bodies on the toolkit's own windows. `boneyards-window` also walks a
 tree whose pulse and draw slots remove a later sibling.
+
+The standard control cases in `boneyards-kingdoms-records` run through the
+GUI's `ToolkitAccess` and check the records and ordered service calls.
+The test links the GUI target for that access. The shared header library
+remains independent of the GUI.
+`boneyards-shared-bodies` exercises the toolkit's control tables, a radio
+group that grows during notification, and state operations on a third shape.
 
 ## Limitations
 

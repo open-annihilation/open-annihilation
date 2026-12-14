@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The main menu's pointer and keys (menu_input.hpp): the controls as the
-// core's window records in a small store of their own, routed through the
-// toolkit's shared desktop route and button release through the gui
-// module's plain calls over its toolkit access, with the frontend's own key
-// handling for the panel.
+// The main menu stores its controls as the core's window records. The GUI
+// routes pointer and key events and handles plain buttons through the
+// toolkit. The frontend handles the menu panel's keys.
 
 #include "menu_input.hpp"
 
@@ -42,14 +40,8 @@ constexpr oa_ref32 kStoreBase = 0x1000;
 /// The bit a pointer message carries while the left button is held.
 constexpr uint32_t kLeftHeld = 0x1;
 
-/// The buttons a captured plain button tracks the pointer for: left, right
-/// and middle.
-constexpr uint32_t kTrackedButtons = 0x13;
-
-/// A plain button's states: disabled, pressed and resting.
-constexpr int32_t kButtonDisabled = 0;
-constexpr int32_t kButtonPressed = 1; ///< see kButtonDisabled
-constexpr int32_t kButtonResting = 2; ///< see kButtonDisabled
+/// Plain buttons have fixed slots for disabled, press and activation sounds.
+constexpr uint32_t kPlainSoundSlots = 3;
 
 /// A movie button's states while it is pressed and once it is let go; below
 /// kMovieReady it takes no press.
@@ -57,9 +49,8 @@ constexpr int32_t kMoviePressed = 3;
 constexpr int32_t kMovieReleased = 4; ///< see kMoviePressed
 constexpr int32_t kMovieReady = 2;    ///< see kMoviePressed
 
-/// The sound slots a button plays: its disabled click and its press.
-constexpr int32_t kDisabledSound = 0;
-constexpr int32_t kPressSound = 1; ///< see kDisabledSound
+/// A movie button's press sound.
+constexpr int32_t kPressSound = 1;
 
 // The names, the hit boxes and the click outcomes below restate what the
 // main menu's own construction and click handler set up. They stay here
@@ -253,45 +244,6 @@ struct MenuInput::Records {
         gui::play_window_sound(desk(), record<KingdomsWindow>(window), slot);
     }
 
-    /// A plain button's press: a pressed button takes nothing more, a
-    /// disabled one clicks, any other takes the capture, shows itself
-    /// pressed and plays its press.
-    bool plain_left_down(KingdomsWindow& button) {
-        if (button.state_index == kButtonPressed)
-            return true;
-        if (button.state_index == kButtonDisabled) {
-            play(reference_of(&button), kDisabledSound);
-            return true;
-        }
-        gui::desktop_capture(desk(), &button);
-        button.state_index = kButtonPressed;
-        changed = true;
-        play(reference_of(&button), kPressSound);
-        return true;
-    }
-
-    /// A captured plain button follows the pointer while a button is held:
-    /// pressed over it, resting off it; a disabled one lets the capture go.
-    /// Like any window it then takes the pointer when it holds the capture or
-    /// the pointer is over it.
-    bool plain_mouse_move(KingdomsWindow& button, const WindowMessage* message) {
-        if (message != nullptr && (message->buttons & kTrackedButtons) != 0 &&
-            gui::desktop_captured(desk()) == &button) {
-            if (button.state_index == kButtonDisabled) {
-                gui::desktop_capture(desk(), nullptr);
-            } else {
-                const int32_t next = contains(reference_of(&button), message->x, message->y)
-                                         ? kButtonPressed
-                                         : kButtonResting;
-                if (next != button.state_index) {
-                    button.state_index = next;
-                    changed = true;
-                }
-            }
-        }
-        return takes_pointer(button, message);
-    }
-
     /// A movie button's press: from its ready state it takes the capture,
     /// shows itself pressed and plays its press, lets the capture go, and is
     /// activated, which plays its activation and tells the menu.
@@ -320,10 +272,7 @@ struct MenuInput::Records {
             auto& self = *static_cast<Records*>(context);
             return static_cast<uint8_t>(self.contains(self.reference_of(&hit), x, y));
         };
-        window_hooks.set_cursor = [](void*, int32_t) {
-            // Every control of the main menu names no cursor of its own, so
-            // the resting cursor stays.
-        };
+        window_hooks.set_cursor = hooks.apply_cursor;
         return gui::gui_is_hit_or_manager(window, message, window_hooks);
     }
 
@@ -357,27 +306,24 @@ struct MenuInput::Records {
         const auto codes = gui::window_codes();
         auto& record = this->record<KingdomsWindow>(window);
         const Role kind = role(window);
-        if (code == codes.mouse_move)
-            return kind == Role::plain_button ? plain_mouse_move(record, message)
-                                              : takes_pointer(record, message);
-        if (code == codes.left_down) {
-            if (kind == Role::plain_button)
-                return plain_left_down(record);
-            if (kind == Role::movie_button)
-                return movie_left_down(record);
-            return false;
-        }
-        if (code == codes.left_up) {
-            if (kind != Role::plain_button)
-                return false;
-            if (message == nullptr)
-                return false;
+        if (kind == Role::plain_button &&
+            (code == codes.mouse_move || code == codes.left_down || code == codes.left_up)) {
             const int32_t before = record.state_index;
-            const bool taken = gui::release_button(desk(), record, *message);
+            bool taken;
+            if (code == codes.mouse_move)
+                taken = gui::track_button(desk(), record, message);
+            else if (code == codes.left_down)
+                taken = gui::press_button(desk(), record);
+            else
+                taken = message != nullptr && gui::release_button(desk(), record, *message);
             if (record.state_index != before)
                 changed = true;
             return taken;
         }
+        if (code == codes.mouse_move)
+            return takes_pointer(record, message);
+        if (code == codes.left_down && kind == Role::movie_button)
+            return movie_left_down(record);
         if (code == codes.key_down) {
             if (kind == Role::panel)
                 return panel_key_down(message);
@@ -465,14 +411,16 @@ struct MenuInput::Records {
             if (same_name(widget.name.text, kHelpControl))
                 help_line = index;
             if (!widget.sounds.empty()) {
-                const auto slots = static_cast<uint32_t>(widget.sounds.size());
+                const auto supplied = static_cast<uint32_t>(widget.sounds.size());
+                const auto slots = made.role == Role::plain_button
+                                       ? std::max(supplied, kPlainSoundSlots)
+                                       : supplied;
                 const oa_ref32 row = allocate(slots * 4U);
                 for (uint32_t slot = 0; slot < slots; ++slot) {
-                    const std::string& file = widget.sounds[slot].name.text;
                     int32_t handle = -1;
-                    if (!file.empty()) {
+                    if (slot < supplied && !widget.sounds[slot].name.text.empty()) {
                         handle = static_cast<int32_t>(sound_table.size());
-                        sound_table.push_back(file);
+                        sound_table.push_back(widget.sounds[slot].name.text);
                     }
                     write_word(row + slot * 4U, static_cast<uint32_t>(handle));
                 }
@@ -545,6 +493,9 @@ struct MenuInput::Records {
             auto& self = *static_cast<Records*>(context);
             if (window == self.panel && note != nullptr && note->code == gui::activated_code())
                 self.clicked(note->source);
+        };
+        hooks.apply_cursor = [](void*, int32_t) {
+            // Every menu control uses the resting cursor.
         };
         hooks.mouse_enter = [](void*, oa_ref32) {};
         hooks.mouse_leave = [](void*, oa_ref32) {};

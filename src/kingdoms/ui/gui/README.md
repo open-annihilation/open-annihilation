@@ -21,8 +21,8 @@ the toolkit's shared test, over the records `WidgetDrawHooks::records` resolves.
 `desktop_buttons.hpp` handles desktop drawing, focus, capture and hit testing, button
 events and streams, and radio pictures and captions. Window destruction restarts at the
 first slot after each removal. A vacant first slot leaves the pointer height as the deep
-hit until a window wins. Button tracking and keys, and radio construction and selection,
-remain pending.
+hit until a window wins. The menu uses the desktop routing calls for plain button presses,
+moves and releases. The desktop button unit keeps its pending entries until it binds its slots.
 `kingdoms-ui-gui` checks the call order, record changes and stream errors.
 
 `grid_page.hpp` and `src/gui-runtime-23.cpp` hold the grid box, dock bar, page control and frame
@@ -121,8 +121,7 @@ program and names it.
 `gui_is_checked_up` reads the current state of a `KingdomsCheckBox`. Only a checked,
 released box qualifies. `gui_update_desktop` removes closed windows before pulsing and
 drawing the surviving windows. The desktop owner must supply all three operations.
-`kingdoms-ui-gui-controls` checks those two calls. The unit's shared rows wait on the
-toolkit family tickets.
+`kingdoms-ui-gui-controls` checks those two calls. The shared control bindings are described below.
 
 `src/gui-runtime-06.cpp` initializes dialogs, searches descendants, handles mouse moves,
 loads state frames and queries image information. The desktop supplies window references
@@ -166,9 +165,27 @@ save writes a count, a space, the caption inset, another space and a line end,
 flushes, then writes the gadget. The screen supplies `CheckBoxHooks` and
 `CheckBoxPressAccess` and does not bind them yet. A missing operation ends the
 program. `kingdoms-ui-gui-check-box` checks each operation against cases
-recorded from the program. `CheckBox::set_state_texts` still has no body. The
-other check-box operations that match the shared screen widgets wait until
-those bodies can take a Kingdoms check box.
+recorded from the program. The screen can bind the seven shared check box operations
+through its `ToolkitAccess` as follows.
+
+- `access.check_box_create(&box)` builds the gadget, clears the inset and installs
+  the check box table. It allocates five states, selects 3 and sets the inset to 6.
+- `access.check_box_set_caption(&box, text, style)` replaces states 0 through 4 in
+  order, including a clear. This supplies the pending `CheckBox::set_state_texts` slot.
+- `ops::check_box_notify` sends the parent code 1 with value 1 only for state 4,
+  and value 0 otherwise.
+- `ops::window_plain_state_index` and `ops::window_plain_state_name` use the five
+  case-sensitive names Disabled, Unchecked Down, Checked Down, Unchecked Up and
+  Checked Up. Both respect a shorter state count. A missing name gives -1 and
+  an invalid index gives null.
+- `ops::check_box_mouse_move` tracks captured presses with mask 0x13, moving
+  between 3 and 1 or 4 and 2 only on transitions. A miss is handled.
+- `ops::check_box_key_down` toggles on Enter and Space, mapping 2 or 4 to 3 and
+  1 or 3 to 4. A disabled box still notifies. Other keys go to the window.
+
+Use `&box.window`, `toolkit_rules::controls` and the same access for notification,
+tracking and keys. The screen's `CheckBoxPressAccess` press and release slots
+correspond to `ops::check_box_left_down` and `ops::check_box_left_up` with those rules.
 
 The animated controls use `KingdomsWindow` and caller-owned picture lists. Each state
 starts with one missing picture. Changing state restarts the sequence and clears its
@@ -262,8 +279,8 @@ operations, their notifications and the changed records.
 
 ## Calling the toolkit
 
-The interface toolkit's shared bodies (`oa::boneyards::ops`, in `oa/boneyards/operations.hpp` and
-`oa/boneyards/routing.hpp`) take an access that reads and writes a game's records. The Kingdoms one
+The interface toolkit's shared bodies (`oa::boneyards::ops`, in `oa/boneyards/operations.hpp`,
+`oa/boneyards/controls.hpp` and `oa/boneyards/routing.hpp`) take an access that reads and writes a game's records. The Kingdoms one
 is `ToolkitAccess` in [toolkit_access.hpp](include/oa/kingdoms/ui/gui/toolkit_access.hpp); use it
 instead of writing another. It reads the core's records (`KingdomsWindow` and the controls that
 begin with one; the desktop is `KingdomsUiBlock`) and holds no pointer to them.
@@ -291,9 +308,13 @@ begin with one; the desktop is `KingdomsUiBlock`) and holds no pointer to them.
    A frame's notify handler takes `ToolkitFrameAccess`. Bodies the access does not serve yet:
    `window_init`, `window_destroy`, `iwindow_init_fields` and
    `iwnd_on_bounds` (the Kingdoms records keep no creation serial, and the frame's button is not
-   bound). `window_default_mouse_move` answers false when the pointer misses; the Kingdoms handler
-   answers true, so do not call it for a Kingdoms window, nor `scroll_button_mouse_move`, which
-   ends in it.
+   bound). For `gui_is_hit_or_manager`, pass `toolkit_rules::controls.miss` as the fourth
+   argument to `ops::window_default_mouse_move`. This selects `MoveMiss::handle` for a miss
+   without capture. Hits and captured moves call `apply_cursor`.
+   For standard controls the owner binds `construct_window` to initialise the plain window
+   and `control_table` to return its table for each `ControlTable` class. The access builds
+   the gadget first, then installs the label, button, radio or check box table. Its caption
+   operations use the store's text row and the owner's `create_text` and `release_text` hooks.
 4. Test it the way `tests/toolkit_access_test.cpp` does: put the case's buffers in a small store,
    set the recorded fields by name, script the hooks with the recorded calls (each hook checks
    its arguments and answers the recorded result), call your routine, and compare the bytes with
@@ -303,7 +324,8 @@ begin with one; the desktop is `KingdomsUiBlock`) and holds no pointer to them.
    binds the same store and hooks (`ToolkitHooks` and `WindowNotify` are in
    [toolkit_hooks.hpp](include/oa/kingdoms/ui/gui/toolkit_hooks.hpp), apart from the access) and
    calls the plain functions of [desktop_routing.hpp](include/oa/kingdoms/ui/gui/desktop_routing.hpp)
-   (`src/desktop_routing.cpp`): `route_desktop_message`, `release_button`, `activate_button`,
+   (`src/desktop_routing.cpp`): `route_desktop_message`, `press_button`, `track_button`,
+   `release_button`, `activate_button`,
    `play_window_sound`, `window_hit`, `window_child_at`, `window_contains`,
    `window_focus_target`, `window_named`, `window_key_down`, `window_key_up` and the desktop's
    capture and hover. Each builds the access from a `DesktopRecords` and calls the shared body

@@ -39,6 +39,9 @@ struct CallTable {
     oa_ref32 table{};
 };
 
+/// The handler table a standard control installs after building its base.
+enum class ControlTable { gadget, label, button, radio, check_box };
+
 /// The routines the shared bodies ask the Kingdoms caller for. Each takes the
 /// windows as references. An unset hook ends the program and names it.
 struct ToolkitHooks {
@@ -162,6 +165,9 @@ struct ToolkitHooks {
     void (*box_insert_key)(void* context, oa_ref32 box, int32_t key){};
     /// Deletes the character after the caret (forward) or before it.
     void (*box_delete_character)(void* context, oa_ref32 box, bool forward){};
+
+    /// Returns the owner's table for this window and control class.
+    CallTable (*control_table)(void* context, oa_ref32 window, ControlTable kind){};
 };
 
 } // namespace oa::kingdoms::ui::gui

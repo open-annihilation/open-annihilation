@@ -54,19 +54,23 @@ if(BUILD_TESTING)
   list(FILTER oa_boneyards_toolkit_tests EXCLUDE REGEX "gamepad_focus_test\\.cpp$")
   list(FILTER oa_boneyards_toolkit_tests EXCLUDE REGEX "kingdoms_routing_test\\.cpp$")
   list(FILTER oa_boneyards_toolkit_tests EXCLUDE REGEX "routing_shape_test\\.cpp$")
+  list(FILTER oa_boneyards_toolkit_tests EXCLUDE REGEX "shared_bodies_test\\.cpp$")
+  add_executable(oa-boneyards-shared-bodies-test tests/shared_bodies_test.cpp)
+  target_link_libraries(oa-boneyards-shared-bodies-test PRIVATE oa-boneyards-toolkit oa-formats-hpi
+    oa-boneyards-tests-installs oa-boneyards-toolkit-fixtures oa-options oa-test-support)
+  add_test(NAME boneyards-shared-bodies COMMAND oa-boneyards-shared-bodies-test)
+  set_tests_properties(boneyards-shared-bodies PROPERTIES TIMEOUT 120)
   add_executable(oa-boneyards-records-shape-test tests/records_shape_test.cpp)
   target_link_libraries(oa-boneyards-records-shape-test PRIVATE oa-boneyards-toolkit-records)
   oa_boneyards_ctest_name(oa_records_ctest_name "boneyards-records-shape-test")
   add_test(NAME ${oa_records_ctest_name} COMMAND oa-boneyards-records-shape-test)
   set_tests_properties(${oa_records_ctest_name} PROPERTIES TIMEOUT 120)
-  # Instantiates the shared operations over packed records. The kingdoms
-  # header is included only from this test. It links no presenter archive.
+  # Only this test depends on the GUI for its access to packed records.
   add_executable(oa-boneyards-kingdoms-records-test tests/kingdoms_records_test.cpp)
   target_link_libraries(oa-boneyards-kingdoms-records-test PRIVATE
-    oa-boneyards-toolkit-records oa-kingdoms-core-ui)
-  oa_boneyards_ctest_name(oa_kingdoms_records_ctest_name "boneyards-kingdoms-records-test")
-  add_test(NAME ${oa_kingdoms_records_ctest_name} COMMAND oa-boneyards-kingdoms-records-test)
-  set_tests_properties(${oa_kingdoms_records_ctest_name} PROPERTIES TIMEOUT 120)
+    oa-boneyards-toolkit-records oa-kingdoms-core-ui oa-kingdoms-ui-gui oa-test-support)
+  add_test(NAME boneyards-kingdoms-records COMMAND oa-boneyards-kingdoms-records-test)
+  set_tests_properties(boneyards-kingdoms-records PROPERTIES TIMEOUT 120)
   # The desktop, routing and frame bodies over packed Kingdoms records, and
   # over a made-up record shape. Both link the header library only.
   add_executable(oa-boneyards-kingdoms-routing-test tests/kingdoms_routing_test.cpp)

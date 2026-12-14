@@ -13,9 +13,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <span>
 #include <type_traits>
 
-#include "oa/boneyards/operations.hpp"
+#include "oa/test/check.hpp"
+#include "oa/boneyards/controls.hpp"
+#include "oa/kingdoms/ui/gui/desktop_routing.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "control_cases.hpp"
 #include "oa/kingdoms/core/ui.hpp"
 
 using namespace oa::boneyards;
@@ -23,12 +28,10 @@ using namespace oa::kingdoms;
 
 namespace {
 
-int g_failures = 0;
-
 void check(bool condition, const char* what) {
     if (!condition) {
         std::fprintf(stderr, "FAIL: %s\n", what);
-        ++g_failures;
+        ++oa::test::failed_checks();
     }
 }
 
@@ -3162,7 +3165,688 @@ void test_grid(const KgAccess& access) {
 
 } // namespace
 
+namespace control_replay {
+using namespace control_cases;
+namespace gui = oa::kingdoms::ui::gui;
+using gui::ToolkitAccess;
+using gui::WindowMessage;
+using gui::WindowNotify;
+
+constexpr auto& rules = gui::toolkit_rules::controls;
+
+/// Checks both directions of each label table, including a shortened state row.
+template <class Indices, class Names>
+void labels(const Indices& indices, const Names& names, std::span<const char* const> table) {
+    const ToolkitAccess access({}, {});
+    KingdomsWindow w{};
+    const auto size = static_cast<int32_t>(table.size());
+    for (const auto& c : indices) {
+        w.state_count = c.widget_count;
+        OA_CHECK(
+            ops::window_plain_state_index(
+                &w, c.text.buffer < 0 ? nullptr : c.name, table.data(), size, access
+            ) == c.result
+        );
+    }
+    for (const auto& c : names) {
+        w.state_count = c.widget_count;
+        const char* label = ops::window_plain_state_name(&w, c.index, table.data(), size, access);
+        if (c.result.buffer == -3) {
+            OA_CHECK(label && std::strcmp(label, indices[c.index].name) == 0);
+        } else {
+            OA_CHECK(!label);
+        }
+    }
+    w.state_count = 20;
+    OA_CHECK(!ops::window_plain_state_name(&w, size, table.data(), size, access));
+    OA_CHECK(ops::window_plain_state_index(&w, "missing", table.data(), size, access) == -1);
+}
+
+/// Exercises the control classes with an exact match, wrong case, suffix and null.
+void names() {
+    auto match = [](const auto& cases, const char* own) {
+        for (const auto& c : cases)
+            OA_CHECK(
+                static_cast<uint8_t>(
+                    ops::is_class_named(c.text.buffer < 0 ? nullptr : c.name, own)
+                ) == c.result
+            );
+    };
+    match(button_is_class_cases, "Button");
+    match(gadget_is_class_cases, "Gadget");
+    match(check_box_is_class_cases, "CheckBox");
+    match(no_focus_button_is_class_cases, "NoFocusBtn");
+    match(radio_is_class_cases, "RadioButton");
+    match(stage_is_class_cases, "StageBtn");
+    match(static_is_class_cases, "Static");
+    match(progress_is_class_cases, "Progress");
+    const char* button[] = {"Disabled", "Pressed", "Unpressed"};
+    const char* box[] = {
+        "Disabled", "Unchecked Down", "Checked Down", "Unchecked Up", "Checked Up"
+    };
+    const char* stage[] = {
+        "Disabled",
+        "Pressed",
+        "First",
+        "Stage2",
+        "Stage3",
+        "Stage4",
+        "Stage5",
+        "Stage6",
+        "Stage7",
+        "Stage8",
+        "Stage9"
+    };
+    const char* progress[] = {"Disabled", "Left Side", "Center", "Right Side"};
+    labels(button_state_index_cases, button_state_name_cases, button);
+    labels(radio_state_index_cases, radio_state_name_cases, button);
+    labels(check_box_state_index_cases, check_box_state_name_cases, box);
+    labels(stage_state_index_cases, stage_state_name_cases, stage);
+    labels(progress_state_index_cases, progress_state_name_cases, progress);
+}
+
+/// Applies recorded edits to the expected image, never to the live record.
+template <class R, class Change>
+void change_byte(R& record, const Change& change) {
+    OA_CHECK(change.offset < sizeof(R));
+    if (change.offset < sizeof(R))
+        reinterpret_cast<uint8_t*>(&record)[change.offset] = change.value;
+}
+
+enum class Kind { gadget, label, button, radio, box };
+
+/// Owns the plain window, its table references and space for three rows of five handles.
+struct ControlOwner {
+    KingdomsCheckBox box{};
+    int32_t rows[3][5]{};
+    uint32_t allocations{};
+    uint32_t row_bytes{};
+    int32_t released[5]{};
+    int32_t releases{};
+    int32_t creations{};
+    int32_t style{};
+    bool built{};
+
+    static constexpr oa_ref32 window = 1;
+    static constexpr oa_ref32 frames = 100;
+    static constexpr oa_ref32 texts = 120;
+    static constexpr oa_ref32 sounds = 140;
+
+    gui::ToolkitStore store() {
+        gui::ToolkitStore s{};
+        s.context = this;
+        s.reference_of = [](void* p, const void* record) {
+            OA_CHECK(record == &static_cast<ControlOwner*>(p)->box.window);
+            return window;
+        };
+        s.allocate = [](void* p, uint32_t bytes) -> oa_ref32 {
+            auto& owner = *static_cast<ControlOwner*>(p);
+            const auto& w = owner.box.window;
+            OA_CHECK(w.calls == 13 || w.calls == 14 || w.calls == 15);
+            OA_CHECK(w.state_index == 0 && w.state_count == 0);
+            if (w.calls == 15)
+                OA_CHECK(owner.box.caption_inset == 0);
+            OA_CHECK(owner.allocations < 3 && bytes <= sizeof owner.rows[0]);
+            if (owner.allocations == 0)
+                owner.row_bytes = bytes;
+            OA_CHECK(owner.row_bytes == bytes);
+            return frames + owner.allocations++ * static_cast<oa_ref32>(sizeof owner.rows[0]);
+        };
+        s.bytes = [](void* p, oa_ref32 ref) {
+            auto& owner = *static_cast<ControlOwner*>(p);
+            if (ref < frames || ref - frames >= sizeof owner.rows)
+                std::abort();
+            return reinterpret_cast<uint8_t*>(owner.rows) + (ref - frames);
+        };
+        return s;
+    }
+
+    gui::ToolkitHooks hooks() {
+        gui::ToolkitHooks h{};
+        h.context = this;
+        h.construct_window = [](void* p, oa_ref32 ref) {
+            auto& owner = *static_cast<ControlOwner*>(p);
+            OA_CHECK(ref == window && !owner.built && owner.box.window.calls == 0);
+            OA_CHECK(owner.box.caption_inset == -1);
+            owner.built = true;
+            owner.box.window.calls = 10;
+        };
+        h.control_table = [](void* p, oa_ref32 ref, gui::ControlTable kind) -> gui::CallTable {
+            auto& owner = *static_cast<ControlOwner*>(p);
+            const auto& w = owner.box.window;
+            OA_CHECK(ref == window && owner.built && owner.allocations == 0);
+            OA_CHECK(w.hittable == 1);
+            OA_CHECK(w.calls == (kind == gui::ControlTable::gadget ? 10u : 11u));
+            OA_CHECK(owner.box.caption_inset == (kind == gui::ControlTable::check_box ? 0 : -1));
+            switch (kind) {
+            case gui::ControlTable::gadget:
+                return {11};
+            case gui::ControlTable::label:
+                return {12};
+            case gui::ControlTable::button:
+                return {13};
+            case gui::ControlTable::radio:
+                return {14};
+            case gui::ControlTable::check_box:
+                return {15};
+            }
+            std::abort();
+        };
+        h.release_text = [](void* p, int32_t handle) {
+            auto& owner = *static_cast<ControlOwner*>(p);
+            if (owner.releases >= 5)
+                std::abort();
+            owner.released[owner.releases++] = handle;
+        };
+        h.create_text = [](void* p, const char* text, int32_t style) {
+            auto& owner = *static_cast<ControlOwner*>(p);
+            OA_CHECK(std::strcmp(text, "Go") == 0 && style == owner.style);
+            OA_CHECK(owner.releases == owner.creations + 1);
+            return 30 + owner.creations++;
+        };
+        return h;
+    }
+};
+
+/// Runs the real state operations. The recording stubs them, so expand their
+/// arguments into the three owned rows and selected face before comparing bytes.
+template <Kind kind, class Cases, class Calls, class Changes>
+void create(const Cases& cases, const Calls& calls, const Changes& changes, oa_ref32 table) {
+    for (const auto& c : cases) {
+        ControlOwner owner{};
+        auto& box = owner.box;
+        box.window.hittable = 1;
+        box.caption_inset = -1;
+        auto expected = box;
+        for (uint32_t i = 0; i < c.change_count; ++i)
+            change_byte(expected, changes[c.first_change + i]);
+        // The screen issues its own references. Only the expected image is normalised.
+        OA_CHECK(expected.window.calls != 0);
+        expected.window.calls = table;
+        const ToolkitAccess access(owner.store(), owner.hooks());
+        auto* self = &box.window;
+        KingdomsWindow* result{};
+        if constexpr (kind == Kind::gadget)
+            result = access.gadget_create(self);
+        else if constexpr (kind == Kind::label)
+            result = access.static_create(self);
+        else if constexpr (kind == Kind::button)
+            result = access.button_create(self);
+        else if constexpr (kind == Kind::radio)
+            result = access.radio_button_create(self);
+        else
+            result = &access.check_box_create(&box)->window;
+        OA_CHECK(result == self && c.result.buffer == c.self.buffer);
+        OA_CHECK(owner.built && self->calls == table);
+        const auto* call = calls + c.first_call;
+        OA_CHECK(call[0].called == 0 && call[0].argument_count == 1);
+        OA_CHECK(call[0].arguments[0].buffer == c.self.buffer);
+        if constexpr (kind == Kind::button || kind == Kind::radio || kind == Kind::box) {
+            OA_CHECK(c.call_count == 3);
+            for (int i = 1; i <= 2; ++i) {
+                OA_CHECK(call[i].called == i && call[i].argument_count == 2);
+                OA_CHECK(call[i].arguments[0].buffer == c.self.buffer);
+            }
+            auto& w = expected.window;
+            w.state_count = static_cast<int32_t>(call[1].arguments[1].offset);
+            w.state_index = static_cast<int32_t>(call[2].arguments[1].offset);
+            const auto bytes = static_cast<uint32_t>(w.state_count) * 4u;
+            OA_CHECK(owner.allocations == 3 && owner.row_bytes == bytes);
+            w.frame_begin = ControlOwner::frames;
+            w.frame_end = w.frame_cap = w.frame_begin + bytes;
+            w.text_begin = ControlOwner::texts;
+            w.text_end = w.text_cap = w.text_begin + bytes;
+            w.sound_begin = ControlOwner::sounds;
+            w.sound_end = w.sound_cap = w.sound_begin + bytes;
+            for (auto& row : owner.rows)
+                for (int i = 0; i < 5; ++i)
+                    OA_CHECK(row[i] == (i < w.state_count ? -1 : 0));
+        } else {
+            OA_CHECK(c.call_count == 1 && owner.allocations == 0);
+        }
+        OA_CHECK(std::memcmp(&box, &expected, sizeof box) == 0);
+    }
+}
+
+/// Checks every caption slot in call order, for both a string and a clear.
+template <Kind kind, class Cases, class Calls>
+void captions(const Cases& cases, const Calls& calls) {
+    for (const auto& c : cases) {
+        ControlOwner owner{};
+        auto& w = owner.box.window;
+        w.state_count = 5;
+        w.text_begin = ControlOwner::texts;
+        w.text_cap = w.text_end = w.text_begin + static_cast<oa_ref32>(sizeof owner.rows[1]);
+        owner.style = c.style;
+        const ToolkitAccess access(owner.store(), owner.hooks());
+        int32_t expected[5]{};
+        for (int i = 0; i < 5; ++i)
+            owner.rows[1][i] = expected[i] = 20 + i;
+        const char* text = c.text.buffer < 0 ? nullptr : "Go";
+        if constexpr (kind == Kind::button)
+            access.button_set_caption(&w, text, c.style);
+        else if constexpr (kind == Kind::box)
+            access.check_box_set_caption(&owner.box, text, c.style);
+        else
+            access.static_set_caption(&w, text, c.style);
+        OA_CHECK(owner.releases == static_cast<int32_t>(c.call_count));
+        OA_CHECK(owner.creations == (text ? owner.releases : 0));
+        for (uint32_t i = 0; i < c.call_count; ++i) {
+            const auto& call = calls[c.first_call + i];
+            const auto index = call.arguments[1].offset;
+            OA_CHECK(owner.released[i] == 20 + index);
+            expected[index] = text ? 30 + static_cast<int32_t>(i) : -1;
+        }
+        OA_CHECK(std::memcmp(owner.rows[1], expected, sizeof expected) == 0);
+
+        // A clear creates no handle. Also check its style and text at the setter boundary.
+        uint32_t next = c.first_call;
+        auto set = [&](KingdomsWindow* self, int32_t state, const char* caption, int32_t style) {
+            OA_CHECK(next < c.first_call + c.call_count);
+            if (next >= c.first_call + c.call_count)
+                return;
+            const auto& call = calls[next++];
+            OA_CHECK(
+                call.argument_count == 4 && self == &w && call.arguments[0].buffer == c.self.buffer
+            );
+            OA_CHECK(call.arguments[1].offset == state && call.arguments[3].offset == style);
+            OA_CHECK(call.arguments[2].buffer == c.text.buffer && text == caption);
+        };
+        if constexpr (kind == Kind::button)
+            ops::button_set_caption(&w, text, c.style, set);
+        else if constexpr (kind == Kind::box)
+            ops::check_box_set_caption(&w, text, c.style, set);
+        else
+            ops::static_set_caption(&w, text, c.style, set);
+        OA_CHECK(next == c.first_call + c.call_count);
+    }
+}
+
+// The case buffers use byte references spaced one page of 256 bytes apart.
+constexpr oa_ref32 widget_ref = 0x38001000;
+constexpr oa_ref32 block_size = 256;
+constexpr oa_ref32 desk_ref = widget_ref + 2 * block_size;
+constexpr oa_ref32 parent_ref = widget_ref + 3 * block_size;
+constexpr oa_ref32 sibling_ref = widget_ref + 4 * block_size;
+constexpr oa_ref32 children_ref = widget_ref + 5 * block_size;
+constexpr oa_ref32 sounds_ref = widget_ref + 7 * block_size;
+constexpr oa_ref32 texts_ref = widget_ref + 8 * block_size;
+
+/// Supplies the core records and vectors named by the cases to the GUI's access.
+struct Scene {
+    KingdomsStageButton stage{};
+    KingdomsUiBlock desk{};
+    KingdomsWindow parent{};
+    KingdomsWindow sibling{};
+    oa_ref32 children[3]{0, widget_ref, sibling_ref};
+    int32_t sounds[6]{70, 71, 72, 73, 74, 75};
+    int32_t texts[6]{110, 111, 112, 113, 114, 115};
+
+    gui::ToolkitStore store() {
+        gui::ToolkitStore s{};
+        s.context = this;
+        s.reference_of = [](void* p, const void* record) -> oa_ref32 {
+            auto& scene = *static_cast<Scene*>(p);
+            if (record == &scene.stage.window)
+                return widget_ref;
+            if (record == &scene.parent)
+                return parent_ref;
+            if (record == &scene.sibling)
+                return sibling_ref;
+            std::abort();
+        };
+        s.bytes = [](void* p, oa_ref32 ref) -> uint8_t* {
+            auto& scene = *static_cast<Scene*>(p);
+            if (ref == widget_ref)
+                return reinterpret_cast<uint8_t*>(&scene.stage.window);
+            if (ref == desk_ref)
+                return reinterpret_cast<uint8_t*>(&scene.desk);
+            if (ref == parent_ref)
+                return reinterpret_cast<uint8_t*>(&scene.parent);
+            if (ref == sibling_ref)
+                return reinterpret_cast<uint8_t*>(&scene.sibling);
+            if (ref >= children_ref && ref < children_ref + sizeof scene.children)
+                return reinterpret_cast<uint8_t*>(scene.children) + (ref - children_ref);
+            if (ref >= sounds_ref && ref < sounds_ref + sizeof scene.sounds)
+                return reinterpret_cast<uint8_t*>(scene.sounds) + (ref - sounds_ref);
+            if (ref >= texts_ref && ref < texts_ref + sizeof scene.texts)
+                return reinterpret_cast<uint8_t*>(scene.texts) + (ref - texts_ref);
+            std::abort();
+        };
+        return s;
+    }
+};
+
+enum class Service { hit, notice, sound, cursor, forward };
+
+/// Consumes the service calls as they arrive, including the payload of each notice.
+template <class Call>
+struct Script {
+    Scene& scene;
+    std::span<const Call> calls;
+    std::span<const Notice>& notices;
+    const WindowMessage* message{};
+    bool change_on_hit{};
+
+    const Call& take(Service service, uint8_t count) {
+        if (calls.empty())
+            std::abort();
+        const Call& call = calls.front();
+        calls = calls.subspan(1);
+        OA_CHECK(static_cast<Service>(call.called) == service && call.argument_count == count);
+        return call;
+    }
+
+    gui::ToolkitHooks hooks() {
+        gui::ToolkitHooks h{};
+        h.context = this;
+        h.contains = [](void* p, oa_ref32 w, int32_t x, int32_t y) {
+            auto& script = *static_cast<Script*>(p);
+            const auto& call = script.take(Service::hit, 3);
+            OA_CHECK(w == widget_ref && call.arguments[0].buffer == 0);
+            if constexpr (std::size(Call{}.arguments) >= 3) {
+                OA_CHECK(x == call.arguments[1].offset && y == call.arguments[2].offset);
+            }
+            if (script.change_on_hit)
+                script.scene.stage.window.state_index = 4;
+            return call.result.offset != 0;
+        };
+        h.handle = [](void* p, oa_ref32 w, int32_t code, const WindowMessage* msg) {
+            auto& script = *static_cast<Script*>(p);
+            const auto& call = script.take(Service::forward, 2);
+            OA_CHECK(
+                w == parent_ref && code == 6 && msg == script.message &&
+                call.arguments[0].buffer == 3
+            );
+            if constexpr (std::size(Call{}.arguments) >= 2)
+                OA_CHECK(call.arguments[1].buffer == 1);
+            return call.result.offset != 0;
+        };
+        h.notify = [](void* p, oa_ref32 w, const WindowNotify* note) {
+            auto& script = *static_cast<Script*>(p);
+            const auto& call = script.take(Service::notice, 2);
+            OA_CHECK(
+                w == widget_ref + block_size * static_cast<oa_ref32>(call.arguments[0].buffer)
+            );
+            OA_CHECK(!script.notices.empty());
+            if (script.notices.empty())
+                return;
+            const auto expected = script.notices.front();
+            script.notices = script.notices.subspan(1);
+            OA_CHECK(
+                note->source == widget_ref && note->code == expected.code &&
+                note->value == expected.value
+            );
+        };
+        h.play_sound = [](void* p, int32_t value) {
+            OA_CHECK(static_cast<Script*>(p)->take(Service::sound, 1).arguments[0].offset == value);
+        };
+        h.apply_cursor = [](void* p, int32_t value) {
+            OA_CHECK(
+                static_cast<Script*>(p)->take(Service::cursor, 1).arguments[0].offset == value
+            );
+        };
+        return h;
+    }
+};
+
+/// Runs a handler through the GUI access and compares the full control and desktop.
+template <class Cases, class Call, size_t N, class Changes, class Run>
+void replay(
+    const Cases& cases,
+    const Call (&calls)[N],
+    const Changes& changes,
+    Run run,
+    std::span<const Notice> notices = {}
+) {
+    for (const auto& c : cases) {
+        Scene scene{};
+        KingdomsStageButton& stage = scene.stage;
+        auto& w = stage.window;
+        w.state_index = c.widget_state;
+        w.state_count = c.widget_count;
+        w.cursor_id = 47;
+        w.parent = c.widget_parent.buffer < 0 ? 0 : parent_ref;
+        w.sound_begin = sounds_ref;
+        w.text_begin = texts_ref;
+        stage.latched_state = c.widget_saved;
+        scene.desk.leading[5] = c.desk_capture.buffer < 0 ? 0 : widget_ref;
+        scene.parent.children_begin = children_ref;
+        scene.parent.children_end = children_ref + sizeof scene.children;
+        auto expected = stage;
+        auto desk = scene.desk;
+        if constexpr (requires { c.change_count; }) {
+            for (uint32_t i = 0; i < c.change_count; ++i) {
+                const auto& change = changes[c.first_change + i];
+                if (change.buffer == c.self.buffer)
+                    change_byte(expected, change);
+                else {
+                    OA_CHECK(change.buffer == c.desktop.buffer);
+                    change_byte(desk, change);
+                }
+            }
+        }
+        const WindowMessage message{c.message_code, c.message_key, 17, 29, c.message_buttons};
+        const WindowMessage* msg = &message;
+        if constexpr (requires { c.event; })
+            if (c.event.buffer < 0)
+                msg = nullptr;
+        Script<Call> script{
+            scene, std::span(calls).subspan(c.first_call, c.call_count), notices, msg
+        };
+        if constexpr (requires { c.name; })
+            script.change_on_hit = std::strcmp(c.name, "hit changes state") == 0;
+        const ToolkitAccess access(scene.store(), script.hooks(), desk_ref);
+        if constexpr (
+            std::is_invocable_v<
+                decltype(run),
+                KingdomsStageButton&,
+                const WindowMessage*,
+                const gui::DesktopRecords&>
+        ) {
+            const gui::DesktopRecords records{scene.store(), script.hooks(), desk_ref};
+            OA_CHECK(static_cast<uint8_t>(run(stage, msg, records)) == c.result);
+        } else if constexpr (requires { c.result; }) {
+            OA_CHECK(static_cast<uint8_t>(run(stage, msg, access)) == c.result);
+        } else {
+            run(stage, msg, access);
+        }
+        OA_CHECK(script.calls.empty());
+        OA_CHECK(std::memcmp(&stage, &expected, sizeof stage) == 0);
+        OA_CHECK(std::memcmp(&scene.desk, &desk, sizeof desk) == 0);
+    }
+    OA_CHECK(notices.empty());
+}
+
+/// Checks self, sibling, other-code and null events on raised and pressed radios.
+void radio_events() {
+    for (const auto& c : radio_on_notify_cases) {
+        Scene scene{};
+        auto& w = scene.stage.window;
+        w.state_index = c.widget_state;
+        w.state_count = c.widget_count;
+        auto expected = w;
+        for (uint32_t i = 0; i < c.change_count; ++i)
+            change_byte(expected, radio_on_notify_changes[c.first_change + i]);
+        WindowNotify note{c.message_code, static_cast<oa_ref32>(c.message_key), 0};
+        ops::radio_on_notify(
+            &w, c.event.buffer < 0 ? nullptr : &note, rules, ToolkitAccess(scene.store(), {})
+        );
+        OA_CHECK(std::memcmp(&w, &expected, sizeof w) == 0);
+    }
+}
+
+/// Exercises every standard control entry with the packed records.
+void controls() {
+    names();
+    radio_events();
+    create<Kind::gadget>(gadget_create_cases, gadget_create_calls, gadget_create_changes, 11);
+    create<Kind::label>(static_create_cases, static_create_calls, static_create_changes, 12);
+    captions<Kind::label>(static_set_caption_cases, static_set_caption_calls);
+    create<Kind::button>(button_create_cases, button_create_calls, button_create_changes, 13);
+    captions<Kind::button>(button_set_caption_cases, button_set_caption_calls);
+    create<Kind::radio>(
+        radio_button_create_cases, radio_button_create_calls, radio_button_create_changes, 14
+    );
+    create<Kind::box>(check_box_create_cases, check_box_create_calls, check_box_create_changes, 15);
+    captions<Kind::box>(check_box_set_caption_cases, check_box_set_caption_calls);
+    replay(
+        button_key_down_cases,
+        button_key_down_calls,
+        nullptr,
+        [](KingdomsStageButton& stage, const WindowMessage* msg, const ToolkitAccess& access) {
+            return ops::button_key_down(&stage.window, msg, rules, access);
+        },
+        button_key_down_notices
+    );
+    replay(
+        button_left_down_cases,
+        button_left_down_calls,
+        button_left_down_changes,
+        [](KingdomsStageButton& stage, const WindowMessage*, const gui::DesktopRecords& records) {
+            return gui::press_button(records, stage.window);
+        }
+    );
+    replay(
+        button_mouse_move_cases,
+        button_mouse_move_calls,
+        button_mouse_move_changes,
+        [](
+            KingdomsStageButton& stage, const WindowMessage* msg, const gui::DesktopRecords& records
+        ) { return gui::track_button(records, stage.window, msg); }
+    );
+    replay(
+        check_box_key_down_cases,
+        check_box_key_down_calls,
+        check_box_key_down_changes,
+        [](KingdomsStageButton& stage, const WindowMessage* msg, const ToolkitAccess& access) {
+            return ops::check_box_key_down(&stage.window, msg, rules, access);
+        },
+        check_box_key_down_notices
+    );
+    replay(
+        check_box_left_down_cases,
+        check_box_left_down_calls,
+        check_box_left_down_changes,
+        [](KingdomsStageButton& stage, const WindowMessage*, const ToolkitAccess& access) {
+            return ops::check_box_left_down(&stage.window, rules, access);
+        }
+    );
+    replay(
+        check_box_left_up_cases,
+        check_box_left_up_calls,
+        check_box_left_up_changes,
+        [](KingdomsStageButton& stage, const WindowMessage* msg, const ToolkitAccess& access) {
+            return ops::check_box_left_up(&stage.window, msg, rules, access);
+        },
+        check_box_left_up_notices
+    );
+    replay(
+        check_box_mouse_move_cases,
+        check_box_mouse_move_calls,
+        check_box_mouse_move_changes,
+        [](KingdomsStageButton& stage, const WindowMessage* msg, const ToolkitAccess& access) {
+            return ops::check_box_mouse_move(&stage.window, msg, rules, access);
+        }
+    );
+    replay(
+        check_box_notify_cases,
+        check_box_notify_calls,
+        nullptr,
+        [](KingdomsStageButton& stage, const WindowMessage*, const ToolkitAccess& access) {
+            return ops::check_box_notify(&stage.window, rules, access);
+        },
+        check_box_notify_notices
+    );
+    replay(
+        radio_key_down_cases,
+        radio_key_down_calls,
+        radio_key_down_changes,
+        [](KingdomsStageButton& stage, const WindowMessage* msg, const ToolkitAccess& access) {
+            return ops::radio_key_down(&stage.window, msg, rules, access);
+        },
+        radio_key_down_notices
+    );
+    replay(
+        radio_left_down_cases,
+        radio_left_down_calls,
+        radio_left_down_changes,
+        [](KingdomsStageButton& stage, const WindowMessage*, const ToolkitAccess& access) {
+            return ops::button_left_down(&stage.window, rules, access);
+        }
+    );
+    replay(
+        radio_left_up_cases,
+        radio_left_up_calls,
+        radio_left_up_changes,
+        [](KingdomsStageButton& stage, const WindowMessage* msg, const ToolkitAccess& access) {
+            return ops::radio_left_up(&stage.window, msg, rules, access);
+        },
+        radio_left_up_notices
+    );
+    replay(
+        radio_mouse_move_cases,
+        radio_mouse_move_calls,
+        radio_mouse_move_changes,
+        [](KingdomsStageButton& stage, const WindowMessage* msg, const ToolkitAccess& access) {
+            return ops::button_mouse_move(&stage.window, msg, rules, access);
+        }
+    );
+    replay(
+        radio_select_cases,
+        radio_select_calls,
+        nullptr,
+        [](KingdomsStageButton& stage, const WindowMessage*, const ToolkitAccess& access) {
+            return ops::radio_select(&stage.window, rules, access);
+        },
+        radio_select_notices
+    );
+    replay(
+        stage_key_down_cases,
+        stage_key_down_calls,
+        stage_key_down_changes,
+        [](KingdomsStageButton& stage, const WindowMessage* msg, const ToolkitAccess& access) {
+            return ops::stage_key_down(&stage.window, msg, rules, access);
+        },
+        stage_key_down_notices
+    );
+    replay(
+        stage_left_down_cases,
+        stage_left_down_calls,
+        stage_left_down_changes,
+        [](KingdomsStageButton& stage, const WindowMessage*, const ToolkitAccess& access) {
+            return ops::stage_left_down(
+                &stage.window, rules, access, [&](int32_t state, int32_t text) {
+                    stage.latched_state = state;
+                    stage.latched_text = text;
+                }
+            );
+        }
+    );
+    replay(
+        stage_left_up_cases,
+        stage_left_up_calls,
+        stage_left_up_changes,
+        [](KingdomsStageButton& stage, const WindowMessage* msg, const ToolkitAccess& access) {
+            return ops::stage_left_up(&stage.window, msg, stage.latched_state, rules, access);
+        },
+        stage_left_up_notices
+    );
+    replay(
+        stage_mouse_move_cases,
+        stage_mouse_move_calls,
+        stage_mouse_move_changes,
+        [](KingdomsStageButton& stage, const WindowMessage* msg, const ToolkitAccess& access) {
+            return ops::stage_mouse_move(&stage.window, msg, rules, access, [&] {
+                return stage.latched_state;
+            });
+        }
+    );
+}
+} // namespace control_replay
+
 int main() {
+    control_replay::controls();
     static_assert(offsetof(KingdomsSlider, maximum) % 4 != 0);
     static_assert(offsetof(KingdomsWindow, parent) == 0x28);
     static_assert(offsetof(KingdomsWindow, name) == 0x24);
@@ -3189,10 +3873,5 @@ int main() {
     test_containers(access);
     test_grid(access);
     reset_bags();
-    if (g_failures != 0) {
-        std::fprintf(stderr, "%d failure(s)\n", g_failures);
-        return 1;
-    }
-    std::puts("kingdoms records passed");
-    return 0;
+    return oa::test::check_exit_status();
 }

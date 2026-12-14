@@ -10,18 +10,20 @@
 #include <cstdlib>
 #include <cstring>
 
+#include <initializer_list>
+
+#include "oa/test/check.hpp"
+#include "oa/boneyards/controls.hpp"
 #include "oa/boneyards/toolkit.hpp"
 
 using namespace oa::boneyards;
 
 namespace {
 
-int g_failures = 0;
-
 void check(bool condition, const char* what) {
     if (!condition) {
         std::fprintf(stderr, "FAIL: %s\n", what);
-        ++g_failures;
+        ++oa::test::failed_checks();
     }
 }
 
@@ -184,11 +186,17 @@ void probe_destroy(Window* self) {
     std::free(self);
 }
 
+int32_t g_notice_value{};
+
 void probe_notify(Window*, const Notify* notify) {
+    g_notice_value = notify->value;
     record(Call::notify, static_cast<int32_t>(notify->code));
 }
 
-Window* probe_focus(Window* self, Window*, bool backwards) {
+Window* g_focus_from{};
+
+Window* probe_focus(Window* self, Window* from, bool backwards) {
+    g_focus_from = from;
     record(Call::focus, backwards ? 1 : 0);
     return self->color == k_takes_focus ? self : nullptr;
 }
@@ -467,6 +475,283 @@ void test_focus() {
     window_destroy(dialog);
 }
 
+/// Resolves the state rows even when a control exposes only part of its label table.
+void test_control_labels() {
+    auto labels = [](Window* w, const char* own, std::initializer_list<const char*> names) {
+        OA_CHECK(std::strcmp(w->ops->class_name, own) == 0);
+        OA_CHECK(w->ops->is_class(own) && !w->ops->is_class("other") && !w->ops->is_class(nullptr));
+        const int32_t n = static_cast<int32_t>(names.size());
+        window_set_state_count(w, n);
+        int32_t i = 0;
+        for (const char* name : names) {
+            OA_CHECK(w->ops->state_index(w, name) == i);
+            const char* result = w->ops->state_name(w, i);
+            OA_CHECK(result && std::strcmp(result, name) == 0);
+            ++i;
+        }
+        OA_CHECK(w->ops->state_index(w, "disabled") == -1 && w->ops->state_index(w, nullptr) == -1);
+        OA_CHECK(!w->ops->state_name(w, -1) && !w->ops->state_name(w, n));
+        window_set_state_count(w, n - 1);
+        OA_CHECK(w->ops->state_index(w, *(names.end() - 1)) == -1 && !w->ops->state_name(w, n - 1));
+        window_destroy(w);
+    };
+    labels(button_create(), "Button", {"Disabled", "Pressed", "Unpressed"});
+    labels(radio_button_create(), "RadioButton", {"Disabled", "Pressed", "Unpressed"});
+    labels(
+        &check_box_create()->base,
+        "CheckBox",
+        {"Disabled", "Unchecked Down", "Checked Down", "Unchecked Up", "Checked Up"}
+    );
+    labels(
+        &stage_button_create()->base,
+        "StageBtn",
+        {"Disabled",
+         "Pressed",
+         "First",
+         "Stage2",
+         "Stage3",
+         "Stage4",
+         "Stage5",
+         "Stage6",
+         "Stage7",
+         "Stage8",
+         "Stage9"}
+    );
+    labels(&progress_create()->base, "Progress", {"Disabled", "Left Side", "Center", "Right Side"});
+    auto* gadget = gadget_create();
+    OA_CHECK(
+        gadget->ops == &k_gadget_ops && gadget->ops->is_class("Gadget") &&
+        !gadget->ops->is_class(nullptr)
+    );
+    window_destroy(gadget);
+    auto* no_focus = no_focus_button_create();
+    OA_CHECK(no_focus->ops->is_class("NoFocusBtn") && !no_focus->ops->is_class("Button"));
+    window_destroy(no_focus);
+}
+
+/// Exercises the actual control tables, including the order captions are installed.
+void test_control_faces() {
+    Window* parent = make_probe(0, 0, 100, 100, nullptr);
+    auto owner_ops = *parent->ops;
+    owner_ops.key_down = [](Window*, const Message* msg) {
+        return msg->key == 0x196 || msg->key == 0x197;
+    };
+    parent->ops = &owner_ops;
+    auto attach = [parent](Window* w) {
+        window_create(w, "control", 0, 0, 10, 10, parent, true);
+        for (int32_t i = 0; i < w->states.count; ++i)
+            window_set_state_sound(w, i, 70 + i);
+        clear();
+    };
+    const auto shift = message(MessageCode::key_down, 0x197, 0, 0, 0);
+    const auto f6 = message(MessageCode::key_down, 0x196, 0, 0, 0);
+    const auto tab = message(MessageCode::key_down, 9, 0, 0, 0);
+    const auto enter = message(MessageCode::key_down, 13, 0, 0, 0);
+    const auto space = message(MessageCode::key_down, 32, 0, 0, 0);
+    const auto other = message(MessageCode::key_down, 33, 0, 0, 0);
+    const auto inside = message(MessageCode::mouse_move, 0, 1, 2, 16);
+    const auto outside = message(MessageCode::mouse_move, 0, 33, 22, 2);
+    const auto free = message(MessageCode::mouse_move, 0, 1, 2, 4);
+    Window* label = static_create();
+    OA_CHECK(
+        label->ops->is_class("Static") && !label->ops->is_class("Button") && label->focusable == 0
+    );
+    attach(label);
+    label->ops->set_caption(label, "Go", 37);
+    OA_CHECK(label->states.texts[0] == 31 && label->states.texts[1] == 32);
+    Window* button = button_create();
+    OA_CHECK(button->states.count == 3 && button->states.current == 2);
+    attach(button);
+    button->ops->set_caption(button, "Go", 37);
+    OA_CHECK(
+        button->states.texts[0] == -1 && button->states.texts[2] == 31 &&
+        button->states.texts[1] == 32
+    );
+    for (auto* w : {button, radio_button_create()}) {
+        if (w != button)
+            attach(w);
+        clear();
+        const auto* ops = w->ops;
+        OA_CHECK(!ops->key_down(w, &f6) && ops->key_down(w, &shift));
+        OA_CHECK(ops->key_down(w, &tab) && first_value(Call::focus) == 0 && g_focus_from == w);
+        OA_CHECK(!ops->key_down(w, nullptr) && !ops->mouse_move(w, nullptr));
+        OA_CHECK(!ops->mouse_move(w, &outside));
+        OA_CHECK(
+            ops->left_down(w, &inside) && w->states.current == 1 && services_desktop_captured() == w
+        );
+        OA_CHECK(
+            ops->left_down(w, nullptr) && count_of(Call::sound_play) == 1 &&
+            first_value(Call::sound_play) == 71
+        );
+        OA_CHECK(ops->mouse_move(w, &outside) && w->states.current == 2);
+        OA_CHECK(ops->mouse_move(w, &free) && w->states.current == 2);
+        OA_CHECK(ops->mouse_move(w, &inside) && w->states.current == 1);
+        window_set_state(w, 0);
+        OA_CHECK(!ops->mouse_move(w, &outside) && !services_desktop_captured());
+        clear();
+        OA_CHECK(
+            ops->left_down(w, nullptr) && !services_desktop_captured() &&
+            first_value(Call::sound_play) == 70
+        );
+        OA_CHECK(!ops->key_down(w, &enter) && !ops->key_down(w, &other));
+        window_set_state(w, 2);
+        clear();
+        OA_CHECK(ops->key_down(w, &space));
+        OA_CHECK(first_value(Call::sound_play) == 72 && first_value(Call::notify) == 1);
+        if (w == button) {
+            OA_CHECK(position_of(Call::sound_play) < position_of(Call::notify));
+            OA_CHECK(ops->key_down(w, &enter) && w->states.current == 2);
+        } else {
+            OA_CHECK(position_of(Call::sound_play) > position_of(Call::notify));
+            OA_CHECK(g_notice_value == 0);
+            OA_CHECK(w->states.current == 1 && !ops->key_down(w, &enter));
+            const Notify own{static_cast<NotifyCode>(7), w, 0, nullptr};
+            const Notify other_radio{static_cast<NotifyCode>(7), button, 0, nullptr};
+            ops->on_notify(w, nullptr);
+            ops->on_notify(w, &own);
+            OA_CHECK(w->states.current == 1);
+            ops->on_notify(w, &other_radio);
+            OA_CHECK(w->states.current == 2);
+            clear();
+            OA_CHECK(ops->left_up(w, &inside) && !count_of(Call::notify));
+            OA_CHECK(ops->left_down(w, &inside) && ops->left_up(w, &inside));
+            OA_CHECK(count_of(Call::notify) == 1 && !services_desktop_captured());
+        }
+    }
+    auto* box = check_box_create();
+    auto* w = &box->base;
+    OA_CHECK(box->label_gap == 6 && w->states.count == 5 && w->states.current == 3);
+    attach(w);
+    w->ops->set_caption(w, "Go", 37);
+    for (int32_t i = 0; i < 5; ++i)
+        OA_CHECK(w->states.texts[i] == 31 + i);
+    clear();
+    OA_CHECK(
+        w->ops->left_down(w, nullptr) && services_desktop_captured() == w && w->states.current == 1
+    );
+    OA_CHECK(w->ops->mouse_move(w, &outside) && w->states.current == 3);
+    OA_CHECK(w->ops->mouse_move(w, &inside) && w->states.current == 1);
+    OA_CHECK(w->ops->left_up(w, &inside) && w->states.current == 4 && !services_desktop_captured());
+    OA_CHECK(first_value(Call::notify) == 1 && g_notice_value == 1);
+    OA_CHECK(w->ops->left_down(w, nullptr) && w->states.current == 2);
+    OA_CHECK(w->ops->mouse_move(w, &outside) && w->states.current == 4);
+    OA_CHECK(w->ops->mouse_move(w, &inside) && w->states.current == 2);
+    OA_CHECK(w->ops->left_up(w, &outside) && w->states.current == 4 && count_of(Call::notify) == 1);
+    OA_CHECK(w->ops->key_down(w, &space) && w->states.current == 3 && g_notice_value == 0);
+    OA_CHECK(w->ops->key_down(w, &enter) && w->states.current == 4 && g_notice_value == 1);
+    OA_CHECK(!w->ops->key_down(w, &other));
+    window_set_state(w, 0);
+    clear();
+    OA_CHECK(
+        w->ops->left_down(w, nullptr) && first_value(Call::sound_play) == 70 &&
+        !services_desktop_captured()
+    );
+    OA_CHECK(w->ops->key_down(w, &enter) && g_notice_value == 0 && first_value(Call::notify) == 1);
+    // A hit callback that changes the face shows whether tracking writes back the old state.
+    auto box_ops = *w->ops;
+    box_ops.contains = [](Window* box_window, int32_t, int32_t) {
+        window_set_state(box_window, 4);
+        return true;
+    };
+    w->ops = &box_ops;
+    window_set_state(w, 1);
+    services_desktop_capture(w);
+    OA_CHECK(w->ops->mouse_move(w, &inside) && w->states.current == 1);
+    services_desktop_release_capture();
+
+    auto* stage = stage_button_create();
+    w = &stage->base;
+    window_set_state_count(w, 5);
+    window_set_state(w, 3);
+    attach(w);
+    w->states.texts[3] = 113;
+    OA_CHECK(
+        w->ops->left_down(w, nullptr) && w->states.current == 1 && services_desktop_captured() == w
+    );
+    OA_CHECK(
+        stage->saved_state == 3 && stage->saved_text == 113 && first_value(Call::sound_play) == 71
+    );
+    OA_CHECK(w->ops->mouse_move(w, &outside) && w->states.current == 3);
+    OA_CHECK(w->ops->mouse_move(w, &inside) && w->states.current == 1);
+    clear();
+    OA_CHECK(w->ops->left_up(w, &inside) && w->states.current == 4 && !services_desktop_captured());
+    OA_CHECK(
+        first_value(Call::sound_play) == 72 && first_value(Call::notify) == 1 &&
+        position_of(Call::notify) < position_of(Call::sound_play)
+    );
+    OA_CHECK(w->ops->key_down(w, &enter) && w->states.current == 2);
+    OA_CHECK(w->ops->key_down(w, &space) && w->states.current == 3);
+    const auto up = message(MessageCode::key_up, 13, 0, 0, 0);
+    OA_CHECK(!w->ops->key_down(w, &up) && !w->ops->key_down(w, &other) && w->states.current == 3);
+    // The visible rows can shrink while the previous face is still selected.
+    w->states.count = 3;
+    OA_CHECK(w->ops->left_down(w, &inside));
+    OA_CHECK(stage->saved_state == 3 && stage->saved_text == -1);
+    services_desktop_release_capture();
+    w->states.count = 2;
+    clear();
+    OA_CHECK(w->ops->key_down(w, &enter) && count_of(Call::sound_play) == 0);
+    w->states.count = 5;
+    window_destroy(parent);
+}
+
+/// A child added during a selection also hears the sibling event.
+void test_radio_walk() {
+    auto* parent = make_probe(0, 0, 100, 100, nullptr);
+    auto* radio = radio_button_create();
+    auto* first = make_probe(0, 0, 10, 10, parent);
+    auto add = *first->ops;
+    add.on_notify = [](Window* w, const Notify* note) {
+        OA_CHECK(static_cast<int32_t>(note->code) == 7 && note->source != w);
+        OA_CHECK(note->value == 0);
+        make_probe(0, 0, 10, 10, w->parent);
+    };
+    first->ops = &add;
+    window_create(radio, "radio", 0, 0, 10, 10, parent, true);
+    clear();
+    const auto key = message(MessageCode::key_down, 13, 0, 0, 0);
+    OA_CHECK(radio->ops->key_down(radio, &key));
+    OA_CHECK(parent->children.count == 3 && count_of(Call::notify) == 2);
+    OA_CHECK(first_value(Call::notify) == 1);
+    OA_CHECK(
+        g_count >= 2 && g_calls[g_count - 2].call == Call::notify && g_calls[g_count - 2].value == 7
+    );
+    window_destroy(parent);
+}
+
+/// A third shape has neither the toolkit's stride nor its field order.
+void test_control_shape() {
+    struct Item {
+        int32_t count{};
+        int32_t pad[9]{};
+        int32_t state{};
+    };
+
+    struct Fields {
+        int32_t state(const Item& item) const { return item.state; }
+
+        int32_t state_count(const Item& item) const { return item.count; }
+
+        void set_state(Item& item, int32_t value) const { item.state = value; }
+
+        int32_t notify_code(const Notify* event) const { return static_cast<int32_t>(event->code); }
+
+        Item* notify_source(const Notify*) const { return nullptr; }
+    };
+
+    Item items[2]{{1, {}, 0}, {3, {}, 1}};
+    const char* names[] = {"idle", "pressed", "up"};
+    OA_CHECK(ops::window_plain_state_index(&items[1], "up", names, 3, Fields{}) == 2);
+    OA_CHECK(ops::window_plain_state_name(&items[0], 1, names, 3, Fields{}) == nullptr);
+    OA_CHECK(ops::window_plain_state_index(&items[1], "up", names, 2, Fields{}) == -1);
+    OA_CHECK(ops::window_plain_state_name(&items[1], 2, names, 2, Fields{}) == nullptr);
+    ops::ControlRules rules{};
+    rules.radio_selected = 45;
+    const Notify note{static_cast<NotifyCode>(45), nullptr, 0, nullptr};
+    ops::radio_on_notify(&items[1], &note, rules, Fields{});
+    OA_CHECK(items[1].state == 2 && items[0].state == 0);
+}
+
 } // namespace
 
 int main() {
@@ -507,16 +792,15 @@ int main() {
     test_slider_keys();
     test_scroll_button();
     test_button_activation();
+    test_control_labels();
+    test_control_faces();
+    test_radio_walk();
+    test_control_shape();
     test_edit_box();
     test_frame_drag();
     test_focus();
 
     desktop_release(&desktop);
     services_install(Services{});
-    if (g_failures != 0) {
-        std::fprintf(stderr, "%d failure(s)\n", g_failures);
-        return 1;
-    }
-    std::puts("boneyards shared bodies passed");
-    return 0;
+    return oa::test::check_exit_status();
 }

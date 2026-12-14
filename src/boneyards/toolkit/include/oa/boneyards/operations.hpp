@@ -795,24 +795,34 @@ template <class Record, class Msg, class Access>
     return false;
 }
 
+/// Whether a pointer move outside an uncaptured window is consumed.
+enum class MoveMiss { pass, handle };
+
 /// Sets the cursor when the pointer is over the record or the record holds the capture.
 template <class Record, class Msg, class Access>
-[[nodiscard]] bool window_default_mouse_move(Record* self, const Msg* msg, const Access& access) {
+[[nodiscard]] bool window_default_mouse_move(
+    Record* self, const Msg* msg, const Access& access, MoveMiss miss = MoveMiss::pass
+) {
     if (msg == nullptr) {
         return false;
     }
     if (access.captured() != self &&
         !access.contains(self, access.message_x(msg), access.message_y(msg))) {
-        return false;
+        return miss == MoveMiss::handle;
     }
     access.apply_cursor(access.cursor(*self));
     return true;
 }
 
-/// Plays one state's sound when the index is inside the count.
+/// A control may own fixed text and sound slots independent of its visible state count.
+enum class ControlSlots { by_state, fixed };
+
+/// Plays a sound from the control's fixed slots or its current state row.
 template <class Record, class Access>
-void window_play_sound(Record* self, int32_t index, const Access& access) {
-    if (index >= 0 && index < access.state_count(*self)) {
+void window_play_sound(
+    Record* self, int32_t index, const Access& access, ControlSlots slots = ControlSlots::by_state
+) {
+    if (slots == ControlSlots::fixed || (index >= 0 && index < access.state_count(*self))) {
         access.play_sound(access.sound_at(*self, index));
     }
 }
@@ -842,14 +852,19 @@ void window_notify_parent(Record* self, int32_t code, int32_t value, const Acces
 /// Plays the activate sound and reports the activated code to the parent, in the caller's order.
 template <class Record, class Access>
 void button_activate(
-    Record* self, int32_t sound_index, int32_t activated, ActivateOrder order, const Access& access
+    Record* self,
+    int32_t sound_index,
+    int32_t activated,
+    ActivateOrder order,
+    const Access& access,
+    ControlSlots slots = ControlSlots::by_state
 ) {
     if (order == ActivateOrder::notify_first) {
         window_notify_parent(self, activated, 0, access);
-        window_play_sound(self, sound_index, access);
+        window_play_sound(self, sound_index, access, slots);
         return;
     }
-    window_play_sound(self, sound_index, access);
+    window_play_sound(self, sound_index, access, slots);
     window_notify_parent(self, activated, 0, access);
 }
 

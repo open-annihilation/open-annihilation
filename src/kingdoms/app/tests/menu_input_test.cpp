@@ -268,6 +268,55 @@ void exit_is_pressed_while_held_and_ends_the_game_when_let_go_over_it() {
     OA_CHECK((menu.sounds() == std::vector<std::string>{"previous.wav", "Default"}));
 }
 
+/// Checks the disabled click, repeated presses, drag and release with unchanged faces.
+void plain_buttons_repaint_only_when_the_face_or_help_changes() {
+    gui::Widget root = main_menu();
+    // A disabled click still uses the first sound when there are no faces.
+    root.children[exit_button].state = 0;
+    root.children[exit_button].state_count = 0;
+    MenuInput menu(root);
+    OA_CHECK(menu.handle(move(87, 432)));
+    OA_CHECK(!menu.handle(press(87, 432)));
+    OA_CHECK(menu.state(exit_button) == 0);
+    OA_CHECK(menu.sounds() == std::vector<std::string>{"Default"});
+
+    // A disabled press leaves the pointer free to hover Options while held.
+    OA_CHECK(menu.handle(move(553, 434)));
+    OA_CHECK(menu.hover_name() == "Options");
+    OA_CHECK(menu.state(options) == 2);
+    OA_CHECK(!menu.handle(release(553, 434)));
+    OA_CHECK(!menu.quit());
+
+    OA_CHECK(menu.handle(press(553, 434)));
+    OA_CHECK(!menu.handle(press(553, 434)));
+    OA_CHECK(!menu.handle(move(554, 434)));
+    OA_CHECK(menu.state(options) == 1);
+    OA_CHECK((menu.sounds() == std::vector<std::string>{"Default", "menubutton.wav"}));
+
+    // Dragging outside leaves the help alone until capture is released.
+    OA_CHECK(menu.handle(move(87, 432)));
+    OA_CHECK(menu.state(options) == 2);
+    OA_CHECK(!menu.handle(move(88, 432)));
+    OA_CHECK(menu.hover_name() == "Options");
+    OA_CHECK(!menu.handle(release(88, 432)));
+    OA_CHECK(menu.take_reports().empty());
+    OA_CHECK(menu.handle(move(88, 432)));
+    OA_CHECK(menu.hover_name() == "Exit");
+    OA_CHECK(menu.sounds().size() == 2);
+}
+
+/// A short row cannot borrow the next control's data as a sound handle.
+void missing_button_sounds_are_silent() {
+    gui::Widget root = main_menu();
+    root.children[exit_button].sounds.resize(1);
+    MenuInput menu(root);
+    OA_CHECK(menu.handle(press(87, 432)));
+    OA_CHECK(menu.state(exit_button) == 1);
+    OA_CHECK(menu.sounds().empty());
+    OA_CHECK(menu.handle(release(87, 432)));
+    OA_CHECK(menu.quit() && menu.sounds().empty());
+}
+
 void resume_returns_from_pause_only_on_release() {
     auto root = main_menu();
     root.children[options].name = span("Resume");
@@ -497,6 +546,8 @@ int main() {
     the_help_line_names_the_control_under_the_pointer();
     the_hit_boxes_take_their_far_edges();
     exit_is_pressed_while_held_and_ends_the_game_when_let_go_over_it();
+    plain_buttons_repaint_only_when_the_face_or_help_changes();
+    missing_button_sounds_are_silent();
     resume_returns_from_pause_only_on_release();
     a_button_let_go_off_it_does_nothing();
     the_other_controls_say_they_are_not_available();

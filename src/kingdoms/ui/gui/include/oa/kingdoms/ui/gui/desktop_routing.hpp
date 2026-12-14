@@ -56,6 +56,24 @@ struct WindowCodes {
 [[nodiscard]] bool
 route_desktop_message(const DesktopRecords& records, const WindowMessage& message);
 
+/// Presses a plain button once, taking capture and playing its press sound.
+/// A disabled button only plays its disabled sound.
+///
+/// @param records the desktop
+/// @param[in,out] button the button
+/// @return true
+[[nodiscard]] bool press_button(const DesktopRecords& records, KingdomsWindow& button);
+
+/// Tracks the pointer over a held button and shows its cursor on capture or a hit.
+/// A disabled button drops capture when dragged.
+///
+/// @param records the desktop
+/// @param[in,out] button the button
+/// @param message the pointer move, or null
+/// @return true for any move, even a miss, and false for a null message
+[[nodiscard]] bool
+track_button(const DesktopRecords& records, KingdomsWindow& button, const WindowMessage* message);
+
 /// A plain button's release (oa::boneyards::ops::button_left_up with
 /// toolkit_rules::button_press_rule): the capture is let go, and a pressed
 /// button rests again and is activated when the pointer is over it.

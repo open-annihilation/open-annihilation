@@ -10,6 +10,7 @@
 // Kingdoms differs from the toolkit are the named constants in toolkit_rules.
 #pragma once
 
+#include "oa/boneyards/controls.hpp"
 #include "oa/boneyards/routing.hpp"
 #include "oa/kingdoms/core/ui.hpp"
 #include "oa/kingdoms/ui/gui.hpp"
@@ -127,6 +128,20 @@ inline constexpr int32_t activate_sound_state = 2;
 /// The event code an activated control reports to its parent: sets
 /// qkxhszkpyt and jqhywgkqzz.
 inline constexpr int32_t activated_code = 1;
+
+/// Plain controls use fixed sound and caption slots, consume pointer misses
+/// and update a tracked check box only when it crosses an edge.
+inline constexpr boneyards::ops::ControlRules controls{
+    keys(),
+    ' ',
+    dispatch_codes().key_down,
+    0x13,
+    activated_code,
+    7,
+    boneyards::ops::ControlSlots::fixed,
+    boneyards::ops::MoveMiss::handle,
+    boneyards::ops::CheckTracking::transitions_only
+};
 
 /// Desktop inset in pixels when placing a top-level window.
 inline constexpr int32_t desktop_margin = 5;
@@ -1028,6 +1043,99 @@ class ToolkitAccess {
     /// The window that sent the event; null for none.
     [[nodiscard]] KingdomsWindow* notify_source(const WindowNotify* note) const {
         return resolve<KingdomsWindow>(note->source);
+    }
+
+  private:
+
+    /// Asks the owner for the handlers of the derived class.
+    void install_control(KingdomsWindow* w, ControlTable kind) const {
+        w->calls =
+            need(hooks_.control_table, "control_table")(hooks_.context, reference(w), kind).table;
+    }
+
+    /// Push buttons and radio buttons start on the same face.
+    KingdomsWindow* construct_button(KingdomsWindow* self, ControlTable kind) const {
+        return boneyards::ops::button_create(
+            self,
+            [this](KingdomsWindow* w) { gadget_create(w); },
+            [this, kind](KingdomsWindow* w) { install_control(w, kind); },
+            [this](KingdomsWindow* w, int32_t n) {
+                boneyards::ops::window_set_state_count(w, n, *this);
+            },
+            [this](KingdomsWindow* w, int32_t i) { boneyards::ops::window_set_state(w, i, *this); }
+        );
+    }
+
+    /// Binds the window's text store to the caption operations.
+    auto state_text_writer() const {
+        return [this](KingdomsWindow* w, int32_t state, const char* text, int32_t style) {
+            boneyards::ops::window_set_state_text(w, state, text, style, *this);
+        };
+    }
+
+  public:
+
+    // --- Standard controls --------------------------------------------------
+
+    /// Builds the plain window and installs the gadget handlers.
+    KingdomsGadget* gadget_create(KingdomsGadget* self) const {
+        return boneyards::ops::gadget_create(
+            self,
+            [this](KingdomsWindow* w) {
+                need(hooks_.construct_window, "construct_window")(hooks_.context, reference(w));
+            },
+            [this](KingdomsWindow* w) { install_control(w, ControlTable::gadget); }
+        );
+    }
+
+    /// Builds a label that cannot take the focus.
+    KingdomsStatic* static_create(KingdomsStatic* self) const {
+        return boneyards::ops::static_create(
+            self,
+            [this](KingdomsWindow* w) { gadget_create(w); },
+            [this](KingdomsWindow* w) { install_control(w, ControlTable::label); },
+            [](KingdomsWindow* w, uint8_t value) { w->hittable = value; }
+        );
+    }
+
+    /// Builds a resting push button.
+    KingdomsButton* button_create(KingdomsButton* self) const {
+        return construct_button(self, ControlTable::button);
+    }
+
+    /// Builds an unselected radio button.
+    KingdomsRadioButton* radio_button_create(KingdomsRadioButton* self) const {
+        return construct_button(self, ControlTable::radio);
+    }
+
+    /// Builds the check box rows before setting the caption inset.
+    KingdomsCheckBox* check_box_create(KingdomsCheckBox* self) const {
+        boneyards::ops::check_box_create(
+            &self->window,
+            [this](KingdomsWindow* w) { gadget_create(w); },
+            [this](KingdomsWindow* w) { install_control(w, ControlTable::check_box); },
+            [this](KingdomsWindow* w, int32_t n) {
+                boneyards::ops::window_set_state_count(w, n, *this);
+            },
+            [this](KingdomsWindow* w, int32_t i) { boneyards::ops::window_set_state(w, i, *this); },
+            [self](KingdomsWindow*, int32_t inset) { self->caption_inset = inset; }
+        );
+        return self;
+    }
+
+    /// Gives both label faces the same caption.
+    void static_set_caption(KingdomsStatic* self, const char* text, int32_t style) const {
+        boneyards::ops::static_set_caption(self, text, style, state_text_writer());
+    }
+
+    /// Updates the raised and pressed faces of a button.
+    void button_set_caption(KingdomsButton* self, const char* text, int32_t style) const {
+        boneyards::ops::button_set_caption(self, text, style, state_text_writer());
+    }
+
+    /// Updates all five check box faces.
+    void check_box_set_caption(KingdomsCheckBox* self, const char* text, int32_t style) const {
+        boneyards::ops::check_box_set_caption(&self->window, text, style, state_text_writer());
     }
 
     // --- Sliders and lists ---------------------------------------------------
