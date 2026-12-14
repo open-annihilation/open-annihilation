@@ -1275,16 +1275,56 @@ void brain_lab_centre_caret(BrainLabEditor& editor) {
     ++editor.revision;
 }
 
-std::size_t brain_lab_pause_rows_shown(const BrainLabEditor& editor) noexcept {
-    if (editor.pauses.empty())
+std::vector<BrainLabListed> brain_lab_listed(const BrainLabEditor& editor) {
+    std::vector<BrainLabListed> listed;
+    for (std::size_t index = 0; index < editor.errors.size(); ++index) {
+        const BrainLabSuspend& error = editor.errors[index];
+        listed.push_back(
+            {BrainLabListedKind::error, index, error.seat, error.path, error.line, error.message}
+        );
+        // Each traceback line that names a place: `brain.lua:42: in field 'think'`.
+        std::string_view rest = error.traceback;
+        while (!rest.empty()) {
+            const std::size_t end = rest.find('\n');
+            std::string_view piece = end == std::string_view::npos ? rest : rest.substr(0, end);
+            rest = end == std::string_view::npos ? std::string_view() : rest.substr(end + 1);
+            const std::size_t start = piece.find_first_not_of(" \t");
+            if (start == std::string_view::npos)
+                continue;
+            piece = piece.substr(start);
+            const std::optional<BrainLabSource> place = brain_lab_source_of(piece);
+            if (!place)
+                continue;
+            listed.push_back(
+                {BrainLabListedKind::traceback,
+                 index,
+                 error.seat,
+                 place->path,
+                 place->line,
+                 std::string(piece)}
+            );
+        }
+    }
+    for (std::size_t index = 0; index < editor.pauses.size(); ++index) {
+        const BrainLabPause& pause = editor.pauses[index];
+        listed.push_back(
+            {BrainLabListedKind::pause, index, pause.seat, pause.path, pause.line, pause.message}
+        );
+    }
+    return listed;
+}
+
+std::size_t brain_lab_listed_rows_shown(const BrainLabEditor& editor) {
+    if (editor.pauses.empty() && editor.errors.empty())
         return 0;
+    const std::size_t most = editor.errors.empty() ? brain_lab_pause_rows : brain_lab_error_rows;
     const std::size_t wanted =
-        std::min(editor.pauses.size() + (editor.pauses_dropped > 0 ? 1 : 0), brain_lab_pause_rows);
+        std::min(brain_lab_listed(editor).size() + (editor.pauses_dropped > 0 ? 1 : 0), most);
     return std::min(wanted, editor.rows / 2);
 }
 
-std::size_t brain_lab_text_rows(const BrainLabEditor& editor) noexcept {
-    return editor.rows - brain_lab_pause_rows_shown(editor);
+std::size_t brain_lab_text_rows(const BrainLabEditor& editor) {
+    return editor.rows - brain_lab_listed_rows_shown(editor);
 }
 
 namespace {

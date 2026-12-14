@@ -813,6 +813,8 @@ ReloadOutcome reload_brain(match_runtime::Match& match, const SeatSpec& spec) {
         refuse(outcome.seated, "a replay seat is not reloaded");
         return outcome;
     }
+    // A suspended brain's save runs on the state its failed call left.
+    std::ignore = continue_brain(match, spec.player);
     // The running code's state, as a saved game would keep it.
     script_host::PlainData saved;
     if (old != nullptr && old->sandbox.has_value() && brain_seated(match, spec.player)) {

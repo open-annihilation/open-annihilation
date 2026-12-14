@@ -231,12 +231,16 @@ void Runtime::start_brain_lab_streams(std::size_t seats) {
     state.inspection = BrainLabUnit{};
     state.inspector_skip = 0;
     ++state.inspection_revision;
-    // The pauses of the match before are gone with it.
+    // The pauses and the suspends of the match before are gone with it.
     state.pause_stopped = false;
     state.pauses_due.clear();
     state.pauses_due_dropped = 0;
     state.editor.pauses.clear();
     state.editor.pauses_dropped = 0;
+    state.suspends_due.clear();
+    state.suspend_written = 0;
+    state.editor.errors.clear();
+    state.editor.error_chosen = 0;
     ++state.editor.revision;
 }
 

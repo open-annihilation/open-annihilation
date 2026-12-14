@@ -551,6 +551,9 @@ bool deliver_turn(void* context, match_runtime::Match&, uint8_t) {
     if (seat == nullptr || !seat->sandbox.has_value())
         return false;
     script_host::Sandbox& sandbox = *seat->sandbox;
+    // A suspended brain plays nothing, and neither does the built-in player.
+    if (seat->suspended)
+        return true;
     if (seat->stopped || sandbox.failed()) {
         script_host::ScriptError none;
         const script_host::ScriptError& error = sandbox.failed() ? sandbox.failure() : none;
@@ -582,7 +585,7 @@ bool deliver_turn(void* context, match_runtime::Match&, uint8_t) {
     call.push = push_tick;
     if (!sandbox.call_banked("tick", call, error)) {
         note_call_instructions(*seat);
-        hand_back(*seat, error);
+        fail_turn(*seat, error);
         return true;
     }
     note_call_instructions(*seat);

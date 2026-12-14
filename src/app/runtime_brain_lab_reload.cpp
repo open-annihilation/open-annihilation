@@ -16,8 +16,9 @@
 // them, unless they have changes of their own.
 //
 // Replay to here plays the match again from tick 0 to a tick: the seed it
-// played, the code each seat started with, kept as it was read, and each
-// reload made again at its tick with the code it seated. Brains repeat
+// played, the code each seat started with, kept as it was read, each
+// reload made again at its tick with the code it seated, and each choice
+// made for a failed turn made again (runtime_brain_lab_suspend.cpp). Brains repeat
 // themselves on one machine, so the replay reaches the same state. The
 // person's camera, seat view and console filters stay as they were, and
 // Reload brain lights up only for files changed since the last reload: a
@@ -163,6 +164,7 @@ void Runtime::stamp_brain_lab_seats(bool replay) {
     state.started_stamps = state.seated_stamps;
     state.started_seed = brain_match_seed_;
     state.reloads.clear();
+    state.choices.clear();
 }
 
 void Runtime::watch_brain_lab_folders(bool now) {
@@ -229,9 +231,23 @@ void Runtime::apply_brain_lab_reloads() {
     BrainLabState& state = *brain_lab_;
     const BrainLabSeats asked = state.reload_asked;
     state.reload_asked = 0;
-    for (std::size_t seat = 0; seat < brain_lab_stream_seats; ++seat)
-        if ((asked & (1U << seat)) != 0)
-            std::ignore = reload_brain_lab_seat(static_cast<uint8_t>(seat));
+    for (std::size_t seat = 0; seat < brain_lab_stream_seats; ++seat) {
+        if ((asked & (1U << seat)) == 0)
+            continue;
+        const auto reloaded = static_cast<uint8_t>(seat);
+        // A brain an error suspended is reloaded as Reload and continue
+        // does, but the match stays as it is, paused.
+        const bool waited = oa::sim::brains::brain_suspended(*match_, reloaded);
+        if (waited)
+            state.suspend_written =
+                static_cast<BrainLabSeats>(state.suspend_written & ~(1U << seat));
+        std::ignore = reload_brain_lab_seat(reloaded);
+        if (waited && !oa::sim::brains::brain_suspended(*match_, reloaded))
+            settle_brain_lab_suspend(reloaded, BrainLabChoiceKind::reloaded, false);
+        else if (waited)
+            state.suspend_written =
+                static_cast<BrainLabSeats>(state.suspend_written | (1U << seat));
+    }
 }
 
 bool Runtime::reload_brain_lab_seat(uint8_t seat) {
@@ -273,14 +289,10 @@ bool Runtime::reload_brain_lab_seat(uint8_t seat) {
     // the match is not changed by it.
     if (!made.package) {
         write_brain_lab_reload(std::cerr, seat + 1, tick, id, {}, "absent", 0, error);
-        state.streams.take_reload(
-            seat,
-            tick,
-            filled(
-                filled(lab_word(kNotReloaded), "{tick}", std::to_string(tick)), "{reason}", error
-            ),
-            false
+        state.reload_said = filled(
+            filled(lab_word(kNotReloaded), "{tick}", std::to_string(tick)), "{reason}", error
         );
+        state.streams.take_reload(seat, tick, state.reload_said, false);
         state.seated_stamps[seat] = made.stamp;
         state.reload_offered = static_cast<BrainLabSeats>(state.reload_offered & ~(1U << seat));
         return false;
@@ -291,6 +303,9 @@ bool Runtime::reload_brain_lab_seat(uint8_t seat) {
     state.reloads.resize(state.reloads_made);
     state.reloads.push_back(made);
     state.reloads_made = state.reloads.size();
+    std::erase_if(state.choices, [tick](const BrainLabChoice& choice) {
+        return choice.tick > tick;
+    });
     state.seated_stamps[seat] = made.stamp;
     state.reload_offered = static_cast<BrainLabSeats>(state.reload_offered & ~(1U << seat));
     return make_brain_lab_reload(state.reloads.back());
@@ -338,6 +353,9 @@ bool Runtime::make_brain_lab_reload(const BrainLabMadeReload& made) {
     );
     const std::string not_reloaded =
         filled(filled(lab_word(kNotReloaded), "{tick}", std::to_string(tick)), "{reason}", failure);
+    state.reload_said = failure.empty()
+                            ? filled(lab_word(kReloadedAt), "{tick}", std::to_string(tick))
+                            : not_reloaded;
     // Code refused before the old seat was closed leaves the seat as it was:
     // the old code, or the built-in player after a stop, plays on.
     if (!failure.empty() && (!asked || oa::sim::brains::brain_seated(*match_, seat))) {
@@ -364,10 +382,13 @@ bool Runtime::make_brain_lab_reload(const BrainLabMadeReload& made) {
         return true;
     }
     // The new code did not take the seat: the built-in player plays it, and
-    // its mistake shows as a stop, whose source a click opens.
+    // its mistake shows as a stop, whose source a click opens. A suspend the
+    // old code waited in ends with it.
     state.streams.take_reload(seat, tick, not_reloaded, false);
     if (outcome.seated.error.kind != oa::data::script_host::ErrorKind::none)
         brain_lab_take_stop(seat, tick, outcome.seated.error);
+    else if (state.streams.totals(seat).suspended)
+        state.streams.take_stop(seat, tick, failure, {}, false);
     report_unseated_brain(seat, installed.manifest.name, outcome.seated);
     brain_seat_stopped_[seat] = true;
     brain_stop_tick_[seat] = tick;

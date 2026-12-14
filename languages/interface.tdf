@@ -32005,3 +32005,67 @@
 	es=transportada;
 	it=trasportata;
 	}
+
+[Stop on errors]
+	{
+	de=Bei Fehlern anhalten;
+	fr=Arrêter sur les erreurs;
+	es=Parar en los errores;
+	it=Fermati agli errori;
+	}
+
+[Reload and continue]
+	{
+	de=Neu laden und weiter;
+	fr=Recharger et continuer;
+	es=Recargar y continuar;
+	it=Ricarica e continua;
+	}
+
+[Let the engine play]
+	{
+	de=Die Engine spielen lassen;
+	fr=Laisser jouer le jeu;
+	es=Dejar jugar al juego;
+	it=Lascia giocare il gioco;
+	}
+
+[Seat {number} is suspended]
+	{
+	de=Platz {number} ist angehalten;
+	fr=La place {number} est suspendue;
+	es=El puesto {number} está suspendido;
+	it=Il posto {number} è sospeso;
+	}
+
+[{count} more: see the console]
+	{
+	de={count} weitere: siehe die Konsole;
+	fr={count} de plus : voir la console;
+	es={count} más: mira la consola;
+	it=Altri {count}: vedi la console;
+	}
+
+[Stopped at tick {tick} by an error: {error}]
+	{
+	de=Bei Tick {tick} durch einen Fehler angehalten: {error};
+	fr=Arrêté au tick {tick} par une erreur : {error};
+	es=Parado en el tick {tick} por un error: {error};
+	it=Fermato al tick {tick} da un errore: {error};
+	}
+
+[Continued at tick {tick}.]
+	{
+	de=Bei Tick {tick} fortgesetzt.;
+	fr=Repris au tick {tick}.;
+	es=Continuado en el tick {tick}.;
+	it=Ripreso al tick {tick}.;
+	}
+
+[The engine plays seat {number} on from tick {tick}.]
+	{
+	de=Die Engine spielt Platz {number} ab Tick {tick} weiter.;
+	fr=Le jeu joue la place {number} à partir du tick {tick}.;
+	es=El juego juega el puesto {number} desde el tick {tick}.;
+	it=Il gioco gioca il posto {number} dal tick {tick}.;
+	}

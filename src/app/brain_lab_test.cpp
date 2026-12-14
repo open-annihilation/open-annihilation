@@ -9,8 +9,9 @@
 // layout, the unit inspector's texts and rows, and the editor: the colours
 // of Lua and its blocks that fold, a folder's files, saving with the syntax
 // check, the places tracebacks name, Workbench copies, finding words, the
-// keys and who has them, and the brain.debug.pause calls read from the
-// brain log.
+// keys and who has them, the brain.debug.pause calls read from the brain
+// log, and the errors that suspended brains: their console lines, marks and
+// rows over the editor's text, and the band of choices.
 
 #include "oa/app/brain_lab.hpp"
 #include "oa/app/brain_lab_editor.hpp"
@@ -1867,16 +1868,108 @@ void pause_lines_are_read() {
     lab::BrainLabEditor editor;
     editor.rows = 10;
     OA_CHECK(
-        lab::brain_lab_pause_rows_shown(editor) == 0 && lab::brain_lab_text_rows(editor) == 10
+        lab::brain_lab_listed_rows_shown(editor) == 0 && lab::brain_lab_text_rows(editor) == 10
     );
     editor.pauses.resize(2);
-    OA_CHECK(lab::brain_lab_pause_rows_shown(editor) == 2 && lab::brain_lab_text_rows(editor) == 8);
+    OA_CHECK(
+        lab::brain_lab_listed_rows_shown(editor) == 2 && lab::brain_lab_text_rows(editor) == 8
+    );
     editor.pauses_dropped = 9;
-    OA_CHECK(lab::brain_lab_pause_rows_shown(editor) == 3);
+    OA_CHECK(lab::brain_lab_listed_rows_shown(editor) == 3);
     editor.pauses.resize(6);
-    OA_CHECK(lab::brain_lab_pause_rows_shown(editor) == 4);
+    OA_CHECK(lab::brain_lab_listed_rows_shown(editor) == 4);
     editor.rows = 5;
-    OA_CHECK(lab::brain_lab_pause_rows_shown(editor) == 2 && lab::brain_lab_text_rows(editor) == 3);
+    OA_CHECK(
+        lab::brain_lab_listed_rows_shown(editor) == 2 && lab::brain_lab_text_rows(editor) == 3
+    );
+}
+
+// An error that suspended a brain: the console keeps it as a stop's lines
+// with a suspend's mark, the seat bar marks it until a choice, and the list
+// over the editor's text holds the error, its traceback's places and the
+// pauses, at most eight rows and half the rows.
+void suspends_are_listed_and_marked() {
+    lab::BrainLabStreams streams;
+    streams.reset(2);
+    const std::string traceback = "stack traceback:\n\tbrain.lua:14: in field 'onTick'\n"
+                                  "\tlua/raid.lua:3: in function <lua/raid.lua:1>\n";
+    streams.take_suspend(
+        0, 40, "erring: tick: brain.lua:14: attempt to index a nil value", traceback
+    );
+    const auto stop_bit = lab::brain_lab_kind_bit(lab::BrainLabLineKind::stop);
+    std::vector<const lab::BrainLabLine*> lines = streams.lines(0b01, stop_bit, 0, 10);
+    OA_CHECK(lines.size() == 4 && !lines[0]->traceback && lines[1]->traceback);
+    OA_CHECK(lines[2]->text == "brain.lua:14: in field 'onTick'");
+    OA_CHECK(streams.totals(0).suspended && !streams.totals(0).stopped);
+    OA_CHECK(
+        !streams.marks().empty() && streams.marks().back().kind == lab::BrainLabMarkKind::suspend &&
+        streams.marks().back().tick == 40
+    );
+    // Continued: a section line, and the seat bar's mark goes.
+    streams.take_continue(0, 40, "Continued at tick 40.");
+    OA_CHECK(!streams.totals(0).suspended && !streams.totals(0).stopped);
+    lines = streams.lines(0b01, lab::brain_lab_kind_bit(lab::BrainLabLineKind::section), 0, 1);
+    OA_CHECK(lines.size() == 1 && lines[0]->text == "Continued at tick 40.");
+    // Suspended again and handed to the engine: the stop's mark and the
+    // seat bar's stop, and no stop lines again.
+    streams.take_suspend(0, 70, "erring: tick: brain.lua:14: boom", "");
+    const std::size_t before = streams.count(0b01, stop_bit);
+    streams.take_stop(0, 70, "erring: tick: brain.lua:14: boom", "", false);
+    OA_CHECK(streams.count(0b01, stop_bit) == before);
+    OA_CHECK(streams.totals(0).stopped && !streams.totals(0).suspended);
+    OA_CHECK(streams.marks().back().kind == lab::BrainLabMarkKind::stop);
+    // A reload that seats new code ends a suspend; one that does not, leaves it.
+    streams.take_suspend(1, 90, "other: tick: brain.lua:2: boom", "");
+    streams.take_reload(1, 90, "Not reloaded at tick 90: broken", false);
+    OA_CHECK(streams.totals(1).suspended);
+    streams.take_reload(1, 90, "Reloaded at tick 90.", true);
+    OA_CHECK(!streams.totals(1).suspended);
+
+    // The list: each error, the places of its traceback, then each pause.
+    lab::BrainLabEditor editor;
+    editor.rows = 30;
+    lab::BrainLabSuspend error;
+    error.seat = 0;
+    error.tick = 40;
+    error.path = "brain.lua";
+    error.line = 14;
+    error.message = "attempt to index a nil value";
+    error.traceback = traceback;
+    editor.errors.push_back(error);
+    lab::BrainLabPause pause;
+    pause.seat = 1;
+    pause.path = "brain.lua";
+    pause.line = 4;
+    editor.pauses.push_back(pause);
+    const std::vector<lab::BrainLabListed> listed = lab::brain_lab_listed(editor);
+    OA_CHECK(listed.size() == 4);
+    OA_CHECK(
+        listed[0].kind == lab::BrainLabListedKind::error && listed[0].path == "brain.lua" &&
+        listed[0].line == 14 && listed[0].text == "attempt to index a nil value"
+    );
+    OA_CHECK(
+        listed[1].kind == lab::BrainLabListedKind::traceback && listed[1].index == 0 &&
+        listed[1].path == "brain.lua" && listed[1].line == 14 &&
+        listed[1].text == "brain.lua:14: in field 'onTick'"
+    );
+    OA_CHECK(
+        listed[2].kind == lab::BrainLabListedKind::traceback && listed[2].path == "lua/raid.lua" &&
+        listed[2].line == 3
+    );
+    OA_CHECK(listed[3].kind == lab::BrainLabListedKind::pause && listed[3].seat == 1);
+    OA_CHECK(
+        lab::brain_lab_listed_rows_shown(editor) == 4 && lab::brain_lab_text_rows(editor) == 26
+    );
+    // A second error, with its traceback: eight rows at most, half the rows at most.
+    error.seat = 1;
+    editor.errors.push_back(error);
+    editor.errors.push_back(error);
+    OA_CHECK(lab::brain_lab_listed(editor).size() == 10);
+    OA_CHECK(lab::brain_lab_listed_rows_shown(editor) == lab::brain_lab_error_rows);
+    editor.rows = 10;
+    OA_CHECK(
+        lab::brain_lab_listed_rows_shown(editor) == 5 && lab::brain_lab_text_rows(editor) == 5
+    );
 }
 
 /// Checks that no control of a layout lies outside the battlefield or meets another.
@@ -1951,6 +2044,12 @@ void the_panels_fit_three_battlefields() {
     words.editor_typing = "Typing: Esc gives the keys back";
     words.editor_click = "Click in the text to type";
     words.more_pauses = "{count} more pauses";
+    words.stop_on_errors = "Stop on errors";
+    words.reload_continue = "Reload and continue";
+    words.continue_on = "Continue";
+    words.engine_plays = "Let the engine play";
+    words.seat_suspended = "Seat {number} is suspended";
+    words.more_listed = "{count} more: see the console";
     // The battlefields of 640x480, 1280x720 and 1920x1080 windows at the chrome's scale.
     const std::array<std::pair<oa::ui::kit::Point, std::string_view>, 3> sizes{{
         {{512, 416}, "640x480"},
@@ -1979,6 +2078,13 @@ void the_panels_fit_three_battlefields() {
             OA_CHECK(
                 oa::ui::kit::hit(laid.list, {laid.run_to.x + 2, laid.run_to.y + 2}) ==
                 panels::run_to_field
+            );
+            // Stop on errors sits on the clock strip beside Ignore pauses.
+            OA_CHECK(
+                laid.stop_on_errors.width > 0 &&
+                oa::ui::kit::hit(
+                    laid.list, {laid.stop_on_errors.x + 2, laid.stop_on_errors.y + 2}
+                ) == panels::stop_on_errors_box
             );
 
             // The unit inspector takes a column at the right under the seat
@@ -2100,6 +2206,30 @@ void the_panels_fit_three_battlefields() {
                         editing.list, {editing.editor_files.x + 4, editing.editor_files.y + 4}
                     ) == panels::editor_files
                 );
+                OA_CHECK(editing.editor_choices.width == 0);
+                // A suspended brain's choices lie in a band over the status
+                // line, the lines above it keeping their least rows.
+                const panels::Layout choosing =
+                    panels::lay_out(size, seats, words, nullptr, beside, true, {}, true);
+                controls_fit(choosing, name);
+                const oa::ui::kit::Rect& band = choosing.editor_choices;
+                OA_CHECK(band.width > 0);
+                OA_CHECK(band.y + band.height <= choosing.editor_status.y);
+                OA_CHECK(band.y >= choosing.editor_text.y + choosing.editor_text.height);
+                OA_CHECK(choosing.editor_rows >= std::size_t{panels::least_editor_rows});
+                OA_CHECK(choosing.editor_rows < editing.editor_rows);
+                OA_CHECK(
+                    choosing.editor_reload_continue.x + choosing.editor_reload_continue.width <
+                        choosing.editor_continue.x &&
+                    choosing.editor_continue.x + choosing.editor_continue.width <
+                        choosing.editor_engine.x &&
+                    choosing.editor_engine.x + choosing.editor_engine.width <= band.x + band.width
+                );
+                for (const auto& [rect, id] :
+                     {std::pair{choosing.editor_reload_continue, panels::editor_reload_continue},
+                      std::pair{choosing.editor_continue, panels::editor_continue},
+                      std::pair{choosing.editor_engine, panels::editor_engine}})
+                    OA_CHECK(oa::ui::kit::hit(choosing.list, {rect.x + 2, rect.y + 2}) == id);
             }
         }
     }
@@ -2168,15 +2298,50 @@ void the_panels_fit_three_battlefields() {
     folding.pauses[1].path = "brain.lua";
     folding.pauses[1].line = 3;
     OA_CHECK(
-        panels::editor_pause_at(editing, folding, {text_x + 1, row_y(1)}) ==
+        panels::editor_listed_at(editing, folding, {text_x + 1, row_y(1)}) ==
         std::optional<std::size_t>{1}
     );
-    OA_CHECK(!panels::editor_pause_at(editing, folding, {text_x + 1, row_y(2)}));
+    OA_CHECK(!panels::editor_listed_at(editing, folding, {text_x + 1, row_y(2)}));
     place = panels::editor_place(editing, folding, {text_x + 1, row_y(2)}, nullptr);
     OA_CHECK(place && place->line == 0);
     OA_CHECK(
         panels::editor_lines(editing, folding).y == editing.editor_text.y + 2 * panels::row_height
     );
+    // An error takes the first row and its traceback's place the next; a
+    // press on either is a listed row, and a tip there, or on the error's
+    // line, gives its whole words.
+    lab::BrainLabEditor erring = folding_editor();
+    erring.rows = editing.editor_rows;
+    lab::BrainLabSuspend error;
+    error.tick = 40;
+    error.path = "brain.lua";
+    error.line = 1;
+    error.message = "attempt to index a nil value";
+    error.traceback = "stack traceback:\n\tbrain.lua:1: in main chunk\n";
+    erring.errors.push_back(error);
+    OA_CHECK(
+        panels::editor_listed_at(editing, erring, {text_x + 1, row_y(0)}) ==
+            std::optional<std::size_t>{0} &&
+        panels::editor_listed_at(editing, erring, {text_x + 1, row_y(1)}) ==
+            std::optional<std::size_t>{1} &&
+        !panels::editor_listed_at(editing, erring, {text_x + 1, row_y(2)})
+    );
+    panels::View tipped;
+    tipped.editor = &erring;
+    tipped.editor_seats = 0b1;
+    OA_CHECK(
+        panels::tip_text(editing, tipped, words, nullptr, {text_x + 1, row_y(0)}) ==
+        "attempt to index a nil value"
+    );
+    OA_CHECK(
+        panels::tip_text(editing, tipped, words, nullptr, {text_x + 1, row_y(1)}) ==
+        "brain.lua:1: in main chunk"
+    );
+    OA_CHECK(
+        panels::tip_text(editing, tipped, words, nullptr, {text_x + 1, row_y(2)}) ==
+        "attempt to index a nil value"
+    );
+    OA_CHECK(panels::tip_text(editing, tipped, words, nullptr, {text_x + 1, row_y(3)}).empty());
     // With every line shown nothing scrolls; with more lines than rows, the
     // bar's bottom puts the last lines in view.
     OA_CHECK(!panels::editor_scroll_at(
@@ -2949,6 +3114,7 @@ int main() {
         the_caret_steps_over_folds_and_edits_open_them();
         find_scrolls_to_and_marks_what_it_finds();
         pause_lines_are_read();
+        suspends_are_listed_and_marked();
         the_panels_fit_three_battlefields();
         a_seat_is_pointed_at_by_its_controls();
         a_fixed_seat_starts_at_its_own_position();

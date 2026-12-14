@@ -355,6 +355,12 @@ void note_error_object(Control* control, lua_State* state) {
     }
 }
 
+/// Keeps the place in the script that is running now as the phase's error
+/// place: the first Lua frame with a line, or the chunk being loaded.
+///
+/// @param control the sandbox's control block
+void note_string_place(HostDetail::Control* control);
+
 extern "C" {
 static void* allocate(void* user, void* pointer, size_t old_size, size_t new_size) {
     auto* control = static_cast<Control*>(user);
@@ -401,6 +407,11 @@ static void* allocate(void* user, void* pointer, size_t old_size, size_t new_siz
         const std::size_t growth = new_size - previous;
         if (control->memory_in_use > control->memory_cap ||
             growth > control->memory_cap - control->memory_in_use) {
+            // Lua raises a memory error without the message handler, so the
+            // line that asked for the memory is kept here, as a string past
+            // its limit keeps its own.
+            if (!control->allocation_refused && !control->location_locked)
+                note_string_place(control);
             control->allocation_refused = true;
             return nullptr;
         }
@@ -1071,6 +1082,16 @@ bool Sandbox::failed() const noexcept {
 
 const ScriptError& Sandbox::failure() const noexcept {
     return failure_;
+}
+
+void Sandbox::recover() noexcept {
+    if (!failed_ || state_ == nullptr || control_ == nullptr)
+        return;
+    failed_ = false;
+    failure_ = ScriptError{};
+    // The phase flags start again with the next phase; these two outlast it.
+    control_->sandbox_failed = false;
+    control_->allocation_refused = false;
 }
 
 uint64_t Sandbox::instructions_used() const noexcept {

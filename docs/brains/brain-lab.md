@@ -6,8 +6,9 @@ player, and you watch: the whole map, every seat's economy and Lua
 budget, every line a brain prints, every order it gives and every order
 the engine refused, any unit's queues, weapons and script, and the shapes
 a brain draws over the battlefield. You can pause the match where your
-brain asks, edit its code, reload it between two ticks, and play the match
-again to any tick it has passed.
+brain asks, stop it at the line where your brain errs, edit its code,
+reload it between two ticks, and play the match again to any tick it has
+passed.
 
 Brain Lab runs only on your own machine. Nothing in it reaches another
 player, and what you watch never changes how the match plays. The format
@@ -368,7 +369,9 @@ One row a seat, in the seat's colour: the seat's number and player, then
 The built-in player has no instructions, bank or memory, and nor has a
 brain that has stopped: those cells read `-`, as every cell does before
 the seat's first tick. A stopped brain's name turns red and a red mark
-ends its row. The row of the seat whose view shows is marked, and
+ends its row. A brain [an error suspended](#stop-on-errors) has its name
+in red and an amber mark at its row's end while it waits for your choice.
+The row of the seat whose view shows is marked, and
 **Whole map** is lit while the whole map shows. What the budgets mean is
 [Reading the budget](#reading-the-budget).
 
@@ -381,6 +384,9 @@ The strip at the top of the dock holds, left to right:
 - **Step** pauses the match and plays one tick.
 - **Ignore pauses**, a switch, runs the match past every
   [pause a brain asks for](#pauses-and-ignore-pauses).
+- **Stop on errors**, a switch, on until you turn it off, stops the match
+  at a brain's error instead of handing its seat to the engine
+  ([Stop on errors](#stop-on-errors)).
 - **Run to tick** and **Go**: type a tick and press **Go** or Enter. The
   match pauses and plays on to that tick as fast as it can, at most 600
   ticks or 40 milliseconds of play a frame, then stays paused there. A
@@ -388,7 +394,8 @@ The strip at the top of the dock holds, left to right:
   [playing the match again](#replay-to-here) from its start. A click in
   the field, or **G**, selects the tick it holds, so the first digit you
   type replaces it; it takes 9 digits, Backspace deletes, and Escape
-  leaves it. Pause, Resume, Step and a brain's pause end a run.
+  leaves it. Pause, Resume, Step, a brain's pause and a brain's error end
+  a run.
 - **Editor** opens and closes the [editor](#the-editor), and shows
   pressed while it is open.
 - **Reload brain**, lit in the accent while a brain's files have changed,
@@ -413,9 +420,9 @@ tick and its seat's number in the seat's colour.
 | **Calls** | The hooks a brain was called on, and the timers that ran. |
 | **Orders** | The orders each seat gave, a built-in seat's included. |
 | **Refused** | The orders the engine refused, with the reasons. |
-| **Sections** | The `brain.section` labels a seat entered, and each reload. |
+| **Sections** | The `brain.section` labels a seat entered, each reload, and each brain that played on after an error. |
 | **Random draws** | The random draws a seat made. |
-| **Stops** | A brain's stop, with its traceback under it. |
+| **Stops** | A brain's stop, or the error that suspended it, with its traceback under it. |
 | **Debug** | The shapes a brain drew and the pauses it asked for ([Drawing](#drawing)). |
 
 The kind buttons show and hide each kind; Calls, Random draws and Debug
@@ -475,12 +482,14 @@ The strip above the graphs marks, for the seats the console shows:
 | Mark | Colour | Height |
 | --- | --- | --- |
 | A brain's stop | red | full |
+| A brain's suspend at an error | red, with a flag at its top | full |
 | A reload | green | full |
 | A tick with refused orders | amber | two thirds |
 | A `brain.section` a seat entered that its turn before did not have | blue | one third |
 
-A stop's tick and a reload's also run down every graph. The newest 2,048
-marks are kept, and at most 8 section marks a seat a turn.
+A stop's tick, a suspend's (fainter) and a reload's also run down every
+graph. The newest 2,048 marks are kept, and at most 8 section marks a seat
+a turn.
 
 A press on the timeline runs the match to a tick: the tick of a mark
 within a few points of the press on the marks' strip, and elsewhere the
@@ -579,7 +588,8 @@ after a changed file's name.
   marked, and a scroll bar at the right, when the file is longer than the
   editor, shows where the lines shown lie; a press on it goes there.
 - **The gutter** left of the numbers holds the fold marks, and the marks
-  of the [pauses](#pauses-and-ignore-pauses) that stopped the match.
+  of the [pauses](#pauses-and-ignore-pauses) and the
+  [errors](#stop-on-errors) that stopped the match.
 - **The line under the lines** says what the editor last did, such as
   "Saved brain.lua." or "Editing the Workbench copy of Classic.", or what
   stopped it, and at its right whether the lines have the keys.
@@ -591,8 +601,8 @@ show it, and the line under the lines says "Typing: Esc gives the keys
 back"; while the keys are the match's it says "Click in the text to
 type". Escape gives the keys back, and so does a click on the
 battlefield or on the panels outside the editor; a click on Save,
-Previous, Next, a fold mark, the scroll bar or a listed pause leaves them
-where they were.
+Previous, Next, a fold mark, the scroll bar, a listed pause or error, or
+an error's choices leaves them where they were.
 
 While the lines have the keys:
 
@@ -715,8 +725,10 @@ state across a save keeps it across a reload
 As after a load, the timers, the brain's own random stream and the events
 not yet delivered start again, so arm timers in `start`; the seat's
 orders and refusals over the match count on. A brain that had stopped
-starts again with `nil`. The console has "Reloaded at tick 3397." among
-the Sections, and the timeline a green mark.
+starts again with `nil`; a brain [an error suspended](#stop-on-errors)
+keeps its state, since its `save` runs on what its failed call left. The
+console has "Reloaded at tick 3397." among the Sections, and the
+timeline a green mark.
 
 ![After a reload at 1920 by 1080: Steady Commander's circle now drawn in light blue instead of amber, the console's last lines resumes at turn 3398, factory ready: #5 and Reloaded at tick 3397., and the clock strip reading Tick 3400 · Paused · Normal speed · Changed by a reload.](../images/brain-lab/reloaded.png)
 
@@ -748,12 +760,14 @@ the unit inspector closes. Standard error says `brain lab: replay to tick
 
 A replay plays the match you watched, not the setup as it is now: the
 seed it played, the code each seat started with, as it was read when the
-match was built, and each reload made again at its tick with the code it
-loaded then. So a replay reaches the state the match had at that tick,
-reloads included, even after you have edited the files since. A reload
-you make in a replay, before the tick of a later one, replaces the
-reloads the replay had still to make: the match goes on from there
-another way.
+match was built, each reload made again at its tick with the code it
+loaded then, and each choice you made for a brain an error suspended,
+made again as the replay meets that error
+([Stop on errors](#stop-on-errors)). So a replay reaches the state the
+match had at that tick, reloads and choices included, even after you have
+edited the files since. A reload or a choice you make in a replay, before
+the tick of a later one, replaces the reloads and the choices the replay
+had still to make: the match goes on from there another way.
 
 **Restart** is the other way back: it plays the setup from tick 0 with
 each brain's code as its folder holds it now, with no reload, a match
@@ -792,6 +806,86 @@ calls it meets again on its way to its tick.
 A pause is the clock's own pause, so the match plays the same whether its
 pauses stop it or not, and a replay reaches the same state either way.
 Outside Brain Lab the call does nothing.
+
+### Stop on errors
+
+In any other game, a brain whose turn fails stops, and the engine's own
+computer player plays its seat on
+([A brain stopped](#a-brain-stopped-could-not-start-or-does-not-fit)).
+In Brain Lab, with **Stop on errors** on, as it is until you turn it off,
+a failed turn suspends the brain instead, where you can see why: an error
+in a hook or a timer, a spent instruction allowance, the 250 milliseconds
+of a turn (an endless loop), the Lua memory cap, or a string past 65,536
+bytes. Each names the line of the brain's code it stopped on.
+
+- **The seat plays nothing** while its brain waits, and neither does the
+  built-in player. Its turn stopped where the error was; the rest of that
+  turn does not run.
+- **The match pauses** at the end of that tick, after every seat's turn,
+  and a run to a tick stops there, as a pause does.
+- **The editor opens**, shown again if it was closed or collapsed, at the
+  line the error names: the first line of the brain's own code in its
+  traceback. The line is banded red, the gutter marks it, and the error's
+  words lie beside it like a tip. The line under the lines reads, such as,
+  "Stopped at tick 2497 by an error: brain.lua:42: attempt to index a nil
+  value". The error is listed over the lines with its seat and place, and
+  under it each line of its traceback that names a place in the brain's
+  files; a click on one opens its line. The console's Stops line has the
+  error and its traceback too, the timeline a red mark with a flag at its
+  top, and the seat bar an amber mark at the seat's row.
+- **Several seats** erring in one tick are all listed, and the match
+  stops once. The choices act on the error chosen, the first at first,
+  marked at its left; a click on another error, or a line of its
+  traceback, chooses it.
+
+The band over the line under the lines names the seat and holds the
+choices:
+
+- **Reload and continue** writes the editor's changed files, reloads the
+  seat's code from its folder as [Reload brain](#save-and-reload) does,
+  and plays on. The brain's `save` runs on the state its failed call left,
+  so a brain that keeps its state across a save keeps it here too; the
+  call that failed is not run again. A file whose Lua does not compile,
+  or a folder that cannot be read, leaves the brain waiting, the reason
+  on the line under the lines.
+- **Continue** plays on with the same code. The brain's state is as its
+  failed call left it, and its next turn runs its hooks and timers as any
+  turn does; the call that failed is not run again. An error on a later
+  turn stops the match again.
+- **Let the engine play** is what any game does: the brain stops, the
+  engine plays the seat on, the game shows its notice, and the seat's
+  name and its mark on the timeline turn red as for any stop.
+
+Once no brain waits, the match runs on. **Resume**, **K**, **Step**, a
+run to a tick or the game's own **Pause** key while a brain waits does
+what Continue does for each brain still waiting. **R** reloads a waiting
+brain whose files changed as Reload and continue does, and leaves the
+match paused.
+
+Each suspend writes a line on standard error, `brain lab: suspend of seat
+1 at tick 2497: brain.lua:42: attempt to index a nil value`, and each
+choice another, such as `brain lab: seat 1 continues at tick 2497`.
+
+**Stop on errors** off hands each failed seat to the engine at once, as
+in any other game, and so does a failure that names no line of the
+brain's code. Brain Lab keeps the switch in your preferences, as
+`open-annihilation.brain-lab.stop-on-errors`. Ignore pauses does not
+change it. A match without a window always hands the seat to the engine.
+
+**Replays.** Each choice is kept with its seat and its tick. A
+[replay](#replay-to-here) runs past the errors it meets again, making
+the choice you made there, and so does the match played on from where a
+replay stopped; standard error says `brain lab: ran past a suspend of seat
+1 at tick 2497: continue`. A Reload and continue is kept as a reload, so a
+replay plays the code the brain had before it up to that tick, meets the
+error again, and then seats the code you reloaded, as it was read then,
+even after you have edited the files since. A run or a replay heading for
+the very tick of a suspend stops there again: a click on its mark on the
+timeline takes you back to choose again, and a choice made there replaces
+the choices and reloads the match had made after it. A suspend is the
+clock's own pause, so Let the engine play leaves the match as Stop on
+errors off would, and a replay of a match reaches the digest the match
+had, choices included.
 
 ### Drawing
 
@@ -1015,14 +1109,17 @@ can press them as a player would: on the setup `oa.brain-lab.map.choose`,
 `oa.brain-lab.seat.<n>.player`, `.side` and `.team`,
 `oa.brain-lab.cancel` and `oa.brain-lab.start`; in the match
 `oa.brain-lab-panels.` followed by `pause`, `step`, `ignore-pauses`,
-`run-to`, `run`, `editor`, `reload`, `whole-map`, `seat.<n>`,
+`stop-on-errors`, `run-to`, `run`, `editor`, `reload`, `whole-map`, `seat.<n>`,
 `seats.all`, `seats.<n>`, `kind.print`, `kind.calls`, `kind.orders`,
 `kind.refused`, `kind.sections`, `kind.draws`, `kind.stops`,
 `kind.debug`, `console`, `timeline`, the inspector's `inspector`,
 `inspector.close` and `inspector.section.<part>`, and the editor's
 `editor.find`, `editor.previous`, `editor.next`, `editor.save`,
 `editor.close`, `editor.files` and `editor.text`, whose text is the
-caret's file and line.
+caret's file and line; the rows listed over the editor's lines,
+`editor.error.<n>`, `editor.error.<n>.<m>` for a line of its traceback and
+`editor.pause.<n>`, each with its place as its text; and an error's
+choices, `editor.reload-continue`, `editor.continue` and `editor.engine`.
 
 ## 7. Packaging and publishing
 
@@ -1082,10 +1179,13 @@ of these notices under the seat bar:
 - "{brain} stopped ({reason}); the engine plays this seat on": an error
   in a hook or a timer, a spent instruction allowance, the 250
   milliseconds of a turn, the Lua memory cap or a string past 65,536
-  bytes. In Brain Lab the seat's name turns red, a red mark ends its row
-  and a red mark stands on the timeline, and the console's Stops line has
-  the error and the traceback: click it to open the file at that line.
-  Fix the code, save and reload: a stopped brain starts again with `nil`.
+  bytes. In Brain Lab, with [Stop on errors](#stop-on-errors) on, the
+  brain first waits at its error's line for your choice, and this notice
+  comes with Let the engine play; with it off, at once. The seat's name
+  turns red, a red mark ends its row and a red mark stands on the
+  timeline, and the console's Stops line has the error and the traceback:
+  click it to open the file at that line. Fix the code, save and reload:
+  a stopped brain starts again with `nil`.
 - "{brain} could not start ({reason}); the engine plays this seat": the
   seat refused the package, its Lua did not load, or its `start` failed.
   The reason names what, with the file and line of a Lua mistake;
@@ -1125,11 +1225,15 @@ traceback.
   Brain Lab.
 - **A pause does not stop.** **Ignore pauses** is on, or a replay is
   running past it. A pause works only in Brain Lab.
+- **An error does not stop the match.** **Stop on errors** is off, the
+  error names no line in the brain's code, or a replay is running past
+  an error it met before, making the choice you made then.
 
 ## 9. What Brain Lab does not do
 
-- There is no debugger: no breakpoints, stepping, call stack or locals.
-  `brain.debug.pause` and `print` stand in.
+- There is no debugger: no breakpoints, stepping or locals.
+  `brain.debug.pause`, `print`, and Stop on errors with the error's
+  traceback stand in.
 - The editor has no selection, copy, cut, undo or redo, no horizontal
   scroll (a long line is cut at the right), and makes no new files and
   renames none. Edit in another editor when you need those: Brain Lab

@@ -612,11 +612,9 @@ void BrainLabStreams::take_refusals(
     keep(seat, tick, BrainLabLineKind::refused, "refused " + std::string(reasons), false);
 }
 
-void BrainLabStreams::take_stop(
+void BrainLabStreams::keep_stop_lines(
     uint8_t seat, uint32_t tick, std::string_view error, std::string_view traceback
 ) {
-    if (seat >= seats_)
-        return;
     keep(seat, tick, BrainLabLineKind::stop, error, false);
     while (!traceback.empty()) {
         const std::size_t end = traceback.find('\n');
@@ -628,8 +626,18 @@ void BrainLabStreams::take_stop(
         if (text_start != std::string_view::npos)
             keep(seat, tick, BrainLabLineKind::stop, piece.substr(text_start), true);
     }
+}
+
+void BrainLabStreams::take_stop(
+    uint8_t seat, uint32_t tick, std::string_view error, std::string_view traceback, bool lines
+) {
+    if (seat >= seats_)
+        return;
+    if (lines)
+        keep_stop_lines(seat, tick, error, traceback);
     BrainLabSeatTotals& totals = seat_[seat].totals;
     totals.stopped = true;
+    totals.suspended = false;
     totals.stop_tick = tick;
     BrainLabMark stop;
     stop.tick = tick;
@@ -639,12 +647,37 @@ void BrainLabStreams::take_stop(
     mark(std::move(stop));
 }
 
+void BrainLabStreams::take_suspend(
+    uint8_t seat, uint32_t tick, std::string_view error, std::string_view traceback
+) {
+    if (seat >= seats_)
+        return;
+    keep_stop_lines(seat, tick, error, traceback);
+    seat_[seat].totals.suspended = true;
+    BrainLabMark suspend;
+    suspend.tick = tick;
+    suspend.seat = seat;
+    suspend.kind = BrainLabMarkKind::suspend;
+    suspend.label = std::string(cut_line(error));
+    mark(std::move(suspend));
+}
+
+void BrainLabStreams::take_continue(uint8_t seat, uint32_t tick, std::string_view line) {
+    if (seat >= seats_)
+        return;
+    keep(seat, tick, BrainLabLineKind::section, line, false);
+    seat_[seat].totals.suspended = false;
+}
+
 void BrainLabStreams::take_reload(uint8_t seat, uint32_t tick, std::string_view line, bool seated) {
     if (seat >= seats_)
         return;
     keep(seat, tick, BrainLabLineKind::section, line, false);
-    if (seated)
+    // New code seated ends a stop, and a suspend the old code waited in.
+    if (seated) {
         seat_[seat].totals.stopped = false;
+        seat_[seat].totals.suspended = false;
+    }
     BrainLabMark reload;
     reload.tick = tick;
     reload.seat = seat;

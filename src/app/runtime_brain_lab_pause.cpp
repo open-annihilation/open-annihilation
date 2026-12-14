@@ -10,7 +10,9 @@
 // The person's Ignore pauses, kept in the preferences, runs past every
 // call, and a replay to a tick runs past the calls it meets again; either
 // way each call keeps its console line. Pausing is the clock's own pause,
-// which the match plays the same with or without.
+// which the match plays the same with or without. An error that suspended
+// a brain (runtime_brain_lab_suspend.cpp) opens the editor the same way, at
+// its line, before the pauses of its tick.
 
 #include "oa/app/runtime.hpp"
 
@@ -63,6 +65,11 @@ void Runtime::note_brain_lab_pauses() {
         editor.pauses_dropped = 0;
         ++editor.revision;
     }
+    if (!editor.errors.empty() && tick > editor.errors.front().tick) {
+        editor.errors.clear();
+        editor.error_chosen = 0;
+        ++editor.revision;
+    }
     uint32_t dropped = 0;
     std::vector<BrainLabPause> pauses = state.streams.take_pauses(dropped);
     if (pauses.empty())
@@ -94,36 +101,68 @@ bool Runtime::take_brain_lab_stop() noexcept {
 }
 
 void Runtime::show_brain_lab_pauses() {
-    if (!brain_lab_running() || brain_lab_->pauses_due.empty())
+    if (!brain_lab_running() ||
+        (brain_lab_->pauses_due.empty() && brain_lab_->suspends_due.empty()))
         return;
     BrainLabState& state = *brain_lab_;
     std::vector<BrainLabPause> pauses = std::exchange(state.pauses_due, {});
     const uint32_t dropped = std::exchange(state.pauses_due_dropped, 0);
-    const BrainLabPause first = pauses.front();
-    // The editor opens at the first call's line; without a line, on the
+    std::vector<BrainLabSuspend> errors = std::exchange(state.suspends_due, {});
+    BrainLabEditor& editor = state.editor;
+    // The errors are listed whatever the editor does, for its choices.
+    if (!errors.empty()) {
+        editor.errors = errors;
+        editor.error_chosen = 0;
+        ++editor.revision;
+    }
+    // The editor opens at the first error's line, shown again if it was
+    // collapsed; else at the first call's line; without a line, on the
     // seat's brain.
     bool opened = false;
-    if (first.line > 0 && first.path != "?")
+    uint8_t seat = 0;
+    if (!errors.empty()) {
+        const BrainLabSuspend& first = errors.front();
+        seat = first.seat;
+        bool& collapsed =
+            state.panel_memory
+                .collapsed[static_cast<std::size_t>(brain_lab_panels::LabPanel::editor)];
+        if (collapsed) {
+            collapsed = false;
+            ++state.panel_memory_revision;
+            remember_brain_lab_panels();
+        }
         opened = open_brain_lab_source(first.seat, first.path, first.line);
+    } else {
+        const BrainLabPause& first = pauses.front();
+        seat = first.seat;
+        if (first.line > 0 && first.path != "?")
+            opened = open_brain_lab_source(first.seat, first.path, first.line);
+    }
     if (!opened && !brain_lab_editor_shown())
-        opened = open_brain_lab_editor(first.seat);
+        opened = open_brain_lab_editor(seat);
     if (!brain_lab_editor_shown())
         return;
-    BrainLabEditor& editor = state.editor;
     editor.pauses = std::move(pauses);
     editor.pauses_dropped = dropped;
     // The keys stay with the match: its own keys step and resume it.
     editor.focused = false;
     editor.find_focused = false;
-    editor.status = brain_lab_word(
-        first.message.empty() ? kPausedAt : kPausedAtSaying,
-        {{"tick", std::to_string(first.tick)}, {"message", first.message}}
-    );
-    editor.status_mistake = false;
-    // The listed calls take rows over the text: the line goes to the
-    // middle of the rows left.
-    if (first.line > 0)
+    if (!errors.empty()) {
+        editor.status = brain_lab_stopped_by(errors.front());
+        editor.status_mistake = true;
         brain_lab_centre_caret(editor);
+    } else {
+        const BrainLabPause& first = editor.pauses.front();
+        editor.status = brain_lab_word(
+            first.message.empty() ? kPausedAt : kPausedAtSaying,
+            {{"tick", std::to_string(first.tick)}, {"message", first.message}}
+        );
+        editor.status_mistake = false;
+        // The listed calls take rows over the text: the line goes to the
+        // middle of the rows left.
+        if (first.line > 0)
+            brain_lab_centre_caret(editor);
+    }
     ++editor.revision;
 }
 

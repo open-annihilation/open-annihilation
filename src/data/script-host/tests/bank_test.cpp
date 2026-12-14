@@ -688,6 +688,65 @@ void drain_printed_hands_lines_out_in_order() {
     OA_CHECK(lines[1] == "kept");
 }
 
+// A sandbox whose phase failed runs phases again once it recovers, with
+// the state the failed phase left: an error, a spent bank and the memory
+// cap each fail it, and each recovers. The memory cap's error names its line.
+void a_failed_sandbox_recovers() {
+    Package package;
+    host::ScriptError error;
+    auto sandbox = open_with(package, error, bank_profile());
+    if (!sandbox || !define(*sandbox, package, error))
+        return;
+    put(package,
+        "recover.lua",
+        "kept = 0\n"
+        "function boom()\n"
+        "  kept = kept + 1\n"
+        "  error(\"boom\")\n"
+        "end\n"
+        "function grow()\n"
+        "  local held = {}\n"
+        "  for i = 1, 100000 do\n"
+        "    held[i] = string.rep(\"x\", 60000) .. i\n"
+        "  end\n"
+        "end\n"
+        "function read_kept()\n"
+        "  print(kept)\n"
+        "end\n");
+    OA_CHECK(sandbox->run_file("recover.lua", "load", nullptr, error));
+    // Recovering a sandbox that has not failed changes nothing.
+    sandbox->recover();
+    OA_CHECK(!sandbox->failed());
+
+    OA_CHECK(!sandbox->call_banked("tick", named_hooks("boom"), error));
+    OA_CHECK(error.kind == host::ErrorKind::runtime && sandbox->failed());
+    sandbox->recover();
+    OA_CHECK(!sandbox->failed() && sandbox->failure().kind == host::ErrorKind::none);
+    OA_CHECK(sandbox->call_banked("tick", named_hooks("read_kept"), error));
+    OA_CHECK(sandbox->printed().size() == 1 && sandbox->printed()[0] == "1");
+    sandbox->drain_printed(nullptr, nullptr);
+
+    // A spent bank: the balance is what the failed call left, and a refill
+    // lets the next call run.
+    OA_CHECK(!sandbox->call_banked("tick", named_hooks("forever"), error));
+    OA_CHECK(error.kind == host::ErrorKind::instruction_budget);
+    sandbox->recover();
+    OA_CHECK(sandbox->bank_balance() == 0);
+    sandbox->refill_bank();
+    OA_CHECK(sandbox->call_banked("tick", named_hooks("empty"), error));
+
+    // The memory cap: what the failed call held is let go.
+    OA_CHECK(!sandbox->call_banked("tick", named_hooks("grow"), error));
+    OA_CHECK(error.kind == host::ErrorKind::memory_budget);
+    // The cap's error names the line that asked for the memory.
+    OA_CHECK(error.chunk == "recover.lua" && error.line == 9);
+    sandbox->recover();
+    sandbox->refill_bank();
+    OA_CHECK(sandbox->call_banked("tick", named_hooks("read_kept"), error));
+    OA_CHECK(!sandbox->failed());
+    OA_CHECK(sandbox->printed().size() == 1 && sandbox->printed()[0] == "1");
+}
+
 } // namespace
 
 int main() {
@@ -704,5 +763,6 @@ int main() {
     a_banked_call_stops_on_the_clock();
     other_phases_keep_the_profile_budget();
     drain_printed_hands_lines_out_in_order();
+    a_failed_sandbox_recovers();
     return oa::test::check_exit_status();
 }

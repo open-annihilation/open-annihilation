@@ -1172,6 +1172,11 @@ When the seat has no reason of its own, the reason is
 `: stopped: `, the error, and the traceback under it. The rest is
 [12. When a brain fails](oabrain-standard.md#12-when-a-brain-fails).
 
+In [Brain Lab](brain-lab.md#stop-on-errors), a failed turn stops the
+match at the line it failed on instead, the editor open there, so you can
+mend the line and reload the brain with its state, let it play on, or
+hand its seat to the engine.
+
 In the headless report a stopped brain uses `status stopped-at` and the
 tick, and a following line names the script and the line. Steady
 Commander's match stayed `playing`.

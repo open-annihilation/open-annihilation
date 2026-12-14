@@ -14,8 +14,10 @@
 // open, the editor between the seat bar and the dock (a brain's files, the
 // lines of the one shown with their numbers and colours, the gutter with
 // its fold marks, the caret's line, the words found, a scroll bar, the
-// brain.debug.pause calls that stopped the match, find, and the status of
-// the last save). The clock strip has Ignore pauses beside Pause and Step.
+// brain.debug.pause calls and the errors that stopped the match, each
+// error's line marked with its words beside it, find, the choices for a
+// brain an error suspended, and the status of the last save). The clock
+// strip has Ignore pauses and Stop on errors beside Pause and Step.
 // The layout is in the
 // battlefield's points; the words come in already in the language shown,
 // and the streams and the inspected unit hold what is drawn. Nothing here
@@ -222,6 +224,17 @@ struct Words {
     /// The instructions column's tip: `{ticks}` takes the ticks it looks back over.
     std::string instructions_tip{};
     std::string ignore_pauses{}; ///< the clock's box that runs past brain.debug.pause
+    /// The clock's box that suspends a brain at its error instead of
+    /// handing its seat to the engine.
+    std::string stop_on_errors{};
+    std::string reload_continue{}; ///< the editor's choice that reloads a suspended brain
+    std::string continue_on{};     ///< the editor's choice that lets it play on
+    std::string engine_plays{};    ///< the editor's choice that hands its seat to the engine
+    /// The choices' label: `{number}` takes the suspended seat's number.
+    std::string seat_suspended{};
+    /// The last row's words when the list over the editor's lines holds an
+    /// error and more rows than it shows: `{count}` takes how many more.
+    std::string more_listed{};
     std::string editor_typing{}; ///< the editor's hint while its text or find field has the keys
     std::string editor_click{};  ///< the editor's hint while the match has the keys
     /// The last pause row's words when more calls stopped the match than
@@ -267,7 +280,8 @@ struct View {
     /// The control a person is dragging (a grip, a split or a resize
     /// grip), or -1.
     int32_t dragged{-1};
-    bool ignore_pauses{}; ///< the match runs past every brain.debug.pause
+    bool ignore_pauses{};  ///< the match runs past every brain.debug.pause
+    bool stop_on_errors{}; ///< an error suspends its brain for the person to choose
     /// The seats whose brain plays from the editor's folder: the gutter
     /// marks the lines their listed pauses were called on.
     BrainLabSeats editor_seats{};
@@ -275,9 +289,10 @@ struct View {
 
 /// The controls' numbers. A seat's row is seat_row and its index; a kind's
 /// filter kind_filter and the kind; a seat's filter seat_filter and the seat;
-/// an inspector part's header section_header and the part; a pause listed
-/// over the editor's lines editor_pause and its index. The inspector's title
-/// bar is inspector_area: a press there moves it.
+/// an inspector part's header section_header and the part; a row listed
+/// over the editor's lines (an error, a line of its traceback or a pause)
+/// editor_pause and the row. The inspector's title bar is inspector_area: a
+/// press there moves it.
 enum Control : oa::ui::kit::ControlId {
     whole_map = 1,
     pause_button,
@@ -315,6 +330,10 @@ enum Control : oa::ui::kit::ControlId {
     editor_folds = 192,
     editor_scroll,
     ignore_pauses_box,
+    stop_on_errors_box,
+    editor_reload_continue,
+    editor_continue,
+    editor_engine,
     editor_pause = 224,
 };
 
@@ -389,9 +408,17 @@ struct Layout {
     oa::ui::kit::Rect editor_status{};  ///< the status line: the last save, a mistake or a change
     /// The fold marks, in the gutter between the breakpoints and the numbers.
     oa::ui::kit::Rect editor_folds{};
-    oa::ui::kit::Rect editor_scroll{}; ///< the lines' scroll bar, at their right
-    oa::ui::kit::Rect ignore_pauses{}; ///< the clock's Ignore pauses box and its words
-    oa::ui::kit::DisplayList list{};   ///< the controls, for a press and for automation
+    oa::ui::kit::Rect editor_scroll{};  ///< the lines' scroll bar, at their right
+    oa::ui::kit::Rect ignore_pauses{};  ///< the clock's Ignore pauses box and its words
+    oa::ui::kit::Rect stop_on_errors{}; ///< the clock's Stop on errors box and its words
+    /// The band of choices for a brain an error suspended, over the
+    /// editor's status line; empty while no brain is suspended.
+    oa::ui::kit::Rect editor_choices{};
+    oa::ui::kit::Rect editor_choice_label{};    ///< which seat the choices act on
+    oa::ui::kit::Rect editor_reload_continue{}; ///< save, reload the brain and play on
+    oa::ui::kit::Rect editor_continue{};        ///< play on with the same code
+    oa::ui::kit::Rect editor_engine{};          ///< hand the seat to the engine
+    oa::ui::kit::DisplayList list{};            ///< the controls, for a press and for automation
 };
 
 /// Points between the panels and the battlefield's edges, and between panels.
@@ -478,7 +505,9 @@ inline constexpr int32_t editor_scroll_width = 6;
 /// under its title and over its status line: the file list on its left,
 /// editor_files_share of its width from least_editor_files to
 /// most_editor_files points, then the breakpoint gutter, the line numbers
-/// and the lines.
+/// and the lines. While a brain waits suspended, a band of its choices lies
+/// over the status line: Reload and continue, Continue and Let the engine
+/// play at its right.
 ///
 /// The memory changes that: a collapsed panel is its title band alone (the
 /// seat bar its heading row, the dock its clock strip, the console and the
@@ -495,6 +524,7 @@ inline constexpr int32_t editor_scroll_width = 6;
 /// @param inspector a unit is inspected
 /// @param editor the editor is open
 /// @param memory how the person left the panels
+/// @param choices a brain waits suspended: the editor has its choices
 /// @return the layout, with its controls
 [[nodiscard]] Layout lay_out(
     oa::ui::kit::Point size,
@@ -503,12 +533,15 @@ inline constexpr int32_t editor_scroll_width = 6;
     const oa::ui::kit::Fonts* fonts,
     bool inspector = false,
     bool editor = false,
-    const Memory& memory = {}
+    const Memory& memory = {},
+    bool choices = false
 );
 
 /// Returns the tip a point of the panels shows: a text drawn shortened
-/// under it in full (a seat's name, the clock's line, an inspector row), what
-/// the instructions column counts, or what a handle under it does.
+/// under it in full (a seat's name, the clock's line, an inspector row, the
+/// editor's status line), the whole words of a row listed over the editor's
+/// lines or of an error beside its line, what the instructions column
+/// counts, or what a handle under it does.
 ///
 /// @param layout where everything is
 /// @param view what is shown
@@ -566,13 +599,14 @@ void draw(
 );
 
 /// Draws the editor's contents under its title row: the folder's files,
-/// the gutter (the brain.debug.pause marks where the debugger's
+/// the gutter (the brain.debug.pause and error marks where the debugger's
 /// breakpoints will go, and the fold marks), the line numbers, the lines of
 /// the file shown with their colours, the caret's line, the words the last
 /// find found and the caret, each folded block as its first line and a `…`
-/// marker, the scroll bar, the calls that stopped the match listed over
-/// the lines, a frame round the lines while they take the keys, and the
-/// status line with a hint of who has the keys.
+/// marker, an error's line banded with its words beside it, the scroll
+/// bar, the errors with their tracebacks and the calls that stopped the
+/// match listed over the lines, a frame round the lines while they take
+/// the keys, and the status line with a hint of who has the keys.
 ///
 /// @param canvas the battlefield's picture, at its points
 /// @param layout where everything is
@@ -582,13 +616,12 @@ void draw_editor_body(
     const oa::ui::kit::Canvas& canvas, const Layout& layout, const View& view, const Words& words
 );
 
-/// Returns the rows of the editor's text: under the pauses listed over it.
+/// Returns the rows of the editor's text: under the rows listed over it.
 ///
 /// @param layout where everything is
-/// @param editor the editor, whose pauses are read
+/// @param editor the editor, whose errors and pauses are read
 /// @return the rows' rectangle, from the line numbers to the scroll bar
-[[nodiscard]] oa::ui::kit::Rect
-editor_lines(const Layout& layout, const BrainLabEditor& editor) noexcept;
+[[nodiscard]] oa::ui::kit::Rect editor_lines(const Layout& layout, const BrainLabEditor& editor);
 
 /// Returns the line whose fold mark a point falls on.
 ///
@@ -599,14 +632,16 @@ editor_lines(const Layout& layout, const BrainLabEditor& editor) noexcept;
 [[nodiscard]] std::optional<std::size_t>
 editor_fold_at(const Layout& layout, const BrainLabEditor& editor, oa::ui::kit::Point at);
 
-/// Returns the listed brain.debug.pause call a point falls on.
+/// Returns the row listed over the editor's lines a point falls on: an
+/// error, a line of its traceback or a brain.debug.pause call.
 ///
 /// @param layout where everything is
-/// @param editor the editor, whose pauses are read
+/// @param editor the editor, whose errors and pauses are read
 /// @param at the point, in the battlefield's points
-/// @return the call's index in `editor.pauses`; none off the calls
+/// @return the row's index among brain_lab_listed; none off the rows, and
+///     on the last row while it says how many more there are
 [[nodiscard]] std::optional<std::size_t>
-editor_pause_at(const Layout& layout, const BrainLabEditor& editor, oa::ui::kit::Point at) noexcept;
+editor_listed_at(const Layout& layout, const BrainLabEditor& editor, oa::ui::kit::Point at);
 
 /// Returns the line a press on the editor's scroll bar puts at the top: the
 /// shown lines spread down the bar.

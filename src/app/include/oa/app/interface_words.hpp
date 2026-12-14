@@ -760,6 +760,15 @@ inline constexpr std::string_view interface_words[] = {
     "yard open",
     "clearing its yard",
     "carried",
+    "Stop on errors",
+    "Reload and continue",
+    "Continue",
+    "Let the engine play",
+    "Seat {number} is suspended",
+    "{count} more: see the console",
+    "Stopped at tick {tick} by an error: {error}",
+    "Continued at tick {tick}.",
+    "The engine plays seat {number} on from tick {tick}.",
 };
 
 } // namespace oa::app

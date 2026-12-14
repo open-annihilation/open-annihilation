@@ -346,7 +346,8 @@ struct ReloadOutcome {
 /// ticks, as Brain Lab's reload does.
 ///
 /// A running brain's `save` is called first, under a fresh phase
-/// allowance. Its seat is then closed, and the new code is seated as
+/// allowance; a suspended brain's too, on the state its failed call left
+/// (continue_brain). Its seat is then closed, and the new code is seated as
 /// seat_brain seats it, with what `save` returned as `start`'s `saved`:
 /// nil when the brain had stopped, has no `save`, or returned no plain
 /// data. The new seat keeps the old one's orders and refusals over the
@@ -505,23 +506,84 @@ void publish_replay_start_list(
     const std::array<int16_t, OA_PLAYER_COUNT>& dealt
 );
 
+/// What a seat whose turn failed does next, as ReportHooks::failed answers.
+enum class FailedTurn : uint8_t {
+    /// The seat goes to the built-in player: `ReportHooks::stopped` is
+    /// called, the seat's hooks are cleared and its sandbox is closed.
+    hand_back,
+    /// The brain stays seated and suspended: it plays nothing, and the
+    /// built-in player does not play the seat, until continue_brain,
+    /// reload_brain or hand_back_brain.
+    suspend,
+    /// The brain stays seated and its next turn runs as any turn does, as
+    /// continue_brain would let it. The failed call is not run again.
+    play_on,
+};
+
 /// Where a seat reports printed lines and a stop.
 ///
 /// The simulation calls these during a turn. It writes no file and posts no
-/// message. `printed` and `stopped` must not throw. A null function is skipped.
+/// message. `printed`, `stopped` and `failed` must not throw. A null
+/// function is skipped.
 struct ReportHooks {
-    /// Pointer passed to both functions. May be null.
+    /// Pointer passed to every function. May be null.
     void* context{};
     /// One printed line, oldest first. The view lasts for the call.
     void (*printed)(void* context, uint8_t player, uint32_t tick, std::string_view line){};
-    /// Called once when a seated turn fails. The error lasts for the call.
+    /// Called once when a seated turn fails and its seat is handed back.
+    /// The error lasts for the call.
     void (*stopped)(
         void* context,
         uint8_t player,
         uint32_t tick,
         const oa::data::script_host::ScriptError& error
     ){};
+    /// Called when a computer seat's turn fails, after the turn's printed
+    /// lines and before anything else, and answers what the seat does: be
+    /// handed back, wait suspended, or play on. Brain Lab's Stop on errors
+    /// answers here. The error lasts for the call. Null hands every failed
+    /// seat back. A shadow seat and a replay seat are handed back without
+    /// the call.
+    FailedTurn (*failed)(
+        void* context,
+        uint8_t player,
+        uint32_t tick,
+        const oa::data::script_host::ScriptError& error
+    ){};
 };
+
+/// Tells whether a seated brain waits suspended after its turn failed
+/// (FailedTurn::suspend).
+///
+/// @param match the match
+/// @param player player index, 0 to 9
+/// @return true while it is suspended
+[[nodiscard]] bool brain_suspended(const match_runtime::Match& match, uint8_t player) noexcept;
+
+/// Lets a suspended brain play on with the code it has, as Brain Lab's
+/// Continue does.
+///
+/// The brain's Lua keeps the state its failed call left. Its next turn runs
+/// as any turn does, from the events and timers due then, with the bank
+/// the failed call left and a tick's refill; the call that failed is not
+/// run again, nor the rest of the turn it stopped. A failure on a later
+/// turn is answered by ReportHooks::failed again.
+///
+/// @param match the match
+/// @param player player index, 0 to 9
+/// @return true when a suspended brain was let play on
+bool continue_brain(match_runtime::Match& match, uint8_t player) noexcept;
+
+/// Hands a suspended brain's seat to the built-in player, as its failed
+/// turn would have without the suspension: ReportHooks::stopped is called
+/// once with the turn's error, at the match's tick, the seat's hooks are
+/// cleared and its sandbox is closed. The built-in player plays the next
+/// tick.
+///
+/// @param match the match
+/// @param player player index, 0 to 9
+/// @return true when a suspended seat was handed back
+bool hand_back_brain(match_runtime::Match& match, uint8_t player);
 
 /// Stores the hooks later seats report through.
 ///

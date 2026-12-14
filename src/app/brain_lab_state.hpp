@@ -48,6 +48,24 @@ struct BrainLabMadeReload {
     bool classic_calls{};
 };
 
+/// What was chosen for a brain an error suspended in a Brain Lab match.
+enum class BrainLabChoiceKind : uint8_t {
+    continued, ///< it played on with its code (Continue, or the match moving on)
+    reloaded,  ///< its code was reloaded and it played on (Reload and continue)
+    engine,    ///< the engine played its seat on (Let the engine play, or Stop on errors off)
+};
+
+/// One choice made for a brain whose turn failed in a Brain Lab match: a
+/// replay makes it again when it meets the same error.
+struct BrainLabChoice {
+    uint8_t seat{};            ///< the seat, from 0
+    uint32_t tick{};           ///< the tick of the turn that failed
+    BrainLabChoiceKind kind{}; ///< what was chosen
+    /// The person chose, at a suspend; false for a seat Stop on errors off
+    /// handed to the engine at once.
+    bool asked{};
+};
+
 /// What Brain Lab keeps between frames.
 struct Runtime::BrainLabState {
     /// The setup of the match running, or of the last one started or set up.
@@ -199,6 +217,36 @@ struct Runtime::BrainLabState {
     uint64_t pauses_passed{};
     /// How many times a call has stopped the match, for automation.
     uint32_t pause_stops{};
+
+    // Stop on errors (runtime_brain_lab_suspend.cpp).
+
+    /// An error suspends its brain for the person to choose, instead of
+    /// handing its seat to the engine: the clock strip's Stop on errors.
+    /// Read from the preferences once (`stop_on_errors_read`), and kept
+    /// there as it changes.
+    bool stop_on_errors{true};
+    bool stop_on_errors_read{}; ///< `stop_on_errors` has been read from the preferences
+    /// The errors that suspended brains this tick, until the tick's end
+    /// pauses the match and the next frame opens the editor on them.
+    std::vector<BrainLabSuspend> suspends_due{};
+    /// The seats whose stop lines a suspend wrote: their stop, should the
+    /// engine take them, writes no lines again.
+    BrainLabSeats suspend_written{};
+    /// The choices made for failed turns, in the order of their ticks.
+    /// Those before `choices_made` have been made in the match on screen; a
+    /// replay, and the match played on from one, makes the others again as
+    /// it meets the same errors.
+    std::vector<BrainLabChoice> choices{};
+    /// How many of `choices` the match on screen has met.
+    std::size_t choices_made{};
+    /// How many times an error has stopped the match, for automation.
+    uint32_t suspend_stops{};
+    /// How many suspends a replay, or the match played on from one, ran
+    /// past with the choice made before, for automation.
+    uint64_t suspends_passed{};
+    /// What the last reload said in the console: "Reloaded at tick …" or
+    /// "Not reloaded at tick …: …".
+    std::string reload_said{};
 };
 
 /// One field of a word: its name between braces and its value.
@@ -215,6 +263,13 @@ struct BrainLabField {
 /// @return the word
 [[nodiscard]] std::string
 brain_lab_word(std::string_view english, std::initializer_list<BrainLabField> fields = {});
+
+/// Returns the editor's status line for an error that suspended a brain, in
+/// the language shown: "Stopped at tick 40 by an error: brain.lua:14: …".
+///
+/// @param error the error
+/// @return the line
+[[nodiscard]] std::string brain_lab_stopped_by(const BrainLabSuspend& error);
 
 /// Why a seat's brain did not take its seat when nothing more is known, in
 /// English: a reason in a refusal, and in "Not reloaded at tick {tick}: {reason}".

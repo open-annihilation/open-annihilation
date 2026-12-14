@@ -35,6 +35,11 @@ editor leaves Brain Lab's keys to the match until its lines are clicked,
 folds and unfolds Lua blocks, Find shows what it finds, a replay keeps the
 camera and the console's filters, and brain.debug.pause stops the match at
 its calls unless Ignore pauses is ticked, with the same digests either way.
+A brain that errors suspends at its line with Stop on errors: Continue,
+Reload and continue and Let the engine play each do as they say, a replay
+runs past the suspends with the choices made, Let the engine play reaches
+the digest Stop on errors off reaches, two seats erring at once are both
+listed, and an endless loop suspends too.
 """
 
 import argparse
@@ -532,6 +537,18 @@ def main():
             "the editor at each call",
             "brain lab check: pauses ignored or stopping, played and replayed, left the digest at "
             "ticks 60 and 120 as it was",
+            "brain lab check: an error suspended the brain at tick 40 with the editor at line 14, "
+            "its words beside it and the gutter marked",
+            "brain lab check: Continue let the brain play on until it erred again at tick 70",
+            "brain lab check: a replay ran past both suspends with their choices and reached the "
+            "digest the match had",
+            "brain lab check: a replay to the suspend's tick stopped there again, and Continue "
+            "dropped the reload made there",
+            "brain lab check: Let the engine play handed the seat to the engine at tick 40",
+            "brain lab check: Stop on errors off handed the seat back at once, at the digest Let "
+            "the engine play reached",
+            "brain lab check: two seats erring in one tick were both listed, and each took its own "
+            "choice",
         ):
             require(line in menus_out, menus_out, f"the menus check did not say {line!r}")
         require(
@@ -575,6 +592,37 @@ def main():
             menus_out,
             "the reload was not reported",
         )
+        require(
+            re.search(
+                r"^brain lab check: Reload and continue saved the mended line and the brain played "
+                r"on with the count of \d+ it kept$",
+                menus_out,
+                re.MULTILINE,
+            )
+            is not None,
+            menus_out,
+            "the menus check did not reload a suspended brain",
+        )
+        require(
+            re.search(
+                r"^brain lab check: an endless loop suspended at line 3: ", menus_out, re.MULTILINE
+            )
+            is not None,
+            menus_out,
+            "the menus check did not suspend an endless loop",
+        )
+        for line in (
+            "brain lab: suspend of seat 1 at tick 40: brain.lua:14: attempt to index a nil value "
+            "(upvalue 'broken')",
+            "brain lab: seat 1 continues at tick 40",
+            "brain lab: seat 1 reloads and continues at tick 70",
+            "brain lab: ran past a suspend of seat 1 at tick 40: continue",
+            "brain lab: ran past a suspend of seat 1 at tick 70: reload",
+            "brain lab: the engine plays seat 1 on from tick 40",
+            "brain lab: suspend of seat 2 at tick 40: brain.lua:14: attempt to index a nil value "
+            "(upvalue 'broken')",
+        ):
+            require(line in menus_out, menus_out, f"the suspends were not reported: {line!r}")
         for line in (
             "brain lab: pause of seat 1 at tick 30: brain.lua:4 first stop",
             "brain lab: pause of seat 1 at tick 30: brain.lua:5",

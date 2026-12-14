@@ -362,6 +362,17 @@ class Sandbox {
     /// @return that error; a default error when no phase has failed
     [[nodiscard]] const ScriptError& failure() const noexcept;
 
+    /// Lets phases run again after one failed, as Brain Lab's Continue does
+    /// for a brain its error suspended.
+    ///
+    /// The state stays as the failed phase left it: the failed call was
+    /// unwound, and what it changed before its error stays changed. The
+    /// next phase starts with a fresh allowance and real-time limit, as
+    /// every phase does, and a banked call with the balance the failed one
+    /// left. Does nothing when no phase has failed or the sandbox was moved
+    /// from.
+    void recover() noexcept;
+
     /// Returns the instruction count recorded for the last phase.
     ///
     /// The count steps by `budget_check_interval`. A short phase can report 0.

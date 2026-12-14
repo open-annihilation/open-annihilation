@@ -10,12 +10,14 @@
 // to a tick through the match's own steps. A click on a unit shows it in
 // the unit inspector, which each tick's end reads again
 // (runtime_brain_lab_inspector.cpp). The editor shows a brain's files and
-// takes the keys while its lines do (runtime_brain_lab_editor.cpp), and
+// takes the keys while its lines do (runtime_brain_lab_editor.cpp),
 // Reload brain reloads a brain whose files changed between two ticks
-// (runtime_brain_lab_reload.cpp). Each panel collapses to its title bar;
-// the dock's grip and split, the inspector's title bar and its corner are
-// dragged, and how the panels were left is kept in the preferences. Nothing
-// here writes the match but its pause and those steps.
+// (runtime_brain_lab_reload.cpp), and the editor's choices answer a brain
+// an error suspended (runtime_brain_lab_suspend.cpp). Each panel collapses
+// to its title bar; the dock's grip and split, the inspector's title bar
+// and its corner are dragged, and how the panels were left is kept in the
+// preferences. Nothing here writes the match but its pause and those
+// steps, and the choices made for a suspended brain.
 
 #include "oa/app/runtime.hpp"
 
@@ -171,6 +173,12 @@ constexpr std::string_view kIgnorePauses = "Ignore pauses";
 constexpr std::string_view kEditorTyping = "Typing: Esc gives the keys back";
 constexpr std::string_view kEditorClick = "Click in the text to type";
 constexpr std::string_view kMorePauses = "{count} more pauses: see the console's Debug lines";
+constexpr std::string_view kStopOnErrors = "Stop on errors";
+constexpr std::string_view kReloadContinue = "Reload and continue";
+constexpr std::string_view kContinue = "Continue";
+constexpr std::string_view kEnginePlays = "Let the engine play";
+constexpr std::string_view kSeatSuspended = "Seat {number} is suspended";
+constexpr std::string_view kMoreListed = "{count} more: see the console";
 constexpr std::string_view kLabelValue = "{label}: {value}";
 
 /// Returns one of the interface's words in the language shown.
@@ -277,6 +285,12 @@ panels::Words panel_words() {
     words.editor_typing = lab_word(kEditorTyping);
     words.editor_click = lab_word(kEditorClick);
     words.more_pauses = lab_word(kMorePauses);
+    words.stop_on_errors = lab_word(kStopOnErrors);
+    words.reload_continue = lab_word(kReloadContinue);
+    words.continue_on = lab_word(kContinue);
+    words.engine_plays = lab_word(kEnginePlays);
+    words.seat_suspended = lab_word(kSeatSuspended);
+    words.more_listed = lab_word(kMoreListed);
     words.label_value = lab_word(kLabelValue);
     return words;
 }
@@ -413,7 +427,7 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         const std::size_t seats = state.setup.seats.size();
         if (points.x == layout_.size.x && points.y == layout_.size.y && seats == layout_.seats &&
             inspecting() == laid_inspecting_ && editing() == laid_editing_ &&
-            state.panel_memory_revision == laid_memory_)
+            choosing() == laid_choosing_ && state.panel_memory_revision == laid_memory_)
             return;
         lay_out_at(points);
     }
@@ -744,16 +758,39 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
                 control.checked = collapsed(*panel);
             else if (control.id == panels::ignore_pauses_box)
                 control.checked = runtime_.brain_lab_ignores_pauses();
+            else if (control.id == panels::stop_on_errors_box)
+                control.checked = runtime_.brain_lab_stops_on_errors();
+            else if (
+                control.id == panels::editor_reload_continue ||
+                control.id == panels::editor_continue || control.id == panels::editor_engine
+            ) {
+                // The seat the choices act on, as the band's words name it.
+                const BrainLabEditor& chosen = state.editor;
+                if (!chosen.errors.empty()) {
+                    const uint8_t seat =
+                        chosen.errors[std::min(chosen.error_chosen, chosen.errors.size() - 1)].seat;
+                    control.description = words_.seat_suspended;
+                    const std::size_t mark = control.description.find("{number}");
+                    if (mark != std::string::npos)
+                        control.description.replace(
+                            mark, std::string_view("{number}").size(), std::to_string(seat + 1)
+                        );
+                }
+            }
         }
-        // The pauses listed over the editor's lines, each a row a press opens.
+        // The rows listed over the editor's lines, each a row a press opens:
+        // `editor.error.<n>` an error, `editor.error.<n>.<m>` a line of its
+        // traceback, `editor.pause.<n>` a pause; each one's place as its text.
         const BrainLabEditor& editor = state.editor;
-        const std::size_t listed = brain_lab_pause_rows_shown(editor);
+        const std::size_t listed = brain_lab_listed_rows_shown(editor);
+        const std::vector<BrainLabListed> rows = brain_lab_listed(editor);
+        std::size_t traceback_line = 0;
         for (std::size_t row = 0;
-             row < listed && row < editor.pauses.size() && layout_.editor_text.width > 0;
+             row < listed && row < rows.size() && layout_.editor_text.width > 0;
              ++row) {
-            if (editor.pauses.size() + editor.pauses_dropped > listed && row + 1 == listed)
+            if (rows.size() + editor.pauses_dropped > listed && row + 1 == listed)
                 break;
-            const BrainLabPause& pause = editor.pauses[row];
+            const BrainLabListed& shown = rows[row];
             kit::Control control;
             control.id = static_cast<kit::ControlId>(panels::editor_pause + row);
             control.rect = {
@@ -763,9 +800,23 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
                 panels::row_height
             };
             control.kind = kit::ControlKind::list_item;
-            control.name =
-                std::string(panels::screen_name) + ".editor.pause." + std::to_string(row + 1);
-            control.text = pause.path + ":" + std::to_string(pause.line);
+            std::string name = std::string(panels::screen_name) + ".editor.";
+            switch (shown.kind) {
+            case BrainLabListedKind::error:
+                traceback_line = 0;
+                name += "error." + std::to_string(shown.index + 1);
+                control.checked = shown.index == editor.error_chosen;
+                break;
+            case BrainLabListedKind::traceback:
+                name += "error." + std::to_string(shown.index + 1) + "." +
+                        std::to_string(++traceback_line);
+                break;
+            case BrainLabListedKind::pause:
+                name += "pause." + std::to_string(shown.index + 1);
+                break;
+            }
+            control.name = std::move(name);
+            control.text = shown.path + ":" + std::to_string(shown.line);
             control.focusable = false;
             list.controls.push_back(std::move(control));
         }
@@ -801,7 +852,7 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         // The inspector and the editor opening or closing take their room,
         // or give it back; so does a panel collapsed or moved.
         if ((inspecting() != laid_inspecting_ || editing() != laid_editing_ ||
-             state.panel_memory_revision != laid_memory_) &&
+             choosing() != laid_choosing_ || state.panel_memory_revision != laid_memory_) &&
             layout_.size.x > 0)
             lay_out_at(layout_.size);
         const Seen seen{
@@ -992,6 +1043,14 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     /// @return true while it is
     [[nodiscard]] bool editing() const { return runtime_.brain_lab_editor_shown(); }
 
+    /// Tells whether a brain an error suspended waits for a choice, so the
+    /// editor has its band of choices.
+    ///
+    /// @return true while one does
+    [[nodiscard]] bool choosing() const {
+        return !runtime_.brain_lab_state().editor.errors.empty();
+    }
+
     /// Lays the panels out across a battlefield of a size, with the
     /// inspector's column while a unit is inspected, as the person left
     /// them.
@@ -1000,6 +1059,7 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     void lay_out_at(kit::Point points) {
         laid_inspecting_ = inspecting();
         laid_editing_ = editing();
+        laid_choosing_ = choosing();
         BrainLabState& state = runtime_.brain_lab_state();
         laid_memory_ = state.panel_memory_revision;
         layout_ = panels::lay_out(
@@ -1009,7 +1069,8 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
             runtime_.oa_layer().screen_fonts(),
             laid_inspecting_,
             laid_editing_,
-            state.panel_memory
+            state.panel_memory,
+            laid_choosing_
         );
         // The message log keeps clear of the seat bar and the dock.
         state.panel_top_points = layout_.seat_bar.y + layout_.seat_bar.height + panels::margin;
@@ -1082,6 +1143,7 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         shown_view.tip_at = tip_at_;
         shown_view.dragged = drag_.moved ? drag_.control : kit::no_control;
         shown_view.ignore_pauses = runtime_.brain_lab_ignores_pauses();
+        shown_view.stop_on_errors = runtime_.brain_lab_stops_on_errors();
         for (std::size_t seat = 0; seat < state.setup.seats.size() && seat < brain_lab_stream_seats;
              ++seat) {
             const std::optional<std::filesystem::path> folder = runtime_.brain_lab_folder_of(seat);
@@ -1102,17 +1164,19 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
         if (control != panels::run_to_field)
             state.run_to_focused = false;
         // A press in the editor's lines or its find field gives it the keys;
-        // its buttons, its fold marks, its scroll bar, a listed pause and
-        // Ignore pauses leave them where they were; a press elsewhere gives
-        // them back to the match.
-        const std::optional<std::size_t> pause = control == panels::editor_text
-                                                     ? panels::editor_pause_at(layout_, editor, at)
-                                                     : std::nullopt;
+        // its buttons, its fold marks, its scroll bar, a listed row, Ignore
+        // pauses and Stop on errors leave them where they were; a press
+        // elsewhere gives them back to the match.
+        const std::optional<std::size_t> listed_row =
+            control == panels::editor_text ? panels::editor_listed_at(layout_, editor, at)
+                                           : std::nullopt;
         const bool editor_button =
             control == panels::editor_save || control == panels::editor_previous ||
             control == panels::editor_next || control == panels::editor_folds ||
             control == panels::editor_scroll || control == panels::ignore_pauses_box ||
-            pause.has_value();
+            control == panels::stop_on_errors_box || control == panels::editor_reload_continue ||
+            control == panels::editor_continue || control == panels::editor_engine ||
+            listed_row.has_value();
         if (!editor_button) {
             editor.focused = control == panels::editor_text;
             editor.find_focused = control == panels::editor_find;
@@ -1151,6 +1215,14 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
             std::ignore = brain_lab_find(editor, control == panels::editor_next);
         } else if (control == panels::ignore_pauses_box) {
             runtime_.ignore_brain_lab_pauses(!runtime_.brain_lab_ignores_pauses());
+        } else if (control == panels::stop_on_errors_box) {
+            runtime_.stop_brain_lab_on_errors(!runtime_.brain_lab_stops_on_errors());
+        } else if (control == panels::editor_reload_continue) {
+            std::ignore = runtime_.choose_brain_lab_suspend(BrainLabChoiceKind::reloaded);
+        } else if (control == panels::editor_continue) {
+            std::ignore = runtime_.choose_brain_lab_suspend(BrainLabChoiceKind::continued);
+        } else if (control == panels::editor_engine) {
+            std::ignore = runtime_.choose_brain_lab_suspend(BrainLabChoiceKind::engine);
         } else if (control == panels::editor_folds) {
             // A fold mark folds its block, or unfolds it.
             if (const std::optional<std::size_t> line = panels::editor_fold_at(layout_, editor, at))
@@ -1168,11 +1240,23 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
                     brain_lab_scroll_lines(*buffer, 0, brain_lab_text_rows(editor));
                     ++editor.revision;
                 }
-        } else if (pause) {
-            // A listed pause opens its line.
-            const BrainLabPause listed = editor.pauses[*pause];
+        } else if (listed_row) {
+            // A listed row opens its line; an error's row, or a line of its
+            // traceback, chooses that error for the choices.
+            const std::vector<BrainLabListed> rows = brain_lab_listed(editor);
+            const BrainLabListed listed = rows[*listed_row];
+            const bool error =
+                listed.kind != BrainLabListedKind::pause && listed.index < editor.errors.size();
+            if (error)
+                editor.error_chosen = listed.index;
             if (listed.line > 0)
                 std::ignore = runtime_.open_brain_lab_source(listed.seat, listed.path, listed.line);
+            // The status line names the error chosen.
+            if (error) {
+                editor.status = brain_lab_stopped_by(editor.errors[listed.index]);
+                editor.status_mistake = true;
+                ++editor.revision;
+            }
         } else if (control == panels::editor_files) {
             if (const std::optional<std::size_t> file = panels::editor_file_at(layout_, editor, at))
                 std::ignore = runtime_.open_brain_lab_file(editor.files[*file], 0);
@@ -1355,6 +1439,7 @@ struct Runtime::BrainLabPanelsScreen final : LayerScreen {
     uint64_t revision_{1};                    ///< changes with what is drawn
     bool laid_inspecting_{};                  ///< the layout has the inspector's column
     bool laid_editing_{};                     ///< the layout has the editor
+    bool laid_choosing_{};                    ///< the layout has the editor's choices
     uint64_t laid_memory_{};                  ///< the panel memory's revision the layout has
     Drag drag_{};                             ///< the handle being dragged
     std::string tip_{};                       ///< the tip under the pointer; empty for none
@@ -1423,7 +1508,13 @@ void Runtime::brain_lab_take_stop(
         std::string described = oa::data::script_host::describe(error);
         if (described.empty())
             described = error.message;
-        brain_lab_->streams.take_stop(player, tick, described, error.traceback);
+        // A suspend before the stop wrote its lines already.
+        const auto bit = static_cast<BrainLabSeats>(1U << player);
+        const bool written =
+            player < brain_lab_stream_seats && (brain_lab_->suspend_written & bit) != 0;
+        brain_lab_->suspend_written =
+            static_cast<BrainLabSeats>(brain_lab_->suspend_written & ~bit);
+        brain_lab_->streams.take_stop(player, tick, described, error.traceback, !written);
     } catch (const std::exception&) {
         // The stop must not escape into the tick.
     }

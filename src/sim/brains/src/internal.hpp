@@ -229,6 +229,10 @@ struct Seat {
     uint32_t dropped_chat{};
     /// True after a failed turn was handed back. `stopped` has been called.
     bool stopped{};
+    /// True while a failed turn has left the brain suspended
+    /// (FailedTurn::suspend): its sandbox keeps the failure, and its turns
+    /// play nothing until it is continued, reloaded or handed back.
+    bool suspended{};
     /// True once a turn has stored alliance and participation.
     bool diplomacy_known{};
     /// Last delivered `Match::allied(seat, player)`, one entry per player.
@@ -466,7 +470,9 @@ void ensure_listener(Brains& brains, match_runtime::Match& match);
 ///
 /// Returns false when the seat has no running brain, so the built-in computer
 /// player takes the turn. A failed turn hands the seat back and still returns
-/// true, so the built-in player starts on the following tick.
+/// true, so the built-in player starts on the following tick, unless
+/// ReportHooks::failed keeps it (fail_turn). A suspended seat's turn plays
+/// nothing and returns true.
 ///
 /// @param context the seat
 /// @param match the match
@@ -493,6 +499,16 @@ void note_prints(Seat& seat);
 /// @param seat the seat
 /// @param error the script error; it must stay alive for this call
 void hand_back(Seat& seat, const script_host::ScriptError& error);
+
+/// Acts on a computer seat's failed turn as ReportHooks::failed answers:
+/// hands it back, leaves it suspended, or lets it play on, its sandbox
+/// running phases again. The turn's printed lines are drained first. A
+/// shadow seat, a replay seat, a seat with no match, and a match with no
+/// `failed` hook hand the seat back.
+///
+/// @param seat the seat whose turn just failed
+/// @param error the script error; it must stay alive for this call
+void fail_turn(Seat& seat, const script_host::ScriptError& error);
 
 /// Adds the sandbox's instructions from the call that just returned.
 ///

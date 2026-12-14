@@ -21,9 +21,12 @@ brain plays as the built-in computer player.
   reads. A seat made before that reads a default game.
 - `check_brain` loads a brain and runs `fits` with no match. `start` is not
   called, and the sandbox is closed before it returns.
-- `set_report_hooks` stores where a seat reports printed lines and a stop.
-  The simulation writes no file and posts no message. Empty functions
-  report nothing. The hooks are kept before any brain is seated.
+- `set_report_hooks` stores where a seat reports printed lines and a stop,
+  and what a failed turn does (`ReportHooks::failed`). The simulation
+  writes no file and posts no message. Empty functions report nothing. The
+  hooks are kept before any brain is seated.
+- `brain_suspended`, `continue_brain` and `hand_back_brain` read and settle
+  a seat a failed turn left suspended ([When a brain fails](#when-a-brain-fails)).
 - `brain_report` runs a seated brain's `report` under the phase allowance
   and copies the text it returns, at most 64 KiB. A brain with no `report`
   leaves the seat as it is.
@@ -267,7 +270,12 @@ limit, fills memory, or builds a string past the limit closes the sandbox
 and clears the hooks on that turn. The built-in player's squad countdown
 stays where it was on that tick and moves on the next. Printed lines keep
 the tick they were printed on. A brain that never fails is not handed back.
-`fits` and `start` do not report a stop.
+`fits` and `start` do not report a stop. With a `failed` hook, a failed
+turn that suspends the seat leaves it seated and playing nothing until
+`continue_brain` lets its next turn run, and `hand_back_brain` stops it as
+the turn would have; a turn that plays on runs its next turn at once; a
+reload keeps a suspended brain's state through `save`; and every way a
+turn fails names its line in `brain.lua`, the memory cap's included.
 
 `sim-brains-replay-seat` (`tests/replay_seat_test.cpp`) seats
 `steady-commander` as a replay seat beside the fixture's player 1, made a
@@ -842,6 +850,21 @@ computer players were set up, and the next order tick resumes the tasks it
 already holds. Every task still has its next tick at 0, so they all run on
 that first order tick. The squad sort follows 30 order ticks later and
 reads the squads the brain left. Nothing about that controller is rebuilt.
+
+Before that, `ReportHooks::failed`, when it is set, answers what the seat
+does: be handed back as above, wait suspended, or play on. Brain Lab's
+Stop on errors answers there; every other game leaves it null. A shadow
+seat and a replay seat are handed back without the question. A suspended
+seat keeps its hooks and its sandbox, which keeps the failure: its turns
+return having played, giving no order and leaving the built-in player
+out, until `continue_brain` recovers the sandbox (`Sandbox::recover`) and
+lets its next turn run, `reload_brain` continues it and seats new code
+with what its `save` returns, or `hand_back_brain` hands it back with the
+error its sandbox kept, `ReportHooks::stopped` heard then. Playing on
+recovers the sandbox at once. Either way the call that failed is not run
+again, nor the rest of the turn it stopped: events that turn had still to
+deliver are gone, timers already due run on the next turn, and a repeating
+timer that failed runs again at its next period.
 
 A brain that is refused, fails to start, or does not fit never has hooks,
 so the built-in player plays from the start. `fits` and `start` drain

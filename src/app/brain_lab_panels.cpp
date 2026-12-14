@@ -89,6 +89,12 @@ constexpr kit::Colour kSectionColour = colour::information;
 constexpr kit::Colour kReloadColour = colour::accent;
 /// How opaque a stop's or a reload's line down the graphs is, in 256ths.
 constexpr uint32_t kMarkLineOpacity = 128;
+/// How opaque a suspend's line down the graphs is, in 256ths.
+constexpr uint32_t kSuspendLineOpacity = 72;
+/// The side of the flag at a suspend's mark's top, in points.
+constexpr int32_t kSuspendFlag = 3;
+/// A suspended seat's mark at its row's end: amber, the brain waits.
+constexpr kit::Colour kSuspendedColour = colour::lock;
 /// The digits the editor's line numbers make room for.
 constexpr std::string_view kNumberRoom = "00000";
 /// The mark after a changed file's name.
@@ -692,6 +698,50 @@ void draw_editor(
 
     // The files, the gutter, the lines and the status (brain_lab_editor_view.cpp).
     draw_editor_body(canvas, layout, view, words);
+
+    // A suspended brain's choices: the seat they act on, in its colour, and
+    // Reload and continue as the action offered.
+    const kit::Rect& band = layout.editor_choices;
+    if (band.width <= 0 || editor == nullptr || editor->errors.empty())
+        return;
+    kit::blend_rect(canvas, band, colour::danger_tint, kSolid);
+    const BrainLabSuspend& chosen =
+        editor->errors[std::min(editor->error_chosen, editor->errors.size() - 1)];
+    // The seat, where the buttons leave room for it.
+    const kit::Rect& label = layout.editor_choice_label;
+    const int32_t label_x = label.x + kSwatchSide + kit::mini_mark_gap;
+    if (right_of(label) > label_x) {
+        kit::blend_rect(
+            canvas,
+            {label.x, label.y + (label.height - kSwatchSide) / 2, kSwatchSide, kSwatchSide},
+            seat_colour(view, chosen.seat),
+            kSolid
+        );
+        std::string named = words.seat_suspended;
+        const std::size_t mark = named.find("{number}");
+        if (mark != std::string::npos)
+            named.replace(
+                mark, std::string_view("{number}").size(), std::to_string(chosen.seat + 1)
+            );
+        draw_fit_text(
+            canvas,
+            {label_x, label.y, right_of(label) - label_x, label.height},
+            named,
+            kit::Align::left,
+            colour::text
+        );
+    }
+    kit::MiniButtonLook reload_look;
+    reload_look.text = words.reload_continue;
+    reload_look.hovered = view.hovered == editor_reload_continue;
+    reload_look.primary = true;
+    kit::draw_mini_button(canvas, layout.editor_reload_continue, reload_look);
+    draw_button_face(
+        canvas, layout.editor_continue, words.continue_on, view.hovered == editor_continue, false
+    );
+    draw_button_face(
+        canvas, layout.editor_engine, words.engine_plays, view.hovered == editor_engine, false
+    );
 }
 
 /// Lays a strip out: a mini window as high as the strip, collapsed to its
@@ -875,6 +925,14 @@ void draw_timeline(
             } else if (mark.kind == BrainLabMarkKind::refusal) {
                 height = layout.marks.height * 2 / 3;
                 ink = kRefusalColour;
+            } else if (mark.kind == BrainLabMarkKind::suspend) {
+                // A stop's colour with a flag at its top: the brain waited
+                // there for the person's choice.
+                height = layout.marks.height;
+                ink = kStopColour;
+                kit::blend_rect(
+                    canvas, {x, layout.marks.y, kSuspendFlag, kSuspendFlag}, ink, kSolid
+                );
             }
             kit::blend_rect(canvas, {x, bottom_of(layout.marks) - height, 1, height}, ink, kSolid);
         }
@@ -900,16 +958,18 @@ void draw_timeline(
                     seat_colour(view, seat)
                 );
             }
-            // A stop's tick and a reload's run down every graph.
+            // A stop's tick, a suspend's and a reload's run down every graph.
             for (const BrainLabMark& mark : streams->marks())
                 if ((mark.kind == BrainLabMarkKind::stop ||
+                     mark.kind == BrainLabMarkKind::suspend ||
                      mark.kind == BrainLabMarkKind::reload) &&
                     mark.seat < layout.seats)
                     kit::blend_rect(
                         canvas,
                         {tick_column(plot, first, last, mark.tick), plot.y, 1, plot.height},
-                        mark.kind == BrainLabMarkKind::stop ? kStopColour : kReloadColour,
-                        kMarkLineOpacity
+                        mark.kind == BrainLabMarkKind::reload ? kReloadColour : kStopColour,
+                        mark.kind == BrainLabMarkKind::suspend ? kSuspendLineOpacity
+                                                               : kMarkLineOpacity
                     );
             // The graph's name and its top keep the body's inset from the panel's edges.
             const kit::Rect& frame = layout.timeline_window.frame;
@@ -1176,7 +1236,8 @@ Layout lay_out(
     const kit::Fonts* fonts,
     bool inspector,
     bool editor,
-    const Memory& memory
+    const Memory& memory,
+    bool choices
 ) {
     Layout laid;
     laid.size = size;
@@ -1259,7 +1320,7 @@ Layout lay_out(
             : inner;
 
     // The clock strip's controls, left to right: pause, step, Ignore pauses,
-    // the run-to label, field and button, the editor and reload, flowing
+    // Stop on errors, the run-to label, field and button, the editor and reload, flowing
     // onto a row under the first where they reach its collapse button. The
     // clock's line follows them, or takes a row of its own where it would
     // keep less than kLeastClock.
@@ -1267,6 +1328,8 @@ Layout lay_out(
         std::max(button_width(fonts, words.pause), button_width(fonts, words.resume)),
         button_width(fonts, words.step),
         kit::mini_switch_width + kit::mini_mark_gap + small_width(fonts, words.ignore_pauses) +
+            kFitSlack,
+        kit::mini_switch_width + kit::mini_mark_gap + small_width(fonts, words.stop_on_errors) +
             kFitSlack,
         small_width(fonts, words.run_to) + kCellPadding,
         field_width(fonts, kTickRoom),
@@ -1452,8 +1515,43 @@ Layout lay_out(
             const kit::Rect& body = laid.editor_window.body;
             laid.editor_status = {body.x, bottom_of(body) - row_height, body.width, row_height};
             const int32_t body_y = body.y + kTextGap;
-            const int32_t body_height =
-                std::max(laid.editor_status.y - kTextGap - body_y, int32_t{0});
+            int32_t lines_bottom = laid.editor_status.y - kTextGap;
+            // A suspended brain's choices, over the status line, where the
+            // lines keep least_editor_rows above them: the buttons at the
+            // right, from Let the engine play to Reload and continue, and
+            // the seat they act on at the left.
+            const int32_t band_top = lines_bottom - kit::mini_title_height;
+            if (choices && band_top - kTextGap - body_y >= row_height * least_editor_rows) {
+                laid.editor_choices = {body.x, band_top, body.width, kit::mini_title_height};
+                int32_t choice_x = right_of(body) - kBodyInset;
+                const int32_t choice_top =
+                    band_top + (kit::mini_title_height - kit::mini_control_height) / 2;
+                // Where the three do not fit at their words' widths, they
+                // share the band's width, their words shortened.
+                const int32_t room = std::max(body.width - 2 * kBodyInset - 2 * kGap, int32_t{3});
+                const bool shared = button_width(fonts, words.reload_continue) +
+                                        button_width(fonts, words.continue_on) +
+                                        button_width(fonts, words.engine_plays) >
+                                    room;
+                const auto choice_part = [&](std::string_view text) {
+                    const int32_t width = shared ? room / 3 : button_width(fonts, text);
+                    choice_x -= width;
+                    const kit::Rect part{choice_x, choice_top, width, kit::mini_control_height};
+                    choice_x -= kGap;
+                    return part;
+                };
+                laid.editor_engine = choice_part(words.engine_plays);
+                laid.editor_continue = choice_part(words.continue_on);
+                laid.editor_reload_continue = choice_part(words.reload_continue);
+                laid.editor_choice_label = {
+                    body.x + kBodyInset,
+                    band_top,
+                    std::max(choice_x - body.x - kBodyInset, int32_t{0}),
+                    kit::mini_title_height
+                };
+                lines_bottom = band_top - kTextGap;
+            }
+            const int32_t body_height = std::max(lines_bottom - body_y, int32_t{0});
             const int32_t files_width = std::clamp(
                 body.width * editor_files_share / 100, least_editor_files, most_editor_files
             );
@@ -1520,11 +1618,12 @@ Layout lay_out(
     laid.pause = clock_part(0);
     laid.step = clock_part(1);
     laid.ignore_pauses = clock_part(2);
-    laid.run_to_label = clock_part(3);
-    laid.run_to = clock_part(4);
-    laid.run = clock_part(5);
-    laid.editor_open = clock_part(6);
-    laid.reload = clock_part(7);
+    laid.stop_on_errors = clock_part(3);
+    laid.run_to_label = clock_part(4);
+    laid.run_to = clock_part(5);
+    laid.run = clock_part(6);
+    laid.editor_open = clock_part(7);
+    laid.reload = clock_part(8);
     laid.clock_text = {
         laid.dock.x + clock_text_x,
         laid.dock.y + clock_text_row * clock_height,
@@ -1658,6 +1757,14 @@ Layout lay_out(
     );
     add_control(
         list,
+        stop_on_errors_box,
+        laid.stop_on_errors,
+        kit::ControlKind::toggle,
+        screen + ".stop-on-errors",
+        words.stop_on_errors
+    );
+    add_control(
+        list,
         run_to_field,
         laid.run_to,
         kit::ControlKind::text_field,
@@ -1709,6 +1816,16 @@ Layout lay_out(
         button(editor_next, laid.editor_next, "editor.next", words.next);
         button(editor_save, laid.editor_save, "editor.save", words.save);
         button(editor_close, laid.editor_close, "editor.close", words.inspector.close);
+        if (laid.editor_choices.width > 0) {
+            button(
+                editor_reload_continue,
+                laid.editor_reload_continue,
+                "editor.reload-continue",
+                words.reload_continue
+            );
+            button(editor_continue, laid.editor_continue, "editor.continue", words.continue_on);
+            button(editor_engine, laid.editor_engine, "editor.engine", words.engine_plays);
+        }
     }
     if (console_open) {
         for (std::size_t kind = 0; kind < brain_lab_line_kinds; ++kind)
@@ -2014,6 +2131,24 @@ std::string tip_text(
     if (kit::contains(layout.clock_text, at) &&
         small_width(fonts, view.clock) > layout.clock_text.width)
         return view.clock;
+    // The editor's status line, where it was shortened; a row listed over
+    // its lines, and an error's line, their whole words.
+    if (view.editor != nullptr) {
+        const BrainLabEditor& editor = *view.editor;
+        if (kit::contains(layout.editor_status, at))
+            return small_width(fonts, editor.status) > layout.editor_status.width / 2
+                       ? editor.status
+                       : std::string();
+        if (const std::optional<std::size_t> row = editor_listed_at(layout, editor, at))
+            return brain_lab_listed(editor)[*row].text;
+        const BrainLabBuffer* buffer = brain_lab_current(editor);
+        if (const std::optional<kit::AreaPlace> place = editor_place(layout, editor, at, fonts);
+            place && buffer != nullptr)
+            for (const BrainLabSuspend& error : editor.errors)
+                if ((view.editor_seats & (1U << error.seat)) != 0 && error.path == buffer->path &&
+                    error.line > 0 && static_cast<std::size_t>(error.line) == place->line + 1)
+                    return error.message;
+    }
     // The instructions column: what it counts.
     const kit::Rect& instructions = layout.columns[static_cast<std::size_t>(Column::instructions)];
     if (at.x >= instructions.x && at.x < right_of(instructions) &&
@@ -2135,7 +2270,8 @@ void draw(const kit::Canvas& canvas, const Layout& layout, const View& view, con
             {row.x + kNameLeft, row.y, layout.name_column.width - kNameLeft - 1, row_height},
             name,
             kit::Align::left,
-            totals.stopped ? kStopColour : (viewed ? colour::text : colour::text_secondary)
+            totals.stopped || totals.suspended ? kStopColour
+                                               : (viewed ? colour::text : colour::text_secondary)
         );
         for (std::size_t index = 0; index < column_count; ++index) {
             const kit::Rect& column = layout.columns[index];
@@ -2151,15 +2287,16 @@ void draw(const kit::Canvas& canvas, const Layout& layout, const View& view, con
                                                                                     : colour::text
             );
         }
-        // A stop: a red dot under the seat bar's collapse button.
-        if (totals.stopped) {
+        // A stop: a red dot under the seat bar's collapse button; a
+        // suspend, an amber one while the brain waits.
+        if (totals.stopped || totals.suspended) {
             const int32_t dot = row_height - 6;
             const kit::Rect& button = layout.seat_window.collapse;
             kit::blend_corner_rect(
                 canvas,
                 {button.x + (button.width - dot) / 2, row.y + 3, dot, dot},
                 dot / 2,
-                kStopColour,
+                totals.stopped ? kStopColour : kSuspendedColour,
                 kSolid
             );
         }
@@ -2188,6 +2325,14 @@ void draw(const kit::Canvas& canvas, const Layout& layout, const View& view, con
             words.ignore_pauses,
             view.ignore_pauses,
             view.hovered == ignore_pauses_box
+        );
+        // Stop on errors: on while an error suspends its brain for a choice.
+        kit::draw_mini_switch(
+            canvas,
+            layout.stop_on_errors,
+            words.stop_on_errors,
+            view.stop_on_errors,
+            view.hovered == stop_on_errors_box
         );
         draw_cut_text(
             canvas, layout.run_to_label, words.run_to, kit::Align::right, colour::text_secondary

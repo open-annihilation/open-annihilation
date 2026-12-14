@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Hands a failed seat back to the built-in player and drains print lines.
-// The simulation writes no file and posts no message: the report hooks do.
+// Hands a failed seat back to the built-in player, or keeps it suspended
+// or playing on as the report hooks answer, and drains print lines. The
+// simulation writes no file and posts no message: the report hooks do.
 
 #include "internal.hpp"
 
@@ -40,6 +41,20 @@ ReportHooks hooks_of(const Seat& seat) {
     return static_cast<const Brains*>(state.get())->reports;
 }
 
+/// Returns a player's seat in a match.
+///
+/// @param match the match
+/// @param player player index, 0 to 9
+/// @return the seat, or null when none is kept for that player
+Seat* seat_of(match_runtime::Match& match, uint8_t player) noexcept {
+    if (player >= OA_PLAYER_COUNT)
+        return nullptr;
+    auto& state = match.seat_state();
+    if (!state)
+        return nullptr;
+    return static_cast<Brains*>(state.get())->seats[player].get();
+}
+
 } // namespace
 
 void note_prints(Seat& seat) {
@@ -73,6 +88,7 @@ void hand_back(Seat& seat, const script_host::ScriptError& error) {
         seat.sandbox.reset();
         return;
     }
+    seat.suspended = false;
     if (!seat.stopped) {
         seat.stopped = true;
         note_prints(seat);
@@ -92,6 +108,64 @@ void hand_back(Seat& seat, const script_host::ScriptError& error) {
         match->keep_player_contacts(seat.player, false);
     }
     seat.sandbox.reset();
+}
+
+void fail_turn(Seat& seat, const script_host::ScriptError& error) {
+    const ReportHooks hooks = hooks_of(seat);
+    if (seat.match == nullptr || hooks.failed == nullptr || seat.shadow || seat.replay_seat ||
+        seat.stopped || !seat.sandbox.has_value()) {
+        hand_back(seat, error);
+        return;
+    }
+    note_prints(seat);
+    FailedTurn answer = FailedTurn::hand_back;
+    try {
+        answer = hooks.failed(hooks.context, seat.player, seat.match->state().game.tick, error);
+    } catch (const std::exception&) {
+        // A report hook must not escape into the tick.
+    }
+    switch (answer) {
+    case FailedTurn::suspend:
+        seat.suspended = true;
+        return;
+    case FailedTurn::play_on:
+        seat.sandbox->recover();
+        return;
+    case FailedTurn::hand_back:
+        break;
+    }
+    hand_back(seat, error);
+}
+
+bool brain_suspended(const match_runtime::Match& match, uint8_t player) noexcept {
+    if (player >= OA_PLAYER_COUNT)
+        return false;
+    const auto& state = match.seat_state();
+    if (!state)
+        return false;
+    const Seat* seat = static_cast<const Brains*>(state.get())->seats[player].get();
+    return seat != nullptr && seat->suspended;
+}
+
+bool continue_brain(match_runtime::Match& match, uint8_t player) noexcept {
+    Seat* seat = seat_of(match, player);
+    if (seat == nullptr || !seat->suspended || !seat->sandbox.has_value())
+        return false;
+    seat->suspended = false;
+    seat->sandbox->recover();
+    return true;
+}
+
+bool hand_back_brain(match_runtime::Match& match, uint8_t player) {
+    Seat* seat = seat_of(match, player);
+    if (seat == nullptr || !seat->suspended)
+        return false;
+    // The sandbox goes with the hand-back; the error it kept is copied first.
+    script_host::ScriptError error;
+    if (seat->sandbox.has_value())
+        error = seat->sandbox->failure();
+    hand_back(*seat, error);
+    return true;
 }
 
 void set_report_hooks(match_runtime::Match& match, ReportHooks hooks) noexcept {

@@ -740,8 +740,10 @@ Brain Lab's reload replaces the code. Between two ticks it calls the
 running brain's `save`, closes its sandbox, and seats the new code in a
 new one as any seat is seated: `load`, `fits`, then `start(game, me,
 saved)` with what `save` returned, or nil when the brain had stopped,
-has no `save`, or returned no plain data. A `save` that fails hands the
-old seat back first and `start` receives nil. As for a
+has no `save`, or returned no plain data. A brain an error suspended
+([12. When a brain fails](#12-when-a-brain-fails)) is let play on first,
+so its `save` runs on the state its failed call left. A `save` that
+fails hands the old seat back first and `start` receives nil. As for a
 [saved game](#10-saved-games-and-recordings), timers, the brain's own
 stream and the events not yet delivered start again; the seat's order
 counts over the match (`brain.order_counts("match")`), its set-up record
@@ -1863,6 +1865,24 @@ has no hooks, so the built-in computer player takes it. That player
 already has a controller for the seat. Nothing about that controller is
 rebuilt. The squad sort follows 30 order ticks later and reads the squads
 the brain left.
+
+The stop of a failed turn names the file and the line of the brain's
+code it stopped on: the first line of the brain's own code in its
+traceback. A stop for the memory cap names the line that asked for the
+memory.
+
+[Brain Lab](brain-lab.md#stop-on-errors) alone may keep the seat instead,
+with its Stop on errors. A turn that fails with a line suspends the
+brain: its sandbox stays open with the state the failed call left, its
+seat gives no order and the built-in player does not play it, and the
+match pauses at the end of the tick. The person then lets it play on with
+the same code, reloads its code ([6.1](#61-save-and-report)), or hands the
+seat to the built-in player, which then plays it as after any failed
+turn, from the next order tick. A brain that plays on is not called
+again for the call that failed, nor for the rest of the turn it stopped;
+its next turn runs as any turn does, its timers due then and the bank its
+failed call left, refilled by a tick. No other game, network match or
+replay keeps a failed seat.
 
 A brain that is refused, fails to start, or does not fit never has hooks,
 so the built-in player plays from the start. `fits` and `start` do not

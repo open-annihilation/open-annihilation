@@ -5,8 +5,8 @@
 // lines the seat printed, its brain log's lines and its stop, each stamped
 // with its tick, and one sample of the seat a tick (its resources, units,
 // army, orders, refusals, instructions, bank and Lua memory), folded into a
-// timeline of bounded length, with marks for stops, refused orders and
-// brain.section labels, the newest order lines each unit was given, the
+// timeline of bounded length, with marks for stops, suspends, refused
+// orders and brain.section labels, the newest order lines each unit was given, the
 // shapes each seat's last brain turn drew with brain.debug, and the
 // brain.debug.pause calls not yet acted on. An order line is also kept in
 // words a person reads (units and types by name, places in map units), and a
@@ -145,6 +145,7 @@ enum class BrainLabMarkKind : uint8_t {
     refusal, ///< the engine refused one or more of the seat's orders
     section, ///< the seat entered a `brain.section` it was not in the turn before
     reload,  ///< the seat's brain was reloaded: the match no longer repeats from its setup
+    suspend, ///< an error suspended the brain (Stop on errors), for the person to choose
 };
 
 /// A mark on the timeline.
@@ -220,6 +221,26 @@ struct BrainLabPause {
     bool operator==(const BrainLabPause&) const = default;
 };
 
+/// An error that suspended a seat's brain in Brain Lab, as its turn's
+/// script error gives it.
+struct BrainLabSuspend {
+    uint8_t seat{};  ///< the engine player index
+    uint32_t tick{}; ///< the tick of the turn that failed
+    /// The file the traceback names first in the brain's own code, as the
+    /// package names it, such as `lua/attack.lua`.
+    std::string path{};
+    int32_t line{};        ///< the line in it, from 1
+    std::string message{}; ///< what went wrong, without the file and the line
+    /// The traceback, its lines ended by newlines, `stack traceback:`
+    /// first; may be empty.
+    std::string traceback{};
+
+    /// Tells whether two are the same.
+    ///
+    /// @return true when every field is
+    bool operator==(const BrainLabSuspend&) const = default;
+};
+
 /// What one seat's row of the seat bar reads.
 struct BrainLabSeatTotals {
     BrainLabSample latest{}; ///< the last sample taken; tick 0 before any
@@ -232,6 +253,7 @@ struct BrainLabSeatTotals {
     uint64_t orders{};    ///< orders given since the match started
     bool stopped{};       ///< the brain stopped
     uint32_t stop_tick{}; ///< the tick it stopped on
+    bool suspended{};     ///< an error suspended the brain, until the person chooses
 };
 
 /// Every seat's console lines, samples, timeline and marks.
@@ -304,13 +326,41 @@ class BrainLabStreams {
     void take_print(uint8_t seat, uint32_t tick, std::string_view line);
 
     /// Takes a brain's stop: the error as one line, then each line of the
-    /// traceback, and a mark.
+    /// traceback, and a mark. A stop that follows a suspend, whose lines
+    /// the suspend wrote, writes no lines again.
     ///
     /// @param seat the engine player index
     /// @param tick the match tick
     /// @param error the error, as one line
     /// @param traceback the traceback, its lines ended by newlines; may be empty
-    void take_stop(uint8_t seat, uint32_t tick, std::string_view error, std::string_view traceback);
+    /// @param lines false to leave the console's lines out: only the mark
+    ///     and the seat bar's stop are taken
+    void take_stop(
+        uint8_t seat,
+        uint32_t tick,
+        std::string_view error,
+        std::string_view traceback,
+        bool lines = true
+    );
+
+    /// Takes the error that suspended a seat's brain: the console's lines
+    /// a stop has, the error and its traceback, a suspend's mark, and the
+    /// seat bar's mark until take_continue, take_reload or take_stop.
+    ///
+    /// @param seat the engine player index
+    /// @param tick the match tick
+    /// @param error the error, as one line
+    /// @param traceback the traceback, its lines ended by newlines; may be empty
+    void
+    take_suspend(uint8_t seat, uint32_t tick, std::string_view error, std::string_view traceback);
+
+    /// Takes a suspended brain let play on with its code: one console line
+    /// among the sections; the seat bar no longer marks the suspend.
+    ///
+    /// @param seat the engine player index
+    /// @param tick the match tick
+    /// @param line the line, such as `Continued at tick 900.`
+    void take_continue(uint8_t seat, uint32_t tick, std::string_view line);
 
     /// Takes a reload of a seat's brain: one console line among the
     /// sections, and a mark. A brain seated anew plays again: the seat bar
@@ -486,6 +536,16 @@ class BrainLabStreams {
     /// @param traceback a line of a stop's traceback
     void
     keep(uint8_t seat, uint32_t tick, BrainLabLineKind kind, std::string_view text, bool traceback);
+
+    /// Keeps a stop's lines: the error, then each line of its traceback.
+    ///
+    /// @param seat the engine player index, inside the match
+    /// @param tick the match tick
+    /// @param error the error, as one line
+    /// @param traceback the traceback, its lines ended by newlines; may be empty
+    void keep_stop_lines(
+        uint8_t seat, uint32_t tick, std::string_view error, std::string_view traceback
+    );
 
     /// Ends the turn being read: marks its new sections.
     void end_turn();

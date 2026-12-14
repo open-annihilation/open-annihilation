@@ -46,7 +46,10 @@
 // stops at the end of that tick with the editor at the calling line and
 // every call listed; Ignore pauses runs past them, each still in the
 // console; and the match played and replayed with its pauses ignored or
-// stopping reaches the same digests.
+// stopping reaches the same digests. Stop on errors is on at first; the
+// second match plays with it off, so its brain's stop hands the seat back
+// at once, and the last part suspends brains at their errors
+// (runtime_brain_lab_suspend_check.cpp).
 
 #include "oa/app/runtime.hpp"
 
@@ -1428,7 +1431,10 @@ void Runtime::check_brain_lab() {
               << inspected.first << " as it was\n";
     leave_match();
 
-    // A brain that prints, enters sections, is refused and stops.
+    // A brain that prints, enters sections, is refused and stops: with Stop
+    // on errors off, as in any game, the engine plays its seat on at once.
+    require(brain_lab_stops_on_errors(), "Stop on errors is not on at first");
+    stop_brain_lab_on_errors(false);
     const fs::path chatty = user_folder() / "brain-lab-check" / "chatty";
     std::error_code made;
     fs::create_directories(chatty, made);
@@ -2257,6 +2263,7 @@ void Runtime::check_brain_lab() {
     leave_match();
 
     check_brain_lab_pauses(brainy, panels);
+    check_brain_lab_suspends(brainy, panels);
     fs::remove_all(user_folder() / "brain-lab-check", made);
     std::cout << "brain lab check: passed\n";
 }

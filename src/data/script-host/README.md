@@ -33,6 +33,10 @@ The interpreter underneath is Lua 5.4.9, built as the C library
   that call used come off the balance. `refill_bank` adds one tick's
   allowance, and the balance never passes the limit. A profile with no bank
   makes `call_banked` return an error and leaves the sandbox usable.
+- `recover` lets phases run again after one failed, the state as the failed
+  phase left it, as Brain Lab's Continue does for a brain its error
+  suspended. The next phase has a fresh allowance and real-time limit; a
+  banked call has the balance the failed one left.
 - `drain_printed` hands the lines `print` kept to the caller, oldest first,
   then forgets them, so the next call can print again. Call it between
   phases. A null receiver forgets the lines without handing them over.
@@ -68,7 +72,9 @@ moves that state; the moved-from object has no state.
   exact, so a file system that folds case cannot change which file loads.
 - `open`, `run_file`, `call`, `run_host` and `compile_check` do their Lua work
   inside one protected call. A failure marks the sandbox failed, and every
-  later phase returns that same error and runs nothing.
+  later phase returns that same error and runs nothing, until `recover`.
+- An error names the chunk and the line of the first Lua frame with a line,
+  the memory cap's the line whose allocation the cap refused.
 - Once the instruction allowance is spent, the real-time limit is past, or
   the sandbox has failed, `xpcall` returns the error unchanged and does not
   run the handler the script passed. A handler that loops, or one that
@@ -575,7 +581,10 @@ sentence. `run_file`, `call` and `run_host` keep the profile allowance and
 leave the balance unchanged, and after a banked call a `call` reports
 today's instruction sentence again. `drain_printed` hands 300 printed
 lines out as 256, in order, ending with the omission note, and the next
-call can print again. A drain with no receiver forgets the lines.
+call can print again. A drain with no receiver forgets the lines. A
+sandbox failed by an error, a spent bank or the memory cap runs again once
+it recovers, keeping the globals the failed call set, and the memory cap's
+error names the line that asked for the memory.
 
 `data-script-host-memory-sources` stores files and reads them back by the
 exact path, including through `SourceHooks`. A different case and a

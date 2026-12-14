@@ -96,6 +96,7 @@ void Runtime::prepare_brain_report(
     hooks.context = this;
     hooks.printed = &Runtime::brain_printed;
     hooks.stopped = &Runtime::brain_stopped;
+    hooks.failed = &Runtime::brain_failed;
     oa::sim::brains::set_report_hooks(*match_, hooks);
     try {
         // The data folder --data-dir names, else the player's own.
@@ -178,6 +179,15 @@ void Runtime::brain_stopped(
     } catch (const std::exception&) {
         // The stop must not escape into the tick.
     }
+}
+
+oa::sim::brains::FailedTurn Runtime::brain_failed(
+    void* context, uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
+) {
+    auto* runtime = static_cast<Runtime*>(context);
+    if (runtime == nullptr || player >= OA_PLAYER_COUNT)
+        return oa::sim::brains::FailedTurn::hand_back;
+    return runtime->brain_lab_take_failure(player, tick, error);
 }
 
 void Runtime::set_brain_seat(uint8_t player, std::optional<BrainSeatChoice> choice) {

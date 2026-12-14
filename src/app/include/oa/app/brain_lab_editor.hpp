@@ -460,14 +460,19 @@ struct BrainLabEditor {
     std::string status{};        ///< the status line: the last save, a mistake or a change
     bool status_mistake{};       ///< the status tells of a mistake
     BrainLabFolderStamp stamp{}; ///< the folder as the editor last looked at it
-    /// The rows the panel has for the text: the pauses listed over it take
-    /// some (brain_lab_text_rows), and the page keys move and the scroll
-    /// keeps the caret among the rest.
+    /// The rows the panel has for the text: the errors and pauses listed
+    /// over it take some (brain_lab_text_rows), and the page keys move and
+    /// the scroll keeps the caret among the rest.
     std::size_t rows{};
     /// The brain.debug.pause calls that stopped the match last, listed over
     /// the text until the match moves on.
     std::vector<BrainLabPause> pauses{};
     uint32_t pauses_dropped{}; ///< the calls of those turns left out of `pauses`
+    /// The errors that suspended seats' brains (Stop on errors), listed over
+    /// the text with their tracebacks until a choice is made for each seat.
+    std::vector<BrainLabSuspend> errors{};
+    /// The error the choices act on: its index in `errors`.
+    std::size_t error_chosen{};
     /// The caret's line goes to the middle of the lines once the panel has
     /// laid them out (brain_lab_centre_caret).
     bool centre_due{};
@@ -477,19 +482,56 @@ struct BrainLabEditor {
 /// The most rows the pauses take over the editor's text; with more pauses,
 /// the last says how many more there are.
 inline constexpr std::size_t brain_lab_pause_rows = 4;
+/// The most rows the list over the editor's text takes while it holds an
+/// error, whose traceback takes rows of its own.
+inline constexpr std::size_t brain_lab_error_rows = 8;
 
-/// Returns the rows the pauses take over the editor's text: one a pause, up
-/// to brain_lab_pause_rows, and never more than half the rows.
+/// What a row listed over the editor's text is.
+enum class BrainLabListedKind : uint8_t {
+    error,     ///< an error that suspended a seat's brain (BrainLabEditor::errors)
+    traceback, ///< a line of that error's traceback that names a place
+    pause,     ///< a brain.debug.pause call (BrainLabEditor::pauses)
+};
+
+/// One row listed over the editor's text.
+struct BrainLabListed {
+    BrainLabListedKind kind{}; ///< what it is
+    std::size_t index{};       ///< its error's or its pause's index in its list
+    uint8_t seat{};            ///< the engine player index
+    /// The file the row names, as the package names it; `?` or empty when
+    /// it names none.
+    std::string path{};
+    int32_t line{};     ///< the line it names, from 1; 0 for none
+    std::string text{}; ///< an error's or a pause's message, or the traceback line
+
+    /// Tells whether two are the same.
+    ///
+    /// @return true when every field is
+    bool operator==(const BrainLabListed&) const = default;
+};
+
+/// Returns the rows listed over the editor's text: each error, followed by
+/// the lines of its traceback that name a place in a Lua file, then each
+/// pause.
+///
+/// @param editor the editor
+/// @return the rows, top to bottom
+[[nodiscard]] std::vector<BrainLabListed> brain_lab_listed(const BrainLabEditor& editor);
+
+/// Returns the rows the list takes over the editor's text: one a listed
+/// row, and one more when pauses were left out, up to brain_lab_pause_rows,
+/// or brain_lab_error_rows while it holds an error, and never more than half
+/// the rows.
 ///
 /// @param editor the editor
 /// @return the rows
-[[nodiscard]] std::size_t brain_lab_pause_rows_shown(const BrainLabEditor& editor) noexcept;
+[[nodiscard]] std::size_t brain_lab_listed_rows_shown(const BrainLabEditor& editor);
 
-/// Returns the rows the editor's text shows: its rows less the pauses'.
+/// Returns the rows the editor's text shows: its rows less the list's.
 ///
 /// @param editor the editor
 /// @return the rows
-[[nodiscard]] std::size_t brain_lab_text_rows(const BrainLabEditor& editor) noexcept;
+[[nodiscard]] std::size_t brain_lab_text_rows(const BrainLabEditor& editor);
 
 /// Returns the buffer the editor shows.
 ///

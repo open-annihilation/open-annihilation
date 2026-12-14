@@ -315,6 +315,7 @@ of range is clamped. A switch is On for any number above 0: a word such as
 | `open-annihilation.keys.keyboard` | `system`, `ansi`, `iso` or `jis`. Absent reads as `system`: the keyboard picture follows the system, or ANSI where the system does not say | `system` |
 | `mutators.clash-default` | `add` or `replace`; any other text reads as `replace`. The clash mode a mutator uses when the player and its manifest leave it unset. `Runtime::apply_match_mutators` reads it, and so does the battle room on the host, which sends each mode with its list; a guest plays the host's modes and never reads its own | `replace` |
 | `open-annihilation.brain-lab.ignore-pauses` | `1` runs a Brain Lab match past every `brain.debug.pause`, as the clock strip's Ignore pauses does; absent, or any other text, stops at each. Brain Lab writes it as the box is ticked and erases it as it is unticked | absent |
+| `open-annihilation.brain-lab.stop-on-errors` | `0` hands a Brain Lab brain's seat to the engine at its error at once, as the clock strip's Stop on errors off does; absent, or any other text, suspends the brain at its error's line for the person to choose. Brain Lab writes it as the box is turned off and erases it as it is turned on | absent |
 
 The eight file-type keys are words, `on` and `off`, not the `0` and `1` of
 the other switches. Settings › System shows a switch for each on Windows,

@@ -1689,6 +1689,7 @@ set(oa_game_sources src/app/main.cpp src/app/full_screen.cpp src/app/runtime_win
   src/app/runtime_brain_lab_panels.cpp
   src/app/runtime_brain_lab_pause.cpp
   src/app/runtime_brain_lab_reload.cpp
+  src/app/runtime_brain_lab_suspend.cpp
   src/app/runtime_brain_lab_screen.cpp
   src/app/runtime_brain_match.cpp
   src/app/runtime_brain_logs.cpp
@@ -1876,6 +1877,7 @@ set(oa_game_self_check_sources src/app/runtime_checks.cpp src/app/runtime_order_
   src/app/runtime_interpolation_check.cpp src/app/runtime_unit_playout_check.cpp
   src/app/runtime_engine_settings_wiring_check.cpp src/app/runtime_engine_settings_check.cpp
   src/app/runtime_registered_kit_check.cpp src/app/runtime_brain_lab_check.cpp
+  src/app/runtime_brain_lab_suspend_check.cpp
   src/app/runtime_kit_gallery_check.cpp
   src/app/oa_layer_check.cpp
   src/app/runtime_engine_settings_match_check.cpp src/app/runtime_engine_settings_dialog_check.cpp

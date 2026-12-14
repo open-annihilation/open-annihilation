@@ -278,6 +278,7 @@ struct RecordSample;
 namespace oa::app {
 
 enum class BrainLabSaved : uint8_t;
+enum class BrainLabChoiceKind : uint8_t;
 struct BrainLabMadeReload;
 
 enum class AwayAction : uint8_t;
@@ -2960,6 +2961,83 @@ class Runtime final : public menu::Host,
     ///
     /// @param ignored true to run past them
     void ignore_brain_lab_pauses(bool ignored);
+
+    /// Answers a brain's failed turn in a windowed Brain Lab match, during
+    /// the turn (ReportHooks::failed). A choice made before for the same
+    /// seat and tick, which a replay meets again, is made again: Continue
+    /// and Reload and continue play on (the reload follows before the next
+    /// tick), and Let the engine play hands the seat back. Otherwise an
+    /// error with a place in the brain's code suspends the brain while Stop
+    /// on errors is on, and the tick's end stops the match there; with it
+    /// off, or with no place, the seat is handed back as in any game. A
+    /// suspend writes the error and its traceback among the console's
+    /// Stops, with a mark on the timeline and the seat bar. Outside a
+    /// windowed Brain Lab match every seat is handed back.
+    ///
+    /// @param player player index, 0 to 9
+    /// @param tick the match tick
+    /// @param error the script error, its place and traceback included
+    /// @return what the seat does next
+    oa::sim::brains::FailedTurn brain_lab_take_failure(
+        uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
+    ) noexcept;
+
+    /// Acts on the errors that suspended brains in the tick that ended, as
+    /// note_brain_lab_pauses acts on pauses: the match pauses there, a run
+    /// to a tick stops, the frame's remaining steps are not played, and the
+    /// next frame opens the editor at the first error's line
+    /// (show_brain_lab_pauses). Nothing here changes the match but its pause.
+    void note_brain_lab_suspends();
+
+    /// Lets every brain still suspended in the running Brain Lab match play
+    /// on, as Continue does: the match moving on, by Resume, Step, a run or
+    /// the game's own Pause key, continues them first. A step of the match
+    /// calls it before each tick.
+    void continue_brain_lab_suspends();
+
+    /// Makes a choice for the brain whose error the editor's choices act on
+    /// (BrainLabEditor::error_chosen): Continue lets it play on, Reload and
+    /// continue saves the editor's changed files and reloads its seat's
+    /// code from its folder, keeping its state through save and start, and
+    /// Let the engine play hands its seat to the built-in player. The
+    /// choice is kept for replays, and the choices a replay had still to
+    /// make, and its reloads, are dropped: the match goes on another way.
+    /// Once no brain waits, the match runs on. A save with a mistake, or
+    /// code that cannot be read, leaves the brain suspended, its reason on
+    /// the editor's status line.
+    ///
+    /// @param kind continued, reloaded or engine
+    /// @return true when the choice was made
+    bool choose_brain_lab_suspend(BrainLabChoiceKind kind);
+
+    /// Keeps a choice for a suspended brain whose seat has been dealt with,
+    /// and takes its error off the editor's list: the next error's line
+    /// opens, or, once no brain waits, the match runs on when `run_on`.
+    ///
+    /// @param seat the seat, from 0
+    /// @param kind what was chosen
+    /// @param run_on true to let the match run once no brain waits
+    void settle_brain_lab_suspend(uint8_t seat, BrainLabChoiceKind kind, bool run_on);
+
+    /// Returns the seats whose brains wait suspended in the running Brain
+    /// Lab match.
+    ///
+    /// @return bit `1 << seat` for each
+    [[nodiscard]] uint16_t brain_lab_suspended_seats() const noexcept;
+
+    /// Tells whether an error suspends its brain in Brain Lab: the clock
+    /// strip's Stop on errors, on by default, kept in the preferences
+    /// (open-annihilation.brain-lab.stop-on-errors).
+    ///
+    /// @return true while errors suspend brains
+    [[nodiscard]] bool brain_lab_stops_on_errors();
+
+    /// Sets whether an error suspends its brain in Brain Lab, and keeps it
+    /// in the preferences. Off, a failed turn hands its seat to the engine
+    /// at once, as in any game; a brain already suspended still waits.
+    ///
+    /// @param stop true to suspend brains at their errors
+    void stop_brain_lab_on_errors(bool stop);
 
     /// Returns the folder a Brain Lab seat's brain plays from.
     ///
@@ -8703,6 +8781,21 @@ class Runtime final : public menu::Host,
         const oa::data::script_host::ScriptError& error
     );
 
+    /// Answers a seated brain's failed turn: Brain Lab's answer
+    /// (brain_lab_take_failure), and a hand-back in any other game.
+    ///
+    /// @param context the runtime
+    /// @param player player index, 0 to 9
+    /// @param tick the match tick
+    /// @param error the script error
+    /// @return what the seat does next
+    static oa::sim::brains::FailedTurn brain_failed(
+        void* context,
+        uint8_t player,
+        uint32_t tick,
+        const oa::data::script_host::ScriptError& error
+    );
+
     /// Queues a line a seated brain asked to say.
     ///
     /// @param context this runtime
@@ -11017,6 +11110,17 @@ class Runtime final : public menu::Host,
     /// @param base the setup the part changes seat 1 of
     /// @param panels the panels' automation names' start, with its dot
     void check_brain_lab_pauses(const BrainLabSetup& base, const std::string& panels);
+
+    /// Runs --check-brain-lab's part for Stop on errors: a brain that errors
+    /// suspends at its line with the editor open there, Continue, Reload and
+    /// continue and Let the engine play each do as they say, Stop on errors
+    /// off hands the seat to the engine at once, two seats erring in one
+    /// tick are both listed, a turn limit suspends too, and the digests
+    /// match where the choices do (runtime_brain_lab_suspend_check.cpp).
+    ///
+    /// @param base the setup the part changes the seats of
+    /// @param panels the panels' automation names' start, with its dot
+    void check_brain_lab_suspends(const BrainLabSetup& base, const std::string& panels);
 
     /// Runs --check-kit-gallery: the UI kit gallery opened from Settings ›
     /// Developer on 640x480, 1280x720 and 1920x1080 windows, its size class,
