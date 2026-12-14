@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms combat. Three routines are named here and have no body yet.
-// One sweep of a player's units has no name yet.
+// Kingdoms combat announcements and shots.
 #pragma once
 
 #include "oa/kingdoms/sim/combat/announcements.hpp"

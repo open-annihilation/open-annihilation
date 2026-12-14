@@ -1,12 +1,14 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Kingdoms combat. Three routines are named here and have no body yet.
+# Kingdoms combat announcements and shots.
 # The hit record type and the two kind numbers are published here.
 # Shots are claimed, fired and stepped here, so the library links the map and
 # the shared fixed-point math those steps call.
 add_library(oa-kingdoms-sim-combat src/sim-combat-01.cpp src/sim-combat-02.cpp)
 add_library(oa::kingdoms::sim::combat ALIAS oa-kingdoms-sim-combat)
+# Core removal reaches script code which calls back into the core cache.
+set_property(TARGET oa-kingdoms-sim-combat PROPERTY LINK_INTERFACE_MULTIPLICITY 3)
 target_include_directories(oa-kingdoms-sim-combat PUBLIC include)
 target_link_libraries(oa-kingdoms-sim-combat
   PUBLIC
@@ -14,9 +16,12 @@ target_link_libraries(oa-kingdoms-sim-combat
     oa::kingdoms::core::unit
     oa::kingdoms::core::game
     oa::kingdoms::sim::map
+    oa::kingdoms::sim::core
+    oa::kingdoms::sim::script
     oa::kingdoms::sim::orders
     oa::base::game_math
   PRIVATE
+    oa::sim::unit_events
     oa::base::rand15
     oa-options)
 target_compile_features(oa-kingdoms-sim-combat PUBLIC cxx_std_20)
