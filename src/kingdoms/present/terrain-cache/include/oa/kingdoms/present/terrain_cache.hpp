@@ -177,12 +177,23 @@ class Cache {
     /// picture that is not grey or red-green-blue, refuses those cells and keeps
     /// going. A cache of no slots refuses every cell and does not call the source.
     ///
+    /// With a palette, each JPEG is drawn as the game draws a map's ground: every
+    /// pixel becomes one of the palette's colours, with Floyd-Steinberg dithering
+    /// over the whole picture, and a unit keeps the samples of those colours. A
+    /// grey picture is refused then. A kept unit is not drawn again, so one cache
+    /// serves one palette.
+    ///
     /// @param cells the units the view is asking for
     /// @param source reads one JPEG; null with a non-empty `cells` ends the program
     /// @param context passed to `source`
+    /// @param palette empty, or the map's 256 colours as 768 bytes of red, green, blue
     /// @return the counts and the memory after the request
-    [[nodiscard]] Result
-    fill(std::span<const GraphicCell> cells, TextureSource source, void* context);
+    [[nodiscard]] Result fill(
+        std::span<const GraphicCell> cells,
+        TextureSource source,
+        void* context,
+        std::span<const uint8_t> palette = {}
+    );
 
     /// The samples of a kept unit, `samples_per_unit` of them, or null when it is not kept.
     ///
@@ -237,7 +248,8 @@ class Cache {
         int32_t width,
         int32_t height,
         int32_t row_bytes,
-        uint32_t components
+        uint32_t components,
+        std::span<const uint8_t> palette
     );
     /// Copies the units kept and the reservation into a result.
     void finish(Result& result) const noexcept;

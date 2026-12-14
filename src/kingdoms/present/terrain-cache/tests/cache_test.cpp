@@ -443,6 +443,40 @@ void a_grey_picture_uses_its_one_channel() {
     OA_CHECK(samples[8] == 0);
 }
 
+/// With a palette a unit keeps the palette's colours, not the picture's own.
+void a_palette_gives_its_own_colours() {
+    // Every colour green except colour 7, the one nearest the picture's red.
+    std::vector<uint8_t> palette(768);
+    for (std::size_t colour = 0; colour != 256; ++colour)
+        palette[colour * 3 + 1] = 255;
+    palette[21] = 248;
+    palette[22] = 16;
+    palette[23] = 8;
+    Held held{kRed, 0, false};
+    cache::Cache store(1);
+    const cache::GraphicCell cell{8u, 0, 0};
+    const cache::Cache::Result result = store.fill(std::span{&cell, 1}, supply, &held, palette);
+    OA_CHECK(result.units_stored == 1u);
+    OA_CHECK(result.units_refused == 0u);
+    const uint16_t* samples = store.find(cell);
+    OA_CHECK(samples != nullptr);
+    if (samples == nullptr)
+        return;
+    OA_CHECK(samples[0] == 0xfc41);
+    OA_CHECK(samples[7] == 0xfc41);
+    OA_CHECK(samples[7 * 32 + 7] == 0xfc41);
+    OA_CHECK(samples[8] == 0);
+
+    // A grey picture has no colours to match, and a palette of another size is refused.
+    Held grey{kGrey, 0, false};
+    cache::Cache other(1);
+    const cache::GraphicCell grey_cell{9u, 0, 0};
+    OA_CHECK(other.fill(std::span{&grey_cell, 1}, supply, &grey, palette).units_refused == 1u);
+    palette.pop_back();
+    Held again{kRed, 0, false};
+    OA_CHECK(other.fill(std::span{&cell, 1}, supply, &again, palette).units_refused == 1u);
+}
+
 void the_largest_cache_is_reserved() {
     cache::Cache store(cache::max_cache_units);
     OA_CHECK(store.capacity() == cache::max_cache_units);
@@ -493,6 +527,7 @@ int main() {
     the_oldest_of_three_is_dropped();
     a_red_picture_keeps_its_channels();
     a_grey_picture_uses_its_one_channel();
+    a_palette_gives_its_own_colours();
     the_largest_cache_is_reserved();
 #ifndef _WIN32
     expect_abort(ask_for_one_unit_past_the_limit);

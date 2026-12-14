@@ -103,6 +103,7 @@ template <class Command, class Choose>
         .snapshot = options.snapshot,
         .input_events = options.input_events,
         .frame_limit = options.frame_limit,
+        .terrain_map = options.terrain_map,
     });
 }
 

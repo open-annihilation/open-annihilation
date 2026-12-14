@@ -3356,6 +3356,11 @@ int main(int argc, char** argv) {
                 parsed.input_events.clear();
             }
             if (!result) {
+                if (!options.terrain_map.empty()) {
+                    menus::set_switch_hooks({});
+                    std::cerr << "--terrain requires --game kingdoms.\n";
+                    return 2;
+                }
                 if (!options.input_events.empty() && events.empty() && !options.remote_controlled)
                     throw std::runtime_error(
                         "--input-events is taken only by a game that reads it"

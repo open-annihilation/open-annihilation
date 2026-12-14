@@ -32,6 +32,8 @@ struct GameStartFacts {
     std::filesystem::path input_events{};
     /// The frames `--frames` allows the run, or none when it was not given.
     std::optional<std::size_t> frame_limit{};
+    /// The map named by `--terrain`, empty for a normal start.
+    std::string terrain_map{};
 };
 
 /// One game the build can start.

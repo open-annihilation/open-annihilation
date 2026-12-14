@@ -21,6 +21,7 @@ struct NamedStart {
     std::vector<std::string> command_words{};
     bool headless_check{};
     fs::path snapshot{};
+    std::string terrain_map{};
     fs::path input_events{};
     std::optional<std::size_t> frame_limit{};
     std::optional<fs::path> preferences_file{};
@@ -44,6 +45,7 @@ struct Run {
     bool headless{};
     std::vector<std::string> words{};
     fs::path picture{};
+    std::string terrain_map{};
     fs::path events{};
     std::optional<std::size_t> frames{};
 };
@@ -66,6 +68,7 @@ int play(const GameStartFacts& facts) {
     run.headless = facts.headless;
     run.words.assign(facts.command_words.begin(), facts.command_words.end());
     run.picture = facts.snapshot;
+    run.terrain_map = facts.terrain_map;
     run.events = facts.input_events;
     run.frames = facts.frame_limit;
     return 17;
@@ -99,8 +102,10 @@ void explicit_start(const fs::path& root) {
     OA_CHECK(run.folder == root / "named" && run.words == options.command_words);
     OA_CHECK(run.frames == 6 && run.picture == "menu.ppm" && run.events == "events.json");
     options.game_dir.clear();
+    options.terrain_map = "Castle";
     run = {};
     OA_CHECK(start_named_game(options, games, {}, "environment", choose) == 17);
+    OA_CHECK(run.terrain_map == "Castle");
     OA_CHECK(!run.asked && run.folder.empty());
     options.unattended = true;
     OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);

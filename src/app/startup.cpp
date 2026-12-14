@@ -2044,6 +2044,10 @@ take_engine_option(std::string_view argument, ArgumentCursor& cursor, Options& o
         options.game = std::string(option_value(cursor));
         return true;
     }
+    if (argument == "--terrain") {
+        options.terrain_map = option_value(cursor);
+        return true;
+    }
     if (argument == "--core-prime-api") {
         options.core_prime_api = std::string(option_value(cursor));
         return true;
@@ -2231,7 +2235,8 @@ void write_startup_line(std::string_view text) {
                      "[--content GAME[:EXPANSION,...]] [--print-profile] "
                      "[--accept-unimplemented-hacks] "
                      "[--skip-intro] [--first-run] [--frames N] [--headless-check] "
-                     "[--snapshot PATH.ppm] [--input-events PATH.json] [--preferences-file PATH] "
+                     "[--snapshot PATH.ppm] [--terrain NAME] [--input-events PATH.json] "
+                     "[--preferences-file PATH] "
                      "[--data-dir PATH] "
                      "[--user-folder PATH] [--core-prime-api URL] [--log-dir PATH] "
                      "[--mute] "

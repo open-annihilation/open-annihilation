@@ -1,0 +1,141 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// A single view of a built-in skirmish map's ground textures.
+#include "terrain.hpp"
+
+#include "menu_controls.hpp"
+#include "oa/formats/hpi.hpp"
+#include "oa/formats/ota.hpp"
+#include "oa/formats/palette_sets.hpp"
+#include "oa/formats/tnt.hpp"
+#include "oa/kingdoms/present/output.hpp"
+#include "oa/kingdoms/present/terrain_cache.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <sstream>
+#include <utility>
+#include <vector>
+
+namespace oa::kingdoms::app {
+namespace {
+
+namespace cache = present::terrain_cache;
+namespace tnt = oa::formats::tnt;
+namespace ota = oa::formats::ota;
+using present::surface::Frame;
+
+// Limit the cache and the output to one view, even on the largest maps.
+constexpr int32_t tile_pixels = cache::graphic_unit_pixels;
+constexpr int32_t view_columns = 40;
+constexpr int32_t view_rows = 30;
+
+/// Reads one of the JPEGs the terrain grid names.
+bool read_texture(void* context, uint32_t name, std::vector<uint8_t>& bytes) {
+    char path[sizeof("terrain/00000000.jpg")];
+    std::snprintf(path, sizeof path, "terrain/%08x.jpg", static_cast<unsigned>(name));
+    auto file = static_cast<AssetStore*>(context)->read_if_present(path);
+    if (!file)
+        return false;
+    bytes = std::move(file->bytes);
+    return true;
+}
+
+/// Centres a view of whole graphic tiles on the tile containing the start cell.
+int32_t origin(int32_t cell, int32_t extent, int32_t view) {
+    constexpr int32_t cells_per_tile = tnt::layout::attribute_cells_per_tile_edge;
+    return std::clamp(cell / cells_per_tile - view / 2, 0, extent - view);
+}
+
+} // namespace
+
+std::string draw_terrain(
+    AssetStore& store, const std::string& name, std::optional<Frame>& frame, std::string& report
+) {
+    const std::string base = "maps/" + name;
+    const auto description = store.read_if_present(base + ".ota");
+    if (!description)
+        return "Could not find " + base + ".ota.";
+    const auto& bytes = description->bytes;
+    const auto parsed = ota::parse({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+    // Both Schema and Network 1 maps name their starts in Map Data.
+    if (!parsed.ok() || !parsed.metadata->kingdoms_map)
+        return "Expected a skirmish map in " + base + ".ota.";
+    const auto& markers = parsed.metadata->kingdoms_map->specials;
+    const auto start = std::find_if(markers.begin(), markers.end(), [](const auto& marker) {
+        return same_name(marker.special_what, "StartPos1");
+    });
+    if (start == markers.end())
+        return "No StartPos1 in " + base + ".ota.";
+
+    const auto terrain = store.read_if_present(base + ".tnt");
+    if (!terrain)
+        return "Could not find " + base + ".tnt.";
+    const auto loaded = tnt::parse(terrain->bytes, tnt::Accepted::kingdoms);
+    if (!loaded.ok())
+        return base + ".tnt: " + loaded.error->message;
+    const auto& map = *loaded.map->kingdoms;
+    const auto width = static_cast<int32_t>(loaded.map->tile_width);
+    const auto height = static_cast<int32_t>(loaded.map->tile_height);
+    if (width == 0 || height == 0 || start->x < 0 || start->z < 0 ||
+        start->x >= static_cast<int32_t>(map.width) || start->z >= static_cast<int32_t>(map.height))
+        return "StartPos1 lies outside " + base + ".tnt.";
+
+    const int32_t columns = std::min(width, view_columns);
+    const int32_t rows = std::min(height, view_rows);
+    const int32_t left = origin(start->x, width, columns);
+    const int32_t top = origin(start->z, height, rows);
+    std::vector<cache::GraphicCell> cells;
+    cells.reserve(static_cast<std::size_t>(columns * rows));
+    for (int32_t y = top; y < top + rows; ++y) {
+        for (int32_t x = left; x < left + columns; ++x) {
+            const auto at = static_cast<std::size_t>(y * width + x);
+            cells.push_back({map.texture_names[at], map.texture_columns[at], map.texture_rows[at]});
+        }
+    }
+    // The game draws a map's ground in the 256 colours of the map's kingdom.
+    const std::string colours = "palettes/" + parsed.metadata->kingdom + ".pcx";
+    const auto colour_file = store.read_if_present(colours);
+    if (!colour_file)
+        return "Could not find " + colours + ".";
+    const auto colour_map = oa::formats::palette_sets::palette_from_picture(colour_file->bytes);
+    if (!colour_map.ok())
+        return "No colours in " + colours + ".";
+    std::array<uint8_t, 768> palette{};
+    for (std::size_t colour = 0; colour != 256; ++colour)
+        std::copy_n(colour_map.value->data() + colour * 4, 3, palette.data() + colour * 3);
+    cache::Cache tiles(static_cast<uint32_t>(cells.size()));
+    const auto filled = tiles.fill(cells, read_texture, &store, palette);
+    if (filled.units_refused != 0)
+        return "Could not load all terrain textures for " + name + ".";
+
+    frame.emplace(columns * tile_pixels, rows * tile_pixels);
+    Frame tile(tile_pixels, tile_pixels);
+    auto cell = cells.begin();
+    for (int32_t y = 0; y < frame->height(); y += tile_pixels) {
+        for (int32_t x = 0; x < frame->width(); x += tile_pixels) {
+            const auto* samples = tiles.find(*cell++);
+            // The cache stores opaque samples and zero outside a texture.
+            if (!samples || samples[cache::samples_per_unit - 1] == 0)
+                return "Incomplete terrain tile in " + base + ".tnt.";
+            std::copy_n(samples, cache::samples_per_unit, tile.pixels());
+            present::output::draw_picture(*frame, tile, x, y);
+        }
+    }
+
+    std::ostringstream out;
+    out << "Terrain: " << name << ", " << map.width << 'x' << map.height << " cells\n"
+        << "StartPos1: " << start->x << ',' << start->z << " cells\n"
+        << "View: " << frame->width() << 'x' << frame->height() << " at " << left * tile_pixels
+        << ',' << top * tile_pixels << " pixels\n"
+        << "Colours: " << colours << '\n'
+        << "Ground textures only. No match was started.\n";
+    report = out.str();
+    return {};
+}
+
+} // namespace oa::kingdoms::app

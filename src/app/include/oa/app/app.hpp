@@ -401,6 +401,8 @@ struct Options {
     // (--accept-unimplemented-hacks).
     bool accept_unimplemented_hacks = false;
     fs::path snapshot;
+    /// The installed map named for a headless terrain snapshot.
+    std::string terrain_map{};
     // --input-events: a file of device events a game started by --game
     // reads and plays at the frames it names; empty when not given.
     fs::path input_events;

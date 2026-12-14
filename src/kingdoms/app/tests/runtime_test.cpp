@@ -126,9 +126,7 @@ void write_version_stub(const std::filesystem::path& folder) {
     write_bytes(folder / "data.hpi", std::string_view("HAPI\0\0\002\0", 8));
 }
 
-int run_in(const std::filesystem::path& folder, std::string& out, std::string& err) {
-    oa::kingdoms::app::Launch launch;
-    launch.folder = folder;
+int run_launch(const oa::kingdoms::app::Launch& launch, std::string& out, std::string& err) {
     std::ostringstream output;
     std::ostringstream errors;
     std::streambuf* const previous_out = std::cout.rdbuf(output.rdbuf());
@@ -139,6 +137,12 @@ int run_in(const std::filesystem::path& folder, std::string& out, std::string& e
     out = output.str();
     err = errors.str();
     return status;
+}
+
+int run_in(const std::filesystem::path& folder, std::string& out, std::string& err) {
+    oa::kingdoms::app::Launch launch;
+    launch.folder = folder;
+    return run_launch(launch, out, err);
 }
 
 int run_options(
@@ -175,6 +179,40 @@ void expect_refused(
     OA_CHECK(status == expected_status);
     OA_CHECK(out.empty());
     OA_CHECK(err == expected);
+}
+
+/// A broken map must not fall through to the main menu or write a partial view.
+void terrain_failures() {
+    const TemporaryDirectory folder("oa-kingdoms-terrain");
+    write_version_stub(folder.path());
+    oa::kingdoms::app::Launch launch;
+    launch.folder = folder.path();
+    launch.headless = true;
+    launch.snapshot = folder.path() / "ground.ppm";
+    launch.terrain_map = "broken";
+    const auto refused = [&](const std::string& message) {
+        std::string out;
+        std::string err;
+        const int status = run_launch(launch, out, err);
+        expect_refused(status, out, err, message);
+        OA_CHECK(!std::filesystem::exists(launch.snapshot));
+    };
+    const auto ota = folder.path() / "maps" / "broken.ota";
+    const auto tnt = folder.path() / "maps" / "broken.tnt";
+    write_bytes(ota, "[GlobalHeader]{}");
+    refused("Expected a skirmish map in maps/broken.ota.");
+    write_bytes(ota, "[GlobalHeader]{[Map Data]{Type=Network 1;}}");
+    refused("No StartPos1 in maps/broken.ota.");
+    write_bytes(
+        ota,
+        "[GlobalHeader]{[Map Data]{Type=Network 1;[specials]{[special0]{"
+        "specialwhat=StartPos1;XPos=1;ZPos=1;}}}}"
+    );
+    refused("Could not find maps/broken.tnt.");
+    write_bytes(tnt, "bad");
+    refused("maps/broken.tnt: truncated TNT header");
+    write_bytes(tnt, std::string_view("\0\040\0\0", 4));
+    refused("maps/broken.tnt: unsupported TNT version");
 }
 
 void expect_could_not_start(int status, const std::string& out, const std::string& err) {
@@ -1270,6 +1308,7 @@ void the_cursor_is_drawn_at_the_pointer() {
 }
 
 int main() {
+    terrain_failures();
     std::string out;
     std::string err;
     const int missing = run_in("/no/such/kingdoms", out, err);
@@ -1300,6 +1339,7 @@ int main() {
         "--frames",
         "--snapshot",
         "--input-events",
+        "--terrain",
     };
     const int from_options = run_options(empty.path(), honoured, out, err);
     expect_refused(from_options, out, err, "This folder does not hold a Kingdoms installation.");
@@ -1308,7 +1348,7 @@ int main() {
     // first one given, before the folder is looked at.
     const std::string takes_only =
         " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
-        "--preferences-file, --headless-check, --frames, --snapshot and --input-events.";
+        "--preferences-file, --headless-check, --frames, --snapshot, --input-events and --terrain.";
     const int match = run_options(
         "/no/such/kingdoms",
         {"--game", "--headless-check", "--match-ticks", "--seed", "--trace-digest"},

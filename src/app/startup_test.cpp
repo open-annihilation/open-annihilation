@@ -549,6 +549,7 @@ const std::vector<ValueCase>& value_cases() {
         {"--keys", "ridge-grid", {}},
         {"--mod-dir", "mods/x", {}},
         {"--snapshot", "frame.ppm", {}},
+        {"--terrain", "Sea Dragon Spine", {}},
         {"--input-events", "steps.json", {}},
         {"--preferences-file", "p.conf", {}},
         {"--data-dir", "data", {}},
@@ -1397,6 +1398,12 @@ void value_options() {
             files.archives[1] == path_from_utf8("b.hpi") &&
             files.snapshot == path_from_utf8("frame.ppm") && files.mod_dir == path_from_utf8("m"),
         "--archive adds each archive in order, and --snapshot and --mod-dir take their paths"
+    );
+    expect(
+        parse({"--terrain", "Sea Dragon Spine"}).terrain_map == "Sea Dragon Spine" &&
+            parse({}).terrain_map.empty() &&
+            rejection({"--terrain", ""}) == "--terrain requires a value",
+        "--terrain takes a nonempty map name"
     );
     expect(
         parse({"--input-events", "steps.json"}).input_events == path_from_utf8("steps.json") &&

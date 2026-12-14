@@ -53,11 +53,20 @@ static_assert(
     int32_t height,
     int32_t row_bytes,
     uint32_t components,
+    std::span<const uint8_t> palette,
     int32_t x,
     int32_t y
 ) noexcept {
     if (x >= width || y >= height)
         return 0;
+    if (!palette.empty()) {
+        // One index per pixel into the palette's red, green, blue.
+        const std::size_t colour =
+            std::size_t{3} * pixels[static_cast<std::ptrdiff_t>(y) * row_bytes + x];
+        return core::picture_sample(
+            palette[colour], palette[colour + 1], palette[colour + 2], true
+        );
+    }
     const uint8_t* pixel = pixels + static_cast<std::ptrdiff_t>(y) * row_bytes +
                            static_cast<std::ptrdiff_t>(x) * static_cast<std::ptrdiff_t>(components);
     if (components != 3)
@@ -156,7 +165,8 @@ void Cache::install(
     int32_t width,
     int32_t height,
     int32_t row_bytes,
-    uint32_t components
+    uint32_t components,
+    std::span<const uint8_t> palette
 ) {
     Slot& slot = slots_[slot_index];
     const int32_t origin_x =
@@ -167,8 +177,9 @@ void Cache::install(
         for (int32_t x = 0; x != static_cast<int32_t>(graphic_unit_pixels); ++x) {
             const std::size_t at =
                 static_cast<std::size_t>(y) * graphic_unit_pixels + static_cast<std::size_t>(x);
-            slot.samples[at] =
-                sample_at(pixels, width, height, row_bytes, components, origin_x + x, origin_y + y);
+            slot.samples[at] = sample_at(
+                pixels, width, height, row_bytes, components, palette, origin_x + x, origin_y + y
+            );
         }
     }
     slot.texture = cell.texture_name;
@@ -192,7 +203,12 @@ const uint16_t* Cache::find(GraphicCell cell) const noexcept {
     return slots_[static_cast<std::size_t>(slot)].samples;
 }
 
-Cache::Result Cache::fill(std::span<const GraphicCell> cells, TextureSource source, void* context) {
+Cache::Result Cache::fill(
+    std::span<const GraphicCell> cells,
+    TextureSource source,
+    void* context,
+    std::span<const uint8_t> palette
+) {
     Result result;
     if (cells.empty()) {
         finish(result);
@@ -240,15 +256,17 @@ Cache::Result Cache::fill(std::span<const GraphicCell> cells, TextureSource sour
             result.units_refused += static_cast<uint32_t>(group.cells.size());
             continue;
         }
-        const auto decoded = oa::formats::jpeg::decode(bytes);
+        const auto decoded = oa::formats::jpeg::decode(bytes, palette);
         if (decoded.error != oa::formats::jpeg::Error::none) {
             result.units_refused += static_cast<uint32_t>(group.cells.size());
             continue;
         }
-        const bool colour_ok =
-            decoded.picture.color_components == 1 || decoded.picture.color_components == 3;
-        const bool row_ok = decoded.picture.bytes_per_row >=
-                            decoded.picture.width * decoded.picture.color_components;
+        // With a palette a colour picture is one index per pixel, and a grey
+        // one is levels of a ramp that is not the palette.
+        const bool colour_ok = decoded.picture.color_components == 3 ||
+                               (decoded.picture.color_components == 1 && palette.empty());
+        const uint32_t pixel_bytes = palette.empty() ? decoded.picture.color_components : 1;
+        const bool row_ok = decoded.picture.bytes_per_row >= decoded.picture.width * pixel_bytes;
         if (!colour_ok || !row_ok) {
             result.units_refused += static_cast<uint32_t>(group.cells.size());
             continue;
@@ -270,7 +288,8 @@ Cache::Result Cache::fill(std::span<const GraphicCell> cells, TextureSource sour
                 static_cast<int32_t>(decoded.picture.width),
                 static_cast<int32_t>(decoded.picture.height),
                 static_cast<int32_t>(decoded.picture.bytes_per_row),
-                decoded.picture.color_components
+                decoded.picture.color_components,
+                palette
             );
             ++result.units_stored;
         }

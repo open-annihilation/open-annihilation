@@ -14,6 +14,7 @@ else()
   add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/menu_controls.cpp
     src/menu_input.cpp src/input_script.cpp src/window_none.cpp)
 endif()
+target_sources(oa-kingdoms-app PRIVATE src/terrain.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
 target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-formats-hpi
@@ -21,7 +22,8 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-options oa-ui-settings oa-kingdoms-ui-shell oa-kingdoms-present-output oa-kingdoms-present-surface
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing
   oa-app-automation-input oa-formats-json oa-kingdoms-core-ui oa-kingdoms-ui-gui
-  oa-kingdoms-ui-frontend oa-kingdoms-ui-text)
+  oa-kingdoms-ui-frontend oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt
+  oa-kingdoms-present-terrain-cache oa-formats-palette-sets)
 if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-kingdoms-app PRIVATE oa-app-shell-render-host oa-ui-engine-settings
     oa-platform-render-probe oa-app-automation-device-events SDL3::SDL3)
@@ -145,7 +147,7 @@ if(BUILD_TESTING)
     file(WRITE "${oa_kingdoms_checks}/refused-match.txt"
       "Kingdoms cannot do what --match-ticks asks yet. This start takes only --game, "
       "--game-dir, --skip-intro, --mute, --preferences-file, --headless-check, --frames, "
-      "--snapshot and --input-events.\n")
+      "--snapshot, --input-events and --terrain.\n")
     # The main menu as the window shows it: the installation's background
     # picture, the Options and Exit pictures, the version text and the
     # cursor with the pointer at 0,0, where it rests until it moves, in the
@@ -176,6 +178,65 @@ if(BUILD_TESTING)
       --trace-digest "${oa_kingdoms_checks}/refused-match.trace")
     set(oa_kingdoms_menu_checks native-kingdoms-main-menu native-kingdoms-main-menu-folder
       native-kingdoms-refuses-match)
+
+    # One view from the first start marker, in the colours of the map's
+    # kingdom. Castle reaches the top edge, Iapur Narrows the left edge of a
+    # wide map.
+    function(oa_kingdoms_terrain_check id map cells start origin kingdom digest)
+      set(path "${oa_kingdoms_checks}/terrain-${id}")
+      file(WRITE "${path}.txt" "Total Annihilation: Kingdoms\nArchives mounted: 16\n"
+        "Terrain: ${map}, ${cells} cells\nStartPos1: ${start} cells\n"
+        "View: 1280x960 at ${origin} pixels\nColours: palettes/${kingdom}.pcx\n"
+        "Ground textures only. No match was started.\n")
+      oa_add_kingdoms_native_check(native-kingdoms-terrain-${id} ${oa_kingdoms_start_check}
+        --status 0 --stdout "${path}.txt" --home "${path}-home" ${oa_kingdoms_window}
+        --picture "${path}.ppm" --size 1280x960 --sha256 ${digest}
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+        --terrain "${map}" --snapshot "${path}.ppm")
+    endfunction()
+    oa_kingdoms_terrain_check(castle Castle 544x544 67,31 416,0 aramon
+      e7613ea08ed1549881e135a86446ea9f929bca907c509ee3a006267e874cd8b7)
+    oa_kingdoms_terrain_check(iapur "Iapur Narrows" 512x128 11,68 0,608 zhon
+      96b43c4af3122cdc6c726c44c5045b637a18b8162b15f17e84d838bf606eafe4)
+    oa_kingdoms_terrain_check(spine "Sea Dragon Spine" 320x320 149,22 1728,0 veruna
+      015184aa24bb18f0d4468f73a777591f31a98deba68222df7f23c29a35478360)
+
+    # A Schema map with both view offsets nonzero.
+    oa_kingdoms_terrain_check(alkhest "Alkhest Quadrille" 322x328 49,55 128,384 taros
+      de4dbc6c4fd9784e9131cdf9918af61c52c532324288b9a592cf4af1a626c877)
+
+    # The map the original game's pictures of open ground were compared with.
+    oa_kingdoms_terrain_check(abnar "Abnar's Terrace" 288x224 37,190 0,2560 veruna
+      4ed2730ceda3367ac7e074cd25c2d24dfeae0bf510921d4c3492d10a5c9aad57)
+
+    function(oa_kingdoms_terrain_refusal id status message)
+      set(path "${oa_kingdoms_checks}/terrain-${id}")
+      file(WRITE "${path}.txt" "${message}\n")
+      oa_add_kingdoms_native_check(native-kingdoms-terrain-${id} ${oa_kingdoms_start_check}
+        --status ${status} --stderr "${path}.txt" --absent "${path}.ppm"
+        --home "${path}-home" ${oa_kingdoms_window}
+        -- $<TARGET_FILE:oa-game> --skip-intro --mute --snapshot "${path}.ppm" ${ARGN})
+    endfunction()
+    set(oa_terrain_usage
+      "--terrain needs --headless-check and --snapshot, one frame and no --input-events.")
+    oa_kingdoms_terrain_refusal(missing 1 "Could not find maps/Absent Map.ota."
+      --game kingdoms --headless-check --terrain "Absent Map")
+    oa_kingdoms_terrain_refusal(path 2 "--terrain takes a map name without a path."
+      --game kingdoms --headless-check --terrain ../Castle)
+    oa_kingdoms_terrain_refusal(frames 2 "${oa_terrain_usage}"
+      --game kingdoms --headless-check --terrain Castle --frames 2)
+    oa_kingdoms_terrain_refusal(events 2 "${oa_terrain_usage}"
+      --game kingdoms --headless-check --terrain Castle --input-events events.json)
+    oa_kingdoms_terrain_refusal(window 2 "${oa_terrain_usage}"
+      --game kingdoms --terrain Castle --frames 1)
+    oa_kingdoms_terrain_refusal(totala 2 "--terrain requires --game kingdoms."
+      --game totala --headless-check --terrain Castle)
+    file(WRITE "${oa_kingdoms_checks}/terrain-usage.txt" "${oa_terrain_usage}\n")
+    oa_add_kingdoms_native_check(native-kingdoms-terrain-no-snapshot ${oa_kingdoms_start_check}
+      --status 2 --stderr "${oa_kingdoms_checks}/terrain-usage.txt"
+      --home "${oa_kingdoms_checks}/terrain-no-snapshot-home" ${oa_kingdoms_window}
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
+      --terrain Castle)
 
     # The pointer, driven by an input file of the automation endpoint's
     # events (--input-events). Each run holds the game to its exit status,

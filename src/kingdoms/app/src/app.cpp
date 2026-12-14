@@ -16,6 +16,7 @@
 #include "menu_controls.hpp"
 #include "menu_input.hpp"
 #include "run_frames.hpp"
+#include "terrain.hpp"
 #include "window.hpp"
 
 #include "oa/app/shell/game_hooks.hpp"
@@ -71,6 +72,8 @@ struct Runtime {
     std::filesystem::path folder{};
     bool headless{false};
     std::filesystem::path snapshot{};
+    std::string terrain_map{};
+    std::string terrain_report{};
     std::optional<std::size_t> frame_limit{};
     /// The steps of the input file, and the next one to give.
     InputScript script{};
@@ -79,7 +82,7 @@ struct Runtime {
     std::unique_ptr<oa::AssetStore> store{};
     std::size_t archives_mounted{0};
     oa::kingdoms::ui::shell::OpenedScreen screen{};
-    /// The 16-bit frame that is presented: the menu with the cursor over it.
+    /// The terrain snapshot or the menu with the cursor over it.
     std::optional<Frame> frame{};
     /// The background alone, which each drawing of the menu starts from.
     std::optional<Frame> background_frame{};
@@ -265,6 +268,12 @@ bool create_game(void* context) {
     for (const auto& archive : runtime.store->discover(oa::kingdoms_discovery_plan()))
         if (archive.mounted)
             ++runtime.archives_mounted;
+    if (!runtime.terrain_map.empty()) {
+        runtime.problem = draw_terrain(
+            *runtime.store, runtime.terrain_map, runtime.frame, runtime.terrain_report
+        );
+        return runtime.problem.empty();
+    }
     const auto menu = runtime.store->read_if_present(
         runtime.script.earlier_menu ? "guis/mainmenu.gui"
                                     : oa::kingdoms::ui::shell::main_menu_resource
@@ -494,6 +503,8 @@ bool receive_input(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
     if (!another_frame(runtime.frame_limit, runtime.frames_drawn, runtime.window != nullptr))
         return false;
+    if (!runtime.terrain_map.empty())
+        return true;
     std::vector<MenuEvent> events;
     // The input file's step for the frame about to be drawn.
     if (runtime.next_step < runtime.script.steps.size() &&
@@ -564,6 +575,10 @@ bool step_game(void*) {
 void write_report(const Runtime& runtime) {
     std::cout << oa::platform::kingdoms().name << '\n'
               << "Archives mounted: " << runtime.archives_mounted << '\n';
+    if (!runtime.terrain_map.empty()) {
+        std::cout << runtime.terrain_report << std::flush;
+        return;
+    }
     oa::kingdoms::ui::shell::write_menu(std::cout, runtime.screen);
     std::cout << "Background: " << runtime.background << ", " << runtime.frame->width() << 'x'
               << runtime.frame->height() << '\n';
@@ -648,7 +663,7 @@ void write_problem(const std::string& problem) {
         std::cerr << '\n';
 }
 
-void open_menu(Runtime& runtime) {
+void drive_game(Runtime& runtime) {
     oa::app::GameHooks hooks;
     hooks.context = &runtime;
     hooks.create = create_game;
@@ -663,7 +678,21 @@ void open_menu(Runtime& runtime) {
 }
 
 int started(const Launch& launch) {
+    if (!launch.terrain_map.empty()) {
+        if (!launch.headless || launch.snapshot.empty() || !launch.input_events.empty() ||
+            launch.frame_limit.value_or(1) != 1) {
+            write_problem(
+                "--terrain needs --headless-check and --snapshot, one frame and no --input-events."
+            );
+            return 2;
+        }
+        if (launch.terrain_map.find_first_of("/\\:") != std::string::npos) {
+            write_problem("--terrain takes a map name without a path.");
+            return 2;
+        }
+    }
     Runtime runtime;
+    runtime.terrain_map = launch.terrain_map;
     runtime.folder = launch.folder;
     runtime.headless = launch.headless;
     runtime.snapshot = launch.snapshot;
@@ -699,9 +728,9 @@ int started(const Launch& launch) {
     else if (!oa::inspect_kingdoms_install(runtime.folder).present)
         runtime.problem = "This folder does not hold a Kingdoms installation.";
     else {
-        // Active for this menu run. An empty registration leaves the printed report unchanged.
+        // Active for this run. An empty registration leaves the printed report unchanged.
         [[maybe_unused]] const RunningExtensions online;
-        open_menu(runtime);
+        drive_game(runtime);
     }
     if (!runtime.reported || runtime.failed) {
         write_problem(
@@ -727,7 +756,7 @@ int run(const Launch& launch) {
 
 namespace {
 
-constexpr std::array<std::string_view, 9> kHonouredOptions{
+constexpr std::array<std::string_view, 10> kHonouredOptions{
     "--game",
     "--game-dir",
     "--skip-intro",
@@ -737,6 +766,7 @@ constexpr std::array<std::string_view, 9> kHonouredOptions{
     "--frames",
     "--snapshot",
     "--input-events",
+    "--terrain",
 };
 
 } // namespace
@@ -753,7 +783,8 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
         message.append(refused);
         message.append(
             " asks yet. This start takes only --game, --game-dir, --skip-intro, --mute, "
-            "--preferences-file, --headless-check, --frames, --snapshot and --input-events."
+            "--preferences-file, --headless-check, --frames, --snapshot, --input-events and "
+            "--terrain."
         );
         write_problem(message);
         return 2;
@@ -775,6 +806,7 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     launch.snapshot = facts.snapshot;
     launch.frame_limit = facts.frame_limit;
     launch.input_events = facts.input_events;
+    launch.terrain_map = facts.terrain_map;
     return run(launch);
 }
 
