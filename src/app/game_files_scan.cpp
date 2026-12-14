@@ -13,9 +13,13 @@
 // planned file is on the device.
 #include "oa/app/game_files_import.hpp"
 
+#include "oa/platform/game_installs.hpp"
+#include "oa/platform/preferences/identity.hpp"
+
 #include <algorithm>
 #include <limits>
 #include <system_error>
+#include <unordered_set>
 #include <utility>
 
 namespace oa::app::game_files {
@@ -629,6 +633,279 @@ ScanSnapshot SourceScan::snapshot() const {
 
 bool SourceScan::busy() const noexcept {
     return shared_ && shared_->running.load();
+}
+
+namespace {
+
+namespace installs = oa::platform::game_installs;
+
+/// Files a Kingdoms folder must hold before a search offers it.
+constexpr std::string_view kingdoms_markers[]{"data.hpi", "maps.hpi"};
+
+/// How deep a bottle's drive is walked looking for those files.
+constexpr uint32_t bottle_search_depth = 4;
+/// The most folders walked under one bottle.
+constexpr std::size_t bottle_folder_limit = 2048;
+
+/// Tells whether a folder holds every marker, matched without case.
+///
+/// @param folder the folder
+/// @param markers the file names
+/// @return true when each marker is a file in the folder
+[[nodiscard]] bool
+holds_markers(const fs::path& folder, std::span<const std::string_view> markers) {
+    if (markers.empty())
+        return false;
+    std::error_code error;
+    fs::directory_iterator entries(folder, error);
+    if (error)
+        return false;
+    std::vector<bool> found(markers.size(), false);
+    for (const fs::directory_iterator end; !error && entries != end; entries.increment(error)) {
+        if (!entries->is_regular_file(error))
+            continue;
+        const auto name = path_to_utf8(entries->path().filename());
+        std::size_t index = 0;
+        for (const std::string_view marker : markers) {
+            if (same_game_file_name(name, marker))
+                found[index] = true;
+            ++index;
+        }
+    }
+    return std::all_of(found.begin(), found.end(), [](bool have) { return have; });
+}
+
+/// Adds a folder once, by its canonical path.
+///
+/// @param[in,out] found the folders already offered
+/// @param[in,out] seen canonical paths already offered
+/// @param folder the folder
+/// @param game_id which game
+/// @param where where it was found
+void offer_folder(
+    std::vector<LocatedInstall>& found,
+    std::unordered_set<std::string>& seen,
+    const fs::path& folder,
+    std::string game_id,
+    std::string where
+) {
+    if (found.size() >= installs::most_candidates)
+        return;
+    std::error_code error;
+    const fs::path canonical = fs::weakly_canonical(folder, error);
+    const std::string key = path_to_utf8(error ? folder : canonical);
+    if (!seen.insert(key).second)
+        return;
+    found.push_back(
+        LocatedInstall{error ? folder : canonical, std::move(game_id), std::move(where)}
+    );
+}
+
+/// Offers every folder the store search returned.
+///
+/// @param[in,out] found the folders already offered
+/// @param[in,out] seen canonical paths already offered
+/// @param candidates the store search's folders
+/// @param game_id which game
+void offer_candidates(
+    std::vector<LocatedInstall>& found,
+    std::unordered_set<std::string>& seen,
+    const std::vector<installs::Candidate>& candidates,
+    std::string_view game_id
+) {
+    for (const auto& candidate : candidates)
+        offer_folder(
+            found,
+            seen,
+            candidate.folder,
+            std::string(game_id),
+            std::string(installs::source_words(candidate.source, candidate.removable))
+        );
+}
+
+/// Offers a Kingdoms folder sitting in a Steam library's common folder, with no app number.
+///
+/// @param[in,out] found the folders already offered
+/// @param[in,out] seen canonical paths already offered
+/// @param steam_root Steam's folder
+void offer_steam_common(
+    std::vector<LocatedInstall>& found,
+    std::unordered_set<std::string>& seen,
+    const fs::path& steam_root
+) {
+    std::error_code error;
+    const fs::path common = steam_root / "steamapps" / "common";
+    fs::directory_iterator entries(common, error);
+    if (error)
+        return;
+    for (const fs::directory_iterator end; !error && entries != end; entries.increment(error)) {
+        if (!entries->is_directory(error))
+            continue;
+        if (holds_markers(entries->path(), kingdoms_markers))
+            offer_folder(
+                found,
+                seen,
+                entries->path(),
+                std::string(oa::platform::kingdoms().id),
+                "your Steam library"
+            );
+    }
+}
+
+/// Walks a bottle's drive for a Kingdoms folder and offers the first one.
+///
+/// @param[in,out] found the folders already offered
+/// @param[in,out] seen canonical paths already offered
+/// @param drive the bottle's drive_c
+/// @param where "CrossOver" or "Whisky"
+void offer_bottle(
+    std::vector<LocatedInstall>& found,
+    std::unordered_set<std::string>& seen,
+    const fs::path& drive,
+    std::string_view where
+) {
+    struct Pending {
+        fs::path folder{};
+        uint32_t depth{};
+    };
+
+    std::vector<Pending> pending{{drive, 0}};
+    std::size_t walked = 0;
+    while (!pending.empty() && walked < bottle_folder_limit) {
+        const Pending at = std::move(pending.back());
+        pending.pop_back();
+        ++walked;
+        if (holds_markers(at.folder, kingdoms_markers)) {
+            offer_folder(
+                found, seen, at.folder, std::string(oa::platform::kingdoms().id), std::string(where)
+            );
+            return;
+        }
+        if (at.depth >= bottle_search_depth)
+            continue;
+        std::error_code error;
+        fs::directory_iterator entries(at.folder, error);
+        std::vector<fs::path> children;
+        for (const fs::directory_iterator end; !error && entries != end; entries.increment(error)) {
+            if (!entries->is_directory(error) || entries->is_symlink(error))
+                continue;
+            const auto name = path_to_utf8(entries->path().filename());
+            if (installs::folder_cannot_hold_game(name) || same_game_file_name(name, "windows") ||
+                same_game_file_name(name, "users"))
+                continue;
+            children.push_back(entries->path());
+        }
+        // Smallest name first, so a check can put a folder at a known step of the walk.
+        std::sort(
+            children.begin(), children.end(), [](const fs::path& left, const fs::path& right) {
+                return left.filename() < right.filename();
+            }
+        );
+        for (auto child = children.rbegin(); child != children.rend(); ++child)
+            pending.push_back({*child, at.depth + 1});
+    }
+}
+
+/// Offers Kingdoms folders inside CrossOver and Whisky bottles under a home folder.
+///
+/// @param[in,out] found the folders already offered
+/// @param[in,out] seen canonical paths already offered
+/// @param home the home folder
+void offer_bottles(
+    std::vector<LocatedInstall>& found, std::unordered_set<std::string>& seen, const fs::path& home
+) {
+    if (home.empty())
+        return;
+
+    struct BottleRoot {
+        fs::path folder{};
+        std::string_view where{};
+    };
+
+    const BottleRoot roots[] = {
+        {home / "Library" / "Application Support" / "CrossOver" / "Bottles", "CrossOver"},
+        {home / "Library" / "Application Support" / "Whisky" / "Bottles", "Whisky"},
+        {home / "Library" / "Containers" / "com.isaacmarovitz.Whisky" / "Data" / "Library" /
+             "Application Support" / "Whisky" / "Bottles",
+         "Whisky"},
+    };
+    for (const BottleRoot& root : roots) {
+        std::error_code error;
+        fs::directory_iterator entries(root.folder, error);
+        if (error)
+            continue;
+        for (const fs::directory_iterator end; !error && entries != end; entries.increment(error)) {
+            if (!entries->is_directory(error))
+                continue;
+            const fs::path drive = entries->path() / "drive_c";
+            if (fs::is_directory(drive, error))
+                offer_bottle(found, seen, drive, root.where);
+        }
+    }
+}
+
+/// Builds the store search's places from the ones the import was given.
+///
+/// @param places the import's places
+/// @return the store search's places
+[[nodiscard]] installs::SearchRoots roots_from(const InstallSearchPlaces& places) {
+    installs::SearchRoots roots;
+    roots.home = places.home;
+    roots.steam_roots = places.steam_roots;
+    roots.gog_roots = places.gog_roots;
+    roots.heroic_configs = places.heroic_configs;
+    roots.prefix_parents = places.prefix_parents;
+    roots.prefix_sources.assign(places.prefix_parents.size(), installs::Source::lutris);
+    std::size_t index = 0;
+    for (const uint8_t kind : places.prefix_kinds) {
+        if (index >= places.prefix_parents.size())
+            break;
+        if (kind == prefix_kind_bottles)
+            roots.prefix_sources.at(index) = installs::Source::bottles;
+        ++index;
+    }
+    return roots;
+}
+
+/// Lists both games in the same platform search roots.
+///
+/// @param roots platform search places
+/// @return the distinct installations, Total Annihilation first
+[[nodiscard]] std::vector<LocatedInstall> search_folders(const installs::SearchRoots& roots) {
+    std::vector<LocatedInstall> found;
+    std::unordered_set<std::string> seen;
+    offer_candidates(
+        found,
+        seen,
+        installs::find_candidates(
+            roots, installs::descriptor_of(oa::platform::total_annihilation())
+        ),
+        oa::platform::total_annihilation().id
+    );
+    installs::InstallDescriptor kingdoms{};
+    kingdoms.marker_files = kingdoms_markers;
+    offer_candidates(
+        found, seen, installs::find_candidates(roots, kingdoms), oa::platform::kingdoms().id
+    );
+    for (const fs::path& steam : roots.steam_roots)
+        offer_steam_common(found, seen, steam);
+    offer_bottles(found, seen, roots.home);
+    return found;
+}
+
+} // namespace
+
+std::vector<LocatedInstall> locate_game_folders(const InstallSearchPlaces& places) {
+    return search_folders(roots_from(places));
+}
+
+std::vector<LocatedInstall> locate_game_folders_here() {
+    auto roots = installs::default_search_roots();
+    // Heroic on macOS keeps its list beside Application Support. Other desktops have no such
+    // folder; a missing one is skipped. The path is added on every desktop so the check can see it.
+    if (!roots.home.empty())
+        roots.heroic_configs.push_back(roots.home / "Library" / "Application Support" / "heroic");
+    return search_folders(roots);
 }
 
 } // namespace oa::app::game_files

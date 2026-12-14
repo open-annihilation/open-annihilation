@@ -127,6 +127,46 @@ replacements take effect from the next start of Open Annihilation, and
   An earlier unpack in `demo-1997` of the data folder is copied from once
   and left there.
 
+## TA: Kingdoms
+
+A Kingdoms folder is brought in the same way. The search looks for both
+games: Total Annihilation by its own marker, Kingdoms by `data.hpi` and
+`maps.hpi` together. It looks in Steam libraries (including a Kingdoms
+folder in `steamapps/common` that has no app number), GOG Galaxy's registry
+and library, Heroic, Lutris, Bottles, and, under the home folder, CrossOver
+and Whisky bottles. A folder that only carries a game's name is not
+offered. On a desktop, start with `--game kingdoms` without a game folder
+or an environment override. The chooser names each game, its location and
+whether it can play. A single playable result opens **Game folder found**.
+The game plays from the chosen folder and remembers it. On iPhone and iPad,
+**Choose folder** copies the selected parts into **Open Annihilation ›
+Kingdoms** in Files. **I have copied it** checks that folder in place.
+
+**Ready to copy** groups the base archives (always copied), Iron Plague, the
+Boneyards and the Darien Crusades, movies, music, extra maps and the Atlas
+of Darien. Movies and the other groups besides the base have a switch.
+Windows programs, help files and uninstallers are left out, as they are for
+Total Annihilation. A module file (a name ending in `.icd`) is left out:
+the network word is fixed and is not read from the installed module. The
+copy lands in `Kingdoms` inside the player's Open Annihilation folder. A
+copy of the whole install, movies included, is about 1 GB. Every start
+accepts the folder when `data.hpi` is a version-2 archive, the same check
+the copy has to pass. A disk image, a package, an offline installer and the
+demo's installer are named and refused until a later reader fills them.
+
+The native check `native-kingdoms-game-files` uses a new home and a scripted
+folder pick. It checks the seven rows and the Iron Plague label, taps Copy
+and Play, then starts again without a source folder and checks the main
+menu picture. To exercise the screen in a check build with an empty profile:
+
+```sh
+scratch=$(mktemp -d)
+HOME="$scratch" SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy SDL_RENDER_DRIVER=software \
+  build/open-annihilation --game kingdoms --skip-intro --mute --frames 3 \
+  --preferences-file "$scratch/preferences.conf" --check-game-files \
+  --game-files-route folder --game-files-source "$OA_KINGDOMS_GAME_DIR"
+```
+
 ## For developers
 
 The import core (`src/app/game_files_import.cpp`, `game_files_scan.cpp`,

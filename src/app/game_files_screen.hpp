@@ -65,7 +65,9 @@ struct GameFilesScreenRequest {
     std::optional<fs::path> preferences_file{}; ///< where the backup and language settings live
     std::optional<fs::path> user_folder{};      ///< --user-folder; empty leaves the player's folder
     bool players_own_profile{};                 ///< the preferences are the player's own
-    GameFilesScreenCheckHooks check{};          ///< the check's per-pass hooks; empty for players
+    /// For a Kingdoms start, returns the game and folder picked or copied.
+    game_files::LocatedInstall* selection{};
+    GameFilesScreenCheckHooks check{}; ///< the check's per-pass hooks; empty for players
 };
 
 /// The touch device the check's taps come from, which the screen and the Language

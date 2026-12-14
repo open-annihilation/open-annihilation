@@ -301,6 +301,34 @@ inline constexpr std::string_view interface_words[] = {
     "{tracks} · optional",
     "{warning} Turning off {parts} would make them fit.",
 
+    // TA: Kingdoms and the folder chooser.
+    "A full copy takes about 1 GB. Movies are optional.",
+    "Add your TA: Kingdoms files",
+    "Atlas of Darien",
+    "Choose a game folder",
+    "Choose the Kingdoms folder that holds data.hpi, {places}.",
+    "Choose the Kingdoms folder that holds data.hpi.",
+    "Copy your game folder into Open Annihilation's folder and name it Kingdoms. Wait for the copy "
+    "to finish.",
+    "Copying {size}. Keep Open Annihilation open until the copy ends.",
+    "Extra maps",
+    "Game folder found",
+    "Iron Plague",
+    "Kingdoms installers cannot be opened yet. Choose an installed game folder instead.",
+    "Open Annihilation plays from your installed folder without copying it.",
+    "TA: Kingdoms",
+    "The Boneyards and the Darien Crusades",
+    "The folder that holds data.hpi: {places}.",
+    "The game files are checked at every start.",
+    "Total Annihilation and TA: Kingdoms",
+    "Total Annihilation: Kingdoms",
+    "Unavailable",
+    "Use an installed Kingdoms folder for now.",
+    "Use this folder",
+    "extra maps",
+    "the Atlas of Darien",
+    "the Boneyards and the Darien Crusades",
+    "{steps}, named Kingdoms.",
 };
 
 } // namespace oa::ui::game_files

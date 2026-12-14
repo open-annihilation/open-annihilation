@@ -719,6 +719,171 @@ bool adopt_copied_files(const ImportPaths& paths, const CopiedFiles& found, std:
     const GameFilesHooks& hooks, const ImportPaths& paths, Part part, std::string_view mod_id = {}
 );
 
+/// Where a copy of TA: Kingdoms is kept: `Kingdoms` inside the player's Open Annihilation folder.
+inline constexpr std::string_view kingdoms_folder_name = "Kingdoms";
+
+/// The network word is fixed and is not read from the installed module, so a copy leaves the
+/// module file out.
+///
+/// @return false: the module file is not part of the copy
+[[nodiscard]] constexpr bool kingdoms_keeps_module() noexcept {
+    return false;
+}
+
+/// A way a TA: Kingdoms folder can be offered. A disk image, a package, an offline installer
+/// and the demo's installer are named so a later reader can fill them; only a game folder is
+/// accepted.
+enum class KingdomsSourceKind : uint8_t {
+    game_folder,       ///< a folder whose data.hpi is a version-2 archive
+    disk_image,        ///< not accepted
+    package,           ///< not accepted
+    offline_installer, ///< not accepted
+    demo_installer,    ///< not accepted
+};
+
+/// Tells whether a source kind is read.
+///
+/// @param kind the kind
+/// @return true only for a game folder
+[[nodiscard]] constexpr bool kingdoms_source_accepted(KingdomsSourceKind kind) noexcept {
+    return kind == KingdomsSourceKind::game_folder;
+}
+
+/// The parts Ready to copy groups for TA: Kingdoms. The base is required. The others can be
+/// left out.
+enum class KingdomsPart : uint8_t {
+    base,        ///< version-2 data.hpi and the other files of the base game
+    iron_plague, ///< the Iron Plague archives
+    online,      ///< the Boneyards and the Darien Crusades
+    movies,      ///< Movies/
+    music,       ///< Music/
+    maps,        ///< map packages under Maps/
+    atlas,       ///< the Atlas of Darien
+};
+/// How many Kingdoms parts there are.
+inline constexpr std::size_t kingdoms_part_count = 7;
+
+/// Tells whether a part has a switch.
+///
+/// @param part the part
+/// @return false for the base, which is always copied
+[[nodiscard]] constexpr bool kingdoms_part_optional(KingdomsPart part) noexcept {
+    return part != KingdomsPart::base;
+}
+
+/// What one part of a folder holds.
+struct KingdomsPartReport {
+    bool present{};   ///< the part is there, as the game reads it
+    uint32_t files{}; ///< files classified as the part
+    uint64_t bytes{}; ///< their sizes
+};
+
+/// Which parts a folder holds, and whether the runtime accepts it.
+struct KingdomsReport {
+    bool runtime_accepts{};  ///< data.hpi is a version-2 archive
+    bool gog{};              ///< the folder is a GOG copy
+    bool module_in_folder{}; ///< a module file (a name ending in .icd) is in the folder
+    std::array<KingdomsPartReport, kingdoms_part_count> parts{}; ///< by KingdomsPart
+};
+
+/// The player's switches for a Kingdoms copy. The base is copied even when its switch is off.
+struct KingdomsSwitches {
+    std::array<bool, kingdoms_part_count> copy{
+        true, true, true, true, true, true, true
+    }; ///< by KingdomsPart
+};
+
+/// A prefix parent kept by Lutris. A parent with no kind is this one.
+inline constexpr uint8_t prefix_kind_lutris = 0;
+/// A prefix parent kept by Bottles.
+inline constexpr uint8_t prefix_kind_bottles = 1;
+
+/// The places a search looks in. Empty lists skip that place. `home` is also where CrossOver
+/// and Whisky bottles are looked for.
+struct InstallSearchPlaces {
+    fs::path home{};                        ///< the player's home folder
+    std::vector<fs::path> steam_roots{};    ///< Steam's own folders
+    std::vector<fs::path> gog_roots{};      ///< GOG library and application folders
+    std::vector<fs::path> heroic_configs{}; ///< Heroic's config folders
+    std::vector<fs::path> prefix_parents{}; ///< folders whose children are Wine prefixes
+    /// Who keeps each prefix parent: prefix_kind_lutris or prefix_kind_bottles, in the same
+    /// order as prefix_parents. A parent with no entry is Lutris.
+    std::vector<uint8_t> prefix_kinds{};
+};
+
+/// One folder a search offers, for either game.
+struct LocatedInstall {
+    fs::path folder{};     ///< the game folder
+    std::string game_id{}; ///< "totala" or "kingdoms"
+    std::string where{};   ///< where it was found, as a player would say it
+};
+
+/// Compares game file names with the same ASCII case rules as the import.
+///
+/// @param left first name
+/// @param right second name
+/// @return whether the names match
+[[nodiscard]] bool same_game_file_name(std::string_view left, std::string_view right) noexcept;
+
+/// Returns the folder a Kingdoms copy is written into.
+///
+/// @param open_annihilation_folder the player's Open Annihilation folder
+/// @return `Kingdoms` inside it
+[[nodiscard]] fs::path kingdoms_copy_folder(const fs::path& open_annihilation_folder);
+
+/// Reports which Kingdoms parts a folder holds.
+///
+/// @param folder the folder
+/// @return the report; a folder that cannot be read has nothing present
+[[nodiscard]] KingdomsReport kingdoms_presence(const fs::path& folder);
+
+/// Checks the installation limit before writing the next file.
+///
+/// @param copied bytes already copied
+/// @param next size of the next file
+/// @return true when the complete file fits
+[[nodiscard]] bool kingdoms_copy_fits(uint64_t copied, uint64_t next) noexcept;
+
+/// Copies a Kingdoms game folder into `destination`.
+///
+/// The base is always copied. An optional part is copied when its switch is on. Windows
+/// programs, help files, uninstallers and the module file (unless kingdoms_keeps_module says
+/// to keep it) are left out. The source is only read.
+///
+/// @param source the game folder
+/// @param destination the folder the copy is written into; created when it is missing
+/// @param switches which optional parts to copy
+/// @param[out] error why the copy stopped; may be null
+/// @return true when the copy finished and the destination is a folder the runtime accepts
+[[nodiscard]] bool copy_kingdoms_folder(
+    const fs::path& source,
+    const fs::path& destination,
+    const KingdomsSwitches& switches,
+    std::string* error
+);
+
+/// Tells whether a file's name and size are a known file of Kingdoms or the Iron Plague.
+///
+/// @param source_name the file's name or path
+/// @param size its size in bytes
+/// @return true when the content table names that file at that size
+[[nodiscard]] bool kingdoms_known_file(std::string_view source_name, uint64_t size) noexcept;
+
+/// Finds installed folders of both games in the places given.
+///
+/// Total Annihilation is matched by its own marker. Kingdoms is matched by data.hpi and
+/// maps.hpi together. A folder that carries a game's name without those files is not offered.
+///
+/// @param places the places to look in
+/// @return the folders, Total Annihilation's search order first, then Kingdoms
+[[nodiscard]] std::vector<LocatedInstall> locate_game_folders(const InstallSearchPlaces& places);
+
+/// Finds installed folders of both games in this machine's usual places, including CrossOver
+/// and Whisky bottles under the home folder on macOS.
+///
+/// @return the folders locate_game_folders would return for those places
+[[nodiscard]] std::vector<LocatedInstall> locate_game_folders_here();
+
 /// Tells whether a file name is a game archive's, as the name check reads it: a .hpi, .ufo or
 /// .ccx file, or rev31.gp3, matched without case.
 ///

@@ -310,6 +310,22 @@ struct Case {
     Model model{};      ///< the model
 };
 
+/// The two installed games as they appear in the folder chooser.
+///
+/// @return a chooser with an entry from each library
+Model folder_choices() {
+    Model chooser = base_model();
+    chooser.kingdoms = true;
+    chooser.offers_copy_yourself = false;
+    chooser.step = Step::nested_offer;
+    chooser.choosing_install = true;
+    chooser.nested = {
+        "Total Annihilation · Steam · Playable · /Games/TA",
+        "TA: Kingdoms · GOG · Playable · /Games/Kingdoms"
+    };
+    return chooser;
+}
+
 /// Returns every step, banner, problem and sheet with realistic contents.
 ///
 /// @return the cases
@@ -467,6 +483,43 @@ std::vector<Case> every_case() {
     Model note = removals;
     note.sheet = Sheet::scheduled_note;
     cases.push_back({"sheet scheduled note", note});
+
+    Model kingdom = first;
+    kingdom.kingdoms = true;
+    cases.push_back({"Kingdoms routes", kingdom});
+    Model desktop = kingdom;
+    desktop.offers_copy_yourself = false;
+    cases.push_back({"Kingdoms desktop", desktop});
+    Model folders = folder_choices();
+    cases.push_back({"Both games", folders});
+    folders.nested = {folders.nested.back()};
+    folders.found_install = true;
+    cases.push_back({"Game folder found", folders});
+    kingdom.step = Step::ready_to_copy;
+    kingdom.location = "Games › Kingdoms";
+    kingdom.parts = {
+        part(PartKind::kingdoms_base, "data.hpi", 320'000'000),
+        part(PartKind::kingdoms_iron_plague, {}, 35'000'000, true),
+        part(PartKind::kingdoms_online, {}, 11'000'000, true),
+        part(PartKind::kingdoms_movies, {}, 565'000'000, true),
+        part(PartKind::kingdoms_music, {}, 60'000'000, true),
+        part(PartKind::kingdoms_maps, {}, 8'000'000, true),
+        part(PartKind::kingdoms_atlas, {}, 1'000'000, true)
+    };
+    kingdom.copy_bytes = 1'000'000'000;
+    cases.push_back({"Kingdoms parts", kingdom});
+    Model base = kingdom;
+    base.parts[1].mark = game_files::Mark::missing;
+    base.parts[1].bytes = 0;
+    base.copy_bytes -= 35'000'000;
+    cases.push_back({"Kingdoms without Iron Plague", base});
+    kingdom.step = Step::copying;
+    kingdom.progress.total_bytes = kingdom.copy_bytes;
+    cases.push_back({"Kingdoms copying", kingdom});
+    kingdom.step = Step::problem;
+    kingdom.problem = Problem::cannot_play;
+    kingdom.detail = "The archive cannot be read.";
+    cases.push_back({"Kingdoms refused", kingdom});
     return cases;
 }
 
@@ -1651,7 +1704,118 @@ void time_left_texts() {
         );
 }
 
+/// The first run shows the Kingdoms routes, both games' folders and the single-folder notice.
+void kingdoms_screens() {
+    OA_CHECK(game_files::screen_control(1) == Control{});
+    OA_CHECK(game_files::screen_control(0x7fffffff) == Control{});
+    Model first = base_model();
+    first.kingdoms = true;
+    // The game switch still has room for its label on a narrow screen.
+    const Layout narrow = lay_out(first, {"narrow", viewport_of(320, 480, 1.0f)});
+    const auto* change_game = item_of(narrow, {ControlKind::choose_totala});
+    OA_CHECK(change_game && change_game->rect.width > 320 / 3 && change_game->rect.width <= 160);
+    const std::string text = all_text(first);
+    OA_CHECK(text.find("Add your TA: Kingdoms files") != std::string::npos);
+    OA_CHECK(text.find("data.hpi") != std::string::npos);
+    OA_CHECK(text.find("name it Kingdoms") != std::string::npos);
+    OA_CHECK(text.find("1997") == std::string::npos);
+    OA_CHECK(text.find("about 1 GB. Movies are optional.") != std::string::npos);
+    OA_CHECK(text.find("checked at every start") != std::string::npos);
+    Model chooser = folder_choices();
+    const std::string list = all_text(chooser);
+    OA_CHECK(list.find("Choose a game folder") != std::string::npos);
+    for (const auto& folder : chooser.nested)
+        OA_CHECK(list.find(folder) != std::string::npos);
+    Model notice = chooser;
+    notice.nested = {chooser.nested.back()};
+    notice.found_install = true;
+    OA_CHECK(all_text(notice).find("Game folder found") != std::string::npos);
+    OA_CHECK(all_text(notice).find(notice.nested.front()) != std::string::npos);
+    Model copying = first;
+    copying.step = Step::copying;
+    Model problem = first;
+    problem.step = Step::problem;
+    problem.problem = Problem::cannot_play;
+    OA_CHECK(all_text(problem).find("Kingdoms folder that holds data.hpi") != std::string::npos);
+    for (const Form& form : forms()) {
+        const auto change = press(first, form, {ControlKind::choose_totala});
+        OA_CHECK(change.command == Command::choose_totala && change.index == 0);
+        OA_CHECK(
+            press(first, form, {ControlKind::choose_folder}).command == Command::pick_game_folder
+        );
+        OA_CHECK(press(first, form, {ControlKind::i_have_copied}).command == Command::check_copied);
+        OA_CHECK(!has_control(lay_out(first, form), {ControlKind::choose_installer}));
+        const auto picked = press(chooser, form, {ControlKind::nested_choice, 1});
+        OA_CHECK(picked.command == Command::use_nested && picked.index == 1);
+        OA_CHECK(press(notice, form, {ControlKind::nested_choice}).command == Command::use_nested);
+        OA_CHECK(
+            press(notice, form, {ControlKind::choose_folder}).command == Command::pick_game_folder
+        );
+        const Layout busy = lay_out(copying, form);
+        OA_CHECK(!has_control(busy, {ControlKind::stop}));
+        game_files::Interaction interaction{};
+        OA_CHECK(
+            game_files::key(copying, interaction, busy, game_files::Key::escape).command ==
+            Command::none
+        );
+        OA_CHECK(copying.sheet == Sheet::none);
+    }
+}
+
 /// S5's sentence and Settings' summary are built from the parts present.
+/// TA: Kingdoms rows name each part, the base has no switch, and Ready to play names Iron
+/// Plague only when that part is present.
+void kingdoms_parts() {
+    std::array<bool, game_files::kingdoms_part_count> present{};
+    const auto rows = game_files::kingdoms_part_choices(present);
+    OA_CHECK(game_files::kingdoms_part_count == 7);
+    OA_CHECK(rows[0].kind == PartKind::kingdoms_base);
+    OA_CHECK(rows[1].kind == PartKind::kingdoms_iron_plague);
+    OA_CHECK(rows[0].title == "TA: Kingdoms");
+    OA_CHECK(!rows[0].optional);
+    OA_CHECK(rows[1].title == "Iron Plague");
+    OA_CHECK(rows[1].optional);
+    OA_CHECK(rows[2].title == "The Boneyards and the Darien Crusades");
+    OA_CHECK(rows[3].title == "Movies");
+    OA_CHECK(rows[4].title == "Music");
+    OA_CHECK(rows[5].title == "Extra maps");
+    OA_CHECK(rows[6].title == "Atlas of Darien");
+    OA_CHECK(game_files::kingdoms_ready_text(present) == "Total Annihilation: Kingdoms.");
+    present[1] = true;
+    present[3] = true;
+    OA_CHECK(
+        game_files::kingdoms_ready_text(present) ==
+        "Total Annihilation: Kingdoms with Iron Plague, movies."
+    );
+    present[1] = false;
+    OA_CHECK(game_files::kingdoms_ready_text(present).find("Iron Plague") == std::string::npos);
+    OA_CHECK(
+        game_files::kingdoms_ready_text(present) == "Total Annihilation: Kingdoms with movies."
+    );
+    present = {};
+    present[2] = true;
+    OA_CHECK(
+        game_files::kingdoms_ready_text(present) ==
+        "Total Annihilation: Kingdoms with the Boneyards and the Darien Crusades."
+    );
+    present = {};
+    present[4] = true;
+    OA_CHECK(
+        game_files::kingdoms_ready_text(present) == "Total Annihilation: Kingdoms with music."
+    );
+    present = {};
+    present[5] = true;
+    OA_CHECK(
+        game_files::kingdoms_ready_text(present) == "Total Annihilation: Kingdoms with extra maps."
+    );
+    present = {};
+    present[6] = true;
+    OA_CHECK(
+        game_files::kingdoms_ready_text(present) ==
+        "Total Annihilation: Kingdoms with the Atlas of Darien."
+    );
+}
+
 void ready_and_summary_texts() {
     std::array<bool, 11> parts{};
     const auto set = [&parts](PartKind kind) { parts[static_cast<std::size_t>(kind)] = true; };
@@ -1873,6 +2037,8 @@ std::string_view control_kind_name(ControlKind kind) {
         return "manage_remove_all";
     case ControlKind::manage_cancel_pending:
         return "manage_cancel_pending";
+    case ControlKind::choose_totala:
+        return "choose_totala";
     case ControlKind::manage_done:
         return "manage_done";
     }
@@ -2103,7 +2269,7 @@ void dump(std::string_view wanted) {
 int main(int argc, char** argv) {
     if (argc == 3 && std::string_view(argv[1]) == "--dump") {
         dump(argv[2]);
-        return 0;
+        return oa::test::check_exit_status();
     }
     if (fonts() == nullptr)
         std::fprintf(stderr, "the bundled fonts are missing; text is measured roughly\n");
@@ -2111,7 +2277,7 @@ int main(int argc, char** argv) {
         if (fonts() == nullptr)
             return 1;
         std::fputs(digest_lines().c_str(), stdout);
-        return 0;
+        return oa::test::check_exit_status();
     }
     OA_CHECK(fonts() != nullptr);
     layouts_keep_their_digests(argc == 2 ? argv[1] : nullptr);
@@ -2127,5 +2293,7 @@ int main(int argc, char** argv) {
     size_texts();
     time_left_texts();
     ready_and_summary_texts();
+    kingdoms_parts();
+    kingdoms_screens();
     return oa::test::check_exit_status();
 }

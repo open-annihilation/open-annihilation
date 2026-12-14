@@ -534,11 +534,13 @@ std::vector<Option> first_run_options(const Model& model) {
         option.glyph = Glyph::folder;
         option.title = tr("Choose the game folder");
         option.text = fill(
-            oa::platform::game_in_play().pick_folder_holding_marker,
+            model.kingdoms ? "Choose the Kingdoms folder that holds data.hpi, {places}."
+                           : oa::platform::game_in_play().pick_folder_holding_marker,
             {{"places", platform_word(model, detail::word_picker_places)}}
         );
         option.short_text = fill(
-            oa::platform::game_in_play().the_folder_holding_marker,
+            model.kingdoms ? "The folder that holds data.hpi: {places}."
+                           : oa::platform::game_in_play().the_folder_holding_marker,
             {{"places", platform_word(model, detail::word_picker_places_short)}}
         );
         option.action.label = tr("Choose folder");
@@ -551,12 +553,15 @@ std::vector<Option> first_run_options(const Model& model) {
         Option option{};
         option.glyph = Glyph::device;
         option.title = tr("Copy it yourself");
-        option.text = fill(
-            "{steps} Name it Total Annihilation.",
-            {{"steps", platform_word(model, detail::word_copy_yourself_steps)}}
-        );
+        option.text = model.kingdoms
+                          ? tr("Copy your game folder into Open Annihilation's folder and name it "
+                               "Kingdoms. Wait for the copy to finish.")
+                          : fill(
+                                "{steps} Name it Total Annihilation.",
+                                {{"steps", platform_word(model, detail::word_copy_yourself_steps)}}
+                            );
         option.short_text = fill(
-            "{steps}, named Total Annihilation.",
+            model.kingdoms ? "{steps}, named Kingdoms." : "{steps}, named Total Annihilation.",
             {{"steps", platform_word(model, detail::word_copy_yourself_short)}}
         );
         option.action.label = tr("I have copied it");
@@ -565,22 +570,32 @@ std::vector<Option> first_run_options(const Model& model) {
         option.action.role = options.empty() ? Role::button_main : Role::button;
         options.push_back(std::move(option));
     }
-    if (model.offers_pick_folder) {
+    if (model.offers_pick_folder && (!model.kingdoms || model.offers_copy_yourself)) {
         Option option{};
         option.glyph = Glyph::disk;
-        option.title = tr("Play the 1997 demo");
-        option.text = fill(
-            "Choose the installer of the Total Annihilation demo (1997). The game recognises it, "
-            "never runs it, and unpacks its {size} of game data.",
-            {{"size", std::string(detail::demo_data_size_text)}}
-        );
-        option.short_text = fill(
-            "The demo's installer: recognised, never run, {size} unpacked.",
-            {{"size", std::string(detail::demo_data_size_text)}}
-        );
-        option.action.label = tr("Choose installer");
-        option.action.control = {ControlKind::choose_installer};
-        option.action.command = Command::pick_installer;
+        if (model.kingdoms) {
+            option.title = tr("Choose installer");
+            option.text = tr(
+                "Kingdoms installers cannot be opened yet. Choose an installed game folder instead."
+            );
+            option.short_text = tr("Use an installed Kingdoms folder for now.");
+            option.action.label = tr("Unavailable");
+            option.action.enabled = false;
+        } else {
+            option.title = tr("Play the 1997 demo");
+            option.text = fill(
+                "Choose the installer of the Total Annihilation demo (1997). The game recognises "
+                "it, never runs it, and unpacks its {size} of game data.",
+                {{"size", std::string(detail::demo_data_size_text)}}
+            );
+            option.short_text = fill(
+                "The demo's installer: recognised, never run, {size} unpacked.",
+                {{"size", std::string(detail::demo_data_size_text)}}
+            );
+            option.action.label = tr("Choose installer");
+            option.action.control = {ControlKind::choose_installer};
+            option.action.command = Command::pick_installer;
+        }
         options.push_back(std::move(option));
     }
     return options;
@@ -1126,20 +1141,61 @@ Column first_run_column(const Form& form, int x, int room) {
     const std::string device = platform_word(model, detail::word_device);
     Column column;
     Block& top = column.top;
+    int title_room = room;
+    int button_height = 0;
+    if (model.kingdoms) {
+        Action choose{};
+        choose.label = tr("Total Annihilation");
+        choose.control = {ControlKind::choose_totala};
+        choose.command = Command::choose_totala;
+        const int width = std::min(
+            room / 2,
+            kit::button_span(
+                form.type,
+                spec_of(choose),
+                metrics.button_text,
+                metrics.button_pad,
+                metrics.button_min_width
+            )
+        );
+        button_height = kit::canvas_pixels(form.type, min_button_points);
+        kit::button_part(
+            top.items,
+            form.type,
+            {x + room - width, 0, width, button_height},
+            spec_of(choose),
+            metrics.button_text
+        );
+        title_room -= width + kit::canvas_pixels(form.type, metrics.button_gap);
+    }
     int y = kit::text_part(
         top.items,
         form.type,
         Role::title,
         {x, 0},
-        room,
-        tr("Add your Total Annihilation files"),
+        title_room,
+        model.kingdoms ? tr("Add your TA: Kingdoms files")
+                       : tr("Add your Total Annihilation files"),
         {metrics.title, true, text_colour, TextStyle::title},
         TextFit::column,
         2
     );
+    y = std::max(y, button_height);
     y += kit::canvas_pixels(form.type, metrics.title_gap);
     const Lettering lead{metrics.lead, false, dim_colour, TextStyle::lead};
-    if (form.compact)
+    if (model.kingdoms)
+        y += kit::text_part(
+            top.items,
+            form.type,
+            Role::text,
+            {x, y},
+            room,
+            model.offers_copy_yourself
+                ? tr("A full copy takes about 1 GB. Movies are optional.")
+                : tr("Open Annihilation plays from your installed folder without copying it."),
+            lead
+        );
+    else if (form.compact)
         y += kit::text_part(
             top.items,
             form.type,
@@ -1184,7 +1240,7 @@ Column first_run_column(const Form& form, int x, int room) {
         body.height = cards ? add_cards(form, body, x, 0, room, options)
                             : add_option_rows(form, body, x, 0, room, options);
     }
-    if (!form.compact && model.offers_pick_folder) {
+    if (!model.kingdoms && !form.compact && model.offers_pick_folder) {
         const int at = body.height + kit::canvas_pixels(form.type, metrics.block_gap);
         const int height = kit::text_part(
             body.items,
@@ -1224,7 +1280,15 @@ Column first_run_column(const Form& form, int x, int room) {
         form.compact ? tr("OA settings › Game files manages them later.")
                      : tr("OA settings › Game files adds an expansion or removes the files later.");
     if (x + room - at > kit::canvas_pixels(form.type, 60.0f))
-        kit::line_part(footer.items, form.type, at, middle, x + room - at, hint, small);
+        kit::line_part(
+            footer.items,
+            form.type,
+            at,
+            middle,
+            x + room - at,
+            model.kingdoms ? tr("The game files are checked at every start.") : hint,
+            small
+        );
     footer.height = pad * 2 + line_height;
     return column;
 }
@@ -1338,36 +1402,47 @@ Column nested_column(const Form& form, int x, int room) {
     const Metrics& metrics = form.metrics;
     Column column;
     Block& top = column.top;
-    int y = add_title(
-        form,
-        top,
-        x,
-        room,
-        tr("A game folder inside"),
-        fill(
-            "You chose: {location}",
-            {{"location", model.location.empty() ? tr("a folder") : model.location}}
-        )
-    );
-    y -= kit::canvas_pixels(form.type, metrics.block_gap / 2.0f);
-    const std::string offer =
-        model.nested.size() == 1
-            ? fill(
-                  "This folder holds no game archives, but {folder} does.",
-                  {{"folder", nested_name(model.nested.front())}}
-              )
-            : tr("This folder holds no game archives, but folders inside it do. Choose one.");
-    y += kit::text_part(
-        top.items,
-        form.type,
-        Role::text,
-        {x, y},
-        room,
-        offer,
-        {metrics.panel_text, false, text_colour, TextStyle::body}
-    );
-    y += kit::canvas_pixels(form.type, metrics.block_gap);
-    top.height = y;
+    if (model.choosing_install) {
+        top.height = add_title(
+            form,
+            top,
+            x,
+            room,
+            tr("Choose a game folder"),
+            tr("Total Annihilation and TA: Kingdoms")
+        );
+    } else {
+        int y = add_title(
+            form,
+            top,
+            x,
+            room,
+            tr("A game folder inside"),
+            fill(
+                "You chose: {location}",
+                {{"location", model.location.empty() ? tr("a folder") : model.location}}
+            )
+        );
+        y -= kit::canvas_pixels(form.type, metrics.block_gap / 2.0f);
+        const std::string offer =
+            model.nested.size() == 1
+                ? fill(
+                      "This folder holds no game archives, but {folder} does.",
+                      {{"folder", nested_name(model.nested.front())}}
+                  )
+                : tr("This folder holds no game archives, but folders inside it do. Choose one.");
+        y += kit::text_part(
+            top.items,
+            form.type,
+            Role::text,
+            {x, y},
+            room,
+            offer,
+            {metrics.panel_text, false, text_colour, TextStyle::body}
+        );
+        y += kit::canvas_pixels(form.type, metrics.block_gap);
+        top.height = y;
+    }
 
     Block& body = column.body;
     const int row_height = kit::canvas_pixels(form.type, min_button_points + 8.0f);
@@ -1392,21 +1467,40 @@ Column nested_column(const Form& form, int x, int room) {
             ),
             room / 2
         );
-        kit::plain_part(body.items, Role::panel, {x, at, room, row_height}, line_colour);
-        const int middle = at + row_height / 2;
+        const int text_x = x + pad + icon + gap;
+        const int text_room = x + room - pad - width - gap - text_x;
+        Block name;
+        const Lettering style{metrics.row_title, true, text_colour, TextStyle::row_title};
+        int height = row_height;
+        if (model.choosing_install) {
+            const int lines = kit::text_part(
+                name.items,
+                form.type,
+                Role::text,
+                {text_x, 0},
+                text_room,
+                model.nested[index],
+                style
+            );
+            height = std::max(row_height, lines + 2 * pad);
+        }
+        kit::plain_part(body.items, Role::panel, {x, at, room, height}, line_colour);
+        const int middle = at + height / 2;
         kit::icon_part(
             body.items, {x + pad, middle - icon / 2, icon, icon}, Glyph::folder, dim_colour, false
         );
-        const int text_x = x + pad + icon + gap;
-        kit::line_part(
-            body.items,
-            form.type,
-            text_x,
-            middle,
-            x + room - pad - width - gap - text_x,
-            nested_name(model.nested[index]),
-            {metrics.row_title, true, text_colour, TextStyle::row_title}
-        );
+        if (model.choosing_install)
+            kit::move_parts(body.items, name.items, at + pad);
+        else
+            kit::line_part(
+                body.items,
+                form.type,
+                text_x,
+                middle,
+                text_room,
+                nested_name(model.nested[index]),
+                style
+            );
         kit::button_part(
             body.items,
             form.type,
@@ -1414,7 +1508,7 @@ Column nested_column(const Form& form, int x, int room) {
             spec_of(use),
             metrics.button_text
         );
-        at += row_height + kit::canvas_pixels(form.type, 6.0f);
+        at += height + kit::canvas_pixels(form.type, 6.0f);
     }
     body.height = at > 0 ? at - kit::canvas_pixels(form.type, 6.0f) : 0;
 
@@ -1646,6 +1740,23 @@ Column copying_column(const Form& form, int x, int room) {
         )
     );
     y += add_step_banner(form, top, x, y, room);
+    if (model.kingdoms) {
+        top.height = y;
+        column.body.height = add_rows_panel(form, column.body, x, 0, room);
+        column.bottom.height = kit::text_part(
+            column.bottom.items,
+            form.type,
+            Role::text,
+            {x, 0},
+            room,
+            fill(
+                "Copying {size}. Keep Open Annihilation open until the copy ends.",
+                {{"size", size_text(model.progress.total_bytes)}}
+            ),
+            {metrics.note_text, false, dim_colour, TextStyle::small}
+        );
+        return column;
+    }
     Block inner;
     const int pad = kit::canvas_pixels(form.type, metrics.panel_pad);
     const int inner_x = x + pad;
@@ -2317,7 +2428,8 @@ Layout lay_out(const Model& model, const Viewport& viewport, const TextMeasureHo
     const int area_top = header_bottom + kit::canvas_pixels(form.type, metrics.content_top);
     const int area_bottom = footer_top - kit::canvas_pixels(form.type, metrics.content_bottom);
     const Rect area{safe.x, area_top, safe.width, std::max(1, area_bottom - area_top)};
-    const bool sheet = model.sheet != Sheet::none;
+    const bool sheet = model.sheet != Sheet::none || (model.step == Step::nested_offer &&
+                                                      model.found_install && !model.nested.empty());
     const kit::ScrollArea scroll =
         place_blocks(form, layout.list.items, area, column, sheet ? 0 : model.scroll_points);
     kit::move_parts(layout.list.items, column.footer.items, footer_top);

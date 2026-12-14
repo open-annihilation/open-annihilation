@@ -1,0 +1,260 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "oa/app/kingdoms_start.hpp"
+#include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
+#include <fstream>
+#include <sstream>
+#include <stdexcept>
+
+namespace {
+
+using namespace oa::app;
+using namespace oa::app::game_files;
+namespace prefs = oa::platform::preferences;
+
+/// The command options the start uses.
+struct NamedStart {
+    std::string game{};
+    fs::path game_dir{};
+    std::vector<std::string> command_words{};
+    bool headless_check{};
+    fs::path snapshot{};
+    fs::path input_events{};
+    std::optional<std::size_t> frame_limit{};
+    std::optional<fs::path> preferences_file{};
+    std::optional<fs::path> user_folder{};
+    bool unattended{};
+    bool no_game_files_screen{};
+    bool check_game_files{};
+    enum class Route { folder, demo };
+    Route game_files_route{Route::folder};
+    fs::path game_files_source{};
+};
+
+/// The choices and observations shared by the two callbacks.
+struct Run {
+    LocatedInstall choice{};
+    ImportPaths paths{};
+    bool quit{};
+    bool asked{};
+    bool started{};
+    fs::path folder{};
+    bool headless{};
+    std::vector<std::string> words{};
+    fs::path picture{};
+    fs::path events{};
+    std::optional<std::size_t> frames{};
+};
+
+Run run;
+
+/// Returns the selection, like pressing Play.
+bool choose(const NamedStart& options, const ImportPaths& paths, LocatedInstall& selection) {
+    OA_CHECK(options.game == "kingdoms");
+    run.asked = true;
+    run.paths = paths;
+    selection = run.choice;
+    return !run.quit;
+}
+
+/// Records the folder and options that reached the game.
+int play(const GameStartFacts& facts) {
+    run.started = true;
+    run.folder = facts.folder;
+    run.headless = facts.headless;
+    run.words.assign(facts.command_words.begin(), facts.command_words.end());
+    run.picture = facts.snapshot;
+    run.events = facts.input_events;
+    run.frames = facts.frame_limit;
+    return 17;
+}
+
+constexpr std::string_view ta[] = {"totala"};
+constexpr std::string_view tak[] = {"kingdoms", "tak"};
+constexpr GameStart games[] = {{"totala", ta, nullptr}, {"kingdoms", tak, play}};
+
+/// Writes only what the start needs to recognise the folder.
+void install(const fs::path& folder) {
+    fs::create_directories(folder);
+    std::ofstream(folder / "data.hpi", std::ios::binary).write("HAPI\0\0\2\0", 8);
+}
+
+/// An explicit folder or the environment takes priority over any desktop search.
+void explicit_start(const fs::path& root) {
+    NamedStart options;
+    options.game = "totala";
+    run = {};
+    OA_CHECK(!start_named_game(options, games, {}, {}, choose));
+    OA_CHECK(!run.asked && !run.started);
+    options.game = "kingdoms";
+    options.game_dir = root / "named";
+    options.command_words = {"--game-dir", "--skip-intro"};
+    options.frame_limit = 6;
+    options.snapshot = "menu.ppm";
+    options.input_events = "events.json";
+    OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
+    OA_CHECK(run.started && !run.asked && !run.headless);
+    OA_CHECK(run.folder == root / "named" && run.words == options.command_words);
+    OA_CHECK(run.frames == 6 && run.picture == "menu.ppm" && run.events == "events.json");
+    options.game_dir.clear();
+    run = {};
+    OA_CHECK(start_named_game(options, games, {}, "environment", choose) == 17);
+    OA_CHECK(!run.asked && run.folder.empty());
+    options.unattended = true;
+    OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
+    OA_CHECK(!run.asked && run.folder.empty());
+}
+
+/// A chosen desktop folder is saved and rechecked. A local copy takes priority.
+void desktop(const fs::path& root) {
+    NamedStart options;
+    options.game = "tak";
+    const auto file = root / "desktop.conf";
+    options.preferences_file = file;
+    prefs::save(file, {{"keep", "unchanged"}});
+    const auto source = root / "installed";
+    const auto copy = root / "Open Annihilation" / "Kingdoms";
+    install(source);
+    run = {};
+    run.choice = {source, "kingdoms", {}};
+    OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
+    OA_CHECK(run.asked && run.paths.game_folder == copy && run.folder == source);
+    OA_CHECK(run.paths.data_folder == copy.parent_path());
+    const auto saved = prefs::load(file);
+    OA_CHECK(saved.at("keep") == "unchanged");
+    OA_CHECK(saved.at("kingdoms-folder") == path_to_utf8(source));
+    options.game_dir.clear();
+    run = {};
+    OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
+    OA_CHECK(!run.asked && run.folder == source);
+    install(copy);
+    options.game_dir.clear();
+    options.unattended = true;
+    OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
+    OA_CHECK(!run.asked && run.folder == copy);
+    fs::remove(source / "data.hpi");
+    fs::remove(copy / "data.hpi");
+    options.game_dir.clear();
+    OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
+    OA_CHECK(!run.asked && run.folder.empty());
+    options.unattended = false;
+    options.no_game_files_screen = true;
+    OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
+    OA_CHECK(!run.asked && run.folder.empty());
+    options.no_game_files_screen = false;
+    run = {};
+    run.quit = true;
+    OA_CHECK(start_named_game(options, games, {}, {}, choose) == 0);
+    OA_CHECK(run.asked && !run.started);
+    run = {};
+    run.choice = {root / "other", "totala", {}};
+    OA_CHECK(!start_named_game(options, games, {}, {}, choose));
+    OA_CHECK(run.asked && !run.started);
+    OA_CHECK(options.game == "totala" && options.game_dir == root / "other");
+    OA_CHECK(prefs::load(file) == saved);
+}
+
+/// A device ignores desktop selections and always starts from its copy.
+void device(const fs::path& root) {
+    NamedStart options;
+    options.game = "kingdoms";
+    const auto file = root / "device.conf";
+    options.preferences_file = file;
+    install(root / "external");
+    prefs::save(file, {{"kingdoms-folder", path_to_utf8(root / "external")}});
+    const auto copy = root / "Documents" / "Kingdoms";
+    auto path = path_to_utf8(root / "Documents" / "Total Annihilation");
+    run = {};
+    GameFilesHooks missing;
+    missing.context = &path;
+    missing.game_folder = [](void* context, std::string* folder) {
+        *folder = *static_cast<std::string*>(context);
+        return false;
+    };
+    OA_CHECK(start_named_game(options, games, missing, {}, choose) == 17);
+    OA_CHECK(!run.asked && run.folder == root / "external");
+    options.game_dir.clear();
+    missing.game_folder = [](void*, std::string*) { return true; };
+    OA_CHECK(start_named_game(options, games, missing, {}, choose) == 17);
+    OA_CHECK(!run.asked && run.folder == root / "external");
+    options.game_dir.clear();
+    GameFilesHooks hooks;
+    hooks.context = &path;
+    hooks.game_folder = [](void* context, std::string* folder) {
+        *folder = *static_cast<std::string*>(context);
+        return true;
+    };
+    run = {};
+    run.choice = {copy, "kingdoms", {}};
+    OA_CHECK(start_named_game(options, games, hooks, {}, choose) == 17);
+    OA_CHECK(run.asked && run.paths.game_folder == copy && run.folder == copy);
+    OA_CHECK(prefs::load(file).at("kingdoms-folder") == path_to_utf8(root / "external"));
+    install(copy);
+    options.game_dir.clear();
+    run = {};
+    OA_CHECK(start_named_game(options, games, hooks, {}, choose) == 17);
+    OA_CHECK(!run.asked && run.folder == copy);
+    options.game_dir.clear();
+    options.preferences_file.reset();
+    options.check_game_files = true;
+    options.game_files_source = root / "external";
+    run.choice = {copy, "kingdoms", {}};
+    OA_CHECK(start_named_game(options, games, hooks, "environment", choose) == 17);
+    OA_CHECK(run.asked && run.headless && run.folder == copy);
+}
+
+/// Checks refuse incomplete requests and leave unrelated options for the game.
+void native_check(const fs::path& root) {
+    NamedStart options;
+    options.game = "kingdoms";
+    options.check_game_files = true;
+    options.game_files_source = root / "source";
+    run = {};
+    const auto refuses = [&] {
+        try {
+            (void)start_named_game(options, games, {}, {}, choose);
+            OA_CHECK(false);
+        } catch (const std::runtime_error&) {
+            OA_CHECK(!run.started && !run.asked);
+        }
+    };
+    refuses();
+    options.preferences_file = root / "check.conf";
+    options.game_files_source.clear();
+    refuses();
+    options.game_files_source = root / "source";
+    options.game_files_route = NamedStart::Route::demo;
+    refuses();
+    options.game_files_route = NamedStart::Route::folder;
+    options.command_words = {
+        "--game",
+        "--check-game-files",
+        "--game-files-source",
+        "--mute",
+        "--game-files-route",
+        "--other"
+    };
+    const std::vector<std::string> kept{"--game", "--mute", "--other"};
+    options.user_folder = root / "custom";
+    run.choice = {root / "custom" / "Kingdoms", "kingdoms", {}};
+    install(run.choice.folder);
+    std::ostringstream output;
+    OA_CHECK(start_named_game(options, games, {}, "environment", choose, output) == 17);
+    OA_CHECK(output.str() == "Kingdoms copy: " + path_to_utf8(run.choice.folder) + "\n");
+    OA_CHECK(run.asked && run.paths.game_folder == run.choice.folder && run.headless);
+    OA_CHECK(run.words == kept && !fs::exists(*options.preferences_file));
+}
+
+} // namespace
+
+int main() {
+    const auto root = oa::test::make_scratch_directory("kingdoms-start");
+    explicit_start(root);
+    desktop(root);
+    device(root);
+    native_check(root);
+    fs::remove_all(root);
+    return oa::test::check_exit_status();
+}

@@ -103,6 +103,8 @@ Outcome act(Model& model, Control control) {
         if (model.management)
             return {};
         return {Command::open_language, 0};
+    case ControlKind::choose_totala:
+        return {Command::choose_totala, 0};
     case ControlKind::choose_folder:
         return {Command::pick_game_folder, 0};
     case ControlKind::i_have_copied:
@@ -254,6 +256,8 @@ Outcome escape_step(Model& model) {
     case Step::problem:
         return {Command::back, 0};
     case Step::copying:
+        if (model.kingdoms)
+            return {};
         open_sheet(model, Sheet::stop);
         return redraw();
     case Step::checking:
@@ -280,7 +284,7 @@ Control screen_control(kit::ControlId id) noexcept {
     if (id < 0)
         return {};
     const uint32_t kind = static_cast<uint32_t>(id) >> control_index_bits;
-    if (kind == 0 || kind > static_cast<uint32_t>(ControlKind::manage_done))
+    if (kind == 0 || kind > static_cast<uint32_t>(ControlKind::choose_totala))
         return {};
     return {
         static_cast<ControlKind>(kind),

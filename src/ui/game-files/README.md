@@ -10,7 +10,10 @@ order, with their controls and the focus order) and paints the parts by
 role; presses and keys come back through `press_down`, `press_up`, `key`
 and `scroll` as a `Command` for the app to carry out. See
 [docs/game-files.md](../../../docs/game-files.md) for the screen as players
-see it.
+see it. TA: Kingdoms uses the same screen with its own part rows
+(`kingdoms_part_choices`, `kingdoms_ready_text`): the base, Iron Plague, the
+Boneyards and the Darien Crusades, movies, music, extra maps and the Atlas
+of Darien. The base has no switch.
 
 ## Entry points
 

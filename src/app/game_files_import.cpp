@@ -13,6 +13,8 @@
 #include "oa/app/game_files_import.hpp"
 
 #include "oa/app/mod_profile_loader.hpp"
+#include "oa/data/content_bundles.hpp"
+#include "oa/formats/hpi.hpp"
 #include "oa/platform/preferences/identity.hpp"
 #include "oa/formats/zip.hpp"
 #include "oa/platform/file_time.hpp"
@@ -1069,6 +1071,241 @@ std::vector<std::string> part_files(
         files.push_back(entry.path);
     }
     return files;
+}
+
+namespace {
+
+/// Returns the first component of a '/'-separated path.
+///
+/// @param path the path
+/// @return its first component
+[[nodiscard]] std::string_view kingdoms_first(std::string_view path) noexcept {
+    const auto slash = path.find('/');
+    return slash == std::string_view::npos ? path : path.substr(0, slash);
+}
+
+/// Tells whether a file is the module (a name ending in .icd).
+///
+/// @param relative the file's path below the game folder
+/// @return true when the file's own name ends in .icd
+[[nodiscard]] bool kingdoms_module_file(std::string_view relative) noexcept {
+    return same_folded(extension_of(name_of(relative)), ".icd");
+}
+
+/// Returns the part a Kingdoms file belongs to, by its path.
+///
+/// @param relative the file's path below the game folder, '/'-separated
+/// @return the part
+[[nodiscard]] KingdomsPart kingdoms_part_of(std::string_view relative) noexcept {
+    const auto first = kingdoms_first(relative);
+    if (same_folded(first, "movies"))
+        return KingdomsPart::movies;
+    if (same_folded(first, "music"))
+        return KingdomsPart::music;
+    if (same_folded(first, "maps"))
+        return KingdomsPart::maps;
+    if (same_folded(first, "atlas"))
+        return KingdomsPart::atlas;
+    if (same_folded(first, "boneyards"))
+        return KingdomsPart::online;
+    const auto name = name_of(relative);
+    if (same_folded(name, "boneyards.hpi") || same_folded(name, "boneyards2.hpi"))
+        return KingdomsPart::online;
+    // A name whose extension is .hpi is at least four characters, so the two letters are in range.
+    if (same_folded(extension_of(name), ".hpi") && lower_ascii(name[0]) == 'i' &&
+        lower_ascii(name[1]) == 'p')
+        return KingdomsPart::iron_plague;
+    return KingdomsPart::base;
+}
+
+/// Tells whether a map file is a map package.
+///
+/// @param relative the file's path below the game folder
+/// @return true for a .kmp file directly under Maps
+[[nodiscard]] bool kingdoms_map_package(std::string_view relative) noexcept {
+    const auto slash = relative.find('/');
+    if (slash == std::string_view::npos || relative.find('/', slash + 1) != std::string_view::npos)
+        return false;
+    return same_folded(relative.substr(0, slash), "maps") &&
+           same_folded(extension_of(name_of(relative)), ".kmp");
+}
+
+/// Visits every regular file below a folder. Symbolic links are not followed.
+///
+/// @param source the folder
+/// @param visit called with the '/'-separated path, the size and the absolute path; returning
+/// false stops the walk
+/// @param[out] error why the walk stopped
+/// @return true when every file was visited
+template <typename Visitor>
+bool visit_kingdoms_files(const fs::path& source, Visitor&& visit, std::string& error) {
+    std::error_code failure;
+    if (!fs::is_directory(source, failure)) {
+        error = failure ? failure.message() : "it is not a folder";
+        return false;
+    }
+    fs::recursive_directory_iterator entry{
+        source, fs::directory_options::skip_permission_denied, failure
+    };
+    const fs::recursive_directory_iterator end;
+    while (!failure && entry != end) {
+        const auto status = entry->symlink_status(failure);
+        if (failure)
+            break;
+        if (fs::is_symlink(status)) {
+            entry.disable_recursion_pending();
+            entry.increment(failure);
+            continue;
+        }
+        if (!fs::is_regular_file(status)) {
+            entry.increment(failure);
+            continue;
+        }
+        const auto relative = path_to_generic_utf8(entry->path().lexically_relative(source));
+        const auto bytes = entry->file_size(failure);
+        if (failure)
+            break;
+        if (!visit(std::string_view(relative), static_cast<uint64_t>(bytes), entry->path()))
+            return false;
+        entry.increment(failure);
+    }
+    if (failure) {
+        error = failure.message();
+        return false;
+    }
+    return true;
+}
+
+/// Adds one file to the report's part, and records a module file.
+///
+/// @param[in,out] report the report
+/// @param relative the file's path
+/// @param bytes its size
+void note_kingdoms_file(KingdomsReport& report, std::string_view relative, uint64_t bytes) {
+    if (kingdoms_module_file(relative))
+        report.module_in_folder = true;
+    if ((kingdoms_module_file(relative) && !kingdoms_keeps_module()) ||
+        left_out(relative, bytes, true))
+        return;
+    const auto part = kingdoms_part_of(relative);
+    if (part == KingdomsPart::maps && !kingdoms_map_package(relative))
+        return;
+    auto& row = report.parts[static_cast<std::size_t>(part)];
+    ++row.files;
+    row.bytes += bytes;
+}
+
+} // namespace
+
+bool same_game_file_name(std::string_view left, std::string_view right) noexcept {
+    return same_folded(left, right);
+}
+
+fs::path kingdoms_copy_folder(const fs::path& open_annihilation_folder) {
+    return open_annihilation_folder / fs::path(std::string(kingdoms_folder_name));
+}
+
+KingdomsReport kingdoms_presence(const fs::path& folder) {
+    KingdomsReport report;
+    const auto install = oa::inspect_kingdoms_install(folder);
+    report.runtime_accepts = install.present;
+    report.gog = install.gog;
+    std::string ignored;
+    static_cast<void>(visit_kingdoms_files(
+        folder,
+        [&](std::string_view relative, uint64_t bytes, const fs::path&) {
+            note_kingdoms_file(report, relative, bytes);
+            return true;
+        },
+        ignored
+    ));
+    report.parts[static_cast<std::size_t>(KingdomsPart::base)].present = install.present;
+    report.parts[static_cast<std::size_t>(KingdomsPart::iron_plague)].present = install.iron_plague;
+    report.parts[static_cast<std::size_t>(KingdomsPart::online)].present =
+        report.parts[static_cast<std::size_t>(KingdomsPart::online)].files > 0;
+    report.parts[static_cast<std::size_t>(KingdomsPart::movies)].present =
+        report.parts[static_cast<std::size_t>(KingdomsPart::movies)].files > 0;
+    report.parts[static_cast<std::size_t>(KingdomsPart::music)].present =
+        report.parts[static_cast<std::size_t>(KingdomsPart::music)].files > 0;
+    report.parts[static_cast<std::size_t>(KingdomsPart::maps)].present =
+        report.parts[static_cast<std::size_t>(KingdomsPart::maps)].files > 0;
+    report.parts[static_cast<std::size_t>(KingdomsPart::atlas)].present =
+        report.parts[static_cast<std::size_t>(KingdomsPart::atlas)].files > 0;
+    return report;
+}
+
+bool kingdoms_copy_fits(uint64_t copied, uint64_t next) noexcept {
+    return copied <= far_too_large_bytes && next <= far_too_large_bytes - copied;
+}
+
+bool copy_kingdoms_folder(
+    const fs::path& source,
+    const fs::path& destination,
+    const KingdomsSwitches& switches,
+    std::string* error
+) {
+    if (!kingdoms_presence(source).runtime_accepts) {
+        if (error != nullptr)
+            *error = "This folder does not hold a Kingdoms installation.";
+        return false;
+    }
+    std::error_code failure;
+    fs::create_directories(destination, failure);
+    if (failure) {
+        if (error != nullptr)
+            *error = failure.message();
+        return false;
+    }
+    uint64_t copied = 0;
+    std::string detail;
+    const bool kept = visit_kingdoms_files(
+        source,
+        [&](std::string_view relative, uint64_t bytes, const fs::path& from) {
+            if (kingdoms_module_file(relative) && !kingdoms_keeps_module())
+                return true;
+            if (left_out(relative, bytes, true).has_value())
+                return true;
+            const auto part = kingdoms_part_of(relative);
+            if (kingdoms_part_optional(part) && !switches.copy[static_cast<std::size_t>(part)])
+                return true;
+            if (!kingdoms_copy_fits(copied, bytes)) {
+                detail = "the folder is far larger than an installation";
+                return false;
+            }
+            const fs::path target = destination / path_from_utf8(relative);
+            fs::create_directories(target.parent_path(), failure);
+            if (!failure)
+                fs::copy_file(from, target, fs::copy_options::overwrite_existing, failure);
+            if (failure) {
+                detail = std::string(relative) + ": " + failure.message();
+                return false;
+            }
+            copied += bytes;
+            return true;
+        },
+        detail
+    );
+    if (!kept) {
+        if (error != nullptr)
+            *error = std::move(detail);
+        return false;
+    }
+    if (!oa::inspect_kingdoms_install(destination).present) {
+        if (error != nullptr)
+            *error = "This folder does not hold a Kingdoms installation.";
+        return false;
+    }
+    return true;
+}
+
+bool kingdoms_known_file(std::string_view source_name, uint64_t size) noexcept {
+    const auto match = oa::data::content_bundles::match_file(source_name, size);
+    if (!match)
+        return false;
+    const auto& kingdoms = oa::platform::kingdoms();
+    if (match.bundle->id == kingdoms.id)
+        return true;
+    return !kingdoms.expansions.empty() && match.bundle->id == kingdoms.expansions[0].id;
 }
 
 } // namespace oa::app::game_files

@@ -24,6 +24,7 @@ src/app/benchmark-suite shared
 src/app/card shared
 src/app/command-line totala
 src/app/content shared
+src/app/game-files shared
 src/app/games composition
 src/app/mcp shared
 src/app/netgame totala

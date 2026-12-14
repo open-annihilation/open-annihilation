@@ -32171,3 +32171,202 @@
 	it=trasportata;
 	}
 
+[A full copy takes about 1 GB. Movies are optional.]
+	{
+	de=Eine vollständige Kopie braucht etwa 1 GB. Filme sind optional.;
+	fr=Une copie complète prend environ 1 Go. Les vidéos sont facultatives.;
+	es=Una copia completa ocupa alrededor de 1 GB. Los vídeos son opcionales.;
+	it=Una copia completa occupa circa 1 GB. I filmati sono facoltativi.;
+	}
+
+[Add your TA: Kingdoms files]
+	{
+	de=Füge deine Dateien für TA: Kingdoms hinzu;
+	fr=Ajoute tes fichiers TA: Kingdoms;
+	es=Añade tus archivos de TA: Kingdoms;
+	it=Aggiungi i tuoi file di TA: Kingdoms;
+	}
+
+[Atlas of Darien]
+	{
+	de=Atlas von Darien;
+	fr=Atlas de Darien;
+	es=Atlas de Darien;
+	it=Atlante di Darien;
+	}
+
+[Choose a game folder]
+	{
+	de=Spielordner wählen;
+	fr=Choisir un dossier de jeu;
+	es=Elegir una carpeta de juego;
+	it=Scegli una cartella di gioco;
+	}
+
+[Choose the Kingdoms folder that holds data.hpi, {places}.]
+	{
+	de=Wähle den Kingdoms-Ordner mit data.hpi, {places}.;
+	fr=Choisis le dossier de Kingdoms qui contient data.hpi, {places}.;
+	es=Elige la carpeta de Kingdoms que contiene data.hpi, {places}.;
+	it=Scegli la cartella di Kingdoms che contiene data.hpi, {places}.;
+	}
+
+[Choose the Kingdoms folder that holds data.hpi.]
+	{
+	de=Wähle den Kingdoms-Ordner mit data.hpi.;
+	fr=Choisis le dossier de Kingdoms qui contient data.hpi.;
+	es=Elige la carpeta de Kingdoms que contiene data.hpi.;
+	it=Scegli la cartella di Kingdoms che contiene data.hpi.;
+	}
+
+[Copy your game folder into Open Annihilation's folder and name it Kingdoms. Wait for the copy to finish.]
+	{
+	de=Kopiere deinen Spielordner in den Ordner von Open Annihilation und nenne ihn Kingdoms. Warte, bis die Kopie fertig ist.;
+	fr=Copie ton dossier de jeu dans celui d'Open Annihilation et nomme-le Kingdoms. Attends la fin de la copie.;
+	es=Copia tu carpeta de juego en la de Open Annihilation y llámala Kingdoms. Espera a que termine la copia.;
+	it=Copia la cartella del gioco in quella di Open Annihilation e chiamala Kingdoms. Attendi la fine della copia.;
+	}
+
+[Copying {size}. Keep Open Annihilation open until the copy ends.]
+	{
+	de={size} werden kopiert. Lass Open Annihilation bis zum Ende der Kopie geöffnet.;
+	fr=Copie de {size} en cours. Garde Open Annihilation ouvert jusqu'à la fin de la copie.;
+	es=Copiando {size}. Mantén Open Annihilation abierto hasta que termine la copia.;
+	it=Copia di {size} in corso. Tieni aperto Open Annihilation fino alla fine della copia.;
+	}
+
+[Extra maps]
+	{
+	de=Zusätzliche Karten;
+	fr=Cartes supplémentaires;
+	es=Mapas adicionales;
+	it=Mappe aggiuntive;
+	}
+
+[Game folder found]
+	{
+	de=Spielordner gefunden;
+	fr=Dossier de jeu trouvé;
+	es=Carpeta de juego encontrada;
+	it=Cartella di gioco trovata;
+	}
+
+[Iron Plague]
+	{
+	de=Iron Plague;
+	fr=Iron Plague;
+	es=Iron Plague;
+	it=Iron Plague;
+	}
+
+[Kingdoms installers cannot be opened yet. Choose an installed game folder instead.]
+	{
+	de=Installationsprogramme für Kingdoms lassen sich noch nicht öffnen. Wähle den Ordner eines installierten Spiels.;
+	fr=Les programmes d'installation de Kingdoms ne peuvent pas encore être ouverts. Choisis le dossier d'un jeu installé.;
+	es=Todavía no se pueden abrir los instaladores de Kingdoms. Elige la carpeta de un juego instalado.;
+	it=Non è ancora possibile aprire i programmi di installazione di Kingdoms. Scegli la cartella di un gioco installato.;
+	}
+
+[Open Annihilation plays from your installed folder without copying it.]
+	{
+	de=Open Annihilation startet das Spiel direkt aus deinem Installationsordner, ohne ihn zu kopieren.;
+	fr=Open Annihilation lance le jeu depuis ton dossier d'installation sans le copier.;
+	es=Open Annihilation inicia el juego desde tu carpeta de instalación sin copiarla.;
+	it=Open Annihilation avvia il gioco dalla cartella di installazione senza copiarla.;
+	}
+
+[TA: Kingdoms]
+	{
+	de=TA: Kingdoms;
+	fr=TA: Kingdoms;
+	es=TA: Kingdoms;
+	it=TA: Kingdoms;
+	}
+
+[The Boneyards and the Darien Crusades]
+	{
+	de=Die Boneyards und die Kreuzzüge von Darien;
+	fr=Les Boneyards et les croisades de Darien;
+	es=Los Boneyards y las cruzadas de Darien;
+	it=I Boneyards e le crociate di Darien;
+	}
+
+[The folder that holds data.hpi: {places}.]
+	{
+	de=Der Ordner mit data.hpi: {places}.;
+	fr=Le dossier qui contient data.hpi : {places}.;
+	es=La carpeta que contiene data.hpi: {places}.;
+	it=La cartella che contiene data.hpi: {places}.;
+	}
+
+[The game files are checked at every start.]
+	{
+	de=Die Spieldateien werden bei jedem Start geprüft.;
+	fr=Les fichiers du jeu sont vérifiés à chaque démarrage.;
+	es=Los archivos del juego se comprueban en cada inicio.;
+	it=I file del gioco vengono verificati a ogni avvio.;
+	}
+
+[Total Annihilation and TA: Kingdoms]
+	{
+	de=Total Annihilation und TA: Kingdoms;
+	fr=Total Annihilation et TA: Kingdoms;
+	es=Total Annihilation y TA: Kingdoms;
+	it=Total Annihilation e TA: Kingdoms;
+	}
+
+[Total Annihilation: Kingdoms]
+	{
+	de=Total Annihilation: Kingdoms;
+	fr=Total Annihilation: Kingdoms;
+	es=Total Annihilation: Kingdoms;
+	it=Total Annihilation: Kingdoms;
+	}
+
+[Unavailable]
+	{
+	de=Nicht verfügbar;
+	fr=Indisponible;
+	es=No disponible;
+	it=Non disponibile;
+	}
+
+[Use an installed Kingdoms folder for now.]
+	{
+	de=Verwende vorerst den Ordner einer vorhandenen Kingdoms-Installation.;
+	fr=Pour le moment, utilise le dossier d'une installation de Kingdoms.;
+	es=Por ahora, usa la carpeta de una instalación de Kingdoms.;
+	it=Per ora usa la cartella di un'installazione di Kingdoms.;
+	}
+
+[extra maps]
+	{
+	de=zusätzliche Karten;
+	fr=cartes supplémentaires;
+	es=mapas adicionales;
+	it=mappe aggiuntive;
+	}
+
+[the Atlas of Darien]
+	{
+	de=den Atlas von Darien;
+	fr=l'atlas de Darien;
+	es=el atlas de Darien;
+	it=l'atlante di Darien;
+	}
+
+[the Boneyards and the Darien Crusades]
+	{
+	de=die Boneyards und die Kreuzzüge von Darien;
+	fr=les Boneyards et les croisades de Darien;
+	es=los Boneyards y las cruzadas de Darien;
+	it=i Boneyards e le crociate di Darien;
+	}
+
+[{steps}, named Kingdoms.]
+	{
+	de={steps}, genannt Kingdoms.;
+	fr={steps}, nommé Kingdoms.;
+	es={steps}, llamado Kingdoms.;
+	it={steps}, chiamato Kingdoms.;
+	}

@@ -125,17 +125,24 @@ enum class Problem : uint8_t {
 
 /// The parts' rows (mirrors oa::app::game_files::Part, plus the rows only S3 and S8 show).
 enum class PartKind : uint8_t {
-    game_archives,    ///< totala1-4.hpi, worlds.hpi
-    update_31c,       ///< rev31.gp3
-    core_contingency, ///< the Core Contingency expansion
-    battle_tactics,   ///< the Battle Tactics expansion
-    extra,            ///< other archives at the top
-    music,            ///< music/
-    movies,           ///< the intro and ending movies
-    mod,              ///< one mod
-    left_out,         ///< the files left out
-    demo,             ///< the demo's installer
-    demo_data,        ///< the demo's unpacked data
+    game_archives,        ///< totala1-4.hpi, worlds.hpi
+    update_31c,           ///< rev31.gp3
+    core_contingency,     ///< the Core Contingency expansion
+    battle_tactics,       ///< the Battle Tactics expansion
+    extra,                ///< other archives at the top
+    music,                ///< music/
+    movies,               ///< the intro and ending movies
+    mod,                  ///< one mod
+    left_out,             ///< the files left out
+    demo,                 ///< the demo's installer
+    demo_data,            ///< the demo's unpacked data
+    kingdoms_base,        ///< TA: Kingdoms
+    kingdoms_iron_plague, ///< Iron Plague
+    kingdoms_online,      ///< the Boneyards and the Darien Crusades
+    kingdoms_movies,      ///< Kingdoms movies
+    kingdoms_music,       ///< Kingdoms music
+    kingdoms_maps,        ///< extra Kingdoms maps
+    kingdoms_atlas,       ///< the Atlas of Darien
 };
 
 /// A row's mark.
@@ -190,6 +197,9 @@ struct Model {
     Banner banner{Banner::none};          ///< the banner shown
     Problem problem{Problem::not_a_game}; ///< S6's problem
     std::string version{};                ///< the header's version text, "v0.6"
+    bool kingdoms{};                      ///< show the Kingdoms routes and parts
+    bool choosing_install{};              ///< the candidates are installed games, not subfolders
+    bool found_install{};                 ///< show the single game's folder in a notice
     bool management{};                    ///< opened from Settings: Back goes to S8, no OA · Aa
     bool offers_pick_folder{};            ///< capability pick_folder
     bool offers_pick_files{};             ///< capability pick_files
@@ -269,6 +279,7 @@ enum class ControlKind : uint8_t {
     manage_remove_all,     ///< S8 Remove all game files…
     manage_cancel_pending, ///< S8 Cancel THE REPLACEMENT
     manage_done,           ///< S8 Done
+    choose_totala,         ///< switch from the Kingdoms routes to Total Annihilation
 };
 
 /// A control: its kind and, for repeated ones, its index. Each part that draws a control
@@ -325,6 +336,7 @@ enum class Command : uint8_t {
     manage_cancel_pending, ///< S8 cancel the waiting replacement
     remove_demo_data,      ///< S8 remove the demo's unused data, after its confirm
     retry,                 ///< S6 TRY AGAIN (picker or staging)
+    choose_totala,         ///< choose Total Annihilation on the Kingdoms screen
     done,                  ///< S8 Done: close the screen
 };
 
@@ -391,6 +403,33 @@ struct Layout {
 /// @param demo the demo is installed
 /// @return the summary line
 [[nodiscard]] std::string summary_text(const std::array<bool, 11>& parts, uint32_t mods, bool demo);
+
+/// How many TA: Kingdoms parts Ready to copy shows. The array order is the base, Iron Plague,
+/// the Boneyards and the Darien Crusades, movies, music, extra maps, the Atlas of Darien.
+/// The Total Annihilation parts array stays eleven entries, through PartKind::demo_data.
+inline constexpr std::size_t kingdoms_part_count = 7;
+
+/// One TA: Kingdoms part on Ready to copy.
+struct KingdomsPartChoice {
+    PartKind kind{};      ///< which row the choice describes
+    std::string title{};  ///< the part's name
+    bool optional = true; ///< false for the base, which has no switch
+    bool present{};       ///< the folder holds it
+    bool on = true;       ///< the switch; the base stays on
+};
+
+/// The TA: Kingdoms rows, in kingdoms_part_count order.
+///
+/// @param present which parts the folder holds, in that order
+/// @return one row per part; the base has no switch
+[[nodiscard]] std::array<KingdomsPartChoice, kingdoms_part_count>
+kingdoms_part_choices(const std::array<bool, kingdoms_part_count>& present);
+
+/// Ready to play for TA: Kingdoms: "Total Annihilation: Kingdoms with Iron Plague and movies."
+///
+/// @param present which parts the copy holds, in kingdoms_part_count order
+/// @return the sentence
+[[nodiscard]] std::string kingdoms_ready_text(const std::array<bool, kingdoms_part_count>& present);
 
 /// Lays a step out for a viewport (tablet or phone form by device_class).
 ///

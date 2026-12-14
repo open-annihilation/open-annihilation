@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+if(BUILD_TESTING)
+  add_executable(oa-app-kingdoms-start-test tests/kingdoms_start_test.cpp)
+  target_link_libraries(oa-app-kingdoms-start-test PRIVATE oa-app-kingdoms-files oa-test-support
+    oa-options)
+  add_test(NAME kingdoms-game-files-start COMMAND oa-app-kingdoms-start-test)
+
+  add_executable(oa-app-kingdoms-screen-test tests/kingdoms_screen_test.cpp)
+  target_link_libraries(oa-app-kingdoms-screen-test PRIVATE oa-app-kingdoms-files oa-test-support
+    oa-test-game-data oa-options)
+  add_test(NAME kingdoms-game-files-screen COMMAND oa-app-kingdoms-screen-test)
+
+  add_executable(oa-app-kingdoms-check-test tests/kingdoms_check_test.cpp)
+  target_link_libraries(oa-app-kingdoms-check-test PRIVATE oa-app-kingdoms-files oa-test-support
+    oa-test-game-data oa-options)
+  add_test(NAME kingdoms-game-files-check COMMAND oa-app-kingdoms-check-test)
+
+  add_executable(oa-app-game-files-kingdoms-test tests/game_files_kingdoms_test.cpp)
+  target_link_libraries(oa-app-game-files-kingdoms-test PRIVATE oa-app-game-files oa-formats-hpi
+    oa-base-sha256 oa-platform-game-installs oa-test-support oa-test-game-data oa-options)
+  add_test(NAME kingdoms-game-files-import COMMAND oa-app-game-files-kingdoms-test)
+  oa_add_kingdoms_game_data_test(kingdoms-game-files-import-data oa-app-game-files-kingdoms-test
+    --data)
+  set_tests_properties(kingdoms-game-files-import-data PROPERTIES TIMEOUT 1800)
+endif()

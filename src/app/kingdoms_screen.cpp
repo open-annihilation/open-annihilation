@@ -1,0 +1,290 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "oa/app/kingdoms_screen.hpp"
+
+#include "oa/platform/files.hpp"
+
+namespace oa::app::game_files {
+namespace view = oa::ui::game_files;
+
+/// Returns the bytes free on the volume of a folder, or of its nearest existing parent.
+///
+/// @param hooks the platform's hooks
+/// @param folder the folder
+/// @return the bytes free; nothing when they cannot be read
+[[nodiscard]] std::optional<uint64_t> free_space_at(const GameFilesHooks& hooks, fs::path folder) {
+    std::error_code error;
+    while (!folder.empty() && !fs::exists(folder, error)) {
+        fs::path parent = folder.parent_path();
+        if (parent == folder)
+            break;
+        folder = std::move(parent);
+    }
+    if (folder.empty())
+        return std::nullopt;
+    if (hooks.free_space != nullptr) {
+        uint64_t bytes = 0;
+        if (hooks.free_space(hooks.context, path_to_utf8(folder).c_str(), &bytes))
+            return bytes;
+        return std::nullopt;
+    }
+    const auto info = fs::space(folder, error);
+    if (error)
+        return std::nullopt;
+    return static_cast<uint64_t>(info.available);
+}
+
+KingdomsScreen::KingdomsScreen(
+    Model& screen,
+    LocatedInstall* selection,
+    const fs::path& destination,
+    const GameFilesHooks& hooks
+)
+    : model(screen), selection_(selection), destination_(destination), hooks_(hooks) {
+}
+
+KingdomsScreen::~KingdomsScreen() {
+    release();
+}
+
+void KingdomsScreen::step(Step next) {
+    model.step = next;
+    model.scroll_points = 0;
+    model.sheet = view::Sheet::none;
+}
+
+void KingdomsScreen::problem(Problem reason, std::string message) {
+    model.problem = reason;
+    model.detail = std::move(message);
+    step(Step::problem);
+}
+
+bool KingdomsScreen::open(Search search) {
+    if (!selection_)
+        return false;
+    model.kingdoms = true;
+    model.offers_pick_folder = true;
+    update_space();
+    if (!model.offers_copy_yourself)
+        offer_installs(search);
+    return true;
+}
+
+bool KingdomsScreen::system_picker() const {
+    return model.kingdoms && !hooks_.show_picker;
+}
+
+bool KingdomsScreen::busy() const {
+    return model.kingdoms && model.step == Step::copying;
+}
+
+std::size_t KingdomsScreen::held() const {
+    return source_.empty() ? 0 : 1;
+}
+
+void KingdomsScreen::release() {
+    oa::base::threads::join_thread(thread_);
+    if (!source_.empty() && hooks_.release_source)
+        hooks_.release_source(hooks_.context, path_to_utf8(source_).c_str());
+    source_.clear();
+}
+
+bool KingdomsScreen::poll() {
+    if (!finished_.exchange(false))
+        return false;
+    release();
+    if (error_.empty())
+        ready();
+    else
+        problem(Problem::staging_unwritable, error_);
+    return true;
+}
+
+void KingdomsScreen::update_space() {
+    model.copy_bytes = 0;
+    for (std::size_t index = 0; index < model.parts.size(); ++index) {
+        const auto& row = model.parts.at(index);
+        switches_.copy[index] = row.on;
+        if (row.on)
+            model.copy_bytes += row.bytes;
+    }
+    model.need_bytes = model.copy_bytes;
+    const auto free = free_space_at(hooks_, destination_);
+    model.free_known = free.has_value();
+    model.free_bytes = free.value_or(0);
+    model.space_short = free && *free < model.need_bytes;
+}
+
+void KingdomsScreen::offer_installs(Search search) {
+    installs_ = search();
+    for (const auto& install : installs_) {
+        const bool kingdoms = install.game_id == "kingdoms";
+        const bool playable = kingdoms
+                                  ? game_files::kingdoms_presence(install.folder).runtime_accepts
+                                  : usable(inspect_game_install(install.folder));
+        model.found_install = installs_.size() == 1 && playable;
+        model.nested.push_back(
+            std::string(kingdoms ? "TA: Kingdoms" : "Total Annihilation") + " · " + install.where +
+            (playable ? " · Playable · " : " · Incomplete · ") + path_to_utf8(install.folder)
+        );
+    }
+    if (!installs_.empty()) {
+        model.choosing_install = true;
+        step(view::Step::nested_offer);
+    }
+}
+
+view::Outcome
+KingdomsScreen::picked(FolderPick result, const fs::path& folder, const std::string& error) {
+    if (result == FolderPick::cancelled)
+        return {};
+    release();
+    if (result == FolderPick::unavailable) {
+        problem(view::Problem::picker_failed, error);
+        return {};
+    }
+    const auto report = kingdoms_presence(folder);
+    if (!model.offers_copy_yourself) {
+        if (report.runtime_accepts || usable(inspect_game_install(folder))) {
+            *selection_ = {folder, report.runtime_accepts ? "kingdoms" : "totala", {}};
+            return {view::Command::play};
+        }
+    } else {
+        source_ = folder;
+    }
+    if (!report.runtime_accepts) {
+        release();
+        problem(view::Problem::cannot_play, "Choose a Kingdoms folder with a readable data.hpi.");
+        return {};
+    }
+    std::error_code failure;
+    if (fs::equivalent(folder, destination_, failure)) {
+        release();
+        ready();
+        return {};
+    }
+    model.location = path_to_utf8(folder.filename());
+    model.parts.clear();
+    std::array<bool, view::kingdoms_part_count> present{};
+    for (std::size_t i = 0; i < present.size(); ++i)
+        present[i] = report.parts.at(i).present;
+    const auto choices = view::kingdoms_part_choices(present);
+    for (std::size_t i = 0; i < choices.size(); ++i) {
+        view::PartRow row;
+        row.kind = choices.at(i).kind;
+        if (!choices.at(i).optional)
+            row.files = "data.hpi";
+        row.bytes = report.parts.at(i).bytes;
+        row.count = report.parts.at(i).files;
+        row.mark = present[i] ? view::Mark::found : view::Mark::missing;
+        row.has_switch = choices.at(i).optional && present[i];
+        row.on = present[i] && choices.at(i).on;
+        model.parts.push_back(std::move(row));
+    }
+    model.source_checked = true;
+    update_space();
+    step(view::Step::ready_to_copy);
+    return {};
+}
+
+void KingdomsScreen::copy() {
+    error_.clear();
+    model.progress.total_bytes = model.copy_bytes;
+    step(view::Step::copying);
+    const auto work = [](void* context) {
+        auto& state = *static_cast<KingdomsScreen*>(context);
+        const auto& destination = state.destination_;
+        // Publish only a checked copy. Never overlay an existing game or follow
+        // an existing staging folder into the player's files.
+        const auto staging = destination.parent_path() / "Kingdoms.incoming";
+        try {
+            fs::create_directories(destination.parent_path());
+            if (!fs::create_directory(staging)) {
+                state.error_ = "The incoming game folder is already in use.";
+            } else {
+                std::error_code error;
+                if (game_files::copy_kingdoms_folder(
+                        state.source_, staging, state.switches_, &state.error_
+                    )) {
+                    fs::rename(staging, destination, error);
+                    if (error)
+                        state.error_ = error.message();
+                } else if (state.error_.empty()) {
+                    state.error_ = "The game files could not be copied.";
+                }
+                if (!state.error_.empty())
+                    fs::remove_all(staging, error);
+            }
+        } catch (const std::exception& error) {
+            state.error_ = error.what();
+        }
+        state.finished_.store(true);
+    };
+    if (!oa::base::threads::start_thread(thread_, work, this))
+        problem(view::Problem::staging_unwritable, "The copy could not start.");
+}
+
+void KingdomsScreen::ready() {
+    const auto& folder = destination_;
+    const auto report = game_files::kingdoms_presence(folder);
+    if (!report.runtime_accepts) {
+        problem(
+            view::Problem::cannot_play, "Kingdoms needs a readable data.hpi in the Kingdoms folder."
+        );
+        return;
+    }
+    std::array<bool, view::kingdoms_part_count> present{};
+    model.uses_bytes = 0;
+    for (std::size_t i = 0; i < present.size(); ++i) {
+        present[i] = report.parts.at(i).present;
+        model.uses_bytes += report.parts.at(i).bytes;
+    }
+    model.ready_summary = view::kingdoms_ready_text(present);
+    *selection_ = {folder, "kingdoms", {}};
+    step(view::Step::ready_to_play);
+}
+
+view::Outcome KingdomsScreen::handle(Outcome outcome) {
+    using view::Command;
+    if (busy())
+        return {};
+    if (model.step == Step::ready_to_copy)
+        update_space();
+    switch (outcome.command) {
+    case Command::choose_totala:
+        *selection_ = {{}, "totala", {}};
+        return {Command::play};
+    case Command::use_nested:
+        return picked(FolderPick::chosen, installs_.at(outcome.index).folder, {});
+    case Command::check_copied:
+        ready();
+        break;
+    case Command::recheck_space:
+        update_space();
+        if (!model.space_short)
+            step(Step::ready_to_copy);
+        break;
+    case Command::start_copy:
+        if (model.space_short)
+            problem(Problem::short_space, {});
+        else
+            copy();
+        break;
+    case Command::back:
+        release();
+        model.choosing_install = false;
+        model.found_install = false;
+        model.nested.clear();
+        model.parts.clear();
+        step(Step::first_run);
+        break;
+    case Command::retry:
+        return {Command::pick_game_folder};
+    default:
+        return outcome;
+    }
+    return {};
+}
+
+} // namespace oa::app::game_files

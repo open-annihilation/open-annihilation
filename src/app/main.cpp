@@ -11,6 +11,8 @@
 #include "graphics_card.hpp"
 #include "oa/app/shell/graphics_report.hpp"
 #include "game_files_screen.hpp"
+#include "oa/app/kingdoms_start.hpp"
+#include "oa/app/kingdoms_check.hpp"
 #include "mod_install_watch.hpp"
 #include "pad_state.hpp"
 #include "oa/app/shell/render_host.hpp"
@@ -863,6 +865,43 @@ void arm_icloud_wait(const Options& options) {
     set_evicted_archive_hold(hold_icloud_archive_read, nullptr);
 }
 
+/// Opens the window for the Kingdoms folder chooser and Game files.
+///
+/// @param options the start's options
+/// @param paths the copy's destination
+/// @param[out] selection the game and folder Play starts
+/// @return true when the player chose Play
+[[nodiscard]] bool choose_kingdoms_files(
+    const Options& options,
+    const game_files::ImportPaths& paths,
+    game_files::LocatedInstall& selection
+) {
+    GameFilesScreenCheckHooks check;
+    if constexpr (self_checks_built) {
+        if (options.check_game_files) {
+            set_game_files_hooks(
+                kingdoms_check().install(path_to_utf8(fs::absolute(options.game_files_source)))
+            );
+            check = {&kingdoms_check(), KingdomsCheck::pass<GameFilesScreen>};
+        }
+    }
+    select_tone_set(&oa::platform::kingdoms());
+    HostDisplay display;
+    display.initialize(options);
+    const GameFilesScreenRequest request{
+        .window = display.window,
+        .renderer = display.renderer_host.renderer(),
+        .host = &display.renderer_host,
+        .paths = paths,
+        .version = game_files_version_text(),
+        .preferences_file = options.preferences_file,
+        .user_folder = paths.documents,
+        .selection = &selection,
+        .check = check,
+    };
+    return run_game_files_screen(request) == GameFilesEnd::play;
+}
+
 /// Runs the Game files screen until the game folder resolves: the window
 /// opens first, once, and stays for the game. Each PLAY resolves the folder
 /// again; a refused folder opens the screen again with the reason.
@@ -1062,7 +1101,7 @@ class ModSwitchMemory {
 int game_files_status([[maybe_unused]] const Options& options, int status) {
     if constexpr (self_checks_built)
         if (options.check_game_files)
-            return finish_game_files_check(options, status);
+            return finish_files_check(options, status, finish_game_files_check);
     return status;
 }
 
@@ -2793,22 +2832,15 @@ int main(int argc, char** argv) {
         // Another game's start runs here, before this game's log capture and
         // before an unconfirmed update can restart this game.
         if (!parsed.game.empty()) {
-            const auto starts = registered_game_starts();
-            const GameStart* chosen = find_game_start(starts, parsed.game);
-            if (chosen == nullptr)
-                throw std::runtime_error("--game must be " + game_start_ids(starts));
-            if (chosen->start != nullptr) {
-                // game_dir holds only what --game-dir named until main()
-                // looks for this game's folder, further on.
-                GameStartFacts facts;
-                facts.folder = parsed.game_dir;
-                facts.command_words = parsed.command_words;
-                facts.headless = parsed.headless_check;
-                facts.snapshot = parsed.snapshot;
-                facts.frame_limit = parsed.frame_limit;
-                facts.input_events = parsed.input_events;
-                return chosen->start(facts);
-            }
+            const auto status = game_files::start_named_game(
+                parsed,
+                registered_game_starts(),
+                game_files_hooks(),
+                oa::platform::environment_value("OA_KINGDOMS_GAME_DIR").value_or(""),
+                choose_kingdoms_files
+            );
+            if (status)
+                return game_files_status(parsed, *status);
         }
         // Only a game started by --game reads its input from a file.
         if (!parsed.input_events.empty())

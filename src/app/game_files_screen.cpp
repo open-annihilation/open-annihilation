@@ -9,6 +9,7 @@
 // Language dialog.
 #include "game_files_screen.hpp"
 
+#include "oa/app/kingdoms_screen.hpp"
 #include "game_files_paint.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "render_state.hpp"
@@ -148,32 +149,7 @@ constexpr std::array<game_files::Part, 7> shown_parts{
     return text;
 }
 
-/// Returns the bytes free on the volume of a folder, or of its nearest existing parent.
-///
-/// @param hooks the platform's hooks
-/// @param folder the folder
-/// @return the bytes free; nothing when they cannot be read
-[[nodiscard]] std::optional<uint64_t> free_space_at(const GameFilesHooks& hooks, fs::path folder) {
-    std::error_code error;
-    while (!folder.empty() && !fs::exists(folder, error)) {
-        fs::path parent = folder.parent_path();
-        if (parent == folder)
-            break;
-        folder = std::move(parent);
-    }
-    if (folder.empty())
-        return std::nullopt;
-    if (hooks.free_space != nullptr) {
-        uint64_t bytes = 0;
-        if (hooks.free_space(hooks.context, path_to_utf8(folder).c_str(), &bytes))
-            return bytes;
-        return std::nullopt;
-    }
-    const auto info = fs::space(folder, error);
-    if (error)
-        return std::nullopt;
-    return static_cast<uint64_t>(info.available);
-}
+using game_files::free_space_at;
 
 /// Sums the sizes of the files under a folder.
 ///
@@ -293,6 +269,11 @@ struct GameFilesScreen::State {
     State(const State&) = delete;
     State& operator=(const State&) = delete;
 
+    /// The picker sources the active screen holds.
+    [[nodiscard]] std::size_t held_count() const noexcept {
+        return model.kingdoms ? kingdoms_.held() : picked_.size();
+    }
+
     /// Opens the fonts and fills the first model.
     void start();
     /// Runs one pass of the loop.
@@ -320,8 +301,6 @@ struct GameFilesScreen::State {
     GameFilesScreen* check_screen_{}; ///< the check's view of the screen
     bool language_open{};             ///< the Language dialog is up
     bool picker_waiting{};            ///< a picker's answer is awaited
-
-    std::size_t held_count() const noexcept { return picked_.size(); } ///< sources held
 
   private:
 
@@ -404,6 +383,11 @@ struct GameFilesScreen::State {
     // The press under way, and the control it went down on.
     WindowPress press_{};
     view::Control press_control_{};
+
+    // The Kingdoms rows and copy share the window, input and picker with Total Annihilation.
+    game_files::KingdomsScreen kingdoms_{
+        model, request_.selection, request_.paths.game_folder, hooks_
+    };
 
     // The import.
     std::unique_ptr<game_files::SourceScan> scanner_{};
@@ -494,6 +478,8 @@ void GameFilesScreen::State::start() {
                                : nullptr;
         model.words[which] = word != nullptr ? word : "";
     }
+    if (kingdoms_.open())
+        return refresh_viewport();
     model.backed_up = backed_up_;
     if (request_.recovery.outcome == game_files::Recovery::copy_waiting && request_.recovery.state)
         waiting_ = request_.recovery.state;
@@ -537,6 +523,8 @@ int32_t GameFilesScreen::State::player_wait_ms() const noexcept {
                                          (run_stage_ != game_files::RunStage::checked &&
                                           run_stage_ != game_files::RunStage::stopped &&
                                           run_stage_ != game_files::RunStage::failed));
+    if (kingdoms_.busy())
+        return worker_wait_ms;
     if (scan_pending || run_pending || progress_dirty_)
         return worker_wait_ms;
     if (picker_waiting)
@@ -801,6 +789,8 @@ void GameFilesScreen::State::take_outcome(view::Outcome outcome) {
     if (outcome.command == view::Command::none)
         return;
     dirty_ = true;
+    if (model.kingdoms)
+        return act(kingdoms_.handle(outcome));
     // A switch flipped by the press is read back before anything acts on the plan.
     if (model.step == view::Step::ready_to_copy)
         read_switches();
@@ -851,6 +841,8 @@ void GameFilesScreen::State::present() {
 // The workers
 
 void GameFilesScreen::State::poll_workers() {
+    if (kingdoms_.poll())
+        dirty_ = true;
     poll_scan();
     poll_run();
 }
@@ -1029,6 +1021,18 @@ void GameFilesScreen::State::update_progress(const game_files::RunSnapshot& snap
 void GameFilesScreen::State::show_picker(PickKind kind) {
     pick_kind_ = kind;
     retry_ = Retry::picker;
+    if (kingdoms_.system_picker()) {
+        fs::path folder;
+        std::string error;
+        const auto result = pick_folder_with_dialog(
+            {},
+            "Choose your Total Annihilation or TA: Kingdoms folder",
+            &folder,
+            &error,
+            request_.window
+        );
+        return act(kingdoms_.picked(result, folder, error));
+    }
     if (hooks_.show_picker == nullptr) {
         show_problem(view::Problem::picker_failed, "this system offers no file picker");
         return;
@@ -1076,6 +1080,8 @@ void GameFilesScreen::State::deliver_picker_answer() {
     }
     if (answer.paths.empty())
         return; // Cancelled: nothing changes and nothing is said.
+    if (model.kingdoms)
+        return act(kingdoms_.picked(FolderPick::chosen, path_from_utf8(answer.paths.front()), {}));
     picked_ = answer.paths;
     picked_movable_ = answer.movable;
     SourceKind kind = SourceKind::game_folder;
@@ -1729,6 +1735,7 @@ void GameFilesScreen::State::fill_manage() {
 void GameFilesScreen::State::act(view::Outcome outcome) {
     switch (outcome.command) {
     case view::Command::none:
+    case view::Command::choose_totala:
     case view::Command::redraw:
         return;
     case view::Command::pick_game_folder:

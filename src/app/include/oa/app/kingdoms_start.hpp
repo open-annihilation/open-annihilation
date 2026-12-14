@@ -1,0 +1,109 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#pragma once
+
+#include "oa/app/game_files_import.hpp"
+#include "oa/app/shell/game_starts.hpp"
+#include <algorithm>
+#include <functional>
+#include <iostream>
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <string_view>
+
+namespace oa::app::game_files {
+
+/// The options needed by the Kingdoms folder chooser.
+struct KingdomsFolders {
+    std::optional<fs::path> preferences_file{};
+    std::optional<fs::path> user_folder{};
+    bool unattended{};
+    bool no_game_files_screen{};
+    bool check_game_files{};
+    bool folder_route{true};
+    fs::path game_files_source{};
+};
+
+/// Opens Game files and fills the selection on Play. False means the player quit.
+using ChooseFolder = std::function<bool(const ImportPaths&, LocatedInstall&)>;
+
+/// Returns the game's folder on a device, or the player's desktop folder.
+///
+/// @param options the start's options
+/// @param hooks the platform's folder
+/// @param choose opens the Game files screen
+/// @return the chosen installation, or nothing when the player quit
+[[nodiscard]] std::optional<LocatedInstall> kingdoms_files(
+    const KingdomsFolders& options, const GameFilesHooks& hooks, const ChooseFolder& choose
+);
+
+/// Runs a named game, resolving the Kingdoms folder first when necessary.
+/// A desktop remembers the chosen installation. A device plays its own copy.
+///
+/// @param options the start's options, updated with the chosen game and folder
+/// @param starts the games this build can start
+/// @param hooks the platform's folder, if any
+/// @param environment the folder named by OA_KINGDOMS_GAME_DIR
+/// @param choose opens the folder chooser if no usable folder was found
+/// @param output where the check reports its copy
+/// @return the exit status, or nothing to continue with Total Annihilation
+template <class Command, class Choose>
+[[nodiscard]] std::optional<int> start_named_game(
+    Command& options,
+    std::span<const GameStart> starts,
+    const GameFilesHooks& hooks,
+    std::string_view environment,
+    Choose choose,
+    std::ostream& output = std::cout
+) {
+    const GameStart* chosen = find_game_start(starts, options.game);
+    if (!chosen)
+        throw std::runtime_error("--game must be " + game_start_ids(starts));
+    if (chosen->id == "kingdoms" && options.game_dir.empty() &&
+        (options.check_game_files ||
+         (environment.empty() && (!options.unattended || options.preferences_file)))) {
+        options.game = "kingdoms";
+        const KingdomsFolders folders{
+            .preferences_file = options.preferences_file,
+            .user_folder = options.user_folder,
+            .unattended = options.unattended,
+            .no_game_files_screen = options.no_game_files_screen,
+            .check_game_files = options.check_game_files,
+            .folder_route = options.game_files_route == decltype(options.game_files_route)::folder,
+            .game_files_source = options.game_files_source,
+        };
+        const auto selection =
+            kingdoms_files(folders, hooks, [&](const ImportPaths& paths, LocatedInstall& answer) {
+                return choose(options, paths, answer);
+            });
+        if (!selection)
+            return 0;
+        options.game_dir = selection->folder;
+        options.game = selection->game_id;
+        chosen = find_game_start(starts, options.game);
+        if (!chosen)
+            throw std::runtime_error("The selected game is unavailable.");
+        if (options.check_game_files) {
+            output << "Kingdoms copy: " << path_to_utf8(options.game_dir) << '\n';
+            std::erase_if(options.command_words, [](const std::string& word) {
+                return word == "--check-game-files" || word == "--game-files-source" ||
+                       word == "--game-files-route";
+            });
+            options.headless_check = true;
+        }
+    }
+    if (!chosen->start)
+        return std::nullopt;
+    return chosen->start({
+        .folder = options.game_dir,
+        .command_words = options.command_words,
+        .headless = options.headless_check,
+        .snapshot = options.snapshot,
+        .input_events = options.input_events,
+        .frame_limit = options.frame_limit,
+    });
+}
+
+} // namespace oa::app::game_files

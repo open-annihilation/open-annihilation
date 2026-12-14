@@ -123,6 +123,20 @@ std::string part_kind_name(PartKind kind) {
         return tr("The Total Annihilation demo (1997)");
     case PartKind::demo_data:
         return tr("The demo's unpacked data");
+    case PartKind::kingdoms_base:
+        return tr("TA: Kingdoms");
+    case PartKind::kingdoms_iron_plague:
+        return tr("Iron Plague");
+    case PartKind::kingdoms_online:
+        return tr("The Boneyards and the Darien Crusades");
+    case PartKind::kingdoms_movies:
+        return tr("Movies");
+    case PartKind::kingdoms_music:
+        return tr("Music");
+    case PartKind::kingdoms_maps:
+        return tr("Extra maps");
+    case PartKind::kingdoms_atlas:
+        return tr("Atlas of Darien");
     }
     return {};
 }
@@ -190,6 +204,15 @@ std::string part_detail(const Model& model, const PartRow& row) {
         return tr("installer recognised by its size; checked when it is unpacked");
     case PartKind::demo_data:
         return tr("no longer used now that the full game is here");
+    case PartKind::kingdoms_base:
+        return row.files;
+    case PartKind::kingdoms_iron_plague:
+    case PartKind::kingdoms_online:
+    case PartKind::kingdoms_movies:
+    case PartKind::kingdoms_music:
+    case PartKind::kingdoms_maps:
+    case PartKind::kingdoms_atlas:
+        return choosing ? tr("optional") : row.files;
     }
     return {};
 }
@@ -264,6 +287,13 @@ ProblemContent problem_content(const Model& model) {
         content.title = tr("These files cannot be played");
         content.glyph = Glyph::cross;
         content.colour = red_colour;
+        if (model.kingdoms) {
+            if (!model.detail.empty())
+                content.paragraphs.push_back(model.detail);
+            content.paragraphs.push_back(tr("Choose the Kingdoms folder that holds data.hpi."));
+            content.actions = {choose_folder("Choose another folder", Role::button_main), back};
+            break;
+        }
         content.paragraphs.push_back(
             model.detail.empty()
                 ? tr(oa::platform::game_in_play().folder_may_be_missing_marker)
@@ -490,6 +520,21 @@ SheetContent sheet_content(const Model& model) {
     const std::string device = platform_word(model, word_device);
     switch (model.sheet) {
     case Sheet::none:
+        if (model.found_install) {
+            content.title = tr("Game folder found");
+            content.paragraphs = model.nested;
+            content.actions = {
+                action(
+                    "Use this folder",
+                    {ControlKind::nested_choice},
+                    Command::use_nested,
+                    Role::button_main
+                ),
+                action(
+                    "Choose another folder", {ControlKind::choose_folder}, Command::pick_game_folder
+                ),
+            };
+        }
         break;
     case Sheet::stop:
         content.title = tr("Stop copying?");
@@ -799,3 +844,29 @@ bool change_waits(const Model& model) noexcept {
 }
 
 } // namespace oa::ui::game_files::detail
+
+namespace oa::ui::game_files {
+
+std::array<KingdomsPartChoice, kingdoms_part_count>
+kingdoms_part_choices(const std::array<bool, kingdoms_part_count>& present) {
+    constexpr PartKind kinds[] = {
+        PartKind::kingdoms_base,
+        PartKind::kingdoms_iron_plague,
+        PartKind::kingdoms_online,
+        PartKind::kingdoms_movies,
+        PartKind::kingdoms_music,
+        PartKind::kingdoms_maps,
+        PartKind::kingdoms_atlas,
+    };
+    std::array<KingdomsPartChoice, kingdoms_part_count> rows{};
+    for (std::size_t index = 0; index < kingdoms_part_count; ++index) {
+        rows[index].kind = kinds[index];
+        rows[index].title = detail::part_kind_name(kinds[index]);
+        rows[index].optional = kinds[index] != PartKind::kingdoms_base;
+        rows[index].present = present[index];
+        rows[index].on = true;
+    }
+    return rows;
+}
+
+} // namespace oa::ui::game_files

@@ -430,8 +430,17 @@ add_library(oa-app-game-files src/app/game_files_import.cpp src/app/game_files_s
 add_library(oa::app::game_files ALIAS oa-app-game-files)
 target_link_libraries(oa-app-game-files PUBLIC oa-app-headers oa-app-game-directory oa-app-mod-profile
   oa-base-threads oa-data-content-bundles PRIVATE oa-formats-zip oa-formats-inno-setup oa-formats-udif
-  oa-formats-hfsplus oa-formats-xar oa-formats-cpio oa-base-sha256 oa-platform-preferences
+  oa-formats-hfsplus oa-formats-xar oa-formats-cpio oa-formats-hpi oa-base-sha256 oa-platform-preferences
   oa-platform-shims oa-platform-game-installs oa-options)
+# Deciding which folder to play, the screen it opens and its native check
+# use the same game files and model as the app, without a window.
+add_library(oa-app-kingdoms-files src/app/kingdoms_start.cpp src/app/kingdoms_screen.cpp
+  src/app/kingdoms_check.cpp)
+add_library(oa::app::kingdoms_files ALIAS oa-app-kingdoms-files)
+target_link_libraries(oa-app-kingdoms-files PUBLIC oa-app-game-files oa-ui-game-files
+  oa-app-shell-user-folder oa-app-shell-game PRIVATE oa-options)
+
+add_subdirectory(src/app/game-files)
 # The player's folder, the renderer records and their files live in the app
 # shell (src/app/shell). The game shows a folder in the system's file
 # manager itself (user_folder_open.cpp, oa-app-shell-folder-open).
@@ -1664,7 +1673,8 @@ set(oa_game_libraries oa-formats-hpi oa-formats-json oa-app-game-options oa-app-
   oa-platform-display-modes oa-platform-display-modes-sdl
   oa-app-full-terrain oa-app-full-supersampling oa-app-full-fog oa-app-card-executor
   oa-present-gpu-world oa-app-full-models oa-app-shell-input oa-ui-paint oa-ui-kit
-  oa-ui-touch-gestures oa-ui-touch-hud oa-app-game-files oa-ui-game-files oa-app-package-install
+  oa-ui-touch-gestures oa-ui-touch-hud oa-app-game-files oa-ui-game-files oa-app-kingdoms-files
+  oa-app-package-install
   oa-app-map-packs
   oa-data-mutator-library
   oa-data-key-library
@@ -1828,6 +1838,15 @@ if(OA_BUILD_PLATFORM)
     # with oa_add_kingdoms_native_check (cmake/OaKingdomsGameData.cmake),
     # which adds it only when OA_KINGDOMS_GAME_DIR names a directory, and its
     # name starts with native-kingdoms-.
+    if(IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}")
+      find_package(Python3 COMPONENTS Interpreter QUIET)
+      if(Python3_Interpreter_FOUND)
+        oa_add_kingdoms_native_check(native-kingdoms-game-files ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_kingdoms_game_files.py"
+          $<TARGET_FILE:oa-game> --game kingdoms)
+        set_tests_properties(native-kingdoms-game-files PROPERTIES TIMEOUT 600)
+      endif()
+    endif()
     if(IS_DIRECTORY "${OA_GAME_DIR}")
       file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
       # Part way into the first Arm mission every cheat typed through the
