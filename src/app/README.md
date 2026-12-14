@@ -4292,8 +4292,11 @@ prompts, Settings › Updates and the headers name one state with one size.
   marks: spans around the parts of the turned view's scene, the graphics
   card's frame, the picture's copy, the effects, the overlays and the
   pointer's pick (`bench_timers::Span`), the parts of `draw_match_surface`
-  one after another (`bench_timers::mark`) and the atlas's and the scene's
-  counts. They are off in every run but a bench, where each mark costs one
+  one after another (`bench_timers::mark`), the loop's pass part by part
+  (`run_frame`, `idle_tick`, `render`), the present's parts and the Full
+  tier's card frame stage by stage (`present_full_match_layers`,
+  `finish_match_layers`), and the atlas's, the scene's and the card frame's
+  counts (`bench_timers::CardFrameCounts`, the FULL line). They are off in every run but a bench, where each mark costs one
   test of a flag; the match frame is drawn on one thread, which alone
   touches them. The stages' names stay the same from one release to the
   next, so that runs compare. `app-bench` tests the parts without a game,
