@@ -274,16 +274,12 @@ int32_t find_empty_high_squad_slot(const BuildSquadTable& table, const SquadLink
     return active->high;
 }
 
-int32_t sim_first_empty_high_slot(const OrderRoster& roster) noexcept {
+int32_t sim_first_empty_high_slot(const BuildSquadTable& table, const SquadLinks& links) noexcept {
+    OA_CHECK(&table == &active->group && &links == &active->hooks.build.links);
     for (int slot = 81; slot < active->order_slot; ++slot) {
-        OA_CHECK(
-            roster.slots[slot] && roster.slots[slot]->units.count == 1 &&
-            roster.slots[slot]->units.capacity == 1
-        );
+        OA_CHECK(!squad_list_empty(active->placed[slot].state));
     }
-    OA_CHECK(
-        roster.slots[active->order_slot] && roster.slots[active->order_slot]->units.count == 0
-    );
+    OA_CHECK(squad_list_empty(active->placed[active->order_slot].state));
     return active->order_slot;
 }
 

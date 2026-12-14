@@ -4,7 +4,8 @@
 // Factory build queue: strike, backup and VTOL squads, and the retarget walk.
 #pragma once
 
-#include "oa/kingdoms/sim/orders/builder_squads.hpp"
+#include "oa/kingdoms/sim/orders/builder_tick.hpp"
+#include "oa/kingdoms/sim/orders/build_sites.hpp"
 
 #include "oa/base/layout.h"
 
@@ -16,12 +17,19 @@
 namespace oa::kingdoms::sim::orders {
 
 /// Routines of this unit that have no body yet.
-inline constexpr std::array<std::string_view, 0> build_queue_not_implemented = {};
+inline constexpr std::array<std::string_view, 1> build_queue_not_implemented = {
+    "sim_tick_backup_squad"
+};
 
 /// Squads a computer player keeps above the twenty builder slots.
 inline constexpr int32_t k_high_slot_first = 0x51;
 inline constexpr int32_t k_high_slot_last = 0x5f;
-inline constexpr int32_t k_order_slot_count = 0x60;
+
+/// Strike squad words in SquadState::values. The paired slot, walk threshold
+/// and saved unit use the common squad indices.
+inline constexpr int32_t strike_progress = 2;
+inline constexpr int32_t strike_command = 3;
+inline constexpr int32_t strike_state = 5;
 
 /// Units gathered while a squad tick decides who is too hurt to keep building.
 ///
@@ -30,100 +38,28 @@ inline constexpr int32_t k_order_slot_count = 0x60;
 /// the program and names `dropped_units`.
 inline constexpr int32_t k_dropped_unit_limit = 10 * 500;
 
-/// Which computer squad a helper is.
-enum class SquadKind : uint32_t {
-    strike = 0,
-    backup = 1,
-    vtol = 2,
-};
-
-/// Prefix of an order node the build queue reads.
-///
-/// The node continues past the flags. Plan x and plan z are the point the
-/// close check measures.
-#pragma pack(push, 1)
-
-struct OrderNode {
-    uint8_t before_script[4]{};
-    uint8_t script{};
-    uint8_t before_plan_x[0x1d]{};
-    int32_t plan_x{};
-    uint8_t before_plan_z[4]{};
-    int32_t plan_z{};
-    uint8_t before_flags[0x2c]{};
-    uint32_t flags{};
-};
-
-#pragma pack(pop)
-
-OA_ASSERT_SIZE(OrderNode, 0x5e);
-OA_ASSERT_OFFSET(OrderNode, script, 4);
-OA_ASSERT_OFFSET(OrderNode, plan_x, 0x22);
-OA_ASSERT_OFFSET(OrderNode, plan_z, 0x2a);
-OA_ASSERT_OFFSET(OrderNode, flags, 0x5a);
-
-/// Order kept on a strike, backup or VTOL helper.
-///
-/// The unit span is the squad roster the builder-squad routines walk. The
-/// saved unit slot lives with `remember_build_unit`, not on this record.
-struct SquadBuildOrder {
-    /// Seat whose units an issue walks. May be null until the order is filled.
-    KingdomsPlayer* issuer{};
-    /// Word stored beside the issuer and passed to the formation slot.
-    int32_t issuer_word{};
-    /// Squad slot this order is tied to.
-    int32_t slot{};
-    /// Second value stored for the strike order.
-    int32_t stored{};
-    /// Count the paired-squad total is compared with.
-    int32_t progress{};
-    /// Command word. A strike order stores 6.
-    int32_t command{};
-    /// 0 idle, 1 held on the build point, 2 spread away from it.
-    int32_t state{};
-    /// Squad whose unit list this order walks.
-    Squad* squad{};
-};
-
-/// One computer player's squad table, including the high order slots.
-///
-/// Slots 0 through 20 are the same squads `group` names. Slots 0x51 through
-/// 0x5f are only in `slots`. A null squad is an empty slot.
-struct OrderRoster {
-    KingdomsPlayer* player{};
-    /// Seat byte copied onto a helper.
-    uint8_t seat{};
-    /// Returned when the activate gate is not open.
-    uint8_t gate_fallback{};
-    /// Set after the opening assignment has run once.
-    uint8_t opening_done{};
-    /// Unit the finished-unit walk will visit next. The walk steps first.
-    KingdomsUnit* cursor{};
-    Squad* slots[k_order_slot_count]{};
-    /// Low slots, for the empty-slot search the builder squads own.
-    SquadGroup* group{};
-};
-
-/// Helper bound to one computer squad.
-struct BuildQueueHelper {
-    /// Filled by `sim_init_squad_helper`. The method table is not stored.
-    SquadHelper base{};
-    OrderRoster* roster{};
-    SquadBuildOrder* order{};
-    /// Simulation tick this helper runs on next.
-    int32_t next_tick{};
-    SquadKind kind{};
-};
-
-/// Calls these routines make into routines that are not declared yet.
-///
-/// Each function must be set before it is used. A call through an unset one
-/// ends the program and names the hook. The program has no path that skips
-/// the call. `sim_minstd` is `random_bounded` and is not a hook: the caller
-/// owns the generator state, because the match has not declared where that
-/// state lives.
+/// Match records, reference lookups and calls into the computer player's seat
+/// and combat systems. A required binding that is missing ends the program.
 struct BuildQueueHooks {
     void* context{};
+
+    /// Squad and order references, search, script choice, seat pictures and pieces.
+    BuildSiteHooks sites{};
+    /// Where to queue a chosen script.
+    OrderQueueEnv* queue{};
+    /// Inclusive unit pool for the saved build slot.
+    UnitRange pool{};
+    /// Weapon scoring and the clear-target gate for nearby searches.
+    NearbyHooks nearby{};
+    uint8_t block_when_clear{};
+
+    /// The builder routines use their seat's low slots and squad views.
+    /// Resolve a state reference to its current builder view, including the
+    /// same unit list. Assignment updates both views before returning.
+    SquadHelper* (*builder_at)(void* context, oa_ref32 state){};
+    SquadGroup* group{};
+    /// Primary sites for the opening claim on slot one.
+    BuildSiteSpan primary{};
 
     /// Builder-squad calls. Required when a routine sums weapons, walks
     /// builders, searches an empty low slot, opens the activate gate, or
@@ -143,88 +79,17 @@ struct BuildQueueHooks {
     /// Unit carrying this one. Called only when the carrier reference is set.
     KingdomsUnit* (*unit_carrier)(void* context, const KingdomsUnit& unit){};
 
-    /// Order node, or null when the unit has none. Called only when the node
-    /// reference is set.
-    const OrderNode* (*order_node)(void* context, const KingdomsUnit& unit){};
-
-    /// Low byte of the order-stage query.
-    ///
-    /// 1 on the first call, or 2 on the second, means the squad is already
-    /// placed. The hook returns that byte.
-    uint8_t (*order_stage)(void* context, const KingdomsUnit& unit){};
-
     /// Nonzero when the motion record's gate at +4 is set. Called only when
     /// the unit's motion reference is set. The whole register is read.
     int32_t (*motion_gate)(void* context, const KingdomsUnit& unit){};
 
-    /// Low byte of the helper's anchor query. Writes three world dwords.
-    ///
-    /// The query is the helper's second method. Zero means the tick stops.
-    uint8_t (*helper_anchor)(void* context, BuildQueueHelper& helper, int32_t out[3]){};
-
-    /// Low byte of a squad slot's anchor query. Writes three world dwords.
-    ///
-    /// The query is the slot object's second method. Zero skips the radius.
-    uint8_t (*slot_anchor)(void* context, Squad& slot, int32_t out[3]){};
-
-    /// Nearest nonempty squad slot to `point`, or 0.
-    ///
-    /// Three arguments: the roster, the point, and the minimum category sum.
-    /// A slot whose category sum is below that minimum is skipped. The whole
-    /// register is the slot index.
-    int32_t (*nearest_slot)(
-        void* context, const OrderRoster& roster, const int32_t point[3], int32_t minimum
-    ){};
-
-    /// Writes the search radius through `radius` and returns the low byte.
-    ///
-    /// Thiscall on the slot. The stack arguments are `spacing` then the
-    /// radius pointer. Zero skips the order.
-    uint8_t (*search_radius)(void* context, Squad& slot, int32_t spacing, int32_t* radius){};
-
-    /// Byte of the script chosen for `command`.
-    ///
-    /// The first argument is the caller's one-byte buffer. The hook writes
-    /// the script there and returns a pointer to that byte. This hook returns
-    /// the byte. Zero means no script was chosen. The point may be null only
-    /// when the caller passed none; these callers always pass a point.
-    uint8_t (*choose_script)(
-        void* context,
-        uint8_t* script_out,
-        int32_t command,
-        KingdomsUnit& unit,
-        int32_t zero,
-        const int32_t* point,
-        int32_t tail
-    ){};
-
-    /// Queues the built order. Eleven values, first the script byte.
-    ///
-    /// The sixth value is the search radius for a unit that left the squad,
-    /// and 0 when the order uses the remembered unit's position. That order
-    /// passes -1 as the seventh value. The hook takes every argument.
-    void (*issue_built)(
-        void* context,
-        uint8_t script,
-        int32_t zero_a,
-        KingdomsUnit& unit,
-        int32_t zero_b,
-        const int32_t* point,
-        int32_t radius,
-        int32_t zero_c,
-        int32_t zero_d,
-        int32_t zero_e,
-        int32_t zero_f,
-        int32_t zero_g
-    ){};
-
     /// Issues one command to every matching live unit of the issuer.
     ///
     /// Eight arguments. The first is the seat whose unit window
-    /// is walked. `last` is -1 for a backup squad and 0 for a VTOL squad.
+    /// is walked, and may be null. `last` is -1 for a backup squad and 0 for a VTOL squad.
     void (*issue_matching)(
         void* context,
-        KingdomsPlayer& issuer,
+        KingdomsPlayer* issuer,
         int32_t issuer_word,
         int32_t command,
         int32_t zero_a,
@@ -247,42 +112,8 @@ struct BuildQueueHooks {
     ///
     /// The whole index register is written. A drain loop calls this until the
     /// list it is walking is empty, so the hook removes the unit from that
-    /// list. The index is the first word after the callback list; the unit
-    /// record does not name it, and `unit_squad_index` is the split the
-    /// builder squads already publish.
+    /// list and updates the unit's squad index.
     void (*assign_squad)(void* context, KingdomsUnit& unit, int32_t squad_index){};
-
-    /// Clears the unit's current order. The second argument is 0.
-    void (*clear_order)(void* context, KingdomsUnit& unit, int32_t zero){};
-
-    /// Writes standing fire order `mode` into the unit flags. These callers
-    /// pass 2.
-    void (*standing_fire)(void* context, KingdomsUnit& unit, int32_t mode){};
-
-    /// Remembers `unit` as the build target, or clears it when `unit` is null.
-    ///
-    /// Thiscall on the helper, one stack argument. Stores the unit's slot
-    /// index, or 0 when the unit is missing or not alive.
-    void (*remember_build_unit)(void* context, BuildQueueHelper& helper, KingdomsUnit* unit){};
-
-    /// Alive unit whose slot index was remembered, or null.
-    ///
-    /// Thiscall on the helper, no stack arguments. The whole register is the
-    /// unit pointer. Null when the slot is 0, outside the unit window, or dead.
-    KingdomsUnit* (*remembered_build_unit)(void* context, BuildQueueHelper& helper){};
-
-    /// Combined unit count of this order and the squad named by its slot.
-    ///
-    /// Thiscall on the helper, no stack arguments. The whole register is the
-    /// count, compared with the order's progress.
-    int32_t (*paired_squad_count)(void* context, BuildQueueHelper& helper){};
-
-    /// Low byte. Nonzero when any live unit of the seat lies inside the radius.
-    ///
-    /// Three arguments: the seat byte, the point, and the radius.
-    uint8_t (*point_occupied)(
-        void* context, uint8_t seat, const int32_t point[3], int32_t radius
-    ){};
 
     /// Low byte of the placement probe.
     ///
@@ -300,43 +131,9 @@ struct BuildQueueHooks {
         int32_t zero
     ){};
 
-    /// Claims the build site on slot 1. The argument is the seat's roster flag,
-    /// widened from the byte. Thiscall on that slot.
-    void (*claim_build_site)(void* context, Squad& slot, int32_t roster_flag){};
-
     /// Sample mark. 0x21 before a placement and 0x22 after it succeeds, and
     /// only when phase marks are on.
     void (*phase_sample)(void* context, KingdomsGame& game, int32_t mark){};
-
-    /// Appends live units inside the squared radius. Returns how many.
-    ///
-    /// Five arguments: the seat byte, the point, the radius, a zero, and the
-    /// mark byte taken from the top of the retarget argument. Writes into
-    /// `out`, which holds `capacity` pointers. A full list ends the program
-    /// and names `nearby_units`. The hook takes its arguments.
-    int32_t (*gather_sorted)(
-        void* context,
-        uint8_t seat,
-        const int32_t point[3],
-        uint16_t radius,
-        int32_t zero,
-        uint8_t mark,
-        KingdomsUnit** out,
-        int32_t capacity
-    ){};
-
-    /// Appends live units from the seat's third list. Same bound and cleanup
-    /// as `gather_sorted`.
-    int32_t (*gather_third)(
-        void* context,
-        uint8_t seat,
-        const int32_t point[3],
-        uint16_t radius,
-        int32_t zero,
-        uint8_t mark,
-        KingdomsUnit** out,
-        int32_t capacity
-    ){};
 
     /// Live unit named by the weapon aim, or null after the aim is cleared.
     ///
@@ -366,12 +163,6 @@ struct BuildQueueHooks {
         void* context, const KingdomsUnitDef& definition, int32_t weapon_index, uint16_t type_index
     ){};
 
-    /// Lowest-scored live unit near this one for the weapon, or null.
-    ///
-    /// Three arguments: the unit, the weapon index, and 1. The whole register
-    /// is the unit pointer.
-    KingdomsUnit* (*pick_nearby)(void* context, KingdomsUnit& unit, int32_t weapon_index){};
-
     /// Stores `target` on the weapon slot.
     void (*store_target)(
         void* context, KingdomsUnit& unit, KingdomsUnit& target, int32_t weapon_index
@@ -389,9 +180,9 @@ struct BuildQueueHooks {
 /// First empty slot from 0x51 through 0x5f, or 0 when every one of those slots
 /// still has units.
 ///
-/// A slot is empty when it has no squad or that squad's unit list is empty.
-/// The search runs from 0x51 upward and stops at the first empty slot.
-[[nodiscard]] int32_t sim_first_empty_high_slot(const OrderRoster& roster) noexcept;
+/// A squad with a missing or exhausted list is empty.
+[[nodiscard]] int32_t
+sim_first_empty_high_slot(const BuildSquadTable& roster, const SquadLinks& links) noexcept;
 
 /// Nearest builder slot for a strike squad.
 ///
@@ -399,57 +190,48 @@ struct BuildQueueHooks {
 /// again. A sum of 100 or more is taken a second time and that second result
 /// is the minimum. The nearest slot at that minimum is used. When it is 0 the
 /// search is repeated with a minimum of 0. When that is also 0 the slot is 2.
-[[nodiscard]] int32_t sim_strike_builder_slot(
-    BuildQueueHelper& helper, const int32_t point[3], const BuildQueueHooks& hooks
-);
+[[nodiscard]] int32_t
+sim_strike_builder_slot(BuildSquad& helper, const int32_t point[3], const BuildQueueHooks& hooks);
 
 /// Nearest builder slot for a VTOL squad. Same steps as the strike slot.
-[[nodiscard]] int32_t sim_vtol_builder_slot(
-    BuildQueueHelper& helper, const int32_t point[3], const BuildQueueHooks& hooks
-);
+[[nodiscard]] int32_t
+sim_vtol_builder_slot(BuildSquad& helper, const int32_t point[3], const BuildQueueHooks& hooks);
 
-/// Binds a strike helper.
-///
-/// Initialises the helper, clears the order state and progress, stores command
-/// 6, stores `slot` and `stored`, and remembers no build unit. Returns the
-/// helper.
-BuildQueueHelper& sim_make_strike_squad(
-    BuildQueueHelper& helper,
-    SquadGroup& group,
-    Squad& squad,
-    OrderRoster& roster,
-    SquadBuildOrder& order,
+/// Makes a strike squad with its operation table and seat. Clears progress,
+/// state and saved unit, sets command 6 and stores the paired slot and the
+/// distance threshold for the builder walk. Returns the squad.
+BuildSquad& sim_make_strike_squad(
+    BuildSquad& helper,
+    oa_ref32 table,
+    oa_ref32 state,
+    oa_ref32 operations,
     int32_t slot,
-    int32_t stored,
+    int32_t threshold,
     const BuildQueueHooks& hooks
 );
 
-/// Binds a backup helper and stores `slot` on the order.
-BuildQueueHelper& sim_make_backup_squad(
-    BuildQueueHelper& helper,
-    SquadGroup& group,
-    Squad& squad,
-    OrderRoster& roster,
-    SquadBuildOrder& order,
-    int32_t slot
+/// Makes a backup squad, stores its paired slot and returns the squad.
+BuildSquad& sim_make_backup_squad(
+    BuildSquad& helper,
+    oa_ref32 table,
+    oa_ref32 state,
+    oa_ref32 operations,
+    int32_t slot,
+    const BuildQueueHooks& hooks
 );
 
-/// Binds a VTOL helper.
-BuildQueueHelper& sim_make_vtol_squad(
-    BuildQueueHelper& helper,
-    SquadGroup& group,
-    Squad& squad,
-    OrderRoster& roster,
-    SquadBuildOrder& order
+/// Makes a VTOL squad without changing its state words. Returns the squad.
+BuildSquad& sim_make_vtol_squad(
+    BuildSquad& helper,
+    oa_ref32 table,
+    oa_ref32 state,
+    oa_ref32 operations,
+    const BuildQueueHooks& hooks
 );
 
-/// One backup tick.
-///
-/// The next tick is the simulation tick plus 150. When the order and the
-/// stored slot both have units, and the slot anchor is present, matching units
-/// are issued command 2 at that anchor. The last issue argument is -1.
+/// The backup squad's rally step is not implemented.
 void sim_tick_backup_squad(
-    BuildQueueHelper& helper, const KingdomsGame& game, const BuildQueueHooks& hooks
+    BuildSquad& helper, const KingdomsGame& game, const BuildQueueHooks& hooks
 );
 
 /// One VTOL tick.
@@ -470,10 +252,7 @@ void sim_tick_backup_squad(
 ///        height plus 65535, shifted up 16. A nonzero draw stores 0. The third
 ///        draw does the same for the east or west edge.
 void sim_tick_vtol_squad(
-    BuildQueueHelper& helper,
-    KingdomsGame& game,
-    uint32_t& random_state,
-    const BuildQueueHooks& hooks
+    BuildSquad& helper, KingdomsGame& game, uint32_t& random_state, const BuildQueueHooks& hooks
 );
 
 /// Assigns squads on the opening ticks, then the later formation and pad walks.
@@ -486,7 +265,7 @@ void sim_tick_vtol_squad(
 ///
 /// @quirk A negative search radius rejects a distance whose high half is 0.
 void sim_assign_opening_squads(
-    OrderRoster& roster,
+    BuildSquadTable& roster,
     KingdomsGame& game,
     UnitRange window,
     int32_t mission_kind,
@@ -498,26 +277,24 @@ void sim_assign_opening_squads(
 ///
 /// Runs only when the standing fire order is the middle value. A nearby unit
 /// is stored as the target. No nearby unit clears the aim.
-void sim_aim_builder_weapon(KingdomsUnit& unit, int32_t weapon_index, const BuildQueueHooks& hooks);
+void sim_aim_builder_weapon(
+    KingdomsUnit& unit, int32_t weapon_index, uint32_t& random_state, const BuildQueueHooks& hooks
+);
 
 /// Walks finished live units and retargets them.
 ///
 /// `units_per_player` is the signed count the walk divides by 30. It is not
-/// the match's 16-bit unit limit. `argument` is one stack dword: the low byte
-/// lets a command-fire weapon through, and the top byte is the gather mark.
-/// The cursor steps before the unit is tested. A unit that is not finished and
+/// the match's 16-bit unit limit. The low byte of `argument` lets a command-fire
+/// weapon through. The cursor is a unit reference in the contiguous unit pool.
+/// It steps before the unit is tested. A unit that is not finished and
 /// live does not count. The walk stops after one more finished unit than the
 /// quotient, or when the cursor returns to where it started.
 ///
-/// @quirk A negative quotient returns 1 and visits nobody.
-/// @quirk A walk that stops on the count, without wrapping, returns the low
-///        half of `units_per_player` times 0x88888889.
-/// @quirk A wrap returns the cursor saved at entry.
+/// A negative quotient visits nobody.
 /// @quirk A negative health compares as larger than a third of max damage, so
 ///        a commander with negative health is not marked hurt.
-/// @return the value described above. A cursor return is the unit's address.
-uintptr_t sim_retarget_finished_units(
-    OrderRoster& roster,
+void sim_retarget_finished_units(
+    BuildSquadTable& roster,
     KingdomsGame& game,
     UnitRange window,
     int32_t units_per_player,
@@ -544,10 +321,7 @@ uintptr_t sim_retarget_finished_units(
 /// @quirk The close test adds the high halves of the two squared deltas and
 ///        compares that sum with 2500. It does not take a square root.
 void sim_tick_build_queue(
-    BuildQueueHelper& helper,
-    KingdomsGame& game,
-    uint32_t& random_state,
-    const BuildQueueHooks& hooks
+    BuildSquad& helper, KingdomsGame& game, uint32_t& random_state, const BuildQueueHooks& hooks
 );
 
 } // namespace oa::kingdoms::sim::orders

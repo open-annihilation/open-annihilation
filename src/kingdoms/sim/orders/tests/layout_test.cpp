@@ -22,6 +22,7 @@
 namespace {
 
 constexpr std::string_view k_expected[] = {
+    "sim_tick_backup_squad",
     "sim_save_unit_type_name",
     "sim_lookup_unit_type_name",
     "sim_parse_build_script",

@@ -59,7 +59,7 @@ inline constexpr std::size_t not_implemented_count =
     order_reach_not_implemented.size() + construction_orders_not_implemented.size() +
     order_pieces_not_implemented.size() + seat_grids_not_implemented.size();
 
-static_assert(not_implemented_count == 15);
+static_assert(not_implemented_count == 16);
 
 /// Names of the routines declared here and not implemented yet, in unit order.
 [[nodiscard]] inline std::span<const std::string_view> not_implemented_routines() noexcept {

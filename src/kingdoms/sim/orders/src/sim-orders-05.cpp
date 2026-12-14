@@ -207,7 +207,7 @@ int32_t ready_count(const SquadState& state, int32_t category, const BuilderTick
     });
 }
 
-// The two empty-slot searches use only roster presence. Resolve the first
+// The low-slot search uses only roster presence. Resolve the first
 // entry of each occupied list, leaving empty lists null.
 template <int32_t First, int32_t Last>
 int32_t empty_slot(const BuildSquadTable& table, const BuilderTickHooks& hooks) {
@@ -216,25 +216,17 @@ int32_t empty_slot(const BuildSquadTable& table, const BuilderTickHooks& hooks) 
     KingdomsUnit* first[size]{};
     SquadGroup group{};
     SquadHelper helpers[size]{};
-    OrderRoster roster{};
     for (int32_t slot = First; slot <= Last; ++slot) {
         const auto& state = state_of(builder_at(table, slot, hooks), hooks);
         const int32_t index = slot - First;
-        if constexpr (Last == k_high_slot_last) {
-            roster.slots[slot] = &squads[index];
-        } else {
-            helpers[index].squad = &squads[index];
-            group.slots[slot] = &helpers[index];
-        }
+        helpers[index].squad = &squads[index];
+        group.slots[slot] = &helpers[index];
         if (squad_list_empty(state))
             break;
         first[index] = roster_unit(state, 0, hooks);
         squads[index].units = {&first[index], 1, 1};
     }
-    if constexpr (Last == k_high_slot_last)
-        return sim_first_empty_high_slot(roster);
-    else
-        return sim_find_empty_squad_slot(group);
+    return sim_find_empty_squad_slot(group);
 }
 
 [[nodiscard]] int32_t draw(uint32_t& state, int32_t bound) noexcept {
@@ -1090,8 +1082,7 @@ void sim_tick_builder(
             if (hand5 > 0) {
                 const bool replace = flag5 && draw(random_state, k_add_gate_second) != 0;
                 if (replace) {
-                    const int32_t order_slot =
-                        empty_slot<k_high_slot_first, k_high_slot_last>(table, hooks);
+                    const int32_t order_slot = sim_first_empty_high_slot(table, hooks.build.links);
                     sim_take_squad_units(self, order_slot, hand5, 5, 1, random_state, hooks);
                     dest.values[quota_cat5] = hand5;
                     dest.values[quota_cat4] = draw(random_state, third_of_double(hand5));

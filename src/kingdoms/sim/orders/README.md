@@ -8,13 +8,17 @@ collects allied ground units in map order and follows the first one.
 
 The library is the orders a Kingdoms unit is given. Twenty-three units, one
 source each. Units 04 to 08 hold the computer players' squads and build
-planning. 15 routines are named and have no body yet. VTOL patrol and air-to-air orders are declared. Air strike and air-to-ground orders have bodies. Reclaim, resurrect, mine standby, a special attack, and a pickup seek have bodies. The ground-orders unit holds the standing, cloak, park, and ground-move orders. The builder-squad
+planning. 16 routines are named and have no body yet. VTOL patrol and air-to-air orders are declared. Air strike and air-to-ground orders have bodies. Reclaim, resurrect, mine standby, a special attack, and a pickup seek have bodies. The ground-orders unit holds the standing, cloak, park, and ground-move orders. The builder-squad
 routines and the VTOL formation orders and the landing orders are declared. Unit 26 holds the
 piece queue, the step, and self-destruct, and those routines are declared.
 The squad-slot tallies are declared and implemented. Issuing a building and
 seeking a site have bodies, and `build_sites.hpp` holds the module's squad
 records (`SquadState`, `BuildSquad`, `BuildSquadTable`) in the game's layout. Choosing the order script for a command has a body. Unit 27 holds the seat sight grids, footprint grades, the chain mark, and order sounds. Releasing the seat sight grids, the footprint grade, the chain mark and the order sound have bodies; preparing them is declared and not implemented. Issuing a build or a move, the drag that picks its units, and the activity bits an order sets are declared and implemented.
 Build, mobile build, feature construction, and repair are declared and implemented.
+Unit 07 holds the strike and VTOL squad ticks, the strike, backup and VTOL
+constructors, both builder-slot searches, the high-slot search, opening squad
+assignment, weapon aim and the finished-unit retarget walk. The backup squad
+tick awaits the shared rally step.
 Nearby-unit gathering, the build drawn from a seat picture, and the cell class have bodies.
 The build list, standing fire order, activity callbacks and unfinished build check have bodies.
 Finding a placed unit, reading a whole mission order line, checking repair and loading,
@@ -41,6 +45,6 @@ call them yet, so they are not declared here:
 - The height a footprint test leaves is what `Match::building_site` returns
   for the other game. Reading that test's result belongs with the map.
 
-`kingdoms-sim-orders` prints the 15 names and checks that calling
+`kingdoms-sim-orders` prints the 16 names and checks that calling
 `not_implemented` ends the program and names the routine. Each unit test
 prints that unit's names.

@@ -8,7 +8,6 @@
 
 #include "oa/base/game_math.hpp"
 
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -62,8 +61,8 @@ constexpr uint32_t k_strike_span = 0x3cu;
 /// Added to a squad tick's draw.
 constexpr uint32_t k_tick_margin = 0xfu;
 
-/// Backup tick, and the extra delay when a strike has no build unit.
-constexpr uint32_t k_backup_margin = 0x96u;
+/// Extra delay when a strike has no build unit.
+constexpr uint32_t k_idle_margin = 0x96u;
 
 /// Draw that replaces the strike tick when the build unit is missing.
 constexpr uint32_t k_idle_span = 0x384u;
@@ -110,9 +109,6 @@ constexpr int32_t k_spread_den = 2;
 
 /// Finished-unit visits stop after one more than the count divided by this.
 constexpr int32_t k_quota_divisor = 30;
-
-/// Low half left by the visit limit. Returned when the walk stops on the count.
-constexpr uint32_t k_quota_magic = 0x88888889u;
 
 /// Opening assignment runs while the simulation tick is at most this.
 constexpr uint32_t k_opening_tick = 0x1eu;
@@ -198,15 +194,57 @@ Fn* need(Fn* fn, const char* name) {
     return static_cast<int32_t>(oa::base::game_math::random_bounded(random_state, bound));
 }
 
-[[nodiscard]] int32_t squad_count(const Squad* squad) noexcept {
-    if (squad == nullptr || squad->units.units == nullptr || squad->units.count <= 0) {
-        return 0;
-    }
-    return squad->units.count;
+[[nodiscard]] SquadState& state_of(const BuildSquad& squad, const SquadLinks& links) {
+    return *need(need(links.state_at, "state_at")(links.context, squad.state), "squad_state");
 }
 
-[[nodiscard]] bool squad_empty(const Squad* squad) noexcept {
-    return squad_count(squad) == 0;
+[[nodiscard]] BuildSquadTable& table_of(oa_ref32 table, const SquadLinks& links) {
+    return *need(need(links.table_at, "table_at")(links.context, table), "squad_table");
+}
+
+[[nodiscard]] BuildSquad&
+squad_in(const BuildSquadTable& table, int32_t slot, const SquadLinks& links) {
+    if (static_cast<uint32_t>(slot) >= squad_table_slot_count)
+        not_implemented("squad_slot");
+    return *need(need(links.squad_at, "squad_at")(links.context, table.squads[slot]), "squad_slot");
+}
+
+[[nodiscard]] KingdomsPlayer* seat_of(oa_ref32 seat, const SquadLinks& links) {
+    if (!seat)
+        return nullptr;
+    return need(need(links.seat_at, "seat_at")(links.context, seat), "squad_seat");
+}
+
+[[nodiscard]] SquadHelper& builder_of(const BuildSquad& squad, const BuildQueueHooks& hooks) {
+    return *need(need(hooks.builder_at, "builder_at")(hooks.context, squad.state), "builder_squad");
+}
+
+[[nodiscard]] KingdomsUnit*
+member_at(const SquadState& state, int32_t index, const SquadLinks& links) {
+    const auto position = state.units_begin + static_cast<uint32_t>(index) * squad_list_entry_bytes;
+    const auto ref = need(links.list_entry, "list_entry")(links.context, position);
+    return need(need(links.unit_at, "unit_at")(links.context, ref), "order_units");
+}
+
+[[nodiscard]] const KingdomsOrder*
+current_order(const KingdomsUnit& unit, const BuildSiteHooks& sites) {
+    if (!unit.node_list)
+        return nullptr;
+    return need(need(sites.order_at, "order_at")(sites.context, unit.node_list), "unit_order");
+}
+
+[[nodiscard]] uint8_t standing_code(const KingdomsUnit& unit, const BuildSiteHooks& sites) {
+    const auto kind = current_order(unit, sites)->kind;
+    return need(need(sites.order_kind, "order_kind")(sites.context, kind), "script_kind")->code;
+}
+
+[[nodiscard]] bool finished_build(float remaining) noexcept {
+    // An unordered remainder counts as finished.
+    return !(remaining < 0.0f) && !(remaining > 0.0f);
+}
+
+[[nodiscard]] int32_t delta(int32_t first, int32_t second) noexcept {
+    return static_cast<int32_t>(static_cast<uint32_t>(first) - static_cast<uint32_t>(second));
 }
 
 [[nodiscard]] bool live_unit(const KingdomsUnit& unit) noexcept {
@@ -244,11 +282,8 @@ Fn* need(Fn* fn, const char* name) {
 }
 
 [[nodiscard]] bool opening_too_far(int32_t dx, int32_t dz, int32_t radius) noexcept {
-    const double squared = static_cast<double>(dx) * static_cast<double>(dx) +
-                           static_cast<double>(dz) * static_cast<double>(dz);
-    const auto trunc = static_cast<int32_t>(std::sqrt(squared));
-    const int32_t high =
-        static_cast<int32_t>(static_cast<int16_t>(static_cast<uint32_t>(trunc) >> 16));
+    const auto trunc = oa::base::game_math::distance(dx, dz);
+    const auto high = static_cast<int16_t>(trunc >> 16);
     return high > radius;
 }
 
@@ -264,48 +299,48 @@ definition_of(const KingdomsUnit& unit, const BuildQueueHooks& hooks) {
 
 void set_changed(
     const BuildQueueHooks& hooks,
-    const OrderRoster& roster,
-    const SquadBuildOrder& order,
+    const BuildSquadTable& roster,
+    const SquadState& order,
     int32_t changed
 ) {
     need(hooks.set_slot_changed, "set_slot_changed")(
-        hooks.context, roster.player, order.issuer_word, changed
+        hooks.context, seat_of(roster.seat, hooks.sites.links), order.number, changed
     );
 }
 
 void bind_helper(
-    BuildQueueHelper& helper,
-    SquadGroup& group,
-    Squad& squad,
-    OrderRoster& roster,
-    SquadBuildOrder& order,
-    SquadKind kind
+    BuildSquad& helper, oa_ref32 table, oa_ref32 state, oa_ref32 operations, const SquadLinks& links
 ) {
-    sim_init_squad_helper(helper.base, group, squad);
-    helper.roster = &roster;
-    helper.order = &order;
-    helper.next_tick = 0;
-    helper.kind = kind;
-    order.squad = &squad;
+    helper = {operations, table, state, 0, table_of(table, links).seat_index};
+}
+
+[[nodiscard]] int32_t nearest_builder(
+    const BuildSquadTable& table,
+    const int32_t point[3],
+    int32_t minimum,
+    const BuildQueueHooks& hooks
+) {
+    const BuilderTickHooks tick{
+        .squad = *need(hooks.squads, "builder_squads"), .build = hooks.sites
+    };
+    return sim_nearest_squad_slot(table, point, minimum, tick);
 }
 
 [[nodiscard]] int32_t
-builder_slot(BuildQueueHelper& helper, const int32_t point[3], const BuildQueueHooks& hooks) {
+builder_slot(BuildSquad& helper, const int32_t point[3], const BuildQueueHooks& hooks) {
     if (hooks.squads == nullptr) {
         not_implemented("builder_squads");
     }
-    if (helper.roster == nullptr) {
-        not_implemented("squad_slot");
-    }
-    const int32_t first = sim_sum_squad_weapon_field(helper.base, 0, *hooks.squads);
+    SquadHelper& builder = builder_of(helper, hooks);
+    const int32_t first = sim_sum_squad_weapon_field(builder, 0, *hooks.squads);
     int32_t minimum = k_workforce_floor;
     if (first >= k_workforce_floor) {
-        minimum = sim_sum_squad_weapon_field(helper.base, 0, *hooks.squads);
+        minimum = sim_sum_squad_weapon_field(builder, 0, *hooks.squads);
     }
-    int32_t slot =
-        need(hooks.nearest_slot, "nearest_slot")(hooks.context, *helper.roster, point, minimum);
+    const auto& table = table_of(helper.table, hooks.sites.links);
+    int32_t slot = nearest_builder(table, point, minimum, hooks);
     if (slot == 0) {
-        slot = need(hooks.nearest_slot, "nearest_slot")(hooks.context, *helper.roster, point, 0);
+        slot = nearest_builder(table, point, 0, hooks);
     }
     if (slot == 0) {
         return k_fallback_slot;
@@ -313,21 +348,17 @@ builder_slot(BuildQueueHelper& helper, const int32_t point[3], const BuildQueueH
     return slot;
 }
 
-void drain_onto(Squad& squad, int32_t slot, const BuildQueueHooks& hooks) {
-    while (!squad_empty(&squad)) {
-        KingdomsUnit* unit = squad.units.units[0];
-        if (unit == nullptr) {
+void drain_onto(SquadState& squad, int32_t slot, const BuildQueueHooks& hooks) {
+    while (!squad_list_empty(squad)) {
+        auto* unit = member_at(squad, 0, hooks.sites.links);
+        sim_drop_order_pieces(*unit, 0, *need(hooks.sites.pieces, "order_pieces"));
+        if (squad_list_empty(squad))
             not_implemented("order_units");
-        }
-        need(hooks.clear_order, "clear_order")(hooks.context, *unit, 0);
-        if (squad_empty(&squad) || squad.units.units[0] == nullptr) {
-            not_implemented("order_units");
-        }
-        KingdomsUnit* again = squad.units.units[0];
+        auto* again = member_at(squad, 0, hooks.sites.links);
+        const int32_t before = squad_list_count(squad);
         need(hooks.assign_squad, "assign_squad")(hooks.context, *again, slot);
-        if (!squad_empty(&squad) && squad.units.units[0] == again) {
-            not_implemented("order_units");
-        }
+        if (squad_list_count(squad) >= before)
+            not_implemented("squad_drain_did_not_shrink");
     }
 }
 
@@ -339,12 +370,22 @@ void append_dropped(KingdomsUnit** list, int32_t& count, KingdomsUnit* unit) {
     ++count;
 }
 
-[[nodiscard]] uint8_t choose_script_byte(
-    const BuildQueueHooks& hooks, int32_t command, KingdomsUnit& unit, const int32_t* point
+[[nodiscard]] uint8_t build_script(
+    const BuildSiteHooks& sites,
+    const KingdomsGame& game,
+    KingdomsUnit& unit,
+    const WorldPoint& point
 ) {
-    uint8_t buffer = 0;
-    return need(hooks.choose_script, "choose_script")(
-        hooks.context, &buffer, command, unit, 0, point, 0
+    return sim_choose_order_script(
+        *need(sites.choice, "order_choice"),
+        game,
+        sites.choice_view,
+        sites.assist,
+        k_build_command,
+        unit,
+        nullptr,
+        &point,
+        false
     );
 }
 
@@ -352,12 +393,24 @@ void issue_at(
     const BuildQueueHooks& hooks,
     uint8_t script,
     KingdomsUnit& unit,
-    const int32_t* point,
+    const WorldPoint& goal,
     int32_t radius,
-    int32_t seventh
+    int32_t extra
 ) {
-    need(hooks.issue_built, "issue_built")(
-        hooks.context, script, 0, unit, 0, point, radius, seventh, 0, 0, 0, 0
+    const int32_t point[]{goal.x, goal.y, goal.z};
+    order_issue_built(
+        script,
+        0,
+        unit,
+        nullptr,
+        point,
+        radius,
+        extra,
+        0,
+        0,
+        nullptr,
+        nullptr,
+        *need(hooks.queue, "order_queue")
     );
 }
 
@@ -369,79 +422,56 @@ too_hurt(const KingdomsUnit& unit, int32_t divisor, const BuildQueueHooks& hooks
 }
 
 void issue_dropped(
-    BuildQueueHelper& helper,
+    const BuildSquadTable& roster,
+    const KingdomsGame& game,
     int32_t slot_index,
     KingdomsUnit** dropped,
     int32_t dropped_count,
     const BuildQueueHooks& hooks
 ) {
-    if (helper.roster == nullptr) {
-        not_implemented("squad_slot");
-    }
-    if (slot_index < 0 || slot_index >= k_order_slot_count) {
-        not_implemented("squad_slot");
-    }
-    Squad* slot = helper.roster->slots[slot_index];
-    if (slot == nullptr) {
-        not_implemented("squad_slot");
-    }
+    BuildSquad& slot = squad_in(roster, slot_index, hooks.sites.links);
     for (int32_t index = 0; index < dropped_count; ++index) {
         KingdomsUnit* unit = dropped[index];
-        if (unit == nullptr) {
-            not_implemented("order_units");
-        }
         need(hooks.assign_squad, "assign_squad")(hooks.context, *unit, slot_index);
-        need(hooks.clear_order, "clear_order")(hooks.context, *unit, 0);
+        sim_drop_order_pieces(*unit, 0, *need(hooks.sites.pieces, "order_pieces"));
         int32_t anchor[3]{};
-        if (need(hooks.slot_anchor, "slot_anchor")(hooks.context, *slot, anchor) == 0) {
+        if (!sim_average_squad_position(
+                builder_of(slot, hooks), anchor, 0, *need(hooks.squads, "builder_squads")
+            )) {
             continue;
         }
         int32_t radius = 0;
-        if (need(hooks.search_radius, "search_radius")(hooks.context, *slot, 0, &radius) == 0) {
+        if (build_search_radius(slot, 0, radius, hooks.sites) == 0) {
             continue;
         }
-        const uint8_t script = choose_script_byte(hooks, k_build_command, *unit, anchor);
+        const WorldPoint goal{anchor[0], anchor[1], anchor[2]};
+        const uint8_t script = build_script(hooks.sites, game, *unit, goal);
         if (script == 0) {
             continue;
         }
-        issue_at(hooks, script, *unit, anchor, radius, 0);
+        issue_at(hooks, script, *unit, goal, radius, 0);
     }
 }
 
 [[nodiscard]] int32_t
-opening_slot(OrderRoster& roster, KingdomsUnit& unit, const BuildQueueHooks& hooks) {
-    const int32_t* point = &unit.pos_x;
-    const int32_t nearest =
-        need(hooks.nearest_slot, "nearest_slot")(hooks.context, roster, point, 0);
+opening_slot(BuildSquadTable& roster, KingdomsUnit& unit, const BuildQueueHooks& hooks) {
+    const int32_t point[]{unit.pos_x, unit.pos_y, unit.pos_z};
+    const int32_t nearest = nearest_builder(roster, point, 0, hooks);
+    if (nearest < 0)
+        return k_dump_slot;
     if (nearest > 0) {
-        if (nearest >= k_order_slot_count) {
-            not_implemented("squad_slot");
-        }
-        Squad* slot = roster.slots[nearest];
-        if (slot == nullptr) {
-            not_implemented("squad_slot");
-        }
+        BuildSquad& slot = squad_in(roster, nearest, hooks.sites.links);
         int32_t radius = 0;
-        const uint8_t searched = need(hooks.search_radius, "search_radius")(
-            hooks.context, *slot, k_opening_spacing, &radius
-        );
-        if (searched != 0) {
-            int32_t anchor[3]{};
-            const uint8_t anchored =
-                need(hooks.slot_anchor, "slot_anchor")(hooks.context, *slot, anchor);
-            if (anchored != 0) {
-                const int32_t dx = anchor[0] - unit.pos_x;
-                const int32_t dz = anchor[2] - unit.pos_z;
-                if (!opening_too_far(dx, dz, radius)) {
-                    return nearest;
-                }
-            }
+        int32_t anchor[3]{};
+        if (build_search_radius(slot, k_opening_spacing, radius, hooks.sites) &&
+            sim_average_squad_position(
+                builder_of(slot, hooks), anchor, 0, *need(hooks.squads, "builder_squads")
+            ) &&
+            !opening_too_far(delta(anchor[0], unit.pos_x), delta(anchor[2], unit.pos_z), radius)) {
+            return nearest;
         }
     }
-    if (roster.group == nullptr) {
-        not_implemented("squad_slot");
-    }
-    const int32_t empty = sim_find_empty_squad_slot(*roster.group);
+    const int32_t empty = sim_find_empty_squad_slot(*need(hooks.group, "squad_group"));
     if (empty <= 0) {
         return k_dump_slot;
     }
@@ -461,7 +491,7 @@ void each_unit(UnitRange window, void (*visit)(KingdomsUnit&, void*), void* cont
 }
 
 struct OpeningWalk {
-    OrderRoster* roster{};
+    BuildSquadTable* roster{};
     const BuildQueueHooks* hooks{};
     int32_t mission_kind{};
 };
@@ -483,11 +513,10 @@ void claim_commander(KingdomsUnit& unit, void* context) {
     if (owner == nullptr) {
         not_implemented("unit_owner");
     }
-    if (walk->roster->slots[k_commander_slot] == nullptr) {
-        not_implemented("squad_slot");
-    }
-    need(walk->hooks->claim_build_site, "claim_build_site")(
-        walk->hooks->context, *walk->roster->slots[k_commander_slot], owner->roster_flag
+    const auto& links = walk->hooks->sites.links;
+    auto& commander = squad_in(*walk->roster, k_commander_slot, links);
+    (void)sim_claim_build_site(
+        state_of(commander, links), walk->hooks->primary, owner->roster_flag
     );
 }
 
@@ -544,14 +573,15 @@ void form_ready(KingdomsUnit& unit, void* context) {
     if (static_cast<int32_t>(definition.build_list_a) > 0) {
         return;
     }
-    need(walk->hooks->standing_fire, "standing_fire")(walk->hooks->context, unit, k_standing_mode);
-    need(walk->hooks->clear_order, "clear_order")(walk->hooks->context, unit, 0);
+    set_standing_fire_order(&unit, k_standing_mode);
+    sim_drop_order_pieces(unit, 0, *need(walk->hooks->sites.pieces, "order_pieces"));
     need(walk->hooks->assign_squad, "assign_squad")(walk->hooks->context, unit, k_formation_slot);
 }
 
 void assign_pad(KingdomsUnit& unit, void* context) {
     auto* walk = static_cast<OpeningWalk*>(context);
-    if (!live_unit(unit) || (unit.flags & k_unit_pad) == 0 || unit.build_remaining != 0.0f) {
+    if (!live_unit(unit) || (unit.flags & k_unit_pad) == 0 ||
+        !finished_build(unit.build_remaining)) {
         return;
     }
     if (unit_occupy_follow(unit) != 0) {
@@ -570,10 +600,9 @@ void assign_pad(KingdomsUnit& unit, void* context) {
     if (unit_squad_index(unit) != 0) {
         return;
     }
-    need(walk->hooks->standing_fire, "standing_fire")(walk->hooks->context, unit, k_standing_mode);
-    int32_t slot = need(walk->hooks->nearest_slot, "nearest_slot")(
-        walk->hooks->context, *walk->roster, &unit.pos_x, 0
-    );
+    set_standing_fire_order(&unit, k_standing_mode);
+    const int32_t point[]{unit.pos_x, unit.pos_y, unit.pos_z};
+    int32_t slot = nearest_builder(*walk->roster, point, 0, *walk->hooks);
     if (slot <= 0) {
         slot = k_fallback_slot;
     }
@@ -583,11 +612,11 @@ void assign_pad(KingdomsUnit& unit, void* context) {
 [[nodiscard]] bool
 mana_rejects(const KingdomsWeapon& weapon, const KingdomsUnit& unit, const BuildQueueHooks& hooks) {
     const float cost = need(hooks.mana_cost, "mana_cost")(hooks.context, weapon, unit);
-    if (static_cast<double>(cost) < k_mana_tiny) {
+    if (!(static_cast<double>(cost) >= k_mana_tiny)) {
         return false;
     }
     const float again = need(hooks.mana_cost, "mana_cost")(hooks.context, weapon, unit);
-    return !(again <= unit.mana_current);
+    return again > unit.mana_current;
 }
 
 [[nodiscard]] bool behavior_rejects(
@@ -624,7 +653,6 @@ WeaponAttempt consider_weapon(
     int32_t slot_index,
     bool hurt,
     uint8_t seat,
-    uint8_t mark,
     int32_t& chosen,
     const BuildQueueHooks& hooks
 ) {
@@ -638,38 +666,20 @@ WeaponAttempt consider_weapon(
         chosen = slot_index;
         return WeaponAttempt::done;
     }
-    KingdomsUnit* sorted[k_dropped_unit_limit];
-    KingdomsUnit* third[k_dropped_unit_limit];
-    const int32_t sorted_count = need(hooks.gather_sorted, "gather_sorted")(
-        hooks.context,
-        seat,
-        &target.pos_x,
-        weapon->area_of_effect,
-        0,
-        mark,
-        sorted,
-        k_dropped_unit_limit
-    );
-    if (sorted_count > k_dropped_unit_limit) {
-        end_named("nearby_units");
-    }
+    const WorldPoint point{target.pos_x, target.pos_y, target.pos_z};
+    KingdomsUnit* storage[k_nearby_unit_limit];
+    NearbyUnitList gathered{.units = storage, .capacity = k_nearby_unit_limit};
+    sim_insert_sorted(seat, point, weapon->area_of_effect, 0, gathered, hooks.sites.seat_pictures);
+    const int32_t sorted_count = gathered.count;
     const bool wide = weapon->area_of_effect >= k_area_large;
     if (wide && sorted_count <= 2) {
         return slot_index == 2 && chosen == 2 ? WeaponAttempt::done : WeaponAttempt::next;
     }
-    const int32_t third_count = need(hooks.gather_third, "gather_third")(
-        hooks.context,
-        seat,
-        &target.pos_x,
-        weapon->area_of_effect,
-        0,
-        mark,
-        third,
-        k_dropped_unit_limit
+    gathered.count = 0;
+    append_third_list_inside_radius(
+        seat, point, weapon->area_of_effect, 0, gathered, hooks.sites.seat_pictures
     );
-    if (third_count > k_dropped_unit_limit) {
-        end_named("nearby_units");
-    }
+    const int32_t third_count = gathered.count;
     const int32_t factor = wide ? k_third_wide : k_third_narrow;
     if (third_count * factor < sorted_count || hurt) {
         chosen = slot_index;
@@ -737,7 +747,7 @@ void clear_lost_target(
     if (!special) {
         const float factor = need(hooks.mana_cost, "mana_cost")(hooks.context, *weapon, unit);
         const double limit = static_cast<double>(unit.mana_max) * k_mana_tenth;
-        special = static_cast<double>(factor) > limit;
+        special = !(static_cast<double>(factor) <= limit);
     }
     if (special && draw(random_state, k_clear_bound) == 0) {
         need(hooks.switch_weapon, "switch_weapon")(hooks.context, unit, 0);
@@ -745,7 +755,11 @@ void clear_lost_target(
 }
 
 void aim_finished_weapons(
-    OrderRoster& roster, KingdomsUnit& unit, uint8_t allow_command, const BuildQueueHooks& hooks
+    BuildSquadTable& roster,
+    KingdomsUnit& unit,
+    uint8_t allow_command,
+    uint32_t& random_state,
+    const BuildQueueHooks& hooks
 ) {
     if ((unit.flags & OA_KINGDOMS_UNIT_FIRE_ORDER) != k_fire_order_middle ||
         (unit.activity & k_activity_busy) != 0) {
@@ -780,31 +794,31 @@ void aim_finished_weapons(
             if (owner == nullptr) {
                 not_implemented("unit_owner");
             }
-            if (roster.player == nullptr || owner->index >= OA_KINGDOMS_PLAYER_RECORD_COUNT) {
+            if (owner->index >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
                 not_implemented("unit_owner");
-            }
-            const bool allied = roster.player->allied[owner->index] != 0;
-            const bool hold =
-                need(hooks.behavior_byte, "behavior_byte")(hooks.context, *weapon, k_query_hold) !=
-                0;
+            const auto& player = *need(seat_of(roster.seat, hooks.sites.links), "unit_owner");
             const uint32_t klass = target->flags & k_class_mask;
-            const bool bad = need(hooks.bad_target, "bad_target")(
-                hooks.context, definition_of(*target, hooks), index, target->type_index
-            );
-            const bool paralyzer = (weapon->flags & OA_KINGDOMS_WEAPON_DAMAGE_MASK) ==
-                                       OA_KINGDOMS_WEAPON_DAMAGE_PARALYZER &&
-                                   (target->activity & k_activity_paralyzed) != 0;
-            aim = allied || (target->activity & k_activity_reject) != 0 || klass == 0 ||
-                  (hold && klass != 1) || bad || paralyzer;
+            aim =
+                player.allied[owner->index] != 0 || (target->activity & k_activity_reject) != 0 ||
+                klass == 0 ||
+                (need(hooks.behavior_byte, "behavior_byte")(hooks.context, *weapon, k_query_hold) !=
+                     0 &&
+                 klass != 1) ||
+                need(hooks.bad_target, "bad_target")(
+                    hooks.context, definition, index, target->type_index
+                ) ||
+                ((weapon->flags & OA_KINGDOMS_WEAPON_DAMAGE_MASK) ==
+                     OA_KINGDOMS_WEAPON_DAMAGE_PARALYZER &&
+                 (target->activity & k_activity_paralyzed) != 0);
         }
         if (aim) {
-            sim_aim_builder_weapon(unit, index, hooks);
+            sim_aim_builder_weapon(unit, index, random_state, hooks);
         }
     }
 }
 
 void retarget_one(
-    OrderRoster& roster,
+    BuildSquadTable& roster,
     KingdomsGame& game,
     KingdomsUnit& unit,
     uint32_t argument,
@@ -814,7 +828,7 @@ void retarget_one(
 ) {
     const KingdomsUnitDef& definition = definition_of(unit, hooks);
     if ((definition.capability_flags & OA_KINGDOMS_CAP_GATE) != 0) {
-        const ActivateGate gate{roster.player, roster.gate_fallback};
+        const ActivateGate gate{seat_of(roster.seat, hooks.sites.links), roster.gate_fallback};
         if (sim_activate_gate(gate, readiness) != 0) {
             if (hooks.squads == nullptr) {
                 not_implemented("builder_squads");
@@ -848,49 +862,46 @@ void retarget_one(
                 hurt = widened_health(unit.health) < definition.max_damage / 3u;
             }
             int32_t chosen = 0;
-            const uint8_t mark = static_cast<uint8_t>(argument >> 24);
-            if (consider_weapon(unit, *target, 2, hurt, unit.seat_byte, mark, chosen, hooks) ==
+            if (consider_weapon(unit, *target, 2, hurt, unit.seat_byte, chosen, hooks) ==
                 WeaponAttempt::next) {
-                consider_weapon(unit, *target, 1, hurt, unit.seat_byte, mark, chosen, hooks);
+                consider_weapon(unit, *target, 1, hurt, unit.seat_byte, chosen, hooks);
             }
             switch_chosen(unit, *target, chosen, selected, hooks);
         }
     }
-    aim_finished_weapons(roster, unit, static_cast<uint8_t>(argument), hooks);
+    aim_finished_weapons(roster, unit, static_cast<uint8_t>(argument), random_state, hooks);
 }
 
 void issue_holding(
-    SquadBuildOrder& order,
+    const KingdomsGame& game,
+    SquadState& order,
     KingdomsUnit& remembered,
     bool changed,
     bool state_two,
     uint32_t& random_state,
     const BuildQueueHooks& hooks
 ) {
+    const WorldPoint goal{remembered.pos_x, remembered.pos_y, remembered.pos_z};
     bool holding = false;
     bool near = false;
-    const int32_t count = squad_count(order.squad);
+    const int32_t count = squad_list_count(order);
     if (state_two && !changed) {
         for (int32_t index = 0; index < count; ++index) {
-            KingdomsUnit* unit = order.squad->units.units[index];
-            if (unit == nullptr) {
-                not_implemented("order_units");
-            }
-            const uint8_t script =
-                choose_script_byte(hooks, k_build_command, *unit, &remembered.pos_x);
+            KingdomsUnit* unit = member_at(order, index, hooks.sites.links);
+            const uint8_t script = build_script(hooks.sites, game, *unit, goal);
             if (script == 0 || unit->node_list == 0) {
                 continue;
             }
-            const OrderNode* node = need(hooks.order_node, "order_node")(hooks.context, *unit);
-            if (node == nullptr || node->script != script) {
+            const KingdomsOrder* node = current_order(*unit, hooks.sites);
+            if (node->kind != script) {
                 continue;
             }
             holding = true;
-            if ((node->flags & k_node_holding) == 0) {
+            if ((node->marks & k_node_holding) == 0) {
                 continue;
             }
-            const int32_t dx = node->plan_x - remembered.pos_x;
-            const int32_t dz = node->plan_z - remembered.pos_z;
+            const int32_t dx = delta(node->pos_x, remembered.pos_x);
+            const int32_t dz = delta(node->pos_z, remembered.pos_z);
             if (plan_is_close(dx, dz)) {
                 near = true;
                 break;
@@ -898,201 +909,149 @@ void issue_holding(
         }
     }
     for (int32_t index = 0; index < count; ++index) {
-        KingdomsUnit* unit = order.squad->units.units[index];
-        if (unit == nullptr) {
-            not_implemented("order_units");
-        }
-        const uint8_t script = choose_script_byte(hooks, k_build_command, *unit, &remembered.pos_x);
+        KingdomsUnit* unit = member_at(order, index, hooks.sites.links);
+        const uint8_t script = build_script(hooks.sites, game, *unit, goal);
         if (script == 0) {
             continue;
         }
         bool issue = false;
         if (!state_two) {
-            const OrderNode* node = nullptr;
-            if (unit->node_list != 0) {
-                node = need(hooks.order_node, "order_node")(hooks.context, *unit);
-            }
-            if (changed || node == nullptr || (node->flags & k_node_loose) != 0) {
+            const auto* node = changed ? nullptr : current_order(*unit, hooks.sites);
+            if (node == nullptr || (node->marks & k_node_loose) != 0) {
                 issue = true;
-            } else if (node->script == script && draw(random_state, k_near_bound) == 0) {
+            } else if (node->kind == script && draw(random_state, k_near_bound) == 0) {
                 issue = true;
             }
         } else if (changed || !holding) {
             issue = true;
-        } else if (unit->node_list == 0) {
-            issue = true;
         } else {
-            const OrderNode* node = need(hooks.order_node, "order_node")(hooks.context, *unit);
+            const KingdomsOrder* node = current_order(*unit, hooks.sites);
             if (node == nullptr) {
                 issue = true;
             } else {
-                if ((node->flags & k_node_loose) != 0 && draw(random_state, k_loose_bound) == 0) {
+                if ((node->marks & k_node_loose) != 0 && draw(random_state, k_loose_bound) == 0) {
                     issue = true;
                 }
-                if (!issue && node->script == script &&
+                if (!issue && node->kind == script &&
                     (!near || draw(random_state, k_near_bound) == 0)) {
                     issue = true;
                 }
             }
         }
         if (issue) {
-            issue_at(hooks, script, *unit, &remembered.pos_x, 0, -1);
+            issue_at(hooks, script, *unit, goal, 0, -1);
         }
     }
 }
 
 } // namespace
 
-int32_t sim_first_empty_high_slot(const OrderRoster& roster) noexcept {
+int32_t sim_first_empty_high_slot(const BuildSquadTable& roster, const SquadLinks& links) noexcept {
     for (int32_t slot = k_high_slot_first; slot <= k_high_slot_last; ++slot) {
-        if (slot < 0 || slot >= k_order_slot_count) {
-            not_implemented("squad_slot");
-        }
-        if (squad_empty(roster.slots[slot])) {
+        if (squad_list_empty(state_of(squad_in(roster, slot, links), links))) {
             return slot;
         }
     }
     return 0;
 }
 
-int32_t sim_strike_builder_slot(
-    BuildQueueHelper& helper, const int32_t point[3], const BuildQueueHooks& hooks
-) {
+int32_t
+sim_strike_builder_slot(BuildSquad& helper, const int32_t point[3], const BuildQueueHooks& hooks) {
     return builder_slot(helper, point, hooks);
 }
 
-int32_t sim_vtol_builder_slot(
-    BuildQueueHelper& helper, const int32_t point[3], const BuildQueueHooks& hooks
-) {
+int32_t
+sim_vtol_builder_slot(BuildSquad& helper, const int32_t point[3], const BuildQueueHooks& hooks) {
     return builder_slot(helper, point, hooks);
 }
 
-BuildQueueHelper& sim_make_strike_squad(
-    BuildQueueHelper& helper,
-    SquadGroup& group,
-    Squad& squad,
-    OrderRoster& roster,
-    SquadBuildOrder& order,
+BuildSquad& sim_make_strike_squad(
+    BuildSquad& helper,
+    oa_ref32 table,
+    oa_ref32 state,
+    oa_ref32 operations,
     int32_t slot,
-    int32_t stored,
+    int32_t threshold,
     const BuildQueueHooks& hooks
 ) {
-    bind_helper(helper, group, squad, roster, order, SquadKind::strike);
-    order.state = 0;
-    order.command = k_strike_command;
-    order.progress = 0;
-    order.stored = stored;
-    order.slot = slot;
-    need(hooks.remember_build_unit, "remember_build_unit")(hooks.context, helper, nullptr);
+    bind_helper(helper, table, state, operations, hooks.sites.links);
+    auto& order = state_of(helper, hooks.sites.links);
+    order.values[strike_state] = 0;
+    order.values[strike_command] = k_strike_command;
+    order.values[strike_progress] = 0;
+    order.values[squad_value_threshold] = threshold;
+    order.values[squad_value_paired_slot] = slot;
+    remember_build_unit(helper, nullptr, hooks.sites.links);
     return helper;
 }
 
-BuildQueueHelper& sim_make_backup_squad(
-    BuildQueueHelper& helper,
-    SquadGroup& group,
-    Squad& squad,
-    OrderRoster& roster,
-    SquadBuildOrder& order,
-    int32_t slot
+BuildSquad& sim_make_backup_squad(
+    BuildSquad& helper,
+    oa_ref32 table,
+    oa_ref32 state,
+    oa_ref32 operations,
+    int32_t slot,
+    const BuildQueueHooks& hooks
 ) {
-    bind_helper(helper, group, squad, roster, order, SquadKind::backup);
-    order.slot = slot;
+    bind_helper(helper, table, state, operations, hooks.sites.links);
+    state_of(helper, hooks.sites.links).values[squad_value_paired_slot] = slot;
     return helper;
 }
 
-BuildQueueHelper& sim_make_vtol_squad(
-    BuildQueueHelper& helper,
-    SquadGroup& group,
-    Squad& squad,
-    OrderRoster& roster,
-    SquadBuildOrder& order
+BuildSquad& sim_make_vtol_squad(
+    BuildSquad& helper,
+    oa_ref32 table,
+    oa_ref32 state,
+    oa_ref32 operations,
+    const BuildQueueHooks& hooks
 ) {
-    bind_helper(helper, group, squad, roster, order, SquadKind::vtol);
+    bind_helper(helper, table, state, operations, hooks.sites.links);
     return helper;
 }
 
-void sim_tick_backup_squad(
-    BuildQueueHelper& helper, const KingdomsGame& game, const BuildQueueHooks& hooks
-) {
-    helper.next_tick = static_cast<int32_t>(game.sim_tick + k_backup_margin);
-    if (helper.order == nullptr || helper.roster == nullptr) {
-        not_implemented("order_units");
-    }
-    SquadBuildOrder& order = *helper.order;
-    if (squad_empty(order.squad)) {
-        return;
-    }
-    if (order.slot < 0 || order.slot >= k_order_slot_count) {
-        not_implemented("order_slot");
-    }
-    Squad* slot = helper.roster->slots[order.slot];
-    if (slot == nullptr) {
-        not_implemented("squad_slot");
-    }
-    if (squad_empty(slot)) {
-        return;
-    }
-    int32_t point[3]{};
-    if (need(hooks.slot_anchor, "slot_anchor")(hooks.context, *slot, point) == 0) {
-        return;
-    }
-    if (order.issuer == nullptr) {
-        not_implemented("issue_matching");
-    }
-    need(hooks.issue_matching, "issue_matching")(
-        hooks.context, *order.issuer, order.issuer_word, k_build_command, 0, 0, point, 0, -1
-    );
+void sim_tick_backup_squad(BuildSquad&, const KingdomsGame&, const BuildQueueHooks&) {
+    not_implemented("sim_tick_backup_squad");
 }
 
 void sim_tick_vtol_squad(
-    BuildQueueHelper& helper,
-    KingdomsGame& game,
-    uint32_t& random_state,
-    const BuildQueueHooks& hooks
+    BuildSquad& helper, KingdomsGame& game, uint32_t& random_state, const BuildQueueHooks& hooks
 ) {
     const int32_t span = draw(random_state, k_vtol_span);
-    helper.next_tick =
-        static_cast<int32_t>(game.sim_tick + static_cast<uint32_t>(span) + k_tick_margin);
-    if (helper.order == nullptr || helper.roster == nullptr) {
-        not_implemented("order_units");
-    }
-    SquadBuildOrder& order = *helper.order;
-    OrderRoster& roster = *helper.roster;
-    if (squad_empty(order.squad)) {
+    helper.wake_tick = game.sim_tick + static_cast<uint32_t>(span) + k_tick_margin;
+    const auto& links = hooks.sites.links;
+    SquadState& order = state_of(helper, links);
+    BuildSquadTable& roster = table_of(helper.table, links);
+    if (squad_list_empty(order)) {
         set_changed(hooks, roster, order, 0);
         return;
     }
     int32_t point[3]{};
-    if (need(hooks.helper_anchor, "helper_anchor")(hooks.context, helper, point) == 0) {
+    if (!sim_average_squad_position(
+            builder_of(helper, hooks), point, 0, *need(hooks.squads, "builder_squads")
+        )) {
         return;
     }
     const int32_t slot_index = sim_vtol_builder_slot(helper, point, hooks);
     bool busy = false;
     KingdomsUnit* hurt[k_dropped_unit_limit];
     int32_t hurt_count = 0;
-    const int32_t count = squad_count(order.squad);
+    const int32_t count = squad_list_count(order);
     for (int32_t index = 0; index < count; ++index) {
-        KingdomsUnit* unit = order.squad->units.units[index];
-        if (unit == nullptr) {
-            not_implemented("order_units");
-        }
+        KingdomsUnit* unit = member_at(order, index, hooks.sites.links);
         const int32_t divisor = draw(random_state, k_health_draw) + k_health_add;
         if (too_hurt(*unit, divisor, hooks)) {
             append_dropped(hurt, hurt_count, unit);
             continue;
         }
-        if (unit->node_list == 0) {
-            continue;
-        }
-        const OrderNode* node = need(hooks.order_node, "order_node")(hooks.context, *unit);
-        if (node != nullptr && (node->flags & k_node_building) == 0) {
+        const KingdomsOrder* node = current_order(*unit, hooks.sites);
+        if (node != nullptr && (node->marks & k_node_building) == 0) {
             busy = true;
         }
     }
     if (hurt_count != 0) {
-        issue_dropped(helper, slot_index, hurt, hurt_count, hooks);
+        issue_dropped(roster, game, slot_index, hurt, hurt_count, hooks);
     }
-    if (squad_empty(order.squad)) {
+    if (squad_list_empty(order)) {
         set_changed(hooks, roster, order, 0);
         return;
     }
@@ -1115,22 +1074,37 @@ void sim_tick_vtol_squad(
         }
         map_point[2] = shift_world(draw(random_state, static_cast<uint32_t>(game.map_pixels_y)));
     }
-    if (order.issuer == nullptr) {
-        not_implemented("issue_matching");
-    }
     need(hooks.issue_matching, "issue_matching")(
-        hooks.context, *order.issuer, order.issuer_word, k_vtol_command, 0, 0, map_point, 0, 0
+        hooks.context,
+        seat_of(order.seat, links),
+        order.number,
+        k_vtol_command,
+        0,
+        0,
+        map_point,
+        0,
+        0
     );
 }
 
 void sim_aim_builder_weapon(
-    KingdomsUnit& unit, int32_t weapon_index, const BuildQueueHooks& hooks
+    KingdomsUnit& unit, int32_t weapon_index, uint32_t& random_state, const BuildQueueHooks& hooks
 ) {
     if ((unit.flags & OA_KINGDOMS_UNIT_FIRE_ORDER) != k_fire_order_middle) {
         return;
     }
-    KingdomsUnit* target =
-        need(hooks.pick_nearby, "pick_nearby")(hooks.context, unit, weapon_index);
+    KingdomsUnit* storage[k_nearby_unit_limit];
+    NearbyUnitList gathered{.units = storage, .capacity = k_nearby_unit_limit};
+    KingdomsUnit* target = sim_pick_nearby_slot(
+        unit,
+        static_cast<uint32_t>(weapon_index),
+        true,
+        hooks.sites.seat_pictures,
+        gathered,
+        random_state,
+        hooks.block_when_clear,
+        hooks.nearby
+    );
     if (target != nullptr) {
         need(hooks.store_target, "store_target")(hooks.context, unit, *target, weapon_index);
     } else {
@@ -1139,7 +1113,7 @@ void sim_aim_builder_weapon(
 }
 
 void sim_assign_opening_squads(
-    OrderRoster& roster,
+    BuildSquadTable& roster,
     KingdomsGame& game,
     UnitRange window,
     int32_t mission_kind,
@@ -1156,13 +1130,8 @@ void sim_assign_opening_squads(
                 each_unit(window, assign_builder, &walk);
                 bool occupied = false;
                 for (int32_t slot = k_opening_slot_first; slot <= k_opening_slot_last; ++slot) {
-                    if (slot < 0 || slot >= k_order_slot_count) {
-                        not_implemented("squad_slot");
-                    }
-                    if (roster.slots[slot] == nullptr) {
-                        not_implemented("squad_slot");
-                    }
-                    if (!squad_empty(roster.slots[slot])) {
+                    const auto& links = hooks.sites.links;
+                    if (!squad_list_empty(state_of(squad_in(roster, slot, links), links))) {
                         occupied = true;
                         break;
                     }
@@ -1179,8 +1148,8 @@ void sim_assign_opening_squads(
     each_unit(window, assign_pad, &walk);
 }
 
-uintptr_t sim_retarget_finished_units(
-    OrderRoster& roster,
+void sim_retarget_finished_units(
+    BuildSquadTable& roster,
     KingdomsGame& game,
     UnitRange window,
     int32_t units_per_player,
@@ -1189,93 +1158,86 @@ uintptr_t sim_retarget_finished_units(
     uint32_t& random_state,
     const BuildQueueHooks& hooks
 ) {
-    if (units_per_player / k_quota_divisor < 0) {
-        return 1;
-    }
     const int32_t quota = units_per_player / k_quota_divisor;
-    if (window.begin == nullptr || window.end == nullptr) {
+    if (quota < 0)
+        return;
+    const auto& links = hooks.sites.links;
+    const oa_ref32 saved = roster.cursor;
+    KingdomsUnit* current =
+        need(need(links.unit_at, "unit_at")(links.context, saved), "order_units");
+    if (!window.begin || !window.end || current < window.begin || current > window.end)
         not_implemented("order_units");
-    }
-    KingdomsUnit* const saved = roster.cursor;
+    const oa_ref32 stride = sizeof(KingdomsUnit);
+    const oa_ref32 first = saved - static_cast<oa_ref32>(current - window.begin) * stride;
     int32_t counter = 0;
-    for (;;) {
-        if (roster.cursor == nullptr) {
-            not_implemented("order_units");
-        }
-        KingdomsUnit* next = roster.cursor == window.end ? window.begin : roster.cursor + 1;
-        roster.cursor = next;
-        if (next == saved) {
-            return reinterpret_cast<uintptr_t>(saved);
-        }
-        const bool finished = live_unit(*next) && next->build_remaining == 0.0;
-        if (!finished) {
-            --counter;
+    while (counter <= quota) {
+        if (current == window.end) {
+            current = window.begin;
+            roster.cursor = first;
         } else {
-            retarget_one(roster, game, *next, argument, readiness, random_state, hooks);
+            ++current;
+            roster.cursor += stride;
         }
-        ++counter;
-        if (counter > quota) {
-            return static_cast<uintptr_t>(static_cast<uint32_t>(units_per_player) * k_quota_magic);
+        if (roster.cursor == saved)
+            return;
+        if (live_unit(*current) && finished_build(current->build_remaining)) {
+            retarget_one(roster, game, *current, argument, readiness, random_state, hooks);
+            ++counter;
         }
     }
 }
 
 void sim_tick_build_queue(
-    BuildQueueHelper& helper,
-    KingdomsGame& game,
-    uint32_t& random_state,
-    const BuildQueueHooks& hooks
+    BuildSquad& helper, KingdomsGame& game, uint32_t& random_state, const BuildQueueHooks& hooks
 ) {
     if (hooks.squads == nullptr) {
         not_implemented("builder_squads");
     }
-    if (helper.order == nullptr || helper.roster == nullptr) {
-        not_implemented("order_units");
-    }
-    SquadBuildOrder& order = *helper.order;
-    OrderRoster& roster = *helper.roster;
+    const auto& links = hooks.sites.links;
+    SquadState& order = state_of(helper, links);
+    BuildSquadTable& roster = table_of(helper.table, links);
     const int32_t span = draw(random_state, k_strike_span);
-    helper.next_tick =
-        static_cast<int32_t>(game.sim_tick + static_cast<uint32_t>(span) + k_tick_margin);
-    sim_walk_builder_orders(helper.base, order.slot, order.stored, *hooks.squads);
-    if (squad_empty(order.squad)) {
-        order.state = 0;
+    helper.wake_tick = game.sim_tick + static_cast<uint32_t>(span) + k_tick_margin;
+    sim_walk_builder_orders(
+        builder_of(helper, hooks),
+        order.values[squad_value_paired_slot],
+        order.values[squad_value_threshold],
+        *hooks.squads
+    );
+    if (squad_list_empty(order)) {
+        order.values[strike_state] = 0;
         set_changed(hooks, roster, order, 0);
         return;
     }
     int32_t point[3]{};
-    if (need(hooks.helper_anchor, "helper_anchor")(hooks.context, helper, point) == 0) {
+    if (!sim_average_squad_position(
+            builder_of(helper, hooks), point, 0, *need(hooks.squads, "builder_squads")
+        )) {
         return;
     }
     const int32_t builder = sim_strike_builder_slot(helper, point, hooks);
-    const int32_t paired =
-        need(hooks.paired_squad_count, "paired_squad_count")(hooks.context, helper);
-    if (paired <= order.progress) {
-        if (order.squad != nullptr) {
-            drain_onto(*order.squad, builder, hooks);
-        }
-        if (order.slot < 0 || order.slot >= k_order_slot_count) {
-            not_implemented("order_slot");
-        }
-        Squad* tied = roster.slots[order.slot];
-        if (tied == nullptr) {
-            not_implemented("squad_slot");
-        }
-        drain_onto(*tied, builder, hooks);
-        order.state = 0;
+    const int32_t paired = paired_squad_count(helper, links);
+    if (paired <= order.values[strike_progress]) {
+        drain_onto(order, builder, hooks);
+        auto& tied = squad_in(roster, order.values[squad_value_paired_slot], links);
+        drain_onto(state_of(tied, links), builder, hooks);
+        order.values[strike_state] = 0;
         set_changed(hooks, roster, order, 0);
         return;
     }
 
-    bool retarget = order.state == 0;
+    const auto saved = [&] {
+        if (!hooks.pool.begin || !hooks.pool.end)
+            not_implemented("unit_pool");
+        return saved_build_unit(helper, hooks.pool.begin, hooks.pool.end, links);
+    };
+    bool retarget = order.values[strike_state] == 0;
     if (!retarget) {
-        KingdomsUnit* remembered =
-            need(hooks.remembered_build_unit, "remembered_build_unit")(hooks.context, helper);
+        KingdomsUnit* remembered = saved();
         if (remembered == nullptr) {
             retarget = true;
         } else {
-            remembered =
-                need(hooks.remembered_build_unit, "remembered_build_unit")(hooks.context, helper);
+            remembered = saved();
             if (remembered == nullptr) {
                 not_implemented("order_units");
             }
@@ -1286,46 +1248,31 @@ void sim_tick_build_queue(
     }
     bool changed = false;
     if (retarget) {
-        KingdomsUnit* const old =
-            need(hooks.remembered_build_unit, "remembered_build_unit")(hooks.context, helper);
-        const int32_t count = squad_count(order.squad);
-        if (count <= 0 || order.squad->units.units == nullptr) {
-            not_implemented("order_units");
-        }
+        KingdomsUnit* const old = saved();
+        const int32_t count = squad_list_count(order);
         const int32_t index = draw(random_state, static_cast<uint32_t>(count));
-        KingdomsUnit* picked = order.squad->units.units[index];
-        if (picked == nullptr) {
-            not_implemented("order_units");
-        }
-        if (roster.player == nullptr) {
-            not_implemented("unit_owner");
-        }
+        KingdomsUnit* picked = member_at(order, index, hooks.sites.links);
+        auto& player = *need(seat_of(roster.seat, links), "unit_owner");
         KingdomsUnit* placed = sim_jitter_near_unit(
-            game, *roster.player, point[0], point[1], point[2], *picked, random_state, *hooks.squads
+            game, player, point[0], point[1], point[2], *picked, random_state, *hooks.squads
         );
-        need(hooks.remember_build_unit, "remember_build_unit")(hooks.context, helper, placed);
-        KingdomsUnit* now =
-            need(hooks.remembered_build_unit, "remembered_build_unit")(hooks.context, helper);
+        remember_build_unit(helper, placed, links);
+        KingdomsUnit* now = saved();
         if (now != nullptr && now != old) {
             changed = true;
         } else if (now == nullptr) {
             const int32_t idle = draw(random_state, k_idle_span);
-            helper.next_tick =
-                static_cast<int32_t>(game.sim_tick + static_cast<uint32_t>(idle) + k_backup_margin);
+            helper.wake_tick = game.sim_tick + static_cast<uint32_t>(idle) + k_idle_margin;
         }
     }
 
-    KingdomsUnit* remembered =
-        need(hooks.remembered_build_unit, "remembered_build_unit")(hooks.context, helper);
+    KingdomsUnit* remembered = saved();
     if (remembered != nullptr) {
         KingdomsUnit* dropped[k_dropped_unit_limit];
         int32_t dropped_count = 0;
-        const int32_t count = squad_count(order.squad);
+        const int32_t count = squad_list_count(order);
         for (int32_t index = 0; index < count; ++index) {
-            KingdomsUnit* unit = order.squad->units.units[index];
-            if (unit == nullptr) {
-                not_implemented("order_units");
-            }
+            KingdomsUnit* unit = member_at(order, index, hooks.sites.links);
             if ((unit->flags & OA_KINGDOMS_UNIT_ARMED) == 0 || unit->motion == 0) {
                 append_dropped(dropped, dropped_count, unit);
                 continue;
@@ -1374,30 +1321,26 @@ void sim_tick_build_queue(
             }
         }
         if (dropped_count != 0) {
-            issue_dropped(helper, builder, dropped, dropped_count, hooks);
+            issue_dropped(roster, game, builder, dropped, dropped_count, hooks);
         }
-        if (squad_empty(order.squad)) {
-            order.state = 0;
+        if (squad_list_empty(order)) {
+            order.values[strike_state] = 0;
             set_changed(hooks, roster, order, 0);
             return;
         }
-        remembered =
-            need(hooks.remembered_build_unit, "remembered_build_unit")(hooks.context, helper);
+        remembered = saved();
     }
     if (remembered == nullptr) {
-        order.state = 0;
+        order.values[strike_state] = 0;
         set_changed(hooks, roster, order, 0);
         return;
     }
 
     int32_t radius = k_spread_start;
     bool hold = false;
-    const int32_t count = squad_count(order.squad);
+    const int32_t count = squad_list_count(order);
     for (int32_t index = 0; index < count; ++index) {
-        KingdomsUnit* unit = order.squad->units.units[index];
-        if (unit == nullptr) {
-            not_implemented("order_units");
-        }
+        KingdomsUnit* unit = member_at(order, index, hooks.sites.links);
         if ((unit->flags & OA_KINGDOMS_UNIT_ARMED) != 0) {
             const KingdomsUnitDef& definition = definition_of(*unit, hooks);
             const KingdomsWeapon* weapon =
@@ -1415,12 +1358,12 @@ void sim_tick_build_queue(
         if (unit->node_list == 0) {
             continue;
         }
-        const uint8_t first = need(hooks.order_stage, "order_stage")(hooks.context, *unit);
+        const uint8_t first = standing_code(*unit, hooks.sites);
         if (first == 1) {
             hold = true;
             break;
         }
-        const uint8_t second = need(hooks.order_stage, "order_stage")(hooks.context, *unit);
+        const uint8_t second = standing_code(*unit, hooks.sites);
         if (second == 2) {
             hold = true;
             break;
@@ -1432,18 +1375,14 @@ void sim_tick_build_queue(
                 static_cast<uint32_t>(radius) * static_cast<uint32_t>(k_spread_num)
             ) /
             k_spread_den;
-        const uint8_t occupied =
-            need(hooks.point_occupied, "point_occupied")(hooks.context, roster.seat, point, spread);
-        hold = occupied != 0;
+        hold =
+            any_unit_inside_radius(
+                roster.seat_index, {point[0], point[1], point[2]}, spread, hooks.sites.seat_pictures
+            ) != 0;
     }
-    order.state = hold ? 1 : 2;
-    issue_holding(order, *remembered, changed, !hold, random_state, hooks);
-    set_changed(hooks, roster, order, order.state == 2 ? 1 : 0);
+    order.values[strike_state] = hold ? 1 : 2;
+    issue_holding(game, order, *remembered, changed, !hold, random_state, hooks);
+    set_changed(hooks, roster, order, order.values[strike_state] == 2 ? 1 : 0);
 }
 
 } // namespace oa::kingdoms::sim::orders
-
-static_assert(oa::kingdoms::sim::orders::build_queue_not_implemented.empty());
-static_assert(
-    offsetof(oa::kingdoms::KingdomsUnit, pos_z) == offsetof(oa::kingdoms::KingdomsUnit, pos_x) + 8
-);
