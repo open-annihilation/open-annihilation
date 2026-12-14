@@ -12,7 +12,9 @@ seconds, the camera turned. The run must print, in order, INITIAL, WARMUP,
 MEASURING, a SEC line for each second, SHOT, RESULT, the five MEASURE
 spreads with the tick's mean, a STAGE line for every stage timer under its
 name, COUNTS, GROUND, ATLAS, the SLOW lines of the slowest 1% of frames, a
-FRAME and SIM_FRAME line for every frame (the view asks for the frame log) and DONE;
+FRAME and SIM_FRAME line for every frame (the view asks for the frame log) and DONE,
+with DEVICE, PATH, a tour's SEGMENT lines and, where the Full tier's card
+drew frames, a FULL line read on their own;
 every spread must be in order (least, median, 95th and 99th percentiles,
 slowest 1%, most), the frame rates must agree with the frames and seconds,
 the slowest 1% must be as many frames as the span's 1% and as slow as its
@@ -98,7 +100,15 @@ STAGES = (
     "overlays(draw_live_overlays)", "ds_setup", "ds_hud(compose_match_hud)",
     "ds_plan(draw list)", "ds_post(fog,bars)", "ds_live(render_live_match_surface)",
     "ds_after(megamap,hud text)", "ov_selection", "ov_unit_overlays", "ov_on_screen_units",
-    "cursor_pick", "  effect_visibility", "overlay_on_card",
+    "cursor_pick", "  effect_visibility", "overlay_on_card", "loop.events", "loop.update",
+    "loop.ticks", "loop.after_ticks", "loop.prepare", "loop.compose(draw)",
+    "loop.present(present)", "loop.after_present", "present.hud_upload",
+    "present.overlay_upload", "present.card_frame", "  card_ground", "  card_fog",
+    "  card_model_prepare", "  card_model_emit", "  card_model_gather_here",
+    "  card_model_write", "  card_sprites", "  card_water", "  card_shadows",
+    "  card_page_upload", "  card_world_quads", "present.execute", "present.effects",
+    "present.overlay_draw", "present.layers", "present.flush", "present.card_wait",
+    "present.swap",
 )
 MEASURES = ("frame", "work", "sim(per frame)", "draw", "present")
 NUMBER = r"(\d+(?:\.\d+)?)"
@@ -124,6 +134,13 @@ SEGMENT = re.compile(
     rf"^bench: SEGMENT (\d+) ticks (\d+) to (\d+) frames (\d+) fps {NUMBER} low1_fps {NUMBER} "
     rf"p50 {NUMBER} p99 {NUMBER}$")
 GROUND = re.compile(r"^bench: GROUND revisions (\d+) in (\d+) frames$")
+# The Full tier's card frames, printed only when the card drew some of the
+# span's frames: their counts a frame on average, then the world target.
+FULL_LINE = re.compile(
+    rf"^bench: FULL frames (\d+) of (\d+)"
+    rf"(?: (?:vertices|models|sprites|shadows|indices|batches|draw_calls|triangles|"
+    rf"target_switches|queued_vertices|page_bytes|overlay_bytes|target_pixels|model_draws|"
+    rf"threaded_draws) {NUMBER}){{15}} world_target (\d+)x(\d+) factor (\d+)$")
 ATLAS = re.compile(r"^bench: ATLAS terrain_packs [\d.]+ a frame, atlas_resets (\d+) in (\d+) frames$")
 SLOW = re.compile(
     rf"^bench: SLOW frames (\d+) of (\d+), the slowest 1%: frame avg {NUMBER} ground_revisions "
@@ -975,11 +992,12 @@ def check_lines(result, timers, revision=0, features="-", requested_revision=0,
     # What drew the span, the frames the requested path did not draw and a
     # tour's segments are read on their own (check_path_lines).
     for tag, pattern in (("bench: DEVICE", DEVICE), ("bench: PATH", PATH_LINE),
-                         ("bench: SEGMENT", SEGMENT)):
+                         ("bench: SEGMENT", SEGMENT), ("bench: FULL", FULL_LINE)):
         if any(not pattern.fullmatch(line) for line in lines if line.startswith(tag + " ")):
             fail(result, f"a {tag.split()[1]} line does not read")
     lines = [line for line in lines
-             if not line.startswith(("bench: DEVICE ", "bench: PATH ", "bench: SEGMENT "))]
+             if not line.startswith(("bench: DEVICE ", "bench: PATH ", "bench: SEGMENT ",
+                                     "bench: FULL "))]
     original = lines
     lines = check_render_work_records(result, lines)
     lines = check_scene_work_records(result, lines)
