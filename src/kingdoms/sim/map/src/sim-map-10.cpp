@@ -823,7 +823,7 @@ void sim_attribute_impact_value(
     if (score == nullptr) {
         value = require_call(hooks.scatter, "scatter")(hooks.context, shot, unit, attribute_scale);
     } else {
-        value = score(shot, unit, attribute_scale);
+        value = score(hooks.context, shot, unit, attribute_scale);
     }
     value = static_cast<int32_t>(static_cast<uint32_t>(value) & attribute_mask);
     if (shot.owner == 0) {
@@ -934,7 +934,7 @@ void sim_resolve_area_impact(
         sim_attribute_impact_value(shot, *unit, owner_seat, score, hooks);
         return;
     }
-    require_call(hooks.scatter_wide, "scatter_wide")(hooks.context, shot, score);
+    require_call(hooks.scatter_wide, "scatter_wide")(hooks, shot, score);
 }
 
 void map_draw_terrain(

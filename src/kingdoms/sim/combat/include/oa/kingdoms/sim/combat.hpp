@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms combat. Two routines are named here and have no body yet.
+// Kingdoms combat. Three routines are named here and have no body yet.
 // One sweep of a player's units has no name yet.
 #pragma once
 

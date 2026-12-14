@@ -131,8 +131,11 @@ struct TrackHooks {
     void (*release)(void* context, int32_t code){};
 };
 
-/// Score used when a caller supplies its own damage value. The scale is 1.
-using ImpactScore = int32_t (*)(KingdomsShot& shot, KingdomsUnit& unit, float scale);
+/// A direct hit scores at scale 1. A wider hit uses the same match context
+/// and score as it visits the affected units.
+using ImpactScore = int32_t (*)(void* context, KingdomsShot& shot, KingdomsUnit& unit, float scale);
+
+struct ImpactHooks;
 
 /// Calls an area impact makes. An unset call ends the program and names it.
 ///
@@ -141,13 +144,8 @@ using ImpactScore = int32_t (*)(KingdomsShot& shot, KingdomsUnit& unit, float sc
 /// null body, or the unit definition's body type when a unit is present.
 /// `sim_play_weighted_named_sound` takes the place as `SoundPlace` plus a group
 /// table, hooks and playback, while this call passes a sound class, a body and
-/// a cell position, so `play_class` stays a hook. `scatter` returns every bit
-/// of the damage; the mark keeps the low sixteen
-/// bits, zero-extended. `mark` is called on the owner's seat group. Matching
-/// seat bytes pass 0 then the value; different seat bytes pass the value then 0.
-struct ImpactHooks {
-    void* context{};
-    void (*prepare)(void* context, KingdomsShot& shot){};
+/// a cell position, so `play_class` stays a hook.
+struct ImpactEffects {
     int32_t (*shake_visible)(void* context, const CellPoint& pos){};
     void (*shake)(void* context, int32_t radius, int32_t duration){};
     void (*play_sound)(void* context, uint16_t sound, int32_t channel, const CellPoint& pos){};
@@ -156,11 +154,21 @@ struct ImpactHooks {
     ){};
     void (*mark_flash)(void* context, const CellPoint& pos, int32_t kind){};
     void (*spawn_effect)(void* context, const CellPoint& pos, int32_t effect, int32_t lightmap){};
+    /// The area walk passes the same hooks and score to each unit's attribution.
+    void (*scatter_wide)(const ImpactHooks& hooks, KingdomsShot& shot, ImpactScore score){};
+};
+
+/// The effects, score and attribution calls share the match context.
+/// `scatter` returns the damage. The mark keeps its low sixteen bits,
+/// zero-extended. Matching seat bytes pass 0 then the value to `mark` on
+/// the owner's seat group. Different seat bytes pass the value then 0.
+struct ImpactHooks : ImpactEffects {
+    void* context{};
+    void (*prepare)(void* context, KingdomsShot& shot){};
     int32_t (*scatter)(void* context, KingdomsShot& shot, KingdomsUnit& unit, float scale){};
     void (*mark)(
         void* context, oa_ref32 squad_group, KingdomsShot& shot, int32_t second, int32_t third
     ){};
-    void (*scatter_wide)(void* context, KingdomsShot& shot, ImpactScore score){};
 };
 
 /// Device and scene calls for a terrain picture. An unset call ends the program

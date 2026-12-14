@@ -23,6 +23,7 @@ namespace {
 constexpr std::string_view k_expected[] = {
     "net_send_unit_death",
     "net_send_projectile",
+    "weapon_damage",
 };
 
 void check_names() {
@@ -99,6 +100,7 @@ int main() {
 #ifndef _WIN32
     expect_named_end("net_send_unit_death");
     expect_named_end("net_send_projectile");
+    expect_named_end("weapon_damage");
 #endif
     return oa::test::check_exit_status();
 }

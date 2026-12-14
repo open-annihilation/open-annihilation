@@ -9,9 +9,15 @@
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
-#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/orders/order_pieces.hpp"
 
 #include <cstdint>
+#include <span>
+
+namespace oa::kingdoms::sim::core::walk {
+struct WalkHooks;
+}
 
 namespace oa::kingdoms::sim::combat {
 
@@ -42,6 +48,7 @@ struct ShotPool {
 
 /// A 14-byte notice that a shot was launched.
 #pragma pack(push, 1)
+
 struct ProjectileNotice {
     uint8_t type{};
     int16_t x{};
@@ -53,6 +60,7 @@ struct ProjectileNotice {
     uint16_t target{};
     uint8_t weapon_index{};
 };
+
 #pragma pack(pop)
 
 OA_ASSERT_SIZE(ProjectileNotice, 14);
@@ -77,7 +85,7 @@ OA_ASSERT_SIZE(DamageScale, 6);
 OA_ASSERT_OFFSET(DamageScale, doubled, 4);
 OA_ASSERT_OFFSET(DamageScale, halved, 5);
 
-/// Names a weapon's effect words are matched against. 160 names, then the count.
+/// The console's command-line tokens, indexed from zero.
 struct EffectLabels {
     static constexpr int32_t capacity = 160;
     const char* entry[capacity]{};
@@ -105,6 +113,7 @@ struct SpreadBurst {
     int32_t vertical{};
     int32_t reach{};
     int32_t primary{};
+    /// Only bits 0..6 are defined. The other stack bits are unset and we pass them as zero.
     uint32_t marks{};
 };
 
@@ -123,68 +132,80 @@ struct ShotEnv;
 /// What a mind, stone or freeze shot does to the unit it reached.
 using ShotHandler = int32_t (*)(KingdomsShot& shot, KingdomsUnit* unit, float scale, ShotEnv& env);
 
-/// Calls this module does not own. An unset call ends the program and names it.
+/// Calls supplied by the match. An unset call ends the program and names it.
 ///
 /// Who binds each one:
 /// - `fire_armed`: the orders code that fires a unit's three slots.
-/// - `arm_deadline`: no owner yet; it arms a cooldown on the object it is given.
-/// - `experience_scale` and `veteran_level`: the health module.
+/// - `experience_scale`: core supplies `core::walk::unit_strength_scale` and its
+///   walk hooks. Its computed level scale is used at full double precision.
+/// - `veteran_level`: the health module supplies the integer level.
 /// - `run_script`: the script module. Eight arguments, the script reference in hand,
 ///   the name first, then seven integers.
-/// - `after_fire`: no owner yet. The low byte of the second value is the slot.
-/// - `weapon_damage`: the orders code that reads a weapon's damage for one unit.
+/// - `after_fire`: `net_send_fire`. The low byte of the second value is the slot.
+/// - `weapon_damage`: combat's pending damage lookup for one unit.
 ///   The whole 32-bit result is the damage. A missing unit returns 0.
-/// - `submit_hit`: the shared hit path. Five values: owner (may be absent), victim,
-///   damage, kind, and a heading word. Bits 8..15 of the heading are the byte it keeps.
+/// - `submit_hit`: combat's `net_send_weapon_hit` supplies Kingdoms damage kinds to the shared
+///   hit path. It takes an optional owner, victim, damage, kind and heading.
+///   Only bits 8..15 of the heading are used.
 /// - `emit_smoke` and `emit_at`: the effect module. `emit_at` takes a position,
 ///   a kind and an extra value.
 /// - `on_spawn`: the weapon-behavior code. It receives the behavior reference,
 ///   the shot, the firing unit and the slot.
 /// - `hits_unit`: the weapon-behavior code. The low byte is the result. Nonzero
 ///   means the shot hits that ground unit without the block test.
-/// - `unit_blocks`: the shot test. Zero means the unit stops the shot.
-/// - `plot_at`: the map. A null plot means the cell is off the map.
+/// - `point_inside_unit`: nonzero means the live point lies inside the unit.
+/// - `plot_at`: `map_plot_cell_at_world` when the match supplies a lookup in place of cells.
+///   A null plot means the cell is off the map.
 /// - `release_shot`: the shot pool's release.
-/// - `dispatch_impact`: the impact dispatcher. It is given the shot, the unit
-///   (absent when the ground stopped the shot), 1, 0, and the handler.
 /// - `start_art` and `step_art`: the weapon picture. `start_art` is given the
 ///   picture state, the art reference and 0.
 /// - `spread_position`: fills three integers and returns the pointer it wrote.
-/// - `emit_burst`: one spread burst.
-/// - `take_mind`: gives the unit to a seat. The third value is 0.
-/// - `label_at`: a name from the label list. An index below 0 or not below the
-///   count returns `fallback`. Otherwise it returns the stored name.
+/// - `emit_burst`: combat's spread burst call.
+/// - `take_mind`: `net_send_unit_convert` gives the unit to a seat. The third value is 0.
 struct CombatCalls {
     void* context = nullptr;
     void (*fire_armed)(void* context, KingdomsUnit& unit) = nullptr;
-    void (*arm_deadline)(void* context, void* deadline, int32_t delay) = nullptr;
-    float (*experience_scale)(void* context, const KingdomsUnit& unit) = nullptr;
+    double (*experience_scale)(const KingdomsUnit& unit, const core::walk::WalkHooks& walk) =
+        nullptr;
     int32_t (*veteran_level)(void* context, const KingdomsUnit& unit) = nullptr;
     void (*run_script)(
-        void* context, oa_ref32 script, const char* name, int32_t a, int32_t b, int32_t c,
-        int32_t d, int32_t e, int32_t f, int32_t g
+        void* context,
+        oa_ref32 script,
+        const char* name,
+        int32_t a,
+        int32_t b,
+        int32_t c,
+        int32_t d,
+        int32_t e,
+        int32_t f,
+        int32_t g
     ) = nullptr;
     void (*after_fire)(void* context, KingdomsUnit& unit, int32_t slot_index) = nullptr;
-    int32_t (*weapon_damage)(void* context, const KingdomsWeapon& weapon, const KingdomsUnit& unit) =
-        nullptr;
+    int32_t (*weapon_damage)(
+        void* context, const KingdomsWeapon& weapon, const KingdomsUnit& unit
+    ) = nullptr;
     void (*submit_hit)(
-        void* context, KingdomsUnit* owner, KingdomsUnit& victim, int32_t damage, int32_t kind,
+        void* context,
+        KingdomsUnit* owner,
+        KingdomsUnit& victim,
+        int32_t damage,
+        int32_t kind,
         int32_t heading
     ) = nullptr;
     void (*emit_smoke)(void* context, int32_t* position, int32_t kind) = nullptr;
     void (*emit_at)(void* context, const int32_t* position, int32_t kind, int32_t extra) = nullptr;
     void (*on_spawn)(
-        void* context, oa_ref32 behavior, KingdomsShot& shot, KingdomsUnit& unit,
+        void* context,
+        oa_ref32 behavior,
+        KingdomsShot& shot,
+        KingdomsUnit& unit,
         KingdomsWeaponSlot& slot
     ) = nullptr;
-    uint8_t (*hits_unit)(void* context, oa_ref32 behavior) = nullptr;
-    int32_t (*unit_blocks)(void* context, const KingdomsUnit& unit, const int32_t* live) = nullptr;
+    int32_t (*hits_unit)(void* context, oa_ref32 behavior) = nullptr;
+    int32_t (*point_inside_unit)(void* context, const KingdomsUnit& unit, const int32_t* live) =
+        nullptr;
     const sim::map::MapPlot* (*plot_at)(void* context, const int32_t* live) = nullptr;
     void (*release_shot)(void* context, KingdomsShot& shot) = nullptr;
-    void (*dispatch_impact)(
-        void* context, KingdomsShot& shot, KingdomsUnit* hit, int32_t mode, int32_t extra,
-        ShotHandler handler
-    ) = nullptr;
     void (*start_art)(void* context, uint8_t* state, oa_ref32 art, int32_t zero) = nullptr;
     void (*step_art)(void* context, uint8_t* state) = nullptr;
     int32_t* (*spread_position)(void* context, int32_t out[3], oa_ref32 piece, oa_ref32 subject) =
@@ -192,9 +213,6 @@ struct CombatCalls {
     void (*emit_burst)(void* context, const SpreadBurst& burst) = nullptr;
     void (*take_mind)(void* context, KingdomsUnit& unit, KingdomsPlayer& seat, int32_t zero) =
         nullptr;
-    const char* (*label_at)(
-        void* context, const EffectLabels& labels, int32_t index, const char* fallback
-    ) = nullptr;
 };
 
 /// Surroundings a shot routine reads. Each routine uses the fields its comment names.
@@ -205,7 +223,8 @@ struct ShotEnv {
     ShotPool* pool = nullptr;
     KingdomsGame* game = nullptr;
     KingdomsFeature* features = nullptr;
-    /// Congruential draw, `x = x * 214013 + 2531011`, bits 16..30.
+    std::span<const sim::map::MapPlot> plots{};
+    /// The match supplies the one C runtime stream shared by the whole game.
     uint32_t* random_state = nullptr;
     /// Bounded draw used when a weapon is armed and when a burst is spread.
     uint32_t* draw_state = nullptr;
@@ -218,6 +237,11 @@ struct ShotEnv {
     KingdomsShot** focus = nullptr;
     /// Nonzero shows the fifth spread picture.
     uint8_t spread_extra = 0;
+    /// Core owns the walk hooks used to scale veteran damage.
+    const core::walk::WalkHooks* walk = nullptr;
+    /// The map passes this ShotEnv as context. Sound, shake and picture calls
+    /// belong to the match. The feature area walk supplies scatter_wide.
+    map::ImpactEffects effects{};
     CombatCalls calls{};
 };
 
@@ -232,11 +256,12 @@ struct ShotEnv {
 /// The third value is not read. The result is always 6.
 ///
 /// @param unit the unit
-/// @param deadline the cooldown's object
+/// @param piece the order piece put to sleep by `sim_sleep_piece`
 /// @param unused not read
-/// @param env `draw_state`, `fire_armed` and `arm_deadline`
+/// @param env match clock, bounded draw state and armed fire call
 /// @return 6
-int32_t arm_weapon_cooldown(KingdomsUnit& unit, void* deadline, uint32_t unused, ShotEnv& env);
+int32_t
+sim_order_weapon_wait(KingdomsUnit& unit, orders::OrderPiece& piece, uint32_t unused, ShotEnv& env);
 
 /// Marks the shot's owner from two numbers and the shot's low flag bits.
 ///
@@ -245,32 +270,29 @@ int32_t arm_weapon_cooldown(KingdomsUnit& unit, void* deadline, uint32_t unused,
 /// Otherwise bits 2 and 3 of the shot flags select 0x200000, 0x400000 or 0x800000.
 ///
 /// @return the owner, or null when the shot has none
-KingdomsUnit* mark_weapon_bits(KingdomsShot& shot, int32_t second, int32_t third, ShotEnv& env);
+KingdomsUnit* sim_mark_weapon_bits(KingdomsShot& shot, int32_t second, int32_t third, ShotEnv& env);
 
-/// Stores 1 only when five names match fire, joy, frozen, bluefire and reloadtime.
+/// Checks fire, joy, frozen, bluefire and reloadtime in command-line tokens 1..5.
 ///
-/// Any other count stores 0. The fifth name is read at an index equal to that
-/// count, so a getter that stops at the count returns the empty fallback and the
-/// flag stays 0.
+/// Only a count of five starts the check. Token five is then out of range,
+/// so its empty fallback cannot match reloadtime and the flag stays clear.
 ///
-/// @param labels the names
-/// @param[out] flag set to 0 or 1
-/// @param env `label_at`
-void match_effect_labels(const EffectLabels& labels, uint8_t& flag, ShotEnv& env);
+/// @param labels the command-line tokens. Each token reached within the count must be present.
+/// @param[out] flag cleared on every call
+void sim_command_bluefire_reload(const EffectLabels& labels, uint8_t& flag);
 
-/// Scales one unit's worker time by another's experience, health and a count.
+/// Scales damage by the veteran's experience and worker time and the target's health.
 ///
-/// The experience scale is multiplied by the second unit's maximum health as a
-/// signed integer, by the first unit's worker time, by `count`, and by the
-/// scale 0x3ec3ae39. The product is truncated toward zero. A result of 1 or
-/// less, including a value that does not fit in a signed 32-bit integer, returns 1.
+/// Multiply the double-precision scale, signed maximum health, worker time and count
+/// by the single-precision approximation to 1/3000 (0x39aec33e). Truncate toward
+/// zero to 64 bits, then take the signed low 32 bits before applying the minimum.
 ///
 /// @param veteran the unit whose experience is read
 /// @param target the unit whose maximum health is read
 /// @param count the integer factor
-/// @param env `experience_scale`
+/// @param env core strength scale, walk hooks and unit definitions
 /// @return the truncated product, or 1 when that is not greater than 1
-int32_t scale_veteran_damage(
+int32_t sim_experience_at_least_one(
     const KingdomsUnit& veteran, const KingdomsUnit& target, int32_t count, ShotEnv& env
 );
 
@@ -283,7 +305,9 @@ int32_t scale_veteran_damage(
 /// @param subject passed with the piece into the position call
 /// @param marks which pictures to emit
 /// @param env `draw_state`, `spread_extra`, `spread_position`, `emit_burst`, `emit_at`
-void emit_spread_shot(const SpreadSource& source, oa_ref32 subject, uint32_t marks, ShotEnv& env);
+void cob_emit_piece_burst(
+    const SpreadSource& source, oa_ref32 subject, uint32_t marks, ShotEnv& env
+);
 
 /// Takes the next shot slot when fewer than 300 are in use.
 ///
@@ -293,7 +317,7 @@ void emit_spread_shot(const SpreadSource& source, oa_ref32 subject, uint32_t mar
 ///
 /// @param pool the shot array
 /// @return the slot, or null when the array is full
-KingdomsShot* claim_shot(ShotPool& pool);
+KingdomsShot* sim_claim_shot(ShotPool& pool);
 
 /// Scatters a weapon's damage and submits the hit.
 ///
@@ -302,23 +326,26 @@ KingdomsShot* claim_shot(ShotPool& pool);
 /// of its flags is clear, then by the reciprocal of the victim's armor when that
 /// armor is greater than 0 and by 1 otherwise. The product is kept as a float.
 /// A draw around 15 percent of it is added, the damage scale can double it and
-/// then halve it, and the truncated result is submitted with the weapon's low
+/// then halve it, and the low 32 bits of the truncated result is submitted with the weapon's low
 /// damage nibble and the heading from the shot to the victim.
 ///
 /// @return the truncated damage, or 0 when scatter is off
-int32_t scatter_weapon_damage(KingdomsShot& shot, KingdomsUnit& unit, float scale, ShotEnv& env);
+int32_t
+sim_scatter_weapon_damage(KingdomsShot& shot, KingdomsUnit& unit, float scale, ShotEnv& env);
 
 /// Tests a shot against the linked shot, the cell and the ground.
 ///
 /// 1 means the cell is off the map. 2 means something stopped the shot. 0 means
 /// it flies on. A ground bounce replaces the vertical step. `hit_unit` is cleared
-/// first and set when a unit stops the shot.
+/// on the map and set when a unit stops the shot. A nonzero behavior byte or
+/// a point inside the ground unit stops the shot. Only a direct feature index
+/// is checked against the definition count. A continuation uses its anchor.
 ///
 /// @param shot the shot
 /// @param env the map, the unit window, the weapons, the features and the calls
-///        `plot_at`, `hits_unit` and `unit_blocks`
+///        `plot_at`, `hits_unit` and `point_inside_unit`
 /// @return 0, 1 or 2
-int32_t shot_impact(KingdomsShot& shot, ShotEnv& env);
+int32_t sim_probe_shot_cell(KingdomsShot& shot, ShotEnv& env);
 
 /// Slides dead shots out of the used prefix and repairs links between shots.
 ///
@@ -327,7 +354,7 @@ int32_t shot_impact(KingdomsShot& shot, ShotEnv& env);
 /// number kept.
 ///
 /// @param env `pool` is required. `focus`, when set, follows a shot that moves.
-void compact_shots(ShotEnv& env);
+void sim_compact_shots(ShotEnv& env);
 
 /// Spawns the shot named by a notice when the shooter can fire that weapon.
 ///
@@ -343,7 +370,7 @@ void net_handle_projectile(uint32_t unused, const ProjectileNotice& notice, Shot
 /// Replaces the shot array with 300 cleared shots and sets the count to 0.
 ///
 /// @param pool the pool to replace
-void clear_shot_pool(ShotPool& pool);
+void sim_alloc_weapon_array(ShotPool& pool);
 
 /// Attaches the definition's three weapons and tells the script the longest reload.
 ///
@@ -354,17 +381,21 @@ void clear_shot_pool(ShotPool& pool);
 ///
 /// @param unit the unit
 /// @param env `weapons` and `run_script`
-void attach_weapon_slots(KingdomsUnit& unit, ShotEnv& env);
+void sim_init_weapon_slots(KingdomsUnit& unit, ShotEnv& env);
 
-/// Advances a mind-control shot and, when it connects, dispatches `apply_mind_control`.
+/// Name used by the unit placement code when it attaches the three slots.
+inline constexpr auto& attach_weapon_slots = sim_init_weapon_slots;
+
+/// Advances a mind-control shot and, when it connects, dispatches `sim_roll_convert_target`.
 ///
 /// An owner that is missing, not alive, or has flag bit 0x1000 drops the shot.
 /// Before the ready tick the shot waits. On that tick its pictures start. After
-/// it, the shot steps `velocity_divisor` times.
+/// it, the shot steps `velocity_divisor` times. On contact the map prepares
+/// the shot and applies its score to the hit unit or the wider area.
 ///
 /// @param shot the shot
 /// @param env the surroundings the step and the handler read
-void step_mind_control_shot(KingdomsShot& shot, ShotEnv& env);
+void sim_step_convert_shot(KingdomsShot& shot, ShotEnv& env);
 
 /// Tries to take the victim's mind. Returns 0 when the victim is refused, 1 when
 /// the roll misses, and 2 when the mind is taken.
@@ -372,24 +403,24 @@ void step_mind_control_shot(KingdomsShot& shot, ShotEnv& env);
 /// The roll is a draw of 0..99 against `(level + 16) * 5`, clamped to 99, times
 /// `scale` and truncated toward zero. A miss is a draw greater than or equal to
 /// that product.
-int32_t apply_mind_control(KingdomsShot& shot, KingdomsUnit* unit, float scale, ShotEnv& env);
+int32_t sim_roll_convert_target(KingdomsShot& shot, KingdomsUnit* unit, float scale, ShotEnv& env);
 
-/// Advances a stone shot. See `step_mind_control_shot`. A shot that connects
-/// dispatches `apply_stone`. Before the ready tick, a bad owner drops the shot
+/// Advances a stone shot. See `sim_step_convert_shot`. A shot that connects
+/// dispatches `sim_roll_kind14_damage`. Before the ready tick, a bad owner drops the shot
 /// and the step returns.
-void step_stone_shot(KingdomsShot& shot, ShotEnv& env);
+void sim_step_kind14_shot(KingdomsShot& shot, ShotEnv& env);
 
 /// Tries to turn the victim to stone. Kind 14 is submitted with damage 1.
-/// Returns 0, 1 or 2 as `apply_mind_control` does. A unit that cannot be turned
+/// Returns 0, 1 or 2 as `sim_roll_convert_target` does. A unit that cannot be turned
 /// to stone is refused.
-int32_t apply_stone(KingdomsShot& shot, KingdomsUnit* unit, float scale, ShotEnv& env);
+int32_t sim_roll_kind14_damage(KingdomsShot& shot, KingdomsUnit* unit, float scale, ShotEnv& env);
 
-/// Advances a freeze shot. A shot that connects dispatches `apply_freeze`.
-void step_freeze_shot(KingdomsShot& shot, ShotEnv& env);
+/// Advances a freeze shot. A shot that connects dispatches `sim_roll_kind15_damage`.
+void sim_step_kind15_shot(KingdomsShot& shot, ShotEnv& env);
 
 /// Tries to freeze the victim. Kind 15 is submitted with damage 1.
 /// A unit that cannot be frozen is refused.
-int32_t apply_freeze(KingdomsShot& shot, KingdomsUnit* unit, float scale, ShotEnv& env);
+int32_t sim_roll_kind15_damage(KingdomsShot& shot, KingdomsUnit* unit, float scale, ShotEnv& env);
 
 /// Fires one weapon slot: a reload with a draw around a fifth of the reload time,
 /// a dirty bit, the FireWeapon script, then the after-fire call.
@@ -402,20 +433,20 @@ int32_t apply_freeze(KingdomsShot& shot, KingdomsUnit* unit, float scale, ShotEn
 /// @param unit the firing unit
 /// @param slot the slot
 /// @param env `random_state`, `run_script` and `after_fire`
-void fire_weapon(KingdomsUnit& unit, KingdomsWeaponSlot& slot, ShotEnv& env);
+void sim_start_fire_weapon(KingdomsUnit& unit, KingdomsWeaponSlot& slot, ShotEnv& env);
 
 /// Fills a shot from a notice and lets the behavior place it.
 ///
-/// The slot is the notice's weapon index. The shot keeps the slot's weapon, the
+/// The caller supplies a weapon index below three. The shot keeps the slot's weapon, the
 /// unit, the match tick, the seat byte and the burst. Flag bits 2 and 3 become
 /// the slot index. The target is the noticed unit when that unit is in the window
 /// and alive. The aim bytes are stored in the high half of the slot's aim words.
 /// The three position words are the noticed coordinates shifted left by 16.
 ///
-/// @return the shot, or null when no slot is free
-KingdomsShot* spawn_shot(
-    oa_ref32 behavior, KingdomsUnit& unit, const ProjectileNotice& notice, ShotEnv& env
-);
+/// The behavior result is unused by the caller. This interface exposes the
+/// claimed slot for inspection and returns null when the pool is full.
+KingdomsShot*
+sim_spawn_shot(oa_ref32 behavior, KingdomsUnit& unit, const ProjectileNotice& notice, ShotEnv& env);
 
 /// Whether `point` is inside the weapon's range of `unit` on the ground plane.
 ///
@@ -425,7 +456,7 @@ KingdomsShot* spawn_shot(
 ///
 /// @param point three integers; the middle one is not read
 /// @return 1 when inside, 0 when outside
-int32_t point_in_weapon_range(
+int32_t sim_point_in_weapon_range(
     const KingdomsUnit& unit, const int32_t point[3], const KingdomsWeapon& weapon
 ) noexcept;
 
@@ -433,25 +464,25 @@ int32_t point_in_weapon_range(
 ///
 /// To-air refuses a target whose low two flag bits are not 2. No-air refuses a
 /// target whose low two flag bits are 2. To-air is tested first. The range test
-/// is `point_in_weapon_range` against the target's position.
-int32_t target_in_weapon_range(
+/// is `sim_point_in_weapon_range` against the target's position.
+int32_t sim_target_in_weapon_range(
     const KingdomsUnit& firer, const KingdomsUnit& target, const KingdomsWeapon& weapon
 ) noexcept;
 
 /// Emits a smoke puff at the shot's live position when the puff is due, then
-/// adds the weapon's smoke delay. A weapon without a smoke trail does nothing.
+/// adds the weapon's smoke delay. Both ticks are unsigned. A weapon without a smoke trail does nothing.
 ///
-/// @param shot the shot, passed as the position's owner
+/// @param shot the shot whose position and due tick are read
 /// @param env `game` and `emit_smoke`
-void emit_smoke_trail(KingdomsShot& shot, ShotEnv& env);
+void sim_pulse_weapon_effect(KingdomsShot& shot, ShotEnv& env);
 
-/// `point_in_weapon_range` for a dropped weapon. The result is that test's result.
-int32_t point_in_dropped_range(
+/// `sim_point_in_weapon_range` for a dropped weapon. The result is that test's result.
+int32_t sim_forward_point_range(
     const KingdomsUnit& unit, const int32_t point[3], const KingdomsWeapon& weapon
 ) noexcept;
 
-/// `target_in_weapon_range` for a dropped weapon. The result is that test's result.
-int32_t target_in_dropped_range(
+/// `sim_target_in_weapon_range` for a dropped weapon. The result is that test's result.
+int32_t sim_forward_target_range(
     const KingdomsUnit& firer, const KingdomsUnit& target, const KingdomsWeapon& weapon
 ) noexcept;
 

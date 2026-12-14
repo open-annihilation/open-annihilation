@@ -911,8 +911,6 @@ struct ImpactLog {
     int32_t scatter_result = 0x10021;
 };
 
-ImpactLog* score_log = nullptr;
-
 void impact_prepare(void* context, KingdomsShot&) {
     ++static_cast<ImpactLog*>(context)->prepares;
 }
@@ -972,12 +970,12 @@ void impact_mark(void* context, oa_ref32 squad, KingdomsShot&, int32_t second, i
     log->third = third;
 }
 
-void impact_wide(void* context, KingdomsShot&, ImpactScore) {
-    ++static_cast<ImpactLog*>(context)->wides;
+void impact_wide(const ImpactHooks& hooks, KingdomsShot&, ImpactScore) {
+    ++static_cast<ImpactLog*>(hooks.context)->wides;
 }
 
-int32_t impact_score(KingdomsShot&, KingdomsUnit&, float scale) {
-    score_log->scale = scale;
+int32_t impact_score(void* context, KingdomsShot&, KingdomsUnit&, float scale) {
+    static_cast<ImpactLog*>(context)->scale = scale;
     return 0x10021;
 }
 
@@ -1031,7 +1029,6 @@ void test_attribute_and_impact() {
     log = {};
     shot.owner = 1;
     unit.seat_byte = 2;
-    score_log = &log;
     ImpactHooks scored = impact_hooks(log);
     scored.scatter = nullptr;
     sim_attribute_impact_value(shot, unit, &seat, impact_score, scored);

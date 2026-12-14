@@ -17,6 +17,7 @@ namespace {
 constexpr std::string_view k_not_implemented[] = {
     "net_send_unit_death",
     "net_send_projectile",
+    "weapon_damage",
 };
 
 } // namespace
