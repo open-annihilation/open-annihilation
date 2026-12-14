@@ -36,7 +36,7 @@ construction and cell fill wait on the toolkit's desktop and routing bodies, and
 draw on its widget draws. `kingdoms-ui-gui-grid-page` checks every routine against cases recorded
 from the original program.
 
-42 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+36 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -55,13 +55,22 @@ Each source registers its names. Routines that are not named yet are absent from
 | Kingdoms_UI. | `gui_host.hpp` | `src/gui_host.cpp` | 0 |
 | Desktop, picture and text forwards. | `gui_services.hpp` | `src/gui_services.cpp` | 0 |
 | Button state, floating dock outlines, grid items and tabs. | `item_page_state.hpp` | `src/item_page_state.cpp` | 0 |
-| ListBox, SingleEdit. | `list_edit.hpp` | `src/list_edit.cpp` | 6 |
+| ListBox, SingleEdit. | `list_edit.hpp` | `src/list_edit.cpp`, `src/gui-runtime-17.cpp` | 0 |
 | Progress, GroupBox. | `progress_group.hpp` | `src/progress_group.cpp` | 11 |
 | Panel, Slider, ListBox. | `slider_list.hpp` | `src/slider_list.cpp` | 0 |
 | NoFocusBtn, InputHandler, FontHandler, TextHandler. | `text_handler.hpp` | `src/gui-runtime-21.cpp` | 0 |
 | Named helpers. | `widget_stream_load.hpp` | `src/widget_stream_load.cpp` | 1 |
 | Dialog. | `window.hpp` | `src/window.cpp` | 0 |
 | Window. | `window_record.hpp` | `src/window_record.cpp` | 10 |
+
+A list makes a newly selected row the first visible row, pulling the page back at the end.
+Home, End and the vertical arrows ask the list to choose a row. Page Up and Page Down select
+directly. The first child to accept a point wins, otherwise an enabled list under the pointer
+returns itself. The screen supplies `DesktopRecords` for the child slots, window handlers
+and single-line edit keys. A disabled edit still accepts typing through `ToolkitSingleEditAccess`.
+The edit draws a two-pixel caret when the run fits, including an exact fit.
+`kingdoms-ui-gui-list-edit` checks these behaviours, the active byte and caret colour, and the
+slider, list and label saves, including the selection brush and failed stream positions.
 
 `src/gui-runtime-22.cpp` builds windows, grids, page controls, single-line edits, scroll
 buttons, stage buttons and edit boxes. The screen supplies `WidgetConstructionHooks` for

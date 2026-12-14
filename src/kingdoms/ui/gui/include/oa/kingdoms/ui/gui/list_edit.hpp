@@ -1,15 +1,176 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// ListBox, SingleEdit. These routines have no body yet.
+// List rows, control streams and single-line edits.
 #pragma once
 
+#include "oa/kingdoms/core/ui.hpp"
+#include "oa/kingdoms/ui/gui/window.hpp"
+
+#include <cstdint>
+#include <iosfwd>
 #include <span>
 #include <string_view>
 
 namespace oa::kingdoms::ui::gui {
 
-/// Names in this part of the screen widgets that have no body yet.
+struct BrushCalls;
+struct DesktopRecords;
+
+/// Lists the named routines still missing from this part of the screen widgets.
+///
+/// @return the pending names
 [[nodiscard]] std::span<const std::string_view> not_implemented_list_edit() noexcept;
+
+/// Tests the class name of a single-line edit.
+///
+/// @param name requested class, or null
+/// @return true for the exact name SingleEdit
+[[nodiscard]] bool single_edit_class_name_is(const char* name);
+
+/// Finds one of the two named edit states.
+///
+/// @param edit owner of the states
+/// @param name state to find, or null
+/// @param records the screen's window store and hooks
+/// @return the state index, or -1 when absent
+[[nodiscard]] int32_t single_edit_state_index_for_name(
+    const KingdomsSingleEdit& edit, const char* name, const DesktopRecords& records
+);
+
+/// Looks up the name of an edit state.
+///
+/// @param edit owner of the states
+/// @param index zero-based state index
+/// @param records the screen's window store and hooks
+/// @return the state name, or null outside the edit's named states
+[[nodiscard]] const char* single_edit_state_name(
+    const KingdomsSingleEdit& edit, int32_t index, const DesktopRecords& records
+);
+
+/// Supplies the list's own operations. Each missing operation ends the program when needed.
+struct ListSelectHooks {
+    void* context{};
+    /// Lays out the slider after the selection and first visible row change.
+    void (*layout_slider)(void*, KingdomsListBox&){};
+    /// Sends the selection notice to the parent if there is one.
+    void (*notice_selection)(void*, KingdomsListBox&){};
+    /// Asks the list to choose a row for Home, End, Up or Down.
+    void (*choose)(void*, KingdomsListBox&, int32_t index){};
+};
+
+/// Measures and paints the caret. A missing operation ends the program when needed.
+struct EditDrawHooks {
+    void* context{};
+    /// Measures the run before the caret in pixels, resolving text through the owner.
+    int32_t (*text_width)(void*, const KingdomsSingleEdit&){};
+    /// Measures one line of the given font in pixels.
+    int32_t (*font_line)(void*, int32_t font){};
+    /// Fills a rectangle in screen pixels with the caret brush.
+    void (*draw_run)(void*, int32_t x, int32_t y, int32_t width, int32_t height, uint32_t colour){};
+};
+
+/// Supplies the common part of a control's save.
+struct StreamHooks {
+    void* context{};
+    /// Writes the gadget fields to the same stream. Null ends the program.
+    void (*write_fields)(void*, KingdomsWindow&, std::ostream&){};
+    /// Writes the selection brush for a list. Null means there is no brush handler.
+    BrushCalls* brushes{};
+};
+
+/// Returns the edit's active byte.
+///
+/// @param edit the single-line edit
+/// @return the active byte without reducing it to a boolean
+[[nodiscard]] uint8_t single_edit_focus_byte(const KingdomsSingleEdit& edit) noexcept;
+
+/// Returns the caret colour.
+///
+/// @param edit the single-line edit
+/// @return the full colour handle
+[[nodiscard]] uint32_t single_edit_caret_colour(const KingdomsSingleEdit& edit) noexcept;
+
+/// Selects a list row and makes it the first visible row.
+///
+/// @param[in,out] list the list whose selection and viewport may move
+/// @param index the requested row, clamped to the available rows
+/// @param hooks slider layout and parent notice
+/// @quirk An empty list selects row -1. An unchanged selection leaves the viewport alone.
+/// A changed selection pulls the viewport back only if it would pass the last row.
+void gui_select_list_index(KingdomsListBox& list, int32_t index, const ListSelectHooks& hooks);
+
+/// Finds the first child that accepts a point in an enabled list.
+///
+/// @param list the list to search in child order
+/// @param x horizontal screen position in pixels
+/// @param y vertical screen position in pixels
+/// @param records the owner's slot and window store and hit handlers
+/// @return zero on a miss, the first nonzero child answer, or the list's own reference
+[[nodiscard]] oa_ref32 gui_first_child_hit(
+    const KingdomsListBox& list, int32_t x, int32_t y, const DesktopRecords& records
+);
+
+/// Handles a list key and passes other messages to the window.
+///
+/// @param[in,out] list the list whose selected row may change
+/// @param message a key message or null
+/// @param hooks row choice, slider layout and parent notice
+/// @param records the desktop for default window key handling
+/// @return true when the list or window handled the key
+/// @quirk Page keys select directly. Up and Down are handled even at the ends of the list.
+[[nodiscard]] bool list_box_on_key(
+    KingdomsListBox& list,
+    const WindowMessage* message,
+    const ListSelectHooks& hooks,
+    const DesktopRecords& records
+);
+
+/// Writes the slider version and five slider values before the gadget fields.
+///
+/// @param slider the slider to save
+/// @param[in,out] stream the destination
+/// @param hooks the common field writer
+void gui_write_widget_fields(
+    KingdomsSlider& slider, std::ostream& stream, const StreamHooks& hooks
+);
+
+/// Writes the list version and selection brush, then the four row numbers and gadget fields.
+///
+/// @param list the list to save
+/// @param[in,out] stream the destination
+/// @param hooks the brush handler and common field writer
+/// @quirk Each line checks the stream position separately.
+void gui_write_widget_type_and_fields(
+    KingdomsListBox& list, std::ostream& stream, const StreamHooks& hooks
+);
+
+/// Writes the label version on its own line before the gadget fields.
+///
+/// @param label the label to save
+/// @param[in,out] stream the destination
+/// @param hooks the common field writer
+void gui_write_stream_type_tag(
+    KingdomsWindow& label, std::ostream& stream, const StreamHooks& hooks
+);
+
+/// Handles typing, deletion and caret movement in a single-line edit.
+///
+/// @param[in,out] edit the control receiving the key
+/// @param message a key message or null
+/// @param records the owner's store, edit handlers and desktop
+/// @return true if the edit or its window handled the key
+/// @quirk A disabled edit still accepts typing.
+[[nodiscard]] bool gui_dispatch_edit_key(
+    KingdomsSingleEdit& edit, const WindowMessage* message, const DesktopRecords& records
+);
+
+/// Draws a two-pixel caret centred in the edit when the text fits.
+///
+/// @param edit the single-line edit
+/// @param hooks text measurement and painting
+/// @quirk A height of -1 uses the font line minus two pixels, measured even if the text
+/// does not fit. An exact fit still draws. The vertical centre divides toward zero.
+void gui_draw_inset_centered(const KingdomsSingleEdit& edit, const EditDrawHooks& hooks);
 
 } // namespace oa::kingdoms::ui::gui
