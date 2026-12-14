@@ -1,7 +1,6 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Five transport units. None has a routine to implement.
 add_library(oa-kingdoms-netgame-transport
   src/net-transport-01.cpp
   src/net-transport-02.cpp
@@ -10,7 +9,7 @@ add_library(oa-kingdoms-netgame-transport
   src/net-transport-05.cpp)
 add_library(oa::kingdoms::netgame::transport ALIAS oa-kingdoms-netgame-transport)
 target_include_directories(oa-kingdoms-netgame-transport PUBLIC include)
-target_link_libraries(oa-kingdoms-netgame-transport PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-netgame-transport PUBLIC oa-netgame-transport PRIVATE oa-options)
 target_compile_features(oa-kingdoms-netgame-transport PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

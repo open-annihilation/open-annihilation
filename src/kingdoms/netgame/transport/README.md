@@ -2,7 +2,10 @@
 
 Target `oa-kingdoms-netgame-transport`, header `oa/kingdoms/netgame/transport.hpp`, namespace `oa::kingdoms::netgame::transport`.
 
-Five units, none with a routine to implement. Each has a header, a source and a test, and each source registers an empty list:
+`net_count_datagram` updates the session's shared `oa::netgame::TrafficStats`.
+A zero direction counts a received datagram and any other value counts a
+sent one. A positive condensed length also advances the condensed byte total.
+`kingdoms-netgame-transport-01` checks both directions and 32-bit wraparound.
 
 | Unit | Header | Source |
 | --- | --- | --- |
