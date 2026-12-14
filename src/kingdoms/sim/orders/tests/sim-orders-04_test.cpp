@@ -566,8 +566,9 @@ void check_classes() {
         sample.definition.min_water_depth = row.defn_depth;
         const auto* candidate = row.candidate.buffer == build_class_unit ? &unit : nullptr;
         OA_CHECK(
-            static_cast<uint8_t>(sim_unit_matches_build_class(candidate, row.category, sample.hooks)) ==
-            row.result
+            static_cast<uint8_t>(
+                sim_unit_matches_build_class(candidate, row.category, sample.hooks)
+            ) == row.result
         );
     }
 }

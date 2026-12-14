@@ -47,8 +47,7 @@ std::string kingdom_for(const std::filesystem::path& tnt_path) {
 
 int run_tnt_describe(std::span<const std::string> arguments, Output& output) {
     const auto bytes = read_file(arguments[0]);
-    const auto parsed =
-        oa::formats::tnt::parse(bytes, oa::formats::tnt::Accepted::kingdoms);
+    const auto parsed = oa::formats::tnt::parse(bytes, oa::formats::tnt::Accepted::kingdoms);
     if (!parsed.ok())
         throw Failure(parsed.error ? parsed.error->message : "not a kingdoms map");
     output.out << oa::formats::tnt::describe_kingdoms(

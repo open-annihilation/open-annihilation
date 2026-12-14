@@ -11,9 +11,7 @@
 namespace oa::kingdoms::ui::console {
 namespace {
 
-static_assert(
-    ready_label_count + ground_label_count + air_label_count + order_label_count == 77
-);
+static_assert(ready_label_count + ground_label_count + air_label_count + order_label_count == 77);
 
 } // namespace
 

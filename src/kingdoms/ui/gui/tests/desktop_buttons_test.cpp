@@ -3294,7 +3294,9 @@ void check_routes() {
         OA_CHECK(
             gui_last_window_hit(run.desk, c.msg_x, c.msg_y, access) == value(expected.arguments[0])
         );
-        OA_CHECK(static_cast<uint8_t>(gui_dispatch_mouse(run.desk, &run.message, access)) == c.result);
+        OA_CHECK(
+            static_cast<uint8_t>(gui_dispatch_mouse(run.desk, &run.message, access)) == c.result
+        );
         OA_CHECK(c.call_count == 1 && run.next == c.first_call);
     }
 }
@@ -3307,7 +3309,8 @@ void check_messages() {
     for (const auto& c : move_cases) {
         const WindowMessage msg{c.msg_code};
         OA_CHECK(
-            static_cast<uint8_t>(gui_is_mouse_move(value(c.message) ? &msg : nullptr, access)) == c.result
+            static_cast<uint8_t>(gui_is_mouse_move(value(c.message) ? &msg : nullptr, access)) ==
+            c.result
         );
     }
     for (const auto& c : pointer_cases) {
@@ -3367,7 +3370,8 @@ void check_forward(const auto& cases, const Call* calls, auto forward, int32_t c
         };
         const auto* msg = value(c.message) ? &run.message : nullptr;
         OA_CHECK(
-            static_cast<uint8_t>(forward(run.a, msg, ToolkitAccess(run.store, run.hooks))) == c.result
+            static_cast<uint8_t>(forward(run.a, msg, ToolkitAccess(run.store, run.hooks))) ==
+            c.result
         );
         OA_CHECK(run.next == run.end);
     }

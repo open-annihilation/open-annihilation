@@ -623,12 +623,10 @@ void check_walk() {
         player.status = c.game_status;
         player.index = c.game_index;
         self.game.players[0].team_seat[5] = c.game_team;
-        player.units_begin = static_cast<oa::kingdoms::oa_ref32>(
-            c.game_first.offset / sizeof(KingdomsUnit)
-        );
-        player.units_end = static_cast<oa::kingdoms::oa_ref32>(
-            c.game_last.offset / sizeof(KingdomsUnit)
-        );
+        player.units_begin =
+            static_cast<oa::kingdoms::oa_ref32>(c.game_first.offset / sizeof(KingdomsUnit));
+        player.units_end =
+            static_cast<oa::kingdoms::oa_ref32>(c.game_last.offset / sizeof(KingdomsUnit));
         const uint32_t flags[] = {c.slots_flags1, c.slots_flags2, c.slots_flags3};
         const uint32_t build[] = {c.slots_build1, c.slots_build2, c.slots_build3};
         for (int i = 0; i < 3; ++i) {
@@ -5227,7 +5225,9 @@ void check_recorded_fill() {
         OA_CHECK(path.unit == (init.called == attach_motion_calls_local ? 1u : 0u));
         OA_CHECK(remote.unit == (init.called == attach_motion_calls_remote ? 1u : 0u));
         OA_CHECK(local_flyer.prefix.unit == (init.called == attach_motion_calls_flyer ? 1u : 0u));
-        OA_CHECK(remote_flyer.prefix.unit == (init.called == attach_motion_calls_remote_flyer ? 1u : 0u));
+        OA_CHECK(
+            remote_flyer.prefix.unit == (init.called == attach_motion_calls_remote_flyer ? 1u : 0u)
+        );
         expected.check_motion(self, row.motions_base, calls.first(2), attach_motion_motions);
         OA_CHECK(std::memcmp(&unit, &expected.unit, sizeof unit) == 0);
     }

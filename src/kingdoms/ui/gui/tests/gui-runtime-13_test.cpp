@@ -4315,9 +4315,7 @@ void check_class_names() {
     for (const auto& c : anim_class_name_cases)
         OA_CHECK(static_cast<uint8_t>(anim_button_class_name_is(sought_name(c))) == c.result);
     for (const auto& c : progress_class_name_cases)
-        OA_CHECK(
-            static_cast<uint8_t>(anim_progress_bar_class_name_is(sought_name(c))) == c.result
-        );
+        OA_CHECK(static_cast<uint8_t>(anim_progress_bar_class_name_is(sought_name(c))) == c.result);
 }
 
 void check_state_names() {
@@ -4457,7 +4455,9 @@ void check_press() {
             anim_press_calls_play,
             anim_press_calls_capture,
             -1,
-            [&](WidgetHooks& h) { OA_CHECK(static_cast<uint8_t>(anim_button_press(b, h)) == c.result); }
+            [&](WidgetHooks& h) {
+                OA_CHECK(static_cast<uint8_t>(anim_button_press(b, h)) == c.result);
+            }
         );
     }
 }
@@ -4474,7 +4474,9 @@ void check_radio_press() {
             radio_press_calls_play,
             radio_press_calls_capture,
             -1,
-            [&](WidgetHooks& h) { OA_CHECK(static_cast<uint8_t>(active_radio_button_press(b, h)) == c.result); }
+            [&](WidgetHooks& h) {
+                OA_CHECK(static_cast<uint8_t>(active_radio_button_press(b, h)) == c.result);
+            }
         );
     }
 }
@@ -4491,7 +4493,9 @@ void check_activate() {
             bink_activate_calls_play,
             bink_activate_calls_capture,
             bink_activate_calls_release,
-            [&](WidgetHooks& h) { OA_CHECK(static_cast<uint8_t>(bink_anim_button_activate(b, h)) == c.result); }
+            [&](WidgetHooks& h) {
+                OA_CHECK(static_cast<uint8_t>(bink_anim_button_activate(b, h)) == c.result);
+            }
         );
     }
 }
