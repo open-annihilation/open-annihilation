@@ -602,6 +602,13 @@ class ToolkitAccess {
 
     // --- The desktop ---------------------------------------------------------
 
+    /// Sets the desktop width and height and ticks its top-level windows.
+    /// Requires a desktop bound to this access.
+    ///
+    /// @param width new desktop width in pixels
+    /// @param height new desktop height in pixels
+    void gui_set_top_and_width(int32_t width, int32_t height) const;
+
     /// The desktop's width; 0 with no desktop.
     [[nodiscard]] int32_t desktop_width() const {
         return desktop_word(toolkit_rules::desktop_width_word);

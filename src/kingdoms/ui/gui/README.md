@@ -36,7 +36,12 @@ construction and cell fill wait on the toolkit's desktop and routing bodies, and
 draw on its widget draws. `kingdoms-ui-gui-grid-page` checks every routine against cases recorded
 from the original program.
 
-36 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+`progress_group.hpp` covers progress bar construction and states, desktop sizing, text streams,
+group box drawing, hit testing, focus and notifications, and desktop window lookup, ordering
+and destruction. The desktop owner releases the window list after the last child is gone.
+`kingdoms-ui-gui` checks the records, stream text, flush failures and call order.
+
+25 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -56,7 +61,7 @@ Each source registers its names. Routines that are not named yet are absent from
 | Desktop, picture and text forwards. | `gui_services.hpp` | `src/gui_services.cpp` | 0 |
 | Button state, floating dock outlines, grid items and tabs. | `item_page_state.hpp` | `src/item_page_state.cpp` | 0 |
 | ListBox, SingleEdit. | `list_edit.hpp` | `src/list_edit.cpp`, `src/gui-runtime-17.cpp` | 0 |
-| Progress, GroupBox. | `progress_group.hpp` | `src/progress_group.cpp` | 11 |
+| Progress, GroupBox. | `progress_group.hpp` | `src/progress_group.cpp` | 0 |
 | Panel, Slider, ListBox. | `slider_list.hpp` | `src/slider_list.cpp` | 0 |
 | NoFocusBtn, InputHandler, FontHandler, TextHandler. | `text_handler.hpp` | `src/gui-runtime-21.cpp` | 0 |
 | Named helpers. | `widget_stream_load.hpp` | `src/widget_stream_load.cpp` | 1 |

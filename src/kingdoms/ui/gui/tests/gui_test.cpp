@@ -121,7 +121,7 @@ int main() {
     total += oa::kingdoms::ui::gui::not_implemented_window().size();
     total += oa::kingdoms::ui::gui::not_implemented_window_record().size();
     std::printf("not implemented %zu\n", total);
-    OA_CHECK(total == 36);
+    OA_CHECK(total == 25);
     std::vector<std::string> names;
     names.reserve(total);
     for (const std::string_view name : oa::kingdoms::ui::gui::not_implemented_anim_buttons()) {
@@ -215,6 +215,35 @@ int main() {
     expect_named_end("gui_write_widget_type_and_fields");
     expect_named_end("ToolkitStore::allocate", [](std::string_view) {
         (void)oa::kingdoms::ui::gui::window_create(0, 0, {});
+    });
+    expect_named_end("release desktop list", [](std::string_view) {
+        oa::kingdoms::KingdomsUiBlock desktop{};
+        oa::kingdoms::ui::gui::destroy_child_windows(desktop, {});
+    });
+    // A partial final slot cannot be advanced, and an undersized block
+    // cannot take the window back after its removal.
+    expect_named_end("desktop windows", [](std::string_view) {
+        oa::kingdoms::KingdomsUiBlock desktop{};
+        desktop.begin = 8;
+        desktop.end = 11;
+        desktop.cap = 12;
+        oa::kingdoms::ui::gui::ProgressGroupServices services{};
+        services.read_word = [](void*, uint32_t at) -> uint32_t {
+            if (at != 8) {
+                _exit(1);
+            }
+            return 5;
+        };
+        oa::kingdoms::ui::gui::raise_window(desktop, 6, services);
+    });
+    expect_named_end("desktop windows", [](std::string_view) {
+        oa::kingdoms::KingdomsUiBlock desktop{};
+        desktop.begin = 8;
+        desktop.end = 12;
+        desktop.cap = 11;
+        oa::kingdoms::ui::gui::ProgressGroupServices services{};
+        services.read_word = [](void*, uint32_t) -> uint32_t { return 5; };
+        oa::kingdoms::ui::gui::raise_window(desktop, 5, services);
     });
     expect_named_end("load gadget", [](std::string_view) {
         oa::kingdoms::KingdomsButton button{};
