@@ -34,7 +34,7 @@ unit, each 0 where the build has no such unit:
 
 | Field | Unit | Settings |
 | --- | --- | --- |
-| `older_unit` | 32-bit x86's older unit | precision, rounding mode, exception masks |
+| `older_unit` | 32-bit x86's older unit; on x86-64 built with GCC or Clang, the same unit, which it does not compute with | 32-bit x86: precision, rounding mode, exception masks; x86-64: rounding mode, exception masks |
 | `vector_unit` | SSE, where the build computes with it: x86-64, and a 32-bit x86 build that targets it (`OA_X86_FLOAT=sse`, the default); not an `OA_X86_FLOAT=fpu` build | rounding mode, flush-to-zero, denormals-are-zero, exception masks |
 | `arm_unit` | ARM64's unit, and 32-bit ARM's where it has one (the armhf packages) | rounding mode, flush-to-zero, default-NaN, exception enables |
 
@@ -42,7 +42,11 @@ The flags that only record what operations have raised are left out: they
 are never compared, and putting the settings back leaves them as they are.
 On 32-bit x86 the older unit is read and set through its own control word,
 so its field holds that unit's settings alone, and setting it leaves SSE's
-settings and flags as they are.
+settings and flags as they are. An x86-64 build computes on SSE, but the C
+library's `fesetround` sets the older unit's rounding mode as well as SSE's,
+and glibc's `fegetround` reads the older unit's. So a change made through the
+library is put back on both, and the older unit's precision is left as the
+system set it.
 
 - `save_float_control` reads the settings, `float_control_matches` compares
   them with saved ones and `restore_float_control` sets them again.

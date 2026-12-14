@@ -3,7 +3,8 @@
 
 // Each double operation rounds to a 53-bit significand on the program's
 // first thread and on a thread the engine starts. Each floating-point setting
-// the build keeps (the precision and rounding of 32-bit x86's older unit; the
+// the build keeps (the precision and rounding of 32-bit x86's older unit, and
+// its rounding on x86-64; the
 // rounding, flush-to-zero and denormals-are-zero of the vector unit where the
 // build computes with SSE; the rounding and flush-to-zero of ARM's unit) is
 // found when changed and put back, while the flags that only record what
@@ -13,6 +14,7 @@
 #include "oa/base/threads.hpp"
 #include "oa/test/check.hpp"
 
+#include <cfenv>
 #include <cfloat>
 #include <cstdio>
 
@@ -23,6 +25,13 @@
 
 #if defined(__i386__) && (defined(__GNUC__) || defined(__clang__))
 #define OA_TEST_OLDER_UNIT 1
+#endif
+
+// An x86-64 build computes on the vector unit, but keeps the older unit's
+// rounding mode and exception masks, which the C library's rounding-mode
+// functions set and read with the vector unit's.
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+#define OA_TEST_OLDER_ROUNDING 1
 #endif
 
 #if defined(__aarch64__) || defined(_M_ARM64) || (defined(__arm__) && defined(__ARM_FP))
@@ -235,7 +244,7 @@ void program_settings() {
     OA_CHECK(!guard.reported);
     OA_CHECK(!fp::restore_program_float_control());
     const auto saved = fp::save_float_control();
-#if !defined(OA_TEST_OLDER_UNIT)
+#if !defined(OA_TEST_OLDER_UNIT) && !defined(OA_TEST_OLDER_ROUNDING)
     OA_CHECK(saved.older_unit == 0);
 #endif
 #if !defined(OA_TEST_VECTOR_UNIT)
@@ -267,6 +276,23 @@ void rounding_restored() {
     OA_CHECK(float_one_and_a_bit() == 1.0F);
 #endif
     fp::restore_float_control(saved);
+}
+
+/// Checks that a rounding mode the C library set is put back as the C library
+/// reads it. On x86-64 the library sets both units and reads the older one,
+/// so a guard that kept only the vector unit would leave it rounding toward zero.
+void library_rounding_restored() {
+#if defined(OA_TEST_OLDER_UNIT) || defined(OA_TEST_OLDER_ROUNDING) || defined(OA_TEST_ARM_UNIT)
+    const auto saved = fp::save_float_control();
+    OA_CHECK(std::fegetround() == FE_TONEAREST);
+    OA_CHECK(std::fesetround(FE_TOWARDZERO) == 0);
+    OA_CHECK(!fp::float_control_matches(saved));
+    fp::restore_float_control(saved);
+    OA_CHECK(fp::float_control_matches(saved));
+    OA_CHECK(std::fegetround() == FE_TONEAREST);
+    OA_CHECK(double_one_and_a_bit() == 1.0);
+    fp::restore_float_control(saved);
+#endif
 }
 
 /// Checks the older unit's precision on 32-bit x86: a wider one is found, and
@@ -435,6 +461,7 @@ int main() {
     program_settings();
     double_precision();
     rounding_restored();
+    library_rounding_restored();
     older_unit_restored();
     vector_unit_restored();
     arm_unit_restored();

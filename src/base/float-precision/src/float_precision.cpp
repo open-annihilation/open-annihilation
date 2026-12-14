@@ -3,11 +3,20 @@
 
 #include "oa/base/float_precision.hpp"
 
-// The older unit is read and set through its own control word, which a 32-bit
-// x86 compiler that takes inline assembly reaches directly. The C library's
+// The older unit is read and set through its own control word, which an x86
+// compiler that takes inline assembly reaches directly. The C library's
 // control-word functions on some systems read and set the vector unit's
 // settings with it, and may drop the flags the vector unit has raised.
-#if defined(__i386__) && (defined(__GNUC__) || defined(__clang__))
+#if (defined(__i386__) || defined(__x86_64__)) && (defined(__GNUC__) || defined(__clang__))
+#define OA_FLOAT_OLDER_WORD 1
+#endif
+
+// A 32-bit x86 build computes on the older unit, so its precision is kept as
+// well. An x86-64 build computes on the vector unit, but the C library's
+// rounding-mode functions set and read the older unit's rounding mode too, so
+// its rounding mode and exception masks are kept, and its precision is left as
+// the system sets it.
+#if defined(__i386__) && defined(OA_FLOAT_OLDER_WORD)
 #define OA_FLOAT_OLDER_UNIT 1
 #endif
 
@@ -32,14 +41,23 @@ namespace {
 constexpr uint16_t older_precision_field = 0x0300U;
 /// The precision field's value that rounds each result to a double's 53-bit significand.
 constexpr uint16_t older_double_precision = 0x0200U;
+#endif
+
+#if defined(OA_FLOAT_OLDER_WORD)
 /// The older unit's rounding-mode field.
 constexpr uint16_t older_rounding_field = 0x0c00U;
 /// The older unit's six exception masks: invalid operation, denormal operand,
 /// division by zero, overflow, underflow and inexact result.
 constexpr uint16_t older_exception_masks = 0x003fU;
+#if defined(OA_FLOAT_OLDER_UNIT)
 /// The older unit's settings kept: precision, rounding mode and every exception mask.
 constexpr uint16_t older_unit_settings =
     older_precision_field | older_rounding_field | older_exception_masks;
+#else
+/// The older unit's settings kept where the build computes on the vector unit:
+/// rounding mode and every exception mask.
+constexpr uint16_t older_unit_settings = older_rounding_field | older_exception_masks;
+#endif
 
 /// Returns the older unit's whole control word.
 uint16_t read_older_word() noexcept {
@@ -86,7 +104,7 @@ constexpr int arm64_control_register = 0x5a20;
 
 /// Returns the older unit's settings, or 0 where the build has none.
 uint32_t read_older_unit() noexcept {
-#if defined(OA_FLOAT_OLDER_UNIT)
+#if defined(OA_FLOAT_OLDER_WORD)
     return read_older_word() & older_unit_settings;
 #else
     return 0;
@@ -98,7 +116,7 @@ uint32_t read_older_unit() noexcept {
 ///
 /// @param settings settings from read_older_unit
 void write_older_unit([[maybe_unused]] uint32_t settings) noexcept {
-#if defined(OA_FLOAT_OLDER_UNIT)
+#if defined(OA_FLOAT_OLDER_WORD)
     write_older_word(
         static_cast<uint16_t>(
             (read_older_word() & ~older_unit_settings) | (settings & older_unit_settings)

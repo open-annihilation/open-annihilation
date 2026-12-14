@@ -39,7 +39,9 @@ void use_double_precision() noexcept;
 /// what operations have raised, and is 0 where the build has no such unit.
 struct FloatControl {
     /// On 32-bit x86, the older floating-point unit's precision, rounding
-    /// mode and exception masks.
+    /// mode and exception masks; on x86-64, built with GCC or Clang, its
+    /// rounding mode and exception masks, which the C library's rounding-mode
+    /// functions set and read with the vector unit's.
     uint32_t older_unit{};
     /// Where the build computes with SSE (x86-64, and a 32-bit x86 build that
     /// targets it), that unit's rounding mode, flush-to-zero,
