@@ -83,27 +83,35 @@ struct SquadState {
     oa_ref32 seat{};
     /// The squad's number. Squad 1 draws the wider builder quotas.
     int32_t number{};
-    uint8_t carried_after_number[4]{};
+    int32_t formation{}; ///< ? value selected for the formation
     /// Words the squad's kind gives a meaning; see the `squad_value_` and
     /// `builder_value_` indices.
     int32_t values[squad_value_count]{};
-    uint8_t carried_after_values[0x8c]{};
+    int32_t occupied{};
+    uint8_t movement_tallies[0x80]{};
+    int32_t dirty{};    ///< set when the formation, occupancy or a top speed changes
+    uint8_t list_tag{}; ///< high byte of the seat reference at creation
+    uint8_t carried_after_tag[3]{};
     /// First list position of the squad's units, or zero for an empty list.
     oa_ref32 units_begin{};
     /// List position one past the last unit.
     oa_ref32 units_end{};
-    uint8_t carried_after_units[4]{};
+    oa_ref32 units_limit{}; ///< one past the reserved list positions
 };
 
 OA_ASSERT_SIZE(SquadState, 0xc4);
 OA_ASSERT_OFFSET(SquadState, seat, 0x0);
 OA_ASSERT_OFFSET(SquadState, number, 0x4);
-OA_ASSERT_OFFSET(SquadState, carried_after_number, 0x8);
+OA_ASSERT_OFFSET(SquadState, formation, 0x8);
 OA_ASSERT_OFFSET(SquadState, values, 0xc);
-OA_ASSERT_OFFSET(SquadState, carried_after_values, 0x2c);
+OA_ASSERT_OFFSET(SquadState, occupied, 0x2c);
+OA_ASSERT_OFFSET(SquadState, movement_tallies, 0x30);
+OA_ASSERT_OFFSET(SquadState, dirty, 0xb0);
+OA_ASSERT_OFFSET(SquadState, list_tag, 0xb4);
+OA_ASSERT_OFFSET(SquadState, carried_after_tag, 0xb5);
 OA_ASSERT_OFFSET(SquadState, units_begin, 0xb8);
 OA_ASSERT_OFFSET(SquadState, units_end, 0xbc);
-OA_ASSERT_OFFSET(SquadState, carried_after_units, 0xc0);
+OA_ASSERT_OFFSET(SquadState, units_limit, 0xc0);
 
 /// One squad, 0x14 bytes: the object a squad-table slot names. Every kind of
 /// squad has this layout. The kind is the operation table.

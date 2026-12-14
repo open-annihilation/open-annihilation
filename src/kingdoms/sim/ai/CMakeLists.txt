@@ -1,14 +1,16 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Kingdoms computer players. Twenty-two routines are named and have no body yet.
+# Kingdoms computer players and per-seat squad records.
 add_library(oa-kingdoms-sim-ai
   src/sim-ai-01.cpp
   src/sim-ai-02.cpp
   src/sim-ai-04.cpp)
 add_library(oa::kingdoms::sim::ai ALIAS oa-kingdoms-sim-ai)
 target_include_directories(oa-kingdoms-sim-ai PUBLIC include)
-target_link_libraries(oa-kingdoms-sim-ai PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-sim-ai
+  PUBLIC oa::kingdoms::sim::orders oa::kingdoms::sim::movement
+  PRIVATE oa-options)
 target_compile_features(oa-kingdoms-sim-ai PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
