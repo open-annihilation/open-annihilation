@@ -3017,12 +3017,12 @@ void check_area(core::CursorArea got, core::CursorArea expected) {
     OA_CHECK(got.bottom == expected.bottom);
 }
 
-enum class Update { restore, show, move };
+enum class CursorAction { restore, show, move };
 
 /// Checks the screen, all three cursor planes and the areas sent to the display.
 template <class Cases, class Changes, class Calls>
 void check_updates(
-    Update operation, const Cases& cases, const Changes& changes, const Calls& calls
+    CursorAction operation, const Cases& cases, const Changes& changes, const Calls& calls
 ) {
     for (const auto& c : cases) {
         Buffers b = cursor_buffers(c);
@@ -3036,13 +3036,13 @@ void check_updates(
         update.target.flags = 1;
         int32_t result{};
         switch (operation) {
-        case Update::restore:
+        case CursorAction::restore:
             result = core::restore_cursor_background(display, access_for(b), update);
             break;
-        case Update::show:
+        case CursorAction::show:
             result = core::show_software_cursor(display, access_for(b), input.hooks(), update);
             break;
-        case Update::move:
+        case CursorAction::move:
             result = core::render_blit_image_block(display, access_for(b), input.hooks(), update);
             break;
         }
@@ -3069,7 +3069,7 @@ void check_updates(
         const core::CursorArea next[] = {
             {2, 2, 5, 4}, {-1, 0, 2, 2}, {5, 4, 8, 6}, {2, 2, 5, 4}, {2, 2, 5, 4}
         };
-        if (operation == Update::restore) {
+        if (operation == CursorAction::restore) {
             check_area(update.first, previous);
         } else {
             const auto& current = next[c.first_call / 3];
@@ -3139,9 +3139,9 @@ void check_render_core_01() {
     check_samples(save_sample_cases, save_sample_changes, core::save_cursor_sample);
     check_samples(restore_sample_cases, restore_sample_changes, core::restore_cursor_sample);
     check_active();
-    check_updates(Update::restore, put_back_cases, put_back_changes, put_back_calls);
-    check_updates(Update::show, show_pointer_cases, show_pointer_changes, show_pointer_calls);
-    check_updates(Update::move, move_pointer_cases, move_pointer_changes, move_pointer_calls);
+    check_updates(CursorAction::restore, put_back_cases, put_back_changes, put_back_calls);
+    check_updates(CursorAction::show, show_pointer_cases, show_pointer_changes, show_pointer_calls);
+    check_updates(CursorAction::move, move_pointer_cases, move_pointer_changes, move_pointer_calls);
     check_clip();
     check_bracket();
     check_release();
