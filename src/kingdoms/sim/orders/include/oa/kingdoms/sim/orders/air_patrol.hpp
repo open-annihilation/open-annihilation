@@ -8,6 +8,7 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/flying_goal.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 
 #include "oa/base/layout.h"
@@ -21,12 +22,7 @@ namespace oa::kingdoms::sim::orders {
 /// VTOL patrol and air-to-air orders. Every routine here has a body.
 inline constexpr std::array<std::string_view, 0> air_patrol_not_implemented = {};
 
-/// One flying goal. Movement keeps the bytes. This order only passes the record on.
-/// Each goal takes one slot of the goal store.
-struct AirPatrolGoal {
-    uint8_t bytes[0x36]{};
-};
-
+using AirPatrolGoal = map::FlyingGoal;
 OA_ASSERT_SIZE(AirPatrolGoal, 0x36);
 
 /// Calls these orders make into units that are not declared yet.

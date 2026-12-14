@@ -8,6 +8,7 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/flying_goal.hpp"
 
 #include "oa/kingdoms/sim/orders/order_pieces.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
@@ -28,11 +29,7 @@ inline constexpr std::array<std::string_view, 0> vtol_flight_not_implemented{};
 /// One world position, three 16.16 coordinates.
 using FlightPos = oa::kingdoms::sim::map::CellPoint;
 
-/// Move built for one step. The placement unit owns the bytes.
-struct FlightGoal {
-    uint8_t bytes[0x36]{};
-};
-
+using FlightGoal = map::FlyingGoal;
 OA_ASSERT_SIZE(FlightGoal, 0x36);
 
 struct FlightHooks;

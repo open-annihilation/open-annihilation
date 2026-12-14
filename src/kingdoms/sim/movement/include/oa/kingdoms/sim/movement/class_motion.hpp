@@ -73,6 +73,12 @@ OA_ASSERT_OFFSET(Motion, due, 0x30);
 OA_ASSERT_OFFSET(Motion, rest_heading, 0x34);
 OA_ASSERT_OFFSET(Motion, flags, 0x36);
 
+/// Scales the turn rate for a road or water, with roads taking priority.
+/// @param definition unit type and fixed-point multipliers
+/// @param motion movement flags
+/// @return turn rate in turns of 65536 per tick, truncated toward zero
+[[nodiscard]] uint16_t turn_rate_now(const KingdomsUnitDef& definition, const Motion& motion);
+
 /// Six bytes a carried piece writes over the unit's bank, heading and pitch.
 struct PiecePose {
     uint32_t bank_heading{};

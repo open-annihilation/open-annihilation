@@ -62,30 +62,6 @@ bool target_position(AirGoal* goal, const AirHost& host, FixedVec3* out) noexcep
     return true;
 }
 
-// The step turns at most an eighth of the unit's turn rate per tick toward
-// the goal heading; the vertical step is dropped once it turns.
-void seek_advance(AirGoal* goal, const AirHost& host, FixedVec3* out) noexcept {
-    *out = goal->point;
-    goal->point.x += goal->step.x;
-    goal->point.z += goal->step.z;
-    const uint16_t step_heading = bearing_between(FixedVec3{}, goal->step);
-    if ((goal->flags & seek_turn_to_heading) == 0 || step_heading == goal->heading)
-        return;
-    const UnitDef* def = def_of(host, goal->unit);
-    const int limit = def != nullptr ? static_cast<uint16_t>(def->turn_rate) >> 3 : 0;
-    auto turn = static_cast<int16_t>(goal->heading - step_heading);
-    if (turn >= limit)
-        turn = static_cast<int16_t>(limit);
-    else if (turn <= -limit)
-        turn = static_cast<int16_t>(-limit);
-    int32_t x = goal->step.x;
-    int32_t z = goal->step.z;
-    rotate_xz(static_cast<int16_t>(-turn), &x, &z);
-    goal->step.y = 0;
-    goal->step.x = x;
-    goal->step.z = z;
-}
-
 } // namespace
 
 oa_fixed air_cruise_height(const AirHost& host, const Unit* unit) noexcept {
@@ -131,21 +107,21 @@ AirGoal air_goal_follow_unit(
     goal.kind = AirGoalKind::target;
     goal.order_events = order_events;
     goal.target = target;
-    goal.unit = unit;
-    goal.point = goal_start(unit);
-    goal.query_point = -1;
-    const UnitDef* target_def = def_of(host, target);
-    if (target_def == nullptr || (target_def->flags & OA_UNIT_DEF_FLAG_CAN_FLY) == 0) {
-        goal.flags = goal_track_unit;
-        return goal;
-    }
-    goal.flags = goal_track_unit | goal_stand_off | goal_match_heading;
-    const WeaponDef* weapon = host.world != nullptr && unit != nullptr
-                                  ? world_weapon_def(host.world, unit->weapons[0].def)
-                                  : nullptr;
-    const int32_t range = weapon != nullptr ? weapon->range : 0;
-    goal.stand_off = range == 0 ? goal_default_stand_off
-                                : static_cast<oa_fixed>(static_cast<uint32_t>(range) << 16);
+    air_goal_shared::follow_unit(
+        goal,
+        unit,
+        [&] { goal.point = goal_start(unit); },
+        [&] {
+            const UnitDef* def = def_of(host, target);
+            return def != nullptr && (def->flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0;
+        },
+        [&] {
+            const WeaponDef* weapon = host.world != nullptr && unit != nullptr
+                                          ? world_weapon_def(host.world, unit->weapons[0].def)
+                                          : nullptr;
+            return weapon != nullptr ? weapon->range : 0;
+        }
+    );
     return goal;
 }
 
@@ -182,9 +158,7 @@ AirGoal air_goal_seek(
     AirGoal goal{};
     goal.kind = AirGoalKind::seek;
     goal.order_events = order_events;
-    goal.unit = unit;
-    goal.point = from;
-    goal.step = step;
+    air_goal_shared::seek(goal, unit, from, step);
     return goal;
 }
 
@@ -193,7 +167,10 @@ bool air_goal_position(AirGoal* goal, const AirHost& host, FixedVec3* out) noexc
     case AirGoalKind::target:
         return target_position(goal, host, out);
     case AirGoalKind::seek:
-        seek_advance(goal, host, out);
+        air_goal_shared::advance(*goal, *out, bearing_between, [&] {
+            const UnitDef* def = def_of(host, goal->unit);
+            return def != nullptr ? def->turn_rate : 0;
+        });
         return true;
     case AirGoalKind::none:
         break;
@@ -203,7 +180,9 @@ bool air_goal_position(AirGoal* goal, const AirHost& host, FixedVec3* out) noexc
 
 bool air_goal_heading(const AirGoal* goal, uint16_t* out) noexcept {
     if (goal->kind == AirGoalKind::seek) {
-        *out = goal->unit != nullptr ? bearing_between(goal->unit->position, goal->point) : 0;
+        *out = goal->unit != nullptr
+                   ? air_goal_shared::seek_heading(*goal, goal->unit->position, bearing_between)
+                   : 0;
         return true;
     }
     if (goal->kind != AirGoalKind::target)
@@ -229,11 +208,7 @@ bool air_goal_heading(const AirGoal* goal, uint16_t* out) noexcept {
 
 bool air_goal_arrived(AirGoal* goal, const AirHost& host, const Unit* unit) noexcept {
     if (goal->kind == AirGoalKind::seek) {
-        const double distance = planar_length(
-            static_cast<double>(unit->position.x - goal->point.x),
-            static_cast<double>(unit->position.z - goal->point.z)
-        );
-        if (distance * fixed_to_world < seek_arrival_distance)
+        if (air_goal_shared::near(*goal, unit->position, planar_length))
             return true;
         return (goal->flags & seek_turn_to_heading) != 0 &&
                bearing_between(FixedVec3{}, goal->step) == goal->heading;
@@ -269,24 +244,20 @@ bool air_goal_is_tracking(const AirGoal* goal) noexcept {
 }
 
 void air_goal_set_altitude(AirGoal* goal, const AirHost& host, int16_t altitude) noexcept {
-    goal->flags |= goal_fixed_altitude;
-    goal->altitude = altitude;
-    if ((goal->flags & goal_terrain_altitude) == 0)
-        return;
-    const int32_t surface = air_surface_height(host, goal->point.x, goal->point.z);
-    goal->point.y = static_cast<oa_fixed>(static_cast<uint32_t>(surface + altitude) << 16);
-    if (goal->point.y > goal_altitude_limit)
-        goal->point.y = goal_altitude_limit;
+    air_goal_shared::set_altitude(
+        *goal,
+        altitude,
+        [&] { return air_surface_height(host, goal->point.x, goal->point.z); },
+        [&](int32_t height) { goal->point.y = height; }
+    );
 }
 
 void air_goal_set_bearing(AirGoal* goal, uint16_t bearing) noexcept {
-    goal->flags |= goal_fixed_bearing;
-    goal->bearing = bearing;
+    air_goal_shared::set_bearing(*goal, bearing);
 }
 
 void air_goal_set_arrival_radius(AirGoal* goal, int16_t radius) noexcept {
-    goal->flags |= goal_arrival_radius;
-    goal->arrival_radius = radius;
+    air_goal_shared::set_arrival_radius(*goal, radius);
 }
 
 void air_goal_unlink(AirGoal* goal, const Unit* unit) noexcept {

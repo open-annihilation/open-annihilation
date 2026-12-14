@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/map/flying_goal.hpp"
 #include "oa/kingdoms/sim/movement/track.hpp"
 
 #include "oa/base/layout.h"
@@ -47,57 +48,7 @@ inline constexpr double goal_default_reach = 0.5;
 /// Scale from a 16.16 position difference to world units.
 inline constexpr double goal_position_scale = 1.0 / 65536.0;
 
-#pragma pack(push, 1)
-
-/// One flying goal: the heading and arrival fields, the link, the position and the stand-off.
-struct VtolGoal {
-    /// Bytes kept ahead of the flag word. Neither heading routine reads them.
-    uint8_t carried_prefix[8]{};
-    /// Which heading to write, and which arrival checks apply.
-    uint16_t flags{};
-    /// Radius in world units, used when goal_own_radius is set.
-    int16_t arrive_radius{};
-    /// Height added when the point is built, in world units. Not read here.
-    int16_t height_bias{};
-    /// Heading kept on the goal. A full circle is 65536.
-    uint16_t stored_heading{};
-    /// Piece the point follows. Not read here.
-    int16_t piece{};
-    /// Unit being steered. Read when the heading is toward the sweet spot.
-    oa_ref32 unit{};
-    /// First four bytes of the sixteen-byte link.
-    uint8_t block_after_unit[4]{};
-    /// Unit word of the link. Null when the goal has no target.
-    oa_ref32 target{};
-    /// Last eight bytes of the sixteen-byte link.
-    uint8_t link_rest[8]{};
-    /// Position x in 16.16.
-    int32_t position_x{};
-    /// Position height in 16.16.
-    int32_t position_y{};
-    /// Position z in 16.16.
-    int32_t position_z{};
-    /// Last word of the goal.
-    int32_t stand_off{};
-};
-
-#pragma pack(pop)
-
-OA_ASSERT_SIZE(VtolGoal, 0x36);
-OA_ASSERT_OFFSET(VtolGoal, carried_prefix, 0);
-OA_ASSERT_OFFSET(VtolGoal, flags, 8);
-OA_ASSERT_OFFSET(VtolGoal, arrive_radius, 10);
-OA_ASSERT_OFFSET(VtolGoal, height_bias, 12);
-OA_ASSERT_OFFSET(VtolGoal, stored_heading, 14);
-OA_ASSERT_OFFSET(VtolGoal, piece, 16);
-OA_ASSERT_OFFSET(VtolGoal, unit, 18);
-OA_ASSERT_OFFSET(VtolGoal, block_after_unit, 22);
-OA_ASSERT_OFFSET(VtolGoal, target, 26);
-OA_ASSERT_OFFSET(VtolGoal, link_rest, 0x1e);
-OA_ASSERT_OFFSET(VtolGoal, position_x, 0x26);
-OA_ASSERT_OFFSET(VtolGoal, position_y, 0x2a);
-OA_ASSERT_OFFSET(VtolGoal, position_z, 0x2e);
-OA_ASSERT_OFFSET(VtolGoal, stand_off, 0x32);
+using VtolGoal = map::FlyingGoal;
 
 /// Calls the heading pick and the arrival test make.
 ///

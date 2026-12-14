@@ -7,6 +7,7 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/flying_goal.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 
 #include <cstddef>
@@ -178,39 +179,8 @@ OA_ASSERT_SIZE(SeaProbe, 0x44);
 OA_ASSERT_OFFSET(SeaProbe, point, 4);
 OA_ASSERT_OFFSET(SeaProbe, limit, 0x40);
 
-#pragma pack(push, 1)
-
-/// Aim request. plain_unit and carried_unit are unit slots. Slot 0 is none.
-struct AimPosition {
-    uint8_t before[8]{};
-    uint16_t flags{};
-    uint8_t gap_after_flags[2]{};
-    int16_t rise{};
-    int16_t heading_bias{};
-    int16_t piece{};
-    uint32_t plain_unit{};
-    uint8_t gap_after_plain[4]{};
-    uint32_t carried_unit{};
-    uint8_t gap_after_carried[8]{};
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-    int32_t magnitude{};
-};
-
-OA_ASSERT_SIZE(AimPosition, 0x36);
-OA_ASSERT_OFFSET(AimPosition, flags, 0x8);
-OA_ASSERT_OFFSET(AimPosition, rise, 0xc);
-OA_ASSERT_OFFSET(AimPosition, heading_bias, 0xe);
-OA_ASSERT_OFFSET(AimPosition, piece, 0x10);
-OA_ASSERT_OFFSET(AimPosition, plain_unit, 0x12);
-OA_ASSERT_OFFSET(AimPosition, carried_unit, 0x1a);
-OA_ASSERT_OFFSET(AimPosition, x, 0x26);
-OA_ASSERT_OFFSET(AimPosition, y, 0x2a);
-OA_ASSERT_OFFSET(AimPosition, z, 0x2e);
-OA_ASSERT_OFFSET(AimPosition, magnitude, 0x32);
-
-#pragma pack(pop)
+/// The target goal supplies the aim point and linked unit.
+using AimPosition = FlyingGoal;
 
 /// Match tables the plot walks read. The match record stores these as
 /// references, so the caller passes the arrays beside the match.

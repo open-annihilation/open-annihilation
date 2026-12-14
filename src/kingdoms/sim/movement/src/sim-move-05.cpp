@@ -799,6 +799,11 @@ VtolGoal& path_read_vtol_goal_loose(VtolGoal& goal, void* reader, const GoalHook
     return goal;
 }
 
+void bind_flying_target(VtolGoal& goal, KingdomsUnit* unit, const GoalHooks& hooks) {
+    make_empty(goal, hooks);
+    rebind_link(goal, unit, hooks);
+}
+
 VtolGoal& path_init_vtol_goal_at_unit(
     VtolGoal& goal,
     GoalNavigator* navigator,
@@ -846,8 +851,7 @@ VtolGoal& path_init_vtol_goal_bound(
     const GoalHooks& hooks
 ) {
     navigator = require_navigator(navigator, "path_init_vtol_goal_bound");
-    make_empty(goal, hooks);
-    rebind_link(goal, unit, hooks);
+    bind_flying_target(goal, unit, hooks);
     goal.position_x = point.x;
     goal.position_y = point.y;
     goal.position_z = point.z;

@@ -7,6 +7,7 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/flying_goal.hpp"
 #include "oa/kingdoms/sim/orders/order_pieces.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 
@@ -15,6 +16,8 @@
 #include <string_view>
 
 namespace oa::kingdoms::sim::orders {
+
+using AirGoal = map::FlyingGoal;
 
 /// VTOL follow, landing, pickup, and the landing pad. Every routine here has a body.
 inline constexpr std::array<std::string_view, 0> landing_orders_not_implemented{};

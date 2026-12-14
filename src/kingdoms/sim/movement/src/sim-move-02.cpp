@@ -166,7 +166,9 @@ template <typename T>
     return definition.min_water_depth > 0;
 }
 
-[[nodiscard]] uint16_t turn_rate_now(const KingdomsUnitDef& definition, const Motion& motion) {
+} // namespace
+
+uint16_t turn_rate_now(const KingdomsUnitDef& definition, const Motion& motion) {
     const double unit_scale = bit_double(road_unit_bits);
     if ((motion.flags & flag_road) != 0) {
         const double scaled = static_cast<double>(definition.turn_rate) *
@@ -180,6 +182,8 @@ template <typename T>
     }
     return definition.turn_rate;
 }
+
+namespace {
 
 [[nodiscard]] int32_t divide_turn(uint16_t turn, int32_t factor) noexcept {
     const int32_t gap = turn_fast - static_cast<int32_t>(turn);

@@ -38,7 +38,10 @@ inline constexpr uint32_t occupy_mask = 3;
 /// The unit stands on the ground.
 inline constexpr uint32_t occupy_ground = 1;
 
+#pragma pack(push, 1)
+
 /// One world position in 16.16 units. The high half of x and of z is the cell.
+/// A sliding goal stores both points at offsets two bytes past a word boundary.
 struct CellPoint {
     int32_t x{};
     int32_t y{};
@@ -46,11 +49,10 @@ struct CellPoint {
 };
 
 OA_ASSERT_SIZE(CellPoint, 12);
+static_assert(alignof(CellPoint) == 1);
 OA_ASSERT_OFFSET(CellPoint, x, 0);
 OA_ASSERT_OFFSET(CellPoint, y, 4);
 OA_ASSERT_OFFSET(CellPoint, z, 8);
-
-#pragma pack(push, 1)
 
 /// List head of the units standing on one grid cell.
 ///

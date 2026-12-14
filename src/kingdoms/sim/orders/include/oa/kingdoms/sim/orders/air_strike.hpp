@@ -29,7 +29,7 @@ using StrikePoint = oa::kingdoms::sim::map::CellPoint;
 struct AirMotion {
     int32_t surge{};
     uint16_t surface{};
-    StrikePoint pace{};
+    alignas(int32_t) StrikePoint pace{};
 };
 
 /// Calls these orders make into units that are not declared yet.

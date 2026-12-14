@@ -4,6 +4,8 @@
 // Footprint tests and the fields a placement order stores.
 #pragma once
 
+#include "oa/kingdoms/sim/orders/flying_goal.hpp"
+
 #include <array>
 #include <string_view>
 

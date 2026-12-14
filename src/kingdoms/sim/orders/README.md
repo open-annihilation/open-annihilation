@@ -3,6 +3,11 @@
 Target `oa-kingdoms-sim-orders`, header `oa/kingdoms/sim/orders.hpp`,
 namespace `oa::kingdoms::sim::orders`.
 
+`flying_goal.hpp` builds the linked and sliding goals and sets altitude,
+bearing and arrival radius. The sliding goal advances once per position
+request. Its heading and arrival queries leave the point in place.
+The orders use the same flying goal as movement and the map.
+
 VTOL unload, evade and seek-attack orders use the order queue. A seek
 collects allied ground units in map order and follows the first one.
 

@@ -103,43 +103,8 @@ OA_ASSERT_OFFSET(RectGoalRecord, right, 8);
 OA_ASSERT_OFFSET(RectGoalRecord, bottom, 12);
 OA_ASSERT_OFFSET(RectGoalRecord, top, 16);
 
-/// An airborne goal as stored. Fifty-four bytes.
-///
-/// The first eight bytes and the sixteen link bytes are zero. Writing those zeros
-/// is the engine's choice, not the program's behaviour: the program leaves the
-/// bytes unset. A save fills the slots, the flags, the shorts, the position and
-/// the last word. The 32-bit word that begins
-/// at the held slot, and the 32-bit word that begins at the bound slot, are what the
-/// unit resolver receives. Each word also contains the two bytes after that slot.
-struct AirborneGoalRecord {
-    uint8_t prefix[8]{};
-    uint16_t held_slot{};
-    oa_ref32 link_words[4]{};
-    uint16_t bound_slot{};
-    uint16_t flags{};
-    int16_t along{};
-    int16_t across{};
-    int16_t spare{};
-    int16_t range{};
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-    int32_t tail{};
-};
-
-OA_ASSERT_SIZE(AirborneGoalRecord, 0x36);
-OA_ASSERT_OFFSET(AirborneGoalRecord, held_slot, 8);
-OA_ASSERT_OFFSET(AirborneGoalRecord, link_words, 0x0a);
-OA_ASSERT_OFFSET(AirborneGoalRecord, bound_slot, 0x1a);
-OA_ASSERT_OFFSET(AirborneGoalRecord, flags, 0x1c);
-OA_ASSERT_OFFSET(AirborneGoalRecord, along, 0x1e);
-OA_ASSERT_OFFSET(AirborneGoalRecord, across, 0x20);
-OA_ASSERT_OFFSET(AirborneGoalRecord, spare, 0x22);
-OA_ASSERT_OFFSET(AirborneGoalRecord, range, 0x24);
-OA_ASSERT_OFFSET(AirborneGoalRecord, x, 0x26);
-OA_ASSERT_OFFSET(AirborneGoalRecord, y, 0x2a);
-OA_ASSERT_OFFSET(AirborneGoalRecord, z, 0x2e);
-OA_ASSERT_OFFSET(AirborneGoalRecord, tail, 0x32);
+/// The save image has slots in place of the live unit references.
+using AirborneGoalRecord = map::FlyingGoal::Saved;
 
 /// Sixteen bytes of a unit link. The unit word sits four bytes in.
 struct AirborneLink {
@@ -612,6 +577,12 @@ void path_write_vtol_goal(
 /// @return `goal`
 [[nodiscard]] VtolGoal&
 path_read_vtol_goal_loose(VtolGoal& goal, void* reader, const GoalHooks& hooks);
+
+/// Creates an empty target link and binds the followed unit.
+/// @param[in,out] goal flying goal receiving the link
+/// @param unit target to follow
+/// @param hooks link creation and binding
+void bind_flying_target(VtolGoal& goal, KingdomsUnit* unit, const GoalHooks& hooks);
 
 /// Builds an airborne goal with flag 5, copies the steered unit's position, stores `heading`
 /// as the piece, and binds `bound`.

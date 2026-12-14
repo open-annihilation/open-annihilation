@@ -11,6 +11,7 @@
 // heading.
 
 #include "oa/core/world.h"
+#include "oa/sim/air_goal_shared.hpp"
 
 #include <cstdint>
 
@@ -27,26 +28,20 @@ enum class AirGoalKind : uint8_t {
     seek = 3,
 };
 
-// Bits of AirGoal.flags for target goals.
-inline constexpr uint16_t goal_track_unit = 0x0001;       // point follows the linked unit
-inline constexpr uint16_t goal_stand_off = 0x0002;        // offset along the linked unit's heading
-inline constexpr uint16_t goal_match_heading = 0x0004;    // arrival needs the linked unit's heading
-inline constexpr uint16_t goal_fixed_altitude = 0x0008;   // altitude set explicitly
-inline constexpr uint16_t goal_arrival_radius = 0x0010;   // arrival inside arrival_radius
-inline constexpr uint16_t goal_terrain_altitude = 0x0020; // altitude is above the surface
-inline constexpr uint16_t goal_fixed_bearing = 0x0040;    // heading from AirGoal.bearing
-inline constexpr uint16_t goal_face_target = 0x0080;      // heading toward the linked unit
+using air_goal_shared::goal_track_unit;
+using air_goal_shared::goal_stand_off;
+using air_goal_shared::goal_match_heading;
+using air_goal_shared::goal_fixed_altitude;
+using air_goal_shared::goal_arrival_radius;
+using air_goal_shared::goal_terrain_altitude;
+using air_goal_shared::goal_fixed_bearing;
+using air_goal_shared::seek_turn_to_heading;
+using air_goal_shared::goal_altitude_limit;
+using air_goal_shared::goal_default_stand_off;
+using air_goal_shared::seek_arrival_distance;
 
-// Bit of AirGoal.flags for seek goals.
-inline constexpr uint16_t seek_turn_to_heading = 0x0001;
-
-// Altitude ceiling of every target goal point, 16.16.
-inline constexpr oa_fixed goal_altitude_limit = 0x1ff0000;
-// Stand-off used when the unit's first weapon has no range.
-inline constexpr oa_fixed goal_default_stand_off = 0x640000;
-// Arrival distance of point goals and seek goals, world units.
+inline constexpr uint16_t goal_face_target = 0x0080;
 inline constexpr double goal_arrival_distance = 0.5;
-inline constexpr double seek_arrival_distance = 48.0;
 
 // One goal object. Every goal uses kind and order_events; target goals use
 // every other field except step and heading, and seek goals use unit, point,

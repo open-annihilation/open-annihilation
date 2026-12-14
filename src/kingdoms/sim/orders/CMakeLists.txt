@@ -21,6 +21,7 @@ add_library(oa-kingdoms-sim-orders
   src/sim-orders-15.cpp
   src/sim-orders-16.cpp
   src/sim-orders-17.cpp
+  src/flying_goal.cpp
   src/sim-orders-18.cpp
   src/sim-orders-19.cpp
   src/sim-orders-20.cpp
@@ -41,12 +42,19 @@ target_link_libraries(oa-kingdoms-sim-orders
     oa::kingdoms::sim::features
   PRIVATE
     oa::base::game_math
+    oa::kingdoms::sim::movement
+    oa::sim::air_goal_shared
     oa::sim::order_scheduler
     oa::sim::selection_shared
     oa-options)
 target_compile_features(oa-kingdoms-sim-orders PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-sim-orders-flying-goal-test tests/flying_goal_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-flying-goal-test PRIVATE
+    oa-kingdoms-sim-orders oa::kingdoms::sim::movement oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-flying-goal COMMAND oa-kingdoms-sim-orders-flying-goal-test)
+
   add_executable(oa-kingdoms-sim-orders-test tests/layout_test.cpp)
   target_link_libraries(oa-kingdoms-sim-orders-test
     PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)

@@ -101,10 +101,10 @@ constexpr int32_t k_chosen_counted = 1;
 constexpr int32_t k_chosen_force = 0;
 
 /// Bytes of a flight goal.
-constexpr uint32_t k_goal_bytes = 0x36u;
+constexpr uint32_t k_goal_bytes = sizeof(AirGoal);
 
 /// Bytes of an attack run's goal.
-constexpr uint32_t k_attack_goal_bytes = 0x2cu;
+constexpr uint32_t k_attack_goal_bytes = sizeof(AirGoal::Seek);
 
 /// One tick.
 constexpr int32_t k_sleep_one = 1;
@@ -343,7 +343,7 @@ void release_order(OrderQueueEnv& env, const KingdomsOrder& order) noexcept {
 
 /// One goal granted from the goal store: the token the order keeps, and the
 /// bytes the movement calls fill.
-struct AirGoal {
+struct GoalAllocation {
     uint32_t token{};
     uint8_t* bytes{};
 };
@@ -353,7 +353,7 @@ struct AirGoal {
 /// does not survive a null result; the engine's bound is the store's slots, and
 /// a store with no free slot ends the program naming "goal". The token is the
 /// slot plus one, and the slot is given back when the goal is released.
-[[nodiscard]] AirGoal take_goal(OrderQueueEnv& env, uint32_t bytes) {
+[[nodiscard]] GoalAllocation take_goal(OrderQueueEnv& env, uint32_t bytes) {
     GoalStore* store = env.goals;
     if (bytes > goal_slot_bytes || store == nullptr || store->bytes == nullptr ||
         store->in_use == nullptr || store->slot_count == 0) {
@@ -364,7 +364,7 @@ struct AirGoal {
         if (store->in_use[slot] == 0) {
             store->in_use[slot] = 1;
             store->cursor = slot;
-            AirGoal goal{};
+            GoalAllocation goal{};
             goal.token = slot + 1u;
             goal.bytes = store->bytes + static_cast<std::size_t>(slot) * goal_slot_bytes;
             std::memset(goal.bytes, 0, bytes);
@@ -440,7 +440,7 @@ issue_cruise(KingdomsUnit& unit, KingdomsOrder& order, OrderQueueEnv& env, const
     const int32_t along_x = neg32(oa::base::game_math::sine_scaled(heading, k_cruise_magnitude));
     const int32_t along_z = neg32(oa::base::game_math::cosine_scaled(heading, k_cruise_magnitude));
     const StrikePoint point{add32(unit.pos_x, along_x), unit.pos_y, add32(unit.pos_z, along_z)};
-    const AirGoal goal = take_goal(env, k_goal_bytes);
+    const GoalAllocation goal = take_goal(env, k_goal_bytes);
     need(hooks.make_move_at, "make_move_at")(hooks.context, goal.bytes, order, point);
     need(hooks.move_radius, "move_radius")(hooks.context, goal.bytes, k_cruise_radius);
     order.pieces |= k_pieces_cruise;
@@ -626,7 +626,7 @@ int32_t issue_attack(
         not_implemented("unit");
     }
     const AirMotion pace = motion_of(hooks, *target);
-    const AirGoal goal = take_goal(env, k_attack_goal_bytes);
+    const GoalAllocation goal = take_goal(env, k_attack_goal_bytes);
     need(hooks.make_attack_move, "make_attack_move")(
         hooks.context, goal.bytes, order, point, pace.pace
     );
@@ -972,7 +972,7 @@ hover_altitude(const AirHooks& hooks, const KingdomsUnit& unit, uint32_t slot) {
 
 void finish_hover_move(
     KingdomsOrder& order,
-    const AirGoal& goal,
+    const GoalAllocation& goal,
     int32_t altitude,
     uint32_t pieces,
     const AirHooks& hooks
@@ -983,14 +983,14 @@ void finish_hover_move(
     order.pieces = pieces;
 }
 
-AirGoal hover_move(
+GoalAllocation hover_move(
     KingdomsOrder& order,
     const StrikePoint& point,
     KingdomsUnit* target,
     OrderQueueEnv& env,
     const AirHooks& hooks
 ) {
-    const AirGoal move = take_goal(env, k_goal_bytes);
+    const GoalAllocation move = take_goal(env, k_goal_bytes);
     if (target != nullptr) {
         need(hooks.make_move_bound, "make_move_bound")(
             hooks.context, move.bytes, order, target, point
@@ -1050,7 +1050,7 @@ int32_t ground_case_three(
     const int32_t magnitude = static_cast<int32_t>(static_cast<uint32_t>(magnitude_units) << 16);
     StrikePoint point{order.pos_x, order.pos_y, order.pos_z};
     subtract_negated_trig(point, static_cast<uint16_t>(heading_word), magnitude);
-    const AirGoal move = hover_move(order, point, target, env, hooks);
+    const GoalAllocation move = hover_move(order, point, target, env, hooks);
     finish_hover_move(order, move, altitude, k_pieces_wander, hooks);
     const int32_t ticks = draw(random_state, k_draw_delay) + k_sleep_approach;
     sleep_for(hooks, order, ticks);
@@ -1116,7 +1116,7 @@ int32_t ground_body(
             planar_length(sub32(order.pos_x, unit.pos_x), sub32(order.pos_z, unit.pos_z));
         if (high_half(length) > hover + k_hover_far) {
             const StrikePoint aim{order.pos_x, order.pos_y, order.pos_z};
-            const AirGoal move = take_goal(env, k_goal_bytes);
+            const GoalAllocation move = take_goal(env, k_goal_bytes);
             need(hooks.make_move_at, "make_move_at")(hooks.context, move.bytes, order, aim);
             need(hooks.move_radius, "move_radius")(
                 hooks.context, move.bytes, hover + k_hover_radius
@@ -1197,7 +1197,7 @@ int32_t ground_body(
     StrikePoint point{order.pos_x, order.pos_y, order.pos_z};
     subtract_negated_trig(point, heading, magnitude);
     KingdomsUnit* target = resolve_unit(hooks, order.target);
-    const AirGoal move = hover_move(order, point, target, env, hooks);
+    const GoalAllocation move = hover_move(order, point, target, env, hooks);
     finish_hover_move(order, move, altitude, k_pieces_hover, hooks);
     order.state = 3;
     return 4;
