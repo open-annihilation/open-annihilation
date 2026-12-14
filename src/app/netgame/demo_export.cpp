@@ -3,6 +3,7 @@
 
 #include "demo_export.hpp"
 
+#include "oa/base/text/float_text.hpp"
 #include "oa/core/player.h"
 #include "oa/core/unit.h"
 #include "oa/core/unit_def.h"
@@ -70,7 +71,10 @@ void append_number(std::string& out, int64_t value) {
     out.append(buffer, static_cast<std::size_t>(written.ptr - buffer));
 }
 
-/// Appends a float in the general format, which does not depend on the locale.
+/// Appends a float in the general format, which does not depend on the locale:
+/// the shortest text that reads back as the float, as std::to_chars writes it.
+/// float_text writes it here, since the macOS and iOS releases the engine
+/// supports lack std::to_chars for a float.
 ///
 /// A NaN or an infinity is JSON null: the amount is not a quantity.
 ///
@@ -81,14 +85,9 @@ void append_amount(std::string& out, float value) {
         out.append("null");
         return;
     }
-    char buffer[64];
-    const auto written =
-        std::to_chars(buffer, buffer + sizeof buffer, value, std::chars_format::general);
-    if (written.ec != std::errc{}) {
-        out.append("0");
-        return;
-    }
-    out.append(buffer, static_cast<std::size_t>(written.ptr - buffer));
+    char buffer[oa::base::text::float_text_length];
+    const char* end = oa::base::text::float_text(buffer, value);
+    out.append(buffer, static_cast<std::size_t>(end - buffer));
 }
 
 /// The characters of a fixed field up to its first NUL.

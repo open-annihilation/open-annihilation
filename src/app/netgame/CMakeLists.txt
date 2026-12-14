@@ -33,7 +33,8 @@ target_link_libraries(oa-app-netgame-options PUBLIC oa::app::headers oa-app-netg
 add_library(oa-app-netgame-demo-export STATIC demo_export.cpp)
 add_library(oa::app::netgame_demo_export ALIAS oa-app-netgame-demo-export)
 target_include_directories(oa-app-netgame-demo-export PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(oa-app-netgame-demo-export PUBLIC oa-core-types oa-netgame oa-formats-oademo)
+target_link_libraries(oa-app-netgame-demo-export PUBLIC oa-core-types oa-netgame oa-formats-oademo
+  PRIVATE oa-base-text)
 
 # The network rules a mod profile gives network play, which their test
 # reads without a running app.
