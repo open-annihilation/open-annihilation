@@ -666,6 +666,7 @@ one, for the engine's developers.
 | `--brain-match A,B` | Plays a two-seat headless skirmish. Each seat is an installed brain id, a brain folder, or `builtin`. It needs `--headless-check`, `--match-ticks` and `--brain-map`. [Below](#--brain-match). |
 | `--brain-levels L1,L2` | The level of each `--brain-match` seat. A built-in level is `easy`, `medium` or `hard`, and `hard` when the word is left out. A brain's level is a level id from its manifest, and its first level when the word is left out. |
 | `--brain-map NAME` | The map a `--brain-match` plays. |
+| `--brain-match-millis MS` | Real time one `--brain-match` seat's turn may run, in milliseconds, from 1 through 10000. Left out, the turn keeps the 250 milliseconds every other seat uses. It needs `--brain-match`. It does not change any other seat. [Below](#--brain-match). |
 | `--brain-lab SETUP` | Starts the Brain Lab match the setup file names: 2 to 10 computer seats, watched. In a window it starts once the main menu shows. With `--headless-check` it plays `--match-ticks` ticks and prints a report. [Below](#--brain-lab). |
 | `--brain-shadow BRAIN` | Runs BRAIN beside the built-in player on every computer seat of a skirmish, a campaign mission or a loaded game on this machine. BRAIN is an installed brain's id, or a brain folder. The built-in player still plays the seat. [Below](#--brain-shadow). |
 | `--brain-shadow-sections LIST` | Sections to compare, separated by commas: `start`, `schedule`, `sort`, `task1` to `task9`. Left out, every section is compared. It needs `--brain-shadow`. |
@@ -1013,9 +1014,21 @@ Classic in place of the installed copy. A folder is played as its own
 files.
 `--brain-levels` is two levels in the same order, or left out. A brain
 match needs `--headless-check`, `--match-ticks` and `--brain-map`.
-`--brain-levels` and `--brain-map` need `--brain-match`. A brain match
-cannot be combined with `--stage`, `--combat`, `--load`, `--save-after`,
-`--campaign`, `--frame-rate` or `--benchmark`.
+`--brain-levels`, `--brain-map` and `--brain-match-millis` need
+`--brain-match`. A brain match cannot be combined with `--stage`,
+`--combat`, `--load`, `--save-after`, `--campaign`, `--frame-rate` or
+`--benchmark`.
+
+A brain seat's turn stops at 250 milliseconds of real time, as any computer
+seat's does, unless `--brain-match-millis` names another limit, from 1
+through 10000. A whole number of seconds is said as seconds. The
+instruction allowance bounds a turn the same way on every computer; the
+real-time limit does not, so on a busy or slow computer a seat can stop
+where it plays on elsewhere, and the digest changes. A match whose digests
+are compared across computers names a limit well above its turns, such as
+`--brain-match-millis 10000`. A match whose turns all finish within both
+limits prints the same lines either way. A seat outside a brain match stays
+at 250 milliseconds.
 
 The match stops at the first tick where one seat has units and the other
 has none (that seat wins), or where neither seat has units (a draw). When

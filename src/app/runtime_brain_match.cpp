@@ -116,6 +116,7 @@ int Runtime::run_headless_brain_match(std::size_t ticks) {
             choice.id = seats[player].spec;
         }
         choice.level = seats[player].level;
+        choice.turn_millis = options_.brain_match_millis.value_or(0);
         set_brain_seat(player, std::move(choice));
     }
 

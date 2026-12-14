@@ -17,6 +17,7 @@
 #include "oa/sim/brains/shadow.hpp"
 #include "oa/sim/messages.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -33,6 +34,10 @@
 
 namespace oa::app {
 namespace {
+
+// --brain-match-millis stops at this. It is the phase limit, written as
+// 10000 in the option parser so that library does not include this host.
+static_assert(oa::data::script_host::default_time_limit.count() == 10000);
 
 void report_seat(uint8_t player, std::string_view id, std::string_view reason) {
     std::cerr << "open-annihilation: brains: seat " << static_cast<int>(player) << ": " << id
@@ -282,6 +287,10 @@ void Runtime::seat_chosen_brains() {
             oa::sim::brains::SeatSpec spec =
                 seat_spec(player, *installed, resolved, files, options, networks);
             spec.classic_calls = choice->classic_calls;
+            // A brain match may give its seats longer than 250 milliseconds.
+            // Every other seat's bank is unchanged.
+            if (choice->turn_millis != 0)
+                spec.bank.call_time_limit = std::chrono::milliseconds(choice->turn_millis);
             prepare_brain_report(
                 player,
                 installed->manifest.name,

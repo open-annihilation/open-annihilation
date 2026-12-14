@@ -459,8 +459,11 @@ of seconds, so the unit is `seconds`.
 Writing a turn's `brain.record` lines does not count against those 250
 milliseconds. The lines are kept until the turn returns and written then,
 in the order the calls were made. The real-time limit stays 250 milliseconds
-for a match seat. A replay seat stays at 250 milliseconds unless the playback
-names another limit with `--replay-brain-millis`, from 1 millisecond through
+for a match seat, unless a headless `--brain-match` run names another with
+`--brain-match-millis`, from 1 millisecond through 10 seconds, so a match
+compared across computers does not depend on how busy each one is. A
+replay seat stays at 250 milliseconds unless the playback names another
+limit with `--replay-brain-millis`, from 1 millisecond through
 10 seconds, the same limit a load phase already has. That option does not
 change a match seat. The file is not brought up to date
 after each line. It is brought up to date when the match ends, when the file

@@ -1630,6 +1630,30 @@ parse_minimap_movie_count(std::string_view text, std::string_view option, uint32
     return value;
 }
 
+/// One --brain-match-millis N: milliseconds one brain match seat's turn may run.
+///
+/// The number is from 1 through the real time a script phase may already run.
+/// Anything else throws std::runtime_error. Any other seat is not affected.
+///
+/// @param text the option's value
+/// @return the milliseconds
+[[nodiscard]] uint32_t parse_brain_match_millis(std::string_view text) {
+    // The same 10 seconds a script phase may run. runtime_brains.cpp
+    // asserts this against the phase limit.
+    constexpr uint32_t most = 10000;
+    uint32_t value = 0;
+    const char* const first = text.data();
+    const char* const last = text.data() + text.size();
+    const auto parsed =
+        text.empty() ? std::from_chars_result{} : std::from_chars(first, last, value);
+    if (text.empty() || parsed.ec != std::errc{} || parsed.ptr != last || value < 1 || value > most)
+        throw std::runtime_error(
+            "--brain-match-millis takes a number of milliseconds from 1 through " +
+            std::to_string(most)
+        );
+    return value;
+}
+
 /// Reads an option that sets up the match a run plays: its length, the
 /// campaign mission, the armies, the stage, the saved games, the zoom, the
 /// camera and the random seed.
@@ -1714,6 +1738,10 @@ take_match_option(std::string_view argument, ArgumentCursor& cursor, Options& op
     }
     if (argument == "--brain-map") {
         options.brain_map = option_value(cursor);
+        return true;
+    }
+    if (argument == "--brain-match-millis") {
+        options.brain_match_millis = parse_brain_match_millis(option_value(cursor));
         return true;
     }
     if (argument == "--brain-lab") {
@@ -2335,8 +2363,8 @@ void write_startup_line(std::string_view text) {
                   << extension_text(extension, ExtensionText::usage_runs, "")
                   << "[--save-after TICK] "
                      "[--save-file PATH.sav] [--load PATH.sav] [--give-orders] [--seed N] "
-                     "[--brain-match A,B] [--brain-levels L1,L2] [--brain-map NAME] [--brain-lab "
-                     "SETUP] "
+                     "[--brain-match A,B] [--brain-levels L1,L2] [--brain-map NAME] "
+                     "[--brain-match-millis MS] [--brain-lab SETUP] "
                      "[--brain-shadow BRAIN [--brain-shadow-sections LIST] "
                      "[--brain-shadow-log DIR]] "
                      "[--brain-trace FILE] [--brain-record FILE] [--brain-turn-times] "
@@ -2659,6 +2687,8 @@ void write_startup_line(std::string_view text) {
         throw std::runtime_error("--brain-levels needs --brain-match");
     if (!result.brain_map.empty() && result.brain_match.empty())
         throw std::runtime_error("--brain-map needs --brain-match");
+    if (result.brain_match_millis && result.brain_match.empty())
+        throw std::runtime_error("--brain-match-millis needs --brain-match");
     if (!result.brain_shadow_sections.empty() && result.brain_shadow.empty())
         throw std::runtime_error("--brain-shadow-sections needs --brain-shadow");
     if (!result.brain_shadow_log.empty() && result.brain_shadow.empty())

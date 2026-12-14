@@ -617,6 +617,15 @@ const std::vector<ValueCase>& value_cases() {
         {"--brain-map",
          "Ashap Plateau",
          {"--headless-check", "--match-ticks", "60", "--brain-match", "builtin,builtin"}},
+        {"--brain-match-millis",
+         "10000",
+         {"--headless-check",
+          "--match-ticks",
+          "60",
+          "--brain-match",
+          "builtin,builtin",
+          "--brain-map",
+          "Ashap Plateau"}},
         {"--brain-lab", "lab.yaml", {}},
         {"--brain-record", "records.txt", {"--headless-check", "--match-ticks", "60"}},
         {"--order-log", "orders.jsonl", {"--headless-check", "--match-ticks", "60"}},
@@ -2539,6 +2548,58 @@ int main() {
     expect(
         rejection({"--brain-levels", "easy,hard"}) == "--brain-levels needs --brain-match",
         "--brain-levels needs --brain-match"
+    );
+    const auto timed_match = parse(
+        {"--headless-check",
+         "--match-ticks",
+         "60",
+         "--brain-match",
+         "builtin,builtin",
+         "--brain-map",
+         "Ashap Plateau",
+         "--brain-match-millis",
+         "10000"}
+    );
+    expect(
+        timed_match.brain_match_millis == 10000u && !brain_match.brain_match_millis,
+        "--brain-match-millis stores the brain match seats' turn limit, and is unset without it"
+    );
+    expect(
+        rejection({"--brain-match-millis", "10000"}) ==
+                "--brain-match-millis needs --brain-match" &&
+            rejection(
+                {"--headless-check",
+                 "--match-ticks",
+                 "60",
+                 "--brain-match",
+                 "builtin,builtin",
+                 "--brain-map",
+                 "Ashap Plateau",
+                 "--brain-match-millis",
+                 "0"}
+            ) == "--brain-match-millis takes a number of milliseconds from 1 through 10000" &&
+            rejection(
+                {"--headless-check",
+                 "--match-ticks",
+                 "60",
+                 "--brain-match",
+                 "builtin,builtin",
+                 "--brain-map",
+                 "Ashap Plateau",
+                 "--brain-match-millis",
+                 "10001"}
+            ) == "--brain-match-millis takes a number of milliseconds from 1 through 10000" &&
+            rejection(
+                {"--headless-check",
+                 "--match-ticks",
+                 "60",
+                 "--brain-match",
+                 "builtin,builtin",
+                 "--brain-map",
+                 "Ashap Plateau",
+                 "--brain-match-millis"}
+            ) == "--brain-match-millis requires a value",
+        "--brain-match-millis needs a brain match and a limit from 1 through 10 seconds"
     );
     expect(parse({"--brain-lab", "lab.yaml"}).brain_lab == "lab.yaml", "--brain-lab in a window");
     expect(

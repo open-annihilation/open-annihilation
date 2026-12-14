@@ -53,6 +53,10 @@ struct BrainSeatChoice {
     /// (oa::sim::brains::SeatSpec::classic_calls). Only Brain Lab sets it,
     /// for its Workbench copy of Classic.
     bool classic_calls{};
+    /// Real time one turn of the seat may run, in milliseconds, from 1
+    /// through 10000. 0 keeps the bank's default, 250 milliseconds. Only a
+    /// headless brain match sets it, from --brain-match-millis.
+    uint32_t turn_millis{};
 };
 
 /// One brain read from disk. `files` holds every package file except the
