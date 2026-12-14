@@ -2,14 +2,14 @@
 
 Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namespace `oa::kingdoms::present::core`.
 
-157 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
+151 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
 
 | What it holds | Header | Source | Names |
 | --- | --- | --- | --- |
 | Indexed pictures, surface views, clips, rectangle copies, cursor updates and surface release. | `render_core_01.hpp` | `src/render-core-01.cpp` | 4 |
 | 8-bit picture copies and row commands. The text skip colour and raster operations await shared access. | `render_core_02.hpp` | `src/render-core-02.cpp` | 11 |
 | Cached pictures, a packed sprite sample, and palette ramps. | `render_core_03.hpp` | `src/render-core-03.cpp` | 14 |
-| A loaded-surface log, packed nodes and bounds, and palette runs. | `render_core_04.hpp` | `src/render-core-04.cpp` | 7 |
+| Draw targets, saved surfaces, model packing and bounds, and display palette updates. | `render_core_04.hpp` | `src/render-core-04.cpp` | 1 |
 | Lines, rectangles, and a point-in-polygon test. | `render_core_05.hpp` | `src/render-core-05.cpp` | 6 |
 | GIF frames and the LZW decode. | `render_core_06.hpp` | `src/render-core-06.cpp` | 18 |
 | The graphics handler, the cursor, and the brush. | `render_core_07.hpp` | `src/render-core-07.cpp` | 17 |
@@ -59,3 +59,19 @@ Four operations await support in the shared drawing library (`src/present/drawin
 `CursorDisplay` holds the current sample and three surface references for the saved background, the new background and the composed picture. The display supplies a writable `CursorUpdate::target` before drawing. The update records areas with exclusive far edges. The pointer service supplies the position in screen pixels and the picture store supplies the encoded bytes through `CursorHooks`.
 
 `render_blit_span_row` draws alternating runs. Left clipping can consume encoded bytes during the first transparent run, so a literal can reach the following row. Reads and writes stop at the supplied buffers. `kingdoms-present-core` checks these runs, the cursor gates, overlapping moves, saved pixels and the surface ownership flag.
+
+## Saved surfaces, model pieces and the display palette
+
+`PaletteDisplay` starts with the same `CursorDisplay` that holds the active surface, colour tables and cursor state. A lock copies the selected descriptor or leaves the output alone when idle. A fill includes each row’s padding.
+
+The two origin-relative draws subtract signed hotspots before clipping. The opaque draw can move four pixels together even from an unaligned source. A packed 32 by 32 tile always moves in groups of four. These transfer widths matter when the input and output overlap.
+
+`render_log_loaded_surface` rewinds the open bank blob and reads a picture into one block in `ImageBuffers`. A short row releases the block. The caller supplies the picture reference mapping.
+
+`render_packed_node_size` and `render_relocate_packed_node` walk a valid loaded model, packing siblings before children. `render_accumulate_bounds` visits children at the shifted position and siblings at the parent position. Pieces with fewer than three vertices still position their children.
+
+`render_copy_palette_run` holds the main display lock while updating the stored colours. Scaling leaves those colours intact. The display owner supplies the exchange, wait and signal operations. `render_build_alpha_table` reserves a new table in the image store.
+
+`render_closest_palette_index` is pending. It needs a shared search over all 256 palette entries, keeping the first entry at the smallest squared RGB distance. The brightness window used to build the other colour tables can exclude that entry.
+
+`kingdoms-present-core` checks the saved rows and cursor, packed references and padding, signed bounds, display updates and shared picture and palette operations.
