@@ -8,16 +8,18 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <type_traits>
 
 namespace oa::present::display_tables {
 
 /// One lookup table a shutdown may release.
 ///
-/// `slot` is the record's pointer to the table. `bit` is the flag that owns
-/// it. The caller lists the tables in the order they are released.
-template <typename Record>
+/// `slot` names the table pointer or store reference. `bit` is the flag
+/// that owns it. The caller lists the tables in release order.
+template <typename Record, typename Slot = uint8_t*>
 struct OwnedTable {
-    uint8_t* Record::* slot{};
+    Slot Record::* slot{};
     uint32_t bit{};
 };
 
@@ -34,23 +36,29 @@ struct OwnedTable {
 /// @param flags the flag word
 /// @param tables the tables, in release order
 /// @param clear_released whether a released slot is set to null
-/// @param release frees one table's bytes; a null pointer is passed through
-template <typename Record, std::size_t Count, typename Release>
+/// @param release releases one table through its owner, even for a null slot
+template <typename Record, typename Slot, std::size_t Count, typename Release>
 void release_owned_tables(
     Record& record,
     uint32_t flags,
-    const OwnedTable<Record> (&tables)[Count],
+    const OwnedTable<Record, Slot> (&tables)[Count],
     bool clear_released,
     Release release
 ) noexcept {
+    static_assert(std::is_trivially_copyable_v<Slot>);
     for (std::size_t index = 0; index < Count; ++index) {
-        const OwnedTable<Record>& table = tables[index];
+        const auto& table = tables[index];
         if ((flags & table.bit) == 0u) {
             continue;
         }
-        release(record.*(table.slot));
+        // A packed display can place a slot between word boundaries.
+        auto* const bytes = reinterpret_cast<std::byte*>(&(record.*(table.slot)));
+        Slot value;
+        std::memcpy(&value, bytes, sizeof value);
+        release(value);
         if (clear_released) {
-            record.*(table.slot) = nullptr;
+            const Slot empty{};
+            std::memcpy(bytes, &empty, sizeof empty);
         }
     }
 }

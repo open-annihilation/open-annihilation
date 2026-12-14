@@ -2,9 +2,9 @@
 
 Releases the lookup tables a display owns when that display shuts down.
 Both games shut a display down this way. The record type supplies the five
-pointer slots. The caller supplies the flag word, the flag bit of each
-table in release order, and whether a released slot is cleared. No flag
-word, bit or record layout is fixed here.
+slots as pointers or store references. The caller supplies the flag word,
+the flag bit of each table in release order, and whether a released slot
+is cleared. No flag word, bit or record layout is fixed here.
 
 ## Entry point
 
@@ -15,16 +15,14 @@ tables in the order given.
 - A null table whose bit is set is released too.
 - The releaser frees the bytes. It is not asked to clear the slot.
 - When the caller asks for a released slot to be cleared, the slot is set
-  to null after the release. Otherwise the pointer is left as it was.
+  to null after the release. Otherwise the slot is left as it was.
 - The flag word is not modified.
 
 ## Callers
 
-The display shutdown passes its own record, its own flag bits in the order
-shade, alpha, light, gray, blue, and clears each released slot. Another
-shutdown passes its own record, its own flag bits in that same table order,
-and leaves each released slot as it was. The two releasers free the bytes
-the way each shutdown allocated them.
+Both games release shade, alpha, light, gray and blue in that order.
+Total Annihilation clears each released pointer. Kingdoms passes each table
+reference to its owner and leaves the reference in place.
 
 ## Tests
 

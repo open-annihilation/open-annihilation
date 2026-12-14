@@ -44,7 +44,7 @@ inline constexpr uint32_t colour_table_blue = 16u;
 
 #pragma pack(push, 1)
 
-/// One menu clip. The same fields as a movie player through spare.
+/// One menu clip occupies the first 0x18 bytes of KingdomsMoviePlayer.
 ///
 /// The open stores the button's left in locked and its top in lock_arg.
 /// There is no result word: the next clip begins immediately after spare.
@@ -69,6 +69,14 @@ struct MenuClipButton {
     uint8_t block_after_clips[menu_clip_tail_bytes]{};
 };
 
+/// The end-of-mission button through the number used to start the side movie.
+struct SideMovieButton {
+    KingdomsWindow window{};
+    /// Carried with the button. Mission selection leaves these bytes alone.
+    uint8_t block_after_window[0x20]{};
+    int32_t mission_number{}; ///< first mission to select
+};
+
 #pragma pack(pop)
 
 OA_ASSERT_SIZE(MenuClip, menu_clip_bytes);
@@ -83,23 +91,42 @@ OA_ASSERT_OFFSET(MenuClipButton, window, 0x0);
 OA_ASSERT_OFFSET(MenuClipButton, clips, OA_KINGDOMS_WINDOW_BYTES);
 OA_ASSERT_OFFSET(MenuClipButton, block_after_clips, 0x139);
 
-/// Colour tables installed for drawing, and the file search shutdown hands on.
-///
-/// A set bit of colour_flags means that table is released. The bits stay set,
-/// and the pointers are left as they were. These are the working fields. The
-/// display record's owner should adopt the five tables, the flag word and the
-/// file-search slot; this record does not claim the display image's gaps.
+OA_ASSERT_SIZE(SideMovieButton, 0x9d);
+OA_ASSERT_OFFSET(SideMovieButton, window, 0x0);
+OA_ASSERT_OFFSET(SideMovieButton, block_after_window, 0x79);
+OA_ASSERT_OFFSET(SideMovieButton, mission_number, 0x99);
+
+#pragma pack(push, 1)
+
+/// Display fields through the file search. Each reference belongs to its
+/// owning store. Shutdown leaves the table references and flags in place.
+/// The intervening blocks are carried unchanged.
 struct DisplayTables {
-    uint8_t* alpha{};        ///< blend table, 65536 bytes, or null
-    uint8_t* shade{};        ///< darkening table, 8192 bytes, or null
-    uint8_t* light{};        ///< brightening table, 8192 bytes, or null
-    uint8_t* gray{};         ///< gray table, 256 bytes, or null
-    uint8_t* blue{};         ///< underwater table, 256 bytes, or null
+    uint8_t block_before_tables[0x24]{};
+    oa_ref32 alpha{}; ///< blend table, 65536 bytes
+    oa_ref32 shade{}; ///< darkening table, 8192 bytes
+    oa_ref32 light{}; ///< brightening table, 8192 bytes
+    oa_ref32 gray{};  ///< gray table, 256 bytes
+    oa_ref32 blue{};  ///< underwater table, 256 bytes
+    uint8_t block_after_tables[0x18]{};
     uint32_t colour_flags{}; ///< colour_table_alpha through colour_table_blue
-    /// File search held with the tables. Shutdown passes the record to the
-    /// file layer, which frees this and clears it. Shutdown itself does not.
-    void* mounted_files{};
+    uint8_t block_before_search[0x596]{};
+    oa_ref32 mounted_files{}; ///< file search cleared by the file service
 };
+
+#pragma pack(pop)
+
+OA_ASSERT_SIZE(DisplayTables, 0x5ee);
+OA_ASSERT_OFFSET(DisplayTables, block_before_tables, 0);
+OA_ASSERT_OFFSET(DisplayTables, alpha, 0x24);
+OA_ASSERT_OFFSET(DisplayTables, shade, 0x28);
+OA_ASSERT_OFFSET(DisplayTables, light, 0x2c);
+OA_ASSERT_OFFSET(DisplayTables, gray, 0x30);
+OA_ASSERT_OFFSET(DisplayTables, blue, 0x34);
+OA_ASSERT_OFFSET(DisplayTables, block_after_tables, 0x38);
+OA_ASSERT_OFFSET(DisplayTables, colour_flags, 0x50);
+OA_ASSERT_OFFSET(DisplayTables, block_before_search, 0x54);
+OA_ASSERT_OFFSET(DisplayTables, mounted_files, 0x5ea);
 
 /// Opens one menu clip. An unset call ends the program and names the call.
 ///
@@ -158,6 +185,10 @@ struct ShutdownHooks {
     /// A null search is cleared as well. The result is ignored.
     void (*release_search)(void* context, DisplayTables& display){};
 
+    /// Releases a table in its owning store. A zero reference is passed
+    /// through and frees nothing. The store leaves the display slot intact.
+    void (*release_table)(void* context, oa_ref32 table){};
+
     /// Restores the mouse-trail count.
     ///
     /// `action` is 93, the set-trails action. `count` is the saved trail
@@ -181,36 +212,35 @@ void video_open_bink_slots(MenuClipButton& button, const char* prefix, const Men
 
 /// Selects a mission twice, then plays the side movie.
 ///
-/// The first select stores `mission_index`. The mission number is then read
+/// The first select stores `button.mission_number`. The number is then read
 /// back, because the load may replace it. When the low byte of `advance` is
 /// not zero, one is added to that loaded number. The second select stores the
 /// result. The phase movie is then played with argument 1, whatever `advance`
 /// was. KingdomsGame::mission is read again for each of the three mission calls.
 ///
 /// @param[in,out] game match whose mission slot is selected
-/// @param mission_index number stored by the first select
+/// @param button end-of-mission button holding the first mission number
 /// @param advance low byte nonzero adds one to the loaded mission number
 /// @param hooks select_mission, mission_number and play_named_movie must be set
 void video_start_side_movie(
-    KingdomsGame& game, int32_t mission_index, uint32_t advance, const SideMovieHooks& hooks
+    KingdomsGame& game, const SideMovieButton& button, uint32_t advance, const SideMovieHooks& hooks
 );
 
 /// Called at the start of display shutdown. It changes nothing.
 void video_shutdown_preamble() noexcept;
 
-/// Releases the display, its file search and its colour tables, then restores
-/// mouse trails.
+/// Releases the display, file search and tables, then restores mouse trails.
 ///
 /// The preamble runs first. The display release finds its own object. The
 /// file search is freed next. Then shade, alpha, light, gray and blue are
 /// released, in that order, when their bits in colour_flags are set. A null
-/// table is still released; the deallocator does nothing with null. The flag
-/// word and the pointers are not cleared. Mouse trails are restored last:
+/// reference still reaches the owning store. Table references and flags stay
+/// in place. The final call restores mouse trails with
 /// action 93, `trail_count`, a null extra pointer, and profile flag 1.
 ///
-/// @param[in,out] display tables and file search; pointers and flags stay set
+/// @param[in,out] display whose file search is cleared
 /// @param trail_count saved mouse-trail count
-/// @param hooks release_display, release_search and restore_mouse_trails must be set
+/// @param hooks required display, search, table and mouse-trail services
 void video_shutdown_display(
     DisplayTables& display, uint32_t trail_count, const ShutdownHooks& hooks
 );

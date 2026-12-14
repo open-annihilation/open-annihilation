@@ -1,9 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Menu clips, the mission chosen before a side movie, and the colour tables
-// released when the display shuts down. An unset call ends the program and
-// names the call.
+// Menu clips, mission selection, display shutdown and missing services.
 
 #include "oa/kingdoms/media/video.hpp"
 
@@ -11,9 +9,8 @@
 
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <new>
+#include <iterator>
 #include <string>
 
 #ifndef _WIN32
@@ -26,35 +23,465 @@ namespace {
 
 namespace video = oa::kingdoms::media::video;
 
-constexpr int k_event_limit = 16;
+// Reference cases, generated: set jyvhsgptrp, 4 cases. Do not edit by hand.
+enum ClipsBuffer : int8_t { clips_button, clips_text, clips_storage };
 
-enum class Step { release_display, release_search, free_block, trails };
-
-struct Event {
-    Step step = Step::release_display;
-    void* pointer = nullptr;
-    uint32_t action = 0;
-    uint32_t count = 0;
-    void* extra = nullptr;
-    int profile = 0;
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ClipsRef {
+    int8_t buffer{};
+    int64_t offset{};
 };
 
-Event g_events[k_event_limit];
-int g_event_count = 0;
-bool g_record = false;
+struct ClipsCase {
+    const char* name{};
+    ClipsRef control{};
+    ClipsRef prefix{};
+    int32_t button_left{};
+    int32_t button_top{};
+    /// Index into clips_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
 
-void note(Event event) {
-    if (!g_record || g_event_count >= k_event_limit)
-        return;
-    g_events[g_event_count++] = event;
-}
+inline constexpr ClipsCase clips_cases[] = {
+    {"Movies\\gui\\girl", {clips_button, 0}, {clips_text, 0}, 17, 29, 0, 6},
+    {"Movies\\gui\\knight", {clips_button, 0}, {clips_text, 0}, 17, 29, 6, 6},
+    {"Movies\\gui\\machine", {clips_button, 0}, {clips_text, 0}, 17, 29, 12, 6},
+    {"Movies\\gui\\snort", {clips_button, 0}, {clips_text, 0}, 17, 29, 18, 6},
+};
 
-void note_free(void* block) {
-    Event event;
-    event.step = Step::free_block;
-    event.pointer = block;
-    note(event);
-}
+enum ClipsCalled : uint8_t { clips_calls_open, clips_calls_allocate, clips_calls_release };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ClipsCall {
+    ClipsCalled called{};
+    uint8_t argument_count{};
+    ClipsRef arguments[4]{};
+    ClipsRef result{};
+};
+
+inline constexpr ClipsCall clips_calls[] = {
+    {clips_calls_allocate, 1, {{-1, 33}}, {clips_storage, 0}},
+    {clips_calls_open, 4, {{clips_button, 217}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_open, 4, {{clips_button, 241}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_open, 4, {{clips_button, 265}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_open, 4, {{clips_button, 289}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_release, 1, {{clips_storage, 0}}, {-1, 0}},
+    {clips_calls_allocate, 1, {{-1, 33}}, {clips_storage, 0}},
+    {clips_calls_open, 4, {{clips_button, 217}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_open, 4, {{clips_button, 241}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_open, 4, {{clips_button, 265}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_open, 4, {{clips_button, 289}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_release, 1, {{clips_storage, 0}}, {-1, 0}},
+    {clips_calls_allocate, 1, {{-1, 33}}, {clips_storage, 0}},
+    {clips_calls_open, 4, {{clips_button, 217}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_open, 4, {{clips_button, 241}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_open, 4, {{clips_button, 265}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_open, 4, {{clips_button, 289}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_release, 1, {{clips_storage, 0}}, {-1, 0}},
+    {clips_calls_allocate, 1, {{-1, 33}}, {clips_storage, 0}},
+    {clips_calls_open, 4, {{clips_button, 217}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_open, 4, {{clips_button, 241}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_open, 4, {{clips_button, 265}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_open, 4, {{clips_button, 289}, {clips_storage, 1}, {-1, 17}, {-1, 29}}, {-1, 0}},
+    {clips_calls_release, 1, {{clips_storage, 0}}, {-1, 0}},
+};
+// End of reference cases jyvhsgptrp.
+
+// Reference cases, generated: set yrmvjnjjrj, 12 cases. Do not edit by hand.
+enum SideBuffer : int8_t { side_button, side_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SideRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SideCase {
+    SideRef control{};
+    uint32_t advance{};
+    int32_t button_number{};
+    uint32_t game_mission{};
+    SideRef match{};
+    /// Index into side_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into side_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr SideCase side_cases[] = {
+    {{side_button, 0}, 0u, 7, 4369u, {side_game, 0}, 0, 2, 0, 4},
+    {{side_button, 0}, 1u, 7, 4369u, {side_game, 0}, 2, 2, 4, 4},
+    {{side_button, 0}, 256u, 7, 4369u, {side_game, 0}, 4, 2, 8, 4},
+    {{side_button, 0}, 513u, 7, 4369u, {side_game, 0}, 6, 2, 12, 4},
+    {{side_button, 0}, 5u, 7, 4369u, {side_game, 0}, 8, 2, 16, 4},
+    {{side_button, 0}, 0u, -1, 4369u, {side_game, 0}, 10, 2, 20, 4},
+    {{side_button, 0}, 1u, -1, 4369u, {side_game, 0}, 12, 2, 24, 4},
+    {{side_button, 0}, 0u, 0, 4369u, {side_game, 0}, 14, 2, 28, 4},
+    {{side_button, 0}, 128u, 5, 4369u, {side_game, 0}, 16, 2, 32, 4},
+    {{side_button, 0}, 254u, 5, 4369u, {side_game, 0}, 18, 2, 36, 4},
+    {{side_button, 0}, 4294967040u, 5, 4369u, {side_game, 0}, 20, 2, 40, 4},
+    {{side_button, 0}, 128u, 5, 4369u, {side_game, 0}, 22, 2, 44, 4},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SideChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SideChange side_changes[] = {
+    {side_game, 95708, 0x22}, {side_game, 95709, 0x22}, {side_game, 95708, 0x22},
+    {side_game, 95709, 0x22}, {side_game, 95708, 0x22}, {side_game, 95709, 0x22},
+    {side_game, 95708, 0x22}, {side_game, 95709, 0x22}, {side_game, 95708, 0x22},
+    {side_game, 95709, 0x22}, {side_game, 95708, 0x22}, {side_game, 95709, 0x22},
+    {side_game, 95708, 0x22}, {side_game, 95709, 0x22}, {side_game, 95708, 0x22},
+    {side_game, 95709, 0x22}, {side_game, 95708, 0x22}, {side_game, 95709, 0x22},
+    {side_game, 95708, 0x22}, {side_game, 95709, 0x22}, {side_game, 95708, 0x22},
+    {side_game, 95709, 0x22}, {side_game, 95708, 0x22}, {side_game, 95709, 0x22},
+};
+
+enum SideCalled : uint8_t { side_calls_select, side_calls_number, side_calls_play };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SideCall {
+    SideCalled called{};
+    uint8_t argument_count{};
+    SideRef arguments[2]{};
+    SideRef result{};
+};
+
+inline constexpr SideCall side_calls[] = {
+    {side_calls_select, 2, {{-1, 4369}, {-1, 7}}, {-1, 0}},
+    {side_calls_number, 1, {{-1, 8738}}, {-1, 40}},
+    {side_calls_select, 2, {{-1, 8738}, {-1, 40}}, {-1, 0}},
+    {side_calls_play, 1, {{-1, 1}}, {-1, 0}},
+    {side_calls_select, 2, {{-1, 4369}, {-1, 7}}, {-1, 0}},
+    {side_calls_number, 1, {{-1, 8738}}, {-1, 40}},
+    {side_calls_select, 2, {{-1, 8738}, {-1, 41}}, {-1, 0}},
+    {side_calls_play, 1, {{-1, 1}}, {-1, 0}},
+    {side_calls_select, 2, {{-1, 4369}, {-1, 7}}, {-1, 0}},
+    {side_calls_number, 1, {{-1, 8738}}, {-1, 40}},
+    {side_calls_select, 2, {{-1, 8738}, {-1, 40}}, {-1, 0}},
+    {side_calls_play, 1, {{-1, 1}}, {-1, 0}},
+    {side_calls_select, 2, {{-1, 4369}, {-1, 7}}, {-1, 0}},
+    {side_calls_number, 1, {{-1, 8738}}, {-1, 40}},
+    {side_calls_select, 2, {{-1, 8738}, {-1, 41}}, {-1, 0}},
+    {side_calls_play, 1, {{-1, 1}}, {-1, 0}},
+    {side_calls_select, 2, {{-1, 4369}, {-1, 7}}, {-1, 0}},
+    {side_calls_number, 1, {{-1, 8738}}, {-1, 40}},
+    {side_calls_select, 2, {{-1, 8738}, {-1, 41}}, {-1, 0}},
+    {side_calls_play, 1, {{-1, 1}}, {-1, 0}},
+    {side_calls_select, 2, {{-1, 4369}, {-1, 4294967295}}, {-1, 0}},
+    {side_calls_number, 1, {{-1, 8738}}, {-1, 4294967295}},
+    {side_calls_select, 2, {{-1, 8738}, {-1, 4294967295}}, {-1, 0}},
+    {side_calls_play, 1, {{-1, 1}}, {-1, 0}},
+    {side_calls_select, 2, {{-1, 4369}, {-1, 4294967295}}, {-1, 0}},
+    {side_calls_number, 1, {{-1, 8738}}, {-1, 4294967295}},
+    {side_calls_select, 2, {{-1, 8738}, {-1, 0}}, {-1, 0}},
+    {side_calls_play, 1, {{-1, 1}}, {-1, 0}},
+    {side_calls_select, 2, {{-1, 4369}, {-1, 0}}, {-1, 0}},
+    {side_calls_number, 1, {{-1, 8738}}, {-1, 0}},
+    {side_calls_select, 2, {{-1, 8738}, {-1, 0}}, {-1, 0}},
+    {side_calls_play, 1, {{-1, 1}}, {-1, 0}},
+    {side_calls_select, 2, {{-1, 4369}, {-1, 5}}, {-1, 0}},
+    {side_calls_number, 1, {{-1, 8738}}, {-1, 99}},
+    {side_calls_select, 2, {{-1, 8738}, {-1, 100}}, {-1, 0}},
+    {side_calls_play, 1, {{-1, 1}}, {-1, 0}},
+    {side_calls_select, 2, {{-1, 4369}, {-1, 5}}, {-1, 0}},
+    {side_calls_number, 1, {{-1, 8738}}, {-1, 99}},
+    {side_calls_select, 2, {{-1, 8738}, {-1, 100}}, {-1, 0}},
+    {side_calls_play, 1, {{-1, 1}}, {-1, 0}},
+    {side_calls_select, 2, {{-1, 4369}, {-1, 5}}, {-1, 0}},
+    {side_calls_number, 1, {{-1, 8738}}, {-1, 99}},
+    {side_calls_select, 2, {{-1, 8738}, {-1, 99}}, {-1, 0}},
+    {side_calls_play, 1, {{-1, 1}}, {-1, 0}},
+    {side_calls_select, 2, {{-1, 4369}, {-1, 5}}, {-1, 0}},
+    {side_calls_number, 1, {{-1, 8738}}, {-1, 2147483647}},
+    {side_calls_select, 2, {{-1, 8738}, {-1, 2147483648}}, {-1, 0}},
+    {side_calls_play, 1, {{-1, 1}}, {-1, 0}},
+};
+// End of reference cases yrmvjnjjrj.
+
+// Reference cases, generated: set qzpvtkmpvh, 1 case. Do not edit by hand.
+struct PreambleCase {
+    const char* name{};
+};
+
+inline constexpr PreambleCase preamble_cases[] = {
+    {"no effects"},
+};
+// End of reference cases qzpvtkmpvh.
+
+// Reference cases, generated: set zwhpnwggqx, 10 cases. Do not edit by hand.
+enum ShutdownBuffer : int8_t { shutdown_display, shutdown_settings };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ShutdownRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ShutdownCase {
+    ShutdownRef record{};
+    uint32_t display_alpha{};
+    uint32_t display_shade{};
+    uint32_t display_light{};
+    uint32_t display_gray{};
+    uint32_t display_blue{};
+    uint32_t display_flags{};
+    uint32_t display_search{};
+    uint32_t settings_trails{};
+    ShutdownRef settings_object{};
+    uint32_t system_parameters{};
+    bool system_parameters_written{};
+    uint32_t system_parameters_after{};
+    /// Index into shutdown_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ShutdownCase shutdown_cases[] = {
+    {{shutdown_display, 0},
+     101u,
+     102u,
+     103u,
+     104u,
+     105u,
+     1u,
+     106u,
+     9u,
+     {shutdown_settings, 0},
+     6006240u,
+     false,
+     0,
+     0,
+     5},
+    {{shutdown_display, 0},
+     101u,
+     102u,
+     103u,
+     104u,
+     105u,
+     2u,
+     106u,
+     9u,
+     {shutdown_settings, 0},
+     6006240u,
+     false,
+     0,
+     5,
+     5},
+    {{shutdown_display, 0},
+     101u,
+     102u,
+     103u,
+     104u,
+     105u,
+     4u,
+     106u,
+     9u,
+     {shutdown_settings, 0},
+     6006240u,
+     false,
+     0,
+     10,
+     5},
+    {{shutdown_display, 0},
+     101u,
+     102u,
+     103u,
+     104u,
+     105u,
+     8u,
+     106u,
+     9u,
+     {shutdown_settings, 0},
+     6006240u,
+     false,
+     0,
+     15,
+     5},
+    {{shutdown_display, 0},
+     101u,
+     102u,
+     103u,
+     104u,
+     105u,
+     16u,
+     106u,
+     9u,
+     {shutdown_settings, 0},
+     6006240u,
+     false,
+     0,
+     20,
+     5},
+    {{shutdown_display, 0},
+     101u,
+     102u,
+     103u,
+     104u,
+     105u,
+     31u,
+     106u,
+     9u,
+     {shutdown_settings, 0},
+     6006240u,
+     false,
+     0,
+     25,
+     9},
+    {{shutdown_display, 0},
+     101u,
+     102u,
+     103u,
+     104u,
+     105u,
+     256u,
+     106u,
+     9u,
+     {shutdown_settings, 0},
+     6006240u,
+     false,
+     0,
+     34,
+     4},
+    {{shutdown_display, 0},
+     101u,
+     102u,
+     103u,
+     104u,
+     105u,
+     0u,
+     106u,
+     0u,
+     {shutdown_settings, 0},
+     6006240u,
+     false,
+     0,
+     38,
+     4},
+    {{shutdown_display, 0},
+     101u,
+     102u,
+     103u,
+     104u,
+     105u,
+     287u,
+     106u,
+     3u,
+     {shutdown_settings, 0},
+     6006240u,
+     false,
+     0,
+     42,
+     9},
+    {{shutdown_display, 0},
+     0u,
+     102u,
+     103u,
+     104u,
+     105u,
+     31u,
+     106u,
+     9u,
+     {shutdown_settings, 0},
+     6006240u,
+     false,
+     0,
+     51,
+     9},
+};
+
+enum ShutdownCalled : uint8_t {
+    shutdown_calls_preamble,
+    shutdown_calls_release_display,
+    shutdown_calls_release_search,
+    shutdown_calls_free_table,
+    shutdown_calls_restore_trails
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ShutdownCall {
+    ShutdownCalled called{};
+    uint8_t argument_count{};
+    ShutdownRef arguments[4]{};
+    ShutdownRef result{};
+};
+
+inline constexpr ShutdownCall shutdown_calls[] = {
+    {shutdown_calls_preamble, 0, {}, {-1, 0}},
+    {shutdown_calls_release_display, 0, {}, {-1, 0}},
+    {shutdown_calls_release_search, 1, {{shutdown_display, 0}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 101}}, {-1, 0}},
+    {shutdown_calls_restore_trails, 4, {{-1, 93}, {-1, 9}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {shutdown_calls_preamble, 0, {}, {-1, 0}},
+    {shutdown_calls_release_display, 0, {}, {-1, 0}},
+    {shutdown_calls_release_search, 1, {{shutdown_display, 0}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 102}}, {-1, 0}},
+    {shutdown_calls_restore_trails, 4, {{-1, 93}, {-1, 9}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {shutdown_calls_preamble, 0, {}, {-1, 0}},
+    {shutdown_calls_release_display, 0, {}, {-1, 0}},
+    {shutdown_calls_release_search, 1, {{shutdown_display, 0}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 103}}, {-1, 0}},
+    {shutdown_calls_restore_trails, 4, {{-1, 93}, {-1, 9}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {shutdown_calls_preamble, 0, {}, {-1, 0}},
+    {shutdown_calls_release_display, 0, {}, {-1, 0}},
+    {shutdown_calls_release_search, 1, {{shutdown_display, 0}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 104}}, {-1, 0}},
+    {shutdown_calls_restore_trails, 4, {{-1, 93}, {-1, 9}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {shutdown_calls_preamble, 0, {}, {-1, 0}},
+    {shutdown_calls_release_display, 0, {}, {-1, 0}},
+    {shutdown_calls_release_search, 1, {{shutdown_display, 0}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 105}}, {-1, 0}},
+    {shutdown_calls_restore_trails, 4, {{-1, 93}, {-1, 9}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {shutdown_calls_preamble, 0, {}, {-1, 0}},
+    {shutdown_calls_release_display, 0, {}, {-1, 0}},
+    {shutdown_calls_release_search, 1, {{shutdown_display, 0}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 102}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 101}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 103}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 104}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 105}}, {-1, 0}},
+    {shutdown_calls_restore_trails, 4, {{-1, 93}, {-1, 9}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {shutdown_calls_preamble, 0, {}, {-1, 0}},
+    {shutdown_calls_release_display, 0, {}, {-1, 0}},
+    {shutdown_calls_release_search, 1, {{shutdown_display, 0}}, {-1, 0}},
+    {shutdown_calls_restore_trails, 4, {{-1, 93}, {-1, 9}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {shutdown_calls_preamble, 0, {}, {-1, 0}},
+    {shutdown_calls_release_display, 0, {}, {-1, 0}},
+    {shutdown_calls_release_search, 1, {{shutdown_display, 0}}, {-1, 0}},
+    {shutdown_calls_restore_trails, 4, {{-1, 93}, {-1, 0}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {shutdown_calls_preamble, 0, {}, {-1, 0}},
+    {shutdown_calls_release_display, 0, {}, {-1, 0}},
+    {shutdown_calls_release_search, 1, {{shutdown_display, 0}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 102}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 101}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 103}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 104}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 105}}, {-1, 0}},
+    {shutdown_calls_restore_trails, 4, {{-1, 93}, {-1, 3}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {shutdown_calls_preamble, 0, {}, {-1, 0}},
+    {shutdown_calls_release_display, 0, {}, {-1, 0}},
+    {shutdown_calls_release_search, 1, {{shutdown_display, 0}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 102}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 0}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 103}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 104}}, {-1, 0}},
+    {shutdown_calls_free_table, 1, {{-1, 105}}, {-1, 0}},
+    {shutdown_calls_restore_trails, 4, {{-1, 93}, {-1, 9}, {-1, 0}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases zwhpnwggqx.
 
 struct OpenLog {
     int count = 0;
@@ -75,380 +502,204 @@ void open_clip(void* context, video::MenuClip& clip, const char* path, int32_t l
     log->count++;
 }
 
+void check_menu_clips() {
+    const char* const paths[][4] = {
+        {"Movies\\gui\\girl4.bik",
+         "Movies\\gui\\girl5.bik",
+         "Movies\\gui\\girl6.bik",
+         "Movies\\gui\\girl7.bik"},
+        {"Movies\\gui\\knight4.bik",
+         "Movies\\gui\\knight5.bik",
+         "Movies\\gui\\knight6.bik",
+         "Movies\\gui\\knight7.bik"},
+        {"Movies\\gui\\machine4.bik",
+         "Movies\\gui\\machine5.bik",
+         "Movies\\gui\\machine6.bik",
+         "Movies\\gui\\machine7.bik"},
+        {"Movies\\gui\\snort4.bik",
+         "Movies\\gui\\snort5.bik",
+         "Movies\\gui\\snort6.bik",
+         "Movies\\gui\\snort7.bik"},
+    };
+    static_assert(std::size(paths) == std::size(clips_cases));
+    for (std::size_t i = 0; i < std::size(clips_cases); ++i) {
+        const auto& sample = clips_cases[i];
+        video::MenuClipButton button{};
+        button.window.left = sample.button_left;
+        button.window.top = sample.button_top;
+        const auto before = button;
+        OpenLog log;
+        video::video_open_bink_slots(button, sample.name, {&log, open_clip});
+        OA_CHECK(log.count == 4);
+        OA_CHECK(std::memcmp(&button, &before, sizeof button) == 0);
+        const auto* base = reinterpret_cast<const unsigned char*>(&button);
+        // String storage belongs to the runtime. Only the opens reach the button.
+        int opened = 0;
+        for (uint32_t j = 0; j < sample.call_count; ++j) {
+            const auto& call = clips_calls[sample.first_call + j];
+            if (call.called != clips_calls_open)
+                continue;
+            OA_CHECK(log.paths[opened] == paths[i][opened]);
+            OA_CHECK(log.lefts[opened] == call.arguments[2].offset);
+            OA_CHECK(log.tops[opened] == call.arguments[3].offset);
+            OA_CHECK(log.clips[opened] == &button.clips[4 + opened]);
+            OA_CHECK(
+                reinterpret_cast<const unsigned char*>(log.clips[opened]) ==
+                base + call.arguments[0].offset
+            );
+            ++opened;
+        }
+        OA_CHECK(log.count == opened);
+    }
+}
+
 struct SideLog {
-    oa::kingdoms::KingdomsGame* game = nullptr;
-    int selects = 0;
-    oa::kingdoms::oa_ref32 missions[4]{};
-    int32_t numbers[4]{};
-    oa::kingdoms::oa_ref32 number_mission = 0;
-    int32_t loaded = 0;
-    int plays = 0;
-    int32_t phase = 0;
+    oa::kingdoms::KingdomsGame& game;
+    const SideCase& sample;
+    uint32_t count{};
+
+    const SideCall& next(SideCalled kind) {
+        OA_CHECK(count < sample.call_count);
+        if (count >= sample.call_count)
+            return side_calls[sample.first_call];
+        const auto& call = side_calls[sample.first_call + count++];
+        OA_CHECK(call.called == kind);
+        return call;
+    }
 };
 
 void select_mission(void* context, oa::kingdoms::oa_ref32 mission, int32_t number) {
-    auto* log = static_cast<SideLog*>(context);
-    if (log->selects < 4) {
-        log->missions[log->selects] = mission;
-        log->numbers[log->selects] = number;
-    }
-    log->selects++;
-    log->game->mission = 0x2222u;
+    auto& log = *static_cast<SideLog*>(context);
+    const auto& call = log.next(side_calls_select);
+    OA_CHECK(mission == call.arguments[0].offset);
+    OA_CHECK(static_cast<uint32_t>(number) == call.arguments[1].offset);
+    log.game.mission = 0x2222u;
 }
 
 int32_t mission_number(void* context, oa::kingdoms::oa_ref32 mission) {
-    auto* log = static_cast<SideLog*>(context);
-    log->number_mission = mission;
-    return log->loaded;
+    const auto& call = static_cast<SideLog*>(context)->next(side_calls_number);
+    OA_CHECK(mission == call.arguments[0].offset);
+    return static_cast<int32_t>(call.result.offset);
 }
 
 void play_named_movie(void* context, int32_t phase) {
-    auto* log = static_cast<SideLog*>(context);
-    log->plays++;
-    log->phase = phase;
+    const auto& call = static_cast<SideLog*>(context)->next(side_calls_play);
+    OA_CHECK(phase == call.arguments[0].offset);
 }
 
-void release_display(void*) {
-    Event event;
-    event.step = Step::release_display;
-    note(event);
+void check_side_movie() {
+    for (const auto& sample : side_cases) {
+        video::SideMovieButton button{};
+        button.mission_number = sample.button_number;
+        OA_CHECK(
+            reinterpret_cast<const unsigned char*>(&button.mission_number) ==
+            reinterpret_cast<const unsigned char*>(&button) + 0x99
+        );
+        const auto before = button;
+        oa::kingdoms::KingdomsGame game{};
+        game.mission = sample.game_mission;
+        auto expected = game;
+        for (uint32_t i = 0; i < sample.change_count; ++i) {
+            const auto& change = side_changes[sample.first_change + i];
+            OA_CHECK(change.buffer == side_game);
+            reinterpret_cast<unsigned char*>(&expected)[change.offset] = change.value;
+        }
+        SideLog log{game, sample};
+        const video::SideMovieHooks hooks{&log, select_mission, mission_number, play_named_movie};
+        video::video_start_side_movie(game, button, sample.advance, hooks);
+        OA_CHECK(log.count == sample.call_count);
+        OA_CHECK(std::memcmp(&button, &before, sizeof button) == 0);
+        OA_CHECK(std::memcmp(&game, &expected, sizeof game) == 0);
+    }
 }
 
-void release_search(void*, video::DisplayTables& display) {
-    Event event;
-    event.step = Step::release_search;
-    event.pointer = &display;
-    note(event);
+struct ShutdownStore {
+    const ShutdownCase& sample;
+    video::DisplayTables& display;
+    // The preamble has no external effects. The first observable call is
+    // the display release that follows it.
+    uint32_t next_call = 1;
+
+    const ShutdownCall& next(ShutdownCalled service) {
+        OA_CHECK(next_call < sample.call_count);
+        if (next_call >= sample.call_count)
+            return shutdown_calls[sample.first_call];
+        const auto& call = shutdown_calls[sample.first_call + next_call++];
+        OA_CHECK(call.called == service);
+        return call;
+    }
+};
+
+void release_display(void* context) {
+    auto& store = *static_cast<ShutdownStore*>(context);
+    store.next(shutdown_calls_release_display);
+    OA_CHECK(store.display.mounted_files == store.sample.display_search);
 }
 
-void restore_mouse_trails(void*, uint32_t action, uint32_t count, void* extra, int update_profile) {
-    Event event;
-    event.step = Step::trails;
-    event.action = action;
-    event.count = count;
-    event.extra = extra;
-    event.profile = update_profile;
-    note(event);
+void release_search(void* context, video::DisplayTables& display) {
+    auto& store = *static_cast<ShutdownStore*>(context);
+    const auto& call = store.next(shutdown_calls_release_search);
+    OA_CHECK(call.arguments[0].buffer == store.sample.record.buffer);
+    OA_CHECK(call.arguments[0].offset == store.sample.record.offset);
+    OA_CHECK(&display == &store.display);
+    OA_CHECK(display.mounted_files == store.sample.display_search);
+    display.mounted_files = 0;
 }
 
+void release_table(void* context, oa::kingdoms::oa_ref32 table) {
+    auto& store = *static_cast<ShutdownStore*>(context);
+    const auto& call = store.next(shutdown_calls_free_table);
+    OA_CHECK(store.display.mounted_files == 0);
+    OA_CHECK(table == call.arguments[0].offset);
+}
+
+void restore_trails(void* context, uint32_t action, uint32_t count, void* extra, int profile) {
+    auto& store = *static_cast<ShutdownStore*>(context);
+    const auto& call = store.next(shutdown_calls_restore_trails);
+    OA_CHECK(action == call.arguments[0].offset);
+    OA_CHECK(count == call.arguments[1].offset);
+    OA_CHECK(extra == nullptr);
+    OA_CHECK(profile == call.arguments[3].offset);
+}
+
+void run_shutdown(const ShutdownCase& sample, video::ShutdownHooks hooks) {
+    // Consecutive packed displays need not start on a word boundary.
+    alignas(uint32_t) video::DisplayTables displays[2]{};
+    auto& display = displays[1];
+    display.alpha = sample.display_alpha;
+    display.shade = sample.display_shade;
+    display.light = sample.display_light;
+    display.gray = sample.display_gray;
+    display.blue = sample.display_blue;
+    display.colour_flags = sample.display_flags;
+    display.mounted_files = sample.display_search;
+    auto expected = display;
+    expected.mounted_files = 0;
+
+    ShutdownStore store{sample, display};
+    hooks.context = &store;
+    OA_CHECK(shutdown_calls[sample.first_call].called == shutdown_calls_preamble);
+    video::video_shutdown_display(display, sample.settings_trails, hooks);
+    OA_CHECK(store.next_call == sample.call_count);
+    OA_CHECK(display.colour_flags == sample.display_flags);
+    OA_CHECK(display.alpha == sample.display_alpha);
+    OA_CHECK(display.shade == sample.display_shade);
+    OA_CHECK(display.light == sample.display_light);
+    OA_CHECK(display.gray == sample.display_gray);
+    OA_CHECK(display.blue == sample.display_blue);
+    OA_CHECK(std::memcmp(&display, &expected, sizeof display) == 0);
+}
+
+constexpr video::ShutdownHooks shutdown_services{
+    nullptr, release_display, release_search, release_table, restore_trails
+};
+
+#ifndef _WIN32
 void select_noop(void*, oa::kingdoms::oa_ref32, int32_t) {
 }
 
 int32_t number_noop(void*, oa::kingdoms::oa_ref32) {
     return 0;
-}
-
-void release_noop(void*) {
-}
-
-void search_noop(void*, video::DisplayTables&) {
-}
-
-struct Blocks {
-    uint8_t* alpha = nullptr;
-    uint8_t* shade = nullptr;
-    uint8_t* light = nullptr;
-    uint8_t* gray = nullptr;
-    uint8_t* blue = nullptr;
-};
-
-uint8_t* make_block(std::size_t bytes) {
-    return static_cast<uint8_t*>(::operator new(bytes));
-}
-
-Blocks make_blocks() {
-    Blocks blocks;
-    blocks.alpha = make_block(65536);
-    blocks.shade = make_block(8192);
-    blocks.light = make_block(8192);
-    blocks.gray = make_block(256);
-    blocks.blue = make_block(256);
-    return blocks;
-}
-
-bool was_freed(void* block) {
-    for (int index = 0; index < g_event_count; ++index) {
-        if (g_events[index].step == Step::free_block && g_events[index].pointer == block)
-            return true;
-    }
-    return false;
-}
-
-void drop_if_held(uint8_t* block) {
-    if (block != nullptr && !was_freed(block))
-        ::operator delete(block);
-}
-
-void check_shutdown_frame(video::DisplayTables& display, uint32_t trails, int frees) {
-    OA_CHECK(g_event_count == frees + 3);
-    OA_CHECK(g_events[0].step == Step::release_display);
-    OA_CHECK(g_events[1].step == Step::release_search);
-    OA_CHECK(g_events[1].pointer == &display);
-    for (int index = 0; index < frees; ++index)
-        OA_CHECK(g_events[2 + index].step == Step::free_block);
-    const Event& last = g_events[g_event_count - 1];
-    OA_CHECK(last.step == Step::trails);
-    OA_CHECK(last.action == 93u);
-    OA_CHECK(last.count == trails);
-    OA_CHECK(last.extra == nullptr);
-    OA_CHECK(last.profile == 1);
-}
-
-void check_unchanged(const video::DisplayTables& display, const video::DisplayTables& before) {
-    OA_CHECK(display.colour_flags == before.colour_flags);
-    OA_CHECK(display.alpha == before.alpha);
-    OA_CHECK(display.shade == before.shade);
-    OA_CHECK(display.light == before.light);
-    OA_CHECK(display.gray == before.gray);
-    OA_CHECK(display.blue == before.blue);
-    OA_CHECK(display.mounted_files == before.mounted_files);
-}
-
-void check_prefix(const char* prefix, const char* const* paths) {
-    video::MenuClipButton button{};
-    button.window.left = 17;
-    button.window.top = 29;
-    button.window.width = 101;
-    button.window.height = 202;
-    OpenLog log;
-    video::MenuClipHooks hooks{};
-    hooks.context = &log;
-    hooks.open_clip = open_clip;
-    video::video_open_bink_slots(button, prefix, hooks);
-    OA_CHECK(log.count == 4);
-    const auto base = reinterpret_cast<uintptr_t>(&button);
-    const uintptr_t offsets[] = {0xd9u, 0xd9u + 24u, 0xd9u + 48u, 0xd9u + 72u};
-    for (int index = 0; index < 4; ++index) {
-        OA_CHECK(log.paths[index] == paths[index]);
-        OA_CHECK(log.lefts[index] == 17);
-        OA_CHECK(log.tops[index] == 29);
-        OA_CHECK(log.clips[index] == &button.clips[4 + index]);
-        OA_CHECK(reinterpret_cast<uintptr_t>(log.clips[index]) - base == offsets[index]);
-    }
-    OA_CHECK(log.clips[0] != &button.clips[0]);
-    OA_CHECK(log.clips[0] != &button.clips[3]);
-}
-
-void check_menu_clips() {
-    const char* girl[] = {
-        "Movies\\gui\\girl4.bik",
-        "Movies\\gui\\girl5.bik",
-        "Movies\\gui\\girl6.bik",
-        "Movies\\gui\\girl7.bik",
-    };
-    const char* knight[] = {
-        "Movies\\gui\\knight4.bik",
-        "Movies\\gui\\knight5.bik",
-        "Movies\\gui\\knight6.bik",
-        "Movies\\gui\\knight7.bik",
-    };
-    const char* machine[] = {
-        "Movies\\gui\\machine4.bik",
-        "Movies\\gui\\machine5.bik",
-        "Movies\\gui\\machine6.bik",
-        "Movies\\gui\\machine7.bik",
-    };
-    const char* snort[] = {
-        "Movies\\gui\\snort4.bik",
-        "Movies\\gui\\snort5.bik",
-        "Movies\\gui\\snort6.bik",
-        "Movies\\gui\\snort7.bik",
-    };
-    check_prefix("Movies\\gui\\girl", girl);
-    check_prefix("Movies\\gui\\knight", knight);
-    check_prefix("Movies\\gui\\machine", machine);
-    check_prefix("Movies\\gui\\snort", snort);
-}
-
-void check_side(int32_t index, uint32_t advance, int32_t loaded, int32_t second) {
-    oa::kingdoms::KingdomsGame game{};
-    game.mission = 0x1111u;
-    SideLog log;
-    log.game = &game;
-    log.loaded = loaded;
-    video::SideMovieHooks hooks{};
-    hooks.context = &log;
-    hooks.select_mission = select_mission;
-    hooks.mission_number = mission_number;
-    hooks.play_named_movie = play_named_movie;
-    video::video_start_side_movie(game, index, advance, hooks);
-    OA_CHECK(log.selects == 2);
-    OA_CHECK(log.numbers[0] == index);
-    OA_CHECK(log.numbers[1] == second);
-    OA_CHECK(log.missions[0] == 0x1111u);
-    OA_CHECK(log.missions[1] == 0x2222u);
-    OA_CHECK(log.number_mission == 0x2222u);
-    OA_CHECK(log.plays == 1);
-    OA_CHECK(log.phase == 1);
-}
-
-void check_side_movie() {
-    check_side(7, 0u, 40, 40);
-    check_side(7, 1u, 40, 41);
-    check_side(7, 0x100u, 40, 40);
-    check_side(7, 0x201u, 40, 41);
-    check_side(7, 5u, 40, 41);
-    check_side(-1, 0u, -1, -1);
-    check_side(-1, 1u, -1, 0);
-    check_side(0, 0u, 0, 0);
-}
-
-void check_one_table(uint32_t flags, uint8_t* Blocks::* field) {
-    g_event_count = 0;
-    g_record = true;
-    Blocks blocks = make_blocks();
-    int search_mark = 0;
-    video::DisplayTables display{};
-    display.alpha = blocks.alpha;
-    display.shade = blocks.shade;
-    display.light = blocks.light;
-    display.gray = blocks.gray;
-    display.blue = blocks.blue;
-    display.colour_flags = flags;
-    display.mounted_files = &search_mark;
-    const video::DisplayTables before = display;
-    video::ShutdownHooks hooks{};
-    hooks.release_display = release_display;
-    hooks.release_search = release_search;
-    hooks.restore_mouse_trails = restore_mouse_trails;
-    video::video_shutdown_display(display, 9u, hooks);
-    check_shutdown_frame(display, 9u, 1);
-    OA_CHECK(g_events[2].pointer == blocks.*field);
-    check_unchanged(display, before);
-    g_record = false;
-    drop_if_held(blocks.alpha);
-    drop_if_held(blocks.shade);
-    drop_if_held(blocks.light);
-    drop_if_held(blocks.gray);
-    drop_if_held(blocks.blue);
-}
-
-void check_shutdown() {
-    check_one_table(1u, &Blocks::alpha);
-    check_one_table(2u, &Blocks::shade);
-    check_one_table(4u, &Blocks::light);
-    check_one_table(8u, &Blocks::gray);
-    check_one_table(16u, &Blocks::blue);
-
-    g_event_count = 0;
-    g_record = true;
-    Blocks blocks = make_blocks();
-    int search_mark = 0;
-    video::DisplayTables display{};
-    display.alpha = blocks.alpha;
-    display.shade = blocks.shade;
-    display.light = blocks.light;
-    display.gray = blocks.gray;
-    display.blue = blocks.blue;
-    display.colour_flags = 31u;
-    display.mounted_files = &search_mark;
-    const video::DisplayTables before = display;
-    video::ShutdownHooks hooks{};
-    hooks.release_display = release_display;
-    hooks.release_search = release_search;
-    hooks.restore_mouse_trails = restore_mouse_trails;
-    video::video_shutdown_display(display, 9u, hooks);
-    check_shutdown_frame(display, 9u, 5);
-    OA_CHECK(g_events[2].pointer == blocks.shade);
-    OA_CHECK(g_events[3].pointer == blocks.alpha);
-    OA_CHECK(g_events[4].pointer == blocks.light);
-    OA_CHECK(g_events[5].pointer == blocks.gray);
-    OA_CHECK(g_events[6].pointer == blocks.blue);
-    check_unchanged(display, before);
-    g_record = false;
-
-    g_event_count = 0;
-    g_record = true;
-    Blocks wide = make_blocks();
-    int wide_mark = 0;
-    video::DisplayTables wide_display{};
-    wide_display.alpha = wide.alpha;
-    wide_display.shade = wide.shade;
-    wide_display.light = wide.light;
-    wide_display.gray = wide.gray;
-    wide_display.blue = wide.blue;
-    wide_display.colour_flags = 0x11fu;
-    wide_display.mounted_files = &wide_mark;
-    const video::DisplayTables wide_before = wide_display;
-    video::video_shutdown_display(wide_display, 3u, hooks);
-    check_shutdown_frame(wide_display, 3u, 5);
-    OA_CHECK(g_events[2].pointer == wide.shade);
-    OA_CHECK(g_events[3].pointer == wide.alpha);
-    OA_CHECK(g_events[4].pointer == wide.light);
-    OA_CHECK(g_events[5].pointer == wide.gray);
-    OA_CHECK(g_events[6].pointer == wide.blue);
-    check_unchanged(wide_display, wide_before);
-    g_record = false;
-
-    g_record = false;
-    Blocks missing = make_blocks();
-    ::operator delete(missing.alpha);
-    missing.alpha = nullptr;
-    g_event_count = 0;
-    g_record = true;
-    int missing_mark = 0;
-    video::DisplayTables missing_display{};
-    missing_display.alpha = nullptr;
-    missing_display.shade = missing.shade;
-    missing_display.light = missing.light;
-    missing_display.gray = missing.gray;
-    missing_display.blue = missing.blue;
-    missing_display.colour_flags = 31u;
-    missing_display.mounted_files = &missing_mark;
-    const video::DisplayTables missing_before = missing_display;
-    video::video_shutdown_display(missing_display, 9u, hooks);
-    check_shutdown_frame(missing_display, 9u, 5);
-    OA_CHECK(g_events[2].pointer == missing.shade);
-    OA_CHECK(g_events[3].pointer == nullptr);
-    OA_CHECK(g_events[4].pointer == missing.light);
-    OA_CHECK(g_events[5].pointer == missing.gray);
-    OA_CHECK(g_events[6].pointer == missing.blue);
-    check_unchanged(missing_display, missing_before);
-    g_record = false;
-
-    auto run_none = [](uint32_t flags, uint32_t trails) {
-        g_event_count = 0;
-        g_record = true;
-        Blocks held = make_blocks();
-        int mark = 0;
-        video::DisplayTables tables{};
-        tables.alpha = held.alpha;
-        tables.shade = held.shade;
-        tables.light = held.light;
-        tables.gray = held.gray;
-        tables.blue = held.blue;
-        tables.colour_flags = flags;
-        tables.mounted_files = &mark;
-        const video::DisplayTables saved = tables;
-        video::ShutdownHooks calls{};
-        calls.release_display = release_display;
-        calls.release_search = release_search;
-        calls.restore_mouse_trails = restore_mouse_trails;
-        video::video_shutdown_display(tables, trails, calls);
-        check_shutdown_frame(tables, trails, 0);
-        check_unchanged(tables, saved);
-        g_record = false;
-        drop_if_held(held.alpha);
-        drop_if_held(held.shade);
-        drop_if_held(held.light);
-        drop_if_held(held.gray);
-        drop_if_held(held.blue);
-    };
-    run_none(0u, 0u);
-    run_none(0x100u, 9u);
-}
-
-void check_preamble() {
-    int mark = 51;
-    video::DisplayTables display{};
-    display.colour_flags = 31u;
-    display.mounted_files = &mark;
-    video::video_shutdown_preamble();
-    OA_CHECK(mark == 51);
-    OA_CHECK(display.colour_flags == 31u);
-    OA_CHECK(display.mounted_files == &mark);
-    OA_CHECK(display.alpha == nullptr);
-    OA_CHECK(display.shade == nullptr);
 }
 
 void open_unset() {
@@ -460,14 +711,14 @@ void open_unset() {
 void select_unset() {
     oa::kingdoms::KingdomsGame game{};
     video::SideMovieHooks hooks{};
-    video::video_start_side_movie(game, 7, 0u, hooks);
+    video::video_start_side_movie(game, {}, 0u, hooks);
 }
 
 void number_unset() {
     oa::kingdoms::KingdomsGame game{};
     video::SideMovieHooks hooks{};
     hooks.select_mission = select_noop;
-    video::video_start_side_movie(game, 7, 0u, hooks);
+    video::video_start_side_movie(game, {}, 0u, hooks);
 }
 
 void play_unset() {
@@ -475,31 +726,16 @@ void play_unset() {
     video::SideMovieHooks hooks{};
     hooks.select_mission = select_noop;
     hooks.mission_number = number_noop;
-    video::video_start_side_movie(game, 7, 1u, hooks);
+    video::video_start_side_movie(game, {}, 1u, hooks);
 }
 
-void release_unset() {
-    video::DisplayTables display{};
-    video::ShutdownHooks hooks{};
-    video::video_shutdown_display(display, 9u, hooks);
+template <auto Service>
+void shutdown_unset() {
+    auto hooks = shutdown_services;
+    hooks.*Service = nullptr;
+    run_shutdown(shutdown_cases[0], hooks);
 }
 
-void search_unset() {
-    video::DisplayTables display{};
-    video::ShutdownHooks hooks{};
-    hooks.release_display = release_noop;
-    video::video_shutdown_display(display, 9u, hooks);
-}
-
-void trails_unset() {
-    video::DisplayTables display{};
-    video::ShutdownHooks hooks{};
-    hooks.release_display = release_noop;
-    hooks.release_search = search_noop;
-    video::video_shutdown_display(display, 9u, hooks);
-}
-
-#ifndef _WIN32
 void expect_named_end(const char* name, void (*body)()) {
     int pipe_ends[2] = {-1, -1};
     if (pipe(pipe_ends) != 0) {
@@ -542,28 +778,24 @@ void expect_named_end(const char* name, void (*body)()) {
 
 } // namespace
 
-void operator delete(void* block) noexcept {
-    note_free(block);
-    std::free(block);
-}
-
-void operator delete(void* block, std::size_t) noexcept {
-    ::operator delete(block);
-}
-
 int main() {
     check_menu_clips();
     check_side_movie();
-    check_shutdown();
-    check_preamble();
+    for (const auto& sample : shutdown_cases)
+        run_shutdown(sample, shutdown_services);
+    for (std::size_t i = 0; i < std::size(preamble_cases); ++i)
+        video::video_shutdown_preamble();
 #ifndef _WIN32
     expect_named_end("open_clip", open_unset);
     expect_named_end("select_mission", select_unset);
     expect_named_end("mission_number", number_unset);
     expect_named_end("play_named_movie", play_unset);
-    expect_named_end("release_display", release_unset);
-    expect_named_end("release_search", search_unset);
-    expect_named_end("restore_mouse_trails", trails_unset);
+    expect_named_end("release_display", shutdown_unset<&video::ShutdownHooks::release_display>);
+    expect_named_end("release_search", shutdown_unset<&video::ShutdownHooks::release_search>);
+    expect_named_end("release_table", shutdown_unset<&video::ShutdownHooks::release_table>);
+    expect_named_end(
+        "restore_mouse_trails", shutdown_unset<&video::ShutdownHooks::restore_mouse_trails>
+    );
 #endif
     return oa::test::check_exit_status();
 }
