@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Reclaim, resurrect, mine, standby, and pickup-seek orders.
+// Reclaim one feature, reclaim inside a rectangle, stand by, wander, park,
+// and guard a unit on the ground.
+//
+// The six symbols keep the older names. Standby_Mine, eight bytes inside the
+// stand-by span, has no row of its own.
 #pragma once
 
 #include "oa/base/layout.h"
@@ -22,122 +26,38 @@ namespace oa::kingdoms::sim::orders {
 /// Routines of this unit that have no body yet.
 inline constexpr std::array<std::string_view, 0> reclaim_orders_not_implemented = {};
 
-/// One order a unit is carrying out. 0x72 bytes, the size the allocator hands out.
-///
-/// References to other records are 32-bit slots. The caller resolves a slot
-/// through the hooks before a routine follows it.
-using UnitOrder = KingdomsOrder;
-
-/// Arguments of a new order, in the order the constructor receives them.
-///
-/// `kind` is the low byte of the first argument. The constructor writes that
-/// byte onto the order and returns the order. `subject` is the second
-/// argument and may be null. `position` is three world coordinates, or null.
-/// The six span words are the two corner triples, passed by value.
-struct OrderBuild {
-    uint8_t kind{};
-    KingdomsUnit* subject{};
-    const int32_t* position{};
-    int32_t count{};
-    int32_t extra{};
-    int32_t limit{};
-    int32_t span_a{};
-    int32_t span_b{};
-    int32_t span_c{};
-    int32_t span_d{};
-    int32_t span_e{};
-    int32_t span_f{};
-};
-
 /// Calls these routines make into other modules.
 ///
 /// An unset call ends the program and names the call. It is never skipped.
-/// The order-queue unit binds allocate, construct, destroy, release, queue,
-/// sleep, aim, prepare, bind-script, bind-feature, gate, and choose-script.
-/// Combat binds the weapon calls. The script unit binds script-index and
-/// start-script. The map binds plot-at, feature-at, feature-ready, and
-/// ground-height. Movement binds the motion word and the motion step.
-/// A resurrect hold writes KingdomsUnit::callback_cleared. A special attack
-/// reads KingdomsUnit::occupy_follow. The features owner is asked to name the
-/// animation field that receives a decompose time.
+/// Orders are taken from the module's order store on `ReclaimEnv::queue`.
+/// A full store ends the program and names the list "order", so a missing
+/// order has no path here. The feature-definition and feature-animation
+/// tables are 32-bit references on the match, so the caller resolves them
+/// onto this env. The weapon table is read the same way.
+///
+/// The unit's flag bits 0x1000 and 0x20, the motion word, and the animation
+/// dword stay unnamed until their owners name them.
 struct ReclaimHooks {
     void* context{};
 
-    /// Allocates one order of `bytes` (order_record_bytes). Null means the
-    /// store had none. A path that then reads the order's kind ends the program.
-    UnitOrder* (*allocate_order)(void* context, uint32_t bytes){};
+    /// Prepares a follow-up on the order. The object is the order. One stack
+    /// dword, which these routines pass as zero. When the bound unit's motion
+    /// goal exists, a previous tail is released, and a nonzero dword is stored
+    /// at the order's tail and masked into the word before it.
+    void (*prepare_follow)(void* context, KingdomsOrder& order, int32_t value){};
 
-    /// Builds `order` from `build` and returns it. Writes `build.kind` into
-    /// the order's kind byte. The object is the new order.
-    UnitOrder* (*construct_order)(void* context, UnitOrder& order, const OrderBuild& build){};
-
-    /// Destroys an order whose kind byte is zero. The object is the order.
-    /// No stack arguments.
-    void (*destroy_order)(void* context, UnitOrder& order){};
-
-    /// Returns one order to the store. One pointer argument.
-    void (*release_order)(void* context, UnitOrder* order){};
-
-    /// Queues `order` on `unit`. `order` may be null; the call then returns
-    /// without writing. Two pointer arguments, the unit then the order.
-    void (*queue_order)(void* context, KingdomsUnit& unit, UnitOrder* order){};
-
-    /// Sets the order's wake from the simulation step plus `ticks`. The object
-    /// is the order. The step is read inside the call. One stack dword.
-    void (*sleep_order)(void* context, UnitOrder& order, int32_t ticks){};
-
-    /// Aims the order at `point` (three world coordinates) with `bound`.
-    /// The object is the order.
-    void (*aim_order)(void* context, UnitOrder& order, const int32_t* point, int32_t bound){};
-
-    /// Places the order on `point` with the two following dwords. The object
-    /// is the order. Argument order is the point, then `second`, then `third`.
-    void (*place_order)(
-        void* context, UnitOrder& order, const int32_t* point, int32_t second, int32_t third
-    ){};
-
-    /// Prepares a follow-up. The object is the order. One stack dword.
-    void (*prepare_follow)(void* context, UnitOrder& order, int32_t value){};
-
-    /// Stores a looked-up script index on the order. The object is the order.
-    /// The call reads the low byte of one stack dword.
-    void (*bind_script)(void* context, UnitOrder& order, uint8_t kind){};
-
-    /// Binds the feature under the order. The object is the order. `cell` is
-    /// the packed cell (x in the low half, z in the high half, both signed).
-    /// `footprint` is the feature's footprint pair in the same packing.
-    void (*bind_feature)(void* context, UnitOrder& order, uint32_t cell, uint32_t footprint){};
-
-    /// When the unit's script bit 1 is set, returns 1 and leaves the order.
+    /// When script_bits has bit 0 set, returns 1 and leaves the order.
     /// Otherwise stores `value | 4` into the order's pieces and returns 2.
-    /// The whole register is the result. Arguments are the unit, the order,
-    /// then `value`.
-    int32_t (*gate_order)(void* context, KingdomsUnit& unit, UnitOrder& order, uint32_t value){};
-
-    /// Chooses a follow-up script. Returns the low byte read from the pointer
-    /// result. Zero means do not queue.
-    /// Arguments are the code, the unit, the other unit or null, the point
-    /// or null, then the last dword.
-    uint8_t (*choose_script)(
-        void* context,
-        uint32_t code,
-        KingdomsUnit& unit,
-        KingdomsUnit* other,
-        const int32_t* position,
-        uint32_t last
+    /// Arguments are the unit, the order, then `value`.
+    int32_t (*gate_order)(
+        void* context, KingdomsUnit& unit, KingdomsOrder& order, uint32_t value
     ){};
-
-    /// Looks up a script name. Returns the index byte written into the
-    /// caller's slot. Zero means the name is absent.
-    uint8_t (*script_index)(void* context, const char* name){};
 
     /// Starts a named script. The object is the script reference. The stack
     /// arguments are the name, then zero, then one.
-    void (*start_script)(void* context, uint32_t script_ref, const char* name){};
-
-    /// Sets or clears activity bits. The object is the unit. `mask` is the
-    /// bits, `enable` is zero to clear them and nonzero to set them.
-    void (*set_activity)(void* context, KingdomsUnit& unit, uint8_t mask, uint32_t enable){};
+    void (*start_script)(
+        void* context, uint32_t script_ref, const char* name, int32_t zero, int32_t one
+    ){};
 
     /// Says a reclaim failed. Arguments are the unit, then the key.
     void (*unit_chatter)(void* context, KingdomsUnit& unit, const char* key){};
@@ -156,10 +76,6 @@ struct ReclaimHooks {
     /// Marks weapons busy. The object is the unit. The stack byte is which
     /// slots; 3 marks all three.
     void (*set_weapon_busy)(void* context, KingdomsUnit& unit, uint8_t which){};
-
-    /// Applies a heading delta. Arguments are the unit, the order, then the
-    /// low 16 bits of the delta.
-    void (*apply_heading)(void* context, KingdomsUnit& unit, UnitOrder& order, int32_t delta){};
 
     /// Feature under a world point. Writes the packed cell through `cell`
     /// and the footprint pair through `footprint`. Returns the feature index,
@@ -180,13 +96,8 @@ struct ReclaimHooks {
     /// The point's y word is not written yet.
     int32_t (*ground_height)(void* context, const int32_t* point){};
 
-    /// Feature definition for an index, or null when the table has none.
-    const KingdomsFeature* (*feature_def)(void* context, uint32_t index){};
-
-    /// Feature animation `index` steps from the animation table, or null.
-    features::FeatureAnimation* (*feature_animation)(void* context, uint32_t index){};
-
-    /// Stores `time` on the animation. The features owner binds the field.
+    /// Stores `time` on the animation. The features owner binds the field
+    /// at animation + 0x3c; it is not named on the record yet.
     void (*store_decompose_time)(void* context, features::FeatureAnimation& anim, uint32_t time){};
 
     /// Nearest reclaim in the rectangle. Returns zero when nothing is found.
@@ -205,31 +116,18 @@ struct ReclaimHooks {
     int32_t (*within_span)(void* context, KingdomsUnit& unit, int32_t mode, int32_t limit){};
 
     /// Steps the motion. The object is the motion reference, which may be zero
-    /// on a mine's first waiting step. No stack arguments.
+    /// on a wander's first waiting step. No stack arguments.
     void (*step_motion)(void* context, uint32_t motion_ref){};
 
     /// Word at motion + 0x36. The whole word, not a low byte. Movement binds it.
     uint16_t (*motion_word)(void* context, uint32_t motion_ref){};
 
-    /// Unit a search returns, or null. One unit argument. The whole register.
-    KingdomsUnit* (*find_subject)(void* context, KingdomsUnit& unit){};
-
-    /// Nonzero when the subject was reached. Arguments are the unit, the other
-    /// unit, a zero, the point or null, then two small dwords.
-    int32_t (*reach_subject)(
-        void* context,
-        KingdomsUnit& unit,
-        KingdomsUnit* other,
-        int32_t zero,
-        const int32_t* position,
-        int32_t mark,
-        int32_t last
-    ){};
-
     /// Rewrites the squad slot. One unit argument.
     void (*rewrite_squad)(void* context, KingdomsUnit& unit){};
 
-    /// Delays a pair of orders. Arguments are the unit, then zero.
+    /// Drops the unit's order pieces. `sim_drop_order_pieces` takes a different
+    /// record from `KingdomsOrder`, so this stays a call. Arguments are the
+    /// unit, then zero. The pieces word is not written here.
     void (*delay_pair)(void* context, KingdomsUnit& unit, int32_t zero){};
 
     /// Nonzero when the first order link matches. The object is the unit.
@@ -260,19 +158,18 @@ struct ReclaimHooks {
     /// unit, then the slot index.
     void (*weapon_note)(void* context, KingdomsUnit& unit, KingdomsUnit& credit, uint32_t slot){};
 
-    /// Dword at the weapon object that weapon_hold_bit is tested in.
-    /// Combat owns the weapon record. One weapon reference.
-    uint32_t (*weapon_hold)(void* context, uint32_t weapon_ref){};
-
-    /// Clears the bytes at order + 0x12. The object is that address.
-    /// One stack dword, zero.
-    void (*clear_area)(void* context, uint8_t* area, int32_t value){};
+    /// Detaches the order's target link. A null unit, a unit that is not
+    /// alive, or a unit whose flags include 0x1000 stores zero at the order's
+    /// target and the link after it. A live unit without that bit is stored
+    /// as the target and spliced onto the unit's callback list. These
+    /// routines pass a null unit, so the target comes back zero.
+    void (*detach_target)(void* context, KingdomsOrder& order, KingdomsUnit* unit){};
 
     /// Unit named by a 32-bit slot, or null. A zero slot is not looked up.
     KingdomsUnit* (*unit_at)(void* context, uint32_t ref){};
 
     /// Order named by a unit's node-list slot, or null. A zero slot is not looked up.
-    UnitOrder* (*order_at)(void* context, uint32_t ref){};
+    KingdomsOrder* (*order_at)(void* context, uint32_t ref){};
 
     /// Definition of a unit other than the one passed into the routine.
     /// Null ends the program when a path needs the definition.
@@ -286,18 +183,30 @@ struct ReclaimHooks {
     const uint32_t* (*category_words)(void* context, uint32_t stored){};
 };
 
-/// What a reclaim order reads besides the unit, its definition, and the order.
+/// What one of these orders reads besides the unit, its definition, and the order.
 ///
 /// `random_state` is the generator the caller owns. A missing state ends the
-/// program when a draw is reached.
+/// program when a draw is reached. `queue` is the module's order store and the
+/// calls that build, queue, and choose orders. `features` and `feature_anims`
+/// are the tables the match names with 32-bit references. `weapons` is the
+/// combat weapon table; a slot's flags are `KingdomsWeapon::flags`.
 struct ReclaimEnv {
     ReclaimHooks hooks{};
     uint32_t* random_state{};
+    OrderQueueEnv* queue{};
+    const KingdomsFeature* features{};
+    uint32_t feature_count{};
+    features::FeatureAnimation* feature_anims{};
+    uint32_t feature_anim_count{};
+    const KingdomsWeapon* weapons{};
+    uint32_t weapon_count{};
 };
 
-/// Raises a corpse when the unit can reclaim, then spends the feature's energy.
+/// Reclaims one feature when the unit can reclaim, then spends the feature's energy.
 ///
-/// @param env calls and the generator
+/// The order table names this Reclaim.
+///
+/// @param env calls, the generator, the order store, and the feature tables
 /// @param game match whose step, map width, and feature count are read
 /// @param unit unit carrying out the order
 /// @param definition definition whose reclaim capability and turn rate are read
@@ -315,44 +224,52 @@ int32_t sim_order_resurrect(
     KingdomsGame& game,
     KingdomsUnit& unit,
     const KingdomsUnitDef& definition,
-    UnitOrder& order,
+    KingdomsOrder& order,
     uint32_t command
 ) noexcept;
 
 /// Reclaims inside a rectangle when the order has no target.
 ///
-/// @param env calls and the generator
+/// The order table names this ReclaimArea.
+/// A full order list ends the program, so a missing follow-up order has no path.
+///
+/// @param env calls, the generator, and the order store
 /// @param unit unit carrying out the order
 /// @param definition definition whose reclaim capability is read
 /// @param order order being carried out; its corners are the rectangle
 /// @param command command word; it is not read
 /// @return 1 after the first two steps, 2 after a follow-up is queued, 5 when
 ///         the rectangle has nothing to reclaim, 8 when the follow-up is on the
-///         same cell, 7 when the order cannot run
+///         same cell or no script is chosen, 7 when the order cannot run
 int32_t sim_order_reclaim(
     ReclaimEnv& env,
     KingdomsUnit& unit,
     const KingdomsUnitDef& definition,
-    UnitOrder& order,
+    KingdomsOrder& order,
     uint32_t command
 ) noexcept;
 
-/// Steps a unit off its formation slot, or waits and then looks for a subject.
+/// Stands by: steps off a formation slot, or waits and then looks for a subject.
 ///
-/// @param env calls and the generator
+/// The order table names this Standby.
+/// A full order list ends the program, so a missing standby order has no path.
+///
+/// @param env calls, the generator, and the order store
 /// @param unit unit carrying out the order
 /// @param order order being carried out
 /// @param command command word; it is not read
 /// @return 0 when a standby order is queued, 1 after the first wait, 2 after a
 ///         later wait, 5 when a subject is reached, 7 when no order can be queued
-/// @quirk A null allocation is read for its kind byte. That ends the program.
 int32_t sim_step_off_formation(
-    ReclaimEnv& env, KingdomsUnit& unit, UnitOrder& order, uint32_t command
+    ReclaimEnv& env, KingdomsUnit& unit, KingdomsOrder& order, uint32_t command
 ) noexcept;
 
-/// Holds a miner at its anchor, then wanders or assists.
+/// Wanders from an anchor, or follows a subject inside the leash.
 ///
-/// @param env calls and the generator
+/// The order table names this Standby_Wander. A full order list ends the
+/// program, so a missing follow-up order has no path.
+///
+/// @param env calls, the generator, and the order store
 /// @param unit unit carrying out the order
 /// @param definition definition whose leash is read
 /// @param order order being carried out
@@ -360,38 +277,44 @@ int32_t sim_step_off_formation(
 /// @return 1 after the anchor is stored or a wander step is aimed, 3 when an
 ///         assist order is queued, 4 after the reroll, 5 when the assist order
 ///         has no script, 7 when the unit has no motion
-/// @quirk A null allocation is read for its kind byte. That ends the program.
 /// @quirk Once bits 8 to 10 are set the command cannot also be zero, so the
 ///        compare with zero on that path does not zero the second counter.
 int32_t sim_order_standby_mine(
     ReclaimEnv& env,
     KingdomsUnit& unit,
     const KingdomsUnitDef& definition,
-    UnitOrder& order,
+    KingdomsOrder& order,
     uint32_t command
 ) noexcept;
 
-/// Orbits a live target and, for a flyer, approaches it.
+/// Parks on a live target and, for a flyer, approaches it.
 ///
-/// @param env calls and the generator
+/// The order table names this Park.
+/// A build fraction that compares equal, or that is not ordered, counts as finished.
+///
+/// @param env calls, the generator, and the order store
 /// @param unit unit carrying out the order
 /// @param definition definition whose fly trait and the unit footprint are read
 /// @param order order being carried out
-/// @param command command word; bit 3 clears the area, and bit 8 ends the step
+/// @param command command word; bit 3 detaches the target, and bit 8 ends the step
 /// @return 0 after a flying approach stores its point, 1 when the unit cannot
-///         fly, 2 after one orbit step, 5 when the attack should finish, 8 when
-///         the orbit rolls have run out, 7 when the order cannot run
+///         fly, 2 after one park step, 5 when the park should finish, 8 when
+///         the rolls have run out, 7 when the order cannot run
 int32_t sim_order_attack_special(
     ReclaimEnv& env,
     KingdomsUnit& unit,
     const KingdomsUnitDef& definition,
-    UnitOrder& order,
+    KingdomsOrder& order,
     uint32_t command
 ) noexcept;
 
-/// Seeks a live target to pick up, and queues a formation move when off slot.
+/// Guards a unit on the ground, and queues a formation move when off slot.
 ///
-/// @param env calls and the generator
+/// The order table names this Follow_Ground. Its mission code is GUARD.
+/// A full order list ends the program, so a missing formation or facing order
+/// has no path.
+///
+/// @param env calls, the generator, the order store, and the weapon table
 /// @param unit unit carrying out the order
 /// @param definition definition whose turn rate is read
 /// @param order order being carried out
@@ -400,16 +323,14 @@ int32_t sim_order_attack_special(
 /// @return 0 when a formation move is queued, 1 after the near and far counts
 ///         are stored, 2 after a follow-up or a wait, 3 when help is queued,
 ///         4 after the second step, 5 when the target is gone, 7 when the unit
-///         is carried or no order can be queued, 8 when the target can fly or
-///         a follow-up has no script
-/// @quirk A null allocation is read for its kind byte on the formation and
-///        assist paths. That ends the program. The facing path queues a null
-///        order and still waits.
+///         is carried or no order can be queued, 8 when the target can fly.
+///         A chosen script of zero is not built; the store ends the program
+///         when the list is full, so a missing follow-up has no path.
 int32_t sim_order_move_seek_pickup(
     ReclaimEnv& env,
     KingdomsUnit& unit,
     const KingdomsUnitDef& definition,
-    UnitOrder& order,
+    KingdomsOrder& order,
     uint32_t command
 ) noexcept;
 

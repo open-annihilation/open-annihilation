@@ -64,7 +64,7 @@ if(BUILD_TESTING)
     COMMAND oa-kingdoms-sim-orders-02-test)
   add_executable(oa-kingdoms-sim-orders-03-test tests/sim-orders-03_test.cpp)
   target_link_libraries(oa-kingdoms-sim-orders-03-test
-    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+    PRIVATE oa-kingdoms-sim-orders oa::base::game_math oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-reclaim-orders
     COMMAND oa-kingdoms-sim-orders-03-test)
   add_executable(oa-kingdoms-sim-orders-04-test tests/sim-orders-04_test.cpp)
