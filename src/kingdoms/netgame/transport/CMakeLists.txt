@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
+# Kingdoms network transport.
 add_library(oa-kingdoms-netgame-transport
   src/net-transport-01.cpp
   src/net-transport-02.cpp
@@ -9,7 +10,9 @@ add_library(oa-kingdoms-netgame-transport
   src/net-transport-05.cpp)
 add_library(oa::kingdoms::netgame::transport ALIAS oa-kingdoms-netgame-transport)
 target_include_directories(oa-kingdoms-netgame-transport PUBLIC include)
-target_link_libraries(oa-kingdoms-netgame-transport PUBLIC oa-netgame-transport PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-netgame-transport
+  PUBLIC oa-kingdoms-core-game oa-netgame-transport
+  PRIVATE oa-base-rand15 oa-kingdoms-netgame-records oa-options)
 target_compile_features(oa-kingdoms-netgame-transport PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -25,7 +28,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-netgame-transport-02-test tests/net-transport-02_test.cpp)
   target_link_libraries(oa-kingdoms-netgame-transport-02-test
-    PRIVATE oa-kingdoms-netgame-transport oa-test-support oa-options)
+    PRIVATE oa-kingdoms-netgame-transport oa-base-rand15 oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-transport-02 COMMAND oa-kingdoms-netgame-transport-02-test)
 
   add_executable(oa-kingdoms-netgame-transport-03-test tests/net-transport-03_test.cpp)

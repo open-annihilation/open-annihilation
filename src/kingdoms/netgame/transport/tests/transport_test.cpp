@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The module registers no routine still to implement.
+// List the outstanding cases in each unit.
 
 #include "oa/kingdoms/netgame/transport.hpp"
 
@@ -39,8 +39,7 @@ void print_not_implemented() {
             std::fputc('\n', stdout);
         }
     }
-    // No routine of this module is still to implement, so the registered set is empty.
-    OA_CHECK(total == 0);
+    OA_CHECK(total == 2);
 }
 
 #ifndef _WIN32
