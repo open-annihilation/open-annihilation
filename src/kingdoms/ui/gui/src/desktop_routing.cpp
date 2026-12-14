@@ -61,40 +61,8 @@ void play_window_sound(const DesktopRecords& records, KingdomsWindow& window, in
     ops::window_play_sound(&window, index, access_of(records));
 }
 
-KingdomsWindow*
-window_hit(const DesktopRecords& records, KingdomsWindow& window, int32_t x, int32_t y) {
-    return ops::window_hit_test(&window, x, y, access_of(records));
-}
-
-KingdomsWindow*
-window_child_at(const DesktopRecords& records, KingdomsWindow& window, int32_t x, int32_t y) {
-    return ops::window_default_child_at(&window, x, y, access_of(records));
-}
-
 bool window_contains(const DesktopRecords& records, KingdomsWindow& window, int32_t x, int32_t y) {
     return ops::window_default_contains(&window, x, y, access_of(records));
-}
-
-KingdomsWindow* window_focus_target(
-    const DesktopRecords& records, KingdomsWindow& window, KingdomsWindow* from, bool backwards
-) {
-    return ops::window_default_focus_target(
-        &window, from, backwards, toolkit_rules::focus_parent_ask, access_of(records)
-    );
-}
-
-KingdomsWindow* window_named(
-    const DesktopRecords& records, KingdomsWindow& root, const char* name, const char* kind
-) {
-    return ops::window_find_named(&root, name, kind, access_of(records));
-}
-
-bool window_key_down(
-    const DesktopRecords& records, KingdomsWindow& window, const WindowMessage& message
-) {
-    return ops::window_default_key_down(
-        &window, &message, toolkit_rules::keys(), access_of(records)
-    );
 }
 
 bool window_key_up(

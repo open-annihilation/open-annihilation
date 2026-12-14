@@ -111,6 +111,23 @@ struct ToolkitHooks {
     /// True while a key is held down.
     bool (*key_is_down)(void* context, int32_t key){};
 
+    /// Removes a window from the desktop before changing parents.
+    void (*desktop_remove)(void* context, oa_ref32 window){};
+    /// Adds an unparented window to the desktop.
+    void (*desktop_add)(void* context, oa_ref32 window){};
+    /// Brings a top-level window to the front.
+    void (*desktop_raise)(void* context, oa_ref32 window){};
+    /// Invokes a parent's raise slot.
+    void (*raise)(void* context, oa_ref32 window){};
+    /// Acquires a brush for four channels and returns its handle.
+    int32_t (*create_color)(void* context, uint8_t r, uint8_t g, uint8_t b, uint8_t a){};
+    /// Drops a live brush handle.
+    void (*release_color)(void* context, int32_t color){};
+    /// Retains a font when a window inherits or shares it.
+    void (*add_font)(void* context, int32_t font){};
+    /// Drops a live font handle.
+    void (*release_font)(void* context, int32_t font){};
+
     // A slider's own routine.
 
     /// Moves a slider to a value through the slider's set-value routine.

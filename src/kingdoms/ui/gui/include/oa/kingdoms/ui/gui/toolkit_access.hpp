@@ -128,6 +128,12 @@ inline constexpr int32_t activate_sound_state = 2;
 /// qkxhszkpyt and jqhywgkqzz.
 inline constexpr int32_t activated_code = 1;
 
+/// Desktop inset in pixels when placing a top-level window.
+inline constexpr int32_t desktop_margin = 5;
+
+/// A null insertion point appends a child.
+inline constexpr int32_t append_child = -1;
+
 /// A window that cannot take the focus asks its parent forwards, whatever
 /// direction it was asked in: set ksxjsthgwk.
 inline constexpr boneyards::ops::ParentAsk focus_parent_ask = boneyards::ops::ParentAsk::forwards;
@@ -387,6 +393,15 @@ class ToolkitAccess {
         return window_of(self).font_id;
     }
 
+    /// Installs the brush acquired by a window.
+    void set_color(KingdomsWindow& self, int32_t color) const noexcept { self.brush_id = color; }
+
+    /// Installs a retained font, or clears the font.
+    void set_font(KingdomsWindow& self, int32_t font) const noexcept { self.font_id = font; }
+
+    /// Kingdoms has no fixed stacking positions. Every child may come to the front.
+    [[nodiscard]] static constexpr bool keep_place(const KingdomsWindow&) noexcept { return false; }
+
     /// The handle a row holds when it holds none.
     [[nodiscard]] static constexpr int32_t empty_handle() noexcept { return -1; }
 
@@ -458,10 +473,14 @@ class ToolkitAccess {
     template <class R>
     void insert_child(R* self, R* child, int32_t position) const {
         KingdomsWindow& window = window_of(*self);
+        const oa_ref32 target = reference(child);
+        for (int32_t i = 0; i < child_count(self); ++i) {
+            if (read_entry(window.children_begin, i) == target) {
+                return;
+            }
+        }
         const VectorSlots grown = insert_entry(
-            {window.children_begin, window.children_end, window.children_cap},
-            position,
-            reference(child)
+            {window.children_begin, window.children_end, window.children_cap}, position, target
         );
         window.children_begin = grown.begin;
         window.children_end = grown.end;
@@ -546,6 +565,44 @@ class ToolkitAccess {
     }
 
     // --- Services ------------------------------------------------------------
+
+    /// Acquires a brush for the given channels.
+    [[nodiscard]] int32_t create_color(uint8_t r, uint8_t g, uint8_t b, uint8_t a) const {
+        return need(hooks_.create_color, "create_color")(hooks_.context, r, g, b, a);
+    }
+
+    /// Drops a brush.
+    void release_color(int32_t color) const {
+        need(hooks_.release_color, "release_color")(hooks_.context, color);
+    }
+
+    /// Retains a shared font.
+    void add_font(int32_t font) const { need(hooks_.add_font, "add_font")(hooks_.context, font); }
+
+    /// Drops a font.
+    void release_font(int32_t font) const {
+        need(hooks_.release_font, "release_font")(hooks_.context, font);
+    }
+
+    /// Removes a top-level window.
+    void desktop_remove(KingdomsWindow* self) const {
+        need(hooks_.desktop_remove, "desktop_remove")(hooks_.context, reference(self));
+    }
+
+    /// Registers a new top-level window.
+    void desktop_add(KingdomsWindow* self) const {
+        need(hooks_.desktop_add, "desktop_add")(hooks_.context, reference(self));
+    }
+
+    /// Brings a top-level window to the front.
+    void desktop_raise(KingdomsWindow* self) const {
+        need(hooks_.desktop_raise, "desktop_raise")(hooks_.context, reference(self));
+    }
+
+    /// Raises the parent through its own handler.
+    void raise(KingdomsWindow* self) const {
+        need(hooks_.raise, "raise")(hooks_.context, reference(self));
+    }
 
     /// Releases an image handle.
     void release_image(int32_t image) const {

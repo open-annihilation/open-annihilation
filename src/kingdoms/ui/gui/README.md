@@ -36,6 +36,12 @@ construction and cell fill wait on the toolkit's desktop and routing bodies, and
 draw on its widget draws. `kingdoms-ui-gui-grid-page` checks every routine against cases recorded
 from the original program.
 
+`gui-runtime-14.cpp` handles window parenting and stacking, focus, keys, names, placement,
+point searches, brushes, fonts, cursors, state resources and saved layouts. The window
+routines declared in `desktop_routing.hpp` share those definitions. Layouts use the
+screen's record store for names, children and state handles. The unit owner supplies
+the link values used to total a unit's marked amounts.
+
 The dialog routines in `src/dialog.cpp` cycle focus, handle the three pointer buttons,
 close a window, pump messages, send a named left click and hit-test children. A shown
 dialog keeps a miss and the last child hit wins. A hidden dialog asks its parent
@@ -47,7 +53,7 @@ group box drawing, hit testing, focus and notifications, and desktop window look
 and destruction. The desktop owner releases the window list after the last child is gone.
 `kingdoms-ui-gui` checks the records, stream text, flush failures and call order.
 
-22 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+12 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
@@ -72,7 +78,7 @@ Each source registers its names. Routines that are not named yet are absent from
 | NoFocusBtn, InputHandler, FontHandler, TextHandler. | `text_handler.hpp` | `src/gui-runtime-21.cpp` | 0 |
 | Named helpers. | `widget_stream_load.hpp` | `src/widget_stream_load.cpp` | 1 |
 | Dialog. | `window.hpp` | `src/window.cpp` | 0 |
-| Window. | `window_record.hpp` | `src/window_record.cpp` | 10 |
+| Window. | `window_record.hpp` | `src/window_record.cpp` | 0 |
 
 A list makes a newly selected row the first visible row, pulling the page back at the end.
 Home, End and the vertical arrows ask the list to choose a row. Page Up and Page Down select
@@ -283,7 +289,7 @@ begin with one; the desktop is `KingdomsUiBlock`) and holds no pointer to them.
    without `const` and sets `access.activate_order = toolkit_rules::stage_activate_order`
    before its release.
    A frame's notify handler takes `ToolkitFrameAccess`. Bodies the access does not serve yet:
-   `window_init`, `window_destroy`, `window_default_raise`, `iwindow_init_fields` and
+   `window_init`, `window_destroy`, `iwindow_init_fields` and
    `iwnd_on_bounds` (the Kingdoms records keep no creation serial, and the frame's button is not
    bound). `window_default_mouse_move` answers false when the pointer misses; the Kingdoms handler
    answers true, so do not call it for a Kingdoms window, nor `scroll_button_mouse_move`, which

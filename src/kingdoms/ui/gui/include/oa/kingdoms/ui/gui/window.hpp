@@ -55,6 +55,12 @@ struct WindowHooks {
     void (*release_frame)(void*, int32_t id){};
     /// Loads a named frame and returns its id or -1. Required for a nonempty name.
     int32_t (*load_frame)(void*, const char* name, int32_t option){};
+    /// Asks the window's state-name slot for a signed index, -1 when unknown.
+    int32_t (*state_index)(void*, KingdomsWindow&, const char* name){};
+    /// Loads a cursor by file and sequence, returning its handle or -1.
+    int32_t (*load_cursor_pair)(void*, const char* first, const char* second){};
+    /// Loads one named state sound, returning its handle or -1.
+    int32_t (*load_sound)(void*, const char* name){};
 };
 
 struct DesktopRecords;
