@@ -15,12 +15,16 @@ add_library(oa::kingdoms::sim::script ALIAS oa-kingdoms-sim-script)
 target_include_directories(oa-kingdoms-sim-script PUBLIC include)
 target_link_libraries(oa-kingdoms-sim-script
   PUBLIC
+    oa::kingdoms::core::game
     oa::kingdoms::core::unit
     oa::kingdoms::sim::map
     oa::sim::debris_pool
+    oa::sim::script_checksum
     oa::sim::script_vm
+    oa::sim::unit_script
   PRIVATE
     oa::base::game_math
+    oa::formats::cob
     oa::kingdoms::sim::core
     oa::sim::piece_query
     oa::sim::occupy

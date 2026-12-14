@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-sim-script`, header `oa/kingdoms/sim/script.hpp`, namespace `oa::kingdoms::sim::script`.
 
-The call group clamps a turn, places and queries pieces, packs their angles, stores the sea occupy code and flies detached pieces. The machine group configures the shared script machine. The other groups name no routine. Loading a script file is the script reader. This module publishes the parameters below.
+The call group clamps a turn, places and queries pieces, packs their angles, stores the sea occupy code and flies detached pieces. The machine group configures the shared script machine. The wind group binds the shared checksum and named script call to Kingdoms records. Loading a script file is the script reader. This module publishes the parameters below.
 
 Six groups, each with a header, a source and a test:
 
@@ -11,7 +11,7 @@ Six groups, each with a header, a source and a test:
 - `values.hpp` and `src/sim-script-03.cpp` declare no routine. `last_unit_value` is 46.
 - `program.hpp` and `src/sim-script-06.cpp` declare no routine. Loading a script file is the shared script reader. A Kingdoms file is version 6, and the reader's default is the other game.
 - `pieces.hpp` and `src/sim-script-07.cpp` declare no routine. `shadow_bit` is bit 3 of the piece flag word. The call's second argument is the flag: 1 sets the bit and 0 clears it.
-- `wind.hpp` and `src/sim-script-08.cpp` declare no routine. `wind_change_name` is `WindChange`.
+- `wind.hpp` and `src/sim-script-08.cpp` use the shared script checksum for `scripts\<unit name>.cob` without content corrections. The loader supplies the variant lookup and keeps the file alive through the checksum. A stored hash skips the read. When both the match and the unit definition signal wind, the named call queues `WindChange` with the speed and the difference of the unsigned headings. The script waits for the next machine step.
 
 A launch finds a free slot among 100 and carves space in the 100,000-byte cache for a request, a machine, the copied pieces and their vertex room. A full pool or a failed carve leaves the unit unchanged. The root can take its children with it. The box uses model vertices across the original tree, starting at the first transformed vertex. Each tick checks expiry, sea and ground in order. The shared pool stores one tick less than requested because it tests the count before decrementing. A spent piece drops its emitter and releases both surfaces before the slot clears. Pieces never bounce.
 
