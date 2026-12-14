@@ -13,6 +13,7 @@
 #include "oa/kingdoms/sim/orders.hpp"
 #include "oa/kingdoms/sim/orders/issue_orders.hpp"
 #include "oa/kingdoms/sim/orders/order_choice.hpp"
+#include "oa/kingdoms/sim/orders/order_pieces.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -1104,7 +1105,9 @@ int32_t sim_order_move_seek_pickup(
         if (outside != 0) {
             if ((order.marks & mark_formation) != 0 && draw(env, dice_face) == 0) {
                 need(env.hooks.rewrite_squad, "rewrite squad")(env.hooks.context, unit);
-                need(env.hooks.delay_pair, "delay pair")(env.hooks.context, unit, 0);
+                OrderPieceEnv pieces{};
+                pieces.queue = &queue_of(env);
+                sim_drop_order_pieces(unit, 0, pieces);
                 return 2;
             }
             order.marks |= mark_formation;

@@ -17,6 +17,7 @@
 #include "oa/kingdoms/sim/orders/issue_orders.hpp"
 #include "oa/kingdoms/sim/orders/nearby_units.hpp"
 #include "oa/kingdoms/sim/orders/order_choice.hpp"
+#include "oa/kingdoms/sim/orders/order_pieces.hpp"
 
 #include "oa/test/check.hpp"
 
@@ -2567,6 +2568,7 @@ constexpr uint32_t unit_stride = 0x138;
 constexpr uint32_t order_capacity = 16;
 constexpr uint32_t slot_order = 1;
 constexpr uint32_t slot_queued = 7;
+constexpr uint32_t slot_drop = order_capacity - 1;
 constexpr uint32_t goal_slots = 4;
 constexpr int max_rows = 64;
 constexpr int max_pushed = 16;
@@ -2657,6 +2659,7 @@ struct World {
     const Row* nearby_call{};
     int range_calls{};
     KingdomsUnit* picked{};
+    KingdomsUnit* rewritten{};
     orders::OrderQueueEnv queue{};
     orders::OrderQueueHooks queue_hooks{};
     orders::OrderChoiceHooks choice{};
@@ -3210,14 +3213,22 @@ void hook_rewrite(void*, KingdomsUnit& unit) {
     if (row == nullptr)
         return;
     check_argument(*row, 0, val_of(&unit));
+    // The drop follows the rewrite. A zero flag keeps the marked successor.
+    g->rewritten = &unit;
+    unit.node_list = slot_drop;
+    g->order_in_use[slot_drop] = 1;
+    g->orders[slot_drop].next = slot_queued;
+    g->orders[slot_queued].marks |= orders::k_piece_keep;
 }
 
-void hook_delay(void*, KingdomsUnit& unit, int32_t zero) {
+void check_drop(KingdomsUnit& unit) {
     const Row* row = take(c_delay_pair);
     if (row == nullptr)
         return;
+    if (g->order_in_use[slot_drop] != 0 || unit.node_list != slot_queued)
+        fail("the squad rewrite did not drop the first order and keep its successor");
     check_argument(*row, 0, val_of(&unit));
-    check_argument(*row, 1, number(static_cast<uint32_t>(zero)));
+    check_argument(*row, 1, number(g->order_in_use[slot_queued] == 0 ? 1u : 0u));
 }
 
 int32_t hook_link(int routine, KingdomsUnit& unit, KingdomsUnit* other) {
@@ -3452,7 +3463,6 @@ void install(World& world) {
     h.step_motion = hook_step_motion;
     h.motion_word = hook_motion_word;
     h.rewrite_squad = hook_rewrite;
-    h.delay_pair = hook_delay;
     h.order_link_a = hook_link_a;
     h.order_link_b = hook_link_b;
     h.weapon_unit = hook_weapon_unit;
@@ -3491,6 +3501,7 @@ void reset_case(World& world) {
     world.pick_state = 1;
     world.nearby_call = nullptr;
     world.picked = nullptr;
+    world.rewritten = nullptr;
     world.range_calls = 0;
     world.picture.primary.count = 0;
     world.motion_word = 0;
@@ -4147,6 +4158,8 @@ void run_case(const Case& c, const Change* changes, const Call* calls, int32_t (
     std::fprintf(stderr, "run %s\n", c.name);
     std::fflush(stderr);
     const int32_t result = entry(*g);
+    if (g->rewritten != nullptr)
+        check_drop(*g->rewritten);
     if (g->nearby_call != nullptr) {
         // With sight shorter than range, allowing sight queries the range twice.
         check_argument(*g->nearby_call, 2, number(g->range_calls == 2 ? 0u : 1u));
@@ -4317,9 +4330,6 @@ void pin_unit(void*, KingdomsUnit&) {
 void pin_prepare(void*, KingdomsOrder&, int32_t) {
 }
 
-void pin_delay(void*, KingdomsUnit&, int32_t) {
-}
-
 void pin_start(void*, uint32_t, const char*, int32_t, int32_t) {
 }
 
@@ -4388,7 +4398,6 @@ void arm() {
     hooks.within_span = pin_within;
     hooks.step_motion = pin_motion;
     hooks.rewrite_squad = pin_unit;
-    hooks.delay_pair = pin_delay;
     hooks.order_link_a = pin_link_a;
     hooks.order_link_b = pin_link_b;
     hooks.weapon_unit = pin_no_weapon_unit;

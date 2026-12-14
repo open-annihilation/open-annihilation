@@ -125,11 +125,6 @@ struct ReclaimHooks {
     /// Rewrites the squad slot. One unit argument.
     void (*rewrite_squad)(void* context, KingdomsUnit& unit){};
 
-    /// Drops the unit's order pieces. `sim_drop_order_pieces` takes a different
-    /// record from `KingdomsOrder`, so this stays a call. Arguments are the
-    /// unit, then zero. The pieces word is not written here.
-    void (*delay_pair)(void* context, KingdomsUnit& unit, int32_t zero){};
-
     /// Nonzero when the first order link matches. The object is the unit.
     /// One stack argument, the other unit, which may be null.
     int32_t (*order_link_a)(void* context, KingdomsUnit& unit, KingdomsUnit* other){};

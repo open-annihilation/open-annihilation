@@ -77,7 +77,7 @@ void test_seek() {
     OA_CHECK(g.point.z == 2147418120 && g.step.y == 19);
     g.point = {2, 44, 12};
     g.heading = 4444;
-    OA_CHECK(goals::seek_heading(g, Point{30, 8, 17}, direction, 2121) == 4444);
+    OA_CHECK(goals::seek_heading(g, Point{30, 8, 17}, direction, uint16_t{2121}) == 4444);
     g.point = {};
     const auto length = [](int32_t x, int32_t z) {
         return oa::base::game_math::planar_length(x, z);
