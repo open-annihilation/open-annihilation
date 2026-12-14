@@ -508,9 +508,8 @@ void count_opening_dialog(HelpDialog& dialog, ScreenMenuState& menu, const Scree
     dialog.help.window.enabled = 1;
 }
 
-KingdomsWindow&
-open_widget_file(KingdomsWindow& widget, const char* name, const ScreenHooks& hooks) {
-    widget.calls = 0;
+oa_ref32& open_widget_file(oa_ref32& widget, const char* name, const ScreenHooks& hooks) {
+    widget = 0;
     ScreenFile file{};
     open_named_screen_file(file, name, hooks);
     need(hooks.build_widget, "build widget")(hooks.context, file.stream, widget);

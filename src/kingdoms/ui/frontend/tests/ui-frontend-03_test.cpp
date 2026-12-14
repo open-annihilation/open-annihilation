@@ -2729,10 +2729,8 @@ kd::KingdomsWindow* make_key_row(void* context, screens::KeyBindingsPage&) {
     return stage_of(context)->made_row;
 }
 
-void build_widget(void* context, oa_ref32 stream, kd::KingdomsWindow& widget) {
-    note(
-        stage_of(context), "build", static_cast<int32_t>(stream), static_cast<int32_t>(widget.calls)
-    );
+void build_widget(void* context, oa_ref32 stream, oa_ref32& widget) {
+    note(stage_of(context), "build", static_cast<int32_t>(stream), static_cast<int32_t>(widget));
 }
 
 void set_caption(void* context, kd::KingdomsWindow&, const char* text, int32_t flags) {
@@ -3614,8 +3612,7 @@ void check_dialogs() {
 void check_widget_group_confirm() {
     Stage stage;
     auto hooks = hooks_for(stage);
-    kd::KingdomsWindow widget{};
-    widget.calls = 4;
+    oa_ref32 widget = 4;
     screens::open_widget_file(widget, "Row.gui", hooks);
     const Note* built = named_at(stage, "build", 0);
     OA_CHECK(built != nullptr && built->b == 0 && built->a == 6);
@@ -4754,7 +4751,7 @@ void check_widget_file_cases() {
     for (const auto& item : open_widget_file_cases) {
         Stage stage;
         auto hooks = hooks_for(stage);
-        kd::KingdomsWindow widget{};
+        oa_ref32 widget{};
         fill_object(&widget, sizeof widget);
         auto& built = screens::open_widget_file(widget, "", hooks);
         OA_CHECK(&built == &widget);

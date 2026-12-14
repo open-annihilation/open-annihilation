@@ -28,6 +28,9 @@
 
 namespace oa::kingdoms::ui::gui {
 
+/// Window operations available to screens using ToolkitAccess.
+namespace toolkit_ops = oa::boneyards::ops;
+
 /// The values the Kingdoms program uses where the toolkit's own differ.
 ///
 /// Each names the recorded set in the toolkit access test (or the toolkit's

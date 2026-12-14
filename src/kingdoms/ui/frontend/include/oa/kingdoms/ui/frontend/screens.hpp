@@ -373,8 +373,8 @@ struct ScreenHooks {
     void (*prepare_key_row)(void*, KeyBindingsPage& page){};
     /// Builds one key row and returns it.
     KingdomsWindow* (*make_key_row)(void*, KeyBindingsPage& page){};
-    /// Builds a widget from a stream into the destination.
-    void (*build_widget)(void*, oa_ref32 stream, KingdomsWindow& widget){};
+    /// Stores the widget reference when the stream contains one. Otherwise leaves the slot clear.
+    void (*build_widget)(void*, oa_ref32 stream, oa_ref32& widget){};
     /// Writes a caption and a flag.
     void (*set_caption)(void*, KingdomsWindow& control, const char* text, int32_t flags){};
     /// Writes a caption with no flag.
@@ -665,14 +665,13 @@ HelpDialog& ui_commit_help_text(
 /// @param hooks parent test
 void count_opening_dialog(HelpDialog& dialog, ScreenMenuState& menu, const ScreenHooks& hooks);
 
-/// Clears the widget and builds it from the named screen file.
+/// Clears the output slot, reads a widget if available and closes the screen file.
 ///
-/// @param widget widget
+/// @param[out] widget widget reference, zero when the stream has no widget
 /// @param name screen name
 /// @param hooks file and widget calls
-/// @return the same widget
-KingdomsWindow&
-open_widget_file(KingdomsWindow& widget, const char* name, const ScreenHooks& hooks);
+/// @return the same output slot
+oa_ref32& open_widget_file(oa_ref32& widget, const char* name, const ScreenHooks& hooks);
 
 /// Builds a group and loads the named screen file.
 ///

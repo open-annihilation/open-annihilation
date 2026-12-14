@@ -2,14 +2,28 @@
 
 Target `oa-kingdoms-ui-ingame-menus`, header `oa/kingdoms/ui/ingame_menus.hpp`, namespace `oa::kingdoms::ui::ingame_menus`.
 
-Sixteen routines are named and have no body yet, in `battle_menus.hpp` and `src/ui-ingame-menus-01.cpp`. `not_implemented_routines()` names them. `not_implemented` prints `not implemented:` and the name, then ends the program.
+`ui_open_f2_menu` chooses the single-player, skirmish or multiplayer screen from
+the mission. Only an occupied host seat with unrestricted control keeps the
+Control button active. `ui_bind_pause_menu` routes clicks. Dialogs share the
+frontend's open counts and the desktop's window store. The owner keeps one
+`Menus` for the battle. It supplies the desktop, screen and file services,
+the live `KingdomsGame` and `KingdomsMatchSettings`, and the method references
+also used by the closing handlers.
 
-The named screens are the paused banner, the leader board, the battle menu, the game information sheet, the settings rows, diplomacy, multiplayer control, the exit menu, the reject dialogue, and the save and load list. The save list shows the selected save's side, map, game time and radar picture, and it saves, loads, deletes or cancels.
+`ui_open_game_information` pauses the battle outside the handoff phase. A
+mission with a briefing starts on that page in single player or in multiplayer
+with map scripts enabled. The settings page builds each row from the same
+hidden template. Single player omits monarch and starting position rules.
 
-Seven actions on these screens have no engine name yet and are not declared: destroying the battle menu, asking whether its parent is enabled, hiding it, showing it, marking it closed, refreshing the save list, and destroying the save screen.
+`ui_prepare_save_load_list` uses a campaign subdirectory in single player.
+`ui_refresh_save_load_list` fills the list, labels and radar in order. An
+empty list clears the labels and hides the radar. Selection zero is the first
+file. The shared saved-game bank reads only Summary. The radar requires two
+dimensions and enough 16-bit samples in the blob. `ui_commit_save_name`
+handles selection, deletion, saving, loading and cancellation.
 
-The notice that a game search is running belongs with the lobby. The player dialogue opened from the campaign book belongs with the campaign screens. Neither is in this library.
-
-The description every Kingdoms save carries is already published by the saved-game library. This library does not repeat it.
-
-`kingdoms-ui-ingame-menus` prints the sixteen names, checks that list, and checks that `not_implemented` ends the program and names what it was given.
+The battle owner still needs to bind the HUD command and desktop actions,
+campaign text, diplomacy and watcher controls, screen templates, file list
+and save operations. An unset required call stops with its name.
+`kingdoms-ui-ingame-menus` checks the screens with an in-memory desktop,
+settings, button notifications, save banks and image handlers.
