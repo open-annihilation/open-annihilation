@@ -393,8 +393,9 @@ typedef struct KingdomsShot {
     uint16_t link_index;
     /* Picture state of the weapon art. Twelve bytes, started and stepped as one block. */
     uint8_t weapon_art_state[0xc];
-    /* Picture state of the weapon shadow. Sixteen bytes, started and stepped as one block. */
-    uint8_t weapon_shadow_state[0x10];
+    /* The shadow uses the same twelve-byte picture state as the weapon art. */
+    uint8_t weapon_shadow_state[0xc];
+    oa_ref32 palette;          /* reference to the firing side's palette member */
     uint32_t step_divisor_src; /* divisor of the next step when the weapon timer is 0 */
     uint32_t step_numer;       /* numerator of the next step when the weapon timer is 0 */
     /* Match tick when the shot may leave its waiting state. An earlier tick leaves it waiting. */
@@ -423,15 +424,19 @@ typedef struct KingdomsShot {
     uint16_t burst_left;
     int16_t script_arg; /* passed with the owner into the unit script */
     uint8_t owner_byte; /* the owning unit's player byte */
-    /* four bytes cleared when a slot is taken. Not a typed value. The four bytes are not
-     * aligned. */
-    uint8_t cleared[4];
-    uint8_t block_after_cleared[0x0d]; /* bytes carried with the shot */
-    oa_ref32 effect;                   /* released when the shot ends */
-    oa_ref32 object_a;                 /* ? released when the shot ends. */
-    oa_ref32 object_b;                 /* ? released when the shot ends. */
-    oa_ref32 object_c;                 /* ? released when the shot ends. */
-    uint8_t block_after_objects[4];    /* bytes carried with the shot */
+    oa_ref32 model;     /* cleared when a slot is taken, then set to the selected model */
+
+    union {
+        uint8_t stopped; /* cleared at launch and set on contact */
+        /* A flame carries the flag and its predicted end point together. */
+        uint8_t block_after_cleared[0x0d];
+    };
+
+    oa_ref32 effect;                /* released when the shot ends */
+    oa_ref32 object_a;              /* ? released when the shot ends. */
+    oa_ref32 object_b;              /* ? released when the shot ends. */
+    oa_ref32 object_c;              /* ? released when the shot ends. */
+    uint8_t block_after_objects[4]; /* bytes carried with the shot */
     /* the wandering shot's own random state. Set when the shot is created from the firing weapon
      * slot's two aim words, then advanced by each draw. */
     uint32_t wander_seed;
@@ -818,6 +823,7 @@ OA_ASSERT_OFFSET(KingdomsShot, spray_heading, 0x38);
 OA_ASSERT_OFFSET(KingdomsShot, link_index, 0x3a);
 OA_ASSERT_OFFSET(KingdomsShot, weapon_art_state, 0x3c);
 OA_ASSERT_OFFSET(KingdomsShot, weapon_shadow_state, 0x48);
+OA_ASSERT_OFFSET(KingdomsShot, palette, 0x54);
 OA_ASSERT_OFFSET(KingdomsShot, step_divisor_src, 0x58);
 OA_ASSERT_OFFSET(KingdomsShot, step_numer, 0x5c);
 OA_ASSERT_OFFSET(KingdomsShot, ready_tick, 0x60);
@@ -834,7 +840,8 @@ OA_ASSERT_OFFSET(KingdomsShot, sample_height, 0x8c);
 OA_ASSERT_OFFSET(KingdomsShot, burst_left, 0x8e);
 OA_ASSERT_OFFSET(KingdomsShot, script_arg, 0x90);
 OA_ASSERT_OFFSET(KingdomsShot, owner_byte, 0x92);
-OA_ASSERT_OFFSET(KingdomsShot, cleared, 0x93);
+OA_ASSERT_OFFSET(KingdomsShot, model, 0x93);
+OA_ASSERT_OFFSET(KingdomsShot, stopped, 0x97);
 OA_ASSERT_OFFSET(KingdomsShot, block_after_cleared, 0x97);
 OA_ASSERT_OFFSET(KingdomsShot, effect, 0xa4);
 OA_ASSERT_OFFSET(KingdomsShot, object_a, 0xa8);

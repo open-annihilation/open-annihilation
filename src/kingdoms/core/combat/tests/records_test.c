@@ -97,12 +97,16 @@ int main(void) {
     memset(&shot, 0, sizeof shot);
     shot.flags = OA_KINGDOMS_SHOT_DEAD;
     shot.owner_byte = 9;
-    shot.cleared[0] = 0xab;
+    shot.palette = 0x12345678;
+    shot.model = 0xab;
+    shot.stopped = 1;
     shot.pos_a = 0x04030201;
     shot.wander_seed = 0x04030201;
     check_byte("shot.flags", &shot, 0xd8, 0x02);
     check_byte("shot.owner_byte", &shot, 0x92, 9);
-    check_byte("shot.cleared", &shot, 0x93, 0xab);
+    check_byte("shot.palette", &shot, 0x54, 0x78);
+    check_byte("shot.model", &shot, 0x93, 0xab);
+    check_byte("shot.stopped", &shot, 0x97, 1);
     check_byte("shot.pos_a", &shot, 0x28, 0x01);
     check_byte("shot.wander_seed", &shot, 0xb8, 0x01);
 

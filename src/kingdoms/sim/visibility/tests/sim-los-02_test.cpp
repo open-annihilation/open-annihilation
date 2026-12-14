@@ -40,9 +40,9 @@ static_assert(
 );
 static_assert(
     offsetof(KingdomsShot, weapon_shadow_state) == 0x48 &&
-    sizeof(KingdomsShot::weapon_shadow_state) == 16
+    sizeof(KingdomsShot::weapon_shadow_state) == 12
 );
-static_assert(offsetof(KingdomsShot, cleared) == 0x93 && sizeof(KingdomsShot::cleared) == 4);
+static_assert(offsetof(KingdomsShot, model) == 0x93 && sizeof(KingdomsShot::model) == 4);
 static_assert(
     offsetof(KingdomsWeapon, weapon_art) == 0x54 && sizeof(KingdomsWeapon::weapon_art) == 4
 );
@@ -1642,7 +1642,7 @@ void check_markers_and_effects() {
     OA_CHECK(!lifted.sprites.empty() && lifted.sprites[0].y == 16);
     plots[8].height = 64;
     timed.ready_tick = 10;
-    std::memset(timed.cleared, 0, sizeof timed.cleared);
+    timed.model = 0;
     game->sim_tick = 9;
     grid[0] = 1;
     Effects early;

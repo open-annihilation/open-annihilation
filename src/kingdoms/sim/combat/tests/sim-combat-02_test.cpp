@@ -3155,7 +3155,7 @@ void check_claim_and_clear() {
         first.object_a = row.shots_a;
         first.object_b = row.shots_b;
         first.object_c = row.shots_c;
-        std::memcpy(first.cleared, row.shots_cleared, sizeof(row.shots_cleared));
+        first.model = std::bit_cast<uint32_t>(row.shots_cleared);
         first.flags = row.shots_flags;
         pool.shots[299].flags = row.shots_last;
         auto expected = pool;

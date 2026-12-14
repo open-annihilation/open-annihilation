@@ -11,3 +11,14 @@ A hit told to the owning seat uses record type `hit_record_type` (8). Kind `hit_
 `kingdoms-sim-combat` checks death, the player sweep, hit records, healing, projectile creation, the unit-table cleanup flag and the pending routine list.
 
 The same library also claims shot slots, fires a weapon, and steps a mind, stone or freeze shot. A spread burst and a smoke puff are handed to the picture calls. `kingdoms-sim-combat-shots` checks those results. Calls this module does not own are named on `CombatCalls`; an unset one ends the program and names the call.
+
+`flight.hpp` covers the shot walk, melee footprint, ballistic range, aiming,
+and ballistic, falling and timed launches. The shot walk rereads the pool
+count after each slot. A timed shot adds the owner's heading on the launch
+tick. Contact stops the shot while its particles finish. The launch site
+lists sides in load order. Each one-based side slot supplies the side and
+a reference to its palette member. A missing slot, side or palette reference
+ends play.
+`FlightHooks` supplies weapon dispatch, the nimbus picture and the particle
+grid. `kingdoms-sim-combat-flight` checks the paths through launch, contact,
+expiry and release, including picture order and changes to aim and shot records.

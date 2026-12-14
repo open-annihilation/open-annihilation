@@ -530,10 +530,7 @@ KingdomsShot* sim_claim_shot(ShotPool& pool) {
     shot.object_a = 0;
     shot.object_b = 0;
     shot.object_c = 0;
-    shot.cleared[0] = 0;
-    shot.cleared[1] = 0;
-    shot.cleared[2] = 0;
-    shot.cleared[3] = 0;
+    shot.model = 0;
     return &shot;
 }
 
