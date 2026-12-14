@@ -28,6 +28,7 @@ target_link_libraries(oa-kingdoms-sim-script
     oa::kingdoms::sim::core
     oa::sim::piece_query
     oa::sim::occupy
+    oa::sim::unit_script
     oa-options)
 target_compile_features(oa-kingdoms-sim-script PUBLIC cxx_std_20)
 

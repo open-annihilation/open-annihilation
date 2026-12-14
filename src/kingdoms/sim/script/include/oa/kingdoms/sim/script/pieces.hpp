@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Piece position, angle and flags. This group adds no routine.
+// Piece flags and the owning unit's carry chain.
 #pragma once
+
+#include "oa/kingdoms/sim/script/calls.hpp"
 
 #include <cstdint>
 #include <span>
@@ -13,11 +15,22 @@ namespace oa::kingdoms::sim::script::pieces {
 /// Bit of a piece's flag word that records a shadow.
 inline constexpr uint32_t shadow_bit = 3;
 
-/// Names of this group that have no body yet.
+/// Tests whether the unit bound to a piece table carries a given unit.
 ///
-/// @return no names
-[[nodiscard]] constexpr std::span<const std::string_view> not_implemented_routines() noexcept {
-    return {};
-}
+/// Unit references are one plus the array index. Zero ends a chain. The
+/// shared walk stops after one visit per available slot even on a cycle.
+///
+/// @param machine piece table bound to the script
+/// @param units match unit pool
+/// @param unit_id full script value to compare with each carried unit's slot index
+/// @return 1 for a match, 0 for a miss or a missing unit
+[[nodiscard]] uint32_t cob_chain_has_id(
+    const calls::PieceMachine& machine, std::span<const KingdomsUnit> units, uint32_t unit_id
+) noexcept;
+
+/// Lists the piece operations still missing from the shared script host.
+///
+/// @return names of the operations without a body
+[[nodiscard]] std::span<const std::string_view> not_implemented_routines() noexcept;
 
 } // namespace oa::kingdoms::sim::script::pieces

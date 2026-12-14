@@ -100,7 +100,7 @@ void check_published() {
     using oa::kingdoms::sim::script::calls::air_occupy_code;
     using oa::kingdoms::sim::script::calls::query_weapon_name;
     using oa::kingdoms::sim::script::calls::script_piece_array_offset;
-    const auto names = oa::kingdoms::sim::script::not_implemented_routines();
+    const auto names = oa::kingdoms::sim::script::calls::not_implemented_routines();
     std::printf("not implemented %zu\n", names.size());
     OA_CHECK(names.empty());
     OA_CHECK(std::strcmp(query_weapon_name, "QueryWeapon") == 0);

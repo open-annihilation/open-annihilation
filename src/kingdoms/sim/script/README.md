@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-sim-script`, header `oa/kingdoms/sim/script.hpp`, namespace `oa::kingdoms::sim::script`.
 
-The call group clamps a turn, places and queries pieces, packs their angles, stores the sea occupy code and flies detached pieces. The machine group configures the shared script machine. The wind group binds the shared checksum and named script call to Kingdoms records. Loading a script file is the script reader. This module publishes the parameters below.
+The call group clamps a turn, places and queries pieces, packs their angles, stores the sea occupy code and flies detached pieces. The machine group configures the shared script machine. The piece group checks the owning unit's carry chain. The wind group binds the shared checksum and named script call to Kingdoms records. Loading a script file is the script reader. This module publishes the parameters below.
 
 Six groups, each with a header, a source and a test:
 
@@ -10,7 +10,7 @@ Six groups, each with a header, a source and a test:
 - `machine::profile` configures the shared script machine with 16 threads, the scheduler rate, the unit value limit and eight instruction bindings. The host clears the shadow flag through `dont_shadow` and sets it through `set_piece_flag`. Sound, mission and piece hooks resolve string indices in the loaded script. The shared unit-script calls run `tick(0)` after a successful immediate start. A missing function or full thread bank returns zero through a parameterized call’s callback. The VM has no operation to detach a callback by identity.
 - `values.hpp` and `src/sim-script-03.cpp` declare no routine. `last_unit_value` is 46.
 - `program.hpp` and `src/sim-script-06.cpp` declare no routine. Loading a script file is the shared script reader. A Kingdoms file is version 6, and the reader's default is the other game.
-- `pieces.hpp` and `src/sim-script-07.cpp` declare no routine. `shadow_bit` is bit 3 of the piece flag word. The call's second argument is the flag: 1 sets the bit and 0 clears it.
+- `pieces::cob_chain_has_id` uses the shared carry walk on `PieceMachine::unit`, `KingdomsUnit::chain` and `chain_next`. A reference is one plus the unit pool index. The walk compares each child's unsigned slot index with the whole script argument. A missing reference ends the search, and the pool size bounds a cycle. `kingdoms-sim-script` checks the first and later children, missing links and full-width comparisons.
 - `wind.hpp` and `src/sim-script-08.cpp` use the shared script checksum for `scripts\<unit name>.cob` without content corrections. The loader supplies the variant lookup and keeps the file alive through the checksum. A stored hash skips the read. When both the match and the unit definition signal wind, the named call queues `WindChange` with the speed and the difference of the unsigned headings. The script waits for the next machine step.
 
 A launch finds a free slot among 100 and carves space in the 100,000-byte cache for a request, a machine, the copied pieces and their vertex room. A full pool or a failed carve leaves the unit unchanged. The root can take its children with it. The box uses model vertices across the original tree, starting at the first transformed vertex. Each tick checks expiry, sea and ground in order. The shared pool stores one tick less than requested because it tests the count before decrementing. A spent piece drops its emitter and releases both surfaces before the slot clears. Pieces never bounce.
@@ -21,7 +21,7 @@ QueryWeapon selects a piece when the caller supplies a negative index. AimFrom f
 
 Compiled match rules, and a mission script's own get and set, belong to the scenario module. Drawing a flying piece belongs to the model presenter. A callback lives in the thread.
 
-`not_implemented` prints `not implemented:` and the name, then ends the program. The routine list `not_implemented_routines` is empty. An unset call hook ends the program the same way and names the call.
+`not_implemented` prints `not implemented:` and the name, then ends the program. The list `not_implemented_routines` names ten pending piece operations. The shared machine delegates piece state to its host. It has no piece table binding or shadow read. The Kingdoms host still needs to read the individual flag bits, update angles and flags, and invalidate cached transforms. The shadow argument sets bit 3 (`shadow_bit`) for 1 and clears it for 0. An unset call hook ends the program the same way and names the call.
 
 `kingdoms-sim-script` checks the published parameters, checks version 6 and the reader's default, checks turns, positions, angles, piece queries and sea occupancy, checks subtree walks, launch, flight and release, and checks that an unset call ends the program and names what it was given.
 

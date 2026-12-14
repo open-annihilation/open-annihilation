@@ -4,7 +4,7 @@
 // Kingdoms unit scripts. Loading a script file is the script reader.
 // The call group clamps a turn, places and queries pieces,
 // updates the occupy code and flies detached pieces.
-// The other groups name no routine.
+// The piece group checks the owning unit's carry chain.
 #pragma once
 
 #include "oa/kingdoms/sim/script/calls.hpp"
@@ -21,9 +21,9 @@ namespace oa::kingdoms::sim::script {
 
 /// Lists the routines without a body.
 ///
-/// @return an empty list
+/// @return names of the pending piece operations
 [[nodiscard]] inline std::span<const std::string_view> not_implemented_routines() noexcept {
-    return calls::not_implemented_routines();
+    return pieces::not_implemented_routines();
 }
 
 /// Prints `not implemented:` and the name, then ends the program.
