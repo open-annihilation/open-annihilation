@@ -5,6 +5,7 @@
 // markers drawn where a seat can see.
 #pragma once
 
+#include "oa/kingdoms/sim/map/minimap.hpp"
 #include "oa/kingdoms/sim/visibility/markers.hpp"
 #include "oa/kingdoms/sim/visibility/shroud.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
@@ -21,7 +22,7 @@ namespace oa::kingdoms::sim::visibility {
 
 /// Names every routine of this module that has no body yet.
 ///
-/// @return the names; every declared routine has a body
+/// @return the names of pending routines
 [[nodiscard]] std::span<const std::string_view> not_implemented() noexcept;
 
 } // namespace oa::kingdoms::sim::visibility

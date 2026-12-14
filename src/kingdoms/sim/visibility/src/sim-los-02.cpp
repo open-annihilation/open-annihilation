@@ -6,24 +6,37 @@
 
 #include "oa/kingdoms/sim/visibility.hpp"
 
+#include "oa/base/game_math.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+
+#include <array>
+#include <bit>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <limits>
-#include <type_traits>
 
 namespace oa::kingdoms::sim::visibility {
 namespace {
 
 constexpr int32_t command_toggle = 1;
 constexpr int32_t command_word_index = 1;
-constexpr const char* command_off = "Off";
-constexpr const char* command_on = "On";
+constexpr const char* command_off = "OFF";
+constexpr const char* command_on = "ON";
 constexpr const char* command_fallback = "";
 constexpr int32_t shroud_window_inset = 2;
-constexpr int sight_seat_count = 10;
-constexpr uint8_t sight_absent_index = 10;
+
+struct FrameTriple {
+    int32_t divisor{};
+    int32_t start{};
+    int32_t end{};
+};
+
+constexpr auto effect_frame_table = std::to_array<FrameTriple>({
+    {15, 64, 8},
+    {22, 128, 16},
+    {22, 200, 32},
+});
 
 template <typename Fn>
 Fn* need(Fn* fn, const char* name) {
@@ -90,40 +103,6 @@ bool seat_visible(
     return byte_visible(seat, x, height, z, los);
 }
 
-void paint(uint8_t* dest, uint32_t count, uint8_t byte) noexcept {
-    if (count == 0)
-        return;
-    const uint32_t dwords = count >> 2;
-    const uint32_t tail = count & 3u;
-    const uint32_t pattern = static_cast<uint32_t>(byte) * 0x01010101u;
-    for (uint32_t i = 0; i < dwords; ++i)
-        std::memcpy(dest + static_cast<std::size_t>(i) * 4u, &pattern, 4);
-    std::memset(dest + static_cast<std::size_t>(dwords) * 4u, byte, tail);
-}
-
-uint8_t grid_fill_byte(uint8_t mapping_on) noexcept {
-    uint32_t value = mapping_on == 0 ? 0u : 0xffffffffu;
-    value &= sight_grid_fill_mask;
-    value += sight_grid_fill_add;
-    return static_cast<uint8_t>(value);
-}
-
-// SightStamp and the unit's sight record are the same 32 bytes.
-void copy_sight_record(void* dest, const void* src) noexcept {
-    std::memcpy(dest, src, sizeof(SightStamp));
-}
-
-void write_stamp(KingdomsUnit& unit, const SightStamp& stamp) noexcept {
-    static_assert(sizeof(SightStamp) == sizeof(unit.sight));
-    static_assert(std::is_trivially_copyable_v<SightStamp>);
-    static_assert(std::is_trivially_copyable_v<KingdomsSight>);
-    copy_sight_record(&unit.sight, &stamp);
-}
-
-void read_stamp(const KingdomsUnit& unit, SightStamp& stamp) noexcept {
-    copy_sight_record(&stamp, &unit.sight);
-}
-
 uint8_t team_byte_at(const KingdomsPlayer& local, uint8_t seat_byte, const SightHooks& hooks) {
     if (seat_byte < OA_KINGDOMS_PLAYER_COUNT)
         return local.team_seat[seat_byte];
@@ -134,29 +113,35 @@ uint32_t shown_seat(const KingdomsGame& game, const KingdomsUnit& unit, const Si
     const KingdomsPlayer& local = game.players[game.local_seat];
     if (team_byte_at(local, unit.seat_byte, hooks) == 0)
         return unit.seat;
-    return local_player_ref_bit | static_cast<uint32_t>(game.local_seat);
+    return static_cast<oa_ref32>(game.local_seat) + 1u;
 }
 
-bool seat_kept(const KingdomsPlayer& player) noexcept {
-    if (player.occupied == 0)
+void stamp_sight(KingdomsSight& sight, const KingdomsGame& game, const SightHooks& hooks) {
+    const uint32_t index = sight.selected_seat - 1u;
+    if (index >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
+        not_implemented("selected sight player");
+    const auto& buffers = hooks.buffers;
+    map::stamp_sight_disk(
+        sight,
+        game.players[index],
+        buffers.los[index],
+        game,
+        buffers.grid,
+        buffers.heights,
+        0,
+        0,
+        hooks.area_sight
+    );
+}
+
+bool command_matches(std::string_view word, std::string_view expected) noexcept {
+    if (word.size() != expected.size())
         return false;
-    const uint8_t status = player.status;
-    if (status != sight_seat_status_first && status != sight_seat_status_second &&
-        status != sight_seat_status_third)
-        return false;
-    return player.index != sight_absent_index;
-}
-
-void stamp_sight(SightStamp& sight, const SightHooks& hooks) {
-    need(hooks.stamp, "sight stamp")(hooks.context, sight, 0, 0);
-}
-
-int32_t trunc_i32(double value) noexcept {
-    if (value >= static_cast<double>(std::numeric_limits<int32_t>::max()))
-        return std::numeric_limits<int32_t>::max();
-    if (value <= static_cast<double>(std::numeric_limits<int32_t>::min()))
-        return std::numeric_limits<int32_t>::min();
-    return static_cast<int32_t>(value);
+    for (std::size_t i = 0; i < word.size(); ++i) {
+        if (word[i] != expected[i] && word[i] != expected[i] + ('a' - 'A'))
+            return false;
+    }
+    return true;
 }
 
 int32_t screen_short(int32_t value) noexcept {
@@ -191,30 +176,51 @@ void draw_marker_key(
     const uint8_t* los,
     const MarkerHooks& hooks
 ) {
-    if (!seat_visible(
-            seat, marker.x, marker.height, marker.z, settings, grid, los, game.periodic_seat
-        ))
+    const auto mx = world_short(marker.point.x);
+    const auto height = world_short(marker.point.y);
+    const auto mz = world_short(marker.point.z);
+    if (!seat_visible(seat, mx, height, mz, settings, grid, los, game.periodic_seat))
         return;
     const uint32_t found = need(hooks.lookup, "marker lookup")(hooks.context, marker.key, second);
-    const int32_t x = marker_screen_x(marker.x, origin_x);
-    const int32_t y = marker_screen_y(marker.z, marker.height, origin_y);
+    const int32_t x = marker_screen_x(mx, origin_x);
+    const int32_t y = marker_screen_y(mz, height, origin_y);
     need(hooks.draw_marker, "marker draw")(hooks.context, draw_context, found, x, y);
 }
 
-void* enter_device(const ShroudDevice& device) {
-    return need(device.enter, "shroud lock")(device.context);
+template <typename Span>
+void draw_span_rect(
+    const Span& span,
+    uint32_t draw_context,
+    int16_t origin_x,
+    int16_t origin_y,
+    const KingdomsGame& game,
+    const KingdomsMatchSettings& settings,
+    const KingdomsPlayer& seat,
+    const uint16_t* grid,
+    const uint8_t* los,
+    const MarkerHooks& hooks
+) {
+    const auto sx = world_short(span.point.x);
+    const auto height = world_short(span.point.y);
+    const auto sz = world_short(span.point.z);
+    if (!seat_visible(seat, sx, height, sz, settings, grid, los, game.periodic_seat))
+        return;
+    const int32_t x = marker_screen_x(sx, origin_x);
+    const int32_t y = span_screen_y(sz, height, origin_y);
+    const SpanRect rect{x, y, x + 1, y + 1};
+    need(hooks.draw_span, "span draw")(hooks.context, draw_context, rect, span.extra);
 }
 
-void* open_device(const ShroudDevice& device, void* token) {
-    return need(device.open, "shroud device")(device.context, token);
+void* device_manager(const ShroudDevice& device) {
+    return need(device.manager, "shroud manager")(device.context);
 }
 
-void leave_device(const ShroudDevice& device, void* token) {
-    need(device.leave, "shroud unlock")(device.context, token);
+void* lock_device(const ShroudDevice& device) {
+    return need(device.lock, "shroud lock")(device.context, device_manager(device));
 }
 
-void store_bits(float& slot, uint32_t bits) noexcept {
-    std::memcpy(&slot, &bits, sizeof bits);
+void unlock_device(const ShroudDevice& device) {
+    need(device.unlock, "shroud unlock")(device.context, device_manager(device));
 }
 
 enum class CornerKind { unseen, explored, visible };
@@ -248,21 +254,29 @@ void place_corner(ShroudCorner& corner, float x, float y, float s, float t) noex
     corner.t = t;
 }
 
-int32_t frame_value(int32_t elapsed, const int32_t* triple) noexcept {
+int32_t frame_value(int32_t elapsed, const FrameTriple& triple) noexcept {
     double value = static_cast<double>(elapsed);
-    value = value / static_cast<double>(triple[0]);
-    value = value * static_cast<double>(triple[2] - triple[1]);
-    value = value + static_cast<double>(triple[1]);
-    return trunc_i32(value);
+    value = value / static_cast<double>(triple.divisor);
+    value = value * static_cast<double>(triple.end - triple.start);
+    value = value + static_cast<double>(triple.start);
+    return oa::base::game_math::truncate_low32(value);
+}
+
+int32_t screen_difference(int32_t position, int32_t origin) noexcept {
+    return static_cast<int32_t>(static_cast<uint32_t>(position) - static_cast<uint32_t>(origin));
+}
+
+int32_t screen_sum(int32_t position, int32_t offset) noexcept {
+    return static_cast<int32_t>(static_cast<uint32_t>(position) + static_cast<uint32_t>(offset));
 }
 
 int32_t effect_screen_x(const MapPoint& point, int32_t view_x) noexcept {
-    return static_cast<int32_t>(world_short(point.x)) - view_x;
+    return screen_difference(world_short(point.x), view_x);
 }
 
 int32_t effect_screen_y(const MapPoint& point, int32_t view_y) noexcept {
-    return static_cast<int32_t>(world_short(point.z)) -
-           (static_cast<int32_t>(world_short(point.y)) >> 1) - view_y;
+    const int32_t y = world_short(point.z) - (world_short(point.y) >> 1);
+    return screen_difference(y, view_y);
 }
 
 bool point_visible(
@@ -285,9 +299,17 @@ bool point_visible(
     );
 }
 
+const EffectNode* resolve_node(oa_ref32 ref, const EffectHooks& hooks) {
+    if (ref == 0)
+        return nullptr;
+    const auto* node = need(hooks.resolve, "effect node")(hooks.context, ref);
+    if (!node)
+        not_implemented("effect node");
+    return node;
+}
+
 void draw_effects(
-    EffectNode* head,
-    const EffectFrames& frames,
+    EffectOwner& owner,
     const KingdomsGame& game,
     const KingdomsMatchSettings& settings,
     const KingdomsPlayer& seat,
@@ -295,61 +317,75 @@ void draw_effects(
     const uint8_t* los,
     const EffectHooks& hooks
 ) {
-    need(hooks.prepare, "prepare effects")(hooks.context);
-    for (EffectNode* node = head; node != nullptr; node = node->next) {
-        if (need(hooks.on_screen, "effect on screen")(hooks.context, node->point) == 0)
+    need(hooks.prepare, "prepare effects")(hooks.context, owner);
+    for (const auto* node = resolve_node(owner.head, hooks); node != nullptr;
+         node = resolve_node(node->next, hooks)) {
+        const MapPoint point = node->point;
+        if (need(hooks.on_screen, "effect on screen")(hooks.context, point) == 0)
             continue;
-        if (!point_visible(node->point, seat, settings, grid, los, game.periodic_seat))
+        if (!point_visible(point, seat, settings, grid, los, game.periodic_seat))
             continue;
         if (node->animated == 0)
             continue;
         const uint32_t elapsed_bits = game.sim_tick - node->started;
         const int32_t elapsed = static_cast<int32_t>(elapsed_bits);
-        const int32_t* triple = frames.triples + static_cast<std::size_t>(node->frame_index) * 3u;
-        const int32_t value = frame_value(elapsed, triple);
-        const int32_t scaled = trunc_i32(static_cast<double>(value) * sprite_frame_scale);
-        const int32_t x = effect_screen_x(node->point, game.view_x);
-        const int32_t y = effect_screen_y(node->point, game.view_y);
+        if (node->frame_index >= effect_frame_table.size())
+            not_implemented("effect frame table");
+        const int32_t value = frame_value(elapsed, effect_frame_table[node->frame_index]);
+        const int32_t scaled =
+            oa::base::game_math::truncate_low32(static_cast<double>(value) * sprite_frame_scale);
+        const int32_t x = effect_screen_x(point, game.view_x);
+        const int32_t y = effect_screen_y(point, game.view_y);
         need(hooks.draw_frame, "effect frame")(
             hooks.context, x, y, value / 2, scaled / 2, sprite_frame_kind
         );
     }
-    for (EffectNode* node = head; node != nullptr; node = node->next) {
-        if (need(hooks.on_screen, "effect on screen")(hooks.context, node->point) == 0)
+    for (const auto* node = resolve_node(owner.head, hooks); node != nullptr;
+         node = resolve_node(node->next, hooks)) {
+        const MapPoint point = node->point;
+        if (need(hooks.on_screen, "effect on screen")(hooks.context, point) == 0)
             continue;
-        if (!point_visible(node->point, seat, settings, grid, los, game.periodic_seat))
+        if (!point_visible(point, seat, settings, grid, los, game.periodic_seat))
             continue;
-        if (node->sprite_ready == 0)
+        if (node->sprite.ready == 0)
             continue;
-        const int sprite = need(hooks.sprite, "effect sprite")(hooks.context, *node);
-        const int32_t x = effect_screen_x(node->point, game.view_x);
-        const int32_t y = effect_screen_y(node->point, game.view_y);
+        const int sprite = need(hooks.sprite, "effect sprite")(
+            hooks.context, std::as_bytes(std::span{node, 1}).first<sizeof(SpritePart)>()
+        );
+        const int32_t x = effect_screen_x(point, game.view_x);
+        const int32_t y = effect_screen_y(point, game.view_y);
         need(hooks.draw_sprite, "effect sprite draw")(hooks.context, sprite, x, y, 0, 0, 0);
     }
 }
 
 void draw_ground(
-    const TimedEffect& effect,
+    const KingdomsShot& effect,
     const MapPoint& point,
     const KingdomsGame& game,
     const EffectHooks& hooks
 ) {
-    const int sprite = need(hooks.sprite_key, "effect sprite")(hooks.context, effect.ground_sprite);
+    const int sprite = need(hooks.sprite, "effect sprite")(
+        hooks.context, std::as_bytes(std::span{effect.weapon_art_state})
+    );
     const int32_t x = effect_screen_x(point, game.view_x);
     const int32_t y = effect_screen_y(point, game.view_y);
     need(hooks.draw_sprite, "effect sprite draw")(hooks.context, sprite, x, y, 0, 0, 0);
 }
 
 void draw_raised_at(
-    const TimedEffect& effect,
+    const KingdomsShot& effect,
     const MapPoint& point,
     int height,
     const KingdomsGame& game,
     const EffectHooks& hooks
 ) {
-    const int sprite = need(hooks.sprite_key, "effect sprite")(hooks.context, effect.raised_sprite);
+    const int sprite = need(hooks.sprite, "effect sprite")(
+        hooks.context,
+        std::as_bytes(std::span{effect.weapon_shadow_state}).first<sizeof(SpritePart)>()
+    );
     const int32_t x = effect_screen_x(point, game.view_x);
-    const int32_t y = static_cast<int32_t>(world_short(point.z)) - game.view_y - (height >> 1);
+    const int32_t y =
+        screen_difference(screen_difference(world_short(point.z), game.view_y), height >> 1);
     need(hooks.draw_sprite, "effect sprite draw")(hooks.context, sprite, x, y, 1, 0, 0);
 }
 
@@ -362,7 +398,8 @@ void draw_raised_at(
 }
 
 std::span<const std::string_view> not_implemented() noexcept {
-    return {};
+    static constexpr std::string_view pending[] = {"refill_sight", "expire_sight_queue"};
+    return pending;
 }
 
 int seat_sees_point(
@@ -403,67 +440,18 @@ void fill_sight_record(
     const KingdomsGame& game,
     const SightHooks& hooks
 ) {
-    SightStamp stamp;
-    stamp.pos_x = unit.pos_x;
-    stamp.pos_y = unit.pos_y;
-    stamp.pos_z = unit.pos_z;
-    stamp.deadline = 0;
-    stamp.mark_a = sight_mark;
-    stamp.mark_b = sight_mark;
-    stamp.mark_tail = 0;
-    stamp.sight_distance = def.sight_distance;
-    stamp.extent = static_cast<uint8_t>((static_cast<uint32_t>(def.extent_or_model) >> 16) & 0xffu);
-    stamp.live = 0;
-    stamp.selected_seat = shown_seat(game, unit, hooks);
-    write_stamp(unit, stamp);
-}
-
-void refill_sight(
-    KingdomsGame& game,
-    const KingdomsMatchSettings& settings,
-    KingdomsUnit* units_begin,
-    KingdomsUnit* units_end,
-    const SightBuffers& buffers,
-    SightQueue& queue,
-    const SightHooks& hooks
-) {
-    const uint32_t product =
-        static_cast<uint32_t>(game.map_tiles_y) * static_cast<uint32_t>(game.map_tiles_x);
-    const uint32_t dword_count = (product << 1) >> 2;
-    paint(
-        reinterpret_cast<uint8_t*>(buffers.grid), dword_count, grid_fill_byte(settings.mapping_on)
-    );
-
-    const uint8_t seat_byte = settings.los_on == 0 ? sight_byte_open : sight_byte_shut;
-    for (int seat = 0; seat < sight_seat_count; ++seat) {
-        KingdomsPlayer& player = game.players[seat];
-        if (!seat_kept(player))
-            continue;
-        paint(buffers.los[seat], player.los_size, seat_byte);
-    }
-
-    if (units_begin != nullptr && units_end != nullptr &&
-        reinterpret_cast<uintptr_t>(units_begin + 1) <= reinterpret_cast<uintptr_t>(units_end)) {
-        for (KingdomsUnit* unit = units_begin + 1;
-             reinterpret_cast<uintptr_t>(unit) <= reinterpret_cast<uintptr_t>(units_end);
-             ++unit) {
-            if ((unit->flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
-                continue;
-            const KingdomsUnitDef* def =
-                need(hooks.definition, "unit definition")(hooks.context, unit->def);
-            if (def == nullptr)
-                not_implemented("unit definition");
-            fill_sight_record(*unit, *def, game, hooks);
-        }
-    }
-
-    queue.count = 0;
-    SightRefreshObject* first = need(hooks.make_object, "sight object")(hooks.context);
-    first->mark = sight_refresh_mark;
-    SightRefreshObject* second = hooks.make_object(hooks.context);
-    need(hooks.arm_object, "arm sight object")(hooks.context, *second);
-    SightRefreshObject* third = hooks.make_object(hooks.context);
-    need(hooks.finish_object, "finish sight object")(hooks.context, *third);
+    unit.sight.pos_copy[0] = unit.pos_x;
+    unit.sight.pos_copy[1] = unit.pos_y;
+    unit.sight.deadline = 0;
+    unit.sight.pos_copy[2] = unit.pos_z;
+    unit.sight.extent =
+        static_cast<uint8_t>((static_cast<uint32_t>(def.extent_or_model) >> 16) & 0xffu);
+    unit.sight.sight_distance = def.sight_distance;
+    unit.sight.selected_seat = shown_seat(game, unit, hooks);
+    unit.sight.live = 0;
+    unit.sight.cell_z = sight_mark;
+    unit.sight.cell_x = sight_mark;
+    unit.sight.height = 0;
 }
 
 void queue_sight_stamp(
@@ -479,60 +467,21 @@ void queue_sight_stamp(
     if (queue.count < pending_sight_limit) {
         const int32_t index = queue.count;
         queue.count = queue.count + 1;
-        read_stamp(unit, queue.entries[index]);
+        queue.entries[index] = unit.sight;
         queue.entries[index].deadline =
             static_cast<uint32_t>(game.sim_tick) + static_cast<uint32_t>(delay);
-        SightStamp cleared;
-        read_stamp(unit, cleared);
-        cleared.live = 0;
-        write_stamp(unit, cleared);
+        unit.sight.live = 0;
         return;
     }
-    SightStamp sight;
-    read_stamp(unit, sight);
-    stamp_sight(sight, hooks);
-    write_stamp(unit, sight);
+    stamp_sight(unit.sight, game, hooks);
 }
 
-void retarget_sight(SightStamp& sight, uint32_t selected_seat, const SightHooks& hooks) {
-    if (sight.live == 0) {
-        sight.selected_seat = selected_seat;
-        return;
-    }
-    stamp_sight(sight, hooks);
+void retarget_sight(
+    KingdomsSight& sight, oa_ref32 selected_seat, const KingdomsGame& game, const SightHooks& hooks
+) {
+    if (sight.live != 0)
+        stamp_sight(sight, game, hooks);
     sight.selected_seat = selected_seat;
-}
-
-void expire_sight_queue(SightQueue& queue, const KingdomsGame& game, const SightHooks& hooks) {
-    int32_t kept = queue.count;
-    int32_t seen = queue.count;
-    if (queue.count > 0) {
-        for (int32_t index = 0; index < seen; ++index) {
-            if (queue.entries[index].deadline < game.sim_tick) {
-                stamp_sight(queue.entries[index], hooks);
-                kept -= 1;
-                seen = queue.count;
-            }
-        }
-        if (kept != seen) {
-            const int32_t end = seen;
-            int32_t first = 0;
-            while (first < end && !(queue.entries[first].deadline < game.sim_tick))
-                first += 1;
-            if (first == end) {
-                queue.count = kept;
-                return;
-            }
-            int32_t dest = first;
-            for (int32_t src = first + 1; src < end; ++src) {
-                if (!(queue.entries[src].deadline < game.sim_tick)) {
-                    queue.entries[dest] = queue.entries[src];
-                    dest += 1;
-                }
-            }
-            queue.count = kept;
-        }
-    }
 }
 
 void apply_los_setting(
@@ -551,36 +500,37 @@ void apply_los_setting(
         const char* word = need(hooks.command_word, "command word")(
             hooks.context, command_word_index, command_fallback
         );
-        const int off = need(hooks.compare_text, "compare text")(hooks.context, word, command_off);
-        if (off == 0) {
+        if (command_matches(word, command_off)) {
             settings.los_on = 0;
         } else {
             word = hooks.command_word(hooks.context, command_word_index, command_fallback);
-            const int on = hooks.compare_text(hooks.context, word, command_on);
-            if (on == 0)
+            if (command_matches(word, command_on))
                 settings.los_on = 1;
         }
     }
-    refill_sight(game, settings, units_begin, units_end, buffers, queue, hooks);
+    need(hooks.refill, "refill_sight")(
+        game, settings, units_begin, units_end, buffers, queue, hooks
+    );
     need(hooks.refresh_settings, "refresh settings")(hooks.context, 0, 0);
 }
 
-Shroud& prepare_shroud(Shroud& shroud, const KingdomsGame& game, const ShroudDevice& device) {
+ShroudPicture&
+prepare_shroud(ShroudPicture& picture, const KingdomsGame& game, const ShroudDevice& device) {
+    auto& shroud = picture.shroud;
     shroud.flag_first = shroud_flag_first;
     shroud.flag_second = shroud_flag_second;
     shroud.flag_third = shroud_flag_third;
-    store_bits(shroud.spread, shroud_spread_bits);
-    store_bits(shroud.half, shroud_half_bits);
-    store_bits(shroud.lift, shroud_lift_bits);
-    store_bits(shroud.across, shroud_across_bits);
-    store_bits(shroud.down, shroud_down_bits);
-    store_bits(shroud.rise, shroud_rise_bits);
+    shroud.spread = std::bit_cast<float>(shroud_spread_bits);
+    shroud.half = std::bit_cast<float>(shroud_half_bits);
+    shroud.lift = std::bit_cast<float>(shroud_lift_bits);
+    shroud.across = std::bit_cast<float>(shroud_across_bits);
+    shroud.down = std::bit_cast<float>(shroud_down_bits);
+    shroud.rise = std::bit_cast<float>(shroud_rise_bits);
     const KingdomsPlayer& player = game.players[game.periodic_seat];
     const uint8_t side = need(device.side_index, "side index")(device.context, player.player_info);
     set_shroud_tint_packed(shroud, game.sides[side].fog_color);
 
-    void* token = enter_device(device);
-    void* hardware = open_device(device, token);
+    void* hardware = lock_device(device);
     const int query =
         need(device.query, "shroud query")(device.context, hardware, shroud_query_arg);
     if (query == 0) {
@@ -592,23 +542,21 @@ Shroud& prepare_shroud(Shroud& shroud, const KingdomsGame& game, const ShroudDev
             shroud_texture_kind,
             shroud_texture_edge,
             shroud_texture_edge,
-            shroud,
+            picture,
             0
         );
     }
-    void* closing = enter_device(device);
-    leave_device(device, closing);
-    return shroud;
+    unlock_device(device);
+    return picture;
 }
 
-void bind_shroud_texture(Shroud& shroud, const ShroudDevice& device) {
+void bind_shroud_texture(ShroudPicture& picture, const ShroudDevice& device) {
+    auto& shroud = picture.shroud;
     if (shroud.texture == 0)
         return;
-    void* token = enter_device(device);
-    void* hardware = open_device(device, token);
-    need(device.bind, "shroud bind")(device.context, hardware, &shroud.texture);
-    void* closing = enter_device(device);
-    leave_device(device, closing);
+    void* hardware = lock_device(device);
+    need(device.bind, "shroud bind")(device.context, hardware, static_cast<void*>(&shroud.texture));
+    unlock_device(device);
 }
 
 void set_shroud_tint(Shroud& shroud, uint8_t red, uint8_t green, uint8_t blue) noexcept {
@@ -636,7 +584,7 @@ void draw_shroud_cells(
     const ShroudDevice& device
 ) {
     const int32_t view_x = game.view_x;
-    const int32_t biased_y = game.view_y + shroud_view_bias;
+    const int32_t biased_y = screen_sum(game.view_y, shroud_view_bias);
     int32_t column = view_x / shroud_cell_pixels;
     int32_t row = biased_y / shroud_cell_pixels;
     const int32_t rem_x = view_x % shroud_cell_pixels;
@@ -645,8 +593,8 @@ void draw_shroud_cells(
     int32_t map_y_bits = 0;
     std::memcpy(&map_x_bits, &game.map_x, sizeof map_x_bits);
     std::memcpy(&map_y_bits, &game.map_y, sizeof map_y_bits);
-    const int32_t right_sum = map_x_bits + view_x;
-    const int32_t bottom_sum = map_y_bits + biased_y;
+    const int32_t right_sum = screen_sum(map_x_bits, view_x);
+    const int32_t bottom_sum = screen_sum(map_y_bits, biased_y);
     int32_t column_end = right_sum / shroud_cell_pixels;
     int32_t row_end = bottom_sum / shroud_cell_pixels;
     int32_t pixel_x = 0;
@@ -691,8 +639,7 @@ void draw_shroud_cells(
     else
         row_end = limit_y;
 
-    void* token = enter_device(device);
-    void* hardware = open_device(device, token);
+    void* hardware = lock_device(device);
     auto* set_primitive = need(device.set_primitive, "shroud primitive");
     set_primitive(device.context, hardware, shroud_primitive_begin);
 
@@ -701,14 +648,16 @@ void draw_shroud_cells(
     const int32_t half_width = game.map_tiles_x / 2;
     const uint32_t byte_pitch = seat.los_pitch;
 
-    if (row <= row_end) {
+    if (column <= column_end) {
         for (int32_t r = row; r <= row_end; ++r) {
-            const int32_t x_int = frame.origin_x - pixel_x;
-            const int32_t y_int = (r - row) * shroud_cell_pixels + frame.origin_y - pixel_y;
+            const int32_t x_int = screen_difference(frame.origin_x, pixel_x);
+            const int32_t y_int = screen_difference(
+                screen_sum((r - row) * shroud_cell_pixels, frame.origin_y), pixel_y
+            );
             const float x0 = static_cast<float>(x_int);
             const float y0 = static_cast<float>(y_int);
-            const float x1 = static_cast<float>(x_int + shroud_cell_pixels);
-            const float y1 = static_cast<float>(y_int + shroud_cell_pixels);
+            const float x1 = static_cast<float>(screen_sum(x_int, shroud_cell_pixels));
+            const float y1 = static_cast<float>(screen_sum(y_int, shroud_cell_pixels));
             ShroudCorner corners[4]{};
             place_corner(corners[0], x0, y0, 0.f, 0.f);
             place_corner(corners[1], x1, y0, 1.f, 0.f);
@@ -830,32 +779,28 @@ void draw_shroud_cells(
         }
     }
     set_primitive(device.context, hardware, shroud_primitive_unseen);
-    void* closing = enter_device(device);
-    leave_device(device, closing);
+    unlock_device(device);
 }
 
 void draw_shroud(
-    Shroud& shroud,
+    ShroudPicture& picture,
     const KingdomsGame& game,
     const KingdomsMatchSettings& settings,
     const KingdomsPlayer& seat,
     const uint16_t* grid,
     const uint8_t* los,
     const ShroudFrame& frame,
-    const ShroudDevice& device
+    const ShroudDevice& device,
+    const map::MinimapDevice& minimap
 ) {
-    void* token = enter_device(device);
-    void* hardware = open_device(device, token);
+    void* hardware = lock_device(device);
     const int query =
         need(device.query, "shroud query")(device.context, hardware, shroud_query_arg);
     if (query == 0)
         draw_shroud_cells(game, settings, seat, grid, los, frame, device);
     else
-        need(device.draw_texture, "shroud texture")(device.context, shroud);
-    (void)token;
-    (void)hardware;
-    void* closing = enter_device(device);
-    leave_device(device, closing);
+        map::map_draw_minimap(picture, game, settings, grid, los, minimap);
+    unlock_device(device);
 }
 
 void draw_seen_marker(
@@ -951,17 +896,11 @@ void draw_seen_span(
     const uint8_t* los,
     const MarkerHooks& hooks
 ) {
-    if (!seat_visible(seat, span.x, span.height, span.z, settings, grid, los, game.periodic_seat))
-        return;
-    const int32_t x = marker_screen_x(span.x, origin_x);
-    const int32_t y = span_screen_y(span.z, span.height, origin_y);
-    need(hooks.draw_span, "span draw")(
-        hooks.context, &span, draw_context, x, y, x + 1, y + 1, span.extra, true
-    );
+    draw_span_rect(span, draw_context, origin_x, origin_y, game, settings, seat, grid, los, hooks);
 }
 
 void draw_seen_span_wide(
-    const SeenSpan& span,
+    const SeenSpanWide& span,
     uint32_t draw_context,
     int16_t origin_x,
     int16_t origin_y,
@@ -972,18 +911,11 @@ void draw_seen_span_wide(
     const uint8_t* los,
     const MarkerHooks& hooks
 ) {
-    if (!seat_visible(seat, span.x, span.height, span.z, settings, grid, los, game.periodic_seat))
-        return;
-    const int32_t x = marker_screen_x(span.x, origin_x);
-    const int32_t y = span_screen_y(span.z, span.height, origin_y);
-    need(hooks.draw_span, "span draw")(
-        hooks.context, nullptr, draw_context, x, y, x + 1, y + 1, span.extra, false
-    );
+    draw_span_rect(span, draw_context, origin_x, origin_y, game, settings, seat, grid, los, hooks);
 }
 
 void draw_visible_effects(
-    EffectNode* head,
-    const EffectFrames& frames,
+    EffectOwner& owner,
     const KingdomsGame& game,
     const KingdomsMatchSettings& settings,
     const KingdomsPlayer& seat,
@@ -991,12 +923,11 @@ void draw_visible_effects(
     const uint8_t* los,
     const EffectHooks& hooks
 ) {
-    draw_effects(head, frames, game, settings, seat, grid, los, hooks);
+    draw_effects(owner, game, settings, seat, grid, los, hooks);
 }
 
 void draw_los_culled_effects(
-    EffectNode* head,
-    const EffectFrames& frames,
+    EffectOwner& owner,
     const KingdomsGame& game,
     const KingdomsMatchSettings& settings,
     const KingdomsPlayer& seat,
@@ -1004,12 +935,13 @@ void draw_los_culled_effects(
     const uint8_t* los,
     const EffectHooks& hooks
 ) {
-    draw_visible_effects(head, frames, game, settings, seat, grid, los, hooks);
+    draw_visible_effects(owner, game, settings, seat, grid, los, hooks);
 }
 
 void draw_timed_effect(
-    const TimedEffect& effect,
-    const EffectDef& def,
+    const KingdomsShot& effect,
+    const KingdomsWeapon& def,
+    std::span<const map::MapPlot> plots,
     const KingdomsGame& game,
     const KingdomsMatchSettings& settings,
     const KingdomsPlayer& seat,
@@ -1017,14 +949,14 @@ void draw_timed_effect(
     const uint8_t* los,
     const EffectHooks& hooks
 ) {
-    const MapPoint point{effect.pos_x, effect.pos_y, effect.pos_z};
-    if (def.raised_picture != 0) {
-        const int height = need(hooks.height, "effect height")(hooks.context, point);
+    const MapPoint point{effect.live_x, effect.live_y, effect.live_z};
+    const int height = map::map_ground_height(game, plots, point);
+    if (def.shadow != 0) {
         MapPoint adjusted = point;
-        adjusted.y = height << 16;
+        adjusted.y = static_cast<int32_t>(static_cast<uint32_t>(height) << 16);
         if (need(hooks.on_screen, "effect on screen")(hooks.context, adjusted) != 0 &&
             point_visible(adjusted, seat, settings, grid, los, game.periodic_seat)) {
-            const int raised = hooks.height(hooks.context, point);
+            const int raised = map::map_ground_height(game, plots, point);
             draw_raised_at(effect, point, raised, game, hooks);
         }
     }
@@ -1032,18 +964,20 @@ void draw_timed_effect(
         return;
     if (!point_visible(point, seat, settings, grid, los, game.periodic_seat))
         return;
-    if (effect.linked != 0) {
+    const oa_ref32 linked = shot_draw_link(effect);
+    if (linked != 0) {
         need(hooks.linked_draw, "linked effect")(
-            hooks.context, point, effect.linked, effect.extra_key, effect.extra_value
+            hooks.context, point, linked, shot_link_part(effect), shot_shadow_extra(effect)
         );
     }
-    if (def.ground_picture != 0)
+    if (def.weapon_art != 0)
         draw_ground(effect, point, game, hooks);
 }
 
 void draw_due_effect(
-    const TimedEffect& effect,
-    const EffectDef& def,
+    const KingdomsShot& effect,
+    const KingdomsWeapon& def,
+    std::span<const map::MapPlot> plots,
     const KingdomsGame& game,
     const KingdomsMatchSettings& settings,
     const KingdomsPlayer& seat,
@@ -1051,23 +985,24 @@ void draw_due_effect(
     const uint8_t* los,
     const EffectHooks& hooks
 ) {
-    if (game.sim_tick < effect.due_tick)
+    if (game.sim_tick < effect.ready_tick)
         return;
-    const MapPoint point{effect.pos_x, effect.pos_y, effect.pos_z};
+    const MapPoint point{effect.live_x, effect.live_y, effect.live_z};
     if (need(hooks.on_screen, "effect on screen")(hooks.context, point) == 0)
         return;
     if (!point_visible(point, seat, settings, grid, los, game.periodic_seat))
         return;
-    if (def.raised_picture != 0) {
-        const int height = need(hooks.height, "effect height")(hooks.context, point);
+    if (def.shadow != 0) {
+        const int height = map::map_ground_height(game, plots, point);
         draw_raised_at(effect, point, height, game, hooks);
     }
-    if (effect.linked != 0) {
+    const oa_ref32 linked = shot_draw_link(effect);
+    if (linked != 0) {
         need(hooks.linked_draw, "linked effect")(
-            hooks.context, point, effect.linked, effect.extra_key, effect.extra_value
+            hooks.context, point, linked, shot_link_part(effect), shot_shadow_extra(effect)
         );
     }
-    if (def.ground_picture != 0)
+    if (def.weapon_art != 0)
         draw_ground(effect, point, game, hooks);
 }
 

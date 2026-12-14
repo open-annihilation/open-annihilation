@@ -256,8 +256,8 @@ typedef struct KingdomsWeaponSlot {
 typedef struct KingdomsSight {
     /* Reference to the player. */
     oa_ref32 selected_seat;
-    /* Carried. The fill stores 0. */
-    uint8_t block_after_seat[0x4];
+    /* Simulation tick through which queued sight is kept. Zero when filled. */
+    uint32_t deadline;
     /* Copy of the unit position made when this record is filled. */
     int32_t pos_copy[3];
     /* Cell column. The fill stores an all-ones word. */
@@ -684,7 +684,7 @@ OA_ASSERT_OFFSET(KingdomsWeaponSlot, flags, 0x1a);
 
 OA_ASSERT_SIZE(KingdomsSight, 0x20);
 OA_ASSERT_OFFSET(KingdomsSight, selected_seat, 0x0);
-OA_ASSERT_OFFSET(KingdomsSight, block_after_seat, 0x4);
+OA_ASSERT_OFFSET(KingdomsSight, deadline, 0x4);
 OA_ASSERT_OFFSET(KingdomsSight, pos_copy, 0x8);
 OA_ASSERT_OFFSET(KingdomsSight, cell_x, 0x14);
 OA_ASSERT_OFFSET(KingdomsSight, cell_z, 0x16);

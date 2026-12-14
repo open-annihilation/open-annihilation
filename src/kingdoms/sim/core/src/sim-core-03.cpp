@@ -184,10 +184,9 @@ void after_iterations(
 ) noexcept {
     mark_if(game, hooks, 0x15);
     units::walk_occupied_seats(record(records.units, "walk_occupied_seats"));
-    visibility::expire_sight_queue(
-        record(records.sight_queue, "expire_sight_queue"),
-        game,
-        record(records.sight_hooks, "expire_sight_queue")
+    const auto& sight = record(records.sight_hooks, "expire_sight_queue");
+    need(sight.expire, "expire_sight_queue")(
+        record(records.sight_queue, "expire_sight_queue"), game, sight
     );
     mark_if(game, hooks, 0x1b);
     need(hooks.advance_messages, "net_advance_message_ring")(hooks.context);
@@ -236,7 +235,7 @@ void refill(KingdomsGame& game, const MatchStartArgs& start) noexcept {
         start.sight_hooks == nullptr) {
         missing("refill_sight");
     }
-    visibility::refill_sight(
+    need(start.sight_hooks->refill, "refill_sight")(
         game,
         *start.settings,
         start.units_begin,

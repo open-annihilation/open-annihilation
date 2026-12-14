@@ -88,8 +88,6 @@ struct World {
     bool timing_called{false};
     double second_at[2]{1.5, 3.25};
     int second_i{0};
-    oa::kingdoms::sim::visibility::SightRefreshObject objects[3]{};
-    int sight_i{0};
     oa::kingdoms::sim::visibility::SightHooks sight{};
 };
 
@@ -273,10 +271,19 @@ void walk_phase_mark(oa::kingdoms::KingdomsPhaseTimer&, int32_t slot) {
     add(*walking_world, "walk_phase_mark", slot);
 }
 
-void stamp_sight(
-    void* context, oa::kingdoms::sim::visibility::SightStamp& sight, uint8_t apply, uint8_t extra
+namespace visibility = oa::kingdoms::sim::visibility;
+
+void expire_sights(
+    visibility::SightQueue& queue, const KingdomsGame& game, const visibility::SightHooks& sight
 ) {
-    add(world_of(context), "sight stamp", static_cast<int>(sight.deadline), apply, extra);
+    OA_CHECK(&game == world_of(sight.context).game);
+    if (queue.count != 0) {
+        OA_CHECK(queue.count == 1);
+        OA_CHECK(queue.entries[0].deadline == 49);
+        OA_CHECK(game.sim_tick == 50);
+        log_only(sight.context, "expire_sight_queue");
+        queue.count = 0;
+    }
 }
 
 void advance_messages(void* context) {
@@ -488,22 +495,19 @@ int32_t host_id(void* context) {
     return world_of(context).host_id_value;
 }
 
-oa::kingdoms::sim::visibility::SightRefreshObject* make_sight(void* context) {
-    World& world = world_of(context);
-    add(world, "sight object");
-    if (world.sight_i >= 3)
-        return &world.objects[2];
-    oa::kingdoms::sim::visibility::SightRefreshObject* object = &world.objects[world.sight_i];
-    world.sight_i += 1;
-    return object;
-}
-
-void arm_sight(void* context, oa::kingdoms::sim::visibility::SightRefreshObject&) {
-    log_only(context, "arm sight object");
-}
-
-void finish_sight(void* context, oa::kingdoms::sim::visibility::SightRefreshObject&) {
-    log_only(context, "finish sight object");
+void refill_sights(
+    KingdomsGame& game,
+    const KingdomsMatchSettings&,
+    oa::kingdoms::KingdomsUnit* begin,
+    oa::kingdoms::KingdomsUnit* end,
+    const visibility::SightBuffers&,
+    visibility::SightQueue& queue,
+    const visibility::SightHooks& sight
+) {
+    OA_CHECK(&game == world_of(sight.context).game);
+    OA_CHECK(begin == nullptr && end == nullptr);
+    log_only(sight.context, "refill_sight");
+    queue.count = 0;
 }
 
 void refresh_class(void* context, oa::kingdoms::data::defs_movement::MovementClass*) {
@@ -567,10 +571,8 @@ void bind(TickHooks& hooks, World& world) {
     hooks.release_script = release_script;
     hooks.host_id = host_id;
     world.sight.context = &world;
-    world.sight.make_object = make_sight;
-    world.sight.arm_object = arm_sight;
-    world.sight.finish_object = finish_sight;
-    world.sight.stamp = stamp_sight;
+    world.sight.refill = refill_sights;
+    world.sight.expire = expire_sights;
 }
 
 TickRecords records_of(Fixture& held, World& world) {
@@ -2284,7 +2286,7 @@ void check_tick() {
     const char* tail[] = {
         "sim_accumulate_phase_cycles",
         "sim_accumulate_phase_cycles",
-        "sight stamp",
+        "expire_sight_queue",
         "sim_accumulate_phase_cycles",
         "net_advance_message_ring",
         "sim_accumulate_phase_cycles",
@@ -2593,9 +2595,7 @@ void check_start() {
     OA_CHECK(game.start_percent == 100);
     OA_CHECK(game.loaded_gate == 0x0e);
     OA_CHECK(named(world, "defs_reload_unit_fbi") == 1);
-    OA_CHECK(named(world, "sight object") == 3);
-    OA_CHECK(named(world, "arm sight object") == 1);
-    OA_CHECK(named(world, "finish sight object") == 1);
+    OA_CHECK(named(world, "refill_sight") == 1);
     OA_CHECK(named(world, "sim_spawn_mission_units") == 0);
     OA_CHECK(named(world, "net_init_named_seat") == 0);
     OA_CHECK(world.status_n == 1);

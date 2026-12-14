@@ -7,6 +7,8 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/map/areas.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -19,78 +21,16 @@ inline constexpr int32_t sight_cell_shift = 5;
 /// Pending sight records. A further one is stamped at once.
 inline constexpr int32_t pending_sight_limit = 20;
 
-/// Bytes in one sight record.
-inline constexpr std::size_t sight_record_bytes = 0x20;
-
 /// Both mark words stored on a filled sight record.
-inline constexpr uint16_t sight_mark = 0xffff;
+inline constexpr int16_t sight_mark = -1;
 
-/// High bit of the reference stored for the local player.
-///
-/// The low eight bits are the local seat. The bit keeps the value distinct
-/// from a seat reference copied off a unit. A host pointer does not fit the
-/// 32-bit slot.
-inline constexpr uint32_t local_player_ref_bit = 0x80000000u;
-
-/// A seat is kept when its status is one of these three.
-inline constexpr uint8_t sight_seat_status_first = 1;
-inline constexpr uint8_t sight_seat_status_second = 2;
-inline constexpr uint8_t sight_seat_status_third = 3;
-
-/// Mask applied while the sight-grid fill byte is built. Mapping off yields
-/// a byte of 0xff; any other value yields 0.
-inline constexpr uint32_t sight_grid_fill_mask = 0xffff0001u;
-
-/// Added after sight_grid_fill_mask.
-inline constexpr uint32_t sight_grid_fill_add = 0xffffu;
-
-/// Sight byte stored for every kept seat when the per-seat map is off.
-inline constexpr uint8_t sight_byte_open = 1;
-
-/// Sight byte stored for every kept seat when the per-seat map is on.
-inline constexpr uint8_t sight_byte_shut = 0;
-
-/// One world position. Each coordinate is the high half of a 16.16 dword.
-struct MapPoint {
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-};
-
-/// Sight record copied onto a unit and into the pending queue.
-///
-/// The same 32 bytes as KingdomsSight, with the carried bytes named.
-struct SightStamp {
-    uint32_t selected_seat{};
-    uint32_t deadline{};
-    int32_t pos_x{};
-    int32_t pos_y{};
-    int32_t pos_z{};
-    uint16_t mark_a{};
-    uint16_t mark_b{};
-    uint32_t mark_tail{};
-    int16_t sight_distance{};
-    uint8_t extent{};
-    uint8_t live{};
-};
-
-OA_ASSERT_SIZE(SightStamp, sight_record_bytes);
-OA_ASSERT_OFFSET(SightStamp, selected_seat, 0x0);
-OA_ASSERT_OFFSET(SightStamp, deadline, 0x4);
-OA_ASSERT_OFFSET(SightStamp, pos_x, 0x8);
-OA_ASSERT_OFFSET(SightStamp, pos_y, 0xc);
-OA_ASSERT_OFFSET(SightStamp, pos_z, 0x10);
-OA_ASSERT_OFFSET(SightStamp, mark_a, 0x14);
-OA_ASSERT_OFFSET(SightStamp, mark_b, 0x16);
-OA_ASSERT_OFFSET(SightStamp, mark_tail, 0x18);
-OA_ASSERT_OFFSET(SightStamp, sight_distance, 0x1c);
-OA_ASSERT_OFFSET(SightStamp, extent, 0x1e);
-OA_ASSERT_OFFSET(SightStamp, live, 0x1f);
+/// A world position in 16.16 units.
+using MapPoint = map::CellPoint;
 
 /// Pending sight records for one match. Not part of the match record.
 struct SightQueue {
     int32_t count{};
-    SightStamp entries[pending_sight_limit]{};
+    KingdomsSight entries[pending_sight_limit]{};
 };
 
 /// Resolved sight buffers. The match record names them with 32-bit slots.
@@ -98,7 +38,9 @@ struct SightBuffers {
     /// Word grid. The periodic seat's bit is tested when the per-seat map is off.
     uint16_t* grid{};
     /// Per-seat byte maps, one pointer per walked seat. A skipped seat is not read.
-    uint8_t* los[OA_KINGDOMS_PLAYER_COUNT]{};
+    uint8_t* los[OA_KINGDOMS_PLAYER_RECORD_COUNT]{};
+    /// Low and high ground bytes for each sight cell.
+    const uint8_t* heights{};
 };
 
 /// Object created after the sight bytes are refilled. The first of the three
@@ -116,53 +58,7 @@ inline constexpr uint8_t sight_refresh_mark = 1;
 
 OA_ASSERT_OFFSET(SightRefreshObject, mark, sight_refresh_mark_offset);
 
-/// Calls the sight refill and the sight queue make into other modules.
-///
-/// An unset call ends the program and names the call. It does not skip.
-struct SightHooks {
-    void* context{};
-
-    /// Definition named by a unit's def slot. Whole pointer, or null when the
-    /// slot names nothing. Called only for a unit whose alive bit is set.
-    const KingdomsUnitDef* (*definition)(void* context, oa_ref32 def){};
-
-    /// Team byte for a seat index past the ten named team bytes.
-    ///
-    /// The refill reads team_seat for indexes 0 through 9. A larger seat byte
-    /// continues into the bytes carried after that array. The low byte of the
-    /// result is the team byte.
-    uint8_t (*team_byte)(void* context, const KingdomsPlayer& local, uint8_t seat_byte){};
-
-    /// Stamps one sight record.
-    ///
-    /// `apply` and `extra` are the two bytes passed by the caller. When live
-    /// is 0 and apply is 0, the stamp writes nothing. When live is not 0 and
-    /// apply is not 0, it writes nothing. Otherwise it updates the sight disc
-    /// and stores apply into live. Every caller in this module passes 0, 0,
-    /// so a live record is stamped and cleared and a quiet one is left alone.
-    /// The result register is ignored.
-    void (*stamp)(void* context, SightStamp& sight, uint8_t apply, uint8_t extra){};
-
-    /// A fresh object. Called three times, and each call returns a new one.
-    SightRefreshObject* (*make_object)(void* context){};
-
-    /// Called on the second object, with no further arguments.
-    void (*arm_object)(void* context, SightRefreshObject& object){};
-
-    /// Called on the third object, with no further arguments.
-    void (*finish_object)(void* context, SightRefreshObject& object){};
-
-    /// Settings operation after a line-of-sight command. Both arguments are 0.
-    void (*refresh_settings)(void* context, int32_t first, int32_t second){};
-
-    /// Word of a command. Index is the word number. fallback is used when the
-    /// word is absent. The returned text is the whole result.
-    const char* (*command_word)(void* context, int32_t index, const char* fallback){};
-
-    /// Compares two texts. Returns 0 when they are equal. Any other whole
-    /// result means they differ.
-    int (*compare_text)(void* context, const char* text, const char* expected){};
-};
+struct SightHooks;
 
 /// High half of a 16.16 coordinate, as a signed world short.
 [[nodiscard]] inline int16_t world_short(int32_t fixed) noexcept {
@@ -220,8 +116,7 @@ void clear_pending_sights(SightQueue& queue) noexcept;
 /// the definition's sight distance, and the third byte of extent_or_model.
 /// Live is cleared. The selected seat is the unit's seat when the local
 /// player's team byte for the unit's seat is 0. Otherwise it is the local
-/// player's reference (local_player_ref_bit with the local seat in the low
-/// eight bits).
+/// player's reference, one plus the local seat index.
 ///
 /// @param unit unit whose sight is written
 /// @param def definition named by the unit
@@ -237,10 +132,9 @@ void fill_sight_record(
 /// Refills the sight grid, each kept seat's bytes, and every alive unit past
 /// the first.
 ///
-/// The grid fill byte is 0xff when mapping is off and 0 otherwise. The number
-/// of bytes written is not the whole word grid: the tile product is doubled,
-/// shifted down by two, and that count is stored as dwords with a tail of at
-/// most three bytes. Each of the ten seats is kept when it is occupied, its
+/// The grid fill byte is 0xff when mapping is off and 0 otherwise. The byte
+/// count is the product of the tile counts divided by two. Each of the ten
+/// seats is kept when it is occupied, its
 /// status is 1, 2 or 3, and its index is not 10. A kept seat's bytes are
 /// filled to los_size, with 1 when the per-seat map is off and 0 when it is
 /// on. Units are walked from the record after begin through end, inclusive.
@@ -254,7 +148,7 @@ void fill_sight_record(
 /// @param units_end last unit, inclusive
 /// @param buffers grid and per-seat byte maps
 /// @param queue pending count cleared at the end
-/// @param hooks definition, team byte, stamp is not used here, and the three objects
+/// @param hooks definition, team byte and the three objects
 void refill_sight(
     KingdomsGame& game,
     const KingdomsMatchSettings& settings,
@@ -278,7 +172,7 @@ void refill_sight(
 /// @param game match; sim_tick is the base of the deadline
 /// @param settings los_on gates the whole call
 /// @param queue pending records
-/// @param hooks stamp, used only when the queue is full
+/// @param hooks resolved grids and the periodic seat effect for a full queue
 void queue_sight_stamp(
     KingdomsUnit& unit,
     int32_t delay,
@@ -296,8 +190,11 @@ void queue_sight_stamp(
 ///
 /// @param sight record to retarget
 /// @param selected_seat seat reference stored into the record
-/// @param hooks stamp, used only when the record is live
-void retarget_sight(SightStamp& sight, uint32_t selected_seat, const SightHooks& hooks);
+/// @param game match containing the selected player and map dimensions
+/// @param hooks resolved grids and the periodic seat effect for a live record
+void retarget_sight(
+    KingdomsSight& sight, oa_ref32 selected_seat, const KingdomsGame& game, const SightHooks& hooks
+);
 
 /// Stamps pending sight records whose deadline is before the simulation tick,
 /// then closes the gaps.
@@ -311,16 +208,62 @@ void retarget_sight(SightStamp& sight, uint32_t selected_seat, const SightHooks&
 ///
 /// @param queue pending records
 /// @param game match; sim_tick is the deadline
-/// @param hooks stamp
+/// @param hooks resolved grids and the periodic seat effect
 void expire_sight_queue(SightQueue& queue, const KingdomsGame& game, const SightHooks& hooks);
+
+/// Calls the sight refill and the sight queue make into other modules.
+///
+/// An unset call ends the program and names the call. It does not skip.
+struct SightHooks {
+    void* context{};
+
+    /// Definition named by a unit's def slot. Whole pointer, or null when the
+    /// slot names nothing. Called only for a unit whose alive bit is set.
+    const KingdomsUnitDef* (*definition)(void* context, oa_ref32 def){};
+
+    /// Team byte for a seat index past the ten named team bytes.
+    ///
+    /// The refill reads team_seat for indexes 0 through 9. A larger seat byte
+    /// continues into the bytes carried after that array. The low byte of the
+    /// result is the team byte.
+    uint8_t (*team_byte)(void* context, const KingdomsPlayer& local, uint8_t seat_byte){};
+
+    /// Sight maps indexed by the selected player's one-based reference minus one.
+    SightBuffers buffers{};
+
+    /// The map marks this effect when the periodic seat loses coverage.
+    map::SightHooks area_sight{};
+
+    /// A fresh object. Called three times, and each call returns a new one.
+    SightRefreshObject* (*make_object)(void* context){};
+
+    /// Called on the second object, with no further arguments.
+    void (*arm_object)(void* context, SightRefreshObject& object){};
+
+    /// Called on the third object, with no further arguments.
+    void (*finish_object)(void* context, SightRefreshObject& object){};
+
+    /// Settings operation after a line-of-sight command. Both arguments are 0.
+    void (*refresh_settings)(void* context, int32_t first, int32_t second){};
+
+    /// Word of a command. Index is the word number. fallback is used when the
+    /// word is absent. The returned text is the whole result.
+    const char* (*command_word)(void* context, int32_t index, const char* fallback){};
+
+    /// Shared sight operations. An unbound call ends the program by name.
+    decltype(&refill_sight) refill{};
+    decltype(&expire_sight_queue) expire{};
+};
 
 /// Applies a line-of-sight command and refills sight.
 ///
 /// A selector of 1 stores 1 when los_on is 0 and stores 0 otherwise. Any
-/// other selector reads command word 1 twice at most. The word "Off" stores
+/// other selector reads command word 1 twice at most. Comparisons ignore
+/// ASCII letter case and use the whole word. The word "Off" stores
 /// 0. Otherwise the word is read again, and "On" stores 1. Any other word
 /// leaves los_on as it was. The sight grid is then refilled, and the settings
-/// operation is called with 0, 0.
+/// operation is called with 0, 0. Without a refill binding the program ends
+/// naming refill_sight after updating the setting.
 ///
 /// @param selector 1 toggles; any other value reads the command word
 /// @param game match passed to the refill
@@ -329,7 +272,7 @@ void expire_sight_queue(SightQueue& queue, const KingdomsGame& game, const Sight
 /// @param units_end last unit of the refill
 /// @param buffers sight buffers
 /// @param queue pending count cleared by the refill
-/// @param hooks command word, compare, and the refill's calls
+/// @param hooks command word, refill and settings refresh
 void apply_los_setting(
     int32_t selector,
     KingdomsGame& game,

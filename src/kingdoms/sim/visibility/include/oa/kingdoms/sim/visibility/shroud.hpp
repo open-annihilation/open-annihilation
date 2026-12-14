@@ -10,7 +10,16 @@
 #include <cstddef>
 #include <cstdint>
 
+namespace oa::kingdoms::sim::map {
+struct MinimapPicture;
+struct MinimapDevice;
+} // namespace oa::kingdoms::sim::map
+
 namespace oa::kingdoms::sim::visibility {
+
+/// The map owns the complete packed picture, 0x8000 pixel bytes followed
+/// by the 34-byte Shroud tail. Texture operations take the whole picture.
+using ShroudPicture = map::MinimapPicture;
 
 /// Edge of the shroud texture, in texels.
 inline constexpr int32_t shroud_texture_edge = 128;
@@ -137,20 +146,18 @@ OA_ASSERT_OFFSET(ShroudCorner, t, 0x1c);
 
 /// Device calls the shroud uses. An unset call ends the program and names it.
 ///
-/// enter returns a token. open and leave take that token: open's result is
-/// the device the later calls use, and leave takes the token from the enter
-/// that immediately precedes it, which is a second enter.
+/// Each lock and unlock fetches the same device manager.
 struct ShroudDevice {
     void* context{};
 
-    /// Opens the device lock. The whole result is the token.
-    void* (*enter)(void* context){};
+    /// Returns the one device manager.
+    void* (*manager)(void* context){};
 
-    /// Device for the token. The whole result is the device pointer.
-    void* (*open)(void* context, void* token){};
+    /// Locks the manager and returns the device.
+    void* (*lock)(void* context, void* manager){};
 
-    /// Closes the lock opened by the preceding enter.
-    void (*leave)(void* context, void* token){};
+    /// Releases the manager's lock.
+    void (*unlock)(void* context, void* manager){};
 
     /// Query. shroud_query_arg is passed. A result of 0 selects cell quads;
     /// any other whole result selects the texture path.
@@ -164,22 +171,18 @@ struct ShroudDevice {
         int32_t kind,
         int32_t width,
         int32_t height,
-        Shroud& shroud,
+        ShroudPicture& picture,
         int32_t extra
     ){};
 
     /// Binds the texture. handle points at the shroud's texture field.
-    void (*bind)(void* context, void* device, uint32_t* handle){};
+    void (*bind)(void* context, void* device, void* handle){};
 
     /// Selects the primitive kind for the following quads.
     void (*set_primitive)(void* context, void* device, int32_t kind){};
 
     /// Draws one quad. corners points at four ShroudCorner records.
     void (*draw)(void* context, void* device, uint32_t picture, const ShroudCorner* corners){};
-
-    /// Draws the shroud with its texture. Used when the query result is not 0.
-    /// The map module binds this.
-    void (*draw_texture)(void* context, Shroud& shroud){};
 
     /// Side index for a player-info slot.
     ///
@@ -189,7 +192,7 @@ struct ShroudDevice {
     uint8_t (*side_index)(void* context, oa_ref32 player_info){};
 };
 
-/// Stores the shroud coefficients, the local side's fog colour, and a texture
+/// Stores the shroud coefficients, the periodic seat's side's fog colour, and a texture
 /// when the device allows one.
 ///
 /// The six coefficients and the three flag bytes are constants. The tint is
@@ -198,19 +201,20 @@ struct ShroudDevice {
 /// texture. Any other result creates a texture of shroud_texture_edge on each
 /// side and stores the handle.
 ///
-/// @param shroud coefficients, tint and texture
+/// @param picture pixels, coefficients, tint and texture
 /// @param game match; periodic_seat selects the player, and the side's fog colour is read
-/// @param device enter, open, query, create, leave, and the side index
+/// @param device manager, lock, query, create, unlock, and the side index
 /// @return the same shroud
-Shroud& prepare_shroud(Shroud& shroud, const KingdomsGame& game, const ShroudDevice& device);
+ShroudPicture&
+prepare_shroud(ShroudPicture& picture, const KingdomsGame& game, const ShroudDevice& device);
 
 /// Binds the shroud texture when the handle is not 0.
 ///
 /// A handle of 0 returns without touching the device.
 ///
-/// @param shroud texture handle
-/// @param device enter, open, bind and leave
-void bind_shroud_texture(Shroud& shroud, const ShroudDevice& device);
+/// @param picture holds the texture handle
+/// @param device manager, lock, bind and unlock
+void bind_shroud_texture(ShroudPicture& picture, const ShroudDevice& device);
 
 /// Stores the three tint bytes.
 ///
@@ -233,25 +237,27 @@ void set_shroud_tint_packed(Shroud& shroud, uint32_t color) noexcept;
 ///
 /// The device is queried with shroud_query_arg. A result of 0 draws the cell
 /// quads. Any other result draws the texture shroud. Either way the lock is
-/// taken again and released afterwards.
+/// released afterwards.
 ///
-/// @param shroud passed to the texture path
+/// @param picture passed to the texture path
 /// @param game match window and sight words
 /// @param settings los_on selects explored cells
 /// @param seat periodic seat; pitch and row count bound the byte map
 /// @param grid sight words
 /// @param los seat bytes, read only when the per-seat map is on
 /// @param frame picture and screen origins
-/// @param device query, the cell drawer, and the texture drawer
+/// @param device query and cell drawer
+/// @param minimap texture states and quad drawing for the minimap
 void draw_shroud(
-    Shroud& shroud,
+    ShroudPicture& picture,
     const KingdomsGame& game,
     const KingdomsMatchSettings& settings,
     const KingdomsPlayer& seat,
     const uint16_t* grid,
     const uint8_t* los,
     const ShroudFrame& frame,
-    const ShroudDevice& device
+    const ShroudDevice& device,
+    const map::MinimapDevice& minimap
 );
 
 /// Draws quads for the sight cells under the view.
@@ -270,7 +276,7 @@ void draw_shroud(
 /// @param grid sight words, pitched by half the tile count
 /// @param los seat bytes, pitched by the seat
 /// @param frame picture and screen origins
-/// @param device enter, open, primitive, draw and leave
+/// @param device manager, lock, primitive, draw and unlock
 void draw_shroud_cells(
     const KingdomsGame& game,
     const KingdomsMatchSettings& settings,

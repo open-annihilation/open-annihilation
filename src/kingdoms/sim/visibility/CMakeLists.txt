@@ -7,9 +7,12 @@ add_library(oa::kingdoms::sim::visibility ALIAS oa-kingdoms-sim-visibility)
 target_include_directories(oa-kingdoms-sim-visibility PUBLIC include)
 target_link_libraries(oa-kingdoms-sim-visibility
   PUBLIC
+    oa::kingdoms::core::combat
     oa::kingdoms::core::unit
     oa::kingdoms::core::game
+    oa::kingdoms::sim::map
   PRIVATE
+    oa::base::game_math
     oa-options)
 target_compile_features(oa-kingdoms-sim-visibility PUBLIC cxx_std_20)
 
