@@ -306,10 +306,18 @@ bool write_rows(
     ErrorState errors{};
     info.err = jpeg_std_error(&errors.pub);
     errors.pub.error_exit = oa_jpeg_refuse;
+    // As in the decoder: nothing live across the jump has a destructor.
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4611)
+#endif
     if (setjmp(errors.jump) != 0) {
         jpeg_destroy_compress(&info);
         return false;
     }
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 
     jpeg_create_compress(&info);
     jpeg_stdio_dest(&info, file);
