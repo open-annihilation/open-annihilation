@@ -19,6 +19,8 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-media-video-test
     PRIVATE
       oa-kingdoms-media-video
+      oa-media-movie-surface
+      oa-formats-bink
       oa-test-support
       oa-options)
   add_test(NAME kingdoms-media-video COMMAND oa-kingdoms-media-video-test)

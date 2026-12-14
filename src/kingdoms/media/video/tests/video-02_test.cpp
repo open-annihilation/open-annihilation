@@ -484,23 +484,49 @@ inline constexpr ShutdownCall shutdown_calls[] = {
 // End of reference cases zwhpnwggqx.
 
 struct OpenLog {
-    int count = 0;
-    std::string paths[8];
-    int32_t lefts[8]{};
-    int32_t tops[8]{};
-    video::MenuClip* clips[8]{};
-};
+    std::array<video::MovieStorage, 8> storage{};
+    std::string paths[4]{};
+    uint32_t count{};
+    uint32_t decoded{};
+    uint32_t closed{};
+    int depth{};
 
-void open_clip(void* context, video::MenuClip& clip, const char* path, int32_t left, int32_t top) {
-    auto* log = static_cast<OpenLog*>(context);
-    if (log->count < 8) {
-        log->paths[log->count] = path;
-        log->lefts[log->count] = left;
-        log->tops[log->count] = top;
-        log->clips[log->count] = &clip;
+    static OpenLog& get(void* context) { return *static_cast<OpenLog*>(context); }
+
+    video::ClipMovieHooks services() {
+        video::ClipMovieHooks h{};
+        h.context = this;
+        h.open = [](void* p, const char* path, uint32_t flags, video::MovieInfo& info) {
+            auto& log = get(p);
+            OA_CHECK(flags == 1048576 && log.count < 4);
+            if (log.count >= 4)
+                return 0u;
+            const auto index = log.count++;
+            OA_CHECK(&info == &log.storage[4 + index].movie);
+            log.paths[index] = path;
+            info = {5, 3, {}, 8, 4};
+            return 71u + index;
+        };
+        h.begin = [](void* p) { ++get(p).depth; };
+        h.query = [](void* p, uint32_t selector) {
+            OA_CHECK(get(p).depth == 1 && selector == 1);
+            return 1u;
+        };
+        h.decode = [](void* p, oa::kingdoms::oa_ref32 slot, video::MovieInfo& info) {
+            auto& log = get(p);
+            OA_CHECK(log.depth == 1 && info.frame == 1);
+            OA_CHECK(slot == 71 + log.decoded);
+            ++log.decoded;
+        };
+        h.end = [](void* p) { --get(p).depth; };
+        h.close = [](void* p, oa::kingdoms::oa_ref32 slot) {
+            auto& log = get(p);
+            OA_CHECK(slot == 71 + log.closed);
+            ++log.closed;
+        };
+        return h;
     }
-    log->count++;
-}
+};
 
 void check_menu_clips() {
     const char* const paths[][4] = {
@@ -527,35 +553,57 @@ void check_menu_clips() {
         video::MenuClipButton button{};
         button.window.left = sample.button_left;
         button.window.top = sample.button_top;
-        const auto before = button;
-        OpenLog log;
-        video::video_open_bink_slots(button, sample.name, {&log, open_clip});
-        OA_CHECK(log.count == 4);
-        OA_CHECK(std::memcmp(&button, &before, sizeof button) == 0);
+        auto expected = button;
+        OpenLog log{};
+        for (uint32_t j = 0; j < 4; ++j)
+            log.storage[4 + j].pixel_slot = 77 + j;
+        const auto services = log.services();
+        video::video_open_bink_slots(button, sample.name, {&log.storage, &services});
+        OA_CHECK(log.count == 4 && log.decoded == 4 && log.depth == 0);
         const auto* base = reinterpret_cast<const unsigned char*>(&button);
         // String storage belongs to the runtime. Only the opens reach the button.
-        int opened = 0;
+        uint32_t opened = 0;
         for (uint32_t j = 0; j < sample.call_count; ++j) {
             const auto& call = clips_calls[sample.first_call + j];
             if (call.called != clips_calls_open)
                 continue;
             OA_CHECK(log.paths[opened] == paths[i][opened]);
-            OA_CHECK(log.lefts[opened] == call.arguments[2].offset);
-            OA_CHECK(log.tops[opened] == call.arguments[3].offset);
-            OA_CHECK(log.clips[opened] == &button.clips[4 + opened]);
+            const auto index = 4 + opened;
+            const auto& clip = button.clips[index];
             OA_CHECK(
-                reinterpret_cast<const unsigned char*>(log.clips[opened]) ==
-                base + call.arguments[0].offset
+                reinterpret_cast<const unsigned char*>(&clip) == base + call.arguments[0].offset
             );
+            expected.clips[index] = {
+                71 + opened,
+                77 + opened,
+                0,
+                static_cast<uint32_t>(call.arguments[2].offset),
+                static_cast<int32_t>(call.arguments[3].offset),
+                -1
+            };
+            OA_CHECK(log.storage[index].pixels.size() == 15);
+            OA_CHECK(log.storage[index].movie.frame == 1);
+            OA_CHECK(log.storage[opened].pixels.empty());
             ++opened;
         }
         OA_CHECK(log.count == opened);
+        OA_CHECK(std::memcmp(&button, &expected, sizeof button) == 0);
+        for (int index = 4; index < 8; ++index) {
+            video::video_close_bink_clip(button.clips[index], log.storage[index], services);
+            expected.clips[index].bink = 0;
+            expected.clips[index].pixels = 0;
+            OA_CHECK(log.storage[index].pixels.capacity() == 0);
+            OA_CHECK(std::memcmp(&button, &expected, sizeof button) == 0);
+        }
+        OA_CHECK(log.closed == 4);
     }
 }
 
 struct SideLog {
     oa::kingdoms::KingdomsGame& game;
     const SideCase& sample;
+    std::string path{};
+    int lookups{};
     uint32_t count{};
 
     const SideCall& next(SideCalled kind) {
@@ -582,9 +630,34 @@ int32_t mission_number(void* context, oa::kingdoms::oa_ref32 mission) {
     return static_cast<int32_t>(call.result.offset);
 }
 
-void play_named_movie(void* context, int32_t phase) {
-    const auto& call = static_cast<SideLog*>(context)->next(side_calls_play);
-    OA_CHECK(phase == call.arguments[0].offset);
+video::CampaignMovieHooks campaign_services(SideLog& log) {
+    video::CampaignMovieHooks h{};
+    h.context = &log;
+    h.mode = [](void* p, oa::kingdoms::oa_ref32 mission) {
+        auto& state = *static_cast<SideLog*>(p);
+        const auto& call = state.next(side_calls_play);
+        OA_CHECK(call.arguments[0].offset == 1);
+        OA_CHECK(mission == 0x2222u && state.game.match_phase == 0);
+        return 1;
+    };
+    h.side = [](void*, oa::kingdoms::oa_ref32 mission) -> uint8_t {
+        OA_CHECK(mission == 0x2222u);
+        return 1;
+    };
+    h.play = [](void* p, const char* path) {
+        auto& state = *static_cast<SideLog*>(p);
+        OA_CHECK(state.path.empty() && state.game.match_phase == 0);
+        state.path = path;
+        return 1;
+    };
+    h.slot = [](void* p, oa::kingdoms::oa_ref32 mission, int32_t index) -> const char* {
+        auto& state = *static_cast<SideLog*>(p);
+        OA_CHECK(mission == 0x2222u && index == 7);
+        OA_CHECK(state.path == "Movies\\Aramon.bik");
+        ++state.lookups;
+        return nullptr;
+    };
+    return h;
 }
 
 void check_side_movie() {
@@ -598,16 +671,20 @@ void check_side_movie() {
         const auto before = button;
         oa::kingdoms::KingdomsGame game{};
         game.mission = sample.game_mission;
+        std::memcpy(game.sides[1].name, "Aramon", 7);
         auto expected = game;
+        expected.match_phase = 1;
         for (uint32_t i = 0; i < sample.change_count; ++i) {
             const auto& change = side_changes[sample.first_change + i];
             OA_CHECK(change.buffer == side_game);
             reinterpret_cast<unsigned char*>(&expected)[change.offset] = change.value;
         }
         SideLog log{game, sample};
-        const video::SideMovieHooks hooks{&log, select_mission, mission_number, play_named_movie};
+        const auto campaign = campaign_services(log);
+        const video::SideMovieHooks hooks{&log, select_mission, mission_number, &campaign};
         video::video_start_side_movie(game, button, sample.advance, hooks);
         OA_CHECK(log.count == sample.call_count);
+        OA_CHECK(log.lookups == 1 && log.path == "Movies\\Aramon.bik");
         OA_CHECK(std::memcmp(&button, &before, sizeof button) == 0);
         OA_CHECK(std::memcmp(&game, &expected, sizeof game) == 0);
     }
@@ -708,6 +785,12 @@ void open_unset() {
     video::video_open_bink_slots(button, "Movies\\gui\\girl", hooks);
 }
 
+void services_unset() {
+    video::MenuClipButton button{};
+    std::array<video::MovieStorage, 8> storage{};
+    video::video_open_bink_slots(button, "Movies\\gui\\girl", {&storage, nullptr});
+}
+
 void select_unset() {
     oa::kingdoms::KingdomsGame game{};
     video::SideMovieHooks hooks{};
@@ -787,6 +870,7 @@ int main() {
         video::video_shutdown_preamble();
 #ifndef _WIN32
     expect_named_end("open_clip", open_unset);
+    expect_named_end("open_clip", services_unset);
     expect_named_end("select_mission", select_unset);
     expect_named_end("mission_number", number_unset);
     expect_named_end("play_named_movie", play_unset);

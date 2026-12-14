@@ -9,6 +9,7 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/ui.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
@@ -128,18 +129,15 @@ OA_ASSERT_OFFSET(DisplayTables, colour_flags, 0x50);
 OA_ASSERT_OFFSET(DisplayTables, block_before_search, 0x54);
 OA_ASSERT_OFFSET(DisplayTables, mounted_files, 0x5ea);
 
-/// Opens one menu clip. An unset call ends the program and names the call.
-///
-/// It does not skip. The result of a set call is ignored.
-struct MenuClipHooks {
-    void* context{};
+struct MovieStorage;
+struct ClipMovieHooks;
+struct CampaignMovieHooks;
 
-    /// Opens one clip at a position.
-    ///
-    /// `path` is the whole text and is valid only for the call. `left` and
-    /// `top` are the button's position and are stored as the clip origin.
-    /// The result is ignored.
-    void (*open_clip)(void* context, MenuClip& clip, const char* path, int32_t left, int32_t top){};
+/// The button owner keeps a picture and decoder position for each clip.
+/// Both storage and services must be present before the first open.
+struct MenuClipHooks {
+    std::array<MovieStorage, menu_clip_slots>* storage{};
+    const ClipMovieHooks* services{};
 };
 
 /// Loads a mission and plays the side movie. An unset call ends the program
@@ -163,10 +161,8 @@ struct SideMovieHooks {
     /// byte is not zero.
     int32_t (*mission_number)(void* context, oa_ref32 mission){};
 
-    /// Plays the movie for a match phase.
-    ///
-    /// This caller passes 1. The result is ignored.
-    void (*play_named_movie)(void* context, int32_t phase){};
+    /// Inputs for phase one, read after the second mission selection.
+    const CampaignMovieHooks* campaign{};
 };
 
 /// Releases the display around the colour tables. An unset call ends the
@@ -207,7 +203,7 @@ struct ShutdownHooks {
 ///
 /// @param[in,out] button button whose clips 4 through 7 are opened
 /// @param prefix NUL-terminated path prefix, such as the C string `"Movies\\gui\\girl"`
-/// @param hooks open_clip must be set
+/// @param hooks per-slot storage and required decoder and display services
 void video_open_bink_slots(MenuClipButton& button, const char* prefix, const MenuClipHooks& hooks);
 
 /// Selects a mission twice, then plays the side movie.
@@ -221,7 +217,7 @@ void video_open_bink_slots(MenuClipButton& button, const char* prefix, const Men
 /// @param[in,out] game match whose mission slot is selected
 /// @param button end-of-mission button holding the first mission number
 /// @param advance low byte nonzero adds one to the loaded mission number
-/// @param hooks select_mission, mission_number and play_named_movie must be set
+/// @param hooks mission selection, number lookup and required campaign services
 void video_start_side_movie(
     KingdomsGame& game, const SideMovieButton& button, uint32_t advance, const SideMovieHooks& hooks
 );

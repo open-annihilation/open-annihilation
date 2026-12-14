@@ -31,14 +31,20 @@ constexpr int write_trail_profile = 1;
 } // namespace
 
 void video_open_bink_slots(MenuClipButton& button, const char* prefix, const MenuClipHooks& hooks) {
-    auto* const open_clip = need(hooks.open_clip, "open_clip");
+    auto& storage = *need(hooks.storage, "open_clip");
+    const auto& services = *need(hooks.services, "open_clip");
     std::string path;
     for (int index = open_first; index < open_limit; ++index) {
         path.assign(prefix);
         path += std::to_string(index);
         path += clip_suffix;
-        open_clip(
-            hooks.context, button.clips[index], path.c_str(), button.window.left, button.window.top
+        (void)video_open_bink_clip(
+            button.clips[index],
+            path.c_str(),
+            button.window.left,
+            button.window.top,
+            storage[static_cast<std::size_t>(index)],
+            services
         );
     }
 }
@@ -48,13 +54,13 @@ void video_start_side_movie(
 ) {
     auto* const select_mission = need(hooks.select_mission, "select_mission");
     auto* const mission_number = need(hooks.mission_number, "mission_number");
-    auto* const play_named_movie = need(hooks.play_named_movie, "play_named_movie");
+    const auto& campaign = *need(hooks.campaign, "play_named_movie");
     select_mission(hooks.context, game.mission, button.mission_number);
     const int32_t loaded = mission_number(hooks.context, game.mission);
     const uint32_t step = (advance & advance_low_byte) != 0u ? 1u : 0u;
     const uint32_t next = static_cast<uint32_t>(loaded) + step;
     select_mission(hooks.context, game.mission, static_cast<int32_t>(next));
-    play_named_movie(hooks.context, side_movie_phase);
+    video_play_named_movie(game, side_movie_phase, campaign);
 }
 
 void video_shutdown_preamble() noexcept {
