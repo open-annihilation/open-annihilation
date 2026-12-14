@@ -2,6 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 if(BUILD_TESTING)
+  add_executable(oa-app-kingdoms-disk-image-test tests/kingdoms_disk_image_test.cpp)
+  target_link_libraries(oa-app-kingdoms-disk-image-test PRIVATE oa-app-kingdoms-files oa-formats-hpi
+    oa-base-sha256 oa-formats-json oa-test-support oa-test-game-data oa-options)
+  add_test(NAME kingdoms-game-files-disk-image COMMAND oa-app-kingdoms-disk-image-test)
+  oa_add_kingdoms_game_data_test(kingdoms-game-files-disk-image-data oa-app-kingdoms-disk-image-test
+    --data)
+  set_tests_properties(kingdoms-game-files-disk-image-data PROPERTIES TIMEOUT 1800)
+
   add_executable(oa-app-kingdoms-start-test tests/kingdoms_start_test.cpp)
   target_link_libraries(oa-app-kingdoms-start-test PRIVATE oa-app-kingdoms-files oa-test-support
     oa-options)

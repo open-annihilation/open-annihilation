@@ -40,9 +40,11 @@ KingdomsScreen::KingdomsScreen(
     LocatedInstall* selection,
     const fs::path& destination,
     const GameFilesHooks& hooks,
-    const DemoRelease& demo
+    const DemoRelease& demo,
+    const oa::platform::HashedFile& module
 )
-    : model(screen), selection_(selection), destination_(destination), hooks_(hooks), demo_(demo) {
+    : model(screen), selection_(selection), destination_(destination), hooks_(hooks), demo_(demo),
+      module_(module) {
 }
 
 KingdomsScreen::~KingdomsScreen() {
@@ -88,6 +90,7 @@ std::size_t KingdomsScreen::held() const {
 
 void KingdomsScreen::release() {
     oa::base::threads::join_thread(thread_);
+    mac_source_.reset();
     if (!source_.empty() && hooks_.release_source)
         hooks_.release_source(hooks_.context, path_to_utf8(source_).c_str());
     source_.clear();
@@ -158,7 +161,7 @@ view::Outcome KingdomsScreen::pick_on_desktop(
     const bool installer = kind == PickKind::demo_installer;
     const auto result = dialog(
         {},
-        installer ? "Choose the Kingdoms demo installer"
+        installer ? "Choose a Kingdoms disk image, application or demo installer"
                   : "Choose your Total Annihilation or TA: Kingdoms folder",
         &chosen,
         &error,
@@ -174,11 +177,15 @@ view::Outcome KingdomsScreen::picked(
     if (result == FolderPick::cancelled)
         return {};
     release();
+    picked_kind_ = kind;
     if (result == FolderPick::unavailable) {
         problem(view::Problem::picker_failed, error);
         return {};
     }
-    model.demo = kind == PickKind::demo_installer;
+    const auto extension = path_to_utf8(folder.extension());
+    const bool mac =
+        same_game_file_name(extension, ".dmg") || same_game_file_name(extension, ".app");
+    model.demo = kind == PickKind::demo_installer && !mac;
     if (model.demo) {
         source_ = folder;
         if (!kingdoms_demo_candidate(folder, demo_)) {
@@ -193,14 +200,24 @@ view::Outcome KingdomsScreen::picked(
         step(Step::ready_to_copy);
         return {};
     }
-    const auto report = kingdoms_presence(folder);
-    if (!model.offers_copy_yourself) {
-        if (report.runtime_accepts || usable(inspect_game_install(folder))) {
+    KingdomsReport report;
+    if (mac) {
+        source_ = folder;
+        std::string detail;
+        mac_source_ = open_kingdoms_mac_source(folder, module_, report, detail);
+        if (!mac_source_) {
+            release();
+            problem(Problem::cannot_play, std::move(detail));
+            return {};
+        }
+    } else {
+        report = kingdoms_presence(folder);
+        if (model.offers_copy_yourself) {
+            source_ = folder;
+        } else if (report.runtime_accepts || usable(inspect_game_install(folder))) {
             *selection_ = {folder, report.runtime_accepts ? "kingdoms" : "totala", {}};
             return {view::Command::play};
         }
-    } else {
-        source_ = folder;
     }
     if (!report.runtime_accepts) {
         release();
@@ -254,9 +271,15 @@ void KingdomsScreen::copy() {
                 state.error_ = "The incoming game folder is already in use.";
             } else {
                 std::error_code error;
-                if (game_files::copy_kingdoms_folder(
-                        state.source_, staging, state.switches_, &state.error_
-                    )) {
+                const bool copied =
+                    state.mac_source_
+                        ? copy_kingdoms_source(
+                              *state.mac_source_, staging, state.switches_, &state.error_
+                          )
+                        : copy_kingdoms_folder(
+                              state.source_, staging, state.switches_, &state.error_
+                          );
+                if (copied) {
                     fs::rename(staging, destination, error);
                     if (error)
                         state.error_ = error.message();
@@ -331,7 +354,10 @@ view::Outcome KingdomsScreen::handle(Outcome outcome) {
         step(Step::first_run);
         break;
     case Command::retry:
-        return {model.demo ? Command::pick_installer : Command::pick_game_folder};
+        return {
+            picked_kind_ == PickKind::demo_installer ? Command::pick_installer
+                                                     : Command::pick_game_folder
+        };
     default:
         return outcome;
     }

@@ -574,11 +574,9 @@ std::vector<Option> first_run_options(const Model& model) {
         Option option{};
         option.glyph = Glyph::disk;
         if (model.kingdoms) {
-            option.title = tr("Choose the demo's installer");
-            option.text = fill(
-                "The demo's installer: recognised, never run, {size} unpacked.",
-                {{"size", size_text(oa::platform::kingdoms().demo_archive.size_bytes)}}
-            );
+            option.title = tr("Choose an installer");
+            option.text =
+                tr("Choose a GOG Mac disk image or application, or the demo's installer.");
             option.short_text = option.text;
         } else {
             option.title = tr("Play the 1997 demo");

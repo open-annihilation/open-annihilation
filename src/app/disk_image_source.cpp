@@ -1,23 +1,26 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The disk image for older Macs, read as a content source. The image is
-// recognised by the size and digest in the bundle table, then the game
-// folder is the directory the table's files vote for.
+// Read Mac disk images without mounting them. The Commander Pack uses the
+// bundle table. Kingdoms uses the application wrapper's Windows drive.
 #include "oa/app/disk_image_source.hpp"
 
 #include "oa/app/game_directory.hpp"
 #include "oa/formats/hfsplus.hpp"
+#include "oa/formats/hpi.hpp"
 #include "oa/formats/udif.hpp"
 #include "oa/platform/files.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <cstddef>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <iostream>
 #include <limits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -196,6 +199,7 @@ struct DiskImageContentSource::State {
     oa::formats::udif::Image image;
     oa::formats::hfsplus::Volume volume;
     std::vector<ListedFile> listed;
+    std::unordered_map<uint32_t, const oa::formats::hfsplus::CatalogItem*> items;
 
     ~State() {
         if (file.file != nullptr)
@@ -203,12 +207,8 @@ struct DiskImageContentSource::State {
     }
 
     [[nodiscard]] const oa::formats::hfsplus::CatalogItem* find_id(uint32_t id) const {
-        for (const oa::formats::hfsplus::CatalogItem& item : volume.catalog()) {
-            if (item.id == id && (item.kind == oa::formats::hfsplus::CatalogItem::Kind::folder ||
-                                  item.kind == oa::formats::hfsplus::CatalogItem::Kind::file))
-                return &item;
-        }
-        return nullptr;
+        const auto found = items.find(id);
+        return found == items.end() ? nullptr : found->second;
     }
 
     [[nodiscard]] std::string folder_path(uint32_t id) const {
@@ -335,16 +335,38 @@ bool DiskImageContentSource::open(std::string* error) {
     if (!state->volume.open_disk(disk_hooks, state->image.disk_bytes(), error))
         return false;
 
+    using Item = oa::formats::hfsplus::CatalogItem;
+    for (const auto& item : state->volume.catalog()) {
+        if (item.kind == Item::Kind::file || item.kind == Item::Kind::folder)
+            state->items.emplace(item.id, &item);
+    }
+
     struct Tally {
         uint32_t id{};
         int votes{};
         int score{};
     };
 
+    uint32_t root{};
     std::vector<Tally> tallies;
     for (const oa::formats::hfsplus::CatalogItem& item : state->volume.catalog()) {
         if (item.kind != oa::formats::hfsplus::CatalogItem::Kind::file || item.symlink)
             continue;
+        if (options_.kingdoms_wrapper) {
+            if (ascii_equal(item.name, "data.hpi")) {
+                // The outer launcher keeps the application with the drive inside
+                // Contents/Resources/game. Ignore loose archives beside either one.
+                const auto* folder = state->find_id(item.parent);
+                constexpr std::string_view drive =
+                    ".app/Contents/Resources/drive_c/Program Files/GOG.com";
+                if (folder && folder->kind == Item::Kind::folder &&
+                    state->folder_path(folder->parent).ends_with(drive)) {
+                    root = item.parent;
+                    break;
+                }
+            }
+            continue;
+        }
         for (const bundles::Bundle& bundle : bundles_) {
             for (const bundles::ContentFile& file : bundle.files) {
                 if (file.size != item.data_bytes ||
@@ -390,11 +412,12 @@ bool DiskImageContentSource::open(std::string* error) {
             (tally.votes == best->votes && tally.score > best->score))
             best = &tally;
     }
-    if (best == nullptr || best->votes == 0) {
+    if (best)
+        root = best->id;
+    if (!root) {
         fail(error, "This disk image does not contain the game files");
         return false;
     }
-    const uint32_t root = best->id;
     for (const oa::formats::hfsplus::CatalogItem& item : state->volume.catalog()) {
         if (item.kind != oa::formats::hfsplus::CatalogItem::Kind::file || item.symlink)
             continue;
@@ -412,6 +435,16 @@ bool DiskImageContentSource::open(std::string* error) {
     }
     state_ = std::move(state);
     return true;
+}
+
+bool DiskImageContentSource::kingdoms_archive(std::string_view name) const {
+    const auto* file = state_ ? state_->find_listed(name) : nullptr;
+    constexpr std::size_t version = offsetof(oa::formats::hpi::HeaderV2, version);
+    std::array<uint8_t, version + sizeof(uint32_t)> header{};
+    if (!file || !state_->volume.read_file(file->id, 0, header, nullptr))
+        return false;
+    return oa::base::bytes::load_le32(header.data()) == oa::formats::hpi::HeaderMarker &&
+           oa::base::bytes::load_le32(header.data() + version) == oa::formats::hpi::VersionV2;
 }
 
 bool DiskImageContentSource::list(std::vector<ContentSourceFile>& files, std::string* error) {

@@ -35,7 +35,8 @@ class KingdomsScreen {
         LocatedInstall* selection,
         const fs::path& destination,
         const GameFilesHooks& hooks,
-        const DemoRelease& demo = kingdoms_demo
+        const DemoRelease& demo = kingdoms_demo,
+        const oa::platform::HashedFile& module = kingdoms_mac_module
     );
     /// Waits for the worker before releasing the selected folder.
     ~KingdomsScreen();
@@ -86,7 +87,10 @@ class KingdomsScreen {
     LocatedInstall* selection_;
     fs::path destination_;
     GameFilesHooks hooks_;
+    PickKind picked_kind_{PickKind::game_folder};
     DemoRelease demo_;
+    oa::platform::HashedFile module_;
+    std::unique_ptr<ContentSource> mac_source_;
     DemoSetup setup_{};
     std::vector<LocatedInstall> installs_{};
     fs::path source_{};

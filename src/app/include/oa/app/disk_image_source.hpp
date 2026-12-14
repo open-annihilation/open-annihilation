@@ -19,9 +19,11 @@ namespace oa::app {
 
 /// How a disk image is recognised before it is read.
 struct DiskImageOptions {
-    /// True when the file must be the known image for older Macs. A test
-    /// image sets this false.
+    /// Require the Commander Pack image's size and digest. Kingdoms checks
+    /// the module in the application instead.
     bool require_known_installer{true};
+    /// Look for the Kingdoms folder in the application's Windows drive.
+    bool kingdoms_wrapper{};
 };
 
 /// The game files inside the disk image for older Macs.
@@ -59,6 +61,12 @@ class DiskImageContentSource final : public ContentSource {
     /// @param[out] error why it could not be opened; may be null
     /// @return true when list and stream_file can be used
     [[nodiscard]] bool open(std::string* error) override;
+
+    /// Checks the marker and version of a Kingdoms archive inside the open image.
+    ///
+    /// @param name a file in the game folder
+    /// @return true for a version-2 archive
+    [[nodiscard]] bool kingdoms_archive(std::string_view name) const;
 
     /// Lists the game folder's files.
     ///

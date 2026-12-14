@@ -730,7 +730,7 @@ bool adopt_copied_files(const ImportPaths& paths, const CopiedFiles& found, std:
 /// A way TA: Kingdoms game files can be offered.
 enum class KingdomsSourceKind : uint8_t {
     game_folder,       ///< a folder whose data.hpi is a version-2 archive
-    disk_image,        ///< not accepted
+    disk_image,        ///< a GOG Mac disk image or its application
     package,           ///< not accepted
     offline_installer, ///< not accepted
     demo_installer,    ///< the Kingdoms demo installer
@@ -739,9 +739,10 @@ enum class KingdomsSourceKind : uint8_t {
 /// Tells whether a source kind is read.
 ///
 /// @param kind the kind
-/// @return true for a game folder or the demo installer
+/// @return true for a game folder, Mac disk image or demo installer
 [[nodiscard]] constexpr bool kingdoms_source_accepted(KingdomsSourceKind kind) noexcept {
-    return kind == KingdomsSourceKind::game_folder || kind == KingdomsSourceKind::demo_installer;
+    return kind == KingdomsSourceKind::game_folder || kind == KingdomsSourceKind::disk_image ||
+           kind == KingdomsSourceKind::demo_installer;
 }
 
 /// Checks a chosen file by size before copying. Unpacking checks its SHA-256.
@@ -839,6 +840,47 @@ struct LocatedInstall {
 /// @param folder the folder
 /// @return the report; a folder that cannot be read has nothing present
 [[nodiscard]] KingdomsReport kingdoms_presence(const fs::path& folder);
+
+/// The module identifying the GOG Mac release. It is checked in place and left out of the copy.
+inline constexpr oa::platform::HashedFile kingdoms_mac_module{
+    "", 2277500, "1144a394889811ae6d113f8fe470dac5de0b0a7aae3c9ee063f74b8d20b730db"
+};
+
+/// Opens the Windows game folder in a Mac disk image or application and checks the module.
+///
+/// @param path the picked image or application
+/// @param module the release to recognise
+/// @param[out] report the parts available to copy on success
+/// @param[out] error why the source was refused
+/// @return the open source, or null on failure
+[[nodiscard]] std::unique_ptr<ContentSource> open_kingdoms_mac_source(
+    const fs::path& path,
+    const oa::platform::HashedFile& module,
+    KingdomsReport& report,
+    std::string& error
+);
+
+/// Counts the parts in a checked GOG source.
+///
+/// @param files paths below the game folder
+/// @param iron_plague whether both expansion archives are present
+/// @return the parts offered to the player
+[[nodiscard]] KingdomsReport
+kingdoms_mac_parts(std::span<const ContentSourceFile> files, bool iron_plague);
+
+/// Copies the selected parts of a checked source to the incoming folder.
+///
+/// @param source the open game folder inside the application
+/// @param destination the incoming folder
+/// @param switches the selected parts
+/// @param[out] error why the copy stopped
+/// @return true if the game accepts the copy
+[[nodiscard]] bool copy_kingdoms_source(
+    ContentSource& source,
+    const fs::path& destination,
+    const KingdomsSwitches& switches,
+    std::string* error
+);
 
 /// Checks the installation limit before writing the next file.
 ///

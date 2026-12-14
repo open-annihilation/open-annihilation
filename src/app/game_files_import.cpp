@@ -24,6 +24,7 @@
 #include <limits>
 #include <span>
 #include <system_error>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -1191,8 +1192,21 @@ void note_kingdoms_file(KingdomsReport& report, std::string_view relative, uint6
     if (part == KingdomsPart::maps && !kingdoms_map_package(relative))
         return;
     auto& row = report.parts[static_cast<std::size_t>(part)];
+    row.present = true;
     ++row.files;
     row.bytes += bytes;
+}
+
+template <typename Visitor>
+bool visit_kingdoms_files(ContentSource& source, Visitor&& visit, std::string& error) {
+    std::vector<ContentSourceFile> files;
+    if (!source.list(files, &error))
+        return false;
+    for (const auto& file : files) {
+        if (!visit(file.name, file.size, source))
+            return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -1222,16 +1236,16 @@ KingdomsReport kingdoms_presence(const fs::path& folder) {
     ));
     report.parts[static_cast<std::size_t>(KingdomsPart::base)].present = install.present;
     report.parts[static_cast<std::size_t>(KingdomsPart::iron_plague)].present = install.iron_plague;
-    report.parts[static_cast<std::size_t>(KingdomsPart::online)].present =
-        report.parts[static_cast<std::size_t>(KingdomsPart::online)].files > 0;
-    report.parts[static_cast<std::size_t>(KingdomsPart::movies)].present =
-        report.parts[static_cast<std::size_t>(KingdomsPart::movies)].files > 0;
-    report.parts[static_cast<std::size_t>(KingdomsPart::music)].present =
-        report.parts[static_cast<std::size_t>(KingdomsPart::music)].files > 0;
-    report.parts[static_cast<std::size_t>(KingdomsPart::maps)].present =
-        report.parts[static_cast<std::size_t>(KingdomsPart::maps)].files > 0;
-    report.parts[static_cast<std::size_t>(KingdomsPart::atlas)].present =
-        report.parts[static_cast<std::size_t>(KingdomsPart::atlas)].files > 0;
+    return report;
+}
+
+KingdomsReport kingdoms_mac_parts(std::span<const ContentSourceFile> files, bool iron_plague) {
+    KingdomsReport report;
+    report.runtime_accepts = true;
+    report.gog = true;
+    for (const auto& file : files)
+        note_kingdoms_file(report, file.name, file.size);
+    report.parts[static_cast<std::size_t>(KingdomsPart::iron_plague)].present = iron_plague;
     return report;
 }
 
@@ -1239,17 +1253,15 @@ bool kingdoms_copy_fits(uint64_t copied, uint64_t next) noexcept {
     return copied <= far_too_large_bytes && next <= far_too_large_bytes - copied;
 }
 
-bool copy_kingdoms_folder(
-    const fs::path& source,
+namespace {
+
+template <typename Source>
+bool copy_kingdoms_files(
+    Source& source,
     const fs::path& destination,
     const KingdomsSwitches& switches,
     std::string* error
 ) {
-    if (!kingdoms_presence(source).runtime_accepts) {
-        if (error != nullptr)
-            *error = "This folder does not hold a Kingdoms installation.";
-        return false;
-    }
     std::error_code failure;
     fs::create_directories(destination, failure);
     if (failure) {
@@ -1261,7 +1273,7 @@ bool copy_kingdoms_folder(
     std::string detail;
     const bool kept = visit_kingdoms_files(
         source,
-        [&](std::string_view relative, uint64_t bytes, const fs::path& from) {
+        [&](std::string_view relative, uint64_t bytes, auto& from) {
             if (kingdoms_module_file(relative) && !kingdoms_keeps_module())
                 return true;
             if (left_out(relative, bytes, true).has_value())
@@ -1275,8 +1287,15 @@ bool copy_kingdoms_folder(
             }
             const fs::path target = destination / path_from_utf8(relative);
             fs::create_directories(target.parent_path(), failure);
-            if (!failure)
-                fs::copy_file(from, target, fs::copy_options::overwrite_existing, failure);
+            if (!failure) {
+                if constexpr (std::is_same_v<Source, ContentSource>) {
+                    StreamResult result;
+                    if (!from.stream_file({relative, target}, result, &detail))
+                        return false;
+                } else {
+                    fs::copy_file(from, target, fs::copy_options::overwrite_existing, failure);
+                }
+            }
             if (failure) {
                 detail = std::string(relative) + ": " + failure.message();
                 return false;
@@ -1297,6 +1316,33 @@ bool copy_kingdoms_folder(
         return false;
     }
     return true;
+}
+
+} // namespace
+
+bool copy_kingdoms_folder(
+    const fs::path& source,
+    const fs::path& destination,
+    const KingdomsSwitches& switches,
+    std::string* error
+) {
+    if (!kingdoms_presence(source).runtime_accepts) {
+        if (error != nullptr)
+            *error = "This folder does not hold a Kingdoms installation.";
+        return false;
+    }
+    return copy_kingdoms_files(source, destination, switches, error);
+}
+
+bool copy_kingdoms_source(
+    ContentSource& source,
+    const fs::path& destination,
+    const KingdomsSwitches& switches,
+    std::string* error
+) {
+    if (!source.disk_root().empty())
+        return copy_kingdoms_folder(source.disk_root(), destination, switches, error);
+    return copy_kingdoms_files(source, destination, switches, error);
 }
 
 bool kingdoms_known_file(std::string_view source_name, uint64_t size) noexcept {

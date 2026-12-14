@@ -12,11 +12,13 @@
 // player taps COPY: the engine's check on the source runs only when every
 // planned file is on the device.
 #include "oa/app/game_files_import.hpp"
+#include "oa/app/disk_image_source.hpp"
 
 #include "oa/platform/game_installs.hpp"
 #include "oa/platform/preferences/identity.hpp"
 
 #include <algorithm>
+#include <fstream>
 #include <limits>
 #include <system_error>
 #include <unordered_set>
@@ -900,6 +902,91 @@ void offer_bottles(
 }
 
 } // namespace
+
+std::unique_ptr<ContentSource> open_kingdoms_mac_source(
+    const fs::path& path,
+    const oa::platform::HashedFile& module,
+    KingdomsReport& report,
+    std::string& error
+) {
+    std::error_code failure;
+    const auto status = fs::symlink_status(path, failure);
+    std::unique_ptr<ContentSource> source;
+    DiskImageContentSource* image = nullptr;
+    if (fs::is_regular_file(status)) {
+        auto disk = std::make_unique<DiskImageContentSource>(
+            path,
+            oa::data::content_bundles::bundles(),
+            DiskImageOptions{.require_known_installer = false, .kingdoms_wrapper = true}
+        );
+        image = disk.get();
+        source = std::move(disk);
+    } else if (fs::is_directory(status)) {
+        installs::SearchRoots roots;
+        roots.gog_roots = {path};
+        installs::InstallDescriptor game{};
+        game.marker_files = kingdoms_markers;
+        game.gog_game_id = "1207658912";
+        const auto root = fs::canonical(path, failure);
+        for (const auto& found : installs::find_candidates(roots, game)) {
+            if (!passes_through_link(root, found.folder)) {
+                source = std::make_unique<FolderContentSource>(
+                    found.folder, oa::data::content_bundles::bundles()
+                );
+                break;
+            }
+        }
+    }
+    if (!source) {
+        error = "Choose the GOG Kingdoms application or disk image.";
+        return {};
+    }
+    std::vector<ContentSourceFile> files;
+    if (!source->list(files, &error))
+        return {};
+    if (!image)
+        report = kingdoms_presence(source->disk_root());
+    const bool valid = image ? image->kingdoms_archive("data.hpi") : report.runtime_accepts;
+    if (!valid) {
+        error = "Kingdoms needs a readable data.hpi.";
+        return {};
+    }
+    const auto expected = oa::base::sha256::parse_hex(module.sha256_hex);
+    for (const auto& file : files) {
+        if (file.size != module.size_bytes || file.name.find('/') != std::string::npos ||
+            !same_game_file_name(path_to_utf8(path_from_utf8(file.name).extension()), ".icd"))
+            continue;
+        oa::base::sha256::Digest digest{};
+        if (image) {
+            if (!image->hash_file(file.name, digest, &error))
+                return {};
+        } else {
+            fs::path resolved;
+            if (!source->locate(file.name, resolved, &error))
+                return {};
+            std::ifstream input(resolved, std::ios::binary);
+            std::vector<uint8_t> bytes(static_cast<std::size_t>(module.size_bytes));
+            if (!input.read(
+                    reinterpret_cast<char*>(bytes.data()),
+                    static_cast<std::streamsize>(bytes.size())
+                )) {
+                error = "The game module could not be read.";
+                return {};
+            }
+            digest = oa::base::sha256::digest_of(bytes);
+        }
+        if (expected == digest) {
+            if (image) {
+                const bool plague = image->kingdoms_archive("IPData.hpi") &&
+                                    image->kingdoms_archive("IPMissions.hpi");
+                report = kingdoms_mac_parts(files, plague);
+            }
+            return source;
+        }
+    }
+    error = "This is not the recognised GOG release of Kingdoms.";
+    return {};
+}
 
 std::vector<LocatedInstall> locate_game_folders(const InstallSearchPlaces& places) {
     return search_folders(roots_from(places));

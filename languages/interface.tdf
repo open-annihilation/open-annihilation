@@ -27251,12 +27251,28 @@
 	it=Controllalo;
 	}
 
+[Choose a GOG Mac disk image or application, or the demo's installer.]
+	{
+	de=Wähle das Mac-Disk-Image oder die Mac-App von GOG oder das Installationsprogramm der Demo.;
+	fr=Choisissez l'image disque ou l'application Mac de GOG, ou l'installateur de la démo.;
+	es=Elige la imagen de disco o la aplicación de GOG para Mac, o el instalador de la demo.;
+	it=Scegli l'immagine disco o l'applicazione GOG per Mac, oppure l'installer della demo.;
+	}
+
 [Choose a folder]
 	{
 	de=Einen Ordner wählen;
 	fr=Choisir un dossier;
 	es=Elegir una carpeta;
 	it=Scegli una cartella;
+	}
+
+[Choose an installer]
+	{
+	de=Ein Installationsprogramm wählen;
+	fr=Choisir un installateur;
+	es=Elegir un instalador;
+	it=Scegli un installer;
 	}
 
 [Choose another file]

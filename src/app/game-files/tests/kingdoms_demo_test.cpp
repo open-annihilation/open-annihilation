@@ -115,7 +115,7 @@ fs::path choice;
 FolderPick choose_file(
     const fs::path&, std::string_view title, fs::path* chosen, std::string*, SDL_Window*, bool file
 ) {
-    OA_CHECK(file && title == "Choose the Kingdoms demo installer");
+    OA_CHECK(file && title == "Choose a Kingdoms disk image, application or demo installer");
     *chosen = choice;
     return FolderPick::chosen;
 }
