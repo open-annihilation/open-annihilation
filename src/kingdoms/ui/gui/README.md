@@ -36,14 +36,14 @@ construction and cell fill wait on the toolkit's desktop and routing bodies, and
 draw on its widget draws. `kingdoms-ui-gui-grid-page` checks every routine against cases recorded
 from the original program.
 
-57 routines are named and have no body yet. 21 parts each have a header, a source and a test.
+42 routines are named and have no body yet. 21 parts each have a header, a source and a test.
 Each source registers its names. Routines that are not named yet are absent from these lists.
 
 | Part | Header | Source | Names |
 | --- | --- | --- | --- |
 | KingdomsGroupBox, AnimButton, BinkAnimButton, AnimProgressBar. | `anim_buttons.hpp` | `src/gui-runtime-13.cpp` | 0 |
 | Animated controls, dialog backdrop, chat rows and desktop sizing. | `anim_controls.hpp` | `src/anim_controls.cpp` | 0 |
-| Window, SingleEdit, PageControl, SButton. | `button_edit.hpp` | `src/button_edit.cpp` | 14 |
+| Window, SingleEdit, PageControl, SButton. | `button_edit.hpp` | `src/button_edit.cpp` | 0 |
 | Moving text, help popup, consoles, pane control. | `chat_popup.hpp` | `src/gui-runtime-04.cpp` | 0 |
 | CheckBox. | `check_box.hpp` | `src/check_box.cpp`, `src/gui-runtime-18.cpp` | 1 |
 | Show and hide children. | `child_visibility.hpp` | `src/child_visibility.cpp` | 0 |
@@ -51,7 +51,7 @@ Each source registers its names. Routines that are not named yet are absent from
 | Desktop, Button, RadioButton. | `desktop_buttons.hpp` | `src/desktop_buttons.cpp` | 10 |
 | Named helpers. | `dialog.hpp` | `src/dialog.cpp` | 3 |
 | Gadget, Panel. | `gadget_panel.hpp` | `src/gadget_panel.cpp` | 0 |
-| GridBox, DockBar, PageControl, IWindow. | `grid_page.hpp` | `src/grid_page.cpp` | 2 |
+| GridBox, DockBar, PageControl, IWindow. | `grid_page.hpp` | `src/grid_page.cpp` | 1 |
 | Kingdoms_UI. | `gui_host.hpp` | `src/gui_host.cpp` | 0 |
 | Desktop, picture and text forwards. | `gui_services.hpp` | `src/gui_services.cpp` | 0 |
 | Button state, floating dock outlines, grid items and tabs. | `item_page_state.hpp` | `src/item_page_state.cpp` | 0 |
@@ -62,6 +62,15 @@ Each source registers its names. Routines that are not named yet are absent from
 | Named helpers. | `widget_stream_load.hpp` | `src/widget_stream_load.cpp` | 1 |
 | Dialog. | `window.hpp` | `src/window.cpp` | 0 |
 | Window. | `window_record.hpp` | `src/window_record.cpp` | 10 |
+
+`src/gui-runtime-22.cpp` builds windows, grids, page controls, single-line edits, scroll
+buttons, stage buttons and edit boxes. The screen supplies `WidgetConstructionHooks` for
+the base records and streams. Its `ToolkitStore` owns the controls and the edit text.
+Scroll release, pointer forwarding, edit keys and captions use `ToolkitAccess`. A disabled
+scroll button releases capture and calls the window's own move handler, which handles
+even a miss. A drag sends the message reference to the parent. `kingdoms-ui-gui-runtime-22`
+checks these calls, the dock class name, the streams and the changed bytes. Stage tracking
+and keys, the edit class test and caret height await shared toolkit operations.
 
 `gui_label_activity_level` paints an activity label. `kingdoms_ui_destroy` shuts the interface
 down. `gui_load_console_static` uses `load_window_from_control` to copy the console label.

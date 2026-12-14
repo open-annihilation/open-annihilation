@@ -6,6 +6,7 @@ add_library(oa-kingdoms-ui-gui
   src/anim_buttons.cpp
   src/anim_controls.cpp
   src/button_edit.cpp
+  src/gui-runtime-22.cpp
   src/check_box.cpp
   src/child_visibility.cpp
   src/controls.cpp
@@ -105,6 +106,11 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-ui-gui-test PRIVATE oa-boneyards-toolkit)
   target_link_libraries(oa-kingdoms-ui-gui-test PRIVATE oa-kingdoms-ui-text)
   add_test(NAME kingdoms-ui-gui COMMAND oa-kingdoms-ui-gui-test)
+
+  add_executable(oa-kingdoms-ui-gui-runtime-22-test tests/gui-runtime-22_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-gui-runtime-22-test
+    PRIVATE oa-kingdoms-ui-gui oa-test-support oa-options oa-boneyards-toolkit)
+  add_test(NAME kingdoms-ui-gui-runtime-22 COMMAND oa-kingdoms-ui-gui-runtime-22-test)
 
   add_executable(oa-kingdoms-ui-gui-runtime-24-test tests/gui-runtime-24_test.cpp)
   target_link_libraries(oa-kingdoms-ui-gui-runtime-24-test

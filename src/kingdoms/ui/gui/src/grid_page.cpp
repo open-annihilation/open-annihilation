@@ -9,7 +9,6 @@ namespace oa::kingdoms::ui::gui {
 namespace {
 
 constexpr std::string_view k_pending[] = {
-    "GridBox::create",    // GridBox: create.
     "GridBox::construct", // GridBox: construct.
 };
 

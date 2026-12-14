@@ -12,7 +12,6 @@
 namespace {
 
 constexpr std::string_view k_expected[] = {
-    "GridBox::create",
     "GridBox::construct",
 };
 

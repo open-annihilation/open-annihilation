@@ -19,10 +19,21 @@ namespace oa::kingdoms::ui::gui {
 
 class ToolkitAccess;
 class ToolkitFrameAccess;
+struct WidgetConstructionHooks;
 struct WindowNotify;
 
 /// Names in this part of the screen widgets that have no body yet.
 [[nodiscard]] std::span<const std::string_view> not_implemented_grid_page() noexcept;
+
+/// Allocates a grid and marks its cell list.
+///
+/// @param carried the high byte is stored as the cell list's leading byte
+/// @param calls value stored in the record
+/// @param hooks the screen's record store and base operations
+/// @return the grid, or null when allocation returns null
+/// @quirk the leading byte is the high byte of the value left in the entry register
+[[nodiscard]] KingdomsGridBox*
+grid_box_create(uint32_t carried, oa_ref32 calls, const WidgetConstructionHooks& hooks);
 
 #pragma pack(push, 1)
 
