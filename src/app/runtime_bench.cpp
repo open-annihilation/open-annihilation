@@ -1324,7 +1324,7 @@ void Runtime::play_bench() {
             "bench: FULL frames %.0f of %zu vertices %.0f models %.0f sprites %.0f shadows %.0f "
             "indices %.0f batches %.0f draw_calls %.1f triangles %.0f target_switches %.1f "
             "queued_vertices %.0f page_bytes %.0f overlay_bytes %.0f target_pixels %.0f "
-            "world_target %ux%u factor %u\n",
+            "model_draws %.0f threaded_draws %.0f world_target %ux%u factor %u\n",
             card.frames,
             frames,
             mean(card.vertices),
@@ -1340,6 +1340,8 @@ void Runtime::play_bench() {
             mean(card.page_bytes),
             mean(card.overlay_bytes),
             mean(card.target_pixels),
+            mean(card.model_draws),
+            mean(card.threaded_draws),
             full_ ? full_->world_target_width : 0U,
             full_ ? full_->world_target_height : 0U,
             full_ ? full_->drawn_plan.factor : 0U

@@ -634,6 +634,12 @@ class ModelStage {
     /// @return completed body and shadow emission counts
     [[nodiscard]] const BodyLodCounts& body_lod_counts() const noexcept;
 
+    /// Returns the model draws the drawing threads gathered for the frame
+    /// being built (prepare_draws); the frame's other model draws gather as
+    /// they are emitted.
+    /// @return the draws gathered on the threads; 0 when the threads gathered none
+    [[nodiscard]] std::size_t threaded_draw_count() const noexcept;
+
     /// Admits current cached images for this view and uploads each dirty page once.
     /// @param inputs immutable frame state shared with subsequent model emission
     /// @param view the view subsequent emission uses

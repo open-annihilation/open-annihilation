@@ -2034,6 +2034,8 @@ struct ModelStage::Impl {
     std::vector<ModelDrawScratch> thread_scratch;
     /// The places in the list's models of the draws prepare_draws gathers.
     std::vector<uint32_t> prepared_jobs;
+    /// The draws the threads gathered for the frame being built.
+    std::size_t threaded_draws{};
     std::vector<FixedVector3> points;
     std::vector<gw::PixelPoint> projected;
     oa::formats::gaf::RenderedFrame rendered;
@@ -6778,6 +6780,10 @@ const BodyLodCounts& ModelStage::body_lod_counts() const noexcept {
     return impl_->body_lod_counts;
 }
 
+std::size_t ModelStage::threaded_draw_count() const noexcept {
+    return impl_->threaded_draws;
+}
+
 void ModelStage::set_growth_hooks(const gw::GrowthHooks& hooks) noexcept {
     pages_.set_growth_hooks(hooks);
     bright_pages_.set_growth_hooks(hooks);
@@ -6807,6 +6813,7 @@ void ModelStage::prepare_draws(
 ) {
     namespace job_pool = oa::platform::job_pool;
     auto& impl = *impl_;
+    impl.threaded_draws = 0;
     if (pool == nullptr || pool->threads() < 2 || inputs.draws == nullptr)
         return;
     const WorldDrawList& list = *inputs.draws;
@@ -6831,6 +6838,7 @@ void ModelStage::prepare_draws(
     }
     if (jobs.size() < least_prepared_draws)
         return;
+    impl.threaded_draws = jobs.size();
     const uint32_t threads = std::min(pool->threads(), job_pool::max_threads);
     if (impl.thread_scratch.size() < threads)
         impl.thread_scratch.resize(threads);

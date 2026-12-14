@@ -2870,6 +2870,8 @@ bool Runtime::present_full_match_layers(bool dialogs) {
                 card_counts.target_pixels = static_cast<double>(full.world_target_width) *
                                             full.world_target_height * full.world_target_factor *
                                             full.world_target_factor;
+            card_counts.model_draws = static_cast<double>(models.draws.models.size());
+            card_counts.threaded_draws = static_cast<double>(full.models.threaded_draw_count());
             bench_timers::count_card_frame(card_counts);
         }
         const auto finish_start = std::chrono::steady_clock::now();

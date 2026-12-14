@@ -207,6 +207,8 @@ struct CardFrameCounts {
     double page_bytes{};      ///< texel bytes sent to the card's pages
     double overlay_bytes{};   ///< bytes of the overlay's rows uploaded
     double target_pixels{};   ///< pixels of the world target drawn through, at its factor
+    double model_draws{};     ///< the draw list's units and 3D features
+    double threaded_draws{};  ///< of them, those the drawing threads gathered
 };
 
 /// What the timers have summed since they were last cleared.
@@ -255,6 +257,8 @@ add_card_counts(CardFrameCounts& sum, const CardFrameCounts& more, double factor
     sum.page_bytes += factor * more.page_bytes;
     sum.overlay_bytes += factor * more.overlay_bytes;
     sum.target_pixels += factor * more.target_pixels;
+    sum.model_draws += factor * more.model_draws;
+    sum.threaded_draws += factor * more.threaded_draws;
 }
 
 /// Returns what the timers summed between two readings of their totals.
