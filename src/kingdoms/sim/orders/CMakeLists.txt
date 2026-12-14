@@ -117,7 +117,14 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-air-strike
     COMMAND oa-kingdoms-sim-orders-13-test)
-  add_executable(oa-kingdoms-sim-orders-14-test tests/sim-orders-14_test.cpp)
+  # Observe direct calls in this test alone, including destruction of an empty order.
+  add_executable(oa-kingdoms-sim-orders-14-test tests/sim-orders-14_test.cpp src/sim-orders-14.cpp)
+  target_compile_definitions(oa-kingdoms-sim-orders-14-test PRIVATE
+    order_destroy=checked_destroy
+    order_queue_at_head=checked_queue
+    net_send_unit_activity=checked_activity
+    sim_choose_order_script=checked_choice
+    random_bounded=checked_draw)
   target_link_libraries(oa-kingdoms-sim-orders-14-test
     PRIVATE oa-kingdoms-sim-orders oa::base::game_math oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-vtol-build

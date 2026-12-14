@@ -9,9 +9,13 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/orders/order_pieces.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 namespace oa::kingdoms::sim::orders {
@@ -21,81 +25,6 @@ inline constexpr std::array<std::string_view, 0> vtol_build_not_implemented = {}
 
 /// One world point. x, y, then z.
 using VtolVec3 = oa::kingdoms::sim::map::CellPoint;
-
-/// One order a VTOL builder or reclaimer is carrying out. 0x72 bytes.
-///
-/// A reference to another record is a 32-bit slot. The caller resolves a slot
-/// through the hooks before a routine follows it. `pieces` is the move word at
-/// byte 6. `marks` is the later word. `subject` is the dword a retarget clears
-/// through; the clear writes `target` and `gap`, not `subject` itself.
-#pragma pack(push, 1)
-
-struct VtolBuildOrder {
-    uint32_t method{};
-    uint8_t kind{};
-    uint8_t state{};
-    uint32_t pieces{};
-    int32_t wake_tick{};
-    uint32_t bound{};
-    uint32_t subject{};
-    uint32_t target{};
-    uint32_t gap{};
-    uint32_t self_ref{};
-    int32_t pos_x{};
-    int32_t pos_y{};
-    int32_t pos_z{};
-    int16_t mark_x{};
-    int16_t mark_z{};
-    uint32_t carried{};
-    int32_t corner0_x{};
-    int32_t corner0_y{};
-    int32_t corner0_z{};
-    int32_t corner1_x{};
-    int32_t corner1_y{};
-    int32_t corner1_z{};
-    int32_t phase{};
-    int32_t wait{};
-    int32_t extra{};
-    uint32_t marks{};
-    uint32_t opened{};
-    uint32_t link_pad{};
-    uint32_t next{};
-    uint32_t tail_a{};
-    uint32_t tail_b{};
-};
-
-#pragma pack(pop)
-
-OA_ASSERT_SIZE(VtolBuildOrder, 0x72);
-OA_ASSERT_OFFSET(VtolBuildOrder, kind, 0x04);
-OA_ASSERT_OFFSET(VtolBuildOrder, state, 0x05);
-OA_ASSERT_OFFSET(VtolBuildOrder, pieces, 0x06);
-OA_ASSERT_OFFSET(VtolBuildOrder, subject, 0x12);
-OA_ASSERT_OFFSET(VtolBuildOrder, target, 0x16);
-OA_ASSERT_OFFSET(VtolBuildOrder, gap, 0x1a);
-OA_ASSERT_OFFSET(VtolBuildOrder, pos_x, 0x22);
-OA_ASSERT_OFFSET(VtolBuildOrder, pos_y, 0x26);
-OA_ASSERT_OFFSET(VtolBuildOrder, pos_z, 0x2a);
-OA_ASSERT_OFFSET(VtolBuildOrder, corner0_x, 0x36);
-OA_ASSERT_OFFSET(VtolBuildOrder, corner0_y, 0x3a);
-OA_ASSERT_OFFSET(VtolBuildOrder, corner0_z, 0x3e);
-OA_ASSERT_OFFSET(VtolBuildOrder, corner1_x, 0x42);
-OA_ASSERT_OFFSET(VtolBuildOrder, corner1_y, 0x46);
-OA_ASSERT_OFFSET(VtolBuildOrder, corner1_z, 0x4a);
-OA_ASSERT_OFFSET(VtolBuildOrder, phase, 0x4e);
-OA_ASSERT_OFFSET(VtolBuildOrder, wait, 0x52);
-OA_ASSERT_OFFSET(VtolBuildOrder, extra, 0x56);
-OA_ASSERT_OFFSET(VtolBuildOrder, marks, 0x5a);
-OA_ASSERT_OFFSET(VtolBuildOrder, next, 0x66);
-
-/// Twelve integer arguments of a filled order, first argument first.
-///
-/// Argument 2 is a point the fill reads during the call. It is `point`, not
-/// `word[2]`: that address belongs to the caller and is not an integer slot.
-struct FillWords {
-    uintptr_t word[12]{};
-    const VtolVec3* point{};
-};
 
 /// Ten words of a mobile-build issue, first argument first.
 ///
@@ -175,19 +104,11 @@ struct VtolBuildHooks {
     /// Unit named by a target slot. A zero slot is not looked up.
     KingdomsUnit* (*unit_from_ref)(void* context, uint32_t ref){};
 
-    /// Order named by a next slot. A zero slot is the end of the list.
-    VtolBuildOrder* (*order_from_ref)(void* context, uint32_t ref){};
-
     /// Inclusive units of one seat. The begin and end slots are references.
     VtolUnitSpan (*seat_units)(void* context, const KingdomsPlayer& seat){};
 
     /// Low byte written for a script name. Zero means the name is absent.
     uint8_t (*find_named_index)(void* context, const char* name){};
-
-    /// Adjusts a piece count. A zero index, and a zero amount, leave the count.
-    void (*adjust_piece_count)(
-        void* context, uint8_t index, KingdomsUnit& unit, uint32_t id, int32_t amount
-    ){};
 
     /// Issues one mobile build. The return is a byte.
     uint8_t (*issue_mobile)(void* context, const IssueCall& call){};
@@ -220,27 +141,8 @@ struct VtolBuildHooks {
         void* context, const KingdomsUnitDef& definition, uint32_t packed_cell
     ){};
 
-    /// Storage of `bytes`. Null is a real result on a goal path and on a reclaim
-    /// search. A null result ends the program on a formation order and on a step-out.
-    void* (*allocate)(void* context, uint32_t bytes){};
-
-    /// Fills `storage` from twelve words and returns the order. The return is the
-    /// order that is queued, which is this pointer.
-    VtolBuildOrder* (*fill_order)(void* context, VtolBuildOrder& storage, const FillWords& words){};
-
-    /// Queues an order on a unit. A null order returns without queueing.
-    void (*queue_order)(void* context, KingdomsUnit& unit, VtolBuildOrder* order){};
-
-    /// Drops an order whose kind byte is zero.
-    void (*discard_order)(void* context, VtolBuildOrder& order){};
-
-    /// Releases the storage of a discarded order.
-    void (*free_order)(void* context, VtolBuildOrder* order){};
-
     /// Builds a goal from a point. The return is the goal, which may not be `storage`.
-    void* (*init_goal)(
-        void* context, void* storage, VtolBuildOrder& order, const VtolVec3& point
-    ){};
+    void* (*init_goal)(void* context, void* storage, KingdomsOrder& order, const VtolVec3& point){};
 
     /// Stores a limit word on a goal and marks byte 8 with 0x10. A null goal is passed through.
     void (*set_goal_limit)(void* context, void* goal, uint16_t limit){};
@@ -252,7 +154,7 @@ struct VtolBuildHooks {
     void* (*bind_area_goal)(
         void* context,
         void* storage,
-        VtolBuildOrder& order,
+        KingdomsOrder& order,
         const VtolVec3& point,
         const VtolVec3& zero
     ){};
@@ -261,17 +163,11 @@ struct VtolBuildHooks {
     void (*aim_goal)(void* context, void* goal, uint16_t heading){};
 
     /// Attaches a goal to an order. The goal may be null.
-    void (*attach_goal)(void* context, VtolBuildOrder& order, void* goal){};
-
-    /// Sets the order's ready state. The argument is a whole register.
-    void (*set_order_state)(void* context, VtolBuildOrder& order, int32_t state){};
-
-    /// Writes the low byte of a script name into the order's kind.
-    void (*retarget)(void* context, VtolBuildOrder& order, uint8_t index){};
+    void (*attach_goal)(void* context, KingdomsOrder& order, void* goal){};
 
     /// Clears the order's target and the following dword. The argument is zero.
-    /// The object is the subject dword; the two stores land four and eight bytes later.
-    void (*clear_subject)(void* context, VtolBuildOrder& order, int32_t value){};
+    /// The object is the callback word; the two stores land four and eight bytes later.
+    void (*clear_subject)(void* context, KingdomsOrder& order, int32_t value){};
 
     /// Nonzero begins the flight. Zero gives the build up when the wait is high.
     int32_t (*begin_query)(void* context, KingdomsUnit& unit, KingdomsUnit& target){};
@@ -279,15 +175,14 @@ struct VtolBuildHooks {
     /// Notifies the unit. The mobile build passes 3.
     void (*notify_unit)(void* context, KingdomsUnit& unit, int32_t code){};
 
-    /// Toggles an activity. The two numbers are the pair the call pushes.
-    void (*set_activity)(void* context, KingdomsUnit& unit, int32_t first, int32_t second){};
-
     /// Turns toward a heading delta. Only the low 16 bits of the delta change.
-    void (*turn_toward)(void* context, KingdomsUnit& unit, VtolBuildOrder& order, uint32_t delta){};
+    /// The declared start-building routine starts a named script instead, so
+    /// this call stays a hook.
+    void (*turn_toward)(void* context, KingdomsUnit& unit, KingdomsOrder& order, uint32_t delta){};
 
     /// Starts a flight. The two trailing numbers are zero.
     void (*begin_flight)(
-        void* context, KingdomsUnit& unit, VtolBuildOrder& order, int32_t zero, int32_t zero_tail
+        void* context, KingdomsUnit& unit, KingdomsOrder& order, int32_t zero, int32_t zero_tail
     ){};
 
     /// Runs a named script on the unit. The object is the unit's script reference.
@@ -316,20 +211,6 @@ struct VtolBuildHooks {
         VtolVec3& out
     ){};
 
-    /// Plots the cell of a point. The whole register is compared.
-    int32_t (*plot_cell)(void* context, const VtolVec3& point){};
-
-    /// Picks a script. The return points at the script byte. A null return ends the program.
-    const uint8_t* (*pick_script)(
-        void* context,
-        uint8_t* slot,
-        int32_t code,
-        KingdomsUnit& unit,
-        int32_t zero,
-        const VtolVec3& point,
-        int32_t zero_tail
-    ){};
-
     /// Heading from the first point to the second. The whole register is returned.
     /// Sine and cosine use only the low 16 bits.
     uint32_t (*heading_between)(void* context, const VtolVec3& first, const VtolVec3& second){};
@@ -339,11 +220,6 @@ struct VtolBuildHooks {
 
     /// Releases a follow. Called when the next order cannot keep it.
     void (*release_follow)(void* context, KingdomsUnit& unit){};
-
-    /// Writes the sum of two points into `out` and returns `out`. A null return ends the program.
-    const VtolVec3* (*add_offset)(
-        void* context, VtolVec3& out, const VtolVec3& base, const VtolVec3& delta
-    ){};
 };
 
 /// Piece extent of a VTOL. A road motion word scales by the road multiplier, a
@@ -374,6 +250,7 @@ void sim_issue_build_by_name(
     KingdomsUnit& unit,
     int32_t amount,
     const KingdomsGame& game,
+    OrderPieceEnv& pieces,
     const VtolBuildHooks& hooks
 );
 
@@ -387,12 +264,18 @@ void sim_issue_build_by_name(
     KingdomsGame& game,
     const KingdomsUnitDef* definitions,
     int32_t definition_count,
+    OrderQueueEnv& env,
     const VtolBuildHooks& hooks
 );
 
 /// One step of a VTOL reclaim. A live target returns 7. The third word is ignored.
 [[nodiscard]] int32_t sim_order_vtol_reclaim(
-    KingdomsUnit& unit, VtolBuildOrder& order, uint32_t order_bits, const VtolBuildHooks& hooks
+    KingdomsUnit& unit,
+    KingdomsOrder& order,
+    uint32_t order_bits,
+    OrderQueueEnv& env,
+    std::span<const oa::kingdoms::sim::map::MapPlot> plots,
+    const VtolBuildHooks& hooks
 );
 
 /// One step of a VTOL reclaim over an area.
@@ -401,11 +284,12 @@ void sim_issue_build_by_name(
 /// with the match altitude limit and is not read from the unit record.
 [[nodiscard]] int32_t sim_order_vtol_reclaim_area(
     KingdomsUnit& unit,
-    VtolBuildOrder& order,
+    KingdomsOrder& order,
     uint32_t order_bits,
     int32_t altitude_stamp,
     KingdomsGame& game,
     uint32_t& random_state,
+    OrderQueueEnv& env,
     const VtolBuildHooks& hooks
 );
 
@@ -415,11 +299,12 @@ void sim_issue_build_by_name(
 /// `stage` on the unit chooses the step-out. The third word is the order bits.
 [[nodiscard]] int32_t sim_order_vtol_mobile_build(
     KingdomsUnit& unit,
-    VtolBuildOrder& order,
+    KingdomsOrder& order,
     uint32_t order_bits,
     int32_t altitude_stamp,
     KingdomsGame& game,
     uint32_t& random_state,
+    OrderQueueEnv& env,
     const VtolBuildHooks& hooks
 );
 

@@ -5703,14 +5703,17 @@ void fake_destroy(void*, OrderPiece&) {
 }
 
 // The issue by name asks for the type, then adjusts the count by the amount it was given,
-// which the game's call received as its third word.
+// which the game's call received as its third word. An empty piece list issues that amount.
 int64_t g_amount = 0;
+// Set when the type is asked for, cleared when the amount is issued: the gate always issues.
+bool g_issue_owed = false;
 
 uint16_t fake_type_id(void*, const char* name) {
     const Row& row = expect("issue_by_name");
     same_ref(row.args[0], name, "issue by name: name");
     same_ref(row.args[1], t.unit, "issue by name: unit");
     g_amount = row.args[2].offset;
+    g_issue_owed = true;
     return 1;
 }
 
@@ -5718,9 +5721,28 @@ uint8_t fake_named_index(void*, const char*) {
     return 1;
 }
 
-void fake_adjust(void*, uint8_t, KingdomsUnit& unit, uint32_t, int32_t amount) {
+const OrderScript* fake_script(void*, uint8_t) {
+    static const OrderScript script{};
+    return &script;
+}
+
+void fake_issue_built(
+    void*,
+    uint32_t,
+    uint32_t,
+    KingdomsUnit& unit,
+    uint32_t,
+    uint32_t,
+    uint32_t,
+    int32_t amount,
+    uint32_t,
+    uint32_t,
+    uint32_t,
+    uint32_t
+) {
     if (&unit != t.unit || amount != g_amount)
         fail("issue by name: amount");
+    g_issue_owed = false;
 }
 
 // Resolvers.
@@ -5797,6 +5819,8 @@ void bind() {
     t.pieces.store = &t.store;
     t.pieces.draw_state = &t.random;
     t.pieces.hooks.destroy_piece = fake_destroy;
+    t.pieces.hooks.script_by_kind = fake_script;
+    t.pieces.hooks.issue_built = fake_issue_built;
     h.pieces = &t.pieces;
 
     t.map_world = {};
@@ -5811,7 +5835,6 @@ void bind() {
     t.build_hooks = {};
     t.build_hooks.type_id = fake_type_id;
     t.build_hooks.find_named_index = fake_named_index;
-    t.build_hooks.adjust_piece_count = fake_adjust;
     h.build_by_name = &t.build_hooks;
 }
 
@@ -5890,6 +5913,11 @@ void ready() {
 /// Every call the game made was made, and the draw state is the game's.
 template <typename Case>
 void finish(const Case& c) {
+    if (g_issue_owed) {
+        std::printf("case %s: the type was asked for and no amount was issued\n", t.name);
+        OA_CHECK(false);
+        g_issue_owed = false;
+    }
     while (t.next < t.row_count && skipped(t.rows[t.next].called))
         ++t.next;
     if (t.next != t.row_count) {

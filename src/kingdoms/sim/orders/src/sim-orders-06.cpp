@@ -1136,7 +1136,12 @@ void sim_gate_building_build(
         }
     }
     sim_issue_build_by_name(
-        definition->unitname, unit, 1, game, present(hooks.build_by_name, "build-by-name calls")
+        definition->unitname,
+        unit,
+        1,
+        game,
+        present(hooks.pieces, "order pieces"),
+        present(hooks.build_by_name, "build-by-name calls")
     );
 }
 
