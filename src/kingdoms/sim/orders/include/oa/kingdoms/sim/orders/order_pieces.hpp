@@ -4,9 +4,10 @@
 // The piece on a unit's order queue: allocating it, stepping it, and dropping it.
 #pragma once
 
-#include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/orders/issue_orders.hpp"
+#include "oa/kingdoms/sim/orders/order_choice.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 
 #include <array>
@@ -18,13 +19,9 @@
 
 namespace oa::kingdoms::sim::orders {
 
-/// Bytes in one order piece. Slot 0 of a store is never handed out, so a list
-/// index of 0 means there is no piece.
-inline constexpr std::size_t order_piece_bytes = 0x72;
-
-/// Bytes in one order script. The handler pointer does not fit a host pointer,
-/// so the script record published here is the part this unit reads.
-inline constexpr std::size_t order_script_bytes = 0x19;
+/// Earlier names still used by units that share these records.
+using OrderPiece = KingdomsOrder;
+using OrderScript = ScriptKind;
 
 /// Bit 12 of KingdomsUnit::flags. While it is set, the order is not stepped.
 /// The unit record does not name this bit yet.
@@ -48,7 +45,7 @@ inline constexpr uint32_t k_piece_not_head = 0x8000u;
 /// Piece mark. Set when a piece is queued from a type byte.
 inline constexpr uint32_t k_piece_typed = 0x2000u;
 
-/// Piece mark. The low byte's bit 3. The gated value is returned when it is set.
+/// Piece mark. The low byte's bit 3. The target is returned when it is set.
 inline constexpr uint32_t k_piece_gated = 0x8u;
 
 /// Piece mark. Cleared by the piece-bit clear. Callers ignore the returned marks.
@@ -59,9 +56,6 @@ inline constexpr uint32_t k_piece_follow = 0x00400000u;
 
 /// Low bit of a piece gate. Sleep sets it.
 inline constexpr uint32_t k_gate_sleep = 0x1u;
-
-/// Low bit of the wake marks. Set when the sim tick reaches the wake.
-inline constexpr uint32_t k_wake_reached = 0x1u;
 
 /// Wake tick stored once the sim tick has reached the previous wake.
 inline constexpr uint32_t k_wake_passed = 0xffffffffu;
@@ -88,9 +82,9 @@ inline constexpr uint8_t k_order_code_hold = 5;
 inline constexpr uint8_t k_order_code_build = 10;
 inline constexpr uint8_t k_order_code_stop = 14;
 
-/// Script-choice kinds. 8 asks for the order. 2 asks for the move.
-inline constexpr uint32_t k_choose_order = 8;
-inline constexpr uint32_t k_choose_move = 2;
+/// Command codes for helping a unit and moving to a point.
+inline constexpr uint32_t k_help_command = 8;
+inline constexpr uint32_t k_move_command = 2;
 
 /// Kind byte of a posted self-destruct line.
 inline constexpr uint32_t k_posted_line_kind = 1;
@@ -107,83 +101,24 @@ inline constexpr int32_t k_result_clear = 7;
 inline constexpr int32_t k_result_remove = 8;
 inline constexpr int32_t k_result_follow = 9;
 
-#pragma pack(push, 1)
+/// Budget 40,003 slots for the match. Ten seats of up to 500 units share
+/// the pool. Use the match runtime's reserve of four orders per unit, allowing two
+/// pieces per command (move then help), two under construction and slot
+/// zero for null. A unit can use more than its share. The game allocates
+/// each piece on the heap without a queue limit and can keep going when
+/// the engine ends the program on a full store.
+inline constexpr uint32_t order_piece_slots =
+    OA_KINGDOMS_PLAYER_COUNT * OA_KINGDOMS_UNIT_MODULUS_MAX * 4 * 2 + 2 + 1;
 
-/// One order piece. Lists store the slot index, and 0 means the end.
-struct OrderPiece {
-    uint8_t carried_before_kind[4]{};
-    uint8_t kind{};
-    uint8_t step{};
-    uint32_t gate{};
-    uint32_t wake_tick{};
-    uint32_t handler_arg{};
-    uint8_t carried_after_arg[4]{};
-    uint32_t gated_value{};
-    uint8_t carried_before_anchor[0x14]{};
-    uint16_t anchor_x{};
-    uint16_t anchor_z{};
-    uint8_t carried_after_anchor[4]{};
-    uint8_t carried_before_parameter[0x18]{};
-    uint32_t parameter{};
-    int32_t amount{};
-    uint8_t carried_after_amount[4]{};
-    uint32_t marks{};
-    uint8_t carried_after_marks[8]{};
-    uint32_t next{};
-    uint32_t wake_marks{};
-    uint8_t carried_tail[4]{};
-};
+/// Slots and allocation bytes supplied by the match. Capacity includes slot
+/// zero. A smaller store can be supplied for a smaller match.
+using OrderPieceStore = OrderStore;
 
-OA_ASSERT_SIZE(OrderPiece, order_piece_bytes);
-OA_ASSERT_OFFSET(OrderPiece, kind, 0x4);
-OA_ASSERT_OFFSET(OrderPiece, step, 0x5);
-OA_ASSERT_OFFSET(OrderPiece, gate, 0x6);
-OA_ASSERT_OFFSET(OrderPiece, wake_tick, 0xa);
-OA_ASSERT_OFFSET(OrderPiece, handler_arg, 0xe);
-OA_ASSERT_OFFSET(OrderPiece, gated_value, 0x16);
-OA_ASSERT_OFFSET(OrderPiece, anchor_x, 0x2e);
-OA_ASSERT_OFFSET(OrderPiece, anchor_z, 0x30);
-OA_ASSERT_OFFSET(OrderPiece, parameter, 0x4e);
-OA_ASSERT_OFFSET(OrderPiece, amount, 0x52);
-OA_ASSERT_OFFSET(OrderPiece, marks, 0x5a);
-OA_ASSERT_OFFSET(OrderPiece, next, 0x66);
-OA_ASSERT_OFFSET(OrderPiece, wake_marks, 0x6a);
+/// One seat can select at most its 500 units. The game's selection grows
+/// on the heap. At capacity the engine ends where that list could grow.
+inline constexpr uint32_t selected_unit_slots = OA_KINGDOMS_UNIT_MODULUS_MAX;
 
-/// Script record. `code` is the standing-order id. `marks` bit 9 selects the
-/// excluded unit, and bit 1 moves the target toward the unit. `marks` also
-/// selects the flagged list when its flagged bit is set.
-using OrderScript = ScriptKind;
-
-OA_ASSERT_SIZE(OrderScript, order_script_bytes);
-
-#pragma pack(pop)
-
-/// Caller-owned piece slots. The program grows a heap and names no cap; the
-/// caller bounds the store. The 100-step limit is a call cap, not a pool size.
-/// Slot 0 is never allocated.
-struct OrderPieceStore {
-    OrderPiece* pieces{};
-    uint8_t* used{};
-    uint32_t capacity{};
-};
-
-/// Words passed to the piece constructor. Only the low byte of `kind` is stored.
-/// This unit leaves both zero groups at zero.
-struct OrderConstruct {
-    uint32_t kind{};
-    /// Command for an order piece, or the carrier reference for BECARRIED.
-    uint32_t command_or_carrier{};
-    const int32_t* position{};
-    uint32_t parameter{};
-    int32_t amount{};
-    /// Sign-extended sight, zero-extended maneuver leash, or zero.
-    uint32_t distance{};
-    uint32_t first_zeros[3]{};
-    uint32_t second_zeros[3]{};
-};
-
-/// Selected units for one self-destruct. The program grows a heap and names no
-/// cap; the caller bounds the buffer.
+/// Selection scratch space, one pointer per unit of the local seat.
 struct SelectedUnits {
     KingdomsUnit** units{};
     uint32_t capacity{};
@@ -199,13 +134,17 @@ struct SelectedUnits {
 
 /// Appends one selected unit. A full buffer ends the program naming the list.
 inline void selection_push(SelectedUnits& selected, KingdomsUnit* unit) noexcept {
-    if (selected.count >= selected.capacity) {
+    if (selected.units == nullptr) {
+        std::fputs("missing selected unit array\n", stderr);
+        std::abort();
+    }
+    if (selected.count >= selected.capacity || selected.count >= selected_unit_slots) {
         end_list_full("selected units");
     }
     selected.units[selected.count++] = unit;
 }
 
-/// Calls into the order queue, the script table, and the chat line.
+/// Calls into the script table, unit tables, selection and chat.
 ///
 /// An unset call ends the program and names the call. It does not skip.
 struct OrderPieceHooks {
@@ -213,7 +152,7 @@ struct OrderPieceHooks {
 
     /// Script record for a kind byte. The program always returns a record.
     /// A null record ends the program naming this call.
-    const OrderScript* (*script_by_kind)(void* context, uint8_t kind){};
+    const ScriptKind* (*script_by_kind)(void* context, uint8_t kind){};
 
     /// Script id for a name, or 0 when the name is absent. The low byte is the id.
     uint8_t (*script_id_by_name)(void* context, const char* name){};
@@ -225,62 +164,15 @@ struct OrderPieceHooks {
     /// argument, the piece, and the mask, and the handler consumes all three.
     int32_t (*run_handler)(
         void* context,
-        const OrderScript& script,
+        const ScriptKind& script,
         uint32_t argument,
-        OrderPiece& piece,
+        KingdomsOrder& piece,
         uint32_t mask
     ){};
 
-    /// Builds a piece in `storage` and returns that same piece. A null return
-    /// ends the program naming this call. The caller treats a zero kind byte as
-    /// failure and destroys the piece.
-    OrderPiece* (*construct_piece)(
-        void* context, OrderPiece& storage, const OrderConstruct& words
-    ){};
-
-    /// Drops the piece's script and target. The caller then returns the slot.
-    /// Does not unlink the piece.
-    void (*destroy_piece)(void* context, OrderPiece& piece){};
-
-    /// Queues the piece. A zero kind is the caller's failure path and is not
-    /// passed here. The piece's marks choose the flagged or the primary list.
-    void (*queue_piece)(void* context, KingdomsUnit& unit, OrderPiece& piece){};
-
-    /// Unlinks the piece, sets the not-head mark when it was not the head, and
-    /// destroys it. The list head is the following piece when the head was removed.
-    void (*unlink_piece)(void* context, KingdomsUnit& unit, OrderPiece& piece){};
-
-    /// Moves the piece to the tail of the primary list.
-    void (*move_piece_to_tail)(void* context, KingdomsUnit& unit, OrderPiece& piece){};
-
-    /// Issues a built piece. The words are the type, a one, the unit, two zeros,
-    /// the parameter, the amount, and four zeros.
-    void (*issue_built)(
-        void* context,
-        uint32_t type_word,
-        uint32_t count,
-        KingdomsUnit& unit,
-        uint32_t zero_a,
-        uint32_t zero_b,
-        uint32_t parameter,
-        int32_t amount,
-        uint32_t zero_c,
-        uint32_t zero_d,
-        uint32_t zero_e,
-        uint32_t zero_f
-    ){};
-
-    /// Chooses a script id. Returns 0 when none applies. `kind` is the order
-    /// choice or the move choice. `position` is the unit position, or null.
-    /// The last word is 0.
-    uint8_t (*choose_script)(
-        void* context,
-        uint32_t kind,
-        KingdomsUnit& unit,
-        uint32_t command,
-        const int32_t* position,
-        uint32_t trailing
-    ){};
+    /// Resolves a nonzero carrier slot in the match's unit table.
+    /// A missing unit ends the program.
+    KingdomsUnit* (*unit_for_ref)(void* context, oa_ref32 carrier){};
 
     /// Definition named by a unit's def slot. A null definition ends the program
     /// naming this call, because the mission and the distances are read from it.
@@ -290,21 +182,10 @@ struct OrderPieceHooks {
     /// this call, because the seat is dereferenced.
     const KingdomsPlayer* (*player_for_seat)(void* context, oa_ref32 seat){};
 
-    /// Writes the selected units through selection_push.
-    void (*fill_selected)(void* context, SelectedUnits& selected){};
-
-    /// Issues a build or a move at `mouse`, which is the match mouse position.
-    /// The other words are zero except `script_id`.
-    void (*issue_build_or_move)(
-        void* context,
-        int32_t* mouse,
-        uint32_t zero_a,
-        uint32_t script_id,
-        uint32_t zero_b,
-        uint32_t zero_c,
-        uint32_t zero_d,
-        uint32_t zero_e
-    ){};
+    /// Reports each selected unit to append(output, unit) in list order.
+    /// The output and callback are valid only during this call.
+    using AppendSelected = void (*)(void* output, KingdomsUnit* unit);
+    void (*fill_selected)(void* context, void* output, AppendSelected append){};
 
     /// Text looked up by key. The returned pointer is posted. One argument.
     const char* (*lookup_text)(void* context, const char* key){};
@@ -322,10 +203,21 @@ struct OrderPieceHooks {
 /// the state the tick owns. A sleep with no state ends the program naming
 /// `draw_state`.
 struct OrderPieceEnv {
-    KingdomsGame* game{};
-    OrderPieceStore* store{};
+    /// The match owns a single order pool, cursor and usage table for both lists.
+    OrderQueueEnv* queue{};
     uint32_t* draw_state{};
     OrderPieceHooks hooks{};
+    /// Choice inputs for the help and move commands.
+    OrderChoiceHooks choice{};
+    OrderChoiceView view{};
+    uint8_t assist_mode{};
+    /// Match tables, work lists and second generator used when issuing SELFDESTRUCT.
+    /// The issue hooks and tables use this same queue and its nodes.
+    const IssueTables* issue_tables{};
+    const IssueOrderHooks* issue_hooks{};
+    UnitList* collected{};
+    UnitList* local_units{};
+    uint32_t* crt_seed{};
 };
 
 /// Clears the piece-clear mark when it is set.
@@ -335,9 +227,9 @@ struct OrderPieceEnv {
 ///
 /// @param piece piece whose marks are tested
 /// @return the marks after the clear
-uint32_t sim_clear_piece_bit(uint32_t /*ignored*/, OrderPiece& piece) noexcept;
+uint32_t sim_clear_piece_bit(uint32_t /*ignored*/, KingdomsOrder& piece) noexcept;
 
-/// Marks of the primary piece, or 0 when the unit or that piece is absent.
+/// Returns the marks of the primary piece, or 0 when the unit or that piece is absent.
 ///
 /// @param unit unit, or null
 /// @param store slots the unit's list indexes
@@ -345,11 +237,11 @@ uint32_t sim_clear_piece_bit(uint32_t /*ignored*/, OrderPiece& piece) noexcept;
 [[nodiscard]] uint32_t
 sim_current_piece_flags(const KingdomsUnit* unit, const OrderPieceStore& store) noexcept;
 
-/// Gated value of the primary piece when its marks' low byte has the gated bit.
+/// Returns the target of the primary piece when its marks' low byte has the gated bit.
 ///
 /// @param unit unit, or null
 /// @param store slots the unit's list indexes
-/// @return the gated value, or 0 when the bit is clear or there is no piece
+/// @return the target, or 0 when the bit is clear or there is no piece
 [[nodiscard]] uint32_t
 sim_piece_value_if_bit(const KingdomsUnit* unit, const OrderPieceStore& store) noexcept;
 
@@ -360,21 +252,21 @@ sim_piece_value_if_bit(const KingdomsUnit* unit, const OrderPieceStore& store) n
 /// @param piece piece to put to sleep
 /// @param delay ticks added to the sim tick
 /// @param game match whose sim tick is read
-void sim_sleep_piece(OrderPiece& piece, uint32_t delay, const KingdomsGame& game) noexcept;
+void sim_sleep_piece(KingdomsOrder& piece, uint32_t delay, const KingdomsGame& game) noexcept;
 
-/// Whether an order code may run. Only the low byte is compared.
+/// Checks whether an order code may run. Only the low byte is compared.
 ///
 /// @param code order code; codes 5, 10, and 14 do not pass
 /// @return 0 when the code does not pass, and 1 otherwise
 [[nodiscard]] uint32_t sim_order_code_passes(uint32_t code) noexcept;
 
-/// First piece of `type_word`'s low byte on the list the script record selects.
+/// Finds the first piece of `type_word`'s low byte on the list the script record selects.
 ///
 /// @param unit unit whose lists are walked
 /// @param type_word kind in the low byte
 /// @param env script table and piece store
 /// @return the piece, or null when none matches
-[[nodiscard]] OrderPiece*
+[[nodiscard]] KingdomsOrder*
 sim_find_piece(KingdomsUnit& unit, uint32_t type_word, const OrderPieceEnv& env);
 
 /// Drops primary pieces. A zero flag keeps a piece whose marks' low byte has the
@@ -383,15 +275,15 @@ sim_find_piece(KingdomsUnit& unit, uint32_t type_word, const OrderPieceEnv& env)
 ///
 /// @param unit unit whose lists are walked
 /// @param flag zero keeps marked pieces; any other value also clears the flagged list
-/// @param env piece store and the destroy and unlink calls
+/// @param env match queue and its order store
 void sim_drop_order_pieces(KingdomsUnit& unit, uint32_t flag, OrderPieceEnv& env);
 
 /// Adds `amount` to the last matching piece, or removes pieces for a negative amount.
 ///
-/// A positive amount adds to the last piece of that kind whose parameter matches,
-/// and a sum past the cap is stored as the cap. The add wraps at 32 bits, and a
-/// wrapped sum that is still at or under the cap is kept. A piece already at the
-/// cap is left alone. A different parameter, or no piece, issues a new one.
+/// A positive change checks the last piece of that kind. A piece already
+/// at the cap suppresses the request even if its parameter differs. Otherwise
+/// a missing piece or a different parameter issues a new order. A matching
+/// piece adds the change with 32-bit wrap, then clamps sums above the cap.
 /// A negative amount takes from the last piece of that kind and parameter. A
 /// piece whose amount is already negative is removed and the request continues.
 /// A request at or below the force amount, or a stored amount already at the cap,
@@ -401,28 +293,30 @@ void sim_drop_order_pieces(KingdomsUnit& unit, uint32_t flag, OrderPieceEnv& env
 /// @param type_word kind in the low byte; a zero byte returns without a call
 /// @param parameter parameter the existing piece must hold
 /// @param amount signed change; zero returns without a call
-/// @param env script table, store, and the issue and unlink calls
+/// @param env script table and match queue
 void sim_adjust_piece_count(
     KingdomsUnit& unit, uint32_t type_word, uint32_t parameter, int32_t amount, OrderPieceEnv& env
 );
 
-/// Queues the chosen order. Returns 1 when a piece is queued, and 0 otherwise.
+/// Submits the chosen order. A seat can reject it after construction.
 ///
 /// The order script is chosen first. A zero id returns 0. With no move-order
 /// bits and a zero extra, a move piece is queued at the unit position and then
 /// the order, whose distance is the sign-extended sight. With the maneuver
 /// move-order and a motion reference, the distance is the zero-extended maneuver
-/// leash. With the script move-order, only the order is queued. That path still
-/// copies the high half of the unit position into the piece. Any other
+/// leash. With the script move-order, only the order is queued. The two-piece paths
+/// copy the high words of x and z to the order. The order alone keeps
+/// the coordinates set during construction. Any other
 /// move-order, a zero motion on the maneuver path, or a nonzero extra returns 0.
 ///
 /// @param unit unit that receives the piece
-/// @param command command word stored on the order piece
+/// @param target unit to help, or null when no unit is targeted
 /// @param extra nonzero returns 0 after the first choice
-/// @param env choices, store, and the construct and queue calls
-/// @return 1 when the order piece was queued, otherwise 0
-[[nodiscard]] uint32_t
-sim_queue_chosen_script(KingdomsUnit& unit, uint32_t command, uint32_t extra, OrderPieceEnv& env);
+/// @param env choices and match queue
+/// @return 1 when the constructed order was submitted to the queue, otherwise 0
+[[nodiscard]] uint32_t sim_queue_chosen_script(
+    KingdomsUnit& unit, KingdomsUnit* target, uint32_t extra, OrderPieceEnv& env
+);
 
 /// Drops the unit's pieces and queues BECARRIED when it has a carrier.
 ///
@@ -430,7 +324,7 @@ sim_queue_chosen_script(KingdomsUnit& unit, uint32_t command, uint32_t extra, Or
 /// piece's second word is the carrier reference.
 ///
 /// @param unit unit that may be carried
-/// @param env store and the script, construct, and queue calls
+/// @param env script table and match queue
 void sim_queue_becarried(KingdomsUnit& unit, OrderPieceEnv& env);
 
 /// Queues a piece of the given kind and sets the typed mark.
@@ -438,8 +332,8 @@ void sim_queue_becarried(KingdomsUnit& unit, OrderPieceEnv& env);
 /// A zero low byte returns without allocating. The other constructor words are zero.
 ///
 /// @param unit unit that receives the piece
-/// @param type_word kind in the low byte; the full word is passed to the constructor
-/// @param env store and the construct and queue calls
+/// @param type_word kind in the low byte; the constructor receives this byte
+/// @param env match queue
 void sim_queue_typed_piece(KingdomsUnit& unit, uint32_t type_word, OrderPieceEnv& env);
 
 /// Steps the primary piece while the unit is alive and its orders are not held.
@@ -471,7 +365,7 @@ void sim_step_queued_pieces(KingdomsUnit& unit, OrderPieceEnv& env);
 ///
 /// An empty selection returns. When any selected unit has the piece, those
 /// pieces are unlinked and nothing is posted. Otherwise the order is issued at
-/// the match mouse and the engaged line is posted to the local seat. The first
+/// the match mouse with its current modifiers. The engaged line goes to the local seat. The first
 /// argument is not read.
 ///
 /// @param selected buffer the fill call appends to; the count is cleared first

@@ -13,9 +13,11 @@ collects allied ground units in map order and follows the first one.
 
 The library is the orders a Kingdoms unit is given. Twenty-three units, one
 source each. Units 04 to 08 hold the computer players' squads and build
-planning. 16 routines are named and have no body yet. VTOL patrol and air-to-air orders are declared. Air strike and air-to-ground orders have bodies. Reclaim, reclaim inside a rectangle, standby, wander, park, and a ground guard have bodies. The ground-orders unit holds the standing, cloak, park, and ground-move orders. The builder-squad
-routines and the VTOL formation orders and the landing orders are declared. Unit 26 holds the
-piece queue, the step, and self-destruct, and those routines are declared.
+planning. 18 routines are named and have no body yet. VTOL patrol and air-to-air orders are declared. Air strike and air-to-ground orders have bodies. Reclaim, reclaim inside a rectangle, standby, wander, park, and a ground guard have bodies. The ground-orders unit holds the standing, cloak, park, and ground-move orders. The builder-squad
+routines and the VTOL formation orders and the landing orders are declared. Unit 26 queues
+orders and handles self-destruct with the current mouse modifiers. Both lists
+use the shared order scheduler and the match's order slots. The script table's
+name and record lookups are not implemented yet.
 The squad-slot tallies are declared and implemented. Issuing a building and
 seeking a site have bodies, and `build_sites.hpp` holds the module's squad
 records (`SquadState`, `BuildSquad`, `BuildSquadTable`) in the game's layout. Choosing the order script for a command has a body. Unit 27 holds the seat sight grids, footprint grades, the chain mark, and order sounds. Releasing the seat sight grids, the footprint grade, the chain mark and the order sound have bodies; preparing them is declared and not implemented. Issuing a build or a move, the drag that picks its units, and the activity bits an order sets are declared and implemented.

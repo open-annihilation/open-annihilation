@@ -7,8 +7,10 @@
 #include "oa/kingdoms/sim/orders/order_pieces.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/sim/order_scheduler.hpp"
 
 #include <cstdint>
+#include <cstring>
 
 namespace oa::kingdoms::sim::orders {
 
@@ -25,126 +27,72 @@ void need(Call call, const char* name) {
     }
 }
 
-[[nodiscard]] OrderPiece* piece_at(OrderPieceStore& store, uint32_t index) {
-    if (index == 0) {
+[[noreturn]] void invalid_store(const char* message) {
+    std::fprintf(stderr, "%s\n", message);
+    std::abort();
+}
+
+[[nodiscard]] KingdomsOrder* piece_at(const OrderPieceStore& store, uint32_t index) {
+    if (index == 0)
         return nullptr;
-    }
-    if (store.pieces == nullptr || index >= store.capacity) {
+    if (store.orders == nullptr)
+        invalid_store("missing order piece array");
+    if (index >= store.capacity || index >= order_piece_slots)
+        invalid_store("order piece reference outside store");
+    return &store.orders[index];
+}
+
+[[nodiscard]] uint32_t slot_of(const OrderPieceStore& store, const KingdomsOrder& piece) {
+    return static_cast<uint32_t>(&piece - store.orders);
+}
+
+OrderQueueEnv& queue_of(const OrderPieceEnv& env) {
+    need(env.queue, "order queue");
+    const OrderStore* store = env.queue->orders;
+    if (store == nullptr || store->orders == nullptr || store->in_use == nullptr)
+        invalid_store("missing order piece arrays");
+    if (store->capacity > order_piece_slots)
         end_list_full("order pieces");
-    }
-    return &store.pieces[index];
+    return *env.queue;
 }
 
-[[nodiscard]] const OrderPiece* piece_at(const OrderPieceStore& store, uint32_t index) {
-    if (index == 0) {
-        return nullptr;
-    }
-    if (store.pieces == nullptr || index >= store.capacity) {
-        end_list_full("order pieces");
-    }
-    return &store.pieces[index];
+void destroy_piece(const OrderPieceEnv& env, KingdomsOrder& piece) {
+    auto& queue = queue_of(env);
+    order_destroy(piece, queue);
+    order_store_release(queue, piece);
 }
 
-[[nodiscard]] uint32_t slot_of(const OrderPieceStore& store, const OrderPiece& piece) {
-    return static_cast<uint32_t>(&piece - store.pieces);
-}
-
-[[nodiscard]] uint32_t take_slot(OrderPieceStore& store) {
-    if (store.pieces == nullptr || store.used == nullptr) {
-        end_list_full("order pieces");
-    }
-    for (uint32_t slot = 1; slot < store.capacity; ++slot) {
-        if (store.used[slot] == 0) {
-            store.used[slot] = 1;
-            return slot;
-        }
-    }
-    end_list_full("order pieces");
-}
-
-void release_slot(OrderPieceStore& store, OrderPiece& piece) {
-    const uint32_t slot = slot_of(store, piece);
-    if (slot < store.capacity && store.used != nullptr) {
-        store.used[slot] = 0;
-    }
-}
-
-void destroy_piece(OrderPieceEnv& env, OrderPiece& piece) {
-    need(env.hooks.destroy_piece, "destroy_piece");
-    env.hooks.destroy_piece(env.hooks.context, piece);
-    release_slot(*env.store, piece);
-}
-
-[[nodiscard]] const OrderScript& script_for(const OrderPieceHooks& hooks, uint8_t kind) {
+[[nodiscard]] const ScriptKind& script_for(const OrderPieceHooks& hooks, uint8_t kind) {
     need(hooks.script_by_kind, "script_by_kind");
-    const OrderScript* script = hooks.script_by_kind(hooks.context, kind);
+    const ScriptKind* script = hooks.script_by_kind(hooks.context, kind);
     if (script == nullptr) {
         not_implemented("script_by_kind");
     }
     return *script;
 }
 
-[[nodiscard]] oa_ref32& piece_list(KingdomsUnit& unit, const OrderScript& script) {
+[[nodiscard]] oa_ref32 piece_list(const KingdomsUnit& unit, const ScriptKind& script) {
     if ((script.marks & k_script_flagged_list) != 0) {
         return unit.flagged_node_list;
     }
     return unit.node_list;
 }
 
-[[nodiscard]] uint32_t sleep_delay(uint32_t* draw_state) {
-    if (draw_state == nullptr) {
-        not_implemented("draw_state");
-    }
-    const uint32_t draw = oa::base::game_math::random_bounded(*draw_state, k_sleep_span);
-    return draw + k_sleep_add;
-}
-
-void unlink_piece(OrderPieceEnv& env, KingdomsUnit& unit, OrderPiece& piece) {
-    need(env.hooks.unlink_piece, "unlink_piece");
-    env.hooks.unlink_piece(env.hooks.context, unit, piece);
-}
-
-void move_to_tail(OrderPieceEnv& env, KingdomsUnit& unit, OrderPiece& piece) {
-    need(env.hooks.move_piece_to_tail, "move_piece_to_tail");
-    env.hooks.move_piece_to_tail(env.hooks.context, unit, piece);
-}
-
-[[nodiscard]] int32_t run_handler(
-    const OrderPieceHooks& hooks, const OrderScript& script, OrderPiece& piece, uint32_t mask
+[[nodiscard]] KingdomsOrder& make_piece(
+    OrderPieceEnv& env,
+    uint8_t kind,
+    KingdomsUnit* target,
+    const int32_t* position,
+    int32_t distance
 ) {
-    need(hooks.run_handler, "run_handler");
-    return hooks.run_handler(hooks.context, script, piece.handler_arg, piece, mask);
+    auto& queue = queue_of(env);
+    auto& piece = order_store_take(queue);
+    return order_construct(piece, kind, target, position, 0, 0, distance, 0, 0, 0, 0, 0, 0, queue);
 }
 
-[[nodiscard]] OrderPiece& make_piece(OrderPieceEnv& env, const OrderConstruct& words) {
-    const uint32_t slot = take_slot(*env.store);
-    OrderPiece& storage = env.store->pieces[slot];
-    need(env.hooks.construct_piece, "construct_piece");
-    OrderPiece* built = env.hooks.construct_piece(env.hooks.context, storage, words);
-    if (built == nullptr) {
-        not_implemented("construct_piece");
-    }
-    return *built;
-}
-
-void queue_piece(OrderPieceEnv& env, KingdomsUnit& unit, OrderPiece& piece) {
-    need(env.hooks.queue_piece, "queue_piece");
-    env.hooks.queue_piece(env.hooks.context, unit, piece);
-}
-
-[[nodiscard]] OrderConstruct
-make_words(uint32_t kind, uint32_t command_or_carrier, const int32_t* position, uint32_t distance) {
-    OrderConstruct words{};
-    words.kind = kind;
-    words.command_or_carrier = command_or_carrier;
-    words.position = position;
-    words.distance = distance;
-    return words;
-}
-
-void copy_position_words(OrderPiece& piece, const KingdomsUnit& unit) {
-    piece.anchor_x = static_cast<uint16_t>(static_cast<uint32_t>(unit.pos_x) >> 16);
-    piece.anchor_z = static_cast<uint16_t>(static_cast<uint32_t>(unit.pos_z) >> 16);
+void copy_position_words(KingdomsOrder& piece, const KingdomsUnit& unit) {
+    piece.mark_x = static_cast<int16_t>(static_cast<uint32_t>(unit.pos_x) >> 16);
+    piece.mark_z = static_cast<int16_t>(static_cast<uint32_t>(unit.pos_z) >> 16);
 }
 
 [[nodiscard]] const KingdomsUnitDef& definition_of(const OrderPieceHooks& hooks, oa_ref32 def) {
@@ -156,108 +104,268 @@ void copy_position_words(OrderPiece& piece, const KingdomsUnit& unit) {
     return *found;
 }
 
-[[nodiscard]] uint8_t choose_script(
-    const OrderPieceHooks& hooks,
-    uint32_t kind,
-    KingdomsUnit& unit,
-    uint32_t command,
-    const int32_t* position
-) {
-    need(hooks.choose_script, "choose_script");
-    return hooks.choose_script(hooks.context, kind, unit, command, position, 0);
-}
-
 void issue_built(
-    OrderPieceEnv& env, uint32_t type_word, KingdomsUnit& unit, uint32_t parameter, int32_t amount
+    OrderPieceEnv& env, uint8_t kind, KingdomsUnit& unit, uint32_t parameter, int32_t amount
 ) {
-    need(env.hooks.issue_built, "issue_built");
-    env.hooks.issue_built(
-        env.hooks.context, type_word, 1, unit, 0, 0, parameter, amount, 0, 0, 0, 0
+    order_issue_built(
+        kind,
+        1,
+        unit,
+        nullptr,
+        nullptr,
+        static_cast<int32_t>(parameter),
+        amount,
+        0,
+        0,
+        nullptr,
+        nullptr,
+        queue_of(env)
     );
 }
 
-[[nodiscard]] bool
-queue_built(OrderPieceEnv& env, KingdomsUnit& unit, const OrderConstruct& words) {
-    OrderPiece& piece = make_piece(env, words);
-    if (piece.kind == 0) {
-        destroy_piece(env, piece);
-        return false;
-    }
-    queue_piece(env, unit, piece);
-    return true;
-}
-
 [[nodiscard]] uint32_t queue_move_then_order(
-    KingdomsUnit& unit, uint32_t command, uint8_t order_kind, bool sight, OrderPieceEnv& env
+    KingdomsUnit& unit, KingdomsUnit* target, uint8_t order_kind, bool sight, OrderPieceEnv& env
 ) {
-    const uint8_t move_kind = choose_script(env.hooks, k_choose_move, unit, 0, &unit.pos_x);
+    const OrderPoint position{unit.pos_x, unit.pos_y, unit.pos_z};
+    const uint8_t move_kind = sim_choose_order_script(
+        env.choice,
+        *queue_of(env).game,
+        env.view,
+        env.assist_mode,
+        k_move_command,
+        unit,
+        nullptr,
+        &position,
+        0
+    );
     if (move_kind == 0) {
         return 0;
     }
-    if (!queue_built(env, unit, make_words(move_kind, 0, &unit.pos_x, 0))) {
+    const int32_t coordinates[]{position.x, position.y, position.z};
+    auto& move = make_piece(env, move_kind, nullptr, coordinates, 0);
+    if (move.kind == 0) {
+        destroy_piece(env, move);
         return 0;
     }
+    order_queue_at_head(unit, &move, *env.queue);
     const KingdomsUnitDef& def = definition_of(env.hooks, unit.def);
-    const uint32_t distance = sight
-                                  ? static_cast<uint32_t>(static_cast<int32_t>(def.sight_distance))
-                                  : static_cast<uint32_t>(def.maneuver_leash);
-    OrderPiece& order = make_piece(env, make_words(order_kind, command, nullptr, distance));
+    const int32_t distance =
+        sight ? static_cast<int32_t>(def.sight_distance) : static_cast<int32_t>(def.maneuver_leash);
+    KingdomsOrder& order = make_piece(env, order_kind, target, nullptr, distance);
     if (order.kind == 0) {
         destroy_piece(env, order);
         return 0;
     }
     copy_position_words(order, unit);
-    queue_piece(env, unit, order);
+    order_queue_at_head(unit, &order, *env.queue);
     return 1;
 }
 
-/// Applies one primary-step result. Returns true when the step must stop.
-[[nodiscard]] bool
-apply_primary_result(KingdomsUnit& unit, OrderPiece& piece, int32_t result, OrderPieceEnv& env) {
-    if (result == k_result_reset) {
-        piece.step = 0;
-        return false;
+namespace scheduler = oa::sim::order_scheduler;
+
+constexpr scheduler::Parameters settings{
+    .timer_bit = k_gate_sleep,
+    .wake_sent = k_wake_passed,
+    .sleep_bias = k_sleep_add,
+    .wait_bound = k_sleep_span,
+    .retry_bound = k_sleep_span,
+    .keep_mask = k_piece_keep,
+    .secondary_mask = k_script_flagged_list,
+    .detached_mask = k_piece_not_head,
+    .retry_mask = k_piece_follow,
+    .result_restart = k_result_reset,
+    .result_advance = k_result_advance,
+    .result_keep = k_result_again,
+    .result_keep_too = k_result_repeat,
+    .result_wait = k_result_sleep,
+    .result_done = k_result_unlink,
+    .result_drop = k_result_remove,
+    .result_rotate = k_result_shift,
+    .result_retry = k_result_follow,
+    .result_stop = k_result_shift,
+    .result_stop_too = k_result_clear,
+    .handler_limit = k_step_limit,
+    .skip_zero_kind = true,
+    .guard_primary = true,
+};
+
+// A scheduler word may straddle an alignment boundary. Keep the address of its
+// bytes, and copy a value in or out on each access.
+struct Word {
+    unsigned char* bytes{};
+
+    operator uint32_t() const {
+        uint32_t value;
+        std::memcpy(&value, bytes, sizeof value);
+        return value;
     }
-    if (result == k_result_advance) {
-        piece.step = static_cast<uint8_t>(piece.step + 1);
-        return false;
+
+    void operator=(uint32_t value) const { std::memcpy(bytes, &value, sizeof value); }
+
+    void operator=(const Word& other) const { *this = uint32_t(other); }
+
+    void operator|=(uint32_t bits) const { *this = *this | bits; }
+
+    void operator&=(uint32_t bits) const { *this = *this & bits; }
+};
+
+template <class Record>
+unsigned char* bytes_of(Record& record) {
+    return reinterpret_cast<unsigned char*>(&record);
+}
+
+struct PieceTimer {
+    using Order = KingdomsOrder;
+    const KingdomsGame& game;
+
+    const scheduler::Parameters& parameters() const { return settings; }
+
+    uint32_t tick() const { return game.sim_tick; }
+
+    Word wait(Order& order) const { return {bytes_of(order) + offsetof(Order, pieces)}; }
+
+    Word wake(Order& order) const { return {bytes_of(order) + offsetof(Order, wake_tick)}; }
+};
+
+struct PieceLists {
+    using Order = KingdomsOrder;
+    using Link = Word;
+    KingdomsUnit& unit;
+    const OrderPieceEnv& env;
+    Link first{bytes_of(unit) + offsetof(KingdomsUnit, node_list)};
+    Link flagged{bytes_of(unit) + offsetof(KingdomsUnit, flagged_node_list)};
+
+    const scheduler::Parameters& parameters() const { return settings; }
+
+    Link& primary() { return first; }
+
+    Link& secondary() { return flagged; }
+
+    Order* at(uint32_t slot) const { return piece_at(*queue_of(env).orders, slot); }
+
+    uint32_t of(const Order& order) const { return slot_of(*queue_of(env).orders, order); }
+
+    uint32_t empty() const { return 0; }
+
+    uint32_t next_of(const Order& order) const { return order.next; }
+
+    uint8_t kind(const Order& order) const { return order.kind; }
+
+    uint32_t list_for_kind(uint8_t kind) const {
+        return piece_list(unit, script_for(env.hooks, kind));
     }
-    if (result == k_result_again || result == k_result_repeat) {
-        return false;
-    }
-    if (result == k_result_sleep) {
-        sim_sleep_piece(piece, sleep_delay(env.draw_state), *env.game);
-        return false;
-    }
-    if (result == k_result_shift) {
-        move_to_tail(env, unit, piece);
-        return false;
-    }
-    if (result == k_result_clear) {
-        sim_drop_order_pieces(unit, 1, env);
-        return true;
-    }
-    if (result == k_result_unlink || result == k_result_remove) {
-        unlink_piece(env, unit, piece);
-        return false;
-    }
-    if (result == k_result_follow) {
-        piece.marks |= k_piece_follow;
-        if (piece.next != 0) {
-            unlink_piece(env, unit, piece);
-            return false;
+
+    // A splice needs the incoming and outgoing links at the same time.
+    // A rotation also retains both links around the dispatched order while
+    // walking to the tail. Keep those two addresses stable across that walk.
+    // A partial clear holds the last kept link across any number of removals.
+    Order* dispatched{};
+    Link incoming{}, outgoing{}, retained{}, other{};
+
+    Link& link(Order& order) {
+        auto* bytes = bytes_of(order) + offsetof(Order, next);
+        if (dispatched == &order) {
+            outgoing.bytes = bytes;
+            return outgoing;
         }
-        piece.step = 0;
-        sim_sleep_piece(piece, sleep_delay(env.draw_state), *env.game);
-        return false;
+        if (dispatched != nullptr && order.next == of(*dispatched)) {
+            incoming.bytes = bytes;
+            return incoming;
+        }
+        Link& cursor = kept(order) ? retained : other;
+        cursor.bytes = bytes;
+        return cursor;
     }
-    sim_drop_order_pieces(unit, 1, env);
-    return true;
+
+    bool kept(const Order& order) const { return (order.marks & settings.keep_mask) != 0; }
+
+    bool on_secondary(const Order& order) const {
+        return (order.marks & settings.secondary_mask) != 0;
+    }
+
+    void mark_detached(Order& order) const { order.marks |= settings.detached_mask; }
+
+    void destroy(Order& order) const { destroy_piece(env, order); }
+};
+
+struct PiecePass : PieceLists {
+    PieceTimer timer;
+    OrderPieceEnv& match;
+    std::size_t budget{};
+
+    std::size_t& step_budget() { return budget; }
+
+    uint32_t tick() const { return timer.tick(); }
+
+    Word wait(Order& order) const { return timer.wait(order); }
+
+    Word wake(Order& order) const { return timer.wake(order); }
+
+    Word raised(Order& order) const { return {bytes_of(order) + offsetof(Order, tail_a)}; }
+
+    struct Phase {
+        Order& order;
+
+        void operator=(uint8_t state) const { order.state = state; }
+
+        void operator++() const { ++order.state; }
+    };
+
+    Phase phase(Order& order) const { return {order}; }
+
+    uint32_t unit_events() const { return unit.dirty_bits; }
+
+    void clear_unit_events(uint32_t events) { unit.dirty_bits &= ~events; }
+
+    void mark_retry(Order& order) const { order.marks |= settings.retry_mask; }
+
+    // Kingdoms has neither weapon events nor an order-ended notification.
+    void clear_weapon(uint32_t) {}
+
+    void report(const Order&, bool) {}
+
+    scheduler::Guard guard() const {
+        return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && (unit.flags & k_unit_orders_held) == 0
+                   ? scheduler::Guard::proceed
+                   : scheduler::Guard::stop;
+    }
+
+    uint32_t draw(uint32_t bound) {
+        need(env.draw_state, "draw_state");
+        return oa::base::game_math::random_bounded(*env.draw_state, bound);
+    }
+
+    uint32_t dispatch(Order& order, uint32_t events) {
+        const ScriptKind& script = script_for(env.hooks, order.kind);
+        need(env.hooks.run_handler, "run_handler");
+        const int32_t result =
+            env.hooks.run_handler(env.hooks.context, script, order.bound, order, events);
+        dispatched = &order;
+        return static_cast<uint32_t>(result);
+    }
+
+    scheduler::Fault on_idle() {
+        need(env.hooks.player_for_seat, "player_for_seat");
+        const KingdomsPlayer* player = env.hooks.player_for_seat(env.hooks.context, unit.seat);
+        need(player, "player_for_seat");
+        if (player->occupied != 0 &&
+            (player->status == k_seat_status_active || player->status == k_seat_status_allied)) {
+            const auto mission = definition_of(env.hooks, unit.def).mission;
+            if (mission != 0)
+                sim_queue_typed_piece(unit, mission, match);
+        }
+        return scheduler::Fault::none;
+    }
+};
+
+void check_pass(scheduler::Fault result) {
+    if (result != scheduler::Fault::none)
+        invalid_store("invalid order list");
 }
 
 } // namespace
 
-uint32_t sim_clear_piece_bit(uint32_t /*ignored*/, OrderPiece& piece) noexcept {
+uint32_t sim_clear_piece_bit(uint32_t /*ignored*/, KingdomsOrder& piece) noexcept {
     uint32_t marks = piece.marks;
     if ((marks & k_piece_clear) != 0) {
         marks &= ~k_piece_clear;
@@ -270,7 +378,7 @@ uint32_t sim_current_piece_flags(const KingdomsUnit* unit, const OrderPieceStore
     if (unit == nullptr) {
         return 0;
     }
-    const OrderPiece* piece = piece_at(store, unit->node_list);
+    const KingdomsOrder* piece = piece_at(store, unit->node_list);
     if (piece == nullptr) {
         return 0;
     }
@@ -282,12 +390,12 @@ uint32_t sim_piece_value_if_bit(const KingdomsUnit* unit, const OrderPieceStore&
     if ((static_cast<uint8_t>(marks) & k_piece_gated) == 0) {
         return 0;
     }
-    return store.pieces[unit->node_list].gated_value;
+    return store.orders[unit->node_list].target;
 }
 
-void sim_sleep_piece(OrderPiece& piece, uint32_t delay, const KingdomsGame& game) noexcept {
-    piece.gate |= k_gate_sleep;
-    piece.wake_tick = game.sim_tick + delay;
+void sim_sleep_piece(KingdomsOrder& piece, uint32_t delay, const KingdomsGame& game) noexcept {
+    PieceTimer timer{game};
+    scheduler::arm_timer(timer, piece, delay);
 }
 
 uint32_t sim_order_code_passes(uint32_t code) noexcept {
@@ -298,45 +406,14 @@ uint32_t sim_order_code_passes(uint32_t code) noexcept {
     return 1;
 }
 
-OrderPiece* sim_find_piece(KingdomsUnit& unit, uint32_t type_word, const OrderPieceEnv& env) {
-    const uint8_t kind = static_cast<uint8_t>(type_word);
-    const OrderScript& script = script_for(env.hooks, kind);
-    uint32_t index = piece_list(unit, script);
-    while (index != 0) {
-        OrderPiece* piece = piece_at(*env.store, index);
-        if (piece->kind == kind) {
-            return piece;
-        }
-        index = piece->next;
-    }
-    return nullptr;
+KingdomsOrder* sim_find_piece(KingdomsUnit& unit, uint32_t type_word, const OrderPieceEnv& env) {
+    PieceLists lists{unit, env};
+    return scheduler::find_order(lists, static_cast<uint8_t>(type_word));
 }
 
 void sim_drop_order_pieces(KingdomsUnit& unit, uint32_t flag, OrderPieceEnv& env) {
-    const uint32_t saved_head = unit.node_list;
-    uint32_t* link = &unit.node_list;
-    for (;;) {
-        OrderPiece* piece = piece_at(*env.store, *link);
-        if (piece == nullptr) {
-            break;
-        }
-        if (flag == 0 && (static_cast<uint8_t>(piece->marks) & k_piece_keep) != 0) {
-            link = &piece->next;
-            continue;
-        }
-        *link = piece->next;
-        if (slot_of(*env.store, *piece) != saved_head) {
-            piece->marks |= k_piece_not_head;
-        }
-        destroy_piece(env, *piece);
-    }
-    if (flag == 0) {
-        return;
-    }
-    while (unit.flagged_node_list != 0) {
-        OrderPiece* flagged = piece_at(*env.store, unit.flagged_node_list);
-        unlink_piece(env, unit, *flagged);
-    }
+    PieceLists lists{unit, env};
+    check_pass(scheduler::clear_orders(lists, flag != 0));
 }
 
 void sim_adjust_piece_count(
@@ -347,43 +424,43 @@ void sim_adjust_piece_count(
         return;
     }
     if (amount > 0) {
-        const OrderScript& script = script_for(env.hooks, kind);
+        const ScriptKind& script = script_for(env.hooks, kind);
         uint32_t index = piece_list(unit, script);
-        OrderPiece* last = nullptr;
+        KingdomsOrder* last = nullptr;
         while (index != 0) {
-            OrderPiece* piece = piece_at(*env.store, index);
+            KingdomsOrder* piece = piece_at(*queue_of(env).orders, index);
             if (piece->kind == kind) {
                 last = piece;
             }
             index = piece->next;
         }
         if (last == nullptr) {
-            issue_built(env, type_word, unit, parameter, amount);
+            issue_built(env, kind, unit, parameter, amount);
             return;
         }
-        if (last->amount >= k_amount_cap) {
+        if (last->extra >= k_amount_cap) {
             return;
         }
-        if (last->parameter != parameter) {
-            issue_built(env, type_word, unit, parameter, amount);
+        if (static_cast<uint32_t>(last->count) != parameter) {
+            issue_built(env, kind, unit, parameter, amount);
             return;
         }
         const int32_t sum = static_cast<int32_t>(
-            static_cast<uint32_t>(last->amount) + static_cast<uint32_t>(amount)
+            static_cast<uint32_t>(last->extra) + static_cast<uint32_t>(amount)
         );
-        last->amount = sum;
+        last->extra = sum;
         if (sum > k_amount_cap) {
-            last->amount = k_amount_cap;
+            last->extra = k_amount_cap;
         }
         return;
     }
     for (;;) {
-        const OrderScript& script = script_for(env.hooks, kind);
+        const ScriptKind& script = script_for(env.hooks, kind);
         uint32_t index = piece_list(unit, script);
-        OrderPiece* last = nullptr;
+        KingdomsOrder* last = nullptr;
         while (index != 0) {
-            OrderPiece* piece = piece_at(*env.store, index);
-            if (piece->kind == kind && piece->parameter == parameter) {
+            KingdomsOrder* piece = piece_at(*queue_of(env).orders, index);
+            if (piece->kind == kind && static_cast<uint32_t>(piece->count) == parameter) {
                 last = piece;
             }
             index = piece->next;
@@ -391,21 +468,21 @@ void sim_adjust_piece_count(
         if (last == nullptr) {
             return;
         }
-        const int32_t stored = last->amount;
+        const int32_t stored = last->extra;
         if (stored >= 0 && (amount <= k_amount_force || stored >= k_amount_cap)) {
             amount = k_amount_force;
-            unlink_piece(env, unit, *last);
+            order_unlink_and_destroy(unit, *last, queue_of(env));
             continue;
         }
         if (stored >= 0) {
             const int32_t need = -amount;
             if (stored > need) {
-                last->amount += amount;
+                last->extra += amount;
                 return;
             }
             amount += stored;
         }
-        unlink_piece(env, unit, *last);
+        order_unlink_and_destroy(unit, *last, queue_of(env));
         if (amount < 0) {
             continue;
         }
@@ -413,27 +490,37 @@ void sim_adjust_piece_count(
     }
 }
 
-uint32_t
-sim_queue_chosen_script(KingdomsUnit& unit, uint32_t command, uint32_t extra, OrderPieceEnv& env) {
-    const uint8_t order_kind = choose_script(env.hooks, k_choose_order, unit, command, nullptr);
+uint32_t sim_queue_chosen_script(
+    KingdomsUnit& unit, KingdomsUnit* target, uint32_t extra, OrderPieceEnv& env
+) {
+    const uint8_t order_kind = sim_choose_order_script(
+        env.choice,
+        *queue_of(env).game,
+        env.view,
+        env.assist_mode,
+        k_help_command,
+        unit,
+        target,
+        nullptr,
+        0
+    );
     if (order_kind == 0) {
         return 0;
     }
     const uint32_t move = unit.flags & OA_KINGDOMS_UNIT_MOVE_ORDER;
     if (move == 0 && extra == 0) {
-        return queue_move_then_order(unit, command, order_kind, true, env);
+        return queue_move_then_order(unit, target, order_kind, true, env);
     }
     if (move == k_move_order_maneuver && extra == 0 && unit.motion != 0) {
-        return queue_move_then_order(unit, command, order_kind, false, env);
+        return queue_move_then_order(unit, target, order_kind, false, env);
     }
     if (move == k_move_order_script && extra == 0) {
-        OrderPiece& piece = make_piece(env, make_words(order_kind, command, nullptr, 0));
+        KingdomsOrder& piece = make_piece(env, order_kind, target, nullptr, 0);
         if (piece.kind == 0) {
             destroy_piece(env, piece);
             return 0;
         }
-        copy_position_words(piece, unit);
-        queue_piece(env, unit, piece);
+        order_queue_at_head(unit, &piece, *env.queue);
         return 1;
     }
     return 0;
@@ -446,114 +533,46 @@ void sim_queue_becarried(KingdomsUnit& unit, OrderPieceEnv& env) {
     sim_drop_order_pieces(unit, 0, env);
     need(env.hooks.script_id_by_name, "script_id_by_name");
     const uint8_t kind = env.hooks.script_id_by_name(env.hooks.context, k_be_carried);
-    OrderPiece& piece = make_piece(env, make_words(kind, unit.carrier, nullptr, 0));
+    need(env.hooks.unit_for_ref, "unit_for_ref");
+    KingdomsUnit* carrier = env.hooks.unit_for_ref(env.hooks.context, unit.carrier);
+    need(carrier, "unit_for_ref");
+    KingdomsOrder& piece = make_piece(env, kind, carrier, nullptr, 0);
     if (piece.kind == 0) {
         destroy_piece(env, piece);
         return;
     }
-    queue_piece(env, unit, piece);
+    order_queue_at_head(unit, &piece, *env.queue);
 }
 
 void sim_queue_typed_piece(KingdomsUnit& unit, uint32_t type_word, OrderPieceEnv& env) {
     if (static_cast<uint8_t>(type_word) == 0) {
         return;
     }
-    OrderPiece& piece = make_piece(env, make_words(type_word, 0, nullptr, 0));
+    KingdomsOrder& piece = make_piece(env, static_cast<uint8_t>(type_word), nullptr, nullptr, 0);
     if (piece.kind == 0) {
         destroy_piece(env, piece);
         return;
     }
     piece.marks |= k_piece_typed;
-    queue_piece(env, unit, piece);
+    order_queue_at_head(unit, &piece, *env.queue);
 }
 
 void sim_step_order(KingdomsUnit& unit, OrderPieceEnv& env) {
-    int32_t steps = 0;
-    for (;;) {
-        if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) == 0) {
-            return;
-        }
-        if ((unit.flags & k_unit_orders_held) != 0) {
-            return;
-        }
-        OrderPiece* piece = piece_at(*env.store, unit.node_list);
-        if (piece == nullptr) {
-            need(env.hooks.player_for_seat, "player_for_seat");
-            const KingdomsPlayer* player = env.hooks.player_for_seat(env.hooks.context, unit.seat);
-            if (player == nullptr) {
-                not_implemented("player_for_seat");
-            }
-            if (player->occupied == 0) {
-                return;
-            }
-            if (player->status != k_seat_status_active && player->status != k_seat_status_allied) {
-                return;
-            }
-            const KingdomsUnitDef& def = definition_of(env.hooks, unit.def);
-            if (def.mission == 0) {
-                return;
-            }
-            sim_queue_typed_piece(unit, def.mission, env);
-            return;
-        }
-        if (env.game->sim_tick >= piece->wake_tick) {
-            piece->wake_tick = k_wake_passed;
-            piece->wake_marks |= k_wake_reached;
-        }
-        const uint32_t gate = piece->gate;
-        const uint32_t ready = (piece->wake_marks | unit.dirty_bits) & gate;
-        if (gate != 0 && ready == 0) {
-            return;
-        }
-        unit.dirty_bits &= ~ready;
-        piece->wake_marks &= ~ready;
-        ++steps;
-        piece->gate = 0;
-        if (steps > k_step_limit) {
-            sim_drop_order_pieces(unit, 1, env);
-            return;
-        }
-        const OrderScript& script = script_for(env.hooks, piece->kind);
-        const int32_t result = run_handler(env.hooks, script, *piece, ready);
-        if (apply_primary_result(unit, *piece, result, env)) {
-            return;
-        }
-    }
+    PiecePass pass{{unit, env}, {*queue_of(env).game}, env};
+    check_pass(scheduler::primary_orders(pass));
 }
 
 void sim_step_queued_pieces(KingdomsUnit& unit, OrderPieceEnv& env) {
-    OrderPiece* piece = piece_at(*env.store, unit.flagged_node_list);
-    while (piece != nullptr) {
-        if (piece->gate != 0 && env.game->sim_tick < piece->wake_tick) {
-            piece = piece_at(*env.store, piece->next);
-            continue;
-        }
-        piece->gate = 0;
-        const OrderScript& script = script_for(env.hooks, piece->kind);
-        const int32_t result = run_handler(env.hooks, script, *piece, 0);
-        if (result == k_result_reset) {
-            piece->step = 0;
-        } else if (result == k_result_advance) {
-            piece->step = static_cast<uint8_t>(piece->step + 1);
-        } else if (result == k_result_sleep) {
-            sim_sleep_piece(*piece, sleep_delay(env.draw_state), *env.game);
-        } else if (result == k_result_shift || result == k_result_clear) {
-            unlink_piece(env, unit, *piece);
-            return;
-        } else if (result != k_result_again && result != k_result_repeat) {
-            unlink_piece(env, unit, *piece);
-        }
-        piece = piece_at(*env.store, unit.flagged_node_list);
-    }
+    PiecePass pass{{unit, env}, {*queue_of(env).game}, env};
+    check_pass(scheduler::secondary_orders(pass));
 }
 
 void sim_order_self_destruct(uint32_t /*ignored*/, SelectedUnits& selected, OrderPieceEnv& env) {
     selected.count = 0;
     need(env.hooks.fill_selected, "fill_selected");
-    env.hooks.fill_selected(env.hooks.context, selected);
-    if (selected.count > selected.capacity) {
-        end_list_full("selected units");
-    }
+    env.hooks.fill_selected(env.hooks.context, &selected, [](void* output, KingdomsUnit* unit) {
+        selection_push(*static_cast<SelectedUnits*>(output), unit);
+    });
     if (selected.count == 0) {
         return;
     }
@@ -562,22 +581,47 @@ void sim_order_self_destruct(uint32_t /*ignored*/, SelectedUnits& selected, Orde
     bool found = false;
     for (uint32_t index = 0; index < selected.count; ++index) {
         KingdomsUnit* unit = selected.units[index];
-        OrderPiece* piece = sim_find_piece(*unit, kind, env);
+        KingdomsOrder* piece = sim_find_piece(*unit, kind, env);
         if (piece == nullptr) {
             continue;
         }
         found = true;
-        unlink_piece(env, *unit, *piece);
+        order_unlink_and_destroy(*unit, *piece, queue_of(env));
     }
     if (found) {
         return;
     }
-    need(env.hooks.issue_build_or_move, "issue_build_or_move");
-    env.hooks.issue_build_or_move(env.hooks.context, &env.game->mouse_x, 0, kind, 0, 0, 0, 0);
+    auto& game = *queue_of(env).game;
+    need(env.issue_tables, "issue tables");
+    need(env.issue_hooks, "issue hooks");
+    need(env.collected, "collected units");
+    need(env.local_units, "local units");
+    need(env.draw_state, "draw_state");
+    need(env.crt_seed, "crt seed");
+    OrderGesture gesture{};
+    const int32_t mouse[]{game.mouse_x, game.mouse_y};
+    std::memcpy(gesture.before_flags, mouse, sizeof mouse);
+    gesture.flags = game.mouse_keys;
+    sim_issue_build_or_move(
+        game,
+        *env.issue_tables,
+        gesture,
+        0,
+        kind,
+        nullptr,
+        0,
+        0,
+        0,
+        *env.collected,
+        *env.local_units,
+        *env.draw_state,
+        *env.crt_seed,
+        *env.issue_hooks
+    );
     need(env.hooks.lookup_text, "lookup_text");
     const char* text = env.hooks.lookup_text(env.hooks.context, k_self_destruct_engaged);
     need(env.hooks.post_text, "post_text");
-    env.hooks.post_text(env.hooks.context, text, k_posted_line_kind, 0, env.game->local_seat);
+    env.hooks.post_text(env.hooks.context, text, k_posted_line_kind, 0, game.local_seat);
 }
 
 } // namespace oa::kingdoms::sim::orders

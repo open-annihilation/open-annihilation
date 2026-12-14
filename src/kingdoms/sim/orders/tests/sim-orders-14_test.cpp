@@ -155,10 +155,6 @@ struct World {
     int release_n = 0;
     int find_n = 0;
     const char* found_name[8]{};
-    int built_n = 0;
-    uint32_t built_type = 0;
-    uint32_t built_param = 0;
-    int32_t built_amount = 0;
     int issue_n = 0;
     IssueCall issued{};
     VtolVec3 issued_pos{};
@@ -482,27 +478,6 @@ const ScriptKind* on_piece_script(void*, uint8_t) {
     return &world().script;
 }
 
-void on_issue_built(
-    void*,
-    uint32_t type_word,
-    uint32_t,
-    KingdomsUnit&,
-    uint32_t,
-    uint32_t,
-    uint32_t parameter,
-    int32_t amount,
-    uint32_t,
-    uint32_t,
-    uint32_t,
-    uint32_t
-) {
-    World& w = world();
-    w.built_n += 1;
-    w.built_type = type_word;
-    w.built_param = parameter;
-    w.built_amount = amount;
-}
-
 uint8_t on_choice_name(void*, const char* name) {
     if (std::strcmp(name, "VTOL_RECLAIM") == 0)
         return world().choice_index;
@@ -577,10 +552,9 @@ void bind(World& w) {
     w.activity.context = &w;
     w.activity.player_from_ref = on_quiet_player;
     w.activity.start_script = on_start;
-    w.pieces.game = game;
+    w.pieces.queue = &w.env;
     w.pieces.hooks.context = &w;
     w.pieces.hooks.script_by_kind = on_piece_script;
-    w.pieces.hooks.issue_built = on_issue_built;
     w.choice.context = &w;
     w.choice.script_index = on_choice_name;
     w.choice.definition_of = on_choice_def;
@@ -2638,7 +2612,7 @@ void check_byname_case() {
         const char name[] = "STONE";
         replay.start(row, issue_build_by_name_calls, {name, &self(), game}, {"chat", "type_id"});
         sim_issue_build_by_name(name, self(), row.amount, *game, world().pieces, world().hooks);
-        OA_CHECK(world().built_n == 0);
+        OA_CHECK(world().order_used[1] == 0);
         replay.finish();
     }
 }
@@ -2691,33 +2665,33 @@ void check_names() {
     game->periodic_seat = 0;
     sim_issue_build_by_name("MAKEWEAPON1", self(), 3, *game, world().pieces, world().hooks);
     OA_CHECK(world().chat_n == 0);
-    OA_CHECK(world().built_n == 1);
-    OA_CHECK(world().built_type == 22u);
-    OA_CHECK(world().built_param == 0u);
-    OA_CHECK(world().built_amount == 3);
+    OA_CHECK(world().order_used[1] == 1);
+    OA_CHECK(world().orders[1].kind == 22u);
+    OA_CHECK(world().orders[1].count == 0u);
+    OA_CHECK(world().orders[1].extra == 3);
     OA_CHECK(std::strcmp(world().found_name[0], "BUILDWEAPON") == 0);
     fresh();
     sim_issue_build_by_name("MAKEWEAPON2", self(), -1, *game, world().pieces, world().hooks);
     OA_CHECK(std::strcmp(world().chat, "subbuild") == 0);
-    OA_CHECK(world().built_n == 0);
+    OA_CHECK(world().order_used[1] == 0);
     fresh();
     self().seat_byte = 1;
     sim_issue_build_by_name("MAKEWEAPON2", self(), 2, *game, world().pieces, world().hooks);
     OA_CHECK(world().chat_n == 0);
-    OA_CHECK(world().built_param == 1u);
-    OA_CHECK(world().built_amount == 2);
+    OA_CHECK(world().orders[1].count == 1u);
+    OA_CHECK(world().orders[1].extra == 2);
     fresh();
     sim_issue_build_by_name("MAKEWEAPON3", self(), 1, *game, world().pieces, world().hooks);
-    OA_CHECK(world().built_param == 2u);
+    OA_CHECK(world().orders[1].count == 2u);
     fresh();
     sim_issue_build_by_name("MAKEWEAPON", self(), 1, *game, world().pieces, world().hooks);
-    OA_CHECK(world().built_n == 0);
+    OA_CHECK(world().order_used[1] == 0);
     OA_CHECK(world().chat_n == 1);
     fresh();
     world().type = 9;
     sim_issue_build_by_name("STONE", self(), 1, *game, world().pieces, world().hooks);
     OA_CHECK(std::strcmp(world().found_name[0], "BUILDINGBUILD") == 0);
-    OA_CHECK(world().built_param == 9u);
+    OA_CHECK(world().orders[1].count == 9u);
     OA_CHECK(world().def_calls == 0);
     fresh();
     self().motion = 1;
@@ -2733,7 +2707,7 @@ void check_names() {
     fresh();
     world().type = 0;
     sim_issue_build_by_name("STONE", self(), 1, *game, world().pieces, world().hooks);
-    OA_CHECK(world().built_n == 0);
+    OA_CHECK(world().order_used[1] == 0);
 }
 
 void check_issue_edges() {

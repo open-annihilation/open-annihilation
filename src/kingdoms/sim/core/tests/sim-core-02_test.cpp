@@ -159,6 +159,7 @@ struct World {
     uint8_t used[4]{};
     orders::OrderPieceStore store{};
     orders::OrderScript order_script{};
+    orders::OrderQueueEnv order_queue{};
     orders::OrderPieceEnv orders{};
     int navigator = 0;
     KingdomsMatchSettings settings{};
@@ -199,9 +200,6 @@ int32_t
 on_order_handler(void*, const orders::OrderScript&, uint32_t, orders::OrderPiece&, uint32_t) {
     note("piece,");
     return orders::k_result_shift;
-}
-
-void on_order_unlink(void*, KingdomsUnit&, orders::OrderPiece&) {
 }
 
 void on_navigator_step(void*, void* navigator) {
@@ -342,17 +340,17 @@ walk::WalkWorld world_for(KingdomsGame& game) {
     w.flyers.definitions.items = w.flyer_defs;
     w.flyers.definitions.count = 2;
     w.flyers.random_state = &w.draw;
-    w.store.pieces = w.pieces;
-    w.store.used = w.used;
+    w.store.orders = w.pieces;
+    w.store.in_use = w.used;
     w.store.capacity = 4;
-    w.orders.game = &game;
-    w.orders.store = &w.store;
+    w.order_queue.game = &game;
+    w.order_queue.orders = &w.store;
+    w.orders.queue = &w.order_queue;
     w.orders.draw_state = &w.draw;
     w.orders.hooks.definition = on_order_def;
     w.orders.hooks.player_for_seat = on_order_player;
     w.orders.hooks.script_by_kind = on_order_script;
     w.orders.hooks.run_handler = on_order_handler;
-    w.orders.hooks.unlink_piece = on_order_unlink;
 
     walk::WalkWorld world{};
     world.units = &w.units;
@@ -1468,6 +1466,8 @@ void check_effect_order() {
     machine.shift.live = 1;
     machine.sequence_count = 1;
     unit.flagged_node_list = 1;
+    w.used[1] = 1;
+    w.pieces[1].marks = 0x20000;
     arm_god(game, 9, 2);
     game.sim_tick = 0;
     game.sea_level = 5;

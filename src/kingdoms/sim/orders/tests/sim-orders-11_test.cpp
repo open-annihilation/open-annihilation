@@ -40,7 +40,6 @@ using orders::KingdomsOrder;
 using orders::OrderChoiceHooks;
 using orders::OrderChoiceView;
 using orders::OrderPieceEnv;
-using orders::OrderPieceStore;
 using orders::OrderQueueEnv;
 using orders::ScriptKind;
 using oa::kingdoms::oa_ref32;
@@ -1273,7 +1272,6 @@ struct World {
     ScriptKind script{};
     KingdomsPlayer player{};
     KingdomsPlayer visit_player{};
-    OrderPieceStore piece_store{};
     OrderPieceEnv pieces{};
     OrderQueueEnv env{};
     OrderChoiceHooks choice{};
@@ -1915,10 +1913,8 @@ void reset(World& world) {
     world.player.status = 1;
     world.visit_player.occupied = 1;
     world.visit_player.status = 1;
-    world.piece_store = OrderPieceStore{};
     world.pieces = OrderPieceEnv{};
-    world.pieces.game = &world.game;
-    world.pieces.store = &world.piece_store;
+    world.pieces.queue = &world.env;
     world.pieces.draw_state = &world.random_state;
     world.env = OrderQueueEnv{};
     world.env.game = &world.game;
@@ -3107,6 +3103,26 @@ void pin_edges() {
             return false;
         return g->order_in_use[first_free_slot] == 0;
     });
+
+    // The far-slot release drops orders even when the primary list is empty.
+    const auto release_without = [](bool missing_queue) {
+        pin_ready();
+        g->span_answer = 1;
+        KingdomsOrder& order = g->orders[slot_order];
+        order.marks = 0x08000000;
+        order.pos_x = 0x10000;
+        g->units[0].pos_x = order.pos_x;
+        if (missing_queue)
+            g->pieces.queue = nullptr;
+        else
+            g->env.orders = nullptr;
+        uint32_t state = 4;
+        return orders::sim_order_vtol_follow(
+                   g->units[0], order, 0, state, g->env, g->pieces, g->hooks
+               ) == 2;
+    };
+    want_abort("formation release without a queue", [&] { return release_without(true); });
+    want_abort("formation release without an order store", [&] { return release_without(false); });
 
     want_abort("queued slot at the capacity", [] {
         pin_ready();

@@ -1013,6 +1013,7 @@ struct Strike {
     OrderPiece part[4]{};
     uint8_t held[4]{0, 1, 1, 1};
     OrderPieceStore pieces{part, held, 4};
+    OrderQueueEnv drop_queue{};
     OrderPieceEnv drop{};
     OrderChoiceHooks choice{};
     ScriptKind script{};
@@ -1220,20 +1221,21 @@ struct Strike {
             return &w.script;
         };
         hooks.sites.pieces = &drop;
-        drop.game = &game;
-        drop.store = &pieces;
-        drop.hooks.context = this;
-        drop.hooks.destroy_piece = [](void* c, OrderPiece& piece) {
+        drop_queue.game = &game;
+        drop_queue.orders = &pieces;
+        drop_queue.hooks.context = this;
+        for (uint32_t slot = 1; slot < 4; ++slot) {
+            part[slot].kind = 1;
+            part[slot].link_pad = slot;
+        }
+        drop_queue.hooks.release_piece = [](void* c, uint32_t slot) {
             auto& w = world(c);
             const auto& call = w.next(strike_tick_calls_clear);
             OA_CHECK(call.arguments[0].buffer == strike_tick_units);
-            OA_CHECK(call.arguments[0].offset == (&piece - w.part - 1) * 312);
+            OA_CHECK(call.arguments[0].offset == (slot - 1) * 312);
             OA_CHECK(call.arguments[1].offset == 0);
         };
-        drop.hooks.unlink_piece = [](void*, KingdomsUnit& unit, OrderPiece&) {
-            OA_CHECK(false);
-            unit.flagged_node_list = 0;
-        };
+        drop.queue = &drop_queue;
         hooks.sites.choice = &choice;
         choice.context = this;
         choice.definition_of = hooks.unit_definition;
@@ -3259,6 +3261,7 @@ struct Fixture {
     OrderPiece initial_orders[3]{};
     uint8_t occupied[3]{0, 1, 1};
     OrderPieceStore piece_store{initial_orders, occupied, 3};
+    OrderQueueEnv initial_queue{};
     OrderQueueEnv queue{};
     OrderChoiceHooks choice{};
     ScriptKind script{};
@@ -3379,19 +3382,15 @@ struct Fixture {
             OA_CHECK(r == 1);
             return &from(c).node;
         };
-        pieces.store = &piece_store;
-        pieces.hooks.context = this;
-        pieces.hooks.destroy_piece = [](void* c, OrderPiece& piece) {
-            auto& x = from(c);
-            OA_CHECK(&piece == &x.initial_orders[1]);
-            OA_CHECK(x.assignments == 0);
+        initial_orders[1].kind = 1;
+        initial_orders[1].link_pad = 1;
+        initial_orders[2].marks = 0x20000;
+        initial_queue.orders = &piece_store;
+        initial_queue.hooks.context = this;
+        initial_queue.hooks.release_piece = [](void* c, uint32_t slot) {
+            OA_CHECK(slot == 1 && from(c).assignments == 0);
         };
-        pieces.hooks.unlink_piece = [](void* c, KingdomsUnit& u, OrderPiece& piece) {
-            auto& x = from(c);
-            OA_CHECK(&piece == &x.initial_orders[2]);
-            u.flagged_node_list = piece.next;
-            x.occupied[2] = 0;
-        };
+        pieces.queue = &initial_queue;
         hooks.sites.pieces = &pieces;
     }
 

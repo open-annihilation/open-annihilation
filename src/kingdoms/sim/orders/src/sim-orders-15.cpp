@@ -88,7 +88,9 @@ T& must(T* table, const char* name) noexcept {
     return env.orders->orders + slot;
 }
 
-[[nodiscard]] KingdomsOrder& take_order(OrderQueueEnv& env) noexcept {
+} // namespace
+
+KingdomsOrder& order_store_take(OrderQueueEnv& env) noexcept {
     OrderStore* store = env.orders;
     if (store == nullptr || store->orders == nullptr || store->in_use == nullptr ||
         store->capacity < 2) {
@@ -109,13 +111,15 @@ T& must(T* table, const char* name) noexcept {
     list_full("order");
 }
 
-void free_order(OrderQueueEnv& env, const KingdomsOrder& order) noexcept {
+void order_store_release(OrderQueueEnv& env, const KingdomsOrder& order) noexcept {
     const uint32_t slot = order_slot(env, &order);
     if (slot == 0 || slot >= env.orders->capacity || env.orders->in_use[slot] == 0) {
         stop("order slot");
     }
     env.orders->in_use[slot] = 0;
 }
+
+namespace {
 
 template <uint32_t bytes>
 [[nodiscard]] uint32_t take_goal(OrderQueueEnv& env) noexcept {
@@ -250,7 +254,7 @@ void store_link(ListLink link, uint32_t value) noexcept {
 
 void release_order(KingdomsOrder& order, OrderQueueEnv& env) noexcept {
     order_destroy(order, env);
-    free_order(env, order);
+    order_store_release(env, order);
 }
 
 [[nodiscard]] const KingdomsUnitDef&
@@ -458,7 +462,7 @@ void queue_built(
     int32_t limit,
     OrderQueueEnv& env
 ) noexcept {
-    KingdomsOrder& order = take_order(env);
+    KingdomsOrder& order = order_store_take(env);
     order_construct(order, kind, link_unit, position, count, extra, limit, 0, 0, 0, 0, 0, 0, env);
     if (order.kind == 0) {
         release_order(order, env);
@@ -754,7 +758,7 @@ void order_ensure_parked(KingdomsUnit& unit, KingdomsOrder& order, OrderQueueEnv
     if (order.kind == 0) {
         return;
     }
-    KingdomsOrder& parked = take_order(env);
+    KingdomsOrder& parked = order_store_take(env);
     const int32_t position[3] = {unit.pos_x, unit.pos_y, unit.pos_z};
     order_construct(parked, order.kind, nullptr, position, 0, 0, 0, 0, 0, 0, 0, 0, 0, env);
     if (parked.kind == 0) {
@@ -866,7 +870,7 @@ void order_issue_built(
         span_e = span_to[1];
         span_f = span_to[2];
     }
-    KingdomsOrder& order = take_order(env);
+    KingdomsOrder& order = order_store_take(env);
     order_construct(
         order,
         kind,
@@ -1113,7 +1117,7 @@ int32_t sim_queue_chosen_order(
             return 0;
         }
         const int32_t* maneuver_at = position != nullptr ? position : at;
-        KingdomsOrder& first = take_order(env);
+        KingdomsOrder& first = order_store_take(env);
         order_construct(
             first,
             approach,
@@ -1135,7 +1139,7 @@ int32_t sim_queue_chosen_order(
             return 0;
         }
         order_queue_at_head(unit, &first, env);
-        KingdomsOrder& second = take_order(env);
+        KingdomsOrder& second = order_store_take(env);
         order_construct(
             second,
             kind,

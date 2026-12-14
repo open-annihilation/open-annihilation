@@ -57,10 +57,6 @@ constexpr uint32_t caller_hold = 0x700;
 constexpr uint32_t caller_abort = 8;
 constexpr uint32_t unit_stride = 0x138;
 
-static_assert(sizeof(KingdomsOrder) == sizeof(OrderPiece));
-static_assert(offsetof(KingdomsOrder, pieces) == offsetof(OrderPiece, gate));
-static_assert(offsetof(KingdomsOrder, wake_tick) == offsetof(OrderPiece, wake_tick));
-
 [[noreturn]] void not_implemented(const char* name) noexcept {
     std::fprintf(stderr, "not implemented: %s\n", name);
     std::fflush(stderr);
@@ -302,7 +298,7 @@ uint8_t* goal_bytes(OrderQueueEnv& env, uint32_t token) {
 }
 
 void sleep_order(KingdomsOrder& order, uint32_t delay, const OrderQueueEnv& env) {
-    sim_sleep_piece(reinterpret_cast<OrderPiece&>(order), delay, game_of(env));
+    sim_sleep_piece(order, delay, game_of(env));
 }
 
 KingdomsOrder& make_order(
@@ -539,7 +535,7 @@ int32_t sim_order_vtol_follow(
         if (slot_sum > here_sum) {
             if ((order.marks & far_bit) != 0 && draw(random_state, 4) == 0) {
                 need(hooks.release_formation, "release_formation")(hooks.context, unit);
-                if (pieces.store == nullptr)
+                if (pieces.queue == nullptr || pieces.queue->orders == nullptr)
                     not_implemented("order pieces");
                 sim_drop_order_pieces(unit, 0, pieces);
                 return 2;

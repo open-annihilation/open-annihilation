@@ -418,6 +418,18 @@ struct OrderQueueEnv {
     OrderQueueHooks hooks{};
 };
 
+/// Takes the next free nonzero slot, clears it and advances the queue's cursor.
+///
+/// @param env match owning the slots and their usage bytes
+/// @return the reserved order, or ends the program if the store is full
+[[nodiscard]] KingdomsOrder& order_store_take(OrderQueueEnv& env) noexcept;
+
+/// Returns a slot after its order has been destroyed. A second release is an error.
+///
+/// @param env match owning the slot
+/// @param order destroyed order in that store
+void order_store_release(OrderQueueEnv& env, const KingdomsOrder& order) noexcept;
+
 /// Gives a goal's slot back to the store.
 ///
 /// @param store goal store

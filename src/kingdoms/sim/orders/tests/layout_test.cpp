@@ -38,6 +38,8 @@ constexpr std::string_view k_expected[] = {
     "sim_order_span",
     "sim_order_within_span",
     "sim_init_seat_grids",
+    "sim_find_named_index",
+    "sim_named_record_at",
 };
 
 void check_names() {

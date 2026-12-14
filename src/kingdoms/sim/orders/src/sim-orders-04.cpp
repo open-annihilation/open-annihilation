@@ -468,9 +468,10 @@ void play_reaction_sound(
     const KingdomsUnitDef& definition,
     const BuilderSquadHooks& hooks
 ) {
-    const uint32_t local = sim_current_piece_flags(
-        &self, resolved(resolved(hooks.pieces, "missing order pieces").store, "missing piece store")
-    );
+    auto& pieces = resolved(hooks.pieces, "missing order pieces");
+    auto& queue = resolved(pieces.queue, "missing order queue");
+    const uint32_t local =
+        sim_current_piece_flags(&self, resolved(queue.orders, "missing piece store"));
     if ((local & k_local_quiet) != 0 || self.seat_byte != game.local_seat) {
         return;
     }

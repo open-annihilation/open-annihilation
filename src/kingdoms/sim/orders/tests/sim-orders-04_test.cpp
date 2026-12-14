@@ -68,6 +68,7 @@ struct World {
     orders::OrderPiece pieces[8]{};
     uint8_t piece_used[8]{};
     orders::OrderPieceStore store{pieces, piece_used, 8};
+    orders::OrderQueueEnv piece_queue{};
     orders::OrderPieceEnv env{};
     orders::KingdomsOrder nodes[8]{};
     uint8_t used[8]{};
@@ -234,9 +235,9 @@ void bind(World& world) {
     game->unit_array_begin = 100;
     world.seat.occupied = 1;
     world.seat.status = 1;
-    world.env.store = &world.store;
-    world.env.game = game;
-    world.env.hooks.destroy_piece = [](void*, orders::OrderPiece& piece) { piece = {}; };
+    world.piece_queue.game = game;
+    world.piece_queue.orders = &world.store;
+    world.env.queue = &world.piece_queue;
     world.hooks.pieces = &world.env;
     world.hooks.owner_table = [](void*, KingdomsPlayer& seat) {
         OA_CHECK(&seat == &active->seat);
@@ -2339,7 +2340,12 @@ void check_react_cases() {
         uint8_t used[2]{0, 1};
         orders::OrderPieceStore store{pieces, used, 2};
         uint32_t seed = 1;
-        orders::OrderPieceEnv env{game, &store, &seed, {}};
+        orders::OrderQueueEnv piece_queue{};
+        piece_queue.game = game;
+        piece_queue.orders = &store;
+        orders::OrderPieceEnv env{};
+        env.queue = &piece_queue;
+        env.draw_state = &seed;
         auto hooks = f.hooks();
         hooks.pieces = &env;
         const auto before = f.self;

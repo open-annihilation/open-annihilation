@@ -5334,6 +5334,10 @@ struct Test {
     SeatPicture* seats[k_seat_count]{};
     KingdomsUnit* near[16]{};
     MapPlot plots[k_tiles * k_tiles]{};
+    KingdomsOrder orders[7]{};
+    uint8_t used[7]{};
+    KingdomsPlayer owner{};
+    OrderQueueEnv queue{};
     OrderPieceStore store{};
     OrderPieceEnv pieces{};
     oa::kingdoms::sim::map::MapWorld map_world{};
@@ -5695,7 +5699,7 @@ const KingdomsUnitDef* choice_definition(void*, const KingdomsUnit& unit) {
     return as<KingdomsUnitDef>(unit.def);
 }
 
-void fake_destroy(void*, OrderPiece&) {
+void release_build_piece(void*, uint32_t) {
     const Row& row = expect("clear");
     same_ref(row.args[0], t.unit, "clear: unit");
     same_value(row.args[1], 0, "clear: flag");
@@ -5724,25 +5728,6 @@ uint8_t fake_named_index(void*, const char*) {
 const OrderScript* fake_script(void*, uint8_t) {
     static const OrderScript script{};
     return &script;
-}
-
-void fake_issue_built(
-    void*,
-    uint32_t,
-    uint32_t,
-    KingdomsUnit& unit,
-    uint32_t,
-    uint32_t,
-    uint32_t,
-    int32_t amount,
-    uint32_t,
-    uint32_t,
-    uint32_t,
-    uint32_t
-) {
-    if (&unit != t.unit || amount != g_amount)
-        fail("issue by name: amount");
-    g_issue_owed = false;
 }
 
 // Resolvers.
@@ -5813,14 +5798,29 @@ void bind() {
     }
     h.seat_pictures = t.seats;
 
-    t.store = {reinterpret_cast<OrderPiece*>(at(buffer_orders, 0)), nullptr, 6};
+    // Keep the recorded six order slots and a spare for a new build.
+    std::memcpy(t.orders, at(buffer_orders, 0), sizeof(KingdomsOrder) * 6);
+    for (uint32_t i = 1; i < 6; ++i) {
+        t.used[i] = 1;
+        t.orders[i].link_pad = i;
+        if (t.orders[i].kind == 0)
+            t.orders[i].kind = 1;
+    }
+    t.used[6] = 0;
+    t.store = {t.orders, t.used, 7, 5};
+    t.owner.occupied = 1;
+    t.owner.status = 1;
+    t.queue.game = &rec<KingdomsGame>(buffer_game);
+    t.queue.orders = &t.store;
+    t.queue.units = &rec<KingdomsUnit>(buffer_units);
+    t.queue.unit_count = 8;
+    t.queue.hooks.release_piece = release_build_piece;
+    t.queue.hooks.player_from_ref = [](void*, oa_ref32) { return &t.owner; };
+    t.queue.hooks.script_at = fake_script;
     t.pieces = {};
-    t.pieces.game = &rec<KingdomsGame>(buffer_game);
-    t.pieces.store = &t.store;
+    t.pieces.queue = &t.queue;
     t.pieces.draw_state = &t.random;
-    t.pieces.hooks.destroy_piece = fake_destroy;
     t.pieces.hooks.script_by_kind = fake_script;
-    t.pieces.hooks.issue_built = fake_issue_built;
     h.pieces = &t.pieces;
 
     t.map_world = {};
@@ -5914,8 +5914,9 @@ void ready() {
 template <typename Case>
 void finish(const Case& c) {
     if (g_issue_owed) {
-        std::printf("case %s: the type was asked for and no amount was issued\n", t.name);
-        OA_CHECK(false);
+        OA_CHECK(t.used[6] == 1 && t.orders[6].kind == 1);
+        OA_CHECK(t.orders[6].extra == g_amount);
+        OA_CHECK(t.unit != nullptr && t.unit->node_list == 6);
         g_issue_owed = false;
     }
     while (t.next < t.row_count && skipped(t.rows[t.next].called))
@@ -5953,13 +5954,19 @@ void finish(const Case& c) {
 }
 
 /// The buffers hold the bytes before, with the game's changes. A dropped piece unlinks the
-/// unit's first order in the engine and not in the stub that stood for the drop.
+/// unit's first order. Issuing a build installs the new head on the issuing unit. Both
+/// calls were stubbed in these cases.
 template <typename Change, std::size_t N>
 void check_bytes(const Change (&changes)[N], uint32_t first, uint32_t count) {
     static uint8_t wanted[k_world_bytes];
     std::memcpy(wanted, t.before.bytes, sizeof wanted);
     for (uint32_t i = first; i < first + count && i < N; ++i)
         wanted[t.w.base[changes[i].buffer] + changes[i].offset] = changes[i].value;
+    if (t.used[6] != 0 && t.unit != nullptr) {
+        const auto unit_offset = reinterpret_cast<const uint8_t*>(t.unit) - t.w.bytes;
+        const oa_ref32 head = 6;
+        std::memcpy(wanted + unit_offset + offsetof(KingdomsUnit, node_list), &head, sizeof head);
+    }
     for (int8_t b = 0; b < buffer_count; ++b) {
         if (b == buffer_selbuf)
             continue;

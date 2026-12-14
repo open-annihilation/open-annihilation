@@ -43,6 +43,11 @@
 
 namespace oa::kingdoms::sim::orders {
 
+/// Script table lookups still supplied by the match.
+inline constexpr std::array<std::string_view, 2> script_table_not_implemented = {
+    "sim_find_named_index", "sim_named_record_at"
+};
+
 /// Named routines of this module that have no body yet.
 inline constexpr std::size_t not_implemented_count =
     ground_orders_not_implemented.size() + chase_orders_not_implemented.size() +
@@ -57,9 +62,10 @@ inline constexpr std::size_t not_implemented_count =
     squad_slots_not_implemented.size() + order_text_not_implemented.size() +
     formation_span_not_implemented.size() + issue_orders_not_implemented.size() +
     order_reach_not_implemented.size() + construction_orders_not_implemented.size() +
-    order_pieces_not_implemented.size() + seat_grids_not_implemented.size();
+    order_pieces_not_implemented.size() + seat_grids_not_implemented.size() +
+    script_table_not_implemented.size();
 
-static_assert(not_implemented_count == 16);
+static_assert(not_implemented_count == 18);
 
 /// Names of the routines declared here and not implemented yet, in unit order.
 [[nodiscard]] inline std::span<const std::string_view> not_implemented_routines() noexcept {
@@ -96,6 +102,7 @@ static_assert(not_implemented_count == 16);
         add(construction_orders_not_implemented);
         add(order_pieces_not_implemented);
         add(seat_grids_not_implemented);
+        add(script_table_not_implemented);
         return out;
     }();
     return names;
