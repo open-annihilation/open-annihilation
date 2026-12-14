@@ -7,34 +7,37 @@
 
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
+#include "oa/kingdoms/core/ui.hpp"
+
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 
 #include <cstdint>
-#include <string>
+#include <span>
 
 namespace oa::kingdoms::ui::console {
 
-/// Console dialog. The height, the two send channels and the edit line are the fields
+/// Console dialog. The height, the two recipient sets and the edit line are the fields
 /// the key and placement routines read. The carried bytes stay with the dialog. `edit`
-/// is the edit line's 32-bit reference, 0 for none; `edit_characters` resolves it.
+/// is the edit line's 32-bit reference, 0 for none; `edit_text` resolves it.
 #pragma pack(push, 1)
 
 struct ConsoleDialog {
-    uint8_t carried_head[0x10] = {};
-    int32_t height = 0;
-    uint8_t carried_mid[0x8d] = {};
-    uint8_t command_channel = 0;
-    uint8_t carried_after_command[9] = {};
-    uint8_t chat_channel = 0;
-    uint8_t carried_after_chat[9] = {};
+    KingdomsDialog window{};
+    uint8_t carried_after_window[0x28] = {};
+    uint8_t command_recipients[10] = {};
+    uint8_t chat_recipients[10] = {};
     uint8_t editing = 0;
     oa_ref32 edit = 0;
 };
 
 #pragma pack(pop)
 
-OA_ASSERT_OFFSET(ConsoleDialog, height, 0x10);
-OA_ASSERT_OFFSET(ConsoleDialog, command_channel, 0xa1);
-OA_ASSERT_OFFSET(ConsoleDialog, chat_channel, 0xab);
+OA_ASSERT_SIZE(ConsoleDialog, 0xba);
+OA_ASSERT_OFFSET(ConsoleDialog, window, 0);
+OA_ASSERT_OFFSET(ConsoleDialog, window.height, 0x10);
+OA_ASSERT_OFFSET(ConsoleDialog, carried_after_window, 0x79);
+OA_ASSERT_OFFSET(ConsoleDialog, command_recipients, 0xa1);
+OA_ASSERT_OFFSET(ConsoleDialog, chat_recipients, 0xab);
 OA_ASSERT_OFFSET(ConsoleDialog, editing, 0xb5);
 OA_ASSERT_OFFSET(ConsoleDialog, edit, 0xb6);
 
@@ -48,6 +51,7 @@ struct ConsoleKeyEvent {
 
 #pragma pack(pop)
 
+OA_ASSERT_SIZE(ConsoleKeyEvent, 8);
 OA_ASSERT_OFFSET(ConsoleKeyEvent, code, 4);
 
 /// Sixteen selection words. A parse that does not match leaves every word zero.
@@ -57,94 +61,91 @@ struct UnitMask {
 
 OA_ASSERT_SIZE(UnitMask, 64);
 
-/// Calls the dialog routines do not make themselves.
+/// Supplies dialog operations. A missing operation ends the program when reached.
 ///
-/// `construct_dialog` receives the fresh dialog and returns the pointer stored in the slot.
-/// It must not release that storage. `finish_window` runs after the slot is stored, including
-/// when the dialog pointer is null, and its result is the result of opening. `detach_dialog`
-/// may clear the slot; the dialog is released only when the slot is still set afterwards.
-/// `destroy_dialog_body` is called with flag 1 and must not release the storage.
-/// `desktop_height` returns the full height value. `move_dialog` returns its full result;
-/// placement keeps every bit of that result above the low byte and sets the low byte to 1.
+/// `get_dialog` and `set_dialog` read and write the game's 32-bit console slot.
+/// `construct_dialog` takes ownership of the fresh store block and returns the reference
+/// to publish, which can differ from that block. `finish_window` sees the published
+/// reference, even when zero. `detach_dialog` may clear or replace the slot.
+/// `destroy_dialog_body` runs with flag 1 and leaves release to the store.
+/// Each operation resolves references only for its own use.
 /// `close_edit` returns its full result, and the key routine keeps every bit above the low
 /// byte. `dispatch_command` receives the text after the leading '+' and the flag 1, and its
 /// full result is kept the same way when the line is not sent. `send_line` receives the seat,
-/// the address of the channel byte, the line, 4 and 0. `edit_characters` returns the
-/// characters of the edit line `edit` names; a null result is an empty line. `focus_edit`
+/// the ten player recipient bytes, the line, 4 and 0. `edit_text` returns the
+/// characters of the toolkit's KingdomsSingleEdit::text for the opaque reference `edit`.
+/// They must remain valid for the line copy. Null means an empty line. `focus_edit`
 /// receives the dialog's `edit` reference. `other_key` returns its full result.
 struct DialogHooks {
     void* context = nullptr;
-    ConsoleDialog* (*construct_dialog)(void* context, ConsoleDialog* storage) = nullptr;
-    int32_t (*finish_window)(void* context, ConsoleDialog* dialog) = nullptr;
-    void (*detach_dialog)(void* context, ConsoleDialog* dialog) = nullptr;
-    void (*destroy_dialog_body)(void* context, ConsoleDialog* dialog, int32_t flag) = nullptr;
-    int32_t (*desktop_height)(void* context, ConsoleDialog* dialog) = nullptr;
-    int32_t (*move_dialog)(void* context, ConsoleDialog* dialog, int32_t x, int32_t y) = nullptr;
+    oa_ref32 (*get_dialog)(void* context) = nullptr;
+    void (*set_dialog)(void* context, oa_ref32 dialog) = nullptr;
+    oa_ref32 (*construct_dialog)(void* context, oa_ref32 storage) = nullptr;
+    int32_t (*finish_window)(void* context, oa_ref32 dialog) = nullptr;
+    void (*detach_dialog)(void* context, oa_ref32 dialog) = nullptr;
+    void (*destroy_dialog_body)(void* context, oa_ref32 dialog, int32_t flag) = nullptr;
     int32_t (*close_edit)(void* context, ConsoleDialog* dialog) = nullptr;
     int32_t (*dispatch_command)(void* context, const char* text, int32_t flag) = nullptr;
     void (*send_line)(
         void* context,
         ::oa::kingdoms::KingdomsPlayer* player,
-        const uint8_t* channel,
+        std::span<const uint8_t, 10> recipients,
         const char* text,
         int32_t kind,
         int32_t extra
     ) = nullptr;
-    const char* (*edit_characters)(void* context, oa_ref32 edit) = nullptr;
+    const char* (*edit_text)(void* context, oa_ref32 edit) = nullptr;
     void (*focus_edit)(void* context, oa_ref32 edit) = nullptr;
     int32_t (*other_key)(void* context, ConsoleDialog* dialog, const ConsoleKeyEvent* event) =
         nullptr;
 };
 
-/// Calls the unit-mask selector does not make itself.
+/// Supplies selection operations. A missing operation ends the program when reached.
 ///
-/// `token_count` is read again after every token. `append_token` adds one piece to the
-/// builder. `token_word` returns the text of one token. `clear_mask` zeroes the sixteen
-/// words. `builder_text` returns the builder's characters. `has_operator` is nonzero when
-/// the text is an expression. `compile_expression` and `compile_name` return the sixteen
-/// words to copy. `is_definition` and `is_category` are nonzero when that parse applies.
+/// `token_count` returns the current count after each word. `token_word` returns
+/// a terminated word, falling back to the supplied text for an absent index.
+/// `has_operator`, `is_definition` and `is_category` are nonzero on a match.
+/// `compile_expression` and `compile_name` receive the joined text and return all
+/// sixteen words by value. Only a failed match skips compilation.
 /// `apply_mask` always runs, with the mask and the two arguments the selector was given.
 struct SelectHooks {
     void* context = nullptr;
     int32_t (*token_count)(void* context, const void* tokens) = nullptr;
-    void (*append_token)(void* context, std::string& builder, const char* text) = nullptr;
     const char* (*token_word)(void* context, const void* tokens, int32_t index, const void* names) =
         nullptr;
-    void (*clear_mask)(void* context, UnitMask& mask) = nullptr;
-    const char* (*builder_text)(void* context, const std::string& builder) = nullptr;
     int32_t (*has_operator)(void* context, const char* text) = nullptr;
-    const UnitMask* (*compile_expression)(void* context, const std::string& builder) = nullptr;
+    UnitMask (*compile_expression)(void* context, const char* text) = nullptr;
     int32_t (*is_definition)(void* context, const char* text) = nullptr;
     int32_t (*is_category)(void* context, const char* text) = nullptr;
-    const UnitMask* (*compile_name)(void* context, const char* text) = nullptr;
+    UnitMask (*compile_name)(void* context, const char* text) = nullptr;
     void (*apply_mask)(void* context, const UnitMask& mask, int32_t add_flag, int32_t on_screen) =
         nullptr;
 };
 
-/// Opens the console when `slot` is empty. An occupied slot is left as it is and the
-/// finish call does not run. The storage is released by `console_destroy_dialog`.
+/// Opens the console when the game slot is empty. Stores the constructed reference
+/// before finishing. Allocation failure stores zero and still calls finish.
 ///
-/// @param slot dialog pointer, cleared when the console is closed
-/// @param hooks construct and finish calls
-/// @return the finish call's result when it runs; 0 when the slot was already set
-/// @quirk The low byte is not forced. The finish call's full result is returned.
-int32_t console_create_dialog(ConsoleDialog*& slot, const DialogHooks& hooks);
+/// @param store supplies a fresh dialog block
+/// @param hooks game slot, construct and finish operations
+/// @return the full finish result. An occupied slot is unchanged and has no meaningful result.
+int32_t console_create_dialog(const gui::ToolkitStore& store, const DialogHooks& hooks);
 
-/// Detaches the dialog, runs its teardown with flag 1, releases the storage and clears
-/// the slot. A slot already cleared by detach is not torn down and is not released here.
+/// Detaches the current dialog and re-reads the slot. Tears down any remaining
+/// dialog with flag 1, releases it once, then clears the slot.
 ///
-/// @param slot dialog pointer
-/// @param hooks detach and teardown calls
-void console_destroy_dialog(ConsoleDialog*& slot, const DialogHooks& hooks);
+/// @param store owns the live dialog blocks
+/// @param hooks game slot, detach and teardown operations
+void console_destroy_dialog(const gui::ToolkitStore& store, const DialogHooks& hooks);
 
 /// Moves the dialog to x = 0 and y = desktop height - 8 - the dialog height.
+/// The toolkit clamps the position and carries children by the applied delta.
 ///
-/// @param dialog dialog whose height is read
-/// @param hooks desktop height and move calls
-/// @return the move call's result with the low byte set to 1
-/// @quirk Only the low byte is set to 1. A move result of 0x1c400 with height 20 and a
-/// desktop height of 480 becomes 0x1c401, while the move itself is given y 452.
-int32_t console_place_dialog_bottom(ConsoleDialog& dialog, const DialogHooks& hooks);
+/// @param dialog console dialog to move
+/// @param access GUI store, hooks and desktop
+/// @return the final child position with its low byte set to 1
+/// @quirk An empty child vector leaves the begin reference, even with reserved space.
+/// Otherwise the walk leaves the end reference.
+int32_t console_place_dialog_bottom(ConsoleDialog& dialog, const gui::ToolkitAccess& access);
 
 /// Handles one key for the console dialog.
 ///
@@ -159,7 +160,7 @@ int32_t console_place_dialog_bottom(ConsoleDialog& dialog, const DialogHooks& ho
 /// @param dialog console dialog
 /// @param event key event, code at offset 4
 /// @param game seat, link flags and the local player
-/// @param hooks close, command, send, focus and other-key calls
+/// @param hooks edit text, close, command, send, focus and other-key calls
 /// @return 1 in the low byte, keeping the bits above it from the call just made, or the
 /// other-key call's full result
 /// @quirk Enter, Escape and the link-bit return set only the low byte to 1.
@@ -176,7 +177,7 @@ int32_t console_handle_dialog_keys(
 /// @param tokens token source passed through to the count and word calls
 /// @param add_flag first value passed on with the mask
 /// @param on_screen second value passed on with the mask
-/// @param names name table passed through to the word call
+/// @param names fallback text passed through to the word call
 /// @param hooks token, parse and apply calls
 void console_select_unit_mask(
     const void* tokens,

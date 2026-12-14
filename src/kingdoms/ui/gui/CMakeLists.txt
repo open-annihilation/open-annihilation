@@ -40,6 +40,8 @@ add_library(oa-kingdoms-ui-gui
 add_library(oa::kingdoms::ui::gui ALIAS oa-kingdoms-ui-gui)
 target_include_directories(oa-kingdoms-ui-gui PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-options oa-boneyards-toolkit oa-base-rand15)
+# The public ToolkitAccess header includes the toolkit's routing and window operations.
+target_link_libraries(oa-kingdoms-ui-gui INTERFACE oa-boneyards-toolkit)
 target_link_libraries(oa-kingdoms-ui-gui PUBLIC oa-kingdoms-core-ui PRIVATE oa-base-game-math)
 target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-base-text oa-kingdoms-data-tdf)
 target_link_libraries(oa-kingdoms-ui-gui PRIVATE oa-kingdoms-ui-text)
