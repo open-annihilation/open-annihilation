@@ -23,8 +23,8 @@ using oa::base::text::float_text_length;
 
 /// One float, by its bits, and the text std::to_chars writes for it.
 struct Spelling {
-    uint32_t bits;
-    const char* text;
+    uint32_t bits{};
+    const char* text{};
 };
 
 constexpr Spelling spellings[] = {
