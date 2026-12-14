@@ -33,8 +33,7 @@ struct CobHeader {
     uint32_t piece_count = 0;
     uint32_t code_word_count = 0;
     uint32_t static_variable_count = 0;
-    // The word after the static-variable count. Every shipped script stores
-    // zero, and this reader accepts only zero.
+    /// Kingdoms sound pairs at the start of the name pool. Zero for TA.
     uint32_t sound_count = 0;
     uint32_t script_entry_offset = 0;
     uint32_t script_name_offset_table = 0;
@@ -53,6 +52,12 @@ struct Script {
     uint32_t entry_word = 0;
 };
 
+/// A Kingdoms sound pair. The first word is kept as stored.
+struct Sound {
+    uint32_t number{};
+    std::string name;
+};
+
 struct CobProgram {
     CobHeader header;
     std::vector<uint32_t> code;
@@ -64,6 +69,8 @@ struct CobProgram {
     // Hash of the whole COB file that the unit loader records; a saved
     // script state carries it as the script's identity.
     uint32_t file_hash = 0;
+    /// Sound pairs in file order, separate from the indexed strings.
+    std::vector<Sound> sounds;
 };
 
 /// Returns the identity a saved script state carries.
@@ -94,11 +101,13 @@ struct ParseLimits {
     /// so a caller that does not say leaves every previous file unchanged.
     Rules rules = Rules::total_annihilation;
     std::size_t max_name_bytes = 4096;
-    /// Script, piece and string bytes one file copies in all, a name named by
+    /// Script, piece, sound and string bytes one file copies in all, a name named by
     /// several entries counting each time; the most a file of the game or
     /// the mods it was measured against copies is 1,627, before Kingdoms
     /// string tables.
     std::size_t max_total_name_bytes = 64U * 1024U;
+    /// Number of sound pairs a Kingdoms file may hold.
+    uint32_t max_sounds = 65536;
 };
 
 /// Decodes a COB image into its code, entry, name, piece and string tables.
@@ -110,17 +119,18 @@ struct ParseLimits {
 /// count. A version 5 or 6 file whose code starts inside those eight bytes
 /// is refused: the program would otherwise take its first code words as the
 /// table. The tables are copied into bounded tables; overlapping or
-/// out-of-range sections are rejected, and so is a non-zero word after the
-/// static-variable count. Each script, piece and string copies its text, so
-/// the bytes copied in all are bounded too.
+/// out-of-range sections are rejected. Kingdoms reads sound pairs at the
+/// start of the name pool, resolving the second word of each pair as a name.
+/// Total Annihilation requires a zero sound count. All copied text shares
+/// one byte limit.
 ///
 /// @param bytes the whole COB file
 /// @param limits allocation and count bounds, and which game's rules apply
 /// @return the program, with a file hash of zero for the caller to record;
 ///         or, at its file offset, truncated for a file shorter than its
 ///         header, limit_exceeded for a file, count or name total over its
-///         bound, unsupported_version for a non-zero word after the
-///         static-variable count or a Kingdoms version above 6, malformed
+///         bound, unsupported_version for a non-zero TA sound count
+///         or a Kingdoms version above 6, malformed
 ///         for sections out of order or Kingdoms code that starts in the
 ///         string-table words, or out_of_range for a section, entry point,
 ///         name or string outside the file, its section or the name pool

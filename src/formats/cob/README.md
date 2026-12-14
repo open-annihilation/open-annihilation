@@ -28,10 +28,12 @@ loader then loads the unit without a script
 The section ordering and count limits are bounded parser policy; they prevent
 overlapping tables and excessive allocations, and their diagnostics are the
 parser's own. The string-offset table may not overlap the code or the script
-and piece tables. Each script, piece and string copies its text, even where
+and piece tables or the sound pairs. Each name and string copies its text, even where
 entries share one pool string, so the bytes one file copies are bounded in
-all (`ParseLimits::max_total_name_bytes`, 64 KiB). The header's sixth word
-is retained and checked against the value every shipped script stores (`0`).
+all (`ParseLimits::max_total_name_bytes`, 64 KiB). The sixth header word
+counts sound pairs. Total Annihilation requires zero. Kingdoms reads that
+many eight-byte pairs at the start of the name pool, keeping the first
+word and resolving the second as a file offset to text after the pairs.
 The format component does not depend on `script-vm`: the parsed `code` and
 `entry_points` are the inputs for the integration layer to construct
 `oa::sim::script_vm::Program`, while names, piece order, strings and header

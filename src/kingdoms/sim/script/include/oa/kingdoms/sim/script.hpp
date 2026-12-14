@@ -23,6 +23,11 @@ namespace oa::kingdoms::sim::script {
 ///
 /// @return names of the pending piece operations
 [[nodiscard]] inline std::span<const std::string_view> not_implemented_routines() noexcept {
+    static_assert(calls::not_implemented_routines().empty());
+    static_assert(machine::not_implemented_routines().empty());
+    static_assert(values::not_implemented_routines().empty());
+    static_assert(program::not_implemented_routines().empty());
+    static_assert(wind::not_implemented_routines().empty());
     return pieces::not_implemented_routines();
 }
 

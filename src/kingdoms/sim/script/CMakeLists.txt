@@ -15,6 +15,7 @@ add_library(oa::kingdoms::sim::script ALIAS oa-kingdoms-sim-script)
 target_include_directories(oa-kingdoms-sim-script PUBLIC include)
 target_link_libraries(oa-kingdoms-sim-script
   PUBLIC
+    oa::formats::cob
     oa::kingdoms::core::game
     oa::kingdoms::core::unit
     oa::kingdoms::sim::map
@@ -24,7 +25,6 @@ target_link_libraries(oa-kingdoms-sim-script
     oa::sim::unit_script
   PRIVATE
     oa::base::game_math
-    oa::formats::cob
     oa::kingdoms::sim::core
     oa::sim::piece_query
     oa::sim::occupy
@@ -43,6 +43,7 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-sim-script-test
     PRIVATE
       oa-kingdoms-sim-script
+      oa::base::bytes
       oa::formats::cob
       oa::kingdoms::sim::core
       oa::sim::debris_pool

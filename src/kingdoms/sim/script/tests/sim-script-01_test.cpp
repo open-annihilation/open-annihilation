@@ -100,9 +100,11 @@ void check_published() {
     using oa::kingdoms::sim::script::calls::air_occupy_code;
     using oa::kingdoms::sim::script::calls::query_weapon_name;
     using oa::kingdoms::sim::script::calls::script_piece_array_offset;
-    const auto names = oa::kingdoms::sim::script::calls::not_implemented_routines();
+    namespace script = oa::kingdoms::sim::script;
+    const auto names = script::not_implemented_routines();
     std::printf("not implemented %zu\n", names.size());
-    OA_CHECK(names.empty());
+    OA_CHECK(script::calls::not_implemented_routines().empty());
+    OA_CHECK(std::ranges::equal(names, script::pieces::not_implemented_routines()));
     OA_CHECK(std::strcmp(query_weapon_name, "QueryWeapon") == 0);
     OA_CHECK(std::strcmp(aim_from_name, "AimFrom") == 0);
     OA_CHECK(air_occupy_code == 5);
@@ -3582,7 +3584,7 @@ void check_launch() {
 }
 
 #ifndef _WIN32
-void expect_abort(void (*body)(), std::string_view name) {
+void expect_abort_message(void (*body)(), std::string_view message) {
     int pipe_fds[2] = {-1, -1};
     OA_CHECK(pipe(pipe_fds) == 0);
     if (pipe_fds[0] < 0)
@@ -3614,6 +3616,11 @@ void expect_abort(void (*body)(), std::string_view name) {
     buffer[filled] = '\0';
     int status = 0;
     OA_CHECK(waitpid(child, &status, 0) == child);
+    OA_CHECK(message == buffer);
+    OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+}
+
+void expect_abort(void (*body)(), std::string_view name) {
     char expected[80];
     std::snprintf(
         expected,
@@ -3622,8 +3629,7 @@ void expect_abort(void (*body)(), std::string_view name) {
         static_cast<int>(name.size()),
         name.data()
     );
-    OA_CHECK(std::strcmp(buffer, expected) == 0);
-    OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+    expect_abort_message(body, expected);
 }
 
 void abort_turn() {
@@ -3689,6 +3695,9 @@ void abort_occupy() {
 void check_machine();
 void check_values();
 void check_program();
+#ifndef _WIN32
+void exhaust_owner_title();
+#endif
 void check_pieces();
 void check_wind();
 
@@ -3712,6 +3721,7 @@ int main() {
     check_pieces();
     check_wind();
 #ifndef _WIN32
+    expect_abort_message(exhaust_owner_title, "script owner title storage exhausted\n");
     expect_abort(abort_turn, "start_named_script");
     expect_abort(abort_query, "query_script");
     expect_abort(abort_refresh, "refresh_piece_transforms");

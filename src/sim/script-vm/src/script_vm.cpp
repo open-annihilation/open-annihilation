@@ -231,6 +231,14 @@ bool profile_binds_opcode(const MachineProfile& profile) noexcept {
     return false;
 }
 
+// A detached machine has no entries to start. All such machines share this
+// empty view so releasing a script needs no allocation.
+const std::shared_ptr<const Program>& detached_program() {
+    static const auto empty =
+        std::make_shared<const Program>(Program{.stack_slots = stack_capacity, .prepared = true});
+    return empty;
+}
+
 std::shared_ptr<const Program>
 adopt_profile(std::shared_ptr<const Program> program, const MachineProfile& profile) {
     if (program && program->prepared)
@@ -262,10 +270,30 @@ Vm::Vm(std::shared_ptr<const Program> program, const MachineProfile& profile)
       turn_revision_(
           next_turn_revision.fetch_add(turn_revisions_per_vm, std::memory_order_relaxed)
       ) {
+    contexts_ = std::make_unique<StoredContext[]>(thread_count_);
+    invalid_thread_count_ = profile.thread_count != thread_count_;
+    size_program_storage();
+}
+
+Vm::Vm(Host& host, const MachineProfile& profile) : Vm(detached_program(), host, profile) {
+}
+
+void Vm::detach_program() {
+    program_ = detached_program();
+}
+
+void Vm::bind_program(Program program, uint32_t identity) {
+    program_ = prepare_program(std::move(program), opcodes_);
+    identity_ = identity;
+    size_program_storage();
+    count_turn_change();
+}
+
+void Vm::size_program_storage() {
     if (program_->refusal != nullptr) {
         program_error_ =
             make_error(ErrorCode::invalid_program, thread_count_, 0, 0, program_->refusal);
-    } else if (profile.thread_count == 0 || profile.thread_count > thread_limit) {
+    } else if (invalid_thread_count_) {
         program_error_ = make_error(
             ErrorCode::invalid_state,
             thread_count_,
@@ -273,13 +301,17 @@ Vm::Vm(std::shared_ptr<const Program> program, const MachineProfile& profile)
             0,
             "script thread count is outside the machine limit"
         );
+    } else {
+        program_error_.reset();
     }
     statics_.resize(program_->static_count);
-    motions_.resize(program_->piece_count * piece_axis_count);
-    piece_active_.resize(program_->piece_count);
+    motions_.assign(program_->piece_count * piece_axis_count, AxisMotion{});
+    piece_active_.assign(program_->piece_count, 0);
+    motions_active_ = false;
+    if (stack_block_ && stack_slots_ == program_->stack_slots)
+        return;
     stack_slots_ = program_->stack_slots;
     stack_block_ = std::make_unique<uint32_t[]>(stack_slots_ * thread_count_);
-    contexts_ = std::make_unique<StoredContext[]>(thread_count_);
     for (std::size_t index = 0; index < thread_count_; ++index)
         contexts_[index].slots = {stack_block_.get() + index * stack_slots_, stack_slots_};
 }
@@ -1292,8 +1324,8 @@ std::size_t Vm::active_count() const noexcept {
     return active_count_;
 }
 
-StateResult Vm::export_state(uint32_t script_identity_token) const {
-    if (program_->piece_count != 0 && host_ == nullptr) {
+StateResult Vm::export_state(std::optional<uint32_t> script_identity_token) const {
+    if (!piece_active_.empty() && host_ == nullptr) {
         return {
             std::nullopt,
             make_error(
@@ -1308,7 +1340,7 @@ StateResult Vm::export_state(uint32_t script_identity_token) const {
 
     sim::script_state::State state;
     state.contexts.resize(thread_count_);
-    state.script_identity_token = script_identity_token;
+    state.script_identity_token = script_identity_token.value_or(identity_);
     state.active_context_count = static_cast<uint32_t>(active_count_);
     for (std::size_t index = 0; index < thread_count_; ++index) {
         const auto& source = contexts_[index];
@@ -1333,7 +1365,7 @@ StateResult Vm::export_state(uint32_t script_identity_token) const {
         state.statics[index] = as_signed(statics_[index]);
     }
 
-    state.pieces.resize(program_->piece_count);
+    state.pieces.resize(piece_active_.size());
     for (std::size_t piece = 0; piece < state.pieces.size(); ++piece) {
         auto& destination = state.pieces[piece];
         // The three piece flags are read before the per-axis transforms;
@@ -1557,14 +1589,14 @@ void Vm::count_turn_change() noexcept {
 }
 
 int32_t Vm::turn_speed(uint32_t piece, uint32_t axis) const noexcept {
-    if (axis >= piece_axis_count || static_cast<std::size_t>(piece) >= program_->piece_count)
+    if (axis >= piece_axis_count || static_cast<std::size_t>(piece) >= piece_active_.size())
         return 0;
     return motions_[static_cast<std::size_t>(piece) * piece_axis_count + axis].turn_speed;
 }
 
 std::array<int32_t, piece_axis_count> Vm::turn_speeds(uint32_t piece) const noexcept {
     std::array<int32_t, piece_axis_count> rates{};
-    if (static_cast<std::size_t>(piece) >= program_->piece_count)
+    if (static_cast<std::size_t>(piece) >= piece_active_.size())
         return rates;
     const auto first = static_cast<std::size_t>(piece) * piece_axis_count;
     for (std::size_t axis = 0; axis < rates.size(); ++axis)

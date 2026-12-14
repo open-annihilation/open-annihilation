@@ -74,7 +74,7 @@ bool table_end(uint32_t offset, uint32_t count, std::size_t& end) noexcept {
 bool read_name(
     std::span<const uint8_t> bytes,
     uint32_t offset,
-    uint32_t pool_offset,
+    std::size_t pool_offset,
     const ParseLimits& limits,
     std::string& output
 ) {
@@ -149,7 +149,7 @@ Decoded<CobProgram> parse_cob(std::span<const uint8_t> bytes, const ParseLimits&
             header.string_count = load_le32(bytes.data() + header_bytes + sizeof(uint32_t));
         }
     }
-    if (header.sound_count != 0U) {
+    if (limits.rules == Rules::total_annihilation && header.sound_count != 0U) {
         return DecodeError{
             DecodeCode::unsupported_version,
             offsetof(DiskHeader, sound_count),
@@ -163,6 +163,13 @@ Decoded<CobProgram> parse_cob(std::span<const uint8_t> bytes, const ParseLimits&
             DecodeCode::limit_exceeded,
             offsetof(DiskHeader, script_count),
             "COB count exceeds configured bounds"
+        };
+    }
+    if (header.sound_count > limits.max_sounds) {
+        return DecodeError{
+            DecodeCode::limit_exceeded,
+            offsetof(DiskHeader, sound_count),
+            "COB sound count exceeds configured bounds"
         };
     }
     if (header.string_count > limits.max_strings) {
@@ -207,6 +214,20 @@ Decoded<CobProgram> parse_cob(std::span<const uint8_t> bytes, const ParseLimits&
             "COB name or entry table bounds are invalid"
         };
     }
+    constexpr std::size_t sound_bytes = 2 * sizeof(uint32_t);
+    const std::size_t sound_start = header.name_pool_offset;
+    std::size_t text_start = sound_start;
+    if (header.sound_count != 0U) {
+        if (sound_start > bytes.size() ||
+            header.sound_count > (bytes.size() - sound_start) / sound_bytes) {
+            return DecodeError{
+                DecodeCode::out_of_range,
+                offsetof(DiskHeader, name_pool_offset),
+                "COB sound pairs are outside the file"
+            };
+        }
+        text_start += header.sound_count * sound_bytes;
+    }
     std::size_t string_table_end = 0;
     if (header.string_count > 0U) {
         if (!table_end(header.string_table_offset, header.string_count, string_table_end) ||
@@ -222,7 +243,8 @@ Decoded<CobProgram> parse_cob(std::span<const uint8_t> bytes, const ParseLimits&
         if (overlaps(header.code_offset, code_end) ||
             overlaps(header.script_entry_offset, script_table_end) ||
             overlaps(header.script_name_offset_table, script_name_end) ||
-            overlaps(header.piece_name_offset_table, piece_name_end)) {
+            overlaps(header.piece_name_offset_table, piece_name_end) ||
+            (header.sound_count != 0U && overlaps(sound_start, text_start))) {
             return DecodeError{
                 DecodeCode::out_of_range, header_bytes, "COB string table overlaps another section"
             };
@@ -262,7 +284,7 @@ Decoded<CobProgram> parse_cob(std::span<const uint8_t> bytes, const ParseLimits&
                                     static_cast<std::size_t>(i) * sizeof(uint32_t);
         const auto name_offset = load_le32(bytes.data() + name_at);
         Script script;
-        if (!read_name(bytes, name_offset, header.name_pool_offset, limits, script.name)) {
+        if (!read_name(bytes, name_offset, text_start, limits, script.name)) {
             return DecodeError{
                 DecodeCode::out_of_range, name_at, "COB script name is outside bounded name pool"
             };
@@ -282,7 +304,7 @@ Decoded<CobProgram> parse_cob(std::span<const uint8_t> bytes, const ParseLimits&
                                     static_cast<std::size_t>(i) * sizeof(uint32_t);
         const auto name_offset = load_le32(bytes.data() + name_at);
         std::string name;
-        if (!read_name(bytes, name_offset, header.name_pool_offset, limits, name)) {
+        if (!read_name(bytes, name_offset, text_start, limits, name)) {
             return DecodeError{
                 DecodeCode::out_of_range, name_at, "COB piece name is outside bounded name pool"
             };
@@ -294,13 +316,31 @@ Decoded<CobProgram> parse_cob(std::span<const uint8_t> bytes, const ParseLimits&
         }
         result.piece_names.push_back(std::move(name));
     }
+    result.sounds.resize(header.sound_count);
+    std::size_t at = sound_start;
+    for (auto& sound : result.sounds) {
+        sound.number = load_le32(bytes.data() + at);
+        const auto name_at = at + sizeof(uint32_t);
+        const auto name_offset = load_le32(bytes.data() + name_at);
+        if (!read_name(bytes, name_offset, text_start, limits, sound.name)) {
+            return DecodeError{
+                DecodeCode::out_of_range, name_at, "COB sound name is outside bounded name pool"
+            };
+        }
+        if (!within_name_budget(sound.name)) {
+            return DecodeError{
+                DecodeCode::limit_exceeded, name_at, "COB names exceed the name byte limit"
+            };
+        }
+        at += sound_bytes;
+    }
     result.strings.reserve(header.string_count);
     for (uint32_t i = 0; i < header.string_count; ++i) {
         const std::size_t name_at = static_cast<std::size_t>(header.string_table_offset) +
                                     static_cast<std::size_t>(i) * sizeof(uint32_t);
         const auto name_offset = load_le32(bytes.data() + name_at);
         std::string name;
-        if (!read_name(bytes, name_offset, header.name_pool_offset, limits, name)) {
+        if (!read_name(bytes, name_offset, text_start, limits, name)) {
             return DecodeError{
                 DecodeCode::out_of_range, name_at, "COB string is outside bounded name pool"
             };

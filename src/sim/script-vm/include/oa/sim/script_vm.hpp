@@ -735,6 +735,21 @@ class Vm {
     /// @param profile thread count, time scale, bindings and hooks
     Vm(std::shared_ptr<const Program> program, Host& host, const MachineProfile& profile);
 
+    /// Creates a stopped machine before a script is attached.
+    ///
+    /// @param host piece and unit operations, valid for the machine's lifetime
+    /// @param profile thread count, clock, bindings and hooks
+    Vm(Host& host, const MachineProfile& profile);
+
+    /// Prepares a script for a stopped machine, resizes statics and clears motion.
+    ///
+    /// @param program code, entry points and counts for the machine's opcode bindings
+    /// @param identity file hash for saved states
+    void bind_program(Program program, uint32_t identity);
+
+    /// Releases the current script while retaining storage and the last file identity.
+    void detach_program();
+
     /// Starts a script in the lowest free context with its arguments on the stack.
     ///
     /// Nothing runs until the next tick.
@@ -809,9 +824,10 @@ class Vm {
     /// The state holds one context per thread this machine was built with.
     /// Piece flags are queried before each piece's transforms.
     ///
-    /// @param script_identity_token hash of the loaded COB file stored in the payload
+    /// @param script_identity_token file hash to save, defaulting to the attached identity
     /// @return the state, or missing_host when pieces exist and no host is set
-    [[nodiscard]] StateResult export_state(uint32_t script_identity_token) const;
+    [[nodiscard]] StateResult
+    export_state(std::optional<uint32_t> script_identity_token = std::nullopt) const;
     /// Restores a saved state.
     ///
     /// A state whose context count is not this machine's thread count is
@@ -824,9 +840,9 @@ class Vm {
     /// @return an error when the counts, context words or host do not fit the loaded program
     [[nodiscard]] std::optional<Error> import_state(const sim::script_state::State& state);
 
-    /// Returns why the program given to the constructor was not taken.
+    /// Reports an invalid program or machine thread count.
     ///
-    /// @return an invalid_program error, or nullopt when the VM holds its program
+    /// @return invalid_program takes precedence over invalid_state, or nullopt on success
     [[nodiscard]] const std::optional<Error>& program_error() const noexcept {
         return program_error_;
     }
@@ -834,10 +850,10 @@ class Vm {
     /// The program this VM runs.
     ///
     /// VMs built from one shared program run the same code. Each VM keeps its
-    /// own statics, stacks and contexts. The reference stays valid while this
-    /// VM is alive, because the VM keeps the program alive.
+    /// own statics, stacks and contexts. The reference stays valid until
+    /// the script is replaced, detached or the VM is destroyed.
     ///
-    /// @return the program given to the constructor, after it was prepared
+    /// @return the prepared program, with empty code when detached
     [[nodiscard]] const Program& program() const noexcept { return *program_; }
 
     /// Returns the number of contexts that are not stopped.
@@ -946,7 +962,11 @@ class Vm {
         ReturnCallback return_callback;
     };
 
+    /// Sizes the machine's storage for the prepared script.
+    void size_program_storage();
+
     std::shared_ptr<const Program> program_;
+    uint32_t identity_{};
     std::optional<Error> program_error_;
     Host* host_ = nullptr;
     std::vector<uint32_t> statics_;
@@ -957,6 +977,7 @@ class Vm {
     std::unique_ptr<StoredContext[]> contexts_{};
     int32_t time_scale_ = unit::milliseconds_per_second;
     std::size_t thread_count_ = context_count;
+    bool invalid_thread_count_ = false;
     std::array<OpcodeBinding, opcode_binding_limit> opcodes_{};
     MachineHooks hooks_{};
     int32_t last_unit_value_ = common_unit_value_last;
