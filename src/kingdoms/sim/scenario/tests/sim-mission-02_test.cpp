@@ -5,6 +5,8 @@
 
 #include "oa/kingdoms/sim/scenario.hpp"
 
+#include "oa/base/rand15.hpp"
+#include "oa/kingdoms/sim/orders/order_choice.hpp"
 #include "oa/test/check.hpp"
 
 #include <bit>
@@ -12,7 +14,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <new>
+#include <initializer_list>
+#include <optional>
 #include <span>
 
 #ifndef _WIN32
@@ -35,14 +38,1716 @@ using script::CommandWords;
 using script::MapScript;
 using script::MapScriptHolder;
 using script::MapScriptHooks;
-using script::OrderNote;
+namespace sim = oa::kingdoms::sim;
+namespace bank = oa::data::save_bank;
+using sim::map::CellPoint;
 using script::ScriptValue;
 using script::TriggerRect;
-using script::WorldPoint;
+
+static_assert(sizeof(KingdomsPlayerInfo::side) == 1);
+static_assert(sizeof(KingdomsPlayerInfo::colour) == 1);
 
 constexpr uint32_t k_alive = 0x01000000u;
 constexpr uint32_t k_armed = 0x80000000u;
 constexpr int32_t k_snap_height = 9 << 16;
+
+// Reference cases, generated: set vvzssmkryv, 4 cases. Do not edit by hand.
+enum ContainsBuffer : int8_t { contains_rect, contains_unit };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ContainsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ContainsCase {
+    ContainsRef rect_ref{};
+    ContainsRef unit_ref{};
+    int16_t rect_x{};
+    int16_t rect_z{};
+    int16_t rect_fx{};
+    int16_t rect_fz{};
+    int32_t rect_radius{};
+    int16_t unit_x{};
+    int16_t unit_z{};
+    uint8_t result{};
+};
+
+inline constexpr ContainsCase contains_cases[] = {
+    {{contains_rect, 0}, {contains_unit, 0}, -5, 9, 45, -30, 19, 14, 9, 1u},
+    {{contains_rect, 0}, {contains_unit, 0}, -5, 9, 45, -30, 19, 14, 13, 0u},
+    {{contains_rect, 0}, {contains_unit, 0}, -5, 9, 45, -30, 19, -6, -10, 1u},
+    {{contains_rect, 0}, {contains_unit, 0}, -5, 9, 45, -30, 19, -6, -11, 0u},
+};
+// End of reference cases vvzssmkryv.
+
+// Reference cases, generated: set yqxyngyxxy, 1 case. Do not edit by hand.
+enum CreateScriptBuffer : int8_t {
+    create_script_holder,
+    create_script_script,
+    create_script_registry
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CreateScriptRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct CreateScriptCase {
+    CreateScriptRef holder_ref{};
+    CreateScriptRef registry_ptr{};
+    CreateScriptRef result{};
+    /// Index into create_script_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr CreateScriptCase create_script_cases[] = {
+    {{create_script_holder, 0}, {create_script_registry, 0}, {create_script_holder, 0}, 0, 3},
+};
+
+enum CreateScriptCalled : uint8_t {
+    create_script_calls_allocate,
+    create_script_calls_init,
+    create_script_calls_attach
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct CreateScriptCall {
+    CreateScriptCalled called{};
+    uint8_t argument_count{};
+    CreateScriptRef arguments[2]{};
+    CreateScriptRef result{};
+};
+
+inline constexpr CreateScriptCall create_script_calls[] = {
+    {create_script_calls_allocate, 1, {{-1, 2728}}, {create_script_script, 0}},
+    {create_script_calls_init, 2, {{create_script_script, 0}, {-3, 0}}, {create_script_script, 0}},
+    {create_script_calls_attach,
+     2,
+     {{create_script_script, 0}, {create_script_registry, 0}},
+     {-1, 0}},
+};
+// End of reference cases yqxyngyxxy.
+
+// Reference cases, generated: set stxhgwrtmx, 6 cases. Do not edit by hand.
+enum CreatedBuffer : int8_t { created_script, created_unit };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CreatedRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct CreatedCase {
+    CreatedRef script_ref{};
+    CreatedRef unit_ref{};
+    CreatedRef script_last{};
+    int32_t script_count{};
+    uint16_t unit_slot{};
+    uint8_t unit_seat{};
+    uint32_t unit_remaining{};
+    uint32_t unit_flags{};
+    /// Index into created_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into created_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr CreatedCase created_cases[] = {
+    {{created_script, 0},
+     {created_unit, 0},
+     {-1, 0},
+     0,
+     9u,
+     6u,
+     2147483648u,
+     16777216u,
+     0,
+     1,
+     0,
+     1},
+    {{created_script, 0},
+     {created_unit, 0},
+     {-1, 0},
+     0,
+     9u,
+     6u,
+     3212836864u,
+     16777216u,
+     1,
+     0,
+     1,
+     0},
+    {{created_script, 0},
+     {created_unit, 0},
+     {-1, 0},
+     0,
+     9u,
+     6u,
+     2147483649u,
+     16777216u,
+     1,
+     0,
+     1,
+     0},
+    {{created_script, 0},
+     {created_unit, 0},
+     {-1, 0},
+     0,
+     9u,
+     6u,
+     4286578688u,
+     16777216u,
+     1,
+     0,
+     1,
+     0},
+    {{created_script, 0},
+     {created_unit, 0},
+     {-1, 0},
+     0,
+     9u,
+     6u,
+     4290772992u,
+     16777216u,
+     1,
+     1,
+     1,
+     1},
+    {{created_script, 0},
+     {created_unit, 0},
+     {-1, 0},
+     0,
+     9u,
+     6u,
+     2139095041u,
+     16777217u,
+     2,
+     1,
+     2,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct CreatedChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr CreatedChange created_changes[] = {
+    {created_unit, 215, 0x80},
+    {created_unit, 215, 0x80},
+    {created_unit, 215, 0x80},
+};
+
+enum CreatedCalled : uint8_t { created_calls_invoke };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct CreatedCall {
+    CreatedCalled called{};
+    uint8_t argument_count{};
+    CreatedRef arguments[9]{};
+    CreatedRef result{};
+};
+
+inline constexpr CreatedCall created_calls[] = {
+    {created_calls_invoke,
+     9,
+     {{created_script, 0}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 9}, {-1, 6}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {created_calls_invoke,
+     9,
+     {{created_script, 0}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 9}, {-1, 6}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+    {created_calls_invoke,
+     9,
+     {{created_script, 0}, {-3, 0}, {-1, 0}, {-1, 1}, {-1, 2}, {-1, 9}, {-1, 6}, {-1, 0}, {-1, 0}},
+     {-1, 0}},
+};
+// End of reference cases stxhgwrtmx.
+
+// Reference cases, generated: set thrkwnwhkq, 1 case. Do not edit by hand.
+enum ShakeBuffer : int8_t { shake_script, shake_line, shake_args };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ShakeRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ShakeCase {
+    ShakeRef script_ref{};
+    ShakeRef line_ref{};
+    uint32_t argc{};
+    ShakeRef args_ref{};
+    ShakeRef script_last{};
+    int32_t script_count{};
+    uint32_t args_strength{};
+    uint32_t args_duration{};
+    uint32_t result{};
+    /// Index into shake_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ShakeCase shake_cases[] = {
+    {{shake_script, 0},
+     {shake_line, 0},
+     2u,
+     {shake_args, 0},
+     {-1, 0},
+     0,
+     546u,
+     925660159u,
+     0u,
+     0,
+     1},
+};
+
+enum ShakeCalled : uint8_t { shake_calls_blend };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ShakeCall {
+    ShakeCalled called{};
+    uint8_t argument_count{};
+    ShakeRef arguments[2]{};
+    ShakeRef result{};
+};
+
+inline constexpr ShakeCall shake_calls[] = {
+    {shake_calls_blend, 2, {{-1, 546}, {-1, 2000000}}, {-1, 0}},
+};
+// End of reference cases thrkwnwhkq.
+
+// Reference cases, generated: set vgptxpzpkv, 1 case. Do not edit by hand.
+enum CueBuffer : int8_t { cue_sound, cue_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CueRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct CueCase {
+    CueRef sound_ref{};
+    uint32_t kind{};
+    CueRef match{};
+    int32_t result{};
+    /// Index into cue_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr CueCase cue_cases[] = {
+    {{cue_sound, 0}, 10u, {cue_game, 0}, 0, 0, 1},
+};
+
+enum CueCalled : uint8_t { cue_calls_play };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct CueCall {
+    CueCalled called{};
+    uint8_t argument_count{};
+    CueRef arguments[4]{};
+    CueRef result{};
+};
+
+inline constexpr CueCall cue_calls[] = {
+    {cue_calls_play, 4, {{cue_sound, 0}, {-1, 2}, {-1, 0}, {-1, 127}}, {-1, 0}},
+};
+// End of reference cases vgptxpzpkv.
+
+// Reference cases, generated: set gzhwhgjgpg, 1 case. Do not edit by hand.
+enum DestroyedBuffer : int8_t { destroyed_holder, destroyed_unit, destroyed_script };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DestroyedRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct DestroyedCase {
+    DestroyedRef holder_ref{};
+    DestroyedRef unit_ref{};
+    uint8_t holder_loaded{};
+    DestroyedRef holder_script{};
+    uint16_t unit_slot{};
+    uint8_t unit_seat{};
+    uint32_t unit_remaining{};
+    uint32_t unit_flags{};
+    DestroyedRef script_last{};
+    int32_t script_count{};
+    /// Index into destroyed_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr DestroyedCase destroyed_cases[] = {
+    {{destroyed_holder, 0},
+     {destroyed_unit, 0},
+     0u,
+     {destroyed_script, 0},
+     9u,
+     0u,
+     0u,
+     0u,
+     {-1, 0},
+     0,
+     0,
+     1},
+};
+
+enum DestroyedCalled : uint8_t { destroyed_calls_invoke };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DestroyedCall {
+    DestroyedCalled called{};
+    uint8_t argument_count{};
+    DestroyedRef arguments[9]{};
+    DestroyedRef result{};
+};
+
+inline constexpr DestroyedCall destroyed_calls[] = {
+    {destroyed_calls_invoke,
+     9,
+     {{destroyed_script, 0},
+      {-3, 0},
+      {-1, 0},
+      {-1, 1},
+      {-1, 1},
+      {-1, 9},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0}},
+     {-1, 0}},
+};
+// End of reference cases gzhwhgjgpg.
+
+// Reference cases, generated: set yxhnvngmjn, 1 case. Do not edit by hand.
+enum LoadScriptBuffer : int8_t { load_script_holder, load_script_bank, load_script_script };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LoadScriptRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct LoadScriptCase {
+    LoadScriptRef holder_ref{};
+    LoadScriptRef bank_ref{};
+    uint8_t holder_loaded{};
+    LoadScriptRef holder_script{};
+    LoadScriptRef script_last{};
+    int32_t script_count{};
+    /// Index into load_script_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into load_script_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr LoadScriptCase load_script_cases[] = {
+    {{load_script_holder, 0},
+     {load_script_bank, 0},
+     0u,
+     {load_script_script, 0},
+     {-1, 0},
+     0,
+     0,
+     1,
+     0,
+     4},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct LoadScriptChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr LoadScriptChange load_script_changes[] = {
+    {load_script_holder, 4, 0x01},
+};
+
+enum LoadScriptCalled : uint8_t {
+    load_script_calls_account,
+    load_script_calls_blob,
+    load_script_calls_pieces,
+    load_script_calls_triggers
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct LoadScriptCall {
+    LoadScriptCalled called{};
+    uint8_t argument_count{};
+    LoadScriptRef arguments[2]{};
+    LoadScriptRef result{};
+};
+
+inline constexpr LoadScriptCall load_script_calls[] = {
+    {load_script_calls_account, 2, {{load_script_bank, 0}, {-3, 0}}, {-1, 1}},
+    {load_script_calls_blob, 2, {{load_script_bank, 0}, {-3, 0}}, {-1, 1}},
+    {load_script_calls_pieces, 2, {{load_script_script, 0}, {load_script_bank, 0}}, {-1, 0}},
+    {load_script_calls_triggers, 2, {{load_script_script, 0}, {load_script_bank, 0}}, {-1, 0}},
+};
+// End of reference cases yxhnvngmjn.
+
+// Reference cases, generated: set skyrxwrrwz, 1 case. Do not edit by hand.
+enum LoadSlotsBuffer : int8_t { load_slots_script, load_slots_bank, load_slots_rect };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LoadSlotsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct LoadSlotsCase {
+    LoadSlotsRef script_ref{};
+    LoadSlotsRef bank_ref{};
+    LoadSlotsRef script_last{};
+    int32_t script_count{};
+    int16_t rect_x{};
+    int16_t rect_z{};
+    int16_t rect_fx{};
+    int16_t rect_fz{};
+    int32_t rect_radius{};
+    /// Index into load_slots_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into load_slots_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr LoadSlotsCase load_slots_cases[] = {
+    {{load_slots_script, 0},
+     {load_slots_bank, 0},
+     {load_slots_rect, 0},
+     3,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     18},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct LoadSlotsChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr LoadSlotsChange load_slots_changes[] = {
+    {load_slots_script, 2724, 0x01},
+};
+
+enum LoadSlotsCalled : uint8_t {
+    load_slots_calls_account,
+    load_slots_calls_alloc,
+    load_slots_calls_load
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct LoadSlotsCall {
+    LoadSlotsCalled called{};
+    uint8_t argument_count{};
+    LoadSlotsRef arguments[2]{};
+    LoadSlotsRef result{};
+};
+
+inline constexpr LoadSlotsCall load_slots_calls[] = {
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {load_slots_calls_account, 2, {{load_slots_bank, 0}, {-2, 0}}, {-1, 1}},
+    {load_slots_calls_alloc, 1, {{-1, 12}}, {load_slots_rect, 0}},
+    {load_slots_calls_load, 2, {{load_slots_rect, 0}, {load_slots_bank, 0}}, {load_slots_rect, 0}},
+};
+// End of reference cases skyrxwrrwz.
+
+// Reference cases, generated: set xyygwkvqkq, 1 case. Do not edit by hand.
+enum MapStartBuffer : int8_t { map_start_holder, map_start_script, map_start_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MapStartRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct MapStartCase {
+    MapStartRef holder_ref{};
+    uint8_t holder_loaded{};
+    MapStartRef holder_script{};
+    MapStartRef script_last{};
+    int32_t script_count{};
+    uint8_t game_roster{};
+    MapStartRef game_info{};
+    uint32_t game_occupied{};
+    uint8_t game_status{};
+    uint8_t game_index{};
+    int32_t game_width{};
+    int32_t game_height{};
+    MapStartRef match{};
+    /// Index into map_start_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr MapStartCase map_start_cases[] = {
+    {{map_start_holder, 0},
+     0u,
+     {map_start_script, 0},
+     {-1, 0},
+     0,
+     4u,
+     {-1, 0},
+     0u,
+     0u,
+     0u,
+     0,
+     0,
+     {map_start_game, 0},
+     0,
+     3},
+};
+
+enum MapStartCalled : uint8_t {
+    map_start_calls_invoke,
+    map_start_calls_marker,
+    map_start_calls_view
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct MapStartCall {
+    MapStartCalled called{};
+    uint8_t argument_count{};
+    MapStartRef arguments[9]{};
+    MapStartRef result{};
+};
+
+inline constexpr MapStartCall map_start_calls[] = {
+    {map_start_calls_invoke,
+     9,
+     {{map_start_script, 0},
+      {-3, 0},
+      {-1, 0},
+      {-1, 1},
+      {-1, 1},
+      {-1, 4},
+      {-1, 0},
+      {-1, 0},
+      {-1, 0}},
+     {-1, 0}},
+    {map_start_calls_marker, 3, {{-1, 0}, {-2, 0}, {-1, 4}}, {-1, 0}},
+    {map_start_calls_view, 3, {{-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases xyygwkvqkq.
+
+// Reference cases, generated: set hwwxnvynph, 14 cases. Do not edit by hand.
+enum MissionBuffer : int8_t {
+    mission_script,
+    mission_line,
+    mission_args,
+    mission_game,
+    mission_units,
+    mission_definition
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct MissionRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct MissionCase {
+    const char* name{};
+    MissionRef script_ref{};
+    MissionRef line_ref{};
+    uint32_t argc{};
+    MissionRef args_ref{};
+    MissionRef script_last{};
+    int32_t script_count{};
+    uint32_t args_id{};
+    uint32_t args_percent{};
+    MissionRef game_first{};
+    MissionRef game_last{};
+    uint32_t units_flags{};
+    uint32_t units_mana{};
+    MissionRef units_def{};
+    uint32_t definition_maximum{};
+    MissionRef match{};
+    uint32_t result{};
+    /// Index into mission_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr MissionCase mission_cases[] = {
+    {"SetAttribute HealthPercentage",
+     {mission_script, 0},
+     {mission_line, 0},
+     2u,
+     {mission_args, 0},
+     {-1, 0},
+     0,
+     1u,
+     50000u,
+     {mission_units, 0},
+     {mission_units, 312},
+     16777216u,
+     0u,
+     {mission_definition, 0},
+     60000u,
+     {mission_game, 0},
+     0u,
+     0,
+     2},
+    {"SetAttribute ManaPercentage",
+     {mission_script, 0},
+     {mission_line, 0},
+     2u,
+     {mission_args, 0},
+     {-1, 0},
+     0,
+     1u,
+     50u,
+     {mission_units, 0},
+     {mission_units, 312},
+     16777216u,
+     2139095041u,
+     {mission_definition, 0},
+     60000u,
+     {mission_game, 0},
+     0u,
+     2,
+     3},
+    {"SetAttribute ManaPercentage",
+     {mission_script, 0},
+     {mission_line, 0},
+     2u,
+     {mission_args, 0},
+     {-1, 0},
+     0,
+     1u,
+     50u,
+     {mission_units, 0},
+     {mission_units, 312},
+     16777216u,
+     4290847557u,
+     {mission_definition, 0},
+     60000u,
+     {mission_game, 0},
+     0u,
+     5,
+     4},
+    {"SetAttribute ManaPercentage",
+     {mission_script, 0},
+     {mission_line, 0},
+     2u,
+     {mission_args, 0},
+     {-1, 0},
+     0,
+     1u,
+     0u,
+     {mission_units, 0},
+     {mission_units, 312},
+     16777216u,
+     2139095040u,
+     {mission_definition, 0},
+     60000u,
+     {mission_game, 0},
+     0u,
+     9,
+     2},
+    {"SetAttribute ManaPercentage",
+     {mission_script, 0},
+     {mission_line, 0},
+     2u,
+     {mission_args, 0},
+     {-1, 0},
+     0,
+     1u,
+     50u,
+     {mission_units, 0},
+     {mission_units, 312},
+     16777216u,
+     2139095040u,
+     {mission_definition, 0},
+     60000u,
+     {mission_game, 0},
+     0u,
+     11,
+     2},
+    {"SetAttribute ManaPercentage",
+     {mission_script, 0},
+     {mission_line, 0},
+     2u,
+     {mission_args, 0},
+     {-1, 0},
+     0,
+     1u,
+     4294967246u,
+     {mission_units, 0},
+     {mission_units, 312},
+     16777216u,
+     2139095040u,
+     {mission_definition, 0},
+     60000u,
+     {mission_game, 0},
+     0u,
+     13,
+     2},
+    {"SetAttribute ManaPercentage",
+     {mission_script, 0},
+     {mission_line, 0},
+     2u,
+     {mission_args, 0},
+     {-1, 0},
+     0,
+     1u,
+     4294967246u,
+     {mission_units, 0},
+     {mission_units, 312},
+     16777216u,
+     0u,
+     {mission_definition, 0},
+     60000u,
+     {mission_game, 0},
+     0u,
+     15,
+     1},
+    {"SetAttribute ManaPercentage",
+     {mission_script, 0},
+     {mission_line, 0},
+     2u,
+     {mission_args, 0},
+     {-1, 0},
+     0,
+     1u,
+     4294967246u,
+     {mission_units, 0},
+     {mission_units, 312},
+     16777216u,
+     2147483648u,
+     {mission_definition, 0},
+     60000u,
+     {mission_game, 0},
+     0u,
+     16,
+     0},
+    {"SetAttribute ManaPercentage",
+     {mission_script, 0},
+     {mission_line, 0},
+     2u,
+     {mission_args, 0},
+     {-1, 0},
+     0,
+     1u,
+     4294967246u,
+     {mission_units, 0},
+     {mission_units, 312},
+     16777216u,
+     4286578688u,
+     {mission_definition, 0},
+     60000u,
+     {mission_game, 0},
+     0u,
+     16,
+     2},
+    {"SetAttribute ManaPercentage",
+     {mission_script, 0},
+     {mission_line, 0},
+     2u,
+     {mission_args, 0},
+     {-1, 0},
+     0,
+     1u,
+     50u,
+     {mission_units, 0},
+     {mission_units, 312},
+     16777216u,
+     2147483648u,
+     {mission_definition, 0},
+     60000u,
+     {mission_game, 0},
+     0u,
+     18,
+     1},
+    {"SetAttribute ManaPercentage",
+     {mission_script, 0},
+     {mission_line, 0},
+     2u,
+     {mission_args, 0},
+     {-1, 0},
+     0,
+     1u,
+     0u,
+     {mission_units, 0},
+     {mission_units, 312},
+     16777216u,
+     1065353216u,
+     {mission_definition, 0},
+     60000u,
+     {mission_game, 0},
+     0u,
+     19,
+     0},
+    {"SetAttribute ManaPercentage",
+     {mission_script, 0},
+     {mission_line, 0},
+     2u,
+     {mission_args, 0},
+     {-1, 0},
+     0,
+     1u,
+     1u,
+     {mission_units, 0},
+     {mission_units, 312},
+     16777216u,
+     2139095042u,
+     {mission_definition, 0},
+     60000u,
+     {mission_game, 0},
+     0u,
+     19,
+     3},
+    {"SetAttribute ManaPercentage",
+     {mission_script, 0},
+     {mission_line, 0},
+     2u,
+     {mission_args, 0},
+     {-1, 0},
+     0,
+     1u,
+     50u,
+     {mission_units, 0},
+     {mission_units, 312},
+     16777216u,
+     2139095039u,
+     {mission_definition, 0},
+     60000u,
+     {mission_game, 0},
+     0u,
+     22,
+     4},
+    {"SetAttribute ManaPercentage",
+     {mission_script, 0},
+     {mission_line, 0},
+     2u,
+     {mission_args, 0},
+     {-1, 0},
+     0,
+     1u,
+     100u,
+     {mission_units, 0},
+     {mission_units, 312},
+     16777216u,
+     1u,
+     {mission_definition, 0},
+     60000u,
+     {mission_game, 0},
+     0u,
+     26,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct MissionChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr MissionChange mission_changes[] = {
+    {mission_units, 580, 0x80}, {mission_units, 581, 0xc3}, {mission_units, 528, 0x01},
+    {mission_units, 530, 0xc0}, {mission_units, 531, 0x7f}, {mission_units, 528, 0x45},
+    {mission_units, 529, 0x23}, {mission_units, 530, 0xc1}, {mission_units, 531, 0xff},
+    {mission_units, 530, 0xc0}, {mission_units, 531, 0xff}, {mission_units, 530, 0x80},
+    {mission_units, 531, 0x7f}, {mission_units, 530, 0x80}, {mission_units, 531, 0xff},
+    {mission_units, 531, 0x80}, {mission_units, 530, 0x80}, {mission_units, 531, 0xff},
+    {mission_units, 531, 0x80}, {mission_units, 528, 0x02}, {mission_units, 530, 0xc0},
+    {mission_units, 531, 0x7f}, {mission_units, 528, 0xff}, {mission_units, 529, 0xff},
+    {mission_units, 530, 0xff}, {mission_units, 531, 0x7e}, {mission_units, 528, 0x01},
+};
+// End of reference cases hwwxnvynph.
+
+// Reference cases, generated: set jkgjhrszqn, 3 cases. Do not edit by hand.
+enum PlayerStartBuffer : int8_t { player_start_game, player_start_info };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PlayerStartRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PlayerStartCase {
+    uint32_t player{};
+    uint32_t number{};
+    uint8_t game_roster{};
+    PlayerStartRef game_info{};
+    uint32_t game_occupied{};
+    uint8_t game_status{};
+    uint8_t game_index{};
+    int32_t game_width{};
+    int32_t game_height{};
+    uint8_t info_side{};
+    PlayerStartRef match{};
+    /// Index into player_start_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into player_start_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr PlayerStartCase player_start_cases[] = {
+    {0u, 5u, 7u, {player_start_info, 0}, 0u, 0u, 0u, 0, 0, 0u, {player_start_game, 0}, 0, 1, 0, 4},
+    {0u, 5u, 7u, {player_start_info, 0}, 0u, 0u, 0u, 0, 0, 1u, {player_start_game, 0}, 1, 1, 4, 4},
+    {0u, 5u, 7u, {player_start_info, 0}, 0u, 0u, 0u, 0, 0, 15u, {player_start_game, 0}, 2, 1, 8, 4},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PlayerStartChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PlayerStartChange player_start_changes[] = {
+    {player_start_game, 9456, 0x05},
+    {player_start_game, 9456, 0x05},
+    {player_start_game, 9456, 0x05},
+};
+
+enum PlayerStartCalled : uint8_t {
+    player_start_calls_marker,
+    player_start_calls_type,
+    player_start_calls_place,
+    player_start_calls_view
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PlayerStartCall {
+    PlayerStartCalled called{};
+    uint8_t argument_count{};
+    PlayerStartRef arguments[10]{};
+    PlayerStartRef result{};
+};
+
+inline constexpr PlayerStartCall player_start_calls[] = {
+    {player_start_calls_marker, 3, {{-1, 0}, {-2, 0}, {-1, 5}}, {-1, 1}},
+    {player_start_calls_type, 1, {{player_start_game, 12444}}, {-1, 34}},
+    {player_start_calls_place,
+     10,
+     {{-1, 0},
+      {-1, 34},
+      {-1, 655360},
+      {-1, 0},
+      {-1, 262144},
+      {-1, 1},
+      {-1, 1},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1}},
+     {-1, 0}},
+    {player_start_calls_view, 3, {{-1, 10}, {-1, 4}, {-1, 0}}, {-1, 0}},
+    {player_start_calls_marker, 3, {{-1, 0}, {-2, 0}, {-1, 5}}, {-1, 1}},
+    {player_start_calls_type, 1, {{player_start_game, 12668}}, {-1, 34}},
+    {player_start_calls_place,
+     10,
+     {{-1, 0},
+      {-1, 34},
+      {-1, 655360},
+      {-1, 0},
+      {-1, 262144},
+      {-1, 1},
+      {-1, 1},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1}},
+     {-1, 0}},
+    {player_start_calls_view, 3, {{-1, 10}, {-1, 4}, {-1, 0}}, {-1, 0}},
+    {player_start_calls_marker, 3, {{-1, 0}, {-2, 0}, {-1, 5}}, {-1, 1}},
+    {player_start_calls_type, 1, {{player_start_game, 15804}}, {-1, 34}},
+    {player_start_calls_place,
+     10,
+     {{-1, 0},
+      {-1, 34},
+      {-1, 655360},
+      {-1, 0},
+      {-1, 262144},
+      {-1, 1},
+      {-1, 1},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1}},
+     {-1, 0}},
+    {player_start_calls_view, 3, {{-1, 10}, {-1, 4}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases jkgjhrszqn.
+
+// Reference cases, generated: set nhjwwjrkhm, 1 case. Do not edit by hand.
+enum PrepareBuffer : int8_t { prepare_script, prepare_title };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PrepareRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PrepareCase {
+    PrepareRef script_ref{};
+    PrepareRef title_ref{};
+    PrepareRef result{};
+    /// Index into prepare_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr PrepareCase prepare_cases[] = {
+    {{prepare_script, 0}, {prepare_title, 0}, {prepare_script, 0}, 0, 1},
+};
+
+enum PrepareCalled : uint8_t { prepare_calls_init };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PrepareCall {
+    PrepareCalled called{};
+    uint8_t argument_count{};
+    PrepareRef arguments[2]{};
+    PrepareRef result{};
+};
+
+inline constexpr PrepareCall prepare_calls[] = {
+    {prepare_calls_init, 2, {{prepare_script, 0}, {prepare_title, 0}}, {prepare_script, 0}},
+};
+// End of reference cases nhjwwjrkhm.
+
+// Reference cases, generated: set gkmxmmrxsj, 1 case. Do not edit by hand.
+enum RadiusBuffer : int8_t { radius_rect };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RadiusRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct RadiusCase {
+    RadiusRef rect_ref{};
+    uint32_t origin{};
+    uint32_t other{};
+    int16_t rect_x{};
+    int16_t rect_z{};
+    int16_t rect_fx{};
+    int16_t rect_fz{};
+    int32_t rect_radius{};
+    /// Index into radius_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr RadiusCase radius_cases[] = {
+    {{radius_rect, 0}, 4294836227u, 2147549186u, -5, 9, 45, -30, 19, 0, 7},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RadiusChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr RadiusChange radius_changes[] = {
+    {radius_rect, 0, 0x03},
+    {radius_rect, 1, 0x00},
+    {radius_rect, 2, 0xfe},
+    {radius_rect, 3, 0xff},
+    {radius_rect, 8, 0x02},
+    {radius_rect, 10, 0x01},
+    {radius_rect, 11, 0x80},
+};
+// End of reference cases gkmxmmrxsj.
+
+// Reference cases, generated: set psmhrnsxqm, 1 case. Do not edit by hand.
+enum ReadRectBuffer : int8_t { read_rect_rect, read_rect_bank };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ReadRectRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ReadRectCase {
+    ReadRectRef rect_ref{};
+    ReadRectRef bank_ref{};
+    int16_t rect_x{};
+    int16_t rect_z{};
+    int16_t rect_fx{};
+    int16_t rect_fz{};
+    int32_t rect_radius{};
+    ReadRectRef result{};
+    /// Index into read_rect_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into read_rect_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ReadRectCase read_rect_cases[] = {
+    {{read_rect_rect, 0}, {read_rect_bank, 0}, -5, 9, 45, -30, 19, {read_rect_rect, 0}, 0, 7, 0, 5},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ReadRectChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr ReadRectChange read_rect_changes[] = {
+    {read_rect_rect, 0, 0x00},
+    {read_rect_rect, 1, 0x00},
+    {read_rect_rect, 2, 0x00},
+    {read_rect_rect, 4, 0x00},
+    {read_rect_rect, 6, 0x00},
+    {read_rect_rect, 7, 0x00},
+    {read_rect_rect, 8, 0x00},
+};
+
+enum ReadRectCalled : uint8_t { read_rect_calls_read };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ReadRectCall {
+    ReadRectCalled called{};
+    uint8_t argument_count{};
+    ReadRectRef arguments[3]{};
+    ReadRectRef result{};
+};
+
+inline constexpr ReadRectCall read_rect_calls[] = {
+    {read_rect_calls_read, 3, {{read_rect_bank, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {read_rect_calls_read, 3, {{read_rect_bank, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {read_rect_calls_read, 3, {{read_rect_bank, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {read_rect_calls_read, 3, {{read_rect_bank, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+    {read_rect_calls_read, 3, {{read_rect_bank, 0}, {-3, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases psmhrnsxqm.
+
+// Reference cases, generated: set ptsvmtnryh, 1 case. Do not edit by hand.
+enum RectangleBuffer : int8_t { rectangle_rect };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RectangleRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct RectangleCase {
+    RectangleRef rect_ref{};
+    uint32_t origin{};
+    uint32_t other{};
+    int16_t rect_x{};
+    int16_t rect_z{};
+    int16_t rect_fx{};
+    int16_t rect_fz{};
+    int32_t rect_radius{};
+    /// Index into rectangle_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr RectangleCase rectangle_cases[] = {
+    {{rectangle_rect, 0}, 4294836227u, 2147549186u, -5, 9, 45, -30, 19, 0, 8},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RectangleChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr RectangleChange rectangle_changes[] = {
+    {rectangle_rect, 0, 0x03},
+    {rectangle_rect, 1, 0x00},
+    {rectangle_rect, 2, 0xfe},
+    {rectangle_rect, 3, 0xff},
+    {rectangle_rect, 4, 0x02},
+    {rectangle_rect, 6, 0x01},
+    {rectangle_rect, 7, 0x80},
+    {rectangle_rect, 8, 0x00},
+};
+// End of reference cases ptsvmtnryh.
+
+// Reference cases, generated: set mswmjgzzrq, 1 case. Do not edit by hand.
+enum SaveScriptBuffer : int8_t { save_script_holder, save_script_bank, save_script_script };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SaveScriptRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SaveScriptCase {
+    SaveScriptRef holder_ref{};
+    SaveScriptRef bank_ref{};
+    uint8_t holder_loaded{};
+    SaveScriptRef holder_script{};
+    SaveScriptRef script_last{};
+    int32_t script_count{};
+    /// Index into save_script_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr SaveScriptCase save_script_cases[] = {
+    {{save_script_holder, 0}, {save_script_bank, 0}, 0u, {save_script_script, 0}, {-1, 0}, 0, 0, 4},
+};
+
+enum SaveScriptCalled : uint8_t {
+    save_script_calls_account,
+    save_script_calls_blob,
+    save_script_calls_pieces,
+    save_script_calls_triggers
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SaveScriptCall {
+    SaveScriptCalled called{};
+    uint8_t argument_count{};
+    SaveScriptRef arguments[2]{};
+    SaveScriptRef result{};
+};
+
+inline constexpr SaveScriptCall save_script_calls[] = {
+    {save_script_calls_account, 2, {{save_script_bank, 0}, {-3, 0}}, {-1, 0}},
+    {save_script_calls_blob, 2, {{save_script_bank, 0}, {-3, 0}}, {-1, 0}},
+    {save_script_calls_pieces, 2, {{save_script_script, 0}, {save_script_bank, 0}}, {-1, 0}},
+    {save_script_calls_triggers, 2, {{save_script_script, 0}, {save_script_bank, 0}}, {-1, 0}},
+};
+// End of reference cases mswmjgzzrq.
+
+// Reference cases, generated: set sqzwnpjstx, 1 case. Do not edit by hand.
+enum SaveSlotsBuffer : int8_t { save_slots_script, save_slots_bank, save_slots_rect };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SaveSlotsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SaveSlotsCase {
+    SaveSlotsRef script_ref{};
+    SaveSlotsRef bank_ref{};
+    SaveSlotsRef script_last{};
+    int32_t script_count{};
+    int16_t rect_x{};
+    int16_t rect_z{};
+    int16_t rect_fx{};
+    int16_t rect_fz{};
+    int32_t rect_radius{};
+    /// Index into save_slots_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr SaveSlotsCase save_slots_cases[] = {
+    {{save_slots_script, 0},
+     {save_slots_bank, 0},
+     {save_slots_rect, 0},
+     1,
+     -5,
+     9,
+     45,
+     -30,
+     305419896,
+     0,
+     2},
+};
+
+enum SaveSlotsCalled : uint8_t { save_slots_calls_account, save_slots_calls_store };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SaveSlotsCall {
+    SaveSlotsCalled called{};
+    uint8_t argument_count{};
+    SaveSlotsRef arguments[2]{};
+    SaveSlotsRef result{};
+};
+
+inline constexpr SaveSlotsCall save_slots_calls[] = {
+    {save_slots_calls_account, 2, {{save_slots_bank, 0}, {-2, 0}}, {-1, 0}},
+    {save_slots_calls_store, 2, {{save_slots_rect, 0}, {save_slots_bank, 0}}, {-1, 0}},
+};
+// End of reference cases sqzwnpjstx.
+
+// Reference cases, generated: set ztpjkqkmpk, 6 cases. Do not edit by hand.
+enum ScatterBuffer : int8_t { scatter_holder, scatter_game, scatter_info };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ScatterRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ScatterCase {
+    ScatterRef holder_ref{};
+    uint8_t holder_loaded{};
+    ScatterRef holder_script{};
+    uint8_t game_roster{};
+    ScatterRef game_info{};
+    uint32_t game_occupied{};
+    uint8_t game_status{};
+    uint8_t game_index{};
+    int32_t game_width{};
+    int32_t game_height{};
+    uint8_t info_side{};
+    ScatterRef match{};
+    uint32_t seed{};
+    bool seed_written{};
+    uint32_t seed_after{};
+    /// Index into scatter_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ScatterCase scatter_cases[] = {
+    {{scatter_holder, 0},
+     0u,
+     {-1, 0},
+     1u,
+     {scatter_info, 0},
+     1u,
+     1u,
+     6u,
+     512,
+     960,
+     0u,
+     {scatter_game, 0},
+     1u,
+     true,
+     282475249u,
+     0,
+     6},
+    {{scatter_holder, 0},
+     0u,
+     {-1, 0},
+     1u,
+     {scatter_info, 0},
+     1u,
+     1u,
+     6u,
+     512,
+     960,
+     1u,
+     {scatter_game, 0},
+     1u,
+     true,
+     282475249u,
+     6,
+     6},
+    {{scatter_holder, 0},
+     0u,
+     {-1, 0},
+     1u,
+     {scatter_info, 0},
+     1u,
+     1u,
+     6u,
+     512,
+     960,
+     15u,
+     {scatter_game, 0},
+     1u,
+     true,
+     282475249u,
+     12,
+     6},
+    {{scatter_holder, 0},
+     0u,
+     {-1, 0},
+     1u,
+     {scatter_info, 0},
+     1u,
+     1u,
+     6u,
+     512,
+     768,
+     0u,
+     {scatter_game, 0},
+     1u,
+     true,
+     282475249u,
+     18,
+     6},
+    {{scatter_holder, 0},
+     0u,
+     {-1, 0},
+     1u,
+     {scatter_info, 0},
+     1u,
+     1u,
+     6u,
+     512,
+     768,
+     1u,
+     {scatter_game, 0},
+     1u,
+     true,
+     282475249u,
+     24,
+     6},
+    {{scatter_holder, 0},
+     0u,
+     {-1, 0},
+     1u,
+     {scatter_info, 0},
+     1u,
+     1u,
+     6u,
+     512,
+     768,
+     15u,
+     {scatter_game, 0},
+     1u,
+     true,
+     282475249u,
+     30,
+     6},
+};
+
+enum ScatterCalled : uint8_t {
+    scatter_calls_kind,
+    scatter_calls_marker,
+    scatter_calls_type,
+    scatter_calls_place,
+    scatter_calls_view,
+    scatter_calls_finish
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ScatterCall {
+    ScatterCalled called{};
+    uint8_t argument_count{};
+    ScatterRef arguments[10]{};
+    ScatterRef result{};
+};
+
+inline constexpr ScatterCall scatter_calls[] = {
+    {scatter_calls_kind, 1, {{-1, 0}}, {-1, 3}},
+    {scatter_calls_marker, 3, {{-1, 0}, {-2, 0}, {-1, 1}}, {-1, 0}},
+    {scatter_calls_type, 1, {{scatter_game, 12444}}, {-1, 34}},
+    {scatter_calls_place,
+     10,
+     {{-2, 0},
+      {-1, 34},
+      {-1, 22478848},
+      {-1, 0},
+      {-1, 8454144},
+      {-1, 1},
+      {-1, 1},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1}},
+     {-1, 0}},
+    {scatter_calls_view, 3, {{-1, 343}, {-1, 129}, {-1, 0}}, {-1, 0}},
+    {scatter_calls_finish, 2, {{-1, 6}, {-1, 3}}, {-1, 0}},
+    {scatter_calls_kind, 1, {{-1, 0}}, {-1, 3}},
+    {scatter_calls_marker, 3, {{-1, 0}, {-2, 0}, {-1, 1}}, {-1, 0}},
+    {scatter_calls_type, 1, {{scatter_game, 12668}}, {-1, 34}},
+    {scatter_calls_place,
+     10,
+     {{-2, 0},
+      {-1, 34},
+      {-1, 22478848},
+      {-1, 0},
+      {-1, 8454144},
+      {-1, 1},
+      {-1, 1},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1}},
+     {-1, 0}},
+    {scatter_calls_view, 3, {{-1, 343}, {-1, 129}, {-1, 0}}, {-1, 0}},
+    {scatter_calls_finish, 2, {{-1, 6}, {-1, 3}}, {-1, 0}},
+    {scatter_calls_kind, 1, {{-1, 0}}, {-1, 3}},
+    {scatter_calls_marker, 3, {{-1, 0}, {-2, 0}, {-1, 1}}, {-1, 0}},
+    {scatter_calls_type, 1, {{scatter_game, 15804}}, {-1, 34}},
+    {scatter_calls_place,
+     10,
+     {{-2, 0},
+      {-1, 34},
+      {-1, 22478848},
+      {-1, 0},
+      {-1, 8454144},
+      {-1, 1},
+      {-1, 1},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1}},
+     {-1, 0}},
+    {scatter_calls_view, 3, {{-1, 343}, {-1, 129}, {-1, 0}}, {-1, 0}},
+    {scatter_calls_finish, 2, {{-1, 6}, {-1, 3}}, {-1, 0}},
+    {scatter_calls_kind, 1, {{-1, 0}}, {-1, 3}},
+    {scatter_calls_marker, 3, {{-1, 0}, {-2, 0}, {-1, 1}}, {-1, 0}},
+    {scatter_calls_type, 1, {{scatter_game, 12444}}, {-1, 34}},
+    {scatter_calls_place,
+     10,
+     {{-2, 0},
+      {-1, 34},
+      {-1, 22478848},
+      {-1, 0},
+      {-1, 23134208},
+      {-1, 1},
+      {-1, 1},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1}},
+     {-1, 0}},
+    {scatter_calls_view, 3, {{-1, 343}, {-1, 353}, {-1, 0}}, {-1, 0}},
+    {scatter_calls_finish, 2, {{-1, 6}, {-1, 3}}, {-1, 0}},
+    {scatter_calls_kind, 1, {{-1, 0}}, {-1, 3}},
+    {scatter_calls_marker, 3, {{-1, 0}, {-2, 0}, {-1, 1}}, {-1, 0}},
+    {scatter_calls_type, 1, {{scatter_game, 12668}}, {-1, 34}},
+    {scatter_calls_place,
+     10,
+     {{-2, 0},
+      {-1, 34},
+      {-1, 22478848},
+      {-1, 0},
+      {-1, 23134208},
+      {-1, 1},
+      {-1, 1},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1}},
+     {-1, 0}},
+    {scatter_calls_view, 3, {{-1, 343}, {-1, 353}, {-1, 0}}, {-1, 0}},
+    {scatter_calls_finish, 2, {{-1, 6}, {-1, 3}}, {-1, 0}},
+    {scatter_calls_kind, 1, {{-1, 0}}, {-1, 3}},
+    {scatter_calls_marker, 3, {{-1, 0}, {-2, 0}, {-1, 1}}, {-1, 0}},
+    {scatter_calls_type, 1, {{scatter_game, 15804}}, {-1, 34}},
+    {scatter_calls_place,
+     10,
+     {{-2, 0},
+      {-1, 34},
+      {-1, 22478848},
+      {-1, 0},
+      {-1, 23134208},
+      {-1, 1},
+      {-1, 1},
+      {-1, 0},
+      {-1, 0},
+      {-1, 1}},
+     {-1, 0}},
+    {scatter_calls_view, 3, {{-1, 343}, {-1, 353}, {-1, 0}}, {-1, 0}},
+    {scatter_calls_finish, 2, {{-1, 6}, {-1, 3}}, {-1, 0}},
+};
+// End of reference cases ztpjkqkmpk.
+
+// Reference cases, generated: set qxqxnmttjx, 1 case. Do not edit by hand.
+enum WriteRectBuffer : int8_t { write_rect_rect, write_rect_bank };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct WriteRectRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct WriteRectCase {
+    WriteRectRef rect_ref{};
+    WriteRectRef bank_ref{};
+    int16_t rect_x{};
+    int16_t rect_z{};
+    int16_t rect_fx{};
+    int16_t rect_fz{};
+    int32_t rect_radius{};
+    /// Index into write_rect_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr WriteRectCase write_rect_cases[] = {
+    {{write_rect_rect, 0}, {write_rect_bank, 0}, -5, 9, 45, -30, 19, 0, 5},
+};
+
+enum WriteRectCalled : uint8_t { write_rect_calls_write };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct WriteRectCall {
+    WriteRectCalled called{};
+    uint8_t argument_count{};
+    WriteRectRef arguments[3]{};
+    WriteRectRef result{};
+};
+
+inline constexpr WriteRectCall write_rect_calls[] = {
+    {write_rect_calls_write, 3, {{write_rect_bank, 0}, {-3, 0}, {-1, 4294967291}}, {-1, 0}},
+    {write_rect_calls_write, 3, {{write_rect_bank, 0}, {-3, 0}, {-1, 9}}, {-1, 0}},
+    {write_rect_calls_write, 3, {{write_rect_bank, 0}, {-3, 0}, {-1, 45}}, {-1, 0}},
+    {write_rect_calls_write, 3, {{write_rect_bank, 0}, {-3, 0}, {-1, 4294967266}}, {-1, 0}},
+    {write_rect_calls_write, 3, {{write_rect_bank, 0}, {-3, 0}, {-1, 19}}, {-1, 0}},
+};
+// End of reference cases qxqxnmttjx.
 
 struct Invoke {
     char name[24]{};
@@ -56,29 +1761,42 @@ struct Invoke {
 };
 
 struct PlaceCall {
-    uint8_t player{};
-    uint16_t type_id{};
+    uint32_t player{};
+    uint32_t type_id{};
     int32_t x{};
     int32_t y{};
     int32_t z{};
     int32_t mark_a{};
-    int32_t mark_b{};
-    int32_t mark_c{};
+    uint32_t mark_b{};
+    uint32_t mark_c{};
     int32_t mark_d{};
     int32_t mark_e{};
 };
 
 struct MarkerRow {
     int32_t index{};
-    WorldPoint point;
-};
-
-struct NumberNote {
-    char key[24]{};
-    int32_t value{};
+    CellPoint point;
 };
 
 struct Rig {
+    sim::core::units::MissionHeader mission{};
+    sim::core::units::UnitEnv env{};
+    sim::core::pool::DeathHooks deaths{};
+    sim::map::CellHeightHooks heights{};
+    sim::visibility::SightBuffers buffers{};
+    sim::visibility::SightHooks sight{};
+    sim::visibility::SightQueue sight_queue{};
+    sim::orders::OrderQueueEnv queue{};
+    sim::orders::OrderChoiceHooks choice{};
+    sim::orders::OrderChoiceView view{};
+    std::optional<sim::orders::OrderTextHooks> text{};
+    int64_t expected_commander_offset = -1;
+    int redirect_at_marker = -1;
+    uint32_t seed = 1;
+    std::span<const int32_t> draws{};
+    std::size_t drawn{};
+    char find_name[32]{};
+    uint8_t roster_at_lookup{};
     MapScriptHooks hooks{};
     KingdomsGame* game = nullptr;
     KingdomsPlayerInfo info[11]{};
@@ -87,19 +1805,14 @@ struct Rig {
     bool null_def = false;
     bool have_def = false;
     bool place_null = false;
-    bool null_script = false;
-    bool give_block = false;
     bool store_through_slot = false;
     bool trace_view = false;
-    bool reverse_shuffle = false;
     KingdomsUnitDef def{};
     KingdomsUnit placed{};
-    int32_t kind = 0;
-    int kind_calls = 0;
     int marker_hit = 0;
     int marker_calls = 0;
     int32_t marker_indexes[12]{};
-    WorldPoint marker_point{};
+    CellPoint marker_point{};
     MarkerRow marker_rows[8]{};
     int marker_rows_n = 0;
     int view_calls = 0;
@@ -110,9 +1823,6 @@ struct Rig {
     PlaceCall places[12]{};
     int invoke_count = 0;
     Invoke invokes[8]{};
-    int shuffle_calls = 0;
-    int32_t shuffle_unused = -1;
-    int32_t shuffle_length = 0;
     int finish_calls = 0;
     int32_t finish_a = 0;
     int32_t finish_b = 0;
@@ -128,27 +1838,18 @@ struct Rig {
     int find_calls = 0;
     int snap_calls = 0;
     int choose_calls = 0;
-    int32_t choose_kind = 0;
-    int32_t choose_zero_a = -1;
-    int32_t choose_zero_b = -1;
-    uint8_t choose_lead = 0;
     uint8_t script_byte = 0;
     int issue_calls = 0;
-    uint8_t issued_lead = 0;
-    int32_t issued_one = 0;
-    int32_t issued_zero[6]{};
     int parse_calls = 0;
-    uint8_t order_lead = 0;
     char order_text[32]{};
     int type_calls = 0;
     uint32_t type_value = 0x11;
     char type_name[32]{};
-    uint8_t side = 0;
     int open_calls = 0;
     int32_t open_mode = -1;
     char open_name[32]{};
     int transfer_calls = 0;
-    const char* transfer_token = nullptr;
+    char transfer_token[32]{};
     void* transfer_slot = nullptr;
     int32_t transfer_extra = -1;
     int32_t stored_bits = 0;
@@ -159,33 +1860,18 @@ struct Rig {
     int convert_calls = 0;
     uint32_t convert_result = 0;
     int32_t convert_zero = -1;
-    int clamp_calls = 0;
-    float clamp_value = 0;
-    float clamp_limit = 0;
+    KingdomsUnit* last_sight_unit{};
     int piece_saves = 0;
     int piece_loads = 0;
     int init_calls = 0;
-    const char* init_title = nullptr;
+    char init_title[32]{};
     MapScript* init_script = nullptr;
     int alloc_calls = 0;
     void* alloc_registry = nullptr;
     MapScript* alloc_script = nullptr;
-    int opened_count = 0;
-    char opened[20][24]{};
-    int present_count = 0;
-    const char* present[8]{};
-    int write_count = 0;
-    NumberNote writes[8]{};
-    int read_count = 0;
-    int32_t read_values[8]{};
-    char read_keys[8][24]{};
-    const char* token_line = nullptr;
     const char* token_end = nullptr;
     int prepared_count = 0;
     const char* prepared[4]{};
-    int oct_calls = 0;
-    int32_t oct_x = 0;
-    int32_t oct_z = 0;
 
     Rig() { bind(); }
 
@@ -196,57 +1882,15 @@ Rig* rig_of(void* context) {
     return static_cast<Rig*>(context);
 }
 
-void remember(Rig* rig, const char* name) {
-    if (rig->opened_count < 20 && name != nullptr)
-        std::snprintf(rig->opened[rig->opened_count], 24, "%s", name);
-    ++rig->opened_count;
-}
-
-int listed(const Rig* rig, const char* name) {
-    for (int i = 0; i < rig->present_count; ++i) {
-        if (rig->present[i] != nullptr && std::strcmp(rig->present[i], name) == 0)
-            return 1;
-    }
-    return 0;
-}
-
-int32_t open_section(void* context, void* /*account*/, const char* name) {
-    Rig* rig = rig_of(context);
-    remember(rig, name);
-    return listed(rig, name);
-}
-
-int32_t open_blob(void* context, void* /*account*/, const char* name) {
-    Rig* rig = rig_of(context);
-    remember(rig, name);
-    return listed(rig, name);
-}
-
-void write_number(void* context, void* /*account*/, const char* key, int32_t value) {
-    Rig* rig = rig_of(context);
-    if (rig->write_count < 8) {
-        std::snprintf(rig->writes[rig->write_count].key, 24, "%s", key);
-        rig->writes[rig->write_count].value = value;
-    }
-    ++rig->write_count;
-}
-
-int32_t read_number(void* context, void* /*account*/, const char* key, int32_t /*fallback*/) {
-    Rig* rig = rig_of(context);
-    int32_t value = 0;
-    if (rig->read_count < 8) {
-        std::snprintf(rig->read_keys[rig->read_count], 24, "%s", key);
-        value = rig->read_values[rig->read_count];
-    }
-    ++rig->read_count;
-    return value;
-}
+// The scenario test supplies the linked match operations. The bank and
+// trigger distance run against their usual implementations.
+Rig* active = nullptr;
 
 void note_init(void* context, MapScript& map, const char* title) {
     Rig* rig = rig_of(context);
     ++rig->init_calls;
     rig->init_script = &map;
-    rig->init_title = title;
+    std::snprintf(rig->init_title, sizeof rig->init_title, "%s", title);
 }
 
 void note_alloc(void* context, MapScript& map, void* registry) {
@@ -283,25 +1927,44 @@ void invoke_script(
     ++rig->invoke_count;
 }
 
-void save_pieces(void* context, MapScript& /*map*/, void* /*account*/) {
-    ++rig_of(context)->piece_saves;
+void check_piece_blob(bank::Bank* account) {
+    const auto* accounts = account->accounts;
+    OA_CHECK(accounts->open == 0);
+    if (accounts->open != 0)
+        return;
+    const auto& section = accounts->items[0];
+    OA_CHECK(std::strcmp(section.name, "MapScript") == 0);
+    OA_CHECK(section.open_blob == 0);
+    if (section.open_blob == 0)
+        OA_CHECK(std::strcmp(section.blobs[0].name, "MapScriptData") == 0);
 }
 
-void load_pieces(void* context, MapScript& /*map*/, void* /*account*/) {
-    ++rig_of(context)->piece_loads;
+void save_pieces(void* context, MapScript&, bank::Bank* account) {
+    auto& rig = *rig_of(context);
+    ++rig.piece_saves;
+    check_piece_blob(account);
+    OA_CHECK(account->accounts->count == 1);
+    const uint8_t piece = 73;
+    OA_CHECK(bank_blob_write(account, &piece, 1) == 1);
 }
 
-int32_t mission_kind(void* context, const KingdomsGame& /*game*/) {
-    Rig* rig = rig_of(context);
-    ++rig->kind_calls;
-    return rig->kind;
+void load_pieces(void* context, MapScript& map, bank::Bank* account) {
+    auto& rig = *rig_of(context);
+    ++rig.piece_loads;
+    check_piece_blob(account);
+    OA_CHECK(map.trigger_count == 3);
+    uint8_t piece{};
+    OA_CHECK(bank_blob_read(account, &piece, 1) == 1);
+    OA_CHECK(piece == 73);
 }
 
-int32_t note_marker(void* context, const KingdomsGame& /*game*/, WorldPoint& point, int32_t index) {
+int32_t note_marker(void* context, const KingdomsGame& /*game*/, CellPoint& point, int32_t index) {
     Rig* rig = rig_of(context);
     if (rig->marker_calls < 12)
         rig->marker_indexes[rig->marker_calls] = index;
     ++rig->marker_calls;
+    if (rig->redirect_at_marker >= 0)
+        rig->game->players[rig->redirect_at_marker].player_info = 11;
     for (int i = 0; i < rig->marker_rows_n; ++i) {
         if (rig->marker_rows[i].index == index) {
             point = rig->marker_rows[i].point;
@@ -311,7 +1974,7 @@ int32_t note_marker(void* context, const KingdomsGame& /*game*/, WorldPoint& poi
     if (rig->marker_hit == 0)
         return 0;
     point = rig->marker_point;
-    return 1;
+    return rig->marker_hit;
 }
 
 void set_view(void* context, int32_t x, int32_t y, int32_t z) {
@@ -322,18 +1985,6 @@ void set_view(void* context, int32_t x, int32_t y, int32_t z) {
     rig->view_z = z;
     if (rig->trace_view)
         std::fprintf(stderr, "VIEW\n");
-}
-
-int32_t octagon(void* context, int32_t step_x, int32_t step_z) {
-    Rig* rig = rig_of(context);
-    ++rig->oct_calls;
-    rig->oct_x = step_x;
-    rig->oct_z = step_z;
-    const int32_t abs_x = step_x < 0 ? -step_x : step_x;
-    const int32_t abs_z = step_z < 0 ? -step_z : step_z;
-    if (abs_x > abs_z)
-        return abs_x + (abs_z >> 2);
-    return abs_z + (abs_x >> 2);
 }
 
 KingdomsPlayer* unit_seat(void* context, const KingdomsUnit& /*unit*/) {
@@ -352,22 +2003,21 @@ const KingdomsUnitDef* unit_def(void* context, const KingdomsUnit& /*unit*/) {
 
 const KingdomsPlayerInfo* player_info(void* context, const KingdomsPlayer& player) {
     Rig* rig = rig_of(context);
-    if (rig->game == nullptr)
+    const uint32_t ref = player.player_info;
+    if (ref == 0 || ref > 11)
         return nullptr;
-    const KingdomsPlayer* begin = rig->game->players;
-    const auto index = &player - begin;
-    if (index < 0 || index >= 11)
-        return nullptr;
-    return &rig->info[index];
-}
-
-uint8_t side_index(void* context, const KingdomsPlayerInfo& /*info*/) {
-    return rig_of(context)->side;
+    return &rig->info[ref - 1];
 }
 
 uint32_t type_id(void* context, const char* name) {
     Rig* rig = rig_of(context);
     ++rig->type_calls;
+    if (rig->expected_commander_offset >= 0) {
+        const auto bytes = std::as_bytes(std::span{rig->game, 1});
+        OA_CHECK(static_cast<const void*>(name) == bytes.data() + rig->expected_commander_offset);
+    }
+    if (rig->game != nullptr)
+        rig->roster_at_lookup = rig->game->players[rig->game->local_seat].roster_flag;
     if (name == nullptr)
         rig->type_name[0] = '\0';
     else
@@ -375,28 +2025,42 @@ uint32_t type_id(void* context, const char* name) {
     return rig->type_value;
 }
 
-const KingdomsUnitDef* find_def(void* context, const char* /*name*/) {
+const KingdomsUnitDef* find_def(void* context, const char* name) {
     Rig* rig = rig_of(context);
     ++rig->find_calls;
+    std::snprintf(rig->find_name, sizeof rig->find_name, "%s", name);
     if (!rig->have_def)
         return nullptr;
     return &rig->def;
 }
 
-KingdomsUnit* place_unit(
-    void* context,
-    uint8_t player,
-    uint16_t type,
+} // namespace
+
+namespace oa::base::rand15 {
+int32_t rand15_step(uint32_t* seed) {
+    OA_CHECK(seed == &active->seed);
+    const auto index = active->drawn++;
+    OA_CHECK(index < active->draws.size());
+    return index < active->draws.size() ? active->draws[index] : 0;
+}
+} // namespace oa::base::rand15
+
+namespace oa::kingdoms::sim::core::units {
+KingdomsUnit* sim_place_unit(
+    UnitEnv& env,
+    uint32_t player,
+    uint32_t type,
     int32_t x,
     int32_t y,
     int32_t z,
     int32_t mark_a,
-    int32_t mark_b,
-    int32_t mark_c,
+    uint32_t mark_b,
+    uint32_t mark_c,
     int32_t mark_d,
     int32_t mark_e
 ) {
-    Rig* rig = rig_of(context);
+    Rig* rig = active;
+    OA_CHECK(&env == &rig->env);
     if (rig->place_count < 12) {
         PlaceCall& row = rig->places[rig->place_count];
         row.player = player;
@@ -416,23 +2080,11 @@ KingdomsUnit* place_unit(
     return &rig->placed;
 }
 
+} // namespace oa::kingdoms::sim::core::units
+
+namespace {
 void show_start_error(void* /*context*/, const char* text) {
     std::fprintf(stderr, "%s\n", text);
-}
-
-void shuffle_starts(void* context, int32_t* begin, int32_t* end, int32_t unused) {
-    Rig* rig = rig_of(context);
-    ++rig->shuffle_calls;
-    rig->shuffle_unused = unused;
-    rig->shuffle_length = static_cast<int32_t>(end - begin);
-    if (!rig->reverse_shuffle || begin == nullptr || end == nullptr)
-        return;
-    const int32_t count = static_cast<int32_t>(end - begin);
-    for (int32_t i = 0; i < count / 2; ++i) {
-        const int32_t tmp = begin[i];
-        begin[i] = begin[count - 1 - i];
-        begin[count - 1 - i] = tmp;
-    }
 }
 
 int32_t sound_gap(void* context, const KingdomsGame& /*game*/) {
@@ -453,82 +2105,112 @@ void play_named_sound(void* context, const char* name, int32_t kind, int32_t zer
         std::snprintf(rig->sound_name, sizeof rig->sound_name, "%s", name);
 }
 
-void snap_immobile(void* context, const KingdomsUnitDef& def, WorldPoint& point) {
-    Rig* rig = rig_of(context);
-    ++rig->snap_calls;
-    if (def.bmcode != 0)
-        return;
-    const int16_t footprints[2] = {def.footprint_x, def.footprint_z};
-    int32_t* axes[2] = {&point.x, &point.z};
-    for (int i = 0; i < 2; ++i) {
-        const int32_t pulled = *axes[i] - (static_cast<int32_t>(footprints[i]) << 19);
-        const int32_t cell = (pulled + 0x80000) >> 20;
-        *axes[i] = (static_cast<int32_t>(footprints[i]) + cell * 2) << 19;
+} // namespace
+
+namespace oa::kingdoms::sim::map {
+void map_snap_immobile_to_cell(
+    const KingdomsUnitDef& def, int32_t& x, int32_t& y, int32_t& z, const CellHeightHooks& heights
+) {
+    OA_CHECK(&heights == &active->heights && &def == &active->def);
+    ++active->snap_calls;
+    if (def.bmcode == 0) {
+        OA_CHECK(x == 0x380000 && z == 0x600000);
+        y = k_snap_height;
     }
-    point.y = k_snap_height;
 }
+} // namespace oa::kingdoms::sim::map
 
-void kill_units(void* context) {
-    ++rig_of(context)->kill_calls;
+namespace oa::kingdoms::sim::core::pool {
+void sim_kill_units_on_playing_seats(units::UnitEnv& env, const DeathHooks& hooks) {
+    OA_CHECK(&env == &active->env && &hooks == &active->deaths);
+    ++active->kill_calls;
 }
+} // namespace oa::kingdoms::sim::core::pool
 
-void parse_order(void* context, KingdomsUnit& /*unit*/, const char* text, OrderNote& note) {
-    Rig* rig = rig_of(context);
-    ++rig->parse_calls;
-    rig->order_lead = note.lead;
-    if (text == nullptr)
-        rig->order_text[0] = '\0';
-    else
-        std::snprintf(rig->order_text, sizeof rig->order_text, "%s", text);
-    if (rig->give_block)
-        note.block = ::operator new(4);
-}
-
-const uint8_t* choose_order(
-    void* context,
-    uint8_t* lead,
-    int32_t kind,
-    KingdomsUnit* /*attacker*/,
-    KingdomsUnit* /*target*/,
-    int32_t zero_a,
-    int32_t zero_b
+namespace oa::kingdoms::sim::visibility {
+void refill_sight(
+    KingdomsGame& game,
+    const KingdomsMatchSettings& settings,
+    KingdomsUnit* first,
+    KingdomsUnit* last,
+    const SightBuffers& buffers,
+    SightQueue& queue,
+    const SightHooks& hooks
 ) {
-    Rig* rig = rig_of(context);
-    ++rig->choose_calls;
-    rig->choose_kind = kind;
-    rig->choose_zero_a = zero_a;
-    rig->choose_zero_b = zero_b;
-    rig->choose_lead = lead == nullptr ? 0 : *lead;
-    if (rig->null_script)
-        return nullptr;
-    return &rig->script_byte;
+    OA_CHECK(&game == active->game && settings.mapping_on == 0 && settings.los_on == 0);
+    OA_CHECK(first == active->env.units && last == active->last_sight_unit);
+    OA_CHECK(
+        &buffers == &active->buffers && &queue == &active->sight_queue && &hooks == &active->sight
+    );
+    ++active->refresh_calls;
+}
+} // namespace oa::kingdoms::sim::visibility
+
+namespace oa::kingdoms::sim::orders {
+void sim_parse_order_text(
+    const OrderTextHooks& hooks,
+    KingdomsUnit& unit,
+    const KingdomsUnitDef& def,
+    std::span<const int16_t> ids,
+    const char* text,
+    const PlacedUnits& placed,
+    int32_t scale
+) noexcept {
+    OA_CHECK(&hooks == active->hooks.order_text && &unit == active->env.units + 1);
+    OA_CHECK(&def == &active->def && scale == 16);
+    OA_CHECK(
+        placed.count == 0 && placed.rows.empty() && placed.units.empty() && placed.names.empty()
+    );
+    OA_CHECK(ids.size() == def.build_list_a);
+    if (!ids.empty())
+        OA_CHECK(ids[0] == 7);
+    ++active->parse_calls;
+    std::snprintf(active->order_text, sizeof active->order_text, "%s", text);
 }
 
-void issue_order(
-    void* context,
-    uint8_t lead,
-    int32_t one,
-    KingdomsUnit* /*attacker*/,
-    KingdomsUnit* /*target*/,
-    int32_t zero_a,
-    int32_t zero_b,
-    int32_t zero_c,
-    int32_t zero_d,
-    int32_t zero_e,
-    int32_t zero_f
-) {
-    Rig* rig = rig_of(context);
-    ++rig->issue_calls;
-    rig->issued_lead = lead;
-    rig->issued_one = one;
-    rig->issued_zero[0] = zero_a;
-    rig->issued_zero[1] = zero_b;
-    rig->issued_zero[2] = zero_c;
-    rig->issued_zero[3] = zero_d;
-    rig->issued_zero[4] = zero_e;
-    rig->issued_zero[5] = zero_f;
+uint8_t sim_choose_order_script(
+    const OrderChoiceHooks& hooks,
+    const KingdomsGame& game,
+    const OrderChoiceView& view,
+    uint8_t assist,
+    uint32_t command,
+    KingdomsUnit& unit,
+    KingdomsUnit* target,
+    const OrderPoint* point,
+    uint32_t skip
+) noexcept {
+    OA_CHECK(&hooks == &active->choice && &game == active->game && &view == &active->view);
+    OA_CHECK(assist == 0 && command == 3);
+    OA_CHECK(&unit == active->env.units + 1 && target == active->env.units + 2);
+    OA_CHECK(point == nullptr && skip == 0);
+    ++active->choose_calls;
+    return active->script_byte;
 }
 
+void order_issue_built(
+    uint8_t mark,
+    int32_t drop,
+    KingdomsUnit& attacker,
+    KingdomsUnit* target,
+    const int32_t* position,
+    int32_t count,
+    int32_t extra,
+    int32_t mode,
+    int32_t rectangle,
+    const int32_t* from,
+    const int32_t* to,
+    OrderQueueEnv& env
+) noexcept {
+    OA_CHECK(&env == &active->queue);
+    OA_CHECK(mark == 9 && drop == 1);
+    OA_CHECK(&attacker == active->env.units + 1 && target == active->env.units + 2);
+    OA_CHECK(position == nullptr && count == 0 && extra == 0 && mode == 0);
+    OA_CHECK(rectangle == 0 && from == nullptr && to == nullptr);
+    ++active->issue_calls;
+}
+} // namespace oa::kingdoms::sim::orders
+
+namespace {
 void open_value(void* context, ScriptValue& /*value*/, int32_t mode, const char* name) {
     Rig* rig = rig_of(context);
     ++rig->open_calls;
@@ -544,7 +2226,7 @@ void transfer_value(
 ) {
     Rig* rig = rig_of(context);
     ++rig->transfer_calls;
-    rig->transfer_token = token;
+    std::snprintf(rig->transfer_token, sizeof rig->transfer_token, "%s", token);
     rig->transfer_slot = slot;
     rig->transfer_extra = extra;
     if (rig->store_through_slot && slot != nullptr)
@@ -570,20 +2252,6 @@ convert_unit(void* context, KingdomsUnit& /*unit*/, KingdomsPlayer& /*seat*/, in
     return rig->convert_result;
 }
 
-void clamp_current(void* context, float& current, float limit, float value) {
-    Rig* rig = rig_of(context);
-    ++rig->clamp_calls;
-    rig->clamp_value = value;
-    rig->clamp_limit = limit;
-    current = value;
-    if (value == value && value > limit)
-        current = limit;
-}
-
-void refresh_sight(void* context) {
-    ++rig_of(context)->refresh_calls;
-}
-
 void finish_starts(void* context, int32_t first, int32_t second) {
     Rig* rig = rig_of(context);
     ++rig->finish_calls;
@@ -591,77 +2259,65 @@ void finish_starts(void* context, int32_t first, int32_t second) {
     rig->finish_b = second;
 }
 
-void clear_tokens(void* /*context*/, CommandWords& words) {
-    words.count = 0;
-}
-
 void tokenize(void* context, CommandWords& words, const char* line, const char* end) {
     Rig* rig = rig_of(context);
-    rig->token_line = line;
+    OA_CHECK(line != nullptr && words.count == 0);
+    OA_CHECK(words.words.size() == 128);
     rig->token_end = end;
     words.count = rig->prepared_count;
     for (int32_t i = 0; i < rig->prepared_count && i < script::command_word_limit; ++i)
         words.words[static_cast<std::size_t>(i)] = rig->prepared[i];
 }
 
-const char*
-token(void* /*context*/, const CommandWords& words, int32_t index, const char* fallback) {
-    if (index < 0 || index >= words.count)
-        return fallback;
-    const char* word = words.words[static_cast<std::size_t>(index)];
-    if (word == nullptr)
-        return fallback;
-    return word;
-}
-
 void Rig::bind() {
+    active = this;
     hooks.context = this;
-    hooks.open_section = open_section;
-    hooks.open_blob = open_blob;
-    hooks.write_number = write_number;
-    hooks.read_number = read_number;
+    hooks.units = &env;
+    env.mission = &mission;
+    env.slot_seed = &seed;
+    env.sight = &sight;
+    env.sight_queue = &sight_queue;
+    hooks.sight_buffers = &buffers;
+    hooks.deaths = &deaths;
+    hooks.heights = &heights;
+    hooks.queue = &queue;
+    queue.choice_hooks = &choice;
+    queue.choice_view = &view;
+    hooks.mission_scale = 16;
     hooks.init_script = note_init;
     hooks.alloc_script_state = note_alloc;
     hooks.invoke = invoke_script;
     hooks.save_pieces = save_pieces;
     hooks.load_pieces = load_pieces;
-    hooks.mission_kind = mission_kind;
     hooks.marker_point = note_marker;
     hooks.set_view = set_view;
-    hooks.octagon = octagon;
     hooks.unit_seat = unit_seat;
     hooks.unit_def = unit_def;
     hooks.player_info = player_info;
-    hooks.side_index = side_index;
     hooks.type_id = type_id;
     hooks.find_def = find_def;
-    hooks.place_unit = place_unit;
     hooks.show_start_error = show_start_error;
-    hooks.shuffle_starts = shuffle_starts;
     hooks.sound_gap = sound_gap;
     hooks.play_named_sound = play_named_sound;
-    hooks.snap_immobile = snap_immobile;
-    hooks.kill_units = kill_units;
-    hooks.parse_order = parse_order;
-    hooks.choose_order = choose_order;
-    hooks.issue_order = issue_order;
     hooks.open_value = open_value;
     hooks.transfer_value = transfer_value;
     hooks.close_value = close_value;
     hooks.blend_view = blend_view;
     hooks.convert_unit = convert_unit;
-    hooks.clamp_current = clamp_current;
-    hooks.refresh_sight = refresh_sight;
     hooks.finish_starts = finish_starts;
-    hooks.clear_tokens = clear_tokens;
     hooks.tokenize = tokenize;
-    hooks.token = token;
 }
 
 KingdomsGame& fresh(Rig& rig) {
     static KingdomsGame game;
     game = {};
     rig.game = &game;
+    for (uint32_t i = 0; i < 11; ++i)
+        game.players[i].player_info = i + 1;
+    rig.env.game = &game;
+    rig.queue.game = &game;
+    rig.text.emplace(sim::orders::OrderTextHooks{rig.choice, game, rig.view});
+    rig.hooks.order_text = &*rig.text;
     std::snprintf(game.sides[0].commander, sizeof game.sides[0].commander, "Lord");
     return game;
 }
@@ -745,16 +2401,6 @@ void expect_child(void (*body)(), const char* expected, bool aborted, int exit_c
         OA_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == exit_code);
 }
 
-void child_octagon() {
-    Rig rig;
-    rig.hooks.octagon = nullptr;
-    TriggerRect rect{};
-    rect.radius = 5;
-    const KingdomsUnit unit{};
-    const bool inside = script::unit_in_trigger(rect, unit, rig.hooks);
-    OA_CHECK(!inside);
-}
-
 void child_missing_start() {
     Rig rig;
     rig.trace_view = true;
@@ -762,12 +2408,37 @@ void child_missing_start() {
     script::sim_place_player_start(game, 0, 7, rig.hooks);
 }
 
+void child_missing_player_info() {
+    Rig rig;
+    auto& game = fresh(rig);
+    rig.marker_hit = 1;
+    game.players[0].player_info = 0;
+    script::sim_place_player_start(game, 0, 1, rig.hooks);
+}
+
+void child_short_build_list() {
+    Rig rig;
+    auto& game = fresh(rig);
+    occupy(game.players[0], 1, 0, 0);
+    rig.seat = &game.players[0];
+    rig.def.build_list_a = 2;
+    const int16_t first[] = {7};
+    const std::span<const int16_t> lists[] = {first};
+    rig.hooks.build_lists = lists;
+    MapScript map{};
+    KingdomsUnit units[2]{};
+    units[1].flags = k_alive;
+    words(rig, "SetMission");
+    uint32_t args[] = {1};
+    int32_t count = 1;
+    (void)script::sim_exec_mission_command(map, game, units, "SetMission", count, args, rig.hooks);
+}
+
 void child_side_index() {
     Rig rig;
-    KingdomsGame game{};
-    rig.game = &game;
+    auto& game = fresh(rig);
     rig.marker_hit = 1;
-    rig.side = 16;
+    rig.info[0].side = 16;
     game.local_seat = 1;
     script::sim_place_player_start(game, 0, 1, rig.hooks);
 }
@@ -794,25 +2465,6 @@ void child_trigger_list() {
     OA_CHECK(result == 0);
 }
 
-void child_order_script() {
-    Rig rig;
-    KingdomsGame game{};
-    rig.game = &game;
-    rig.null_script = true;
-    rig.seat = &game.players[0];
-    occupy(game.players[0], 1, 0, 0);
-    KingdomsUnit units[3]{};
-    units[1].flags = k_alive;
-    units[2].flags = k_alive;
-    MapScript map{};
-    words(rig, "Attack");
-    int32_t argc = 2;
-    uint32_t argv[2] = {1, 2};
-    const uint32_t result =
-        script::sim_exec_mission_command(map, game, units, "Attack", argc, argv, rig.hooks);
-    OA_CHECK(result == 0);
-}
-
 void child_unit_definition() {
     Rig rig;
     KingdomsGame game{};
@@ -830,7 +2482,36 @@ void child_unit_definition() {
 }
 #endif
 
+template <typename Case>
+TriggerRect initial_rect(const Case& c) {
+    return {c.rect_x, c.rect_z, c.rect_fx, c.rect_fz, c.rect_radius};
+}
+
+template <typename Record, typename Case, typename Change>
+void check_changes(
+    const Record& before, const Record& after, const Case& c, const Change* changes
+) {
+    auto expected = std::bit_cast<std::array<uint8_t, sizeof(Record)>>(before);
+    for (uint32_t i = 0; i < c.change_count; ++i) {
+        const auto& change = changes[c.first_change + i];
+        OA_CHECK(change.offset < expected.size());
+        if (change.offset < expected.size())
+            expected[change.offset] = change.value;
+    }
+    OA_CHECK(std::memcmp(expected.data(), &after, expected.size()) == 0);
+}
+
 void check_stored_triggers() {
+    for (const auto& c : rectangle_cases) {
+        auto actual = initial_rect(c);
+        script::store_trigger_rectangle(actual, c.origin, c.other);
+        check_changes(initial_rect(c), actual, c, rectangle_changes);
+    }
+    for (const auto& c : radius_cases) {
+        auto actual = initial_rect(c);
+        script::store_trigger_radius(actual, c.origin, static_cast<int32_t>(c.other));
+        check_changes(initial_rect(c), actual, c, radius_changes);
+    }
     TriggerRect rect{};
     rect.radius = 9;
     script::store_trigger_rectangle(rect, 0x00020001u, 0xfffe0004u);
@@ -865,78 +2546,92 @@ void check_trigger_geometry() {
     rect.origin_z = -2;
     rect.far_x = 1;
     rect.far_z = 1;
-    const MapScriptHooks quiet{};
+    for (const auto& c : contains_cases) {
+        KingdomsUnit u{};
+        u.cell[0] = c.unit_x;
+        u.cell[1] = c.unit_z;
+        OA_CHECK(
+            script::unit_in_trigger({c.rect_x, c.rect_z, c.rect_fx, c.rect_fz, c.rect_radius}, u) ==
+            (c.result != 0)
+        );
+    }
     KingdomsUnit unit{};
     unit.cell[0] = -2;
     unit.cell[1] = -2;
-    OA_CHECK(script::unit_in_trigger(rect, unit, quiet));
+    OA_CHECK(script::unit_in_trigger(rect, unit));
     unit.cell[0] = 1;
     unit.cell[1] = 1;
-    OA_CHECK(script::unit_in_trigger(rect, unit, quiet));
+    OA_CHECK(script::unit_in_trigger(rect, unit));
     unit.cell[0] = -3;
-    OA_CHECK(!script::unit_in_trigger(rect, unit, quiet));
+    OA_CHECK(!script::unit_in_trigger(rect, unit));
     unit.cell[0] = 1;
     unit.cell[1] = 2;
-    OA_CHECK(!script::unit_in_trigger(rect, unit, quiet));
+    OA_CHECK(!script::unit_in_trigger(rect, unit));
     unit.cell[1] = 1;
     unit.cell[0] = 2;
-    OA_CHECK(!script::unit_in_trigger(rect, unit, quiet));
+    OA_CHECK(!script::unit_in_trigger(rect, unit));
 
-    Rig rig;
     rect = {};
     rect.radius = 5;
     unit.cell[0] = 4;
     unit.cell[1] = 4;
-    OA_CHECK(script::unit_in_trigger(rect, unit, rig.hooks));
-    OA_CHECK(rig.oct_x == 4 && rig.oct_z == 4);
+    OA_CHECK(script::unit_in_trigger(rect, unit));
     rect.radius = 4;
     unit.cell[0] = 4;
     unit.cell[1] = 0;
-    OA_CHECK(script::unit_in_trigger(rect, unit, rig.hooks));
+    OA_CHECK(script::unit_in_trigger(rect, unit));
     rect.radius = 3;
-    OA_CHECK(!script::unit_in_trigger(rect, unit, rig.hooks));
+    OA_CHECK(!script::unit_in_trigger(rect, unit));
     rect.origin_x = 1;
     rect.origin_z = 2;
     rect.radius = 4;
     unit.cell[0] = 5;
     unit.cell[1] = 3;
-    OA_CHECK(script::unit_in_trigger(rect, unit, rig.hooks));
-    OA_CHECK(rig.oct_x == 4 && rig.oct_z == 1);
+    OA_CHECK(script::unit_in_trigger(rect, unit));
 }
 
 void check_trigger_bytes() {
-    Rig rig;
-    rig.read_values[0] = 0x1abcd;
-    rig.read_values[1] = 2;
-    rig.read_values[2] = 3;
-    rig.read_values[3] = 4;
-    rig.read_values[4] = 0x10001;
-    TriggerRect rect{};
-    int account = 0;
-    script::sim_load_trigger_rect(rect, &account, rig.hooks);
-    OA_CHECK(rect.origin_x == static_cast<int16_t>(0xabcd));
-    OA_CHECK(rect.origin_z == 2);
-    OA_CHECK(rect.far_x == 3);
-    OA_CHECK(rect.far_z == 4);
-    OA_CHECK(rect.radius == 0x10001);
-    OA_CHECK(std::strcmp(rig.read_keys[0], "PosX") == 0);
-    OA_CHECK(std::strcmp(rig.read_keys[1], "PosZ") == 0);
-    OA_CHECK(std::strcmp(rig.read_keys[2], "FarCornerX") == 0);
-    OA_CHECK(std::strcmp(rig.read_keys[3], "FarCornerZ") == 0);
-    OA_CHECK(std::strcmp(rig.read_keys[4], "Radius") == 0);
-
-    rect.origin_x = -2;
-    rect.origin_z = 6;
-    rect.far_x = -4;
-    rect.far_z = 8;
-    rect.radius = 12;
-    script::sim_save_trigger_rect(rect, &account, rig.hooks);
-    OA_CHECK(rig.write_count == 5);
-    OA_CHECK(std::strcmp(rig.writes[0].key, "PosX") == 0 && rig.writes[0].value == -2);
-    OA_CHECK(std::strcmp(rig.writes[1].key, "PosZ") == 0 && rig.writes[1].value == 6);
-    OA_CHECK(std::strcmp(rig.writes[2].key, "FarCornerX") == 0 && rig.writes[2].value == -4);
-    OA_CHECK(std::strcmp(rig.writes[3].key, "FarCornerZ") == 0 && rig.writes[3].value == 8);
-    OA_CHECK(std::strcmp(rig.writes[4].key, "Radius") == 0 && rig.writes[4].value == 12);
+    bank::Bank account{};
+    OA_CHECK(bank_reset(&account));
+    OA_CHECK(!bank_open_account(&account, "Trigger5"));
+    const char* keys[] = {"PosX", "PosZ", "FarCornerX", "FarCornerZ", "Radius"};
+    for (const auto& c : read_rect_cases) {
+        auto actual = initial_rect(c);
+        OA_CHECK(&script::sim_load_trigger_rect(actual, &account) == &actual);
+        check_changes(initial_rect(c), actual, c, read_rect_changes);
+        const int32_t fields[] = {
+            actual.origin_x, actual.origin_z, actual.far_x, actual.far_z, actual.radius
+        };
+        for (uint32_t i = 0; i < c.call_count; ++i)
+            OA_CHECK(fields[i] == read_rect_calls[c.first_call + i].arguments[2].offset);
+    }
+    for (const auto& c : write_rect_cases) {
+        script::sim_save_trigger_rect(initial_rect(c), &account);
+        const auto& section = account.accounts->items[0];
+        OA_CHECK(section.field_count == 5);
+        for (uint32_t i = 0; i < c.call_count; ++i) {
+            if (i < static_cast<uint32_t>(section.field_count))
+                OA_CHECK(std::strcmp(section.fields[i].name, keys[i]) == 0);
+            OA_CHECK(
+                static_cast<uint32_t>(bank_get_int(&account, keys[i], 777)) ==
+                write_rect_calls[c.first_call + i].arguments[2].offset
+            );
+        }
+    }
+    OA_CHECK(bank_set_int(&account, "PosX", 65538));
+    OA_CHECK(bank_set_int(&account, "Radius", 0x12345678));
+    TriggerRect loaded{};
+    script::sim_load_trigger_rect(loaded, &account);
+    OA_CHECK(loaded.origin_x == 2 && loaded.origin_z == 9);
+    OA_CHECK(loaded.far_x == 45 && loaded.far_z == -30 && loaded.radius == 0x12345678);
+    MapScript triggers{};
+    triggers.trigger_filled[0] = 1;
+    triggers.trigger_count = 1;
+    triggers.triggers[0] = loaded;
+    script::sim_save_map_triggers(triggers, &account);
+    OA_CHECK(bank_open_account(&account, "Trigger0"));
+    OA_CHECK(bank_get_int(&account, "Radius", 0) == 0x12345678);
+    bank_destroy(&account);
 }
 
 void check_create_and_prepare() {
@@ -945,7 +2640,13 @@ void check_create_and_prepare() {
     map.trigger_count = 4;
     map.trigger_filled[3] = 1;
     map.triggers[3].radius = 5;
-    script::prepare_map_script(map, "Other", rig.hooks);
+    const auto& prep = prepare_cases[0];
+    OA_CHECK(&script::prepare_map_script(map, "Other", rig.hooks) == &map);
+    OA_CHECK(rig.init_calls == static_cast<int>(prep.call_count));
+    OA_CHECK(
+        rig.init_script == &map &&
+        prepare_calls[prep.first_call].arguments[1].buffer == prepare_title
+    );
     OA_CHECK(rig.init_calls == 1);
     OA_CHECK(std::strcmp(rig.init_title, "Other") == 0);
     OA_CHECK(rig.init_script == &map);
@@ -956,7 +2657,17 @@ void check_create_and_prepare() {
     MapScriptHolder holder{};
     holder.loaded = 1;
     int registry = 0;
-    script::sim_create_map_script(holder, &registry, rig.hooks);
+    const auto& create = create_script_cases[0];
+    OA_CHECK(&script::sim_create_map_script(holder, &registry, rig.hooks) == &holder);
+    // The holder provides the storage for the first call.
+    OA_CHECK(
+        rig.init_calls + rig.alloc_calls - static_cast<int>(prep.call_count) ==
+        static_cast<int>(create.call_count) - 1
+    );
+    OA_CHECK(
+        create_script_calls[create.first_call + 2].arguments[1].buffer == create_script_registry &&
+        rig.alloc_registry == &registry
+    );
     OA_CHECK(holder.loaded == 0);
     OA_CHECK(rig.init_calls == 2);
     OA_CHECK(std::strcmp(rig.init_title, "Map Script") == 0);
@@ -967,56 +2678,112 @@ void check_create_and_prepare() {
 
 void check_script_io() {
     Rig rig;
+    bank::Bank account{};
+    OA_CHECK(bank_reset(&account));
     MapScriptHolder holder{};
-    holder.script.trigger_filled[0] = 1;
-    holder.script.triggers[0].origin_x = -2;
-    int account = 0;
-    script::sim_save_map_script(holder, &account, rig.hooks);
-    OA_CHECK(rig.opened_count == 3);
-    OA_CHECK(std::strcmp(rig.opened[0], "MapScript") == 0);
-    OA_CHECK(std::strcmp(rig.opened[1], "MapScriptData") == 0);
-    OA_CHECK(std::strcmp(rig.opened[2], "Trigger0") == 0);
-    OA_CHECK(rig.piece_saves == 1);
-    OA_CHECK(rig.writes[0].value == -2);
+    holder.script.trigger_count = 3;
+    script::sim_load_map_script(holder, &account, rig.hooks);
+    OA_CHECK(holder.loaded == 1 && rig.piece_loads == 0);
+    OA_CHECK(account.accounts->count == 1 && account.accounts->items[0].blob_count == 0);
+    if (account.accounts->count != 1) {
+        bank_destroy(&account);
+        return;
+    }
+    script::sim_load_map_script(holder, &account, rig.hooks);
+    OA_CHECK(rig.piece_loads == 0 && holder.script.trigger_count == 3);
+    OA_CHECK(account.accounts->items[0].blob_count == 1);
 
+    OA_CHECK(bank_reset(&account));
+    const auto& saved = save_script_cases[0];
+    holder.loaded = saved.holder_loaded;
+    holder.script.trigger_count = save_slots_cases[0].script_count;
     holder.script.trigger_filled[15] = 1;
-    rig.opened_count = 0;
-    script::sim_save_map_triggers(holder.script, &account, rig.hooks);
-    OA_CHECK(std::strcmp(rig.opened[0], "Trigger0") == 0);
-    OA_CHECK(std::strcmp(rig.opened[1], "Trigger15") == 0);
-
-    rig.opened_count = 0;
-    rig.piece_loads = 0;
-    holder.loaded = 0;
-    script::sim_load_map_script(holder, &account, rig.hooks);
-    OA_CHECK(holder.loaded == 1);
-    OA_CHECK(rig.piece_loads == 0);
-
-    rig.present[0] = "MapScript";
-    rig.present_count = 1;
-    rig.piece_loads = 0;
-    script::sim_load_map_script(holder, &account, rig.hooks);
-    OA_CHECK(holder.loaded == 1);
-    OA_CHECK(rig.piece_loads == 0);
-
-    rig.present[1] = "MapScriptData";
-    rig.present[2] = "Trigger0";
-    rig.present_count = 3;
-    rig.read_values[0] = 8;
-    rig.read_values[1] = 9;
-    rig.read_values[2] = 10;
-    rig.read_values[3] = 11;
-    rig.read_values[4] = 12;
-    holder.script.trigger_count = 7;
-    holder.script.trigger_filled[1] = 1;
-    holder.script.triggers[1].radius = 99;
-    script::sim_load_map_script(holder, &account, rig.hooks);
+    holder.script.triggers[15] = initial_rect(save_slots_cases[0]);
+    script::sim_save_map_script(holder, &account, rig.hooks);
+    OA_CHECK(rig.piece_saves == 1 && rig.piece_loads == 0);
+    // The piece writer saw the section and blob before any trigger account existed.
+    for (uint32_t i = 0; i < saved.call_count; ++i) {
+        const auto& call = save_script_calls[saved.first_call + i];
+        if (call.called == save_script_calls_pieces)
+            OA_CHECK(rig.piece_saves == 1 && account.accounts->items[0].blob_count == 1);
+        if (call.called == save_script_calls_triggers)
+            OA_CHECK(account.accounts->open == 1);
+    }
+    OA_CHECK(account.accounts->count == 2 && account.accounts->open == 1);
+    if (account.accounts->count != 2 || account.accounts->open != 1) {
+        bank_destroy(&account);
+        return;
+    }
+    const auto& slots = save_slots_cases[0];
+    for (uint32_t i = 0; i < slots.call_count; ++i) {
+        if (save_slots_calls[slots.first_call + i].called == save_slots_calls_account)
+            OA_CHECK(bank_open_account(&account, "Trigger15"));
+        else
+            OA_CHECK(account.accounts->items[account.accounts->open].field_count == 5);
+    }
+    OA_CHECK(bank_get_int(&account, "PosX", 0) == -5);
+    OA_CHECK(bank_get_int(&account, "PosZ", 0) == 9);
+    OA_CHECK(bank_get_int(&account, "FarCornerX", 0) == 45);
+    OA_CHECK(bank_get_int(&account, "FarCornerZ", 0) == -30);
+    OA_CHECK(bank_get_int(&account, "Radius", 0) == 0x12345678);
+    OA_CHECK(bank_open_account(&account, "MapScript"));
+    OA_CHECK(bank_open_blob_name(&account, "MapScriptData"));
+    OA_CHECK(bank_blob_size(&account) == 1);
+    bank_blob_seek(&account, 0);
+    const auto& loaded = load_script_cases[0];
+    MapScriptHolder out{};
+    out.loaded = loaded.holder_loaded;
+    out.script.trigger_count = load_slots_cases[0].script_count;
+    out.script.trigger_filled[2] = 1;
+    out.script.triggers[2].radius = 128;
+    script::sim_load_map_script(out, &account, rig.hooks);
+    OA_CHECK(out.loaded == load_script_changes[loaded.first_change].value);
     OA_CHECK(rig.piece_loads == 1);
-    OA_CHECK(holder.script.trigger_count == 1);
-    OA_CHECK(holder.script.trigger_filled[0] == 1);
-    OA_CHECK(holder.script.triggers[0].origin_x == 8);
-    OA_CHECK(holder.script.trigger_filled[1] == 1);
-    OA_CHECK(holder.script.triggers[1].radius == 99);
+    for (uint32_t i = 0; i < loaded.call_count; ++i) {
+        const auto& call = load_script_calls[loaded.first_call + i];
+        if (call.called == load_script_calls_pieces)
+            OA_CHECK(rig.piece_loads == 1);
+        if (call.called == load_script_calls_triggers)
+            OA_CHECK(account.accounts->open == 1 && out.script.trigger_filled[15] == 1);
+    }
+    OA_CHECK(
+        out.script.trigger_count == load_slots_changes[0].value &&
+        out.script.trigger_filled[15] == 1
+    );
+    OA_CHECK(out.script.trigger_count == 1);
+    for (int i = 0; i < 16; ++i) {
+        const auto& opened = load_slots_calls[i];
+        if (opened.result.offset != 0)
+            OA_CHECK(out.script.trigger_filled[i] == 1);
+        else if (i != 2)
+            OA_CHECK(out.script.trigger_filled[i] == 0);
+    }
+    OA_CHECK(out.script.trigger_filled[2] == 1 && out.script.triggers[2].radius == 128);
+    OA_CHECK(
+        std::memcmp(&out.script.triggers[15], &holder.script.triggers[15], sizeof(TriggerRect)) == 0
+    );
+    OA_CHECK(account.accounts->count == 17 && account.accounts->open == 1);
+    for (int i = 0; i < 15 && i + 2 < account.accounts->count; ++i) {
+        char expected[16]{};
+        std::snprintf(expected, sizeof expected, "Trigger%d", i);
+        OA_CHECK(std::strcmp(account.accounts->items[i + 2].name, expected) == 0);
+    }
+    bank_destroy(&account);
+}
+
+template <typename Call>
+void check_invoke(const Invoke& actual, const Call& expected) {
+    const int32_t values[] = {
+        actual.prefix_a,
+        actual.prefix_b,
+        actual.prefix_c,
+        actual.arg0,
+        actual.arg1,
+        actual.arg2,
+        actual.arg3
+    };
+    for (std::size_t i = 0; i < 7; ++i)
+        OA_CHECK(values[i] == expected.arguments[i + 2].offset);
 }
 
 void check_destroyed_and_start() {
@@ -1025,9 +2792,10 @@ void check_destroyed_and_start() {
     MapScriptHolder holder{};
     holder.loaded = 1;
     KingdomsUnit unit{};
-    unit.slot_index = 9;
+    unit.slot_index = destroyed_cases[0].unit_slot;
     script::sim_script_unit_destroyed(holder, unit, rig.hooks);
     OA_CHECK(rig.invoke_count == 1);
+    check_invoke(rig.invokes[0], destroyed_calls[destroyed_cases[0].first_call]);
     OA_CHECK(std::strcmp(rig.invokes[0].name, "UnitDestroyed") == 0);
     OA_CHECK(rig.invokes[0].prefix_a == 0);
     OA_CHECK(rig.invokes[0].prefix_b == 1);
@@ -1042,16 +2810,18 @@ void check_destroyed_and_start() {
 
     holder.loaded = 0;
     game.local_seat = 10;
-    game.players[10].roster_flag = 4;
+    game.players[10].roster_flag = map_start_cases[0].game_roster;
     script::sim_script_map_start(holder, game, rig.hooks);
     OA_CHECK(rig.invoke_count == 1);
+    check_invoke(rig.invokes[0], map_start_calls[map_start_cases[0].first_call]);
+    OA_CHECK(rig.marker_indexes[0] == map_start_calls[1].arguments[2].offset);
     OA_CHECK(std::strcmp(rig.invokes[0].name, "Start") == 0);
     OA_CHECK(rig.invokes[0].prefix_c == 1);
     OA_CHECK(rig.invokes[0].arg0 == 4);
     OA_CHECK(rig.view_calls == 1);
     OA_CHECK(rig.view_x == 0 && rig.view_y == 0 && rig.view_z == 0);
 
-    rig.marker_hit = 1;
+    rig.marker_hit = 0x100;
     rig.marker_point.x = 10 << 16;
     rig.marker_point.z = 4 << 16;
     game.map_x = std::bit_cast<float>(int32_t{5});
@@ -1076,10 +2846,10 @@ void check_destroyed_and_start() {
 void check_one_start() {
     Rig rig;
     KingdomsGame& game = fresh(rig);
-    rig.marker_hit = 1;
+    rig.marker_hit = 0x100;
     rig.marker_point.x = 10 << 16;
     rig.marker_point.z = 4 << 16;
-    rig.side = 15;
+    rig.info[2].side = 15;
     rig.type_value = 0x22;
     rig.placed.slot_index = 3;
     std::snprintf(game.sides[15].commander, sizeof game.sides[15].commander, "Ada");
@@ -1105,6 +2875,60 @@ void check_one_start() {
     script::sim_place_player_start(game, 2, 4, rig.hooks);
     OA_CHECK(rig.view_calls == 0);
     OA_CHECK(game.players[2].roster_flag == 4);
+    OA_CHECK(std::strcmp(rig.type_name, "Ada") == 0);
+
+    for (const auto& c : player_start_cases) {
+        rig.info[c.player].side = c.info_side;
+        rig.expected_commander_offset = player_start_calls[c.first_call + 1].arguments[0].offset;
+        rig.type_calls = 0;
+        game.local_seat = static_cast<uint8_t>(c.player);
+        game.players[c.player].roster_flag = c.game_roster;
+        rig.place_count = 0;
+        script::sim_place_player_start(
+            game, static_cast<int32_t>(c.player), static_cast<int32_t>(c.number), rig.hooks
+        );
+        OA_CHECK(rig.type_calls == 1 && rig.place_count == 1);
+        OA_CHECK(rig.roster_at_lookup == 7);
+        OA_CHECK(game.players[c.player].roster_flag == player_start_changes[c.first_change].value);
+        const auto& placed = player_start_calls[c.first_call + 2];
+        OA_CHECK(
+            rig.places[0].type_id == placed.arguments[1].offset &&
+            rig.places[0].x == placed.arguments[2].offset &&
+            rig.places[0].z == placed.arguments[4].offset
+        );
+        OA_CHECK(
+            rig.view_x == player_start_calls[c.first_call + 3].arguments[0].offset &&
+            rig.view_y == 4
+        );
+    }
+}
+
+void check_current_player_info() {
+    for (const bool multiplayer : {false, true}) {
+        Rig rig;
+        auto& game = fresh(rig);
+        game.local_seat = 0;
+        occupy(game.players[2], 1, 6, 5);
+        rig.info[2].side = 1;
+        rig.info[10].side = 15;
+        rig.redirect_at_marker = 2;
+        rig.marker_hit = 1;
+        rig.expected_commander_offset = 15804;
+        std::snprintf(game.sides[15].commander, sizeof game.sides[15].commander, "Ada");
+        if (multiplayer) {
+            rig.mission.kind = 3;
+            KingdomsMatchSettings settings{};
+            MapScriptHolder holder{};
+            uint32_t state = 1;
+            script::place_match_starts(holder, game, settings, state, rig.hooks);
+        } else {
+            script::sim_place_player_start(game, 2, 5, rig.hooks);
+        }
+        OA_CHECK(rig.marker_calls == 1 && rig.type_calls == 1);
+        OA_CHECK(std::strcmp(rig.type_name, "Ada") == 0);
+        OA_CHECK(rig.place_count == 1);
+        OA_CHECK(rig.places[0].player == (multiplayer ? 6u : 2u));
+    }
 }
 
 void check_match_kinds() {
@@ -1114,17 +2938,16 @@ void check_match_kinds() {
     MapScriptHolder holder{};
     uint32_t state = 1;
     occupy(game.players[0], 1, 0, 0);
-    rig.kind = 1;
+    rig.mission.kind = 1;
     script::place_match_starts(holder, game, settings, state, rig.hooks);
-    rig.kind = 4;
+    rig.mission.kind = 4;
     script::place_match_starts(holder, game, settings, state, rig.hooks);
-    OA_CHECK(rig.kind_calls == 2);
     OA_CHECK(rig.place_count == 0);
     OA_CHECK(rig.finish_calls == 0);
     OA_CHECK(state == 1);
 
     holder.loaded = 1;
-    rig.kind = 2;
+    rig.mission.kind = 2;
     rig.marker_hit = 1;
     script::place_match_starts(holder, game, settings, state, rig.hooks);
     OA_CHECK(rig.place_count == 0);
@@ -1145,7 +2968,7 @@ void check_multiplayer_view() {
     game.map_y = std::bit_cast<float>(int32_t{-3});
     game.map_pixels_x = 170;
     game.map_pixels_y = 170;
-    rig.kind = 3;
+    rig.mission.kind = 3;
     rig.type_value = 0x31;
     occupy(game.players[1], 1, 7, 4);
     occupy(game.players[2], 2, 8, 5);
@@ -1154,6 +2977,7 @@ void check_multiplayer_view() {
     occupy(game.players[5], 2, 3, 7);
     rig.info[5].flags_hi = 2;
     occupy(game.players[9], 2, 2, 8);
+    occupy(game.players[10], 1, 6, 4);
     add_marker(rig, 4, 10 << 16, 4 << 16);
     add_marker(rig, 5, 30 << 16, 9 << 16);
     add_marker(rig, 7, 1 << 16, 1 << 16);
@@ -1180,28 +3004,36 @@ void check_multiplayer_view() {
 }
 
 void check_scattered_start() {
-    Rig rig;
-    KingdomsGame& game = fresh(rig);
-    KingdomsMatchSettings settings{};
-    settings.mapping_on = 1;
-    settings.los_on = 1;
-    MapScriptHolder holder{};
-    uint32_t state = 1;
-    game.local_seat = 0;
-    game.map_pixels_x = 170;
-    game.map_pixels_y = 170;
-    rig.kind = 3;
-    occupy(game.players[0], 1, 6, 1);
-    script::place_match_starts(holder, game, settings, state, rig.hooks);
-    OA_CHECK(rig.place_count == 1);
-    OA_CHECK(rig.places[0].player == 6);
-    OA_CHECK(rig.places[0].x == (87 << 16));
-    OA_CHECK(rig.places[0].y == 0);
-    OA_CHECK(rig.places[0].z == (89 << 16));
-    OA_CHECK(state == 282475249u);
-    OA_CHECK(rig.view_x == 0x57);
-    OA_CHECK(rig.view_y == 0x59);
-    OA_CHECK(rig.finish_a == 6 && rig.finish_b == 3);
+    for (const auto& c : scatter_cases) {
+        Rig rig;
+        KingdomsGame& game = fresh(rig);
+        KingdomsMatchSettings settings{};
+        settings.mapping_on = 1;
+        settings.los_on = 1;
+        MapScriptHolder holder{};
+        uint32_t state = c.seed;
+        game.local_seat = 0;
+        game.map_pixels_x = c.game_width;
+        game.map_pixels_y = c.game_height;
+        rig.mission.kind = 3;
+        rig.type_value = 34;
+        rig.info[0].side = c.info_side;
+        rig.expected_commander_offset = scatter_calls[c.first_call + 2].arguments[0].offset;
+        occupy(game.players[0], c.game_status, c.game_index, c.game_roster);
+        script::place_match_starts(holder, game, settings, state, rig.hooks);
+        OA_CHECK(rig.place_count == 1);
+        OA_CHECK(rig.type_calls == 1);
+        OA_CHECK(rig.places[0].player == 6);
+        const auto& placed = scatter_calls[c.first_call + 3];
+        OA_CHECK(rig.places[0].x == placed.arguments[2].offset);
+        OA_CHECK(rig.places[0].y == 0);
+        OA_CHECK(rig.places[0].z == placed.arguments[4].offset);
+        OA_CHECK(state == c.seed_after);
+        const auto& view = scatter_calls[c.first_call + 4];
+        OA_CHECK(rig.view_x == view.arguments[0].offset);
+        OA_CHECK(rig.view_y == view.arguments[1].offset);
+        OA_CHECK(rig.finish_a == 6 && rig.finish_b == 3);
+    }
 }
 
 void check_open_local() {
@@ -1215,16 +3047,28 @@ void check_open_local() {
     game.local_seat = 0;
     game.map_x = std::bit_cast<float>(int32_t{5});
     game.map_y = std::bit_cast<float>(int32_t{-3});
+    KingdomsUnit live[2]{};
+    rig.env.units = live;
+    rig.env.unit_count = 2;
+    rig.last_sight_unit = &live[1];
     rig.info[0].flags_hi = 1;
-    rig.kind = 3;
+    rig.mission.kind = 3;
     script::place_match_starts(holder, game, settings, state, rig.hooks);
     OA_CHECK(settings.mapping_on == 0);
     OA_CHECK(settings.los_on == 0);
     OA_CHECK(rig.refresh_calls == 1);
+    rig.env.unit_count = 1;
+    rig.last_sight_unit = &live[0];
+    script::place_match_starts(holder, game, settings, state, rig.hooks);
+    rig.env.unit_count = 0;
+    rig.env.units = nullptr;
+    rig.last_sight_unit = nullptr;
+    script::place_match_starts(holder, game, settings, state, rig.hooks);
+    OA_CHECK(rig.refresh_calls == 3);
     OA_CHECK(rig.view_x == 2);
     OA_CHECK(rig.view_y == -1);
     OA_CHECK(rig.view_z == 0);
-    OA_CHECK(rig.finish_calls == 1);
+    OA_CHECK(rig.finish_calls == 3);
 
     settings.mapping_on = 1;
     settings.los_on = 1;
@@ -1245,13 +3089,14 @@ void check_skirmish_order() {
     MapScriptHolder holder{};
     uint32_t state = 1;
     game.local_seat = 10;
-    rig.kind = 2;
+    rig.mission.kind = 2;
     rig.marker_hit = 1;
     occupy(game.players[0], 1, 4, 0);
     occupy(game.players[2], 3, 5, 0);
     occupy(game.players[3], 4, 1, 0);
     occupy(game.players[4], 1, 10, 0);
     occupy(game.players[9], 2, 9, 0);
+    occupy(game.players[10], 1, 6, 0);
     script::place_match_starts(holder, game, settings, state, rig.hooks);
     OA_CHECK(rig.marker_calls == 3);
     OA_CHECK(rig.marker_indexes[0] == 0);
@@ -1265,53 +3110,48 @@ void check_skirmish_order() {
     OA_CHECK(game.players[2].roster_flag == 1);
     OA_CHECK(game.players[9].roster_flag == 2);
     OA_CHECK(rig.finish_calls == 0);
-    OA_CHECK(rig.shuffle_calls == 0);
+    OA_CHECK(rig.drawn == 0);
 }
 
-void check_skirmish_shuffle() {
+void check_shuffle(std::initializer_list<int32_t> draws, std::initializer_list<int32_t> starts) {
     Rig rig;
     KingdomsGame& game = fresh(rig);
     KingdomsMatchSettings settings{};
-    settings.random_start_locations = 1;
+    settings.random_start_locations = 7;
     MapScriptHolder holder{};
     uint32_t state = 1;
     game.local_seat = 10;
-    rig.kind = 2;
+    rig.mission.kind = 2;
     rig.marker_hit = 1;
-    rig.reverse_shuffle = true;
-    occupy(game.players[0], 1, 4, 0);
-    occupy(game.players[2], 3, 5, 0);
-    occupy(game.players[9], 2, 9, 0);
+    rig.draws = draws;
+    occupy(game.players[10], 1, 6, 0);
+    for (std::size_t i = 0; i < starts.size(); ++i)
+        occupy(game.players[i], 1, static_cast<uint8_t>(i), 99);
     script::place_match_starts(holder, game, settings, state, rig.hooks);
-    OA_CHECK(rig.shuffle_calls == 1);
-    OA_CHECK(rig.shuffle_unused == 0);
-    OA_CHECK(rig.shuffle_length == 3);
-    OA_CHECK(rig.marker_indexes[0] == 2);
-    OA_CHECK(rig.marker_indexes[1] == 1);
-    OA_CHECK(rig.marker_indexes[2] == 0);
-    OA_CHECK(rig.places[0].player == 0);
-    OA_CHECK(rig.places[2].player == 9);
-
-    Rig two;
-    KingdomsGame& other = fresh(two);
-    settings.random_start_locations = 1;
-    two.kind = 2;
-    two.marker_hit = 1;
-    two.reverse_shuffle = true;
-    other.local_seat = 10;
-    occupy(other.players[0], 1, 4, 0);
-    occupy(other.players[1], 2, 5, 0);
-    script::place_match_starts(holder, other, settings, state, two.hooks);
-    OA_CHECK(two.marker_calls == 2);
-    OA_CHECK(two.places[0].player == 0);
-    OA_CHECK(two.places[1].player == 1);
-    const bool forward = two.marker_indexes[0] == 0 && two.marker_indexes[1] == 1;
-    const bool reversed = two.marker_indexes[0] == 1 && two.marker_indexes[1] == 0;
-    OA_CHECK(forward || reversed);
-    if (two.shuffle_calls != 0) {
-        OA_CHECK(two.shuffle_unused == 0);
-        OA_CHECK(two.shuffle_length == 2);
+    OA_CHECK(rig.drawn == draws.size());
+    OA_CHECK(rig.place_count == static_cast<int>(starts.size()));
+    OA_CHECK(rig.marker_calls == rig.place_count && state == 1);
+    std::size_t seat = 0;
+    for (const int32_t number : starts) {
+        OA_CHECK(rig.marker_indexes[seat] == number);
+        OA_CHECK(game.players[seat].roster_flag == number);
+        OA_CHECK(rig.places[seat].player == seat);
+        ++seat;
     }
+}
+
+void check_skirmish_shuffle() {
+    check_shuffle({0}, {});
+    check_shuffle({16384}, {0});
+    check_shuffle({16383}, {0, 1});
+    check_shuffle({16384, 0}, {1, 0});
+    check_shuffle({0, 0}, {2, 0, 1});
+    check_shuffle({1, 1}, {1, 2, 0});
+    check_shuffle({41, 18467}, {1, 2, 0});
+    check_shuffle({6334, 26500, 19169}, {2, 0, 3, 1});
+    check_shuffle(
+        {41, 18467, 6334, 26500, 19169, 15724, 11478, 29358, 26962}, {4, 3, 0, 2, 6, 7, 8, 9, 5, 1}
+    );
 }
 
 KingdomsUnit finished_unit() {
@@ -1323,6 +3163,21 @@ KingdomsUnit finished_unit() {
 }
 
 void check_unit_created() {
+    for (const auto& c : created_cases) {
+        Rig observed;
+        MapScript script_state{};
+        KingdomsUnit initial{};
+        initial.slot_index = c.unit_slot;
+        initial.flags = c.unit_flags;
+        initial.seat_byte = c.unit_seat;
+        initial.build_remaining = float_from(c.unit_remaining);
+        auto actual = initial;
+        script::sim_script_unit_created(script_state, actual, observed.hooks);
+        check_changes(initial, actual, c, created_changes);
+        OA_CHECK(observed.invoke_count == static_cast<int>(c.call_count));
+        if (c.call_count != 0)
+            check_invoke(observed.invokes[0], created_calls[c.first_call]);
+    }
     Rig rig;
     MapScript map{};
     KingdomsUnit unit = finished_unit();
@@ -1353,6 +3208,7 @@ void check_unit_created() {
     OA_CHECK(rig.invokes[0].prefix_c == 2);
     OA_CHECK(rig.invokes[0].arg0 == 9);
     OA_CHECK(rig.invokes[0].arg1 == 6);
+    OA_CHECK(rig.invokes[0].arg2 == 0 && rig.invokes[0].arg3 == 0);
     OA_CHECK((unit.trigger_bits & k_armed) != 0);
 
     rig.invoke_count = 0;
@@ -1375,6 +3231,7 @@ void check_unit_created() {
     script::sim_script_unit_created(map, unit, rig.hooks);
     OA_CHECK(rig.invoke_count == 2);
     OA_CHECK(std::strcmp(rig.invokes[1].name, "TriggerHit") == 0);
+    OA_CHECK(rig.invokes[1].prefix_a == 0 && rig.invokes[1].prefix_b == 1);
     OA_CHECK(rig.invokes[1].prefix_c == 3);
     OA_CHECK(rig.invokes[1].arg0 == 2);
     OA_CHECK(rig.invokes[1].arg1 == 9);
@@ -1391,6 +3248,13 @@ void check_unit_created() {
     script::sim_script_unit_created(map, unit, rig.hooks);
     OA_CHECK(rig.invoke_count == 2);
     OA_CHECK(rig.invokes[1].arg0 == 15);
+    OA_CHECK(unit.trigger_bits == 0x80008000u);
+    unit = finished_unit();
+    map.trigger_filled[0] = 1;
+    rig.invoke_count = 0;
+    script::sim_script_unit_created(map, unit, rig.hooks);
+    OA_CHECK(rig.invoke_count == 2 && rig.invokes[1].arg0 == 0);
+    OA_CHECK(unit.trigger_bits == 0x80000001u);
 }
 
 void check_cue() {
@@ -1425,6 +3289,20 @@ void check_cue() {
     OA_CHECK(script::play_mission_cue(game, "Horn", 4, rig.hooks) == 0);
     OA_CHECK(rig.gap_calls == 0);
     OA_CHECK(rig.sound_kind == 4);
+    for (const auto& c : cue_cases) {
+        rig.sound_calls = 0;
+        OA_CHECK(
+            script::play_mission_cue(game, "Horn", static_cast<int32_t>(c.kind), rig.hooks) ==
+            c.result
+        );
+        OA_CHECK(rig.sound_calls == static_cast<int>(c.call_count));
+        const auto& call = cue_calls[c.first_call];
+        OA_CHECK(
+            rig.sound_kind == call.arguments[1].offset &&
+            rig.sound_zero == call.arguments[2].offset &&
+            rig.sound_volume == call.arguments[3].offset
+        );
+    }
     OA_CHECK(rig.sound_volume == 0x7f);
 
     rig.sound_calls = 0;
@@ -1443,6 +3321,8 @@ uint32_t run_command(
     int32_t& argc,
     uint32_t* argv
 ) {
+    rig.env.units = units.data();
+    rig.env.unit_count = static_cast<int32_t>(units.size());
     return script::sim_exec_mission_command(map, game, units, line, argc, argv, rig.hooks);
 }
 
@@ -1465,9 +3345,12 @@ void check_create_command() {
     rig.def.bmcode = 1;
     rig.placed.slot_index = 42;
     argc = 2;
-    uint32_t argv2[2] = {2, 0};
+    uint32_t argv2[3] = {2, 0, 7};
     words(rig, "Create", "Knight");
-    OA_CHECK(run_command(rig, map, game, units, "Create", argc, argv2) == 42);
+    rig.prepared[2] = "extra";
+    rig.prepared_count = 3;
+    OA_CHECK(run_command(rig, map, game, units, "Create Knight extra", argc, argv2) == 42);
+    OA_CHECK(std::strcmp(rig.find_name, "Knight") == 0);
     OA_CHECK(rig.places[0].player == 4);
     OA_CHECK(rig.places[0].type_id == 0xab);
     OA_CHECK(rig.places[0].x == 0x280000);
@@ -1494,6 +3377,10 @@ void check_create_command() {
     argc = 3;
     OA_CHECK(run_command(rig, map, game, units, "CREATE", argc, argv3) == 0);
     OA_CHECK(rig.find_calls == 3);
+    rig.have_def = true;
+    rig.place_null = true;
+    OA_CHECK(run_command(rig, map, game, units, "CREATE Knight", argc, argv3) == 0);
+    OA_CHECK(rig.place_count == 2);
 
     words(rig, "Creatf", "Knight");
     rig.have_def = true;
@@ -1536,10 +3423,10 @@ void check_kill_and_mission() {
     OA_CHECK(run_command(rig, map, game, units, "SetMissionXYZ", argc, argv) == 0);
     OA_CHECK(rig.parse_calls == 1);
     OA_CHECK(std::strcmp(rig.order_text, "XYZ") == 0);
-    const auto lead = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(argv) >> 24);
-    OA_CHECK(rig.order_lead == lead);
-
-    rig.give_block = true;
+    const int16_t build[] = {7};
+    const std::span<const int16_t> lists[] = {build};
+    rig.hooks.build_lists = lists;
+    rig.def.build_list_a = 1;
     OA_CHECK(run_command(rig, map, game, units, "SetMissionXYZ", argc, argv) == 0);
     OA_CHECK(rig.parse_calls == 2);
 }
@@ -1557,17 +3444,19 @@ void check_attack_and_values() {
     int32_t argc = 2;
     uint32_t argv[2] = {1, 2};
     words(rig, "Attack");
+    argc = 1;
+    OA_CHECK(run_command(rig, map, game, units, "Attack", argc, argv) == 0);
+    argc = 2;
+    argv[1] = 0;
+    OA_CHECK(run_command(rig, map, game, units, "Attack", argc, argv) == 0);
+    argv[1] = 2;
+    units[2].flags = 0;
+    OA_CHECK(run_command(rig, map, game, units, "Attack", argc, argv) == 0);
+    OA_CHECK(rig.choose_calls == 0);
+    units[2].flags = k_alive;
     OA_CHECK(run_command(rig, map, game, units, "Attack", argc, argv) == 0);
     OA_CHECK(rig.choose_calls == 1);
-    OA_CHECK(rig.choose_kind == 3);
-    OA_CHECK(rig.choose_zero_a == 0 && rig.choose_zero_b == 0);
-    const auto lead = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(argv) >> 24);
-    OA_CHECK(rig.choose_lead == lead);
     OA_CHECK(rig.issue_calls == 1);
-    OA_CHECK(rig.issued_lead == 9);
-    OA_CHECK(rig.issued_one == 1);
-    for (int i = 0; i < 6; ++i)
-        OA_CHECK(rig.issued_zero[i] == 0);
 
     rig.script_byte = 0;
     rig.issue_calls = 0;
@@ -1579,6 +3468,10 @@ void check_attack_and_values() {
     OA_CHECK(run_command(rig, map, game, units, "Attack", argc, argv) == 0);
     OA_CHECK(rig.choose_calls == 0);
     units[1].flags = k_alive;
+    units[2].flags = k_alive | 0x1000u;
+    OA_CHECK(run_command(rig, map, game, units, "Attack", argc, argv) == 0);
+    OA_CHECK(rig.choose_calls == 0);
+    units[2].flags = k_alive;
     game.players[0].status = 3;
     OA_CHECK(run_command(rig, map, game, units, "Attack", argc, argv) == 0);
     OA_CHECK(rig.choose_calls == 0);
@@ -1602,7 +3495,12 @@ void check_attack_and_values() {
     OA_CHECK(run_command(rig, map, game, units, "ReadValue", argc, argv) == 0x12345678u);
     OA_CHECK(rig.open_mode == 1);
     OA_CHECK(rig.transfer_extra == 40);
+    OA_CHECK(std::strcmp(rig.transfer_token, "Gold") == 0);
+    OA_CHECK(rig.transfer_slot == &argc && rig.close_calls == 2 && rig.transfer_calls == 2);
     OA_CHECK(argc == 0x12345678);
+    argc = 0;
+    OA_CHECK(run_command(rig, map, game, units, "ReadValue Gold", argc, nullptr) == 0x12345678u);
+    OA_CHECK(rig.transfer_extra == 0);
 }
 
 void check_trigger_commands() {
@@ -1651,6 +3549,7 @@ void check_trigger_commands() {
     OA_CHECK(map.triggers[0].far_x == 4);
     OA_CHECK(map.triggers[0].far_z == -2);
     OA_CHECK(map.triggers[0].radius == 0);
+    OA_CHECK(map.trigger_filled[0] == 1);
     OA_CHECK(map.trigger_count == 2);
 
     map.trigger_filled[3] = 1;
@@ -1674,6 +3573,9 @@ void check_trigger_commands() {
     argv[0] = 3;
     OA_CHECK(run_command(rig, map, game, units, "RemoveTrigger", argc, argv) == 0);
     OA_CHECK(map.trigger_count == 3);
+    argv[0] = 0;
+    OA_CHECK(run_command(rig, map, game, units, "RemoveTrigger", argc, argv) == 0);
+    OA_CHECK(map.trigger_filled[0] == 0 && map.trigger_count == 2);
 }
 
 void check_type_capture_shake() {
@@ -1691,11 +3593,24 @@ void check_type_capture_shake() {
     rig.type_value = 0xffff;
     OA_CHECK(run_command(rig, map, game, units, "GetUtype", argc, argv) == 0xffff);
     OA_CHECK(std::strcmp(rig.type_name, "Knight") == 0);
+    words(rig, "GetUtype");
+    rig.type_value = 0;
+    OA_CHECK(run_command(rig, map, game, units, "GetUtype", argc, argv) == 0);
+    OA_CHECK(std::strcmp(rig.type_name, "") == 0);
 
     units[1].flags = k_alive;
     words(rig, "Capture");
     argc = 2;
     argv[0] = 1;
+    argv[0] = 0;
+    OA_CHECK(run_command(rig, map, game, units, "Capture", argc, argv) == 0);
+    argv[0] = 1;
+    units[1].flags = 0;
+    OA_CHECK(run_command(rig, map, game, units, "Capture", argc, argv) == 0);
+    units[1].flags = k_alive;
+    OA_CHECK(run_command(rig, map, game, units, "Capture", argc, argv) == 0);
+    occupy(game.players[10], 1, 0, 0);
+    rig.convert_result = 0x1234abcdu;
     argv[1] = 10;
     OA_CHECK(run_command(rig, map, game, units, "Capture", argc, argv) == 0);
     OA_CHECK(rig.convert_calls == 0);
@@ -1709,12 +3624,23 @@ void check_type_capture_shake() {
     OA_CHECK(run_command(rig, map, game, units, "Capture", argc, argv) == 0);
     OA_CHECK(rig.convert_calls == 0);
     rig.info[5].flags_hi = 0;
-    rig.convert_result = 0x1002a;
-    OA_CHECK(run_command(rig, map, game, units, "Capture", argc, argv) == 0x2a);
+    rig.convert_result = 0x1234abcdu;
+    OA_CHECK(run_command(rig, map, game, units, "Capture", argc, argv) == 0xabcdu);
     OA_CHECK(rig.convert_calls == 1);
     OA_CHECK(rig.convert_zero == 0);
 
     words(rig, "ScreenShake");
+    for (const auto& c : shake_cases) {
+        argc = static_cast<int32_t>(c.argc);
+        argv[0] = c.args_strength;
+        argv[1] = c.args_duration;
+        OA_CHECK(run_command(rig, map, game, units, "ScreenShake", argc, argv) == c.result);
+        const auto& call = shake_calls[c.first_call];
+        OA_CHECK(
+            rig.blend_first == call.arguments[0].offset &&
+            rig.blend_frames == call.arguments[1].offset
+        );
+    }
     const int32_t samples[][2] = {
         {1000, 30},
         {-1000, -30},
@@ -1740,6 +3666,24 @@ void check_type_capture_shake() {
 }
 
 void check_attributes() {
+    for (const auto& c : mission_cases) {
+        Rig observed;
+        KingdomsGame& match = fresh(observed);
+        MapScript script_state{};
+        std::array<KingdomsUnit, 2> before{};
+        before[1].flags = c.units_flags;
+        before[1].mana_max = float_from(c.units_mana);
+        observed.def.max_damage = c.definition_maximum;
+        auto actual = before;
+        int32_t count = static_cast<int32_t>(c.argc);
+        uint32_t values[] = {c.args_id, c.args_percent};
+        const bool health = std::strcmp(c.name, "SetAttribute HealthPercentage") == 0;
+        words(observed, "SetAttribute", health ? "HealthPercentage" : "ManaPercentage");
+        OA_CHECK(
+            run_command(observed, script_state, match, actual, c.name, count, values) == c.result
+        );
+        check_changes(before, actual, c, mission_changes);
+    }
     Rig rig;
     KingdomsGame& game = fresh(rig);
     MapScript map{};
@@ -1752,7 +3696,29 @@ void check_attributes() {
     words(rig, "SetAttribute", "HealthPercentage");
     OA_CHECK(run_command(rig, map, game, units, "SetAttribute", argc, argv) == 0);
     OA_CHECK(units[1].health == 150);
+    argv[0] = 0;
+    OA_CHECK(run_command(rig, map, game, units, "SetAttribute HealthPercentage", argc, argv) == 0);
+    argv[0] = 1;
 
+    rig.prepared_count = 3;
+    rig.prepared[2] = "more";
+    units[1].health = 77;
+    OA_CHECK(
+        run_command(rig, map, game, units, "SetAttribute HealthPercentage more", argc, argv) == 0
+    );
+    OA_CHECK(units[1].health == 77);
+    words(rig, "SetAttribute", "HealthPercentage");
+    // Keep a live sentinel just past the match range.
+    OA_CHECK(
+        run_command(
+            rig, map, game, std::span{units}.first(1), "SetAttribute HealthPercentage", argc, argv
+        ) == 0
+    );
+    OA_CHECK(units[1].health == 77);
+    rig.def.max_damage = 60000;
+    argv[1] = 50000;
+    OA_CHECK(run_command(rig, map, game, units, "SetAttribute HealthPercentage", argc, argv) == 0);
+    OA_CHECK(static_cast<uint16_t>(units[1].health) == 0xc380);
     rig.def.max_damage = 0x10000;
     argv[1] = 0x10000;
     OA_CHECK(run_command(rig, map, game, units, "SetAttribute", argc, argv) == 0);
@@ -1771,7 +3737,6 @@ void check_attributes() {
     units[1].mana_current = 1.0f;
     argv[1] = 50;
     OA_CHECK(run_command(rig, map, game, units, "SetAttribute", argc, argv) == 0);
-    OA_CHECK(float_bits(rig.clamp_value) == 0x42c80000u);
     OA_CHECK(float_bits(units[1].mana_current) == 0x42c80000u);
 
     units[1].mana_max = 50.0f;
@@ -1781,9 +3746,7 @@ void check_attributes() {
 
     units[1].mana_max = float_from(0x7fc00000u);
     units[1].mana_current = 3.0f;
-    rig.clamp_calls = 0;
     OA_CHECK(run_command(rig, map, game, units, "SetAttribute", argc, argv) == 0);
-    OA_CHECK(rig.clamp_calls == 1);
     OA_CHECK(float_bits(units[1].mana_current) == 0x7fc00000u);
 
     words(rig, "SetAttribute", "AttackPercentage");
@@ -1826,6 +3789,7 @@ void check_map_script_bodies() {
     check_script_io();
     check_destroyed_and_start();
     check_one_start();
+    check_current_player_info();
     check_match_kinds();
     check_multiplayer_view();
     check_scattered_start();
@@ -1841,14 +3805,14 @@ void check_map_script_bodies() {
     check_type_capture_shake();
     check_attributes();
 #ifndef _WIN32
-    expect_child(child_octagon, "not implemented: octagon distance\n", true, 0);
     expect_child(
         child_missing_start, "Error: Could not find start position number 7 on the map!\n", false, 1
     );
+    expect_child(child_missing_player_info, "not implemented: player info\n", true, 0);
+    expect_child(child_short_build_list, "not implemented: build list\n", true, 0);
     expect_child(child_side_index, "not implemented: side index\n", true, 0);
     expect_child(child_local_seat, "not implemented: local seat\n", true, 0);
     expect_child(child_trigger_list, "not implemented: trigger list\n", true, 0);
-    expect_child(child_order_script, "not implemented: order script\n", true, 0);
     expect_child(child_unit_definition, "not implemented: unit definition\n", true, 0);
 #endif
 }

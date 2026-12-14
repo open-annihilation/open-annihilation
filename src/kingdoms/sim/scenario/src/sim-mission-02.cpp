@@ -6,12 +6,16 @@
 #include "oa/kingdoms/sim/scenario.hpp"
 
 #include "oa/base/game_math.hpp"
+#include "oa/base/rand15.hpp"
+#include "oa/data/mission_bind.hpp"
+#include "oa/kingdoms/sim/orders/order_choice.hpp"
+#include "oa/kingdoms/sim/orders/order_reach.hpp"
 
 #include <bit>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <new>
+#include <utility>
 
 namespace oa::kingdoms::sim::scenario {
 namespace {
@@ -19,15 +23,15 @@ namespace {
 using map_script::CommandWords;
 using map_script::MapScript;
 using map_script::MapScriptHooks;
-using map_script::OrderNote;
+using oa::data::save_bank::Bank;
 using map_script::ScriptValue;
 using map_script::TriggerRect;
-using map_script::WorldPoint;
+using map::CellPoint;
 using map_script::mission_skip;
 using map_script::trigger_slot_count;
 
 /// Inset from the map edge before a random multiplayer start is drawn.
-constexpr int32_t start_inset = 0xa0;
+constexpr uint32_t start_inset = 0xa0;
 
 /// Added to a random start draw before it is shifted into 16.16.
 constexpr uint32_t start_margin = 0x50;
@@ -55,7 +59,7 @@ constexpr const char* value_name = "Mission Scripts";
 const char empty_text[] = "";
 
 template <typename Function>
-Function require_hook(Function function, const char* name) {
+Function require(Function function, const char* name) {
     if (function == nullptr)
         not_implemented(name);
     return function;
@@ -98,21 +102,18 @@ Function require_hook(Function function, const char* name) {
     }
 }
 
-[[nodiscard]] const char*
-word_at(const MapScriptHooks& hooks, const CommandWords& words, int32_t index) {
-    const char* text =
-        require_hook(hooks.token, "command word")(hooks.context, words, index, empty_text);
-    if (text == nullptr)
-        not_implemented("command word");
-    return text;
+[[nodiscard]] const char* word_at(const CommandWords& words, int32_t index) {
+    if (index < 0 || index >= words.count)
+        return empty_text;
+    return require(words.words[static_cast<std::size_t>(index)], "command word");
 }
 
 void view_from_point(
-    const KingdomsGame& game, const WorldPoint& point, const MapScriptHooks& hooks
+    const KingdomsGame& game, const CellPoint& point, const MapScriptHooks& hooks
 ) {
     const int32_t x = high_half(point.x) - half_bits(game.map_x);
     const int32_t y = high_half(point.z) - half_bits(game.map_y);
-    require_hook(hooks.set_view, "view")(hooks.context, x, y, 0);
+    require(hooks.set_view, "view")(hooks.context, x, y, 0);
 }
 
 [[nodiscard]] KingdomsPlayer& seat_at(KingdomsGame& game, int32_t index) {
@@ -124,36 +125,29 @@ void view_from_point(
 [[nodiscard]] const KingdomsPlayerInfo&
 info_of(const MapScriptHooks& hooks, const KingdomsPlayer& player) {
     const KingdomsPlayerInfo* info =
-        require_hook(hooks.player_info, "player info")(hooks.context, player);
+        require(hooks.player_info, "player info")(hooks.context, player);
     if (info == nullptr)
         not_implemented("player info");
     return *info;
 }
 
-[[nodiscard]] const char* commander_of(const KingdomsGame& game, uint8_t side) {
+[[nodiscard]] uint16_t commander_type(
+    const KingdomsGame& game, const MapScriptHooks& hooks, const KingdomsPlayer& player
+) {
+    const uint8_t side = info_of(hooks, player).side;
     if (side >= OA_KINGDOMS_SIDE_SLOT_COUNT)
         not_implemented("side index");
-    return game.sides[side].commander;
-}
-
-[[nodiscard]] uint8_t side_of(const MapScriptHooks& hooks, const KingdomsPlayerInfo& info) {
-    return require_hook(hooks.side_index, "side index")(hooks.context, info);
+    const char* name = game.sides[side].commander;
+    return static_cast<uint16_t>(require(hooks.type_id, "unit type")(hooks.context, name));
 }
 
 void place_commander(
-    KingdomsGame& game,
-    const MapScriptHooks& hooks,
-    uint8_t player_index,
-    const KingdomsPlayerInfo& info,
-    const WorldPoint& point
+    const MapScriptHooks& hooks, uint8_t player, uint16_t type, const CellPoint& point
 ) {
-    const uint32_t type = require_hook(hooks.type_id, "unit type")(
-        hooks.context, commander_of(game, side_of(hooks, info))
-    );
-    require_hook(hooks.place_unit, "place unit")(
-        hooks.context,
-        player_index,
-        static_cast<uint16_t>(type),
+    (void)core::units::sim_place_unit(
+        *require(hooks.units, "unit environment"),
+        player,
+        type,
         point.x,
         point.y,
         point.z,
@@ -173,34 +167,26 @@ void place_commander(
         "Error: Could not find start position number %i on the map!",
         start_number
     );
-    require_hook(hooks.show_start_error, "start error")(hooks.context, text);
+    require(hooks.show_start_error, "start error")(hooks.context, text);
     std::exit(1);
 }
 
 [[nodiscard]] bool marker_or_missing(
-    const MapScriptHooks& hooks, KingdomsGame& game, WorldPoint& point, int32_t index
+    const MapScriptHooks& hooks, KingdomsGame& game, CellPoint& point, int32_t index
 ) {
-    return require_hook(hooks.marker_point, "start marker")(hooks.context, game, point, index) != 0;
+    return require(hooks.marker_point, "start marker")(hooks.context, game, point, index) != 0;
 }
 
-void scatter_start(KingdomsGame& game, uint32_t& minstd_state, WorldPoint& point) {
+void scatter_start(KingdomsGame& game, uint32_t& minstd_state, CellPoint& point) {
     const uint32_t across = oa::base::game_math::random_bounded(
-        minstd_state, static_cast<uint32_t>(game.map_pixels_x - start_inset)
+        minstd_state, static_cast<uint32_t>(game.map_pixels_x) - start_inset
     );
     const uint32_t down = oa::base::game_math::random_bounded(
-        minstd_state, static_cast<uint32_t>(game.map_pixels_y - start_inset)
+        minstd_state, static_cast<uint32_t>(game.map_pixels_y) - start_inset
     );
     point.x = static_cast<int32_t>((across + start_margin) << 16);
     point.y = 0;
     point.z = static_cast<int32_t>((down + start_margin) << 16);
-}
-
-[[nodiscard]] bool multiplayer_seat(const KingdomsPlayer& player, const KingdomsPlayerInfo& info) {
-    if (player.occupied == 0)
-        return false;
-    if (player.status != 1 && player.status != 2)
-        return false;
-    return (info.flags_hi & OA_KINGDOMS_INFO_HI_OPEN) == 0;
 }
 
 [[nodiscard]] bool skirmish_seat(const KingdomsPlayer& player) {
@@ -211,21 +197,13 @@ void scatter_start(KingdomsGame& game, uint32_t& minstd_state, WorldPoint& point
     return player.index != OA_KINGDOMS_PLAYER_COUNT;
 }
 
-[[nodiscard]] bool draw_shuffle(int32_t count) {
-    if (count > 2)
-        return true;
-    const int32_t drawn = std::rand();
-    const int64_t product = static_cast<int64_t>(drawn) * 2;
-    return static_cast<int32_t>(product / 0x8000) != 0;
-}
-
 void place_multiplayer(
     KingdomsGame& game,
     KingdomsMatchSettings& settings,
     uint32_t& minstd_state,
     const MapScriptHooks& hooks
 ) {
-    WorldPoint remembered{};
+    CellPoint remembered{};
     for (int32_t index = 0; index < OA_KINGDOMS_PLAYER_COUNT; ++index) {
         KingdomsPlayer& player = game.players[index];
         if (player.occupied == 0)
@@ -233,14 +211,15 @@ void place_multiplayer(
         if (player.status != 1 && player.status != 2)
             continue;
         const KingdomsPlayerInfo& info = info_of(hooks, player);
-        if (!multiplayer_seat(player, info))
+        if ((info.flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0)
             continue;
-        WorldPoint point{};
+        CellPoint point{};
         if (!marker_or_missing(hooks, game, point, player.roster_flag))
             scatter_start(game, minstd_state, point);
         if (player.occupied != 0 && player.status == 1)
             remembered = point;
-        place_commander(game, hooks, player.index, info, point);
+        const uint16_t type = commander_type(game, hooks, player);
+        place_commander(hooks, player.index, type, point);
     }
     if (game.local_seat >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
         not_implemented("local seat");
@@ -251,24 +230,32 @@ void place_multiplayer(
     if ((local_info.flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0) {
         settings.mapping_on = 0;
         settings.los_on = 0;
-        require_hook(hooks.refresh_sight, "refresh sight")(hooks.context);
+        auto& env = *require(hooks.units, "unit environment");
+        KingdomsUnit* last = env.unit_count > 0 ? env.units + (env.unit_count - 1) : nullptr;
+        visibility::refill_sight(
+            game,
+            settings,
+            env.units,
+            last,
+            *require(hooks.sight_buffers, "sight buffers"),
+            *require(env.sight_queue, "sight queue"),
+            *require(env.sight, "sight calls")
+        );
         view_x = half_bits(game.map_x);
         view_y = half_bits(game.map_y);
     } else {
         view_x = high_half(remembered.x) - half_bits(game.map_x);
         view_y = high_half(remembered.z) - half_bits(game.map_y);
     }
-    require_hook(hooks.set_view, "view")(hooks.context, view_x, view_y, 0);
-    require_hook(hooks.finish_starts, "match finish")(hooks.context, finish_first, finish_second);
+    require(hooks.set_view, "view")(hooks.context, view_x, view_y, 0);
+    require(hooks.finish_starts, "match finish")(hooks.context, finish_first, finish_second);
 }
 
 void place_skirmish(
     KingdomsGame& game, const KingdomsMatchSettings& settings, const MapScriptHooks& hooks
 ) {
-    int32_t numbers[OA_KINGDOMS_PLAYER_COUNT];
-    for (int32_t index = 0; index < OA_KINGDOMS_PLAYER_COUNT; ++index)
-        numbers[index] = -1;
     if (settings.random_start_locations != 0) {
+        int32_t numbers[OA_KINGDOMS_PLAYER_COUNT]{};
         int32_t count = 0;
         for (int32_t index = 0; index < OA_KINGDOMS_PLAYER_COUNT; ++index) {
             if (!skirmish_seat(game.players[index]))
@@ -276,10 +263,14 @@ void place_skirmish(
             numbers[count] = count;
             ++count;
         }
-        int32_t* begin = numbers;
-        int32_t* end = numbers + count;
-        if (draw_shuffle(count) && begin != end) {
-            require_hook(hooks.shuffle_starts, "shuffle starts")(hooks.context, begin, end, 0);
+        auto& env = *require(hooks.units, "unit environment");
+        auto* seed = require(env.slot_seed, "runtime seed");
+        using oa::base::rand15::rand15_step;
+        if (count > 2 || rand15_step(seed) * 2 / 0x8000 != 0) {
+            for (int32_t i = 1; i < count; ++i) {
+                const int32_t j = (rand15_step(seed) & 0x7fff) % i;
+                std::swap(numbers[i], numbers[j]);
+            }
         }
         int32_t cursor = 0;
         for (int32_t index = 0; index < OA_KINGDOMS_PLAYER_COUNT; ++index) {
@@ -312,7 +303,7 @@ void place_skirmish(
 }
 
 [[nodiscard]] KingdomsPlayer* seat_of(const MapScriptHooks& hooks, const KingdomsUnit& unit) {
-    return require_hook(hooks.unit_seat, "unit seat")(hooks.context, unit);
+    return require(hooks.unit_seat, "unit seat")(hooks.context, unit);
 }
 
 [[nodiscard]] bool seat_playing(const KingdomsPlayer& seat) {
@@ -338,23 +329,33 @@ void place_skirmish(
     using oa::base::game_math::to_double;
     using oa::base::game_math::to_extended;
     const auto scaled = multiply(
-        to_extended(percent), to_extended(static_cast<double>(hundredth)), Precision::bits_64
+        to_extended(percent), to_extended(static_cast<double>(hundredth)), Precision::bits_53
     );
     return static_cast<float>(to_double(scaled));
 }
 
 [[nodiscard]] float scale_mana(float mana_max, int32_t percent) noexcept {
-    if (mana_max != mana_max)
-        return mana_max;
+    constexpr uint32_t sign = 0x80000000u;
+    constexpr uint32_t infinity = 0x7f800000u;
+    constexpr uint32_t quiet = 0x00400000u;
+    const uint32_t bits = std::bit_cast<uint32_t>(mana_max);
+    const uint32_t magnitude = bits & ~sign;
+    if (magnitude > infinity)
+        return std::bit_cast<float>(bits | quiet);
+    if (magnitude == infinity) {
+        if (percent == 0)
+            return std::bit_cast<float>(sign | infinity | quiet);
+        return std::bit_cast<float>(percent < 0 ? bits ^ sign : bits);
+    }
     using oa::base::game_math::Precision;
     using oa::base::game_math::multiply;
     using oa::base::game_math::to_double;
     using oa::base::game_math::to_extended;
     const auto widened = multiply(
-        to_extended(static_cast<double>(mana_max)), to_extended(percent), Precision::bits_64
+        to_extended(static_cast<double>(mana_max)), to_extended(percent), Precision::bits_53
     );
     const auto scaled =
-        multiply(widened, to_extended(static_cast<double>(hundredth)), Precision::bits_64);
+        multiply(widened, to_extended(static_cast<double>(hundredth)), Precision::bits_53);
     return static_cast<float>(to_double(scaled));
 }
 
@@ -384,12 +385,12 @@ struct CommandIn {
     } else {
         return 0;
     }
-    const KingdomsUnitDef* def = require_hook(in.hooks.find_def, "unit definition by name")(
-        in.hooks.context, word_at(in.hooks, in.words, 1)
+    const KingdomsUnitDef* def = require(in.hooks.find_def, "unit definition by name")(
+        in.hooks.context, word_at(in.words, 1)
     );
     if (def == nullptr)
         return 0;
-    WorldPoint point{};
+    CellPoint point{};
     const uint32_t x_sum = static_cast<uint32_t>(
         static_cast<int32_t>(def->footprint_x) + static_cast<int32_t>(coord_x) * 2
     );
@@ -398,9 +399,21 @@ struct CommandIn {
     );
     point.x = static_cast<int32_t>(x_sum << 19);
     point.z = static_cast<int32_t>(z_sum << 19);
-    require_hook(in.hooks.snap_immobile, "snap footprint")(in.hooks.context, *def, point);
-    KingdomsUnit* placed = require_hook(in.hooks.place_unit, "place unit")(
-        in.hooks.context, player, def->id, point.x, point.y, point.z, 1, 1, 0, 0, 1
+    map::map_snap_immobile_to_cell(
+        *def, point.x, point.y, point.z, *require(in.hooks.heights, "cell heights")
+    );
+    KingdomsUnit* placed = core::units::sim_place_unit(
+        *require(in.hooks.units, "unit environment"),
+        player,
+        def->id,
+        point.x,
+        point.y,
+        point.z,
+        1,
+        1,
+        0,
+        0,
+        1
     );
     if (placed == nullptr)
         return 0;
@@ -419,32 +432,33 @@ struct CommandIn {
     KingdomsPlayer* seat = seat_of(in.hooks, *unit);
     if (seat == nullptr || !seat_playing(*seat))
         return 0;
-    OrderNote note{};
-    note.lead = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(in.argv) >> 24);
-    require_hook(in.hooks.parse_order, "order text")(
-        in.hooks.context, *unit, in.command + set_mission_length, note
+    const auto& def = *require(
+        require(in.hooks.unit_def, "unit definition")(in.hooks.context, *unit), "unit definition"
     );
-    ::operator delete(note.block);
+    std::span<const int16_t> build_ids{};
+    if (static_cast<int32_t>(def.build_list_a) > 0) {
+        if (def.id >= in.hooks.build_lists.size() ||
+            in.hooks.build_lists[def.id].size() < def.build_list_a)
+            not_implemented("build list");
+        build_ids = in.hooks.build_lists[def.id].first(def.build_list_a);
+    }
+    orders::sim_parse_order_text(
+        *require(in.hooks.order_text, "order text"),
+        *unit,
+        def,
+        build_ids,
+        in.command + set_mission_length,
+        {},
+        in.hooks.mission_scale
+    );
     return 0;
 }
 
 [[nodiscard]] uint32_t command_attack(CommandIn& in) {
     if (in.argc != attribute_count)
         return 0;
-    KingdomsUnit* attacker = nullptr;
-    const uint16_t attacker_id = static_cast<uint16_t>(in.argv[0]);
-    if (attacker_id != 0) {
-        KingdomsUnit* found = unit_at(in.units, attacker_id);
-        if (found != nullptr && (found->flags & OA_KINGDOMS_UNIT_ALIVE) != 0)
-            attacker = found;
-    }
-    KingdomsUnit* target = nullptr;
-    const uint16_t target_id = static_cast<uint16_t>(in.argv[1]);
-    if (target_id != 0) {
-        KingdomsUnit* found = unit_at(in.units, target_id);
-        if (found != nullptr && (found->flags & OA_KINGDOMS_UNIT_ALIVE) != 0)
-            target = found;
-    }
+    KingdomsUnit* attacker = unit_at(in.units, static_cast<uint16_t>(in.argv[0]));
+    KingdomsUnit* target = unit_at(in.units, static_cast<uint16_t>(in.argv[1]));
     if (attacker == nullptr || target == nullptr)
         return 0;
     if (!unit_selectable(*attacker) || !unit_selectable(*target))
@@ -452,39 +466,44 @@ struct CommandIn {
     KingdomsPlayer* seat = seat_of(in.hooks, *attacker);
     if (seat == nullptr || !seat_playing(*seat))
         return 0;
-    uint8_t lead = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(in.argv) >> 24);
-    const uint8_t* script = require_hook(in.hooks.choose_order, "order script")(
-        in.hooks.context, &lead, 3, attacker, target, 0, 0
+    auto& queue = *require(in.hooks.queue, "order queue");
+    const uint8_t mark = orders::sim_choose_order_script(
+        *require(queue.choice_hooks, "order choice"),
+        in.game,
+        *require(queue.choice_view, "order view"),
+        queue.assist_mode,
+        3,
+        *attacker,
+        target,
+        nullptr,
+        0
     );
-    if (script == nullptr)
-        not_implemented("order script");
-    if (*script == 0)
-        return 0;
-    require_hook(in.hooks.issue_order, "issue order")(
-        in.hooks.context, *script, 1, attacker, target, 0, 0, 0, 0, 0, 0
-    );
+    if (mark != 0)
+        orders::order_issue_built(
+            mark, 1, *attacker, target, nullptr, 0, 0, 0, 0, nullptr, nullptr, queue
+        );
     return 0;
 }
 
 [[nodiscard]] uint32_t command_write_value(CommandIn& in) {
     ScriptValue value{};
-    require_hook(in.hooks.open_value, "script value")(in.hooks.context, value, 0, value_name);
-    require_hook(in.hooks.transfer_value, "script value")(
-        in.hooks.context, value, word_at(in.hooks, in.words, 1), in.argv, 0
+    require(in.hooks.open_value, "script value")(in.hooks.context, value, 0, value_name);
+    require(in.hooks.transfer_value, "script value")(
+        in.hooks.context, value, word_at(in.words, 1), in.argv, 0
     );
-    require_hook(in.hooks.close_value, "script value")(in.hooks.context, value);
+    require(in.hooks.close_value, "script value")(in.hooks.context, value);
     return 0;
 }
 
 [[nodiscard]] uint32_t command_read_value(CommandIn& in) {
     ScriptValue value{};
-    require_hook(in.hooks.open_value, "script value")(in.hooks.context, value, 1, value_name);
+    require(in.hooks.open_value, "script value")(in.hooks.context, value, 1, value_name);
     const int32_t extra = in.argv == nullptr ? 0 : static_cast<int32_t>(in.argv[0]);
-    require_hook(in.hooks.transfer_value, "script value")(
-        in.hooks.context, value, word_at(in.hooks, in.words, 1), &in.argc, extra
+    require(in.hooks.transfer_value, "script value")(
+        in.hooks.context, value, word_at(in.words, 1), &in.argc, extra
     );
     const int32_t read = in.argc;
-    require_hook(in.hooks.close_value, "script value")(in.hooks.context, value);
+    require(in.hooks.close_value, "script value")(in.hooks.context, value);
     return static_cast<uint32_t>(read);
 }
 
@@ -529,11 +548,8 @@ struct CommandIn {
 }
 
 [[nodiscard]] uint32_t command_get_utype(CommandIn& in) {
-    const uint32_t type = require_hook(in.hooks.type_id, "unit type")(
-        in.hooks.context, word_at(in.hooks, in.words, 1)
-    );
-    if (static_cast<uint16_t>(type) == 0)
-        return 0;
+    const uint32_t type =
+        require(in.hooks.type_id, "unit type")(in.hooks.context, word_at(in.words, 1));
     return type & 0xffffu;
 }
 
@@ -556,7 +572,7 @@ struct CommandIn {
     if ((info.flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0)
         return 0;
     const uint32_t result =
-        require_hook(in.hooks.convert_unit, "convert unit")(in.hooks.context, *unit, seat, 0);
+        require(in.hooks.convert_unit, "convert unit")(in.hooks.context, *unit, seat, 0);
     return result & 0xffffu;
 }
 
@@ -572,10 +588,10 @@ struct CommandIn {
     if (in.words.count != attribute_count)
         return 0;
     const int32_t percent = static_cast<int32_t>(in.argv[1]);
-    const char* attribute = word_at(in.hooks, in.words, 1);
+    const char* attribute = word_at(in.words, 1);
     if (same_text(attribute, "HealthPercentage")) {
         const KingdomsUnitDef* def =
-            require_hook(in.hooks.unit_def, "unit definition")(in.hooks.context, *unit);
+            require(in.hooks.unit_def, "unit definition")(in.hooks.context, *unit);
         if (def == nullptr)
             not_implemented("unit definition");
         const uint32_t product =
@@ -585,9 +601,9 @@ struct CommandIn {
     }
     if (same_text(attribute, "ManaPercentage")) {
         const float scaled = scale_mana(unit->mana_max, percent);
-        require_hook(in.hooks.clamp_current, "clamp current")(
-            in.hooks.context, unit->mana_current, unit->mana_max, scaled
-        );
+        unit->mana_current = scaled;
+        if (scaled > unit->mana_max)
+            unit->mana_current = unit->mana_max;
         return 0;
     }
     if (same_text(attribute, "AttackPercentage")) {
@@ -625,14 +641,11 @@ void store_trigger_radius(TriggerRect& rect, uint32_t origin, int32_t radius) no
     rect.radius = radius;
 }
 
-bool unit_in_trigger(
-    const TriggerRect& rect, const KingdomsUnit& unit, const MapScriptHooks& hooks
-) {
+bool unit_in_trigger(const TriggerRect& rect, const KingdomsUnit& unit) {
     if (rect.radius != 0) {
         const int32_t step_x = static_cast<int32_t>(unit.cell[0]) - rect.origin_x;
         const int32_t step_z = static_cast<int32_t>(unit.cell[1]) - rect.origin_z;
-        const int32_t distance =
-            require_hook(hooks.octagon, "octagon distance")(hooks.context, step_x, step_z);
+        const int32_t distance = orders::sim_order_axis_reach(step_x, step_z);
         return distance <= rect.radius;
     }
     const int16_t cell_x = unit.cell[0];
@@ -644,27 +657,25 @@ bool unit_in_trigger(
     return cell_z <= rect.far_z;
 }
 
-TriggerRect& sim_load_trigger_rect(TriggerRect& rect, void* account, const MapScriptHooks& hooks) {
-    auto read = require_hook(hooks.read_number, "read number");
-    rect.origin_x = static_cast<int16_t>(read(hooks.context, account, "PosX", 0));
-    rect.origin_z = static_cast<int16_t>(read(hooks.context, account, "PosZ", 0));
-    rect.far_x = static_cast<int16_t>(read(hooks.context, account, "FarCornerX", 0));
-    rect.far_z = static_cast<int16_t>(read(hooks.context, account, "FarCornerZ", 0));
-    rect.radius = read(hooks.context, account, "Radius", 0);
+TriggerRect& sim_load_trigger_rect(TriggerRect& rect, Bank* account) {
+    rect.origin_x = static_cast<int16_t>(bank_get_int(account, "PosX", 0));
+    rect.origin_z = static_cast<int16_t>(bank_get_int(account, "PosZ", 0));
+    rect.far_x = static_cast<int16_t>(bank_get_int(account, "FarCornerX", 0));
+    rect.far_z = static_cast<int16_t>(bank_get_int(account, "FarCornerZ", 0));
+    rect.radius = bank_get_int(account, "Radius", 0);
     return rect;
 }
 
-void sim_save_trigger_rect(const TriggerRect& rect, void* account, const MapScriptHooks& hooks) {
-    auto write = require_hook(hooks.write_number, "save number");
-    write(hooks.context, account, "PosX", rect.origin_x);
-    write(hooks.context, account, "PosZ", rect.origin_z);
-    write(hooks.context, account, "FarCornerX", rect.far_x);
-    write(hooks.context, account, "FarCornerZ", rect.far_z);
-    write(hooks.context, account, "Radius", rect.radius);
+void sim_save_trigger_rect(const TriggerRect& rect, Bank* account) {
+    bank_set_int(account, "PosX", rect.origin_x);
+    bank_set_int(account, "PosZ", rect.origin_z);
+    bank_set_int(account, "FarCornerX", rect.far_x);
+    bank_set_int(account, "FarCornerZ", rect.far_z);
+    bank_set_int(account, "Radius", rect.radius);
 }
 
 MapScript& prepare_map_script(MapScript& script, const char* title, const MapScriptHooks& hooks) {
-    require_hook(hooks.init_script, "script title")(hooks.context, script, title);
+    require(hooks.init_script, "script title")(hooks.context, script, title);
     script.triggers = {};
     script.trigger_filled = {};
     script.trigger_count = 0;
@@ -675,35 +686,29 @@ MapScriptHolder&
 sim_create_map_script(MapScriptHolder& holder, void* registry, const MapScriptHooks& hooks) {
     holder.loaded = 0;
     prepare_map_script(holder.script, "Map Script", hooks);
-    require_hook(hooks.alloc_script_state, "script state")(hooks.context, holder.script, registry);
+    require(hooks.alloc_script_state, "script state")(hooks.context, holder.script, registry);
     return holder;
 }
 
-void sim_save_map_script(MapScriptHolder& holder, void* account, const MapScriptHooks& hooks) {
-    require_hook(hooks.open_section, "save section")(hooks.context, account, "MapScript");
-    require_hook(hooks.open_blob, "save blob")(hooks.context, account, "MapScriptData");
-    require_hook(hooks.save_pieces, "save script")(hooks.context, holder.script, account);
-    sim_save_map_triggers(holder.script, account, hooks);
+void sim_save_map_script(MapScriptHolder& holder, Bank* account, const MapScriptHooks& hooks) {
+    bank_open_account(account, "MapScript");
+    bank_open_blob_name(account, "MapScriptData");
+    require(hooks.save_pieces, "save script")(hooks.context, holder.script, account);
+    sim_save_map_triggers(holder.script, account);
 }
 
-void sim_load_map_script(MapScriptHolder& holder, void* account, const MapScriptHooks& hooks) {
+void sim_load_map_script(MapScriptHolder& holder, Bank* account, const MapScriptHooks& hooks) {
     holder.loaded = 1;
-    const int32_t section =
-        require_hook(hooks.open_section, "save section")(hooks.context, account, "MapScript");
-    if (section == 0)
+    if (!bank_open_account(account, "MapScript") || !bank_open_blob_name(account, "MapScriptData"))
         return;
-    const int32_t blob =
-        require_hook(hooks.open_blob, "save blob")(hooks.context, account, "MapScriptData");
-    if (blob == 0)
-        return;
-    require_hook(hooks.load_pieces, "load script")(hooks.context, holder.script, account);
-    sim_load_map_triggers(holder.script, account, hooks);
+    require(hooks.load_pieces, "load script")(hooks.context, holder.script, account);
+    sim_load_map_triggers(holder.script, account);
 }
 
 void sim_script_unit_destroyed(
     MapScriptHolder& holder, const KingdomsUnit& unit, const MapScriptHooks& hooks
 ) {
-    require_hook(hooks.invoke, "script call")(
+    require(hooks.invoke, "script call")(
         hooks.context, holder.script, "UnitDestroyed", 0, 1, 1, unit.slot_index, 0, 0, 0
     );
 }
@@ -716,26 +721,26 @@ void sim_script_map_start(
     if (game.local_seat >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
         not_implemented("local seat");
     const int32_t roster = game.players[game.local_seat].roster_flag;
-    require_hook(hooks.invoke, "script call")(
+    require(hooks.invoke, "script call")(
         hooks.context, holder.script, "Start", 0, 1, 1, roster, 0, 0, 0
     );
-    WorldPoint point{};
+    CellPoint point{};
     if (marker_or_missing(hooks, game, point, roster))
         view_from_point(game, point, hooks);
     else
-        require_hook(hooks.set_view, "view")(hooks.context, 0, 0, 0);
+        require(hooks.set_view, "view")(hooks.context, 0, 0, 0);
 }
 
 void sim_place_player_start(
     KingdomsGame& game, int32_t player_index, int32_t start_number, const MapScriptHooks& hooks
 ) {
-    WorldPoint point{};
+    CellPoint point{};
     if (!marker_or_missing(hooks, game, point, start_number))
         missing_start(hooks, start_number);
     KingdomsPlayer& player = seat_at(game, player_index);
-    const KingdomsPlayerInfo& info = info_of(hooks, player);
+    const uint16_t type = commander_type(game, hooks, player);
     player.roster_flag = static_cast<uint8_t>(start_number);
-    place_commander(game, hooks, static_cast<uint8_t>(player_index), info, point);
+    place_commander(hooks, static_cast<uint8_t>(player_index), type, point);
     if (game.local_seat >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
         not_implemented("local seat");
     if (player_index == game.local_seat)
@@ -749,7 +754,9 @@ void place_match_starts(
     uint32_t& minstd_state,
     const MapScriptHooks& hooks
 ) {
-    const int32_t kind = require_hook(hooks.mission_kind, "mission kind")(hooks.context, game);
+    const auto& env = *require(hooks.units, "unit environment");
+    const int32_t kind =
+        oa::data::mission_bind::campaign_kind(require(env.mission, "mission header"));
     if (kind == 2) {
         if (holder.loaded != 0)
             return;
@@ -770,7 +777,7 @@ void sim_script_unit_created(MapScript& script, KingdomsUnit& unit, const MapScr
         return;
     if ((unit.trigger_bits & OA_KINGDOMS_UNIT_TRIGGER_ARMED) == 0) {
         unit.trigger_bits |= OA_KINGDOMS_UNIT_TRIGGER_ARMED;
-        require_hook(hooks.invoke, "script call")(
+        require(hooks.invoke, "script call")(
             hooks.context, script, "UnitCreated", 0, 1, 2, unit.slot_index, unit.seat_byte, 0, 0
         );
     }
@@ -782,36 +789,34 @@ void sim_script_unit_created(MapScript& script, KingdomsUnit& unit, const MapScr
         const uint32_t bit = 1u << index;
         if ((unit.trigger_bits & bit) != 0)
             continue;
-        if (!unit_in_trigger(script.triggers[static_cast<std::size_t>(index)], unit, hooks))
+        if (!unit_in_trigger(script.triggers[static_cast<std::size_t>(index)], unit))
             continue;
         unit.trigger_bits |= bit;
-        require_hook(hooks.invoke, "script call")(
+        require(hooks.invoke, "script call")(
             hooks.context, script, "TriggerHit", 0, 1, 3, index, unit.slot_index, unit.seat_byte, 0
         );
     }
 }
 
-void sim_save_map_triggers(const MapScript& script, void* account, const MapScriptHooks& hooks) {
+void sim_save_map_triggers(const MapScript& script, Bank* account) {
     for (int32_t index = 0; index < trigger_slot_count; ++index) {
         if (script.trigger_filled[static_cast<std::size_t>(index)] == 0)
             continue;
         char name[16] = {};
         std::snprintf(name, sizeof name, "Trigger%i", index);
-        require_hook(hooks.open_section, "save section")(hooks.context, account, name);
-        sim_save_trigger_rect(script.triggers[static_cast<std::size_t>(index)], account, hooks);
+        bank_open_account(account, name);
+        sim_save_trigger_rect(script.triggers[static_cast<std::size_t>(index)], account);
     }
 }
 
-void sim_load_map_triggers(MapScript& script, void* account, const MapScriptHooks& hooks) {
+void sim_load_map_triggers(MapScript& script, Bank* account) {
     script.trigger_count = 0;
     for (int32_t index = 0; index < trigger_slot_count; ++index) {
         char name[16] = {};
         std::snprintf(name, sizeof name, "Trigger%i", index);
-        const int32_t present =
-            require_hook(hooks.open_section, "save section")(hooks.context, account, name);
-        if (present == 0)
+        if (!bank_open_account(account, name))
             continue;
-        sim_load_trigger_rect(script.triggers[static_cast<std::size_t>(index)], account, hooks);
+        sim_load_trigger_rect(script.triggers[static_cast<std::size_t>(index)], account);
         script.trigger_filled[static_cast<std::size_t>(index)] = 1;
         ++script.trigger_count;
     }
@@ -822,11 +827,11 @@ int32_t play_mission_cue(
 ) {
     const int32_t bits = kind & 7;
     if (bits <= 1) {
-        const int32_t gap = require_hook(hooks.sound_gap, "sound gap")(hooks.context, game);
+        const int32_t gap = require(hooks.sound_gap, "sound gap")(hooks.context, game);
         if (gap == 0)
             return 0;
     }
-    require_hook(hooks.play_named_sound, "named sound")(hooks.context, name, bits, 0, cue_volume);
+    require(hooks.play_named_sound, "named sound")(hooks.context, name, bits, 0, cue_volume);
     return 0;
 }
 
@@ -840,14 +845,15 @@ uint32_t sim_exec_mission_command(
     const MapScriptHooks& hooks
 ) {
     CommandWords words{};
-    require_hook(hooks.clear_tokens, "command words")(hooks.context, words);
-    require_hook(hooks.tokenize, "command words")(hooks.context, words, command, nullptr);
-    const char* name = word_at(hooks, words, 0);
+    require(hooks.tokenize, "command words")(hooks.context, words, command, nullptr);
+    const char* name = word_at(words, 0);
     CommandIn in{script, game, units, command, argc, argv, hooks, words};
     if (same_text(name, "Create"))
         return command_create(in);
     if (same_text(name, "Kill")) {
-        require_hook(hooks.kill_units, "kill units")(hooks.context);
+        core::pool::sim_kill_units_on_playing_seats(
+            *require(hooks.units, "unit environment"), *require(hooks.deaths, "death calls")
+        );
         return 0;
     }
     if (same_text(name, "SetMission"))
@@ -867,7 +873,7 @@ uint32_t sim_exec_mission_command(
     if (same_text(name, "Capture"))
         return command_capture(in);
     if (same_text(name, "ScreenShake")) {
-        require_hook(hooks.blend_view, "screen shake")(
+        require(hooks.blend_view, "screen shake")(
             hooks.context,
             static_cast<int32_t>(argv[0]),
             shake_frames(static_cast<int32_t>(argv[1]))

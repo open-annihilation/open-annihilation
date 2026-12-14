@@ -13,8 +13,15 @@ target_link_libraries(oa-kingdoms-sim-scenario
   PUBLIC
     oa::kingdoms::core::unit
     oa::kingdoms::core::game
+    oa::data::save_bank
+    oa::kingdoms::sim::core
+    oa::kingdoms::sim::map
+    oa::kingdoms::sim::orders
+    oa::kingdoms::sim::visibility
   PRIVATE
     oa::base::game_math
+    oa::base::rand15
+    oa::data::mission_bind
     oa-options)
 target_compile_features(oa-kingdoms-sim-scenario PUBLIC cxx_std_20)
 
@@ -26,6 +33,7 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-sim-scenario-test
     PRIVATE
       oa-kingdoms-sim-scenario
+      oa::base::rand15
       oa-test-support
       oa-options)
   add_test(NAME kingdoms-sim-scenario COMMAND oa-kingdoms-sim-scenario-test)

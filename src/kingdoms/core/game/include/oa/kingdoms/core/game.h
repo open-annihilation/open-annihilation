@@ -211,7 +211,8 @@ typedef struct KingdomsMatchSettings {
 
 /* The block a seat's player_info slot points at. */
 typedef struct KingdomsPlayerInfo {
-    uint8_t block_before_colour[0x86]; /* carried with the info block */
+    uint8_t block_before_colour[0x85]; /* carried with the info block */
+    uint8_t side;                      /* index of the side whose commander starts for this seat */
     uint8_t colour;
     uint8_t host;         /* nonzero: colour and machine-group updates are applied */
     uint16_t copied_word; /* ? stored from the match setup; a simulation step does not read it */
@@ -660,6 +661,7 @@ OA_ASSERT_OFFSET(KingdomsMatchSettings, favorite_units, 0x21);
 
 OA_ASSERT_SIZE(KingdomsPlayerInfo, 0x9c);
 OA_ASSERT_OFFSET(KingdomsPlayerInfo, block_before_colour, 0x0);
+OA_ASSERT_OFFSET(KingdomsPlayerInfo, side, 0x85);
 OA_ASSERT_OFFSET(KingdomsPlayerInfo, colour, 0x86);
 OA_ASSERT_OFFSET(KingdomsPlayerInfo, host, 0x87);
 OA_ASSERT_OFFSET(KingdomsPlayerInfo, copied_word, 0x88);

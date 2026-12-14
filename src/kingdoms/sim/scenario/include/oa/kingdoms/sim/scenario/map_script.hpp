@@ -5,8 +5,15 @@
 #pragma once
 
 #include "oa/base/layout.h"
+#include "oa/data/save_bank/bank.hpp"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
+#include "oa/kingdoms/sim/core/pool.hpp"
+#include "oa/kingdoms/sim/core/units.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/orders/order_queue.hpp"
+#include "oa/kingdoms/sim/orders/order_text.hpp"
+#include "oa/kingdoms/sim/visibility/sight.hpp"
 
 #include <array>
 #include <cstdint>
@@ -79,23 +86,6 @@ struct MapScriptHolder {
     MapScript script{};
 };
 
-/// A world point in 16.16. y is the height.
-struct WorldPoint {
-    int32_t x{};
-    int32_t y{};
-    int32_t z{};
-};
-
-/// The small note handed to the order-text parser.
-///
-/// The lead byte is the byte of the argument pointer at bits 24..31. The
-/// block is whatever the parser stores there; it is released afterwards,
-/// including when the parser leaves it null.
-struct OrderNote {
-    uint8_t lead{};
-    void* block{};
-};
-
 /// An eight-byte value the mission script reads or writes.
 struct ScriptValue {
     uint32_t first{};
@@ -110,17 +100,21 @@ struct ScriptValue {
 struct MapScriptHooks {
     void* context{};
 
-    /// Nonzero when the named section exists.
-    int32_t (*open_section)(void* context, void* account, const char* name){};
-
-    /// Nonzero when the named blob exists.
-    int32_t (*open_blob)(void* context, void* account, const char* name){};
-
-    /// Writes one signed number under `key`.
-    void (*write_number)(void* context, void* account, const char* key, int32_t value){};
-
-    /// Reads one signed number. `fallback` is the result when the key is absent.
-    int32_t (*read_number)(void* context, void* account, const char* key, int32_t fallback){};
+    /// Match units, mission header, runtime seed and sight state.
+    core::units::UnitEnv* units{};
+    /// Resolved per-seat sight maps and the shared word grid.
+    const visibility::SightBuffers* sight_buffers{};
+    /// Death notifications for Kill.
+    const core::pool::DeathHooks* deaths{};
+    /// Footprint heights for Create.
+    const map::CellHeightHooks* heights{};
+    /// Order choice and queue state for Attack.
+    orders::OrderQueueEnv* queue{};
+    /// Order reader and its mission coordinate scale for SetMission.
+    const orders::OrderTextHooks* order_text{};
+    int32_t mission_scale{};
+    /// Resolved build lists indexed by unit type.
+    std::span<const std::span<const int16_t>> build_lists{};
 
     /// Prepares the script owner with the title.
     void (*init_script)(void* context, MapScript& script, const char* title){};
@@ -146,32 +140,21 @@ struct MapScriptHooks {
     ){};
 
     /// Writes the script's piece state into the account.
-    void (*save_pieces)(void* context, MapScript& script, void* account){};
+    void (*save_pieces)(void* context, MapScript& script, oa::data::save_bank::Bank* account){};
 
     /// Reads the script's piece state from the account.
-    void (*load_pieces)(void* context, MapScript& script, void* account){};
-
-    /// First dword of the mission record. 2 is a skirmish and 3 is a
-    /// multiplayer match. Any other value places nothing.
-    int32_t (*mission_kind)(void* context, const KingdomsGame& game){};
+    void (*load_pieces)(void* context, MapScript& script, oa::data::save_bank::Bank* account){};
 
     /// Writes the marker `index` into `point` and returns nonzero when it exists.
     ///
     /// The point is three whole numbers, horizontal, height, vertical.
     int32_t (*marker_point)(
-        void* context, const KingdomsGame& game, WorldPoint& point, int32_t index
+        void* context, const KingdomsGame& game, map::CellPoint& point, int32_t index
     ){};
 
-    /// Moves the view to a 16.16 point. The third number is the height and is 0
+    /// Moves the view to whole map coordinates. The third number is the height and is 0
     /// for every call made here.
     void (*set_view)(void* context, int32_t x, int32_t y, int32_t z){};
-
-    /// Octagon distance of a horizontal step and a vertical step.
-    ///
-    /// Both steps are signed. The result is the larger absolute step plus the
-    /// smaller absolute step shifted right by 2. The whole register is compared
-    /// with the radius.
-    int32_t (*octagon)(void* context, int32_t step_x, int32_t step_z){};
 
     /// The seat a unit's seat slot refers to, or null when it has none.
     KingdomsPlayer* (*unit_seat)(void* context, const KingdomsUnit& unit){};
@@ -182,103 +165,25 @@ struct MapScriptHooks {
     /// The info block a seat's info slot refers to, or null.
     const KingdomsPlayerInfo* (*player_info)(void* context, const KingdomsPlayer& player){};
 
-    /// Side number stored in the info block, used to pick the commander name.
-    ///
-    /// A number at or above the side-slot count ends the program. The byte
-    /// sits in the unnamed run before the colour and is not read by index.
-    uint8_t (*side_index)(void* context, const KingdomsPlayerInfo& info){};
-
     /// Unit-type id of a name. The low 16 bits are the id. Zero means no such type.
     uint32_t (*type_id)(void* context, const char* name){};
 
     /// Definition of a unit name, or null when the name is unknown.
     const KingdomsUnitDef* (*find_def)(void* context, const char* name){};
 
-    /// Places one unit and returns it, or null when it cannot.
-    ///
-    /// The player argument is a seat index in the low byte. The type argument
-    /// is a unit-type id in the low 16 bits. The five trailing numbers are
-    /// 1, 1, 0, 0, 1 for every place made here.
-    KingdomsUnit* (*place_unit)(
-        void* context,
-        uint8_t player,
-        uint16_t type_id,
-        int32_t x,
-        int32_t y,
-        int32_t z,
-        int32_t mark_a,
-        int32_t mark_b,
-        int32_t mark_c,
-        int32_t mark_d,
-        int32_t mark_e
-    ){};
-
     /// Shows the missing-start sentence. The process then ends with status 1.
     void (*show_start_error)(void* context, const char* text){};
 
-    /// Shuffles the dwords in [begin, end). The third argument is 0.
-    ///
-    /// The walk starts at the second dword. Each step draws a random index
-    /// among the dwords up to and including the step and swaps them.
-    void (*shuffle_starts)(void* context, int32_t* begin, int32_t* end, int32_t unused){};
-
     /// Nonnegative difference of two audio fields on the mission object.
     ///
-    /// The object is the reference at KingdomsGame::mission_object. The
-    /// result is the dword at byte 0x10 minus the dword at byte 0x14, or 0
-    /// when that difference is negative. A 0 drops a cue whose kind is 0 or 1.
+    /// The object is the reference at KingdomsGame::mission_object.
+    /// A zero gap drops a cue whose kind is 0 or 1.
     int32_t (*sound_gap)(void* context, const KingdomsGame& game){};
 
     /// Plays a named sound. `kind` is the low 3 bits of the cue. The third
     /// argument is 0 and the fourth is the volume 0x7f.
     void (*play_named_sound)(
         void* context, const char* name, int32_t kind, int32_t zero, int32_t volume
-    ){};
-
-    /// Snaps an immobile footprint onto a cell and stores the height.
-    ///
-    /// When the definition's movement code is not 0, the point is left as it
-    /// stands. Otherwise each horizontal 16.16 position is pulled back by the
-    /// footprint times half a cell, pushed forward by half a cell, and shifted
-    /// down by one cell. The stored position is the footprint plus twice that
-    /// cell, times half a cell. The height becomes the footprint height with
-    /// the height byte in the integer half.
-    void (*snap_immobile)(void* context, const KingdomsUnitDef& def, WorldPoint& point){};
-
-    /// Kills the units on seats that are still playing. No arguments.
-    void (*kill_units)(void* context){};
-
-    /// Parses the order text that follows the command word.
-    void (*parse_order)(void* context, KingdomsUnit& unit, const char* text, OrderNote& note){};
-
-    /// Chooses an order script. The first byte of the returned text is the
-    /// order mark. A null return ends the program. `lead` points at the byte
-    /// taken from the argument pointer.
-    const uint8_t* (*choose_order)(
-        void* context,
-        uint8_t* lead,
-        int32_t kind,
-        KingdomsUnit* attacker,
-        KingdomsUnit* target,
-        int32_t zero_a,
-        int32_t zero_b
-    ){};
-
-    /// Issues the chosen order when the order mark is nonzero.
-    ///
-    /// `lead` is that mark. The number after it is 1. Six zeros follow the target.
-    void (*issue_order)(
-        void* context,
-        uint8_t lead,
-        int32_t one,
-        KingdomsUnit* attacker,
-        KingdomsUnit* target,
-        int32_t zero_a,
-        int32_t zero_b,
-        int32_t zero_c,
-        int32_t zero_d,
-        int32_t zero_e,
-        int32_t zero_f
     ){};
 
     /// Opens a mission-script value. `mode` is 0 for a write and 1 for a read.
@@ -306,27 +211,11 @@ struct MapScriptHooks {
         void* context, KingdomsUnit& unit, KingdomsPlayer& seat, int32_t zero
     ){};
 
-    /// Stores `value` into `current`, then replaces it with `limit` when the
-    /// value compares greater and the compare is ordered. An unordered value
-    /// keeps the stored bits.
-    void (*clamp_current)(void* context, float& current, float limit, float value){};
-
-    /// Rebuilds line of sight after the map view is turned off.
-    void (*refresh_sight)(void* context){};
-
     /// Finishes multiplayer start placement. The arguments are 6 and 3.
     void (*finish_starts)(void* context, int32_t first, int32_t second){};
 
-    /// Clears the command words. The count becomes 0.
-    void (*clear_tokens)(void* context, CommandWords& words){};
-
     /// Splits `line` into words. A null `end` stops at the terminating NUL.
     void (*tokenize)(void* context, CommandWords& words, const char* line, const char* end){};
-
-    /// Word `index`, or `fallback` when the index is outside the count.
-    const char* (*token)(
-        void* context, const CommandWords& words, int32_t index, const char* fallback
-    ){};
 };
 
 /// Names of the map-script routines declared here that have no body yet.
@@ -362,10 +251,8 @@ void store_trigger_radius(TriggerRect& rect, uint32_t origin, int32_t radius) no
 ///
 /// @param rect trigger
 /// @param unit unit whose cell is tested
-/// @param hooks octagon distance, used only when the radius is nonzero
 /// @return true when the unit is inside
-[[nodiscard]] bool
-unit_in_trigger(const TriggerRect& rect, const KingdomsUnit& unit, const MapScriptHooks& hooks);
+[[nodiscard]] bool unit_in_trigger(const TriggerRect& rect, const KingdomsUnit& unit);
 
 /// Reads PosX, PosZ, FarCornerX, FarCornerZ and Radius, in that order.
 ///
@@ -374,9 +261,8 @@ unit_in_trigger(const TriggerRect& rect, const KingdomsUnit& unit, const MapScri
 ///
 /// @param rect trigger to fill
 /// @param account save account
-/// @param hooks number reader
 /// @return `rect`
-TriggerRect& sim_load_trigger_rect(TriggerRect& rect, void* account, const MapScriptHooks& hooks);
+TriggerRect& sim_load_trigger_rect(TriggerRect& rect, oa::data::save_bank::Bank* account);
 
 /// Writes PosX, PosZ, FarCornerX, FarCornerZ and Radius, in that order.
 ///
@@ -384,8 +270,7 @@ TriggerRect& sim_load_trigger_rect(TriggerRect& rect, void* account, const MapSc
 ///
 /// @param rect trigger to write
 /// @param account save account
-/// @param hooks number writer
-void sim_save_trigger_rect(const TriggerRect& rect, void* account, const MapScriptHooks& hooks);
+void sim_save_trigger_rect(const TriggerRect& rect, oa::data::save_bank::Bank* account);
 
 /// Prepares the map script: the title is stored, and every trigger slot is cleared.
 ///
@@ -412,16 +297,20 @@ sim_create_map_script(MapScriptHolder& holder, void* registry, const MapScriptHo
 ///
 /// @param holder holder whose script is written
 /// @param account save account
-/// @param hooks section, blob, piece and trigger writers
-void sim_save_map_script(MapScriptHolder& holder, void* account, const MapScriptHooks& hooks);
+/// @param hooks piece state writer
+void sim_save_map_script(
+    MapScriptHolder& holder, oa::data::save_bank::Bank* account, const MapScriptHooks& hooks
+);
 
 /// Marks the holder loaded. When both MapScript and MapScriptData exist,
 /// reads the piece state and the triggers.
 ///
 /// @param holder holder to fill
 /// @param account save account
-/// @param hooks section, blob, piece and trigger readers
-void sim_load_map_script(MapScriptHolder& holder, void* account, const MapScriptHooks& hooks);
+/// @param hooks piece state reader
+void sim_load_map_script(
+    MapScriptHolder& holder, oa::data::save_bank::Bank* account, const MapScriptHooks& hooks
+);
 
 /// Tells the map script that a unit was destroyed.
 ///
@@ -451,10 +340,10 @@ void sim_script_map_start(MapScriptHolder& holder, KingdomsGame& game, const Map
 ///
 /// The start number selects the marker. A missing marker shows
 /// "Error: Could not find start position number %i on the map!" and ends the
-/// process with status 1. A found marker stores the low byte of the start
-/// number as that seat's roster mark and places the seat's commander. When
-/// the seat is the local seat, the view moves to the marker's high halves
-/// minus half of the map origin's stored bits.
+/// process with status 1. After finding the marker, the seat's current player
+/// info selects the side and its commander. The low byte of the start number
+/// becomes the roster mark before placement. For the local seat, the view
+/// moves to the high halves minus half of the map origin's stored bits.
 ///
 /// @param game match
 /// @param player_index seat index
@@ -469,7 +358,8 @@ void sim_place_player_start(
 /// Kind 3 walks the ten seats. A seat that is in use, whose status is 1 or 2,
 /// and whose info does not have the open bit, takes the marker in its roster
 /// mark. A missing marker is a random cell inset by 160 from the map size and
-/// then by 80, with the height 0. A seat whose status is 1 replaces the
+/// then by 80, with the height 0. Once the point is known, the seat's current
+/// player info selects the commander. A seat whose status is 1 replaces the
 /// remembered view point; the last such seat wins. The local seat's open bit
 /// then either turns mapping and line of sight off and looks from half the
 /// map origin, or looks from the remembered point. The view move is followed
@@ -480,7 +370,9 @@ void sim_place_player_start(
 /// next start number. The numbers are 0, 1, 2, ... in seat order. When random
 /// starts are on, those numbers are shuffled whenever more than two seats
 /// qualify, and otherwise when a random draw times 2, divided by 32768 toward
-/// zero, is not 0. Kind is anything else places nothing.
+/// zero, is not 0. Each number after the first swaps with an earlier one,
+/// selected by a fresh runtime draw modulo the current index. Other kinds
+/// place nothing.
 ///
 /// @param holder holder; its loaded mark gates a skirmish
 /// @param game match
@@ -511,7 +403,7 @@ void place_match_starts(
 ///
 /// @param script map script
 /// @param unit unit that appeared
-/// @param hooks script calls and the octagon test
+/// @param hooks script calls
 void sim_script_unit_created(MapScript& script, KingdomsUnit& unit, const MapScriptHooks& hooks);
 
 /// Writes each filled trigger as section Trigger%i, with i the slot index.
@@ -520,8 +412,7 @@ void sim_script_unit_created(MapScript& script, KingdomsUnit& unit, const MapScr
 ///
 /// @param script map script
 /// @param account save account
-/// @param hooks section opener and the rectangle writer
-void sim_save_map_triggers(const MapScript& script, void* account, const MapScriptHooks& hooks);
+void sim_save_map_triggers(const MapScript& script, oa::data::save_bank::Bank* account);
 
 /// Reads Trigger0 through Trigger15.
 ///
@@ -530,8 +421,7 @@ void sim_save_map_triggers(const MapScript& script, void* account, const MapScri
 ///
 /// @param script map script
 /// @param account save account
-/// @param hooks section opener and the rectangle reader
-void sim_load_map_triggers(MapScript& script, void* account, const MapScriptHooks& hooks);
+void sim_load_map_triggers(MapScript& script, oa::data::save_bank::Bank* account);
 
 /// Plays a mission cue, or drops it.
 ///
@@ -564,7 +454,6 @@ int32_t play_mission_cue(
 /// @param argv argument words
 /// @param hooks the calls the command reaches
 /// @return the command's result
-/// @quirk SetMission's note starts with bits 24..31 of the argument pointer.
 /// @quirk Create passes height 0 when the snap leaves the point unwritten.
 ///        The match leaves that height uninitialized.
 [[nodiscard]] uint32_t sim_exec_mission_command(
