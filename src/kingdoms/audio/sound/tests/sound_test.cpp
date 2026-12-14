@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Prints the routines that have no body yet. Playback's list is empty.
+// Prints the routines that have no body yet.
 
 #include "oa/kingdoms/audio/sound.hpp"
 
@@ -36,8 +36,12 @@ void print_not_implemented() {
         }
     }
     OA_CHECK(sound::not_implemented_order_steps().empty());
-    OA_CHECK(sound::not_implemented_playback().empty());
-    OA_CHECK(total == 0);
+    const auto pending = sound::not_implemented_playback();
+    OA_CHECK(
+        pending.size() == 4 && pending[0] == "find_sound" && pending[1] == "play_sample" &&
+        pending[2] == "mixer_evict_oldest_voice" && pending[3] == "open_device"
+    );
+    OA_CHECK(total == 4);
 }
 
 #ifndef _WIN32

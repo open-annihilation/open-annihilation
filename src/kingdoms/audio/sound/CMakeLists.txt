@@ -9,7 +9,7 @@ add_library(oa-kingdoms-audio-sound
 add_library(oa::kingdoms::audio::sound ALIAS oa-kingdoms-audio-sound)
 target_include_directories(oa-kingdoms-audio-sound PUBLIC include)
 target_link_libraries(oa-kingdoms-audio-sound
-  PUBLIC oa::kingdoms::core::game
+  PUBLIC oa::kingdoms::core::game oa::kingdoms::sim::map
   PRIVATE oa::kingdoms::sim::visibility oa-options)
 target_compile_features(oa-kingdoms-audio-sound PUBLIC cxx_std_20)
 

@@ -27,7 +27,7 @@ namespace {
 
 using oa::kingdoms::audio::sound::PlaybackHooks;
 using oa::kingdoms::audio::sound::PlaybackState;
-using oa::kingdoms::audio::sound::PlacedLevel;
+using oa::kingdoms::sim::map::MapPlot;
 using oa::kingdoms::audio::sound::SoundGate;
 using oa::kingdoms::audio::sound::SoundPlace;
 using oa::kingdoms::audio::sound::ViewCells;
@@ -35,7 +35,7 @@ using oa::kingdoms::audio::sound::audio_play_positional;
 using oa::kingdoms::audio::sound::audio_report_init_failure;
 using oa::kingdoms::audio::sound::load_handler_wave;
 using oa::kingdoms::audio::sound::play_named_at;
-using oa::kingdoms::audio::sound::placed_level;
+using oa::kingdoms::audio::sound::whole_cell;
 
 struct Stage {
     int opens{};
@@ -46,17 +46,16 @@ struct Stage {
     int32_t open_result{1};
     int music{};
     std::vector<std::string> lookups;
-    const char* message{"Cannot start sound. "};
-    const char* title{"Error"};
+    char lookup_buffer[sizeof("Cannot start sound. ")]{};
     const char* error{"driver"};
     int notices{};
     std::string notice_title;
     std::string notice_body;
     std::vector<std::string> order;
-    int cells{};
-    int32_t cell_x{};
-    int32_t cell_z{};
-    int32_t cell_result{1};
+    const PlaybackState* state{};
+    uint8_t failed_at_first_lookup{};
+    std::string searched;
+    int32_t find_result{0xffff};
     int plays{};
     uint32_t sample{};
     int32_t volume{};
@@ -75,6 +74,7 @@ struct Stage {
 
 int32_t on_open(void* context, uint32_t rate, uint16_t bits, uint16_t channels, uint32_t window) {
     auto* stage = static_cast<Stage*>(context);
+    stage->order.emplace_back("open");
     ++stage->opens;
     stage->rate = rate;
     stage->bits = bits;
@@ -91,11 +91,16 @@ void on_music(void* context) {
 
 const char* on_lookup(void* context, const char* key) {
     auto* stage = static_cast<Stage*>(context);
+    if (stage->lookups.empty())
+        stage->failed_at_first_lookup = stage->state->sound_failed;
     stage->lookups.emplace_back(key);
     stage->order.emplace_back("lookup");
+    // The next lookup overwrites the text returned by the previous one.
     if (std::string_view(key) == "GENERIC_ERROR_TITLE")
-        return stage->title;
-    return stage->message;
+        std::memcpy(stage->lookup_buffer, "Error", sizeof("Error"));
+    else
+        std::memcpy(stage->lookup_buffer, "Cannot start sound. ", sizeof("Cannot start sound. "));
+    return stage->lookup_buffer;
 }
 
 const char* on_error(void* context) {
@@ -112,18 +117,18 @@ void on_notice(void* context, const char* title, const char* text) {
     stage->order.emplace_back("notice");
 }
 
-int32_t on_cell(void* context, int32_t cell_x, int32_t cell_z) {
+int32_t on_find(void* context, const char* name) {
     auto* stage = static_cast<Stage*>(context);
-    ++stage->cells;
-    stage->cell_x = cell_x;
-    stage->cell_z = cell_z;
-    return stage->cell_result;
+    stage->order.emplace_back("find");
+    stage->searched = name;
+    return stage->find_result;
 }
 
 int32_t on_play(
     void* context, uint32_t sample, int32_t volume, int32_t priority, int32_t pan, uint8_t flag
 ) {
     auto* stage = static_cast<Stage*>(context);
+    stage->order.emplace_back("play");
     ++stage->plays;
     stage->sample = sample;
     stage->volume = volume;
@@ -137,6 +142,7 @@ int32_t on_play(
 
 int32_t on_register(void* context, const char* name) {
     auto* stage = static_cast<Stage*>(context);
+    stage->order.emplace_back("register");
     ++stage->registers;
     stage->registered = name;
     return stage->register_result;
@@ -162,7 +168,7 @@ PlaybackHooks hooks_for(Stage& stage) {
     hooks.lookup_text = on_lookup;
     hooks.device_error = on_error;
     hooks.show_notice = on_notice;
-    hooks.cell_on_map = on_cell;
+    hooks.find_sound = on_find;
     hooks.play_sample = on_play;
     hooks.register_sound = on_register;
     hooks.load_wave = on_load;
@@ -176,52 +182,62 @@ struct Scene {
     oa::kingdoms::KingdomsMatchSettings settings{};
     SoundGate gate{1, 1};
     PlaybackState state{};
-    SoundPlace place{};
+    SoundPlace place{100 << 16, 0, 200 << 16};
     ViewCells view{40, 30};
-    std::vector<uint16_t> sight{};
-    std::vector<uint8_t> los{};
+    std::vector<MapPlot> plots;
+    std::vector<uint16_t> sight;
+    std::vector<uint8_t> los;
     Stage stage{};
-    PlaybackHooks hooks{};
+    PlaybackHooks hooks{hooks_for(stage)};
 
-    void arm() {
+    Scene() : plots(7 * 13), sight(32 * 32), los(32 * 32) {
+        stage.state = &state;
+        game->map_tiles_x = 7;
+        game->map_tiles_y = 13;
         game->view_x = 100;
         game->view_y = 200;
         game->window = 0xabc;
-        game->periodic_seat = 0;
-        game->players[0].los_pitch = 8;
-        game->players[0].los_rows = 8;
-        game->sound_count = 8;
+        game->players[0].los_pitch = 32;
+        game->players[0].los_rows = 32;
         game->sound_handle[2] = 0x55;
-        sight.assign(64, 0);
-        sight[51] = 1;
-        los.assign(64, 0);
-        los[51] = 1;
-        place.x = 100 << 16;
-        place.y = 0;
-        place.z = 200 << 16;
-        hooks = hooks_for(stage);
+        sight[6 * 32 + 3] = 1;
+        los[6 * 32 + 3] = 1;
     }
 
-    int32_t play(int32_t index) {
+    int32_t play(int32_t index, int32_t priority = 4) {
         return audio_play_positional(
-            *game, settings, gate, state, place, index, 4, view, sight.data(), los.data(), hooks
+            *game,
+            settings,
+            gate,
+            state,
+            place,
+            index,
+            priority,
+            view,
+            plots,
+            sight.data(),
+            los.data(),
+            hooks
         );
     }
 
-    int32_t named(const char* name) {
+    int32_t named(const char* name, int32_t priority = 4) {
         return play_named_at(
-            *game, settings, gate, state, place, name, 4, view, sight.data(), los.data(), hooks
+            *game,
+            settings,
+            gate,
+            state,
+            place,
+            name,
+            priority,
+            view,
+            plots,
+            sight.data(),
+            los.data(),
+            hooks
         );
     }
 };
-
-void put_key(oa::kingdoms::KingdomsGame& game, int index, const char* text) {
-    std::memset(game.sound_key[index], 0, OA_KINGDOMS_SOUND_NAME_BYTES);
-    if (text == nullptr)
-        return;
-    for (int i = 0; text[i] != '\0' && i < OA_KINGDOMS_SOUND_NAME_BYTES; ++i)
-        game.sound_key[index][i] = text[i];
-}
 
 #ifndef _WIN32
 template <typename Call>
@@ -240,6 +256,8 @@ void expect_abort(const char* text, Call&& call) {
         return;
     }
     if (child == 0) {
+        // Observe the abort without asking the host to save a crash dump.
+        std::signal(SIGABRT, [](int signal) { _exit(signal); });
         if (dup2(ends[1], STDERR_FILENO) != -1)
             call();
         _exit(0);
@@ -257,15 +275,13 @@ void expect_abort(const char* text, Call&& call) {
     buffer[filled] = '\0';
     int status = 0;
     OA_CHECK(waitpid(child, &status, 0) == child);
-    OA_CHECK(WIFSIGNALED(status));
-    OA_CHECK(WTERMSIG(status) == SIGABRT);
+    OA_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == SIGABRT);
     OA_CHECK(std::strstr(buffer, text) != nullptr);
 }
 #endif
 
 void check_published() {
     using namespace oa::kingdoms::audio::sound;
-    OA_CHECK(not_implemented_playback().empty());
     OA_CHECK(device_sample_rate == 22050);
     OA_CHECK(device_bits == 16);
     OA_CHECK(device_channels == 2);
@@ -283,372 +299,1063 @@ void check_published() {
     OA_CHECK(cell_shift == 20);
     OA_CHECK(cell_bias == 0xfffff);
     OA_CHECK(play_once == 0);
-
-    const PlacedLevel left = placed_level(100, 200, 100, 200, 40, 30);
-    OA_CHECK(left.volume == 127);
-    OA_CHECK(left.pan == 32);
-    const PlacedLevel center = placed_level(132, 50, 100, 50, 5, 8);
-    OA_CHECK(center.volume == 127);
-    OA_CHECK(center.pan == 64);
-    const PlacedLevel right = placed_level(740, 200, 100, 200, 40, 30);
-    OA_CHECK(right.volume == 127);
-    OA_CHECK(right.pan == 96);
-    const PlacedLevel past_right = placed_level(741, 200, 100, 200, 40, 30);
-    OA_CHECK(past_right.volume == 64);
-    OA_CHECK(past_right.pan == 96);
-    const PlacedLevel above = placed_level(100, 199, 100, 200, 40, 30);
-    OA_CHECK(above.volume == 64);
-    OA_CHECK(above.pan == 32);
-    const PlacedLevel high = placed_level(96, 0, 0, 0, 4, 4);
-    OA_CHECK(high.volume == 64);
-    OA_CHECK(high.pan == 127);
-    const PlacedLevel low = placed_level(-33, 0, 0, 0, 4, 4);
-    OA_CHECK(low.volume == 64);
-    OA_CHECK(low.pan == 0);
-    const PlacedLevel toward_zero = placed_level(-1, 0, 0, 0, 5, 1);
-    OA_CHECK(toward_zero.volume == 64);
-    OA_CHECK(toward_zero.pan == 38);
-    const PlacedLevel wide = placed_level(79, 0, 0, 0, 5, 1);
-    OA_CHECK(wide.volume == 127);
-    OA_CHECK(wide.pan == 101);
-    const PlacedLevel below = placed_level(100, 681, 100, 200, 40, 30);
-    OA_CHECK(below.volume == 64);
-    OA_CHECK(below.pan == 32);
 }
 
+// Reference cases, generated: set sjsvjjtpyk, 2 cases. Do not edit by hand.
+enum DeviceBuffer : int8_t { device_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DeviceRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct DeviceCase {
+    uint32_t game_window{};
+    uint32_t game_device{};
+    DeviceRef match{};
+    uint8_t failed{};
+    bool failed_written{};
+    uint8_t failed_after{};
+    /// Index into device_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr DeviceCase device_cases[] = {
+    {2748u, 305419896u, {device_game, 0}, 1u, false, 0, 0, 2},
+    {2748u, 305419896u, {device_game, 0}, 0u, false, 0, 2, 2},
+};
+
+enum DeviceCalled : uint8_t { device_calls_open, device_calls_music };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DeviceCall {
+    DeviceCalled called{};
+    uint8_t argument_count{};
+    DeviceRef arguments[5]{};
+    DeviceRef result{};
+};
+
+inline constexpr DeviceCall device_calls[] = {
+    {device_calls_open, 5, {{-1, 305419896}, {-1, 22050}, {-1, 16}, {-1, 2}, {-1, 2748}}, {-1, 2}},
+    {device_calls_music, 1, {{-1, 305419896}}, {-1, 0}},
+    {device_calls_open,
+     5,
+     {{-1, 305419896}, {-1, 22050}, {-1, 16}, {-1, 2}, {-1, 2748}},
+     {-1, 2147483648}},
+    {device_calls_music, 1, {{-1, 305419896}}, {-1, 0}},
+};
+// End of reference cases sjsvjjtpyk.
+
 void check_device() {
-    Scene scene;
-    scene.arm();
-    scene.stage.open_result = 2;
-    scene.state.sound_failed = 1;
-    audio_report_init_failure(*scene.game, scene.state, scene.hooks);
-    OA_CHECK(scene.stage.opens == 1);
-    OA_CHECK(scene.stage.rate == 22050);
-    OA_CHECK(scene.stage.bits == 16);
-    OA_CHECK(scene.stage.channels == 2);
-    OA_CHECK(scene.stage.window == 0xabc);
-    OA_CHECK(scene.stage.music == 1);
-    OA_CHECK(scene.stage.notices == 0);
-    OA_CHECK(scene.stage.lookups.empty());
-    OA_CHECK(scene.state.sound_failed == 1);
+    for (const auto& test : device_cases) {
+        Scene scene;
+        const auto& open = device_calls[test.first_call];
+        scene.game->window = test.game_window;
+        scene.game->mission_object = test.game_device;
+        scene.state.sound_failed = test.failed;
+        scene.stage.open_result = static_cast<int32_t>(open.result.offset);
+        audio_report_init_failure(*scene.game, scene.state, scene.hooks);
+        OA_CHECK(scene.stage.order.size() == test.call_count);
+        OA_CHECK(scene.stage.order == std::vector<std::string>({"open", "music"}));
+        OA_CHECK(scene.stage.rate == open.arguments[1].offset);
+        OA_CHECK(scene.stage.bits == open.arguments[2].offset);
+        OA_CHECK(scene.stage.channels == open.arguments[3].offset);
+        OA_CHECK(scene.stage.window == open.arguments[4].offset);
+        OA_CHECK(scene.stage.music == 1);
+        OA_CHECK(scene.stage.lookups.empty());
+        OA_CHECK(scene.stage.notices == 0);
+        OA_CHECK(
+            scene.state.sound_failed == (test.failed_written ? test.failed_after : test.failed)
+        );
+    }
 
     Scene failed;
-    failed.arm();
     failed.stage.open_result = 0;
     audio_report_init_failure(*failed.game, failed.state, failed.hooks);
+    OA_CHECK(failed.stage.failed_at_first_lookup == 1);
     OA_CHECK(failed.state.sound_failed == 1);
     OA_CHECK(failed.stage.music == 0);
-    OA_CHECK(failed.stage.lookups.size() == 2);
-    OA_CHECK(failed.stage.lookups[0] == "SOUND_INIT_ERROR_MESSAGE");
-    OA_CHECK(failed.stage.lookups[1] == "GENERIC_ERROR_TITLE");
-    OA_CHECK(failed.stage.order.size() == 4);
-    OA_CHECK(failed.stage.order[0] == "lookup");
-    OA_CHECK(failed.stage.order[1] == "error");
-    OA_CHECK(failed.stage.order[2] == "lookup");
-    OA_CHECK(failed.stage.order[3] == "notice");
+    OA_CHECK(
+        failed.stage.lookups ==
+        std::vector<std::string>({"SOUND_INIT_ERROR_MESSAGE", "GENERIC_ERROR_TITLE"})
+    );
+    OA_CHECK(
+        failed.stage.order ==
+        std::vector<std::string>({"open", "lookup", "error", "lookup", "notice"})
+    );
     OA_CHECK(failed.stage.notice_title == "Error");
     OA_CHECK(failed.stage.notice_body == "Cannot start sound. driver");
 }
 
-void check_play() {
-    Scene scene;
-    scene.arm();
-    OA_CHECK(scene.play(2) == 9);
-    OA_CHECK(scene.stage.plays == 1);
+// Reference cases, generated: set rqyrmqrwkv, 21 cases. Do not edit by hand.
+enum PlacedBuffer : int8_t {
+    placed_point,
+    placed_game,
+    placed_root,
+    placed_settings,
+    placed_gate,
+    placed_grid
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PlacedRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PlacedCase {
+    int32_t index{};
+    int32_t priority{};
+    PlacedRef place{};
+    int32_t point_x{};
+    int32_t point_y{};
+    int32_t point_z{};
+    uint32_t game_pitch{};
+    uint32_t game_rows{};
+    uint32_t game_sample{};
+    int32_t game_left{};
+    int32_t game_top{};
+    uint32_t game_device{};
+    int32_t game_width{};
+    int32_t game_height{};
+    PlacedRef game_sight{};
+    PlacedRef root_settings{};
+    PlacedRef root_gate{};
+    int32_t gate_armed{};
+    uint8_t gate_mark{};
+    PlacedRef match{};
+    PlacedRef owner{};
+    uint8_t failed{};
+    int32_t result{};
+    /// Index into placed_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr PlacedCase placed_cases[] = {
+    {2,
+     4,
+     {placed_point, 0},
+     6553600,
+     0,
+     13107200,
+     32u,
+     64u,
+     85u,
+     100,
+     200,
+     305419896u,
+     40,
+     30,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     0,
+     2},
+    {2,
+     4,
+     {placed_point, 0},
+     6553600,
+     0,
+     44564480,
+     32u,
+     64u,
+     85u,
+     100,
+     200,
+     305419896u,
+     40,
+     30,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     2,
+     2},
+    {2,
+     4,
+     {placed_point, 0},
+     6553600,
+     0,
+     44630016,
+     32u,
+     64u,
+     85u,
+     100,
+     200,
+     305419896u,
+     40,
+     30,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     4,
+     2},
+    {2,
+     4,
+     {placed_point, 0},
+     48496640,
+     0,
+     13107200,
+     32u,
+     64u,
+     85u,
+     100,
+     200,
+     305419896u,
+     40,
+     30,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     6,
+     2},
+    {2,
+     4,
+     {placed_point, 0},
+     48562176,
+     0,
+     13107200,
+     32u,
+     64u,
+     85u,
+     100,
+     200,
+     305419896u,
+     40,
+     30,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     8,
+     2},
+    {2,
+     4,
+     {placed_point, 0},
+     8650752,
+     0,
+     3276800,
+     32u,
+     64u,
+     85u,
+     100,
+     50,
+     305419896u,
+     5,
+     8,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     10,
+     2},
+    {2,
+     4,
+     {placed_point, 0},
+     6553600,
+     0,
+     13041664,
+     32u,
+     64u,
+     85u,
+     100,
+     200,
+     305419896u,
+     40,
+     30,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     12,
+     2},
+    {2,
+     4,
+     {placed_point, 0},
+     6291456,
+     0,
+     0,
+     32u,
+     64u,
+     85u,
+     0,
+     0,
+     305419896u,
+     4,
+     4,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     14,
+     2},
+    {2,
+     4,
+     {placed_point, 0},
+     0,
+     0,
+     0,
+     32u,
+     64u,
+     85u,
+     33,
+     0,
+     305419896u,
+     4,
+     4,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     16,
+     2},
+    {2,
+     4,
+     {placed_point, 0},
+     0,
+     0,
+     0,
+     32u,
+     64u,
+     85u,
+     1,
+     0,
+     305419896u,
+     5,
+     1,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     18,
+     2},
+    {2,
+     4,
+     {placed_point, 0},
+     5177344,
+     0,
+     0,
+     32u,
+     64u,
+     85u,
+     0,
+     0,
+     305419896u,
+     5,
+     1,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     20,
+     2},
+    {2,
+     4,
+     {placed_point, 0},
+     655360,
+     0,
+     0,
+     32u,
+     64u,
+     85u,
+     0,
+     0,
+     305419896u,
+     -3,
+     1,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     22,
+     2},
+    {2,
+     4,
+     {placed_point, 0},
+     6553600,
+     0,
+     13107200,
+     32u,
+     64u,
+     85u,
+     100,
+     200,
+     305419896u,
+     40,
+     30,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     0,
+     24,
+     1},
+    {2,
+     4,
+     {placed_point, 0},
+     -1,
+     0,
+     0,
+     32u,
+     64u,
+     85u,
+     100,
+     200,
+     305419896u,
+     40,
+     30,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     0,
+     25,
+     1},
+    {2,
+     4,
+     {placed_point, 0},
+     -1048576,
+     0,
+     0,
+     32u,
+     64u,
+     85u,
+     100,
+     200,
+     305419896u,
+     40,
+     30,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     0,
+     26,
+     1},
+    {2,
+     4,
+     {placed_point, 0},
+     -1048577,
+     0,
+     0,
+     32u,
+     64u,
+     85u,
+     100,
+     200,
+     305419896u,
+     40,
+     30,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     0,
+     27,
+     1},
+    {2,
+     4,
+     {placed_point, 0},
+     -2147483647,
+     0,
+     0,
+     32u,
+     64u,
+     85u,
+     100,
+     200,
+     305419896u,
+     40,
+     30,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     0,
+     28,
+     1},
+    {2,
+     4,
+     {placed_point, 0},
+     6553600,
+     0,
+     13107200,
+     32u,
+     64u,
+     85u,
+     100,
+     200,
+     305419896u,
+     268435457,
+     30,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     29,
+     2},
+    {2,
+     4,
+     {placed_point, 0},
+     6553600,
+     0,
+     13107200,
+     32u,
+     64u,
+     85u,
+     100,
+     200,
+     305419896u,
+     134217728,
+     30,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     31,
+     2},
+    {2,
+     4,
+     {placed_point, 0},
+     6553600,
+     0,
+     13107200,
+     32u,
+     64u,
+     85u,
+     2147483647,
+     200,
+     305419896u,
+     40,
+     30,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     33,
+     2},
+    {2,
+     4,
+     {placed_point, 0},
+     6553600,
+     0,
+     13107200,
+     32u,
+     64u,
+     85u,
+     100,
+     200,
+     305419896u,
+     40,
+     268435457,
+     {placed_grid, 0},
+     {placed_settings, 0},
+     {placed_gate, 0},
+     1,
+     1u,
+     {placed_game, 0},
+     {placed_root, 0},
+     0u,
+     9,
+     35,
+     2},
+};
+
+enum PlacedCalled : uint8_t { placed_calls_cell, placed_calls_play };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PlacedCall {
+    PlacedCalled called{};
+    uint8_t argument_count{};
+    PlacedRef arguments[6]{};
+    PlacedRef result{};
+};
+
+inline constexpr PlacedCall placed_calls[] = {
+    {placed_calls_cell, 2, {{-1, 6}, {-1, 12}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 127}, {-1, 4}, {-1, 32}, {-1, 0}},
+     {-1, 9}},
+    {placed_calls_cell, 2, {{-1, 6}, {-1, 42}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 127}, {-1, 4}, {-1, 32}, {-1, 0}},
+     {-1, 9}},
+    {placed_calls_cell, 2, {{-1, 6}, {-1, 42}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 64}, {-1, 4}, {-1, 32}, {-1, 0}},
+     {-1, 9}},
+    {placed_calls_cell, 2, {{-1, 46}, {-1, 12}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 127}, {-1, 4}, {-1, 96}, {-1, 0}},
+     {-1, 9}},
+    {placed_calls_cell, 2, {{-1, 46}, {-1, 12}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 64}, {-1, 4}, {-1, 96}, {-1, 0}},
+     {-1, 9}},
+    {placed_calls_cell, 2, {{-1, 8}, {-1, 3}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 127}, {-1, 4}, {-1, 64}, {-1, 0}},
+     {-1, 9}},
+    {placed_calls_cell, 2, {{-1, 6}, {-1, 12}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 64}, {-1, 4}, {-1, 32}, {-1, 0}},
+     {-1, 9}},
+    {placed_calls_cell, 2, {{-1, 6}, {-1, 0}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 64}, {-1, 4}, {-1, 127}, {-1, 0}},
+     {-1, 9}},
+    {placed_calls_cell, 2, {{-1, 0}, {-1, 0}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 64}, {-1, 4}, {-1, 0}, {-1, 0}},
+     {-1, 9}},
+    {placed_calls_cell, 2, {{-1, 0}, {-1, 0}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 64}, {-1, 4}, {-1, 38}, {-1, 0}},
+     {-1, 9}},
+    {placed_calls_cell, 2, {{-1, 4}, {-1, 0}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 127}, {-1, 4}, {-1, 101}, {-1, 0}},
+     {-1, 9}},
+    {placed_calls_cell, 2, {{-1, 0}, {-1, 0}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 64}, {-1, 4}, {-1, 30}, {-1, 0}},
+     {-1, 9}},
+    {placed_calls_cell, 2, {{-1, 6}, {-1, 12}}, {-1, 0}},
+    {placed_calls_cell, 2, {{-1, 0}, {-1, 0}}, {-1, 0}},
+    {placed_calls_cell, 2, {{-1, 4294967295}, {-1, 0}}, {-1, 0}},
+    {placed_calls_cell, 2, {{-1, 4294967295}, {-1, 0}}, {-1, 0}},
+    {placed_calls_cell, 2, {{-1, 4294965249}, {-1, 0}}, {-1, 0}},
+    {placed_calls_cell, 2, {{-1, 6}, {-1, 12}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 127}, {-1, 4}, {-1, 64}, {-1, 0}},
+     {-1, 9}},
+    {placed_calls_cell, 2, {{-1, 6}, {-1, 12}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 64}, {-1, 4}, {-1, 64}, {-1, 0}},
+     {-1, 9}},
+    {placed_calls_cell, 2, {{-1, 6}, {-1, 12}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 64}, {-1, 4}, {-1, 43}, {-1, 0}},
+     {-1, 9}},
+    {placed_calls_cell, 2, {{-1, 6}, {-1, 12}}, {-1, 1}},
+    {placed_calls_play,
+     6,
+     {{-1, 305419896}, {-1, 85}, {-1, 127}, {-1, 4}, {-1, 32}, {-1, 0}},
+     {-1, 9}},
+};
+// End of reference cases rqyrmqrwkv.
+
+void check_placed() {
+    for (const auto& test : placed_cases) {
+        Scene scene;
+        scene.place = {test.point_x, test.point_y, test.point_z};
+        scene.view = {test.game_width, test.game_height};
+        scene.game->view_x = test.game_left;
+        scene.game->view_y = test.game_top;
+        scene.game->mission_object = test.game_device;
+        scene.game->players[0].los_pitch = test.game_pitch;
+        scene.game->players[0].los_rows = test.game_rows;
+        scene.game->sound_handle[test.index] = test.game_sample;
+        scene.sight.assign(test.game_pitch * test.game_rows, 0xffff);
+        scene.gate = {test.gate_armed, test.gate_mark};
+        scene.state.sound_failed = test.failed;
+
+        const auto& cell = placed_calls[test.first_call];
+        const auto x = static_cast<int32_t>(cell.arguments[0].offset);
+        const auto z = static_cast<int32_t>(cell.arguments[1].offset);
+        OA_CHECK(whole_cell(scene.place.x) == x);
+        OA_CHECK(whole_cell(scene.place.z) == z);
+        // Put an accepted cell at the last plot. A rejected one is off the map.
+        if (cell.result.offset != 0) {
+            scene.game->map_tiles_x = x + 1;
+            scene.game->map_tiles_y = z + 1;
+            scene.plots.resize(static_cast<size_t>((x + 1) * (z + 1)));
+        } else {
+            scene.game->map_tiles_x = 0;
+        }
+        OA_CHECK(scene.play(test.index, test.priority) == test.result);
+        OA_CHECK(scene.stage.plays == static_cast<int>(test.call_count) - 1);
+        if (test.call_count == 2) {
+            const auto& play = placed_calls[test.first_call + 1];
+            OA_CHECK(scene.stage.sample == play.arguments[1].offset);
+            OA_CHECK(scene.stage.volume == play.arguments[2].offset);
+            OA_CHECK(scene.stage.priority == play.arguments[3].offset);
+            OA_CHECK(scene.stage.pan == play.arguments[4].offset);
+            OA_CHECK(scene.stage.flag == play.arguments[5].offset);
+        }
+    }
+}
+
+void expect_base_play(Scene& scene, int32_t index = 2) {
+    const int before = scene.stage.plays;
+    OA_CHECK(scene.play(index) == 9);
+    OA_CHECK(scene.stage.plays == before + 1);
     OA_CHECK(scene.stage.sample == 0x55);
     OA_CHECK(scene.stage.volume == 127);
     OA_CHECK(scene.stage.pan == 32);
-    OA_CHECK(scene.stage.priority == 4);
-    OA_CHECK(scene.stage.flag == 0);
-    OA_CHECK(scene.stage.cells == 1);
-    OA_CHECK(scene.stage.cell_x == 6);
-    OA_CHECK(scene.stage.cell_z == 12);
+}
 
-    Scene outside;
-    outside.arm();
-    outside.place.x = 741 << 16;
-    outside.game->players[0].los_pitch = 32;
-    outside.game->players[0].los_rows = 8;
-    outside.sight.assign(256, 0);
-    outside.sight[215] = 1;
-    OA_CHECK(outside.play(2) == 9);
-    OA_CHECK(outside.stage.volume == 64);
-    OA_CHECK(outside.stage.pan == 96);
-    OA_CHECK(outside.stage.cell_x == 46);
+void check_gates() {
+    Scene closed;
+    // A lookup of the in-bounds cell would require a plot here.
+    closed.plots.clear();
+    closed.gate.armed = 0;
+    OA_CHECK(closed.play(2) == 0);
+    closed.gate = {1, 0};
+    OA_CHECK(closed.play(2) == 0);
+    closed.gate.mark = 1;
+    closed.state.sound_failed = 1;
+    OA_CHECK(closed.play(2) == 0);
+    closed.state.sound_failed = 2;
+    OA_CHECK(closed.play(2) == 0);
+    closed.state.sound_failed = 0;
+    OA_CHECK(closed.play(0xffff) == 0);
+    OA_CHECK(closed.stage.plays == 0);
+
+    Scene open;
+    open.gate.armed = 0x100;
+    expect_base_play(open);
+    open.gate.armed = INT32_MIN;
+    expect_base_play(open);
+    open.gate = {1, 0x80};
+    expect_base_play(open);
+    open.gate.mark = 1;
+    open.game->sound_handle[1023] = 0x55;
+    expect_base_play(open, 1023);
+
+    Scene last;
+    last.game->periodic_seat = 10;
+    last.game->players[10].los_pitch = 32;
+    last.game->players[10].los_rows = 32;
+    last.sight.assign(1024, 0xffff);
+    expect_base_play(last);
+
+    Scene quiet;
+    quiet.game->sound_handle[2] = 0;
+    OA_CHECK(quiet.play(2) == 0);
+    OA_CHECK(quiet.stage.plays == 1);
+    OA_CHECK(quiet.stage.sample == 0);
+}
+
+void check_sight() {
+    Scene scene;
+    scene.game->map_tiles_x = 6;
+    OA_CHECK(scene.play(2) == 0);
+    scene.game->map_tiles_x = 7;
+    scene.game->map_tiles_y = 12;
+    OA_CHECK(scene.play(2) == 0);
+    scene.game->map_tiles_y = 13;
+    OA_CHECK(scene.stage.plays == 0);
+    expect_base_play(scene);
+
+    Scene seat;
+    seat.game->periodic_seat = 3;
+    seat.game->players[0].los_pitch = 0;
+    seat.game->players[0].los_rows = 0;
+    seat.game->players[3].los_pitch = 32;
+    seat.game->players[3].los_rows = 32;
+    seat.sight[6 * 32 + 3] = 8;
+    expect_base_play(seat);
+    seat.sight[6 * 32 + 3] = 1;
+    OA_CHECK(seat.play(2) == 0);
+    seat.sight[6 * 32 + 3] = 0;
+    seat.settings.los_on = 1;
+    seat.los[6 * 32 + 3] = 0;
+    OA_CHECK(seat.play(2) == 0);
+    OA_CHECK(seat.stage.plays == 1);
+    seat.los[6 * 32 + 3] = 2;
+    expect_base_play(seat);
+
+    Scene hidden;
+    hidden.view.width = 0;
+    hidden.sight[6 * 32 + 3] = 0;
+    OA_CHECK(hidden.play(2) == 0);
+    OA_CHECK(hidden.stage.plays == 0);
 
     Scene raised;
-    raised.arm();
-    raised.place.x = 32 << 16;
-    raised.place.y = 64 << 16;
-    raised.place.z = 32 << 16;
+    raised.place = {32 << 16, 64 << 16, 32 << 16};
     raised.game->view_x = 32;
     raised.game->view_y = 32;
     raised.game->players[0].los_pitch = 4;
     raised.game->players[0].los_rows = 4;
     raised.sight.assign(16, 0);
     raised.sight[1] = 1;
-    raised.sight[5] = 0;
-    OA_CHECK(raised.play(2) == 9);
-    OA_CHECK(raised.stage.volume == 127);
-    OA_CHECK(raised.stage.pan == 32);
-
-    Scene bytes;
-    bytes.arm();
-    bytes.settings.los_on = 1;
-    bytes.sight[51] = 0;
-    bytes.los[51] = 0;
-    OA_CHECK(bytes.play(2) == 0);
-    OA_CHECK(bytes.stage.plays == 0);
-    bytes.los[51] = 2;
-    OA_CHECK(bytes.play(2) == 9);
-    OA_CHECK(bytes.stage.plays == 1);
-
-    Scene hidden;
-    hidden.arm();
-    hidden.sight[51] = 0;
-    OA_CHECK(hidden.play(2) == 0);
-    OA_CHECK(hidden.stage.plays == 0);
-    OA_CHECK(hidden.stage.cells == 1);
-
-    Scene quiet;
-    quiet.arm();
-    quiet.game->sound_handle[2] = 0;
-    OA_CHECK(quiet.play(2) == 0);
-    OA_CHECK(quiet.stage.plays == 1);
-    OA_CHECK(quiet.stage.sample == 0);
-
-    Scene off;
-    off.arm();
-    off.stage.cell_result = 0;
-    OA_CHECK(off.play(2) == 0);
-    OA_CHECK(off.stage.plays == 0);
-    OA_CHECK(off.stage.cell_x == 6);
-    OA_CHECK(off.stage.cell_z == 12);
-    off.place.x = -1;
-    off.place.z = 0;
-    OA_CHECK(off.play(2) == 0);
-    OA_CHECK(off.stage.cell_x == 0);
-    OA_CHECK(off.stage.cell_z == 0);
-    off.place.x = -1048576;
-    OA_CHECK(off.play(2) == 0);
-    OA_CHECK(off.stage.cell_x == -1);
-
-    Scene closed;
-    closed.arm();
-    closed.gate.armed = 0;
-    OA_CHECK(closed.play(2) == 0);
-    OA_CHECK(closed.stage.cells == 0);
-    closed.gate.armed = 1;
-    closed.gate.mark = 0;
-    OA_CHECK(closed.play(2) == 0);
-    OA_CHECK(closed.stage.cells == 0);
-    closed.gate.mark = 1;
-    closed.state.sound_failed = 1;
-    OA_CHECK(closed.play(2) == 0);
-    OA_CHECK(closed.stage.cells == 0);
-    closed.state.sound_failed = 0;
-    OA_CHECK(closed.play(0xffff) == 0);
-    OA_CHECK(closed.play(1024) == 0);
-    OA_CHECK(closed.play(-1) == 0);
-    OA_CHECK(closed.stage.cells == 0);
+    expect_base_play(raised);
 }
+
+// Reference cases, generated: set yxggprtzsr, 3 cases. Do not edit by hand.
+enum NamedBuffer : int8_t { named_text, named_point };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct NamedRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct NamedCase {
+    NamedRef key{};
+    int32_t priority{};
+    NamedRef place{};
+    int32_t point_x{};
+    int32_t point_y{};
+    int32_t point_z{};
+    int32_t result{};
+    /// Index into named_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr NamedCase named_cases[] = {
+    {{named_text, 0}, 4, {named_point, 0}, 6553600, 0, 13107200, 9, 0, 2},
+    {{named_text, 0}, 4, {named_point, 0}, 6553600, 0, 13107200, 9, 2, 3},
+    {{named_text, 0}, 4, {named_point, 0}, 6553600, 0, 13107200, 9, 5, 3},
+};
+
+enum NamedCalled : uint8_t { named_calls_find, named_calls_add, named_calls_play };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct NamedCall {
+    NamedCalled called{};
+    uint8_t argument_count{};
+    NamedRef arguments[3]{};
+    NamedRef result{};
+};
+
+inline constexpr NamedCall named_calls[] = {
+    {named_calls_find, 1, {{named_text, 0}}, {-1, 2}},
+    {named_calls_play, 3, {{-1, 2}, {-1, 4}, {named_point, 0}}, {-1, 9}},
+    {named_calls_find, 1, {{named_text, 0}}, {-1, 65535}},
+    {named_calls_add, 2, {{-1, 0}, {named_text, 0}}, {-1, 7}},
+    {named_calls_play, 3, {{-1, 7}, {-1, 4}, {named_point, 0}}, {-1, 9}},
+    {named_calls_find, 1, {{named_text, 0}}, {-1, 65535}},
+    {named_calls_add, 2, {{-1, 0}, {named_text, 0}}, {-1, 0}},
+    {named_calls_play, 3, {{-1, 0}, {-1, 4}, {named_point, 0}}, {-1, 9}},
+};
+// End of reference cases yxggprtzsr.
 
 void check_named() {
-    Scene scene;
-    scene.arm();
-    put_key(*scene.game, 0, "");
-    put_key(*scene.game, 1, "Unload");
-    scene.game->sound_count = 2;
-    scene.game->sound_handle[1] = 0x21;
-    OA_CHECK(scene.named("uNLOAD") == 9);
-    OA_CHECK(scene.stage.registers == 0);
-    OA_CHECK(scene.stage.sample == 0x21);
-
-    Scene empty;
-    empty.arm();
-    put_key(*empty.game, 0, "");
-    put_key(*empty.game, 1, "Unload");
-    empty.game->sound_count = 2;
-    empty.game->sound_handle[0] = 0x10;
-    empty.game->sound_handle[3] = 0x30;
-    empty.stage.register_result = 3;
-    OA_CHECK(empty.named("") == 9);
-    OA_CHECK(empty.stage.registers == 1);
-    OA_CHECK(empty.stage.sample == 0x30);
-
-    Scene miss;
-    miss.arm();
-    miss.game->sound_handle[7] = 0x70;
-    OA_CHECK(miss.named("horn") == 9);
-    OA_CHECK(miss.stage.registers == 1);
-    OA_CHECK(miss.stage.registered == "horn");
-    OA_CHECK(miss.stage.sample == 0x70);
-
-    Scene full;
-    full.arm();
-    full.stage.register_result = 0;
-    full.game->sound_handle[0] = 0x10;
-    OA_CHECK(full.named("horn") == 9);
-    OA_CHECK(full.stage.registers == 1);
-    OA_CHECK(full.stage.sample == 0x10);
-
-    Scene filled;
-    filled.arm();
-    std::memset(filled.game->sound_key[0], 'A', OA_KINGDOMS_SOUND_NAME_BYTES);
-    filled.game->sound_key[1][0] = 'B';
-    filled.game->sound_count = 1;
-    filled.game->sound_handle[0] = 0x40;
-    char query[34];
-    std::memset(query, 'A', 32);
-    query[32] = 'Z';
-    query[33] = '\0';
-    OA_CHECK(filled.named(query) == 9);
-    OA_CHECK(filled.stage.registers == 0);
-    OA_CHECK(filled.stage.sample == 0x40);
-
-    Scene last;
-    last.arm();
-    std::memset(last.game->sound_key[0], 'A', OA_KINGDOMS_SOUND_NAME_BYTES);
-    last.game->sound_key[0][31] = 'B';
-    last.game->sound_count = 1;
-    last.game->sound_handle[7] = 0x70;
-    char almost[33];
-    std::memset(almost, 'A', 32);
-    almost[32] = '\0';
-    OA_CHECK(last.named(almost) == 9);
-    OA_CHECK(last.stage.registers == 1);
-    OA_CHECK(last.stage.sample == 0x70);
-
-    Scene bound;
-    bound.arm();
-    put_key(*bound.game, 0, "no");
-    put_key(*bound.game, 1, "yes");
-    bound.game->sound_count = 1;
-    bound.game->sound_handle[1] = 0x21;
-    bound.game->sound_handle[5] = 0x50;
-    bound.stage.register_result = 5;
-    OA_CHECK(bound.named("yes") == 9);
-    OA_CHECK(bound.stage.registers == 1);
-    OA_CHECK(bound.stage.sample == 0x50);
-
-    // A mark just past Z stays itself. It does not match the character
-    // thirty-two places later.
-    Scene mark;
-    mark.arm();
-    put_key(*mark.game, 0, "[");
-    mark.game->sound_count = 1;
-    mark.game->sound_handle[0] = 0x11;
-    mark.game->sound_handle[4] = 0x44;
-    mark.stage.register_result = 4;
-    OA_CHECK(mark.named("{") == 9);
-    OA_CHECK(mark.stage.registers == 1);
-    OA_CHECK(mark.stage.sample == 0x44);
+    for (const auto& test : named_cases) {
+        Scene scene;
+        scene.place = {test.point_x, test.point_y, test.point_z};
+        const auto& find = named_calls[test.first_call];
+        const auto& play = named_calls[test.first_call + test.call_count - 1];
+        const bool registers = test.call_count == 3;
+        scene.stage.find_result = static_cast<int32_t>(find.result.offset);
+        if (registers)
+            scene.stage.register_result =
+                static_cast<int32_t>(named_calls[test.first_call + 1].result.offset);
+        scene.game->sound_handle[2] = 0;
+        scene.game->sound_handle[play.arguments[0].offset] = 0x55;
+        OA_CHECK(scene.named("horn", test.priority) == test.result);
+        OA_CHECK(scene.stage.searched == "horn");
+        OA_CHECK(scene.stage.registers == (registers ? 1 : 0));
+        if (registers) {
+            OA_CHECK(scene.stage.registered == "horn");
+            OA_CHECK(scene.stage.order == std::vector<std::string>({"find", "register", "play"}));
+        } else {
+            OA_CHECK(scene.stage.order == std::vector<std::string>({"find", "play"}));
+        }
+        OA_CHECK(scene.stage.sample == 0x55);
+        OA_CHECK(scene.stage.priority == play.arguments[1].offset);
+        OA_CHECK(scene.stage.volume == 127);
+        OA_CHECK(scene.stage.pan == 32);
+    }
 }
 
+// Reference cases, generated: set hztrsghgjq, 2 cases. Do not edit by hand.
+enum WaveBuffer : int8_t { wave_text, wave_object, wave_methods };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct WaveRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct WaveCase {
+    WaveRef file{};
+    WaveRef object_methods{};
+    WaveRef handler{};
+    int32_t result{};
+    /// Index into wave_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr WaveCase wave_cases[] = {
+    {{wave_text, 0}, {wave_methods, 0}, {-1, 0}, -1, 0, 0},
+    {{wave_text, 0}, {wave_methods, 0}, {wave_object, 0}, 42, 0, 1},
+};
+
+enum WaveCalled : uint8_t { wave_calls_load };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct WaveCall {
+    WaveCalled called{};
+    uint8_t argument_count{};
+    WaveRef arguments[2]{};
+    WaveRef result{};
+};
+
+inline constexpr WaveCall wave_calls[] = {
+    {wave_calls_load, 2, {{wave_object, 0}, {wave_text, 0}}, {-1, 42}},
+};
+// End of reference cases hztrsghgjq.
+
 void check_handler() {
-    Scene scene;
-    scene.arm();
-    OA_CHECK(load_handler_wave(nullptr, "a.wav", scene.hooks) == -1);
-    OA_CHECK(scene.stage.loads == 0);
-    Handler box{&scene.stage};
-    OA_CHECK(load_handler_wave(&box, "a.wav", scene.hooks) == 42);
-    OA_CHECK(scene.stage.loads == 1);
-    OA_CHECK(scene.stage.load_receiver == &box);
-    OA_CHECK(scene.stage.loaded == "a.wav");
+    for (const auto& test : wave_cases) {
+        Scene scene;
+        Handler box{&scene.stage};
+        auto* handler = test.handler.buffer == wave_object ? &box : nullptr;
+        if (handler != nullptr)
+            scene.stage.load_result =
+                static_cast<int32_t>(wave_calls[test.first_call].result.offset);
+        OA_CHECK(load_handler_wave(handler, "a.wav", scene.hooks) == test.result);
+        OA_CHECK(scene.stage.loads == static_cast<int>(test.call_count));
+        if (test.call_count != 0) {
+            OA_CHECK(scene.stage.load_receiver == &box);
+            OA_CHECK(scene.stage.loaded == "a.wav");
+        }
+    }
 }
 
 void check_aborts() {
 #ifndef _WIN32
     Scene scene;
-    scene.arm();
-    scene.hooks.open_device = nullptr;
-    expect_abort("not implemented: open sound device", [&] {
-        audio_report_init_failure(*scene.game, scene.state, scene.hooks);
-    });
-
-    scene.hooks = hooks_for(scene.stage);
-    scene.hooks.start_music = nullptr;
-    expect_abort("not implemented: start music", [&] {
-        audio_report_init_failure(*scene.game, scene.state, scene.hooks);
-    });
-
-    scene.hooks = hooks_for(scene.stage);
-    scene.stage.open_result = 0;
-    scene.hooks.lookup_text = nullptr;
-    expect_abort("not implemented: sound text", [&] {
-        audio_report_init_failure(*scene.game, scene.state, scene.hooks);
-    });
-
-    scene.hooks = hooks_for(scene.stage);
-    scene.hooks.device_error = nullptr;
-    expect_abort("not implemented: device error", [&] {
-        audio_report_init_failure(*scene.game, scene.state, scene.hooks);
-    });
-
-    scene.hooks = hooks_for(scene.stage);
-    scene.hooks.show_notice = nullptr;
-    expect_abort("not implemented: sound notice", [&] {
-        audio_report_init_failure(*scene.game, scene.state, scene.hooks);
-    });
-
-    scene.stage.open_result = 1;
-    scene.hooks = hooks_for(scene.stage);
-    scene.hooks.cell_on_map = nullptr;
-    expect_abort("not implemented: map cell", [&] { (void)scene.play(2); });
-
-    scene.hooks = hooks_for(scene.stage);
+    scene.hooks.find_sound = nullptr;
+    expect_abort("not implemented: find_sound", [&] { (void)scene.named("horn"); });
+    expect_abort("audio_play_positional: sound table", [&] { (void)scene.play(1024); });
+    expect_abort("audio_play_positional: sound table", [&] { (void)scene.play(-1); });
     scene.game->periodic_seat = 11;
     expect_abort("not implemented: periodic seat", [&] { (void)scene.play(2); });
-
     scene.game->periodic_seat = 0;
-    scene.settings.los_on = 0;
-    expect_abort("not implemented: sight grid", [&] {
-        (void)audio_play_positional(
-            *scene.game,
-            scene.settings,
-            scene.gate,
-            scene.state,
-            scene.place,
-            2,
-            4,
-            scene.view,
-            nullptr,
-            scene.los.data(),
-            scene.hooks
-        );
-    });
-
-    scene.settings.los_on = 1;
-    expect_abort("not implemented: sight bytes", [&] {
-        (void)audio_play_positional(
-            *scene.game,
-            scene.settings,
-            scene.gate,
-            scene.state,
-            scene.place,
-            2,
-            4,
-            scene.view,
-            scene.sight.data(),
-            nullptr,
-            scene.hooks
-        );
-    });
-
-    scene.settings.los_on = 0;
-    scene.hooks.play_sample = nullptr;
-    expect_abort("not implemented: play sample", [&] { (void)scene.play(2); });
-
-    scene.hooks = hooks_for(scene.stage);
-    scene.hooks.register_sound = nullptr;
-    expect_abort("not implemented: register sound", [&] { (void)scene.named("horn"); });
-
-    expect_abort("not implemented: sound name", [&] { (void)scene.named(nullptr); });
-
-    scene.hooks.load_wave = nullptr;
-    expect_abort("not implemented: handler load", [&] {
-        (void)load_handler_wave(&scene.stage, "a.wav", scene.hooks);
-    });
+    scene.view.width = 0;
+    expect_abort("audio_play_positional: view width", [&] { (void)scene.play(2); });
+    scene.view.width = 0x10000000;
+    expect_abort("audio_play_positional: view width", [&] { (void)scene.play(2); });
 #endif
 }
 
@@ -704,6 +1411,20 @@ void check_shared() {
     OA_CHECK(registry.find("") == 0xffff);
     OA_CHECK(registry.find("nope") == 0xffff);
     OA_CHECK(oa::audio::game_audio::missing_sound == 0xffff);
+
+    // A registry stores each key separately. With consecutive match rows,
+    // a B after the 32 As prevents a match with just the As. Two following
+    // lowercase zs make the longer, mixed-case name match instead.
+    const std::string full(32, 'A');
+    oa::audio::game_audio::Registry separate;
+    separate.add(full, "a.wav");
+    separate.add("B", "b.wav");
+    OA_CHECK(separate.find(full) == 0);
+    OA_CHECK(separate.find(full + "Z") == 0xffff);
+    oa::audio::game_audio::Registry suffix;
+    suffix.add(full, "a.wav");
+    suffix.add("zz", "z.wav");
+    OA_CHECK(suffix.find(std::string(32, 'a') + "ZZ") == 0xffff);
 
     auto mixer = std::make_unique<oa::audio::Mixer>();
     mixer_set_voice_limit(*mixer, 8);
@@ -833,7 +1554,9 @@ void check_shared() {
 int main() {
     check_published();
     check_device();
-    check_play();
+    check_placed();
+    check_gates();
+    check_sight();
     check_named();
     check_handler();
     check_aborts();

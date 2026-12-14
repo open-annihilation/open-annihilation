@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/audio/sound.hpp"
 
+#include "oa/kingdoms/sim/map/terrain.hpp"
 #include "oa/kingdoms/sim/visibility/sight.hpp"
 
 #include <string>
@@ -24,41 +25,6 @@ Fn* need(Fn* fn, const char* name) {
     return fn;
 }
 
-int32_t whole_cell(int32_t fixed) noexcept {
-    const uint32_t bias = static_cast<uint32_t>(fixed >> 31) & cell_bias;
-    const uint32_t sum = static_cast<uint32_t>(fixed) + bias;
-    return static_cast<int32_t>(sum) >> cell_shift;
-}
-
-unsigned char fold_letter(unsigned char letter) noexcept {
-    if (letter >= 'A' && letter <= 'Z')
-        return static_cast<unsigned char>(letter + ('a' - 'A'));
-    return letter;
-}
-
-bool same_key(const char* key, const char* name) noexcept {
-    for (int32_t i = 0; i < OA_KINGDOMS_SOUND_NAME_BYTES; ++i) {
-        const unsigned char left = fold_letter(static_cast<unsigned char>(key[i]));
-        const unsigned char right = fold_letter(static_cast<unsigned char>(name[i]));
-        if (left != right)
-            return false;
-        if (left == 0)
-            return true;
-    }
-    return true;
-}
-
-int32_t find_sound_key(const KingdomsGame& game, const char* name) noexcept {
-    for (int32_t index = 0; index < game.sound_count; ++index) {
-        const char* key = game.sound_key[index];
-        if (key[0] == '\0')
-            continue;
-        if (same_key(key, name))
-            return index;
-    }
-    return missing_sound_index;
-}
-
 const char* text_or_stop(const char* text, const char* name) {
     if (text == nullptr)
         not_implemented(name);
@@ -68,7 +34,10 @@ const char* text_or_stop(const char* text, const char* name) {
 } // namespace
 
 std::span<const std::string_view> not_implemented_playback() noexcept {
-    return {};
+    static constexpr std::string_view pending[] = {
+        "find_sound", "play_sample", "mixer_evict_oldest_voice", "open_device"
+    };
+    return pending;
 }
 
 void audio_report_init_failure(
@@ -82,15 +51,13 @@ void audio_report_init_failure(
         return;
     }
     state.sound_failed = 1;
-    const char* message = text_or_stop(
+    std::string body = text_or_stop(
         need(hooks.lookup_text, "sound text")(hooks.context, "SOUND_INIT_ERROR_MESSAGE"),
         "sound text"
     );
-    const char* error =
-        text_or_stop(need(hooks.device_error, "device error")(hooks.context), "device error");
+    body += text_or_stop(need(hooks.device_error, "device error")(hooks.context), "device error");
     const char* title =
         text_or_stop(hooks.lookup_text(hooks.context, "GENERIC_ERROR_TITLE"), "sound text");
-    const std::string body = std::string(message) + error;
     need(hooks.show_notice, "sound notice")(hooks.context, title, body.c_str());
 }
 
@@ -103,17 +70,17 @@ int32_t audio_play_positional(
     int32_t index,
     int32_t priority,
     ViewCells view,
+    std::span<const sim::map::MapPlot> plots,
     const uint16_t* sight,
     const uint8_t* los,
     const PlaybackHooks& hooks
 ) {
-    if (index == missing_sound_index ||
-        static_cast<uint32_t>(index) >= OA_KINGDOMS_SOUND_SLOT_COUNT || gate.armed == 0 ||
-        gate.mark == 0 || state.sound_failed != 0)
+    if (index == missing_sound_index || gate.armed == 0 || gate.mark == 0 ||
+        state.sound_failed != 0)
         return 0;
-    if (need(hooks.cell_on_map, "map cell")(
-            hooks.context, whole_cell(place.x), whole_cell(place.z)
-        ) == 0)
+    if (static_cast<uint32_t>(index) >= OA_KINGDOMS_SOUND_SLOT_COUNT)
+        not_implemented("audio_play_positional: sound table index");
+    if (sim::map::map_plot_cell(game, plots, whole_cell(place.x), whole_cell(place.z)) == nullptr)
         return 0;
     if (game.periodic_seat >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
         not_implemented("periodic seat");
@@ -127,6 +94,8 @@ int32_t audio_play_positional(
     const MapPoint point{place.x, place.y, place.z};
     if (!local_seat_sees_point(seat, point, settings, sight, los, game.periodic_seat))
         return 0;
+    if (static_cast<uint32_t>(view.width) * units_per_cell == 0)
+        not_implemented("audio_play_positional: view width");
     const int32_t x = static_cast<int32_t>(world_short(place.x));
     const int32_t z = static_cast<int32_t>(world_short(place.z));
     const PlacedLevel level = placed_level(x, z, game.view_x, game.view_y, view.width, view.height);
@@ -144,17 +113,18 @@ int32_t play_named_at(
     const char* name,
     int32_t priority,
     ViewCells view,
+    std::span<const sim::map::MapPlot> plots,
     const uint16_t* sight,
     const uint8_t* los,
     const PlaybackHooks& hooks
 ) {
     if (name == nullptr)
         not_implemented("sound name");
-    int32_t index = find_sound_key(game, name);
+    int32_t index = need(hooks.find_sound, "find_sound")(hooks.context, name);
     if (index == missing_sound_index)
         index = need(hooks.register_sound, "register sound")(hooks.context, name);
     return audio_play_positional(
-        game, settings, gate, state, place, index, priority, view, sight, los, hooks
+        game, settings, gate, state, place, index, priority, view, plots, sight, los, hooks
     );
 }
 

@@ -485,8 +485,6 @@ struct SoundLog {
     const SoundRow* row{};
     const char* first{"unset"};
     const char* second{};
-    int32_t cell_x{};
-    int32_t cell_z{};
     uint32_t sample{};
     int32_t volume{};
     int32_t priority{};
@@ -511,13 +509,6 @@ int32_t log_resolve(void* context, const char* first, const char* second) {
     log->first = first;
     log->second = second;
     return log->resolved;
-}
-
-int32_t log_cell(void* context, int32_t cell_x, int32_t cell_z) {
-    auto* log = static_cast<SoundLog*>(context);
-    log->cell_x = cell_x;
-    log->cell_z = cell_z;
-    return 1;
 }
 
 int32_t log_sample(
@@ -555,6 +546,7 @@ void log_play(
         sound_index,
         priority,
         playback.view,
+        playback.plots,
         playback.sight,
         playback.los,
         playback.hooks
@@ -573,6 +565,7 @@ struct SoundScene {
     sound::SoundGate gate{1, 1};
     sound::PlaybackState state{};
     sound::SoundPlace place{100 << 16, 0, 200 << 16};
+    oa::kingdoms::sim::map::MapPlot plots[7 * 13]{};
     uint16_t sight[64]{};
     uint8_t los[64]{};
     sound::PlaybackHooks playback_hooks{};
@@ -591,7 +584,8 @@ struct SoundScene {
         sight[51] = 1;
         los[51] = 1;
         playback_hooks.context = &log;
-        playback_hooks.cell_on_map = log_cell;
+        game->map_tiles_x = 7;
+        game->map_tiles_y = 13;
         playback_hooks.play_sample = log_sample;
     }
 
@@ -599,7 +593,15 @@ struct SoundScene {
 
     SoundPlayback playback() {
         return SoundPlayback{
-            *game, settings, gate, state, sound::ViewCells{40, 30}, sight, los, playback_hooks
+            *game,
+            settings,
+            gate,
+            state,
+            sound::ViewCells{40, 30},
+            plots,
+            sight,
+            los,
+            playback_hooks
         };
     }
 
@@ -621,8 +623,6 @@ void expect_played(const SoundLog& log, uint32_t sample) {
     OA_CHECK(log.pan == 32);
     OA_CHECK(log.priority == 4);
     OA_CHECK(log.flag == 0);
-    OA_CHECK(log.cell_x == 6);
-    OA_CHECK(log.cell_z == 12);
 }
 
 void check_named_sound() {
