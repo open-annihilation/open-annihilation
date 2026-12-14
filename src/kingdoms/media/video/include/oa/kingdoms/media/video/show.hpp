@@ -8,6 +8,7 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/ui.hpp"
+#include "oa/kingdoms/present/core/render_core_01.hpp"
 
 #include <array>
 #include <cstddef>
@@ -103,30 +104,106 @@ OA_ASSERT_OFFSET(SideMovieButton, mission_number, 0x99);
 /// owning store. Shutdown leaves the table references and flags in place.
 /// The intervening blocks are carried unchanged.
 struct DisplayTables {
-    uint8_t block_before_tables[0x24]{};
+    uint32_t startup_words[3]{};
+    uint8_t reserved_before_alpha[0x18]{};
     oa_ref32 alpha{}; ///< blend table, 65536 bytes
     oa_ref32 shade{}; ///< darkening table, 8192 bytes
     oa_ref32 light{}; ///< brightening table, 8192 bytes
     oa_ref32 gray{};  ///< gray table, 256 bytes
     oa_ref32 blue{};  ///< underwater table, 256 bytes
-    uint8_t block_after_tables[0x18]{};
+    uint32_t width{};
+    uint32_t height{};
+    uint32_t surface_ready{};
+    uint32_t reserved_before_scale{};
+    uint32_t time_scale{};
+    uint32_t mouse_trails{};
     uint32_t colour_flags{}; ///< colour_table_alpha through colour_table_blue
-    uint8_t block_before_search[0x596]{};
+    uint32_t key_capacity{};
+    uint8_t key_ring[0x78]{};
+    uint32_t key_read{};
+    uint32_t key_write{};
+    uint32_t mouse_capacity{};
+    oa_ref32 mouse_events{};
+    uint32_t mouse_read{};
+    uint32_t mouse_write{};
+    present::core::CursorSample mouse{};
+    uint32_t hide_count{};
+    oa_ref32 cursor{};
+    int32_t cursor_x{};
+    int32_t cursor_y{};
+    oa_ref32 saved_cursor[3]{};
+    uint32_t cursor_thread{};
+    uint32_t cursor_started{};
+    uint32_t cursor_enabled{};
+    uint32_t stop_cursor{};
+    uint32_t elapsed_ms{};
+    uint32_t last_ms{};
+    uint32_t frames{};
+    uint32_t frame_rate{};
+    int32_t clip_left{};
+    int32_t clip_top{};
+    int32_t clip_right{};
+    int32_t clip_bottom{};
+    uint32_t view_width{};
+    uint32_t view_height{};
+    uint16_t view_flags{};
+    uint8_t reserved_before_caption[0x10]{};
+    char caption[128]{};
+    uint32_t palette[256]{};
+    float palette_scale{};
     oa_ref32 mounted_files{}; ///< file search cleared by the file service
 };
 
 #pragma pack(pop)
 
 OA_ASSERT_SIZE(DisplayTables, 0x5ee);
-OA_ASSERT_OFFSET(DisplayTables, block_before_tables, 0);
+OA_ASSERT_OFFSET(DisplayTables, startup_words, 0x0);
+OA_ASSERT_OFFSET(DisplayTables, reserved_before_alpha, 0xc);
 OA_ASSERT_OFFSET(DisplayTables, alpha, 0x24);
 OA_ASSERT_OFFSET(DisplayTables, shade, 0x28);
 OA_ASSERT_OFFSET(DisplayTables, light, 0x2c);
 OA_ASSERT_OFFSET(DisplayTables, gray, 0x30);
 OA_ASSERT_OFFSET(DisplayTables, blue, 0x34);
-OA_ASSERT_OFFSET(DisplayTables, block_after_tables, 0x38);
+OA_ASSERT_OFFSET(DisplayTables, width, 0x38);
+OA_ASSERT_OFFSET(DisplayTables, height, 0x3c);
+OA_ASSERT_OFFSET(DisplayTables, surface_ready, 0x40);
+OA_ASSERT_OFFSET(DisplayTables, reserved_before_scale, 0x44);
+OA_ASSERT_OFFSET(DisplayTables, time_scale, 0x48);
+OA_ASSERT_OFFSET(DisplayTables, mouse_trails, 0x4c);
 OA_ASSERT_OFFSET(DisplayTables, colour_flags, 0x50);
-OA_ASSERT_OFFSET(DisplayTables, block_before_search, 0x54);
+OA_ASSERT_OFFSET(DisplayTables, key_capacity, 0x54);
+OA_ASSERT_OFFSET(DisplayTables, key_ring, 0x58);
+OA_ASSERT_OFFSET(DisplayTables, key_read, 0xd0);
+OA_ASSERT_OFFSET(DisplayTables, key_write, 0xd4);
+OA_ASSERT_OFFSET(DisplayTables, mouse_capacity, 0xd8);
+OA_ASSERT_OFFSET(DisplayTables, mouse_events, 0xdc);
+OA_ASSERT_OFFSET(DisplayTables, mouse_read, 0xe0);
+OA_ASSERT_OFFSET(DisplayTables, mouse_write, 0xe4);
+OA_ASSERT_OFFSET(DisplayTables, mouse, 0xe8);
+OA_ASSERT_OFFSET(DisplayTables, hide_count, 0x100);
+OA_ASSERT_OFFSET(DisplayTables, cursor, 0x104);
+OA_ASSERT_OFFSET(DisplayTables, cursor_x, 0x108);
+OA_ASSERT_OFFSET(DisplayTables, cursor_y, 0x10c);
+OA_ASSERT_OFFSET(DisplayTables, saved_cursor, 0x110);
+OA_ASSERT_OFFSET(DisplayTables, cursor_thread, 0x11c);
+OA_ASSERT_OFFSET(DisplayTables, cursor_started, 0x120);
+OA_ASSERT_OFFSET(DisplayTables, cursor_enabled, 0x124);
+OA_ASSERT_OFFSET(DisplayTables, stop_cursor, 0x128);
+OA_ASSERT_OFFSET(DisplayTables, elapsed_ms, 0x12c);
+OA_ASSERT_OFFSET(DisplayTables, last_ms, 0x130);
+OA_ASSERT_OFFSET(DisplayTables, frames, 0x134);
+OA_ASSERT_OFFSET(DisplayTables, frame_rate, 0x138);
+OA_ASSERT_OFFSET(DisplayTables, clip_left, 0x13c);
+OA_ASSERT_OFFSET(DisplayTables, clip_top, 0x140);
+OA_ASSERT_OFFSET(DisplayTables, clip_right, 0x144);
+OA_ASSERT_OFFSET(DisplayTables, clip_bottom, 0x148);
+OA_ASSERT_OFFSET(DisplayTables, view_width, 0x14c);
+OA_ASSERT_OFFSET(DisplayTables, view_height, 0x150);
+OA_ASSERT_OFFSET(DisplayTables, view_flags, 0x154);
+OA_ASSERT_OFFSET(DisplayTables, reserved_before_caption, 0x156);
+OA_ASSERT_OFFSET(DisplayTables, caption, 0x166);
+OA_ASSERT_OFFSET(DisplayTables, palette, 0x1e6);
+OA_ASSERT_OFFSET(DisplayTables, palette_scale, 0x5e6);
 OA_ASSERT_OFFSET(DisplayTables, mounted_files, 0x5ea);
 
 struct MovieStorage;
@@ -165,6 +242,8 @@ struct SideMovieHooks {
     const CampaignMovieHooks* campaign{};
 };
 
+struct DisplayOwner;
+
 /// Releases the display around the colour tables. An unset call ends the
 /// program and names the call.
 ///
@@ -172,9 +251,8 @@ struct SideMovieHooks {
 struct ShutdownHooks {
     void* context{};
 
-    /// Releases the display. The release finds the display itself. No further
-    /// arguments. The result is ignored.
-    void (*release_display)(void* context){};
+    /// Active display and its worker resources, required during shutdown.
+    const DisplayOwner* owner{};
 
     /// Frees the file search on the display and clears mounted_files.
     ///
@@ -227,7 +305,7 @@ void video_shutdown_preamble() noexcept;
 
 /// Releases the display, file search and tables, then restores mouse trails.
 ///
-/// The preamble runs first. The display release finds its own object. The
+/// The preamble runs first. The active display is released next. The
 /// file search is freed next. Then shade, alpha, light, gray and blue are
 /// released, in that order, when their bits in colour_flags are set. A null
 /// reference still reaches the owning store. Table references and flags stay

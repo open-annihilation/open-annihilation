@@ -21,3 +21,33 @@ A side button opens four menu clips. `video_open_bink_slots` builds each path fr
 Two full-screen services remain pending. `video_play_bink` needs a screen clear and sometimes one last draw on a character key. The shared loop stops immediately and returns zero on normal completion, where Kingdoms reports one. `video_play_metagame_movie` joins five files without checking their headers or lengths. The shared reader validates both before joining them. `not_implemented_routines()` returns these two names. `not_implemented` prints `not implemented:` and the name, then ends the program.
 
 `kingdoms-media-video` checks clip lifetime, frame timing, picture contents, drawing order, campaign paths, the shared playback and file rules, and the diagnostic for an absent service. `kingdoms-media-video-show` checks the four menu-clip paths, the mission number read back before the side movie, the advance byte and wraparound, display shutdown order, table ownership and mouse trails. A missing service ends the program and names the service. `kingdoms-media-video-data` skips when the installation is absent. Against the installation it checks that `intro_movie`, `credits_movie`, `victory_movie`, `post_credits_movie` and `load_screen_movie` each name a file, compared without regard to case; that `side_movie_pattern`, filled with each side name the installation has a movie for, names a file; and that exactly `interface_movie_pieces` numbered interface-movie files exist, from 1.
+
+## Display and movie lifetime
+
+The frontend target `oa-kingdoms-ui-frontend-movie` supplies
+`video_alloc_movie_player` in `oa/kingdoms/ui/frontend/movie_player.hpp`.
+It gives the match a reference into the renderer's
+`ImageBuffers`. It calls `ui_init_movie_player` with the resolved audio driver
+and frontend sound services. The match owner stores the returned reference
+in its movie player slot and keeps the pixels in the same store.
+Closing releases the movie, the renderer surface under lock,
+then the pixels. Freeing the player leaves the match slot alone.
+
+`video_reset_view_640x480` sets the inclusive clip and the default palette
+scale. `video_init_display` selects the display, saves and disables mouse
+trails, configures input and file search, and allocates the selected colour
+tables. At shutdown, `DisplayOwner` supplies the active display, queue store,
+lock and cursor services. The active display releases its worker and images
+before the settings lose their file search and tables. The platform owns the
+worker and its event. Keep its hooks, display and lock alive until it stops.
+The worker acknowledges shutdown by clearing the stop request. After twenty
+100 ms waits, release continues even without acknowledgement.
+
+`video_set_time_scale` resets ten countdown slots. A tick takes two samples,
+using the second as the next starting point. Each expired action runs once
+and can change its period before the reload. Frame rate uses unscaled
+milliseconds and publishes only after the window exceeds one second.
+
+`kingdoms-media-video-display` checks player lifetime, table ownership,
+cursor contention and timeout, clock wraparound and frame window boundaries
+without starting a worker or opening a window.

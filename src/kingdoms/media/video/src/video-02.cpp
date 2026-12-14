@@ -70,7 +70,10 @@ void video_shutdown_display(
     DisplayTables& display, uint32_t trail_count, const ShutdownHooks& hooks
 ) {
     video_shutdown_preamble();
-    need(hooks.release_display, "release_display")(hooks.context);
+    if (!hooks.owner)
+        not_implemented("release_display");
+    const auto& owner = *hooks.owner;
+    video_release_display(owner.active.state, owner.buffers, owner.lock, owner.cursor);
     need(hooks.release_search, "release_search")(hooks.context, display);
     auto* const release_table = need(hooks.release_table, "release_table");
     const oa::present::display_tables::OwnedTable<DisplayTables, oa_ref32> tables[] = {

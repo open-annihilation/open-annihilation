@@ -693,6 +693,7 @@ void check_side_movie() {
 struct ShutdownStore {
     const ShutdownCase& sample;
     video::DisplayTables& display;
+    video::Display active{};
     // The preamble has no external effects. The first observable call is
     // the display release that follows it.
     uint32_t next_call = 1;
@@ -707,14 +708,19 @@ struct ShutdownStore {
     }
 };
 
-void release_display(void* context) {
+void acknowledge_stop(void* context, uint32_t delay) {
     auto& store = *static_cast<ShutdownStore*>(context);
     store.next(shutdown_calls_release_display);
+    OA_CHECK(delay == 100);
+    OA_CHECK(store.active.state.stop_cursor == 1);
+    store.active.state.stop_cursor = 0;
     OA_CHECK(store.display.mounted_files == store.sample.display_search);
 }
 
 void release_search(void* context, video::DisplayTables& display) {
     auto& store = *static_cast<ShutdownStore*>(context);
+    OA_CHECK(store.active.state.cursor_thread == 0);
+    OA_CHECK(store.active.state.mouse_events == 0);
     const auto& call = store.next(shutdown_calls_release_search);
     OA_CHECK(call.arguments[0].buffer == store.sample.record.buffer);
     OA_CHECK(call.arguments[0].offset == store.sample.record.offset);
@@ -739,7 +745,7 @@ void restore_trails(void* context, uint32_t action, uint32_t count, void* extra,
     OA_CHECK(profile == call.arguments[3].offset);
 }
 
-void run_shutdown(const ShutdownCase& sample, video::ShutdownHooks hooks) {
+void run_shutdown(const ShutdownCase& sample, video::ShutdownHooks hooks, bool with_owner = true) {
     // Consecutive packed displays need not start on a word boundary.
     alignas(uint32_t) video::DisplayTables displays[2]{};
     auto& display = displays[1];
@@ -754,6 +760,16 @@ void run_shutdown(const ShutdownCase& sample, video::ShutdownHooks hooks) {
     expected.mounted_files = 0;
 
     ShutdownStore store{sample, display};
+    video::ImageBuffers buffers;
+    store.active.state.mouse_events = buffers.allocate(16);
+    store.active.state.cursor_thread = 1;
+    video::CursorLock lock{};
+    video::CursorHooks cursor{};
+    cursor.context = &store;
+    cursor.sleep = acknowledge_stop;
+    const video::DisplayOwner owner{store.active, buffers, lock, cursor};
+    if (with_owner)
+        hooks.owner = &owner;
     hooks.context = &store;
     OA_CHECK(shutdown_calls[sample.first_call].called == shutdown_calls_preamble);
     video::video_shutdown_display(display, sample.settings_trails, hooks);
@@ -768,7 +784,7 @@ void run_shutdown(const ShutdownCase& sample, video::ShutdownHooks hooks) {
 }
 
 constexpr video::ShutdownHooks shutdown_services{
-    nullptr, release_display, release_search, release_table, restore_trails
+    nullptr, nullptr, release_search, release_table, restore_trails
 };
 
 #ifndef _WIN32
@@ -874,7 +890,9 @@ int main() {
     expect_named_end("select_mission", select_unset);
     expect_named_end("mission_number", number_unset);
     expect_named_end("play_named_movie", play_unset);
-    expect_named_end("release_display", shutdown_unset<&video::ShutdownHooks::release_display>);
+    expect_named_end("release_display", [] {
+        run_shutdown(shutdown_cases[0], shutdown_services, false);
+    });
     expect_named_end("release_search", shutdown_unset<&video::ShutdownHooks::release_search>);
     expect_named_end("release_table", shutdown_unset<&video::ShutdownHooks::release_table>);
     expect_named_end(

@@ -23,6 +23,15 @@ target_link_libraries(oa-kingdoms-ui-frontend
   PRIVATE oa-options oa-base-text)
 target_compile_features(oa-kingdoms-ui-frontend PUBLIC cxx_std_20)
 
+# Movie creation joins the frontend sound services to the video store.
+add_library(oa-kingdoms-ui-frontend-movie src/movie_player.cpp)
+add_library(oa::kingdoms::ui::frontend_movie ALIAS oa-kingdoms-ui-frontend-movie)
+target_include_directories(oa-kingdoms-ui-frontend-movie PUBLIC include)
+target_link_libraries(oa-kingdoms-ui-frontend-movie
+  PUBLIC oa-kingdoms-ui-frontend oa-kingdoms-media-video
+  PRIVATE oa-options)
+target_compile_features(oa-kingdoms-ui-frontend-movie PUBLIC cxx_std_20)
+
 if(BUILD_TESTING)
   add_executable(oa-kingdoms-ui-frontend-test
     tests/ui-frontend-01_test.cpp
