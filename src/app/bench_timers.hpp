@@ -202,7 +202,7 @@ struct CardFrameCounts {
     double batches{};
     double draw_calls{};      ///< SDL geometry calls
     double triangles{};       ///< triangles those calls drew
-    double target_switches{}; ///< render targets bound, each of which runs SDL's queue
+    double target_switches{}; ///< render targets bound; a change of target runs SDL's queue
     double queued_vertices{}; ///< vertices SDL copied into its queue, one an index drawn
     double page_bytes{};      ///< texel bytes sent to the card's pages
     double overlay_bytes{};   ///< bytes of the overlay's rows uploaded
