@@ -12,9 +12,7 @@ if(BUILD_TESTING)
     target_compile_definitions(oa-kingdoms-terrain-cache-castle
       PRIVATE $<$<CONFIG:Check>:OA_CASTLE_LINUX_CHECK>)
   endif()
-  if(WIN32)
-    target_link_libraries(oa-kingdoms-terrain-cache-castle PRIVATE oa-platform-shims)
-  endif()
+  target_link_libraries(oa-kingdoms-terrain-cache-castle PRIVATE oa-platform-shims)
   if(COMMAND oa_kingdoms_game_data_tests)
     # Separate processes give each cache size its own peak resident set.
     add_test(NAME kingdoms-terrain-cache-castle-data

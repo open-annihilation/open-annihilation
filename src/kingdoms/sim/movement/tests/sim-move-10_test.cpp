@@ -2755,7 +2755,7 @@ void expect_bytes(
     std::vector<std::vector<uint8_t>> seen;
     seen.reserve(rows.size());
     for (const Watched& row : rows) {
-        seen.emplace_back(row.before.size(), 0);
+        seen.emplace_back(row.before.size(), uint8_t{0});
     }
     for (uint32_t index = 0; index < count; ++index) {
         const Change& change = changes[first + index];

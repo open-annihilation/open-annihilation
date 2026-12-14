@@ -2791,7 +2791,7 @@ uint8_t h_named(void*, KingdomsWindow*, const char* name) {
 
 uint8_t h_class(void*, KingdomsWindow*, const char*) {
     note("class");
-    return g_class;
+    return static_cast<uint8_t>(g_class);
 }
 
 KingdomsWindow* h_window(void*, const char* name, const char*) {
@@ -3105,7 +3105,7 @@ int32_t h_mission_exists(void*, uint32_t, const char* name) {
 }
 
 uint8_t h_count_files(void*) {
-    return g_files;
+    return static_cast<uint8_t>(g_files);
 }
 
 uint8_t h_iron(void*) {

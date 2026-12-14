@@ -13,6 +13,7 @@
 
 #ifdef _WIN32
 #include "oa/platform/memory_status.hpp"
+#include "oa/platform/system.hpp"
 #else
 #include <sys/resource.h>
 #endif
@@ -22,6 +23,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -61,10 +63,11 @@ uint64_t peak_bytes() {
 }
 
 uint64_t limit(const char* name, uint64_t fallback) {
-    const char* value = std::getenv(name);
-    if (!value)
+    const std::optional<std::string> text = oa::platform::environment_value(name);
+    if (!text)
         return fallback;
-    const char* end = value + std::string_view(value).size();
+    const char* const value = text->data();
+    const char* const end = value + text->size();
     uint64_t result = 0;
     const auto parsed = std::from_chars(value, end, result);
     OA_CHECK(parsed.ec == std::errc{} && parsed.ptr == end);

@@ -565,7 +565,10 @@ void check_classes() {
         sample.definition.trait_flags = row.defn_traits;
         sample.definition.min_water_depth = row.defn_depth;
         const auto* candidate = row.candidate.buffer == build_class_unit ? &unit : nullptr;
-        OA_CHECK(sim_unit_matches_build_class(candidate, row.category, sample.hooks) == row.result);
+        OA_CHECK(
+            static_cast<uint8_t>(sim_unit_matches_build_class(candidate, row.category, sample.hooks)) ==
+            row.result
+        );
     }
 }
 
@@ -1197,7 +1200,7 @@ void check_sums() {
         int32_t position[3] = {-1, -1, -1};
         const bool matched =
             sim_average_squad_position(sample.helper, position, row.category, sample.hooks);
-        OA_CHECK(matched == row.result);
+        OA_CHECK(static_cast<uint8_t>(matched) == row.result);
         uint8_t expected[12];
         std::memset(expected, 0xff, sizeof(expected));
         for (uint32_t i = 0; i < row.change_count; ++i) {

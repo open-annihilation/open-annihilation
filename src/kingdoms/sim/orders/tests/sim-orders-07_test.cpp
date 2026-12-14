@@ -1363,7 +1363,7 @@ struct Strike {
     void check(const Case& row, const Change* changes) {
         auto expected = bytes(self);
         auto own = bytes(state);
-        auto other = bytes(paired);
+        auto paired_expected = bytes(paired);
         auto first = bytes(units[0]);
         auto second = bytes(units[1]);
         for (uint32_t i = 0; i < row.change_count; ++i) {
@@ -1374,7 +1374,7 @@ struct Strike {
                 OA_CHECK(change.buffer == strike_tick_units);
                 // Each list's state follows the four units at unit-sized intervals.
                 if (change.offset >= 5 * 312)
-                    other.at(change.offset - 5 * 312) = change.value;
+                    paired_expected.at(change.offset - 5 * 312) = change.value;
                 else if (change.offset >= 4 * 312)
                     own.at(change.offset - 4 * 312) = change.value;
                 else if (change.offset >= 312)
@@ -1392,7 +1392,7 @@ struct Strike {
         }
         OA_CHECK(bytes(self) == expected);
         OA_CHECK(bytes(state) == own);
-        OA_CHECK(bytes(paired) == other);
+        OA_CHECK(bytes(paired) == paired_expected);
         // A move can enqueue a new order. On a drain or drop the whole unit
         // must instead match the removal and transfer, including both heads.
         if (data.units_flagged)

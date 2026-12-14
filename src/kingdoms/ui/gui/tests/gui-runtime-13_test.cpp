@@ -4313,9 +4313,11 @@ const char* sought_name(const Case& c) {
 
 void check_class_names() {
     for (const auto& c : anim_class_name_cases)
-        OA_CHECK(anim_button_class_name_is(sought_name(c)) == c.result);
+        OA_CHECK(static_cast<uint8_t>(anim_button_class_name_is(sought_name(c))) == c.result);
     for (const auto& c : progress_class_name_cases)
-        OA_CHECK(anim_progress_bar_class_name_is(sought_name(c)) == c.result);
+        OA_CHECK(
+            static_cast<uint8_t>(anim_progress_bar_class_name_is(sought_name(c))) == c.result
+        );
 }
 
 void check_state_names() {
@@ -4455,7 +4457,7 @@ void check_press() {
             anim_press_calls_play,
             anim_press_calls_capture,
             -1,
-            [&](WidgetHooks& h) { OA_CHECK(anim_button_press(b, h) == c.result); }
+            [&](WidgetHooks& h) { OA_CHECK(static_cast<uint8_t>(anim_button_press(b, h)) == c.result); }
         );
     }
 }
@@ -4472,7 +4474,7 @@ void check_radio_press() {
             radio_press_calls_play,
             radio_press_calls_capture,
             -1,
-            [&](WidgetHooks& h) { OA_CHECK(active_radio_button_press(b, h) == c.result); }
+            [&](WidgetHooks& h) { OA_CHECK(static_cast<uint8_t>(active_radio_button_press(b, h)) == c.result); }
         );
     }
 }
@@ -4489,7 +4491,7 @@ void check_activate() {
             bink_activate_calls_play,
             bink_activate_calls_capture,
             bink_activate_calls_release,
-            [&](WidgetHooks& h) { OA_CHECK(bink_anim_button_activate(b, h) == c.result); }
+            [&](WidgetHooks& h) { OA_CHECK(static_cast<uint8_t>(bink_anim_button_activate(b, h)) == c.result); }
         );
     }
 }
@@ -4560,7 +4562,9 @@ void check_button_release() {
         if (c.call_count)
             ctx.release.take(anim_button_release_calls_release_capture);
         OA_CHECK(
-            anim_button_handle_release(b, c.msg_ref.buffer < 0 ? nullptr : &msg, hooks) == c.result
+            static_cast<uint8_t>(
+                anim_button_handle_release(b, c.msg_ref.buffer < 0 ? nullptr : &msg, hooks)
+            ) == c.result
         );
         ctx.release.done();
         OA_CHECK(ctx.desk.leading[5] == (c.call_count ? 0 : 30));
@@ -5619,9 +5623,9 @@ void check_left_up() {
         };
         const WindowMessage message{0, 0, c.event_x, c.event_y, 0};
         OA_CHECK(
-            active_radio_button_left_up(
+            static_cast<uint8_t>(active_radio_button_left_up(
                 r.button, c.message.buffer < 0 ? nullptr : &message, hooks
-            ) == c.result
+            )) == c.result
         );
         same(button, r.button);
         same(desk, r.desk);

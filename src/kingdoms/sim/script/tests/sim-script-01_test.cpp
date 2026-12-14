@@ -3064,7 +3064,7 @@ void check_walks() {
         alignas(4) std::array<uint8_t, 256> bytes{};
         oa_ref32 node = 16;
         oa_ref32 vertex = 184;
-        std::fill_n(bytes.begin() + 184, 60, 0xa5);
+        std::fill_n(bytes.begin() + 184, 60, uint8_t{0xa5});
         // The source and destination have the same model references.
         for (const auto offset : {16, 72, 128}) {
             const oa_ref32 model = offset == 16 ? 512u : offset == 72 ? 592u : 552u;
