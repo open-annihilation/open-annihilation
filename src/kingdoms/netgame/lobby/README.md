@@ -41,3 +41,18 @@ The match supplies `RosterHooks` for player info, controller changes, mission
 kind, localised strings and chat. A missing call stops the game when reached.
 `kingdoms-netgame-lobby-roster` checks the changes to seats and info blocks,
 the order of controller changes, the name limits and the saved account walk.
+
+## Network launch settings
+
+`lobby/settings.hpp` and `src/net-lobby-04.cpp` use the frontend's
+`FrontendMissionSetup` for both the launch profile and the live settings.
+`net_load_and_clamp_settings` resolves a bare filename beside the program,
+reads the profile and limits the player count, unit count, kingdom and team.
+A tournament locks the options. `net_apply_loaded_settings` copies the whole
+profile into play only for a nonzero status. `core_set_game_type` changes
+the live connection type for every request and the profile only for 1 to 4.
+
+The launch owner supplies the program path and profile reader through
+`SettingsHooks`. A missing service stops the game when reached.
+`kingdoms-netgame-lobby-settings` checks path selection, limits, failed
+reads, the live copy and connection changes.
