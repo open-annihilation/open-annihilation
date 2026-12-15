@@ -18,8 +18,8 @@ namespace oa::formats::objects3d {
 namespace {
 
 // Little-endian on-disk records: the object, vertex and primitive records in
-// file order. The reserved words are zero in every shipped model; they are
-// decoded but not used.
+// file order. The two reserved slots can name an extra string and corner data
+// when binding the records in place.
 constexpr int32_t kVersionSignature = 1;
 constexpr uint64_t kObjectFieldCount = 13;
 constexpr uint64_t kPrimitiveFieldCount = 8;
@@ -151,9 +151,12 @@ std::string read_name(ByteReader& reader, uint32_t offset) {
 class Parser {
   public:
 
-    explicit Parser(std::span<const std::byte> bytes) : r(bytes) {}
+    Parser(std::span<const std::byte> bytes, std::vector<ObjectOffsets>* offsets)
+        : r(bytes), offsets_(offsets) {}
 
     Decoded<Model> parse() {
+        if (offsets_)
+            offsets_->clear();
         if (r.size() < kObjectRecordBytes)
             return DecodeError{DecodeCode::truncated, 0, "3DO root header is truncated"};
         walk();
@@ -276,6 +279,15 @@ class Parser {
         const auto primitives_at = as_offset(h.offset_to_primitive_array);
         if (!check_array(r, primitives_at, primitive_count, kPrimitiveRecordBytes))
             return kNoObject;
+        if (offsets_) {
+            const auto secondary = as_offset(h.reserved);
+            if (secondary != 0) {
+                r.c_string_at(secondary, kMaxStringBytes - 1);
+                if (!r.ok())
+                    return kNoObject;
+            }
+            offsets_->push_back({at, name_at, secondary, vertices_at, primitives_at, {}});
+        }
         object.primitives.reserve(primitive_count);
         for (uint32_t i = 0; i < primitive_count; ++i) {
             const uint64_t p = static_cast<uint64_t>(primitives_at) + i * kPrimitiveRecordBytes;
@@ -309,6 +321,12 @@ class Parser {
             const auto texture_at = as_offset(raw.offset_to_texture_name);
             if (texture_at != 0 && !copy_name(texture_at, primitive.texture_name))
                 return kNoObject;
+            if (offsets_) {
+                const auto corners = as_offset(raw.reserved);
+                if (corners != 0 && !check_array(r, corners, n, sizeof(uint32_t)))
+                    return kNoObject;
+                offsets_->back().faces.push_back({corners, indices_at, texture_at});
+            }
             primitive.vertex_indices.reserve(n);
             for (uint32_t j = 0; j < n; ++j) {
                 const auto index_at = static_cast<uint64_t>(indices_at) + j * kVertexIndexBytes;
@@ -351,6 +369,7 @@ class Parser {
     }
 
     ByteReader r;
+    std::vector<ObjectOffsets>* offsets_{};
     Model model;
     uint64_t vertex_indices_copied_{}; ///< vertex indices the model has copied
     uint64_t name_bytes_copied_{};     ///< name bytes the model has copied
@@ -383,8 +402,8 @@ int32_t signed_high_word(int32_t value) {
 
 } // namespace
 
-Decoded<Model> load_3do(std::span<const std::byte> bytes) {
-    return Parser(bytes).parse();
+Decoded<Model> load_3do(std::span<const std::byte> bytes, std::vector<ObjectOffsets>* offsets) {
+    return Parser(bytes, offsets).parse();
 }
 
 Decoded<int32_t> maximum_height_fixed(const Model& model) {

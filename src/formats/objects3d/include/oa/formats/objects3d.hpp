@@ -66,6 +66,23 @@ struct Model {
     std::vector<Object> objects;
 };
 
+/// File positions for a primitive that will be bound in place.
+struct PrimitiveOffsets {
+    uint32_t corner_words{};
+    uint32_t vertex_indices{};
+    uint32_t texture_name{};
+};
+
+/// File positions for an object and its primitives, in file order.
+struct ObjectOffsets {
+    uint32_t header{};
+    uint32_t name{};
+    uint32_t secondary_string{};
+    uint32_t vertices{};
+    uint32_t primitives{};
+    std::vector<PrimitiveOffsets> faces;
+};
+
 /// Parses a 3DO model file into its object tree.
 ///
 /// Decoding is little-endian with bounded offsets and counts; the two
@@ -77,13 +94,17 @@ struct Model {
 /// copies at most 1,048,576 vertex indices and 1 MiB of names in all.
 ///
 /// @param bytes the whole file
+/// @param[out] offsets when supplied, record file positions in object order and
+///        validate optional secondary strings and per-corner words for in-place
+///        use. Discard the positions on failure
 /// @return the objects in preorder, root first, with stored (not negated)
 ///         coordinates; or the first error at its file offset: a truncated
 ///         record, array or name, an out-of-range vertex index, a name over
 ///         4,095 bytes, more than 65,536 objects, more vertex indices or
 ///         name bytes than a model may copy, an object reached twice or a
 ///         cycle
-[[nodiscard]] base::bytes::Decoded<Model> load_3do(std::span<const std::byte> bytes);
+[[nodiscard]] base::bytes::Decoded<Model>
+load_3do(std::span<const std::byte> bytes, std::vector<ObjectOffsets>* offsets = nullptr);
 
 /// Returns a model's height, the value of UnitDef.model_height.
 ///
