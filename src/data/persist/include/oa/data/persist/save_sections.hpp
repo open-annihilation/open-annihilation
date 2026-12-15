@@ -473,20 +473,8 @@ void save_find_unit_records(Bank* bank, std::span<int32_t> records);
 /// @param[in,out] bank bank to read
 void save_read_units(SaveContext* save, Bank* bank);
 
-// Image rows: width/height header then `height` rows of `width` bytes.
-struct ImageRows {
-    uint32_t width{};
-    uint32_t height{};
-    uint32_t stride{};
-    const uint8_t* pixels{};
-};
-
-/// Writes an image into the open blob from its start: width and height as
-/// 32-bit words, then `height` rows of `width` bytes.
-///
-/// @param image image to write
-/// @param[in,out] bank bank with an open account and blob
-void save_write_image_rows(const ImageRows* image, Bank* bank);
+using save_bank::ImageRows;
+using save_bank::save_write_image_rows;
 
 // Campaign, UI and mission data the Summary record needs.
 struct SummaryHooks {

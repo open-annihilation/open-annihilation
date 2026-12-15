@@ -198,20 +198,6 @@ uint8_t save_cell_height(const SaveContext* save, int16_t x, int16_t z) {
     return cell != nullptr ? cell[plot::height] : 0;
 }
 
-void save_write_image_rows(const ImageRows* image, Bank* bank) {
-    bank_blob_seek(bank, 0);
-    uint8_t header[8];
-    detail::store_le32(header, image->width);
-    detail::store_le32(header + 4, image->height);
-    bank_blob_write(bank, header, sizeof(header));
-    for (int32_t row = 0; row < static_cast<int32_t>(image->height); ++row)
-        bank_blob_write(
-            bank,
-            image->pixels + static_cast<std::size_t>(image->stride) * static_cast<std::size_t>(row),
-            image->width
-        );
-}
-
 bool save_write_game(
     SaveContext* save,
     const SummaryHooks* summary,

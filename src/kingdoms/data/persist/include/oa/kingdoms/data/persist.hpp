@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/kingdoms/data/persist/save-01.hpp"
+#include "oa/kingdoms/data/persist/save-02.hpp"
 
 #include <span>
 #include <string_view>

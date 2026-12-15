@@ -19,3 +19,13 @@ The optional listing beside a save is not supplied here. The list of saved games
 The saved-game checks load seven sight grids, check their digests, and compare every field and blob after writing and reading each bank. They also exercise short records, invalid blob ranges and a mismatched map.
 
 `kingdoms-data-persist` checks the sight-grid byte count, the command-line path, and that an unset hook ends the program. It also checks the block scramble, its inverse, and the chunk checksum against fixed bytes. `kingdoms-data-persist-saves-data` reads the suite's `kingdoms-saves` resource: `OA_REGRESSION_RESOURCES/kingdoms-saves` when that variable names it, otherwise the sibling of `OA_KINGDOMS_CORPUS_DIR`, otherwise `~/open-annihilation/regression-resources/kingdoms-saves`. It unpacks each save's name pool and checks that description against `savegame_description`. It skips when that folder is not installed.
+
+## Mission rows, scores and units
+
+`save_open_kingdoms_saved_game` opens the whole bank through the supplied file source. The mission catalogue uses `save_init_empty_blank_record` for an empty row and `save_read_campaign_mission` for a file under the player's SavedGames folder. The menu binds the Summary reader. The catalogue owns its counted strings and releases their storage together.
+
+`save_read_player_scores` and `save_write_player_scores` handle the clock, the local seat and the ten player accounts. Alliance rows include the eleventh seat. Loading clears pause and sets each player's own alliance. The match supplies player information, resource pools, mission kind and team operations.
+
+`save_write_units` stores live units in pool order. Each gets a script, two order lists numbered together, optional motion, current mana and a 235-byte record. The motion functions take the movement module's `Motion` and preserve the three high flags when loading. `save_read_units` accepts version 44, passing each saved slot to the unit resolver. A 233-byte record passes slot zero. Restoring a live unit still needs the resolver. Writing needs the simulation's script and order writers, squad queries and access to the unit's linked records. An absent required call stops with its name.
+
+`kingdoms-data-persist-sections` checks the bank description, catalogue text, player accounts, unit bytes, short records and the shared radar image writer, including rows with a negative pitch.
