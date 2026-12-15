@@ -6,10 +6,16 @@
 #include "oa/sim/match_runtime/construction_orders.hpp"
 #include "oa/data/mission_types.hpp"
 #include "oa/core/unit_def.h"
+#include "oa/sim/unit_tests_shared.hpp"
 #include <cstdint>
 
 namespace oa::sim::match_runtime {
 namespace {
+constexpr uint8_t command_can_load = 0x01;
+constexpr uint8_t command_can_repair = 0x02;
+constexpr uint8_t cargo_no_load = 0x08;
+constexpr uint8_t carrier_aircraft = 0x08;
+constexpr uint8_t occupancy_airborne = 2;
 constexpr uint8_t command_can_capture = 0x10; // second byte of UnitDef.abilities
 constexpr uint8_t command_can_reclaim = 0x04; // second byte of UnitDef.abilities
 constexpr uint8_t command_can_guard = 0x20;   // first byte of UnitDef.abilities
@@ -19,7 +25,7 @@ constexpr uint32_t type_aircraft = OA_UNIT_DEF_FLAG_CAN_FLY;
 std::string_view
 targeted_move(const CommandSource& source, const CommandTarget& target, uint8_t sea_level) {
     const bool enemy = !target.allied;
-    const bool flies = (source.flags_byte1 & 8u) != 0;
+    const bool flies = (source.flags_byte1 & carrier_aircraft) != 0;
     const bool aircraft = (source.type_flags & type_aircraft) != 0;
     if ((source.abilities_byte1 & command_can_capture) && enemy)
         return "Capture";
@@ -146,52 +152,26 @@ uint8_t combat_order_kind(std::string_view name) {
 }
 
 bool can_repair_target(const RepairEligibility& e) noexcept {
-    // Gate on source repair capability, target damage, occupancy, then
-    // the aircraft/waterline sea-level pairs.
-    if ((e.source_abilities_byte1 & 2) == 0)
-        return false;
-    if (e.target_health == e.target_max_health)
-        return false;
-    if (e.target_occupancy == 2)
-        return false;
-    const bool aircraft = (e.source_type_flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0;
-    const auto target_top =
-        static_cast<int32_t>(e.target_height) + static_cast<int32_t>(e.target_y);
-    if (aircraft && (e.source_type_flags & OA_UNIT_DEF_FLAG_AMPHIBIOUS) == 0)
-        if (target_top < static_cast<int32_t>(e.sea_level))
-            return false;
-    if (!aircraft) {
-        const auto floor =
-            static_cast<int32_t>(e.sea_level) - static_cast<int32_t>(e.source_waterline);
-        if (target_top < floor)
-            return false;
-    }
-    return true;
+    return unit_tests_shared::can_repair_target(
+        e,
+        {
+            .can_repair = (e.source_abilities_byte1 & command_can_repair) != 0,
+            .aircraft = (e.source_type_flags & type_aircraft) != 0,
+            .amphibious = (e.source_type_flags & OA_UNIT_DEF_FLAG_AMPHIBIOUS) != 0,
+            .target_allowed = e.target_occupancy != occupancy_airborne,
+        }
+    );
 }
 
 bool can_load_target(const LoadEligibility& e) noexcept {
-    // Target loadable, source carrier, spare capacity, footprint fit,
-    // occupancy, air/ground, above-sea, and finished-build gates.
-    if ((e.target_abilities_byte2 & 8) != 0)
-        return false;
-    if ((e.source_abilities_byte1 & 1) == 0)
-        return false;
-    if (e.loaded_count >= e.source_capacity)
-        return false;
-    if (!e.target_present)
-        return false;
-    if (e.target_footprint > e.source_size)
-        return false;
-    if (e.target_occupancy == 2)
-        return false;
-    if ((e.source_flags_byte1 & 8) == 0 && e.target_waterline >= 0)
-        return false;
-    const auto target_top =
-        static_cast<int32_t>(e.target_y_offset) + static_cast<int32_t>(e.target_y);
-    if (target_top <= static_cast<int32_t>(e.sea_level) << 16)
-        return false;
-    if (e.target_progress != 0.0F)
-        return false;
-    return true;
+    return unit_tests_shared::can_load_target(
+        e,
+        {
+            .can_load = (e.source_abilities_byte1 & command_can_load) != 0,
+            .aircraft = (e.source_flags_byte1 & carrier_aircraft) != 0,
+            .target_allowed = (e.target_abilities_byte2 & cargo_no_load) == 0 &&
+                              e.target_occupancy != occupancy_airborne,
+        }
+    );
 }
 } // namespace oa::sim::match_runtime

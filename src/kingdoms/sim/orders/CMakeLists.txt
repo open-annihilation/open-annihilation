@@ -49,6 +49,7 @@ target_link_libraries(oa-kingdoms-sim-orders
     oa::base::bytes
     oa::base::game_math
     oa::sim::unit_events
+    oa::sim::unit_tests_shared
     oa::kingdoms::sim::movement
     oa::kingdoms::sim::visibility
     oa::kingdoms::sim::ai

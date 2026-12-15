@@ -2,33 +2,23 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/mission_units.hpp"
-#include "oa/base/text.hpp"
+#include "oa/sim/unit_tests_shared/script.hpp"
 
-#include <cctype>
-#include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <utility>
 
 namespace oa::sim::mission_units {
 namespace {
 
-inline constexpr size_t token_bytes = 256;
+using unit_tests_shared::DecimalNumbers;
+using unit_tests_shared::ScriptEffect;
+using unit_tests_shared::token_bytes;
+using ArgumentReader = unit_tests_shared::ArgumentReader<DecimalNumbers>;
+
 inline constexpr double fixed_one = 65536.0;
 inline constexpr uint8_t schema_immunity_bit = data::campaign::mission_unit_flag::immunity;
 inline constexpr uint32_t percent = 100;
-
-// ASCII case-insensitive string equality.
-bool same_name(const char* a, const char* b) noexcept {
-    for (;; ++a, ++b) {
-        const int ca = std::tolower(static_cast<unsigned char>(*a));
-        const int cb = std::tolower(static_cast<unsigned char>(*b));
-        if (ca != cb)
-            return false;
-        if (ca == 0)
-            return true;
-    }
-}
 
 // Truncation toward zero through 64 bits keeping the low 32 bits; NaN and
 // out-of-range values give INT32_MIN.
@@ -37,75 +27,6 @@ int32_t truncate_to_i32(double value) noexcept {
         return INT32_MIN;
     return static_cast<int32_t>(static_cast<uint32_t>(static_cast<int64_t>(value)));
 }
-
-// Reads the fields of a script order's arguments in turn, as sscanf reads
-// " %f", " %d" and " %255[a-zA-Z0-9_.]": white space before a field is
-// skipped, a field that does not read leaves its value as it was, and no
-// field after it is read. `read` counts the fields read.
-struct ArgumentReader {
-    const char* at{};
-    int32_t read{};
-    bool stopped{};
-
-    // A number, as strtof reads one.
-    ArgumentReader& number(float& value) noexcept {
-        if (stopped)
-            return *this;
-        char* end = nullptr;
-        const float parsed = std::strtof(at, &end);
-        if (end == at) {
-            stopped = true;
-            return *this;
-        }
-        value = parsed;
-        at = end;
-        ++read;
-        return *this;
-    }
-
-    // A decimal integer, its low 32 bits kept.
-    ArgumentReader& integer(int32_t& value) noexcept {
-        if (stopped)
-            return *this;
-        char* end = nullptr;
-        const long long parsed = std::strtoll(at, &end, 10);
-        if (end == at) {
-            stopped = true;
-            return *this;
-        }
-        value =
-            static_cast<int32_t>(static_cast<uint32_t>(static_cast<unsigned long long>(parsed)));
-        at = end;
-        ++read;
-        return *this;
-    }
-
-    // A name of up to token_bytes - 1 letters, digits, dots and, when
-    // `underscores`, underscores.
-    ArgumentReader& name(char (&out)[token_bytes], bool underscores = true) noexcept {
-        if (stopped)
-            return *this;
-        while (std::isspace(static_cast<unsigned char>(*at)))
-            ++at;
-        const auto in_name = [underscores](char letter) {
-            return (letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z') ||
-                   (letter >= '0' && letter <= '9') || letter == '.' ||
-                   (underscores && letter == '_');
-        };
-        std::size_t length = 0;
-        while (length < token_bytes - 1 && in_name(at[length]))
-            ++length;
-        if (length == 0) {
-            stopped = true;
-            return *this;
-        }
-        std::memcpy(out, at, length);
-        out[length] = '\0';
-        at += length;
-        ++read;
-        return *this;
-    }
-};
 
 FixedVec3 map_point(float x, float z) noexcept {
     return FixedVec3{
@@ -167,27 +88,11 @@ bool has_movement_object(const Hooks& hooks, const Unit& unit) {
 } // namespace
 
 Unit* find_script_unit(const CreatedUnits& created, const char* name, const Unit* after) {
-    int32_t index = 0;
-    if (after != nullptr) {
-        index = 1;
-        if (created.count <= 0 || created.units[0] != after) {
-            for (;;) {
-                if (index >= created.count)
-                    return nullptr;
-                if (created.units[index++] == after)
-                    break;
-            }
+    return unit_tests_shared::find_script_unit(
+        created, name, after, [](const data::campaign::MissionUnit& row) {
+            return std::pair{row.ident, row.unit_name};
         }
-    }
-    for (; index < created.count; ++index) {
-        const data::campaign::MissionUnit& entry = created.schema[index];
-        Unit* unit = created.units[index];
-        if (entry.ident != nullptr && same_name(entry.ident, name) && unit != nullptr)
-            return unit;
-        if (entry.unit_name != nullptr && same_name(entry.unit_name, name) && unit != nullptr)
-            return unit;
-    }
-    return nullptr;
+    );
 }
 
 void run_unit_script(
@@ -197,203 +102,176 @@ void run_unit_script(
     ScriptPoint& point,
     const Hooks& hooks
 ) {
-    bool ordered = false;
-    bool explicit_selectable = false;
-    float& x = point.x;
-    float& z = point.z;
-    char token[token_bytes];
-    char args[token_bytes];
-    char name[token_bytes];
-    const char* cursor = script;
-    while (*cursor != '\0') {
-        while (std::isspace(static_cast<unsigned char>(*cursor)))
-            ++cursor;
-        size_t length = std::strcspn(cursor, ",");
-        const size_t copied = length < token_bytes - 1 ? length : token_bytes - 1;
-        std::memcpy(token, cursor, copied);
-        token[copied] = '\0';
-        cursor += length;
-        if (*cursor == ',')
-            ++cursor;
-        oa::base::text::copy_terminated(args, copied > 0 ? token + 1 : token);
-        switch (token[0]) {
+    const auto command = [&](Unit& actor, char letter, ArgumentReader fields) {
+        float& x = point.x;
+        float& z = point.z;
+        char name[token_bytes]{};
+        const char* args = fields.at;
+        switch (letter) {
         case 'a':
         case 'A': {
-            if (ArgumentReader{args}.number(x).number(z).read == 2) {
+            if (fields.number(x).number(z).read == 2) {
                 const FixedVec3 target = map_point(x, z);
                 queue(
                     hooks,
-                    order_for(hooks, OrderCategory::attack, unit, nullptr, &target),
-                    unit,
+                    order_for(hooks, OrderCategory::attack, actor, nullptr, &target),
+                    actor,
                     nullptr,
                     &target,
                     0,
                     0
                 );
-                ordered = true;
-                explicit_selectable = true;
-                break;
+                return ScriptEffect::explicit_selection;
             }
-            name[0] = '\0';
             ArgumentReader{args}.name(name);
             const uint16_t type = type_id(hooks, name);
             if (type == 0)
                 break;
-            queue_named(hooks, order_attack_type, unit, nullptr, nullptr, type, 0);
-            ordered = true;
-            break;
+            queue_named(hooks, order_attack_type, actor, nullptr, nullptr, type, 0);
+            return ScriptEffect::ordered;
         }
         case 'm':
         case 'M': {
-            ArgumentReader{args}.number(x).number(z);
+            fields.number(x).number(z);
             const FixedVec3 target = map_point(x, z);
             queue(
                 hooks,
-                order_for(hooks, OrderCategory::move, unit, nullptr, &target),
-                unit,
+                order_for(hooks, OrderCategory::move, actor, nullptr, &target),
+                actor,
                 nullptr,
                 &target,
                 0,
                 0
             );
-            ordered = true;
-            break;
+            return ScriptEffect::ordered;
         }
         case 'i':
         case 'I': {
-            name[0] = '\0';
-            ArgumentReader{args}.name(name);
+            fields.name(name);
             Unit* carrier = find_script_unit(created, name, nullptr);
             if (carrier != nullptr && hooks.carry != nullptr)
-                hooks.carry(hooks.context, unit, *carrier, carry_piece_none, 0);
+                hooks.carry(hooks.context, actor, *carrier, carry_piece_none, 0);
             break;
         }
         case 'g':
         case 'G': {
-            name[0] = '\0';
-            ArgumentReader{args}.name(name);
+            fields.name(name);
             Unit* guarded = find_script_unit(created, name, nullptr);
             if (guarded == nullptr)
                 break;
             queue(
                 hooks,
-                order_for(hooks, OrderCategory::guard, unit, guarded, nullptr),
-                unit,
+                order_for(hooks, OrderCategory::guard, actor, guarded, nullptr),
+                actor,
                 guarded,
                 nullptr,
                 0,
                 0
             );
-            ordered = true;
-            break;
+            return ScriptEffect::ordered;
         }
         case 'd':
         case 'D':
-            queue_named(hooks, order_self_destruct, unit, nullptr, nullptr, 1, 0);
-            ordered = true;
-            explicit_selectable = true;
-            break;
+            queue_named(hooks, order_self_destruct, actor, nullptr, nullptr, 1, 0);
+            return ScriptEffect::explicit_selection;
         case 'b':
         case 'B': {
             int32_t count = 1;
             if (args[0] == 'w' || args[0] == 'W') {
                 ArgumentReader{args + 1}.integer(count);
-                queue_named(hooks, order_build_weapon, unit, nullptr, nullptr, 0, count);
+                queue_named(hooks, order_build_weapon, actor, nullptr, nullptr, 0, count);
                 break;
             }
-            name[0] = '\0';
-            ArgumentReader{args}.name(name).integer(count).number(x).number(z);
+            fields.name(name).integer(count).number(x).number(z);
             const FixedVec3 site = map_point(x, z);
             const uint16_t type = type_id(hooks, name);
             if (type == 0)
                 break;
-            if (has_movement_object(hooks, unit))
-                queue_named(hooks, order_mobile_build, unit, nullptr, &site, type, count);
+            if (has_movement_object(hooks, actor))
+                queue_named(hooks, order_mobile_build, actor, nullptr, &site, type, count);
             else
-                queue_named(hooks, order_building_build, unit, nullptr, nullptr, type, count);
-            ordered = true;
-            break;
+                queue_named(hooks, order_building_build, actor, nullptr, nullptr, type, count);
+            return ScriptEffect::ordered;
         }
         case 'o':
         case 'O': {
             int32_t move = static_cast<int32_t>(
-                (unit.flags & OA_UNIT_FLAG_MOVE_ORDER_MASK) >> OA_UNIT_FLAG_MOVE_ORDER_SHIFT
+                (actor.flags & OA_UNIT_FLAG_MOVE_ORDER_MASK) >> OA_UNIT_FLAG_MOVE_ORDER_SHIFT
             );
             int32_t fire = static_cast<int32_t>(
-                (unit.flags & OA_UNIT_FLAG_FIRE_ORDER_MASK) >> OA_UNIT_FLAG_FIRE_ORDER_SHIFT
+                (actor.flags & OA_UNIT_FLAG_FIRE_ORDER_MASK) >> OA_UNIT_FLAG_FIRE_ORDER_SHIFT
             );
-            ArgumentReader{args}.integer(move).integer(fire);
+            fields.integer(move).integer(fire);
             const uint32_t standing =
                 ((static_cast<uint32_t>(fire) & 3u) << 2 | (static_cast<uint32_t>(move) & 3u))
                 << OA_UNIT_FLAG_MOVE_ORDER_SHIFT;
-            unit.flags =
-                (unit.flags & ~(OA_UNIT_FLAG_MOVE_ORDER_MASK | OA_UNIT_FLAG_FIRE_ORDER_MASK)) |
+            actor.flags =
+                (actor.flags & ~(OA_UNIT_FLAG_MOVE_ORDER_MASK | OA_UNIT_FLAG_FIRE_ORDER_MASK)) |
                 standing;
             break;
         }
         case 'p':
         case 'P': {
             float dwell = 0.0f;
-            ArgumentReader{args}.number(x).number(z).number(dwell);
+            fields.number(x).number(z).number(dwell);
             const FixedVec3 target = map_point(x, z);
-            const uint8_t kind = order_for(hooks, OrderCategory::patrol, unit, nullptr, &target);
-            queue(hooks, kind, unit, nullptr, &target, seconds_to_ticks(dwell), 0);
-            ordered = true;
-            explicit_selectable = true;
-            break;
+            const uint8_t kind = order_for(hooks, OrderCategory::patrol, actor, nullptr, &target);
+            queue(hooks, kind, actor, nullptr, &target, seconds_to_ticks(dwell), 0);
+            return ScriptEffect::explicit_selection;
         }
         case 's':
         case 'S':
-            queue_named(hooks, order_make_selectable, unit, nullptr, nullptr, 0, 0);
-            ordered = true;
-            explicit_selectable = true;
-            break;
+            queue_named(hooks, order_make_selectable, actor, nullptr, nullptr, 0, 0);
+            return ScriptEffect::explicit_selection;
         case 'u':
         case 'U': {
-            ArgumentReader{args}.number(x).number(z);
+            fields.number(x).number(z);
             const FixedVec3 target = map_point(x, z);
             queue(
                 hooks,
-                order_for(hooks, OrderCategory::unload, unit, nullptr, &target),
-                unit,
+                order_for(hooks, OrderCategory::unload, actor, nullptr, &target),
+                actor,
                 nullptr,
                 &target,
                 0,
                 0
             );
-            ordered = true;
-            break;
+            return ScriptEffect::ordered;
         }
         case 'w':
         case 'W': {
             if (args[0] == 'a' || args[0] == 'A') {
-                name[0] = '\0';
                 Unit* watched = nullptr;
                 if (ArgumentReader{args + 1}.name(name, false).read == 1)
                     watched = find_script_unit(created, name, nullptr);
                 if (watched == nullptr)
-                    watched = &unit;
-                queue_named(hooks, order_wait_for_attack, unit, watched, nullptr, 0, 0);
+                    watched = &actor;
+                queue_named(hooks, order_wait_for_attack, actor, watched, nullptr, 0, 0);
             } else {
                 float seconds = 0.0f;
                 int32_t value = 0;
-                ArgumentReader{args}.number(seconds).integer(value);
+                fields.number(seconds).integer(value);
                 queue_named(
-                    hooks, order_wait, unit, nullptr, nullptr, seconds_to_ticks(seconds), value
+                    hooks, order_wait, actor, nullptr, nullptr, seconds_to_ticks(seconds), value
                 );
             }
-            ordered = true;
-            break;
+            return ScriptEffect::ordered;
         }
         default:
             break;
         }
-    }
-    if (!ordered)
-        return;
-    unit.flags &= ~OA_UNIT_FLAG_SELECTABLE;
-    if (!explicit_selectable)
-        queue_named(hooks, order_make_selectable, unit, nullptr, nullptr, 0, 0);
+        return ScriptEffect::none;
+    };
+    unit_tests_shared::run_unit_script<DecimalNumbers>(
+        unit,
+        script,
+        OA_UNIT_FLAG_SELECTABLE,
+        unit_tests_shared::LongCommand::truncate,
+        command,
+        [&](Unit& actor) {
+            queue_named(hooks, order_make_selectable, actor, nullptr, nullptr, 0, 0);
+        }
+    );
 }
 
 bool create_mission_units(

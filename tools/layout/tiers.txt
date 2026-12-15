@@ -211,6 +211,7 @@ src/sim/unit-health totala
 src/sim/unit-movement totala
 src/sim/unit-script shared
 src/sim/unit-spawn totala
+src/sim/unit-tests-shared shared
 src/sim/victory shared
 src/sim/visibility-state totala
 src/sim/weapon-execution totala
