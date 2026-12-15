@@ -5,3 +5,4 @@
 #pragma once
 
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
+#include "oa/kingdoms/netgame/lobby/roster.hpp"
