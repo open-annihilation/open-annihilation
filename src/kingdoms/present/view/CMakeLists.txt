@@ -21,7 +21,7 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-present-view COMMAND oa-kingdoms-present-view-test)
   add_executable(oa-kingdoms-present-view-01-test tests/render-view-01_test.cpp)
   target_link_libraries(oa-kingdoms-present-view-01-test
-    PRIVATE oa-kingdoms-present-view oa-test-support oa-options)
+    PRIVATE oa-kingdoms-present-view oa-kingdoms-core-ui oa-boneyards-toolkit oa-test-support oa-options)
   add_test(NAME kingdoms-present-view-01 COMMAND oa-kingdoms-present-view-01-test)
   add_executable(oa-kingdoms-present-view-02-test tests/render-view-02_test.cpp)
   target_link_libraries(oa-kingdoms-present-view-02-test
