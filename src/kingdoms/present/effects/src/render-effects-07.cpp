@@ -1,31 +1,324 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Wake and smoke on a unit, the piece-effect dispatch, lightning subdivision, and the flame, hail
-// and circle draws. These routines have no body yet.
+// Model emitters, particle drawing and lightning.
 
 #include "oa/kingdoms/present/effects/render_effects_07.hpp"
+
+#include "oa/base/rand15.hpp"
+#include "oa/kingdoms/present/effects.hpp"
+
+#include <cstdlib>
 
 namespace oa::kingdoms::present::effects {
 namespace {
 
-constexpr std::string_view k_pending[] = {
-    "render_make_fx_list",
-    "render_construct_particle_emitter",
-    "render_submit_point_batch",
-    "render_draw_sprite_list",
-    "render_blit_particle_frame",
-    "render_emit_piece_fx",
-    "render_subdivide_lightning",
-    "render_draw_flame_frames",
-    "render_draw_list_frames",
-    "render_draw_sequence_frames",
-};
+constexpr std::string_view k_pending[] = {"render_emit_piece_fx"};
+constexpr uint32_t smoke_limit = 10;
+constexpr uint32_t single_particle = 1;
+constexpr int32_t default_hold = 0;
+constexpr uint32_t point_list = 1;
+constexpr uint32_t point_state = 1;
+constexpr uint32_t state_off = 0;
+constexpr int world_fraction_bits = 16;
+constexpr int owner_tag_shift = 24;
+
+/// Requires the operation when this path uses it.
+template <class Function>
+Function require(Function function, std::string_view name) {
+    if (!function)
+        not_implemented(name);
+    return function;
+}
+
+/// Starts an empty list with both links pointing back to the sentinel.
+void start_list(
+    ParticleChain& list, ParticleLinks& sentinel, oa_ref32 head, oa_ref32 operations, uint32_t limit
+) {
+    sentinel = {head, head};
+    list.sentinel = head;
+    list.count = 0;
+    list.cap = limit;
+    list.calls = operations;
+}
+
+/// Selects the shared smoke or the model's own ten-puff list.
+void emit_puff(
+    const KingdomsPoint& point,
+    KingdomsModelObject* owner,
+    SmokeStorage& storage,
+    const ParticleSpawnHooks& hooks,
+    bool dark,
+    bool steam
+) {
+    oa_ref32 emitter = storage.shared;
+    if (owner) {
+        if (!owner->smoke_emitter) {
+            auto& slot = storage.slot;
+            if (slot.reference)
+                start_list(slot.emitter, slot.sentinel, slot.head, slot.operations, smoke_limit);
+            owner->smoke_emitter = slot.reference;
+        }
+        emitter = owner->smoke_emitter;
+    }
+    require(hooks.smoke, "render_spawn_smoke")(
+        hooks.context, emitter, single_particle, point, default_hold, dark, steam
+    );
+}
+
+/// Acquires the current draw holder and returns its device.
+oa_ref32 enter_draw(const ParticleDrawHooks& hooks) {
+    const auto holder = require(hooks.holder, "draw holder")(hooks.context);
+    return require(hooks.enter, "enter draw")(hooks.context, holder);
+}
+
+/// Looks up the holder again at the end of a draw.
+void leave_draw(const ParticleDrawHooks& hooks) {
+    const auto holder = require(hooks.holder, "draw holder")(hooks.context);
+    require(hooks.leave, "leave draw")(hooks.context, holder);
+}
+
+/// Walks the live nodes in link order. Projection and clipping belong to the sprite draw.
+template <class Particle, class Draw>
+void draw_sprites(
+    const ParticleChain& emitter,
+    std::span<const ParticleNode<Particle>> nodes,
+    const ParticleDrawHooks& hooks,
+    Draw draw
+) {
+    enter_draw(hooks);
+    const auto node = [&](oa_ref32 slot) -> const ParticleNode<Particle>& {
+        if (!slot || slot > nodes.size())
+            not_implemented("particle list");
+        return nodes[slot - 1];
+    };
+    for (auto i = node(emitter.sentinel).next; i != emitter.sentinel; i = node(i).next)
+        draw(node(i).particle);
+    leave_draw(hooks);
+}
 
 } // namespace
 
+void render_make_fx_list(
+    const KingdomsPoint& from,
+    const KingdomsPoint& to,
+    int32_t life,
+    KingdomsModelObject& owner,
+    WakeStorage& storage,
+    const ParticleSpawnHooks& hooks
+) {
+    if (!owner.wake_emitter) {
+        auto& slot = storage.slot;
+        if (slot.reference) {
+            auto& wake = slot.emitter;
+            start_list(
+                wake.list,
+                slot.sentinel,
+                slot.head,
+                slot.operations,
+                static_cast<uint32_t>(storage.vertices.size())
+            );
+            wake.owner_tag = static_cast<uint8_t>(storage.owner >> owner_tag_shift);
+            wake.begin = storage.buffer;
+            wake.end = storage.buffer;
+            wake.capacity_end = storage.buffer + static_cast<uint32_t>(sizeof(storage.vertices));
+        }
+        owner.wake_emitter = slot.reference;
+    }
+    require(hooks.wake, "render_spawn_nodes_along_segment")(
+        hooks.context, owner.wake_emitter, single_particle, from, to, life
+    );
+}
+
+void render_submerged_bubbles(const KingdomsPoint&, const KingdomsPoint&, int32_t, int32_t) {
+}
+
+void render_construct_particle_emitter(
+    const KingdomsPoint& point,
+    KingdomsModelObject* owner,
+    SmokeStorage& storage,
+    const ParticleSpawnHooks& hooks
+) {
+    emit_puff(point, owner, storage, hooks, false, false);
+}
+
+void render_emit_dark_smoke(
+    const KingdomsPoint& point,
+    KingdomsModelObject* owner,
+    SmokeStorage& storage,
+    const ParticleSpawnHooks& hooks
+) {
+    emit_puff(point, owner, storage, hooks, true, false);
+}
+
+void render_emit_steam(
+    const KingdomsPoint& point,
+    KingdomsModelObject* owner,
+    SmokeStorage& storage,
+    const ParticleSpawnHooks& hooks
+) {
+    emit_puff(point, owner, storage, hooks, false, true);
+}
+
+void render_submit_point_batch(
+    WakeStorage& storage,
+    std::span<sim::map::SprayNode> nodes,
+    const ParticleView& camera,
+    const ParticleDrawHooks& hooks
+) {
+    const auto device = enter_draw(hooks);
+    const auto& list = storage.slot.emitter.list;
+    size_t count = 0;
+    for (auto i = storage.slot.sentinel.next; i != list.sentinel; i = nodes[i].next) {
+        auto& pixel = nodes[i].drop;
+        view::ParticlePoint projected{};
+        projected.position = {pixel.x, pixel.y, pixel.z};
+        const bool visible = view::render_point_batch_visible(camera.game, camera.clip, projected);
+        pixel.screen_x = projected.screen.x;
+        pixel.screen_y = projected.screen.y;
+        if (!visible)
+            continue;
+        if (count == storage.vertices.size())
+            not_implemented("wake vertex list full");
+        auto& v = storage.vertices[count++];
+        v.x = static_cast<float>(pixel.screen_x);
+        v.y = static_cast<float>(pixel.screen_y);
+        v.depth = static_cast<float>(pixel.depth);
+        v.reciprocal_w = 1.0f;
+        v.colour = pixel.phase_value;
+        v.u = 0.0f;
+        v.v = 0.0f;
+    }
+    if (count) {
+        require(hooks.mode, "point state")(hooks.context, device, point_state, state_off);
+        require(hooks.submit, "point list")(
+            hooks.context, device, point_list, {storage.vertices.data(), count}
+        );
+    }
+    leave_draw(hooks);
+}
+
+void render_draw_sprite_list(
+    const ParticleChain& emitter,
+    std::span<const ParticleNode<DamageFlame>> nodes,
+    const ParticleView& camera,
+    const ParticleDrawHooks& hooks
+) {
+    draw_sprites(emitter, nodes, hooks, [&](const DamageFlame& p) {
+        view::render_blit_world_sprite(
+            camera.game, camera.clip, {p.position, p.cursor}, camera.sprites
+        );
+    });
+}
+
+void render_draw_flame_frames(
+    const ParticleChain& emitter,
+    std::span<const ParticleNode<FlameParticle>> nodes,
+    const ParticleView& camera,
+    const ParticleDrawHooks& hooks
+) {
+    draw_sprites(emitter, nodes, hooks, [&](const FlameParticle& flame) {
+        render_draw_flame_sprite(camera.game, camera.clip, flame, camera.sprites);
+    });
+}
+
+void render_draw_list_frames(
+    const ParticleChain& emitter,
+    const EffectNodeStore<HailParticle>& store,
+    const ParticleView& camera,
+    const ParticleDrawHooks& hooks
+) {
+    const auto node = [&](oa_ref32 ref) -> const ParticleNode<HailParticle>& {
+        constexpr auto stride = sizeof(ParticleNode<HailParticle>);
+        const uint32_t offset = ref - store.base;
+        if (offset % stride || offset / stride >= store.nodes.size())
+            not_implemented("hail particle list");
+        return store.nodes[offset / stride];
+    };
+    enter_draw(hooks);
+    for (auto i = node(emitter.sentinel).next; i != emitter.sentinel; i = node(i).next) {
+        const auto& p = node(i).particle;
+        view::render_blit_keyed_sprite(
+            camera.game, camera.clip, {p.position, {}, p.animation}, camera.sprites
+        );
+    }
+    leave_draw(hooks);
+}
+
+void render_draw_sequence_frames(
+    const ParticleChain& emitter,
+    std::span<const ParticleNode<CircleParticle>> nodes,
+    const ParticleView& camera,
+    const ParticleDrawHooks& hooks
+) {
+    draw_sprites(emitter, nodes, hooks, [&](const CircleParticle& p) {
+        view::render_blit_timed_sprite(
+            camera.game, camera.clip, {p.position, {}, p.sequence, p.life, p.total}, camera.sprites
+        );
+    });
+}
+
+void render_blit_particle_frame(
+    const SteamPuff& puff,
+    core::PictureSurface& target,
+    int16_t view_x,
+    int16_t view_y,
+    const core::PictureAccess& access,
+    const core::CursorDisplay& display,
+    const SteamHooks& hooks
+) {
+    const auto height = puff.position.y >> world_fraction_bits;
+    const auto y =
+        static_cast<int16_t>((puff.position.z >> world_fraction_bits) - (height >> 1) - view_y);
+    const auto x = static_cast<int16_t>((puff.position.x >> world_fraction_bits) - view_x);
+    const auto* frame =
+        require(hooks.frame, "steam frame")(hooks.context, puff.sequence, puff.frame);
+    if (!frame)
+        not_implemented("missing steam frame");
+    core::render_blit_frame(target, *frame, x, y, access, display);
+}
+
+void render_subdivide_lightning(
+    std::span<core::PicturePoint> points,
+    int32_t low,
+    int32_t high,
+    int32_t amplitude,
+    uint32_t& seed
+) {
+    constexpr int32_t draw_range = oa::base::rand15::kRand15Max + 1;
+    while (high - low > 1) {
+        const int32_t mid =
+            static_cast<int32_t>(static_cast<uint32_t>(low) + static_cast<uint32_t>(high)) / 2;
+        const auto a = points[static_cast<size_t>(low)];
+        const auto b = points[static_cast<size_t>(high)];
+        // Sums and deltas wrap before signed division and comparison.
+        const auto ax = static_cast<uint32_t>(a.x);
+        const auto ay = static_cast<uint32_t>(a.y);
+        const auto bx = static_cast<uint32_t>(b.x);
+        const auto by = static_cast<uint32_t>(b.y);
+        auto& centre = points[static_cast<size_t>(mid)];
+        centre.x = static_cast<int32_t>(ax + bx) / 2;
+        centre.y = static_cast<int32_t>(ay + by) / 2;
+        const auto draw = static_cast<uint32_t>(oa::base::rand15::rand15_step(&seed));
+        const auto product = static_cast<int32_t>(draw * static_cast<uint32_t>(amplitude) * 2u);
+        const auto offset =
+            static_cast<uint32_t>(product / draw_range) - static_cast<uint32_t>(amplitude);
+        const auto dy = static_cast<int32_t>(by - ay);
+        const auto magnitude = static_cast<int32_t>(std::abs(static_cast<int64_t>(dy)));
+        if (static_cast<int32_t>(bx - ax) < magnitude)
+            centre.x = static_cast<int32_t>(static_cast<uint32_t>(centre.x) + offset);
+        else
+            centre.y = static_cast<int32_t>(static_cast<uint32_t>(centre.y) + offset);
+        if (amplitude > 1)
+            --amplitude;
+        if (mid - low > 1)
+            render_subdivide_lightning(points, low, mid, amplitude, seed);
+        low = mid;
+    }
+}
+
 std::span<const std::string_view> not_implemented_render_effects_07() noexcept {
-    return std::span<const std::string_view>(k_pending, 10);
+    return k_pending;
 }
 
 } // namespace oa::kingdoms::present::effects
