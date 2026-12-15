@@ -8,6 +8,8 @@ target_include_directories(oa-kingdoms-netgame-lobby PUBLIC include)
 target_link_libraries(oa-kingdoms-netgame-lobby PRIVATE oa::kingdoms::core::net)
 target_link_libraries(oa-kingdoms-netgame-lobby
   PUBLIC oa::kingdoms::core::game oa::data::save_bank
+         oa::kingdoms::ui::frontend oa::kingdoms::ui::gui
+         oa::kingdoms::platform oa::netgame::transport
   PRIVATE oa::kingdoms::sim::core oa-options)
 target_compile_features(oa-kingdoms-netgame-lobby PUBLIC cxx_std_20)
 

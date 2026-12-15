@@ -2,11 +2,31 @@
 
 Target `oa-kingdoms-netgame-lobby`, header `oa/kingdoms/netgame/lobby.hpp`, namespace `oa::kingdoms::netgame::lobby`.
 
-The library is the battle room a network game starts from. The dialogs are in `src/net-lobby-01.cpp` with the header `lobby/battle_room.hpp`. Twelve routines are named there and have no body yet. One routine has no name and is not declared. `not_implemented_routines()` returns the twelve names. `not_implemented` prints `not implemented:` and the name, then ends the program.
+## Connection dialogs and battle menu
 
-`colour_free_mark` is the mark stored for a colour no seat holds. It equals the seat count.
+`lobby/battle_room.hpp` and `src/net-lobby-01.cpp` handle password prompts,
+the direct connection address, hosting and the search for a game.
+`BattleRoom` uses the frontend's screens, the desktop's control store and
+the game's options. The four saved text fields have room for 15 characters
+and a terminator. Launch settings can override all three host fields.
+`net_open_select_game` refreshes an open list under the text lock.
 
-`kingdoms-netgame-lobby` prints the twelve names and checks that mark. It also checks that a call ends the program and names the routine.
+`net_on_enumerate_sessions` appends a `ListedGame` to the session's name
+table. Each of the three fields starts with a decimal length, so spaces
+within names survive. The browser's owner supplies the bounded table.
+The battle menu loads a skirmish, network or online screen. Online play
+also connects the chat controls and builds the player list from its template.
+
+The seven entries in `not_implemented_routines()` need shared colour management
+and session changes for long names, connection settings, shutdown and search.
+Shared shutdown closes the active engine. The lobby owner still needs to
+release the other connections and clear the settings buffer and its size.
+`colour_free_mark` equals the number of seats. A required service that has
+no binding stops the game with its name.
+
+`kingdoms-netgame-lobby` checks dialog controls, saved values, click and
+launch behaviour, menu setup, session descriptions and the shared network
+session. It also checks the pending names and the missing-service diagnostic.
 
 ## Player roster
 
