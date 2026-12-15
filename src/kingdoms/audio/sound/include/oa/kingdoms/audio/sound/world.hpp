@@ -38,7 +38,12 @@ struct WaveDevice {
     int32_t startup_failed{};
     int32_t initial_selection{}; ///< ? set to -1 before music starts
     int32_t music_started{};
-    uint8_t track_data[0x20b0]{};
+    int32_t count{};
+    int32_t numbered{}; ///< nonzero selects numbers instead of file names
+    uint8_t numbers[OA_KINGDOMS_MUSIC_TRACK_COUNT]{};
+    decltype(KingdomsGame::music_track) names{};
+    int32_t current{};
+    int32_t mode{};
     oa_ref32 stream{};
     int32_t stream_volume{};
     int32_t music_enabled{};
@@ -70,7 +75,12 @@ OA_ASSERT_OFFSET(WaveDevice, driver, 0x2a8);
 OA_ASSERT_OFFSET(WaveDevice, startup_failed, 0x2ac);
 OA_ASSERT_OFFSET(WaveDevice, initial_selection, 0x2b0);
 OA_ASSERT_OFFSET(WaveDevice, music_started, 0x2b4);
-OA_ASSERT_OFFSET(WaveDevice, track_data, 0x2b8);
+OA_ASSERT_OFFSET(WaveDevice, count, 0x2b8);
+OA_ASSERT_OFFSET(WaveDevice, numbered, 0x2bc);
+OA_ASSERT_OFFSET(WaveDevice, numbers, 0x2c0);
+OA_ASSERT_OFFSET(WaveDevice, names, 0x2e0);
+OA_ASSERT_OFFSET(WaveDevice, current, 0x2360);
+OA_ASSERT_OFFSET(WaveDevice, mode, 0x2364);
 OA_ASSERT_OFFSET(WaveDevice, stream, 0x2368);
 OA_ASSERT_OFFSET(WaveDevice, stream_volume, 0x236c);
 OA_ASSERT_OFFSET(WaveDevice, music_enabled, 0x2370);

@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms menu and battle music. No routine is declared.
+// Kingdoms menu and battle music.
 #pragma once
 
 #include "oa/kingdoms/audio/music/routines.hpp"
+#include "oa/kingdoms/audio/music/tracks.hpp"
 
 #include <string_view>
 
