@@ -1,10 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Seat status in a Kingdoms network match. The seat advance is declared in
-// its own header. The module declares three routines with no body, leaves
-// one unnamed routine undeclared, and this header publishes the speed
-// limits and the added seconds of a Kingdoms match.
+// Seat status, speed limits and stall allowance in a Kingdoms network match.
 #pragma once
 
 #include "oa/kingdoms/netgame/match_status/status.hpp"
@@ -27,9 +24,9 @@ inline constexpr int32_t network_speed_floor = 1;
 /// Seconds added to a silent seat's timeout before that seat is dropped.
 inline constexpr int32_t stall_grace_seconds = 20;
 
-/// Names of the match routines declared here that have no body yet.
+/// Lists match operations still awaiting a compatible implementation.
 ///
-/// @return those names, in declaration order
+/// @return pending operation names
 [[nodiscard]] std::span<const char* const> not_implemented_routines() noexcept;
 
 } // namespace oa::kingdoms::netgame::match_status
