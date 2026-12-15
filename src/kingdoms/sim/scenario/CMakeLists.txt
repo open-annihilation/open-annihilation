@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # Kingdoms mission and skirmish rules. The map script, its triggers and the
-# mission commands have bodies. The victory scan does not.
+# mission commands have bodies. The victory checks share the mission rules.
 add_library(oa-kingdoms-sim-scenario
   src/sim-mission-01.cpp
   src/sim-mission-02.cpp
@@ -22,6 +22,8 @@ target_link_libraries(oa-kingdoms-sim-scenario
     oa::base::game_math
     oa::base::rand15
     oa::data::mission_bind
+    oa::formats::tdf
+    oa::sim::victory
     oa-options)
 target_compile_features(oa-kingdoms-sim-scenario PUBLIC cxx_std_20)
 
@@ -34,6 +36,9 @@ if(BUILD_TESTING)
     PRIVATE
       oa-kingdoms-sim-scenario
       oa::base::rand15
+      oa::data::mission_bind
+      oa::formats::tdf
+      oa::sim::victory
       oa-test-support
       oa-options)
   add_test(NAME kingdoms-sim-scenario COMMAND oa-kingdoms-sim-scenario-test)
