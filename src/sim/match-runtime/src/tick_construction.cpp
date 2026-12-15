@@ -149,17 +149,24 @@ Match::footprint_height(uint16_t type, int32_t cell_x, int32_t cell_z, uint8_t f
 
 void Match::snap_to_build_grid(uint16_t type, FixedVec3& position) const {
     const auto& world = state();
-    if (type == 0 || type >= world.unit_def_count || world.unit_defs[type].bm_code != 0)
+    if (type == 0 || type >= world.unit_def_count)
         return;
     const auto& def = world.unit_defs[type];
-    const auto cell_x = footprint_origin_cell(position.x, def.footprint_x);
-    const auto cell_z = footprint_origin_cell(position.z, def.footprint_z);
-    sim::ground_orders::Point site{position.x, position.y, position.z};
-    snap_build_position(site, def.footprint_x, def.footprint_z);
-    position.x = site[0];
-    position.y =
-        static_cast<int32_t>(static_cast<uint32_t>(footprint_height(type, cell_x, cell_z)) << 16);
-    position.z = site[2];
+    auto x = position.x;
+    auto y = position.y;
+    auto z = position.z;
+    build_site::snap_to_build_grid(
+        def,
+        def.bm_code,
+        x,
+        y,
+        z,
+        *this,
+        [type](const Match& match, const UnitDef&, build_site::Origin origin) {
+            return match.footprint_height(type, origin.x, origin.z);
+        }
+    );
+    position = {x, y, z};
 }
 
 uint16_t Match::feature_word_under(

@@ -17,6 +17,7 @@ target_link_libraries(oa-kingdoms-sim-map
   PRIVATE
     oa-options
     oa::base::game_math
+    oa::sim::build_site
     oa::kingdoms::sim::movement
   PUBLIC
     oa::kingdoms::sim::core_effect)

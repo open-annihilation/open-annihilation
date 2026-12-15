@@ -482,8 +482,7 @@ void decode_typed_fields(
 /// of the window. The centre subtracts the edges as unsigned values and then
 /// halves that difference as signed, so a window whose far edge wraps still
 /// reaches the centre. The position is written with a vertical value of 0,
-/// then passed to map_snap_immobile_to_cell. That call ends the program until
-/// the footprint snap has a body, so the written position is not returned.
+/// then passed to map_snap_immobile_to_cell for the height of a structure.
 ///
 /// @param[out] pos_x horizontal result, in 16.16 world units
 /// @param[out] pos_y vertical result; the search stores 0 before the snap

@@ -7,6 +7,7 @@
 
 #include "oa/formats/tdf.hpp"
 #include "oa/kingdoms/sim/core/effect_slot.hpp"
+#include "oa/sim/build_site.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -25,7 +26,6 @@ constexpr int32_t near_dist2 = 2;
 constexpr int32_t height_slack = 5;
 constexpr int32_t sea_level_bias = 1;
 constexpr int32_t sea_level_shift = 16;
-constexpr int32_t half_cell = 0x80000;
 constexpr int32_t area_margin = 10000;
 constexpr int32_t area_origin = static_cast<int32_t>(0xffffd8f0u);
 constexpr int32_t skipped_name_table = 0x110;
@@ -203,15 +203,9 @@ void place_cell(
     int32_t cell_z,
     const CellHeightHooks& hooks
 ) noexcept {
-    const auto footprint_x = static_cast<int16_t>(def.footprint_x);
-    const auto footprint_z = static_cast<int16_t>(def.footprint_z);
-    const auto x_cells =
-        static_cast<int32_t>(footprint_x) + static_cast<int32_t>(static_cast<int16_t>(cell_x)) * 2;
-    const auto z_cells =
-        static_cast<int32_t>(footprint_z) + static_cast<int32_t>(static_cast<int16_t>(cell_z)) * 2;
-    pos_x = static_cast<int32_t>(static_cast<uint32_t>(x_cells) * static_cast<uint32_t>(half_cell));
+    pos_x = oa::sim::build_site::footprint_centre(static_cast<int16_t>(cell_x), def.footprint_x);
     pos_y = 0;
-    pos_z = static_cast<int32_t>(static_cast<uint32_t>(z_cells) * static_cast<uint32_t>(half_cell));
+    pos_z = oa::sim::build_site::footprint_centre(static_cast<int16_t>(cell_z), def.footprint_z);
     map_snap_immobile_to_cell(def, pos_x, pos_y, pos_z, hooks);
 }
 

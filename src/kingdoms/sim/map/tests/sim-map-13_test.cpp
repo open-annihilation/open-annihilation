@@ -29,6 +29,7 @@ using oa::kingdoms::KingdomsGame;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
 using oa::kingdoms::data::defs_movement::MovementClass;
+using oa::kingdoms::sim::map::CellHeightHooks;
 using oa::kingdoms::sim::map::MapPlot;
 using oa::kingdoms::sim::map::PathScoreHooks;
 using oa::kingdoms::sim::map::PlotAtHooks;
@@ -44,6 +45,185 @@ using oa::kingdoms::sim::map::map_visit_clamped_rect;
 using oa::kingdoms::sim::map::occupy_ground;
 using oa::kingdoms::sim::map::occupy_mask;
 using oa::kingdoms::sim::map::plot_mark_road;
+
+// Reference cases, generated: set rzpgmnqngj, 16 cases. Do not edit by hand.
+enum SnapBuffer : int8_t { snap_defn, snap_pos };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SnapRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SnapCase {
+    const char* name{};
+    SnapRef defn_arg{};
+    SnapRef pos_arg{};
+    int16_t defn_width{};
+    int16_t defn_depth{};
+    uint8_t defn_motion{};
+    int32_t pos_x{};
+    int32_t pos_y{};
+    int32_t pos_z{};
+    /// Index into snap_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into snap_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr SnapCase snap_cases[] = {
+    {"mobile", {snap_defn, 0}, {snap_pos, 0}, 1, 1, 1u, 273, 546, 819, 0, 0, 0, 0},
+    {"mobile 2", {snap_defn, 0}, {snap_pos, 0}, 1, 1, 2u, 1572864, 546, 2621440, 0, 0, 0, 0},
+    {"mobile 128", {snap_defn, 0}, {snap_pos, 0}, 1, 1, 128u, 1572864, 546, 2621440, 0, 0, 0, 0},
+    {"mobile 255", {snap_defn, 0}, {snap_pos, 0}, 1, 1, 255u, 1572864, 546, 2621440, 0, 0, 0, 0},
+    {"zero extent", {snap_defn, 0}, {snap_pos, 0}, 0, 0, 0u, 0, 99, 0, 0, 2, 0, 1},
+    {"half cell", {snap_defn, 0}, {snap_pos, 0}, 0, 0, 0u, 524288, 1, 524288, 2, 4, 1, 1},
+    {"below half", {snap_defn, 0}, {snap_pos, 0}, 0, 0, 0u, 524287, 1, 1048576, 6, 5, 2, 1},
+    {"rectangular", {snap_defn, 0}, {snap_pos, 0}, 2, 4, 0u, 3145728, 5, 5242880, 11, 2, 3, 1},
+    {"negative extent", {snap_defn, 0}, {snap_pos, 0}, -1, 0, 0u, 1048576, 0, 262144, 13, 3, 4, 1},
+    {"negative half", {snap_defn, 0}, {snap_pos, 0}, 0, 0, 0u, -524288, 9, -524289, 16, 7, 5, 1},
+    {"negative origin", {snap_defn, 0}, {snap_pos, 0}, 0, 0, 0u, -524289, 8, -1, 23, 9, 6, 1},
+    {"negative one", {snap_defn, 0}, {snap_pos, 0}, 0, 0, 0u, -1, 5, 524287, 32, 9, 7, 1},
+    {"wrap centre",
+     {snap_defn, 0},
+     {snap_pos, 0},
+     2,
+     3,
+     0u,
+     2147483647,
+     1,
+     (-2147483647 - 1),
+     41,
+     7,
+     8,
+     1},
+    {"wrap origin",
+     {snap_defn, 0},
+     {snap_pos, 0},
+     (-32767 - 1),
+     32767,
+     0u,
+     (-2147483647 - 1),
+     -122,
+     2147483647,
+     48,
+     7,
+     9,
+     1},
+    {"odd and even", {snap_defn, 0}, {snap_pos, 0}, 3, 2, 0u, 3145727, 291, 3670016, 55, 7, 10, 1},
+    {"map edge", {snap_defn, 0}, {snap_pos, 0}, 1, 1, 0u, 273, 546, 819, 62, 8, 11, 1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SnapChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SnapChange snap_changes[] = {
+    {snap_pos, 4, 0x00},  {snap_pos, 6, 0x0a},  {snap_pos, 2, 0x10},  {snap_pos, 4, 0x00},
+    {snap_pos, 6, 0x04},  {snap_pos, 10, 0x10}, {snap_pos, 0, 0x00},  {snap_pos, 1, 0x00},
+    {snap_pos, 2, 0x00},  {snap_pos, 4, 0x00},  {snap_pos, 6, 0x07},  {snap_pos, 4, 0x00},
+    {snap_pos, 6, 0x0c},  {snap_pos, 2, 0x18},  {snap_pos, 6, 0x03},  {snap_pos, 10, 0x00},
+    {snap_pos, 2, 0x00},  {snap_pos, 3, 0x00},  {snap_pos, 4, 0x00},  {snap_pos, 6, 0x07},
+    {snap_pos, 8, 0x00},  {snap_pos, 9, 0x00},  {snap_pos, 10, 0xf0}, {snap_pos, 0, 0x00},
+    {snap_pos, 1, 0x00},  {snap_pos, 2, 0xf0},  {snap_pos, 4, 0x00},  {snap_pos, 6, 0xff},
+    {snap_pos, 8, 0x00},  {snap_pos, 9, 0x00},  {snap_pos, 10, 0x00}, {snap_pos, 11, 0x00},
+    {snap_pos, 0, 0x00},  {snap_pos, 1, 0x00},  {snap_pos, 2, 0x00},  {snap_pos, 3, 0x00},
+    {snap_pos, 4, 0x00},  {snap_pos, 6, 0x07},  {snap_pos, 8, 0x00},  {snap_pos, 9, 0x00},
+    {snap_pos, 10, 0x00}, {snap_pos, 0, 0x00},  {snap_pos, 1, 0x00},  {snap_pos, 2, 0x00},
+    {snap_pos, 3, 0x80},  {snap_pos, 4, 0x00},  {snap_pos, 6, 0xea},  {snap_pos, 10, 0x08},
+    {snap_pos, 4, 0x00},  {snap_pos, 5, 0x00},  {snap_pos, 6, 0x00},  {snap_pos, 7, 0x00},
+    {snap_pos, 8, 0x00},  {snap_pos, 9, 0x00},  {snap_pos, 10, 0xf8}, {snap_pos, 0, 0x00},
+    {snap_pos, 1, 0x00},  {snap_pos, 2, 0x28},  {snap_pos, 4, 0x00},  {snap_pos, 5, 0x00},
+    {snap_pos, 6, 0x80},  {snap_pos, 10, 0x40}, {snap_pos, 0, 0x00},  {snap_pos, 1, 0x00},
+    {snap_pos, 2, 0x08},  {snap_pos, 4, 0x00},  {snap_pos, 5, 0x00},  {snap_pos, 8, 0x00},
+    {snap_pos, 9, 0x00},  {snap_pos, 10, 0x08},
+};
+
+enum SnapCalled : uint8_t { snap_calls_height };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SnapCall {
+    SnapCalled called{};
+    uint8_t argument_count{};
+    SnapRef arguments[2]{};
+    SnapRef result{};
+};
+
+inline constexpr SnapCall snap_calls[] = {
+    {snap_calls_height, 2, {{snap_defn, 0}, {-1, 0}}, {-1, 10}},
+    {snap_calls_height, 2, {{snap_defn, 0}, {-1, 65537}}, {-1, 4}},
+    {snap_calls_height, 2, {{snap_defn, 0}, {-1, 65536}}, {-1, 7}},
+    {snap_calls_height, 2, {{snap_defn, 0}, {-1, 196610}}, {-1, 12}},
+    {snap_calls_height, 2, {{snap_defn, 0}, {-1, 2}}, {-1, 3}},
+    {snap_calls_height, 2, {{snap_defn, 0}, {-1, 4294901760}}, {-1, 7}},
+    {snap_calls_height, 2, {{snap_defn, 0}, {-1, 65535}}, {-1, 255}},
+    {snap_calls_height, 2, {{snap_defn, 0}, {-1, 0}}, {-1, 7}},
+    {snap_calls_height, 2, {{snap_defn, 0}, {-1, 134154239}}, {-1, 234}},
+    {snap_calls_height, 2, {{snap_defn, 0}, {-1, 4160813056}}, {-1, 0}},
+    {snap_calls_height, 2, {{snap_defn, 0}, {-1, 196609}}, {-1, 128}},
+    {snap_calls_height, 2, {{snap_defn, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases rzpgmnqngj.
+
+struct HeightCall {
+    const KingdomsUnitDef* definition{};
+    uint32_t cell{};
+    uint32_t count{};
+    uint8_t height{};
+};
+
+uint8_t read_height(void* context, const KingdomsUnitDef* definition, uint32_t cell) {
+    auto& call = *static_cast<HeightCall*>(context);
+    call.definition = definition;
+    call.cell = cell;
+    ++call.count;
+    return call.height;
+}
+
+void check_structure_positions() {
+    for (const auto& item : snap_cases) {
+        KingdomsUnitDef def{};
+        def.footprint_x = item.defn_width;
+        def.footprint_z = item.defn_depth;
+        def.bmcode = item.defn_motion;
+        int32_t position[] = {item.pos_x, item.pos_y, item.pos_z};
+        int32_t expected[] = {item.pos_x, item.pos_y, item.pos_z};
+        for (uint32_t i = 0; i < item.change_count; ++i) {
+            const auto& change = snap_changes[item.first_change + i];
+            OA_CHECK(change.buffer == snap_pos && change.offset < sizeof expected);
+            if (change.offset < sizeof expected)
+                reinterpret_cast<uint8_t*>(expected)[change.offset] = change.value;
+        }
+        HeightCall call{};
+        if (item.call_count != 0)
+            call.height = static_cast<uint8_t>(snap_calls[item.first_call].result.offset);
+        const CellHeightHooks hooks{&call, read_height};
+        map_snap_immobile_to_cell(def, position[0], position[1], position[2], hooks);
+        OA_CHECK(std::memcmp(position, expected, sizeof expected) == 0);
+        OA_CHECK(call.count == item.call_count);
+        if (item.call_count != 0) {
+            const auto& recorded = snap_calls[item.first_call];
+            OA_CHECK(recorded.called == snap_calls_height && recorded.argument_count == 2);
+            OA_CHECK(
+                recorded.arguments[0].buffer == snap_defn && recorded.arguments[0].offset == 0
+            );
+            OA_CHECK(call.definition == &def);
+            OA_CHECK(
+                recorded.arguments[1].buffer == -1 && call.cell == recorded.arguments[1].offset
+            );
+        } else {
+            map_snap_immobile_to_cell(def, position[0], position[1], position[2], {});
+            OA_CHECK(std::memcmp(position, expected, sizeof expected) == 0);
+        }
+    }
+}
 
 [[nodiscard]] uint32_t pack_cell(int16_t x, int16_t z) {
     return static_cast<uint32_t>(static_cast<uint16_t>(x)) |
@@ -474,7 +654,7 @@ void call_snap_unset() {
 void check_ends() {
     expect_program_end("not implemented: score_cell\n", call_score_unset);
     expect_program_end("not implemented: plot_at\n", call_plot_unset);
-    expect_program_end("not implemented: map_snap_immobile_to_cell\n", call_snap_unset);
+    expect_program_end("not implemented: footprint_height\n", call_snap_unset);
 }
 #endif
 
@@ -485,11 +665,10 @@ int main() {
     check_path_costs();
     check_rectangles();
     check_roads();
+    check_structure_positions();
 #ifndef _WIN32
     check_ends();
 #endif
-    const auto missing = map_cell_not_implemented();
-    OA_CHECK(missing.size() == 1);
-    OA_CHECK(missing[0] == "map_snap_immobile_to_cell");
+    OA_CHECK(map_cell_not_implemented().empty());
     return oa::test::check_exit_status();
 }

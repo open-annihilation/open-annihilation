@@ -134,7 +134,8 @@ struct CellHeightHooks {
     /// Height byte at one footprint cell.
     ///
     /// The low half of `packed_cell` is the x cell and the high half is the z
-    /// cell, both signed. The called routine returns that one byte.
+    /// cell, both signed. The result is a zero-extended height byte. An unset
+    /// lookup ends the program when a structure needs its height.
     uint8_t (*footprint_height)(void* context, const KingdomsUnitDef* def, uint32_t packed_cell){};
 };
 
@@ -229,16 +230,14 @@ void map_visit_clamped_rect(
 
 /// Snaps an immobile structure onto its footprint cell.
 ///
-/// The shared body is `Match::snap_to_build_grid`, `snap_build_position` and
-/// `footprint_origin_cell` in the Total Annihilation tier. K3.L23 makes that
-/// code callable from here. Until that ticket is accepted, a call ends the
-/// program.
+/// A mobile unit keeps its position. A structure takes its height at the
+/// first cell of its footprint after both horizontal coordinates are set.
 ///
 /// @param def unit definition whose footprint and movement code are read
 /// @param[in,out] pos_x horizontal position, in 16.16 world units
 /// @param[in,out] pos_y vertical position, in 16.16 world units
 /// @param[in,out] pos_z depth position, in 16.16 world units
-/// @param hooks footprint height, read by the shared body once K3.L23 lands
+/// @param hooks footprint height lookup for structures
 void map_snap_immobile_to_cell(
     const KingdomsUnitDef& def,
     int32_t& pos_x,
@@ -267,7 +266,7 @@ map_footprint_cells_marked(const KingdomsUnit& unit, const PlotAtHooks& hooks);
 
 /// Names of the cell routines declared here that have no body yet.
 ///
-/// @return map_snap_immobile_to_cell, which waits on K3.L23
+/// @return an empty list
 [[nodiscard]] std::span<const std::string_view> map_cell_not_implemented() noexcept;
 
 } // namespace oa::kingdoms::sim::map

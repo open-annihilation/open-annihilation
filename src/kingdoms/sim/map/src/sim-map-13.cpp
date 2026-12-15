@@ -5,6 +5,7 @@
 // road footprints.
 
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/sim/build_site.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -145,9 +146,30 @@ void map_visit_clamped_rect(
 }
 
 void map_snap_immobile_to_cell(
-    const KingdomsUnitDef&, int32_t&, int32_t&, int32_t&, const CellHeightHooks&
+    const KingdomsUnitDef& def,
+    int32_t& pos_x,
+    int32_t& pos_y,
+    int32_t& pos_z,
+    const CellHeightHooks& hooks
 ) {
-    end_not_implemented("map_snap_immobile_to_cell");
+    oa::sim::build_site::snap_to_build_grid(
+        def,
+        def.bmcode,
+        pos_x,
+        pos_y,
+        pos_z,
+        hooks,
+        [](const CellHeightHooks& map,
+           const KingdomsUnitDef& unit,
+           oa::sim::build_site::Origin origin) {
+            if (map.footprint_height == nullptr) {
+                end_not_implemented("footprint_height");
+            }
+            const auto packed = static_cast<uint16_t>(origin.x) |
+                                (static_cast<uint32_t>(origin.z) << packed_cell_z_shift);
+            return map.footprint_height(map.context, &unit, packed);
+        }
+    );
 }
 
 int32_t map_footprint_cells_marked(const KingdomsUnit& unit, const PlotAtHooks& hooks) {
@@ -179,8 +201,7 @@ int32_t map_footprint_cells_marked(const KingdomsUnit& unit, const PlotAtHooks& 
 }
 
 std::span<const std::string_view> map_cell_not_implemented() noexcept {
-    static constexpr std::string_view names[] = {"map_snap_immobile_to_cell"};
-    return names;
+    return {};
 }
 
 } // namespace oa::kingdoms::sim::map

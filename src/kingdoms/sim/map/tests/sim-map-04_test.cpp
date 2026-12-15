@@ -666,53 +666,53 @@ void check_free_cell() {
     world.def->bmcode = 1;
     world.def->footprint_x = 0;
     world.def->footprint_z = 0;
-    OA_CHECK(died([&] {
-        find_free_cell(
-            x,
-            y,
-            z,
-            &window,
-            world.def.get(),
-            *world.game,
-            world.plots.data(),
-            world.units.data(),
-            3,
-            hooks
-        );
-    }));
+    find_free_cell(
+        x,
+        y,
+        z,
+        &window,
+        world.def.get(),
+        *world.game,
+        world.plots.data(),
+        world.units.data(),
+        3,
+        hooks
+    );
+    OA_CHECK(x == 0x100000 && y == 0 && z == 0);
+    OA_CHECK(world.heights == 0);
 
     world.units[1].flags = 0;
-    OA_CHECK(died([&] {
-        find_free_cell(
-            x,
-            y,
-            z,
-            &window,
-            world.def.get(),
-            *world.game,
-            world.plots.data(),
-            world.units.data(),
-            3,
-            hooks
-        );
-    }));
+    find_free_cell(
+        x,
+        y,
+        z,
+        &window,
+        world.def.get(),
+        *world.game,
+        world.plots.data(),
+        world.units.data(),
+        3,
+        hooks
+    );
+    OA_CHECK(x == 0 && y == 0 && z == 0);
+    OA_CHECK(world.heights == 0);
 
     world.plots[0].ground_unit = 0;
     world.def->bmcode = 0;
-    OA_CHECK(died([&] {
-        find_free_cell(
-            x,
-            y,
-            z,
-            &window,
-            world.def.get(),
-            *world.game,
-            world.plots.data(),
-            world.units.data(),
-            3,
-            hooks
-        );
-    }));
+    find_free_cell(
+        x,
+        y,
+        z,
+        &window,
+        world.def.get(),
+        *world.game,
+        world.plots.data(),
+        world.units.data(),
+        3,
+        hooks
+    );
+    OA_CHECK(x == 0 && y == 0x70000 && z == 0);
+    OA_CHECK(world.heights == 1);
 
     window.x0 = 0;
     window.x1 = 2;
@@ -723,20 +723,20 @@ void check_free_cell() {
         plot.ground_unit = 1;
     }
     world.units[1].flags = OA_KINGDOMS_UNIT_ALIVE;
-    OA_CHECK(died([&] {
-        find_free_cell(
-            x,
-            y,
-            z,
-            &window,
-            world.def.get(),
-            *world.game,
-            world.plots.data(),
-            world.units.data(),
-            3,
-            hooks
-        );
-    }));
+    find_free_cell(
+        x,
+        y,
+        z,
+        &window,
+        world.def.get(),
+        *world.game,
+        world.plots.data(),
+        world.units.data(),
+        3,
+        hooks
+    );
+    OA_CHECK(x == 0x100000 && y == 0 && z == 0);
+    OA_CHECK(world.heights == 1);
 
     world.game->map_tiles_x = 40000;
     world.game->map_tiles_y = 1;
@@ -744,35 +744,34 @@ void check_free_cell() {
     window.x1 = 40000;
     window.z0 = 0;
     window.z1 = 0;
-    OA_CHECK(died([&] {
-        find_free_cell(x, y, z, &window, world.def.get(), *world.game, nullptr, nullptr, 0, hooks);
-    }));
+    find_free_cell(x, y, z, &window, world.def.get(), *world.game, nullptr, nullptr, 0, hooks);
+    OA_CHECK(x == -1006632960 && y == 0 && z == 0);
+    OA_CHECK(world.heights == 1);
 
-    // Far edge wraps. The centre is reached at once and the snap ends the program.
-    // With the snap answered, the recorded position is x 0, y 0, z 0.
+    // The far edge wraps, so the search goes straight to the centre.
     world.game->map_tiles_x = 4;
     world.game->map_tiles_y = 2;
     window.x0 = 1;
     window.z0 = 1;
     window.x1 = static_cast<int32_t>(0x80000000u);
     window.z1 = static_cast<int32_t>(0x80000000u);
-    OA_CHECK(died([&] {
-        find_free_cell(
-            x,
-            y,
-            z,
-            &window,
-            world.def.get(),
-            *world.game,
-            world.plots.data(),
-            world.units.data(),
-            3,
-            hooks
-        );
-    }));
+    find_free_cell(
+        x,
+        y,
+        z,
+        &window,
+        world.def.get(),
+        *world.game,
+        world.plots.data(),
+        world.units.data(),
+        3,
+        hooks
+    );
+    OA_CHECK(x == 0 && y == 0 && z == 0);
+    OA_CHECK(world.heights == 1);
 
 #ifndef _WIN32
-    // The first row is already past the last, so the centre is written and the snap ends
+    // The first row is already past the last, so the centre is written and the missing height ends
     // the program. The shared words are that centre: x 0x300000, y 0, z 0x400000.
     auto* pos = static_cast<int32_t*>(mmap(
         nullptr, sizeof(int32_t) * 3, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0
@@ -2932,7 +2931,7 @@ void check_program_cases() {
 
 #ifndef _WIN32
     {
-        // The snap ends the program after the position is written. The shared words hold
+        // The missing height ends the program after the position is written. The shared words hold
         // that position, which must be the recorded x, y and z (all 0).
         const FindFreeCellCase& item = find_free_cell_cases[1];
         PlotWorld world;

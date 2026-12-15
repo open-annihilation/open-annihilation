@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-sim-map`, header `oa/kingdoms/sim/map.hpp`, namespace `oa::kingdoms::sim::map`.
 
-Picture-row setup stays with `rows`. The cell routines read a plot's feature, pack a path cost, visit a path rectangle, and report whether a footprint sits on a road. Snapping an immobile structure onto its cell waits on K3.L23.
+Picture-row setup stays with `rows`. The cell routines read a plot's feature, pack a path cost, visit a path rectangle, and report whether a footprint sits on a road.
 
 `MapPlot` is one terrain cell. A feature word below `feature_index_limit` is an index. `feature_continuation` steps back to the anchor and returns that word as stored, including when the anchor word is itself a sentinel. A step that reaches before the first plot reads whatever lies there, and the caller owns that memory. Any other word at or above the limit is `feature_none`.
 
@@ -10,11 +10,11 @@ Picture-row setup stays with `rows`. The cell routines read a plot's feature, pa
 
 `map_visit_clamped_rect` clamps a rectangle to the grid stored in the class's kept bytes and scores every remaining cell twice. Both scores are discarded, and the called routine writes no memory. The origin's low half is the x cell. The start subtracts the class footprint; the extent does not. A rectangle with no cell left returns without scoring. An unset score ends the program when a cell remains.
 
-`map_snap_immobile_to_cell` has no body yet. A call ends the program. K3.L23 makes the shared build-site snap callable from here.
+`map_snap_immobile_to_cell` uses the [build grid](../../../sim/build-site/README.md) to centre a structure and asks `footprint_height` for the height at its first cell. An unset lookup ends the program for a structure. Mobile units keep their positions without a lookup.
 
 `map_footprint_cells_marked` returns 1 for a moving ground unit whose footprint cells are all roads. A footprint with no cells counts as on a road, and the lookup is not called. An unset lookup ends the program when a cell is visited.
 
-`map_cell_not_implemented()` names `map_snap_immobile_to_cell`. `kingdoms-sim-map-cells` checks these routines. `kingdoms-sim-map` checks the picture-row list.
+`map_cell_not_implemented()` is empty. `kingdoms-sim-map-cells` checks these routines. `kingdoms-sim-map` checks the picture-row list.
 
 The minimap blends sight classes into a picture and draws the shroud on a six-by-six grid. Both view shifts subtract half the map dimensions with 32-bit wraparound. A new match stores the build labels and prepares eleven seats. Three groups after the selected weapon and one after the animation list each hold an unset byte and three zero 32-bit words. After the phase clock resets, the four words after plot memory (height bytes, columns, rows and one reserved word) and the six unit grid words (reference, columns, rows and three reserved words) are zero. `kingdoms-sim-map-minimap` checks these routines.
 

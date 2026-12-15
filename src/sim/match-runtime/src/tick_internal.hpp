@@ -6,6 +6,7 @@
 #include "match_state.hpp"
 #include "oa/sim/air/goal.hpp"
 #include "oa/sim/air/host.hpp"
+#include "oa/sim/build_site.hpp"
 #include "oa/sim/match_runtime/command.hpp"
 #include <algorithm>
 #include <bit>
@@ -167,30 +168,7 @@ inline int32_t wrapping_sub(int32_t a, int32_t b) {
     return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(a) - std::bit_cast<uint32_t>(b));
 }
 
-/// Shifts a word right by 20 bits with its sign, keeping the low 16 bits: the
-/// cell of a 16.16 coordinate measured in 16-unit cells.
-///
-/// @param value the word, read as signed
-/// @return the shifted value's low half, read as signed
-inline int16_t arithmetic_shift20(uint32_t value) {
-    const auto high = value >> 20;
-    const auto bits = (value & 0x80000000u) ? high | 0xfffff000u : high;
-    return std::bit_cast<int16_t>(static_cast<uint16_t>(bits));
-}
-
-/// Returns the footprint-origin cell of one signed 16.16 axis.
-///
-/// snap_build_position chooses this cell, then places the footprint's centre
-/// on it.
-///
-/// @param world signed 16.16 coordinate
-/// @param footprint footprint extent on that axis, in cells
-/// @return the cell
-inline int32_t footprint_origin_cell(int32_t world, int16_t footprint) {
-    return static_cast<int32_t>(arithmetic_shift20(
-        std::bit_cast<uint32_t>(world) - static_cast<uint32_t>(footprint) * 0x80000u + 0x80000u
-    ));
-}
+using build_site::footprint_origin_cell;
 
 /// Returns the high 32 bits of a value's 64-bit square.
 ///

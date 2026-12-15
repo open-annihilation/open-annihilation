@@ -168,6 +168,7 @@ src/sim/air-flight-shared shared
 src/sim/air-goal-shared shared
 src/sim/ballistics totala
 src/sim/brains shared
+src/sim/build-site shared
 src/sim/combat-state totala
 src/sim/debris-pool shared
 src/sim/detection totala
