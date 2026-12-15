@@ -19,8 +19,9 @@ target_link_libraries(oa-kingdoms-present-effects
   PUBLIC oa-kingdoms-core-combat oa-kingdoms-data-defs-effects
     oa-kingdoms-core-game oa-kingdoms-core-unit
     oa-kingdoms-present-core oa-kingdoms-present-view oa-kingdoms-sim-core oa-kingdoms-sim-map
-    oa-kingdoms-sim-orders oa-sim-sprite-animation
-  PRIVATE oa-base-bytes oa-options oa-base-game-math oa-base-rand15 oa-base-geometry oa-formats-gaf)
+    oa-kingdoms-sim-orders oa-sim-sprite-animation oa-kingdoms-sim-combat
+    oa-kingdoms-sim-script oa-kingdoms-sim-visibility oa-base-geometry
+  PRIVATE oa-base-bytes oa-options oa-base-game-math oa-base-rand15 oa-formats-gaf)
 target_compile_features(oa-kingdoms-present-effects PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

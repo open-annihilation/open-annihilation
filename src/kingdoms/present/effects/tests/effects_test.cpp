@@ -31,7 +31,7 @@ void check_registered_names() {
     OA_CHECK(effects::not_implemented_render_effects_07().size() == 10);
     OA_CHECK(effects::not_implemented_render_effects_08().size() == 0);
     OA_CHECK(effects::not_implemented_render_effects_09().size() == 0);
-    OA_CHECK(effects::not_implemented_render_effects_10().size() == 4);
+    OA_CHECK(effects::not_implemented_render_effects_10().empty());
     const std::span<const std::string_view> units[] = {
         effects::not_implemented_render_effects_03(),
         effects::not_implemented_render_effects_04(),
@@ -50,7 +50,7 @@ void check_registered_names() {
         }
     }
     std::printf("not implemented %zu\n", total);
-    OA_CHECK(total == 39);
+    OA_CHECK(total == 35);
 }
 
 #ifndef _WIN32
