@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/visibility_state.hpp"
+#include "oa/sim/sight.hpp"
 #include <bit>
 #include <algorithm>
 #include <cstdlib>
@@ -592,39 +593,32 @@ void remember_sight(
     const oa_fixed height = position.y;
     stamp.position_y = std::max(height, sight_floor(context.minimum_height_cell));
     stamp.position_z = position.z;
-    slot.expiry = tick + static_cast<uint32_t>(duration);
+    slot.expiry = sight::deadline(tick, duration);
     refresh_area_coverage(stamp, context);
     ++memory.count;
 }
 
 bool remembered_sight_expired(const EyeballSlot& slot, uint32_t tick) noexcept {
-    return slot.expiry < tick;
+    return sight::expired(slot.expiry, tick);
 }
 
 int32_t compact_remembered_sight(EyeballMemory& memory, uint32_t tick) noexcept {
-    const auto end = std::clamp(memory.count, 0, eyeball_capacity);
-    auto kept = 0;
-    while (kept != end && !remembered_sight_expired(memory.slots[kept], tick))
-        ++kept;
-    if (kept == end)
-        return end;
-    for (auto next = kept + 1; next != end; ++next)
-        if (!remembered_sight_expired(memory.slots[next], tick))
-            memory.slots[kept++] = memory.slots[next];
-    return kept;
+    const auto size = static_cast<std::size_t>(std::clamp(memory.count, 0, eyeball_capacity));
+    return sight::compact(std::span{memory.slots, size}, tick, [](const EyeballSlot& slot) {
+        return slot.expiry;
+    });
 }
 
 void expire_remembered_sight(
     EyeballMemory& memory, uint32_t tick, bool always_compact, SightContext& context
 ) noexcept {
-    auto expired = always_compact;
-    const auto end = std::min(memory.count, eyeball_capacity);
-    for (auto index = 0; index < end; ++index)
-        if (remembered_sight_expired(memory.slots[index], tick)) {
-            adjust_area_coverage(memory.slots[index].stamp, context, coverage_removed);
-            expired = true;
-        }
-    if (expired)
-        memory.count = compact_remembered_sight(memory, tick);
+    sight::expire(
+        memory.slots,
+        memory.count,
+        tick,
+        always_compact,
+        [](const EyeballSlot& slot) { return slot.expiry; },
+        [&](EyeballSlot& slot) { adjust_area_coverage(slot.stamp, context, coverage_removed); }
+    );
 }
 } // namespace oa::sim::visibility_state

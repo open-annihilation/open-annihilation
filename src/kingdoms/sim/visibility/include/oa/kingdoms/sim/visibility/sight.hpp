@@ -43,14 +43,13 @@ struct SightBuffers {
     const uint8_t* heights{};
 };
 
-/// Object created after the sight bytes are refilled. The first of the three
-/// receives sight_refresh_mark.
+/// Radar state shared by the three lookups after a refill.
 struct SightRefreshObject {
     uint8_t carried[0x48]{};
     uint8_t mark{};
 };
 
-/// Byte set on the first object created after a refill.
+/// Dirty byte set on the radar before refreshing the mapped picture.
 inline constexpr std::size_t sight_refresh_mark_offset = 0x48;
 
 /// Value stored in that byte.
@@ -139,8 +138,8 @@ void fill_sight_record(
 /// filled to los_size, with 1 when the per-seat map is off and 0 when it is
 /// on. Units are walked from the record after begin through end, inclusive.
 /// An alive unit has its sight record filled. The pending count is then
-/// cleared, and three fresh objects are made: the first is marked, the second
-/// is armed, and the third is finished.
+/// cleared. The radar is looked up before each step: marking it dirty,
+/// refreshing the mapped picture and plotting visible units.
 ///
 /// @param game match; tile counts, the unit range and the seats are read
 /// @param settings los_on and mapping_on select the fill bytes
@@ -148,7 +147,7 @@ void fill_sight_record(
 /// @param units_end last unit, inclusive
 /// @param buffers grid and per-seat byte maps
 /// @param queue pending count cleared at the end
-/// @param hooks definition, team byte and the three objects
+/// @param hooks definition, team byte and radar operations
 void refill_sight(
     KingdomsGame& game,
     const KingdomsMatchSettings& settings,
@@ -234,13 +233,13 @@ struct SightHooks {
     /// The map marks this effect when the periodic seat loses coverage.
     map::SightHooks area_sight{};
 
-    /// A fresh object. Called three times, and each call returns a new one.
+    /// Returns the same radar on each of the three calls, creating it on first use.
     SightRefreshObject* (*make_object)(void* context){};
 
-    /// Called on the second object, with no further arguments.
+    /// Refreshes the mapped picture and consumes the dirty mark.
     void (*arm_object)(void* context, SightRefreshObject& object){};
 
-    /// Called on the third object, with no further arguments.
+    /// Plots the visible units on the refreshed picture.
     void (*finish_object)(void* context, SightRefreshObject& object){};
 
     /// Settings operation after a line-of-sight command. Both arguments are 0.
@@ -251,8 +250,8 @@ struct SightHooks {
     const char* (*command_word)(void* context, int32_t index, const char* fallback){};
 
     /// Shared sight operations. An unbound call ends the program by name.
-    decltype(&refill_sight) refill{};
-    decltype(&expire_sight_queue) expire{};
+    decltype(&refill_sight) refill{refill_sight};
+    decltype(&expire_sight_queue) expire{expire_sight_queue};
 };
 
 /// Applies a line-of-sight command and refills sight.

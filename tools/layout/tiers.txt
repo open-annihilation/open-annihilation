@@ -193,6 +193,7 @@ src/sim/script-vm shared
 src/sim/selection totala
 src/sim/selection/shared shared
 src/sim/session totala
+src/sim/sight shared
 src/sim/simulation-state totala
 src/sim/spatial-state totala
 src/sim/speed totala

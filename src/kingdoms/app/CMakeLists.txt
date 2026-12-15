@@ -224,7 +224,7 @@ if(BUILD_TESTING)
       "Pending: ui_start_match_loading prepare_seat net_init_named_seat "
       "defs_reload_unit_fbi defs_select_mission_units core_init_mission_state sim_open_map_script "
       "sim_init_seat_grids sim_alloc_seat_resources net_tick_player_status net_send_loaded_and_roster "
-      "sim_marker_point sim_assign_unit_squad sim_bind_unit_script refill_sight expire_sight_queue")
+      "sim_marker_point sim_assign_unit_squad sim_bind_unit_script")
     set(oa_setup_path "${oa_kingdoms_checks}/skirmish")
     file(WRITE "${oa_setup_path}.txt" ${oa_setup_report}
       "Ticks run: 0 of 0. No simulation digest.\n" ${oa_pending_start} "\n")

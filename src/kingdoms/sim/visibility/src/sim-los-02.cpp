@@ -12,8 +12,6 @@
 #include <array>
 #include <bit>
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
 
 namespace oa::kingdoms::sim::visibility {
@@ -114,24 +112,6 @@ uint32_t shown_seat(const KingdomsGame& game, const KingdomsUnit& unit, const Si
     if (team_byte_at(local, unit.seat_byte, hooks) == 0)
         return unit.seat;
     return static_cast<oa_ref32>(game.local_seat) + 1u;
-}
-
-void stamp_sight(KingdomsSight& sight, const KingdomsGame& game, const SightHooks& hooks) {
-    const uint32_t index = sight.selected_seat - 1u;
-    if (index >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
-        not_implemented("selected sight player");
-    const auto& buffers = hooks.buffers;
-    map::stamp_sight_disk(
-        sight,
-        game.players[index],
-        buffers.los[index],
-        game,
-        buffers.grid,
-        buffers.heights,
-        0,
-        0,
-        hooks.area_sight
-    );
 }
 
 bool command_matches(std::string_view word, std::string_view expected) noexcept {
@@ -391,17 +371,6 @@ void draw_raised_at(
 
 } // namespace
 
-[[noreturn]] void not_implemented(std::string_view name) noexcept {
-    std::fprintf(stderr, "not implemented: %.*s\n", static_cast<int>(name.size()), name.data());
-    std::fflush(stderr);
-    std::abort();
-}
-
-std::span<const std::string_view> not_implemented() noexcept {
-    static constexpr std::string_view pending[] = {"refill_sight", "expire_sight_queue"};
-    return pending;
-}
-
 int seat_sees_point(
     const KingdomsPlayer& seat, const MapPoint& point, const uint16_t* grid, uint8_t periodic_seat
 ) noexcept {
@@ -452,36 +421,6 @@ void fill_sight_record(
     unit.sight.cell_z = sight_mark;
     unit.sight.cell_x = sight_mark;
     unit.sight.height = 0;
-}
-
-void queue_sight_stamp(
-    KingdomsUnit& unit,
-    int32_t delay,
-    const KingdomsGame& game,
-    const KingdomsMatchSettings& settings,
-    SightQueue& queue,
-    const SightHooks& hooks
-) {
-    if (settings.los_on == 0)
-        return;
-    if (queue.count < pending_sight_limit) {
-        const int32_t index = queue.count;
-        queue.count = queue.count + 1;
-        queue.entries[index] = unit.sight;
-        queue.entries[index].deadline =
-            static_cast<uint32_t>(game.sim_tick) + static_cast<uint32_t>(delay);
-        unit.sight.live = 0;
-        return;
-    }
-    stamp_sight(unit.sight, game, hooks);
-}
-
-void retarget_sight(
-    KingdomsSight& sight, oa_ref32 selected_seat, const KingdomsGame& game, const SightHooks& hooks
-) {
-    if (sight.live != 0)
-        stamp_sight(sight, game, hooks);
-    sight.selected_seat = selected_seat;
 }
 
 void apply_los_setting(

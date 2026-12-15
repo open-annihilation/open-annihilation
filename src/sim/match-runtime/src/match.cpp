@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <memory>
 #include "oa/sim/ai.hpp"
+#include "oa/sim/sight.hpp"
 
 namespace oa::sim::match_runtime {
 using data::enhanced_mode::Feature;
@@ -63,13 +64,6 @@ void fill_projection(
         projected.owner_status = owner->status;
     }
 }
-
-// Sight grid fills: a mapped word holds one bit per player, a coverage word
-// counts the stamps that see the cell.
-constexpr uint16_t mapped_by_nobody = 0x0000;
-constexpr uint16_t mapped_by_all = 0xffff;
-constexpr uint16_t unseen = 0;
-constexpr uint16_t seen_once = 1;
 
 int16_t low(uint32_t word) {
     return std::bit_cast<int16_t>(static_cast<uint16_t>(word));
@@ -1807,26 +1801,22 @@ void Match::update_player_sight(const oa::Player& player) {
 
 void Match::reset_sight_buffers(bool refill_mapped) {
     auto& game = state().game;
-    if (refill_mapped) {
-        const bool mapping = (game.visibility_flags & sim::visibility_state::terrain_mapping) != 0;
-        std::fill(
-            sight_.player_bits.begin(),
-            sight_.player_bits.end(),
-            mapping ? mapped_by_nobody : mapped_by_all
-        );
-    }
-    const bool line_of_sight =
-        (game.visibility_flags & sim::visibility_state::update_sight_grid) != 0;
-    for (uint8_t index = 0; index < OA_PLAYER_COUNT; ++index) {
-        if (!sim::simulation_state::player_slot_active(index, game.players[index]))
-            continue;
-        auto& coverage =
-            index == input_.viewpoint_player ? sight_.coverage : other_player_coverage_[index];
-        std::fill(coverage.begin(), coverage.end(), line_of_sight ? unseen : seen_once);
-    }
-    for (uint32_t slot = 1; slot < state().unit_slot_count; ++slot)
-        if (state().units[slot].type_index != 0)
-            update_sight(slots_[slot]);
+    const auto context = sight_context();
+    sim::sight::refill(
+        refill_mapped ? std::as_writable_bytes(std::span{sight_.player_bits})
+                      : std::span<std::byte>{},
+        (game.visibility_flags & sim::visibility_state::terrain_mapping) != 0,
+        (game.visibility_flags & sim::visibility_state::update_sight_grid) != 0,
+        std::span{game.players, OA_PLAYER_COUNT},
+        [&](std::size_t index, const oa::Player& player) -> std::span<uint16_t> {
+            if (!sim::simulation_state::player_slot_active(static_cast<uint8_t>(index), player))
+                return {};
+            return context.coverage[index];
+        },
+        std::span{state().units, state().unit_slot_count},
+        [](const oa::Unit& unit) { return unit.type_index != 0; },
+        [this](std::size_t index, oa::Unit&) { update_sight(slots_[index]); }
+    );
     game.visibility_flags =
         static_cast<uint8_t>(game.visibility_flags & ~OA_VISIBILITY_FOG_MASK_CURRENT);
     game.radar_blink_flags = static_cast<uint16_t>(game.radar_blink_flags | OA_RADAR_MAPPED_DIRTY);

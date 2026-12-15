@@ -13,6 +13,8 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #ifndef _WIN32
@@ -70,7 +72,7 @@ struct SightFix {
     uint16_t grid[32]{};
     uint8_t heights[256]{};
     std::array<uint8_t, 128> coverage{};
-    vis::SightRefreshObject objects[3]{};
+    vis::SightRefreshObject radar{};
     int made = 0;
     int armed = -1;
     int finished = -1;
@@ -121,19 +123,21 @@ struct SightFix {
 
     static vis::SightRefreshObject* make_object(void* context) {
         auto* fix = static_cast<SightFix*>(context);
-        const int slot = fix->made % 3;
         fix->made += 1;
-        return &fix->objects[slot];
+        return &fix->radar;
     }
 
     static void arm_object(void* context, vis::SightRefreshObject& object) {
         auto* fix = static_cast<SightFix*>(context);
-        fix->armed = static_cast<int>(&object - fix->objects);
+        OA_CHECK(&object == &fix->radar && object.mark == 1);
+        fix->armed = fix->made;
+        object.mark = 0;
     }
 
     static void finish_object(void* context, vis::SightRefreshObject& object) {
         auto* fix = static_cast<SightFix*>(context);
-        fix->finished = static_cast<int>(&object - fix->objects);
+        OA_CHECK(&object == &fix->radar && object.mark == 0);
+        fix->finished = fix->made;
     }
 
     static void refresh_settings(void* context, int32_t first, int32_t second) {
@@ -697,9 +701,9 @@ std::unique_ptr<KingdomsGame> match() {
 
 void check_not_implemented() {
     const auto names = vis::not_implemented();
-    OA_CHECK(names.size() == 2);
-    OA_CHECK(names[0] == "refill_sight");
-    OA_CHECK(names[1] == "expire_sight_queue");
+    OA_CHECK(names.empty());
+    OA_CHECK(vis::SightHooks{}.refill == vis::refill_sight);
+    OA_CHECK(vis::SightHooks{}.expire == vis::expire_sight_queue);
 }
 
 #ifndef _WIN32
@@ -741,6 +745,7 @@ void abort_unset_hook() {
     vis::SightBuffers buffers;
     vis::SightQueue queue;
     vis::SightHooks hooks;
+    hooks.refill = nullptr;
     vis::apply_los_setting(1, *game, settings, nullptr, nullptr, buffers, queue, hooks);
 }
 
@@ -920,8 +925,685 @@ void check_fill_and_queue() {
     OA_CHECK(fix.stamps == 0);
 }
 
-// Enable with the shared sight reset and expiry bindings.
-#ifdef OA_KINGDOMS_SHARED_SIGHT
+// Reference cases, generated: set vtrppxpqyh, 11 cases. Do not edit by hand.
+enum LapseBuffer : int8_t { lapse_match };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct LapseRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct LapseCase {
+    const char* name{};
+    uint32_t match_tick{};
+    LapseRef world{};
+    int32_t count{};
+    uint32_t first_seat{};
+    uint32_t first{};
+    uint8_t first_live{};
+    uint32_t second_seat{};
+    uint32_t second{};
+    uint8_t second_live{};
+    uint32_t third_seat{};
+    uint32_t third{};
+    uint8_t third_live{};
+    bool count_written{};
+    int32_t count_after{};
+    bool first_seat_written{};
+    uint32_t first_seat_after{};
+    bool first_written{};
+    uint32_t first_after{};
+    bool first_live_written{};
+    uint8_t first_live_after{};
+    bool second_seat_written{};
+    uint32_t second_seat_after{};
+    bool second_written{};
+    uint32_t second_after{};
+    bool second_live_written{};
+    uint8_t second_live_after{};
+    bool third_seat_written{};
+    uint32_t third_seat_after{};
+    bool third_written{};
+    uint32_t third_after{};
+    bool third_live_written{};
+    uint8_t third_live_after{};
+    /// Index into lapse_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr LapseCase lapse_cases[] = {
+    {"case 0", 100u,  {lapse_match, 0},
+     3,        1u,    99u,
+     1u,       2u,    100u,
+     1u,       3u,    101u,
+     1u,       true,  2,
+     true,     2u,    true,
+     100u,     false, 0,
+     true,     3u,    true,
+     101u,     false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     0,        1},
+    {"case 1",
+     2147483648u,
+     {lapse_match, 0},
+     3,
+     1u,
+     4294967295u,
+     1u,
+     2u,
+     2147483647u,
+     1u,
+     3u,
+     2147483648u,
+     1u,
+     true,
+     2,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     true,
+     3u,
+     true,
+     2147483648u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     1,
+     1},
+    {"case 2", 1u,   {lapse_match, 0},
+     3,        1u,   0u,
+     1u,       2u,   0u,
+     1u,       3u,   0u,
+     1u,       true, 0,
+     false,    0,    false,
+     0,        true, 0u,
+     false,    0,    false,
+     0,        true, 0u,
+     false,    0,    false,
+     0,        true, 0u,
+     2,        3},
+    {"case 3", 1u,    {lapse_match, 0},
+     3,        1u,    0u,
+     1u,       2u,    2u,
+     1u,       3u,    0u,
+     1u,       true,  1,
+     true,     2u,    true,
+     2u,       false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     false,    0,     false,
+     0,        true,  0u,
+     5,        2},
+    {"case 4", 10u,   {lapse_match, 0},
+     3,        1u,    10u,
+     1u,       2u,    11u,
+     1u,       3u,    12u,
+     1u,       false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     7,        0},
+    {"case 5", 0u,    {lapse_match, 0},
+     -1,       1u,    0u,
+     1u,       2u,    0u,
+     1u,       3u,    0u,
+     1u,       false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     7,        0},
+    {"case 6", 10u,   {lapse_match, 0},
+     0,        1u,    9u,
+     1u,       2u,    1u,
+     1u,       3u,    1u,
+     1u,       false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     7,        0},
+    {"case 7", 119u,  {lapse_match, 0},
+     0,        1u,    119u,
+     1u,       2u,    120u,
+     1u,       3u,    121u,
+     1u,       false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     7,        0},
+    {"case 8", 1u,    {lapse_match, 0},
+     1,        1u,    0u,
+     1u,       2u,    0u,
+     1u,       3u,    0u,
+     1u,       true,  0,
+     false,    0,     false,
+     0,        true,  0u,
+     false,    0,     false,
+     0,        false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     7,        1},
+    {"shrink", 10u,   {lapse_match, 0},
+     3,        1u,    1u,
+     1u,       2u,    10u,
+     1u,       3u,    2u,
+     1u,       true,  2,
+     false,    0,     false,
+     0,        true,  0u,
+     false,    0,     false,
+     0,        false, 0,
+     false,    0,     false,
+     0,        false, 0,
+     8,        1},
+    {"grow", 10u,   {lapse_match, 0},
+     2,      1u,    1u,
+     1u,     2u,    11u,
+     1u,     3u,    8u,
+     1u,     true,  0,
+     true,   2u,    true,
+     11u,    false, 0,
+     false,  0,     false,
+     0,      false, 0,
+     false,  0,     false,
+     0,      true,  0u,
+     9,      2},
+};
+
+enum LapseCalled : uint8_t { lapse_calls_stamp };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct LapseCall {
+    LapseCalled called{};
+    uint8_t argument_count{};
+    LapseRef arguments[3]{};
+    LapseRef result{};
+};
+
+inline constexpr LapseCall lapse_calls[] = {
+    {lapse_calls_stamp, 3, {{-3, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {lapse_calls_stamp, 3, {{-3, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {lapse_calls_stamp, 3, {{-3, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {lapse_calls_stamp, 3, {{-3, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {lapse_calls_stamp, 3, {{-3, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {lapse_calls_stamp, 3, {{-3, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {lapse_calls_stamp, 3, {{-3, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {lapse_calls_stamp, 3, {{-3, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {lapse_calls_stamp, 3, {{-3, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {lapse_calls_stamp, 3, {{-3, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {lapse_calls_stamp, 3, {{-3, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases vtrppxpqyh.
+
+// Reference cases, generated: set jjgjzyrtnn, 5 cases. Do not edit by hand.
+enum RefillBuffer : int8_t {
+    refill_match,
+    refill_settings,
+    refill_tiles,
+    refill_counts,
+    refill_objects,
+    refill_units
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct RefillRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct RefillCase {
+    int32_t match_width{};
+    int32_t match_height{};
+    RefillRef match_grid{};
+    uint32_t match_occupied{};
+    uint8_t match_status{};
+    uint8_t match_index{};
+    RefillRef match_los{};
+    uint32_t match_length{};
+    RefillRef match_start{};
+    RefillRef match_last{};
+    uint32_t match_extra_occupied{};
+    uint8_t match_extra_status{};
+    uint8_t match_extra_index{};
+    RefillRef match_extra_los{};
+    uint32_t match_extra_length{};
+    RefillRef settings_self{};
+    uint8_t settings_mapping{};
+    uint8_t settings_los{};
+    uint32_t units_flags{};
+    uint32_t units_end_flags{};
+    uint32_t units_next_flags{};
+    RefillRef world{};
+    int32_t count{};
+    RefillRef root{};
+    bool count_written{};
+    int32_t count_after{};
+    /// Index into refill_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into refill_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr RefillCase refill_cases[] = {
+    {5,
+     3,
+     {refill_tiles, 0},
+     256u,
+     1u,
+     0u,
+     {refill_counts, 0},
+     5u,
+     {refill_units, 0},
+     {refill_units, 624},
+     1u,
+     1u,
+     0u,
+     {refill_counts, 7},
+     1u,
+     {refill_settings, 0},
+     0u,
+     0u,
+     16777216u,
+     16777216u,
+     16777216u,
+     {refill_match, 0},
+     3,
+     {refill_settings, 0},
+     true,
+     0,
+     0,
+     13,
+     0,
+     7},
+    {3,
+     2,
+     {refill_tiles, 0},
+     1u,
+     2u,
+     1u,
+     {refill_counts, 0},
+     3u,
+     {refill_units, 0},
+     {refill_units, 624},
+     1u,
+     1u,
+     0u,
+     {refill_counts, 7},
+     1u,
+     {refill_settings, 0},
+     2u,
+     2u,
+     4278190079u,
+     16777216u,
+     16777216u,
+     {refill_match, 0},
+     3,
+     {refill_settings, 0},
+     true,
+     0,
+     13,
+     7,
+     7,
+     6},
+    {4,
+     5,
+     {refill_tiles, 0},
+     1u,
+     3u,
+     2u,
+     {refill_counts, 0},
+     7u,
+     {refill_units, 0},
+     {refill_units, 624},
+     1u,
+     1u,
+     0u,
+     {refill_counts, 7},
+     1u,
+     {refill_settings, 0},
+     1u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     {refill_match, 0},
+     3,
+     {refill_settings, 0},
+     true,
+     0,
+     20,
+     18,
+     13,
+     5},
+    {1,
+     1,
+     {refill_tiles, 0},
+     0u,
+     1u,
+     1u,
+     {refill_counts, 0},
+     1u,
+     {refill_units, 0},
+     {refill_units, 624},
+     1u,
+     1u,
+     0u,
+     {refill_counts, 7},
+     1u,
+     {refill_settings, 0},
+     0u,
+     1u,
+     0u,
+     0u,
+     16777216u,
+     {refill_match, 0},
+     3,
+     {refill_settings, 0},
+     true,
+     0,
+     38,
+     1,
+     18,
+     5},
+    {1073741828,
+     2,
+     {refill_tiles, 0},
+     1u,
+     0u,
+     0u,
+     {refill_counts, 0},
+     4u,
+     {refill_units, 0},
+     {refill_units, 624},
+     1u,
+     1u,
+     0u,
+     {refill_counts, 7},
+     1u,
+     {refill_settings, 0},
+     1u,
+     1u,
+     0u,
+     0u,
+     16777216u,
+     {refill_match, 0},
+     3,
+     {refill_settings, 0},
+     true,
+     0,
+     39,
+     5,
+     23,
+     5},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct RefillChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr RefillChange refill_changes[] = {
+    {refill_tiles, 0, 0xff},    {refill_tiles, 1, 0xff},    {refill_tiles, 2, 0xff},
+    {refill_tiles, 3, 0xff},    {refill_tiles, 4, 0xff},    {refill_tiles, 5, 0xff},
+    {refill_tiles, 6, 0xff},    {refill_counts, 0, 0x01},   {refill_counts, 1, 0x01},
+    {refill_counts, 2, 0x01},   {refill_counts, 3, 0x01},   {refill_counts, 4, 0x01},
+    {refill_objects, 72, 0x01}, {refill_tiles, 0, 0x00},    {refill_tiles, 1, 0x00},
+    {refill_tiles, 2, 0x00},    {refill_counts, 0, 0x00},   {refill_counts, 1, 0x00},
+    {refill_counts, 2, 0x00},   {refill_objects, 72, 0x01}, {refill_tiles, 0, 0x00},
+    {refill_tiles, 1, 0x00},    {refill_tiles, 2, 0x00},    {refill_tiles, 3, 0x00},
+    {refill_tiles, 4, 0x00},    {refill_tiles, 5, 0x00},    {refill_tiles, 6, 0x00},
+    {refill_tiles, 7, 0x00},    {refill_tiles, 8, 0x00},    {refill_tiles, 9, 0x00},
+    {refill_counts, 0, 0x01},   {refill_counts, 1, 0x01},   {refill_counts, 2, 0x01},
+    {refill_counts, 3, 0x01},   {refill_counts, 4, 0x01},   {refill_counts, 5, 0x01},
+    {refill_counts, 6, 0x01},   {refill_objects, 72, 0x01}, {refill_objects, 72, 0x01},
+    {refill_tiles, 0, 0x00},    {refill_tiles, 1, 0x00},    {refill_tiles, 2, 0x00},
+    {refill_tiles, 3, 0x00},    {refill_objects, 72, 0x01},
+};
+
+enum RefillCalled : uint8_t {
+    refill_calls_make,
+    refill_calls_arm,
+    refill_calls_finish,
+    refill_calls_fill
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct RefillCall {
+    RefillCalled called{};
+    uint8_t argument_count{};
+    RefillRef arguments[2]{};
+    RefillRef result{};
+};
+
+inline constexpr RefillCall refill_calls[] = {
+    {refill_calls_fill, 2, {{refill_units, 444}, {refill_units, 312}}, {-1, 0}},
+    {refill_calls_fill, 2, {{refill_units, 756}, {refill_units, 624}}, {-1, 0}},
+    {refill_calls_make, 0, {}, {refill_objects, 0}},
+    {refill_calls_make, 0, {}, {refill_objects, 0}},
+    {refill_calls_arm, 1, {{refill_objects, 0}}, {-1, 0}},
+    {refill_calls_make, 0, {}, {refill_objects, 0}},
+    {refill_calls_finish, 1, {{refill_objects, 0}}, {-1, 0}},
+    {refill_calls_fill, 2, {{refill_units, 756}, {refill_units, 624}}, {-1, 0}},
+    {refill_calls_make, 0, {}, {refill_objects, 0}},
+    {refill_calls_make, 0, {}, {refill_objects, 0}},
+    {refill_calls_arm, 1, {{refill_objects, 0}}, {-1, 0}},
+    {refill_calls_make, 0, {}, {refill_objects, 0}},
+    {refill_calls_finish, 1, {{refill_objects, 0}}, {-1, 0}},
+    {refill_calls_make, 0, {}, {refill_objects, 0}},
+    {refill_calls_make, 0, {}, {refill_objects, 0}},
+    {refill_calls_arm, 1, {{refill_objects, 0}}, {-1, 0}},
+    {refill_calls_make, 0, {}, {refill_objects, 0}},
+    {refill_calls_finish, 1, {{refill_objects, 0}}, {-1, 0}},
+    {refill_calls_make, 0, {}, {refill_objects, 0}},
+    {refill_calls_make, 0, {}, {refill_objects, 0}},
+    {refill_calls_arm, 1, {{refill_objects, 0}}, {-1, 0}},
+    {refill_calls_make, 0, {}, {refill_objects, 0}},
+    {refill_calls_finish, 1, {{refill_objects, 0}}, {-1, 0}},
+    {refill_calls_make, 0, {}, {refill_objects, 0}},
+    {refill_calls_make, 0, {}, {refill_objects, 0}},
+    {refill_calls_arm, 1, {{refill_objects, 0}}, {-1, 0}},
+    {refill_calls_make, 0, {}, {refill_objects, 0}},
+    {refill_calls_finish, 1, {{refill_objects, 0}}, {-1, 0}},
+};
+// End of reference cases jjgjzyrtnn.
+
+/// Checks the live and stale slots, including a stamp changing the walk's end.
+void check_recorded_lapse() {
+    for (const auto& c : lapse_cases) {
+        auto game = match();
+        game->sim_tick = c.match_tick;
+        vis::SightQueue queue;
+        queue.count = c.count;
+        auto& slots = queue.entries;
+        slots[0].selected_seat = c.first_seat;
+        slots[0].deadline = c.first;
+        slots[0].live = c.first_live;
+        slots[1].selected_seat = c.second_seat;
+        slots[1].deadline = c.second;
+        slots[1].live = c.second_live;
+        slots[2].selected_seat = c.third_seat;
+        slots[2].deadline = c.third;
+        slots[2].live = c.third_live;
+
+        struct LapseEffects {
+            vis::SightQueue* queue{};
+            const LapseCase* row{};
+            EffectSlot effect{};
+            uint32_t calls{};
+        } effects{&queue, &c};
+
+        vis::SightHooks hooks;
+        hooks.area_sight = {
+            &effects, [](void* context) {
+                auto& log = *static_cast<LapseEffects*>(context);
+                const auto& row = *log.row;
+                OA_CHECK(log.calls < row.call_count);
+                if (log.calls < row.call_count) {
+                    const auto& call = lapse_calls[row.first_call + log.calls];
+                    OA_CHECK(call.called == lapse_calls_stamp && call.argument_count == 3);
+                    OA_CHECK(call.arguments[1].offset == 0 && call.arguments[2].offset == 0);
+                }
+                ++log.calls;
+                if (std::string_view(row.name) == "shrink")
+                    log.queue->count = 2;
+                if (std::string_view(row.name) == "grow")
+                    log.queue->count = 3;
+                return &log.effect;
+            }
+        };
+        hooks.expire(queue, *game, hooks);
+        OA_CHECK(effects.calls == c.call_count);
+        OA_CHECK(queue.count == (c.count_written ? c.count_after : c.count));
+        OA_CHECK(
+            slots[0].selected_seat == (c.first_seat_written ? c.first_seat_after : c.first_seat)
+        );
+        OA_CHECK(slots[0].deadline == (c.first_written ? c.first_after : c.first));
+        OA_CHECK(slots[0].live == (c.first_live_written ? c.first_live_after : c.first_live));
+        OA_CHECK(
+            slots[1].selected_seat == (c.second_seat_written ? c.second_seat_after : c.second_seat)
+        );
+        OA_CHECK(slots[1].deadline == (c.second_written ? c.second_after : c.second));
+        OA_CHECK(slots[1].live == (c.second_live_written ? c.second_live_after : c.second_live));
+        OA_CHECK(
+            slots[2].selected_seat == (c.third_seat_written ? c.third_seat_after : c.third_seat)
+        );
+        OA_CHECK(slots[2].deadline == (c.third_written ? c.third_after : c.third));
+        OA_CHECK(slots[2].live == (c.third_live_written ? c.third_live_after : c.third_live));
+    }
+}
+
+/// Checks the units visited, the refresh calls and every byte of both grids.
+void check_recorded_refill() {
+    for (const auto& c : refill_cases) {
+        auto game = match();
+        game->map_tiles_x = c.match_width;
+        game->map_tiles_y = c.match_height;
+        auto& seat = game->players[0];
+        seat.occupied = c.match_occupied;
+        seat.status = c.match_status;
+        seat.index = c.match_index;
+        seat.los_size = c.match_length;
+        auto& extra = game->players[10];
+        extra.occupied = c.match_extra_occupied;
+        extra.status = c.match_extra_status;
+        extra.index = c.match_extra_index;
+        extra.los_size = c.match_extra_length;
+        KingdomsMatchSettings settings{};
+        settings.mapping_on = c.settings_mapping;
+        settings.los_on = c.settings_los;
+        uint16_t grid[6];
+        uint8_t counts[8];
+        std::memset(grid, 0x5a, sizeof grid);
+        std::memset(counts, 0x5a, sizeof counts);
+        vis::SightBuffers buffers;
+        buffers.grid = grid;
+        buffers.los[0] = counts;
+        buffers.los[10] = counts + c.match_extra_los.offset;
+        KingdomsUnit units[4]{};
+        units[1].flags = c.units_flags;
+        units[2].flags = c.units_end_flags;
+        units[3].flags = c.units_next_flags;
+        units[1].def = 1;
+        units[2].def = 2;
+        units[3].def = 3;
+        vis::SightQueue queue;
+        queue.count = c.count;
+
+        struct Refresh {
+            KingdomsUnitDef def{};
+            vis::SightRefreshObject radar{};
+            std::vector<std::pair<RefillCalled, int64_t>> calls;
+        } refresh;
+
+        vis::SightHooks hooks;
+        hooks.context = &refresh;
+        hooks.definition = [](void* context, oa_ref32 slot) -> const KingdomsUnitDef* {
+            auto& r = *static_cast<Refresh*>(context);
+            r.calls.emplace_back(refill_calls_fill, slot * sizeof(KingdomsUnit));
+            return &r.def;
+        };
+        hooks.make_object = [](void* context) {
+            auto& r = *static_cast<Refresh*>(context);
+            r.calls.emplace_back(refill_calls_make, 0);
+            return &r.radar;
+        };
+        hooks.arm_object = [](void* context, vis::SightRefreshObject& object) {
+            auto& r = *static_cast<Refresh*>(context);
+            OA_CHECK(&object == &r.radar);
+            r.calls.emplace_back(refill_calls_arm, object.mark);
+        };
+        hooks.finish_object = [](void* context, vis::SightRefreshObject& object) {
+            auto& r = *static_cast<Refresh*>(context);
+            OA_CHECK(&object == &r.radar);
+            r.calls.emplace_back(refill_calls_finish, object.mark);
+        };
+        hooks.refill(*game, settings, units, units + 2, buffers, queue, hooks);
+        OA_CHECK(queue.count == (c.count_written ? c.count_after : c.count));
+        uint8_t expected_grid[12];
+        uint8_t expected_counts[8];
+        uint8_t expected_objects[73]{};
+        std::memset(expected_grid, 0x5a, sizeof expected_grid);
+        std::memset(expected_counts, 0x5a, sizeof expected_counts);
+        for (uint32_t i = 0; i < c.change_count; ++i) {
+            const auto& change = refill_changes[c.first_change + i];
+            if (change.buffer == refill_tiles)
+                expected_grid[change.offset] = change.value;
+            else if (change.buffer == refill_counts)
+                expected_counts[change.offset] = change.value;
+            else {
+                OA_CHECK(change.buffer == refill_objects);
+                expected_objects[change.offset] = change.value;
+            }
+        }
+        OA_CHECK(refresh.calls.size() == c.call_count);
+        for (std::size_t i = 0; i < c.call_count && i < refresh.calls.size(); ++i) {
+            const auto& call = refill_calls[c.first_call + i];
+            const auto [kind, value] = refresh.calls[i];
+            OA_CHECK(kind == call.called);
+            if (kind == refill_calls_fill) {
+                OA_CHECK(value == call.arguments[1].offset);
+                OA_CHECK(
+                    value + static_cast<int64_t>(offsetof(KingdomsUnit, sight)) ==
+                    call.arguments[0].offset
+                );
+            } else if (kind == refill_calls_arm || kind == refill_calls_finish)
+                OA_CHECK(value == expected_objects[72]);
+        }
+        OA_CHECK(std::memcmp(grid, expected_grid, sizeof grid) == 0);
+        OA_CHECK(std::memcmp(counts, expected_counts, sizeof counts) == 0);
+        OA_CHECK(std::memcmp(&refresh.radar, expected_objects, sizeof expected_objects) == 0);
+    }
+}
+
 void check_expiry() {
     auto game = match();
     SightFix fix;
@@ -1067,9 +1749,8 @@ void check_refill_and_command() {
     OA_CHECK(fix.def_slot == 7);
     OA_CHECK(queue.count == 0);
     OA_CHECK(fix.made == 3);
-    OA_CHECK(fix.objects[0].mark == 1);
-    OA_CHECK(fix.armed == 1);
-    OA_CHECK(fix.finished == 2);
+    OA_CHECK(fix.armed == 2);
+    OA_CHECK(fix.finished == 3);
 
     std::memset(grid, 0x5a, sizeof grid);
     std::memset(los_kept, 0x5a, sizeof los_kept);
@@ -1098,7 +1779,6 @@ void check_refill_and_command() {
     vis::apply_los_setting(1, *game, settings, nullptr, nullptr, buffers, queue, hooks);
     OA_CHECK(settings.los_on == 1);
 }
-#endif
 
 void check_command() {
     auto game = match();
@@ -4620,10 +5300,10 @@ int main() {
 #endif
     check_cells();
     check_fill_and_queue();
-#ifdef OA_KINGDOMS_SHARED_SIGHT
+    check_recorded_lapse();
+    check_recorded_refill();
     check_expiry();
     check_refill_and_command();
-#endif
     check_command();
     check_recorded_visibility();
     check_shroud();

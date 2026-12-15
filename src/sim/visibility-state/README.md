@@ -17,8 +17,8 @@ routines themselves do not throw.
   descriptor from the canonical `Unit`, `UnitDef` and `Player` and write the
   stamp words back.
 - `remember_sight` keeps the viewer's sight of a dead unit's position in the
-  remembered-sight table; `expire_remembered_sight` lets it lapse through
-  `remembered_sight_expired` and `compact_remembered_sight`.
+  remembered-sight table. `expire_remembered_sight` removes coverage and
+  closes gaps through [shared sight](../sight/README.md).
 
 Each player's coverage holds, per sight cell, the count of the stamps that
 see it, in 16 bits. 3.1c keeps that count in a byte, so a cell 256 stamps
