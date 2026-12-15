@@ -24,7 +24,7 @@ add_library(oa-kingdoms-present-core
 add_library(oa::kingdoms::present::core ALIAS oa-kingdoms-present-core)
 target_include_directories(oa-kingdoms-present-core PUBLIC include)
 target_link_libraries(oa-kingdoms-present-core
-  PUBLIC oa-base-layout oa-present-drawing oa-kingdoms-core-ui oa-kingdoms-present-surface
+  PUBLIC oa-base-geometry oa-base-layout oa-present-drawing oa-kingdoms-core-ui oa-kingdoms-present-surface
          oa-formats-jpeg oa-formats-png oa-data-save-bank oa-kingdoms-platform
          oa-kingdoms-core-combat oa-kingdoms-sim-core oa-kingdoms-sim-map oa-kingdoms-sim-script
   PRIVATE oa-kingdoms-data-defs-misc

@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namespace `oa::kingdoms::present::core`.
 
-99 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
+94 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
 
 | What it holds | Header | Source | Names |
 | --- | --- | --- | --- |
@@ -14,7 +14,7 @@ Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namesp
 | GIF frames and the LZW decode. | `render_core_06.hpp` | `src/render-core-06.cpp` | 0 |
 | The graphics handler, the cursor, and the brush. | `render_core_07.hpp` | `src/render-core-07.cpp` | 0 |
 | Image slots and the fire surface. | `render_core_08.hpp` | `src/render-core-08.cpp` | 0 |
-| Renderer-factory construction, tile averages, and a surface extent. | `render_core_14.hpp` | `src/render-core-14.cpp` | 5 |
+| Renderer factories, draw state, tile averages, surface sizes and vector lengths. | `render_core_14.hpp` | `src/render-core-14.cpp` | 0 |
 | The renderer factory and the software backend's mode, present, and row copies. | `render_core_15.hpp` | `src/render-core-15.cpp` | 19 |
 | The software backend's draw state and 16-bit colour. | `render_core_16.hpp` | `src/render-core-16.cpp` | 2 |
 | The software backend's sprite draw, surface records, clip, points and lines. | `render_core_17.hpp` | `src/render-core-17.cpp` | 19 |
@@ -131,3 +131,16 @@ The interface supplies `ImageLoaderHooks` when a loader is attached.
 owned surfaces before freeing the list heads in reverse order.
 `kingdoms-present-core` checks the cache, save entries, drawing calls and
 surface lifetime.
+
+## Renderer setup and texture sizes
+
+Startup supplies free factory records and binds `RendererFactoryHooks::initialize`.
+`DrawBackend::construct` initializes the common draw prefix and leaves the last two
+stored words alone. `render_round_surface_extent` holds the renderer through
+`HandlerDrawHooks` while it applies power-of-two, square, dimension and aspect
+limits in that order.
+
+`render_average_tiles` averages the complete tiles of a tightly packed texture
+into rows with a signed byte pitch. `kingdoms-present-core` checks all four
+pixel formats, padding, factory allocation, draw state, renderer queries and
+the order of the sums in `render_float3_length`.
