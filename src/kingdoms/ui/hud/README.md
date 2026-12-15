@@ -18,7 +18,7 @@ Each of the ten parts registers its named routines that still need bodies. The t
 | Debug readouts, the builder probe and the drag rectangle. | `readout.hpp` | `src/readout.cpp` | 4 |
 | Unit selection, pointer commands, loading progress, view dimensions and shot cleanup. | `desktop.hpp` | `src/desktop.cpp` | 0 |
 | Build-button actions, the cursor holder and the radar picture widget. | `battle_widgets.hpp` | `src/battle_widgets.cpp` | 18 |
-| The message list, the death line and the chat entry. | `messages.hpp` | `src/messages.cpp` | 3 |
+| The message list, the death line and the chat entry. | `messages.hpp` | `src/messages.cpp` | 1 |
 | Radar cleanup. | `playfield.hpp` | `src/ui-hud-14.cpp` | 0 |
 
 `ui_hud_release_radar` asks the display to release the radar pictures before
@@ -27,6 +27,10 @@ The display must supply `RadarHooks::release_pictures`. The
 `kingdoms-ui-hud-radar-selection` test checks cleanup with and without an
 archive, drag selection through the order dispatcher, and control groups
 over the local seat's units.
+
+`ui_hud_draw_messages` walks the newest entries of the match’s message ring in reading order. The limit counts entries before filtering. The display wraps a private copy of each message, leaves space for a sender logo and advances 18 pixels per nonempty line. The text service supplies the locked interface and font, and the battle display supplies the logo and font slot.
+
+`ui_hud_post_death_text` takes one random draw to choose among consecutive numbered death notices, even when the first is missing. The language table supplies the pattern and the console posts the line for the seat. `kingdoms-ui-hud-messages` checks both routines, including the ring boundary, wrapping, the selection thresholds and the random state.
 
 `not_implemented` prints `not implemented:` and the name it is given, then ends the program.
 

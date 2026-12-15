@@ -4,10 +4,76 @@
 // The message list, the death line and the chat entry.
 #pragma once
 
+#include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/ui/gui/text_handler.hpp"
+#include "oa/kingdoms/ui/text/fonts.hpp"
+#include "oa/kingdoms/ui/text/startup.hpp"
+
 #include <span>
 #include <string_view>
 
 namespace oa::kingdoms::ui::hud {
+
+/// The interface and its font resources while the display lock is held.
+struct MessageDisplay {
+    const KingdomsUi& ui;
+    KingdomsFontHandler& font;
+    text::fonts::FontHostStore& store;
+    const text::startup::StartupHooks& glyphs;
+    gui::TextHooks& text_hooks;
+    /// The installed text service. A missing service leaves the sample unmeasured.
+    const KingdomsTextHandler* texts{};
+};
+
+/// Display services for the message ring. A missing call ends the program when needed.
+struct MessageDrawHooks {
+    void* context{};
+    /// Returns the text service's lock, creating it on first use.
+    oa_ref32 (*text_lock)(void* context){};
+    /// Takes ownership of the lock or increases its depth and returns its interface.
+    MessageDisplay (*acquire)(void* context, oa_ref32 lock){};
+    /// Decreases the depth of the given lock and passes it on at zero.
+    void (*release)(void* context, oa_ref32 lock){};
+    /// Draws the player's side and colour frame at the given pixel origin.
+    void (*logo)(void* context, const KingdomsPlayer& player, int32_t x, int32_t y){};
+    /// Returns the current message font slot, or -1 for the selected font.
+    int32_t (*font_slot)(void* context){};
+};
+
+/// Draws recent messages from oldest to newest without changing the ring.
+///
+/// @param game match with valid ring cursors and sender seats
+/// @param limit number of recent entries to consider, zero to disable the display
+/// @param show_all whether to include messages other than kind eight
+/// @param view_width width of the battle view in pixels
+/// @param hooks display lock, sender pictures and font selection
+/// @quirk Hidden entries still count towards the limit. Empty lines take no space.
+void ui_hud_draw_messages(
+    const KingdomsGame& game,
+    int32_t limit,
+    bool show_all,
+    int32_t view_width,
+    const MessageDrawHooks& hooks
+);
+
+/// Language and console services. A missing call ends the program when needed.
+struct DeathTextHooks {
+    void* context{};
+    /// Returns the zero-terminated label, or the key itself when absent.
+    const char* (*lookup)(void* context, const char* key){};
+    /// Copies the line into the ring with its kind, code and seat and notifies the display.
+    void (*post)(void* context, const char* line, uint8_t kind, uint16_t code, uint8_t seat){};
+};
+
+/// Chooses a numbered death notice, inserts the player's name and posts it for that seat.
+///
+/// @param player seat with a zero-terminated name and the index to post under
+/// @param[in,out] random_state state of the runtime random stream, advanced once
+/// @param hooks language lookup and console message delivery
+/// @quirk The first missing label ends the list. An empty list still selects DEATH1.
+void ui_hud_post_death_text(
+    const KingdomsPlayer& player, uint32_t& random_state, const DeathTextHooks& hooks
+);
 
 /// Names this part of the battle display still has to implement.
 [[nodiscard]] std::span<const std::string_view> not_implemented_messages() noexcept;

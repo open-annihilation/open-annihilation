@@ -19,8 +19,8 @@ target_include_directories(oa-kingdoms-ui-hud PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-hud
   PUBLIC oa-kingdoms-sim-map oa-kingdoms-ui-gui oa::kingdoms::core::ui
      oa-kingdoms-core-combat oa-kingdoms-core-game oa-kingdoms-core-unit
-    oa-kingdoms-media-video oa-kingdoms-present-core oa-kingdoms-sim-orders
-  PRIVATE oa-options oa-kingdoms-sim-core oa-sim-selection-shared)
+    oa-kingdoms-media-video oa-kingdoms-present-core oa-kingdoms-sim-orders oa-kingdoms-ui-text
+  PRIVATE oa-options oa-kingdoms-sim-core oa-sim-selection-shared oa-base-text oa-base-rand15)
 target_compile_features(oa-kingdoms-ui-hud PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

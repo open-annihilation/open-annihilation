@@ -127,8 +127,6 @@ void check_registered_names() {
             oa::kingdoms::ui::hud::not_implemented_messages,
             {
                 "ui_hud_query_desktop_slot",
-                "ui_hud_draw_messages",
-                "ui_hud_post_death_text",
             },
         },
         {
@@ -148,7 +146,7 @@ void check_registered_names() {
         }
         total += names.size();
     }
-    OA_CHECK(total == 59);
+    OA_CHECK(total == 57);
 }
 
 #ifndef _WIN32
