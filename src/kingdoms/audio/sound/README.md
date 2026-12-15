@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-audio-sound`, header `oa/kingdoms/audio/sound.hpp`, namespace `oa::kingdoms::audio::sound`.
 
-Three units.
+The sound units share the match records and device services.
 
 `src/audio-01.cpp` is the order steps that were grouped beside sound. `not_implemented_order_steps()` is empty. Those steps are not sound, so they are not named here.
 
@@ -21,6 +21,16 @@ Three units.
 `not_implemented` prints `not implemented:` and the name it is given, then ends the program. An unset playback call does the same.
 
 `kingdoms-audio-sound` prints the pending routines and checks that calling `not_implemented` ends the program and writes the name it was given. `kingdoms-audio-sound-01` checks the empty order-step list. `kingdoms-audio-sound-02` checks the published values, `placed_level`, a placed sound, a named sound, a handler load, and the shared device calls those routines meet.
+
+## Match and interface sounds
+
+`src/audio-03.cpp` releases the match's sound handles, stops voices on a working device and plays the side's under-attack warning and the monarch alarm. The two deadlines are separate signed millisecond clocks. The side sets its delay in seconds. The alarm waits fifteen seconds.
+
+`audio_store_sound_category` selects a class without regard to case. Within a class, `audio_play_weighted_category_sound` matches the event exactly and uses the first pool on a miss. A nonempty pool consumes one random draw. The caller supplies space for one weight per choice. The first play of a deferred choice registers its file, releases the file name and caches the index, even when it is zero.
+
+`SoundHandler` owns the text for one `KingdomsSoundHandler`. Keep it with the record from `construct` through `destroy`. Set the prefix through `names[record.prefix]` and the device through `record.loader`. Names are compared without regard to case across all 128 channels before the first free channel is claimed. The last release clears the name and sample. The stream stores a version and byte count followed by the bare name, with a space after each item and a final newline. A name must fit in 255 bytes when read.
+
+`kingdoms-audio-sound-03` checks match cleanup, warnings, pool selection and registration, channel use counts, playback and stream records. `SoundHooks` supplies the device, unit and side lookup, registration and match playback services. Missing services stop execution when needed.
 
 ## Match and unit sounds
 

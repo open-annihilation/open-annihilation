@@ -5,6 +5,7 @@
 // and publishes the device format, the startup wave and the view level.
 #pragma once
 
+#include "oa/kingdoms/audio/sound/channels.hpp"
 #include "oa/kingdoms/audio/sound/order_steps.hpp"
 #include "oa/kingdoms/audio/sound/playback.hpp"
 #include "oa/kingdoms/audio/sound/world.hpp"
