@@ -2,15 +2,19 @@
 
 Target `oa-kingdoms-ui-console`, header `oa/kingdoms/ui/console.hpp`, namespace `oa::kingdoms::ui::console`.
 
-Kingdoms registers 77 status labels in four blocks: 1 ready, 25 ground, 27 air and 24 orders. Those counts are `ready_label_count`, `ground_label_count`, `air_label_count` and `order_label_count` in `console/labels.hpp`. This module publishes those counts and handles the console dialog and unit selection.
+Kingdoms registers 77 status labels in four blocks: 1 ready, 25 ground, 27 air and 24 orders. Those counts are `ready_label_count`, `ground_label_count`, `air_label_count` and `order_label_count` in `console/labels.hpp`. `console_insert_status_labels` appends each block and sorts the live table with the shared label table. Each entry pairs a script kind with its display text key, overlay and options. The name and handler tokens start at one in registration order. A repeated handler keeps its first token. `console_clear_status_labels` drops the live count.
 
-Opening the console screen, and matching the typed phrases that show the phase samples and the frame rate, are not named yet, so they are not declared.
+`console_construct_dialog` loads the console screen, finds the scrolling edit line and fills both recipient lists from the ten seats. The owner supplies the player setup lookup, the edit length setter and the console method table.
+
+`console_handle_display_key` matches `+showprofile` and `+showframerate` as the player types. Each toggles its own display. After either phrase the cycle key steps from neither display to frame rate, then phase samples, then neither.
 
 `console_create_dialog`, `console_destroy_dialog`, `console_place_dialog_bottom` and `console_handle_dialog_keys` open, close, position and handle input for the dialog. `console_select_unit_mask` joins the typed tokens with spaces and applies a sixteen-word mask.
 
+`core_register_status_labels` registers the four blocks and calls `core_add_debug_vars` to install the profile reader's plan, weight and limit handlers in the shared command table. `core_set_quality_match_flag` enables profile updates.
+
 `not_implemented_routines()` lists `core_register_startup_hooks`. The startup command lists still need a common initializer for the two games. `not_implemented` prints `not implemented:` and the name it is given, then ends the program.
 
-`kingdoms-ui-console` prints how many routines have no body yet, checks the pending name, checks the four counts and their sum of 77, and checks that calling `not_implemented` ends the program and writes the name it was given.
+`kingdoms-ui-console` prints the pending count and names, checks that only `core_register_startup_hooks` is pending, and verifies that `not_implemented` writes the supplied name and ends the program. It checks the four block counts, all 77 labels in name order, ties around the sort cutoff, profile registrations, display keys, dialog construction and recipients.
 
 The game owns the console reference. The GUI store owns dialog blocks. Placement uses the desktop and window movement through `gui::ToolkitAccess`. Command and chat each have ten player recipient bytes.
 

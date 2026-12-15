@@ -9,6 +9,9 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/ui.hpp"
 
+#include "oa/kingdoms/core/net.hpp"
+#include "oa/kingdoms/ui/frontend/screens.hpp"
+#include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 
 #include <cstdint>
@@ -121,6 +124,57 @@ struct SelectHooks {
     void (*apply_mask)(void* context, const UnitMask& mask, int32_t add_flag, int32_t on_screen) =
         nullptr;
 };
+
+/// State shared by successive key presses. Both positions start at zero and
+/// count the matched characters of their respective phrases.
+struct DisplayKeys {
+    int32_t profile{};
+    int32_t rate{};
+    uint8_t frame_rate{};
+    uint8_t unlocked{};
+};
+
+/// Matches +showprofile and +showframerate and cycles the display once unlocked.
+///
+/// @param[in,out] state phrase positions, frame-rate display and cycle permission
+/// @param[in,out] timer phase samples to show or hide
+/// @param key full key code, with ASCII capitals accepted as lower case
+/// @return 1 for the unlocked cycle key, 0 for all other input
+/// @quirk Repeating the previous letter keeps the prefix. A plus starts both
+///        phrases again, even in the middle of a match.
+int32_t console_handle_display_key(DisplayKeys& state, KingdomsPhaseTimer& timer, int32_t key);
+
+/// Services for opening the console. Both operations are required when reached.
+struct ConsoleOpenHooks {
+    void* context{};
+    /// Resolves an occupied seat's player_info to its network setup. Null ends the program.
+    const KingdomsNetPlayerSetup& (*setup)(void* context, oa_ref32 info){};
+    /// Sets the edit's length_limit to the nonnegative character limit. No result.
+    /// Null ends the program.
+    void (*set_length_limit)(void* context, KingdomsSingleEdit& edit, int32_t limit){};
+    /// Method table installed before the screen loads.
+    oa_ref32 console_calls{};
+};
+
+/// Builds the in-game console, enables scrolling on its edit line and chooses
+/// the initial recipients for commands and chat.
+///
+/// @param[in,out] dialog fresh console block owned by the window store
+/// @param[in,out] game current match phase and player seats
+/// @param[in,out] menu screen counters and help text scratch space
+/// @param screens frontend dialog, screen and cursor services
+/// @param desktop window store and class checks
+/// @param hooks console method table, player setup and edit limit
+/// @return the same dialog with both recipient lists filled
+/// @quirk A zero unit limit excludes a seat only when pos_d is nonzero.
+ConsoleDialog& console_construct_dialog(
+    ConsoleDialog& dialog,
+    KingdomsGame& game,
+    frontend::screens::ScreenMenuState& menu,
+    const frontend::screens::ScreenHooks& screens,
+    const gui::DesktopRecords& desktop,
+    const ConsoleOpenHooks& hooks
+);
 
 /// Opens the console when the game slot is empty. Stores the constructed reference
 /// before finishing. Allocation failure stores zero and still calls finish.
