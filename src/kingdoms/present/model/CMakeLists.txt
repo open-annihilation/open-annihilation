@@ -12,8 +12,8 @@ add_library(oa-kingdoms-present-model
 add_library(oa::kingdoms::present::model ALIAS oa-kingdoms-present-model)
 target_include_directories(oa-kingdoms-present-model PUBLIC include)
 target_link_libraries(oa-kingdoms-present-model
-  PUBLIC oa-kingdoms-core-combat oa-kingdoms-core-unit oa-base-bytes
-  PRIVATE oa-formats-objects3d oa-options)
+  PUBLIC oa-kingdoms-core-combat oa-kingdoms-core-unit oa-base-bytes oa-kingdoms-data-defs-units
+  PRIVATE oa-formats-objects3d oa-base-game-math oa-kingdoms-present-core oa-options)
 target_compile_features(oa-kingdoms-present-model PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

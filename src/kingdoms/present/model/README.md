@@ -20,10 +20,17 @@ by average vertex height. Even without a selection, sorting starts at slot
 one. The face ordering routine is still to be implemented.
 
 A unit definition refers to the geometry. A live unit has its own model
-object and pieces, with the root anywhere in script order.
-`render_store_object_angles` prints its name and stops. The module does
-not draw models yet.
+object and pieces, with the root anywhere in script order. The function
+`render_pick_model_piece` checks the unit's height before loading its model.
+On the first pick in range, `ModelPickHooks` gives the loader the object
+name or, if empty, the unit name. The definition keeps the root and new
+height. The picker turns the selection quad with the unit, taking the
+corners in reverse order. A point on an edge misses.
 
-`kingdoms-present-model` lists the ten operations still to implement.
+The operation `render_store_object_angles` prints its
+name and stops. The module does not draw models yet.
+
+`kingdoms-present-model` lists the eleven operations still to implement.
 The unit tests check tree sizes, reference changes, face writeback, ordering
-parameters, the pending names and the angle diagnostic on systems with fork.
+parameters, selection boundaries, model caching, the pending names and the
+angle diagnostic on systems with fork.

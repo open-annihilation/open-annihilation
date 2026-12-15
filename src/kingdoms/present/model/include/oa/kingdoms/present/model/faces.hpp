@@ -3,6 +3,9 @@
 
 #pragma once
 
+#include "oa/kingdoms/core/combat/model.h"
+#include "oa/kingdoms/data/defs_units.hpp"
+
 #include <cstdint>
 #include <span>
 #include <string_view>
@@ -13,6 +16,40 @@ namespace oa::kingdoms::present::model {
 inline constexpr int32_t no_selection_face = -1;
 inline constexpr int32_t selection_slot = 0;
 inline constexpr int32_t first_sorted_face = 1;
+
+/// Resolves a unit's definition and the validated geometry that it owns.
+struct ModelPickHooks {
+    void* context{};
+    /// Resolves the unit's definition slot, including its owned object name. Null stops play.
+    data::defs_units::LoadedUnit& (*definition)(void*, oa_ref32){};
+    /// Releases the temporary cache and makes the definitions writable. Null stops play.
+    void (*unlock)(void*){};
+    /// Finds or loads the named model and returns its root slot. Null stops play.
+    oa_ref32 (*open_model)(void*, const char*){};
+    /// Returns the definition's just-cached root slot without changing it. Null stops play.
+    oa_ref32 (*defs_load_unit_model)(void*, KingdomsUnitDef&){};
+    /// Returns the greatest height of the root tree in 16.16 units. Null stops play.
+    int32_t (*render_max_piece_extent)(void*, oa_ref32){};
+    /// Resolves the cached root. Null stops play.
+    const KingdomsModelNode& (*node)(void*, oa_ref32){};
+    /// Resolves the node's face array. Null stops play.
+    const KingdomsModelFace* (*faces)(void*, oa_ref32){};
+    /// Reads one unsigned index by corner number, from 0 to 3. Null stops play.
+    uint16_t (*index)(void*, oa_ref32, int32_t){};
+    /// Resolves one oriented vertex by its index in the node. Null stops play.
+    const KingdomsPoint& (*vertex)(void*, oa_ref32, uint16_t){};
+};
+
+/// Tests a world point against the unit's height and rotated selection quad.
+///
+/// @param unit unit supplying the position, heading and definition slot
+/// @param point world position in signed 16.16 units
+/// @param hooks definition cache and loaded geometry, with four valid corners on a selection face
+/// @return 1 inside all four edges and within the inclusive height range, 0 otherwise
+/// @quirk The height test precedes the first model load. The new height applies to later picks.
+[[nodiscard]] int32_t render_pick_model_piece(
+    const KingdomsUnit& unit, const KingdomsPoint& point, const ModelPickHooks& hooks
+);
 
 /// Lists the operations still to implement for face ordering and picking.
 [[nodiscard]] std::span<const std::string_view> faces_not_implemented() noexcept;
