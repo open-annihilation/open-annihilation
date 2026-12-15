@@ -679,11 +679,16 @@ Steady Commander uses that to keep the nearest enemy.
 
 ## 6. Levels and options
 
-`me.level` is the level id from the manifest. `me.difficulty` is that
-level's `easy`, `medium` or `hard`. The seat uses that value as its
-income rules, the same difficulty the game already uses
-([3.2 Levels](oabrain-standard.md#32-levels)). Steady Commander reads
-`me.difficulty` to decide how many economy buildings to start.
+`me.level` is the level id from the manifest. The level's `easy`,
+`medium` or `hard` names the difficulty the seat plays, and so its income,
+by the names the mod gives its difficulties
+([3.2 Levels](oabrain-standard.md#32-levels)): a `hard` level plays the
+difficulty the mod's menus call Hard. `me.difficulty` names that
+difficulty by 3.1c's names, `easy` 0, `medium` 1 and `hard` 2. In the
+base game and every mod that renames nothing it is the level's own word.
+Under a mod that calls difficulty 0 Hard, a `hard` level reads `easy`.
+Steady Commander reads `me.difficulty` to decide how many economy
+buildings to start.
 
 `me.options` holds the options for this seat. A choice's value is the
 text of the chosen entry, so `me.options.attack` is `"soon"`, `"steady"`

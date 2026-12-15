@@ -16,6 +16,7 @@
 
 #include "engine_settings_state.hpp"
 
+#include "oa/app/brain_seats.hpp"
 #include "oa/app/content/updates.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/mod_summary.hpp"
@@ -290,22 +291,6 @@ options_of(const oabrain::Manifest& manifest, const ResolvedStrings& resolved) {
         options.push_back(std::move(spec));
     }
     return options;
-}
-
-/// Maps a manifest difficulty onto the seat's, in the same order.
-///
-/// @param difficulty the manifest's difficulty
-/// @return the seat's
-seats::Difficulty seat_difficulty(oabrain::Difficulty difficulty) noexcept {
-    switch (difficulty) {
-    case oabrain::Difficulty::easy:
-        return seats::Difficulty::easy;
-    case oabrain::Difficulty::medium:
-        return seats::Difficulty::medium;
-    case oabrain::Difficulty::hard:
-        return seats::Difficulty::hard;
-    }
-    return seats::Difficulty::easy;
 }
 
 /// The mod being played, for a brain's fit. Empty when the game plays no mod.
@@ -806,6 +791,7 @@ std::vector<brains::Brain> Runtime::own_brain_picker_brains(void* context) {
     const auto& mods = runtime.engine_settings_state();
     const library::Inputs probe = fit_probe(mods, runtime.content_choice().expansions);
     const seats::Listing& listing = runtime.installed_brains();
+    const oa::data::match_rules::AiDifficultyNames names = runtime.difficulty_names();
 
     std::vector<brains::Brain> listed;
     brains::Brain built_in;
@@ -832,7 +818,7 @@ std::vector<brains::Brain> Runtime::own_brain_picker_brains(void* context) {
             made.id = level.id;
             const auto named = resolved.level_names.find(level.id);
             made.name = named != resolved.level_names.end() ? named->second : level.name;
-            made.difficulty = seat_difficulty(level.difficulty);
+            made.difficulty = level_seat_difficulty(level.difficulty, names);
             brain.levels.push_back(std::move(made));
         }
         brain.options = options_of(manifest, resolved);

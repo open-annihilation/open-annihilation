@@ -664,7 +664,7 @@ one, for the engine's developers.
 | `--give-orders` | Gives the units orders in a headless run. With `--mcp` it also gives those orders when a skirmish starts. |
 | `--seed N` | Starts the random numbers from `N`, so two runs play alike. |
 | `--brain-match A,B` | Plays a two-seat headless skirmish. Each seat is an installed brain id, a brain folder, or `builtin`. It needs `--headless-check`, `--match-ticks` and `--brain-map`. [Below](#--brain-match). |
-| `--brain-levels L1,L2` | The level of each `--brain-match` seat. A built-in level is `easy`, `medium` or `hard`, and `hard` when the word is left out. A brain's level is a level id from its manifest, and its first level when the word is left out. |
+| `--brain-levels L1,L2` | The level of each `--brain-match` seat. A built-in level is `easy`, `medium` or `hard`, the difficulties 0, 1 and 2 whatever names the mod gives them, and `hard` when the word is left out. A brain's level is a level id from its manifest, and its first level when the word is left out. It plays the difficulty its manifest names, read by the mod's names: under a mod whose menus call difficulty 0 Hard, a level that declares `hard` plays difficulty 0 and earns its income ([3.2 Levels](brains/oabrain-standard.md#32-levels)). |
 | `--brain-map NAME` | The map a `--brain-match` plays. |
 | `--brain-match-millis MS` | Real time one `--brain-match` seat's turn may run, in milliseconds, from 1 through 10000. Left out, the turn keeps the 250 milliseconds every other seat uses. It needs `--brain-match`. It does not change any other seat. [Below](#--brain-match). |
 | `--brain-lab SETUP` | Starts the Brain Lab match the setup file names: 2 to 10 computer seats, watched. In a window it starts once the main menu shows. With `--headless-check` it plays `--match-ticks` ticks and prints a report. [Below](#--brain-lab). |
@@ -2037,7 +2037,11 @@ difficulty (`easy`, `medium` or `hard`) and a brain's id. A part left out
 or left empty is chosen by the battle room: `core:2::hard` is Core on team
 2, in the next free colour, playing hard, with the room's own brain.
 `core:2::hard:steady-commander` seats that installed brain at the level
-hard gives. A brain that is not installed refuses the launch. One that
+hard gives. The difficulty is the built-in player's word, difficulty 0, 1
+or 2 whatever names the mod gives them, and a brain plays the level whose
+`difficulty` is the mod's name for that number: under a mod whose menus
+call difficulty 2 Easy, `hard` seats the brain's `easy` level
+([3.2 Levels](brains/oabrain-standard.md#32-levels)). A brain that is not installed refuses the launch. One that
 does not fit the game plays the built-in player. The first
 `--computer-player` replaces the file's list, and each adds one computer
 player.

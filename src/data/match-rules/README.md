@@ -46,8 +46,8 @@ or with `baseline_match_rules`, `baseline_unit_type_rules` and
 host leaves its view unset plays 3.1c. The match owns the records and hands
 out views (`Match::rules_view`).
 
-`data-match-rules` checks the defaults, the helpers, the extension table
-and the view.
+`data-match-rules` checks the defaults, the helpers, the difficulty names
+(`match_rules/difficulty_names.hpp`), the extension table and the view.
 
 ## Where each rule is read
 

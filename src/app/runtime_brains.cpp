@@ -277,7 +277,7 @@ void Runtime::seat_chosen_brains() {
             }
             brain_seat_packages_[player] = installed;
             ResolvedSeat resolved;
-            if (!resolve_seat(*installed, *choice, resolved, error)) {
+            if (!resolve_seat(*installed, *choice, difficulty_names(), resolved, error)) {
                 refuse(error.empty() ? "the brain could not be seated" : error);
                 continue;
             }
@@ -363,7 +363,7 @@ void Runtime::seat_shadow_brains() {
             BrainSeatChoice choice;
             choice.id = installed.manifest.id;
             ResolvedSeat resolved;
-            if (!resolve_seat(installed, choice, resolved, error)) {
+            if (!resolve_seat(installed, choice, difficulty_names(), resolved, error)) {
                 report_seat(player, id, error.empty() ? "the brain could not be seated" : error);
                 continue;
             }

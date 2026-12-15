@@ -2,18 +2,21 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The check match against the installed game: its unit types, the commander
-// at the centre, the player and base game a brain's start reads, and the
-// commander counted by its name and the words of its Category line.
+// at the centre, the player and base game a brain's start reads, the
+// commander counted by its name and the words of its Category line, and a
+// level's difficulty and income read by the mod's difficulty names.
 
 #include "oa/app/brain_check.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/mod_profile_loader.hpp"
 
+#include "oa/core/game_state.h"
 #include "oa/core/unit.h"
 #include "oa/core/world.h"
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/script_host/script_host.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/sim/ai.hpp"
 #include "oa/sim/brains/seat.hpp"
 #include "oa/sim/match_runtime.hpp"
 #include "oa/test/check.hpp"
@@ -587,6 +590,164 @@ void a_side_past_the_fifth_seats_its_commander(const fs::path& game, const fs::p
     OA_CHECK(same_ascii(seen.type_name, "RD6COM"));
 }
 
+/// What a seat at a level plays at: its difficulty, the commander's energy
+/// before scaling, what one economy tick credits for it, and the words the
+/// brain reads.
+struct IncomeSeen {
+    int32_t difficulty{-1};
+    float energy_make{};
+    float energy_produced{};
+    std::string level;
+    std::string me_difficulty;
+};
+
+void read_income_globals(void* context, lua_State* state) {
+    auto* seen = static_cast<IncomeSeen*>(context);
+    lua_getglobal(state, "seen_level");
+    if (lua_isstring(state, -1))
+        seen->level = lua_tostring(state, -1);
+    lua_pop(state, 1);
+    lua_getglobal(state, "seen_difficulty");
+    if (lua_isstring(state, -1))
+        seen->me_difficulty = lua_tostring(state, -1);
+    lua_pop(state, 1);
+}
+
+void read_income(oa::sim::match_runtime::Match& match, void* context) {
+    auto* seen = static_cast<IncomeSeen*>(context);
+    oa::World& world = match.state();
+    seen->difficulty =
+        oa::sim::ai::computer_player_difficulty(oa::sim::ai::match_computer_players(match), 1, -1);
+    for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot) {
+        const oa::Unit& unit = world.units[slot];
+        if (unit.type_index == 0 || unit.owner_index != 1 ||
+            unit.type_index >= world.unit_def_count)
+            continue;
+        seen->energy_make = world.unit_defs[unit.type_index].energy_make;
+        break;
+    }
+    match.update_player_economy(1);
+    seen->energy_produced = world.game.players[1].energy_produced;
+    if (oa::data::script_host::Sandbox* sandbox = oa::sim::brains::seat_sandbox(match, 1)) {
+        oa::data::script_host::ScriptError script_error;
+        OA_CHECK(sandbox->run_host("read", seen, read_income_globals, script_error));
+    }
+}
+
+/// A brain whose levels are hard and easy, and which notes what it reads.
+oa::app::InstalledBrain levels_brain_of(const fs::path& scratch) {
+    const fs::path folder = scratch / "ridge-raider";
+    write_text(
+        folder / "oabrain.yaml",
+        "oabrain: 1\n"
+        "id: ridge-raider\n"
+        "name: \"Ridge Raider\"\n"
+        "version: \"1\"\n"
+        "author:\n"
+        "  name: \"A. Maker\"\n"
+        "description: \"Raids the ridge.\"\n"
+        "tags: [\"classic\"]\n"
+        "works-with: [\"ta-3.1c\", \"ridge >= 28\"]\n"
+        "levels:\n"
+        "  - id: fierce\n"
+        "    name: \"Fierce\"\n"
+        "    difficulty: hard\n"
+        "  - id: gentle\n"
+        "    name: \"Gentle\"\n"
+        "    difficulty: easy\n"
+        "entry: \"brain.lua\"\n"
+    );
+    write_text(
+        folder / "brain.lua",
+        "return {\n"
+        "  start = function()\n"
+        "    seen_level = me.level\n"
+        "    seen_difficulty = me.difficulty\n"
+        "  end\n"
+        "}\n"
+    );
+    std::string failure;
+    const std::optional<oa::app::InstalledBrain> installed =
+        oa::app::read_installed_brain(scratch, "ridge-raider", failure);
+    OA_CHECK(installed.has_value());
+    if (!installed)
+        std::fprintf(stderr, "brain: %s\n", failure.c_str());
+    return installed ? *installed : oa::app::InstalledBrain{};
+}
+
+/// Seats a level of `brain` and returns what it plays at.
+IncomeSeen seat_level(
+    const fs::path& game,
+    const fs::path& mod,
+    const oa::app::InstalledBrain& brain,
+    std::string_view level
+) {
+    oa::app::BrainCheckRequest request;
+    request.game_dir = game;
+    request.mod_folder = mod;
+    request.brain = brain;
+    request.choice.id = brain.manifest.id;
+    request.choice.level = std::string(level);
+    IncomeSeen seen;
+    std::string problem;
+    const std::optional<oa::app::BrainCheckReport> report =
+        oa::app::check_brain_against_game(request, problem, read_income, &seen);
+    if (!report)
+        std::fprintf(stderr, "brain check: %s\n", problem.c_str());
+    OA_CHECK(report.has_value());
+    if (report)
+        OA_CHECK(report->seated);
+    return seen;
+}
+
+// A level's difficulty word follows the mod's names. Ridge calls difficulty 0
+// Hard and gives it four times the income, as a mod that renames its
+// difficulties does, so a brain at hard plays difficulty 0 and earns four
+// times its commander's energy; at easy it plays difficulty 2, on the base
+// income. The base game renames nothing: hard is difficulty 2, whole income.
+// The words the brain reads name the number it plays, by 3.1c's names.
+void a_level_plays_at_the_difficulty_the_mod_names(const fs::path& game, const fs::path& scratch) {
+    const oa::app::InstalledBrain brain = levels_brain_of(scratch);
+    const fs::path mod = scratch / "ridge-names";
+    write_text(
+        mod / "oamod.yaml",
+        "oamod: 1\n"
+        "id: ridge\n"
+        "name: \"Ridge\"\n"
+        "version: \"28\"\n"
+        "requires: {base: ta-3.1c, catalogue: 1}\n"
+        "author: {name: unknown}\n"
+        "packaging: {revision: 1, date: 2026-12-16, packager: t}\n"
+        "hacks:\n"
+        "  ai.income-multipliers: {production: [4.0, 2.0, 1.0], reclaim: [4.0, 2.0, 1.0]}\n"
+        "  ai.difficulty-names: true\n"
+    );
+
+    const IncomeSeen fierce = seat_level(game, mod, brain, "fierce");
+    OA_CHECK(fierce.difficulty == OA_DIFFICULTY_EASY);
+    OA_CHECK(fierce.energy_make > 0.0F);
+    OA_CHECK(fierce.energy_produced == fierce.energy_make * 4.0F);
+    OA_CHECK(fierce.level == "fierce");
+    OA_CHECK(fierce.me_difficulty == "easy");
+
+    const IncomeSeen gentle = seat_level(game, mod, brain, "gentle");
+    OA_CHECK(gentle.difficulty == OA_DIFFICULTY_HARD);
+    OA_CHECK(gentle.energy_make > 0.0F);
+    OA_CHECK(gentle.energy_produced == gentle.energy_make);
+    OA_CHECK(gentle.me_difficulty == "hard");
+
+    const IncomeSeen base = seat_level(game, {}, brain, "fierce");
+    OA_CHECK(base.difficulty == OA_DIFFICULTY_HARD);
+    OA_CHECK(base.energy_make > 0.0F);
+    OA_CHECK(base.energy_produced == base.energy_make);
+    OA_CHECK(base.me_difficulty == "hard");
+
+    const IncomeSeen base_easy = seat_level(game, {}, brain, "gentle");
+    OA_CHECK(base_easy.difficulty == OA_DIFFICULTY_EASY);
+    OA_CHECK(base_easy.energy_produced == base_easy.energy_make * 0.5F);
+    OA_CHECK(base_easy.me_difficulty == "easy");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -598,6 +759,7 @@ int main(int argc, char** argv) {
     base_game_seats_the_commander(game, brain);
     a_unit_file_that_does_not_load_is_a_warning(game, scratch.path, brain);
     counts_read_the_loaded_units(game, scratch.path);
+    a_level_plays_at_the_difficulty_the_mod_names(game, scratch.path);
     if (const std::optional<fs::path> fixture = sides_fixture_of(argc, argv))
         a_side_past_the_fifth_seats_its_commander(game, *fixture);
     return oa::test::check_exit_status();

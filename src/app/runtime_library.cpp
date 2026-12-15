@@ -2688,7 +2688,8 @@ Runtime::LibraryHost::own_start_brain_check(void* context, std::string_view id) 
     const std::string summary(library::shown(host.model.text, library::words::fits_this_game));
     const std::filesystem::path folder = runtime.user_folder() / std::string(brains_folder_name);
     const std::string brain_id(id);
-    return [facts, summary, folder, brain_id](
+    const oa::data::match_rules::AiDifficultyNames names = runtime.difficulty_names();
+    return [facts, summary, folder, brain_id, names](
                const std::atomic<bool>& cancel
            ) -> std::optional<library::Verdict> {
         try {
@@ -2709,7 +2710,7 @@ Runtime::LibraryHost::own_start_brain_check(void* context, std::string_view id) 
             BrainSeatChoice choice;
             choice.id = brain_id;
             ResolvedSeat resolved;
-            if (!resolve_seat(*installed, choice, resolved, error)) {
+            if (!resolve_seat(*installed, choice, names, resolved, error)) {
                 library::Verdict verdict;
                 verdict.state = library::Verdict::State::failed;
                 verdict.reason =

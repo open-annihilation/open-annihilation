@@ -205,10 +205,25 @@ of the nine is `tags[`, the index, `] must be one of `, and the nine names.
 `name` and `difficulty`, all required. `id` is lower-case kebab-case of 1
 to 32 bytes, and no id is repeated. `name` is 1 to 64 bytes with no
 control character. `difficulty` is `easy`, `medium` or `hard`, byte for
-byte. Those names are the values 0, 1 and 2, and a seat that picks the
-level uses that value as its income rules, the same difficulty the game
-already uses. A missing difficulty and a wrong one are the same problem:
-the level's path, then `.difficulty must be easy, medium or hard`.
+byte. A missing difficulty and a wrong one are the same problem: the
+level's path, then `.difficulty must be easy, medium or hard`.
+
+`difficulty` is read by the names the mod gives its difficulties, as the
+game's menus show them. A seat at the level plays that difficulty and
+earns its income, as the built-in player at that difficulty does. The game
+keeps a difficulty as a number, 0, 1 or 2. In the base game, and in every
+mod that renames nothing, `easy` is 0, `medium` 1 and `hard` 2. A mod whose
+profile renames its difficulties (`ai.difficulty-names`) moves each word
+with its name. Where the menus call difficulty 0 Hard and difficulty 2
+Easy, a `hard` level plays difficulty 0, with the income the mod gives 0
+(`ai.income-multipliers`), and an `easy` level plays 2. A setup's
+difficulty, such as the Difficulty button's, picks a brain's level by the
+same names: Hard picks a `hard` level.
+
+The built-in player's own words keep naming the numbers by 3.1c's names:
+on the command line (`--brain-levels easy` is difficulty 0) and in a
+launch's `difficulty`. So do `game.difficulty` and `me.difficulty`
+([7.1 game](#71-game), [7.5 The seat](#75-the-seat)).
 
 ### 3.3 fullAwareness
 
@@ -769,7 +784,7 @@ name raises and `pairs(game)` yields both.
 | `game.engine` | The engine's version. |
 | `game.mode` | `skirmish`, `campaign` or `network`. `replay` for a replay seat, whatever game was recorded. |
 | `game.starts` | `fixed` or `random`, the start rule the match used. Nil outside a match, and nil until the match has placed its players. |
-| `game.difficulty` | `easy`, `medium` or `hard`. |
+| `game.difficulty` | The game's difficulty, `easy`, `medium` or `hard` for 0, 1 and 2, by 3.1c's names whatever names the mod gives them. |
 | `game.in_match` | True for a seated brain. False for a load check. |
 | `game.mod` | `id`, `name`, `version`, `sides`, `hacks` and `limits`. `sides` is every loaded SIDEDATA side in order from `SIDE0`, up to the mod's `limits.sides` (five without a mod), each `name`, `prefix` and `commander`. `limits` holds each limit by its registry id, with that limit's parameters. |
 | `game:hack(id)` | That hack's table, or nil. |
@@ -1074,7 +1089,7 @@ is 2. It returns nil when the seat's table does not reach the type.
 | --- | --- |
 | `me.player` | The player index, 0 to 9. |
 | `me.level` | The level id. |
-| `me.difficulty` | `easy`, `medium` or `hard`. |
+| `me.difficulty` | The difficulty the seat plays, `easy`, `medium` or `hard` for 0, 1 and 2, by 3.1c's names. Under a mod that renames its difficulties it is not always the level's own word: a `hard` level that plays difficulty 0 reads `easy`. [3.2 Levels](#32-levels). |
 | `me.options` | The resolved options. |
 | `me.name` | The player's name. |
 | `me.side`, `me.side_name` | The side index, and the name of any side the mod loaded. A side past that table has no name. |
@@ -1143,9 +1158,9 @@ the stores as they are now, which change between settlements.
 MetalMake, a negative EnergyUse (a solar collector's -20 makes 20 energy a
 second), wind and tidal output, metal extracted or made, what was
 reclaimed, and what allies gave. A computer seat's income is scaled by
-its level's difficulty: easy makes half, medium 0.7 of it, hard all of it,
-unless the mod sets its own income rules. `produced` is after that
-scaling.
+the difficulty its level plays ([3.2 Levels](#32-levels)): difficulty 0
+makes half, 1 makes 0.7 of it and 2 all of it, unless the mod sets its own
+income rules for each difficulty. `produced` is after that scaling.
 
 `requested` is the second's demand: what the seat's units asked for,
 whether it was paid or not. That is construction (a build's cost spread

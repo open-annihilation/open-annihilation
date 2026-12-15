@@ -840,7 +840,7 @@ void Runtime::open_brain_log_files() {
             brain = &*read.brain;
         }
         ResolvedSeat resolved;
-        if (!resolve_seat(*brain, choice, resolved, error))
+        if (!resolve_seat(*brain, choice, difficulty_names(), resolved, error))
             return named;
         named.builtin = false;
         named.id = brain->manifest.id;
@@ -1006,7 +1006,7 @@ void Runtime::seat_replay_brains(
         choice.level = std::string(level);
         choice.options = options;
         ResolvedSeat resolved;
-        if (!resolve_seat(*installed, choice, resolved, error))
+        if (!resolve_seat(*installed, choice, difficulty_names(), resolved, error))
             throw std::runtime_error(
                 "--replay-brain " + std::string(brain) + ": " +
                 (error.empty() ? std::string("the brain could not be seated") : error)

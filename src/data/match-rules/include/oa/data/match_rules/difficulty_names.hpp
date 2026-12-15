@@ -30,4 +30,28 @@ difficulty_name_index(const AiDifficultyNames& rule, int32_t difficulty) noexcep
     return static_cast<int32_t>(rule.names[static_cast<size_t>(difficulty)]);
 }
 
+/// Returns the difficulty that carries one of 3.1c's names, the reverse of
+/// `difficulty_name_index`.
+///
+/// A brain level's `easy`, `medium` or `hard` is read this way: `hard` is the
+/// difficulty the menus call Hard.
+///
+/// @param rule the match's ai.difficulty-names record; its baseline gives each
+///        name its own position
+/// @param name the position in 3.1c's name tables: 0 for the easy names, 1
+///        for medium, 2 for hard
+/// @return the game's difficulty (OA_DIFFICULTY_*) that carries the name; a
+///         name outside 0..2, or one no difficulty carries, is returned
+///         unchanged
+[[nodiscard]] constexpr int32_t
+difficulty_with_name(const AiDifficultyNames& rule, int32_t name) noexcept {
+    if (name < 0 || name >= static_cast<int32_t>(rule.names.size()))
+        return name;
+    for (size_t carrier = 0; carrier < rule.names.size(); ++carrier) {
+        if (static_cast<int32_t>(rule.names[carrier]) == name)
+            return static_cast<int32_t>(carrier);
+    }
+    return name;
+}
+
 } // namespace oa::data::match_rules

@@ -21,6 +21,7 @@
 #include "library_host.hpp"
 #include "engine_settings_state.hpp"
 
+#include "oa/app/brain_seats.hpp"
 #include "oa/app/content/updates.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/mod_summary.hpp"
@@ -193,50 +194,24 @@ int32_t built_in_difficulty(std::string_view level) noexcept {
     return OA_DIFFICULTY_HARD;
 }
 
-/// Maps a manifest difficulty onto the seat record's.
-///
-/// @param difficulty the manifest's difficulty
-/// @return the seat difficulty
-brain::Difficulty library_difficulty(oabrain::Difficulty difficulty) noexcept {
-    switch (difficulty) {
-    case oabrain::Difficulty::easy:
-        return brain::Difficulty::easy;
-    case oabrain::Difficulty::medium:
-        return brain::Difficulty::medium;
-    case oabrain::Difficulty::hard:
-        return brain::Difficulty::hard;
-    }
-    return brain::Difficulty::medium;
-}
-
-/// The income a seat's level plays at.
-///
-/// @param difficulty the level's difficulty
-/// @return OA_DIFFICULTY_EASY, MEDIUM or HARD
-uint8_t income_of(brain::Difficulty difficulty) noexcept {
-    switch (difficulty) {
-    case brain::Difficulty::easy:
-        return static_cast<uint8_t>(OA_DIFFICULTY_EASY);
-    case brain::Difficulty::medium:
-        return static_cast<uint8_t>(OA_DIFFICULTY_MEDIUM);
-    case brain::Difficulty::hard:
-        return static_cast<uint8_t>(OA_DIFFICULTY_HARD);
-    }
-    return static_cast<uint8_t>(OA_DIFFICULTY_MEDIUM);
-}
-
 /// The level id `default_level` chooses.
 ///
 /// @param manifest the brain
 /// @param wanted the setup's difficulty
+/// @param names the mod's ai.difficulty-names record, by which each level's
+///        difficulty is read
 /// @return the level id; empty when the brain has no level
-std::string level_for(const oabrain::Manifest& manifest, brain::Difficulty wanted) {
+std::string level_for(
+    const oabrain::Manifest& manifest,
+    brain::Difficulty wanted,
+    const oa::data::match_rules::AiDifficultyNames& names
+) {
     if (manifest.levels.empty())
         return {};
     std::vector<brain::Difficulty> levels;
     levels.reserve(manifest.levels.size());
     for (const oabrain::Level& level : manifest.levels)
-        levels.push_back(library_difficulty(level.difficulty));
+        levels.push_back(level_seat_difficulty(level.difficulty, names));
     const std::size_t chosen = brain::default_level(levels, wanted);
     if (chosen >= manifest.levels.size())
         return {};
@@ -487,7 +462,8 @@ Published describe_choice(
     std::string level_id = choice.level;
     const oabrain::Level* level = oabrain::find_level(installed->manifest, level_id);
     if (level == nullptr) {
-        level_id = level_for(installed->manifest, brain::Difficulty::hard);
+        level_id =
+            level_for(installed->manifest, brain::Difficulty::hard, runtime.difficulty_names());
         level = oabrain::find_level(installed->manifest, level_id);
     }
     if (level == nullptr) {
@@ -499,7 +475,8 @@ Published describe_choice(
     published.shown.version = oamut::version_text(installed->manifest.version);
     published.shown.level = names.level;
     published.shown.full_awareness = installed->manifest.full_awareness;
-    published.difficulty = income_of(library_difficulty(level->difficulty));
+    published.difficulty =
+        static_cast<uint8_t>(level_difficulty(level->difficulty, runtime.difficulty_names()));
     mp::ComputerBrain brain_row;
     brain_row.id = installed->manifest.id;
     brain_row.name = names.name;
@@ -518,12 +495,15 @@ Published describe_choice(
 ///
 /// @param listing the brains installed here
 /// @param probe this room's fit
+/// @param names the mod's ai.difficulty-names record, by which each level's
+///        difficulty is read
 /// @param default_id the player's default brain; empty when none is set
 /// @param seated_default set when the default brain was the one returned
 /// @return the choice
 picker::Choice default_choice(
     const brain::Listing& listing,
     const library::Inputs& probe,
+    const oa::data::match_rules::AiDifficultyNames& names,
     std::string_view default_id,
     bool* seated_default
 ) {
@@ -532,7 +512,7 @@ picker::Choice default_choice(
     const brain::InstalledBrain* installed =
         default_id.empty() ? nullptr : brain::find(listing, default_id);
     if (installed != nullptr && unfit_reason(probe, *installed).empty()) {
-        const std::string level = level_for(installed->manifest, brain::Difficulty::hard);
+        const std::string level = level_for(installed->manifest, brain::Difficulty::hard, names);
         if (!level.empty()) {
             picker::Choice choice;
             choice.brain = installed->manifest.id;
@@ -568,6 +548,8 @@ void log_refused(uint8_t player, std::string_view id, std::string_view reason, b
 ///
 /// @param listing the brains installed here
 /// @param probe this room's fit
+/// @param names the mod's ai.difficulty-names record, by which each level's
+///        difficulty is read
 /// @param default_id the player's default brain; empty when none is set
 /// @param slot the slot the computer sits in
 /// @param seat the remembered seat
@@ -575,6 +557,7 @@ void log_refused(uint8_t player, std::string_view id, std::string_view reason, b
 picker::Choice choice_from_seat(
     const brain::Listing& listing,
     const library::Inputs& probe,
+    const oa::data::match_rules::AiDifficultyNames& names,
     std::string_view default_id,
     uint8_t slot,
     const brain::Seat& seat
@@ -596,7 +579,7 @@ picker::Choice choice_from_seat(
         if (reason.empty()) {
             std::string level_id = seat.level;
             if (oabrain::find_level(installed->manifest, level_id) == nullptr)
-                level_id = level_for(installed->manifest, brain::Difficulty::hard);
+                level_id = level_for(installed->manifest, brain::Difficulty::hard, names);
             if (!level_id.empty()) {
                 picker::Choice choice;
                 choice.brain = installed->manifest.id;
@@ -608,7 +591,7 @@ picker::Choice choice_from_seat(
         }
     }
     bool seated_default = false;
-    picker::Choice fallen = default_choice(listing, probe, default_id, &seated_default);
+    picker::Choice fallen = default_choice(listing, probe, names, default_id, &seated_default);
     log_refused(slot, seat.brain, reason, seated_default);
     return fallen;
 }
@@ -638,6 +621,8 @@ brain::Difficulty difficulty_of_launch(const mp::Lobby& lobby, uint8_t slot) noe
 ///
 /// @param listing the brains installed here
 /// @param probe this room's fit
+/// @param names the mod's ai.difficulty-names record, by which each level's
+///        difficulty is read
 /// @param id the launch's brain
 /// @param slot the slot the computer sits in
 /// @param wanted the launch's difficulty
@@ -645,6 +630,7 @@ brain::Difficulty difficulty_of_launch(const mp::Lobby& lobby, uint8_t slot) noe
 picker::Choice choice_from_launch(
     const brain::Listing& listing,
     const library::Inputs& probe,
+    const oa::data::match_rules::AiDifficultyNames& names,
     std::string_view id,
     uint8_t slot,
     brain::Difficulty wanted
@@ -660,7 +646,7 @@ picker::Choice choice_from_launch(
     } else {
         reason = unfit_reason(probe, *installed);
         if (reason.empty()) {
-            const std::string level = level_for(installed->manifest, wanted);
+            const std::string level = level_for(installed->manifest, wanted, names);
             if (!level.empty()) {
                 picker::Choice choice;
                 choice.brain = installed->manifest.id;
@@ -2312,6 +2298,7 @@ void Runtime::note_room_computers(mp::Lobby& lobby) {
     const oa::data::content_bundles::ContentChoice bundle_choice = content_choice();
     const library::Inputs probe = fit_inputs(engine_settings_state(), bundle_choice);
     const std::string default_id = default_brain();
+    const oa::data::match_rules::AiDifficultyNames names = difficulty_names();
     for (const LocalComputer& local : locals) {
         bool have = false;
         for (const RoomBrainChoice& held : room_brain_choices_) {
@@ -2326,14 +2313,19 @@ void Runtime::note_room_computers(mp::Lobby& lobby) {
         const std::string launch_id = lobby.computer_launch_brain[local.slot];
         if (!launch_id.empty()) {
             made.choice = choice_from_launch(
-                listing, probe, launch_id, local.slot, difficulty_of_launch(lobby, local.slot)
+                listing,
+                probe,
+                names,
+                launch_id,
+                local.slot,
+                difficulty_of_launch(lobby, local.slot)
             );
         } else if (room_brain_cursor_ < remembered.size()) {
             const brain::Seat seat = remembered[room_brain_cursor_];
             ++room_brain_cursor_;
-            made.choice = choice_from_seat(listing, probe, default_id, local.slot, seat);
+            made.choice = choice_from_seat(listing, probe, names, default_id, local.slot, seat);
         } else {
-            made.choice = default_choice(listing, probe, default_id, nullptr);
+            made.choice = default_choice(listing, probe, names, default_id, nullptr);
         }
         room_brain_choices_.push_back(std::move(made));
     }

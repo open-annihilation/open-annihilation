@@ -24,6 +24,7 @@
 #include "oa_button_focus.hpp"
 #include "oa_layer.hpp"
 
+#include "oa/app/brain_seats.hpp"
 #include "oa/app/content/updates.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/mod_summary.hpp"
@@ -177,34 +178,24 @@ const char* level_id_of(brain::Difficulty difficulty) noexcept {
     return "medium";
 }
 
-/// Maps a manifest difficulty onto the seat record's.
-///
-/// @param difficulty the manifest's difficulty
-/// @return the seat difficulty
-brain::Difficulty library_difficulty(oabrain::Difficulty difficulty) noexcept {
-    switch (difficulty) {
-    case oabrain::Difficulty::easy:
-        return brain::Difficulty::easy;
-    case oabrain::Difficulty::medium:
-        return brain::Difficulty::medium;
-    case oabrain::Difficulty::hard:
-        return brain::Difficulty::hard;
-    }
-    return brain::Difficulty::medium;
-}
-
 /// The level id `default_level` chooses.
 ///
 /// @param manifest the brain
 /// @param wanted the setup's difficulty
+/// @param names the mod's ai.difficulty-names record, by which each level's
+///        difficulty is read
 /// @return the level id; empty when the brain has no level
-std::string level_for(const oabrain::Manifest& manifest, brain::Difficulty wanted) {
+std::string level_for(
+    const oabrain::Manifest& manifest,
+    brain::Difficulty wanted,
+    const oa::data::match_rules::AiDifficultyNames& names
+) {
     if (manifest.levels.empty())
         return {};
     std::vector<brain::Difficulty> levels;
     levels.reserve(manifest.levels.size());
     for (const oabrain::Level& level : manifest.levels)
-        levels.push_back(library_difficulty(level.difficulty));
+        levels.push_back(level_seat_difficulty(level.difficulty, names));
     const std::size_t chosen = brain::default_level(levels, wanted);
     if (chosen >= manifest.levels.size())
         return {};
@@ -982,7 +973,7 @@ BrainMenu BrainSeatsAccess::menu(
         }
         row.level_id = row.current && oabrain::find_level(manifest, current.level) != nullptr
                            ? current.level
-                           : level_for(manifest, difficulty);
+                           : level_for(manifest, difficulty, runtime.difficulty_names());
         for (const oabrain::Level& level : manifest.levels) {
             row.level_ids.push_back(level.id);
             row.level_names.push_back(names_of(manifest, level.id).level);
@@ -1667,7 +1658,7 @@ struct Runtime::BrainSeatsScreen final : LayerScreen {
         if (own != nullptr)
             level_id = own->level;
         if (oabrain::find_level(installed->manifest, level_id) == nullptr)
-            level_id = level_for(installed->manifest, difficulty);
+            level_id = level_for(installed->manifest, difficulty, runtime_.difficulty_names());
         if (oabrain::find_level(installed->manifest, level_id) == nullptr)
             return built_in();
         const NamedBrain names = names_of(installed->manifest, level_id);

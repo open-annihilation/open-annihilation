@@ -2,13 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // An installed steady-commander package: which files are kept, which
-// packages are refused, and the seat a choice resolves to.
+// packages are refused, and the seat a choice resolves to, its level read
+// by the mod's difficulty names.
 
 #include "oa/app/brain_seats.hpp"
 
 #include "oa/base/sha256.hpp"
 #include "oa/core/game_state.h"
+#include "oa/data/brain_library/seats.hpp"
+#include "oa/data/match_rules.hpp"
 #include "oa/data/script_host/script_host.hpp"
+#include "oa/formats/oabrain/manifest.hpp"
 #include "oa/formats/zip.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/test/check.hpp"
@@ -34,6 +38,26 @@ namespace seats = oa::app;
 namespace brains = oa::sim::brains;
 namespace host = oa::data::script_host;
 namespace sha = oa::base::sha256;
+namespace rules = oa::data::match_rules;
+namespace library = oa::data::brain_library;
+namespace oabrain = oa::formats::oabrain;
+
+/// 3.1c's difficulty names: what every mod that renames nothing plays by.
+constexpr rules::AiDifficultyNames base_names{};
+
+/// The names of a mod that calls difficulty 0 Hard and difficulty 2 Easy.
+///
+/// @return the ai.difficulty-names record Ridge's profile gives
+rules::AiDifficultyNames ridge_names() {
+    rules::AiDifficultyNames names;
+    names.enabled = true;
+    names.names = {
+        rules::AiDifficultyNamesNames::hard,
+        rules::AiDifficultyNamesNames::medium,
+        rules::AiDifficultyNamesNames::easy,
+    };
+    return names;
+}
 
 struct Scratch {
     fs::path path;
@@ -236,7 +260,7 @@ void resolves_the_first_level_and_the_defaults() {
     seats::BrainSeatChoice choice;
     choice.id = "steady-commander";
     seats::ResolvedSeat resolved;
-    OA_CHECK(seats::resolve_seat(*installed, choice, resolved, error));
+    OA_CHECK(seats::resolve_seat(*installed, choice, base_names, resolved, error));
     OA_CHECK(resolved.level == "steady");
     OA_CHECK(resolved.difficulty == OA_DIFFICULTY_EASY);
     OA_CHECK(resolved.version == "1");
@@ -267,7 +291,7 @@ void resolves_the_first_level_and_the_defaults() {
     named.options.push_back({"waves", "4"});
     named.options.push_back({"waves", "6"});
     seats::ResolvedSeat picked;
-    OA_CHECK(seats::resolve_seat(*installed, named, picked, error));
+    OA_CHECK(seats::resolve_seat(*installed, named, base_names, picked, error));
     OA_CHECK(picked.level == "hard");
     OA_CHECK(picked.difficulty == OA_DIFFICULTY_HARD);
     const seats::ResolvedOption* picked_waves = option_named(picked, "waves");
@@ -276,6 +300,63 @@ void resolves_the_first_level_and_the_defaults() {
     OA_CHECK(picked_stance != nullptr && picked_stance->text == "push");
     OA_CHECK(picked.options[0].id == "hold");
     OA_CHECK(picked.options[2].id == "stance");
+}
+
+// A level's word names the difficulty the mod calls by it. Under 3.1c's
+// names hard is difficulty 2; under names that call difficulty 0 Hard, hard
+// is difficulty 0 and easy difficulty 2.
+void reads_a_level_by_the_mods_names() {
+    OA_CHECK(seats::level_difficulty(oabrain::Difficulty::easy, base_names) == OA_DIFFICULTY_EASY);
+    OA_CHECK(
+        seats::level_difficulty(oabrain::Difficulty::medium, base_names) == OA_DIFFICULTY_MEDIUM
+    );
+    OA_CHECK(seats::level_difficulty(oabrain::Difficulty::hard, base_names) == OA_DIFFICULTY_HARD);
+    const rules::AiDifficultyNames ridge = ridge_names();
+    OA_CHECK(seats::level_difficulty(oabrain::Difficulty::hard, ridge) == OA_DIFFICULTY_EASY);
+    OA_CHECK(seats::level_difficulty(oabrain::Difficulty::medium, ridge) == OA_DIFFICULTY_MEDIUM);
+    OA_CHECK(seats::level_difficulty(oabrain::Difficulty::easy, ridge) == OA_DIFFICULTY_HARD);
+    OA_CHECK(
+        seats::level_seat_difficulty(oabrain::Difficulty::hard, base_names) ==
+        library::Difficulty::hard
+    );
+    OA_CHECK(
+        seats::level_seat_difficulty(oabrain::Difficulty::hard, ridge) == library::Difficulty::easy
+    );
+    OA_CHECK(
+        seats::level_seat_difficulty(oabrain::Difficulty::easy, ridge) == library::Difficulty::hard
+    );
+    OA_CHECK(
+        seats::level_seat_difficulty(oabrain::Difficulty::medium, ridge) ==
+        library::Difficulty::medium
+    );
+
+    Scratch scratch;
+    plant(scratch.path / "steady-commander", "steady-commander");
+    std::string error;
+    const auto installed = seats::read_installed_brain(scratch.path, "steady-commander", error);
+    OA_CHECK(installed.has_value());
+    if (!installed)
+        return;
+    seats::BrainSeatChoice choice;
+    choice.id = "steady-commander";
+    choice.level = "hard";
+    seats::ResolvedSeat resolved;
+    OA_CHECK(seats::resolve_seat(*installed, choice, ridge, resolved, error));
+    OA_CHECK(resolved.level == "hard");
+    OA_CHECK(resolved.difficulty == OA_DIFFICULTY_EASY);
+    std::vector<brains::PackageFile> files;
+    std::vector<brains::OptionValue> options;
+    std::vector<brains::NetworkFile> networks;
+    const brains::SeatSpec spec =
+        seats::seat_spec(1, *installed, resolved, files, options, networks);
+    OA_CHECK(spec.level == "hard");
+    OA_CHECK(spec.difficulty == OA_DIFFICULTY_EASY);
+
+    choice.level = "steady";
+    OA_CHECK(seats::resolve_seat(*installed, choice, ridge, resolved, error));
+    OA_CHECK(resolved.difficulty == OA_DIFFICULTY_HARD);
+    OA_CHECK(seats::resolve_seat(*installed, choice, base_names, resolved, error));
+    OA_CHECK(resolved.difficulty == OA_DIFFICULTY_EASY);
 }
 
 void refuses_an_unknown_level_option_or_value() {
@@ -291,18 +372,18 @@ void refuses_an_unknown_level_option_or_value() {
 
     seats::BrainSeatChoice level;
     level.level = "missing";
-    OA_CHECK(!seats::resolve_seat(*installed, level, resolved, error));
+    OA_CHECK(!seats::resolve_seat(*installed, level, base_names, resolved, error));
     OA_CHECK(error == "unknown level missing");
     OA_CHECK(resolved.level == "kept");
 
     seats::BrainSeatChoice option;
     option.options.push_back({"nope", "1"});
-    OA_CHECK(!seats::resolve_seat(*installed, option, resolved, error));
+    OA_CHECK(!seats::resolve_seat(*installed, option, base_names, resolved, error));
     OA_CHECK(error == "unknown option nope");
 
     seats::BrainSeatChoice value;
     value.options.push_back({"hold", "yes"});
-    OA_CHECK(!seats::resolve_seat(*installed, value, resolved, error));
+    OA_CHECK(!seats::resolve_seat(*installed, value, base_names, resolved, error));
     OA_CHECK(error == "hold: yes is not true or false");
 }
 
@@ -318,7 +399,7 @@ void seat_spec_views_match() {
     choice.id = "steady-commander";
     choice.level = "hard";
     seats::ResolvedSeat resolved;
-    OA_CHECK(seats::resolve_seat(*installed, choice, resolved, error));
+    OA_CHECK(seats::resolve_seat(*installed, choice, base_names, resolved, error));
 
     std::vector<brains::PackageFile> files;
     std::vector<brains::OptionValue> options;
@@ -593,6 +674,7 @@ int main(int argc, char** argv) {
         refuses_a_file_outside_the_layout();
         refuses_a_folder_over_the_size_guard();
         resolves_the_first_level_and_the_defaults();
+        reads_a_level_by_the_mods_names();
         refuses_an_unknown_level_option_or_value();
         seat_spec_views_match();
         notices_cut_a_reason_on_a_character();

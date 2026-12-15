@@ -9,6 +9,7 @@
 #include "oa/base/sha256.hpp"
 #include "oa/core/game_state.h"
 #include "oa/data/languages/interface_text.hpp"
+#include "oa/data/match_rules/difficulty_names.hpp"
 #include "oa/data/script_host/script_host.hpp"
 #include "oa/formats/oamod.hpp"
 #include "oa/formats/zip.hpp"
@@ -135,16 +136,20 @@ bool listed_paths(const fs::path& folder, std::vector<std::string>& paths, std::
     return true;
 }
 
-int32_t income_of(oabrain::Difficulty difficulty) {
+/// Returns where a manifest's difficulty word sits in 3.1c's name tables.
+///
+/// @param difficulty the level's difficulty
+/// @return 0 for easy, 1 for medium, 2 for hard
+int32_t name_position(oabrain::Difficulty difficulty) noexcept {
     switch (difficulty) {
     case oabrain::Difficulty::easy:
-        return OA_DIFFICULTY_EASY;
+        return 0;
     case oabrain::Difficulty::medium:
-        return OA_DIFFICULTY_MEDIUM;
+        return 1;
     case oabrain::Difficulty::hard:
-        return OA_DIFFICULTY_HARD;
+        return 2;
     }
-    return OA_DIFFICULTY_MEDIUM;
+    return 1;
 }
 
 oa::sim::brains::OptionKind kind_of(oamut::OptionType type) {
@@ -475,9 +480,31 @@ read_installed_brain(const fs::path& brains_folder, std::string_view id, std::st
     return installed;
 }
 
+int32_t level_difficulty(
+    oabrain::Difficulty difficulty, const oa::data::match_rules::AiDifficultyNames& names
+) noexcept {
+    const int32_t played =
+        oa::data::match_rules::difficulty_with_name(names, name_position(difficulty));
+    if (played == OA_DIFFICULTY_EASY || played == OA_DIFFICULTY_HARD)
+        return played;
+    return OA_DIFFICULTY_MEDIUM;
+}
+
+oa::data::brain_library::Difficulty level_seat_difficulty(
+    oabrain::Difficulty difficulty, const oa::data::match_rules::AiDifficultyNames& names
+) noexcept {
+    const int32_t played = level_difficulty(difficulty, names);
+    if (played == OA_DIFFICULTY_EASY)
+        return oa::data::brain_library::Difficulty::easy;
+    if (played == OA_DIFFICULTY_HARD)
+        return oa::data::brain_library::Difficulty::hard;
+    return oa::data::brain_library::Difficulty::medium;
+}
+
 bool resolve_seat(
     const InstalledBrain& installed,
     const BrainSeatChoice& choice,
+    const oa::data::match_rules::AiDifficultyNames& names,
     ResolvedSeat& out,
     std::string& error
 ) {
@@ -509,7 +536,7 @@ bool resolve_seat(
 
     ResolvedSeat resolved;
     resolved.level = level->id;
-    resolved.difficulty = income_of(level->difficulty);
+    resolved.difficulty = level_difficulty(level->difficulty, names);
     resolved.version = oamut::version_text(installed.manifest.version);
     resolved.full_awareness = installed.manifest.full_awareness;
     resolved.options.reserve(installed.manifest.options.size());

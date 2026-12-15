@@ -4669,7 +4669,10 @@ no brain installed and none chosen, the row is unchanged. The screen is
 front. A recording does not seat a brain. A saved game names each
 computer seat's brain and seats that brain before the first tick. The
 package is read by `oa-app-brain-seats` (`brain_seats.hpp`); the seat
-itself lives in the simulation.
+itself lives in the simulation. A level's `difficulty` is read there by the
+names the mod gives its difficulties (`level_difficulty`), as the menus show
+them, for every seat, setup and battle room: under a mod whose menus call
+difficulty 0 Hard, a `hard` level plays difficulty 0 and earns its income.
 
 A save made while brains play stores a Brains account beside the mutators'
 loadout. The account holds the seats, each brain's version, package, level,

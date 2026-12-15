@@ -902,8 +902,10 @@ std::optional<BrainCheckReport> check_seated(
     void (*inspect)(sim::match_runtime::Match& match, void* context),
     void* context
 ) {
+    // The choice is checked before the game is mounted. Its level's
+    // difficulty is read again by the mod's names once the profile is known.
     ResolvedSeat resolved;
-    if (!resolve_seat(request.brain, request.choice, resolved, problem))
+    if (!resolve_seat(request.brain, request.choice, {}, resolved, problem))
         return std::nullopt;
 
     ModChoice choice;
@@ -920,6 +922,11 @@ std::optional<BrainCheckReport> check_seated(
         return std::nullopt;
     }
     const data::mod_profile::ModProfile* profile = install.profile.get();
+    if (profile != nullptr &&
+        !resolve_seat(
+            request.brain, request.choice, profile->rules.ai.difficulty_names, resolved, problem
+        ))
+        return std::nullopt;
     const std::string fit = manifest_fit(request, profile);
     if (!fit.empty())
         return unfit_report(request, profile, resolved.level, fit);

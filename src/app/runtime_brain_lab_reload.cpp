@@ -260,7 +260,13 @@ bool Runtime::reload_brain_lab_seat(uint8_t seat) {
         if (!installed) {
             if (error.empty())
                 error = lab_word(kNotRead);
-        } else if (!resolve_seat(*installed, seat_choice(*installed, made.seat), resolved, error)) {
+        } else if (!resolve_seat(
+                       *installed,
+                       seat_choice(*installed, made.seat),
+                       difficulty_names(),
+                       resolved,
+                       error
+                   )) {
             if (error.empty())
                 error = lab_word(brain_lab_not_seated);
         } else {
@@ -309,7 +315,9 @@ bool Runtime::make_brain_lab_reload(const BrainLabMadeReload& made) {
     try {
         // reload_brain_lab_seat resolved the seat before it kept the reload,
         // and a replay makes it again with the same code and seat.
-        if (!resolve_seat(installed, seat_choice(installed, made.seat), resolved, error)) {
+        if (!resolve_seat(
+                installed, seat_choice(installed, made.seat), difficulty_names(), resolved, error
+            )) {
             failure = error.empty() ? lab_word(brain_lab_not_seated) : error;
         } else {
             std::vector<oa::sim::brains::PackageFile> files;

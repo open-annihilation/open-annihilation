@@ -456,7 +456,8 @@ target_link_libraries(oa-app-brain-lab PUBLIC oa-app-headers oa-ui-kit
 add_library(oa-app-brain-seats src/app/brain_seats.cpp)
 add_library(oa::app::brain_seats ALIAS oa-app-brain-seats)
 target_link_libraries(oa-app-brain-seats PUBLIC oa-app-headers oa-sim-brains oa-formats-oabrain
-  oa-data-brain-library PRIVATE oa-base-sha256 oa-formats-zip oa-platform-shims oa-options)
+  oa-data-brain-library oa-data-match-rules PRIVATE oa-base-sha256 oa-formats-zip
+  oa-platform-shims oa-options)
 # The players' build pages, one reader for the brains' menus and the HUD
 # (build_menu_pages.hpp).
 add_library(oa-app-build-menus src/app/build_menu_pages.cpp)

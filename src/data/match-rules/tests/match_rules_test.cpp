@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The match rules' records: a default-constructed record is 3.1c, the
-// helpers hold what they are given, and the extension table finds mounts.
+// helpers hold what they are given, a difficulty name leads back to its
+// difficulty, and the extension table finds mounts.
 // That every field's default is its registry baseline is checked against the
 // registry by data-mod-profile-bindings.
 
 #include "oa/data/match_rules.hpp"
+#include "oa/data/match_rules/difficulty_names.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
+#include <cstdint>
 #include <type_traits>
 
 namespace {
@@ -63,6 +66,47 @@ void test_helpers() {
     );
 }
 
+// A name leads back to the difficulty that carries it, whatever the order of
+// the names, and every difficulty comes back through its own name.
+void test_difficulty_names() {
+    using Names = AiDifficultyNamesNames;
+    constexpr AiDifficultyNames baseline{};
+    OA_CHECK(difficulty_with_name(baseline, 0) == 0);
+    OA_CHECK(difficulty_with_name(baseline, 1) == 1);
+    OA_CHECK(difficulty_with_name(baseline, 2) == 2);
+
+    AiDifficultyNames swapped{};
+    swapped.enabled = true;
+    swapped.names = {Names::hard, Names::medium, Names::easy};
+    OA_CHECK(difficulty_with_name(swapped, 2) == 0);
+    OA_CHECK(difficulty_with_name(swapped, 1) == 1);
+    OA_CHECK(difficulty_with_name(swapped, 0) == 2);
+
+    AiDifficultyNames rotated{};
+    rotated.enabled = true;
+    rotated.names = {Names::medium, Names::hard, Names::easy};
+    OA_CHECK(difficulty_with_name(rotated, 1) == 0);
+    OA_CHECK(difficulty_with_name(rotated, 2) == 1);
+    OA_CHECK(difficulty_with_name(rotated, 0) == 2);
+    for (int32_t difficulty = 0; difficulty < 3; ++difficulty) {
+        OA_CHECK(
+            difficulty_with_name(rotated, difficulty_name_index(rotated, difficulty)) == difficulty
+        );
+        OA_CHECK(
+            difficulty_with_name(swapped, difficulty_name_index(swapped, difficulty)) == difficulty
+        );
+    }
+
+    OA_CHECK(difficulty_with_name(swapped, 3) == 3);
+    OA_CHECK(difficulty_with_name(swapped, -1) == -1);
+    // A list that repeats a name (a profile refuses one) leaves a name no
+    // difficulty carries as it was.
+    AiDifficultyNames repeated{};
+    repeated.names = {Names::hard, Names::hard, Names::easy};
+    OA_CHECK(difficulty_with_name(repeated, 1) == 1);
+    OA_CHECK(difficulty_with_name(repeated, 2) == 0);
+}
+
 } // namespace
 
 void test_view() {
@@ -95,6 +139,7 @@ void test_view() {
 int main() {
     test_defaults();
     test_helpers();
+    test_difficulty_names();
     test_view();
     return oa::test::check_exit_status();
 }
