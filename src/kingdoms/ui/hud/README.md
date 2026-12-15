@@ -17,7 +17,7 @@ Each of the ten parts registers its named routines that still need bodies. The t
 | The battle view frame, the health bar and the selection redraw. | `selection.hpp` | `src/selection.cpp` | 4 |
 | Debug readouts, the builder probe and the drag rectangle. | `readout.hpp` | `src/readout.cpp` | 4 |
 | Unit selection, pointer commands, loading progress, view dimensions and shot cleanup. | `desktop.hpp` | `src/desktop.cpp` | 0 |
-| Build-button actions, the cursor holder and the radar picture widget. | `battle_widgets.hpp` | `src/battle_widgets.cpp` | 18 |
+| Build-button actions, the cursor holder and the radar picture widget. | `battle_widgets.hpp` | `src/battle_widgets.cpp` | 0 |
 | The message list, the death line and the chat entry. | `messages.hpp` | `src/messages.cpp` | 1 |
 | Radar cleanup. | `playfield.hpp` | `src/ui-hud-14.cpp` | 0 |
 
@@ -37,3 +37,11 @@ over the local seat's units.
 `kingdoms-ui-hud` prints every registered name, checks each part's list, and checks that calling `not_implemented` ends the program and writes the name it was given. Each part's test checks that part's list.
 
 `kingdoms-ui-hud-desktop` checks the inclusive local unit range, screen ids, type masks, squad recall, clicks, cursor changes and release order. The desktop takes the full unit pool and the visible id list from the match. A Shift click toggles one unit. An ordinary click clears the previous selection and plays the selection cue. A drag starts at 25 ticks or 32 whole map units along either axis. The loading percentage counts terrain three times and units twice.
+
+The battle widgets handle build orders, mission and saved radar previews, world lines,
+shading, hover names and end-of-match text. `BuildControls` uses the desktop's
+unit pool and placement model, the drag latch and the match's order store.
+The screen owner supplies `BattleDisplay`, including the widget store, cursor services,
+the cached radar renderer, mission pictures and window teardown. A missing operation stops
+the program when needed. `kingdoms-ui-hud-battle-widgets` checks the controls,
+including command modifiers, captured releases, preview caching and cursor lifetime.

@@ -102,26 +102,7 @@ void check_registered_names() {
         },
         {
             oa::kingdoms::ui::hud::not_implemented_battle_widgets,
-            {
-                "ui_hud_draw_world_line",
-                "ui_hud_store_shade_pair",
-                "ui_hud_copy_hover_unit_name",
-                "RadarImage::construct",
-                "RadarImage::class_name_is",
-                "ui_hud_load_mission_radar",
-                "ui_hud_load_saved_radar_image",
-                "BuildButton::construct",
-                "BuildButton::class_name_is",
-                "ui_hud_build_button_press",
-                "ui_hud_build_button_add",
-                "ui_hud_build_button_subtract",
-                "ui_hud_build_action",
-                "ui_hud_close_overlay",
-                "ui_hud_show_victory_text",
-                "ui_hud_show_defeat_text",
-                "ui_hud_destroy_desktop",
-                "ui_hud_clear_low_byte",
-            },
+            {},
         },
         {
             oa::kingdoms::ui::hud::not_implemented_messages,
@@ -146,7 +127,7 @@ void check_registered_names() {
         }
         total += names.size();
     }
-    OA_CHECK(total == 57);
+    OA_CHECK(total == 39);
 }
 
 #ifndef _WIN32
