@@ -1,15 +1,14 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Campaign books and the iron plague check. One unit names no routine. The
-# other names two routines, and neither has a body yet.
+# Campaign books and Iron Plague availability.
 add_library(oa-kingdoms-data-campaign-runtime
   src/campaign_runtime.cpp
   src/campaign-01.cpp
   src/campaign-02.cpp)
 add_library(oa::kingdoms::data::campaign_runtime ALIAS oa-kingdoms-data-campaign-runtime)
 target_include_directories(oa-kingdoms-data-campaign-runtime PUBLIC include)
-target_link_libraries(oa-kingdoms-data-campaign-runtime PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-data-campaign-runtime PUBLIC oa-kingdoms-core-ui PRIVATE oa-options oa-kingdoms-data-tdf)
 target_compile_features(oa-kingdoms-data-campaign-runtime PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

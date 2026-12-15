@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The module lists the routines that have no body yet. One unit names
-// none. The other names two, in a fixed order.
+// none. The other awaits the campaign file count.
 
 #include "oa/kingdoms/data/campaign_runtime.hpp"
 
@@ -14,8 +14,7 @@
 namespace {
 
 constexpr std::string_view k_expected[] = {
-    "campaign_free_file_list",
-    "campaign_has_iron_plague",
+    "tdf_load_campaign_directory",
 };
 
 void check_listed_names() {
@@ -29,10 +28,10 @@ void check_listed_names() {
         std::fwrite(name.data(), 1, name.size(), stdout);
         std::fputc('\n', stdout);
     }
-    OA_CHECK(not_implemented_count == 2);
-    OA_CHECK(listed.size() == 2);
+    OA_CHECK(not_implemented_count == 1);
+    OA_CHECK(listed.size() == 1);
     OA_CHECK(live.empty());
-    OA_CHECK(files.size() == 2);
+    OA_CHECK(files.size() == 1);
     OA_CHECK(listed.size() == live.size() + files.size());
     for (std::size_t i = 0; i < listed.size(); ++i) {
         OA_CHECK(listed[i] == k_expected[i]);

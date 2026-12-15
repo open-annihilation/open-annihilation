@@ -2,10 +2,12 @@
 
 Target `oa-kingdoms-data-campaign-runtime`, header `oa/kingdoms/data/campaign_runtime.hpp`, namespace `oa::kingdoms::data::campaign_runtime`.
 
-Two units. `instance` names no routine. `progress` names two routines that have no body yet: `campaign_free_file_list` and `campaign_has_iron_plague`.
+Two units. `instance` names no routine. In `progress`, `tdf_load_campaign_directory` (the check for several installed books) awaits the shared campaign file count.
 
-`campaign_has_iron_plague` answers whether that campaign can be opened. `campaign_free_file_list` releases the campaign book list once, when the program exits. A call prints `not implemented:` and the name, then ends the program.
+`progress::campaign_has_iron_plague` remembers the first check for both the Iron Plague and IPalt files. The expansion switch can suppress the check. The owner supplies a fresh `ExpansionCache` for each installation and binds the option, path, open and close services in `ExpansionHooks`.
+
+`progress::campaign_free_file_list` releases a player's book list once. Each list has a sentinel, and every name owns one character slot. The owner supplies the slots in `CampaignStore` and keeps the lifetime byte with the set. Release clears each list and the player name but leaves the selected book slot unchanged.
 
 The campaign tables and the mission unit lists live in `src/kingdoms/data/campaign`. The campaign object used by the other game lives in a module only that game calls. This library cannot call it until that code moves where both games can use it. Briefing screens and the campaign dialogue belong to `src/kingdoms/ui/screens/campaign`.
 
-`kingdoms-data-campaign-runtime` prints the two names and checks that they are the two units' lists joined. `kingdoms-data-campaign-runtime-instance` checks that its list is empty and that a call ends the program and names what was called. `kingdoms-data-campaign-runtime-progress` checks the two names and that calling each one ends the program and names it.
+`kingdoms-data-campaign-runtime` checks the combined list of pending names. `kingdoms-data-campaign-runtime-instance` checks that its list is empty and that a call ends the program and names what was called. `kingdoms-data-campaign-runtime-progress` checks release order, shared names, repeated cleanup, file checks and cached answers.
