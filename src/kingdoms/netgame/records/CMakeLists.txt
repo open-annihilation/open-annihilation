@@ -27,7 +27,8 @@ target_compile_features(oa-kingdoms-netgame-records PUBLIC cxx_std_20)
 if(BUILD_TESTING)
   add_executable(oa-kingdoms-netgame-records-01-test tests/net-records-01_test.cpp)
   target_link_libraries(oa-kingdoms-netgame-records-01-test
-    PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
+    PRIVATE oa-kingdoms-netgame-records oa::kingdoms::sim::features_placement
+      oa::netgame::match_records oa::netgame::transport oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-records-map-tiles
     COMMAND oa-kingdoms-netgame-records-01-test)
 

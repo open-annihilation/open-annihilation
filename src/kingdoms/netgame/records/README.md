@@ -5,7 +5,7 @@ Target `oa-kingdoms-netgame-records`, header
 `oa::kingdoms::netgame::records`.
 
 The library builds and reads records for a Kingdoms network match. Its ten
-units have seventeen routines that are named and have no body yet.
+units have nineteen routines that are named and have no body yet.
 `not_implemented_routines()` lists them. Calling `not_implemented`, or one of
 the two pending routines with signatures, prints `not implemented:`
 and the routine name, then ends the program.
@@ -17,13 +17,12 @@ in that table; the length on the wire is the `u16` at +1. A phase of 0 is
 never sent, 1 is loading, 2 is play, and 3 is both. The byte is stored as
 published.
 
-The code named below sits in the other game's network module, a Total
-Annihilation tier. A Kingdoms library cannot call it until that code moves to
-a shared tier and takes these records as a parameter, so none of it is
-declared here:
+The following differences affect outgoing records:
 
-- The bit writer packs bits the same way. It reports overflow instead of
-  doubling its word buffer. The unit-state routines need that doubling.
+- The shared bit writer packs the low bits first. When a field fills the last
+  word, even exactly, Kingdoms doubles the word count and keeps the old words.
+  The shared writer reports overflow at that point. Both `net_grow_bit_writer`
+  and `net_write_bits` remain pending.
 - The other game's unit-state writer stops at 512 bytes. Kingdoms' writer
   stops at 96, writes mana in 4 bits, and adds motion words, so those two
   routines stay on the pending list.
@@ -48,7 +47,11 @@ after the terminating zero.
 `kingdoms-netgame-records-session` checks outgoing bytes, dispatch order,
 changes to seats and units, clock wrap, and malformed lengths.
 `kingdoms-netgame-records-map-tiles` checks the layout, the pending names,
-the two pending calls and diagnostics for a missing seat or pool.
+the two pending calls and diagnostics for a missing seat or pool. It also
+checks bit packing and the capacity limit. The feature simulation broadcasts
+burn and reclaim actions through the shared six-byte feature event (type
+0x0c). The test checks the sending seat, wire bytes and local map changes,
+including when the match sends no event.
 
 ## Delivery and loading
 
