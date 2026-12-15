@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
+#include "oa/kingdoms/core/ui.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/media/video/display.hpp"
 #include "oa/kingdoms/present/core/picture_records.hpp"
@@ -47,6 +48,7 @@ struct DesktopHooks {
     /// Clears the panel's selection summary, build menu and selected count.
     void (*reset_panel)(void*, oa_ref32 panel){};
     /// Rebuilds the selection display from the local player's units.
+    /// This may close the desktop.
     void (*refresh_selection)(void*){};
     /// Releases the order model, its pieces and its child objects.
     void (*release_order)(void*, oa_ref32 model){};
@@ -59,6 +61,21 @@ struct DesktopHooks {
     void (*show_cursor)(void*, oa_ref32){};
     /// Clears the drag latch and restores the saved pointer position. Required when latched.
     void (*release_drag)(void*){};
+
+    /// Returns the low byte indicating whether the selection display is populated.
+    uint8_t (*has_selection)(void*){};
+    /// Resets the command summary, hides the commands and empties the build menu.
+    void (*clear_selection_display)(void*){};
+    /// Returns the menu cursor handle for this battle.
+    int32_t (*menu_cursor)(void*, const KingdomsGame&){};
+    /// Releases the window's previous cursor, stores the new handle and retains it.
+    void (*window_cursor)(void*, KingdomsWindow&, int32_t){};
+    /// Processes the current mouse input in the battle view.
+    void (*dispatch_view_input)(void*){};
+    /// Returns the resting cursor handle of the UI obtained while taking the lock.
+    int32_t (*resting_cursor)(void*, oa_ref32 locked_ui){};
+    /// Sets the bar value if it lies between zero and the range, inclusive.
+    void (*progress_value)(void*, KingdomsProgress&, int32_t){};
 };
 
 /// Holds the match records and services used by the battle controls.

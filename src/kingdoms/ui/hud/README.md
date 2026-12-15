@@ -11,7 +11,7 @@ Each of the ten parts registers its named routines that still need bodies. The t
 | Part | Header | Source | Names |
 | --- | --- | --- | --- |
 | Ground projection, cell overlays, contours and the scroll gate. | `footprints.hpp` | `src/footprints.cpp` | 0 |
-| Build menu, command buttons and the progress readout. | `commands.hpp` | `src/commands.cpp` | 13 |
+| Build menu, command buttons and the progress readout. | `commands.hpp` | `src/commands.cpp` | 0 |
 | Bottom bar, unit card and the selection display. | `unit_card.hpp` | `src/unit_card.cpp` | 13 |
 | Tiled picture layers, frames and the profile meters. | `plates.hpp` | `src/plates.cpp` | 4 |
 | The battle view frame, the health bar and the selection redraw. | `selection.hpp` | `src/selection.cpp` | 4 |
@@ -34,7 +34,9 @@ over the local seat's units.
 
 `not_implemented` prints `not implemented:` and the name it is given, then ends the program.
 
-`kingdoms-ui-hud` prints every registered name, checks each part's list, and checks that calling `not_implemented` ends the program and writes the name it was given. Each part's test checks that part's list.
+`kingdoms-ui-hud` prints every registered name, checks each part's list, and checks that calling `not_implemented` ends the program and writes the name it was given. Each part's test checks that part's list. The commands test also checks battle-screen suspension and restoration, progress bars, build-button placement and removal, the selection summary, button states, keyboard shortcuts and order dispatch.
+
+The commands use the core's match, unit and window records. The screen owner supplies the GUI store, lock, cursor and image services. Layout and single-unit updates still require the battle display's hooks. Opening a menu saves four bytes of state. The selection combines commands across units, requiring every unit to allow healing or clearing before showing that command.
 
 `kingdoms-ui-hud-desktop` checks the inclusive local unit range, screen ids, type masks, squad recall, clicks, cursor changes and release order. The desktop takes the full unit pool and the visible id list from the match. A Shift click toggles one unit. An ordinary click clears the previous selection and plays the selection cue. A drag starts at 25 ticks or 32 whole map units along either axis. The loading percentage counts terrain three times and units twice.
 
