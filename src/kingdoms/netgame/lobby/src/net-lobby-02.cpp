@@ -71,11 +71,8 @@ void net_init_named_seat(
         not_implemented("seat index");
     auto& seat = game.players[slot];
     std::memset(seat.sync_flag, 0, sizeof seat.sync_flag);
-    std::memset(seat.block_after_sync_flag, 0, sizeof seat.block_after_sync_flag);
     std::memset(seat.apply_block, 0, sizeof seat.apply_block);
-    std::memset(seat.block_after_apply_block, 0, sizeof seat.block_after_apply_block);
     std::memset(seat.sync_ack, 0, sizeof seat.sync_ack);
-    std::memset(seat.block_after_sync_ack, 0, sizeof seat.block_after_sync_ack);
     std::memset(seat.share_with, 0, sizeof seat.share_with);
     std::memset(seat.team_seat, 0, sizeof seat.team_seat);
     remote::TeamSeatMark parallel{};

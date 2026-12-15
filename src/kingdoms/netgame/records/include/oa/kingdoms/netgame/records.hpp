@@ -35,7 +35,7 @@ inline constexpr std::size_t not_implemented_count =
     directed_not_implemented.size() + unit_record_not_implemented.size() +
     directory_not_implemented.size() + delivery_not_implemented.size();
 
-static_assert(not_implemented_count == 17);
+static_assert(not_implemented_count == 13);
 
 /// One slot per type byte.
 inline constexpr std::size_t record_slot_count = 0x2f;

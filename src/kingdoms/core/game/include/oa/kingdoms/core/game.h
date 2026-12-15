@@ -304,14 +304,10 @@ typedef struct KingdomsPlayer {
     uint8_t allied
         [OA_KINGDOMS_PLAYER_RECORD_COUNT]; /* one alliance byte per seat; this seat's own byte is set */
     uint8_t block_after_allied[0xb];       /* carried with the seat */
-    uint8_t
-        sync_flag[OA_KINGDOMS_PLAYER_COUNT]; /* 1 stored per sending seat when the packet asks */
-    uint8_t block_after_sync_flag[0x1];      /* carried with the seat */
-    uint8_t apply_block[OA_KINGDOMS_PLAYER_COUNT]; /* set for a seat whose placement is held back */
-    uint8_t block_after_apply_block[0x1];          /* carried with the seat */
-    uint8_t sync_ack
-        [OA_KINGDOMS_PLAYER_COUNT]; /* 1 stored per sending seat when both packet bytes are nonzero */
-    uint8_t block_after_sync_ack[0x1]; /* carried with the seat */
+    /* Placement marks use the stored seat index, including the creation index 10. */
+    uint8_t sync_flag[OA_KINGDOMS_PLAYER_RECORD_COUNT];   /* the sender requested a reply */
+    uint8_t apply_block[OA_KINGDOMS_PLAYER_RECORD_COUNT]; /* hold the sender's placement */
+    uint8_t sync_ack[OA_KINGDOMS_PLAYER_RECORD_COUNT];    /* both acknowledgement bytes were set */
     uint8_t units_live; /* ? set when the seat is filled; placement then walks the unit range */
     uint32_t pos_d;     /* tested against zero */
     /* Compared signed with zero. A walk widens it and uses (value + 5) / 6
@@ -733,11 +729,8 @@ OA_ASSERT_OFFSET(KingdomsPlayer, pos_tick, 0xa8);
 OA_ASSERT_OFFSET(KingdomsPlayer, allied, 0xac);
 OA_ASSERT_OFFSET(KingdomsPlayer, block_after_allied, 0xb7);
 OA_ASSERT_OFFSET(KingdomsPlayer, sync_flag, 0xc2);
-OA_ASSERT_OFFSET(KingdomsPlayer, block_after_sync_flag, 0xcc);
 OA_ASSERT_OFFSET(KingdomsPlayer, apply_block, 0xcd);
-OA_ASSERT_OFFSET(KingdomsPlayer, block_after_apply_block, 0xd7);
 OA_ASSERT_OFFSET(KingdomsPlayer, sync_ack, 0xd8);
-OA_ASSERT_OFFSET(KingdomsPlayer, block_after_sync_ack, 0xe2);
 OA_ASSERT_OFFSET(KingdomsPlayer, units_live, 0xe3);
 OA_ASSERT_OFFSET(KingdomsPlayer, pos_d, 0xe4);
 OA_ASSERT_OFFSET(KingdomsPlayer, unit_limit, 0xe8);

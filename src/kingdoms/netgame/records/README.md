@@ -5,7 +5,7 @@ Target `oa-kingdoms-netgame-records`, header
 `oa::kingdoms::netgame::records`.
 
 The library builds and reads records for a Kingdoms network match. Its ten
-units have seventeen routines that are named and have no body yet.
+units have thirteen routines that are named and have no body yet.
 `not_implemented_routines()` lists them. Calling `not_implemented` prints `not implemented:`
 and the routine name, then ends the program.
 
@@ -46,7 +46,7 @@ after the terminating zero.
 `kingdoms-netgame-records-session` checks outgoing bytes, dispatch order,
 changes to seats and units, clock wrap, and malformed lengths.
 `kingdoms-netgame-records-map-tiles` checks the layout, the pending names,
-the pending counter call and diagnostics for a missing seat or pool. It also
+and diagnostics for a missing seat or pool. It also
 checks bit packing and the capacity limit. The feature simulation broadcasts
 burn and reclaim actions through the shared six-byte feature event (type
 0x0c). The test checks the sending seat, wire bytes and local map changes,
@@ -68,6 +68,24 @@ writer. A full stream reports overflow in the writer.
 
 `kingdoms-netgame-records-setup` checks the seat searches, packet bytes,
 delivery order, per-peer checksums, waypoint boundaries and motion flags.
+
+## Player status
+
+`status_records.hpp` pairs a `RecordSession` with the ten seat setups in
+slot order. The match supplies the guaranteed directed send, the shared
+counter and the mission controller. The match walks ten seats, but each
+seat has eleven placement marks per array so a sender can still use its
+creation index of 10. The first placement updates the seat.
+Each flagged placement draws an acknowledgement from every eligible local
+seat. An unfinished match can also send a placement back. A handshake
+waits 250 ms even when complete. A blocked recipient can keep it pending
+without receiving a packet.
+
+`kingdoms-netgame-records-status` checks placement bytes and marks, mana
+transfers, counter wrap, host selection, the shared colour records and
+send intervals. Applying the interval to the send queue is pending.
+The shared calculation gives the interval but leaves all eleven channels
+unchanged. A new rate must leave a disabled queue off.
 
 ## Delivery and loading
 

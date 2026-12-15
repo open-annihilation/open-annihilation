@@ -21,6 +21,7 @@ target_link_libraries(oa-kingdoms-netgame-records
     oa::netgame::transport oa::kingdoms::sim::script oa::kingdoms::sim::map
     oa::kingdoms::sim::movement oa::kingdoms::sim::combat
     oa::kingdoms::sim::core oa::kingdoms::sim::orders oa::netgame::match_records
+    oa::kingdoms::sim::scenario oa::platform::shims
   PRIVATE oa::formats::tdf oa::base::bytes oa::base::game_math oa::base::rand15 oa-options)
 target_compile_features(oa-kingdoms-netgame-records PUBLIC cxx_std_20)
 

@@ -1185,11 +1185,7 @@ void check_tiles() {
 constexpr std::string_view k_expected[] = {
     "net_grow_bit_writer",
     "net_write_bits",
-    "net_send_shared_resource",
-    "net_send_status_handshake",
-    "net_send_player_status",
-    "net_handle_player_status",
-    "net_send_shared_dword",
+    "net_apply_send_pacing",
     "net_send_directed_byte",
     "net_handle_directed_byte",
     "net_checksum_unit_names",
@@ -1343,8 +1339,27 @@ void missing_direct() {
     net_send_player_setup(f.session);
 }
 
-void call_counter() {
-    oa::kingdoms::netgame::records::net_send_shared_dword();
+void missing_guarantee() {
+    oa::kingdoms::KingdomsGame game{};
+    oa::kingdoms::KingdomsPlayerInfo info[10]{};
+    oa::kingdoms::netgame::records::RecordSession delivery{game};
+    oa::kingdoms::netgame::records::StatusSession status{delivery, info};
+    net_send_shared_resource(status, 0, 9, 2.0f, 1);
+}
+
+void missing_delay() {
+    oa::kingdoms::KingdomsGame game{};
+    oa::kingdoms::KingdomsPlayerInfo info[10]{};
+    oa::kingdoms::netgame::records::RecordSession delivery{game};
+    oa::kingdoms::netgame::records::StatusSession status{delivery, info};
+    status.hooks.delay = nullptr;
+    net_send_status_handshake(status);
+}
+
+void missing_colour_delivery() {
+    oa::kingdoms::KingdomsGame game{};
+    oa::kingdoms::netgame::records::RecordSession delivery{game};
+    net_send_colour(delivery, &game.players[9], 4);
 }
 #endif
 
@@ -1359,7 +1374,9 @@ int main() {
     expect_not_implemented("unit seat", missing_owner);
     expect_not_implemented("player pool", missing_pool);
     expect_not_implemented("net_send_directed", missing_direct);
-    expect_not_implemented("net_send_shared_dword", call_counter);
+    expect_not_implemented("net_send_directed_guaranteed", missing_guarantee);
+    expect_not_implemented("net_send_directed", missing_colour_delivery);
+    expect_not_implemented("sleep_ms", missing_delay);
 #endif
     return oa::test::check_exit_status();
 }
