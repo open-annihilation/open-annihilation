@@ -16,6 +16,10 @@ add_library(oa-kingdoms-netgame-records
 add_library(oa::kingdoms::netgame::records ALIAS oa-kingdoms-netgame-records)
 target_include_directories(oa-kingdoms-netgame-records PUBLIC include)
 target_link_libraries(oa-kingdoms-netgame-records PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-netgame-records
+  PUBLIC oa-kingdoms-core-net oa-kingdoms-core-unit oa-kingdoms-sim-script oa-kingdoms-sim-core
+  PRIVATE oa-netgame-match-records oa-kingdoms-sim-movement oa-kingdoms-sim-combat
+    oa-kingdoms-sim-map oa-kingdoms-sim-orders)
 target_compile_features(oa-kingdoms-netgame-records PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -45,7 +49,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-netgame-records-05-test tests/net-records-05_test.cpp)
   target_link_libraries(oa-kingdoms-netgame-records-05-test
-    PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
+    PRIVATE oa-kingdoms-netgame-records oa-kingdoms-sim-combat oa-kingdoms-sim-movement oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-records-session
     COMMAND oa-kingdoms-netgame-records-05-test)
 

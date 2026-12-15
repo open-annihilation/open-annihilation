@@ -5,9 +5,9 @@ Target `oa-kingdoms-netgame-records`, header
 `oa::kingdoms::netgame::records`.
 
 The library is the records a Kingdoms network match sends. Nine units, one
-source each. Twenty-six routines are named and have no body yet.
+source each. Sixteen routines are named and have no body yet.
 `not_implemented_routines()` lists them. Calling `not_implemented`, or one of
-the three routines that already have a signature, prints `not implemented:`
+the two pending routines with signatures, prints `not implemented:`
 and the routine name, then ends the program.
 
 `kingdoms_record_layout()` publishes the lengths and phases. The module test
@@ -26,17 +26,27 @@ declared here:
   doubling its word buffer. The unit-state routines need that doubling.
 - The other game's unit-state writer stops at 512 bytes. Kingdoms' writer
   stops at 96, writes mana in 4 bits, and adds motion words, so those two
-  routines stay among the twenty-six.
+  routines stay on the pending list.
 - The send queue and its pacing already use the pinned channel count, payload,
   ring, and pool sizes. The other game's send queue does not grow. The growth
   counts are already on the Kingdoms net record.
-- Seat lookup, the free seat, and the host id already exist. They read
-  `Player`. Kingdoms seats are `KingdomsPlayer`, and the host flag is
-  `KingdomsPlayerInfo.host`. A match change supplies that seat.
-- The 22-byte script-call pack matches the other game's script-start record
-  except the type byte is `0x0e`. The length of `0x0e` is in the layout. That
-  record's type is `0x10`, which is Kingdoms' 4-byte fire record.
 
-`kingdoms-netgame-records-map-tiles` prints the twenty-six names, checks
-the layout, and checks that calling a declared routine ends the program and
-names it. The other eight tests print that unit's names.
+## Session traffic
+
+`session_records.hpp` declares the senders, receivers and `net_dispatch_records`.
+A `Session` uses the match's seats, resolved setup blocks, unit environment,
+network session and reusable packet buffer. The match supplies the clock,
+transport, lobby, script and presentation calls. A missing service stops at
+the call and names it. The local colour reply still needs the setup sender.
+
+The shared match library supplies seat lookup, host selection, record admission
+and the fields of script starts, builder links, rejections and departures.
+Kingdoms uses type 0x0e for the 22-byte script start. A ping advances its stamp
+by one interval even after a long delay. Chat keeps the previous buffer bytes
+after the terminating zero.
+
+`kingdoms-netgame-records-session` checks outgoing bytes, dispatch order,
+changes to seats and units, clock wrap, and malformed lengths.
+`kingdoms-netgame-records-map-tiles` checks the layout, the pending names,
+the two pending calls and diagnostics for a missing seat or pool. The remaining
+tests print their unit's names.

@@ -26,16 +26,6 @@ namespace {
 constexpr std::string_view k_expected[] = {
     "net_pack_path_state",
     "net_send_player_setup",
-    "net_send_alliance",
-    "net_send_chat",
-    "net_dispatch_records",
-    "net_send_unit_spawn",
-    "net_send_aim",
-    "net_send_fire",
-    "net_handle_aim",
-    "net_handle_fire",
-    "net_send_ping",
-    "net_handle_ping",
     "net_send_shared_resource",
     "net_send_status_handshake",
     "net_send_player_status",
@@ -136,12 +126,54 @@ void expect_not_implemented(const char* name, void (*call)()) {
     OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
 }
 
-void call_setup() {
-    oa::kingdoms::netgame::records::net_send_player_setup();
+/// Broken session bindings must stop before accessing a seat or a pool.
+struct IncompleteSession {
+    oa::kingdoms::KingdomsGame game{};
+    oa::kingdoms::KingdomsNetSession network{};
+    oa::kingdoms::sim::core::units::UnitEnv world{};
+    oa::kingdoms::KingdomsPlayerInfo info[11]{};
+    uint8_t packet[31]{};
+    oa::kingdoms::netgame::records::Session session{game, network, world, info, packet};
+};
+
+void missing_owner() {
+    IncompleteSession f;
+    oa::kingdoms::KingdomsUnit unit{};
+    unit.seat = 12;
+    net_send_unit_spawn(f.session, unit);
 }
 
-void call_ping() {
-    oa::kingdoms::netgame::records::net_send_ping();
+void missing_pool() {
+    IncompleteSession f;
+    oa::kingdoms::KingdomsPlayerPool pool{};
+    f.world.pools = &pool;
+    f.world.pool_count = 0;
+    f.game.send_enable = 1;
+    f.game.match_phase = 3;
+    f.game.players[0].occupied = 1;
+    f.game.players[0].status = 1;
+    f.game.players[0].directplay_id = 12;
+    f.game.players[9].occupied = 1;
+    f.game.players[9].index = 9;
+    f.game.players[9].status = 3;
+    f.game.players[9].directplay_id = 42;
+    f.network.receive_from = 42;
+    f.network.receive_to = 12;
+    f.session.hooks.receive = [](void*,
+                                 std::span<uint8_t> packet,
+                                 oa::kingdoms::KingdomsNetSession&,
+                                 oa::kingdoms::netgame::records::SessionNotice&) -> size_t {
+        if (packet[0])
+            return 0;
+        packet[0] = 40;
+        return 6;
+    };
+    f.session.hooks.tick = [](void*) -> uint32_t { return 0; };
+    (void)net_dispatch_records(f.session);
+}
+
+void call_setup() {
+    oa::kingdoms::netgame::records::net_send_player_setup();
 }
 
 void call_counter() {
@@ -155,8 +187,9 @@ int main() {
     check_names();
     check_layout();
 #ifndef _WIN32
+    expect_not_implemented("unit seat", missing_owner);
+    expect_not_implemented("player pool", missing_pool);
     expect_not_implemented("net_send_player_setup", call_setup);
-    expect_not_implemented("net_send_ping", call_ping);
     expect_not_implemented("net_send_shared_dword", call_counter);
 #endif
     return oa::test::check_exit_status();
