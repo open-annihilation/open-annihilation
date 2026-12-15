@@ -42,6 +42,19 @@ kind, localised strings and chat. A missing call stops the game when reached.
 `kingdoms-netgame-lobby-roster` checks the changes to seats and info blocks,
 the order of controller changes, the name limits and the saved account walk.
 
+## Game search and seat rejection
+
+`lobby/selection.hpp` and `src/net-lobby-03.cpp` handle two battle room decisions.
+`net_copy_search_address` sets the address in the frontend's `SelectGame` dialog.
+An empty address searches the subnet. `net_reject_selected_seat` takes the
+screen lock and clears the selection on every answer. Confirmation sends the
+rejection, names the seat Empty, clears it and announces the roster change.
+The match supplies the screen and session services. Confirmation needs the
+player setup sender, which is still pending in the records module.
+
+`kingdoms-netgame-lobby-selection` checks address limits, the rejection
+message, changes to the match and the order of the notifications.
+
 ## Network launch settings
 
 `lobby/settings.hpp` and `src/net-lobby-04.cpp` use the frontend's

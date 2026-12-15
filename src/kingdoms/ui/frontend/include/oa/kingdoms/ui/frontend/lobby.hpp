@@ -101,7 +101,8 @@ struct SelectGame {
     uint8_t carried_to_list[0xa1 - 0x79]{};
     oa_ref32 game_list{};
     oa_ref32 name_edit{};
-    uint8_t carried_to_extra[0x149 - 0xa9]{};
+    uint8_t carried_to_address[0x139 - 0xa9]{};
+    char search_address[16]{}; ///< Empty for a subnet search.
     oa_ref32 extra{};
 };
 
@@ -236,6 +237,8 @@ OA_ASSERT_SIZE(SelectGame, 0x14d);
 OA_ASSERT_OFFSET(SelectGame, window.close, 0x17);
 OA_ASSERT_OFFSET(SelectGame, game_list, 0xa1);
 OA_ASSERT_OFFSET(SelectGame, name_edit, 0xa5);
+OA_ASSERT_OFFSET(SelectGame, carried_to_address, 0xa9);
+OA_ASSERT_OFFSET(SelectGame, search_address, 0x139);
 OA_ASSERT_OFFSET(SelectGame, extra, 0x149);
 OA_ASSERT_OFFSET(BattleMenuScreen, title, 0x79);
 OA_ASSERT_OFFSET(BattleMenuScreen, title.characters, 0x7d);

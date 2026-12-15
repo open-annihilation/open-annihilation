@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # The Kingdoms battle room before a network game starts.
-add_library(oa-kingdoms-netgame-lobby src/net-lobby-01.cpp src/net-lobby-02.cpp)
+add_library(oa-kingdoms-netgame-lobby src/net-lobby-01.cpp src/net-lobby-02.cpp src/net-lobby-03.cpp)
 add_library(oa::kingdoms::netgame::lobby ALIAS oa-kingdoms-netgame-lobby)
 target_sources(oa-kingdoms-netgame-lobby PRIVATE src/net-lobby-04.cpp)
 target_link_libraries(oa-kingdoms-netgame-lobby PUBLIC oa::kingdoms::ui::frontend)
@@ -13,6 +13,9 @@ target_link_libraries(oa-kingdoms-netgame-lobby
          oa::kingdoms::ui::frontend oa::kingdoms::ui::gui
          oa::kingdoms::platform oa::netgame::transport
   PRIVATE oa::kingdoms::sim::core oa-options)
+target_link_libraries(oa-kingdoms-netgame-lobby
+  PUBLIC oa::kingdoms::netgame::records oa::kingdoms::ui::frontend
+  PRIVATE oa::base::text)
 target_compile_features(oa-kingdoms-netgame-lobby PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -28,6 +31,11 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-netgame-lobby-roster-test
     PRIVATE oa-kingdoms-netgame-lobby oa::kingdoms::core::net oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-lobby-roster COMMAND oa-kingdoms-netgame-lobby-roster-test)
+
+  add_executable(oa-kingdoms-netgame-lobby-selection-test tests/net-lobby-03_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-lobby-selection-test
+    PRIVATE oa-kingdoms-netgame-lobby oa::base::bytes oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-lobby-selection COMMAND oa-kingdoms-netgame-lobby-selection-test)
 
   add_executable(oa-kingdoms-netgame-lobby-settings-test tests/net-lobby-04_test.cpp)
   target_link_libraries(oa-kingdoms-netgame-lobby-settings-test

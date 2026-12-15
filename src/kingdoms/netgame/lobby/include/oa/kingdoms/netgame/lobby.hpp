@@ -6,4 +6,5 @@
 
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
 #include "oa/kingdoms/netgame/lobby/roster.hpp"
+#include "oa/kingdoms/netgame/lobby/selection.hpp"
 #include "oa/kingdoms/netgame/lobby/settings.hpp"
