@@ -20271,7 +20271,7 @@ struct Fixture {
     oa::kingdoms::sim::orders::VtolBuildHooks foot_hooks{};
     OrderGesture gesture{};
     std::array<int32_t, 3> target{};
-    std::array<ScriptKind, 24> scripts{};
+    std::array<ScriptKind, 256> scripts{};
     std::array<KingdomsOrder, 64> orders{};
     OrderStore queue_store{};
     std::array<uint8_t, 64> order_in_use{};

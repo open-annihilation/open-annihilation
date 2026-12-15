@@ -4,10 +4,12 @@
 // Exercise the user-facing menu path and the match path in separate fresh processes.
 // A failing application is a failed check, including a crash before any output.
 #include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
 
 #include <SDL3/SDL.h>
 
 #include <cstdio>
+#include <filesystem>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -130,6 +132,17 @@ void games(const char* game, const char* folder) {
 int main(int argc, char** argv) {
     OA_CHECK(argc == 6);
     if (argc == 6) {
+#ifdef __APPLE__
+        // Foundation resolves Documents and Application Support independently of HOME.
+        // Keep even the launches without a preferences file inside this test's home.
+        const auto home = oa::test::make_scratch_directory("game-journey");
+        const int result = SDL_setenv_unsafe("CFFIXED_USER_HOME", home.c_str(), 1);
+        OA_CHECK(result == 0);
+        if (result != 0) {
+            std::filesystem::remove_all(home);
+            return oa::test::check_exit_status();
+        }
+#endif
         const Run menu = launch(
             {argv[1],
              argv[2],
@@ -148,6 +161,9 @@ int main(int argc, char** argv) {
             );
         if (menu.status == 0)
             games(argv[3], argv[4]);
+#ifdef __APPLE__
+        std::filesystem::remove_all(home);
+#endif
     }
     return oa::test::check_exit_status();
 }

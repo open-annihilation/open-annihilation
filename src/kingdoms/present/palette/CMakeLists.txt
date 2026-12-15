@@ -26,6 +26,7 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-present-palette oa-formats-hpi oa-base-sha256 oa-test-game-data oa-test-support
             oa-options
   )
-  oa_add_kingdoms_game_data_test(kingdoms-present-palette-data oa-kingdoms-present-palette-install)
+  add_test(NAME kingdoms-present-palette-data COMMAND oa-kingdoms-present-palette-install)
+  oa_kingdoms_game_data_tests(kingdoms-present-palette-data)
   set_tests_properties(kingdoms-present-palette-data PROPERTIES TIMEOUT 300)
 endif()

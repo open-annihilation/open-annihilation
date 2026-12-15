@@ -14,6 +14,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <optional>
 #include <string>
 
@@ -113,7 +114,7 @@ Loaded load_picture(const oa::AssetStore& store, const char* stem, bool picture)
     if (!tables.ok())
         return loaded;
     loaded.tables = *tables.value;
-    bind(loaded.colours, loaded.tables, loaded.ramp, loaded.set);
+    oa::kingdoms::present::palette::bind(loaded.colours, loaded.tables, loaded.ramp, loaded.set);
     loaded.ok = true;
     return loaded;
 }
@@ -195,7 +196,12 @@ void check_display_blends(const Set& display) {
 }
 
 int main() {
-    const auto folder = oa::test::require_kingdoms_game_directory("palette ramps and table blends");
+    constexpr auto what = "palette ramps and table blends";
+    const auto folder = oa::test::require_kingdoms_game_directory(what);
+    if (std::filesystem::is_empty(folder))
+        oa::test::missing_directory(
+            oa::test::kKingdomsDirectory, what, "OA_KINGDOMS_GAME_DIR names an empty directory"
+        );
     oa::AssetStore store(folder);
     store.discover(oa::kingdoms_discovery_plan());
 
@@ -214,7 +220,7 @@ int main() {
     Set font_set;
     oa::formats::palette_sets::TableSet no_tables;
     if (font_palette.ok())
-        bind(*font_palette.value, no_tables, font_ramp, font_set);
+        oa::kingdoms::present::palette::bind(*font_palette.value, no_tables, font_ramp, font_set);
 
     OA_CHECK(
         gameart.ok && side.ok && kingdom.ok && features.ok && effects.ok && logos.ok &&
@@ -255,7 +261,11 @@ int main() {
     OA_CHECK(display.light == gameart.set.light);
     OA_CHECK(display.gray == gameart.set.gray);
     OA_CHECK(display.blue == gameart.set.blue);
-    check_display_blends(display);
+    const bool complete =
+        display.alpha && display.shade && display.light && display.gray && display.blue;
+    OA_CHECK(complete);
+    if (complete)
+        check_display_blends(display);
 
     const Set unit = tables_for(Asset::unit, sources);
     OA_CHECK(unit.ramp == side.set.ramp);

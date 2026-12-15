@@ -535,15 +535,16 @@ void render_draw_alpha_marker(
         quad({vertex(left, cy), centre, vertex(cx, bottom), vertex(left, bottom)});
         return;
     }
-    // Round the four offsets to single precision before adding the integer centre.
     constexpr float wide = std::bit_cast<float>(0x3f59999au);
     constexpr float low = std::bit_cast<float>(0x3f06db3bu);
     constexpr float narrow = std::bit_cast<float>(0x3ee66666u);
     constexpr float high = std::bit_cast<float>(0x3f649d86u);
-    const float wx = static_cast<float>(static_cast<double>(width) * wide);
-    const float nx = static_cast<float>(static_cast<double>(width) * narrow);
-    const float ly = static_cast<float>(static_cast<double>(height) * low);
-    const float hy = static_cast<float>(height) * high;
+    // Store each offset at single precision before adding the integer centre.
+    // Keeping a wider product through the addition can move a vertex.
+    const volatile float wx = static_cast<float>(static_cast<double>(width) * wide);
+    const volatile float nx = static_cast<float>(static_cast<double>(width) * narrow);
+    const volatile float ly = static_cast<float>(static_cast<double>(height) * low);
+    const volatile float hy = static_cast<float>(height) * high;
     const auto ring = [&](float dx, float dy) {
         return vertex(
             static_cast<float>(static_cast<double>(x) + dx),
