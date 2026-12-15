@@ -2032,6 +2032,8 @@ struct Services {
     KingdomsMoviePlayer player{};
     MovieStorage storage{};
     std::span<const uint16_t> texture{};
+    std::vector<uint16_t> uploaded{};
+    std::span<const uint16_t[5]> visible_words{};
     std::span<const Picture> pictures{};
     std::string path{};
     uint32_t backend{};
@@ -2084,9 +2086,13 @@ struct Services {
         same(q, expected);
         if (p.checksum != 0) {
             uint32_t checksum = 0;
-            for (uint16_t pixel : texture)
+            for (uint16_t pixel : uploaded)
                 checksum = 31u * checksum + pixel;
             OA_CHECK(checksum == p.checksum);
+        } else if (player.surface != 0) {
+            OA_CHECK(uploaded.size() == 15);
+            for (uint16_t pixel : uploaded)
+                OA_CHECK(pixel == 0x5252);
         }
     }
 
@@ -2190,6 +2196,16 @@ struct Services {
         h.upload = [](void* p, int32_t surface) {
             auto& s = get(p);
             s.take("upload", {s.backend, static_cast<uint32_t>(surface)});
+            s.uploaded.assign(s.texture.begin(), s.texture.end());
+            if (s.visible_words.empty())
+                return;
+            OA_CHECK(s.uploaded.size() == 128 * 128);
+            if (s.uploaded.size() != 128 * 128)
+                return;
+            for (size_t row = 0; row < s.visible_words.size(); ++row) {
+                for (size_t column = 0; column < 5; ++column)
+                    OA_CHECK(s.uploaded[row * 128 + column] == s.visible_words[row][column]);
+            }
         };
         h.draw = [](void* p, int32_t surface, const MovieQuad& q) { get(p).picture(surface, q); };
         h.next = [](void* p, oa_ref32 movie, MovieInfo& info) {
@@ -2289,6 +2305,22 @@ void drawing() {
     tiles(origin_cases, origin_calls, origin_pictures, [](const auto&, Services& s) {
         video_upload_bink_rect(s.player, s.storage, s.hooks());
     });
+}
+
+// Visible words of the five by three tile at upload, in screen row order.
+constexpr uint16_t decoded_tile[][5] = {
+    {513, 1027, 1541, 2055, 2569},
+    {3083, 3597, 4111, 4625, 5139},
+    {5653, 6167, 6681, 7195, 7709},
+};
+
+constexpr uint16_t cached_tile[][5] = {
+    {8737, 9251, 9765, 10279, 10793},
+    {11307, 11821, 12335, 12849, 13363},
+    {13877, 14391, 14905, 15419, 15933},
+};
+
+void presentation(auto make_clip) {
     std::span<const Picture> pictures = present_pictures;
     for (const auto& c : present_cases) {
         Services s(
@@ -2310,10 +2342,24 @@ void drawing() {
         s.storage.movie = info_for(c);
         s.storage.pixel_slot = s.player.pixels;
         s.storage.pixels.resize(15, 0x5252);
+        if (s.player.surface != 0) {
+            s.texture = s.storage.pixels;
+        } else {
+            // Consecutive byte pairs give every source pixel a distinct value.
+            uint16_t word_pair = c.cache == 0 ? 0x0201 : 0x2221;
+            for (auto& pixel : s.storage.pixels) {
+                pixel = word_pair;
+                word_pair += 0x0202;
+            }
+            s.visible_words = c.cache == 0 ? std::span(decoded_tile) : std::span(cached_tile);
+        }
+        const auto before = s.storage.pixels;
         s.pictures = pictures;
-        video_present_bink_frame(s.player, s.storage, c.cache, s.hooks());
+        auto clip = make_clip(s.player);
+        video_present_bink_frame(clip, s.storage, c.cache, s.hooks());
         pictures = s.pictures;
-        same(s.player, changed(player_for(c), c, present_changes, present_player));
+        OA_CHECK(s.storage.pixels == before);
+        same(clip, make_clip(changed(player_for(c), c, present_changes, present_player)));
         same(s.storage.movie, changed(info_for(c), c, present_changes, present_clip));
         s.finish();
     }
@@ -2621,6 +2667,10 @@ int main() {
     lifetime();
     opening();
     drawing();
+    presentation([](KingdomsMoviePlayer player) { return player; });
+    presentation([](KingdomsMoviePlayer p) {
+        return MenuClip{p.bink, p.pixels, p.surface, p.locked, p.lock_arg, p.spare};
+    });
     campaign();
     shared_frame();
     shared_loop();
