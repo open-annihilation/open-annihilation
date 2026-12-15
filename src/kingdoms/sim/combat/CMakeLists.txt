@@ -7,6 +7,8 @@
 # the shared fixed-point math those steps call.
 add_library(oa-kingdoms-sim-combat src/sim-combat-01.cpp src/sim-combat-02.cpp)
 target_sources(oa-kingdoms-sim-combat PRIVATE src/sim-combat-03.cpp src/sim-combat-04.cpp)
+target_sources(oa-kingdoms-sim-combat PRIVATE src/sim-combat-05.cpp)
+target_sources(oa-kingdoms-sim-combat PRIVATE src/sim-combat-06.cpp)
 add_library(oa::kingdoms::sim::combat ALIAS oa-kingdoms-sim-combat)
 # Core removal reaches script code which calls back into the core cache.
 set_property(TARGET oa-kingdoms-sim-combat PROPERTY LINK_INTERFACE_MULTIPLICITY 3)
@@ -63,4 +65,17 @@ if(BUILD_TESTING)
       oa-test-support
       oa-options)
   add_test(NAME kingdoms-sim-combat-flight COMMAND oa-kingdoms-sim-combat-flight-test)
+
+  add_executable(oa-kingdoms-sim-combat-pulses-test tests/sim-combat-05_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-combat-pulses-test
+    PRIVATE oa-kingdoms-sim-combat oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-combat-pulses COMMAND oa-kingdoms-sim-combat-pulses-test)
+
+  add_executable(oa-kingdoms-sim-combat-hits-test tests/sim-combat-06_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-combat-hits-test
+    PRIVATE
+      oa-kingdoms-sim-combat
+      oa-test-support
+      oa-options)
+  add_test(NAME kingdoms-sim-combat-hits COMMAND oa-kingdoms-sim-combat-hits-test)
 endif()

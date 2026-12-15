@@ -267,10 +267,9 @@ void place_skirmish(
         auto* seed = require(env.slot_seed, "runtime seed");
         using oa::base::rand15::rand15_step;
         if (count > 2 || rand15_step(seed) * 2 / 0x8000 != 0) {
-            for (int32_t i = 1; i < count; ++i) {
-                const int32_t j = (rand15_step(seed) & 0x7fff) % i;
-                std::swap(numbers[i], numbers[j]);
-            }
+            mission_state::sim_shuffle_dword_span(
+                std::span(numbers).first(static_cast<size_t>(count)), *seed
+            );
         }
         int32_t cursor = 0;
         for (int32_t index = 0; index < OA_KINGDOMS_PLAYER_COUNT; ++index) {

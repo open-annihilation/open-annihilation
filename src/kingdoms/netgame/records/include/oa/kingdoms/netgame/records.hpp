@@ -6,6 +6,7 @@
 // names of the routines that are not implemented yet.
 #pragma once
 
+#include "oa/kingdoms/netgame/records/delivery.hpp"
 #include "oa/kingdoms/netgame/records/directed_records.hpp"
 #include "oa/kingdoms/netgame/records/directory_walk.hpp"
 #include "oa/kingdoms/netgame/records/feature_rows.hpp"
@@ -32,9 +33,9 @@ inline constexpr std::size_t not_implemented_count =
     lobby_list_not_implemented.size() + setup_not_implemented.size() +
     session_not_implemented.size() + status_not_implemented.size() +
     directed_not_implemented.size() + unit_record_not_implemented.size() +
-    directory_not_implemented.size();
+    directory_not_implemented.size() + delivery_not_implemented.size();
 
-static_assert(not_implemented_count == 16);
+static_assert(not_implemented_count == 17);
 
 /// One slot per type byte.
 inline constexpr std::size_t record_slot_count = 0x2f;
@@ -91,6 +92,7 @@ struct RecordNumbers {
         add(directed_not_implemented);
         add(unit_record_not_implemented);
         add(directory_not_implemented);
+        add(delivery_not_implemented);
         return out;
     }();
     return names;

@@ -4,8 +4,8 @@ Target `oa-kingdoms-netgame-records`, header
 `oa/kingdoms/netgame/records.hpp`, namespace
 `oa::kingdoms::netgame::records`.
 
-The library is the records a Kingdoms network match sends. Nine units, one
-source each. Sixteen routines are named and have no body yet.
+The library builds and reads records for a Kingdoms network match. Its ten
+units have seventeen routines that are named and have no body yet.
 `not_implemented_routines()` lists them. Calling `not_implemented`, or one of
 the two pending routines with signatures, prints `not implemented:`
 and the routine name, then ends the program.
@@ -48,5 +48,30 @@ after the terminating zero.
 `kingdoms-netgame-records-session` checks outgoing bytes, dispatch order,
 changes to seats and units, clock wrap, and malformed lengths.
 `kingdoms-netgame-records-map-tiles` checks the layout, the pending names,
-the two pending calls and diagnostics for a missing seat or pool. The remaining
-tests print their unit's names.
+the two pending calls and diagnostics for a missing seat or pool.
+
+## Delivery and loading
+
+`delivery.hpp` exposes `RecordSession` for a match. The shared match rules
+resolve player ids, local senders and the host over the ten seats. The
+lobby supplies the player setup records. The transport supplies the
+directed send, queue and session close operations. A missing required
+operation ends the match.
+Broadcasts use the current delivery setting. A temporary change flushes
+queued traffic on both sides of the send. A relay addresses each remote
+group once, except that group ten never suppresses a later send.
+
+`net_send_loaded_and_roster` keeps the host's start assignments across
+retries. Guests announce loading while waiting for the other seats. The
+host waits for both load and roster acknowledgements. The match supplies
+the relay setting and the start roster separately from the seat records.
+The shared transport handles table lookups. Handler registration, the
+initial ping timestamp and receive buffer allocation in
+`net_init_packet_field_table` remain pending.
+
+`kingdoms-netgame-records-delivery` checks delivery modes and traffic
+counters, the loading barrier, message expiry, buffer release, unit names,
+movement, conversion and flying goals. The name store has one slot per
+unit. Sliding goals use the orders system's seek stream, including
+the optional heading. A missing goal slot leaves the motion bits next in
+the stream.

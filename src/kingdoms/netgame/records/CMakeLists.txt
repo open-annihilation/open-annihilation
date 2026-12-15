@@ -12,14 +12,16 @@ add_library(oa-kingdoms-netgame-records
   src/net-records-06.cpp
   src/net-records-07.cpp
   src/net-records-08.cpp
-  src/net-records-09.cpp)
+  src/net-records-09.cpp
+  src/net-records-11.cpp)
 add_library(oa::kingdoms::netgame::records ALIAS oa-kingdoms-netgame-records)
 target_include_directories(oa-kingdoms-netgame-records PUBLIC include)
-target_link_libraries(oa-kingdoms-netgame-records PRIVATE oa-options)
 target_link_libraries(oa-kingdoms-netgame-records
-  PUBLIC oa-kingdoms-core-net oa-kingdoms-core-unit oa-kingdoms-sim-script oa-kingdoms-sim-core
-  PRIVATE oa-netgame-match-records oa-kingdoms-sim-movement oa-kingdoms-sim-combat
-    oa-kingdoms-sim-map oa-kingdoms-sim-orders)
+  PUBLIC oa::kingdoms::core::game oa::kingdoms::core::net oa::kingdoms::core::unit
+    oa::netgame::transport oa::kingdoms::sim::script oa::kingdoms::sim::map
+    oa::kingdoms::sim::movement oa::kingdoms::sim::combat
+    oa::kingdoms::sim::core oa::kingdoms::sim::orders
+  PRIVATE oa::netgame::match_records oa::base::bytes oa::base::game_math oa::base::rand15 oa-options)
 target_compile_features(oa-kingdoms-netgame-records PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -76,4 +78,10 @@ if(BUILD_TESTING)
     PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-records-directories
     COMMAND oa-kingdoms-netgame-records-09-test)
+
+  add_executable(oa-kingdoms-netgame-records-11-test tests/net-records-11_test.cpp)
+  target_link_libraries(oa-kingdoms-netgame-records-11-test PRIVATE
+    oa-kingdoms-netgame-records oa::base::bytes oa::base::rand15 oa-test-support oa-options)
+  add_test(NAME kingdoms-netgame-records-delivery
+    COMMAND oa-kingdoms-netgame-records-11-test)
 endif()

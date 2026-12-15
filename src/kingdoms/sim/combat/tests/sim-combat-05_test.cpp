@@ -1,0 +1,3404 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Hail bursts, beam targets, ground launch and the three wandering pictures.
+#include "oa/kingdoms/sim/combat.hpp"
+#include "oa/test/check.hpp"
+
+#include <algorithm>
+#include <bit>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <string_view>
+#include <vector>
+
+#ifndef _WIN32
+#include <csignal>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+namespace {
+using namespace oa::kingdoms;
+using namespace oa::kingdoms::sim;
+using namespace oa::kingdoms::sim::combat;
+
+// Reference cases, generated: set zzqxjmrzhj, 10 cases. Do not edit by hand.
+enum AreaBuffer : int8_t { area_hail, area_shot, area_game, area_weapon, area_child, area_stream };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct AreaRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct AreaCase {
+    const char* name{};
+    AreaRef arg_hail{};
+    AreaRef arg_shot{};
+    int32_t hail_rate{};
+    AreaRef shot_weapon{};
+    AreaRef shot_child{};
+    uint32_t shot_x{};
+    uint32_t shot_y{};
+    uint32_t shot_z{};
+    uint32_t shot_first{};
+    uint32_t shot_second{};
+    uint32_t shot_end{};
+    uint32_t game_tick{};
+    uint16_t weapon_area{};
+    uint32_t weapon_art{};
+    uint32_t weapon_explosion{};
+    uint32_t weapon_flags{};
+    uint32_t weapon_delay{};
+    uint32_t stream_seed{};
+    AreaRef match{};
+    /// Index into area_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into area_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr AreaCase area_cases[] = {
+    {"both due",
+     {area_hail, 0},
+     {area_shot, 0},
+     3,
+     {area_weapon, 0},
+     {area_child, 0},
+     2147483632u,
+     52u,
+     2147483656u,
+     1u,
+     1u,
+     100u,
+     100u,
+     201u,
+     432u,
+     324u,
+     65536u,
+     7u,
+     983u,
+     {area_game, 0},
+     0,
+     6,
+     0,
+     5},
+    {"drained with impact",
+     {area_hail, 0},
+     {area_shot, 0},
+     7,
+     {area_weapon, 0},
+     {area_child, 0},
+     2147483632u,
+     52u,
+     2147483656u,
+     1u,
+     1u,
+     100u,
+     120u,
+     201u,
+     432u,
+     324u,
+     0u,
+     7u,
+     917u,
+     {area_game, 0},
+     6,
+     6,
+     5,
+     3},
+    {"outside window",
+     {area_hail, 0},
+     {area_shot, 0},
+     5,
+     {area_weapon, 0},
+     {area_child, 0},
+     2147483632u,
+     52u,
+     2147483656u,
+     0u,
+     0u,
+     100u,
+     121u,
+     201u,
+     432u,
+     324u,
+     0u,
+     7u,
+     1u,
+     {area_game, 0},
+     12,
+     8,
+     8,
+     1},
+    {"no trail",
+     {area_hail, 0},
+     {area_shot, 0},
+     31,
+     {area_weapon, 0},
+     {area_child, 0},
+     2147483632u,
+     52u,
+     2147483656u,
+     2u,
+     0u,
+     100u,
+     99u,
+     201u,
+     432u,
+     324u,
+     0u,
+     7u,
+     367u,
+     {area_game, 0},
+     20,
+     4,
+     9,
+     4},
+    {"wait",
+     {area_hail, 0},
+     {area_shot, 0},
+     9,
+     {area_weapon, 0},
+     {area_child, 0},
+     2147483632u,
+     52u,
+     2147483656u,
+     2u,
+     2u,
+     100u,
+     99u,
+     201u,
+     432u,
+     324u,
+     0u,
+     7u,
+     7u,
+     {area_game, 0},
+     24,
+     2,
+     13,
+     1},
+    {"wrap",
+     {area_hail, 0},
+     {area_shot, 0},
+     1,
+     {area_weapon, 0},
+     {area_child, 0},
+     2147483632u,
+     52u,
+     2147483656u,
+     2147483648u,
+     2147483648u,
+     4294967295u,
+     0u,
+     201u,
+     432u,
+     324u,
+     0u,
+     7u,
+     7u,
+     {area_game, 0},
+     26,
+     8,
+     14,
+     1},
+    {"negative rate",
+     {area_hail, 0},
+     {area_shot, 0},
+     -3,
+     {area_weapon, 0},
+     {area_child, 0},
+     2147483632u,
+     52u,
+     2147483656u,
+     0u,
+     0u,
+     100u,
+     80u,
+     201u,
+     432u,
+     324u,
+     0u,
+     7u,
+     8u,
+     {area_game, 0},
+     34,
+     12,
+     15,
+     5},
+    {"one per second",
+     {area_hail, 0},
+     {area_shot, 0},
+     1,
+     {area_weapon, 0},
+     {area_child, 0},
+     2147483632u,
+     52u,
+     2147483656u,
+     1u,
+     1u,
+     101u,
+     100u,
+     201u,
+     432u,
+     324u,
+     0u,
+     7u,
+     2427u,
+     {area_game, 0},
+     46,
+     6,
+     20,
+     5},
+    {"released while waiting",
+     {area_hail, 0},
+     {area_shot, 0},
+     1,
+     {area_weapon, 0},
+     {area_child, 0},
+     2147483632u,
+     52u,
+     2147483656u,
+     3u,
+     8u,
+     100u,
+     99u,
+     201u,
+     432u,
+     324u,
+     0u,
+     7u,
+     917u,
+     {area_game, 0},
+     52,
+     6,
+     25,
+     2},
+    {"released after burst",
+     {area_hail, 0},
+     {area_shot, 0},
+     1,
+     {area_weapon, 0},
+     {area_child, 0},
+     2147483632u,
+     52u,
+     2147483656u,
+     3u,
+     1u,
+     101u,
+     100u,
+     201u,
+     432u,
+     324u,
+     0u,
+     7u,
+     2427u,
+     {area_game, 0},
+     58,
+     10,
+     27,
+     5},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct AreaChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr AreaChange area_changes[] = {
+    {area_shot, 104, 0x0a},  {area_shot, 108, 0x0a},  {area_stream, 20, 0x09},
+    {area_stream, 21, 0x09}, {area_stream, 22, 0x5b}, {area_stream, 23, 0xd6},
+    {area_shot, 104, 0x04},  {area_shot, 108, 0x00},  {area_shot, 173, 0x00},
+    {area_shot, 174, 0x00},  {area_shot, 175, 0x00},  {area_shot, 216, 0x02},
+    {area_shot, 104, 0xff},  {area_shot, 105, 0xff},  {area_shot, 106, 0xff},
+    {area_shot, 107, 0xff},  {area_shot, 108, 0xff},  {area_shot, 109, 0xff},
+    {area_shot, 110, 0xff},  {area_shot, 111, 0xff},  {area_shot, 104, 0x01},
+    {area_stream, 20, 0x61}, {area_stream, 21, 0xb3}, {area_stream, 23, 0xcf},
+    {area_shot, 104, 0x01},  {area_shot, 108, 0x01},  {area_shot, 104, 0xff},
+    {area_shot, 105, 0xff},  {area_shot, 106, 0xff},  {area_shot, 107, 0x7f},
+    {area_shot, 108, 0xff},  {area_shot, 109, 0xff},  {area_shot, 110, 0xff},
+    {area_shot, 111, 0x7f},  {area_shot, 104, 0xf6},  {area_shot, 105, 0xff},
+    {area_shot, 106, 0xff},  {area_shot, 107, 0xff},  {area_shot, 108, 0xf6},
+    {area_shot, 109, 0xff},  {area_shot, 110, 0xff},  {area_shot, 111, 0xff},
+    {area_stream, 20, 0xc2}, {area_stream, 21, 0xce}, {area_stream, 22, 0x0a},
+    {area_stream, 23, 0x6e}, {area_shot, 104, 0x1e},  {area_shot, 108, 0x1e},
+    {area_stream, 20, 0xcd}, {area_stream, 21, 0xdb}, {area_stream, 22, 0x15},
+    {area_stream, 23, 0xaa}, {area_shot, 104, 0x02},  {area_shot, 108, 0x07},
+    {area_shot, 173, 0x00},  {area_shot, 174, 0x00},  {area_shot, 175, 0x00},
+    {area_shot, 216, 0x02},  {area_shot, 104, 0x02},  {area_shot, 108, 0x1e},
+    {area_shot, 173, 0x00},  {area_shot, 174, 0x00},  {area_shot, 175, 0x00},
+    {area_shot, 216, 0x02},  {area_stream, 20, 0xcd}, {area_stream, 21, 0xdb},
+    {area_stream, 22, 0x15}, {area_stream, 23, 0xaa},
+};
+
+enum AreaCalled : uint8_t {
+    area_calls_stream,
+    area_calls_burst,
+    area_calls_reap,
+    area_calls_release,
+    area_calls_impact
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct AreaCall {
+    AreaCalled called{};
+    uint8_t argument_count{};
+    AreaRef arguments[6]{};
+    AreaRef result{};
+};
+
+inline constexpr AreaCall area_calls[] = {
+    {area_calls_stream, 0, {}, {area_stream, 0}},
+    {area_calls_stream, 0, {}, {area_stream, 0}},
+    {area_calls_burst,
+     6,
+     {{area_child, 0}, {-1, 1}, {-2, 0}, {-1, 432}, {-1, 324}, {-1, 7}},
+     {-1, 0}},
+    {area_calls_reap, 1, {{area_child, 0}}, {-1, 1}},
+    {area_calls_impact, 5, {{area_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {area_calls_reap, 1, {{area_child, 0}}, {-1, 0}},
+    {area_calls_release, 1, {{area_shot, 0}}, {-1, 0}},
+    {area_calls_impact, 5, {{area_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {area_calls_reap, 1, {{area_child, 0}}, {-1, 1}},
+    {area_calls_stream, 0, {}, {area_stream, 0}},
+    {area_calls_stream, 0, {}, {area_stream, 0}},
+    {area_calls_burst,
+     6,
+     {{area_child, 0}, {-1, 1}, {-2, 0}, {-1, 432}, {-1, 324}, {-1, 4294967295}},
+     {-1, 0}},
+    {area_calls_reap, 1, {{area_child, 0}}, {-1, 1}},
+    {area_calls_reap, 1, {{area_child, 0}}, {-1, 1}},
+    {area_calls_reap, 1, {{area_child, 0}}, {-1, 1}},
+    {area_calls_stream, 0, {}, {area_stream, 0}},
+    {area_calls_stream, 0, {}, {area_stream, 0}},
+    {area_calls_burst,
+     6,
+     {{area_child, 0}, {-1, 1}, {-2, 0}, {-1, 432}, {-1, 324}, {-1, 4294967295}},
+     {-1, 0}},
+    {area_calls_reap, 1, {{area_child, 0}}, {-1, 1}},
+    {area_calls_impact, 5, {{area_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {area_calls_stream, 0, {}, {area_stream, 0}},
+    {area_calls_stream, 0, {}, {area_stream, 0}},
+    {area_calls_burst,
+     6,
+     {{area_child, 0}, {-1, 1}, {-2, 0}, {-1, 432}, {-1, 324}, {-1, 4294967295}},
+     {-1, 0}},
+    {area_calls_reap, 1, {{area_child, 0}}, {-1, 1}},
+    {area_calls_impact, 5, {{area_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {area_calls_reap, 1, {{area_child, 0}}, {-1, 0}},
+    {area_calls_release, 1, {{area_shot, 0}}, {-1, 0}},
+    {area_calls_stream, 0, {}, {area_stream, 0}},
+    {area_calls_stream, 0, {}, {area_stream, 0}},
+    {area_calls_burst,
+     6,
+     {{area_child, 0}, {-1, 1}, {-2, 0}, {-1, 432}, {-1, 324}, {-1, 4294967295}},
+     {-1, 0}},
+    {area_calls_reap, 1, {{area_child, 0}}, {-1, 0}},
+    {area_calls_release, 1, {{area_shot, 0}}, {-1, 0}},
+};
+
+// End of reference cases zzqxjmrzhj.
+// Reference cases, generated: set jzppgqhtvh, 3 cases. Do not edit by hand.
+enum ArmBuffer : int8_t { arm_wander, arm_shot, arm_unit, arm_game, arm_weapon };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ArmRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ArmCase {
+    const char* name{};
+    ArmRef arg_wander{};
+    ArmRef arg_shot{};
+    uint32_t wander_start{};
+    uint32_t wander_loop{};
+    uint32_t wander_end{};
+    uint32_t wander_duration{};
+    uint32_t wander_interval{};
+    ArmRef shot_weapon{};
+    ArmRef shot_owner{};
+    uint32_t shot_x{};
+    uint32_t shot_y{};
+    uint32_t shot_z{};
+    uint32_t shot_dx{};
+    uint32_t shot_dy{};
+    uint32_t shot_dz{};
+    uint32_t shot_art{};
+    uint32_t shot_ready{};
+    uint32_t shot_due{};
+    uint32_t shot_end{};
+    uint32_t shot_seed{};
+    /// Bit pattern.
+    uint32_t shot_spread_x{};
+    /// Bit pattern.
+    uint32_t shot_spread_z{};
+    uint32_t shot_base_x{};
+    uint32_t shot_base_y{};
+    uint32_t shot_base_z{};
+    uint32_t unit_x{};
+    uint32_t unit_y{};
+    uint32_t unit_z{};
+    uint32_t unit_flags{};
+    uint32_t game_tick{};
+    uint32_t weapon_steps{};
+    ArmRef match{};
+    /// Index into arm_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into arm_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ArmCase arm_cases[] = {
+    {"initial",
+     {arm_wander, 0},
+     {arm_shot, 0},
+     0u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {arm_weapon, 0},
+     {arm_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     20u,
+     10u,
+     12u,
+     14u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     10u,
+     3u,
+     {arm_game, 0},
+     0,
+     15,
+     0,
+     1},
+    {"wrap",
+     {arm_wander, 0},
+     {arm_shot, 0},
+     0u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {arm_weapon, 0},
+     {arm_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     20u,
+     10u,
+     12u,
+     14u,
+     0u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     4294967290u,
+     3u,
+     {arm_game, 0},
+     15,
+     14,
+     1,
+     1},
+    {"upper half",
+     {arm_wander, 0},
+     {arm_shot, 0},
+     0u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {arm_weapon, 0},
+     {arm_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     20u,
+     10u,
+     12u,
+     14u,
+     4027725208u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     10u,
+     3u,
+     {arm_game, 0},
+     29,
+     16,
+     2,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ArmChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr ArmChange arm_changes[] = {
+    {arm_shot, 28, 0x3a},  {arm_shot, 29, 0xc5},  {arm_shot, 30, 0xf8},  {arm_shot, 31, 0x7f},
+    {arm_shot, 32, 0x3f},  {arm_shot, 36, 0x08},  {arm_shot, 37, 0xe2},  {arm_shot, 38, 0xfd},
+    {arm_shot, 62, 0x02},  {arm_shot, 100, 0x13}, {arm_shot, 112, 0x21}, {arm_shot, 184, 0x9a},
+    {arm_shot, 185, 0x36}, {arm_shot, 186, 0xcb}, {arm_shot, 187, 0x45}, {arm_shot, 29, 0x40},
+    {arm_shot, 30, 0x07},  {arm_shot, 31, 0x80},  {arm_shot, 32, 0x3f},  {arm_shot, 36, 0x35},
+    {arm_shot, 37, 0xf2},  {arm_shot, 38, 0xf1},  {arm_shot, 62, 0x02},  {arm_shot, 100, 0x03},
+    {arm_shot, 112, 0x11}, {arm_shot, 184, 0xff}, {arm_shot, 185, 0xff}, {arm_shot, 186, 0xff},
+    {arm_shot, 187, 0x7f}, {arm_shot, 28, 0x31},  {arm_shot, 29, 0x7d},  {arm_shot, 30, 0xff},
+    {arm_shot, 31, 0x7f},  {arm_shot, 32, 0x3f},  {arm_shot, 36, 0x1b},  {arm_shot, 37, 0x57},
+    {arm_shot, 38, 0x09},  {arm_shot, 39, 0x00},  {arm_shot, 62, 0x02},  {arm_shot, 100, 0x13},
+    {arm_shot, 112, 0x21}, {arm_shot, 184, 0xc9}, {arm_shot, 185, 0xf7}, {arm_shot, 186, 0xec},
+    {arm_shot, 187, 0x0d},
+};
+
+enum ArmCalled : uint8_t { arm_calls_start };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ArmCall {
+    ArmCalled called{};
+    uint8_t argument_count{};
+    ArmRef arguments[3]{};
+    ArmRef result{};
+};
+
+inline constexpr ArmCall arm_calls[] = {
+    {arm_calls_start, 3, {{arm_shot, 60}, {-1, 20}, {-1, 0}}, {-1, 0}},
+    {arm_calls_start, 3, {{arm_shot, 60}, {-1, 20}, {-1, 0}}, {-1, 0}},
+    {arm_calls_start, 3, {{arm_shot, 60}, {-1, 20}, {-1, 0}}, {-1, 0}},
+};
+
+// End of reference cases jzppgqhtvh.
+// Reference cases, generated: set gvsmxtnjjx, 2 cases. Do not edit by hand.
+enum AttachBuffer : int8_t {
+    attach_hail,
+    attach_shot,
+    attach_unit,
+    attach_slot,
+    attach_game,
+    attach_emitter,
+    attach_nodes
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct AttachRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct AttachCase {
+    const char* name{};
+    AttachRef arg_hail{};
+    AttachRef arg_shot{};
+    AttachRef arg_unit{};
+    AttachRef arg_slot{};
+    uint32_t hail_duration{};
+    uint32_t shot_x{};
+    uint32_t shot_y{};
+    uint32_t shot_z{};
+    uint32_t shot_first{};
+    uint32_t shot_second{};
+    uint32_t game_tick{};
+    uint32_t emitter_count{};
+    AttachRef nodes_head{};
+    AttachRef match{};
+    AttachRef available{};
+    /// Index into attach_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into attach_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr AttachCase attach_cases[] = {
+    {"claim child",
+     {attach_hail, 0},
+     {attach_shot, 0},
+     {attach_unit, 0},
+     {attach_slot, 0},
+     4294967280u,
+     987u,
+     564u,
+     432u,
+     55u,
+     23u,
+     97u,
+     12u,
+     {attach_nodes, 56},
+     {attach_game, 0},
+     {attach_nodes, 0},
+     0,
+     24,
+     0,
+     2},
+    {"no child",
+     {attach_hail, 0},
+     {attach_shot, 0},
+     {attach_unit, 0},
+     {attach_slot, 0},
+     18u,
+     33u,
+     99u,
+     82u,
+     4u,
+     3u,
+     97u,
+     0u,
+     {-1, 0},
+     {attach_game, 0},
+     {attach_nodes, 0},
+     24,
+     9,
+     2,
+     2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct AttachChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr AttachChange attach_changes[] = {
+    {attach_shot, 4, 0xdb},     {attach_shot, 5, 0x03},     {attach_shot, 8, 0x34},
+    {attach_shot, 9, 0x02},     {attach_shot, 12, 0xb0},    {attach_shot, 13, 0x01},
+    {attach_shot, 96, 0x62},    {attach_shot, 100, 0x61},   {attach_shot, 104, 0x14},
+    {attach_shot, 108, 0x00},   {attach_shot, 112, 0x51},   {attach_shot, 116, 0x61},
+    {attach_shot, 173, 0xb5},   {attach_shot, 174, 0x01},   {attach_shot, 175, 0x38},
+    {attach_emitter, 9, 0xb6},  {attach_emitter, 10, 0x01}, {attach_emitter, 11, 0x38},
+    {attach_emitter, 12, 0x00}, {attach_emitter, 16, 0x1e}, {attach_nodes, 0, 0x00},
+    {attach_nodes, 5, 0xb6},    {attach_nodes, 6, 0x01},    {attach_nodes, 7, 0x38},
+    {attach_shot, 4, 0x21},     {attach_shot, 8, 0x63},     {attach_shot, 12, 0x52},
+    {attach_shot, 96, 0x62},    {attach_shot, 100, 0x61},   {attach_shot, 104, 0x14},
+    {attach_shot, 108, 0x00},   {attach_shot, 112, 0x73},   {attach_shot, 116, 0x61},
+};
+
+enum AttachCalled : uint8_t {
+    attach_calls_initialise,
+    attach_calls_claim,
+    attach_calls_page,
+    attach_calls_register_page
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct AttachCall {
+    AttachCalled called{};
+    uint8_t argument_count{};
+    AttachRef arguments[4]{};
+    AttachRef result{};
+};
+
+inline constexpr AttachCall attach_calls[] = {
+    {attach_calls_initialise,
+     4,
+     {{attach_hail, 0}, {attach_shot, 0}, {attach_unit, 0}, {attach_slot, 0}},
+     {-1, 0}},
+    {attach_calls_claim, 1, {{-1, 20}}, {attach_emitter, 0}},
+    {attach_calls_initialise,
+     4,
+     {{attach_hail, 0}, {attach_shot, 0}, {attach_unit, 0}, {attach_slot, 0}},
+     {-1, 0}},
+    {attach_calls_claim, 1, {{-1, 20}}, {-1, 0}},
+};
+
+// End of reference cases gvsmxtnjjx.
+// Reference cases, generated: set vnntxyrgpz, 1 case. Do not edit by hand.
+enum ChildDrawBuffer : int8_t { child_draw_hail, child_draw_shot, child_draw_child };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ChildDrawRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ChildDrawCase {
+    const char* name{};
+    ChildDrawRef arg_hail{};
+    ChildDrawRef arg_shot{};
+    ChildDrawRef shot_child{};
+    /// Index into child_draw_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ChildDrawCase child_draw_cases[] = {
+    {"draw child", {child_draw_hail, 0}, {child_draw_shot, 0}, {child_draw_child, 0}, 0, 1},
+};
+
+enum ChildDrawCalled : uint8_t { child_draw_calls_draw };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ChildDrawCall {
+    ChildDrawCalled called{};
+    uint8_t argument_count{};
+    ChildDrawRef arguments[1]{};
+    ChildDrawRef result{};
+};
+
+inline constexpr ChildDrawCall child_draw_calls[] = {
+    {child_draw_calls_draw, 1, {{child_draw_child, 0}}, {-1, 0}},
+};
+
+// End of reference cases vnntxyrgpz.
+// Reference cases, generated: set mmhzwqwjky, 8 cases. Do not edit by hand.
+enum ConvertBuffer : int8_t {
+    convert_bolt,
+    convert_shot,
+    convert_unit,
+    convert_game,
+    convert_weapon,
+    convert_stream,
+    convert_list
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ConvertRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ConvertCase {
+    const char* name{};
+    ConvertRef arg_bolt{};
+    ConvertRef arg_shot{};
+    ConvertRef shot_weapon{};
+    ConvertRef shot_owner{};
+    uint32_t shot_due{};
+    uint32_t shot_stamp{};
+    uint32_t shot_index{};
+    uint32_t unit_x{};
+    uint32_t unit_y{};
+    uint32_t unit_z{};
+    uint32_t unit_flags{};
+    uint32_t game_tick{};
+    uint16_t weapon_area{};
+    uint32_t stream_seed{};
+    ConvertRef match{};
+    /// Index into convert_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into convert_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ConvertCase convert_cases[] = {
+    {"dead",
+     {convert_bolt, 0},
+     {convert_shot, 0},
+     {convert_weapon, 0},
+     {convert_unit, 0},
+     33u,
+     33u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     0u,
+     33u,
+     101u,
+     7u,
+     {convert_game, 0},
+     0,
+     1,
+     0,
+     1},
+    {"disabled",
+     {convert_bolt, 0},
+     {convert_shot, 0},
+     {convert_weapon, 0},
+     {convert_unit, 0},
+     33u,
+     33u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     16781312u,
+     33u,
+     101u,
+     9u,
+     {convert_game, 0},
+     1,
+     1,
+     1,
+     1},
+    {"waiting",
+     {convert_bolt, 0},
+     {convert_shot, 0},
+     {convert_weapon, 0},
+     {convert_unit, 0},
+     34u,
+     32u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     16777217u,
+     33u,
+     101u,
+     29u,
+     {convert_game, 0},
+     2,
+     0,
+     2,
+     0},
+    {"empty",
+     {convert_bolt, 0},
+     {convert_shot, 0},
+     {convert_weapon, 0},
+     {convert_unit, 0},
+     33u,
+     33u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     16777216u,
+     33u,
+     101u,
+     294u,
+     {convert_game, 0},
+     2,
+     18,
+     2,
+     5},
+    {"foreign",
+     {convert_bolt, 0},
+     {convert_shot, 0},
+     {convert_weapon, 0},
+     {convert_unit, 0},
+     50u,
+     76u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     16777216u,
+     77u,
+     101u,
+     6473u,
+     {convert_game, 0},
+     20,
+     6,
+     7,
+     3},
+    {"far edge",
+     {convert_bolt, 0},
+     {convert_shot, 0},
+     {convert_weapon, 0},
+     {convert_unit, 0},
+     12u,
+     40u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     16777216u,
+     33u,
+     65535u,
+     3724u,
+     {convert_game, 0},
+     26,
+     18,
+     10,
+     4},
+    {"late",
+     {convert_bolt, 0},
+     {convert_shot, 0},
+     {convert_weapon, 0},
+     {convert_unit, 0},
+     4294967295u,
+     4294967295u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     16777216u,
+     4294967295u,
+     101u,
+     439u,
+     {convert_game, 0},
+     44,
+     21,
+     14,
+     5},
+    {"impact only",
+     {convert_bolt, 0},
+     {convert_shot, 0},
+     {convert_weapon, 0},
+     {convert_unit, 0},
+     13u,
+     12u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     16777216u,
+     12u,
+     101u,
+     17u,
+     {convert_game, 0},
+     65,
+     0,
+     19,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ConvertChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr ConvertChange convert_changes[] = {
+    {convert_shot, 216, 0x02},  {convert_shot, 216, 0x02},  {convert_shot, 16, 0x2d},
+    {convert_shot, 17, 0xf6},   {convert_shot, 18, 0xf9},   {convert_shot, 19, 0x7f},
+    {convert_shot, 20, 0x7b},   {convert_shot, 24, 0x4e},   {convert_shot, 25, 0x8e},
+    {convert_shot, 26, 0xdf},   {convert_shot, 27, 0x7f},   {convert_shot, 104, 0x26},
+    {convert_shot, 180, 0xff},  {convert_shot, 181, 0xff},  {convert_shot, 182, 0xff},
+    {convert_shot, 183, 0x7f},  {convert_stream, 20, 0xd0}, {convert_stream, 21, 0x08},
+    {convert_stream, 22, 0x07}, {convert_stream, 23, 0x56}, {convert_shot, 104, 0x37},
+    {convert_shot, 180, 0x03},  {convert_stream, 20, 0xe8}, {convert_stream, 21, 0xb6},
+    {convert_stream, 22, 0xb8}, {convert_stream, 23, 0x52}, {convert_shot, 16, 0x6d},
+    {convert_shot, 17, 0x16},   {convert_shot, 18, 0x1e},   {convert_shot, 19, 0x39},
+    {convert_shot, 20, 0x7b},   {convert_shot, 24, 0x76},   {convert_shot, 25, 0x4e},
+    {convert_shot, 26, 0x7d},   {convert_shot, 27, 0xc3},   {convert_shot, 104, 0x11},
+    {convert_shot, 180, 0xff},  {convert_shot, 181, 0xff},  {convert_shot, 182, 0xff},
+    {convert_shot, 183, 0x7f},  {convert_stream, 20, 0x66}, {convert_stream, 21, 0xf1},
+    {convert_stream, 22, 0xe0}, {convert_stream, 23, 0xe1}, {convert_shot, 16, 0x95},
+    {convert_shot, 17, 0xef},   {convert_shot, 18, 0xfc},   {convert_shot, 19, 0x7f},
+    {convert_shot, 20, 0x7b},   {convert_shot, 24, 0x5e},   {convert_shot, 25, 0x6f},
+    {convert_shot, 26, 0xf5},   {convert_shot, 27, 0x7f},   {convert_shot, 104, 0x04},
+    {convert_shot, 105, 0x00},  {convert_shot, 106, 0x00},  {convert_shot, 107, 0x00},
+    {convert_shot, 180, 0xff},  {convert_shot, 181, 0xff},  {convert_shot, 182, 0xff},
+    {convert_shot, 183, 0x7f},  {convert_stream, 20, 0xe9}, {convert_stream, 21, 0xf5},
+    {convert_stream, 22, 0xfd}, {convert_stream, 23, 0x9d},
+};
+
+enum ConvertCalled : uint8_t {
+    convert_calls_release,
+    convert_calls_impact,
+    convert_calls_visit,
+    convert_calls_stream,
+    convert_calls_discard
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ConvertCall {
+    ConvertCalled called{};
+    uint8_t argument_count{};
+    ConvertRef arguments[5]{};
+    ConvertRef result{};
+};
+
+inline constexpr ConvertCall convert_calls[] = {
+    {convert_calls_release, 1, {{convert_shot, 0}}, {-1, 0}},
+    {convert_calls_release, 1, {{convert_shot, 0}}, {-1, 0}},
+    {convert_calls_impact, 5, {{convert_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-3, 0}}, {-1, 0}},
+    {convert_calls_visit, 3, {{convert_unit, 104}, {-1, 3276800}, {-2, 0}}, {-1, 0}},
+    {convert_calls_stream, 0, {}, {convert_stream, 0}},
+    {convert_calls_stream, 0, {}, {convert_stream, 0}},
+    {convert_calls_discard, 1, {{-1, 0}}, {-1, 0}},
+    {convert_calls_visit, 3, {{convert_unit, 104}, {-1, 3276800}, {-2, 0}}, {-1, 0}},
+    {convert_calls_stream, 0, {}, {convert_stream, 0}},
+    {convert_calls_discard, 1, {{convert_list, 0}}, {-1, 0}},
+    {convert_calls_visit, 3, {{convert_unit, 104}, {-1, 2147418112}, {-2, 0}}, {-1, 0}},
+    {convert_calls_stream, 0, {}, {convert_stream, 0}},
+    {convert_calls_stream, 0, {}, {convert_stream, 0}},
+    {convert_calls_discard, 1, {{-1, 0}}, {-1, 0}},
+    {convert_calls_impact, 5, {{convert_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-3, 0}}, {-1, 0}},
+    {convert_calls_visit, 3, {{convert_unit, 104}, {-1, 3276800}, {-2, 0}}, {-1, 0}},
+    {convert_calls_stream, 0, {}, {convert_stream, 0}},
+    {convert_calls_stream, 0, {}, {convert_stream, 0}},
+    {convert_calls_discard, 1, {{-1, 0}}, {-1, 0}},
+    {convert_calls_impact, 5, {{convert_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-3, 0}}, {-1, 0}},
+};
+
+// End of reference cases mmhzwqwjky.
+// Reference cases, generated: set zjjmwpzgvp, 1 case. Do not edit by hand.
+enum DispatchDrawBuffer : int8_t { dispatch_draw_hail, dispatch_draw_shot, dispatch_draw_child };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DispatchDrawRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct DispatchDrawCase {
+    const char* name{};
+    DispatchDrawRef arg_hail{};
+    DispatchDrawRef arg_shot{};
+    DispatchDrawRef shot_child{};
+    /// Index into dispatch_draw_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr DispatchDrawCase dispatch_draw_cases[] = {
+    {"draw child",
+     {dispatch_draw_hail, 0},
+     {dispatch_draw_shot, 0},
+     {dispatch_draw_child, 0},
+     0,
+     1},
+};
+
+enum DispatchDrawCalled : uint8_t { dispatch_draw_calls_draw };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DispatchDrawCall {
+    DispatchDrawCalled called{};
+    uint8_t argument_count{};
+    DispatchDrawRef arguments[1]{};
+    DispatchDrawRef result{};
+};
+
+inline constexpr DispatchDrawCall dispatch_draw_calls[] = {
+    {dispatch_draw_calls_draw, 1, {{dispatch_draw_child, 0}}, {-1, 0}},
+};
+
+// End of reference cases zjjmwpzgvp.
+// Reference cases, generated: set pxpvtgsqpm, 2 cases. Do not edit by hand.
+enum DispatchPulseBuffer : int8_t {
+    dispatch_pulse_hail,
+    dispatch_pulse_shot,
+    dispatch_pulse_game,
+    dispatch_pulse_child,
+    dispatch_pulse_weapon,
+    dispatch_pulse_mission
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DispatchPulseRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct DispatchPulseCase {
+    const char* name{};
+    DispatchPulseRef arg_hail{};
+    DispatchPulseRef arg_shot{};
+    int32_t hail_rate{};
+    DispatchPulseRef shot_child{};
+    uint32_t shot_first{};
+    uint32_t shot_second{};
+    DispatchPulseRef shot_weapon{};
+    int32_t shot_x{};
+    int32_t shot_y{};
+    int32_t shot_z{};
+    uint32_t game_tick{};
+    DispatchPulseRef game_mission{};
+    uint32_t weapon_sound_class{};
+    DispatchPulseRef match{};
+    /// Index into dispatch_pulse_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into dispatch_pulse_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr DispatchPulseCase dispatch_pulse_cases[] = {
+    {"between bursts",
+     {dispatch_pulse_hail, 0},
+     {dispatch_pulse_shot, 0},
+     3,
+     {dispatch_pulse_child, 0},
+     2u,
+     2u,
+     {dispatch_pulse_weapon, 0},
+     11,
+     12,
+     13,
+     0u,
+     {dispatch_pulse_mission, 0},
+     4294967295u,
+     {dispatch_pulse_game, 0},
+     0,
+     2,
+     0,
+     1},
+    {"impact after reap",
+     {dispatch_pulse_hail, 0},
+     {dispatch_pulse_shot, 0},
+     3,
+     {dispatch_pulse_child, 0},
+     1u,
+     2u,
+     {dispatch_pulse_weapon, 0},
+     11,
+     12,
+     13,
+     0u,
+     {dispatch_pulse_mission, 0},
+     4294967295u,
+     {dispatch_pulse_game, 0},
+     2,
+     2,
+     1,
+     4},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct DispatchPulseChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr DispatchPulseChange dispatch_pulse_changes[] = {
+    {dispatch_pulse_shot, 104, 0x01},
+    {dispatch_pulse_shot, 108, 0x01},
+    {dispatch_pulse_shot, 104, 0x0a},
+    {dispatch_pulse_shot, 108, 0x01},
+};
+
+enum DispatchPulseCalled : uint8_t {
+    dispatch_pulse_calls_reap,
+    dispatch_pulse_calls_plot,
+    dispatch_pulse_calls_sound,
+    dispatch_pulse_calls_wide
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DispatchPulseCall {
+    DispatchPulseCalled called{};
+    uint8_t argument_count{};
+    DispatchPulseRef arguments[3]{};
+    DispatchPulseRef result{};
+};
+
+inline constexpr DispatchPulseCall dispatch_pulse_calls[] = {
+    {dispatch_pulse_calls_reap, 1, {{dispatch_pulse_child, 0}}, {-1, 1}},
+    {dispatch_pulse_calls_reap, 1, {{dispatch_pulse_child, 0}}, {-1, 1}},
+    {dispatch_pulse_calls_plot, 1, {{dispatch_pulse_shot, 4}}, {-1, 0}},
+    {dispatch_pulse_calls_sound, 3, {{-1, 0}, {-1, 4}, {dispatch_pulse_shot, 4}}, {-1, 0}},
+    {dispatch_pulse_calls_wide, 2, {{dispatch_pulse_shot, 0}, {-1, 0}}, {-1, 0}},
+};
+
+// End of reference cases pxpvtgsqpm.
+// Reference cases, generated: set hkpsmynryy, 8 cases. Do not edit by hand.
+enum FreezeBuffer : int8_t {
+    freeze_bolt,
+    freeze_shot,
+    freeze_unit,
+    freeze_game,
+    freeze_weapon,
+    freeze_stream,
+    freeze_list
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct FreezeRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct FreezeCase {
+    const char* name{};
+    FreezeRef arg_bolt{};
+    FreezeRef arg_shot{};
+    FreezeRef shot_weapon{};
+    FreezeRef shot_owner{};
+    uint32_t shot_due{};
+    uint32_t shot_stamp{};
+    uint32_t shot_index{};
+    uint32_t unit_x{};
+    uint32_t unit_y{};
+    uint32_t unit_z{};
+    uint32_t unit_flags{};
+    uint32_t game_tick{};
+    uint16_t weapon_area{};
+    uint32_t stream_seed{};
+    FreezeRef match{};
+    /// Index into freeze_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into freeze_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr FreezeCase freeze_cases[] = {
+    {"dead",
+     {freeze_bolt, 0},
+     {freeze_shot, 0},
+     {freeze_weapon, 0},
+     {freeze_unit, 0},
+     33u,
+     33u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     0u,
+     33u,
+     101u,
+     7u,
+     {freeze_game, 0},
+     0,
+     1,
+     0,
+     1},
+    {"disabled",
+     {freeze_bolt, 0},
+     {freeze_shot, 0},
+     {freeze_weapon, 0},
+     {freeze_unit, 0},
+     33u,
+     33u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     16781312u,
+     33u,
+     101u,
+     9u,
+     {freeze_game, 0},
+     1,
+     1,
+     1,
+     1},
+    {"waiting",
+     {freeze_bolt, 0},
+     {freeze_shot, 0},
+     {freeze_weapon, 0},
+     {freeze_unit, 0},
+     34u,
+     32u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     16777217u,
+     33u,
+     101u,
+     29u,
+     {freeze_game, 0},
+     2,
+     0,
+     2,
+     0},
+    {"empty",
+     {freeze_bolt, 0},
+     {freeze_shot, 0},
+     {freeze_weapon, 0},
+     {freeze_unit, 0},
+     33u,
+     33u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     16777216u,
+     33u,
+     101u,
+     294u,
+     {freeze_game, 0},
+     2,
+     18,
+     2,
+     5},
+    {"foreign",
+     {freeze_bolt, 0},
+     {freeze_shot, 0},
+     {freeze_weapon, 0},
+     {freeze_unit, 0},
+     50u,
+     76u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     16777216u,
+     77u,
+     101u,
+     6473u,
+     {freeze_game, 0},
+     20,
+     6,
+     7,
+     3},
+    {"far edge",
+     {freeze_bolt, 0},
+     {freeze_shot, 0},
+     {freeze_weapon, 0},
+     {freeze_unit, 0},
+     12u,
+     40u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     16777216u,
+     33u,
+     65535u,
+     3724u,
+     {freeze_game, 0},
+     26,
+     18,
+     10,
+     4},
+    {"late",
+     {freeze_bolt, 0},
+     {freeze_shot, 0},
+     {freeze_weapon, 0},
+     {freeze_unit, 0},
+     4294967295u,
+     4294967295u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     16777216u,
+     4294967295u,
+     101u,
+     439u,
+     {freeze_game, 0},
+     44,
+     21,
+     14,
+     5},
+    {"impact only",
+     {freeze_bolt, 0},
+     {freeze_shot, 0},
+     {freeze_weapon, 0},
+     {freeze_unit, 0},
+     13u,
+     12u,
+     15u,
+     2147483653u,
+     123u,
+     2147483646u,
+     16777216u,
+     12u,
+     101u,
+     17u,
+     {freeze_game, 0},
+     65,
+     0,
+     19,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct FreezeChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr FreezeChange freeze_changes[] = {
+    {freeze_shot, 216, 0x02},  {freeze_shot, 216, 0x02},  {freeze_shot, 16, 0x2d},
+    {freeze_shot, 17, 0xf6},   {freeze_shot, 18, 0xf9},   {freeze_shot, 19, 0x7f},
+    {freeze_shot, 20, 0x7b},   {freeze_shot, 24, 0x4e},   {freeze_shot, 25, 0x8e},
+    {freeze_shot, 26, 0xdf},   {freeze_shot, 27, 0x7f},   {freeze_shot, 104, 0x26},
+    {freeze_shot, 180, 0xff},  {freeze_shot, 181, 0xff},  {freeze_shot, 182, 0xff},
+    {freeze_shot, 183, 0x7f},  {freeze_stream, 20, 0xd0}, {freeze_stream, 21, 0x08},
+    {freeze_stream, 22, 0x07}, {freeze_stream, 23, 0x56}, {freeze_shot, 104, 0x37},
+    {freeze_shot, 180, 0x03},  {freeze_stream, 20, 0xe8}, {freeze_stream, 21, 0xb6},
+    {freeze_stream, 22, 0xb8}, {freeze_stream, 23, 0x52}, {freeze_shot, 16, 0x6d},
+    {freeze_shot, 17, 0x16},   {freeze_shot, 18, 0x1e},   {freeze_shot, 19, 0x39},
+    {freeze_shot, 20, 0x7b},   {freeze_shot, 24, 0x76},   {freeze_shot, 25, 0x4e},
+    {freeze_shot, 26, 0x7d},   {freeze_shot, 27, 0xc3},   {freeze_shot, 104, 0x11},
+    {freeze_shot, 180, 0xff},  {freeze_shot, 181, 0xff},  {freeze_shot, 182, 0xff},
+    {freeze_shot, 183, 0x7f},  {freeze_stream, 20, 0x66}, {freeze_stream, 21, 0xf1},
+    {freeze_stream, 22, 0xe0}, {freeze_stream, 23, 0xe1}, {freeze_shot, 16, 0x95},
+    {freeze_shot, 17, 0xef},   {freeze_shot, 18, 0xfc},   {freeze_shot, 19, 0x7f},
+    {freeze_shot, 20, 0x7b},   {freeze_shot, 24, 0x5e},   {freeze_shot, 25, 0x6f},
+    {freeze_shot, 26, 0xf5},   {freeze_shot, 27, 0x7f},   {freeze_shot, 104, 0x04},
+    {freeze_shot, 105, 0x00},  {freeze_shot, 106, 0x00},  {freeze_shot, 107, 0x00},
+    {freeze_shot, 180, 0xff},  {freeze_shot, 181, 0xff},  {freeze_shot, 182, 0xff},
+    {freeze_shot, 183, 0x7f},  {freeze_stream, 20, 0xe9}, {freeze_stream, 21, 0xf5},
+    {freeze_stream, 22, 0xfd}, {freeze_stream, 23, 0x9d},
+};
+
+enum FreezeCalled : uint8_t {
+    freeze_calls_release,
+    freeze_calls_impact,
+    freeze_calls_visit,
+    freeze_calls_stream,
+    freeze_calls_discard
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct FreezeCall {
+    FreezeCalled called{};
+    uint8_t argument_count{};
+    FreezeRef arguments[5]{};
+    FreezeRef result{};
+};
+
+inline constexpr FreezeCall freeze_calls[] = {
+    {freeze_calls_release, 1, {{freeze_shot, 0}}, {-1, 0}},
+    {freeze_calls_release, 1, {{freeze_shot, 0}}, {-1, 0}},
+    {freeze_calls_impact, 5, {{freeze_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-3, 0}}, {-1, 0}},
+    {freeze_calls_visit, 3, {{freeze_unit, 104}, {-1, 3276800}, {-2, 0}}, {-1, 0}},
+    {freeze_calls_stream, 0, {}, {freeze_stream, 0}},
+    {freeze_calls_stream, 0, {}, {freeze_stream, 0}},
+    {freeze_calls_discard, 1, {{-1, 0}}, {-1, 0}},
+    {freeze_calls_visit, 3, {{freeze_unit, 104}, {-1, 3276800}, {-2, 0}}, {-1, 0}},
+    {freeze_calls_stream, 0, {}, {freeze_stream, 0}},
+    {freeze_calls_discard, 1, {{freeze_list, 0}}, {-1, 0}},
+    {freeze_calls_visit, 3, {{freeze_unit, 104}, {-1, 2147418112}, {-2, 0}}, {-1, 0}},
+    {freeze_calls_stream, 0, {}, {freeze_stream, 0}},
+    {freeze_calls_stream, 0, {}, {freeze_stream, 0}},
+    {freeze_calls_discard, 1, {{-1, 0}}, {-1, 0}},
+    {freeze_calls_impact, 5, {{freeze_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-3, 0}}, {-1, 0}},
+    {freeze_calls_visit, 3, {{freeze_unit, 104}, {-1, 3276800}, {-2, 0}}, {-1, 0}},
+    {freeze_calls_stream, 0, {}, {freeze_stream, 0}},
+    {freeze_calls_stream, 0, {}, {freeze_stream, 0}},
+    {freeze_calls_discard, 1, {{-1, 0}}, {-1, 0}},
+    {freeze_calls_impact, 5, {{freeze_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-3, 0}}, {-1, 0}},
+};
+
+// End of reference cases hkpsmynryy.
+// Reference cases, generated: set mttqzryxtg, 6 cases. Do not edit by hand.
+enum GroundBuffer : int8_t {
+    ground_wander,
+    ground_shot,
+    ground_unit,
+    ground_slot,
+    ground_weapon,
+    ground_defn,
+    ground_side,
+    ground_machine,
+    ground_game
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GroundRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct GroundCase {
+    const char* name{};
+    GroundRef arg_wander{};
+    GroundRef arg_shot{};
+    GroundRef arg_unit{};
+    GroundRef arg_slot{};
+    uint32_t wander_variation{};
+    GroundRef shot_weapon{};
+    uint32_t shot_target_x{};
+    uint32_t shot_target_z{};
+    uint32_t shot_base_y{};
+    uint32_t unit_x{};
+    uint32_t unit_z{};
+    GroundRef unit_definition{};
+    GroundRef unit_machine{};
+    uint16_t slot_a{};
+    uint16_t slot_b{};
+    uint32_t weapon_step{};
+    uint32_t weapon_count{};
+    uint32_t weapon_flags{};
+    uint32_t weapon_delay{};
+    GroundRef defn_side{};
+    uint32_t side_nimbus{};
+    uint32_t game_tick{};
+    GroundRef match{};
+    /// Index into ground_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into ground_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr GroundCase ground_cases[] = {
+    {"unit axis",
+     {ground_wander, 0},
+     {ground_shot, 0},
+     {ground_unit, 0},
+     {ground_slot, 0},
+     31u,
+     {ground_weapon, 0},
+     2687009u,
+     2752603u,
+     7u,
+     2626102u,
+     2752592u,
+     {ground_defn, 0},
+     {ground_machine, 0},
+     65283u,
+     35158u,
+     65432u,
+     1u,
+     0u,
+     7u,
+     {ground_side, 0},
+     0u,
+     5u,
+     {ground_game, 0},
+     0,
+     18,
+     0,
+     0},
+    {"oblique",
+     {ground_wander, 0},
+     {ground_shot, 0},
+     {ground_unit, 0},
+     {ground_slot, 0},
+     31u,
+     {ground_weapon, 0},
+     6619169u,
+     4849755u,
+     7u,
+     2626102u,
+     2752592u,
+     {ground_defn, 0},
+     {ground_machine, 0},
+     65283u,
+     35158u,
+     999999u,
+     3u,
+     0u,
+     7u,
+     {ground_side, 0},
+     0u,
+     10u,
+     {ground_game, 0},
+     18,
+     29,
+     0,
+     0},
+    {"delayed",
+     {ground_wander, 0},
+     {ground_shot, 0},
+     {ground_unit, 0},
+     {ground_slot, 0},
+     31u,
+     {ground_weapon, 0},
+     1966113u,
+     5832795u,
+     7u,
+     2626102u,
+     2752592u,
+     {ground_defn, 0},
+     {ground_machine, 0},
+     65283u,
+     35158u,
+     4044427537u,
+     2u,
+     262144u,
+     7u,
+     {ground_side, 0},
+     55u,
+     4294967292u,
+     {ground_game, 0},
+     47,
+     34,
+     0,
+     1},
+    {"absent",
+     {ground_wander, 0},
+     {ground_shot, 0},
+     {ground_unit, 0},
+     {ground_slot, 0},
+     31u,
+     {ground_weapon, 0},
+     4587553u,
+     131163u,
+     7u,
+     2626102u,
+     2752592u,
+     {ground_defn, 0},
+     {ground_machine, 0},
+     65283u,
+     35158u,
+     70001u,
+     4u,
+     262144u,
+     7u,
+     {ground_side, 0},
+     0u,
+     144u,
+     {ground_game, 0},
+     81,
+     30,
+     1,
+     0},
+    {"same",
+     {ground_wander, 0},
+     {ground_shot, 0},
+     {ground_unit, 0},
+     {ground_slot, 0},
+     31u,
+     {ground_weapon, 0},
+     2621473u,
+     2752603u,
+     7u,
+     2626102u,
+     2752592u,
+     {ground_defn, 0},
+     {ground_machine, 0},
+     65283u,
+     35158u,
+     286u,
+     1u,
+     0u,
+     7u,
+     {ground_side, 0},
+     0u,
+     4u,
+     {ground_game, 0},
+     111,
+     18,
+     1,
+     0},
+    {"negative",
+     {ground_wander, 0},
+     {ground_shot, 0},
+     {ground_unit, 0},
+     {ground_slot, 0},
+     31u,
+     {ground_weapon, 0},
+     1376289u,
+     2424923u,
+     7u,
+     2626102u,
+     2752592u,
+     {ground_defn, 0},
+     {ground_machine, 0},
+     65283u,
+     35158u,
+     4294967295u,
+     3u,
+     0u,
+     7u,
+     {ground_side, 0},
+     0u,
+     55u,
+     {ground_game, 0},
+     129,
+     31,
+     1,
+     0},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct GroundChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr GroundChange ground_changes[] = {
+    {ground_shot, 4, 0x36},   {ground_shot, 5, 0x12},   {ground_shot, 6, 0x48},
+    {ground_shot, 10, 0xff},  {ground_shot, 11, 0xff},  {ground_shot, 12, 0x50},
+    {ground_shot, 14, 0x2a},  {ground_shot, 96, 0x06},  {ground_shot, 116, 0x05},
+    {ground_shot, 184, 0x03}, {ground_shot, 185, 0xff}, {ground_shot, 186, 0x56},
+    {ground_shot, 187, 0x89}, {ground_shot, 194, 0xf8}, {ground_shot, 195, 0x41},
+    {ground_shot, 196, 0x98}, {ground_shot, 197, 0xff}, {ground_shot, 200, 0x00},
+    {ground_shot, 4, 0x9d},   {ground_shot, 5, 0x68},   {ground_shot, 6, 0x44},
+    {ground_shot, 10, 0xff},  {ground_shot, 11, 0xff},  {ground_shot, 12, 0xe6},
+    {ground_shot, 13, 0xdd},  {ground_shot, 14, 0x38},  {ground_shot, 96, 0x0b},
+    {ground_shot, 116, 0x0a}, {ground_shot, 184, 0x03}, {ground_shot, 185, 0xff},
+    {ground_shot, 186, 0x56}, {ground_shot, 187, 0x89}, {ground_shot, 188, 0x9f},
+    {ground_shot, 189, 0x6a}, {ground_shot, 190, 0x66}, {ground_shot, 191, 0x41},
+    {ground_shot, 192, 0x9f}, {ground_shot, 193, 0x9d}, {ground_shot, 194, 0xdb},
+    {ground_shot, 195, 0x41}, {ground_shot, 196, 0x7f}, {ground_shot, 197, 0x89},
+    {ground_shot, 198, 0x28}, {ground_shot, 200, 0x00}, {ground_shot, 204, 0xee},
+    {ground_shot, 205, 0x43}, {ground_shot, 206, 0x15}, {ground_shot, 4, 0x65},
+    {ground_shot, 5, 0x69},   {ground_shot, 6, 0x21},   {ground_shot, 10, 0xff},
+    {ground_shot, 11, 0xff},  {ground_shot, 12, 0xf4},  {ground_shot, 13, 0x4c},
+    {ground_shot, 14, 0x49},  {ground_shot, 96, 0x04},  {ground_shot, 116, 0xfc},
+    {ground_shot, 117, 0xff}, {ground_shot, 118, 0xff}, {ground_shot, 119, 0xff},
+    {ground_shot, 184, 0x03}, {ground_shot, 185, 0xff}, {ground_shot, 186, 0x56},
+    {ground_shot, 187, 0x89}, {ground_shot, 188, 0xfd}, {ground_shot, 189, 0x91},
+    {ground_shot, 190, 0xf2}, {ground_shot, 191, 0x41}, {ground_shot, 192, 0x5b},
+    {ground_shot, 193, 0x71}, {ground_shot, 194, 0xce}, {ground_shot, 195, 0xc0},
+    {ground_shot, 196, 0xd2}, {ground_shot, 197, 0x9e}, {ground_shot, 198, 0xf0},
+    {ground_shot, 199, 0xd0}, {ground_shot, 200, 0x00}, {ground_shot, 204, 0xc1},
+    {ground_shot, 205, 0xae}, {ground_shot, 206, 0x2e}, {ground_shot, 207, 0xdd},
+    {ground_shot, 4, 0x69},   {ground_shot, 5, 0x45},   {ground_shot, 6, 0x3b},
+    {ground_shot, 10, 0xff},  {ground_shot, 11, 0xff},  {ground_shot, 12, 0xb7},
+    {ground_shot, 13, 0x66},  {ground_shot, 14, 0x10},  {ground_shot, 96, 0x91},
+    {ground_shot, 116, 0x90}, {ground_shot, 184, 0x03}, {ground_shot, 185, 0xff},
+    {ground_shot, 186, 0x56}, {ground_shot, 187, 0x89}, {ground_shot, 188, 0x66},
+    {ground_shot, 189, 0x66}, {ground_shot, 190, 0xc6}, {ground_shot, 191, 0xc1},
+    {ground_shot, 192, 0xcd}, {ground_shot, 193, 0xcc}, {ground_shot, 194, 0x94},
+    {ground_shot, 195, 0x41}, {ground_shot, 196, 0x42}, {ground_shot, 197, 0x90},
+    {ground_shot, 198, 0x02}, {ground_shot, 200, 0x00}, {ground_shot, 204, 0xfd},
+    {ground_shot, 205, 0x94}, {ground_shot, 206, 0xfc}, {ground_shot, 207, 0xff},
+    {ground_shot, 4, 0x36},   {ground_shot, 5, 0x12},   {ground_shot, 6, 0x28},
+    {ground_shot, 10, 0xff},  {ground_shot, 11, 0xff},  {ground_shot, 12, 0x50},
+    {ground_shot, 14, 0x2a},  {ground_shot, 96, 0x05},  {ground_shot, 116, 0x04},
+    {ground_shot, 184, 0x03}, {ground_shot, 185, 0xff}, {ground_shot, 186, 0x56},
+    {ground_shot, 187, 0x89}, {ground_shot, 190, 0xc0}, {ground_shot, 191, 0xff},
+    {ground_shot, 194, 0xc0}, {ground_shot, 195, 0xff}, {ground_shot, 200, 0x00},
+    {ground_shot, 4, 0xf0},   {ground_shot, 5, 0x1f},   {ground_shot, 6, 0x09},
+    {ground_shot, 10, 0xff},  {ground_shot, 11, 0xff},  {ground_shot, 12, 0x81},
+    {ground_shot, 13, 0xdb},  {ground_shot, 14, 0x21},  {ground_shot, 96, 0x38},
+    {ground_shot, 116, 0x37}, {ground_shot, 184, 0x03}, {ground_shot, 185, 0xff},
+    {ground_shot, 186, 0x56}, {ground_shot, 187, 0x89}, {ground_shot, 188, 0x15},
+    {ground_shot, 189, 0x75}, {ground_shot, 190, 0xfc}, {ground_shot, 191, 0xc0},
+    {ground_shot, 192, 0xa0}, {ground_shot, 193, 0xd5}, {ground_shot, 194, 0xef},
+    {ground_shot, 195, 0xc1}, {ground_shot, 196, 0x03}, {ground_shot, 197, 0xce},
+    {ground_shot, 198, 0x6d}, {ground_shot, 199, 0x08}, {ground_shot, 200, 0x00},
+    {ground_shot, 204, 0xf4}, {ground_shot, 205, 0x86}, {ground_shot, 206, 0xd9},
+    {ground_shot, 207, 0xbe},
+};
+
+enum GroundCalled : uint8_t { ground_calls_start };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct GroundCall {
+    GroundCalled called{};
+    uint8_t argument_count{};
+    GroundRef arguments[3]{};
+    GroundRef result{};
+};
+
+inline constexpr GroundCall ground_calls[] = {
+    {ground_calls_start, 3, {{ground_machine, 420}, {-1, 55}, {-1, 0}}, {-1, 0}},
+};
+
+// End of reference cases mttqzryxtg.
+// Reference cases, generated: set sznrrkwwyk, 15 cases. Do not edit by hand.
+enum PhasedBuffer : int8_t { phased_wander, phased_shot, phased_unit, phased_game, phased_weapon };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PhasedRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PhasedCase {
+    const char* name{};
+    PhasedRef arg_wander{};
+    PhasedRef arg_shot{};
+    uint32_t wander_start{};
+    uint32_t wander_loop{};
+    uint32_t wander_end{};
+    uint32_t wander_duration{};
+    uint32_t wander_interval{};
+    PhasedRef shot_weapon{};
+    PhasedRef shot_owner{};
+    uint32_t shot_x{};
+    uint32_t shot_y{};
+    uint32_t shot_z{};
+    uint32_t shot_dx{};
+    uint32_t shot_dy{};
+    uint32_t shot_dz{};
+    uint32_t shot_art{};
+    uint32_t shot_ready{};
+    uint32_t shot_due{};
+    uint32_t shot_end{};
+    uint32_t shot_seed{};
+    /// Bit pattern.
+    uint32_t shot_spread_x{};
+    /// Bit pattern.
+    uint32_t shot_spread_z{};
+    uint32_t shot_base_x{};
+    uint32_t shot_base_y{};
+    uint32_t shot_base_z{};
+    uint32_t unit_x{};
+    uint32_t unit_y{};
+    uint32_t unit_z{};
+    uint32_t unit_flags{};
+    uint32_t game_tick{};
+    uint32_t weapon_steps{};
+    PhasedRef match{};
+    /// Index into phased_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into phased_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr PhasedCase phased_cases[] = {
+    {"waiting",
+     {phased_wander, 0},
+     {phased_shot, 0},
+     10u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {phased_weapon, 0},
+     {phased_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     20u,
+     10u,
+     12u,
+     14u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     9u,
+     3u,
+     {phased_game, 0},
+     0,
+     0,
+     0,
+     0},
+    {"owner gone",
+     {phased_wander, 0},
+     {phased_shot, 0},
+     10u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {phased_weapon, 0},
+     {phased_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     20u,
+     10u,
+     12u,
+     14u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     0u,
+     9u,
+     3u,
+     {phased_game, 0},
+     0,
+     1,
+     0,
+     1},
+    {"disabled",
+     {phased_wander, 0},
+     {phased_shot, 0},
+     10u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {phased_weapon, 0},
+     {phased_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     20u,
+     10u,
+     12u,
+     14u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16781312u,
+     9u,
+     3u,
+     {phased_game, 0},
+     1,
+     1,
+     1,
+     1},
+    {"start",
+     {phased_wander, 0},
+     {phased_shot, 0},
+     10u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {phased_weapon, 0},
+     {phased_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     20u,
+     10u,
+     12u,
+     14u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     10u,
+     3u,
+     {phased_game, 0},
+     2,
+     2,
+     2,
+     1},
+    {"no start",
+     {phased_wander, 0},
+     {phased_shot, 0},
+     0u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {phased_weapon, 0},
+     {phased_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     20u,
+     10u,
+     12u,
+     14u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     10u,
+     3u,
+     {phased_game, 0},
+     4,
+     15,
+     3,
+     1},
+    {"starting",
+     {phased_wander, 0},
+     {phased_shot, 0},
+     10u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {phased_weapon, 0},
+     {phased_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     10u,
+     10u,
+     12u,
+     14u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     12u,
+     3u,
+     {phased_game, 0},
+     19,
+     0,
+     4,
+     1},
+    {"ready",
+     {phased_wander, 0},
+     {phased_shot, 0},
+     10u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {phased_weapon, 0},
+     {phased_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     10u,
+     10u,
+     12u,
+     14u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     12u,
+     3u,
+     {phased_game, 0},
+     19,
+     16,
+     5,
+     2},
+    {"ending",
+     {phased_wander, 0},
+     {phased_shot, 0},
+     10u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {phased_weapon, 0},
+     {phased_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     30u,
+     10u,
+     12u,
+     14u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     12u,
+     3u,
+     {phased_game, 0},
+     35,
+     6,
+     7,
+     1},
+    {"finished",
+     {phased_wander, 0},
+     {phased_shot, 0},
+     10u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {phased_weapon, 0},
+     {phased_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     30u,
+     10u,
+     12u,
+     14u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     12u,
+     3u,
+     {phased_game, 0},
+     41,
+     3,
+     8,
+     2},
+    {"flight",
+     {phased_wander, 0},
+     {phased_shot, 0},
+     10u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {phased_weapon, 0},
+     {phased_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     20u,
+     10u,
+     12u,
+     14u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     12u,
+     3u,
+     {phased_game, 0},
+     44,
+     18,
+     10,
+     2},
+    {"no change",
+     {phased_wander, 0},
+     {phased_shot, 0},
+     10u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {phased_weapon, 0},
+     {phased_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     20u,
+     10u,
+     13u,
+     14u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     12u,
+     3u,
+     {phased_game, 0},
+     62,
+     6,
+     12,
+     2},
+    {"end now",
+     {phased_wander, 0},
+     {phased_shot, 0},
+     10u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {phased_weapon, 0},
+     {phased_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     20u,
+     10u,
+     12u,
+     12u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     12u,
+     3u,
+     {phased_game, 0},
+     68,
+     20,
+     14,
+     3},
+    {"expire",
+     {phased_wander, 0},
+     {phased_shot, 0},
+     10u,
+     20u,
+     0u,
+     23u,
+     9u,
+     {phased_weapon, 0},
+     {phased_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     20u,
+     10u,
+     12u,
+     11u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     12u,
+     3u,
+     {phased_game, 0},
+     88,
+     19,
+     17,
+     3},
+    {"stationary",
+     {phased_wander, 0},
+     {phased_shot, 0},
+     10u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {phased_weapon, 0},
+     {phased_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     20u,
+     10u,
+     12u,
+     14u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     12u,
+     0u,
+     {phased_game, 0},
+     107,
+     12,
+     20,
+     2},
+    {"late change",
+     {phased_wander, 0},
+     {phased_shot, 0},
+     10u,
+     20u,
+     30u,
+     23u,
+     9u,
+     {phased_weapon, 0},
+     {phased_unit, 0},
+     2147483647u,
+     68u,
+     73u,
+     5u,
+     9u,
+     4294967280u,
+     20u,
+     10u,
+     9u,
+     14u,
+     179u,
+     0x40e80000u,
+     0xc1520000u,
+     2147483654u,
+     63u,
+     4294906420u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     12u,
+     3u,
+     {phased_game, 0},
+     119,
+     18,
+     22,
+     2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PhasedChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PhasedChange phased_changes[] = {
+    {phased_shot, 216, 0x02}, {phased_shot, 216, 0x02}, {phased_shot, 62, 0x02},
+    {phased_shot, 68, 0x0a},  {phased_shot, 28, 0x3a},  {phased_shot, 29, 0xc5},
+    {phased_shot, 30, 0xf8},  {phased_shot, 31, 0x7f},  {phased_shot, 32, 0x3f},
+    {phased_shot, 36, 0x08},  {phased_shot, 37, 0xe2},  {phased_shot, 38, 0xfd},
+    {phased_shot, 62, 0x02},  {phased_shot, 100, 0x13}, {phased_shot, 112, 0x21},
+    {phased_shot, 184, 0x9a}, {phased_shot, 185, 0x36}, {phased_shot, 186, 0xcb},
+    {phased_shot, 187, 0x45}, {phased_shot, 28, 0x3a},  {phased_shot, 29, 0xc5},
+    {phased_shot, 30, 0xf8},  {phased_shot, 31, 0x7f},  {phased_shot, 32, 0x3f},
+    {phased_shot, 36, 0x08},  {phased_shot, 37, 0xe2},  {phased_shot, 38, 0xfd},
+    {phased_shot, 62, 0x02},  {phased_shot, 68, 0x14},  {phased_shot, 100, 0x15},
+    {phased_shot, 112, 0x23}, {phased_shot, 184, 0x9a}, {phased_shot, 185, 0x36},
+    {phased_shot, 186, 0xcb}, {phased_shot, 187, 0x45}, {phased_shot, 4, 0x0e},
+    {phased_shot, 5, 0x00},   {phased_shot, 6, 0x00},   {phased_shot, 7, 0x80},
+    {phased_shot, 8, 0x5f},   {phased_shot, 12, 0x19},  {phased_shot, 60, 0x01},
+    {phased_shot, 68, 0x00},  {phased_shot, 216, 0x02}, {phased_shot, 4, 0x0e},
+    {phased_shot, 5, 0x00},   {phased_shot, 6, 0x00},   {phased_shot, 7, 0x80},
+    {phased_shot, 8, 0x5f},   {phased_shot, 12, 0x19},  {phased_shot, 28, 0x3a},
+    {phased_shot, 29, 0xc5},  {phased_shot, 30, 0xf8},  {phased_shot, 31, 0x7f},
+    {phased_shot, 36, 0x08},  {phased_shot, 37, 0xe2},  {phased_shot, 38, 0xfd},
+    {phased_shot, 100, 0x15}, {phased_shot, 184, 0x9a}, {phased_shot, 185, 0x36},
+    {phased_shot, 186, 0xcb}, {phased_shot, 187, 0x45}, {phased_shot, 4, 0x0e},
+    {phased_shot, 5, 0x00},   {phased_shot, 6, 0x00},   {phased_shot, 7, 0x80},
+    {phased_shot, 8, 0x5f},   {phased_shot, 12, 0x19},  {phased_shot, 4, 0x0e},
+    {phased_shot, 5, 0x00},   {phased_shot, 6, 0x00},   {phased_shot, 7, 0x80},
+    {phased_shot, 8, 0x5f},   {phased_shot, 12, 0x19},  {phased_shot, 28, 0x3a},
+    {phased_shot, 29, 0xc5},  {phased_shot, 30, 0xf8},  {phased_shot, 31, 0x7f},
+    {phased_shot, 36, 0x08},  {phased_shot, 37, 0xe2},  {phased_shot, 38, 0xfd},
+    {phased_shot, 62, 0x02},  {phased_shot, 68, 0x1e},  {phased_shot, 100, 0x15},
+    {phased_shot, 184, 0x9a}, {phased_shot, 185, 0x36}, {phased_shot, 186, 0xcb},
+    {phased_shot, 187, 0x45}, {phased_shot, 4, 0x0e},   {phased_shot, 5, 0x00},
+    {phased_shot, 6, 0x00},   {phased_shot, 7, 0x80},   {phased_shot, 8, 0x5f},
+    {phased_shot, 12, 0x19},  {phased_shot, 28, 0x3a},  {phased_shot, 29, 0xc5},
+    {phased_shot, 30, 0xf8},  {phased_shot, 31, 0x7f},  {phased_shot, 36, 0x08},
+    {phased_shot, 37, 0xe2},  {phased_shot, 38, 0xfd},  {phased_shot, 100, 0x15},
+    {phased_shot, 184, 0x9a}, {phased_shot, 185, 0x36}, {phased_shot, 186, 0xcb},
+    {phased_shot, 187, 0x45}, {phased_shot, 216, 0x02}, {phased_shot, 28, 0x3a},
+    {phased_shot, 29, 0xc5},  {phased_shot, 30, 0xf8},  {phased_shot, 31, 0x7f},
+    {phased_shot, 36, 0x08},  {phased_shot, 37, 0xe2},  {phased_shot, 38, 0xfd},
+    {phased_shot, 100, 0x15}, {phased_shot, 184, 0x9a}, {phased_shot, 185, 0x36},
+    {phased_shot, 186, 0xcb}, {phased_shot, 187, 0x45}, {phased_shot, 4, 0x0e},
+    {phased_shot, 5, 0x00},   {phased_shot, 6, 0x00},   {phased_shot, 7, 0x80},
+    {phased_shot, 8, 0x5f},   {phased_shot, 12, 0x19},  {phased_shot, 28, 0x3a},
+    {phased_shot, 29, 0xc5},  {phased_shot, 30, 0xf8},  {phased_shot, 31, 0x7f},
+    {phased_shot, 36, 0x08},  {phased_shot, 37, 0xe2},  {phased_shot, 38, 0xfd},
+    {phased_shot, 100, 0x12}, {phased_shot, 184, 0x9a}, {phased_shot, 185, 0x36},
+    {phased_shot, 186, 0xcb}, {phased_shot, 187, 0x45},
+};
+
+enum PhasedCalled : uint8_t {
+    phased_calls_start,
+    phased_calls_advance,
+    phased_calls_impact,
+    phased_calls_release
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PhasedCall {
+    PhasedCalled called{};
+    uint8_t argument_count{};
+    PhasedRef arguments[5]{};
+    PhasedRef result{};
+};
+
+inline constexpr PhasedCall phased_calls[] = {
+    {phased_calls_release, 1, {{phased_shot, 0}}, {-1, 0}},
+    {phased_calls_release, 1, {{phased_shot, 0}}, {-1, 0}},
+    {phased_calls_start, 3, {{phased_shot, 60}, {-1, 10}, {-1, 0}}, {-1, 0}},
+    {phased_calls_start, 3, {{phased_shot, 60}, {-1, 20}, {-1, 0}}, {-1, 0}},
+    {phased_calls_advance, 1, {{phased_shot, 60}}, {-1, 0}},
+    {phased_calls_advance, 1, {{phased_shot, 60}}, {-1, 0}},
+    {phased_calls_start, 3, {{phased_shot, 60}, {-1, 20}, {-1, 0}}, {-1, 0}},
+    {phased_calls_advance, 1, {{phased_shot, 60}}, {-1, 0}},
+    {phased_calls_advance, 1, {{phased_shot, 60}}, {-1, 0}},
+    {phased_calls_release, 1, {{phased_shot, 0}}, {-1, 0}},
+    {phased_calls_advance, 1, {{phased_shot, 60}}, {-1, 0}},
+    {phased_calls_impact, 5, {{phased_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {phased_calls_advance, 1, {{phased_shot, 60}}, {-1, 0}},
+    {phased_calls_impact, 5, {{phased_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {phased_calls_advance, 1, {{phased_shot, 60}}, {-1, 0}},
+    {phased_calls_impact, 5, {{phased_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {phased_calls_start, 3, {{phased_shot, 60}, {-1, 30}, {-1, 0}}, {-1, 0}},
+    {phased_calls_advance, 1, {{phased_shot, 60}}, {-1, 0}},
+    {phased_calls_impact, 5, {{phased_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {phased_calls_release, 1, {{phased_shot, 0}}, {-1, 0}},
+    {phased_calls_advance, 1, {{phased_shot, 60}}, {-1, 0}},
+    {phased_calls_impact, 5, {{phased_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {phased_calls_advance, 1, {{phased_shot, 60}}, {-1, 0}},
+    {phased_calls_impact, 5, {{phased_shot, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases sznrrkwwyk.
+
+// Reference cases, generated: set rhhpnkymvw, 2 cases. Do not edit by hand.
+enum PulseMarkBuffer : int8_t { pulse_mark_shot, pulse_mark_unit };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PulseMarkRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PulseMarkCase {
+    const char* name{};
+    PulseMarkRef shot_ptr{};
+    int32_t second{};
+    int32_t third{};
+    PulseMarkRef shot_owner{};
+    uint32_t shot_flags{};
+    uint32_t unit_bits{};
+    /// Index into pulse_mark_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr PulseMarkCase pulse_mark_cases[] = {
+    {"live", {pulse_mark_shot, 0}, 3, 1, {pulse_mark_unit, 0}, 0u, 0u, 0, 1},
+    {"released", {pulse_mark_shot, 0}, 3, 1, {pulse_mark_unit, 0}, 2u, 0u, 1, 1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PulseMarkChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr PulseMarkChange pulse_mark_changes[] = {
+    {pulse_mark_unit, 211, 0x01},
+    {pulse_mark_unit, 211, 0x01},
+};
+
+// End of reference cases rhhpnkymvw.
+// Reference cases, generated: set rxnvgyyyzy, 1 case. Do not edit by hand.
+enum ScoreMindBuffer : int8_t {
+    score_mind_shot,
+    score_mind_weapon,
+    score_mind_owner,
+    score_mind_unit,
+    score_mind_definition,
+    score_mind_game,
+    score_mind_runtime
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ScoreMindRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ScoreMindCase {
+    const char* name{};
+    ScoreMindRef input_shot{};
+    ScoreMindRef input_unit{};
+    /// Bit pattern.
+    uint32_t scale{};
+    ScoreMindRef shot_weapon{};
+    ScoreMindRef shot_owner{};
+    uint8_t shot_seat{};
+    int32_t weapon_picture{};
+    int32_t weapon_extra{};
+    uint32_t unit_motion{};
+    int32_t unit_xyz[3]{};
+    ScoreMindRef unit_def{};
+    uint8_t unit_seat{};
+    uint32_t definition_capabilities{};
+    uint32_t runtime_seed{};
+    ScoreMindRef match{};
+    int32_t result{};
+};
+
+inline constexpr ScoreMindCase score_mind_cases[] = {
+    {"capture immune",
+     {score_mind_shot, 0},
+     {score_mind_unit, 0},
+     0x00000000u,
+     {score_mind_weapon, 0},
+     {score_mind_owner, 0},
+     0u,
+     0,
+     0,
+     1u,
+     {0, 0, 0},
+     {score_mind_definition, 0},
+     1u,
+     1048576u,
+     7u,
+     {score_mind_game, 0},
+     0},
+};
+
+// End of reference cases rxnvgyyyzy.
+// Reference cases, generated: set qjzjnmnggr, 1 case. Do not edit by hand.
+enum ScoreFreezeBuffer : int8_t {
+    score_freeze_shot,
+    score_freeze_weapon,
+    score_freeze_owner,
+    score_freeze_unit,
+    score_freeze_definition,
+    score_freeze_game,
+    score_freeze_runtime
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ScoreFreezeRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ScoreFreezeCase {
+    const char* name{};
+    ScoreFreezeRef input_shot{};
+    ScoreFreezeRef input_unit{};
+    /// Bit pattern.
+    uint32_t scale{};
+    ScoreFreezeRef shot_weapon{};
+    ScoreFreezeRef shot_owner{};
+    uint8_t shot_seat{};
+    int32_t weapon_picture{};
+    int32_t weapon_extra{};
+    uint32_t unit_motion{};
+    int32_t unit_xyz[3]{};
+    ScoreFreezeRef unit_def{};
+    uint8_t unit_seat{};
+    uint32_t definition_capabilities{};
+    uint32_t runtime_seed{};
+    ScoreFreezeRef match{};
+    int32_t result{};
+    /// Index into score_freeze_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into score_freeze_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ScoreFreezeCase score_freeze_cases[] = {
+    {"capture immune",
+     {score_freeze_shot, 0},
+     {score_freeze_unit, 0},
+     0x00000000u,
+     {score_freeze_weapon, 0},
+     {score_freeze_owner, 0},
+     0u,
+     0,
+     0,
+     1u,
+     {0, 0, 0},
+     {score_freeze_definition, 0},
+     1u,
+     1048576u,
+     7u,
+     {score_freeze_game, 0},
+     1,
+     0,
+     3,
+     0,
+     2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ScoreFreezeChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr ScoreFreezeChange score_freeze_changes[] = {
+    {score_freeze_runtime, 20, 0xae},
+    {score_freeze_runtime, 21, 0x7a},
+    {score_freeze_runtime, 22, 0x3d},
+};
+
+enum ScoreFreezeCalled : uint8_t {
+    score_freeze_calls_level,
+    score_freeze_calls_state,
+    score_freeze_calls_take,
+    score_freeze_calls_hit,
+    score_freeze_calls_emit
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ScoreFreezeCall {
+    ScoreFreezeCalled called{};
+    uint8_t argument_count{};
+    ScoreFreezeRef arguments[1]{};
+    ScoreFreezeRef result{};
+};
+
+inline constexpr ScoreFreezeCall score_freeze_calls[] = {
+    {score_freeze_calls_level, 1, {{score_freeze_unit, 0}}, {-1, 0}},
+    {score_freeze_calls_state, 0, {}, {score_freeze_runtime, 0}},
+};
+// End of reference cases qjzjnmnggr.
+
+/// Builds the complete expected record from the bytes that changed.
+template <class Record>
+Record after(Record initial, const auto& row, const auto& changes, int buffer, size_t start = 0) {
+    auto bytes = std::as_writable_bytes(std::span{&initial, 1});
+    for (const auto& change : std::span{changes}.subspan(row.first_change, row.change_count)) {
+        if (change.buffer != buffer)
+            continue;
+        const auto index = change.offset - start;
+        OA_CHECK(index < bytes.size());
+        if (index < bytes.size())
+            bytes[index] = std::byte{change.value};
+    }
+    return initial;
+}
+
+void compare(const char* name, const auto& expected, const auto& actual) {
+    const auto a = std::as_bytes(std::span{&expected, 1});
+    const auto b = std::as_bytes(std::span{&actual, 1});
+    for (size_t i = 0; i < a.size(); ++i) {
+        if (a[i] != b[i]) {
+            std::fprintf(
+                stderr, "%s byte %zu expected %u got %u\n", name, i, unsigned(a[i]), unsigned(b[i])
+            );
+            OA_CHECK(a[i] == b[i]);
+        }
+    }
+}
+
+void put(auto& block, auto value) {
+    static_assert(sizeof(block) == sizeof(value));
+    std::memcpy(block, &value, sizeof(value));
+}
+
+enum class Event {
+    launch,
+    burst,
+    reap,
+    draw,
+    release,
+    sound,
+    impact,
+    visit,
+    start,
+    advance,
+    nimbus
+};
+
+struct Fixture {
+    std::unique_ptr<KingdomsGame> game = std::make_unique<KingdomsGame>();
+    KingdomsUnit owner{};
+    KingdomsUnitDef defs[3]{};
+    KingdomsWeapon weapons[2]{};
+    KingdomsShot shot{};
+    ShotEnv env{};
+    uint32_t seed{};
+    std::vector<Event> events{};
+    map::CellPoint point{};
+    int32_t radius{};
+    int32_t count{};
+    oa_ref32 art{};
+    int32_t explosion{};
+    int32_t delay{};
+    PulseTimes at_release{};
+    uint8_t remain{1};
+    bool clear{};
+    map::ImpactScore score{};
+    const DispatchPulseCall* expected_sound{};
+    int32_t level{};
+    int level_calls{};
+    KingdomsUnit victim{};
+    KingdomsUnit targets[5]{};
+    const KingdomsUnit* storage[5]{};
+
+    static Fixture& get(void* context) { return *static_cast<Fixture*>(context); }
+
+    Fixture() {
+        env.game = game.get();
+        env.units = {&owner, &owner};
+        env.weapons = {weapons, 2};
+        env.definitions = {defs, 2};
+        env.random_state = &seed;
+        shot.owner = 1;
+        shot.weapon = 1;
+        weapons[1].sound_hit_class = 0xffffffff;
+        env.calls.context = this;
+        env.calls.release_shot = [](void* context, KingdomsShot& hit) {
+            auto& f = get(context);
+            OA_CHECK(&hit == &f.shot);
+            f.events.push_back(Event::release);
+            std::memcpy(&f.at_release, hit.block_after_tick, sizeof(f.at_release));
+            hit.object_b = 0;
+            hit.flags |= 2;
+        };
+        env.effects.play_sound =
+            [](void* context, uint16_t sound, int32_t channel, const map::CellPoint& point) {
+                auto& f = get(static_cast<ShotEnv*>(context)->calls.context);
+                OA_CHECK(
+                    point.x == f.shot.live_x && point.y == f.shot.live_y && point.z == f.shot.live_z
+                );
+                if (f.expected_sound) {
+                    f.events.push_back(Event::sound);
+                    const auto& args = f.expected_sound->arguments;
+                    OA_CHECK(sound == args[0].offset && channel == args[1].offset);
+                    OA_CHECK(
+                        args[2].buffer == dispatch_pulse_shot &&
+                        args[2].offset == offsetof(KingdomsShot, live_x)
+                    );
+                }
+            };
+        env.calls.veteran_level = [](void* context, const KingdomsUnit& unit) {
+            auto& f = get(context);
+            OA_CHECK(&unit == &f.victim);
+            ++f.level_calls;
+            return f.level;
+        };
+        env.effects.scatter_wide =
+            [](const map::ImpactHooks& hooks, KingdomsShot& hit, map::ImpactScore score) {
+                auto& f = get(static_cast<ShotEnv*>(hooks.context)->calls.context);
+                OA_CHECK(&hit == &f.shot);
+                f.events.push_back(Event::impact);
+                f.score = score;
+                OA_CHECK(hooks.scatter != nullptr && hooks.mark != nullptr);
+                if (!hooks.mark)
+                    return;
+                const auto flags = hit.flags;
+                const auto mark =
+                    std::ranges::find(pulse_mark_cases, flags, &PulseMarkCase::shot_flags);
+                OA_CHECK(mark != std::end(pulse_mark_cases));
+                if (mark == std::end(pulse_mark_cases))
+                    return;
+                OA_CHECK(f.owner.dirty_bits == mark->unit_bits);
+                const auto expected = after(f.owner, *mark, pulse_mark_changes, pulse_mark_unit);
+                hooks.mark(hooks.context, 0, hit, mark->second, mark->third);
+                compare(mark->name, expected, f.owner);
+            };
+        env.calls.start_art = [](void* context, uint8_t* state, oa_ref32 art, int32_t frame) {
+            auto& f = get(context);
+            OA_CHECK(state == f.shot.weapon_art_state);
+            OA_CHECK(frame == 0);
+            f.art = art;
+            f.events.push_back(Event::start);
+            put(f.shot.weapon_art_state, KingdomsFeatureCursor{0, 2, 0, {}, art});
+        };
+        env.calls.step_art = [](void* context, uint8_t* state) {
+            auto& f = get(context);
+            OA_CHECK(state == f.shot.weapon_art_state);
+            f.events.push_back(Event::advance);
+            if (f.clear)
+                put(f.shot.weapon_art_state, KingdomsFeatureCursor{1, 0, 0, {}, 0});
+        };
+    }
+
+    HailHooks hail_hooks() {
+        HailHooks hooks{};
+        hooks.context = this;
+        hooks.launch = [](void* context,
+                          const KingdomsHailBehavior&,
+                          KingdomsShot& shot,
+                          const KingdomsUnit& unit,
+                          const KingdomsWeaponSlot&) {
+            auto& f = get(context);
+            OA_CHECK(&shot == &f.shot && &unit == &f.owner);
+            f.events.push_back(Event::launch);
+            shot.live_x = unit.pos_x;
+            shot.live_y = unit.pos_y;
+            shot.live_z = unit.pos_z;
+            shot.ready_tick = f.game->sim_tick + 1;
+            shot.smoke_due = static_cast<int32_t>(f.game->sim_tick);
+        };
+        hooks.burst = [](void* context,
+                         oa_ref32 child,
+                         int32_t count,
+                         const map::CellPoint& point,
+                         oa_ref32 art,
+                         int32_t explosion,
+                         int32_t delay) {
+            auto& f = get(context);
+            OA_CHECK(child == f.shot.object_b);
+            f.events.push_back(Event::burst);
+            f.point = point;
+            f.count = count;
+            f.art = art;
+            f.explosion = explosion;
+            f.delay = delay;
+        };
+        hooks.reap = [](void* context, oa_ref32 child) {
+            auto& f = get(context);
+            OA_CHECK(child == f.shot.object_b);
+            f.events.push_back(Event::reap);
+            return f.remain;
+        };
+        hooks.draw = [](void* context, oa_ref32 child) {
+            auto& f = get(context);
+            OA_CHECK(child == f.shot.object_b);
+            f.events.push_back(Event::draw);
+        };
+        return hooks;
+    }
+
+    BeamHooks beam_hooks() {
+        BeamHooks hooks{};
+        hooks.context = this;
+        hooks.storage = storage;
+        hooks.visit = [](void* context,
+                         const map::CellPoint& point,
+                         int32_t radius,
+                         void (*accept)(void*, const KingdomsUnit&),
+                         void* data) {
+            auto& f = get(context);
+            f.events.push_back(Event::visit);
+            OA_CHECK(
+                point.x == f.owner.pos_x && point.y == f.owner.pos_y && point.z == f.owner.pos_z
+            );
+            f.radius = radius;
+            accept(data, f.owner);
+            for (int i = 0; i < f.count; ++i) {
+                auto& target = f.targets[i];
+                target.type_index = 3;
+                target.seat_byte = 1;
+                accept(data, target);
+            }
+        };
+        return hooks;
+    }
+};
+
+void test_attach() {
+    for (const auto& c : attach_cases) {
+        Fixture f;
+        auto& s = f.shot;
+        f.game->sim_tick = c.game_tick;
+        s.pos_a = static_cast<int32_t>(c.shot_x);
+        s.pos_b = static_cast<int32_t>(c.shot_y);
+        s.pos_c = static_cast<int32_t>(c.shot_z);
+        put(s.block_after_tick, PulseTimes{c.shot_first, c.shot_second});
+        KingdomsHailBehavior hail{};
+        hail.duration = static_cast<int32_t>(c.hail_duration);
+        const auto& init = attach_calls[c.first_call];
+        const auto& claim = attach_calls[c.first_call + 1];
+        OA_CHECK(c.call_count == 2 && init.called == attach_calls_initialise);
+        OA_CHECK(
+            claim.called == attach_calls_claim && claim.arguments[0].offset == sizeof(HailEmitter)
+        );
+        const bool available = claim.result.buffer == attach_emitter;
+        auto expected = after(s, c, attach_changes, attach_shot);
+        HailEmitter emitter{};
+        emitter.count = c.emitter_count;
+        HailNode head{};
+        auto expected_emitter = after(emitter, c, attach_changes, attach_emitter);
+        head.next = expected_emitter.head + static_cast<uint32_t>(c.nodes_head.offset);
+        const auto expected_head = after(head, c, attach_changes, attach_nodes);
+        HailSlot slot{available ? &emitter : nullptr, &head, 9, 13, 17};
+        sim_attach_hail_emitter(hail, s, f.owner, {}, slot, *f.game, f.hail_hooks());
+        OA_CHECK(f.events == std::vector{Event::launch});
+        if (available) {
+            OA_CHECK(expected.object_b != 0 && expected_emitter.head != 0);
+            OA_CHECK(
+                expected_head.next == expected_emitter.head &&
+                expected_head.previous == expected_emitter.head
+            );
+            expected.object_b = 9;
+            expected_emitter.operations = 17;
+            expected_emitter.head = 13;
+            OA_CHECK(head.next == 13 && head.previous == 13);
+        }
+        compare(c.name, expected_emitter, emitter);
+        compare(c.name, expected, s);
+    }
+}
+
+void test_dispatch() {
+    for (const auto& c : dispatch_pulse_cases) {
+        Fixture f;
+        KingdomsHailBehavior hail{};
+        hail.particles_per_second = c.hail_rate;
+        f.game->sim_tick = c.game_tick;
+        f.weapons[1].sound_hit_class = c.weapon_sound_class;
+        auto& shot = f.shot;
+        shot.object_b = static_cast<oa_ref32>(c.shot_child.buffer);
+        shot.live_x = c.shot_x;
+        shot.live_y = c.shot_y;
+        shot.live_z = c.shot_z;
+        put(shot.block_after_tick, PulseTimes{c.shot_first, c.shot_second});
+        const auto expected = after(shot, c, dispatch_pulse_changes, dispatch_pulse_shot);
+        bool scored = false;
+        std::vector<Event> order;
+        for (const auto& call :
+             std::span{dispatch_pulse_calls}.subspan(c.first_call, c.call_count)) {
+            switch (call.called) {
+            case dispatch_pulse_calls_reap:
+                OA_CHECK(call.arguments[0].buffer == c.shot_child.buffer);
+                f.remain = static_cast<uint8_t>(call.result.offset);
+                order.push_back(Event::reap);
+                break;
+            case dispatch_pulse_calls_plot:
+                OA_CHECK(call.result.offset == 0 && f.env.plots.empty());
+                break;
+            case dispatch_pulse_calls_sound:
+                f.expected_sound = &call;
+                order.push_back(Event::sound);
+                break;
+            case dispatch_pulse_calls_wide:
+                OA_CHECK(call.arguments[0].buffer == dispatch_pulse_shot);
+                scored = call.arguments[1].offset != 0;
+                order.push_back(Event::impact);
+                break;
+            }
+        }
+        sim_forward_hail_slot_34(hail, shot, f.env, f.hail_hooks());
+        compare(c.name, expected, shot);
+        OA_CHECK(f.events == order);
+        OA_CHECK((f.score != nullptr) == scored);
+    }
+    for (const auto& c : dispatch_draw_cases) {
+        Fixture f;
+        const auto& call = dispatch_draw_calls[c.first_call];
+        OA_CHECK(c.call_count == 1 && call.called == dispatch_draw_calls_draw);
+        f.shot.object_b = static_cast<oa_ref32>(c.shot_child.buffer);
+        OA_CHECK(call.arguments[0].buffer == c.shot_child.buffer);
+        sim_forward_hail_slot_38(f.shot, f.hail_hooks());
+        OA_CHECK(f.events == std::vector{Event::draw});
+    }
+    for (const auto& c : child_draw_cases) {
+        Fixture f;
+        const auto& call = child_draw_calls[c.first_call];
+        OA_CHECK(c.call_count == 1 && call.called == child_draw_calls_draw);
+        f.shot.object_b = static_cast<oa_ref32>(c.shot_child.buffer);
+        OA_CHECK(call.arguments[0].buffer == c.shot_child.buffer);
+        sim_step_hail_child(f.shot, f.hail_hooks());
+        OA_CHECK(f.events == std::vector{Event::draw});
+    }
+}
+
+void test_hail() {
+    constexpr map::CellPoint points[] = {
+        {2144911368, 52, 2143925152},
+        {2146559848, 52, 2143594296},
+        {2147414952, 52, 2141913776},
+        {2145389040, 52, 2147380744},
+        {2145389040, 52, 2147380744}
+    };
+    // At release the burst clock has already changed but the impact clock has not.
+    constexpr PulseTimes released[] = {{1, 0}, {3, 7}, {3, 30}};
+    size_t releases = 0;
+    size_t index = 0;
+    for (const auto& c : area_cases) {
+        Fixture f;
+        f.game->sim_tick = c.game_tick;
+        f.seed = c.stream_seed;
+        KingdomsHailBehavior hail{};
+        hail.particles_per_second = c.hail_rate;
+        auto& s = f.shot;
+        s.pos_a = static_cast<int32_t>(c.shot_x);
+        s.pos_b = static_cast<int32_t>(c.shot_y);
+        s.pos_c = static_cast<int32_t>(c.shot_z);
+        s.object_b = static_cast<oa_ref32>(c.shot_child.buffer);
+        s.next_tick = c.shot_end;
+        put(s.block_after_tick, PulseTimes{c.shot_first, c.shot_second});
+        auto& w = f.weapons[1];
+        w.area_of_effect = c.weapon_area;
+        w.weapon_art = c.weapon_art;
+        w.explosion_class = static_cast<int32_t>(c.weapon_explosion);
+        w.smoke_delay = static_cast<int32_t>(c.weapon_delay);
+        w.flags = c.weapon_flags;
+        auto expected = after(s, c, area_changes, area_shot);
+        std::vector<Event> order;
+        const AreaCall* burst = nullptr;
+        for (const auto& call : std::span{area_calls}.subspan(c.first_call, c.call_count)) {
+            switch (call.called) {
+            case area_calls_stream:
+                break;
+            case area_calls_burst:
+                order.push_back(Event::burst);
+                burst = &call;
+                break;
+            case area_calls_reap:
+                order.push_back(Event::reap);
+                f.remain = static_cast<uint8_t>(call.result.offset);
+                break;
+            case area_calls_release:
+                order.push_back(Event::release);
+                expected.object_b = 0;
+                break;
+            case area_calls_impact:
+                order.push_back(Event::impact);
+                break;
+            }
+        }
+        sim_pulse_area_shot(hail, s, f.env, f.hail_hooks());
+        compare(c.name, expected, s);
+        OA_CHECK(f.events == order && !f.score);
+        OA_CHECK(f.seed == after(c.stream_seed, c, area_changes, area_stream, 20));
+        if (!f.remain)
+            compare(c.name, released[releases++], f.at_release);
+        if (burst) {
+            const auto& a = burst->arguments;
+            OA_CHECK(f.count == a[1].offset && f.art == a[3].offset);
+            OA_CHECK(f.explosion == a[4].offset && static_cast<uint32_t>(f.delay) == a[5].offset);
+            compare(c.name, points[index++], f.point);
+        }
+    }
+    OA_CHECK(index == std::size(points));
+    OA_CHECK(releases == std::size(released));
+}
+
+void check_score(Fixture& f, const auto& c) {
+    auto& victim = f.victim;
+    victim = {};
+    victim.motion = c.unit_motion;
+    victim.def = 1;
+    victim.seat_byte = c.unit_seat;
+    f.defs[1].capability_flags = c.definition_capabilities;
+    OA_CHECK(f.shot.owner_byte == c.shot_seat);
+    f.seed = c.runtime_seed;
+    auto expected_seed = c.runtime_seed;
+    if constexpr (requires { c.first_call; }) {
+        const auto& level = score_freeze_calls[c.first_call];
+        const auto& state = score_freeze_calls[c.first_call + 1];
+        OA_CHECK(c.call_count == 2 && level.called == score_freeze_calls_level);
+        OA_CHECK(level.arguments[0].buffer == c.input_unit.buffer);
+        OA_CHECK(
+            state.called == score_freeze_calls_state && state.result.buffer == score_freeze_runtime
+        );
+        f.level = static_cast<int32_t>(level.result.offset);
+        expected_seed = after(c.runtime_seed, c, score_freeze_changes, score_freeze_runtime, 20);
+    }
+    f.level_calls = 0;
+    const auto result = f.score(&f.env, f.shot, victim, std::bit_cast<float>(c.scale));
+    OA_CHECK(result == c.result);
+    OA_CHECK(f.seed == expected_seed);
+    if constexpr (requires { c.first_call; })
+        OA_CHECK(f.level_calls == 1);
+    else
+        OA_CHECK(f.level_calls == 0);
+}
+
+void test_beam(
+    const auto& cases, const auto& calls, const auto& changes, auto pulse, const auto& scores
+) {
+    for (const auto& c : cases) {
+        Fixture f;
+        f.owner.flags = c.unit_flags;
+        f.owner.pos_x = static_cast<int32_t>(c.unit_x);
+        f.owner.pos_y = static_cast<int32_t>(c.unit_y);
+        f.owner.pos_z = static_cast<int32_t>(c.unit_z);
+        f.game->sim_tick = c.game_tick;
+        f.seed = c.stream_seed;
+        f.weapons[1].area_of_effect = c.weapon_area;
+        put(f.shot.block_after_tick, PulseTimes{c.shot_due, c.shot_stamp});
+        put(f.shot.block_after_objects, c.shot_index);
+        const auto expected = after(f.shot, c, changes, c.arg_shot.buffer);
+        std::vector<Event> order;
+        bool struck = false;
+        int64_t radius = 0;
+        for (const auto& call : std::span{calls}.subspan(c.first_call, c.call_count)) {
+            switch (static_cast<int>(call.called)) {
+            case convert_calls_release:
+                order.push_back(Event::release);
+                break;
+            case convert_calls_impact:
+                order.push_back(Event::impact);
+                struck = call.arguments[4].buffer == -3;
+                break;
+            case convert_calls_visit:
+                order.push_back(Event::visit);
+                radius = call.arguments[1].offset;
+                break;
+            case convert_calls_discard:
+                if (call.arguments[0].buffer == convert_list)
+                    f.count = 5;
+                break;
+            }
+        }
+        pulse(f.shot, f.env, f.beam_hooks());
+        compare(c.name, expected, f.shot);
+        OA_CHECK(f.events == order && f.radius == radius);
+        OA_CHECK(f.seed == after(c.stream_seed, c, changes, convert_stream, 20));
+        OA_CHECK((f.score != nullptr) == struck);
+        if (f.score) {
+            for (const auto& score : scores)
+                check_score(f, score);
+        }
+    }
+}
+
+#ifndef _WIN32
+void check_stop(const auto& run) {
+    const auto child = fork();
+    if (child == 0) {
+        std::signal(SIGABRT, [](int) { _exit(77); });
+        run();
+        _exit(0);
+    }
+    OA_CHECK(child > 0);
+    if (child > 0) {
+        int status{};
+        OA_CHECK(waitpid(child, &status, 0) == child);
+        OA_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 77);
+    }
+}
+
+void test_missing_records() {
+    Fixture f;
+    KingdomsSide side{};
+    LaunchSide entries[] = {{&side, 0}};
+    LaunchSite site{};
+    site.sides = entries;
+    f.weapons[1].flags = 0x40000;
+    const auto launch = [&] { sim_launch_ground_shot({}, f.shot, f.owner, {}, site, f.env, {}); };
+    f.owner.def = 1;
+    // Give both excluded slots a valid side so a bad definition cannot
+    // be mistaken for a missing side. Only slot 1 belongs to the table.
+    for (auto& def : f.defs)
+        def.side = 1;
+    for (auto ref : {0u, 2u}) {
+        check_stop([&] {
+            f.shot.weapon = ref;
+            launch();
+        });
+        check_stop([&] {
+            f.owner.def = ref;
+            launch();
+        });
+        check_stop([&] {
+            f.defs[1].side = ref;
+            launch();
+        });
+    }
+    check_stop([&] { sim_step_hail_child(f.shot, {}); });
+    f.env.calls.start_art = nullptr;
+    check_stop([&] { sim_arm_shot_effect({}, f.shot, f.env); });
+}
+#endif
+
+void test_ground() {
+    for (const auto& c : ground_cases) {
+        Fixture f;
+        f.game->sim_tick = c.game_tick;
+        f.owner.pos_x = static_cast<int32_t>(c.unit_x);
+        f.owner.pos_z = static_cast<int32_t>(c.unit_z);
+        f.owner.def = 1;
+        f.owner.script_machine = 7;
+        f.defs[1].side = 1;
+        KingdomsSide side{};
+        side.nimbus = c.side_nimbus;
+        LaunchSide sides[] = {{&side, 0}};
+        LaunchSite site{};
+        site.sides = sides;
+        auto& w = f.weapons[1];
+        w.flags = c.weapon_flags;
+        w.velocity_step = c.weapon_step;
+        w.velocity_divisor = static_cast<int32_t>(c.weapon_count);
+        w.nimbus_time = static_cast<int32_t>(c.weapon_delay);
+        KingdomsWanderingBehavior wander{};
+        wander.max_variation = static_cast<int32_t>(c.wander_variation);
+        KingdomsWeaponSlot slot{};
+        slot.aim_a = c.slot_a;
+        slot.aim_b = c.slot_b;
+        auto& s = f.shot;
+        s.pos_a = static_cast<int32_t>(c.shot_target_x);
+        s.pos_c = static_cast<int32_t>(c.shot_target_z);
+        WanderPath path{};
+        path.base_y = static_cast<int32_t>(c.shot_base_y);
+        put(s.block_after_wander_seed, path);
+        const auto expected = after(s, c, ground_changes, ground_shot);
+        FlightHooks calls{};
+        calls.context = &f;
+        calls.start_nimbus = [](void* context, oa_ref32 machine, oa_ref32 art, int32_t frame) {
+            auto& f = Fixture::get(context);
+            OA_CHECK(machine == 7 && frame == 0);
+            f.events.push_back(Event::nimbus);
+            f.art = art;
+        };
+        sim_launch_ground_shot(wander, s, f.owner, slot, site, f.env, calls);
+        compare(c.name, expected, s);
+        OA_CHECK(f.events.size() == c.call_count);
+        if (c.call_count)
+            OA_CHECK(f.art == ground_calls[c.first_call].arguments[1].offset);
+    }
+}
+
+void test_wander(const auto& cases, const auto& calls, const auto& changes, bool arm) {
+    for (const auto& c : cases) {
+        Fixture f;
+        f.game->sim_tick = c.game_tick;
+        f.owner.flags = c.unit_flags;
+        f.weapons[1].velocity_divisor = static_cast<int32_t>(c.weapon_steps);
+        f.clear = std::string_view(c.name) == "ready" || std::string_view(c.name) == "finished";
+        KingdomsWanderingBehavior wander{};
+        wander.wander_start_art = c.wander_start;
+        wander.wander_loop_art = c.wander_loop;
+        wander.wander_end_art = c.wander_end;
+        wander.wander_duration = static_cast<int32_t>(c.wander_duration);
+        wander.variation_time = static_cast<int32_t>(c.wander_interval);
+        auto& s = f.shot;
+        s.live_x = static_cast<int32_t>(c.shot_x);
+        s.live_y = static_cast<int32_t>(c.shot_y);
+        s.live_z = static_cast<int32_t>(c.shot_z);
+        s.step_component_a = static_cast<int32_t>(c.shot_dx);
+        s.step_y = static_cast<int32_t>(c.shot_dy);
+        s.step_component_b = static_cast<int32_t>(c.shot_dz);
+        s.tick = c.shot_due;
+        s.next_tick = c.shot_end;
+        s.ready_tick = c.shot_ready;
+        s.wander_seed = c.shot_seed;
+        put(s.weapon_art_state, KingdomsFeatureCursor{0, 0, 0, {}, c.shot_art});
+        put(s.block_after_wander_seed,
+            WanderPath{
+                std::bit_cast<float>(c.shot_spread_x),
+                std::bit_cast<float>(c.shot_spread_z),
+                static_cast<int32_t>(c.shot_base_x),
+                static_cast<int32_t>(c.shot_base_y),
+                static_cast<int32_t>(c.shot_base_z),
+                {}
+            });
+        const auto expected = after(s, c, changes, c.arg_shot.buffer);
+        std::vector<Event> order;
+        int64_t art = 0;
+        for (const auto& call : std::span{calls}.subspan(c.first_call, c.call_count)) {
+            switch (static_cast<int>(call.called)) {
+            case phased_calls_start:
+                order.push_back(Event::start);
+                art = call.arguments[1].offset;
+                break;
+            case phased_calls_advance:
+                order.push_back(Event::advance);
+                break;
+            case phased_calls_release:
+                order.push_back(Event::release);
+                break;
+            case phased_calls_impact:
+                order.push_back(Event::impact);
+                break;
+            }
+        }
+        if (arm)
+            sim_arm_shot_effect(wander, s, f.env);
+        else
+            sim_step_phased_shot(wander, s, f.env);
+        compare(c.name, expected, s);
+        OA_CHECK(order == f.events && f.art == art && !f.score);
+    }
+}
+
+} // namespace
+
+int main() {
+#ifndef _WIN32
+    test_missing_records();
+#endif
+    test_attach();
+    test_dispatch();
+    test_hail();
+    test_beam(
+        convert_cases, convert_calls, convert_changes, sim_pulse_convert_beam, score_mind_cases
+    );
+    test_beam(
+        freeze_cases, freeze_calls, freeze_changes, sim_pulse_kind15_beam, score_freeze_cases
+    );
+    test_ground();
+    test_wander(arm_cases, arm_calls, arm_changes, true);
+    test_wander(phased_cases, phased_calls, phased_changes, false);
+    return oa::test::check_exit_status();
+}

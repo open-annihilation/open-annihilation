@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Kingdoms mission and skirmish rules: the mission file, the map script,
-// and one victory scan. Each group lives in its own header.
+// mission outcomes and one victory scan. Each group lives in its own header.
 #pragma once
 
 #include "oa/kingdoms/sim/scenario/map_script.hpp"
+#include "oa/kingdoms/sim/scenario/mission_end.hpp"
 #include "oa/kingdoms/sim/scenario/mission_files.hpp"
+#include "oa/kingdoms/sim/scenario/mission_state.hpp"
 #include "oa/kingdoms/sim/scenario/victory.hpp"
 
 #include <string_view>

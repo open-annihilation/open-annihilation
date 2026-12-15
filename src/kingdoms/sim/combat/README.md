@@ -32,3 +32,19 @@ ends play.
 `FlightHooks` supplies weapon dispatch, the nimbus picture and the particle
 grid. `kingdoms-sim-combat-flight` checks the paths through launch, contact,
 expiry and release, including picture order and changes to aim and shot records.
+
+`pulses.hpp` covers hail, conversion and freeze beams, and wandering shots.
+Hail can still strike for twenty ticks after the last burst. A beam revisits
+the area every five ticks, picking a point near its owner when no foreign unit
+qualifies. A wandering shot moves before changing direction, and keeps moving
+while its last picture plays. The match supplies the hail list, picture calls
+and map visits. Missing calls end play. `kingdoms-sim-combat-pulses` checks
+the clocks, draw order, impact handlers and changes to the shot and emitter.
+
+`hits.hpp` handles received hits, paralysis orders and weapon targets.
+A change in a weapon's busy bit calls `TargetHooks::clear_weapon_target`.
+The match must supply target clearing, the script machine, scripts and spray
+effects. A missing call ends play when reached. A lethal hit on a remote
+unit can spray blood twice, with HitByWeapon between the sprays.
+`kingdoms-sim-combat-hits` checks slot order, target ids, order duration,
+health, kill credit, construction progress and the order of effects.

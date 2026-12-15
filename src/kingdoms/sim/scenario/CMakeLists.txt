@@ -6,21 +6,29 @@
 add_library(oa-kingdoms-sim-scenario
   src/sim-mission-01.cpp
   src/sim-mission-02.cpp
-  src/sim-mission-03.cpp)
+  src/sim-mission-03.cpp
+  src/sim-mission-04.cpp
+  src/sim-mission-05.cpp
+  src/sim-mission-07.cpp)
 add_library(oa::kingdoms::sim::scenario ALIAS oa-kingdoms-sim-scenario)
 target_include_directories(oa-kingdoms-sim-scenario PUBLIC include)
 target_link_libraries(oa-kingdoms-sim-scenario
   PUBLIC
+    oa::base::rand15
     oa::kingdoms::core::unit
     oa::kingdoms::core::game
     oa::data::save_bank
+    oa::kingdoms::sim::ai
+    oa::kingdoms::sim::combat
     oa::kingdoms::sim::core
     oa::kingdoms::sim::map
     oa::kingdoms::sim::orders
+    oa::kingdoms::sim::script
     oa::kingdoms::sim::visibility
   PRIVATE
+    oa::base::bytes
+    oa::kingdoms::sim::health
     oa::base::game_math
-    oa::base::rand15
     oa::data::mission_bind
     oa::formats::tdf
     oa::sim::victory
@@ -42,4 +50,18 @@ if(BUILD_TESTING)
       oa-test-support
       oa-options)
   add_test(NAME kingdoms-sim-scenario COMMAND oa-kingdoms-sim-scenario-test)
+  add_executable(oa-kingdoms-sim-scenario-state-test tests/sim-mission-04_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-scenario-state-test
+    PRIVATE oa-kingdoms-sim-scenario oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-scenario-state COMMAND oa-kingdoms-sim-scenario-state-test)
+
+  add_executable(oa-kingdoms-sim-scenario-end-test tests/sim-mission-05_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-scenario-end-test
+    PRIVATE oa-kingdoms-sim-scenario oa::base::text oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-scenario-end COMMAND oa-kingdoms-sim-scenario-end-test)
+
+  add_executable(oa-kingdoms-sim-scenario-placements-test tests/sim-mission-07_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-scenario-placements-test
+    PRIVATE oa-kingdoms-sim-scenario oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-scenario-placements COMMAND oa-kingdoms-sim-scenario-placements-test)
 endif()

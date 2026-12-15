@@ -40,6 +40,7 @@ constexpr std::string_view k_expected[] = {
     "net_accept_unit_name_list",
     "net_send_unit_state",
     "net_write_unit_full_state",
+    "net_init_packet_field_table",
 };
 
 constexpr uint16_t k_lengths[] = {
