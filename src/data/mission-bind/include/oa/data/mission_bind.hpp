@@ -30,9 +30,9 @@ template <typename File>
 ///
 /// @param file mission record
 /// @return the name field
-template <typename File>
+template <typename File, auto Name = &File::mission_name>
 [[nodiscard]] const char* mission_name(const File* file) noexcept {
-    return file->mission_name;
+    return file->*Name;
 }
 
 /// Returns the mission file's size.
@@ -134,6 +134,57 @@ prefix_nocase(const char* text, const char* prefix, std::size_t length) noexcept
     return true;
 }
 
+/// Stores a mission in owned tables with native string pointers.
+template <typename File, typename Unit, typename Rule, typename Feature>
+struct OwnedTables {
+    /// Reserves the units and their strings together.
+    ///
+    /// @param[out] file owner of the new unit table
+    /// @param count number of units
+    /// @param bytes combined size of the table and its string pool
+    /// @param[out] strings start of the string pool on success
+    /// @return the unit array, or null on failure
+    Unit* units(File& file, uint32_t count, std::size_t bytes, char*& strings) const noexcept {
+        auto* block = static_cast<uint8_t*>(std::calloc(1, bytes));
+        if (block == nullptr)
+            return nullptr;
+        file.units = reinterpret_cast<Unit*>(block);
+        strings = reinterpret_cast<char*>(block + count * sizeof(Unit));
+        return file.units;
+    }
+
+    /// Points the unit at its three strings within the pool.
+    ///
+    /// @param[out] unit placement being read
+    /// @param names unit name, identifier and initial mission
+    void set_names(Unit& unit, const char* const* names) const noexcept {
+        unit.unit_name = names[0];
+        unit.ident = names[1];
+        unit.initial_mission = names[2];
+    }
+
+    /// Reserves a new start table.
+    ///
+    /// @param[out] file owner of the table
+    /// @param count number of rules
+    /// @return the rules, or null on failure
+    Rule* rules(File& file, uint32_t count) const noexcept {
+        file.rules = static_cast<Rule*>(std::calloc(count != 0 ? count : 1, sizeof(Rule)));
+        return file.rules;
+    }
+
+    /// Replaces the feature table.
+    ///
+    /// @param[in,out] file owner of the table
+    /// @param count number of features
+    /// @return the features, or null on failure
+    Feature* features(File& file, uint32_t count) const noexcept {
+        std::free(file.features);
+        file.features = static_cast<Feature*>(std::calloc(count != 0 ? count : 1, sizeof(Feature)));
+        return file.features;
+    }
+};
+
 /// Reads the schema's units, start positions and features into the caller's tables.
 ///
 /// A schema that is not under the global header leaves the tables alone and
@@ -150,10 +201,21 @@ prefix_nocase(const char* text, const char* prefix, std::size_t length) noexcept
 /// @param schema_name schema section under the global header
 /// @param[in,out] ota parsed mission file
 /// @param units_section name of the units block
+/// @param storage supplies the three arrays and binds strings to unit records
 /// @return false when the unit block cannot be allocated
-template <typename File, typename Unit, typename Rule, typename Feature, typename Policy>
+template <
+    typename File,
+    typename Unit,
+    typename Rule,
+    typename Feature,
+    typename Policy,
+    typename Storage = OwnedTables<File, Unit, Rule, Feature>>
 bool parse_schema(
-    File* file, const char* schema_name, oa::formats::tdf::Document* ota, const char* units_section
+    File* file,
+    const char* schema_name,
+    oa::formats::tdf::Document* ota,
+    const char* units_section,
+    Storage storage = {}
 ) noexcept {
     oa::formats::tdf::reset_cursor(ota);
     if (!oa::formats::tdf::select_section(ota, "globalheader") ||
@@ -175,38 +237,46 @@ bool parse_schema(
                 ))
                 pool += static_cast<uint32_t>(std::strlen(scratch)) + 1;
     file->unit_count = static_cast<int32_t>(unit_count);
-    auto* block = static_cast<uint8_t*>(
-        std::calloc(1, unit_block_bytes(pool, unit_count, Policy::pool_granule, sizeof(Unit)))
+    char* strings{};
+    Unit* rows = storage.units(
+        *file,
+        unit_count,
+        unit_block_bytes(pool, unit_count, Policy::pool_granule, sizeof(Unit)),
+        strings
     );
-    if (block == nullptr) {
+    if (strings == nullptr) {
         file->unit_count = 0;
         return false;
     }
-    file->units = reinterpret_cast<Unit*>(block);
-    char* strings = reinterpret_cast<char*>(block + unit_count * sizeof(Unit));
     for (uint32_t i = 0; i < unit_count; ++i) {
-        Unit& unit = file->units[i];
+        Unit& unit = rows[i];
         const oa::formats::tdf::Block* entry = oa::formats::tdf::child_at(units, i);
-        const char** targets[] = {&unit.unit_name, &unit.ident, &unit.initial_mission};
+        const char* names[3]{};
         for (std::size_t k = 0; k < 3; ++k) {
             if (oa::formats::tdf::get_string(
                     entry, kUnitStrings[k], scratch, sizeof(scratch), ""
                 )) {
                 const std::size_t length = std::strlen(scratch);
                 std::memcpy(strings, scratch, length + 1);
-                *targets[k] = strings;
+                names[k] = strings;
                 strings += length + 1;
-            } else {
-                *targets[k] = nullptr;
             }
         }
-        unit.x = placed_horizontal(
+        storage.set_names(unit, names);
+        const int32_t x = placed_horizontal(
             oa::formats::tdf::get_int(entry, "XPos", 0), Policy::horizontal_scale(*file)
         );
-        unit.y = placed_vertical(oa::formats::tdf::get_int(entry, "YPos", 0));
-        unit.z = placed_horizontal(
+        const int32_t y = placed_vertical(oa::formats::tdf::get_int(entry, "YPos", 0));
+        const int32_t z = placed_horizontal(
             oa::formats::tdf::get_int(entry, "ZPos", 0), Policy::horizontal_scale(*file)
         );
+        if constexpr (requires { unit.position; }) {
+            unit.position = {x, y, z};
+        } else {
+            unit.x = x;
+            unit.y = y;
+            unit.z = z;
+        }
         unit.angle = placed_angle(oa::formats::tdf::get_int(entry, "Angle", 0));
         unit.player = static_cast<uint8_t>(oa::formats::tdf::get_int(entry, "Player", 0));
         if (unit.player == 0)
@@ -214,6 +284,9 @@ bool parse_schema(
         Policy::note_player(file, unit.player);
         unit.health_percent =
             static_cast<int16_t>(oa::formats::tdf::get_int(entry, "HealthPercentage", 100));
+        if constexpr (requires { unit.mana_percent; })
+            unit.mana_percent =
+                static_cast<int16_t>(oa::formats::tdf::get_int(entry, "ManaPercentage", 0));
         unit.build_priority =
             static_cast<int16_t>(oa::formats::tdf::get_int(entry, "BuildPriority", 0));
         unit.creation_countdown = oa::formats::tdf::get_int(entry, "CreationCountdown", 0);
@@ -238,18 +311,24 @@ bool parse_schema(
     const oa::formats::tdf::Block* specials = oa::formats::tdf::find_child(schema, "specials");
     const uint32_t rule_count = oa::formats::tdf::child_count(specials);
     file->rule_count = static_cast<int32_t>(rule_count);
-    file->rules = static_cast<Rule*>(std::calloc(rule_count != 0 ? rule_count : 1, sizeof(Rule)));
+    Rule* markers = storage.rules(*file, rule_count);
     int32_t unnumbered = 0;
-    for (uint32_t i = 0; file->rules != nullptr && i < rule_count; ++i) {
-        Rule& rule = file->rules[i];
-        rule.type = Policy::rule_none;
+    for (uint32_t i = 0; markers != nullptr && i < rule_count; ++i) {
+        Rule& rule = markers[i];
+        if constexpr (requires { rule.type; })
+            rule.type = Policy::rule_none;
+        else
+            rule.kind = Policy::rule_none;
         const oa::formats::tdf::Block* entry = oa::formats::tdf::child_at(specials, i);
         char what[0x100];
         if (!oa::formats::tdf::get_string(entry, "specialwhat", what, sizeof(what), ""))
             continue;
         if (!prefix_nocase(what, kStartPos, kStartPosLength))
             continue;
-        rule.type = Policy::rule_start;
+        if constexpr (requires { rule.type; })
+            rule.type = Policy::rule_start;
+        else
+            rule.kind = Policy::rule_start;
         rule.x = scaled_start(
             oa::formats::tdf::get_int(entry, "XPos", 0), Policy::horizontal_scale(*file)
         );
@@ -259,17 +338,19 @@ bool parse_schema(
         const char* suffix = what + kStartPosLength;
         const int32_t number =
             std::isdigit(static_cast<unsigned char>(*suffix)) ? std::atoi(suffix) : ++unnumbered;
-        rule.index = number > 0 ? number - 1 : number;
+        const int32_t index = number > 0 ? number - 1 : number;
+        if constexpr (requires { rule.index; })
+            rule.index = index;
+        else
+            rule.id = index;
     }
 
     const oa::formats::tdf::Block* features = oa::formats::tdf::find_child(schema, "features");
     const uint32_t feature_count = oa::formats::tdf::child_count(features);
     file->feature_count = static_cast<int32_t>(feature_count);
-    std::free(file->features);
-    file->features =
-        static_cast<Feature*>(std::calloc(feature_count != 0 ? feature_count : 1, sizeof(Feature)));
-    for (uint32_t i = 0; file->features != nullptr && i < feature_count; ++i) {
-        Feature& feature = file->features[i];
+    Feature* scenery = storage.features(*file, feature_count);
+    for (uint32_t i = 0; scenery != nullptr && i < feature_count; ++i) {
+        Feature& feature = scenery[i];
         const oa::formats::tdf::Block* entry = oa::formats::tdf::child_at(features, i);
         if (!oa::formats::tdf::get_string(
                 entry, "Featurename", feature.name, sizeof(feature.name), ""

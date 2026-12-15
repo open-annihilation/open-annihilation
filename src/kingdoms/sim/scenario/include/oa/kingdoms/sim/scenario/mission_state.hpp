@@ -10,6 +10,7 @@
 #include "oa/kingdoms/sim/combat/announcements.hpp"
 #include "oa/kingdoms/sim/map/areas.hpp"
 #include "oa/kingdoms/sim/scenario/map_script.hpp"
+#include "oa/kingdoms/sim/scenario/scenario_script.hpp"
 
 #include <array>
 #include <span>
@@ -45,12 +46,21 @@ struct MissionTree {
 /// The mission and its three arrays of placements.
 struct Mission {
     core::units::MissionHeader header{};
-    uint8_t before_archive[0x100]{};
+    char campaign_name[256]{};
     char strings[9][256]{}; ///< mission paths, including the scripts and AI profile
     oa_ref32 archive{};
-    uint8_t before_tree[8]{};
+    oa_ref32 document{};
+    int32_t mission_file_size{};
     MissionTree tree{};
-    uint8_t before_placements[0x3b5]{};
+    char mission_name[256]{};
+    uint8_t before_index[0x104]{};
+    int32_t mission_index{};
+    uint8_t before_kingdom[0x88]{};
+    char kingdom[128]{};
+    uint8_t before_seats[0x21]{};
+    ScenarioSeat seats[OA_KINGDOMS_PLAYER_COUNT]{};
+    int32_t cell_scale{};
+    uint8_t before_placements[8]{};
     oa_ref32 units{};
     uint32_t unit_count{};
     oa_ref32 rules{};
@@ -103,12 +113,21 @@ OA_ASSERT_OFFSET(MissionTree, section, 4);
 OA_ASSERT_OFFSET(MissionTree, key, 8);
 OA_ASSERT_SIZE(Mission, 0xee9);
 OA_ASSERT_OFFSET(Mission, header, 0);
-OA_ASSERT_OFFSET(Mission, before_archive, 4);
+OA_ASSERT_OFFSET(Mission, campaign_name, 4);
 OA_ASSERT_OFFSET(Mission, strings, 0x104);
 OA_ASSERT_OFFSET(Mission, archive, 0xa04);
-OA_ASSERT_OFFSET(Mission, before_tree, 0xa08);
+OA_ASSERT_OFFSET(Mission, document, 0xa08);
+OA_ASSERT_OFFSET(Mission, mission_file_size, 0xa0c);
 OA_ASSERT_OFFSET(Mission, tree, 0xa10);
-OA_ASSERT_OFFSET(Mission, before_placements, 0xa1c);
+OA_ASSERT_OFFSET(Mission, mission_name, 0xa1c);
+OA_ASSERT_OFFSET(Mission, before_index, 0xb1c);
+OA_ASSERT_OFFSET(Mission, mission_index, 0xc20);
+OA_ASSERT_OFFSET(Mission, before_kingdom, 0xc24);
+OA_ASSERT_OFFSET(Mission, kingdom, 0xcac);
+OA_ASSERT_OFFSET(Mission, before_seats, 0xd2c);
+OA_ASSERT_OFFSET(Mission, seats, 0xd4d);
+OA_ASSERT_OFFSET(Mission, cell_scale, 0xdc5);
+OA_ASSERT_OFFSET(Mission, before_placements, 0xdc9);
 OA_ASSERT_OFFSET(Mission, units, 0xdd1);
 OA_ASSERT_OFFSET(Mission, unit_count, 0xdd5);
 OA_ASSERT_OFFSET(Mission, rules, 0xdd9);

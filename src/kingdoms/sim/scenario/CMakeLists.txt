@@ -31,6 +31,7 @@ target_link_libraries(oa-kingdoms-sim-scenario
     oa::kingdoms::sim::health
     oa::base::game_math
     oa::data::mission_bind
+    oa::data::mission_table
     oa::formats::tdf
     oa::sim::victory
     oa-options)

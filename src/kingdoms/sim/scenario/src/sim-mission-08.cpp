@@ -6,7 +6,6 @@
 
 #include "oa/kingdoms/sim/scenario.hpp"
 
-#include <cstring>
 #include <utility>
 
 namespace oa::kingdoms::sim::scenario::mission_units {
@@ -35,7 +34,9 @@ const KingdomsUnitDef& definition(const core::units::UnitEnv& env, const Kingdom
 }
 
 /// Applies the mission's initial attributes to one newly placed unit.
-void set_attributes(KingdomsUnit& unit, const KingdomsUnitDef& def, const PlacementData& data) {
+void set_attributes(
+    KingdomsUnit& unit, const KingdomsUnitDef& def, const orders::MissionPlacement& data
+) {
     constexpr uint8_t immunity = 0x80;
     constexpr uint32_t unit_immunity = 0x2000u;
     constexpr uint32_t full_health = 100;
@@ -48,8 +49,8 @@ void set_attributes(KingdomsUnit& unit, const KingdomsUnitDef& def, const Placem
     unit.mana_current = scaled;
     if (scaled > unit.mana_max)
         unit.mana_current = unit.mana_max;
-    unit.kill_count = data.kills;
-    unit.heading = data.heading;
+    unit.kill_count = static_cast<uint16_t>(data.kills);
+    unit.heading = static_cast<uint16_t>(data.angle);
 }
 
 } // namespace
@@ -79,9 +80,7 @@ void sim_spawn_mission_units(
         );
         if (!type)
             continue;
-        PlacementData data;
-        std::memcpy(&data, row.placement, sizeof data);
-        const auto seat = static_cast<uint8_t>(data.seat - 1);
+        const auto seat = static_cast<uint8_t>(row.player - 1);
         if (seat >= OA_KINGDOMS_PLAYER_COUNT)
             continue;
         auto& env = *require(script.units, "mission units");
@@ -90,15 +89,14 @@ void sim_spawn_mission_units(
             player.index == OA_KINGDOMS_PLAYER_COUNT)
             continue;
 
-        int32_t x = data.position.x;
-        int32_t y = data.position.y;
-        int32_t z = data.position.z;
+        int32_t x = row.position.x;
+        int32_t y = row.position.y;
+        int32_t z = row.position.z;
         map::map_snap_immobile_to_cell(*type, x, y, z, *require(script.heights, "cell heights"));
-        data.position = {x, y, z};
-        std::memcpy(row.placement, &data, sizeof data);
+        row.position = {x, y, z};
         auto* unit = core::units::sim_place_unit(env, seat, type->id, x, y, z, 1, 1, 0, 0, 1);
         if (unit) {
-            set_attributes(*unit, definition(env, *unit), data);
+            set_attributes(*unit, definition(env, *unit), row);
             scratch[i] = unit;
         }
     }
@@ -107,10 +105,9 @@ void sim_spawn_mission_units(
         rows.first(mission.unit_count), scratch.first(mission.unit_count), names, count
     };
     for (int32_t i = 0; i < count; ++i) {
-        PlacementData data;
-        std::memcpy(&data, rows[i].placement, sizeof data);
+        const auto initial_mission = rows[i].initial_mission;
         auto* unit = scratch[i];
-        if (!data.orders || !unit)
+        if (!initial_mission || !unit)
             continue;
         const auto& def = definition(*script.units, *unit);
         std::span<const int16_t> build_ids{};
@@ -125,7 +122,7 @@ void sim_spawn_mission_units(
             *unit,
             def,
             build_ids,
-            text(names, data.orders),
+            text(names, initial_mission),
             placed,
             script.mission_scale
         );

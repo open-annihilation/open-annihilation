@@ -33,7 +33,16 @@ struct OrderChoiceView;
 struct MissionPlacement {
     oa_ref32 unit_name{};
     oa_ref32 identifier{};
-    uint8_t placement[32]{};
+    oa_ref32 initial_mission{};
+    map::CellPoint position{};
+    int16_t angle{};
+    int16_t health_percent{};
+    int16_t mana_percent{};
+    int16_t kills{};
+    int32_t creation_countdown{};
+    int16_t build_priority{};
+    uint8_t player{};
+    uint8_t flags{};
 };
 
 /// Activity callbacks form a linked list. A node can have no object.
@@ -48,6 +57,16 @@ struct UnitCallbackNode {
 OA_ASSERT_SIZE(MissionPlacement, 0x28);
 OA_ASSERT_OFFSET(MissionPlacement, unit_name, 0);
 OA_ASSERT_OFFSET(MissionPlacement, identifier, 4);
+OA_ASSERT_OFFSET(MissionPlacement, initial_mission, 8);
+OA_ASSERT_OFFSET(MissionPlacement, position, 12);
+OA_ASSERT_OFFSET(MissionPlacement, angle, 24);
+OA_ASSERT_OFFSET(MissionPlacement, health_percent, 26);
+OA_ASSERT_OFFSET(MissionPlacement, mana_percent, 28);
+OA_ASSERT_OFFSET(MissionPlacement, kills, 30);
+OA_ASSERT_OFFSET(MissionPlacement, creation_countdown, 32);
+OA_ASSERT_OFFSET(MissionPlacement, build_priority, 36);
+OA_ASSERT_OFFSET(MissionPlacement, player, 38);
+OA_ASSERT_OFFSET(MissionPlacement, flags, 39);
 OA_ASSERT_SIZE(UnitCallbackNode, 0x10);
 OA_ASSERT_OFFSET(UnitCallbackNode, next, 8);
 OA_ASSERT_OFFSET(UnitCallbackNode, object, 0xc);

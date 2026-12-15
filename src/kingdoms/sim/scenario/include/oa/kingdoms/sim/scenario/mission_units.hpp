@@ -9,36 +9,6 @@
 
 namespace oa::kingdoms::sim::scenario::mission_units {
 
-#pragma pack(push, 1)
-
-/// The placement payload after the name and identifier in orders::MissionPlacement.
-struct PlacementData {
-    oa_ref32 orders{};
-    map::CellPoint position{}; ///< 16.16 map coordinates
-    uint16_t heading{};
-    int16_t health_percent{};
-    int16_t mana_percent{};
-    uint16_t kills{};
-    int32_t creation_countdown{};
-    int16_t build_priority{};
-    uint8_t seat{}; ///< one-based
-    uint8_t flags{};
-};
-
-#pragma pack(pop)
-
-OA_ASSERT_SIZE(PlacementData, 32);
-OA_ASSERT_OFFSET(PlacementData, orders, 0);
-OA_ASSERT_OFFSET(PlacementData, position, 4);
-OA_ASSERT_OFFSET(PlacementData, heading, 16);
-OA_ASSERT_OFFSET(PlacementData, health_percent, 18);
-OA_ASSERT_OFFSET(PlacementData, mana_percent, 20);
-OA_ASSERT_OFFSET(PlacementData, kills, 22);
-OA_ASSERT_OFFSET(PlacementData, creation_countdown, 24);
-OA_ASSERT_OFFSET(PlacementData, build_priority, 28);
-OA_ASSERT_OFFSET(PlacementData, seat, 30);
-OA_ASSERT_OFFSET(PlacementData, flags, 31);
-
 /// Returns one of the mission's optional strings.
 ///
 /// @param mission selected mission with terminated strings

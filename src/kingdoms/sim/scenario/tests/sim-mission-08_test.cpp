@@ -1534,20 +1534,18 @@ struct Start {
         mission.unit_count = static_cast<uint32_t>(c.mission_count);
         rows[0].unit_name = c.rows_type;
         rows[1].unit_name = c.rows_second_type;
-        PlacementData a{};
-        a.orders = c.rows_orders;
+        auto& a = rows[0];
+        a.initial_mission = c.rows_orders;
         a.position = {c.rows_point[0], c.rows_point[1], c.rows_point[2]};
-        a.heading = c.rows_heading;
+        a.angle = static_cast<int16_t>(c.rows_heading);
         a.health_percent = c.rows_health;
         a.mana_percent = c.rows_mana;
-        a.kills = c.rows_kills;
-        a.seat = c.rows_seat;
+        a.kills = static_cast<int16_t>(c.rows_kills);
+        a.player = c.rows_seat;
         a.flags = c.rows_flags;
-        std::memcpy(rows[0].placement, &a, sizeof a);
-        PlacementData b{};
-        b.orders = c.rows_second_orders;
-        b.seat = c.rows_second_seat;
-        std::memcpy(rows[1].placement, &b, sizeof b);
+        auto& b = rows[1];
+        b.initial_mission = c.rows_second_orders;
+        b.player = c.rows_second_seat;
         type.id = c.kind_id;
         defs[1].id = 1;
         defs[1].max_damage = c.live_damage;
@@ -1693,8 +1691,7 @@ void map_snap_immobile_to_cell(
     OA_CHECK(call.arguments[0].buffer == mission_spawn_kind);
     OA_CHECK(call.arguments[1].buffer == mission_spawn_rows);
     OA_CHECK(call.arguments[1].offset == 12 + 40 * static_cast<int64_t>(t.current));
-    PlacementData data;
-    std::memcpy(&data, t.rows[t.current].placement, sizeof data);
+    const auto& data = t.rows[t.current];
     OA_CHECK(x == data.position.x && y == data.position.y && z == data.position.z);
     x = 0x180000;
     y = 0x30000;
@@ -1728,8 +1725,7 @@ KingdomsUnit* sim_place_unit(
     const int64_t args[]{x, y, z, selector, merge, slot, count_gate, pool};
     for (size_t i = 0; i < 8; ++i)
         OA_CHECK(args[i] == call.arguments[i + 2].offset);
-    PlacementData data;
-    std::memcpy(&data, t.rows[t.current].placement, sizeof data);
+    const auto& data = t.rows[t.current];
     OA_CHECK(data.position.x == x && data.position.y == y && data.position.z == z);
     if (call.result.buffer == -1)
         return nullptr;

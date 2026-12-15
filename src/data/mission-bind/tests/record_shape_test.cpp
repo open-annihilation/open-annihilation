@@ -14,6 +14,27 @@
 #include <cstring>
 #include <string>
 
+#ifdef OA_CHECK_MISSION_TABLES
+namespace {
+volatile std::size_t reserved_bytes{};
+void* volatile previous_features{};
+} // namespace
+
+extern "C" void* __real_calloc(std::size_t count, std::size_t size);
+extern "C" void __real_free(void* data);
+
+extern "C" void* __wrap_calloc(std::size_t count, std::size_t size) {
+    reserved_bytes = count * size;
+    return __real_calloc(count, size);
+}
+
+extern "C" void __wrap_free(void* data) {
+    if (data == previous_features)
+        previous_features = nullptr;
+    __real_free(data);
+}
+#endif
+
 namespace {
 
 struct ToyFile {
@@ -100,6 +121,36 @@ void release(ToyFile& file) {
     file.features = nullptr;
 }
 
+#ifdef OA_CHECK_MISSION_TABLES
+/// Even an empty table owns one row. Only scenery replaces an earlier allocation.
+void check_owned_tables() {
+    oa::data::mission_bind::OwnedTables<ToyFile, ToyUnit, ToyRule, ToyFeature> tables;
+    ToyFile file{};
+    char* strings{};
+    auto* units = tables.units(file, 1, 4096, strings);
+    OA_CHECK(reserved_bytes == 4096);
+    OA_CHECK(units != nullptr && units == file.units);
+    OA_CHECK(units != nullptr && strings == reinterpret_cast<char*>(units + 1));
+    auto* rules = tables.rules(file, 0);
+    OA_CHECK(reserved_bytes == sizeof(ToyRule));
+    OA_CHECK(rules != nullptr && rules == file.rules);
+    std::free(rules);
+    file.rules = nullptr;
+    rules = tables.rules(file, 3);
+    OA_CHECK(reserved_bytes == 3 * sizeof(ToyRule));
+    OA_CHECK(rules != nullptr && rules == file.rules);
+    auto* features = tables.features(file, 0);
+    OA_CHECK(reserved_bytes == sizeof(ToyFeature));
+    OA_CHECK(features != nullptr && features == file.features);
+    previous_features = features;
+    features = tables.features(file, 2);
+    OA_CHECK(reserved_bytes == 2 * sizeof(ToyFeature));
+    OA_CHECK(previous_features == nullptr);
+    OA_CHECK(features != nullptr && features == file.features);
+    release(file);
+}
+#endif
+
 const char* kScaled = R"([globalheader]
 {
 [schema]
@@ -163,6 +214,9 @@ Player=2;
 } // namespace
 
 int main() {
+#ifdef OA_CHECK_MISSION_TABLES
+    check_owned_tables();
+#endif
     using oa::data::mission_bind::mission_file_size;
     using oa::data::mission_bind::mission_index;
     using oa::data::mission_bind::mission_name;
