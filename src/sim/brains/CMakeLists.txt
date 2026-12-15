@@ -32,6 +32,7 @@ add_library(oa-sim-brains src/seat.cpp src/profile.cpp src/read_only.cpp src/lua
   src/check.cpp src/handles.cpp src/lua_me.cpp src/events.cpp src/deliver.cpp src/classic.cpp
   src/random.cpp src/timers.cpp src/definitions.cpp src/lua_defs.cpp src/lua_chat.cpp
   src/failure.cpp src/save.cpp src/report.cpp src/lua_profile.cpp src/lua_map.cpp src/reach.cpp src/route.cpp src/lua_sight.cpp
+  src/lua_terrain.cpp
   src/lua_orders.cpp src/lua_sites.cpp src/lua_networks.cpp src/lua_grids.cpp
   src/lua_unit_sets.cpp src/seat_calls.cpp
   src/shadow.cpp src/logs.cpp src/lua_record.cpp src/lua_counts.cpp src/lua_debug.cpp
@@ -191,6 +192,15 @@ if(BUILD_TESTING)
     oa-base-sha256 oa-test-match oa-options oa-sim-state-hash)
   add_test(NAME sim-brains-map COMMAND oa-sim-brains-map-test)
   set_tests_properties(sim-brains-map PROPERTIES TIMEOUT 180)
+
+  # The terrain calls of game.map against the match's own sight, reach and
+  # digest. The made-up brain is terrain-reader.
+  add_executable(oa-sim-brains-terrain-test tests/terrain_test.cpp)
+  target_include_directories(oa-sim-brains-terrain-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_link_libraries(oa-sim-brains-terrain-test PRIVATE oa-sim-brains oa-sim-unit-movement
+    oa-base-sha256 oa-test-match oa-options oa-sim-state-hash)
+  add_test(NAME sim-brains-terrain COMMAND oa-sim-brains-terrain-test)
+  set_tests_properties(sim-brains-terrain PROPERTIES TIMEOUT 180)
 
   # Orders a seated brain gives, beside the same calls from C++. The made-up
   # brain is order-giver.

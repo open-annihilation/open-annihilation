@@ -1492,6 +1492,17 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     [[nodiscard]] bool
     seat_sees_point(uint8_t player, const std::array<uint32_t, 3>& position) const;
 
+    /// Returns what a brain seated for a player reads to find the cells a
+    /// sight stamp would cover, without counting it: the sight grid's size,
+    /// the masks and altitude tables, the sea-level height, and the rules
+    /// the player's sight keeps, a watched player's own (set_watch_rules)
+    /// or otherwise the mapping, line-of-sight and altitude-sight bits of
+    /// Game.visibility_flags. Nothing is changed.
+    ///
+    /// @param player Player index 0..9.
+    /// @return The tables; their altitude is null when the match has none.
+    [[nodiscard]] sim::visibility_state::SightTables seat_sight_tables(uint8_t player) const;
+
     /// Tells whether a brain seated for a player has explored the terrain
     /// under a point: player_mapped for a player that is not watched, and
     /// the player's bit in the watch's own mapped words for a watched one.
@@ -2087,6 +2098,16 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @return True when in reach; false when either unit has no type or
     ///     owner.
     bool weapon_can_reach(uint16_t source, uint16_t target, uint8_t weapon);
+    /// Returns the weapon record a new unit of a type carries in one of its
+    /// slots: the type's weapon name bound in the match's weapon registry,
+    /// as a spawn binds it, read from the world's weapon table. A name the
+    /// registry does not hold binds record zero, as it does for a unit.
+    ///
+    /// @param type Unit type index.
+    /// @param weapon Weapon slot 0..2.
+    /// @return The record, or null when the type names no weapon in that
+    ///     slot, has no definition, or the type or slot is out of range.
+    [[nodiscard]] const oa::WeaponDef* type_weapon_record(uint16_t type, uint8_t weapon) const;
     /// Returns a unit's own pick for its orders: the implicit slot-0 search,
     /// and only while it fires at will.
     ///

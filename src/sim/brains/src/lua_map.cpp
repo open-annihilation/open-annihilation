@@ -3,11 +3,13 @@
 
 // game.map: the match map a brain can read, whether two points lie in one
 // movement region, and an estimate of the route between them. The estimate
-// does not change the movement map or any unit.
+// does not change the movement map or any unit. The terrain calls (sight,
+// heights and weapon reach) are in lua_terrain.cpp.
 #include "class_match.hpp"
 #include "internal.hpp"
 #include "reach.hpp"
 #include "route.hpp"
+#include "terrain.hpp"
 
 #include "handles_internal.hpp"
 #include "lua_game.hpp"
@@ -1099,6 +1101,10 @@ static int map_index(lua_State* lua) {
         lua_pushcfunction(lua, method_route);
         return 1;
     }
+    if (const lua_CFunction terrain = terrain_method(key, length)) {
+        lua_pushcfunction(lua, terrain);
+        return 1;
+    }
     Seat* seat = seat_of(lua);
     if (seat == nullptr) {
         lua_pushnil(lua);
@@ -1113,6 +1119,8 @@ static int map_index(lua_State* lua) {
         lua_pushnil(lua);
         return 1;
     }
+    if (push_terrain_field(lua, *seat, key, length))
+        return 1;
     if (same_text(key, length, "name"))
         return map_name(lua, *seat);
     if (same_text(key, length, "path"))

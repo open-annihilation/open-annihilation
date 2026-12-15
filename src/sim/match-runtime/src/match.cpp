@@ -70,10 +70,6 @@ constexpr uint16_t mapped_by_all = 0xffff;
 constexpr uint16_t unseen = 0;
 constexpr uint16_t seen_once = 1;
 
-int16_t low(uint32_t word) {
-    return std::bit_cast<int16_t>(static_cast<uint16_t>(word));
-}
-
 std::array<int32_t, 3> signed_position(const std::array<uint32_t, 3>& p) {
     return {
         std::bit_cast<int32_t>(p[0]), std::bit_cast<int32_t>(p[1]), std::bit_cast<int32_t>(p[2])
@@ -1661,15 +1657,11 @@ namespace {
 std::optional<std::size_t> sight_cell(
     const sim::visibility_state::PlayerSightGrid& sight, const std::array<uint32_t, 3>& position
 ) {
-    const auto x = static_cast<int32_t>(low(position[0] >> 16)) >> 5;
-    const auto z = (static_cast<int32_t>(low(position[2] >> 16)) -
-                    (static_cast<int32_t>(low(position[1] >> 16)) >> 1)) >>
-                   5;
-    if (static_cast<uint32_t>(x) >= static_cast<uint32_t>(sight.width) ||
-        static_cast<uint32_t>(z) >= static_cast<uint32_t>(sight.height))
+    const auto cell = sim::visibility_state::point_sight_cell(position, sight.width, sight.height);
+    if (!cell)
         return std::nullopt;
-    return static_cast<std::size_t>(z) * static_cast<std::size_t>(sight.width) +
-           static_cast<std::size_t>(x);
+    return static_cast<std::size_t>((*cell)[1]) * static_cast<std::size_t>(sight.width) +
+           static_cast<std::size_t>((*cell)[0]);
 }
 } // namespace
 

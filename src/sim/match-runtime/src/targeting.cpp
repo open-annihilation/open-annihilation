@@ -10,8 +10,11 @@
 #include "oa/sim/unit_health/paralysis.hpp"
 #include "oa/sim/weapon_execution/retaliation.hpp"
 #include "oa/sim/weapon_execution/weapon_keys.hpp"
+#include <array>
 #include <bit>
+#include <cstddef>
 #include <cstdint>
+#include <string_view>
 #include "oa/sim/ballistics.hpp"
 #include "oa/sim/ground_orders/orders.hpp"
 #include "oa/sim/match_runtime/command.hpp"
@@ -524,6 +527,25 @@ bool Match::weapon_can_reach(uint16_t source, uint16_t target, uint8_t weapon) {
     sim::combat_state::TargetSource from;
     static_cast<sim::combat_state::TargetUnit&>(from) = *resolved_source;
     return host.weapon_can_reach(from, *resolved_target, weapon);
+}
+
+const oa::WeaponDef* Match::type_weapon_record(uint16_t type, uint8_t weapon) const {
+    if (type == 0 || static_cast<std::size_t>(type) >= input_.fields.size() ||
+        static_cast<std::size_t>(weapon) >= sim::combat_state::weapon_slot_count)
+        return nullptr;
+    const auto* definition = input_.fields[type].definition;
+    if (definition == nullptr)
+        return nullptr;
+    const std::array<std::string_view, sim::combat_state::weapon_slot_count> names{
+        definition->weapon1, definition->weapon2, definition->weapon3
+    };
+    if (names[weapon].empty())
+        return nullptr;
+    const auto binding = sim::combat_state::bind_unit_weapons(input_.weapons, names);
+    const auto* bound = binding.weapons.definitions[weapon];
+    if (bound == nullptr)
+        return nullptr;
+    return oa::world_weapon_def(&state(), oa::oa_ref_from_index(bound->registry_index));
 }
 
 bool Match::issue_automatic_attack(

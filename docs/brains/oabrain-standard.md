@@ -871,6 +871,12 @@ fields. A seat opened before the players are placed reads it once they are.
 | `map:anchor(class, position)` | The cell a unit of that class would stand on. |
 | `map:reachable(a, b, class)` | True when the two positions can meet through that class's open cells, including a diagonal step. |
 | `map:route(a, b, class [, options])` | The route a unit of that class would take. Nil when the two cannot meet, when a position is one the seat may not read, when the search passes its cap, or outside a match. Otherwise `length`, `cells` and, when `options.points` is true, `points`. |
+| `sight_rule` | The line-of-sight rule the seat's sight keeps: `permanent`, `circular` or `true`. Nil outside a match. [7.2.1 Terrain, sight and reach](#721-terrain-sight-and-reach). |
+| `map:sight_heights(cx, cz)` | A sight cell's low and high height as true sight reads them, or nil. |
+| `map:sight(position, type)` | The sight cells a unit of that type standing there would see, as a sequence of cell numbers. |
+| `map:sees(from, to, type)` | Whether a unit of that type standing at `from` would see `to`. |
+| `map:reaches(type, from, to [, weapon])` | Whether that weapon of a unit of that type standing at `from` reaches `to`. |
+| `map:reach(type, from_height, to_height [, weapon])` | How far that weapon reaches from one height to another, in whole world units, or nil. |
 
 A class is a class name, ignoring ASCII case, a unit type's record, a unit
 type's name, or an integer. A unit handle is not a class. A type with no
@@ -910,6 +916,94 @@ second search is charged the same way. The call does not change the
 movement map, its projection, its occupancy, or any unit, and it does not
 wait on the path-search worker. A call that fails its arguments costs
 nothing. Outside a match, `route` returns nil.
+
+#### 7.2.1 Terrain, sight and reach
+
+The ground's heights are public: `map:height`, `map:heights` and
+`map:ground` read them wherever the seat has looked or not. A cell's
+slope, as the movement classes judge it, is its high height less its low
+height from `map:heights`. The calls below answer what a unit would see
+and reach from a place before any unit goes there. Each one reads the
+match and changes nothing: no unit, no sight a player has, no mapped
+cell and nothing the simulation hash covers.
+
+`map.sight_rule` is the rule the seat's own sight keeps. `permanent` is
+no line of sight: every unit is in view. `circular` stamps a disc whose
+size is the unit's sight distance, and the ground hides nothing. `true`
+walks the rays `gamedata/los.tdf` gives for the unit's sight distance
+over the heights below, and a ridge hides what is behind it from a unit
+whose eye is lower than the ridge. A replay seat reads the recording's
+own rule. The word is nil outside a match.
+
+`map:sight_heights(cx, cz)` is the low and high height of one sight cell
+as true sight reads it, two integers. The cells are those of `me.sight`,
+32 world units a side. Off the grid, or in a match that keeps no heights
+for true sight, it is nil. The charge is 1.
+
+`map:sight(position, type)` is the sight a unit of `type` would have
+standing at `position`, under the seat's rule. `type` is a record of
+`units` or a type index. The type gives the sight distance and the
+height of its model. `position` is a table of `x` and `z` and an optional
+`y`, each a fixed value or a whole number of world units, or a unit
+handle, which stands for its position. A table with no `y` stands on the
+ground there, as `map:ground` reads it. The unit's eye is that height,
+raised to one unit over sea level, plus its model's height. The result
+is a sequence of cell numbers in ascending order, each once. A cell
+number is `cz * me.sight.width + cx`. They are exactly the cells a unit
+of that type placed there would put in sight: under `circular` the cells
+of its disc on the map, and under `true` the unit's own cell and the
+cells its rays reach. Under `permanent` they are the cells the same
+stamp maps. A unit handle the seat may not read, or a match whose
+rule is `true` and keeps no heights for it, gives nil. An empty sequence
+means no cell, as for a position past the map's edge. The charge is one
+unit for each cell the rule walks, twice, one for each cell returned,
+and 16.
+
+`map:sees(from, to, type)` is true when the cell `to` is read in is one
+of `map:sight(from, type)`'s. `to` is a position or a unit handle; a
+point is read in the cell `me:sees` reads it in, its `z` less half its
+height. A point past the grid is false. Either handle hidden from the
+seat gives nil. The charge is one unit for each cell the rule walks, and
+16.
+
+`map:reaches(type, from, to [, weapon])` is the test a unit's own
+`reaches` makes, for a unit of `type` standing at `from`: the weapon's
+range across the ground, then, unless it is a water weapon or has the
+surface-fire key, a model top above sea level and, for a ballistic
+weapon, a launch angle that lands the shell on `to` under the match's
+gravity.
+`weapon` is 1, 2 or 3, and 1 is the default. Anything else is
+`map:reaches expects a weapon from 1 to 3`. The answer is nil when the
+type has no weapon in that slot or a handle is hidden from the seat.
+The charge is 16.
+
+`map:reach(type, from_height, to_height [, weapon])` is the farthest a
+unit of `type` standing at `from_height` reaches a point at `to_height`
+with that weapon, in whole world units, under the same test. A height is
+a whole number or a fixed value, whose whole part is used, from -32768 to
+32767. The range comes first: a weapon that is not ballistic reaches its
+range from any height above the water. A ballistic weapon reaches farther
+downhill than on the level, up to its range, and less far uphill, where
+its shell must climb within a quarter turn of elevation; a rise it cannot
+climb gives nil. The search tries the range, then distances a
+sixty-fourth of the range apart down to 0, then halves between the first
+that passes and the one above it, so the answer passes and the next
+whole unit does not. Nil when no distance passes or the type has no
+weapon in that slot. The charge is 16 for each test, at most 76 tests,
+and 16.
+
+A type is never named by its unit name in these calls: `map:sight` and
+the others refuse a string with
+`map:sight expects a unit type: a record or an index`. A type index past
+the table is `map:sight: unknown unit type ` and the number. A position
+that is neither a table nor a unit handle is
+`map:sight expects a position or a unit`. A cell that is not an integer
+is `map:sight_heights: a cell must be an integer`. A height that is not
+a number is `map:reach: a height must be a whole number or a fixed value`,
+and one outside the range is
+`map:reach: a height is outside -32768 to 32767`. Each message names the
+call that raised it. A call that fails its arguments costs nothing.
+Outside a match each call returns nothing.
 
 ### 7.3 Definitions
 

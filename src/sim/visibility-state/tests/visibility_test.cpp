@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/visibility_state.hpp"
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <memory>
@@ -635,6 +637,180 @@ void allied_vision_keeps_last_ally() {
     std::cout << "allied vision keeps the last ally passed\n";
 }
 
+// Counts what visit_covered_cells walks, cell by cell, in a grid's layout.
+struct WalkCounts {
+    int32_t width{};
+    std::vector<uint16_t> counts;
+};
+
+void count_walked(void* context, int32_t x, int32_t z) {
+    auto* walked = static_cast<WalkCounts*>(context);
+    const auto at = static_cast<std::size_t>(z) * static_cast<std::size_t>(walked->width) +
+                    static_cast<std::size_t>(x);
+    walked->counts.at(at) = static_cast<uint16_t>(walked->counts.at(at) + 1U);
+}
+
+// Circular mask bands of different sizes, one per band.
+std::vector<SightMask> round_masks(std::size_t count) {
+    std::vector<SightMask> made(count);
+    for (std::size_t band = 0; band < made.size(); ++band) {
+        auto& mask = made[band];
+        const auto size = static_cast<uint16_t>(5 + band * 2);
+        const int32_t half = size / 2;
+        mask.width = mask.height = size;
+        mask.offset_x = mask.offset_z = static_cast<int16_t>(half);
+        mask.transparent = 0;
+        mask.pixels.assign(static_cast<std::size_t>(size) * size, 0);
+        for (int32_t z = 0; z < size; ++z)
+            for (int32_t x = 0; x < size; ++x)
+                if ((x - half) * (x - half) + (z - half) * (z - half) <= half * half)
+                    mask.pixels[static_cast<std::size_t>(z) * size + static_cast<std::size_t>(x)] =
+                        1;
+    }
+    return made;
+}
+
+// Ray tables of straight rays in eight directions, three cells longer each;
+// the east ray is listed twice, so its cells count twice. The last table is
+// never read.
+std::vector<AltitudeSightPattern> straight_rays(std::size_t count) {
+    std::vector<AltitudeSightPattern> made(count);
+    const int16_t directions[8][2]{
+        {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}
+    };
+    for (std::size_t table = 0; table + 1 < made.size(); ++table)
+        for (const auto& direction : directions) {
+            SightRay ray;
+            const auto length = static_cast<int16_t>(3 + 3 * table);
+            for (int16_t step = 1; step <= length; ++step)
+                ray.offsets.push_back(
+                    {static_cast<int16_t>(direction[0] * step),
+                     static_cast<int16_t>(direction[1] * step)}
+                );
+            made[table].rays.push_back(ray);
+            if (direction[0] == 1 && direction[1] == 0)
+                made[table].rays.push_back(ray);
+        }
+    return made;
+}
+
+// Each case stamps afresh through the match's own path, then places and
+// walks the same stamp without counting it: the cells and their counts agree.
+void covered_cells_match_stamps() {
+    constexpr int32_t side = 24;
+    constexpr uint8_t sea_cell = 12;
+    const auto masks = round_masks(3);
+    // A ridge across the middle and a pit, under rays of three lengths.
+    std::vector<AltitudeCell> terrain(static_cast<std::size_t>(side * side), AltitudeCell{30, 25});
+    for (int32_t x = 0; x < side; ++x)
+        terrain[static_cast<std::size_t>(12 * side + x)] = AltitudeCell{90, 70};
+    terrain[static_cast<std::size_t>(5 * side + 5)] = AltitudeCell{10, 5};
+    const auto patterns = straight_rays(4);
+    AltitudeSightData altitude{side, side, terrain, patterns};
+    const uint16_t rule_sets[] = {
+        update_sight_grid,
+        update_sight_grid | terrain_mapping,
+        update_sight_grid | altitude_sight_algorithm,
+        update_sight_grid | altitude_sight_algorithm | terrain_mapping,
+    };
+
+    struct Case {
+        int32_t x{}, y{}, z{};
+        int16_t sight{};
+        uint8_t model{};
+    };
+
+    const Case cases[] = {
+        {300, 40, 300, 160, 10},
+        {64, 0, 700, 200, 4},
+        {700, 120, 100, 230, 20},
+        {10, 90, 10, 64, 2},
+        {760, 30, 760, 500, 0},
+        {400, 95, 395, 100, 30},
+        {180, 8, 180, 31, 6},
+        {900, 40, 300, 160, 10},
+    };
+    for (const uint16_t rule : rule_sets) {
+        for (const auto& one : cases) {
+            auto grid = make_grid(side, side, 1);
+            std::vector<std::vector<uint16_t>> others;
+            auto context = make_context(grid, others, masks, rule);
+            context.altitude = &altitude;
+            context.minimum_height_cell = sea_cell;
+            CHECK(sight_context_error(context) == nullptr);
+            oa::UnitDef type{};
+            type.sight_distance = one.sight;
+            type.model_height = static_cast<oa::oa_fixed>(static_cast<uint32_t>(one.model) << 16U);
+            const oa::FixedVec3 at{
+                static_cast<oa::oa_fixed>(one.x * 65536),
+                static_cast<oa::oa_fixed>(one.y * 65536),
+                static_cast<oa::oa_fixed>(one.z * 65536)
+            };
+            auto stamped = type_sight_stamp(type, at, 1, sea_cell);
+            // A stamp never placed before sits nowhere on the grid.
+            stamped.center_x = stamped.center_z = -1000;
+            refresh_area_coverage(stamped, context);
+            const SightTables tables{side, side, masks, &altitude, rule, sea_cell};
+            const SightStamp placed =
+                place_sight_stamp(type_sight_stamp(type, at, 1, sea_cell), tables);
+            CHECK(placed.center_x == stamped.center_x && placed.center_z == stamped.center_z);
+            CHECK(placed.band == stamped.band);
+            WalkCounts walked{side, std::vector<uint16_t>(grid.coverage.size())};
+            const uint32_t visits = visit_covered_cells(placed, tables, &walked, count_walked);
+            CHECK(walked.counts == grid.coverage);
+            uint32_t total = 0;
+            for (const auto count : walked.counts)
+                total += count;
+            CHECK(total == visits);
+            // Walking counts nothing: a second walk finds the same.
+            WalkCounts again{side, std::vector<uint16_t>(grid.coverage.size())};
+            CHECK(visit_covered_cells(placed, tables, &again, count_walked) == visits);
+            CHECK(again.counts == walked.counts);
+        }
+    }
+    // Altitude sight with no altitude tables walks nothing.
+    const SightTables bare{
+        side, side, masks, nullptr, update_sight_grid | altitude_sight_algorithm, 0
+    };
+    oa::UnitDef viewer{};
+    viewer.sight_distance = 200;
+    const SightStamp lost =
+        place_sight_stamp(type_sight_stamp(viewer, {300 << 16, 0, 300 << 16}, 1, 0), bare);
+    CHECK(lost.band == 0 && visit_covered_cells(lost, bare, nullptr, nullptr) == 0);
+    // The stamp a type carries is the stamp a unit of it carries, but for the
+    // unit's stored cell and band.
+    oa::Unit unit{};
+    unit.position = {100 << 16, 3 << 16, 200 << 16};
+    unit.sight_center_x = 7;
+    unit.sight_center_z = 9;
+    unit.sight_band = 4;
+    oa::Player owner{};
+    owner.index = 3;
+    viewer.model_height = 12 << 16;
+    const auto from_unit = unit_sight_stamp(unit, viewer, owner, sea_cell);
+    const auto from_type = type_sight_stamp(viewer, unit.position, 3, sea_cell);
+    CHECK(
+        from_unit.owner == from_type.owner && from_unit.sight_distance == from_type.sight_distance
+    );
+    CHECK(from_unit.model_height == 12 && from_type.model_height == 12);
+    CHECK(from_unit.position_y == from_type.position_y);
+    CHECK(from_type.position_y == (sea_cell + 1) << 16);
+    CHECK(from_type.center_x == 0 && from_type.band == 0 && from_unit.center_x == 7);
+    // A point's cell: X over 32, and Z less half the height, over 32.
+    const auto bits = [](int32_t x, int32_t y, int32_t z) {
+        return std::array<uint32_t, 3>{
+            static_cast<uint32_t>(x * 65536),
+            static_cast<uint32_t>(y * 65536),
+            static_cast<uint32_t>(z * 65536)
+        };
+    };
+    const auto cell = point_sight_cell(bits(100, 64, 200), side, side);
+    CHECK(cell && (*cell)[0] == 3 && (*cell)[1] == 5);
+    CHECK(!point_sight_cell(bits(-1, 0, 10), side, side));
+    CHECK(!point_sight_cell(bits(10, 100, 10), side, side));
+    CHECK(!point_sight_cell(bits(side * 32, 0, 10), side, side));
+}
+
 int main() {
     std::vector<TerrainCell> cells(9);
     for (unsigned i = 0; i < 9; ++i)
@@ -691,4 +867,5 @@ int main() {
     context_errors();
     allied_vision_stamps();
     allied_vision_keeps_last_ally();
+    covered_cells_match_stamps();
 }

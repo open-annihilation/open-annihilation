@@ -360,6 +360,22 @@ bool Match::seat_sees_point(uint8_t player, const std::array<uint32_t, 3>& posit
     return point_visible(player, position);
 }
 
+sim::visibility_state::SightTables Match::seat_sight_tables(uint8_t player) const {
+    constexpr uint16_t visibility_rules =
+        OA_VISIBILITY_MAPPING | OA_VISIBILITY_LINE_OF_SIGHT | OA_VISIBILITY_ALTITUDE_SIGHT;
+    sim::visibility_state::SightTables tables{};
+    tables.width = sight_.width;
+    tables.height = sight_.height;
+    tables.masks = input_.sight_masks;
+    tables.altitude = input_.altitude_sight ? &*input_.altitude_sight : nullptr;
+    tables.visibility_flags =
+        static_cast<uint16_t>(state().game.visibility_flags & visibility_rules);
+    if (const PlayerWatch* followed = active_watch(player))
+        tables.visibility_flags = followed->rules;
+    tables.minimum_height_cell = simulation_.sea_level;
+    return tables;
+}
+
 bool Match::picture_point_seen(
     uint8_t picture, uint8_t viewer, const std::array<uint32_t, 3>& position
 ) const {

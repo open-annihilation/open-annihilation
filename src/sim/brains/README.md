@@ -197,7 +197,39 @@ not a class. A position the seat may not read makes `reachable` and
 `route` return nil and still costs 16. It is not an error, and the class
 is not checked.
 
+## Terrain and sight
+
+`src/lua_terrain.cpp` adds the terrain calls to `game.map`:
+`sight_rule`, `sight_heights`, `sight`, `sees`, `reaches` and `reach`.
+The standard states each one ([7.2.1 Terrain, sight and
+reach](../../../docs/brains/oabrain-standard.md#721-terrain-sight-and-reach)).
+They read and change nothing. `sight` and `sees` build the stamp a unit of
+the type would carry at the point (`visibility_state::type_sight_stamp`),
+place it under the seat's rules and tables
+(`Match::seat_sight_tables`, `place_sight_stamp`) and walk the cells the
+rule covers (`visit_covered_cells`), the same walk a stamp counts and maps
+by, without counting or mapping it. `sight` dedupes the walk in a byte
+per cell of its box, held in Lua memory, and returns the cells in
+ascending order. `reaches` is `fire_can_reach` with the weapon a new unit
+of the type carries (`Match::type_weapon_record`), the test
+`unit:reaches` makes; `reach` is `ballistics::farthest_fire_reach`, the
+farthest distance that test passes between two heights. A type is a
+record or an index, never a name.
+
 ## Tests
+
+`sim-brains-terrain` (`tests/terrain_test.cpp`) seats the made-up brain
+`terrain-reader` on the computer-build fixture with true sight's tables
+and a ridge. Under the circular and the true rule, `map:sight` from the
+seat's one vehicle is the seat's coverage cell for cell, and true sight
+sees nothing past the ridge; `sees`, a point with no height, a hidden
+handle, `sight_heights`, the charge and every refusal are checked. The
+silo's weapon is made a slow shell: `map:reaches` from its type at its
+place agrees with the silo's own `reaches` on 33 points, and `map:reach`
+is farther downhill, nearer uphill, nil up a rise no shell climbs, and
+exact at its edge. A brain that asks every call every turn plays the
+same digest, sight and mapped cells as one that asks nothing, under both
+rules.
 
 `sim-brains-seat` (`tests/seat_test.cpp`) seats the made-up brain
 `steady-commander` on the computer-build fixture: `me`, `game`, the

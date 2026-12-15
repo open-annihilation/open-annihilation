@@ -482,6 +482,13 @@ everything that decides the simulation's results. `unit_shown`,
 instead, for what the player is shown alone: the fog, the radar, the units,
 shots and features drawn, and the pointer and panels over them.
 
+`seat_sight_tables` hands a brain what it needs to ask what a unit would
+see from a point without stamping it: the sight grid's size, the masks
+and altitude tables, the sea-level height and the rules the seat's sight
+keeps (a watched player's own rules). `type_weapon_record` is the weapon
+record a new unit of a type carries in a slot, bound as a spawn binds it,
+for the reach a brain asks of a type before one is built.
+
 `scan_contacts` builds the viewpoint player's radar picture every 30 ticks:
 it first marks its own and radar-sharing players' units as contacts, then
 runs the scan's passes (`scan_contacts_for`) for the viewer: its active

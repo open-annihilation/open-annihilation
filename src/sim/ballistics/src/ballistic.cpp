@@ -4,6 +4,7 @@
 #include "oa/sim/ballistics.hpp"
 #include "oa/base/game_math.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -222,6 +223,62 @@ bool fire_can_reach(
             return false;
     }
     return true;
+}
+
+int32_t farthest_fire_reach(
+    const WeaponReachParameters& weapon,
+    int16_t model_maximum_y,
+    int32_t source_y,
+    int32_t target_y,
+    uint8_t sea_level,
+    uint32_t* tests
+) noexcept {
+    // One step of the descent is a sixty-fourth of the range.
+    constexpr int32_t descent_steps = 64;
+    uint32_t count = 0;
+    const auto whole = [](int32_t value) {
+        return static_cast<uint32_t>(static_cast<uint16_t>(
+                   static_cast<int16_t>(std::clamp(value, int32_t{-32768}, int32_t{32767}))
+               ))
+               << 16U;
+    };
+    const ReachUnitGeometry source{{0U, whole(source_y), 0U}, model_maximum_y, 0U, 0U};
+    const uint32_t target_height = whole(target_y);
+    const auto passes = [&](int32_t distance) {
+        ++count;
+        return fire_can_reach(weapon, source, {whole(distance), target_height, 0U}, sea_level);
+    };
+    const int32_t range = std::clamp(weapon.range_world_units, int32_t{0}, farthest_reach_limit);
+    int32_t found = -1;
+    if (passes(range)) {
+        found = range;
+    } else {
+        const int32_t step = std::max(int32_t{1}, (range + descent_steps - 1) / descent_steps);
+        int32_t failing = range;
+        for (int32_t distance = range - step;; distance -= step) {
+            const int32_t tried = std::max(distance, int32_t{0});
+            if (passes(tried)) {
+                // Halve between a distance that passes and one that fails.
+                int32_t low = tried;
+                int32_t high = failing;
+                while (high - low > 1) {
+                    const int32_t middle = low + (high - low) / 2;
+                    if (passes(middle))
+                        low = middle;
+                    else
+                        high = middle;
+                }
+                found = low;
+                break;
+            }
+            if (tried == 0)
+                break;
+            failing = tried;
+        }
+    }
+    if (tests != nullptr)
+        *tests = count;
+    return found;
 }
 
 TurretAimResult turret_aim_ballistic(
