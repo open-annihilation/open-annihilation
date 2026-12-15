@@ -6,6 +6,7 @@
 // recorded from the Kingdoms program. A case's buffers become blocks of the
 // store; its calls to other routines become the order in which the hooks
 // must be asked, and what each answers.
+#include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 
 #include "oa/test/check.hpp"
@@ -15,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <type_traits>
 
 #ifndef _WIN32
 #include <csignal>
@@ -2881,7 +2883,7 @@ void check_desktop_set_focus(const ToolkitAccess& base) {
             focus_changed = focus_changed || (offset >= 16 && offset < 20);
         }
         auto* window = access.resolve<KingdomsWindow>(ref_of(b, c.window));
-        ops::desktop_set_focus(&desk, window, ToolkitAccess::codes(), access);
+        access.desktop_focus(window);
         end_script();
         const oa_ref32 focus = static_cast<oa_ref32>(desk.leading[recorded_focus_word]);
         expect(
@@ -3601,11 +3603,689 @@ void check_missing() {
 #endif
 }
 
+// clang-format off
+// Reference cases, generated: set yxkhkkqkpj, 2 cases. Do not edit by hand.
+enum GuiDesktopWidthBuffer : int8_t { gui_desktop_width_desktop };
+struct GuiDesktopWidthCase {
+    const char* name{};
+    uint32_t desktop_x{};
+    uint32_t desktop_y{};
+    uint32_t desktop_width{};
+    uint32_t desktop_height{};
+    uint32_t desktop_focus{};
+    uint32_t desktop_capture{};
+    uint32_t desktop_hover{};
+    uint32_t result{};
+};
+inline constexpr GuiDesktopWidthCase gui_desktop_width_cases[] = {
+    {"absent", 4294967260u, 17u, 1280u, 720u, 2271560481u, 305432421u, 1366460772u, 0u},
+    {"present", 4294967260u, 17u, 1280u, 720u, 2271560481u, 305432421u, 1366460772u, 1280u},
+};
+// End of reference cases yxkhkkqkpj.
+
+// Reference cases, generated: set ykvszrskgm, 2 cases. Do not edit by hand.
+enum GuiDesktopHeightBuffer : int8_t { gui_desktop_height_desktop };
+struct GuiDesktopHeightCase {
+    const char* name{};
+    uint32_t desktop_x{};
+    uint32_t desktop_y{};
+    uint32_t desktop_width{};
+    uint32_t desktop_height{};
+    uint32_t desktop_focus{};
+    uint32_t desktop_capture{};
+    uint32_t desktop_hover{};
+    uint32_t result{};
+};
+inline constexpr GuiDesktopHeightCase gui_desktop_height_cases[] = {
+    {"absent", 4294967260u, 17u, 1280u, 720u, 2271560481u, 305432421u, 1366460772u, 0u},
+    {"present", 4294967260u, 17u, 1280u, 720u, 2271560481u, 305432421u, 1366460772u, 720u},
+};
+// End of reference cases ykvszrskgm.
+
+// Reference cases, generated: set nkjywvvvwy, 2 cases. Do not edit by hand.
+enum GuiDesktopCapturedWindowBuffer : int8_t { gui_desktop_captured_window_desktop };
+struct GuiDesktopCapturedWindowCase {
+    const char* name{};
+    uint32_t desktop_x{};
+    uint32_t desktop_y{};
+    uint32_t desktop_width{};
+    uint32_t desktop_height{};
+    uint32_t desktop_focus{};
+    uint32_t desktop_capture{};
+    uint32_t desktop_hover{};
+    uint32_t result{};
+};
+inline constexpr GuiDesktopCapturedWindowCase gui_desktop_captured_window_cases[] = {
+    {"absent", 4294967260u, 17u, 1280u, 720u, 2271560481u, 305432421u, 1366460772u, 0u},
+    {"present", 4294967260u, 17u, 1280u, 720u, 2271560481u, 305432421u, 1366460772u, 305432421u},
+};
+// End of reference cases nkjywvvvwy.
+
+// Reference cases, generated: set tzpqmmrmqn, 2 cases. Do not edit by hand.
+enum GuiDesktopHoverWindowBuffer : int8_t { gui_desktop_hover_window_desktop };
+struct GuiDesktopHoverWindowCase {
+    const char* name{};
+    uint32_t desktop_x{};
+    uint32_t desktop_y{};
+    uint32_t desktop_width{};
+    uint32_t desktop_height{};
+    uint32_t desktop_focus{};
+    uint32_t desktop_capture{};
+    uint32_t desktop_hover{};
+    uint32_t result{};
+};
+inline constexpr GuiDesktopHoverWindowCase gui_desktop_hover_window_cases[] = {
+    {"absent", 4294967260u, 17u, 1280u, 720u, 2271560481u, 305432421u, 1366460772u, 0u},
+    {"present", 4294967260u, 17u, 1280u, 720u, 2271560481u, 305432421u, 1366460772u, 1366460772u},
+};
+// End of reference cases tzpqmmrmqn.
+
+// Reference cases, generated: set wwgvsqjthj, 2 cases. Do not edit by hand.
+enum GuiDesktopReleaseCaptureBuffer : int8_t { gui_desktop_release_capture_desktop };
+struct GuiDesktopReleaseCaptureCase {
+    const char* name{};
+    uint32_t desktop_x{};
+    uint32_t desktop_y{};
+    uint32_t desktop_width{};
+    uint32_t desktop_height{};
+    uint32_t desktop_focus{};
+    uint32_t desktop_capture{};
+    uint32_t desktop_hover{};
+    /// Index into gui_desktop_release_capture_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr GuiDesktopReleaseCaptureCase gui_desktop_release_capture_cases[] = {
+    {"absent", 4294967260u, 17u, 1280u, 720u, 2271560481u, 305432421u, 1366460772u, 0, 0},
+    {"present", 4294967260u, 17u, 1280u, 720u, 2271560481u, 305432421u, 1366460772u, 0, 4},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct GuiDesktopReleaseCaptureChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr GuiDesktopReleaseCaptureChange gui_desktop_release_capture_changes[] = {
+    {gui_desktop_release_capture_desktop, 20, 0x00},
+    {gui_desktop_release_capture_desktop, 21, 0x00},
+    {gui_desktop_release_capture_desktop, 22, 0x00},
+    {gui_desktop_release_capture_desktop, 23, 0x00},
+};
+// End of reference cases wwgvsqjthj.
+
+// Reference cases, generated: set tvwvjzrpvy, 3 cases. Do not edit by hand.
+enum DesktopCaptureBuffer : int8_t { desktop_capture_desktop };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DesktopCaptureRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct DesktopCaptureCase {
+    const char* name{};
+    uint32_t window{};
+    /// Index into desktop_capture_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr DesktopCaptureCase desktop_capture_cases[] = {
+    {"absent", 2270577441u, 0, 0},
+    {"present", 2270577441u, 0, 1},
+    {"zero arguments", 0u, 1, 1},
+};
+enum DesktopCaptureCalled : uint8_t { desktop_capture_calls_capture };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DesktopCaptureCall {
+    DesktopCaptureCalled called{};
+    uint8_t argument_count{};
+    DesktopCaptureRef arguments[2]{};
+    DesktopCaptureRef result{};
+};
+inline constexpr DesktopCaptureCall desktop_capture_calls[] = {
+    {desktop_capture_calls_capture, 2, {{desktop_capture_desktop, 0}, {-1, 2270577441}}, {-1, 0}},
+    {desktop_capture_calls_capture, 2, {{desktop_capture_desktop, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases tvwvjzrpvy.
+// clang-format on
+
+// The three window references in a desktop snapshot are distinct. Give each
+// its own live window so that a query returning the wrong one is observable.
+template <class Case>
+void check_desktop_query(const Case& c) {
+    reset_arena();
+    const oa_ref32 at = arena_allocate(nullptr, sizeof(KingdomsUiBlock));
+    auto& desk = record<KingdomsUiBlock>(at);
+    const oa_ref32 focus = arena_allocate(nullptr, sizeof(KingdomsWindow));
+    const oa_ref32 capture = arena_allocate(nullptr, sizeof(KingdomsWindow));
+    const oa_ref32 hover = arena_allocate(nullptr, sizeof(KingdomsWindow));
+    desk.leading[0] = static_cast<int32_t>(c.desktop_x);
+    desk.leading[1] = static_cast<int32_t>(c.desktop_y);
+    desk.leading[recorded_width_word] = static_cast<int32_t>(c.desktop_width);
+    desk.leading[recorded_height_word] = static_cast<int32_t>(c.desktop_height);
+    desk.leading[recorded_focus_word] = static_cast<int32_t>(focus);
+    desk.leading[recorded_capture_word] = static_cast<int32_t>(capture);
+    desk.leading[recorded_hover_word] = static_cast<int32_t>(hover);
+    const DesktopRecords records{
+        arena_store(), scripted_hooks(), std::strcmp(c.name, "absent") == 0 ? 0u : at
+    };
+    const ToolkitAccess access(records.store, records.hooks, records.desktop);
+    Image expected = snapshot(at, sizeof desk);
+    if constexpr (std::is_same_v<Case, GuiDesktopWidthCase>) {
+        expect(access.desktop_width() == static_cast<int32_t>(c.result), c.name, "desktop width");
+    } else if constexpr (std::is_same_v<Case, GuiDesktopHeightCase>) {
+        expect(access.desktop_height() == static_cast<int32_t>(c.result), c.name, "desktop height");
+    } else if constexpr (std::is_same_v<Case, GuiDesktopReleaseCaptureCase>) {
+        apply_changes(
+            expected,
+            gui_desktop_release_capture_changes,
+            c.first_change,
+            c.change_count,
+            gui_desktop_release_capture_desktop
+        );
+        desktop_capture(records, nullptr);
+    } else {
+        const auto* got = std::is_same_v<Case, GuiDesktopHoverWindowCase>
+                              ? desktop_hover(records)
+                              : desktop_captured(records);
+        const oa_ref32 ref = access.reference(got);
+        expect(ref == 0 || ref == focus || ref == capture || ref == hover, c.name, "known window");
+        const uint32_t id = ref == hover     ? c.desktop_hover
+                            : ref == capture ? c.desktop_capture
+                            : ref == focus   ? c.desktop_focus
+                                             : 0u;
+        expect(id == c.result, c.name, "desktop window");
+    }
+    expect(same_bytes(at, expected, sizeof desk), c.name, "desktop bytes");
+}
+
+void check_desktop_services() {
+    for (const auto& c : gui_desktop_width_cases)
+        check_desktop_query(c);
+    for (const auto& c : gui_desktop_height_cases)
+        check_desktop_query(c);
+    for (const auto& c : gui_desktop_captured_window_cases)
+        check_desktop_query(c);
+    for (const auto& c : gui_desktop_hover_window_cases)
+        check_desktop_query(c);
+    for (const auto& c : gui_desktop_release_capture_cases)
+        check_desktop_query(c);
+
+    for (const auto& c : desktop_capture_cases) {
+        reset_arena();
+        const oa_ref32 at = make_desktop();
+        const oa_ref32 target = arena_allocate(nullptr, sizeof(KingdomsWindow));
+        const DesktopRecords records{
+            arena_store(), scripted_hooks(), std::strcmp(c.name, "absent") == 0 ? 0u : at
+        };
+        auto* window = c.window == 0 ? nullptr : &record<KingdomsWindow>(target);
+        desktop_capture(records, window);
+        const auto& desk = record<KingdomsUiBlock>(at);
+        const auto actual = static_cast<oa_ref32>(desk.leading[recorded_capture_word]);
+        if (c.call_count == 0) {
+            expect(actual == capture_mark, c.name, "absent desktop leaves capture alone");
+        } else {
+            const auto& call = desktop_capture_calls[c.first_call];
+            expect(
+                actual == (call.arguments[1].offset == 0 ? 0u : target), c.name, "capture target"
+            );
+        }
+    }
+}
+
+// clang-format off
+// Reference cases, generated: set qkpxsmhmmz, 3 cases. Do not edit by hand.
+enum DesktopFocusBuffer : int8_t { desktop_focus_desktop };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DesktopFocusRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct DesktopFocusCase {
+    const char* name{};
+    uint32_t window{};
+    /// Index into desktop_focus_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr DesktopFocusCase desktop_focus_cases[] = {
+    {"absent", 2270577441u, 0, 0},
+    {"present", 2270577441u, 0, 1},
+    {"zero arguments", 0u, 1, 1},
+};
+enum DesktopFocusCalled : uint8_t { desktop_focus_calls_focus };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DesktopFocusCall {
+    DesktopFocusCalled called{};
+    uint8_t argument_count{};
+    DesktopFocusRef arguments[2]{};
+    DesktopFocusRef result{};
+};
+inline constexpr DesktopFocusCall desktop_focus_calls[] = {
+    {desktop_focus_calls_focus, 2, {{desktop_focus_desktop, 0}, {-1, 2270577441}}, {-1, 0}},
+    {desktop_focus_calls_focus, 2, {{desktop_focus_desktop, 0}, {-1, 0}}, {-1, 0}},
+};
+// End of reference cases qkpxsmhmmz.
+
+// Reference cases, generated: set jznhjrqymp, 3 cases. Do not edit by hand.
+enum IndexReadBuffer : int8_t { index_read_slider };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct IndexReadRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct IndexReadCase {
+    IndexReadRef self{};
+    int32_t slider_maximum{};
+    int32_t slider_value{};
+    int32_t result{};
+};
+inline constexpr IndexReadCase index_read_cases[] = {
+    {{index_read_slider, 0}, 99, 16, 16},
+    {{index_read_slider, 0}, 71, 0, 0},
+    {{index_read_slider, 0}, 1, -1, -1},
+};
+// End of reference cases jznhjrqymp.
+
+// Reference cases, generated: set gmvywxkpzn, 6 cases. Do not edit by hand.
+enum SliderNameBuffer : int8_t { slider_name_label };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SliderNameRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SliderNameCase {
+    SliderNameRef text{};
+    uint8_t label_letters[9]{};
+    uint8_t result{};
+};
+inline constexpr SliderNameCase slider_name_cases[] = {
+    {{slider_name_label, 0}, {83u, 108u, 105u, 100u, 101u, 114u, 0u, 0u, 0u}, 1u},
+    {{slider_name_label, 0}, {115u, 108u, 105u, 100u, 101u, 114u, 0u, 0u, 0u}, 0u},
+    {{slider_name_label, 0}, {83u, 108u, 105u, 100u, 101u, 0u, 0u, 0u, 0u}, 0u},
+    {{slider_name_label, 0}, {83u, 108u, 105u, 100u, 101u, 114u, 115u, 0u, 0u}, 0u},
+    {{slider_name_label, 0}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 0u},
+    {{-1, 0}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 0u},
+};
+// End of reference cases gmvywxkpzn.
+
+// Reference cases, generated: set twzvjrhrmw, 6 cases. Do not edit by hand.
+enum ListboxNameBuffer : int8_t { listbox_name_label };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ListboxNameRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ListboxNameCase {
+    ListboxNameRef text{};
+    uint8_t label_letters[9]{};
+    uint8_t result{};
+};
+inline constexpr ListboxNameCase listbox_name_cases[] = {
+    {{listbox_name_label, 0}, {76u, 105u, 115u, 116u, 66u, 111u, 120u, 0u, 0u}, 1u},
+    {{listbox_name_label, 0}, {108u, 105u, 115u, 116u, 98u, 111u, 120u, 0u, 0u}, 0u},
+    {{listbox_name_label, 0}, {76u, 105u, 115u, 116u, 66u, 111u, 0u, 0u, 0u}, 0u},
+    {{listbox_name_label, 0}, {76u, 105u, 115u, 116u, 66u, 111u, 120u, 115u, 0u}, 0u},
+    {{listbox_name_label, 0}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 0u},
+    {{-1, 0}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 0u},
+};
+// End of reference cases twzvjrhrmw.
+
+// Reference cases, generated: set qvrhyjpmvh, 2 cases. Do not edit by hand.
+enum SendNoticeBuffer : int8_t { send_notice_box, send_notice_parent };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SendNoticeRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SendNoticeCase {
+    SendNoticeRef self{};
+    SendNoticeRef box_parent{};
+    uint32_t parent_calls{};
+    /// Index into send_notice_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SendNoticeCase send_notice_cases[] = {
+    {{send_notice_box, 0}, {send_notice_parent, 0}, 6244928u, 0, 1},
+    {{send_notice_box, 0}, {-1, 0}, 0u, 1, 0},
+};
+enum SendNoticeCalled : uint8_t { send_notice_calls_notify };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SendNoticeCall {
+    SendNoticeCalled called{};
+    uint8_t argument_count{};
+    SendNoticeRef arguments[2]{};
+    SendNoticeRef result{};
+};
+inline constexpr SendNoticeCall send_notice_calls[] = {
+    {send_notice_calls_notify, 2, {{send_notice_parent, 0}, {-2, 0}}, {-1, 0}},
+};
+// End of reference cases qvrhyjpmvh.
+
+// Reference cases, generated: set rqhkhttxzh, 1 case. Do not edit by hand.
+enum DesktopTickBuffer : int8_t { desktop_tick_desktop, desktop_tick_list, desktop_tick_first, desktop_tick_last, desktop_tick_ops };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DesktopTickRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct DesktopTickCase {
+    DesktopTickRef self{};
+    DesktopTickRef desktop_first{};
+    DesktopTickRef desktop_last{};
+    DesktopTickRef list_first{};
+    DesktopTickRef list_last{};
+    DesktopTickRef first_ops{};
+    DesktopTickRef last_ops{};
+    uint32_t ops_tick{};
+    /// Index into desktop_tick_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr DesktopTickCase desktop_tick_cases[] = {
+    {{desktop_tick_desktop, 0}, {desktop_tick_list, 0}, {-1, 939528460}, {desktop_tick_first, 0}, {desktop_tick_last, 0}, {desktop_tick_ops, 0}, {desktop_tick_ops, 0}, 5714704u, 0, 2},
+};
+enum DesktopTickCalled : uint8_t { desktop_tick_calls_tick };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DesktopTickCall {
+    DesktopTickCalled called{};
+    uint8_t argument_count{};
+    DesktopTickRef arguments[1]{};
+    DesktopTickRef result{};
+};
+inline constexpr DesktopTickCall desktop_tick_calls[] = {
+    {desktop_tick_calls_tick, 1, {{desktop_tick_first, 0}}, {-1, 0}},
+    {desktop_tick_calls_tick, 1, {{desktop_tick_last, 0}}, {-1, 0}},
+};
+// End of reference cases rqhkhttxzh.
+
+// Reference cases, generated: set mmgtwmsynr, 1 case. Do not edit by hand.
+enum DesktopPulseBuffer : int8_t { desktop_pulse_desktop, desktop_pulse_list, desktop_pulse_first, desktop_pulse_last, desktop_pulse_ops };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct DesktopPulseRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct DesktopPulseCase {
+    DesktopPulseRef self{};
+    DesktopPulseRef desktop_first{};
+    DesktopPulseRef desktop_last{};
+    DesktopPulseRef list_first{};
+    DesktopPulseRef list_last{};
+    DesktopPulseRef first_ops{};
+    DesktopPulseRef last_ops{};
+    uint32_t ops_tick{};
+    /// Index into desktop_pulse_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr DesktopPulseCase desktop_pulse_cases[] = {
+    {{desktop_pulse_desktop, 0}, {desktop_pulse_list, 0}, {-1, 939528460}, {desktop_pulse_first, 0}, {desktop_pulse_last, 0}, {desktop_pulse_ops, 0}, {desktop_pulse_ops, 0}, 5714704u, 0, 2},
+};
+enum DesktopPulseCalled : uint8_t { desktop_pulse_calls_pulse };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct DesktopPulseCall {
+    DesktopPulseCalled called{};
+    uint8_t argument_count{};
+    DesktopPulseRef arguments[1]{};
+    DesktopPulseRef result{};
+};
+inline constexpr DesktopPulseCall desktop_pulse_calls[] = {
+    {desktop_pulse_calls_pulse, 1, {{desktop_pulse_first, 0}}, {-1, 0}},
+    {desktop_pulse_calls_pulse, 1, {{desktop_pulse_last, 0}}, {-1, 0}},
+};
+// End of reference cases mmgtwmsynr.
+
+// Reference cases, generated: set trphghvxzq, 6 cases. Do not edit by hand.
+enum PressedBuffer : int8_t { pressed_window };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PressedRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PressedCase {
+    PressedRef self{};
+    int32_t window_state{};
+    uint8_t result{};
+};
+inline constexpr PressedCase pressed_cases[] = {
+    {{pressed_window, 0}, 0, 0u},
+    {{pressed_window, 0}, 1, 1u},
+    {{pressed_window, 0}, 2, 0u},
+    {{pressed_window, 0}, -1, 0u},
+    {{pressed_window, 0}, 256, 0u},
+    {{pressed_window, 0}, (-2147483647 - 1), 0u},
+};
+// End of reference cases trphghvxzq.
+
+// Reference cases, generated: set nkkpppyxwn, 5 cases. Do not edit by hand.
+enum ScrollClassBuffer : int8_t { scroll_class_text };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ScrollClassRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ScrollClassCase {
+    ScrollClassRef key{};
+    uint8_t text_chars[9]{};
+    uint8_t result{};
+};
+inline constexpr ScrollClassCase scroll_class_cases[] = {
+    {{scroll_class_text, 0}, {83u, 66u, 117u, 116u, 116u, 111u, 110u, 0u, 0u}, 1u},
+    {{scroll_class_text, 0}, {83u, 116u, 97u, 103u, 101u, 66u, 116u, 110u, 0u}, 0u},
+    {{scroll_class_text, 0}, {115u, 98u, 117u, 116u, 116u, 111u, 110u, 0u, 0u}, 0u},
+    {{scroll_class_text, 0}, {83u, 116u, 97u, 103u, 101u, 98u, 116u, 110u, 0u}, 0u},
+    {{-1, 0}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 0u},
+};
+// End of reference cases nkkpppyxwn.
+
+// Reference cases, generated: set srgsggtkmt, 6 cases. Do not edit by hand.
+enum EditBoxLabelBuffer : int8_t { edit_box_label_label };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct EditBoxLabelRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct EditBoxLabelCase {
+    EditBoxLabelRef text{};
+    uint8_t label_letters[9]{};
+    uint8_t result{};
+};
+inline constexpr EditBoxLabelCase edit_box_label_cases[] = {
+    {{edit_box_label_label, 0}, {69u, 100u, 105u, 116u, 66u, 111u, 120u, 0u, 0u}, 1u},
+    {{edit_box_label_label, 0}, {101u, 100u, 105u, 116u, 98u, 111u, 120u, 0u, 0u}, 0u},
+    {{edit_box_label_label, 0}, {69u, 100u, 105u, 116u, 66u, 111u, 0u, 0u, 0u}, 0u},
+    {{edit_box_label_label, 0}, {69u, 100u, 105u, 116u, 66u, 111u, 120u, 115u, 0u}, 0u},
+    {{edit_box_label_label, 0}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 0u},
+    {{-1, 0}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 0u},
+};
+// End of reference cases srgsggtkmt.
+
+// Reference cases, generated: set mzkqvztnnq, 6 cases. Do not edit by hand.
+enum IwindowLabelBuffer : int8_t { iwindow_label_label };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct IwindowLabelRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct IwindowLabelCase {
+    IwindowLabelRef text{};
+    uint8_t label_letters[9]{};
+    uint8_t result{};
+};
+inline constexpr IwindowLabelCase iwindow_label_cases[] = {
+    {{iwindow_label_label, 0}, {73u, 87u, 105u, 110u, 100u, 111u, 119u, 0u, 0u}, 1u},
+    {{iwindow_label_label, 0}, {105u, 119u, 105u, 110u, 100u, 111u, 119u, 0u, 0u}, 0u},
+    {{iwindow_label_label, 0}, {73u, 87u, 105u, 110u, 100u, 111u, 0u, 0u, 0u}, 0u},
+    {{iwindow_label_label, 0}, {73u, 87u, 105u, 110u, 100u, 111u, 119u, 115u, 0u}, 0u},
+    {{iwindow_label_label, 0}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 0u},
+    {{-1, 0}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 0u},
+};
+// End of reference cases mzkqvztnnq.
+
+// Reference cases, generated: set gymqvhqqnw, 6 cases. Do not edit by hand.
+enum PanelLabelBuffer : int8_t { panel_label_label };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PanelLabelRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PanelLabelCase {
+    PanelLabelRef text{};
+    uint8_t label_letters[9]{};
+    uint8_t result{};
+};
+inline constexpr PanelLabelCase panel_label_cases[] = {
+    {{panel_label_label, 0}, {80u, 97u, 110u, 101u, 108u, 0u, 0u, 0u, 0u}, 1u},
+    {{panel_label_label, 0}, {112u, 97u, 110u, 101u, 108u, 0u, 0u, 0u, 0u}, 0u},
+    {{panel_label_label, 0}, {80u, 97u, 110u, 101u, 0u, 0u, 0u, 0u, 0u}, 0u},
+    {{panel_label_label, 0}, {80u, 97u, 110u, 101u, 108u, 115u, 0u, 0u, 0u}, 0u},
+    {{panel_label_label, 0}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 0u},
+    {{-1, 0}, {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, 0u},
+};
+// End of reference cases gymqvhqqnw.
+// clang-format on
+
+void check_control_queries(const ToolkitAccess& access) {
+    for (const auto& c : index_read_cases) {
+        KingdomsSlider slider{};
+        slider.maximum = c.slider_maximum;
+        slider.value = c.slider_value;
+        expect(access.slider_index(&slider) == c.result, "slider", "current index");
+    }
+    for (const auto& c : pressed_cases) {
+        KingdomsWindow window{};
+        window.state_index = c.window_state;
+        expect(
+            ops::window_is_pressed(&window, toolkit_rules::button_pressed_states[0], access) ==
+                (c.result != 0),
+            "button",
+            "pressed state"
+        );
+    }
+    const auto check_label = [](const auto& cases, const char* label) {
+        for (const auto& c : cases) {
+            const auto* text =
+                c.text.buffer < 0 ? nullptr : reinterpret_cast<const char*>(c.label_letters);
+            expect(ops::is_class_named(text, label) == (c.result != 0), label, "class name");
+        }
+    };
+    check_label(slider_name_cases, "Slider");
+    check_label(listbox_name_cases, "ListBox");
+    check_label(panel_label_cases, "Panel");
+    check_label(edit_box_label_cases, "EditBox");
+    check_label(iwindow_label_cases, "IWindow");
+    for (const auto& c : scroll_class_cases) {
+        const auto* text = c.key.buffer < 0 ? nullptr : reinterpret_cast<const char*>(c.text_chars);
+        expect(ops::is_class_named(text, "SButton") == (c.result != 0), "SButton", "class name");
+    }
+}
+
+void check_parent_notice(const ToolkitAccess& access) {
+    for (const auto& c : send_notice_cases) {
+        reset_arena();
+        const uint32_t sizes[] = {sizeof(KingdomsListBox), sizeof(KingdomsWindow)};
+        const Blocks b = make_blocks(sizes, 2);
+        auto& window = record<KingdomsWindow>(ref_of(b, c.self));
+        window.parent = ref_of(b, c.box_parent);
+        record<KingdomsWindow>(b.at[send_notice_parent]).calls = c.parent_calls;
+        begin_script("list notification");
+        for (uint32_t i = c.first_call; i < c.first_call + c.call_count; ++i) {
+            const auto& call = send_notice_calls[i];
+            const int64_t args[] = {value_of(b, call.arguments[0]), value_of(b, call.arguments[1])};
+            push(Hook::notify, 2, args, 0);
+        }
+        g_note_source = b.at[send_notice_box];
+        ops::window_notify_parent(&window, toolkit_rules::activated_code, 0, access);
+        g_note_source = 0;
+        end_script();
+    }
+}
+
+void check_focus_installation() {
+    for (const auto& c : desktop_focus_cases) {
+        reset_arena();
+        const oa_ref32 desk = make_desktop();
+        const oa_ref32 target = arena_allocate(nullptr, sizeof(KingdomsWindow));
+        ToolkitAccess access(
+            arena_store(), scripted_hooks(), std::strcmp(c.name, "absent") == 0 ? 0u : desk
+        );
+        begin_script(c.name);
+        oa_ref32 expected = 0;
+        if (c.call_count != 0 && desktop_focus_calls[c.first_call].arguments[1].offset != 0) {
+            expected = target;
+            const int64_t args[] = {target, any_value};
+            push(Hook::dispatch, 2, args, 0);
+        }
+        access.desktop_focus(c.window == 0 ? nullptr : &record<KingdomsWindow>(target));
+        end_script();
+        const auto& desktop = record<KingdomsUiBlock>(desk);
+        expect(
+            static_cast<oa_ref32>(desktop.leading[recorded_focus_word]) == expected,
+            c.name,
+            "installed focus"
+        );
+    }
+}
+
+template <class Cases, class Calls>
+void check_desktop_walk(const Cases& cases, const Calls& calls, Hook hook) {
+    for (const auto& c : cases) {
+        reset_arena();
+        // The list holds two windows separated by a vacant slot.
+        const uint32_t sizes[] = {
+            sizeof(KingdomsUiBlock), 12, sizeof(KingdomsWindow), sizeof(KingdomsWindow), 72
+        };
+        const Blocks b = make_blocks(sizes, 5);
+        auto& desk = record<KingdomsUiBlock>(ref_of(b, c.self));
+        desk.begin = ref_of(b, c.desktop_first);
+        desk.end = desk.begin + 12;
+        put_ref(desk.begin, ref_of(b, c.list_first));
+        put_ref(desk.begin + 8, ref_of(b, c.list_last));
+        record<KingdomsWindow>(ref_of(b, c.list_first)).calls = ref_of(b, c.first_ops);
+        record<KingdomsWindow>(ref_of(b, c.list_last)).calls = ref_of(b, c.last_ops);
+        const ToolkitAccess access(arena_store(), scripted_hooks(), ref_of(b, c.self));
+        begin_script("desktop walk");
+        for (uint32_t i = c.first_call; i < c.first_call + c.call_count; ++i) {
+            const int64_t args[] = {value_of(b, calls[i].arguments[0])};
+            push(hook, 1, args, 0);
+        }
+        if (hook == Hook::tick)
+            ops::desktop_tick(&desk, access);
+        else
+            ops::desktop_pulse(&desk, access);
+        end_script();
+    }
+}
+
 } // namespace
 
 int main() {
+    check_desktop_services();
     reset_arena();
     const ToolkitAccess access(arena_store(), scripted_hooks());
+    check_control_queries(access);
+    check_parent_notice(access);
+    check_focus_installation();
+    check_desktop_walk(desktop_tick_cases, desktop_tick_calls, Hook::tick);
+    check_desktop_walk(desktop_pulse_cases, desktop_pulse_calls, Hook::pulse_tree);
     check_window_state(access);
     check_window_shown(access);
     check_state_text(access);

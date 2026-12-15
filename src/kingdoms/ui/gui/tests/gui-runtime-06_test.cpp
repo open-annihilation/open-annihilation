@@ -7,6 +7,7 @@
 
 #if OA_GUI_TOOLKIT_TESTS
 #include "oa/boneyards/toolkit.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #endif
 
 #include <array>
@@ -2222,16 +2223,40 @@ const char* text(auto ref, const uint8_t* bytes) {
 }
 
 void check_names() {
+    char* stored = nullptr;
+    gui::ToolkitStore store{};
+    store.context = &stored;
+    store.name_text = [](void* context, oa_ref32 slot) {
+        OA_CHECK(slot == 1);
+        return *static_cast<char**>(context);
+    };
+    store.adopt_name = [](void* context, char* value, oa_ref32) -> oa_ref32 {
+        *static_cast<char**>(context) = value;
+        return value ? 1u : 0u;
+    };
+    const gui::ToolkitAccess access(store, {});
     for (const auto& c : equal_cases) {
         const int equal =
             kit::names_equal(text(c.left, c.first_text), text(c.right, c.second_text));
         OA_CHECK(equal == c.result);
+        OA_CHECK(
+            kit::ops::names_equal(text(c.left, c.first_text), text(c.right, c.second_text)) ==
+            (c.result != 0)
+        );
     }
     for (const auto& c : named_cases) {
         kit::Window w{};
         auto name = std::to_array(c.first_text);
         w.name =
             c.window_label.buffer == named_first ? reinterpret_cast<char*>(name.data()) : nullptr;
+        KingdomsWindow window{};
+        stored = w.name;
+        window.name = stored ? 1u : 0u;
+        OA_CHECK(
+            kit::ops::window_is_named(&window, text(c.right, c.second_text), access) ==
+            (c.result != 0)
+        );
+        stored = nullptr;
         OA_CHECK(
             static_cast<int>(kit::window_is_named(&w, text(c.right, c.second_text))) == c.result
         );
@@ -2243,6 +2268,15 @@ void check_names() {
         const auto* label = text(c.label, c.text_text);
         kit::window_set_name(&w, label);
         const auto expected = changed(std::to_array(c.copy_text), c, rename_changes, rename_copy);
+        KingdomsWindow window{};
+        kit::ops::window_set_name(&window, reinterpret_cast<const char*>(c.copy_text), access);
+        kit::ops::window_set_name(&window, label, access);
+        OA_CHECK(
+            stored != nullptr && stored != label &&
+            std::strcmp(stored, reinterpret_cast<const char*>(expected.data())) == 0
+        );
+        std::free(stored);
+        stored = nullptr;
         OA_CHECK(std::strcmp(w.name, reinterpret_cast<const char*>(expected.data())) == 0);
         if (c.call_count) {
             OA_CHECK(w.name != label && rename_calls[c.first_call].called == rename_calls_release);
@@ -2282,20 +2316,36 @@ struct StateAccess {
 constexpr StateAccess state_access{};
 
 void check_states() {
+    const gui::ToolkitAccess access({}, {});
+    const char* names[] = {"Disabled", "Normal"};
     for (const auto& c : select_state_cases) {
         KingdomsWindow w{};
         w.state_count = c.window_count;
         w.state_index = c.window_current;
         const auto expected = changed(w, c, select_state_changes, select_state_window);
+        KingdomsWindow routed = w;
+        kit::ops::window_set_state(&routed, c.index, access);
+        OA_CHECK(std::memcmp(&routed, &expected, sizeof routed) == 0);
         kit::store_state_index(w, c.index, state_access);
         OA_CHECK(std::memcmp(&w, &expected, sizeof w) == 0);
     }
     for (const auto& c : state_index_cases) {
+        KingdomsWindow window{};
+        window.state_count = c.window_count;
+        OA_CHECK(
+            kit::ops::window_plain_state_index(
+                &window, text(c.label, c.text_text), names, 2, access
+            ) == c.result
+        );
         kit::Window w{};
         w.states.count = c.window_count;
         OA_CHECK(kit::k_window_ops.state_index(&w, text(c.label, c.text_text)) == c.result);
     }
     for (const auto& c : state_name_cases) {
+        KingdomsWindow window{};
+        window.state_count = c.window_count;
+        const auto* label = kit::ops::window_plain_state_name(&window, c.index, names, 2, access);
+        OA_CHECK(label == (c.result.buffer == -3 ? names[c.index] : nullptr));
         kit::Window w{};
         w.states.count = c.window_count;
         const char* name = kit::k_window_ops.state_name(&w, c.index);
@@ -2327,6 +2377,62 @@ struct ResizedWindow : kit::Window {
         return true;
     }
 };
+
+// The refresh hook must see all four updated fields on the requested window.
+void check_record_geometry() {
+    const auto resize = [](const auto& cases, const auto& changes, const auto& calls, auto apply) {
+        for (const auto& c : cases) {
+            KingdomsWindow window{};
+            window.calls = token(c.window_table);
+            const auto expected = changed(window, c, changes, c.self.buffer);
+            struct Refresh {
+                const KingdomsWindow* actual;
+                const KingdomsWindow* expected;
+                oa_ref32 self;
+                oa_ref32 target;
+                unsigned count{};
+            };
+            Refresh refresh{
+                &window, &expected, token(c.self), token(calls[c.first_call].arguments[0])
+            };
+            gui::ToolkitStore store{};
+            store.context = &refresh;
+            store.reference_of = [](void* context, const void* byte) {
+                const auto& r = *static_cast<Refresh*>(context);
+                OA_CHECK(byte == r.actual);
+                return r.self;
+            };
+            gui::ToolkitHooks hooks{};
+            hooks.context = &refresh;
+            hooks.refresh = [](void* context, oa_ref32 target) {
+                auto& r = *static_cast<Refresh*>(context);
+                OA_CHECK(target == r.target);
+                OA_CHECK(std::memcmp(r.actual, r.expected, sizeof(KingdomsWindow)) == 0);
+                ++r.count;
+            };
+            apply(window, c, gui::ToolkitAccess(store, hooks));
+            OA_CHECK(refresh.count == c.call_count);
+            OA_CHECK(std::memcmp(&window, &expected, sizeof window) == 0);
+        }
+    };
+    resize(width_cases, width_changes, width_calls, [](auto& w, const auto& c, const auto& access) {
+        kit::ops::window_set_width(&w, c.wide, access);
+    });
+    resize(
+        height_cases, height_changes, height_calls, [](auto& w, const auto& c, const auto& access) {
+            kit::ops::window_set_height(&w, c.high, access);
+        }
+    );
+    resize(size_cases, size_changes, size_calls, [](auto& w, const auto& c, const auto& access) {
+        kit::ops::window_set_size(&w, c.wide, c.high, access);
+    });
+    resize(rect_cases, rect_changes, rect_calls, [](auto& w, const auto& c, const auto& access) {
+        const auto& e = c.edges_xy;
+        kit::ops::window_set_rect(
+            &w, e[0], e[1], e[2], e[3], gui::toolkit_rules::rect_span, access
+        );
+    });
+}
 
 void check_geometry() {
     kit::WindowOps ops{};
@@ -2413,10 +2519,51 @@ void check_geometry() {
         before.left = w.x;
         before.top = w.y;
         const auto expected = changed(before, c, move_changes, move_window);
+        KingdomsUiBlock screen{};
+        screen.leading[2] = desktop.width;
+        screen.leading[3] = desktop.height;
+        KingdomsWindow bounds{};
+        bounds.left = parent.x;
+        bounds.top = parent.y;
+        bounds.width = parent.width;
+        bounds.height = parent.height;
+
+        struct Scene {
+            KingdomsUiBlock* screen;
+            KingdomsWindow* parent;
+        } scene{&screen, &bounds};
+
+        gui::ToolkitStore store{};
+        store.context = &scene;
+        store.bytes = [](void* opaque, oa_ref32 id) {
+            auto& data = *static_cast<Scene*>(opaque);
+            OA_CHECK(id == 1 || id == 2);
+            return id == 1 ? reinterpret_cast<uint8_t*>(data.screen)
+                           : reinterpret_cast<uint8_t*>(data.parent);
+        };
+        KingdomsWindow moved = before;
+        moved.width = w.width;
+        moved.height = w.height;
+        moved.parent = w.parent ? 2u : 0u;
+        kit::ops::window_move_by(
+            &moved, c.dx, c.dy, gui::toolkit_rules::desktop_margin, gui::ToolkitAccess(store, {}, 1)
+        );
+        OA_CHECK(moved.left == expected.left && moved.top == expected.top);
         kit::window_move_by(&w, c.dx, c.dy);
         OA_CHECK(w.x == expected.left && w.y == expected.top);
         kit::services_install(saved);
     }
+}
+
+// A row has two four-byte handles. A reference may name either one.
+gui::ToolkitStore handle_store(std::array<int32_t, 2>& handles) {
+    gui::ToolkitStore store{};
+    store.context = handles.data();
+    store.bytes = [](void* context, oa_ref32 slot) {
+        OA_CHECK(slot == 1 || slot == 5);
+        return static_cast<uint8_t*>(context) + (slot == 5 ? 4 : 0);
+    };
+    return store;
 }
 
 void check_services() {
@@ -2463,6 +2610,19 @@ void check_services() {
         w.states.images = ids.data();
         kit::window_set_state_image(&w, c.index, c.handle);
         OA_CHECK(ids == expected && calls.remaining.empty());
+        calls.remaining = std::span(image_calls).subspan(c.first_call, c.call_count);
+        ids = std::to_array(c.slots_ids);
+        KingdomsWindow window{};
+        window.state_count = c.window_count;
+        window.frame_begin = 1;
+        gui::ToolkitHooks hooks{};
+        hooks.context = &calls;
+        hooks.release_image = images.release;
+        hooks.add_image = images.add_ref;
+        kit::ops::window_set_state_image(
+            &window, c.index, c.handle, gui::ToolkitAccess(handle_store(ids), hooks)
+        );
+        OA_CHECK(ids == expected && calls.remaining.empty());
     }
     sounds.release = [](void* context, int32_t id) {
         OA_CHECK(
@@ -2481,6 +2641,18 @@ void check_services() {
         w.states.count = c.window_count;
         w.states.sounds = ids.data();
         kit::window_set_state_sound(&w, c.index, c.handle);
+        OA_CHECK(ids == expected && calls.remaining.empty());
+        calls.remaining = std::span(sound_calls).subspan(c.first_call, c.call_count);
+        ids = std::to_array(c.slots_ids);
+        KingdomsWindow window{};
+        window.state_count = c.window_count;
+        window.sound_begin = 1;
+        gui::ToolkitHooks hooks{};
+        hooks.context = &calls;
+        hooks.release_sound = sounds.release;
+        kit::ops::window_set_state_sound(
+            &window, c.index, c.handle, gui::ToolkitAccess(handle_store(ids), hooks)
+        );
         OA_CHECK(ids == expected && calls.remaining.empty());
     }
     images.draw =
@@ -2529,6 +2701,118 @@ struct VisitedWindow : kit::Window {
     }
 };
 
+// The child walk uses a three-slot list. Destruction removes its child
+// before the next visit, as the window owner does.
+void check_record_children() {
+    struct Family {
+        KingdomsWindow root{};
+        KingdomsWindow first{};
+        KingdomsWindow last{};
+        oa_ref32 slots[3]{};
+        oa_ref32 first_ref{};
+        oa_ref32 last_ref{};
+        std::span<const DrawChildrenCall> draws{};
+        std::span<const CloseOwnedCall> closes{};
+    } family;
+
+    gui::ToolkitStore store{};
+    store.context = &family;
+    store.bytes = [](void* context, oa_ref32 id) -> uint8_t* {
+        auto& f = *static_cast<Family*>(context);
+        if (id == f.first_ref)
+            return reinterpret_cast<uint8_t*>(&f.first);
+        if (id == f.last_ref)
+            return reinterpret_cast<uint8_t*>(&f.last);
+        const auto offset = id - f.root.children_begin;
+        OA_CHECK(offset < sizeof f.slots);
+        return reinterpret_cast<uint8_t*>(f.slots) + offset;
+    };
+    store.reference_of = [](void* context, const void* record) {
+        auto& f = *static_cast<Family*>(context);
+        OA_CHECK(record == &f.first || record == &f.last);
+        return record == &f.first ? f.first_ref : f.last_ref;
+    };
+    gui::ToolkitHooks hooks{};
+    hooks.context = &family;
+    hooks.handle = [](void* context, oa_ref32 ref, int32_t code, const gui::WindowMessage*) {
+        auto& f = *static_cast<Family*>(context);
+        OA_CHECK(!f.draws.empty());
+        if (f.draws.empty())
+            return false;
+        const auto& call = f.draws.front();
+        OA_CHECK(code == 1 && ref == token(call.arguments[0]));
+        f.draws = f.draws.subspan(1);
+        return call.result.offset != 0;
+    };
+    hooks.destroy_window = [](void* context, oa_ref32 ref) {
+        auto& f = *static_cast<Family*>(context);
+        OA_CHECK(f.closes.size() == 2);
+        for (const auto& call : f.closes)
+            OA_CHECK(ref == token(call.arguments[0]));
+        f.closes = {};
+        f.root.children_end = f.root.children_begin;
+    };
+    const gui::ToolkitAccess access(store, hooks);
+    for (const auto& c : draw_children_cases) {
+        family.root.children_begin = token(c.window_begin);
+        family.root.children_end = token(c.window_end);
+        family.first_ref = token(c.slots_items[0]);
+        family.last_ref = token(c.slots_items[2]);
+        for (size_t index = 0; index < 3; ++index)
+            family.slots[index] = token(c.slots_items[index]);
+        family.draws = std::span(draw_children_calls).subspan(c.first_call, c.call_count);
+        kit::ops::window_draw_children(&family.root, gui::ToolkitAccess::codes(), access);
+        OA_CHECK(family.draws.empty());
+    }
+    for (const auto& c : close_owned_cases) {
+        family = {};
+        family.root.children_begin = token(c.window_begin);
+        family.root.children_end = token(c.window_end);
+        family.slots[0] = family.first_ref = token(c.slots_first);
+        family.first.close = c.child_close;
+        family.closes = std::span(close_owned_calls).subspan(c.first_call, c.call_count);
+        kit::ops::destroy_owned_children(&family.root, access);
+        OA_CHECK(family.closes.empty());
+        OA_CHECK(access.child_count(&family.root) == (c.call_count ? 0 : 1));
+    }
+}
+
+void check_record_rows() {
+    for (const auto& c : resize_cases) {
+        struct Rows {
+            uint8_t data[3 * 5 * sizeof(int32_t)]{};
+            uint32_t used{};
+            std::span<const ResizeCall> requests{};
+        } rows;
+
+        rows.requests = std::span(resize_calls).subspan(c.first_call, c.call_count);
+        gui::ToolkitStore store{};
+        store.context = &rows;
+        store.allocate = [](void* context, uint32_t bytes) -> oa_ref32 {
+            auto& state = *static_cast<Rows*>(context);
+            OA_CHECK(!state.requests.empty() && bytes <= sizeof state.data - state.used);
+            if (state.requests.empty() || bytes > sizeof state.data - state.used)
+                return 0;
+            OA_CHECK(bytes == 4 * state.requests.front().arguments[2].offset);
+            state.requests = state.requests.subspan(1);
+            const auto start = state.used;
+            state.used += bytes;
+            return start + 1;
+        };
+        store.bytes = [](void* context, oa_ref32 ref) {
+            auto& state = *static_cast<Rows*>(context);
+            OA_CHECK(ref > 0 && ref <= state.used);
+            return state.data + (ref - 1);
+        };
+        KingdomsWindow window{};
+        window.state_count = c.window_count;
+        const auto expected = changed(window, c, resize_changes, resize_window);
+        kit::ops::window_set_state_count(&window, c.count, gui::ToolkitAccess(store, {}));
+        OA_CHECK(window.state_count == expected.state_count);
+        OA_CHECK(rows.requests.empty());
+    }
+}
+
 void check_walks() {
     kit::WindowOps ops{};
     ops.draw = VisitedWindow::draw;
@@ -2541,6 +2825,8 @@ void check_walks() {
     }
     auto& root = windows[0];
     for (const auto& c : plain_draw_cases) {
+        KingdomsWindow window{};
+        OA_CHECK(static_cast<int>(kit::ops::window_plain_draw(&window)) == c.result);
         OA_CHECK(static_cast<int>(kit::k_window_ops.draw(&root)) == c.result);
     }
     for (const auto& c : dispatch_cases) {
@@ -2731,8 +3017,11 @@ int main() {
 #if OA_GUI_TOOLKIT_TESTS
     check_names();
     check_states();
+    check_record_geometry();
     check_geometry();
     check_services();
+    check_record_children();
+    check_record_rows();
     check_walks();
     check_unlink();
     check_lifetime();
