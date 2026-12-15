@@ -4,7 +4,7 @@ Target `oa-kingdoms-present-effects`, header `oa/kingdoms/present/effects.hpp`, 
 
 Kingdoms draws battle effects over the world: texture emitters, the world-effect list and explosion sequences, effect pieces drawn on a unit, wake pixels, flame and smoke puffs, spray, hail, circle particles and damage flames, the effect grid, and lightning.
 
-75 routines are named and have no body yet. Routines that are not named yet are not registered. `not_implemented` prints `not implemented:` and the name, then ends the program.
+56 routines are named and have no body yet. Routines that are not named yet are not registered. `not_implemented` prints `not implemented:` and the name, then ends the program.
 
 The moving effects of six classes, the teleport trail, the nano spray, flame, wake, smoke and feature smoke, and the ten-layer queue and pool that hold them, are drawn by the engine's particle code, which this library does not link yet. The cloak circle and the kamikaze blast are the range-ring call; Kingdoms cannot make that call until the range-ring layout takes a direct colour.
 
@@ -13,7 +13,7 @@ Each unit has a header, a source and a test. A unit whose routines are all the e
 | What it holds | Header | Source | Names |
 | --- | --- | --- | --- |
 | Texture emitters: building one by name, copying a spray or a line of lightning, and the effect picture's colours. | `render_effects_03.hpp` | `src/render-effects-03.cpp` | 0 |
-| The world-effect list, explosion sequences, effect pieces drawn on a unit, and the build-energy particles. | `render_effects_04.hpp` | `src/render-effects-04.cpp` | 21 |
+| The world-effect list, explosion sequences, effect pieces drawn on a unit, and the build-energy particles. | `render_effects_04.hpp` | `src/render-effects-04.cpp` | 2 |
 | Wake pixels, flame and smoke puffs, falling spray and damage flames. | `render_effects_05.hpp` | `src/render-effects-05.cpp` | 19 |
 | Hail and circle particles, the spray and visible-particle draws, the effect grid, and effect copies. | `render_effects_06.hpp` | `src/render-effects-06.cpp` | 21 |
 | Wake and smoke on a unit, the piece-effect dispatch, lightning subdivision, the flame, hail and circle draws, and the steam puff draw. | `render_effects_07.hpp` | `src/render-effects-07.cpp` | 10 |
@@ -23,8 +23,10 @@ Each unit has a header, a source and a test. A unit whose routines are all the e
 
 The battle room, the leaderboard, the campaign open and the radar are not in this library.
 
-`kingdoms-present-effects` prints the 75 names and checks that a call ends the program and names the routine. The tests for units 04 to 10 check each unit's names.
+`kingdoms-present-effects` prints the 56 names and checks that a call ends the program and names the routine. The tests for units 04 to 10 check each unit's names.
 
 `render_make_texture_emitter` takes one packed record from the owning effect's storage. A fresh emitter gets its operation table and, for line lightning, its owner. Copies keep the settings and restart the update countdown. The definitions loader and renderer share `pack_colours`. `render_expand_effect_picture` reads consecutive indices and writes 16-bit pixels at the surface stride. The picture references are byte offsets into the supplied storage.
 
 `kingdoms-present-effects-03` checks the three emitter types, unknown names, short storage, the colour ramp, and picture rows with padding or overlap.
+
+The world effects use a 300-node pool and last until both the sprite and the light have finished. The match supplies the animation lists, explosion classes, build-energy particle storage and random stream. Build energy stops on the tick after it crosses its limit. Unit orders draw their effects in mask order, carrying the final position from one order to the next. The effects-04 test checks these walks, the model preview, the smoke draw and the projected sprite rings. Smoke removal and direct-colour range rings are pending.

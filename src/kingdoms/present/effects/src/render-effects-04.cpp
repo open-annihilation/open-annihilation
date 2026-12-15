@@ -1,42 +1,599 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The world-effect list, explosion sequences, effect pieces drawn on a unit, and the build-energy
-// particles. These routines have no body yet.
+#include "oa/kingdoms/present/effects.hpp"
 
-#include "oa/kingdoms/present/effects/render_effects_04.hpp"
+#include "oa/base/game_math.hpp"
+#include "oa/base/rand15.hpp"
+#include "oa/base/geometry.hpp"
+
+#include <algorithm>
+#include <cstring>
+#include <iterator>
+#include <utility>
 
 namespace oa::kingdoms::present::effects {
 namespace {
+namespace animation = oa::sim::sprite_animation;
+namespace math = oa::base::game_math;
 
-constexpr std::string_view k_pending[] = {
-    "render_clear_effects_while_loading",
-    "render_clear_effects_on_leave",
-    "render_advance_effect_nodes",
-    "render_tick_anim_plays",
-    "render_init_effect_pool",
-    "render_pop_effect_freelist",
-    "render_spawn_world_effect",
-    "render_expire_effect_nodes",
-    "render_create_effect_manager",
-    "render_destroy_effect_manager",
-    "render_forward_spawn_effect",
-    "render_free_explosion_classes",
-    "render_random_explosion_sequence",
-    "render_draw_effect_list",
-    "render_spawn_unit_effect",
-    "render_draw_sprite_ring",
-    "render_draw_effect_pieces",
-    "render_emit_side_particle_burst",
-    "render_step_build_energy_frame",
-    "render_init_particle_velocity",
-    "render_spawn_particles_on_headings",
-};
+constexpr int32_t random_range = oa::base::rand15::kRand15Max + 1;
+constexpr int32_t absent = -1;
+constexpr int fraction_bits = 16;
 
+/// Names an operation missing from the owner.
+template <class F>
+F require(F operation, std::string_view name) {
+    if (!operation)
+        not_implemented(name);
+    return operation;
+}
+
+/// Adds two fixed-point values with wrapping.
+int32_t add(int32_t a, int32_t b) {
+    return static_cast<int32_t>(uint32_t(a) + uint32_t(b));
+}
+
+/// Subtracts two positions with wrapping.
+int32_t difference(int32_t a, int32_t b) {
+    return static_cast<int32_t>(uint32_t(a) - uint32_t(b));
+}
+
+/// Resolves a playing cursor's picture.
+const formats::gaf::Sequence* picture(oa_ref32 token, const PictureHooks& pictures) {
+    if (!token)
+        return nullptr;
+    return &require(pictures.sequence, "effect sequence")(pictures.context, token);
+}
+
+/// Binds a picture without disturbing the bytes between repeat and sequence.
+void start(KingdomsFeatureCursor& cursor, oa_ref32 token, const PictureHooks& pictures) {
+    animation::Cursor active{};
+    animation::initialize(active, picture(token, pictures), 0);
+    cursor.frame = active.frame_index;
+    cursor.remaining = active.remaining_ticks;
+    cursor.repeat = active.repeat_flag;
+    cursor.sequence = token;
+}
+
+/// Steps a packed cursor and clears a spent picture.
+void advance(KingdomsFeatureCursor& cursor, const PictureHooks& pictures) {
+    animation::Cursor active{
+        cursor.frame, cursor.remaining, cursor.repeat, picture(cursor.sequence, pictures)
+    };
+    (void)animation::tick(active);
+    cursor.frame = active.frame_index;
+    cursor.remaining = active.remaining_ticks;
+    if (!active.active())
+        cursor.sequence = 0;
+}
+
+/// Returns a sprite's slot to the match after crossing its two links.
+oa_ref32 remove_sprite(WorldSprites& list, oa_ref32 slot) {
+    const auto& sprite = list.nodes.at(slot);
+    const auto next = sprite.next;
+    list.nodes.at(sprite.previous).next = next;
+    list.nodes.at(next).previous = sprite.previous;
+    if (list.returned == list.available.size())
+        not_implemented("world sprite free list full");
+    list.available[list.returned++] = slot;
+    --list.count;
+    return next;
+}
+
+/// Resolves one of the manager's linked entries.
+WorldEffect& effect(EffectStorage& storage, oa_ref32 slot) {
+    return storage.pool.nodes[(slot - storage.pool_base) / sizeof(WorldEffect)];
+}
+
+/// Locks the current drawing backend.
+oa_ref32 lock(const core::HandlerDrawHooks& draw) {
+    auto& holder = require(draw.holder, "draw holder")(draw.context);
+    return require(draw.acquire, "acquire draw backend")(draw.context, holder);
+}
+
+/// Releases the current drawing backend.
+void unlock(const core::HandlerDrawHooks& draw) {
+    auto& holder = require(draw.holder, "draw holder")(draw.context);
+    require(draw.leave, "release draw backend")(draw.context, holder);
+}
 } // namespace
 
 std::span<const std::string_view> not_implemented_render_effects_04() noexcept {
-    return std::span<const std::string_view>(k_pending, 21);
+    static constexpr std::string_view pending[] = {
+        "render_cull_dead_effects", "render_draw_range_rings"
+    };
+    return pending;
+}
+
+void render_clear_effects_while_loading(WorldSprites& list) {
+    const auto head = list.head;
+    auto slot = list.nodes.at(head).next;
+    while (slot != head)
+        slot = remove_sprite(list, slot);
+}
+
+void render_clear_effects_on_leave(WorldSprites& list) {
+    render_clear_effects_while_loading(list);
+}
+
+void render_advance_effect_nodes(WorldSprites& list, const PictureHooks& pictures) {
+    auto slot = list.nodes.at(list.head).next;
+    while (slot != list.head) {
+        auto& node = list.nodes.at(slot);
+        advance(node.sprite.cursor, pictures);
+        slot = node.sprite.cursor.sequence ? node.next : remove_sprite(list, slot);
+    }
+}
+
+void render_tick_anim_plays(
+    const KingdomsGame& game,
+    EffectRecords<const oa_ref32> slots,
+    EffectRecords<KingdomsFeatureCursor> cursors,
+    const PictureHooks& pictures
+) {
+    for (auto count = game.anim_play_count; count > 0;) {
+        --count;
+        const auto ref = game.anim_play_list + uint32_t(count) * uint32_t(sizeof(oa_ref32));
+        advance(cursors.at(slots.at(ref)), pictures);
+    }
+}
+
+EffectPool& render_init_effect_pool(EffectStorage& storage) {
+    auto& pool = storage.pool;
+    pool.cache = {};
+    auto slot = storage.pool_base;
+    for (auto& node : pool.nodes) {
+        slot += sizeof(WorldEffect);
+        node.next = slot;
+    }
+    pool.nodes[std::size(pool.nodes) - 1].next = 0;
+    pool.free_head = storage.pool_base;
+    pool.active = 0;
+    pool.cache.capacity = effect_cache_bytes;
+    pool.cache.block = storage.cache_base;
+    pool.cache.cursor = storage.cache_base;
+    storage.cache.first = {0, effect_cache_bytes};
+    for (size_t i = 0; i < EffectPool::flying_limit; ++i)
+        pool.flying[i] = 0;
+    pool.preview = {};
+    return pool;
+}
+
+oa_ref32 render_pop_effect_freelist(EffectStorage& storage) {
+    auto& pool = storage.pool;
+    const auto slot = pool.free_head;
+    if (!slot)
+        return 0;
+    auto& node = effect(storage, slot);
+    pool.free_head = node.next;
+    node.next = pool.active;
+    pool.active = slot;
+    return slot;
+}
+
+void render_free_explosion_classes(ExplosionClasses& classes) {
+    for (int32_t i = 0; i < classes.count; ++i) {
+        const auto& row = classes.rows[size_t(i)];
+        const auto name = row.name;
+        classes.names.erase(name);
+        const auto sequences = row.sequences;
+        classes.sequences.erase(sequences);
+    }
+    classes.rows.reset();
+    classes.count = 0;
+}
+
+oa_ref32
+render_random_explosion_sequence(const ExplosionClasses& classes, int32_t index, uint32_t& random) {
+    const auto& row = classes.rows[size_t(index)];
+    const auto draw = oa::base::rand15::rand15_step(&random);
+    const auto choice = int64_t(draw) * row.count / random_range;
+    const auto slot = row.sequences;
+    const auto block = std::prev(classes.sequences.upper_bound(slot));
+    const auto first = (slot - block->first) / sizeof(oa_ref32);
+    return block->second[first + size_t(choice)];
+}
+
+void render_spawn_world_effect(
+    EffectStorage& storage,
+    WorldEffects& world,
+    const CellPoint& position,
+    int32_t kind,
+    int32_t light
+) {
+    if (kind == absent && light == absent)
+        return;
+    const auto slot = render_pop_effect_freelist(storage);
+    if (!slot)
+        return;
+    auto& node = effect(storage, slot);
+    node.position = position;
+    if (kind == absent)
+        node.cursor.sequence = 0;
+    else
+        start(
+            node.cursor,
+            render_random_explosion_sequence(world.classes, kind, world.random),
+            world.pictures
+        );
+    node.timed = 0;
+    if (light >= 0) {
+        node.light = light;
+        node.start = world.game.sim_tick;
+        node.timed = 1;
+    }
+    if ((position.y >> fraction_bits) > world.game.sea_level) {
+        constexpr int32_t size = 7, duration = 15, layer = 9;
+        require(world.hooks.column, "smoke column")(
+            world.hooks.context, position, size, duration, layer
+        );
+    }
+}
+
+void render_expire_effect_nodes(EffectStorage& storage, WorldEffects& world) {
+    constexpr uint32_t light_ticks[] = {15, 22, 22};
+    auto& pool = storage.pool;
+    require(world.hooks.settle, "settle flying pieces")(world.hooks.context, pool);
+    oa_ref32 previous = 0;
+    auto slot = pool.active;
+    while (slot) {
+        auto& node = effect(storage, slot);
+        if (node.cursor.sequence)
+            advance(node.cursor, world.pictures);
+        if (node.timed && world.game.sim_tick - node.start > light_ticks[node.light])
+            node.timed = 0;
+        const auto next = node.next;
+        if (!node.cursor.sequence && !node.timed) {
+            if (previous)
+                effect(storage, previous).next = next;
+            else
+                pool.active = next;
+            node.next = pool.free_head;
+            pool.free_head = slot;
+        } else
+            previous = slot;
+        slot = next;
+    }
+}
+
+void render_create_effect_manager(WorldEffects& world, std::unique_ptr<EffectStorage> storage) {
+    if (storage)
+        render_init_effect_pool(*storage);
+    world.manager = std::move(storage);
+}
+
+void render_destroy_effect_manager(WorldEffects& world) {
+    if (world.manager)
+        require(world.hooks.flush, "release flying pieces")(
+            world.hooks.context, world.manager->pool
+        );
+    world.manager.reset();
+}
+
+void render_forward_spawn_effect(
+    WorldEffects& world, const CellPoint& position, int32_t kind, int32_t light
+) {
+    render_spawn_world_effect(*world.manager, world, position, kind, light);
+}
+
+void render_draw_effect_list(
+    const SmokeList& list, EffectRecords<const SmokeNode> nodes, const EffectDrawHooks& hooks
+) {
+    lock(hooks.device);
+    auto slot = nodes.at(list.head).next;
+    while (slot != list.head) {
+        const auto& node = nodes.at(slot);
+        require(hooks.smoke, "render_draw_smoke_sprite")(hooks.context, node.sprite);
+        slot = node.next;
+    }
+    unlock(hooks.device);
+}
+
+bool render_step_build_energy_frame(EnergyParticle& particle, const PictureHooks& pictures) {
+    if (particle.step < 0 ? particle.position.y <= 0 : particle.position.y > particle.limit)
+        return false;
+    particle.position.y = add(particle.position.y, particle.step);
+    advance(particle.cursor, pictures);
+    return true;
+}
+
+EnergyParticle& render_init_particle_velocity(
+    EnergyParticle& particle,
+    const EnergyStore& store,
+    oa_ref32 owner,
+    const CellPoint& position,
+    int32_t speed,
+    int32_t span,
+    oa_ref32 sequence,
+    uint8_t direction
+) {
+    particle.owner = owner;
+    particle.position = position;
+    if (!direction) {
+        particle.position.y = add(particle.position.y, span);
+        particle.step = difference(0, speed);
+        particle.limit = position.y;
+    } else {
+        particle.step = speed;
+        particle.limit = add(store.units.at(owner).pos_y, span);
+    }
+    start(particle.cursor, sequence, store.pictures);
+    return particle;
+}
+
+void render_spawn_particles_on_headings(
+    EnergyEmitter& emitter,
+    EnergyStore& store,
+    uint32_t amount,
+    oa_ref32 sequence,
+    uint8_t direction
+) {
+    if (emitter.live + amount > emitter.capacity)
+        amount = emitter.capacity - emitter.live;
+    constexpr uint32_t base_step = 2u << fraction_bits;
+    while (amount) {
+        const auto angle = static_cast<uint16_t>(oa::base::rand15::rand15_step(&store.random) * 2);
+        const CellPoint heading{
+            difference(0, math::sine_scaled(angle, emitter.radius)),
+            0,
+            difference(0, math::cosine_scaled(angle, emitter.radius))
+        };
+        // The upper half of the draw range wraps before the signed division.
+        const auto draw = uint32_t(oa::base::rand15::rand15_step(&store.random));
+        const auto speed =
+            static_cast<int32_t>(draw * base_step) / random_range + int32_t(base_step);
+        EnergyParticle particle{};
+        render_init_particle_velocity(
+            particle, store, emitter.owner, heading, speed, emitter.span, sequence, direction
+        );
+        auto& head = store.nodes.at(emitter.head);
+        const auto tail = head.previous;
+        const auto slot = store.free_head;
+        if (!slot)
+            not_implemented("build energy list full");
+        auto& node = store.nodes.at(slot);
+        store.free_head = node.next;
+        node.next = emitter.head;
+        node.previous = tail ? tail : slot;
+        head.previous = slot;
+        store.nodes.at(node.previous).next = slot;
+        node.particle = particle;
+        --amount;
+        ++emitter.live;
+    }
+}
+
+void render_emit_side_particle_burst(
+    const KingdomsModelObject& model,
+    EffectRecords<EnergyEmitter> emitters,
+    EnergyStore& store,
+    EffectRecords<const KingdomsUnitDef> definitions,
+    EffectRecords<const KingdomsSide> sides,
+    uint8_t direction,
+    oa_ref32 sequence
+) {
+    if (!model.build_emitter)
+        return;
+    if (!sequence) {
+        const auto& unit = store.units.at(model.unit);
+        sequence = sides.at(definitions.at(unit.def).side).build_sparkle;
+    }
+    render_spawn_particles_on_headings(
+        emitters.at(model.build_emitter), store, 1, sequence, direction
+    );
+}
+
+namespace {
+/// Makes a shared model name private before the loader takes its text.
+const char* model_name(KingdomsUnitDef& row, ModelNames& store) {
+    if (!row.object_name)
+        return row.unitname;
+    constexpr uint8_t private_name = 255;
+    const auto offset = row.object_name - store.base;
+    auto* text = store.bytes.data() + offset;
+    const auto refs = uint8_t(text[-1]);
+    if (refs && refs != private_name) {
+        constexpr uint32_t allocation_mask = 31;
+        const auto length = row.object_name_length;
+        const auto capacity = length | allocation_mask;
+        const size_t needed = size_t(capacity) + 2;
+        if (needed > store.bytes.size() - store.used)
+            not_implemented("model name store full");
+        auto* copy = store.bytes.data() + store.used + 1;
+        std::memcpy(copy, text, size_t(length) + 1);
+        text[-1] = static_cast<char>(refs - 1);
+        row.object_name = store.base + uint32_t(store.used) + 1;
+        row.object_name_capacity = capacity;
+        store.used += needed;
+        text = copy;
+    }
+    text[-1] = static_cast<char>(private_name);
+    return *text ? text : row.unitname;
+}
+
+/// Finds the adjustment by its token in the unit definition.
+const KingdomsAdjust&
+adjustment(const PieceScene& scene, const KingdomsUnit& unit, const KingdomsUnitDef& row) {
+    if (row.show_range == unit.def + offsetof(KingdomsUnitDef, adjust_joy))
+        return row.adjust_joy;
+    if (row.show_range == unit.def + offsetof(KingdomsUnitDef, adjust_armor))
+        return row.adjust_armor;
+    if (row.show_range == unit.def + offsetof(KingdomsUnitDef, adjust_attack))
+        return row.adjust_attack;
+    return scene.other_ranges.at(row.show_range);
+}
+} // namespace
+
+void render_spawn_unit_effect(PieceScene& scene, KingdomsOrder& order, CellPoint& point) {
+    const auto type = static_cast<uint16_t>(order.count);
+    if (!type)
+        return;
+    const auto offset = uint32_t(type) * uint32_t(sizeof(KingdomsUnitDef));
+    auto& row = scene.definitions.at(scene.game.unit_defs + offset);
+    const CellPoint a{
+        add(order.pos_x, row.extent_min_x),
+        add(order.pos_y, row.extent_min_y),
+        add(order.pos_z, row.extent_min_z)
+    };
+    // Both visibility probes use the bottom of the model.
+    const CellPoint b{add(order.pos_x, row.extent_max_x), a.y, add(order.pos_z, row.extent_max_z)};
+    const auto visible = require(scene.outline.visible, "console_test_point_in_view");
+    if (!visible(scene.outline.context, a) && !visible(scene.outline.context, b))
+        return;
+    if (!order.target) {
+        const auto& hooks = scene.hooks;
+        if (!order.link_pad) {
+            if (!row.model) {
+                require(hooks.prepare, "prepare model load")(hooks.context);
+                row.model =
+                    require(hooks.load, "load model")(hooks.context, model_name(row, scene.names));
+                row.extent_or_model =
+                    require(hooks.extent, "render_max_piece_extent")(hooks.context, row.model);
+            }
+            order.link_pad = require(hooks.allocate, "render_alloc_model_object_state")(
+                hooks.context, row.model, row.side + uint32_t(offsetof(KingdomsSide, palette))
+            );
+            auto& model = scene.models.at(order.link_pad);
+            model.preview = 1;
+            model.no_shadow = 1;
+        }
+        constexpr uint32_t preview_flag = 0x02000000;
+        constexpr uint16_t half_turn = 0x8000;
+        auto& unit = scene.preview;
+        unit = {};
+        unit.type_index = type;
+        unit.flags = preview_flag;
+        unit.def = scene.game.unit_defs + offset;
+        unit.heading = uint16_t(scene.definitions.at(unit.def).orientation + half_turn);
+        unit.script_machine = order.link_pad;
+        scene.models.at(order.link_pad).unit = scene.preview_ref;
+        unit.pos_x = order.pos_x;
+        unit.pos_y = order.pos_y;
+        unit.pos_z = order.pos_z;
+        require(hooks.paint, "draw preview unit")(hooks.context, unit);
+    }
+    point = {order.pos_x, order.pos_y, order.pos_z};
+}
+
+void render_draw_sprite_ring(
+    PieceScene& scene, const KingdomsUnit& unit, const OrderFrame& frame, const CellPoint& centre
+) {
+    const auto& row = scene.definitions.at(unit.def);
+    const auto& range = adjustment(scene, unit, row);
+    auto& model = scene.models.at(unit.script_machine);
+    if (!model.ring.sequence) {
+        if (&range == &row.adjust_joy)
+            start(model.ring, scene.game.fx_radiance02, scene.pictures);
+        else if (&range == &row.adjust_armor)
+            start(model.ring, scene.game.fx_radiance03, scene.pictures);
+        else if (&range == &row.adjust_attack)
+            start(model.ring, scene.game.fx_radiance04, scene.pictures);
+    }
+    const auto radius = model.ring_radius;
+    const int32_t size = range.radius;
+    const double edge = range.edge_effectiveness;
+    constexpr double opaque = 255.0;
+    const double fraction = double(radius) / size;
+    const double fading = (1.0 - fraction) * (1.0 - edge);
+    const auto alpha = math::truncate_low32((fading + edge) * opaque);
+    constexpr int32_t spacing = 16, minimum = 8, maximum = 48, turn = 65536;
+    const auto count = std::clamp(size / spacing, minimum, maximum);
+    const auto step = turn / count;
+    const auto distance = static_cast<int32_t>(uint32_t(radius) << fraction_bits);
+    const auto& draw = scene.draw;
+    uint16_t angle = 0;
+    for (int32_t i = 0; i < count; ++i, angle = uint16_t(angle + step)) {
+        const CellPoint position{
+            add(centre.x, math::sine_scaled(angle, distance)),
+            centre.y,
+            add(centre.z, math::cosine_scaled(angle, distance))
+        };
+        int32_t height = centre.y >> fraction_bits;
+        if (height <= sim::map::map_ground_height(scene.game, scene.plots, position))
+            height = static_cast<int16_t>(
+                sim::map::map_ground_height(scene.game, scene.plots, position)
+            );
+        const auto x = difference(position.x >> fraction_bits, frame.x);
+        const auto y = difference((position.z >> fraction_bits) - (height >> 1), frame.z);
+        if (!oa::base::geometry::rect_contains_point(&scene.clip, x, y))
+            continue;
+        const auto backend = lock(draw.device);
+        constexpr int32_t source_factor = 8, destination_factor = 9;
+        require(draw.source, "source blend")(draw.context, backend, source_factor);
+        require(draw.destination, "destination blend")(draw.context, backend, destination_factor);
+        const auto cursor = scene.models.at(unit.script_machine).ring;
+        const animation::Cursor active{
+            cursor.frame, cursor.remaining, cursor.repeat, picture(cursor.sequence, scene.pictures)
+        };
+        require(scene.pictures.draw, "ui_hud_draw_scene_node")(
+            scene.pictures.context, animation::current_frame(active), x, y, 0, 1, uint32_t(alpha)
+        );
+        unlock(draw.device);
+    }
+}
+
+void render_draw_effect_pieces(
+    PieceScene& scene,
+    const KingdomsUnit& unit,
+    uint32_t mask,
+    const OrderFrame& frame,
+    uint32_t style,
+    int32_t extra
+) {
+    constexpr uint32_t preview = 1, outline = 32, path = 2, target = 4, weapon = 8, ranges = 16;
+    const auto& hooks = scene.hooks;
+    bool drawn = false;
+    CellPoint saved{unit.pos_x, unit.pos_y, unit.pos_z};
+    auto point = saved;
+    for (auto slot = unit.node_list; slot;) {
+        auto& order = scene.orders.at(slot);
+        const auto enabled = [&](uint32_t bit) {
+            return (require(hooks.flags, "sim_named_record_at")(hooks.context, order.kind) & mask &
+                    bit) != 0;
+        };
+        if (enabled(preview)) {
+            point = saved;
+            render_spawn_unit_effect(scene, order, point);
+        }
+        if (enabled(outline)) {
+            point = saved;
+            view::render_draw_clipped_beam(
+                frame, order, point, scene.width, scene.height, scene.outline
+            );
+        }
+        if (enabled(path)) {
+            point = saved;
+            require(hooks.path, "render_draw_cursor_path")(
+                hooks.context, frame, order, point, style
+            );
+        }
+        if (enabled(target)) {
+            point = saved;
+            require(hooks.target, "render_draw_target_ring")(
+                hooks.context, frame, order, point, style
+            );
+        }
+        if (enabled(weapon)) {
+            point = saved;
+            require(hooks.weapon, "render_draw_weapon_overlay")(
+                hooks.context, frame, order, point, style
+            );
+        }
+        if (enabled(ranges) && !drawn) {
+            require(hooks.circles, "render_draw_range_rings")(hooks.context, frame, order);
+            drawn = true;
+        }
+        slot = order.next;
+        saved = point;
+    }
+    if (extra) {
+        const auto& row = scene.definitions.at(unit.def);
+        if (row.show_range && adjustment(scene, unit, row).radius)
+            render_draw_sprite_ring(scene, unit, frame, {unit.pos_x, unit.pos_y, unit.pos_z});
+        if (scene.show_ranges && scene.display_details && scene.display_ranges)
+            require(hooks.labels, "sim_load_unit_ranges")(hooks.context, frame, unit);
+    }
 }
 
 } // namespace oa::kingdoms::present::effects
