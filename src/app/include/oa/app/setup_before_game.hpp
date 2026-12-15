@@ -19,11 +19,30 @@ namespace oa::app {
 
 class RendererHost;
 
+namespace content {
+struct DemoSource;
+}
+
+/// Input and local sources for a walk through the setup window.
+struct SetupCheckHooks {
+    void* context{};
+    /// Receives the controls after a frame. Null uses the standard window check.
+    void (*pass)(
+        void* context,
+        const ui::first_run::Model& model,
+        const ui::first_run::Scene& scene,
+        const ui::kit::Frame& frame
+    ){};
+    const content::DemoSource* demos{}; ///< null keeps the check offline
+    bool no_installs{};                 ///< leave out the setup check's local install
+};
+
 /// How the setup reaches the game's window, which the caller opens first.
 struct SetupDisplay {
     SDL_Window* window{};     ///< the game's window
     SDL_Renderer* renderer{}; ///< its renderer
     RendererHost* host{};     ///< what made the renderer; may be null
+    SetupCheckHooks check{};  ///< empty for players
 };
 
 /// How the pre-game setup ended.

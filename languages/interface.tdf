@@ -32387,6 +32387,78 @@
 	it={steps}, chiamato Kingdoms.;
 	}
 
+[Core Prime could not be reached. Choose a folder or installer, or try again later.]
+	{
+	de=Core Prime ist nicht erreichbar. Wähle einen Ordner oder eine Installationsdatei oder versuche es später erneut.;
+	fr=Impossible de joindre Core Prime. Choisis un dossier ou un programme d’installation, ou réessaie plus tard.;
+	es=No se pudo conectar con Core Prime. Elige una carpeta o un instalador, o inténtalo más tarde.;
+	it=Impossibile contattare Core Prime. Scegli una cartella o un programma di installazione oppure riprova più tardi.;
+	}
+
+[Demo downloads are off.]
+	{
+	de=Demo-Downloads sind deaktiviert.;
+	fr=Le téléchargement des démos est désactivé.;
+	es=Las descargas de demos están desactivadas.;
+	it=Il download delle demo è disattivato.;
+	}
+
+[Download demo]
+	{
+	de=Demo herunterladen;
+	fr=Télécharger la démo;
+	es=Descargar demo;
+	it=Scarica demo;
+	}
+
+[Download the {demo} from Core Prime ({size}).]
+	{
+	de=Lade die {demo} von Core Prime herunter ({size}).;
+	fr=Télécharge la {demo} depuis Core Prime ({size}).;
+	es=Descarga la {demo} de Core Prime ({size}).;
+	it=Scarica la {demo} da Core Prime ({size}).;
+	}
+
+[Downloading the demo]
+	{
+	de=Demo wird heruntergeladen;
+	fr=Téléchargement de la démo;
+	es=Descargando la demo;
+	it=Download della demo;
+	}
+
+[Enter this code on the verification page.]
+	{
+	de=Gib diesen Code auf der Bestätigungsseite ein.;
+	fr=Saisis ce code sur la page de vérification.;
+	es=Introduce este código en la página de verificación.;
+	it=Inserisci questo codice nella pagina di verifica.;
+	}
+
+[The demo download could not start.]
+	{
+	de=Der Demo-Download konnte nicht gestartet werden.;
+	fr=Impossible de lancer le téléchargement de la démo.;
+	es=No se pudo iniciar la descarga de la demo.;
+	it=Impossibile avviare il download della demo.;
+	}
+
+[Total Annihilation: Kingdoms demo]
+	{
+	de=Demo von Total Annihilation: Kingdoms;
+	fr=Démo de Total Annihilation: Kingdoms;
+	es=Demo de Total Annihilation: Kingdoms;
+	it=Demo di Total Annihilation: Kingdoms;
+	}
+
+[Unpacking the demo…]
+	{
+	de=Demo wird entpackt…;
+	fr=Décompression de la démo…;
+	es=Descomprimiendo la demo…;
+	it=Estrazione della demo…;
+	}
+
 [Choose a game]
 	{
 	de=Wähle ein Spiel;

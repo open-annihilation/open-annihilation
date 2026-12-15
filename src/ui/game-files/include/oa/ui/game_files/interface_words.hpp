@@ -303,6 +303,17 @@ inline constexpr std::string_view interface_words[] = {
     "{tracks} · optional",
     "{warning} Turning off {parts} would make them fit.",
 
+    // Demo downloads.
+    "Core Prime could not be reached. Choose a folder or installer, or try again later.",
+    "Demo downloads are off.",
+    "Download demo",
+    "Download the {demo} from Core Prime ({size}).",
+    "Downloading the demo",
+    "Enter this code on the verification page.",
+    "The demo download could not start.",
+    oa::platform::kingdoms().demo_name,
+    "Unpacking the demo…",
+
     // TA: Kingdoms and the folder chooser.
     "A full copy takes about 1 GB. Movies are optional.",
     "Add your TA: Kingdoms files",

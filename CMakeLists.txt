@@ -1514,9 +1514,7 @@ set(oa_game_sources src/app/main.cpp src/app/ta_shell.cpp src/app/full_screen.cp
   src/app/runtime_view_rules.cpp src/app/runtime_game_text.cpp src/app/runtime_language.cpp
   src/app/runtime_language_notice.cpp
   src/app/runtime_first_run.cpp
-  src/app/setup_before_game.cpp
   src/app/long_work.cpp
-  src/app/language_packs.cpp
   src/app/runtime_picture_captions.cpp
   src/app/runtime_renderer.cpp
   src/app/runtime_touch.cpp src/app/runtime_touch_actions.cpp src/app/runtime_touch_camera.cpp
@@ -1525,11 +1523,10 @@ set(oa_game_sources src/app/main.cpp src/app/ta_shell.cpp src/app/full_screen.cp
   src/app/gui_actions.cpp src/app/tag_actions.cpp src/app/runtime_gui_actions.cpp
   src/app/runtime_touch_hud.cpp
   src/app/runtime_phone_hud.cpp src/app/runtime_lifecycle.cpp
-  src/app/game_files_screen.cpp src/app/game_files_paint.cpp src/app/game_files_dialog.cpp
   src/app/runtime_game_files.cpp
   src/app/runtime_pad.cpp src/app/runtime_pad_actions.cpp src/app/runtime_pad_pointer.cpp
   src/app/runtime_pad_haptics.cpp src/app/runtime_text_input.cpp
-  src/app/folder_chooser_screen.cpp src/app/window_pixels.cpp src/app/window_surface.cpp
+  src/app/folder_chooser_screen.cpp
   src/app/runtime_found_install.cpp
   src/app/simulation_hash.cpp
   src/app/presence_facts.cpp)
@@ -1741,7 +1738,21 @@ else()
   set(oa_game_intro_player oa-media-intro-player-null)
 endif()
 if(OA_BUILD_PLATFORM)
+  # The game and the local registry check run the same startup windows.
+  add_library(oa-app-startup-windows STATIC src/app/game_files_screen.cpp
+    src/app/game_files_paint.cpp src/app/game_files_dialog.cpp src/app/setup_before_game.cpp
+    src/app/language_packs.cpp src/app/window_pixels.cpp src/app/window_surface.cpp)
+  add_library(oa::app::startup_windows ALIAS oa-app-startup-windows)
+  target_include_directories(oa-app-startup-windows PUBLIC src/app)
+  target_link_libraries(oa-app-startup-windows
+    PUBLIC oa-app-kingdoms-files oa-ui-first-run oa-ui-paint SDL3::SDL3
+      oa-app-command-line oa-ui-frontend-state oa-sim-scenario
+    PRIVATE oa-app-content
+      oa-app-shell-render-host oa-app-render-pattern oa-app-shell-window-icon oa-app-shell-input
+      oa-present-output oa-platform-game-installs oa-platform-locale oa-data-languages
+      oa-formats-png oa-options)
   add_executable(oa-game ${oa_game_sources})
+  target_link_libraries(oa-game PRIVATE oa-app-startup-windows)
   # The window asks the output stage where a frame sits, so both games share one place.
   target_link_libraries(oa-game PRIVATE oa-present-output)
   target_link_libraries(oa-game PRIVATE oa-app-renderer-live oa-app-renderer-legacy

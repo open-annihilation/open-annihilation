@@ -15,6 +15,12 @@ see it. TA: Kingdoms uses the same screen with its own part rows
 Boneyards and the Darien Crusades, movies, music, extra maps and the Atlas
 of Darien. The base has no switch.
 
+On first run, a demo available from Core Prime appears above the local
+sources with its download size. During a download, the screen shows its
+progress or verification instructions. Cancel download and Escape both stop
+the download. A failed download leaves the folder and installer choices
+available alongside the reason it stopped.
+
 ## Entry points
 
 - `device_class` gives the form from the canvas's size in points: a phone

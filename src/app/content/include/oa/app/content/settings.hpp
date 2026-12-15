@@ -163,7 +163,7 @@ void write_check_for_updates(oa::platform::preferences::Values& values, CheckFor
 /// Measures the downloaded packages in a folder.
 ///
 /// Counts the bytes of regular files in `folder` itself whose names end in
-/// `.oalang`, `.oamod` or `.oamap`, and of the matching `.part` files. A
+/// `.oalang`, `.oamod`, `.oamap` or `.installer`, and of the matching `.part` files. A
 /// file in a subfolder is not counted, and nor is `queue.yaml` or any other
 /// name. A folder that cannot be read measures 0.
 ///
@@ -180,7 +180,7 @@ struct EmptyResult {
 /// Removes downloaded packages from a folder, except the ones in use.
 ///
 /// Removes regular files in `folder` itself whose names end in `.oalang`,
-/// `.oamod` or `.oamap`, and the matching `.part` files. Never removes
+/// `.oamod`, `.oamap` or `.installer`, and the matching `.part` files. Never removes
 /// `queue.yaml`, a file named in `in_use`, a directory, a link, or anything
 /// outside `folder`. A name in `in_use` may be the file's path or its name
 /// in `folder`.

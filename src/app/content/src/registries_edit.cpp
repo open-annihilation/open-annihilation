@@ -239,6 +239,7 @@ void set_counts(RegistryCheck& check, const catalogue::Catalogue& loaded) {
     std::size_t brains = 0;
     std::size_t layouts = 0;
     std::size_t graphics = 0;
+    std::size_t installers = 0;
     for (const catalogue::Package& package : loaded.packages) {
         switch (package.kind) {
         case catalogue::Kind::oalang:
@@ -265,6 +266,9 @@ void set_counts(RegistryCheck& check, const catalogue::Catalogue& loaded) {
         case catalogue::Kind::oagfx:
             ++graphics;
             break;
+        case catalogue::Kind::installer:
+            ++installers;
+            break;
         }
     }
     if (languages != 0)
@@ -283,6 +287,8 @@ void set_counts(RegistryCheck& check, const catalogue::Catalogue& loaded) {
         check.kinds.push_back({catalogue::Kind::oakeys, layouts});
     if (graphics != 0)
         check.kinds.push_back({catalogue::Kind::oagfx, graphics});
+    if (installers != 0)
+        check.kinds.push_back({catalogue::Kind::installer, installers});
 }
 
 /// Fetches one address into memory.

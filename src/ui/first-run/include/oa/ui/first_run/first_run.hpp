@@ -255,6 +255,9 @@ struct Model {
     std::vector<Card> cards{};                    ///< the carousel, built-in languages then packs
     int32_t source{-1};                           ///< the chosen source; -1 is none
     std::vector<GameSource> sources{};            ///< the places the game step lists
+    bool offers_demo_download{};                  ///< the game step can fetch a demo
+    bool downloading_demo{};                      ///< Cancel ends the download
+    std::string demo_download_status{};           ///< progress or why the demo is unavailable
     CopyView copy{};                              ///< the copying step
     bool controller{};                            ///< a controller is connected, so the hint shows
     bool online_on{true};                         ///< Turn on online features is chosen

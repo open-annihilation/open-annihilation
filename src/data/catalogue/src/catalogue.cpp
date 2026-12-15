@@ -137,6 +137,10 @@ bool parse_kind(std::string_view text, Kind& kind) noexcept {
         kind = Kind::oagfx;
         return true;
     }
+    if (text == "installer") {
+        kind = Kind::installer;
+        return true;
+    }
     return false;
 }
 
@@ -167,6 +171,8 @@ bool file_named(std::string_view file, const sha::Digest& digest, Kind kind) {
     std::string expected(hex.data(), hex.size());
     expected += '.';
     expected += package_extension(kind);
+    if (kind == Kind::installer)
+        return file == "/v1/p/" + expected;
     return last_segment(file) == expected;
 }
 
@@ -1642,7 +1648,8 @@ bool read_package(const json::Json& value, Package& package, std::string& reason
     }
     package.file = *file_text;
     if (kind == Kind::oamod || kind == Kind::expansion || kind == Kind::oamut ||
-        kind == Kind::oabrain || kind == Kind::oakeys || kind == Kind::oagfx) {
+        kind == Kind::oabrain || kind == Kind::oakeys || kind == Kind::oagfx ||
+        kind == Kind::installer) {
         if (!require_text(value, "version", 1, 32, package.version, reason))
             return false;
     } else if (!optional_text(value, "version", 1, 32, package.version, reason)) {
@@ -1700,6 +1707,17 @@ bool read_package(const json::Json& value, Package& package, std::string& reason
         return false;
     if (!read_content_lists(value, package, reason))
         return false;
+    if (kind == Kind::installer) {
+        const auto* game = ::oa::platform::find_game(package.id);
+        if (!game || game->demo_bundle_id != package.id) {
+            reason = "installer id is not a demo";
+            return false;
+        }
+        if (package.supported_games.size() != 1 || package.supported_games.front() != package.id) {
+            reason = "supportedGames must name only the demo being installed";
+            return false;
+        }
+    }
     if (kind == Kind::oagfx &&
         (value.find("sim_hash") != nullptr || value.find("hacks") != nullptr)) {
         reason = "a graphics pack is not part of what network play compares";

@@ -13,6 +13,7 @@
 #include "oa/app/shell/render_host.hpp"
 #include "window_pixels.hpp"
 
+#include "oa/app/content/demo_download.hpp"
 #include "oa/app/content/downloads.hpp"
 #include "oa/app/content/service.hpp"
 #include "oa/app/content/settings.hpp"
@@ -857,6 +858,7 @@ struct LanguageOffers {
     fs::path preferences_path{};
     std::unique_ptr<content::Service> service{};
     std::unique_ptr<content::Downloads> downloads{};
+    std::unique_ptr<content::DemoDownload> demo{};
     uint64_t seen_catalogue{0};
     uint64_t seen_downloads{0};
     bool filled{false};
@@ -926,9 +928,14 @@ bool keep_language_pack(
 /// @param options the parsed command line
 /// @param user the player's folder
 /// @param language_tag the language the window is speaking
+/// @param local the window check's registry, or null to use the shipped descriptors
 /// @return the catalogues; a failed open still leaves the built-in languages
-LanguageOffers
-open_language_offers(const Options& options, const fs::path& user, std::string language_tag) {
+LanguageOffers open_language_offers(
+    const Options& options,
+    const fs::path& user,
+    std::string language_tag,
+    const content::DemoSource* local
+) {
     LanguageOffers offers;
     try {
         offers.preferences_path = preference_file(options.preferences_file);
@@ -952,22 +959,32 @@ open_language_offers(const Options& options, const fs::path& user, std::string l
     }
     const fs::path data_folder = service_options.data_folder;
     service_options.player_folder = user;
-    const std::string program = oa::platform::program_directory();
-    if (!program.empty()) {
-        service_options.builtin_folder =
-            path_from_utf8(program) /
-            path_from_utf8(std::string(content::builtin_registries_folder_name));
-    }
+    const auto source = local ? *local : content::DemoSource::shipped();
+    service_options.builtin_folder = source.builtin_folder;
+    service_options.clock = source.clock;
     service_options.developer_mode = false;
-    // A window check must not fetch: a catalogue that arrives mid-walk would
-    // move the cards the check is pressing. A player's start refreshes as
-    // the menu's welcome does, and the first snapshot is the cache.
-    service_options.automatic =
-        !options.check_setup_window && !options.unattended && !options.headless_check;
+    // A window check can refresh only its own local registry. The usual
+    // check stays on the cached cards so they cannot move mid-press.
+    const bool refresh =
+        !options.unattended && !options.headless_check && (!options.check_setup_window || local);
+    service_options.automatic = refresh;
     service_options.check = content::read_check_for_updates(offers.values);
     try {
         offers.service = std::make_unique<content::Service>(std::move(service_options));
         offers.service->start();
+        if (refresh && !data_folder.empty()) {
+            content::DownloadsOptions downloads;
+            downloads.data_folder = data_folder;
+            downloads.clock = source.clock;
+            offers.demo = std::make_unique<content::DemoDownload>(
+                *offers.service,
+                downloads,
+                user,
+                offers.preferences_path,
+                source.totala,
+                source.registry
+            );
+        }
     } catch (const std::exception& caught) {
         std::cerr << "open-annihilation: the setup could not read the catalogue: " << caught.what()
                   << '\n';
@@ -1325,6 +1342,13 @@ void queue_language_pack(LanguageOffers& offers, std::string_view tag) {
         return;
     }
     if (target->install_id == oa::data::registry::InstallIdUse::required) {
+        // A demo may have saved the first install ID since the language cards opened.
+        try {
+            offers.values = preferences::load(offers.preferences_path);
+        } catch (const std::exception&) {
+            refuse("The download failed");
+            return;
+        }
         bool changed = false;
         const std::optional<std::string> id =
             content::ensure_install_id(offers.values, registry_id, changed);
@@ -2279,7 +2303,7 @@ SetupBefore run_setup_before_game(
     session.model.step = again ? first_run::Step::game : first_run::Step::language;
     session.model.controller = SDL_HasGamepad();
     std::string shown_tag(shown.tag);
-    LanguageOffers offers = open_language_offers(options, user, shown_tag);
+    LanguageOffers offers = open_language_offers(options, user, shown_tag, display.check.demos);
     static_cast<void>(refresh_language_cards(session, offers, shown_tag, options.check_first_run));
 
     // The step on screen, and whether its first frame has been presented.
@@ -2333,7 +2357,11 @@ SetupBefore run_setup_before_game(
         }
     } park_scan{owned_scan};
 
-    if (options.check_setup_window) {
+    if (display.check.no_installs) {
+        // No machine-wide search in a local registry check.
+        remembered_sources().clear();
+        sources.applied = true;
+    } else if (options.check_setup_window) {
         if (session.model.step == first_run::Step::game)
             setup_install_check_source(user, session.model);
     } else {
@@ -2475,6 +2503,12 @@ SetupBefore run_setup_before_game(
     };
 
     const auto handle = [&](const first_run::Outcome& outcome) {
+        if (offers.demo && offers.demo->downloading() && outcome.ask != first_run::Ask::quit &&
+            outcome.ask != first_run::Ask::skip) {
+            if (outcome.ask == first_run::Ask::back || outcome.ask == first_run::Ask::advance)
+                offers.demo->cancel();
+            return;
+        }
         if (outcome.ask == first_run::Ask::none) {
             dirty = dirty || outcome.redraw;
             return;
@@ -2511,7 +2545,7 @@ SetupBefore run_setup_before_game(
                 note_setup_step();
                 // The check's install replaces the machine's list. A player's
                 // list is already being read, and is shown when it is ready.
-                if (options.check_setup_window)
+                if (options.check_setup_window && !display.check.no_installs)
                     setup_install_check_source(user, session.model);
                 else
                     std::ignore = take_source_scan(sources, session.model);
@@ -2520,6 +2554,10 @@ SetupBefore run_setup_before_game(
                 std::ignore = take_source_scan(sources, session.model);
                 if (sources.started && !sources.applied)
                     break;
+                if (offers.demo && session.model.sources.empty() && offers.demo->offered()) {
+                    offers.demo->start(shown_tag);
+                    break;
+                }
                 if (setup_begin_copy(user, session.model)) {
                     session.model.step = first_run::Step::copying;
                     first_run::reset_copy_continue(session);
@@ -2709,6 +2747,25 @@ SetupBefore run_setup_before_game(
             dirty = true;
         if (take_source_scan(sources, session.model))
             dirty = true;
+        if (offers.demo && sources.applied && session.model.step == first_run::Step::game &&
+            session.model.sources.empty() && offers.demo->poll()) {
+            const auto& demo = *offers.demo;
+            if (!demo.installed().empty()) {
+                resume_state().continue_setup = true;
+                resume_state().copied = true;
+                ended = SetupBefore::copied;
+                break;
+            }
+            session.model.offers_demo_download = demo.offered();
+            session.model.downloading_demo = demo.downloading();
+            session.model.demo_download_status = demo.status();
+            if (demo.offered() && demo.status().empty())
+                session.model.demo_download_status = looked_up("Total Annihilation demo") +
+                                                     " · Core Prime · " +
+                                                     bytes_text(demo_1997.installer_size);
+            session.focus_ready = false;
+            dirty = true;
+        }
         const uint32_t progress_now = oa::platform::tick_ms();
         if (!progress_hold.shown && scan_waiting() &&
             progress_now - step_timing.began_ms >= long_work_show_after_ms) {
@@ -2737,7 +2794,9 @@ SetupBefore run_setup_before_game(
             scene = relayout(room);
             present();
         }
-        if (options.check_setup_window) {
+        if (display.check.pass) {
+            display.check.pass(display.check.context, session.model, scene, room);
+        } else if (options.check_setup_window) {
             try {
                 drive_setup_window_check(
                     window_check, display.window, user, session, scene, handle

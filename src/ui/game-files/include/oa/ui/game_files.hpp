@@ -204,6 +204,9 @@ struct Model {
     bool offers_pick_folder{};            ///< capability pick_folder
     bool offers_pick_files{};             ///< capability pick_files
     bool offers_copy_yourself{};          ///< capability shared_documents (card 2)
+    bool offers_demo_download{};          ///< S1: this game's demo is available from Core Prime
+    bool downloading_demo{};              ///< S1: show just the download and Cancel
+    std::string demo_download_status{};   ///< S1: progress or a problem, in the player's language
     std::array<std::string, 8> words{};   ///< GameFilesText words, by its order; empty: neutral
     std::string location{};               ///< the source's display location
     std::string detail{};                 ///< the engine's or the importer's sentence (S6, banner)
@@ -280,6 +283,8 @@ enum class ControlKind : uint8_t {
     manage_cancel_pending, ///< S8 Cancel THE REPLACEMENT
     manage_done,           ///< S8 Done
     choose_totala,         ///< switch from the Kingdoms routes to Total Annihilation
+    download_demo,         ///< S1 Download demo
+    cancel_download,       ///< S1 Cancel download
 };
 
 /// A control: its kind and, for repeated ones, its index. Each part that draws a control
@@ -310,6 +315,8 @@ enum class Command : uint8_t {
     redraw,                ///< only the look changed (sheet, switch, focus, scroll)
     pick_game_folder,      ///< show the picker for the game folder
     pick_installer,        ///< show the picker for the demo's installer
+    download_demo,         ///< fetch this game's demo installer
+    cancel_download,       ///< stop fetching the installer and keep the part
     pick_additions_folder, ///< show the picker for an additions folder
     pick_archives,         ///< show the picker for archives
     check_copied,          ///< I have copied it, Check again (S1 banner, S6 no game folder yet)

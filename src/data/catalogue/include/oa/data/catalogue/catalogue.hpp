@@ -48,12 +48,13 @@ enum class Kind : uint8_t {
     oabrain,   ///< a brain
     oakeys,    ///< a key layout
     oagfx,     ///< a graphics pack
+    installer, ///< the publisher's demo installer
 };
 
 /// The kind as the catalogue writes it.
 ///
 /// @param kind the kind
-/// @return `oalang`, `oamod`, `oamap`, `expansion`, `oamut`, `oabrain`, `oakeys` or `oagfx`; never null
+/// @return the catalogue word for the kind, never null
 [[nodiscard]] inline const char* kind_name(Kind kind) noexcept {
     switch (kind) {
     case Kind::oalang:
@@ -72,6 +73,8 @@ enum class Kind : uint8_t {
         return "oakeys";
     case Kind::oagfx:
         return "oagfx";
+    case Kind::installer:
+        return "installer";
     }
     return "";
 }
@@ -82,7 +85,7 @@ enum class Kind : uint8_t {
 /// Every other kind's file ends with the kind's own name.
 ///
 /// @param kind the kind
-/// @return `oalang`, `oamod`, `oamap`, `oaexp`, `oamut`, `oabrain`, `oakeys` or `oagfx`; never null
+/// @return the extension without the dot, never null
 [[nodiscard]] inline const char* package_extension(Kind kind) noexcept {
     if (kind == Kind::expansion)
         return "oaexp";

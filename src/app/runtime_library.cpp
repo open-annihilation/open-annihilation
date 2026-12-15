@@ -157,34 +157,6 @@ std::string recording_below_recordings(const fs::path& user, const fs::path& rec
     return text;
 }
 
-/// Returns the Library's kind for a catalogue's kind.
-///
-/// @param kind the catalogue's kind
-/// @return the Library's
-library::Kind kind_of(data::catalogue::Kind kind) noexcept {
-    switch (kind) {
-    case data::catalogue::Kind::oamod:
-        return library::Kind::mod;
-    case data::catalogue::Kind::oamap:
-        return library::Kind::map_pack;
-    case data::catalogue::Kind::oalang:
-        return library::Kind::language;
-    case data::catalogue::Kind::expansion:
-        // The caller lists an expansion on downloadable_expansions and does
-        // not build a Library row for it.
-        return library::Kind::mod;
-    case data::catalogue::Kind::oamut:
-        return library::Kind::mutator;
-    case data::catalogue::Kind::oabrain:
-        return library::Kind::brain;
-    case data::catalogue::Kind::oakeys:
-        return library::Kind::key_layout;
-    case data::catalogue::Kind::oagfx:
-        return library::Kind::graphics_pack;
-    }
-    return library::Kind::mod;
-}
-
 /// Returns the Library's kind for one of the installer's kinds.
 ///
 /// @param kind the installer's kind; may be null
@@ -2882,31 +2854,8 @@ library::Inputs Runtime::library_inputs() {
             }
         }
         host.picture_urls.clear();
-        for (const content::Entry& entry : snapshot->entries) {
-            if (entry.package == nullptr)
-                continue;
+        const auto describe = [&](library::Listing& listing, const content::Entry& entry) {
             const data::catalogue::Package& package = *entry.package;
-            if (package.kind == data::catalogue::Kind::expansion) {
-                library::DownloadableExpansion offered;
-                offered.id = package.id;
-                offered.registry = entry.registry;
-                offered.name = package.name;
-                offered.version = package.version;
-                offered.file = package.file;
-                offered.sha256 = package.sha256;
-                offered.size = package.size;
-                offered.extends = package.extends;
-                inputs.downloadable_expansions.push_back(std::move(offered));
-                continue;
-            }
-            library::Listing listing;
-            listing.registry = entry.registry;
-            listing.kind = kind_of(package.kind);
-            listing.key = package.id;
-            listing.name = package.name;
-            listing.version = package.version;
-            listing.revision = package.revision;
-            listing.release = package.release;
             listing.publisher = package.publisher;
             listing.author = package.author;
             listing.summary = package.summary;
@@ -3002,8 +2951,8 @@ library::Inputs Runtime::library_inputs() {
                         listing.badge = std::move(*badge);
                 }
             }
-            inputs.listings.push_back(std::move(listing));
-        }
+        };
+        content::append_library_listings(inputs, *snapshot, describe);
     }
     inputs.list_age_seconds = newest ? std::max(now - *newest, int64_t{0}) : int64_t{-1};
 
@@ -3189,44 +3138,13 @@ library::Inputs Runtime::library_inputs() {
 
     // The download queue, in the order the items were queued.
     for (const content::DownloadView& queued : content_downloads().view()) {
-        const std::optional<library::QueueItem::Phase> phase = phase_of(queued.state);
-        if (!phase)
-            continue;
-        library::QueueItem item;
-        item.registry = queued.target.registry;
-        item.kind = kind_of(queued.target.kind);
-        item.expansion = queued.target.kind == data::catalogue::Kind::expansion;
-        item.key = queued.target.key;
-        item.name = queued.target.name;
-        item.release = queued.target.release;
-        if (*phase == library::QueueItem::Phase::installed) {
-            const auto remembered = host.finished_scans.find(queued.item);
-            if (remembered == host.finished_scans.end())
-                item.finished_scan =
-                    host.finished_scans.emplace(queued.item, inputs.installed_generation)
-                        .first->second;
-            else
-                item.finished_scan = remembered->second;
-        }
-        if (snapshot)
-            for (const content::Entry& entry : snapshot->entries)
-                if (entry.package != nullptr && entry.registry == item.registry &&
-                    entry.package->id == item.key) {
-                    item.version = entry.package->version;
-                    break;
-                }
-        item.phase = *phase;
-        item.done_bytes = queued.done;
-        item.total_bytes = queued.target.size;
-        if (*phase == library::QueueItem::Phase::failed) {
-            // The reason once, in the player's language: a check the server
-            // asked for names the registry, and a refusal is the installer's
-            // own reason.
-            item.problem = content::failure_message(queued, &oa::data::languages::interface_text);
-            item.retryable = queued.failure != content::DownloadFailure::install_id_off &&
-                             queued.failure != content::DownloadFailure::not_offered;
-        }
-        inputs.queue.push_back(std::move(item));
+        content::append_library_download(
+            inputs,
+            queued,
+            snapshot.get(),
+            host.finished_scans,
+            &oa::data::languages::interface_text
+        );
     }
     for (auto remembered = host.finished_scans.begin(); remembered != host.finished_scans.end();) {
         bool still_finished = false;

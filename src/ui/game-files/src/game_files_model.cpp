@@ -109,6 +109,10 @@ Outcome act(Model& model, Control control) {
         return {Command::pick_game_folder, 0};
     case ControlKind::i_have_copied:
         return {Command::check_copied, 0};
+    case ControlKind::download_demo:
+        return {Command::download_demo, 0};
+    case ControlKind::cancel_download:
+        return {Command::cancel_download, 0};
     case ControlKind::choose_installer:
         return {Command::pick_installer, 0};
     case ControlKind::banner_action:
@@ -247,6 +251,8 @@ Control main_control(const Layout& layout) noexcept {
 Outcome escape_step(Model& model) {
     switch (model.step) {
     case Step::first_run:
+        if (model.downloading_demo)
+            return {Command::cancel_download, 0};
         return model.management ? Outcome{Command::back, 0} : Outcome{};
     case Step::looking:
         return {Command::cancel_scan, 0};
@@ -284,7 +290,7 @@ Control screen_control(kit::ControlId id) noexcept {
     if (id < 0)
         return {};
     const uint32_t kind = static_cast<uint32_t>(id) >> control_index_bits;
-    if (kind == 0 || kind > static_cast<uint32_t>(ControlKind::choose_totala))
+    if (kind == 0 || kind > static_cast<uint32_t>(ControlKind::cancel_download))
         return {};
     return {
         static_cast<ControlKind>(kind),

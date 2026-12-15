@@ -224,8 +224,8 @@ std::string downloads_text(const registry::Descriptor& descriptor) {
 /// Returns a kind of package as the window names it.
 ///
 /// @param kind the kind
-/// @return "mods", "maps", "languages", "expansions", "mutators", "brains", "key layouts" or
-///         "graphics packs"
+/// @return "mods", "maps", "languages", "expansions", "mutators", "brains", "key layouts",
+///         "graphics packs" or "demo installers"
 std::string kind_text(oa::data::catalogue::Kind kind) {
     switch (kind) {
     case oa::data::catalogue::Kind::oamod:
@@ -244,6 +244,8 @@ std::string kind_text(oa::data::catalogue::Kind kind) {
         return "key layouts";
     case oa::data::catalogue::Kind::oagfx:
         return "graphics packs";
+    case oa::data::catalogue::Kind::installer:
+        return "demo installers";
     }
     return "packages";
 }

@@ -3,7 +3,23 @@
 The content service keeps every registry in effect, built-in and added, and
 the catalogue cached for each one. A worker thread fetches a catalogue and
 its signature, checks them, and tries the next mirror when a source cannot
-be used. The main thread reads an immutable snapshot. There is no UI.
+be used. The main thread reads an immutable snapshot. The service runs without a window.
+
+Game files and the desktop setup use `DemoDownload` to offer a demo from
+the built-in Core Prime catalogue. A request uses the registry's install ID
+and a download key. Turning the ID off leaves only local choices. The
+worker checks the installer's length and SHA-256, then the demo unpacker
+checks the game archive before publishing it in Games. Interrupted files
+can resume on the next request without changing the Library's saved queue.
+
+`oa/app/content/library.hpp` builds the Library's listings and queue rows.
+Installers stay on the startup screens. Expansions go in the expansion
+chooser, and cancelled downloads leave the queue.
+
+`app-content-demo-screens` drives both startup windows on the dummy video
+driver against the signed loopback catalogue shared with `app-content-demo`.
+The two programs accept optional installer paths in game order. With no
+arguments they use a small program resource and a zipped cabinet.
 
 The same module stores the player's download settings: one install ID per
 registry, when to check for catalogue updates, and the size of the

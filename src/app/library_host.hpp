@@ -11,6 +11,7 @@
 #pragma once
 
 #include "oa/app/content/downloads.hpp"
+#include "oa/app/content/library.hpp"
 #include "oa/app/content/pictures.hpp"
 #include "oa/app/content/service.hpp"
 #include "oa/app/content/updates.hpp"
@@ -1314,36 +1315,6 @@ struct Runtime::LibraryHost {
     /// measured again, and files already written are left where they are.
     void start_export_job();
 };
-
-/// Returns where a queued download stands, as the Library's queue line says it.
-///
-/// @param state the queue's state
-/// @return the phase; nothing for a cancelled item, which the lists leave out
-inline std::optional<oa::ui::library::QueueItem::Phase>
-phase_of(content::DownloadState state) noexcept {
-    using Phase = oa::ui::library::QueueItem::Phase;
-    switch (state) {
-    case content::DownloadState::waiting:
-    case content::DownloadState::asking:
-    case content::DownloadState::challenge:
-    case content::DownloadState::paused_for_match:
-        return Phase::waiting;
-    case content::DownloadState::downloading:
-        return Phase::downloading;
-    case content::DownloadState::verifying:
-        return Phase::verifying;
-    case content::DownloadState::handing_over:
-    case content::DownloadState::installing:
-        return Phase::installing;
-    case content::DownloadState::failed:
-        return Phase::failed;
-    case content::DownloadState::done:
-        return Phase::installed;
-    case content::DownloadState::cancelled:
-        return std::nullopt;
-    }
-    return std::nullopt;
-}
 
 /// Copies a mutator manifest's facts. Names stay empty for the caller to fill.
 ///

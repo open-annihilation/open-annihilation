@@ -1065,7 +1065,8 @@ int add_header(const Form& form, Block& block, Rect safe) {
     block.items.push_back(badge_part);
     int right = bar.x + bar.width - pad;
     const int text_x = bar.x + pad + badge + gap;
-    if (!form.model.management) {
+    if (!form.model.management &&
+        !(form.model.step == Step::first_run && form.model.downloading_demo)) {
         Action language{};
         language.label = tr("Aa");
         language.glyph = Glyph::oa;
@@ -1139,6 +1140,16 @@ Column first_run_column(const Form& form, int x, int room) {
     const std::string device = platform_word(model, detail::word_device);
     Column column;
     Block& top = column.top;
+    if (model.downloading_demo) {
+        top.height = add_title(form, top, x, room, tr("Downloading the demo"), {});
+        BannerContent progress{};
+        progress.text = model.demo_download_status;
+        progress.glyph = Glyph::clock;
+        progress.colour = green_colour;
+        progress.actions.push_back({tr("Cancel download"), {ControlKind::cancel_download}});
+        column.body.height = add_banner(form, column.body, x, 0, room, progress);
+        return column;
+    }
     int title_room = room;
     int button_height = 0;
     if (model.kingdoms) {
@@ -1181,7 +1192,24 @@ Column first_run_column(const Form& form, int x, int room) {
     y = std::max(y, button_height);
     y += kit::canvas_pixels(form.type, metrics.title_gap);
     const Lettering lead{metrics.lead, false, dim_colour, TextStyle::lead};
-    if (model.kingdoms)
+    if (model.offers_demo_download || !model.demo_download_status.empty()) {
+        BannerContent offer{};
+        offer.text = model.demo_download_status;
+        if (model.offers_demo_download) {
+            if (offer.text.empty()) {
+                const auto& game =
+                    model.kingdoms ? oa::platform::kingdoms() : oa::platform::total_annihilation();
+                offer.text = fill(
+                    "Download the {demo} from Core Prime ({size}).",
+                    {{"demo", tr(game.demo_name)},
+                     {"size", size_text(game.demo_installer.size_bytes)}}
+                );
+            }
+            offer.colour = green_colour;
+            offer.actions.push_back({tr("Download demo"), {ControlKind::download_demo}});
+        }
+        y += add_banner(form, top, x, y, room, offer);
+    } else if (model.kingdoms)
         y += kit::text_part(
             top.items,
             form.type,

@@ -497,6 +497,13 @@ kit::SetupChromeLook chrome_look(
         look.next_enabled =
             session.model.source >= 0 &&
             session.model.source < static_cast<int32_t>(session.model.sources.size());
+        if (session.model.sources.empty() &&
+            (session.model.offers_demo_download || session.model.downloading_demo)) {
+            look.next = show(
+                session.model.downloading_demo ? "Cancel download" : "Download demo", language
+            );
+            look.next_enabled = true;
+        }
     } else if (step == Step::copying) {
         look.back_enabled = false;
         if (session.model.copy.checked || session.model.copy.paused) {
@@ -686,6 +693,8 @@ bool follow_chosen(Session& session) noexcept {
 kit::ControlId opening_target(const Session& session) noexcept {
     if (session.model.step == Step::language)
         return card_id + session.carousel.selected;
+    if (session.model.step == Step::game && session.model.downloading_demo)
+        return next_id;
     if (session.model.step == Step::game)
         return session.model.source >= 0 ? source_id + session.model.source : locate_id;
     if (session.model.step == Step::online)
@@ -1462,7 +1471,9 @@ void lay_game(
     // Under the rows: Locate another…, the line under it, and with a
     // controller the band's last line, which its hint takes.
     const std::string locate = show("Locate another…");
-    const std::string copies = show("Copies go to Documents › Open Annihilation");
+    const std::string copies = count == 0 && !session.model.demo_download_status.empty()
+                                   ? session.model.demo_download_status
+                                   : show("Copies go to Documents › Open Annihilation");
     const int32_t button_height = kit::compact_metrics.button_height;
     const int32_t under_rows =
         metrics.padding + button_height + 8 +
@@ -1586,7 +1597,7 @@ void lay_game(
         locate_id,
         control_name(Step::game, "locate"),
         locate,
-        true,
+        !session.model.downloading_demo,
         kit::ButtonStyle::plain
     );
     row += button_height + 8;

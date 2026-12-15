@@ -52,8 +52,15 @@ constexpr std::string_view updates_library = "library";
 constexpr std::string_view updates_never = "never";
 
 /// Name endings of a downloaded package and of a partial download.
-constexpr std::array<std::string_view, 6> download_suffixes{
-    ".oalang", ".oamod", ".oamap", ".oalang.part", ".oamod.part", ".oamap.part"
+constexpr std::array<std::string_view, 8> download_suffixes{
+    ".oalang",
+    ".oamod",
+    ".oamap",
+    ".oalang.part",
+    ".oamod.part",
+    ".oamap.part",
+    ".installer",
+    ".installer.part"
 };
 
 /// Reports whether `index` is one of the hyphen positions.

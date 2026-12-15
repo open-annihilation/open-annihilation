@@ -15,7 +15,10 @@
 #include "render_state.hpp"
 #include "window_pixels.hpp"
 
+#include "oa/app/content/demo_download.hpp"
+#include "oa/app/content/settings.hpp"
 #include "oa/app/content_copy.hpp"
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/shell/game_files_hooks.hpp"
 #include "oa/app/shell/user_folder.hpp"
@@ -389,6 +392,9 @@ struct GameFilesScreen::State {
         model, request_.selection, request_.paths.game_folder, hooks_
     };
 
+    std::unique_ptr<content::Service> catalogues_{};
+    std::unique_ptr<content::DemoDownload> demo_{};
+
     // The import.
     std::unique_ptr<game_files::SourceScan> scanner_{};
     std::unique_ptr<game_files::ImportRun> runner_{};
@@ -478,6 +484,45 @@ void GameFilesScreen::State::start() {
                                : nullptr;
         model.words[which] = word != nullptr ? word : "";
     }
+    if (!model.management && (!request_.check.pass || request_.check.demos)) {
+        try {
+            const auto preferences = preference_file(request_.preferences_file);
+            const auto values = oa::platform::preferences::load(preferences);
+            const auto source =
+                request_.check.demos ? *request_.check.demos : content::DemoSource::shipped();
+            const auto& release = request_.selection ? source.kingdoms : source.totala;
+            content::ServiceOptions options;
+            std::string note;
+            options.player_folder = own_user_folder(
+                request_.user_folder, request_.preferences_file, preferences, values, note
+            );
+            options.data_folder = request_.paths.data_folder;
+            options.game_id = release.folder_name;
+            options.check = content::read_check_for_updates(values);
+            options.builtin_folder = source.builtin_folder;
+            options.clock = source.clock;
+            if (!options.builtin_folder.empty() && !options.player_folder.empty() &&
+                !options.data_folder.empty() &&
+                content::read_install_id(values, source.registry).state !=
+                    content::InstallIdState::off) {
+                catalogues_ = std::make_unique<content::Service>(options);
+                catalogues_->start();
+                content::DownloadsOptions downloads;
+                downloads.data_folder = options.data_folder;
+                downloads.clock = source.clock;
+                demo_ = std::make_unique<content::DemoDownload>(
+                    *catalogues_,
+                    downloads,
+                    options.player_folder,
+                    preferences,
+                    release,
+                    source.registry
+                );
+            }
+        } catch (const std::exception& error) {
+            log_import(error.what());
+        }
+    }
     if (kingdoms_.open())
         return refresh_viewport();
     model.backed_up = backed_up_;
@@ -523,7 +568,7 @@ int32_t GameFilesScreen::State::player_wait_ms() const noexcept {
                                          (run_stage_ != game_files::RunStage::checked &&
                                           run_stage_ != game_files::RunStage::stopped &&
                                           run_stage_ != game_files::RunStage::failed));
-    if (kingdoms_.busy())
+    if (kingdoms_.busy() || (demo_ && demo_->busy()))
         return worker_wait_ms;
     if (scan_pending || run_pending || progress_dirty_)
         return worker_wait_ms;
@@ -789,6 +834,8 @@ void GameFilesScreen::State::take_outcome(view::Outcome outcome) {
     if (outcome.command == view::Command::none)
         return;
     dirty_ = true;
+    if (demo_ && demo_->downloading() && outcome.command != view::Command::cancel_download)
+        return;
     if (model.kingdoms)
         return act(kingdoms_.handle(outcome));
     // A switch flipped by the press is read back before anything acts on the plan.
@@ -841,6 +888,14 @@ void GameFilesScreen::State::present() {
 // The workers
 
 void GameFilesScreen::State::poll_workers() {
+    if (demo_ && demo_->update(model)) {
+        dirty_ = true;
+        if (!demo_->installed().empty()) {
+            if (request_.selection)
+                *request_.selection = {demo_->installed(), "kingdoms", {}};
+            set_step(view::Step::ready_to_play);
+        }
+    }
     if (kingdoms_.poll())
         dirty_ = true;
     poll_scan();
@@ -1735,6 +1790,14 @@ void GameFilesScreen::State::act(view::Outcome outcome) {
         resuming_ = waiting_.has_value() && model.banner == view::Banner::continue_copy &&
                     (model.step == view::Step::first_run || model.step == view::Step::manage);
         show_picker(PickKind::game_folder);
+        return;
+    case view::Command::download_demo:
+        if (demo_)
+            demo_->start(oa::data::languages::interface_language().tag);
+        return;
+    case view::Command::cancel_download:
+        if (demo_)
+            demo_->cancel();
         return;
     case view::Command::pick_installer:
         resuming_ = false;

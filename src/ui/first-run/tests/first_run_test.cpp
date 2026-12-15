@@ -1732,6 +1732,38 @@ void check_copy_list_scrolls() {
         OA_CHECK(item.clip.width == 0);
 }
 
+/// With no sources, the footer offers the demo or cancels the current request.
+void check_demo_offer() {
+    namespace kit = oa::ui::kit;
+    namespace first_run = oa::ui::first_run;
+    Session session;
+    session.model.step = Step::game;
+    session.model.walk = Walk::setup;
+    const auto frame = first_run::setup_frame(640, 480, 100, true);
+    const auto local = first_run::lay_out(session, frame, nullptr);
+    OA_CHECK(shows_line(local, "Copies go to Documents › Open Annihilation"));
+    const auto* next = kit::control_of(local.list, first_run::next_id);
+    OA_CHECK(next && !next->enabled);
+    for (const bool busy : {false, true}) {
+        session.model.downloading_demo = busy;
+        session.model.offers_demo_download = !busy;
+        session.model.demo_download_status = busy ? "1 MB / 21 MB" : "Core Prime";
+        const auto scene = first_run::lay_out(session, frame, nullptr);
+        const auto* locate = kit::control_of(scene.list, first_run::locate_id);
+        OA_CHECK(locate && locate->enabled != busy);
+        OA_CHECK(shows_line(scene, session.model.demo_download_status));
+        std::string action;
+        for (const auto& item : scene.list.items) {
+            const auto* look = std::get_if<kit::SetupChromeLook>(&item.look);
+            if (look && look->next_enabled)
+                action = look->next;
+        }
+        OA_CHECK(action == (busy ? "Cancel download" : "Download demo"));
+        const auto enter = first_run::key(session, scene, kit::Key::enter);
+        OA_CHECK(enter.ask == (busy ? first_run::Ask::advance : first_run::Ask::locate));
+    }
+}
+
 /// The game step's places scroll between the title and Locate another…, and
 /// follow the place chosen or focused.
 void check_source_list_scrolls() {
@@ -1962,6 +1994,7 @@ int main() {
     check_brand();
     check_setup_scale();
     check_copy_list_scrolls();
+    check_demo_offer();
     check_source_list_scrolls();
     check_changed_question();
     return oa::test::check_exit_status();

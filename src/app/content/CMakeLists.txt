@@ -8,7 +8,7 @@
 # The game does not read a registry's download counts.
 add_library(oa-app-content src/service.cpp src/worker.cpp src/refresh.cpp src/cache.cpp
   src/updates.cpp src/registries_edit.cpp src/settings.cpp src/download_api.cpp
-  src/download.cpp src/pictures.cpp)
+  src/download.cpp src/demo_download.cpp src/library.cpp src/pictures.cpp)
 add_library(oa::app::content ALIAS oa-app-content)
 target_include_directories(oa-app-content PUBLIC include)
 target_include_directories(oa-app-content PRIVATE src)
@@ -17,8 +17,9 @@ target_compile_features(oa-app-content PUBLIC cxx_std_20)
 target_link_libraries(oa-app-content
   PUBLIC oa-data-registry oa-data-catalogue oa-netgame-http oa-formats-url oa-options
     oa-app-package-install oa-platform-preferences oa-ui-engine-settings oa-app-mod-profile
-  PRIVATE oa-formats-oamod oa-formats-json oa-platform-shims oa-base-sha256 oa-base-threads
-    oa-app-shell-user-folder oa-data-mod-profile oa-data-content-bundles oa-platform-random)
+    oa-app-game-directory oa-ui-game-files oa-ui-library
+  PRIVATE oa-app-game-files oa-data-languages oa-formats-oamod oa-formats-json oa-platform-shims
+    oa-base-sha256 oa-base-threads oa-app-shell-user-folder oa-data-mod-profile oa-data-content-bundles oa-platform-random)
 set_property(SOURCE src/updates.cpp src/download_api.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 
@@ -72,6 +73,34 @@ if(BUILD_TESTING)
   add_test(NAME app-content-downloads COMMAND oa-app-content-downloads-test)
   set_tests_properties(app-content-downloads PROPERTIES TIMEOUT 180)
 
+  add_executable(oa-app-content-demo-test tests/demo_download_test.cpp)
+  target_link_libraries(oa-app-content-demo-test PRIVATE oa-app-content oa-app-game-files
+    oa-netgame-http-fixture oa-base-signing oa-base-sha256 oa-base-threads oa-base-bytes
+    oa-platform-shims oa-formats-pe-test-image oa-formats-zip oa-test-support)
+  add_test(NAME app-content-demo COMMAND oa-app-content-demo-test)
+  set_tests_properties(app-content-demo PROPERTIES TIMEOUT 180)
+
+  add_executable(oa-app-content-library-test tests/library_test.cpp)
+  target_link_libraries(oa-app-content-library-test PRIVATE oa-app-content oa-test-support)
+  add_test(NAME app-content-library COMMAND oa-app-content-library-test)
+
+  if(TARGET oa-app-startup-windows)
+    add_executable(oa-app-content-demo-screens-test tests/demo_screens_test.cpp)
+    target_link_libraries(oa-app-content-demo-screens-test PRIVATE oa-app-content
+      oa-app-startup-windows oa-app-shell-input oa-formats-png
+      oa-netgame-http-fixture oa-base-signing oa-base-sha256 oa-base-threads oa-base-bytes
+      oa-platform-shims oa-formats-pe-test-image oa-formats-zip oa-test-support SDL3::SDL3)
+    oa_copy_text_fonts(oa-app-content-demo-screens-test "$<TARGET_FILE_DIR:oa-app-content-demo-screens-test>")
+    add_test(NAME app-content-demo-screens COMMAND oa-app-content-demo-screens-test)
+    set_tests_properties(app-content-demo-screens PROPERTIES TIMEOUT 120
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy")
+    if(WIN32)
+      add_custom_command(TARGET oa-app-content-demo-screens-test POST_BUILD
+        COMMAND ${CMAKE_COMMAND} "-DDLLS=$<TARGET_RUNTIME_DLLS:oa-app-content-demo-screens-test>"
+          "-DDEST=$<TARGET_FILE_DIR:oa-app-content-demo-screens-test>" -P "${PROJECT_SOURCE_DIR}/tools/copy_runtime.cmake")
+    endif()
+  endif()
+
   # The badge pictures against a local fixture: a good one, a wrong hash, a
   # file too large, one the server lacks, one the folder holds read with no
   # request, and none fetched while a match runs.
@@ -86,7 +115,7 @@ if(BUILD_TESTING)
     foreach(target oa-app-content-refresh-rules-test oa-app-content-settings-test
         oa-app-content-test oa-app-content-updates-test oa-app-content-registries-test
         oa-app-content-download-api-test oa-app-content-downloads-test
-        oa-app-content-pictures-test)
+        oa-app-content-demo-test oa-app-content-library-test oa-app-content-pictures-test)
       add_custom_command(TARGET ${target} POST_BUILD
         COMMAND ${CMAKE_COMMAND} "-DDLLS=$<TARGET_RUNTIME_DLLS:${target}>"
           "-DDEST=$<TARGET_FILE_DIR:${target}>" -P "${PROJECT_SOURCE_DIR}/tools/copy_runtime.cmake")

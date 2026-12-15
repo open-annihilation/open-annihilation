@@ -1704,6 +1704,99 @@ void time_left_texts() {
         );
 }
 
+/// Offers the selected game's demo alongside local sources, then lets the player stop it.
+void demo_downloads() {
+    for (ControlKind action : {ControlKind::download_demo, ControlKind::cancel_download}) {
+        const Control control{action};
+        OA_CHECK(game_files::screen_control(game_files::control_id(control)) == control);
+    }
+    for (bool kingdoms : {false, true}) {
+        Model offer = base_model();
+        offer.kingdoms = kingdoms;
+        offer.offers_demo_download = true;
+        const std::string text = all_text(offer);
+        OA_CHECK(
+            text.find(
+                kingdoms ? "Kingdoms demo from Core Prime (45 MB)"
+                         : "Total Annihilation demo from Core Prime (22 MB)"
+            ) != std::string::npos
+        );
+        OA_CHECK(text.find("downloads nothing") == std::string::npos);
+        Model offline = offer;
+        offline.offers_demo_download = false;
+        offline.demo_download_status = "Core Prime is offline.";
+        OA_CHECK(all_text(offline).find(offline.demo_download_status) != std::string::npos);
+        Model retry = offer;
+        retry.demo_download_status = "The download stopped.";
+        OA_CHECK(all_text(retry).find(retry.demo_download_status) != std::string::npos);
+        Model active = offer;
+        active.downloading_demo = true;
+        active.demo_download_status = "Enter ABCD at the verification page.";
+        const std::string progress = all_text(active);
+        OA_CHECK(progress.find(active.demo_download_status) != std::string::npos);
+        OA_CHECK(progress.find("Downloading the demo") != std::string::npos);
+        OA_CHECK(progress.find("Cancel download") != std::string::npos);
+        for (const Form& form : forms()) {
+            const Layout choices = lay_out(offer, form);
+            check_layout("demo offer " + form.name, choices, form.view);
+            OA_CHECK(has_control(choices, {ControlKind::choose_folder}));
+            OA_CHECK(has_control(choices, {ControlKind::choose_installer}));
+            OA_CHECK(
+                std::any_of(
+                    choices.list.items.begin(), choices.list.items.end(), [](const Item& item) {
+                        return item.role == Role::banner && item.colour == game_files::green_colour;
+                    }
+                )
+            );
+            const auto download = press(offer, form, {ControlKind::download_demo});
+            OA_CHECK(download.command == Command::download_demo && download.index == 0);
+            OA_CHECK(
+                press(retry, form, {ControlKind::download_demo}).command == Command::download_demo
+            );
+            const Layout local = lay_out(offline, form);
+            check_layout("demo offline " + form.name, local, form.view);
+            OA_CHECK(!has_control(local, {ControlKind::download_demo}));
+            OA_CHECK(
+                press(offline, form, {ControlKind::choose_folder}).command ==
+                Command::pick_game_folder
+            );
+            OA_CHECK(
+                press(offline, form, {ControlKind::choose_installer}).command ==
+                Command::pick_installer
+            );
+            const Layout busy = lay_out(active, form);
+            check_layout("demo download " + form.name, busy, form.view);
+            OA_CHECK(busy.focus_order == std::vector<Control>{{ControlKind::cancel_download}});
+            OA_CHECK(
+                std::any_of(busy.list.items.begin(), busy.list.items.end(), [](const Item& item) {
+                    return item.glyph == game_files::Glyph::clock &&
+                           item.colour == game_files::green_colour;
+                })
+            );
+            // A long message scrolls from its first pixel under the fixed title.
+            Model long_message = active;
+            for (int line = 0; line < 80; ++line)
+                long_message.demo_download_status += "\nWaiting for verification.";
+            const auto scrolling = lay_out(long_message, form);
+            OA_CHECK(scrolling.scroll_max_points > 0);
+            OA_CHECK(
+                std::any_of(
+                    scrolling.list.items.begin(),
+                    scrolling.list.items.end(),
+                    [&](const Item& item) {
+                        return item.role == Role::banner && item.rect.y == scrolling.rows.y;
+                    }
+                )
+            );
+            const auto cancel = press(active, form, {ControlKind::cancel_download});
+            OA_CHECK(cancel.command == Command::cancel_download && cancel.index == 0);
+            game_files::Interaction interaction{};
+            const auto escape = game_files::key(active, interaction, busy, game_files::Key::escape);
+            OA_CHECK(escape.command == Command::cancel_download && escape.index == 0);
+        }
+    }
+}
+
 /// The first run shows the Kingdoms routes, both games' folders and the single-folder notice.
 void kingdoms_screens() {
     OA_CHECK(game_files::screen_control(1) == Control{});
@@ -2005,6 +2098,10 @@ std::string_view control_kind_name(ControlKind kind) {
         return "choose_folder";
     case ControlKind::i_have_copied:
         return "i_have_copied";
+    case ControlKind::download_demo:
+        return "download_demo";
+    case ControlKind::cancel_download:
+        return "cancel_download";
     case ControlKind::choose_installer:
         return "choose_installer";
     case ControlKind::banner_action:
@@ -2309,5 +2406,6 @@ int main(int argc, char** argv) {
     ready_and_summary_texts();
     kingdoms_parts();
     kingdoms_screens();
+    demo_downloads();
     return oa::test::check_exit_status();
 }

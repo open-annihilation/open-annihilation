@@ -25,6 +25,10 @@ namespace oa::app {
 namespace paint = oa::ui::paint;
 #endif
 
+namespace content {
+struct DemoSource;
+}
+
 class GameFilesScreen;
 class RendererHost;
 
@@ -47,6 +51,7 @@ struct GameFilesScreenCheckHooks {
     void* context{}; ///< passed back to every hook
     /// Runs after each pass's events, with the screen; may tap and write pictures. Null: none.
     void (*pass)(void* context, GameFilesScreen& screen){};
+    const content::DemoSource* demos{}; ///< null keeps the check offline
 };
 
 /// What the screen needs.

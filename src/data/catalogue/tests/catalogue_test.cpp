@@ -2153,9 +2153,32 @@ void test_oagfx() {
     }
 }
 
+void test_installers() {
+    for (const std::string id : {"totala-demo", "kingdoms-demo"}) {
+        const std::string fields = "\"version\":\"1\",\"supportedGames\":[\"" + id + "\"]";
+        // A reader that does not know this kind keeps the next package.
+        skips_one(bare("future-installer", id, fields), "unknown kind");
+        const auto entry = bare("installer", id, fields);
+        const auto parsed = read_ok(catalogue_of(entry));
+        OA_CHECK(parsed.problems.empty() && parsed.packages.size() == 1);
+        if (!parsed.packages.empty()) {
+            OA_CHECK(parsed.packages.front().kind == catalogue::Kind::installer);
+            OA_CHECK(parsed.packages.front().id == id);
+        }
+        skips_one(replace_token(entry, "/v1/p/", "p/"), "file not named by sha256");
+        skips_one(bare("installer", id), "version");
+        skips_one(bare("installer", id, "\"version\":\"1\""), "supportedGames");
+        skips_one(bare("installer", "totala", fields), "installer id");
+        skips_one(
+            bare("installer", id, R"("version":"1","supportedGames":["totala"])"), "supportedGames"
+        );
+    }
+}
+
 } // namespace
 
 int main() {
+    test_installers();
     test_sample();
     test_registry_icon();
     test_releases_member();

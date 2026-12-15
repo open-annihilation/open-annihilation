@@ -870,6 +870,8 @@ void arm_icloud_wait(const Options& options) {
     set_evicted_archive_hold(hold_icloud_archive_read, nullptr);
 }
 
+std::optional<fs::path> data_folder_of(const Options& options);
+
 /// Opens the window for the Kingdoms folder chooser and Game files.
 ///
 /// @param options the start's options
@@ -897,7 +899,9 @@ void arm_icloud_wait(const Options& options) {
         .window = display.window,
         .renderer = display.renderer_host.renderer(),
         .host = &display.renderer_host,
-        .paths = paths,
+        .paths = game_files::import_paths(
+            paths.game_folder, data_folder_of(options).value_or(fs::path{})
+        ),
         .version = game_files_version_text(),
         .preferences_file = options.preferences_file,
         .user_folder = paths.documents,
