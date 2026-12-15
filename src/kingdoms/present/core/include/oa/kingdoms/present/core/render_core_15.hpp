@@ -145,64 +145,6 @@ struct SoftwareFields {
 void set_software_fields(KingdomsSoftwareBackend& backend, const SoftwareFields& fields) noexcept;
 #pragma pack(push, 1)
 
-/// A software texture holds either packed colour samples or indices into a palette.
-struct SoftwareTexture {
-    uint32_t width{};
-    uint32_t height{};
-    uint32_t format{};
-    oa_ref32 samples{};
-    oa_ref32 indices{};
-    uint8_t owns_pixels{};
-    oa_ref32 palette{};
-};
-
-#pragma pack(pop)
-
-OA_ASSERT_SIZE(SoftwareTexture, 25);
-OA_ASSERT_OFFSET(SoftwareTexture, width, 0);
-OA_ASSERT_OFFSET(SoftwareTexture, height, 4);
-OA_ASSERT_OFFSET(SoftwareTexture, format, 8);
-OA_ASSERT_OFFSET(SoftwareTexture, samples, 12);
-OA_ASSERT_OFFSET(SoftwareTexture, indices, 16);
-OA_ASSERT_OFFSET(SoftwareTexture, owns_pixels, 20);
-OA_ASSERT_OFFSET(SoftwareTexture, palette, 21);
-
-/// Binds an existing plane or builds an owned copy for software drawing.
-///
-/// @param[out] texture the new texture
-/// @param access the renderer's address and reference lookups, required for a copy
-/// @param source the first byte of the tightly packed plane
-/// @param format the input encoding of unpaletted pixels
-/// @param width the number of pixels per row
-/// @param height the number of rows
-/// @param palette the colour table for byte indices, or zero for direct colour
-/// @param copy_pixels nonzero to keep a private copy, converting direct colour to 1-5-5-5
-/// @return the supplied texture
-/// @quirk An unrecognised direct colour encoding still reserves the sample plane.
-SoftwareTexture& render_build_texture(
-    SoftwareTexture& texture,
-    const PictureAccess& access,
-    oa_ref32 source,
-    uint32_t format,
-    uint32_t width,
-    uint32_t height,
-    oa_ref32 palette,
-    uint8_t copy_pixels
-);
-
-/// Releases owned indices before owned colour samples, leaving the record unchanged.
-///
-/// @param texture the texture being discarded
-/// @param access the renderer's address lookup, required for each owned plane
-void render_release_flagged_pair(const SoftwareTexture& texture, const PictureAccess& access);
-
-/// Replaces a texture's colour table without changing its pixels.
-///
-/// @param[in,out] texture the texture to recolour
-/// @param palette the replacement colour table
-void render_set_texture_palette(SoftwareTexture& texture, oa_ref32 palette) noexcept;
-#pragma pack(push, 1)
-
 /// One display mode, with dimensions in pixels and depth in bits per pixel.
 struct DisplayMode {
     uint32_t width{};

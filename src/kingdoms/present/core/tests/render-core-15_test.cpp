@@ -4170,9 +4170,14 @@ struct TexturePlanes {
     uint8_t input[18]{};
     const uint8_t* output{};
     uint32_t registrations{};
+    uint32_t releases{};
 
     static uint8_t* resolve(void* context, oa_ref32 reference) {
         auto& planes = *static_cast<TexturePlanes*>(context);
+        if (reference == owned) {
+            ++planes.releases;
+            return const_cast<uint8_t*>(planes.output);
+        }
         OA_CHECK(reference == source);
         return planes.input;
     }
@@ -4233,6 +4238,40 @@ void check_texture_builds() {
             if (output)
                 OA_CHECK(std::memcmp(output.get(), samples, bytes) == 0);
         }
+
+        // Use the same samples through the display's texture operations.
+        TexturePlanes store{};
+        std::memcpy(store.input, c.source_samples, sizeof(store.input));
+        KingdomsSoftwareBackend record{};
+        present::surface::Frame frame{1, 1};
+        ImageBuffers buffers{};
+        TextureCounts counts{};
+        SoftwareBackend backend{record, frame, buffers, counts};
+        backend.hooks.pixels = {&store, TexturePlanes::resolve, TexturePlanes::refer};
+        auto handle = c.copy_pixels ? backend.track_create(
+                                          int32_t(c.format),
+                                          int32_t(c.width),
+                                          int32_t(c.height),
+                                          TexturePlanes::source,
+                                          0,
+                                          c.palette
+                                      )
+                                    : backend.bind_surface(
+                                          int32_t(c.format),
+                                          int32_t(c.width),
+                                          int32_t(c.height),
+                                          TexturePlanes::source,
+                                          c.palette
+                                      );
+        OA_CHECK(std::memcmp(buffers.bytes(handle).data(), expected, sizeof(expected)) == 0);
+        OA_CHECK(store.registrations == c.call_count);
+        if (store.output) {
+            const auto& call = texture_build_calls[c.first_call];
+            const auto bytes = static_cast<std::size_t>(call.arguments[1].offset);
+            OA_CHECK(std::memcmp(store.output, samples, bytes) == 0);
+        }
+        backend.release_surface(handle);
+        OA_CHECK(handle == 0 && store.releases == c.call_count);
     }
 }
 

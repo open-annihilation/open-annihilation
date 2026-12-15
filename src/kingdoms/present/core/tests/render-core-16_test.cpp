@@ -3,7 +3,7 @@
 
 // Check the complete software drawing record after changing the blend or either colour key.
 
-#include "oa/kingdoms/present/core/render_core_16.hpp"
+#include "oa/kingdoms/present/core.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
@@ -189,7 +189,10 @@ void check_update(const Case& example, const Changes& changes, Setter setter, Ar
     BackendBytes expected;
     expected.fill(0xa5);
     auto record = std::bit_cast<KingdomsSoftwareBackend>(expected);
-    SoftwareBackend backend{record};
+    oa::kingdoms::present::surface::Frame frame{1, 1};
+    oa::kingdoms::present::core::ImageBuffers buffers{};
+    oa::kingdoms::present::core::TextureCounts counts{};
+    SoftwareBackend backend{record, frame, buffers, counts};
     (backend.*setter)(argument);
 
     OA_CHECK(example.backend.offset == 0);
