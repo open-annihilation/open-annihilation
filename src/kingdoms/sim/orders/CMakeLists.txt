@@ -51,6 +51,7 @@ target_link_libraries(oa-kingdoms-sim-orders
     oa::sim::unit_events
     oa::kingdoms::sim::movement
     oa::kingdoms::sim::visibility
+    oa::kingdoms::sim::ai
     oa::sim::air_goal_shared
     oa::sim::order_scheduler
     oa::sim::selection_shared
