@@ -5,7 +5,7 @@ Target `oa-kingdoms-netgame-records`, header
 `oa::kingdoms::netgame::records`.
 
 The library builds and reads records for a Kingdoms network match. Its ten
-units have seventeen routines that are named and have no body yet.
+units have ten routines that are named and have no body yet.
 `not_implemented_routines()` lists them. Calling `not_implemented` prints `not implemented:`
 and the routine name, then ends the program.
 
@@ -22,9 +22,6 @@ The following differences affect outgoing records:
   word, even exactly, Kingdoms doubles the word count and keeps the old words.
   The shared writer reports overflow at that point. Both `net_grow_bit_writer`
   and `net_write_bits` remain pending.
-- The other game's unit-state writer stops at 512 bytes. Kingdoms' writer
-  stops at 96, writes mana in 4 bits, and adds motion words, so those two
-  routines stay on the pending list.
 
 ## Directed records
 
@@ -125,3 +122,19 @@ movement, conversion and flying goals. The name store has one slot per
 unit. Sliding goals use the orders system's seek stream, including
 the optional heading. A missing goal slot leaves the motion bits next in
 the stream.
+
+## Unit catalogues and state
+
+During loading, `net_send_unit_name_list` broadcasts up to eight names at a time.
+`net_accept_unit_name_list` accumulates distinct names for each seat and
+replies with a checksum. Acknowledging a checksum and finishing a list are
+separate steps. `net_match_watcher_names` keeps the local catalogue order
+and spelling for names present at every participating seat. The caller
+provides a name store per seat, the filtered catalogue and a loading wait.
+
+During play, `net_send_unit_state` visits a sixth of a seat's candidates,
+rounded up. The 96-byte threshold applies after a movement update. The
+terminator and rotating full unit follow even at the threshold. The shared
+bit writer uses bounded storage. The match supplies navigator operations
+and the veteran level. `kingdoms-netgame-records-unit-records` checks both
+protocols, including retries, malformed names, movement and attached units.

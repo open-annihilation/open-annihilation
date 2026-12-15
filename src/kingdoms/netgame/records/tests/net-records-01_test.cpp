@@ -1193,13 +1193,6 @@ constexpr std::string_view k_expected[] = {
     "net_free_sent_packets",
     "net_note_reusable_buffer",
     "net_drop_pending_packet",
-    "net_checksum_unit_names",
-    "net_send_unit_name_list",
-    "net_match_watcher_names",
-    "net_handle_unit_name_list",
-    "net_accept_unit_name_list",
-    "net_send_unit_state",
-    "net_write_unit_full_state",
     "net_init_packet_field_table",
 };
 
