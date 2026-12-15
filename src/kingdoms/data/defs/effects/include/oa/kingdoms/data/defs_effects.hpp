@@ -19,6 +19,14 @@ inline constexpr std::size_t picture_name_bytes = 0x104;
 /// exactly: burst, line lightning, or spray.
 enum class EmitterKind : uint8_t { burst = 0, lightning = 1, spray = 2 };
 
+/// Packs the effect palette into 4-bit intensity, red, green and blue channels.
+///
+/// @param[in,out] effect effect whose packed colours to rebuild from the palette and
+///     starting intensity in 8-bit fractional units
+/// @quirk The intensity ramp wraps every sixteen levels. A zero whole starting
+///     intensity leaves the table unchanged.
+void pack_colours(KingdomsEffect* effect) noexcept;
+
 /// One emitter beside an effect. The effect record's emitter list is a set of
 /// references, and the three emitter records differ in size, so the values the
 /// definition stores live here. The operation table stays empty.

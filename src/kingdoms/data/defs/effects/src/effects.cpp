@@ -139,7 +139,9 @@ bool fill_palette(oa::kingdoms::KingdomsEffect* effect, const tdf::Block* palett
     return true;
 }
 
-void pack_colours(oa::kingdoms::KingdomsEffect* effect) {
+} // namespace
+
+void pack_colours(KingdomsEffect* effect) noexcept {
     const int32_t divisor = effect->start_intensity >> 8;
     if (divisor == 0)
         return;
@@ -156,6 +158,8 @@ void pack_colours(oa::kingdoms::KingdomsEffect* effect) {
         cursor += 0xff;
     }
 }
+
+namespace {
 
 void fill_shared_emitter(EffectEmitter* emitter, const tdf::Block* section) {
     copy_emitter_name(emitter->name, section->name);

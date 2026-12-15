@@ -15,7 +15,9 @@ add_library(oa-kingdoms-present-effects
   src/render-effects-10.cpp)
 add_library(oa::kingdoms::present::effects ALIAS oa-kingdoms-present-effects)
 target_include_directories(oa-kingdoms-present-effects PUBLIC include)
-target_link_libraries(oa-kingdoms-present-effects PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-present-effects
+  PUBLIC oa-kingdoms-core-combat oa-kingdoms-data-defs-effects
+  PRIVATE oa-base-bytes oa-options)
 target_compile_features(oa-kingdoms-present-effects PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Every named battle-effect routine is registered, and a call ends the program.
+// Checks the remaining battle-effect names and the failure on a missing routine.
 
 #include "oa/kingdoms/present/effects.hpp"
 
@@ -24,7 +24,7 @@ namespace {
 void check_registered_names() {
     namespace effects = oa::kingdoms::present::effects;
     std::size_t total = 0;
-    OA_CHECK(effects::not_implemented_render_effects_03().size() == 3);
+    OA_CHECK(effects::not_implemented_render_effects_03().empty());
     OA_CHECK(effects::not_implemented_render_effects_04().size() == 21);
     OA_CHECK(effects::not_implemented_render_effects_05().size() == 19);
     OA_CHECK(effects::not_implemented_render_effects_06().size() == 21);
@@ -50,7 +50,7 @@ void check_registered_names() {
         }
     }
     std::printf("not implemented %zu\n", total);
-    OA_CHECK(total == 78);
+    OA_CHECK(total == 75);
 }
 
 #ifndef _WIN32
