@@ -40,6 +40,7 @@ target_link_libraries(oa-kingdoms-sim-orders
   PUBLIC
     oa::kingdoms::core::unit
     oa::kingdoms::core::game
+    oa::data::save_bank
     oa::kingdoms::core::combat
     oa::kingdoms::sim::map
     oa::kingdoms::sim::features
@@ -48,6 +49,7 @@ target_link_libraries(oa-kingdoms-sim-orders
     oa::base::bytes
     oa::base::game_math
     oa::kingdoms::sim::movement
+    oa::kingdoms::sim::visibility
     oa::sim::air_goal_shared
     oa::sim::order_scheduler
     oa::sim::selection_shared
@@ -159,7 +161,7 @@ if(BUILD_TESTING)
     COMMAND oa-kingdoms-sim-orders-17-test)
   add_executable(oa-kingdoms-sim-orders-18-test tests/sim-orders-18_test.cpp)
   target_link_libraries(oa-kingdoms-sim-orders-18-test
-    PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)
+    PRIVATE oa-kingdoms-sim-orders oa::kingdoms::sim::movement oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-placement
     COMMAND oa-kingdoms-sim-orders-18-test)
   add_executable(oa-kingdoms-sim-orders-19-test tests/sim-orders-19_test.cpp)

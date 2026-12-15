@@ -27,7 +27,6 @@ constexpr std::string_view k_expected[] = {
     "sim_lookup_unit_type_name",
     "sim_parse_build_script",
     "sim_lookup_build_script",
-    "sim_probe_placement",
     "find_placed_unit",
     "sim_parse_order_text",
     "can_repair_target",

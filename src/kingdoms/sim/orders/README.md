@@ -13,13 +13,15 @@ the desktop. Scaled repair and the resting cursor lookup are not implemented.
 bearing and arrival radius. The sliding goal advances once per position
 request. Its heading and arrival queries leave the point in place.
 The orders use the same flying goal as movement and the map.
+`placement.hpp` handles the sliding goal's saved and network forms, footprint
+and cursor checks, visible reclaim points, squad orders and ground tallies.
 
 VTOL unload, evade and seek-attack orders use the order queue. A seek
 collects allied ground units in map order and follows the first one.
 
 The library is the orders a Kingdoms unit is given. Twenty-three units, one
 source each. Units 04 to 08 hold the computer players' squads and build
-planning. 24 routines are named and have no body yet. VTOL patrol and air-to-air orders are declared. Air strike and air-to-ground orders have bodies. Reclaim, reclaim inside a rectangle, standby, wander, park, and a ground guard have bodies. The ground-orders unit holds the standing, cloak, park, and ground-move orders. The builder-squad
+planning. 23 routines are named and have no body yet. VTOL patrol and air-to-air orders are declared. Air strike and air-to-ground orders have bodies. Reclaim, reclaim inside a rectangle, standby, wander, park, and a ground guard have bodies. The ground-orders unit holds the standing, cloak, park, and ground-move orders. The builder-squad
 routines and the VTOL formation orders and the landing orders are declared. Unit 26 queues
 orders and handles self-destruct with the current mouse modifiers. Both lists
 use the shared order scheduler and the match's order slots. The script table's
@@ -61,6 +63,6 @@ call them yet, so they are not declared here:
 - The height a footprint test leaves is what `Match::building_site` returns
   for the other game. Reading that test's result belongs with the map.
 
-`kingdoms-sim-orders` prints the 24 names and checks that calling
+`kingdoms-sim-orders` prints the 23 names and checks that calling
 `not_implemented` ends the program and names the routine. Each unit test
 prints that unit's names.

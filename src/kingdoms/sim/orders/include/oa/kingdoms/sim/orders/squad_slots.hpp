@@ -43,9 +43,13 @@ OA_ASSERT_OFFSET(SquadPoint, z, 8);
 #pragma pack(push, 1)
 
 struct SquadSlot {
+    /// Bytes kept so the watched word stays where the slot stores it.
+    uint8_t carried_before_watched[8]{};
+    /// Word a placement store compares. A different value sets `dirty`, then this word.
+    int32_t watched{};
     /// Bytes kept so the occupied word stays where the slot stores it.
-    /// Placement writes one dword in this span. Withdrawal does not read it.
-    uint8_t carried_before_occupied[44]{};
+    /// Withdrawal does not read them.
+    uint8_t carried_before_occupied[32]{};
     /// Nonzero while the slot is in use. Zero stops a withdrawal. A negative
     /// value still counts as in use.
     int32_t occupied{};
@@ -98,6 +102,7 @@ struct SquadSlot {
 #pragma pack(pop)
 
 OA_ASSERT_SIZE(SquadSlot, 0xc4);
+OA_ASSERT_OFFSET(SquadSlot, watched, 0x8);
 OA_ASSERT_OFFSET(SquadSlot, occupied, 0x2c);
 OA_ASSERT_OFFSET(SquadSlot, ground_roster, 0x30);
 OA_ASSERT_OFFSET(SquadSlot, ground_listed, 0x34);
