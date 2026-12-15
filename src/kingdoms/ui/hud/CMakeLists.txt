@@ -9,7 +9,7 @@ add_library(oa-kingdoms-ui-hud
   src/ui-hud-03.cpp
   src/plates.cpp
   src/ui-hud-06.cpp
-  src/selection.cpp
+  src/ui-hud-07.cpp
   src/readout.cpp
   src/desktop.cpp
   src/battle_widgets.cpp
@@ -22,7 +22,7 @@ target_link_libraries(oa-kingdoms-ui-hud
   PUBLIC oa-kingdoms-sim-map oa-kingdoms-ui-gui oa::kingdoms::core::ui
      oa-kingdoms-core-combat oa-kingdoms-core-game oa-kingdoms-core-unit
     oa-kingdoms-media-video oa-kingdoms-present-core oa-kingdoms-sim-orders oa-kingdoms-ui-text
-    oa-kingdoms-sim-ai oa-kingdoms-sim-movement
+    oa-kingdoms-sim-ai oa-kingdoms-sim-movement oa-kingdoms-sim-combat oa-kingdoms-sim-visibility
     oa-kingdoms-ui-ingame-menus oa-kingdoms-ui-frontend oa-kingdoms-sim-core oa-data-save-bank
   PRIVATE oa-options oa-sim-selection-shared oa-base-game-math oa-base-text oa-base-bytes oa-base-rand15
     oa-kingdoms-sim-economy)
@@ -57,7 +57,7 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-ui-hud-radar-test
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
   add_test(NAME kingdoms-ui-hud-radar COMMAND oa-kingdoms-ui-hud-radar-test)
-  add_executable(oa-kingdoms-ui-hud-selection-test tests/selection_test.cpp)
+  add_executable(oa-kingdoms-ui-hud-selection-test tests/ui-hud-07_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-selection-test
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
   add_test(NAME kingdoms-ui-hud-selection COMMAND oa-kingdoms-ui-hud-selection-test)

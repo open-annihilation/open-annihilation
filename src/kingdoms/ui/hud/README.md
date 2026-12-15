@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-ui-hud`, header `oa/kingdoms/ui/hud.hpp`, namespace `oa::kingdoms::ui::hud`.
 
-5 routines are named and have no body yet. Each of the ten parts registers its named routines that still need bodies. The table counts pending names.
+1 routine is named and has no body yet. Each of the ten parts registers its named routines that still need bodies. The table counts pending names.
 
 `ui_hud_project_ground` and `ui_hud_project_path_point` place points relative to the camera and the interpolated terrain. `ui_hud_draw_footprint_cells` draws movement, occupancy or sight markings before contours. The owner supplies the palette, view limits, resolved grids and surface operations. When a fill uses an intermediate surface, later strokes use its shifted corners. `ui_hud_pick_end_banner` checks the desktop under the interface lock before scrolling. These routines read the match without updating it.
 
@@ -14,7 +14,7 @@ Target `oa-kingdoms-ui-hud`, header `oa/kingdoms/ui/hud.hpp`, namespace `oa::kin
 | Build menu, command buttons and the progress readout. | `commands.hpp` | `src/commands.cpp` | 0 |
 | Bottom bar, unit card and the selection display. | `unit_card.hpp` | `src/ui-hud-03.cpp` | 0 |
 | Radar layers, frames, projection and profile meters. | `plates.hpp` | `src/plates.cpp`, `src/ui-hud-06.cpp` | 0 |
-| The battle view frame, the health bar and the selection redraw. | `selection.hpp` | `src/selection.cpp` | 4 |
+| The battle view, health bars and selection rings. | `selection.hpp` | `src/ui-hud-07.cpp` | 0 |
 | Path, unit and builder probes, percentage bars, selection bands and build previews. | `readout.hpp` | `src/readout.cpp` | 1 |
 | Unit selection, pointer commands, loading progress, view dimensions and shot cleanup. | `desktop.hpp` | `src/desktop.cpp` | 0 |
 | Build-button actions, the cursor holder and the radar picture widget. | `battle_widgets.hpp` | `src/battle_widgets.cpp` | 0 |
@@ -80,3 +80,13 @@ An absent operation stops the program when requested.
 
 `kingdoms-ui-hud-03` checks the control changes, captions, drawing and selection order with
 window records and saved reference cases. The game screen still needs to bind the services.
+
+`ui_hud_refresh_ingame_desktop` draws terrain, the selection, overlays, text and panel fills.
+`ui_hud_refresh_selection` groups live units by row in the view's scratch space and marks tall
+features for a second pass. Both use the match's unit, player and plot records. The owner
+supplies resolved tables, the display settings and the drawing services through `BattleView`.
+The cell overlay follows terrain even when units are hidden. The periodic seat's sight
+controls visible effects and the shroud. The installed text handler measures the clock,
+lag notice and diagnostics. With no handler their extents stay unchanged.
+The selection test checks cell edges, visible frames, shroud texels, row order, vertices,
+health colours, text and the calls made with and without units.

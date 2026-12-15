@@ -47,12 +47,7 @@ void check_registered_names() {
         },
         {
             oa::kingdoms::ui::hud::not_implemented_selection,
-            {
-                "ui_hud_refresh_ingame_desktop",
-                "ui_hud_refresh_selection",
-                "ui_hud_draw_selection_plate",
-                "ui_hud_pose_unit_model",
-            },
+            {},
         },
         {
             oa::kingdoms::ui::hud::not_implemented_readout,
@@ -89,7 +84,7 @@ void check_registered_names() {
         }
         total += names.size();
     }
-    OA_CHECK(total == 5);
+    OA_CHECK(total == 1);
 }
 
 #ifndef _WIN32
