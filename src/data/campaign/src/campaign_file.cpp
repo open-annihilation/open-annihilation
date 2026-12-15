@@ -4,6 +4,7 @@
 // Campaign/mission-info object: campaign TDF loading, mission selection and
 // the per-mission OTA header, briefing and placement tables.
 #include "oa/data/campaign/campaign_file.hpp"
+#include "oa/data/campaign_file.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/map_pack/map_name.hpp"
 #include "oa/data/mission_bind.hpp"
@@ -193,20 +194,12 @@ void resolve_path(
     set_path(file, files, slot, path);
 }
 
-/// Frees the old briefing text and reads the briefing: a mod's language
-/// pack's in the language, else the game data's in the language, else the
-/// player's or the engine's pack's in it, else the file the briefing path
-/// names (oa/data/languages/translation.hpp).
-///
-/// @param[in,out] file campaign object
-/// @param files file services
-/// @param name the briefing's name, as the mission names it
-void load_briefing_text(CampaignFile* file, const CampaignFiles* files, const char* name) {
-    std::free(file->briefing_text);
-    file->briefing_text = nullptr;
+/// Finds the language pack override for a resolved briefing, if any.
+std::string_view
+briefing_override(const CampaignFile* file, const CampaignFiles* files, const char* name) {
     const char* path = campaign_path(file, CampaignPath::briefing);
     if (path == nullptr)
-        return;
+        return {};
     char language_path[kCampaignPathBytes]{};
     if (files != nullptr && files->language != nullptr && files->language[0] != '\0' &&
         name != nullptr && name[0] != '\0') {
@@ -225,25 +218,7 @@ void load_briefing_text(CampaignFile* file, const CampaignFiles* files, const ch
         if (pack_text.data() == nullptr && std::strcmp(path, language_path) != 0)
             pack_text = oa::data::languages::installed_language_file(language_path, false);
     }
-    if (pack_text.data() != nullptr) {
-        auto* text = static_cast<char*>(std::malloc(pack_text.size() + 1));
-        if (text == nullptr)
-            return;
-        std::memcpy(text, pack_text.data(), pack_text.size());
-        text[pack_text.size()] = '\0';
-        file->briefing_text = text;
-        return;
-    }
-    const int32_t size = file_size(files, path);
-    if (size <= 0 || static_cast<uint32_t>(size) > oa::formats::tdf::max_input_bytes ||
-        files->read == nullptr)
-        return;
-    auto* text = static_cast<char*>(std::malloc(static_cast<std::size_t>(size) + 1));
-    if (text == nullptr)
-        return;
-    const int32_t read = files->read(files->context, path, text, static_cast<uint32_t>(size));
-    text[read > 0 ? read : 0] = '\0';
-    file->briefing_text = text;
+    return pack_text;
 }
 
 int32_t count_start_positions(const oa::formats::tdf::Block* specials) {
@@ -413,10 +388,50 @@ void campaign_file_init(CampaignFile* file) noexcept {
     file->tidal_strength = -1.0f;
 }
 
+namespace {
+
+/// Supplies campaign rules without the language folders used for display text.
+struct CampaignSource {
+    const CampaignEnv* env{};
+    static constexpr bool pad_strings = true;
+    static constexpr CampaignPath campaign_slot = CampaignPath::campaign;
+
+    /// Sets the defaults for an unloaded mission.
+    void initialize(CampaignFile& file) const noexcept { campaign_file_init(&file); }
+
+    /// Builds the campaign's rules path.
+    void resolve(CampaignFile& file) const {
+        const CampaignFiles rules = rule_files(env->files);
+        resolve_path(&file, &rules, campaign_slot, kCampsDirectory, file.campaign_name, "TDF");
+    }
+
+    /// Opens the campaign document.
+    bool read(oa::formats::tdf::Document& document, const char* path) const {
+        return load_tdf(env->files, &document, path);
+    }
+
+    /// Shows the missing campaign message before unloading.
+    void missing(const char* path) const {
+        char text[kCampaignPathBytes + 64];
+        std::snprintf(
+            text,
+            sizeof(text),
+            "The requested campaign file, %s, does not exist.",
+            path != nullptr ? path : "(null)"
+        );
+        message(env->files, text);
+    }
+
+    /// Selects the first mission even if its own file cannot be opened.
+    void bind(CampaignFile& file, int32_t index) const {
+        (void)campaign_bind_mission(&file, env, index);
+    }
+};
+
+} // namespace
+
 void campaign_file_construct(CampaignFile* file, SessionKind kind, const CampaignEnv* env) {
-    campaign_file_init(file);
-    file->kind = kind;
-    campaign_load_file(file, env, "");
+    campaign_file::construct(*file, kind, CampaignSource{env});
 }
 
 void campaign_file_free(CampaignFile* file) noexcept {
@@ -433,33 +448,7 @@ void campaign_session_record(const CampaignFile* file, int32_t record[4]) noexce
 }
 
 bool campaign_load_file(CampaignFile* file, const CampaignEnv* env, const char* name) {
-    const CampaignFiles* files = env->files;
-    oa::formats::tdf::document_free(&file->campaign);
-    oa::formats::tdf::document_init(&file->campaign);
-    copy_bounded(file->campaign_name, kCampaignNameBytes, name);
-    for (uint32_t slot = 0; slot < kCampaignPathCount; ++slot)
-        set_path(file, files, static_cast<CampaignPath>(slot), "");
-    if (file->campaign_name[0] == '\0')
-        return true;
-    const CampaignFiles rules = rule_files(files);
-    resolve_path(file, &rules, CampaignPath::campaign, kCampsDirectory, file->campaign_name, "TDF");
-    const char* path = campaign_path(file, CampaignPath::campaign);
-    if (!load_tdf(files, &file->campaign, path)) {
-        char text[kCampaignPathBytes + 64];
-        std::snprintf(
-            text,
-            sizeof(text),
-            "The requested campaign file, %s, does not exist.",
-            path != nullptr ? path : "(null)"
-        );
-        message(files, text);
-        campaign_load_file(file, env, "");
-        return false;
-    }
-    file->content_hash = 0;
-    file->mission_index = 0;
-    (void)campaign_load_mission_info(file, env, nullptr);
-    return true;
+    return campaign_file::load_file(*file, name, CampaignSource{env});
 }
 
 const char* campaign_name_if_loaded(const CampaignFile* file) noexcept {
@@ -467,12 +456,11 @@ const char* campaign_name_if_loaded(const CampaignFile* file) noexcept {
 }
 
 const char* campaign_path(const CampaignFile* file, CampaignPath path) noexcept {
-    const char* text = file->paths[static_cast<uint32_t>(path)];
-    return text[0] != '\0' ? text : nullptr;
+    return campaign_file::path(*file, path);
 }
 
 const char* campaign_briefing_text(const CampaignFile* file) noexcept {
-    return file->briefing_text;
+    return campaign_file::briefing_text(*file);
 }
 
 bool campaign_has_mission_name(const CampaignFile* file) noexcept {
@@ -798,7 +786,13 @@ bool campaign_load_mission_info(CampaignFile* file, const CampaignEnv* env, cons
     char value[kCampaignPathBytes];
     language_string(header, language, "brief", value, sizeof(value), "");
     resolve_path(file, files, CampaignPath::briefing, kBriefsDirectory, value, "TXT");
-    load_briefing_text(file, files, value);
+    campaign_file::load_briefing_text(
+        *file,
+        files,
+        CampaignPath::briefing,
+        campaign_file::BriefingRead::bind,
+        briefing_override(file, files, value)
+    );
     language_string(header, language, "narration", value, sizeof(value), "");
     resolve_path(file, files, CampaignPath::narration, kBriefsDirectory, value, "WAV");
     language_string(header, language, "missionhint", value, sizeof(value), "");
@@ -833,7 +827,7 @@ bool campaign_load_mission_info(CampaignFile* file, const CampaignEnv* env, cons
     for (char* p = lowered; *p != '\0'; ++p)
         *p = static_cast<char>(std::tolower(static_cast<unsigned char>(*p)));
     copy_bounded(file->description, kCampaignShortTextBytes, translate(files, lowered));
-    if (oa::formats::tdf::compare_nocase(file->description, lowered) == 0)
+    if (oa::formats::tdf::compare_nocase(campaign_file::description(*file), lowered) == 0)
         copy_bounded(file->description, kCampaignShortTextBytes, description);
 
     file->min_wind = oa::formats::tdf::get_int(header, "minwindspeed", 0);
@@ -939,7 +933,7 @@ int32_t campaign_count_files(const CampaignFiles* files) {
         return 0;
     char pattern[kCampaignPathBytes];
     build_variant_path(files, pattern, sizeof(pattern), kCampsDirectory, "*", "TDF");
-    return files->count(files->context, pattern);
+    return campaign_file::count_files(files, pattern, false);
 }
 
 namespace {

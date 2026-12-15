@@ -51,6 +51,7 @@ src/core totala
 src/data/brain-facts shared
 src/data/brain-library shared
 src/data/campaign totala
+src/data/campaign-file shared
 src/data/catalogue shared
 src/data/content-bundles shared
 src/data/content-shims shared
