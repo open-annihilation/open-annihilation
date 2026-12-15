@@ -77,7 +77,7 @@ void check_not_implemented_ends_the_program() {
     }
     if (child == 0) {
         if (dup2(pipe_ends[1], STDERR_FILENO) != -1)
-            oa::kingdoms::present::core::not_implemented("RendererFactory::set_mask");
+            oa::kingdoms::present::core::not_implemented("render_closest_palette_index");
         _exit(1);
     }
     close(pipe_ends[1]);
@@ -95,7 +95,7 @@ void check_not_implemented_ends_the_program() {
     OA_CHECK(waitpid(child, &status, 0) == child);
     OA_CHECK(WIFSIGNALED(status));
     OA_CHECK(WTERMSIG(status) == SIGABRT);
-    OA_CHECK(std::strstr(text, "not implemented: RendererFactory::set_mask") != nullptr);
+    OA_CHECK(std::strstr(text, "not implemented: render_closest_palette_index") != nullptr);
 }
 #endif
 
@@ -120,7 +120,7 @@ int main() {
     count += oa::kingdoms::present::core::pending_render_core_20().size();
     count += oa::kingdoms::present::core::pending_render_core_21().size();
     std::printf("not implemented %zu\n", count);
-    OA_CHECK(count == 90);
+    OA_CHECK(count == 71);
     OA_CHECK(oa::kingdoms::present::core::pending_name_count() == count);
     check_render_core_01();
     check_render_core_02();
