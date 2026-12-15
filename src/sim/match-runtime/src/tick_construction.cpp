@@ -2,21 +2,34 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "tick_internal.hpp"
+#include "oa/sim/occupancy_shared/placement.hpp"
 
 #include <cstdint>
 
 namespace oa::sim::match_runtime {
 
 namespace {
-// Yard map cell bits the building-site test reads (the FBI yardmap letters
-// combine them).
-constexpr uint8_t yard_claims_plot = 0x01; // placed, marks plot_claimed
-constexpr uint8_t yard_refuses_units = 0x06;
-constexpr uint8_t yard_level = 0x08;     // bounds slope and water depth
-constexpr uint8_t yard_submerged = 0x10; // plot stays below the building
-constexpr uint8_t yard_refuses_features = 0x20;
-constexpr uint8_t yard_refuses_indestructible = 0x40;
-constexpr uint8_t yard_geothermal = 0x80;
+namespace placement = oa::sim::occupancy_shared;
+using SitePlot = sim::spatial_state::Plot;
+
+/// Reads the resolved feature flags of a building site.
+struct SiteFeatures {
+    bool claimed(const SitePlot& plot) const {
+        return (plot.flags & sim::spatial_state::plot_claimed) != 0;
+    }
+
+    bool blocking(const SitePlot& plot) const { return plot.blocking_feature; }
+
+    bool indestructible(const SitePlot& plot) const { return plot.indestructible_feature; }
+
+    /// One geothermal cell is enough for the whole yard.
+    std::optional<int32_t> site_area(const SitePlot& plot) const {
+        if (plot.geo_feature)
+            return 1;
+        return std::nullopt;
+    }
+};
+
 // Stands in, as an 'o' cell, where a yard map is shorter than the footprint.
 constexpr uint8_t yard_default_cell = 0x2f;
 } // namespace
@@ -40,10 +53,8 @@ std::optional<uint8_t> Match::building_site(
     const auto fz = static_cast<int32_t>(
         turned ? world_.types[type].footprint_x : world_.types[type].footprint_z
     );
-    const auto width = static_cast<int32_t>(spatial_.terrain_width);
-    const auto height = static_cast<int32_t>(spatial_.terrain_height);
-    // Packed cell_x < 1, cell_z < 1, and a one-cell far border.
-    if (cell_x < 1 || cell_z < 1 || width <= cell_x + fx || height <= cell_z + fz)
+    const placement::Footprint area{cell_x, cell_z, fx, fz};
+    if (!area.fits(spatial_, 1))
         return std::nullopt;
     bool in_sight = true;
     // orders.build-site-kickout place-over-own-units: the placing player's
@@ -89,69 +100,27 @@ std::optional<uint8_t> Match::building_site(
         if (const auto* definition = input_.fields[type].definition)
             waterline = definition->waterline;
     }
-    uint8_t min_low = 0xff, max_high = 0, submerged_high = 0;
-    bool needs_geothermal = false, found_geothermal = false;
-    for (int32_t row = 0; row < fz; ++row) {
-        for (int32_t column = 0; column < fx; ++column) {
-            const auto& plot =
-                spatial_.plots
-                    [static_cast<std::size_t>(cell_z + row) * spatial_.terrain_width +
-                     static_cast<std::size_t>(cell_x + column)];
-            const auto cell = static_cast<std::size_t>(row) * static_cast<std::size_t>(fx) +
-                              static_cast<std::size_t>(column);
-            const uint8_t mask = cell < yard.size() ? yard[cell] : yard_default_cell;
-            if ((mask & yard_level) != 0) {
-                min_low = std::min(min_low, plot.low_height);
-                max_high = std::max(max_high, plot.high_height);
-            }
-            if ((mask & yard_submerged) != 0)
-                submerged_high = std::max(submerged_high, plot.high_height);
-            if ((mask & yard_claims_plot) != 0 &&
-                (plot.flags & sim::spatial_state::plot_claimed) != 0 && in_sight)
-                return std::nullopt;
-            // The placer's own units that move off let the site through and
-            // report it as over them, whatever slot they hold and whether the
-            // placer sees them; any other unit refuses it unless it holds
-            // skip_unit's slot or stands out of the placer's sight.
-            if ((mask & yard_refuses_units) != 0 && plot.ground != sim::spatial_state::no_unit &&
-                !own_mobile_unit(plot.ground, options.own_units_player)) {
-                if (own_units_pass && placer_moves_off(plot.ground)) {
-                    if (options.over_own_units != nullptr)
-                        *options.over_own_units = true;
-                } else if (plot.ground != skip_unit && in_sight) {
-                    return std::nullopt;
-                }
-            }
-            if ((mask & yard_refuses_features) != 0 && plot.blocking_feature)
-                return std::nullopt;
-            if ((mask & yard_refuses_indestructible) != 0 && plot.indestructible_feature)
-                return std::nullopt;
-            if ((mask & yard_geothermal) != 0) {
-                needs_geothermal = true;
-                if (plot.geo_feature)
-                    found_geothermal = true;
-            }
+    // A mobile unit of the placer can move off even when hidden or skipped.
+    const auto blocked = [&](const SitePlot& plot, bool visible) {
+        const auto slot = plot.ground;
+        if (slot == sim::spatial_state::no_unit || own_mobile_unit(slot, options.own_units_player))
+            return false;
+        if (own_units_pass && placer_moves_off(slot)) {
+            if (options.over_own_units != nullptr)
+                *options.over_own_units = true;
+            return false;
         }
-    }
-    if (needs_geothermal && !found_geothermal)
-        return std::nullopt;
-    const auto sea = static_cast<int32_t>(spatial_.sea_level);
-    uint8_t base = min_low;
-    if (min_low <= max_high) {
-        if (static_cast<int32_t>(max_slope) < max_high - min_low)
-            return std::nullopt;
-    } else {
-        max_high = 0;
-        base = static_cast<uint8_t>(sea - waterline);
-    }
-    if (base < submerged_high)
-        return std::nullopt;
-    if (static_cast<int32_t>(min_low) < sea - static_cast<int32_t>(max_water_depth))
-        return std::nullopt;
-    max_high = std::max(max_high, submerged_high);
-    if (sea - static_cast<int32_t>(min_water_depth) < static_cast<int32_t>(max_high))
-        return std::nullopt;
-    return base;
+        return slot != skip_unit && visible;
+    };
+    return placement::building_site(
+        spatial_,
+        area,
+        yard,
+        {max_slope, max_water_depth, min_water_depth, waterline, yard_default_cell},
+        in_sight,
+        SiteFeatures{},
+        blocked
+    );
 }
 
 uint8_t

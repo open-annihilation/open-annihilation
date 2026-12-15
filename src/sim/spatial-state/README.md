@@ -1,5 +1,10 @@
 # Unit spatial registration
 
+The [shared occupancy walks](../occupancy-shared/README.md) use this
+module’s plots, units and buckets. Both plot words and grid links hold unit
+slots directly, with zero for none. The match handles the conversion to
+packed unit references.
+
 This component registers units in the map's spatial grid and keeps yard
 occupancy. `register_unit` timestamps an attached object, moves the unit
 between the 128-world-unit spatial bucket lists through `move_bucket`, and

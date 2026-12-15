@@ -13,7 +13,7 @@ target_link_libraries(oa-sim-match-runtime PRIVATE oa-sim-unit-events oa-sim-pie
 target_link_libraries(oa-sim-match-runtime PUBLIC oa-sim-unit-spawn oa-formats-cob oa-sim-script-vm oa-sim-unit-script oa-sim-model-runtime oa-sim-unit-spawn-runtime oa-sim-unit-movement oa-sim-spatial-state oa-sim-visibility-state oa-sim-combat-state oa-base-game-math oa-sim-ground-orders oa-sim-unit-activation oa-sim-scenario oa-sim-unit-health oa-sim-weapon-execution oa-sim-world-environment oa-sim-detection oa-data-defs oa-sim-effect-particles oa-sim-feature-runtime oa-sim-map-runtime oa-sim-trace oa-data-mission-types oa-sim-gameplay-input)
 target_compile_features(oa-sim-match-runtime PUBLIC cxx_std_20)
 target_link_libraries(oa-sim-match-runtime PUBLIC oa-sim-air oa-data-persist oa-data-limits oa-data-match-rules oa-base-sha256)
-target_link_libraries(oa-sim-match-runtime PRIVATE oa-sim-selection oa-sim-sight)
+target_link_libraries(oa-sim-match-runtime PRIVATE oa-sim-selection oa-sim-sight oa-sim-occupancy-shared)
 target_link_libraries(oa-sim-match-runtime PUBLIC oa-data-enhanced-mode)
 if(TARGET oa-options)
  target_link_libraries(oa-sim-match-runtime PUBLIC oa-options)

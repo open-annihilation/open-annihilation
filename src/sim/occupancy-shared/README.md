@@ -1,0 +1,32 @@
+# Map occupancy
+
+The templates in `oa/sim/occupancy_shared.hpp` operate in place on the
+caller's unit table and row-major plot and bucket tables. They own no
+storage. Supply terrain and bucket widths and heights, the off-map bucket,
+and the unit table including its reserved slot zero. A map view can use
+spans over the game's records.
+
+- `Grid<Access>` links, moves and unlinks bucket members. The head and
+  successor use the same encoding. Zero ends a chain. `link` and
+  `linked_unit` encode and resolve grid links independently of the plot
+  slot. The rectangle walk visits columns first, with one bucket of
+  margin, testing each parent and its children separately.
+- `Occupancy<Access>` registers, refreshes and removes footprints.
+  Access supplies unit geometry, flags, layer selection, plot reads and
+  writes, owner and liveness checks, and yard marks. Registration and
+  removal change marks on claiming cells. A refresh can also change a
+  gate on any yard cell. Removal wakes displaced units before reporting
+  the change and restoring any flight state.
+- `can_occupy`, `footprint_build_height` and `building_site` use the
+  terrain dimensions, sea level and plot heights. The caller resolves
+  sight, occupancy exceptions, slope limits and feature properties.
+  A special cell contributes the required area of the feature under
+  it, or no value when absent. One matching cell suffices for an area
+  of one. Larger sites need as many matches as the last feature's area.
+
+The Total Annihilation bindings live in
+[spatial-state](../spatial-state/README.md) and the match's building-site
+test. The `sim-occupancy-shared` test exercises a second record layout
+with a single layer, slot-plus-one grid links, live and inactive units,
+yard gates and multi-cell sites. It also checks the height and placement
+results on a rectangular map.
