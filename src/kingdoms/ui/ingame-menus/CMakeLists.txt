@@ -20,3 +20,14 @@ if(BUILD_TESTING)
       oa-options)
   add_test(NAME kingdoms-ui-ingame-menus COMMAND oa-kingdoms-ui-ingame-menus-test)
 endif()
+
+target_sources(oa-kingdoms-ui-ingame-menus PRIVATE src/ui-ingame-menus-02.cpp)
+target_link_libraries(oa-kingdoms-ui-ingame-menus
+  PUBLIC oa-kingdoms-ui-gui oa-kingdoms-ui-frontend oa-kingdoms-ui-console oa-kingdoms-netgame-records)
+
+if(BUILD_TESTING)
+  add_executable(oa-kingdoms-ui-ingame-menus-02-test tests/ui-ingame-menus-02_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-ingame-menus-02-test
+    PRIVATE oa-kingdoms-ui-ingame-menus oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-ingame-menus-02 COMMAND oa-kingdoms-ui-ingame-menus-02-test)
+endif()

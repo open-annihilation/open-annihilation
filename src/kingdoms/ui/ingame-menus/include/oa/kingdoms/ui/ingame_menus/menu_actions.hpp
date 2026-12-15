@@ -1,0 +1,223 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The battle desktop, its dialogs and the save name check.
+#pragma once
+
+#include "oa/kingdoms/netgame/records/setup_records.hpp"
+#include "oa/kingdoms/ui/console/dialog.hpp"
+#include "oa/kingdoms/ui/frontend/dialogs.hpp"
+#include "oa/kingdoms/ui/frontend/screens.hpp"
+#include "oa/kingdoms/ui/gui/anim_buttons.hpp"
+#include "oa/kingdoms/ui/ingame_menus/battle_menus.hpp"
+
+#include <clocale>
+#include <cstddef>
+#include <cstdint>
+
+namespace oa::kingdoms::ui::ingame_menus {
+
+#pragma pack(push, 1)
+
+struct ChooseExitMenu {
+    frontend::screens::HelpDialog dialog{};
+    oa_ref32 held{};
+
+    /// Restores the battle display and closes this dialog.
+    /// @param[in,out] hooks display and dialog owners
+    void destroy(ActionHooks& hooks);
+};
+
+OA_ASSERT_SIZE(ChooseExitMenu, 0xa5);
+OA_ASSERT_OFFSET(ChooseExitMenu, dialog, 0);
+OA_ASSERT_OFFSET(ChooseExitMenu, held, 0xa1);
+
+/// In-game desktop. The HUD owns the build controls, banner and leader board.
+struct BattleDesktop {
+    frontend::screens::HelpPrefix panel{};
+    uint8_t controls[0x8f]{};
+    KingdomsStringObject first_line{};
+    KingdomsStringObject second_line{};
+    KingdomsStringObject third_line{};
+    uint8_t after_lines[2]{};
+    uint8_t banner[5]{};
+    LeaderBoard leaderboard{};
+};
+
+OA_ASSERT_SIZE(BattleDesktop, 0x18f);
+OA_ASSERT_OFFSET(BattleDesktop, panel, 0);
+OA_ASSERT_OFFSET(BattleDesktop, controls, 0x99);
+OA_ASSERT_OFFSET(BattleDesktop, first_line, 0x128);
+OA_ASSERT_OFFSET(BattleDesktop, second_line, 0x138);
+OA_ASSERT_OFFSET(BattleDesktop, third_line, 0x148);
+OA_ASSERT_OFFSET(BattleDesktop, after_lines, 0x158);
+OA_ASSERT_OFFSET(BattleDesktop, banner, 0x15a);
+OA_ASSERT_OFFSET(BattleDesktop, leaderboard, 0x15f);
+
+/// Number formatting and the two names used for boolean values.
+struct MenuLocale {
+    uint8_t before_grouping[8]{};
+    oa_ref32 grouping{};
+    char decimal{};
+    char thousands{};
+    uint8_t after_marks[2]{};
+    oa_ref32 false_text{};
+    oa_ref32 true_text{};
+};
+
+OA_ASSERT_SIZE(MenuLocale, 24);
+OA_ASSERT_OFFSET(MenuLocale, before_grouping, 0);
+OA_ASSERT_OFFSET(MenuLocale, grouping, 8);
+OA_ASSERT_OFFSET(MenuLocale, decimal, 12);
+OA_ASSERT_OFFSET(MenuLocale, thousands, 13);
+OA_ASSERT_OFFSET(MenuLocale, after_marks, 14);
+OA_ASSERT_OFFSET(MenuLocale, false_text, 16);
+OA_ASSERT_OFFSET(MenuLocale, true_text, 20);
+#pragma pack(pop)
+
+/// Holds one digit per displayed seat, a terminator and padding up to the selection.
+struct BootQueue {
+    char seats[12]{};
+    int32_t selected{};
+};
+
+/// The desktop's match and window owners. Required calls end the program
+/// with their name when unset. Zero allocations leave optional controls absent.
+struct ActionHooks {
+    void* context{};
+    gui::WidgetHooks& widgets;
+    frontend::screens::ScreenHooks& screens;
+    frontend::screens::ScreenMenuState& state;
+    frontend::DialogHooks& dialogs;
+    oa_ref32 diplomacy_calls{};
+    oa_ref32 exit_calls{};
+    oa_ref32 desktop_calls{};
+    KingdomsFontHandler* fonts{};
+    oa_ref32 font_file{}; ///< owner's Font48.gaf name
+    /// Opens F2 when the four blocking dialogs are absent. Required then.
+    void (*open_menu)(void*){};
+    /// Restores the saved HUD state for a live hold. Required before freeing it.
+    void (*restore)(void*, oa_ref32 hold){};
+    /// Gives selected units to the checked seat. Required for a transfer.
+    void (*share_units)(void*, uint8_t seat){};
+    /// Updates shared vision for this seat. Required for every displayed row.
+    void (*share_map)(void*, uint8_t seat, bool enabled){};
+    /// Handles the prompt result and advances the rejection queue. Required for a prompt.
+    void (*reject_answer)(int32_t choice){};
+    /// Rebuilds sight with the active match settings. Required when watching.
+    void (*refill_sight)(void*){};
+    /// Marks the defeat banner closed after a refill. Required when watching.
+    void (*close_defeat)(void*){};
+    /// Sends updated player setup after declining. Required for that answer.
+    void (*send_setup)(){netgame::records::net_send_player_setup};
+    /// Initialises the desktop's build controls. Required on creation.
+    void (*build_buttons)(void*, BattleDesktop&){};
+    /// Creates the pause banner in the desktop. Required on creation.
+    void (*pause_banner)(void*, BattleDesktop&){};
+    /// Opens the desktop's leader board. Required on creation.
+    void (*leaderboard)(void*, BattleDesktop&){};
+    /// Builds a bottom bar in the allocated block from the source panel. Required when present.
+    void (*bottom_bar)(void*, oa_ref32 block, KingdomsPanel& source){};
+    /// Binds the HUD's five groups. Required on creation.
+    void (*bind_hud)(void*, BattleDesktop&){};
+    /// Updates and returns the mission's briefing reference. Required on creation.
+    oa_ref32 (*briefing)(void*, oa_ref32 mission){};
+    /// Reads the full game mode of a mission. Required for briefing and menu selection.
+    int32_t (*mode)(void*, oa_ref32 mission){};
+    /// Opens the briefing in the allocated block. Required when created.
+    void (*show_briefing)(void*, oa_ref32 block){};
+    /// Loads a picture, returning its signed handle. Required for an installed picture.
+    int32_t (*load_picture)(void*, const char* path, int32_t option){};
+    /// Refreshes the console before the desktop is released. Required on creation.
+    void (*refresh)(void*, console::ConsoleDialog&){};
+};
+
+/// Holds the desktop counters and the font retained for chat.
+struct DesktopState {
+    uint32_t counter{};
+    uint16_t state{};
+    int32_t chat_font{};
+    uint8_t warm_menus{};
+};
+
+/// Checks all four blocking dialogs before opening the battle menu.
+/// @param[in,out] hooks desktop lookup, locking and menu services
+void ui_lookup_ingame_dialogs(ActionHooks& hooks);
+
+/// Constructs the desktop and warms the picture and menu caches.
+/// @param[out] desktop in-game panel and its HUD
+/// @param file screen file in the owner's store
+/// @param[in,out] state battle counters and retained chat font
+/// @param game active mission and unit definitions
+/// @param[in,out] console battle console to refresh
+/// @param[in,out] hooks display, file and screen services
+/// @return the constructed desktop
+BattleDesktop& ui_build_ingame_menu(
+    BattleDesktop& desktop,
+    oa_ref32 file,
+    DesktopState& state,
+    KingdomsGame& game,
+    console::ConsoleDialog& console,
+    ActionHooks& hooks
+);
+
+/// Opens and immediately closes a menu to load its pictures.
+/// @param file dialog file name
+/// @param game active match for dialog placement
+/// @param[in,out] hooks screen and widget owners
+void ui_cycle_panel(const char* file, KingdomsGame& game, ActionHooks& hooks);
+
+/// Handles a diplomacy button and commits the displayed choices on Ok.
+/// @param[in,out] menu dialog receiving the click
+/// @param note notification with the sending control
+/// @param[in,out] game players and their mana shares
+/// @param[in,out] console chat recipients
+/// @param[in,out] hooks widget and sharing services
+void ui_handle_diplomacy_buttons(
+    Diplomacy& menu,
+    const Click& note,
+    KingdomsGame& game,
+    console::ConsoleDialog& console,
+    ActionHooks& hooks
+);
+
+/// Appends the digits of checked seats in player order.
+/// @param[in,out] panel multiplayer controls
+/// @param game seats to scan
+/// @param[in,out] queue selected seats
+/// @param[in,out] hooks window store and control classes
+/// @quirk Missing groups end the scan even at an empty seat.
+void ui_checked_boot_seats(
+    KingdomsWindow& panel, const KingdomsGame& game, BootQueue& queue, ActionHooks& hooks
+);
+
+/// Asks about the next player or dismisses the completed multiplayer controls.
+/// @param[in,out] queue player digits and the current selection
+/// @param game names for the prompt
+/// @param[in,out] hooks desktop and message box owners
+void ui_open_control_or_reject(BootQueue& queue, const KingdomsGame& game, ActionHooks& hooks);
+
+/// Changes visibility or sends the local player's updated setup after defeat.
+/// @param choice result of the watch prompt
+/// @param game match containing the local player
+/// @param[in,out] settings sight and mapping options
+/// @param[in,out] hooks player information store, sight and network services
+void ui_apply_watch_game_result(
+    int32_t choice, const KingdomsGame& game, KingdomsMatchSettings& settings, ActionHooks& hooks
+);
+
+/// Finds the start of the final component, ignoring a final backslash in the search.
+/// @param path terminated path
+/// @return byte position of the component, or -1 for an empty path
+[[nodiscard]] std::ptrdiff_t ui_find_last_backslash(const char* path);
+
+/// Copies numeric punctuation, grouping and boolean labels into the screen's locale.
+/// @param[in,out] locale numeric formatting record
+/// @param source active numeric conventions
+/// @param store owner of the new strings
+void ui_apply_locale(MenuLocale& locale, const std::lconv& source, const gui::ToolkitStore& store);
+
+/// Supplies the affirmative boolean label.
+/// @return the constant true label
+[[nodiscard]] const char* ui_locale_true_text();
+} // namespace oa::kingdoms::ui::ingame_menus

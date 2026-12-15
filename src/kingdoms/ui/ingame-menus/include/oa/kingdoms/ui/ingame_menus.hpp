@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/kingdoms/ui/ingame_menus/battle_menus.hpp"
+#include "oa/kingdoms/ui/ingame_menus/menu_actions.hpp"
 
 #include <string_view>
 

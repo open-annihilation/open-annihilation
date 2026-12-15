@@ -28,6 +28,7 @@ using Click = frontend::messages::ControlClick;
 using BattleMenu = screens::LeaveDialog;
 
 struct Menus;
+struct ActionHooks;
 
 #pragma pack(push, 1)
 
@@ -43,16 +44,24 @@ OA_ASSERT_OFFSET(LeaderBoard, root, 0);
 OA_ASSERT_OFFSET(LeaderBoard, rows, 4);
 OA_ASSERT_OFFSET(LeaderBoard, count, 0x2c);
 
-/// Alliance controls and the desktop hold released when diplomacy closes.
+/// Diplomacy keeps the last group name it looked up.
 struct Diplomacy {
-    screens::HelpDialog dialog{};
-    uint8_t alliance_controls[15]{};
+    frontend::screens::HelpDialog dialog{};
+    char group[10]{};
+    uint8_t team_victory{};
+    uint8_t after_victory[4]{};
     oa_ref32 held{};
+
+    /// Restores the battle display and closes this dialog.
+    /// @param[in,out] hooks display and dialog owners
+    void destroy(ActionHooks& hooks);
 };
 
 OA_ASSERT_SIZE(Diplomacy, 0xb4);
 OA_ASSERT_OFFSET(Diplomacy, dialog, 0);
-OA_ASSERT_OFFSET(Diplomacy, alliance_controls, 0xa1);
+OA_ASSERT_OFFSET(Diplomacy, group, 0xa1);
+OA_ASSERT_OFFSET(Diplomacy, team_victory, 0xab);
+OA_ASSERT_OFFSET(Diplomacy, after_victory, 0xac);
 OA_ASSERT_OFFSET(Diplomacy, held, 0xb0);
 
 /// The watcher row follows the ordinary dialog.
@@ -105,6 +114,12 @@ OA_ASSERT_OFFSET(SaveLoadGame, loading, 0x14d);
 OA_ASSERT_OFFSET(SaveLoadGame, held, 0x14e);
 OA_ASSERT_OFFSET(SaveLoadGame, folder, 0x152);
 
+/// Checks a save name's final component for permitted characters and spaces.
+/// @param path terminated path
+/// @return true when the component is accepted
+/// @quirk Only the first 515 bytes of the component are checked.
+[[nodiscard]] bool ui_accept_filename_chars(const char* path);
+
 /// Services for battle screens. Every call reached must be bound or the program stops.
 struct MenuHooks {
     void* context{};
@@ -135,7 +150,9 @@ struct MenuHooks {
     /// Creates the save directory if necessary.
     void (*make_folder)(void*, const char* folder){};
     /// Checks the proposed filename. Only the low byte decides acceptance.
-    uint8_t (*valid_name)(void*, const char* text){};
+    uint8_t (*valid_name)(void*, const char* text){[](void*, const char* text) -> uint8_t {
+        return ui_accept_filename_chars(text);
+    }};
     /// Builds a path with the current profile and extension in the supplied buffer.
     void (*save_path)(
         void*, char (&path)[256], const char* folder, const char* name, const char* extension

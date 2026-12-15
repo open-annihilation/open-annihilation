@@ -27,3 +27,23 @@ campaign text, diplomacy and watcher controls, screen templates, file list
 and save operations. An unset required call stops with its name.
 `kingdoms-ui-ingame-menus` checks the screens with an in-memory desktop,
 settings, button notifications, save banks and image handlers.
+
+## Battle actions
+
+`menu_actions.hpp` declares thirteen actions. `ui_build_ingame_menu` sets up the
+battle desktop and its controls, loads build pictures and can warm the F2 and
+exit panels. `ui_lookup_ingame_dialogs` checks for game information, diplomacy
+and both save and load dialogs before opening F2. The diplomacy and control
+handlers walk the match's ten seats in order, with at most eight displayed
+rows. A missing group ends the scan. The watch prompt changes sight and
+mapping or sends the new player setup.
+
+The caller supplies the console, the match, the frontend screen owners and
+the widget store. `ActionHooks` lists the HUD, visibility, sharing and message
+services the caller must bind. The player setup sender still has no body.
+The GUI owner detaches a temporary dialog before freeing it.
+
+`kingdoms-ui-ingame-menus-02` checks the desktop and dialogs, the seat
+choices and prompt queue, display restoration, numeric punctuation and
+boolean labels. It also checks save names. A final backslash stays in the
+name and fails the character check. Only the first 515 bytes are checked.
