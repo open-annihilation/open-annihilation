@@ -339,9 +339,6 @@ void check_search() {
     }
 }
 
-/// Notifications observed by the dialog, including the setup sender with no parameters.
-std::vector<SeatCall> calls_seen;
-
 struct Room {
     KingdomsGame game{};
     KingdomsNetSession network{};
@@ -354,6 +351,7 @@ struct Room {
     int32_t initial{};
     uint32_t dropped{};
     int depth{};
+    std::vector<SeatCall> calls_seen;
 
     /// Installs the screen lock and the session services the rejection uses.
     explicit Room(const SeatCase& row) : selected(row.selected), initial(row.selected) {
@@ -371,20 +369,33 @@ struct Room {
         std::memcpy(last.name, row.game_last_name, sizeof row.game_last_name);
         std::memset(info, 0xa5, sizeof info);
 
+        // One local sender leaves exactly one peer after either rejection.
+        game.send_enable = OA_KINGDOMS_SEND_ENABLE;
+        game.local_seat = 1;
+        auto& local = game.players[1];
+        local.occupied = 1;
+        local.status = 1;
+        local.directplay_id = 305419889;
+        local.group = 1;
+        info[1] = {};
+        info[1].colour = 9;
+
         screen.context = this;
         screen.text_lock = [](void* context) -> oa_ref32 {
-            const auto& room = *static_cast<Room*>(context);
+            auto& room = *static_cast<Room*>(context);
             OA_CHECK(room.selected == (room.depth ? -1 : room.initial));
-            calls_seen.push_back({seat_calls_lock, 0, {}, {-1, 8123}});
+            room.calls_seen.push_back({seat_calls_lock, 0, {}, {-1, 8123}});
             return 8123;
         };
         screen.text_acquire = [](void* context, oa_ref32 lock) {
-            ++static_cast<Room*>(context)->depth;
-            calls_seen.push_back({seat_calls_acquire, 1, {{-1, lock}}});
+            auto& room = *static_cast<Room*>(context);
+            ++room.depth;
+            room.calls_seen.push_back({seat_calls_acquire, 1, {{-1, lock}}});
         };
         screen.text_release = [](void* context, oa_ref32 lock) {
-            --static_cast<Room*>(context)->depth;
-            calls_seen.push_back({seat_calls_release, 1, {{-1, lock}}});
+            auto& room = *static_cast<Room*>(context);
+            --room.depth;
+            room.calls_seen.push_back({seat_calls_release, 1, {{-1, lock}}});
         };
 
         auto& hooks = session.hooks;
@@ -399,7 +410,24 @@ struct Room {
             OA_CHECK(bytes.size() == 6);
             OA_CHECK(bytes.front() == 25);
             const auto id = oa::base::bytes::load_le32(bytes.data() + 1);
-            calls_seen.push_back({seat_calls_reject, 2, {{-1, id}, {-1, bytes[5]}}});
+            room.calls_seen.push_back({seat_calls_reject, 2, {{-1, id}, {-1, bytes[5]}}});
+            return 1;
+        };
+        hooks.direct = [](void* context,
+                          uint32_t from,
+                          uint32_t to,
+                          std::span<const uint8_t> bytes,
+                          records::Delivery mode) -> uint32_t {
+            auto& room = *static_cast<Room*>(context);
+            OA_CHECK(room.depth == 1);
+            OA_CHECK(from == 305419889);
+            OA_CHECK(to == room.game.players[room.initial == 0 ? 9 : 0].directplay_id);
+            OA_CHECK(mode == records::Delivery::normal);
+            const records::wire::PlayerSetup setup{30, room.info[1]};
+            OA_CHECK(
+                bytes.size() == sizeof setup && std::memcmp(bytes.data(), &setup, sizeof setup) == 0
+            );
+            room.calls_seen.push_back({seat_calls_send_setup});
             return 1;
         };
         hooks.drop = [](void* context, uint32_t id) { static_cast<Room*>(context)->dropped = id; };
@@ -407,7 +435,7 @@ struct Room {
             auto& room = *static_cast<Room*>(context);
             const auto slot = &player - room.game.players;
             const auto position = offsetof(KingdomsGame, players) + sizeof(KingdomsPlayer) * slot;
-            calls_seen.push_back(
+            room.calls_seen.push_back(
                 {seat_calls_status, 2, {{seat_game, static_cast<int64_t>(position)}, {-1, status}}}
             );
             OA_CHECK(std::strcmp(player.name, "Empty") == 0);
@@ -425,12 +453,12 @@ struct Room {
             const auto& player = room.game.players[room.initial];
             OA_CHECK(player.occupied == 0 && player.directplay_id == 0xffffffffu);
             OA_CHECK(player.group == 0 && player.status == 0);
-            calls_seen.push_back({seat_calls_refresh});
+            room.calls_seen.push_back({seat_calls_refresh});
         };
         hooks.update = [](void* context, int32_t event, uint8_t audience) {
             auto& room = *static_cast<Room*>(context);
             OA_CHECK(room.depth == 1 && room.selected == room.initial);
-            calls_seen.push_back({seat_calls_update, 2, {{-1, event}, {-1, audience}}});
+            room.calls_seen.push_back({seat_calls_update, 2, {{-1, event}, {-1, audience}}});
         };
     }
 };
@@ -448,12 +476,17 @@ void check_decisions() {
                              : std::as_writable_bytes(std::span(&expected_info[row.selected], 1));
             bytes[change.offset] = std::byte{change.value};
         }
-        calls_seen.clear();
+        // The setup sender also caches the colour-9 setup on the remaining peer.
+        for (const auto& call : std::span(seat_calls).subspan(row.first_call, row.call_count)) {
+            if (call.called == seat_calls_send_setup)
+                expected.players[row.selected == 0 ? 9 : 0].setup_checksums[1] = 155388169;
+        }
         lobby::net_reject_selected_seat(room.session, room.selected, row.answer, room.screen);
         OA_CHECK(room.selected == (row.selected_written ? row.selected_after : row.selected));
         OA_CHECK(room.depth == 0);
         OA_CHECK(std::memcmp(&room.game, &expected, sizeof expected) == 0);
         OA_CHECK(std::memcmp(room.info, expected_info.data(), sizeof room.info) == 0);
+        const auto& calls_seen = room.calls_seen;
         OA_CHECK(calls_seen.size() == row.call_count);
         for (size_t i = 0; i < row.call_count && i < calls_seen.size(); ++i) {
             const auto& wanted = seat_calls[row.first_call + i];
@@ -469,11 +502,6 @@ void check_decisions() {
 }
 
 } // namespace
-
-/// Records the setup notification in place of the pending session sender.
-void oa::kingdoms::netgame::records::net_send_player_setup() {
-    calls_seen.push_back({seat_calls_send_setup});
-}
 
 int main() {
     check_search();

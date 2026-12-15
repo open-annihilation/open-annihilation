@@ -3478,7 +3478,7 @@ struct LineBuffer : std::stringbuf {
 };
 
 struct LineCheck {
-    LineBuffer buffer;
+    LineBuffer buffer{};
     std::ostream out{&buffer};
     std::string expected;
     int flushes{};

@@ -55,7 +55,7 @@ void net_reject_selected_seat(
         cleared.directplay_id = no_player;
         cleared.group = 0;
         required(hooks.refresh, "refresh")(hooks.context);
-        records::net_send_player_setup();
+        records::net_send_player_setup(session);
         required(hooks.update, "update")(hooks.context, roster_changed, both_lists);
     }
     selected = no_selection;
