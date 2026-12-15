@@ -6,27 +6,28 @@ and link `oa-kingdoms-present-terrain` for `oa::kingdoms::present::terrain`.
 
 ## Ground sections
 
-`sections_not_implemented()` lists the two outstanding routines.
-`render_load_terrain_section` has no declaration yet. Its interface still
-needs the section store and the renderer's texture operations. The shared
-TNT reader supplies the three grids joined into `KingdomsGraphicCell` entries
-for `KingdomsTerrainLoad`. The match keeps a `KingdomsTerrainTileSet` of
-sections and a `KingdomsTerrainTexel` per square. Section coordinates store
-the row first. The map loader sets the final terrain progress to 100.
+`render_load_terrain_section` takes a normalized `KingdomsTerrainLoad`.
+The caller joins the shared TNT reader's three grids into `KingdomsGraphicCell`
+entries and supplies those cells, the match's tile set, the section array
+and a texel per cell through `SectionStorage`. The array has a stable
+reference. A full array stops the load. The renderer owner supplies the
+holder and device operations.
 
-K5.terrain.01 (the section loader) owns the ground palette handoff. The
-[skirmish view](../../app/src/terrain.cpp) already reads the kingdom's PCX
-palette and packs its 256 colours as RGB triples. It passes those 768 bytes
-through [Cache::fill](../terrain-cache/src/terrain_cache.cpp) to the shared
-JPEG decoder. Keep this one path when loading sections. The device palette
-and the grey table in the tile set serve separate drawing operations.
+Each new name tries DDS on capable devices, then JPEG and finally PCX.
+`ground_palette` reads the kingdom's PCX palette and packs 256 RGB triples
+for the shared JPEG decoder. The [skirmish view](../../app/src/terrain.cpp)
+passes the same triples through [Cache::fill](../terrain-cache/src/terrain_cache.cpp)
+for just the visible squares. The device palette and grey table are separate.
 
-`render_note_terrain_gap` is declared and stops with its name if called.
-Its surface is an owned `PictureSurface` block in `ImageBuffers`.
-A picture that fits whole 256-pixel sections keeps its block. Otherwise
-the new surface receives the picture at (0, 0) relative to its hotspot
-and replaces the old block.
+`render_note_terrain_gap` keeps an aligned `PictureSurface` in its
+`ImageBuffers` block. Otherwise it replaces the block and draws the picture
+with its hotspot at the origin. The loader uploads 256-pixel squares in
+row order, then releases the picture.
 
-`kingdoms-present-terrain` prints and checks the pending names, checks the
-section size and indexed copies with two hotspots, and checks the fatal
-diagnostic on systems with `fork`.
+Section lookup runs backwards. Each 512-pixel width halves the row and
+each 512-pixel height halves the column, even across names. A missing
+section clears the texel. A missing picture leaves both the texel and
+the terrain progress unchanged. The map loader sets the final 100 percent.
+
+`kingdoms-present-terrain` checks block ownership, hotspots, upload order
+and pixels, DDS periods, reuse, missing pictures and progress.

@@ -8,13 +8,12 @@
 #include "skirmish.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/formats/ota.hpp"
-#include "oa/formats/palette_sets.hpp"
 #include "oa/formats/tnt.hpp"
 #include "oa/kingdoms/present/output.hpp"
+#include "oa/kingdoms/present/terrain.hpp"
 #include "oa/kingdoms/present/terrain_cache.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -133,14 +132,11 @@ std::string check_terrain(
     const auto colour_file = store.read_if_present(colours);
     if (!colour_file)
         return "Could not find " + colours + ".";
-    const auto colour_map = oa::formats::palette_sets::palette_from_picture(colour_file->bytes);
-    if (!colour_map.ok())
+    const auto palette = present::terrain::ground_palette(colour_file->bytes);
+    if (!palette)
         return "No colours in " + colours + ".";
-    std::array<uint8_t, 768> palette{};
-    for (std::size_t colour = 0; colour != 256; ++colour)
-        std::copy_n(colour_map.value->data() + colour * 4, 3, palette.data() + colour * 3);
     cache::Cache tiles(static_cast<uint32_t>(cells.size()));
-    const auto filled = tiles.fill(cells, read_texture, &store, palette);
+    const auto filled = tiles.fill(cells, read_texture, &store, *palette);
     if (filled.units_refused != 0)
         return "Could not load all terrain textures for " + name + ".";
 

@@ -25,7 +25,8 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-kingdoms-ui-frontend oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt
   oa-kingdoms-platform oa-kingdoms-data-campaign
   oa-kingdoms-data-defs-ai oa-kingdoms-data-defs-canbuild oa-kingdoms-data-defs-movement
-  oa-kingdoms-present-terrain-cache oa-formats-palette-sets oa-kingdoms-data-defs-sides
+  oa-kingdoms-present-terrain oa-kingdoms-present-terrain-cache
+  oa-formats-palette-sets oa-kingdoms-data-defs-sides
   oa-kingdoms-data-defs-units oa-kingdoms-data-defs-features oa-kingdoms-sim-core
   oa::data::mission_bind oa-base-sha256 oa-base-bytes)
 if(OA_BUILD_PLATFORM)
