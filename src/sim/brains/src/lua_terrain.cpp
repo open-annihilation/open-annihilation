@@ -53,9 +53,11 @@ struct TypeRecord {
 };
 
 // A position a call reads, or a unit whose position the seat may not read.
+// The point is a packed record; read_position writes its components through
+// int32_t pointers, so it is kept on a 32-bit boundary.
 struct Spot {
+    alignas(int32_t) oa::FixedVec3 point{};
     bool hidden{};
-    oa::FixedVec3 point{};
 };
 
 // The cells one stamp walks, as a box.
