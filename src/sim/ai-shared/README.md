@@ -20,3 +20,15 @@ and any draw. `oa-sim-ai-shared` (`oa/sim/ai_shared.hpp`, namespace
 A draw stays in the caller's callback, so each game keeps its own generator
 and its own number of draws. The reset value of the order countdown and the
 size of the task list are the caller's too.
+
+`oa/sim/ai_shared/slots.hpp` also supplies `allocate_slot` for a path search
+and `squad_size` for squad storage. The heap chooses how to follow a free
+link and how to grow. A squad can measure used members or capacity by
+choosing the end of its range. The computer player's host supplies the
+used range in 3.1c. `sim-ai-slots` exercises both on different layouts.
+
+`oa/sim/ai_shared/open_list.hpp` keeps the path heap in signed score order.
+The owner supplies the storage and payload access. A pending pop lets the
+next insertion reuse the root, while a decrease that displaces the root
+frees it by its new position. The heap count includes a pending root and
+can be smaller than the number of allocated slots.

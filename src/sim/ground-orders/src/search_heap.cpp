@@ -2,15 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/ground_orders/search_heap.hpp"
+#include "oa/sim/ai_shared/open_list.hpp"
 
 #include <bit>
-#include <limits>
 
 namespace oa::sim::ground_orders {
-
-int32_t SearchHeap::score(const Node& value) noexcept {
-    return std::bit_cast<int32_t>(value.value[2]);
-}
 
 SearchHeap::Node& SearchHeap::node(Handle handle) noexcept {
     if (handle < nodes_.size())
@@ -40,162 +36,88 @@ std::size_t SearchHeap::position(Handle handle) const noexcept {
     return static_cast<std::size_t>(value);
 }
 
+struct SearchHeap::Storage {
+    using Payload = SearchHeap::Payload;
+    static constexpr Handle no_handle = SearchHeap::no_handle;
+    static constexpr bool retain_empty_root = false;
+    SearchHeap& owner;
+
+    std::size_t size() const { return owner.size(); }
+
+    std::size_t capacity() const { return owner.capacity(); }
+
+    std::size_t high_water() const { return owner.allocated_slots(); }
+
+    int32_t free_head() const { return owner.free_head(); }
+
+    void set_free_head(int32_t head) { owner.free_head_ = head; }
+
+    bool pending() const { return owner.deferred_pop(); }
+
+    void set_pending(bool pending) { owner.deferred_pop_ = pending; }
+
+    Handle at(std::size_t position) const { return owner.heap_[position]; }
+
+    void set(std::size_t position, Handle slot) { owner.heap_[position] = slot; }
+
+    void push(Handle slot) { owner.heap_.push_back(slot); }
+
+    void pop_back() { owner.heap_.pop_back(); }
+
+    int32_t link(Handle slot) const { return owner.node(slot).heap_position_or_next_free; }
+
+    void set_link(Handle slot, int32_t link) { owner.node(slot).heap_position_or_next_free = link; }
+
+    int32_t score(Handle slot) const { return std::bit_cast<int32_t>(owner.node(slot).value[2]); }
+
+    void write(Handle slot, const Payload& value) { owner.node(slot).value = value; }
+
+    void clear() {
+        owner.nodes_.clear();
+        owner.heap_.clear();
+    }
+
+    void reserve(std::size_t next) {
+        owner.nodes_.reserve(next);
+        owner.heap_.reserve(next);
+        owner.capacity_ = next;
+    }
+
+    Handle append_node() {
+        if (high_water() >= no_handle)
+            return no_handle;
+        const auto slot = static_cast<Handle>(high_water());
+        owner.nodes_.emplace_back();
+        return slot;
+    }
+};
+
 void SearchHeap::reset_open_set() {
-    nodes_.clear();
-    heap_.clear();
-    free_head_ = -1;
-    deferred_pop_ = false;
+    ai_shared::OpenList(Storage{*this}).reset();
 }
 
 bool SearchHeap::reserve(int32_t requested_capacity) {
-    std::size_t next{};
-    if (requested_capacity < 0 || static_cast<std::size_t>(requested_capacity) < capacity_) {
-        if (capacity_ > (std::numeric_limits<std::size_t>::max() - 16) / 3 * 2)
-            return false;
-        next = capacity_ + capacity_ / 2 + 16;
-    } else {
-        next = static_cast<std::size_t>(requested_capacity);
-    }
-    if (next < nodes_.size())
-        return false;
-    nodes_.reserve(next);
-    heap_.reserve(next);
-    capacity_ = next;
-    return true;
-}
-
-SearchHeap::Handle SearchHeap::allocate_slot() {
-    if (free_head_ == -1) {
-        if (nodes_.size() >= no_handle)
-            return no_handle;
-        const auto result = static_cast<Handle>(nodes_.size());
-        nodes_.emplace_back();
-        return result;
-    }
-    const auto result = static_cast<Handle>(free_head_);
-    free_head_ = node(result).heap_position_or_next_free;
-    return result;
-}
-
-void SearchHeap::sift_up(std::size_t position_value) {
-    if (position_value == 0)
-        return;
-    const auto moving = heap_[position_value];
-    auto parent = (position_value - 1) / 2;
-    if (score(node(moving)) >= score(node(heap_[parent])))
-        return;
-    heap_[position_value] = heap_[parent];
-    node(heap_[position_value]).heap_position_or_next_free = static_cast<int32_t>(position_value);
-    while (parent != 0) {
-        const auto next_parent = (parent - 1) / 2;
-        if (score(node(moving)) >= score(node(heap_[next_parent])))
-            break;
-        heap_[parent] = heap_[next_parent];
-        node(heap_[parent]).heap_position_or_next_free = static_cast<int32_t>(parent);
-        parent = next_parent;
-    }
-    heap_[parent] = moving;
-    node(moving).heap_position_or_next_free = static_cast<int32_t>(parent);
-}
-
-void SearchHeap::sift_down(std::size_t position_value) {
-    const auto moving = heap_[position_value];
-    while (true) {
-        const auto left = position_value * 2 + 1;
-        if (left >= heap_.size())
-            break;
-        const auto right = left + 1;
-        auto selected = left;
-        // The left child is picked when the scores compare equal.
-        if (right < heap_.size() && score(node(heap_[right])) < score(node(heap_[left])))
-            selected = right;
-        if (score(node(moving)) <= score(node(heap_[selected])))
-            break;
-        heap_[position_value] = heap_[selected];
-        node(heap_[position_value]).heap_position_or_next_free =
-            static_cast<int32_t>(position_value);
-        position_value = selected;
-    }
-    heap_[position_value] = moving;
-    node(moving).heap_position_or_next_free = static_cast<int32_t>(position_value);
-}
-
-void SearchHeap::remove_slot(Handle handle) {
-    const auto removed_position = position(handle);
-    if (removed_position == no_position)
-        return;
-    node(handle).heap_position_or_next_free = free_head_;
-    free_head_ = static_cast<int32_t>(handle);
-    const auto last = heap_.back();
-    heap_.pop_back();
-    if (removed_position < heap_.size()) {
-        heap_[removed_position] = last;
-        node(last).heap_position_or_next_free = static_cast<int32_t>(removed_position);
-        sift_down(removed_position);
-    }
+    return ai_shared::OpenList(Storage{*this}).path_grow_node_heap(requested_capacity);
 }
 
 SearchHeap::Handle SearchHeap::insert(const Payload& value) {
-    // A second pop can empty the heap with a pop still pending; the insert
-    // then starts a new root.
-    if (deferred_pop_ && heap_.empty())
-        deferred_pop_ = false;
-    if (deferred_pop_) {
-        const auto result = heap_.front();
-        node(result).value = value;
-        sift_down(0);
-        deferred_pop_ = false;
-        return result;
-    }
-    if (heap_.size() == capacity_)
-        (void)reserve(-1);
-    const auto result = allocate_slot();
-    if (result == no_handle)
-        return no_handle;
-    const auto position_value = heap_.size();
-    node(result).value = value;
-    node(result).heap_position_or_next_free = static_cast<int32_t>(position_value);
-    heap_.push_back(result);
-    sift_up(position_value);
-    return result;
+    return ai_shared::OpenList(Storage{*this}).insert(value);
 }
 
 void SearchHeap::decrease_key(Handle handle) {
-    const auto handle_position = position(handle);
-    if (handle_position == no_position)
-        return;
-    if (deferred_pop_) {
-        const auto deferred_root = heap_.front();
-        sift_up(handle_position);
-        if (node(deferred_root).heap_position_or_next_free != 0) {
-            deferred_pop_ = false;
-            remove_slot(deferred_root);
-        }
-        return;
-    }
-    sift_up(handle_position);
+    const auto index = position(handle);
+    if (index != no_position)
+        ai_shared::OpenList(Storage{*this}).decrease_key(index);
 }
 
 const SearchHeap::Payload& SearchHeap::peek() {
-    if (deferred_pop_) {
-        deferred_pop_ = false;
-        if (!heap_.empty())
-            remove_slot(heap_.front());
-    }
+    const auto root = ai_shared::OpenList(Storage{*this}).peek();
     static const Payload no_payload{};
-    if (heap_.empty())
-        return no_payload;
-    return node(heap_.front()).value;
+    return root == no_handle ? no_payload : node(root).value;
 }
 
 void SearchHeap::pop() {
-    if (heap_.empty())
-        return;
-    if (!deferred_pop_) {
-        deferred_pop_ = true;
-        return;
-    }
-    remove_slot(heap_.front());
+    ai_shared::OpenList(Storage{*this}).pop();
 }
 
 } // namespace oa::sim::ground_orders

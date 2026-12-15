@@ -9,6 +9,7 @@
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/movement/carry_links.hpp"
 
 #include <cstdint>
 #include <span>
@@ -136,16 +137,8 @@ struct CarryHooks {
     /// the send is given; the send keeps the low eight bits of each. `flag` is
     /// the whole word. A link passes the caller's piece and mode. A drop passes
     /// piece -1, mode 1 and a null parent. Both pass flag 1.
-    /// Match::set_carry_link binds this once carry links are usable by both
-    /// games. They are not, so this module does not call it.
-    void (*send_carry_link)(
-        void* context,
-        KingdomsUnit& child,
-        KingdomsUnit* parent,
-        int32_t piece,
-        int32_t mode,
-        int32_t flag
-    ){};
+    CarryLinks carry{};
+    decltype(&net_send_carry_link) send_carry_link{net_send_carry_link};
 
     /// Tests whether the child's footprint can sit on its cell. Must be set
     /// when a drop tests the cell.

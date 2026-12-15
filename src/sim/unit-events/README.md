@@ -28,3 +28,26 @@ the whole kind equals the kept kind.
 The test `unit-events` builds the same hit twice, on two record shapes whose
 strides and field offsets differ, and checks the killed percentage, the
 Killed arguments and the conditional unlink the same way.
+
+## Carry links
+
+`oa/sim/unit_events/carry.hpp` counts a carrier's children and moves a child
+between carriers or its spatial bucket. `attached_child_count` takes a lookup,
+two field readers, an optional walk limit and a contribution per match.
+Each child contributes one by default or its size for cargo space.
+A child with another owner
+does not count but its next link still leads to the rest of the list.
+
+`set_carry_link` checks a link, shares it, then passes it to the local
+handler. `apply_carry_link` checks a received link without sending it.
+`CarryRules` supplies the record type, masks and whether a missing carrier
+means a drop. Both paths use `link_carried_unit` to splice the lists.
+The access supplies slot lookup, reference conversion, spatial operations,
+motion, local orders and a final update. Its `stop_on_detach` selects
+whether to clear speed and the three motion components. Its `link_sounds`
+enables load and unload effects for remote units with a mobile carrier.
+
+3.1c resolves children through the world, stops after 65,535 links and
+keeps motion on a drop. Its local handler applies the accepted link
+directly. `unit-events-carry` exercises the other choices with a different
+unit layout.

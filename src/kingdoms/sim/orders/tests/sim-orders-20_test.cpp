@@ -14,6 +14,7 @@
 #include <cstring>
 #include <span>
 #include <string_view>
+#include <type_traits>
 
 #ifndef _WIN32
 #include <csignal>
@@ -201,6 +202,81 @@ inline constexpr ActivityCall activity_calls[] = {
 };
 // End of reference cases jwhpwgnrtj.
 
+// Reference cases, generated: set vrxwspyjgm, 8 cases. Do not edit by hand.
+enum CountCargoBuffer : int8_t { count_cargo_units, count_cargo_defs };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CountCargoRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct CountCargoCase {
+    const char* name{};
+    CountCargoRef self{};
+    CountCargoRef units_head{};
+    CountCargoRef units_carrier1{};
+    CountCargoRef units_next1{};
+    CountCargoRef units_def1{};
+    CountCargoRef units_carrier2{};
+    CountCargoRef units_next2{};
+    CountCargoRef units_def2{};
+    CountCargoRef units_carrier3{};
+    CountCargoRef units_next3{};
+    CountCargoRef units_def3{};
+    uint16_t defs_size0{};
+    uint16_t defs_size1{};
+    uint16_t defs_size2{};
+    int32_t result{};
+};
+inline constexpr CountCargoCase count_cargo_cases[] = {
+    {"empty", {count_cargo_units, 0}, {-1, 0}, {count_cargo_units, 0}, {-1, 0}, {count_cargo_defs, 0}, {count_cargo_units, 0}, {-1, 0}, {count_cargo_defs, 0}, {count_cargo_units, 0}, {-1, 0}, {count_cargo_defs, 0}, 13u, 56u, 34u, 0},
+    {"one", {count_cargo_units, 0}, {count_cargo_units, 312}, {count_cargo_units, 0}, {-1, 0}, {count_cargo_defs, 676}, {-1, 0}, {-1, 0}, {-1, 0}, {count_cargo_units, 0}, {-1, 0}, {count_cargo_defs, 0}, 0u, 13u, 0u, 1},
+    {"high bit", {count_cargo_units, 0}, {count_cargo_units, 312}, {count_cargo_units, 0}, {count_cargo_units, 624}, {count_cargo_defs, 1352}, {count_cargo_units, 0}, {-1, 0}, {count_cargo_defs, 0}, {count_cargo_units, 0}, {-1, 0}, {count_cargo_defs, 0}, 65535u, 7u, 32768u, 2},
+    {"unrelated middle", {count_cargo_units, 0}, {count_cargo_units, 312}, {count_cargo_units, 0}, {count_cargo_units, 624}, {count_cargo_defs, 0}, {count_cargo_units, 312}, {count_cargo_units, 936}, {-1, 0}, {count_cargo_units, 0}, {-1, 0}, {count_cargo_defs, 676}, 1u, 65535u, 32767u, 2},
+    {"unrelated head", {count_cargo_units, 0}, {count_cargo_units, 624}, {count_cargo_units, 0}, {-1, 0}, {count_cargo_defs, 0}, {-1, 0}, {count_cargo_units, 936}, {-1, 0}, {count_cargo_units, 0}, {count_cargo_units, 312}, {count_cargo_defs, 1352}, 65535u, 7u, 4u, 2},
+    {"other carrier", {count_cargo_units, 0}, {count_cargo_units, 312}, {count_cargo_units, 624}, {count_cargo_units, 936}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {count_cargo_units, 312}, {count_cargo_units, 624}, {-1, 0}, 20u, 40u, 80u, 0},
+    {"empty places", {count_cargo_units, 0}, {count_cargo_units, 936}, {count_cargo_units, 0}, {-1, 0}, {count_cargo_defs, 676}, {count_cargo_units, 0}, {count_cargo_units, 312}, {count_cargo_defs, 0}, {count_cargo_units, 0}, {count_cargo_units, 624}, {count_cargo_defs, 676}, 0u, 0u, 99u, 3},
+    {"shared definition", {count_cargo_units, 0}, {count_cargo_units, 936}, {count_cargo_units, 0}, {-1, 0}, {count_cargo_defs, 0}, {count_cargo_units, 0}, {count_cargo_units, 312}, {count_cargo_defs, 0}, {count_cargo_units, 0}, {count_cargo_units, 624}, {count_cargo_defs, 0}, 65535u, 10u, 11u, 3},
+};
+// End of reference cases vrxwspyjgm.
+
+// Reference cases, generated: set qznttsrgwk, 8 cases. Do not edit by hand.
+enum CargoSizeBuffer : int8_t { cargo_size_units, cargo_size_defs };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct CargoSizeRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct CargoSizeCase {
+    const char* name{};
+    CargoSizeRef self{};
+    CargoSizeRef units_head{};
+    CargoSizeRef units_carrier1{};
+    CargoSizeRef units_next1{};
+    CargoSizeRef units_def1{};
+    CargoSizeRef units_carrier2{};
+    CargoSizeRef units_next2{};
+    CargoSizeRef units_def2{};
+    CargoSizeRef units_carrier3{};
+    CargoSizeRef units_next3{};
+    CargoSizeRef units_def3{};
+    uint16_t defs_size0{};
+    uint16_t defs_size1{};
+    uint16_t defs_size2{};
+    int32_t result{};
+};
+inline constexpr CargoSizeCase cargo_size_cases[] = {
+    {"empty", {cargo_size_units, 0}, {-1, 0}, {cargo_size_units, 0}, {-1, 0}, {cargo_size_defs, 0}, {cargo_size_units, 0}, {-1, 0}, {cargo_size_defs, 0}, {cargo_size_units, 0}, {-1, 0}, {cargo_size_defs, 0}, 13u, 56u, 34u, 0},
+    {"one", {cargo_size_units, 0}, {cargo_size_units, 312}, {cargo_size_units, 0}, {-1, 0}, {cargo_size_defs, 676}, {-1, 0}, {-1, 0}, {-1, 0}, {cargo_size_units, 0}, {-1, 0}, {cargo_size_defs, 0}, 0u, 13u, 0u, 13},
+    {"high bit", {cargo_size_units, 0}, {cargo_size_units, 312}, {cargo_size_units, 0}, {cargo_size_units, 624}, {cargo_size_defs, 1352}, {cargo_size_units, 0}, {-1, 0}, {cargo_size_defs, 0}, {cargo_size_units, 0}, {-1, 0}, {cargo_size_defs, 0}, 65535u, 7u, 32768u, 98303},
+    {"unrelated middle", {cargo_size_units, 0}, {cargo_size_units, 312}, {cargo_size_units, 0}, {cargo_size_units, 624}, {cargo_size_defs, 0}, {cargo_size_units, 312}, {cargo_size_units, 936}, {-1, 0}, {cargo_size_units, 0}, {-1, 0}, {cargo_size_defs, 676}, 1u, 65535u, 32767u, 65536},
+    {"unrelated head", {cargo_size_units, 0}, {cargo_size_units, 624}, {cargo_size_units, 0}, {-1, 0}, {cargo_size_defs, 0}, {-1, 0}, {cargo_size_units, 936}, {-1, 0}, {cargo_size_units, 0}, {cargo_size_units, 312}, {cargo_size_defs, 1352}, 65535u, 7u, 4u, 65539},
+    {"other carrier", {cargo_size_units, 0}, {cargo_size_units, 312}, {cargo_size_units, 624}, {cargo_size_units, 936}, {-1, 0}, {-1, 0}, {-1, 0}, {-1, 0}, {cargo_size_units, 312}, {cargo_size_units, 624}, {-1, 0}, 20u, 40u, 80u, 0},
+    {"empty places", {cargo_size_units, 0}, {cargo_size_units, 936}, {cargo_size_units, 0}, {-1, 0}, {cargo_size_defs, 676}, {cargo_size_units, 0}, {cargo_size_units, 312}, {cargo_size_defs, 0}, {cargo_size_units, 0}, {cargo_size_units, 624}, {cargo_size_defs, 676}, 0u, 0u, 99u, 0},
+    {"shared definition", {cargo_size_units, 0}, {cargo_size_units, 936}, {cargo_size_units, 0}, {-1, 0}, {cargo_size_defs, 0}, {cargo_size_units, 0}, {cargo_size_units, 312}, {cargo_size_defs, 0}, {cargo_size_units, 0}, {cargo_size_units, 624}, {cargo_size_defs, 0}, 65535u, 10u, 11u, 196605},
+};
+// End of reference cases qznttsrgwk.
 // clang-format on
 #ifndef _WIN32
 void expect_abort(const char* text, void (*call)()) {
@@ -227,6 +303,50 @@ void expect_abort(const char* text, void (*call)()) {
     OA_CHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
 }
 #endif
+
+// Put the carrier last. Slot links start at one, while a match reference
+// can name the very first record. The same cases exercise both owners.
+template <class Case>
+void check_cargo(const Case& c) {
+    for (oa_ref32 first : {0u, 0x80000000u}) {
+        KingdomsUnit units[5]{};
+        KingdomsUnitDef definitions[3]{};
+        definitions[0].transported_size = c.defs_size0;
+        definitions[1].transported_size = c.defs_size1;
+        definitions[2].transported_size = c.defs_size2;
+        const auto slot = [](auto ref) {
+            return ref.offset == 0 ? 4u : static_cast<uint32_t>(ref.offset / 312);
+        };
+        auto link = [&](auto ref) {
+            if (ref.buffer < 0)
+                return 0u;
+            return first ? first + (slot(ref) - 1) * 312u : slot(ref);
+        };
+        auto& carrier = units[slot(c.self)];
+        carrier.slot_index = 4;
+        carrier.chain = link(c.units_head);
+        auto child = [&](int index, auto owner, auto next, auto definition) {
+            units[index].carrier = link(owner);
+            units[index].chain_next = link(next);
+            units[index].def =
+                definition.buffer < 0 ? UINT32_MAX : static_cast<uint32_t>(definition.offset / 676);
+        };
+        child(1, c.units_carrier1, c.units_next1, c.units_def1);
+        child(2, c.units_carrier2, c.units_next2, c.units_def2);
+        child(3, c.units_carrier3, c.units_next3, c.units_def3);
+        KingdomsUnit before[5]{};
+        KingdomsUnitDef before_defs[3]{};
+        std::memcpy(before, units, sizeof units);
+        std::memcpy(before_defs, definitions, sizeof definitions);
+        const auto pool = std::span{units}.subspan(first ? 1 : 0);
+        if constexpr (std::is_same_v<Case, CountCargoCase>)
+            OA_CHECK(util_count_children(carrier, pool, first) == c.result);
+        else
+            OA_CHECK(carried_cargo_size(carrier, pool, definitions, first) == c.result);
+        OA_CHECK(std::memcmp(before, units, sizeof units) == 0);
+        OA_CHECK(std::memcmp(before_defs, definitions, sizeof definitions) == 0);
+    }
+}
 
 void check_standing() {
     for (const auto& c : standing_cases) {
@@ -667,6 +787,10 @@ void check_numbers() {
 int main() {
     for (const auto name : order_text_not_implemented)
         std::printf("not implemented %.*s\n", static_cast<int>(name.size()), name.data());
+    for (const auto& c : count_cargo_cases)
+        check_cargo(c);
+    for (const auto& c : cargo_size_cases)
+        check_cargo(c);
     check_standing();
     check_builds();
     check_activity();
@@ -676,6 +800,23 @@ int main() {
 #ifndef _WIN32
     expect_abort("not implemented: find_placed_unit\n", [] {
         (void)find_placed_unit("Zinc", PlacedUnits{}, nullptr);
+    });
+    expect_abort("bad index: carried units\n", [] {
+        KingdomsUnit carrier{};
+        carrier.chain = 1;
+        (void)util_count_children(carrier, {&carrier, 1});
+    });
+    expect_abort("bad index: carried units\n", [] {
+        KingdomsUnit carrier{};
+        carrier.chain = 4097;
+        (void)util_count_children(carrier, {&carrier, 1}, 4096);
+    });
+    expect_abort("bad index: unit definitions\n", [] {
+        KingdomsUnit units[2]{};
+        units[0].chain = 1;
+        units[0].slot_index = 2;
+        units[1].carrier = 2;
+        (void)carried_cargo_size(units[0], units, {});
     });
     expect_abort("bad index: build list\n", [] {
         KingdomsUnitDef def{};

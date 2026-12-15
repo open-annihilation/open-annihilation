@@ -6,6 +6,7 @@
 
 #include "oa/kingdoms/sim/map/search.hpp"
 
+#include "oa/kingdoms/sim/map/path_heap.hpp"
 #include "oa/kingdoms/sim/map/paths.hpp"
 
 #include <cstdint>
@@ -340,7 +341,7 @@ void copy_player_seat(PathSearch& search, const KingdomsGame& game, int32_t inde
 }
 
 /// Empties the open list, touches and marks the start cell, and pushes the
-/// start node. The open list's reset and push are the shared heap's hooks.
+/// start node.
 void plant_node(
     PathSearch& search,
     const KingdomsGame& game,
@@ -348,10 +349,10 @@ void plant_node(
     std::span<uint32_t> touched,
     std::span<SearchNode> nodes,
     std::span<int32_t> heap,
-    const KingdomsUnit* unit,
-    const SearchHooks& hooks
+    const KingdomsUnit* unit
 ) {
-    require_hook(hooks.heap_reset, "open list reset")(hooks.context, search);
+    PathHeap open({search, nodes, heap});
+    open.reset();
     const int32_t key = scaled_cost(search.start_distance, search.distance_weight);
     search.expand_limit = expand_limit_of(game, search.retry);
     const uint32_t index = cell_index(
@@ -373,10 +374,7 @@ void plant_node(
     node.cost_so_far = 0;
     node.key = key;
     node.depth = 100;
-    const int32_t node_index = require_hook(hooks.heap_insert, "open list insert")(
-        hooks.context, search, nodes, heap, node
-    );
-    cell.node_index = static_cast<int16_t>(node_index);
+    cell.node_index = static_cast<int16_t>(open.insert(node));
     search.neighbor_span = 4;
     search.expand_count = 0;
     search.seed_count += 1;
@@ -907,7 +905,7 @@ void path_seed_search_node(
             return;
         }
     }
-    plant_node(search, game, cells, touched, nodes, heap, unit, hooks);
+    plant_node(search, game, cells, touched, nodes, heap, unit);
 }
 
 PathSearch& path_alloc_search_grid(
@@ -919,10 +917,7 @@ PathSearch& path_alloc_search_grid(
     search.node_slot = 0;
     search.heap_slot = 0;
     search.node_capacity = 0;
-    search.heap_count = 0;
-    search.free_head = -1;
-    search.node_high_water = 0;
-    search.root_pending = 0;
+    PathHeap({search, {}, {}}).reset();
     search.width = 0;
     search.height = 0;
     search.cell_count = 0;
@@ -1017,9 +1012,34 @@ void map_set_tint_rgb(int32_t token_count, visibility::Shroud& shroud, const Sea
     );
 }
 
-std::span<const std::string_view> search_not_implemented() noexcept {
-    static constexpr std::string_view names[] = {"open list reset", "open list insert"};
-    return names;
+void PathNodes::reserve(std::size_t next) {
+    if (next > limit || next > nodes.size() || next > heap.size())
+        end_list_full("path_nodes");
+    search.node_capacity = static_cast<int32_t>(next);
+    if (!search.node_slot)
+        search.node_slot = 1;
+    if (!search.heap_slot)
+        search.heap_slot = 1;
+}
+
+uint32_t PathNodes::append_node() {
+    const auto slot = high_water();
+    if (slot >= limit || slot >= nodes.size())
+        end_list_full("path_nodes");
+    ++search.node_high_water;
+    return static_cast<uint32_t>(slot);
+}
+
+SearchNode& PathNodes::node(uint32_t slot) const {
+    if (slot >= limit || slot >= nodes.size())
+        end_list_full("path_nodes");
+    return nodes[slot];
+}
+
+int32_t& PathNodes::entry(std::size_t position) const {
+    if (position >= limit || position >= heap.size())
+        end_list_full("path_nodes");
+    return heap[position];
 }
 
 } // namespace oa::kingdoms::sim::map

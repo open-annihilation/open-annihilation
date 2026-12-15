@@ -21,7 +21,7 @@ collects allied ground units in map order and follows the first one.
 
 The library is the orders a Kingdoms unit is given. Twenty-three units, one
 source each. Units 04 to 08 hold the computer players' squads and build
-planning. 23 routines are named and have no body yet. VTOL patrol and air-to-air orders are declared. Air strike and air-to-ground orders have bodies. Reclaim, reclaim inside a rectangle, standby, wander, park, and a ground guard have bodies. The ground-orders unit holds the standing, cloak, park, and ground-move orders. The builder-squad
+planning. 22 routines are named and have no body yet. VTOL patrol and air-to-air orders are declared. Air strike and air-to-ground orders have bodies. Reclaim, reclaim inside a rectangle, standby, wander, park, and a ground guard have bodies. The ground-orders unit holds the standing, cloak, park, and ground-move orders. The builder-squad
 routines and the VTOL formation orders and the landing orders are declared. Unit 26 queues
 orders and handles self-destruct with the current mouse modifiers. Both lists
 use the shared order scheduler and the match's order slots. The script table's
@@ -39,8 +39,11 @@ assignment, weapon aim and the finished-unit retarget walk. The backup squad
 tick awaits the shared rally step.
 Nearby-unit gathering, the build drawn from a seat picture, and the cell class have bodies.
 The build list, standing fire order, activity callbacks and unfinished build check have bodies.
-Finding a placed unit, reading a whole mission order line, checking repair and loading,
-and summing cargo sizes are not implemented yet.
+Unit 20 walks the carrier's child chain to count children or total their
+unsigned sizes. VTOL pickup uses the count, capped at six. Landing and
+pickup send carry changes through movement.
+Finding a placed unit, reading a whole mission order line and checking
+repair and loading are not implemented yet.
 `not_implemented_routines()` lists them. Calling `not_implemented` prints
 `not implemented:` and the routine name, then ends the program. Builder
 squads and the VTOL formation orders and the landing orders are declared. The order object and its queue have bodies, with order and goal stores that reuse freed slots; reading and writing saved orders is declared and not implemented. VTOL reclaim, mobile build, the piece extent, the footprint probe, and build-by-name have bodies, and that order is a pinned record.
@@ -55,14 +58,9 @@ These are already done elsewhere, so they are not declared here:
 - The red-black map helpers are the language runtime.
 - Per-type limit text is a console command, so it is not declared here.
 
-The engine has these for the other game's records only. Kingdoms cannot
-call them yet, so they are not declared here:
+The height a footprint test leaves is what `Match::building_site` returns
+for the other game. Reading that test's result belongs with the map.
 
-- Counting carried children is `attached_child_count`. It walks the other
-  game's unit record and stops after 65,535 links.
-- The height a footprint test leaves is what `Match::building_site` returns
-  for the other game. Reading that test's result belongs with the map.
-
-`kingdoms-sim-orders` prints the 23 names and checks that calling
+`kingdoms-sim-orders` prints the 22 names and checks that calling
 `not_implemented` ends the program and names the routine. Each unit test
 prints that unit's names.

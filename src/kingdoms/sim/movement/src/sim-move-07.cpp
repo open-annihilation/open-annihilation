@@ -5,6 +5,7 @@
 // the heading between two points.
 
 #include "oa/kingdoms/sim/movement/track.hpp"
+#include "carry_pool.hpp"
 
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
@@ -153,6 +154,8 @@ static_assert(unit_stride == sizeof(KingdomsUnit));
     std::abort();
 }
 
+} // namespace
+
 /// The child slot, or null when the slot is empty, outside the pool, or dead.
 ///
 /// A slot the match bounds accept and this pool does not hold ends the program
@@ -174,6 +177,8 @@ static_assert(unit_stride == sizeof(KingdomsUnit));
         return nullptr;
     return &unit;
 }
+
+namespace {
 
 /// The child's cell as one word, low half x and high half z.
 [[nodiscard]] uint32_t packed_cell(const KingdomsUnit& unit) noexcept {
@@ -305,7 +310,7 @@ void sim_link_carried_unit(
         return;
     if (hooks.send_carry_link == nullptr)
         not_implemented("send_carry_link");
-    hooks.send_carry_link(hooks.context, *child, owner, piece, mode, carry_flag);
+    hooks.send_carry_link(hooks.carry, *child, owner, piece, mode, carry_flag);
 }
 
 void sim_drop_carried_if_clear(
@@ -334,7 +339,7 @@ void sim_drop_carried_if_clear(
         return;
     if (hooks.send_carry_link == nullptr)
         not_implemented("send_carry_link");
-    hooks.send_carry_link(hooks.context, *child, nullptr, drop_piece, drop_mode, carry_flag);
+    hooks.send_carry_link(hooks.carry, *child, nullptr, drop_piece, drop_mode, carry_flag);
 }
 
 int32_t sim_heading_between_points(const WorldPoint& from, const WorldPoint& to) noexcept {

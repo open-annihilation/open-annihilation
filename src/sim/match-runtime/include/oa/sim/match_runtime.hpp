@@ -3413,13 +3413,6 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         sim::unit_spawn::Slot& slot, const KillOutcome& outcome, bool settled_elsewhere
     );
 
-    /// Gives a unit simulated here that anything but an air base now carries
-    /// BeCarried in place of its orders; one resting on an air pad keeps
-    /// them.
-    ///
-    /// @param child Carried unit slot.
-    /// @param parent Carrier slot, 0 when detached.
-    void attachment_local_update(uint16_t child, uint16_t parent);
     /// Drops a unit's air driver with its movement object; a mirrored copy's
     /// driver owns the goal it was given and frees it.
     ///
@@ -4381,23 +4374,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     static void report_order_end(
         void* match, const oa::Unit& unit, const sim::simulation_state::Order& order, bool done
     );
-    /// Tests set_carry_link's checks: the child is a live unit, not a
-    /// building, carrying nothing; a parent is another live unit, not
-    /// carried itself.
-    ///
-    /// @param child Unit slot to carry.
-    /// @param parent Carrier slot, 0 to detach.
-    /// @return True when the link may apply.
-    bool carry_link_accepted(uint16_t child, uint16_t parent);
-    /// Applies a carry link that passed carry_link_accepted: the sibling
-    /// chains, bucket membership, piece, movement layer and orders
-    /// set_carry_link describes.
-    ///
-    /// @param child Unit slot to carry.
-    /// @param parent Carrier slot, 0 to detach.
-    /// @param piece COB piece of the carrier, -1 for none.
-    /// @param mode Movement layer the child's movement object takes.
-    void link_carried_unit(uint16_t child, uint16_t parent, int8_t piece, uint8_t mode);
+    /// Supplies the match's unit links, spatial buckets and carry events.
+    struct CarryAccess;
     /// Sets or clears state flags with their scripts, sounds, observer wake
     /// and sharing.
     ///

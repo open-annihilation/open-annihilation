@@ -21,6 +21,7 @@ the role and the colour index, and its flag byte is `KingdomsPlayerInfo.flags_hi
 |---|---|
 | `KingdomsNetSession` | `0x58c`, the match's session block |
 | `KingdomsNetPlayerSetup` | `0x9c`, the copied player-setup span |
+| `KingdomsCarryRecord` | 7 bytes, with child and parent slots in little-endian order |
 | `KingdomsUnitList` | `0xc0` |
 | `KingdomsSendQueue` | `0xb53c` |
 | `KingdomsNetChannel` | `0x1044`, eleven inline |

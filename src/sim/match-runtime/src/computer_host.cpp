@@ -4,6 +4,7 @@
 // ComputerHost over an Match. The match API reports rejected orders by
 // throwing; this adapter is the boundary that turns those into false.
 #include "oa/sim/ai.hpp"
+#include "oa/sim/ai_shared/slots.hpp"
 
 #include "oa/sim/match_runtime.hpp"
 #include "oa/data/mission_types.hpp"
@@ -34,9 +35,13 @@ uint32_t host_random(void* context, uint32_t bound) {
 }
 
 uint32_t host_squad_size(void* context, uint8_t player, Squad squad) {
-    return static_cast<uint32_t>(
-        match_of(context).squad_members(player, static_cast<uint32_t>(squad)).size()
-    );
+    const auto members = match_of(context).squad_members(player, static_cast<uint32_t>(squad));
+    return static_cast<uint32_t>(ai_shared::squad_size(
+        members,
+        [](auto span) { return span.data(); },
+        [](auto span) { return std::to_address(span.end()); },
+        0
+    ));
 }
 
 uint16_t host_squad_member(void* context, uint8_t player, Squad squad, uint32_t i) {

@@ -7,6 +7,7 @@
 // every call it made with what each returned.
 
 #include "oa/kingdoms/sim/map.hpp"
+#include "oa/kingdoms/sim/map/path_heap.hpp"
 
 #include "oa/test/check.hpp"
 
@@ -29,6 +30,8 @@ using oa::kingdoms::KingdomsGame;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
 using oa::kingdoms::sim::map::ListHead;
+using oa::kingdoms::sim::map::PathHeap;
+using oa::kingdoms::sim::map::PathNodes;
 using oa::kingdoms::sim::map::PathSearch;
 using oa::kingdoms::sim::map::SearchCell;
 using oa::kingdoms::sim::map::SearchHooks;
@@ -42,7 +45,6 @@ using oa::kingdoms::sim::map::map_sight_bit_set;
 using oa::kingdoms::sim::map::path_alloc_search_grid;
 using oa::kingdoms::sim::map::path_seed_search_node;
 using oa::kingdoms::sim::map::path_step_cell_search;
-using oa::kingdoms::sim::map::search_not_implemented;
 using oa::kingdoms::sim::visibility::Shroud;
 
 // Reference cases, generated: set nmrkvvqptx, 19 cases. Do not edit by hand.
@@ -6049,7 +6051,7 @@ inline constexpr StepCall step_calls[] = {
 };
 // End of reference cases zmmnthqwrq.
 
-// Reference cases, generated: set vgpgyxmnpq, 14 cases. Do not edit by hand.
+// Reference cases, generated: set pvhrtgztzs, 14 cases. Do not edit by hand.
 enum SeedBuffer : int8_t {
     seed_search,
     seed_cells,
@@ -6122,6 +6124,7 @@ struct SeedCase {
     int32_t search_expand_count{};
     int32_t search_seed_count{};
     int32_t search_retry{};
+    uint32_t search_node_base{};
     uint8_t cells_goal_0{};
     uint8_t cells_goal_1{};
     uint8_t cells_goal_2{};
@@ -6192,6 +6195,7 @@ inline constexpr SeedCase seed_cases[] = {
      9,
      4,
      0,
+     939653632u,
      0u,
      0u,
      0u,
@@ -6257,6 +6261,7 @@ inline constexpr SeedCase seed_cases[] = {
      9,
      4,
      0,
+     939653632u,
      0u,
      0u,
      0u,
@@ -6322,6 +6327,7 @@ inline constexpr SeedCase seed_cases[] = {
      9,
      4,
      0,
+     939653632u,
      4u,
      0u,
      0u,
@@ -6333,7 +6339,7 @@ inline constexpr SeedCase seed_cases[] = {
      40,
      {seed_game, 0},
      15,
-     39,
+     42,
      4,
      2},
     {"distance not below the start",
@@ -6387,6 +6393,7 @@ inline constexpr SeedCase seed_cases[] = {
      9,
      4,
      0,
+     939653632u,
      0u,
      0u,
      0u,
@@ -6397,7 +6404,7 @@ inline constexpr SeedCase seed_cases[] = {
      10,
      10,
      {seed_game, 0},
-     54,
+     57,
      5,
      6,
      5},
@@ -6452,6 +6459,7 @@ inline constexpr SeedCase seed_cases[] = {
      9,
      4,
      0,
+     939653632u,
      0u,
      0u,
      0u,
@@ -6462,7 +6470,7 @@ inline constexpr SeedCase seed_cases[] = {
      10,
      10,
      {seed_game, 0},
-     59,
+     62,
      5,
      11,
      5},
@@ -6517,6 +6525,7 @@ inline constexpr SeedCase seed_cases[] = {
      9,
      4,
      0,
+     939653632u,
      0u,
      0u,
      0u,
@@ -6527,8 +6536,8 @@ inline constexpr SeedCase seed_cases[] = {
      64,
      40,
      {seed_game, 0},
-     64,
-     35,
+     67,
+     38,
      16,
      3},
     {"negative weight",
@@ -6582,6 +6591,7 @@ inline constexpr SeedCase seed_cases[] = {
      9,
      4,
      0,
+     939653632u,
      0u,
      0u,
      0u,
@@ -6592,8 +6602,8 @@ inline constexpr SeedCase seed_cases[] = {
      64,
      40,
      {seed_game, 0},
-     99,
-     35,
+     105,
+     38,
      19,
      3},
     {"negative start distance",
@@ -6647,6 +6657,7 @@ inline constexpr SeedCase seed_cases[] = {
      9,
      4,
      0,
+     939653632u,
      0u,
      0u,
      0u,
@@ -6657,8 +6668,8 @@ inline constexpr SeedCase seed_cases[] = {
      64,
      40,
      {seed_game, 0},
-     134,
-     40,
+     143,
+     43,
      22,
      3},
     {"retry 1",
@@ -6712,6 +6723,7 @@ inline constexpr SeedCase seed_cases[] = {
      9,
      4,
      1,
+     939653632u,
      0u,
      0u,
      0u,
@@ -6722,8 +6734,8 @@ inline constexpr SeedCase seed_cases[] = {
      64,
      40,
      {seed_game, 0},
-     174,
-     35,
+     186,
+     38,
      25,
      3},
     {"retry 2",
@@ -6777,6 +6789,7 @@ inline constexpr SeedCase seed_cases[] = {
      9,
      4,
      2,
+     939653632u,
      0u,
      0u,
      0u,
@@ -6787,8 +6800,8 @@ inline constexpr SeedCase seed_cases[] = {
      64,
      40,
      {seed_game, 0},
-     209,
-     36,
+     224,
+     39,
      28,
      3},
     {"retry 3",
@@ -6842,6 +6855,7 @@ inline constexpr SeedCase seed_cases[] = {
      9,
      4,
      3,
+     939653632u,
      0u,
      0u,
      0u,
@@ -6852,8 +6866,8 @@ inline constexpr SeedCase seed_cases[] = {
      64,
      40,
      {seed_game, 0},
-     245,
-     36,
+     263,
+     39,
      31,
      3},
     {"retry -1",
@@ -6907,6 +6921,7 @@ inline constexpr SeedCase seed_cases[] = {
      9,
      4,
      -1,
+     939653632u,
      0u,
      0u,
      0u,
@@ -6917,8 +6932,8 @@ inline constexpr SeedCase seed_cases[] = {
      64,
      40,
      {seed_game, 0},
-     281,
-     34,
+     302,
+     37,
      34,
      3},
     {"negative area",
@@ -6972,6 +6987,7 @@ inline constexpr SeedCase seed_cases[] = {
      9,
      4,
      0,
+     939653632u,
      0u,
      0u,
      0u,
@@ -6982,8 +6998,8 @@ inline constexpr SeedCase seed_cases[] = {
      -70,
      40,
      {seed_game, 0},
-     315,
-     37,
+     339,
+     40,
      37,
      3},
     {"pending root",
@@ -7037,6 +7053,7 @@ inline constexpr SeedCase seed_cases[] = {
      9,
      4,
      0,
+     939653632u,
      0u,
      0u,
      0u,
@@ -7047,8 +7064,8 @@ inline constexpr SeedCase seed_cases[] = {
      64,
      40,
      {seed_game, 0},
-     352,
-     35,
+     379,
+     38,
      40,
      3},
 };
@@ -7079,6 +7096,7 @@ inline constexpr SeedChange seed_changes[] = {
     {seed_nodes, 11, 0x00},   {seed_nodes, 12, 0x3c},   {seed_nodes, 13, 0x00},
     {seed_nodes, 14, 0x00},   {seed_nodes, 15, 0x00},   {seed_nodes, 16, 0x00},
     {seed_nodes, 17, 0x00},   {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},
+    {seed_heap, 1, 0xfa},     {seed_heap, 2, 0x01},     {seed_heap, 3, 0x38},
     {seed_search, 64, 0x3c},  {seed_search, 89, 0x00},  {seed_search, 91, 0x00},
     {seed_search, 108, 0x00}, {seed_search, 204, 0x3c}, {seed_search, 64, 0x3d},
     {seed_search, 89, 0x00},  {seed_search, 91, 0x00},  {seed_search, 108, 0x00},
@@ -7094,6 +7112,7 @@ inline constexpr SeedChange seed_changes[] = {
     {seed_nodes, 11, 0x00},   {seed_nodes, 12, 0x3c},   {seed_nodes, 13, 0x00},
     {seed_nodes, 14, 0x00},   {seed_nodes, 15, 0x00},   {seed_nodes, 16, 0x00},
     {seed_nodes, 17, 0x00},   {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},
+    {seed_heap, 1, 0xfa},     {seed_heap, 2, 0x01},     {seed_heap, 3, 0x38},
     {seed_search, 8, 0xff},   {seed_search, 9, 0xff},   {seed_search, 10, 0xff},
     {seed_search, 11, 0xff},  {seed_search, 12, 0x01},  {seed_search, 20, 0x01},
     {seed_search, 64, 0x07},  {seed_search, 68, 0x04},  {seed_search, 204, 0x07},
@@ -7105,7 +7124,8 @@ inline constexpr SeedChange seed_changes[] = {
     {seed_nodes, 9, 0x00},    {seed_nodes, 10, 0x00},   {seed_nodes, 11, 0x00},
     {seed_nodes, 12, 0xa6},   {seed_nodes, 13, 0xff},   {seed_nodes, 14, 0xff},
     {seed_nodes, 15, 0xff},   {seed_nodes, 16, 0x00},   {seed_nodes, 17, 0x00},
-    {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},   {seed_search, 8, 0xff},
+    {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},   {seed_heap, 1, 0xfa},
+    {seed_heap, 2, 0x01},     {seed_heap, 3, 0x38},     {seed_search, 8, 0xff},
     {seed_search, 9, 0xff},   {seed_search, 10, 0xff},  {seed_search, 11, 0xff},
     {seed_search, 12, 0x01},  {seed_search, 20, 0x01},  {seed_search, 64, 0xba},
     {seed_search, 65, 0xff},  {seed_search, 66, 0xff},  {seed_search, 67, 0xff},
@@ -7119,6 +7139,7 @@ inline constexpr SeedChange seed_changes[] = {
     {seed_nodes, 11, 0x00},   {seed_nodes, 12, 0xa6},   {seed_nodes, 13, 0xff},
     {seed_nodes, 14, 0xff},   {seed_nodes, 15, 0xff},   {seed_nodes, 16, 0x00},
     {seed_nodes, 17, 0x00},   {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},
+    {seed_heap, 1, 0xfa},     {seed_heap, 2, 0x01},     {seed_heap, 3, 0x38},
     {seed_search, 8, 0xff},   {seed_search, 9, 0xff},   {seed_search, 10, 0xff},
     {seed_search, 11, 0xff},  {seed_search, 12, 0x01},  {seed_search, 20, 0x01},
     {seed_search, 64, 0x09},  {seed_search, 68, 0x04},  {seed_search, 204, 0x09},
@@ -7130,7 +7151,8 @@ inline constexpr SeedChange seed_changes[] = {
     {seed_nodes, 9, 0x00},    {seed_nodes, 10, 0x00},   {seed_nodes, 11, 0x00},
     {seed_nodes, 12, 0x3c},   {seed_nodes, 13, 0x00},   {seed_nodes, 14, 0x00},
     {seed_nodes, 15, 0x00},   {seed_nodes, 16, 0x00},   {seed_nodes, 17, 0x00},
-    {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},   {seed_search, 8, 0xff},
+    {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},   {seed_heap, 1, 0xfa},
+    {seed_heap, 2, 0x01},     {seed_heap, 3, 0x38},     {seed_search, 8, 0xff},
     {seed_search, 9, 0xff},   {seed_search, 10, 0xff},  {seed_search, 11, 0xff},
     {seed_search, 12, 0x01},  {seed_search, 20, 0x01},  {seed_search, 64, 0x09},
     {seed_search, 68, 0x04},  {seed_search, 204, 0x09}, {seed_search, 236, 0x00},
@@ -7142,7 +7164,8 @@ inline constexpr SeedChange seed_changes[] = {
     {seed_nodes, 9, 0x00},    {seed_nodes, 10, 0x00},   {seed_nodes, 11, 0x00},
     {seed_nodes, 12, 0x3c},   {seed_nodes, 13, 0x00},   {seed_nodes, 14, 0x00},
     {seed_nodes, 15, 0x00},   {seed_nodes, 16, 0x00},   {seed_nodes, 17, 0x00},
-    {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},   {seed_search, 8, 0xff},
+    {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},   {seed_heap, 1, 0xfa},
+    {seed_heap, 2, 0x01},     {seed_heap, 3, 0x38},     {seed_search, 8, 0xff},
     {seed_search, 9, 0xff},   {seed_search, 10, 0xff},  {seed_search, 11, 0xff},
     {seed_search, 12, 0x01},  {seed_search, 20, 0x01},  {seed_search, 64, 0x09},
     {seed_search, 68, 0x04},  {seed_search, 204, 0x09}, {seed_search, 236, 0x00},
@@ -7154,7 +7177,8 @@ inline constexpr SeedChange seed_changes[] = {
     {seed_nodes, 9, 0x00},    {seed_nodes, 10, 0x00},   {seed_nodes, 11, 0x00},
     {seed_nodes, 12, 0x3c},   {seed_nodes, 13, 0x00},   {seed_nodes, 14, 0x00},
     {seed_nodes, 15, 0x00},   {seed_nodes, 16, 0x00},   {seed_nodes, 17, 0x00},
-    {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},   {seed_search, 8, 0xff},
+    {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},   {seed_heap, 1, 0xfa},
+    {seed_heap, 2, 0x01},     {seed_heap, 3, 0x38},     {seed_search, 8, 0xff},
     {seed_search, 9, 0xff},   {seed_search, 10, 0xff},  {seed_search, 11, 0xff},
     {seed_search, 12, 0x01},  {seed_search, 20, 0x01},  {seed_search, 64, 0x09},
     {seed_search, 68, 0x04},  {seed_search, 204, 0x09}, {seed_search, 236, 0x80},
@@ -7166,6 +7190,7 @@ inline constexpr SeedChange seed_changes[] = {
     {seed_nodes, 11, 0x00},   {seed_nodes, 12, 0x3c},   {seed_nodes, 13, 0x00},
     {seed_nodes, 14, 0x00},   {seed_nodes, 15, 0x00},   {seed_nodes, 16, 0x00},
     {seed_nodes, 17, 0x00},   {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},
+    {seed_heap, 1, 0xfa},     {seed_heap, 2, 0x01},     {seed_heap, 3, 0x38},
     {seed_search, 8, 0xff},   {seed_search, 9, 0xff},   {seed_search, 10, 0xff},
     {seed_search, 11, 0xff},  {seed_search, 12, 0x01},  {seed_search, 20, 0x01},
     {seed_search, 64, 0x09},  {seed_search, 68, 0x04},  {seed_search, 204, 0x09},
@@ -7178,7 +7203,8 @@ inline constexpr SeedChange seed_changes[] = {
     {seed_nodes, 10, 0x00},   {seed_nodes, 11, 0x00},   {seed_nodes, 12, 0x3c},
     {seed_nodes, 13, 0x00},   {seed_nodes, 14, 0x00},   {seed_nodes, 15, 0x00},
     {seed_nodes, 16, 0x00},   {seed_nodes, 17, 0x00},   {seed_nodes, 18, 0x64},
-    {seed_nodes, 19, 0x00},   {seed_search, 8, 0xff},   {seed_search, 9, 0xff},
+    {seed_nodes, 19, 0x00},   {seed_heap, 1, 0xfa},     {seed_heap, 2, 0x01},
+    {seed_heap, 3, 0x38},     {seed_search, 8, 0xff},   {seed_search, 9, 0xff},
     {seed_search, 10, 0xff},  {seed_search, 11, 0xff},  {seed_search, 12, 0x01},
     {seed_search, 20, 0x01},  {seed_search, 24, 0x00},  {seed_search, 64, 0x09},
     {seed_search, 68, 0x04},  {seed_search, 204, 0x09}, {seed_search, 236, 0x80},
@@ -7190,6 +7216,7 @@ inline constexpr SeedChange seed_changes[] = {
     {seed_nodes, 11, 0x00},   {seed_nodes, 12, 0x3c},   {seed_nodes, 13, 0x00},
     {seed_nodes, 14, 0x00},   {seed_nodes, 15, 0x00},   {seed_nodes, 16, 0x00},
     {seed_nodes, 17, 0x00},   {seed_nodes, 18, 0x64},   {seed_nodes, 19, 0x00},
+    {seed_heap, 1, 0xfa},     {seed_heap, 2, 0x01},     {seed_heap, 3, 0x38},
 };
 
 enum SeedCalled : uint8_t {
@@ -7257,7 +7284,7 @@ inline constexpr SeedCall seed_calls[] = {
     {seed_calls_pass, 4, {{seed_search, 0}, {-1, 32}, {-1, 32}, {-1, 0}}, {-1, 2}},
     {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 8192}}, {-1, 0}},
 };
-// End of reference cases vgpgyxmnpq.
+// End of reference cases pvhrtgztzs.
 
 /// Bytes of a record.
 template <typename T>
@@ -7865,11 +7892,7 @@ void check_step() {
     }
 }
 
-/// The seed's calls, and the open list as the shared search heap keeps it.
-struct SeedFake : SearchFake<SeedCall, SeedCalled> {
-    int resets = 0;
-    int inserts = 0;
-};
+using SeedFake = SearchFake<SeedCall, SeedCalled>;
 
 void seed_mark(void* context, void* held, uint32_t flag) {
     auto* fake = static_cast<SeedFake*>(context);
@@ -7910,43 +7933,6 @@ void seed_empty_path(void* context, PathSearch& search, int32_t first, int32_t s
     fake->replay.number(call, 2, static_cast<uint32_t>(second));
 }
 
-void seed_heap_reset(void* context, PathSearch& search) {
-    auto* fake = static_cast<SeedFake*>(context);
-    fake->resets += 1;
-    search.heap_count = 0;
-    search.node_high_water = 0;
-    search.root_pending = 0;
-    search.free_head = -1;
-}
-
-int32_t seed_heap_insert(
-    void* context,
-    PathSearch& search,
-    std::span<SearchNode> nodes,
-    std::span<int32_t> heap,
-    const SearchNode& node
-) {
-    auto* fake = static_cast<SeedFake*>(context);
-    fake->inserts += 1;
-    OA_CHECK(search.root_pending == 0);
-    OA_CHECK(search.heap_count < search.node_capacity);
-    const int32_t slot = search.heap_count;
-    search.heap_count += 1;
-    OA_CHECK(search.free_head == -1);
-    const int32_t index = search.node_high_water;
-    search.node_high_water += 1;
-    SearchNode& stored = nodes[static_cast<std::size_t>(index)];
-    stored.x = node.x;
-    stored.y = node.y;
-    stored.cost_so_far = node.cost_so_far;
-    stored.key = node.key;
-    stored.step_cost = node.step_cost;
-    stored.depth = node.depth;
-    stored.heap_slot = slot;
-    heap[static_cast<std::size_t>(slot)] = index;
-    return index;
-}
-
 void check_seed() {
     auto game = new_game();
     for (const SeedCase& c : seed_cases) {
@@ -7976,8 +7962,8 @@ void check_seed() {
         const SearchWorld start = world;
         std::vector<SearchNode> nodes(16);
         std::memset(static_cast<void*>(nodes.data()), 0x5a, 16 * sizeof(SearchNode));
-        std::vector<int32_t> heap(16);
-        SeedFake fake{{{"seed", c.name, seed_calls, c.first_call, c.first_call + c.call_count}}};
+        std::vector<int32_t> heap(16, -1);
+        SeedFake fake{{"seed", c.name, seed_calls, c.first_call, c.first_call + c.call_count}};
         fake.pass = seed_calls_pass;
         fake.held = seed_calls_held;
         fake.search_buffer = seed_search;
@@ -7991,13 +7977,10 @@ void check_seed() {
         hooks.walk_path = seed_walk;
         hooks.clear_path = seed_release;
         hooks.close_waypoints = seed_empty_path;
-        hooks.heap_reset = seed_heap_reset;
-        hooks.heap_insert = seed_heap_insert;
         path_seed_search_node(
             search, *game, world.cells, world.touched, nodes, heap, &world.unit, &world.def, hooks
         );
         OA_CHECK(fake.replay.finished());
-        OA_CHECK(fake.resets == fake.inserts);
         std::vector<uint8_t> want = before;
         apply_changes(want, seed_changes, c.first_change, c.change_count, seed_search);
         null_slot(want, seed_changes, c.first_change, c.change_count, seed_search, 0x58);
@@ -8017,16 +8000,16 @@ void check_seed() {
         std::vector<uint8_t> nodes_got(nodes_want.size());
         std::memcpy(nodes_got.data(), nodes.data(), nodes_got.size());
         OA_CHECK(same_bytes("seed", c.name, "nodes", nodes_got, nodes_want));
+        std::vector<uint8_t> expected_heap(16 * sizeof(uint32_t));
+        apply_changes(expected_heap, seed_changes, c.first_change, c.change_count, seed_heap);
+        std::vector<uint8_t> actual_heap(expected_heap.size());
+        for (std::size_t i = 0; i < heap.size(); ++i) {
+            const uint32_t word =
+                heap[i] == -1 ? 0 : c.search_node_base + static_cast<uint32_t>(heap[i]) * 20u;
+            std::memcpy(actual_heap.data() + i * sizeof word, &word, sizeof word);
+        }
+        OA_CHECK(same_bytes("seed", c.name, "heap", actual_heap, expected_heap));
     }
-}
-
-// ---------------------------------------------------------------- what is not here, and where the program ends
-
-void check_not_implemented() {
-    const auto names = search_not_implemented();
-    OA_CHECK(names.size() == 2);
-    OA_CHECK(names.size() == 2 && names[0] == "open list reset");
-    OA_CHECK(names.size() == 2 && names[1] == "open list insert");
 }
 
 #ifndef _WIN32
@@ -8094,8 +8077,8 @@ void check_ends() {
             map_init_seat_search_state(seat, *game, 11u, {}, {}, {}, {}, {}, {}, {}, {}, hooks)
         );
     });
-    // A seed that reaches the open list before the shared heap is bound.
-    expect_named_end("not implemented: open list reset\n", [] {
+    // The first insert needs space for sixteen nodes.
+    expect_named_end("list full: path_nodes\n", [] {
         auto game = new_game();
         game->map_tiles_x = 64;
         game->map_tiles_y = 64;
@@ -8109,7 +8092,7 @@ void check_ends() {
         search.work_budget = 1;
         std::vector<SearchCell> cells(64 * 64);
         std::vector<uint32_t> touched(16);
-        std::vector<SearchNode> nodes(16);
+        std::vector<SearchNode> nodes(15);
         std::vector<int32_t> heap(16);
         KingdomsUnit unit{};
         uint8_t navigator[8] = {};
@@ -8121,6 +8104,1153 @@ void check_ends() {
 }
 #endif
 
+// Reference cases, generated: set qzjyzjxtwh, 7 cases. Do not edit by hand.
+enum SiftUpBuffer : int8_t { sift_up_search, sift_up_nodes, sift_up_heap };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SiftUpRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SiftUpCase {
+    SiftUpRef object{};
+    int32_t index{};
+    SiftUpRef search_pool{};
+    uint32_t search_base{};
+    SiftUpRef search_order{};
+    uint32_t search_order_base{};
+    int32_t search_head{};
+    int32_t search_high{};
+    int32_t search_capacity{};
+    int32_t search_used{};
+    int32_t search_pending{};
+    uint32_t nodes_words[35]{};
+    SiftUpRef heap_refs[7]{};
+    /// Index into sift_up_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr SiftUpCase sift_up_cases[] = {
+    {{sift_up_search, 0},
+     0,
+     {sift_up_nodes, 0},
+     939528960u,
+     {sift_up_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     1,
+     1,
+     {81u, 16843009u, 5u,  102u, 9u,  85u, 16843010u, 6u, 102u, 10u, 83u, 16843011u, 7u,  102u, 11u,
+      80u, 16843012u, 8u,  2u,   12u, 86u, 16843013u, 9u, 102u, 13u, 82u, 16843014u, 10u, 102u, 14u,
+      84u, 16843015u, 11u, 102u, 15u},
+     {{sift_up_nodes, 60},
+      {sift_up_nodes, 0},
+      {sift_up_nodes, 100},
+      {sift_up_nodes, 40},
+      {sift_up_nodes, 120},
+      {sift_up_nodes, 20},
+      {sift_up_nodes, 80}},
+     0,
+     0},
+    {{sift_up_search, 0},
+     1,
+     {sift_up_nodes, 0},
+     939528960u,
+     {sift_up_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     2,
+     1,
+     {81u, 16843009u, 5u,  3u,   9u,  85u, 16843010u, 6u, 102u, 10u, 83u, 16843011u, 7u,  102u, 11u,
+      80u, 16843012u, 8u,  3u,   12u, 86u, 16843013u, 9u, 102u, 13u, 82u, 16843014u, 10u, 102u, 14u,
+      84u, 16843015u, 11u, 102u, 15u},
+     {{sift_up_nodes, 60},
+      {sift_up_nodes, 0},
+      {sift_up_nodes, 100},
+      {sift_up_nodes, 40},
+      {sift_up_nodes, 120},
+      {sift_up_nodes, 20},
+      {sift_up_nodes, 80}},
+     0,
+     0},
+    {{sift_up_search, 0},
+     1,
+     {sift_up_nodes, 0},
+     939528960u,
+     {sift_up_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     2,
+     1,
+     {81u, 16843009u, 5u,  1u,   9u,  85u, 16843010u, 6u,  102u,        10u,
+      83u, 16843011u, 7u,  102u, 11u, 80u, 16843012u, 8u,  4294967295u, 12u,
+      86u, 16843013u, 9u,  102u, 13u, 82u, 16843014u, 10u, 102u,        14u,
+      84u, 16843015u, 11u, 102u, 15u},
+     {{sift_up_nodes, 60},
+      {sift_up_nodes, 0},
+      {sift_up_nodes, 100},
+      {sift_up_nodes, 40},
+      {sift_up_nodes, 120},
+      {sift_up_nodes, 20},
+      {sift_up_nodes, 80}},
+     0,
+     0},
+    {{sift_up_search, 0},
+     6,
+     {sift_up_nodes, 0},
+     939528960u,
+     {sift_up_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     7,
+     1,
+     {81u, 16843009u, 5u,        1u,        9u,        85u,         16843010u, 6u,        9u,
+      10u, 83u,       16843011u, 7u,        7u,        11u,         80u,       16843012u, 8u,
+      0u,  12u,       86u,       16843013u, 9u,        4294967295u, 13u,       82u,       16843014u,
+      10u, 4u,        14u,       84u,       16843015u, 11u,         8u,        15u},
+     {{sift_up_nodes, 60},
+      {sift_up_nodes, 0},
+      {sift_up_nodes, 100},
+      {sift_up_nodes, 40},
+      {sift_up_nodes, 120},
+      {sift_up_nodes, 20},
+      {sift_up_nodes, 80}},
+     0,
+     6},
+    {{sift_up_search, 0},
+     5,
+     {sift_up_nodes, 0},
+     939528960u,
+     {sift_up_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     6,
+     1,
+     {81u, 16843009u, 5u,  4u,   9u,  85u, 16843010u, 6u,  4294967289u, 10u,
+      83u, 16843011u, 7u,  1u,   11u, 80u, 16843012u, 8u,  4294967289u, 12u,
+      86u, 16843013u, 9u,  102u, 13u, 82u, 16843014u, 10u, 8u,          14u,
+      84u, 16843015u, 11u, 2u,   15u},
+     {{sift_up_nodes, 60},
+      {sift_up_nodes, 0},
+      {sift_up_nodes, 100},
+      {sift_up_nodes, 40},
+      {sift_up_nodes, 120},
+      {sift_up_nodes, 20},
+      {sift_up_nodes, 80}},
+     6,
+     4},
+    {{sift_up_search, 0},
+     4,
+     {sift_up_nodes, 0},
+     939528960u,
+     {sift_up_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     5,
+     1,
+     {81u, 16843009u, 5u,  4u, 9u,  85u, 16843010u, 6u, 102u, 10u, 83u, 16843011u, 7u,  5u, 11u,
+      80u, 16843012u, 8u,  0u, 12u, 86u, 16843013u, 9u, 102u, 13u, 82u, 16843014u, 10u, 3u, 14u,
+      84u, 16843015u, 11u, 1u, 15u},
+     {{sift_up_nodes, 60},
+      {sift_up_nodes, 0},
+      {sift_up_nodes, 100},
+      {sift_up_nodes, 40},
+      {sift_up_nodes, 120},
+      {sift_up_nodes, 20},
+      {sift_up_nodes, 80}},
+     10,
+     4},
+    {{sift_up_search, 0},
+     2,
+     {sift_up_nodes, 0},
+     939528960u,
+     {sift_up_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     3,
+     1,
+     {81u, 16843009u,   5u,        4u,        9u,        85u,  16843010u, 6u,        102u,
+      10u, 83u,         16843011u, 7u,        102u,      11u,  80u,       16843012u, 8u,
+      0u,  12u,         86u,       16843013u, 9u,        102u, 13u,       82u,       16843014u,
+      10u, 2147483648u, 14u,       84u,       16843015u, 11u,  102u,      15u},
+     {{sift_up_nodes, 60},
+      {sift_up_nodes, 0},
+      {sift_up_nodes, 100},
+      {sift_up_nodes, 40},
+      {sift_up_nodes, 120},
+      {sift_up_nodes, 20},
+      {sift_up_nodes, 80}},
+     14,
+     4},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SiftUpChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SiftUpChange sift_up_changes[] = {
+    {sift_up_nodes, 60, 0x02},
+    {sift_up_nodes, 80, 0x00},
+    {sift_up_nodes, 100, 0x06},
+    {sift_up_heap, 0, 0x50},
+    {sift_up_heap, 8, 0x3c},
+    {sift_up_heap, 24, 0x64},
+    {sift_up_nodes, 20, 0x02},
+    {sift_up_nodes, 100, 0x05},
+    {sift_up_heap, 8, 0x14},
+    {sift_up_heap, 20, 0x64},
+    {sift_up_nodes, 0, 0x04},
+    {sift_up_nodes, 120, 0x01},
+    {sift_up_heap, 4, 0x78},
+    {sift_up_heap, 16, 0x00},
+    {sift_up_nodes, 60, 0x02},
+    {sift_up_nodes, 100, 0x00},
+    {sift_up_heap, 0, 0x64},
+    {sift_up_heap, 8, 0x3c},
+};
+// End of reference cases qzjyzjxtwh.
+
+// Reference cases, generated: set ywsxmhgghn, 10 cases. Do not edit by hand.
+enum SiftDownBuffer : int8_t { sift_down_search, sift_down_nodes, sift_down_heap };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SiftDownRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SiftDownCase {
+    SiftDownRef object{};
+    int32_t index{};
+    SiftDownRef search_pool{};
+    uint32_t search_base{};
+    SiftDownRef search_order{};
+    uint32_t search_order_base{};
+    int32_t search_head{};
+    int32_t search_high{};
+    int32_t search_capacity{};
+    int32_t search_used{};
+    int32_t search_pending{};
+    uint32_t nodes_words[35]{};
+    SiftDownRef heap_refs[7]{};
+    /// Index into sift_down_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr SiftDownCase sift_down_cases[] = {
+    {{sift_down_search, 0},
+     0,
+     {sift_down_nodes, 0},
+     939528960u,
+     {sift_down_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     1,
+     1,
+     {81u, 16843009u, 5u,  102u, 9u,  85u, 16843010u, 6u, 102u, 10u, 83u, 16843011u, 7u,  102u, 11u,
+      80u, 16843012u, 8u,  1u,   12u, 86u, 16843013u, 9u, 102u, 13u, 82u, 16843014u, 10u, 102u, 14u,
+      84u, 16843015u, 11u, 102u, 15u},
+     {{sift_down_nodes, 60},
+      {sift_down_nodes, 0},
+      {sift_down_nodes, 100},
+      {sift_down_nodes, 40},
+      {sift_down_nodes, 120},
+      {sift_down_nodes, 20},
+      {sift_down_nodes, 80}},
+     0,
+     1},
+    {{sift_down_search, 0},
+     0,
+     {sift_down_nodes, 0},
+     939528960u,
+     {sift_down_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     2,
+     1,
+     {81u, 16843009u, 5u,  1u,   9u,  85u, 16843010u, 6u, 102u, 10u, 83u, 16843011u, 7u,  102u, 11u,
+      80u, 16843012u, 8u,  2u,   12u, 86u, 16843013u, 9u, 102u, 13u, 82u, 16843014u, 10u, 102u, 14u,
+      84u, 16843015u, 11u, 102u, 15u},
+     {{sift_down_nodes, 60},
+      {sift_down_nodes, 0},
+      {sift_down_nodes, 100},
+      {sift_down_nodes, 40},
+      {sift_down_nodes, 120},
+      {sift_down_nodes, 20},
+      {sift_down_nodes, 80}},
+     1,
+     4},
+    {{sift_down_search, 0},
+     0,
+     {sift_down_nodes, 0},
+     939528960u,
+     {sift_down_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     2,
+     1,
+     {81u, 16843009u, 5u,  2u,   9u,  85u, 16843010u, 6u, 102u, 10u, 83u, 16843011u, 7u,  102u, 11u,
+      80u, 16843012u, 8u,  2u,   12u, 86u, 16843013u, 9u, 102u, 13u, 82u, 16843014u, 10u, 102u, 14u,
+      84u, 16843015u, 11u, 102u, 15u},
+     {{sift_down_nodes, 60},
+      {sift_down_nodes, 0},
+      {sift_down_nodes, 100},
+      {sift_down_nodes, 40},
+      {sift_down_nodes, 120},
+      {sift_down_nodes, 20},
+      {sift_down_nodes, 80}},
+     5,
+     1},
+    {{sift_down_search, 0},
+     0,
+     {sift_down_nodes, 0},
+     939528960u,
+     {sift_down_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     3,
+     1,
+     {81u, 16843009u, 5u,  1u,   9u,  85u, 16843010u, 6u, 102u, 10u, 83u, 16843011u, 7u,  102u, 11u,
+      80u, 16843012u, 8u,  4u,   12u, 86u, 16843013u, 9u, 102u, 13u, 82u, 16843014u, 10u, 1u,   14u,
+      84u, 16843015u, 11u, 102u, 15u},
+     {{sift_down_nodes, 60},
+      {sift_down_nodes, 0},
+      {sift_down_nodes, 100},
+      {sift_down_nodes, 40},
+      {sift_down_nodes, 120},
+      {sift_down_nodes, 20},
+      {sift_down_nodes, 80}},
+     6,
+     4},
+    {{sift_down_search, 0},
+     0,
+     {sift_down_nodes, 0},
+     939528960u,
+     {sift_down_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     3,
+     1,
+     {81u, 16843009u, 5u,  0u,   9u,  85u, 16843010u, 6u, 102u, 10u, 83u, 16843011u, 7u,  102u, 11u,
+      80u, 16843012u, 8u,  0u,   12u, 86u, 16843013u, 9u, 102u, 13u, 82u, 16843014u, 10u, 2u,   14u,
+      84u, 16843015u, 11u, 102u, 15u},
+     {{sift_down_nodes, 60},
+      {sift_down_nodes, 0},
+      {sift_down_nodes, 100},
+      {sift_down_nodes, 40},
+      {sift_down_nodes, 120},
+      {sift_down_nodes, 20},
+      {sift_down_nodes, 80}},
+     10,
+     1},
+    {{sift_down_search, 0},
+     0,
+     {sift_down_nodes, 0},
+     939528960u,
+     {sift_down_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     3,
+     1,
+     {81u, 16843009u, 5u,  3u,   9u,  85u, 16843010u, 6u, 102u, 10u, 83u, 16843011u, 7u,  102u, 11u,
+      80u, 16843012u, 8u,  2u,   12u, 86u, 16843013u, 9u, 102u, 13u, 82u, 16843014u, 10u, 2u,   14u,
+      84u, 16843015u, 11u, 102u, 15u},
+     {{sift_down_nodes, 60},
+      {sift_down_nodes, 0},
+      {sift_down_nodes, 100},
+      {sift_down_nodes, 40},
+      {sift_down_nodes, 120},
+      {sift_down_nodes, 20},
+      {sift_down_nodes, 80}},
+     11,
+     1},
+    {{sift_down_search, 0},
+     0,
+     {sift_down_nodes, 0},
+     939528960u,
+     {sift_down_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     6,
+     1,
+     {81u, 16843009u,   5u,        3u,        9u,        85u,  16843010u, 6u,        4294967295u,
+      10u, 83u,         16843011u, 7u,        5u,        11u,  80u,       16843012u, 8u,
+      1u,  12u,         86u,       16843013u, 9u,        102u, 13u,       82u,       16843014u,
+      10u, 4294967294u, 14u,       84u,       16843015u, 11u,  6u,        15u},
+     {{sift_down_nodes, 60},
+      {sift_down_nodes, 0},
+      {sift_down_nodes, 100},
+      {sift_down_nodes, 40},
+      {sift_down_nodes, 120},
+      {sift_down_nodes, 20},
+      {sift_down_nodes, 80}},
+     12,
+     6},
+    {{sift_down_search, 0},
+     0,
+     {sift_down_nodes, 0},
+     939528960u,
+     {sift_down_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     7,
+     1,
+     {81u, 16843009u, 5u,  2u, 9u,  85u, 16843010u, 6u, 5u, 10u, 83u, 16843011u, 7u,  6u, 11u,
+      80u, 16843012u, 8u,  9u, 12u, 86u, 16843013u, 9u, 3u, 13u, 82u, 16843014u, 10u, 3u, 14u,
+      84u, 16843015u, 11u, 4u, 15u},
+     {{sift_down_nodes, 60},
+      {sift_down_nodes, 0},
+      {sift_down_nodes, 100},
+      {sift_down_nodes, 40},
+      {sift_down_nodes, 120},
+      {sift_down_nodes, 20},
+      {sift_down_nodes, 80}},
+     18,
+     6},
+    {{sift_down_search, 0},
+     1,
+     {sift_down_nodes, 0},
+     939528960u,
+     {sift_down_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     5,
+     1,
+     {81u, 16843009u, 5u,  3u, 9u,  85u, 16843010u, 6u, 102u, 10u, 83u, 16843011u, 7u,  1u, 11u,
+      80u, 16843012u, 8u,  0u, 12u, 86u, 16843013u, 9u, 102u, 13u, 82u, 16843014u, 10u, 4u, 14u,
+      84u, 16843015u, 11u, 1u, 15u},
+     {{sift_down_nodes, 60},
+      {sift_down_nodes, 0},
+      {sift_down_nodes, 100},
+      {sift_down_nodes, 40},
+      {sift_down_nodes, 120},
+      {sift_down_nodes, 20},
+      {sift_down_nodes, 80}},
+     24,
+     4},
+    {{sift_down_search, 0},
+     0,
+     {sift_down_nodes, 0},
+     939528960u,
+     {sift_down_heap, 0},
+     939529216u,
+     -1,
+     7,
+     7,
+     7,
+     1,
+     {81u, 16843009u, 5u,  0u, 9u,  85u, 16843010u, 6u,  4294967295u, 10u,
+      83u, 16843011u, 7u,  9u, 11u, 80u, 16843012u, 8u,  2147483647u, 12u,
+      86u, 16843013u, 9u,  2u, 13u, 82u, 16843014u, 10u, 2147483648u, 14u,
+      84u, 16843015u, 11u, 9u, 15u},
+     {{sift_down_nodes, 60},
+      {sift_down_nodes, 0},
+      {sift_down_nodes, 100},
+      {sift_down_nodes, 40},
+      {sift_down_nodes, 120},
+      {sift_down_nodes, 20},
+      {sift_down_nodes, 80}},
+     28,
+     6},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SiftDownChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SiftDownChange sift_down_changes[] = {
+    {sift_down_nodes, 60, 0x00},  {sift_down_nodes, 0, 0x00},  {sift_down_nodes, 60, 0x01},
+    {sift_down_heap, 0, 0x00},    {sift_down_heap, 4, 0x3c},   {sift_down_nodes, 60, 0x00},
+    {sift_down_nodes, 0, 0x00},   {sift_down_nodes, 60, 0x01}, {sift_down_heap, 0, 0x00},
+    {sift_down_heap, 4, 0x3c},    {sift_down_nodes, 60, 0x00}, {sift_down_nodes, 60, 0x00},
+    {sift_down_nodes, 20, 0x02},  {sift_down_nodes, 60, 0x05}, {sift_down_nodes, 100, 0x00},
+    {sift_down_heap, 0, 0x64},    {sift_down_heap, 8, 0x14},   {sift_down_heap, 20, 0x3c},
+    {sift_down_nodes, 0, 0x00},   {sift_down_nodes, 60, 0x04}, {sift_down_nodes, 120, 0x01},
+    {sift_down_heap, 0, 0x00},    {sift_down_heap, 4, 0x78},   {sift_down_heap, 16, 0x3c},
+    {sift_down_nodes, 0, 0x03},   {sift_down_nodes, 40, 0x01}, {sift_down_heap, 4, 0x28},
+    {sift_down_heap, 12, 0x00},   {sift_down_nodes, 20, 0x02}, {sift_down_nodes, 60, 0x05},
+    {sift_down_nodes, 100, 0x00}, {sift_down_heap, 0, 0x64},   {sift_down_heap, 8, 0x14},
+    {sift_down_heap, 20, 0x3c},
+};
+// End of reference cases ywsxmhgghn.
+
+// Reference cases, generated: set pmyqspxgxn, 10 cases. Do not edit by hand.
+enum GrowBuffer : int8_t { grow_search, grow_nodes, grow_heap, grow_larger, grow_indexes };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GrowRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct GrowCase {
+    GrowRef object{};
+    int32_t index{};
+    GrowRef search_pool{};
+    uint32_t search_base{};
+    GrowRef search_order{};
+    uint32_t search_order_base{};
+    int32_t search_head{};
+    int32_t search_high{};
+    int32_t search_capacity{};
+    int32_t search_used{};
+    int32_t search_pending{};
+    uint32_t nodes_words[35]{};
+    GrowRef heap_refs[7]{};
+    /// Index into grow_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into grow_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr GrowCase grow_cases[] = {
+    {{grow_search, 0},
+     0,
+     {grow_nodes, 0},
+     939528960u,
+     {grow_heap, 0},
+     939529216u,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     {81u, 16843009u, 5u,  9u,   9u,  83u, 16843010u, 6u, 102u, 10u, 82u, 16843011u, 7u,  7u,   11u,
+      80u, 16843012u, 8u,  5u,   12u, 84u, 16843013u, 9u, 102u, 13u, 85u, 16843014u, 10u, 102u, 14u,
+      86u, 16843015u, 11u, 102u, 15u},
+     {{grow_nodes, 60},
+      {grow_nodes, 0},
+      {grow_nodes, 40},
+      {grow_nodes, 20},
+      {grow_nodes, 80},
+      {grow_nodes, 100},
+      {grow_nodes, 120}},
+     0,
+     2,
+     0,
+     4},
+    {{grow_search, 0},
+     -1,
+     {grow_nodes, 0},
+     939528960u,
+     {grow_heap, 0},
+     939529216u,
+     -1,
+     0,
+     0,
+     0,
+     1,
+     {81u, 16843009u, 5u,  9u,   9u,  83u, 16843010u, 6u, 102u, 10u, 82u, 16843011u, 7u,  7u,   11u,
+      80u, 16843012u, 8u,  5u,   12u, 84u, 16843013u, 9u, 102u, 13u, 85u, 16843014u, 10u, 102u, 14u,
+      86u, 16843015u, 11u, 102u, 15u},
+     {{grow_nodes, 60},
+      {grow_nodes, 0},
+      {grow_nodes, 40},
+      {grow_nodes, 20},
+      {grow_nodes, 80},
+      {grow_nodes, 100},
+      {grow_nodes, 120}},
+     2,
+     3,
+     4,
+     4},
+    {{grow_search, 0},
+     -2,
+     {grow_nodes, 0},
+     939528960u,
+     {grow_heap, 0},
+     939529216u,
+     1,
+     4,
+     7,
+     3,
+     1,
+     {81u, 16843009u, 5u,        9u,        9u,        4294967295u, 16843010u, 6u,        102u,
+      10u, 82u,       16843011u, 7u,        7u,        11u,         80u,       16843012u, 8u,
+      5u,  12u,       84u,       16843013u, 9u,        102u,        13u,       85u,       16843014u,
+      10u, 102u,      14u,       86u,       16843015u, 11u,         102u,      15u},
+     {{grow_nodes, 60},
+      {grow_nodes, 0},
+      {grow_nodes, 40},
+      {grow_nodes, 20},
+      {grow_nodes, 80},
+      {grow_nodes, 100},
+      {grow_nodes, 120}},
+     5,
+     46,
+     8,
+     4},
+    {{grow_search, 0},
+     6,
+     {grow_nodes, 0},
+     939528960u,
+     {grow_heap, 0},
+     939529216u,
+     1,
+     4,
+     7,
+     3,
+     1,
+     {81u, 16843009u, 5u,        9u,        9u,        4294967295u, 16843010u, 6u,        102u,
+      10u, 82u,       16843011u, 7u,        7u,        11u,         80u,       16843012u, 8u,
+      5u,  12u,       84u,       16843013u, 9u,        102u,        13u,       85u,       16843014u,
+      10u, 102u,      14u,       86u,       16843015u, 11u,         102u,      15u},
+     {{grow_nodes, 60},
+      {grow_nodes, 0},
+      {grow_nodes, 40},
+      {grow_nodes, 20},
+      {grow_nodes, 80},
+      {grow_nodes, 100},
+      {grow_nodes, 120}},
+     51,
+     46,
+     12,
+     4},
+    {{grow_search, 0},
+     7,
+     {grow_nodes, 0},
+     939528960u,
+     {grow_heap, 0},
+     939529216u,
+     1,
+     4,
+     7,
+     3,
+     1,
+     {81u, 16843009u, 5u,        9u,        9u,        4294967295u, 16843010u, 6u,        102u,
+      10u, 82u,       16843011u, 7u,        7u,        11u,         80u,       16843012u, 8u,
+      5u,  12u,       84u,       16843013u, 9u,        102u,        13u,       85u,       16843014u,
+      10u, 102u,      14u,       86u,       16843015u, 11u,         102u,      15u},
+     {{grow_nodes, 60},
+      {grow_nodes, 0},
+      {grow_nodes, 40},
+      {grow_nodes, 20},
+      {grow_nodes, 80},
+      {grow_nodes, 100},
+      {grow_nodes, 120}},
+     97,
+     45,
+     16,
+     4},
+    {{grow_search, 0},
+     8,
+     {grow_nodes, 0},
+     939528960u,
+     {grow_heap, 0},
+     939529216u,
+     1,
+     4,
+     7,
+     3,
+     1,
+     {81u, 16843009u, 5u,        9u,        9u,        4294967295u, 16843010u, 6u,        102u,
+      10u, 82u,       16843011u, 7u,        7u,        11u,         80u,       16843012u, 8u,
+      5u,  12u,       84u,       16843013u, 9u,        102u,        13u,       85u,       16843014u,
+      10u, 102u,      14u,       86u,       16843015u, 11u,         102u,      15u},
+     {{grow_nodes, 60},
+      {grow_nodes, 0},
+      {grow_nodes, 40},
+      {grow_nodes, 20},
+      {grow_nodes, 80},
+      {grow_nodes, 100},
+      {grow_nodes, 120}},
+     142,
+     46,
+     20,
+     4},
+    {{grow_search, 0},
+     -1,
+     {grow_nodes, 0},
+     939528960u,
+     {grow_heap, 0},
+     939529216u,
+     1,
+     4,
+     8,
+     0,
+     1,
+     {81u, 16843009u, 5u,        9u,        9u,        4294967295u, 16843010u, 6u,        102u,
+      10u, 82u,       16843011u, 7u,        7u,        11u,         80u,       16843012u, 8u,
+      5u,  12u,       84u,       16843013u, 9u,        102u,        13u,       85u,       16843014u,
+      10u, 102u,      14u,       86u,       16843015u, 11u,         102u,      15u},
+     {{grow_nodes, 60},
+      {grow_nodes, 0},
+      {grow_nodes, 40},
+      {grow_nodes, 20},
+      {grow_nodes, 80},
+      {grow_nodes, 100},
+      {grow_nodes, 120}},
+     188,
+     38,
+     24,
+     4},
+    {{grow_search, 0},
+     65536,
+     {grow_nodes, 0},
+     939528960u,
+     {grow_heap, 0},
+     939529216u,
+     1,
+     4,
+     7,
+     3,
+     1,
+     {81u, 16843009u, 5u,        9u,        9u,        4294967295u, 16843010u, 6u,        102u,
+      10u, 82u,       16843011u, 7u,        7u,        11u,         80u,       16843012u, 8u,
+      5u,  12u,       84u,       16843013u, 9u,        102u,        13u,       85u,       16843014u,
+      10u, 102u,      14u,       86u,       16843015u, 11u,         102u,      15u},
+     {{grow_nodes, 60},
+      {grow_nodes, 0},
+      {grow_nodes, 40},
+      {grow_nodes, 20},
+      {grow_nodes, 80},
+      {grow_nodes, 100},
+      {grow_nodes, 120}},
+     226,
+     47,
+     28,
+     4},
+    {{grow_search, 0},
+     65537,
+     {grow_nodes, 0},
+     939528960u,
+     {grow_heap, 0},
+     939529216u,
+     1,
+     4,
+     7,
+     3,
+     1,
+     {81u, 16843009u, 5u,        9u,        9u,        4294967295u, 16843010u, 6u,        102u,
+      10u, 82u,       16843011u, 7u,        7u,        11u,         80u,       16843012u, 8u,
+      5u,  12u,       84u,       16843013u, 9u,        102u,        13u,       85u,       16843014u,
+      10u, 102u,      14u,       86u,       16843015u, 11u,         102u,      15u},
+     {{grow_nodes, 60},
+      {grow_nodes, 0},
+      {grow_nodes, 40},
+      {grow_nodes, 20},
+      {grow_nodes, 80},
+      {grow_nodes, 100},
+      {grow_nodes, 120}},
+     273,
+     47,
+     32,
+     4},
+    {{grow_search, 0},
+     -1,
+     {grow_nodes, 0},
+     939528960u,
+     {grow_heap, 0},
+     939529216u,
+     1,
+     4,
+     65536,
+     3,
+     1,
+     {81u, 16843009u, 5u,        9u,        9u,        4294967295u, 16843010u, 6u,        102u,
+      10u, 82u,       16843011u, 7u,        7u,        11u,         80u,       16843012u, 8u,
+      5u,  12u,       84u,       16843013u, 9u,        102u,        13u,       85u,       16843014u,
+      10u, 102u,      14u,       86u,       16843015u, 11u,         102u,      15u},
+     {{grow_nodes, 60},
+      {grow_nodes, 0},
+      {grow_nodes, 40},
+      {grow_nodes, 20},
+      {grow_nodes, 80},
+      {grow_nodes, 100},
+      {grow_nodes, 120}},
+     320,
+     47,
+     36,
+     4},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct GrowChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr GrowChange grow_changes[] = {
+    {grow_search, 1, 0x15},   {grow_search, 5, 0x16},   {grow_search, 1, 0x15},
+    {grow_search, 5, 0x16},   {grow_search, 16, 0x10},  {grow_search, 1, 0x15},
+    {grow_search, 5, 0x16},   {grow_search, 16, 0x1a},  {grow_larger, 0, 0x51},
+    {grow_larger, 4, 0x01},   {grow_larger, 5, 0x01},   {grow_larger, 6, 0x01},
+    {grow_larger, 7, 0x01},   {grow_larger, 8, 0x05},   {grow_larger, 12, 0x09},
+    {grow_larger, 16, 0x09},  {grow_larger, 20, 0xff},  {grow_larger, 21, 0xff},
+    {grow_larger, 22, 0xff},  {grow_larger, 23, 0xff},  {grow_larger, 24, 0x02},
+    {grow_larger, 25, 0x01},  {grow_larger, 26, 0x01},  {grow_larger, 27, 0x01},
+    {grow_larger, 28, 0x06},  {grow_larger, 32, 0x66},  {grow_larger, 36, 0x0a},
+    {grow_larger, 40, 0x52},  {grow_larger, 44, 0x03},  {grow_larger, 45, 0x01},
+    {grow_larger, 46, 0x01},  {grow_larger, 47, 0x01},  {grow_larger, 48, 0x07},
+    {grow_larger, 52, 0x07},  {grow_larger, 56, 0x0b},  {grow_larger, 60, 0x50},
+    {grow_larger, 64, 0x04},  {grow_larger, 65, 0x01},  {grow_larger, 66, 0x01},
+    {grow_larger, 67, 0x01},  {grow_larger, 68, 0x08},  {grow_larger, 72, 0x05},
+    {grow_larger, 76, 0x0c},  {grow_indexes, 0, 0x3c},  {grow_indexes, 1, 0x15},
+    {grow_indexes, 3, 0x38},  {grow_indexes, 5, 0x15},  {grow_indexes, 7, 0x38},
+    {grow_indexes, 8, 0x28},  {grow_indexes, 9, 0x15},  {grow_indexes, 11, 0x38},
+    {grow_search, 1, 0x15},   {grow_search, 5, 0x16},   {grow_search, 16, 0x1a},
+    {grow_larger, 0, 0x51},   {grow_larger, 4, 0x01},   {grow_larger, 5, 0x01},
+    {grow_larger, 6, 0x01},   {grow_larger, 7, 0x01},   {grow_larger, 8, 0x05},
+    {grow_larger, 12, 0x09},  {grow_larger, 16, 0x09},  {grow_larger, 20, 0xff},
+    {grow_larger, 21, 0xff},  {grow_larger, 22, 0xff},  {grow_larger, 23, 0xff},
+    {grow_larger, 24, 0x02},  {grow_larger, 25, 0x01},  {grow_larger, 26, 0x01},
+    {grow_larger, 27, 0x01},  {grow_larger, 28, 0x06},  {grow_larger, 32, 0x66},
+    {grow_larger, 36, 0x0a},  {grow_larger, 40, 0x52},  {grow_larger, 44, 0x03},
+    {grow_larger, 45, 0x01},  {grow_larger, 46, 0x01},  {grow_larger, 47, 0x01},
+    {grow_larger, 48, 0x07},  {grow_larger, 52, 0x07},  {grow_larger, 56, 0x0b},
+    {grow_larger, 60, 0x50},  {grow_larger, 64, 0x04},  {grow_larger, 65, 0x01},
+    {grow_larger, 66, 0x01},  {grow_larger, 67, 0x01},  {grow_larger, 68, 0x08},
+    {grow_larger, 72, 0x05},  {grow_larger, 76, 0x0c},  {grow_indexes, 0, 0x3c},
+    {grow_indexes, 1, 0x15},  {grow_indexes, 3, 0x38},  {grow_indexes, 5, 0x15},
+    {grow_indexes, 7, 0x38},  {grow_indexes, 8, 0x28},  {grow_indexes, 9, 0x15},
+    {grow_indexes, 11, 0x38}, {grow_search, 1, 0x15},   {grow_search, 5, 0x16},
+    {grow_larger, 0, 0x51},   {grow_larger, 4, 0x01},   {grow_larger, 5, 0x01},
+    {grow_larger, 6, 0x01},   {grow_larger, 7, 0x01},   {grow_larger, 8, 0x05},
+    {grow_larger, 12, 0x09},  {grow_larger, 16, 0x09},  {grow_larger, 20, 0xff},
+    {grow_larger, 21, 0xff},  {grow_larger, 22, 0xff},  {grow_larger, 23, 0xff},
+    {grow_larger, 24, 0x02},  {grow_larger, 25, 0x01},  {grow_larger, 26, 0x01},
+    {grow_larger, 27, 0x01},  {grow_larger, 28, 0x06},  {grow_larger, 32, 0x66},
+    {grow_larger, 36, 0x0a},  {grow_larger, 40, 0x52},  {grow_larger, 44, 0x03},
+    {grow_larger, 45, 0x01},  {grow_larger, 46, 0x01},  {grow_larger, 47, 0x01},
+    {grow_larger, 48, 0x07},  {grow_larger, 52, 0x07},  {grow_larger, 56, 0x0b},
+    {grow_larger, 60, 0x50},  {grow_larger, 64, 0x04},  {grow_larger, 65, 0x01},
+    {grow_larger, 66, 0x01},  {grow_larger, 67, 0x01},  {grow_larger, 68, 0x08},
+    {grow_larger, 72, 0x05},  {grow_larger, 76, 0x0c},  {grow_indexes, 0, 0x3c},
+    {grow_indexes, 1, 0x15},  {grow_indexes, 3, 0x38},  {grow_indexes, 5, 0x15},
+    {grow_indexes, 7, 0x38},  {grow_indexes, 8, 0x28},  {grow_indexes, 9, 0x15},
+    {grow_indexes, 11, 0x38}, {grow_search, 1, 0x15},   {grow_search, 5, 0x16},
+    {grow_search, 16, 0x08},  {grow_larger, 0, 0x51},   {grow_larger, 4, 0x01},
+    {grow_larger, 5, 0x01},   {grow_larger, 6, 0x01},   {grow_larger, 7, 0x01},
+    {grow_larger, 8, 0x05},   {grow_larger, 12, 0x09},  {grow_larger, 16, 0x09},
+    {grow_larger, 20, 0xff},  {grow_larger, 21, 0xff},  {grow_larger, 22, 0xff},
+    {grow_larger, 23, 0xff},  {grow_larger, 24, 0x02},  {grow_larger, 25, 0x01},
+    {grow_larger, 26, 0x01},  {grow_larger, 27, 0x01},  {grow_larger, 28, 0x06},
+    {grow_larger, 32, 0x66},  {grow_larger, 36, 0x0a},  {grow_larger, 40, 0x52},
+    {grow_larger, 44, 0x03},  {grow_larger, 45, 0x01},  {grow_larger, 46, 0x01},
+    {grow_larger, 47, 0x01},  {grow_larger, 48, 0x07},  {grow_larger, 52, 0x07},
+    {grow_larger, 56, 0x0b},  {grow_larger, 60, 0x50},  {grow_larger, 64, 0x04},
+    {grow_larger, 65, 0x01},  {grow_larger, 66, 0x01},  {grow_larger, 67, 0x01},
+    {grow_larger, 68, 0x08},  {grow_larger, 72, 0x05},  {grow_larger, 76, 0x0c},
+    {grow_indexes, 0, 0x3c},  {grow_indexes, 1, 0x15},  {grow_indexes, 3, 0x38},
+    {grow_indexes, 5, 0x15},  {grow_indexes, 7, 0x38},  {grow_indexes, 8, 0x28},
+    {grow_indexes, 9, 0x15},  {grow_indexes, 11, 0x38}, {grow_search, 1, 0x15},
+    {grow_search, 5, 0x16},   {grow_search, 16, 0x1c},  {grow_larger, 0, 0x51},
+    {grow_larger, 4, 0x01},   {grow_larger, 5, 0x01},   {grow_larger, 6, 0x01},
+    {grow_larger, 7, 0x01},   {grow_larger, 8, 0x05},   {grow_larger, 12, 0x09},
+    {grow_larger, 16, 0x09},  {grow_larger, 20, 0xff},  {grow_larger, 21, 0xff},
+    {grow_larger, 22, 0xff},  {grow_larger, 23, 0xff},  {grow_larger, 24, 0x02},
+    {grow_larger, 25, 0x01},  {grow_larger, 26, 0x01},  {grow_larger, 27, 0x01},
+    {grow_larger, 28, 0x06},  {grow_larger, 32, 0x66},  {grow_larger, 36, 0x0a},
+    {grow_larger, 40, 0x52},  {grow_larger, 44, 0x03},  {grow_larger, 45, 0x01},
+    {grow_larger, 46, 0x01},  {grow_larger, 47, 0x01},  {grow_larger, 48, 0x07},
+    {grow_larger, 52, 0x07},  {grow_larger, 56, 0x0b},  {grow_larger, 60, 0x50},
+    {grow_larger, 64, 0x04},  {grow_larger, 65, 0x01},  {grow_larger, 66, 0x01},
+    {grow_larger, 67, 0x01},  {grow_larger, 68, 0x08},  {grow_larger, 72, 0x05},
+    {grow_larger, 76, 0x0c},  {grow_search, 1, 0x15},   {grow_search, 5, 0x16},
+    {grow_search, 16, 0x00},  {grow_search, 18, 0x01},  {grow_larger, 0, 0x51},
+    {grow_larger, 4, 0x01},   {grow_larger, 5, 0x01},   {grow_larger, 6, 0x01},
+    {grow_larger, 7, 0x01},   {grow_larger, 8, 0x05},   {grow_larger, 12, 0x09},
+    {grow_larger, 16, 0x09},  {grow_larger, 20, 0xff},  {grow_larger, 21, 0xff},
+    {grow_larger, 22, 0xff},  {grow_larger, 23, 0xff},  {grow_larger, 24, 0x02},
+    {grow_larger, 25, 0x01},  {grow_larger, 26, 0x01},  {grow_larger, 27, 0x01},
+    {grow_larger, 28, 0x06},  {grow_larger, 32, 0x66},  {grow_larger, 36, 0x0a},
+    {grow_larger, 40, 0x52},  {grow_larger, 44, 0x03},  {grow_larger, 45, 0x01},
+    {grow_larger, 46, 0x01},  {grow_larger, 47, 0x01},  {grow_larger, 48, 0x07},
+    {grow_larger, 52, 0x07},  {grow_larger, 56, 0x0b},  {grow_larger, 60, 0x50},
+    {grow_larger, 64, 0x04},  {grow_larger, 65, 0x01},  {grow_larger, 66, 0x01},
+    {grow_larger, 67, 0x01},  {grow_larger, 68, 0x08},  {grow_larger, 72, 0x05},
+    {grow_larger, 76, 0x0c},  {grow_indexes, 0, 0x3c},  {grow_indexes, 1, 0x15},
+    {grow_indexes, 3, 0x38},  {grow_indexes, 5, 0x15},  {grow_indexes, 7, 0x38},
+    {grow_indexes, 8, 0x28},  {grow_indexes, 9, 0x15},  {grow_indexes, 11, 0x38},
+    {grow_search, 1, 0x15},   {grow_search, 5, 0x16},   {grow_search, 16, 0x01},
+    {grow_search, 18, 0x01},  {grow_larger, 0, 0x51},   {grow_larger, 4, 0x01},
+    {grow_larger, 5, 0x01},   {grow_larger, 6, 0x01},   {grow_larger, 7, 0x01},
+    {grow_larger, 8, 0x05},   {grow_larger, 12, 0x09},  {grow_larger, 16, 0x09},
+    {grow_larger, 20, 0xff},  {grow_larger, 21, 0xff},  {grow_larger, 22, 0xff},
+    {grow_larger, 23, 0xff},  {grow_larger, 24, 0x02},  {grow_larger, 25, 0x01},
+    {grow_larger, 26, 0x01},  {grow_larger, 27, 0x01},  {grow_larger, 28, 0x06},
+    {grow_larger, 32, 0x66},  {grow_larger, 36, 0x0a},  {grow_larger, 40, 0x52},
+    {grow_larger, 44, 0x03},  {grow_larger, 45, 0x01},  {grow_larger, 46, 0x01},
+    {grow_larger, 47, 0x01},  {grow_larger, 48, 0x07},  {grow_larger, 52, 0x07},
+    {grow_larger, 56, 0x0b},  {grow_larger, 60, 0x50},  {grow_larger, 64, 0x04},
+    {grow_larger, 65, 0x01},  {grow_larger, 66, 0x01},  {grow_larger, 67, 0x01},
+    {grow_larger, 68, 0x08},  {grow_larger, 72, 0x05},  {grow_larger, 76, 0x0c},
+    {grow_indexes, 0, 0x3c},  {grow_indexes, 1, 0x15},  {grow_indexes, 3, 0x38},
+    {grow_indexes, 5, 0x15},  {grow_indexes, 7, 0x38},  {grow_indexes, 8, 0x28},
+    {grow_indexes, 9, 0x15},  {grow_indexes, 11, 0x38}, {grow_search, 1, 0x15},
+    {grow_search, 5, 0x16},   {grow_search, 16, 0x10},  {grow_search, 17, 0x80},
+    {grow_larger, 0, 0x51},   {grow_larger, 4, 0x01},   {grow_larger, 5, 0x01},
+    {grow_larger, 6, 0x01},   {grow_larger, 7, 0x01},   {grow_larger, 8, 0x05},
+    {grow_larger, 12, 0x09},  {grow_larger, 16, 0x09},  {grow_larger, 20, 0xff},
+    {grow_larger, 21, 0xff},  {grow_larger, 22, 0xff},  {grow_larger, 23, 0xff},
+    {grow_larger, 24, 0x02},  {grow_larger, 25, 0x01},  {grow_larger, 26, 0x01},
+    {grow_larger, 27, 0x01},  {grow_larger, 28, 0x06},  {grow_larger, 32, 0x66},
+    {grow_larger, 36, 0x0a},  {grow_larger, 40, 0x52},  {grow_larger, 44, 0x03},
+    {grow_larger, 45, 0x01},  {grow_larger, 46, 0x01},  {grow_larger, 47, 0x01},
+    {grow_larger, 48, 0x07},  {grow_larger, 52, 0x07},  {grow_larger, 56, 0x0b},
+    {grow_larger, 60, 0x50},  {grow_larger, 64, 0x04},  {grow_larger, 65, 0x01},
+    {grow_larger, 66, 0x01},  {grow_larger, 67, 0x01},  {grow_larger, 68, 0x08},
+    {grow_larger, 72, 0x05},  {grow_larger, 76, 0x0c},  {grow_indexes, 0, 0x3c},
+    {grow_indexes, 1, 0x15},  {grow_indexes, 3, 0x38},  {grow_indexes, 5, 0x15},
+    {grow_indexes, 7, 0x38},  {grow_indexes, 8, 0x28},  {grow_indexes, 9, 0x15},
+    {grow_indexes, 11, 0x38},
+};
+
+enum GrowCalled : uint8_t { grow_calls_acquire, grow_calls_release };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct GrowCall {
+    GrowCalled called{};
+    uint8_t argument_count{};
+    GrowRef arguments[1]{};
+    GrowRef result{};
+};
+
+inline constexpr GrowCall grow_calls[] = {
+    {grow_calls_acquire, 1, {{-1, 0}}, {grow_larger, 0}},
+    {grow_calls_release, 1, {{grow_nodes, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 0}}, {grow_indexes, 0}},
+    {grow_calls_release, 1, {{grow_heap, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 320}}, {grow_larger, 0}},
+    {grow_calls_release, 1, {{grow_nodes, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 64}}, {grow_indexes, 0}},
+    {grow_calls_release, 1, {{grow_heap, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 520}}, {grow_larger, 0}},
+    {grow_calls_release, 1, {{grow_nodes, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 104}}, {grow_indexes, 0}},
+    {grow_calls_release, 1, {{grow_heap, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 520}}, {grow_larger, 0}},
+    {grow_calls_release, 1, {{grow_nodes, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 104}}, {grow_indexes, 0}},
+    {grow_calls_release, 1, {{grow_heap, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 140}}, {grow_larger, 0}},
+    {grow_calls_release, 1, {{grow_nodes, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 28}}, {grow_indexes, 0}},
+    {grow_calls_release, 1, {{grow_heap, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 160}}, {grow_larger, 0}},
+    {grow_calls_release, 1, {{grow_nodes, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 32}}, {grow_indexes, 0}},
+    {grow_calls_release, 1, {{grow_heap, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 560}}, {grow_larger, 0}},
+    {grow_calls_release, 1, {{grow_nodes, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 112}}, {grow_indexes, 0}},
+    {grow_calls_release, 1, {{grow_heap, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 1310720}}, {grow_larger, 0}},
+    {grow_calls_release, 1, {{grow_nodes, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 262144}}, {grow_indexes, 0}},
+    {grow_calls_release, 1, {{grow_heap, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 1310740}}, {grow_larger, 0}},
+    {grow_calls_release, 1, {{grow_nodes, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 262148}}, {grow_indexes, 0}},
+    {grow_calls_release, 1, {{grow_heap, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 1966400}}, {grow_larger, 0}},
+    {grow_calls_release, 1, {{grow_nodes, 0}}, {-1, 0}},
+    {grow_calls_acquire, 1, {{-1, 393280}}, {grow_indexes, 0}},
+    {grow_calls_release, 1, {{grow_heap, 0}}, {-1, 0}},
+};
+// End of reference cases pmyqspxgxn.
+
+/// Heap references in the cases are relative to the first node. The
+/// owner stores the corresponding indexes and never stores host pointers.
+struct OpenCase {
+    PathSearch search{};
+    SearchNode nodes[7]{};
+    int32_t order[7]{};
+
+    template <class Case>
+    explicit OpenCase(const Case& c) {
+        search.node_slot = c.search_base;
+        search.heap_slot = c.search_order_base;
+        search.free_head = c.search_head;
+        search.node_high_water = c.search_high;
+        search.node_capacity = c.search_capacity;
+        search.heap_count = c.search_used;
+        search.root_pending = c.search_pending;
+        std::memcpy(static_cast<void*>(nodes), c.nodes_words, sizeof nodes);
+        for (unsigned i = 0; i < 7; ++i) {
+            const auto ref = c.heap_refs[i];
+            OA_CHECK(ref.buffer == c.search_pool.buffer);
+            order[i] = static_cast<int32_t>(ref.offset / 20);
+        }
+    }
+
+    template <class Case, class Change>
+    void sift(const Case& c, const Change* changes, bool up) {
+        const PathSearch before = search;
+        auto expected = bytes_of(nodes);
+        apply_changes(expected, changes, c.first_change, c.change_count, c.search_pool.buffer);
+        uint32_t refs[7]{};
+        for (unsigned i = 0; i < 7; ++i)
+            refs[i] = c.search_base + static_cast<uint32_t>(c.heap_refs[i].offset);
+        auto expected_order = bytes_of(refs);
+        apply_changes(
+            expected_order, changes, c.first_change, c.change_count, c.search_order.buffer
+        );
+        PathHeap open({search, nodes, order});
+        if (up)
+            open.path_sift_heap_up(static_cast<std::size_t>(c.index));
+        else
+            open.path_sift_heap_down(static_cast<std::size_t>(c.index));
+        OA_CHECK(bytes_of(search) == bytes_of(before));
+        OA_CHECK(bytes_of(nodes) == expected);
+        for (unsigned i = 0; i < 7; ++i)
+            refs[i] = c.search_base + static_cast<uint32_t>(order[i]) * 20u;
+        OA_CHECK(bytes_of(refs) == expected_order);
+    }
+};
+
+void check_growth(const GrowCase& c) {
+    OpenCase state(c);
+    PathSearch want = state.search;
+    auto result = bytes_of(want);
+    apply_changes(result, grow_changes, c.first_change, c.change_count, grow_search);
+    std::memcpy(&want, result.data(), sizeof want);
+    const auto capacity = static_cast<std::size_t>(want.node_capacity);
+    // The two allocations and releases become a single capacity change
+    // within the owner's arrays. Check both extents and identities.
+    OA_CHECK(c.call_count == 4);
+    for (unsigned part = 0; part < 2; ++part) {
+        const auto& take = grow_calls[c.first_call + 2 * part];
+        const auto& drop = grow_calls[c.first_call + 2 * part + 1];
+        OA_CHECK(take.called == grow_calls_acquire && take.argument_count == 1);
+        OA_CHECK(take.arguments[0].buffer == -1);
+        OA_CHECK(take.arguments[0].offset == want.node_capacity * (part == 0 ? 20 : 4));
+        OA_CHECK(take.result.buffer == (part == 0 ? grow_larger : grow_indexes));
+        OA_CHECK(take.result.offset == 0);
+        OA_CHECK(drop.called == grow_calls_release && drop.argument_count == 1);
+        OA_CHECK(drop.arguments[0].buffer == (part == 0 ? grow_nodes : grow_heap));
+        OA_CHECK(drop.arguments[0].offset == 0);
+        OA_CHECK(drop.result.buffer == -1 && drop.result.offset == 0);
+    }
+    std::vector<SearchNode> nodes(65537);
+    std::vector<int32_t> order(65537);
+    std::memcpy(nodes.data(), state.nodes, sizeof state.nodes);
+    std::memcpy(order.data(), state.order, sizeof state.order);
+    PathHeap open({state.search, nodes, order});
+    if (capacity > 65536) {
+#ifndef _WIN32
+        expect_named_end("list full: path_nodes\n", [&] {
+            (void)open.path_grow_node_heap(c.index);
+        });
+#endif
+        return;
+    }
+    OA_CHECK(open.path_grow_node_heap(c.index));
+    // A node on the free chain is copied too. Only the active order
+    // entries are rebased, even when the high-water mark is higher.
+    std::vector<uint8_t> copied(sizeof state.nodes);
+    std::vector<uint8_t> indexes(sizeof state.order);
+    apply_changes(copied, grow_changes, c.first_change, c.change_count, grow_larger);
+    apply_changes(indexes, grow_changes, c.first_change, c.change_count, grow_indexes);
+    OA_CHECK(
+        std::memcmp(nodes.data(), copied.data(), static_cast<std::size_t>(c.search_high) * 20) == 0
+    );
+    for (int32_t i = 0; i < c.search_used; ++i) {
+        uint32_t address{};
+        const auto pos = static_cast<std::size_t>(i);
+        std::memcpy(&address, indexes.data() + pos * 4, 4);
+        OA_CHECK(address == want.node_slot + static_cast<uint32_t>(order[pos]) * 20u);
+    }
+    OA_CHECK(std::memcmp(nodes.data(), state.nodes, sizeof state.nodes) == 0);
+    OA_CHECK(std::memcmp(order.data(), state.order, sizeof state.order) == 0);
+    want.node_slot = c.search_base;
+    want.heap_slot = c.search_order_base;
+    OA_CHECK(bytes_of(state.search) == bytes_of(want));
+}
+
+void check_open_list() {
+    for (const auto& c : sift_up_cases)
+        OpenCase(c).sift(c, sift_up_changes, true);
+    for (const auto& c : sift_down_cases)
+        OpenCase(c).sift(c, sift_down_changes, false);
+    for (const auto& c : grow_cases)
+        check_growth(c);
+
+    PathSearch search{};
+    std::vector<SearchNode> nodes(65537);
+    std::vector<int32_t> heap(65537);
+    PathHeap open({search, nodes, heap});
+    open.reset();
+    OA_CHECK(open.path_grow_node_heap(65536));
+    OA_CHECK(search.node_slot == 1 && search.heap_slot == 1);
+    // Equal scores stay in insertion order up to the last addressable cell.
+    for (uint32_t i = 0; i < 65536; ++i)
+        OA_CHECK(open.insert({}) == i);
+    OA_CHECK(search.node_high_water == 65536 && search.heap_count == 65536);
+    OA_CHECK(heap[65535] == 65535 && nodes[65535].heap_slot == 65535);
+    PathHeap exact({search, std::span(nodes).first(65536), std::span(heap).first(65536)});
+    OA_CHECK(exact.path_grow_node_heap(65536));
+#ifndef _WIN32
+    expect_named_end("list full: path_nodes\n", [&] { (void)open.insert({}); });
+    PathNodes store{search, nodes, heap};
+    expect_named_end("list full: path_nodes\n", [&] { (void)store.append_node(); });
+    expect_named_end("list full: path_nodes\n", [&] { (void)store.at(65536); });
+    expect_named_end("list full: path_nodes\n", [&] { (void)store.node(65536); });
+    PathNodes small{search, std::span(nodes).first(2), std::span(heap).first(2)};
+    expect_named_end("list full: path_nodes\n", [&] { (void)small.node(2); });
+    expect_named_end("list full: path_nodes\n", [&] { (void)small.at(2); });
+    expect_named_end("list full: path_nodes\n", [&] {
+        search.node_high_water = 2;
+        (void)small.append_node();
+    });
+    expect_named_end("list full: path_nodes\n", [&] {
+        PathHeap short_order({search, nodes, std::span(heap).first(65535)});
+        (void)short_order.path_grow_node_heap(65536);
+    });
+#endif
+    open.reset();
+    OA_CHECK(search.node_high_water == 0 && search.free_head == -1);
+    OA_CHECK(search.heap_count == 0 && search.root_pending == 0 && search.node_capacity == 65536);
+}
+
 } // namespace
 
 int main() {
@@ -8130,7 +9260,7 @@ int main() {
     check_seat();
     check_step();
     check_seed();
-    check_not_implemented();
+    check_open_list();
 #ifndef _WIN32
     check_ends();
 #endif

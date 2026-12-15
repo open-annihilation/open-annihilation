@@ -14,4 +14,7 @@ if(BUILD_TESTING)
   target_link_libraries(oa-sim-ai-shared-test PRIVATE oa-sim-ai-shared oa-test-support
     oa-core-types)
   add_test(NAME sim-ai-shared-shape COMMAND oa-sim-ai-shared-test)
+  add_executable(oa-sim-ai-slots-test tests/slots_test.cpp)
+  target_link_libraries(oa-sim-ai-slots-test PRIVATE oa-sim-ai-shared oa-test-support)
+  add_test(NAME sim-ai-slots COMMAND oa-sim-ai-slots-test)
 endif()

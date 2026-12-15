@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # How Kingdoms units move. Flying footprints and path grids are declared here.
-add_library(oa-kingdoms-sim-movement src/flyers.cpp src/sim-move-13.cpp src/sim-move-08.cpp
+add_library(oa-kingdoms-sim-movement src/flyers.cpp src/carry_links.cpp src/sim-move-13.cpp src/sim-move-08.cpp
                        src/sim-move-07.cpp src/sim-move-10.cpp src/sim-move-06.cpp src/sim-move-04.cpp
                        src/sim-move-03.cpp src/sim-move-05.cpp src/sim-move-02.cpp)
 add_library(oa::kingdoms::sim::movement ALIAS oa-kingdoms-sim-movement)
@@ -10,12 +10,15 @@ target_include_directories(oa-kingdoms-sim-movement PUBLIC include)
 target_link_libraries(oa-kingdoms-sim-movement
   PUBLIC
     oa::kingdoms::core::unit
+    oa::kingdoms::core::net
     oa::kingdoms::core::game
     oa::kingdoms::core::combat
     oa::kingdoms::data::defs_movement
     oa::kingdoms::sim::map
     oa::data::save_bank
   PRIVATE
+    oa::base::bytes
+    oa::sim::unit_events
     oa::sim::air_flight_shared
     oa::base::game_math
     oa::kingdoms::sim::script
@@ -23,6 +26,11 @@ target_link_libraries(oa-kingdoms-sim-movement
 target_compile_features(oa-kingdoms-sim-movement PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-sim-carry-links-test tests/carry_links_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-carry-links-test
+    PRIVATE oa-kingdoms-sim-movement oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-carry-links COMMAND oa-kingdoms-sim-carry-links-test)
+
   add_executable(oa-kingdoms-sim-movement-test tests/flyers_test.cpp)
   target_link_libraries(oa-kingdoms-sim-movement-test
     PRIVATE oa-kingdoms-sim-movement oa-test-support oa-options)

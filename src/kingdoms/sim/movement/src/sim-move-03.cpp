@@ -109,8 +109,7 @@ constexpr int32_t flight_weapon_slots = 3;
 /// Activity words sent when a flight starts.
 constexpr int32_t flight_activity = 1;
 
-/// Parent, piece, mode and flag of the link a flight sends.
-constexpr int32_t flight_parent = 0;
+/// Piece, mode and flag of the link a flight sends.
 constexpr int32_t flight_piece = -1;
 constexpr int32_t flight_link_mode = 2;
 constexpr int32_t flight_link_flag = 1;
@@ -433,7 +432,7 @@ void sim_begin_flight(
     );
     if (unit.carrier != 0) {
         require_hook(hooks.send_carry_link, "send_carry_link")(
-            hooks.context, &unit, flight_parent, flight_piece, flight_link_mode, flight_link_flag
+            hooks.carry, unit, nullptr, flight_piece, flight_link_mode, flight_link_flag
         );
     }
     require_hook(hooks.toggle_activity, "toggle_activity")(

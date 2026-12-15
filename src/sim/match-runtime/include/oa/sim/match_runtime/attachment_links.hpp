@@ -14,6 +14,9 @@ namespace oa::sim::match_runtime {
 // Attachment links (Unit.attach_parent, attach_first_child and attach_next)
 // as unit slot indices; 0 is none.
 
+/// Type byte the multiplayer sender supplies for a carry link.
+inline constexpr uint8_t carry_link_record_type = 0x0a;
+
 /// Returns the unit slot of a unit's carrier (Unit.attach_parent).
 ///
 /// @param unit Unit record.

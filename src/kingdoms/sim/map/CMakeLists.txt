@@ -7,6 +7,7 @@ add_library(oa::kingdoms::sim::map ALIAS oa-kingdoms-sim-map)
 target_include_directories(oa-kingdoms-sim-map PUBLIC include)
 target_link_libraries(oa-kingdoms-sim-map
   PUBLIC
+    oa::sim::ai_shared
     oa::kingdoms::core::unit
     oa::kingdoms::core::game
     oa::kingdoms::data::defs_movement
@@ -19,6 +20,10 @@ target_link_libraries(oa-kingdoms-sim-map
     oa::kingdoms::sim::movement
   PUBLIC
     oa::kingdoms::sim::core_effect)
+# Carry links pull in movement after the first map scan. On the second
+# scan terrain pulls in visibility, which needs the map's sight disk and
+# minimap. Give static linkers a third scan of this dependency cycle.
+set_property(TARGET oa-kingdoms-sim-map PROPERTY LINK_INTERFACE_MULTIPLICITY 3)
 target_compile_features(oa-kingdoms-sim-map PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

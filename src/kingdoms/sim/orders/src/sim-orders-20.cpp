@@ -7,6 +7,7 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
+#include "oa/sim/unit_events/carry.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -15,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <optional>
 
 namespace oa::kingdoms::sim::orders {
 namespace {
@@ -71,6 +73,42 @@ constexpr uint32_t decimal_base = 10;
     std::fprintf(stderr, "bad index: %s\n", name);
     std::fflush(stderr);
     std::abort();
+}
+
+/// Match links advance by a whole unit record. The order tables can also
+/// supply links already resolved to slots, with zero reserved for no link.
+template <class Contribution>
+int32_t cargo_total(
+    const KingdomsUnit& carrier,
+    std::span<const KingdomsUnit> units,
+    oa_ref32 first,
+    Contribution contribution
+) noexcept {
+    constexpr uint32_t stride = sizeof(KingdomsUnit);
+    const oa_ref32 self = first ? first + static_cast<uint32_t>(&carrier - units.data()) * stride
+                                : carrier.slot_index;
+    auto resolve = [units, first](oa_ref32 link) -> const KingdomsUnit* {
+        if (link == 0)
+            return nullptr;
+        if (first) {
+            const uint32_t delta = link - first;
+            if (link < first || delta % stride != 0)
+                bad_index("carried units");
+            link = delta / stride;
+        }
+        if (link >= units.size())
+            bad_index("carried units");
+        return &units[link];
+    };
+    return oa::sim::unit_events::attached_child_count(
+        self,
+        carrier.chain,
+        resolve,
+        [](const KingdomsUnit& child) { return child.carrier; },
+        [](const KingdomsUnit& child) { return child.chain_next; },
+        std::nullopt,
+        contribution
+    );
 }
 
 /// True when `value` is zero, with either sign, or is not a number.
@@ -505,10 +543,23 @@ int32_t can_repair_target(
     not_implemented("can_repair_target");
 }
 
-int32_t carried_cargo_size(
-    const KingdomsUnit&, std::span<const KingdomsUnit>, std::span<const KingdomsUnitDef>
+int32_t util_count_children(
+    const KingdomsUnit& carrier, std::span<const KingdomsUnit> units, oa_ref32 first
 ) noexcept {
-    not_implemented("carried_cargo_size");
+    return cargo_total(carrier, units, first, oa::sim::unit_events::OneChild{});
+}
+
+int32_t carried_cargo_size(
+    const KingdomsUnit& carrier,
+    std::span<const KingdomsUnit> units,
+    std::span<const KingdomsUnitDef> definitions,
+    oa_ref32 first
+) noexcept {
+    return cargo_total(carrier, units, first, [definitions](const KingdomsUnit& child) {
+        if (child.def >= definitions.size())
+            bad_index("unit definitions");
+        return definitions[child.def].transported_size;
+    });
 }
 
 int32_t transport_can_load(

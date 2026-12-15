@@ -6,6 +6,8 @@
 
 #include "oa/kingdoms/sim/movement/path_search.hpp"
 
+#include "oa/kingdoms/sim/map/path_heap.hpp"
+
 #include <algorithm>
 #include <bit>
 #include <cstddef>
@@ -67,7 +69,6 @@ constexpr int32_t note_outside = 0x2000;
 constexpr int32_t retry_give_up = 3;
 constexpr int32_t octant_mask = 7;
 constexpr int32_t span_straight = 2;
-constexpr int32_t no_free_node = -1;
 constexpr int32_t depth_pad = 3;
 constexpr int32_t extra_turn = 0x88;
 constexpr int32_t extra_straight = 0x10;
@@ -210,42 +211,6 @@ void set_block_bit(SearchStores& stores, uint32_t index) {
     slot_at(stores.touched, word, "path marks") |= 1u << bit;
 }
 
-[[nodiscard]] map::SearchNode& node_at(SearchStores& stores, int32_t slot) {
-    return slot_at(stores.nodes, slot, "path nodes");
-}
-
-[[nodiscard]] int32_t& heap_at(SearchStores& stores, int32_t index) {
-    return slot_at(stores.heap, index, "path heap");
-}
-
-void sift_up(map::PathSearch& search, SearchStores& stores, int32_t index) {
-    if (stores.sift_up == nullptr) {
-        not_implemented("path_sift_heap_up");
-    }
-    stores.sift_up(stores.heap_context, search, stores.nodes, stores.heap, index);
-}
-
-void sift_down(map::PathSearch& search, SearchStores& stores, int32_t index) {
-    if (stores.sift_down == nullptr) {
-        not_implemented("path_sift_heap_down");
-    }
-    stores.sift_down(stores.heap_context, search, stores.nodes, stores.heap, index);
-}
-
-void grow_nodes(map::PathSearch& search, SearchStores& stores) {
-    if (stores.grow_nodes == nullptr) {
-        not_implemented("path_grow_node_heap");
-    }
-    stores.grow_nodes(stores.heap_context, search, stores.nodes, stores.heap);
-}
-
-void remove_at(map::PathSearch& search, SearchStores& stores, int32_t index) {
-    if (stores.remove_at == nullptr) {
-        not_implemented("path_heap_remove");
-    }
-    stores.remove_at(stores.heap_context, search, stores.nodes, stores.heap, index);
-}
-
 [[nodiscard]] int16_t class_step(const map::PathSearch& search, int32_t kind) noexcept {
     int32_t word = search.cost_class_other;
     if (kind == class_wide) {
@@ -280,25 +245,6 @@ void remove_at(map::PathSearch& search, SearchStores& stores, int32_t index) {
     const int32_t shifted = static_cast<int32_t>(wide >> 16);
     const auto summed = static_cast<uint32_t>(grown) + static_cast<uint32_t>(shifted);
     return static_cast<int32_t>(summed);
-}
-
-void write_node(
-    map::SearchNode& node,
-    int32_t heap_pos,
-    int16_t x,
-    int16_t y,
-    int32_t cost,
-    int32_t key,
-    int16_t step,
-    int16_t depth
-) noexcept {
-    node.heap_slot = heap_pos;
-    node.x = x;
-    node.y = y;
-    node.cost_so_far = cost;
-    node.key = key;
-    node.step_cost = step;
-    node.depth = depth;
 }
 
 void clear_bit(std::span<map::SearchCell> cells, int32_t slot) {
@@ -571,59 +517,6 @@ void rotate_seat(map::PathSearch& search) {
     }
 }
 
-void open_new_node(
-    map::PathSearch& search,
-    SearchStores& stores,
-    map::SearchCell& grid,
-    int32_t x,
-    int32_t y,
-    int32_t grown,
-    int32_t key,
-    int16_t step_cost,
-    int16_t depth
-) {
-    if (search.root_pending != 0) {
-        const int32_t root_slot = heap_at(stores, 0);
-        map::SearchNode& root = node_at(stores, root_slot);
-        root.x = static_cast<int16_t>(x);
-        root.y = static_cast<int16_t>(y);
-        root.cost_so_far = grown;
-        root.key = key;
-        root.step_cost = step_cost;
-        root.depth = depth;
-        sift_down(search, stores, 0);
-        search.root_pending = 0;
-        grid.node_index = static_cast<int16_t>(root_slot);
-        return;
-    }
-    if (search.heap_count == search.node_capacity) {
-        grow_nodes(search, stores);
-    }
-    const int32_t heap_pos = search.heap_count;
-    search.heap_count = wrap_add(heap_pos, 1);
-    int32_t slot = search.free_head;
-    if (slot == no_free_node) {
-        slot = search.node_high_water;
-        search.node_high_water = wrap_add(slot, 1);
-    } else {
-        search.free_head = node_at(stores, slot).heap_slot;
-    }
-    map::SearchNode& node = node_at(stores, slot);
-    write_node(
-        node,
-        heap_pos,
-        static_cast<int16_t>(x),
-        static_cast<int16_t>(y),
-        grown,
-        key,
-        step_cost,
-        depth
-    );
-    heap_at(stores, heap_pos) = slot;
-    sift_up(search, stores, heap_pos);
-    grid.node_index = static_cast<int16_t>(slot);
-}
-
 void cheapen_open(
     map::PathSearch& search,
     SearchStores& stores,
@@ -636,20 +529,8 @@ void cheapen_open(
     node.cost_so_far = grown;
     node.key = wrap_add(node.key, wrap_sub(grown, old_cost));
     node.depth = step == 0 ? static_cast<int16_t>(parent_depth + 1) : static_cast<int16_t>(1);
-    if (search.root_pending != 0) {
-        const int32_t root_slot = heap_at(stores, 0);
-        if (node.heap_slot != 0) {
-            sift_up(search, stores, node.heap_slot);
-        }
-        if (node_at(stores, root_slot).heap_slot != 0) {
-            search.root_pending = 0;
-            remove_at(search, stores, node_at(stores, root_slot).heap_slot);
-        }
-        return;
-    }
-    if (node.heap_slot != 0) {
-        sift_up(search, stores, node.heap_slot);
-    }
+    map::PathHeap({search, stores.nodes, stores.heap})
+        .decrease_key(static_cast<std::size_t>(node.heap_slot));
 }
 
 } // namespace
@@ -731,11 +612,21 @@ void path_expand_neighbor(
         const int32_t grown =
             grown_cost(search, octant, step, step_cost, parent.cost_so_far, parent.depth);
         const int32_t key = keyed(search.distance_weight, cost, grown);
-        open_new_node(search, stores, grid, next_x, next_y, grown, key, step_cost, depth);
+        const map::SearchNode value{
+            0,
+            static_cast<int16_t>(next_x),
+            static_cast<int16_t>(next_y),
+            grown,
+            key,
+            step_cost,
+            depth
+        };
+        map::PathHeap open({search, stores.nodes, stores.heap});
+        grid.node_index = static_cast<int16_t>(open.insert(value));
         return;
     }
     const auto slot = static_cast<uint16_t>(grid.node_index);
-    map::SearchNode& node = node_at(stores, static_cast<int32_t>(slot));
+    map::SearchNode& node = map::PathNodes{search, stores.nodes, stores.heap}.node(slot);
     const int32_t grown =
         grown_cost(search, octant, step, node.step_cost, parent.cost_so_far, parent.depth);
     if (grown >= node.cost_so_far) {
@@ -760,16 +651,10 @@ int32_t path_pop_and_expand(
             search.distance_weight = expand_weight_cap;
         }
     }
-    if (search.root_pending != 0) {
-        search.root_pending = 0;
-        remove_at(search, stores, 0);
-    }
-    const map::SearchNode parent = node_at(stores, heap_at(stores, 0));
-    if (search.root_pending == 0) {
-        search.root_pending = 1;
-    } else {
-        remove_at(search, stores, 0);
-    }
+    map::PathNodes nodes{search, stores.nodes, stores.heap};
+    map::PathHeap open(nodes);
+    const map::SearchNode parent = nodes.node(open.peek());
+    open.pop();
     map::SearchCell& grid = cell_at(search, stores, parent.x, parent.y);
     if ((grid.mark & mark_goal) != 0) {
         search.found_x = parent.x;

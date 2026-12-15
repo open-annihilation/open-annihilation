@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/sim/ai.hpp"
+#include "oa/sim/unit_events/carry.hpp"
 #include "oa/sim/scenario/commander_rules.hpp"
 #include "tick_internal.hpp"
 #include "enhanced_state.hpp"
@@ -833,16 +834,6 @@ bool Match::selectable(uint16_t index) const {
     return sim::simulation_state::unit_selectable(state(), match_unit(*this, index));
 }
 
-void Match::attachment_local_update(uint16_t child, uint16_t parent) {
-    auto& child_slot = slots_.at(child);
-    if (!child_slot.unit || !sim::simulation_state::locally_simulated(*child_slot.unit) ||
-        parent == 0)
-        return;
-    if (match_unit_def(*this, match_unit(*this, parent)).flags & OA_UNIT_DEF_FLAG_IS_AIRBASE)
-        return;
-    install_be_carried(child);
-}
-
 void Match::install_be_carried(uint16_t child) {
     auto& carried = *slots_.at(child).unit;
     if (!carried.record.attach_parent)
@@ -884,117 +875,150 @@ void Match::finalize_attachment(uint16_t index) {
     }
 }
 
-bool Match::carry_link_accepted(uint16_t child, uint16_t parent) {
-    if (child == 0 || child >= slots_.size() || !slots_[child].unit)
-        return false;
-    const auto& child_unit = *slots_[child].unit;
-    if (!(child_unit.flags & live_unit_flag) || (child_unit.flags & building_unit_flag) ||
-        link_first_child(match_unit(*this, child)) != 0)
-        return false;
-    if (parent != 0) {
-        if (parent >= slots_.size() || parent == child || !slots_[parent].unit)
-            return false;
-        if (!(slots_[parent].unit->flags & live_unit_flag) ||
-            link_parent(match_unit(*this, parent)) != 0)
-            return false;
+namespace {
+// The multiplayer hook names the record by its type and takes only its payload.
+constexpr unit_events::CarryRules carry_rules{
+    .record_type = carry_link_record_type,
+    .live = live_unit_flag,
+    .building = building_unit_flag,
+    .without_piece = attached_without_piece,
+    .detach_missing_parent = false,
+};
+} // namespace
+
+struct Match::CarryAccess {
+    Match& match;
+    static constexpr bool stop_on_detach = false;
+    static constexpr bool link_sounds = false;
+
+    /// Returns a present slot, leaving slot zero reserved for a drop.
+    oa::Unit* find(uint16_t slot) {
+        if (!slot || slot >= match.slots_.size() || !match.slots_[slot].unit)
+            return nullptr;
+        return &match_unit(match, slot);
     }
-    return true;
-}
 
-void Match::set_carry_link(uint16_t child, uint16_t parent, int8_t piece, uint8_t mode) {
-    if (!carry_link_accepted(child, parent))
-        return;
-    // Every machine shares the links it makes, whoever simulates the units.
-    if (multiplayer.carry_link_changed != nullptr)
-        multiplayer.carry_link_changed(multiplayer.context, child, parent, piece, mode);
-    link_carried_unit(child, parent, piece, mode);
-}
+    /// Reads the slot count that bounds the sibling walk.
+    uint32_t size() const { return match.state().unit_slot_count; }
 
-void Match::apply_carry_link(uint16_t child, uint16_t parent, int8_t piece, uint8_t mode) {
-    if (carry_link_accepted(child, parent))
-        link_carried_unit(child, parent, piece, mode);
-}
+    /// Opens a slot already checked against the pool.
+    oa::Unit& unit(uint16_t slot) { return match.state().units[slot]; }
 
-void Match::link_carried_unit(uint16_t child, uint16_t parent, int8_t piece, uint8_t mode) {
-    invalidate_target_query_extras();
-    auto& child_slot = slots_[child];
-    auto& child_unit = *child_slot.unit;
-    // A bucket outside the world is noted, and its link is left as it is.
-    auto bucket_for = [this](sim::spatial_state::Unit& unit) -> sim::spatial_state::Bucket* {
-        if (unit.bucket) {
-            if (*unit.bucket >= spatial_.buckets.size()) {
-                fault_.note("attachment bucket outside world");
-                return nullptr;
-            }
-            return &spatial_.buckets[*unit.bucket];
+    /// Reads the carrier as a slot.
+    static uint16_t parent(const oa::Unit& u) { return link_parent(u); }
+
+    /// Reads the head as a slot.
+    static uint16_t first(const oa::Unit& u) { return link_first_child(u); }
+
+    /// Reads the sibling as a slot.
+    static uint16_t next(const oa::Unit& u) { return link_next(u); }
+
+    /// Reads the head for a splice.
+    static oa_ref32 first_ref(const oa::Unit& u) { return u.attach_first_child; }
+
+    /// Reads the sibling for a splice.
+    static oa_ref32 next_ref(const oa::Unit& u) { return u.attach_next; }
+
+    /// Encodes a new head.
+    static oa_ref32 reference(uint16_t slot) { return oa::oa_unit_ref_from_slot(slot); }
+
+    /// Sets the carrier by slot.
+    static void set_parent(oa::Unit& u, uint16_t slot) { set_link_parent(u, slot); }
+
+    /// Replaces a head by reference.
+    static void set_first(oa::Unit& u, oa_ref32 ref) { u.attach_first_child = ref; }
+
+    /// Replaces a sibling by reference.
+    static void set_next(oa::Unit& u, oa_ref32 ref) { u.attach_next = ref; }
+
+    /// Shares a locally requested change before touching the lists.
+    void share(unit_events::CarryLink link) {
+        auto& hooks = match.multiplayer;
+        if (hooks.carry_link_changed)
+            hooks.carry_link_changed(hooks.context, link.child, link.parent, link.piece, link.mode);
+    }
+
+    /// Applies the already accepted local request.
+    void apply(unit_events::CarryLink link, uint32_t) {
+        unit_events::link_carried_unit(*this, link, carry_rules, false);
+    }
+
+    /// Drops cached targets before changing membership.
+    void begin() { match.invalidate_target_query_extras(); }
+
+    /// Reports a broken chain to the match.
+    void fault(const char* reason) { match.fault_.note(reason); }
+
+    /// Leaves the bucket link intact if the unit names an invalid bucket.
+    sim::spatial_state::Bucket* bucket_for(sim::spatial_state::Unit& projected) {
+        if (!projected.bucket)
+            return &match.spatial_.outside_bucket;
+        if (*projected.bucket >= match.spatial_.buckets.size()) {
+            fault("attachment bucket outside world");
+            return nullptr;
         }
-        return &spatial_.outside_bucket;
-    };
-    auto& units = state().units;
-    const auto slot_count = state().unit_slot_count;
-    const auto old = link_parent(units[child]);
-    if (old == 0) {
-        auto& projected = begin_spatial_change(child_slot);
+        return &match.spatial_.buckets[*projected.bucket];
+    }
+
+    /// Removes a free unit from its spatial bucket.
+    void remove(uint16_t child) {
+        auto& projected = match.begin_spatial_change(match.slots_[child]);
         auto* bucket = projected.bucket_linked ? bucket_for(projected) : nullptr;
-        if (bucket && sim::spatial_state::bucket_unlink(*bucket, projected, spatial_) ==
+        if (bucket && sim::spatial_state::bucket_unlink(*bucket, projected, match.spatial_) ==
                           sim::spatial_state::Error::none)
             projected.bucket_linked = false;
-        end_spatial_change(true);
-    } else if (old < slot_count) {
-        // Unlink the child from the old parent's sibling chain.
-        uint32_t previous = 0;
-        uint32_t current = link_first_child(units[old]);
-        std::size_t remaining = slot_count;
-        while (current && current != child) {
-            if (remaining == 0) {
-                fault_.note("attachment sibling cycle");
-                return;
-            }
-            --remaining;
-            if (current >= slot_count) {
-                fault_.note("attachment sibling index outside pool");
-                return;
-            }
-            previous = current;
-            current = link_next(units[current]);
-        }
-        if (current == child) {
-            if (previous)
-                units[previous].attach_next = units[child].attach_next;
-            else
-                units[old].attach_first_child = units[child].attach_next;
-        }
+        match.end_spatial_change(true);
     }
-    child_slot.record.attach_piece = static_cast<uint8_t>(piece);
-    set_link_parent(units[child], parent);
-    set_link_next(units[child], 0);
-    if (parent) {
-        units[child].attach_next = units[parent].attach_first_child;
-        set_link_first_child(units[parent], child);
-        if (piece == -1)
-            child_unit.flags |= attached_without_piece;
-        else
-            child_unit.flags &= ~attached_without_piece;
-    } else {
-        child_unit.flags &= ~attached_without_piece;
-        auto& projected = begin_spatial_change(child_slot);
+
+    /// Puts a dropped unit at the front of its bucket.
+    void insert(uint16_t child) {
+        auto& projected = match.begin_spatial_change(match.slots_[child]);
         if (auto* bucket = bucket_for(projected)) {
             sim::spatial_state::bucket_push_front(*bucket, projected);
             projected.bucket_linked = true;
         }
-        end_spatial_change(true);
+        match.end_spatial_change(true);
     }
-    if (auto* movement = ground_runtime(child))
-        movement->movement.flags =
-            static_cast<uint8_t>((movement->movement.flags & ~3u) | (mode & 3u));
-    attachment_local_update(child, parent);
-    finalize_attachment(child);
-    // The link is in place. Report the carrier left, then the one joined.
-    // A piece-only change keeps the same carrier and is not reported.
-    if (old != 0 && old != parent)
-        emit_event<&EventHooks::unit_carried>(state(), child, old, false);
-    if (parent != 0 && parent != old)
-        emit_event<&EventHooks::unit_carried>(state(), child, parent, true);
+
+    /// Returns the movement object if the child has one.
+    sim::unit_movement::Movement* motion(uint16_t child) {
+        auto* runtime = match.ground_runtime(child);
+        return runtime ? &runtime->movement : nullptr;
+    }
+
+    /// Checks which machine runs the child's orders.
+    bool local(uint16_t child) {
+        return sim::simulation_state::locally_simulated(*match.slots_[child].unit);
+    }
+
+    /// Tests whether landing on the parent preserves the child's orders.
+    bool air_base(uint16_t slot) {
+        return match_unit_def(match, unit(slot)).flags & OA_UNIT_DEF_FLAG_IS_AIRBASE;
+    }
+
+    /// Installs BeCarried in place of the child's orders.
+    void carried(uint16_t child) { match.install_be_carried(child); }
+
+    /// Updates selection, then reports the carrier left before the one joined.
+    void finish(uint16_t child, uint16_t old, uint16_t carrier) {
+        match.finalize_attachment(child);
+        if (old != 0 && old != carrier)
+            match.emit_event<&EventHooks::unit_carried>(match.state(), child, old, false);
+        if (carrier != 0 && carrier != old)
+            match.emit_event<&EventHooks::unit_carried>(match.state(), child, carrier, true);
+    }
+};
+
+void Match::set_carry_link(uint16_t child, uint16_t parent, int8_t piece, uint8_t mode) {
+    CarryAccess access{*this};
+    unit_events::set_carry_link(access, carry_rules, child, parent, piece, mode, false);
+}
+
+void Match::apply_carry_link(uint16_t child, uint16_t parent, int8_t piece, uint8_t mode) {
+    CarryAccess access{*this};
+    unit_events::apply_carry_link(
+        access, {carry_rules.record_type, child, parent, piece, mode}, carry_rules, false
+    );
 }
 
 } // namespace oa::sim::match_runtime

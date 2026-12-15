@@ -48,6 +48,7 @@ target_link_libraries(oa-kingdoms-sim-orders
   PRIVATE
     oa::base::bytes
     oa::base::game_math
+    oa::sim::unit_events
     oa::kingdoms::sim::movement
     oa::kingdoms::sim::visibility
     oa::sim::air_goal_shared

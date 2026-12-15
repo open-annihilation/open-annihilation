@@ -114,6 +114,17 @@ OA_KINGDOMS_BEGIN
 
 #pragma pack(push, 1)
 
+/* Carry links travel with the slot words in little-endian order. */
+#define OA_KINGDOMS_NET_CARRY_LINK 7
+
+typedef struct KingdomsCarryRecord {
+    uint8_t type;
+    uint8_t child[2];
+    uint8_t parent[2]; /* zero sets the child down */
+    int8_t piece;
+    uint8_t mode;
+} KingdomsCarryRecord;
+
 /* Sixteen bytes of a session id: four words, copied as four words. */
 typedef struct KingdomsNetGuid {
     uint32_t words[4];
@@ -319,6 +330,13 @@ typedef struct KingdomsNetPlayerSetup {
 } KingdomsNetPlayerSetup;
 
 #pragma pack(pop)
+
+OA_ASSERT_SIZE(KingdomsCarryRecord, 7);
+OA_ASSERT_OFFSET(KingdomsCarryRecord, type, 0);
+OA_ASSERT_OFFSET(KingdomsCarryRecord, child, 1);
+OA_ASSERT_OFFSET(KingdomsCarryRecord, parent, 3);
+OA_ASSERT_OFFSET(KingdomsCarryRecord, piece, 5);
+OA_ASSERT_OFFSET(KingdomsCarryRecord, mode, 6);
 
 OA_ASSERT_SIZE(KingdomsNetGuid, 0x10);
 OA_ASSERT_OFFSET(KingdomsNetGuid, words, 0x0);

@@ -13,7 +13,6 @@
 
 #include <cstdint>
 #include <span>
-#include <string_view>
 
 namespace oa::kingdoms::sim::map {
 
@@ -169,27 +168,6 @@ struct SearchHooks {
     /// count of 0, on the navigator the search holds.
     void (*close_waypoints)(void* context, PathSearch& search, int32_t first, int32_t second){};
 
-    /// Empties the open list: the heap count, the high-water mark and the
-    /// pending-root flag become 0 and the free head -1. The shared search heap
-    /// binds this; until it does, an unset hook ends the program.
-    void (*heap_reset)(void* context, PathSearch& search){};
-
-    /// Pushes one node onto the open list and returns its index in `nodes`.
-    ///
-    /// `node` carries the cell, the cost so far, the key and the depth; the
-    /// heap stores them in the node it takes and sets the node's heap slot.
-    /// With a pending root the node replaces the root and sifts down;
-    /// otherwise a full store grows by half its capacity plus 16, the node
-    /// takes the next free index and sifts up. The shared search heap binds
-    /// this; until it does, an unset hook ends the program.
-    int32_t (*heap_insert)(
-        void* context,
-        PathSearch& search,
-        std::span<SearchNode> nodes,
-        std::span<int32_t> heap,
-        const SearchNode& node
-    ){};
-
     /// Writes the patrol distances into the seat before the lists are resized.
     void (*seed_patrol)(void* context, SeatSearch& seat){};
 
@@ -329,7 +307,7 @@ int32_t path_step_cell_search(
 /// @param unit the moving unit; its heading sets the start cell's direction
 /// @param def the unit's definition, passed on to the cell search
 /// @param hooks the cell search's calls, the mover mark, the walk, the
-///        release, the empty path, and the open list's reset and push
+///        release and the empty path
 /// @quirk The direction byte mixes the touched bit with the heading. Bits of
 ///        that mask above the low half do not reach the three bits that are
 ///        stored, and a mask bit in the low half is replaced by the heading.
@@ -391,14 +369,5 @@ void map_command_set_sea_level(KingdomsGame& game, const SearchHooks& hooks);
 /// @param shroud tint bytes
 /// @param hooks token text; unset ends the program
 void map_set_tint_rgb(int32_t token_count, visibility::Shroud& shroud, const SearchHooks& hooks);
-
-/// Names of the search steps that have no body here yet.
-///
-/// The open list's reset and push are the shared search heap's: until that
-/// heap binds `SearchHooks::heap_reset` and `SearchHooks::heap_insert`, a
-/// seed that reaches them ends the program.
-///
-/// @return the open list's reset and push
-[[nodiscard]] std::span<const std::string_view> search_not_implemented() noexcept;
 
 } // namespace oa::kingdoms::sim::map

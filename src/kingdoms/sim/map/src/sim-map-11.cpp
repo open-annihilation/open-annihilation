@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Path marks, step octants, the open-list sift, held calls, bounded word
+// Path marks, step octants, held calls, bounded word
 // lists, a clock-padded tail, a weighted named sound and moving a unit cell.
 
 #include "oa/kingdoms/sim/map/paths.hpp"
@@ -45,9 +45,6 @@ constexpr int32_t path_cell_bytes = 4;
 
 /// Bytes from one mark bit's cells to the next bit's cells.
 constexpr int32_t mark_bit_bytes = 0x20;
-
-/// Shift from a node's index to its parent.
-constexpr int32_t heap_parent_shift = 1;
 
 /// Seconds to milliseconds.
 constexpr double milliseconds_per_second = 1000.0;
@@ -313,32 +310,6 @@ uint32_t path_octant_from_delta(int32_t dx, int32_t dy, uint32_t move_class) noe
         return 1;
     }
     return 0;
-}
-
-void path_sift_heap_up(PathHeapNode** heap, int32_t index) noexcept {
-    if (index == 0) {
-        return;
-    }
-    int32_t parent = (index - 1) >> heap_parent_shift;
-    PathHeapNode* const node = heap[index];
-    PathHeapNode* parent_node = heap[parent];
-    if (node->key >= parent_node->key) {
-        return;
-    }
-    heap[index] = parent_node;
-    parent_node->index = index;
-    while (parent != 0) {
-        const int32_t grand = (parent - 1) >> heap_parent_shift;
-        parent_node = heap[grand];
-        if (node->key >= parent_node->key) {
-            break;
-        }
-        heap[parent] = parent_node;
-        parent_node->index = parent;
-        parent = grand;
-    }
-    heap[parent] = node;
-    node->index = parent;
 }
 
 uint8_t* util_alloc_zeroed_tail(TailStore& store, uint32_t size, const TailClockHooks& hooks) {

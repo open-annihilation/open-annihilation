@@ -30,7 +30,6 @@ constexpr std::string_view k_expected[] = {
     "find_placed_unit",
     "sim_parse_order_text",
     "can_repair_target",
-    "carried_cargo_size",
     "transport_can_load",
     "sim_scan_live_units",
     "sim_order_span_point",

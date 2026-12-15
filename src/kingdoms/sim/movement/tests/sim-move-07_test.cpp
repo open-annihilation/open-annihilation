@@ -819,14 +819,14 @@ struct CarryLog {
 };
 
 void record_send(
-    void* context,
+    const oa::kingdoms::sim::movement::CarryLinks& links,
     KingdomsUnit& child,
     KingdomsUnit* parent,
     int32_t piece,
     int32_t mode,
     int32_t flag
 ) {
-    auto* log = static_cast<CarryLog*>(context);
+    auto* log = static_cast<CarryLog*>(links.context);
     log->send.calls += 1;
     log->send.order = ++log->sequence;
     log->send.child = &child;
@@ -870,6 +870,7 @@ struct Pool {
         log.move.result = move_result;
         CarryHooks bound{};
         bound.context = &log;
+        bound.carry.context = &log;
         bound.send_carry_link = record_send;
         bound.test_move_cells = record_move;
         return bound;
@@ -1234,6 +1235,7 @@ struct RecordedPool {
         log.move.result = footprint_result;
         CarryHooks bound{};
         bound.context = &log;
+        bound.carry.context = &log;
         bound.send_carry_link = record_send;
         bound.test_move_cells = record_move;
         return bound;
@@ -1539,9 +1541,9 @@ int main() {
     check_recorded_drops();
     check_wrapped_pool();
 #ifndef _WIN32
-    expect_named_end("send_carry_link", call_unset_send);
+    expect_named_end("local_route", call_unset_send);
     expect_named_end("test_move_cells", call_unset_move);
-    expect_named_end("send_carry_link", call_unset_send_on_drop);
+    expect_named_end("local_route", call_unset_send_on_drop);
     expect_clean_end(call_hooks_not_reached);
     expect_missing_pool("sim_link_carried_unit", call_short_pool);
     expect_missing_pool("sim_drop_carried_if_clear", call_short_pool_on_drop);

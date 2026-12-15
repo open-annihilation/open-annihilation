@@ -7,6 +7,7 @@
 
 #include "oa/kingdoms/sim/orders/nearby_units.hpp"
 #include "oa/kingdoms/sim/orders/order_choice.hpp"
+#include "oa/kingdoms/sim/orders/order_text.hpp"
 #include "oa/kingdoms/sim/orders/seat_grids.hpp"
 
 #include "oa/base/game_math.hpp"
@@ -479,26 +480,24 @@ uint32_t pack_cells(int32_t x, int32_t z) noexcept {
     return static_cast<uint32_t>(cell_x) | (static_cast<uint32_t>(cell_z) << 16);
 }
 
-int32_t scaled_children(
-    KingdomsUnit& unit,
-    const KingdomsUnit& child,
-    const LandingHooks& hooks,
-    const OrderQueueEnv& env
-) {
-    const KingdomsUnitDef& def = definition_of(child, env);
-    const int32_t half = footprint_half(def.footprint_z, def.footprint_x);
-    int32_t count = need(hooks.count_children, "count_children")(hooks.context, unit);
-    if (count > child_cap)
-        count = child_cap;
-    else
-        count = hooks.count_children(hooks.context, unit);
-    return static_cast<int32_t>(static_cast<uint32_t>(count) * static_cast<uint32_t>(half));
-}
-
 std::span<const KingdomsUnit> unit_span(const OrderQueueEnv& env) {
     if (env.units == nullptr && env.unit_count != 0)
         not_implemented("unit");
     return std::span<const KingdomsUnit>(env.units, env.unit_count);
+}
+
+int32_t
+scaled_children(const KingdomsUnit& unit, const KingdomsUnit& child, const OrderQueueEnv& env) {
+    const KingdomsUnitDef& def = definition_of(child, env);
+    const int32_t half = footprint_half(def.footprint_z, def.footprint_x);
+    const auto units = unit_span(env);
+    const oa_ref32 first = game_of(env).unit_array_begin;
+    int32_t count = util_count_children(unit, units, first);
+    if (count > child_cap)
+        count = child_cap;
+    else
+        count = util_count_children(unit, units, first);
+    return static_cast<int32_t>(static_cast<uint32_t>(count) * static_cast<uint32_t>(half));
 }
 
 } // namespace
@@ -833,7 +832,7 @@ int32_t sim_order_vtol_landing(
     }
     if (cargo.carrier != 0)
         return 8;
-    need(hooks.send_carry_link, "send_carry_link")(hooks.context, order.target, self, -1, 0, 1);
+    need(hooks.send_carry_link, "send_carry_link")(hooks.carry, cargo, &unit, -1, 0, 1);
     return 5;
 }
 
@@ -959,7 +958,9 @@ int32_t sim_order_vtol_pickup(
     const int32_t ready_byte = ready == 0 ? 1 : 0;
     const map::CellPoint goal = order_point(order);
     need(hooks.send_position, "send_position")(hooks.context, order.target, goal);
-    need(hooks.send_carry_link, "send_carry_link")(hooks.context, order.target, 0, -1, 1, 1);
+    need(hooks.send_carry_link, "send_carry_link")(
+        hooks.carry, unit_of(order.target, env), nullptr, -1, 1, 1
+    );
     if (unit_of(order.target, env).carrier == token_of(unit, env))
         return 7;
     const int32_t first = draw(random_state, 3);
@@ -968,7 +969,7 @@ int32_t sim_order_vtol_pickup(
     if (unit.chain != 0) {
         KingdomsUnit& child = unit_of(unit.chain, env);
         if (alive_unit(child) && !withheld_unit(child))
-            delay = wrap_add(delay, scaled_children(unit, child, hooks, env));
+            delay = wrap_add(delay, scaled_children(unit, child, env));
     }
     KingdomsUnit& parked = unit_of(order.target, env);
     order_issue_built(

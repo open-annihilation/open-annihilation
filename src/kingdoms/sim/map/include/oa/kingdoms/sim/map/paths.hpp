@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Path marks, step octants, the open-list sift, held calls, bounded word
+// Path marks, step octants, held calls, bounded word
 // lists, a clock-padded tail, a weighted named sound and moving a unit cell.
 #pragma once
 
@@ -30,18 +30,6 @@ struct PathCell {
 OA_ASSERT_SIZE(PathCell, 4);
 OA_ASSERT_OFFSET(PathCell, open, 0);
 OA_ASSERT_OFFSET(PathCell, rest, 1);
-
-/// Open-list node. The sift reads the index and the key. Bytes between them,
-/// and anything past the key, are not read here. The node's full layout belongs
-/// to the path search's records, so no size is stated here.
-struct PathHeapNode {
-    int32_t index{};
-    uint8_t unread[8]{};
-    int32_t key{};
-};
-
-OA_ASSERT_OFFSET(PathHeapNode, index, 0);
-OA_ASSERT_OFFSET(PathHeapNode, key, 0xc);
 
 /// Words the owner stores. The count is how many are in use.
 ///
@@ -239,19 +227,6 @@ uint32_t forward_held_call(void* held, uint32_t first, uint32_t second, const He
 /// @param move_class movement class, compared as unsigned
 /// @return the octant, 0 through 7
 [[nodiscard]] uint32_t path_octant_from_delta(int32_t dx, int32_t dy, uint32_t move_class) noexcept;
-
-/// Sifts the node at `index` up while its key is less than its parent's.
-///
-/// The parent of an index is one below that index, halved. Index 0 returns
-/// without reading the heap. An equal key, or a key already in order, writes
-/// nothing. Each swap stores the node's new index in the node.
-///
-/// The shared search heap, which both games use, replaces this routine. The
-/// node's size belongs to the path search's records, so none is stated here.
-///
-/// @param heap nodes, parent before child
-/// @param index node to sift; zero returns at once
-void path_sift_heap_up(PathHeapNode** heap, int32_t index) noexcept;
 
 /// Returns a zeroed tail inside the owner's store, with a clock pad in front.
 ///

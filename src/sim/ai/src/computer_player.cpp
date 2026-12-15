@@ -6,6 +6,7 @@
 #include "computer_internal.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/sim/ai_shared.hpp"
+#include "oa/sim/ai_shared/slots.hpp"
 #include "oa/data/enhanced_mode.hpp"
 #include "oa/sim/unit_movement/movement.hpp"
 #include "oa/sim/simulation_state.hpp"
@@ -114,15 +115,7 @@ uint32_t tick_of(const ComputerHost& host) noexcept {
     return host.world->game.tick;
 }
 
-/// Returns the number of members of one of the player's squads.
-///
-/// @param host squad membership and world
-/// @param ai the player's controller
-/// @param squad squad to count
-/// @return its member count
-uint32_t squad_size(const ComputerHost& host, const ComputerPlayer& ai, Squad squad) noexcept {
-    return host.squad_size(host.context, ai.player, squad);
-}
+using ai_shared::squad_size;
 
 /// Tests whether one of the player's squads has no members.
 ///

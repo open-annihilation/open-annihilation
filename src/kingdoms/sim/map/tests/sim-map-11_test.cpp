@@ -7,6 +7,7 @@
 #include "oa/kingdoms/audio/sound/playback.hpp"
 #include "oa/kingdoms/sim/map.hpp"
 
+#include "oa/kingdoms/sim/map/path_heap.hpp"
 #include "oa/test/check.hpp"
 
 #include <cstddef>
@@ -31,7 +32,7 @@ using oa::kingdoms::sim::map::HeldCallHooks;
 using oa::kingdoms::sim::map::MapWorld;
 using oa::kingdoms::sim::map::MarkedCells;
 using oa::kingdoms::sim::map::PathCell;
-using oa::kingdoms::sim::map::PathHeapNode;
+using oa::kingdoms::sim::map::SearchNode;
 using oa::kingdoms::sim::map::SoundChoice;
 using oa::kingdoms::sim::map::SoundGroup;
 using oa::kingdoms::sim::map::SoundRow;
@@ -44,7 +45,8 @@ using oa::kingdoms::sim::map::forward_held_call;
 using oa::kingdoms::sim::map::path_clear_marked_cells;
 using oa::kingdoms::sim::map::path_not_implemented;
 using oa::kingdoms::sim::map::path_octant_from_delta;
-using oa::kingdoms::sim::map::path_sift_heap_up;
+using oa::kingdoms::sim::map::PathHeap;
+using oa::kingdoms::sim::map::PathSearch;
 using oa::kingdoms::sim::map::sim_move_unit_cell;
 using oa::kingdoms::sim::map::sim_play_weighted_named_sound;
 using oa::kingdoms::sim::map::util_alloc_zeroed_tail;
@@ -55,8 +57,8 @@ using oa::kingdoms::sim::map::util_resize_dword_vector;
 void check_records() {
     OA_CHECK(sizeof(PathCell) == 4);
     OA_CHECK(offsetof(PathCell, open) == 0);
-    OA_CHECK(offsetof(PathHeapNode, index) == 0);
-    OA_CHECK(offsetof(PathHeapNode, key) == 12);
+    OA_CHECK(offsetof(SearchNode, heap_slot) == 0);
+    OA_CHECK(offsetof(SearchNode, key) == 12);
     OA_CHECK(path_not_implemented().empty());
 }
 
@@ -365,45 +367,46 @@ void check_octant() {
 }
 
 void check_sift() {
-    path_sift_heap_up(nullptr, 0);
+    PathSearch search{};
+    PathHeap({search, {}, {}}).path_sift_heap_up(0);
 
-    PathHeapNode nodes[7]{};
+    SearchNode nodes[7]{};
     const int32_t keys[7] = {9, 8, 7, 6, 1, 4, 3};
-    PathHeapNode* heap[7]{};
+    int32_t heap[7]{};
     for (int index = 0; index < 7; ++index) {
         nodes[index].key = keys[index];
-        nodes[index].index = index;
-        heap[index] = &nodes[index];
+        nodes[index].heap_slot = index;
+        heap[index] = index;
     }
-    path_sift_heap_up(heap, 4);
+    PathHeap({search, nodes, heap}).path_sift_heap_up(4);
     const int32_t want_keys[7] = {1, 9, 7, 6, 8, 4, 3};
     const int32_t want_index[7] = {0, 1, 2, 3, 4, 5, 6};
     for (int index = 0; index < 7; ++index) {
-        OA_CHECK(heap[index]->key == want_keys[index]);
-        OA_CHECK(heap[index]->index == want_index[index]);
+        OA_CHECK(nodes[heap[index]].key == want_keys[index]);
+        OA_CHECK(nodes[heap[index]].heap_slot == want_index[index]);
     }
 
-    PathHeapNode equal_nodes[2]{};
+    SearchNode equal_nodes[2]{};
     equal_nodes[0].key = 5;
-    equal_nodes[0].index = 0;
+    equal_nodes[0].heap_slot = 0;
     equal_nodes[1].key = 5;
-    equal_nodes[1].index = 1;
-    PathHeapNode* equal_heap[2] = {&equal_nodes[0], &equal_nodes[1]};
-    path_sift_heap_up(equal_heap, 1);
-    OA_CHECK(equal_heap[0] == &equal_nodes[0]);
-    OA_CHECK(equal_heap[1] == &equal_nodes[1]);
-    OA_CHECK(equal_nodes[0].index == 0);
-    OA_CHECK(equal_nodes[1].index == 1);
+    equal_nodes[1].heap_slot = 1;
+    int32_t equal_heap[2] = {0, 1};
+    PathHeap({search, equal_nodes, equal_heap}).path_sift_heap_up(1);
+    OA_CHECK(equal_heap[0] == 0);
+    OA_CHECK(equal_heap[1] == 1);
+    OA_CHECK(equal_nodes[0].heap_slot == 0);
+    OA_CHECK(equal_nodes[1].heap_slot == 1);
 
-    PathHeapNode ordered[2]{};
+    SearchNode ordered[2]{};
     ordered[0].key = 1;
-    ordered[0].index = 0;
+    ordered[0].heap_slot = 0;
     ordered[1].key = 9;
-    ordered[1].index = 1;
-    PathHeapNode* ordered_heap[2] = {&ordered[0], &ordered[1]};
-    path_sift_heap_up(ordered_heap, 1);
-    OA_CHECK(ordered_heap[0] == &ordered[0]);
-    OA_CHECK(ordered[1].index == 1);
+    ordered[1].heap_slot = 1;
+    int32_t ordered_heap[2] = {0, 1};
+    PathHeap({search, ordered, ordered_heap}).path_sift_heap_up(1);
+    OA_CHECK(ordered_heap[0] == 0);
+    OA_CHECK(ordered[1].heap_slot == 1);
 
     struct SiftCase {
         int32_t before[7];
@@ -419,18 +422,18 @@ void check_sift() {
         {{0, 9, 5, 6, 1, 4, -3}, {-3, 9, 0, 6, 1, 4, 5}, {6, 1, 0, 3, 4, 5, 2}},
     };
     for (const SiftCase& item : cases) {
-        PathHeapNode more[7]{};
-        PathHeapNode* line[7]{};
+        SearchNode more[7]{};
+        int32_t line[7]{};
         for (int index = 0; index < 7; ++index) {
             more[index].key = item.before[index];
-            more[index].index = index;
-            line[index] = &more[index];
+            more[index].heap_slot = index;
+            line[index] = index;
         }
-        path_sift_heap_up(line, 6);
+        PathHeap({search, more, line}).path_sift_heap_up(6);
         for (int index = 0; index < 7; ++index) {
-            OA_CHECK(line[index]->key == item.after[index]);
-            OA_CHECK(line[index] == &more[item.from[index]]);
-            OA_CHECK(line[index]->index == index);
+            OA_CHECK(more[line[index]].key == item.after[index]);
+            OA_CHECK(line[index] == item.from[index]);
+            OA_CHECK(more[line[index]].heap_slot == index);
         }
     }
 }

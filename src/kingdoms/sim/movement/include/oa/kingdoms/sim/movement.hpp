@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // How Kingdoms units move. Flying footprints and path grids are declared in
-// their own headers. Path slots, squad size and carry links are not called
-// from here.
+// their own headers.
 #pragma once
 
+#include "oa/kingdoms/sim/movement/carry_links.hpp"
 #include "oa/kingdoms/sim/movement/class_motion.hpp"
 #include "oa/kingdoms/sim/movement/flyers.hpp"
 #include "oa/kingdoms/sim/movement/goals.hpp"

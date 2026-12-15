@@ -26,6 +26,7 @@ using oa::kingdoms::KingdomsGame;
 using oa::kingdoms::KingdomsPlayer;
 using oa::kingdoms::KingdomsUnit;
 using oa::kingdoms::KingdomsUnitDef;
+using oa::kingdoms::sim::movement::CarryLinks;
 using oa::kingdoms::sim::movement::ClassMotionHooks;
 using oa::kingdoms::sim::movement::GroundHooks;
 using oa::kingdoms::sim::movement::LiveNavigator;
@@ -92,11 +93,16 @@ void clear_busy(void* context, KingdomsUnit*, int32_t slots) {
 }
 
 void carry(
-    void* context, KingdomsUnit*, int32_t parent, int32_t piece, int32_t mode, int32_t flag
+    const CarryLinks& links,
+    KingdomsUnit&,
+    KingdomsUnit* parent,
+    int32_t piece,
+    int32_t mode,
+    int32_t flag
 ) {
-    auto* seen = static_cast<Seen*>(context);
+    auto* seen = static_cast<Seen*>(links.context);
     note(seen, "send_carry_link");
-    seen->carry_parent = parent;
+    seen->carry_parent = parent ? 1 : 0;
     seen->carry_piece = piece;
     seen->carry_mode = mode;
     seen->carry_flag = flag;
@@ -219,6 +225,7 @@ GroundHooks all_hooks(Seen& seen) {
     GroundHooks hooks{};
     hooks.context = &seen;
     hooks.clear_weapon_busy = clear_busy;
+    hooks.carry.context = &seen;
     hooks.send_carry_link = carry;
     hooks.toggle_activity = activity;
     hooks.play_and_post = play;
@@ -806,17 +813,22 @@ void flight_clear(void* context, KingdomsUnit* unit, int32_t slots) {
 }
 
 void flight_carry(
-    void* context, KingdomsUnit* unit, int32_t parent, int32_t piece, int32_t mode, int32_t flag
+    const CarryLinks& links,
+    KingdomsUnit& unit,
+    KingdomsUnit* parent,
+    int32_t piece,
+    int32_t mode,
+    int32_t flag
 ) {
-    auto* log = static_cast<FlightLog*>(context);
+    auto* log = static_cast<FlightLog*>(links.context);
     const FlightLog::Arg args[] = {
         {begin_flight_unit, 0},
-        {-1, flight_word(parent)},
+        {-1, flight_word(parent ? 1 : 0)},
         {-1, flight_word(piece)},
         {-1, flight_word(mode)},
         {-1, flight_word(flag)},
     };
-    OA_CHECK(unit == log->unit);
+    OA_CHECK(&unit == log->unit);
     log->push(begin_flight_calls_send_carry_link, args, 5);
 }
 
@@ -870,6 +882,7 @@ void check_recorded_flights() {
         GroundHooks hooks{};
         hooks.context = &log;
         hooks.clear_weapon_busy = flight_clear;
+        hooks.carry.context = &log;
         hooks.send_carry_link = flight_carry;
         hooks.toggle_activity = flight_toggle;
         hooks.play_and_post = flight_play;
@@ -1611,8 +1624,8 @@ void check_shared_names() {
         if (name == "path_grow_node_heap")
             grow = true;
     }
-    OA_CHECK(sift);
-    OA_CHECK(grow);
+    OA_CHECK(!sift);
+    OA_CHECK(!grow);
 }
 
 #ifndef _WIN32
@@ -1757,7 +1770,42 @@ void call_flight_null() {
     sim_begin_flight(unit, 0, 0, 1, nullptr, game, links, class_hooks, all_hooks(seen));
 }
 
+// A non-null carrier must start at a real slot in the owning pool.
+// Keep backing space beyond the window so both limits are checked by the owner.
+void detach_with_bad_carrier(uint32_t slot, uint32_t play) {
+    using namespace oa::kingdoms;
+    KingdomsUnit units[3]{};
+    KingdomsGame game{};
+    game.unit_array_begin = 4096;
+    game.unit_array_end = 4096 + sizeof(KingdomsUnit);
+    units[1].slot_index = 1;
+    units[1].flags = OA_KINGDOMS_UNIT_ALIVE;
+    units[1].carrier = game.unit_array_begin + slot * static_cast<uint32_t>(sizeof(KingdomsUnit));
+    CarryLinks links{};
+    links.game = &game;
+    links.units = {units, 2};
+    links.grid_cell = [](void*, const KingdomsUnit&) {
+        static sim::map::GridCell cell{};
+        return &cell;
+    };
+    links.motion = [](void*, oa_ref32) {
+        static Motion motion{};
+        return &motion;
+    };
+    links.seat = [](void*, oa_ref32) -> const KingdomsPlayer* {
+        static KingdomsPlayer seat{};
+        return &seat;
+    };
+    links.refresh = [](void*, KingdomsUnit&) {};
+    const KingdomsCarryRecord record{OA_KINGDOMS_NET_CARRY_LINK, {1, 0}, {}, -1, 2};
+    net_handle_carry_link(links, record, play);
+}
+
 void check_ends() {
+    expect_program_end("not implemented: carry reference\n", [] { detach_with_bad_carrier(0, 0); });
+    expect_program_end("not implemented: carry unit\n", [] { detach_with_bad_carrier(2, 1); });
+    // With no sound the old carrier is never read outside the pool.
+    detach_with_bad_carrier(2, 0);
     expect_program_end("sim_limit_speed_by_pitch: unit.motion\n", call_null_motion);
     expect_program_end("sim_steer_toward_goal: motion.navigator\n", call_null_navigator);
     expect_program_end("sim_limit_speed_by_pitch: unit.seat\n", call_null_seat);

@@ -123,28 +123,8 @@ class SearchHeap {
 
     static_assert(sizeof(Node) == 20);
 
-    /// Takes a node slot from the free chain, or a new one.
-    ///
-    /// @return the slot, or no_handle when every handle is taken
-    [[nodiscard]] Handle allocate_slot();
-    /// Removes a live node, pushes its slot on the free chain and refills its position from the last node.
-    ///
-    /// @param handle node to remove; one that is not live is left alone
-    void remove_slot(Handle handle);
-    /// Moves the node at a heap position up while its score is lower than its parent's.
-    ///
-    /// @param position_value heap position
-    void sift_up(std::size_t position_value);
-    /// Moves the node at a heap position down while a child has a lower score.
-    ///
-    /// @param position_value heap position
-    /// @quirk The left child is taken when both children's scores are equal.
-    void sift_down(std::size_t position_value);
-    /// Returns a node's search score, payload word 2 read as signed.
-    ///
-    /// @param value node
-    /// @return the score
-    [[nodiscard]] static int32_t score(const Node& value) noexcept;
+    struct Storage;
+
     /// Returns the node in a slot.
     ///
     /// @param handle node slot

@@ -3,6 +3,7 @@
 
 #include "oa/sim/unit_spawn/spawn.hpp"
 #include "oa/sim/unit_spawn/restore_ranges.hpp"
+#include "oa/sim/unit_events/carry.hpp"
 #include <bit>
 #include <cstdint>
 
@@ -619,18 +620,15 @@ StartResult spawn_player_commander(
 }
 
 int32_t attached_child_count(const oa::World& w, const oa::Unit& unit) {
-    const auto self = oa::world_unit_ref(&w, &unit);
-    int32_t count = 0;
-    uint32_t seen = 0;
-    for (const auto* child = oa::world_unit(&w, unit.attach_first_child); child != nullptr;
-         child = oa::world_unit(&w, child->attach_next)) {
-        // The slot count is a 16-bit word, so a longer chain must cycle.
-        if (++seen > 65535)
-            break;
-        if (child->attach_parent == self)
-            ++count;
-    }
-    return count;
+    // The slot count is a 16-bit word, so a longer chain must cycle.
+    return unit_events::attached_child_count(
+        oa::world_unit_ref(&w, &unit),
+        unit.attach_first_child,
+        [&w](oa_ref32 ref) { return oa::world_unit(&w, ref); },
+        [](const oa::Unit& child) { return child.attach_parent; },
+        [](const oa::Unit& child) { return child.attach_next; },
+        UINT16_MAX
+    );
 }
 
 int32_t average_plot_height(

@@ -12,7 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
-#include <utility>
+#include <span>
 #include <vector>
 
 #ifndef _WIN32
@@ -784,7 +784,7 @@ inline constexpr PathReleaseSearchIfMatchCall path_release_search_if_match_calls
 };
 // End of reference cases yjsjxmqxvj.
 
-// Reference cases, generated: set tsnmyqtmss, 20 cases. Do not edit by hand.
+// Reference cases, generated: set gnjwmxgkgt, 30 cases. Do not edit by hand.
 enum PathExpandNeighborBuffer : int8_t {
     path_expand_neighbor_search,
     path_expand_neighbor_parent,
@@ -842,8 +842,15 @@ struct PathExpandNeighborCase {
     int32_t nodes_n1_key{};
     int16_t nodes_n1_step{};
     int32_t nodes_n4_cost{};
-    PathExpandNeighborRef heap_h0{};
-    PathExpandNeighborRef heap_h1{};
+    int32_t nodes_n2_slot{};
+    int32_t nodes_n2_key{};
+    int32_t nodes_n3_slot{};
+    int32_t nodes_n3_key{};
+    int32_t nodes_n4_slot{};
+    int32_t nodes_n4_key{};
+    int32_t nodes_n5_slot{};
+    int32_t nodes_n5_key{};
+    PathExpandNeighborRef heap_slots[6]{};
     uint8_t cells_c_mark{};
     uint8_t cells_c_dir{};
     int16_t cells_c_node{};
@@ -895,13 +902,25 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      0u,
      0u,
      0,
      0,
-     10,
+     11,
      0,
      2},
     {"octant 1",
@@ -943,13 +962,25 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      0u,
      0u,
      0,
-     10,
      11,
+     12,
      2,
      2},
     {"octant 2",
@@ -991,13 +1022,25 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      0u,
      0u,
      0,
-     21,
-     11,
+     23,
+     12,
      4,
      2},
     {"octant 3",
@@ -1039,13 +1082,25 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      0u,
      0u,
      0,
-     32,
-     11,
+     35,
+     12,
      6,
      2},
     {"octant 4",
@@ -1087,13 +1142,25 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      0u,
      0u,
      0,
-     43,
-     11,
+     47,
+     12,
      8,
      2},
     {"octant 5",
@@ -1135,13 +1202,25 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      0u,
      0u,
      0,
-     54,
-     11,
+     59,
+     12,
      10,
      2},
     {"octant 6",
@@ -1183,13 +1262,25 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      0u,
      0u,
      0,
-     65,
-     11,
+     71,
+     12,
      12,
      2},
     {"octant 7",
@@ -1231,13 +1322,25 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      0u,
      0u,
      0,
-     76,
-     11,
+     83,
+     12,
      14,
      2},
     {"off the grid",
@@ -1279,12 +1382,24 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      0u,
      0u,
      0,
-     87,
+     95,
      0,
      16,
      0},
@@ -1327,12 +1442,24 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      2u,
      0u,
      6,
-     87,
+     95,
      0,
      16,
      0},
@@ -1375,12 +1502,24 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      3u,
      0u,
      5,
-     87,
+     95,
      0,
      16,
      0},
@@ -1423,12 +1562,24 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      1,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      1u,
      0u,
      4,
-     87,
+     95,
      0,
      16,
      0},
@@ -1471,12 +1622,24 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      0u,
      0u,
      0,
-     87,
+     95,
      2,
      16,
      1},
@@ -1519,13 +1682,25 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      0u,
      0u,
      0,
-     89,
-     10,
+     97,
+     11,
      17,
      2},
     {"parent cost",
@@ -1567,13 +1742,25 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      0u,
      0u,
      0,
-     99,
-     10,
+     108,
+     11,
      19,
      2},
     {"extra while shallow",
@@ -1615,13 +1802,25 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      0u,
      0u,
      0,
-     109,
-     10,
+     119,
+     11,
      21,
      2},
     {"bubble swaps",
@@ -1632,7 +1831,7 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      {path_expand_neighbor_nodes, 0},
      {path_expand_neighbor_heap, 0},
      -1,
-     0,
+     2,
      4,
      2,
      0,
@@ -1663,13 +1862,25 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      50,
      0,
      0,
-     {path_expand_neighbor_nodes, 0},
-     {path_expand_neighbor_nodes, 20},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 0},
+      {path_expand_neighbor_nodes, 20},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      1u,
      0u,
      1,
-     119,
-     8,
+     130,
+     10,
      23,
      0},
     {"bubble stays",
@@ -1680,7 +1891,7 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      {path_expand_neighbor_nodes, 0},
      {path_expand_neighbor_heap, 0},
      -1,
-     0,
+     2,
      4,
      2,
      0,
@@ -1711,12 +1922,24 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      40,
      3,
      0,
-     {path_expand_neighbor_nodes, 0},
-     {path_expand_neighbor_nodes, 20},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 0},
+      {path_expand_neighbor_nodes, 20},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      1u,
      0u,
      1,
-     127,
+     140,
      3,
      23,
      0},
@@ -1728,7 +1951,7 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      {path_expand_neighbor_nodes, 0},
      {path_expand_neighbor_heap, 0},
      -1,
-     0,
+     2,
      4,
      2,
      1,
@@ -1759,13 +1982,25 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      50,
      0,
      0,
-     {path_expand_neighbor_nodes, 0},
-     {path_expand_neighbor_nodes, 20},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 0},
+      {path_expand_neighbor_nodes, 20},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      1u,
      0u,
      1,
-     130,
-     17,
+     143,
+     19,
      23,
      0},
     {"at the result cost",
@@ -1807,15 +2042,627 @@ inline constexpr PathExpandNeighborCase path_expand_neighbor_cases[] = {
      0,
      0,
      0,
-     {-1, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
      0u,
      0u,
      0,
-     147,
-     10,
+     162,
+     11,
      23,
      2},
+    {"reuse first of two free slots",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     4,
+     5,
+     6,
+     3,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     2,
+     113,
+     -1,
+     0,
+     -3,
+     0,
+     1234,
+     0,
+     90,
+     1,
+     99,
+     1,
+     44,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 40},
+      {path_expand_neighbor_nodes, 60},
+      {path_expand_neighbor_nodes, 0},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
+     0u,
+     0u,
+     0,
+     173,
+     18,
+     25,
+     2},
+    {"new slot ties parent",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     3,
+     6,
+     3,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     2,
+     89,
+     1,
+     0,
+     78,
+     0,
+     0,
+     0,
+     36,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 40},
+      {path_expand_neighbor_nodes, 20},
+      {path_expand_neighbor_nodes, 0},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
+     0u,
+     0u,
+     0,
+     191,
+     13,
+     27,
+     2},
+    {"pending replacement descends through tied children",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     4,
+     6,
+     4,
+     1,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     3,
+     40,
+     1,
+     0,
+     -45,
+     0,
+     0,
+     2,
+     -45,
+     0,
+     -51,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 60},
+      {path_expand_neighbor_nodes, 20},
+      {path_expand_neighbor_nodes, 40},
+      {path_expand_neighbor_nodes, 0},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
+     0u,
+     0u,
+     0,
+     204,
+     19,
+     29,
+     2},
+    {"replace pending root without growth",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     1,
+     1,
+     1,
+     1,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     0,
+     -99,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 0},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
+     0u,
+     0u,
+     0,
+     223,
+     12,
+     31,
+     2},
+    {"grow before opening second slot",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     1,
+     1,
+     1,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     0,
+     90,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 0},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
+     0u,
+     0u,
+     0,
+     235,
+     15,
+     33,
+     6},
+    {"grow from a single root",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     1,
+     1,
+     1,
+     0,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     {0, 0, 0, 0, 0, 0, 0, 0},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     0,
+     0u,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 0},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
+     0u,
+     0u,
+     0,
+     250,
+     14,
+     39,
+     6},
+    {"displaced root leaves an interior hole",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     6,
+     6,
+     6,
+     1,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     5,
+     100,
+     3,
+     120,
+     56,
+     0,
+     0,
+     0,
+     2,
+     1,
+     30,
+     2,
+     35,
+     4,
+     40,
+     {{path_expand_neighbor_nodes, 40},
+      {path_expand_neighbor_nodes, 60},
+      {path_expand_neighbor_nodes, 80},
+      {path_expand_neighbor_nodes, 20},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 0}},
+     1u,
+     5u,
+     1,
+     264,
+     21,
+     45,
+     0},
+    {"tie keeps pending root",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     2,
+     6,
+     2,
+     1,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     0,
+     8,
+     1,
+     37,
+     15,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 0},
+      {path_expand_neighbor_nodes, 20},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
+     1u,
+     0u,
+     1,
+     285,
+     3,
+     45,
+     0},
+    {"root cheaper with wrapping key",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     -1,
+     2,
+     6,
+     2,
+     1,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     1,
+     77,
+     0,
+     39,
+     -2147483647,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 20},
+      {path_expand_neighbor_nodes, 0},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
+     1u,
+     0u,
+     1,
+     288,
+     6,
+     45,
+     0},
+    {"displaced root links to free chain",
+     {path_expand_neighbor_search, 0},
+     {path_expand_neighbor_parent, 0},
+     {path_expand_neighbor_cellarg, 0},
+     0,
+     {path_expand_neighbor_nodes, 0},
+     {path_expand_neighbor_heap, 0},
+     0,
+     3,
+     6,
+     2,
+     1,
+     {path_expand_neighbor_cells, 0},
+     16,
+     16,
+     {path_expand_neighbor_marks, 0},
+     0,
+     0,
+     {20, 21, 22, 23, 24, 25, 26, 27},
+     {10, 11, 12, 13, 14, 15, 16, 17},
+     0,
+     0,
+     48,
+     0,
+     0,
+     0,
+     4,
+     4,
+     0,
+     3,
+     0u,
+     0,
+     -1,
+     300,
+     1,
+     150,
+     98,
+     0,
+     0,
+     0,
+     21,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_expand_neighbor_nodes, 40},
+      {path_expand_neighbor_nodes, 20},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100},
+      {path_expand_neighbor_nodes, 100}},
+     1u,
+     0u,
+     1,
+     294,
+     12,
+     45,
+     0},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -1830,86 +2677,162 @@ inline constexpr PathExpandNeighborChange path_expand_neighbor_changes[] = {
     {path_expand_neighbor_nodes, 4, 0x04},   {path_expand_neighbor_nodes, 6, 0x03},
     {path_expand_neighbor_nodes, 8, 0x4e},   {path_expand_neighbor_nodes, 12, 0x4e},
     {path_expand_neighbor_nodes, 16, 0x30},  {path_expand_neighbor_nodes, 18, 0x04},
-    {path_expand_neighbor_cells, 208, 0x01}, {path_expand_neighbor_marks, 0, 0x40},
-    {path_expand_neighbor_search, 12, 0x01}, {path_expand_neighbor_search, 20, 0x01},
-    {path_expand_neighbor_nodes, 4, 0x03},   {path_expand_neighbor_nodes, 6, 0x03},
-    {path_expand_neighbor_nodes, 8, 0x50},   {path_expand_neighbor_nodes, 12, 0x50},
-    {path_expand_neighbor_nodes, 16, 0x30},  {path_expand_neighbor_nodes, 18, 0x01},
+    {path_expand_neighbor_heap, 0, 0x00},    {path_expand_neighbor_cells, 208, 0x01},
+    {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_search, 12, 0x01},
+    {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x03},
+    {path_expand_neighbor_nodes, 6, 0x03},   {path_expand_neighbor_nodes, 8, 0x50},
+    {path_expand_neighbor_nodes, 12, 0x50},  {path_expand_neighbor_nodes, 16, 0x30},
+    {path_expand_neighbor_nodes, 18, 0x01},  {path_expand_neighbor_heap, 0, 0x00},
     {path_expand_neighbor_cells, 204, 0x01}, {path_expand_neighbor_cells, 205, 0x01},
     {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_search, 12, 0x01},
     {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x03},
     {path_expand_neighbor_nodes, 6, 0x04},   {path_expand_neighbor_nodes, 8, 0x52},
     {path_expand_neighbor_nodes, 12, 0x52},  {path_expand_neighbor_nodes, 16, 0x30},
-    {path_expand_neighbor_nodes, 18, 0x01},  {path_expand_neighbor_cells, 268, 0x01},
-    {path_expand_neighbor_cells, 269, 0x02}, {path_expand_neighbor_marks, 1, 0x01},
-    {path_expand_neighbor_search, 12, 0x01}, {path_expand_neighbor_search, 20, 0x01},
-    {path_expand_neighbor_nodes, 4, 0x03},   {path_expand_neighbor_nodes, 6, 0x05},
-    {path_expand_neighbor_nodes, 8, 0x54},   {path_expand_neighbor_nodes, 12, 0x54},
-    {path_expand_neighbor_nodes, 16, 0x30},  {path_expand_neighbor_nodes, 18, 0x01},
+    {path_expand_neighbor_nodes, 18, 0x01},  {path_expand_neighbor_heap, 0, 0x00},
+    {path_expand_neighbor_cells, 268, 0x01}, {path_expand_neighbor_cells, 269, 0x02},
+    {path_expand_neighbor_marks, 1, 0x01},   {path_expand_neighbor_search, 12, 0x01},
+    {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x03},
+    {path_expand_neighbor_nodes, 6, 0x05},   {path_expand_neighbor_nodes, 8, 0x54},
+    {path_expand_neighbor_nodes, 12, 0x54},  {path_expand_neighbor_nodes, 16, 0x30},
+    {path_expand_neighbor_nodes, 18, 0x01},  {path_expand_neighbor_heap, 0, 0x00},
     {path_expand_neighbor_cells, 332, 0x01}, {path_expand_neighbor_cells, 333, 0x03},
     {path_expand_neighbor_marks, 1, 0x04},   {path_expand_neighbor_search, 12, 0x01},
     {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x04},
     {path_expand_neighbor_nodes, 6, 0x05},   {path_expand_neighbor_nodes, 8, 0x56},
     {path_expand_neighbor_nodes, 12, 0x56},  {path_expand_neighbor_nodes, 16, 0x30},
-    {path_expand_neighbor_nodes, 18, 0x01},  {path_expand_neighbor_cells, 336, 0x01},
-    {path_expand_neighbor_cells, 337, 0x04}, {path_expand_neighbor_marks, 1, 0x04},
-    {path_expand_neighbor_search, 12, 0x01}, {path_expand_neighbor_search, 20, 0x01},
-    {path_expand_neighbor_nodes, 4, 0x05},   {path_expand_neighbor_nodes, 6, 0x05},
-    {path_expand_neighbor_nodes, 8, 0x58},   {path_expand_neighbor_nodes, 12, 0x58},
-    {path_expand_neighbor_nodes, 16, 0x30},  {path_expand_neighbor_nodes, 18, 0x01},
+    {path_expand_neighbor_nodes, 18, 0x01},  {path_expand_neighbor_heap, 0, 0x00},
+    {path_expand_neighbor_cells, 336, 0x01}, {path_expand_neighbor_cells, 337, 0x04},
+    {path_expand_neighbor_marks, 1, 0x04},   {path_expand_neighbor_search, 12, 0x01},
+    {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x05},
+    {path_expand_neighbor_nodes, 6, 0x05},   {path_expand_neighbor_nodes, 8, 0x58},
+    {path_expand_neighbor_nodes, 12, 0x58},  {path_expand_neighbor_nodes, 16, 0x30},
+    {path_expand_neighbor_nodes, 18, 0x01},  {path_expand_neighbor_heap, 0, 0x00},
     {path_expand_neighbor_cells, 340, 0x01}, {path_expand_neighbor_cells, 341, 0x05},
     {path_expand_neighbor_marks, 1, 0x04},   {path_expand_neighbor_search, 12, 0x01},
     {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x05},
     {path_expand_neighbor_nodes, 6, 0x04},   {path_expand_neighbor_nodes, 8, 0x5a},
     {path_expand_neighbor_nodes, 12, 0x5a},  {path_expand_neighbor_nodes, 16, 0x30},
-    {path_expand_neighbor_nodes, 18, 0x01},  {path_expand_neighbor_cells, 276, 0x01},
-    {path_expand_neighbor_cells, 277, 0x06}, {path_expand_neighbor_marks, 1, 0x01},
-    {path_expand_neighbor_search, 12, 0x01}, {path_expand_neighbor_search, 20, 0x01},
-    {path_expand_neighbor_nodes, 4, 0x05},   {path_expand_neighbor_nodes, 6, 0x03},
-    {path_expand_neighbor_nodes, 8, 0x5c},   {path_expand_neighbor_nodes, 12, 0x5c},
-    {path_expand_neighbor_nodes, 16, 0x30},  {path_expand_neighbor_nodes, 18, 0x01},
+    {path_expand_neighbor_nodes, 18, 0x01},  {path_expand_neighbor_heap, 0, 0x00},
+    {path_expand_neighbor_cells, 276, 0x01}, {path_expand_neighbor_cells, 277, 0x06},
+    {path_expand_neighbor_marks, 1, 0x01},   {path_expand_neighbor_search, 12, 0x01},
+    {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x05},
+    {path_expand_neighbor_nodes, 6, 0x03},   {path_expand_neighbor_nodes, 8, 0x5c},
+    {path_expand_neighbor_nodes, 12, 0x5c},  {path_expand_neighbor_nodes, 16, 0x30},
+    {path_expand_neighbor_nodes, 18, 0x01},  {path_expand_neighbor_heap, 0, 0x00},
     {path_expand_neighbor_cells, 212, 0x01}, {path_expand_neighbor_cells, 213, 0x07},
     {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_cells, 208, 0x03},
     {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_search, 12, 0x01},
     {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x04},
     {path_expand_neighbor_nodes, 6, 0x03},   {path_expand_neighbor_nodes, 8, 0x50},
     {path_expand_neighbor_nodes, 12, 0x50},  {path_expand_neighbor_nodes, 16, 0x50},
-    {path_expand_neighbor_nodes, 18, 0x03},  {path_expand_neighbor_cells, 208, 0x41},
-    {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_search, 12, 0x01},
-    {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x03},
-    {path_expand_neighbor_nodes, 6, 0x03},   {path_expand_neighbor_nodes, 8, 0x07},
-    {path_expand_neighbor_nodes, 12, 0x07},  {path_expand_neighbor_nodes, 18, 0x01},
+    {path_expand_neighbor_nodes, 18, 0x03},  {path_expand_neighbor_heap, 0, 0x00},
+    {path_expand_neighbor_cells, 208, 0x41}, {path_expand_neighbor_marks, 0, 0x40},
+    {path_expand_neighbor_search, 12, 0x01}, {path_expand_neighbor_search, 20, 0x01},
+    {path_expand_neighbor_nodes, 4, 0x03},   {path_expand_neighbor_nodes, 6, 0x03},
+    {path_expand_neighbor_nodes, 8, 0x07},   {path_expand_neighbor_nodes, 12, 0x07},
+    {path_expand_neighbor_nodes, 18, 0x01},  {path_expand_neighbor_heap, 0, 0x00},
     {path_expand_neighbor_cells, 204, 0x01}, {path_expand_neighbor_cells, 205, 0x01},
     {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_search, 12, 0x01},
     {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x03},
     {path_expand_neighbor_nodes, 6, 0x03},   {path_expand_neighbor_nodes, 8, 0x09},
     {path_expand_neighbor_nodes, 12, 0x09},  {path_expand_neighbor_nodes, 18, 0x01},
-    {path_expand_neighbor_cells, 204, 0x01}, {path_expand_neighbor_cells, 205, 0x01},
-    {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_nodes, 0, 0x01},
-    {path_expand_neighbor_nodes, 20, 0x00},  {path_expand_neighbor_nodes, 28, 0x00},
-    {path_expand_neighbor_nodes, 32, 0xce},  {path_expand_neighbor_nodes, 33, 0xff},
-    {path_expand_neighbor_nodes, 34, 0xff},  {path_expand_neighbor_nodes, 35, 0xff},
-    {path_expand_neighbor_nodes, 38, 0x01},  {path_expand_neighbor_nodes, 28, 0x03},
-    {path_expand_neighbor_nodes, 32, 0x17},  {path_expand_neighbor_nodes, 38, 0x01},
-    {path_expand_neighbor_search, 8, 0x00},  {path_expand_neighbor_search, 9, 0x00},
+    {path_expand_neighbor_heap, 0, 0x00},    {path_expand_neighbor_cells, 204, 0x01},
+    {path_expand_neighbor_cells, 205, 0x01}, {path_expand_neighbor_marks, 0, 0x40},
+    {path_expand_neighbor_nodes, 0, 0x01},   {path_expand_neighbor_nodes, 20, 0x00},
+    {path_expand_neighbor_nodes, 28, 0x00},  {path_expand_neighbor_nodes, 32, 0xce},
+    {path_expand_neighbor_nodes, 33, 0xff},  {path_expand_neighbor_nodes, 34, 0xff},
+    {path_expand_neighbor_nodes, 35, 0xff},  {path_expand_neighbor_nodes, 38, 0x01},
+    {path_expand_neighbor_heap, 0, 0x14},    {path_expand_neighbor_heap, 4, 0x00},
+    {path_expand_neighbor_nodes, 28, 0x03},  {path_expand_neighbor_nodes, 32, 0x17},
+    {path_expand_neighbor_nodes, 38, 0x01},  {path_expand_neighbor_search, 8, 0x00},
+    {path_expand_neighbor_search, 9, 0x00},  {path_expand_neighbor_search, 10, 0x00},
+    {path_expand_neighbor_search, 11, 0x00}, {path_expand_neighbor_search, 20, 0x01},
+    {path_expand_neighbor_search, 24, 0x00}, {path_expand_neighbor_nodes, 0, 0xff},
+    {path_expand_neighbor_nodes, 1, 0xff},   {path_expand_neighbor_nodes, 2, 0xff},
+    {path_expand_neighbor_nodes, 3, 0xff},   {path_expand_neighbor_nodes, 20, 0x00},
+    {path_expand_neighbor_nodes, 28, 0x00},  {path_expand_neighbor_nodes, 32, 0xce},
+    {path_expand_neighbor_nodes, 33, 0xff},  {path_expand_neighbor_nodes, 34, 0xff},
+    {path_expand_neighbor_nodes, 35, 0xff},  {path_expand_neighbor_nodes, 38, 0x06},
+    {path_expand_neighbor_heap, 0, 0x14},    {path_expand_neighbor_heap, 4, 0x00},
+    {path_expand_neighbor_search, 12, 0x01}, {path_expand_neighbor_search, 20, 0x01},
+    {path_expand_neighbor_nodes, 4, 0x04},   {path_expand_neighbor_nodes, 6, 0x03},
+    {path_expand_neighbor_nodes, 8, 0x50},   {path_expand_neighbor_nodes, 12, 0x50},
+    {path_expand_neighbor_nodes, 16, 0x50},  {path_expand_neighbor_nodes, 18, 0x03},
+    {path_expand_neighbor_heap, 0, 0x00},    {path_expand_neighbor_cells, 208, 0x45},
+    {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_search, 8, 0x01},
+    {path_expand_neighbor_search, 20, 0x04}, {path_expand_neighbor_nodes, 40, 0x01},
+    {path_expand_neighbor_nodes, 60, 0x03},  {path_expand_neighbor_nodes, 80, 0x00},
+    {path_expand_neighbor_nodes, 84, 0x04},  {path_expand_neighbor_nodes, 86, 0x03},
+    {path_expand_neighbor_nodes, 88, 0x4e},  {path_expand_neighbor_nodes, 89, 0x00},
+    {path_expand_neighbor_nodes, 92, 0x4e},  {path_expand_neighbor_nodes, 96, 0x30},
+    {path_expand_neighbor_nodes, 98, 0x04},  {path_expand_neighbor_heap, 0, 0x50},
+    {path_expand_neighbor_heap, 4, 0x28},    {path_expand_neighbor_heap, 12, 0x3c},
+    {path_expand_neighbor_cells, 208, 0x01}, {path_expand_neighbor_cells, 210, 0x04},
+    {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_search, 12, 0x04},
+    {path_expand_neighbor_search, 20, 0x04}, {path_expand_neighbor_nodes, 60, 0x03},
+    {path_expand_neighbor_nodes, 64, 0x04},  {path_expand_neighbor_nodes, 66, 0x03},
+    {path_expand_neighbor_nodes, 68, 0x4e},  {path_expand_neighbor_nodes, 72, 0x4e},
+    {path_expand_neighbor_nodes, 76, 0x30},  {path_expand_neighbor_nodes, 78, 0x04},
+    {path_expand_neighbor_heap, 12, 0x3c},   {path_expand_neighbor_cells, 208, 0x01},
+    {path_expand_neighbor_cells, 210, 0x03}, {path_expand_neighbor_marks, 0, 0x40},
+    {path_expand_neighbor_search, 24, 0x00}, {path_expand_neighbor_nodes, 0, 0x01},
+    {path_expand_neighbor_nodes, 20, 0x00},  {path_expand_neighbor_nodes, 60, 0x03},
+    {path_expand_neighbor_nodes, 64, 0x04},  {path_expand_neighbor_nodes, 66, 0x03},
+    {path_expand_neighbor_nodes, 68, 0x4e},  {path_expand_neighbor_nodes, 72, 0x4e},
+    {path_expand_neighbor_nodes, 73, 0x00},  {path_expand_neighbor_nodes, 74, 0x00},
+    {path_expand_neighbor_nodes, 75, 0x00},  {path_expand_neighbor_nodes, 76, 0x30},
+    {path_expand_neighbor_nodes, 78, 0x04},  {path_expand_neighbor_heap, 0, 0x14},
+    {path_expand_neighbor_heap, 4, 0x00},    {path_expand_neighbor_heap, 12, 0x3c},
+    {path_expand_neighbor_cells, 208, 0x01}, {path_expand_neighbor_cells, 210, 0x03},
+    {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_search, 24, 0x00},
+    {path_expand_neighbor_nodes, 4, 0x04},   {path_expand_neighbor_nodes, 6, 0x03},
+    {path_expand_neighbor_nodes, 8, 0x4e},   {path_expand_neighbor_nodes, 12, 0x4e},
+    {path_expand_neighbor_nodes, 13, 0x00},  {path_expand_neighbor_nodes, 14, 0x00},
+    {path_expand_neighbor_nodes, 15, 0x00},  {path_expand_neighbor_nodes, 16, 0x30},
+    {path_expand_neighbor_nodes, 18, 0x04},  {path_expand_neighbor_cells, 208, 0x01},
+    {path_expand_neighbor_marks, 0, 0x40},   {path_expand_neighbor_search, 12, 0x02},
+    {path_expand_neighbor_search, 16, 0x11}, {path_expand_neighbor_search, 20, 0x02},
+    {path_expand_neighbor_nodes, 0, 0x01},   {path_expand_neighbor_nodes, 24, 0x04},
+    {path_expand_neighbor_nodes, 26, 0x03},  {path_expand_neighbor_nodes, 28, 0x4e},
+    {path_expand_neighbor_nodes, 32, 0x4e},  {path_expand_neighbor_nodes, 36, 0x30},
+    {path_expand_neighbor_nodes, 38, 0x04},  {path_expand_neighbor_heap, 0, 0x14},
+    {path_expand_neighbor_heap, 4, 0x00},    {path_expand_neighbor_cells, 208, 0x01},
+    {path_expand_neighbor_cells, 210, 0x01}, {path_expand_neighbor_marks, 0, 0x40},
+    {path_expand_neighbor_search, 12, 0x02}, {path_expand_neighbor_search, 16, 0x11},
+    {path_expand_neighbor_search, 20, 0x02}, {path_expand_neighbor_nodes, 20, 0x01},
+    {path_expand_neighbor_nodes, 24, 0x04},  {path_expand_neighbor_nodes, 26, 0x03},
+    {path_expand_neighbor_nodes, 28, 0x30},  {path_expand_neighbor_nodes, 32, 0x30},
+    {path_expand_neighbor_nodes, 36, 0x30},  {path_expand_neighbor_nodes, 38, 0x01},
+    {path_expand_neighbor_heap, 4, 0x14},    {path_expand_neighbor_cells, 208, 0x01},
+    {path_expand_neighbor_cells, 210, 0x01}, {path_expand_neighbor_marks, 0, 0x40},
+    {path_expand_neighbor_search, 8, 0x02},  {path_expand_neighbor_search, 9, 0x00},
     {path_expand_neighbor_search, 10, 0x00}, {path_expand_neighbor_search, 11, 0x00},
-    {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_search, 24, 0x00},
-    {path_expand_neighbor_nodes, 0, 0xff},   {path_expand_neighbor_nodes, 1, 0xff},
-    {path_expand_neighbor_nodes, 2, 0xff},   {path_expand_neighbor_nodes, 3, 0xff},
-    {path_expand_neighbor_nodes, 20, 0x00},  {path_expand_neighbor_nodes, 28, 0x00},
-    {path_expand_neighbor_nodes, 32, 0xce},  {path_expand_neighbor_nodes, 33, 0xff},
-    {path_expand_neighbor_nodes, 34, 0xff},  {path_expand_neighbor_nodes, 35, 0xff},
-    {path_expand_neighbor_nodes, 38, 0x06},  {path_expand_neighbor_search, 12, 0x01},
-    {path_expand_neighbor_search, 20, 0x01}, {path_expand_neighbor_nodes, 4, 0x04},
-    {path_expand_neighbor_nodes, 6, 0x03},   {path_expand_neighbor_nodes, 8, 0x50},
-    {path_expand_neighbor_nodes, 12, 0x50},  {path_expand_neighbor_nodes, 16, 0x50},
-    {path_expand_neighbor_nodes, 18, 0x03},  {path_expand_neighbor_cells, 208, 0x45},
-    {path_expand_neighbor_marks, 0, 0x40},
+    {path_expand_neighbor_search, 20, 0x05}, {path_expand_neighbor_search, 24, 0x00},
+    {path_expand_neighbor_nodes, 0, 0x03},   {path_expand_neighbor_nodes, 20, 0x00},
+    {path_expand_neighbor_nodes, 28, 0x1e},  {path_expand_neighbor_nodes, 32, 0xde},
+    {path_expand_neighbor_nodes, 33, 0xff},  {path_expand_neighbor_nodes, 34, 0xff},
+    {path_expand_neighbor_nodes, 35, 0xff},  {path_expand_neighbor_nodes, 38, 0x04},
+    {path_expand_neighbor_nodes, 40, 0xff},  {path_expand_neighbor_nodes, 41, 0xff},
+    {path_expand_neighbor_nodes, 42, 0xff},  {path_expand_neighbor_nodes, 43, 0xff},
+    {path_expand_neighbor_heap, 0, 0x14},    {path_expand_neighbor_heap, 12, 0x00},
+    {path_expand_neighbor_cells, 209, 0x00}, {path_expand_neighbor_nodes, 28, 0x1e},
+    {path_expand_neighbor_nodes, 32, 0x08},  {path_expand_neighbor_nodes, 38, 0x04},
+    {path_expand_neighbor_nodes, 28, 0x1e},  {path_expand_neighbor_nodes, 32, 0xf8},
+    {path_expand_neighbor_nodes, 33, 0xff},  {path_expand_neighbor_nodes, 34, 0xff},
+    {path_expand_neighbor_nodes, 35, 0x7f},  {path_expand_neighbor_nodes, 38, 0x04},
+    {path_expand_neighbor_search, 8, 0x02},  {path_expand_neighbor_search, 20, 0x01},
+    {path_expand_neighbor_search, 24, 0x00}, {path_expand_neighbor_nodes, 20, 0x00},
+    {path_expand_neighbor_nodes, 28, 0x1e},  {path_expand_neighbor_nodes, 32, 0xea},
+    {path_expand_neighbor_nodes, 33, 0xff},  {path_expand_neighbor_nodes, 34, 0xff},
+    {path_expand_neighbor_nodes, 35, 0xff},  {path_expand_neighbor_nodes, 38, 0x04},
+    {path_expand_neighbor_heap, 0, 0x14},    {path_expand_neighbor_heap, 4, 0x28},
 };
 
 enum PathExpandNeighborCalled : uint8_t {
     path_expand_neighbor_calls_terrain,
-    path_expand_neighbor_calls_held
+    path_expand_neighbor_calls_held,
+    path_expand_neighbor_calls_reserve,
+    path_expand_neighbor_calls_release
 };
 
 /// Every call a case made to another routine, in order: which one, its arguments as it
@@ -1917,120 +2840,177 @@ enum PathExpandNeighborCalled : uint8_t {
 struct PathExpandNeighborCall {
     PathExpandNeighborCalled called{};
     uint8_t argument_count{};
-    PathExpandNeighborRef arguments[3]{};
+    PathExpandNeighborRef arguments[4]{};
     PathExpandNeighborRef result{};
 };
 
 inline constexpr PathExpandNeighborCall path_expand_neighbor_calls[] = {
     {path_expand_neighbor_calls_terrain,
-     3,
-     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}, {-1, 0}},
      {-1, 4}},
     {path_expand_neighbor_calls_held,
      3,
      {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
      {-1, 10}},
     {path_expand_neighbor_calls_terrain,
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 3}, {-1, 1}},
+     {-1, 4}},
+    {path_expand_neighbor_calls_held,
      3,
      {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 3}},
-     {-1, 4}},
-    {path_expand_neighbor_calls_held,
-     3,
-     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 3}},
      {-1, 10}},
     {path_expand_neighbor_calls_terrain,
-     3,
-     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 4}},
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 4}, {-1, 2}},
      {-1, 4}},
     {path_expand_neighbor_calls_held,
      3,
      {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 4}},
      {-1, 10}},
     {path_expand_neighbor_calls_terrain,
-     3,
-     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 5}},
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 5}, {-1, 3}},
      {-1, 4}},
     {path_expand_neighbor_calls_held,
      3,
      {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 5}},
      {-1, 10}},
     {path_expand_neighbor_calls_terrain,
-     3,
-     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 5}},
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 5}, {-1, 4}},
      {-1, 4}},
     {path_expand_neighbor_calls_held,
      3,
      {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 5}},
      {-1, 10}},
     {path_expand_neighbor_calls_terrain,
-     3,
-     {{path_expand_neighbor_search, 0}, {-1, 5}, {-1, 5}},
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 5}, {-1, 5}, {-1, 5}},
      {-1, 4}},
     {path_expand_neighbor_calls_held,
      3,
      {{path_expand_neighbor_search, 0}, {-1, 5}, {-1, 5}},
      {-1, 10}},
     {path_expand_neighbor_calls_terrain,
-     3,
-     {{path_expand_neighbor_search, 0}, {-1, 5}, {-1, 4}},
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 5}, {-1, 4}, {-1, 6}},
      {-1, 4}},
     {path_expand_neighbor_calls_held,
      3,
      {{path_expand_neighbor_search, 0}, {-1, 5}, {-1, 4}},
      {-1, 10}},
     {path_expand_neighbor_calls_terrain,
-     3,
-     {{path_expand_neighbor_search, 0}, {-1, 5}, {-1, 3}},
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 5}, {-1, 3}, {-1, 7}},
      {-1, 4}},
     {path_expand_neighbor_calls_held,
      3,
      {{path_expand_neighbor_search, 0}, {-1, 5}, {-1, 3}},
      {-1, 10}},
     {path_expand_neighbor_calls_terrain,
-     3,
-     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}, {-1, 0}},
      {-1, 1}},
     {path_expand_neighbor_calls_terrain,
-     3,
-     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}, {-1, 0}},
      {-1, 5}},
     {path_expand_neighbor_calls_held,
      3,
      {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
      {-1, 10}},
     {path_expand_neighbor_calls_terrain,
-     3,
-     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 3}},
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 3}, {-1, 1}},
      {-1, 6}},
     {path_expand_neighbor_calls_held,
      3,
      {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 3}},
      {-1, 3}},
     {path_expand_neighbor_calls_terrain,
-     3,
-     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 3}},
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 3}, {-1, 1}},
      {-1, 6}},
     {path_expand_neighbor_calls_held,
      3,
      {{path_expand_neighbor_search, 0}, {-1, 3}, {-1, 3}},
      {-1, 3}},
     {path_expand_neighbor_calls_terrain,
-     3,
-     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}, {-1, 0}},
      {-1, 5}},
     {path_expand_neighbor_calls_held,
      3,
      {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
      {-1, 10}},
+    {path_expand_neighbor_calls_terrain,
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}, {-1, 0}},
+     {-1, 4}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     {-1, 10}},
+    {path_expand_neighbor_calls_terrain,
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}, {-1, 0}},
+     {-1, 4}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     {-1, 10}},
+    {path_expand_neighbor_calls_terrain,
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}, {-1, 0}},
+     {-1, 4}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     {-1, 10}},
+    {path_expand_neighbor_calls_terrain,
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}, {-1, 0}},
+     {-1, 4}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     {-1, 10}},
+    {path_expand_neighbor_calls_terrain,
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}, {-1, 0}},
+     {-1, 4}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     {-1, 10}},
+    {path_expand_neighbor_calls_reserve, 1, {{-1, 340}}, {path_expand_neighbor_nodes, 0}},
+    {path_expand_neighbor_calls_release, 1, {{path_expand_neighbor_nodes, 0}}, {-1, 0}},
+    {path_expand_neighbor_calls_reserve, 1, {{-1, 68}}, {path_expand_neighbor_heap, 0}},
+    {path_expand_neighbor_calls_release, 1, {{path_expand_neighbor_heap, 0}}, {-1, 0}},
+    {path_expand_neighbor_calls_terrain,
+     4,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}, {-1, 0}},
+     {-1, 4}},
+    {path_expand_neighbor_calls_held,
+     3,
+     {{path_expand_neighbor_search, 0}, {-1, 4}, {-1, 3}},
+     {-1, 10}},
+    {path_expand_neighbor_calls_reserve, 1, {{-1, 340}}, {path_expand_neighbor_nodes, 0}},
+    {path_expand_neighbor_calls_release, 1, {{path_expand_neighbor_nodes, 0}}, {-1, 0}},
+    {path_expand_neighbor_calls_reserve, 1, {{-1, 68}}, {path_expand_neighbor_heap, 0}},
+    {path_expand_neighbor_calls_release, 1, {{path_expand_neighbor_heap, 0}}, {-1, 0}},
 };
-// End of reference cases tsnmyqtmss.
+// End of reference cases gnjwmxgkgt.
 
-// Reference cases, generated: set mhxzrzqwrs, 7 cases. Do not edit by hand.
+// Reference cases, generated: set jnxvggtjht, 10 cases. Do not edit by hand.
 enum PathPopAndExpandBuffer : int8_t {
     path_pop_and_expand_search,
     path_pop_and_expand_nodes,
     path_pop_and_expand_heap,
-    path_pop_and_expand_cells
+    path_pop_and_expand_cells,
+    path_pop_and_expand_marks
 };
 
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -2046,6 +3026,8 @@ struct PathPopAndExpandCase {
     PathPopAndExpandRef search_nodes_ptr{};
     PathPopAndExpandRef search_heap_ptr{};
     int32_t search_free_head{};
+    int32_t search_node_high{};
+    int32_t search_node_cap{};
     int32_t search_heap_count{};
     int32_t search_root_pending{};
     PathPopAndExpandRef search_cells_ptr{};
@@ -2055,20 +3037,33 @@ struct PathPopAndExpandCase {
     int32_t search_weight{};
     int32_t search_expand_count{};
     int32_t search_expand_total{};
+    PathPopAndExpandRef search_marks_ptr{};
     int32_t nodes_n0_slot{};
     int16_t nodes_n0_x{};
     int16_t nodes_n0_y{};
     int32_t nodes_n1_slot{};
     int16_t nodes_n1_x{};
     int16_t nodes_n1_y{};
-    PathPopAndExpandRef heap_h0{};
-    PathPopAndExpandRef heap_h1{};
+    int32_t nodes_n0_key{};
+    int32_t nodes_n1_key{};
+    int32_t nodes_n2_slot{};
+    int32_t nodes_n2_key{};
+    int32_t nodes_n3_slot{};
+    int32_t nodes_n3_key{};
+    int32_t nodes_n4_slot{};
+    int32_t nodes_n4_key{};
+    int32_t nodes_n5_slot{};
+    int32_t nodes_n5_key{};
+    PathPopAndExpandRef heap_slots[6]{};
     uint8_t cells_goal_mark{};
     uint8_t cells_other_mark{};
     int32_t result{};
     /// Index into path_pop_and_expand_changes.
     uint32_t first_change{};
     uint32_t change_count{};
+    /// Index into path_pop_and_expand_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
 };
 
 inline constexpr PathPopAndExpandCase path_pop_and_expand_cases[] = {
@@ -2078,6 +3073,8 @@ inline constexpr PathPopAndExpandCase path_pop_and_expand_cases[] = {
      {path_pop_and_expand_heap, 0},
      -1,
      1,
+     6,
+     1,
      0,
      {path_pop_and_expand_cells, 0},
      8,
@@ -2086,25 +3083,44 @@ inline constexpr PathPopAndExpandCase path_pop_and_expand_cases[] = {
      0,
      3,
      3,
+     {path_pop_and_expand_marks, 0},
      0,
      1,
      1,
      0,
      0,
      0,
-     {path_pop_and_expand_nodes, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_pop_and_expand_nodes, 0},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100}},
      4u,
      0u,
      1,
      0,
-     5},
+     5,
+     0,
+     0},
     {"negative span",
      {path_pop_and_expand_search, 0},
      {path_pop_and_expand_nodes, 0},
      {path_pop_and_expand_heap, 0},
      -1,
      1,
+     6,
+     1,
      0,
      {path_pop_and_expand_cells, 0},
      8,
@@ -2113,24 +3129,43 @@ inline constexpr PathPopAndExpandCase path_pop_and_expand_cases[] = {
      0,
      0,
      0,
+     {path_pop_and_expand_marks, 0},
      0,
      1,
      1,
      0,
      0,
      0,
-     {path_pop_and_expand_nodes, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_pop_and_expand_nodes, 0},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100}},
      1u,
      0u,
      0,
      5,
-     4},
+     4,
+     0,
+     0},
     {"weight past 100",
      {path_pop_and_expand_search, 0},
      {path_pop_and_expand_nodes, 0},
      {path_pop_and_expand_heap, 0},
      -1,
+     1,
+     6,
      1,
      0,
      {path_pop_and_expand_cells, 0},
@@ -2140,25 +3175,44 @@ inline constexpr PathPopAndExpandCase path_pop_and_expand_cases[] = {
      3276799,
      100,
      100,
+     {path_pop_and_expand_marks, 0},
      0,
      1,
      1,
      0,
      0,
      0,
-     {path_pop_and_expand_nodes, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_pop_and_expand_nodes, 0},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100}},
      4u,
      0u,
      1,
      9,
-     8},
+     8,
+     0,
+     0},
     {"unlink the last node",
      {path_pop_and_expand_search, 0},
      {path_pop_and_expand_nodes, 0},
      {path_pop_and_expand_heap, 0},
      -1,
      1,
+     6,
+     1,
      1,
      {path_pop_and_expand_cells, 0},
      8,
@@ -2167,25 +3221,44 @@ inline constexpr PathPopAndExpandCase path_pop_and_expand_cases[] = {
      0,
      0,
      0,
+     {path_pop_and_expand_marks, 0},
      0,
      1,
      1,
      0,
      0,
      0,
-     {path_pop_and_expand_nodes, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_pop_and_expand_nodes, 0},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100}},
      4u,
      0u,
      1,
      17,
-     13},
+     13,
+     0,
+     0},
     {"unlink a node that is not last",
      {path_pop_and_expand_search, 0},
      {path_pop_and_expand_nodes, 0},
      {path_pop_and_expand_heap, 0},
      -1,
      2,
+     6,
+     2,
      1,
      {path_pop_and_expand_cells, 0},
      8,
@@ -2194,25 +3267,44 @@ inline constexpr PathPopAndExpandCase path_pop_and_expand_cases[] = {
      0,
      0,
      0,
+     {path_pop_and_expand_marks, 0},
      0,
      1,
      1,
      1,
      2,
      2,
-     {path_pop_and_expand_nodes, 0},
-     {path_pop_and_expand_nodes, 20},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_pop_and_expand_nodes, 0},
+      {path_pop_and_expand_nodes, 20},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100}},
      0u,
      4u,
      1,
      30,
-     14},
+     15,
+     0,
+     0},
     {"both expansion counts wrap",
      {path_pop_and_expand_search, 0},
      {path_pop_and_expand_nodes, 0},
      {path_pop_and_expand_heap, 0},
      -1,
      1,
+     6,
+     1,
      0,
      {path_pop_and_expand_cells, 0},
      8,
@@ -2221,24 +3313,43 @@ inline constexpr PathPopAndExpandCase path_pop_and_expand_cases[] = {
      0,
      2147483647,
      2147483647,
+     {path_pop_and_expand_marks, 0},
      0,
      1,
      1,
      0,
      0,
      0,
-     {path_pop_and_expand_nodes, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_pop_and_expand_nodes, 0},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100}},
      4u,
      0u,
      1,
-     44,
-     11},
+     45,
+     11,
+     0,
+     0},
     {"growth below cap",
      {path_pop_and_expand_search, 0},
      {path_pop_and_expand_nodes, 0},
      {path_pop_and_expand_heap, 0},
      -1,
+     1,
+     6,
      1,
      0,
      {path_pop_and_expand_cells, 0},
@@ -2248,19 +3359,174 @@ inline constexpr PathPopAndExpandCase path_pop_and_expand_cases[] = {
      120000,
      100,
      100,
+     {path_pop_and_expand_marks, 0},
      0,
      1,
      1,
      0,
      0,
      0,
-     {path_pop_and_expand_nodes, 0},
-     {-1, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_pop_and_expand_nodes, 0},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100}},
      4u,
      0u,
      1,
-     55,
-     7},
+     56,
+     7,
+     0,
+     0},
+    {"pending pop sifts tail past tied children",
+     {path_pop_and_expand_search, 0},
+     {path_pop_and_expand_nodes, 0},
+     {path_pop_and_expand_heap, 0},
+     -1,
+     6,
+     6,
+     6,
+     1,
+     {path_pop_and_expand_cells, 0},
+     8,
+     8,
+     -1,
+     0,
+     3,
+     3,
+     {path_pop_and_expand_marks, 0},
+     2,
+     1,
+     1,
+     3,
+     2,
+     2,
+     -20,
+     8,
+     1,
+     -20,
+     0,
+     -78,
+     4,
+     4,
+     5,
+     9,
+     {{path_pop_and_expand_nodes, 60},
+      {path_pop_and_expand_nodes, 40},
+      {path_pop_and_expand_nodes, 0},
+      {path_pop_and_expand_nodes, 20},
+      {path_pop_and_expand_nodes, 80},
+      {path_pop_and_expand_nodes, 100}},
+     4u,
+     0u,
+     0,
+     63,
+     18,
+     0,
+     0},
+    {"pending pop preserves prior free chain",
+     {path_pop_and_expand_search, 0},
+     {path_pop_and_expand_nodes, 0},
+     {path_pop_and_expand_heap, 0},
+     4,
+     5,
+     6,
+     4,
+     1,
+     {path_pop_and_expand_cells, 0},
+     8,
+     8,
+     0,
+     0,
+     3,
+     3,
+     {path_pop_and_expand_marks, 0},
+     1,
+     1,
+     1,
+     2,
+     2,
+     2,
+     5,
+     -3,
+     3,
+     8,
+     0,
+     -12,
+     -1,
+     17,
+     0,
+     0,
+     {{path_pop_and_expand_nodes, 60},
+      {path_pop_and_expand_nodes, 0},
+      {path_pop_and_expand_nodes, 20},
+      {path_pop_and_expand_nodes, 40},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100}},
+     0u,
+     4u,
+     1,
+     81,
+     11,
+     0,
+     0},
+    {"pop then reuse old root and free slot",
+     {path_pop_and_expand_search, 0},
+     {path_pop_and_expand_nodes, 0},
+     {path_pop_and_expand_heap, 0},
+     -1,
+     2,
+     6,
+     2,
+     1,
+     {path_pop_and_expand_cells, 0},
+     8,
+     8,
+     1,
+     0,
+     3,
+     3,
+     {path_pop_and_expand_marks, 0},
+     0,
+     1,
+     1,
+     1,
+     2,
+     2,
+     1,
+     2,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {{path_pop_and_expand_nodes, 0},
+      {path_pop_and_expand_nodes, 20},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100},
+      {path_pop_and_expand_nodes, 100}},
+     0u,
+     1u,
+     0,
+     92,
+     30,
+     0,
+     6},
 };
 
 /// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
@@ -2293,17 +3559,88 @@ inline constexpr PathPopAndExpandChange path_pop_and_expand_changes[] = {
     {path_pop_and_expand_search, 405, 0x01}, {path_pop_and_expand_nodes, 0, 0xff},
     {path_pop_and_expand_nodes, 1, 0xff},    {path_pop_and_expand_nodes, 2, 0xff},
     {path_pop_and_expand_nodes, 3, 0xff},    {path_pop_and_expand_nodes, 20, 0x00},
-    {path_pop_and_expand_search, 24, 0x01},  {path_pop_and_expand_search, 52, 0x01},
-    {path_pop_and_expand_search, 54, 0x01},  {path_pop_and_expand_search, 401, 0x00},
-    {path_pop_and_expand_search, 402, 0x00}, {path_pop_and_expand_search, 403, 0x00},
-    {path_pop_and_expand_search, 404, 0x80}, {path_pop_and_expand_search, 405, 0x00},
-    {path_pop_and_expand_search, 406, 0x00}, {path_pop_and_expand_search, 407, 0x00},
-    {path_pop_and_expand_search, 408, 0x80}, {path_pop_and_expand_search, 24, 0x01},
+    {path_pop_and_expand_heap, 0, 0x14},     {path_pop_and_expand_search, 24, 0x01},
     {path_pop_and_expand_search, 52, 0x01},  {path_pop_and_expand_search, 54, 0x01},
-    {path_pop_and_expand_search, 84, 0x4f},  {path_pop_and_expand_search, 85, 0xd7},
-    {path_pop_and_expand_search, 401, 0x65}, {path_pop_and_expand_search, 405, 0x65},
+    {path_pop_and_expand_search, 401, 0x00}, {path_pop_and_expand_search, 402, 0x00},
+    {path_pop_and_expand_search, 403, 0x00}, {path_pop_and_expand_search, 404, 0x80},
+    {path_pop_and_expand_search, 405, 0x00}, {path_pop_and_expand_search, 406, 0x00},
+    {path_pop_and_expand_search, 407, 0x00}, {path_pop_and_expand_search, 408, 0x80},
+    {path_pop_and_expand_search, 24, 0x01},  {path_pop_and_expand_search, 52, 0x01},
+    {path_pop_and_expand_search, 54, 0x01},  {path_pop_and_expand_search, 84, 0x4f},
+    {path_pop_and_expand_search, 85, 0xd7},  {path_pop_and_expand_search, 401, 0x65},
+    {path_pop_and_expand_search, 405, 0x65}, {path_pop_and_expand_search, 8, 0x03},
+    {path_pop_and_expand_search, 9, 0x00},   {path_pop_and_expand_search, 10, 0x00},
+    {path_pop_and_expand_search, 11, 0x00},  {path_pop_and_expand_search, 20, 0x05},
+    {path_pop_and_expand_search, 401, 0x04}, {path_pop_and_expand_search, 405, 0x04},
+    {path_pop_and_expand_nodes, 40, 0x00},   {path_pop_and_expand_nodes, 60, 0xff},
+    {path_pop_and_expand_nodes, 61, 0xff},   {path_pop_and_expand_nodes, 62, 0xff},
+    {path_pop_and_expand_nodes, 63, 0xff},   {path_pop_and_expand_nodes, 80, 0x01},
+    {path_pop_and_expand_nodes, 100, 0x04},  {path_pop_and_expand_heap, 0, 0x28},
+    {path_pop_and_expand_heap, 4, 0x50},     {path_pop_and_expand_heap, 16, 0x64},
+    {path_pop_and_expand_cells, 0, 0x02},    {path_pop_and_expand_search, 8, 0x03},
+    {path_pop_and_expand_search, 20, 0x03},  {path_pop_and_expand_search, 52, 0x02},
+    {path_pop_and_expand_search, 54, 0x02},  {path_pop_and_expand_search, 401, 0x04},
+    {path_pop_and_expand_search, 405, 0x04}, {path_pop_and_expand_nodes, 20, 0x00},
+    {path_pop_and_expand_nodes, 40, 0x02},   {path_pop_and_expand_nodes, 60, 0x04},
+    {path_pop_and_expand_heap, 0, 0x14},     {path_pop_and_expand_heap, 8, 0x28},
+    {path_pop_and_expand_search, 12, 0x03},  {path_pop_and_expand_search, 20, 0x03},
+    {path_pop_and_expand_search, 24, 0x00},  {path_pop_and_expand_search, 401, 0x04},
+    {path_pop_and_expand_search, 405, 0x04}, {path_pop_and_expand_nodes, 0, 0x01},
+    {path_pop_and_expand_nodes, 4, 0x02},    {path_pop_and_expand_nodes, 12, 0x00},
+    {path_pop_and_expand_nodes, 18, 0x01},   {path_pop_and_expand_nodes, 20, 0x00},
+    {path_pop_and_expand_nodes, 24, 0x03},   {path_pop_and_expand_nodes, 26, 0x01},
+    {path_pop_and_expand_nodes, 32, 0x00},   {path_pop_and_expand_nodes, 38, 0x01},
+    {path_pop_and_expand_nodes, 40, 0x02},   {path_pop_and_expand_nodes, 44, 0x01},
+    {path_pop_and_expand_nodes, 46, 0x01},   {path_pop_and_expand_nodes, 58, 0x01},
+    {path_pop_and_expand_heap, 0, 0x14},     {path_pop_and_expand_heap, 4, 0x00},
+    {path_pop_and_expand_heap, 8, 0x28},     {path_pop_and_expand_cells, 36, 0x01},
+    {path_pop_and_expand_cells, 37, 0x01},   {path_pop_and_expand_cells, 38, 0x02},
+    {path_pop_and_expand_cells, 40, 0x01},   {path_pop_and_expand_cells, 44, 0x01},
+    {path_pop_and_expand_cells, 45, 0x07},   {path_pop_and_expand_cells, 46, 0x01},
+    {path_pop_and_expand_cells, 72, 0x02},   {path_pop_and_expand_marks, 0, 0x02},
 };
-// End of reference cases mhxzrzqwrs.
+
+enum PathPopAndExpandCalled : uint8_t {
+    path_pop_and_expand_calls_terrain,
+    path_pop_and_expand_calls_held
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PathPopAndExpandCall {
+    PathPopAndExpandCalled called{};
+    uint8_t argument_count{};
+    PathPopAndExpandRef arguments[4]{};
+    PathPopAndExpandRef result{};
+};
+
+inline constexpr PathPopAndExpandCall path_pop_and_expand_calls[] = {
+    {path_pop_and_expand_calls_terrain,
+     4,
+     {{path_pop_and_expand_search, 0}, {-1, 3}, {-1, 1}, {-1, 7}},
+     {-1, 4}},
+    {path_pop_and_expand_calls_held,
+     3,
+     {{path_pop_and_expand_search, 0}, {-1, 3}, {-1, 1}},
+     {-1, 10}},
+    {path_pop_and_expand_calls_terrain,
+     4,
+     {{path_pop_and_expand_search, 0}, {-1, 2}, {-1, 1}, {-1, 0}},
+     {-1, 4}},
+    {path_pop_and_expand_calls_held,
+     3,
+     {{path_pop_and_expand_search, 0}, {-1, 2}, {-1, 1}},
+     {-1, 10}},
+    {path_pop_and_expand_calls_terrain,
+     4,
+     {{path_pop_and_expand_search, 0}, {-1, 1}, {-1, 1}, {-1, 1}},
+     {-1, 4}},
+    {path_pop_and_expand_calls_held,
+     3,
+     {{path_pop_and_expand_search, 0}, {-1, 1}, {-1, 1}},
+     {-1, 10}},
+};
+// End of reference cases jnxvggtjht.
 
 // Reference cases, generated: set smhtppqhxh, 4 cases. Do not edit by hand.
 enum PathTraceWaypointsBuffer : int8_t {
@@ -4414,120 +5751,57 @@ void expect_recorded(
 struct NodePack {
     std::vector<map::SearchNode> nodes{};
     std::vector<int32_t> heap{};
-    int32_t sift_calls{};
-    int32_t up_index{-1};
-
-    static void sift_up(
-        void* context,
-        map::PathSearch&,
-        std::span<map::SearchNode> nodes,
-        std::span<int32_t> heap,
-        int32_t index
-    ) {
-        static_cast<NodePack*>(context)->up_index = index;
-        while (index > 0) {
-            const auto child = static_cast<std::size_t>(index);
-            const auto parent = (child - 1) / 2;
-            auto& lower = nodes[static_cast<std::size_t>(heap[child])];
-            auto& upper = nodes[static_cast<std::size_t>(heap[parent])];
-            if (lower.key >= upper.key) {
-                break;
-            }
-            std::swap(heap[child], heap[parent]);
-            upper.heap_slot = index;
-            index = static_cast<int32_t>(parent);
-            lower.heap_slot = index;
-        }
-    }
-
-    static void remove_at(
-        void* context,
-        map::PathSearch& search,
-        std::span<map::SearchNode> nodes,
-        std::span<int32_t> heap,
-        int32_t index
-    ) {
-        const auto pos = static_cast<std::size_t>(index);
-        const int32_t slot = heap[pos];
-        nodes[static_cast<std::size_t>(slot)].heap_slot = search.free_head;
-        search.free_head = slot;
-        --search.heap_count;
-        if (index < search.heap_count) {
-            heap[pos] = heap[static_cast<std::size_t>(search.heap_count)];
-            nodes[static_cast<std::size_t>(heap[pos])].heap_slot = index;
-            // Each removal case leaves only one entry to sift.
-            static_cast<NodePack*>(context)->sift_calls += 1;
-            OA_CHECK(search.heap_count == 1);
-        }
-    }
-
-    int32_t grow_calls{};
 
     void reset(std::size_t node_count, std::size_t heap_count) {
         nodes.assign(node_count, {});
         heap.assign(heap_count, 0);
-        up_index = -1;
-        sift_calls = 0;
-        grow_calls = 0;
     }
 
     [[nodiscard]] SearchStores
     stores(std::span<map::SearchCell> cells, std::span<uint32_t> touched) {
-        SearchStores out{};
-        out.cells = cells;
-        out.touched = touched;
-        out.nodes = nodes;
-        out.heap = heap;
-        out.heap_context = this;
-        out.sift_up = sift_up;
-        out.remove_at = remove_at;
-        return out;
+        return {cells, touched, nodes, heap};
     }
 };
 
-void count_sift(
-    void* context, map::PathSearch&, std::span<map::SearchNode>, std::span<int32_t>, int32_t
-) {
-    static_cast<NodePack*>(context)->sift_calls += 1;
-}
-
-void grow_to_seventeen(
-    void* context, map::PathSearch& search, std::span<map::SearchNode>, std::span<int32_t>
-) {
-    static_cast<NodePack*>(context)->grow_calls += 1;
-    search.node_capacity = 17;
-}
-
-constexpr int8_t k_step_dx[8] = {0, -1, -1, -1, 0, 1, 1, 1};
-constexpr int8_t k_step_dy[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
-
+/// Checks the full argument list in sequence before answering the cell probe.
+template <class Call, auto Terrain, auto Held>
 struct ExpandAnswers {
-    const PathExpandNeighborCall* calls{};
+    const Call* calls{};
     uint32_t cursor{};
     uint32_t end{};
-};
+    map::PathSearch* search{};
+    int8_t owner{};
 
-int32_t take_expand(ExpandAnswers& answers, PathExpandNeighborCalled which) {
-    if (answers.cursor >= answers.end) {
-        OA_CHECK(answers.cursor < answers.end);
-        return 0;
+    int32_t take(void* object, int32_t x, int32_t y, int32_t direction, bool terrain) {
+        if (cursor >= end) {
+            OA_CHECK(cursor < end);
+            return 0;
+        }
+        const auto& call = calls[cursor++];
+        OA_CHECK(call.called == (terrain ? Terrain : Held));
+        OA_CHECK(call.argument_count == (terrain ? 4 : 3));
+        OA_CHECK(object == search);
+        OA_CHECK(call.arguments[0].buffer == owner && call.arguments[0].offset == 0);
+        OA_CHECK(call.arguments[1].buffer == -1 && call.arguments[1].offset == x);
+        OA_CHECK(call.arguments[2].buffer == -1 && call.arguments[2].offset == y);
+        if (terrain) {
+            OA_CHECK(call.arguments[3].buffer == -1 && call.arguments[3].offset == direction);
+        }
+        OA_CHECK(call.result.buffer == -1);
+        return static_cast<int32_t>(call.result.offset);
     }
-    const PathExpandNeighborCall& call = answers.calls[answers.cursor];
-    OA_CHECK(call.called == which);
-    OA_CHECK(call.result.buffer < 0);
-    answers.cursor += 1;
-    return static_cast<int32_t>(call.result.offset);
-}
 
-int32_t expand_terrain(void* context, map::PathSearch&, int32_t, int32_t, int32_t) {
-    return take_expand(*static_cast<ExpandAnswers*>(context), path_expand_neighbor_calls_terrain);
-}
+    static int32_t
+    probe(void* context, map::PathSearch& object, int32_t x, int32_t y, int32_t direction) {
+        return static_cast<ExpandAnswers*>(context)->take(&object, x, y, direction, true);
+    }
 
-uint32_t expand_held(void* context, void*, uint32_t, uint32_t) {
-    return static_cast<uint32_t>(
-        take_expand(*static_cast<ExpandAnswers*>(context), path_expand_neighbor_calls_held)
-    );
-}
+    static uint32_t cost(void* context, void* object, uint32_t x, uint32_t y) {
+        return static_cast<uint32_t>(static_cast<ExpandAnswers*>(context)->take(
+            object, static_cast<int32_t>(x), static_cast<int32_t>(y), 0, false
+        ));
+    }
+};
 
 struct CallCount {
     int32_t terrain{};
@@ -4557,14 +5831,6 @@ void on_release(void* context, uint32_t touched, uint32_t cells, uint32_t nodes,
     freed.cells = cells;
     freed.nodes = nodes;
     freed.heap = heap;
-}
-
-[[nodiscard]] int32_t heap_index(int8_t buffer, int64_t offset) {
-    if (buffer < 0) {
-        return -1;
-    }
-    OA_CHECK(offset % 0x14 == 0);
-    return static_cast<int32_t>(offset / 0x14);
 }
 
 void check_mark() {
@@ -4805,9 +6071,30 @@ void check_release_match() {
     }
 }
 
-void check_expand() {
-    for (const PathExpandNeighborCase& item : path_expand_neighbor_cases) {
-        map::PathSearch search{};
+/// Uses the node buffer as the origin for all heap entries, including
+/// inactive slots. Every entry a case changes starts in that same buffer.
+[[nodiscard]] std::vector<uint32_t> heap_offsets(const std::vector<int32_t>& heap) {
+    std::vector<uint32_t> offsets;
+    for (const auto slot : heap) {
+        OA_CHECK(slot >= 0 && slot < 17);
+        offsets.push_back(static_cast<uint32_t>(slot) * 20u);
+    }
+    return offsets;
+}
+
+/// Holds the complete before and after records for an expansion.
+struct SearchReplay {
+    map::PathSearch search{};
+    NodePack pack{};
+    std::vector<map::SearchCell> cells{};
+    std::vector<uint32_t> marks = std::vector<uint32_t>(4);
+
+    template <class Case>
+    SearchReplay(const Case& item, std::size_t cell_count) : cells(cell_count) {
+        search.node_slot = static_cast<uint32_t>(item.search_nodes_ptr.buffer);
+        search.heap_slot = static_cast<uint32_t>(item.search_heap_ptr.buffer);
+        search.cells_slot = static_cast<uint32_t>(item.search_cells_ptr.buffer);
+        search.touched_slot = static_cast<uint32_t>(item.search_marks_ptr.buffer);
         search.free_head = item.search_free_head;
         search.node_high_water = item.search_node_high;
         search.node_capacity = item.search_node_cap;
@@ -4815,8 +6102,115 @@ void check_expand() {
         search.root_pending = item.search_root_pending;
         search.width = item.search_width;
         search.height = item.search_height;
-        search.cell_search_result = item.search_result_cost;
         search.distance_weight = item.search_weight;
+        pack.reset(17, 17);
+        const int32_t positions[] = {
+            item.nodes_n0_slot,
+            item.nodes_n1_slot,
+            item.nodes_n2_slot,
+            item.nodes_n3_slot,
+            item.nodes_n4_slot,
+            item.nodes_n5_slot
+        };
+        const int32_t keys[] = {
+            item.nodes_n0_key,
+            item.nodes_n1_key,
+            item.nodes_n2_key,
+            item.nodes_n3_key,
+            item.nodes_n4_key,
+            item.nodes_n5_key
+        };
+        for (std::size_t i = 0; i < 6; ++i) {
+            pack.nodes[i].heap_slot = positions[i];
+            pack.nodes[i].key = keys[i];
+            OA_CHECK(item.heap_slots[i].buffer == item.search_nodes_ptr.buffer);
+            OA_CHECK(item.heap_slots[i].offset % 20 == 0);
+            pack.heap[i] = static_cast<int32_t>(item.heap_slots[i].offset / 20);
+        }
+    }
+
+    template <class Case, class Change>
+    void check(const SearchReplay& before, const Case& item, const Change* changes) const {
+        auto compare =
+            [&](int8_t buffer, const void* live, const void* previous, std::size_t bytes) {
+                expect_recorded(
+                    item.name,
+                    buffer,
+                    live,
+                    bytes,
+                    snap_bytes(previous, bytes),
+                    changes,
+                    item.first_change,
+                    item.change_count,
+                    nullptr,
+                    0
+                );
+            };
+        compare(item.search_ref.buffer, &search, &before.search, sizeof search);
+        compare(
+            item.search_cells_ptr.buffer,
+            cells.data(),
+            before.cells.data(),
+            cells.size() * sizeof(map::SearchCell)
+        );
+        compare(
+            item.search_marks_ptr.buffer,
+            marks.data(),
+            before.marks.data(),
+            marks.size() * sizeof(uint32_t)
+        );
+        compare(
+            item.search_nodes_ptr.buffer,
+            pack.nodes.data(),
+            before.pack.nodes.data(),
+            pack.nodes.size() * sizeof(map::SearchNode)
+        );
+        const auto offsets = heap_offsets(pack.heap);
+        const auto old_offsets = heap_offsets(before.pack.heap);
+        compare(
+            item.search_heap_ptr.buffer,
+            offsets.data(),
+            old_offsets.data(),
+            offsets.size() * sizeof(uint32_t)
+        );
+    }
+};
+
+using NeighborAnswers = ExpandAnswers<
+    PathExpandNeighborCall,
+    path_expand_neighbor_calls_terrain,
+    path_expand_neighbor_calls_held>;
+
+/// Growth keeps the owner's two spans in place. Check both reserve and
+/// release pairs against the capacity and identities of those spans.
+void check_grow(NeighborAnswers& answers, const SearchReplay& live) {
+    OA_CHECK(live.search.node_capacity == 17);
+    OA_CHECK(live.search.heap_count == 2);
+    auto check_store = [&](int8_t buffer, int64_t stride) {
+        if (answers.end - answers.cursor < 2) {
+            OA_CHECK(answers.end - answers.cursor >= 2);
+            return;
+        }
+        const auto& reserve = answers.calls[answers.cursor++];
+        OA_CHECK(reserve.called == path_expand_neighbor_calls_reserve);
+        OA_CHECK(reserve.argument_count == 1 && reserve.arguments[0].buffer == -1);
+        OA_CHECK(reserve.arguments[0].offset == live.search.node_capacity * stride);
+        OA_CHECK(reserve.result.buffer == buffer && reserve.result.offset == 0);
+        const auto& release = answers.calls[answers.cursor++];
+        OA_CHECK(release.called == path_expand_neighbor_calls_release);
+        OA_CHECK(release.argument_count == 1);
+        OA_CHECK(release.arguments[0].buffer == buffer && release.arguments[0].offset == 0);
+        OA_CHECK(release.result.buffer == -1 && release.result.offset == 0);
+    };
+    check_store(path_expand_neighbor_nodes, 20);
+    check_store(path_expand_neighbor_heap, 4);
+}
+
+void check_expand() {
+    for (const PathExpandNeighborCase& item : path_expand_neighbor_cases) {
+        SearchReplay live(item, 256);
+        auto& search = live.search;
+        search.cell_search_result = item.search_result_cost;
         for (int index = 0; index < 8; ++index) {
             search.turn_cost[index] = item.search_turn[index];
             search.move_cost[index] = item.search_move[index];
@@ -4827,38 +6221,10 @@ void check_expand() {
         search.cost_class_other = item.search_cost_other;
         search.cost_class_7 = item.search_cost7;
         search.cost_class_5 = item.search_cost5;
-        const std::size_t cell_count = static_cast<std::size_t>(item.search_width) *
-                                       static_cast<std::size_t>(item.search_height);
-        std::vector<map::SearchCell> cells(cell_count);
-        std::vector<uint32_t> marks(4);
-        const int octant = (item.cellarg_dir + item.step) & 7;
-        const int next_x = item.parent_px + k_step_dx[octant];
-        const int next_y = item.parent_py + k_step_dy[octant];
-        if (next_x >= 0 && next_y >= 0 && next_x < item.search_width &&
-            next_y < item.search_height) {
-            map::SearchCell& grid =
-                cells[static_cast<std::size_t>(item.search_width * next_y + next_x)];
-            grid.mark = item.cells_c_mark;
-            grid.direction = item.cells_c_dir;
-            grid.node_index = item.cells_c_node;
-        }
-        NodePack pack{};
-        pack.reset(8, 8);
-        pack.nodes[0].heap_slot = item.nodes_n0_slot;
-        pack.nodes[0].key = item.nodes_n0_key;
-        pack.nodes[1].heap_slot = item.nodes_n1_slot;
-        pack.nodes[1].cost_so_far = item.nodes_n1_cost;
-        pack.nodes[1].key = item.nodes_n1_key;
-        pack.nodes[1].step_cost = item.nodes_n1_step;
-        pack.nodes[4].cost_so_far = item.nodes_n4_cost;
-        const int32_t heap0 = heap_index(item.heap_h0.buffer, item.heap_h0.offset);
-        const int32_t heap1 = heap_index(item.heap_h1.buffer, item.heap_h1.offset);
-        if (heap0 >= 0) {
-            pack.heap[0] = heap0;
-        }
-        if (heap1 >= 0) {
-            pack.heap[1] = heap1;
-        }
+        live.cells[3 * 16 + 4] = {item.cells_c_mark, item.cells_c_dir, item.cells_c_node};
+        live.pack.nodes[1].cost_so_far = item.nodes_n1_cost;
+        live.pack.nodes[1].step_cost = item.nodes_n1_step;
+        live.pack.nodes[4].cost_so_far = item.nodes_n4_cost;
         map::SearchNode parent{};
         parent.x = item.parent_px;
         parent.y = item.parent_py;
@@ -4867,75 +6233,26 @@ void check_expand() {
         map::SearchCell cellarg{};
         cellarg.direction = item.cellarg_dir;
         cellarg.node_index = item.cellarg_node;
-        ExpandAnswers answers{};
-        answers.calls = path_expand_neighbor_calls;
-        answers.cursor = item.first_call;
-        answers.end = item.first_call + item.call_count;
-        TerrainClassHooks terrain{};
-        terrain.context = &answers;
-        terrain.terrain_class = expand_terrain;
-        map::HeldCallHooks held{};
-        held.context = &answers;
-        held.held_call = expand_held;
-        SearchStores stores = pack.stores(cells, marks);
-        const auto search_before = snap_of(search);
-        const auto cells_before = snap_bytes(cells.data(), cells.size() * sizeof(map::SearchCell));
-        const auto marks_before = snap_bytes(marks.data(), marks.size() * sizeof(uint32_t));
-        const auto nodes_before =
-            snap_bytes(pack.nodes.data(), pack.nodes.size() * sizeof(map::SearchNode));
-        const auto cell_before = snap_of(cellarg);
-        path_expand_neighbor(search, stores, parent, cellarg, item.step, terrain, nullptr, held);
-        OA_CHECK(cellarg.direction == item.cellarg_dir);
-        OA_CHECK(cellarg.node_index == item.cellarg_node);
-        OA_CHECK(answers.cursor == answers.end);
-        expect_recorded(
-            item.name,
-            path_expand_neighbor_search,
+        NeighborAnswers answers{
+            path_expand_neighbor_calls,
+            item.first_call,
+            item.first_call + item.call_count,
             &search,
-            sizeof search,
-            search_before,
-            path_expand_neighbor_changes,
-            item.first_change,
-            item.change_count,
-            nullptr,
-            0
-        );
-        expect_recorded(
-            item.name,
-            path_expand_neighbor_cells,
-            cells.data(),
-            cells_before.size(),
-            cells_before,
-            path_expand_neighbor_changes,
-            item.first_change,
-            item.change_count,
-            nullptr,
-            0
-        );
-        expect_recorded(
-            item.name,
-            path_expand_neighbor_marks,
-            marks.data(),
-            marks_before.size(),
-            marks_before,
-            path_expand_neighbor_changes,
-            item.first_change,
-            item.change_count,
-            nullptr,
-            0
-        );
-        expect_recorded(
-            item.name,
-            path_expand_neighbor_nodes,
-            pack.nodes.data(),
-            nodes_before.size(),
-            nodes_before,
-            path_expand_neighbor_changes,
-            item.first_change,
-            item.change_count,
-            nullptr,
-            0
-        );
+            item.search_ref.buffer
+        };
+        TerrainClassHooks terrain{&answers, NeighborAnswers::probe};
+        map::HeldCallHooks held{&answers, NeighborAnswers::cost};
+        SearchStores stores = live.pack.stores(live.cells, live.marks);
+        const auto before = live;
+        const auto cell_before = snap_of(cellarg);
+        const auto parent_before = snap_of(parent);
+        path_expand_neighbor(search, stores, parent, cellarg, item.step, terrain, &search, held);
+        if (search.node_capacity != before.search.node_capacity) {
+            check_grow(answers, live);
+        }
+        OA_CHECK(answers.cursor == answers.end);
+        live.check(before, item, path_expand_neighbor_changes);
+        OA_CHECK(snap_of(parent) == parent_before);
         expect_recorded(
             item.name,
             path_expand_neighbor_cellarg,
@@ -4952,92 +6269,37 @@ void check_expand() {
 }
 
 void check_pop() {
+    using PopAnswers = ExpandAnswers<
+        PathPopAndExpandCall,
+        path_pop_and_expand_calls_terrain,
+        path_pop_and_expand_calls_held>;
     for (const PathPopAndExpandCase& item : path_pop_and_expand_cases) {
-        map::PathSearch search{};
-        search.free_head = item.search_free_head;
-        search.heap_count = item.search_heap_count;
-        search.root_pending = item.search_root_pending;
-        search.width = item.search_width;
-        search.height = item.search_height;
+        SearchReplay live(item, 64);
+        auto& search = live.search;
         search.neighbor_span = item.search_span;
-        search.distance_weight = item.search_weight;
         search.expand_count = item.search_expand_count;
         search.expand_total = item.search_expand_total;
-        std::vector<map::SearchCell> cells(64);
-        std::vector<uint32_t> marks(4);
-        NodePack pack{};
-        pack.reset(8, 8);
-        pack.nodes[0].heap_slot = item.nodes_n0_slot;
-        pack.nodes[0].x = item.nodes_n0_x;
-        pack.nodes[0].y = item.nodes_n0_y;
-        pack.nodes[1].heap_slot = item.nodes_n1_slot;
-        pack.nodes[1].x = item.nodes_n1_x;
-        pack.nodes[1].y = item.nodes_n1_y;
-        const int32_t heap0 = heap_index(item.heap_h0.buffer, item.heap_h0.offset);
-        const int32_t heap1 = heap_index(item.heap_h1.buffer, item.heap_h1.offset);
-        if (heap0 >= 0) {
-            pack.heap[0] = heap0;
-        }
-        if (heap1 >= 0) {
-            pack.heap[1] = heap1;
-        }
-        const int goal = item.search_width * item.nodes_n0_y + item.nodes_n0_x;
-        const int other = item.search_width * item.nodes_n1_y + item.nodes_n1_x;
-        cells[static_cast<std::size_t>(goal)].mark = item.cells_goal_mark;
-        cells[static_cast<std::size_t>(other)].mark = item.cells_other_mark;
-        CallCount counted{};
-        TerrainClassHooks terrain{};
-        terrain.context = &counted;
-        terrain.terrain_class = count_terrain;
-        map::HeldCallHooks held{};
-        SearchStores stores = pack.stores(cells, marks);
-        stores.sift_down = count_sift;
-        const auto search_before = snap_of(search);
-        const auto cells_before = snap_bytes(cells.data(), cells.size() * sizeof(map::SearchCell));
-        const auto nodes_before =
-            snap_bytes(pack.nodes.data(), pack.nodes.size() * sizeof(map::SearchNode));
-        const int32_t result = path_pop_and_expand(search, stores, terrain, nullptr, held);
-        OA_CHECK(result == item.result);
-        OA_CHECK(counted.terrain == 0);
-        const int32_t expect_sift =
-            (item.search_heap_count > 1 && item.search_root_pending != 0) ? 1 : 0;
-        OA_CHECK(pack.sift_calls == expect_sift);
-        expect_recorded(
-            item.name,
-            path_pop_and_expand_search,
+        live.pack.nodes[0].x = item.nodes_n0_x;
+        live.pack.nodes[0].y = item.nodes_n0_y;
+        live.pack.nodes[1].x = item.nodes_n1_x;
+        live.pack.nodes[1].y = item.nodes_n1_y;
+        live.cells[1 * 8 + 1].mark = item.cells_goal_mark;
+        live.cells[2 * 8 + 2].mark = item.cells_other_mark;
+        PopAnswers answers{
+            path_pop_and_expand_calls,
+            item.first_call,
+            item.first_call + item.call_count,
             &search,
-            sizeof search,
-            search_before,
-            path_pop_and_expand_changes,
-            item.first_change,
-            item.change_count,
-            nullptr,
-            0
-        );
-        expect_recorded(
-            item.name,
-            path_pop_and_expand_cells,
-            cells.data(),
-            cells_before.size(),
-            cells_before,
-            path_pop_and_expand_changes,
-            item.first_change,
-            item.change_count,
-            nullptr,
-            0
-        );
-        expect_recorded(
-            item.name,
-            path_pop_and_expand_nodes,
-            pack.nodes.data(),
-            nodes_before.size(),
-            nodes_before,
-            path_pop_and_expand_changes,
-            item.first_change,
-            item.change_count,
-            nullptr,
-            0
-        );
+            item.search_ref.buffer
+        };
+        TerrainClassHooks terrain{&answers, PopAnswers::probe};
+        map::HeldCallHooks held{&answers, PopAnswers::cost};
+        SearchStores stores = live.pack.stores(live.cells, live.marks);
+        const auto before = live;
+        const int32_t result = path_pop_and_expand(search, stores, terrain, &search, held);
+        OA_CHECK(result == item.result);
+        OA_CHECK(answers.cursor == answers.end);
+        live.check(before, item, path_pop_and_expand_changes);
     }
 }
 
@@ -5472,50 +6734,6 @@ void check_give_up() {
     OA_CHECK(search.pass_count == 1);
 }
 
-void check_grow() {
-    map::PathSearch search{};
-    search.free_head = -1;
-    search.node_high_water = 1;
-    search.node_capacity = 1;
-    search.heap_count = 1;
-    search.root_pending = 0;
-    search.width = 16;
-    search.height = 16;
-    search.cost_class_4 = 48;
-    std::vector<map::SearchCell> cells(256);
-    std::vector<uint32_t> marks(4);
-    NodePack pack{};
-    pack.reset(32, 32);
-    pack.nodes[0].heap_slot = 0;
-    pack.heap[0] = 0;
-    map::SearchNode parent{};
-    parent.x = 4;
-    parent.y = 4;
-    map::SearchCell cellarg{};
-    ExpandAnswers answers{};
-    PathExpandNeighborCall calls[] = {
-        {path_expand_neighbor_calls_terrain, 3, {}, {-1, 4}},
-        {path_expand_neighbor_calls_held, 3, {}, {-1, 10}},
-    };
-    answers.calls = calls;
-    answers.cursor = 0;
-    answers.end = 2;
-    TerrainClassHooks terrain{};
-    terrain.context = &answers;
-    terrain.terrain_class = expand_terrain;
-    map::HeldCallHooks held{};
-    held.context = &answers;
-    held.held_call = expand_held;
-    SearchStores stores = pack.stores(cells, marks);
-    stores.grow_nodes = grow_to_seventeen;
-    stores.sift_down = count_sift;
-    path_expand_neighbor(search, stores, parent, cellarg, 0, terrain, nullptr, held);
-    OA_CHECK(pack.grow_calls == 1);
-    OA_CHECK(search.node_capacity == 17);
-    OA_CHECK(search.heap_count == 2);
-    OA_CHECK(answers.cursor == answers.end);
-}
-
 struct GoalNotes {
     int32_t calls{};
     uint32_t bits{};
@@ -5563,7 +6781,6 @@ struct OpenGrid {
         held.context = &held_cost;
         held.held_call = pin_cost;
         SearchStores stores = pack.stores(cells, marks);
-        stores.sift_down = count_sift;
         path_expand_neighbor(search, stores, parent, cellarg, step, terrain, nullptr, held);
     }
 };
@@ -5693,7 +6910,7 @@ void check_open_edges() {
     keyed.open(0);
     OA_CHECK(keyed.pack.nodes[0].cost_so_far == 10);
     OA_CHECK(keyed.pack.nodes[0].key == 11);
-    OA_CHECK(keyed.pack.up_index == 0);
+    OA_CHECK(keyed.pack.heap[0] == 0);
 
     OpenGrid steep{};
     steep.kind = 7;
@@ -5723,18 +6940,21 @@ void check_open_edges() {
     second.search.move_cost[0] = 10;
     second.open(0);
     OA_CHECK(second.pack.nodes[1].heap_slot == 1);
-    OA_CHECK(second.pack.up_index == 1);
+    OA_CHECK(second.pack.heap[1] == 1);
 
     OpenGrid rooted{};
+    rooted.search.node_high_water = 1;
     rooted.search.root_pending = 1;
     rooted.search.heap_count = 1;
     rooted.pack.heap[0] = 0;
     rooted.pack.nodes[0].heap_slot = 0;
     rooted.open(0);
     OA_CHECK(rooted.search.root_pending == 0);
-    OA_CHECK(rooted.pack.sift_calls == 1);
+    OA_CHECK(rooted.pack.nodes[0].heap_slot == 0);
 
     OpenGrid cheaper{};
+    cheaper.search.heap_count = 1;
+    cheaper.search.node_high_water = 1;
     cheaper.cells[3 * 16 + 3].mark = 1;
     cheaper.cells[3 * 16 + 3].node_index = 0;
     cheaper.pack.nodes[0].cost_so_far = 100;
@@ -5763,7 +6983,6 @@ void check_pop_weight() {
     grid.pack.nodes[0].heap_slot = 0;
     grid.cells[1 * 16 + 1].mark = 4;
     SearchStores stores = grid.pack.stores(grid.cells, grid.marks);
-    stores.sift_down = count_sift;
     const int32_t found = path_pop_and_expand(
         grid.search, stores, TerrainClassHooks{}, nullptr, map::HeldCallHooks{}
     );
@@ -5929,7 +7148,6 @@ void check_second_expand() {
     rig.caller.held_hooks.context = &cost;
     rig.caller.held_hooks.held_call = pin_cost;
     SearchStores stores = rig.pack.stores(rig.cells, rig.marks);
-    stores.sift_down = count_sift;
     path_advance_seat_searches(rig.search, stores, 1, rig.caller, terrain);
     OA_CHECK(rig.search.expand_count == 2);
     OA_CHECK(rig.search.neighbor_span == 2);
@@ -6028,71 +7246,6 @@ void call_active_past() {
         std::span<const int32_t>(death_counts, death_count_slots),
         10
     );
-}
-
-int32_t death_class(void*, map::PathSearch&, int32_t, int32_t, int32_t) {
-    return 4;
-}
-
-uint32_t death_held(void*, void*, uint32_t, uint32_t) {
-    return 10;
-}
-
-void call_unset_remove() {
-    NodePack pack{};
-    pack.reset(2, 2);
-    death_search->root_pending = 1;
-    SearchStores stores = pack.stores(*death_cells, *death_marks);
-    stores.remove_at = nullptr;
-    (void)path_pop_and_expand(
-        *death_search, stores, TerrainClassHooks{}, nullptr, map::HeldCallHooks{}
-    );
-}
-
-void call_unset_sift() {
-    OpenGrid grid{};
-    grid.search.root_pending = 1;
-    grid.search.heap_count = 1;
-    TerrainClassHooks terrain{nullptr, death_class};
-    map::HeldCallHooks held{};
-    held.held_call = death_held;
-    map::SearchCell cell{};
-    SearchStores stores = grid.pack.stores(grid.cells, grid.marks);
-    path_expand_neighbor(grid.search, stores, grid.parent, cell, 0, terrain, nullptr, held);
-}
-
-void call_unset_up() {
-    OpenGrid grid{};
-    TerrainClassHooks terrain{nullptr, death_class};
-    map::HeldCallHooks held{};
-    held.held_call = death_held;
-    map::SearchCell cell{};
-    SearchStores stores = grid.pack.stores(grid.cells, grid.marks);
-    stores.sift_up = nullptr;
-    path_expand_neighbor(grid.search, stores, grid.parent, cell, 0, terrain, nullptr, held);
-}
-
-void call_unset_grow() {
-    NodePack pack{};
-    pack.reset(4, 4);
-    pack.nodes[0].heap_slot = 0;
-    pack.heap[0] = 0;
-    death_search->free_head = -1;
-    death_search->node_high_water = 1;
-    death_search->node_capacity = 1;
-    death_search->heap_count = 1;
-    death_search->root_pending = 0;
-    death_search->cost_class_4 = 48;
-    SearchStores stores = pack.stores(*death_cells, *death_marks);
-    map::SearchNode parent{};
-    parent.x = 1;
-    parent.y = 1;
-    map::SearchCell cellarg{};
-    TerrainClassHooks terrain{};
-    terrain.terrain_class = death_class;
-    map::HeldCallHooks held{};
-    held.held_call = death_held;
-    path_expand_neighbor(*death_search, stores, parent, cellarg, 0, terrain, nullptr, held);
 }
 
 void call_unset_terrain() {
@@ -6261,10 +7414,6 @@ void check_ends() {
     death_cells = &cells;
     death_marks = &marks;
     expect_program_end("not implemented: terrain_class\n", call_unset_terrain);
-    expect_program_end("not implemented: path_heap_remove\n", call_unset_remove);
-    expect_program_end("not implemented: path_sift_heap_up\n", call_unset_up);
-    expect_program_end("not implemented: path_sift_heap_down\n", call_unset_sift);
-    expect_program_end("not implemented: path_grow_node_heap\n", call_unset_grow);
     expect_program_end("not implemented: path_free_search_grid\n", call_unset_release);
 
     search.cell_count = 0;
@@ -6321,7 +7470,6 @@ int main() {
     check_advance();
     check_phase_and_limit();
     check_give_up();
-    check_grow();
     check_pins();
 #ifndef _WIN32
     check_ends();

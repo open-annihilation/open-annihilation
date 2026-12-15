@@ -4,6 +4,7 @@
 // The start of a flight, a pitched speed limit, and steering.
 #pragma once
 
+#include "oa/kingdoms/sim/movement/carry_links.hpp"
 #include "oa/kingdoms/sim/movement/class_motion.hpp"
 #include "oa/kingdoms/sim/movement/track.hpp"
 
@@ -54,14 +55,9 @@ struct GroundHooks {
     /// The whole return is ignored. The combat clear binds this.
     void (*clear_weapon_busy)(void* context, KingdomsUnit* unit, int32_t slots){};
 
-    /// Sends a carry link. Called as (unit, parent, piece, mode, flag).
-    ///
-    /// The whole return is ignored. The carry-link send binds this once carry
-    /// links are usable by both games. They are not, so this module does not
-    /// call that send.
-    void (*send_carry_link)(
-        void* context, KingdomsUnit* unit, int32_t parent, int32_t piece, int32_t mode, int32_t flag
-    ){};
+    /// A carried flyer detaches before the first activity change.
+    CarryLinks carry{};
+    decltype(&net_send_carry_link) send_carry_link{net_send_carry_link};
 
     /// Toggles one activity. Called on the unit with the two activity words.
     ///

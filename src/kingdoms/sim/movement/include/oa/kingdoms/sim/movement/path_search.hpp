@@ -31,52 +31,12 @@ inline constexpr uint32_t unit_path_hold = 0x1000u;
 
 /// Spans the owner keeps beside one search.
 ///
-/// The shared path heap binds all four operations. Each uses the search as
-/// its object and the owner's node indexes in `heap`. An unset operation
-/// ends the program and names the missing call.
+/// The map's shared heap works directly on these nodes and node indexes.
 struct SearchStores {
     std::span<map::SearchCell> cells{};
     std::span<uint32_t> touched{};
     std::span<map::SearchNode> nodes{};
     std::span<int32_t> heap{};
-    void* heap_context{};
-
-    /// Moves the entry toward the root and updates the moved nodes' heap slots.
-    void (*sift_up)(
-        void* context,
-        map::PathSearch& search,
-        std::span<map::SearchNode> nodes,
-        std::span<int32_t> heap,
-        int32_t index
-    ){};
-
-    /// Moves the entry toward the leaves and updates the moved nodes' heap slots.
-    void (*sift_down)(
-        void* context,
-        map::PathSearch& search,
-        std::span<map::SearchNode> nodes,
-        std::span<int32_t> heap,
-        int32_t index
-    ){};
-
-    /// Frees the node at this heap position, shortens the heap and sifts
-    /// the last entry down if it fills the gap.
-    void (*remove_at)(
-        void* context,
-        map::PathSearch& search,
-        std::span<map::SearchNode> nodes,
-        std::span<int32_t> heap,
-        int32_t index
-    ){};
-
-    /// Grows the node store when the open heap is full, and writes the new
-    /// capacity on the search. The shared path heap binds this.
-    void (*grow_nodes)(
-        void* context,
-        map::PathSearch& search,
-        std::span<map::SearchNode> nodes,
-        std::span<int32_t> heap
-    ){};
 };
 
 /// Terrain class of one cell. This is the one call this unit still binds:

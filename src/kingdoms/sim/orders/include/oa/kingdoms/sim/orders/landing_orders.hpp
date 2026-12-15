@@ -8,6 +8,7 @@
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/map/flying_goal.hpp"
+#include "oa/kingdoms/sim/movement/carry_links.hpp"
 #include "oa/kingdoms/sim/orders/order_pieces.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 
@@ -37,12 +38,10 @@ inline constexpr std::array<std::string_view, 0> landing_orders_not_implemented{
 /// heading and the flight start. Combat binds the weapon signal. The map binds
 /// the visit and the cell test. The script module binds the pad query, the
 /// carry check, and the name-to-kind byte on the queue's own hooks. The network
-/// session binds the position send and the carry link.
+/// session binds the position send. Movement sends the carry link.
 ///
 /// `held_altitude` is the dword at byte 0xa4. The unit record does not name it
 /// yet, so it stays a call until that record's owner splits it out.
-/// `count_children` stays a call: no ticket makes the other game's child count
-/// usable by both games.
 ///
 /// Each hook's arguments after `context` are the program's, first argument first.
 struct LandingHooks {
@@ -146,24 +145,13 @@ struct LandingHooks {
 
     /// Carry link. Landing passes the cargo, the transport, -1, 0, 1.
     /// Pickup passes the cargo, 0, -1, 1, 1.
-    void (*send_carry_link)(
-        void* context,
-        uint32_t cargo,
-        uint32_t transport,
-        int32_t third,
-        int32_t fourth,
-        int32_t fifth
-    ) = nullptr;
+    movement::CarryLinks carry{};
+    decltype(&movement::net_send_carry_link) send_carry_link{movement::net_send_carry_link};
 
     /// The motion word at byte 0x20 of the motion record. Read whenever the
     /// motion reference is used, including when that reference is zero.
     /// The motion record does not name this word yet.
     int32_t (*motion_word)(void* context, uint32_t motion_ref) = nullptr;
-
-    /// Carried children of `unit`. Called twice when the first result is 6 or
-    /// less; the second result is the one kept. A first result above 6 is
-    /// clamped to 6 and not read again. Still the other game's child count.
-    int32_t (*count_children)(void* context, KingdomsUnit& unit) = nullptr;
 
     /// Writes four pad pieces through the four pointers. Each is -1 when that
     /// slot has none. The name is "QueryLandingPad". The receiver is the unit's script.

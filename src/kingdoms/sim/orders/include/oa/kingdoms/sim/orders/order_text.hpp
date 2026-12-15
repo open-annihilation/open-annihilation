@@ -16,11 +16,10 @@
 namespace oa::kingdoms::sim::orders {
 
 /// Routines of this unit that have no body yet.
-inline constexpr std::array<std::string_view, 5> order_text_not_implemented = {
+inline constexpr std::array<std::string_view, 4> order_text_not_implemented = {
     "find_placed_unit",
     "sim_parse_order_text",
     "can_repair_target",
-    "carried_cargo_size",
     "transport_can_load",
 };
 
@@ -311,22 +310,34 @@ void notify_unit_callbacks(
     std::span<const int16_t> build_ids
 ) noexcept;
 
-/// Sum of the carried sizes of the units that name `carrier` as their carrier. Not implemented yet.
+/// Counts the children of a carrier, skipping unrelated siblings.
 ///
-/// The walk starts at `carrier.chain` and follows `chain_next`. A zero slot
-/// ends the walk. A child counts when its carrier slot equals
-/// `carrier.slot_index`. The size is the definition's transported size.
-/// The caller passes the unit list and the definitions those slots name.
-/// A slot past either list ends the program and names the list.
+/// A zero link ends the chain. With slot links the carrier is named by
+/// `slot_index`. With match references the carrier must be a member of
+/// `units` and its identity is the reference of that record in the array.
+///
+/// @param carrier unit whose children to count
+/// @param units unit list holding the chain
+/// @param first match reference for units[0], or zero for slot links
+/// @return number of links that name this carrier
+[[nodiscard]] int32_t util_count_children(
+    const KingdomsUnit& carrier, std::span<const KingdomsUnit> units, oa_ref32 first = 0
+) noexcept;
+
+/// Totals the unsigned sizes of the children counted by util_count_children.
+///
+/// A unit or definition outside its list ends the program and names the list.
 ///
 /// @param carrier unit whose cargo is measured
-/// @param units unit list indexed by chain slots
+/// @param units unit list holding the chain
 /// @param definitions definitions indexed by `unit.def`
-/// @return the sum of the carried sizes
+/// @param first match reference for units[0], or zero for slot links
+/// @return the low 32 bits of the sum, read as a signed word
 [[nodiscard]] int32_t carried_cargo_size(
     const KingdomsUnit& carrier,
     std::span<const KingdomsUnit> units,
-    std::span<const KingdomsUnitDef> definitions
+    std::span<const KingdomsUnitDef> definitions,
+    oa_ref32 first = 0
 ) noexcept;
 
 /// Whether `transport` can load `cargo`. Not implemented yet.
