@@ -5,7 +5,7 @@ Target `oa-kingdoms-netgame-records`, header
 `oa::kingdoms::netgame::records`.
 
 The library builds and reads records for a Kingdoms network match. Its ten
-units have thirteen routines that are named and have no body yet.
+units have seventeen routines that are named and have no body yet.
 `not_implemented_routines()` lists them. Calling `not_implemented` prints `not implemented:`
 and the routine name, then ends the program.
 
@@ -25,9 +25,22 @@ The following differences affect outgoing records:
 - The other game's unit-state writer stops at 512 bytes. Kingdoms' writer
   stops at 96, writes mana in 4 bits, and adds motion words, so those two
   routines stay on the pending list.
-- The send queue and its pacing already use the pinned channel count, payload,
-  ring, and pool sizes. The other game's send queue does not grow. The growth
-  counts are already on the Kingdoms net record.
+
+## Directed records
+
+`directed_records.hpp` declares the guaranteed team byte and the chat sender
+for a selection of seats. A changed nonzero team byte moves the sender's
+unit sight to the recipient and marks explored cells. Zero returns sight
+to the sender without painting it. The seat's unit range includes both ends.
+Chat visits the selected seats in order, reports the line in network missions
+and posts it locally even when no seat qualifies.
+
+`kingdoms-netgame-records-directed` checks delivery, sight, chat and the
+shared send rate calculation. Shared transport uses fixed storage and
+schedules from the current tick. Kingdoms needs growing packet pools,
+buffer retention and a deadline advanced from the previous deadline,
+falling back to half an interval from now when behind. These queue
+operations remain pending.
 
 ## Session traffic
 

@@ -1186,8 +1186,13 @@ constexpr std::string_view k_expected[] = {
     "net_grow_bit_writer",
     "net_write_bits",
     "net_apply_send_pacing",
-    "net_send_directed_byte",
-    "net_handle_directed_byte",
+    // The fixed send channel lacks packet retention and uses another deadline.
+    "net_grow_packet_pools",
+    "net_log_outbound_frame",
+    "net_log_buffer_full",
+    "net_free_sent_packets",
+    "net_note_reusable_buffer",
+    "net_drop_pending_packet",
     "net_checksum_unit_names",
     "net_send_unit_name_list",
     "net_match_watcher_names",
@@ -1328,6 +1333,39 @@ void missing_pool() {
     (void)net_dispatch_records(f.session);
 }
 
+/// A valid team record requires guaranteed delivery.
+void missing_team_guarantee() {
+    IncompleteSession f;
+    f.game.players[9].occupied = 1;
+    f.game.players[9].status = 3;
+    net_send_directed_byte(f.session, f.game.players[1], 9, 1, {});
+}
+
+/// A unit window past the pool must stop before the first sight update.
+void missing_sight_unit() {
+    IncompleteSession f;
+    oa::kingdoms::KingdomsUnit unit{};
+    f.world.units = &unit;
+    f.world.unit_count = 1;
+    auto& sender = f.game.players[9];
+    sender.occupied = 1;
+    sender.status = 3;
+    sender.units_begin = 1;
+    sender.units_end = 1;
+    net_handle_directed_byte(f.session, f.game.players[1], 9, 1);
+}
+
+/// Chat without any recipients still needs its local services.
+template <int Kind>
+void missing_chat_service() {
+    IncompleteSession f;
+    const oa::kingdoms::sim::core::units::MissionHeader mission{Kind};
+    if constexpr (Kind >= 0)
+        f.world.mission = &mission;
+    const uint8_t selected[10]{};
+    net_send_selected_chat(f.session, 1, selected, "Hello", 4, nullptr, {});
+}
+
 void missing_direct() {
     IncompleteSession f;
     f.game.send_enable = 1;
@@ -1371,6 +1409,11 @@ int main() {
     check_names();
     check_layout();
 #ifndef _WIN32
+    expect_not_implemented("net_send_directed_guaranteed", missing_team_guarantee);
+    expect_not_implemented("team sight unit", missing_sight_unit);
+    expect_not_implemented("sim_mission_first_dword", missing_chat_service<-1>);
+    expect_not_implemented("net_submit_chat_report", missing_chat_service<3>);
+    expect_not_implemented("net_handle_chat", missing_chat_service<2>);
     expect_not_implemented("unit seat", missing_owner);
     expect_not_implemented("player pool", missing_pool);
     expect_not_implemented("net_send_directed", missing_direct);
