@@ -2532,6 +2532,8 @@ void check_squad_start() {
         OA_CHECK(
             &result == &s.table && c.result.buffer == seat_start_table && c.result.offset == 0
         );
+        OA_CHECK(result.order_countdown == expected.order_countdown);
+        OA_CHECK(result.after_countdown == expected.after_countdown);
         OA_CHECK(std::memcmp(&expected, &result, sizeof expected) == 0);
         OA_CHECK(s.seen == 98 && s.store.count == 98 && s.store.helpers.size() == 98);
         OA_CHECK(c.call_count == 196);

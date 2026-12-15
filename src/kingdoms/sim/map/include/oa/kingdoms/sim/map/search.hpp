@@ -55,7 +55,7 @@ struct SeatSearch {
     int32_t after_half{};
     ListHead narrow{};
     int32_t after_narrow{};
-    uint8_t gap_before_pending[4]{};
+    int32_t targeting_upgrade{}; ///< A completed, active unit provides targeting.
     int32_t pending{};
     ListHead words_first{};
     ListHead words_second{};
@@ -93,7 +93,7 @@ OA_ASSERT_OFFSET(SeatSearch, half_height, 0x5f);
 OA_ASSERT_OFFSET(SeatSearch, after_half, 0x61);
 OA_ASSERT_OFFSET(SeatSearch, narrow, 0x65);
 OA_ASSERT_OFFSET(SeatSearch, after_narrow, 0x75);
-OA_ASSERT_OFFSET(SeatSearch, gap_before_pending, 0x79);
+OA_ASSERT_OFFSET(SeatSearch, targeting_upgrade, 0x79);
 OA_ASSERT_OFFSET(SeatSearch, pending, 0x7d);
 OA_ASSERT_OFFSET(SeatSearch, words_first, 0x81);
 OA_ASSERT_OFFSET(SeatSearch, words_second, 0x91);

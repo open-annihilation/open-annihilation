@@ -143,8 +143,10 @@ struct BuildSquadTable {
     oa_ref32 seat{};
     /// The seat's index byte.
     uint8_t seat_index{};
-    /// A word set to 30 and a word set to zero when the table is made.
-    uint8_t carried_after_seat_index[8]{};
+    /// Ticks until the next opening assignment. Starts at 30.
+    uint32_t order_countdown{};
+    /// Cleared when the table is made.
+    uint32_t after_countdown{};
     /// Simulation tick from which a commander builds plainly.
     uint32_t ready_tick{};
     /// Squad in each slot (`BuildSquad`). Slot 0 is zero.
@@ -164,7 +166,8 @@ struct BuildSquadTable {
 OA_ASSERT_SIZE(BuildSquadTable, 0x1a7);
 OA_ASSERT_OFFSET(BuildSquadTable, seat, 0x0);
 OA_ASSERT_OFFSET(BuildSquadTable, seat_index, 0x4);
-OA_ASSERT_OFFSET(BuildSquadTable, carried_after_seat_index, 0x5);
+OA_ASSERT_OFFSET(BuildSquadTable, order_countdown, 0x5);
+OA_ASSERT_OFFSET(BuildSquadTable, after_countdown, 0x9);
 OA_ASSERT_OFFSET(BuildSquadTable, ready_tick, 0xd);
 OA_ASSERT_OFFSET(BuildSquadTable, squads, 0x11);
 OA_ASSERT_OFFSET(BuildSquadTable, after_squads, 0x19d);

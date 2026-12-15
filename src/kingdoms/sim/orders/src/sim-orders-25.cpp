@@ -6,7 +6,6 @@
 
 #include "oa/kingdoms/sim/orders/seat_orders.hpp"
 
-#include "oa/base/bytes.hpp"
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/orders/flying_goal.hpp"
 #include "oa/kingdoms/sim/orders/order_pieces.hpp"
@@ -745,8 +744,8 @@ BuildSquadTable& sim_init_seat_orders(
 
     table.seat = seat;
     table.seat_index = player.index;
-    oa::base::bytes::store_le32(table.carried_after_seat_index + sizeof(uint32_t), 0);
-    oa::base::bytes::store_le32(table.carried_after_seat_index, pace);
+    table.after_countdown = 0;
+    table.order_countdown = pace;
     table.ready_tick = 0;
     table.cursor = player.units_end;
     for (int32_t slot = 0; slot < squad_table_slot_count; ++slot)
