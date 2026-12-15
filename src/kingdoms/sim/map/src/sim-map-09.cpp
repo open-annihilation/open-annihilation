@@ -37,15 +37,6 @@ constexpr int32_t world_bucket_shift = 23;
 constexpr int32_t sight_world_shift = 19;
 constexpr int32_t sight_bucket_shift = 5;
 constexpr uint32_t sight_bit_mask = 31;
-constexpr int32_t spray_phase_limit = 6;
-constexpr uint32_t spray_phase_value[spray_phase_limit] = {
-    0xff29dedeu,
-    0xff25c2c2u,
-    0xff1f9d9du,
-    0xff186d6du,
-    0xff134c4cu,
-    0xff0f2f2fu,
-};
 constexpr int32_t los_cell_on = 1;
 
 [[noreturn]] void missing(const char* name) noexcept {

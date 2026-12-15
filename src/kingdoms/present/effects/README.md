@@ -4,9 +4,13 @@ Target `oa-kingdoms-present-effects`, header `oa/kingdoms/present/effects.hpp`, 
 
 Kingdoms draws battle effects over the world: texture emitters, the world-effect list and explosion sequences, effect pieces drawn on a unit, wake pixels, flame and smoke puffs, spray, hail, circle particles and damage flames, the effect grid, and lightning.
 
-56 routines are named and have no body yet. Routines that are not named yet are not registered. `not_implemented` prints `not implemented:` and the name, then ends the program.
+39 routines are named and have no body yet. Routines that are not named yet are not registered. `not_implemented` prints `not implemented:` and the name, then ends the program.
 
 The moving effects of six classes, the teleport trail, the nano spray, flame, wake, smoke and feature smoke, and the ten-layer queue and pool that hold them, are drawn by the engine's particle code, which this library does not link yet. The cloak circle and the kamikaze blast are the range-ring call; Kingdoms cannot make that call until the range-ring layout takes a direct colour.
+
+The battle owns a node store for each emitter. Slot one is the sentinel, with room for the emitter cap after it. Flames and spray stop at the cap. Ground spots replace the oldest spots first. Spray uses the unit's blood colours and the terrain height, while damage flames run the shared animation clock. The view projects and clips flame and smoke centres. Its `SpriteHooks` resolve sequences and draw frames. Wake and smoke spawning still need the shared particle routines.
+
+`kingdoms-present-effects-05` checks live and free ring links, particle records, random draws, terrain impacts, picture choices and animation timing.
 
 Each unit has a header, a source and a test. A unit whose routines are all the engine's particle code keeps its files and registers no name.
 
@@ -14,7 +18,7 @@ Each unit has a header, a source and a test. A unit whose routines are all the e
 | --- | --- | --- | --- |
 | Texture emitters: building one by name, copying a spray or a line of lightning, and the effect picture's colours. | `render_effects_03.hpp` | `src/render-effects-03.cpp` | 0 |
 | The world-effect list, explosion sequences, effect pieces drawn on a unit, and the build-energy particles. | `render_effects_04.hpp` | `src/render-effects-04.cpp` | 2 |
-| Wake pixels, flame and smoke puffs, falling spray and damage flames. | `render_effects_05.hpp` | `src/render-effects-05.cpp` | 19 |
+| Wake pixels, flame and smoke puffs, falling spray and damage flames. | `render_effects_05.hpp` | `src/render-effects-05.cpp` | 2 |
 | Hail and circle particles, the spray and visible-particle draws, the effect grid, and effect copies. | `render_effects_06.hpp` | `src/render-effects-06.cpp` | 21 |
 | Wake and smoke on a unit, the piece-effect dispatch, lightning subdivision, the flame, hail and circle draws, and the steam puff draw. | `render_effects_07.hpp` | `src/render-effects-07.cpp` | 10 |
 | The effect queue and the emitter pool: the engine's particle code. | `render_effects_08.hpp` | `src/render-effects-08.cpp` | 0 |
@@ -23,7 +27,7 @@ Each unit has a header, a source and a test. A unit whose routines are all the e
 
 The battle room, the leaderboard, the campaign open and the radar are not in this library.
 
-`kingdoms-present-effects` prints the 56 names and checks that a call ends the program and names the routine. The tests for units 04 to 10 check each unit's names.
+`kingdoms-present-effects` prints the 39 names and checks that a call ends the program and names the routine. The tests for units 04 to 10 check each unit's names.
 
 `render_make_texture_emitter` takes one packed record from the owning effect's storage. A fresh emitter gets its operation table and, for line lightning, its owner. Copies keep the settings and restart the update countdown. The definitions loader and renderer share `pack_colours`. `render_expand_effect_picture` reads consecutive indices and writes 16-bit pixels at the surface stride. The picture references are byte offsets into the supplied storage.
 

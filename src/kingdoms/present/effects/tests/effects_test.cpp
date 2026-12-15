@@ -26,7 +26,7 @@ void check_registered_names() {
     std::size_t total = 0;
     OA_CHECK(effects::not_implemented_render_effects_03().empty());
     OA_CHECK(effects::not_implemented_render_effects_04().size() == 2);
-    OA_CHECK(effects::not_implemented_render_effects_05().size() == 19);
+    OA_CHECK(effects::not_implemented_render_effects_05().size() == 2);
     OA_CHECK(effects::not_implemented_render_effects_06().size() == 21);
     OA_CHECK(effects::not_implemented_render_effects_07().size() == 10);
     OA_CHECK(effects::not_implemented_render_effects_08().size() == 0);
@@ -50,7 +50,7 @@ void check_registered_names() {
         }
     }
     std::printf("not implemented %zu\n", total);
-    OA_CHECK(total == 56);
+    OA_CHECK(total == 39);
 }
 
 #ifndef _WIN32
@@ -70,7 +70,7 @@ void check_named_call_ends_the_program() {
     }
     if (child == 0) {
         if (dup2(pipe_ends[1], STDERR_FILENO) != -1)
-            oa::kingdoms::present::effects::not_implemented("render_step_particle_life");
+            oa::kingdoms::present::effects::not_implemented("render_spawn_smoke");
         _exit(1);
     }
     close(pipe_ends[1]);
@@ -88,7 +88,7 @@ void check_named_call_ends_the_program() {
     OA_CHECK(waitpid(child, &status, 0) == child);
     OA_CHECK(WIFSIGNALED(status));
     OA_CHECK(WTERMSIG(status) == SIGABRT);
-    OA_CHECK(std::strstr(text, "not implemented: render_step_particle_life") != nullptr);
+    OA_CHECK(std::strstr(text, "not implemented: render_spawn_smoke") != nullptr);
 }
 #endif
 
