@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namespace `oa::kingdoms::present::core`.
 
-112 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
+99 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
 
 | What it holds | Header | Source | Names |
 | --- | --- | --- | --- |
@@ -13,7 +13,7 @@ Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namesp
 | Pixel sampling, polylines, alpha lines, XOR rectangles and polygon tests. | `render_core_05.hpp` | `src/render-core-05.cpp` | 16 |
 | GIF frames and the LZW decode. | `render_core_06.hpp` | `src/render-core-06.cpp` | 0 |
 | The graphics handler, the cursor, and the brush. | `render_core_07.hpp` | `src/render-core-07.cpp` | 0 |
-| Image slots and the fire surface. | `render_core_08.hpp` | `src/render-core-08.cpp` | 13 |
+| Image slots and the fire surface. | `render_core_08.hpp` | `src/render-core-08.cpp` | 0 |
 | Renderer-factory construction, tile averages, and a surface extent. | `render_core_14.hpp` | `src/render-core-14.cpp` | 5 |
 | The renderer factory and the software backend's mode, present, and row copies. | `render_core_15.hpp` | `src/render-core-15.cpp` | 19 |
 | The software backend's draw state and 16-bit colour. | `render_core_16.hpp` | `src/render-core-16.cpp` | 2 |
@@ -115,3 +115,19 @@ frame ownership and playback timing.
 `GraphicsHandler` draws grey fills and two-pixel frames. Only a frame needs the open flag. `BrushHandler` reuses freed colours and draws a solid texture with the chosen opacity, then restores copy drawing. Both use `HandlerDrawHooks` for the current renderer. `CursorHandler` shares 32 animations by file and sequence name and releases their images at the last reference. The interface supplies `CursorImageHooks` when images are bound and owns the handlers' `ImageBuffers` and call tables.
 
 `kingdoms-present-core` checks the draw calls, texture pixels, corners, slot lifetimes and stream entries. Each counted cursor name must fit in 512 bytes including the terminator.
+
+## Image slots and fire surfaces
+
+`ImageHandler` uses the interface's `KingdomsImageHandler` and `ImageBuffers`.
+Two case-insensitive names, a tag and the flags identify an image. A new
+image starts with two references. A transient image is released when only
+the cache reference remains. The save stream stores both names by length,
+so spaces in a name survive a round trip. Names in a save must fit in
+255 bytes each.
+
+The interface supplies `ImageLoaderHooks` when a loader is attached.
+`SurfaceHandler::init` gives each fire image its own empty circular list.
+`FireSurfHandler::destroy` uses the renderer's `FireDeviceHooks` to release
+owned surfaces before freeing the list heads in reverse order.
+`kingdoms-present-core` checks the cache, save entries, drawing calls and
+surface lifetime.
