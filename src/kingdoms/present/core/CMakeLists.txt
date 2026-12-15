@@ -53,6 +53,7 @@ if(BUILD_TESTING)
   tests/render-core-21_test.cpp)
   target_link_libraries(oa-kingdoms-present-core-test
     PRIVATE oa-kingdoms-present-core oa-test-support oa-options oa-base-geometry oa-base-bytes
+            oa-kingdoms-present-palette
             oa::formats::jpeg oa::formats::palette_sets oa-formats-hpi oa-base-sha256 oa-platform-shims)
   add_test(NAME kingdoms-present-core COMMAND oa-kingdoms-present-core-test)
   # The pictures and surfaces drawn through the shared drawing code, against
