@@ -1,14 +1,12 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Kingdoms unit and feature models. The library is registered. The behaviour is not in it yet.
-
-#include "oa/kingdoms/present/model.hpp"
+#include "oa/kingdoms/present/model/geometry.hpp"
 
 namespace oa::kingdoms::present::model {
 
-bool module_present() noexcept {
-    return true;
+std::span<const std::string_view> geometry_not_implemented() noexcept {
+    return {};
 }
 
 } // namespace oa::kingdoms::present::model
