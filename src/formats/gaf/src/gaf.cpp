@@ -92,8 +92,7 @@ using base::bytes::ByteReader;
 using base::bytes::load_le16;
 using base::bytes::load_le32;
 
-/// Returns a reader whose cursor is at `at`; the caller has checked that the
-/// record there fits.
+/// Returns a reader at `at`, in the failed state if the offset is past the input.
 ///
 /// @param bytes the whole file
 /// @param at file offset of the record
@@ -114,10 +113,8 @@ using base::bytes::load_le32;
     return header;
 }
 
-/// Decodes the sequence header at `at`; the caller has checked that it fits.
-[[nodiscard]] on_disk::SequenceHeader
-read_sequence_header(std::span<const uint8_t> bytes, std::size_t at) noexcept {
-    auto cursor = reader_at(bytes, at);
+/// Reads the sequence header and advances past it. A short record fails the reader.
+[[nodiscard]] on_disk::SequenceHeader read_sequence_header(ByteReader& cursor) noexcept {
     on_disk::SequenceHeader header;
     header.frame_count = cursor.u16();
     header.repeat_flags = cursor.u16();
@@ -136,10 +133,8 @@ read_frame_list_item(std::span<const uint8_t> bytes, std::size_t at) noexcept {
     return item;
 }
 
-/// Decodes the frame record at `at`; the caller has checked that it fits.
-[[nodiscard]] on_disk::FrameInfo
-read_frame_info(std::span<const uint8_t> bytes, std::size_t at) noexcept {
-    auto cursor = reader_at(bytes, at);
+/// Reads the frame record and advances past it. A short record fails the reader.
+[[nodiscard]] on_disk::FrameInfo read_frame_info(ByteReader& cursor) noexcept {
     on_disk::FrameInfo info;
     info.width = cursor.u16();
     info.height = cursor.u16();
@@ -217,6 +212,43 @@ class Parser {
         return SequenceResult{std::move(sequence), std::nullopt};
     }
 
+    /// Reads just the pointers and records leading to the named picture.
+    [[nodiscard]] std::optional<on_disk::FrameInfo> first_frame(std::string_view name) {
+        Archive archive;
+        std::size_t count{};
+        if (!read_sequence_table(archive, count))
+            return std::nullopt;
+        const auto fold = [](uint8_t c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c; };
+        for (std::size_t index = 0; index < count; ++index) {
+            auto cursor = reader_at(bytes_, sequence_offset(index));
+            const auto record = read_sequence_header(cursor);
+            if (!cursor.ok())
+                return std::nullopt;
+            const auto end = std::find(record.name.begin(), record.name.end(), uint8_t{});
+            if (!std::ranges::equal(
+                    record.name.begin(),
+                    end,
+                    name.begin(),
+                    name.end(),
+                    std::ranges::equal_to{},
+                    fold,
+                    fold
+                ))
+                continue;
+
+            cursor.seek(cursor.u32());
+            auto info = read_frame_info(cursor);
+            if (info.layer_count) {
+                cursor.seek(cursor.u32_at(info.data_offset));
+                info = read_frame_info(cursor);
+            }
+            if (!cursor.ok())
+                return std::nullopt;
+            return info;
+        }
+        return std::nullopt;
+    }
+
   private:
 
     std::span<const uint8_t> bytes_;
@@ -279,7 +311,8 @@ class Parser {
                 ErrorCode::offset_out_of_range, at, "GAF sequence header is outside input"
             );
         }
-        const auto record = read_sequence_header(bytes_, at);
+        auto cursor = reader_at(bytes_, at);
+        const auto record = read_sequence_header(cursor);
         const auto frame_count = static_cast<std::size_t>(record.frame_count);
         if (frame_count > limit::frames_per_sequence ||
             frame_count > limit::total_frame_records - total_frame_records_) {
@@ -336,7 +369,8 @@ class Parser {
                 ErrorCode::offset_out_of_range, at, "GAF frame record is outside input"
             );
 
-        const auto info = read_frame_info(bytes_, at);
+        auto cursor = reader_at(bytes_, at);
+        const auto info = read_frame_info(cursor);
         output.width = info.width;
         output.height = info.height;
         output.origin_x = info.origin_x;
@@ -1033,6 +1067,11 @@ parse(std::span<const uint8_t> bytes, PixelData pixels, uint16_t largest_side, G
 
 SequenceResult parse_sequence(std::span<const uint8_t> bytes, std::size_t index, Game game) {
     return Parser(bytes, PixelData::decoded, UINT16_MAX, game).run_one(index);
+}
+
+std::optional<on_disk::FrameInfo>
+first_frame_info(std::span<const uint8_t> bytes, std::string_view name) {
+    return Parser(bytes, PixelData::checked).first_frame(name);
 }
 
 const Frame* frame_at(const Sequence* sequence, int32_t index) noexcept {

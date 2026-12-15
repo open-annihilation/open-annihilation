@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace oa::formats::gaf {
@@ -330,6 +331,17 @@ struct RenderResult {
 /// @return the sequence, or the first error and its byte offset
 [[nodiscard]] SequenceResult
 parse_sequence(std::span<const uint8_t> bytes, std::size_t index, Game game = Game::totala);
+
+/// Reads the first frame header of a named sequence without decoding pixels.
+///
+/// A layered frame supplies the first child's header. No later frames,
+/// layers or pixel bytes are needed for this lookup.
+///
+/// @param bytes the whole file
+/// @param name complete sequence name, ignoring ASCII case
+/// @return the header, or nullopt for a missing name or incomplete lookup
+[[nodiscard]] std::optional<on_disk::FrameInfo>
+first_frame_info(std::span<const uint8_t> bytes, std::string_view name);
 
 /// Returns one frame of a sequence.
 ///

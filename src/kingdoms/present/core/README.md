@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namespace `oa::kingdoms::present::core`.
 
-39 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
+38 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records and clip helpers are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
 
 | What it holds | Header | Source | Names |
 | --- | --- | --- | --- |
@@ -21,7 +21,7 @@ Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namesp
 | Software cursor, locked frames, wide pixel transfers and texture levels. | `render_core_18.hpp` | `src/render-core-18.cpp` | 0 |
 | JPEG and PNG picture files and image slot claims. | `render_core_19.hpp` | `src/render-core-19.cpp` | 0 |
 | Indexed picture masks, depth tinting and scaled draws. | `render_core_20.hpp` | `src/render-core-20.cpp` | 1 |
-| A held palette, a frame index, a picture header and load, and a picture-or-children draw. | `render_core_21.hpp` | `src/render-core-21.cpp` | 6 |
+| Held palettes, animation cursors, picture files, scaled draws and row encoding. | `render_core_21.hpp` | `src/render-core-21.cpp` | 5 |
 
 `not_implemented` prints `not implemented:` and the name it is given, then ends the program.
 
@@ -137,6 +137,30 @@ The interface supplies `ImageLoaderHooks` when a loader is attached.
 owned surfaces before freeing the list heads in reverse order.
 `kingdoms-present-core` checks the cache, save entries, drawing calls and
 surface lifetime.
+
+## Display palettes and scaled pictures
+
+Unit 21 replaces the held palette under the renderer lock. The display binds
+`HeldPaletteHooks` and supplies the main palette lock. The owner resolves each
+`KingdomsFeatureCursor` sequence for a single animation call. Selecting a
+frame leaves its timer unchanged. Completed non-repeating animations clear
+the sequence reference. Picture queries use the shared
+GAF reader's first frame or first child. The picture and its raw samples have
+separate references in `ImageBuffers`. A short final read keeps the available
+bytes. Scaled opaque copies clip before sampling. Blended children use
+`render_blit_picture_blended` with the display's alpha table.
+
+The picture encoder uses the caller's `RleEncoder` for literals and byte
+counts. A null destination measures the same stream, including row lengths.
+The core test checks these operations through the Kingdoms entry points.
+
+Five operations await shared drawing support.
+
+- `render_alloc_picture_plane` needs one block for the header and pixels.
+- `render_alloc_two_plane_picture` needs the second plane in that same block.
+- `render_fill_picture_plane` fills raw pixels and zeros the auxiliary plane.
+- `render_blit_nonkey_pixels` stamps the destination key under opaque pixels.
+- `render_write_picture_key` clears pixels through an unsigned depth threshold.
 
 ## Renderer setup and texture sizes
 
