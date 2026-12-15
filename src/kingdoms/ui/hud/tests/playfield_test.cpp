@@ -7,16 +7,7 @@
 
 #include "oa/test/check.hpp"
 
-#include <cstddef>
-#include <string_view>
-
 int main() {
-    constexpr std::string_view expected[] = {
-        "ui_hud_release_radar",
-    };
-    const auto names = oa::kingdoms::ui::hud::not_implemented_playfield();
-    OA_CHECK(names.size() == std::size(expected));
-    for (std::size_t i = 0; i < names.size(); ++i)
-        OA_CHECK(names[i] == expected[i]);
+    OA_CHECK(oa::kingdoms::ui::hud::not_implemented_playfield().empty());
     return oa::test::check_exit_status();
 }

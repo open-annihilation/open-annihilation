@@ -135,9 +135,7 @@ void check_registered_names() {
         },
         {
             oa::kingdoms::ui::hud::not_implemented_playfield,
-            {
-                "ui_hud_release_radar",
-            },
+            {},
         },
     };
     std::size_t total = 0;
@@ -152,7 +150,7 @@ void check_registered_names() {
         }
         total += names.size();
     }
-    OA_CHECK(total == 61);
+    OA_CHECK(total == 60);
 }
 
 #ifndef _WIN32

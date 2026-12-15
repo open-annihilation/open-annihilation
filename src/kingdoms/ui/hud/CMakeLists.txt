@@ -12,11 +12,12 @@ add_library(oa-kingdoms-ui-hud
   src/desktop.cpp
   src/battle_widgets.cpp
   src/messages.cpp
-  src/playfield.cpp)
+  src/playfield.cpp
+  src/ui-hud-14.cpp)
 add_library(oa::kingdoms::ui::hud ALIAS oa-kingdoms-ui-hud)
 target_include_directories(oa-kingdoms-ui-hud PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-hud PRIVATE oa-options oa-sim-selection-shared
-  PUBLIC oa-kingdoms-sim-map oa-kingdoms-ui-gui)
+  PUBLIC oa-kingdoms-sim-map oa-kingdoms-ui-gui oa::kingdoms::core::ui)
 target_compile_features(oa-kingdoms-ui-hud PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -65,4 +66,8 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-ui-hud-playfield-test
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
   add_test(NAME kingdoms-ui-hud-playfield COMMAND oa-kingdoms-ui-hud-playfield-test)
+  add_executable(oa-kingdoms-ui-hud-14-test tests/ui-hud-14_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-14-test PRIVATE
+    oa-kingdoms-ui-hud oa::kingdoms::sim::core oa::sim::selection_shared oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-radar-selection COMMAND oa-kingdoms-ui-hud-14-test)
 endif()

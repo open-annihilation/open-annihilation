@@ -19,7 +19,14 @@ Each of the ten parts registers its named routines that still need bodies. The t
 | The selection-display reset. | `desktop.hpp` | `src/desktop.cpp` | 1 |
 | Build-button actions, the cursor holder and the radar picture widget. | `battle_widgets.hpp` | `src/battle_widgets.cpp` | 18 |
 | The message list, the death line and the chat entry. | `messages.hpp` | `src/messages.cpp` | 3 |
-| Playfield helpers that stay with the battle display. | `playfield.hpp` | `src/playfield.cpp` | 1 |
+| Radar cleanup. | `playfield.hpp` | `src/ui-hud-14.cpp` | 0 |
+
+`ui_hud_release_radar` asks the display to release the radar pictures before
+clearing the five blip and five highlight sequences and freeing their archive.
+The display must supply `RadarHooks::release_pictures`. The
+`kingdoms-ui-hud-radar-selection` test checks cleanup with and without an
+archive, drag selection through the order dispatcher, and control groups
+over the local seat's units.
 
 `not_implemented` prints `not implemented:` and the name it is given, then ends the program.
 
