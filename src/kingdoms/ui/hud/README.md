@@ -2,11 +2,15 @@
 
 Target `oa-kingdoms-ui-hud`, header `oa/kingdoms/ui/hud.hpp`, namespace `oa::kingdoms::ui::hud`.
 
-65 routines are named and have no body yet. Ten parts each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists.
+Each of the ten parts registers its named routines that still need bodies. The table counts pending names.
+
+`ui_hud_project_ground` and `ui_hud_project_path_point` place points relative to the camera and the interpolated terrain. `ui_hud_draw_footprint_cells` draws movement, occupancy or sight markings before contours. The owner supplies the palette, view limits, resolved grids and surface operations. When a fill uses an intermediate surface, later strokes use its shifted corners. `ui_hud_pick_end_banner` checks the desktop under the interface lock before scrolling. These routines read the match without updating it.
+
+`kingdoms-ui-hud-footprints` checks projection, the contour triangles, drawing order, lock operations and which windows block scrolling.
 
 | Part | Header | Source | Names |
 | --- | --- | --- | --- |
-| Footprint cells, contour spans and the scroll gate. | `footprints.hpp` | `src/footprints.cpp` | 4 |
+| Ground projection, cell overlays, contours and the scroll gate. | `footprints.hpp` | `src/footprints.cpp` | 0 |
 | Build menu, command buttons and the progress readout. | `commands.hpp` | `src/commands.cpp` | 13 |
 | Bottom bar, unit card and the selection display. | `unit_card.hpp` | `src/unit_card.cpp` | 13 |
 | Tiled picture layers, frames and the profile meters. | `plates.hpp` | `src/plates.cpp` | 4 |

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Every named routine of the battle display is registered, and a call ends the program.
+// Every pending routine of the battle display is registered, and a call ends the program.
 
 #include "oa/kingdoms/ui/hud.hpp"
 
@@ -31,12 +31,7 @@ void check_registered_names() {
     const Part parts[] = {
         {
             oa::kingdoms::ui::hud::not_implemented_footprints,
-            {
-                "ui_hud_draw_footprint_cells",
-                "ui_hud_walk_cell_row",
-                "ui_hud_trace_cell_span",
-                "ui_hud_pick_end_banner",
-            },
+            {},
         },
         {
             oa::kingdoms::ui::hud::not_implemented_commands,
@@ -157,11 +152,12 @@ void check_registered_names() {
         }
         total += names.size();
     }
-    OA_CHECK(total == 65);
+    OA_CHECK(total == 61);
 }
 
 #ifndef _WIN32
-void check_not_implemented_ends_the_program() {
+template <class Action>
+void check_stops(const char* expected, Action action) {
     int pipe_ends[2] = {-1, -1};
     if (pipe(pipe_ends) != 0) {
         OA_CHECK(false);
@@ -177,7 +173,7 @@ void check_not_implemented_ends_the_program() {
     }
     if (child == 0) {
         if (dup2(pipe_ends[1], STDERR_FILENO) != -1)
-            oa::kingdoms::ui::hud::not_implemented("ui_hud_draw_footprint_cells");
+            action();
         _exit(1);
     }
     close(pipe_ends[1]);
@@ -195,7 +191,7 @@ void check_not_implemented_ends_the_program() {
     OA_CHECK(waitpid(child, &status, 0) == child);
     OA_CHECK(WIFSIGNALED(status));
     OA_CHECK(WTERMSIG(status) == SIGABRT);
-    OA_CHECK(std::strstr(text, "not implemented: ui_hud_draw_footprint_cells") != nullptr);
+    OA_CHECK(std::strstr(text, expected) != nullptr);
 }
 #endif
 
@@ -204,7 +200,23 @@ void check_not_implemented_ends_the_program() {
 int main() {
     check_registered_names();
 #ifndef _WIN32
-    check_not_implemented_ends_the_program();
+    namespace hud = oa::kingdoms::ui::hud;
+    check_stops("not implemented: missing_display_routine", [] {
+        hud::not_implemented("missing_display_routine");
+    });
+    check_stops("not implemented: terrain cell", [] {
+        oa::kingdoms::KingdomsGame game{};
+        game.map_tiles_x = 2;
+        game.map_tiles_y = 2;
+        hud::CellOverlay overlay{};
+        overlay.mode = 2;
+        hud::ui_hud_draw_footprint_cells({game}, overlay);
+    });
+    check_stops("not implemented: positive contour step", [] {
+        oa::kingdoms::KingdomsGame game{};
+        hud::ui_hud_trace_cell_span({game}, {}, {}, {});
+    });
+    check_stops("not implemented: interface lock", [] { (void)hud::ui_hud_pick_end_banner({}); });
 #endif
     return oa::test::check_exit_status();
 }

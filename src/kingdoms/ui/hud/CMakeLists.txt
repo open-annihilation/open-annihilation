@@ -15,7 +15,8 @@ add_library(oa-kingdoms-ui-hud
   src/playfield.cpp)
 add_library(oa::kingdoms::ui::hud ALIAS oa-kingdoms-ui-hud)
 target_include_directories(oa-kingdoms-ui-hud PUBLIC include)
-target_link_libraries(oa-kingdoms-ui-hud PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-ui-hud PRIVATE oa-options oa-sim-selection-shared
+  PUBLIC oa-kingdoms-sim-map oa-kingdoms-ui-gui)
 target_compile_features(oa-kingdoms-ui-hud PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
