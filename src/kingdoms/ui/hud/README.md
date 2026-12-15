@@ -16,7 +16,7 @@ Each of the ten parts registers its named routines that still need bodies. The t
 | Tiled picture layers, frames and the profile meters. | `plates.hpp` | `src/plates.cpp` | 4 |
 | The battle view frame, the health bar and the selection redraw. | `selection.hpp` | `src/selection.cpp` | 4 |
 | Debug readouts, the builder probe and the drag rectangle. | `readout.hpp` | `src/readout.cpp` | 4 |
-| The selection-display reset. | `desktop.hpp` | `src/desktop.cpp` | 1 |
+| Unit selection, pointer commands, loading progress, view dimensions and shot cleanup. | `desktop.hpp` | `src/desktop.cpp` | 0 |
 | Build-button actions, the cursor holder and the radar picture widget. | `battle_widgets.hpp` | `src/battle_widgets.cpp` | 18 |
 | The message list, the death line and the chat entry. | `messages.hpp` | `src/messages.cpp` | 3 |
 | Radar cleanup. | `playfield.hpp` | `src/ui-hud-14.cpp` | 0 |
@@ -31,3 +31,5 @@ over the local seat's units.
 `not_implemented` prints `not implemented:` and the name it is given, then ends the program.
 
 `kingdoms-ui-hud` prints every registered name, checks each part's list, and checks that calling `not_implemented` ends the program and writes the name it was given. Each part's test checks that part's list.
+
+`kingdoms-ui-hud-desktop` checks the inclusive local unit range, screen ids, type masks, squad recall, clicks, cursor changes and release order. The desktop takes the full unit pool and the visible id list from the match. A Shift click toggles one unit. An ordinary click clears the previous selection and plays the selection cue. A drag starts at 25 ticks or 32 whole map units along either axis. The loading percentage counts terrain three times and units twice.

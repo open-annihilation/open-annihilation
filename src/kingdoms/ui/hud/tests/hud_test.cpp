@@ -98,9 +98,7 @@ void check_registered_names() {
         },
         {
             oa::kingdoms::ui::hud::not_implemented_desktop,
-            {
-                "ui_hud_query_desktop_root",
-            },
+            {},
         },
         {
             oa::kingdoms::ui::hud::not_implemented_battle_widgets,
@@ -150,7 +148,7 @@ void check_registered_names() {
         }
         total += names.size();
     }
-    OA_CHECK(total == 60);
+    OA_CHECK(total == 59);
 }
 
 #ifndef _WIN32

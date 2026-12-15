@@ -16,8 +16,11 @@ add_library(oa-kingdoms-ui-hud
   src/ui-hud-14.cpp)
 add_library(oa::kingdoms::ui::hud ALIAS oa-kingdoms-ui-hud)
 target_include_directories(oa-kingdoms-ui-hud PUBLIC include)
-target_link_libraries(oa-kingdoms-ui-hud PRIVATE oa-options oa-sim-selection-shared
-  PUBLIC oa-kingdoms-sim-map oa-kingdoms-ui-gui oa::kingdoms::core::ui)
+target_link_libraries(oa-kingdoms-ui-hud
+  PUBLIC oa-kingdoms-sim-map oa-kingdoms-ui-gui oa::kingdoms::core::ui
+     oa-kingdoms-core-combat oa-kingdoms-core-game oa-kingdoms-core-unit
+    oa-kingdoms-media-video oa-kingdoms-present-core oa-kingdoms-sim-orders
+  PRIVATE oa-options oa-kingdoms-sim-core oa-sim-selection-shared)
 target_compile_features(oa-kingdoms-ui-hud PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

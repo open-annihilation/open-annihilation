@@ -1,21 +1,468 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The selection-display reset. A call names the routine and ends the program.
+// Battle view, pointer commands and the selection display.
+#include "oa/kingdoms/ui/hud.hpp"
 
-#include "oa/kingdoms/ui/hud/desktop.hpp"
+#include "oa/kingdoms/sim/core/walk.hpp"
+#include "oa/sim/selection_shared.hpp"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <cstdlib>
 
 namespace oa::kingdoms::ui::hud {
 namespace {
 
-constexpr std::string_view k_pending[] = {
-    "ui_hud_query_desktop_root", // Resets the selection display.
-};
+constexpr uint32_t selected_bit = sim::core::walk::selected_mark;
+constexpr uint8_t normal_mode = 1;
+constexpr uint32_t temporary_order = 0x40;
+constexpr uint32_t shift_key = 4;
+constexpr uint32_t control_key = 8;
+constexpr uint32_t scroll_available = 1;
+constexpr uint32_t selection_available = 2;
+constexpr uint32_t normal_cursor = 19;
+constexpr int32_t select_cue = 15;
+
+/// Requires each service only when its action is reached.
+template <class F>
+F require_hook(F hook, const char* name) {
+    if (!hook)
+        not_implemented(name);
+    return hook;
+}
+
+/// Clears selection and cycle marks across the whole pool.
+int32_t clear_selection(Desktop& desktop) {
+    sim::core::walk::WalkHooks hooks;
+    hooks.record_at = require_hook(desktop.hooks.record_at, "record_at");
+    return sim::core::walk::clear_selected_units(desktop.game, hooks);
+}
+
+/// Updates the local player's selection summary.
+void refresh_selection(Desktop& desktop) {
+    require_hook(desktop.hooks.refresh_selection, "ui_hud_load_ingame_desktop")(
+        desktop.hooks.context
+    );
+}
 
 } // namespace
 
 std::span<const std::string_view> not_implemented_desktop() noexcept {
-    return k_pending;
+    return {};
+}
+
+void reset_order(Desktop& desktop) {
+    desktop.game.order_mode = normal_mode;
+    desktop.game.command_flags &= ~temporary_order;
+    if (desktop.order_object) {
+        require_hook(desktop.hooks.release_order, "render_free_model_object_state")(
+            desktop.hooks.context, desktop.order_object
+        );
+        desktop.order_object = 0;
+    }
+}
+
+void ui_hud_query_desktop_root(const DesktopHooks& hooks) {
+    const auto lock = require_hook(hooks.gui_lock, "text_get_lock_singleton");
+    const auto owner = lock(hooks.context);
+    require_hook(hooks.enter, "text_acquire_thread_lock")(hooks.context, owner);
+    const DesktopPanel panel = require_hook(hooks.find_panel, "gui_find_desktop_window")(
+        hooks.context, "InGameDesktop", "Panel"
+    );
+    if (panel.window && panel.in_game)
+        require_hook(hooks.reset_panel, "reset_panel")(hooks.context, panel.window);
+    require_hook(hooks.leave, "text_release_thread_lock")(hooks.context, lock(hooks.context));
+}
+
+namespace {
+namespace selection = ::oa::sim::selection_shared;
+namespace walk = ::oa::kingdoms::sim::core::walk;
+constexpr int position_fraction_bits = 16;
+
+/// Supplies the unit fields for the shared selection walks.
+struct SelectionAccess {
+    static uint32_t flags(const KingdomsUnit& unit) { return unit.flags; }
+
+    static void set_flags(KingdomsUnit& unit, uint32_t flags) { unit.flags = flags; }
+
+    static uint16_t type_id(const KingdomsUnit& unit) { return unit.type_index; }
+
+    static int32_t squad(const KingdomsUnit& unit) {
+        return static_cast<int32_t>(unit.squad_index);
+    }
+
+    static int32_t map_x(const KingdomsUnit& unit) { return unit.pos_x >> position_fraction_bits; }
+
+    static int32_t map_z(const KingdomsUnit& unit) { return unit.pos_z >> position_fraction_bits; }
+};
+
+/// Finds a live unit in the inclusive pool range. Slot zero denotes no unit.
+KingdomsUnit* live_unit(const Desktop& desktop, uint16_t id) {
+    const auto base = desktop.game.unit_array_begin;
+    const auto slot = base + id * static_cast<uint32_t>(sizeof(KingdomsUnit));
+    if (id == 0 || slot < base || slot > desktop.game.unit_array_end || id >= desktop.units.size())
+        return nullptr;
+    auto& unit = desktop.units[id];
+    return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 ? &unit : nullptr;
+}
+
+/// Tests whether a finished unit can be selected. An air base lets its cargo participate.
+bool selectable(const Desktop& desktop, const KingdomsUnit& unit) {
+    constexpr uint32_t required = OA_KINGDOMS_UNIT_ALIVE | walk::selectable_mark;
+    if ((unit.flags & (required | walk::excluded_mark)) != required ||
+        std::islessgreater(unit.build_remaining, 0.0f) || unit.occupy_follow != 0)
+        return false;
+    if (unit.carrier == 0)
+        return true;
+    const auto* carrier = static_cast<const KingdomsUnit*>(
+        require_hook(desktop.hooks.record_at, "record_at")(unit.carrier)
+    );
+    if (!carrier)
+        not_implemented("carrier");
+    return (carrier->flags & OA_KINGDOMS_UNIT_AIRBASE) != 0;
+}
+
+/// Tests the marks counted by the desktop, even when the unit can no longer be selected.
+bool selected(const KingdomsUnit& unit) {
+    constexpr uint32_t required = OA_KINGDOMS_UNIT_ALIVE | walk::selected_mark;
+    return (unit.flags & (required | walk::excluded_mark)) == required;
+}
+
+/// Takes the local player's inclusive range from the unit pool.
+std::span<KingdomsUnit> local_units(const Desktop& desktop) {
+    const auto& game = desktop.game;
+    if (game.local_seat >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
+        not_implemented("local seat");
+    const auto& player = game.players[game.local_seat];
+    if (player.units_begin > player.units_end)
+        return {};
+    const auto first = (player.units_begin - game.unit_array_begin) / sizeof(KingdomsUnit);
+    const auto count = (player.units_end - player.units_begin) / sizeof(KingdomsUnit) + 1;
+    if (first > desktop.units.size() || count > desktop.units.size() - first)
+        not_implemented("local unit range");
+    return desktop.units.subspan(first, count);
+}
+
+/// Checks the movement class and the definition's builder trait.
+bool builder_structure(const Desktop& desktop, const KingdomsUnit& unit) {
+    if ((unit.flags & OA_KINGDOMS_UNIT_STRUCTURE) == 0)
+        return false;
+    if (unit.def >= desktop.definitions.size())
+        not_implemented("unit definition");
+    return (desktop.definitions[unit.def].trait_flags & OA_KINGDOMS_TRAIT_BUILDER) != 0;
+}
+} // namespace
+
+bool unit_listed(const Desktop& desktop, const KingdomsUnit& unit) {
+    return selection::id_listed(
+        desktop.visible.data(),
+        desktop.game.hot_index,
+        static_cast<uint32_t>(desktop.visible.size()),
+        unit.slot_index
+    );
+}
+
+void select_matching_types(Desktop& desktop, bool shown) {
+    const auto units = local_units(desktop);
+    SelectionMask mask{};
+    selection::select_matching<KingdomsUnit, SelectionAccess>(
+        units.data(),
+        static_cast<uint32_t>(units.size()),
+        {mask.data(), selection_type_count},
+        walk::selected_mark,
+        selected,
+        [&](const KingdomsUnit& unit) { return selectable(desktop, unit); },
+        [&](const KingdomsUnit& unit) { return !shown || unit_listed(desktop, unit); }
+    );
+    reset_order(desktop);
+    refresh_selection(desktop);
+}
+
+void select_type_mask(Desktop& desktop, SelectionMask& mask, bool additive, bool shown) {
+    const auto units = local_units(desktop);
+    selection::apply_type_mask<KingdomsUnit, SelectionAccess>(
+        units.data(),
+        static_cast<uint32_t>(units.size()),
+        {mask.data(), selection_type_count},
+        additive,
+        walk::selected_mark,
+        [&](const KingdomsUnit& unit) { return selectable(desktop, unit); },
+        [&](const KingdomsUnit& unit) { return !shown || unit_listed(desktop, unit); }
+    );
+    reset_order(desktop);
+    refresh_selection(desktop);
+}
+
+void select_visible_units(Desktop& desktop, bool additive) {
+    if (!additive)
+        (void)clear_selection(desktop);
+    const auto count = selection::select_listed<KingdomsUnit, SelectionAccess>(
+        desktop.visible.data(),
+        desktop.game.hot_index,
+        static_cast<uint32_t>(desktop.visible.size()),
+        walk::selected_mark,
+        [&](uint16_t id) { return live_unit(desktop, id); },
+        [&](const KingdomsUnit& unit) {
+            return selectable(desktop, unit) && unit.seat_byte == desktop.game.local_seat;
+        }
+    );
+    if (count > 0) {
+        reset_order(desktop);
+        refresh_selection(desktop);
+    }
+}
+
+void clear_cycle_marks(Desktop& desktop) {
+    const auto& game = desktop.game;
+    if (game.unit_array_begin > game.unit_array_end)
+        return;
+    const auto count = (game.unit_array_end - game.unit_array_begin) / sizeof(KingdomsUnit) + 1;
+    if (count > desktop.units.size())
+        not_implemented("unit pool");
+    selection::clear_flag_bits<KingdomsUnit, SelectionAccess>(
+        desktop.units.data(),
+        static_cast<uint32_t>(count),
+        walk::grouped_mark | walk::extra_mark,
+        [](const KingdomsUnit& unit) { return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0; }
+    );
+}
+
+KingdomsUnit* next_selected_unit(
+    const Desktop& desktop, uint16_t first, uint16_t last, const KingdomsUnit* start, bool backward
+) {
+    uint16_t slot = 0;
+    if (start != nullptr && (start->flags & OA_KINGDOMS_UNIT_ALIVE) != 0)
+        slot = start->slot_index;
+    if (slot < first || slot > last)
+        slot = first;
+    return selection::next_selected<KingdomsUnit>(first, last, slot, backward, [&](uint16_t id) {
+        auto* unit = live_unit(desktop, id);
+        return unit != nullptr && (unit->flags & walk::selected_mark) != 0 ? unit : nullptr;
+    });
+}
+
+void mark_visible(Desktop& desktop) {
+    const int32_t count = desktop.game.hot_index;
+    selection::mark_listed<KingdomsUnit, SelectionAccess>(
+        desktop.visible.data(),
+        static_cast<uint32_t>(std::max(count, 0)),
+        static_cast<uint32_t>(desktop.visible.size()),
+        walk::extra_mark,
+        walk::grouped_mark,
+        [&](uint16_t id) { return live_unit(desktop, id); },
+        [&](const KingdomsUnit& unit) { return unit.seat_byte == desktop.game.local_seat; }
+    );
+}
+
+int32_t count_selected(const Desktop& desktop) {
+    const auto units = local_units(desktop);
+    return selection::count_where(units.data(), static_cast<uint32_t>(units.size()), selected);
+}
+
+bool recall_squad(Desktop& desktop, uint32_t squad, bool additive) {
+    const bool skip_builders =
+        squad_has_builder(desktop, squad) && squad_has_armed_unit(desktop, squad);
+    const auto units = local_units(desktop);
+    const auto result = selection::recall_squad<KingdomsUnit, SelectionAccess>(
+        units.data(),
+        static_cast<uint32_t>(units.size()),
+        static_cast<int32_t>(squad),
+        additive,
+        walk::selected_mark,
+        [&](const KingdomsUnit& unit) { return selectable(desktop, unit); },
+        [&](const KingdomsUnit& unit) {
+            return skip_builders && unit.squad_index == squad && selectable(desktop, unit) &&
+                   builder_structure(desktop, unit);
+        }
+    );
+    reset_order(desktop);
+    refresh_selection(desktop);
+    return result.selected > 0;
+}
+
+bool squad_has_builder(const Desktop& desktop, uint32_t squad) {
+    const auto units = local_units(desktop);
+    return selection::any_where(
+        units.data(), static_cast<uint32_t>(units.size()), [&](const KingdomsUnit& unit) {
+            return selectable(desktop, unit) && unit.squad_index == squad &&
+                   builder_structure(desktop, unit);
+        }
+    );
+}
+
+bool squad_has_armed_unit(const Desktop& desktop, uint32_t squad) {
+    const auto units = local_units(desktop);
+    return selection::any_where(
+        units.data(), static_cast<uint32_t>(units.size()), [&](const KingdomsUnit& unit) {
+            return selectable(desktop, unit) && unit.squad_index == squad &&
+                   (unit.flags & OA_KINGDOMS_UNIT_ARMED) != 0;
+        }
+    );
+}
+
+namespace {
+constexpr uint32_t hud_drag_held = 0x08;
+constexpr uint32_t hud_drag_alternate = 0x20;
+} // namespace
+
+void reset_hud_size(HudSize& size) noexcept {
+    constexpr uint32_t default_width = 640;
+    constexpr uint32_t default_height = 480;
+    size.width = default_width;
+    size.height = default_height;
+}
+
+void set_hud_bounds(
+    KingdomsGame& game, present::core::PictureRect& bounds, uint32_t width, uint32_t height
+) noexcept {
+    constexpr uint32_t right_inset = 129;
+    constexpr uint32_t bottom_inset = 49;
+    bounds.x1 = 0;
+    bounds.y1 = 0;
+    bounds.x2 = static_cast<int32_t>(width - right_inset);
+    bounds.y2 = static_cast<int32_t>(height - bottom_inset);
+    const uint32_t columns =
+        static_cast<uint32_t>(bounds.x2) - static_cast<uint32_t>(bounds.x1) + 1u;
+    const uint32_t rows = static_cast<uint32_t>(bounds.y2) - static_cast<uint32_t>(bounds.y1) + 1u;
+    game.map_x = std::bit_cast<float>(columns);
+    game.map_y = std::bit_cast<float>(rows);
+}
+
+int32_t hud_load_progress(
+    const KingdomsGame& game, uint8_t textures, const HudLoadStages& stages
+) noexcept {
+    constexpr int32_t terrain_weight = 3;
+    constexpr int32_t unit_weight = 2;
+    constexpr int32_t total_weight = 12;
+    return (stages.terrain * terrain_weight + stages.units * unit_weight + stages.movement +
+            stages.features + stages.map_data + game.load_percent + stages.map +
+            game.start_percent + textures) /
+           total_weight;
+}
+
+bool hud_drag_active(
+    const KingdomsGame& game,
+    const media::video::DisplayTables& display,
+    const media::video::ClockHooks& clock
+) {
+    constexpr uint32_t hold_ticks = 25;
+    constexpr int32_t drag_distance = 32;
+    if (!(game.command_flags & hud_drag_held))
+        return false;
+    const auto now = static_cast<int32_t>(media::video::video_scale_display_clock(display, clock));
+    return now >= static_cast<int32_t>(game.click_clock + hold_ticks) ||
+           std::abs(
+               (game.drag_x0 >> position_fraction_bits) - (game.drag_x1 >> position_fraction_bits)
+           ) >= drag_distance ||
+           std::abs(
+               (game.drag_y0 >> position_fraction_bits) - (game.drag_y1 >> position_fraction_bits)
+           ) >= drag_distance;
+}
+
+void cancel_hud_drag(KingdomsGame* game, uint32_t latch, const DesktopHooks& hooks) {
+    if (!game)
+        return;
+    game->command_flags &= ~hud_drag_held;
+    game->command_flags &= ~hud_drag_alternate;
+    if (latch)
+        require_hook(hooks.release_drag, "release_drag")(hooks.context);
+}
+
+void select_hud_cursor(
+    const DesktopHooks& hooks, std::span<const oa_ref32> cursors, uint32_t index
+) {
+    const auto lock = require_hook(hooks.gui_lock, "text_get_lock_singleton");
+    require_hook(hooks.enter, "text_acquire_thread_lock")(hooks.context, lock(hooks.context));
+    require_hook(hooks.show_cursor, "show_cursor")(hooks.context, cursors[index]);
+    require_hook(hooks.leave, "text_release_thread_lock")(hooks.context, lock(hooks.context));
+}
+
+KingdomsUnit* hovered_unit(const Desktop& desktop) {
+    return live_unit(desktop, desktop.game.hover_unit);
+}
+
+void select_hovered_unit(
+    Desktop& desktop,
+    const sim::orders::OrderGesture& mouse,
+    int32_t sound_override,
+    int32_t voice,
+    const sim::orders::OrderSoundHooks& sound
+) {
+    auto* unit = hovered_unit(desktop);
+    if (!unit || unit->seat_byte != desktop.game.local_seat || !selectable(desktop, *unit))
+        return;
+    if ((mouse.flags & shift_key) != 0) {
+        unit->flags ^= selected_bit;
+    } else {
+        clear_selection(desktop);
+        mark_visible(desktop);
+        unit->flags |= selected_bit;
+        sim::orders::sim_play_order_sound(
+            *unit, select_cue, sound_override, voice, desktop.definitions, sound
+        );
+    }
+    refresh_selection(desktop);
+}
+
+bool handle_right_press(
+    Desktop& desktop,
+    const sim::orders::OrderGesture& mouse,
+    bool alternate,
+    std::span<const oa_ref32> cursors
+) {
+    auto& game = desktop.game;
+    if (game.order_mode != normal_mode) {
+        reset_order(desktop);
+        return true;
+    }
+    if ((game.command_flags & scroll_available) && alternate) {
+        game.command_flags |= hud_drag_alternate;
+        select_hud_cursor(desktop.hooks, cursors, normal_cursor);
+        return true;
+    }
+    if ((game.command_flags & selection_available) && alternate) {
+        if (mouse.flags & control_key) {
+            require_hook(desktop.hooks.begin_mouse_look, "render_begin_mouse_look")(
+                desktop.hooks.context
+            );
+        } else {
+            clear_selection(desktop);
+            ui_hud_query_desktop_root(desktop.hooks);
+        }
+        return true;
+    }
+    return count_selected(desktop) == 0;
+}
+
+void release_shot_pool(
+    std::unique_ptr<KingdomsShotPool>& pool,
+    int32_t& count,
+    std::span<std::unique_ptr<KingdomsEffect>> effects,
+    const ShotCleanupHooks& hooks
+) {
+    if (!pool)
+        return;
+
+    const auto release_object = [&](oa_ref32 object) {
+        constexpr uint32_t free_storage = 1;
+        if (object)
+            require_hook(hooks.delete_object, "delete_object")(hooks.context, object, free_storage);
+    };
+    for (int32_t i = 0; i < count; ++i) {
+        const KingdomsShot& shot = pool->shots[i];
+        release_object(shot.object_a);
+        release_object(shot.object_b);
+        if (shot.effect) {
+            auto& effect = effects[shot.effect];
+            require_hook(hooks.destroy_effect, "render_destroy_effect")(hooks.context, *effect);
+            effect.reset();
+        }
+        release_object(shot.object_c);
+    }
+    pool.reset();
+    count = 0;
 }
 
 } // namespace oa::kingdoms::ui::hud
