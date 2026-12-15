@@ -6,7 +6,7 @@
 # Shots are claimed, fired and stepped here, so the library links the map and
 # the shared fixed-point math those steps call.
 add_library(oa-kingdoms-sim-combat src/sim-combat-01.cpp src/sim-combat-02.cpp)
-target_sources(oa-kingdoms-sim-combat PRIVATE src/sim-combat-04.cpp)
+target_sources(oa-kingdoms-sim-combat PRIVATE src/sim-combat-03.cpp src/sim-combat-04.cpp)
 add_library(oa::kingdoms::sim::combat ALIAS oa-kingdoms-sim-combat)
 # Core removal reaches script code which calls back into the core cache.
 set_property(TARGET oa-kingdoms-sim-combat PROPERTY LINK_INTERFACE_MULTIPLICITY 3)
@@ -20,7 +20,7 @@ target_link_libraries(oa-kingdoms-sim-combat
     oa::kingdoms::sim::core
     oa::kingdoms::sim::script
     oa::kingdoms::sim::orders
-    oa::kingdoms::sim::script
+    oa::kingdoms::data::defs_effects
     oa::base::geometry
     oa::base::game_math
   PRIVATE
@@ -46,6 +46,15 @@ if(BUILD_TESTING)
       oa-test-support
       oa-options)
   add_test(NAME kingdoms-sim-combat-shots COMMAND oa-kingdoms-sim-combat-shots-test)
+
+  add_executable(oa-kingdoms-sim-combat-trails-test tests/sim-combat-03_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-combat-trails-test
+    PRIVATE
+      oa-kingdoms-sim-combat
+      oa::kingdoms::sim::core
+      oa-test-support
+      oa-options)
+  add_test(NAME kingdoms-sim-combat-trails COMMAND oa-kingdoms-sim-combat-trails-test)
 
   add_executable(oa-kingdoms-sim-combat-flight-test tests/sim-combat-04_test.cpp)
   target_link_libraries(oa-kingdoms-sim-combat-flight-test

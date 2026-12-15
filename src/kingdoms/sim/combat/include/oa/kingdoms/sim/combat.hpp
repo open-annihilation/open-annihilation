@@ -7,6 +7,7 @@
 #include "oa/kingdoms/sim/combat/announcements.hpp"
 #include "oa/kingdoms/sim/combat/flight.hpp"
 #include "oa/kingdoms/sim/combat/shots.hpp"
+#include "oa/kingdoms/sim/combat/trails.hpp"
 
 #include <cstdint>
 #include <string_view>

@@ -12,6 +12,16 @@ A hit told to the owning seat uses record type `hit_record_type` (8). Kind `hit_
 
 The same library also claims shot slots, fires a weapon, and steps a mind, stone or freeze shot. A spread burst and a smoke puff are handed to the picture calls. `kingdoms-sim-combat-shots` checks those results. Calls this module does not own are named on `CombatCalls`; an unset one ends the program and names the call.
 
+A lightning shot takes the first effect whose name matches exactly. A flame
+shot predicts its destination on the first tick, then emits one particle per
+tick from the current weapon piece. Impact stops movement, but emission
+continues until expiry. A trail already in flight can outlive its owner.
+`kingdoms-sim-combat-trails` checks these paths, the selected slot, the
+hovered unit's kill credit and the launch of a flying piece. Lightning uses
+the timed launch even without an effect name. Its owner must remain alive
+and unflagged on every tick for the shot to keep turning. The match supplies
+picture and emitter calls through `FlightHooks` and `TrailHooks`.
+
 `flight.hpp` covers the shot walk, melee footprint, ballistic range, aiming,
 and ballistic, falling and timed launches. The shot walk rereads the pool
 count after each slot. A timed shot adds the owner's heading on the launch
