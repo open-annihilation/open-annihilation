@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-audio-sound`, header `oa/kingdoms/audio/sound.hpp`, namespace `oa::kingdoms::audio::sound`.
 
-Two units.
+Three units.
 
 `src/audio-01.cpp` is the order steps that were grouped beside sound. `not_implemented_order_steps()` is empty. Those steps are not sound, so they are not named here.
 
@@ -21,6 +21,16 @@ Two units.
 `not_implemented` prints `not implemented:` and the name it is given, then ends the program. An unset playback call does the same.
 
 `kingdoms-audio-sound` prints the pending routines and checks that calling `not_implemented` ends the program and writes the name it was given. `kingdoms-audio-sound-01` checks the empty order-step list. `kingdoms-audio-sound-02` checks the published values, `placed_level`, a placed sound, a named sound, a handler load, and the shared device calls those routines meet.
+
+## Match and unit sounds
+
+`src/audio-04.cpp` prepares a fresh `WaveDevice` and its shared mixer. `audio_wave_out_device_count` saves the output count and the first readable volume, or all ones if no output answers. `audio_init_wave_device` sets the limit to eight voices, starts the serial at one and clears the 32 slots with idle priority four. `audio_free_sample_record` releases the sample through the mixer unless startup failed.
+
+`audio_play_world_sound` plays a slot at centre pan. `audio_play_named_sound` looks up the key and registers a miss before trying playback. Both use the same gate and playback calls as placed sounds.
+
+`audio_play_positional_sound` takes the script's resolved unit. Priority 7 plays at full volume without a unit and repeats when bit 5 is set. Other priorities require the periodic seat to see the unit. Priorities 0 and 1 also need the unit on screen and room for another voice. The caller supplies the unit sight query, on-screen identifiers and active mixer.
+
+`kingdoms-audio-sound-04` checks device writes, output queries, sample release, gate and lookup order, unit sight, voice limits and the level, pan and repeat flag sent to the device.
 
 ## Pending shared routines
 

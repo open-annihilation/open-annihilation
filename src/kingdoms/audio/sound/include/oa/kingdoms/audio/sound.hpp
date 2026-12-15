@@ -7,6 +7,7 @@
 
 #include "oa/kingdoms/audio/sound/order_steps.hpp"
 #include "oa/kingdoms/audio/sound/playback.hpp"
+#include "oa/kingdoms/audio/sound/world.hpp"
 
 #include <cstdio>
 #include <cstdlib>
