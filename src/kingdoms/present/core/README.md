@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namespace `oa::kingdoms::present::core`.
 
-92 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
+90 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
 
 | What it holds | Header | Source | Names |
 | --- | --- | --- | --- |
@@ -20,7 +20,7 @@ Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namesp
 | The software backend's sprite draw, surface records, clip, points and lines. | `render_core_17.hpp` | `src/render-core-17.cpp` | 19 |
 | Locked bits, clipped pixels, and the MMX software backend. | `render_core_18.hpp` | `src/render-core-18.cpp` | 13 |
 | JPEG and PNG picture files and image slot claims. | `render_core_19.hpp` | `src/render-core-19.cpp` | 0 |
-| Halved, blended, and stretched pictures. | `render_core_20.hpp` | `src/render-core-20.cpp` | 3 |
+| Indexed picture masks, depth tinting and scaled draws. | `render_core_20.hpp` | `src/render-core-20.cpp` | 1 |
 | A held palette, a frame index, a picture header and load, and a picture-or-children draw. | `render_core_21.hpp` | `src/render-core-21.cpp` | 6 |
 
 `not_implemented` prints `not implemented:` and the name it is given, then ends the program.
@@ -42,6 +42,8 @@ Two shared calls are already usable from a test of this library. `oa::formats::j
 `kingdoms-present-core` checks the handler calls, file loads, JPEG bytes and diagnostics, counted names, row pitches, palette and cached samples.
 
 ## Pictures and surfaces
+
+`render_clear_nonkey_pixels` and `render_remap_picture` use the shared keyed pixel walk to clear or tint a picture in place. The depth limit includes equality. `render_stretch_keyed_sprite` lets each child select blending. `render_blit_picture_blended` blends the whole tree. Both draws truncate the scaled hotspot and size, clip to the surface, then step from a whole source pixel in 16.16. The core test checks the resulting indices and row padding. `render_halve_picture` awaits a shared downsampler that keeps the other sample when a pair contains the key.
 
 Unit 02 draws 8-bit pictures through `PictureAccess`. Keyed copies, masks, blends and light ramps use the shared drawing code. Clipped, region and 32-pixel tile copies preserve the transfer size when pixels overlap. The four row decoders use the length to locate the next row. A literal can cross that boundary within the supplied stream. `kingdoms-present-core` checks the resulting pixels and row padding.
 
