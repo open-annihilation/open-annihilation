@@ -66,11 +66,6 @@ struct Recorder {
     bool relocate_on_slot_4 = false;
 };
 
-[[nodiscard]] uint8_t progress_byte(const KingdomsGame& game) {
-    const auto* load = reinterpret_cast<const uint8_t*>(&game.load_percent);
-    return load[6];
-}
-
 void write_word(PathStartPosition* position, int offset, uint32_t value) {
     auto* bytes = reinterpret_cast<unsigned char*>(position);
     std::memcpy(bytes + offset, &value, sizeof value);
@@ -167,7 +162,8 @@ int32_t on_shore(void* context, const PathTile* tile, int32_t slot, PathTile* ou
 void on_allocate(void* context, MovementClass* move_class, int32_t tiles_x, int32_t tiles_y) {
     auto* recorder = static_cast<Recorder*>(context);
     recorder->log.emplace_back("allocate");
-    recorder->progress_at_alloc.push_back(progress_byte(*recorder->game));
+    const uint8_t progress = recorder->game->path_setup_percent;
+    recorder->progress_at_alloc.push_back(progress);
     recorder->alloc_x.push_back(tiles_x);
     recorder->alloc_y.push_back(tiles_y);
     recorder->allocated.push_back(move_class);
@@ -272,7 +268,7 @@ void check_start_samples() {
     OA_CHECK(recorder.mission_seen == 0x51a7u);
     OA_CHECK(starts.list.count == 10);
     OA_CHECK(starts.list.storage.size() == 10);
-    OA_CHECK(progress_byte(*game) == 100);
+    OA_CHECK(game->path_setup_percent == 100);
     OA_CHECK(recorder.allocated.empty());
     OA_CHECK(recorder.filled.empty());
     OA_CHECK(recorder.refreshed.empty());
@@ -367,7 +363,7 @@ void check_progress_and_grids() {
         OA_CHECK(recorder.log[4] == "fill");
         OA_CHECK(recorder.log[5] == "refresh");
     }
-    OA_CHECK(progress_byte(*game) == 100);
+    OA_CHECK(game->path_setup_percent == 100);
     OA_CHECK(starts.list.count == 10);
 }
 
@@ -397,7 +393,7 @@ void check_mission_script_skips_refresh() {
         OA_CHECK(recorder.allocated[0] == &classes.table[31]);
         OA_CHECK(recorder.progress_at_alloc[0] == 100);
     }
-    OA_CHECK(progress_byte(*game) == 100);
+    OA_CHECK(game->path_setup_percent == 100);
 }
 
 void check_map_object_samples() {
@@ -460,7 +456,7 @@ void check_map_object_samples() {
         OA_CHECK(second.tile.column == 0x2222);
         OA_CHECK(second.tile.row == 0x3333);
     }
-    OA_CHECK(progress_byte(*game) == 100);
+    OA_CHECK(game->path_setup_percent == 100);
 }
 
 void check_refresh_live_classes() {

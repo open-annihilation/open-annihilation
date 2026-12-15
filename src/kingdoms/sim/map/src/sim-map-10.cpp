@@ -990,7 +990,7 @@ void map_draw_terrain(
             if (detail) {
                 const TerrainTile& tile = tile_at(tiles, texel.tile);
                 require_call(hooks.set_state, "set_state")(
-                    hooks.context, state_texture, tile.texture
+                    hooks.context, state_texture, static_cast<int32_t>(tile.texture)
                 );
                 require_call(hooks.set_state, "set_state")(hooks.context, state_blend, blend_on);
                 draw_detail_cell(
@@ -1023,7 +1023,7 @@ void map_draw_terrain(
                     const TerrainTile& tile = tile_at(tiles, texel.tile);
                     draw_merged(
                         hooks,
-                        tile.texture,
+                        static_cast<int32_t>(tile.texture),
                         screen_x,
                         screen_y,
                         run,

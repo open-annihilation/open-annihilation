@@ -9,6 +9,8 @@
 // platform-sized set of those units.
 #pragma once
 
+#include "oa/kingdoms/core/game/terrain.h"
+
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -114,16 +116,7 @@ struct Budget {
 /// @return that machine's budget
 [[nodiscard]] const Budget& budget_for(Platform platform) noexcept;
 
-/// One graphic unit of a map: the JPEG it names and where in that picture it sits,
-/// in graphic units from the picture's top left.
-struct GraphicCell {
-    /// The number in `terrain/%08x.jpg`.
-    uint32_t texture_name = 0;
-    /// Graphic units from the left of the JPEG.
-    uint8_t column = 0;
-    /// Graphic units from the top of the JPEG.
-    uint8_t row = 0;
-};
+using GraphicCell = KingdomsGraphicCell;
 
 /// Copies the JPEG named by `texture_name` into `bytes`.
 ///

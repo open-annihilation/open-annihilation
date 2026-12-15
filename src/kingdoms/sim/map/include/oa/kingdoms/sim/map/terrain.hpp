@@ -8,6 +8,7 @@
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/combat.hpp"
 #include "oa/kingdoms/core/game.hpp"
+#include "oa/kingdoms/core/game/terrain.h"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 
@@ -28,28 +29,8 @@ struct CellIndex {
     int16_t z{};
 };
 
-/// One texel. Four bytes: the tile, then the horizontal and vertical sample.
-struct TerrainTexel {
-    uint16_t tile{};
-    uint8_t u{};
-    uint8_t v{};
-};
-
-OA_ASSERT_SIZE(TerrainTexel, 4);
-
-/// One tile. The sample periods sit at the two words after the kept bytes, and
-/// the texture id is the word after those.
-struct TerrainTile {
-    uint8_t kept[8]{};
-    uint16_t u_period{};
-    uint16_t v_period{};
-    int32_t texture{};
-};
-
-OA_ASSERT_SIZE(TerrainTile, 0x10);
-OA_ASSERT_OFFSET(TerrainTile, u_period, 0x8);
-OA_ASSERT_OFFSET(TerrainTile, v_period, 0xa);
-OA_ASSERT_OFFSET(TerrainTile, texture, 0xc);
+using TerrainTexel = KingdomsTerrainTexel;
+using TerrainTile = KingdomsTerrainTile;
 
 /// One corner of a terrain quad. The picture leaves the specular word unset;
 /// stored quads write 0 there.

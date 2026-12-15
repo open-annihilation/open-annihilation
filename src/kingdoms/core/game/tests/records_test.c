@@ -18,6 +18,7 @@
 #include "oa/core/weapon_def.h"
 #include "oa/core/world.h"
 #include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/game/terrain.h"
 
 #include <stdio.h>
 #include <string.h>

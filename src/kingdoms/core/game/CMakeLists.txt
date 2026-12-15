@@ -23,4 +23,10 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-core-game-cpp-test PRIVATE oa-kingdoms-core-game oa-core-types
     oa-options)
   add_test(NAME kingdoms-core-game-cpp COMMAND oa-kingdoms-core-game-cpp-test)
+
+  add_executable(oa-kingdoms-core-terrain-layout-test tests/terrain_layout_test.cpp)
+  target_link_libraries(oa-kingdoms-core-terrain-layout-test PRIVATE oa-kingdoms-core-game
+    oa-test-support oa-options)
+  add_test(NAME kingdoms-core-terrain-layout COMMAND oa-kingdoms-core-terrain-layout-test)
+  set_tests_properties(kingdoms-core-terrain-layout PROPERTIES LABELS engine-layout)
 endif()

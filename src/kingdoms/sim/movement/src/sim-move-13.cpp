@@ -19,12 +19,6 @@ namespace {
 
 using ClassSpan = std::span<MoveClass, data::defs_movement::move_class_count>;
 
-static_assert(
-    offsetof(KingdomsGame, block_after_load_percent) + path_setup_progress_index ==
-    offsetof(KingdomsGame, load_percent) + path_setup_progress_after_load_percent
-);
-static_assert(path_setup_progress_index < sizeof(KingdomsGame::block_after_load_percent));
-
 /// Packs the tile column and row of a 16.16 start position.
 [[nodiscard]] PathTile pack_tiles(const PathStartPosition& position) noexcept {
     PathTile tile;
@@ -35,7 +29,7 @@ static_assert(path_setup_progress_index < sizeof(KingdomsGame::block_after_load_
 
 /// Stores the quotient of `numerator / divisor`.
 void store_progress(KingdomsGame& game, int32_t numerator, int32_t divisor) noexcept {
-    path_setup_progress(game) = static_cast<uint8_t>(numerator / divisor);
+    game.path_setup_percent = static_cast<uint8_t>(numerator / divisor);
 }
 
 /// Writes shoreline slots the walk accepts. A rejected slot is left as it is.
@@ -158,7 +152,7 @@ void sim_build_class_paths(
         numerator += path_progress_step;
         store_progress(game, numerator, divisor);
     }
-    path_setup_progress(game) = path_progress_done;
+    game.path_setup_percent = path_progress_done;
 }
 
 void sim_refresh_movement_classes(

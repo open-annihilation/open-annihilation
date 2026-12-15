@@ -513,7 +513,11 @@ typedef struct KingdomsGame {
     uint8_t start_percent;                    /* ? progress shown while the match starts */
     uint8_t block_after_start_percent[0x1];   /* carried with the match record */
     uint8_t load_percent;                     /* ? progress shown while the match loads */
-    uint8_t block_after_load_percent[0x8];    /* carried with the match record */
+    uint8_t map_load_percent;                 /* terrain file and map setup */
+    uint8_t terrain_load_percent;             /* sections and graphic cells */
+    uint8_t block_after_terrain_load[3];      /* carried with the match record */
+    uint8_t path_setup_percent;               /* movement class grids */
+    uint8_t block_after_path_setup[2];        /* carried with the match record */
     uint8_t loaded_gate;                      /* OA_KINGDOMS_LOADED_GATE_BIT */
     oa_ref32 mission;                         /* called through while players step */
     int32_t mouse_x;                     /* horizontal position from the latest mouse message */
@@ -585,7 +589,9 @@ typedef struct KingdomsGame {
     oa_ref32
         sight_grid;    /* word grid; the periodic seat's bit is tested when line of sight is off */
     uint8_t sea_level; /* low byte of the map water level; scaled and compared as a signed height */
-    uint8_t block_after_sea_level[0xb]; /* carried with the match record */
+    uint8_t block_after_sea_level[0x3]; /* carried with the match record */
+    oa_ref32 terrain_tile_set;          /* KingdomsTerrainTileSet */
+    oa_ref32 terrain_texels;            /* KingdomsTerrainTexel per graphic cell */
     oa_ref32 plot_memory;               /* per-cell plot record for the whole map */
     /* Height bytes, two per cell. The match-record owner is asked to keep this name.
      * The word is a reference, so a reader passes the resolved bytes beside the match. */
@@ -905,7 +911,11 @@ OA_ASSERT_OFFSET(KingdomsGame, block_after_unit_defs, 0x175c8);
 OA_ASSERT_OFFSET(KingdomsGame, start_percent, 0x175d0);
 OA_ASSERT_OFFSET(KingdomsGame, block_after_start_percent, 0x175d1);
 OA_ASSERT_OFFSET(KingdomsGame, load_percent, 0x175d2);
-OA_ASSERT_OFFSET(KingdomsGame, block_after_load_percent, 0x175d3);
+OA_ASSERT_OFFSET(KingdomsGame, map_load_percent, 0x175d3);
+OA_ASSERT_OFFSET(KingdomsGame, terrain_load_percent, 0x175d4);
+OA_ASSERT_OFFSET(KingdomsGame, block_after_terrain_load, 0x175d5);
+OA_ASSERT_OFFSET(KingdomsGame, path_setup_percent, 0x175d8);
+OA_ASSERT_OFFSET(KingdomsGame, block_after_path_setup, 0x175d9);
 OA_ASSERT_OFFSET(KingdomsGame, loaded_gate, 0x175db);
 OA_ASSERT_OFFSET(KingdomsGame, mission, 0x175dc);
 OA_ASSERT_OFFSET(KingdomsGame, mouse_x, 0x175e0);
@@ -973,6 +983,8 @@ OA_ASSERT_OFFSET(KingdomsGame, block_after_feature_defs, 0x19ee0);
 OA_ASSERT_OFFSET(KingdomsGame, sight_grid, 0x19ef4);
 OA_ASSERT_OFFSET(KingdomsGame, sea_level, 0x19ef8);
 OA_ASSERT_OFFSET(KingdomsGame, block_after_sea_level, 0x19ef9);
+OA_ASSERT_OFFSET(KingdomsGame, terrain_tile_set, 0x19efc);
+OA_ASSERT_OFFSET(KingdomsGame, terrain_texels, 0x19f00);
 OA_ASSERT_OFFSET(KingdomsGame, plot_memory, 0x19f04);
 OA_ASSERT_OFFSET(KingdomsGame, height_bytes, 0x19f08);
 OA_ASSERT_OFFSET(KingdomsGame, height_columns, 0x19f0c);

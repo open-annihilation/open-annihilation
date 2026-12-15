@@ -123,7 +123,9 @@ std::string check_terrain(
     for (int32_t y = top; y < top + rows; ++y) {
         for (int32_t x = left; x < left + columns; ++x) {
             const auto at = static_cast<std::size_t>(y * width + x);
-            cells.push_back({map.texture_names[at], map.texture_columns[at], map.texture_rows[at]});
+            cells.push_back(
+                {map.texture_names[at], map.texture_columns[at], map.texture_rows[at], 0}
+            );
         }
     }
     // The game draws a map's ground in the 256 colours of the map's kingdom.

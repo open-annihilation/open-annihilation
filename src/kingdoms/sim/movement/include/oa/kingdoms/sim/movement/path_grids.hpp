@@ -9,7 +9,6 @@
 #include "oa/kingdoms/data/defs_movement.hpp"
 #include "oa/kingdoms/sim/movement/not_implemented.hpp"
 
-#include <cstddef>
 #include <cstdint>
 #include <span>
 
@@ -34,12 +33,6 @@ inline constexpr int32_t path_progress_step = 100;
 
 /// Progress stored when the pass finishes.
 inline constexpr uint8_t path_progress_done = 100;
-
-/// Index of the path-setup progress byte in KingdomsGame::block_after_load_percent.
-inline constexpr std::size_t path_setup_progress_index = 5;
-
-/// Bytes from load_percent to that progress byte.
-inline constexpr std::size_t path_setup_progress_after_load_percent = 6;
 
 #pragma pack(push, 1)
 
@@ -136,16 +129,6 @@ struct PathGridHooks {
     /// Called on the movement class.
     void (*refresh_move_class)(void* context, data::defs_movement::MovementClass* move_class){};
 };
-
-/// Progress shown while path grids are built.
-///
-/// The pass writes each quotient here and finishes by storing 100.
-///
-/// @param[in,out] game match that shows the progress
-/// @return the progress byte
-[[nodiscard]] inline uint8_t& path_setup_progress(KingdomsGame& game) noexcept {
-    return game.block_after_load_percent[path_setup_progress_index];
-}
 
 /// A shoreline-sample list. The owner provides the storage, and `count` is how
 /// many samples are in use.

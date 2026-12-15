@@ -6,6 +6,7 @@ add_library(oa-kingdoms-present-terrain-cache src/terrain_cache.cpp)
 add_library(oa::kingdoms::present::terrain_cache ALIAS oa-kingdoms-present-terrain-cache)
 target_include_directories(oa-kingdoms-present-terrain-cache PUBLIC include)
 target_link_libraries(oa-kingdoms-present-terrain-cache
+  PUBLIC oa::kingdoms::core::game
   PRIVATE oa-kingdoms-present-core oa-kingdoms-present-output oa-formats-jpeg oa-options)
 target_compile_features(oa-kingdoms-present-terrain-cache PUBLIC cxx_std_20)
 

@@ -136,7 +136,7 @@ int main(int argc, char** argv) {
             const std::size_t index = static_cast<std::size_t>(y) * kGraphicSide + x;
             cells.push_back(
                 cache::GraphicCell{
-                    map.texture_names[index], map.texture_columns[index], map.texture_rows[index]
+                    map.texture_names[index], map.texture_columns[index], map.texture_rows[index], 0
                 }
             );
         }

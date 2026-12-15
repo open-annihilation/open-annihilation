@@ -244,7 +244,7 @@ void platform_targets_and_slot_sizes() {
 void black_white_and_grey() {
     Held held{kBlocks, 0, false};
     cache::Cache store(4);
-    const cache::GraphicCell cell{1u, 0, 0};
+    const cache::GraphicCell cell{1u, 0, 0, 0};
     const cache::Cache::Result result = store.fill(std::span{&cell, 1}, supply, &held);
     OA_CHECK(result.decoded_pictures == 1u);
     OA_CHECK(result.units_stored == 1u);
@@ -268,13 +268,13 @@ void black_white_and_grey() {
     OA_CHECK(samples[24] == 0);
     OA_CHECK(samples[7 * 32] == 0x8000);
     OA_CHECK(samples[8 * 32] == 0);
-    OA_CHECK(store.find(cache::GraphicCell{2u, 0, 0}) == nullptr);
+    OA_CHECK(store.find(cache::GraphicCell{2u, 0, 0, 0}) == nullptr);
 }
 
 void a_second_request_does_not_decode() {
     Held held{kBlocks, 0, false};
     cache::Cache store(2);
-    const cache::GraphicCell cell{7u, 0, 0};
+    const cache::GraphicCell cell{7u, 0, 0, 0};
     OA_CHECK(store.fill(std::span{&cell, 1}, supply, &held).decoded_pictures == 1u);
     const cache::Cache::Result again = store.fill(std::span{&cell, 1}, supply, &held);
     OA_CHECK(again.decoded_pictures == 0u);
@@ -294,8 +294,8 @@ void a_second_request_does_not_decode() {
 void a_full_cache_drops_the_older_unit() {
     Held held{kBlocks, 0, false};
     cache::Cache store(1);
-    const cache::GraphicCell older{1u, 0, 0};
-    const cache::GraphicCell newer{2u, 0, 0};
+    const cache::GraphicCell older{1u, 0, 0, 0};
+    const cache::GraphicCell newer{2u, 0, 0, 0};
     OA_CHECK(store.fill(std::span{&older, 1}, supply, &held).resident_units == 1u);
     const cache::Cache::Result result = store.fill(std::span{&newer, 1}, supply, &held);
     OA_CHECK(result.units_stored == 1u);
@@ -314,7 +314,7 @@ void a_full_cache_drops_the_older_unit() {
 void a_missing_or_broken_picture_is_refused() {
     Held missing{kBlocks, 0, true};
     cache::Cache store(2);
-    const cache::GraphicCell cell{4u, 0, 0};
+    const cache::GraphicCell cell{4u, 0, 0, 0};
     const cache::Cache::Result refused = store.fill(std::span{&cell, 1}, supply, &missing);
     OA_CHECK(refused.units_refused == 1u);
     OA_CHECK(refused.decoded_pictures == 0u);
@@ -330,7 +330,7 @@ void a_missing_or_broken_picture_is_refused() {
 
 void an_empty_request_keeps_what_is_there() {
     cache::Cache empty(0);
-    const cache::GraphicCell cell{1u, 0, 0};
+    const cache::GraphicCell cell{1u, 0, 0, 0};
     Held held{kBlocks, 0, false};
     const cache::Cache::Result none = empty.fill(std::span{&cell, 1}, supply, &held);
     OA_CHECK(none.units_refused == 1u);
@@ -347,7 +347,7 @@ void an_empty_request_keeps_what_is_there() {
 void one_picture_fills_two_units() {
     Held held{kBlocks, 0, false};
     cache::Cache store(4);
-    const cache::GraphicCell cells[] = {{3u, 0, 0}, {3u, 1, 0}};
+    const cache::GraphicCell cells[] = {{3u, 0, 0, 0}, {3u, 1, 0, 0}};
     const cache::Cache::Result result = store.fill(cells, supply, &held);
     OA_CHECK(result.decoded_pictures == 1u);
     OA_CHECK(result.units_stored == 2u);
@@ -365,8 +365,8 @@ void one_picture_fills_two_units() {
 void two_pictures_can_share_a_corner() {
     Held held{kBlocks, 0, false};
     cache::Cache store(2);
-    const cache::GraphicCell first{5u, 0, 0};
-    const cache::GraphicCell second{6u, 0, 0};
+    const cache::GraphicCell first{5u, 0, 0, 0};
+    const cache::GraphicCell second{6u, 0, 0, 0};
     OA_CHECK(store.fill(std::span{&first, 1}, supply, &held).units_stored == 1u);
     OA_CHECK(store.fill(std::span{&second, 1}, supply, &held).units_stored == 1u);
     OA_CHECK(store.find(first) != nullptr);
@@ -378,9 +378,9 @@ void two_pictures_can_share_a_corner() {
 void a_touched_unit_outlives_an_older_one() {
     Held held{kBlocks, 0, false};
     cache::Cache store(2);
-    const cache::GraphicCell first{1u, 0, 0};
-    const cache::GraphicCell second{1u, 1, 0};
-    const cache::GraphicCell third{2u, 0, 1};
+    const cache::GraphicCell first{1u, 0, 0, 0};
+    const cache::GraphicCell second{1u, 1, 0, 0};
+    const cache::GraphicCell third{2u, 0, 1, 0};
     OA_CHECK(store.fill(std::span{&first, 1}, supply, &held).units_stored == 1u);
     OA_CHECK(store.fill(std::span{&second, 1}, supply, &held).units_stored == 1u);
     OA_CHECK(store.fill(std::span{&first, 1}, supply, &held).units_reused == 1u);
@@ -394,10 +394,10 @@ void a_touched_unit_outlives_an_older_one() {
 void the_oldest_of_three_is_dropped() {
     Held held{kBlocks, 0, false};
     cache::Cache store(3);
-    const cache::GraphicCell first{1u, 0, 0};
-    const cache::GraphicCell second{1u, 1, 0};
-    const cache::GraphicCell third{1u, 0, 1};
-    const cache::GraphicCell fourth{2u, 2, 2};
+    const cache::GraphicCell first{1u, 0, 0, 0};
+    const cache::GraphicCell second{1u, 1, 0, 0};
+    const cache::GraphicCell third{1u, 0, 1, 0};
+    const cache::GraphicCell fourth{2u, 2, 2, 0};
     OA_CHECK(store.fill(std::span{&first, 1}, supply, &held).units_stored == 1u);
     OA_CHECK(store.fill(std::span{&second, 1}, supply, &held).units_stored == 1u);
     OA_CHECK(store.fill(std::span{&third, 1}, supply, &held).units_stored == 1u);
@@ -412,7 +412,7 @@ void the_oldest_of_three_is_dropped() {
 void a_red_picture_keeps_its_channels() {
     Held held{kRed, 0, false};
     cache::Cache store(1);
-    const cache::GraphicCell cell{8u, 0, 0};
+    const cache::GraphicCell cell{8u, 0, 0, 0};
     const cache::Cache::Result result = store.fill(std::span{&cell, 1}, supply, &held);
     OA_CHECK(result.decoded_pictures == 1u);
     OA_CHECK(result.units_stored == 1u);
@@ -429,7 +429,7 @@ void a_red_picture_keeps_its_channels() {
 void a_grey_picture_uses_its_one_channel() {
     Held held{kGrey, 0, false};
     cache::Cache store(1);
-    const cache::GraphicCell cell{9u, 0, 0};
+    const cache::GraphicCell cell{9u, 0, 0, 0};
     const cache::Cache::Result result = store.fill(std::span{&cell, 1}, supply, &held);
     OA_CHECK(result.decoded_pictures == 1u);
     OA_CHECK(result.units_stored == 1u);
@@ -454,7 +454,7 @@ void a_palette_gives_its_own_colours() {
     palette[23] = 8;
     Held held{kRed, 0, false};
     cache::Cache store(1);
-    const cache::GraphicCell cell{8u, 0, 0};
+    const cache::GraphicCell cell{8u, 0, 0, 0};
     const cache::Cache::Result result = store.fill(std::span{&cell, 1}, supply, &held, palette);
     OA_CHECK(result.units_stored == 1u);
     OA_CHECK(result.units_refused == 0u);
@@ -470,7 +470,7 @@ void a_palette_gives_its_own_colours() {
     // A grey picture has no colours to match, and a palette of another size is refused.
     Held grey{kGrey, 0, false};
     cache::Cache other(1);
-    const cache::GraphicCell grey_cell{9u, 0, 0};
+    const cache::GraphicCell grey_cell{9u, 0, 0, 0};
     OA_CHECK(other.fill(std::span{&grey_cell, 1}, supply, &grey, palette).units_refused == 1u);
     palette.pop_back();
     Held again{kRed, 0, false};
