@@ -2784,6 +2784,8 @@ void check_surfaces() {
     for (const auto& c : describe_cases) {
         Buffers b;
         b.add(48, 0xfe);
+        const auto& target = b.bytes[describe_target];
+        OA_CHECK(refer_to(&b, target.data() + target.size()) == 0);
         b.add(40, 0);
         const Buffers before = b;
         core::init_surface(

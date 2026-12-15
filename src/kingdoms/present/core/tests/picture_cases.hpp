@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <initializer_list>
 #include <string_view>
 #include <vector>
@@ -116,9 +117,11 @@ inline uint8_t* resolve_reference(void* context, core::PictureReference referenc
 inline core::PictureReference refer_to(void* context, const void* address) {
     auto* buffers = static_cast<Buffers*>(context);
     const auto* at = static_cast<const uint8_t*>(address);
+    const std::less<const uint8_t*> less;
     for (size_t i = 0; i < buffers->bytes.size(); ++i) {
         const auto& b = buffers->bytes[i];
-        if (at >= b.data() && at <= b.data() + b.size()) {
+        // The address just past this buffer may be the start of the next one.
+        if (!less(at, b.data()) && less(at, b.data() + b.size())) {
             return Buffers::reference(i, static_cast<size_t>(at - b.data()));
         }
     }
