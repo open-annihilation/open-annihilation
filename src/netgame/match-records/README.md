@@ -3,7 +3,9 @@
 Seat lookups, record admission and eight record bodies, shared by both
 games. Target `oa-netgame-match-records`, namespace
 `oa::netgame::match_records`. Header only. It links the shared transport
-and nothing that belongs to one game.
+and the [simulation match records](../../sim/match-records/README.md).
+The seat selection functions and feature event are available through both
+targets. This target adds wire encoding and record admission.
 
 ## Entry points
 

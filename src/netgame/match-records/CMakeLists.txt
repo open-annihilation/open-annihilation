@@ -7,7 +7,7 @@ add_library(oa-netgame-match-records INTERFACE)
 add_library(oa::netgame::match_records ALIAS oa-netgame-match-records)
 target_include_directories(oa-netgame-match-records INTERFACE include)
 target_compile_features(oa-netgame-match-records INTERFACE cxx_std_20)
-target_link_libraries(oa-netgame-match-records INTERFACE oa-netgame-transport)
+target_link_libraries(oa-netgame-match-records INTERFACE oa-netgame-transport oa-sim-match-records)
 
 if(BUILD_TESTING)
   add_executable(oa-netgame-match-record-shape-test tests/record_shape_test.cpp)

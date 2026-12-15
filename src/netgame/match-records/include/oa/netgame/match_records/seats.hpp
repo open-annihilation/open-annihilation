@@ -6,6 +6,7 @@
 // Seat lookups over a caller-supplied player record. The record's fields, the
 // seat count and the status bytes are the caller's: this header names none of
 // a game's own.
+#include "oa/sim/match_records.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -14,33 +15,11 @@
 
 namespace oa::netgame::match_records {
 
-/// Status bytes and the id that names no seat. The caller fills every field.
-struct SeatRules {
-    uint8_t status_free{};     ///< a seat that answers to no id
-    uint8_t status_local{};    ///< a human on this machine
-    uint8_t status_computer{}; ///< a computer player on this machine
-    uint8_t status_closed{};   ///< a seat a joining player does not take
-    uint32_t absent_id{};      ///< returned when no seat matches; never itself a match
-};
-
-/// Returns the transport id a seat answers to.
-///
-/// `Access` has `id`, `status` and `in_use`, each a static function of one
-/// const seat. `in_use` is zero when the seat is not occupied.
-///
-/// @tparam Seat Player record.
-/// @tparam Access Reads `Seat`.
-/// @param seats The match's seats, in slot order. The count is `seats.size()`.
-/// @param slot Slot to read.
-/// @param rules Status bytes and the absent id.
-/// @return The seat's id, or `rules.absent_id` when `slot` is past the seats or the seat is free.
-template <class Seat, class Access>
-[[nodiscard]] uint32_t
-seat_id(std::span<const Seat> seats, std::size_t slot, SeatRules rules) noexcept {
-    if (slot >= seats.size() || Access::status(seats[slot]) == rules.status_free)
-        return rules.absent_id;
-    return Access::id(seats[slot]);
-}
+using oa::sim::match_records::first_machine_player_id;
+using oa::sim::match_records::host_seat_index;
+using oa::sim::match_records::seat_id;
+using oa::sim::match_records::SeatRules;
+using oa::sim::match_records::simulated_here;
 
 /// Finds the lowest seat that answers to an id.
 ///
@@ -98,40 +77,6 @@ first_id_with_status(std::span<const Seat> seats, uint8_t status, SeatRules rule
     return rules.absent_id;
 }
 
-/// Tells whether this machine simulates the seat.
-///
-/// True when the seat is occupied and its status is the human status or the
-/// computer status. Occupied means `in_use` is not zero.
-///
-/// @tparam Seat Player record.
-/// @tparam Access Reads `Seat`.
-/// @param seat One seat.
-/// @param rules Status bytes.
-/// @return True when this machine simulates `seat`.
-template <class Seat, class Access>
-[[nodiscard]] bool simulated_here(const Seat& seat, SeatRules rules) noexcept {
-    if (Access::in_use(seat) == 0)
-        return false;
-    const auto status = Access::status(seat);
-    return status == rules.status_local || status == rules.status_computer;
-}
-
-/// Returns the id of the first occupied seat this machine simulates.
-///
-/// @tparam Seat Player record.
-/// @tparam Access Reads `Seat`.
-/// @param seats The match's seats, in slot order.
-/// @param rules Status bytes and the absent id.
-/// @return That seat's id, or `rules.absent_id` when this machine simulates none.
-template <class Seat, class Access>
-[[nodiscard]] uint32_t
-first_machine_player_id(std::span<const Seat> seats, SeatRules rules) noexcept {
-    for (const Seat& seat : seats)
-        if (simulated_here<Seat, Access>(seat, rules))
-            return Access::id(seat);
-    return rules.absent_id;
-}
-
 /// Finds the first seat a joining player takes.
 ///
 /// A seat is free when it is not occupied and its status is not closed.
@@ -146,36 +91,6 @@ template <class Seat, class Access>
     for (std::size_t slot = 0; slot != seats.size(); ++slot) {
         const Seat& seat = seats[slot];
         if (Access::in_use(seat) == 0 && Access::status(seat) != rules.status_closed)
-            return slot;
-    }
-    return seats.size();
-}
-
-/// Finds the first seat whose setup block carries the caller's host mark.
-///
-/// Whether a seat is occupied is `SeatAccess::in_use`, not a rule of this
-/// module. An access that answers occupied for every seat counts a seat
-/// whose own occupied word is clear. The mark matches when
-/// `(InfoAccess::mark(*info) & host_mask)` is not zero, so `host_mask` is
-/// the caller's: one bit, or the whole mark byte when the mask is 0xff.
-///
-/// @tparam Seat Player record.
-/// @tparam SeatAccess Reads whether the seat is occupied.
-/// @tparam InfoAccess Reads the mark byte from the setup block `info_of` returns.
-/// @tparam InfoOf Callable, `const Info*(const Seat&)`. Null means the seat has no setup block.
-/// @param seats The match's seats, in slot order.
-/// @param host_mask Bits that mark the host inside the setup block's mark byte.
-/// @param info_of Resolves a seat to its setup block.
-/// @return The slot, or `seats.size()` when no seat the access calls occupied carries the mark.
-template <class Seat, class SeatAccess, class InfoAccess, class InfoOf>
-[[nodiscard]] std::size_t
-host_seat_index(std::span<const Seat> seats, uint8_t host_mask, InfoOf info_of) noexcept {
-    for (std::size_t slot = 0; slot != seats.size(); ++slot) {
-        const Seat& seat = seats[slot];
-        if (SeatAccess::in_use(seat) == 0)
-            continue;
-        const auto* info = info_of(seat);
-        if (info != nullptr && (InfoAccess::mark(*info) & host_mask) != 0)
             return slot;
     }
     return seats.size();

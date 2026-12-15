@@ -177,6 +177,7 @@ src/sim/feature-runtime totala
 src/sim/gameplay-input totala
 src/sim/ground-orders totala
 src/sim/map-runtime totala
+src/sim/match-records shared
 src/sim/match-runtime totala
 src/sim/messages totala
 src/sim/meteor shared

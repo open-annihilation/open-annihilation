@@ -8,6 +8,7 @@
 // byte and the wire length are the caller's. No length table is read here.
 
 #include "oa/netgame/transport/wire.hpp"
+#include "oa/sim/match_records.hpp"
 
 #include <bit>
 #include <cstddef>
@@ -16,14 +17,7 @@
 
 namespace oa::netgame::match_records {
 
-/// A feature event: an action byte and a map cell. `Type` is the type byte.
-template <uint8_t Type>
-struct FeatureEvent {
-    static constexpr uint8_t type = Type;
-    uint8_t action{};
-    uint16_t x{};
-    uint16_t y{};
-};
+using oa::sim::match_records::FeatureEvent;
 
 /// A script start: the unit, the script index, how many arguments, and four argument words.
 template <uint8_t Type>

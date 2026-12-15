@@ -14,4 +14,64 @@ The three heads are fields of the match. `active_list` is `KingdomsGame.feature_
 
 `kingdoms-sim-features` prints that empty list and the parameters, checks the record size, the link and the three heads, checks that `not_implemented` ends the program and names what it was given, and checks the list move on hand-built lists.
 
-The feature-animation record is pinned here for its size and its two links. The bytes after the links stay unnamed.
+## Placing and reclaiming features
+
+Target `oa-kingdoms-sim-features-placement` publishes
+`oa/kingdoms/sim/features/placement.hpp`. It depends on orders, which in turn
+use the animation pool. The pool keeps the links, the decay timer
+(`FeatureAnimation::decompose_time`) and the allowed orders together.
+
+- `sim_find_feature_def` searches the match's live definitions in load order.
+  `sim_ensure_feature_def` asks the file owner to add a missing name.
+  `sim_link_feature_wrecks` follows the dead and burnt replacements, including
+  definitions added during the walk. A blocking, indestructible replacement
+  prevents decay. The caller supplies room for each distinct index.
+- `sim_command_place_feature` uses the cursor cell. `sim_place_mission_features`
+  centres models on their mission cells and leaves pictures at their given
+  coordinates. Only the command passes an off-map cell on to placement.
+- `sim_nearest_open_feature` checks sacred sites in map order and keeps the
+  first at the shortest whole distance. `sim_cluster_shore_records` groups the
+  starts and sites for one movement class, then groups their shore points.
+  Each unassigned point starts a group with the points it can reach directly.
+- `sim_order_reclaim_feature` steers a flyer through its approach and repeated
+  passes. The match supplies the goal store, random stream and animation pool.
+  Each working pass refreshes the animation's decay timer.
+
+The match must bind the file and console readers, chat and effects. Missing
+operations end the program when reached. The caller supplies the two load
+progress bytes, cursor cell and per-class group lists.
+
+`kingdoms-sim-features-placement` checks names, placement calls and progress,
+replacement cycles and growing tables, shore groups and border walks,
+and the flyer's goals, random draws, timer and activity changes.
+
+## Feature changes during a battle
+
+The placement target also publishes these headers under
+`oa/kingdoms/sim/features/`.
+
+- `objects.hpp` resolves a point to a feature, finds its centre, takes an
+  animation slot, clears a footprint and places the new object. The match
+  supplies terrain, definitions, the animation pool, sacred site storage,
+  movement cost updates and model and effect services.
+- `events.hpp` handles burning, destruction, reclaim, replacement and damage.
+  The match supplies session and seat lookups, message delivery, sequence
+  setup and ignition effects. A local feature change uses the six-byte
+  match record. A request to the host carries eight bytes.
+- `scatter.hpp` supplies `net_send_area_tile_damage` for
+  `map::ImpactHooks::scatter_wide`. Bind the impact context to the match's
+  `combat::ShotEnv` and its calls context to `FeatureEvents` for the same map.
+  The walk visits both occupants before the feature. It uses the supplied
+  score function when present and combat's damage calculation otherwise.
+- `scan.hpp` runs the visible features' sound timers. `update.hpp` advances
+  the picture cursors and the active list, including fire, sinking, falling
+  and decay. The match resolves sequences, models, effects, sight and audio.
+  The effects and simulation random streams advance independently.
+- `archive.hpp` writes the definition names and three feature lists to the
+  saved battle. Loading resolves saved indices, links replacements, then
+  places static pictures, animating pictures and models in that order.
+  The caller supplies the scratch arrays and the definition file lifetime.
+
+Each header has a matching test in this module. The tests check calls and
+changes to match records, including a wide impact through the map dispatcher
+and restoring a battle with a different definition order.
