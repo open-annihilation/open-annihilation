@@ -503,6 +503,13 @@ void blit(void* context, int32_t id, int32_t x, int32_t y, int32_t w, int32_t h,
     static_cast<std::vector<Blit>*>(context)->push_back({id, x, y, w, h, mode});
 }
 
+/// Single letters pair with the line end. With first code 1 the final B
+/// pairs with byte 255 instead. Wrapping uses the unshifted BC and C.
+const char* caption_table_text(void*, const char*, const char*) {
+    return "[Kerning Table]{[Uppercase Uppercase Pairs]{"
+           "AB=2; A=2; B=2; B\xff=2; BC=4; C=4;}}";
+}
+
 struct Fixture {
     alignas(fonts::FontHandlerWords) oa::kingdoms::KingdomsFontHandler handler{};
     fonts::FontHostStore store{};
@@ -512,13 +519,21 @@ struct Fixture {
     /// Sets up the two endpoint slots, with distinct advances for the digit and the space.
     explicit Fixture(const auto& c) {
         fonts::construct_font(handler, store);
+        if (c.font_pairs.buffer >= 0) {
+            fonts::FontTableHooks tables{};
+            tables.read_kerning_text = caption_table_text;
+            store.tables = &tables;
+            OA_CHECK(fonts::load_font(handler, store, "caption.gaf") == 0);
+            store.tables = nullptr;
+        }
         pictures.context = &drawn;
         pictures.blit = blit;
         store.pictures = &pictures;
         auto& words = fonts::font_words(handler);
         words.current = c.font_current;
         auto& slot = words.slots[0];
-        slot.references = c.font_users;
+        if (c.font_pairs.buffer < 0)
+            slot.references = c.font_users;
         slot.first_code = c.font_base;
         slot.line_height = 7;
         slot.extra_spacing = 10;
@@ -529,16 +544,6 @@ struct Fixture {
         slot.glyphs['C'].surface = 0;
         words.slots[11] = slot;
         words.slots[11].references = c.font_last;
-        if (c.font_pairs.buffer >= 0) {
-            auto& hold = store.hold_for(slot);
-            hold.open = true;
-            hold.table.present = true;
-            // Include a final pair even for measurement, which must ignore it.
-            hold.table.pairs[0x4142] = 2;
-            hold.table.pairs[0x4100] = 2;
-            hold.table.pairs[0x4200] = 2;
-            hold.table.pairs[0x42ff] = 2;
-        }
     }
 };
 
@@ -601,14 +606,6 @@ void check_line_break(const LineBreakCase& c) {
 /// Checks picture order, positions, dimensions and drawing mode.
 void check_caption(const auto& c, const auto& calls, auto pair, auto table, auto image) {
     Fixture fixture(c);
-    // With first code 1, wrapping sees BC and C-NUL, but placement and
-    // drawing see AB and B-255. Only the raw pairs add four pixels.
-    if (c.font_base == 1 && c.font_pairs.buffer >= 0) {
-        const auto& slot = fonts::font_words(fixture.handler).slots[0];
-        auto& pairs = fixture.store.kerning.at(slot.kerning).table.pairs;
-        pairs[0x4243] = 4;
-        pairs[0x4300] = 4;
-    }
     std::string text(reinterpret_cast<const char*>(c.line_codes), sizeof(c.line_codes));
     if (std::strcmp(c.name, "wide copy") == 0)
         text = std::string(765, ' ') + "ABA";
