@@ -45,7 +45,8 @@ struct MissionTree {
 /// The mission and its three arrays of placements.
 struct Mission {
     core::units::MissionHeader header{};
-    uint8_t before_archive[0xa00]{};
+    uint8_t before_archive[0x100]{};
+    char strings[9][256]{}; ///< mission paths, including the scripts and AI profile
     oa_ref32 archive{};
     uint8_t before_tree[8]{};
     MissionTree tree{};
@@ -103,6 +104,7 @@ OA_ASSERT_OFFSET(MissionTree, key, 8);
 OA_ASSERT_SIZE(Mission, 0xee9);
 OA_ASSERT_OFFSET(Mission, header, 0);
 OA_ASSERT_OFFSET(Mission, before_archive, 4);
+OA_ASSERT_OFFSET(Mission, strings, 0x104);
 OA_ASSERT_OFFSET(Mission, archive, 0xa04);
 OA_ASSERT_OFFSET(Mission, before_tree, 0xa08);
 OA_ASSERT_OFFSET(Mission, tree, 0xa10);
