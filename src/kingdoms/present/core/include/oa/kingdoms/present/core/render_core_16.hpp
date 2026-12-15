@@ -76,6 +76,8 @@ void render_release_flagged_pair(const SoftwareTexture& texture, const PictureAc
 /// @param palette the replacement colour table
 void render_set_texture_palette(SoftwareTexture& texture, oa_ref32 palette) noexcept;
 
+struct FrameHooks;
+struct PaletteLock;
 struct DisplayMode;
 struct ModeHooks;
 struct SoftwareHooks;
@@ -427,6 +429,36 @@ struct SoftwareBackend {
         std::span<uint8_t> destination,
         bool paired = true
     ) noexcept;
+
+    /// Returns the cached frame and computes its row stride.
+    ///
+    /// @param backend frame dimensions, depth and pixel reference
+    /// @param[out] pitch bytes per row, dropping partial bytes per pixel
+    /// @return cached pixel reference
+    [[nodiscard]] static oa_ref32 lock_bits(const KingdomsSoftwareBackend& backend, int32_t& pitch);
+
+    /// Marks the frame and draws a cursor over its saved background.
+    ///
+    /// @param[in,out] backend display and cursor state
+    /// @param[in,out] lock cursor lock shared with the pointer update
+    /// @param hooks display and pixel access
+    /// @quirk A failed display lock still sets the frame mark.
+    static void
+    lock_frame(KingdomsSoftwareBackend& backend, PaletteLock& lock, const FrameHooks& hooks);
+
+    /// Restores a marked frame's background and clears the mark even on lock failure.
+    ///
+    /// @param[in,out] backend display and cursor state
+    /// @param[in,out] lock cursor lock shared with the pointer update
+    /// @param hooks display and pixel access
+    static void
+    unlock_frame(KingdomsSoftwareBackend& backend, PaletteLock& lock, const FrameHooks& hooks);
+
+    /// Stores the seven words queued for a cursor update.
+    ///
+    /// @param[in,out] backend display with the queued cursor state
+    /// @param words seven values in draw order
+    static void set_pending_cursor(KingdomsSoftwareBackend& backend, std::array<uint32_t, 7> words);
 };
 
 } // namespace oa::kingdoms::present::core

@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namespace `oa::kingdoms::present::core`.
 
-52 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
+39 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
 
 | What it holds | Header | Source | Names |
 | --- | --- | --- | --- |
@@ -18,7 +18,7 @@ Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namesp
 | The renderer factory and the software backend's mode, present, and row copies. | `render_core_15.hpp` | `src/render-core-15.cpp` | 0 |
 | Software picture blending and colour keys. | `render_core_16.hpp` | `src/render-core-16.cpp` | 0 |
 | The software backend's sprite draw, surface records, clip, points and lines. | `render_core_17.hpp` | `src/render-core-17.cpp` | 0 |
-| Locked bits, clipped pixels, and the MMX software backend. | `render_core_18.hpp` | `src/render-core-18.cpp` | 13 |
+| Software cursor, locked frames, wide pixel transfers and texture levels. | `render_core_18.hpp` | `src/render-core-18.cpp` | 0 |
 | JPEG and PNG picture files and image slot claims. | `render_core_19.hpp` | `src/render-core-19.cpp` | 0 |
 | Indexed picture masks, depth tinting and scaled draws. | `render_core_20.hpp` | `src/render-core-20.cpp` | 1 |
 | A held palette, a frame index, a picture header and load, and a picture-or-children draw. | `render_core_21.hpp` | `src/render-core-21.cpp` | 6 |
@@ -175,3 +175,20 @@ the pixel address and reference lookups through `PictureAccess`, and
 the display owner supplies mode configuration and frame creation.
 `kingdoms-present-core` checks clipped samples, all 48 sprite slots, texture
 counts and peaks, palette bytes and frame setup.
+
+## Software cursor and texture levels
+
+The software backend saves the visible background at the cursor hotspot
+and draws the cached cursor while the frame is marked. The display owner
+supplies the cursor lock and binds `FrameHooks` for locked surfaces,
+picture references and pixel access. Wide drawing starts with the common
+software constructor and its worker. Frame pitch counts pixels.
+The locked surface pitch counts bytes and can be negative.
+
+The MMX backend clears complete groups of four pixels across the frame,
+copies whole rows and converts complete groups within each row to 5-6-5.
+`render_init_texture_metrics` stores the levels in `ImageBuffers`.
+The device supplies the size query through `TextureHooks`. Each level samples
+the full picture with `render_average_tiles`.
+`kingdoms-present-core` checks cursor clipping, masks, lock transitions,
+overlapping rows, partial groups, texture formats and level placement.

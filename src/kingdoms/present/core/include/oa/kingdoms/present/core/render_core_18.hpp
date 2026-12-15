@@ -1,17 +1,259 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Locked bits, clipped pixels, and the MMX software backend. These routines have no body yet.
+// The software cursor, locked frames, wide pixel transfers and texture levels.
 #pragma once
 
+#include "oa/kingdoms/present/core/render_core_04.hpp"
+#include "oa/kingdoms/present/core/render_core_15.hpp"
+
+#include <array>
+#include <cstdint>
 #include <span>
 #include <string_view>
 
 namespace oa::kingdoms::present::core {
 
-/// Locked bits, clipped pixels, and the MMX software backend.
-///
-/// @return the names that have no body yet, in a fixed order
+/// Lists the frame operations without bodies.
+/// @return an empty list
 [[nodiscard]] std::span<const std::string_view> pending_render_core_18() noexcept;
+
+#pragma pack(push, 1)
+
+/// The display, blend settings and cursor state occupy the full frame tail.
+static_assert(sizeof(KingdomsSoftwareBackend) - sizeof(KingdomsDrawPrefix) == 512);
+
+/// Describes the range and aspect supplied to the texture size query.
+struct TextureLevels {
+    int32_t first{};
+    int32_t last{};
+    int32_t aspect{};
+    int32_t format{};
+};
+
+OA_ASSERT_SIZE(TextureLevels, 16);
+OA_ASSERT_OFFSET(TextureLevels, first, 0);
+OA_ASSERT_OFFSET(TextureLevels, last, 4);
+OA_ASSERT_OFFSET(TextureLevels, aspect, 8);
+OA_ASSERT_OFFSET(TextureLevels, format, 12);
+
+/// Keeps the top picture followed by its successively smaller levels.
+struct TextureMetrics {
+    oa_ref32 link{};
+    oa_ref32 owner{};
+    int32_t format{};
+    int32_t width{};
+    int32_t height{};
+    uint32_t tag{};
+    TextureLevels levels{};
+    oa_ref32 pixels{};
+    uint8_t owns_pixels{};
+    int32_t bytes{};
+    int32_t aligned_bytes{};
+    int32_t placement{};
+    uint32_t reserved_after_placement{};
+    float u{};
+    float v{};
+    int32_t bytes_per_pixel{};
+};
+
+OA_ASSERT_SIZE(TextureMetrics, 0x49);
+OA_ASSERT_OFFSET(TextureMetrics, link, 0);
+OA_ASSERT_OFFSET(TextureMetrics, owner, 4);
+OA_ASSERT_OFFSET(TextureMetrics, format, 8);
+OA_ASSERT_OFFSET(TextureMetrics, width, 12);
+OA_ASSERT_OFFSET(TextureMetrics, height, 16);
+OA_ASSERT_OFFSET(TextureMetrics, tag, 20);
+OA_ASSERT_OFFSET(TextureMetrics, levels, 24);
+OA_ASSERT_OFFSET(TextureMetrics, pixels, 40);
+OA_ASSERT_OFFSET(TextureMetrics, owns_pixels, 44);
+OA_ASSERT_OFFSET(TextureMetrics, bytes, 45);
+OA_ASSERT_OFFSET(TextureMetrics, aligned_bytes, 49);
+OA_ASSERT_OFFSET(TextureMetrics, placement, 53);
+OA_ASSERT_OFFSET(TextureMetrics, reserved_after_placement, 57);
+OA_ASSERT_OFFSET(TextureMetrics, u, 61);
+OA_ASSERT_OFFSET(TextureMetrics, v, 65);
+OA_ASSERT_OFFSET(TextureMetrics, bytes_per_pixel, 69);
+
+/// Holds the texture alignment and size operation of the current device.
+struct TextureDevice {
+    uint8_t before_alignment[72]{};
+    int32_t alignment{};
+    uint8_t before_measure[304]{};
+    oa_ref32 measure{};
+};
+
+OA_ASSERT_SIZE(TextureDevice, 0x180);
+OA_ASSERT_OFFSET(TextureDevice, before_alignment, 0);
+OA_ASSERT_OFFSET(TextureDevice, alignment, 72);
+OA_ASSERT_OFFSET(TextureDevice, before_measure, 76);
+OA_ASSERT_OFFSET(TextureDevice, measure, 380);
+
+#pragma pack(pop)
+
+/// Supplies display services. Each missing operation ends the program when needed.
+struct FrameHooks {
+    void* context{};
+    /// Resolves a live pixel reference, including the first row of a bottom-up image.
+    uint8_t* (*pixels)(void*, oa_ref32){};
+    /// Resolves the picture selected for the unconverted cursor.
+    const PictureSurface& (*picture)(void*, oa_ref32){};
+    /// Locks the whole surface with no event. Fills the descriptor and returns signed status.
+    int32_t (*lock)(void*, oa_ref32 surface, SurfaceDescription&, uint32_t flags){};
+    /// Releases the whole surface. The result is ignored.
+    void (*unlock)(void*, oa_ref32 surface){};
+};
+
+/// Supplies the required texture size query.
+struct TextureHooks {
+    void* context{};
+    /// Returns the signed byte count for the device operation, level mask and level description.
+    int32_t (*measure)(void*, oa_ref32 operation, uint32_t mask, TextureLevels levels){};
+};
+
+/// Saves the part of the frame beneath the cursor.
+///
+/// @param[in,out] backend current display and cursor, marked as saved on horizontal overlap
+/// @param[out] under cursor-sized background storage
+/// @param frame first row of the displayed pixels
+/// @param pitch frame row stride in pixels
+/// @quirk Horizontal overlap marks the background saved even with no visible rows.
+void render_copy_clipped_pixels(
+    KingdomsSoftwareBackend& backend, uint8_t* under, const uint8_t* frame, int32_t pitch
+);
+
+/// Restores the visible part of a saved cursor background.
+///
+/// @param backend current display and cursor, retaining the saved mark
+/// @param under cursor-sized background storage
+/// @param[in,out] frame first row of the displayed pixels
+/// @param pitch frame row stride in pixels
+void render_restore_clipped_pixels(
+    const KingdomsSoftwareBackend& backend, const uint8_t* under, uint8_t* frame, int32_t pitch
+);
+
+/// Draws opaque cursor samples within the scaled extent.
+///
+/// @param backend cursor shape and cached pixels
+/// @param converted nonzero for nonblack cached samples, zero for the picture's opacity bit
+/// @param[in,out] frame first row of the displayed pixels
+/// @param x left edge in pixels
+/// @param y top edge in pixels
+/// @param right exclusive right limit in pixels
+/// @param bottom exclusive bottom limit in pixels
+/// @param pitch frame row stride in pixels
+/// @param hooks picture and pixel access
+void render_copy_masked_pixels(
+    const KingdomsSoftwareBackend& backend,
+    uint8_t converted,
+    uint8_t* frame,
+    int32_t x,
+    int32_t y,
+    int32_t right,
+    int32_t bottom,
+    int32_t pitch,
+    const FrameHooks& hooks
+);
+
+/// Gets the display pixels or the cached frame.
+///
+/// @param backend active surface and cached frame
+/// @param request nonzero to lock an active display surface
+/// @param[out] pixels first row reference, unchanged on failure
+/// @param[out] pitch row stride in pixels, unchanged on failure
+/// @param hooks display operations
+/// @return one on success or zero on lock failure
+[[nodiscard]] uint8_t render_lock_or_cached_bits(
+    const KingdomsSoftwareBackend& backend,
+    uint8_t request,
+    oa_ref32& pixels,
+    int32_t& pitch,
+    const FrameHooks& hooks
+);
+
+/// Releases a requested lock when the display surface is active.
+///
+/// @param backend active surface
+/// @param request nonzero for a requested lock
+/// @param hooks display operations
+void render_unlock_surface_if_flag(
+    const KingdomsSoftwareBackend& backend, uint8_t request, const FrameHooks& hooks
+);
+
+namespace SoftwareMmxBackend {
+/// Initializes the ordinary software renderer and selects the wide pixel operations.
+///
+/// @param[in,out] backend renderer to initialize
+/// @param calls wide renderer's operation table
+/// @param[in,out] hooks software initialization
+/// @return the initialized renderer
+KingdomsSoftwareMmxBackend&
+construct(KingdomsSoftwareMmxBackend& backend, oa_ref32 calls, SoftwareHooks& hooks);
+
+/// Fills complete four-pixel groups with a 5-5-5 colour.
+///
+/// @param backend frame dimensions and cached pixels
+/// @param colour packed RGB with blue in the low byte
+/// @param hooks pixel access
+/// @quirk A final partial group keeps its previous pixels.
+void clear(
+    const KingdomsSoftwareMmxBackend& backend,
+    uint32_t colour,
+    int32_t,
+    int32_t,
+    const FrameHooks& hooks
+);
+
+/// Copies whole rows, eight bytes at a time for an aligned surface and width.
+///
+/// @param backend frame width and cached pixels
+/// @param surface locked destination with height and signed byte pitch
+/// @param hooks pixel access
+void copy_rows(
+    const KingdomsSoftwareMmxBackend& backend,
+    const SurfaceDescription& surface,
+    const FrameHooks& hooks
+);
+
+/// Expands complete groups of four pixels from 1-5-5-5 to 5-6-5.
+///
+/// @param backend frame width and cached pixels
+/// @param surface locked destination with height and signed byte pitch
+/// @param hooks pixel access
+/// @quirk Each row keeps its last incomplete group. The low green bit is zero.
+void convert_rows(
+    const KingdomsSoftwareMmxBackend& backend,
+    const SurfaceDescription& surface,
+    const FrameHooks& hooks
+);
+} // namespace SoftwareMmxBackend
+
+/// Sizes a texture and builds each smaller level from the full picture.
+///
+/// @param[in,out] texture destination, retaining the device format and sample size for unknown formats
+/// @param device size query and nonzero byte alignment
+/// @param format picture encoding
+/// @param width top level columns
+/// @param height top level rows
+/// @param pixels top level block in images, with space for lower levels when borrowed
+/// @param mips nonzero to generate lower levels except for format six
+/// @param tag caller's texture tag
+/// @param copy nonzero to allocate a separate block
+/// @param[in,out] images storage of the picture and its levels
+/// @param hooks device size query
+/// @return the initialized texture
+TextureMetrics& render_init_texture_metrics(
+    TextureMetrics& texture,
+    const TextureDevice& device,
+    int32_t format,
+    int32_t width,
+    int32_t height,
+    oa_ref32 pixels,
+    int32_t mips,
+    uint32_t tag,
+    uint8_t copy,
+    ImageBuffers& images,
+    const TextureHooks& hooks
+);
 
 } // namespace oa::kingdoms::present::core
