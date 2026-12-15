@@ -16,7 +16,8 @@ static_assert(ready_label_count + ground_label_count + air_label_count + order_l
 } // namespace
 
 std::span<const std::string_view> not_implemented_routines() noexcept {
-    return {};
+    static constexpr std::string_view pending[] = {"core_register_startup_hooks"};
+    return pending;
 }
 
 [[noreturn]] void not_implemented(std::string_view name) noexcept {

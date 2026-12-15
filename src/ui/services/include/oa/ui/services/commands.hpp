@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace oa::ui::services {
 
@@ -27,6 +28,27 @@ struct TokenLine {
 ///
 /// @param[out] line token line whose count is reset to 0
 void token_line_clear(TokenLine* line) noexcept;
+
+/// Splits a command into terminated words up to the text limit.
+///
+/// @param[out] words slots receiving each word's first character
+/// @param[out] text storage shared by the words
+/// @param begin first character to read
+/// @param end exclusive end, or null for a terminated string
+/// @return number of slots filled
+[[nodiscard]] int32_t split_token_line(
+    std::span<const char*> words,
+    char (&text)[token_text_limit + 2],
+    const char* begin,
+    const char* end
+) noexcept;
+
+/// Reads a percent argument from a token.
+///
+/// @param word terminated token
+/// @param count number of arguments available
+/// @return argument index or -1 for an ordinary word or an invalid index
+[[nodiscard]] int32_t token_argument_index(const char* word, int32_t count) noexcept;
 
 /// Splits text into whitespace-separated tokens.
 ///

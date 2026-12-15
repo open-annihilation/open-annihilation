@@ -54,21 +54,30 @@ void token_line_clear(TokenLine* line) noexcept {
 }
 
 void token_line_parse(TokenLine* line, const char* begin, const char* end) noexcept {
+    line->count = split_token_line(line->tokens, line->text, begin, end);
+}
+
+int32_t split_token_line(
+    std::span<const char*> words,
+    char (&text)[token_text_limit + 2],
+    const char* begin,
+    const char* end
+) noexcept {
     if (end == nullptr) {
         end = begin + std::strlen(begin);
     }
     std::size_t used = 0;
-    line->count = 0;
+    int32_t count = 0;
     while (begin != end) {
         while (begin != end && is_space(*begin)) {
             ++begin;
         }
         if (begin == end || *begin == comment_marker) {
-            return;
+            return count;
         }
-        if (line->count < token_slot_count) {
-            line->tokens[line->count] = &line->text[used];
-            ++line->count;
+        if (static_cast<std::size_t>(count) < words.size()) {
+            words[count] = &text[used];
+            ++count;
         }
         bool buffer_full = false;
         while (begin != end && !is_space(*begin) && *begin != comment_marker) {
@@ -76,13 +85,14 @@ void token_line_parse(TokenLine* line, const char* begin, const char* end) noexc
                 buffer_full = true;
                 break;
             }
-            line->text[used++] = *begin++;
+            text[used++] = *begin++;
         }
-        line->text[used++] = '\0';
+        text[used++] = '\0';
         if (buffer_full) {
-            return;
+            return count;
         }
     }
+    return count;
 }
 
 const char* token_line_get(const TokenLine* line, int32_t index, const char* fallback) noexcept {
@@ -108,14 +118,18 @@ double token_line_get_double(const TokenLine* line, int32_t index, float fallbac
 
 void token_line_expand_arguments(TokenLine* line, const TokenLine* arguments) noexcept {
     for (int32_t i = 0; i < line->count; ++i) {
-        if (line->tokens[i][0] != argument_marker) {
-            continue;
-        }
-        const int32_t index = parse_int(line->tokens[i] + 1);
-        if (arguments != nullptr && index > -1 && index < arguments->count) {
+        const auto index = token_argument_index(line->tokens[i], arguments ? arguments->count : 0);
+        if (index >= 0) {
             line->tokens[i] = arguments->tokens[index];
         }
     }
+}
+
+int32_t token_argument_index(const char* word, int32_t count) noexcept {
+    if (*word != argument_marker)
+        return -1;
+    const int32_t index = parse_int(word + 1);
+    return index >= 0 && index < count ? index : -1;
 }
 
 int32_t parse_int(const char* text) noexcept {

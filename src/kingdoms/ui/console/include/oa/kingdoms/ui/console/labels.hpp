@@ -22,9 +22,9 @@ inline constexpr std::size_t air_label_count = 27;
 /// Order and unit-state labels used by every unit.
 inline constexpr std::size_t order_label_count = 24;
 
-/// Names the routines of this unit that have no body yet.
+/// Names the routines of the console that have no body yet.
 ///
-/// @return the names; this unit declares none
+/// @return names awaiting implementation
 [[nodiscard]] std::span<const std::string_view> not_implemented_routines() noexcept;
 
 /// Prints `not implemented:` and the routine name, then ends the program.
