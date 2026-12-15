@@ -291,6 +291,7 @@ bool before_with_search(const Library& library, const Candidate& left, const Can
 ///     Languages, every kind on Updates, and none on Active or Registries
 bool tab_holds(Tab tab, Kind kind) {
     switch (tab) {
+    case Tab::games:
     case Tab::active:
     case Tab::replays:
         return false;
@@ -607,7 +608,7 @@ std::size_t tab_count(const Library& library, Tab tab) {
     // The replays the section opens on: this month's.
     if (tab == Tab::replays)
         return replay_filter_count(library, ReplayFilter::this_month);
-    if (tab == Tab::active)
+    if (tab == Tab::games || tab == Tab::active)
         return 0;
     // Updates counts the updates that can be installed, as the OA button's
     // dot and UPDATE ALL do, not every package its filters can show.

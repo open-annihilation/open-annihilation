@@ -1,13 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The main menu's two buttons (Runtime::EngineSettingsMenuHost), which
-// runtime_engine_settings_menu.cpp draws and drives as an overlay on the
-// main menu: the OA button, the mods icon (the plates over drive bays),
-// which opens the Library, and beside it the Settings button, the settings
-// icon (the plates over two gears), which opens Settings. The Library is a
-// screen of the OA layer (oa_layer.hpp, runtime_library.cpp), and so is
-// Settings.
+// The main menu overlay in runtime_engine_settings_menu.cpp. The OA
+// button and the game medallion both open Games in the Library. The
+// Settings button beside the OA button opens Settings. Both screens use
+// the OA layer (oa_layer.hpp, runtime_library.cpp).
 #pragma once
 
 #include "oa/app/runtime.hpp"

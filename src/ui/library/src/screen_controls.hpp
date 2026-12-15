@@ -20,14 +20,14 @@ namespace oa::ui::library::controls {
 /// The first tab's control; the others follow in Tab's order.
 inline constexpr kit::ControlId first_tab = 1;
 /// The tab strip's arrow toward the earlier tabs. It is not a tab.
-/// The tabs occupy 1 through tab_total, below the search (11). These sit
+/// The tabs occupy 1 through tab_total, below the filter menu (12). These sit
 /// after MORE ▾ (14) and before the filters (20), so no tab shares a number
 /// with them.
 inline constexpr kit::ControlId tab_scroll_left = 15;
 /// The tab strip's arrow toward the later tabs. It is not a tab.
 inline constexpr kit::ControlId tab_scroll_right = 16;
 /// The search field.
-inline constexpr kit::ControlId search = 11;
+inline constexpr kit::ControlId search = 29;
 /// Compact's filter drop-down (library.filter).
 inline constexpr kit::ControlId filter_menu = 12;
 /// The drop-down of the tags that do not fit (library.tags).
@@ -156,6 +156,16 @@ inline constexpr kit::ControlId active_keys_change = 79;
 /// The line under a replay card's buttons: where a Watch was left.
 /// It takes no press.
 inline constexpr kit::ControlId replays_watched = 80;
+/// The first game name, status and action. Each set follows GameSlot order.
+inline constexpr kit::ControlId first_game_name = 81;
+inline constexpr kit::ControlId first_game_state = 85;
+inline constexpr kit::ControlId first_game_action = 89;
+/// The explanation when game switching is locked.
+inline constexpr kit::ControlId game_lock = 93;
+/// Keep a held Cancel distinct from Play when a download completes.
+inline constexpr kit::ControlId first_game_cancel = 94;
+/// The address and code the download asks the player to enter.
+inline constexpr kit::ControlId game_verification = 98;
 /// An entry's action button: this and the Action's value.
 inline constexpr kit::ControlId first_action = 100;
 /// A tag's chip or nav entry: this and the tag's place in tags_in_tab.

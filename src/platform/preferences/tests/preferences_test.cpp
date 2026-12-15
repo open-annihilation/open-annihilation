@@ -54,6 +54,10 @@ void test_game_choice(const std::filesystem::path& directory) {
     require(preferences::last_game(values) == "totala");
     values["open-annihilation.last-game"] = "other";
     require(!preferences::last_game(values));
+    for (const auto* id : {"totala-demo", "kingdoms-demo"}) {
+        preferences::remember_last_game(values, id);
+        require(preferences::last_game(values) == id);
+    }
     preferences::remember_last_game(values, "kingdoms");
     const auto file = directory / "game-choice.conf";
     preferences::save(file, values);

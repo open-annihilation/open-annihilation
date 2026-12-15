@@ -96,7 +96,7 @@ if(BUILD_TESTING)
   add_test(NAME ui-library-pictures COMMAND oa-ui-library-pictures-test)
   set_tests_properties(ui-library-pictures PROPERTIES TIMEOUT 30)
 
-  # Each class drawn twice in the installed game's fonts, and the Active and
+  # Each class drawn twice in the installed game's fonts, and the Games, Active and
   # Updates tabs, byte for byte the same and nothing outside the window;
   # with --frames DIR it writes the pictures for review.
   add_executable(oa-ui-library-draw-test tests/draw_test.cpp)
@@ -108,6 +108,7 @@ if(BUILD_TESTING)
   # folder, which a build tree outside the sources cannot find by climbing.
   target_compile_definitions(oa-ui-library-draw-test PRIVATE
     OA_BRANDING_DIR="${PROJECT_SOURCE_DIR}/branding")
-  oa_add_game_data_test(ui-library-draw-data oa-ui-library-draw-test --data)
+  add_test(NAME ui-library-draw-data COMMAND oa-ui-library-draw-test --data)
+  oa_game_data_tests(ui-library-draw-data)
   set_tests_properties(ui-library-draw-data PROPERTIES TIMEOUT 60)
 endif()

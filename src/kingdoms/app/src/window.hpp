@@ -19,6 +19,10 @@
 #include <string>
 #include <vector>
 
+namespace oa::ui::kit {
+struct DisplayList;
+}
+
 namespace oa::kingdoms::app {
 
 /// The game's window, its renderer and the texture its frame is drawn from.
@@ -47,6 +51,12 @@ class Window {
     /// @param width the window's width, in pixels
     /// @param height the window's height, in pixels
     void open(const char* title, int32_t width, int32_t height);
+
+    /// Publishes the main menu buttons using the presented frame's coordinates.
+    ///
+    /// @param buttons the visible menu controls, empty while covered
+    /// @param focus the focused button's index or -1 for none
+    void read_menu(const oa::ui::kit::DisplayList& buttons, int focus);
 
     /// Takes the events that are waiting, waiting up to `wait_ms` for the
     /// first. Closing the window, or the system's request to quit, ends the

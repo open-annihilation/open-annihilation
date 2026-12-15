@@ -38,7 +38,7 @@ def main():
         subprocess.run([*common, "--headless-check", "--snapshot", str(picture)],
                        cwd=home, env=env, check=True)
         digest = hashlib.sha256(picture.read_bytes()).hexdigest()
-        if digest != "ed656c3e0db7b28fd58d3c3a176128620eb98f70266c06425e5f8df073f82a54":
+        if digest != "0cc1a397ba604b9104643bf4b3207912685610a561cb62017815b48bb3913be7":
             sys.exit(f"Unexpected Kingdoms main menu: {digest}")
         print(f"Kingdoms main menu from copy: {digest}")
 

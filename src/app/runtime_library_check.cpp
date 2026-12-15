@@ -4,10 +4,10 @@
 // --check-library: the Library over a feed of made-up packages, with no
 // network. With no update waiting the main menu's OA button draws its count
 // of the fixture's added packages (two mods, one map pack and two mutators)
-// and opens the Library on Active, which reads the mod played, the language
+// and opens Games. Active reads the mod played, the language
 // in use and the installed maps, and whose CLOSE goes back; with three it
 // wears its dot, says "Library · 5 packages · 4 updates" to automation and
-// opens the Library on Active again, whose Mutators tab reads "Mutators (5)"
+// opens the Library on Games again, whose Mutators tab reads "Mutators (5)"
 // and whose Brains tab reads "Brains (4)" with the built-in row first.
 // Its Updates tab opens on its Updates filter with UPDATE ALL over the list.
 // GET and CANCEL reach the feed, OPEN FOLDER and HOMEPAGE the recorded
@@ -32,7 +32,9 @@
 
 #include "engine_settings_menu_host.hpp"
 #include "engine_settings_state.hpp"
+#include "input.hpp"
 #include "library_host.hpp"
+#include "oa/platform/system.hpp"
 #include "oa_layer.hpp"
 #include "oa_layer_check.hpp"
 #include "pad_state.hpp"
@@ -40,6 +42,9 @@
 #include "web_link_state.hpp"
 
 #include "oa/app/automation_host.hpp"
+#include "oa/app/automation/view.hpp"
+#include "oa/app/check_host.hpp"
+#include "oa/app/screen_reader_tree.hpp"
 #include "oa/app/content/downloads.hpp"
 #include "oa/app/content/updates.hpp"
 #include "oa/app/game_directory.hpp"
@@ -1141,6 +1146,82 @@ void Runtime::check_library() {
 
     load(Screen::main_menu);
     require(screen_ == Screen::main_menu, "the main menu did not open");
+    // Use the player's own Library feed for Games before loading the package fixture.
+    const auto packages = host.feed;
+    host.feed = own;
+    host.refreshed = false;
+    const bool demo_fixture = oa::platform::environment_value("OA_LIBRARY_DEMO_FIXTURE") == "1";
+    const std::array<std::array<int, 2>, 2> game_sizes{{{640, 480}, {1280, 720}}};
+    for (const auto& [width, height] : game_sizes) {
+        const auto size = std::to_string(width) + "x" + std::to_string(height);
+        window_of(width, height);
+        settle();
+        press_button();
+        run_frame(running);
+        require(running && host.model.tab == library::Tab::games, "Games did not open");
+        for (const auto id : {"totala", "totala-demo", "kingdoms", "kingdoms-demo"}) {
+            const auto prefix = std::string("oa.library.games.") + id;
+            require(named(prefix + ".name") && named(prefix + ".state"), "missing " + prefix);
+        }
+#if !defined(OA_SCREEN_READER_COMPILED_OUT)
+        // Read the actual published names, including the game that each Install refers to.
+        const auto check = check_host(*this);
+        uint64_t focus = oa::platform::screen_reader::window_node;
+        const auto tree = nodes_of(
+            automation::listing_of(check, automation_host(*this)),
+            automation::window_placement(check),
+            focus
+        );
+        for (const auto id : {"totala-demo", "kingdoms-demo"}) {
+            const auto action = named(std::string("oa.library.games.") + id + ".install");
+            require(
+                action && !action->label.empty() &&
+                    std::any_of(
+                        tree.begin(),
+                        tree.end(),
+                        [&](const auto& node) {
+                            return node.role == oa::platform::screen_reader::Role::button &&
+                                   node.label == action->label;
+                        }
+                    ),
+                std::string("missing spoken Install for ") + id
+            );
+        }
+#endif
+        snapshot("games-" + size);
+        if (demo_fixture) {
+            const auto deadline = SDL_GetTicks() + 25000;
+            click_named("oa.library.games.kingdoms-demo.install");
+            while (running && SDL_GetTicks() < deadline &&
+                   host.model.inputs.games.rows[3].installing &&
+                   host.model.inputs.games.rows[3].percent <= 0) {
+                run_frame(running);
+                SDL_Delay(5);
+            }
+            const auto& row = host.model.inputs.games.rows[3];
+            require(
+                running && row.installing && row.percent > 0 && row.percent < 100,
+                "no demo progress: " + row.error + row.status
+            );
+            send_check_pointer(SDL_EVENT_MOUSE_MOTION, kRestingPointer, 0);
+            snapshot("installing-" + size);
+            click_named("oa.library.games.kingdoms-demo.cancel");
+            run_frame(running);
+            require(!host.model.inputs.games.rows[3].installing, "Cancel left the worker running");
+        }
+        tap(SDLK_ESCAPE);
+        settle();
+        if (width == 1280) {
+            click_named("oa.settings-button");
+            run_frame(running);
+            require(!named("oa.settings.nav.games"), "Settings still offers Games");
+            send_check_pointer(SDL_EVENT_MOUSE_MOTION, kRestingPointer, 0);
+            snapshot("settings-" + size);
+            tap(SDLK_ESCAPE);
+        }
+    }
+    host.feed = packages;
+    host.refreshed = false;
     const std::array<std::array<int, 2>, 2> windows{{{kCanvasWidth, kCanvasHeight}, {1920, 1080}}};
     for (const auto& [width, height] : windows) {
         const std::string size = std::to_string(width) + 'x' + std::to_string(height);
@@ -1197,13 +1278,19 @@ void Runtime::check_library() {
             feed_changes(false);
         }
 
-        // 2. Releasing the press opens the Library on Active, whose lines
-        // automation reads and which takes no press.
+        // 2. Games opens first. Active is one press away.
         press_button();
+        require(
+            top_is(library_screen_name) && host.model.tab == library::Tab::games &&
+                named("oa.library.games.totala.name") &&
+                named("oa.library.games.kingdoms-demo.install"),
+            "the OA button did not show the four games" + on
+        );
+        click_named("oa.library.tab.active");
         require(
             top_is(library_screen_name) && host.model.tab == library::Tab::active &&
                 engine_settings_dialog() == nullptr,
-            "the OA button did not open the Library on Active" + on
+            "Active did not open after Games" + on
         );
         run_frame(running);
         {
@@ -1414,8 +1501,15 @@ void Runtime::check_library() {
         );
         press_button();
         require(
+            top_is(library_screen_name) && host.model.tab == library::Tab::games &&
+                named("oa.library.games.totala.name") &&
+                named("oa.library.games.kingdoms-demo.install"),
+            "the OA button did not show the four games" + on
+        );
+        click_named("oa.library.tab.active");
+        require(
             top_is(library_screen_name) && host.model.tab == library::Tab::active,
-            "the OA button did not open the Library on Active" + on
+            "Active did not open after Games" + on
         );
         require(
             named("oa.library.tab.updates").has_value(),
@@ -2039,10 +2133,10 @@ void Runtime::check_library() {
             run_frame(running);
             require(running, "a frame ended the run");
             press_button();
-            run_frame(running);
+            shown_tab("oa.library.tab.active");
             require(
                 top_is(library_screen_name) && host.model.tab == library::Tab::active,
-                "the OA button did not open the Library on Active" + on
+                "Active did not open after Games" + on
             );
             snapshot("spacing-active-" + size);
             {
@@ -2351,14 +2445,27 @@ void Runtime::check_library() {
                      "640x480, 1024x660, 1280x720 and 1920x1080\n";
     }
 
-    // 9. In a skirmish the in-match OA button opens Settings, the Library
-    // opens nowhere, and Language does not link to it.
+    // 9. The pause menu can show Games, but it cannot change games or packages.
     start_benchmark_skirmish();
     require(screen_ == Screen::match && match_ != nullptr, "the skirmish did not start");
     open_library(std::nullopt);
     require(oa_layer().find(library_screen_name) == nullptr, "the Library opened in a match");
     show_match_pause_menu();
     require(ingame_menu_column_shown(), "the in-game menu's column does not show");
+    for (const auto& [width, height] : game_sizes) {
+        window_of(width, height);
+        render();
+        tap(SDLK_L, SDL_KMOD_CTRL);
+        run_frame(running);
+        require(
+            top_is(library_screen_name) && named("oa.library.games.lock"),
+            "pause menu did not open locked Games"
+        );
+        const auto install = named("oa.library.games.kingdoms-demo.install");
+        require(install && !install->enabled, "a demo can install during a game");
+        snapshot("locked-" + std::to_string(width) + "x" + std::to_string(height));
+        tap(SDLK_ESCAPE);
+    }
     render();
     const layout::Rect in_match = OaLayer::match_button_rect(match_layout_);
     const layout::Point centre{in_match.x + in_match.width / 2, in_match.y + in_match.height / 2};

@@ -227,6 +227,9 @@ struct ScreenResult {
     /// True when KEEP keeps them; false when KEPT stops keeping them.
     bool keep{};
     bool redraw{}; ///< what the screen shows changed: lay it out and draw it again
+    /// The game whose action was pressed. The host checks its state again
+    /// before playing it, locating files, installing a demo or cancelling.
+    std::optional<GameSlot> game{};
 };
 
 /// What a pointer did, as the OA layer passes it to a screen.
@@ -398,7 +401,7 @@ entry_row_shown(const Library& library, const kit::DisplayList& list, const Entr
 /// @return the letters, such as "RID" for "Ridge" and "TZ" for "TA Zero"
 [[nodiscard]] std::string badge_letters(std::string_view name);
 
-/// Gives the open tab's search field the text focus, shown: the maps search
+/// Focuses the Games entry on Games and the search where present: the maps search
 /// on the Active tab, the catalogue search on a catalogue tab. The Registries
 /// tab has no search, and the focus stays where it is. A host calls it as it
 /// opens the Library; a tab opened inside the Library does it itself.

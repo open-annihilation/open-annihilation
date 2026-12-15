@@ -3612,6 +3612,11 @@ void OaLayer::tick() {
 }
 
 bool OaLayer::take_match_button(const ScreenInput& input) {
+    if (input.kind == ScreenInputKind::key_down && input.key == SDLK_L &&
+        (input.modifiers & SDL_KMOD_CTRL) != 0 && match_button_shown(runtime_)) {
+        runtime_.open_library(oa::ui::library::Tab::games);
+        return true;
+    }
     if (input.kind == ScreenInputKind::key_down) {
         const auto* settings_action = runtime_.fired_action("ui.settings");
         if (settings_action != nullptr &&

@@ -1,13 +1,16 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-# The game switch's screens: the first-start choice, the question, the Games
+# The game switch's screens: the first-start choice, the Games
 # section and the medallions, with no SDL (settings.hpp).
-add_library(oa-ui-settings src/settings.cpp src/draw.cpp)
+add_library(oa-ui-settings src/settings.cpp src/draw.cpp src/settings_dialog.cpp)
 add_library(oa::ui::settings ALIAS oa-ui-settings)
 target_include_directories(oa-ui-settings PUBLIC include)
 target_compile_features(oa-ui-settings PUBLIC cxx_std_20)
-target_link_libraries(oa-ui-settings PUBLIC oa-ui-kit PRIVATE oa-data-languages oa-options)
+set_property(SOURCE src/settings_dialog.cpp APPEND
+  PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
+target_link_libraries(oa-ui-settings PUBLIC oa-ui-kit oa-ui-library
+  PRIVATE oa-data-languages oa-ui-engine-settings oa-options)
 
 if(BUILD_TESTING)
   add_executable(oa-ui-settings-test tests/settings_test.cpp)

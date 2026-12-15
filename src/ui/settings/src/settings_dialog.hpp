@@ -1,0 +1,66 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#pragma once
+
+#include "oa/ui/engine_settings/dialog.hpp"
+#include "oa/ui/library/screen.hpp"
+
+namespace oa::ui::settings {
+
+/// Hosts the shared Settings dialog over the Kingdoms menu. Accepted choices
+/// last until the player leaves this game.
+class SettingsDialog {
+  public:
+
+    /// Centres Settings over the menu, with the last accepted choices.
+    ///
+    /// @param viewport the available width and height in points
+    /// @param fonts the menu's text faces, kept by the host
+    void open(kit::Point viewport, oa::platform::text_font::FontStack* fonts);
+
+    /// Locates the dialog's controls in the menu.
+    ///
+    /// @return the top left of the dialog in points
+    [[nodiscard]] kit::Point origin() const noexcept { return origin_; }
+
+    /// Builds the controls for painting, reading and automation.
+    ///
+    /// @return the dialog's display list in local points
+    [[nodiscard]] kit::DisplayList layout() const;
+
+    /// Paints the current controls.
+    ///
+    /// @param canvas the full menu canvas
+    /// @param list the result of layout
+    void draw(const kit::Canvas& canvas, const kit::DisplayList& list) const;
+
+    /// Routes a keyboard or controller action.
+    ///
+    /// @param key the key's meaning
+    /// @return true to dismiss Settings
+    [[nodiscard]] bool key(kit::Key key);
+
+    /// Routes a mouse or touch event.
+    ///
+    /// @param kind the pointer action
+    /// @param x the column in menu points
+    /// @param y the row in menu points
+    /// @return true to dismiss Settings
+    [[nodiscard]] bool pointer(library::PointerKind kind, int x, int y);
+
+  private:
+
+    /// Keeps the player's choices on OK.
+    ///
+    /// @param action the result of an event
+    /// @return true on OK and Cancel
+    [[nodiscard]] bool finish(engine_settings::DialogAction action);
+
+    kit::Point origin_{};
+    kit::Fonts fonts_{};
+    engine_settings::EngineSettings current_{engine_settings::default_settings({})};
+    engine_settings::Dialog dialog_{};
+};
+
+} // namespace oa::ui::settings

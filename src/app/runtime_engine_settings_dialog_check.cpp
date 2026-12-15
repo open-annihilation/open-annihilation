@@ -2054,8 +2054,18 @@ void Runtime::check_engine_settings_dialog() {
         preference_values_[picked_key] = picked;
         list_offered_mods();
         const auto parts_now = [&] { return settings::dialog_layout(*engine_settings_dialog()); };
-        open("without Mods");
+        open("without Games or Mods");
         {
+            const auto& pages = engine_settings_dialog()->registered_pages;
+            require(
+                pages.size() == oa_layer().registered_settings().page_count &&
+                    std::none_of(
+                        pages.begin(),
+                        pages.end(),
+                        [](const auto& page) { return page.id == "games"; }
+                    ),
+                "Settings still lists a Games section"
+            );
             const auto listed = parts_now();
             require(
                 !shows_text(listed, "Mods") && !shows_text(listed, "OPEN MODS FOLDER") &&
@@ -2066,7 +2076,7 @@ void Runtime::check_engine_settings_dialog() {
         click(settings::cancel_control, "Cancel", "Cancel");
         // The Library over the mod folders the run lists.
         LibraryHost& host = library_host();
-        // A Library opens on Active: the mods are chosen on its Mods tab.
+        // Choose the Mods tab to inspect the folders.
         const auto library_now = [&] {
             list_offered_mods();
             host.rebuild(*this);

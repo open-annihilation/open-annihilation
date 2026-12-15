@@ -30,7 +30,8 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa::data::mission_bind oa-base-sha256 oa-base-bytes)
 if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-kingdoms-app PRIVATE oa-app-shell-render-host oa-ui-engine-settings
-    oa-platform-render-probe oa-app-automation-device-events SDL3::SDL3)
+    oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
+    oa-ui-kit SDL3::SDL3)
 endif()
 target_compile_features(oa-kingdoms-app PUBLIC cxx_std_20)
 oa_add_game_start(kingdoms LIBRARY oa-kingdoms-app
@@ -74,7 +75,7 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-input-test tests/menu_input_test.cpp)
   target_include_directories(oa-kingdoms-app-input-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-input-test PRIVATE oa-kingdoms-app oa-formats-gui
-    oa-app-automation-input oa-test-support ${oa_kingdoms_app_test_pattern} oa-options)
+    oa-app-automation-input oa-ui-settings oa-test-support ${oa_kingdoms_app_test_pattern} oa-options)
   add_test(NAME kingdoms-app-input COMMAND oa-kingdoms-app-input-test)
 
   # The extension table's test. It is added here, with the app, because the
@@ -161,10 +162,12 @@ if(BUILD_TESTING)
       "frame 2: its picture is drawn.\n"
       "Control Credits: button at 67,20, 143x156, state 2 of 3, no picture: the main menu makes "
       "it a movie button, which draws nothing at rest.\n"
+      "OA button oa.library Library / Games 542,60 44x44\n"
+      "OA button oa.settings Open Annihilation settings 590,60 44x44\n"
       "The intro is not played.\n"
       "The main menu shows its background picture, its controls and the pointer. Options and "
       "Exit show themselves pressed while held, the help line names the control under the "
-      "pointer, and Exit ends the game. It plays no movie, and its other buttons open "
+      "pointer, and Exit ends the game. It plays no movie, and its other original buttons open "
       "nothing.\n")
     set(oa_kingdoms_last
       "No skirmish, campaign, saved game, sound or network game can be started.\n")
@@ -177,11 +180,11 @@ if(BUILD_TESTING)
       "--game-dir, --skip-intro, --mute, --preferences-file, --headless-check, --frames, "
       "--snapshot, --input-events, --terrain and --match-ticks.\n")
     # The main menu as the window shows it: the installation's background
-    # picture, the Options and Exit pictures, the version text and the
+    # picture, Options, Exit, Library, Settings, the version text and the
     # cursor with the pointer at 0,0, where it rests until it moves, in the
     # frame's colours, 640x480, written as a binary PPM.
     set(oa_kingdoms_menu_picture
-      --size 640x480 --sha256 ed656c3e0db7b28fd58d3c3a176128620eb98f70266c06425e5f8df073f82a54)
+      --size 640x480 --sha256 0cc1a397ba604b9104643bf4b3207912685610a561cb62017815b48bb3913be7)
     set(oa_kingdoms_start_check ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_start.py")
     set(oa_kingdoms_window --set SDL_VIDEO_DRIVER=dummy --set SDL_AUDIO_DRIVER=dummy
@@ -313,8 +316,7 @@ if(BUILD_TESTING)
     # The pointer, driven by an input file of the automation endpoint's
     # events (--input-events). Each run holds the game to its exit status,
     # its whole standard output and its picture: the pointer where the
-    # original's capture of the main menu has it (1,0), whose picture is that
-    # capture's, pixel for pixel, with a window and without one; the pointer
+    # original's capture of the main menu has it (1,0), with and without a window; the pointer
     # over each button, its help caption on the help line; Exit held, shown
     # pressed; Exit pressed, dragged off and let go off it, which does
     # nothing; Escape, which the main menu's help text gives no control;
@@ -355,16 +357,16 @@ if(BUILD_TESTING)
     endfunction()
     set(oa_kingdoms_capture_pointer
       "{\"frame\": 2, \"events\": [{\"kind\": \"pointer_move\", \"x\": 1, \"y\": 0}]}")
-    oa_kingdoms_input_check(menu-pointer 2 f703b663b425ea043f2467cea714b22244b80035dc4d8e4f957bd926dad6fce7 STEPS "${oa_kingdoms_capture_pointer}")
-    oa_kingdoms_input_check(menu-pointer-headless 2 f703b663b425ea043f2467cea714b22244b80035dc4d8e4f957bd926dad6fce7
+    oa_kingdoms_input_check(menu-pointer 2 6de38690accfed1bc1bd706f32f54894abc50ce3d2219b819d933b665997c5e1 STEPS "${oa_kingdoms_capture_pointer}")
+    oa_kingdoms_input_check(menu-pointer-headless 2 6de38690accfed1bc1bd706f32f54894abc50ce3d2219b819d933b665997c5e1
       STEPS "${oa_kingdoms_capture_pointer}" HEADLESS)
     foreach(hover IN ITEMS
-        "options:553:434:2842ad3cc7caa6997a5694014e1d3c3cc968f07a9ef7328aff2aa1eb2d92bea8"
-        "exit:87:432:919f9de51e639f539eded83068ddc4dc91219871d04dca01fe55aadccaa4869c"
-        "play-computer:121:298:653b846e07ad9ef0f0ad2b63014d3231dbedded0e6270d9d316479548e8b8eec"
-        "play-story:320:300:39fb9622f064b22b93d8606098921c5efd2625d4ef266cc33d7bf44cf32d9986"
-        "play-player:518:300:69fbb3f34c43e934f8b4460d56653059c27c2f97617c50d78bfc613ab19d2ca3"
-        "credits:159:107:d134dcf7b5eb29e772874ab929f4fa8331beb538e1566e2c4e94a142d80547b7")
+        "options:553:434:966ba0e1df673f9bd0ebe3a6e0d0666938de29cf87f75e16599de8168b101604"
+        "exit:87:432:4cc1bd11170cf0e8e3752eeee34b5be33bef100e7265de158eb7de4712f474d6"
+        "play-computer:121:298:cd9084f32f475b613ebad416aca2200ff956ba58d5c9e244535ca79d522e3147"
+        "play-story:320:300:242d4958b99398de2a4d4dbf8b737db8c43eee1b5c85617c2c5459fda4168afa"
+        "play-player:518:300:cddca5b2d6e6c44476d92842a75c9eb08b6fb433f875064f4c545d61567305d9"
+        "credits:159:107:bfa5549a3c4163af19ddc49dbc81ce90b9539bdc6d12753c8049823bbf18c9e8")
       string(REPLACE ":" ";" hover "${hover}")
       list(GET hover 0 control)
       list(GET hover 1 x)
@@ -377,17 +379,17 @@ if(BUILD_TESTING)
       "{\"frame\": 1, \"events\": [{\"kind\": \"pointer_move\", \"x\": 87, \"y\": 432}]}")
     # The press comes before frame 2, so frame 2 already shows it, and the
     # snapshot is of frame 3.
-    oa_kingdoms_input_check(menu-exit-pressed 3 1033b24fbe15e91be91f6002ffeac8144c81b9b96b5ae37fd1ab67c3f5c09d27 STEPS
+    oa_kingdoms_input_check(menu-exit-pressed 3 5a2e523eacc7c651cdc1e9b719f64b0692fbb4781dcc44bfffe2bf43b423815c STEPS
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}")
-    oa_kingdoms_input_check(menu-exit-dragged-off 5 21df555b5c98b150b83f09be87a7876b3fa25001db8de3a04aca0d6fca3e6d93 STEPS
+    oa_kingdoms_input_check(menu-exit-dragged-off 5 6d93cf7f782fc987011e8dcd01994b66fdf522c41f61554a00814a184ea75534 STEPS
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"pointer_move\", \"x\": 300, \"y\": 300}]}, "
       "{\"frame\": 4, \"events\": [{\"kind\": \"button_up\"}]}")
-    oa_kingdoms_input_check(menu-escape 3 919f9de51e639f539eded83068ddc4dc91219871d04dca01fe55aadccaa4869c STEPS
+    oa_kingdoms_input_check(menu-escape 3 4cc1bd11170cf0e8e3752eeee34b5be33bef100e7265de158eb7de4712f474d6 STEPS
       "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"key_down\", "
       "\"scancode\": 41, \"keycode\": 27}, {\"kind\": \"key_up\", \"scancode\": 41, "
       "\"keycode\": 27}]}")
-    oa_kingdoms_input_check(menu-not-available 6 adf59afbe976aae7e256f8fba68e02c5e6ec93c79ea71be16d9345551f4a4ec7
+    oa_kingdoms_input_check(menu-not-available 6 7b8251cabf6aa63cfefcd5f3e41ade63dc4af5568d122e4586da681d6cc647b1
       OUTPUT "Options was clicked, which is not available yet.\n"
       "PlayStory was clicked, which is not available yet.\n"
       STEPS "{\"frame\": 2, \"events\": [{\"kind\": \"button_down\", \"x\": 553, \"y\": 434}]}, "
@@ -399,7 +401,7 @@ if(BUILD_TESTING)
       "The run ended after 2 of 10 frames: no snapshot is written.\n"
       STEPS "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"button_up\"}]}")
-    oa_kingdoms_input_check(menu-exit-click-headless 10 919f9de51e639f539eded83068ddc4dc91219871d04dca01fe55aadccaa4869c
+    oa_kingdoms_input_check(menu-exit-click-headless 10 4cc1bd11170cf0e8e3752eeee34b5be33bef100e7265de158eb7de4712f474d6
       OUTPUT "Exit was clicked: the game ends.\n"
       STEPS "${oa_kingdoms_onto_exit}, {\"frame\": 2, \"events\": [{\"kind\": \"button_down\"}]}, "
       "{\"frame\": 3, \"events\": [{\"kind\": \"button_up\"}]}" HEADLESS)
@@ -412,7 +414,7 @@ if(BUILD_TESTING)
       if(IS_DIRECTORY "${OA_GAME_DIR}")
         add_test(NAME native-games-kingdoms-switch COMMAND ${oa_kingdoms_switch_check})
         set_tests_properties(native-games-kingdoms-switch PROPERTIES TIMEOUT 360
-          ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+          ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR};OA_KINGDOMS_DEMO_DIR=${oa_kingdoms_demo}")
       endif()
     endif()
     foreach(check IN LISTS oa_kingdoms_menu_checks)

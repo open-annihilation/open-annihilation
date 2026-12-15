@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The game chooser, Games and the question the player answers before switching.
+// The first choice and the Library over the menu.
 #include "oa/ui/settings/settings.hpp"
+
+#include "settings_dialog.hpp"
 
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/ui/kit/components.hpp"
@@ -22,28 +24,75 @@ void label(const Canvas& canvas, const Rect& area, std::string_view text, Colour
     box_text(canvas, FontRole::regular, text, area, Align::centre, colour);
 }
 
-void paragraph(const Canvas& canvas, int y, const char* words, int line_width) {
-    const auto lines = wrap(interface_text(words), line_width, [&](std::string_view line) {
-        return measure_text(canvas, FontRole::small, line);
-    });
-    for (const auto& line : lines) {
-        box_text(
-            canvas, FontRole::small, line, {0, y, width, 18}, Align::centre, colour::text_secondary
-        );
-        y += 18;
-    }
-}
-
 void panel(const Canvas& canvas, const Rect& bounds) {
     fill_corner_rect(canvas, bounds, 12, colour::panel);
     outline_corner_rect(canvas, bounds, 12, colour::accent);
+}
+
+/// Paints the parchment face, chased rim and ink of a menu medallion.
+void medallion(const Canvas& canvas, const Control& control, bool selected) {
+    constexpr int side = 32;
+    constexpr paint::Rgba ink{53, 29, 10, 255};
+    constexpr paint::Rgba gold{205, 145, 47, 255};
+    constexpr paint::Rgba light{255, 234, 147, 255};
+    constexpr paint::Rgba parchment{243, 210, 142, 255};
+    constexpr paint::Spot centre{16, 16};
+    constexpr float pen = 2;
+    const int x = control.x + (control.width - side) / 2;
+    const int y = control.y + (control.height - side) / 2;
+    auto face = paint::make_canvas(side, side);
+    paint::Painter painter(face);
+    painter.fill_circle(centre, 16, ink);
+    painter.fill_circle(centre, 15, gold);
+    painter.fill_circle({15.5F, 15}, 14, light);
+    painter.fill_circle(centre, 13.5F, ink);
+    painter.fill_circle(centre, 12.5F, selected ? light : parchment);
+    const auto stroke = [&](paint::Spot a, paint::Spot b) { painter.stroke_line(a, b, pen, ink); };
+    if (control.action == Action::open_library) {
+        // Two bound volumes and a third leaning against them.
+        painter.outline_rect({8, 10, 5, 13}, 2, ink);
+        painter.outline_rect({12, 8, 5, 15}, 2, ink);
+        stroke({19, 10}, {23, 21});
+        stroke({10, 14}, {11, 14});
+        stroke({14, 18}, {15, 18});
+    } else if (control.action == Action::open_settings) {
+        constexpr std::array<paint::Spot, 8> teeth{
+            {{16, 7},
+             {22.4F, 9.6F},
+             {25, 16},
+             {22.4F, 22.4F},
+             {16, 25},
+             {9.6F, 22.4F},
+             {7, 16},
+             {9.6F, 9.6F}}
+        };
+        for (auto tip : teeth)
+            painter.stroke_line(centre, tip, 3.5F, ink);
+        painter.fill_circle(centre, 7.6F, ink);
+        painter.fill_circle(centre, 5.4F, selected ? light : parchment);
+        painter.outline_circle(centre, 3, pen, ink);
+    } else {
+        stroke({8, 12}, {23, 12});
+        stroke({19, 8}, {23, 12});
+        stroke({19, 16}, {23, 12});
+        stroke({9, 20}, {24, 20});
+        stroke({13, 16}, {9, 20});
+        stroke({13, 24}, {9, 20});
+    }
+    if (selected) {
+        constexpr int rim = 4;
+        const Rect halo{x - rim, y - rim, side + 2 * rim, side + 2 * rim};
+        fill_round_rect(canvas, halo, halo.width / 2, {255, 224, 89});
+        outline_round_rect(canvas, halo, halo.width / 2, colour::text);
+    }
+    draw_picture(canvas, {x, y, side, side}, {side, side, face.rgba});
 }
 
 void mark(const Canvas& canvas, const Control& control, bool selected) {
     const int side = control.drawn_width;
     const int x = control.x + (control.width - side) / 2;
     const int y = control.y + (control.height - side) / 2;
-    if (control.action == Action::open_settings)
+    if (std::string_view(control.id) == "library")
         draw_oa_button(
             placed_at(canvas, {x, y}), side, selected ? OaButtonState::hovered : OaButtonState::idle
         );
@@ -78,35 +127,15 @@ void draw_screen(const Screen& screen, const kit::Canvas& canvas) {
             );
             fill_rect(canvas, {left + 98, 230, 64, 2}, colour::accent);
         }
-    } else if (id == "oa_box_game_switch") {
-        panel(canvas, {98, 114, 444, 220});
-        label(canvas, {100, 128, 440, 36}, interface_text(screen.title), colour::text);
-        paragraph(canvas, 174, screen.message, 396);
-    } else if (id == "oa_settings__games") {
-        panel(canvas, {56, 70, 528, 324});
-        label(
-            canvas, {60, 82, 520, 36}, interface_text("Open Annihilation settings"), colour::text
-        );
-        label(canvas, {60, 116, 520, 26}, interface_text(screen.title), colour::accent_light);
-        fill_rect(canvas, {84, 147, 472, 1}, colour::accent);
-        const bool ta = screen.playing == GameShown::totala;
-        const std::string_view kingdoms = interface_text("Total Annihilation: Kingdoms");
-        label(canvas, {80, 154, 228, 46}, ta ? "Total Annihilation" : kingdoms, colour::text);
-        label(canvas, {344, 154, 228, 46}, ta ? kingdoms : "Total Annihilation", colour::text);
-        label(
-            canvas, {80, 210, 228, 44}, interface_text(screen.playing_badge), colour::accent_light
-        );
-        if (screen.message)
-            label(
-                canvas, {344, 258, 228, 24}, interface_text(screen.message), colour::text_secondary
-            );
-        if (screen.locked)
-            paragraph(canvas, 286, screen.locked, 488);
     }
     for (int index = 0; index < screen.control_count; ++index) {
         const auto& control = screen.controls[index];
         const Rect rect{control.x, control.y, control.width, control.height};
         const bool selected = index == screen.focus;
+        if (screen.kingdoms_main_menu) {
+            medallion(canvas, control, selected);
+            continue;
+        }
         if (control.drawn_width)
             mark(canvas, control, selected);
         else {
@@ -128,19 +157,28 @@ void draw_screen(const Screen& screen, const kit::Canvas& canvas) {
 }
 
 void Overlay::draw(void* context, void (*pixel)(void*, int, int, uint8_t, uint8_t, uint8_t)) const {
-    auto pixels = paint::make_canvas(width, height);
+    const auto size = modal() ? viewport_ : kit::Point{width, height};
+    auto pixels = paint::make_canvas(size.x, size.y);
     paint::Painter painter(pixels);
     kit::Fonts fonts;
     fonts.modern = fonts_.get();
+    fonts.size_class = kit::size_class_of(size.x, size.y);
     kit::Canvas canvas;
     canvas.fonts = &fonts;
     canvas.smooth.painter = &painter;
     canvas.smooth.fonts = fonts.modern;
-    draw_screen(screen_, canvas);
+    if (settings_open_)
+        settings_->draw(canvas, list_);
+    else if (question_)
+        kit::draw_question(kit::placed_at(canvas, origin_), *question_);
+    else if (model_)
+        library::draw_library(kit::placed_at(canvas, origin_), list_);
+    else
+        draw_screen(screen_, canvas);
     const auto& rgba = pixels.rgba;
     std::size_t offset = 0;
-    for (int y = 0; y < height; ++y)
-        for (int x = 0; x < width; ++x, offset += 4)
+    for (int y = 0; y < size.y; ++y)
+        for (int x = 0; x < size.x; ++x, offset += 4)
             if (rgba.at(offset + 3))
                 pixel(context, x, y, rgba[offset], rgba[offset + 1], rgba[offset + 2]);
 }

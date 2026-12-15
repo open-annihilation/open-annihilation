@@ -7,6 +7,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,8 @@ import native_offline
 
 
 KEYS = {
+    "tab": (43, 9),
+    "space": (44, 32),
     "left": (80, 0x40000050),
     "right": (79, 0x4000004F),
     "accept": (40, 13),
@@ -23,9 +26,8 @@ KEYS = {
     "pause": (59, 0x4000003B),
 }
 PAD = {"left": "left", "right": "right", "accept": "a", "cancel": "b", "pause": "start"}
-GAMES = "oa_settings__games"
-BOX = "oa_box_game_switch"
-PAUSED = GAMES + " Locked during a game. Switch games from the main menu."
+GAMES = "oa_library"
+PAUSED = GAMES + " Switch games from the main menu."
 LOCKED = GAMES + " The command line chose this run's game."
 
 
@@ -62,20 +64,31 @@ def play(game, menu, device, locked):
         pause = "f2menu" + kind
         step([dict(kind="pointer_move", x=x, y=y)] + tap(device, "pause"), pause)
         step(choose(device, "right", (392, 204) if kind == "skirmish" else (435, 247)), PAUSED)
-        step(choose(device, None, (400, 230)))
-        step(tap(device, "cancel", (320, 352)), pause)
+        step(choose(device, None, (505, 150)))
+        step(tap(device, "cancel", (520, 382)), pause)
         step(tap(device, "cancel", (450, 212)), menu)
 
-    step(choose(device, "right", (590, 378)), LOCKED if locked else GAMES)
-    step(choose(device, None, (400, 230)), None if locked else BOX)
+    # With no switch the books come first. Otherwise move past the arrows.
+    if not locked and device != "touch":
+        step(tap(device, "tab" if device == "key" else "right"))
+    if device == "touch":
+        for point in [(6, y) for y in range(380, 384)] + [(x, 82) for x in range(586, 590)]:
+            step(tap(device, "accept", point))
+    step(choose(device, "right", (542, 60)), LOCKED if locked else GAMES)
+    if locked:
+        step(choose(device, None, (505, 150)))
+    step(tap(device, "cancel", (520, 382)), menu)
+    # Closing a dialog restores the mark that opened it.
+    step(choose(device, "right", (633, 103)), "oa_settings")
+    step(tap(device, "cancel", (454, 377)), menu)
+    step(choose(device, "left", (585, 103)), LOCKED if locked else GAMES)
+    step(tap(device, "cancel", (520, 382)), menu)
     if not locked:
-        step(tap(device, "cancel", (220, 292)), GAMES)
-    step(tap(device, "cancel", (320, 352)), menu)
-    if not locked:
-        step(choose(device, "left", (6, 378)), BOX)
-        step(tap(device, "cancel", (220, 292)), menu)
-        step(choose(device, "left", (49, 421)), BOX)
-        step(choose(device, "right", (400, 292)))
+        step(choose(device, "left", (6, 384)), "oa_confirm_switch")
+        step(tap(device, "cancel", (414, 289)), menu)
+        step(tap(device, "space" if device == "key" else "accept", (49, 427)),
+             "oa_confirm_switch")
+        step(choose(device, "right", (478, 289)))
 
     with tempfile.TemporaryDirectory() as home:
         script = Path(home, "input.json")
@@ -89,7 +102,8 @@ def play(game, menu, device, locked):
         if locked:
             command.extend(["--game", "kingdoms"])
         else:
-            command.append("--headless-check")
+            switched = Path(home, "switched.ppm")
+            command.extend(["--headless-check", "--snapshot", str(switched)])
         env = dict(os.environ, HOME=home, XDG_DATA_HOME=str(Path(home) / "offline-data"),
                    XDG_CONFIG_HOME=str(Path(home) / "config"), SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy",
                    SDL_RENDER_DRIVER="software")
@@ -97,6 +111,13 @@ def play(game, menu, device, locked):
                              encoding="utf-8", errors="replace", check=False)
         actual = [line.removeprefix("OA screen ") for line in run.stdout.splitlines()
                   if line.startswith("OA screen ")]
+        buttons = [line for line in run.stdout.splitlines() if line.startswith("OA button ")]
+        marks = ["OA button oa.game-switch Play Total Annihilation 6,384 44x44",
+                 "OA button oa.library Library / Games 542,60 44x44",
+                 "OA button oa.settings Open Annihilation settings 590,60 44x44"]
+        if buttons != (marks[1:] if locked else marks):
+            print(f"{menu} {device}: unexpected menu controls {buttons}")
+            return False
         saved = preferences.read_text(encoding="utf-8")
         target = "kingdoms" if locked else "totala"
         if (run.returncode or expect != actual or
@@ -104,6 +125,15 @@ def play(game, menu, device, locked):
             print(f"{menu} {device} status {run.returncode}, expected {expect}, got {actual}")
             print(run.stdout, run.stderr, saved)
             return False
+        if not locked:
+            fresh = Path(home, "fresh.ppm")
+            subprocess.run([game, "--skip-intro", "--mute", "--headless-check",
+                            "--preferences-file", str(preferences), "--frames", str(len(steps) + 2),
+                            "--game-dir", env["OA_GAME_DIR"], "--snapshot", str(fresh)],
+                           env=env, timeout=60, capture_output=True, check=True)
+            if switched.read_bytes() != fresh.read_bytes():
+                print(f"{menu} {device}: switched menu differs from a fresh start")
+                return False
         print(f"{menu} {device}: {len(actual)} screen changes, last game {target}")
         return True
 
@@ -112,10 +142,10 @@ def picture(game, locked):
     """Check the panel, heading and text on an actual menu frame."""
     with tempfile.TemporaryDirectory() as home:
         root = Path(home)
-        action = "right" if locked else "left"
+        focus = [] if locked else tap("key", "tab")
         script = root / "open.json"
         script.write_text(json.dumps({"steps": [
-            {"frame": 2, "events": choose("key", action, None)}
+            {"frame": 2, "events": focus + choose("key", "tab", None)}
         ]}), encoding="utf-8")
         prefs = root / "prefs"
         prefs.write_text(native_offline.preferences_text() +
@@ -130,7 +160,7 @@ def picture(game, locked):
                    XDG_CONFIG_HOME=str(Path(home) / "config"), SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy")
         run = subprocess.run(command, env=env, cwd=root, timeout=60, capture_output=True,
                              text=True, errors="replace", check=True)
-        expected = LOCKED if locked else BOX
+        expected = LOCKED if locked else GAMES
         if "OA screen " + expected not in run.stdout:
             sys.exit(f"Missing {expected} before the snapshot")
         header = b"P6\n640 480\n255\n"
@@ -142,21 +172,52 @@ def picture(game, locked):
             start = len(header) + 3 * (640 * y + x)
             return data[start:start + 3]
 
-        background = pixel(125, 128)
-        if any(pixel(x, y) != background for x, y in ((512, 128), (125, 259), (512, 259))):
-            sys.exit(f"Panel missing behind {expected}")
-        # Each text band must contain ink against the panel colour.
-        bands = [(82, 118), (116, 142), (286, 322)] if locked else [(128, 164), (174, 232)]
-        for top, bottom in bands:
-            if not any(pixel(x, y) != background for y in range(top, bottom)
-                       for x in range(160, 480)):
-                sys.exit(f"Blank text at row {top} of {expected}")
+        # Each title must have ink distinct from the row behind it.
+        for top in (125, 185, 245, 305):
+            if len({pixel(x, y) for y in range(top, top + 40) for x in range(195, 455)}) < 4:
+                sys.exit(f"Blank game row near {top} of {expected}")
+
+
+def play_demo(game, archive):
+    """Switch editions without leaving Kingdoms, then start the saved edition again."""
+    with tempfile.TemporaryDirectory() as home:
+        root = Path(home)
+        folder = root / "Open Annihilation" / "Games" / "kingdoms-demo"
+        folder.mkdir(parents=True)
+        shutil.copyfile(archive, folder / "demo.hpi")
+        script = root / "demo.json"
+        script.write_text(json.dumps({"steps": [
+            {"frame": 2, "events": tap("touch", "accept", (564, 82))},
+            {"frame": 3, "events": tap("touch", "accept", (505, 326))},
+        ]}), encoding="utf-8")
+        prefs = root / "prefs"
+        prefs.write_text(native_offline.preferences_text() +
+                         '"open-annihilation.last-game" "kingdoms"\n', encoding="utf-8")
+        command = [game, "--skip-intro", "--mute", "--headless-check", "--frames", "5",
+                   "--preferences-file", str(prefs)]
+        env = dict(os.environ, HOME=home, XDG_DATA_HOME=str(root / "offline-data"),
+                   XDG_CONFIG_HOME=str(root / "config"), SDL_VIDEO_DRIVER="dummy",
+                   SDL_AUDIO_DRIVER="dummy")
+        switched = root / "switched.ppm"
+        fresh = root / "fresh.ppm"
+        result = subprocess.run([*command, "--input-events", str(script), "--snapshot", str(switched)],
+                                env=env, timeout=60, capture_output=True, text=True, check=True)
+        if ("OA screen oa_library" not in result.stdout or 'text "v2.0 Demo"' not in result.stdout or
+                '"open-annihilation.last-game" "kingdoms-demo"' not in prefs.read_text(encoding="utf-8")):
+            sys.exit("Library did not start and remember the Kingdoms demo")
+        subprocess.run([*command, "--snapshot", str(fresh)], env=env, timeout=60,
+                       capture_output=True, check=True)
+        if switched.read_bytes() != fresh.read_bytes():
+            sys.exit("Switched Kingdoms demo differs from a fresh start")
 
 
 def main():
     """Use SDL for the locked run and headless dispatch for a full switch."""
     locked = "--locked" in sys.argv
     picture(sys.argv[1], locked)
+    demo = os.environ.get("OA_KINGDOMS_DEMO_DIR")
+    if not locked and demo and (Path(demo) / "demo.hpi").is_file():
+        play_demo(sys.argv[1], Path(demo) / "demo.hpi")
     for menu in ("mainmenu1", "mainmenu"):
         for device in ("key", "pad", "touch"):
             if not play(sys.argv[1], menu, device, locked):

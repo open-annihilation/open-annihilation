@@ -102,11 +102,11 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
 - `set_tab`, `set_filter`, `set_tag`, `set_query`, `select`,
   `move_selection`, `open_details` and `close_details` browse; each
   recomputes `visible`, the entries shown in their order:
-  - the tabs are Active, Replays, Mods, Maps, Mutators, Brains, Keys,
+  - the tabs are Games, Active, Replays, Mods, Maps, Mutators, Brains, Keys,
     Languages, Updates and Registries, in that order. Replays lists the
-    replays on this computer and no package ([below](#the-replays-section)). A Library opens on Active (`Library::tab`),
-    which lists no entry and selects none: it shows the player's setup
-    (`active_setup`, below). Registries lists the registries
+    replays on this computer and no package ([below](#the-replays-section)).
+    A Library opens on Games (`Library::tab`). Games and Active select no
+    packages. Active shows the player's setup (`active_setup`, below). Registries lists the registries
     (`Inputs::registries`) and has no search, no filter and no package
     list. Mutators lists every mutator the player has or a registry lists,
     and nothing there switches one on. Brains lists the built-in computer
@@ -517,7 +517,17 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
 - `library_layout(library, state, frame, fonts)` returns the display list of
   the Library in a frame's window (`window_size`: 480 by 324, 720 by 486 or
   960 by 600 points, never larger than the frame), from its top left corner:
-  - **The Replays section** (`library.tab.replays`, second in the section
+  - **Games** (`library.tab.games`) lists Total Annihilation, its demo,
+    Total Annihilation: Kingdoms and its demo. Each card puts the game's
+    name above the state and any known version. The running game has
+    the Playing pill. An installed game offers Play, a missing full game
+    Locate… and a missing demo Install. A download shows its progress
+    and offers Cancel. Until it finishes, the other actions stay off.
+    A match or a launch with a fixed game disables every action and
+    explains why in the footer. A host that provides only Games sets
+    `Inputs::games.only_section` to omit the other sections and refresh.
+    The host supplies the four rows and handles `ScreenResult::game`.
+  - **The Replays section** (`library.tab.replays`, third in the section
     list, its film frame drawn as a picture of its own at the canvas's
     pixels): its four filters under the divider (`library.filter.this-month`,
     `.older`, `.kept`, `.imported`), the heading and the search, a bar with
@@ -716,7 +726,7 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
     over the content is the open tab's name in capitals, in the small font
     with the heading's tracking, and on a catalogue tab the search sits at
     that row's right at `control_height` (28/34/38), as Settings' buttons
-    are. Active and Registries have no catalogue search, and their heading
+    are. Games, Active and Registries have no catalogue search, and their heading
     is one small line. The Active tab's maps search is also
     `control_height`. Buttons are `control_height` (28/34/38) in the footer,
     on the Updates line and over the Registries cards, and the footer
@@ -915,11 +925,17 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
     the pane under the pointer, or an open drop-down's items.
 - Every control is named for automation (the OA layer lists each as `oa.`
   and its name):
-  - `library.tab.active`, `library.tab.mods`, `library.tab.maps`,
+  - `library.tab.games`, `library.tab.active`, `library.tab.replays`,
+    `library.tab.mods`, `library.tab.maps`,
     `library.tab.mutators`, `library.tab.brains`, `library.tab.keys`,
     `library.tab.languages`, `library.tab.updates` (every tab after Active
     reads its title and its count in brackets: "Updates (2)"; Active stays
     "Active"), `library.tab.registries`;
+  - `library.games.<game>.name`, `.state` and the button `.play`,
+    `.locate`, `.install` or `.cancel`. Each button reads its action and
+    game. The games are `totala`, `totala-demo`, `kingdoms` and
+    `kingdoms-demo`. `library.games.lock` is the lock message and
+    `library.games.verification` reads the address and code if needed.
   - the groups that are one stop each, listed after the controls:
     `library.tabs` (the tab-list role), `library.filters`, `library.tags`,
     `library.expansions` (the Active tab's pills), `library.detail-tags`
@@ -986,9 +1002,9 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
     scrolled out of the area. At most 4,000 maps are named.
 - `focused_field(state, list)` gives the search field while it has the
   focus, over which a host keeps the system's text input started.
-- `focus_tab_search(library, state)` gives the open tab's search the text
-  focus, shown: the catalogue search, or the Active tab's maps search; the
-  Registries tab has none. A host calls it as it opens the Library; a tab
+- `focus_tab_search(library, state)` focuses the Games entry on opening,
+  so Tab takes the first enabled action. The other sections focus the
+  catalogue search or the Active tab's maps search. Registries has none. A host calls it as it opens the Library; a tab
   opened inside it, by the pointer, a finger, Ctrl+Tab or the controller,
   does the same, while a key on a tab keeps the focus there.
 
@@ -1108,7 +1124,7 @@ that button. Automation reads `library.action.get-with`, `oa.prompt.cancel`,
 ## Tests
 
 `ui-library` walks the Replays section's model over a fixture of seven
-replays (`screen_fixture::replay_library`): Replays second and its count,
+replays (`screen_fixture::replay_library`): Replays third and its count,
 the order and the days, each filter and its count, the kind menu with an
 extension's kind, the search by planet, mod and players, each sort, marks
 with Ctrl and Shift, the buttons for a damaged and a kept replay, the rows'
@@ -1169,7 +1185,7 @@ without an update, played with and without one, a blocked update, and each
 queue phase with its status line and button; every reason Get or Update is
 off and their order; installed entries never blocked; built-in and added
 registries, two registries with one key, and a key installed from another
-registry; the Library opening on Active; tabs, Mutators between Maps and
+registry; the Library opening on Games; tabs, Mutators between Maps and
 Brains and Brains between Mutators and Languages, each of those opening on
 All, each tab's own filter, the
 Updates tab's filters across every kind, and tags with their counts; the
@@ -1269,7 +1285,10 @@ checks that every part lies inside the window; that no two controls or
 press areas meet; that every action of the selected entry is a control
 (at Compact on its details page, More open), Update all over the list
 on the Updates tab beside the Mods tab's filters, the refresh icon and Close;
-that the Active tab is first, has no search, filter, list or Details,
+that Games is first, with four complete titles, actions at least
+44 points across and high, the match lock, installation, verification,
+failure, Cancel, and release over a finished download doing nothing,
+that Active has no catalogue search, filter, list or Details,
 reads its mod, language and maps as labels, shows Playing and Built in
 as pills, lists each installed map rather than each pack, and while a mod
 is played puts Unload mod in Tab's order with the tabs, each visible From
@@ -1344,7 +1363,7 @@ and the modern fonts beside the test, Compact in the 640x480 window at
 1x, Regular in 1920x1080 at 2x (960 by 540 points; at Auto that window is
 Large at 1x, as 1280x720 is, and Regular is 800x600) and Large in
 2560x1440 at 2x, Compact's details
-page, the Active tab at Compact, Regular and Large, Compact scrolled to
+page, the Games and Active tabs at Compact, Regular and Large, Compact scrolled to
 its maps, with many maps at
 Regular, and at Compact while the command line chose a mod that needs
 Campaign, whose pill is locked, the Updates tab at Compact and Large, the Registries tab at
@@ -1372,6 +1391,7 @@ Built in. `library-languages-zh-compact.png` is the same window with
 简体中文 installed and in use, on its details page.
 `oa-ui-library-draw-test --data --frames DIR` also writes
 `library-compact.png`, `library-regular.png`, `library-large.png`,
+`library-games-compact.png`, `library-games-regular.png`, `library-games-large.png`,
 `library-details-compact.png`, `library-active-compact.png`, `library-active-compact-maps.png`,
 `library-active-regular.png`, `library-active-large.png`,
 `library-active-many-regular.png`, `library-active-locked-compact.png`,

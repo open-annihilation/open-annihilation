@@ -30,6 +30,27 @@ namespace oa::ui::library {
 
 namespace words {
 
+// Games.
+inline constexpr std::string_view game_totala_demo = "Total Annihilation Demo";
+inline constexpr std::string_view game_kingdoms = "Total Annihilation: Kingdoms";
+inline constexpr std::string_view game_kingdoms_demo = "Total Annihilation: Kingdoms Demo";
+inline constexpr std::string_view game_missing = "Files not found";
+inline constexpr std::string_view game_uninstalled = "Not installed";
+inline constexpr std::string_view game_play = "Play";
+inline constexpr std::string_view game_locate = "Locate…";
+inline constexpr std::string_view game_install = "Install";
+inline constexpr std::string_view game_in_match = "Switch games from the main menu.";
+inline constexpr std::string_view game_fixed = "The command line chose this run's game.";
+inline constexpr std::string_view game_downloads_off = "Demo downloads are off.";
+inline constexpr std::string_view game_download_failed = "Demo download failed. Try again.";
+inline constexpr std::string_view game_unavailable = "Core Prime is unavailable.";
+inline constexpr std::string_view game_verification_failed = "Demo file failed verification.";
+inline constexpr std::string_view game_unpacking = "Unpacking the demo…";
+inline constexpr std::string_view game_demo_unavailable = "The demo is unavailable.";
+inline constexpr std::string_view game_no_space = "Not enough space for the demo.";
+inline constexpr std::string_view game_save_failed = "Could not save the demo.";
+inline constexpr std::string_view game_verification_expired = "Verification expired. Try again.";
+
 // Tabs and filters.
 inline constexpr std::string_view tab_active = "Active";
 inline constexpr std::string_view tab_mods = "Mods";

@@ -62,15 +62,18 @@ struct Demo {
     std::string path;
 
     /// Checks the published installer or builds a small one.
-    Demo(DemoRelease pins, const char* file) : release(pins) {
+    Demo(DemoRelease pins, const char* file, std::size_t padding = 0) : release(pins) {
         if (file) {
             installer = read_bytes(oa::platform::path_from_utf8(file));
             OA_CHECK(installer.size() == pins.installer_size);
             OA_CHECK(sha::digest_of(installer) == pins.installer_sha256);
         } else {
-            if (pins.zipped_cabinet)
-                installer = oa::test::DemoCabinet{}.installer();
-            else {
+            if (pins.zipped_cabinet) {
+                oa::test::DemoCabinet cabinet;
+                // Leave room for a whole step before the last byte arrives.
+                cabinet.volume.resize(cabinet.volume.size() + padding);
+                installer = cabinet.installer();
+            } else {
                 installer = oa::test::pe_image::build({{"ADD", 130, 1033, {'a', 'b', 'c'}}}).bytes;
                 // Allow a whole download step to survive a cut.
                 installer.resize(2u << 20);
@@ -173,6 +176,16 @@ struct Registry {
         const auto body = R"({"download":"ridge-dl","expires":"2026-02-01T00:00:00Z","url":")" +
                           server.url(demo.path) + R"("})";
         server.handle("POST", "/api/v1/downloads", [body](const auto&) { return json(201, body); });
+    }
+
+    /// Pauses after each full step so a screen can show and cancel the download.
+    void issue_slow(const Demo& demo) {
+        issue(demo);
+        fixture::Reply reply;
+        reply.body = demo.installer;
+        reply.piece_bytes = content::download_step_bytes;
+        reply.piece_delay_ms = 12000;
+        server.override_next(demo.path, std::move(reply));
     }
 
     /// Returns all request bodies for one path.

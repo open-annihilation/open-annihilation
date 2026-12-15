@@ -505,6 +505,33 @@ void Runtime::check_replays_core_prime() {
         run_frame(running);
         require(running, "a frame ended the run");
     };
+    // Games adds a section above Replays. At smaller sizes the last filters
+    // need a turn of the wheel over the section list before they can be pressed.
+    const auto click_filter = [&](std::string_view name) {
+        if (!named(name)) {
+            const auto entry = named("oa.library.tab.registries");
+            require(entry.has_value(), "the section list is not shown");
+            const oa::ui::display_layout::Point point{
+                entry->window_x + entry->window_width / 2,
+                entry->window_y + entry->window_height / 2
+            };
+            SDL_Event motion =
+                window_pointer_event(sdl_.window, sdl_.renderer, SDL_EVENT_MOUSE_MOTION, point, 0);
+            dispatch_event(motion, running);
+            for (int step = 0; step < 5 && !named(name); ++step) {
+                SDL_Event wheel{};
+                wheel.type = SDL_EVENT_MOUSE_WHEEL;
+                wheel.wheel.windowID = motion.motion.windowID;
+                wheel.wheel.direction = SDL_MOUSEWHEEL_NORMAL;
+                wheel.wheel.y = -1.0F;
+                wheel.wheel.mouse_x = motion.motion.x;
+                wheel.wheel.mouse_y = motion.motion.y;
+                dispatch_event(wheel, running);
+                frames(1);
+            }
+        }
+        click_named(name);
+    };
     const auto snapshot = [this](const std::string& step) {
         if (options_.snapshot.empty())
             return;
@@ -965,7 +992,7 @@ void Runtime::check_replays_core_prime() {
             },
             "Core Prime's list did not open"
         );
-        click_named("oa.library.replays.filter.mine");
+        click_filter("oa.library.replays.filter.mine");
         until(
             kListWaitMs,
             [&] {
@@ -1289,7 +1316,7 @@ void Runtime::check_replays_core_prime() {
     require(host.state.list_scroll == held_scroll, "the minute moved the scroll");
     std::cout << "core prime: pages held\n";
 
-    click_named("oa.library.replays.filter.planet");
+    click_filter("oa.library.replays.filter.planet");
     until(
         kListWaitMs,
         [&] { return named("oa.library.replays.planet").has_value(); },

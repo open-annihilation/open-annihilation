@@ -1,6 +1,7 @@
 # The Library
 
-The Library is where Open Annihilation finds, installs, updates, rolls
+The Library opens on **Games**, where you can switch games or install a demo.
+It also finds, installs, updates, rolls
 back and uninstalls mods, map packs, mutators and language packs without
 leaving the game, and where you choose the mod you play. It also lists
 brains: you get one here, update it and uninstall it, and you choose
@@ -22,6 +23,7 @@ Choosing a brain is [Playing with brains](playing-with-brains.md).
 ## Contents
 
 - [Opening the Library](#opening-the-library)
+- [Games](#games)
 - [The Active tab](#the-active-tab)
 - [Replays](#replays)
 - [Tabs and states](#tabs-and-states)
@@ -47,12 +49,22 @@ Choosing a brain is [Playing with brains](playing-with-brains.md).
 
 ## Opening the Library
 
-The Library opens on the main menu, from:
+In Kingdoms, choose the gold **books** at the top right of the map.
+The Library opens on **Games**, its only section in Kingdoms. The gear
+beside the books opens [Settings](settings.md). With both full games
+installed and switching unlocked, the arrows at the lower left offer
+a shortcut to Total Annihilation. **Cancel** is selected first. Choose
+**Play** to switch.
+
+In Total Annihilation the left medallion opens **Games** when both full
+games are available and the game is unlocked.
+
+In Total Annihilation you can also open the Library from
 
 - **the OA button**, the plates over drive bays at the bottom right of
   the main menu, a 48-pixel square left of the **Settings** button and its
   gears (the same size, a quarter of a side apart, 12 pixels in from the
-  frame). It opens on the [Active](#the-active-tab) tab. Its bottom-right
+  frame). It opens on [Games](#games). Its bottom-right
   corner shows how many packages you have added: mods, map packs, mutators,
   language packs and downloaded expansions. An installed brain is left out
   of that count, and so is a key layout. The base game and a language the game
@@ -98,9 +110,8 @@ a check for 0.8 seconds and then the arrow again. A refresh that fails goes
 straight back to the arrow; the offline line says why. Pressing it during
 the check asks again at once. The close mark does what **Close** does.
 **Close**, or Escape, goes back to the main menu.
-The Library shows only on the main menu: it closes when the menu gives way
-to another screen, and in a game the in-game menu's button, which shows the
-gears too, opens the settings, not the Library.
+In a paused skirmish, Ctrl+L opens Games with all actions locked.
+The gears on the in-game menu still open Settings.
 
 The Library lays itself out for the room the window gives it, at the
 Interface size and Window size in Settings › User Interface
@@ -127,9 +138,49 @@ page are drawn by the Library's draw test from made-up packages, in the
 classic look, the game's own fonts; in the modern look, the default, the
 same screens are lettered in Barlow ([Look](settings.md#user-interface)).
 
+## Games
+
+If both full games are installed and you have no remembered choice,
+**Choose a game** opens in neutral colours before the main menu. A
+missing game can be located from that screen too. On a phone, this
+button reads **Set up…**.
+
+The Library marks the current game **Playing**. The other rows show
+what is installed and the version where known.
+
+| Game | When its files are missing |
+|---|---|
+| Total Annihilation | **Locate…** opens the folder chooser |
+| Total Annihilation Demo | **Install** downloads the demo |
+| Total Annihilation: Kingdoms | **Locate…** opens Game files |
+| Total Annihilation: Kingdoms Demo | **Install** downloads the demo |
+
+**Install** uses Core Prime’s signed catalogue and your registry install
+ID. The game checks the installer and the archive before offering
+**Play**. You can follow progress on the row, press **Cancel**, or try
+**Install** again after a failure. See [Downloads and privacy](downloads.md)
+for the online settings. Each demo has its own folder under **Games**.
+
+**Play** closes the current game and starts your selection at its main
+menu in the same process. The next ordinary start remembers that choice.
+An explicit `--game` locks switching and leaves the remembered game alone.
+Network invitations and recordings still start Total Annihilation.
+
+On the main menu, Tab or the right shoulder button moves between
+controls in Total Annihilation. In Kingdoms, Tab, Right or D-pad Right
+cycles through the arrows (when available), books and gear. Left goes
+backwards. The help line names the focused control. Press Enter, Space
+or A, click or tap. In Games, Tab moves from the section list to
+the actions. Escape or B returns to the menu.
+
+In Kingdoms, F2 or Start previews the single-player pause menu. Hover
+**Play the Machine** or **Play an Opponent** first for the other pause
+menus. The OA medallion beside **Resume** opens Games with the same
+lock as a match.
+
 ## The Active tab
 
-**Active**, the first tab, shows what you are using now, as tiles. At
+**Active** shows what you are using now, as tiles. At
 every size, including a small window, the first row is **BASE GAME** and
 **LANGUAGE**, and the second is **EXPANSIONS** and **MOD**. **MAPS** stays
 under them, so the maps pane keeps a row.
@@ -628,8 +679,8 @@ the move finishes.
 
 ## Tabs and states
 
-The tabs are **Active**, **Replays**, **Mods**, **Maps**, **Mutators**, **Brains**,
-**Keys**, **Languages**, **Updates** and **Registries**. Replays is always second, under
+The tabs are **Games**, **Active**, **Replays**, **Mods**, **Maps**, **Mutators**, **Brains**,
+**Keys**, **Languages**, **Updates** and **Registries**. Replays is third, under
 Active, with a film frame for its icon ([Replays](#replays)). Each tab after Active shows how many it
 lists under All, before a search or a tag, after its title: "Replays (28)", "Mods (11)", "Maps (2)",
 "Mutators (4)", "Brains (3)", "Keys (3)", "Languages (2)", "Updates (2)", "Registries (2)". The
@@ -637,8 +688,7 @@ count is drawn in the hint colour. The names are always the full ones. OA defaul
 The open tab is a filled row with the lime bar. On a catalogue tab the search sits at the right of the heading row, at the control's height.
 When the tabs, filters and tags are taller than the list, the list scrolls, and the open tab is in view when it opens. The wheel over the list scrolls it.
 Where the widest tab's name does not fit beside its icon, the icons are left off and the names start where the icons were.
-Active
-has no count.
+Games and Active have no count.
 Replays counts this month's replays.
 Updates counts the updates you can install, as the OA button's dot does.
 Registries counts the registries listed. Registries is last, and it is

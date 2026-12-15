@@ -174,7 +174,7 @@ lib::Inputs fixture_inputs(bool in_match = false) {
 lib::Library built(lib::Inputs inputs) {
     lib::Library library;
     lib::refresh(library, std::move(inputs));
-    // A Library opens on Active, which lists no packages to select.
+    // A Library opens on Games, which lists no packages to select.
     lib::set_tab(library, lib::Tab::mods);
     return library;
 }

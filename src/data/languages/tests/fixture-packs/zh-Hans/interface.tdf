@@ -4962,3 +4962,173 @@
 	{
 	zh-Hans=3.1c版横扫千军;
 	}
+
+// Games, the Library controls and the download status.
+[Games]
+	{
+	zh-Hans=游戏;
+	}
+[Total Annihilation Demo]
+	{
+	zh-Hans=横扫千军试玩版;
+	}
+[Total Annihilation: Kingdoms]
+	{
+	zh-Hans=横扫千军：Kingdoms;
+	}
+[Total Annihilation: Kingdoms Demo]
+	{
+	zh-Hans=横扫千军：Kingdoms 试玩版;
+	}
+[Playing]
+	{
+	zh-Hans=游戏中;
+	}
+[Not installed]
+	{
+	zh-Hans=未安装;
+	}
+[Files not found]
+	{
+	zh-Hans=未找到游戏文件;
+	}
+[Play]
+	{
+	zh-Hans=开始游戏;
+	}
+[Install]
+	{
+	zh-Hans=安装;
+	}
+[Locate…]
+	{
+	zh-Hans=查找…;
+	}
+[Cancel]
+	{
+	zh-Hans=取消;
+	}
+[Downloading · {progress}]
+	{
+	zh-Hans=正在下载 · {progress};
+	}
+[Downloading]
+	{
+	zh-Hans=正在下载;
+	}
+[Switch games from the main menu.]
+	{
+	zh-Hans=请在主菜单切换游戏。;
+	}
+[The command line chose this run's game.]
+	{
+	zh-Hans=本次游戏已由命令行指定。;
+	}
+[Demo downloads are off.]
+	{
+	zh-Hans=试玩版下载已关闭。;
+	}
+[Demo download failed. Try again.]
+	{
+	zh-Hans=试玩版下载失败。请重试。;
+	}
+[Core Prime is unavailable.]
+	{
+	zh-Hans=暂时无法连接到 Core Prime。;
+	}
+[Demo file failed verification.]
+	{
+	zh-Hans=试玩版文件校验失败。;
+	}
+[Unpacking the demo…]
+	{
+	zh-Hans=正在解压试玩版…;
+	}
+[The demo is unavailable.]
+	{
+	zh-Hans=暂无可用的试玩版。;
+	}
+[Not enough space for the demo.]
+	{
+	zh-Hans=空间不足，无法安装试玩版。;
+	}
+[Could not save the demo.]
+	{
+	zh-Hans=无法保存试玩版。;
+	}
+[Verification expired. Try again.]
+	{
+	zh-Hans=校验已过期。请重试。;
+	}
+[Enter this code on the verification page.]
+	{
+	zh-Hans=请在校验页面输入此代码。;
+	}
+[Library]
+	{
+	zh-Hans=资料库;
+	}
+[LIBRARY]
+	{
+	zh-Hans=资料库;
+	}
+[Close]
+	{
+	zh-Hans=关闭;
+	}
+[Refresh]
+	{
+	zh-Hans=刷新;
+	}
+[Refreshing]
+	{
+	zh-Hans=正在刷新;
+	}
+[Active]
+	{
+	zh-Hans=当前内容;
+	}
+[Maps]
+	{
+	zh-Hans=地图;
+	}
+[Mutators]
+	{
+	zh-Hans=规则修改;
+	}
+[Brains]
+	{
+	zh-Hans=电脑对手;
+	}
+[Languages]
+	{
+	zh-Hans=语言;
+	}
+[Lang]
+	{
+	zh-Hans=语言;
+	}
+[Updates]
+	{
+	zh-Hans=更新;
+	}
+[Upd]
+	{
+	zh-Hans=更新;
+	}
+[Registries]
+	{
+	zh-Hans=下载源;
+	}
+[Reg]
+	{
+	zh-Hans=下载源;
+	}
+[Replays]
+	{
+	zh-Hans=录像;
+	}
+[offline]
+	{
+	zh-Hans=离线;
+	}

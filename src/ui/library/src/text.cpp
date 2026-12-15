@@ -341,6 +341,8 @@ std::string engine_short_text(const formats::oamod::EngineRange& range, const Te
 
 std::string_view tab_text(Tab tab, bool compact, const TextHooks& text) {
     switch (tab) {
+    case Tab::games:
+        return shown(text, words::fact_games);
     case Tab::active:
         return shown(text, words::tab_active);
     case Tab::replays:

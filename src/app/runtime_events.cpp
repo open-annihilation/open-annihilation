@@ -1082,10 +1082,8 @@ struct MenuKeyboardAccess {
             press_extension_at(runtime, built.order[at]);
             return true;
         case Runtime::MenuKeyboardKind::library:
-            runtime.open_library(std::nullopt);
-            return true;
         case Runtime::MenuKeyboardKind::game_switch:
-            runtime.ask_game_switch();
+            runtime.open_library(std::nullopt);
             return true;
         case Runtime::MenuKeyboardKind::settings:
             runtime.open_engine_settings_from_menu();

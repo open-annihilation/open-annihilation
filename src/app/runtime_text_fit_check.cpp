@@ -24,6 +24,8 @@
 // first word is the word as drawn.
 // The battle room is painted with one computer row whose brain has a long
 // name, in every language and every size.
+// Games shows its installed and missing files, a demo download and the
+// match lock. The download uses only a progress value in the model.
 // The Brains tab's details are painted too: one brain not installed and one
 // installed, at every size and at 960x540, Compact on its details page.
 // "Load with the built-in player?" is painted with two 64-byte names.
@@ -244,6 +246,8 @@ void require(bool ok, std::string_view what) {
 /// @return the name
 std::string_view tab_word(library::Tab tab) noexcept {
     switch (tab) {
+    case library::Tab::games:
+        return "games";
     case library::Tab::active:
         return "active";
     case library::Tab::replays:
@@ -1917,6 +1921,7 @@ void Runtime::check_text_fit() {
             take_settings_screen_action(settings::DialogAction::cancelled);
 
             const library::Tab tabs[] = {
+                library::Tab::games,
                 library::Tab::active,
                 library::Tab::replays,
                 library::Tab::mods,
@@ -1935,6 +1940,32 @@ void Runtime::check_text_fit() {
                 );
                 LibraryHost& host = library_host();
                 const std::string tab_name = "library/" + std::string(tab_word(tab));
+                if (tab == library::Tab::games) {
+                    paint(tab_name);
+                    auto& inputs = host.model.inputs;
+                    const auto saved_games = inputs.games;
+                    const bool saved_match = inputs.in_match;
+                    inputs.games = {};
+                    const auto row = [&](library::GameSlot slot) -> library::GameRow& {
+                        return inputs.games.rows[static_cast<std::size_t>(slot)];
+                    };
+                    row(library::GameSlot::totala) = {
+                        .installed = true, .playing = true, .version = "3.1c"
+                    };
+                    row(library::GameSlot::kingdoms) = {.installed = true, .version = "v4.0BB"};
+                    row(library::GameSlot::kingdoms_demo) = {.installing = true, .percent = 100};
+                    ++host.model_revision;
+                    paint_held("library/games/downloading");
+                    row(library::GameSlot::kingdoms) = {};
+                    row(library::GameSlot::kingdoms_demo) = {};
+                    inputs.in_match = true;
+                    ++host.model_revision;
+                    paint_held("library/games/locked");
+                    inputs.games = saved_games;
+                    inputs.in_match = saved_match;
+                    ++host.model_revision;
+                    continue;
+                }
                 for (const int32_t scroll : kScrolls) {
                     host.state.list_scroll = scroll;
                     host.state.menu = library::MenuKind::none;

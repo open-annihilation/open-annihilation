@@ -871,11 +871,11 @@ the host's (`Runtime::LibraryHost`, made on first use, joined as the
 runtime goes).
 
 - **How it opens.** The main menu's OA button opens it
-  (`Runtime::open_library`) when a press is released over it, on Active,
+  (`Runtime::open_library`) when a press is released over it, on Games,
   with the button's sound;
   Settings › Language's MORE IN THE LIBRARY… opens it on Languages over
-  Settings (`DialogAction::open_library`). It opens only where the
-  settings do: on the main menu, never over a message box, a frame a
+  Settings (`DialogAction::open_library`). Ctrl+L on the pause menu opens Games alone, locked.
+  The full Library opens on the main menu, never over a message box, a frame a
   package owns or the saves notice. The layer never holds two Libraries or
   two Settings: opening one already on the stack goes back to it
   (`OaLayer::return_to`), so Library › SETTINGS… › MORE IN THE LIBRARY…

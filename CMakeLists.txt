@@ -1374,7 +1374,7 @@ if(BUILD_TESTING)
     set_tests_properties(app-extension-text PROPERTIES TIMEOUT 120)
   endif()
 endif()
-set(oa_game_sources src/app/main.cpp src/app/ta_shell.cpp src/app/full_screen.cpp src/app/runtime_window.cpp
+set(oa_game_sources src/app/main.cpp src/app/library_demo_download.cpp src/app/ta_shell.cpp src/app/full_screen.cpp src/app/runtime_window.cpp
   src/app/screen_size.cpp src/app/graphics_card.cpp
   src/app/screen_mode.cpp src/app/runtime_screen_size.cpp
   src/app/game_directory_dialog.cpp src/app/runtime.cpp
@@ -1837,6 +1837,21 @@ if(OA_BUILD_PLATFORM)
   if(OA_SELF_CHECKS)
     # --check-map-pack-lists serves its catalogue from the test fixture.
     target_link_libraries(oa-game PRIVATE oa-netgame-http-fixture)
+    if(BUILD_TESTING)
+      set_source_files_properties(src/app/library_demo_download.cpp PROPERTIES
+        COMPILE_DEFINITIONS OA_LIBRARY_DEMO_FIXTURE=1)
+      target_link_libraries(oa-game PRIVATE oa-app-content-demo-fixture oa-formats-pe-test-image oa-test-support
+        oa-base-bytes oa-base-threads oa-base-sha256 oa-base-signing)
+      add_executable(oa-app-library-demo-test src/app/library_demo_download.cpp
+        src/app/library_demo_download_test.cpp)
+      target_link_libraries(oa-app-library-demo-test PRIVATE oa-app-content-demo-fixture
+        oa-app-content oa-app-game-files
+        oa-app-game-options oa-app-shell-user-folder oa-netgame-http-fixture oa-base-signing
+        oa-base-sha256 oa-base-threads oa-base-bytes oa-platform-shims oa-formats-pe-test-image
+        oa-formats-zip oa-test-support oa-ui-library oa-options)
+      add_test(NAME app-library-demo-download COMMAND oa-app-library-demo-test)
+      set_tests_properties(app-library-demo-download PROPERTIES TIMEOUT 90)
+    endif()
   endif()
   if(WIN32)
     # The shell's open verb shows the player's folders (user_folder_open.cpp).

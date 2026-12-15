@@ -8,7 +8,7 @@
 // and players, a .tad of the same recording, an imported one, a damaged file
 // and one whose map is not installed. The check walks the section:
 //
-// 1. Replays is the second section, under Active, with an empty Recordings
+// 1. Replays is the third section, under Active, with an empty Recordings
 //    folder and with replays; the empty section says so.
 // 2. WATCH plays ticks of the recorded game in the running game; leaving its
 //    match opens the Library again on Replays, the same row selected and the
@@ -983,8 +983,8 @@ void Runtime::check_library_replays() {
         frames(2);
         require(oa_layer().top() == nullptr, "the Library did not close");
     };
-    // The section list's entries, top to bottom: Replays is second, under Active.
-    const auto replays_second = [&](std::string_view when) {
+    // The section list's entries, top to bottom: Replays is third, under Active.
+    const auto replays_third = [&](std::string_view when) {
         std::vector<AutomationControl> controls;
         oa_layer().automation_controls(controls);
         std::vector<AutomationControl> tabs;
@@ -997,12 +997,13 @@ void Runtime::check_library_replays() {
             }
         );
         require(
-            tabs.size() == library::tab_total && tabs[0].name == "oa.library.tab.active" &&
-                tabs[1].name == "oa.library.tab.replays" && tabs[2].name == "oa.library.tab.mods",
-            "Replays is not the second section " + std::string(when)
+            tabs.size() == library::tab_total && tabs[0].name == "oa.library.tab.games" &&
+                tabs[1].name == "oa.library.tab.active" &&
+                tabs[2].name == "oa.library.tab.replays" && tabs[3].name == "oa.library.tab.mods",
+            "Replays is not the third section " + std::string(when)
         );
-        std::cout << "library replays: Replays is the second section " << when << ": "
-                  << tabs[1].text << '\n';
+        std::cout << "library replays: Replays is the third section " << when << ": "
+                  << tabs[2].text << '\n';
     };
 
     load(Screen::main_menu);
@@ -1027,7 +1028,7 @@ void Runtime::check_library_replays() {
     window_of(1280, 720);
     frames(2);
     open_replays();
-    replays_second("with an empty Recordings folder");
+    replays_third("with an empty Recordings folder");
     {
         const std::optional<AutomationControl> words = named("oa.library.status");
         require(
@@ -1235,7 +1236,7 @@ void Runtime::check_library_replays() {
 
     // 1 again: with replays.
     open_replays();
-    replays_second("with replays");
+    replays_third("with replays");
     require(
         host.model.inputs.replays.rows.size() == made.size() + 3,
         "the section does not list every replay below Recordings"
@@ -2251,7 +2252,7 @@ void Runtime::check_library_replays() {
              {std::pair{library::Tab::mods, "mods"}, std::pair{library::Tab::keys, "keys"}}) {
             open_library(tab);
             frames(2);
-            replays_second(std::string("on the ") + word + " tab");
+            replays_third(std::string("on the ") + word + " tab");
             snapshot(std::string("section-list-") + word + "-640x480", true);
             close();
         }

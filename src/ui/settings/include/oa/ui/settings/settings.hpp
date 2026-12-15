@@ -2,17 +2,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The game switch as the player meets it: the first-start choice, the
-// question before a switch, the Games section, and the medallions on the
+// Library’s Games section, and the medallions on the
 // main menu and the F2 menus. Hit targets are at least 44 points. The
 // drawn medallion stays the size the screen gives it. No window is opened.
 #pragma once
 
 #include "oa/ui/kit/canvas.hpp"
+#include "oa/ui/kit/components_more.hpp"
+#include "oa/ui/library/screen.hpp"
 
 #include <array>
 
 #include <cstdint>
 #include <memory>
+#include <string>
 
 namespace oa::ui::settings {
 
@@ -21,6 +24,8 @@ inline constexpr int minimum_target = 44;
 
 /// The game identified by a menu or by the Playing badge.
 enum class GameShown : uint8_t { totala, kingdoms };
+
+class SettingsDialog;
 
 /// Why a switch is refused. `none` means it may go ahead.
 enum class SwitchRefusal : uint8_t {
@@ -36,12 +41,10 @@ enum class Action : uint8_t {
     none,            ///< nothing
     choose_totala,   ///< play Total Annihilation
     choose_kingdoms, ///< play Total Annihilation: Kingdoms
-    confirm_switch,  ///< leave this game and start the other
-    cancel,          ///< leave the question without switching
-    open_settings,   ///< open the settings
-    ask_switch,      ///< ask before switching games
-    play_this_game,  ///< ask, from the Games section
-    locate,          ///< find a folder that is not set yet
+    cancel,          ///< leave without switching
+    open_settings,   ///< show engine settings
+    confirm_switch,  ///< ask before starting Total Annihilation
+    open_library,    ///< show the Library on Games
 };
 
 /// A key the screens move with.
@@ -68,12 +71,10 @@ struct Screen {
     const char* id{};                  ///< the screen's name on the flow map
     kit::ToneSet tone{};               ///< the tone set the screen draws with
     const char* title{};               ///< the English title, or null
-    const char* message{};             ///< the English message, or null
     const char* locked{};              ///< why a switch is refused, or null
     const char* exit_caption{};        ///< the Exit caption, or null
-    GameShown playing{};               ///< the game with the playing badge
-    const char* playing_badge{};       ///< "Playing" on the game that is running, or null
-    std::array<Control, 2> controls{}; ///< one action per game, or a pair of dialog buttons
+    std::array<Control, 3> controls{}; ///< the first choice or the menu medallions
+    bool kingdoms_main_menu{};         ///< round marks share the menu's help line
     int control_count{0};
     int focus{0}; ///< the control keys and the pad act on
 };
@@ -96,22 +97,10 @@ struct OpenRequest {
 [[nodiscard]] Screen
 open_choose_game(bool ta_ready = true, bool kingdoms_ready = true, bool phone = false);
 
-/// Opens the question before leaving `leaving`.
-///
-/// @param leaving the game that would close
-/// @return the screen, in that game's tones
-[[nodiscard]] Screen open_switch_box(GameShown leaving);
-
-/// Opens the Games section.
-///
-/// @param request which game is playing, and whether a switch is locked
-/// @return the screen, in the playing game's tones
-[[nodiscard]] Screen open_games(const OpenRequest& request);
-
 /// Opens the medallions patched onto a menu.
 ///
 /// `mainmenu` and `mainmenu1` are Kingdoms' main menu. `oa_ta_main_menu` is
-/// Total Annihilation's. The three F2 menus offer settings only. The switch
+/// Total Annihilation's. The three F2 menus offer the Library only. The switch
 /// medallion is there when both games are installed, and not during a match.
 ///
 /// @param menu the screen's name
@@ -151,7 +140,12 @@ open_choose_game(bool ta_ready = true, bool kingdoms_ready = true, bool phone = 
 struct SwitchHooks {
     OpenRequest request{};
     void* context{};
-    void (*switch_game)(void*){};
+    /// Reads the games and advances any installation. Null uses the two known menus.
+    library::Games (*read)(void*){};
+    /// Handles a row action. True asks the shell to change games. Null does nothing.
+    bool (*press)(void*, library::GameSlot){};
+    /// Requested size for the window and dialogs. Zero keeps the menu's size.
+    kit::Point viewport{};
 };
 
 /// Binds the current menu to the shell. An empty table detaches it.
@@ -160,10 +154,13 @@ void set_switch_hooks(const SwitchHooks& hooks) noexcept;
 /// The current game's settings and folder availability.
 [[nodiscard]] OpenRequest current_request() noexcept;
 
-/// Checks the request again at confirmation. Only Locate can open a missing install.
-[[nodiscard]] bool request_switch(Action action);
+/// Returns the Library rows, including the latest download progress.
+[[nodiscard]] library::Games current_games();
 
-/// Draws the picker, Games or the confirmation in the host's 640 by 480 canvas.
+/// Gives an enabled row to the shell. True ends the current game.
+[[nodiscard]] bool press_game(library::GameSlot game, bool in_match, const library::Games& games);
+
+/// Draws the picker or menu in the host's 640 by 480 canvas.
 void draw_screen(const Screen& screen, const kit::Canvas& canvas);
 
 /// The controls on a game's menu and the modal screens above it.
@@ -171,8 +168,20 @@ void draw_screen(const Screen& screen, const kit::Canvas& canvas);
 class Overlay {
   public:
 
+    /// Creates a closed menu.
+    Overlay();
+    /// Releases the menu and its dialogs.
+    ~Overlay();
     /// Attaches to a main menu or a pause menu.
-    void open_menu(const char* name);
+    ///
+    /// @param name the menu resource name
+    /// @param size the menu's natural size in points
+    void open_menu(const char* name, kit::Point size = {640, 480});
+    /// Returns the focused control's text for the menu's help line.
+    ///
+    /// @param fallback the help caption under the pointer
+    /// @return the focused mark’s caption or the original menu caption
+    [[nodiscard]] std::string help_text(const std::string& fallback = {}) const;
     /// Routes a keyboard press.
     bool key(Key key);
     /// Routes a pad press.
@@ -182,8 +191,20 @@ class Overlay {
     /// Routes a click or a tap, in menu points.
     bool touch(int x, int y);
 
+    /// Releases a pointer over the Library.
+    bool release(int x, int y);
+
+    /// Updates installation progress and returns whether the screen changed.
+    bool update();
+
+    /// Returns the window and dialog size in points.
+    [[nodiscard]] kit::Point viewport() const noexcept { return viewport_; }
+
+    /// Returns the visible controls for reading and automation.
+    [[nodiscard]] const kit::DisplayList& controls() const noexcept { return list_; }
+
     /// True while the game below must not handle input.
-    [[nodiscard]] bool modal() const noexcept { return page_ != Page::menu; }
+    [[nodiscard]] bool modal() const noexcept { return model_ || settings_open_ || question_; }
 
     /// True when the shell should finish this game.
     [[nodiscard]] bool switching() const noexcept { return switching_; }
@@ -196,9 +217,34 @@ class Overlay {
 
   private:
 
-    enum class Page : uint8_t { menu, games, question };
-    Page page_{};
-    bool from_games_{};
+    std::unique_ptr<SettingsDialog> settings_{};
+    bool settings_open_{};
+    std::unique_ptr<kit::Question> question_{};
+    int question_height_{};
+    kit::Fonts question_fonts_{};
+    /// Restores the menu and its accessible controls.
+    void show_menu();
+    /// Takes the answer to the switch prompt.
+    ///
+    /// @param answer the selected button or focus change
+    /// @return true while the prompt owns the event
+    bool answer(kit::QuestionAnswer answer);
+    /// Refreshes the dialog or restores the main menu.
+    ///
+    /// @param close whether the player accepted or cancelled
+    /// @return true while Settings owns the event
+    bool refresh_settings(bool close);
+    kit::Point viewport_{640, 480};
+    kit::Point origin_{};
+    std::unique_ptr<library::Library> model_{};
+    library::ScreenState state_{};
+    kit::DisplayList list_{};
+    /// Places the Library at the centre of the current canvas.
+    void layout();
+    /// Handles a Games action or a request to close the Library.
+    bool take(const library::ScreenResult& result);
+    /// Routes a pointer in canvas coordinates.
+    bool pointer(library::PointerKind kind, int x, int y);
     bool switching_{};
     Screen screen_{};
     Screen menu_{};

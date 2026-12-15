@@ -80,6 +80,10 @@ class DemoDownload {
     /// @return the message in the menu language
     [[nodiscard]] const std::string& status() const { return status_; }
 
+    /// Returns the latest transfer, including verification and failure details.
+    /// @return the last state read by poll, initially waiting
+    [[nodiscard]] const DownloadView& transfer() const { return transfer_; }
+
     /// Returns the checked installation.
     /// @return the demo folder, empty until ready
     [[nodiscard]] const fs::path& installed() const { return installed_; }
@@ -98,6 +102,7 @@ class DemoDownload {
     bool start_failed_{};
     std::optional<DownloadTarget> target_;
     std::optional<uint64_t> item_;
+    DownloadView transfer_{};
     std::string status_;
     fs::path installed_;
     std::unique_ptr<Downloads> queue_; ///< joins before the worker's inputs are destroyed

@@ -59,10 +59,13 @@ constexpr const char* kMenu =
     "frame 2: its picture is drawn.\n"
     "Control Credits: button at 67,20, 143x156, state 2 of 3, no picture: the main menu makes "
     "it a movie button, which draws nothing at rest.\n"
+    "OA button oa.library Library / Games 542,60 44x44\n"
+    "OA button oa.settings Open Annihilation settings 590,60 44x44\n"
     "The intro is not played.\n"
     "The main menu shows its background picture, its controls and the pointer. Options and "
     "Exit show themselves pressed while held, the help line names the control under the "
-    "pointer, and Exit ends the game. It plays no movie, and its other buttons open nothing.\n"
+    "pointer, and Exit ends the game. It plays no movie, and its other original buttons open "
+    "nothing.\n"
     "The frame is not presented: this run has no window.\n"
     "No skirmish, campaign, saved game, sound or network game can be started.\n";
 

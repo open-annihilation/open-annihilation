@@ -21,10 +21,9 @@ from check_native_automation_screen_size import reconnect
 Failure = automation.AutomationFailure
 SWITCH = "oa.game-switch"
 SETTINGS = "oa.settings-button"
-GAMES = "oa.settings.nav.games"
-PLAY = "oa.settings.games.kingdoms-play"
-CANCEL = "oa.box-game-switch.cancel"
-OK = "oa.box-game-switch.ok"
+GAMES = "oa.library.tab.games"
+PLAY = "oa.library.games.kingdoms.play"
+CLOSE = "oa.library.close"
 SCANCODE = {"next": 43, "accept": 40, "cancel": 41, "right": 79, "down": 81}
 PAD = {"next": "rb", "accept": "a", "cancel": "b", "right": "right", "down": "down"}
 
@@ -73,32 +72,25 @@ def reach(client, device, name, direction="next"):
 
 
 def show_games(client, device):
-    """Move along the section list with the arrows or pull it up with a finger."""
-    if device == "touch":
-        rows = [row["window_rect"] for row in client.request("controls")["controls"]
-                if row["name"].startswith("oa.settings.nav.") and row["visible"]]
-        x, y, width, height = max(rows, key=lambda rect: rect[1])
-        start = y + height // 2
-        end = min(rect[1] for rect in rows)
-        x += width // 2
-        send(client, [finger("down", x, start), finger("move", x, end), finger("up", x, end)])
-    else:
-        # Sections form one Tab stop. Step back onto it, then Down to Games.
-        send(client, tap(device, "next"))
-        previous = ([{"kind": "pad_down", "button": "lb"}, {"kind": "pad_up", "button": "lb"}]
-                    if device == "pad" else
-                    [{"kind": "key_down", "scancode": 225}, *tap(device, "next"),
-                     {"kind": "key_up", "scancode": 225}])
-        send(client, previous)
-    send(client, reach(client, device, GAMES, "down"))
+    """Check the title, state and only available action in every row."""
     page = automation.find_control(client, GAMES)
     if not page.get("checked") or page["text"] != "Games":
-        raise Failure(f"{device} did not select Games: {page}")
-    target(client, PLAY)
+        raise Failure(f"{device} did not open Games: {page}")
+    for row, state, action in (("totala", "Playing", None),
+                               ("totala-demo", "Not installed", "install"),
+                               ("kingdoms", "Installed", "play"),
+                               ("kingdoms-demo", "Not installed", "install")):
+        prefix = "oa.library.games." + row + "."
+        title = automation.find_control(client, prefix + "name")
+        status = automation.find_control(client, prefix + "state")
+        if "Total Annihilation" not in title["text"] or state not in status["text"]:
+            raise Failure(f"Unexpected game row: {title} {status}")
+        if action:
+            target(client, prefix + action)
 
 
 def drag_off(client):
-    """Releasing the mouse outside the medallion must not open the question."""
+    """Releasing the mouse outside the medallion must not open the Library."""
     x, y = target(client, SWITCH)
     send(client, [dict(kind="button_down", space="window", x=x, y=y),
                   dict(kind="pointer_move", space="window", x=1, y=1),
@@ -128,16 +120,16 @@ def resting_menu(client):
 
 
 def check_held(client, x, y):
-    """Press OK, drag across to Cancel, then release. Neither action may fire."""
-    cx, cy = target(client, CANCEL)
+    """Press Play, drag across to Install, then release. Neither action may fire."""
+    cx, cy = target(client, "oa.library.games.kingdoms-demo.install")
     send(client, [dict(kind="button_down", space="window", x=x, y=y)])
-    held = automation.find_control(client, OK)
-    if not held["pressed"] or automation.find_control(client, CANCEL)["pressed"]:
-        raise Failure(f"The held OK button did not report its press: {held}")
+    held = automation.find_control(client, PLAY)
+    if not held["pressed"] or automation.find_control(client, "oa.library.games.kingdoms-demo.install")["pressed"]:
+        raise Failure(f"The held Play button did not report its press: {held}")
     send(client, [dict(kind="pointer_move", space="window", x=cx, y=cy),
                   dict(kind="button_up", space="window", x=cx, y=cy)])
-    if automation.find_control(client, OK)["pressed"]:
-        raise Failure("OK stayed pressed after release")
+    if automation.find_control(client, PLAY)["pressed"]:
+        raise Failure("Play stayed pressed after release")
 
 
 def check_hover(client):
@@ -161,8 +153,8 @@ def check(args, scratch, device, reference=None):
                 for phase in ("down", "up")]
 
     data = {"steps": [
-        {"frame": 2, "events": touch(20, 392)},
-        {"frame": 3, "events": touch(400, 292)}
+        {"frame": 2, "events": touch(564, 82)},
+        {"frame": 3, "events": touch(505, 150)}
     ]}
     options = ["--resolution", "640x480"]
     if device == "key":
@@ -223,24 +215,22 @@ def check(args, scratch, device, reference=None):
             check_hover(client)
             drag_off(client)
         send(client, reach(client, device, SWITCH))
-        x, y = target(client, OK)
-        check_held(client, x, y)
-        if device == "touch":
-            send(client, [dict(kind="pointer_move", x=x, y=y, space="window")])
-            if client.request("screen").get("focused") != OK:
-                raise Failure("Hovering over OK did not focus it")
-            send(client, [dict(kind="pointer_move", x=0, y=0, space="window")])
-            if client.request("screen").get("focused") != OK:
-                raise Failure("Moving off the question lost its focus")
-        send(client, reach(client, device, CANCEL))
-        if client.request("screen").get("dialogs"):
-            raise Failure("Cancel did not return to the main menu")
-        send(client, reach(client, device, SETTINGS))
         show_games(client, device)
-        send(client, reach(client, device, PLAY))
-        target(client, CANCEL)
-        events = reach(client, device, OK, "right")
-        send(client, events)
+        check_held(client, *target(client, PLAY))
+        if device == "touch":
+            close = automation.find_control(client, CLOSE)
+            x, y, width, height = close["window_rect"]
+            point = x + width // 2, y + height // 2
+            send(client, [finger("down", *point), finger("up", *point)])
+        else:
+            send(client, tap(device, "cancel"))
+        if client.request("screen").get("dialogs"):
+            raise Failure("Closing Games did not return to the main menu")
+        send(client, reach(client, device, "oa.button"))
+        show_games(client, device)
+        if device == "pad":
+            send(client, tap(device, "right"))
+        send(client, reach(client, device, PLAY, "down" if device == "pad" else "next"))
         automation.wait_screen(client, "main_menu")
         target(client, SWITCH)
         actual = resting_menu(client)
@@ -253,9 +243,9 @@ def check(args, scratch, device, reference=None):
         if device == "key" and not any("oa_choose_game neutral" in line for line in game.lines):
             raise Failure("Missing first-start chooser")
         if not any("Archives mounted: 16" in line for line in game.lines):
-            raise Failure("Kingdoms did not mount its archives after OK")
-        if not any("OA screen oa_box_game_switch" in line for line in game.lines):
-            raise Failure("Kingdoms did not open the confirmation before returning")
+            raise Failure("Kingdoms did not mount its archives after Play")
+        if not any("OA screen oa_library" in line for line in game.lines):
+            raise Failure("Kingdoms did not open the Library before returning")
         print(f"{device}: TA to Kingdoms to TA, pid {endpoint['pid']}, fresh menu {actual}")
 
     except Exception:

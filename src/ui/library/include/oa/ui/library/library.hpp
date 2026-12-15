@@ -854,6 +854,34 @@ enum class ReplayPick : uint8_t {
     extend, ///< Shift: every row from the anchor to this one
 };
 
+/// The four choices on Games, in display order.
+enum class GameSlot : uint8_t { totala, totala_demo, kingdoms, kingdoms_demo };
+
+/// The files for one game and any installation in progress.
+struct GameRow {
+    bool installed{};
+    bool playing{};
+    std::string version{}; ///< empty when the release is unknown
+    bool installing{};
+    int percent{-1};            ///< 0 through 100, negative while the size is unknown
+    std::string status{};       ///< short progress message in the player's language
+    std::string error{};        ///< why installation failed, in the player's language
+    std::string verification{}; ///< address and code for the verification page
+
+    /// Compares the fields that determine the Games screen.
+    bool operator==(const GameRow&) const = default;
+};
+
+/// The Games section, as supplied by the running game.
+struct Games {
+    std::array<GameRow, 4> rows{}; ///< indexed by GameSlot
+    bool command_line_chose{};     ///< the launch fixed the game for this run
+    bool only_section{};           ///< the host has no package or replay sections
+
+    /// Compares the fields that determine the Games screen.
+    bool operator==(const Games&) const = default;
+};
+
 /// Everything the Library is built from.
 struct Inputs {
     std::vector<Registry> registries{};
@@ -926,10 +954,12 @@ struct Inputs {
     std::string player_pointer{};
     /// The Replays section's replays, and what it shows about them.
     ReplayInputs replays{};
+    Games games{};
 };
 
 /// One of the Library's tabs, in the order they are shown.
 enum class Tab : uint8_t {
+    games,   ///< the four games, their state and their actions
     active,  ///< the mod being played, the language in use and the installed maps; no list
     replays, ///< the replays on this computer, with their own filters; no list of packages
     mods,
@@ -943,7 +973,7 @@ enum class Tab : uint8_t {
 };
 
 /// How many tabs there are.
-inline constexpr std::size_t tab_total = 10;
+inline constexpr std::size_t tab_total = 11;
 
 /// Which entries a tab shows, apart from its kind, in the order the filters are shown.
 enum class Filter : uint8_t {
@@ -1428,11 +1458,12 @@ struct KeyUseResult {
 struct Library {
     Inputs inputs{};
     std::vector<Entry> entries{};
-    Tab tab{Tab::active}; ///< the tab shown; Active until another is asked for
+    Tab tab{Tab::games}; ///< the tab shown when the Library opens
     /// Each tab's own filter, by Tab's order: Updates starts on Updates and
-    /// the others on All. Active, Replays and Registries have no such
+    /// the others on All. Games, Active, Replays and Registries have no such
     /// filters and ignore their own; Replays keeps its own in `replays`.
     std::array<Filter, tab_total> filters{
+        Filter::all,
         Filter::all,
         Filter::all,
         Filter::all,
@@ -1773,7 +1804,7 @@ inline constexpr std::string_view world_tag_prefix = "world-";
 /// Mods, Maps, Mutators, Brains and Languages hold their kind and Updates
 /// every kind; All keeps them all, New the newest_count listings with the
 /// latest published day, Installed those installed, playing or with an
-/// update, and Updates those with an update. The Active tab holds none. The
+/// update, and Updates those with an update. Games and Active hold none. The
 /// base game entry, the built-in languages and the built-in computer player
 /// are never counted, on any tab or filter.
 ///
@@ -1786,7 +1817,8 @@ inline constexpr std::string_view world_tag_prefix = "world-";
 ///
 /// Mods, Maps, Mutators, Brains and Languages count their kind. Replays
 /// counts this month's replays (replay_filter_count). Updates counts the
-/// updates that can be installed (update_count). Active counts none. Registries counts the registries listed, not the packages. The
+/// updates that can be installed (update_count). Games and Active count none.
+/// Registries counts the registries listed, not the packages. The
 /// base game, the built-in languages and the built-in computer player are
 /// left out, as they are from the filters' counts.
 ///

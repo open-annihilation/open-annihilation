@@ -12124,9 +12124,9 @@ void a_finger_reaches_a_registered_action() {
     row.control_width = 196;
     std::vector<kit::ActionId> actions;
     settings::RegisteredPage page;
-    page.id = "games";
-    page.title = "Games";
-    page.owner = "Open Annihilation";
+    page.id = "music";
+    page.title = "Music";
+    page.owner = "Audio";
     page.rows = &row;
     page.row_count = 1;
     page.minimum_height = 44;
@@ -12159,13 +12159,13 @@ void a_finger_reaches_a_registered_action() {
     CHECK(settings::dialog_pointer_up(dialog, start.x, end) == DialogAction::redraw);
     CHECK(!dialog.nav_finger_y);
     CHECK(dialog.page == Page::controls);
-    const auto games = find_part(settings::dialog_layout(dialog), {}, entry);
-    CHECK(games != nullptr && games->rect.height == 44);
+    const auto music = find_part(settings::dialog_layout(dialog), {}, entry);
+    CHECK(music != nullptr && music->text == "Music" && music->rect.height == 44);
     const auto tap = [&](Point point) {
         CHECK(settings::dialog_finger_down(dialog, point.x, point.y, 22) == DialogAction::redraw);
         CHECK(settings::dialog_pointer_up(dialog, point.x, point.y) == DialogAction::redraw);
     };
-    tap(centre(games->rect));
+    tap(centre(music->rect));
     CHECK(dialog.page == Page::registered);
     const auto play = find_part(settings::dialog_layout(dialog), {}, settings::first_row_control);
     CHECK(play != nullptr && play->text == "Play");

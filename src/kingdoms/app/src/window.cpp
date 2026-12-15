@@ -14,7 +14,13 @@
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/platform/machine.hpp"
 #include "oa/platform/render_probe.hpp"
+#include "oa/platform/screen_reader.hpp"
+#include "oa/platform/screen_reader/speech.hpp"
+#if !defined(OA_SCREEN_READER_COMPILED_OUT)
+#include "oa/platform/screen_reader/tree.hpp"
+#endif
 #include "oa/ui/engine_settings.hpp"
+#include "oa/ui/kit/input.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -24,12 +30,14 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <utility>
 
 namespace oa::kingdoms::app {
 namespace {
 
 namespace policy = oa::app::render_policy;
 namespace output = oa::kingdoms::present::output;
+namespace reader = oa::platform::screen_reader;
 
 /// The SDL format of a layer's texture. The frame's colours fill 32-bit
 /// words or 5-6-5 samples; a three-byte layer, which the host gives only the
@@ -88,6 +96,8 @@ struct Window::Parts {
     oa::app::automation::HeldDevices held{};
     /// Whether the renderer's pixel-art scale mode works, once probed.
     std::optional<bool> pixelart{};
+    /// A reader's button press in the menu's own points, for the next pump.
+    std::optional<oa::ui::kit::Point> reader_press{};
     /// The Menu scaling setting's default: the start reads no settings.
     oa::ui::engine_settings::MenuScaling scaling{
         oa::ui::engine_settings::EngineSettings{}.menu_scaling
@@ -123,6 +133,89 @@ void Window::open(const char* title, int32_t width, int32_t height) {
     // The game draws the pointer's cursor into its frame.
     if (!SDL_HideCursor())
         throw std::runtime_error(std::string("SDL_HideCursor: ") + SDL_GetError());
+}
+
+void Window::read_menu(const oa::ui::kit::DisplayList& buttons, int focus) {
+    SDL_Window* window = parts_->window;
+    if (!reader::announcements_open())
+        return;
+    if (reader::attached_to(window))
+        reader::refresh_window(window);
+    else if (!reader::attach_skipped(window))
+        reader::note_attach_finished(window, reader::attach(window));
+    const auto index = static_cast<std::size_t>(focus);
+    if (reader::speech_where_bridge_cannot()) {
+        if (index < buttons.controls.size()) {
+            const auto& button = buttons.controls[index];
+            reader::speak_focus(
+                button.name, button.label, reader::role_words(reader::SpokenRole::button), {}
+            );
+        } else {
+            reader::speak_focus({}, {}, {}, {});
+        }
+    }
+#if !defined(OA_SCREEN_READER_COMPILED_OUT)
+    if (!reader::active() || !reader::attached_to(window))
+        return;
+    oa::ui::kit::Interaction state;
+    if (index < buttons.controls.size())
+        state.focused = buttons.controls[index].id;
+    const auto entries = oa::ui::kit::automation_entries(buttons, state);
+    constexpr uint64_t first_button = reader::window_node + 1;
+    for (const auto& action : reader::take_events()) {
+        if (action.kind == reader::EventKind::press && action.node >= first_button &&
+            action.node - first_button < entries.size()) {
+            const auto& box = entries[static_cast<std::size_t>(action.node - first_button)].rect;
+            parts_->reader_press =
+                oa::ui::kit::Point{box.x + box.width / 2, box.y + box.height / 2};
+            break;
+        }
+    }
+    std::vector<reader::Node> nodes(1);
+    nodes.reserve(1 + entries.size());
+    auto& root = nodes.front();
+    root.id = reader::window_node;
+    root.role = reader::Role::window;
+    root.label = SDL_GetWindowTitle(window);
+    int width{}, height{};
+    SDL_GetWindowSize(window, &width, &height);
+    root.width = width;
+    root.height = height;
+    uint64_t focused = reader::window_node;
+    SDL_Renderer* renderer = parts_->host.renderer();
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        const auto& button = entries[i];
+        const auto& box = button.rect;
+        float left{}, top{}, right{}, bottom{};
+        if (!oa::app::frame_to_window(
+                renderer, static_cast<float>(box.x), static_cast<float>(box.y), &left, &top
+            ) ||
+            !oa::app::frame_to_window(
+                renderer,
+                static_cast<float>(box.x + box.width),
+                static_cast<float>(box.y + box.height),
+                &right,
+                &bottom
+            ))
+            continue;
+        reader::Node node;
+        node.id = first_button + i;
+        node.role = reader::Role::button;
+        node.label = button.label;
+        node.description = button.description;
+        node.tab_index = static_cast<int32_t>(i + 1);
+        node.focused = button.focused;
+        if (node.focused)
+            focused = node.id;
+        node.x = left;
+        node.y = top;
+        node.width = right - left;
+        node.height = bottom - top;
+        root.children.push_back(node.id);
+        nodes.push_back(std::move(node));
+    }
+    reader::submit_tree(std::move(nodes), focused);
+#endif
 }
 
 bool Window::pump(uint32_t wait_ms) {
@@ -179,6 +272,13 @@ namespace {
 } // namespace
 
 bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
+    if (parts_->reader_press) {
+        const auto point = *parts_->reader_press;
+        parts_->reader_press.reset();
+        events.push_back({MenuEvent::Kind::move, point.x, point.y});
+        events.push_back({MenuEvent::Kind::press, point.x, point.y});
+        events.push_back({MenuEvent::Kind::release, point.x, point.y});
+    }
     bool open = true;
     SDL_Event event{};
     bool waiting = SDL_WaitEventTimeout(&event, static_cast<Sint32>(wait_ms));
@@ -310,6 +410,8 @@ void Window::close() noexcept {
     parts.pads.clear();
     parts.host.close();
     if (parts.window != nullptr) {
+        if (reader::attached_to(parts.window))
+            reader::detach();
         SDL_DestroyWindow(parts.window);
         parts.window = nullptr;
     }

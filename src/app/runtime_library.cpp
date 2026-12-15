@@ -70,6 +70,7 @@
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/library/game_icon.hpp"
+#include "oa/ui/settings/settings.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/replays.hpp"
 #include "oa/ui/library/mod_questions.hpp"
@@ -1740,6 +1741,7 @@ void Runtime::LibraryHost::rebuild(Runtime& runtime) {
             installed.brain->verdict = std::move(verdict);
         }
     }
+    inputs.games = oa::ui::settings::current_games();
     fill_replay_inputs(runtime, inputs);
     library::refresh(model, std::move(inputs));
     if (keeping)
@@ -3471,9 +3473,9 @@ struct Runtime::LibraryScreen final : LayerScreen {
     /// scale, its size class's window size (library::window_size).
     ///
     /// @param view what the screen is placed on
-    /// @return its place; empty in a match or off the main menu
+    /// @return its place; empty outside a match or the main menu
     [[nodiscard]] LayerPlacement placement(const LayerView& view) const override {
-        if (view.match || runtime_.screen_ != Screen::main_menu)
+        if (!view.match && runtime_.screen_ != Screen::main_menu)
             return {};
         const kit::Point size = library::window_size(view.frame);
         return centred_placement(view, size.x, size.y);
@@ -3688,7 +3690,10 @@ struct Runtime::LibraryScreen final : LayerScreen {
     /// @return close off the main menu; redraw when the model moved or a
     ///     mark changed; otherwise none
     LayerAnswer tick() override {
-        if (runtime_.screen_ != Screen::main_menu)
+        const bool paused =
+            runtime_.screen_ == Screen::match && runtime_.ingame_menu_column_shown();
+        if (!runtime_.library_ || (runtime_.screen_ != Screen::main_menu && !paused) ||
+            runtime_.library_->model.inputs.games.only_section != paused)
             return LayerAnswer::close;
         bool moved = false;
         if (runtime_.library_) {
@@ -3938,6 +3943,23 @@ struct Runtime::LibraryScreen final : LayerScreen {
     /// @param result what the input asked for
     /// @return close when the Library closes; redraw when it changed; otherwise none
     LayerAnswer take(const library::ScreenResult& result) {
+        if (result.game) {
+            auto& inputs = runtime_.library_host().model.inputs;
+            const auto& row = inputs.games.rows.at(static_cast<size_t>(*result.game));
+            if (inputs.in_match || inputs.games.command_line_chose || row.playing)
+                return LayerAnswer::none;
+            const bool demo = *result.game == library::GameSlot::totala_demo ||
+                              *result.game == library::GameSlot::kingdoms_demo;
+            if (demo && !row.installed && !row.installing && !runtime_.options_.unattended &&
+                !runtime_.options_.remote_controlled && !runtime_.options_.check_library &&
+                !runtime_.options_.headless_check)
+                std::ignore = runtime_.content_install_id("coreprime");
+            if (oa::ui::settings::press_game(*result.game, inputs.in_match, inputs.games)) {
+                runtime_.exit_requested_ = true;
+                return LayerAnswer::close;
+            }
+            inputs.games = oa::ui::settings::current_games();
+        }
         bool closes = false;
         if (result.action)
             closes = act(result);
@@ -4449,7 +4471,9 @@ bool Runtime::library_can_open() {
 }
 
 void Runtime::open_library(std::optional<library::Tab> tab) {
-    if (!library_can_open())
+    const bool paused = screen_ == Screen::match && ingame_menu_column_shown() &&
+                        tab == library::Tab::games && engine_settings_fonts() != nullptr;
+    if (!paused && !library_can_open())
         return;
     begin_screen_change("library");
     LibraryHost& host = library_host();
@@ -4457,17 +4481,24 @@ void Runtime::open_library(std::optional<library::Tab> tab) {
     host.kept_replay.reset();
     // The catalogues are asked for again as the player's setting allows; a
     // run nobody watches fetches nothing.
-    if (host.own_feed && !options_.unattended && !options_.headless_check)
+    if (!paused && host.own_feed && !options_.unattended && !options_.headless_check)
         content_service().refresh(content::RefreshReason::library_opened);
-    if (!host.refreshed) {
+    if (!paused && !host.refreshed) {
         host.feed_generation =
             host.feed.generation != nullptr ? host.feed.generation(host.feed.context) : 0;
         host.rebuild(*this);
     }
     // The Replays section reads the Recordings folder again each time the
     // Library opens; what the index holds unchanged is not opened.
-    host.scan_replays(*this);
-    const library::Tab shown = tab ? *tab : library::Tab::active;
+    if (!paused)
+        host.scan_replays(*this);
+    host.model.inputs.games = oa::ui::settings::current_games();
+    host.model.inputs.games.only_section = paused;
+    if (paused)
+        host.model.inputs.version_text =
+            "v" + formats::oamod::engine_version_text(content::this_engine_rules().engine);
+    host.model.inputs.in_match = paused;
+    const library::Tab shown = tab.value_or(library::Tab::games);
     OaLayer& layer = oa_layer();
     if (layer.find(library_screen_name) != nullptr) {
         // The screens above it close, and it shows the tab asked for.
@@ -4490,6 +4521,8 @@ void Runtime::open_library(std::optional<library::Tab> tab) {
     EngineSettingsMenuHost& button = engine_settings_menu_host();
     button.button_hovered = false;
     button.button_pressed = false;
+    button.switch_hovered = false;
+    button.switch_pressed = false;
     play_ui_sound(kOpenSound, 0);
 }
 
@@ -4776,6 +4809,16 @@ void Runtime::tick_library() {
             (replay_switch->second == "wait" || replay_switch->second == "play");
         if (!replay_holding_choice)
             reopen_kept_library();
+    }
+    // Keep a download moving while the Library is closed, too.
+    const auto& rows = host.model.inputs.games.rows;
+    if (screen_ == Screen::main_menu &&
+        std::any_of(rows.begin(), rows.end(), [](const auto& row) { return row.installing; })) {
+        auto games = oa::ui::settings::current_games();
+        if (host.model.inputs.games != games) {
+            host.model.inputs.games = std::move(games);
+            ++host.model_revision;
+        }
     }
     // The Library and its dot are the main menu's.
     if (screen_ != Screen::main_menu)

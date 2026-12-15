@@ -4861,6 +4861,14 @@
 	it=I file aggiunti alla sua cartella, o modificati, da quando è stato installato vengono sostituiti o rimossi.;
 	}
 
+[Files not found]
+	{
+	de=Dateien nicht gefunden;
+	fr=Fichiers introuvables;
+	es=No se encontraron los archivos;
+	it=File non trovati;
+	}
+
 [Files that differ:]
 	{
 	de=Dateien, die abweichen:;
@@ -9037,6 +9045,14 @@
 	it=Non durante una partita;
 	}
 
+[Not enough space for the demo.]
+	{
+	de=Zu wenig Speicherplatz für die Demo.;
+	fr=Espace insuffisant pour la démo.;
+	es=No hay espacio suficiente para la demo.;
+	it=Spazio insufficiente per la demo.;
+	}
+
 [Not enough space on this {device}]
 	{
 	de=Nicht genug Platz auf diesem {device};
@@ -9155,6 +9171,14 @@
 	fr=Pas en cours d'utilisation : il n'y a pas assez de mémoire.;
 	es=No en uso: hay demasiado poca memoria.;
 	it=Non in uso: c'è troppo poca memoria.;
+	}
+
+[Not installed]
+	{
+	de=Nicht installiert;
+	fr=Non installé;
+	es=Sin instalar;
+	it=Non installato;
 	}
 
 [Not installed · {size}]
@@ -12445,6 +12469,14 @@
 	it=La copia si è fermata dopo {size}. Ciò che è stato copiato viene tenuto: libera spazio, poi tocca Continua.;
 	}
 
+[The demo is unavailable.]
+	{
+	de=Die Demo ist nicht verfügbar.;
+	fr=La démo est indisponible.;
+	es=La demo no está disponible.;
+	it=La demo non è disponibile.;
+	}
+
 [The demo's installer: recognised, never run, {size} unpacked.]
 	{
 	de=Das Installationsprogramm der Demo: erkannt, nie ausgeführt, {size} entpackt.;
@@ -13677,6 +13709,14 @@
 	it=Total Annihilation 3.1c;
 	}
 
+[Total Annihilation Demo]
+	{
+	de=Total Annihilation Demo;
+	fr=Démo de Total Annihilation;
+	es=Demo de Total Annihilation;
+	it=Demo di Total Annihilation;
+	}
+
 [Total Annihilation demo]
 	{
 	de=Demo von Total Annihilation;
@@ -13699,6 +13739,14 @@
 	fr=Total Annihilation: Commander Pack. Reconnu à sa taille. Le jeu y est lu directement, rien n'est installé.;
 	es=Total Annihilation: Commander Pack. Reconocido por su tamaño. El juego se lee de él, no se instala nada.;
 	it=Total Annihilation: Commander Pack. Riconosciuto dalla dimensione. Il gioco viene letto da lì, non si installa nulla.;
+	}
+
+[Total Annihilation: Kingdoms Demo]
+	{
+	de=Total Annihilation: Kingdoms Demo;
+	fr=Démo de Total Annihilation: Kingdoms;
+	es=Demo de Total Annihilation: Kingdoms;
+	it=Demo di Total Annihilation: Kingdoms;
 	}
 
 [Touch]
@@ -14411,6 +14459,14 @@
 	fr=VOLUMES;
 	es=VOLÚMENES;
 	it=VOLUMI;
+	}
+
+[Verification expired. Try again.]
+	{
+	de=Prüfung abgelaufen. Versuch es erneut.;
+	fr=Vérification expirée. Réessaie.;
+	es=La verificación ha caducado. Inténtalo de nuevo.;
+	it=Verifica scaduta. Riprova.;
 	}
 
 [Verifying]
@@ -21053,6 +21109,14 @@
 	it=Impossibile rimettere {version}: {detail};
 	}
 
+[Could not save the demo.]
+	{
+	de=Die Demo konnte nicht gespeichert werden.;
+	fr=Impossible d'enregistrer la démo.;
+	es=No se pudo guardar la demo.;
+	it=Impossibile salvare la demo.;
+	}
+
 [Could not start the game: {detail}]
 	{
 	de=Das Spiel ließ sich nicht starten: {detail};
@@ -22435,6 +22499,14 @@
 	fr=Changer;
 	es=Cambiar;
 	it=Cambia;
+	}
+
+[Switch games from the main menu.]
+	{
+	de=Wechsle das Spiel im Hauptmenü.;
+	fr=Change de jeu depuis le menu principal.;
+	es=Cambia de juego en el menú principal.;
+	it=Cambia gioco dal menu principale.;
 	}
 
 [Switch off]
@@ -29035,6 +29107,14 @@
 	it=Lettura dei replay di Core Prime…;
 	}
 
+[Core Prime is unavailable.]
+	{
+	de=Core Prime ist nicht erreichbar.;
+	fr=Core Prime est indisponible.;
+	es=Core Prime no está disponible.;
+	it=Core Prime non è disponibile.;
+	}
+
 [Core Prime's list cannot be read.]
 	{
 	de=Core Primes Liste kann nicht gelesen werden.;
@@ -30449,6 +30529,22 @@
 	fr=Bandeau;
 	es=Franja;
 	it=Didascalia;
+	}
+
+[Demo download failed. Try again.]
+	{
+	de=Download fehlgeschlagen. Versuch es erneut.;
+	fr=Échec du téléchargement de la démo. Réessaie.;
+	es=No se pudo descargar la demo. Inténtalo de nuevo.;
+	it=Download della demo non riuscito. Riprova.;
+	}
+
+[Demo file failed verification.]
+	{
+	de=Die Demo-Datei ist fehlerhaft.;
+	fr=Échec de la vérification du fichier de démo.;
+	es=Error al verificar el archivo de la demo.;
+	it=Verifica del file della demo non riuscita.;
 	}
 
 [Depth]

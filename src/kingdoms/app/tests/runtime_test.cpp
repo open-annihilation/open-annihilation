@@ -378,11 +378,13 @@ std::string picture_report(bool window) {
                "Control Exit: window at 0,0, 1x1, state 0 of 1, no picture: nothing is drawn.\n"
                "Control Credits: window at 0,0, 1x1, state 0 of 1, no picture: the main menu "
                "makes it a movie button, which draws nothing at rest.\n"
+               "OA button oa.library Library / Games 542,60 44x44\n"
+               "OA button oa.settings Open Annihilation settings 590,60 44x44\n"
                "The intro is not played.\n"
                "The main menu shows its background picture, its controls and the pointer. Options "
                "and Exit show themselves pressed while held, the help line names the control "
                "under the pointer, and Exit ends the game. It plays no movie, and its other "
-               "buttons open nothing.\n"
+               "original buttons open nothing.\n"
            ) +
            (window ? "The frame is presented in the window.\n"
                    : "The frame is not presented: this run has no window.\n") +
@@ -616,6 +618,8 @@ constexpr std::string_view kControlsLines =
     "is drawn.\n"
     "Control Credits: window at 0,0, 1x1, state 0 of 1, no picture: the main menu makes it a "
     "movie button, which draws nothing at rest.\n"
+    "OA button oa.library Library / Games 542,60 44x44\n"
+    "OA button oa.settings Open Annihilation settings 590,60 44x44\n"
     "The intro is not played.\n";
 
 // The controls are drawn over the background as they rest: the Options
@@ -1146,22 +1150,27 @@ void the_menu_switches_only_after_confirmation() {
         R"({"frame":3,"events":[{"kind":"finger_down","x":410,"y":224}]},)"
         R"({"frame":4,"events":[{"kind":"pad_down","button":"a"},{"kind":"pad_down","button":"b"}]},)"
         R"({"frame":5,"events":[{"kind":"key_down","scancode":41,"keycode":27}]},)"
-        R"({"frame":6,"events":[{"kind":"key_down","scancode":80,"keycode":1073741904},)"
-        R"({"kind":"key_down","scancode":40,"keycode":13}]},)"
-        R"({"frame":7,"events":[{"kind":"finger_down","x":220,"y":292}]},)"
-        R"({"frame":8,"events":[{"kind":"key_down","scancode":80,"keycode":1073741904},)"
-        R"({"kind":"key_down","scancode":43,"keycode":9},{"kind":"pad_down","button":"a"}]},)"
-        R"({"frame":9,"events":[{"kind":"key_down","scancode":81,"keycode":1073741905},)"
-        R"({"kind":"key_down","scancode":82,"keycode":1073741906},{"kind":"pad_down","button":"a"}]},)"
-        R"({"frame":10,"events":[{"kind":"key_down","scancode":82,"keycode":1073741906}]},)"
-        R"({"frame":11,"events":[{"kind":"key_down","scancode":40,"keycode":13}]}]})"
+        R"({"frame":6,"events":[{"kind":"finger_down","x":585,"y":103}]},)"
+        R"({"frame":7,"events":[{"kind":"pad_down","button":"b"}]},)"
+        R"({"frame":8,"events":[{"kind":"key_down","scancode":79,"keycode":1073741903},)"
+        R"({"kind":"pad_down","button":"a"}]},)"
+        R"({"frame":9,"events":[{"kind":"key_down","scancode":41,"keycode":27}]},)"
+        R"({"frame":10,"events":[{"kind":"finger_down","x":6,"y":384}]},)"
+        R"({"frame":11,"events":[{"kind":"pad_down","button":"b"}]},)"
+        R"({"frame":12,"events":[{"kind":"key_down","scancode":44,"keycode":32}]},)"
+        R"({"frame":13,"events":[{"kind":"pad_down","button":"right"}]},)"
+        R"({"frame":14,"events":[{"kind":"key_down","scancode":40,"keycode":13}]}]})"
     );
     int switches = 0;
     settings::SwitchHooks hooks;
     hooks.request.both_installed = true;
     hooks.request.playing = settings::GameShown::kingdoms;
     hooks.context = &switches;
-    hooks.switch_game = [](void* count) { ++*static_cast<int*>(count); };
+    hooks.press = [](void* count, oa::ui::library::GameSlot game) {
+        OA_CHECK(game == oa::ui::library::GameSlot::totala);
+        ++*static_cast<int*>(count);
+        return true;
+    };
     settings::set_switch_hooks(hooks);
     std::string out;
     std::string err;
@@ -1185,11 +1194,13 @@ void the_menu_switches_only_after_confirmation() {
     constexpr std::string_view narrow_header = "P6\n320 480\n255\n";
     const auto bytes = read_all(narrow);
     OA_CHECK(bytes.starts_with(narrow_header));
-    const auto wrapped = narrow_header.size() + (401 * 320 + 292) * 3;
+    const auto wrapped = narrow_header.size() + (83 * 320 + 292) * 3;
     OA_CHECK(bytes.size() >= wrapped + 3 && bytes.compare(wrapped, 3, std::string(3, '\0')) == 0);
     write_bytes(main_menu, panel);
-    OA_CHECK(lit(1, 28, 400));
-    OA_CHECK(lit(1, 612, 400));
+    OA_CHECK(lit(1, 28, 406));
+    OA_CHECK(lit(1, 564, 82));
+    OA_CHECK(lit(1, 612, 82));
+    OA_CHECK(!lit(1, 612, 400));
     OA_CHECK(!lit(1, 414, 226));
     OA_CHECK(lit(2, 414, 226));
     OA_CHECK(lit(3, 123, 174));
@@ -1197,7 +1208,7 @@ void the_menu_switches_only_after_confirmation() {
     OA_CHECK(switches == 0);
     const auto run = [&](bool headless) {
         switches = 0;
-        const int result = run_input(root, headless, 11, {}, input, out, err);
+        const int result = run_input(root, headless, 14, {}, input, out, err);
         if (result != 0 || switches != 1)
             std::fprintf(stderr, "switch %d\n%s%s", result, out.c_str(), err.c_str());
         OA_CHECK(result == 0);
@@ -1206,13 +1217,16 @@ void the_menu_switches_only_after_confirmation() {
         OA_CHECK(out.find("Background: anims/Knobs.gaf, 640x480") != std::string::npos);
         OA_CHECK(out.ends_with(
             "OA screen f2menusingleplayer\n"
-            "OA screen oa_settings__games Locked during a game. Switch games from the main menu.\n"
+            "OA screen oa_library Switch games from the main menu.\n"
             "OA screen f2menusingleplayer\n"
             "OA screen mainmenu\n"
-            "OA screen oa_box_game_switch\n"
+            "OA screen oa_library\n"
             "OA screen mainmenu\n"
-            "OA screen oa_settings__games\n"
-            "OA screen oa_box_game_switch\n"
+            "OA screen oa_settings\n"
+            "OA screen mainmenu\n"
+            "OA screen oa_confirm_switch\n"
+            "OA screen mainmenu\n"
+            "OA screen oa_confirm_switch\n"
         ));
     };
     run(true);

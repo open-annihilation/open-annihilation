@@ -9,6 +9,7 @@
 #include "oa/formats/fnt.hpp"
 #include "oa/test/check.hpp"
 #include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/theme.hpp"
 
 #include <cstdio>
@@ -61,10 +62,9 @@ void require_screen(const std::string& text, const Screen& screen) {
     OA_CHECK(oa::ui::settings::targets_fit(screen));
     OA_CHECK(oa::ui::kit::active_tone_set() == screen.tone);
     require_key(text, screen.title);
-    require_key(text, screen.message);
     require_key(text, screen.locked);
     require_key(text, screen.exit_caption);
-    require_key(text, screen.playing_badge);
+
     for (int index = 0; index < screen.control_count; ++index) {
         const auto& control = screen.controls[index];
         OA_CHECK(control.width >= oa::ui::settings::minimum_target);
@@ -109,24 +109,9 @@ void test_choice(const std::string& text) {
     OA_CHECK(oa::ui::settings::press_pad(pad, PadButton::accept) == Action::choose_kingdoms);
     OA_CHECK(oa::ui::settings::press_touch(pad, 378, 260) == Action::choose_kingdoms);
 
-    const Screen box = oa::ui::settings::open_switch_box(GameShown::kingdoms);
-    require_screen(text, box);
-    OA_CHECK(box.tone == oa::ui::kit::ToneSet::kingdoms);
-    const oa::ui::kit::Colour kingdoms_ink = oa::ui::kit::colour::text;
-    OA_CHECK(!(neutral_ink == kingdoms_ink));
-    Screen confirm = box;
-    OA_CHECK(oa::ui::settings::press_key(confirm, Key::right) == Action::none);
-    OA_CHECK(oa::ui::settings::press_key(confirm, Key::enter) == Action::confirm_switch);
-    Screen touched = box;
-    OA_CHECK(oa::ui::settings::press_touch(touched, 321, 271) == Action::confirm_switch);
-    OA_CHECK(oa::ui::settings::press_key(confirm, Key::escape) == Action::cancel);
-    OA_CHECK(
-        std::strcmp(
-            box.message,
-            "Kingdoms closes. Total Annihilation starts at its main menu. Each "
-            "game keeps its own settings, saved games and recordings."
-        ) == 0
-    );
+    const auto menu = oa::ui::settings::open_menu("mainmenu", {});
+    OA_CHECK(menu.tone == oa::ui::kit::ToneSet::kingdoms);
+    OA_CHECK(!(neutral_ink == oa::ui::kit::colour::text));
 }
 
 void test_menus(const std::string& text) {
@@ -136,28 +121,33 @@ void test_menus(const std::string& text) {
     const Screen menu = oa::ui::settings::open_menu("mainmenu", both);
     require_screen(text, menu);
     OA_CHECK(std::strcmp(menu.exit_caption, "Exit to the system") == 0);
-    const auto* sw = find_control(menu, "game-switch");
-    const auto* settings = find_control(menu, "settings");
-    OA_CHECK(sw != nullptr && settings != nullptr);
-    OA_CHECK(sw != nullptr && std::strcmp(sw->label_key, "Play Total Annihilation") == 0);
-    OA_CHECK(sw->x == 6 && sw->y == 378 && sw->width == 44 && sw->height == 44);
-    OA_CHECK(sw->drawn_width == 32);
-    OA_CHECK(settings->x == 590 && settings->y == 378 && settings->drawn_width == 32);
-    Screen keys = menu;
-    OA_CHECK(oa::ui::settings::press_key(keys, Key::enter) == Action::ask_switch);
-    OA_CHECK(oa::ui::settings::press_pad(keys, PadButton::accept) == Action::ask_switch);
-    Screen menu_touch = menu;
-    OA_CHECK(oa::ui::settings::press_touch(menu_touch, 591, 379) == Action::open_settings);
+    require_at(menu, "game-switch", 6, 384, 44, 44);
+    require_at(menu, "library", 542, 60, 44, 44);
+    require_at(menu, "settings", 590, 60, 44, 44);
+    for (const auto& control : menu.controls)
+        OA_CHECK(control.drawn_width == 32 && control.drawn_height == 32);
+    Screen touch = menu;
+    using oa::ui::settings::press_touch;
+    for (int y = 380; y < 384; ++y)
+        for (int x = 6; x < 50; ++x)
+            OA_CHECK(press_touch(touch, x, y) == Action::none);
+    for (int y = 60; y < 104; ++y)
+        for (int x = 586; x < 590; ++x)
+            OA_CHECK(press_touch(touch, x, y) == Action::none);
+    OA_CHECK(press_touch(touch, 6, 384) == Action::confirm_switch);
+    OA_CHECK(press_touch(touch, 49, 427) == Action::confirm_switch);
+    OA_CHECK(press_touch(touch, 49, 428) == Action::none);
+    OA_CHECK(press_touch(touch, 542, 60) == Action::open_library);
+    OA_CHECK(press_touch(touch, 585, 103) == Action::open_library);
+    OA_CHECK(press_touch(touch, 590, 60) == Action::open_settings);
+    OA_CHECK(press_touch(touch, 633, 103) == Action::open_settings);
+    OA_CHECK(press_touch(touch, 590, 378) == Action::none);
 
     const Screen mirror = oa::ui::settings::open_menu("oa_ta_main_menu", both);
     require_screen(text, mirror);
     OA_CHECK(mirror.tone == oa::ui::kit::ToneSet::total_annihilation);
     OA_CHECK(find_control(mirror, "game-switch") != nullptr);
-    OA_CHECK(
-        std::strcmp(
-            find_control(mirror, "game-switch")->label_key, "Play Total Annihilation: Kingdoms"
-        ) == 0
-    );
+    OA_CHECK(std::strcmp(find_control(mirror, "game-switch")->label_key, "Games") == 0);
 
     const Screen other = oa::ui::settings::open_menu("mainmenu1", both);
     require_screen(text, other);
@@ -168,80 +158,25 @@ void test_menus(const std::string& text) {
     const Screen alone = oa::ui::settings::open_menu("mainmenu", one);
     require_screen(text, alone);
     OA_CHECK(find_control(alone, "game-switch") == nullptr);
-    OA_CHECK(find_control(alone, "settings") != nullptr);
+    OA_CHECK(find_control(alone, "library") != nullptr);
 
     OpenRequest match = both;
     match.during_match = true;
     const Screen f2 = oa::ui::settings::open_menu("f2menusingleplayer", match);
     require_screen(text, f2);
-    const auto* f2_settings = find_control(f2, "settings");
+    const auto* f2_library = find_control(f2, "library");
     OA_CHECK(find_control(f2, "game-switch") == nullptr);
-    OA_CHECK(f2_settings != nullptr && f2_settings->drawn_width == 24);
-    OA_CHECK(f2_settings->x == 392 && f2_settings->y == 204 && f2_settings->width == 44);
+    OA_CHECK(f2_library != nullptr && f2_library->drawn_width == 24);
+    OA_CHECK(f2_library->x == 392 && f2_library->y == 204 && f2_library->width == 44);
     Screen f2_touch = f2;
-    OA_CHECK(oa::ui::settings::press_touch(f2_touch, 395, 205) == Action::open_settings);
+    OA_CHECK(oa::ui::settings::press_touch(f2_touch, 395, 205) == Action::open_library);
     require_screen(text, oa::ui::settings::open_menu("f2menuskirmish", match));
     require_screen(text, oa::ui::settings::open_menu("f2menumultiplayer", match));
     const Screen hidden = oa::ui::settings::open_menu("mainmenu", match);
     OA_CHECK(find_control(hidden, "game-switch") == nullptr);
 }
 
-void test_games(const std::string& text) {
-    OpenRequest request;
-    request.both_installed = true;
-    request.playing = GameShown::kingdoms;
-    const Screen games = oa::ui::settings::open_games(request);
-    require_screen(text, games);
-    OA_CHECK(std::strcmp(games.id, "oa_settings__games") == 0);
-    OA_CHECK(games.tone == oa::ui::kit::ToneSet::kingdoms);
-    OA_CHECK(games.locked == nullptr);
-    Screen play = games;
-    require_at(play, "totala-play", 360, 210, 196, 44);
-    OA_CHECK(oa::ui::settings::press_key(play, Key::enter) == Action::play_this_game);
-    OA_CHECK(oa::ui::settings::press_pad(play, PadButton::down) == Action::none);
-    OA_CHECK(oa::ui::settings::press_pad(play, PadButton::accept) == Action::cancel);
-    request.playing = GameShown::totala;
-    const Screen ta_games = oa::ui::settings::open_games(request);
-    require_screen(text, ta_games);
-    OA_CHECK(ta_games.tone == oa::ui::kit::ToneSet::total_annihilation);
-    OA_CHECK(ta_games.message == nullptr);
-    OA_CHECK(find_control(ta_games, "kingdoms-play")->action == Action::play_this_game);
-    request.playing = GameShown::kingdoms;
-
-    OpenRequest locked = request;
-    locked.during_match = true;
-    const Screen during = oa::ui::settings::open_games(locked);
-    require_screen(text, during);
-    OA_CHECK(
-        std::strcmp(during.locked, "Locked during a game. Switch games from the main menu.") == 0
-    );
-    OA_CHECK(find_control(during, "totala-play")->action == Action::none);
-
-    OpenRequest commanded = request;
-    commanded.command_line_chose = true;
-    commanded.both_installed = false;
-    const Screen command = oa::ui::settings::open_games(commanded);
-    require_screen(text, command);
-    OA_CHECK(command.message == nullptr);
-    OA_CHECK(command.controls[0].action == Action::none);
-    OA_CHECK(std::strcmp(command.controls[0].label_key, "Play this game") == 0);
-    OA_CHECK(std::strcmp(command.locked, "The command line chose this run's game.") == 0);
-
-    OpenRequest phone;
-    phone.playing = GameShown::totala;
-    phone.phone = true;
-    const Screen locate = oa::ui::settings::open_games(phone);
-    require_screen(text, locate);
-    OA_CHECK(std::strcmp(find_control(locate, "kingdoms-play")->label_key, "Set up…") == 0);
-    OpenRequest desktop = phone;
-    desktop.phone = false;
-    OA_CHECK(
-        std::strcmp(
-            find_control(oa::ui::settings::open_games(desktop), "kingdoms-play")->label_key,
-            "Locate…"
-        ) == 0
-    );
-
+void test_targets() {
     const Screen choose = oa::ui::settings::open_choose_game();
     require_at(choose, "totala-play", 102, 260, 160, 44);
     require_at(choose, "kingdoms-play", 378, 260, 160, 44);
@@ -251,26 +186,18 @@ void test_games(const std::string& text) {
     const auto mobile = oa::ui::settings::open_choose_game(true, false, true);
     OA_CHECK(std::strcmp(mobile.controls[0].label_key, "Play") == 0);
     OA_CHECK(std::strcmp(mobile.controls[1].label_key, "Set up…") == 0);
-    const Screen leaving = oa::ui::settings::open_switch_box(GameShown::totala);
-    require_at(leaving, "cancel", 140, 270, 160, 44);
-    require_at(leaving, "ok", 320, 270, 160, 44);
-    OpenRequest located;
-    located.playing = GameShown::totala;
-    const Screen located_games = oa::ui::settings::open_games(located);
-    OA_CHECK(located_games.controls[0].action == Action::locate);
-
     OpenRequest both;
     both.both_installed = true;
     for (const char* menu : {"f2menusingleplayer", "f2menuskirmish", "f2menumultiplayer"}) {
         const Screen f2 = oa::ui::settings::open_menu(menu, both);
-        const auto* settings = find_control(f2, "settings");
-        OA_CHECK(settings != nullptr);
-        if (settings != nullptr) {
-            OA_CHECK(settings->x == 392);
-            OA_CHECK(settings->y == 204);
-            OA_CHECK(settings->drawn_width == 24);
-            OA_CHECK(settings->width == 44);
-            OA_CHECK(settings->height == 44);
+        const auto* library_button = find_control(f2, "library");
+        OA_CHECK(library_button != nullptr);
+        if (library_button != nullptr) {
+            OA_CHECK(library_button->x == 392);
+            OA_CHECK(library_button->y == 204);
+            OA_CHECK(library_button->drawn_width == 24);
+            OA_CHECK(library_button->width == 44);
+            OA_CHECK(library_button->height == 44);
         }
     }
 
@@ -300,7 +227,7 @@ void test_games(const std::string& text) {
     touch.controls[1].y = 100;
     touch.controls[1].width = 44;
     touch.controls[1].height = 44;
-    touch.controls[1].action = Action::confirm_switch;
+    touch.controls[1].action = Action::open_library;
     OA_CHECK(oa::ui::settings::press_touch(touch, 100, 100) == Action::none);
     Screen touch_choose = oa::ui::settings::open_choose_game();
     OA_CHECK(oa::ui::settings::press_touch(touch_choose, 102, 260) == Action::choose_totala);
@@ -322,7 +249,7 @@ void test_games(const std::string& text) {
     OA_CHECK(empty.control_count == 0);
     OA_CHECK(oa::ui::settings::press_key(empty, Key::up) == Action::none);
     OA_CHECK(empty.focus == 0);
-    OA_CHECK(empty.controls.size() == 2);
+    OA_CHECK(empty.controls.size() == 3);
     empty.focus = -1;
     OA_CHECK(oa::ui::settings::press_pad(empty, PadButton::right) == Action::none);
     OA_CHECK(empty.focus == -1);
@@ -361,45 +288,14 @@ void check_picture(const Screen& screen, std::string_view expected) {
     OA_CHECK(digest == expected);
 }
 
-// At double resolution the panel edge is antialiased. Its fill must
-// follow the same 12-point corner as its outline, with no gap between.
-void test_switch_corner() {
-    namespace kit = oa::ui::kit;
-    using namespace oa::ui::settings;
-    const auto question = open_switch_box(GameShown::kingdoms);
-    oa::ui::frontend_renderer::Surface actual;
-    actual.width = 1280;
-    actual.height = 960;
-    actual.rgb.resize(actual.width * actual.height * 3U);
-    auto reference = actual;
-    const kit::Canvas canvas{&actual, {0, 0, 2, {}}, nullptr, {}};
-    const kit::Canvas expected{&reference, canvas.placement, nullptr, {}};
-    draw_screen(question, canvas);
-    const kit::Rect bounds{98, 114, 444, 220};
-    kit::fill_corner_rect(expected, bounds, 12, kit::colour::panel);
-    kit::outline_corner_rect(expected, bounds, 12, kit::colour::accent);
-    for (int y = 228; y < 256; ++y) {
-        const auto first = (y * actual.width + 196) * 3;
-        OA_CHECK(std::memcmp(&actual.rgb[first], &reference.rgb[first], 28 * 3) == 0);
-    }
-}
-
 void test_pictures() {
     using namespace oa::ui::settings;
     check_picture(
         open_choose_game(), "bd692d4e00500ea41cce2aa210d8a0e99b571ed2828ea452d874e5f14b880d72"
     );
     check_picture(
-        open_switch_box(GameShown::kingdoms),
-        "23b0a78f21fea1fbb4b96a2a309be6d540053d49173176f2f7766571f31c2094"
-    );
-    check_picture(
-        open_games({.both_installed = true}),
-        "ca848bdbce6842461a76f5910794b6d49237be1bbae25ce3e1169e4c3c83f466"
-    );
-    check_picture(
         open_menu("mainmenu", {.both_installed = true}),
-        "ecfd593d513df4564a34c5b198b24f44118b33b064e0ead7f8fab4e9b11bb11a"
+        "05424dcf1f0266070ee402f877cde0eb3ec2351b81971aa5f6e854f290872472"
     );
 }
 
@@ -419,15 +315,18 @@ void test_refusals() {
 void test_overlay() {
     using namespace oa::ui::settings;
     int switches = 0;
-    SwitchHooks hooks{
-        {.both_installed = true, .playing = GameShown::kingdoms}, &switches, [](void* p) {
-            ++*static_cast<int*>(p);
-        }
+    SwitchHooks hooks;
+    hooks.request = {.both_installed = true, .playing = GameShown::kingdoms};
+    hooks.context = &switches;
+    hooks.press = [](void* p, oa::ui::library::GameSlot game) {
+        OA_CHECK(game == oa::ui::library::GameSlot::totala);
+        ++*static_cast<int*>(p);
+        return true;
     };
     set_switch_hooks(hooks);
     Overlay overlay;
     OA_CHECK(hooks.request.may_switch(GameShown::kingdoms) == SwitchRefusal::already_there);
-    OA_CHECK(!request_switch(Action::locate));
+    OA_CHECK(!press_game(oa::ui::library::GameSlot::kingdoms, false, current_games()));
     overlay.open_menu("mainmenu");
     OA_CHECK(!overlay.modal());
     int marked = 0;
@@ -438,52 +337,76 @@ void test_overlay() {
     OA_CHECK(marked > 0);
     OA_CHECK(overlay.screen().focus == -1);
     OA_CHECK(!overlay.key(Key::enter));
-    OA_CHECK(overlay.hover(6, 378) && overlay.screen().focus == 0);
-    OA_CHECK(!overlay.hover(49, 421));
-    OA_CHECK(overlay.hover(50, 420) && overlay.screen().focus == -1);
-    OA_CHECK(!overlay.touch(50, 420));
-    OA_CHECK(overlay.pad(PadButton::right));
-    OA_CHECK(overlay.key(Key::left));
-    OA_CHECK(overlay.screen().focus == 0);
-    OA_CHECK(overlay.key(Key::right));
-    OA_CHECK(overlay.screen().focus == 1);
+    OA_CHECK(overlay.hover(6, 384) && overlay.screen().focus == 0);
+    OA_CHECK(!overlay.hover(49, 427));
+    OA_CHECK(overlay.hover(50, 427) && overlay.screen().focus == -1);
+    OA_CHECK(!overlay.touch(50, 427));
+    OA_CHECK(!overlay.touch(6, 383));
+    OA_CHECK(!overlay.touch(5, 384));
+    for (const auto* name : {"mainmenu", "mainmenu1"}) {
+        overlay.open_menu(name);
+        oa::ui::kit::Interaction focus;
+        focus.focused = 1;
+        const auto buttons = oa::ui::kit::automation_entries(overlay.controls(), focus);
+        OA_CHECK(buttons.size() == 3);
+        OA_CHECK(buttons.at(0).name == "game-switch");
+        OA_CHECK(buttons.at(1).name == "library" && buttons.at(1).focused);
+        OA_CHECK(buttons.at(2).name == "settings");
+        OA_CHECK(buttons.at(0).label == "Play Total Annihilation");
+        OA_CHECK(buttons.at(1).label == "Library / Games");
+        OA_CHECK(buttons.at(2).label == "Open Annihilation settings");
+        OA_CHECK(overlay.key(Key::tab) && overlay.screen().focus == 0);
+        OA_CHECK(overlay.pad(PadButton::right) && overlay.screen().focus == 1);
+        OA_CHECK(overlay.help_text() == "Library");
+        OA_CHECK(overlay.key(Key::enter));
+        OA_CHECK(std::string_view(overlay.screen().id) == "oa_library");
+        OA_CHECK(!overlay.controls().controls.empty());
+        OA_CHECK(overlay.key(Key::escape) && overlay.screen().focus == 1);
+        OA_CHECK(overlay.key(Key::tab) && overlay.screen().focus == 2);
+        OA_CHECK(overlay.pad(PadButton::accept));
+        OA_CHECK(std::string_view(overlay.screen().id) == "oa_settings");
+        OA_CHECK(oa::ui::kit::active_tone_set() == oa::ui::kit::ToneSet::kingdoms);
+        OA_CHECK(!overlay.controls().controls.empty());
+        OA_CHECK(overlay.pad(PadButton::cancel) && overlay.screen().focus == 2);
+        OA_CHECK(overlay.key(Key::right) && overlay.screen().focus == 0);
+        OA_CHECK(overlay.pad(PadButton::left) && overlay.screen().focus == 2);
+        OA_CHECK(overlay.key(Key::left) && overlay.screen().focus == 1);
+        OA_CHECK(overlay.touch(6, 384));
+        OA_CHECK(std::string_view(overlay.screen().id) == "oa_confirm_switch");
+        OA_CHECK(overlay.key(Key::enter) && !overlay.switching());
+        OA_CHECK(!overlay.modal() && overlay.screen().focus == 0);
+        OA_CHECK(overlay.touch(49, 427));
+        OA_CHECK(overlay.key(Key::escape) && !overlay.switching());
+    }
+    OA_CHECK(switches == 0);
     OA_CHECK(overlay.pad(PadButton::accept));
-    OA_CHECK(overlay.modal());
-    OA_CHECK(std::strcmp(overlay.screen().id, "oa_settings__games") == 0);
-    OA_CHECK(overlay.touch(360, 210));
-    OA_CHECK(std::strcmp(overlay.screen().id, "oa_box_game_switch") == 0);
-    OA_CHECK(overlay.pad(PadButton::cancel));
-    OA_CHECK(std::strcmp(overlay.screen().id, "oa_settings__games") == 0);
-    OA_CHECK(overlay.key(Key::escape));
-    OA_CHECK(!overlay.modal());
-    OA_CHECK(overlay.key(Key::left));
-    OA_CHECK(overlay.key(Key::enter));
-    OA_CHECK(overlay.touch(321, 270));
-    OA_CHECK(overlay.switching() && switches == 1);
-    overlay.open_menu("mainmenu1");
-    OA_CHECK(overlay.touch(6, 378));
-    OA_CHECK(overlay.key(Key::escape));
-    OA_CHECK(!overlay.modal() && !overlay.switching() && switches == 1);
+    OA_CHECK(overlay.key(Key::right));
+    OA_CHECK(overlay.key(Key::enter) && overlay.switching() && switches == 1);
     overlay.open_menu("f2menuskirmish");
     OA_CHECK(overlay.touch(392, 204));
     OA_CHECK(overlay.screen().locked);
     OA_CHECK(overlay.touch(361, 212));
     OA_CHECK(!overlay.switching() && switches == 1);
+    OA_CHECK(overlay.release(361, 212));
+    OA_CHECK(!overlay.switching() && switches == 1);
     hooks.request.both_installed = false;
     set_switch_hooks(hooks);
-    OA_CHECK(!request_switch(Action::confirm_switch));
-    OA_CHECK(hooks.request.may_switch(GameShown::totala) == SwitchRefusal::missing_install);
-    set_switch_hooks(hooks);
     overlay.open_menu("mainmenu");
-    OA_CHECK(overlay.touch(590, 378));
+    OA_CHECK(overlay.screen().control_count == 2);
+    OA_CHECK(overlay.pad(PadButton::right) && overlay.help_text() == "Library");
+    OA_CHECK(overlay.touch(633, 103));
+    OA_CHECK(std::string_view(overlay.screen().id) == "oa_settings");
+    OA_CHECK(overlay.key(Key::escape));
+    OA_CHECK(overlay.touch(542, 60));
+    OA_CHECK(std::string_view(overlay.screen().id) == "oa_library");
+    OA_CHECK(overlay.key(Key::tab));
     OA_CHECK(overlay.key(Key::enter));
     OA_CHECK(overlay.switching() && switches == 2);
     hooks.request.command_line_chose = true;
     set_switch_hooks(hooks);
-    OA_CHECK(!request_switch(Action::confirm_switch));
-    OA_CHECK(switches == 2);
+    OA_CHECK(!press_game(oa::ui::library::GameSlot::totala, false, current_games()));
     set_switch_hooks({});
-    OA_CHECK(!request_switch(Action::confirm_switch));
+    OA_CHECK(!press_game(oa::ui::library::GameSlot::totala, false, current_games()));
     OA_CHECK(switches == 2);
 }
 
@@ -496,9 +419,8 @@ int main(int argc, char** argv) {
     OA_CHECK(!text.empty());
     test_choice(text);
     test_menus(text);
-    test_games(text);
+    test_targets();
     test_pictures();
-    test_switch_corner();
     test_refusals();
     test_overlay();
     return oa::test::check_exit_status();

@@ -10063,12 +10063,6 @@ class Runtime final : public menu::Host,
     /// settings screen.
     void open_engine_settings_from_menu();
 
-    /// The confirmation on the main menu or over the Games page.
-    struct SwitchScreen;
-
-    /// Asks before handing the run to Kingdoms or opening its folder chooser.
-    void ask_game_switch();
-
     // The Library on the OA layer (library_host.hpp, runtime_library.cpp):
     // the main menu's OA button opens it, Settings › Language links to it,
     // and it is fed from the content service, the updates its worker finds

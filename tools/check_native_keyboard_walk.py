@@ -114,12 +114,13 @@ KEY_EDITOR = [
     "key-editor.close",
 ]
 LIBRARY = [
-    "library.tab.active",
-    "library.active.change",
-    "library.active.expansion.campaign",
+    "library.games.totala-demo.install",
+    "library.games.kingdoms.locate",
+    "library.games.kingdoms-demo.install",
     "library.close",
     "library.refresh",
     "library.close-x",
+    "library.tab.games",
 ]
 WELCOME = [
     "first-run.language.skip",
@@ -371,12 +372,8 @@ def expect_settings(order):
 
 
 def expect_library(order):
-    """Active's tab, its change and campaign rows, Close, Refresh and the close mark.
-
-    At Compact the search, the keys control, unload and the map links are
-    clipped out of the pane, so they are not stops. The library opens on
-    the search with the ring showing; the walk checks that before Tab.
-    """
+    """Games and the available actions, including Play when both games are here."""
+    order = [name.replace("kingdoms.play", "kingdoms.locate") for name in order]
     expect_one("library", order, (LIBRARY,))
 
 
@@ -566,8 +563,7 @@ def covering_dialog(body, tree):
 def walk(client, title, limit=WALK_LIMIT, check_ring=True):
     """Tabs until the order wraps. The ring must be hidden before the first Tab.
 
-    The Library opens with the ring on its search, so the player can type at
-    once. That station passes check_ring false.
+    The Library opens with the ring on Games. That station passes check_ring false.
     """
     print(f"walking {title}", flush=True)
     opened = screen_of(client)
@@ -690,7 +686,7 @@ def drive_menus(client):
     wait_control(client, "oa.library.close")
     opened = screen_of(client)
     require(
-        opened.get("focus_shown") and norm(opened.get("focused")) == "library.active.search",
+        opened.get("focus_shown") and norm(opened.get("focused")) == "library.tab.games",
         f"the library at open names {opened.get('focused')!r}, ring {opened.get('focus_shown')}",
     )
     expect_library(walk(client, "library", check_ring=False))

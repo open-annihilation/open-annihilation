@@ -15,6 +15,7 @@
 #include "oa/test/check.hpp"
 
 #include "oa/formats/gui.hpp"
+#include "oa/ui/settings/settings.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -213,6 +214,27 @@ void the_help_line_names_the_control_under_the_pointer() {
         OA_CHECK(menu.state(child) == main_menu().children[child].state);
     OA_CHECK(menu.sounds().empty());
     OA_CHECK(!menu.quit());
+}
+
+/// Checks the names shown in HelpText and the handoff back to Exit.
+void the_menu_marks_share_the_help_line() {
+    namespace settings = oa::ui::settings;
+    settings::set_switch_hooks({{.both_installed = true}});
+    settings::Overlay overlay;
+    overlay.open_menu("mainmenu1");
+    MenuInput menu(main_menu());
+    const auto hover = [&](int x, int y) {
+        (void)menu.handle(move(x, y));
+        (void)overlay.hover(x, y);
+        return overlay.help_text(menu.help_text());
+    };
+    OA_CHECK(hover(28, 406) == "Total Annihilation");
+    OA_CHECK(hover(49, 383).empty());
+    OA_CHECK(hover(564, 82) == "Library");
+    OA_CHECK(hover(588, 82).empty());
+    OA_CHECK(hover(612, 82) == "Settings");
+    OA_CHECK(hover(87, 432) == "Exit to the system");
+    settings::set_switch_hooks({});
 }
 
 void the_hit_boxes_take_their_far_edges() {
@@ -544,6 +566,7 @@ void the_input_file_is_read_step_by_step() {
 
 int main() {
     the_help_line_names_the_control_under_the_pointer();
+    the_menu_marks_share_the_help_line();
     the_hit_boxes_take_their_far_edges();
     exit_is_pressed_while_held_and_ends_the_game_when_let_go_over_it();
     plain_buttons_repaint_only_when_the_face_or_help_changes();

@@ -48,6 +48,7 @@ DemoDownload::DemoDownload(
 void DemoDownload::start(std::string_view language) {
     if (!offered())
         return;
+    transfer_ = {};
     try {
         auto values = prefs::load(preferences_);
         bool changed = false;
@@ -89,8 +90,9 @@ bool DemoDownload::poll() {
         if (generation == progress_)
             return false;
         progress_ = generation;
-        const auto items = queue_->view();
-        const auto& current = items.back();
+        auto items = queue_->view();
+        transfer_ = std::move(items.back());
+        const auto& current = transfer_;
         if (current.state == DownloadState::done) {
             refreshing_ = false;
             installed_ = demo_bundle_directory(player_, release_);

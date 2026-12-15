@@ -5,9 +5,8 @@
 // extensions' overlays: the OA button, which opens the Library over the
 // darkened main menu (runtime_library.cpp) and wears a dot while updates
 // wait there, and beside it the Settings button, which opens Settings with
-// no Library under it. The other corner offers Kingdoms when installed.
-// Settings and the switch question appear on the OA layer
-// (oa_layer.hpp).
+// no Library under it. The medallion in the other corner also opens the
+// Library on Games.
 
 #include "engine_settings_menu_host.hpp"
 #include "engine_settings_state.hpp"
@@ -15,7 +14,6 @@
 #include "oa_layer.hpp"
 
 #include "oa/app/runtime.hpp"
-#include "oa/data/languages/interface_text.hpp"
 #include "oa/ui/settings/settings.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
@@ -455,13 +453,11 @@ int Runtime::EngineSettingsMenuHost::button_event(ScreenContext* context, void*)
         if (input.button != SDL_BUTTON_LEFT ||
             (!host.button_pressed && !host.settings_pressed && !host.switch_pressed))
             return 0;
-        // A press opens what its button opens when it is released over that
-        // button: the OA button the Library, on its Active tab,
-        // and the Settings button Settings, with no Library under it.
-        // Released elsewhere it does nothing.
-        const bool opens_library = host.button_pressed && over_library;
+        // Both medallions open Games, but the release must land on the
+        // same one that received the press.
+        const bool opens_library =
+            (host.button_pressed && over_library) || (host.switch_pressed && over_switch);
         const bool opens_settings = host.settings_pressed && over_settings;
-        const bool opens_switch = host.switch_pressed && over_switch;
         host.switch_pressed = false;
         host.button_pressed = false;
         host.settings_pressed = false;
@@ -469,8 +465,6 @@ int Runtime::EngineSettingsMenuHost::button_event(ScreenContext* context, void*)
             runtime.open_library(std::nullopt);
         else if (opens_settings)
             runtime.open_engine_settings_from_menu();
-        else if (opens_switch)
-            runtime.ask_game_switch();
         return 1;
     }
     default:
@@ -941,137 +935,6 @@ void Runtime::register_engine_settings_button() {
     // A refused overlay is recorded in the registry, and register_screens
     // reports it once every screen and overlay is in.
     overlay_register(&screens_, &button);
-}
-
-/// The shared question on the OA layer. As with Settings, the layer places
-/// it in the window, routes the pad and lists the controls to automation.
-struct Runtime::SwitchScreen final : LayerScreen {
-    explicit SwitchScreen(Runtime& owner) : runtime(owner) {}
-
-    Runtime& runtime;
-    games::Screen question = games::open_switch_box(games::GameShown::totala);
-    kit::ControlId pressed = kit::no_control;
-    uint64_t changes{};
-
-    [[nodiscard]] std::string_view name() const override { return "box-game-switch"; }
-
-    [[nodiscard]] LayerPlacement placement(const LayerView& view) const override {
-        return centred_placement(view, kCanvasWidth, kCanvasHeight);
-    }
-
-    [[nodiscard]] bool modal() const override { return true; }
-
-    [[nodiscard]] bool backdrop() const override { return true; }
-
-    [[nodiscard]] bool opaque() const override { return false; }
-
-    void draw(const kit::Canvas& canvas) const override { games::draw_screen(question, canvas); }
-
-    LayerAnswer answer(games::Action action) {
-        if (action == games::Action::confirm_switch) {
-            runtime.exit_requested_ = games::request_switch(action);
-            return LayerAnswer::close;
-        }
-        if (action == games::Action::cancel)
-            return LayerAnswer::close;
-        ++changes;
-        return LayerAnswer::redraw;
-    }
-
-    LayerAnswer pointer(ScreenInputKind kind, uint8_t button, kit::Point at, int32_t) override {
-        const auto hit = kit::hit(display_list(), at);
-        if (kind == ScreenInputKind::pointer_move) {
-            if (hit == kit::no_control || hit == question.focus)
-                return LayerAnswer::none;
-            question.focus = hit;
-            ++changes;
-            return LayerAnswer::redraw;
-        }
-        if (button != SDL_BUTTON_LEFT)
-            return LayerAnswer::none;
-        if (kind == ScreenInputKind::pointer_down) {
-            pressed = hit;
-            if (hit != kit::no_control)
-                question.focus = hit;
-            ++changes;
-            return LayerAnswer::redraw;
-        }
-        if (kind == ScreenInputKind::pointer_up && std::exchange(pressed, kit::no_control) == hit)
-            return answer(games::press_touch(question, at.x, at.y));
-        return LayerAnswer::none;
-    }
-
-    LayerAnswer key(kit::Key key, uint32_t) override {
-        switch (key) {
-        case kit::Key::enter:
-        case kit::Key::space:
-            return answer(games::press_key(question, games::Key::enter));
-        case kit::Key::escape:
-            return answer(games::press_key(question, games::Key::escape));
-        case kit::Key::tab:
-        case kit::Key::down:
-        case kit::Key::right:
-            return answer(games::press_key(question, games::Key::right));
-        case kit::Key::back_tab:
-        case kit::Key::up:
-        case kit::Key::left:
-            return answer(games::press_key(question, games::Key::left));
-        default:
-            return LayerAnswer::none;
-        }
-    }
-
-    [[nodiscard]] kit::DisplayList display_list() const override {
-        kit::DisplayList list;
-        for (int i = 0; i < question.control_count; ++i) {
-            const auto& control = question.controls[i];
-            kit::Control choice;
-            choice.id = i;
-            choice.name = std::string(name()) + "." + control.id;
-            choice.kind = kit::ControlKind::button;
-            choice.text = oa::data::languages::interface_text(control.label_key);
-            choice.description = oa::data::languages::interface_text(question.title);
-            choice.rect = {control.x, control.y, control.width, control.height};
-            list.controls.push_back(std::move(choice));
-            list.tab_order.push_back(i);
-        }
-        return list;
-    }
-
-    [[nodiscard]] kit::Interaction interaction() const override {
-        kit::Interaction result;
-        result.pressed = pressed;
-        result.focused = question.focus;
-        result.focus_shown = true;
-        return result;
-    }
-
-    LayerAnswer wheel(kit::Point, float) override { return LayerAnswer::none; }
-
-    LayerAnswer tick() override {
-        return runtime.screen_ == Screen::main_menu ? LayerAnswer::none : LayerAnswer::close;
-    }
-
-    [[nodiscard]] uint64_t revision() const override { return changes; }
-
-    void close(bool) override {}
-};
-
-void Runtime::ask_game_switch() {
-    const auto request = games::current_request();
-    if (screen_ != Screen::main_menu || oa::ui::frontend_dialogs::dialog_count() != 0 ||
-        oa_layer().find("box-game-switch"))
-        return;
-    switch (request.may_switch(games::GameShown::kingdoms)) {
-    case games::SwitchRefusal::missing_install:
-        exit_requested_ = games::request_switch(games::Action::locate);
-        return;
-    case games::SwitchRefusal::none:
-        break;
-    default:
-        return;
-    }
-    oa_layer().push(std::make_unique<SwitchScreen>(*this));
 }
 
 void Runtime::open_engine_settings_from_menu() {

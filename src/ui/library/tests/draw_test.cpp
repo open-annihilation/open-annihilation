@@ -740,7 +740,17 @@ void dress_command_line_mod(lib::Library& library) {
 /// @return the drawing
 Drawing draw_scene(const Scene& scene, const kit::Fonts& fonts) {
     lib::Library library = fixture::fixture_library();
-    if (scene.tab == lib::Tab::registries)
+    if (scene.tab == lib::Tab::games) {
+        library.inputs.queue.clear();
+        auto& rows = library.inputs.games.rows;
+        rows[0].playing = true;
+        rows[0].installed = true;
+        rows[0].version = "3.1c";
+        rows[2].installed = true;
+        rows[2].version = "4.0BB";
+        rows[3].installing = true;
+        rows[3].percent = 52;
+    } else if (scene.tab == lib::Tab::registries)
         dress_registries(library);
     else if (scene.tab == lib::Tab::languages)
         dress_languages(library);
@@ -949,6 +959,9 @@ int main(int argc, char** argv) {
     }
 
     const std::vector<Scene> scenes{
+        {"games-compact", window_of(640, 480, 100), false, lib::Tab::games},
+        {"games-regular", window_of(1920, 1080, 200), false, lib::Tab::games},
+        {"games-large", window_of(1280, 720, 100), false, lib::Tab::games},
         {"compact", window_of(640, 480, 100), false},
         {"regular", window_of(1920, 1080, 200), false},
         {"large", window_of(2560, 1440, 200), false},

@@ -382,7 +382,7 @@ inline constexpr uint32_t kept_library_wait_ms = 5000;
 /// What the Library showed when a switch of the mod from it ended a run.
 /// The next run opens it again with them.
 struct Runtime::LibraryReturn {
-    oa::ui::library::Tab tab{oa::ui::library::Tab::active}; ///< the tab shown
+    oa::ui::library::Tab tab{oa::ui::library::Tab::games}; ///< the tab shown
     /// Each tab's own filter, by Tab's order.
     std::array<oa::ui::library::Filter, oa::ui::library::tab_total> filters{};
     std::string tag{};                                  ///< the tag shown; empty for every tag

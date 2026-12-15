@@ -523,7 +523,8 @@ void overwrite(const std::filesystem::path& file, const Values& values) {
 }
 
 void remember_last_game(Values& values, std::string_view game_id) {
-    if (game_id != "totala" && game_id != "kingdoms")
+    if (game_id != "totala" && game_id != "kingdoms" && game_id != "totala-demo" &&
+        game_id != "kingdoms-demo")
         return;
     values[std::string(last_game_key)] = std::string(game_id);
 }
@@ -532,7 +533,8 @@ std::optional<std::string> last_game(const Values& values) {
     const auto found = values.find(std::string(last_game_key));
     if (found == values.end())
         return std::nullopt;
-    if (found->second == "totala" || found->second == "kingdoms")
+    if (found->second == "totala" || found->second == "kingdoms" ||
+        found->second == "totala-demo" || found->second == "kingdoms-demo")
         return found->second;
     return std::nullopt;
 }

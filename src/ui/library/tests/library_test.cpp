@@ -744,13 +744,16 @@ void test_tabs_filters_tags() {
     OA_CHECK_TEXT(lib::state_text(State::playing), "Playing");
 }
 
-void test_opens_on_active() {
+void test_opens_on_games() {
     lib::Inputs inputs = base_inputs();
     inputs.listings.push_back(listing(core, Kind::mod, "alpha-mod", "Alpha Mod"));
     lib::Library library;
     lib::refresh(library, inputs);
-    // A Library opens on Active, which lists no entry and selects none.
-    OA_CHECK(library.tab == lib::Tab::active);
+    // Games has its own rows and selects no package.
+    OA_CHECK(library.tab == lib::Tab::games);
+    OA_CHECK(lib::tab_count(library, lib::Tab::games) == 0);
+    OA_CHECK_TEXT(lib::tab_text(lib::Tab::games, true), "Games");
+    OA_CHECK_TEXT(lib::tab_text(lib::Tab::games, false), "Games");
     OA_CHECK(library.visible.empty() && !library.selected);
     lib::open_details(library);
     OA_CHECK(!library.details_open);
@@ -4349,12 +4352,13 @@ void test_command_line_lock() {
 }
 
 void test_mutators() {
-    // Replays sits second, under Active. Mutators sits between Maps and
+    // Replays sits third, under Active. Mutators sits between Maps and
     // Brains, Brains between Mutators and Keys, and Keys between Brains and
     // Languages. Updates still opens on Updates; Mutators, Brains and Keys
     // open on All. Each of those tabs keeps its full word.
-    OA_CHECK(lib::tab_total == 10);
+    OA_CHECK(lib::tab_total == 11);
     const lib::Tab order[] = {
+        lib::Tab::games,
         lib::Tab::active,
         lib::Tab::replays,
         lib::Tab::mods,
@@ -6353,7 +6357,7 @@ const lib::ReplayRow& replay_at(const lib::Library& library, std::string_view pa
 void test_replays() {
     using paths = std::vector<std::string>;
     lib::Library library = screen_fixture::replay_library();
-    // Replays sits second and counts this month's replays.
+    // Replays sits third and counts this month's replays.
     OA_CHECK(lib::tab_count(library, lib::Tab::replays) == 6);
     OA_CHECK_TEXT(lib::tab_text(lib::Tab::replays, false), "Replays");
     OA_CHECK(library.visible.empty() && !library.selected);
@@ -6982,7 +6986,7 @@ int main() {
     test_installed_never_blocked();
     test_registries();
     test_tabs_filters_tags();
-    test_opens_on_active();
+    test_opens_on_games();
     test_new_filter();
     test_active_setup();
     test_order_without_search();

@@ -3,10 +3,16 @@
 
 #include "oa/ui/settings/settings.hpp"
 
+#include "settings_dialog.hpp"
+
+#include "oa/data/languages/interface_text.hpp"
+
 #include <algorithm>
 #include <string_view>
 
 namespace oa::ui::settings {
+using oa::data::languages::interface_text;
+
 namespace {
 
 kit::ToneSet tone_of(GameShown game) noexcept {
@@ -99,24 +105,31 @@ SwitchRefusal OpenRequest::may_switch(GameShown target) const noexcept {
     return SwitchRefusal::none;
 }
 
-bool request_switch(Action action) {
-    if (!hooks.switch_game)
-        return false;
-    const auto reason = hooks.request.may_switch(other_game(hooks.request.playing));
-    switch (reason) {
-    case SwitchRefusal::none:
-        if (action != Action::confirm_switch)
-            return false;
-        break;
-    case SwitchRefusal::missing_install:
-        if (action != Action::locate)
-            return false;
-        break;
-    default:
-        return false;
+library::Games current_games() {
+    library::Games games;
+    if (hooks.read)
+        games = hooks.read(hooks.context);
+    else {
+        const bool ta = hooks.request.playing == GameShown::totala;
+        games.rows[0].playing = ta;
+        games.rows[2].playing = !ta;
+        games.rows[0].installed = ta || hooks.request.both_installed;
+        games.rows[2].installed = !ta || hooks.request.both_installed;
     }
-    hooks.switch_game(hooks.context);
-    return true;
+    games.command_line_chose = hooks.request.command_line_chose;
+    return games;
+}
+
+bool press_game(library::GameSlot game, bool in_match, const library::Games& games) {
+    if (!hooks.press || in_match || hooks.request.during_match || hooks.request.command_line_chose)
+        return false;
+    const auto& row = games.rows.at(static_cast<size_t>(game));
+    if (row.playing || (!row.installing &&
+                        std::any_of(games.rows.begin(), games.rows.end(), [](const auto& other) {
+                            return other.installing;
+                        })))
+        return false;
+    return hooks.press(hooks.context, game);
 }
 
 Screen open_choose_game(bool ta_ready, bool kingdoms_ready, bool phone) {
@@ -138,60 +151,6 @@ Screen open_choose_game(bool ta_ready, bool kingdoms_ready, bool phone) {
     return screen;
 }
 
-Screen open_switch_box(GameShown leaving) {
-    const kit::ToneSet tone = tone_of(leaving);
-    kit::set_active_tone_set(tone);
-    Screen screen;
-    screen.id = "oa_box_game_switch";
-    screen.tone = tone;
-    if (leaving == GameShown::kingdoms) {
-        screen.title = "Switch to Total Annihilation?";
-        screen.message = "Kingdoms closes. Total Annihilation starts at its main menu. Each "
-                         "game keeps its own settings, saved games and recordings.";
-    } else {
-        screen.title = "Switch to Total Annihilation: Kingdoms?";
-        screen.message = "Total Annihilation closes. Total Annihilation: Kingdoms starts at its "
-                         "main menu. Each game keeps its own settings, saved games and recordings.";
-    }
-    add_button(screen, "cancel", 140, 270, "Cancel", Action::cancel);
-    add_button(screen, "ok", 320, 270, "OK", Action::confirm_switch);
-    return screen;
-}
-
-Screen open_games(const OpenRequest& request) {
-    const kit::ToneSet tone = tone_of(request.playing);
-    kit::set_active_tone_set(tone);
-    Screen screen;
-    screen.id = "oa_settings__games";
-    screen.tone = tone;
-    screen.title = "Games";
-    screen.playing_badge = "Playing";
-    const auto reason = request.may_switch(other_game(request.playing));
-    if (reason == SwitchRefusal::during_match)
-        screen.locked = "Locked during a game. Switch games from the main menu.";
-    if (reason == SwitchRefusal::command_line)
-        screen.locked = "The command line chose this run's game.";
-    screen.playing = request.playing;
-    // An explicit start bypasses discovery of the other game's files.
-    const bool locate = reason == SwitchRefusal::missing_install;
-    if (locate)
-        screen.message = "Not set up";
-    const bool ta = request.playing == GameShown::totala;
-    const char* missing = request.phone ? "Set up…" : "Locate…";
-    const auto action = locate ? Action::locate : Action::play_this_game;
-    add_button(
-        screen,
-        ta ? "kingdoms-play" : "totala-play",
-        360,
-        210,
-        locate ? missing : "Play this game",
-        screen.locked ? Action::none : action
-    );
-    screen.controls[0].width = 196;
-    add_button(screen, "cancel", 240, 330, "Cancel", Action::cancel);
-    return screen;
-}
-
 Screen open_menu(const char* menu, const OpenRequest& request) {
     const bool kingdoms_menu = std::string_view(menu) != "oa_ta_main_menu";
     const auto shown = kingdoms_menu ? GameShown::kingdoms : GameShown::totala;
@@ -207,15 +166,30 @@ Screen open_menu(const char* menu, const OpenRequest& request) {
     const bool offer_switch = state.may_switch(other_game(shown)) == SwitchRefusal::none;
     if (!pause_menu)
         screen.exit_caption = "Exit to the system";
-    if (offer_switch) {
-        const char* label =
-            kingdoms_menu ? "Play Total Annihilation" : "Play Total Annihilation: Kingdoms";
-        add_mark(screen, "game-switch", 12, 384, 32, label, Action::ask_switch);
+    if (kingdoms_menu && !pause_menu) {
+        screen.kingdoms_main_menu = true;
+        constexpr int side = 32;
+        constexpr kit::Point books{548, 66}, gear{596, 66}, game{12, 390};
+        if (offer_switch)
+            add_mark(
+                screen,
+                "game-switch",
+                game.x,
+                game.y,
+                side,
+                "Total Annihilation",
+                Action::confirm_switch
+            );
+        add_mark(screen, "library", books.x, books.y, side, "Library", Action::open_library);
+        add_mark(screen, "settings", gear.x, gear.y, side, "Settings", Action::open_settings);
+        return screen;
     }
+    if (offer_switch)
+        add_mark(screen, "game-switch", 12, 384, 32, "Games", Action::open_library);
     const int mark = pause_menu ? 24 : 32;
     const int x = pause_menu ? 402 : 596;
     const int y = pause_menu ? 214 : 384;
-    add_mark(screen, "settings", x, y, mark, "Open Annihilation settings", Action::open_settings);
+    add_mark(screen, "library", x, y, mark, "Library", Action::open_library);
     return screen;
 }
 
@@ -274,53 +248,198 @@ bool targets_fit(const Screen& screen) noexcept {
     return true;
 }
 
-void Overlay::open_menu(const char* name) {
+Overlay::Overlay() = default;
+Overlay::~Overlay() = default;
+
+void Overlay::open_menu(const char* name, kit::Point size) {
+    viewport_ = hooks.viewport.x && hooks.viewport.y ? hooks.viewport : size;
     request_ = current_request();
     request_.during_match = f2_menu(name);
-    page_ = Page::menu;
     switching_ = false;
     menu_ = settings::open_menu(name, request_);
     menu_.focus = -1;
-    screen_ = menu_;
+    show_menu();
     if (!fonts_)
         fonts_ = oa::platform::text_font::FontStack::open(
             oa::platform::text_font::bundled_font_directory()
         );
 }
 
-bool Overlay::handle(Action action) {
-    switch (action) {
-    case Action::open_settings:
-        page_ = Page::games;
-        screen_ = open_games(request_);
-        break;
-    case Action::ask_switch:
-    case Action::play_this_game:
-        from_games_ = page_ == Page::games;
-        screen_ = open_switch_box(request_.playing);
-        page_ = Page::question;
-        break;
-    case Action::locate:
-    case Action::confirm_switch:
-        switching_ = request_switch(action);
-        break;
-    case Action::cancel:
-        if (page_ == Page::question && from_games_) {
-            screen_ = open_games(request_);
-            page_ = Page::games;
-        } else {
-            page_ = Page::menu;
-            screen_ = menu_;
-        }
-        break;
-    default:
-        return modal();
+void Overlay::show_menu() {
+    model_.reset();
+    settings_open_ = false;
+    question_.reset();
+    list_ = {};
+    screen_ = menu_;
+    if (!screen_.kingdoms_main_menu)
+        return;
+    for (int i = 0; i < screen_.control_count; ++i) {
+        const auto& mark = screen_.controls[i];
+        kit::Control button;
+        button.id = i;
+        button.kind = kit::ControlKind::button;
+        button.rect = {mark.x, mark.y, mark.width, mark.height};
+        button.name = mark.id;
+        button.text = interface_text(mark.label_key);
+        if (mark.action == Action::confirm_switch)
+            button.label = interface_text("Play Total Annihilation");
+        else if (mark.action == Action::open_settings)
+            button.label = interface_text("Open Annihilation settings");
+        else
+            button.label = button.text + " / " + std::string(interface_text("Games"));
+        list_.tab_order.push_back(i);
+        list_.controls.push_back(std::move(button));
+    }
+}
+
+std::string Overlay::help_text(const std::string& fallback) const {
+    if (!screen_.kingdoms_main_menu || screen_.focus < 0)
+        return fallback;
+    return list_.controls.at(static_cast<size_t>(screen_.focus)).text;
+}
+
+bool Overlay::refresh_settings(bool close) {
+    if (close)
+        show_menu();
+    else
+        list_ = settings_->layout();
+    return true;
+}
+
+bool Overlay::answer(kit::QuestionAnswer answer) {
+    if (answer.action == kit::QuestionAction::answered) {
+        if (answer.button == question_->primary_button)
+            switching_ =
+                press_game(library::GameSlot::totala, request_.during_match, current_games());
+        if (!switching_)
+            show_menu();
     }
     return true;
 }
 
+bool Overlay::handle(Action action) {
+    if (action == Action::cancel && screen_.kingdoms_main_menu) {
+        screen_.focus = -1;
+        return true;
+    }
+    if (action != Action::open_library && action != Action::open_settings &&
+        action != Action::confirm_switch)
+        return false;
+    if (screen_.kingdoms_main_menu)
+        menu_.focus = screen_.focus;
+    screen_ = {};
+    screen_.tone = menu_.tone;
+    if (action == Action::open_settings) {
+        screen_.id = "oa_settings";
+        if (!settings_)
+            settings_ = std::make_unique<SettingsDialog>();
+        settings_open_ = true;
+        settings_->open(viewport_, fonts_.get());
+        return refresh_settings(false);
+    }
+    if (action == Action::confirm_switch) {
+        screen_.id = "oa_confirm_switch";
+        question_ = std::make_unique<kit::Question>();
+        auto& prompt = *question_;
+        prompt.word = "game-switch";
+        prompt.title = interface_text("Switch to Total Annihilation?");
+        prompt.lead = interface_text(
+            "Kingdoms closes. Total Annihilation starts at its main menu. Each game keeps its own "
+            "settings, saved games and recordings."
+        );
+        prompt.buttons = {
+            {std::string(interface_text("Cancel")), false, "cancel"},
+            {std::string(interface_text("Play")), true, "play"}
+        };
+        prompt.primary_button = 1;
+        prompt.marked = prompt.cancel_button;
+        question_fonts_.modern = fonts_.get();
+        prompt.size_class = question_fonts_.size_class =
+            kit::size_class_of(viewport_.x, viewport_.y);
+        const auto placed = kit::place_question(prompt, &question_fonts_);
+        question_height_ = placed.height;
+        origin_ = {(viewport_.x - placed.width) / 2, (viewport_.y - placed.height) / 2};
+        list_ = kit::question_list(prompt, &question_fonts_);
+        return true;
+    }
+    model_ = std::make_unique<library::Library>();
+    model_->text.shown = [](void*, std::string_view word) {
+        return oa::data::languages::interface_text(word);
+    };
+    model_->inputs.in_match = request_.during_match;
+    model_->inputs.games = current_games();
+    model_->inputs.games.only_section = true;
+    state_ = {};
+    library::focus_tab_search(*model_, state_);
+    screen_.id = "oa_library";
+    if (request_.during_match)
+        screen_.locked = "Switch games from the main menu.";
+    else if (request_.command_line_chose)
+        screen_.locked = "The command line chose this run's game.";
+    layout();
+    return true;
+}
+
+void Overlay::layout() {
+    const auto frame = kit::frame_of({viewport_.x, viewport_.y});
+    const auto size = library::window_size(frame);
+    origin_ = {(viewport_.x - size.x) / 2, (viewport_.y - size.y) / 2};
+    kit::Fonts fonts;
+    fonts.modern = fonts_.get();
+    fonts.size_class = frame.size_class;
+    list_ = library::library_layout(*model_, state_, frame, fonts);
+    kit::focus_opened(state_.interaction, list_, false);
+}
+
+bool Overlay::update() {
+    if (!model_)
+        return false;
+    auto games = current_games();
+    games.only_section = true;
+    if (games == model_->inputs.games)
+        return false;
+    model_->inputs.games = std::move(games);
+    layout();
+    return true;
+}
+
+bool Overlay::take(const library::ScreenResult& result) {
+    if (result.action == library::Action::close) {
+        show_menu();
+        return true;
+    }
+    if (result.game)
+        switching_ = press_game(*result.game, request_.during_match, model_->inputs.games);
+    if (result.redraw || result.game)
+        layout();
+    return true;
+}
+
 bool Overlay::key(Key key) {
-    if (!modal() && screen_.focus < 0) {
+    if (modal()) {
+        constexpr kit::Key mapped[]{
+            kit::Key::up,
+            kit::Key::down,
+            kit::Key::left,
+            kit::Key::right,
+            kit::Key::tab,
+            kit::Key::enter,
+            kit::Key::escape
+        };
+        const auto pressed = mapped[static_cast<size_t>(key)];
+        if (settings_open_)
+            return refresh_settings(settings_->key(pressed));
+        if (question_)
+            return answer(kit::question_key(*question_, pressed));
+        return take(library::library_key(*model_, state_, list_, pressed));
+    }
+    if (screen_.focus < 0) {
+        if (screen_.kingdoms_main_menu) {
+            if (key == Key::enter || key == Key::escape)
+                return false;
+            screen_.focus = key == Key::left || key == Key::up ? screen_.control_count - 1 : 0;
+            return true;
+        }
         if (key != Key::left && key != Key::right)
             return false;
         screen_.focus = key == Key::left ? 0 : screen_.control_count - 1;
@@ -347,15 +466,37 @@ bool Overlay::pad(PadButton button) {
     return false;
 }
 
+bool Overlay::pointer(library::PointerKind kind, int x, int y) {
+    if (settings_open_)
+        return refresh_settings(settings_->pointer(kind, x, y));
+    if (question_) {
+        const kit::Point point{x - origin_.x, y - origin_.y};
+        const auto handle_pointer = kind == library::PointerKind::down ? kit::question_pointer_down
+                                    : kind == library::PointerKind::up ? kit::question_pointer_up
+                                                                       : kit::question_pointer_move;
+        return answer(handle_pointer(*question_, point, question_height_, &question_fonts_));
+    }
+    return take(
+        library::library_pointer(*model_, state_, list_, kind, 1, {x - origin_.x, y - origin_.y}, 0)
+    );
+}
+
+bool Overlay::release(int x, int y) {
+    return modal() && pointer(library::PointerKind::up, x, y);
+}
+
 bool Overlay::hover(int x, int y) {
+    if (modal())
+        return pointer(library::PointerKind::move, x, y);
     const int before = screen_.focus;
-    if (!modal())
-        screen_.focus = -1;
+    screen_.focus = -1;
     static_cast<void>(press_touch(screen_, x, y));
     return before != screen_.focus;
 }
 
 bool Overlay::touch(int x, int y) {
+    if (modal())
+        return pointer(library::PointerKind::down, x, y);
     return handle(press_touch(screen_, x, y));
 }
 

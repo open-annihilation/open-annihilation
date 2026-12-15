@@ -24,6 +24,11 @@ set_property(SOURCE src/updates.cpp src/download_api.cpp APPEND PROPERTY COMPILE
   "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 
 if(BUILD_TESTING)
+  # The Library's offline check serves the same signed listing as Game files.
+  add_library(oa-app-content-demo-fixture INTERFACE)
+  add_library(oa::app::content_demo_fixture ALIAS oa-app-content-demo-fixture)
+  target_include_directories(oa-app-content-demo-fixture INTERFACE tests)
+
   add_executable(oa-app-content-refresh-rules-test tests/refresh_rules_test.cpp)
   target_link_libraries(oa-app-content-refresh-rules-test PRIVATE oa-app-content oa-test-support)
   add_test(NAME app-content-refresh-rules COMMAND oa-app-content-refresh-rules-test)

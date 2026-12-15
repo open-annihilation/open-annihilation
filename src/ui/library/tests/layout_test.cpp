@@ -12,7 +12,7 @@
 // refresh icon is present and SETTINGS is not a footer button; Tab
 // follows the declared order and the arrows reach every control that takes
 // the focus; the names are step 8's and unique; every text fits, and the
-// Rules fact is shown whole. The Active tab is first, has no catalogue
+// Rules fact is shown whole. Games comes first. Active has no catalogue
 // search and no filters, and its tiles are top-aligned, with UNLOAD MOD on
 // the mod tile. Its maps search sits on the MAPS heading.
 // Then the keys, the controller's
@@ -251,11 +251,11 @@ int declared_place(std::string_view name) {
     // menus, so they share that place rather than the card's actions.
     if (name == "library.action.sign-in" || name == "library.action.sign-out")
         return 3;
-    if (name == "library.action" || starts(name, "library.action.") ||
-        name == "library.active.unload" || name == "library.active.search" ||
-        name == "library.active.change" || name == "library.active.keys.change" ||
-        starts(name, "library.active.expansion.") || starts(name, "library.active.from.") ||
-        starts(name, "library.detail.tag."))
+    if (starts(name, "library.games.") || name == "library.action" ||
+        starts(name, "library.action.") || name == "library.active.unload" ||
+        name == "library.active.search" || name == "library.active.change" ||
+        name == "library.active.keys.change" || starts(name, "library.active.expansion.") ||
+        starts(name, "library.active.from.") || starts(name, "library.detail.tag."))
         return 4;
     if (starts(name, "library.registry."))
         return 5;
@@ -388,9 +388,11 @@ std::vector<std::string> order_problems(const kit::DisplayList& list) {
 /// @return true when it is
 bool designed_name(const std::string& name) {
     static const std::regex pattern(
-        "library\\.(tab\\.(active|replays|mods|maps|mutators|brains|keys|languages|updates|"
+        "library\\.(tab\\.(games|active|replays|mods|maps|mutators|brains|keys|languages|updates|"
         "registries|"
         "scroll-left|scroll-right)|"
+        "games\\.(lock|verification|(totala|totala-demo|kingdoms|kingdoms-demo)\\.(name|state|play|"
+        "locate|install|cancel))|"
         "search|filter|"
         "filter\\.(all|new|installed|updates|this-month|older|kept|imported|tag-[a-z0-9-]+)|"
         "tag\\.[a-z0-9-]+|tags|tags\\.[a-z0-9-]"
@@ -834,7 +836,7 @@ void check_frame(const fixture::NamedFrame& named) {
     const std::string updates_count = std::to_string(lib::update_count(library));
     OA_CHECK(updates_tab != nullptr && updates_tab->text == "Updates (" + updates_count + ")");
 
-    // The Active tab: first, no catalogue search, no filters and no list.
+    // The Active tab: no catalogue search, no filters and no list.
     // Its lines are labels. Tab reaches the tabs, UNLOAD MOD, CHANGE… on
     // the layout in use, the maps search, each map's From link while that
     // link shows, and the footer's buttons.
@@ -1111,10 +1113,10 @@ void larger_classes_show_more() {
     OA_CHECK(fixture::named(compact, "library.filter.all") != nullptr);
     OA_CHECK(fixture::named(compact, "library.filter") == nullptr);
     // The tabs keep their full names. The tabs are the first stop, entered
-    // at Active, and the close mark is last, after the footer.
+    // at Games, and the close mark is last, after the footer.
     OA_CHECK(!compact.tab_order.empty());
     const kit::Control* first_part = order_control(compact, compact.tab_order.front());
-    OA_CHECK(first_part != nullptr && first_part->name == "library.tab.active");
+    OA_CHECK(first_part != nullptr && first_part->name == "library.tab.games");
     const kit::Control* last_stop = kit::control_of(compact, compact.tab_order.back());
     OA_CHECK(last_stop != nullptr && last_stop->name == "library.close-x");
     const kit::Control* languages = fixture::named(compact, "library.tab.languages");
@@ -1370,7 +1372,13 @@ void tab_commands_change_tabs() {
     OA_CHECK(library.tab == lib::Tab::active);
     list = laid_out(library, state, regular);
     static_cast<void>(lib::library_command(library, state, list, lib::ScreenCommand::previous_tab));
+    OA_CHECK(library.tab == lib::Tab::games);
+    list = laid_out(library, state, regular);
+    static_cast<void>(lib::library_command(library, state, list, lib::ScreenCommand::previous_tab));
     OA_CHECK(library.tab == lib::Tab::registries);
+    list = laid_out(library, state, regular);
+    static_cast<void>(lib::library_command(library, state, list, lib::ScreenCommand::next_tab));
+    OA_CHECK(library.tab == lib::Tab::games);
     list = laid_out(library, state, regular);
     static_cast<void>(lib::library_command(library, state, list, lib::ScreenCommand::next_tab));
     OA_CHECK(library.tab == lib::Tab::active);
@@ -1675,6 +1683,156 @@ lib::ScreenResult click(
         lib::library_pointer(library, state, list, lib::PointerKind::down, 1, at, finger_reach)
     );
     return lib::library_pointer(library, state, list, lib::PointerKind::up, 1, at, finger_reach);
+}
+
+/// Checks the four games, target sizes, switching lock and installation
+/// through the same controls a pointer, keyboard or pad presses.
+void games_are_the_first_section() {
+    for (const auto& frame : fixture::frames()) {
+        lib::Library library;
+        auto& rows = library.inputs.games.rows;
+        rows[0].installed = true;
+        rows[0].playing = true;
+        rows[0].version = "3.1c";
+        rows[2].installed = true;
+        rows[2].version = "4.0BB";
+        lib::ScreenState state;
+        lib::focus_tab_search(library, state);
+        const auto lay_out = [&]() {
+            auto list = laid_out(library, state, frame.frame);
+            OA_EXPECT_NONE(
+                fixture::outside_window(list, lib::window_size(frame.frame)), frame.name
+            );
+            OA_EXPECT_NONE(meeting_controls(list), frame.name);
+            OA_EXPECT_NONE(order_problems(list), frame.name);
+            OA_EXPECT_NONE(name_problems(list), frame.name);
+            OA_EXPECT_NONE(fixture::texts_not_fitting(list, fonts()), frame.name);
+            return list;
+        };
+        auto list = lay_out();
+        const auto control = [&](std::string_view name) {
+            const auto* found = fixture::named(list, name);
+            OA_CHECK(found != nullptr);
+            return found == nullptr ? kit::Control{} : *found;
+        };
+        OA_CHECK(control("library.tab.games").checked);
+        OA_CHECK(state.interaction.focused == id_of(list, "library.tab.games"));
+        OA_CHECK(!lib::focused_field(state, list));
+        OA_CHECK(fixture::named(list, "library.search") == nullptr);
+        OA_CHECK(fixture::named(list, "library.details") == nullptr);
+        OA_CHECK(fixture::named(list, "library.filter.all") == nullptr);
+        OA_CHECK(fixture::named(list, "library.games.totala.play") == nullptr);
+        OA_CHECK(shows_pill(list, "Playing"));
+        OA_CHECK(control("library.games.totala.state").text == "Playing · 3.1c");
+        OA_CHECK(control("library.games.kingdoms.state").text == "Installed · 4.0BB");
+        OA_CHECK(control("library.games.kingdoms-demo.state").text == "Not installed");
+        constexpr std::array names{
+            "Total Annihilation",
+            "Total Annihilation Demo",
+            "Total Annihilation: Kingdoms",
+            "Total Annihilation: Kingdoms Demo"
+        };
+        int32_t previous = 0;
+        std::size_t index = 0;
+        for (const auto* id : {"totala", "totala-demo", "kingdoms", "kingdoms-demo"}) {
+            const auto name = control("library.games." + std::string(id) + ".name");
+            OA_CHECK(name.text == names[index]);
+            OA_CHECK(words_in(list, name.rect) == names[index]);
+            OA_CHECK(!name.focusable && !name.enabled && name.rect.y > previous);
+            previous = name.rect.y;
+            ++index;
+        }
+        constexpr std::array actions{
+            "library.games.totala-demo.install",
+            "library.games.kingdoms.play",
+            "library.games.kingdoms-demo.install"
+        };
+        for (const auto* name : actions) {
+            const auto button = control(name);
+            OA_CHECK(button.enabled && button.focusable);
+            OA_CHECK(button.rect.width >= 44 && button.rect.height >= 44);
+            const auto& metrics = kit::metrics_of(frame.frame.size_class);
+            OA_CHECK(std::any_of(list.items.begin(), list.items.end(), [&](const auto& item) {
+                const auto* look = std::get_if<kit::ButtonLook>(&item.look);
+                return item.control == button.id && look && look->font == kit::FontRole::regular &&
+                       look->style == kit::ButtonStyle::plain &&
+                       item.rect.height == metrics.control_height &&
+                       item.rect.width >= 2 * metrics.control_height &&
+                       item.rect.y + item.rect.height / 2 == button.rect.y + button.rect.height / 2;
+            }));
+            OA_CHECK(kit::hit(list, {button.rect.x, button.rect.y}) == button.id);
+            OA_CHECK(button.label.starts_with(button.text + " · Total Annihilation"));
+            OA_CHECK(!button.description.empty());
+        }
+        OA_CHECK(lib::library_key(library, state, list, kit::Key::tab).redraw);
+        OA_CHECK(state.interaction.focused == id_of(list, actions[0]));
+        OA_CHECK(lib::library_key(library, state, list, kit::Key::down).redraw);
+        OA_CHECK(
+            lib::library_key(library, state, list, kit::Key::enter).game == lib::GameSlot::kingdoms
+        );
+        OA_CHECK(click(library, state, list, actions[0], 12).game == lib::GameSlot::totala_demo);
+        OA_CHECK(click(library, state, list, actions[2]).game == lib::GameSlot::kingdoms_demo);
+        rows[3].installing = true;
+        rows[3].percent = 37;
+        list = lay_out();
+        OA_CHECK(control("library.games.kingdoms-demo.state").text == "Downloading · 37%");
+        OA_CHECK(std::any_of(list.items.begin(), list.items.end(), [](const auto& item) {
+            const auto* bar = std::get_if<kit::ProgressLook>(&item.look);
+            return bar != nullptr && bar->done == 37 && bar->whole == 100;
+        }));
+        OA_CHECK(!control(actions[0]).enabled && !control(actions[1]).enabled);
+        OA_CHECK(
+            click(library, state, list, "library.games.kingdoms-demo.cancel", 12).game ==
+            lib::GameSlot::kingdoms_demo
+        );
+        rows[3].status = "Enter this code on the verification page.";
+        rows[3].verification = "downloads.example.net/verify · HXQ7-4KP2";
+        list = lay_out();
+        OA_CHECK(control("library.games.verification").text == rows[3].verification);
+        const auto point = centre_of(control("library.games.kingdoms-demo.cancel"));
+        std::ignore =
+            lib::library_pointer(library, state, list, lib::PointerKind::down, 1, point, 0);
+        rows[3] = {};
+        rows[3].installed = true;
+        list = lay_out();
+        OA_CHECK(
+            !lib::library_pointer(library, state, list, lib::PointerKind::up, 1, point, 0).game
+        );
+        rows[3] = {};
+        rows[3].error = "Core Prime is unavailable.";
+        list = lay_out();
+        OA_CHECK(control("library.games.kingdoms-demo.state").text == "Core Prime is unavailable.");
+        OA_CHECK(control(actions[2]).enabled);
+        rows[3] = {};
+        library.inputs.in_match = true;
+        list = lay_out();
+        OA_CHECK(control("library.games.lock").text == "Switch games from the main menu.");
+        for (const auto* name : actions) {
+            OA_CHECK(!control(name).enabled);
+            OA_CHECK(!click(library, state, list, name, 12).game);
+        }
+        library.inputs.in_match = false;
+        rows[2] = {};
+        rows[1].installed = true;
+        list = lay_out();
+        OA_CHECK(control("library.games.kingdoms.state").text == "Files not found");
+        OA_CHECK(
+            click(library, state, list, "library.games.kingdoms.locate").game ==
+            lib::GameSlot::kingdoms
+        );
+        OA_CHECK(
+            click(library, state, list, "library.games.totala-demo.play").game ==
+            lib::GameSlot::totala_demo
+        );
+        library.inputs.games.only_section = true;
+        library.inputs.games.command_line_chose = true;
+        list = lay_out();
+        OA_CHECK(!control("library.games.kingdoms.locate").enabled);
+        OA_CHECK(fixture::named(list, "library.tab.active") == nullptr);
+        OA_CHECK(fixture::named(list, "library.refresh") == nullptr);
+        OA_CHECK(!lib::library_command(library, state, list, lib::ScreenCommand::next_tab).redraw);
+        OA_CHECK(library.tab == lib::Tab::games);
+    }
 }
 
 /// At Compact, with no mod played, a click on the base-game row opens its
@@ -2188,6 +2346,12 @@ void filters_and_tags() {
     OA_CHECK(new_item != nullptr && new_item->text == "New (3)");
     OA_EXPECT_NONE(name_problems(list), "section list");
     OA_EXPECT_NONE(fixture::texts_not_fitting(list, fonts()), "section list");
+    // The extra Games section leaves the lower filters below Compact's fold.
+    OA_CHECK(
+        all_item != nullptr &&
+        lib::library_wheel(library, state, list, centre_of(*all_item), -3.0F).redraw
+    );
+    list = laid_out(library, state, all[0].frame);
     static_cast<void>(click(library, state, list, "library.filter.installed"));
     OA_CHECK(lib::shown_filter(library) == lib::Filter::installed);
     // Each tab keeps its own: Updates still opens on Updates, and Mods keeps Installed.
@@ -2310,7 +2474,7 @@ void active_base_game_is_a_tile() {
     inputs.content.files_differ = 0;
     lib::Library library;
     lib::refresh(library, std::move(inputs));
-    OA_CHECK(library.tab == lib::Tab::active);
+    lib::set_tab(library, lib::Tab::active);
     for (const fixture::NamedFrame& named : {all[0], all[1], all[2]}) {
         lib::ScreenState state;
         const kit::DisplayList list = laid_out(library, state, named.frame);
@@ -2382,6 +2546,10 @@ void the_base_chooser_names_its_rows() {
     OA_CHECK(demo != nullptr && demo->enabled);
     OA_CHECK(cancel != nullptr && cancel->text == "Cancel");
     OA_CHECK(use != nullptr && use->text == "Use this game");
+    OA_CHECK(
+        use && cancel && use->rect.height == kit::regular_metrics.control_height &&
+        cancel->rect.height == use->rect.height
+    );
     OA_CHECK(text_item(list, "Base game") != nullptr);
     OA_CHECK(text_item(list, "Not added") != nullptr || shows_pill(list, "Not added"));
     lib::mark_base_game(library, "totala-demo");
@@ -2466,7 +2634,7 @@ void active_tab_takes_nothing_and_scrolls() {
     inputs.map_packs.push_back(std::move(many));
     lib::Library library;
     lib::refresh(library, std::move(inputs));
-    OA_CHECK(library.tab == lib::Tab::active);
+    lib::set_tab(library, lib::Tab::active);
     lib::ScreenState state;
     kit::DisplayList list = laid_out(library, state, compact);
     OA_EXPECT_NONE(fixture::outside_window(list, {480, 324}), "active, many maps");
@@ -3389,11 +3557,13 @@ void base_badge_is_nearest_and_tabs_are_bracketed() {
     const kit::DisplayList active = laid_out(library, {}, compact);
     OA_CHECK(text_item(active, "3.1") == nullptr);
     const renderer::RgbaPicture* tile = nullptr;
-    // The section list's Replays entry draws its film as a picture of its own.
+    // Section icons are pictures too.
     const kit::Control* replays_tab = fixture::named(active, "library.tab.replays");
+    const kit::Control* games_tab = fixture::named(active, "library.tab.games");
     for (const kit::Item& item : active.items) {
         if (item.role != kit::Role::picture ||
-            (replays_tab != nullptr && item.control == replays_tab->id))
+            (replays_tab != nullptr && item.control == replays_tab->id) ||
+            (games_tab != nullptr && item.control == games_tab->id))
             continue;
         const auto* drawn = std::get_if<kit::PictureLook>(&item.look);
         if (drawn == nullptr || drawn->picture.pixels.data() == quarters.data())
@@ -4777,7 +4947,9 @@ void wordy_tabs_take_the_row_over_the_search() {
                 named.name + (wordy ? " wordy tabs" : " tabs")
             );
             for (const std::string_view word :
-                 {"active",
+                 {"games",
+                  "active",
+                  "replays",
                   "mods",
                   "maps",
                   "mutators",
@@ -7060,7 +7232,7 @@ void a_chosen_entry_scrolls_out_of_the_section_list() {
     settle();
     const kit::Control* maps_tab = fixture::named(list, "library.tab.maps");
     OA_CHECK(maps_tab != nullptr && state.interaction.focused == maps_tab->id);
-    // Active, Replays, Mods, Maps, then six more to Registries.
+    // Games, Active, Replays, Mods, Maps, then six more to Registries.
     for (int32_t step = 0; step < 6; ++step) {
         OA_CHECK(lib::library_key(library, state, list, kit::Key::down).redraw);
         settle();
@@ -7270,7 +7442,7 @@ void opening_a_tab_focuses_its_search() {
     OA_CHECK(opened.interaction.focus_shown && opened.interaction.focused != kit::no_control);
 }
 
-/// The Replays section at every size: second in the section list with its
+/// The Replays section at every size: third in the section list with its
 /// count, its four filters, the kind and sort menus, a row a list item read
 /// as its whole line, and the card's WATCH, EXPORT, KEEP, DELETE and OPEN
 /// FOLDER, or at Compact the replay's own page. WATCH and KEEP ask for the
@@ -7299,8 +7471,9 @@ void replays_section_lays_out() {
                 tabs = &composite;
         OA_CHECK(
             tabs != nullptr && list.tab_order.size() > 1 && list.tab_order[0] == tabs->id &&
-            tabs->parts.size() > 1 && tabs->parts[0] == id_of(list, "library.tab.active") &&
-            tabs->parts[1] == id_of(list, "library.tab.replays")
+            tabs->parts.size() == 11 && tabs->parts[0] == id_of(list, "library.tab.games") &&
+            tabs->parts[1] == id_of(list, "library.tab.active") &&
+            tabs->parts[2] == id_of(list, "library.tab.replays")
         );
         const kit::Control* month = fixture::named(list, "library.filter.this-month");
         OA_CHECK(month != nullptr && month->checked && month->text == "This month (6)");
@@ -9132,7 +9305,10 @@ void composites_group_the_stops() {
         lib::ScreenState state;
         state.interaction.focused = active_tab->id;
         state.interaction.focus_shown = true;
+        OA_CHECK(lib::library_key(active_library, state, active, kit::Key::up).redraw);
+        OA_CHECK(state.interaction.focused == id_of(active, "library.tab.games"));
         OA_CHECK(!lib::library_key(active_library, state, active, kit::Key::up).redraw);
+        OA_CHECK(lib::library_key(active_library, state, active, kit::Key::down).redraw);
         OA_CHECK(state.interaction.focused == active_tab->id);
         OA_CHECK(lib::library_key(active_library, state, active, kit::Key::down).redraw);
         OA_CHECK(state.interaction.focused == replays_tab->id);
@@ -9209,6 +9385,7 @@ void composites_group_the_stops() {
 }
 
 int main() {
+    games_are_the_first_section();
     every_frame_holds_its_invariants();
     mutators_tab_holds_its_invariants();
     brains_tab_holds_its_invariants();

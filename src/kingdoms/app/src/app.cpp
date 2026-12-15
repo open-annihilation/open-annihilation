@@ -229,7 +229,7 @@ bool compose_menu(Runtime& runtime) {
             const auto state = static_cast<std::size_t>(line.state);
             if (line.texts.size() <= state)
                 line.texts.resize(state + 1);
-            set_hover_text(line.texts[state], runtime.menu->help_text());
+            set_hover_text(line.texts[state], runtime.overlay.help_text(runtime.menu->help_text()));
         }
     }
     runtime.composed = *runtime.background_frame;
@@ -245,6 +245,25 @@ bool compose_menu(Runtime& runtime) {
     if (!drawn.problem.empty()) {
         fail(runtime, std::move(drawn.problem));
         return false;
+    }
+    if (runtime.overlay.modal()) {
+        // Centre the game's menu under the Library, dimmed like the other main menu.
+        const auto size = runtime.overlay.viewport();
+        Frame behind(size.x, size.y);
+        const auto& source = *runtime.composed;
+        const int width = std::min(size.x, size.y * source.width() / source.height());
+        const int height = width * source.height() / source.width();
+        const int left = (size.x - width) / 2;
+        const int top = (size.y - height) / 2;
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x) {
+                const auto pixel = source.pixels()
+                                       [(y * source.height() / height) * source.stride() +
+                                        x * source.width() / width];
+                behind.pixels()[(y + top) * behind.stride() + x + left] =
+                    static_cast<uint16_t>((pixel >> 1) & 0x3def);
+            }
+        runtime.composed = std::move(behind);
     }
     runtime.overlay.draw(&*runtime.composed, draw_pixel);
     return true;
@@ -346,13 +365,17 @@ bool create_game(void* context) {
     runtime.composed = *runtime.frame;
     runtime.menu =
         std::make_unique<MenuInput>(runtime.root, runtime.demo ? runtime.store.get() : nullptr);
-    runtime.overlay.open_menu(runtime.script.earlier_menu ? "mainmenu" : "mainmenu1");
+    runtime.overlay.open_menu(
+        runtime.script.earlier_menu ? "mainmenu" : "mainmenu1",
+        {runtime.screen.width, runtime.screen.height}
+    );
     runtime.overlay.draw(&*runtime.composed, draw_pixel);
     if (!draw_pointer(runtime))
         return false;
     if (!runtime.headless) {
         runtime.window = std::make_unique<Window>();
-        runtime.window->open(runtime.title.data(), runtime.screen.width, runtime.screen.height);
+        const auto size = runtime.overlay.viewport();
+        runtime.window->open(runtime.title.data(), size.x, size.y);
     }
     return true;
 }
@@ -439,7 +462,10 @@ bool open_pause(Runtime& runtime) {
 void close_pause(Runtime& runtime) {
     runtime.menu = std::move(runtime.covered_menu);
     runtime.pause_root = oa::formats::gui::Widget{};
-    runtime.overlay.open_menu(runtime.script.earlier_menu ? "mainmenu" : "mainmenu1");
+    runtime.overlay.open_menu(
+        runtime.script.earlier_menu ? "mainmenu" : "mainmenu1",
+        {runtime.screen.width, runtime.screen.height}
+    );
 }
 
 /// Gives the overlay first use of its navigation keys, pad buttons and taps.
@@ -447,6 +473,8 @@ bool settings_event(settings::Overlay& overlay, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
     using settings::Key;
     using settings::PadButton;
+    if (event.kind == MenuEvent::Kind::release)
+        return overlay.release(event.x, event.y);
     if (event.kind == MenuEvent::Kind::press)
         return overlay.touch(event.x, event.y);
     if (event.kind == MenuEvent::Kind::pad) {
@@ -562,7 +590,7 @@ bool receive_input(void* context) {
     const bool open = !runtime.window || runtime.window->pump(kFrameWaitMs, events);
     const int32_t x = runtime.menu->pointer_x();
     const int32_t y = runtime.menu->pointer_y();
-    bool changed = false;
+    bool changed = runtime.overlay.update();
     for (const MenuEvent& event : events) {
         const std::string_view before = runtime.overlay.screen().id;
         changed = take_menu_input(runtime, event) || changed;
@@ -609,6 +637,11 @@ void write_report(const Runtime& runtime) {
               << runtime.frame->height() << '\n';
     for (const std::string& line : runtime.controls)
         std::cout << line << '\n';
+    if (!runtime.overlay.modal() && !runtime.covered_menu)
+        for (const auto& button : runtime.overlay.controls().controls)
+            std::cout << "OA button oa." << button.name << " " << button.label << " "
+                      << button.rect.x << "," << button.rect.y << " " << button.rect.width << "x"
+                      << button.rect.height << '\n';
     std::cout << "The intro is not played.\n";
     if (runtime.demo)
         std::cout << "The demo can load skirmish and campaign data. The full game adds more "
@@ -618,7 +651,7 @@ void write_report(const Runtime& runtime) {
             << "The main menu shows its background picture, its controls and the pointer. "
                "Options and Exit show themselves pressed while held, the help line names the "
                "control under the pointer, and Exit ends the game. It plays no movie, and its "
-               "other buttons open nothing.\n";
+               "other original buttons open nothing.\n";
     if (runtime.window)
         std::cout << "The frame is presented in the window.\n";
     else
@@ -650,6 +683,10 @@ void produce_frame(void* context) {
         const std::filesystem::path* snapshot =
             runtime.snapshot.empty() ? nullptr : &runtime.snapshot;
         runtime.window->present(*runtime.frame, runtime.changed, last ? snapshot : nullptr);
+        if (runtime.overlay.modal() || runtime.covered_menu)
+            runtime.window->read_menu({}, -1);
+        else
+            runtime.window->read_menu(runtime.overlay.controls(), runtime.overlay.screen().focus);
         runtime.changed = false;
     }
 }

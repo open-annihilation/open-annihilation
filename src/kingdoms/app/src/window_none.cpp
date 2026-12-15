@@ -25,6 +25,9 @@ bool Window::pump(uint32_t) {
     return false;
 }
 
+void Window::read_menu(const oa::ui::kit::DisplayList&, int) {
+}
+
 bool Window::pump(uint32_t, std::vector<MenuEvent>&) {
     return false;
 }

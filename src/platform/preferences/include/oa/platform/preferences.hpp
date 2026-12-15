@@ -214,7 +214,7 @@ enum class GameScope : uint8_t {
     kingdoms, ///< Total Annihilation: Kingdoms
 };
 
-/// The shared key that names the game played last: "totala" or "kingdoms".
+/// The shared key that names the game played last: "totala", "kingdoms" or either with "-demo".
 inline constexpr std::string_view last_game_key = "open-annihilation.last-game";
 
 /// Kingdoms' install folder. Total Annihilation keeps open-annihilation.game-directory.
@@ -223,16 +223,16 @@ inline constexpr std::string_view kingdoms_install_key =
 
 /// Writes the game played last.
 ///
-/// A word other than "totala" or "kingdoms" is ignored.
+/// A word other than "totala", "kingdoms" or either with "-demo" is ignored.
 ///
 /// @param[in,out] values the preferences
-/// @param game_id "totala" or "kingdoms"
+/// @param game_id "totala", "kingdoms" or either with "-demo"
 void remember_last_game(Values& values, std::string_view game_id);
 
 /// Reads the game played last.
 ///
 /// @param values the preferences
-/// @return "totala" or "kingdoms", or nullopt when the key is absent or another word
+/// @return "totala", "kingdoms" or either with "-demo", or nullopt when the key is absent or another word
 [[nodiscard]] std::optional<std::string> last_game(const Values& values);
 
 /// The folder one game keeps the player's files in.

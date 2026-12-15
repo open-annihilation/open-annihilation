@@ -85,6 +85,7 @@ constexpr std::string_view name_prefix = "library.";
 
 /// The tabs, in the order they are shown.
 constexpr std::array<Tab, tab_total> tab_order{
+    Tab::games,
     Tab::active,
     Tab::replays,
     Tab::mods,
@@ -98,6 +99,7 @@ constexpr std::array<Tab, tab_total> tab_order{
 };
 /// The words the tabs are named by, in that order.
 constexpr std::array<std::string_view, tab_total> tab_words{
+    "games",
     "active",
     "replays",
     "mods",
@@ -1877,12 +1879,14 @@ void add_library_header(
     std::string_view version
 ) {
     add_header(building, window, title, second, version, header_reserve(building));
-    add_offline_mark(building, window);
-    add_refresh_button(building, window);
+    if (!building.library->inputs.games.only_section) {
+        add_offline_mark(building, window);
+        add_refresh_button(building, window);
+    }
     add_close_button(building, window);
 }
 
-/// Returns a tab's title, with its count in brackets after every tab but Active.
+/// Returns a tab's title, with its count in brackets after each tab except Games and Active.
 ///
 /// @param library the model
 /// @param tab the tab
@@ -1890,7 +1894,7 @@ void add_library_header(
 /// @return the title, such as "Mods (13)" or "Active"
 std::string tab_caption(const Library& library, Tab tab, bool compact) {
     const std::string title(tab_text(tab, compact, library.text));
-    if (tab == Tab::active)
+    if (tab == Tab::games || tab == Tab::active)
         return title;
     return filled(
         library.text,
@@ -1905,6 +1909,7 @@ std::string tab_caption(const Library& library, Tab tab, bool compact) {
 /// @return the words, looked up; none on Active and Registries, which have no search
 std::string_view placeholder_of(const Library& library) {
     switch (library.tab) {
+    case Tab::games:
     case Tab::active:
     case Tab::registries:
         return {};
@@ -2081,20 +2086,20 @@ void add_updates_line(Building& building, const kit::Rect& row) {
     );
 }
 
-/// The shapes the Replays section draws as pictures of its own: the section's
-/// film frame, a kept replay's star and a player's colour dot.
-enum class ReplayIcon : uint8_t {
-    film, ///< a strip of film, the section's icon
-    star, ///< a five-pointed star, a kept replay
-    dot,  ///< a round dot, a player's colour
-    edge, ///< the ring round a dot's rim, light, so that a dark colour shows on a dark ground
+/// The Library's own pictures in the section list and on Replays.
+enum class LibraryIcon : uint8_t {
+    screens, ///< two overlapping screens for Games
+    film,    ///< a strip of film, the section's icon
+    star,    ///< a five-pointed star, a kept replay
+    dot,     ///< a round dot, a player's colour
+    edge,    ///< the ring round a dot's rim, light, so that a dark colour shows on a dark ground
 };
 
-/// Appends one of the Replays section's icons; its definition is with the
+/// Appends one of the Library's icons; its definition is with the
 /// section's layout.
-void add_replay_icon(
+void add_library_icon(
     Building& building,
-    ReplayIcon icon,
+    LibraryIcon icon,
     const kit::Rect& rect,
     kit::Colour ink,
     const kit::Rect& clip
@@ -2161,7 +2166,7 @@ void fit_section_icons(SectionNav& nav, const Building& building, int32_t entry_
 }
 
 /// Returns the tag icon a tab draws. Keys and Registries use a mark instead,
-/// and Replays its film (add_replay_icon).
+/// and Replays its film (add_library_icon).
 ///
 /// @param tab the tab
 /// @return the icon; none for Replays, Keys and Registries
@@ -2181,6 +2186,7 @@ std::optional<kit::TagIcon> tab_tag_icon(Tab tab) {
         return kit::TagIcon::statistics;
     case Tab::updates:
         return kit::TagIcon::economy;
+    case Tab::games:
     case Tab::replays:
     case Tab::keys:
     case Tab::registries:
@@ -2252,20 +2258,20 @@ shown_offset(int32_t offset, int32_t top, int32_t height, int32_t view_height, i
 
 /// One row of the section list, placed from the top of its content.
 struct NavPart {
-    bool heading{};                     ///< TAGS or WORLD, not an entry
-    int32_t top{};                      ///< its top, from the content's top
-    int32_t height{};                   ///< its height
-    int32_t indent{};                   ///< columns in from a tab
-    std::string word{};                 ///< the word that is drawn
-    std::string count{};                ///< the digits after it; empty draws none
-    std::string reading{};              ///< the control's text, with the count in brackets
-    bool selected{};                    ///< the open tab, the chosen filter or the chosen tag
-    kit::ControlId id{kit::no_control}; ///< an entry's control
-    std::string name{};                 ///< an entry's name
-    std::optional<kit::TagIcon> tag{};  ///< an entry's tag icon
-    std::optional<kit::Mark> mark{};    ///< a tab's mark, when it has no tag icon
-    bool film{};                        ///< Replays' film, drawn as a picture of its own
-    bool in_filters{};                  ///< a filter or a tag: the pane's scroll group
+    bool heading{};                       ///< TAGS or WORLD, not an entry
+    int32_t top{};                        ///< its top, from the content's top
+    int32_t height{};                     ///< its height
+    int32_t indent{};                     ///< columns in from a tab
+    std::string word{};                   ///< the word that is drawn
+    std::string count{};                  ///< the digits after it; empty draws none
+    std::string reading{};                ///< the control's text, with the count in brackets
+    bool selected{};                      ///< the open tab, the chosen filter or the chosen tag
+    kit::ControlId id{kit::no_control};   ///< an entry's control
+    std::string name{};                   ///< an entry's name
+    std::optional<kit::TagIcon> tag{};    ///< an entry's tag icon
+    std::optional<kit::Mark> mark{};      ///< a tab's mark, when it has no tag icon
+    std::optional<LibraryIcon> picture{}; ///< a section with its own picture
+    bool in_filters{};                    ///< a filter or a tag: the pane's scroll group
     /// The word takes the room it needs and the count follows it only when
     /// both fit, instead of the word giving way to the count.
     bool whole_word{};
@@ -2308,27 +2314,31 @@ void add_section_nav(Building& building, const kit::Rect& column) {
         parts.push_back(std::move(part));
         cursor += parts.back().height;
     };
-    for (std::size_t index = 0; index < tab_order.size(); ++index) {
+    const std::size_t sections = library.inputs.games.only_section ? 1 : tab_order.size();
+    for (std::size_t index = 0; index < sections; ++index) {
         const Tab tab = tab_order[index];
         NavPart part;
         part.height = nav.entry_height;
         part.word = std::string(tab_text(tab, false, library.text));
         part.reading = tab_caption(library, tab, false);
-        if (tab != Tab::active)
+        if (tab != Tab::games && tab != Tab::active)
             part.count = std::to_string(tab_count(library, tab));
         part.selected = tab == library.tab;
         part.id = controls::tab_control(tab);
         part.name = named("tab." + std::string(tab_words[index]));
         part.tag = tab_tag_icon(tab);
         part.mark = tab_mark(tab);
-        part.film = tab == Tab::replays;
+        if (tab == Tab::replays)
+            part.picture = LibraryIcon::film;
+        if (tab == Tab::games)
+            part.picture = LibraryIcon::screens;
         push(std::move(part));
-        if (index + 1 < tab_order.size())
+        if (index + 1 < sections)
             cursor += nav.entry_gap;
     }
 
-    const bool catalogue =
-        library.tab != Tab::active && library.tab != Tab::registries && library.tab != Tab::replays;
+    const bool catalogue = library.tab != Tab::games && library.tab != Tab::active &&
+                           library.tab != Tab::registries && library.tab != Tab::replays;
     int32_t divider_top = -1;
     if (library.tab == Tab::replays) {
         // Replays' own filters, under the divider as a tab's filters are.
@@ -2577,7 +2587,7 @@ void add_section_nav(Building& building, const kit::Rect& column) {
         ids.push_back(part.id);
         names.push_back(unique_name(building, std::move(part.name)));
         readings.push_back(std::move(part.reading));
-        if (nav.icon_side > 0 && (part.mark.has_value() || part.film))
+        if (nav.icon_side > 0 && (part.mark.has_value() || part.picture))
             marks.push_back(part);
     }
     const std::size_t first_item = building.list.items.size();
@@ -2612,18 +2622,18 @@ void add_section_nav(Building& building, const kit::Rect& column) {
             tab_stop(building, control);
     }
     for (const NavPart& part : marks) {
-        if (part.film) {
+        if (part.picture) {
             const int32_t row = view.y - offset + part.top;
             const int32_t left = item_left + part.indent;
-            const int32_t film_side = nav.icon_side;
-            add_replay_icon(
+            const int32_t icon_side = nav.icon_side;
+            add_library_icon(
                 building,
-                ReplayIcon::film,
-                {left + nav.icon_left, row + (part.height - film_side) / 2, film_side, film_side},
+                *part.picture,
+                {left + nav.icon_left, row + (part.height - icon_side) / 2, icon_side, icon_side},
                 part.selected ? kit::colour::text : kit::colour::list_text,
                 view
             );
-            // The film is the Replays entry's own icon.
+            // Tie the picture to the tab for the focus ring and automation.
             if (!building.list.items.empty() &&
                 building.list.items.back().role == kit::Role::picture)
                 building.list.items.back().control = part.id;
@@ -4591,6 +4601,214 @@ int32_t add_idle_pill(
     kit::add_pill(building.list, pill, look, kit::no_control, {});
     building.list.items.back().clip = clip;
     return width;
+}
+
+/// Each row keeps its name and action in the same place as its state changes.
+struct GameChoice {
+    std::string_view title{};
+    std::string_view id{};
+    bool demo{};
+};
+
+constexpr std::array game_choices{
+    GameChoice{words::active_game_name, "totala", false},
+    GameChoice{words::game_totala_demo, "totala-demo", true},
+    GameChoice{words::game_kingdoms, "kingdoms", false},
+    GameChoice{words::game_kingdoms_demo, "kingdoms-demo", true},
+};
+
+/// Returns the reason Games is locked, with the match taking precedence.
+std::string_view games_lock(const Library& library) {
+    if (library.inputs.in_match)
+        return shown(library.text, words::game_in_match);
+    if (library.inputs.games.command_line_chose)
+        return shown(library.text, words::game_fixed);
+    return {};
+}
+
+/// Returns the second line, with progress during installation and the
+/// version after the game is found.
+std::string game_state(const TextHooks& text, const GameRow& row, bool demo) {
+    if (!row.error.empty())
+        return row.error;
+    if (row.installing) {
+        if (!row.status.empty())
+            return row.status;
+        if (row.percent < 0)
+            return std::string(shown(text, words::status_downloading_unsized));
+        const std::string progress = filled(
+            text, words::coverage_percent, {{"percent", std::to_string(std::min(row.percent, 100))}}
+        );
+        return filled(text, words::status_downloading, {{"progress", progress}});
+    }
+    const auto status = shown(
+        text,
+        row.playing     ? words::status_playing
+        : row.installed ? words::status_installed
+        : demo          ? words::game_uninstalled
+                        : words::game_missing
+    );
+    if (row.version.empty())
+        return std::string(status);
+    return filled(text, words::fact_join, {{"left", status}, {"right", row.version}});
+}
+
+/// Appends the title and its smaller status line. The playing pill takes
+/// the place of the status word. The version stays in the hint ink.
+void add_game_words(
+    Building& building,
+    const kit::Rect& area,
+    kit::ControlId index,
+    const GameRow& row,
+    const std::string& prefix,
+    const std::string& title,
+    const std::string& status
+) {
+    const kit::Metrics& metrics = *building.metrics;
+    const auto lines = wrapped(building, kit::FontRole::regular, title, area.width, 2);
+    const auto hints =
+        wrapped(building, kit::FontRole::small, row.playing ? row.version : status, area.width, 2);
+    // In Compact a long game name and an installation message can both
+    // wrap. Keep both complete by giving back the spare line spacing.
+    const bool tight =
+        building.size_class == kit::SizeClass::compact && lines.size() > 1 && hints.size() > 1;
+    const int32_t line_height = tight ? metrics.label_size : metrics.regular_line;
+    const int32_t name_height = static_cast<int32_t>(lines.size()) * line_height;
+    const int32_t gap = tight ? metrics.hint_gap : metrics.space;
+    const int32_t hint_height = tight ? metrics.small_line : hint_step(building);
+    const int32_t state_height = row.playing
+                                     ? chip_height(metrics)
+                                     : metrics.small_line + (hints.size() > 1 ? hint_height : 0);
+    const int32_t top = area.y + (area.height - name_height - gap - state_height) / 2;
+    const kit::Rect name{area.x, top, area.width, name_height};
+    int32_t y = name.y;
+    for (const std::string& line : lines) {
+        add_text(
+            building,
+            kit::FontRole::regular,
+            line,
+            {name.x, y, name.width, line_height},
+            kit::Align::left,
+            kit::colour::text,
+            {}
+        );
+        y += line_height;
+    }
+    add_label(
+        building.detail, controls::first_game_name + index, name, prefix + "name", title, {}, -1
+    );
+
+    kit::Rect state{area.x, y + gap, area.width, state_height};
+    add_label(
+        building.detail, controls::first_game_state + index, state, prefix + "state", status, {}, -1
+    );
+    building.detail.back().live = row.error.empty() ? 1 : 2;
+    if (row.playing) {
+        kit::PillLook pill;
+        pill.text = shown(building.library->text, words::state_playing);
+        pill.state = kit::PillState::playing;
+        const int32_t width = pill_width_of(building, pill);
+        kit::add_pill(
+            building.list, {state.x, state.y, width, state.height}, pill, kit::no_control, {}
+        );
+        state.x += width + metrics.label_gap;
+        state.width -= width + metrics.label_gap;
+    }
+    if (row.installing && row.percent >= 0 && row.status.empty()) {
+        const int32_t width = width_of(building, kit::FontRole::small, status);
+        const int32_t bar = state.width - width - metrics.label_gap;
+        if (bar > 0)
+            kit::add_progress(
+                building.list,
+                {state.x + width + metrics.label_gap,
+                 state.y + (state.height - metrics.progress_bar_height) / 2,
+                 bar,
+                 metrics.progress_bar_height},
+                row.percent,
+                100
+            );
+    }
+    if (!row.playing)
+        state.height = metrics.small_line;
+    for (const auto& hint : hints) {
+        add_text(
+            building,
+            kit::FontRole::small,
+            hint,
+            state,
+            kit::Align::left,
+            row.error.empty() ? kit::colour::hint : kit::colour::lock,
+            {}
+        );
+        state.y += hint_height;
+    }
+}
+
+/// Appends the four game cards, leaving room for a title and a state pill.
+void add_games(Building& building, const kit::Rect& area) {
+    const Library& library = *building.library;
+    const kit::Metrics& metrics = *building.metrics;
+    const auto& rows = library.inputs.games.rows;
+    const bool busy =
+        std::any_of(rows.begin(), rows.end(), [](const GameRow& row) { return row.installing; });
+    const auto lock = games_lock(library);
+    const int32_t gap = metrics.row_gap;
+    const int32_t inset = 2 * metrics.space;
+    const int32_t content = metrics.regular_line + metrics.space + chip_height(metrics);
+    const auto count = static_cast<int32_t>(rows.size());
+    const int32_t height = std::min(content + 2 * inset, (area.height + gap) / count - gap);
+    for (std::size_t index = 0; index < rows.size(); ++index) {
+        const GameRow& row = rows[index];
+        const GameChoice& choice = game_choices[index];
+        const auto place = static_cast<int32_t>(index);
+        const int32_t top = area.y + place * (height + gap);
+        const kit::Rect card{area.x, top, area.width, height};
+        add_card_face(building, card);
+        const std::string_view key = row.installing  ? words::action_cancel
+                                     : row.installed ? words::game_play
+                                     : choice.demo   ? words::game_install
+                                                     : words::game_locate;
+        const auto caption = shown(library.text, key);
+        const int32_t width = button_width(building, caption);
+        const kit::Rect button{
+            area.x + area.width - inset - width,
+            top + (height - metrics.control_height) / 2,
+            width,
+            metrics.control_height
+        };
+        const kit::Rect body{area.x + inset, top, button.x - area.x - 2 * inset, height};
+        const std::string prefix = named("games." + std::string(choice.id) + ".");
+        const std::string title(shown(library.text, choice.title));
+        const std::string status = game_state(library.text, row, choice.demo);
+        add_game_words(building, body, place, row, prefix, title, status);
+        if (row.playing)
+            continue;
+        const auto action = row.installing  ? "cancel"
+                            : row.installed ? "play"
+                            : choice.demo   ? "install"
+                                            : "locate";
+        add_button(
+            building,
+            building.detail,
+            button,
+            caption,
+            false,
+            lock.empty() && (!busy || row.installing),
+            (row.installing ? controls::first_game_cancel : controls::first_game_action) + place,
+            prefix + action,
+            {},
+            -1
+        );
+        kit::Control& control = building.detail.back();
+        // Both hosts use this rectangle for taps. Keep the face at the kit's
+        // control height, even when the touch target extends above and below it.
+        constexpr int32_t minimum_target = 44;
+        control.rect.height = std::max(button.height, minimum_target);
+        control.rect.y = top + (height - control.rect.height) / 2;
+        control.label =
+            filled(library.text, words::fact_join, {{"left", caption}, {"right", title}});
+        control.description = lock.empty() ? status : std::string(lock);
+    }
 }
 
 /// Appends an identity tile: a badge and lines from the top inset, a pill
@@ -6967,9 +7185,17 @@ constexpr bool within(int32_t value, int32_t low, int32_t high) noexcept {
 /// @param x the point's column, in icon units
 /// @param y the point's row, in icon units
 /// @return true when the point is drawn
-bool icon_covers(ReplayIcon icon, int32_t x, int32_t y) {
+bool icon_covers(LibraryIcon icon, int32_t x, int32_t y) {
     switch (icon) {
-    case ReplayIcon::film: {
+    case LibraryIcon::screens: {
+        // Keep the far screen's edges behind the lower, nearer screen.
+        const bool front = within(x, 48, 752) && within(y, 304, 896);
+        if (front)
+            return !within(x, 136, 664) || !within(y, 392, 808);
+        return within(x, 272, 976) && within(y, 128, 720) &&
+               (!within(x, 360, 888) || !within(y, 216, 632));
+    }
+    case LibraryIcon::film: {
         // A frame 12 by 11 units of 16, its edge a unit and a half, two
         // strips inside it, and three sprocket holes along each strip.
         const bool outer = within(x, 80, 944) && within(y, 112, 912);
@@ -6984,7 +7210,7 @@ bool icon_covers(ReplayIcon icon, int32_t x, int32_t y) {
             return within(y, 291, 387) || within(y, 464, 560) || within(y, 637, 733);
         return false;
     }
-    case ReplayIcon::star: {
+    case LibraryIcon::star: {
         bool inside = false;
         for (std::size_t corner = 0, before = star_corners.size() - 1; corner < star_corners.size();
              before = corner++) {
@@ -6998,13 +7224,13 @@ bool icon_covers(ReplayIcon icon, int32_t x, int32_t y) {
         }
         return inside;
     }
-    case ReplayIcon::dot: {
+    case LibraryIcon::dot: {
         const int64_t dx = x - icon_units / 2;
         const int64_t dy = y - icon_units / 2;
         const int64_t radius = icon_units * 7 / 16;
         return dx * dx + dy * dy <= radius * radius;
     }
-    case ReplayIcon::edge: {
+    case LibraryIcon::edge: {
         const int64_t dx = x - icon_units / 2;
         const int64_t dy = y - icon_units / 2;
         const int64_t outer = icon_units * 7 / 16;
@@ -7016,7 +7242,7 @@ bool icon_covers(ReplayIcon icon, int32_t x, int32_t y) {
     return false;
 }
 
-/// Appends one of the Replays section's icons, drawn at the canvas's own
+/// Appends one of the Library's icons, drawn at the canvas's own
 /// pixels so that it stays crisp, in one colour on a clear ground. Its
 /// pixels live on the Library until the next layout.
 ///
@@ -7025,9 +7251,9 @@ bool icon_covers(ReplayIcon icon, int32_t x, int32_t y) {
 /// @param rect its square, in points
 /// @param ink its colour
 /// @param clip what drawing may touch
-void add_replay_icon(
+void add_library_icon(
     Building& building,
-    ReplayIcon icon,
+    LibraryIcon icon,
     const kit::Rect& rect,
     kit::Colour ink,
     const kit::Rect& clip
@@ -7151,8 +7377,8 @@ int32_t player_dot_side(const kit::Metrics& metrics) {
 void add_player_dot(
     Building& building, const kit::Rect& rect, int32_t colour, const kit::Rect& clip
 ) {
-    add_replay_icon(building, ReplayIcon::dot, rect, player_swatch(colour), clip);
-    add_replay_icon(building, ReplayIcon::edge, rect, player_dot_edge, clip);
+    add_library_icon(building, LibraryIcon::dot, rect, player_swatch(colour), clip);
+    add_library_icon(building, LibraryIcon::edge, rect, player_dot_edge, clip);
 }
 
 /// The rows a day's heading takes in the list.
@@ -7488,9 +7714,9 @@ void add_replay_row(
         if (row.replay.kept) {
             const int32_t star = metrics.small_line - 2;
             const int32_t time_width = width_of(building, kit::FontRole::small, clock_words);
-            add_replay_icon(
+            add_library_icon(
                 building,
-                ReplayIcon::star,
+                LibraryIcon::star,
                 {right - time_width - metrics.space / 2 - star,
                  first + metrics.regular_line - metrics.small_line + 1,
                  star,
@@ -7596,9 +7822,9 @@ void add_replays_empty(Building& building, const kit::Rect& area) {
     // A film smaller than one line is a dot. The room it was given stays, so
     // the buttons under it do not move, and nothing is drawn there.
     if (icon >= metrics.regular_line) {
-        add_replay_icon(
+        add_library_icon(
             building,
-            ReplayIcon::film,
+            LibraryIcon::film,
             {middle - icon / 2, top, icon, icon},
             kit::colour::hint,
             area
@@ -9133,8 +9359,8 @@ void add_footer_band(Building& building, const Window& window) {
 }
 
 /// Appends the footer's band, the queue's words at its left and its buttons
-/// at its right: DETAILS at Compact but not on the Active or Registries
-/// tabs, and CLOSE, the main action. On the Registries tab, ADD REGISTRY…
+/// at its right: DETAILS at Compact except on Games, Active and Registries
+/// and CLOSE, the main action. On the Registries tab, ADD REGISTRY…
 /// was drawn above the list; it joins Tab's order here, before CLOSE.
 ///
 /// @param[in,out] building the layout
@@ -9157,7 +9383,10 @@ void add_list_footer(Building& building, const Window& window, bool compact) {
         buttons.push_back(
             {Action::details, controls::details, selected_replay(library) != nullptr}
         );
-    else if (compact && library.tab != Tab::active && library.tab != Tab::registries)
+    else if (
+        compact && library.tab != Tab::games && library.tab != Tab::active &&
+        library.tab != Tab::registries
+    )
         buttons.push_back({Action::details, controls::details, library.selected.has_value()});
     buttons.push_back({Action::close, controls::close, true});
     int32_t total = 0;
@@ -9191,6 +9420,66 @@ void add_list_footer(Building& building, const Window& window, bool compact) {
     }
 
     const int32_t queue_width = std::max(queue_right - window.left, int32_t{0});
+    if (library.tab == Tab::games) {
+        const auto lock = games_lock(library);
+        if (!lock.empty()) {
+            const kit::Rect box{window.left, window.footer_top, queue_width, window.footer_height};
+            add_text(
+                building,
+                kit::FontRole::small,
+                std::string(lock),
+                box,
+                kit::Align::left,
+                kit::colour::hint,
+                {}
+            );
+            add_label(
+                building.footer,
+                controls::game_lock,
+                box,
+                named("games.lock"),
+                std::string(lock),
+                {},
+                -1
+            );
+            return;
+        }
+        // A verification address and code need the full width, including
+        // below the side list. A compact footer holds two lines.
+        for (const GameRow& row : library.inputs.games.rows) {
+            if (!row.installing || row.verification.empty())
+                continue;
+            const auto lines =
+                wrapped(building, kit::FontRole::small, row.verification, queue_width, 2);
+            const int32_t height = hint_lines_height(building, lines.size());
+            const int32_t top = window.footer_top + (window.footer_height - height) / 2;
+            kit::Rect box{window.left, top, queue_width, height};
+            add_label(
+                building.footer,
+                controls::game_verification,
+                box,
+                named("games.verification"),
+                row.verification,
+                {},
+                -1
+            );
+            building.footer.back().live = 2;
+            box.height = metrics.small_line;
+            for (const auto& line : lines) {
+                add_text(
+                    building,
+                    kit::FontRole::small,
+                    line,
+                    box,
+                    kit::Align::left,
+                    kit::colour::text,
+                    {}
+                );
+                box.y += hint_step(building);
+            }
+            return;
+        }
+    }
     // Replays says what its list shows, or how far its folder has been read,
     // in the queue's place.
     if (replays) {
@@ -9266,10 +9555,16 @@ void add_focus_ring(Building& building) {
     if (!kit::focus_ring_visible(interaction) || interaction.focused == kit::no_control ||
         interaction.focused == controls::search || interaction.focused == controls::active_search)
         return;
-    for (const kit::Item& item : building.list.items)
-        if (item.control == interaction.focused &&
-            (item.role == kit::Role::nav || item.role == kit::Role::pill))
+    // A button's focus ring follows its face, even with a larger hit area.
+    std::optional<kit::Rect> face;
+    for (const kit::Item& item : building.list.items) {
+        if (item.control != interaction.focused)
+            continue;
+        if (item.role == kit::Role::nav || item.role == kit::Role::pill)
             return;
+        if (item.role == kit::Role::button)
+            face = item.rect;
+    }
     for (const auto* group : {&building.top, &building.panes, &building.detail, &building.footer}) {
         for (const kit::Control& control : *group) {
             if (control.id != interaction.focused || !control.focusable)
@@ -9281,8 +9576,10 @@ void add_focus_ring(Building& building) {
             }
             const bool on_edge =
                 control.kind == kit::ControlKind::tab || control.kind == kit::ControlKind::list;
-            add_item(building.list, kit::Role::focus_ring, control.rect, control.clip).look =
-                kit::FocusRingLook{!on_edge};
+            add_item(
+                building.list, kit::Role::focus_ring, face.value_or(control.rect), control.clip
+            )
+                .look = kit::FocusRingLook{!on_edge};
             return;
         }
     }
@@ -9587,7 +9884,7 @@ void add_base_chooser(Building& building, const Window& window) {
     }
     if (chooser.rows.size() > 1)
         rows_height += static_cast<int32_t>(chooser.rows.size() - 1) * row_gap;
-    const int32_t footer_band = metrics.button_height + margin;
+    const int32_t footer_band = metrics.control_height + margin;
     int32_t dialog_height = title_band + margin + lead_height + row_gap + rows_height +
                             note_height + problem_height + footer_band + margin;
     const int32_t most = std::max(window.height - 2 * margin, int32_t{1});
@@ -9779,23 +10076,19 @@ void add_base_chooser(Building& building, const Window& window) {
         );
         cursor += metrics.small_line;
     }
-    const int32_t button_y = dialog_y + dialog_height - margin / 2 - metrics.button_height;
+    const int32_t button_y = dialog_y + dialog_height - margin / 2 - metrics.control_height;
     kit::ButtonLook use_look;
     use_look.caption = std::string(shown(library.text, words::base_use));
     use_look.style = kit::ButtonStyle::accent;
     use_look.hovered = hovered(building, controls::base_use);
     use_look.held = held(building, controls::base_use);
-    const int32_t use_width = std::max(
-        width_of(building, kit::FontRole::regular, use_look.caption) + 2 * margin, int32_t{120}
-    );
+    const int32_t use_width = small_button_width(building, use_look.caption);
     kit::ButtonLook cancel_look;
     cancel_look.caption = std::string(shown(library.text, words::action_cancel));
     cancel_look.style = kit::ButtonStyle::plain;
     cancel_look.hovered = hovered(building, controls::base_cancel);
     cancel_look.held = held(building, controls::base_cancel);
-    const int32_t cancel_width = std::max(
-        width_of(building, kit::FontRole::regular, cancel_look.caption) + 2 * margin, int32_t{80}
-    );
+    const int32_t cancel_width = small_button_width(building, cancel_look.caption);
     const int32_t use_x = dialog_x + dialog_width - margin - use_width;
     const int32_t cancel_x = use_x - window.gap - cancel_width;
     const auto take_button = [&](const kit::Rect& rect,
@@ -9811,13 +10104,13 @@ void add_base_chooser(Building& building, const Window& window) {
         building.chooser_order.push_back(control.id);
     };
     take_button(
-        {cancel_x, button_y, cancel_width, metrics.button_height},
+        {cancel_x, button_y, cancel_width, metrics.control_height},
         cancel_look,
         controls::base_cancel,
         "base.cancel"
     );
     take_button(
-        {use_x, button_y, use_width, metrics.button_height},
+        {use_x, button_y, use_width, metrics.control_height},
         use_look,
         controls::base_use,
         "base.use"
@@ -12554,10 +12847,11 @@ kit::DisplayList library_layout(
     }
     const auto [nav, content] = section_columns(window, *building.metrics);
     add_section_nav(building, nav);
+    const bool games = library.tab == Tab::games;
     const bool active = library.tab == Tab::active;
     const bool registries = library.tab == Tab::registries;
     const bool replays = library.tab == Tab::replays;
-    const bool catalogue = !active && !registries && !replays;
+    const bool catalogue = !games && !active && !registries && !replays;
     // The Updates tab's line, count and UPDATE ALL, takes a row over its list.
     const bool updates_line = library.tab == Tab::updates;
     const int32_t updates_row = window.button_height + window.gap;
@@ -12576,7 +12870,9 @@ kit::DisplayList library_layout(
             window.footer_rule - window.bottom_gap - body_top,
         };
     };
-    if (active)
+    if (games)
+        add_games(building, body_of(top));
+    else if (active)
         add_active(building, body_of(top));
     else if (replays)
         add_replays(building, body_of(top), window);

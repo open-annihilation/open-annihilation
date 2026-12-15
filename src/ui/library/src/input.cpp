@@ -1420,6 +1420,16 @@ ScreenResult activate(
             return open_page(library, state);
         return redrawn();
     }
+    for (const auto first : {controls::first_game_action, controls::first_game_cancel}) {
+        const auto index = static_cast<std::size_t>(id - first);
+        if (index >= library.inputs.games.rows.size())
+            continue;
+        if (library.inputs.games.rows[index].installing != (first == controls::first_game_cancel))
+            return {};
+        ScreenResult result = redrawn();
+        result.game = static_cast<GameSlot>(index);
+        return result;
+    }
     if (id >= controls::first_action && id < controls::first_tag) {
         const Action action = static_cast<Action>(id - controls::first_action);
         if (action == Action::use_layout) {
@@ -2001,7 +2011,12 @@ account_question_text(Library& library, const ScreenState& state, std::string_vi
 void focus_tab_search(const Library& library, ScreenState& state) noexcept {
     if (library.tab == Tab::registries)
         return;
-    if (library.tab == Tab::active)
+    if (library.tab == Tab::games) {
+        state.menu = MenuKind::none;
+        state.interaction.focused = controls::tab_control(Tab::games);
+        state.interaction.focus_shown = true;
+        state.interaction.pointer_hid_ring = false;
+    } else if (library.tab == Tab::active)
         focus_maps_search(state);
     else
         focus_search(state);
@@ -2681,6 +2696,8 @@ ScreenResult library_command(
     }
     switch (command) {
     case ScreenCommand::find:
+        if (library.tab == Tab::games)
+            return {};
         if (page_shows(list)) {
             close_details(library);
             state.details_page = false;
@@ -2693,6 +2710,8 @@ ScreenResult library_command(
         return redrawn();
     case ScreenCommand::next_tab:
     case ScreenCommand::previous_tab: {
+        if (library.inputs.games.only_section)
+            return {};
         const int32_t step = command == ScreenCommand::next_tab ? 1 : tab_controls - 1;
         const auto tab =
             static_cast<Tab>((static_cast<int32_t>(library.tab) + step) % tab_controls);
@@ -2727,7 +2746,7 @@ ScreenResult library_command(
         return result;
     }
     case ScreenCommand::refresh:
-        if (!can_check_now(library))
+        if (library.inputs.games.only_section || !can_check_now(library))
             return {};
         {
             ScreenResult asked;
