@@ -20,7 +20,7 @@ target_link_libraries(oa-kingdoms-present-effects
     oa-kingdoms-core-game oa-kingdoms-core-unit
     oa-kingdoms-present-core oa-kingdoms-present-view oa-kingdoms-sim-core oa-kingdoms-sim-map
     oa-kingdoms-sim-orders oa-sim-sprite-animation oa-kingdoms-sim-combat
-    oa-kingdoms-sim-script oa-kingdoms-sim-visibility oa-base-geometry
+    oa-kingdoms-sim-script oa-kingdoms-sim-visibility oa-base-geometry oa-formats-tdf
   PRIVATE oa-base-bytes oa-options oa-base-game-math oa-base-rand15 oa-formats-gaf)
 target_compile_features(oa-kingdoms-present-effects PUBLIC cxx_std_20)
 
@@ -43,7 +43,7 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-present-effects-05 COMMAND oa-kingdoms-present-effects-05-test)
   add_executable(oa-kingdoms-present-effects-06-test tests/render-effects-06_test.cpp)
   target_link_libraries(oa-kingdoms-present-effects-06-test
-    PRIVATE oa-kingdoms-present-effects oa-test-support oa-options)
+    PRIVATE oa-base-rand15 oa-kingdoms-present-effects oa-test-support oa-options)
   add_test(NAME kingdoms-present-effects-06 COMMAND oa-kingdoms-present-effects-06-test)
   add_executable(oa-kingdoms-present-effects-07-test tests/render-effects-07_test.cpp)
   target_link_libraries(oa-kingdoms-present-effects-07-test
