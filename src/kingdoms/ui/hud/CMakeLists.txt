@@ -22,7 +22,8 @@ target_link_libraries(oa-kingdoms-ui-hud
   PUBLIC oa-kingdoms-sim-map oa-kingdoms-ui-gui oa::kingdoms::core::ui
      oa-kingdoms-core-combat oa-kingdoms-core-game oa-kingdoms-core-unit
     oa-kingdoms-media-video oa-kingdoms-present-core oa-kingdoms-sim-orders oa-kingdoms-ui-text
-      oa-kingdoms-ui-ingame-menus oa-kingdoms-ui-frontend oa-kingdoms-sim-core oa-data-save-bank
+    oa-kingdoms-sim-ai oa-kingdoms-sim-movement
+    oa-kingdoms-ui-ingame-menus oa-kingdoms-ui-frontend oa-kingdoms-sim-core oa-data-save-bank
   PRIVATE oa-options oa-sim-selection-shared oa-base-game-math oa-base-text oa-base-bytes oa-base-rand15
     oa-kingdoms-sim-economy)
 target_compile_features(oa-kingdoms-ui-hud PUBLIC cxx_std_20)
@@ -62,7 +63,7 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-ui-hud-selection COMMAND oa-kingdoms-ui-hud-selection-test)
   add_executable(oa-kingdoms-ui-hud-readout-test tests/readout_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-readout-test
-    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options oa-ui-traffic-readout)
   add_test(NAME kingdoms-ui-hud-readout COMMAND oa-kingdoms-ui-hud-readout-test)
   add_executable(oa-kingdoms-ui-hud-desktop-test tests/desktop_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-desktop-test

@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-ui-hud`, header `oa/kingdoms/ui/hud.hpp`, namespace `oa::kingdoms::ui::hud`.
 
-8 routines are named and have no body yet. Each of the ten parts registers its named routines that still need bodies. The table counts pending names.
+5 routines are named and have no body yet. Each of the ten parts registers its named routines that still need bodies. The table counts pending names.
 
 `ui_hud_project_ground` and `ui_hud_project_path_point` place points relative to the camera and the interpolated terrain. `ui_hud_draw_footprint_cells` draws movement, occupancy or sight markings before contours. The owner supplies the palette, view limits, resolved grids and surface operations. When a fill uses an intermediate surface, later strokes use its shifted corners. `ui_hud_pick_end_banner` checks the desktop under the interface lock before scrolling. These routines read the match without updating it.
 
@@ -15,7 +15,7 @@ Target `oa-kingdoms-ui-hud`, header `oa/kingdoms/ui/hud.hpp`, namespace `oa::kin
 | Bottom bar, unit card and the selection display. | `unit_card.hpp` | `src/ui-hud-03.cpp` | 0 |
 | Radar layers, frames, projection and profile meters. | `plates.hpp` | `src/plates.cpp`, `src/ui-hud-06.cpp` | 0 |
 | The battle view frame, the health bar and the selection redraw. | `selection.hpp` | `src/selection.cpp` | 4 |
-| Debug readouts, the builder probe and the drag rectangle. | `readout.hpp` | `src/readout.cpp` | 4 |
+| Path, unit and builder probes, percentage bars, selection bands and build previews. | `readout.hpp` | `src/readout.cpp` | 1 |
 | Unit selection, pointer commands, loading progress, view dimensions and shot cleanup. | `desktop.hpp` | `src/desktop.cpp` | 0 |
 | Build-button actions, the cursor holder and the radar picture widget. | `battle_widgets.hpp` | `src/battle_widgets.cpp` | 0 |
 | The message list and the death line. | `messages.hpp` | `src/messages.cpp` | 0 |
@@ -44,6 +44,19 @@ the optional timing display. The radar borrows the renderer's tile and texture
 handles. The message logo uses the sender's side and colour. The timing display
 reads the match phase clock and stamps it while profiling is enabled. The match
 interface still needs to supply the drawing and text services.
+
+The unit and builder probes share the previous panel bottom. Losing the
+selected unit clears that probe's switch and slot. The path display shows
+only seats with work waiting. All three measure A through the installed text
+handler under the display lock. The two probes add three pixels per row.
+The selection band uses the desktop drag threshold and clips each edge
+independently. A build preview checks the playfield instead and keeps the
+model instance between frames.
+
+`kingdoms-ui-hud-readout` checks the labels, rectangle edges, model and
+drawing calls. The bandwidth display is still pending. At 250 and 1,250
+bytes per second Kingdoms rounds up to 0.3 and 1.3 K/s. The shared traffic
+labels can round to even, displaying 0.2 and 1.2 K/s.
 
 `kingdoms-ui-hud-desktop` checks the inclusive local unit range, screen ids, type masks, squad recall, clicks, cursor changes and release order. The desktop takes the full unit pool and the visible id list from the match. A Shift click toggles one unit. An ordinary click clears the previous selection and plays the selection cue. A drag starts at 25 ticks or 32 whole map units along either axis. The loading percentage counts terrain three times and units twice.
 

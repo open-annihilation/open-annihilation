@@ -57,10 +57,7 @@ void check_registered_names() {
         {
             oa::kingdoms::ui::hud::not_implemented_readout,
             {
-                "ui_hud_format_path_debug",
-                "ui_hud_format_unit_debug",
-                "ui_hud_format_side_debug",
-                "ui_hud_draw_selected_model",
+                "ui_hud_format_bandwidth",
             },
         },
         {
@@ -92,7 +89,7 @@ void check_registered_names() {
         }
         total += names.size();
     }
-    OA_CHECK(total == 8);
+    OA_CHECK(total == 5);
 }
 
 #ifndef _WIN32
