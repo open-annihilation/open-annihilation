@@ -49,17 +49,7 @@ constexpr uint8_t ping = 2, chat = 5, spawn = 6, carry = 7, hit = 8, death = 9, 
                   state = 44, names = 45, file = 46;
 constexpr unsigned turn_shift = 8;
 
-/// Read a seat through the shared match lookups.
-struct SeatAccess {
-    /// Returns the network id.
-    static uint32_t id(const KingdomsPlayer& p) { return p.directplay_id; }
-
-    /// Returns the seat's role.
-    static uint8_t status(const KingdomsPlayer& p) { return p.status; }
-
-    /// Returns the occupied word.
-    static uint32_t in_use(const KingdomsPlayer& p) { return p.occupied; }
-};
+using SeatAccess = SetupSeatAccess;
 
 /// Require each service at its first use.
 template <class T>
@@ -517,14 +507,7 @@ void assign_group(Session& s, Bytes bytes) {
         reply.group = static_cast<uint8_t>(p->group);
     if (!reply.group)
         return;
-    // The sending id uses the first mark, including a free seat's mark.
-    const auto marks = s.info.first(seats);
-    const auto host = std::find_if(marks.begin(), marks.end(), [](const auto& setup_block) {
-        return setup_block.host != 0;
-    });
-    const auto i = static_cast<size_t>(host - marks.begin());
-    const auto from = shared::seat_id<KingdomsPlayer, SeatAccess>(players(s), i, rules);
-    broadcast(s, from, packet_bytes(reply));
+    broadcast(s, net_setup_host_id(s), packet_bytes(reply));
 }
 
 /// Apply the ten seat marks and send the receiving seat's acknowledgement.
@@ -853,7 +836,7 @@ void dispatch(Session& s, std::span<uint8_t> b, uint8_t from, uint8_t to) {
     case colour_reply:
         s.info[to].colour = decode<shared::PlayerValueReply<colour_reply>>(b).value;
         if (to == s.game.local_seat)
-            net_send_player_setup();
+            net_send_player_setup(s);
         break;
     case speed: {
         const auto r = read_record<wire::PairMessage>(b);

@@ -272,11 +272,13 @@ typedef struct KingdomsPlayer {
     int32_t clock_delta;   /* clock adjustment stored for the seat */
     uint32_t body_tick;    /* simulation step stored for the seat */
     uint32_t clock_sample; /* ? a clock sample, in milliseconds */
-    uint8_t block_after_clock_sample[0x2c]; /* carried with the seat */
-    uint8_t load_state;                     /* stored from the load record */
-    uint8_t send_block;                     /* when set, a placement record is not applied */
-    uint16_t load_flag;                     /* OA_KINGDOMS_LOAD_MARK merged in; other bits kept */
-    oa_ref32 player_info;                   /* KingdomsPlayerInfo */
+    uint8_t block_after_clock_sample[0x4]; /* carried with the seat */
+    /* Last setup checksum sent to this seat, indexed by sending seat. */
+    uint32_t setup_checksums[OA_KINGDOMS_PLAYER_COUNT];
+    uint8_t load_state;   /* stored from the load record */
+    uint8_t send_block;   /* when set, a placement record is not applied */
+    uint16_t load_flag;   /* OA_KINGDOMS_LOAD_MARK merged in; other bits kept */
+    oa_ref32 player_info; /* KingdomsPlayerInfo */
     char name[OA_KINGDOMS_PLAYER_NAME_BYTES];
     oa_ref32 units_begin; /* inclusive range of the seat's units */
     oa_ref32 units_end;
@@ -707,6 +709,7 @@ OA_ASSERT_OFFSET(KingdomsPlayer, clock_delta, 0x14);
 OA_ASSERT_OFFSET(KingdomsPlayer, body_tick, 0x18);
 OA_ASSERT_OFFSET(KingdomsPlayer, clock_sample, 0x1c);
 OA_ASSERT_OFFSET(KingdomsPlayer, block_after_clock_sample, 0x20);
+OA_ASSERT_OFFSET(KingdomsPlayer, setup_checksums, 0x24);
 OA_ASSERT_OFFSET(KingdomsPlayer, load_state, 0x4c);
 OA_ASSERT_OFFSET(KingdomsPlayer, send_block, 0x4d);
 OA_ASSERT_OFFSET(KingdomsPlayer, load_flag, 0x4e);

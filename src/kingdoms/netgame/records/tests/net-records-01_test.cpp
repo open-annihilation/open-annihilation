@@ -1183,12 +1183,22 @@ void check_tiles() {
 }
 
 constexpr std::string_view k_expected[] = {
-    "net_grow_bit_writer",         "net_write_bits",           "net_pack_path_state",
-    "net_send_player_setup",       "net_send_shared_resource", "net_send_status_handshake",
-    "net_send_player_status",      "net_handle_player_status", "net_send_shared_dword",
-    "net_send_directed_byte",      "net_handle_directed_byte", "net_checksum_unit_names",
-    "net_send_unit_name_list",     "net_match_watcher_names",  "net_handle_unit_name_list",
-    "net_accept_unit_name_list",   "net_send_unit_state",      "net_write_unit_full_state",
+    "net_grow_bit_writer",
+    "net_write_bits",
+    "net_send_shared_resource",
+    "net_send_status_handshake",
+    "net_send_player_status",
+    "net_handle_player_status",
+    "net_send_shared_dword",
+    "net_send_directed_byte",
+    "net_handle_directed_byte",
+    "net_checksum_unit_names",
+    "net_send_unit_name_list",
+    "net_match_watcher_names",
+    "net_handle_unit_name_list",
+    "net_accept_unit_name_list",
+    "net_send_unit_state",
+    "net_write_unit_full_state",
     "net_init_packet_field_table",
 };
 
@@ -1322,8 +1332,15 @@ void missing_pool() {
     (void)net_dispatch_records(f.session);
 }
 
-void call_setup() {
-    oa::kingdoms::netgame::records::net_send_player_setup();
+void missing_direct() {
+    IncompleteSession f;
+    f.game.send_enable = 1;
+    f.game.players[0].occupied = 1;
+    f.game.players[0].status = 1;
+    f.info[0].colour = 9;
+    f.game.players[9].occupied = 1;
+    f.game.players[9].status = 3;
+    net_send_player_setup(f.session);
 }
 
 void call_counter() {
@@ -1341,7 +1358,7 @@ int main() {
 #ifndef _WIN32
     expect_not_implemented("unit seat", missing_owner);
     expect_not_implemented("player pool", missing_pool);
-    expect_not_implemented("net_send_player_setup", call_setup);
+    expect_not_implemented("net_send_directed", missing_direct);
     expect_not_implemented("net_send_shared_dword", call_counter);
 #endif
     return oa::test::check_exit_status();

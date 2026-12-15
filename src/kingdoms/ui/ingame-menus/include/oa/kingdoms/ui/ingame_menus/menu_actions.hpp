@@ -109,7 +109,7 @@ struct ActionHooks {
     /// Marks the defeat banner closed after a refill. Required when watching.
     void (*close_defeat)(void*){};
     /// Sends updated player setup after declining. Required for that answer.
-    void (*send_setup)(){netgame::records::net_send_player_setup};
+    void (*send_setup)(){};
     /// Initialises the desktop's build controls. Required on creation.
     void (*build_buttons)(void*, BattleDesktop&){};
     /// Creates the pause banner in the desktop. Required on creation.
