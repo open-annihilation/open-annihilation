@@ -1320,19 +1320,17 @@ struct SelectionScene {
             auto& scene = from(context);
             scene.events.push_back({"commands", {scene.member(summary), scene.member(panel)}});
         };
-        hooks.append = [](void* context,
-                          BuildMenu& menu,
-                          KingdomsPanel& panel,
-                          const KingdomsUnitDef& def) {
-            auto& scene = from(context);
-            const uint32_t index = static_cast<uint32_t>(&def - scene.kinds);
-            scene.events.push_back(
-                {"append", {scene.member(menu), scene.member(panel), 0x8c00u + 676u * index}}
-            );
-            if (scene.label == "reload") {
-                scene.units[1].def = 0x8ea4;
-            }
-        };
+        hooks.append =
+            [](void* context, BuildMenu& menu, KingdomsPanel& panel, const KingdomsUnitDef& def) {
+                auto& scene = from(context);
+                const uint32_t index = static_cast<uint32_t>(&def - scene.kinds);
+                scene.events.push_back(
+                    {"append", {scene.member(menu), scene.member(panel), 0x8c00u + 676u * index}}
+                );
+                if (scene.label == "reload") {
+                    scene.units[1].def = 0x8ea4;
+                }
+            };
         hooks.unit = [](void* context, oa_ref32 slot) -> const KingdomsUnit& {
             const uint32_t offset = slot - 0x4000u;
             OA_CHECK(offset % 312 == 0 && offset / 312 < 7);
