@@ -488,21 +488,21 @@ void step_motion(
 void run_shift(KingdomsUnit& unit, ScriptMachine& machine, const WalkHooks& hooks) {
     const int32_t held = need(hooks.key_held, "key_held")(k_shift_key);
     if (held == 0) {
-        machine.sequence_count = 0;
-        machine.shift.live = 0;
+        machine.ring_radius = 0;
+        machine.ring.sequence = 0;
         return;
     }
-    if (machine.shift.live == 0)
+    if (machine.ring.sequence == 0)
         return;
-    need(hooks.step_sequence, "step_sequence")(machine.shift);
+    need(hooks.step_sequence, "step_sequence")(machine.ring);
     const KingdomsUnitDef& def = definition_of(unit, hooks);
     auto& range = need_record<KingdomsAdjust>(def.show_range, hooks, "show range");
     const double sum =
         static_cast<double>(range.adjustment) * static_cast<double>(k_sequence_scale) +
-        static_cast<double>(machine.sequence_count);
-    machine.sequence_count = oa::base::game_math::truncate_low32(sum);
-    if (range.radius < machine.sequence_count)
-        machine.sequence_count = 0;
+        static_cast<double>(machine.ring_radius);
+    machine.ring_radius = oa::base::game_math::truncate_low32(sum);
+    if (range.radius < machine.ring_radius)
+        machine.ring_radius = 0;
 }
 
 void step_one_live(
@@ -665,15 +665,15 @@ void sim_apply_unit_effects(KingdomsGame& game, KingdomsUnit& unit, const WalkHo
         store_countdown(unit, countdown - 1);
     mark(game, k_mark_open, hooks);
     ScriptMachine& machine = machine_of(unit, hooks);
-    tick_slot(machine.opened, hooks);
-    tick_slot(machine.closing_a, hooks);
-    tick_slot(machine.closing_b, hooks);
-    tick_slot(machine.closing_c, hooks);
-    tick_slot(machine.closing_d, hooks);
-    if (machine.steady.live != 0)
-        need(hooks.step_sequence, "step_sequence")(machine.steady);
-    if (machine.late.live != 0)
-        need(hooks.step_sequence, "step_sequence")(machine.late);
+    tick_slot(machine.build_emitter, hooks);
+    tick_slot(machine.wake_emitter, hooks);
+    tick_slot(machine.smoke_emitter, hooks);
+    tick_slot(machine.spray_emitter, hooks);
+    tick_slot(machine.damage_flame_emitter, hooks);
+    if (machine.foreground.sequence != 0)
+        need(hooks.step_sequence, "step_sequence")(machine.foreground);
+    if (machine.background.sequence != 0)
+        need(hooks.step_sequence, "step_sequence")(machine.background);
     run_shift(unit, machine, hooks);
     mark(game, k_mark_shutdown, hooks);
     drop_selection(unit, hooks);
@@ -709,7 +709,7 @@ void sim_apply_unit_effects(KingdomsGame& game, KingdomsUnit& unit, const WalkHo
 void sim_step_flagged_unit(KingdomsGame& game, KingdomsUnit& unit, const WalkHooks& hooks) {
     if (unit.script != 0) {
         ScriptMachine& early = machine_of(unit, hooks);
-        if (early.gate == 0) {
+        if (early.silhouette == 0) {
             mark(game, k_mark_open, hooks);
             need(hooks.step_script, "step_script")(script_of(unit, hooks), 1);
             mark(game, k_mark_script, hooks);
@@ -717,14 +717,14 @@ void sim_step_flagged_unit(KingdomsGame& game, KingdomsUnit& unit, const WalkHoo
     }
     mark(game, k_mark_open, hooks);
     ScriptMachine& machine = machine_of(unit, hooks);
-    tick_slot(machine.closing_a, hooks);
-    tick_slot(machine.closing_b, hooks);
-    tick_slot(machine.closing_c, hooks);
-    tick_slot(machine.closing_d, hooks);
-    if (machine.gate != 0) {
-        machine.decay = machine.decay - k_decay_step;
-        if (!(machine.decay > 0.0f)) {
-            machine.decay = 0.0f;
+    tick_slot(machine.wake_emitter, hooks);
+    tick_slot(machine.smoke_emitter, hooks);
+    tick_slot(machine.spray_emitter, hooks);
+    tick_slot(machine.damage_flame_emitter, hooks);
+    if (machine.silhouette != 0) {
+        machine.opacity = machine.opacity - k_decay_step;
+        if (!(machine.opacity > 0.0f)) {
+            machine.opacity = 0.0f;
             unit.flags |= shutdown_mark;
         }
     }

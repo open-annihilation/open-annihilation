@@ -98,8 +98,8 @@ void spray(HitEnv& env, KingdomsUnit& unit, bool lethal) {
     if (!script::calls::query_blood_point(&unit, parts.pieces, point, direction, env.scripts))
         return;
     auto& machine = *need(parts.machine, "piece machine");
-    if (!machine.emitter)
-        machine.emitter = need(env.effects.make_emitter, "make_emitter")(
+    if (!machine.spray_emitter)
+        machine.spray_emitter = need(env.effects.make_emitter, "make_emitter")(
             env.effects.context, spray_capacity, definition(env.queue, unit), blood_colours
         );
     int32_t count = spray_capacity;
@@ -112,7 +112,7 @@ void spray(HitEnv& env, KingdomsUnit& unit, bool lethal) {
         const auto percent = std::clamp(static_cast<int32_t>(numerator / maximum), 0, whole);
         count = (whole - percent) * wound_particles / whole;
     }
-    need(env.calls.emit, "emit")(env.calls.context, machine.emitter, count, point, direction);
+    need(env.calls.emit, "emit")(env.calls.context, machine.spray_emitter, count, point, direction);
 }
 
 /// Runs the four-argument response with the heading's cosine first.
@@ -227,10 +227,10 @@ void net_handle_weapon_hit(HitEnv& env, const HitRecord& hit) {
     }
     if (hit.kind == activate_hit) {
         auto& machine = *need(model(env, unit).machine, "piece machine");
-        machine.active_third = 1;
-        machine.active_second = 1;
-        machine.active = 1;
-        machine.scale = 1.0f;
+        machine.silhouette = 1;
+        machine.use_opacity = 1;
+        machine.no_shadow = 1;
+        machine.opacity = 1.0f;
     }
 
     const auto remaining = unit.build_remaining;

@@ -23,4 +23,10 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-core-combat-cpp-test PRIVATE oa-kingdoms-core-combat
     oa-kingdoms-core-game oa-core-types oa-options)
   add_test(NAME kingdoms-core-combat-cpp COMMAND oa-kingdoms-core-combat-cpp-test)
+
+  add_executable(oa-kingdoms-core-model-layout-test tests/model_layout_test.cpp)
+  target_link_libraries(oa-kingdoms-core-model-layout-test PRIVATE oa-kingdoms-core-combat
+    oa-kingdoms-core-unit oa-core-types oa-test-support oa-options)
+  add_test(NAME kingdoms-core-model-layout COMMAND oa-kingdoms-core-model-layout-test)
+  set_tests_properties(kingdoms-core-model-layout PROPERTIES LABELS engine-layout)
 endif()

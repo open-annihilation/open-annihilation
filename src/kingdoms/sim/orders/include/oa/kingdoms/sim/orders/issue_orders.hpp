@@ -6,6 +6,7 @@
 #pragma once
 
 #include "oa/kingdoms/core/game.hpp"
+#include "oa/kingdoms/core/combat/model.h"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 
@@ -94,21 +95,8 @@ struct CursorObject {
 
 static_assert(offsetof(CursorObject, mode) == 0x4e, "cursor mode");
 
-/// Two words an order clears on the script machine. The script module owns
-/// the machine. These are the words at 0x188 and 0x194.
-#pragma pack(push, 1)
-
-struct ScriptMachineMarks {
-    uint8_t before_first[0x188]{};
-    uint32_t first{};
-    uint8_t between[8]{};
-    uint32_t second{};
-};
-
-#pragma pack(pop)
-
-static_assert(offsetof(ScriptMachineMarks, first) == 0x188, "machine first");
-static_assert(offsetof(ScriptMachineMarks, second) == 0x194, "machine second");
+/// Orders clear the radius and sequence of the model's ring.
+using ScriptMachineMarks = KingdomsModelObject;
 
 /// Flags at byte 8 choose a group order and a shifted order.
 #pragma pack(push, 1)

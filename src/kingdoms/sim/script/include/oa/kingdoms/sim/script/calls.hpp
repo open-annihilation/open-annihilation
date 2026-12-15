@@ -4,6 +4,7 @@
 // Turns, piece positions, angles and queries, sea occupancy and flying pieces.
 #pragma once
 
+#include "oa/kingdoms/core/combat/model.h"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/sim/debris_pool.hpp"
@@ -40,8 +41,8 @@ inline constexpr uint32_t heading_changed_bit = 0x4000;
 /// Angle units in one degree. A full circle is 65536 units.
 inline constexpr int32_t angle_units_per_degree = 182;
 
-/// Bytes from the start of the script machine to the first piece.
-inline constexpr uint32_t script_piece_array_offset = 0x1cc;
+/// Bytes from the start of the model object to the first piece.
+inline constexpr uint32_t script_piece_array_offset = sizeof(KingdomsModelObject);
 
 /// Turn step stored for one unit, and the degree count last given to TurnDirection.
 ///
@@ -72,44 +73,11 @@ OA_ASSERT_OFFSET(ScriptVertex, x, 0);
 OA_ASSERT_OFFSET(ScriptVertex, y, 4);
 OA_ASSERT_OFFSET(ScriptVertex, z, 8);
 
-/// One piece in the script machine, at `script_piece_array_offset` plus the index times the size.
-#pragma pack(push, 1)
-
-struct ScriptPiece {
-    oa_ref32 model{};
-    ScriptVertex offset{};
-    /// Piece pitch, added to the unit pitch.
-    int16_t pitch{};
-    /// Piece heading, added to the unit heading.
-    int16_t heading{};
-    /// Piece bank, added to the unit bank.
-    int16_t bank{};
-    uint16_t carried{};
-    ScriptVertex centre{};
-    /// Reference to the first transformed vertex of this piece.
-    oa_ref32 vertices{};
-    uint16_t index{};
-    uint16_t flags{};
-    oa_ref32 sibling{};
-    oa_ref32 child{};
-    oa_ref32 parent{};
-};
-
-#pragma pack(pop)
-
-OA_ASSERT_SIZE(ScriptPiece, 0x38);
-OA_ASSERT_OFFSET(ScriptPiece, model, 0);
-OA_ASSERT_OFFSET(ScriptPiece, offset, 4);
-OA_ASSERT_OFFSET(ScriptPiece, pitch, 0x10);
-OA_ASSERT_OFFSET(ScriptPiece, heading, 0x12);
-OA_ASSERT_OFFSET(ScriptPiece, bank, 0x14);
-OA_ASSERT_OFFSET(ScriptPiece, centre, 0x18);
-OA_ASSERT_OFFSET(ScriptPiece, vertices, 0x24);
-OA_ASSERT_OFFSET(ScriptPiece, index, 0x28);
-OA_ASSERT_OFFSET(ScriptPiece, flags, 0x2a);
-OA_ASSERT_OFFSET(ScriptPiece, sibling, 0x2c);
-OA_ASSERT_OFFSET(ScriptPiece, child, 0x30);
-OA_ASSERT_OFFSET(ScriptPiece, parent, 0x34);
+/// The script and renderer share the live model and its array of pieces.
+using ScriptPiece = KingdomsModelPiece;
+using PieceModel = KingdomsModelNode;
+using PieceSurface = KingdomsModelLayer;
+using PieceMachine = KingdomsModelObject;
 
 /// Piece angles after the unit's own angles are added. Each sum keeps sixteen bits.
 #pragma pack(push, 1)
@@ -178,17 +146,7 @@ struct ScriptCallHooks {
     const ScriptVertex* (*resolve_vertices)(void* context, oa_ref32 vertices){};
 };
 
-/// A model piece's prefix. Its vertices are in model coordinates.
 #pragma pack(push, 1)
-
-struct PieceModel {
-    uint32_t carried{};
-    int32_t vertex_count{};
-    uint8_t before_offset[8]{};
-    ScriptVertex offset{};
-    uint8_t before_vertices[8]{};
-    oa_ref32 vertices{};
-};
 
 /// A request becomes the first part of the block. The spin order is bank, pitch, heading.
 struct FlyingRequest {
@@ -204,40 +162,6 @@ struct FlyingRequest {
     oa_ref32 piece{};
     oa_ref32 definition{};
     uint32_t seat{};
-};
-
-/// One of the two drawing surfaces released with a flying piece.
-struct PieceSurface {
-    uint8_t before_cache[8]{};
-    oa_ref32 cache_user{};
-    uint8_t before_resource[0x10]{};
-    oa_ref32 resource{};
-    uint8_t before_state[0x14]{};
-    uint32_t state{};
-    uint8_t tail[0x1c]{};
-};
-
-/// The machine prefix ends immediately before the array of pieces.
-struct PieceMachine {
-    int32_t piece_count{};
-    uint32_t transforms_valid{};
-    uint32_t refresh{};
-    oa_ref32 unit{};
-    uint8_t carried{};
-    uint8_t active{};
-    uint8_t active_second{};
-    uint8_t active_third{};
-    uint8_t before_scale[4]{};
-    float scale{};
-    uint8_t before_surfaces[8]{};
-    PieceSurface first_surface{};
-    PieceSurface second_surface{};
-    uint8_t before_emitter[0xb4]{};
-    oa_ref32 emitter{};
-    uint8_t before_palette[0x38]{};
-    oa_ref32 palette_slot{};
-    uint8_t before_pieces[8]{};
-    oa_ref32 pieces{};
 };
 
 /// The fixed part includes the root. More nodes and then vertex room follow it.
@@ -264,10 +188,6 @@ struct FlyingPool {
 
 #pragma pack(pop)
 
-OA_ASSERT_SIZE(PieceModel, 0x28);
-OA_ASSERT_OFFSET(PieceModel, vertex_count, 4);
-OA_ASSERT_OFFSET(PieceModel, offset, 0x10);
-OA_ASSERT_OFFSET(PieceModel, vertices, 0x24);
 OA_ASSERT_SIZE(FlyingRequest, 0x50);
 OA_ASSERT_OFFSET(FlyingRequest, unit, 0);
 OA_ASSERT_OFFSET(FlyingRequest, piece_index, 4);
@@ -281,23 +201,6 @@ OA_ASSERT_OFFSET(FlyingRequest, centre, 0x38);
 OA_ASSERT_OFFSET(FlyingRequest, piece, 0x44);
 OA_ASSERT_OFFSET(FlyingRequest, definition, 0x48);
 OA_ASSERT_OFFSET(FlyingRequest, seat, 0x4c);
-OA_ASSERT_SIZE(PieceSurface, 0x54);
-OA_ASSERT_OFFSET(PieceSurface, cache_user, 8);
-OA_ASSERT_OFFSET(PieceSurface, resource, 0x1c);
-OA_ASSERT_OFFSET(PieceSurface, state, 0x34);
-OA_ASSERT_SIZE(PieceMachine, 0x1cc);
-OA_ASSERT_OFFSET(PieceMachine, piece_count, 0);
-OA_ASSERT_OFFSET(PieceMachine, transforms_valid, 4);
-OA_ASSERT_OFFSET(PieceMachine, refresh, 8);
-OA_ASSERT_OFFSET(PieceMachine, active, 0x11);
-OA_ASSERT_OFFSET(PieceMachine, active_second, 0x12);
-OA_ASSERT_OFFSET(PieceMachine, active_third, 0x13);
-OA_ASSERT_OFFSET(PieceMachine, scale, 0x18);
-OA_ASSERT_OFFSET(PieceMachine, first_surface, 0x24);
-OA_ASSERT_OFFSET(PieceMachine, second_surface, 0x78);
-OA_ASSERT_OFFSET(PieceMachine, emitter, 0x180);
-OA_ASSERT_OFFSET(PieceMachine, palette_slot, 0x1bc);
-OA_ASSERT_OFFSET(PieceMachine, pieces, 0x1c8);
 OA_ASSERT_SIZE(FlyingBlock, 0x254);
 OA_ASSERT_OFFSET(FlyingBlock, request, 0);
 OA_ASSERT_OFFSET(FlyingBlock, machine, 0x50);

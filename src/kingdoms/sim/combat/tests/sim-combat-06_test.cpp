@@ -4273,7 +4273,7 @@ struct HitScene {
         match.game->players[0].occupied = row.seat_occupied;
         match.game->players[0].status = row.seat_status;
         match.definition.max_damage = row.definition_maximum;
-        machine.emitter = row.machine_emitter;
+        machine.spray_emitter = row.machine_emitter;
         piece.vertices = 12;
         env.blood = row.options_blood;
         match.reactions.context = this;
@@ -4370,7 +4370,7 @@ struct HitScene {
                             const map::CellPoint& direction) {
             auto& scene = *static_cast<HitScene*>(p);
             const auto& call = scene.next(hit_calls_emit);
-            OA_CHECK(emitter == scene.machine.emitter);
+            OA_CHECK(emitter == scene.machine.spray_emitter);
             OA_CHECK(emitter == call.arguments[0].offset);
             OA_CHECK(count == call.arguments[1].offset);
             OA_CHECK(point.x == 11 && point.y == 22 && point.z == 33);

@@ -4482,9 +4482,9 @@ void check_surfaces() {
     using namespace sim::core::cache;
     for (const auto& c : piece_release_cases) {
         sim::script::calls::PieceSurface piece{};
-        piece.cache_user = c.piece_user;
+        piece.picture = c.piece_user;
         piece.resource = c.piece_resource;
-        piece.state = c.piece_state;
+        piece.uploaded_pixels = c.piece_state;
         auto expected = piece;
         for (const auto& change : changes(c, piece_release_changes))
             reinterpret_cast<uint8_t*>(&expected)[change.offset] = change.value;

@@ -131,10 +131,10 @@ void write_extra(const ValueWorld* world, KingdomsUnit* unit, int32_t selector, 
         if (index >= world->machines.size())
             not_implemented("script_machine");
         auto& machine = world->machines[index];
-        machine.active_third = 1;
-        machine.active_second = 1;
-        machine.active = 1;
-        machine.scale = 1.0f;
+        machine.silhouette = 1;
+        machine.use_opacity = 1;
+        machine.no_shadow = 1;
+        machine.opacity = 1.0f;
         break;
     }
     }
@@ -175,10 +175,10 @@ void cob_write_static_var(
     auto offset = state.offset;
     if (oa::sim::script_vm::set_piece_position(offset, axis, value)) {
         state.offset = offset;
-        state.index = 0;
-        machine.refresh = 1;
+        state.transform_stamp = 0;
+        machine.transform_dirty = 1;
         if ((state.flags & cached_piece) != 0)
-            machine.transforms_valid = 0;
+            machine.draw_count = 0;
     }
 }
 

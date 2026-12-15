@@ -19,6 +19,7 @@
 #include "oa/core/world.h"
 #include "oa/kingdoms/core/combat.h"
 #include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/core/combat/model.h"
 
 #include <stdio.h>
 #include <string.h>

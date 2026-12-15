@@ -20461,8 +20461,10 @@ void print_arg(const Arg& arg) {
     auto& machines = image.bytes[c_machines];
     machines.assign(static_cast<std::size_t>(k_unit_count * k_machine_size), 0);
     for (std::size_t i = 0; i < fx.machines.size(); ++i) {
-        std::memcpy(&machines[i * k_machine_size + 0x188], &fx.machines[i].first, 4);
-        std::memcpy(&machines[i * k_machine_size + 0x194], &fx.machines[i].second, 4);
+        const auto radius = fx.machines[i].ring_radius;
+        const auto sequence = fx.machines[i].ring.sequence;
+        std::memcpy(&machines[i * k_machine_size + 0x188], &radius, 4);
+        std::memcpy(&machines[i * k_machine_size + 0x194], &sequence, 4);
     }
     const auto* out = reinterpret_cast<const uint8_t*>(fx.out.data());
     image.bytes[c_out].assign(out, out + sizeof(fx.out));
@@ -20967,28 +20969,28 @@ void load_case(Fixture& fx, const BufferIds& ids, const Case& c) {
         fx.defs[3].extent_width_z = c.defs_d3_ext_z;
     }
     if constexpr (requires { c.machines_m0_first; }) {
-        fx.machines[0].first = c.machines_m0_first;
+        fx.machines[0].ring_radius = static_cast<int32_t>(c.machines_m0_first);
     }
     if constexpr (requires { c.machines_m0_second; }) {
-        fx.machines[0].second = c.machines_m0_second;
+        fx.machines[0].ring.sequence = c.machines_m0_second;
     }
     if constexpr (requires { c.machines_m1_first; }) {
-        fx.machines[1].first = c.machines_m1_first;
+        fx.machines[1].ring_radius = static_cast<int32_t>(c.machines_m1_first);
     }
     if constexpr (requires { c.machines_m1_second; }) {
-        fx.machines[1].second = c.machines_m1_second;
+        fx.machines[1].ring.sequence = c.machines_m1_second;
     }
     if constexpr (requires { c.machines_m2_first; }) {
-        fx.machines[2].first = c.machines_m2_first;
+        fx.machines[2].ring_radius = static_cast<int32_t>(c.machines_m2_first);
     }
     if constexpr (requires { c.machines_m2_second; }) {
-        fx.machines[2].second = c.machines_m2_second;
+        fx.machines[2].ring.sequence = c.machines_m2_second;
     }
     if constexpr (requires { c.machines_m3_first; }) {
-        fx.machines[3].first = c.machines_m3_first;
+        fx.machines[3].ring_radius = static_cast<int32_t>(c.machines_m3_first);
     }
     if constexpr (requires { c.machines_m3_second; }) {
-        fx.machines[3].second = c.machines_m3_second;
+        fx.machines[3].ring.sequence = c.machines_m3_second;
     }
     if constexpr (requires { c.hot_h0; }) {
         fx.hot[0] = c.hot_h0;

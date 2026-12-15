@@ -813,8 +813,8 @@ void refresh_selected_order_marks(
         }
         if (!build && !reclaim) {
             ScriptMachineMarks& machine = machine_of(unit, tables);
-            machine.first = 0;
-            machine.second = 0;
+            machine.ring_radius = 0;
+            machine.ring.sequence = 0;
             continue;
         }
         uint32_t mask{};

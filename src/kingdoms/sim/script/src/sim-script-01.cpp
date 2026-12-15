@@ -393,8 +393,10 @@ bool step_flight(
         root.heading = piece.spin[1];
         root.bank = piece.spin[2];
         request.velocity.y = piece.velocity.y;
-        if (block.machine.emitter)
-            required(hooks.step_emitter, "step_emitter")(hooks.context, block.machine.emitter);
+        if (block.machine.spray_emitter)
+            required(hooks.step_emitter, "step_emitter")(
+                hooks.context, block.machine.spray_emitter
+            );
     };
     return debris::settle_piece(
         motion, motion_fields, game.gravity, false, 0, above, clear, land, water, moved
@@ -487,8 +489,8 @@ void release_flying_slot(FlyingStore store, int32_t index, const FlyingHooks& ho
     FlyingSlot slot{.live = ref != 0, .block = ref};
     debris::release_slot(slot, &FlyingSlot::live, [&](const FlyingSlot& entry) {
         auto& machine = cached<FlyingBlock>(store.bytes, entry.block).machine;
-        if (machine.emitter)
-            required(hooks.drop_emitter, "drop_emitter")(hooks.context, machine.emitter, 1);
+        if (machine.spray_emitter)
+            required(hooks.drop_emitter, "drop_emitter")(hooks.context, machine.spray_emitter, 1);
         const auto release = required(hooks.free_surface, "free_surface");
         release(hooks.context, machine.first_surface);
         release(hooks.context, machine.second_surface);
@@ -561,9 +563,9 @@ void launch_flying_piece(
     flight.seat = unit.seat_byte;
     flight.position = {unit.pos_x, unit.pos_y, unit.pos_z};
     block.machine.piece_count = count;
-    block.machine.refresh = 1;
-    block.machine.active = 1;
-    block.machine.pieces = first;
+    block.machine.transform_dirty = 1;
+    block.machine.no_shadow = 1;
+    block.machine.root_piece = first;
     block.machine.palette_slot = definition.side + offsetof(KingdomsSide, palette);
     if (blood) {
         int32_t answer = -1;
@@ -571,16 +573,16 @@ void launch_flying_piece(
             scripts.context, unit.script, "QueryBlood", &answer, nullptr, nullptr, nullptr
         );
         if (answer != -1) {
-            block.machine.emitter = required(hooks.make_emitter, "make_emitter")(
+            block.machine.spray_emitter = required(hooks.make_emitter, "make_emitter")(
                 hooks.context, spray_capacity, definition, blood_colours
             );
             const map::CellPoint position{unit.pos_x, unit.pos_y, unit.pos_z};
             required(hooks.place_emitter, "place_emitter")(
-                hooks.context, block.machine.emitter, spray_capacity, position
+                hooks.context, block.machine.spray_emitter, spray_capacity, position
             );
         }
     }
-    machine.transforms_valid = 0;
+    machine.draw_count = 0;
     source.flags &= ~shown;
     if (subtree)
         hide_piece_tree(linked(links, source.child), links);

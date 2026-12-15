@@ -2191,7 +2191,7 @@ void check_flying_pieces() {
         request.lifetime = row.request_lifetime;
         request.flags = row.request_flags;
         calls::PieceMachine machine{};
-        machine.transforms_valid = row.machine_valid;
+        machine.draw_count = row.machine_valid;
         calls::ScriptPiece pieces[2]{};
         pieces[0].flags = row.machine_shown0;
         pieces[1].flags = row.machine_shown1;
@@ -2202,7 +2202,7 @@ void check_flying_pieces() {
             row.change_count == 2 && validity.buffer == blood_machine &&
             visibility.buffer == blood_machine
         );
-        OA_CHECK(validity.offset == offsetof(calls::PieceMachine, transforms_valid));
+        OA_CHECK(validity.offset == offsetof(calls::PieceMachine, draw_count));
         OA_CHECK(
             visibility.offset == sizeof(machine) +
                                      sizeof(piece) * static_cast<size_t>(request.piece_index) +
@@ -2213,7 +2213,12 @@ void check_flying_pieces() {
         calls::PieceLinks links{};
         links.model = [](void*, oa_ref32 ref) {
             OA_CHECK(ref == 1);
-            static const calls::PieceModel model{.vertex_count = 1, .vertices = 2};
+            static const auto model = [] {
+                calls::PieceModel node{};
+                node.vertex_count = 1;
+                node.vertices = 2;
+                return node;
+            }();
             return &model;
         };
         links.vertices = [](void*, oa_ref32 ref) {
@@ -2231,7 +2236,7 @@ void check_flying_pieces() {
         OA_CHECK(stored.flags == row.request_flags);
         OA_CHECK(stored.piece_index == row.request_index);
         OA_CHECK(piece.flags == visibility.value);
-        OA_CHECK(machine.transforms_valid == validity.value);
+        OA_CHECK(machine.draw_count == validity.value);
         OA_CHECK(pool.cursor - static_cast<int32_t>(pool.slots[0]) == launch.arguments[2].offset);
     }
 }

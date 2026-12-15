@@ -6,6 +6,7 @@
 
 #include "oa/base/layout.h"
 #include "oa/kingdoms/core/game.hpp"
+#include "oa/kingdoms/core/combat/model.h"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/core/commands.hpp"
 #include "oa/kingdoms/sim/core/units.hpp"
@@ -51,48 +52,9 @@ struct ScriptSlot {
     Tick tick = nullptr;
 };
 
-/// Eight header bytes and the word that says the sequence still runs.
-struct ScriptSequence {
-    uint8_t header[8]{};
-    uint32_t live = 0;
-};
-
-OA_ASSERT_SIZE(ScriptSequence, 12);
-OA_ASSERT_OFFSET(ScriptSequence, live, 8);
-
-/// The script machine fields this step reads. The script module owns the real
-/// machine; this is the part the step needs, with the gaps carried along.
-/// The five slots are record ids. Zero skips a slot. `record_at` turns any
-/// other id into a `ScriptSlot`. The sequences sit in the machine.
-struct ScriptMachine {
-    uint8_t before_gate[0x13]{};
-    uint8_t gate{};
-    uint8_t before_decay[4]{};
-    float decay{};
-    uint8_t before_slots[0x158]{};
-    oa_ref32 opened = 0;
-    oa_ref32 closing_a = 0;
-    oa_ref32 closing_b = 0;
-    oa_ref32 closing_c = 0;
-    oa_ref32 closing_d = 0;
-    int32_t sequence_count = 0;
-    ScriptSequence shift{};
-    ScriptSequence steady{};
-    ScriptSequence late{};
-};
-
-OA_ASSERT_OFFSET(ScriptMachine, gate, 0x13);
-OA_ASSERT_OFFSET(ScriptMachine, decay, 0x18);
-OA_ASSERT_OFFSET(ScriptMachine, opened, 0x174);
-OA_ASSERT_OFFSET(ScriptMachine, closing_a, 0x178);
-OA_ASSERT_OFFSET(ScriptMachine, closing_b, 0x17c);
-OA_ASSERT_OFFSET(ScriptMachine, closing_c, 0x180);
-OA_ASSERT_OFFSET(ScriptMachine, closing_d, 0x184);
-OA_ASSERT_OFFSET(ScriptMachine, sequence_count, 0x188);
-OA_ASSERT_OFFSET(ScriptMachine, shift, 0x18c);
-OA_ASSERT_OFFSET(ScriptMachine, steady, 0x198);
-OA_ASSERT_OFFSET(ScriptMachine, late, 0x1a4);
-OA_ASSERT_SIZE(ScriptMachine, 0x1b0);
+/// The unit walk advances the model's emitters and picture sequences.
+using ScriptSequence = KingdomsFeatureCursor;
+using ScriptMachine = KingdomsModelObject;
 
 /// Which adjustment a visit is walking.
 enum class AreaKind { armor, attack, joy };

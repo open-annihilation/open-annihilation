@@ -333,7 +333,7 @@ typedef struct KingdomsUnit {
     oa_ref32 seat;
     /* Script running on the unit. */
     oa_ref32 script;
-    /* Machine running that script. */
+    /* Live KingdomsModelObject used by the script and renderer. */
     oa_ref32 script_machine;
     /* ? List an activity change walks. */
     oa_ref32 callback_list;

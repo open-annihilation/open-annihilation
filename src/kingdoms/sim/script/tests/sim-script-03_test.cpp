@@ -3876,14 +3876,14 @@ static_assert(sizeof(PieceFixture) == 572);
 
 PieceFixture piece_fixture(const auto& row) {
     PieceFixture fixture{};
-    fixture.machine.transforms_valid = row.table_valid;
-    fixture.machine.refresh = row.table_refresh;
+    fixture.machine.draw_count = row.table_valid;
+    fixture.machine.transform_dirty = row.table_refresh;
     auto& piece = fixture.pieces[1];
     piece.offset = {row.table_x, row.table_y, row.table_z};
     piece.pitch = static_cast<int16_t>(row.table_pitch);
     piece.heading = static_cast<int16_t>(row.table_heading);
     piece.bank = static_cast<int16_t>(row.table_bank);
-    piece.index = row.table_marker;
+    piece.transform_stamp = row.table_marker;
     piece.flags = row.table_flags;
     return fixture;
 }

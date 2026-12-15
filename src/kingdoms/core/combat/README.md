@@ -36,6 +36,26 @@ Target `oa-kingdoms-core-combat` is header-only.
 | `KingdomsFeatureCursor` | `0xc`. A feature holds one for the picture sequence and one for the shadow |
 | `KingdomsFeature` | `0x140` |
 
+## Model records
+
+`oa/kingdoms/core/combat/model.h` holds the loaded geometry and the live state
+used by units, features and detached pieces. The shared 3DO reader owns
+the file format. A unit definition's `model` refers to its root node.
+A live unit's `script_machine` refers to its model object. Its `script`
+is separate. The root piece can move when pieces are put in script order.
+
+| Record | Size |
+|---|---|
+| `KingdomsPoint` in `point.h` | `0x0c`, also the map's cell point |
+| `KingdomsModelNode` | `0x34` |
+| `KingdomsModelFace` | `0x20`, including the `0x0c` `KingdomsModelTexture` |
+| `KingdomsModelObject` | `0x1cc`, followed by one `KingdomsModelPiece` per node |
+| `KingdomsModelPiece` | `0x38` |
+| `KingdomsModelLayer` | `0x54`, four inline in the object |
+
+`kingdoms-core-model-layout` checks the geometry, layer and piece offsets
+and the different angle order in the object and each piece.
+
 Every record is packed. Each record's size and each field's offset are
 pinned. A '?' at the start of a comment marks a tentative name. Bytes
 between named fields stay in the record so the sizes hold.

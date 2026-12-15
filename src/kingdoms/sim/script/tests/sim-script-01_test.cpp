@@ -3171,9 +3171,9 @@ struct FlightFixture {
             auto& f = *static_cast<FlightFixture*>(context);
             const auto* base = reinterpret_cast<const uint8_t*>(&f.block);
             f.event(flight_calls_free, reinterpret_cast<const uint8_t*>(&surface) - base);
-            surface.cache_user = 0;
+            surface.picture = 0;
             surface.resource = 0;
-            surface.state = 0;
+            surface.uploaded_pixels = 0;
         }
     };
 };
@@ -3181,7 +3181,7 @@ struct FlightFixture {
 void check_release() {
     for (const auto& row : release_cases) {
         FlightFixture f;
-        f.block.machine.emitter = row.block_emitter.buffer == release_emitter ? 77 : 0;
+        f.block.machine.spray_emitter = row.block_emitter.buffer == release_emitter ? 77 : 0;
         calls::release_flying_slot(f.store, row.index, f.hooks);
         OA_CHECK(f.pool.slots[row.index] == 0);
         OA_CHECK(f.count == row.call_count);
@@ -3221,7 +3221,7 @@ void check_flight() {
         b.root.pitch = 32766;
         b.root.heading = -32765;
         b.root.bank = -8;
-        b.machine.emitter = row.block_emitter.buffer == flight_emitter ? 77 : 0;
+        b.machine.spray_emitter = row.block_emitter.buffer == flight_emitter ? 77 : 0;
         auto expected = b;
         apply_script_changes(expected, flight_block, row, flight_changes);
         --b.request.lifetime;
@@ -3299,7 +3299,7 @@ struct LaunchFixture {
         definition.blood_1 = 42;
         definition.blood_2 = 51;
         definition.blood_3 = 63;
-        machine.transforms_valid = 19;
+        machine.draw_count = 19;
         tree.pieces[0] = {};
         tree.pieces[0].model = 592;
         tree.pieces[0].flags = 3;
@@ -3336,7 +3336,7 @@ struct LaunchFixture {
         ++at;
         OA_CHECK(call.called == name);
         OA_CHECK(pool.slots[1] == 8);
-        OA_CHECK(machine.transforms_valid == 19);
+        OA_CHECK(machine.draw_count == 19);
         OA_CHECK(tree.pieces[1].flags == 257);
         OA_CHECK(tree.pieces[2].flags == 7);
         return call;
@@ -3384,8 +3384,8 @@ struct LaunchFixture {
             OA_CHECK(count == call.arguments[1].offset);
             OA_CHECK(pos.x == 100 && pos.y == 200 && pos.z == 300);
             OA_CHECK(
-                reinterpret_cast<const calls::FlyingBlock*>(f.bytes.data() + 8)->machine.emitter ==
-                77
+                reinterpret_cast<const calls::FlyingBlock*>(f.bytes.data() + 8)
+                    ->machine.spray_emitter == 77
             );
         }
     };
@@ -3541,11 +3541,11 @@ void check_launch() {
         want.request.seat = 215;
         want.request.piece = 548;
         want.machine.piece_count = tree ? 2 : 1;
-        want.machine.refresh = 1;
-        want.machine.active = 1;
-        want.machine.pieces = 548;
+        want.machine.transform_dirty = 1;
+        want.machine.no_shadow = 1;
+        want.machine.root_piece = 548;
         want.machine.palette_slot = 680;
-        want.machine.emitter = std::string_view(row.name) == "tree" ? 77 : 0;
+        want.machine.spray_emitter = std::string_view(row.name) == "tree" ? 77 : 0;
         want.root.model = 512;
         want.root.offset = {34, 20, -11};
         want.root.pitch = 14;
@@ -3578,7 +3578,7 @@ void check_launch() {
     const auto before = full.bytes;
     full.launch();
     OA_CHECK(full.bytes == before);
-    OA_CHECK(full.machine.transforms_valid == 19);
+    OA_CHECK(full.machine.draw_count == 19);
     OA_CHECK(full.tree.pieces[1].flags == 257);
     OA_CHECK(full.at == 1);
 }
@@ -3765,7 +3765,7 @@ int main() {
     expect_abort(
         [] {
             FlightFixture f;
-            f.block.machine.emitter = 77;
+            f.block.machine.spray_emitter = 77;
             calls::release_flying_slot(f.store, 99, {});
         },
         "drop_emitter"
@@ -3793,7 +3793,7 @@ int main() {
             f.block.request.piece = 548;
             f.block.request.lifetime = 2;
             f.block.request.position.y = 2031616;
-            f.block.machine.emitter = 77;
+            f.block.machine.spray_emitter = 77;
             calls::tick_flying_pieces(f.store, KingdomsGame{}, {}, 0, 0, {});
         },
         "step_emitter"

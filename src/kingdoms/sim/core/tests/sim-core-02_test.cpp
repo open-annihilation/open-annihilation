@@ -436,11 +436,11 @@ void on_script(void*, int32_t mode) {
 void on_sequence(walk::ScriptSequence& sequence) {
     if (g_machine == nullptr)
         note("seq?,");
-    else if (&sequence == &g_machine->shift)
+    else if (&sequence == &g_machine->ring)
         note("shift,");
-    else if (&sequence == &g_machine->steady)
+    else if (&sequence == &g_machine->foreground)
         note("steady,");
-    else if (&sequence == &g_machine->late)
+    else if (&sequence == &g_machine->background)
         note("late,");
     else
         note("seq?,");
@@ -1129,34 +1129,34 @@ void check_flagged() {
     closing.tick = on_close;
     unit.script = remember(&script);
     unit.script_machine = remember(&machine);
-    machine.opened = remember(&opened);
-    machine.closing_a = remember(&closing);
+    machine.build_emitter = remember(&opened);
+    machine.wake_emitter = remember(&closing);
     unit.flags = 0x010000d0u;
-    machine.gate = 0;
-    machine.decay = std::bit_cast<float>(0x3d4ccccdu);
+    machine.silhouette = 0;
+    machine.opacity = std::bit_cast<float>(0x3d4ccccdu);
     walk::sim_step_flagged_unit(game, unit, quiet());
     OA_CHECK(std::strcmp(g.trace, "script,close,") == 0);
-    OA_CHECK(fbits(machine.decay) == 0x3d4ccccdu);
+    OA_CHECK(fbits(machine.opacity) == 0x3d4ccccdu);
     OA_CHECK((unit.flags & walk_mark) == 0);
     OA_CHECK((unit.flags & walk_extra) != 0);
     OA_CHECK((unit.flags & walk_shutdown) == 0);
 
     clear_trace();
-    machine.gate = 1;
+    machine.silhouette = 1;
     walk::sim_step_flagged_unit(game, unit, quiet());
     OA_CHECK(std::strcmp(g.trace, "close,") == 0);
-    OA_CHECK(fbits(machine.decay) == 0x3ca3d70bu);
+    OA_CHECK(fbits(machine.opacity) == 0x3ca3d70bu);
     OA_CHECK((unit.flags & walk_shutdown) == 0);
 
-    machine.decay = std::bit_cast<float>(0x3ca3d70au);
+    machine.opacity = std::bit_cast<float>(0x3ca3d70au);
     walk::sim_step_flagged_unit(game, unit, quiet());
-    OA_CHECK(fbits(machine.decay) == 0);
+    OA_CHECK(fbits(machine.opacity) == 0);
     OA_CHECK((unit.flags & walk_shutdown) != 0);
 
-    machine.decay = std::bit_cast<float>(not_a_number);
+    machine.opacity = std::bit_cast<float>(not_a_number);
     unit.flags = 0x01000000u;
     walk::sim_step_flagged_unit(game, unit, quiet());
-    OA_CHECK(fbits(machine.decay) == 0);
+    OA_CHECK(fbits(machine.opacity) == 0);
     OA_CHECK((unit.flags & walk_shutdown) != 0);
 
     // The program: with no script and the gate clear, the four closing slots
@@ -1170,11 +1170,11 @@ void check_flagged() {
     walk::ScriptMachine four{};
     KingdomsUnit plain{};
     plain.script_machine = remember(&four);
-    four.opened = remember(&slots[0]);
-    four.closing_a = remember(&slots[1]);
-    four.closing_b = remember(&slots[2]);
-    four.closing_c = remember(&slots[3]);
-    four.closing_d = remember(&slots[4]);
+    four.build_emitter = remember(&slots[0]);
+    four.wake_emitter = remember(&slots[1]);
+    four.smoke_emitter = remember(&slots[2]);
+    four.spray_emitter = remember(&slots[3]);
+    four.damage_flame_emitter = remember(&slots[4]);
     plain.flags = 0x01000010u;
     walk::sim_step_flagged_unit(game, plain, quiet());
     OA_CHECK(std::strcmp(g.trace, "slot1,slot2,slot3,slot4,") == 0);
@@ -1276,36 +1276,36 @@ void check_effects() {
     OA_CHECK(g.water == 0);
 
     g.key = 1;
-    machine.shift.live = 0;
-    machine.sequence_count = 7;
+    machine.ring.sequence = 0;
+    machine.ring_radius = 7;
     KingdomsAdjust range{};
     range.adjustment = 1.5f;
     range.radius = 20;
     def.show_range = remember(&range);
     walk::sim_apply_unit_effects(game, unit, quiet(game));
-    OA_CHECK(machine.sequence_count == 7);
-    OA_CHECK(machine.shift.live == 0);
+    OA_CHECK(machine.ring_radius == 7);
+    OA_CHECK(machine.ring.sequence == 0);
 
     g.key = 0;
-    machine.shift.live = 1;
-    machine.sequence_count = 5;
+    machine.ring.sequence = 1;
+    machine.ring_radius = 5;
     walk::sim_apply_unit_effects(game, unit, quiet(game));
-    OA_CHECK(machine.sequence_count == 0);
-    OA_CHECK(machine.shift.live == 0);
+    OA_CHECK(machine.ring_radius == 0);
+    OA_CHECK(machine.ring.sequence == 0);
 
     g.key = 1;
-    machine.shift.live = 1;
-    machine.sequence_count = 1;
+    machine.ring.sequence = 1;
+    machine.ring_radius = 1;
     range.radius = 10;
     walk::sim_apply_unit_effects(game, unit, quiet(game));
-    OA_CHECK(machine.sequence_count == 0);
+    OA_CHECK(machine.ring_radius == 0);
 
     g.key = 1;
-    machine.shift.live = 1;
-    machine.sequence_count = 1;
+    machine.ring.sequence = 1;
+    machine.ring_radius = 1;
     range.radius = 20;
     walk::sim_apply_unit_effects(game, unit, quiet(game));
-    OA_CHECK(machine.sequence_count == 13);
+    OA_CHECK(machine.ring_radius == 13);
 }
 
 // Cases recorded from the program on one unit of a commanded seat.
@@ -1365,11 +1365,11 @@ void check_effects_recorded() {
         rig.game.sim_tick = 1;
         rig.range.adjustment = 1.5f;
         rig.range.radius = radius;
-        rig.machine.sequence_count = 8;
-        rig.machine.shift.live = 1;
+        rig.machine.ring_radius = 8;
+        rig.machine.ring.sequence = 1;
         g.key = 1;
         walk::sim_apply_unit_effects(rig.game, rig.unit, hooks);
-        OA_CHECK(rig.machine.sequence_count == (radius == 20 ? 20 : 0));
+        OA_CHECK(rig.machine.ring_radius == (radius == 20 ? 20 : 0));
         OA_CHECK(std::strstr(g.trace, "shift,") != nullptr);
     }
 
@@ -1456,15 +1456,15 @@ void check_effect_order() {
     own.show_range = remember(&range);
     range.adjustment = 1.5f;
     range.radius = 20;
-    machine.opened = remember(&opened);
-    machine.closing_a = remember(&closing);
-    machine.closing_b = remember(&closing);
-    machine.closing_c = remember(&closing);
-    machine.closing_d = remember(&closing);
-    machine.steady.live = 1;
-    machine.late.live = 1;
-    machine.shift.live = 1;
-    machine.sequence_count = 1;
+    machine.build_emitter = remember(&opened);
+    machine.wake_emitter = remember(&closing);
+    machine.smoke_emitter = remember(&closing);
+    machine.spray_emitter = remember(&closing);
+    machine.damage_flame_emitter = remember(&closing);
+    machine.foreground.sequence = 1;
+    machine.background.sequence = 1;
+    machine.ring.sequence = 1;
+    machine.ring_radius = 1;
     unit.flagged_node_list = 1;
     w.used[1] = 1;
     w.pieces[1].marks = 0x20000;
@@ -1500,7 +1500,7 @@ void check_effect_order() {
     OA_CHECK(fbits(w.place_pools[4].level) == 0x40000000u);
     OA_CHECK(god.build_remaining == 0.0f);
     OA_CHECK(game.players[4].unit_limit == 1);
-    OA_CHECK(machine.sequence_count == 13);
+    OA_CHECK(machine.ring_radius == 13);
     OA_CHECK(unit.place_mark_a == 25);
     // The settle after the motion step clears the unit's settle flag.
     OA_CHECK(unit.flags == 0x01000030u);

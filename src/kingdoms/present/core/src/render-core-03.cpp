@@ -129,14 +129,14 @@ void render_release_surface(
 ) {
     if (cache)
         sim::core::cache::sim_clear_cache_user(*cache, slot);
-    piece.cache_user = 0;
+    piece.picture = 0;
     if (piece.resource) {
         const RendererLock lock(hooks);
         oa_ref32 resource = piece.resource;
         required(hooks.release, "release_picture")(hooks.context, resource);
         piece.resource = 0;
     }
-    piece.state = 0;
+    piece.uploaded_pixels = 0;
 }
 
 void render_read_renderinfo(
