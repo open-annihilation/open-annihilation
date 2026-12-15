@@ -122,18 +122,20 @@ void render_blit_frame_tree(
     const CursorDisplay& display,
     const CursorHooks& hooks
 ) noexcept {
-    const auto alternating = [&](PictureSurface& dst,
-                                 const Picture& part,
-                                 const PictureRect& to,
-                                 const PictureRect& from) {
-        if (part.encoding != picture_encoding_alternating_runs)
-            return false;
+    const auto encoded = [&](PictureSurface& dst,
+                             const Picture& part,
+                             const PictureRect& to,
+                             const PictureRect& from) {
         if (!hooks.runs)
             not_implemented("picture runs");
-        const size_t bytes = static_cast<size_t>(dst.pitch) * static_cast<size_t>(dst.height);
-        render_blit_span_row(
-            {access.pixels(dst), bytes}, dst.pitch, to, hooks.runs(hooks.context, part.data), from
-        );
+        const auto rows = hooks.runs(hooks.context, part.data);
+        if (part.encoding == picture_encoding_alternating_runs) {
+            const size_t bytes = static_cast<size_t>(dst.pitch) * static_cast<size_t>(dst.height);
+            render_blit_span_row({access.pixels(dst), bytes}, dst.pitch, to, rows, from);
+        } else {
+            // A short stream ends the draw. Never retry it without the store's bound.
+            (void)gui_blit_encoded_row_data(access.pixels(dst), dst.pitch, to, rows, from);
+        }
         return true;
     };
     drawing::draw_sprite(
@@ -144,7 +146,7 @@ void render_blit_frame_tree(
         y,
         table(access, display.alpha),
         static_cast<uint8_t>(leaf) != 0,
-        alternating
+        encoded
     );
 }
 

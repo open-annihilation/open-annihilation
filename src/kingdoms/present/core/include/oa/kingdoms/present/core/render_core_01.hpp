@@ -106,7 +106,7 @@ struct CursorHooks {
     /// Writes the screen column and row in pixels. Null ends a position query.
     void (*position)(void* context, int32_t& x, int32_t& y){};
     /// Returns the encoded bytes available at a picture's data reference.
-    /// Null ends a draw that needs alternating runs.
+    /// Null ends a draw that needs encoded rows.
     std::span<const uint8_t> (*runs)(void* context, oa_ref32 data){};
 };
 
@@ -124,7 +124,7 @@ void trim_to_clip(PictureRect& source, PictureRect& destination, const PictureRe
 /// @param leaf nonzero low byte draws the parent itself
 /// @param access picture and surface access
 /// @param display current display and palette tables
-/// @param hooks picture store for alternating runs
+/// @param hooks picture store for encoded rows
 void render_blit_frame_tree(
     PictureSurface& target,
     const Picture& picture,
@@ -143,7 +143,7 @@ void render_blit_frame_tree(
 /// @param y hotspot row in pixels
 /// @param access picture and surface access
 /// @param display current display and palette tables
-/// @param hooks picture store for alternating runs
+/// @param hooks picture store for encoded rows
 void render_blit_radar_frame(
     PictureSurface& target,
     const Picture& picture,

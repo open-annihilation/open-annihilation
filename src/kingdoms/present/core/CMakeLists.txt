@@ -26,6 +26,8 @@ target_include_directories(oa-kingdoms-present-core PUBLIC include)
 target_link_libraries(oa-kingdoms-present-core
   PUBLIC oa-base-layout oa-present-drawing oa-kingdoms-core-ui oa-kingdoms-present-surface
          oa-formats-jpeg oa-formats-png oa-data-save-bank
+         oa-kingdoms-core-combat oa-kingdoms-sim-core oa-kingdoms-sim-map oa-kingdoms-sim-script
+  PRIVATE oa-kingdoms-data-defs-misc
   PRIVATE oa-base-bytes oa-base-game-math oa::formats::palette_sets
   PRIVATE oa-options oa-kingdoms-present-palette oa-formats-hpi oa-platform-shims)
 target_compile_features(oa-kingdoms-present-core PUBLIC cxx_std_20)
@@ -51,7 +53,7 @@ if(BUILD_TESTING)
   tests/render-core-21_test.cpp)
   target_link_libraries(oa-kingdoms-present-core-test
     PRIVATE oa-kingdoms-present-core oa-test-support oa-options oa-base-geometry oa-base-bytes
-            oa::formats::jpeg oa::formats::palette_sets oa-formats-hpi oa-base-sha256)
+            oa::formats::jpeg oa::formats::palette_sets oa-formats-hpi oa-base-sha256 oa-platform-shims)
   add_test(NAME kingdoms-present-core COMMAND oa-kingdoms-present-core-test)
   # The pictures and surfaces drawn through the shared drawing code, against
   # the game's own results.

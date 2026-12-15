@@ -2,13 +2,13 @@
 
 Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namespace `oa::kingdoms::present::core`.
 
-151 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
+137 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
 
 | What it holds | Header | Source | Names |
 | --- | --- | --- | --- |
 | Indexed pictures, surface views, clips, rectangle copies, cursor updates and surface release. | `render_core_01.hpp` | `src/render-core-01.cpp` | 4 |
 | 8-bit picture copies and row commands. The text skip colour and raster operations await shared access. | `render_core_02.hpp` | `src/render-core-02.cpp` | 11 |
-| Cached pictures, a packed sprite sample, and palette ramps. | `render_core_03.hpp` | `src/render-core-03.cpp` | 14 |
+| Cached pictures, team colours, palette ramps, markers and frame statistics. | `render_core_03.hpp` | `src/render-core-03.cpp` | 0 |
 | Draw targets, saved surfaces, model packing and bounds, and display palette updates. | `render_core_04.hpp` | `src/render-core-04.cpp` | 1 |
 | Lines, rectangles, and a point-in-polygon test. | `render_core_05.hpp` | `src/render-core-05.cpp` | 6 |
 | GIF frames and the LZW decode. | `render_core_06.hpp` | `src/render-core-06.cpp` | 18 |
@@ -75,3 +75,11 @@ The two origin-relative draws subtract signed hotspots before clipping. The opaq
 `render_closest_palette_index` is pending. It needs a shared search over all 256 palette entries, keeping the first entry at the smallest squared RGB distance. The brightness window used to build the other colour tables can exclude that entry.
 
 `kingdoms-present-core` checks the saved rows and cursor, packed references and padding, signed bounds, display updates and shared picture and palette operations.
+
+## Renderer pictures and effects
+
+`render_upload_cached_image` keys JPEG handles by lower-case path. Release cached pictures while the renderer is live, then free the map at shutdown. Effect palettes and piece surfaces use the combat and script records. The renderer binds `PictureHooks` for resource changes and marker draws. The caller supplies the marker texture and the font and file operations for the statistics and settings.
+
+`render_pack_tmpsurf_edges` and `render_average_tmpsurf_block` draw a frame into caller-owned scratch space and refresh four textures in order. The direct draw has a 32 by 34 pixel limit. Each path fills the surface with the frame key and draws the picture tree at its hotspot. The picture store supplies a bounded span for each encoded part. A literal can extend past the declared row length within that span. All three write opaque 1-5-5-5 samples, skipping index 9 and indices above 31. The edge palettes must cover the selected team's whole ramp. The caller supplies padding for any negative destination origin.
+
+`kingdoms-present-core` checks the samples, clipping, resource lifetimes, display settings, statistics and both marker shapes.
