@@ -12,6 +12,9 @@ add_library(oa-kingdoms-present-view
 add_library(oa::kingdoms::present::view ALIAS oa-kingdoms-present-view)
 target_include_directories(oa-kingdoms-present-view PUBLIC include)
 target_link_libraries(oa-kingdoms-present-view PUBLIC oa-kingdoms-core-game PRIVATE oa-options)
+target_link_libraries(oa-kingdoms-present-view PUBLIC
+  oa-data-save-bank oa-kingdoms-sim-ai oa-kingdoms-sim-map oa-kingdoms-sim-orders
+  oa-kingdoms-present-core oa-kingdoms-media-video)
 target_compile_features(oa-kingdoms-present-view PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)

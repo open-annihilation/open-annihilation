@@ -16,14 +16,20 @@ The interface toolkit handles cursor visibility. Without a cursor service,
 show and hide leave visibility unchanged.
 The camera uses the match's origin and target, two focus references and a
 temporary hold position. Its four presets keep an origin and a used flag
-each. Movement and order overlays still need access to Kingdoms records
-in the engine's camera and drawing code.
+each. The Camera account saves only occupied slots. Loading an unused
+slot clears its used flag and keeps its coordinates. Reset clears the
+entire camera state, including the presets.
 
-The library lists 15 routines awaiting implementation. Only
-`render_zero_camera_block(KingdomsGame&)` has a callable interface.
-Calling it prints the missing name and ends the program. No view is drawn yet.
+The screenshot command centres a crop on the view or takes the whole
+map with `all`. The caller supplies the visible cell counts, the command
+reader, directory creation and the tiled bitmap writer. Order rectangles
+report their midpoint even when neither endpoint is visible. Each visible
+side has an inset line. Drawing needs the screen bounds, point visibility,
+unit lookup, edge codes and renderer operations. Missing operations stop
+the program when reached.
 
-`kingdoms-present-view` prints the combined list. The three unit tests
-check each list, starting view parameters, cursor calls and drawing,
-the camera step limit, and timer allocation and removal. The camera test
-also checks the diagnostic and termination on systems with fork.
+`kingdoms-present-view` prints the combined list of pending routines,
+including camera movement and order overlays. The unit tests cover the
+starting view, cursor calls and drawing, the camera step limit, reset
+and presets, screenshot requests, clipped rectangle vertices, and timer
+allocation and removal.
