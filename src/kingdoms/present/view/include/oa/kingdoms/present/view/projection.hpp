@@ -4,10 +4,346 @@
 // Projection, picking and tiled pictures.
 #pragma once
 
+#include "oa/base/geometry.hpp"
+#include "oa/kingdoms/data/defs_units.hpp"
+#include "oa/kingdoms/present/core/render_core_05.hpp"
+#include "oa/kingdoms/sim/core/battle.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/orders/placement.hpp"
+#include "oa/kingdoms/sim/visibility/sight.hpp"
+#include "oa/sim/sprite_animation.hpp"
+
+#include <filesystem>
+#include <fstream>
 #include <span>
 #include <string_view>
 
 namespace oa::kingdoms::present::view {
+
+#pragma pack(push, 1)
+
+/// Common prefix of wake, spray and splash points.
+struct ParticlePoint {
+    core::PicturePoint screen{};
+    uint8_t before_position[8]{};
+    sim::map::CellPoint position{};
+};
+
+OA_ASSERT_SIZE(ParticlePoint, 28);
+OA_ASSERT_OFFSET(ParticlePoint, screen, 0);
+OA_ASSERT_OFFSET(ParticlePoint, before_position, 8);
+OA_ASSERT_OFFSET(ParticlePoint, position, 16);
+
+/// A flame anchored in the world.
+struct WorldSprite {
+    sim::map::CellPoint position{};
+    KingdomsFeatureCursor cursor{};
+};
+
+OA_ASSERT_SIZE(WorldSprite, 24);
+OA_ASSERT_OFFSET(WorldSprite, position, 0);
+OA_ASSERT_OFFSET(WorldSprite, cursor, 12);
+
+/// A hail sprite with its own animation.
+struct KeyedSprite {
+    sim::map::CellPoint position{};
+    uint8_t before_cursor[12]{};
+    KingdomsFeatureCursor cursor{};
+};
+
+OA_ASSERT_SIZE(KeyedSprite, 36);
+OA_ASSERT_OFFSET(KeyedSprite, position, 0);
+OA_ASSERT_OFFSET(KeyedSprite, before_cursor, 12);
+OA_ASSERT_OFFSET(KeyedSprite, cursor, 24);
+
+/// A circle animation whose frame depends on the time left.
+struct TimedSprite {
+    sim::map::CellPoint position{};
+    uint8_t before_sequence[12]{};
+    oa_ref32 sequence{};
+    int32_t remaining{};
+    int32_t total{};
+};
+
+OA_ASSERT_SIZE(TimedSprite, 36);
+OA_ASSERT_OFFSET(TimedSprite, position, 0);
+OA_ASSERT_OFFSET(TimedSprite, before_sequence, 12);
+OA_ASSERT_OFFSET(TimedSprite, sequence, 24);
+OA_ASSERT_OFFSET(TimedSprite, remaining, 28);
+OA_ASSERT_OFFSET(TimedSprite, total, 32);
+
+/// A ground effect scheduled for a particular tick.
+struct DueSprite {
+    uint8_t before_position[4]{};
+    sim::map::CellPoint position{};
+    uint8_t before_cursor[44]{};
+    KingdomsFeatureCursor cursor{};
+    uint8_t before_tick[24]{};
+    uint32_t tick{};
+};
+
+OA_ASSERT_SIZE(DueSprite, 100);
+OA_ASSERT_OFFSET(DueSprite, before_position, 0);
+OA_ASSERT_OFFSET(DueSprite, position, 4);
+OA_ASSERT_OFFSET(DueSprite, before_cursor, 16);
+OA_ASSERT_OFFSET(DueSprite, cursor, 60);
+OA_ASSERT_OFFSET(DueSprite, before_tick, 72);
+OA_ASSERT_OFFSET(DueSprite, tick, 96);
+
+#pragma pack(pop)
+
+/// Frame access and drawing. An unbound operation ends the program when used.
+struct SpriteHooks {
+    void* context{};
+    /// Resolves a nonzero sequence slot to the complete parsed sequence.
+    const formats::gaf::Sequence& (*sequence)(void*, oa_ref32){};
+    /// Draws the selected frame at x and y, with the blend byte, tint mode and alpha.
+    void (*draw)(void*, const formats::gaf::Frame*, int32_t, int32_t, uint8_t, int32_t, uint32_t){};
+};
+
+/// Projects a wake point and tests both inclusive screen edges.
+/// @param game camera origin in pixels
+/// @param clip inclusive playfield rectangle
+/// @param[in,out] point world position and screen coordinates, written even on a miss
+/// @return true when the projected point is inside the playfield
+[[nodiscard]] bool
+render_point_batch_visible(const KingdomsGame& game, Rect32 clip, ParticlePoint& point) noexcept;
+
+/// Projects a spray point and tests both inclusive screen edges.
+/// @param game camera origin in pixels
+/// @param clip inclusive playfield rectangle
+/// @param[in,out] point world position and screen coordinates, written even on a miss
+/// @return true when the projected point is inside the playfield
+[[nodiscard]] bool
+render_spray_point_visible(const KingdomsGame& game, Rect32 clip, ParticlePoint& point) noexcept;
+
+/// Projects a splash point and tests both inclusive screen edges.
+/// @param game camera origin in pixels
+/// @param clip inclusive playfield rectangle
+/// @param[in,out] point world position and screen coordinates, written even on a miss
+/// @return true when the projected point is inside the playfield
+[[nodiscard]] bool
+render_particle_point_visible(const KingdomsGame& game, Rect32 clip, ParticlePoint& point) noexcept;
+
+/// Draws a world sprite if its center is inside the playfield.
+/// @param game camera origin in pixels
+/// @param clip inclusive playfield rectangle
+/// @param sprite world position and animation state
+/// @param hooks sequence lookup and frame drawing
+void render_blit_world_sprite(
+    const KingdomsGame& game, Rect32 clip, const WorldSprite& sprite, const SpriteHooks& hooks
+);
+
+/// Draws a keyed sprite if its center is inside the playfield.
+/// @param game camera origin in pixels
+/// @param clip inclusive playfield rectangle
+/// @param sprite world position and animation state
+/// @param hooks sequence lookup and frame drawing
+void render_blit_keyed_sprite(
+    const KingdomsGame& game, Rect32 clip, const KeyedSprite& sprite, const SpriteHooks& hooks
+);
+
+/// Draws a timed sprite if its center is inside the playfield.
+/// @param game camera origin in pixels
+/// @param clip inclusive playfield rectangle
+/// @param sprite world position and animation state
+/// @param hooks sequence lookup and frame drawing
+void render_blit_timed_sprite(
+    const KingdomsGame& game, Rect32 clip, const TimedSprite& sprite, const SpriteHooks& hooks
+);
+
+/// Samples the ground and draws the effect once its first tick arrives.
+/// @param game match tick, terrain dimensions and camera origin
+/// @param clip inclusive playfield rectangle
+/// @param plots row-major terrain cells
+/// @param[in,out] sprite effect whose height is refreshed even off screen
+/// @param hooks sequence lookup and frame drawing
+void render_draw_due_sprite(
+    const KingdomsGame& game,
+    Rect32 clip,
+    std::span<const sim::map::MapPlot> plots,
+    DueSprite& sprite,
+    const SpriteHooks& hooks
+);
+
+/// Model operations. Every missing operation ends the program when called.
+struct ModelHooks {
+    void* context{};
+    /// Resolves the unit's definition slot, including its owned object name.
+    data::defs_units::LoadedUnit& (*definition)(void*, oa_ref32){};
+    /// Clears the previous model search and selects the unit definitions.
+    void (*prepare)(void*){};
+    /// Loads the named model and returns its complete slot.
+    oa_ref32 (*load)(void*, const char*){};
+    /// Returns the greatest vertical extent of the cached model in 16.16 units.
+    int32_t (*extent)(void*, oa_ref32){};
+    /// Writes minimum and maximum model coordinates. Zero excludes children.
+    void (*bounds)(
+        void*, oa_ref32, sim::core::battle::AxisVector&, sim::core::battle::AxisVector&, int32_t
+    ){};
+};
+
+/// Tests the four rotated corners of a unit's lower model face.
+/// @param game view origin and current world point
+/// @param plots row-major terrain cells
+/// @param unit unit whose definition receives the model and extent on first use
+/// @param mouse cursor position in pixels
+/// @param hooks model cache and bounds
+/// @return true for a strict interior hit allowed by the terrain and unit flags
+[[nodiscard]] bool render_project_unit_quad(
+    const KingdomsGame& game,
+    std::span<const sim::map::MapPlot> plots,
+    const KingdomsUnit& unit,
+    core::PicturePoint mouse,
+    const ModelHooks& hooks
+);
+
+/// Radar operations. An unbound operation ends the program when called.
+struct RadarHooks {
+    void* context{};
+    /// Gets the radar's command area and writes its expanded-mode byte.
+    const sim::orders::CommandArea& (*radar)(void*, uint8_t&){};
+    /// Converts a pixel on this radar to two signed map pixel coordinates.
+    core::PicturePoint (*project)(void*, const sim::orders::CommandArea&, core::PicturePoint){};
+};
+
+/// Picks the feature under the pointer on the radar or the playfield.
+/// @param[in,out] game command flags, picked world point and feature id
+/// @param clip inclusive playfield rectangle
+/// @param plots row-major terrain cells
+/// @param mouse pointer in screen pixels
+/// @param[out] cell picked column and row
+/// @param hooks radar access and projection
+void render_pick_hovered_feature(
+    KingdomsGame& game,
+    Rect32 clip,
+    std::span<const sim::map::MapPlot> plots,
+    core::PicturePoint mouse,
+    sim::map::CellIndex& cell,
+    const RadarHooks& hooks
+);
+
+/// Requested world rectangle in pixels.
+struct CaptureRegion {
+    int32_t left{};
+    int32_t top{};
+    int32_t width{};
+    int32_t height{};
+};
+
+/// Tile capture uses one display from acquisition through the final redraw.
+/// A missing operation ends the program when needed.
+struct CaptureHooks {
+    void* context{};
+    /// Chooses the next numbered file in the directory for a stem and extension.
+    std::filesystem::path (*numbered)(
+        void*, std::string_view, std::string_view, std::string_view
+    ){};
+    /// Acquires the display for the duration of the picture.
+    void (*acquire)(void*){};
+    /// Begins the display frame.
+    void (*begin)(void*){};
+    /// Locks the frame for capture.
+    void (*lock)(void*){};
+    /// Selects the drawing pass by number.
+    void (*select_pass)(void*, int32_t){};
+    /// Moves the camera to x and y in pixels. Zero glide clamps immediately.
+    void (*move)(void*, KingdomsGame&, int32_t, int32_t, int32_t){};
+    /// Rebuilds visible unit ids for the new origin.
+    void (*list_units)(void*){};
+    /// Draws the world and optionally its interface, in that order.
+    void (*draw)(void*, int32_t, int32_t){};
+    /// Fills a tightly packed rectangle of 16-bit pixels, left to right then down.
+    void (*read)(void*, int32_t, int32_t, int32_t, int32_t, std::span<uint16_t>){};
+    /// Unlocks the redrawn frame.
+    void (*unlock)(void*){};
+    /// Ends the display frame.
+    void (*end)(void*){};
+    /// Releases the display.
+    void (*release)(void*){};
+};
+
+/// Match resources used when hiding and restoring the interface.
+struct CaptureState {
+    KingdomsGame& game;
+    KingdomsMatchSettings& match;
+    sim::visibility::SightQueue& queue;
+    const sim::visibility::SightHooks& sight;
+    int32_t& capturing;
+    sim::map::UnitWindow units{};
+    Rect32 clip{};
+    int32_t columns{}; ///< visible tiles across
+    int32_t rows{};    ///< visible tiles down
+};
+
+namespace detail {
+/// Opens the next picture file and writes both bitmap headers.
+/// @param folder output directory
+/// @param stem file prefix
+/// @param region area in world pixels
+/// @param hooks path selection
+/// @return file ready for pixel data, or a closed stream on open failure
+std::ofstream open_bitmap(
+    std::string_view folder, std::string_view stem, CaptureRegion region, const CaptureHooks& hooks
+);
+
+/// Captures successive views and writes their rows from the bottom of the picture.
+/// @param[in,out] file bitmap stream, closed after the final tile
+/// @param region area in world pixels
+/// @param state match and camera to move through the tiles
+/// @param hooks camera and display operations
+void capture_tiles(
+    std::ofstream& file, CaptureRegion region, const CaptureState& state, const CaptureHooks& hooks
+);
+
+/// Restores the camera, sight and normal frame, then releases the display.
+/// @param state match and display state
+/// @param origin saved camera origin
+/// @param pause saved pause bit
+/// @param hooks camera and display operations
+void restore_view(
+    const CaptureState& state, core::PicturePoint origin, uint16_t pause, const CaptureHooks& hooks
+);
+} // namespace detail
+
+/// Saves a tiled world picture without the clock, messages or fog.
+/// @param folder output directory
+/// @param stem prefix for the numbered bitmap
+/// @param region area in world pixels
+/// @param state match, camera, sight and tile dimensions
+/// @param[in,out] ui frontend interface settings, restored before the final redraw
+/// @param hooks file naming, immediate camera moves and display operations
+template <class InterfaceSettings>
+void render_write_tiled_bmp(
+    std::string_view folder,
+    std::string_view stem,
+    CaptureRegion region,
+    const CaptureState& state,
+    InterfaceSettings& ui,
+    const CaptureHooks& hooks
+) {
+    auto file = detail::open_bitmap(folder, stem, region, hooks);
+    if (!file.is_open())
+        return;
+    auto& game = state.game;
+    const core::PicturePoint origin{game.view_x, game.view_y};
+    const uint16_t pause = game.pause_bit & OA_KINGDOMS_PAUSE_BIT;
+    const auto saved_ui = ui;
+    const auto saved_match = state.match;
+    ui.display_clock = 0;
+    ui.max_text_lines = 0;
+    state.match.mapping_on = 0;
+    state.match.los_on = 0;
+    game.pause_bit &= static_cast<uint16_t>(~OA_KINGDOMS_PAUSE_BIT);
+    detail::capture_tiles(file, region, state, hooks);
+    const auto ui_operations = ui.operations;
+    const auto match_operations = state.match.operations;
+    ui = saved_ui;
+    ui.operations = ui_operations;
+    state.match = saved_match;
+    state.match.operations = match_operations;
+    detail::restore_view(state, origin, pause, hooks);
+}
 
 /// Lists the projection, picking and tiled pictures routines without bodies.
 /// @return the pending names

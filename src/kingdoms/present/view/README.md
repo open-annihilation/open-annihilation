@@ -20,6 +20,20 @@ each. The Camera account saves only occupied slots. Loading an unused
 slot clears its used flag and keeps its coordinates. Reset clears the
 entire camera state, including the presets.
 
+Particle centers use the signed whole parts of world coordinates. The
+height contribution rounds down, and points keep their screen coordinates
+even outside the inclusive playfield. Sprites use the current animation
+frame or the fraction of a circle's lifetime already elapsed. Ground effects
+sample the terrain starting on their due tick.
+
+Unit picking caches the model on its definition and tests the rotated
+lower face. Feature picking writes the command flags, world point, cell
+and feature under the pointer. The caller supplies the playfield rectangle,
+the picked cell and the radar operations. Tiled pictures temporarily hide
+the clock, messages and fog, then restore the settings and camera and redraw.
+The picture writer needs the display, unit list and immediate camera move
+operations from the running match.
+
 The screenshot command centres a crop on the view or takes the whole
 map with `all`. The caller supplies the visible cell counts, the command
 reader, directory creation and the tiled bitmap writer. Order rectangles
@@ -33,3 +47,6 @@ including camera movement and order overlays. The unit tests cover the
 starting view, cursor calls and drawing, the camera step limit, reset
 and presets, screenshot requests, clipped rectangle vertices, and timer
 allocation and removal.
+The projection cases check clipping, animation frames, unit and terrain
+picking, display calls and complete bitmap files. Centering on a message
+or commander and listing visible units are still pending.

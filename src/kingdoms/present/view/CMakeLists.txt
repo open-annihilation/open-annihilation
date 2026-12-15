@@ -11,10 +11,12 @@ add_library(oa-kingdoms-present-view
   src/render-view-03.cpp)
 add_library(oa::kingdoms::present::view ALIAS oa-kingdoms-present-view)
 target_include_directories(oa-kingdoms-present-view PUBLIC include)
-target_link_libraries(oa-kingdoms-present-view PUBLIC oa-kingdoms-core-game PRIVATE oa-options)
-target_link_libraries(oa-kingdoms-present-view PUBLIC
-  oa-data-save-bank oa-kingdoms-sim-ai oa-kingdoms-sim-map oa-kingdoms-sim-orders
-  oa-kingdoms-present-core oa-kingdoms-media-video)
+target_link_libraries(oa-kingdoms-present-view
+  PUBLIC oa-kingdoms-core-game oa-base-geometry oa-kingdoms-data-defs-units
+         oa-kingdoms-present-core oa-kingdoms-sim-core oa-kingdoms-sim-map
+         oa-kingdoms-sim-orders oa-kingdoms-sim-visibility oa-sim-sprite-animation
+         oa-data-save-bank oa-kingdoms-sim-ai oa-kingdoms-media-video
+  PRIVATE oa-options oa-base-bytes)
 target_compile_features(oa-kingdoms-present-view PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -32,6 +34,7 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-present-view-02 COMMAND oa-kingdoms-present-view-02-test)
   add_executable(oa-kingdoms-present-view-03-test tests/render-view-03_test.cpp)
   target_link_libraries(oa-kingdoms-present-view-03-test
-    PRIVATE oa-kingdoms-present-view oa-test-support oa-options oa-ui-services)
+    PRIVATE oa-kingdoms-present-view oa-test-support oa-options oa-ui-services
+            oa-kingdoms-ui-frontend)
   add_test(NAME kingdoms-present-view-03 COMMAND oa-kingdoms-present-view-03-test)
 endif()
