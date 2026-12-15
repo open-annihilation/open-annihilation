@@ -8,6 +8,7 @@ add_library(oa-kingdoms-ui-hud
   src/unit_card.cpp
   src/ui-hud-03.cpp
   src/plates.cpp
+  src/ui-hud-06.cpp
   src/selection.cpp
   src/readout.cpp
   src/desktop.cpp
@@ -51,6 +52,10 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-ui-hud-plates-test
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
   add_test(NAME kingdoms-ui-hud-plates COMMAND oa-kingdoms-ui-hud-plates-test)
+  add_executable(oa-kingdoms-ui-hud-radar-test tests/ui-hud-06_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-radar-test
+    PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-radar COMMAND oa-kingdoms-ui-hud-radar-test)
   add_executable(oa-kingdoms-ui-hud-selection-test tests/selection_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-selection-test
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)

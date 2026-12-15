@@ -5,6 +5,8 @@
 #pragma once
 
 #include "oa/kingdoms/core/game.h"
+#include "oa/kingdoms/present/core/picture_records.hpp"
+#include "oa/kingdoms/present/core/render_core_07.hpp"
 #include "oa/kingdoms/ui/gui/text_handler.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
 #include "oa/kingdoms/ui/text/startup.hpp"
@@ -13,6 +15,34 @@
 #include <string_view>
 
 namespace oa::kingdoms::ui::hud {
+
+/// Message logo resources. Each missing call ends the program when needed.
+struct LogoHooks {
+    void* context{};
+    /// Resolves the seat's player info slot.
+    const KingdomsPlayerInfo& (*info)(void*, oa_ref32){};
+    /// Looks up the colour in the side's sequence. Returns null outside the frame list.
+    const present::core::Picture* (*frame)(void*, oa_ref32 sequence, int32_t colour){};
+    /// Reads the first surface handle from the frame's texture binding.
+    oa_ref32 (*texture)(void*, oa_ref32 binding){};
+    /// Sets the secondary draw mode of the backend.
+    void (*mode)(void*, oa_ref32 backend, int32_t mode){};
+    present::core::HandlerDrawHooks draw{};
+};
+
+/// Draws the sender's side logo at its native size, anchored at the frame hotspot.
+/// @param game match supplying the side logo sequences
+/// @param seat message sender
+/// @param x horizontal anchor in pixels
+/// @param y vertical anchor in pixels
+/// @param hooks player information, frame lookup and renderer
+void ui_hud_draw_message_logo(
+    const KingdomsGame& game,
+    const KingdomsPlayer& seat,
+    int32_t x,
+    int32_t y,
+    const LogoHooks& hooks
+);
 
 /// The interface and its font resources while the display lock is held.
 struct MessageDisplay {

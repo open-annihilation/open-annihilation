@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-ui-hud`, header `oa/kingdoms/ui/hud.hpp`, namespace `oa::kingdoms::ui::hud`.
 
-12 routines are named and have no body yet. Each of the ten parts registers its named routines that still need bodies. The table counts pending names.
+8 routines are named and have no body yet. Each of the ten parts registers its named routines that still need bodies. The table counts pending names.
 
 `ui_hud_project_ground` and `ui_hud_project_path_point` place points relative to the camera and the interpolated terrain. `ui_hud_draw_footprint_cells` draws movement, occupancy or sight markings before contours. The owner supplies the palette, view limits, resolved grids and surface operations. When a fill uses an intermediate surface, later strokes use its shifted corners. `ui_hud_pick_end_banner` checks the desktop under the interface lock before scrolling. These routines read the match without updating it.
 
@@ -13,7 +13,7 @@ Target `oa-kingdoms-ui-hud`, header `oa/kingdoms/ui/hud.hpp`, namespace `oa::kin
 | Ground projection, cell overlays, contours and the scroll gate. | `footprints.hpp` | `src/footprints.cpp` | 0 |
 | Build menu, command buttons and the progress readout. | `commands.hpp` | `src/commands.cpp` | 0 |
 | Bottom bar, unit card and the selection display. | `unit_card.hpp` | `src/ui-hud-03.cpp` | 0 |
-| Tiled picture layers, frames and the profile meters. | `plates.hpp` | `src/plates.cpp` | 4 |
+| Radar layers, frames, projection and profile meters. | `plates.hpp` | `src/plates.cpp`, `src/ui-hud-06.cpp` | 0 |
 | The battle view frame, the health bar and the selection redraw. | `selection.hpp` | `src/selection.cpp` | 4 |
 | Debug readouts, the builder probe and the drag rectangle. | `readout.hpp` | `src/readout.cpp` | 4 |
 | Unit selection, pointer commands, loading progress, view dimensions and shot cleanup. | `desktop.hpp` | `src/desktop.cpp` | 0 |
@@ -37,6 +37,13 @@ over the local seat's units.
 `kingdoms-ui-hud` prints every registered name, checks each part's list, and checks that calling `not_implemented` ends the program and writes the name it was given. Each part's test checks that part's list. The commands test also checks battle-screen suspension and restoration, progress bars, build-button placement and removal, the selection summary, button states, keyboard shortcuts and order dispatch.
 
 The commands use the core's match, unit and window records. The screen owner supplies the GUI store, lock, cursor and image services. Layout and single-unit updates still require the battle display's hooks. Opening a menu saves four bytes of state. The selection combines commands across units, requiring every unit to allow healing or clearing before showing that command.
+
+`kingdoms-ui-hud-plates` checks the radar projection of world coordinates.
+`kingdoms-ui-hud-radar` checks tile uploads, the camera outline, message logos and
+the optional timing display. The radar borrows the renderer's tile and texture
+handles. The message logo uses the sender's side and colour. The timing display
+reads the match phase clock and stamps it while profiling is enabled. The match
+interface still needs to supply the drawing and text services.
 
 `kingdoms-ui-hud-desktop` checks the inclusive local unit range, screen ids, type masks, squad recall, clicks, cursor changes and release order. The desktop takes the full unit pool and the visible id list from the match. A Shift click toggles one unit. An ordinary click clears the previous selection and plays the selection cue. A drag starts at 25 ticks or 32 whole map units along either axis. The loading percentage counts terrain three times and units twice.
 

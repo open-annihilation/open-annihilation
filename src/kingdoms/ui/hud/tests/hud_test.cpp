@@ -43,12 +43,7 @@ void check_registered_names() {
         },
         {
             oa::kingdoms::ui::hud::not_implemented_plates,
-            {
-                "ui_hud_draw_rect_edge",
-                "ui_hud_draw_rect_frame",
-                "ui_hud_draw_profile_meters",
-                "ui_hud_format_tenths",
-            },
+            {},
         },
         {
             oa::kingdoms::ui::hud::not_implemented_selection,
@@ -97,7 +92,7 @@ void check_registered_names() {
         }
         total += names.size();
     }
-    OA_CHECK(total == 12);
+    OA_CHECK(total == 8);
 }
 
 #ifndef _WIN32
@@ -162,6 +157,52 @@ int main() {
         hud::ui_hud_trace_cell_span({game}, {}, {}, {});
     });
     check_stops("not implemented: interface lock", [] { (void)hud::ui_hud_pick_end_banner({}); });
+    check_stops("message logo side", [] {
+        using namespace oa::kingdoms;
+        KingdomsPlayerInfo info{};
+        info.side = 16;
+        hud::LogoHooks hooks{};
+        hooks.context = &info;
+        hooks.info = [](void* p, oa_ref32) -> const KingdomsPlayerInfo& {
+            return *static_cast<const KingdomsPlayerInfo*>(p);
+        };
+        hud::ui_hud_draw_message_logo({}, {}, 0, 0, hooks);
+    });
+    const auto draw_layer = [](int height, size_t source_size, size_t tile_size) {
+        using namespace oa::kingdoms;
+        KingdomsDrawHolder holder{};
+        hud::RadarDraw render{};
+        render.draw.context = &holder;
+        render.draw.holder = [](void* p) -> KingdomsDrawHolder& {
+            return *static_cast<KingdomsDrawHolder*>(p);
+        };
+        render.draw.acquire = [](void*, KingdomsDrawHolder& h) {
+            h.flag = 1;
+            ++h.use_count;
+            return h.backend;
+        };
+        uint8_t pixels[6]{};
+        uint8_t tile[4]{};
+        std::span<const uint8_t> source(pixels, source_size);
+        render.tile = std::span(tile).first(tile_size);
+        render.hooks.context = &source;
+        render.hooks.picture = [](void*, oa_ref32) -> const present::core::PictureSurface& {
+            static const present::core::PictureSurface picture{};
+            return picture;
+        };
+        render.hooks.pixels = [](void* p, oa_ref32) {
+            return *static_cast<const std::span<const uint8_t>*>(p);
+        };
+        hud::RadarPanel panel{};
+        panel.width = 3;
+        panel.height = 2;
+        panel.tile_width = 2;
+        panel.tile_height = height;
+        hud::ui_hud_draw_rect_edge(panel, 0, 0, render);
+    };
+    check_stops("radar tile dimensions", [&] { draw_layer(0, 6, 4); });
+    check_stops("radar picture storage", [&] { draw_layer(2, 5, 4); });
+    check_stops("radar picture storage", [&] { draw_layer(2, 6, 3); });
 #endif
     return oa::test::check_exit_status();
 }
