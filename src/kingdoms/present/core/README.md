@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namespace `oa::kingdoms::present::core`.
 
-94 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
+92 routines are named and have no body yet. `pending_name_count` returns that number. Sixteen units each have a header, a source and a test. Each source that has names registers them. Routines that are not named yet are absent from these lists. Many of the subsystem's picture draws, surface records, clip helpers and picture-row encoders are drawn by engine code this library does not link yet, so they are not registered here. The software backend's frame fill and its 16-bit picture copies are drawn by the Kingdoms surface and blit modules, so they are not registered here either.
 
 | What it holds | Header | Source | Names |
 | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namesp
 | Image slots and the fire surface. | `render_core_08.hpp` | `src/render-core-08.cpp` | 0 |
 | Renderer factories, draw state, tile averages, surface sizes and vector lengths. | `render_core_14.hpp` | `src/render-core-14.cpp` | 0 |
 | The renderer factory and the software backend's mode, present, and row copies. | `render_core_15.hpp` | `src/render-core-15.cpp` | 19 |
-| The software backend's draw state and 16-bit colour. | `render_core_16.hpp` | `src/render-core-16.cpp` | 2 |
+| Software picture blending and colour keys. | `render_core_16.hpp` | `src/render-core-16.cpp` | 0 |
 | The software backend's sprite draw, surface records, clip, points and lines. | `render_core_17.hpp` | `src/render-core-17.cpp` | 19 |
 | Locked bits, clipped pixels, and the MMX software backend. | `render_core_18.hpp` | `src/render-core-18.cpp` | 13 |
 | JPEG and PNG picture files and image slot claims. | `render_core_19.hpp` | `src/render-core-19.cpp` | 0 |
@@ -28,6 +28,10 @@ Target `oa-kingdoms-present-core`, header `oa/kingdoms/present/core.hpp`, namesp
 Two shared calls are already usable from a test of this library. `oa::formats::jpeg::decode` takes the picture bytes and an optional palette. `oa::formats::palette_sets::build_tables` takes a palette of 1024 bytes. An empty picture is refused, and a palette of any other size is refused.
 
 `kingdoms-present-core` prints every registered name, checks each unit's list, checks those two calls, and checks that calling `not_implemented` ends the program and writes the name it was given.
+
+## Software picture state
+
+`SoftwareBackend::set_state` selects copy, average or weighted blending independently of colour keying. `set_color8` sets the transparent palette index and `set_color16` packs the transparent RGB sample with five bits per channel and bit 15 clear. Both keys persist when keying is off. `kingdoms-present-core` checks the entire backend record after each operation, including unknown state codes.
 
 ## Picture files
 

@@ -544,7 +544,13 @@ typedef struct KingdomsDrawPrefix {
 
 typedef struct KingdomsSoftwareBackend {
     KingdomsDrawPrefix draw;
-    uint8_t block_after_words[OA_KINGDOMS_SOFTWARE_BACKEND_BYTES - OA_KINGDOMS_DRAW_PREFIX_BYTES];
+    uint8_t block_after_words[0xe8];
+    uint32_t blend_enabled;
+    uint32_t weighted_blend;
+    uint8_t key_enabled;
+    uint8_t index_key;
+    uint16_t sample_key;
+    uint8_t block_after_sample_key[0x10c];
 } KingdomsSoftwareBackend;
 
 typedef KingdomsSoftwareBackend KingdomsSoftwareMmxBackend;
@@ -965,6 +971,12 @@ OA_ASSERT_OFFSET(KingdomsSoftwareBackend, draw, 0x0);
 OA_ASSERT_OFFSET(KingdomsSoftwareBackend, draw.draw_mark, 0x1f);
 OA_ASSERT_OFFSET(KingdomsSoftwareBackend, draw.stored_words, 0x20);
 OA_ASSERT_OFFSET(KingdomsSoftwareBackend, block_after_words, 0x3c);
+OA_ASSERT_OFFSET(KingdomsSoftwareBackend, blend_enabled, 0x124);
+OA_ASSERT_OFFSET(KingdomsSoftwareBackend, weighted_blend, 0x128);
+OA_ASSERT_OFFSET(KingdomsSoftwareBackend, key_enabled, 0x12c);
+OA_ASSERT_OFFSET(KingdomsSoftwareBackend, index_key, 0x12d);
+OA_ASSERT_OFFSET(KingdomsSoftwareBackend, sample_key, 0x12e);
+OA_ASSERT_OFFSET(KingdomsSoftwareBackend, block_after_sample_key, 0x130);
 OA_ASSERT_SIZE(KingdomsSoftwareMmxBackend, OA_KINGDOMS_SOFTWARE_BACKEND_BYTES);
 OA_ASSERT_OFFSET(KingdomsSoftwareMmxBackend, draw.argument_byte, 0x1c);
 
