@@ -6,6 +6,7 @@ add_library(oa-kingdoms-ui-hud
   src/footprints.cpp
   src/commands.cpp
   src/unit_card.cpp
+  src/ui-hud-03.cpp
   src/plates.cpp
   src/selection.cpp
   src/readout.cpp
@@ -21,7 +22,8 @@ target_link_libraries(oa-kingdoms-ui-hud
      oa-kingdoms-core-combat oa-kingdoms-core-game oa-kingdoms-core-unit
     oa-kingdoms-media-video oa-kingdoms-present-core oa-kingdoms-sim-orders oa-kingdoms-ui-text
       oa-kingdoms-ui-ingame-menus oa-kingdoms-ui-frontend oa-kingdoms-sim-core oa-data-save-bank
-  PRIVATE oa-options oa-sim-selection-shared oa-base-game-math oa-base-text oa-base-bytes oa-base-rand15)
+  PRIVATE oa-options oa-sim-selection-shared oa-base-game-math oa-base-text oa-base-bytes oa-base-rand15
+    oa-kingdoms-sim-economy)
 target_compile_features(oa-kingdoms-ui-hud PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -42,6 +44,9 @@ if(BUILD_TESTING)
   target_link_libraries(oa-kingdoms-ui-hud-unit_card-test
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
   add_test(NAME kingdoms-ui-hud-unit-card COMMAND oa-kingdoms-ui-hud-unit_card-test)
+  add_executable(oa-kingdoms-ui-hud-03-test tests/ui-hud-03_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-hud-03-test PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-hud-03 COMMAND oa-kingdoms-ui-hud-03-test)
   add_executable(oa-kingdoms-ui-hud-plates-test tests/plates_test.cpp)
   target_link_libraries(oa-kingdoms-ui-hud-plates-test
     PRIVATE oa-kingdoms-ui-hud oa-test-support oa-options)

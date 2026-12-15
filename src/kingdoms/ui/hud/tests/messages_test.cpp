@@ -943,7 +943,7 @@ void check_extra_placeholder() {
 
 int main() {
     const auto names = not_implemented_messages();
-    OA_CHECK(names.size() == 1 && names.front() == "ui_hud_query_desktop_slot");
+    OA_CHECK(names.empty());
     static_assert(std::size(rings) == std::size(messages_cases));
     for (size_t i = 0; i < std::size(rings); ++i)
         check_display(messages_cases[i], rings[i]);

@@ -39,21 +39,7 @@ void check_registered_names() {
         },
         {
             oa::kingdoms::ui::hud::not_implemented_unit_card,
-            {
-                "ui_hud_set_weapon_buttons",
-                "BottomBar::construct",
-                "ui_hud_place_unit_bars",
-                "ui_hud_update_unit_info_text",
-                "ui_hud_fill_selected_unit_card",
-                "ui_hud_fill_unit_bars",
-                "ui_hud_query_desktop_child",
-                "ui_hud_find_group_box",
-                "ui_hud_query_desktop_layer",
-                "ui_hud_load_ingame_desktop",
-                "ui_hud_load_unit_info_art",
-                "ui_hud_open_unit_info",
-                "ui_hud_format_motion_stats",
-            },
+            {},
         },
         {
             oa::kingdoms::ui::hud::not_implemented_plates,
@@ -92,9 +78,7 @@ void check_registered_names() {
         },
         {
             oa::kingdoms::ui::hud::not_implemented_messages,
-            {
-                "ui_hud_query_desktop_slot",
-            },
+            {},
         },
         {
             oa::kingdoms::ui::hud::not_implemented_playfield,
@@ -113,7 +97,7 @@ void check_registered_names() {
         }
         total += names.size();
     }
-    OA_CHECK(total == 26);
+    OA_CHECK(total == 12);
 }
 
 #ifndef _WIN32

@@ -12,10 +12,6 @@
 namespace oa::kingdoms::ui::hud {
 namespace {
 
-constexpr std::string_view k_pending[] = {
-    "ui_hud_query_desktop_slot", // Closes the chat entry line.
-};
-
 constexpr uint8_t kind_mask = 0x0f;
 constexpr uint8_t always_visible = 8;
 constexpr int32_t left_margin = 10;
@@ -171,7 +167,7 @@ void ui_hud_post_death_text(
 }
 
 std::span<const std::string_view> not_implemented_messages() noexcept {
-    return k_pending;
+    return {};
 }
 
 } // namespace oa::kingdoms::ui::hud

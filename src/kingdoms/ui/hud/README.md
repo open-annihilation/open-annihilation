@@ -2,7 +2,7 @@
 
 Target `oa-kingdoms-ui-hud`, header `oa/kingdoms/ui/hud.hpp`, namespace `oa::kingdoms::ui::hud`.
 
-Each of the ten parts registers its named routines that still need bodies. The table counts pending names.
+12 routines are named and have no body yet. Each of the ten parts registers its named routines that still need bodies. The table counts pending names.
 
 `ui_hud_project_ground` and `ui_hud_project_path_point` place points relative to the camera and the interpolated terrain. `ui_hud_draw_footprint_cells` draws movement, occupancy or sight markings before contours. The owner supplies the palette, view limits, resolved grids and surface operations. When a fill uses an intermediate surface, later strokes use its shifted corners. `ui_hud_pick_end_banner` checks the desktop under the interface lock before scrolling. These routines read the match without updating it.
 
@@ -12,13 +12,13 @@ Each of the ten parts registers its named routines that still need bodies. The t
 | --- | --- | --- | --- |
 | Ground projection, cell overlays, contours and the scroll gate. | `footprints.hpp` | `src/footprints.cpp` | 0 |
 | Build menu, command buttons and the progress readout. | `commands.hpp` | `src/commands.cpp` | 0 |
-| Bottom bar, unit card and the selection display. | `unit_card.hpp` | `src/unit_card.cpp` | 13 |
+| Bottom bar, unit card and the selection display. | `unit_card.hpp` | `src/ui-hud-03.cpp` | 0 |
 | Tiled picture layers, frames and the profile meters. | `plates.hpp` | `src/plates.cpp` | 4 |
 | The battle view frame, the health bar and the selection redraw. | `selection.hpp` | `src/selection.cpp` | 4 |
 | Debug readouts, the builder probe and the drag rectangle. | `readout.hpp` | `src/readout.cpp` | 4 |
 | Unit selection, pointer commands, loading progress, view dimensions and shot cleanup. | `desktop.hpp` | `src/desktop.cpp` | 0 |
 | Build-button actions, the cursor holder and the radar picture widget. | `battle_widgets.hpp` | `src/battle_widgets.cpp` | 0 |
-| The message list, the death line and the chat entry. | `messages.hpp` | `src/messages.cpp` | 1 |
+| The message list and the death line. | `messages.hpp` | `src/messages.cpp` | 0 |
 | Radar cleanup. | `playfield.hpp` | `src/ui-hud-14.cpp` | 0 |
 
 `ui_hud_release_radar` asks the display to release the radar pictures before
@@ -47,3 +47,16 @@ The screen owner supplies `BattleDisplay`, including the widget store, cursor se
 the cached radar renderer, mission pictures and window teardown. A missing operation stops
 the program when needed. `kingdoms-ui-hud-battle-widgets` checks the controls,
 including command modifiers, captured releases, preview caching and cursor lifetime.
+
+## Unit card and selection
+
+The bottom bar copies a loaded panel and replaces health and mana labels with animated controls.
+The card remembers its last picture type. The selection display walks the local player's live
+slots through the final slot, skips held units and builds the menu for a sole selection.
+The same part of the display handles resource help, the unit information dialog, the pause label,
+chat focus and the drag marker. It uses the GUI desktop store for window references.
+The owning screen supplies command actions, resource lookups and drawing operations.
+An absent operation stops the program when requested.
+
+`kingdoms-ui-hud-03` checks the control changes, captions, drawing and selection order with
+window records and saved reference cases. The game screen still needs to bind the services.
