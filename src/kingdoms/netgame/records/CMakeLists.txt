@@ -78,7 +78,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-netgame-records-09-test tests/net-records-09_test.cpp)
   target_link_libraries(oa-kingdoms-netgame-records-09-test
-    PRIVATE oa-kingdoms-netgame-records oa-test-support oa-options)
+    PRIVATE oa-kingdoms-netgame-records oa::formats::hpi oa-test-support oa-options)
   add_test(NAME kingdoms-netgame-records-directories
     COMMAND oa-kingdoms-netgame-records-09-test)
 

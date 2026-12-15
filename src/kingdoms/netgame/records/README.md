@@ -5,7 +5,7 @@ Target `oa-kingdoms-netgame-records`, header
 `oa::kingdoms::netgame::records`.
 
 The library builds and reads records for a Kingdoms network match. Its ten
-units have ten routines that are named and have no body yet.
+units have thirteen routines that are named and have no body yet.
 `not_implemented_routines()` lists them. Calling `not_implemented` prints `not implemented:`
 and the routine name, then ends the program.
 
@@ -38,6 +38,20 @@ schedules from the current tick. Kingdoms needs growing packet pools,
 buffer retention and a deadline advanced from the previous deadline,
 falling back to half an interval from now when behind. These queue
 operations remain pending.
+
+## Directory searches
+
+`kingdoms-netgame-records-directories` checks the shared asset store's
+wildcards, counts, file names and recursive paths. A count skips only
+`.` and `..`. Its directory flag selects folders alone. A file list keeps
+names such as `.hidden`. The search can include loose files even with an
+active key.
+
+Three named operations remain pending. `net_walk_directory` needs a fresh
+merged listing in each subfolder. The shared recursive scan stays with the
+source of the folder. `net_sort_two_name_lists` and `net_compare_file_times`
+need the paired sort and the listing with decimal sizes, which are still
+in the Total Annihilation campaign library.
 
 ## Session traffic
 

@@ -1193,6 +1193,10 @@ constexpr std::string_view k_expected[] = {
     "net_free_sent_packets",
     "net_note_reusable_buffer",
     "net_drop_pending_packet",
+    // Directory searches precede the packet table in the combined list.
+    "net_walk_directory",
+    "net_sort_two_name_lists",
+    "net_compare_file_times",
     "net_init_packet_field_table",
 };
 
