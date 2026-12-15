@@ -8,6 +8,7 @@
 #include "oa/boneyards/toolkit.hpp"
 #include "oa/test/check.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -1073,7 +1074,86 @@ void check_paths() {
     }
 }
 
+// Reference cases, generated: set zyqyztmxqt, 11 cases. Do not edit by hand.
+enum EditPositionBuffer : int8_t { edit_position_edit };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct EditPositionRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct EditPositionCase {
+    EditPositionRef target{};
+    int32_t requested{};
+    int32_t edit_length{};
+    int32_t edit_caret{};
+    uint8_t edit_scroll{};
+    int32_t edit_first{};
+    int32_t edit_last{};
+    /// Index into edit_position_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr EditPositionCase edit_position_cases[] = {
+    {{edit_position_edit, 0}, -1, 5, 1, 0u, 1, 4, 0, 1},
+    {{edit_position_edit, 0}, 0, 5, 1, 0u, 1, 4, 1, 1},
+    {{edit_position_edit, 0}, 3, 5, 1, 0u, 1, 4, 2, 1},
+    {{edit_position_edit, 0}, 5, 5, 1, 0u, 1, 4, 3, 1},
+    {{edit_position_edit, 0}, 9, 5, 1, 0u, 1, 4, 4, 1},
+    {{edit_position_edit, 0}, 1, 0, 2, 0u, 0, 0, 5, 1},
+    {{edit_position_edit, 0}, 2, 10, 1, 1u, 2, 8, 6, 1},
+    {{edit_position_edit, 0}, 4, 10, 1, 1u, 2, 8, 7, 1},
+    {{edit_position_edit, 0}, 8, 10, 1, 1u, 2, 8, 8, 1},
+    {{edit_position_edit, 0}, 2147483647, 10, 1, 0u, 0, 1, 9, 1},
+    {{edit_position_edit, 0}, (-2147483647 - 1), 10, 1, 0u, 0, 1, 10, 1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct EditPositionChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr EditPositionChange edit_position_changes[] = {
+    {edit_position_edit, 149, 0x00},
+    {edit_position_edit, 149, 0x00},
+    {edit_position_edit, 149, 0x03},
+    {edit_position_edit, 149, 0x05},
+    {edit_position_edit, 149, 0x05},
+    {edit_position_edit, 149, 0x00},
+    {edit_position_edit, 149, 0x02},
+    {edit_position_edit, 149, 0x04},
+    {edit_position_edit, 149, 0x08},
+    {edit_position_edit, 149, 0x0a},
+    {edit_position_edit, 149, 0x00},
+};
+// End of reference cases zyqyztmxqt.
+
 void check_caret() {
+    for (const auto& item : edit_position_cases) {
+        oa::boneyards::SingleEdit field{};
+        field.length = item.edit_length;
+        field.caret = item.edit_caret;
+        field.scroll = item.edit_scroll;
+        field.first_visible = item.edit_first;
+        field.last_visible = item.edit_last;
+        oa::boneyards::single_edit_set_caret(&field, item.requested);
+
+        // These short lines change only the low byte of the caret index.
+        OA_CHECK(item.change_count == 1);
+        const auto& change = edit_position_changes[item.first_change];
+        OA_CHECK(change.buffer == item.target.buffer);
+        OA_CHECK(change.offset == offsetof(oa::kingdoms::KingdomsSingleEdit, caret));
+        OA_CHECK(field.caret == change.value);
+        OA_CHECK(field.first_visible == item.edit_first);
+        OA_CHECK(field.last_visible == item.edit_last);
+        OA_CHECK(field.length == item.edit_length);
+    }
+
     oa::boneyards::SingleEdit edit{};
     edit.length = 5;
     edit.scroll = 0;

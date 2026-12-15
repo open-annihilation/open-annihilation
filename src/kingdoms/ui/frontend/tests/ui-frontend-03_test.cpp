@@ -3362,6 +3362,255 @@ void check_count_cases() {
     }
 }
 
+// Reference cases, generated: set wxvygqqtjy, 10 cases. Do not edit by hand.
+enum PanelKeyBuffer : int8_t {
+    panel_key_dialog,
+    panel_key_event,
+    panel_key_names,
+    panel_key_child
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PanelKeyRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct PanelKeyCase {
+    const char* name{};
+    PanelKeyRef dialog_ref{};
+    PanelKeyRef key_event{};
+    PanelKeyRef dialog_enter_characters{};
+    int32_t dialog_enter_length{};
+    PanelKeyRef dialog_escape_characters{};
+    int32_t dialog_escape_length{};
+    uint8_t dialog_kept{};
+    int32_t event_code{};
+    uint8_t result{};
+    /// Index into panel_key_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr PanelKeyCase panel_key_cases[] = {
+    {"no event", {panel_key_dialog, 0}, {-1, 0}, {-1, 0}, 0, {-1, 0}, 0, 0u, 0, 0u, 0, 0},
+    {"other key is forwarded",
+     {panel_key_dialog, 0},
+     {panel_key_event, 0},
+     {-1, 0},
+     2,
+     {-1, 0},
+     6,
+     1u,
+     65,
+     42u,
+     0,
+     1},
+    {"enter with no name is forwarded",
+     {panel_key_dialog, 0},
+     {panel_key_event, 0},
+     {-1, 0},
+     0,
+     {-1, 0},
+     6,
+     1u,
+     13,
+     42u,
+     1,
+     1},
+    {"enter with kept clear",
+     {panel_key_dialog, 0},
+     {panel_key_event, 0},
+     {panel_key_names, 0},
+     2,
+     {-1, 0},
+     0,
+     0u,
+     13,
+     42u,
+     2,
+     3},
+    {"enter presses the named child",
+     {panel_key_dialog, 0},
+     {panel_key_event, 0},
+     {panel_key_names, 0},
+     2,
+     {-1, 0},
+     0,
+     1u,
+     13,
+     42u,
+     5,
+     3},
+    {"enter with a one-character name presses",
+     {panel_key_dialog, 0},
+     {panel_key_event, 0},
+     {panel_key_names, 8},
+     1,
+     {-1, 0},
+     0,
+     1u,
+     13,
+     42u,
+     8,
+     3},
+    {"escape with no name is forwarded",
+     {panel_key_dialog, 0},
+     {panel_key_event, 0},
+     {-1, 0},
+     2,
+     {-1, 0},
+     0,
+     1u,
+     27,
+     42u,
+     11,
+     1},
+    {"escape presses when kept is clear",
+     {panel_key_dialog, 0},
+     {panel_key_event, 0},
+     {-1, 0},
+     0,
+     {panel_key_names, 16},
+     6,
+     0u,
+     27,
+     42u,
+     12,
+     3},
+    {"a missing child is still pressed",
+     {panel_key_dialog, 0},
+     {panel_key_event, 0},
+     {panel_key_names, 0},
+     2,
+     {-1, 0},
+     0,
+     1u,
+     13,
+     42u,
+     15,
+     3},
+    {"forward result",
+     {panel_key_dialog, 0},
+     {panel_key_event, 0},
+     {-1, 0},
+     0,
+     {-1, 0},
+     0,
+     0u,
+     9,
+     7u,
+     18,
+     1},
+};
+
+enum PanelKeyCalled : uint8_t {
+    panel_key_calls_find_child,
+    panel_key_calls_press_child,
+    panel_key_calls_forward_key
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct PanelKeyCall {
+    PanelKeyCalled called{};
+    uint8_t argument_count{};
+    PanelKeyRef arguments[3]{};
+    PanelKeyRef result{};
+};
+
+inline constexpr PanelKeyCall panel_key_calls[] = {
+    {panel_key_calls_forward_key, 2, {{panel_key_dialog, 0}, {panel_key_event, 0}}, {-1, 42}},
+    {panel_key_calls_forward_key, 2, {{panel_key_dialog, 0}, {panel_key_event, 0}}, {-1, 42}},
+    {panel_key_calls_find_child,
+     3,
+     {{panel_key_dialog, 0}, {panel_key_names, 0}, {-1, 0}},
+     {panel_key_child, 0}},
+    {panel_key_calls_press_child, 1, {{panel_key_child, 0}}, {-1, 0}},
+    {panel_key_calls_forward_key, 2, {{panel_key_dialog, 0}, {panel_key_event, 0}}, {-1, 42}},
+    {panel_key_calls_find_child,
+     3,
+     {{panel_key_dialog, 0}, {panel_key_names, 0}, {-1, 0}},
+     {panel_key_child, 0}},
+    {panel_key_calls_press_child, 1, {{panel_key_child, 0}}, {-1, 0}},
+    {panel_key_calls_forward_key, 2, {{panel_key_dialog, 0}, {panel_key_event, 0}}, {-1, 42}},
+    {panel_key_calls_find_child,
+     3,
+     {{panel_key_dialog, 0}, {panel_key_names, 8}, {-1, 0}},
+     {panel_key_child, 0}},
+    {panel_key_calls_press_child, 1, {{panel_key_child, 0}}, {-1, 0}},
+    {panel_key_calls_forward_key, 2, {{panel_key_dialog, 0}, {panel_key_event, 0}}, {-1, 42}},
+    {panel_key_calls_forward_key, 2, {{panel_key_dialog, 0}, {panel_key_event, 0}}, {-1, 42}},
+    {panel_key_calls_find_child,
+     3,
+     {{panel_key_dialog, 0}, {panel_key_names, 16}, {-1, 0}},
+     {panel_key_child, 0}},
+    {panel_key_calls_press_child, 1, {{panel_key_child, 0}}, {-1, 0}},
+    {panel_key_calls_forward_key, 2, {{panel_key_dialog, 0}, {panel_key_event, 0}}, {-1, 42}},
+    {panel_key_calls_find_child,
+     3,
+     {{panel_key_dialog, 0}, {panel_key_names, 0}, {-1, 0}},
+     {-1, 0}},
+    {panel_key_calls_press_child, 1, {{-1, 0}}, {-1, 0}},
+    {panel_key_calls_forward_key, 2, {{panel_key_dialog, 0}, {panel_key_event, 0}}, {-1, 42}},
+    {panel_key_calls_forward_key, 2, {{panel_key_dialog, 0}, {panel_key_event, 0}}, {-1, 263}},
+};
+// End of reference cases wxvygqqtjy.
+
+void check_panel_keys() {
+    // Enter and Escape on a panel still reach the command handler after a click.
+    constexpr char names[] = "OK\0\0\0\0\0\0X\0\0\0\0\0\0\0Cancel";
+    for (const auto& item : panel_key_cases) {
+        Stage stage;
+        auto hooks = hooks_for(stage);
+        screens::ScreenMenuState menu{};
+        screens::HelpDialog dialog{};
+        dialog.kept = item.dialog_kept;
+        auto set_name = [&](kd::KingdomsStringObject& text, PanelKeyRef ref, int32_t length) {
+            text.length = static_cast<uint32_t>(length);
+            if (ref.buffer == panel_key_names) {
+                stage.text_store.emplace_back(names + ref.offset);
+                text.characters = static_cast<oa_ref32>(stage.text_store.size());
+            }
+        };
+        set_name(dialog.help.enter, item.dialog_enter_characters, item.dialog_enter_length);
+        set_name(dialog.help.escape, item.dialog_escape_characters, item.dialog_escape_length);
+        screens::KeyPress press{};
+        press.key = item.event_code;
+        kd::KingdomsWindow child{};
+        std::vector<Note> expected;
+        for (uint32_t i = 0; i < item.call_count; ++i) {
+            const auto& call = panel_key_calls[item.first_call + i];
+            switch (call.called) {
+            case panel_key_calls_find_child:
+                stage.found.push_back(call.result.buffer == panel_key_child ? &child : nullptr);
+                expected.push_back({"find", 0, 0, 0, 0, names + call.arguments[1].offset});
+                break;
+            case panel_key_calls_press_child:
+                if (call.arguments[0].buffer == panel_key_child) {
+                    expected.push_back({"deliver", 0x201, 0, 0, 0, {}});
+                    expected.push_back({"deliver", 0x202, 0, 0, 0, {}});
+                }
+                break;
+            case panel_key_calls_forward_key:
+                stage.command_result = static_cast<int32_t>(call.result.offset);
+                expected.push_back({"command", item.event_code, 0, 0, 0, {}});
+                break;
+            }
+        }
+        const auto* event = item.key_event.buffer == panel_key_event ? &press : nullptr;
+        const auto answer = screens::activate_help_key(dialog.help, event, menu, hooks);
+        OA_CHECK(static_cast<uint8_t>(answer) == item.result);
+        OA_CHECK(stage.notes.size() == expected.size());
+        for (std::size_t i = 0; i < expected.size() && i < stage.notes.size(); ++i) {
+            OA_CHECK(std::strcmp(stage.notes[i].name, expected[i].name) == 0);
+            OA_CHECK(stage.notes[i].a == expected[i].a);
+            OA_CHECK(stage.notes[i].text == expected[i].text);
+        }
+    }
+}
+
 void check_click_cases() {
     for (const auto& item : click_control_cases) {
         Stage stage;
@@ -3685,6 +3934,161 @@ void check_widget_group_confirm() {
     OA_CHECK(beside != nullptr && beside->a == 400 && beside->b == 300);
 }
 
+// Reference cases, generated: set ykpxtqthqz, 4 cases. Do not edit by hand.
+enum BindingRowBuffer : int8_t {
+    binding_row_page,
+    binding_row_stream_table,
+    binding_row_source,
+    binding_row_methods,
+    binding_row_row,
+    binding_row_key,
+    binding_row_action,
+    binding_row_label,
+    binding_row_list
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BindingRowRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct BindingRowCase {
+    BindingRowRef self{};
+    BindingRowRef key_arg{};
+    BindingRowRef action_arg{};
+    BindingRowRef page_stream{};
+    uint8_t page_status{};
+    BindingRowRef page_source{};
+    BindingRowRef source_table{};
+    BindingRowRef label_table{};
+    /// Index into binding_row_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr BindingRowCase binding_row_cases[] = {
+    {{binding_row_page, 0},
+     {binding_row_key, 0},
+     {binding_row_action, 0},
+     {binding_row_stream_table, 0},
+     0u,
+     {binding_row_source, 0},
+     {binding_row_methods, 0},
+     {binding_row_methods, 0},
+     0,
+     8},
+    {{binding_row_page, 0},
+     {-1, 0},
+     {binding_row_action, 0},
+     {binding_row_stream_table, 0},
+     2u,
+     {binding_row_source, 0},
+     {binding_row_methods, 0},
+     {binding_row_methods, 0},
+     8,
+     7},
+    {{binding_row_page, 0},
+     {binding_row_key, 0},
+     {binding_row_action, 0},
+     {binding_row_stream_table, 0},
+     4u,
+     {binding_row_source, 0},
+     {binding_row_methods, 0},
+     {binding_row_methods, 0},
+     15,
+     7},
+    {{binding_row_page, 0},
+     {binding_row_key, 0},
+     {binding_row_action, 0},
+     {binding_row_stream_table, 0},
+     1u,
+     {binding_row_source, 0},
+     {binding_row_methods, 0},
+     {binding_row_methods, 0},
+     22,
+     8},
+};
+
+enum BindingRowCalled : uint8_t {
+    binding_row_calls_prepare,
+    binding_row_calls_make,
+    binding_row_calls_find,
+    binding_row_calls_caption,
+    binding_row_calls_place
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct BindingRowCall {
+    BindingRowCalled called{};
+    uint8_t argument_count{};
+    BindingRowRef arguments[5]{};
+    BindingRowRef result{};
+};
+
+inline constexpr BindingRowCall binding_row_calls[] = {
+    {binding_row_calls_prepare,
+     5,
+     {{binding_row_source, 0}, {-2, 0}, {-1, 0}, {-1, 0}, {-1, 1}},
+     {-1, 0}},
+    {binding_row_calls_make, 3, {{-2, 0}, {binding_row_page, 153}, {-2, 0}}, {-1, 0}},
+    {binding_row_calls_find, 3, {{binding_row_row, 0}, {-3, 0}, {-3, 0}}, {binding_row_label, 0}},
+    {binding_row_calls_find, 3, {{binding_row_row, 0}, {-3, 0}, {-3, 0}}, {binding_row_label, 0}},
+    {binding_row_calls_caption,
+     3,
+     {{binding_row_label, 0}, {binding_row_key, 0}, {-1, 1}},
+     {-1, 0}},
+    {binding_row_calls_caption,
+     3,
+     {{binding_row_label, 0}, {binding_row_action, 0}, {-1, 1}},
+     {-1, 0}},
+    {binding_row_calls_find, 3, {{binding_row_page, 0}, {-3, 0}, {-3, 0}}, {binding_row_list, 0}},
+    {binding_row_calls_place, 2, {{binding_row_list, 0}, {binding_row_row, 0}}, {-1, 0}},
+    {binding_row_calls_make, 3, {{-2, 0}, {binding_row_page, 153}, {-2, 0}}, {-1, 0}},
+    {binding_row_calls_find, 3, {{binding_row_row, 0}, {-3, 0}, {-3, 0}}, {binding_row_label, 0}},
+    {binding_row_calls_find, 3, {{binding_row_row, 0}, {-3, 0}, {-3, 0}}, {binding_row_label, 0}},
+    {binding_row_calls_caption, 3, {{binding_row_label, 0}, {-1, 0}, {-1, 1}}, {-1, 0}},
+    {binding_row_calls_caption,
+     3,
+     {{binding_row_label, 0}, {binding_row_action, 0}, {-1, 1}},
+     {-1, 0}},
+    {binding_row_calls_find, 3, {{binding_row_page, 0}, {-3, 0}, {-3, 0}}, {binding_row_list, 0}},
+    {binding_row_calls_place, 2, {{binding_row_list, 0}, {binding_row_row, 0}}, {-1, 0}},
+    {binding_row_calls_make, 3, {{-2, 0}, {binding_row_page, 153}, {-2, 0}}, {-1, 0}},
+    {binding_row_calls_find, 3, {{binding_row_row, 0}, {-3, 0}, {-3, 0}}, {binding_row_label, 0}},
+    {binding_row_calls_find, 3, {{binding_row_row, 0}, {-3, 0}, {-3, 0}}, {binding_row_label, 0}},
+    {binding_row_calls_caption,
+     3,
+     {{binding_row_label, 0}, {binding_row_key, 0}, {-1, 1}},
+     {-1, 0}},
+    {binding_row_calls_caption,
+     3,
+     {{binding_row_label, 0}, {binding_row_action, 0}, {-1, 1}},
+     {-1, 0}},
+    {binding_row_calls_find, 3, {{binding_row_page, 0}, {-3, 0}, {-3, 0}}, {binding_row_list, 0}},
+    {binding_row_calls_place, 2, {{binding_row_list, 0}, {binding_row_row, 0}}, {-1, 0}},
+    {binding_row_calls_prepare,
+     5,
+     {{binding_row_source, 0}, {-2, 0}, {-1, 0}, {-1, 0}, {-1, 1}},
+     {-1, 0}},
+    {binding_row_calls_make, 3, {{-2, 0}, {binding_row_page, 153}, {-2, 0}}, {-1, 0}},
+    {binding_row_calls_find, 3, {{binding_row_row, 0}, {-3, 0}, {-3, 0}}, {binding_row_label, 0}},
+    {binding_row_calls_find, 3, {{binding_row_row, 0}, {-3, 0}, {-3, 0}}, {binding_row_label, 0}},
+    {binding_row_calls_caption,
+     3,
+     {{binding_row_label, 0}, {binding_row_key, 0}, {-1, 1}},
+     {-1, 0}},
+    {binding_row_calls_caption,
+     3,
+     {{binding_row_label, 0}, {binding_row_action, 0}, {-1, 1}},
+     {-1, 0}},
+    {binding_row_calls_find, 3, {{binding_row_page, 0}, {-3, 0}, {-3, 0}}, {binding_row_list, 0}},
+    {binding_row_calls_place, 2, {{binding_row_list, 0}, {binding_row_row, 0}}, {-1, 0}},
+};
+// End of reference cases ykpxtqthqz.
+
 void check_help_static_and_keys() {
     Stage stage;
     auto hooks = hooks_for(stage);
@@ -3735,6 +4139,49 @@ void check_help_static_and_keys() {
     stage.notes.clear();
     screens::ui_fill_key_binding_row(page, "K", "Move", hooks);
     OA_CHECK(count_named(stage, "prepare-row") == 0);
+
+    for (const auto& item : binding_row_cases) {
+        stage.notes.clear();
+        page.stream_status = item.page_status;
+        const char* name = item.key_arg.buffer == binding_row_key ? "K" : nullptr;
+        screens::ui_fill_key_binding_row(page, name, "Move", hooks);
+        uint32_t index = 0;
+        for (const auto& note : stage.notes) {
+            if (std::strcmp(note.name, "identify") == 0 || std::strcmp(note.name, "list") == 0)
+                continue;
+            OA_CHECK(index < item.call_count);
+            if (index >= item.call_count)
+                break;
+            const auto& call = binding_row_calls[item.first_call + index++];
+            switch (call.called) {
+            case binding_row_calls_prepare:
+                OA_CHECK(std::strcmp(note.name, "prepare-row") == 0);
+                break;
+            case binding_row_calls_make:
+                OA_CHECK(std::strcmp(note.name, "make-row") == 0);
+                break;
+            case binding_row_calls_find:
+                OA_CHECK(std::strcmp(note.name, "find") == 0);
+                break;
+            case binding_row_calls_caption: {
+                OA_CHECK(std::strcmp(note.name, "set-caption") == 0);
+                OA_CHECK(note.a == call.arguments[2].offset);
+                const int slot = call.arguments[1].buffer;
+                OA_CHECK(
+                    note.text == (slot == binding_row_action ? "Move"
+                                  : slot == binding_row_key  ? "K"
+                                                             : "")
+                );
+                break;
+            }
+            case binding_row_calls_place:
+                OA_CHECK(std::strcmp(note.name, "place-row") == 0);
+                break;
+            }
+        }
+        OA_CHECK(index == item.call_count);
+    }
+    page.stream_status = 4;
 
     char collapsed[32];
     put_text(collapsed, 32, "a  b");
@@ -3980,6 +4427,118 @@ void check_leave_and_surrender() {
     OA_CHECK(count_named(stage, "make-menu") == 0);
 }
 
+// Reference cases, generated: set hyyhtnpsrm, 2 cases. Do not edit by hand.
+enum InterfaceLabelsBuffer : int8_t {
+    interface_labels_page,
+    interface_labels_settings,
+    interface_labels_widget,
+    interface_labels_table,
+    interface_labels_off
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct InterfaceLabelsRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct InterfaceLabelsCase {
+    InterfaceLabelsRef self{};
+    InterfaceLabelsRef page_choices{};
+    InterfaceLabelsRef page_value0{};
+    InterfaceLabelsRef page_value1{};
+    InterfaceLabelsRef page_value2{};
+    InterfaceLabelsRef page_value3{};
+    uint8_t settings_chat{};
+    uint8_t settings_left{};
+    int32_t settings_delay{};
+    int32_t settings_lines{};
+    int32_t settings_scroll{};
+    int32_t settings_speed{};
+    InterfaceLabelsRef widget_methods{};
+    /// Index into interface_labels_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr InterfaceLabelsCase interface_labels_cases[] = {
+    {{interface_labels_page, 0},
+     {interface_labels_settings, 0},
+     {interface_labels_widget, 0},
+     {interface_labels_widget, 0},
+     {interface_labels_widget, 0},
+     {interface_labels_widget, 0},
+     1u,
+     0u,
+     0,
+     9,
+     19,
+     25,
+     {interface_labels_table, 0},
+     0,
+     10},
+    {{interface_labels_page, 0},
+     {interface_labels_settings, 0},
+     {interface_labels_widget, 0},
+     {interface_labels_widget, 0},
+     {interface_labels_widget, 0},
+     {interface_labels_widget, 0},
+     0u,
+     1u,
+     20,
+     0,
+     1,
+     0,
+     {interface_labels_table, 0},
+     10,
+     11},
+};
+
+enum InterfaceLabelsCalled : uint8_t {
+    interface_labels_calls_bind,
+    interface_labels_calls_caption,
+    interface_labels_calls_lookup,
+    interface_labels_calls_check
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct InterfaceLabelsCall {
+    InterfaceLabelsCalled called{};
+    uint8_t argument_count{};
+    InterfaceLabelsRef arguments[3]{};
+    InterfaceLabelsRef result{};
+};
+
+inline constexpr InterfaceLabelsCall interface_labels_calls[] = {
+    {interface_labels_calls_bind, 2, {{-1, 0}, {-1, 25}}, {-1, 0}},
+    {interface_labels_calls_bind, 2, {{-1, 0}, {-1, 18}}, {-1, 0}},
+    {interface_labels_calls_bind, 2, {{-1, 0}, {-1, 0}}, {-1, 0}},
+    {interface_labels_calls_bind, 2, {{-1, 0}, {-1, 9}}, {-1, 0}},
+    {interface_labels_calls_caption, 3, {{interface_labels_widget, 0}, {-2, 0}, {-1, 0}}, {-1, 0}},
+    {interface_labels_calls_caption, 3, {{interface_labels_widget, 0}, {-2, 0}, {-1, 0}}, {-1, 0}},
+    {interface_labels_calls_caption, 3, {{interface_labels_widget, 0}, {-2, 0}, {-1, 0}}, {-1, 0}},
+    {interface_labels_calls_caption, 3, {{interface_labels_widget, 0}, {-2, 0}, {-1, 0}}, {-1, 0}},
+    {interface_labels_calls_check, 2, {{-1, 0}, {-1, 4}}, {-1, 0}},
+    {interface_labels_calls_check, 2, {{-1, 0}, {-1, 4}}, {-1, 0}},
+    {interface_labels_calls_bind, 2, {{-1, 0}, {-1, 0}}, {-1, 0}},
+    {interface_labels_calls_bind, 2, {{-1, 0}, {-1, 0}}, {-1, 0}},
+    {interface_labels_calls_bind, 2, {{-1, 0}, {-1, 20}}, {-1, 0}},
+    {interface_labels_calls_bind, 2, {{-1, 0}, {-1, 0}}, {-1, 0}},
+    {interface_labels_calls_caption, 3, {{interface_labels_widget, 0}, {-2, 0}, {-1, 0}}, {-1, 0}},
+    {interface_labels_calls_caption, 3, {{interface_labels_widget, 0}, {-2, 0}, {-1, 0}}, {-1, 0}},
+    {interface_labels_calls_caption, 3, {{interface_labels_widget, 0}, {-2, 0}, {-1, 0}}, {-1, 0}},
+    {interface_labels_calls_lookup, 1, {{-3, 0}}, {interface_labels_off, 0}},
+    {interface_labels_calls_caption,
+     3,
+     {{interface_labels_widget, 0}, {interface_labels_off, 0}, {-1, 0}},
+     {-1, 0}},
+    {interface_labels_calls_check, 2, {{-1, 0}, {-1, 3}}, {-1, 0}},
+    {interface_labels_calls_check, 2, {{-1, 0}, {-1, 3}}, {-1, 0}},
+};
+// End of reference cases hyyhtnpsrm.
+
 void check_options() {
     Stage stage;
     auto hooks = hooks_for(stage);
@@ -4037,6 +4596,52 @@ void check_options() {
     OA_CHECK(named_at(stage, "check", 0)->a == 3);
     OA_CHECK(named_at(stage, "check", 1)->a == 3);
     OA_CHECK(named_at(stage, "lookup", 0)->text == "IN-GAME_CHAT_OFF");
+
+    constexpr const char* captions[][4] = {{"15", "19", "0", "9"}, {"-10", "1", "20", "off"}};
+    static_assert(std::size(captions) == std::size(interface_labels_cases));
+    for (std::size_t i = 0; i < std::size(interface_labels_cases); ++i) {
+        const auto& item = interface_labels_cases[i];
+        stage.notes.clear();
+        choices.show_chat = item.settings_chat;
+        choices.use_left_click = item.settings_left;
+        choices.game_speed = item.settings_speed;
+        choices.scroll_speed = item.settings_scroll;
+        choices.text_lines = item.settings_lines;
+        choices.text_delay = item.settings_delay;
+        screens::ui_set_ingame_chat_off(page, hooks);
+        uint32_t index = 0;
+        std::size_t label = 0;
+        for (const auto& note : stage.notes) {
+            if (std::strcmp(note.name, "control") == 0 || std::strcmp(note.name, "slider") == 0 ||
+                std::strcmp(note.name, "choices") == 0)
+                continue;
+            OA_CHECK(index < item.call_count);
+            if (index >= item.call_count)
+                break;
+            const auto& call = interface_labels_calls[item.first_call + index++];
+            switch (call.called) {
+            case interface_labels_calls_bind:
+                OA_CHECK(std::strcmp(note.name, "bind") == 0);
+                OA_CHECK(note.a == call.arguments[1].offset);
+                break;
+            case interface_labels_calls_check:
+                OA_CHECK(std::strcmp(note.name, "check") == 0);
+                OA_CHECK(note.a == call.arguments[1].offset);
+                break;
+            case interface_labels_calls_caption:
+                OA_CHECK(std::strcmp(note.name, "label") == 0);
+                OA_CHECK(label < std::size(captions[i]) && note.text == captions[i][label]);
+                ++label;
+                break;
+            case interface_labels_calls_lookup:
+                OA_CHECK(std::strcmp(note.name, "lookup") == 0);
+                OA_CHECK(note.text == "IN-GAME_CHAT_OFF");
+                break;
+            }
+        }
+        OA_CHECK(index == item.call_count);
+        OA_CHECK(label == std::size(captions[i]));
+    }
 
     screens::SoundPage sound{};
     screens::SoundChoices sound_choices{};
@@ -5051,6 +5656,7 @@ void check_screens() {
     check_help_cases();
     check_count_cases();
     check_click_cases();
+    check_panel_keys();
     check_recorded_builds();
     check_screen_file();
     check_panels_and_help();
