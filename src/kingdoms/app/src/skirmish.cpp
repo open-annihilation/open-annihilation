@@ -7657,6 +7657,15 @@ int32_t ground_order(
                 orders::order_attach_rect(piece, cell, footprint, match(owner).order_queue);
             };
         if (action == GroundAction::suppress) {
+            chase.feature_cell = [](void* owner,
+                                    const sim::map::CellPoint& point,
+                                    uint32_t& cell,
+                                    uint32_t& footprint) -> int32_t {
+                const auto& objects = match(owner).feature_objects;
+                return sim::features::sim_feature_at_point(
+                    objects.game, objects.plots, objects.definitions, point, &cell, &footprint
+                );
+            };
             chase.accepts_point = [](void* owner,
                                      KingdomsUnit& actor,
                                      const sim::map::CellPoint& point,

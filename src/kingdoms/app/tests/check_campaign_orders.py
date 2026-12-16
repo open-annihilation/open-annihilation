@@ -72,6 +72,30 @@ def formation_steps():
     return [dict(frame=i, events=step) for i, step in enumerate(events, 1) if step]
 
 
+def outpost_steps():
+    """Train a Dark Mason, cross the ford and raise a second Cabal in Black Peace."""
+    steps = dict(enumerate(darien_steps() + [key(13, 40)], 1))
+    move = key(109, 16)
+    centre = move + click(240, 208)
+    left, down, up = 80, 81, 82
+    for tick, events in (
+        (1, click(368, 160)), (10, click(288, 403)),
+        (870, scroll(down, 10)), (950, click(404, 255)),
+        # Head west, then follow the shallow strip across the river.
+        (1200, scroll(left, 11) + scroll(up, 4) + centre),
+        (1500, scroll(left, 7) + scroll(down, 3) + centre),
+        (1760, scroll(down, 15) + centre), (2040, scroll(down, 23) + centre),
+        (2400, scroll(down, 19) + centre),
+        # Walk east to clear the footprint, then build and use the new Cabal.
+        (2680, move + click(400, 210)), (3000, click(160, 403)), (3030, click(272, 240)),
+        (5000, click(272, 240)), (5010, move + click(411, 374)),
+        (5020, click(160, 403)), (5025, click(160, 403)),
+        (5700, [dict(kind="pointer_move", x=230, y=155)]),
+    ):
+        steps[tick + 5] = events
+    return [dict(frame=frame, events=events) for frame, events in steps.items()]
+
+
 def play(program, chapter, steps):
     """Open a returning player's chapter and drive the battle to the last input."""
     with tempfile.TemporaryDirectory() as home:
@@ -120,5 +144,43 @@ def formation(program):
         sys.exit(f"Expected to recall both drakes after the formation broke off\n{report}")
 
 
+def outpost(program):
+    """Require both Executioners to come from the Mason's new Cabal across the river."""
+    report = play(program, 5, outpost_steps())
+    home = re.search(r"^LIVE slot (\d+) TARCASTL .* seat 0\b", report, re.MULTILINE)
+    if not home:
+        sys.exit(f"Missing starting Cabal in Black Peace\n{report}")
+    mason = re.search(rf"^Construction slot (\d+) TARTB .* by slot {home[1]} ", report, re.MULTILINE)
+    if not mason:
+        sys.exit(f"The starting Cabal did not train the Dark Mason\n{report}")
+    # The open site on the south bank is at cell (77, 98).
+    site = re.search(r"^Construction slot (\d+) TARCASTL XYZ 80740352,5242880,102760448 "
+                     rf"by slot {mason[1]} ", report, re.MULTILINE)
+    if not site or site[1] == home[1] or f"ORDER slot {site[1]} QMove " not in report:
+        sys.exit(f"The new Cabal did not accept a rally point\n{report}")
+    troops = re.findall(rf"^Construction slot (\d+) TARTROOP .* by slot {site[1]} ", report,
+                        re.MULTILINE)
+    if len(set(troops)) != 2:
+        sys.exit(f"Expected two Executioners from the new Cabal\n{report}")
+
+
+def scenery(program):
+    """Attack the scenery at (73, 201) with the starting army in Black Peace."""
+    ctrl = key(1073742048, 224)
+    select_all = [ctrl[0]] + key(97, 4) + [ctrl[1]]
+    events = darien_steps() + [key(13, 40), select_all, scroll(80, 20) + scroll(81, 171),
+                               key(97, 4) + click(240, 208)]
+    # The ground order resolves the feature footprint on a later simulation tick.
+    events += [None] * 100 + [[dict(kind="pointer_move", x=250, y=215)]]
+    steps = [dict(frame=i, events=step) for i, step in enumerate(events, 1) if step]
+    report = play(program, 5, steps)
+    army = re.findall(r"^LIVE slot (\d+) (?:TARZOM|TARBLACK) .* seat 0$", report, re.MULTILINE)
+    orders = re.findall(r"^ORDER slot (\d+) Suppress target XYZ 76546048,5242880,210763776$",
+                        report, re.MULTILINE)
+    if not army or sorted(orders) != sorted(army) or "Tick 100:" not in report:
+        sys.exit(f"Expected the starting army to attack the scenery in Black Peace\n{report}")
+
+
 if __name__ == "__main__":
-    {"crossing": crossing, "formation": formation}[sys.argv[2]](sys.argv[1])
+    scenarios = {"crossing": crossing, "formation": formation, "outpost": outpost, "scenery": scenery}
+    scenarios[sys.argv[2]](sys.argv[1])
