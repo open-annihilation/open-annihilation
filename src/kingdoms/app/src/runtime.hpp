@@ -23,6 +23,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace oa::kingdoms::app {
@@ -87,7 +88,7 @@ struct Runtime {
     bool in_setup{};
     /// Both seats keep their choice until the player leaves setup.
     SkirmishSides seats{};
-    std::vector<std::string> playable_sides{};
+    std::vector<std::pair<uint8_t, std::string>> playable_sides{};
     std::vector<std::string> maps{};
     KingdomsListBox map_list{};
     bool in_multiplayer{};

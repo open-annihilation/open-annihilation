@@ -646,10 +646,10 @@ bool prepare_setup(Runtime& runtime) {
 
     if (!room && runtime.maps.empty() && !list_maps(runtime))
         return false;
-    if (!room && runtime.playable_sides.empty()) {
+    if (runtime.playable_sides.empty()) {
         for (int32_t i = 0; i < sides.count; ++i)
             if (sides.sides[i].commander[0])
-                runtime.playable_sides.emplace_back(sides.sides[i].name);
+                runtime.playable_sides.emplace_back(static_cast<uint8_t>(i), sides.sides[i].name);
         runtime.seats = {sides.sides[rules.side].name, sides.sides[rules.enemy_side].name};
     }
 
@@ -895,6 +895,14 @@ bool connect_room(Runtime& runtime, MenuAction action) {
     return true;
 }
 
+/// Keep the loaded match and its input coordinates until the player leaves the field.
+void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle) {
+    runtime.battle = std::move(battle);
+    runtime.battle_x = runtime.menu->pointer_x();
+    runtime.battle_y = runtime.menu->pointer_y();
+    runtime.showing_battle = true;
+}
+
 /// A headless run spends no frame budget while waiting for the other process.
 bool poll_room(Runtime& runtime) {
     if (!runtime.lan || runtime.lan->stage() < LanStage::waiting ||
@@ -902,6 +910,7 @@ bool poll_room(Runtime& runtime) {
         return false;
     auto& lan = *runtime.lan;
     const auto before = lan.stage();
+    const auto other_side = lan.settings().enemy_side;
     const bool host = lan.info(lan.game().local_seat).host != 0;
     if (before == LanStage::ready && host)
         return false;
@@ -914,6 +923,8 @@ bool poll_room(Runtime& runtime) {
                  !(!host && lan.stage() == LanStage::seated));
     }
     if (lan.stage() == LanStage::starting) {
+        auto battle = runtime.match_ticks ? nullptr : begin_battle(runtime.options);
+        runtime.ground.moves = runtime.script.moves;
         std::string report;
         const auto problem = check_terrain(
             runtime.keyboard,
@@ -928,8 +939,8 @@ bool poll_room(Runtime& runtime) {
             runtime.trace_digest,
             nullptr,
             runtime.give_orders,
-            nullptr,
-            nullptr,
+            &runtime.ground,
+            battle.get(),
             nullptr,
             &lan,
             runtime.sound.get()
@@ -937,8 +948,13 @@ bool poll_room(Runtime& runtime) {
         if (!problem.empty())
             return connection_error(runtime, problem);
         runtime.pending.push_back(std::move(report));
+        if (battle && runtime.match_completed) {
+            enter_battle(runtime, std::move(battle));
+            return true;
+        }
     }
-    if (lan.stage() < LanStage::seated || before == lan.stage())
+    if (lan.stage() < LanStage::seated ||
+        (before == lan.stage() && other_side == lan.settings().enemy_side))
         return false;
     if (!open_panel(runtime, "battlemenumulti"))
         return false;
@@ -974,14 +990,23 @@ bool story_panel(Runtime& runtime, bool choose) {
     return true;
 }
 
-/// Resume setup or the chapter book after releasing the match and its picture.
-bool return_from_battle(Runtime& runtime) {
+/// Release the battle before its room, which owns the active match records.
+void release_battle(Runtime& runtime) {
     runtime.showing_battle = false;
     if (runtime.story && runtime.battle)
         runtime.story->victory = battle_result(*runtime.battle);
     runtime.battle.reset();
     runtime.sound->menu();
     runtime.ground.pixels.clear();
+}
+
+/// Return to the connection screen, setup or the chapter book.
+bool return_from_battle(Runtime& runtime) {
+    release_battle(runtime);
+    if (runtime.in_room) {
+        runtime.lan.reset();
+        return open_panel(runtime, "selectgame");
+    }
     if (!runtime.story)
         return true;
     auto& story = *runtime.story;
@@ -1229,15 +1254,25 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         break;
     case MenuAction::player_side:
     case MenuAction::computer_side:
-        if (runtime.in_setup) {
+        if (runtime.in_setup || (runtime.in_room && action == MenuAction::player_side)) {
             auto& side =
                 action == MenuAction::player_side ? runtime.seats.player : runtime.seats.computer;
             const auto& names = runtime.playable_sides;
-            auto selected = std::ranges::find(names, side);
-            if (selected != names.end()) {
-                side = ++selected == names.end() ? names.front() : *selected;
-                return open_panel(runtime, kSkirmishScreen);
+            auto selected = std::ranges::find_if(names, [&](const auto& entry) {
+                return runtime.in_room ? entry.first == runtime.lan->settings().side
+                                       : entry.second == side;
+            });
+            if (selected == names.end())
+                break;
+            if (++selected == names.end())
+                selected = names.begin();
+            if (runtime.in_room) {
+                if (auto error = runtime.lan->choose_side(selected->first); !error.empty())
+                    return connection_error(runtime, std::move(error));
+                return open_panel(runtime, "battlemenumulti");
             }
+            side = selected->second;
+            return open_panel(runtime, kSkirmishScreen);
         }
         break;
     case MenuAction::setup:
@@ -1284,12 +1319,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 return true;
             }
             runtime.pending.push_back(std::move(report));
-            if (runtime.match_completed) {
-                runtime.battle = std::move(battle);
-                runtime.battle_x = runtime.menu->pointer_x();
-                runtime.battle_y = runtime.menu->pointer_y();
-                runtime.showing_battle = true;
-            }
+            if (runtime.match_completed)
+                enter_battle(runtime, std::move(battle));
             return true;
         }
         break;
@@ -1410,6 +1441,14 @@ bool step_game(void* context) {
     auto problem = step_battle(
         *runtime.battle, result, *runtime.store, *runtime.frame, runtime.headless, runtime.pending
     );
+    if (!problem.empty() && runtime.in_room && !runtime.headless) {
+        release_battle(runtime);
+        if (connection_error(runtime, std::move(problem)) && compose_menu(runtime) &&
+            draw_pointer(runtime))
+            return true;
+        runtime.failed = true;
+        return false;
+    }
     if (problem.empty() && !result && runtime.window)
         problem = draw_cursor(
             *runtime.store,

@@ -15,8 +15,9 @@ struct UnitTable;
 }
 
 namespace oa::kingdoms::netgame::records {
+struct Session;
 struct StatusVictory;
-}
+} // namespace oa::kingdoms::netgame::records
 
 namespace oa::kingdoms::netgame::match_status {
 struct UnitStreamHooks;
@@ -73,6 +74,10 @@ class LanRoom {
     /// Pumps the network until the next frame or a room transition.
     /// @return empty while the session remains usable
     [[nodiscard]] std::string poll();
+    /// Publishes a local choice while the player can still change sides.
+    /// @param side installed side with a starting commander
+    /// @return a message if the change could not be sent
+    [[nodiscard]] std::string choose_side(uint8_t side);
     /// Sends the guest's ready flag after receiving the complete roster.
     /// @return empty on success or the reason the guest cannot ready
     [[nodiscard]] std::string ready_guest();
@@ -112,15 +117,16 @@ class LanRoom {
     /// @param destination receiving player id, zero for broadcast
     /// @param request nonzero for a placement confirmation request
     void send_status(const KingdomsPlayer& seat, uint32_t destination, uint8_t request);
-    /// Flushes the local update and waits for the other owner at the same
-    /// tick during a bounded headless match.
+    /// Applies the other owner's events and updates through the local tick.
     /// @param rules live settings used to rotate full state records
     /// @param hooks services for the remote owner's unit window
+    /// @param events construction, script and combat services for the current match
     /// @param victory mission controller for placement acknowledgements
     /// @return false on a failed send, receive or malformed update
     [[nodiscard]] bool dispatch(
         const KingdomsMatchSettings& rules,
         const netgame::match_status::UnitStreamHooks& hooks,
+        const netgame::records::Session& events,
         const netgame::records::StatusVictory& victory
     );
     /// @return the stage reached by both the connection and room controls

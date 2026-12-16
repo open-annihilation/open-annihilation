@@ -3105,6 +3105,33 @@ sim::script::values::ValueWorld script_values(void* owner, KingdomsUnit& unit) {
     return world;
 }
 
+/// Run local orders and received script calls on the same unit interpreter.
+void start_indexed_script(
+    void* owner,
+    oa_ref32 ref,
+    int32_t index,
+    int32_t callback,
+    int32_t immediate,
+    int32_t count,
+    int32_t a,
+    int32_t b,
+    int32_t c,
+    int32_t d
+) {
+    namespace us = oa::sim::unit_script;
+    if (callback || count < 0 || count > 4)
+        records::not_implemented("indexed unit script call");
+    auto script = match(owner).walk_state.unit_script(ref);
+    const auto status = us::unit_script_call_index(
+        script,
+        index,
+        {{a, b, c, d}, static_cast<uint32_t>(count)},
+        immediate ? us::ScriptRun::immediate : us::ScriptRun::deferred
+    );
+    if (status == us::ScriptCallStatus::fault)
+        records::not_implemented("unit script fault");
+}
+
 /// Combat sends the same four locals as the unit's other named calls.
 int32_t start_unit_script(
     void* owner,
@@ -5236,10 +5263,10 @@ void submit_local_hit(
 }
 
 /// Complete the builder's current product, including cancellation.
-void complete_product(void* owner, KingdomsUnit& builder, KingdomsUnit* subject, int32_t mode) {
+void complete_product(void* owner, KingdomsUnit* builder, KingdomsUnit* subject, int32_t mode) {
     sim::orders::ConstructionEnv completion{};
     bind_build_completion(match(owner), completion.hooks);
-    sim::orders::sim_finish_construction(&builder, subject, mode, completion);
+    sim::orders::sim_finish_construction(builder, subject, mode, completion);
 }
 
 /// Charge the worker's seat and send completion or reclaim through the match.
@@ -5250,7 +5277,7 @@ int32_t advance_construction(void* owner, KingdomsUnit& worker, KingdomsUnit& ta
     transitions.context = owner;
     transitions.finish =
         [](void* context, KingdomsUnit& builder, KingdomsUnit& subject, int32_t mode) {
-            complete_product(context, builder, &subject, mode);
+            complete_product(context, &builder, &subject, mode);
         };
     transitions.damage = submit_local_hit;
     const auto remaining = target.build_remaining;
@@ -5645,7 +5672,7 @@ int32_t construction_order(
         factory.carry = calls.carry_link;
         factory.complete =
             [](void* owner, KingdomsUnit& builder, KingdomsUnit* product, int32_t mode) {
-                complete_product(owner, builder, product, mode);
+                complete_product(owner, &builder, product, mode);
                 auto& active = match(owner);
                 if (!product || !active.picture)
                     return;
@@ -7248,18 +7275,27 @@ void bind_activity(Setup& setup) {
                             int32_t b,
                             int32_t c,
                             int32_t d) {
-        namespace us = oa::sim::unit_script;
-        if (callback || count < 0 || count > 4)
-            records::not_implemented("indexed unit script call");
-        auto script = match(owner).walk_state.unit_script(actor.script);
-        const auto status = us::unit_script_call_index(
-            script,
-            index,
-            {{a, b, c, d}, static_cast<uint32_t>(count)},
-            immediate ? us::ScriptRun::immediate : us::ScriptRun::deferred
+        start_indexed_script(owner, actor.script, index, callback, immediate, count, a, b, c, d);
+    };
+    setup.session.hooks.script = [](void* owner,
+                                    oa_ref32 ref,
+                                    int32_t function,
+                                    oa_ref32 callback,
+                                    int32_t immediate,
+                                    uint8_t count,
+                                    std::array<uint32_t, 4> args) {
+        start_indexed_script(
+            owner,
+            ref,
+            function,
+            static_cast<int32_t>(callback),
+            immediate,
+            count,
+            static_cast<int32_t>(args[0]),
+            static_cast<int32_t>(args[1]),
+            static_cast<int32_t>(args[2]),
+            static_cast<int32_t>(args[3])
         );
-        if (status == us::ScriptCallStatus::fault)
-            records::not_implemented("unit script fault");
     };
     queue.send_script_call = [](void* owner,
                                 uint32_t ref,
@@ -7610,6 +7646,8 @@ void bind_death(Setup& setup) {
         };
         sim::combat::net_handle_weapon_hit(hit_env, hit);
     };
+    setup.session.hooks.hit = announcements.calls.apply_hit;
+    setup.session.scripts = announcements.scripts;
     announcements.calls.send_death = broadcast_notice<pool::KillRecord>;
     death.credit_seat = [](void* owner, uint32_t id) {
         return records::net_find_player_slot(match(owner).session, id);
@@ -8989,6 +9027,10 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         );
     };
     setup.session.hooks.context = &setup;
+    setup.session.hooks.builder =
+        [](void* owner, KingdomsUnit* source, KingdomsUnit& subject, int32_t mode) {
+            complete_product(owner, source, &subject, mode);
+        };
     setup.session.hooks.broadcast =
         [](void* owner, uint32_t from, std::span<const uint8_t> bytes, records::Delivery mode) {
             auto& delivery = match(owner).delivery;
@@ -9133,7 +9175,10 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             auto& victory = current_victory(active);
             const auto seats = victory_seats(active);
             if (!active.room->dispatch(
-                    active.rules, owner_stream(active), {victory, active.selected.header, seats, {}}
+                    active.rules,
+                    owner_stream(active),
+                    active.session,
+                    {victory, active.selected.header, seats, {}}
                 ))
                 active.load_failure = "network state dispatch";
         };
@@ -11204,6 +11249,9 @@ std::string step_battle(
         tick::InputHold input{};
         tick::sim_pump_frame(game, state.clock, state.speed, input, records, state.hooks);
     }
+    if (!state.load_failure.empty())
+        return "Battle stopped at tick " + std::to_string(game.sim_tick) + ": " +
+               std::string(state.load_failure) + ".";
     if (!had_arrived && state.arrived) {
         std::ostringstream movement;
         report_move(state, movement);
@@ -11212,9 +11260,13 @@ std::string step_battle(
     const bool finished = game.finish_clock >= 0;
     if (first || finished)
         messages.push_back(
-            std::string(state.chapter ? "Campaign" : "Skirmish") + " battle at tick " +
-            std::to_string(game.sim_tick) + ", visible units " + std::to_string(game.hot_index) +
-            "."
+            std::string(
+                state.chapter ? "Campaign"
+                : state.room  ? "Network"
+                              : "Skirmish"
+            ) +
+            " battle at tick " + std::to_string(game.sim_tick) + ", visible units " +
+            std::to_string(game.hot_index) + "."
         );
     const bool report_picture = finished || (first && state.picture);
     if (!report_picture && !battle.report.view().empty())

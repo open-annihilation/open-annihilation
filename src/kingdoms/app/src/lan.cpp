@@ -55,7 +55,8 @@ constexpr uint8_t ready = 0x20, start_requested = 0x40, entering = 0x80;
 constexpr uint8_t ping = 0x02;
 constexpr uint8_t seat_status = 0x24;
 constexpr uint8_t owner_state = 0x2c;
-constexpr uint8_t placement = 0x06, completion = 0x12;
+constexpr uint8_t placement = 0x06, hit = 0x08, death = 0x09, projectile = 0x0b;
+constexpr uint8_t script_call = 0x0e, aim = 0x0f, fire = 0x10, activity = 0x11, completion = 0x12;
 constexpr uint8_t loaded = 0x14, positions = 0x1c, positions_ack = 0x1d;
 constexpr uint8_t load_state = 0x26, unit_names = 0x2d;
 constexpr int32_t network_mission = 3;
@@ -106,6 +107,7 @@ struct LanRoom::Room : MatchState {
     std::array<KingdomsNetPlayerSetup, OA_KINGDOMS_PLAYER_COUNT> setups{};
     sim::orders::ConstructionEnv* construction{};
     records::StatusSession placements{delivery, std::span(info).first<OA_KINGDOMS_PLAYER_COUNT>()};
+    const records::Session* events{};
     const records::StatusVictory* result{};
     const KingdomsMatchSettings* rules{};
     const netgame::match_status::UnitStreamHooks* stream{};
@@ -456,19 +458,27 @@ struct LanRoom::Room : MatchState {
         } else if (type == owner_state) {
             return stage == LanStage::placed && stream && rules;
         } else if (type == placement) {
-            if (stage != LanStage::loaded || !construction || commander_slot)
+            const bool opening = stage == LanStage::loaded && construction && !commander_slot;
+            if (!opening && !events)
                 return false;
             sim::core::units::UnitSpawnMessage spawn{};
             std::memcpy(&spawn, bytes.data(), sizeof spawn);
             const auto& seat = game.players[remote];
-            if (seat.status != mirrored || spawn.type != commander_type || !spawn.slot ||
+            if (seat.status != mirrored || !spawn.type || spawn.type >= env.def_count ||
+                (opening && spawn.type != commander_type) || !spawn.slot ||
                 spawn.slot < seat.units_begin || spawn.slot > seat.units_end ||
                 spawn.slot >= env.unit_count ||
                 (env.units[spawn.slot].flags & OA_KINGDOMS_UNIT_ALIVE))
                 return false;
-            commander_slot = spawn.slot;
+            if (opening)
+                commander_slot = spawn.slot;
         } else if (type == completion) {
-            return stage == LanStage::loaded && construction && commander_slot;
+            return events || (stage == LanStage::loaded && construction && commander_slot);
+        } else if (
+            type == script_call || type == activity || type == hit || type == death ||
+            type == projectile || type == aim || type == fire
+        ) {
+            return events != nullptr;
         } else if (type == loaded || type == (hosting ? positions_ack : positions)) {
             return stage >= LanStage::loading;
         } else if (type == unit_names) {
@@ -724,6 +734,16 @@ std::string LanRoom::poll() {
     return {};
 }
 
+std::string LanRoom::choose_side(uint8_t side) {
+    if (stage() != LanStage::seated && !(room->hosting && stage() == LanStage::ready))
+        return {};
+    room->info[Room::local].side = side;
+    records::net_send_player_setup(room->match);
+    if (!room->flush())
+        return "Could not send the selected side.";
+    return {};
+}
+
 std::string LanRoom::ready_guest() {
     if (room->hosting || stage() != LanStage::seated)
         return "Only the seated guest can ready.";
@@ -926,12 +946,40 @@ void LanRoom::send_status(const KingdomsPlayer& seat, uint32_t destination, uint
 bool LanRoom::dispatch(
     const KingdomsMatchSettings& rules,
     const netgame::match_status::UnitStreamHooks& hooks,
+    const records::Session& events,
     const netgame::records::StatusVictory& victory
 ) {
     auto& r = *room;
     if (r.stage != LanStage::placed || r.failed)
         return false;
     r.rules = &rules;
+    r.events = &events;
+    r.match.scripts = events.scripts;
+    r.match.death = events.death;
+    r.match.hooks.hit = [](void* owner, const sim::combat::HitRecord& record) {
+        auto& peer = *static_cast<Room*>(owner);
+        if (record.target >= peer.env.unit_count) {
+            peer.failed = true;
+            return;
+        }
+        const auto& calls = peer.events->hooks;
+        calls.hit(calls.context, record);
+    };
+    r.match.hooks.script = [](void* owner,
+                              oa_ref32 script,
+                              int32_t function,
+                              oa_ref32 callback,
+                              int32_t immediate,
+                              uint8_t count,
+                              std::array<uint32_t, 4> arguments) {
+        auto& peer = *static_cast<Room*>(owner);
+        if (count > arguments.size()) {
+            peer.failed = true;
+            return;
+        }
+        const auto& calls = peer.events->hooks;
+        calls.script(calls.context, script, function, callback, immediate, count, arguments);
+    };
     r.result = &victory;
     r.match.hooks.placement =
         [](void* context, std::span<const uint8_t> bytes, KingdomsPlayer& sender) {
@@ -957,6 +1005,9 @@ bool LanRoom::dispatch(
     // Dispatch applies all its records in order, including the newest tick.
     while (ok && r.game.players[r.remote].body_tick < through)
         ok = !r.expired() && r.receive();
+    r.events = nullptr;
+    r.match.scripts = {};
+    r.match.death = nullptr;
     r.result = nullptr;
     r.stream = nullptr;
     r.rules = nullptr;
@@ -973,6 +1024,14 @@ std::string LanRoom::exchange_commanders(sim::orders::ConstructionEnv& build, ui
     r.match.hooks.builder =
         [](void* owner, KingdomsUnit* source, KingdomsUnit& unit, int32_t mode) {
             auto& peer = *static_cast<Room*>(owner);
+            if (peer.events) {
+                const auto& calls = peer.events->hooks;
+                if (unit.seat_byte != peer.remote || (source && source->seat_byte != peer.remote))
+                    peer.failed = true;
+                else
+                    calls.builder(calls.context, source, unit, mode);
+                return;
+            }
             if (!peer.construction || source != &unit || unit.slot_index != peer.commander_slot ||
                 unit.type_index != peer.commander_type) {
                 peer.failed = true;
