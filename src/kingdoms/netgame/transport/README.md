@@ -22,6 +22,15 @@ Two cases remain pending. The shared stage reserves three bytes for the
 header and refuses payloads above 2797 bytes. The shared decoder rejects
 empty datagrams and bodies too large for its storage.
 
+The packet manager starts eleven channels and ten receive slots in
+`KingdomsSendQueue`. The session owns their storage and supplies the
+operations for player frames, channel timing, enqueueing and pool growth.
+A busy pool grows by 800 packets until it holds at least 1700. A broadcast
+frame carries the channel sequence and a directed frame carries −1.
+`kingdoms-netgame-transport-06` checks these paths, shared traffic rates
+and condenser storage, and the lobby's dotted address and status rules.
+The session must bind each operation it uses before play.
+
 The join word starts at 17. The send path stages one frame and retains the
 destination after sending. The receive path uses the ten playable seats to
 reclaim slots and the Kingdoms record lengths to split frames. A fresh frame
@@ -51,6 +60,7 @@ Each unit has a header, a source and a test.
 | receive | `transport/receive.hpp` | `src/net-transport-03.cpp` |
 | session | `transport/session.hpp` | `src/net-transport-04.cpp` |
 | compress | `transport/compress.hpp` | `src/net-transport-05.cpp` |
+| packets | `transport/packets.hpp` | `src/net-transport-06.cpp` |
 
 `not_implemented` prints `not implemented:` and a name, then ends the program.
 

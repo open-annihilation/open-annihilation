@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Five transport units. Each registers the routines it still has to implement,
+// Transport units register the routines they still have to implement,
 // and the call a routine with no body yet uses.
 #pragma once
 
 #include "oa/kingdoms/netgame/transport/compress.hpp"
 #include "oa/kingdoms/netgame/transport/condenser.hpp"
+#include "oa/kingdoms/netgame/transport/packets.hpp"
 #include "oa/kingdoms/netgame/transport/receive.hpp"
 #include "oa/kingdoms/netgame/transport/route.hpp"
 #include "oa/kingdoms/netgame/transport/session.hpp"
