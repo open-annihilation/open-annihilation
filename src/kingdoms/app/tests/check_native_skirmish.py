@@ -313,6 +313,22 @@ def production(command):
         sys.exit(f"The trained Swordsman did not reach the destination\n{report}")
 
 
+def mind_control(command):
+    """Train a Mind Mage, switch to Area Mind Control and catch the expanding purple rings."""
+    moves = [dict(tick=1, slot=54, x=34, z=164, build="TARHELL"),
+             dict(tick=12510, slot=115, x=41, z=164, build="TARMIND")]
+    steps = [dict(frame=20900, events=click(352, 344)), dict(frame=20910, events=click(578, 322)),
+             dict(frame=20915, events=key(97, 4)), dict(frame=20920, events=click(402, 265))]
+    # The eastern arcs cross open ground, clear of the caster, buildings and pointer.
+    check([*command, "--terrain", "Inner Circle", "--resolution", "640x480", "--match-ticks", "21110"],
+          "Area Mind Control", [None], None, "Selected spell 1 for slot 124.",
+          "ORDER slot 124 Suppress target XYZ 38928384,4128768,177209344", "FINAL slot 124 TARMIND ",
+          "Ticks run: 21110 of 21110.",
+          display=dict(sides=dict(player="Taros", computer="Aramon"), random_start_locations=False,
+                       steps=steps, moves=moves),
+          region=(420, 200, 60, 132, "1101071124ce4c02d2edfc79f771e41c70dbedefce0cd3e267330649e5659994"))
+
+
 def attack(flight, command):
     """Reach the other monarch, centre both in view and target him by mouse."""
     moves = json.loads(Path(flight).read_text(encoding="utf-8"))["moves"]
@@ -546,6 +562,8 @@ if __name__ == "__main__":
     elif sys.argv[1] == "--build":
         construction(sys.argv[2:])
         production(sys.argv[2:])
+    elif sys.argv[1] == "--mind-control":
+        mind_control(sys.argv[2:])
     elif sys.argv[1] == "--attack":
         attack(sys.argv[2], sys.argv[3:])
     elif sys.argv[1] in ("--contact", "--hover"):

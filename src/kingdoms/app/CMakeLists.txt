@@ -538,6 +538,12 @@ if(BUILD_TESTING)
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-controls ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --controls
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    oa_add_kingdoms_native_check(native-kingdoms-skirmish-mind-control ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --mind-control
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    if(TEST native-kingdoms-skirmish-mind-control)
+      set_tests_properties(native-kingdoms-skirmish-mind-control PROPERTIES TIMEOUT 120)
+    endif()
     function(oa_skirmish_opening group case)
       set(name native-kingdoms-skirmish-${group}-${case})
       oa_add_kingdoms_native_check(${name} ${Python3_EXECUTABLE}
