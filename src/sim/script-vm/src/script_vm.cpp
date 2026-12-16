@@ -1439,8 +1439,11 @@ std::optional<Error> Vm::import_state(const sim::script_state::State& state) {
                 "saved context has an unknown execution-state word"
             );
         }
-        if (context.stack_pointer < -1 ||
-            context.stack_pointer >= static_cast<int32_t>(stack_slots_)) {
+        // A stopped thread can retain an unused stack word. Preserve it for
+        // saving. allocate_context resets the stack before the slot runs again.
+        if (execution_state != ContextState::stopped &&
+            (context.stack_pointer < -1 ||
+             context.stack_pointer >= static_cast<int32_t>(stack_slots_))) {
             return make_error(
                 ErrorCode::invalid_state,
                 index,

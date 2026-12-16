@@ -459,6 +459,37 @@ struct Script {
     }
 };
 
+// Both early Darien saves have this unused third thread in MapScriptData.
+void check_stopped_thread() {
+    Script script;
+    script.prepare(0x81bdc4c0);
+    const auto& program = script.program;
+    const auto profile = sim::script::machine::profile(30, {});
+    vm::Vm machine(vm::Program{program.code, program.entry_points, 1, 0}, profile);
+    auto saved = machine.export_state(program.file_hash);
+    OA_CHECK(saved.ok());
+    if (!saved.ok())
+        return;
+    auto& state = *saved.state;
+    auto& third = state.contexts[2];
+    third.execution_state = 0;
+    third.program_counter = 3;
+    third.stack_pointer = 268578820;
+    OA_CHECK(!machine.import_state(state));
+    OA_CHECK(machine.export_state(program.file_hash).state == saved.state);
+    // The same pointer in a live context must still fail before changing the machine.
+    third.execution_state = 0x01000000;
+    state.active_context_count = 1;
+    OA_CHECK(machine.import_state(state).has_value());
+    OA_CHECK(machine.active_count() == 0);
+    OA_CHECK(machine.context(2).stack_pointer == 268578820);
+    for (int i = 0; i < 3; ++i)
+        OA_CHECK(machine.start(0).ok());
+    OA_CHECK(machine.context(2).stack_pointer == -1);
+    OA_CHECK(machine.tick(0).ok());
+    OA_CHECK(machine.context(2).sleep_remaining > 0);
+}
+
 /// A match pool with a worker followed by its carrier and the unit credited for it.
 struct ChapterUnits {
     KingdomsUnit units[4]{};
@@ -1021,6 +1052,7 @@ struct Save {
 
 int main() {
     check_names();
+    check_stopped_thread();
     for (const auto& sample : summary_cases)
         std::make_unique<Save>()->run(sample);
     return oa::test::check_exit_status();
