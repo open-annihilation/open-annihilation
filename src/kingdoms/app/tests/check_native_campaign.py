@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Drive both installed books from the main menu, including the opening encounter in Darien."""
+"""Drive both installed books from the main menu, through their opening battles."""
 
 from pathlib import Path
 import re
@@ -12,11 +12,23 @@ import tempfile
 from battle_steps import DARIEN_FRAME, check, click, darien_steps, key
 
 
+def scroll(scan, cells):
+    """Hold an arrow key while panning across the map."""
+    down, up = key(1073741824 + scan, scan)
+    return [down] * cells + [up]
+
+
+def intercept_steps():
+    """Send the Cult ship south with its flying escort to intercept the transports."""
+    door, player, ok, start = darien_steps()
+    steps = [door, player + click(368, 236), ok, start, key(13, 40)]
+    steps.append(click(288, 115) + scroll(81, 70) + key(109, 16) + click(96, 226))
+    steps.extend([None] * (3500 - len(steps)))
+    return steps + [start, key(13, 40)] + [None] * 105
+
+
 def escort_steps():
     """Select each escort, move north, then take Emen around the town to the well."""
-    def scroll(scan, cells):
-        down, up = key(1073741824 + scan, scan)
-        return [down] * cells + [up]
 
     # Return to the opening camera after each order so the next unit can
     # be picked by its model. All eight leave on the same simulation tick.
@@ -222,6 +234,15 @@ def main(command):
             won.count("Campaign battle at tick 1,") != 2 or
             not re.search(r"^MOVE slot 184 final XYZ .* arrived at tick 49$", won, re.MULTILINE)):
         sys.exit(f"Expected a single victory and a live move in the next mission\n{won}")
+
+    # When the ship takes fire, its flying escort must find the attacker.
+    # Wait for the book to reopen, then play the start of Dark Hulls.
+    naval = check([*command, "--seed", "7"], "intercept and advance", intercept_steps(), None,
+                  "The Iron Plague, chapter 1: Blood and Gold", "MakeSelectable,VTOL_Follow",
+                  "MOVE slot 1 Move_Ground", "MOVE slot 1 final", "Victory at tick",
+                  "The Iron Plague, chapter 2: Dark Hulls", "Campaign mission: missions/takx02_ph.ota")
+    if naval.count("Campaign battle at tick 1,") != 2 or naval.count("Tick 100:") != 2:
+        sys.exit(f"Expected both Iron Plague battles to run through tick 100\n{naval}")
 
 
 if __name__ == "__main__":
