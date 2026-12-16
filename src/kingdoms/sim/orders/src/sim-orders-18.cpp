@@ -18,7 +18,6 @@ namespace bank = oa::data::save_bank;
 using oa::sim::air_goal_shared::seek_turn_to_heading;
 
 constexpr oa_ref32 base_kind = 1;
-constexpr oa_ref32 seek_kind = 3;
 constexpr int32_t flag_bits = 1;
 constexpr int32_t coordinate_bits = 32;
 constexpr int32_t heading_bits = 16;

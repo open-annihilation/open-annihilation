@@ -89,6 +89,8 @@ struct VtolFormationHooks {
     void (*apply_move)(void* context, KingdomsOrder& order, map::FlyingGoal* move) = nullptr;
     /// Unit for a 32-bit reference, or null.
     KingdomsUnit* (*unit_from_ref)(void* context, uint32_t ref) = nullptr;
+    /// Combat records the last attacker as a one-based slot.
+    KingdomsUnit* (*credit_at)(void* context, oa_ref32 credit) = nullptr;
     /// Definition for a unit, or null.
     const KingdomsUnitDef* (*definition_of)(void* context, const KingdomsUnit& unit) = nullptr;
     /// Seat for a 32-bit reference, or null.

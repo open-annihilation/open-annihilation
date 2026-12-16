@@ -1143,7 +1143,9 @@ int32_t sim_order_move_seek_pickup(
         order.extra = shift_low(wrapped_add(wrapped_add(wider, own), far_pad), footprint_shift);
         return 1;
     }
-    KingdomsUnit* credit = unit_from(env, target->credit_unit);
+    KingdomsUnit* credit = nullptr;
+    if (target->credit_unit)
+        credit = need(env.hooks.credit_at, "credit at")(env.hooks.context, target->credit_unit);
     if (credit != nullptr && alive_unit(*credit) && !order_bit(*credit)) {
         KingdomsPlayer* mine = need(env.hooks.player_of, "seat")(env.hooks.context, unit);
         KingdomsPlayer* theirs = need(env.hooks.player_of, "seat")(env.hooks.context, *credit);

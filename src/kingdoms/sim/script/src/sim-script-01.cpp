@@ -14,6 +14,7 @@
 
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <new>
 
@@ -157,10 +158,28 @@ void turn_direction(
 }
 
 PackedPieceAngles* pack_piece_angles(
-    PackedPieceAngles& out, const KingdomsUnit& unit, const ScriptPiece* pieces, int32_t piece_index
+    PackedPieceAngles& out,
+    const KingdomsUnit& unit,
+    const PieceMachine& machine,
+    const ScriptPiece* pieces,
+    int32_t piece_index
 ) noexcept {
-    const ScriptPiece& piece = pieces[piece_index];
-    const oa::sim::piece_query::Turns piece_turns{piece.bank, piece.heading, piece.pitch};
+    oa::sim::piece_query::Turns piece_turns{};
+    if (piece_index == -1) {
+        // For an enclosed passenger the three turns overlap the start of the
+        // background cursor, in pitch, heading, bank order.
+        static_assert(
+            offsetof(PieceMachine, background) + sizeof(ScriptPiece) ==
+            sizeof(PieceMachine) + offsetof(ScriptPiece, pitch)
+        );
+        std::array<int16_t, 3> turns{};
+        std::memcpy(turns.data(), &machine.background, sizeof turns);
+        const auto [pitch, heading, bank] = turns;
+        piece_turns = {bank, heading, pitch};
+    } else {
+        const ScriptPiece& piece = pieces[piece_index];
+        piece_turns = {piece.bank, piece.heading, piece.pitch};
+    }
     const oa::sim::piece_query::Turns unit_turns{
         static_cast<int16_t>(unit.bank),
         static_cast<int16_t>(unit.heading),

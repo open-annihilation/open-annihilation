@@ -618,7 +618,10 @@ int32_t engage_phase(
         return accept_chosen(unit, order, *builder, definition_of(unit, hooks), draw_state, hooks);
     if (unit.credit_unit == 0)
         return wait_two(order, draw_state, hooks);
-    KingdomsUnit& credit = unit_of(unit.credit_unit, hooks, "credit unit");
+    auto* attacker = need(hooks.credit_at, "credit_at")(hooks.context, unit.credit_unit);
+    if (!attacker)
+        missing("credit unit");
+    KingdomsUnit& credit = *attacker;
     const KingdomsUnitDef& def = definition_of(unit, hooks);
     if (!credit_ready(unit, credit, def, hooks))
         return wait_two(order, draw_state, hooks);

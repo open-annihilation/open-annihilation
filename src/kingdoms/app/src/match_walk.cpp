@@ -11,6 +11,9 @@
 #include "oa/kingdoms/sim/combat/announcements.hpp"
 #include "oa/kingdoms/sim/core.hpp"
 #include "oa/kingdoms/sim/economy/pool.hpp"
+#include "oa/kingdoms/sim/map/footprint.hpp"
+#include "oa/kingdoms/sim/map/terrain.hpp"
+#include "oa/kingdoms/sim/orders/command_dispatch.hpp"
 #include "oa/kingdoms/sim/orders/construction_orders.hpp"
 #include "oa/kingdoms/sim/orders/issue_orders.hpp"
 #include "oa/kingdoms/sim/script/wind.hpp"
@@ -172,9 +175,93 @@ void MatchWalk::present_unit(KingdomsUnit& unit) const {
     scenario::mission_state::sim_forward_unit_created(map_script.holder, unit, *events);
 }
 
+/// Apply a unit's area effect in map order. Healing shares the total among
+/// the targets counted on the first visit.
+static void visit_adjustment(void* context, const int32_t*, int32_t reach, walk::AreaQuery* query) {
+    namespace orders = sim::orders;
+    auto& state = owner(context);
+    auto& env = state.env;
+    auto& source = *query->unit;
+    const auto& adjust = *query->adjust;
+    const sim::map::CellPoint centre{source.pos_x, source.pos_y, source.pos_z};
+    if (query->kind == walk::AreaKind::joy) {
+        const orders::AreaRepair rules{
+            adjust.method,
+            adjust.adjustment,
+            adjust.radius,
+            adjust.edge_effectiveness,
+            adjust.affects_enemy,
+            adjust.kind
+        };
+
+        struct Healing {
+            orders::OrderCommandWorld world{};
+            orders::RepairVisit visit{};
+            orders::RepairVisitHooks calls{};
+        } healing;
+
+        healing.world.tables.units = env.units;
+        healing.world.tables.unit_count = static_cast<uint32_t>(env.unit_count);
+        healing.world.players = env.game->players;
+        healing.world.player_count = OA_KINGDOMS_PLAYER_RECORD_COUNT;
+        healing.world.first_player_ref = 1;
+        healing.visit.actor = source.slot_index;
+        healing.visit.apply = static_cast<uint32_t>(query->mode);
+        healing.visit.count = static_cast<uint32_t>(query->found);
+        healing.calls.context = context;
+        healing.calls.rules = {&rules, 1};
+        healing.calls.repair =
+            [](
+                void* data, KingdomsUnit& actor, KingdomsUnit& target, float amount, uint8_t charge
+            ) { return owner(data).repair(actor, target, amount, charge); };
+        sim::map::sim_visit_area(
+            centre,
+            reach,
+            env.map,
+            [](void* data, KingdomsUnit& target) {
+                auto& area = *static_cast<Healing*>(data);
+                orders::sim_visit_repair_target(area.visit, target, area.world, area.calls);
+            },
+            &healing
+        );
+        query->found = static_cast<int32_t>(healing.visit.count);
+        return;
+    }
+
+    struct Strength {
+        const KingdomsGame& game;
+        const walk::AreaQuery& area;
+    } strength{*env.game, *query};
+
+    sim::map::sim_visit_area(
+        centre,
+        reach,
+        env.map,
+        [](void* data, KingdomsUnit& target) {
+            auto& [game, area] = *static_cast<Strength*>(data);
+            const auto scale = area.kind == walk::AreaKind::armor
+                                   ? sim::map::sim_scale_armor_work_by_distance
+                                   : sim::map::sim_scale_attack_work_by_distance;
+            const auto& actor = *area.unit;
+            if (!actor.seat || actor.seat > std::size(game.players) || !target.seat ||
+                target.seat > std::size(game.players))
+                not_implemented("area effect seat");
+            scale(
+                actor,
+                target,
+                *area.adjust,
+                game.players[actor.seat - 1],
+                game.players[target.seat - 1]
+            );
+        },
+        &strength
+    );
+}
+
 void MatchWalk::bind(walk::WalkHooks& hooks) {
     hooks.context = this;
     hooks.record_at = resolve;
+    hooks.visit_area = visit_adjustment;
     if (keyboard)
         hooks.key_held = [](void* context, int32_t code) -> int32_t {
             return owner(context).keyboard->held(code);

@@ -659,17 +659,69 @@ int32_t carried_cargo_size(
 }
 
 int32_t transport_can_load(
-    const KingdomsUnit&,
-    const KingdomsUnitDef&,
-    const KingdomsPlayer&,
-    const KingdomsUnit*,
-    const KingdomsUnitDef*,
-    const KingdomsPlayer*,
-    std::span<const KingdomsUnit>,
-    std::span<const KingdomsUnitDef>,
-    uint8_t
+    const KingdomsUnit& transport,
+    const KingdomsUnitDef& transport_def,
+    const KingdomsPlayer& transport_seat,
+    const KingdomsUnit* cargo,
+    const KingdomsUnitDef* cargo_def,
+    const KingdomsPlayer* cargo_seat,
+    std::span<const KingdomsUnit> units,
+    std::span<const KingdomsUnitDef> definitions,
+    uint8_t sea_level,
+    oa_ref32 first
 ) noexcept {
-    not_implemented("transport_can_load");
+    const auto ready = [](const KingdomsUnit& unit) {
+        constexpr uint8_t unavailable = 0x10;
+        return (unit.flags & (OA_KINGDOMS_UNIT_ALIVE | order_refuses_unit)) ==
+                   OA_KINGDOMS_UNIT_ALIVE &&
+               zero_or_unordered(unit.build_remaining) && !(unit.activity & unavailable);
+    };
+    if (!ready(transport) || !cargo || cargo == &transport || !ready(*cargo))
+        return 0;
+    if (!cargo_def || !cargo_seat)
+        bad_index("cargo");
+    if (cargo_seat != &transport_seat || !transport_seat.occupied ||
+        (transport_seat.status != 1 && transport_seat.status != 2))
+        return 0;
+
+    struct LoadFields {
+        int32_t loaded_count;
+        uint16_t source_capacity;
+        bool target_present;
+        uint16_t target_footprint;
+        uint16_t source_size;
+        int16_t target_waterline;
+        int32_t target_y_offset;
+        int32_t target_y;
+        uint8_t sea_level;
+        float target_progress;
+    };
+
+    const LoadFields fields{
+        util_count_children(transport, units, first),
+        transport_def.transport_capacity,
+        cargo->motion != 0,
+        cargo_def->transported_size,
+        transport_def.transport_size,
+        cargo_def->min_water_depth,
+        cargo_def->extent_or_model,
+        cargo->pos_y,
+        sea_level,
+        cargo->build_remaining
+    };
+    constexpr uint32_t airborne = 2;
+    const oa::sim::unit_tests_shared::LoadRules rules{
+        .can_load = (transport_def.capability_flags & OA_KINGDOMS_CAP_CAN_TRANSPORT) != 0,
+        .aircraft = (transport_def.trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) != 0,
+        .target_allowed = (cargo_def->trait_flags & OA_KINGDOMS_TRAIT_CAN_FLY) == 0 &&
+                          (cargo_def->capability_flags & OA_KINGDOMS_CAP_CANT_TRANSPORT) == 0 &&
+                          (cargo->flags & occupy_bits) != airborne,
+    };
+    if (!oa::sim::unit_tests_shared::can_load_target(fields, rules))
+        return 0;
+    const auto occupied = carried_cargo_size(transport, units, definitions, first);
+    const auto total = static_cast<uint32_t>(occupied) + cargo_def->transported_size;
+    return static_cast<int32_t>(total) <= transport_def.transport_size_capacity;
 }
 
 } // namespace oa::kingdoms::sim::orders

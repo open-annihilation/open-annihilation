@@ -18,8 +18,6 @@ namespace {
 namespace goals = oa::sim::air_goal_shared;
 using map::CellPoint;
 
-constexpr oa_ref32 seek_kind = 3;
-
 /// Stops when the match cannot supply a required record.
 [[noreturn]] void missing(const char* name) {
     std::fprintf(stderr, "flying goal requires %s\n", name);

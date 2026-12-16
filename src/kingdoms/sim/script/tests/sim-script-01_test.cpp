@@ -716,7 +716,84 @@ inline constexpr AnglesChange angles_changes[] = {
 };
 // End of reference cases rqngzgtjww.
 
+// clang-format off
+// Reference cases, generated: set nphvxsmgqv, 4 cases. Do not edit by hand.
+enum PassengerAnglesBuffer : int8_t { passenger_angles_angles, passenger_angles_unit, passenger_angles_machine };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct PassengerAnglesRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct PassengerAnglesCase {
+    PassengerAnglesRef p_angles{};
+    PassengerAnglesRef p_unit{};
+    int32_t piece_index{};
+    uint16_t unit_bank{};
+    uint16_t unit_heading{};
+    uint16_t unit_pitch{};
+    int16_t machine_bank{};
+    int16_t machine_heading{};
+    int16_t machine_pitch{};
+    PassengerAnglesRef result{};
+    /// Index into passenger_angles_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr PassengerAnglesCase passenger_angles_cases[] = {
+    {{passenger_angles_angles, 0}, {passenger_angles_unit, 0}, -1, 3u, 1u, 32767u, 32767, 10, 1, {passenger_angles_angles, 0}, 0, 4},
+    {{passenger_angles_angles, 0}, {passenger_angles_unit, 0}, -1, 65530u, 300u, 4096u, 0, 0, 0, {passenger_angles_angles, 0}, 4, 5},
+    {{passenger_angles_angles, 0}, {passenger_angles_unit, 0}, -1, 65530u, 300u, 4096u, 1, 0, 0, {passenger_angles_angles, 0}, 9, 5},
+    {{passenger_angles_angles, 0}, {passenger_angles_unit, 0}, -1, 65530u, 300u, 4096u, 0, 17, -16, {passenger_angles_angles, 0}, 14, 6},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct PassengerAnglesChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr PassengerAnglesChange passenger_angles_changes[] = {
+    {passenger_angles_angles, 0, 0x02},
+    {passenger_angles_angles, 1, 0x80},
+    {passenger_angles_angles, 2, 0x0b},
+    {passenger_angles_angles, 5, 0x80},
+    {passenger_angles_angles, 0, 0xfa},
+    {passenger_angles_angles, 1, 0xff},
+    {passenger_angles_angles, 2, 0x2c},
+    {passenger_angles_angles, 3, 0x01},
+    {passenger_angles_angles, 5, 0x10},
+    {passenger_angles_angles, 0, 0xfb},
+    {passenger_angles_angles, 1, 0xff},
+    {passenger_angles_angles, 2, 0x2c},
+    {passenger_angles_angles, 3, 0x01},
+    {passenger_angles_angles, 5, 0x10},
+    {passenger_angles_angles, 0, 0xfa},
+    {passenger_angles_angles, 1, 0xff},
+    {passenger_angles_angles, 2, 0x3d},
+    {passenger_angles_angles, 3, 0x01},
+    {passenger_angles_angles, 4, 0xf0},
+    {passenger_angles_angles, 5, 0x0f},
+};
+// End of reference cases nphvxsmgqv.
+// clang-format on
+
 void check_angles() {
+    for (const auto& row : passenger_angles_cases) {
+        KingdomsUnit unit{};
+        unit.bank = row.unit_bank;
+        unit.heading = row.unit_heading;
+        unit.pitch = row.unit_pitch;
+        oa::kingdoms::KingdomsModelObject model{};
+        const std::array turns{row.machine_pitch, row.machine_heading, row.machine_bank};
+        std::memcpy(&model.background, turns.data(), sizeof turns);
+        PackedPieceAngles expected{};
+        apply_script_changes(expected, passenger_angles_angles, row, passenger_angles_changes);
+        PackedPieceAngles packed{};
+        OA_CHECK(pack_piece_angles(packed, unit, model, nullptr, row.piece_index) == &packed);
+        OA_CHECK(packed.bank == expected.bank);
+        OA_CHECK(packed.heading == expected.heading);
+        OA_CHECK(packed.pitch == expected.pitch);
+    }
     for (const auto& row : angles_cases) {
         KingdomsUnit unit{};
         unit.bank = row.unit_bank;
@@ -732,7 +809,7 @@ void check_angles() {
         PackedPieceAngles expected{};
         apply_script_changes(expected, angles_angles, row, angles_changes);
         PackedPieceAngles packed{};
-        OA_CHECK(pack_piece_angles(packed, unit, pieces, row.piece_index) == &packed);
+        OA_CHECK(pack_piece_angles(packed, unit, {}, pieces, row.piece_index) == &packed);
         OA_CHECK(packed.bank == expected.bank);
         OA_CHECK(packed.heading == expected.heading);
         OA_CHECK(packed.pitch == expected.pitch);

@@ -7,6 +7,7 @@
 #include "oa/kingdoms/sim/core.hpp"
 #include "oa/kingdoms/sim/core/pool.hpp"
 #include "oa/kingdoms/sim/core/units.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/map/terrain.hpp"
 
 #include <cstddef>
@@ -475,7 +476,17 @@ void net_handle_unit_death(
     unit.credit_seat = need(hooks.credit_seat, "credit_seat")(hooks.context, record.credit_word);
     need(hooks.mark_death, "mark_death")(hooks.context, unit, death_note);
 
-    KingdomsUnit* carried = unit_by_ref(env, unit.chain, "chain");
+    // A carrier links its passengers by pool address. Re-read the head after
+    // each death because removal can already have detached that passenger.
+    const auto first_passenger = [&]() -> KingdomsUnit* {
+        if (!unit.chain)
+            return nullptr;
+        const auto slot = map::carried_unit_slot(match_of(env).unit_array_begin, unit.chain);
+        if (!slot || slot >= slot_count)
+            not_implemented("chain");
+        return &env.units[slot];
+    };
+    KingdomsUnit* carried = first_passenger();
     while (carried != nullptr) {
         need(hooks.clear_hold, "clear_hold")(hooks.context, *carried);
         KillRecord child{};
@@ -484,7 +495,7 @@ void net_handle_unit_death(
         child.killer_slot = record.killer_slot;
         child.wreck = carried_wreck;
         net_handle_unit_death(env, child, carried_already_local, hooks);
-        if (unit_by_ref(env, unit.chain, "chain") == carried) {
+        if (first_passenger() == carried) {
             hooks.detach_carried(
                 hooks.context,
                 unit_by_ref(env, unit.credit_unit, "credit unit"),
@@ -495,14 +506,14 @@ void net_handle_unit_death(
             );
             hooks.reparent(
                 hooks.context,
-                unit_by_ref(env, unit.chain, "chain"),
+                first_passenger(),
                 reparent_first,
                 reparent_second,
                 reparent_third,
                 reparent_fourth
             );
         }
-        carried = unit_by_ref(env, unit.chain, "chain");
+        carried = first_passenger();
     }
 
     need(hooks.assign_squad, "assign_squad")(hooks.context, unit, squad_none);

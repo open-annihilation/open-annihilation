@@ -1222,14 +1222,16 @@ void check_death(const DeathCase& c, bool stale_credit) {
     u.build_remaining = std::bit_cast<float>(c.unit_build);
     u.place_mark_b = c.unit_previous;
     u.credit_unit = c.unit_killer.buffer == death_other ? 3 : 0;
-    u.chain = c.unit_chain.buffer == death_other ? 3 : 0;
+    constexpr uint32_t pool = 4096;
+    m.game->unit_array_begin = pool;
+    u.chain = c.unit_chain.buffer == death_other ? pool + 2 * sizeof(KingdomsUnit) : 0;
     if (stale_credit) {
         // A reference just past the window resolves to the same absent killer.
         m.world.unit_count = 4;
         u.credit_unit = 5;
     }
     m.unit[2].flags = c.other_flags;
-    m.unit[2].chain_next = c.other_next.buffer == death_tail ? 5 : 0;
+    m.unit[2].chain_next = c.other_next.buffer == death_tail ? pool + 4 * sizeof(KingdomsUnit) : 0;
     m.unit[4].flags = 0x01000000;
     m.defs[1].capability_flags = c.defn_caps;
     m.defs[1].max_damage = c.defn_maximum;

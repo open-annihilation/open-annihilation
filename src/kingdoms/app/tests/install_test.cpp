@@ -653,9 +653,48 @@ void movies_return_to_menu(const std::filesystem::path& folder) {
     std::filesystem::remove_all(scratch);
 }
 
+/// Replay a returning player's chapter through the menu and battle. The initial
+/// page is a fixture. Only the battle result may advance it during the run.
+void replay_chapter(const std::filesystem::path& folder, char** args) {
+    namespace app = oa::kingdoms::app;
+    app::Runtime run;
+    run.folder = folder;
+    run.headless = true;
+    run.skip_intro = true;
+    run.cinema.muted = true;
+    run.seed = 7;
+    const auto page = static_cast<uint32_t>(std::stoul(args[1]));
+    const auto profile = std::make_pair(std::string("Walk"), std::string(args[0]));
+    run.progress[profile] = page;
+    std::ifstream input(args[2]);
+    run.script = app::read_input_script(std::string(std::istreambuf_iterator<char>(input), {}));
+    OA_CHECK(run.script.problem.empty() && !run.script.steps.empty());
+    if (!run.script.problem.empty() || run.script.steps.empty())
+        return;
+    run.frame_limit = run.script.steps.back().frame;
+    if (std::string_view(args[3]) != "live")
+        run.match_ticks = std::stoul(args[3]);
+    if (std::string_view(args[4]) != "-")
+        run.snapshot = args[4];
+    oa::app::GameSession session;
+    const bool started = session.start(run.game_hooks());
+    OA_CHECK(started);
+    if (!started)
+        std::cerr << run.problem << '\n';
+    else
+        session.drive();
+    OA_CHECK(run.reported && !run.failed && run.match_completed);
+    std::cout << "Playable through chapter " << run.progress.at(profile) << ".\n";
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 9 && std::string_view(argv[1]) == "--chapter" &&
+        std::string_view(argv[7]) == "--skip-intro" && std::string_view(argv[8]) == "--mute") {
+        replay_chapter(oa::test::require_kingdoms_game_directory("chapter replay"), argv + 2);
+        return oa::test::check_exit_status();
+    }
     const auto installed = oa::test::kingdoms_game_directory();
     std::mt19937 generator{std::random_device{}()};
     std::uniform_int_distribution<unsigned> values;

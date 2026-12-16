@@ -27,6 +27,29 @@ using namespace oa::kingdoms;
 using namespace oa::kingdoms::sim::orders;
 namespace map = oa::kingdoms::sim::map;
 
+// Reference cases, generated: set vtwhnmmjyg, 2 cases. Do not edit by hand.
+enum KeepSeekBuffer : int8_t { keep_seek_goal };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct KeepSeekRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct KeepSeekCase {
+    const char* name{};
+    KeepSeekRef self{};
+    uint16_t goal_flags{};
+    int32_t result{};
+};
+
+inline constexpr KeepSeekCase keep_seek_cases[] = {
+    {"free", {keep_seek_goal, 0}, 0u, 1},
+    {"turning", {keep_seek_goal, 0}, 2u, 1},
+};
+// End of reference cases vtwhnmmjyg.
+
 // Reference cases, generated: set mkpxmhrhnj, 2 cases. Do not edit by hand.
 enum BaseGoalBuffer : int8_t { base_goal_goal };
 
@@ -8840,6 +8863,8 @@ void test_slots() {
 
 int main() {
     OA_CHECK(placement_not_implemented.empty());
+    for (const auto& c : keep_seek_cases)
+        OA_CHECK(keep_sliding_goal == c.result);
     test_goal_fields();
     test_turns();
     test_saved_goals();

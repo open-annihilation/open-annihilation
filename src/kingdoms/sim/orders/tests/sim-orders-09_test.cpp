@@ -457,6 +457,10 @@ void bind(World& world) {
     hooks.mark_move_height = mark_height;
     hooks.apply_move = apply_move;
     hooks.unit_from_ref = unit_from_ref;
+    hooks.credit_at = [](void* context, uint32_t slot) {
+        OA_CHECK(slot == 2);
+        return unit_from_ref(context, slot);
+    };
     hooks.definition_of = definition_of;
     hooks.player_from_ref = player_from_ref;
     hooks.weapon_from_ref = weapon_from_ref;

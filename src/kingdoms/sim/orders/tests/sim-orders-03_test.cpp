@@ -3469,6 +3469,7 @@ void install(World& world) {
     h.weapon_note = hook_note;
     h.detach_target = hook_detach;
     h.unit_at = hook_unit_at;
+    h.credit_at = hook_unit_at;
     h.order_at = hook_order_at;
     h.definition_of = hook_definition_of;
     h.player_of = hook_player_of;

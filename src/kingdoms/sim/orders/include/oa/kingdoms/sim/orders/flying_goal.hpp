@@ -51,6 +51,10 @@ void unlink_flying_goal(OrderQueueEnv& env, oa_ref32 goal) noexcept;
 /// Both point and follow orders use the same flying target methods.
 inline constexpr oa_ref32 flying_target_kind = 2;
 
+/// A sliding goal continues to advance on arrival, even without a requested heading.
+inline constexpr oa_ref32 seek_kind = 3;
+inline constexpr int32_t keep_sliding_goal = 1;
+
 /// A goal in the queue's bounded store and its one-based reference.
 struct StoredFlyingGoal {
     OrderTarget& goal;

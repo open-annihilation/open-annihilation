@@ -531,11 +531,16 @@ void turn_direction(
 ///
 /// @param[out] out packed sums, bank then heading then pitch
 /// @param unit unit whose pitch, heading and bank are added
+/// @param machine carrier model, whose background cursor supplies the turns for piece -1
 /// @param pieces piece array
-/// @param piece_index index of the piece in `pieces`
+/// @param piece_index index of the piece in `pieces`, or -1 for an enclosed passenger
 /// @return the address of `out`
 PackedPieceAngles* pack_piece_angles(
-    PackedPieceAngles& out, const KingdomsUnit& unit, const ScriptPiece* pieces, int32_t piece_index
+    PackedPieceAngles& out,
+    const KingdomsUnit& unit,
+    const PieceMachine& machine,
+    const ScriptPiece* pieces,
+    int32_t piece_index
 ) noexcept;
 
 /// Asks QueryBlood and, when a piece is named, returns that piece's world point

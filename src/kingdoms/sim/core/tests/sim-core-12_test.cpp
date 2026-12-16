@@ -3319,7 +3319,7 @@ int8_t death_hold(void* context, const KingdomsUnit& unit) {
 void write_link(DeathMatch& match, StubWrite write) {
     KingdomsUnit& dying = match.units[match.dying_slot];
     if (write == StubWrite::to_unit_four) {
-        dying.chain = 5;
+        dying.chain = death_units_at + 4 * unit_bytes;
     } else if (write == StubWrite::clear) {
         dying.chain = 0;
     }
@@ -3514,6 +3514,7 @@ void check_death_case(std::size_t k) {
     match.env.calls.context = &match;
     match.env.calls.mission_removed = death_mission;
     match.game->periodic_seat = 5;
+    match.game->unit_array_begin = death_units_at;
     match.input = death_inputs[k];
     match.credit = {calls, unit_death_calls_credit};
     match.find = {calls, unit_death_calls_find};
@@ -3523,7 +3524,7 @@ void check_death_case(std::size_t k) {
         unit.flags = c.*death_fields.flags[u];
         unit.slot_index = c.*death_fields.slot[u];
         const UnitDeathRef chain = c.*death_fields.chain[u];
-        unit.chain = chain.buffer < 0 ? 0u : static_cast<uint32_t>(chain.offset / unit_bytes) + 1u;
+        unit.chain = chain.buffer < 0 ? 0u : death_units_at + static_cast<uint32_t>(chain.offset);
         const UnitDeathRef motion = c.*death_fields.motion[u];
         if (motion.buffer >= 0) {
             const auto id = static_cast<uint32_t>(motion.offset / 8) + 1u;
@@ -3560,7 +3561,6 @@ void check_death_case(std::size_t k) {
     for (int u = 0; u < 8; ++u) {
         std::byte image[unit_bytes];
         std::memcpy(image, &before[u], unit_bytes);
-        write32(image + 0xac, placed_ref(before[u].chain));
         write32(image + 0xf8, placed_ref(before[u].credit_unit));
         const auto from = static_cast<uint32_t>(u) * unit_bytes;
         for (const UnitDeathChange& change : changes) {
@@ -3569,7 +3569,6 @@ void check_death_case(std::size_t k) {
                 image[change.offset - from] = static_cast<std::byte>(change.value);
             }
         }
-        write32(image + 0xac, engine_ref(read32(image + 0xac)));
         write32(image + 0xf8, engine_ref(read32(image + 0xf8)));
         const std::byte* const now = bytes_of(&match.units[u]);
         bool same = true;

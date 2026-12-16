@@ -7,6 +7,7 @@
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/core/commands.hpp"
 #include "oa/kingdoms/sim/core/walk.hpp"
+#include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/movement/ground.hpp"
 #include "oa/kingdoms/sim/movement/path_nav.hpp"
 #include "oa/kingdoms/sim/movement/track.hpp"
@@ -90,11 +91,17 @@ uint16_t live_slot(const KingdomsUnit* unit) {
 }
 
 /// Checks carried units up to the first empty or dead link.
-bool carries_monarch(const core::units::UnitEnv& world, const UnitWindow& window, oa_ref32 chain) {
-    for (auto* unit = unit_from(window, chain); unit && (unit->flags & OA_KINGDOMS_UNIT_ALIVE);
-         unit = unit_from(window, unit->chain_next)) {
-        if ((definition(world, *unit).capability_flags & OA_KINGDOMS_CAP_COMMANDER) != 0)
+bool carries_monarch(const core::units::UnitEnv& world, oa_ref32 chain) {
+    while (chain) {
+        const auto slot = map::carried_unit_slot(world.game->unit_array_begin, chain);
+        if (!slot || slot >= static_cast<uint32_t>(world.unit_count))
+            not_implemented("chain");
+        const auto& passenger = world.units[slot];
+        if ((passenger.flags & OA_KINGDOMS_UNIT_ALIVE) == 0)
+            break;
+        if ((definition(world, passenger).capability_flags & OA_KINGDOMS_CAP_COMMANDER) != 0)
             return true;
+        chain = passenger.chain_next;
     }
     return false;
 }
@@ -427,7 +434,7 @@ void net_send_unit_death(Announcements& env, KingdomsUnit& unit, int32_t kind) {
     const auto& def = definition(world, unit);
     const UnitWindow window{world.units, world.units + (world.unit_count - 1)};
     const bool monarch = (def.capability_flags & OA_KINGDOMS_CAP_COMMANDER) != 0;
-    const bool carried = carries_monarch(world, window, unit.chain);
+    const bool carried = carries_monarch(world, unit.chain);
     const DeathValues values = killed(unit, def.max_damage, kind, env.scripts);
     // Both signs of zero and an unordered fraction keep the chosen wreck.
     const bool unfinished = unit.build_remaining < 0.0f || unit.build_remaining > 0.0f;

@@ -163,6 +163,9 @@ struct ReclaimHooks {
     /// Unit named by a 32-bit slot, or null. A zero slot is not looked up.
     KingdomsUnit* (*unit_at)(void* context, uint32_t ref){};
 
+    /// Last attacker in the combat credit table, indexed from one.
+    KingdomsUnit* (*credit_at)(void* context, uint32_t credit){};
+
     /// Order named by a unit's node-list slot, or null. A zero slot is not looked up.
     KingdomsOrder* (*order_at)(void* context, uint32_t ref){};
 

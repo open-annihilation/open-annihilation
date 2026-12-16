@@ -33,6 +33,138 @@ using namespace oa::kingdoms::sim::orders;
 namespace {
 
 // clang-format off
+// Reference cases, generated: set nhsytrzyjt, 31 cases. Do not edit by hand.
+enum BoardingBuffer : int8_t { boarding_unit, boarding_target, boarding_builder, boarding_item, boarding_seats, boarding_game, boarding_passenger };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BoardingRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct BoardingCase {
+    const char* name{};
+    BoardingRef unit_arg{};
+    BoardingRef target_arg{};
+    BoardingRef unit_definition{};
+    BoardingRef unit_seat{};
+    uint32_t unit_flags{};
+    BoardingRef unit_chain{};
+    uint32_t unit_motion{};
+    uint32_t unit_level{};
+    uint8_t unit_activity{};
+    uint32_t unit_progress{};
+    BoardingRef target_definition{};
+    BoardingRef target_seat{};
+    uint32_t target_flags{};
+    int16_t target_health{};
+    int32_t target_height{};
+    uint32_t target_motion{};
+    uint8_t target_activity{};
+    uint32_t target_progress{};
+    uint32_t builder_cap{};
+    int16_t builder_depth{};
+    uint16_t builder_size{};
+    uint16_t builder_capacity{};
+    uint16_t builder_room{};
+    uint32_t builder_traits{};
+    uint32_t item_damage{};
+    uint16_t item_size{};
+    int16_t item_depth{};
+    uint32_t item_traits{};
+    uint32_t item_cap{};
+    int32_t item_extent{};
+    uint32_t seats_first{};
+    uint32_t seats_second{};
+    uint8_t seats_allied{};
+    uint8_t seats_index{};
+    uint8_t seats_status{};
+    uint8_t seats_other{};
+    uint8_t game_sea{};
+    BoardingRef game_mission{};
+    BoardingRef passenger_carrier{};
+    BoardingRef passenger_definition{};
+    BoardingRef match{};
+    int32_t result{};
+};
+inline constexpr BoardingCase boarding_cases[] = {
+    {"equal fit", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 1},
+    {"above capacity", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 3u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"at sea", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589824, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"between shifts", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589724, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"other seat", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 272}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"unit busy", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 16u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"unit inactive", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 0u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"unit held", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16781313u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"unit unfinished", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 1065353216u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"target busy", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 16u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"target inactive", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 0u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"target held", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16781313u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"target unfinished", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 1065353216u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"cannot carry", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 0u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"no spaces", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 0u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"too large", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 3u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"flyer", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 2048u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"refuses", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 524288u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"grounded", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, 0, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"air lift", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 2048u, 65535u, 4u, 0, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 1},
+    {"waterline", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589824, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"above", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589824, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 1, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 1},
+    {"height wraps", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 2147483647, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 1, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"no motion", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 0u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"airborne", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777218u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"inactive seat", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 0u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"away", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 3u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 0},
+    {"computer", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {-1, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 4u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 2u, 2u, 9u, {-1, 0}, {-1, 0}, {-1, 0}, {boarding_game, 0}, 1},
+    {"loaded 2 8", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {boarding_passenger, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 8u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {boarding_unit, 0}, {boarding_item, 0}, {boarding_game, 0}, 1},
+    {"loaded 1 8", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {boarding_passenger, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 1u, 8u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {boarding_unit, 0}, {boarding_item, 0}, {boarding_game, 0}, 0},
+    {"loaded 2 7", {boarding_unit, 0}, {boarding_target, 0}, {boarding_builder, 0}, {boarding_seats, 0}, 16777217u, {boarding_passenger, 0}, 0u, 0u, 0u, 0u, {boarding_item, 0}, {boarding_seats, 0}, 16777217u, -1, 589825, 1u, 0u, 0u, 512u, 3, 4u, 2u, 7u, 0u, 65535u, 4u, -1, 0u, 0u, 0, 1u, 1u, 1u, 3u, 1u, 2u, 9u, {-1, 0}, {boarding_unit, 0}, {boarding_item, 0}, {boarding_game, 0}, 0},
+};
+// End of reference cases nhsytrzyjt.
+
+void check_boarding() {
+    for (const auto& c : boarding_cases) {
+        constexpr uint32_t base = 4096;
+        KingdomsUnit pool[3]{};
+        KingdomsUnitDef types[2]{};
+        KingdomsPlayer seats[2]{};
+        auto& carrier = pool[0];
+        auto& cargo = pool[1];
+        auto& hull = types[0];
+        auto& item = types[1];
+        seats[0].occupied = c.seats_first;
+        seats[0].status = c.seats_status;
+        seats[1].occupied = c.seats_second;
+        seats[1].status = c.seats_other;
+        carrier.flags = c.unit_flags;
+        carrier.activity = c.unit_activity;
+        carrier.build_remaining = std::bit_cast<float>(c.unit_progress);
+        cargo.flags = c.target_flags;
+        cargo.activity = c.target_activity;
+        cargo.build_remaining = std::bit_cast<float>(c.target_progress);
+        cargo.motion = c.target_motion;
+        cargo.pos_y = c.target_height;
+        hull.capability_flags = c.builder_cap;
+        hull.trait_flags = c.builder_traits;
+        hull.transport_size = c.builder_size;
+        hull.transport_capacity = c.builder_capacity;
+        hull.transport_size_capacity = c.builder_room;
+        item.capability_flags = c.item_cap;
+        item.trait_flags = c.item_traits;
+        item.transported_size = c.item_size;
+        item.extent_or_model = c.item_extent;
+        item.min_water_depth = c.item_depth;
+        if (c.unit_chain.buffer == boarding_passenger) {
+            carrier.chain = base + 2 * sizeof(KingdomsUnit);
+            pool[2].carrier = base;
+            pool[2].def = 1;
+        }
+        const auto* seat = &seats[c.target_seat.offset == c.unit_seat.offset ? 0 : 1];
+        OA_CHECK(transport_can_load(
+                     carrier, hull, seats[0], &cargo, &item, seat, pool, types, c.game_sea, base
+                 ) == c.result);
+    }
+}
+
 // Reference cases, generated: set rjzjtnxzzh, 10 cases. Do not edit by hand.
 enum StandingBuffer : int8_t { standing_unit };
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
@@ -1551,6 +1683,7 @@ void check_lines() {
 } // namespace
 
 int main() {
+    check_boarding();
     lines::check_lines();
     check_placement_names();
     for (const auto name : order_text_not_implemented)

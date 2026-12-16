@@ -17,9 +17,7 @@
 namespace oa::kingdoms::sim::orders {
 
 /// Routines of this unit that have no body yet.
-inline constexpr std::array<std::string_view, 1> order_text_not_implemented = {
-    "transport_can_load",
-};
+inline constexpr std::array<std::string_view, 0> order_text_not_implemented{};
 
 using OrderPoint = oa::kingdoms::sim::map::CellPoint;
 struct OrderChoiceHooks;
@@ -334,7 +332,7 @@ void notify_unit_callbacks(
     oa_ref32 first = 0
 ) noexcept;
 
-/// Whether `transport` can load `cargo`. Not implemented yet.
+/// Whether `transport` can load `cargo`.
 ///
 /// Both units must be alive, finished, and free of the refused order bit and
 /// the refused activity bit. They must be different units on one seat, and
@@ -357,6 +355,7 @@ void notify_unit_callbacks(
 /// @param units unit list the cargo-size walk indexes
 /// @param definitions definitions that walk indexes
 /// @param sea_level sea level, the low byte of the map water level
+/// @param first match reference of units[0], or zero for slot links
 /// @return 1 when the load is allowed, otherwise 0
 /// @quirk Build remaining that is not a number compares equal to zero.
 [[nodiscard]] int32_t transport_can_load(
@@ -368,7 +367,8 @@ void notify_unit_callbacks(
     const KingdomsPlayer* cargo_seat,
     std::span<const KingdomsUnit> units,
     std::span<const KingdomsUnitDef> definitions,
-    uint8_t sea_level
+    uint8_t sea_level,
+    oa_ref32 first = 0
 ) noexcept;
 
 } // namespace oa::kingdoms::sim::orders
