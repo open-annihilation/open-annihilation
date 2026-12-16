@@ -2598,6 +2598,7 @@ void write_startup_line(std::string_view text) {
             {!result.brain_record.empty(), "--brain-record"},
             {result.brain_turn_times, "--brain-turn-times"},
             {!result.order_log.empty(), "--order-log"},
+            {!net_options().match_export.empty(), "--match-export"},
         };
         for (const auto& [given, name] : refused)
             if (given)
@@ -2709,6 +2710,12 @@ void write_startup_line(std::string_view text) {
     }
     if (result.brain_turn_times && result.brain_record.empty())
         throw std::runtime_error("--brain-turn-times needs --brain-record");
+    if (!net_options().match_export.empty()) {
+        if (!result.headless_check)
+            throw std::runtime_error("--match-export needs --headless-check");
+        if (!result.match_ticks)
+            throw std::runtime_error("--match-export needs --match-ticks");
+    }
     if (!result.order_log.empty()) {
         if (!result.headless_check)
             throw std::runtime_error("--order-log needs --headless-check");

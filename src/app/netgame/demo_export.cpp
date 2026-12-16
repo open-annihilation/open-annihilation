@@ -5,6 +5,7 @@
 
 #include "oa/base/text/float_text.hpp"
 #include "oa/core/player.h"
+#include "oa/core/projectile.h"
 #include "oa/core/unit.h"
 #include "oa/core/unit_def.h"
 #include "oa/core/weapon_def.h"
@@ -14,15 +15,20 @@
 #include "oa/netgame/player_slots.hpp"
 #include "oa/netgame/records.hpp"
 #include "oa/netgame/wire_rules.hpp"
+#include "oa/platform/files.hpp"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <exception>
+#include <initializer_list>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace oa::app {
 namespace {
@@ -30,6 +36,9 @@ namespace {
 constexpr int32_t kFixedUnit = 1 << 16;
 constexpr int32_t kFullParts = 65536;
 constexpr std::size_t kFlushBytes = 64 * 1024;
+/// The file's own buffer. A flush that fits reaches the system as one write.
+constexpr std::size_t kFileBufferBytes = 1024 * 1024;
+constexpr const char* kWriteFailure = "could not write the demo export";
 
 /// Appends a JSON string.
 ///
@@ -261,19 +270,43 @@ header_player(uint8_t slot, uint8_t side, uint8_t colour, bool watcher, std::str
     return player;
 }
 
-DemoExport::DemoExport(const std::filesystem::path& path) {
-    out_.open(path, std::ios::binary | std::ios::trunc);
-    if (!out_)
-        throw std::runtime_error("could not write the demo export");
+std::string match_unit_table_sha256(const World& world) {
+    std::vector<uint8_t> checks;
+    if (world.unit_defs != nullptr) {
+        for (uint32_t index = 1; index < world.unit_def_count; ++index) {
+            const auto& def = world.unit_defs[index];
+            oa::netgame::UnitDefHandshakeRecord check{};
+            check.subtype = static_cast<uint8_t>(oa::netgame::HandshakeSubtype::def_checksum);
+            check.key = def.fbi_hash;
+            check.value = def.content_checksum;
+            std::array<uint8_t, oa::formats::tad::layout::unit_check_record_bytes> bytes{};
+            std::size_t written = 0;
+            if (oa::netgame::encode_record(check, bytes.data(), bytes.size(), &written) ==
+                oa::netgame::WireError::ok)
+                checks.insert(checks.end(), bytes.begin(), bytes.end());
+        }
+    }
+    return oa::formats::oademo::unit_table_digest(checks).sha256;
+}
+
+DemoExport::DemoExport(const std::filesystem::path& path, DemoExportFlush flush) : flush_(flush) {
+    out_ = oa::platform::open_file(path, "wb");
+    if (out_ == nullptr)
+        throw std::runtime_error(kWriteFailure);
+    // The library allocates the buffer. Without it the stream keeps its own
+    // smaller one, and only a flush that fits that one is a single write.
+    (void)std::setvbuf(out_, nullptr, _IOFBF, kFileBufferBytes);
 }
 
 DemoExport::~DemoExport() {
-    if (closed_)
+    if (closed_ || out_ == nullptr)
         return;
     try {
         flush();
     } catch (const std::exception&) {
     }
+    (void)std::fclose(out_);
+    out_ = nullptr;
 }
 
 void DemoExport::write_header(const DemoExportHeader& described) {
@@ -379,6 +412,34 @@ void DemoExport::write_tracks(
         append_number(line, row.along_x);
         line.push_back(',');
         append_number(line, row.along_z);
+        line.push_back(']');
+    }
+    line.append("]}");
+    emit(std::move(line));
+}
+
+void DemoExport::write_economy(uint32_t tick, std::span<const DemoExportEconomy> players) {
+    std::string line = "{\"kind\":\"economy\",\"tick\":";
+    append_number(line, tick);
+    line.append(",\"players\":[");
+    for (std::size_t index = 0; index < players.size(); ++index) {
+        if (index != 0)
+            line.push_back(',');
+        const auto& figures = players[index];
+        line.push_back('[');
+        append_number(line, figures.slot);
+        for (const float amount :
+             {figures.metal,
+              figures.metal_storage,
+              figures.metal_income,
+              figures.metal_spending,
+              figures.energy,
+              figures.energy_storage,
+              figures.energy_income,
+              figures.energy_spending}) {
+            line.push_back(',');
+            append_amount(line, amount);
+        }
         line.push_back(']');
     }
     line.append("]}");
@@ -545,6 +606,102 @@ void DemoExport::write_end(
     append_string(line, summary);
     line.push_back('}');
     emit(std::move(line));
+}
+
+DemoExportEconomy DemoExport::economy_of(const World& world, uint8_t slot) {
+    DemoExportEconomy figures;
+    figures.slot = slot;
+    if (slot >= OA_PLAYER_COUNT)
+        return figures;
+    const auto& player = world.game.players[slot];
+    figures.metal = player.metal;
+    figures.metal_storage = player.metal_storage;
+    figures.metal_income = player.metal_produced;
+    figures.metal_spending = player.metal_requested;
+    figures.energy = player.energy;
+    figures.energy_storage = player.energy_storage;
+    figures.energy_income = player.energy_produced;
+    figures.energy_spending = player.energy_requested;
+    return figures;
+}
+
+void DemoExport::introduce_units(const World& world, std::vector<DemoExportWatch>& seen) {
+    if (world.units != nullptr) {
+        for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot) {
+            const auto& unit = world.units[slot];
+            if (unit.type_index == 0)
+                continue;
+            write_created(
+                world.game.tick,
+                unit.id,
+                unit.owner_index,
+                type_name(world, unit.type_index),
+                whole_units(unit.position.x),
+                whole_units(unit.position.z)
+            );
+        }
+    }
+    remember_units(world, seen);
+    clear_frame();
+}
+
+void DemoExport::note_created(const World& world, uint16_t unit) {
+    if (world.units == nullptr || unit == 0 || unit >= world.unit_slot_count)
+        return;
+    const auto& made = world.units[unit];
+    if (made.type_index == 0)
+        return;
+    write_created(
+        world.game.tick,
+        made.id,
+        made.owner_index,
+        type_name(world, made.type_index),
+        whole_units(made.position.x),
+        whole_units(made.position.z)
+    );
+}
+
+void DemoExport::note_finished(const World& world, uint16_t unit, uint16_t builder) {
+    if (world.units == nullptr || unit == 0 || unit >= world.unit_slot_count ||
+        builder >= world.unit_slot_count)
+        return;
+    // A recording names both units by their ids, and the builder as 0 when
+    // that slot holds none.
+    const uint32_t builder_id = builder != 0 ? world.units[builder].id : 0u;
+    write_builder(world.game.tick, world.units[unit].id, builder_id);
+}
+
+void DemoExport::note_died(const World& world, uint16_t unit) {
+    if (world.units == nullptr || unit == 0 || unit >= world.unit_slot_count)
+        return;
+    const auto& dying = world.units[unit];
+    if (dying.type_index == 0)
+        return;
+    write_killed(world.game.tick, dying.id, dying.owner_index, type_name(world, dying.type_index));
+}
+
+void DemoExport::note_shot(
+    const World& world, const Projectile& shot, const FixedVec3* aim, uint16_t target_unit
+) {
+    const WeaponDef* weapon = world_weapon_def(&world, shot.def);
+    // A recorded shot names both units by their slots, as these do.
+    const uint32_t shooter = oa_unit_slot_from_ref(shot.source);
+    std::optional<uint32_t> target;
+    if (target_unit != 0)
+        target = target_unit;
+    const FixedVec3& point = aim != nullptr ? *aim : shot.target;
+    write_shot(
+        world.game.tick,
+        shooter,
+        weapon_name(world, weapon != nullptr ? oa_weapon_def_id(weapon) : uint16_t{}),
+        target,
+        whole_units(point.x),
+        whole_units(point.z)
+    );
+}
+
+void DemoExport::note_given(const World& world, uint8_t from, uint8_t to) {
+    write_give(world.game.tick, from, to, "unit", 1.f);
 }
 
 DemoExportSeat DemoExport::seat_of(const World& world, uint8_t slot) {
@@ -793,30 +950,44 @@ void DemoExport::clear_frame() {
     killed_ids_.clear();
 }
 
-void DemoExport::close() {
+void DemoExport::flush_lines() {
     if (closed_)
         return;
     flush();
-    out_.close();
+}
+
+void DemoExport::close() {
+    if (closed_)
+        return;
     closed_ = true;
-    if (!out_)
-        throw std::runtime_error("could not write the demo export");
+    bool written = true;
+    try {
+        flush();
+    } catch (const std::exception&) {
+        written = false;
+    }
+    if (out_ != nullptr && std::fclose(out_) != 0)
+        written = false;
+    out_ = nullptr;
+    if (!written)
+        throw std::runtime_error(kWriteFailure);
 }
 
 void DemoExport::emit(std::string line) {
     line.push_back('\n');
     pending_.append(line);
-    if (pending_.size() >= kFlushBytes)
+    if (flush_ == DemoExportFlush::by_size && pending_.size() >= kFlushBytes)
         flush();
 }
 
 void DemoExport::flush() {
-    if (pending_.empty())
+    if (pending_.empty() || out_ == nullptr)
         return;
-    out_.write(pending_.data(), static_cast<std::streamsize>(pending_.size()));
+    const std::size_t written = std::fwrite(pending_.data(), 1, pending_.size(), out_);
+    const bool whole = written == pending_.size();
     pending_.clear();
-    if (!out_)
-        throw std::runtime_error("could not write the demo export");
+    if (!whole || std::fflush(out_) != 0)
+        throw std::runtime_error(kWriteFailure);
 }
 
 } // namespace oa::app

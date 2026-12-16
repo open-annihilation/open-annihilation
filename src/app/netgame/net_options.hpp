@@ -111,6 +111,13 @@ struct NetOptions {
     // --demo-export FILE: while a headless --play-demo runs, write the
     // recording's units and events here, replacing the file. Empty writes none.
     fs::path demo_export;
+    // --match-export FILE: while a live headless match runs, write its units
+    // and events here as they happen, in --demo-export's lines, replacing the
+    // file. Empty writes none.
+    fs::path match_export;
+    // --export-tracks TICKS: the ticks between two tracks lines, each with its
+    // economy line, in a --demo-export or --match-export file. Unset is 30.
+    std::optional<uint32_t> export_tracks;
     // Replay even when the recording's unit table differs from the installed
     // one (diagnostic: definition indices then name the wrong units).
     bool demo_ignore_unit_table = false;

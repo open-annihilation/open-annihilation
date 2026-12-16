@@ -1,13 +1,18 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Lines written while a recording plays: one JSON object a line, so a later
-// pass can label builds, moves, fights and outcomes without playing it again.
+// Lines written while a recording plays, or while a live match is played:
+// one JSON object a line, so a later pass can label builds, moves, fights and
+// outcomes without playing the game again, and a reader following the file
+// can show the match as it goes.
 #pragma once
 
+#include "oa/core/types.h"
+
+#include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
-#include <fstream>
 #include <optional>
 #include <span>
 #include <string>
@@ -16,6 +21,7 @@
 
 namespace oa {
 
+struct Projectile;
 struct World;
 
 namespace app {
@@ -65,6 +71,44 @@ struct DemoExportWatch {
     bool finished = false;
 };
 
+/// One player's economy for an economy line.
+///
+/// Stored amounts and capacities are what the player holds. Income and
+/// spending are per economy settlement, which comes every 30 ticks: what the
+/// player made, and what its units asked for, at the last settlement.
+struct DemoExportEconomy {
+    uint8_t slot{};
+    float metal{};           ///< metal stored
+    float metal_storage{};   ///< metal the player can store
+    float metal_income{};    ///< metal made at the last settlement
+    float metal_spending{};  ///< metal asked for at the last settlement
+    float energy{};          ///< energy stored
+    float energy_storage{};  ///< energy the player can store
+    float energy_income{};   ///< energy made at the last settlement
+    float energy_spending{}; ///< energy asked for at the last settlement
+};
+
+/// When the export writes the lines it holds to its file.
+enum class DemoExportFlush : uint8_t {
+    /// Whenever 64 KiB of lines are held, and when the file closes: a playback.
+    by_size,
+    /// Only when flush_lines is called, and when the file closes: a live match,
+    /// which flushes between ticks so that no write falls inside one.
+    by_caller,
+};
+
+/// The ticks between two tracks lines when nothing else is asked for.
+inline constexpr uint32_t demo_export_tracks_ticks = 30;
+
+/// Tells whether a tick gets a tracks line, and the economy line beside it.
+///
+/// @param tick the tick just played
+/// @param spacing the ticks between two tracks lines; 0 writes none
+/// @return true when `tick` is a nonzero multiple of `spacing`
+[[nodiscard]] constexpr bool demo_export_tracks_due(uint32_t tick, uint32_t spacing) noexcept {
+    return spacing != 0 && tick != 0 && tick % spacing == 0;
+}
+
 /// Reads one unit's velocity in world units per tick, times 65536.
 ///
 /// Called only for a unit that has a movement object. A null function writes
@@ -101,17 +145,39 @@ using DemoExportVelocity = void (*)(void* context, uint16_t id, int32_t& along_x
 [[nodiscard]] DemoExportPlayer
 header_player(uint8_t slot, uint8_t side, uint8_t colour, bool watcher, std::string_view name);
 
+/// The unit table's SHA-256 a recording of a live match names.
+///
+/// A recording of a skirmish or campaign mission keeps one unit check for each
+/// unit type the match loaded, in table order: its FBI hash and its content
+/// checksum. This is the digest of those checks, as a playback's header line
+/// gives it.
+///
+/// @param world the match
+/// @return the digest in lowercase hex
+[[nodiscard]] std::string match_unit_table_sha256(const World& world);
+
 /// Writes the export file, one compact JSON object a line.
 ///
-/// The file is replaced when it already exists. Lines are buffered and
-/// flushed in chunks. Nothing here changes the match the lines describe.
+/// The file is replaced when it already exists. Lines are held and written
+/// to the file in whole lines, all those held in one write, either in chunks
+/// or when the caller says (DemoExportFlush). Nothing here changes the match
+/// the lines describe.
+///
+/// A playback feeds it the records it admits (admit_record) and the world
+/// after each frame (note_frame). A live match feeds it the match's own
+/// reports of units created, finished, given and dying and of shots placed
+/// (note_created and the other note_ calls), and the world after each tick.
 class DemoExport {
   public:
 
     /// Opens `path`, replacing the file when it is already there.
     ///
     /// @param path the file the lines are written to
-    explicit DemoExport(const std::filesystem::path& path);
+    /// @param flush when the lines held are written to the file
+    /// @throws std::runtime_error when the file cannot be opened
+    explicit DemoExport(
+        const std::filesystem::path& path, DemoExportFlush flush = DemoExportFlush::by_size
+    );
 
     /// Flushes any lines still held. A failure while closing is not raised here.
     ~DemoExport();
@@ -137,6 +203,13 @@ class DemoExport {
     void write_tracks(
         uint32_t tick, const World& world, DemoExportVelocity velocity, void* velocity_context
     );
+
+    /// Writes one economy line: each player's stored metal and energy, what
+    /// each can store, and its income and spending at the last settlement.
+    ///
+    /// @param tick the tick the figures stand at
+    /// @param players one entry per player, in header order
+    void write_economy(uint32_t tick, std::span<const DemoExportEconomy> players);
 
     /// Writes a created line.
     ///
@@ -274,12 +347,83 @@ class DemoExport {
     /// @param seen the previous frame's units; updated
     void note_frame(const World& world, std::vector<DemoExportWatch>& seen);
 
+    /// Writes a created line for every unit already on the field, lowest slot
+    /// first, at the world's tick, and remembers them as remember_units does.
+    ///
+    /// A live match opens its export after its first units are placed: they
+    /// get their created lines here. A unit that is already finished does not
+    /// get a finished line later.
+    ///
+    /// @param world the match
+    /// @param seen one entry per unit slot; replaced
+    void introduce_units(const World& world, std::vector<DemoExportWatch>& seen);
+
+    /// Writes the created line for a unit the live match just created.
+    ///
+    /// The unit's id, owner, type and position are read from its record.
+    /// An empty slot writes nothing. note_frame does not write it again.
+    ///
+    /// @param world the match, with the unit in place
+    /// @param unit the unit's slot
+    void note_created(const World& world, uint16_t unit);
+
+    /// Writes the builder line for a unit of the live match whose build
+    /// reached full: the unit and the unit whose work finished it.
+    ///
+    /// The line is the one a recording of the match carries for that unit, so
+    /// a building created finished names itself. The finished line itself
+    /// comes from note_frame, after the tick.
+    ///
+    /// @param world the match
+    /// @param unit the finished unit's slot
+    /// @param builder the slot of the unit whose work finished it
+    void note_finished(const World& world, uint16_t unit, uint16_t builder);
+
+    /// Writes the killed line for a unit of the live match whose death starts.
+    ///
+    /// A unit that already has a killed line, and an empty slot, write nothing.
+    ///
+    /// @param world the match, the unit still in its slot
+    /// @param unit the dying unit's slot
+    void note_died(const World& world, uint16_t unit);
+
+    /// Writes the shot line for a shot a unit's weapon fired in the live match.
+    ///
+    /// @param world the match
+    /// @param shot the shot as it was placed
+    /// @param aim the point it was aimed at; null takes the shot's own target point
+    /// @param target_unit the unit it was aimed at; 0 for the ground
+    void note_shot(
+        const World& world, const Projectile& shot, const FixedVec3* aim, uint16_t target_unit
+    );
+
+    /// Writes the gift line for a unit one player gave another in the live match.
+    ///
+    /// @param world the match
+    /// @param from the giving player's slot
+    /// @param to the receiving player's slot
+    void note_given(const World& world, uint8_t from, uint8_t to);
+
     /// Counts a player's live units and whether that player's commander still stands.
     ///
     /// @param world the match
     /// @param slot the player slot
     /// @return the seat for an end line
     [[nodiscard]] static DemoExportSeat seat_of(const World& world, uint8_t slot);
+
+    /// Reads a player's economy from its record, as the match settled it.
+    ///
+    /// @param world the match
+    /// @param slot the player slot; a slot past the table reads zeros
+    /// @return the figures for an economy line
+    [[nodiscard]] static DemoExportEconomy economy_of(const World& world, uint8_t slot);
+
+    /// Writes every line held to the file now, in one write, and flushes it.
+    ///
+    /// Between two calls the file ends with a whole line.
+    ///
+    /// @throws std::runtime_error when the file could not be written
+    void flush_lines();
 
     /// Writes every line still held and closes the file.
     ///
@@ -288,12 +432,13 @@ class DemoExport {
 
   private:
 
-    /// Appends one line and flushes when the buffer is past a chunk.
+    /// Appends one line; under DemoExportFlush::by_size, flushes when the
+    /// held lines are past a chunk.
     ///
     /// @param line the JSON object, without its newline
     void emit(std::string line);
 
-    /// Writes the buffer to the file.
+    /// Writes the held lines to the file in one write and flushes it.
     void flush();
 
     /// Whether this frame's records already wrote a created line for `id`.
@@ -322,7 +467,10 @@ class DemoExport {
     /// @param id the unit
     void clear_dead(uint32_t id);
 
-    std::ofstream out_;
+    /// The file. Its own buffer holds a flush of up to 1 MiB, so such a
+    /// flush reaches the system as one write.
+    std::FILE* out_ = nullptr;
+    DemoExportFlush flush_ = DemoExportFlush::by_size;
     std::string pending_;
     bool closed_ = false;
     std::vector<uint32_t> created_ids_;

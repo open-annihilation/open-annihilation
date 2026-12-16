@@ -510,6 +510,47 @@ int main() {
             }) == "--demo-export cannot be used with --replay-seek",
         "--demo-export needs a file and a recording, and not a seek or a keyframe check"
     );
+    const auto exported_live = parse({"--match-export", "match.jsonl"});
+    expect(
+        exported_live.net.match_export == "match.jsonl" && !exported_live.net.export_tracks &&
+            exported_live.net.demo_export.empty() && !exported_live.app.headless_check,
+        "--match-export names the file and does not make the run headless by itself"
+    );
+    expect(
+        parse({"--match-export", "match.jsonl", "--export-tracks", "150"}).net.export_tracks ==
+                150u &&
+            parse({"--play-demo", "game.tad", "--demo-export", "e.jsonl", "--export-tracks", "1"})
+                    .net.export_tracks == 1u &&
+            parse({"--match-export", "m.jsonl", "--export-tracks", "65535"}).net.export_tracks ==
+                65535u,
+        "--export-tracks spaces a live match's tracks lines, and a playback's"
+    );
+    expect(
+        rejection({"--match-export"}) == "--match-export requires a value" &&
+            rejection({"--match-export", ""}) == "--match-export requires a value" &&
+            rejection({"--play-demo", "game.tad", "--match-export", "m.jsonl"}) ==
+                "--match-export cannot be used with --play-demo" &&
+            rejection({"--host", "--match-export", "m.jsonl"}) ==
+                "--match-export cannot be used with --host or --join" &&
+            rejection({"--join", "127.0.0.1", "--match-export", "m.jsonl"}) ==
+                "--match-export cannot be used with --host or --join" &&
+            rejection({"--net-loopback-check", "300", "--match-export", "m.jsonl"}) ==
+                "--match-export cannot be used with --net-loopback-check" &&
+            rejection({"--replay-viewer", "--match-export", "m.jsonl"}) ==
+                "--match-export cannot be used with --replay-viewer",
+        "--match-export needs a file, and no recording played back or network game"
+    );
+    expect(
+        rejection({"--export-tracks", "30"}) ==
+                "--export-tracks needs --demo-export or --match-export" &&
+            rejection({"--match-export", "m.jsonl", "--export-tracks", "0"}) ==
+                "--export-tracks takes a number of ticks from 1 through 65535" &&
+            rejection({"--match-export", "m.jsonl", "--export-tracks", "65536"}) ==
+                "--export-tracks takes a number of ticks from 1 through 65535" &&
+            rejection({"--match-export", "m.jsonl", "--export-tracks", "30x"}) ==
+                "--export-tracks takes a number of ticks from 1 through 65535",
+        "--export-tracks takes 1 through 65535 ticks, beside an export"
+    );
     const auto timed = parse({
         "--play-demo",
         "game.tad",

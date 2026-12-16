@@ -268,6 +268,25 @@ uint32_t parse_replay_brain_millis(std::string_view text) {
     return value;
 }
 
+/// Reads --export-tracks: the ticks between two tracks lines.
+///
+/// @param ticks the option's value
+/// @return the ticks, from 1 through 65535
+uint32_t parse_export_tracks(std::string_view ticks) {
+    constexpr uint32_t most = 65535;
+    uint32_t spacing = 0;
+    const char* const first = ticks.data();
+    const char* const last = ticks.data() + ticks.size();
+    const auto parsed =
+        ticks.empty() ? std::from_chars_result{} : std::from_chars(first, last, spacing);
+    if (ticks.empty() || parsed.ec != std::errc{} || parsed.ptr != last || spacing < 1 ||
+        spacing > most)
+        throw std::runtime_error(
+            "--export-tracks takes a number of ticks from 1 through " + std::to_string(most)
+        );
+    return spacing;
+}
+
 /// Takes one of network play's long options (Extension::take_option).
 ///
 /// --net-loopback-check makes the run an unattended headless one (the check
@@ -371,6 +390,13 @@ bool take_option(void* context, const char* name, const OptionValues& values, ui
         result.demo_export = path_from_utf8(file);
         effects |=
             option_effect::headless_check | option_effect::unattended | option_effect::skip_intro;
+    } else if (argument == "--match-export") {
+        const auto file = value();
+        if (file.empty())
+            throw std::runtime_error("--match-export needs a file");
+        result.match_export = path_from_utf8(file);
+    } else if (argument == "--export-tracks") {
+        result.export_tracks = parse_export_tracks(value());
     } else if (argument == "--replay-keyframe-check") {
         const std::size_t tick = parse_count(value());
         if (tick > UINT32_MAX)
@@ -815,6 +841,24 @@ void check_replay_brain_options(const NetOptions& options) {
         throw std::runtime_error("--replay-brain cannot be used with --check-recording-hook");
 }
 
+/// Refuses --match-export beside an option that plays no live match of this
+/// machine's own: a recording played back, which --demo-export writes, and a
+/// network game.
+///
+/// @param options the parsed options
+void check_match_export_options(const NetOptions& options) {
+    if (options.match_export.empty())
+        return;
+    if (!options.play_demo.empty())
+        throw std::runtime_error("--match-export cannot be used with --play-demo");
+    if (options.direct_game.kind != oa::ui::frontend_multiplayer::DirectGame::Kind::none)
+        throw std::runtime_error("--match-export cannot be used with --host or --join");
+    if (options.net_loopback_ticks)
+        throw std::runtime_error("--match-export cannot be used with --net-loopback-check");
+    if (options.replay_viewer)
+        throw std::runtime_error("--match-export cannot be used with --replay-viewer");
+}
+
 /// Checks the network game options as a whole (Extension::check_options).
 ///
 /// A launch is read here, after the long options and the game switches, and
@@ -824,7 +868,9 @@ void check_replay_brain_options(const NetOptions& options) {
 /// game to host or join has the frontend open multiplayer over TCP/IP at
 /// once, whatever connection "-n" named. --list-content needs --json, and
 /// --json needs --list-content. The replay brain options are checked as
-/// check_replay_brain_options says. A network game's route burst is checked
+/// check_replay_brain_options says, and --match-export as
+/// check_match_export_options says; --export-tracks needs --demo-export or
+/// --match-export. A network game's route burst is checked
 /// as check_route_burst says. A refused combination throws
 /// std::runtime_error. A launch that cannot be used is kept, and
 /// raise_launch_refusal raises it after the hook returns. The notes of the
@@ -856,6 +902,9 @@ void check_options(void* context) {
             throw std::runtime_error("--demo-export cannot be used with --replay-keyframe-check");
         if (!options.demo_export.empty() && !options.replay_seeks.empty())
             throw std::runtime_error("--demo-export cannot be used with --replay-seek");
+        if (options.export_tracks && options.demo_export.empty() && options.match_export.empty())
+            throw std::runtime_error("--export-tracks needs --demo-export or --match-export");
+        check_match_export_options(options);
         check_replay_brain_options(options);
         if (std::optional<LaunchPlan> plan = read_named_launch(netgame))
             (void)apply_launch_plan(netgame, std::move(*plan));
@@ -922,6 +971,7 @@ const std::string& usage_runs() {
                   "[--replay-speed SPEED] [--replay-seek FROM:TO] "
                   "[--replay-brain BRAIN [--replay-brain-seats all|LIST] [--replay-brain-level ID] "
                   "[--replay-brain-option KEY=VALUE] [--replay-brain-millis MS]]] "
+                  "[--match-export FILE] [--export-tracks TICKS] "
                   "[--demo-unit-table strict|ignore] [--net-record FILE] [--record-game FILE] "
                   "[--replay-viewer] ";
         return listed;
