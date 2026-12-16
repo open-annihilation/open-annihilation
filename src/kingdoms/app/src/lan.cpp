@@ -52,7 +52,7 @@ constexpr uint8_t unset_colour = 255;
 constexpr uint8_t colour_request = 0x16, assignment = 0x17, player_setup = 0x1e;
 constexpr uint8_t group_request = 0x1f, group_reply = 0x20;
 constexpr uint8_t ready = 0x20, start_requested = 0x40, entering = 0x80;
-constexpr uint8_t ping = 0x02;
+constexpr uint8_t ping = 0x02, speed = 0x18;
 constexpr uint8_t seat_status = 0x24;
 constexpr uint8_t owner_state = 0x2c;
 constexpr uint8_t placement = 0x06, hit = 0x08, death = 0x09, projectile = 0x0b;
@@ -127,6 +127,7 @@ struct LanRoom::Room : MatchState {
     bool failed{};
     lobby::ColourOwners owners{};
     uint32_t began{}, load_poll{};
+    uint32_t send_time{};
     size_t consumed{};
     bool have_setup{}, have_colour{};
     std::string received{};
@@ -342,8 +343,9 @@ struct LanRoom::Room : MatchState {
                             ? broadcast
                             : (to == local_id ? local_channel : directed);
         if (from != local_id || (to && to != local_id && to != remote_id) ||
-            wire::send_channel_queue(&channel, from, bytes.data(), bytes.size(), 0, {this, emit}) !=
-                wire::WireError::ok)
+            wire::send_channel_queue(
+                &channel, from, bytes.data(), bytes.size(), send_time, {this, emit}
+            ) != wire::WireError::ok)
             failed = true;
         return !failed;
     }
@@ -367,7 +369,9 @@ struct LanRoom::Room : MatchState {
         };
         delivery.hooks.flush = [](void* context, uint32_t force) {
             auto& peer = *static_cast<Room*>(context);
-            peer.flush(sock::host_now_ms(&peer.socket), force != 0);
+            // A change of delivery mode also sets the next send time. Keep
+            // that deadline on the same scaled clock as the match step.
+            peer.flush(force != 0);
         };
         match.hooks.context = this;
         match.hooks.direct = [](void* context,
@@ -425,11 +429,11 @@ struct LanRoom::Room : MatchState {
         return flush();
     }
 
-    bool flush(uint32_t now = 0, bool force = true) {
+    bool flush(bool force = true) {
         const wire::FrameSink sink{this, emit};
-        wire::send_channel_flush(&broadcast, now, force, sink);
-        wire::send_channel_flush(&directed, now, force, sink);
-        wire::send_channel_flush(&local_channel, now, force, sink);
+        wire::send_channel_flush(&broadcast, send_time, force, sink);
+        wire::send_channel_flush(&directed, send_time, force, sink);
+        wire::send_channel_flush(&local_channel, send_time, force, sink);
         return !failed;
     }
 
@@ -440,6 +444,12 @@ struct LanRoom::Room : MatchState {
         const auto type = bytes.front();
         if (type == ping)
             return bytes.size() == sizeof(records::wire::ClockMessage);
+        if (type == speed) {
+            records::wire::PairMessage message{};
+            std::memcpy(&message, bytes.data(), sizeof message);
+            // Only the pause form has a handler in a running room.
+            return stage == LanStage::placed && events && !message.first;
+        }
         if (type == player_setup) {
             records::wire::PlayerSetup message{};
             std::memcpy(&message, bytes.data(), sizeof message);
@@ -939,8 +949,13 @@ bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
     return true;
 }
 
+void LanRoom::send_ping() {
+    records::net_send_ping(room->match);
+}
+
 bool LanRoom::flush(uint32_t now, bool force) {
-    return room->flush(now, force);
+    room->send_time = now;
+    return room->flush(force);
 }
 
 void LanRoom::send_status(const KingdomsPlayer& seat, uint32_t destination, uint8_t request) {
@@ -1017,8 +1032,15 @@ bool LanRoom::dispatch(
     bool ok = !r.failed;
     // A single datagram can advance the remote seat by several ticks.
     // Dispatch applies all its records in order, including the newest tick.
-    while (ok && r.game.players[r.remote].body_tick < through)
-        ok = !r.expired() && r.receive();
+    const auto paused = [&] { return (r.game.pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0; };
+    if (paused()) {
+        // Neither seat owes a tick while paused. Pump the connection once per
+        // display frame so pings and the resume record can still get through.
+        ok = r.receive();
+    } else {
+        while (ok && !paused() && r.game.players[r.remote].body_tick < through)
+            ok = !r.expired() && r.receive();
+    }
     r.events = nullptr;
     r.match.scripts = {};
     r.match.death = nullptr;

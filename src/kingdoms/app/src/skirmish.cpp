@@ -9514,14 +9514,16 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     auto& hooks = setup.hooks;
     hooks.context = &setup;
     hooks.seconds = elapsed;
-    if (setup.room)
+    if (setup.room) {
+        hooks.send_ping = [](void* owner) { match(owner).room->send_ping(); };
         hooks.sync_object = [](void* owner, int32_t force) {
             auto& active = match(owner);
-            if (active.load_failure.empty() &&
-                !active.room->flush(display_clock(active), force != 0))
+            // Channel deadlines follow the display even when the match clock stops.
+            const auto now =
+                video::video_scale_display_clock(active.display, active.status.finish.clock);
+            if (active.load_failure.empty() && !active.room->flush(now, force != 0))
                 active.load_failure = "network channel flush";
         };
-    if (setup.room)
         hooks.dispatch_records = [](void* owner) {
             auto& active = match(owner);
             if (!active.load_failure.empty())
@@ -9536,6 +9538,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
                 ))
                 active.load_failure = "network state dispatch";
         };
+    }
     hooks.scan_units = [](void* owner) { match(owner).formations.scan(); };
     hooks.virtual_slot = [](void* owner) {
         auto& state = match(owner);
@@ -11650,10 +11653,11 @@ std::string step_battle(
         if (auto problem = open_battle_desktop(state, store); !problem.empty())
             return problem;
     }
-    if (fixed && (game.pause_bit & OA_KINGDOMS_PAUSE_BIT)) {
+    const bool paused = (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0;
+    if (fixed && paused && !state.room) {
         state.hooks.list_units(&state);
         state.hooks.refresh_desktop(&state, 1, 1);
-    } else if (fixed) {
+    } else if (fixed && !paused) {
         if (!advance_match(state, 1, tick::ReplayOutput::desktop))
             return "The battle clock stopped.";
     } else {

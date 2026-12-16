@@ -113,6 +113,8 @@ class LanRoom {
     /// @param force send even when a channel is not due
     /// @return whether delivery is still working
     [[nodiscard]] bool flush(uint32_t now, bool force);
+    /// Queue a clock probe when the match timer calls for one.
+    void send_ping();
     /// Reports this seat's current placement to a peer or to the whole room.
     /// @param seat controlled seat
     /// @param destination receiving player id, zero for broadcast
