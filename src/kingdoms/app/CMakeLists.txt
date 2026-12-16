@@ -110,7 +110,7 @@ if(BUILD_TESTING)
 
   add_executable(oa-kingdoms-app-battle-picture-test tests/battle_picture_test.cpp)
   target_include_directories(oa-kingdoms-app-battle-picture-test PRIVATE src)
-  target_link_libraries(oa-kingdoms-app-battle-picture-test PRIVATE oa-kingdoms-app
+  target_link_libraries(oa-kingdoms-app-battle-picture-test PRIVATE oa-kingdoms-app oa-app-automation-input
     oa-kingdoms-present-surface oa-ui-key-bindings oa-formats-hpi oa-test-support oa-test-game-data oa-options)
   add_test(NAME kingdoms-app-battle-picture-data COMMAND oa-kingdoms-app-battle-picture-test)
   oa_kingdoms_game_data_tests(kingdoms-app-battle-picture-data)
@@ -456,6 +456,21 @@ if(BUILD_TESTING)
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-play ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py"
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+    function(oa_skirmish_opening group case)
+      set(name native-kingdoms-skirmish-${group}-${case})
+      oa_add_kingdoms_native_check(${name} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_sides.py" ${case}
+        $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+      if(TEST ${name})
+        set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+      endif()
+    endfunction()
+    foreach(side IN ITEMS aramon taros veruna zhon creon)
+      oa_skirmish_opening(side ${side})
+    endforeach()
+    foreach(kind IN ITEMS land water largest iron-plague package)
+      oa_skirmish_opening(map ${kind})
+    endforeach()
     file(WRITE "${oa_setup_path}-ticks.txt" ${oa_setup_report}
       "No tick trace written.\n"
       "Ticks run: 0 of 200. No simulation digest.\nPending:"
@@ -479,7 +494,7 @@ if(BUILD_TESTING)
       "Panel BottomBar at 0,431 size 512x49 state 1\nPanel UnitMenu at 512,128 size 128x352 state ")
     set(oa_player_view
       "Battle view: 640x480 at 336,2824 pixels, visible units: 1.\n"
-      "Not drawn: command buttons, unit cards and messages.\n")
+      "Not drawn: unit cards.\n")
     set(oa_frame_panels "${oa_panel_positions}0\n" ${oa_player_view})
     set(oa_frame_ladder
       "Renderer: software (software)\n"
@@ -561,7 +576,7 @@ if(BUILD_TESTING)
     file(WRITE "${oa_setup_path}-frame-selected.txt" ${oa_frame_setup} ${oa_castle_start}
       "Selected local units: 1.\n" ${oa_player_units} ${oa_selected_panels} ${oa_player_end})
     oa_skirmish_frame_check("Abnar's Terrace" selected 594
-      d0f54a9c467cfb2481f3270f275ca7553a66c961018612d082c35c04c258c7cf
+      a15ffc2ed2e74934c8ccab12f826bfd924969ae112e33ffb1ab9c3b34c09db5d
       ${oa_castle_trace} selected --input-events "${oa_setup_path}-selected.json")
     file(WRITE "${oa_setup_path}-frame-construction.txt" ${oa_frame_setup} ${oa_castle_start}
       "Viewing seat 1, slot 235, build remaining 0.709627.\n"
@@ -573,7 +588,7 @@ if(BUILD_TESTING)
       "Panel BottomBar at 0,431 size 512x49 state 1\n"
       "Panel UnitMenu at 512,128 size 128x352 state 0\n"
       "Battle view: 640x480 at 2928,185 pixels, visible units: 2.\n"
-      "Not drawn: command buttons, unit cards and messages.\n"
+      "Not drawn: unit cards.\n"
       "Mixed shroud cells: 33.\n"
       ${oa_frame_ladder} "Ticks run: 594 of 594.\n")
     oa_skirmish_frame_check("Abnar's Terrace" construction 594
@@ -584,7 +599,7 @@ if(BUILD_TESTING)
     # Isolate the selection ring and builder panel from health plates.
     file(WRITE "${oa_setup_path}-builder.json" [=[{"select_visible":true,"steps":[]}]=])
     oa_skirmish_frame_check("Abnar's Terrace" builder 594
-      4862dc61b12bafec3f5a7c892fec05f8da99378c17bb75fa9491657aec4d4bf8
+      69b4c0507ed06ea0c27c1966d2203e3566550bd39f27f37c8dd89f4d48499140
       ${oa_castle_trace} selected --input-events "${oa_setup_path}-builder.json")
     file(WRITE "${oa_setup_path}-health.json" [=[{"view_unit":235,"show_damage":true,"steps":[]}]=])
     oa_skirmish_frame_check("Abnar's Terrace" health 594
@@ -613,7 +628,7 @@ if(BUILD_TESTING)
       "Panel BottomBar at 0,431 size 512x49 state 1\n"
       "Panel UnitMenu at 512,128 size 128x352 state 0\n"
       "Battle view: 640x480 at 2928,185 pixels, visible units: 2.\n"
-      "Not drawn: command buttons, unit cards and messages.\n"
+      "Not drawn: unit cards.\n"
       "Mixed shroud cells: 38.\n"
       ${oa_frame_ladder} "Ticks run: 1684 of 1684.\n")
     oa_skirmish_frame_check("Abnar's Terrace" complete 1684
@@ -639,7 +654,7 @@ if(BUILD_TESTING)
       "FINAL slot 277 TARNECRO #59 XYZ 191365121,4128768,42078241 facing 16352 health 16000\n"
       "${oa_panel_positions}0\n"
       "Battle view: 640x480 at 2927,379 pixels, visible units: 3.\n"
-      "Not drawn: command buttons, unit cards and messages.\n"
+      "Not drawn: unit cards.\n"
       "Mixed shroud cells: 41.\n"
       ${oa_frame_ladder} "Ticks run: 2094 of 2094.\n")
     oa_skirmish_frame_check("Abnar's Terrace" product 2094
@@ -650,7 +665,7 @@ if(BUILD_TESTING)
     file(WRITE "${oa_setup_path}-drag.json"
       [=[{"steps":[{"frame":1,"events":[{"kind":"button_down","x":202,"y":119,"button":"left"},{"kind":"pointer_move","x":308,"y":236}]}]}]=])
     oa_skirmish_frame_check("Abnar's Terrace" drag 594
-      46a2b5ceacb39fe107c0e17a9ffd13741e8a27133c794ec03cc2f8a5f24f674c
+      cf7ba5763d8891af8f24155606643c11a8138c9eae1d651840448329153b7a5f
       ${oa_castle_trace} stationary --input-events "${oa_setup_path}-drag.json")
 
     # A turn away from the opposing monarch leaves a clear view of the
@@ -743,7 +758,7 @@ if(BUILD_TESTING)
       "MOVE slot 54 final XYZ 146204885,4128768,39029336 has not reached the goal\n"
       "${oa_panel_positions}0\n"
       "Battle view: 640x480 at 1974,348 pixels, visible units: 3.\n"
-      "Not drawn: command buttons, unit cards and messages.\n"
+      "Not drawn: unit cards.\n"
       "Mixed shroud cells: 68.\n"
       ${oa_frame_ladder} "Ticks run: 3105 of 3105.\n")
     oa_skirmish_frame_check("Inner Circle" flight 3105
@@ -761,7 +776,7 @@ if(BUILD_TESTING)
       "MOVE slot 54 final XYZ 146789130,4128768,39019277 has not reached the goal\n"
       "${oa_panel_positions}0\n"
       "Battle view: 640x480 at 1983,347 pixels, visible units: 3.\n"
-      "Not drawn: command buttons, unit cards and messages.\n"
+      "Not drawn: unit cards.\n"
       "Mixed shroud cells: 68.\n"
       ${oa_frame_ladder} "Ticks run: 3110 of 3110.\n")
     oa_skirmish_frame_check("Inner Circle" hit 3110
@@ -782,7 +797,7 @@ if(BUILD_TESTING)
       "FINAL slot 277 TARNECRO #59 XYZ 157711356,4128768,36711613 facing 6191 health 16000\n"
       "${oa_panel_positions}0\n"
       "Battle view: 640x480 at 248,2377 pixels, visible units: 1.\n"
-      "Not drawn: command buttons, unit cards and messages.\n"
+      "Not drawn: unit cards.\n"
       "Mixed shroud cells: 60.\n"
       ${oa_frame_ladder} "Ticks run: 240 of 240.\n")
     oa_skirmish_frame_check("Inner Circle" wall 240
@@ -811,7 +826,7 @@ if(BUILD_TESTING)
       "FINAL slot 285 TARCASTL #40 XYZ 152043520,4128768,28311552 facing 34901 health 8322\n"
       "${oa_panel_positions}0\n"
       "Battle view: 640x480 at 248,2377 pixels, visible units: 2.\n"
-      "Not drawn: command buttons, unit cards and messages.\n"
+      "Not drawn: unit cards.\n"
       "Mixed shroud cells: 60.\n"
       ${oa_frame_ladder} "Ticks run: 900 of 900.\n")
     oa_skirmish_frame_check("Inner Circle" tower 900
@@ -844,7 +859,7 @@ if(BUILD_TESTING)
       "FINAL slot 285 TARCASTL #40 XYZ 152043520,4128768,28311552 facing 34901 health 14466\n"
       "${oa_panel_positions}0\n"
       "Battle view: 640x480 at 248,2377 pixels, visible units: 1.\n"
-      "Not drawn: command buttons, unit cards and messages.\n"
+      "Not drawn: unit cards.\n"
       "Mixed shroud cells: 74.\n"
       ${oa_frame_ladder} "Ticks run: 1470 of 1470.\n")
     oa_skirmish_frame_check("Inner Circle" destruct 1470
@@ -900,7 +915,7 @@ if(BUILD_TESTING)
       "Model slot 277 at -8,234 layers -35,192..26,260 empty shadow projected\n"
       ${oa_gate_units}
       "Battle view: 640x480 at 2135,328 pixels, visible units: 3.\n"
-      "Not drawn: command buttons, unit cards and messages.\n"
+      "Not drawn: unit cards.\n"
       "Mixed shroud cells: 32.\n"
       ${oa_frame_ladder} "Ticks run: 4750 of 4750.\n")
     oa_skirmish_frame_check("Inner Circle" fire 4750
@@ -920,7 +935,7 @@ if(BUILD_TESTING)
       "Model slot 277 at 127,234 layers 100,192..161,260 empty shadow projected\n"
       ${oa_gate_units}
       "Battle view: 640x480 at 2000,328 pixels, visible units: 4.\n"
-      "Not drawn: command buttons, unit cards and messages.\n"
+      "Not drawn: unit cards.\n"
       "Mixed shroud cells: 23.\n"
       ${oa_frame_ladder} "Ticks run: 4750 of 4750.\n")
     oa_skirmish_frame_check("Inner Circle" gate 4750
@@ -956,7 +971,7 @@ if(BUILD_TESTING)
       "MOVE slot 54 final XYZ 167307556,4128768,37713225 arrived at tick 5210\n"
       "${oa_panel_positions}0\n"
       "Battle view: 640x480 at 1984,299 pixels, visible units: 2.\n"
-      "Not drawn: command buttons, unit cards and messages.\n"
+      "Not drawn: unit cards.\n"
       "Mixed shroud cells: 84.\n"
       ${oa_frame_ladder} "Ticks run: 5300 of 5300.\n")
     oa_skirmish_frame_check("Inner Circle" wreck 5300
@@ -1087,19 +1102,20 @@ if(BUILD_TESTING)
       oa_kingdoms_battle_renderer(selected 2 241 ${oa_replay_selected})
       oa_kingdoms_battle_renderer(product 3 210 ${oa_replay_product})
       oa_kingdoms_battle_renderer(drag 2 241 ${oa_replay_drag})
-      oa_kingdoms_battle_renderer(flight 3 507 ${oa_replay_flight})
-      oa_kingdoms_battle_renderer(hit 4 507 ${oa_replay_hit})
+      oa_kingdoms_battle_renderer(flight 2 507 ${oa_replay_flight})
+      oa_kingdoms_battle_renderer(hit 2 507 ${oa_replay_hit})
       oa_kingdoms_battle_renderer(wall 6 321 ${oa_replay_wall})
       oa_kingdoms_battle_renderer(tower 29 241 ${oa_replay_tower})
       oa_kingdoms_battle_renderer(destruct 1 241 ${oa_replay_destruct})
       oa_kingdoms_battle_renderer(fire 0 505 ${oa_replay_fire})
       oa_kingdoms_battle_renderer(gate 2 797 ${oa_replay_gate})
       oa_kingdoms_battle_renderer(wreck 2 370 ${oa_replay_wreck})
-      foreach(scene IN ITEMS aramon taros factory-late alkhest
+      foreach(scene IN ITEMS aramon taros factory factory-late siege duel remains ruins
+          lightning victory defeat victory-close defeat-close alkhest
           darien darien-selection darien-shots darien-death darien-wreck)
         oa_add_kingdoms_native_check(native-kingdoms-${scene}-${mode} ${Python3_EXECUTABLE}
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_battle.py"
-          ${scene} "${oa_setup_path}-tower.json" ${renderer} ${check} ${backends} --
+          ${scene} "${oa_setup_path}" ${renderer} ${check} ${backends} --
           $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
       endforeach()
       oa_add_kingdoms_native_check(native-kingdoms-renderer-${mode} ${oa_kingdoms_start_check}
@@ -1136,6 +1152,10 @@ if(BUILD_TESTING)
       --game kingdoms --terrain Castle --frames 1 --match-ticks 1)
     oa_kingdoms_terrain_refusal(missing 1 "Could not find maps/Absent Map.ota."
       --game kingdoms --headless-check --terrain "Absent Map")
+    file(WRITE "${oa_setup_path}-sides.json" [=[{"steps":[],"sides":{"player":"Aramon","computer":"Lifeforms"}}]=])
+    oa_kingdoms_terrain_refusal(unplayable 1 "Unknown or unplayable side: Lifeforms."
+      --game kingdoms --headless-check --terrain "Inner Circle" --resolution 640x480
+      --match-ticks 0 --input-events "${oa_setup_path}-sides.json")
     oa_kingdoms_terrain_refusal(path 2 "--terrain takes a map name without a path."
       --game kingdoms --headless-check --terrain ../Castle)
     oa_kingdoms_terrain_refusal(frames 2 "${oa_terrain_usage}"

@@ -136,6 +136,15 @@ struct WorldSprites {
     size_t returned{};
 };
 
+/// Start a world picture at frame zero and append it before the list head.
+/// @param[in,out] list live pictures and a spare node for a nonzero sequence
+/// @param position picture centre in world coordinates
+/// @param sequence loaded animation slot, zero leaves the list untouched
+/// @param pictures animation lookup
+void render_append_world_sprite(
+    WorldSprites& list, const CellPoint& position, oa_ref32 sequence, const PictureHooks& pictures
+);
+
 /// Releases world sprites at the loading checkpoints.
 /// @param[in,out] list live sprites and spare slots
 void render_clear_effects_while_loading(WorldSprites& list);

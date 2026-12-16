@@ -38,6 +38,18 @@ def ppm_size(data):
         return None
 
 
+def region_digest(data, columns, x, y, width, height):
+    """Hash a rectangle in row order after checking the picture dimensions."""
+    # The game writes a three-line P6 header. Whitespace can be a colour sample.
+    pixels = data.split(b"\n", 3)[-1]
+    stride = columns * 3
+    tile = hashlib.sha256()
+    for row in range(y, y + height):
+        start = row * stride + x * 3
+        tile.update(pixels[start:start + width * 3])
+    return tile.hexdigest()
+
+
 def picture_failures(args):
     """Lists how the picture the game wrote differs from what it must be."""
     path = Path(args.picture)
@@ -57,15 +69,9 @@ def picture_failures(args):
         if not size or x < 0 or y < 0 or width <= 0 or height <= 0 or x + width > size[0] or y + height > size[1]:
             failures.append(f"region {args.region[:4]} outside picture {size}")
         else:
-            # The game writes a three-line P6 header. Whitespace can be a colour sample.
-            pixels = data.split(b"\n", 3)[-1]
-            stride = size[0] * 3
-            tile = hashlib.sha256()
-            for row in range(y, y + height):
-                start = row * stride + x * 3
-                tile.update(pixels[start:start + width * 3])
-            if tile.hexdigest() != args.region[4]:
-                failures.append(f"picture region {args.region[:4]} has SHA-256 {tile.hexdigest()}, expected {args.region[4]}")
+            digest = region_digest(data, size[0], x, y, width, height)
+            if digest != args.region[4]:
+                failures.append(f"picture region {args.region[:4]} has SHA-256 {digest}, expected {args.region[4]}")
     digest = hashlib.sha256(data).hexdigest()
     if args.sha256 and digest != args.sha256:
         failures.append(f"{args.picture} has SHA-256 {digest}, not {args.sha256}")

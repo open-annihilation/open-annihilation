@@ -20,6 +20,10 @@
 #include <string_view>
 #include <vector>
 
+namespace oa::kingdoms::ui::text::fonts {
+struct FontHostStore;
+}
+
 namespace oa::kingdoms::app {
 
 /// The text the main menu puts on its Version control when it opens.
@@ -78,6 +82,9 @@ struct PictureCache {
 
     /// @return the handler whose slots the cache owns
     [[nodiscard]] KingdomsFontHandler& font_handler();
+
+    /// @return the glyph and metric storage shared by wrapping and drawing
+    [[nodiscard]] ui::text::fonts::FontHostStore& font_store();
 
     /// Loads a control font in the same cache as the labels.
     /// @param store mounted game files

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// A single view of a built-in skirmish map's ground textures.
+// A single view of a skirmish map's ground textures.
 #include "terrain.hpp"
 
 #include "campaign.hpp"
@@ -46,6 +46,35 @@ bool read_texture(void* context, uint32_t name, std::vector<uint8_t>& bytes) {
     return true;
 }
 
+/// Find a map by its internal name. Keep the two files together and the
+/// rest of the package out of the installation's unit and art lookups.
+std::string read_map_package(
+    const AssetStore& store,
+    const std::string& base,
+    std::optional<AssetData>& description,
+    std::optional<AssetData>& terrain
+) {
+    const auto file = base + ".ota";
+    const auto ground = base + ".tnt";
+    for (const auto& root : store.loose_roots()) {
+        for (const auto& path : kingdoms_map_packages(root)) {
+            auto opened = open_hpi_file(path);
+            if (!opened.ok() || !opened.value->lookup(file))
+                continue;
+            auto text = opened.value->read(file);
+            if (!text.ok())
+                return file + ": " + text.error.message;
+            auto data = opened.value->read(ground);
+            if (!data.ok())
+                return ground + ": " + data.error.message;
+            description = AssetData{std::move(*text.value), path, true};
+            terrain = AssetData{std::move(*data.value), path, true};
+            return {};
+        }
+    }
+    return {};
+}
+
 /// Centres a view of whole graphic tiles on the tile containing the start cell.
 int32_t origin(int32_t cell, int32_t extent, int32_t view) {
     constexpr int32_t cells_per_tile = tnt::layout::attribute_cells_per_tile_edge;
@@ -68,13 +97,24 @@ std::string check_terrain(
     Campaign* story,
     bool give_orders,
     GroundPicture* picture,
-    LiveBattle* live
+    LiveBattle* live,
+    const SkirmishSides* sides
 ) {
     match_completed = false;
     const std::string base = "maps/" + name;
-    const std::string file = story ? story->mission_path : base + ".ota";
-    const std::string ground = story ? story->mission.strings[1] : base + ".tnt";
-    const auto description = store.read_if_present(file);
+    std::string file = story ? story->mission_path : base + ".ota";
+    std::string ground = story ? story->mission.strings[1] : base + ".tnt";
+    auto description = store.read_if_present(file);
+    std::optional<AssetData> terrain;
+    if (!description && !story) {
+        const auto packaged = "kmap/" + name;
+        if (auto error = read_map_package(store, packaged, description, terrain); !error.empty())
+            return error;
+        if (description) {
+            file = packaged + ".ota";
+            ground = packaged + ".tnt";
+        }
+    }
     if (!description)
         return "Could not find " + file + ".";
     const auto& bytes = description->bytes;
@@ -91,7 +131,8 @@ std::string check_terrain(
     if (start == markers.end())
         return "No StartPos1 in " + file + ".";
 
-    const auto terrain = store.read_if_present(ground);
+    if (!terrain)
+        terrain = store.read_if_present(ground);
     if (!terrain)
         return "Could not find " + ground + ".";
     const auto loaded = tnt::parse(terrain->bytes, tnt::Accepted::kingdoms);
@@ -128,6 +169,7 @@ std::string check_terrain(
             keyboard,
             store,
             ground,
+            std::move(*terrain),
             *parsed.metadata,
             *loaded.map,
             *start,
@@ -145,7 +187,8 @@ std::string check_terrain(
             map_text,
             give_orders,
             picture,
-            live
+            live,
+            sides
         );
         if (!problem.empty())
             return problem;

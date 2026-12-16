@@ -66,6 +66,7 @@ struct AirMotion {
 ///   Callers mask the low byte where the slot is used as an index, and pass
 ///   the whole register to `clear_busy`. `set_busy` is called with 3.
 ///   `store_aim` and `write_aim` and `aim_ground` take the masked slot.
+///   `write_aim` updates the order position for the next heading and distance calculations.
 ///   `aim_ground` stores the point's x and z high halves. A z high half of
 ///   0x8000 is stored as 0x8001.
 /// - `make_move_at`, `make_move_bound`, `make_attack_move`, `move_radius`,
@@ -104,7 +105,7 @@ struct AirHooks {
     void (*set_busy)(void* context, KingdomsUnit& unit, uint32_t which){};
     void (*clear_busy)(void* context, KingdomsUnit& unit, uint32_t which){};
     void (*store_aim)(void* context, KingdomsUnit& unit, KingdomsUnit* subject, uint32_t slot){};
-    void (*write_aim)(void* context, KingdomsUnit& unit, const StrikePoint& point, uint32_t slot){};
+    void (*write_aim)(void* context, KingdomsUnit& unit, StrikePoint& point, uint32_t slot){};
     void (*aim_ground)(
         void* context, KingdomsUnit& unit, const StrikePoint& point, uint32_t slot
     ){};

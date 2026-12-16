@@ -490,6 +490,20 @@ void text_load_build_buttons(
     const BuildButtonHooks& hooks
 );
 
+/// Sets the desktop help to the passenger count or the local mana amount and capacity.
+/// @param[in,out] desktop window supplying the help text over the playfield
+/// @param unit inspected or selected unit, or null for open ground
+/// @param game local seat and resource pool
+/// @param records window and text storage
+/// @param hooks unit, passenger, language and history services
+void info_desktop_help(
+    KingdomsWindow& desktop,
+    const KingdomsUnit* unit,
+    const KingdomsGame& game,
+    const gui::DesktopRecords& records,
+    const InfoHooks& hooks
+);
+
 /// Updates the crystal, income and expense controls from the local resource history.
 /// @param[in,out] menu unit panel containing the three controls
 /// @param player local seat

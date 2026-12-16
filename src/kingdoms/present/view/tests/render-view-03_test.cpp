@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <cstdint>
 #include <cstring>
 #include <iterator>
@@ -4009,6 +4010,7 @@ struct Sprites {
     const gaf::Frame* frame{};
     uint32_t draws{};
     uint32_t standing{};
+    std::optional<int32_t> elevation{};
     uint32_t resolutions{};
     int32_t x{}, y{};
     uint8_t blend{};
@@ -4050,7 +4052,7 @@ struct Sprites {
 
 /// Matches each returned frame reference with its entry in the sequence.
 template <class Sprite>
-void check_sprites(const auto& cases, const auto& calls, auto draw) {
+void check_sprites(const auto& cases, const auto& calls, auto draw, bool particles = false) {
     for (const auto& c : cases) {
         kg::KingdomsGame game{};
         const auto clip = camera(game, c);
@@ -4078,7 +4080,24 @@ void check_sprites(const auto& cases, const auto& calls, auto draw) {
             draw(game, clip, std::span<const map::MapPlot>(plots), item, s.hooks());
             check_record(before, item, due_changes, c, due_item);
         } else {
-            draw(game, clip, item, s.hooks());
+            auto hooks = s.hooks();
+            if (particles) {
+                hooks.blended = [](void* context,
+                                   const gaf::Frame* frame,
+                                   int32_t x,
+                                   int32_t y,
+                                   int32_t elevation) {
+                    auto& result = *static_cast<Sprites*>(context);
+                    result.elevation = elevation;
+                    const auto picture = result.hooks();
+                    picture.draw(context, frame, x, y, 1, 0, 0);
+                };
+            }
+            draw(game, clip, item, hooks);
+            const bool flame = particles && std::is_same_v<Sprite, view::WorldSprite>;
+            OA_CHECK(s.elevation.has_value() == (flame && c.call_count));
+            if (s.elevation)
+                OA_CHECK(*s.elevation == (c.item_pos[1] >> 16));
         }
         // Clipped sprites use the recorded blend and opacity, even when
         // the display also accepts a standing picture for the visible list.
@@ -5123,6 +5142,11 @@ int main() {
     check_points(splash_cases, splash_changes, view::render_particle_point_visible);
     check_sprites<view::WorldSprite>(flame_cases, flame_calls, view::render_blit_world_sprite);
     check_sprites<view::KeyedSprite>(hail_cases, hail_calls, view::render_blit_keyed_sprite);
+    // Binding a half-blended layer preserves the recorded draws and leaves hail keyed.
+    check_sprites<view::WorldSprite>(
+        flame_cases, flame_calls, view::render_blit_world_sprite, true
+    );
+    check_sprites<view::KeyedSprite>(hail_cases, hail_calls, view::render_blit_keyed_sprite, true);
     check_sprites<view::TimedSprite>(circle_cases, circle_calls, view::render_blit_timed_sprite);
     check_sprites<view::DueSprite>(due_cases, due_calls, view::render_draw_due_sprite);
     check_quads();

@@ -38,10 +38,18 @@ struct MatchMove {
     bool self_destruct{};
 };
 
+/// Names from the installed side table, in seat order.
+struct SkirmishSides {
+    std::string player{};
+    std::string computer{};
+};
+
 /// The steps of a file, or why it cannot be read.
 struct InputScript {
     /// Which of the two installed main menus opens.
     bool earlier_menu{false};
+    /// Override the two default skirmish seats together.
+    std::optional<SkirmishSides> sides{};
     /// Unit slot at the centre of a battle snapshot, viewed by its owner.
     std::optional<std::size_t> view_unit{};
     /// Display the viewer's damage bars on the battlefield.

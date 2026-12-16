@@ -6255,6 +6255,267 @@ Pictures pictures(const auto& c, uint32_t token) {
     return {token, sequence(c.seq_frames, c.seq_repeat, c.seq_duration, c.seq_second)};
 }
 
+// Reference cases, generated: set kgtyytxshp, 6 cases. Do not edit by hand.
+enum AppendPictureBuffer : int8_t {
+    append_picture_nodes,
+    append_picture_seq,
+    append_picture_origin
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct AppendPictureRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct AppendPictureCase {
+    AppendPictureRef point{};
+    AppendPictureRef art{};
+    AppendPictureRef nodes_first{};
+    AppendPictureRef nodes_last{};
+    AppendPictureRef nodes_second{};
+    AppendPictureRef nodes_prev{};
+    uint16_t seq_frames{};
+    uint16_t seq_repeat{};
+    uint32_t seq_picture{};
+    uint16_t seq_duration{};
+    uint16_t seq_second{};
+    int32_t origin_pos[3]{};
+    AppendPictureRef head{};
+    uint32_t count{};
+    bool count_written{};
+    uint32_t count_after{};
+    /// Index into append_picture_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into append_picture_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr AppendPictureCase append_picture_cases[] = {
+    {{append_picture_origin, 0},
+     {-1, 0},
+     {append_picture_nodes, 0},
+     {append_picture_nodes, 0},
+     {-1, 0},
+     {-1, 0},
+     2u,
+     0u,
+     587u,
+     1u,
+     4u,
+     {(-2147483647 - 1), 567, 2147483647},
+     {append_picture_nodes, 0},
+     0u,
+     false,
+     0,
+     0,
+     0,
+     0,
+     0},
+    {{append_picture_origin, 0},
+     {-1, 0},
+     {append_picture_nodes, 32},
+     {append_picture_nodes, 32},
+     {append_picture_nodes, 0},
+     {append_picture_nodes, 0},
+     2u,
+     1u,
+     587u,
+     2u,
+     4u,
+     {-2147483647, 567, 2147483646},
+     {append_picture_nodes, 0},
+     1u,
+     false,
+     0,
+     0,
+     0,
+     0,
+     0},
+    {{append_picture_origin, 0},
+     {append_picture_seq, 0},
+     {append_picture_nodes, 0},
+     {append_picture_nodes, 0},
+     {-1, 0},
+     {-1, 0},
+     2u,
+     0u,
+     587u,
+     7u,
+     4u,
+     {-2147483646, 567, 2147483645},
+     {append_picture_nodes, 0},
+     0u,
+     true,
+     1u,
+     0,
+     17,
+     0,
+     1},
+    {{append_picture_origin, 0},
+     {append_picture_seq, 0},
+     {append_picture_nodes, 32},
+     {append_picture_nodes, 32},
+     {append_picture_nodes, 0},
+     {append_picture_nodes, 0},
+     2u,
+     1u,
+     587u,
+     0u,
+     4u,
+     {-2147483645, 567, 2147483644},
+     {append_picture_nodes, 0},
+     1u,
+     true,
+     2u,
+     17,
+     18,
+     1,
+     1},
+    {{append_picture_origin, 0},
+     {append_picture_seq, 0},
+     {append_picture_nodes, 0},
+     {append_picture_nodes, 0},
+     {-1, 0},
+     {-1, 0},
+     2u,
+     4660u,
+     587u,
+     65535u,
+     4u,
+     {-2147483644, 567, 2147483643},
+     {append_picture_nodes, 0},
+     0u,
+     true,
+     1u,
+     35,
+     19,
+     2,
+     1},
+    {{append_picture_origin, 0},
+     {append_picture_seq, 0},
+     {append_picture_nodes, 32},
+     {append_picture_nodes, 32},
+     {append_picture_nodes, 0},
+     {append_picture_nodes, 0},
+     2u,
+     256u,
+     587u,
+     32768u,
+     4u,
+     {-2147483643, 567, 2147483642},
+     {append_picture_nodes, 0},
+     1u,
+     true,
+     2u,
+     54,
+     18,
+     3,
+     1},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct AppendPictureChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr AppendPictureChange append_picture_changes[] = {
+    {append_picture_nodes, 0, 0x40},  {append_picture_nodes, 4, 0x40},
+    {append_picture_nodes, 65, 0x10}, {append_picture_nodes, 67, 0x38},
+    {append_picture_nodes, 69, 0x10}, {append_picture_nodes, 71, 0x38},
+    {append_picture_nodes, 72, 0x02}, {append_picture_nodes, 75, 0x80},
+    {append_picture_nodes, 76, 0x37}, {append_picture_nodes, 77, 0x02},
+    {append_picture_nodes, 80, 0xfd}, {append_picture_nodes, 81, 0xff},
+    {append_picture_nodes, 82, 0xff}, {append_picture_nodes, 83, 0x7f},
+    {append_picture_nodes, 86, 0x07}, {append_picture_nodes, 93, 0x11},
+    {append_picture_nodes, 95, 0x38}, {append_picture_nodes, 4, 0x40},
+    {append_picture_nodes, 32, 0x40}, {append_picture_nodes, 65, 0x10},
+    {append_picture_nodes, 67, 0x38}, {append_picture_nodes, 68, 0x20},
+    {append_picture_nodes, 69, 0x10}, {append_picture_nodes, 71, 0x38},
+    {append_picture_nodes, 72, 0x03}, {append_picture_nodes, 75, 0x80},
+    {append_picture_nodes, 76, 0x37}, {append_picture_nodes, 77, 0x02},
+    {append_picture_nodes, 80, 0xfc}, {append_picture_nodes, 81, 0xff},
+    {append_picture_nodes, 82, 0xff}, {append_picture_nodes, 83, 0x7f},
+    {append_picture_nodes, 88, 0x01}, {append_picture_nodes, 93, 0x11},
+    {append_picture_nodes, 95, 0x38}, {append_picture_nodes, 0, 0x40},
+    {append_picture_nodes, 4, 0x40},  {append_picture_nodes, 65, 0x10},
+    {append_picture_nodes, 67, 0x38}, {append_picture_nodes, 69, 0x10},
+    {append_picture_nodes, 71, 0x38}, {append_picture_nodes, 72, 0x04},
+    {append_picture_nodes, 75, 0x80}, {append_picture_nodes, 76, 0x37},
+    {append_picture_nodes, 77, 0x02}, {append_picture_nodes, 80, 0xfb},
+    {append_picture_nodes, 81, 0xff}, {append_picture_nodes, 82, 0xff},
+    {append_picture_nodes, 83, 0x7f}, {append_picture_nodes, 86, 0xff},
+    {append_picture_nodes, 87, 0xff}, {append_picture_nodes, 88, 0x34},
+    {append_picture_nodes, 93, 0x11}, {append_picture_nodes, 95, 0x38},
+    {append_picture_nodes, 4, 0x40},  {append_picture_nodes, 32, 0x40},
+    {append_picture_nodes, 65, 0x10}, {append_picture_nodes, 67, 0x38},
+    {append_picture_nodes, 68, 0x20}, {append_picture_nodes, 69, 0x10},
+    {append_picture_nodes, 71, 0x38}, {append_picture_nodes, 72, 0x05},
+    {append_picture_nodes, 75, 0x80}, {append_picture_nodes, 76, 0x37},
+    {append_picture_nodes, 77, 0x02}, {append_picture_nodes, 80, 0xfa},
+    {append_picture_nodes, 81, 0xff}, {append_picture_nodes, 82, 0xff},
+    {append_picture_nodes, 83, 0x7f}, {append_picture_nodes, 87, 0x80},
+    {append_picture_nodes, 93, 0x11}, {append_picture_nodes, 95, 0x38},
+};
+
+enum AppendPictureCalled : uint8_t { append_picture_calls_allocate };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct AppendPictureCall {
+    AppendPictureCalled called{};
+    uint8_t argument_count{};
+    AppendPictureRef arguments[1]{};
+    AppendPictureRef result{};
+};
+
+inline constexpr AppendPictureCall append_picture_calls[] = {
+    {append_picture_calls_allocate, 1, {{-1, 32}}, {append_picture_nodes, 64}},
+    {append_picture_calls_allocate, 1, {{-1, 32}}, {append_picture_nodes, 64}},
+    {append_picture_calls_allocate, 1, {{-1, 32}}, {append_picture_nodes, 64}},
+    {append_picture_calls_allocate, 1, {{-1, 32}}, {append_picture_nodes, 64}},
+};
+// End of reference cases kgtyytxshp.
+
+void check_append_picture() {
+    const Buffers b{96, 56, 12};
+    for (const auto& c : append_picture_cases) {
+        auto pics = pictures(c, b.base[append_picture_seq]);
+        std::array<SpriteNode, 3> nodes{};
+        nodes[0].next = b(c.nodes_first);
+        nodes[0].previous = b(c.nodes_last);
+        nodes[1].next = b(c.nodes_second);
+        nodes[1].previous = b(c.nodes_prev);
+        const auto before = nodes;
+        std::array<oa_ref32, 2> spare{};
+        if (c.call_count) {
+            const auto& allocation = append_picture_calls[c.first_call];
+            OA_CHECK(c.call_count == 1 && allocation.called == append_picture_calls_allocate);
+            OA_CHECK(allocation.arguments[0].offset == sizeof(SpriteNode));
+            spare[0] = b(allocation.result);
+        }
+        WorldSprites list{
+            {b.base[append_picture_nodes], nodes}, b(c.head), c.count, spare, c.call_count
+        };
+        render_append_world_sprite(
+            list, {c.origin_pos[0], c.origin_pos[1], c.origin_pos[2]}, b(c.art), pics.hooks()
+        );
+        check_record(c, append_picture_changes, append_picture_nodes, before, nodes);
+        OA_CHECK(list.count == (c.count_written ? c.count_after : c.count));
+        OA_CHECK(list.returned == 0 && pics.seen.size() == c.call_count);
+        if (c.call_count) {
+            render_clear_effects_on_leave(list);
+            OA_CHECK(list.count == 0 && list.returned == c.count + 1);
+            OA_CHECK(spare[list.returned - 1] == b(append_picture_calls[c.first_call].result));
+        }
+    }
+}
+
 void check_list(const auto& cases, const auto& changes, const auto& calls, auto run) {
     const Buffers b{96, 56};
     for (const auto& c : cases) {
@@ -9963,6 +10224,7 @@ int main() {
     OA_CHECK(pending.size() == 2);
     OA_CHECK(pending[0] == "render_cull_dead_effects");
     OA_CHECK(pending[1] == "render_draw_range_rings");
+    check_append_picture();
     check_sprites();
     check_pool();
     check_classes();

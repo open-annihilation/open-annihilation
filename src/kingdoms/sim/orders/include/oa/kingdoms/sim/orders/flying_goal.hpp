@@ -34,6 +34,20 @@ movement::AirborneLink& make_unit_link(
     oa_ref32 object
 ) noexcept;
 
+/// Moves a flying goal's callback to a live, free unit or detaches it.
+/// @param[in,out] env match units and callback stores
+/// @param goal one-based goal token
+/// @param[in,out] link link that movement stores back into the goal
+/// @param[in,out] target new unit, or null to detach
+void rebind_flying_goal_link(
+    OrderQueueEnv& env, oa_ref32 goal, movement::AirborneLink& link, KingdomsUnit* target
+) noexcept;
+
+/// Removes a flying goal's callback before its slot is released.
+/// @param[in,out] env match units and callback stores
+/// @param goal one-based token of the live flying goal
+void unlink_flying_goal(OrderQueueEnv& env, oa_ref32 goal) noexcept;
+
 /// Both point and follow orders use the same flying target methods.
 inline constexpr oa_ref32 flying_target_kind = 2;
 

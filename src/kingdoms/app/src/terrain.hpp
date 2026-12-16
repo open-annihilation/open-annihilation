@@ -23,6 +23,7 @@ namespace oa::kingdoms::app {
 
 struct Campaign;
 struct LiveBattle;
+struct SkirmishSides;
 struct BattleKeyboard;
 struct MatchMove;
 
@@ -59,6 +60,7 @@ struct GroundPicture {
 /// @param seed optional random seed for a match
 /// @param give_orders move the mission unit to its objective or the skirmish commander inward
 /// @param trace_digest destination for a match trace, empty for none
+/// @param sides requested player and computer names, null for the default seats
 /// @param[out] live owner of the match after setup, absent for bounded replays
 /// @param story the selected chapter, empty for a map under maps
 /// @return the reason the view could not be drawn, empty on success
@@ -76,7 +78,8 @@ struct GroundPicture {
     Campaign* story = nullptr,
     bool give_orders = false,
     GroundPicture* picture = nullptr,
-    LiveBattle* live = nullptr
+    LiveBattle* live = nullptr,
+    const SkirmishSides* sides = nullptr
 );
 
 } // namespace oa::kingdoms::app

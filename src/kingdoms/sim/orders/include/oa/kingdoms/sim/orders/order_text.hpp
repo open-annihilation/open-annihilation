@@ -7,6 +7,7 @@
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
+#include "oa/kingdoms/sim/movement/goals.hpp"
 
 #include <array>
 #include <cstdint>
@@ -43,11 +44,7 @@ struct MissionPlacement {
 };
 
 /// Activity callbacks form a linked list. A node can have no object.
-struct UnitCallbackNode {
-    uint8_t list_data[8]{};
-    oa_ref32 next{};
-    oa_ref32 object{};
-};
+using UnitCallbackNode = movement::AirborneLink;
 
 #pragma pack(pop)
 
@@ -64,9 +61,8 @@ OA_ASSERT_OFFSET(MissionPlacement, creation_countdown, 32);
 OA_ASSERT_OFFSET(MissionPlacement, build_priority, 36);
 OA_ASSERT_OFFSET(MissionPlacement, player, 38);
 OA_ASSERT_OFFSET(MissionPlacement, flags, 39);
-OA_ASSERT_SIZE(UnitCallbackNode, 0x10);
-OA_ASSERT_OFFSET(UnitCallbackNode, next, 8);
-OA_ASSERT_OFFSET(UnitCallbackNode, object, 0xc);
+OA_ASSERT_OFFSET(UnitCallbackNode, extra, 8);
+OA_ASSERT_OFFSET(UnitCallbackNode, tail, 0xc);
 
 /// Mission rows, the units placed for them and the names their references denote.
 struct PlacedUnits {
@@ -228,6 +224,7 @@ void sim_parse_order_text(
 void set_standing_fire_order(KingdomsUnit* unit, int32_t mode) noexcept;
 
 struct KingdomsOrder;
+struct GoalStore;
 
 /// Calls each activity callback with the object as receiver and code as its only argument.
 ///
@@ -239,12 +236,14 @@ struct KingdomsOrder;
 /// @param code value passed to each object
 /// @param context owner of the linked orders
 /// @param notify activity owner's call on the referenced object, with no result
+/// @param goals goal slots for lists that include flying targets
 void notify_unit_callbacks(
     const KingdomsUnit& unit,
     std::span<const KingdomsOrder> orders,
     int32_t code,
     void* context,
-    void (*notify)(void* context, oa_ref32 object, int32_t code)
+    void (*notify)(void* context, oa_ref32 object, int32_t code),
+    const GoalStore* goals = nullptr
 ) noexcept;
 
 /// Whether `builder` may repair `target`.

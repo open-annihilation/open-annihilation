@@ -67,6 +67,8 @@ void draw_cursor(
     // Only the visible world list has already tested the sprite in map space.
     if (!clip && hooks.standing)
         hooks.standing(hooks.context, frame, p.x, p.y, world_short(position.y));
+    else if (blend && hooks.blended)
+        hooks.blended(hooks.context, frame, p.x, p.y, world_short(position.y));
     else
         required(hooks.draw, "draw_scene_node")(hooks.context, frame, p.x, p.y, blend, 0, 0);
 }

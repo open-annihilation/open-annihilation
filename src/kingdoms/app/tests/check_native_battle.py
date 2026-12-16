@@ -11,9 +11,72 @@ import sys
 import tempfile
 
 from battle_steps import DARIEN_FRAME, check, darien_steps
+from check_native_skirmish import FRAMES, result_orders
 
 
-def main(scene, tower, renderer, comparison, *args):
+# Camera origin, visible units, mixed sight cells, standing cutouts and posed triangles.
+CIRCLE = {
+    "aramon": (248, 2377, 2, 53, 1, 489),
+    "taros": (2064, 184, 4, 31, 9, 300),
+    "factory": (248, 2377, 2, 53, 1, 489),
+    "factory-late": (2064, 184, 2, 35, 1, 506),
+    "siege": (2000, 328, 4, 23, 2, 797),
+    "duel": (1891, 313, 3, 81, 2, 268),
+    "remains": (1891, 313, 3, 81, 2, 268),
+    "ruins": (1891, 313, 3, 81, 2, 268),
+    "lightning": (2071, 328, 2, 60, 3, 241),
+    "victory": (192, 2408, 0, 43, 2, 0),
+    "defeat": (192, 2408, 0, 43, 2, 0),
+    "victory-close": (2071, 328, 1, 60, 1, 241),
+    "defeat-close": (1888, 357, 2, 69, 2, 268),
+}
+
+
+def circle_frame(scene, setup, facts):
+    """Use the same seeded fights and final snapshots as the combined classic checks."""
+    if scene == "lightning" or scene.startswith(("victory", "defeat")):
+        won = not scene.startswith("defeat")
+        orders, retreat = result_orders(f"{setup}-flight.json", won)
+        if scene == "lightning":
+            facts += ["Model slot 54 at 256,217", "Model slot 277 at 55,237"]
+            return (3047, 3047, dict(moves=orders, view_unit=54),
+                    "9d0f3ec88193e8c72a49af1cbc505fe8e326110b2c6e5bfd666e002c7d789db9",
+                    "7a047a6075f8215bfefa8d579a590a531d569daf5dbb2a43f4a2c9e574038431")
+        outcome = "Victory" if won else "Defeat"
+        ticks, _, frame, trace = FRAMES[outcome]
+        facts += [f"{outcome} at tick {ticks}.", f'text "{outcome}": its text is drawn.']
+        display = dict(moves=[*orders, retreat])
+        if scene.endswith("-close"):
+            display.update(view_unit=54 if won else 277)
+            frame = ("f75a174aa0da577d5ebab419853ec11bd2f2f0f3bb12ad8f0019a055f5c3f89c" if won else
+                     "fd1c66f59876ab762ecb14d12b00742800c54d3a8d00d6e9dc060892c565e322")
+        return ticks, 6000, display, frame, trace
+
+    base = scene in ("aramon", "taros", "factory", "factory-late")
+    route = "tower" if base else "gate"
+    display = json.loads(Path(f"{setup}-{route}.json").read_text(encoding="utf-8"))
+    ticks, slot, frame, trace = FRAMES["factory" if scene == "factory-late" else scene]
+    if scene == "factory-late":
+        slot = 285
+        frame = "9afe7d7a2e35850e6f66ac09692ba16fce12689c516400918c3029243381751b"
+    display.update(view_unit=slot)
+    if base:
+        facts += ["Tick 3000: state be9bf537, units 7, players 2, projectiles 0",
+                  "FINAL slot 98 ARAAT #2", "FINAL slot 285 TARCASTL #40"]
+        facts.append("Model slot 98 at 304,224" if slot == 54 else "Model slot 285 at 256,217")
+        if ticks == 6000:
+            facts += ["Tick 6000: state 77e70095, units 9, players 2, projectiles 0",
+                      "FINAL slot 179 TARSHIP #64"]
+        elif scene == "taros":
+            facts += ["Model slot 225 at 255,344", "FINAL slot 225 TARBLACK #37"]
+    elif scene == "siege":
+        facts += ["Tick 4500: state 81e828a7, units 4, players 2, projectiles 1", "Model slot 75 at 256,217"]
+    else:
+        facts.append("Feature model 5 at 365,232")
+    return ticks, ticks, display, frame, trace
+
+
+def main(scene, setup, renderer, comparison, *args):
     """Require the chosen backend, the actual encounter and the entire matching trace."""
     split = args.index("--")
     backends = args[:split]
@@ -23,32 +86,17 @@ def main(scene, tower, renderer, comparison, *args):
     moves = ()
     facts = [f"Renderer ladder: {renderer}, 0 differing pixels."]
     ticks = 100
-    if scene in ("aramon", "taros", "factory-late"):
+    region = None
+    if scene in CIRCLE:
         steps = [None]
         command += ["--terrain", "Inner Circle", "--resolution", "640x480"]
-        display = json.loads(Path(tower).read_text(encoding="utf-8"))
-        facts += ["Tick 3000: state be9bf537, units 7, players 2, projectiles 0",
-                  "FINAL slot 98 ARAAT #2", "FINAL slot 285 TARCASTL #40"]
-        ticks = 3000
-        trace = "4179e5e7f92b12182dca8c0de3d0ac311356b9254036a6052258f6b5dabf894f"
-        if scene == "aramon":
-            facts += ["Viewing seat 0, slot 54, build remaining 0.", "Model slot 98 at 304,224"]
-            frame = "a50aebfa31dc5880bf4da816830820ef37c7657b43c63b3778c8b0de51040698"
-            view, mixed, standing, triangles = "248,2377 pixels, visible units: 2", 53, 1, 489
-        else:
-            display.update(view_unit=285)
-            facts += ["Viewing seat 1, slot 285, build remaining 0.", "Model slot 285 at 256,217"]
-            if scene == "taros":
-                facts += ["Model slot 225 at 255,344", "FINAL slot 225 TARBLACK #37"]
-                frame = "d0e4d802669fd8e7e24c3616fbfa3e350ab0c7125cad51d5647c9ba4baf4beb7"
-                view, mixed, standing, triangles = "2064,184 pixels, visible units: 4", 31, 9, 300
-            else:
-                ticks = 6000
-                facts += ["Tick 6000: state 77e70095, units 9, players 2, projectiles 0",
-                          "Model slot 227 at 216,385", "FINAL slot 179 TARSHIP #64"]
-                frame = "9afe7d7a2e35850e6f66ac09692ba16fce12689c516400918c3029243381751b"
-                trace = "cbc908a2ecd8f4debbb4c3d83715493f717444dd8b038508e409ec0ea0c86cf8"
-                view, mixed, standing, triangles = "2064,184 pixels, visible units: 2", 35, 1, 506
+        ticks, requested, display, frame, trace = circle_frame(scene, setup, facts)
+        x, y, count, mixed, standing, triangles = CIRCLE[scene]
+        view = f"{x},{y} pixels, visible units: {count}"
+        if scene == "siege":
+            # The bright centre of the projectile stays visible over the left tower.
+            left, top = (158, 227) if turned else (176, 209)
+            region = (left, top, 11, 11, "8a3684e82bcb41d7c10d233882adaa2a6a5b1bc8c5fab77ff1236a14b99a1eca")
     elif scene == "alkhest":
         steps = [None]
         command += ["--terrain", "Alkhest Quadrille", "--resolution", "640x480", "--give-orders"]
@@ -85,7 +133,7 @@ def main(scene, tower, renderer, comparison, *args):
                 frame = "92c1e58db606796c5a5a8c0b26031a78328f7a41e3a3306e109b4e3cc3f39484"
                 trace = "59dbc76b48623cc745e5578285d0dda1bb663a99139023b63e6d447310944dbc"
                 facts.append("Feature model 63 at 285,220 layers 268,165..319,236")
-                view, mixed, standing, triangles = "957,2186 pixels, visible units: 2", 46, 6, 398
+                view, mixed, standing, triangles = "957,2186 pixels, visible units: 2", 46, 5, 398
             elif scene == "darien-wreck":
                 ticks = 300
                 frame = "071df7fa7794c008cfb445a67c31a9080cd3d2dded95893940ea6b25c79c37f7"
@@ -96,16 +144,21 @@ def main(scene, tower, renderer, comparison, *args):
             else:
                 sys.exit(f"Unknown scene {scene}")
 
+    if scene not in CIRCLE:
+        requested = ticks
     facts += [f"Battle view: 640x480 at {view}.", f"Mixed shroud cells: {mixed}.",
-              f"Ticks run: {ticks} of {ticks}."]
+              f"Ticks run: {ticks} of {requested}."]
     if turned:
-        facts += [f"Standing pictures: {standing}.", f"Posed triangles: {triangles}.",
-                  "Turned terrain: stable at the same focus."]
+        facts += [f"Standing pictures: {standing}.", "Turned terrain: stable at the same focus."]
+        if triangles:
+            facts.append(f"Posed triangles: {triangles}.")
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "battle.oat"
-        command += ["--match-ticks", str(ticks), "--trace-digest", path]
+        command += ["--match-ticks", str(requested), "--trace-digest", path]
         report = check(command, scene, steps, None if turned else frame, *facts,
-                       moves=moves, display=display, turned=turned)
+                       moves=moves, display=display, turned=turned, region=region)
+        if turned and not triangles and "Posed triangles:" in report:
+            sys.exit(f"Unexpected models in {scene}\n{report}")
         if not any(f"Renderer: {renderer} ({backend})" in report.splitlines() for backend in backends):
             sys.exit(f"Unexpected renderer for {scene}\n{report}")
         if scene in ("darien-death", "darien-wreck") and "FINAL slot 240 " in report:

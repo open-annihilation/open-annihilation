@@ -136,8 +136,8 @@ struct BattlePicture {
     using Quad = MatchSoftware::WorldQuad;
     using Cutouts = std::vector<oa::app::GroundMaterial>;
 
-    void draw(MatchSoftware& target, const Quad& command) const {
-        target.record.blend_enabled = command.blend;
+    void draw(MatchSoftware& target, const Quad& command, bool isolate = false) const {
+        target.record.blend_enabled = isolate ? 0 : command.blend;
         target.record.weighted_blend = command.weighted;
         target.record.key_enabled = command.keyed;
         target.record.index_key = command.index_key;
@@ -187,7 +187,8 @@ struct BattlePicture {
                 samples[i] = key;
             }
         }
-        draw(target, command);
+        // A standing flame blends against the turned scene, never the scratch key.
+        draw(target, command, !sight.empty());
         sprite.pixels.reserve(static_cast<std::size_t>(sprite.width) * sprite.height);
         for (int y = top; y < bottom; ++y)
             for (int x = left; x < right; ++x) {
@@ -202,9 +203,18 @@ struct BattlePicture {
         return sprite;
     }
 
+    /// Project a shot or health plate from its world point after the depth pass.
+    static void place(
+        std::vector<oa::app::GroundLabel>& labels,
+        KingdomsPoint point,
+        oa::app::GroundMaterial picture
+    ) {
+        labels.push_back({point.x, point.y, point.z, std::move(picture)});
+    }
+
     /// Shade through the same clipped, paired spans as the ground. A white plane
     /// measures coverage independently of the picture colour, including black.
-    void standing(MatchSoftware& target, Cutouts& cutouts) const {
+    void standing(MatchSoftware& target, oa::app::GroundLayers layers) const {
         auto& frame = target.frame;
         auto* samples = frame.pixels();
         const auto count = frame.pixel_count();
@@ -230,12 +240,18 @@ struct BattlePicture {
             for (uint32_t y = 0; y < sprite.height; ++y)
                 for (uint32_t x = 0; x < sprite.width; ++x) {
                     auto& pixel = sprite.pixels[offset++];
-                    if (pixel)
-                        pixel = present::output::display_rgb565(
-                            samples[(sprite.top + y) * frame.stride() + sprite.left + x]
-                        );
+                    if (!pixel)
+                        continue;
+                    pixel = present::output::display_rgb565(
+                        samples[(sprite.top + y) * frame.stride() + sprite.left + x]
+                    );
+                    if (command.blend)
+                        pixel = (pixel & 0x00ffffffu) | 0x80000000u;
                 }
-            cutouts.push_back(std::move(sprite));
+            if (layers.labels && command.anchor)
+                place(*layers.labels, *command.anchor, std::move(sprite));
+            else
+                layers.standing->push_back(std::move(sprite));
         }
     }
 
@@ -291,7 +307,7 @@ struct BattlePicture {
             std::transform(pixels.begin(), pixels.end(), frame.pixels(), packed);
         const auto posed = layers.standing ? submit_models(*layers.standing) : std::vector<bool>{};
         for (const auto& command : std::span(source.world).subspan(card ? source.terrain_end : 0)) {
-            if (layers.labels && command.label)
+            if (layers.labels && command.anchor)
                 continue;
             if (layers.standing && (command.upright || posed[command.pose]))
                 continue;
@@ -323,18 +339,15 @@ struct BattlePicture {
             present::output::display_rgb565
         );
         if (layers.standing)
-            standing(target, *layers.standing);
+            standing(target, layers);
         // Decoding a label borrows the target, so finish the terrain readback first.
         if (layers.labels) {
             for (const auto& command : source.world) {
-                if (!command.label)
+                if (!command.anchor || (layers.standing && command.upright))
                     continue;
-                const auto point = *command.label;
                 auto label = material(target, command, {});
                 if (!label.pixels.empty())
-                    layers.labels->push_back(
-                        {point.x >> 16, point.y >> 16, point.z >> 16, std::move(label)}
-                    );
+                    place(*layers.labels, *command.anchor, std::move(label));
             }
         }
     }

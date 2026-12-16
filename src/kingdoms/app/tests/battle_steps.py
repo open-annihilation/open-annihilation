@@ -41,7 +41,7 @@ def darien_steps():
     return [door, player, ok, start]
 
 
-def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False):
+def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False, region=None):
     """Pin the entire native PPM and verify the matching report from this run."""
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
@@ -54,7 +54,7 @@ def check(command, name, steps, digest, *facts, moves=(), display=None, turned=F
         if moves:
             script["moves"] = [dict(tick=t, slot=slot, x=x, z=z) for t, slot, x, z in moves]
         inputs.write_text(json.dumps(script), encoding="utf-8")
-        capture = ["--snapshot", picture] if digest is not None or turned or snapshot else []
+        capture = ["--snapshot", picture] if digest is not None or turned or snapshot or region else []
         result = subprocess.run(
             [*command, "--preferences-file", native_offline.ensure(home / "preferences.conf"),
              "--frames", str(len(steps)), "--input-events", inputs, *capture],
@@ -67,11 +67,17 @@ def check(command, name, steps, digest, *facts, moves=(), display=None, turned=F
         for fact in facts:
             if fact not in report:
                 sys.exit(f"{name} missing {fact!r}\n{report}")
-        if turned:
-            from check_native_start import ppm_size
+        if turned or snapshot or region:
+            from check_native_start import ppm_size, region_digest
 
-            if ppm_size(picture.read_bytes()) != (640, 480):
-                sys.exit(f"{name} has the wrong turned picture size")
+            data = picture.read_bytes()
+            if ppm_size(data) != (640, 480):
+                sys.exit(f"{name} has the wrong picture size")
+            if region:
+                x, y, width, height, expected = region
+                actual = region_digest(data, 640, x, y, width, height)
+                if actual != expected:
+                    sys.exit(f"{name} region {region[:4]} has digest {actual}, expected {expected}")
         if digest is None:
             return report
         actual = hashlib.sha256(picture.read_bytes()).hexdigest()

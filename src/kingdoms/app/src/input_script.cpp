@@ -43,6 +43,14 @@ InputScript read_input_script(std::string_view text) {
             return refused("The input file's menu must be mainmenu or mainmenu1.");
         script.earlier_menu = *name == "mainmenu";
     }
+    if (const auto* sides = parsed->find("sides")) {
+        const auto* player = sides->find("player");
+        const auto* computer = sides->find("computer");
+        if (!player || !player->string() || player->string()->empty() || !computer ||
+            !computer->string() || computer->string()->empty())
+            return refused("Skirmish sides need player and computer names.");
+        script.sides = SkirmishSides{*player->string(), *computer->string()};
+    }
     if (const auto* value = parsed->find("view_unit")) {
         const auto slot = value->integer();
         if (!slot || *slot <= 0 || *slot > UINT16_MAX)

@@ -21,7 +21,8 @@
 
 namespace oa {
 class AssetStore;
-}
+struct AssetData;
+} // namespace oa
 
 namespace oa::sim::script_vm {
 class Vm;
@@ -74,6 +75,7 @@ tick_skirmish_map(const sim::scenario::ActiveMapScript& script, oa::sim::script_
 
 struct Campaign;
 struct LiveBattle;
+struct SkirmishSides;
 struct MenuEvent;
 
 /// Routes view keys, selection and movement to a running match.
@@ -106,7 +108,8 @@ void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::s
 ///
 /// @param store the mounted installation
 /// @param keyboard live keys from the window or input script
-/// @param terrain_path mounted terrain name for the mission
+/// @param terrain_path terrain name inside the archive or map package
+/// @param terrain_file selected terrain bytes retained until the world has loaded
 /// @param metadata map description
 /// @param terrain decoded Kingdoms map
 /// @param first local start marker in cells
@@ -122,6 +125,7 @@ void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::s
 /// @param seed explicit seed for both generators, including zero
 /// @param give_orders move the mission unit to its objective or the skirmish commander inward
 /// @param trace_digest destination for the tick trace, empty for none
+/// @param sides requested player and computer names, null for the default seats
 /// @param[out] live owner of the match after setup, absent for bounded replays
 /// @param story chapter being loaded, empty for skirmish
 /// @param source mission description including the placement tables
@@ -130,6 +134,7 @@ void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::s
     BattleKeyboard& keyboard,
     AssetStore& store,
     const std::string& terrain_path,
+    AssetData terrain_file,
     const formats::ota::MapMetadata& metadata,
     const formats::tnt::Map& terrain,
     const formats::ota::MapMarker& first,
@@ -147,7 +152,8 @@ void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::s
     std::string_view source,
     bool give_orders = false,
     GroundPicture* picture = nullptr,
-    LiveBattle* live = nullptr
+    LiveBattle* live = nullptr,
+    const SkirmishSides* sides = nullptr
 );
 
 } // namespace oa::kingdoms::app

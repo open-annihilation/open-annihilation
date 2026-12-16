@@ -7,6 +7,7 @@
 
 #include "oa/base/game_math.hpp"
 #include "oa/kingdoms/sim/orders.hpp"
+#include "unit_callback.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 #include "oa/sim/unit_events/carry.hpp"
 #include "oa/sim/unit_tests_shared.hpp"
@@ -14,6 +15,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
@@ -227,17 +229,41 @@ void set_standing_fire_order(KingdomsUnit* unit, int32_t mode) noexcept {
         unit->flags &= standing_keep_mode_other;
 }
 
+uint8_t* callbacks::goal_link(const GoalStore* goals, oa_ref32 token) noexcept {
+    const auto goal = token & ~flying;
+    if (!goals || !goals->bytes || !goals->in_use || !goal || goal > goals->slot_count ||
+        !goals->in_use[goal - 1])
+        bad_index("unit callbacks");
+    return goals->bytes + static_cast<size_t>(goal - 1) * goal_slot_bytes +
+           offsetof(map::FlyingGoal, block_after_unit);
+}
+
+UnitCallbackNode callbacks::read(
+    std::span<const KingdomsOrder> orders, const GoalStore* goals, oa_ref32 token
+) noexcept {
+    if (token & flying) {
+        UnitCallbackNode link{};
+        std::memcpy(&link, goal_link(goals, token), sizeof link);
+        return link;
+    }
+    if (token >= orders.size())
+        bad_index("unit callbacks");
+    const auto& order = orders[token];
+    return {order.callback_method, order.target, order.link_next, order.self};
+}
+
 void notify_unit_callbacks(
     const KingdomsUnit& unit,
     std::span<const KingdomsOrder> orders,
     int32_t code,
     void* context,
-    void (*notify)(void*, oa_ref32, int32_t)
+    void (*notify)(void*, oa_ref32, int32_t),
+    const GoalStore* goals
 ) noexcept {
-    for (oa_ref32 link = unit.callback_list; link != 0; link = orders[link].link_next) {
-        if (link >= orders.size())
-            bad_index("unit callbacks");
-        const oa_ref32 object = orders[link].self;
+    // A notification can change the current link's successor.
+    for (oa_ref32 link = unit.callback_list; link;
+         link = callbacks::read(orders, goals, link).extra) {
+        const oa_ref32 object = callbacks::read(orders, goals, link).tail;
         if (object == 0)
             continue;
         if (notify == nullptr)

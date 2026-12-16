@@ -387,7 +387,9 @@ bool create_game(void* context) {
             runtime.trace_digest,
             nullptr,
             runtime.give_orders,
-            &runtime.ground
+            &runtime.ground,
+            nullptr,
+            runtime.script.sides ? &*runtime.script.sides : nullptr
         );
         return runtime.problem.empty();
     }
@@ -1296,6 +1298,10 @@ int started(const Launch& launch) {
             write_problem(runtime.script.problem);
             return 1;
         }
+        if (runtime.script.sides && launch.terrain_map.empty()) {
+            write_problem("Skirmish sides need --terrain and --match-ticks.");
+            return 2;
+        }
         if (!runtime.script.moves.empty() &&
             ((!chapter_run && launch.terrain_map.empty()) || launch.give_orders ||
              runtime.script.moves.back().tick >= launch.match_ticks.value_or(0))) {
@@ -1315,7 +1321,9 @@ int started(const Launch& launch) {
     runtime.ground.select_visible = runtime.script.select_visible;
     if (launch.match_ticks && !chapter_run && !launch.input_events.empty()) {
         runtime.ground.moves = runtime.script.moves;
-        if (!runtime.frame || launch.snapshot.empty()) {
+        if ((!runtime.script.sides || !runtime.script.steps.empty() ||
+             !runtime.script.moves.empty()) &&
+            (!runtime.frame || launch.snapshot.empty())) {
             write_problem("Skirmish input needs --resolution 640x480 and --snapshot.");
             return 2;
         }

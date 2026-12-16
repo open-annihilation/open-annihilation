@@ -127,6 +127,23 @@ std::span<const std::string_view> not_implemented_render_effects_04() noexcept {
     return pending;
 }
 
+void render_append_world_sprite(
+    WorldSprites& list, const CellPoint& position, oa_ref32 sequence, const PictureHooks& pictures
+) {
+    if (!sequence)
+        return;
+    view::WorldSprite sprite{position, {}};
+    start(sprite.cursor, sequence, pictures);
+    if (!list.returned)
+        not_implemented("world sprite store");
+    const auto slot = list.available[--list.returned];
+    auto& head = list.nodes.at(list.head);
+    list.nodes.at(slot) = {list.head, head.previous, sprite};
+    list.nodes.at(head.previous).next = slot;
+    head.previous = slot;
+    ++list.count;
+}
+
 void render_clear_effects_while_loading(WorldSprites& list) {
     const auto head = list.head;
     auto slot = list.nodes.at(head).next;

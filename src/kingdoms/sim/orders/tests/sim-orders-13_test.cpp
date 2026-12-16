@@ -26,6 +26,949 @@
 
 namespace {
 
+// Reference cases, generated: set qzvgzrzzqt, 2 cases. Do not edit by hand.
+enum HoverRetargetBuffer : int8_t {
+    hover_retarget_game,
+    hover_retarget_unit,
+    hover_retarget_target,
+    hover_retarget_other,
+    hover_retarget_order,
+    hover_retarget_next,
+    hover_retarget_fresh,
+    hover_retarget_def,
+    hover_retarget_w0,
+    hover_retarget_w1,
+    hover_retarget_w2,
+    hover_retarget_dw0,
+    hover_retarget_dw1,
+    hover_retarget_dw2,
+    hover_retarget_unit_motion,
+    hover_retarget_target_motion,
+    hover_retarget_answers
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct HoverRetargetRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct HoverRetargetCase {
+    const char* name{};
+    HoverRetargetRef unit_arg{};
+    HoverRetargetRef order_arg{};
+    uint32_t flags{};
+    int32_t game_div_x{};
+    int32_t game_div_y{};
+    int32_t game_altitude{};
+    uint32_t unit_flags{};
+    int32_t unit_pos_x{};
+    int32_t unit_pos_y{};
+    int32_t unit_pos_z{};
+    uint16_t unit_heading{};
+    int16_t unit_footprint{};
+    int8_t unit_stage{};
+    int32_t unit_speed{};
+    HoverRetargetRef unit_motion{};
+    int32_t unit_cruise{};
+    HoverRetargetRef unit_def{};
+    HoverRetargetRef unit_weapon_0{};
+    HoverRetargetRef unit_weapon_1{};
+    HoverRetargetRef unit_weapon_2{};
+    uint32_t target_flags{};
+    uint8_t target_activity{};
+    int32_t target_pos_x{};
+    int32_t target_pos_y{};
+    int32_t target_pos_z{};
+    uint16_t target_heading{};
+    int16_t target_footprint{};
+    HoverRetargetRef target_motion{};
+    uint8_t order_state{};
+    uint32_t order_pieces{};
+    HoverRetargetRef order_target{};
+    int32_t order_pos_x{};
+    int32_t order_pos_y{};
+    int32_t order_pos_z{};
+    int16_t order_mark_x{};
+    int16_t order_mark_z{};
+    int32_t order_count{};
+    int32_t order_extra{};
+    int32_t order_limit{};
+    uint32_t order_marks{};
+    HoverRetargetRef order_next{};
+    uint32_t next_marks{};
+    uint32_t def_trait{};
+    int32_t def_road{};
+    int32_t def_water{};
+    uint16_t def_hover_distance{};
+    int16_t def_hover_altitude{};
+    uint16_t def_air_distance{};
+    HoverRetargetRef def_weapon_0{};
+    HoverRetargetRef def_weapon_1{};
+    HoverRetargetRef def_weapon_2{};
+    uint16_t w0_hover_distance{};
+    uint16_t w0_hover_altitude{};
+    uint16_t w0_air_distance{};
+    uint32_t w0_flags{};
+    uint16_t w1_hover_distance{};
+    uint16_t w1_hover_altitude{};
+    uint16_t w1_air_distance{};
+    uint32_t w1_flags{};
+    uint16_t w2_hover_distance{};
+    uint16_t w2_hover_altitude{};
+    uint16_t w2_air_distance{};
+    uint32_t w2_flags{};
+    uint16_t dw0_hover_distance{};
+    uint16_t dw0_hover_altitude{};
+    uint16_t dw0_air_distance{};
+    uint32_t dw0_flags{};
+    uint16_t dw1_hover_distance{};
+    uint16_t dw1_hover_altitude{};
+    uint16_t dw1_air_distance{};
+    uint32_t dw1_flags{};
+    uint16_t dw2_hover_distance{};
+    uint16_t dw2_hover_altitude{};
+    uint16_t dw2_air_distance{};
+    uint32_t dw2_flags{};
+    int32_t unit_motion_surge{};
+    uint16_t unit_motion_surface{};
+    int32_t target_motion_pace_x{};
+    int32_t target_motion_pace_y{};
+    int32_t target_motion_pace_z{};
+    uint8_t answers_kind{};
+    uint32_t answers_seed{};
+    HoverRetargetRef game_pointer{};
+    uint8_t seed_0{};
+    uint8_t seed_1{};
+    uint8_t seed_2{};
+    uint8_t seed_3{};
+    int32_t result{};
+    bool seed_0_written{};
+    uint8_t seed_0_after{};
+    bool seed_1_written{};
+    uint8_t seed_1_after{};
+    bool seed_2_written{};
+    uint8_t seed_2_after{};
+    bool seed_3_written{};
+    uint8_t seed_3_after{};
+    /// Index into hover_retarget_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into hover_retarget_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr HoverRetargetCase hover_retarget_cases[] = {
+    {"ground 25",
+     {hover_retarget_unit, 0},
+     {hover_retarget_order, 0},
+     0u,
+     193,
+     193,
+     1232277192,
+     2341130142u,
+     -647901,
+     2130993,
+     97017828,
+     49889u,
+     0,
+     127,
+     163840,
+     {hover_retarget_unit_motion, 0},
+     1232293576,
+     {hover_retarget_def, 0},
+     {hover_retarget_w0, 0},
+     {hover_retarget_w1, 0},
+     {hover_retarget_w2, 0},
+     1560693719u,
+     160u,
+     5811565,
+     146024685,
+     93777728,
+     55853u,
+     3,
+     {hover_retarget_target_motion, 0},
+     3u,
+     13260099u,
+     {hover_retarget_target, 0},
+     5811565,
+     146024685,
+     93777728,
+     0,
+     0,
+     5,
+     101,
+     0,
+     2240451554u,
+     {hover_retarget_next, 0},
+     444414551u,
+     4166917010u,
+     32768,
+     32768,
+     120u,
+     -5,
+     1u,
+     {hover_retarget_dw0, 0},
+     {hover_retarget_dw1, 0},
+     {hover_retarget_dw2, 0},
+     0u,
+     3u,
+     0u,
+     1822869378u,
+     120u,
+     32767u,
+     1u,
+     2470232773u,
+     120u,
+     3u,
+     1u,
+     4028425997u,
+     0u,
+     3u,
+     0u,
+     1822869378u,
+     120u,
+     32767u,
+     1u,
+     2470232773u,
+     120u,
+     3u,
+     1u,
+     4028425997u,
+     -32768,
+     0u,
+     92184112,
+     605777306,
+     365095534,
+     51u,
+     889476029u,
+     {hover_retarget_game, 0},
+     189u,
+     83u,
+     4u,
+     53u,
+     1,
+     true,
+     202u,
+     true,
+     73u,
+     true,
+     24u,
+     true,
+     61u,
+     0,
+     13,
+     0,
+     13},
+    {"ground 33",
+     {hover_retarget_unit, 0},
+     {hover_retarget_order, 0},
+     2186070656u,
+     426897117,
+     640,
+     9840814,
+     3700081249u,
+     2529128,
+     215224014,
+     74485073,
+     5855u,
+     3,
+     -1,
+     65536,
+     {hover_retarget_unit_motion, 0},
+     9840815,
+     {hover_retarget_def, 0},
+     {hover_retarget_w0, 0},
+     {hover_retarget_w1, 0},
+     {hover_retarget_w2, 0},
+     3185101487u,
+     227u,
+     -2646217,
+     1269756505,
+     80495267,
+     22621u,
+     1,
+     {hover_retarget_target_motion, 0},
+     2u,
+     0u,
+     {hover_retarget_target, 0},
+     -6290583,
+     448647601,
+     73711521,
+     0,
+     0,
+     5,
+     -833968106,
+     0,
+     2956086523u,
+     {-1, 0},
+     2650466251u,
+     3662756796u,
+     0,
+     65536,
+     65535u,
+     3,
+     65535u,
+     {hover_retarget_dw0, 0},
+     {hover_retarget_dw1, 0},
+     {hover_retarget_dw2, 0},
+     0u,
+     32767u,
+     2u,
+     3743326221u,
+     5u,
+     65520u,
+     0u,
+     777520070u,
+     0u,
+     32767u,
+     2u,
+     2320775436u,
+     65535u,
+     32768u,
+     65533u,
+     3743326221u,
+     65530u,
+     15u,
+     65535u,
+     777520070u,
+     65535u,
+     32768u,
+     65533u,
+     2320775468u,
+     -32768,
+     0u,
+     1259932709,
+     -1173404308,
+     -1022548062,
+     25u,
+     2147483646u,
+     {hover_retarget_game, 0},
+     254u,
+     255u,
+     255u,
+     127u,
+     1,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     13,
+     12,
+     13,
+     11},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct HoverRetargetChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr HoverRetargetChange hover_retarget_changes[] = {
+    {hover_retarget_order, 6, 0x68},  {hover_retarget_order, 7, 0x07},
+    {hover_retarget_order, 8, 0xe7},  {hover_retarget_order, 34, 0x00},
+    {hover_retarget_order, 35, 0x00}, {hover_retarget_order, 36, 0x64},
+    {hover_retarget_order, 38, 0x00}, {hover_retarget_order, 39, 0x00},
+    {hover_retarget_order, 40, 0x40}, {hover_retarget_order, 41, 0x00},
+    {hover_retarget_order, 42, 0x00}, {hover_retarget_order, 43, 0x00},
+    {hover_retarget_order, 45, 0x00}, {hover_retarget_order, 34, 0x00},
+    {hover_retarget_order, 35, 0x00}, {hover_retarget_order, 36, 0x64},
+    {hover_retarget_order, 37, 0x00}, {hover_retarget_order, 38, 0x00},
+    {hover_retarget_order, 39, 0x00}, {hover_retarget_order, 40, 0x40},
+    {hover_retarget_order, 41, 0x00}, {hover_retarget_order, 42, 0x00},
+    {hover_retarget_order, 43, 0x00}, {hover_retarget_order, 44, 0x96},
+    {hover_retarget_order, 45, 0x00},
+};
+
+enum HoverRetargetCalled : uint8_t {
+    hover_retarget_calls_alloc,
+    hover_retarget_calls_free,
+    hover_retarget_calls_name,
+    hover_retarget_calls_ctor,
+    hover_retarget_calls_destroy,
+    hover_retarget_calls_queue_head,
+    hover_retarget_calls_queue_tail,
+    hover_retarget_calls_sleep,
+    hover_retarget_calls_bind,
+    hover_retarget_calls_span,
+    hover_retarget_calls_squad,
+    hover_retarget_calls_pick,
+    hover_retarget_calls_chosen,
+    hover_retarget_calls_flight,
+    hover_retarget_calls_weapon,
+    hover_retarget_calls_set_busy,
+    hover_retarget_calls_clear_busy,
+    hover_retarget_calls_store_aim,
+    hover_retarget_calls_write_aim,
+    hover_retarget_calls_aim_ground,
+    hover_retarget_calls_move_at,
+    hover_retarget_calls_move_bound,
+    hover_retarget_calls_attack,
+    hover_retarget_calls_radius,
+    hover_retarget_calls_heading,
+    hover_retarget_calls_height,
+    hover_retarget_calls_face
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct HoverRetargetCall {
+    HoverRetargetCalled called{};
+    uint8_t argument_count{};
+    HoverRetargetRef arguments[4]{};
+    HoverRetargetRef result{};
+};
+
+inline constexpr HoverRetargetCall hover_retarget_calls[] = {
+    {hover_retarget_calls_weapon, 1, {{hover_retarget_unit, 0}}, {-1, 4101416449}},
+    {hover_retarget_calls_span, 3, {{hover_retarget_unit, 0}, {-1, 1}, {-1, 5}}, {-1, 0}},
+    {hover_retarget_calls_weapon, 1, {{hover_retarget_unit, 0}}, {-1, 4101416449}},
+    {hover_retarget_calls_weapon, 1, {{hover_retarget_unit, 0}}, {-1, 4101416449}},
+    {hover_retarget_calls_weapon, 1, {{hover_retarget_unit, 0}}, {-1, 4101416449}},
+    {hover_retarget_calls_weapon, 1, {{hover_retarget_unit, 0}}, {-1, 4101416449}},
+    {hover_retarget_calls_write_aim,
+     3,
+     {{hover_retarget_unit, 0}, {hover_retarget_order, 34}, {-1, 1}},
+     {-1, 0}},
+    {hover_retarget_calls_alloc, 1, {{-1, 54}}, {hover_retarget_fresh, 0}},
+    {hover_retarget_calls_move_bound,
+     4,
+     {{hover_retarget_fresh, 0}, {hover_retarget_order, 0}, {hover_retarget_target, 0}, {-2, 0}},
+     {hover_retarget_fresh, 0}},
+    {hover_retarget_calls_radius, 2, {{hover_retarget_fresh, 0}, {-1, 4}}, {-1, 0}},
+    {hover_retarget_calls_height, 2, {{hover_retarget_fresh, 0}, {-1, 32767}}, {-1, 0}},
+    {hover_retarget_calls_bind, 2, {{hover_retarget_order, 0}, {hover_retarget_fresh, 0}}, {-1, 0}},
+    {hover_retarget_calls_sleep, 2, {{hover_retarget_order, 0}, {-1, 15}}, {-1, 0}},
+    {hover_retarget_calls_weapon, 1, {{hover_retarget_unit, 0}}, {-1, 2001481473}},
+    {hover_retarget_calls_span, 3, {{hover_retarget_unit, 0}, {-1, 1}, {-1, 5}}, {-1, 0}},
+    {hover_retarget_calls_weapon, 1, {{hover_retarget_unit, 0}}, {-1, 2001481473}},
+    {hover_retarget_calls_weapon, 1, {{hover_retarget_unit, 0}}, {-1, 2001481473}},
+    {hover_retarget_calls_weapon, 1, {{hover_retarget_unit, 0}}, {-1, 2001481473}},
+    {hover_retarget_calls_weapon, 1, {{hover_retarget_unit, 0}}, {-1, 2001481473}},
+    {hover_retarget_calls_clear_busy, 2, {{hover_retarget_unit, 0}, {-1, 2001481473}}, {-1, 0}},
+    {hover_retarget_calls_weapon, 1, {{hover_retarget_unit, 0}}, {-1, 2001481473}},
+    {hover_retarget_calls_store_aim,
+     3,
+     {{hover_retarget_unit, 0}, {hover_retarget_target, 0}, {-1, 1}},
+     {-1, 0}},
+    {hover_retarget_calls_weapon, 1, {{hover_retarget_unit, 0}}, {-1, 2001481473}},
+    {hover_retarget_calls_write_aim,
+     3,
+     {{hover_retarget_unit, 0}, {hover_retarget_order, 34}, {-1, 1}},
+     {-1, 0}},
+};
+// End of reference cases qzvgzrzzqt.
+
+/// One row for each row of hover_retarget_calls: the words of the points the call was given, and the script
+/// name a lookup asked for (1 seek, 2 formation, 3 step-out, 4 evade).
+struct HoverRetargetCallExtra {
+    int32_t words[6]{};
+    uint8_t name{};
+};
+
+inline constexpr HoverRetargetCallExtra hover_retarget_call_extras[] = {
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{5811565, 146024685, 93777728, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{5884344, 4194304, 17600624, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{-6290583, 448647601, 73711521, 0, 0, 0}, 0},
+};
+
+// Reference cases, generated: set mxwxqmnhmr, 2 cases. Do not edit by hand.
+enum StrikeRetargetBuffer : int8_t {
+    strike_retarget_game,
+    strike_retarget_unit,
+    strike_retarget_target,
+    strike_retarget_other,
+    strike_retarget_order,
+    strike_retarget_next,
+    strike_retarget_fresh,
+    strike_retarget_def,
+    strike_retarget_w0,
+    strike_retarget_w1,
+    strike_retarget_w2,
+    strike_retarget_dw0,
+    strike_retarget_dw1,
+    strike_retarget_dw2,
+    strike_retarget_unit_motion,
+    strike_retarget_target_motion,
+    strike_retarget_answers
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct StrikeRetargetRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct StrikeRetargetCase {
+    const char* name{};
+    StrikeRetargetRef unit_arg{};
+    StrikeRetargetRef order_arg{};
+    uint32_t flags{};
+    int32_t game_div_x{};
+    int32_t game_div_y{};
+    int32_t game_altitude{};
+    uint32_t unit_flags{};
+    int32_t unit_pos_x{};
+    int32_t unit_pos_y{};
+    int32_t unit_pos_z{};
+    uint16_t unit_heading{};
+    int16_t unit_footprint{};
+    int8_t unit_stage{};
+    int32_t unit_speed{};
+    StrikeRetargetRef unit_motion{};
+    int32_t unit_cruise{};
+    StrikeRetargetRef unit_def{};
+    StrikeRetargetRef unit_weapon_0{};
+    StrikeRetargetRef unit_weapon_1{};
+    StrikeRetargetRef unit_weapon_2{};
+    uint32_t target_flags{};
+    uint8_t target_activity{};
+    int32_t target_pos_x{};
+    int32_t target_pos_y{};
+    int32_t target_pos_z{};
+    uint16_t target_heading{};
+    int16_t target_footprint{};
+    StrikeRetargetRef target_motion{};
+    uint8_t order_state{};
+    uint32_t order_pieces{};
+    StrikeRetargetRef order_target{};
+    int32_t order_pos_x{};
+    int32_t order_pos_y{};
+    int32_t order_pos_z{};
+    int16_t order_mark_x{};
+    int16_t order_mark_z{};
+    int32_t order_count{};
+    int32_t order_extra{};
+    int32_t order_limit{};
+    uint32_t order_marks{};
+    StrikeRetargetRef order_next{};
+    uint32_t next_marks{};
+    uint32_t def_trait{};
+    int32_t def_road{};
+    int32_t def_water{};
+    uint16_t def_hover_distance{};
+    int16_t def_hover_altitude{};
+    uint16_t def_air_distance{};
+    StrikeRetargetRef def_weapon_0{};
+    StrikeRetargetRef def_weapon_1{};
+    StrikeRetargetRef def_weapon_2{};
+    uint16_t w0_hover_distance{};
+    uint16_t w0_hover_altitude{};
+    uint16_t w0_air_distance{};
+    uint32_t w0_flags{};
+    uint16_t w1_hover_distance{};
+    uint16_t w1_hover_altitude{};
+    uint16_t w1_air_distance{};
+    uint32_t w1_flags{};
+    uint16_t w2_hover_distance{};
+    uint16_t w2_hover_altitude{};
+    uint16_t w2_air_distance{};
+    uint32_t w2_flags{};
+    uint16_t dw0_hover_distance{};
+    uint16_t dw0_hover_altitude{};
+    uint16_t dw0_air_distance{};
+    uint32_t dw0_flags{};
+    uint16_t dw1_hover_distance{};
+    uint16_t dw1_hover_altitude{};
+    uint16_t dw1_air_distance{};
+    uint32_t dw1_flags{};
+    uint16_t dw2_hover_distance{};
+    uint16_t dw2_hover_altitude{};
+    uint16_t dw2_air_distance{};
+    uint32_t dw2_flags{};
+    int32_t unit_motion_surge{};
+    uint16_t unit_motion_surface{};
+    int32_t target_motion_pace_x{};
+    int32_t target_motion_pace_y{};
+    int32_t target_motion_pace_z{};
+    uint8_t answers_kind{};
+    uint32_t answers_seed{};
+    StrikeRetargetRef game_pointer{};
+    uint8_t seed_0{};
+    uint8_t seed_1{};
+    uint8_t seed_2{};
+    uint8_t seed_3{};
+    int32_t result{};
+    bool seed_0_written{};
+    uint8_t seed_0_after{};
+    bool seed_1_written{};
+    uint8_t seed_1_after{};
+    bool seed_2_written{};
+    uint8_t seed_2_after{};
+    bool seed_3_written{};
+    uint8_t seed_3_after{};
+    /// Index into strike_retarget_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into strike_retarget_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr StrikeRetargetCase strike_retarget_cases[] = {
+    {"strike 1",
+     {strike_retarget_unit, 0},
+     {strike_retarget_order, 0},
+     0u,
+     4096,
+     0,
+     1,
+     1794785957u,
+     10471458,
+     542050,
+     10903492,
+     60961u,
+     32767,
+     0,
+     0,
+     {strike_retarget_unit_motion, 0},
+     1073741825,
+     {strike_retarget_def, 0},
+     {strike_retarget_w0, 0},
+     {strike_retarget_w1, 0},
+     {strike_retarget_w2, 0},
+     530910887u,
+     168u,
+     2704110,
+     68092043,
+     16534905,
+     4391u,
+     (-32767 - 1),
+     {strike_retarget_target_motion, 0},
+     2u,
+     1896u,
+     {strike_retarget_target, 0},
+     250287976,
+     232130137,
+     1957994,
+     0,
+     0,
+     10,
+     0,
+     0,
+     2791866057u,
+     {-1, 0},
+     3228657923u,
+     2617838772u,
+     0,
+     518009016,
+     0u,
+     60,
+     200u,
+     {strike_retarget_dw0, 0},
+     {strike_retarget_dw1, 0},
+     {strike_retarget_dw2, 0},
+     65535u,
+     65520u,
+     2u,
+     1662008114u,
+     65535u,
+     0u,
+     2u,
+     212955930u,
+     65535u,
+     32767u,
+     0u,
+     20258438u,
+     0u,
+     15u,
+     65533u,
+     1662008082u,
+     0u,
+     65535u,
+     65533u,
+     212955962u,
+     0u,
+     32768u,
+     65535u,
+     20258438u,
+     -32768,
+     0u,
+     1182440734,
+     -196142716,
+     -1341933894,
+     193u,
+     2147483646u,
+     {strike_retarget_game, 0},
+     254u,
+     255u,
+     255u,
+     127u,
+     2,
+     true,
+     213u,
+     true,
+     243u,
+     true,
+     74u,
+     true,
+     69u,
+     0,
+     12,
+     0,
+     9},
+    {"strike 18",
+     {strike_retarget_unit, 0},
+     {strike_retarget_order, 0},
+     3897071490u,
+     640,
+     100,
+     2147483647,
+     1586053528u,
+     1737638,
+     78781874,
+     182757213,
+     48457u,
+     0,
+     0,
+     0,
+     {strike_retarget_unit_motion, 0},
+     2147483615,
+     {strike_retarget_def, 0},
+     {strike_retarget_w0, 0},
+     {strike_retarget_w1, 0},
+     {strike_retarget_w2, 0},
+     1241247407u,
+     67u,
+     7520910,
+     119488175,
+     180988003,
+     1245u,
+     7,
+     {strike_retarget_target_motion, 0},
+     1u,
+     3445590801u,
+     {strike_retarget_target, 0},
+     7520910,
+     119488175,
+     180988003,
+     0,
+     0,
+     60,
+     101,
+     0,
+     2872826703u,
+     {-1, 0},
+     3710904502u,
+     2877659926u,
+     32768,
+     65536,
+     0u,
+     60,
+     7u,
+     {strike_retarget_dw0, 0},
+     {strike_retarget_dw1, 0},
+     {strike_retarget_dw2, 0},
+     0u,
+     3u,
+     0u,
+     1520263895u,
+     1u,
+     65520u,
+     0u,
+     3881626142u,
+     1u,
+     32768u,
+     0u,
+     2219396104u,
+     0u,
+     3u,
+     0u,
+     1520263895u,
+     1u,
+     65520u,
+     0u,
+     3881626142u,
+     1u,
+     32768u,
+     0u,
+     2219396104u,
+     81920,
+     6144u,
+     1461640598,
+     773328988,
+     1972337091,
+     22u,
+     1900455105u,
+     {strike_retarget_game, 0},
+     193u,
+     164u,
+     70u,
+     113u,
+     1,
+     true,
+     141u,
+     true,
+     62u,
+     true,
+     17u,
+     true,
+     125u,
+     12,
+     11,
+     9,
+     9},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct StrikeRetargetChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr StrikeRetargetChange strike_retarget_changes[] = {
+    {strike_retarget_order, 34, 0x00}, {strike_retarget_order, 35, 0x00},
+    {strike_retarget_order, 36, 0x64}, {strike_retarget_order, 37, 0x00},
+    {strike_retarget_order, 38, 0x00}, {strike_retarget_order, 39, 0x00},
+    {strike_retarget_order, 40, 0x40}, {strike_retarget_order, 41, 0x00},
+    {strike_retarget_order, 42, 0x00}, {strike_retarget_order, 43, 0x00},
+    {strike_retarget_order, 44, 0x96}, {strike_retarget_order, 78, 0x11},
+    {strike_retarget_order, 34, 0x00}, {strike_retarget_order, 35, 0x00},
+    {strike_retarget_order, 36, 0x64}, {strike_retarget_order, 38, 0x00},
+    {strike_retarget_order, 39, 0x00}, {strike_retarget_order, 40, 0x40},
+    {strike_retarget_order, 41, 0x00}, {strike_retarget_order, 42, 0x00},
+    {strike_retarget_order, 43, 0x00}, {strike_retarget_order, 44, 0x96},
+    {strike_retarget_order, 45, 0x00},
+};
+
+enum StrikeRetargetCalled : uint8_t {
+    strike_retarget_calls_alloc,
+    strike_retarget_calls_free,
+    strike_retarget_calls_name,
+    strike_retarget_calls_ctor,
+    strike_retarget_calls_destroy,
+    strike_retarget_calls_queue_head,
+    strike_retarget_calls_queue_tail,
+    strike_retarget_calls_sleep,
+    strike_retarget_calls_bind,
+    strike_retarget_calls_span,
+    strike_retarget_calls_squad,
+    strike_retarget_calls_pick,
+    strike_retarget_calls_chosen,
+    strike_retarget_calls_flight,
+    strike_retarget_calls_weapon,
+    strike_retarget_calls_set_busy,
+    strike_retarget_calls_clear_busy,
+    strike_retarget_calls_store_aim,
+    strike_retarget_calls_write_aim,
+    strike_retarget_calls_aim_ground,
+    strike_retarget_calls_move_at,
+    strike_retarget_calls_move_bound,
+    strike_retarget_calls_attack,
+    strike_retarget_calls_radius,
+    strike_retarget_calls_heading,
+    strike_retarget_calls_height,
+    strike_retarget_calls_face
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct StrikeRetargetCall {
+    StrikeRetargetCalled called{};
+    uint8_t argument_count{};
+    StrikeRetargetRef arguments[4]{};
+    StrikeRetargetRef result{};
+};
+
+inline constexpr StrikeRetargetCall strike_retarget_calls[] = {
+    {strike_retarget_calls_span, 3, {{strike_retarget_unit, 0}, {-1, 1}, {-1, 5}}, {-1, 0}},
+    {strike_retarget_calls_weapon, 1, {{strike_retarget_unit, 0}}, {-1, 2501312001}},
+    {strike_retarget_calls_write_aim,
+     3,
+     {{strike_retarget_unit, 0}, {strike_retarget_order, 34}, {-1, 1}},
+     {-1, 0}},
+    {strike_retarget_calls_weapon, 1, {{strike_retarget_unit, 0}}, {-1, 2501312001}},
+    {strike_retarget_calls_alloc, 1, {{-1, 44}}, {strike_retarget_fresh, 0}},
+    {strike_retarget_calls_attack,
+     4,
+     {{strike_retarget_fresh, 0},
+      {strike_retarget_order, 0},
+      {-2, 0},
+      {strike_retarget_target_motion, 8}},
+     {strike_retarget_fresh, 0}},
+    {strike_retarget_calls_face, 2, {{strike_retarget_fresh, 0}, {-1, 13596}}, {-1, 0}},
+    {strike_retarget_calls_bind,
+     2,
+     {{strike_retarget_order, 0}, {strike_retarget_fresh, 0}},
+     {-1, 0}},
+    {strike_retarget_calls_sleep, 2, {{strike_retarget_order, 0}, {-1, 7}}, {-1, 0}},
+    {strike_retarget_calls_span, 3, {{strike_retarget_unit, 0}, {-1, 1}, {-1, 5}}, {-1, 0}},
+    {strike_retarget_calls_set_busy, 2, {{strike_retarget_unit, 0}, {-1, 3}}, {-1, 0}},
+    {strike_retarget_calls_weapon, 1, {{strike_retarget_unit, 0}}, {-1, 2780284928}},
+    {strike_retarget_calls_clear_busy, 2, {{strike_retarget_unit, 0}, {-1, 2780284928}}, {-1, 0}},
+    {strike_retarget_calls_weapon, 1, {{strike_retarget_unit, 0}}, {-1, 2780284928}},
+    {strike_retarget_calls_store_aim,
+     3,
+     {{strike_retarget_unit, 0}, {strike_retarget_target, 0}, {-1, 0}},
+     {-1, 0}},
+    {strike_retarget_calls_weapon, 1, {{strike_retarget_unit, 0}}, {-1, 2780284928}},
+    {strike_retarget_calls_write_aim,
+     3,
+     {{strike_retarget_unit, 0}, {strike_retarget_order, 34}, {-1, 0}},
+     {-1, 0}},
+    {strike_retarget_calls_sleep, 2, {{strike_retarget_order, 0}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases mxwxqmnhmr.
+
+/// One row for each row of strike_retarget_calls: the words of the points the call was given, and the script
+/// name a lookup asked for (1 seek, 2 formation, 3 step-out, 4 evade).
+struct StrikeRetargetCallExtra {
+    int32_t words[6]{};
+    uint8_t name{};
+};
+
+inline constexpr StrikeRetargetCallExtra strike_retarget_call_extras[] = {
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{250287976, 232130137, 1957994, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{6679920, 4194304, 9865360, 1182440734, -196142716, -1341933894}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+    {{7520910, 119488175, 180988003, 0, 0, 0}, 0},
+    {{0, 0, 0, 0, 0, 0}, 0},
+};
+
 // Reference cases, generated: set stvpkyhzzs, 16 cases. Do not edit by hand.
 enum VtolBearingBuffer : int8_t { vtol_bearing_unit, vtol_bearing_target };
 
@@ -13933,6 +14876,7 @@ constexpr Ref number(int64_t value) {
 }
 
 struct World {
+    const StrikePoint* weapon_point{};
     KingdomsGame game{};
     KingdomsUnit units[4]{};
     KingdomsUnitDef def{};
@@ -14236,12 +15180,15 @@ void on_store_aim(void* context, KingdomsUnit& unit, KingdomsUnit* subject, uint
     check_arg(w, *row, 2, number(static_cast<int32_t>(slot)));
 }
 
-void on_write_aim(void* context, KingdomsUnit& unit, const StrikePoint& point, uint32_t slot) {
+void on_write_aim(void* context, KingdomsUnit& unit, StrikePoint& point, uint32_t slot) {
     World& w = world_of(context);
     const Row* row = expect(w, k_write_aim);
     check_arg(w, *row, 0, unit_ref(w, &unit));
     check_point(w, *row, 0, point);
     check_arg(w, *row, 2, number(static_cast<int32_t>(slot)));
+    if (w.weapon_point != nullptr) {
+        point = *w.weapon_point;
+    }
 }
 
 void on_aim_ground(void* context, KingdomsUnit& unit, const StrikePoint& point, uint32_t slot) {
@@ -14730,9 +15677,11 @@ bool run_case(
     const Case& c,
     const Call* calls,
     const Change* changes,
-    const Extra* extras
+    const Extra* extras,
+    const StrikePoint* weapon_point = nullptr
 ) {
     load_case(w, c);
+    w.weapon_point = weapon_point;
     w.case_name = c.name;
     w.case_flags = c.flags;
     w.failed = false;
@@ -14859,13 +15808,14 @@ void run_all(
     size_t count,
     const Call* calls,
     const Change* changes,
-    const Extra* extras
+    const Extra* extras,
+    const StrikePoint* weapon_point = nullptr
 ) {
     std::printf("%s: %zu recorded cases\n", label, count);
     size_t bad = 0;
     for (size_t i = 0; i < count; ++i) {
         g_current_case = cases[i].name;
-        if (!run_case(g_world, routine, cases[i], calls, changes, extras)) {
+        if (!run_case(g_world, routine, cases[i], calls, changes, extras, weapon_point)) {
             ++bad;
         }
     }
@@ -15122,6 +16072,29 @@ int main() {
         air_ground_calls,
         air_ground_changes,
         air_ground_call_extras
+    );
+
+    // The same weapon point output supplied to both reference routines during recording.
+    constexpr StrikePoint retarget{100 << 16, 64 << 16, 150 << 16};
+    run_all(
+        "hover with updated aim",
+        ground,
+        hover_retarget_cases,
+        sizeof hover_retarget_cases / sizeof hover_retarget_cases[0],
+        hover_retarget_calls,
+        hover_retarget_changes,
+        hover_retarget_call_extras,
+        &retarget
+    );
+    run_all(
+        "strike with updated aim",
+        strike,
+        strike_retarget_cases,
+        sizeof strike_retarget_cases / sizeof strike_retarget_cases[0],
+        strike_retarget_calls,
+        strike_retarget_changes,
+        strike_retarget_call_extras,
+        &retarget
     );
 #ifndef _WIN32
     test_exact_stores();

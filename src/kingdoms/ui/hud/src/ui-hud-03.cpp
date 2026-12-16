@@ -721,9 +721,6 @@ void info_resource_controls(
     }
 }
 
-namespace {
-
-/// Runs the desktop's help line through the display's text service.
 void info_desktop_help(
     KingdomsWindow& desktop,
     const KingdomsUnit* unit,
@@ -761,8 +758,6 @@ void info_desktop_help(
     }
     gui::gui_set_widget_text(desktop, text, records);
 }
-
-} // namespace
 
 void ui_hud_update_unit_info_text(
     BottomBar& bar, const KingdomsGame& game, const InfoHooks& hooks

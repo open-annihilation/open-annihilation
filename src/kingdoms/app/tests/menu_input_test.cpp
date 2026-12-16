@@ -621,6 +621,21 @@ void the_input_file_is_read_step_by_step() {
             !read_input_script(std::string(R"({"steps":[],"moves":)") + bad + "}").problem.empty()
         );
     OA_CHECK(read_input_script(R"({"steps": []})").problem.empty());
+    OA_CHECK(!read_input_script(R"({"steps":[]})").sides);
+    const auto sides =
+        read_input_script(R"({"steps":[],"sides":{"player":"Veruna","computer":"Zhon"}})");
+    OA_CHECK(sides.problem.empty());
+    OA_CHECK(sides.sides && sides.sides->player == "Veruna" && sides.sides->computer == "Zhon");
+    for (const auto* bad :
+         {"null",
+          "[]",
+          "{}",
+          R"({"player":"Taros"})",
+          R"({"player":true,"computer":"Zhon"})",
+          R"({"player":"Zhon","computer":""})"})
+        OA_CHECK(
+            !read_input_script(std::string(R"({"steps":[],"sides":)") + bad + "}").problem.empty()
+        );
     const auto visible = read_input_script(R"({"select_visible":true,"steps":[]})");
     OA_CHECK(visible.problem.empty() && visible.select_visible);
     OA_CHECK(!read_input_script(R"({"select_visible":"yes","steps":[]})").problem.empty());

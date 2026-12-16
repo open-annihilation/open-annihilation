@@ -552,6 +552,17 @@ late_seek(KingdomsUnit& unit, KingdomsOrder& order, OrderQueueEnv& env, const Ai
     return (target.flags & k_unit_class_mask) == 0;
 }
 
+/// The spell updates the point in the packed order. Pass an aligned copy to the callback.
+void update_order_aim(
+    const AirHooks& hooks, KingdomsUnit& unit, KingdomsOrder& order, uint32_t slot
+) {
+    StrikePoint point{order.pos_x, order.pos_y, order.pos_z};
+    need(hooks.write_aim, "write_aim")(hooks.context, unit, point, slot);
+    order.pos_x = point.x;
+    order.pos_y = point.y;
+    order.pos_z = point.z;
+}
+
 void copy_position(KingdomsOrder& order, const KingdomsUnit& from) noexcept {
     order.pos_x = from.pos_x;
     order.pos_y = from.pos_y;
@@ -778,8 +789,7 @@ int32_t strike_state_two(
 ) {
     const uint32_t aim_slot =
         need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit) & 0xffu;
-    const StrikePoint aim{order.pos_x, order.pos_y, order.pos_z};
-    need(hooks.write_aim, "write_aim")(hooks.context, unit, aim, aim_slot);
+    update_order_aim(hooks, unit, order, aim_slot);
     if (unit.stage >= k_stage_step) {
         if (order.extra != 0 && draw(random_state, k_draw_coin) == 0) {
             const int32_t replaced = chosen_or_continue(unit, order, hooks);
@@ -931,8 +941,7 @@ int32_t strike_body(
         need(hooks.store_aim, "store_aim")(hooks.context, unit, target, stored);
         const uint32_t aimed =
             need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit) & 0xffu;
-        const StrikePoint aim{order.pos_x, order.pos_y, order.pos_z};
-        need(hooks.write_aim, "write_aim")(hooks.context, unit, aim, aimed);
+        update_order_aim(hooks, unit, order, aimed);
         sleep_for(hooks, order, k_sleep_one);
         return 1;
     }
@@ -1021,8 +1030,7 @@ int32_t ground_case_three(
     if (target != nullptr) {
         const uint32_t slot =
             need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit) & 0xffu;
-        const StrikePoint aim{order.pos_x, order.pos_y, order.pos_z};
-        need(hooks.write_aim, "write_aim")(hooks.context, unit, aim, slot);
+        update_order_aim(hooks, unit, order, slot);
     }
     uint32_t heading_word = oa::base::game_math::direction(
         sub32(unit.pos_x, order.pos_x), sub32(unit.pos_z, order.pos_z)
@@ -1144,8 +1152,7 @@ int32_t ground_body(
         need(hooks.store_aim, "store_aim")(hooks.context, unit, target, stored);
         const uint32_t aimed =
             need(hooks.selected_weapon, "selected_weapon")(hooks.context, unit) & 0xffu;
-        const StrikePoint aim{order.pos_x, order.pos_y, order.pos_z};
-        need(hooks.write_aim, "write_aim")(hooks.context, unit, aim, aimed);
+        update_order_aim(hooks, unit, order, aimed);
         return 1;
     }
     if (order.state == 3) {

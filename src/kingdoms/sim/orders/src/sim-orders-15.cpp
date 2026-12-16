@@ -4,6 +4,7 @@
 // The order object and the queue on a unit.
 
 #include "oa/kingdoms/sim/orders.hpp"
+#include "unit_callback.hpp"
 #include "oa/kingdoms/sim/orders/flying_goal.hpp"
 #include "oa/kingdoms/sim/movement/goals.hpp"
 
@@ -162,37 +163,58 @@ void link_callback(OrderQueueEnv& env, KingdomsOrder& order, KingdomsUnit* unit)
     order.link_next = link.extra;
 }
 
-void unlink_callback(OrderQueueEnv& env, KingdomsOrder& order) noexcept {
-    KingdomsUnit* unit = unit_from_token(env, order.target);
-    if (unit == nullptr) {
-        order.target = 0;
-        order.link_next = 0;
+/// Resolves a link anew after any call that can change the list.
+UnitCallbackNode read_link(const OrderQueueEnv& env, oa_ref32 token) noexcept {
+    std::span<const KingdomsOrder> orders;
+    if (env.orders && env.orders->orders)
+        orders = {env.orders->orders, env.orders->capacity};
+    return callbacks::read(orders, env.goals, token);
+}
+
+/// Writes the two chain words without changing the owning object.
+void store_link(OrderQueueEnv& env, oa_ref32 token, const UnitCallbackNode& link) noexcept {
+    if (token & callbacks::flying) {
+        std::memcpy(callbacks::goal_link(env.goals, token), &link, sizeof link);
+    } else {
+        auto& order = must(order_from_slot(env, token), "order link");
+        order.target = link.unit;
+        order.link_next = link.extra;
+    }
+}
+
+/// Splices out the link from the watched unit, including a goal or order predecessor.
+void unlink_callback(OrderQueueEnv& env, oa_ref32 self, UnitCallbackNode& link) noexcept {
+    if (!link.unit)
         return;
-    }
-    const uint32_t self = order_slot(env, &order);
-    // The link to rewrite is the unit's list head or the previous order's
-    // next field; both records are packed, so each is written as a field.
-    KingdomsOrder* previous = nullptr;
-    uint32_t cursor = unit->callback_list;
-    while (cursor != self) {
-        if (cursor == 0) {
-            order.target = 0;
-            order.link_next = 0;
-            return;
+    if (auto* unit = unit_from_token(env, link.unit)) {
+        oa_ref32 previous = 0;
+        auto cursor = unit->callback_list;
+        while (cursor && cursor != self) {
+            previous = cursor;
+            cursor = read_link(env, cursor).extra;
         }
-        KingdomsOrder* node = order_from_slot(env, cursor);
-        if (node == nullptr) {
-            not_implemented("order link");
+        if (cursor) {
+            if (previous) {
+                auto before = read_link(env, previous);
+                before.extra = link.extra;
+                store_link(env, previous, before);
+            } else {
+                unit->callback_list = link.extra;
+            }
         }
-        previous = node;
-        cursor = node->link_next;
     }
-    if (previous != nullptr)
-        previous->link_next = order.link_next;
-    else
-        unit->callback_list = order.link_next;
-    order.target = 0;
-    order.link_next = 0;
+    link.unit = 0;
+    link.extra = 0;
+}
+
+/// Detaches the callback kept inside an order.
+void unlink_callback(OrderQueueEnv& env, KingdomsOrder& order) noexcept {
+    if (!order.target)
+        return;
+    UnitCallbackNode link{order.callback_method, order.target, order.link_next, order.self};
+    unlink_callback(env, order_slot(env, &order), link);
+    order.target = link.unit;
+    order.link_next = link.extra;
 }
 
 void clear_callback(OrderQueueEnv& env, KingdomsOrder& order) noexcept {
@@ -498,6 +520,34 @@ movement::AirborneLink& make_unit_link(
     link.tail = object;
     boneyards_link_object_by_flags(link, self, unit, target);
     return link;
+}
+
+void rebind_flying_goal_link(
+    OrderQueueEnv& env, oa_ref32 goal, movement::AirborneLink& link, KingdomsUnit* target
+) noexcept {
+    struct Binding {
+        OrderQueueEnv& queue;
+        oa_ref32 self;
+    } binding{env, callbacks::flying | goal};
+
+    RebindHooks hooks{};
+    hooks.context = &binding;
+    hooks.detach = [](void* owner, UnitCallbackNode& node) {
+        auto& active = *static_cast<Binding*>(owner);
+        unlink_callback(active.queue, active.self, node);
+    };
+    hooks.attach = [](void* owner, UnitCallbackNode& node, KingdomsUnit* unit) {
+        auto& active = *static_cast<Binding*>(owner);
+        boneyards_link_object_by_flags(node, active.self, unit, unit_token(active.queue, unit));
+    };
+    sim_rebind_if_alive(link, target, hooks);
+}
+
+void unlink_flying_goal(OrderQueueEnv& env, oa_ref32 goal) noexcept {
+    const auto token = callbacks::flying | goal;
+    auto link = read_link(env, token);
+    unlink_callback(env, token, link);
+    store_link(env, token, link);
 }
 
 StoredFlyingGoal take_flying_goal(GoalStore* store) {
@@ -1304,17 +1354,22 @@ void sim_clear_unit_callbacks(
 ) {
     constexpr int32_t lost_target = 8;
     while (unit.callback_list) {
-        auto* order = order_from_slot(env, unit.callback_list);
-        if (!order || unit_from_token(env, order->target) != &unit)
+        auto token = unit.callback_list;
+        if (unit_from_token(env, read_link(env, token).unit) != &unit)
             not_implemented("order callback link");
         oa::sim::unit_events::notify_and_unlink(
-            *order,
-            [](const KingdomsOrder& current) { return current.target; },
-            [&](KingdomsOrder& current) {
-                if (current.self)
-                    need(notify, "notify order")(env.hooks.context, current.self, lost_target);
+            token,
+            [&](oa_ref32 current) { return read_link(env, current).unit; },
+            [&](oa_ref32 current) {
+                const auto object = read_link(env, current).tail;
+                if (object)
+                    need(notify, "notify order")(env.hooks.context, object, lost_target);
             },
-            [&](KingdomsOrder& current) { unlink_callback(env, current); }
+            [&](oa_ref32 current) {
+                auto link = read_link(env, current);
+                unlink_callback(env, current, link);
+                store_link(env, current, link);
+            }
         );
     }
 }

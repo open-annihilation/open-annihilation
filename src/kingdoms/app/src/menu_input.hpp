@@ -25,11 +25,16 @@
 #include <vector>
 
 namespace oa::kingdoms {
-struct KingdomsPlayer;
+struct KingdomsGame;
+struct KingdomsUnit;
 struct KingdomsUnitDef;
 
 namespace present::surface {
 class Frame;
+}
+
+namespace data::defs_units {
+struct LoadedWeapon;
 }
 
 namespace data::defs_effects {
@@ -39,6 +44,8 @@ class AnimationCache;
 
 namespace oa::kingdoms::ui::hud {
 struct InfoHooks;
+struct BattleFrameHooks;
+struct HudSelection;
 } // namespace oa::kingdoms::ui::hud
 
 namespace oa::kingdoms::app {
@@ -153,16 +160,29 @@ class MenuInput {
     static void
     center_result(oa::formats::gui::Widget& desktop, const present::surface::Frame& frame);
 
+    /// The match's packed selection and services used by the command buttons.
+    struct Orders {
+        const ui::hud::HudSelection& selection;
+        std::span<const KingdomsUnit> units;
+        std::span<const KingdomsUnit* const> selected;
+        std::span<const data::defs_units::LoadedWeapon> weapons;
+        const ui::hud::BattleFrameHooks& battle;
+    };
+
     /// Applies the HUD's selection and resource state to the installed unit panel.
     /// @param[in,out] root installed InGameDesktop and panel descriptions
-    /// @param player local seat
+    /// @param game live seats and local resource history
+    /// @param inspected hovered or single selected unit
+    /// @param playfield whether the pointer is over the battle view
     /// @param info match resource history service
-    /// @param selected whether a local unit is selected
+    /// @param orders selected units and their command menu services
     static void update_unit_menu(
         oa::formats::gui::Widget& root,
-        const KingdomsPlayer& player,
+        const KingdomsGame& game,
+        const KingdomsUnit* inspected,
+        bool playfield,
         ui::hud::InfoHooks info,
-        bool selected
+        const Orders& orders
     );
 
     /// Rebuilds the battle desktop's build menu for a single selected builder.

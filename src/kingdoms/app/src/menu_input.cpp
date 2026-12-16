@@ -21,11 +21,14 @@
 #include "oa/kingdoms/ui/gui/window.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/hud/unit_card.hpp"
+#include "oa/kingdoms/ui/hud/selection.hpp"
+#include "oa/kingdoms/data/defs_units.hpp"
 
 #include <algorithm>
 #include <filesystem>
 #include <cstring>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 namespace oa::kingdoms::app {
@@ -244,6 +247,52 @@ struct MenuInput::Records {
     [[nodiscard]] gui::DesktopRecords desk() const noexcept {
         return gui::DesktopRecords{store, hooks, desktop};
     }
+
+    struct Image {
+        formats::gui::Frame frame{};
+        int32_t references{1};
+    };
+
+    std::vector<Image> images{};
+
+    /// State images on both the command panel and the builder grid.
+    void allocate_frames(KingdomsWindow& window) {
+        const auto size = static_cast<uint32_t>(window.state_count) * 4u;
+        window.frame_begin = allocate(size);
+        window.frame_cap = window.frame_end = window.frame_begin + size;
+        std::memset(at(window.frame_begin), 0xff, size);
+    }
+
+    int32_t image(const char* path, int32_t mode) {
+        auto& frame = images.emplace_back().frame;
+        frame.gaf.text = path;
+        frame.flag = mode;
+        return static_cast<int32_t>(images.size() - 1);
+    }
+
+    template <class Owner>
+    static void bind_images(gui::ToolkitHooks& hooks) {
+        hooks.create_text = [](void* p, const char* caption, int32_t) {
+            auto& labels = static_cast<Owner*>(p)->windows.helps;
+            labels.emplace_back(caption);
+            return static_cast<int32_t>(labels.size() - 1);
+        };
+        hooks.add_image = [](void* p, int32_t image) {
+            ++static_cast<Owner*>(p)->windows.images.at(static_cast<size_t>(image)).references;
+        };
+        hooks.release_image = [](void* p, int32_t image) {
+            auto& entry = static_cast<Owner*>(p)->windows.images.at(static_cast<size_t>(image));
+            if (!--entry.references)
+                entry.frame = {};
+        };
+    }
+
+    void update_orders(
+        const Orders& orders,
+        const ui::hud::CardHooks& card,
+        oa::formats::gui::Widget& menu,
+        std::span<const oa_ref32> children
+    );
 
     // --- Lookups -------------------------------------------------------------
 
@@ -563,6 +612,9 @@ struct MenuInput::Records {
                 self.edit_name(self.record<KingdomsSingleEdit>(slot), '\b');
         };
         store.context = this;
+        store.allocate = [](void* context, uint32_t count) {
+            return static_cast<Records*>(context)->allocate(count);
+        };
         store.bytes = [](void* context, oa_ref32 reference) -> uint8_t* {
             return static_cast<Records*>(context)->at(reference);
         };
@@ -759,13 +811,6 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
         hud::CommandUi ui{};
         hud::BattleDisplay display{};
 
-        struct Image {
-            widgets::Frame frame{};
-            int32_t references{1};
-        };
-
-        std::vector<Image> images{};
-
         static Controls& from(void* p) { return *static_cast<Controls*>(p); }
 
         int32_t open(KingdomsGafFile& file, const char* path) {
@@ -814,19 +859,7 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
         state.panel.width = current.width;
         state.panel.height = current.height;
     };
-    ui.hooks.create_text = [](void* p, const char* caption, int32_t) {
-        auto& labels = Controls::from(p).windows.helps;
-        labels.emplace_back(caption);
-        return static_cast<int32_t>(labels.size() - 1);
-    };
-    ui.hooks.add_image = [](void* p, int32_t image) {
-        ++Controls::from(p).images.at(static_cast<size_t>(image)).references;
-    };
-    ui.hooks.release_image = [](void* p, int32_t image) {
-        auto& entry = Controls::from(p).images.at(static_cast<size_t>(image));
-        if (!--entry.references)
-            entry.frame = {};
-    };
+    Records::bind_images<Controls>(ui.hooks);
     auto& display = controls.display;
     display.records = {ui.store, ui.hooks, records.desktop};
     display.text.context = display.hooks.context = &controls;
@@ -834,10 +867,7 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
         auto& state = Controls::from(p);
         const auto& widget = state.panel.children.back();
         state.windows.fill_window(*button, widget, 0);
-        const auto bytes = static_cast<uint32_t>(widget.state_count) * 4u;
-        button->frame_begin = state.windows.allocate(bytes);
-        button->frame_cap = button->frame_end = button->frame_begin + bytes;
-        std::memset(state.windows.at(button->frame_begin), 0xff, bytes);
+        state.windows.allocate_frames(*button);
     };
     display.hooks.label = [](void* p, const char* key) -> const char* {
         return data::languages::translate(&Controls::from(p).labels, key);
@@ -903,11 +933,7 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
         return file ? static_cast<int32_t>(file->bytes.size()) : 0;
     };
     info.card.load_picture = [](void* p, const char* path, int32_t mode) {
-        auto& images = Controls::from(p).images;
-        auto& frame = images.emplace_back().frame;
-        frame.gaf.text = path;
-        frame.flag = mode;
-        return static_cast<int32_t>(images.size() - 1);
+        return Controls::from(p).windows.image(path, mode);
     };
     info.load = [](void* p, KingdomsGafFile& file, const char* path) {
         return Controls::from(p).open(file, path);
@@ -950,7 +976,7 @@ std::unique_ptr<MenuInput> MenuInput::update_build_menu(
         for (int32_t state = 0; state < child.state_count; ++state) {
             const auto image = access.image_at(child, state);
             if (image >= 0)
-                widget.frames.push_back(controls.images.at(static_cast<size_t>(image)).frame);
+                widget.frames.push_back(records.images.at(static_cast<size_t>(image)).frame);
         }
     }
     return desktop;
@@ -970,11 +996,165 @@ std::string MenuInput::choose_build(const MenuEvent& event, std::string& pressed
     return {};
 }
 
+/// Fold the selected slots into the installed UnitMenu using the HUD's command rules.
+void MenuInput::Records::update_orders(
+    const Orders& orders,
+    const ui::hud::CardHooks& card,
+    oa::formats::gui::Widget& menu,
+    std::span<const oa_ref32> children
+) {
+    namespace hud = ui::hud;
+
+    struct Panel {
+        Records& windows;
+        const Orders& orders;
+        hud::CommandUi ui{};
+        oa_ref32 lock{};
+
+        static Panel& from(void* owner) { return *static_cast<Panel*>(owner); }
+    } state{*this, orders};
+
+    auto& ui = state.ui;
+    ui.context = ui.hooks.context = &state;
+    ui.store = store;
+    ui.lock = [](void* owner) {
+        auto& current = Panel::from(owner);
+        const auto& battle = current.orders.battle;
+        current.lock = battle.text_lock(battle.context);
+        battle.enter(battle.context, current.lock);
+        return current.windows.desktop;
+    };
+    ui.unlock = [](void* owner) {
+        auto& current = Panel::from(owner);
+        const auto& battle = current.orders.battle;
+        battle.leave(battle.context, current.lock);
+    };
+    bind_images<Panel>(ui.hooks);
+
+    // The match stores definition and spell indices in separate tables. Rebase each
+    // selected record into the toolkit's byte store for the duration of its merge.
+    constexpr size_t slots = std::extent_v<decltype(KingdomsUnit::weapons)>;
+    constexpr size_t name_capacity = 256;
+    bytes.resize(
+        bytes.size() + sizeof(KingdomsUnitDef) +
+        slots * (sizeof(KingdomsWeapon) + 4 * name_capacity + sizeof(KingdomsWeapon::name) + 64)
+    );
+    const auto prepare =
+        [&](auto&& self, const formats::gui::Widget& widget, oa_ref32 ref) -> void {
+        auto& child = record<KingdomsWindow>(ref);
+        if (child.state_count > 0)
+            allocate_frames(child);
+        if (!widget.children.empty()) {
+            const auto nested = add_children(ref, widget);
+            for (size_t i = 0; i < nested.size(); ++i)
+                self(self, widget.children[i], nested[i]);
+        }
+    };
+    for (size_t i = 0; i < children.size(); ++i)
+        prepare(prepare, menu.children[i], children[i]);
+    auto& screen = record<KingdomsWindow>(panel);
+    hud::SummaryHooks artwork{};
+    artwork.context = &state;
+    artwork.image = [](void* owner,
+                       oa_ref32 display,
+                       int32_t width,
+                       int32_t height,
+                       oa_ref32 picture,
+                       uint32_t mode) -> int32_t {
+        auto& windows = Panel::from(owner).windows;
+        if (!picture)
+            return -1;
+        if (display != windows.desktop || width != 32 || height != 32)
+            throw std::runtime_error("Unsupported spell button size or display.");
+        const auto* name = windows.store.name_text(&windows, picture);
+        const auto path = std::string("weaponpic\\") + name + ".jpg";
+        return windows.image(path.c_str(), static_cast<int32_t>(mode));
+    };
+    hud::CommandSummary summary{};
+    hud::ui_hud_reset_selected_orders(summary, &screen);
+    const auto definition = allocate(sizeof(KingdomsUnitDef));
+    const auto spells = allocate(slots * sizeof(KingdomsWeapon));
+    const auto names = allocate(slots * 4 * name_capacity);
+    for (const auto* selected : orders.selected) {
+        KingdomsUnit unit = *selected;
+        record<KingdomsUnitDef>(definition) = *card.definition(card.context, unit.def);
+        unit.def = definition;
+        oa_ref32 next = names;
+        const auto bind_name = [&](const std::string& name) -> oa_ref32 {
+            if (name.empty())
+                return 0;
+            if (name.size() >= name_capacity)
+                throw std::runtime_error("Spell button name exceeds the file field.");
+            const auto ref = next;
+            std::memcpy(at(ref), name.c_str(), name.size() + 1);
+            next += name_capacity;
+            return ref;
+        };
+        for (size_t i = 0; i < slots; ++i) {
+            auto& slot = unit.weapons[i];
+            const oa_ref32 link = slot.weapon;
+            if (!link)
+                continue;
+            if (link > orders.weapons.size())
+                throw std::runtime_error("Missing spell button definition.");
+            const auto& assets = orders.weapons[link - 1].assets;
+            slot.weapon = spells + static_cast<oa_ref32>(i * sizeof(KingdomsWeapon));
+            auto& spell = record<KingdomsWeapon>(slot.weapon);
+            spell = orders.battle.weapon(orders.battle.context, link);
+            spell.button_up = bind_name(assets.button_up);
+            spell.button_down = bind_name(assets.button_down);
+            spell.button_disabled = bind_name(assets.button_disabled);
+            spell.button_selected = bind_name(assets.button_selected);
+        }
+        hud::ui_hud_merge_selected_orders(summary, &screen, unit, ui, artwork);
+    }
+    hud::CommandMenuHooks commands{};
+    commands.context = &state;
+    commands.set_weapon_buttons = [](void* owner, hud::CommandSummary&, KingdomsWindow& root) {
+        auto& current = Panel::from(owner);
+        hud::CardHooks buttons{};
+        buttons.context = owner;
+        buttons.store = current.ui.store;
+        buttons.toolkit = current.ui.hooks;
+        buttons.selected_slot = [](void*, const hud::HudSelection& selection) -> uint16_t {
+            return selection.count == 1 ? selection.last_slot : 0;
+        };
+        buttons.mana_cost = [](void* source, oa_ref32 ref, const KingdomsUnit& unit) {
+            const auto& battle = Panel::from(source).orders.battle;
+            return battle.mana_per_shot(battle.context, battle.weapon(battle.context, ref), unit);
+        };
+        hud::ui_hud_set_weapon_buttons(
+            root, current.orders.selection, current.orders.units, buttons
+        );
+    };
+    hud::ui_hud_build_command_menu(summary, &screen, ui, commands);
+    const gui::ToolkitAccess access(ui.store, ui.hooks);
+    const auto apply =
+        [&](auto&& self, formats::gui::Widget& widget, KingdomsWindow& child) -> void {
+        widget.state = child.state_index;
+        widget.enabled = child.enabled;
+        for (int32_t face = 0; face < child.state_count; ++face) {
+            const auto handle = access.image_at(child, face);
+            if (handle < 0)
+                continue;
+            if (widget.frames.size() < static_cast<size_t>(child.state_count))
+                widget.frames.resize(static_cast<size_t>(child.state_count));
+            widget.frames[face] = images.at(static_cast<size_t>(handle)).frame;
+        }
+        for (size_t i = 0; i < widget.children.size(); ++i)
+            self(self, widget.children[i], *access.child_at(&child, static_cast<int32_t>(i)));
+    };
+    for (size_t i = 0; i < children.size(); ++i)
+        apply(apply, menu.children[i], record<KingdomsWindow>(children[i]));
+}
+
 void MenuInput::update_unit_menu(
     oa::formats::gui::Widget& root,
-    const KingdomsPlayer& player,
+    const KingdomsGame& game,
+    const KingdomsUnit* inspected,
+    bool playfield,
     ui::hud::InfoHooks info,
-    bool selected
+    const Orders& orders
 ) {
     MenuInput desktop(root);
     auto& records = *desktop.records_;
@@ -984,7 +1164,9 @@ void MenuInput::update_unit_menu(
             continue;
         const auto ref = records.controls[i].window;
         const auto children = records.add_children(ref, menu);
-        if (!selected) {
+        if (!orders.selected.empty()) {
+            records.update_orders(orders, info.card, menu, children);
+        } else {
             ui::hud::CommandUi commands{};
             commands.store = records.store;
             commands.hooks = records.hooks;
@@ -1016,6 +1198,12 @@ void MenuInput::update_unit_menu(
             labels.emplace_back(text);
             return static_cast<int32_t>(labels.size() - 1);
         };
+        if (playfield) {
+            auto& screen = records.record<KingdomsWindow>(records.panel);
+            ui::hud::info_desktop_help(screen, inspected, game, windows, info);
+            if (screen.help_text >= 0)
+                records.help_text = records.helps.at(static_cast<size_t>(screen.help_text));
+        }
         info.card.context = &controls;
         info.card.caption =
             [](void* context, KingdomsWindow& window, const char* text, int32_t style) {
@@ -1031,7 +1219,9 @@ void MenuInput::update_unit_menu(
                 caption.text.length = static_cast<int32_t>(caption.text.text.size());
                 caption.alignment = style;
             };
-        ui::hud::info_resource_controls(records.record<KingdomsWindow>(ref), player, windows, info);
+        ui::hud::info_resource_controls(
+            records.record<KingdomsWindow>(ref), game.players[game.local_seat], windows, info
+        );
         menu.state = records.record<KingdomsWindow>(ref).state_index;
         for (size_t j = 0; j < children.size(); ++j) {
             const auto& window = records.record<KingdomsWindow>(children[j]);

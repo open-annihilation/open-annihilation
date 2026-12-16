@@ -30,9 +30,9 @@ FRAMES = {
                 "27bef014b3c042ce000d23470a2e69e8f2c9b4d5902f243e9e91c11e8c9ab581"),
     "ruins": (6000, 277, "fa453e52f0af43010c3b8b14b42a5c05071413e3360afec9367083a5e0230042",
               "bd5ebd0be01768b11610c724f6d82cebb0f97e32db6c502c3c6bbf84d8e4525b"),
-    "Victory": (4530, None, "ebdb017390c6b6f38d81192b7cb474d7857380629ea56d6be85de3e74d650bf0",
+    "Victory": (4530, None, "2788566e5d430117c684b6a537b5e3e101b9f356dc3581fd4ff5faeb2404dc4e",
                 "d22a28509b58b1ff85118c7c3e93d190712a1fc8997c15bb875c70905e0173e1"),
-    "Defeat": (4980, None, "ccc6315e555c7cd26589c15e19aee8ba7be5f241cef4b010dadc628053639976",
+    "Defeat": (4980, None, "717d1af93fc285c0d779a902e80c6b6b2c672612f993af035ebf1f09447bd49d",
                "8700d3f6a0697a1f652f8bc06ce5147b4fdb17adb85759420d2d41fc3fea7f53"),
 }
 
@@ -75,13 +75,19 @@ def battle_frame(name, orders, command):
             sys.exit(f"The fallen gate is still present\n{report}")
 
 
-def result(flight, command, victory):
+def result_orders(flight, victory):
     """Fight near the enemy monarch and leave a retreat after the expected end."""
     moves = json.loads(Path(flight).read_text(encoding="utf-8"))["moves"]
     retreat = moves.pop()
     retreat["tick"] = 5500
     if victory:
         moves[-1].update(x=142, build="ARAAT")
+    return moves, retreat
+
+
+def result(flight, command, victory):
+    """Stop on the first result even with a later order waiting."""
+    moves, retreat = result_orders(flight, victory)
     outcome, survivor, fallen = ("Victory", "54 ARAKING", "277") if victory else (
         "Defeat", "277 TARNECRO", "54")
     report = frame(command, outcome, [*moves, retreat], f"FINAL slot {survivor} ",

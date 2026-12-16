@@ -129,6 +129,8 @@ struct SpriteHooks {
     void (*draw)(void*, const formats::gaf::Frame*, int32_t, int32_t, uint8_t, int32_t, uint32_t){};
     /// Optional world submission with elevation. Without it, draw at the projected hotspot.
     void (*standing)(void*, const formats::gaf::Frame*, int32_t, int32_t, int32_t){};
+    /// Optional half-blended particle at its projected hotspot and original elevation.
+    void (*blended)(void*, const formats::gaf::Frame*, int32_t, int32_t, int32_t){};
 };
 
 /// Draws the current frame of a world sprite that has passed the camera and sight tests.

@@ -61,6 +61,7 @@
 #include "oa/kingdoms/ui/hud/radar.hpp"
 #include "oa/kingdoms/sim/movement/goals.hpp"
 #include "oa/kingdoms/sim/movement/vtol_goal.hpp"
+#include "oa/kingdoms/sim/orders/air_strike.hpp"
 #include "oa/kingdoms/sim/orders/flying_goal.hpp"
 #include "oa/kingdoms/sim/orders/vtol_flight.hpp"
 #include "oa/kingdoms/sim/orders/vtol_formation.hpp"
@@ -439,12 +440,16 @@ struct Setup {
     std::vector<std::unique_ptr<ShotLayer>> shot_layers{};
     size_t next_layer{};
     MatchPalette effect_colours{};
+    MatchPalette logo_colours{};
+    ui::gui::TextHooks message_text{};
     RadarRenderer radar_device{};
     present::view::ViewRadarHooks view_radar{};
     ui::hud::BattleView battle{game};
     ui::hud::DragView selection{};
     KingdomsUi label_ui{};
     PictureCache battle_fonts{};
+    InterfaceLabels battle_labels{};
+    bool pointer_received{};
     int32_t window_width{};
     int32_t window_height{};
     present::model::TextureFiles textures{};
@@ -585,6 +590,7 @@ struct Setup {
     effects::EnergyStore energy{{}, 0, {}, runtime_seed, {}};
     // The first slot is the circular list head. A new match has no live sprites.
     std::vector<effects::SpriteNode> sprite_nodes{{1, 1, {}}};
+    std::vector<oa_ref32> spare_sprites{};
     effects::WorldSprites world_sprites{{1, sprite_nodes}, 1};
     effects::WorldEffects world_effects{game, explosions, runtime_seed};
     std::vector<present::core::PicturePoint> bolt_points{};
@@ -2080,6 +2086,12 @@ void bind_model_effects(Setup& setup) {
     for (int32_t i = 0; i < setup.game.side_count; ++i) {
         auto& side = setup.game.sides[i];
         const auto& assets = setup.sides.assets[i];
+        if (side.logo) {
+            const auto file = setup.animations.open_gaf(
+                *setup.catalogue.files, assets.logo.file, setup.game.colorlogos_pcx
+            );
+            side.logo = setup.animations.find(file, assets.logo.frame);
+        }
         if (side.build_sparkle)
             side.build_sparkle =
                 animation(setup, assets.build_sparkle.file, assets.build_sparkle.frame);
@@ -2440,6 +2452,23 @@ void script_effect(void* owner, KingdomsUnit& unit, uint32_t piece, int32_t code
     hooks.vertices = [](void* context, oa_ref32 ref) -> const KingdomsPoint* {
         const auto links = static_cast<Source*>(context)->model.table().links;
         return links.vertices(links.context, ref);
+    };
+    hooks.picture = [](void* context, const KingdomsPoint& position, oa_ref32 art) {
+        auto& active = static_cast<Source*>(context)->state;
+        auto& list = active.world_sprites;
+        if (art && !list.returned) {
+            const auto offset = active.sprite_nodes.size() * sizeof(effects::SpriteNode);
+            if (offset > std::numeric_limits<oa_ref32>::max() - list.nodes.base)
+                records::not_implemented("world sprite address");
+            active.sprite_nodes.emplace_back();
+            active.spare_sprites.resize(active.sprite_nodes.size() - 1);
+            list.nodes.records = active.sprite_nodes;
+            list.available = active.spare_sprites;
+            list.available[list.returned++] = list.nodes.base + static_cast<oa_ref32>(offset);
+        }
+        effects::render_append_world_sprite(
+            list, {position.x, position.y, position.z}, art, active.world_effects.pictures
+        );
     };
     hooks.wake = [](void* context,
                     const KingdomsPoint& from,
@@ -3374,23 +3403,31 @@ void display_unit(Setup& active, const KingdomsUnit& unit) {
     present::model::render_draw_unit_models(active.scene, unit);
 }
 
-/// Read the local slot range used by the order service for the unit panel.
-void refresh_unit_panel(void* owner) {
-    auto& setup = match(owner);
+/// Visit the local selection in the order used for the command summary.
+template <class Visit>
+void visit_panel_units(const Setup& setup, Visit visit) {
     const auto& local = setup.game.players[setup.game.local_seat];
     const auto units =
         std::span(setup.slots).subspan(local.units_begin, local.units_end - local.units_begin + 1);
+    for (const auto& unit : units) {
+        constexpr auto mask = OA_KINGDOMS_UNIT_ALIVE | sim::orders::k_order_selected;
+        if ((unit.flags & (mask | sim::orders::k_order_held)) == mask) {
+            visit(unit);
+        }
+    }
+}
+
+/// Read the local slot range used by the order service for the unit panel.
+void refresh_unit_panel(void* owner) {
+    auto& setup = match(owner);
     auto& selection = setup.panel_selection;
     setup.pressed_build.clear();
     setup.selected_build.clear();
     selection = {};
-    for (const auto& unit : units) {
-        constexpr auto mask = OA_KINGDOMS_UNIT_ALIVE | sim::orders::k_order_selected;
-        if ((unit.flags & (mask | sim::orders::k_order_held)) == mask) {
-            ++selection.count;
-            selection.last_slot = unit.slot_index;
-        }
-    }
+    visit_panel_units(setup, [&](const KingdomsUnit& unit) {
+        ++selection.count;
+        selection.last_slot = unit.slot_index;
+    });
     if (setup.picture && setup.picture->select_visible)
         *setup.report << "Selected local units: " << selection.count << ".\n";
 }
@@ -3412,14 +3449,36 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
         setup.panel_root = std::move(root);
     }
     auto root = *setup.panel_root;
-    const auto& local = game.players[game.local_seat];
     ui::hud::InfoHooks info{};
     info.context = setup.status.hooks.context;
     info.pool = setup.status.hooks.pool;
     auto& frame = setup.software->frame;
     auto& cache = setup.panel_pictures;
     const auto& selection = setup.panel_selection;
-    MenuInput::update_unit_menu(root, local, info, selection.count != 0);
+    info.unit = [](void* owner, oa_ref32 link) -> const KingdomsUnit* {
+        return match(owner).pieces.hooks.unit_for_ref(owner, link);
+    };
+    info.card.context = &setup;
+    info.card.definition = setup.sight.definition;
+    info.card.lookup = setup.pieces.hooks.lookup_text;
+    const auto& area = setup.play_area;
+    const bool playfield = setup.pointer_received && game.mouse_x >= area.x1 &&
+                           game.mouse_x <= area.x2 && game.mouse_y >= area.y1 &&
+                           game.mouse_y <= area.y2 && !setup.battle_map->expanded;
+    const auto* inspected = playfield && game.hover_unit ? &setup.slots.at(game.hover_unit)
+                            : selection.count == 1       ? &setup.slots.at(selection.last_slot)
+                                                         : nullptr;
+    std::vector<const KingdomsUnit*> selected;
+    if (selection.count)
+        visit_panel_units(setup, [&](const KingdomsUnit& unit) { selected.push_back(&unit); });
+    MenuInput::update_unit_menu(
+        root,
+        game,
+        inspected,
+        playfield,
+        info,
+        {selection, setup.slots, selected, setup.types.weapons, setup.battle.hooks}
+    );
     setup.build_buttons.reset();
     if (selection.count == 1 && selection.last_slot) {
         const auto& builder = setup.slots.at(selection.last_slot);
@@ -3463,8 +3522,12 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
                 if (child.kind == formats::gui::Kind::group_box)
                     self(self, child, true);
                 else if (
-                    child.kind == formats::gui::Kind::static_widget &&
-                    (!grouped || same_name(child.name.text, "Static0"))
+                    (child.kind == formats::gui::Kind::static_widget ||
+                     child.kind == formats::gui::Kind::button ||
+                     child.kind == formats::gui::Kind::check_box ||
+                     child.kind == formats::gui::Kind::radio_button) &&
+                    (!grouped || same_name(panel.name.text, "UnitMenu") ||
+                     same_name(child.name.text, "Static0"))
                 )
                     fields.push_back(std::move(child));
             }
@@ -3658,6 +3721,86 @@ void draw_world_frame(
     );
 }
 
+/// Connects the message ring to the battle's text lock, font cache and side emblems.
+void bind_messages(Setup& setup) {
+    auto& messages = setup.battle.messages;
+    messages.context = &*setup.software;
+    messages.text_lock = setup.battle.hooks.text_lock;
+    messages.release = setup.battle.hooks.leave;
+    messages.acquire = [](void* context, oa_ref32 lock) -> ui::hud::MessageDisplay {
+        auto& state = display_match(context);
+        auto& battle = state.battle;
+        return {
+            battle.hooks.enter(context, lock),
+            state.battle_fonts.font_handler(),
+            state.battle_fonts.font_store(),
+            battle.text,
+            state.message_text
+        };
+    };
+    messages.font_slot = [](void* context) {
+        auto& state = display_match(context);
+        const auto slot = state.battle_fonts.load_face(
+            state.artwork, state.software->frame, ui::text::fonts::default_font_file.data()
+        );
+        if (slot < 0)
+            records::not_implemented("message font");
+        return slot;
+    };
+    messages.logo = [](void* context, const KingdomsPlayer& player, int32_t x, int32_t y) {
+        auto& state = display_match(context);
+        ui::hud::LogoHooks logo{};
+        logo.context = context;
+        logo.info = [](void* source, oa_ref32 link) -> const KingdomsPlayerInfo& {
+            return *player_info(&display_match(source), link);
+        };
+        logo.frame =
+            [](void* source, oa_ref32 link, int32_t colour) -> const present::core::Picture* {
+            auto& active = display_match(source);
+            const auto* sequence = active.animations.sequence(link);
+            if (!sequence || static_cast<size_t>(colour) >= sequence->frames.size())
+                return nullptr;
+            return &active.software->bind_indexed(
+                sequence->frames[colour], active.logo_colours.set.ramp
+            );
+        };
+        logo.texture = [](void* source, oa_ref32 link) {
+            const auto& pixels = display_match(source).software->backend.hooks.pixels;
+            const auto* binding = reinterpret_cast<const present::core::PictureTexture*>(
+                pixels.resolve(pixels.context, link)
+            );
+            return binding->handle;
+        };
+        logo.mode = state.battle.hooks.pass;
+        state.software->draw_message_logo(state.game, player, x, y, logo);
+    };
+}
+
+/// Flight art and attached flames follow their world hotspot above the posed
+/// model. Only the attached emitter blends in the air. Shot shadows stay below.
+void draw_effect(
+    Setup& state,
+    const formats::gaf::Frame* frame,
+    present::core::PicturePoint at,
+    int32_t elevation,
+    uint8_t shadow,
+    int32_t fade,
+    uint32_t alpha,
+    bool attached
+) {
+    auto& world = state.software->world;
+    const auto first = world.size();
+    draw_world_frame(state, frame, at, elevation, shadow, fade, alpha);
+    for (auto& quad : std::span(world).subspan(first)) {
+        if (attached && quad.texture && quad.keyed && quad.blend && !quad.weighted)
+            quad.upright = true;
+        if (quad.upright)
+            quad.anchor = KingdomsPoint{
+                at.x + state.game.view_x, elevation, at.y + state.game.view_y + (elevation >> 1)
+            };
+    }
+}
+
 /// Keeps both texture layers bound to the live picture planes.
 void bind_radar_textures(Setup& setup, RadarRenderer& renderer) {
     setup.software.emplace(setup.window_width, setup.window_height, setup.radar_images.access());
@@ -3706,6 +3849,7 @@ void bind_radar_textures(Setup& setup, RadarRenderer& renderer) {
         if (!problem.empty())
             records::not_implemented(problem.c_str());
     };
+    bind_messages(setup);
     setup.animations.bind_display(
         &*setup.software, [](void* owner, const formats::gaf::Sequence& sequence, bool argb4444) {
             static_cast<MatchSoftware*>(owner)->upload_animation(sequence, argb4444);
@@ -4082,7 +4226,17 @@ void bind_waypoints(Setup& setup) {
                     goal.target ? active.pieces.hooks.unit_for_ref(&active, goal.target) : nullptr;
                 uint16_t angle{};
                 std::memcpy(&angle, heading, sizeof angle);
-                const auto result = movement::sim_pick_goal_heading(goal, actor, target, angle, {});
+                movement::VtolGoalHooks steering{};
+                steering.context = &active;
+                steering.sweet_spot = [](void* owner,
+                                         const KingdomsUnit& subject,
+                                         movement::WorldPoint& out) {
+                    auto& calls = match(owner).announcements;
+                    const auto pieces = calls.calls.pieces(calls.calls.context, subject);
+                    out = sim::script::calls::sim_query_sweet_spot(subject, pieces, calls.scripts);
+                };
+                const auto result =
+                    movement::sim_pick_goal_heading(goal, actor, target, angle, steering);
                 std::memcpy(heading, &angle, sizeof angle);
                 return result;
             };
@@ -4236,7 +4390,24 @@ void bind_build_completion(Setup& state, sim::orders::ConstructionHooks& calls) 
     calls.send_complete = state.env.calls.send_build_complete;
 }
 
+/// The three references on a type use the live spell table.
+const KingdomsWeapon& order_spell(void* owner, oa_ref32 ref) {
+    const auto* spell = sim::combat::weapon_from(match(owner).shot_env.weapons, ref);
+    if (!spell)
+        records::not_implemented("order spell");
+    return *spell;
+}
+
 void bind_slot_changes(sim::orders::GroundOrderHooks& hooks) {
+    hooks.reach_slot = [](void* context, KingdomsUnit& unit, KingdomsUnit& other, uint32_t slot) {
+        return sim::combat::sim_slot_target_range(match(context).announcements, unit, other, slot);
+    };
+    hooks.reach_other =
+        [](void* context, KingdomsUnit& unit, KingdomsUnit& other, uint32_t slot) -> int32_t {
+        return sim::combat::sim_slot_inside_minimum_range(
+            match(context).shot_env.weapons, unit, other, slot
+        );
+    };
     hooks.clear_weapon_busy = [](void* owner, KingdomsUnit& actor, uint8_t slot) {
         sim::combat::sim_clear_weapon_busy(actor, slot, {owner, clear_target});
     };
@@ -4253,15 +4424,6 @@ void refresh_structure(void* owner, KingdomsUnit& actor) {
     hooks.context = owner;
     bind_slot_changes(hooks);
     hooks.current_target = active.announcements.calls.weapon_target;
-    hooks.reach_other =
-        [](void* context, KingdomsUnit& unit, KingdomsUnit& other, uint32_t slot) -> int32_t {
-        return sim::combat::sim_slot_inside_minimum_range(
-            match(context).shot_env.weapons, unit, other, slot
-        );
-    };
-    hooks.reach_slot = [](void* context, KingdomsUnit& unit, KingdomsUnit& other, uint32_t slot) {
-        return sim::combat::sim_slot_target_range(match(context).announcements, unit, other, slot);
-    };
     sim::orders::sim_refresh_building_weapons(env, actor, *unit_definition(owner, actor));
 }
 
@@ -4300,7 +4462,21 @@ int32_t advance_construction(void* owner, KingdomsUnit& worker, KingdomsUnit& ta
     );
 }
 
-enum class ConstructionKind { mobile, help, building, repair };
+/// Fixed flight destinations construct an empty unit callback.
+sim::movement::GoalHooks point_links() {
+    namespace orders = sim::orders;
+    namespace movement = sim::movement;
+    movement::GoalHooks links{};
+    links.link_make =
+        [](void*, movement::AirborneLink* link, KingdomsUnit* target, uint32_t extra) {
+            if (target)
+                records::not_implemented("flying target list");
+            orders::make_unit_link(*link, 0, nullptr, 0, extra);
+        };
+    return links;
+}
+
+enum class ConstructionKind { mobile, flying, help, building, repair };
 
 int32_t construction_order(
     Setup& state,
@@ -4475,6 +4651,109 @@ int32_t construction_order(
             active.env.calls.seat_type_limit(owner, seat, type, static_cast<int32_t>(count))
         );
     };
+    if (kind == ConstructionKind::flying) {
+        orders::SeatEnv flight{};
+        flight.random_state = env.random_state;
+        flight.queue = state.order_queue;
+        flight.goal_hooks = point_links();
+        flight.class_hooks = state.walk.world.motion;
+        flight.ground_hooks = state.walk.world.ground;
+        flight.links.definition = unit_definition(&state, unit);
+        flight.links.seat = unit_owner(&state, unit);
+        auto& hooks = flight.hooks;
+        hooks.context = &state;
+        hooks.motion_from = [](void* owner, uint32_t ref) {
+            return &match(owner).motions.at(ref - 1);
+        };
+        if (unit.motion)
+            flight.links.motion = hooks.motion_from(&state, unit.motion);
+        hooks.script_id = calls.script_index;
+        hooks.follow_near = [](void*,
+                               KingdomsUnit& actor,
+                               orders::KingdomsOrder& piece,
+                               int32_t limit) {
+            return orders::sim_mark_unless_script_bit(actor, piece, static_cast<uint32_t>(limit));
+        };
+        hooks.attach_goal = flight.queue.hooks.replace_goal;
+        hooks.start_line = state.activity.start_script;
+        hooks.cell_open = [](void* owner,
+                             const KingdomsUnitDef& def,
+                             int32_t allowed,
+                             uint32_t cells,
+                             int32_t mode,
+                             int32_t moving) {
+            auto& active = match(owner);
+            const auto& yard = active.types.units.at(def.id).assets.yard;
+            int32_t height{};
+            return sim::map::map_test_move_cells(
+                def,
+                yard.data(),
+                static_cast<uint16_t>(allowed),
+                cells,
+                mode,
+                moving,
+                height,
+                active.env.map,
+                active.env.footprint
+            );
+        };
+        hooks.prepare_site = calls.snap_position;
+        hooks.place_unit = [](void* owner,
+                              uint8_t seat,
+                              uint16_t type,
+                              int32_t x,
+                              int32_t y,
+                              int32_t z,
+                              int32_t selector,
+                              int32_t merge,
+                              int32_t slot,
+                              int32_t gate,
+                              int32_t pool) -> oa_ref32 {
+            auto& active = match(owner);
+            auto* placed = units::sim_place_unit(
+                active.env,
+                seat,
+                type,
+                x,
+                y,
+                z,
+                selector,
+                static_cast<uint32_t>(merge),
+                static_cast<uint32_t>(slot),
+                gate,
+                pool
+            );
+            return placed ? match_unit_ref(active, *placed) : 0;
+        };
+        hooks.rebind = [](void* owner, orders::KingdomsOrder& piece, uint32_t ref) {
+            auto& active = match(owner);
+            auto* target = ref ? active.pieces.hooks.unit_for_ref(owner, ref) : nullptr;
+            orders::order_rebind_target(piece, target, active.order_queue);
+        };
+        hooks.blocked_count = calls.count_type;
+        hooks.report_blocked = [](void* owner, uint8_t seat, uint16_t type, uint32_t count) {
+            return match(owner).env.calls.seat_type_limit(
+                owner, seat, type, static_cast<int32_t>(count)
+            );
+        };
+        hooks.clear_weapons = [](void* owner, KingdomsUnit& actor, int32_t slot) {
+            match(owner).walk.world.ground.clear_weapon_busy(owner, &actor, slot);
+        };
+        hooks.advance_build = calls.advance_build;
+        hooks.emit_spark = calls.emit_effect;
+        hooks.say = calls.unit_chatter;
+        hooks.definition_of = state.sight.definition;
+        hooks.definition_at = [](void* owner, uint32_t, int32_t index) {
+            auto& active = match(owner);
+            return active.sight.definition(owner, static_cast<uint32_t>(index));
+        };
+        hooks.unit_from = calls.unit_at;
+        hooks.player_from = flight.queue.hooks.player_from_ref;
+        hooks.pool_from = [](void* owner, uint32_t ref) -> const KingdomsPlayerPool* {
+            return &match(owner).pools.at(ref - 1);
+        };
+        return orders::sim_order_vtol_build(unit, order, flags, state.game, flight);
+    }
     if (kind == ConstructionKind::building) {
         orders::FactoryHooks factory{};
         factory.context = &state;
@@ -4529,20 +4808,6 @@ sim::orders::FormationView formation_view(Setup& state, const KingdomsUnit& unit
     };
 }
 
-/// Fixed flight destinations construct an empty unit callback.
-sim::movement::GoalHooks point_links() {
-    namespace orders = sim::orders;
-    namespace movement = sim::movement;
-    movement::GoalHooks links{};
-    links.link_make =
-        [](void*, movement::AirborneLink* link, KingdomsUnit* target, uint32_t extra) {
-            if (target)
-                records::not_implemented("flying target list");
-            orders::make_unit_link(*link, 0, nullptr, 0, extra);
-        };
-    return links;
-}
-
 /// Ground and flight orders write the same packed order in the match store.
 void construct_match_order(
     void* owner, sim::orders::KingdomsOrder& piece, const sim::orders::OrderSpec& spec
@@ -4589,6 +4854,7 @@ enum class GroundAction {
     move,
     fly,
     air_patrol,
+    hover,
     air_step_out,
     air_follow,
     construction,
@@ -4602,6 +4868,7 @@ enum class GroundAction {
     wait,
     watch,
     attack_type,
+    stationary_attack,
     melee,
     suppress,
     chase
@@ -4761,6 +5028,21 @@ int32_t ground_order(
     };
     hooks.construct_order = construct_match_order;
     hooks.category_table = category_table;
+    hooks.piece_query = [](void* owner, KingdomsUnit& actor) {
+        return static_cast<uint8_t>(chosen_spell(owner, actor));
+    };
+    hooks.weapon_method = [](void* owner, oa_ref32 ref, uint32_t method) {
+        return spell_behavior(owner, order_spell(owner, ref), static_cast<int32_t>(method));
+    };
+    hooks.weapon_reach_addend = [](void* owner, oa_ref32 ref) {
+        return order_spell(owner, ref).range;
+    };
+    hooks.weapon_limit_bits = [](void* owner, oa_ref32 ref) {
+        return order_spell(owner, ref).flags;
+    };
+    hooks.weapon_accepts = [](void* owner, oa_ref32 ref, KingdomsUnit& subject) {
+        return spell_damage(owner, order_spell(owner, ref), subject);
+    };
     hooks.queue_order = [](void* owner, KingdomsUnit& actor, orders::KingdomsOrder& piece) {
         orders::order_queue_at_head(actor, &piece, match(owner).order_queue);
     };
@@ -4786,6 +5068,7 @@ int32_t ground_order(
     switch (action) {
     case GroundAction::air_step_out:
     case GroundAction::air_follow:
+    case GroundAction::hover:
     case GroundAction::air_patrol:
     case GroundAction::fly: {
         namespace movement = sim::movement;
@@ -4870,12 +5153,107 @@ int32_t ground_order(
             [](void*, const orders::WorldPos& from, const orders::WorldPos& to) {
                 return static_cast<uint32_t>(movement::sim_heading_between_points(from, to));
             };
+        const auto altitude = [](void*, const KingdomsUnit& actor) { return actor.held_altitude; };
+        if (action == GroundAction::hover) {
+            orders::AirHooks air{};
+            air.context = &state;
+            air.pick_nearby = hooks.find_subject;
+            air.sleep_order = flight.wait_order;
+            air.replace_bound = queue.hooks.replace_goal;
+            air.beyond_span = flight.within_span;
+            air.begin_flight = flight.prepare_flight;
+            air.selected_weapon = queue.hooks.weapon_slot;
+            air.unit_from_ref = flight.unit_from_ref;
+            air.order_from_ref = hooks.order_at;
+            air.definition_of = unit_definition;
+            air.weapon_from_ref = state.pieces.choice.weapon_of;
+            air.cruise_level = altitude;
+            air.set_busy = [](void* owner, KingdomsUnit& actor, uint32_t slot) {
+                sim::combat::sim_set_weapon_busy(
+                    actor, static_cast<uint8_t>(slot), {owner, clear_target}
+                );
+            };
+            air.clear_busy = [](void* owner, KingdomsUnit& actor, uint32_t slot) {
+                sim::combat::sim_clear_weapon_busy(
+                    actor, static_cast<uint8_t>(slot), {owner, clear_target}
+                );
+            };
+            air.store_aim =
+                [](void* owner, KingdomsUnit& actor, KingdomsUnit* target, uint32_t slot) {
+                    sim::combat::sim_set_weapon_target(match(owner).shot_env, actor, *target, slot);
+                };
+            air.write_aim = [](void* owner,
+                               KingdomsUnit& actor,
+                               orders::StrikePoint& point,
+                               uint32_t slot) {
+                (void)sim::combat::sim_weapon_point(match(owner).announcements, actor, point, slot);
+            };
+            air.aim_ground = [](void* owner,
+                                KingdomsUnit& actor,
+                                const orders::StrikePoint& point,
+                                uint32_t slot) {
+                sim::combat::sim_aim_ground(match(owner).shot_env, actor, point, slot);
+            };
+            air.make_move_at = [](void*,
+                                  uint8_t* bytes,
+                                  orders::KingdomsOrder& piece,
+                                  const orders::StrikePoint& point) {
+                auto* goal = ::new (bytes) orders::OrderTarget{};
+                orders::init_flying_point(*goal, piece, point, point_links());
+            };
+            air.make_move_bound = [](void* owner,
+                                     uint8_t* bytes,
+                                     orders::KingdomsOrder& piece,
+                                     KingdomsUnit* target,
+                                     const orders::StrikePoint& point) {
+                auto& active = match(owner);
+                // The order allocator hands out addresses in the same fixed store as the queue.
+                const auto offset = static_cast<size_t>(bytes - active.goal_bytes.data());
+                const auto token = static_cast<oa_ref32>(offset / orders::goal_slot_bytes + 1);
+                struct Binding {
+                    orders::OrderQueueEnv& queue;
+                    oa_ref32 token;
+                } binding{active.order_queue, token};
+                auto links = point_links();
+                links.context = &binding;
+                links.link_rebind =
+                    [](void* opaque, movement::AirborneLink* link, KingdomsUnit* subject) {
+                        auto& bound = *static_cast<Binding*>(opaque);
+                        orders::rebind_flying_goal_link(bound.queue, bound.token, *link, subject);
+                    };
+                auto* goal = ::new (bytes) orders::OrderTarget{};
+                movement::GoalNavigator navigator{};
+                navigator.unit = piece.bound;
+                (void)movement::path_init_vtol_goal_bound(*goal, &navigator, target, point, links);
+                goal->owner = {orders::flying_target_kind, piece.self};
+            };
+            air.move_radius = [](void*, uint8_t* bytes, int32_t radius) {
+                orders::air_goal_set_arrival_radius(
+                    *reinterpret_cast<orders::OrderTarget*>(bytes), static_cast<int16_t>(radius)
+                );
+            };
+            air.move_heading = [](void*, uint8_t* bytes, int32_t heading) {
+                orders::air_goal_set_bearing(
+                    *reinterpret_cast<orders::OrderTarget*>(bytes), static_cast<uint16_t>(heading)
+                );
+            };
+            air.move_height = [](void* owner, uint8_t* bytes, int32_t height) {
+                auto& active = match(owner);
+                orders::air_goal_set_altitude(
+                    *reinterpret_cast<orders::OrderTarget*>(bytes),
+                    static_cast<int16_t>(height),
+                    active.game,
+                    active.plots
+                );
+            };
+            return orders::sim_order_air_to_ground(
+                unit, order, flags, *state.env.draw_state, queue, air
+            );
+        }
         if (action == GroundAction::air_patrol) {
             orders::LandingHooks patrol{};
             patrol.context = &state;
-            patrol.held_altitude = [](void*, const KingdomsUnit& actor) {
-                return actor.held_altitude;
-            };
+            patrol.held_altitude = altitude;
             patrol.heading_between = flight.heading_between;
             patrol.within_span = flight.within_span;
             patrol.span_point = flight.span_point;
@@ -5000,6 +5378,10 @@ int32_t ground_order(
         return orders::sim_order_be_carried(env, unit, order, flags);
     case GroundAction::wait:
         return orders::sim_order_make_selectable(env, unit, order, flags);
+    case GroundAction::stationary_attack:
+        // The stationary attack checks the selected spell before engaging the target.
+        hooks.engage = state.builders.at(unit.seat_byte).squad.set_target;
+        return orders::sim_order_stop(env, unit, def, order, flags);
     case GroundAction::watch:
         return orders::sim_order_wait(env, unit, order, flags);
     case GroundAction::attack_type:
@@ -5039,9 +5421,7 @@ int32_t ground_order(
         chase.rebind = [](void* owner, orders::KingdomsOrder& piece, KingdomsUnit* target) {
             orders::order_rebind_target(piece, target, match(owner).order_queue);
         };
-        chase.selected_weapon = [](void* owner, KingdomsUnit& actor) {
-            return static_cast<uint8_t>(chosen_spell(owner, actor));
-        };
+        chase.selected_weapon = hooks.piece_query;
         chase.behavior_query =
             [](void* owner, const KingdomsWeapon& weapon, uint32_t method) -> uint8_t {
             return spell_behavior(owner, weapon, static_cast<int32_t>(method));
@@ -5192,6 +5572,8 @@ int32_t order_handler(
         return ground(GroundAction::air_step_out);
     if (handles("VTOL_Follow"))
         return ground(GroundAction::air_follow);
+    if (handles("AirToGroundHover"))
+        return ground(GroundAction::hover);
     if (handles("VTOL_Patrol"))
         return ground(GroundAction::air_patrol);
     if (handles("VTOL_Move"))
@@ -5218,6 +5600,8 @@ int32_t order_handler(
         return ground(GroundAction::wait);
     if (handles("WaitForAttack"))
         return ground(GroundAction::watch);
+    if (handles("Attack_NoMove"))
+        return ground(GroundAction::stationary_attack);
     if (handles("Attack_Melee"))
         return ground(GroundAction::melee);
     if (handles("Suppress"))
@@ -5258,6 +5642,8 @@ int32_t order_handler(
         const auto step = activate ? orders::sim_order_attack_no_move : orders::sim_order_activate;
         return step(activity, *unit, *unit_definition(&state, *unit), order, flags);
     }
+    if (handles("VTOL_MobileBuild"))
+        return construction_order(state, *unit, order, flags, ConstructionKind::flying);
     if (handles("MobileBuild"))
         return construction_order(state, *unit, order, flags, ConstructionKind::mobile);
     if (handles("HelpBuild"))
@@ -5273,12 +5659,14 @@ int32_t order_handler(
 int32_t sample_flight_goal(Setup& state, oa_ref32 token, sim::map::CellPoint& point) {
     auto goal = state.read_goal<sim::movement::VtolGoal>(token);
     const auto ref = goal.unit;
-    if (goal.target)
-        records::not_implemented("followed flight goal");
+    const auto followed = goal.target;
+    if (followed)
+        goal.target = state.pieces.hooks.unit_for_ref(&state, followed)->slot_index;
     goal.unit = state.pieces.hooks.unit_for_ref(&state, ref)->slot_index;
     const auto result =
         sim::map::map_resolve_aim_position(goal, point, state.env.map, state.env.footprint);
     goal.unit = ref;
+    goal.target = followed;
     std::memcpy(state.goal_slot(token), &goal, sizeof goal);
     return result;
 }
@@ -5351,10 +5739,10 @@ void bind_order_goals(Setup& setup) {
     queue.release_goal = [](void* owner, uint32_t goal, int32_t flag) {
         auto& state = match(owner);
         const auto kind = state.goal_owner(goal).kind;
-        const bool point =
-            kind == orders::flying_target_kind && !state.read_goal<movement::VtolGoal>(goal).target;
-        if (flag != 1 || (!point && !Setup::fixed_goal(kind)))
+        if (flag != 1 || (kind != orders::flying_target_kind && !Setup::fixed_goal(kind)))
             records::not_implemented("movement goal release");
+        if (kind == orders::flying_target_kind)
+            orders::unlink_flying_goal(state.order_queue, goal);
         std::memset(state.goal_slot(goal), 0, orders::goal_slot_bytes);
     };
     auto& nav = setup.env.navigator_hooks;
@@ -5393,6 +5781,11 @@ void bind_order_goals(Setup& setup) {
         if (!unit)
             records::not_implemented("movement goal unit");
         auto& state = match(owner);
+        const auto note_arrival = [&](int32_t accepted) {
+            if (accepted && unit == state.ordered_unit && !state.arrived)
+                state.arrived = state.game.sim_tick;
+            return accepted;
+        };
         switch (state.goal_owner(goal).kind) {
         case orders::flying_target_kind: {
             struct Query {
@@ -5406,18 +5799,19 @@ void bind_order_goals(Setup& setup) {
                     auto& q = *static_cast<Query*>(context);
                     sample_flight_goal(q.active, q.token, out);
                 };
-            const auto target = state.read_goal<movement::VtolGoal>(goal);
-            return movement::sim_unit_reaches_goal(target, *unit, nullptr, hooks);
+            const auto flight = state.read_goal<movement::VtolGoal>(goal);
+            const auto* target =
+                flight.target ? state.pieces.hooks.unit_for_ref(owner, flight.target) : nullptr;
+            const auto accepted = movement::sim_unit_reaches_goal(flight, *unit, target, hooks);
+            // A flying move first approaches within a wide radius, then aims at the point.
+            return (flight.flags & movement::goal_own_radius) ? accepted : note_arrival(accepted);
         }
         case Setup::ring_goal:
             return movement::path_unit_in_ring(state.read_goal<movement::RingGoal>(goal), *unit);
-        case Setup::circle_goal: {
-            const auto accepted =
-                movement::path_unit_in_circle(state.read_goal<movement::CircleGoal>(goal), *unit);
-            if (accepted && unit == state.ordered_unit && !state.arrived)
-                state.arrived = state.game.sim_tick;
-            return accepted;
-        }
+        case Setup::circle_goal:
+            return note_arrival(
+                movement::path_unit_in_circle(state.read_goal<movement::CircleGoal>(goal), *unit)
+            );
         case Setup::rectangle_goal:
             return movement::path_unit_on_rect(state.read_goal<movement::RectGoal>(goal), *unit);
         default:
@@ -5469,7 +5863,10 @@ void bind_activity(Setup& setup) {
             );
         };
     activity.walk_callbacks = [](void* owner, KingdomsUnit& unit, int32_t code) {
-        orders::notify_unit_callbacks(unit, match(owner).nodes, code, owner, notify_order);
+        auto& active = match(owner);
+        orders::notify_unit_callbacks(
+            unit, active.nodes, code, owner, notify_order, &active.goal_store
+        );
     };
     activity.send_notice = [](void* owner, uint32_t from, const orders::ActivityNotice& notice) {
         const auto bytes = std::bit_cast<std::array<uint8_t, sizeof(notice)>>(notice);
@@ -5935,8 +6332,9 @@ void bind_death(Setup& setup) {
             sim::combat::net_send_unit_death(match(owner).announcements, unit, kind);
         };
     auto& piece = setup.pieces.hooks;
-    // Without a selected language table a label is its own display text.
-    piece.lookup_text = [](void*, const char* key) { return key; };
+    piece.lookup_text = [](void* owner, const char* key) {
+        return data::languages::translate(&match(owner).battle_labels, key);
+    };
     piece.post_text =
         [](void* context, const char* line, uint32_t kind, uint32_t code, uint8_t seat) {
             auto& active = match(context);
@@ -6542,6 +6940,21 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     };
     services.create_emitters = [](void* owner) {
         auto& active = match(owner);
+        auto& pictures = active.animations;
+        const auto& files = *active.catalogue.files;
+        const auto death = pictures.open_gaf(files, "deathmagic", active.game.fx_pcx);
+        active.game.fx_purpledeath = active.game.fx_purpledeath_b =
+            pictures.find(death, "purpledeath");
+        active.game.fx_pillar =
+            pictures.find(pictures.open_taf(files, "pillaroflight"), "pillaroflight");
+        for (auto art : {active.game.fx_purpledeath_b, active.game.fx_pillar}) {
+            auto* sequence = pictures.sequence(art);
+            if (!sequence)
+                records::not_implemented("piece effect sequence");
+            auto flags = sequence->repeat_flags;
+            set_feature_mode(flags, 0);
+            sequence->repeat_flags = flags;
+        }
         effects::create_smoke_and_spray_emitters(
             active.spray,
             active.emitters,
@@ -6668,8 +7081,7 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
     terrain.missing_service = &setup.load_failure;
     terrain.read = [](void* owner, const char* path) -> std::span<const uint8_t> {
         auto& active = match(owner);
-        active.terrain_file = active.catalogue.files->read_if_present(path);
-        if (!active.terrain_file)
+        if (!active.terrain_file || !same_name(active.selected.strings[1], path))
             return {};
         return active.terrain_file->bytes;
     };
@@ -7138,6 +7550,10 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         [](void* owner, const formats::gaf::Frame* frame, int32_t x, int32_t y, int32_t elevation) {
             draw_world_frame(match(owner), frame, {x, y}, elevation);
         };
+    setup.world_effects.pictures.blended =
+        [](void* owner, const formats::gaf::Frame* frame, int32_t x, int32_t y, int32_t elevation) {
+            draw_effect(match(owner), frame, {x, y}, elevation, 1, 0, 0, true);
+        };
     setup.world_effects.pictures.sequence = [](void* owner,
                                                oa_ref32 slot) -> const formats::gaf::Sequence& {
         const auto* picture = match(owner).animations.sequence(slot);
@@ -7227,14 +7643,15 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         const auto* frame = reinterpret_cast<const formats::gaf::Frame*>(
             access.resolve(access.context, static_cast<oa_ref32>(slot))
         );
-        draw_world_frame(
+        draw_effect(
             state,
             frame,
             {x, y},
             elevation,
             static_cast<uint8_t>(shadow),
             fade,
-            static_cast<uint32_t>(alpha)
+            static_cast<uint32_t>(alpha),
+            false
         );
     };
     setup.battle.flight.context = &setup;
@@ -7471,6 +7888,8 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
             ui::hud::render_set_radar_view_mode(active.game, *active.battle_map, layout);
         }
         active.software->bind_radar(view, *active.battle_map);
+        view.display.message_limit = active.options.max_text_lines;
+        view.display.show_all_messages = active.options.chat_level != 0;
         view.display.bars = active.visual.damage_bars != 0;
         if (view.display.bars)
             active.software->bind_health(view.display);
@@ -8222,6 +8641,14 @@ static bool issue_ground_order(
         if (!product || !def ||
             !orders::build_list_has_type(*def, build_ids(&state, *def), product))
             return false;
+        if (!unit.motion) {
+            const auto factory = state.labels.find("BuildingBuild");
+            if (!factory || unit.build_remaining != 0)
+                return false;
+            orders::sim_adjust_piece_count(unit, factory, product, 1, state.pieces);
+            out << "BUILD " << build << " slot " << unit.slot_index << " BuildingBuild\n";
+            return true;
+        }
     }
     constexpr int32_t mobile_build = 14;
     const uint8_t kind = choose_match_script(
@@ -8388,6 +8815,7 @@ void battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::s
     }
     if (event.kind != MenuEvent::Kind::move && event.kind != MenuEvent::Kind::press)
         return;
+    state.pointer_received = true;
     game.mouse_x = event.x;
     game.mouse_y = event.y;
     const auto& area = state.play_area;
@@ -8532,6 +8960,7 @@ std::string check_match(
     BattleKeyboard& keyboard,
     AssetStore& store,
     const std::string& terrain_path,
+    AssetData terrain_file,
     const formats::ota::MapMetadata& metadata,
     const formats::tnt::Map& terrain,
     const formats::ota::MapMarker& first,
@@ -8549,12 +8978,14 @@ std::string check_match(
     std::string_view source,
     bool give_orders,
     GroundPicture* picture,
-    LiveBattle* live
+    LiveBattle* live,
+    const SkirmishSides* sides
 ) {
     completed = false;
     if (!story && !metadata.has_scenario.empty() && metadata.has_scenario != "0")
         return "A scripted map cannot use fixed skirmish starts.";
     auto setup = std::make_unique<Setup>(store);
+    setup->terrain_file = std::move(terrain_file);
     setup->walk_state.keyboard = &keyboard;
     auto& game = setup->game;
     auto& selected = setup->selected;
@@ -8594,7 +9025,22 @@ std::string check_match(
             return error;
     } else if (!second)
         return "Missing second skirmish start.";
-    if (!story && game.side_count <= setup->rules.enemy_side)
+    if (!story && sides) {
+        const auto playable = [&game](const std::string& name) -> int32_t {
+            for (int32_t i = 0; i < game.side_count; ++i) {
+                const auto& side = game.sides[i];
+                if (side.commander[0] && same_name(side.name, name))
+                    return i;
+            }
+            return -1;
+        };
+        setup->rules.side = playable(sides->player);
+        setup->rules.enemy_side = playable(sides->computer);
+        if (setup->rules.side < 0)
+            return "Unknown or unplayable side: " + sides->player + ".";
+        if (setup->rules.enemy_side < 0)
+            return "Unknown or unplayable side: " + sides->computer + ".";
+    } else if (!story && game.side_count <= setup->rules.enemy_side)
         return "The two skirmish sides are missing.";
     if (!read_table(
             store, "gamedata/moveinfo.tdf", setup->movement, data::defs_movement::load_text
@@ -8632,6 +9078,10 @@ std::string check_match(
     game.fx_pcx = setup->effect_colours.open(store, "fx", 3);
     if (!game.fx_pcx)
         return "Could not load the effect palette.";
+    game.colorlogos_pcx = setup->logo_colours.open(store, "colorlogos", 4);
+    if (!game.colorlogos_pcx)
+        return "Could not load the side logo palette.";
+    setup->battle_labels.load(store);
     bind_start(*setup, map);
     setup->start.seed = seed;
     setup->trace_path = trace_digest;
@@ -8639,8 +9089,14 @@ std::string check_match(
     setup->snapshot_tick = ticks;
     if ((snapshot || live) && picture && picture->presenter.draw)
         setup->picture = picture;
-    if (setup->picture)
+    if (setup->picture) {
         setup->visual.damage_bars = setup->picture->show_damage;
+        if (picture->pointer) {
+            setup->pointer_received = true;
+            game.mouse_x = picture->pointer->first;
+            game.mouse_y = picture->pointer->second;
+        }
+    }
     stages.move_info = complete;
     loading.update(game, stages);
     out << "Loading screen: " << initial_percent << "% to " << loading.percent << "%";
@@ -8894,7 +9350,7 @@ std::string check_match(
         out << "Battle view: " << frame.width() << 'x' << frame.height() << " at " << game.view_x
             << ',' << game.view_y << " pixels, visible units: " << game.hot_index << ".\n"
             << "Not drawn: ";
-        out << "command buttons, unit cards and messages.\n";
+        out << "unit cards.\n";
         if (setup->next_layer)
             out << "Linked shot pictures: " << setup->next_layer << ".\n";
         if (setup->picture)

@@ -67,6 +67,11 @@ if(BUILD_TESTING)
     oa-kingdoms-sim-orders oa::kingdoms::sim::movement oa-test-support oa-options)
   add_test(NAME kingdoms-sim-orders-flying-goal COMMAND oa-kingdoms-sim-orders-flying-goal-test)
 
+  add_executable(oa-kingdoms-sim-orders-callback-test tests/unit_callback_test.cpp)
+  target_link_libraries(oa-kingdoms-sim-orders-callback-test PRIVATE
+    oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-sim-orders-unit-callback COMMAND oa-kingdoms-sim-orders-callback-test)
+
   add_executable(oa-kingdoms-sim-orders-test tests/layout_test.cpp)
   target_link_libraries(oa-kingdoms-sim-orders-test
     PRIVATE oa-kingdoms-sim-orders oa-test-support oa-options)

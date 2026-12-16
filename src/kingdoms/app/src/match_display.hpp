@@ -73,8 +73,8 @@ struct MatchSoftware {
         int32_t foot{}, elevation{};
         int32_t primitive{};
         std::vector<KingdomsDrawVertex> lines{};
-        std::optional<KingdomsPoint> label{}; ///< unit position in fixed map coordinates
-        std::size_t pose{};                   ///< one-based layer in the current submission
+        std::optional<KingdomsPoint> anchor{}; ///< screen art anchored in map pixels
+        std::size_t pose{};                    ///< one-based layer in the current submission
     };
 
     /// Terrain runs precede the sorted world and sight operations. References
@@ -161,6 +161,20 @@ struct MatchSoftware {
     /// @return stable picture record for the scene walk
     const present::core::Picture&
     bind_indexed(const formats::gaf::Frame& cel, const uint16_t* ramp);
+
+    /// Draws the sender emblem using the same transparency key as indexed scene pictures.
+    /// @param game side logos for this match
+    /// @param seat message sender
+    /// @param x horizontal anchor
+    /// @param y vertical anchor
+    /// @param hooks player, picture and texture lookups
+    void draw_message_logo(
+        const KingdomsGame& game,
+        const KingdomsPlayer& seat,
+        int32_t x,
+        int32_t y,
+        ui::hud::LogoHooks& hooks
+    );
 
     /// Keeps opaque cutouts at the world position of their picture on camera turns.
     /// @param start first submitted quad

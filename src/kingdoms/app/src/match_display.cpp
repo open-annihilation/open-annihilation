@@ -212,6 +212,20 @@ void MatchSoftware::draw_animation(
         anchor_picture(start, at.y, *elevation);
 }
 
+void MatchSoftware::draw_message_logo(
+    const KingdomsGame& game,
+    const KingdomsPlayer& seat,
+    int32_t x,
+    int32_t y,
+    ui::hud::LogoHooks& hooks
+) {
+    hooks.draw = drawing();
+    const auto saved_key = record.sample_key;
+    record.sample_key = uncovered;
+    ui::hud::ui_hud_draw_message_logo(game, seat, x, y, hooks);
+    record.sample_key = saved_key;
+}
+
 void MatchSoftware::anchor_picture(std::size_t start, int32_t foot, int32_t elevation) {
     // Blended layers, including the shadow of a shot, stay on the ground.
     for (auto& command : std::span(world).subspan(start)) {
@@ -484,7 +498,8 @@ void MatchSoftware::bind_view(
         auto& active = display(context, device);
         draw_quad(active, texture, corners.data());
         if (active.recording && unit)
-            active.world.back().label = KingdomsPoint{unit->pos_x, unit->pos_y, unit->pos_z};
+            active.world.back().anchor =
+                KingdomsPoint{unit->pos_x >> 16, unit->pos_y >> 16, unit->pos_z >> 16};
     };
     h.lines = draw.lines;
 

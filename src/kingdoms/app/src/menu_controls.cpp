@@ -396,8 +396,9 @@ std::string draw_control(Cache& cache, const gui::Widget& control, std::string_v
         return line + ": the main menu makes it a movie button, which draws nothing at rest.";
 
     const bool is_static = control.kind == gui::Kind::static_widget;
-    const bool drawable = is_static || control.kind == gui::Kind::button ||
-                          control.kind == gui::Kind::check_box || control.kind == gui::Kind::window;
+    const bool drawable =
+        is_static || control.kind == gui::Kind::button || control.kind == gui::Kind::check_box ||
+        control.kind == gui::Kind::radio_button || control.kind == gui::Kind::window;
     const auto [text, style] = state_caption(control, version);
     if (is_static) {
         line += ", font " + (control.font.name.text.empty() ? "none" : control.font.name.text);
@@ -527,6 +528,10 @@ PictureCache::~PictureCache() = default;
 
 KingdomsFontHandler& PictureCache::font_handler() {
     return parts->handler;
+}
+
+fonts::FontHostStore& PictureCache::font_store() {
+    return parts->host;
 }
 
 int32_t PictureCache::load_face(AssetStore& store, Frame& frame, const char* name) {

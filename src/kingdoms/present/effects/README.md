@@ -46,6 +46,8 @@ cache for subsequent explosions and releases the flame table with
 three damage-flame lists, including repeated and missing sequences.
 `kingdoms-present-effects-emitters-data` resolves the installed flame pictures.
 
+World pictures from script pieces use a separate ring. The match reuses slots returned by finished pictures and grows the ring when all slots are live. A missing sequence produces no picture.
+
 The world effects use a 300-node pool and last until both the sprite and the light have finished. The match supplies the animation lists, explosion classes, build-energy particle storage and random stream. Build energy stops on the tick after it crosses its limit. Unit orders draw their effects in mask order, carrying the final position from one order to the next. The effects-04 test checks these walks, the model preview, the smoke draw and the projected sprite rings. Smoke removal and direct-colour range rings are pending.
 
 The effect grid advances particles in 24.8 units and diffuses in place from the bottom up.
