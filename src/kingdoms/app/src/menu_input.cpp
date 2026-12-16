@@ -23,6 +23,7 @@
 
 #include "oa/kingdoms/core/game.hpp"
 #include "oa/kingdoms/core/ui.hpp"
+#include "oa/platform/files.hpp"
 #include "oa/kingdoms/ui/console/commands.hpp"
 #include "oa/kingdoms/ui/console/unit_commands.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
@@ -1345,7 +1346,8 @@ struct MenuInput::Cards {
         const auto& named = widget.frames.front();
         auto& gauge = gauges.at(sources.size());
         uint32_t start = Gauge::picture_base;
-        const auto stem = std::filesystem::path(named.gaf.text).stem().string();
+        const auto stem =
+            oa::platform::path_to_utf8(oa::platform::path_from_utf8(named.gaf.text).stem());
         for (size_t i = 0; i < gauge.frames.size(); ++i) {
             const auto name = stem + std::to_string(i);
             auto& images = host.images;
