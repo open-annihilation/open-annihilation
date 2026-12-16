@@ -56,7 +56,7 @@ constexpr uint8_t group_request = 0x1f, group_reply = 0x20;
 constexpr uint8_t ready = 0x20, start_requested = 0x40, entering = 0x80;
 constexpr uint8_t ping = 0x02, chat = 0x05, speed = 0x18;
 constexpr uint8_t seat_status = 0x24;
-constexpr uint8_t owner_state = 0x2c;
+constexpr uint8_t unit_position = 0x29, owner_state = 0x2c;
 constexpr uint8_t placement = 0x06, hit = 0x08, death = 0x09, projectile = 0x0b;
 constexpr uint8_t script_call = 0x0e, aim = 0x0f, fire = 0x10, activity = 0x11, completion = 0x12;
 constexpr uint8_t loaded = 0x14, positions = 0x1c, positions_ack = 0x1d;
@@ -508,6 +508,13 @@ struct LanRoom::Room : MatchState {
                 return false;
             if (opening)
                 commander_slot = spawn.slot;
+        } else if (type == unit_position) {
+            // An unload places the passenger before releasing the link to the carrier.
+            if (!events || bytes.size() != sizeof(records::wire::MoveMessage))
+                return false;
+            records::wire::MoveMessage move{};
+            std::memcpy(&move, bytes.data(), sizeof move);
+            return remote_slot(base::bytes::load_le16(move.unit));
         } else if (type == OA_KINGDOMS_NET_CARRY_LINK) {
             if (!events || !match.links || bytes.size() != sizeof(KingdomsCarryRecord))
                 return false;
