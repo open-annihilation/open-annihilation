@@ -19,8 +19,13 @@ class SettingsDialog {
     /// @param viewport the available width and height in points
     /// @param fonts the menu's text faces, kept by the host
     /// @param hooks profile maintained by the shell while the menu is open
-    void
-    open(kit::Point viewport, oa::platform::text_font::FontStack* fonts, const SwitchHooks& hooks);
+    /// @param game current match restrictions
+    void open(
+        kit::Point viewport,
+        oa::platform::text_font::FontStack* fonts,
+        const SwitchHooks& hooks,
+        const engine_settings::GameState& game
+    );
 
     /// Locates the dialog's controls in the menu.
     ///

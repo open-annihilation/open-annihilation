@@ -7,6 +7,7 @@
 #include "oa/netgame/transport/wire.hpp"
 
 #include "match_state.hpp"
+#include "menu_controls.hpp"
 #include "load_clock.hpp"
 #include "skirmish.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
@@ -123,6 +124,14 @@ struct LanRoom::Room : MatchState {
     LanStage stage{LanStage::idle};
     ui::frontend::messages::ListedGame listed{};
     session::Guid instance{};
+    std::span<const std::string> maps{};
+
+    /// Accepts only installed maps when the host changes the room selection.
+    bool installed(std::string_view name) const {
+        return same_name(name, map) ||
+               std::ranges::any_of(maps, [&](const auto& item) { return same_name(name, item); });
+    }
+
     bool connected{};
     bool failed{};
     lobby::ColourOwners owners{};
@@ -458,8 +467,9 @@ struct LanRoom::Room : MatchState {
                 peer.stored_mark != transport::net_player_data_size() ||
                 bool(peer.host) == hosting || peer.lobby_role != playing_seat ||
                 (peer.colour != unset_colour && peer.colour >= owners.size()) ||
-                ((!hosting || peer.map_name[0]) &&
-                 std::strncmp(peer.map_name, map, sizeof peer.map_name)))
+                !std::memchr(peer.map_name, 0, sizeof peer.map_name) ||
+                ((!hosting || peer.map_name[0]) && !installed(peer.map_name)) ||
+                (stage >= LanStage::starting && std::strcmp(peer.map_name, info[local].map_name)))
                 return false;
             have_setup = true;
         } else if (type == seat_status) {
@@ -629,14 +639,15 @@ struct LanRoom::Room : MatchState {
             out << "Kingdoms " << (hosting ? "host" : "join") << " received" << received << '\n';
             if (lobby::net_find_host_seat(match) != host_seat)
                 return false;
-            if (!hosting) {
-                std::memcpy(own.map_name, host.map_name, sizeof own.map_name);
-                own.flags |= host.flags & OA_KINGDOMS_INFO_LOW_OPTION;
-                records::net_send_player_setup(match);
-                if (!flush())
-                    return false;
-            }
             stage = LanStage::groups;
+        }
+        if (!hosting && stage >= LanStage::groups && stage < LanStage::starting &&
+            std::strcmp(own.map_name, host.map_name)) {
+            std::memcpy(own.map_name, host.map_name, sizeof own.map_name);
+            own.flags |= host.flags & OA_KINGDOMS_INFO_LOW_OPTION;
+            records::net_send_player_setup(match);
+            if (!flush())
+                return false;
         }
         if (stage == LanStage::groups && grouped()) {
             if (hosting) {
@@ -658,7 +669,8 @@ struct LanRoom::Room : MatchState {
         if (stage == LanStage::seated && hosting) {
             if (!flush())
                 return false;
-            if (info[guest_seat].session_flags & ready)
+            if ((info[guest_seat].session_flags & ready) &&
+                !std::strcmp(host.map_name, info[guest_seat].map_name))
                 return confirm();
         }
         return true;
@@ -733,7 +745,8 @@ std::string LanRoom::search() {
     return {};
 }
 
-std::string LanRoom::connect() {
+std::string LanRoom::connect(std::span<const std::string> maps) {
+    room->maps = maps;
     if (room->hosting) {
         if (!room->open() || !room->advertise())
             return "Could not advertise the Kingdoms game.";
@@ -755,6 +768,25 @@ std::string LanRoom::poll(bool interactive) {
         return "Timed out waiting for the other Kingdoms player.";
     if (!room->advance())
         return "The players could not agree on the Kingdoms battle room.";
+    return {};
+}
+
+std::string LanRoom::choose_map(std::string_view name) {
+    auto& r = *room;
+    auto& current = r.info[r.local].map_name;
+    if (!r.hosting || (stage() != LanStage::seated && stage() != LanStage::ready))
+        return "Only the host can select the map before play.";
+    if (name.empty() || name.size() >= sizeof current || !r.installed(name))
+        return "The selected map is not available in this room.";
+    if (same_name(name, current))
+        return {};
+    std::memset(current, 0, sizeof current);
+    std::copy(name.begin(), name.end(), current);
+    r.stage = LanStage::seated;
+    r.began = sock::host_now_ms(&r.socket);
+    records::net_send_player_setup(r.match);
+    if (!r.flush())
+        return "Could not send the selected map.";
     return {};
 }
 

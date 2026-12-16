@@ -114,8 +114,11 @@ subfolder of **Open Annihilation**.
 
 ### Settings in Kingdoms
 
-Choose **Options** on the main menu or in skirmish setup. The gold
-**gear** beside the books also opens Settings. Tab or D-pad Right moves
+Choose **Options** on the main menu or in skirmish setup. During a battle,
+press **F1** and choose **Options** on the left. Solo play stays paused
+until you resume. Multiplayer keeps running while you change settings.
+
+The gold **gear** beside the books also opens Settings. Tab or D-pad Right moves
 through the controls. The help line shows **Settings** when the gear has focus.
 
 **OK** saves your choices in the Kingdoms profile. **Cancel**, Escape or B

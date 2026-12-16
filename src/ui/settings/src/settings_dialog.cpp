@@ -9,7 +9,10 @@
 namespace oa::ui::settings {
 
 void SettingsDialog::open(
-    kit::Point viewport, oa::platform::text_font::FontStack* fonts, const SwitchHooks& hooks
+    kit::Point viewport,
+    oa::platform::text_font::FontStack* fonts,
+    const SwitchHooks& hooks,
+    const engine_settings::GameState& game
 ) {
     sound_pending_ = false;
     hooks_ = &hooks;
@@ -23,7 +26,7 @@ void SettingsDialog::open(
         dialog_,
         current_,
         engine_settings::default_settings({}),
-        engine_settings::settings_locks({}),
+        engine_settings::settings_locks(game),
         "v" OA_ENGINE_VERSION,
         dialog_.page
     );

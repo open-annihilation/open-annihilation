@@ -8,7 +8,16 @@
 namespace oa::kingdoms::app {
 
 /// A command from the battle menu or its exit dialog.
-enum class BattleAction : uint8_t { none, resume, exit_dialog, cancel, main_menu, quit, restart };
+enum class BattleAction : uint8_t {
+    none,
+    resume,
+    settings,
+    exit_dialog,
+    cancel,
+    main_menu,
+    quit,
+    restart
+};
 
 /// One pointer or key event, in the menu's 640x480 coordinates.
 struct MenuEvent {

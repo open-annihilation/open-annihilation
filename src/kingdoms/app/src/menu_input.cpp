@@ -27,6 +27,7 @@
 #include "oa/kingdoms/ui/console/commands.hpp"
 #include "oa/kingdoms/ui/console/unit_commands.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
+#include "oa/kingdoms/ui/frontend/lobby.hpp"
 #include "oa/kingdoms/ui/frontend/screens.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/progress_group.hpp"
@@ -89,13 +90,14 @@ constexpr std::string_view kExitControl = "Exit";
 constexpr std::string_view kHelpControl = "HelpText";
 
 /// The plain buttons of the main menu, skirmish setup and pause menus.
-constexpr std::string_view kPlainButtons[] = {
-    "Options",      "Exit",     "ExitToWindows", "ExitToMainMenu", "Restart",
-    "Resume",       "Proceed",  "Previous",      "Play",           "LoadSkirmish",
-    "PlayerSide",   "MainMenu", "HostGame",      "Join",           "EnterTCPIPAddress",
-    "Update",       "OK",       "Cancel",        "ChangeUser",     "NextPage",
-    "PreviousPage", "LoadGame", "SaveGame"
-};
+constexpr std::string_view kPlainButtons[] = {"Options",        "Exit",       "ExitToWindows",
+                                              "ExitToMainMenu", "Restart",    "Resume",
+                                              "Proceed",        "Previous",   "Play",
+                                              "LoadSkirmish",   "PlayerSide", "MainMenu",
+                                              "HostGame",       "Join",       "EnterTCPIPAddress",
+                                              "Update",         "OK",         "Cancel",
+                                              "ChangeUser",     "NextPage",   "PreviousPage",
+                                              "LoadGame",       "SaveGame",   "Map"};
 
 struct MovieBox {
     std::string_view name;
@@ -246,6 +248,7 @@ struct MenuInput::Records {
     std::span<const oa_ref32> cursors{};
     oa_ref32* battle_cursor{};
     oa_ref32 held_cursor{};
+    bool choosing_map{};
     oa_ref32 player_edit{};
     oa_ref32 accept{};
     static constexpr uint32_t player_limit = OA_KINGDOMS_PLAYER_NAME_BYTES - 1;
@@ -770,18 +773,30 @@ struct MenuInput::Records {
             button.left = child.x;
             button.top = child.y;
             if (!battle_cursor && child.kind == formats::gui::Kind::button &&
-                !same_name(child.name.text, "Resume") && !same_name(child.name.text, "Exit")) {
+                !same_name(child.name.text, "Resume") && !same_name(child.name.text, "Exit") &&
+                !same_name(child.name.text, "Options")) {
                 gui::toolkit_ops::window_set_state(&button, 0, access);
                 button.hittable = 0;
             }
         }
     }
 
-    void build(const oa::formats::gui::Widget& root) {
+    void build(
+        const oa::formats::gui::Widget& root,
+        std::string_view room_map = {},
+        std::string_view selected_map = {}
+    ) {
         desktop = allocate(sizeof(KingdomsUiBlock));
         const oa_ref32 list = allocate(4);
         panel_kind = root.kind;
-        if (same_name(root.name.text, "InGameDesktop")) {
+        choosing_map = !room_map.empty();
+        if (choosing_map) {
+            using ui::frontend::profiles::MapChooser;
+            panel = allocate(sizeof(MapChooser));
+            auto& chooser = *std::construct_at(reinterpret_cast<MapChooser*>(at(panel)));
+            chooser.original = text(room_map);
+            chooser.selected = text(selected_map);
+        } else if (same_name(root.name.text, "InGameDesktop")) {
             bytes.resize(bytes.size() + sizeof(ui::hud::SelectionDesktop));
             panel = allocate(sizeof(ui::hud::SelectionDesktop));
             std::construct_at(reinterpret_cast<ui::hud::SelectionDesktop*>(at(panel)));
@@ -985,6 +1000,31 @@ struct MenuInput::Records {
             }
             if (window != self.panel || !note || note->code != gui::activated_code())
                 return;
+            if (self.choosing_map) {
+                auto& chooser = self.record<ui::frontend::profiles::MapChooser>(self.panel);
+                ui::frontend::MapChoiceHooks actions{};
+                actions.context = &self;
+                actions.store.context = &self;
+                actions.store.bytes = self.store.bytes;
+                actions.named =
+                    [](void* context, const KingdomsWindow& button, const char* name) -> uint8_t {
+                    auto& r = *static_cast<Records*>(context);
+                    return same_name(r.name_of(r.reference_of(&button)), name);
+                };
+                actions.take_map = [](void* context, oa_ref32 name) {
+                    auto& r = *static_cast<Records*>(context);
+                    r.choice = r.store.name_text(&r, name);
+                };
+                actions.confirm_map = [](void* context) {
+                    static_cast<Records*>(context)->action = MenuAction::accept;
+                };
+                ui::frontend::choose_map_menu_handle_map_choice(
+                    chooser, {static_cast<uint32_t>(note->code), note->source}, actions
+                );
+                if (chooser.dialog.close && self.action == MenuAction::none)
+                    self.action = MenuAction::previous;
+                return;
+            }
             if (!self.battle_game) {
                 self.clicked(note->source);
                 return;
@@ -1014,6 +1054,9 @@ struct MenuInput::Records {
             actions.context = &self;
             actions.resume = [](void* owner) {
                 static_cast<Records*>(owner)->battle_action = BattleAction::resume;
+            };
+            actions.open_settings = [](void* owner) {
+                static_cast<Records*>(owner)->battle_action = BattleAction::settings;
             };
             actions.open_exit = [](void* owner, const char* file) {
                 auto& records = *static_cast<Records*>(owner);
@@ -1533,13 +1576,17 @@ void MenuInput::draw_cards(present::surface::Frame& frame) {
 }
 
 MenuInput::MenuInput(
-    const oa::formats::gui::Widget& root, const oa::AssetStore* demo, GameSound* sound
+    const oa::formats::gui::Widget& root,
+    const oa::AssetStore* demo,
+    GameSound* sound,
+    std::string_view room_map,
+    std::string_view selected_map
 )
     : records_(std::make_unique<Records>()) {
     records_->demo = demo;
     records_->playback = sound;
     records_->bind();
-    records_->build(root);
+    records_->build(root, room_map, selected_map);
 }
 
 MenuInput::~MenuInput() = default;

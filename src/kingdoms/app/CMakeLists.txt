@@ -15,7 +15,7 @@ else()
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp)
 endif()
 target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/skirmish.cpp src/match_terrain.cpp
-  src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
+  src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
   src/match_display.cpp src/match_picture.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
@@ -57,6 +57,12 @@ oa_add_game_start(kingdoms LIBRARY oa-kingdoms-app
   START oa::kingdoms::app::start_from_command_line HEADER oa/kingdoms/app/start.hpp)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-app-saved-units-test tests/saved_units_test.cpp)
+  target_include_directories(oa-kingdoms-app-saved-units-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-saved-units-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-data-persist oa-kingdoms-sim-core oa-kingdoms-sim-ai
+    oa-kingdoms-sim-orders oa-test-support oa-options)
+  add_test(NAME kingdoms-app-saved-units COMMAND oa-kingdoms-app-saved-units-test)
   add_executable(oa-kingdoms-app-campaign-save-test tests/campaign_save_test.cpp)
   target_include_directories(oa-kingdoms-app-campaign-save-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-campaign-save-test PRIVATE oa-kingdoms-app

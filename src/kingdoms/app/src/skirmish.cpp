@@ -25,6 +25,7 @@
 #include "match_walk.hpp"
 #include "prepare_seat.hpp"
 #include "seat_picture.hpp"
+#include "saved_units.hpp"
 
 #include "oa/kingdoms/core/net.hpp"
 #include "oa/kingdoms/netgame/records/setup_records.hpp"
@@ -554,6 +555,8 @@ struct Setup {
     std::array<units::UnitMotion, slot_count + 1> motions{};
     std::array<int32_t, slot_count + 1> free_motions{};
     std::array<squads::SquadTable, OA_KINGDOMS_PLAYER_COUNT> squads{};
+    UnitRestore restore_units{env, order_queue, squads};
+    data::persist::UnitSaveHooks saved_units{};
     std::array<squads::SquadLists, OA_KINGDOMS_PLAYER_COUNT> members{};
     static constexpr size_t member_capacity = std::bit_ceil(static_cast<size_t>(max_seat_units));
     std::array<oa_ref32, OA_KINGDOMS_PLAYER_COUNT * sim::orders::seat_squad_slots * member_capacity>
@@ -8011,6 +8014,38 @@ void bind_activity(Setup& setup) {
     };
 }
 
+/// Unit links and movement goals can refer to a slot before its numbered record is visited.
+void bind_saved_units(Setup& setup) {
+    setup.restore_units.type = mission_type;
+    setup.restore_units.script =
+        [](void* owner, KingdomsUnit& unit, oa::data::save_bank::Bank& bank) {
+            auto& state = match(owner);
+            if (!unit.script && !oa::data::save_bank::bank_blob_size(&bank))
+                return;
+            const auto image = state.definitions.at(unit.def).script;
+            if (!unit.script || unit.script > state.machines.size() || !image ||
+                image > state.scripts.images.size())
+                throw std::runtime_error("missing saved unit program");
+            auto& slot = state.machines.at(unit.script - 1);
+            if (!slot.owner || !oa::app::shell::read_script_state(
+                                   bank,
+                                   slot.owner->machine,
+                                   state.scripts.images[image - 1],
+                                   {sim::script::machine::thread_count}
+                               ))
+                throw std::runtime_error("could not restore the unit script");
+        };
+    setup.saved_units.context = &setup;
+    setup.saved_units.restore = [](void* owner, uint16_t slot, oa::data::save_bank::Bank& bank) {
+        return sim_eval_unit_expr(match(owner).restore_units, slot, bank);
+    };
+    setup.order_queue.hooks.saved_unit =
+        [](void* owner, uint32_t word, oa::data::save_bank::Bank& bank) {
+            auto& saved = match(owner).saved_units;
+            return saved.restore(saved.context, static_cast<uint16_t>(word), bank);
+        };
+}
+
 /// The same kill record path serves offline play, incoming deaths and pool teardown.
 void bind_death(Setup& setup) {
     auto& env = setup.env;
@@ -10845,6 +10880,7 @@ bool select_types(
     bind_waypoints(setup);
     bind_model_effects(setup);
     bind_death(setup);
+    bind_saved_units(setup);
     if (setup.room)
         setup.walk.send_state = send_owner_state;
     setup.walk_state.bind(setup.walk);
@@ -11905,7 +11941,7 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
                           << " opened at tick " << state.game.sim_tick << ".\n";
         } else if (action == BattleAction::cancel) {
             state.exit_menu.reset();
-        } else if (action != BattleAction::none) {
+        } else if (action != BattleAction::none && action != BattleAction::settings) {
             state.exit_menu.reset();
             BattleGesture input(state);
             state.pause_menu->update_battle_hold(

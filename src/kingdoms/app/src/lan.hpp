@@ -8,7 +8,9 @@
 
 #include <iosfwd>
 #include <memory>
+#include <span>
 #include <string>
+#include <string_view>
 
 namespace oa::kingdoms::data::defs_units {
 struct UnitTable;
@@ -69,8 +71,13 @@ class LanRoom {
     /// @return an error or an empty string after a successful search
     [[nodiscard]] std::string search();
     /// Opens the advertised game or joins the instance selected by search.
+    /// @param maps installed names for the life of the room, empty for the opening exchange
     /// @return empty on success, otherwise a description of the problem
-    [[nodiscard]] std::string connect();
+    [[nodiscard]] std::string connect(std::span<const std::string> maps = {});
+    /// Publishes the host's selection and waits for the guest to return the same name.
+    /// @param name installed map from the battle room list
+    /// @return empty on success or the reason the change failed
+    [[nodiscard]] std::string choose_map(std::string_view name);
     /// Pumps the network until the next frame or a room transition.
     /// @param interactive allow players time to join, choose sides and press Play
     /// @return empty while the session remains usable

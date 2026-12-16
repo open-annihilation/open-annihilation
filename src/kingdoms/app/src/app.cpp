@@ -161,6 +161,36 @@ void draw_pixel(void* context, int x, int y, uint8_t r, uint8_t g, uint8_t b) {
             present::palette::pack_opaque(r, g, b);
 }
 
+/// Halves each colour channel of the picture beneath a dialog.
+void dim_frame(Frame& frame) {
+    constexpr uint16_t half_mask = 0x3def;
+    for (auto& pixel : std::span(frame.pixels(), static_cast<size_t>(frame.pixel_count())))
+        pixel = static_cast<uint16_t>((pixel >> 1) & half_mask);
+}
+
+/// Centres and dims the current frame beneath a shell dialog.
+void draw_overlay(const settings::Overlay& overlay, Frame& frame) {
+    if (overlay.modal()) {
+        const auto size = overlay.viewport();
+        if (frame.width() != size.x || frame.height() != size.y) {
+            Frame behind(size.x, size.y);
+            const int width = std::min(size.x, size.y * frame.width() / frame.height());
+            const int height = width * frame.height() / frame.width();
+            const int left = (size.x - width) / 2;
+            const int top = (size.y - height) / 2;
+            for (int y = 0; y < height; ++y) {
+                const auto* row = frame.pixels() + (y * frame.height() / height) * frame.stride();
+                auto* dest = behind.pixels() + (y + top) * behind.stride() + left;
+                for (int x = 0; x < width; ++x)
+                    dest[x] = row[x * frame.width() / width];
+            }
+            frame = std::move(behind);
+        }
+        dim_frame(frame);
+    }
+    overlay.draw(&frame, draw_pixel);
+}
+
 /// Draws the menu as it is now into `composed`: the background, then the
 /// controls in the states the pointer left them in, the help line showing
 /// its text.
@@ -169,7 +199,7 @@ bool compose_menu(Runtime& runtime) {
     for (std::size_t index = 0; index < shown.children.size(); ++index)
         shown.children[index].state = runtime.menu->state(index);
     runtime.menu->apply_help(shown, runtime.overlay.help_text(runtime.menu->help_text()));
-    runtime.composed = *runtime.background_frame;
+    runtime.composed = runtime.map_background ? *runtime.map_background : *runtime.background_frame;
     if (runtime.story) {
         auto& story = *runtime.story;
         if (story.choosing) {
@@ -182,9 +212,7 @@ bool compose_menu(Runtime& runtime) {
                 fail(runtime, std::move(problem));
                 return false;
             }
-            for (auto& pixel :
-                 std::span(frame.pixels(), static_cast<size_t>(frame.stride()) * frame.height()))
-                pixel = static_cast<uint16_t>((pixel >> 1) & 0x3def);
+            dim_frame(frame);
             for (auto& field : shown.children) {
                 if (same_name(field.name.text, "PlayerEditName")) {
                     field.kind = formats::gui::Kind::static_widget;
@@ -207,10 +235,13 @@ bool compose_menu(Runtime& runtime) {
             return false;
         }
     }
-    if (runtime.in_setup || (runtime.story && runtime.story->choosing)) {
+    const bool choosing_map = runtime.in_setup || runtime.map_background.has_value();
+    if (choosing_map || (runtime.story && runtime.story->choosing)) {
         auto& frame = *runtime.composed;
-        const auto& choices = runtime.in_setup ? runtime.map_list : runtime.story->choices;
-        const auto name = runtime.in_setup ? "MapNameTemplate" : "CampaignName";
+        const auto& choices = choosing_map ? runtime.map_list : runtime.story->choices;
+        const auto name = runtime.map_background ? "MapName"
+                          : runtime.in_setup     ? "MapNameTemplate"
+                                                 : "CampaignName";
         int32_t row = choices.first_visible;
         for (const auto& field : shown.children) {
             if (!same_name(field.name.text, name) || row++ != choices.selection)
@@ -302,27 +333,8 @@ bool compose_menu(Runtime& runtime) {
     }
     if ((runtime.in_setup || runtime.in_multiplayer || runtime.story) && !runtime.overlay.modal())
         return true;
-    if (runtime.overlay.modal()) {
-        // Centre the game's menu under the Library, dimmed like the other main menu.
-        const auto size = runtime.overlay.viewport();
-        Frame behind(size.x, size.y);
-        const auto& source = *runtime.composed;
-        const int width = std::min(size.x, size.y * source.width() / source.height());
-        const int height = width * source.height() / source.width();
-        const int left = (size.x - width) / 2;
-        const int top = (size.y - height) / 2;
-        for (int y = 0; y < height; ++y)
-            for (int x = 0; x < width; ++x) {
-                const auto pixel = source.pixels()
-                                       [(y * source.height() / height) * source.stride() +
-                                        x * source.width() / width];
-                behind.pixels()[(y + top) * behind.stride() + x + left] =
-                    static_cast<uint16_t>((pixel >> 1) & 0x3def);
-            }
-        runtime.composed = std::move(behind);
-    }
     if (!runtime.chooser)
-        runtime.overlay.draw(&*runtime.composed, draw_pixel);
+        draw_overlay(runtime.overlay, *runtime.composed);
     return true;
 }
 
@@ -710,6 +722,11 @@ bool prepare_setup(Runtime& runtime) {
     auto& controls = runtime.panel_root.children;
     std::vector<oa::formats::gui::Widget> fields;
     for (auto& control : controls) {
+        if (room &&
+            same_name(
+                control.name.text, room->info(room->game().local_seat).host ? "ViewMap" : "Map"
+            ))
+            continue;
         if (room && same_name(control.name.text, "MapName"))
             caption(control, room->host_info().map_name);
         if (same_name(control.name.text, "MapDescription"))
@@ -717,10 +734,10 @@ bool prepare_setup(Runtime& runtime) {
                 control,
                 room ? room->host_info().map_name : runtime.maps.at(runtime.map_list.selection)
             );
-        if (!room && same_name(control.name.text, "MapList")) {
+        if ((!room || runtime.map_background) && same_name(control.name.text, "MapList")) {
             if (auto error = append_list_rows(
                     control,
-                    "MapNameTemplate",
+                    runtime.map_background ? "MapName" : "MapNameTemplate",
                     runtime.map_list,
                     fields,
                     [&](size_t index) -> const std::string& { return runtime.maps.at(index); }
@@ -795,7 +812,18 @@ bool open_panel(Runtime& runtime, const char* name) {
         return false;
     }
     runtime.in_setup = same_name(name, kSkirmishScreen);
-    runtime.in_room = same_name(name, "battlemenumulti");
+    const bool choosing_map = same_name(name, "choosemap");
+    if (!choosing_map)
+        runtime.map_background.reset();
+    else if (!runtime.map_background) {
+        runtime.map_background = runtime.composed;
+        const auto current = std::ranges::find_if(runtime.maps, [&](const auto& item) {
+            return same_name(item, runtime.lan->host_info().map_name);
+        });
+        if (current != runtime.maps.end())
+            runtime.map_list.selection = static_cast<int32_t>(current - runtime.maps.begin());
+    }
+    runtime.in_room = choosing_map || same_name(name, "battlemenumulti");
     runtime.in_multiplayer = runtime.in_room || same_name(name, "selectgame");
     if ((runtime.in_setup || runtime.in_multiplayer) && !prepare_captions(runtime))
         return false;
@@ -805,7 +833,17 @@ bool open_panel(Runtime& runtime, const char* name) {
     if ((runtime.in_setup || runtime.in_room) && !prepare_setup(runtime))
         return false;
     runtime.covered_menu = std::move(runtime.menu);
-    runtime.menu = std::make_unique<MenuInput>(runtime.panel_root, nullptr, runtime.sound.get());
+    if (choosing_map)
+        runtime.menu = std::make_unique<MenuInput>(
+            runtime.panel_root,
+            nullptr,
+            runtime.sound.get(),
+            runtime.lan->host_info().map_name,
+            runtime.maps.at(runtime.map_list.selection)
+        );
+    else
+        runtime.menu =
+            std::make_unique<MenuInput>(runtime.panel_root, nullptr, runtime.sound.get());
     if (runtime.in_setup || runtime.in_multiplayer) {
         (void)runtime.menu->handle(
             {MenuEvent::Kind::move,
@@ -813,7 +851,8 @@ bool open_panel(Runtime& runtime, const char* name) {
              runtime.covered_menu->pointer_y()}
         );
         runtime.pending.emplace_back(
-            runtime.in_room          ? "Multiplayer screen battlemenumulti"
+            choosing_map             ? "Multiplayer screen choosemap"
+            : runtime.in_room        ? "Multiplayer screen battlemenumulti"
             : runtime.in_multiplayer ? "Multiplayer screen selectgame"
                                      : "Skirmish setup: " + runtime.seats.player + " against " +
                                            runtime.seats.computer + "."
@@ -821,6 +860,13 @@ bool open_panel(Runtime& runtime, const char* name) {
     }
     runtime.overlay.open_menu(name, {runtime.screen.width, runtime.screen.height});
     return true;
+}
+
+/// Selects the installed menu for the current kind of battle.
+const char* pause_screen(SaveMode mode) {
+    return mode == SaveMode::skirmish      ? "f2menuskirmish"
+           : mode == SaveMode::multiplayer ? "f2menumultiplayer"
+                                           : "f2menusingleplayer";
 }
 
 /// The menu previews use the same installed dialogs and settings as a paused game.
@@ -831,10 +877,7 @@ bool open_pause(Runtime& runtime) {
                          : same_name(hover, "PlayComputer") ? SaveMode::skirmish
                          : same_name(hover, "PlayPlayer")   ? SaveMode::multiplayer
                                                             : SaveMode::campaign;
-    const char* name = runtime.pause_mode == SaveMode::skirmish      ? "f2menuskirmish"
-                       : runtime.pause_mode == SaveMode::multiplayer ? "f2menumultiplayer"
-                                                                     : "f2menusingleplayer";
-    return open_panel(runtime, name);
+    return open_panel(runtime, pause_screen(runtime.pause_mode));
 }
 
 /// Restores the main menu after Previous or Resume.
@@ -1016,7 +1059,9 @@ bool connect_room(Runtime& runtime, MenuAction action) {
         if (action == MenuAction::refresh || !lan.selection())
             return open_panel(runtime, "selectgame");
     }
-    if (auto error = lan.connect(); !error.empty())
+    if (runtime.maps.empty() && !list_maps(runtime))
+        return false;
+    if (auto error = lan.connect(runtime.maps); !error.empty())
         return connection_error(runtime, std::move(error));
     for (auto& control : runtime.panel_root.children)
         if (same_name(control.name.text, "GameStatus"))
@@ -1040,6 +1085,7 @@ bool poll_room(Runtime& runtime) {
     auto& lan = *runtime.lan;
     const auto before = lan.stage();
     const auto other_side = lan.settings().enemy_side;
+    const std::string before_map = lan.host_info().map_name;
     const bool host = lan.info(lan.game().local_seat).host != 0;
     if (before != LanStage::starting) {
         do {
@@ -1080,8 +1126,9 @@ bool poll_room(Runtime& runtime) {
             return true;
         }
     }
-    if (lan.stage() < LanStage::seated ||
-        (before == lan.stage() && other_side == lan.settings().enemy_side))
+    if (runtime.map_background || lan.stage() < LanStage::seated ||
+        (before == lan.stage() && other_side == lan.settings().enemy_side &&
+         before_map == lan.host_info().map_name))
         return false;
     if (!open_panel(runtime, "battlemenumulti"))
         return false;
@@ -1134,8 +1181,10 @@ bool return_from_battle(Runtime& runtime) {
         runtime.lan.reset();
         return open_panel(runtime, "selectgame");
     }
-    if (!runtime.story)
+    if (!runtime.story) {
+        runtime.overlay.open_menu(kSkirmishScreen, {runtime.screen.width, runtime.screen.height});
         return true;
+    }
     auto& story = *runtime.story;
     if (story.victory.value_or(false)) {
         if (story.cursor.current < story.cursor.count)
@@ -1160,8 +1209,9 @@ bool choose_row(
     if (event.kind == MenuEvent::Kind::press) {
         int32_t row = list.first_visible;
         for (const auto& field : runtime.panel_root.children) {
-            if (runtime.in_setup && event.x >= field.x && event.x - field.x < field.width &&
-                event.y >= field.y && event.y - field.y < field.height) {
+            if ((runtime.in_setup || runtime.map_background) && event.x >= field.x &&
+                event.x - field.x < field.width && event.y >= field.y &&
+                event.y - field.y < field.height) {
                 if (same_name(field.name.text, "incbutton"))
                     --selected;
                 if (same_name(field.name.text, "decbutton"))
@@ -1341,6 +1391,17 @@ bool story_input(Runtime& runtime, const MenuEvent& event) {
     return changed;
 }
 
+/// Applies sound changes once, when the player accepts Settings.
+bool take_settings_input(Runtime& runtime, const MenuEvent& event) {
+    if (!settings_event(runtime.overlay, event))
+        return false;
+    if (const auto* chosen = runtime.overlay.take_sound_settings()) {
+        set_sound_options(runtime.options, *chosen);
+        runtime.sound->apply(runtime.options);
+    }
+    return true;
+}
+
 bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
     if (event.right && !runtime.showing_battle)
@@ -1359,7 +1420,21 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 runtime.battle_x = event.x;
                 runtime.battle_y = event.y;
             }
+            if (runtime.overlay.modal()) {
+                if (event.kind == MenuEvent::Kind::move)
+                    return runtime.overlay.hover(event.x, event.y);
+                return !event.right && take_settings_input(runtime, event);
+            }
             const auto action = battle_input(*runtime.battle, event, runtime.pending);
+            if (action == BattleAction::settings) {
+                const auto mode = runtime.in_room ? SaveMode::multiplayer
+                                  : runtime.story ? SaveMode::campaign
+                                                  : SaveMode::skirmish;
+                runtime.overlay.open_menu(
+                    pause_screen(mode), {runtime.screen.width, runtime.screen.height}
+                );
+                return runtime.overlay.handle(settings::Action::open_settings);
+            }
             if (action == BattleAction::quit) {
                 runtime.cinema.quit = true;
                 return true;
@@ -1377,9 +1452,11 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     }
     if (runtime.story)
         return story_input(runtime, event);
-    if (runtime.in_setup && !runtime.overlay.modal() &&
-        choose_row(runtime, runtime.map_list, "MapNameTemplate", event))
-        return open_panel(runtime, kSkirmishScreen);
+    if ((runtime.in_setup || runtime.map_background) && !runtime.overlay.modal() &&
+        choose_row(
+            runtime, runtime.map_list, runtime.map_background ? "MapName" : "MapNameTemplate", event
+        ))
+        return open_panel(runtime, runtime.map_background ? "choosemap" : kSkirmishScreen);
     if (key || event.kind == MenuEvent::Kind::key_up) {
         if (event.key == menu_keys::left_shift || event.key == menu_keys::right_shift ||
             event.key == menu_keys::left_ctrl || event.key == menu_keys::right_ctrl)
@@ -1396,6 +1473,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                            (pad && event.key == static_cast<int32_t>(Button::start));
         const bool resume = (key && event.key == menu_keys::escape) ||
                             (pad && event.key == static_cast<int32_t>(Button::b));
+        if (resume && runtime.map_background)
+            return open_panel(runtime, "battlemenumulti");
         if (runtime.covered_menu && ((!panel && pause) || resume)) {
             close_panel(runtime);
             return true;
@@ -1408,13 +1487,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             (!panel || runtime.overlay.modal()) && runtime.overlay.hover(event.x, event.y);
         return runtime.menu->handle(event) || highlight;
     }
-    if ((!panel || runtime.overlay.modal()) && settings_event(runtime.overlay, event)) {
-        if (const auto* chosen = runtime.overlay.take_sound_settings()) {
-            set_sound_options(runtime.options, *chosen);
-            runtime.sound->apply(runtime.options);
-        }
+    if ((!panel || runtime.overlay.modal()) && take_settings_input(runtime, event))
         return true;
-    }
     if (runtime.overlay.modal())
         return false;
     const bool changed = runtime.menu->handle(event);
@@ -1435,6 +1509,12 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         }
         return story_panel(runtime, true);
     case MenuAction::accept:
+        if (runtime.map_background) {
+            if (auto error = runtime.lan->choose_map(runtime.menu->take_choice()); !error.empty())
+                return connection_error(runtime, std::move(error));
+            return open_panel(runtime, "battlemenumulti");
+        }
+        break;
     case MenuAction::choose:
     case MenuAction::next_page:
     case MenuAction::prior_page:
@@ -1465,6 +1545,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     case MenuAction::setup:
         return open_panel(runtime, kSkirmishScreen);
     case MenuAction::previous:
+        if (runtime.map_background)
+            return open_panel(runtime, "battlemenumulti");
         if (runtime.covered_menu) {
             close_panel(runtime);
             return true;
@@ -1539,8 +1621,12 @@ bool receive_input(void* context) {
         if (runtime.cinema.quit)
             return false;
         const auto choice = runtime.menu->take_choice();
-        if (runtime.covered_menu && !runtime.story &&
-            (choice == "LoadGame" || choice == "SaveGame")) {
+        if (runtime.in_room && same_name(choice, "Map") &&
+            runtime.lan->info(runtime.lan->game().local_seat).host) {
+            changed = open_panel(runtime, "choosemap") || changed;
+        } else if (
+            runtime.covered_menu && !runtime.story && (choice == "LoadGame" || choice == "SaveGame")
+        ) {
             open_chooser(runtime, choice);
             changed = true;
         } else if (same_name(choice, "Options") && open) {
@@ -1616,6 +1702,8 @@ bool step_game(void* context) {
         runtime.failed = true;
         return false;
     }
+    if (problem.empty() && !result && runtime.overlay.modal())
+        draw_overlay(runtime.overlay, *runtime.frame);
     if (problem.empty() && !result && runtime.window)
         problem = draw_cursor(
             *runtime.store,
@@ -1623,8 +1711,8 @@ bool step_game(void* context) {
             runtime.battle_x,
             runtime.battle_y,
             runtime.pictures,
-            battle_cursor(*runtime.battle),
-            battle_cursor_frame(*runtime.battle)
+            runtime.overlay.modal() ? cursor_sequence : battle_cursor(*runtime.battle),
+            runtime.overlay.modal() ? 0 : battle_cursor_frame(*runtime.battle)
         );
     if (!problem.empty()) {
         fail(runtime, std::move(problem));

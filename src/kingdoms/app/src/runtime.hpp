@@ -96,6 +96,8 @@ struct Runtime {
     std::vector<std::pair<uint8_t, std::string>> playable_sides{};
     std::vector<std::string> maps{};
     KingdomsListBox map_list{};
+    /// The host's battle room behind the installed map dialog.
+    std::optional<present::surface::Frame> map_background{};
     bool in_multiplayer{};
     bool in_room{};
     std::unique_ptr<LanRoom> lan{};

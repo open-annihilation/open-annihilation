@@ -285,6 +285,26 @@ def skirmish(game):
         for fact in facts:
             if fact not in before or fact not in after:
                 sys.exit(f"Restart lost {fact!r} in {name}\n{report}")
+    # The dialog owns Escape and the pause menu retains the battle until Resume.
+    options = click(88, 204)
+    with tempfile.TemporaryDirectory() as home:
+        prefs = Path(home, "preferences.conf")
+        check(command, "change sound and renderer from the battle menu",
+              [enter, click(563, 432), pause, options, click(400, 316), click(135, 166),
+               click(355, 202), click(518, 377), leave, restart],
+              None, "OA screen oa_settings", "OA screen f2menuskirmish",
+              "F2Menu closed at tick 1.", "Renderer: hardware-2d (", preferences_file=prefs)
+        saved = prefs.read_text(encoding="utf-8")
+        if r'"SoundOptions\\SoundVolume" "56"' not in saved:
+            sys.exit(f"Missing accepted effects volume in {saved}")
+        check(command, "cancel settings during a chapter",
+              [*darien_steps(), chapter, pause, options, click(260, 316), cancel, cancel,
+               pause, leave, main_menu],
+              None, "OA screen oa_settings", "OA screen f2menusingleplayer",
+              "F2Menu closed at tick 1.", "F2Menu closed at tick 2.", "OA screen mainmenu1",
+              preferences_file=prefs)
+        if prefs.read_text(encoding="utf-8") != saved:
+            sys.exit("Cancelled campaign edits changed the saved settings")
     # Escape leaves a live battle in its setup panel. Return to the menu
     # there and check that network play is still reachable after teardown.
     steps = [opponent, previous, opponent, cancel,

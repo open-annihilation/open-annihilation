@@ -345,7 +345,12 @@ bool Overlay::handle(Action action) {
         if (!settings_)
             settings_ = std::make_unique<SettingsDialog>();
         settings_open_ = true;
-        settings_->open(viewport_, fonts_.get(), hooks);
+        const engine_settings::GameState game{
+            .in_game = request_.during_match,
+            .shared_game =
+                request_.during_match && std::string_view(menu_.id) == "f2menumultiplayer"
+        };
+        settings_->open(viewport_, fonts_.get(), hooks, game);
         return refresh_settings(false);
     }
     if (action == Action::confirm_switch) {
