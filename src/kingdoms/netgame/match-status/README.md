@@ -15,3 +15,13 @@ Keep one `StatusState` per match. Supply the search named by `KingdomsGame::ai_s
 `not_implemented_routines()` lists the outstanding speed, timeout, radar, unit-state and session operations. The session update still needs a longer local name and four replacement user words.
 
 `kingdoms-netgame-match-status` checks the deadline, panel and removal order, path budgets, phase samples, seat changes, radar and send sequence, and the exact amounts shared. It also checks the speed and timeout values and the differences in session updates.
+
+## Skipped paths, radar and match reports
+
+`net_read_discarded_unit_delta` consumes a ground path without moving a unit. Give it the two map coordinate widths and check the reader for overrun before reading another unit. It keeps repeated points and leaves the unused points and the last two words alone. `net_mark_radar_unit` passes one unit to the radar owner's pending draw marker.
+
+`net_alloc_report_tables` prepares a match's fixed `ReportTables`. Supply the setting directory, numeric array and map name references and register each block with the match's storage owner. Keep the tables in place while registered. A failed reservation shuts reporting down. The map has its own text buffer and the last setting has no name.
+
+`net_submit_chat_report` refreshes the tables before checking chat delivery again. Online delivery uses the local player's network id, then the reporting library receives the current local player. The score reporter supplies the fill and library calls. The match owner supplies the launch state and chat upload. Required hooks must be set. The interval countdown still needs a reporter that both games can call.
+
+`kingdoms-netgame-match-status-reports` checks the path and cursor, radar callback, table links and allocation failures, and changes to chat routes and the local seat during delivery.

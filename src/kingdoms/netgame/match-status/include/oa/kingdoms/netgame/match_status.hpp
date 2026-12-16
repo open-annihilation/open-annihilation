@@ -4,6 +4,7 @@
 // Seat status, speed limits and stall allowance in a Kingdoms network match.
 #pragma once
 
+#include "oa/kingdoms/netgame/match_status/reports.hpp"
 #include "oa/kingdoms/netgame/match_status/status.hpp"
 
 #include <stdint.h>
