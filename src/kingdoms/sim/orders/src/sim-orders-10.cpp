@@ -534,7 +534,12 @@ int32_t engage_credit(
     FlightStore& store,
     const FlightHooks& hooks
 ) {
-    KingdomsUnit* credit = unit_of(cargo.credit_unit, hooks);
+    KingdomsUnit* credit = nullptr;
+    if (cargo.credit_unit != 0) {
+        credit = need(hooks.credit_at, "credit_at")(hooks.context, cargo.credit_unit);
+        if (!credit)
+            missing("credit unit");
+    }
     const KingdomsUnitDef& def = definition_of(unit, hooks);
     bool special = credit != nullptr && kept(*credit);
     if (special) {

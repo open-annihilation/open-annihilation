@@ -50,6 +50,8 @@ constexpr uint32_t k_weapons = 0x10000u;
 constexpr uint32_t k_attached = 4u;
 constexpr uint32_t k_command = 0x20000u;
 constexpr uint32_t k_span_bit = 0x08000000u;
+/// Combat credits slot three. Order token four refers to a different unit.
+constexpr uint32_t k_attacker_credit = 4;
 
 // clang-format off
 // Reference cases, generated: set mzxgsmrmyg, 6 cases. Do not edit by hand.
@@ -1344,6 +1346,10 @@ void bind(World& world) {
     hooks.store_target = on_store;
     hooks.visit_ground = on_visit;
     hooks.unit_from_ref = on_unit;
+    hooks.credit_at = [](void* context, uint32_t credit) {
+        OA_CHECK(credit != 0);
+        return on_unit(context, credit - 1);
+    };
     hooks.definition_of = on_def;
     hooks.player_from_ref = on_player;
     hooks.weapon_from_ref = on_weapon;
@@ -1750,7 +1756,7 @@ void check_weapons() {
     wipe();
     ready_craft();
     ready_cargo();
-    cargo_unit().credit_unit = 3;
+    cargo_unit().credit_unit = k_attacker_credit;
     active->units[2] = {};
     active->units[2].flags = k_alive;
     active->units[2].slot_index = 3;
@@ -1772,7 +1778,7 @@ void check_weapons() {
     wipe();
     ready_craft();
     ready_cargo();
-    cargo_unit().credit_unit = 3;
+    cargo_unit().credit_unit = k_attacker_credit;
     active->units[2] = {};
     active->units[2].flags = k_alive;
     active->units[2].slot_index = 3;
@@ -1790,7 +1796,7 @@ void check_weapons() {
     wipe();
     ready_craft();
     ready_cargo();
-    cargo_unit().credit_unit = 3;
+    cargo_unit().credit_unit = k_attacker_credit;
     active->units[2] = {};
     active->units[2].flags = k_alive;
     active->units[2].slot_index = 3;
@@ -1807,7 +1813,7 @@ void check_weapons() {
     wipe();
     ready_craft();
     ready_cargo();
-    cargo_unit().credit_unit = 3;
+    cargo_unit().credit_unit = k_attacker_credit;
     active->units[2] = {};
     active->units[2].flags = k_alive;
     active->units[2].slot_index = 3;
@@ -1829,7 +1835,7 @@ void check_weapons() {
     wipe();
     ready_craft();
     ready_cargo();
-    cargo_unit().credit_unit = 3;
+    cargo_unit().credit_unit = k_attacker_credit;
     active->units[2] = {};
     active->units[2].flags = k_alive;
     active->units[2].slot_index = 3;
@@ -1850,7 +1856,7 @@ void check_weapons() {
     wipe();
     ready_craft();
     ready_cargo();
-    cargo_unit().credit_unit = 3;
+    cargo_unit().credit_unit = k_attacker_credit;
     active->units[2] = {};
     active->units[2].flags = k_alive;
     active->units[2].slot_index = 3;
@@ -1881,7 +1887,7 @@ void check_weapons() {
     wipe();
     ready_craft();
     ready_cargo();
-    cargo_unit().credit_unit = 3;
+    cargo_unit().credit_unit = k_attacker_credit;
     active->units[2] = {};
     active->units[2].flags = k_alive;
     active->units[2].slot_index = 3;
@@ -1908,7 +1914,7 @@ void check_weapons() {
     wipe();
     ready_craft();
     ready_cargo();
-    cargo_unit().credit_unit = 3;
+    cargo_unit().credit_unit = k_attacker_credit;
     active->units[2] = {};
     active->units[2].flags = k_alive;
     active->units[2].slot_index = 3;
@@ -1931,7 +1937,7 @@ void check_weapons() {
     wipe();
     ready_craft();
     ready_cargo();
-    cargo_unit().credit_unit = 3;
+    cargo_unit().credit_unit = k_attacker_credit;
     active->units[2] = {};
     active->units[2].flags = k_alive;
     active->units[2].slot_index = 3;
@@ -1951,7 +1957,7 @@ void check_weapons() {
     wipe();
     ready_craft();
     ready_cargo();
-    cargo_unit().credit_unit = 3;
+    cargo_unit().credit_unit = k_attacker_credit;
     active->units[2] = {};
     active->units[2].flags = k_alive;
     active->units[2].slot_index = 3;
@@ -1970,7 +1976,7 @@ void check_weapons() {
     wipe();
     ready_craft();
     ready_cargo();
-    cargo_unit().credit_unit = 3;
+    cargo_unit().credit_unit = k_attacker_credit;
     active->units[2] = {};
     active->units[2].flags = k_alive;
     active->units[2].slot_index = 3;
@@ -2747,7 +2753,7 @@ void check_stops() {
     wipe();
     ready_craft();
     ready_cargo();
-    cargo_unit().credit_unit = 3;
+    cargo_unit().credit_unit = k_attacker_credit;
     active->units[2] = {};
     active->units[2].flags = k_alive;
     active->units[2].slot_index = 3;
@@ -2780,7 +2786,7 @@ void check_stops() {
     ready_cargo();
     arm_three();
     craft().flags |= k_fire;
-    cargo_unit().credit_unit = 3;
+    cargo_unit().credit_unit = k_attacker_credit;
     active->units[2].slot_index = 3;
     active->units[2].flags = k_alive;
     active->units[2].seat = 2;
@@ -2951,7 +2957,7 @@ void replay(const Case& row, const Change* changes, const Call* calls, Routine r
         slot.flags = 4;
     }
     cargo.flags = row.cargo_flags;
-    cargo.credit_unit = row.cargo_credit.buffer == unload_credit ? 3 : 0;
+    cargo.credit_unit = row.cargo_credit.buffer == unload_credit ? k_attacker_credit : 0;
     cargo.node_list = row.cargo_node.buffer == unload_follow ? 1 : 0;
     w.units[2].slot_index = 3;
     w.units[2].seat = 2;

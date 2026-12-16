@@ -117,6 +117,8 @@ struct FlightHooks {
     ){};
     /// Resolves a unit token. Zero is absent.
     KingdomsUnit* (*unit_from_ref)(void* context, uint32_t ref){};
+    /// Resolves the last attacker's one-based combat reference.
+    KingdomsUnit* (*credit_at)(void* context, oa_ref32 credit){};
     /// Returns a live unit's nonzero token.
     uint32_t (*unit_ref)(void* context, const KingdomsUnit& unit){};
     /// Returns the definition of the given unit.

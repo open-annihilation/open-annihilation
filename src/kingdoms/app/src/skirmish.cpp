@@ -6922,6 +6922,7 @@ int32_t ground_order(
             follow.weapon_damage = flight.engage;
             follow.store_target = state.builders.at(unit.seat_byte).squad.set_target;
             follow.unit_from_ref = flight.unit_from_ref;
+            follow.credit_at = flight.credit_at;
             follow.unit_ref = [](void* owner, const KingdomsUnit& actor) {
                 return match_unit_ref(match(owner), actor);
             };
