@@ -7,6 +7,7 @@
 
 #include "campaign.hpp"
 #include "campaign_save.hpp"
+#include "campaign_restore.hpp"
 #include "oa/kingdoms/ui/hud/radar_preview.hpp"
 #include "input_script.hpp"
 #include "load_clock.hpp"
@@ -634,6 +635,7 @@ struct Setup {
     int32_t texture_key{};
     std::vector<const char*> sound_names{};
     std::optional<ChapterLoad> chapter{};
+    std::optional<data::persist::SavedGame> resume{};
     std::vector<scenario::ScenarioMarker> markers =
         std::vector<scenario::ScenarioMarker>(occupied_seats);
     scenario::ActiveMapScript script{};
@@ -880,8 +882,8 @@ KingdomsPlayerInfo* player_info(void* context, oa_ref32 ref) {
     return &match(context).info[ref - 1];
 }
 
-void name_seat(Setup& setup, uint8_t index, int8_t mode, int8_t side, const char* name) {
-    const netgame::lobby::RosterHooks hooks{
+netgame::lobby::RosterHooks match_roster(Setup& setup) {
+    return {
         .context = &setup,
         .info_for = player_info,
         .set_status = set_status<player_info>,
@@ -894,6 +896,10 @@ void name_seat(Setup& setup, uint8_t index, int8_t mode, int8_t side, const char
         // With no language table selected, text lookup returns its key.
         .lookup = [](void*, const char* key) { return key; }
     };
+}
+
+void name_seat(Setup& setup, uint8_t index, int8_t mode, int8_t side, const char* name) {
+    const auto hooks = match_roster(setup);
     netgame::lobby::net_init_named_seat(
         setup.game,
         index,
@@ -3714,8 +3720,8 @@ int32_t on_battle_radar(void*, const sim::orders::CursorObject& map, int32_t x, 
     );
 }
 
-/// Tracks the pointer while the map owns the button and releases any camera focus.
-void pan_battle_radar(Setup& state) {
+/// Camera projection and focus for the current battle map.
+sim::map::ViewShiftHooks battle_view(Setup& state) {
     sim::map::ViewShiftHooks hooks{};
     hooks.context = &state;
     hooks.effect = [](void* owner) -> void* {
@@ -3737,7 +3743,12 @@ void pan_battle_radar(Setup& state) {
     hooks.clear_focus = [](void*, KingdomsGame& game) {
         present::view::render_clear_view_focus(game);
     };
-    sim::map::map_shift_saved_point_by_half_map(state.game, hooks);
+    return hooks;
+}
+
+/// Tracks the pointer while the map owns the button and releases any camera focus.
+void pan_battle_radar(Setup& state) {
+    sim::map::map_shift_saved_point_by_half_map(state.game, battle_view(state));
 }
 
 /// Samples terrain and features under the pointer on the playfield or radar.
@@ -8952,7 +8963,7 @@ void bind_profile(Setup& setup) {
             *command.desktop,
             active.software->frame,
             active.chapter || active.external_saves,
-            active.external_saves
+            active.chapter || active.external_saves
         );
         if (active.pause_menu) {
             active.pause_menu->update_battle_hold(
@@ -9054,6 +9065,100 @@ void bind_profile(Setup& setup) {
         auto& state = match(owner);
         downloadable_profile(state, state.picture_storage.at(seat).limit_locked);
     };
+}
+
+/// Storage shared by the campaign reader and writer.
+data::persist::SightGridStorage saved_sight(Setup& state) {
+    const auto grid = std::span(state.sight_words);
+    return {state.game.sight_grid, {reinterpret_cast<uint8_t*>(grid.data()), grid.size_bytes()}};
+}
+
+data::persist::PlayerScoreHooks chapter_scores(Setup& state) {
+    return {
+        .context = &state,
+        .info = [](void* owner, oa_ref32 ref) -> KingdomsPlayerInfo& {
+            return *player_info(owner, ref);
+        },
+        .pool = [](void* owner, oa_ref32 ref) -> KingdomsPlayerPool& {
+            return match(owner).pools.at(ref - 1);
+        },
+        .mission_kind = state.hooks.session_kind
+    };
+}
+
+oa::data::save_bank::Bank& chapter_bank(void* owner, oa_ref32 ref) {
+    auto& state = match(owner);
+    if (!state.resume || !*state.resume || !ref || ref != state.game.mission_script)
+        records::not_implemented("campaign save bank");
+    return **state.resume;
+}
+
+void restore_chapter(void* owner, oa_ref32 ref) {
+    auto& state = match(owner);
+    auto& bank = chapter_bank(owner, ref);
+    // Feature names may include definitions first encountered after map loading.
+    std::vector<sim::features::SavedFeatureName> names(features::feature_table_limit);
+    std::vector<uint16_t> indices(names.size());
+    uint8_t progress = state.game.plot_load_percent;
+    sim::features::FeatureRestore terrain{
+        state.features,
+        progress,
+        names,
+        indices,
+        state.wreck_queue,
+        state.load.wreck,
+        [](void* context) {
+            auto& active = match(static_cast<MapFeatures*>(context)->objects.hooks.context);
+            active.load.services.open_features(&active);
+        },
+        [](void* context) {
+            auto& active = match(static_cast<MapFeatures*>(context)->objects.hooks.context);
+            active.load.services.close_features(&active);
+        }
+    };
+    const auto scores = chapter_scores(state);
+    const auto view = battle_view(state);
+    std::vector<uint8_t> packed(state.feature_objects.plots.size() / 2);
+    SessionRestore load{
+        state.feature_events,
+        terrain,
+        packed,
+        saved_sight(state),
+        state.end,
+        state.selected.header,
+        state.end_hooks,
+        scores,
+        view,
+        state.saved_units,
+        state.rules
+    };
+    campaign_load_session_state(bank, load);
+    state.sites.count = static_cast<int32_t>(state.feature_objects.site_count);
+    *state.report << "Restored chapter at tick " << state.game.sim_tick << ".\n";
+}
+
+void bind_resume(Setup& state) {
+    auto& hooks = state.hooks;
+    hooks.open_account = [](void* owner, oa_ref32 ref, const char* name) {
+        bank_open_account(&chapter_bank(owner, ref), name);
+    };
+    hooks.section_has_key = [](void* owner, oa_ref32 ref, const char* key) -> int32_t {
+        return bank_has_field(&chapter_bank(owner, ref), key);
+    };
+    hooks.load_controllers = [](void* owner, oa_ref32 ref) {
+        auto& active = match(owner);
+        netgame::lobby::net_load_seat_controllers(
+            active.game, chapter_bank(owner, ref), match_roster(active)
+        );
+    };
+    hooks.load_campaign = restore_chapter;
+    hooks.free_account = [](void* owner, oa_ref32 ref) { bank_destroy(&chapter_bank(owner, ref)); };
+    hooks.release_script = [](void* owner, oa_ref32 ref) {
+        auto& active = match(owner);
+        (void)chapter_bank(owner, ref);
+        active.resume.reset();
+    };
+    state.load.script_hooks.saved_bank = chapter_bank;
 }
 
 /// The desktop and saved game capture rebuild the same pair of radar layers.
@@ -11370,6 +11475,7 @@ static std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOu
 /// The match keeps pointers into its own records. Move ownership, never the records.
 /// The report must outlive shutdown, which can also raise mission events.
 struct LiveBattle {
+    std::optional<data::persist::SavedGame> resume{};
     bool external_saves{};
     bool use_left_click{};
     uint32_t display_frames{};
@@ -11382,31 +11488,36 @@ bool battle_menu_open(const LiveBattle& battle) {
     return battle.state->pause_menu != nullptr;
 }
 
+bool prepare_chapter_resume(LiveBattle& battle, const Campaign& story, const char* path) {
+    auto bank = data::persist::save_open_kingdoms_saved_game(
+        path, oa::data::save_bank::stdio_file_source()
+    );
+    if (!bank || !bank_open_account(bank.get(), "Summary") ||
+        bank_get_int(bank.get(), "Gametype", 0) != 1 ||
+        bank_has_field(bank.get(), "BetweenMissions") ||
+        !same_name(bank_get_text(bank.get(), "Campaign", ""), story.mission.campaign_name) ||
+        !same_name(bank_get_text(bank.get(), "Mission", ""), story.mission.mission_name) ||
+        !bank_open_account(bank.get(), "Players") || !bank_open_account(bank.get(), "Units") ||
+        bank_get_int(bank.get(), "Number of Units", 0) <= 0)
+        return false;
+    battle.resume.emplace(std::move(bank));
+    return true;
+}
+
 bool save_chapter(LiveBattle& battle, const char* path) {
     auto& state = *battle.state;
     if (!state.chapter || !state.pause_menu || state.room || state.game.match_phase != 3)
         return false;
-    const data::persist::PlayerScoreHooks scores{
-        .context = &state,
-        .info = [](void* owner, oa_ref32 ref) -> KingdomsPlayerInfo& {
-            return *player_info(owner, ref);
-        },
-        .pool = [](void* owner, oa_ref32 ref) -> KingdomsPlayerPool& {
-            return match(owner).pools.at(ref - 1);
-        },
-        .mission_kind = state.hooks.session_kind
-    };
+    const auto scores = chapter_scores(state);
     std::vector<sim::features::SavedFeatureName> names(state.feature_objects.definitions.size());
     std::vector<uint8_t> packed(state.feature_objects.plots.size() / 2);
-    const auto grid = std::span(state.sight_words);
     SessionSave save{
         .mission = state.selected,
         .settings = state.rules,
         .terrain = state.feature_objects,
         .names = names,
         .packed_plots = packed,
-        .sight =
-            {state.game.sight_grid, {reinterpret_cast<uint8_t*>(grid.data()), grid.size_bytes()}},
+        .sight = saved_sight(state),
         .units = state.slots,
         .unit_hooks = state.saved_units,
         .scores = scores,
@@ -12437,6 +12548,11 @@ std::string check_match(
     out << "Play area: " << area.x2 - area.x1 + 1 << 'x' << area.y2 - area.y1 + 1 << " pixels.\n";
     if (story)
         bind_story(*setup);
+    if (live && live->resume) {
+        setup->resume = std::move(live->resume);
+        game.mission_script = 1;
+        bind_resume(*setup);
+    }
     uint32_t local_slot = 0;
     const auto pending = ui_start_match_loading(*setup, out);
     if (lan) {

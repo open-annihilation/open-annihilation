@@ -87,6 +87,14 @@ enum class BattleAction : uint8_t;
 /// @return true while the menu is open
 [[nodiscard]] bool battle_menu_open(const LiveBattle& battle);
 
+/// Opens an in-progress save of the selected chapter for the match loader.
+/// @param[in,out] battle new match to receive the saved chapter
+/// @param story selected campaign and mission
+/// @param path UTF-8 file selected in the saved game chooser
+/// @return true if the chapter matches and the bank is ready
+[[nodiscard]] bool
+prepare_chapter_resume(LiveBattle& battle, const Campaign& story, const char* path);
+
 /// Writes a paused chapter through the match's current unit, script and radar owners.
 /// @param battle running campaign with its pause menu open
 /// @param path UTF-8 file selected in the saved game chooser

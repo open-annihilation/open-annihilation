@@ -571,6 +571,9 @@ struct Chooser::State {
             return static_cast<int32_t>(bank::bank_has_field(self(p).saved.get(), key));
         };
         dialogs.mission_exists = [](void* p, uint32_t, const char* name) {
+            auto& state = self(p);
+            if (state.session.mode == SaveMode::campaign && state.session.chapter)
+                return static_cast<int32_t>(state.session.chapter(state.request.campaign, name));
             std::string map(name);
             map.erase(0, map.find_last_of("/\\") + 1);
             const auto dot = map.rfind('.');

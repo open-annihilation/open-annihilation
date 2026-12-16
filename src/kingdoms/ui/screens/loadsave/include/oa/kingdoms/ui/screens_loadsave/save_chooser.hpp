@@ -36,6 +36,8 @@ struct SaveSession {
     SaveMode mode{SaveMode::skirmish};
     std::string player{};
     std::function<void(const SaveRequest&)> accept{};
+    /// Resolves a saved mission title against the active campaign book.
+    std::function<bool(std::string_view book, std::string_view mission)> chapter{};
 };
 
 /// One installed dialog. A match owner consumes the requested path on acceptance.

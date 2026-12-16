@@ -1041,6 +1041,8 @@ bool chooser_event(Runtime& runtime, const MenuEvent& event) {
     return true;
 }
 
+bool start_chapter(Runtime& runtime, const char* saved = nullptr);
+
 /// Opens the selected pause menu action against the active session or its menu preview.
 void open_chooser(Runtime& runtime, std::string_view button) {
     SaveSession session;
@@ -1053,7 +1055,7 @@ void open_chooser(Runtime& runtime, std::string_view button) {
                          oa::platform::application().saves_folder;
         session.mode = runtime.pause_mode;
         if (runtime.battle) {
-            if (!runtime.story || runtime.in_room || button == "LoadGame") {
+            if (!runtime.story || runtime.in_room) {
                 runtime.pending.emplace_back(
                     "This battle has no handler for " + std::string(button)
                 );
@@ -1061,6 +1063,12 @@ void open_chooser(Runtime& runtime, std::string_view button) {
             }
             session.mode = SaveMode::campaign;
             session.player = runtime.story->active_player;
+            session.chapter = [&runtime](std::string_view book, std::string_view mission) {
+                const auto& story = *runtime.story;
+                return same_name(book, story.mission.campaign_name) &&
+                       same_name(mission, story.mission.mission_name) &&
+                       runtime.store->file_size(story.mission_path) != 0;
+            };
             if (session.player.empty() || session.player.front() == '.' ||
                 session.player.find_first_of("/\\:") != std::string::npos) {
                 runtime.pending.emplace_back("Invalid saved game profile name.");
@@ -1071,6 +1079,10 @@ void open_chooser(Runtime& runtime, std::string_view button) {
         session.accept = [&runtime](const SaveRequest& request) {
             if (runtime.battle) {
                 const auto path = oa::platform::path_to_utf8(request.path);
+                if (request.loading) {
+                    (void)start_chapter(runtime, path.c_str());
+                    return;
+                }
                 if (save_chapter(*runtime.battle, path.c_str()))
                     runtime.pending.emplace_back("Saved chapter to " + path);
                 else
@@ -1310,14 +1322,24 @@ bool choose_row(
     return false;
 }
 
-/// Load the selected chapter for either Play or Restart.
-bool start_chapter(Runtime& runtime) {
+/// Load the selected chapter for Play, Restart or a saved battle.
+bool start_chapter(Runtime& runtime, const char* saved) {
     auto& story = *runtime.story;
-    story.reading = true;
-    runtime.pending.push_back(story.orders);
+    if (!runtime.match_ticks) {
+        auto battle = begin_battle(runtime.options, runtime.saves != nullptr);
+        if (saved) {
+            if (!prepare_chapter_resume(*battle, story, saved)) {
+                runtime.pending.emplace_back("Choose a saved battle from this chapter.");
+                return true;
+            }
+            release_battle(runtime);
+        }
+        runtime.battle = std::move(battle);
+    }
+    story.reading = !saved;
+    if (!saved)
+        runtime.pending.push_back(story.orders);
     std::string report;
-    if (!runtime.match_ticks)
-        runtime.battle = begin_battle(runtime.options, runtime.saves != nullptr);
     const auto error = check_terrain(
         runtime.keyboard,
         *runtime.store,
@@ -1341,7 +1363,9 @@ bool start_chapter(Runtime& runtime) {
                              !runtime.snapshot.empty();
     if (!error.empty() || !runtime.match_completed)
         runtime.battle.reset();
-    if (runtime.battle)
+    if (runtime.battle && saved)
+        runtime.showing_battle = true;
+    else if (runtime.battle)
         runtime.pending.emplace_back("Press Enter to play or Escape to return to the book.");
     if (!error.empty())
         story.notice = error;
