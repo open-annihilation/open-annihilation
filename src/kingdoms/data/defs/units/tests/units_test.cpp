@@ -410,6 +410,19 @@ void one_weapon(const char* kind_text, BehaviorKind kind) {
     );
 }
 
+// Both the travelling spell and its bolt use the same animation and impact times.
+void expect_area_spell(const units::WeaponAssets& assets) {
+    const auto& wave = assets.remote;
+    const auto& bolt = assets.bolt;
+    OA_CHECK(wave.shot_art == bolt.shot_art);
+    OA_CHECK(wave.sprite_count == bolt.sprite_count);
+    OA_CHECK(wave.ring_count == bolt.ring_count);
+    OA_CHECK(wave.ring_duration == bolt.ring_duration);
+    OA_CHECK(wave.ring_delay == bolt.ring_delay);
+    OA_CHECK(wave.buildup_time == bolt.buildup_time);
+    OA_CHECK(wave.decay_time == bolt.decay_time);
+}
+
 void weapon_kinds() {
     one_weapon("Melee", BehaviorKind::melee);
     one_weapon("Ballistic", BehaviorKind::ballistic);
@@ -518,6 +531,7 @@ void weapon_kinds() {
         "[WEAPON1]\n{name=Mind;\ntype=Remote Effect;\nsubtype=mindcontrol;\nshoweffect=0;\n}\n";
     OA_CHECK(load_one(file_with("unitname=Mind;\nbmcode=0;\n", mind), "mind", &table, nullptr));
     OA_CHECK(table.weapons[0].assets.kind == BehaviorKind::remote_mind);
+    expect_area_spell(table.weapons[0].assets);
     OA_CHECK(table.weapons[0].assets.bolt.show_effect == 0);
     OA_CHECK(table.weapons[0].assets.bolt.bolt_count == 2);
 }
@@ -1178,6 +1192,23 @@ void installed_sets() {
     const LoadedUnit* sham = units::find_by_stem(&standard, "zonsham");
     if (sham != nullptr)
         expect_aura(sham->def.adjust_attack, 1.2, 200, 0.1, 1);
+
+    const auto expect_cast = [&](std::size_t ref, BehaviorKind kind, const char* name) {
+        OA_CHECK(ref != 0 && ref <= standard.weapons.size());
+        if (!ref || ref > standard.weapons.size())
+            return;
+        const auto& spell = standard.weapons[ref - 1];
+        OA_CHECK(std::strcmp(spell.weapon.name, name) == 0);
+        OA_CHECK(spell.assets.kind == kind);
+        expect_area_spell(spell.assets);
+    };
+    const auto* mind = units::find_by_stem(&standard, "tarmind");
+    const auto* dragon = units::find_by_stem(&standard, "credrag");
+    OA_CHECK(mind != nullptr && dragon != nullptr);
+    if (mind)
+        expect_cast(mind->def.weapon_2, BehaviorKind::remote_mind, "Area Mind Control");
+    if (dragon)
+        expect_cast(dragon->def.weapon_3, BehaviorKind::remote_frozen, "Freezing Storm");
 
     const LoadedUnit* king = units::find_by_stem(&standard, "araking");
     OA_CHECK(king != nullptr && king->def.weapon_1 != 0 && king->def.weapon_3 != 0);
