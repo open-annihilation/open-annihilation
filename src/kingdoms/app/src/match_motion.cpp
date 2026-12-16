@@ -51,8 +51,15 @@ void MatchFormations::scan() {
                                                                    : nullptr;
     };
     hooks.navigator = [](void* context, oa_ref32 ref) -> sim::movement::Navigator* {
-        auto paths = match_rows(context).env.motion.paths;
-        return ref && ref <= paths.size() ? &paths[ref - 1] : nullptr;
+        auto& store = match_rows(context).env.motion;
+        if (ref && ref <= store.paths.size())
+            return &store.paths[ref - 1];
+        // Remote ground paths and both flyer pools have no waypoint marks.
+        const auto last = store.paths.size() + store.remote_paths.size() +
+                          store.local_flyers.size() + store.remote_flyers.size();
+        if (!ref || ref > last)
+            sim::orders::not_implemented("formation navigator");
+        return nullptr;
     };
     sim::orders::sim_scan_live_units(*env.game, hooks);
     for (std::size_t i = 0; i < seats; ++i)

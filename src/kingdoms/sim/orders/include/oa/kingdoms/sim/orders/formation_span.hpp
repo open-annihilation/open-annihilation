@@ -44,7 +44,8 @@ struct FormationHooks {
     const KingdomsOrder* (*order)(void* context, oa_ref32 head){};
     /// Motion naming the navigator and surface.
     const movement::Motion* (*motion)(void* context, oa_ref32 motion){};
-    /// Navigator whose held and changed marks the scan updates.
+    /// Navigator whose held and changed marks the scan updates. Returns null for
+    /// another path layout. The resolver must reject unknown references.
     movement::Navigator* (*navigator)(void* context, oa_ref32 navigator){};
 };
 

@@ -462,9 +462,8 @@ const movement::Motion& motion_of(const KingdomsUnit& unit, const FormationHooks
 movement::Navigator* waypoint(const movement::Motion& motion, const FormationHooks& hooks) {
     if (!motion.navigator)
         return nullptr;
-    auto* path =
-        need(need(hooks.navigator, "navigator")(hooks.context, motion.navigator), "navigator");
-    return path->kind == movement::navigator_kind_waypoint_path ? path : nullptr;
+    auto* path = need(hooks.navigator, "navigator")(hooks.context, motion.navigator);
+    return path && path->kind == movement::navigator_kind_waypoint_path ? path : nullptr;
 }
 
 /// Slows a formation for each straggler in turn, using the limit left by the previous one.

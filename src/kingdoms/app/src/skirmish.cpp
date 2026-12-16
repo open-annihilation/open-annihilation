@@ -1740,6 +1740,28 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
         [](void* owner, const KingdomsPlayer* viewer, const KingdomsUnit& candidate) {
             return unit_in_sight(owner, *viewer, candidate);
         };
+    ai.orders.issue_matching = [](void* owner,
+                                  KingdomsPlayer* issuer,
+                                  int32_t number,
+                                  int32_t command,
+                                  int32_t gate,
+                                  int32_t link,
+                                  const int32_t point[3],
+                                  int32_t count,
+                                  int32_t extra) {
+        if (!issuer)
+            records::not_implemented("squad issuer");
+        auto& active = match(owner);
+        auto* target =
+            link ? active.pieces.hooks.unit_for_ref(owner, static_cast<oa_ref32>(link)) : nullptr;
+        const sim::orders::OrderPoint destination{point[0], point[1], point[2]};
+        sim::orders::issue_squad_order(
+            seat_units(owner, *issuer),
+            static_cast<uint32_t>(number),
+            {static_cast<uint32_t>(command), gate, target, &destination, count, extra},
+            active.order_queue
+        );
+    };
     ai.orders.motion_gate = [](void* owner, const KingdomsUnit& actor) {
         return static_cast<int32_t>(match(owner).motions.at(actor.motion - 1).movement_class);
     };
@@ -1841,7 +1863,7 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
             match(owner).shot_env.weapons, actor, target, slot
         );
     };
-    search.damage_divisor = spell_damage;
+    search.damage_divisor = builders.squad.weapon_damage = spell_damage;
     search.behavior_extra = melee_query;
     search.behavior_stone = stone_query;
     search.behavior_freeze = freeze_query;
@@ -4814,6 +4836,15 @@ sim::orders::FlyingGoalHooks sliding_links(Setup& active) {
     return links;
 }
 
+/// Air formations use a seat reference for the same counts ground steering reads.
+template <auto Read>
+int32_t flight_slot(void* owner, uint32_t ref, uint32_t number) {
+    auto* seat = match(owner).activity.player_from_ref(owner, ref);
+    if (!seat)
+        return Read(nullptr, static_cast<int32_t>(number), nullptr);
+    return steering_slot<Read>(owner, seat, static_cast<int32_t>(number));
+}
+
 /// Ground steering and class motion consult the same navigator, even after a
 /// waypoint has been reached and removed in this tick.
 void bind_waypoints(Setup& setup) {
@@ -5783,6 +5814,7 @@ enum class GroundAction {
     paralyze,
     move,
     fly,
+    air_formation,
     air_patrol,
     air_strike,
     follow,
@@ -5805,6 +5837,90 @@ enum class GroundAction {
     suppress,
     chase
 };
+
+/// Withdraws a unit from the formation totals without changing its squad membership.
+void leave_formation(void* owner, KingdomsUnit& unit) {
+    namespace orders = sim::orders;
+    auto& active = match(owner);
+    const auto* seat = unit_owner(owner, unit);
+    auto& membership = active.squads.at(seat->index);
+    auto& slots = active.formations.movement.at(seat->index);
+    // The squad may have gained or lost members since the formation scan.
+    slots = std::bit_cast<orders::FormationSlots>(membership);
+    orders::SquadWithdrawHooks hooks{};
+    hooks.slot_occupied =
+        [](void*, const KingdomsPlayer& player, int32_t number, const orders::SquadSlot* rows) {
+            return orders::sim_slot_occupied(&player, number, rows);
+        };
+    hooks.ground_listed_count =
+        [](void*, const KingdomsPlayer& player, int32_t number, const orders::SquadSlot* rows) {
+            return orders::sim_ground_listed(&player, number, rows);
+        };
+    hooks.ground_listed_footprint =
+        [](void*, const KingdomsPlayer& player, int32_t number, const orders::SquadSlot* rows) {
+            return orders::sim_ground_listed_footprint(&player, number, rows);
+        };
+    hooks.set_ground_listed_count = [](void*,
+                                       const KingdomsPlayer& player,
+                                       int32_t number,
+                                       orders::SquadSlot* rows,
+                                       int32_t value) {
+        orders::sim_set_ground_listed(&player, number, value, rows);
+    };
+    hooks.set_ground_listed_footprint = [](void*,
+                                           const KingdomsPlayer& player,
+                                           int32_t number,
+                                           orders::SquadSlot* rows,
+                                           int32_t value) {
+        orders::sim_set_ground_listed_footprint(&player, number, value, rows);
+    };
+    hooks.set_ground_listed_average = [](void*,
+                                         const KingdomsPlayer& player,
+                                         int32_t number,
+                                         orders::SquadSlot* rows,
+                                         int32_t x,
+                                         int32_t y,
+                                         int32_t z) {
+        orders::sim_set_ground_listed_average(&player, number, x, y, z, rows);
+    };
+    orders::sim_withdraw_listed_unit(
+        &unit, unit_definition(owner, unit), seat, slots.data(), hooks
+    );
+    membership = std::bit_cast<squads::SquadTable>(slots);
+}
+
+/// Collects repair and construction candidates for both ground and flying patrols.
+std::span<const oa_ref32> patrol_targets(
+    Setup& active,
+    KingdomsPlayer& seat,
+    KingdomsUnit& actor,
+    const sim::map::CellPoint& center,
+    int32_t radius
+) {
+    const auto& squad = active.builders.at(seat.index).squad;
+    constexpr oa_ref32 begin = 1;
+    active.repairs = {0, begin, begin, begin + static_cast<oa_ref32>(sizeof(active.repair_units))};
+
+    struct Scan {
+        const sim::orders::BuilderSquadHooks& squad;
+        sim::orders::RepairCollector collector;
+    } scan{squad, {0, actor.seat, 1, match_unit_ref(active, actor)}};
+
+    sim::map::sim_visit_area(
+        center,
+        radius,
+        active.env.map,
+        [](void* data, KingdomsUnit& candidate) {
+            auto& walk = *static_cast<Scan*>(data);
+            sim::orders::sim_collect_repair_target(
+                walk.collector, match_unit_ref(match(walk.squad.context), candidate), walk.squad
+            );
+        },
+        &scan
+    );
+    const auto count = (active.repairs.end - begin) / sizeof(oa_ref32);
+    return std::span(active.repair_units).first(count);
+}
 
 int32_t ground_order(
     Setup& state,
@@ -5841,35 +5957,14 @@ int32_t ground_order(
                           const int32_t* position,
                           orders::NearbyUnitList& out) {
         auto& active = match(owner);
-        const auto& squad = active.builders.at(seat.index).squad;
-        constexpr oa_ref32 begin = 1;
-        active.repairs = {
-            0, begin, begin, begin + static_cast<oa_ref32>(sizeof(active.repair_units))
-        };
-        struct Scan {
-            const orders::BuilderSquadHooks& squad;
-            orders::RepairCollector collector;
-        } scan{squad, {0, actor.seat, 1, match_unit_ref(active, actor)}};
         sim::map::CellPoint center{};
         std::memcpy(static_cast<void*>(&center), position, sizeof center);
-        sim::map::sim_visit_area(
-            center,
-            radius,
-            active.env.map,
-            [](void* data, KingdomsUnit& candidate) {
-                auto& walk = *static_cast<Scan*>(data);
-                orders::sim_collect_repair_target(
-                    walk.collector, match_unit_ref(match(walk.squad.context), candidate), walk.squad
-                );
-            },
-            &scan
-        );
-        const auto count = (active.repairs.end - begin) / sizeof(oa_ref32);
-        if (count > static_cast<size_t>(out.capacity))
+        const auto targets = patrol_targets(active, seat, actor, center, radius);
+        if (targets.size() > static_cast<size_t>(out.capacity - out.count))
             records::not_implemented("list full: patrol candidates");
-        for (size_t i = 0; i < count; ++i)
-            out.units[out.count++] =
-                squad.links.unit_at(squad.links.context, active.repair_units[i]);
+        const auto& links = active.builders.at(seat.index).squad.links;
+        for (const auto ref : targets)
+            out.units[out.count++] = links.unit_at(links.context, ref);
     };
     hooks.find_subject = [](void* owner, KingdomsUnit& actor) -> KingdomsUnit* {
         auto& active = match(owner);
@@ -5890,6 +5985,8 @@ int32_t ground_order(
         orders::sim_scale_build_progress(actor, amount, progress);
     };
     hooks.assign_squad = state.env.calls.assign_squad;
+    hooks.detach_unit = leave_formation;
+    hooks.drop_pieces = state.order_queue.hooks.drop_marked_orders;
     hooks.issue_order = [](void* owner, const orders::IssuedOrder& call) {
         std::array<int32_t, 3> words{};
         if (call.point)
@@ -6003,9 +6100,12 @@ int32_t ground_order(
     case GroundAction::air_strike:
     case GroundAction::hover:
     case GroundAction::air_patrol:
+    case GroundAction::air_formation:
     case GroundAction::fly: {
         namespace movement = sim::movement;
         orders::VtolFormationHooks flight{};
+        flight.release_formation = leave_formation;
+        flight.clear_hold = queue.hooks.drop_marked_orders;
         flight.context = &state;
         flight.definition_of = unit_definition;
         flight.unit_from_ref = hooks.unit_at;
@@ -6227,7 +6327,18 @@ int32_t ground_order(
         }
         if (action == GroundAction::air_patrol) {
             orders::LandingHooks patrol{};
+            patrol.release_formation = leave_formation;
             patrol.context = &state;
+            patrol.visit_area = [](void* owner,
+                                   const sim::map::CellPoint& center,
+                                   int32_t radius,
+                                   KingdomsUnit& actor,
+                                   KingdomsPlayer& seat,
+                                   void (*sink)(void*, uint32_t),
+                                   void* data) {
+                for (const auto ref : patrol_targets(match(owner), seat, actor, center, radius))
+                    sink(data, ref);
+            };
             patrol.held_altitude = altitude;
             patrol.heading_between = flight.heading_between;
             patrol.within_span = flight.within_span;
@@ -6264,6 +6375,28 @@ int32_t ground_order(
                     records::not_implemented("flight goal slot");
                 orders::sim_replace_bound_object(piece, token, active.order_queue);
             };
+        if (action == GroundAction::air_formation) {
+            flight.squad_first = flight_slot<orders::sim_slot_occupied>;
+            flight.squad_second = flight_slot<orders::sim_air_listed>;
+            flight.squad_third = flight_slot<orders::sim_floater_listed>;
+            flight.squad_fourth = flight_slot<orders::sim_ground_listed>;
+            flight.queue_chosen = [](void* owner,
+                                     KingdomsUnit& actor,
+                                     KingdomsUnit& other,
+                                     int32_t engage,
+                                     int32_t position,
+                                     int32_t counted,
+                                     int32_t force) -> int32_t {
+                if (position)
+                    records::not_implemented("formation builder position");
+                return orders::sim_queue_chosen_order(
+                    actor, other, engage, nullptr, counted, force, match(owner).order_queue
+                );
+            };
+            return orders::sim_order_vtol_standby_and_vtol_move_formation(
+                unit, order, flags, state.game, *state.env.draw_state, flight
+            );
+        }
         if (action == GroundAction::air_step_out) {
             return orders::sim_order_vtol_step_out(
                 unit,
@@ -6582,6 +6715,8 @@ int32_t order_handler(
         return ground(GroundAction::hover);
     if (handles("VTOL_Patrol"))
         return ground(GroundAction::air_patrol);
+    if (handles("VTOL_Move_Formation"))
+        return ground(GroundAction::air_formation);
     if (handles("VTOL_Move"))
         return ground(GroundAction::fly);
     if (handles("Move_Ground"))
