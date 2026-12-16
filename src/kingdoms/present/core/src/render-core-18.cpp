@@ -499,7 +499,12 @@ TextureMetrics& render_init_texture_metrics(
     texture.levels.first = mips ? 0 : texture.levels.last;
     if (width >= height) {
         texture.u = full_extent;
-        texture.v = static_cast<float>(double(height) / width * full_extent);
+        // A zero-by-zero texture stores a negative quiet NaN. The sign of 0 / 0 varies by host.
+        constexpr float empty_extent = std::bit_cast<float>(0xffc00000u);
+        if (width == 0 && height == 0)
+            texture.v = empty_extent;
+        else
+            texture.v = static_cast<float>(double(height) / width * full_extent);
     } else {
         texture.v = full_extent;
         texture.u = static_cast<float>(double(width) / height * full_extent);
