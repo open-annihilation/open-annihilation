@@ -36,7 +36,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-kingdoms-data-defs-units oa-kingdoms-data-defs-features oa-kingdoms-sim-core
   oa-kingdoms-ui-hud oa-kingdoms-ui-console oa-kingdoms-data-defs-sounds oa-kingdoms-audio-music
   oa-kingdoms-present-effects oa-kingdoms-data-defs-effects oa-kingdoms-audio-sound
-  oa::sim::ai_shared oa-base-geometry oa-base-game-math oa-kingdoms-sim-health
+  oa::sim::ai_shared oa::sim::particles_shared oa-base-geometry oa-base-game-math oa-kingdoms-sim-health
   oa-base-text oa-kingdoms-present-model oa-kingdoms-sim-orders oa-kingdoms-sim-movement
   oa-kingdoms-present-view oa-kingdoms-sim-combat oa-kingdoms-sim-script
   oa-kingdoms-media-video oa-kingdoms-sim-map oa-kingdoms-sim-scenario oa-kingdoms-sim-economy

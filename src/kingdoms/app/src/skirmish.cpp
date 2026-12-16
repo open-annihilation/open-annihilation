@@ -37,7 +37,9 @@
 #include "oa/kingdoms/data/defs_effects/animations.hpp"
 #include "oa/kingdoms/data/defs_sounds.hpp"
 #include "oa/kingdoms/present/effects/match_emitters.hpp"
+#include "oa/kingdoms/present/effects/render_effects_05.hpp"
 #include "oa/kingdoms/present/effects/render_effects_06.hpp"
+#include "oa/sim/particles_shared/pool.hpp"
 #include "oa/kingdoms/present/effects/render_effects_07.hpp"
 #include "oa/kingdoms/present/effects/render_effects_10.hpp"
 #include "oa/kingdoms/present/effects/render_effects_04.hpp"
@@ -384,6 +386,13 @@ struct ShotLayer {
     present::model::ShotPicture picture{};
 };
 
+/// One sentinel followed by enough nodes for all rings of the largest loaded wave.
+struct WaveEmitter {
+    effects::ParticleChain list{};
+    std::vector<effects::ParticleNode<effects::CircleParticle>> nodes{};
+    effects::ParticleStore<effects::CircleParticle> store{};
+};
+
 struct Setup {
     AssetStore& artwork;
     std::unique_ptr<MatchState> owned_state;
@@ -660,6 +669,8 @@ struct Setup {
     sim::combat::ShotPool shots{};
     // Shot records move during compaction. Their emitter references remain stable.
     std::array<std::unique_ptr<effects::FlameEmitter>, sim::combat::ShotPool::capacity> flames{};
+    std::array<WaveEmitter, sim::combat::ShotPool::capacity> waves{};
+    std::vector<oa_ref32> wave_pictures{};
     std::vector<effects::ParticleNode<effects::FlameParticle>> flame_nodes{};
     effects::ParticleStore<effects::FlameParticle> flame_store{};
     sim::features::FeatureEvents feature_events{feature_objects, runtime_seed};
@@ -2180,7 +2191,7 @@ void clear_target(void* owner, KingdomsUnit& unit, uint32_t slot) {
 
 /// A model holds one emitter for construction. Its method slot also
 /// distinguishes it from the other kinds released with the model.
-enum class ModelEmitter : oa_ref32 { inactive, construction, wake, damage, flame };
+enum class ModelEmitter : oa_ref32 { inactive, construction, wake, damage, flame, wave };
 
 constexpr auto fire_base = 2 * Setup::model_count;
 
@@ -2440,6 +2451,104 @@ oa_ref32 animation(Setup& state, const char* file, const char* name) {
     const auto archive = state.animations.open_taf(*state.catalogue.files, file);
     return state.animations.find(archive, name);
 }
+
+/// Art references are one-based byte positions in the match's picture list.
+void bind_wave_pictures(Setup& state, defs::WeaponAssets& assets) {
+    auto& remote = assets.remote;
+    if (remote.radius_begin || assets.radius_art.empty())
+        return;
+    const auto next = [&] {
+        return static_cast<oa_ref32>(1 + state.wave_pictures.size() * sizeof(oa_ref32));
+    };
+    remote.radius_begin = next();
+    for (const auto& name : assets.radius_art)
+        state.wave_pictures.push_back(animation(state, name.c_str(), name.c_str()));
+    remote.radius_end = next();
+    remote.radius_cap = remote.radius_end;
+}
+
+/// The shot release call shares one reference space with flame emitters.
+constexpr oa_ref32 wave_base = sim::combat::ShotPool::capacity;
+
+/// Match resources for one spell step or draw. The shot owns the emitter across frames.
+struct WaveContext {
+    Setup& state;
+    const KingdomsRemoteBehavior& remote;
+
+    WaveEmitter& emitter(oa_ref32 ref) const {
+        auto& wave = state.waves.at(ref - wave_base - 1);
+        if (!wave.list.calls)
+            records::not_implemented("missing wave emitter");
+        return wave;
+    }
+
+    sim::combat::RingHooks hooks() {
+        sim::combat::RingHooks actions{};
+        actions.context = this;
+        actions.create = [](void* owner, uint32_t limit) -> oa_ref32 {
+            auto& waves = static_cast<WaveContext*>(owner)->state.waves;
+            const auto free = std::find_if(waves.begin(), waves.end(), [](const auto& wave) {
+                return !wave.list.calls;
+            });
+            if (free == waves.end() || limit >= free->nodes.size())
+                records::not_implemented("wave emitter capacity");
+            free->list = {};
+            free->list.calls = static_cast<oa_ref32>(ModelEmitter::wave);
+            free->list.cap = limit;
+            free->store = {free->nodes, 0, 1};
+            free->nodes.front().next = free->nodes.front().previous = free->list.sentinel;
+            return wave_base + static_cast<oa_ref32>(free - waves.begin() + 1);
+        };
+        actions.emit = [](void* owner,
+                          oa_ref32 ref,
+                          int32_t count,
+                          const sim::map::CellPoint& at,
+                          int32_t duration,
+                          int32_t speed) {
+            auto& source = *static_cast<WaveContext*>(owner);
+            auto& wave = source.emitter(ref);
+            const auto& remote = source.remote;
+            const auto pictures = std::span{source.state.wave_pictures}.subspan(
+                (remote.radius_begin - 1) / sizeof(oa_ref32),
+                (remote.radius_end - remote.radius_begin) / sizeof(oa_ref32)
+            );
+            effects::render_emit_circle(
+                wave.list,
+                wave.store,
+                source.state.runtime_seed,
+                static_cast<uint32_t>(count),
+                at,
+                duration,
+                speed,
+                pictures
+            );
+        };
+        actions.step = [](void* owner, oa_ref32 ref) {
+            auto& wave = static_cast<WaveContext*>(owner)->emitter(ref);
+            oa::sim::particles_shared::step_particles(
+                wave.store, wave.list, effects::render_add_particle_velocity
+            );
+        };
+        actions.draw = [](void* owner, oa_ref32 ref) {
+            auto& source = *static_cast<WaveContext*>(owner);
+            const auto& wave = source.emitter(ref);
+            auto& active = source.state;
+            const auto& h = active.battle.hooks;
+            const auto& box = active.play_area;
+            const effects::ParticleView camera{
+                active.game, {box.x1, box.y1, box.x2, box.y2}, active.world_effects.pictures
+            };
+            const effects::ParticleDrawHooks device{h.context, h.holder, h.acquire, h.release};
+            const auto holder = h.holder(h.context);
+            (void)h.acquire(h.context, holder);
+            constexpr int ring_state = 5;
+            active.software->backend.set_state(ring_state);
+            effects::render_draw_sequence_frames(wave.list, wave.store.nodes, camera, device);
+            h.release(h.context, holder);
+        };
+        return actions;
+    }
+};
 
 /// Unit and flight shadows use indexed pictures in the effects palette.
 oa_ref32 shadow_animation(Setup& state, const auto& assets) {
@@ -4602,6 +4711,26 @@ void publish_types(Setup& setup) {
     env.def_count = setup.game.unit_def_count;
     env.map.definition_count = env.def_count;
     setup.active_types.bind_spells(setup.types.weapons, setup.weapons);
+    size_t pictures = 0;
+    size_t capacity = 0;
+    for (const auto& spell : setup.types.weapons) {
+        if (spell.assets.kind != defs::BehaviorKind::remote_other)
+            continue;
+        const auto& remote = spell.assets.remote;
+        pictures += spell.assets.radius_art.size();
+        if (remote.sprite_count > 0 && remote.ring_count > 0)
+            capacity = std::max(
+                capacity,
+                static_cast<size_t>(remote.sprite_count) * static_cast<size_t>(remote.ring_count)
+            );
+    }
+    setup.wave_pictures.reserve(pictures);
+    for (auto& wave : setup.waves) {
+        if (wave.nodes.size() <= capacity) {
+            wave.nodes.resize(capacity + 1);
+            wave.store.nodes = wave.nodes;
+        }
+    }
     auto& shots = setup.shot_env;
     shots.definitions = {env.defs, env.def_count};
     shots.weapons = {setup.weapons.data(), static_cast<int32_t>(setup.weapons.size())};
@@ -7787,6 +7916,12 @@ void bind_death(Setup& setup) {
     };
     setup.shot_env.calls.release_attachment = [](void* owner, oa_ref32 ref, int32_t flags) {
         auto& state = match(owner);
+        if (ref > wave_base) {
+            auto& wave = state.waves.at(ref - wave_base - 1);
+            wave.list = {};
+            wave.store = {};
+            return;
+        }
         auto& emitter = flame_emitter(state, ref);
         if (effects::render_release_flames(
                 emitter.list,
@@ -7795,6 +7930,15 @@ void bind_death(Setup& setup) {
                 static_cast<oa_ref32>(ModelEmitter::inactive)
             ))
             state.flames.at(ref - 1).reset();
+    };
+    setup.shot_hooks.remote = [](void* owner,
+                                 const defs::LoadedWeapon& spell,
+                                 KingdomsShot& shot,
+                                 sim::combat::ShotEnv& shots) {
+        if (spell.assets.kind != defs::BehaviorKind::remote_other || spell.assets.remote.shot_art)
+            records::not_implemented("remote effect");
+        WaveContext wave{match(owner), spell.assets.remote};
+        sim::combat::sim_step_wave(wave.remote, shot, shots, wave.hooks());
     };
     setup.shot_hooks.guided = [](void* owner,
                                  const KingdomsGuidedBehavior& guide,
@@ -9811,6 +9955,10 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         }
         if (kind == fire || kind == bluefire || kind == dieselflame)
             return draw_flame(state, shot);
+        if (kind == remote_other) {
+            WaveContext wave{state, state.types.weapons.at(behavior - 1).assets.remote};
+            return sim::combat::render_draw_wave(wave.remote, shot, state.shot_env, wave.hooks());
+        }
         if (kind == wandering) {
             present::view::DueSprite sprite{};
             sprite.position = {shot.live_x, shot.live_y, shot.live_z};
@@ -10430,6 +10578,13 @@ bool select_types(
         }
         const sim::combat::LaunchSite site{calls.calls.pieces(owner, unit), calls.scripts, sides};
         switch (kind) {
+        case remote_other:
+            if (assets.remote.shot_art)
+                records::not_implemented("moving remote spell");
+            bind_wave_pictures(state, assets);
+            return sim::combat::sim_launch_remote_shot(
+                shot, unit, site, state.shot_env, state.shot_hooks.flight
+            );
         case wandering: {
             const auto phase = [&](const std::string& name, uint8_t mode) -> oa_ref32 {
                 if (name.empty())
