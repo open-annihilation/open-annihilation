@@ -730,6 +730,11 @@ struct MenuInput::Records {
         window.state_index = widget.state;
         window.state_count = widget.state_count;
         window.help_text = -1;
+        // The root stores Enter and Escape bindings in the same field.
+        if (parent_window && !widget.help.text.text.empty()) {
+            window.help_text = static_cast<int32_t>(helps.size());
+            helps.push_back(widget.help.text.text);
+        }
     }
 
     /// Returns the storage needed for a control in the menu tree.
@@ -933,10 +938,6 @@ struct MenuInput::Records {
                 made_window.sound_begin = row;
                 made_window.sound_end = row + slots * 4U;
                 made_window.sound_cap = made_window.sound_end;
-            }
-            if (!widget.help.text.text.empty()) {
-                record<KingdomsWindow>(window).help_text = static_cast<int32_t>(helps.size());
-                helps.push_back(widget.help.text.text);
             }
             controls.push_back(std::move(made));
         }
@@ -1175,8 +1176,7 @@ struct MenuInput::Records {
 
     /// The help caption of the window under the pointer, when it is the
     /// menu's panel or inside it; empty otherwise.
-    std::string hover_help() {
-        const KingdomsWindow* hover = gui::desktop_hover(desk());
+    std::string hover_help(const KingdomsWindow* hover) {
         if (hover == nullptr)
             return {};
         oa_ref32 inside = reference_of(hover);
@@ -2108,6 +2108,14 @@ BattleAction MenuInput::battle_menu_input(const MenuEvent& event) {
     return std::exchange(r.battle_action, BattleAction::none);
 }
 
+std::string MenuInput::battle_help(int32_t x, int32_t y) const {
+    auto& r = *records_;
+    const auto panel = r.build_panel ? r.build_panel : r.unit_panel;
+    if (!panel)
+        return {};
+    return r.hover_help(gui::window_hit(r.desk(), r.record<KingdomsWindow>(panel), x, y));
+}
+
 void MenuInput::build_states(formats::gui::Widget& panel) const {
     auto& r = *records_;
     auto& parent = r.record<KingdomsWindow>(r.battle_game ? r.panel : r.build_panel);
@@ -2558,9 +2566,8 @@ void MenuInput::update_unit_menu(
             auto& child = menu.children[j];
             if (unit_card && !window.close)
                 host_records.apply_images(child, window, access);
-            if (same_name(child.name.text, kHelpControl) && child.state >= 0 &&
-                static_cast<size_t>(child.state) < child.texts.size())
-                set_hover_text(child.texts[child.state], desktop->help_text());
+            if (!unit_card && same_name(child.name.text, kHelpControl))
+                host_records.help_line = j;
         }
     };
     records.bytes.resize(records.bytes.size() + kStoreBytes);
@@ -2568,6 +2575,7 @@ void MenuInput::update_unit_menu(
         auto& menu = root.children[i];
         const auto ref = records.controls[i].window;
         if (same_name(menu.name.text, "UnitMenu")) {
+            records.help_line = menu.children.size();
             update(records, menu, ref, records.add_children(ref, menu), false, nullptr);
         } else if (same_name(menu.name.text, "BottomBar")) {
             for (auto& group : menu.children) {
@@ -2655,7 +2663,7 @@ bool MenuInput::handle(const MenuEvent& event) {
     if (!gui::route_desktop_message(r.desk(), message) && event.kind == MenuEvent::Kind::key &&
         event.key == menu_keys::enter && !r.enter.empty() && r.action == MenuAction::none)
         (void)r.panel_key_down(&message);
-    std::string help = r.notice.empty() ? r.hover_help() : r.notice;
+    std::string help = r.notice.empty() ? r.hover_help(gui::desktop_hover(r.desk())) : r.notice;
     if (help != r.help_text) {
         r.help_text = std::move(help);
         r.changed = true;

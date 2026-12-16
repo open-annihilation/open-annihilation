@@ -4486,16 +4486,27 @@ std::string prepare_battle_panels(Setup& setup, AssetStore& store, formats::gui:
             );
         }
     }
+    // Build portraits cover the bottom of the map. Their captions take
+    // precedence over the resource readout for the terrain underneath.
+    const auto& game = setup.game;
+    std::string help;
+    if (setup.pointer_received && !setup.battle_map->expanded) {
+        if (setup.build_buttons)
+            help = setup.build_buttons->battle_help(game.mouse_x, game.mouse_y);
+        if (help.empty())
+            help = setup.battle_controls->battle_help(game.mouse_x, game.mouse_y);
+    }
     for (auto& panel : root.children) {
-        if (same_name(panel.name.text, "BuildMenu")) {
-            if (setup.build_buttons) {
-                if (changed)
-                    setup.build_panel = panel;
-                else
-                    panel = setup.build_panel;
-                setup.build_buttons->build_states(panel);
-            }
-            break;
+        if (same_name(panel.name.text, "UnitMenu")) {
+            setup.battle_controls->apply_help(
+                panel, help.empty() ? setup.battle_controls->help_text() : help
+            );
+        } else if (same_name(panel.name.text, "BuildMenu") && setup.build_buttons) {
+            if (changed)
+                setup.build_panel = panel;
+            else
+                panel = setup.build_panel;
+            setup.build_buttons->build_states(panel);
         }
     }
     return {};
@@ -6646,6 +6657,9 @@ void send_order_activity(void* owner, KingdomsUnit& unit, uint8_t mask, uint32_t
 /// Common queue services for standing orders, movement and mission patrols.
 enum class GroundAction {
     stop,
+    standing_move,
+    standing_fire,
+    stance,
     self_destruct,
     paralyze,
     move,
@@ -7381,6 +7395,17 @@ int32_t ground_order(
             unit, order, flags, state.game, *state.env.draw_state, flight
         );
     }
+    case GroundAction::standing_move:
+        return orders::sim_order_cloak_off(env, unit, order, flags);
+    case GroundAction::standing_fire:
+        hooks.clear_weapon_target = clear_target;
+        return orders::sim_order_standing_move_order(env, unit, order, flags);
+    case GroundAction::stance:
+        hooks.clear_weapon_target = clear_target;
+        hooks.rewrite_fire_order = [](void*, KingdomsUnit& actor, int32_t mode) {
+            orders::set_standing_fire_order(&actor, mode);
+        };
+        return orders::sim_order_standing_fire_order(env, unit, order, flags);
     case GroundAction::stop:
         hooks.clear_weapon_target = clear_target;
         return orders::sim_try_vtol_land_if_can(env, unit, def, order, flags);
@@ -7639,6 +7664,12 @@ int32_t order_handler(
     const auto ground = [&](GroundAction action) {
         return ground_order(state, *unit, order, flags, action);
     };
+    if (handles("Standing_MoveOrder"))
+        return ground(GroundAction::standing_move);
+    if (handles("Standing_FireOrder"))
+        return ground(GroundAction::standing_fire);
+    if (handles("Standing_UnitOrder"))
+        return ground(GroundAction::stance);
     if (handles("Stop"))
         return ground(GroundAction::stop);
     if (handles("Paralyze"))

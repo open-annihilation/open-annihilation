@@ -38,6 +38,35 @@ def controls(command):
 
     select_all = [ctrl[0]] + key(97, 4) + [ctrl[1]]
     king = start + [click(256, 185), None, None]
+    # The build strip covers part of the map. Follow the help box from the
+    # Barracks name and cost to a stance, a spell and back to the mana total.
+    # The map alone shows 2069/5000 at this point in the opening refill.
+    hover = list(king)
+    for label, x, y, picture in (
+        ("Barracks", 352, 405, "3b07768599aa10ec41ab40ca90940dd5c929dfb3514b90b9c6016fb7d8853d25"),
+        ("Offensive", 545, 362, "13bb3433c4303a792b488e14023535d139764dd18c8ea66a61bbbfe43cc74fea"),
+        ("Lightning", 543, 322, "ec196866b8b80bac1c49948724ea36d7d36bb33327c8a3a1ac43c296a17097a3"),
+        ("Mana", 256, 185, "c8e7078abe5eaea219e9ed5fef33762e223cd3e3cfe3af232d9f7b5d5ed7e757"),
+    ):
+        hover += [click(x, y)[:1], None]
+        check(command, f"{label} help", hover, None, region=(526, 397, 104, 34, picture))
+
+    # Change stance during a move, then rebuild the panel from the selected king.
+    # The installed row has three 29-pixel buttons with six pixels between them.
+    stances = (
+        ("offensive", [545], "9367ac7c5ed206b97ae1cf86e1dd57ac3aaa57878f7675867390012a52c1d067"),
+        ("passive", [613], "c858ffdeac23dc21cd8d362726a0666d6583f8068edae013190d7c4c74d22955"),
+        ("defensive", [545, 613, 578], "4d5e455b5143d8a836ee8822b74b0aa4acaee2ba83ad4b2c16cac687a2c957fc"),
+    )
+    for stance, buttons, row in stances:
+        steps = king + [click(320, 185), None, None]
+        for x in buttons:
+            steps += [click(x, 362), None, None, None]
+        steps += [None] * 60 + [secondary(171, 189), None, select_all, None, None]
+        report = check(command, f"{stance} stance", steps, None, "Selected local units: 0.",
+                       region=(529, 349, 99, 29, row))
+        check_arrival(report)
+
     # In the other interface mode, a left click on open ground deselects.
     # Select the king again before giving the move with the secondary button.
     def check_secondary_move(name, before_move, **profile):

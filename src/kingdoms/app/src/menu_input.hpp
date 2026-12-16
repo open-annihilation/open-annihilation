@@ -355,6 +355,12 @@ class MenuInput {
     /// @return whether the menu took the event
     bool build_input(const MenuEvent& event, ui::hud::BuildControls& controls);
 
+    /// Returns the installed caption for the battle control under the pointer.
+    /// @param x horizontal desktop position
+    /// @param y vertical desktop position
+    /// @return empty when the pointer misses the controls
+    [[nodiscard]] std::string battle_help(int32_t x, int32_t y) const;
+
     /// Copies the current button states to the drawn panel.
     /// @param[in,out] panel build panel or battle menu in the same control order
     void build_states(formats::gui::Widget& panel) const;
