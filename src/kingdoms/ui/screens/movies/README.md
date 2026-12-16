@@ -1,7 +1,60 @@
 # Kingdoms movie screens
 
-Kingdoms movie screens. The library is registered. The behaviour is not in it yet.
+The library `oa-kingdoms-ui-screens-movies` provides
+`oa/kingdoms/ui/screens_movies.hpp` in `oa::kingdoms::ui::screens_movies`.
+These screens have no controls. Their caller keeps the menu or match alive.
 
-Target `oa-kingdoms-ui-screens-movies`, header `oa/kingdoms/ui/screens_movies.hpp`, namespace `oa::kingdoms::ui::screens_movies`.
+## Cinematics
 
-`module_present` reports that the library is linked. The test `kingdoms-ui-screens-movies` checks that.
+Give `MovieScreens` the mounted files, the match's idle `KingdomsMoviePlayer`,
+a separate software frame and the window's `MovieHooks`. The window polls
+input, paces the pictures at the file's frame rate and presents each picture
+with its decoded sound tracks. Keep a quit request for the outer event loop.
+
+- Startup passes `logo_movie` to `video_play_bink` after creating the menu
+  when the player has not skipped the logo.
+- Credits calls `video_play_menu_movie`. Music resumes even if the file
+  cannot be opened.
+- The campaign owner supplies the mounted mission's mode, first seat,
+  string slots and sound stream to `video_play_named_movie`. Phase one
+  selects the side movie and then slot 7 unless the side movie was skipped.
+  The movie service plays each selected path through `video_play_bink`.
+- On Proceed after the final win, `video_play_end_movie` closes the results
+  window after Victory, Credits and the post-credits movie. Skipping Victory
+  omits both later movies. Skipping Credits still plays the last movie.
+- Pass `first_time_movie` to `video_play_bink` for the first visit. A complete
+  file takes precedence. Otherwise the Bink reader joins the five numbered
+  pieces in memory and checks their combined length against the header. Nothing writes to the game folder.
+
+Playback streams into a centred 5-5-5 picture. A character clears the frame
+and presents black before interrupting playback. Before the first idle poll it also shows one picture.
+A system key interrupts immediately. Mouse clicks do not interrupt. Playback
+ends on reaching the last frame number, before drawing that frame.
+
+## Loading
+
+Use `LoadMovie::services()` as the movie part of the frontend's `DialogHooks`.
+Keep its context while adding the other dialog services. Pass the same hooks
+to `ui_build_load_screen`, `ui_present_load_movie_frame` and `ui_close_load_screen`.
+The software clip draws at the animated control's origin. Each draw steps the screen and presents the
+current picture before seeking to the frame chosen by loading progress.
+The decoder reads that one-based number on the next decode. Close releases
+the clip resources. A missing movie leaves the rest of the screen running.
+
+## Coverage
+
+`kingdoms-ui-screens-movies` checks playback results, placement, input,
+campaign endings, the first visit and progress updates.
+`kingdoms-ui-screens-movies-data` decodes installed pictures for all seven
+screens. Pass `--data --capture DIRECTORY` to the movie test to save picture 60
+from each full-screen film. Pass `--capture DIRECTORY` to the application
+data test to save the installed loading panel for Abnar's Terrace at
+75 percent and the menu after Victory. Each unscaled 640 by 480 frame has a companion file naming
+the movie and its zero-based picture index. The panel shows picture 153,
+selected on the preceding update at 66 percent.
+
+The full-screen display uses a dedicated 640 by 480 software frame with a
+packed 16-bit row for every scan line. This covers the Bink reader's default
+size limits, so its locked pixel storage is available for every accepted
+movie. A smaller custom canvas rejects an oversized picture before playback.
+All declared functions have bodies.

@@ -1,0 +1,80 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// State shared by the shell callbacks during one run.
+#pragma once
+
+#include "cinema.hpp"
+#include "input_script.hpp"
+#include "menu_controls.hpp"
+
+#include "oa/app/shell/game_hooks.hpp"
+#include "oa/kingdoms/ui/shell.hpp"
+#include "oa/platform/preferences/identity.hpp"
+#include "oa/platform/system.hpp"
+#include "oa/ui/settings/settings.hpp"
+
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace oa::kingdoms::app {
+
+struct Runtime {
+    std::filesystem::path folder{};
+    bool headless{false};
+    bool demo{};
+    bool skip_intro{};
+    Cinema cinema{};
+    /// The name shown in the window and the start report.
+    std::string_view title{oa::platform::kingdoms().name};
+    std::string_view version{version_text};
+    std::filesystem::path snapshot{};
+    std::string terrain_map{};
+    std::optional<std::size_t> match_ticks{};
+    std::string terrain_report{};
+    std::optional<std::size_t> frame_limit{};
+    /// The steps of the input file, and the next one to give.
+    InputScript script{};
+    std::size_t next_step{0};
+
+    std::unique_ptr<oa::AssetStore> store{};
+    std::size_t archives_mounted{0};
+    oa::kingdoms::ui::shell::OpenedScreen screen{};
+    /// The terrain snapshot or the menu with the cursor over it.
+    std::optional<present::surface::Frame> frame{};
+    /// The background alone, which each drawing of the menu starts from.
+    std::optional<present::surface::Frame> background_frame{};
+    /// The background with the controls as they are now, without the cursor.
+    std::optional<present::surface::Frame> composed{};
+    /// The screen's first control, as the file gives it.
+    oa::formats::gui::Widget root{};
+    /// The picture files and fonts read so far.
+    PictureCache pictures{};
+    /// The menu's controls as window records, and what input does to them.
+    std::unique_ptr<MenuInput> menu{};
+    /// Main menu kept under the F2 menu, when open.
+    std::unique_ptr<MenuInput> covered_menu{};
+    oa::formats::gui::Widget pause_root{};
+    oa::ui::settings::Overlay overlay{};
+    /// What clicks did, waiting for standard output.
+    std::vector<std::string> pending{};
+    /// The picture file the background was drawn from.
+    std::string background{};
+    /// One line for each of the menu's controls: what it is and what of it
+    /// is drawn.
+    std::vector<std::string> controls{};
+    std::unique_ptr<Window> window{};
+    std::string problem{};
+    std::size_t frames_drawn{0};
+    bool changed{true};
+    bool reported{false};
+    bool failed{false};
+
+    /// Binds the shell to this run, which must outlive the session.
+    [[nodiscard]] oa::app::GameHooks game_hooks();
+};
+
+} // namespace oa::kingdoms::app

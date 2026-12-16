@@ -14,7 +14,7 @@ else()
   add_library(oa-kingdoms-app src/app.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp)
 endif()
-target_sources(oa-kingdoms-app PRIVATE src/terrain.cpp src/skirmish.cpp)
+target_sources(oa-kingdoms-app PRIVATE src/terrain.cpp src/skirmish.cpp src/cinema.cpp src/loading.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
 target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-formats-hpi
@@ -23,7 +23,8 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game PRIVATE oa-format
   oa-formats-gaf oa-formats-fnt oa-kingdoms-present-palette oa-present-drawing
   oa-app-automation-input oa-formats-json oa-kingdoms-core-ui oa-kingdoms-ui-gui
   oa-kingdoms-ui-frontend oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt
-  oa-kingdoms-platform oa-kingdoms-data-campaign
+  oa-kingdoms-ui-hud oa-kingdoms-data-languages
+  oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-ui-screens-movies oa-audio-output
   oa-kingdoms-data-defs-ai oa-kingdoms-data-defs-canbuild oa-kingdoms-data-defs-movement
   oa-kingdoms-present-terrain oa-kingdoms-present-terrain-cache
   oa-formats-palette-sets oa-kingdoms-data-defs-sides
@@ -57,7 +58,8 @@ if(BUILD_TESTING)
   if(OA_BUILD_PLATFORM)
     target_compile_definitions(oa-kingdoms-app-test PRIVATE OA_KINGDOMS_TEST_WINDOW=1)
     target_include_directories(oa-kingdoms-app-test PRIVATE src)
-    target_link_libraries(oa-kingdoms-app-test PRIVATE SDL3::SDL3)
+    target_link_libraries(oa-kingdoms-app-test PRIVATE SDL3::SDL3 oa-kingdoms-ui-screens-movies
+      oa-audio-output)
     set_tests_properties(kingdoms-app PROPERTIES
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
   endif()
@@ -89,9 +91,19 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-data-test tests/install_test.cpp)
   target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-app oa-formats-hpi
     oa-test-support oa-test-game-data ${oa_kingdoms_app_test_pattern} oa-options)
+  target_include_directories(oa-kingdoms-app-data-test PRIVATE src)
+  target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-ui-screens-movies
+    oa-formats-gui oa-audio-output oa-app-automation-input oa-ui-settings oa-kingdoms-ui-shell
+    oa-platform-shims oa-platform-preferences oa-base-bytes oa-kingdoms-data-languages)
   add_test(NAME kingdoms-app-data COMMAND oa-kingdoms-app-data-test)
   oa_kingdoms_game_data_tests(kingdoms-app-data)
   set_tests_properties(kingdoms-app-data PROPERTIES TIMEOUT 180)
+  if(OA_BUILD_PLATFORM)
+    target_link_libraries(oa-kingdoms-app-data-test PRIVATE SDL3::SDL3)
+    target_compile_definitions(oa-kingdoms-app-data-test PRIVATE OA_KINGDOMS_TEST_WINDOW=1)
+    set_property(TEST kingdoms-app-data APPEND PROPERTY ENVIRONMENT
+      "SDL_VIDEO_DRIVER=dummy" "SDL_AUDIO_DRIVER=dummy" "SDL_RENDER_DRIVER=software")
+  endif()
 
   # Either the installed bundle itself or the unpacked demo distribution.
   set(oa_kingdoms_demo "$ENV{OA_KINGDOMS_DEMO_DIR}")
@@ -168,10 +180,9 @@ if(BUILD_TESTING)
       "The intro is not played.\n"
       "The main menu shows its background picture, its controls and the pointer. Options and "
       "Exit show themselves pressed while held, the help line names the control under the "
-      "pointer, and Exit ends the game. It plays no movie, and its other original buttons open "
-      "nothing.\n")
+      "pointer, and Exit ends the game. Credits plays over the menu.\n")
     set(oa_kingdoms_last
-      "No skirmish, campaign, saved game, sound or network game can be started.\n")
+      "No skirmish, campaign, saved game or network game can be started.\n")
     file(WRITE "${oa_kingdoms_checks}/main-menu.txt" ${oa_kingdoms_menu}
       "The frame is presented in the window.\n" ${oa_kingdoms_last})
     file(WRITE "${oa_kingdoms_checks}/main-menu-headless.txt" ${oa_kingdoms_menu}
@@ -216,6 +227,7 @@ if(BUILD_TESTING)
     set(oa_setup_report
       "Total Annihilation: Kingdoms\nArchives mounted: 16\n"
       "Terrain: Abnar's Terrace, 288x224 cells\nStartPos1: 37,190 cells\n"
+      "Loading screen: 41% to 75%, movie picture 154 of 234\n"
       "Skirmish setup: 8 sides, 203 unit types, 31 feature types\n"
       "Unit pool: 1501 slots, 150 per seat, one spare\n"
       "Seat 0 (local, ARA), slots 1-150: StartPos1 37,190 cells, raw XZ 38797312,199229440, "

@@ -5,8 +5,7 @@
 // background picture, controls and pointer are drawn into the 16-bit frame
 // and presented in a window through the shell's renderer host. The pointer
 // hovers and presses the controls, the help line names the one under it,
-// and Exit ends the game. The intro is not played, no movie plays, the other
-// buttons open nothing, and the start says what it cannot do. An option it
+// Credits plays over the menu, and Exit ends the game. An option it
 // cannot honour is refused before anything is read.
 #pragma once
 
@@ -21,13 +20,16 @@
 
 namespace oa::kingdoms::app {
 
-/// What one start of Kingdoms is asked to do. The start plays no intro and
-/// opens no audio device, so `--skip-intro` and `--mute` change nothing.
+/// What one start of Kingdoms is asked to do.
 struct Launch {
     /// The installation folder. Empty reads OA_KINGDOMS_GAME_DIR.
     std::filesystem::path folder{};
     /// True for a run with no window (`--headless-check`).
     bool headless{false};
+    /// Suppress the startup logo.
+    bool skip_intro{};
+    /// Leave movie sound off.
+    bool mute{};
     /// Where the picture the run ends on is written (`--snapshot`); empty
     /// writes none.
     std::filesystem::path snapshot{};
@@ -64,8 +66,8 @@ struct Launch {
 /// The pointer's cursor is drawn over the menu at the pointer, which rests
 /// at 0,0 until it moves. The pointer and keys reach the menu from the
 /// window, or from `input_events` (menu_input.hpp says what they do): Exit
-/// clicked ends the run, and a click on another control is reported as not
-/// available yet on standard output.
+/// clicked ends the run, Credits plays a movie, and other unavailable
+/// controls are reported on standard output.
 ///
 /// Without `headless` the start opens a window through the shell's renderer
 /// host and presents the frame in it, frame after frame, until the window
@@ -91,10 +93,7 @@ struct Launch {
 
 /// The options this start honours: `--game`, `--game-dir`, `--skip-intro`,
 /// `--mute`, `--preferences-file`, `--headless-check`, `--frames`,
-/// `--snapshot`, `--input-events`, `--terrain` and `--match-ticks`. It plays
-/// no intro, opens no audio device and opens no
-/// preferences, so `--skip-intro`, `--mute` and `--preferences-file` change
-/// nothing.
+/// `--snapshot`, `--input-events`, `--terrain` and `--match-ticks`.
 ///
 /// @return the options, valid for the process
 [[nodiscard]] std::span<const std::string_view> honoured_options() noexcept;

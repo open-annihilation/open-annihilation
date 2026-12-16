@@ -64,7 +64,7 @@ constexpr std::string_view kExitControl = "Exit";
 constexpr std::string_view kHelpControl = "HelpText";
 
 /// The plain buttons of the main menu.
-constexpr std::string_view kPlainButtons[] = {"Options", "Exit", "Resume"};
+constexpr std::string_view kPlainButtons[] = {"Options", "Exit", "Resume", "Proceed"};
 
 struct MovieBox {
     std::string_view name;
@@ -159,6 +159,7 @@ struct MenuInput::Records {
     std::string notice{};
     bool resumed{false};
     std::string help_text{};
+    std::string choice{};
     std::vector<std::string> reports{};
     std::vector<std::string> played{};
     bool changed{false};
@@ -302,14 +303,14 @@ struct MenuInput::Records {
             reports.push_back(name + " was clicked: the game ends.");
             return;
         }
-        if (demo) {
+        if (demo && !same_name(name, "Credits")) {
             notice = demo_choice(*demo, name, reports);
             if (!notice.empty()) {
                 reports.push_back(notice);
                 return;
             }
         }
-        reports.push_back(name + " was clicked, which is not available yet.");
+        choice = name;
     }
 
     bool handle(oa_ref32 window, int32_t code, const WindowMessage* message) {
@@ -659,6 +660,10 @@ bool MenuInput::quit() const noexcept {
 
 bool MenuInput::resumed() const noexcept {
     return records_->resumed;
+}
+
+std::string MenuInput::take_choice() {
+    return std::exchange(records_->choice, {});
 }
 
 std::vector<std::string> MenuInput::take_reports() {

@@ -266,6 +266,18 @@ int main() {
     std::vector<uint8_t> joined;
     OA_CHECK(bink::join(views, joined) == bink::Error::none);
     OA_CHECK(joined == cut);
+    const std::span<const uint8_t> all(cut);
+    const std::span<const uint8_t> uneven[] = {
+        all.first(3), all.subspan(3, 2), all.subspan(5, cut.size() - 6), all.last(1)
+    };
+    joined.clear();
+    OA_CHECK(bink::join(uneven, joined) == bink::Error::none);
+    OA_CHECK(joined == cut);
+    OA_CHECK(bink::join(std::span(uneven).first(2), joined) == bink::Error::not_bink);
+    OA_CHECK(joined == cut);
+    const std::span<const uint8_t> header[] = {all.first(8)};
+    OA_CHECK(bink::join(header, joined) == bink::Error::truncated);
+    OA_CHECK(joined == cut);
     const std::span<const uint8_t> short_piece[] = {
         std::span<const uint8_t>(cut.data(), 32),
         std::span<const uint8_t>(cut.data() + 32, 32),

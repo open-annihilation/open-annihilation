@@ -41,6 +41,7 @@ struct MenuEvent {
     int32_t y{}; ///< the pointer's row
     /// A key's SDL code or a gamepad button's SDL number.
     int32_t key{};
+    bool system{}; ///< system key chord during a movie
 };
 
 /// The key codes the menu reads.
@@ -150,6 +151,10 @@ class MenuInput {
     ///
     /// @return the lines, in order; the list is then emptied
     [[nodiscard]] std::vector<std::string> take_reports();
+
+    /// Takes the selected control name after the toolkit has released capture.
+    /// @return the command for the owning screen, or an empty string
+    [[nodiscard]] std::string take_choice();
 
     /// The sounds the menu would have played, in order, by file name: the
     /// start opens no audio device.

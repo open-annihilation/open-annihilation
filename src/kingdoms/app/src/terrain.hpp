@@ -22,7 +22,7 @@ namespace oa::kingdoms::app {
 /// @param name the map name under maps, without an extension
 /// @param snapshot whether to draw the ground
 /// @param match_ticks ticks requested for a skirmish, empty for the ground alone
-/// @param[out] frame the terrain picture on success
+/// @param[out] frame the terrain picture or the last load screen when no snapshot was requested
 /// @param[out] report the map and view coordinates on success
 /// @return the reason the view could not be drawn, empty on success
 [[nodiscard]] std::string check_terrain(

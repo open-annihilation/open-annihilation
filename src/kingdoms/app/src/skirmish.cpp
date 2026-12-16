@@ -4,6 +4,8 @@
 // Fixed skirmish inputs and the empty pool. No match clock or live units.
 #include "skirmish.hpp"
 
+#include "loading.hpp"
+
 #include "oa/base/bytes.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/data/mission_bind.hpp"
@@ -203,18 +205,25 @@ void hash_pool(sha::Hasher& hash, const Setup& setup) {
 } // namespace
 
 std::string check_skirmish(
-    const AssetStore& store,
+    AssetStore& store,
     const formats::ota::MapMetadata& metadata,
     const formats::tnt::Map& terrain,
     const formats::ota::MapMarker& first,
     const formats::ota::MapMarker& second,
     std::size_t ticks,
+    present::surface::Frame& frame,
     std::ostream& out
 ) {
     if (!metadata.has_scenario.empty() && metadata.has_scenario != "0")
         return "A scripted map cannot use fixed skirmish starts.";
     auto setup = std::make_unique<Setup>();
     auto& game = setup->game;
+    LoadDialog loading(store, frame, metadata.mission_name, setup->mission.kind);
+    // The map description, ground and map data have already been read.
+    constexpr uint8_t complete = 100;
+    ui::frontend::LoadStageMarks stages{.map = complete, .terrain = complete, .map_data = complete};
+    loading.update(game, stages);
+    const int32_t initial_percent = loading.percent;
     if (!read_table(store, "gamedata/sidedata.tdf", setup->sides, data::defs_sides::load_text))
         return "Could not read the side definitions.";
     data::defs_sides::store(&game, &setup->sides);
@@ -236,8 +245,13 @@ std::string check_skirmish(
     if (!defs::load_installed(store, set, &types, &context, nullptr) || types.units.size() <= 1 ||
         types.units.size() - 1 > std::numeric_limits<uint16_t>::max())
         return "Could not load the skirmish units.";
+    stages.units = complete;
+    loading.update(game, stages);
     if (!read_features(store, terrain, *setup))
         return "Could not load the map's feature definitions.";
+
+    stages.features = complete;
+    loading.update(game, stages);
 
     setup->definitions.reserve(types.units.size());
     for (const auto& type : types.units)
@@ -264,6 +278,13 @@ std::string check_skirmish(
     word(hash, setup->rules.random_start_locations);
     word(hash, setup->rules.crusades_balance);
     hash_pool(hash, *setup);
+    stages.move_info = complete;
+    loading.update(game, stages);
+    out << "Loading screen: " << initial_percent << "% to " << loading.percent << "%";
+    if (!loading.picture.pixels.empty())
+        out << ", movie picture " << loading.picture.index + 1 << " of "
+            << loading.screen.movie_frames;
+    out << '\n';
     out << "Skirmish setup: " << game.side_count << " sides, " << env.def_count - 1
         << " unit types, " << game.feature_def_count << " feature types\n"
         << "Unit pool: " << env.unit_count << " slots, " << game.units_per_player

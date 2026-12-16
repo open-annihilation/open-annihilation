@@ -260,10 +260,11 @@ namespace {
         return true;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
-        made.key = menu_key(static_cast<uint32_t>(event.key.key));
+        made.system = (event.key.mod & SDL_KMOD_ALT) != 0;
+        made.key = static_cast<int32_t>(event.key.key);
         made.kind =
             event.type == SDL_EVENT_KEY_DOWN ? MenuEvent::Kind::key : MenuEvent::Kind::key_up;
-        return static_cast<bool>(made.key);
+        return made.system || made.key != 0;
     default:
         return false;
     }

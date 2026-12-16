@@ -1,0 +1,66 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The installed loading dialog during local map setup.
+#pragma once
+
+#include "menu_controls.hpp"
+
+#include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/ui/screens_movies.hpp"
+
+namespace oa::kingdoms::app {
+
+/// Keeps the frontend's controls and decoder alive between loading stages.
+class LoadDialog : public ui::screens_movies::LoadMovie {
+  public:
+
+    /// Opens the installed panel over the application's software frame.
+    /// @param store mounted game files
+    /// @param target loading picture
+    /// @param map_name name of the selected map
+    /// @param kind kind of mission being prepared
+    LoadDialog(
+        AssetStore& store, present::surface::Frame& target, std::string map_name, int32_t kind
+    );
+    LoadDialog(const LoadDialog&) = delete;
+    LoadDialog& operator=(const LoadDialog&) = delete;
+    /// Closes the movie and releases the controls, also on a setup error.
+    ~LoadDialog();
+
+    /// Updates the text and bar, presents the current picture and seeks the next.
+    /// @param game match being prepared
+    /// @param stages current percentages from map and definition loading
+    void update(KingdomsGame& game, const ui::frontend::LoadStageMarks& stages);
+
+    ui::frontend::LoadScreen screen{};
+    int32_t percent{};
+
+  private:
+
+    /// Resolves the dialog from its embedded movie services.
+    /// @param context the frontend callback's movie owner
+    static LoadDialog& dialog(void* context);
+    /// Reads the panel and its nested controls in drawing order.
+    /// @param name installed dialog name
+    void open(const char* name);
+    /// Paints the panel, captions and bar before the movie is drawn.
+    void draw();
+
+    AssetStore& store_;
+    std::string map_;
+    int32_t kind_;
+    PictureCache pictures_{};
+    formats::gui::Widget panel_{};
+    std::vector<KingdomsProgress> controls_{};
+
+    struct Labels : data::languages::TranslationTable {
+        /// Releases the loaded wordings on close or on a failed open.
+        ~Labels() { data::languages::translation_table_free(this); }
+    } labels_{};
+
+    ui::frontend::TextLock text_{};
+    ui::frontend::DialogHooks hooks_{};
+};
+
+} // namespace oa::kingdoms::app

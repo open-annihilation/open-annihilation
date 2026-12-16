@@ -374,41 +374,34 @@ void a_button_let_go_off_it_does_nothing() {
     OA_CHECK(!menu.quit());
 }
 
-void the_other_controls_say_they_are_not_available() {
+void the_screen_receives_the_other_controls() {
     MenuInput menu(main_menu());
     (void)menu.handle(press(553, 434));
     (void)menu.handle(release(553, 434));
-    OA_CHECK(
-        menu.take_reports() ==
-        std::vector<std::string>{"Options was clicked, which is not available yet."}
-    );
+    OA_CHECK(menu.take_choice() == "Options");
     // A movie button acts when pressed inside its hit box, before the release.
     (void)menu.handle(press(320, 300));
-    OA_CHECK(
-        menu.take_reports() ==
-        std::vector<std::string>{"PlayStory was clicked, which is not available yet."}
-    );
+    OA_CHECK(menu.take_choice() == "PlayStory");
     OA_CHECK(!menu.handle(release(320, 300)));
-    OA_CHECK(menu.take_reports().empty());
+    OA_CHECK(menu.take_choice().empty());
     OA_CHECK(menu.state(play_story) == 4);
     // Inside its rectangle but outside its box, a press reaches no button.
     (void)menu.handle(press(250, 210));
     (void)menu.handle(release(250, 210));
-    OA_CHECK(menu.take_reports().empty());
+    OA_CHECK(menu.take_choice().empty());
     for (const auto& [x, y, name] : {
              std::tuple{121, 298, "PlayComputer"},
              std::tuple{518, 300, "PlayPlayer"},
-             std::tuple{159, 107, "Credits"},
          }) {
         (void)menu.handle(press(x, y));
         (void)menu.handle(release(x, y));
-        OA_CHECK(
-            menu.take_reports() ==
-            std::vector<std::string>{
-                std::string(name) + " was clicked, which is not available yet."
-            }
-        );
+        OA_CHECK(menu.take_choice() == name);
     }
+    (void)menu.handle(press(159, 107));
+    OA_CHECK(menu.take_choice() == "Credits");
+    OA_CHECK(menu.take_choice().empty());
+    (void)menu.handle(release(159, 107));
+    OA_CHECK(menu.take_reports().empty());
     OA_CHECK(!menu.quit());
     OA_CHECK(
         (menu.sounds() ==
@@ -573,7 +566,7 @@ int main() {
     missing_button_sounds_are_silent();
     resume_returns_from_pause_only_on_release();
     a_button_let_go_off_it_does_nothing();
-    the_other_controls_say_they_are_not_available();
+    the_screen_receives_the_other_controls();
     escape_clicks_what_the_help_text_names();
     captions_and_keys_are_translated();
     the_input_file_is_read_step_by_step();

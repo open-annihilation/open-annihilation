@@ -1355,25 +1355,30 @@ Error Reader::open(ReadFn read, void* context, uint64_t size, Reader& reader, Li
 }
 
 Error join(std::span<const std::span<const uint8_t>> pieces, std::vector<uint8_t>& movie) {
-    if (pieces.empty() || pieces[0].size() < 8)
+    // Even the signature and length can straddle a cut.
+    std::array<uint8_t, 8> first{};
+    size_t sum = 0;
+    for (const auto piece : pieces) {
+        if (piece.size() > movie.max_size() - sum)
+            return Error::limits;
+        if (sum < first.size())
+            std::copy_n(
+                piece.data(), std::min(piece.size(), first.size() - sum), first.data() + sum
+            );
+        sum += piece.size();
+    }
+    if (sum < first.size())
         return Error::not_bink;
-    const std::span<const uint8_t> first = pieces[0];
     if (first[0] != static_cast<uint8_t>('B') || first[1] != static_cast<uint8_t>('I') ||
         first[2] != static_cast<uint8_t>('K'))
         return Error::not_bink;
     if (first[3] != static_cast<uint8_t>('f'))
         return Error::unsupported;
-    uint64_t sum = 0;
-    for (size_t index = 0; index < pieces.size(); ++index) {
-        if (index + 1 != pieces.size() && pieces[index].size() != kPieceBytes)
-            return Error::truncated;
-        sum += pieces[index].size();
-    }
     const uint32_t declared = load32(first, 4);
     if (static_cast<uint64_t>(declared) + 8ULL != sum)
         return Error::truncated;
     std::vector<uint8_t> joined;
-    joined.reserve(static_cast<size_t>(sum));
+    joined.reserve(sum);
     for (const std::span<const uint8_t> piece : pieces)
         joined.insert(joined.end(), piece.begin(), piece.end());
     movie.swap(joined);

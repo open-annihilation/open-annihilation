@@ -103,7 +103,14 @@ std::string check_terrain(
             second->z >= static_cast<int32_t>(map.height))
             return "StartPos2 lies outside " + base + ".tnt.";
         const auto problem = check_skirmish(
-            store, *parsed.metadata, *loaded.map, *start, *second, *match_ticks, out
+            store,
+            *parsed.metadata,
+            *loaded.map,
+            *start,
+            *second,
+            *match_ticks,
+            frame.emplace(640, 480),
+            out
         );
         if (!problem.empty())
             return problem;

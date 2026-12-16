@@ -14,8 +14,8 @@ painted. Asking for the frame just drawn paints it again, with the same
 samples. Asking for an earlier frame starts again from frame 0, and the sound
 starts again too.
 
-`join` concatenates a movie that was stored as pieces of one mebibyte. The
-first piece holds the header. Every earlier piece is exactly that long, and
+`join` concatenates the pieces in order, including cuts through the header.
+The installed movie uses one-mebibyte pieces. Other cuts are valid when
 the header's file-size word plus 8 is the sum of the pieces.
 
 `Movie` reports the width, height, frame count, frame rate and how many sound

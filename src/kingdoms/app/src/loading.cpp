@@ -1,0 +1,174 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "loading.hpp"
+
+#include "oa/kingdoms/present/palette.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/kingdoms/ui/hud/desktop.hpp"
+
+#include <algorithm>
+#include <stdexcept>
+#include <utility>
+
+namespace oa::kingdoms::app {
+namespace front = ui::frontend;
+
+LoadDialog& LoadDialog::dialog(void* context) {
+    return *static_cast<LoadDialog*>(static_cast<LoadMovie*>(context));
+}
+
+void LoadDialog::open(const char* name) {
+    const auto file = store_.read(std::string("guis/") + name);
+    auto gui =
+        formats::gui::parse({reinterpret_cast<const char*>(file.bytes.data()), file.bytes.size()});
+    if (!gui.ok() || gui.value->roots.empty())
+        throw std::runtime_error("Could not read the loading screen.");
+    panel_ = std::move(gui.value->roots.front());
+    // The animation is a child of the background panel. Child positions
+    // are already in screen coordinates, including those inside a panel.
+    auto collect = [&](auto& visit, formats::gui::Widget& widget) -> void {
+        auto children = std::move(widget.children);
+        panel_.children.push_back(std::move(widget));
+        for (auto& child : children)
+            visit(visit, child);
+    };
+    auto widgets = std::exchange(panel_.children, {});
+    for (auto& child : widgets)
+        collect(collect, child);
+    controls_.resize(panel_.children.size());
+    for (size_t i = 0; i < controls_.size(); ++i) {
+        const auto& child = panel_.children[i];
+        auto& bar = controls_[i];
+        bar.window.left = child.x;
+        bar.window.top = child.y;
+        bar.window.width = child.width;
+        bar.window.height = child.height;
+        bar.window.enabled = child.enabled != 0;
+        bar.reverse = child.reverse != 0;
+    }
+    if (!data::languages::load_translation_table(&labels_, store_, nullptr))
+        throw std::runtime_error("Could not read the interface language.");
+}
+
+LoadDialog::LoadDialog(
+    AssetStore& store, present::surface::Frame& target, std::string map_name, int32_t kind
+)
+    : LoadMovie{store, target}, store_(store), map_(std::move(map_name)), kind_(kind) {
+    auto& h = hooks_;
+    h = services();
+    h.open_screen = [](void* p, void*, const char* name, int32_t) { dialog(p).open(name); };
+    h.find_widget = [](void* p, void*, const char* name, const char* kind_name) -> KingdomsWindow* {
+        auto& self = dialog(p);
+        for (size_t i = 0; i < self.controls_.size(); ++i) {
+            const auto& child = self.panel_.children[i];
+            if (same_name(child.name.text, name) &&
+                (!kind_name || !same_name(kind_name, "Progress") ||
+                 child.kind == formats::gui::Kind::progress))
+                return &self.controls_[i].window;
+        }
+        return nullptr;
+    };
+    h.map_key = [](void* p) { return dialog(p).map_.c_str(); };
+    h.lookup = [](void* p, const char* key) {
+        return data::languages::translate(&dialog(p).labels_, key);
+    };
+    h.set_caption = [](void* p, KingdomsWindow* window, const char* text, int32_t) {
+        auto& self = dialog(p);
+        for (size_t i = 0; i < self.controls_.size(); ++i) {
+            if (window != &self.controls_[i].window)
+                continue;
+            auto& child = self.panel_.children[i];
+            for (auto& caption : child.texts)
+                caption.text.text = text;
+            break;
+        }
+    };
+    h.set_progress = [](void*, KingdomsWindow* window, int32_t value) {
+        reinterpret_cast<KingdomsProgress*>(window)->value = value;
+    };
+    h.place_bar =
+        [](void*, KingdomsWindow* window, int32_t red, int32_t green, int32_t blue, int32_t) {
+            window->brush_id = present::palette::pack_sample(
+                static_cast<uint8_t>(red), static_cast<uint8_t>(green), static_cast<uint8_t>(blue)
+            );
+        };
+    h.mission_kind = [](void* p, uint32_t) { return dialog(p).kind_; };
+    h.load_percent = [](void* p) { return dialog(p).percent; };
+    h.step_screen = [](void* p, front::LoadScreen*) { dialog(p).draw(); };
+    // Map setup owns the text and has no window cursor or button handlers.
+    h.text_object = [](void* p) { return &dialog(p).text_; };
+    h.bind_text = [](void*, front::TextLock* lock) { return lock; };
+    h.seal_text = [](void*, front::TextLock*) {};
+    h.pop_text = [](void*, front::TextLock*) {};
+    h.hide_cursor = [](void*) {};
+    h.show_cursor = [](void*) {};
+    h.finish_load_setup = [](void*, int32_t) {};
+    h.release_buttons = [](void* p, front::LoadScreen*) { dialog(p).controls_.clear(); };
+    (void)front::ui_build_load_screen(screen, h);
+}
+
+LoadDialog::~LoadDialog() {
+    front::ui_close_load_screen(screen, hooks_);
+}
+
+void LoadDialog::draw() {
+    if (const auto problem = draw_panel(store_, panel_, canvas, pictures_); !problem.empty())
+        throw std::runtime_error(problem);
+    // The panel holds its controls directly. No parent slots need resolving.
+    const ui::gui::ToolkitStore records{};
+    ui::gui::ToolkitHooks paint{};
+    paint.context = &canvas;
+    paint.fill_color = [](void* p, int32_t x, int32_t y, int32_t w, int32_t h, int32_t brush) {
+        auto& target = *static_cast<present::surface::Frame*>(p);
+        const auto first = std::max<int64_t>(0, x);
+        const auto end = std::min<int64_t>(target.width(), int64_t(x) + w);
+        const auto bottom = std::min<int64_t>(target.height(), int64_t(y) + h);
+        if (first >= end)
+            return;
+        for (auto row = std::max<int64_t>(0, y); row < bottom; ++row)
+            std::fill_n(
+                target.pixels() + row * target.stride() + first,
+                end - first,
+                static_cast<uint16_t>(brush)
+            );
+    };
+    const ui::gui::ToolkitAccess access(records, paint);
+    formats::gui::Widget visible;
+    for (size_t i = 0; i < controls_.size(); ++i) {
+        auto& bar = controls_[i];
+        const auto& child = panel_.children[i];
+        if (!bar.window.enabled)
+            continue;
+        if (child.kind == formats::gui::Kind::panel) {
+            if (const auto problem = draw_panel(store_, child, canvas, pictures_); !problem.empty())
+                throw std::runtime_error(problem);
+            continue;
+        }
+        if (child.kind != formats::gui::Kind::progress) {
+            visible.children.push_back(child);
+            continue;
+        }
+        (void)ui::gui::toolkit_ops::progress_draw(&bar, access);
+    }
+    auto drawn = draw_controls(store_, visible, canvas, pictures_);
+    if (!drawn.problem.empty())
+        throw std::runtime_error(drawn.problem);
+}
+
+void LoadDialog::update(KingdomsGame& game, const front::LoadStageMarks& stages) {
+    percent = ui::hud::hud_load_progress(
+        game,
+        stages.textures,
+        {stages.map,
+         stages.terrain,
+         stages.map_data,
+         stages.units,
+         stages.features,
+         stages.move_info}
+    );
+    front::ui_set_load_status(screen, game, stages, hooks_);
+    (void)front::ui_present_load_movie_frame(screen, hooks_);
+}
+
+} // namespace oa::kingdoms::app

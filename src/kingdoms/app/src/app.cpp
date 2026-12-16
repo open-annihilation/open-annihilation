@@ -12,10 +12,12 @@
 
 #include "oa/kingdoms/app/start.hpp"
 
+#include "cinema.hpp"
 #include "input_script.hpp"
 #include "menu_controls.hpp"
 #include "menu_input.hpp"
 #include "run_frames.hpp"
+#include "runtime.hpp"
 #include "terrain.hpp"
 #include "window.hpp"
 
@@ -48,6 +50,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -67,56 +70,6 @@ constexpr std::string_view kPictureFolder = "anims/";
 /// The longest wait for the window's events between two frames, in
 /// milliseconds: about sixty frames a second.
 constexpr uint32_t kFrameWaitMs = 16;
-
-struct Runtime {
-    std::filesystem::path folder{};
-    bool headless{false};
-    bool demo{};
-    /// The name shown in the window and the start report.
-    std::string_view title{oa::platform::kingdoms().name};
-    std::string_view version{version_text};
-    std::filesystem::path snapshot{};
-    std::string terrain_map{};
-    std::optional<std::size_t> match_ticks{};
-    std::string terrain_report{};
-    std::optional<std::size_t> frame_limit{};
-    /// The steps of the input file, and the next one to give.
-    InputScript script{};
-    std::size_t next_step{0};
-
-    std::unique_ptr<oa::AssetStore> store{};
-    std::size_t archives_mounted{0};
-    oa::kingdoms::ui::shell::OpenedScreen screen{};
-    /// The terrain snapshot or the menu with the cursor over it.
-    std::optional<Frame> frame{};
-    /// The background alone, which each drawing of the menu starts from.
-    std::optional<Frame> background_frame{};
-    /// The background with the controls as they are now, without the cursor.
-    std::optional<Frame> composed{};
-    /// The screen's first control, as the file gives it.
-    oa::formats::gui::Widget root{};
-    /// The picture files and fonts read so far.
-    PictureCache pictures{};
-    /// The menu's controls as window records, and what input does to them.
-    std::unique_ptr<MenuInput> menu{};
-    /// Main menu kept under the F2 menu, when open.
-    std::unique_ptr<MenuInput> covered_menu{};
-    oa::formats::gui::Widget pause_root{};
-    settings::Overlay overlay{};
-    /// What clicks did, waiting for standard output.
-    std::vector<std::string> pending{};
-    /// The picture file the background was drawn from.
-    std::string background{};
-    /// One line for each of the menu's controls: what it is and what of it
-    /// is drawn.
-    std::vector<std::string> controls{};
-    std::unique_ptr<Window> window{};
-    std::string problem{};
-    std::size_t frames_drawn{0};
-    bool changed{true};
-    bool reported{false};
-    bool failed{false};
-};
 
 void fail(Runtime& runtime, std::string problem) {
     runtime.problem = std::move(problem);
@@ -287,39 +240,9 @@ bool draw_pointer(Runtime& runtime) {
     return true;
 }
 
-bool create_game(void* context) {
-    auto& runtime = *static_cast<Runtime*>(context);
-    runtime.store = std::make_unique<oa::AssetStore>(runtime.folder);
-    auto plan = oa::kingdoms_discovery_plan();
-    const auto& game = oa::platform::kingdoms();
-    if (runtime.demo) {
-        runtime.title = game.demo_name;
-        runtime.version = "v2.0 Demo";
-        plan.hpi_pattern = game.demo_archive.file_name;
-        plan.ufo_pattern.clear();
-        plan.signature_key = "demo.key";
-    } else {
-        // Keep a neighbouring demo out of the full game's wildcard scan.
-        plan.installation_archives.emplace_back(game.demo_archive.file_name);
-    }
-    for (const auto& archive : runtime.store->discover(plan))
-        if (archive.mounted)
-            ++runtime.archives_mounted;
-    if (runtime.demo && runtime.archives_mounted == 0) {
-        fail(runtime, "This folder does not hold a Kingdoms installation.");
-        return false;
-    }
-    if (!runtime.terrain_map.empty()) {
-        runtime.problem = check_terrain(
-            *runtime.store,
-            runtime.terrain_map,
-            !runtime.snapshot.empty(),
-            runtime.match_ticks,
-            runtime.frame,
-            runtime.terrain_report
-        );
-        return runtime.problem.empty();
-    }
+bool open_main_menu(Runtime& runtime, bool earlier) {
+    runtime.covered_menu.reset();
+    runtime.script.earlier_menu = earlier;
     const auto menu = runtime.store->read_if_present(
         runtime.script.earlier_menu ? "guis/mainmenu.gui"
                                     : oa::kingdoms::ui::shell::main_menu_resource
@@ -370,12 +293,64 @@ bool create_game(void* context) {
         {runtime.screen.width, runtime.screen.height}
     );
     runtime.overlay.draw(&*runtime.composed, draw_pixel);
-    if (!draw_pointer(runtime))
+    return draw_pointer(runtime);
+}
+
+bool create_game(void* context) {
+    auto& runtime = *static_cast<Runtime*>(context);
+    runtime.store = std::make_unique<oa::AssetStore>(runtime.folder);
+    auto plan = oa::kingdoms_discovery_plan();
+    const auto& game = oa::platform::kingdoms();
+    if (runtime.demo) {
+        runtime.title = game.demo_name;
+        runtime.version = "v2.0 Demo";
+        plan.hpi_pattern = game.demo_archive.file_name;
+        plan.ufo_pattern.clear();
+        plan.signature_key = "demo.key";
+    } else {
+        // Keep a neighbouring demo out of the full game's wildcard scan.
+        plan.installation_archives.emplace_back(game.demo_archive.file_name);
+    }
+    for (const auto& archive : runtime.store->discover(plan))
+        if (archive.mounted)
+            ++runtime.archives_mounted;
+    if (runtime.demo && runtime.archives_mounted == 0) {
+        fail(runtime, "This folder does not hold a Kingdoms installation.");
+        return false;
+    }
+    if (!runtime.terrain_map.empty()) {
+        runtime.problem = check_terrain(
+            *runtime.store,
+            runtime.terrain_map,
+            !runtime.snapshot.empty(),
+            runtime.match_ticks,
+            runtime.frame,
+            runtime.terrain_report
+        );
+        return runtime.problem.empty();
+    }
+    if (!open_main_menu(runtime, runtime.script.earlier_menu))
         return false;
     if (!runtime.headless) {
         runtime.window = std::make_unique<Window>();
         const auto size = runtime.overlay.viewport();
         runtime.window->open(runtime.title.data(), size.x, size.y);
+    }
+    auto& cinema = runtime.cinema;
+    cinema.window = runtime.window.get();
+    cinema.open_menu = [&runtime](const char* name) {
+        if (!same_name(name, "MainMenu1.gui"))
+            throw std::runtime_error("Unknown movie destination.");
+        if (!open_main_menu(runtime, false))
+            throw std::runtime_error(runtime.problem);
+    };
+    if (!runtime.skip_intro && !runtime.script.earlier_menu) {
+        auto movies = cinema.screens(*runtime.store);
+        (void)movies.video_play_bink(ui::screens_movies::logo_movie);
+        if (cinema.failure)
+            std::rethrow_exception(cinema.failure);
+        if (!cinema.film.empty())
+            runtime.pending.push_back(cinema.film + " finished. MainMenu1.gui");
     }
     return true;
 }
@@ -422,8 +397,8 @@ bool headless_event(
         }
         made.kind = event.kind == automation::InputKind::key_down ? MenuEvent::Kind::key
                                                                   : MenuEvent::Kind::key_up;
-        made.key = menu_key(event.keycode);
-        return made.key != 0;
+        made.key = static_cast<int32_t>(event.keycode);
+        return true;
     default:
         return false;
     }
@@ -524,6 +499,10 @@ bool settings_event(settings::Overlay& overlay, const MenuEvent& event) {
 bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
     const bool key = event.kind == MenuEvent::Kind::key;
+    // Only menu accelerators are restricted. Movies take punctuation too.
+    if ((key || event.kind == MenuEvent::Kind::key_up) &&
+        !menu_key(static_cast<uint32_t>(event.key)))
+        return false;
     const bool pad = event.kind == MenuEvent::Kind::pad;
     if (!runtime.overlay.modal()) {
         const bool pause = (key && event.key == menu_keys::f2) ||
@@ -555,7 +534,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
 
 bool receive_input(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
-    if (!another_frame(runtime.frame_limit, runtime.frames_drawn, runtime.window != nullptr))
+    if (runtime.cinema.quit ||
+        !another_frame(runtime.frame_limit, runtime.frames_drawn, runtime.window != nullptr))
         return false;
     if (!runtime.terrain_map.empty())
         return true;
@@ -591,9 +571,31 @@ bool receive_input(void* context) {
     const int32_t x = runtime.menu->pointer_x();
     const int32_t y = runtime.menu->pointer_y();
     bool changed = runtime.overlay.update();
-    for (const MenuEvent& event : events) {
+    auto& cinema = runtime.cinema;
+    cinema.input.insert(cinema.input.end(), events.begin(), events.end());
+    while (!cinema.input.empty()) {
+        const MenuEvent event = cinema.input.front();
+        cinema.input.pop_front();
         const std::string_view before = runtime.overlay.screen().id;
         changed = take_menu_input(runtime, event) || changed;
+        const auto choice = runtime.menu->take_choice();
+        if (same_name(choice, "Credits") && open) {
+            auto movies = cinema.screens(*runtime.store);
+            movies.video_play_menu_movie();
+            if (cinema.failure)
+                std::rethrow_exception(cinema.failure);
+            if (cinema.quit)
+                return false;
+            runtime.pending.emplace_back(
+                cinema.film.empty()
+                    ? "Credits could not be displayed."
+                    : cinema.film + " finished. " +
+                          (runtime.script.earlier_menu ? "MainMenu.gui" : "MainMenu1.gui")
+            );
+            changed = true;
+        } else if (!choice.empty() && open) {
+            runtime.pending.push_back(choice + " was clicked, which is not available yet.");
+        }
         if (!runtime.problem.empty()) {
             runtime.failed = true;
             return false;
@@ -650,13 +652,12 @@ void write_report(const Runtime& runtime) {
         std::cout
             << "The main menu shows its background picture, its controls and the pointer. "
                "Options and Exit show themselves pressed while held, the help line names the "
-               "control under the pointer, and Exit ends the game. It plays no movie, and its "
-               "other original buttons open nothing.\n";
+               "control under the pointer, and Exit ends the game. Credits plays over the menu.\n";
     if (runtime.window)
         std::cout << "The frame is presented in the window.\n";
     else
         std::cout << "The frame is not presented: this run has no window.\n";
-    std::cout << "No skirmish, campaign, saved game, sound or network game can be started.\n"
+    std::cout << "No skirmish, campaign, saved game or network game can be started.\n"
               << std::flush;
 }
 
@@ -730,17 +731,24 @@ void write_problem(const std::string& problem) {
         std::cerr << '\n';
 }
 
-void drive_game(Runtime& runtime) {
+} // namespace
+
+oa::app::GameHooks Runtime::game_hooks() {
     oa::app::GameHooks hooks;
-    hooks.context = &runtime;
+    hooks.context = this;
     hooks.create = create_game;
     hooks.receive_input = receive_input;
     hooks.step = step_game;
     hooks.produce_frame = produce_frame;
     hooks.shutdown = shutdown_game;
+    return hooks;
+}
 
+namespace {
+
+void drive_game(Runtime& runtime) {
     oa::app::GameSession session;
-    if (session.start(hooks))
+    if (session.start(runtime.game_hooks()))
         session.drive();
 }
 
@@ -770,6 +778,8 @@ int started(const Launch& launch) {
     runtime.match_ticks = launch.match_ticks;
     runtime.folder = launch.folder;
     runtime.headless = launch.headless;
+    runtime.skip_intro = launch.skip_intro;
+    runtime.cinema.muted = launch.mute;
     runtime.snapshot = launch.snapshot;
     runtime.frame_limit = launch.frame_limit;
     if (!launch.input_events.empty()) {
@@ -881,6 +891,9 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
     Launch launch;
     launch.folder = facts.folder;
     launch.headless = facts.headless;
+    launch.skip_intro =
+        std::ranges::find(facts.command_words, "--skip-intro") != facts.command_words.end();
+    launch.mute = std::ranges::find(facts.command_words, "--mute") != facts.command_words.end();
     launch.snapshot = facts.snapshot;
     launch.frame_limit = facts.frame_limit;
     launch.input_events = facts.input_events;

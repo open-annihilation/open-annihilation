@@ -3,18 +3,28 @@
 
 // The installed game mounts its archives, reaches the main menu, draws its
 // background picture and says what this start cannot do, from the folder it
-// is given and from the variable that names the installation. These runs
-// open no window. A stand-in folder's menu names no picture, and the start
+// is given and from the variable that names the installation. The device checks use SDL's
+// dummy drivers. A stand-in folder's menu names no picture, and the start
 // says so.
 
 #include "oa/kingdoms/app/start.hpp"
 
+#include "loading.hpp"
+#include "runtime.hpp"
 #include "stand_in_menu.hpp"
 
 #include "oa/test/check.hpp"
+#include "oa/test/kingdoms_frame.hpp"
 #include "oa/test/game_data.hpp"
+#include "oa/test/scratch_directory.hpp"
 
+#ifdef OA_KINGDOMS_TEST_WINDOW
+#include <SDL3/SDL.h>
+#endif
+
+#include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 #include <filesystem>
 #include <fstream>
@@ -64,16 +74,16 @@ constexpr const char* kMenu =
     "The intro is not played.\n"
     "The main menu shows its background picture, its controls and the pointer. Options and "
     "Exit show themselves pressed while held, the help line names the control under the "
-    "pointer, and Exit ends the game. It plays no movie, and its other original buttons open "
-    "nothing.\n"
+    "pointer, and Exit ends the game. Credits plays over the menu.\n"
     "The frame is not presented: this run has no window.\n"
-    "No skirmish, campaign, saved game, sound or network game can be started.\n";
+    "No skirmish, campaign, saved game or network game can be started.\n";
 
 std::string
 run_installed(const std::filesystem::path& folder, int expected_status, std::string& err) {
     oa::kingdoms::app::Launch launch;
     launch.folder = folder;
     launch.headless = true;
+    launch.skip_intro = true;
     std::ostringstream output;
     std::ostringstream errors;
     std::streambuf* const previous = std::cout.rdbuf(output.rdbuf());
@@ -91,15 +101,443 @@ std::string run_from_environment() {
     std::streambuf* const previous = std::cout.rdbuf(output.rdbuf());
     oa::app::GameStartFacts facts;
     facts.headless = true;
+    const std::string options[] = {"--skip-intro", "--mute"};
+    facts.command_words = options;
     const int status = oa::kingdoms::app::start_from_command_line(facts);
     std::cout.rdbuf(previous);
     OA_CHECK(status == 0);
     return output.str();
 }
 
+// Reference cases, generated: set wgszyrxjwt, 4 cases. Do not edit by hand.
+enum StagesBuffer : int8_t { stages_load };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct StagesRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct StagesCase {
+    const char* name{};
+    uint8_t load_percent[9]{};
+    StagesRef match{};
+    int32_t result{};
+};
+
+inline constexpr StagesCase stages_cases[] = {
+    {"terrain", {0u, 0u, 0u, 100u, 100u, 100u, 0u, 0u, 0u}, {-1, 939432496}, 41},
+    {"units", {0u, 0u, 0u, 100u, 100u, 100u, 100u, 0u, 0u}, {-1, 939432496}, 58},
+    {"features", {0u, 0u, 0u, 100u, 100u, 100u, 100u, 100u, 0u}, {-1, 939432496}, 66},
+    {"movement", {0u, 0u, 0u, 100u, 100u, 100u, 100u, 100u, 100u}, {-1, 939432496}, 75},
+};
+// End of reference cases wgszyrxjwt.
+
+/// Exercise an empty dialog and one whose progress bar crosses the left
+/// edge. Only a temporary copy of the layout changes.
+void loading_edges(oa::AssetStore& assets, const std::vector<oa::DiscoveredArchive>& archives) {
+    const auto scratch = oa::test::make_scratch_directory("kingdoms-load");
+    std::filesystem::create_directory(scratch / "guis");
+    std::ofstream(scratch / "guis" / "LoadScreen.gui") << " ";
+    oa::AssetStore empty(scratch);
+    oa::kingdoms::present::surface::Frame target(640, 480);
+    try {
+        oa::kingdoms::app::LoadDialog missing(empty, target, "Map", 2);
+        OA_CHECK(false);
+    } catch (const std::runtime_error& problem) {
+        OA_CHECK(std::string_view(problem.what()) == "Could not read the loading screen.");
+    }
+
+    auto file = assets.read("guis/LoadScreen.gui");
+    auto parsed = oa::formats::gui::parse(
+        {reinterpret_cast<const char*>(file.bytes.data()), file.bytes.size()}
+    );
+    if (!parsed.ok()) {
+        OA_CHECK(false);
+        return;
+    }
+    int row = -1;
+    auto move_bar = [&](auto& visit, oa::formats::gui::Widget& widget) -> void {
+        if (widget.name.text == "MainProgress") {
+            widget.x = -1;
+            row = widget.y;
+        }
+        for (auto& child : widget.children)
+            visit(visit, child);
+    };
+    for (auto& root : parsed.value->roots)
+        move_bar(move_bar, root);
+    if (row < 0 || row >= target.height()) {
+        OA_CHECK(false);
+        return;
+    }
+    {
+        std::ofstream copy(scratch / "guis" / "LoadScreen.gui", std::ios::binary);
+        for (const auto& token : oa::formats::gui::tokens(*parsed.value))
+            copy << token << ' ';
+    }
+    oa::AssetStore overlay(scratch);
+    for (const auto& archive : archives)
+        if (archive.mounted)
+            overlay.mount(archive.path);
+    auto game = std::make_unique<oa::kingdoms::KingdomsGame>();
+    oa::kingdoms::app::LoadDialog dialog(overlay, target, "Map", 2);
+    dialog.update(*game, {.map = 100, .terrain = 100, .map_data = 100});
+    const auto* pixels = target.pixels() + row * target.stride();
+    OA_CHECK(pixels[0] == pixels[25] && pixels[1] == pixels[25]);
+    std::filesystem::remove_all(scratch);
+}
+
+/// The application draws the installed dialog, controls and animation together.
+void loading_panel(const std::filesystem::path& folder, const std::filesystem::path& directory) {
+    namespace video = oa::kingdoms::media::video;
+    using oa::kingdoms::present::surface::Frame;
+    oa::AssetStore assets(folder);
+    const auto archives = assets.discover(oa::kingdoms_discovery_plan());
+    loading_edges(assets, archives);
+    Frame frame(640, 480);
+    auto game = std::make_unique<oa::kingdoms::KingdomsGame>();
+    oa::kingdoms::app::LoadDialog owner(assets, frame, "Abnar's Terrace", 2);
+    OA_CHECK(owner.screen.movie_frames == 234);
+    OA_CHECK(owner.screen.movie.locked == 168 && owner.screen.movie.lock_arg == 46);
+    Frame first(640, 480);
+    // The four installed-length seeks checked in the movie test.
+    constexpr uint32_t next[] = {95, 135, 154, 175};
+    static_assert(std::size(next) == std::size(stages_cases));
+    for (size_t i = 0; i < std::size(stages_cases); ++i) {
+        const auto& stage = stages_cases[i];
+        const auto& marks = stage.load_percent;
+        game->start_percent = marks[0];
+        game->load_percent = marks[2];
+        owner.update(*game, {marks[1], marks[3], marks[4], marks[5], marks[6], marks[7], marks[8]});
+        OA_CHECK(owner.percent == stage.result);
+        OA_CHECK(owner.picture.index + 1 == (i == 0 ? 1u : next[i - 1]));
+        OA_CHECK(owner.storage.movie.frame == next[i]);
+        if (i == 0)
+            first = frame;
+    }
+    OA_CHECK(first.pixels()[0] != 0 || first.pixels()[100 * first.stride() + 100] != 0);
+    const auto changed = [&](int x, int y, int width, int height) {
+        for (int row = y; row < y + height; ++row) {
+            const auto offset = row * frame.stride() + x;
+            if (!std::equal(
+                    first.pixels() + offset,
+                    first.pixels() + offset + width,
+                    frame.pixels() + offset
+                ))
+                return true;
+        }
+        return false;
+    };
+    OA_CHECK(changed(168, 46, 422, 351));
+    OA_CHECK(changed(17, 422, 490, 20));
+    OA_CHECK(changed(520, 422, 94, 20));
+    OA_CHECK(changed(19, 444, 597, 10));
+    OA_CHECK(!changed(401, 4, 227, 20));
+    // Take the picture from actual map setup, after closing its dialog.
+    oa::kingdoms::app::Runtime setup;
+    setup.folder = folder;
+    setup.headless = true;
+    setup.terrain_map = "Abnar's Terrace";
+    setup.match_ticks = 0;
+    auto hooks = setup.game_hooks();
+    if (!hooks.create(hooks.context) || !setup.frame) {
+        OA_CHECK(false);
+        return;
+    }
+    OA_CHECK(
+        setup.terrain_report.find("Loading screen: 41% to 75%, movie picture 154 of 234\n") !=
+        std::string::npos
+    );
+    OA_CHECK(setup.frame->width() == 640 && setup.frame->height() == 480);
+    OA_CHECK(
+        std::equal(
+            frame.pixels(),
+            frame.pixels() + frame.pixel_count(),
+            setup.frame->pixels(),
+            setup.frame->pixels() + setup.frame->pixel_count()
+        )
+    );
+    oa::test::capture_kingdoms_frame(
+        directory, "x_loadscreen_movie", video::load_screen_movie, owner.picture.index, *setup.frame
+    );
+}
+
+/// Start both installed menus through the same shell callbacks as the game.
+/// The final victory always selects the later menu and makes it interactive.
+void movie_handoffs(const std::filesystem::path& folder, const std::filesystem::path& captures) {
+    namespace app = oa::kingdoms::app;
+    namespace movies = oa::kingdoms::ui::screens_movies;
+    std::vector<uint16_t> main_picture;
+    for (bool earlier : {false, true}) {
+        app::Runtime run;
+        run.folder = folder;
+        run.headless = true;
+        run.skip_intro = true;
+        run.script.earlier_menu = earlier;
+        auto hooks = run.game_hooks();
+        if (!hooks.create(hooks.context)) {
+            OA_CHECK(false);
+            return;
+        }
+        const auto pixels = [&] {
+            const auto* data = run.frame->pixels();
+            return std::vector<uint16_t>(data, data + run.frame->pixel_count());
+        };
+        if (earlier)
+            OA_CHECK(pixels() != main_picture);
+        else
+            main_picture = pixels();
+        auto& cinema = run.cinema;
+        auto screens = cinema.screens(*run.store);
+        const app::MenuEvent escape{app::MenuEvent::Kind::key, 0, 0, app::menu_keys::escape};
+        if (!earlier) {
+            cinema.input.push_back(escape);
+            OA_CHECK(screens.video_play_bink(movies::first_time_movie) == 2);
+            OA_CHECK(cinema.film == "Boneyards\\Metagame\\FTUIMovie.bik");
+        }
+        // Leave one menu under a pause panel and one with a button held down.
+        if (earlier)
+            cinema.input.push_back({app::MenuEvent::Kind::key, 0, 0, app::menu_keys::f2});
+        else
+            cinema.input.push_back({app::MenuEvent::Kind::press, 87, 432});
+        OA_CHECK(hooks.receive_input(hooks.context));
+        OA_CHECK(bool(run.covered_menu) == earlier);
+        run.changed = false;
+        // The results owner selects the final-win branch. Use the installed
+        // panel and its real button activation at that boundary.
+        const auto file = run.store->read("guis/victoryara.gui");
+        const auto victory = oa::formats::gui::parse(
+            {reinterpret_cast<const char*>(file.bytes.data()), file.bytes.size()}
+        );
+        OA_CHECK(victory.ok() && !victory.value->roots.empty());
+        if (!victory.ok() || victory.value->roots.empty())
+            return;
+        app::MenuInput result(victory.value->roots.front());
+        (void)result.handle({app::MenuEvent::Kind::press, 553, 432});
+        OA_CHECK(result.take_choice().empty());
+        (void)result.handle({app::MenuEvent::Kind::release, 553, 432});
+        const auto choice = result.take_choice();
+        OA_CHECK(choice == "Proceed");
+        oa::kingdoms::KingdomsWindow panel{};
+        cinema.input.push_back(escape);
+        if (choice == "Proceed")
+            screens.video_play_end_movie(panel);
+        OA_CHECK(cinema.film == "Movies\\Victory.bik");
+        OA_CHECK(panel.close == 1 && run.changed && !run.script.earlier_menu);
+        OA_CHECK(run.overlay.screen().id == std::string_view("mainmenu1"));
+        OA_CHECK(!run.covered_menu);
+        OA_CHECK(run.background == "anims/TitleScreen.jpg");
+        OA_CHECK(pixels() == main_picture);
+        if (earlier)
+            oa::test::capture_kingdoms_frame(
+                captures, "mainmenu1", "MainMenu1.gui after Victory", 0, *run.frame
+            );
+        cinema.input.push_back({app::MenuEvent::Kind::release, 87, 432});
+        OA_CHECK(hooks.receive_input(hooks.context));
+        cinema.input.push_back({app::MenuEvent::Kind::press, 87, 432});
+        cinema.input.push_back({app::MenuEvent::Kind::release, 87, 432});
+        OA_CHECK(!hooks.receive_input(hooks.context));
+        OA_CHECK(run.menu->quit());
+    }
+}
+
+#ifdef OA_KINGDOMS_TEST_WINDOW
+/// Observe the menu's stream separately from the movie soundtrack.
+struct MenuMusic : oa::audio::OutputStream {
+    std::string events{};
+
+    bool put(const void*, int32_t) override { return false; }
+
+    bool flush() override { return true; }
+
+    int32_t queued_bytes() override { return 0; }
+
+    int32_t available_bytes() override { return 0; }
+
+    void clear() override {}
+
+    bool set_gain(float) override { return true; }
+
+    bool pause() override {
+        events += "pause ";
+        return true;
+    }
+
+    bool resume() override {
+        events += "resume";
+        return true;
+    }
+
+    void lock() override {}
+
+    void unlock() override {}
+};
+
+// Count attempts to play the first Credits packet. Never open a real device.
+struct MovieAudio final : oa::audio::SoundOutput {
+    unsigned starts{};
+    unsigned stops{};
+    unsigned packets{};
+    unsigned resumes{};
+    bool available{};
+
+    struct Track final : MenuMusic {
+        MovieAudio& device;
+
+        explicit Track(MovieAudio& output) : device(output) {}
+
+        bool resume() override {
+            ++device.resumes;
+            return true;
+        }
+
+        bool put(const void* samples, int32_t size) override {
+            OA_CHECK(samples && size > 0);
+            ++device.packets;
+            return true;
+        }
+    };
+
+    bool start(std::string&) override {
+        ++starts;
+        return available;
+    }
+
+    void stop() override { ++stops; }
+
+    bool started() const override { return starts > stops && available; }
+
+    std::unique_ptr<oa::audio::OutputStream> open_stream(
+        const oa::audio::StreamFormat&, oa::audio::StreamFeed, void*, std::string&
+    ) override {
+        return std::make_unique<Track>(*this);
+    }
+
+    std::string driver_name() const override { return {}; }
+
+    std::string last_error() const override { return {}; }
+};
+
+/// Queue a period after the first visible picture. Read the texture back without
+/// uploading the canvas again, so clearing memory alone would fail.
+void period_clears_movie(const std::filesystem::path& folder, const std::filesystem::path& dir) {
+    namespace app = oa::kingdoms::app;
+    namespace movies = oa::kingdoms::ui::screens_movies;
+
+    struct Playback : app::Cinema {
+        decltype(movies::MovieHooks::present) display{};
+        unsigned visible{};
+    } host;
+
+    app::Window window;
+    window.open("Credits", 640, 480);
+    MenuMusic music;
+    host.music = &music;
+    host.window = &window;
+    host.muted = true;
+    oa::AssetStore assets(folder);
+    assets.discover(oa::kingdoms_discovery_plan());
+    auto screens = host.screens(assets);
+    host.display = screens.hooks.present;
+    screens.hooks.present = [](void* p,
+                               std::string_view name,
+                               const oa::kingdoms::present::surface::Frame& frame,
+                               const oa::formats::bink::Frame& picture) {
+        auto& cinema = *static_cast<Playback*>(static_cast<app::Cinema*>(p));
+        OA_CHECK(static_cast<MenuMusic*>(cinema.music)->events == "pause ");
+        cinema.display(p, name, frame, picture);
+        if (std::any_of(
+                frame.pixels(),
+                frame.pixels() + frame.pixel_count(),
+                [](uint16_t pixel) { return pixel != 0; }
+            ) &&
+            ++cinema.visible == 1) {
+            SDL_Event key{};
+            key.type = SDL_EVENT_KEY_DOWN;
+            key.key.key = SDLK_PERIOD;
+            OA_CHECK(SDL_PushEvent(&key));
+            key.key.mod = SDL_KMOD_ALT;
+            key.key.key = SDLK_F3;
+            OA_CHECK(SDL_PushEvent(&key));
+        }
+    };
+    screens.video_play_menu_movie();
+    OA_CHECK(host.player.result == 2);
+    OA_CHECK(music.events == "pause resume");
+    OA_CHECK(host.visible == 1 && !host.failure);
+    OA_CHECK(screens.hooks.poll(&host) == movies::Event::system_key);
+    const auto path = dir / "after-period.ppm";
+    host.canvas.fill(0x7fff);
+    window.present(host.canvas, false, &path);
+    std::ifstream file(path, std::ios::binary);
+    const std::string bytes{std::istreambuf_iterator<char>(file), {}};
+    OA_CHECK(bytes.ends_with(std::string(640 * 480 * 3, '\0')));
+}
+#endif
+
+/// An enabled logo returns to the installed menu. Press Credits, skip with
+/// a character, then activate Exit on that same menu.
+void movies_return_to_menu(const std::filesystem::path& folder) {
+    const auto scratch = oa::test::make_scratch_directory("kingdoms-cinema");
+    oa::kingdoms::app::Launch launch;
+    launch.folder = folder;
+    launch.headless = true;
+#ifdef OA_KINGDOMS_TEST_WINDOW
+    // No window means no device, even when the soundtrack is enabled.
+    MovieAudio device;
+    oa::audio::set_sound_output(&device);
+    launch.mute = false;
+#endif
+    launch.input_events = scratch / "movies.json";
+    launch.frame_limit = 3;
+    // If the period is lost, the movie consumes Exit. Escape after that
+    // click keeps even a broken run from waiting through the whole film.
+    std::ofstream(launch.input_events) << R"({"steps":[
+        {"frame":1,"events":[{"kind":"button_down","x":159,"y":107},{"kind":"button_up"},
+          {"kind":"key_down","scancode":55,"keycode":46},
+          {"kind":"button_down","x":87,"y":432},{"kind":"button_up"},
+          {"kind":"key_down","scancode":41,"keycode":27}]}
+    ]})";
+    std::ostringstream output;
+    auto* previous = std::cout.rdbuf(output.rdbuf());
+    const auto status = oa::kingdoms::app::run(launch);
+    std::cout.rdbuf(previous);
+    OA_CHECK(status == 0);
+    OA_CHECK(output.str().ends_with(
+        "Movies\\logo.bik finished. MainMenu1.gui\n"
+        "Movies\\Credits.bik finished. MainMenu1.gui\n"
+        "Exit was clicked: the game ends.\n"
+    ));
+#ifdef OA_KINGDOMS_TEST_WINDOW
+    OA_CHECK(device.starts == 0);
+    period_clears_movie(folder, scratch);
+    // The first Credits picture has sound. Check the mute switch, an
+    // unavailable device and then an accepting stream on the dummy window.
+    oa::app::GameStartFacts facts;
+    facts.folder = folder;
+    facts.input_events = launch.input_events;
+    facts.frame_limit = launch.frame_limit;
+    const std::string options[] = {"--skip-intro", "--mute"};
+    facts.command_words = options;
+    OA_CHECK(oa::kingdoms::app::start_from_command_line(facts) == 0);
+    OA_CHECK(device.starts == 0);
+    facts.command_words = std::span(options).first(1);
+    OA_CHECK(oa::kingdoms::app::start_from_command_line(facts) == 0);
+    OA_CHECK(device.starts == 1 && device.packets == 0);
+    device.available = true;
+    OA_CHECK(oa::kingdoms::app::start_from_command_line(facts) == 0);
+    OA_CHECK(device.starts == 2 && device.stops == 1);
+    OA_CHECK(device.resumes == 1 && device.packets == 1);
+    oa::audio::set_sound_output(nullptr);
+#endif
+    std::filesystem::remove_all(scratch);
+}
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
     const auto installed = oa::test::kingdoms_game_directory();
     if (installed.empty()) {
         if (oa::test::kingdoms_game_data_required())
@@ -138,6 +576,12 @@ int main() {
         return oa::test::check_exit_status();
     }
     const auto folder = installed;
+    movies_return_to_menu(folder);
+    const auto directory = argc == 3 && std::string_view(argv[1]) == "--capture"
+                               ? std::filesystem::path(argv[2])
+                               : std::filesystem::path{};
+    movie_handoffs(folder, directory);
+    loading_panel(folder, directory);
     const std::string expected = std::string(kName) + kInstalledArchives + kMenu;
     std::string err;
     const std::string report = run_installed(folder, 0, err);

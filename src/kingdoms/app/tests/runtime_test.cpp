@@ -21,6 +21,8 @@
 #include "oa/ui/settings/settings.hpp"
 
 #ifdef OA_KINGDOMS_TEST_WINDOW
+#include "cinema.hpp"
+#include "oa/formats/hpi.hpp"
 #include "window.hpp"
 
 #include <SDL3/SDL.h>
@@ -383,12 +385,11 @@ std::string picture_report(bool window) {
                "The intro is not played.\n"
                "The main menu shows its background picture, its controls and the pointer. Options "
                "and Exit show themselves pressed while held, the help line names the control "
-               "under the pointer, and Exit ends the game. It plays no movie, and its other "
-               "original buttons open nothing.\n"
+               "under the pointer, and Exit ends the game. Credits plays over the menu.\n"
            ) +
            (window ? "The frame is presented in the window.\n"
                    : "The frame is not presented: this run has no window.\n") +
-           "No skirmish, campaign, saved game, sound or network game can be started.\n";
+           "No skirmish, campaign, saved game or network game can be started.\n";
 }
 
 // The menu's picture, named for the state the menu opens in, drawn at the
@@ -782,6 +783,78 @@ void push(uint32_t type, SDL_WindowID window = 0) {
     OA_CHECK(SDL_PushEvent(&event));
 }
 
+// Use the same dummy video and audio devices as the other window checks.
+// A movie owns its texture updates, pointer queue and sound until it stops.
+void movie_devices() {
+    namespace app = oa::kingdoms::app;
+    using oa::kingdoms::ui::screens_movies::Event;
+    TemporaryDirectory folder("oa-kingdoms-movie");
+    oa::AssetStore assets(folder.path());
+    app::Window window;
+    window.open("movie", 640, 480);
+    app::Cinema cinema;
+    cinema.window = &window;
+    auto hooks = cinema.screens(assets).hooks;
+    auto* host = hooks.context;
+    OA_CHECK(cinema.canvas.width() == 640 && cinema.canvas.height() == 480);
+    OA_CHECK(window.pump(0));
+    SDL_Event key{};
+    key.type = SDL_EVENT_KEY_DOWN;
+    key.key.key = SDLK_ESCAPE;
+    OA_CHECK(SDL_PushEvent(&key));
+    key.key.key = SDLK_PERIOD;
+    OA_CHECK(SDL_PushEvent(&key));
+    key.key.key = U'\u00e9';
+    OA_CHECK(SDL_PushEvent(&key));
+    key.key.mod = SDL_KMOD_ALT;
+    key.key.key = SDLK_F3;
+    OA_CHECK(SDL_PushEvent(&key));
+    OA_CHECK(hooks.poll(host) == Event::character);
+    OA_CHECK(hooks.poll(host) == Event::character);
+    OA_CHECK(hooks.poll(host) == Event::character);
+    OA_CHECK(hooks.poll(host) == Event::system_key);
+    for (const int code : {0, 0xd800, 0xdfff, 0x110000, app::menu_keys::left}) {
+        cinema.input.push_back({app::MenuEvent::Kind::key, 0, 0, code});
+        OA_CHECK(hooks.poll(host) == Event::other);
+        hooks.dispatch(host);
+        OA_CHECK(!hooks.peek(host));
+    }
+    cinema.input.push_back({app::MenuEvent::Kind::release});
+    OA_CHECK(hooks.poll(host) == Event::other);
+    hooks.dispatch(host);
+    OA_CHECK(hooks.peek(host));
+    if (hooks.peek(host))
+        hooks.pop(host);
+    OA_CHECK(!hooks.peek(host));
+
+    oa::formats::bink::Movie movie;
+    movie.fps_numerator = 1;
+    movie.fps_denominator = 1;
+    hooks.playing(host, true);
+    OA_CHECK(!hooks.early(host, 0, movie));
+    OA_CHECK(hooks.early(host, 60, movie));
+    oa::formats::bink::Frame picture;
+    picture.sound.push_back({22050, 1, {1, 2, 3, 4}});
+    paint(cinema.canvas, 0);
+    cinema.muted = true;
+    hooks.present(host, "movie", cinema.canvas, picture);
+    OA_CHECK(!oa::audio::sound_output().started());
+    OA_CHECK(presented(window, cinema.canvas, false) == expected(cinema.canvas));
+    cinema.muted = false;
+    hooks.present(host, "movie", cinema.canvas, picture);
+    OA_CHECK(oa::audio::sound_output().started());
+    cinema.canvas.fill(0);
+    hooks.clear(host, cinema.canvas);
+    hooks.playing(host, false);
+    OA_CHECK(!oa::audio::sound_output().started());
+    const auto black = expected(cinema.canvas);
+    paint(cinema.canvas, 0);
+    OA_CHECK(presented(window, cinema.canvas, false) == black);
+    push(SDL_EVENT_QUIT);
+    OA_CHECK(hooks.poll(host) == Event::quit);
+    OA_CHECK(cinema.quit && !cinema.failure);
+}
+
 void the_window_shows_the_frame() {
     oa::kingdoms::app::Window window;
     window.open("frame", 20, 10);
@@ -963,7 +1036,7 @@ void the_input_file_drives_the_menu() {
     OA_CHECK(status == 0);
     OA_CHECK(err.empty());
     OA_CHECK(out.ends_with(
-        "No skirmish, campaign, saved game, sound or network game can be started.\n" +
+        "No skirmish, campaign, saved game or network game can be started.\n" +
         std::string(kClickLines)
     ));
 
@@ -1013,7 +1086,7 @@ void the_input_file_drives_the_menu() {
     OA_CHECK(windowed == 0);
     OA_CHECK(err.empty());
     OA_CHECK(out.ends_with(
-        "No skirmish, campaign, saved game, sound or network game can be started.\n" +
+        "No skirmish, campaign, saved game or network game can be started.\n" +
         std::string(kClickLines)
     ));
     OA_CHECK(read_all(window_picture) == read_all(clicked));
@@ -1497,6 +1570,7 @@ int main() {
     an_input_file_it_cannot_follow_is_named();
     the_cursor_is_drawn_at_the_pointer();
 #ifdef OA_KINGDOMS_TEST_WINDOW
+    movie_devices();
     the_window_shows_the_frame();
     the_window_opens_and_releases_gamepads();
     a_close_request_ends_the_events();

@@ -108,10 +108,8 @@ inline constexpr uint32_t kPieceBytes = 1048576;
 /// Return false when the bytes cannot be read. `destination` is then unused.
 using ReadFn = bool (*)(void* context, uint64_t offset, std::span<uint8_t> destination);
 
-/// Joins a movie that was cut into pieces of `kPieceBytes`.
-///
-/// The first piece holds the header. Every piece except the last is exactly
-/// one mebibyte. The header's file-size word plus 8 is the sum of the pieces.
+/// Joins a movie cut at arbitrary byte positions, even inside the header.
+/// The header's file-size word plus 8 must equal the sum of the pieces.
 /// On failure `movie` is left unchanged.
 ///
 /// @param pieces the pieces, in order
