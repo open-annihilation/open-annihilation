@@ -923,8 +923,6 @@ bool poll_room(Runtime& runtime) {
     const auto before = lan.stage();
     const auto other_side = lan.settings().enemy_side;
     const bool host = lan.info(lan.game().local_seat).host != 0;
-    if (before == LanStage::ready && host)
-        return false;
     if (before != LanStage::starting) {
         do {
             if (auto error = lan.poll(); !error.empty())

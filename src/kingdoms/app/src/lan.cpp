@@ -562,8 +562,18 @@ struct LanRoom::Room : MatchState {
             return true;
         if (decoded != wire::transport_result::ok)
             return false;
-        if (connection.recv_from == wire::system_message_sender_id ||
-            connection.recv_from == local_id)
+        if (connection.recv_from == wire::system_message_sender_id) {
+            // Once the other seat has gone, no further owner tick can arrive.
+            wire::dplay::PlayerDestroyedView player{};
+            if (wire::dplay::decode_player_destroyed_image(packet.data(), size, &player) &&
+                player.player_type == wire::dplay::system_message::player_type_player &&
+                player.id == remote_id) {
+                out << "The other Kingdoms player left the game.\n";
+                return false;
+            }
+            return !socket.engine.session_lost;
+        }
+        if (connection.recv_from == local_id)
             return true;
         if (connection.recv_from != remote_id || connection.recv_to != local_id ||
             size <= wire::frame_header_bytes)
