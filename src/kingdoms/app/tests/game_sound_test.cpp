@@ -406,12 +406,12 @@ void play(
             run.cinema.input.push_back({kind, x, y});
         step();
     };
-    const auto check_king = [&] {
-        if (!test.call_count) {
+    const auto check_king = [&](const AcknowledgementCase& expected) {
+        if (!expected.call_count) {
             OA_CHECK(heard.requests.empty());
             return;
         }
-        const auto& args = acknowledgement_calls[test.first_call].arguments;
+        const auto& args = acknowledgement_calls[expected.first_call].arguments;
         heard.check(
             mixer,
             "sounds\\TONEARA.WAV",
@@ -439,14 +439,34 @@ void play(
     playing(sound);
     heard.requests.clear();
     click(256, 185);
-    check_king();
+    check_king(test);
     step();
-    run.cinema.input.push_back({Kind::key, 0, 0, 'm'});
-    run.cinema.input.push_back({Kind::key_up, 0, 0, 'm'});
-    step();
-    heard.requests.clear();
-    click(320, 185);
-    check_king();
+    const auto key = [&](int32_t code) {
+        run.cinema.input.push_back({Kind::key, 0, 0, code});
+        run.cinema.input.push_back({Kind::key_up, 0, 0, code});
+        step();
+    };
+    const auto move = [&](int32_t x, const AcknowledgementCase& expected) {
+        key('m');
+        heard.requests.clear();
+        click(x, 185);
+        check_king(expected);
+    };
+    move(320, test);
+    if (test.gate_armed == 0) {
+        // Raise effects from zero in the same battle, then repeat the order.
+        oa::ui::settings::set_switch_hooks({.game_controls = true});
+        key(app::menu_keys::f1);
+        click(88, 204);
+        OA_CHECK(run.overlay.modal());
+        click(400, 316);
+        click(518, 377);
+        OA_CHECK(!run.overlay.modal() && sound.gate.armed == 56);
+        oa::ui::settings::set_switch_hooks({});
+        key(app::menu_keys::escape);
+        OA_CHECK(run.showing_battle);
+        move(352, acknowledgement_cases[0]);
+    }
     run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::escape});
     step();
     OA_CHECK(!run.showing_battle && sound.track() == "Music\\Track15.WAV");

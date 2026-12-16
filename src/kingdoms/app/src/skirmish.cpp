@@ -3267,7 +3267,8 @@ data::defs_sounds::MatchSounds match_sounds(Setup& active) {
     return {
         .game = active.game,
         .defer_sounds = true,
-        .disabled = !active.sound_device->gate.armed,
+        // The slot keeps its sample for the match, even if the player raises volume later.
+        .disabled = !active.sound_device->mixer.device_open,
         .context = active.sound_device,
         .load = [](void* context, const char* name) {
             return static_cast<GameSound*>(context)->load(name);
