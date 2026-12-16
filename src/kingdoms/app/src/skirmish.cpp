@@ -1810,7 +1810,6 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
     ai.orders.sites.links = links;
     ai.orders.sites.seat_pictures = setup.status.pictures;
     auto& builders = setup.builders[seat];
-    builders.squad.context = context;
     ai.orders.primary = setup.builder_sites().primary;
     builders.gather = &setup.builder_nearby;
     builders.gather->accepted = {setup.builder_units.data(), 0, sim::orders::k_nearby_unit_limit};
@@ -1888,7 +1887,6 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
         return &match(owner).motions.at(unit.motion - 1);
     };
     ai.orders.assign_squad = builders.squad.assign_squad = setup.env.calls.assign_squad;
-    builders.squad.unit_definition = unit_definition;
     ai.orders.squads = &builders.squad;
     ai.orders.unit_carrier =
         builders.squad.unit_carrier = [](void* owner, const KingdomsUnit& unit) {
@@ -1900,7 +1898,7 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
     search.unit_definition = ai.orders.unit_definition;
     ai.orders.queue = builders.squad.queue = &setup.order_queue;
     ai.orders.pool = {setup.env.units, setup.env.map.units_end};
-    search.unit_owner = ai.orders.unit_owner = builders.squad.unit_owner = unit_owner;
+    search.unit_owner = ai.orders.unit_owner = builders.squad.unit_owner;
     search.slot_weapon = ai.orders.slot_weapon =
         builders.squad.slot_weapon = [](void* owner, const KingdomsUnit& unit, int32_t slot) {
             const auto index = static_cast<uint8_t>(slot);
@@ -1988,8 +1986,6 @@ oa_ref32 start_orders(void* context, KingdomsPlayer& player) {
             unit, elapsed(owner), state.attack_deadline, state.alerts
         );
     };
-    reactions.pieces = &setup.pieces;
-    reactions.notify_unit = setup.activity.walk_callbacks;
     reactions.weapon_query = ai.orders.behavior_byte;
     reactions.weapon_damage = spell_damage;
     reactions.activity_byte = [](void* owner, const KingdomsUnit& unit) {
@@ -9875,6 +9871,13 @@ void bind_start(Setup& setup, const formats::tnt::KingdomsMap& map) {
         if (seat >= OA_KINGDOMS_PLAYER_COUNT)
             records::not_implemented("squad table");
         auto& state = match(owner);
+        // Mirrored units receive hits too, but their seat has no local order table.
+        auto& reactions = state.builders.at(seat).squad;
+        reactions.context = owner;
+        reactions.unit_definition = unit_definition;
+        reactions.unit_owner = unit_owner;
+        reactions.pieces = &state.pieces;
+        reactions.notify_unit = state.activity.walk_callbacks;
         auto& lists = state.members.at(seat);
         for (size_t i = 0; i < lists.size(); ++i) {
             const size_t start = (seat * lists.size() + i) * Setup::member_capacity;
