@@ -179,6 +179,36 @@ struct DrawnControls {
 /// @return frame count, zero if absent
 int32_t picture_count(AssetStore& store, PictureCache& cache, const formats::gui::Frame& named);
 
+/// Reads the duration of one installed animation frame.
+/// @param store mounted files
+/// @param[in,out] cache pictures kept across screens
+/// @param named picture, sequence and frame to find
+/// @return frame duration in ticks, zero if absent
+[[nodiscard]] uint32_t
+picture_delay(AssetStore& store, PictureCache& cache, const formats::gui::Frame& named);
+
+/// Draws a control picture. Animated GAF gauges keep both native dimensions
+/// and their hotspot. JPEG portraits fit the control rectangle.
+/// @param store mounted files
+/// @param[in,out] cache pictures kept across screens
+/// @param named picture, sequence and frame to draw
+/// @param[in,out] frame destination
+/// @param x horizontal origin
+/// @param y vertical origin
+/// @param width control width in pixels
+/// @param height control height in pixels
+/// @return empty on success or a description of the problem
+[[nodiscard]] std::string draw_picture(
+    AssetStore& store,
+    PictureCache& cache,
+    const formats::gui::Frame& named,
+    present::surface::Frame& frame,
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height
+);
+
 /// Draws a dialog or main menu's own picture from its picture file.
 ///
 /// @param store the installation's files

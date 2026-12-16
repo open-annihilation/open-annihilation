@@ -195,12 +195,13 @@ void draw_indexed(
 }
 
 /// Reads a picture file, once, with its colours.
-const PictureFile* picture_file(Cache& cache, const std::string& file, bool font = false) {
+const PictureFile*
+picture_file(AssetStore& store, Cache& cache, const std::string& file, bool font = false) {
     auto& slot = cache.pictures[file];
     if (slot)
         return slot.get();
     const std::string label = (font ? "The font " : "The picture ") + file;
-    const auto bytes = cache.store->read_if_present(file);
+    const auto bytes = store.read_if_present(file);
     if (!bytes) {
         cache.problem = label + " is not in this installation.";
         return nullptr;
@@ -221,7 +222,7 @@ const PictureFile* picture_file(Cache& cache, const std::string& file, bool font
     }
     auto loaded = std::make_unique<PictureFile>();
     loaded->archive = std::move(*parsed.archive);
-    if (const auto colours = fnt::picture_palette(*cache.store, file)) {
+    if (const auto colours = fnt::picture_palette(store, file)) {
         loaded->colours = *colours;
         loaded->coloured = true;
     }
@@ -257,6 +258,12 @@ const gaf::Sequence* sequence_of(const PictureFile& picture, const gui::Frame& n
     return nullptr;
 }
 
+/// Looks up metadata without borrowing a drawing target.
+const gaf::Sequence* picture_sequence(AssetStore& store, Cache& cache, const gui::Frame& named) {
+    const auto* picture = picture_file(store, cache, std::string(kPictureFolder) + named.gaf.text);
+    return picture ? sequence_of(*picture, named) : nullptr;
+}
+
 /// Draws the frame a control names with its origin at (x, y).
 bool draw_named(
     Cache& cache,
@@ -271,7 +278,7 @@ bool draw_named(
         cache.problem = draw_jpeg(*cache.store, file, *cache.frame, x, y, width, height);
         return cache.problem.empty();
     }
-    const PictureFile* picture = picture_file(cache, file);
+    const PictureFile* picture = picture_file(*cache.store, cache, file);
     if (picture == nullptr)
         return false;
     if (named.sequence.text.empty()) {
@@ -315,7 +322,7 @@ const char* read_kerning_text(void* context, const char* directory, const char* 
 /// Opens the first sequence of a font and checks the number of glyph pictures.
 int32_t count_frames(void* context, const char* path, char*, int32_t) {
     auto& cache = *static_cast<Cache*>(context);
-    const auto* file = picture_file(cache, path, true);
+    const auto* file = picture_file(*cache.store, cache, path, true);
     if (!file)
         return 0;
     const auto& sequences = file->archive.sequences;
@@ -602,12 +609,29 @@ DrawnControls draw_controls(oa::AssetStore& store, const gui::Widget& root, Fram
 }
 
 int32_t picture_count(AssetStore& store, PictureCache& cache, const gui::Frame& named) {
-    auto& parts = *cache.parts;
-    parts.store = &store;
-    const auto* picture = picture_file(parts, std::string(kPictureFolder) + named.gaf.text);
-    parts.store = nullptr;
-    const auto* sequence = picture ? sequence_of(*picture, named) : nullptr;
+    const auto* sequence = picture_sequence(store, *cache.parts, named);
     return sequence ? static_cast<int32_t>(sequence->frames.size()) : 0;
+}
+
+uint32_t picture_delay(AssetStore& store, PictureCache& cache, const gui::Frame& named) {
+    const auto* frame = gaf::frame_at(picture_sequence(store, *cache.parts, named), named.frame);
+    return frame ? frame->duration : 0;
+}
+
+std::string draw_picture(
+    AssetStore& store,
+    PictureCache& cache,
+    const gui::Frame& named,
+    Frame& frame,
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height
+) {
+    Drawing drawing(store, frame, *cache.parts);
+    if (!draw_named(*cache.parts, named, x, y, width, height))
+        return cache.parts->problem;
+    return {};
 }
 
 std::string

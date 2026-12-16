@@ -3342,7 +3342,16 @@ void check_playback() {
         const auto expected = edited(label, c, label_tick_changes, label_tick_widget);
         label.pulse(store, playback.hooks());
         OA_CHECK(label.animation.elapsed == expected.animation.elapsed);
-        OA_CHECK(static_cast<uint32_t>(playback.reads) == c.call_count);
+        int advances = 0;
+        for (const auto& call : std::span(label_tick_calls + c.first_call, c.call_count)) {
+            if (call.called == label_tick_calls_advance &&
+                call.arguments[0].buffer == c.self.buffer &&
+                call.arguments[0].offset == c.self.offset) {
+                ++advances;
+            }
+        }
+        OA_CHECK(playback.reads == advances);
+        OA_CHECK(label.animation.frame == advances);
         OA_CHECK(!playback.locked);
     }
     for (const auto& c : label_advance_cases) {
