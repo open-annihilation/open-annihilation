@@ -15850,6 +15850,101 @@ inline constexpr ReplaceGoalCall replace_goal_calls[] = {
 
 // clang-format on
 
+// clang-format off
+// Reference cases, generated: set rpqqmsvwhs, 6 cases. Do not edit by hand.
+enum SimNotifyBoundObjectBuffer : int8_t { sim_notify_bound_object_order, sim_notify_bound_object_unit, sim_notify_bound_object_motion, sim_notify_bound_object_navigator, sim_notify_bound_object_goal };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SimNotifyBoundObjectRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct SimNotifyBoundObjectCase {
+    const char* name{};
+    SimNotifyBoundObjectRef self{};
+    SimNotifyBoundObjectRef order_owner{};
+    SimNotifyBoundObjectRef order_goal{};
+    SimNotifyBoundObjectRef unit_motion{};
+    SimNotifyBoundObjectRef motion_navigator{};
+    /// Index into sim_notify_bound_object_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr SimNotifyBoundObjectCase sim_notify_bound_object_cases[] = {
+    {"no_goal", {sim_notify_bound_object_order, 0}, {-1, 0}, {-1, 0}, {sim_notify_bound_object_motion, 0}, {sim_notify_bound_object_navigator, 0}, 0, 0},
+    {"base", {sim_notify_bound_object_order, 0}, {sim_notify_bound_object_unit, 0}, {sim_notify_bound_object_goal, 0}, {sim_notify_bound_object_motion, 0}, {sim_notify_bound_object_navigator, 0}, 0, 1},
+    {"path", {sim_notify_bound_object_order, 0}, {sim_notify_bound_object_unit, 0}, {sim_notify_bound_object_goal, 0}, {sim_notify_bound_object_motion, 0}, {sim_notify_bound_object_navigator, 0}, 1, 1},
+    {"remote_path", {sim_notify_bound_object_order, 0}, {sim_notify_bound_object_unit, 0}, {sim_notify_bound_object_goal, 0}, {sim_notify_bound_object_motion, 0}, {sim_notify_bound_object_navigator, 0}, 2, 1},
+    {"flight", {sim_notify_bound_object_order, 0}, {sim_notify_bound_object_unit, 0}, {sim_notify_bound_object_goal, 0}, {sim_notify_bound_object_motion, 0}, {sim_notify_bound_object_navigator, 0}, 3, 1},
+    {"remote_flight", {sim_notify_bound_object_order, 0}, {sim_notify_bound_object_unit, 0}, {sim_notify_bound_object_goal, 0}, {sim_notify_bound_object_motion, 0}, {sim_notify_bound_object_navigator, 0}, 4, 1},
+};
+enum SimNotifyBoundObjectCalled : uint8_t { sim_notify_bound_object_calls_set_goal, sim_notify_bound_object_calls_bind_goal, sim_notify_bound_object_calls_set_flight };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SimNotifyBoundObjectCall {
+    SimNotifyBoundObjectCalled called{};
+    uint8_t argument_count{};
+    SimNotifyBoundObjectRef arguments[2]{};
+    SimNotifyBoundObjectRef result{};
+};
+inline constexpr SimNotifyBoundObjectCall sim_notify_bound_object_calls[] = {
+    {sim_notify_bound_object_calls_set_goal, 2, {{sim_notify_bound_object_navigator, 0}, {sim_notify_bound_object_goal, 0}}, {-1, 0}},
+    {sim_notify_bound_object_calls_bind_goal, 2, {{sim_notify_bound_object_navigator, 0}, {sim_notify_bound_object_goal, 0}}, {-1, 0}},
+    {sim_notify_bound_object_calls_set_goal, 2, {{sim_notify_bound_object_navigator, 0}, {sim_notify_bound_object_goal, 0}}, {-1, 0}},
+    {sim_notify_bound_object_calls_set_flight, 2, {{sim_notify_bound_object_navigator, 0}, {sim_notify_bound_object_goal, 0}}, {-1, 0}},
+    {sim_notify_bound_object_calls_set_goal, 2, {{sim_notify_bound_object_navigator, 0}, {sim_notify_bound_object_goal, 0}}, {-1, 0}},
+};
+// End of reference cases rpqqmsvwhs.
+// clang-format on
+
+void check_saved_goal_activation() {
+    for (const auto& row : sim_notify_bound_object_cases) {
+        KingdomsGame game{};
+        game.unit_array_begin = 37;
+        KingdomsUnit unit{};
+        unit.motion = row.unit_motion.buffer == sim_notify_bound_object_motion ? 5u : 0u;
+        KingdomsOrder order{};
+        if (row.order_owner.buffer == sim_notify_bound_object_unit)
+            order.bound = game.unit_array_begin;
+        if (row.order_goal.buffer == sim_notify_bound_object_goal)
+            order.tail_b = 17;
+        order.tail_a = 0xffffffffu;
+        const auto before = order;
+
+        struct Binding {
+            uint32_t count{};
+            oa_ref32 navigator{};
+            uint32_t goal{};
+        } observed;
+
+        OrderQueueEnv env{};
+        env.game = &game;
+        env.units = &unit;
+        env.unit_count = 1;
+        env.hooks.context = &observed;
+        env.hooks.navigator_of = [](void*, oa_ref32 motion) {
+            OA_CHECK(motion == 5);
+            return 11u;
+        };
+        env.hooks.bind_goal = [](void* context, oa_ref32 path, uint32_t goal) {
+            auto& binding = *static_cast<Binding*>(context);
+            ++binding.count;
+            binding.navigator = path;
+            binding.goal = goal;
+        };
+        orders::sim_notify_bound_object(order, env);
+        OA_CHECK(std::memcmp(&order, &before, sizeof order) == 0);
+        OA_CHECK(observed.count == row.call_count);
+        if (row.call_count) {
+            const auto& call = sim_notify_bound_object_calls[row.first_call];
+            OA_CHECK(call.arguments[0].buffer == row.motion_navigator.buffer);
+            OA_CHECK(call.arguments[1].buffer == row.order_goal.buffer);
+            OA_CHECK(observed.navigator == 11);
+            OA_CHECK(observed.goal == 17);
+        }
+    }
+}
+
 struct GoalEvents {
     uint32_t next{};
     uint32_t end{};
@@ -15994,6 +16089,7 @@ int main() {
     check_worker_targets();
     check_order_events();
     check_goal_marks();
+    check_saved_goal_activation();
     check_goal_changes();
     for (const auto& row : clear_callbacks_cases) {
         check_departure(row, 1);

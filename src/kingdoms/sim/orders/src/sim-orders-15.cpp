@@ -1009,6 +1009,17 @@ void sim_or_child_flag(KingdomsOrder* order, uint32_t bits) noexcept {
         order->tail_a |= bits;
 }
 
+void sim_notify_bound_object(const KingdomsOrder& order, const OrderQueueEnv& env) noexcept {
+    if (!order.tail_b)
+        return;
+    const auto& unit = must(unit_from_token(env, order.bound), "order bound");
+    const auto& hooks = env.hooks;
+    const auto path = need(hooks.navigator_of, "navigator_of")(hooks.context, unit.motion);
+    if (!path)
+        stop("goal navigator");
+    need(hooks.bind_goal, "bind_goal")(hooks.context, path, order.tail_b);
+}
+
 void sim_replace_bound_object(KingdomsOrder& order, uint32_t goal, OrderQueueEnv& env) noexcept {
     auto& hooks = env.hooks;
     const auto& unit = must(unit_from_token(env, order.bound), "order bound");

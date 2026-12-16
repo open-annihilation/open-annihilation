@@ -63,6 +63,9 @@ assignment, weapon aim and the finished-unit retarget walk. The backup squad
 uses the shared rally step to rejoin its strike squad. The base helper updates its wake time.
 Nearby-unit gathering, the build drawn from a seat picture, and the cell class have bodies.
 The build list, standing fire order, activity callbacks and unfinished build check have bodies.
+Activating an order after loading sends its existing goal to the unit's
+navigator. The order keeps both its goal and its event flags.
+
 Orders and flying goals share the watched unit's callback list. The high bit
 marks a one-based goal slot on that list. Activity skips links without an
 object. Losing the target detaches them too, leaving the goal alive until its

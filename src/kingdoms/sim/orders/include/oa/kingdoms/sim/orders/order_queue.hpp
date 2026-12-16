@@ -750,6 +750,10 @@ void sim_or_child_flag(KingdomsOrder* order, uint32_t bits) noexcept;
 [[nodiscard]] KingdomsUnit*
 sim_worker_target(const OrderQueueEnv& env, const KingdomsUnit* worker) noexcept;
 
+/// Sends an existing goal to the bound unit's navigator when its order becomes active.
+/// An order without a goal needs neither a bound unit nor motion.
+void sim_notify_bound_object(const KingdomsOrder& order, const OrderQueueEnv& env) noexcept;
+
 /// Changes the goal owned by the order and updates its bound unit's navigator.
 /// A unit without motion leaves the order untouched. A previous goal is detached
 /// before it is released. The navigator can change during either call.
