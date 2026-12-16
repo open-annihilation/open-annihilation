@@ -165,6 +165,27 @@ void gui_write_stream_type_tag(
     KingdomsSingleEdit& edit, const WindowMessage* message, const DesktopRecords& records
 );
 
+/// Fills a single-line control's fixed byte buffer and places the caret at the end.
+///
+/// @param[in,out] edit control with room for its length limit and a terminator
+/// @param text initial text, clipped to the control's limit
+/// @param store owner of the control and its character bytes
+void set_edit_line(KingdomsSingleEdit& edit, std::string_view text, const ToolkitStore& store);
+
+/// Handles a character, Backspace, Delete or horizontal movement in a fixed edit buffer.
+///
+/// @param[in,out] edit non-scrolling control with a byte per character and no change callback
+/// @param message key press in the toolkit's codes
+/// @param store owner of the control and its character bytes
+/// @param shift whether a horizontal arrow extends the selection
+/// @return true if the text was edited, false for movement or a key at the limit
+[[nodiscard]] bool edit_line_key(
+    KingdomsSingleEdit& edit,
+    const WindowMessage& message,
+    const ToolkitStore& store,
+    bool shift = false
+);
+
 /// Draws a two-pixel caret centred in the edit when the text fits.
 ///
 /// @param edit the single-line edit

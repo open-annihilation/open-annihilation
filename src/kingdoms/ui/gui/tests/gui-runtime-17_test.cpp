@@ -5,6 +5,7 @@
 
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 
+#include "oa/boneyards/operations.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/gadget_panel.hpp"
 #include "oa/test/check.hpp"
@@ -2667,6 +2668,273 @@ struct EditPlay {
     }
 };
 
+// Reference cases, generated: set trmmjvvsgs, 20 cases. Do not edit by hand.
+enum EditLeftBuffer : int8_t { edit_left_line };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct EditLeftRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct EditLeftCase {
+    const char* name{};
+    EditLeftRef self{};
+    uint8_t extend{};
+    int32_t line_length{};
+    int32_t line_start{};
+    int32_t line_end{};
+    int32_t line_caret{};
+    /// Index into edit_left_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr EditLeftCase edit_left_cases[] = {
+    {"line 0 plain", {edit_left_line, 0}, 0u, 6, 0, 0, 0, 0, 0},
+    {"line 0 extend", {edit_left_line, 0}, 1u, 6, 0, 0, 0, 0, 0},
+    {"line 1 plain", {edit_left_line, 0}, 0u, 6, 0, 0, 1, 0, 1},
+    {"line 1 extend", {edit_left_line, 0}, 1u, 6, 0, 0, 1, 1, 2},
+    {"line 2 plain", {edit_left_line, 0}, 0u, 6, 0, 0, 3, 3, 1},
+    {"line 2 extend", {edit_left_line, 0}, 1u, 6, 0, 0, 3, 4, 3},
+    {"line 3 plain", {edit_left_line, 0}, 0u, 6, 0, 0, 5, 7, 1},
+    {"line 3 extend", {edit_left_line, 0}, 1u, 6, 0, 0, 5, 8, 3},
+    {"line 4 plain", {edit_left_line, 0}, 0u, 6, 0, 0, 6, 11, 1},
+    {"line 4 extend", {edit_left_line, 0}, 1u, 6, 0, 0, 6, 12, 3},
+    {"line 5 plain", {edit_left_line, 0}, 0u, 6, 1, 3, 1, 15, 3},
+    {"line 5 extend", {edit_left_line, 0}, 1u, 6, 1, 3, 1, 18, 2},
+    {"line 6 plain", {edit_left_line, 0}, 0u, 6, 1, 3, 3, 20, 3},
+    {"line 6 extend", {edit_left_line, 0}, 1u, 6, 1, 3, 3, 23, 2},
+    {"line 7 plain", {edit_left_line, 0}, 0u, 6, 0, 3, 0, 25, 1},
+    {"line 7 extend", {edit_left_line, 0}, 1u, 6, 0, 3, 0, 26, 0},
+    {"line 8 plain", {edit_left_line, 0}, 0u, 6, 3, 6, 6, 26, 3},
+    {"line 8 extend", {edit_left_line, 0}, 1u, 6, 3, 6, 6, 29, 2},
+    {"line 9 plain", {edit_left_line, 0}, 0u, 6, 3, 3, 3, 31, 3},
+    {"line 9 extend", {edit_left_line, 0}, 1u, 6, 3, 3, 3, 34, 2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct EditLeftChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr EditLeftChange edit_left_changes[] = {
+    {edit_left_line, 149, 0x00}, {edit_left_line, 145, 0x01}, {edit_left_line, 149, 0x00},
+    {edit_left_line, 149, 0x02}, {edit_left_line, 141, 0x02}, {edit_left_line, 145, 0x03},
+    {edit_left_line, 149, 0x02}, {edit_left_line, 149, 0x04}, {edit_left_line, 141, 0x04},
+    {edit_left_line, 145, 0x05}, {edit_left_line, 149, 0x04}, {edit_left_line, 149, 0x05},
+    {edit_left_line, 141, 0x05}, {edit_left_line, 145, 0x06}, {edit_left_line, 149, 0x05},
+    {edit_left_line, 141, 0x00}, {edit_left_line, 145, 0x00}, {edit_left_line, 149, 0x00},
+    {edit_left_line, 141, 0x00}, {edit_left_line, 149, 0x00}, {edit_left_line, 141, 0x00},
+    {edit_left_line, 145, 0x00}, {edit_left_line, 149, 0x02}, {edit_left_line, 145, 0x02},
+    {edit_left_line, 149, 0x02}, {edit_left_line, 145, 0x00}, {edit_left_line, 141, 0x00},
+    {edit_left_line, 145, 0x00}, {edit_left_line, 149, 0x05}, {edit_left_line, 145, 0x05},
+    {edit_left_line, 149, 0x05}, {edit_left_line, 141, 0x00}, {edit_left_line, 145, 0x00},
+    {edit_left_line, 149, 0x02}, {edit_left_line, 141, 0x02}, {edit_left_line, 149, 0x02},
+};
+// End of reference cases trmmjvvsgs.
+
+// Reference cases, generated: set vqtgzrvhyw, 20 cases. Do not edit by hand.
+enum EditRightBuffer : int8_t { edit_right_line };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct EditRightRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct EditRightCase {
+    const char* name{};
+    EditRightRef self{};
+    uint8_t extend{};
+    int32_t line_length{};
+    int32_t line_start{};
+    int32_t line_end{};
+    int32_t line_caret{};
+    /// Index into edit_right_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr EditRightCase edit_right_cases[] = {
+    {"line 0 plain", {edit_right_line, 0}, 0u, 6, 0, 0, 0, 0, 1},
+    {"line 0 extend", {edit_right_line, 0}, 1u, 6, 0, 0, 0, 1, 2},
+    {"line 1 plain", {edit_right_line, 0}, 0u, 6, 0, 0, 1, 3, 1},
+    {"line 1 extend", {edit_right_line, 0}, 1u, 6, 0, 0, 1, 4, 3},
+    {"line 2 plain", {edit_right_line, 0}, 0u, 6, 0, 0, 3, 7, 1},
+    {"line 2 extend", {edit_right_line, 0}, 1u, 6, 0, 0, 3, 8, 3},
+    {"line 3 plain", {edit_right_line, 0}, 0u, 6, 0, 0, 5, 11, 1},
+    {"line 3 extend", {edit_right_line, 0}, 1u, 6, 0, 0, 5, 12, 3},
+    {"line 4 plain", {edit_right_line, 0}, 0u, 6, 0, 0, 6, 15, 0},
+    {"line 4 extend", {edit_right_line, 0}, 1u, 6, 0, 0, 6, 15, 0},
+    {"line 5 plain", {edit_right_line, 0}, 0u, 6, 1, 3, 1, 15, 3},
+    {"line 5 extend", {edit_right_line, 0}, 1u, 6, 1, 3, 1, 18, 2},
+    {"line 6 plain", {edit_right_line, 0}, 0u, 6, 1, 3, 3, 20, 3},
+    {"line 6 extend", {edit_right_line, 0}, 1u, 6, 1, 3, 3, 23, 2},
+    {"line 7 plain", {edit_right_line, 0}, 0u, 6, 0, 3, 0, 25, 2},
+    {"line 7 extend", {edit_right_line, 0}, 1u, 6, 0, 3, 0, 27, 2},
+    {"line 8 plain", {edit_right_line, 0}, 0u, 6, 3, 6, 6, 29, 2},
+    {"line 8 extend", {edit_right_line, 0}, 1u, 6, 3, 6, 6, 31, 0},
+    {"line 9 plain", {edit_right_line, 0}, 0u, 6, 3, 3, 3, 31, 3},
+    {"line 9 extend", {edit_right_line, 0}, 1u, 6, 3, 3, 3, 34, 2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct EditRightChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr EditRightChange edit_right_changes[] = {
+    {edit_right_line, 149, 0x01}, {edit_right_line, 145, 0x01}, {edit_right_line, 149, 0x01},
+    {edit_right_line, 149, 0x02}, {edit_right_line, 141, 0x01}, {edit_right_line, 145, 0x02},
+    {edit_right_line, 149, 0x02}, {edit_right_line, 149, 0x04}, {edit_right_line, 141, 0x03},
+    {edit_right_line, 145, 0x04}, {edit_right_line, 149, 0x04}, {edit_right_line, 149, 0x06},
+    {edit_right_line, 141, 0x05}, {edit_right_line, 145, 0x06}, {edit_right_line, 149, 0x06},
+    {edit_right_line, 141, 0x00}, {edit_right_line, 145, 0x00}, {edit_right_line, 149, 0x02},
+    {edit_right_line, 141, 0x02}, {edit_right_line, 149, 0x02}, {edit_right_line, 141, 0x00},
+    {edit_right_line, 145, 0x00}, {edit_right_line, 149, 0x04}, {edit_right_line, 145, 0x04},
+    {edit_right_line, 149, 0x04}, {edit_right_line, 145, 0x00}, {edit_right_line, 149, 0x01},
+    {edit_right_line, 141, 0x01}, {edit_right_line, 149, 0x01}, {edit_right_line, 141, 0x00},
+    {edit_right_line, 145, 0x00}, {edit_right_line, 141, 0x00}, {edit_right_line, 145, 0x00},
+    {edit_right_line, 149, 0x04}, {edit_right_line, 145, 0x04}, {edit_right_line, 149, 0x04},
+};
+// End of reference cases vqtgzrvhyw.
+
+// Reference cases, generated: set ythkzgsrnr, 10 cases. Do not edit by hand.
+enum EditSpanBuffer : int8_t { edit_span_line };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct EditSpanRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct EditSpanCase {
+    const char* name{};
+    EditSpanRef self{};
+    int32_t line_length{};
+    int32_t line_start{};
+    int32_t line_end{};
+    int32_t line_caret{};
+    /// Index into edit_span_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into edit_span_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr EditSpanCase edit_span_cases[] = {
+    {"line 0 plain", {edit_span_line, 0}, 6, 0, 0, 0, 0, 0, 0, 0},
+    {"line 1 plain", {edit_span_line, 0}, 6, 0, 0, 1, 0, 1, 0, 0},
+    {"line 2 plain", {edit_span_line, 0}, 6, 0, 0, 3, 1, 1, 0, 0},
+    {"line 3 plain", {edit_span_line, 0}, 6, 0, 0, 5, 2, 1, 0, 0},
+    {"line 4 plain", {edit_span_line, 0}, 6, 0, 0, 6, 3, 1, 0, 0},
+    {"line 5 plain", {edit_span_line, 0}, 6, 1, 3, 1, 4, 2, 0, 2},
+    {"line 6 plain", {edit_span_line, 0}, 6, 1, 3, 3, 6, 3, 2, 2},
+    {"line 7 plain", {edit_span_line, 0}, 6, 0, 3, 0, 9, 1, 4, 3},
+    {"line 8 plain", {edit_span_line, 0}, 6, 3, 6, 6, 10, 3, 7, 3},
+    {"line 9 plain", {edit_span_line, 0}, 6, 3, 3, 3, 13, 2, 10, 0},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct EditSpanChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr EditSpanChange edit_span_changes[] = {
+    {edit_span_line, 149, 0x00},
+    {edit_span_line, 149, 0x00},
+    {edit_span_line, 149, 0x00},
+    {edit_span_line, 149, 0x00},
+    {edit_span_line, 141, 0x00},
+    {edit_span_line, 145, 0x00},
+    {edit_span_line, 141, 0x00},
+    {edit_span_line, 145, 0x00},
+    {edit_span_line, 149, 0x01},
+    {edit_span_line, 145, 0x00},
+    {edit_span_line, 141, 0x00},
+    {edit_span_line, 145, 0x00},
+    {edit_span_line, 149, 0x03},
+    {edit_span_line, 141, 0x00},
+    {edit_span_line, 145, 0x00},
+};
+
+enum EditSpanCalled : uint8_t { edit_span_calls_erase };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct EditSpanCall {
+    EditSpanCalled called{};
+    uint8_t argument_count{};
+    EditSpanRef arguments[2]{};
+    EditSpanRef result{};
+};
+
+inline constexpr EditSpanCall edit_span_calls[] = {
+    {edit_span_calls_erase, 2, {{edit_span_line, 0}, {-1, 1}}, {-1, 0}},
+    {edit_span_calls_erase, 2, {{edit_span_line, 0}, {-1, 1}}, {-1, 0}},
+    {edit_span_calls_erase, 2, {{edit_span_line, 0}, {-1, 1}}, {-1, 0}},
+    {edit_span_calls_erase, 2, {{edit_span_line, 0}, {-1, 1}}, {-1, 0}},
+    {edit_span_calls_erase, 2, {{edit_span_line, 0}, {-1, 1}}, {-1, 0}},
+    {edit_span_calls_erase, 2, {{edit_span_line, 0}, {-1, 1}}, {-1, 0}},
+    {edit_span_calls_erase, 2, {{edit_span_line, 0}, {-1, 1}}, {-1, 0}},
+    {edit_span_calls_erase, 2, {{edit_span_line, 0}, {-1, 1}}, {-1, 0}},
+    {edit_span_calls_erase, 2, {{edit_span_line, 0}, {-1, 1}}, {-1, 0}},
+    {edit_span_calls_erase, 2, {{edit_span_line, 0}, {-1, 1}}, {-1, 0}},
+};
+// End of reference cases ythkzgsrnr.
+
+/// Checks fixed-line editing through the same key handler as the menu.
+void test_edit_steps() {
+    const auto initial = [](const auto& c) {
+        KingdomsSingleEdit line{};
+        line.text_length = c.line_length;
+        line.selection_start = c.line_start;
+        line.selection_end = c.line_end;
+        line.caret = c.line_caret;
+        return line;
+    };
+    const auto step = [&](const auto& c, int32_t key, const auto* changes, int8_t buffer) {
+        auto line = initial(c);
+        const auto before = line;
+        TestStore owner{{{address(c.self), &line}}};
+        OA_CHECK(!edit_line_key(line, {6, key}, owner.store(), c.extend != 0));
+        expect_bytes(before, line, c.first_change, c.change_count, changes, buffer);
+    };
+    for (const auto& c : edit_left_cases)
+        step(c, 403, edit_left_changes, edit_left_line);
+    for (const auto& c : edit_right_cases)
+        step(c, 405, edit_right_changes, edit_right_line);
+    for (const auto& c : edit_span_cases) {
+        auto line = initial(c);
+        const auto before = line;
+        Play<EditSpanCall> play{edit_span_calls + c.first_call, c.call_count};
+        oa::boneyards::ops::gui_erase_edit_span(
+            &line, [&](KingdomsSingleEdit* field, bool forward) {
+                const auto& call = play.take(edit_span_calls_erase);
+                OA_CHECK(call.argument_count == 2);
+                OA_CHECK(field == &line);
+                OA_CHECK(address(call.arguments[0]) == address(c.self));
+                check_number(call.arguments[1], forward);
+            }
+        );
+        OA_CHECK(play.left == 0);
+        expect_bytes(
+            before, line, c.first_change, c.change_count, edit_span_changes, edit_span_line
+        );
+    }
+}
+
 void test_edit_key() {
     for (const auto& c : edit_key_cases) {
         KingdomsSingleEdit edit{};
@@ -3048,6 +3316,7 @@ int main() {
     test_hit();
     test_key();
     test_edit_key();
+    test_edit_steps();
     test_draw();
     test_slider();
     test_list_write();

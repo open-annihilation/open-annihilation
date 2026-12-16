@@ -244,14 +244,16 @@ void camera_to_start_entry(Game& game, const StartEntry* entries, int32_t count)
 }
 
 void camera_store_slot(Game& game, int32_t slot) noexcept {
-    game.camera_slot_x[slot] = camera_x(game);
-    game.camera_slot_y[slot] = camera_y(game);
-    game.camera_slot_valid[slot] = 1;
+    oa::base::geometry::store_camera_slot(game, slot, camera_x(game), camera_y(game));
 }
 
 void camera_recall_slot(Game& game, int32_t slot) noexcept {
-    clear_follow(game);
-    camera_set_position(game, game.camera_slot_x[slot], game.camera_slot_y[slot], 0);
+    oa::base::geometry::recall_camera_slot(
+        game,
+        slot,
+        [&] { clear_follow(game); },
+        [&](int32_t x, int32_t y, int32_t glide) { camera_set_position(game, x, y, glide); }
+    );
 }
 
 bool radar_view_rect(const Game& game, Rect32& rect) noexcept {

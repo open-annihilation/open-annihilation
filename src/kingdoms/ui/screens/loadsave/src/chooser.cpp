@@ -601,54 +601,11 @@ struct Chooser::State {
         dialogs.choose_skirmish = [](void*, frontend::FrontMenu*) {};
     }
 
-    void replace(KingdomsSingleEdit& line, std::string_view value, int32_t caret) {
-        auto* target = &at<char>(line.text.characters);
-        value = value.substr(0, static_cast<size_t>(line.length_limit));
-        std::memmove(target, value.data(), value.size());
-        target[value.size()] = 0;
-        line.text.length = static_cast<uint32_t>(value.size());
-        const auto length = static_cast<int32_t>(value.size());
-        line.text_length = length;
-        line.selection_start = line.selection_end = line.caret = std::min(caret, length);
-    }
-
     void bind_edit() {
         hooks.set_name = [](void* p, KingdomsSingleEdit& line, const char* name) {
             auto& s = self(p);
             s.edit_source = s.selected_path();
-            s.replace(line, name, static_cast<int32_t>(std::strlen(name)));
-        };
-        auto& h = desktop.hooks;
-        h.key_is_down = [](void*, int32_t) { return false; };
-        h.edit_insert_character = [](void* p, oa_ref32 slot, int32_t key) {
-            auto& s = self(p);
-            auto& line = s.at<KingdomsSingleEdit>(slot);
-            if (line.text_length >= line.length_limit)
-                return;
-            std::string value(&s.at<char>(line.text.characters));
-            value.insert(static_cast<size_t>(line.caret), 1, static_cast<char>(key));
-            s.edit_source.clear();
-            s.replace(line, value, line.caret + 1);
-        };
-        h.edit_erase_character = [](void* p, oa_ref32 slot, bool forward) {
-            auto& s = self(p);
-            auto& line = s.at<KingdomsSingleEdit>(slot);
-            const int32_t index = line.caret - (forward ? 0 : 1);
-            if (index >= 0 && index < line.text_length) {
-                std::string value(&s.at<char>(line.text.characters));
-                value.erase(static_cast<size_t>(index), 1);
-                s.edit_source.clear();
-                s.replace(line, value, index);
-            }
-        };
-        h.edit_move_left = [](void* p, oa_ref32, bool) {
-            auto& line = self(p).edit();
-            line.caret = std::max(0, line.caret - 1);
-        };
-        h.edit_move_right = [](void* p, oa_ref32, bool) {
-            auto& line = self(p).edit();
-            const int32_t length = line.text_length;
-            line.caret = std::min(length, line.caret + 1);
+            gui::set_edit_line(line, name, s.desktop.store);
         };
     }
 
@@ -730,7 +687,8 @@ struct Chooser::State {
                  event.key == keys.right || event.key == keys.backspace || event.key == keys.del)
             ) {
                 notice.clear();
-                (void)gui::gui_dispatch_edit_key(edit(), &event, desktop);
+                if (gui::edit_line_key(edit(), event, desktop.store))
+                    edit_source.clear();
             } else if (
                 event.key == keys.up || event.key == keys.down || event.key == keys.home ||
                 event.key == keys.end || event.key == keys.page_up || event.key == keys.page_down

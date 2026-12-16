@@ -894,7 +894,7 @@ class ToolkitAccess {
     }
 
     /// Measures a selection endpoint from the first visible character.
-    int32_t span_width(KingdomsSingleEdit* edit, int32_t first, int32_t last) const {
+    int32_t span_width(const KingdomsSingleEdit* edit, int32_t first, int32_t last) const {
         const auto run = edit_span(edit, first, last);
         return need(hooks_.text_width, "text_width")(hooks_.context, font(*edit), run.c_str());
     }
@@ -2066,7 +2066,7 @@ class ToolkitAccess {
     }
 
     /// Copies a byte range, clipping a long count at the stored string's end.
-    std::string edit_span(KingdomsSingleEdit* edit, int32_t first, int32_t last) const {
+    std::string edit_span(const KingdomsSingleEdit* edit, int32_t first, int32_t last) const {
         const auto begin = static_cast<uint32_t>(first);
         const auto count = static_cast<uint32_t>(last) - begin;
         const auto length = edit->text.length;

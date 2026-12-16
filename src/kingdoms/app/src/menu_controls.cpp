@@ -7,6 +7,12 @@
 
 #include "menu_controls.hpp"
 
+#include "loading.hpp"
+#include "menu_input.hpp"
+#include "oa/kingdoms/ui/gui/desktop_routing.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+
 #include "oa/formats/fnt.hpp"
 #include "oa/formats/gaf.hpp"
 #include "oa/formats/jpeg.hpp"
@@ -389,9 +395,71 @@ state_caption(const gui::Widget& control, std::string_view version) {
     return {caption.text.text, caption.alignment};
 }
 
+/// Uses the menu's font and frame for the edit's text, selection and caret.
+void draw_edit(Cache& cache, KingdomsSingleEdit& edit, const ui::gui::DesktopRecords& desktop) {
+    struct Paint {
+        Cache& cache;
+        ui::gui::ToolkitHooks hooks{};
+        const ui::gui::DesktopRecords& desktop;
+
+        ui::gui::ToolkitAccess access() const { return {desktop.store, hooks, desktop.desktop}; }
+    } paint{cache, {}, desktop};
+
+    auto& hooks = paint.hooks;
+    hooks.context = &paint;
+    hooks.fill_color = [](void* p, int32_t x, int32_t y, int32_t w, int32_t h, int32_t colour) {
+        fill_progress(*static_cast<Paint*>(p)->cache.frame, x, y, w, h, colour);
+    };
+    hooks.draw_string = [](void* p,
+                           int32_t font,
+                           int32_t x,
+                           int32_t y,
+                           int32_t w,
+                           int32_t h,
+                           const char* text,
+                           int32_t style) {
+        auto& c = static_cast<Paint*>(p)->cache;
+        fonts::gui_draw_wrapped_text(c.handler, c.host, x, y, w, h, text, style, font);
+    };
+    hooks.text_width = [](void* p, int32_t font, const char* text) {
+        auto& c = static_cast<Paint*>(p)->cache;
+        int32_t width{}, height{};
+        fonts::gui_measure_font_text(c.handler, c.host, width, height, font, text);
+        return width;
+    };
+    hooks.line_height = [](void* p, int32_t font) {
+        return fonts::font_height(static_cast<Paint*>(p)->cache.handler, font);
+    };
+    hooks.draw_edit_caret = [](void* p, oa_ref32 slot) {
+        auto& self = *static_cast<Paint*>(p);
+        const auto access = self.access();
+        auto* line = access.resolve<KingdomsSingleEdit>(slot);
+        ui::gui::EditDrawHooks caret{};
+        caret.context = p;
+        caret.text_width = [](void* owner, const KingdomsSingleEdit& field) {
+            const auto a = static_cast<Paint*>(owner)->access();
+            return a.span_width(&field, field.visible_start, field.caret);
+        };
+        caret.font_line = self.hooks.line_height;
+        caret.draw_run =
+            [](void* owner, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t colour) {
+                auto& target = *static_cast<Paint*>(owner);
+                target.hooks.fill_color(owner, x, y, w, h, static_cast<int32_t>(colour));
+            };
+        ui::gui::gui_draw_inset_centered(*line, caret);
+    };
+    (void)oa::boneyards::ops::single_edit_draw(&edit, paint.access());
+}
+
 /// Draws one control and returns its line, or an empty line with the
 /// drawing's problem set.
-std::string draw_control(Cache& cache, const gui::Widget& control, std::string_view version) {
+std::string draw_control(
+    Cache& cache,
+    const gui::Widget& control,
+    std::string_view version,
+    MenuInput* menu,
+    std::size_t index
+) {
     std::string line = "Control " + control.name.text + ": " +
                        std::string(kind_word(control.kind)) + " at " + std::to_string(control.x) +
                        "," + std::to_string(control.y) + ", " + std::to_string(control.width) +
@@ -410,6 +478,15 @@ std::string draw_control(Cache& cache, const gui::Widget& control, std::string_v
     if (movie)
         return line + ": the main menu makes it a movie button, which draws nothing at rest.";
 
+    if (control.kind == gui::Kind::single_edit && menu) {
+        if (auto* edit = menu->single_edit(index)) {
+            edit->window.font_id = font_slot(cache, control.font.name.text);
+            if (!cache.problem.empty())
+                return {};
+            draw_edit(cache, *edit, menu->desktop_records());
+            return line + ": the edit is drawn.";
+        }
+    }
     const bool is_static = control.kind == gui::Kind::static_widget;
     const bool drawable =
         is_static || control.kind == gui::Kind::button || control.kind == gui::Kind::check_box ||
@@ -676,12 +753,13 @@ DrawnControls draw_controls(
     const gui::Widget& root,
     Frame& frame,
     PictureCache& cache,
-    std::string_view version
+    std::string_view version,
+    MenuInput* menu
 ) {
     Drawing drawing(store, frame, *cache.parts);
     DrawnControls drawn;
     for (const gui::Widget& control : root.children) {
-        std::string line = draw_control(*cache.parts, control, version);
+        std::string line = draw_control(*cache.parts, control, version, menu, drawn.lines.size());
         if (!cache.parts->problem.empty()) {
             DrawnControls refused;
             refused.problem = std::move(cache.parts->problem);

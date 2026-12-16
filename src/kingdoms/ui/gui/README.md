@@ -94,6 +94,8 @@ Home, End and the vertical arrows ask the list to choose a row. Page Up and Page
 directly. The first child to accept a point wins, otherwise an enabled list under the pointer
 returns itself. The screen supplies `DesktopRecords` for the child slots, window handlers
 and single-line edit keys. A disabled edit still accepts typing through `ToolkitSingleEditAccess`.
+Player and save names share `set_edit_line` and `edit_line_key` over a fixed buffer.
+The player name accepts Shift with Left or Right to mark text for replacement.
 The edit draws a two-pixel caret when the run fits, including an exact fit.
 `kingdoms-ui-gui-list-edit` checks these behaviours, the active byte and caret colour, and the
 slider, list and label saves, including the selection brush and failed stream positions.

@@ -1107,6 +1107,86 @@ template <class Record, class Msg, class Access>
     return window_default_key_down(self, msg, keys, access);
 }
 
+/// Removes the highlight while leaving the caret in place.
+/// @param[in,out] edit single-line control
+template <class Edit>
+void clear_edit_selection(Edit* edit) {
+    edit->selection_end = 0;
+    edit->selection_start = 0;
+}
+
+/// Erases a selection from its first character and clears both ends.
+/// @param[in,out] edit single-line control
+/// @param erase removes one character at the caret when asked to delete forward
+template <class Edit, class Erase>
+void gui_erase_edit_span(Edit* edit, Erase erase) {
+    int32_t count = edit->selection_end - edit->selection_start;
+    edit->caret = edit->selection_start;
+    for (; count > 0; --count) {
+        erase(edit, true);
+    }
+    clear_edit_selection(edit);
+}
+
+/// Steps the caret one character left and moves the selected edge when extending.
+/// @param[in,out] edit single-line control
+/// @param extend keep the selection anchor
+/// @return true when the caret moved and the view may need scrolling
+template <class Edit>
+[[nodiscard]] bool gui_move_edit_prev(Edit* edit, bool extend) {
+    const int32_t caret = edit->caret;
+    if (caret == 0) {
+        if (!extend) {
+            clear_edit_selection(edit);
+        }
+        return false;
+    }
+    if (!extend) {
+        clear_edit_selection(edit);
+        edit->caret = caret - 1;
+    } else if (edit->selection_start != edit->selection_end && edit->selection_start < caret) {
+        edit->caret = caret - 1;
+        edit->selection_end = caret - 1;
+    } else {
+        if (edit->selection_start == edit->selection_end) {
+            edit->selection_end = caret;
+        }
+        edit->caret = caret - 1;
+        edit->selection_start = caret - 1;
+    }
+    return true;
+}
+
+/// Steps the caret one character right and moves the selected edge when extending.
+/// @param[in,out] edit single-line control
+/// @param extend keep the selection anchor
+/// @param length number of characters in the control
+/// @return true when the caret moved and the view may need scrolling
+template <class Edit>
+[[nodiscard]] bool gui_move_edit_next(Edit* edit, bool extend, int32_t length) {
+    const int32_t caret = edit->caret;
+    if (length <= caret) {
+        if (!extend) {
+            clear_edit_selection(edit);
+        }
+        return false;
+    }
+    if (!extend) {
+        clear_edit_selection(edit);
+        edit->caret = caret + 1;
+    } else if (edit->selection_start != edit->selection_end && caret < edit->selection_end) {
+        edit->caret = caret + 1;
+        edit->selection_start = caret + 1;
+    } else {
+        if (edit->selection_start == edit->selection_end) {
+            edit->selection_start = caret;
+        }
+        edit->caret = caret + 1;
+        edit->selection_end = caret + 1;
+    }
+    return true;
+}
+
 /// Typing, deletion and caret keys. Shift and Control are read only for the keys that use them.
 ///
 /// The rules say whether a disabled edit passes keys on and whether a composition holds them.

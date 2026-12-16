@@ -126,11 +126,37 @@ enum class Role : uint8_t {
     other,        ///< a static, the help line included
 };
 
+/// Maps device navigation keys to the desktop's key codes.
+int32_t desktop_key(int32_t code) {
+    constexpr auto keys = gui::toolkit_rules::keys();
+    switch (code) {
+    case menu_keys::del:
+        return keys.del;
+    case menu_keys::home:
+        return keys.home;
+    case menu_keys::end:
+        return keys.end;
+    case menu_keys::page_up:
+        return keys.page_up;
+    case menu_keys::page_down:
+        return keys.page_down;
+    case menu_keys::up:
+        return keys.up;
+    case menu_keys::down:
+        return keys.down;
+    case menu_keys::left:
+        return keys.left;
+    case menu_keys::right:
+        return keys.right;
+    default:
+        return code;
+    }
+}
+
 } // namespace
 
 bool chooser_message(const MenuEvent& event, bool& dragging, WindowMessage& message) {
     const auto codes = ui::gui::window_codes();
-    constexpr auto keys = gui::toolkit_rules::keys();
     message = {};
     message.x = event.x;
     message.y = event.y;
@@ -150,38 +176,7 @@ bool chooser_message(const MenuEvent& event, bool& dragging, WindowMessage& mess
         break;
     case MenuEvent::Kind::key:
         message.code = codes.key_down;
-        switch (event.key) {
-        case menu_keys::del:
-            message.key = keys.del;
-            break;
-        case menu_keys::home:
-            message.key = keys.home;
-            break;
-        case menu_keys::end:
-            message.key = keys.end;
-            break;
-        case menu_keys::page_up:
-            message.key = keys.page_up;
-            break;
-        case menu_keys::page_down:
-            message.key = keys.page_down;
-            break;
-        case menu_keys::up:
-            message.key = keys.up;
-            break;
-        case menu_keys::down:
-            message.key = keys.down;
-            break;
-        case menu_keys::left:
-            message.key = keys.left;
-            break;
-        case menu_keys::right:
-            message.key = keys.right;
-            break;
-        default:
-            message.key = event.key;
-            break;
-        }
+        message.key = desktop_key(event.key);
         break;
     default:
         return false;
@@ -738,10 +733,8 @@ struct MenuInput::Records {
             return sizeof(KingdomsCheckBox);
         if (same_name(child.name.text, "BottomBar"))
             return sizeof(ui::hud::BottomBar);
-        return (same_name(child.name.text, "PlayerEditName") ||
-                same_name(child.name.text, "TCPIPAddress"))
-                   ? sizeof(KingdomsSingleEdit)
-                   : sizeof(KingdomsWindow);
+        return child.kind == formats::gui::Kind::single_edit ? sizeof(KingdomsSingleEdit)
+                                                             : sizeof(KingdomsWindow);
     }
 
     std::vector<oa_ref32> add_children(oa_ref32 parent, const oa::formats::gui::Widget& root) {
@@ -872,8 +865,9 @@ struct MenuInput::Records {
         for (size_t index = 0; index < children.size(); ++index) {
             const auto& widget = root.children[index];
             const oa_ref32 window = children[index];
-            if (same_name(widget.name.text, "PlayerEditName") ||
-                same_name(widget.name.text, "TCPIPAddress")) {
+            if (widget.kind == formats::gui::Kind::single_edit &&
+                (same_name(widget.name.text, "PlayerEditName") ||
+                 same_name(widget.name.text, "TCPIPAddress"))) {
                 line_edit = window;
                 if (entering_address)
                     record<netgame::lobby::AddressDialog>(panel).edit = window;
@@ -882,10 +876,24 @@ struct MenuInput::Records {
                 auto& edit = record<KingdomsSingleEdit>(window);
                 edit.text.characters = allocate(limit + 1);
                 edit.text.capacity = limit;
+                const auto brush = [](const formats::gui::Colour& colour) {
+                    return present::palette::pack_sample(
+                        static_cast<uint8_t>(colour.component[1]),
+                        static_cast<uint8_t>(colour.component[2]),
+                        static_cast<uint8_t>(colour.component[3])
+                    );
+                };
+                edit.colour = brush(widget.text_colour);
+                edit.colour_tail = brush(widget.edge_colour);
+                edit.text_size = widget.text_width;
+                edit.selection_height = -1;
+                edit.repeat_period = widget.repeat_period;
+                edit.repeat_gated = static_cast<uint8_t>(widget.repeat_half);
+                edit.repeat_on = static_cast<uint8_t>(widget.repeat_calls);
+                edit.focus_frame = static_cast<uint8_t>(widget.repeat_mark);
                 edit.inset = widget.inset;
                 edit.length_limit = limit;
-                for (const char c : widget.edit_text.text)
-                    edit_line(edit, c);
+                gui::set_edit_line(edit, widget.edit_text.text, store);
             }
             if (same_name(widget.name.text, "OK"))
                 accept = window;
@@ -927,40 +935,12 @@ struct MenuInput::Records {
             }
             controls.push_back(std::move(made));
         }
-    }
-
-    /// Appends to the focused edit or removes its last character.
-    void edit_line(KingdomsSingleEdit& edit, int32_t key) {
-        auto length = edit.text.length;
-        auto* characters = at(edit.text.characters);
-        if (key == '\b') {
-            if (!length)
-                return;
-            --length;
-        } else {
-            if (length >= edit.text.capacity)
-                return;
-            characters[length++] = static_cast<uint8_t>(key);
-        }
-        characters[length] = 0;
-        edit.text.length = length;
-        edit.text_length = edit.caret = edit.selection_start = edit.selection_end =
-            static_cast<int32_t>(length);
-        if (accept && !entering_address)
-            record<KingdomsWindow>(accept).state_index = length ? 2 : 0;
-        changed = true;
+        if (line_edit && accept && !entering_address)
+            record<KingdomsWindow>(accept).state_index =
+                record<KingdomsSingleEdit>(line_edit).text.length ? 2 : 0;
     }
 
     void bind() {
-        hooks.edit_insert_character = [](void* context, oa_ref32 slot, int32_t key) {
-            auto& self = *static_cast<Records*>(context);
-            self.edit_line(self.record<KingdomsSingleEdit>(slot), key);
-        };
-        hooks.edit_erase_character = [](void* context, oa_ref32 slot, bool forward) {
-            auto& self = *static_cast<Records*>(context);
-            if (!forward)
-                self.edit_line(self.record<KingdomsSingleEdit>(slot), '\b');
-        };
         store.context = this;
         store.allocate = [](void* context, uint32_t count) {
             return static_cast<Records*>(context)->allocate(count);
@@ -981,6 +961,10 @@ struct MenuInput::Records {
         hooks.context = this;
         hooks.is_class = [](void* context, oa_ref32 id, const char* kind) {
             auto& self = *static_cast<Records*>(context);
+            if (gui::single_edit_class_name_is(kind)) {
+                const auto* child = self.control(id);
+                return child && child->kind == formats::gui::Kind::single_edit;
+            }
             if (same_name(kind, "Panel")) {
                 if (id == self.panel)
                     return self.panel_kind == formats::gui::Kind::panel;
@@ -2636,12 +2620,16 @@ bool MenuInput::handle(const MenuEvent& event) {
             r.shift_right = event.kind == MenuEvent::Kind::key;
     }
     if (r.line_edit && event.kind == MenuEvent::Kind::key &&
-        (event.key == '\b' || (event.key >= ' ' && event.key < 127))) {
-        if ((r.shift_left || r.shift_right) && message.key >= 'a' && message.key <= 'z')
+        (event.key == '\b' || (event.key >= ' ' && event.key <= menu_keys::del) ||
+         event.key == menu_keys::left || event.key == menu_keys::right)) {
+        message.key = desktop_key(event.key);
+        const bool shift = r.shift_left || r.shift_right;
+        if (shift && message.key >= 'a' && message.key <= 'z')
             message.key -= 'a' - 'A';
-        (void)gui::gui_dispatch_edit_key(
-            r.record<KingdomsSingleEdit>(r.line_edit), &message, r.desk()
-        );
+        auto& edit = r.record<KingdomsSingleEdit>(r.line_edit);
+        r.changed = gui::edit_line_key(edit, message, r.store, shift);
+        if (r.changed && r.accept && !r.entering_address)
+            r.record<KingdomsWindow>(r.accept).state_index = edit.text.length ? 2 : 0;
         return r.changed;
     }
     // Enter can arrive before a first press has given the panel focus.
@@ -2656,6 +2644,12 @@ bool MenuInput::handle(const MenuEvent& event) {
     return r.changed;
 }
 
+KingdomsSingleEdit* MenuInput::single_edit(std::size_t index) {
+    auto& r = *records_;
+    const auto slot = r.controls.at(index).window;
+    return slot == r.line_edit ? &r.record<KingdomsSingleEdit>(slot) : nullptr;
+}
+
 void MenuInput::exchange_address(KingdomsGame& game, platform::Options& options, bool load) {
     auto& r = *records_;
     if (!r.entering_address || !r.line_edit)
@@ -2664,10 +2658,7 @@ void MenuInput::exchange_address(KingdomsGame& game, platform::Options& options,
     hooks.context = &r;
     hooks.set_edit = [](void* context, KingdomsSingleEdit& edit, const char* value) {
         auto& owner = *static_cast<Records*>(context);
-        while (edit.text.length)
-            owner.edit_line(edit, '\b');
-        for (; *value; ++value)
-            owner.edit_line(edit, *value);
+        gui::set_edit_line(edit, value, owner.store);
     };
     const auto desktop = r.desk();
     netgame::lobby::BattleRoom room{game, r.screen_state, r.screen_hooks, desktop, options, hooks};

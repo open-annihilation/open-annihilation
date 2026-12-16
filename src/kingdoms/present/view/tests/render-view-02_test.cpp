@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstring>
 #include <span>
+#include <stdexcept>
 #include <string_view>
 
 namespace {
@@ -1393,11 +1394,519 @@ void set_camera(KingdomsGame& game, const Case& sample) {
     game.view_y = sample.game_z;
     view::CameraPresets slots{};
     for (size_t i = 0; i < 4; ++i) {
-        slots.x[i] = sample.game_px[i];
-        slots.z[i] = sample.game_pz[i];
-        slots.used[i] = sample.game_used[i];
+        slots.camera_slot_x[i] = sample.game_px[i];
+        slots.camera_slot_y[i] = sample.game_pz[i];
+        slots.camera_slot_valid[i] = sample.game_used[i];
     }
     std::memcpy(game.block_after_focus_object, &slots, sizeof(slots));
+}
+
+// clang-format off
+// Reference cases, generated: set mkznjmrmnw, 7 cases. Do not edit by hand.
+enum KeepViewBuffer : int8_t { keep_view_game };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct KeepViewRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct KeepViewCase {
+    int32_t slot{};
+    int32_t game_px[4]{};
+    int32_t game_pz[4]{};
+    uint8_t game_used[4]{};
+    int32_t game_x{};
+    int32_t game_z{};
+    KeepViewRef world{};
+    /// Index into keep_view_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr KeepViewCase keep_view_cases[] = {
+    {0, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 523, 983, {keep_view_game, 0}, 0, 4},
+    {1, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 524, 982, {keep_view_game, 0}, 4, 5},
+    {2, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 525, 981, {keep_view_game, 0}, 9, 6},
+    {3, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 526, 980, {keep_view_game, 0}, 15, 5},
+    {0, {101, 202, -9, 4000}, {97, 245, 778, 100}, {0u, 0u, 0u, 0u}, (-2147483647 - 1), 2147483647, {keep_view_game, 0}, 20, 7},
+    {2, {101, 202, -9, 4000}, {97, 245, 778, 100}, {0u, 0u, 0u, 0u}, (-2147483647 - 1), 2147483647, {keep_view_game, 0}, 27, 9},
+    {3, {101, 202, -9, 4000}, {97, 245, 778, 100}, {0u, 0u, 0u, 0u}, (-2147483647 - 1), 2147483647, {keep_view_game, 0}, 36, 8},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct KeepViewChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr KeepViewChange keep_view_changes[] = {
+    {keep_view_game, 85676, 0x0b},
+    {keep_view_game, 85677, 0x02},
+    {keep_view_game, 85692, 0xd7},
+    {keep_view_game, 85693, 0x03},
+    {keep_view_game, 85680, 0x0c},
+    {keep_view_game, 85681, 0x02},
+    {keep_view_game, 85696, 0xd6},
+    {keep_view_game, 85697, 0x03},
+    {keep_view_game, 85709, 0x01},
+    {keep_view_game, 85684, 0x0d},
+    {keep_view_game, 85685, 0x02},
+    {keep_view_game, 85686, 0x00},
+    {keep_view_game, 85687, 0x00},
+    {keep_view_game, 85700, 0xd5},
+    {keep_view_game, 85710, 0x01},
+    {keep_view_game, 85688, 0x0e},
+    {keep_view_game, 85689, 0x02},
+    {keep_view_game, 85704, 0xd4},
+    {keep_view_game, 85705, 0x03},
+    {keep_view_game, 85711, 0x01},
+    {keep_view_game, 85676, 0x00},
+    {keep_view_game, 85679, 0x80},
+    {keep_view_game, 85692, 0xff},
+    {keep_view_game, 85693, 0xff},
+    {keep_view_game, 85694, 0xff},
+    {keep_view_game, 85695, 0x7f},
+    {keep_view_game, 85708, 0x01},
+    {keep_view_game, 85684, 0x00},
+    {keep_view_game, 85685, 0x00},
+    {keep_view_game, 85686, 0x00},
+    {keep_view_game, 85687, 0x80},
+    {keep_view_game, 85700, 0xff},
+    {keep_view_game, 85701, 0xff},
+    {keep_view_game, 85702, 0xff},
+    {keep_view_game, 85703, 0x7f},
+    {keep_view_game, 85710, 0x01},
+    {keep_view_game, 85688, 0x00},
+    {keep_view_game, 85689, 0x00},
+    {keep_view_game, 85691, 0x80},
+    {keep_view_game, 85704, 0xff},
+    {keep_view_game, 85705, 0xff},
+    {keep_view_game, 85706, 0xff},
+    {keep_view_game, 85707, 0x7f},
+    {keep_view_game, 85711, 0x01},
+};
+// End of reference cases mkznjmrmnw.
+
+// Reference cases, generated: set rjqxzyxzwk, 7 cases. Do not edit by hand.
+enum GoViewBuffer : int8_t { go_view_game };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct GoViewRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct GoViewCase {
+    int32_t slot{};
+    int32_t game_px[4]{};
+    int32_t game_pz[4]{};
+    uint8_t game_used[4]{};
+    int32_t game_x{};
+    int32_t game_z{};
+    uint32_t game_unit{};
+    uint32_t game_object{};
+    int16_t game_hold{};
+    int32_t game_width{};
+    int32_t game_height{};
+    int32_t game_area_x{};
+    int32_t game_area_y{};
+    GoViewRef world{};
+    /// Index into go_view_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into go_view_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr GoViewCase go_view_cases[] = {
+    {0, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 523, 983, 99332u, 4456u, -2, 512, 432, 2304, 1792, {go_view_game, 0}, 0, 13, 0, 2},
+    {1, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 524, 982, 99332u, 4456u, -2, 512, 432, 2304, 1792, {go_view_game, 0}, 13, 0, 2, 0},
+    {2, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 525, 981, 99332u, 4456u, -2, 512, 432, 2304, 1792, {go_view_game, 0}, 13, 12, 2, 2},
+    {3, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 526, 980, 99332u, 4456u, -2, 512, 432, 2304, 1792, {go_view_game, 0}, 25, 13, 4, 2},
+    {0, {101, 202, -9, 4000}, {97, 245, 778, 100}, {0u, 0u, 0u, 0u}, (-2147483647 - 1), 2147483647, 99332u, 4456u, -2, 512, 432, 2304, 1792, {go_view_game, 0}, 38, 0, 6, 0},
+    {2, {101, 202, -9, 4000}, {97, 245, 778, 100}, {0u, 0u, 0u, 0u}, (-2147483647 - 1), 2147483647, 99332u, 4456u, -2, 512, 432, 2304, 1792, {go_view_game, 0}, 38, 0, 6, 0},
+    {3, {101, 202, -9, 4000}, {97, 245, 778, 100}, {0u, 0u, 0u, 0u}, (-2147483647 - 1), 2147483647, 99332u, 4456u, -2, 512, 432, 2304, 1792, {go_view_game, 0}, 38, 0, 6, 0},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct GoViewChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr GoViewChange go_view_changes[] = {
+    {go_view_game, 85668, 0x00},
+    {go_view_game, 85669, 0x00},
+    {go_view_game, 85670, 0x00},
+    {go_view_game, 85672, 0x00},
+    {go_view_game, 85673, 0x00},
+    {go_view_game, 85712, 0x65},
+    {go_view_game, 85713, 0x00},
+    {go_view_game, 85716, 0x61},
+    {go_view_game, 85717, 0x00},
+    {go_view_game, 85720, 0x65},
+    {go_view_game, 85724, 0x61},
+    {go_view_game, 85752, 0x00},
+    {go_view_game, 85753, 0x00},
+    {go_view_game, 85668, 0x00},
+    {go_view_game, 85669, 0x00},
+    {go_view_game, 85670, 0x00},
+    {go_view_game, 85672, 0x00},
+    {go_view_game, 85673, 0x00},
+    {go_view_game, 85712, 0x00},
+    {go_view_game, 85713, 0x00},
+    {go_view_game, 85716, 0x0a},
+    {go_view_game, 85724, 0x0a},
+    {go_view_game, 85725, 0x03},
+    {go_view_game, 85752, 0x00},
+    {go_view_game, 85753, 0x00},
+    {go_view_game, 85668, 0x00},
+    {go_view_game, 85669, 0x00},
+    {go_view_game, 85670, 0x00},
+    {go_view_game, 85672, 0x00},
+    {go_view_game, 85673, 0x00},
+    {go_view_game, 85712, 0x00},
+    {go_view_game, 85713, 0x07},
+    {go_view_game, 85716, 0x64},
+    {go_view_game, 85717, 0x00},
+    {go_view_game, 85721, 0x07},
+    {go_view_game, 85724, 0x64},
+    {go_view_game, 85752, 0x00},
+    {go_view_game, 85753, 0x00},
+};
+enum GoViewCalled : uint8_t { go_view_calls_radar, go_view_calls_refresh };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct GoViewCall {
+    GoViewCalled called{};
+    uint8_t argument_count{};
+    GoViewRef arguments[1]{};
+    GoViewRef result{};
+};
+inline constexpr GoViewCall go_view_calls[] = {
+    {go_view_calls_radar, 0, {}, {-1, 0}},
+    {go_view_calls_refresh, 0, {}, {-1, 0}},
+    {go_view_calls_radar, 0, {}, {-1, 0}},
+    {go_view_calls_refresh, 0, {}, {-1, 0}},
+    {go_view_calls_radar, 0, {}, {-1, 0}},
+    {go_view_calls_refresh, 0, {}, {-1, 0}},
+};
+// End of reference cases rjqxzyxzwk.
+
+// clang-format on
+
+/// Include the previous focus and the dimensions that bound a recalled view.
+template <class Case>
+void set_recall(KingdomsGame& game, const Case& sample) {
+    set_camera(game, sample);
+    game.focus_unit = sample.game_unit;
+    game.focus_object = sample.game_object;
+    game.view_hold = sample.game_hold;
+    game.map_x = std::bit_cast<float>(sample.game_width);
+    game.map_y = std::bit_cast<float>(sample.game_height);
+    game.screen_div_x = sample.game_area_x;
+    game.screen_div_y = sample.game_area_y;
+}
+
+void check_bookmarks() {
+    for (const auto& sample : keep_view_cases) {
+        KingdomsGame game{};
+        set_camera(game, sample);
+        const auto before = game;
+        view::render_store_camera_preset(game, sample.slot);
+        check_changes(game, before, sample, keep_view_changes, keep_view_game);
+    }
+    for (const auto& sample : go_view_cases) {
+        KingdomsGame game{};
+        set_recall(game, sample);
+        const auto before = game;
+        std::ptrdiff_t refreshed{};
+        const view::ViewRadarHooks hooks{
+            &refreshed, [](void* owner, const KingdomsGame& active) {
+                ++*static_cast<std::ptrdiff_t*>(owner);
+                OA_CHECK(!active.focus_unit && !active.focus_object && !active.view_hold);
+            }
+        };
+        view::render_restore_saved_view(game, sample.slot, hooks);
+        const auto calls = std::span(go_view_calls).subspan(sample.first_call, sample.call_count);
+        OA_CHECK(
+            refreshed == std::ranges::count(calls, go_view_calls_refresh, &GoViewCall::called)
+        );
+        check_changes(game, before, sample, go_view_changes, go_view_game);
+    }
+}
+
+// clang-format off
+// Reference cases, generated: set trjhnrryrn, 9 cases. Do not edit by hand.
+enum BindKeepViewBuffer : int8_t { bind_keep_view_game, bind_keep_view_command };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BindKeepViewRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct BindKeepViewCase {
+    BindKeepViewRef console{};
+    int32_t game_px[4]{};
+    int32_t game_pz[4]{};
+    uint8_t game_used[4]{};
+    int32_t game_x{};
+    int32_t game_z{};
+    BindKeepViewRef world{};
+    /// Index into bind_keep_view_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into bind_keep_view_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr BindKeepViewCase bind_keep_view_cases[] = {
+    {{bind_keep_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 521, 985, {bind_keep_view_game, 0}, 0, 0, 0, 1},
+    {{bind_keep_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 522, 984, {bind_keep_view_game, 0}, 0, 0, 1, 1},
+    {{bind_keep_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 523, 983, {bind_keep_view_game, 0}, 0, 4, 2, 2},
+    {{bind_keep_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 524, 982, {bind_keep_view_game, 0}, 4, 5, 4, 2},
+    {{bind_keep_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 525, 981, {bind_keep_view_game, 0}, 9, 6, 6, 2},
+    {{bind_keep_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 526, 980, {bind_keep_view_game, 0}, 15, 5, 8, 2},
+    {{bind_keep_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 527, 979, {bind_keep_view_game, 0}, 20, 0, 10, 1},
+    {{bind_keep_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 528, 978, {bind_keep_view_game, 0}, 20, 0, 11, 1},
+    {{bind_keep_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 529, 977, {bind_keep_view_game, 0}, 20, 0, 12, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct BindKeepViewChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr BindKeepViewChange bind_keep_view_changes[] = {
+    {bind_keep_view_game, 85676, 0x0b},
+    {bind_keep_view_game, 85677, 0x02},
+    {bind_keep_view_game, 85692, 0xd7},
+    {bind_keep_view_game, 85693, 0x03},
+    {bind_keep_view_game, 85680, 0x0c},
+    {bind_keep_view_game, 85681, 0x02},
+    {bind_keep_view_game, 85696, 0xd6},
+    {bind_keep_view_game, 85697, 0x03},
+    {bind_keep_view_game, 85709, 0x01},
+    {bind_keep_view_game, 85684, 0x0d},
+    {bind_keep_view_game, 85685, 0x02},
+    {bind_keep_view_game, 85686, 0x00},
+    {bind_keep_view_game, 85687, 0x00},
+    {bind_keep_view_game, 85700, 0xd5},
+    {bind_keep_view_game, 85710, 0x01},
+    {bind_keep_view_game, 85688, 0x0e},
+    {bind_keep_view_game, 85689, 0x02},
+    {bind_keep_view_game, 85704, 0xd4},
+    {bind_keep_view_game, 85705, 0x03},
+    {bind_keep_view_game, 85711, 0x01},
+};
+enum BindKeepViewCalled : uint8_t { bind_keep_view_calls_token_int, bind_keep_view_calls_play };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct BindKeepViewCall {
+    BindKeepViewCalled called{};
+    uint8_t argument_count{};
+    BindKeepViewRef arguments[4]{};
+    BindKeepViewRef result{};
+};
+inline constexpr BindKeepViewCall bind_keep_view_calls[] = {
+    {bind_keep_view_calls_token_int, 3, {{bind_keep_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 4294967295}},
+    {bind_keep_view_calls_token_int, 3, {{bind_keep_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {bind_keep_view_calls_token_int, 3, {{bind_keep_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 1}},
+    {bind_keep_view_calls_play, 4, {{-3, 0}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+    {bind_keep_view_calls_token_int, 3, {{bind_keep_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 2}},
+    {bind_keep_view_calls_play, 4, {{-3, 0}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+    {bind_keep_view_calls_token_int, 3, {{bind_keep_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 3}},
+    {bind_keep_view_calls_play, 4, {{-3, 0}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+    {bind_keep_view_calls_token_int, 3, {{bind_keep_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 4}},
+    {bind_keep_view_calls_play, 4, {{-3, 0}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+    {bind_keep_view_calls_token_int, 3, {{bind_keep_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 5}},
+    {bind_keep_view_calls_token_int, 3, {{bind_keep_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 6}},
+    {bind_keep_view_calls_token_int, 3, {{bind_keep_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 7}},
+};
+// End of reference cases trjhnrryrn.
+
+// Reference cases, generated: set gwvsnysyyq, 9 cases. Do not edit by hand.
+enum BindGoViewBuffer : int8_t { bind_go_view_game, bind_go_view_command };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BindGoViewRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct BindGoViewCase {
+    BindGoViewRef console{};
+    int32_t game_px[4]{};
+    int32_t game_pz[4]{};
+    uint8_t game_used[4]{};
+    int32_t game_x{};
+    int32_t game_z{};
+    uint32_t game_unit{};
+    uint32_t game_object{};
+    int16_t game_hold{};
+    int32_t game_width{};
+    int32_t game_height{};
+    int32_t game_area_x{};
+    int32_t game_area_y{};
+    BindGoViewRef world{};
+    /// Index into bind_go_view_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into bind_go_view_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr BindGoViewCase bind_go_view_cases[] = {
+    {{bind_go_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 521, 985, 99332u, 4456u, -2, 512, 432, 2304, 1792, {bind_go_view_game, 0}, 0, 0, 0, 1},
+    {{bind_go_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 522, 984, 99332u, 4456u, -2, 512, 432, 2304, 1792, {bind_go_view_game, 0}, 0, 0, 1, 1},
+    {{bind_go_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 523, 983, 99332u, 4456u, -2, 512, 432, 2304, 1792, {bind_go_view_game, 0}, 0, 13, 2, 4},
+    {{bind_go_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 524, 982, 99332u, 4456u, -2, 512, 432, 2304, 1792, {bind_go_view_game, 0}, 13, 0, 6, 2},
+    {{bind_go_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 525, 981, 99332u, 4456u, -2, 512, 432, 2304, 1792, {bind_go_view_game, 0}, 13, 12, 8, 4},
+    {{bind_go_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 526, 980, 99332u, 4456u, -2, 512, 432, 2304, 1792, {bind_go_view_game, 0}, 25, 13, 12, 4},
+    {{bind_go_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 527, 979, 99332u, 4456u, -2, 512, 432, 2304, 1792, {bind_go_view_game, 0}, 38, 0, 16, 1},
+    {{bind_go_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 528, 978, 99332u, 4456u, -2, 512, 432, 2304, 1792, {bind_go_view_game, 0}, 38, 0, 17, 1},
+    {{bind_go_view_command, 0}, {101, 202, -9, 4000}, {97, 245, 778, 100}, {1u, 0u, 255u, 2u}, 529, 977, 99332u, 4456u, -2, 512, 432, 2304, 1792, {bind_go_view_game, 0}, 38, 0, 18, 1},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct BindGoViewChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr BindGoViewChange bind_go_view_changes[] = {
+    {bind_go_view_game, 85668, 0x00},
+    {bind_go_view_game, 85669, 0x00},
+    {bind_go_view_game, 85670, 0x00},
+    {bind_go_view_game, 85672, 0x00},
+    {bind_go_view_game, 85673, 0x00},
+    {bind_go_view_game, 85712, 0x65},
+    {bind_go_view_game, 85713, 0x00},
+    {bind_go_view_game, 85716, 0x61},
+    {bind_go_view_game, 85717, 0x00},
+    {bind_go_view_game, 85720, 0x65},
+    {bind_go_view_game, 85724, 0x61},
+    {bind_go_view_game, 85752, 0x00},
+    {bind_go_view_game, 85753, 0x00},
+    {bind_go_view_game, 85668, 0x00},
+    {bind_go_view_game, 85669, 0x00},
+    {bind_go_view_game, 85670, 0x00},
+    {bind_go_view_game, 85672, 0x00},
+    {bind_go_view_game, 85673, 0x00},
+    {bind_go_view_game, 85712, 0x00},
+    {bind_go_view_game, 85713, 0x00},
+    {bind_go_view_game, 85716, 0x0a},
+    {bind_go_view_game, 85724, 0x0a},
+    {bind_go_view_game, 85725, 0x03},
+    {bind_go_view_game, 85752, 0x00},
+    {bind_go_view_game, 85753, 0x00},
+    {bind_go_view_game, 85668, 0x00},
+    {bind_go_view_game, 85669, 0x00},
+    {bind_go_view_game, 85670, 0x00},
+    {bind_go_view_game, 85672, 0x00},
+    {bind_go_view_game, 85673, 0x00},
+    {bind_go_view_game, 85712, 0x00},
+    {bind_go_view_game, 85713, 0x07},
+    {bind_go_view_game, 85716, 0x64},
+    {bind_go_view_game, 85717, 0x00},
+    {bind_go_view_game, 85721, 0x07},
+    {bind_go_view_game, 85724, 0x64},
+    {bind_go_view_game, 85752, 0x00},
+    {bind_go_view_game, 85753, 0x00},
+};
+enum BindGoViewCalled : uint8_t { bind_go_view_calls_token_int, bind_go_view_calls_play, bind_go_view_calls_radar, bind_go_view_calls_refresh };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct BindGoViewCall {
+    BindGoViewCalled called{};
+    uint8_t argument_count{};
+    BindGoViewRef arguments[4]{};
+    BindGoViewRef result{};
+};
+inline constexpr BindGoViewCall bind_go_view_calls[] = {
+    {bind_go_view_calls_token_int, 3, {{bind_go_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 4294967295}},
+    {bind_go_view_calls_token_int, 3, {{bind_go_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 0}},
+    {bind_go_view_calls_token_int, 3, {{bind_go_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 1}},
+    {bind_go_view_calls_play, 4, {{-3, 0}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+    {bind_go_view_calls_radar, 0, {}, {-1, 0}},
+    {bind_go_view_calls_refresh, 0, {}, {-1, 0}},
+    {bind_go_view_calls_token_int, 3, {{bind_go_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 2}},
+    {bind_go_view_calls_play, 4, {{-3, 0}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+    {bind_go_view_calls_token_int, 3, {{bind_go_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 3}},
+    {bind_go_view_calls_play, 4, {{-3, 0}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+    {bind_go_view_calls_radar, 0, {}, {-1, 0}},
+    {bind_go_view_calls_refresh, 0, {}, {-1, 0}},
+    {bind_go_view_calls_token_int, 3, {{bind_go_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 4}},
+    {bind_go_view_calls_play, 4, {{-3, 0}, {-1, 7}, {-1, 0}, {-1, 127}}, {-1, 0}},
+    {bind_go_view_calls_radar, 0, {}, {-1, 0}},
+    {bind_go_view_calls_refresh, 0, {}, {-1, 0}},
+    {bind_go_view_calls_token_int, 3, {{bind_go_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 5}},
+    {bind_go_view_calls_token_int, 3, {{bind_go_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 6}},
+    {bind_go_view_calls_token_int, 3, {{bind_go_view_command, 0}, {-1, 1}, {-1, 0}}, {-1, 7}},
+};
+// End of reference cases gwvsnysyyq.
+
+// clang-format on
+
+/// Replay the token read, cue and radar services in order for each command.
+template <class Case, class Call, size_t N>
+void check_bookmark_command(const Case& sample, const Call (&calls)[N]) {
+    KingdomsGame game{};
+    constexpr bool recall = requires { sample.game_hold; };
+    if constexpr (recall)
+        set_recall(game, sample);
+    else
+        set_camera(game, sample);
+    const auto before = game;
+
+    struct Run {
+        std::span<const Call> pending;
+
+        const Call& next() {
+            if (pending.empty())
+                throw std::logic_error("Unexpected camera service call");
+            const auto& current = pending.front();
+            pending = pending.subspan(1);
+            return current;
+        }
+    } run{std::span(calls).subspan(sample.first_call, sample.call_count)};
+
+    Command tokens{};
+    sim::ai::knowledge::SquadCommandHooks hooks{};
+    hooks.context = &run;
+    hooks.token_int = [](void* owner, void* line, int32_t index, int32_t fallback) {
+        auto& state = *static_cast<Run*>(owner);
+        const auto& read = state.next();
+        OA_CHECK(line != nullptr);
+        if constexpr (recall)
+            OA_CHECK(read.called == bind_go_view_calls_token_int);
+        else
+            OA_CHECK(read.called == bind_keep_view_calls_token_int);
+        OA_CHECK(index == read.arguments[1].offset);
+        OA_CHECK(fallback == read.arguments[2].offset);
+        return static_cast<int32_t>(read.result.offset);
+    };
+    hooks.play_named_sound =
+        [](void* owner, const char* name, int32_t priority, int32_t repeat, int32_t volume) {
+            const auto& sound = static_cast<Run*>(owner)->next();
+            if constexpr (recall)
+                OA_CHECK(sound.called == bind_go_view_calls_play);
+            else
+                OA_CHECK(sound.called == bind_keep_view_calls_play);
+            OA_CHECK(std::string_view(name) == "SelectSquad");
+            OA_CHECK(priority == sound.arguments[1].offset);
+            OA_CHECK(repeat == sound.arguments[2].offset);
+            OA_CHECK(volume == sound.arguments[3].offset);
+        };
+    if constexpr (recall) {
+        const view::ViewRadarHooks radar{
+            &run, [](void* owner, const KingdomsGame&) {
+                auto& state = *static_cast<Run*>(owner);
+                OA_CHECK(state.next().called == bind_go_view_calls_radar);
+                OA_CHECK(state.next().called == bind_go_view_calls_refresh);
+            }
+        };
+        view::sim_command_add_group(&tokens, game, hooks, radar);
+        check_changes(game, before, sample, bind_go_view_changes, bind_go_view_game);
+    } else {
+        view::sim_command_select_group(&tokens, game, hooks);
+        check_changes(game, before, sample, bind_keep_view_changes, bind_keep_view_game);
+    }
+    OA_CHECK(run.pending.empty());
 }
 
 /// Check the position request separately from the bank's writes to the bookmarks.
@@ -2434,8 +2943,6 @@ int main() {
         "render_cycle_focus_unit",
         "render_begin_mouse_look",
         "render_drag_mouse_look",
-        "render_store_camera_preset",
-        "render_restore_saved_view",
         "render_screen_outcode",
         "render_draw_cursor_path",
         "render_draw_weapon_overlay",
@@ -2448,6 +2955,11 @@ int main() {
     check_point_in_view();
     check_scroll();
     check_reset();
+    check_bookmarks();
+    for (const auto& sample : bind_keep_view_cases)
+        check_bookmark_command(sample, bind_keep_view_calls);
+    for (const auto& sample : bind_go_view_cases)
+        check_bookmark_command(sample, bind_go_view_calls);
     check_load();
     check_save();
     check_screenshots();

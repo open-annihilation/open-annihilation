@@ -8931,9 +8931,9 @@ void battle_unit_command(
     ui::console::CommandContext& command, const ui::console::CommandLine& line
 );
 
-/// Supplies the live command, seat and desktop to the three numbered squad actions.
+/// Supplies the live command, seat and desktop to numbered squad and bookmark actions.
 template <auto Action>
-void battle_squad_command(
+void battle_numbered_command(
     ui::console::CommandContext& command, const ui::console::CommandLine& line
 ) {
     namespace knowledge = sim::ai::knowledge;
@@ -8972,7 +8972,9 @@ void battle_squad_command(
             sounds.play_build_sound(sounds.context, name, priority, repeat, volume);
         };
     auto tokens = line;
-    if constexpr (requires { Action(&tokens, state.game, hooks); })
+    if constexpr (requires { Action(&tokens, state.game, hooks, state.view_radar); })
+        Action(&tokens, state.game, hooks, state.view_radar);
+    else if constexpr (requires { Action(&tokens, state.game, hooks); })
         Action(&tokens, state.game, hooks);
     else
         Action(&tokens, hooks);
@@ -9059,10 +9061,15 @@ void bind_profile(Setup& setup) {
     namespace knowledge = sim::ai::knowledge;
     constexpr size_t create_squad = 2, recall_squad = 3, add_squad = 4;
     setup.commands.handlers[create_squad] =
-        battle_squad_command<knowledge::sim_command_create_squad>;
+        battle_numbered_command<knowledge::sim_command_create_squad>;
     setup.commands.handlers[recall_squad] =
-        battle_squad_command<knowledge::sim_command_select_squad>;
-    setup.commands.handlers[add_squad] = battle_squad_command<knowledge::sim_command_add_squad>;
+        battle_numbered_command<knowledge::sim_command_select_squad>;
+    setup.commands.handlers[add_squad] = battle_numbered_command<knowledge::sim_command_add_squad>;
+    constexpr size_t store_view = 15, recall_view = 16;
+    setup.commands.handlers[store_view] =
+        battle_numbered_command<present::view::sim_command_select_group>;
+    setup.commands.handlers[recall_view] =
+        battle_numbered_command<present::view::sim_command_add_group>;
     constexpr size_t toggle_damage_bars = 19, f2_menu = 21, clear_chat = 27;
     setup.commands.handlers[toggle_damage_bars] = console::console_toggle_damage_bars;
     setup.commands.handlers[clear_chat] = console::console_clear_chat;
@@ -12054,10 +12061,11 @@ static void apply_battle_input(Setup& state, const MenuEvent& event) {
              same_name(action, "SelectUnitsOnScreenAdd") ||
              same_name(action, "SelectAllUnitsSelectedType") ||
              same_name(action, "SelectUnitsOnScreenSelectedType"));
-        const bool squad_key = same_name(action, "CreateSquad") ||
-                               same_name(action, "RetrieveSquad") ||
-                               same_name(action, "RetrieveSquadAdd");
-        if ((state.battle_controls && same_name(binding, "F2Menu")) || filter_key || squad_key ||
+        const bool numbered_key =
+            same_name(action, "CreateSquad") || same_name(action, "RetrieveSquad") ||
+            same_name(action, "RetrieveSquadAdd") || same_name(action, "MapBookmarkStore") ||
+            same_name(action, "MapBookmarkRetrieve");
+        if ((state.battle_controls && same_name(binding, "F2Menu")) || filter_key || numbered_key ||
             same_name(binding, "TogglePause") || same_name(binding, "SelectAllUnits") ||
             same_name(binding, "ClearChat") || same_name(binding, "ToggleDamageBars") ||
             (state.panel_root && state.panel_selection.count && unit_key)) {

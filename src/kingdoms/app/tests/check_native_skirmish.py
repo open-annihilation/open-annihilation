@@ -25,6 +25,17 @@ def controls(command):
           "Scrolled view to 448,2824 at tick 6.", "Radar view at 1632,2439.")
 
     ctrl = key(1073742048, 224)
+    # Store before each edge scroll. Recalling a slot and scrolling one step
+    # should reach that same point again, even when recalled out of order.
+    slots = [key(1073741824 + scan, scan) for scan in range(62, 66)]
+    saves = [[ctrl[0]] + slot + [ctrl[1]] for slot in slots]
+    saves[0] = click(639, 230)[:1] + saves[0]
+    order = [1, 3, 0, 2]
+    report = check(command, "camera bookmarks", start + saves + [slots[i] for i in order], None)
+    stops = re.findall(r"^Scrolled view to ([-0-9]+,[-0-9]+) at tick", report, re.MULTILINE)
+    if len(stops) != 8 or len(set(stops[:4])) != 4 or stops[4:] != [stops[i] for i in order]:
+        sys.exit(f"Camera bookmarks lost their positions: {stops}")
+
     select_all = [ctrl[0]] + key(97, 4) + [ctrl[1]]
     king = start + [click(256, 185), None, None]
     # In the other interface mode, a left click on open ground deselects.

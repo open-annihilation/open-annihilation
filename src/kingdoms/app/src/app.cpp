@@ -268,19 +268,6 @@ bool compose_menu(Runtime& runtime) {
                 if (same_name(field.name.text, "HelpText"))
                     caption(field, story.notice);
     }
-    if (runtime.entering_address() || (runtime.story && runtime.story->choosing)) {
-        for (auto& field : shown.children) {
-            if (!same_name(
-                    field.name.text, runtime.entering_address() ? "TCPIPAddress" : "PlayerEditName"
-                ))
-                continue;
-            field.kind = formats::gui::Kind::static_widget;
-            field.x += field.inset;
-            for (auto& line : field.texts)
-                line.alignment = 1;
-            caption(field, runtime.menu->edit_text());
-        }
-    }
     if (runtime.covered_menu) {
         auto problem = draw_panel(*runtime.store, shown, *runtime.composed, runtime.pictures);
         if (!problem.empty()) {
@@ -319,8 +306,14 @@ bool compose_menu(Runtime& runtime) {
                 }
         }
     }
-    auto drawn =
-        draw_controls(*runtime.store, shown, *runtime.composed, runtime.pictures, runtime.version);
+    auto drawn = draw_controls(
+        *runtime.store,
+        shown,
+        *runtime.composed,
+        runtime.pictures,
+        runtime.version,
+        runtime.menu.get()
+    );
     if (!drawn.problem.empty()) {
         fail(runtime, std::move(drawn.problem));
         return false;
@@ -1572,14 +1565,14 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         ))
         return open_panel(runtime, runtime.choosing_map() ? "choosemap" : kSkirmishScreen);
     if (key || event.kind == MenuEvent::Kind::key_up) {
-        if (event.key == menu_keys::left_shift || event.key == menu_keys::right_shift ||
-            event.key == menu_keys::left_ctrl || event.key == menu_keys::right_ctrl)
+        if (event.key == menu_keys::left_ctrl || event.key == menu_keys::right_ctrl)
+            return false;
+        // The address field uses Shift to extend its selection and takes punctuation.
+        if (!runtime.entering_address() &&
+            (event.key == menu_keys::left_shift || event.key == menu_keys::right_shift ||
+             !menu_key(static_cast<uint32_t>(event.key))))
             return false;
     }
-    // Only menu accelerators are restricted. Movies take punctuation too.
-    if ((key || event.kind == MenuEvent::Kind::key_up) && !runtime.entering_address() &&
-        !menu_key(static_cast<uint32_t>(event.key)))
-        return false;
     const bool pad = event.kind == MenuEvent::Kind::pad;
     const bool panel = runtime.in_setup || runtime.in_multiplayer;
     if (!runtime.overlay.modal()) {
@@ -1806,6 +1799,9 @@ bool receive_input(void* context) {
         runtime.changed = true;
         return open;
     }
+    // A text field advances its blink once per menu frame, even between key presses.
+    if (runtime.entering_address() || (runtime.story && runtime.story->choosing))
+        changed = true;
     if (changed && !compose_menu(runtime)) {
         runtime.failed = true;
         return false;

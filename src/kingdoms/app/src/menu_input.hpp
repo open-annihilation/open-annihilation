@@ -37,6 +37,7 @@ class Options;
 namespace oa::kingdoms {
 struct KingdomsGame;
 struct KingdomsWindow;
+struct KingdomsSingleEdit;
 struct KingdomsMatchSettings;
 struct KingdomsPlayer;
 struct KingdomsUnitDef;
@@ -365,6 +366,11 @@ class MenuInput {
     /// @param index the child's index, in the screen file's order
     /// @return its state index
     [[nodiscard]] int32_t state(std::size_t index) const;
+
+    /// Finds a live edit for drawing, in the screen file's child order.
+    /// @param index child to draw
+    /// @return the edit, or null if this child has no edit buffer
+    [[nodiscard]] KingdomsSingleEdit* single_edit(std::size_t index);
 
     /// Returns the player name or search address typed into the current dialog.
     /// @return text from the single-line edit, empty on other screens

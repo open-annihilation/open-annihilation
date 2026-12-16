@@ -60,6 +60,24 @@ CameraPresets bookmarks(const KingdomsGame& game) {
     return slots;
 }
 
+/// Writes the complete bank, preserving coordinates in the other slots.
+void write_bookmarks(KingdomsGame& game, const CameraPresets& slots) noexcept {
+    std::memcpy(game.block_after_focus_object, &slots, sizeof(slots));
+}
+
+/// Both bookmark commands sound the selection cue before accessing the slot.
+template <class Apply>
+void bookmark_command(
+    void* command, const sim::ai::knowledge::SquadCommandHooks& hooks, Apply apply
+) {
+    const auto number =
+        require(hooks.token_int, "console_get_token_int")(hooks.context, command, 1, 0);
+    if (number < 1 || number > 4)
+        return;
+    require(hooks.play_named_sound, "play_named_sound")(hooks.context, "SelectSquad", 7, 0, 127);
+    apply(number - 1);
+}
+
 /// Bounds a requested extent by the visible span first and the whole map last.
 int32_t extent(int32_t request, int32_t cells, int32_t limit) {
     const auto visible = static_cast<int32_t>(static_cast<uint32_t>(cells) * cell_pixels);
@@ -336,6 +354,43 @@ void render_zero_camera_block(KingdomsGame& game) noexcept {
     std::memset(bytes + offsetof(KingdomsGame, focus_unit), 0, camera_bytes);
 }
 
+void render_store_camera_preset(KingdomsGame& game, int32_t slot) noexcept {
+    auto slots = bookmarks(game);
+    oa::base::geometry::store_camera_slot(slots, slot, game.view_x, game.view_y);
+    write_bookmarks(game, slots);
+}
+
+void render_restore_saved_view(KingdomsGame& game, int32_t slot, const ViewRadarHooks& hooks) {
+    const auto slots = bookmarks(game);
+    if (!slots.camera_slot_valid[slot])
+        return;
+    oa::base::geometry::recall_camera_slot(
+        slots,
+        slot,
+        [&] { render_clear_view_focus(game); },
+        [&](int32_t x, int32_t z, int32_t glide) {
+            render_set_view_or_target(game, x, z, glide, hooks);
+        }
+    );
+}
+
+void sim_command_select_group(
+    void* command, KingdomsGame& game, const sim::ai::knowledge::SquadCommandHooks& hooks
+) {
+    bookmark_command(command, hooks, [&](int32_t slot) { render_store_camera_preset(game, slot); });
+}
+
+void sim_command_add_group(
+    void* command,
+    KingdomsGame& game,
+    const sim::ai::knowledge::SquadCommandHooks& hooks,
+    const ViewRadarHooks& radar
+) {
+    bookmark_command(command, hooks, [&](int32_t slot) {
+        render_restore_saved_view(game, slot, radar);
+    });
+}
+
 void render_load_camera_presets(
     KingdomsGame& game, bank::Bank& saved, const sim::map::ViewShiftHooks& hooks
 ) {
@@ -344,16 +399,16 @@ void render_load_camera_presets(
     const auto x = bank::bank_get_int(&saved, "X Position", game.view_x);
     require(hooks.place_view, "render_set_view_or_target")(hooks.context, game, x, z, immediate);
     auto slots = bookmarks(game);
-    for (size_t i = 0; i < std::size(slots.used); ++i) {
+    for (size_t i = 0; i < std::size(slots.camera_slot_valid); ++i) {
         const auto suffix = std::to_string(i);
-        slots.used[i] =
+        slots.camera_slot_valid[i] =
             static_cast<uint8_t>(bank::bank_get_int(&saved, ("PresetUsed" + suffix).c_str(), 0));
-        if (slots.used[i]) {
-            slots.x[i] = bank::bank_get_int(&saved, ("PresetX" + suffix).c_str(), 0);
-            slots.z[i] = bank::bank_get_int(&saved, ("PresetZ" + suffix).c_str(), 0);
+        if (slots.camera_slot_valid[i]) {
+            slots.camera_slot_x[i] = bank::bank_get_int(&saved, ("PresetX" + suffix).c_str(), 0);
+            slots.camera_slot_y[i] = bank::bank_get_int(&saved, ("PresetZ" + suffix).c_str(), 0);
         }
     }
-    std::memcpy(game.block_after_focus_object, &slots, sizeof(slots));
+    write_bookmarks(game, slots);
 }
 
 void render_save_camera_presets(const KingdomsGame& game, bank::Bank& saved) {
@@ -361,13 +416,13 @@ void render_save_camera_presets(const KingdomsGame& game, bank::Bank& saved) {
     bank::bank_set_int(&saved, "X Position", game.view_x);
     bank::bank_set_int(&saved, "Z Position", game.view_y);
     const auto slots = bookmarks(game);
-    for (size_t i = 0; i < std::size(slots.used); ++i) {
-        if (!slots.used[i])
+    for (size_t i = 0; i < std::size(slots.camera_slot_valid); ++i) {
+        if (!slots.camera_slot_valid[i])
             continue;
         const auto suffix = std::to_string(i);
-        bank::bank_set_int(&saved, ("PresetUsed" + suffix).c_str(), slots.used[i]);
-        bank::bank_set_int(&saved, ("PresetX" + suffix).c_str(), slots.x[i]);
-        bank::bank_set_int(&saved, ("PresetZ" + suffix).c_str(), slots.z[i]);
+        bank::bank_set_int(&saved, ("PresetUsed" + suffix).c_str(), slots.camera_slot_valid[i]);
+        bank::bank_set_int(&saved, ("PresetX" + suffix).c_str(), slots.camera_slot_x[i]);
+        bank::bank_set_int(&saved, ("PresetZ" + suffix).c_str(), slots.camera_slot_y[i]);
     }
 }
 
@@ -460,8 +515,6 @@ std::span<const std::string_view> camera_not_implemented() noexcept {
         "render_cycle_focus_unit",
         "render_begin_mouse_look",
         "render_drag_mouse_look",
-        "render_store_camera_preset",
-        "render_restore_saved_view",
         "render_screen_outcode",
         "render_draw_cursor_path",
         "render_draw_weapon_overlay",

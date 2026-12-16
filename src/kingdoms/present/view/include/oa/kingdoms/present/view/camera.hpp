@@ -10,6 +10,7 @@
 #include "oa/kingdoms/media/video/display.hpp"
 #include "oa/kingdoms/present/core/render_core_01.hpp"
 #include "oa/kingdoms/present/core/render_core_07.hpp"
+#include "oa/kingdoms/sim/ai/knowledge.hpp"
 #include "oa/kingdoms/sim/ai/profile.hpp"
 #include "oa/kingdoms/sim/map/minimap.hpp"
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
@@ -41,9 +42,9 @@ console_test_point_in_view(const KingdomsGame& game, const sim::map::CellPoint& 
 
 /// Four bookmark origins and the byte marking each occupied slot.
 struct CameraPresets {
-    int32_t x[4]{};
-    int32_t z[4]{};
-    uint8_t used[4]{};
+    int32_t camera_slot_x[4]{};
+    int32_t camera_slot_y[4]{};
+    uint8_t camera_slot_valid[4]{};
 };
 
 /// The part of the order drawing frame through its pixel origin.
@@ -56,9 +57,9 @@ struct OrderFrame {
 #pragma pack(pop)
 
 OA_ASSERT_SIZE(CameraPresets, 36);
-OA_ASSERT_OFFSET(CameraPresets, x, 0);
-OA_ASSERT_OFFSET(CameraPresets, z, 16);
-OA_ASSERT_OFFSET(CameraPresets, used, 32);
+OA_ASSERT_OFFSET(CameraPresets, camera_slot_x, 0);
+OA_ASSERT_OFFSET(CameraPresets, camera_slot_y, 16);
+OA_ASSERT_OFFSET(CameraPresets, camera_slot_valid, 32);
 OA_ASSERT_SIZE(OrderFrame, 52);
 OA_ASSERT_OFFSET(OrderFrame, before_origin, 0);
 OA_ASSERT_OFFSET(OrderFrame, x, 44);
@@ -200,6 +201,37 @@ void render_write_screenshot(
 /// Clears the camera state for a new match.
 /// @param[in,out] game match whose focus, presets, view, shake and hold are reset
 void render_zero_camera_block(KingdomsGame& game) noexcept;
+
+/// Saves the visible origin, replacing any previous bookmark in the slot.
+/// @param[in,out] game current camera and its four saved origins
+/// @param slot zero-based index in the range 0 to 3
+void render_store_camera_preset(KingdomsGame& game, int32_t slot) noexcept;
+
+/// Returns to an occupied bookmark. An unused slot leaves tracking intact.
+/// @param[in,out] game current camera, focus and saved origins
+/// @param slot zero-based index in the range 0 to 3
+/// @param hooks updates the radar when the camera is placed
+void render_restore_saved_view(KingdomsGame& game, int32_t slot, const ViewRadarHooks& hooks);
+
+/// Handles MapBookmarkStore for one of the four numbered positions.
+/// @param command tokenised command
+/// @param[in,out] game match holding the camera
+/// @param hooks integer token reader and selection cue
+void sim_command_select_group(
+    void* command, KingdomsGame& game, const sim::ai::knowledge::SquadCommandHooks& hooks
+);
+
+/// Handles MapBookmarkRetrieve. A valid number sounds the cue even for an empty slot.
+/// @param command tokenised command
+/// @param[in,out] game match holding the camera
+/// @param hooks integer token reader and selection cue
+/// @param radar updates the radar when the view changes
+void sim_command_add_group(
+    void* command,
+    KingdomsGame& game,
+    const sim::ai::knowledge::SquadCommandHooks& hooks,
+    const ViewRadarHooks& radar
+);
 
 /// Places the saved camera immediately, then restores its occupied bookmarks.
 /// @param[in,out] game current origin for missing coordinates and destination for the saved views

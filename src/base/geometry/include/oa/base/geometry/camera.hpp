@@ -7,6 +7,29 @@
 
 namespace oa::base::geometry {
 
+/// Saves the camera origin and marks the numbered slot occupied.
+/// @param[in,out] slots owner of the four camera positions
+/// @param slot zero-based bookmark index in the range 0 to 3
+/// @param x horizontal origin
+/// @param y vertical origin
+template <class Slots>
+void store_camera_slot(Slots& slots, int32_t slot, int32_t x, int32_t y) noexcept {
+    slots.camera_slot_x[slot] = x;
+    slots.camera_slot_y[slot] = y;
+    slots.camera_slot_valid[slot] = 1;
+}
+
+/// Releases tracking and places the camera at the chosen origin without gliding.
+/// @param slots owner of the saved camera positions
+/// @param slot zero-based bookmark index in the range 0 to 3
+/// @param release stops following the current subject
+/// @param place moves the camera with its game's map bounds
+template <class Slots, class Release, class Place>
+void recall_camera_slot(const Slots& slots, int32_t slot, Release release, Place place) {
+    release();
+    place(int32_t(slots.camera_slot_x[slot]), int32_t(slots.camera_slot_y[slot]), 0);
+}
+
 /// Restricts one coordinate to the map area available to the camera.
 /// @param value requested position in pixels
 /// @param map_size whole map span in pixels

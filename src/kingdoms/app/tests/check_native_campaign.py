@@ -74,6 +74,25 @@ def main(command):
     )
     if len(re.findall(r"^\d+\. .*\(.*\.ota\)$", report, re.MULTILINE)) != 73 or "OA screen bod" in report:
         sys.exit("Incomplete book listing or unexpected acceptance")
+    # Type "Wxxk", then replace the middle pair and compare with the original chooser.
+    shift_down, shift_up = key(1073742049, 225)
+    left = key(1073741904, 80)
+    corrected = (click(199, 138) + [shift_down] + key(119, 26) + [shift_up]
+                 + key(120, 27) * 2 + key(107, 14) + left + [shift_down]
+                 + left * 2 + [shift_up] + key(97, 4) + key(108, 15))
+    check(command, "correct player", [door, corrected],
+          "2ac83abaaa766380d18944d3129b2ecebf7d8bb250c1c8bfbb1492a85ee960e4",
+          "OA screen playerdialogue")
+    # Select just "al" in "Walk". The selection ends before the k.
+    middle = player + left + [shift_down] + left * 2 + [shift_up]
+    check(command, "selected letters", [door, middle], None,
+          region=(129, 126, 141, 24, "3fbde4f4d3ab503928bcebc2147b7c08016d7edf18f3393f4a69f25991bc5cc7"))
+    # Move the caret before the k and leave the keyboard idle for a full blink.
+    moved = [door, player + left]
+    check(command, "caret before k", moved + [None] * 7, None,
+          region=(129, 126, 141, 24, "1070fc83c16b26f6e82289ce8ac383c6b52da714eb5e07675257d1f410f63c8a"))
+    check(command, "caret hidden again", moved + [None] * 15,
+          "2ac83abaaa766380d18944d3129b2ecebf7d8bb250c1c8bfbb1492a85ee960e4")
     report = check(command, "empty name", [door, ok], "773f8b1105c00ac0a3c8956816c95da04fd609d5747c7d9d6f3ff39d0ff63db6", "OA screen playerdialogue")
     if "OA screen bod" in report:
         sys.exit("Accepted an empty player")

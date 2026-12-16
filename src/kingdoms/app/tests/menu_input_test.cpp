@@ -12,6 +12,10 @@
 #include "input_script.hpp"
 #include "menu_input.hpp"
 
+#include "oa/kingdoms/ui/gui/desktop_routing.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/kingdoms/ui/gui/window.hpp"
 #include "oa/test/check.hpp"
 
 #include "oa/formats/gui.hpp"
@@ -489,7 +493,7 @@ void player_names_follow_the_edit_control() {
         control(gui::Kind::button, "OK", 482, 349, 39, 51, 0, 3, {"", "", ""}, "")
     );
     root.children.push_back(
-        control(gui::Kind::edit_box, "PlayerEditName", 129, 126, 141, 24, 1, 2, {}, "")
+        control(gui::Kind::single_edit, "PlayerEditName", 129, 126, 141, 24, 1, 2, {}, "")
     );
     MenuInput menu(root);
     OA_CHECK(menu.edit_text().empty());
@@ -510,6 +514,7 @@ void player_names_follow_the_edit_control() {
     root.children.back().edit_text.text = "Walk";
     MenuInput again(root);
     OA_CHECK(again.edit_text() == "Walk");
+    OA_CHECK(again.state(0) == 2);
     (void)again.handle(key(0x400000e5));
     (void)again.handle(key('z'));
     OA_CHECK(again.edit_text() == "WalkZ");
@@ -518,10 +523,75 @@ void player_names_follow_the_edit_control() {
         (void)again.handle(key(c));
     OA_CHECK(again.edit_text() == "WalkZ a09");
 
+    // Correct a character without losing the suffix or accepting the dialog.
+    (void)again.handle(key(0x40000050));
+    (void)again.handle(key(0x40000050));
+    (void)again.handle(key(0x7f));
+    OA_CHECK(again.edit_text() == "WalkZ a9");
+    (void)again.handle(key('8'));
+    OA_CHECK(again.edit_text() == "WalkZ a89");
+    (void)again.handle(key(0x4000004f));
+    (void)again.handle(key(0x7f));
+    OA_CHECK(again.edit_text() == "WalkZ a89");
+    (void)again.handle(key(8));
+    OA_CHECK(again.edit_text() == "WalkZ a8");
+    OA_CHECK(again.take_action() == MenuAction::none);
+
+    (void)again.handle(key(0x400000e1));
+    for (int i = 0; i < 4; ++i)
+        (void)again.handle(key(0x40000050));
+    (void)again.handle(key(0x4000004f));
+    (void)again.handle({MenuEvent::Kind::key_up, 0, 0, 0x400000e1});
+    OA_CHECK(again.handle(key('!')));
+    OA_CHECK(again.edit_text() == "WalkZ!");
+    (void)again.handle(key(0x400000e5));
+    (void)again.handle(key(0x40000050));
+    (void)again.handle({MenuEvent::Kind::key_up, 0, 0, 0x400000e5});
+    OA_CHECK(again.handle(key('9')));
+    OA_CHECK(again.edit_text() == "WalkZ9");
+
+    // Replacing a selected line with a shorter saved value resets the selection
+    // and terminates the new text before the old suffix.
+    namespace widgets = oa::kingdoms::ui::gui;
+    auto* edit = again.single_edit(1);
+    const auto desk = again.desktop_records();
+    const widgets::ToolkitAccess access(desk.store, desk.hooks, desk.desktop);
+    OA_CHECK(access.is_class(&edit->window, "SingleEdit"));
+    auto* panel = access.resolve<oa::kingdoms::KingdomsWindow>(edit->window.parent);
+    OA_CHECK(!access.is_class(access.child_at(panel, 0), "SingleEdit"));
+    (void)again.handle(key(0x400000e1));
+    (void)again.handle(key(0x40000050));
+    (void)again.handle({MenuEvent::Kind::key_up, 0, 0, 0x400000e1});
+    OA_CHECK(edit->selection_start != edit->selection_end);
+    widgets::set_edit_line(*edit, "Ada", desk.store);
+    auto* bytes = access.resolve<char>(edit->text.characters);
+    OA_CHECK(edit->selection_start == edit->selection_end);
+    OA_CHECK(std::string_view(bytes, 4) == std::string_view("Ada\0", 4));
+    OA_CHECK(edit->caret == 3 && edit->visible_end == 3);
+
+    // An insertion at the caret leaves the unused part of the buffer untouched.
+    bytes[5] = '!';
+    (void)again.handle(key(0x40000050));
+    (void)again.handle(key('r'));
+    OA_CHECK(again.edit_text() == "Adra");
+    OA_CHECK(bytes[4] == 0 && bytes[5] == '!');
+
+    widgets::WindowMessage message{};
+    bool dragging{};
+    OA_CHECK(oa::kingdoms::app::chooser_message(key(0x40000050), dragging, message));
+    OA_CHECK(message.key == widgets::toolkit_rules::keys().left);
+
     // A seat has 32 bytes, including the terminator. Backspace must still work at capacity.
     root.children.back().edit_text.text.clear();
     MenuInput full(root);
     const std::string name = "abcdefghijklmnopqrstuvwxyz01234";
+    root.children.back().edit_text.text = name + "X";
+    MenuInput clipped(root);
+    OA_CHECK(clipped.edit_text() == name);
+    root.children.back().name = span("AnotherEdit");
+    MenuInput unbound(root);
+    OA_CHECK(unbound.single_edit(1) == nullptr);
+    OA_CHECK(unbound.edit_text().empty());
     for (char c : name)
         (void)full.handle(key(c));
     OA_CHECK(full.edit_text() == name);

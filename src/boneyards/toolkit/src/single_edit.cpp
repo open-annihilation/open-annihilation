@@ -175,11 +175,6 @@ char* visible_text(const SingleEdit* edit, int32_t first, int32_t last) {
     return out;
 }
 
-void clear_selection(SingleEdit* edit) {
-    edit->selection_end = 0;
-    edit->selection_start = 0;
-}
-
 bool has_selection(const SingleEdit* edit) {
     return edit->selection_start != edit->selection_end;
 }
@@ -664,7 +659,7 @@ void single_edit_set_text(SingleEdit* edit, const char* text) {
     edit->last_visible = slice.chars;
     edit->caret = slice.chars;
     edit->length = slice.chars;
-    clear_selection(edit);
+    ops::clear_edit_selection(edit);
     while (available_width(edit) < span_width(edit, edit->first_visible, edit->length)) {
         if (edit->scroll == 0) {
             single_edit_erase(edit, false);
@@ -789,17 +784,12 @@ void single_edit_erase(SingleEdit* edit, bool forward) {
 }
 
 void single_edit_erase_selection(SingleEdit* edit) {
-    int32_t count = edit->selection_end - edit->selection_start;
-    edit->caret = edit->selection_start;
-    for (; count > 0; --count) {
-        single_edit_erase(edit, true);
-    }
-    clear_selection(edit);
+    ops::gui_erase_edit_span(edit, single_edit_erase);
 }
 
 void single_edit_select(SingleEdit* edit, int32_t from, int32_t to) {
     if (from == to) {
-        clear_selection(edit);
+        ops::clear_edit_selection(edit);
         return;
     }
     if (to < from) {
@@ -842,51 +832,13 @@ int32_t single_edit_caret_offset(const SingleEdit* edit) {
 }
 
 void single_edit_move_left(SingleEdit* edit, bool extend) {
-    const int32_t caret = edit->caret;
-    if (caret == 0) {
-        if (!extend) {
-            clear_selection(edit);
-        }
-        return;
-    }
-    if (!extend) {
-        clear_selection(edit);
-        edit->caret = caret - 1;
-    } else if (edit->selection_start != edit->selection_end && edit->selection_start < caret) {
-        edit->caret = caret - 1;
-        edit->selection_end = caret - 1;
-    } else {
-        if (edit->selection_start == edit->selection_end) {
-            edit->selection_end = caret;
-        }
-        edit->caret = caret - 1;
-        edit->selection_start = caret - 1;
-    }
-    adjust_view(edit);
+    if (ops::gui_move_edit_prev(edit, extend))
+        adjust_view(edit);
 }
 
 void single_edit_move_right(SingleEdit* edit, bool extend) {
-    const int32_t caret = edit->caret;
-    if (edit->length <= caret) {
-        if (!extend) {
-            clear_selection(edit);
-        }
-        return;
-    }
-    if (!extend) {
-        clear_selection(edit);
-        edit->caret = caret + 1;
-    } else if (edit->selection_start != edit->selection_end && caret < edit->selection_end) {
-        edit->caret = caret + 1;
-        edit->selection_start = caret + 1;
-    } else {
-        if (edit->selection_start == edit->selection_end) {
-            edit->selection_start = caret;
-        }
-        edit->caret = caret + 1;
-        edit->selection_end = caret + 1;
-    }
-    adjust_view(edit);
+    if (ops::gui_move_edit_next(edit, extend, edit->length))
+        adjust_view(edit);
 }
 
 void single_edit_move_word_left(SingleEdit* edit, bool extend) {
@@ -914,7 +866,7 @@ void single_edit_move_home(SingleEdit* edit, bool extend) {
     const int32_t caret = edit->caret;
     if (caret == 0) {
         if (!extend) {
-            clear_selection(edit);
+            ops::clear_edit_selection(edit);
         }
         return;
     }
@@ -935,12 +887,12 @@ void single_edit_move_end(SingleEdit* edit, bool extend) {
     const int32_t length = edit->length;
     if (caret == length) {
         if (!extend) {
-            clear_selection(edit);
+            ops::clear_edit_selection(edit);
         }
         return;
     }
     if (!extend) {
-        clear_selection(edit);
+        ops::clear_edit_selection(edit);
     } else if (edit->selection_start == edit->selection_end) {
         edit->selection_start = caret;
         edit->selection_end = length;

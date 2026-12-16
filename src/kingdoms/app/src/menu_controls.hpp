@@ -30,6 +30,8 @@ struct FontHostStore;
 
 namespace oa::kingdoms::app {
 
+class MenuInput;
+
 /// The text the main menu puts on its Version control when it opens.
 inline constexpr std::string_view version_text = "v4.0BB";
 
@@ -174,6 +176,7 @@ struct DrawnControls {
 /// @param[in,out] frame the frame the background is already in
 /// @param[in,out] cache the files read so far
 /// @param version the version shown on the main menu
+/// @param[in,out] menu supplies live text and the blink counter when drawing an edit
 /// @return a line per control, or the reason a picture or font could not be
 ///     drawn
 [[nodiscard]] DrawnControls draw_controls(
@@ -181,7 +184,8 @@ struct DrawnControls {
     const oa::formats::gui::Widget& root,
     oa::kingdoms::present::surface::Frame& frame,
     PictureCache& cache,
-    std::string_view version = version_text
+    std::string_view version = version_text,
+    MenuInput* menu = nullptr
 );
 
 /// Counts the installed frames of a picture sequence.

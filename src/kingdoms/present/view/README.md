@@ -38,6 +38,10 @@ Held arrows and the screen edges share one scroll step per axis. A modal
 window blocks both. Manual movement refreshes the radar and clears focus
 even when the map boundary clamps the move back to the current origin.
 
+Ctrl+F5 through Ctrl+F8 store the visible origin in one of four slots.
+F5 through F8 recall the corresponding position and stop tracking. An
+empty slot sounds the selection cue and leaves the view alone.
+
 The four presets keep an origin and a used flag each. The Camera account saves only occupied slots. Loading an unused
 slot clears its used flag and keeps its coordinates. Reset clears the
 entire camera state, including the presets.
