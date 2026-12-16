@@ -8,6 +8,8 @@
 #include "oa/kingdoms/sim/scenario/victory.hpp"
 #include "oa/data/campaign_file.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
+#include <fstream>
 #include <cstring>
 #include "oa/test/game_data.hpp"
 #include <algorithm>
@@ -541,6 +543,224 @@ inline constexpr BookDescriptionCase book_description_cases[] = {
 };
 // End of reference cases ztytqtpxhq.
 // clang-format on
+
+// Reference cases, generated: set zjsztvtnrh, 5 cases. Do not edit by hand.
+enum ProfilePathBuffer : int8_t {
+    profile_path_mission,
+    profile_path_folder,
+    profile_path_profile,
+    profile_path_suffix,
+    profile_path_locale
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ProfilePathRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ProfilePathCase {
+    const char* name{};
+    ProfilePathRef record{};
+    int32_t slot{};
+    ProfilePathRef arg_folder{};
+    ProfilePathRef arg_profile{};
+    ProfilePathRef arg_suffix{};
+    uint8_t folder_text[3]{};
+    uint8_t profile_text[12]{};
+    uint8_t suffix_text[4]{};
+    uint8_t locale_key[3]{};
+    /// Index into profile_path_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into profile_path_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ProfilePathCase profile_path_cases[] = {
+    {"map",
+     {profile_path_mission, 0},
+     6,
+     {profile_path_folder, 0},
+     {profile_path_profile, 0},
+     {profile_path_suffix, 0},
+     {97u, 105u, 0u},
+     {105u, 115u, 108u, 97u, 110u, 100u, 115u, 0u, 0u, 0u, 0u, 0u},
+     {116u, 120u, 116u, 0u},
+     {0u, 0u, 0u},
+     0,
+     14,
+     0,
+     1},
+    {"extension",
+     {profile_path_mission, 0},
+     6,
+     {profile_path_folder, 0},
+     {profile_path_profile, 0},
+     {profile_path_suffix, 0},
+     {97u, 105u, 0u},
+     {102u, 111u, 114u, 116u, 46u, 118u, 50u, 46u, 97u, 105u, 0u, 0u},
+     {116u, 120u, 116u, 0u},
+     {0u, 0u, 0u},
+     14,
+     14,
+     1,
+     1},
+    {"default",
+     {profile_path_mission, 0},
+     6,
+     {profile_path_folder, 0},
+     {profile_path_profile, 0},
+     {profile_path_suffix, 0},
+     {97u, 105u, 0u},
+     {100u, 101u, 102u, 97u, 117u, 108u, 116u, 0u, 0u, 0u, 0u, 0u},
+     {116u, 120u, 116u, 0u},
+     {0u, 0u, 0u},
+     28,
+     14,
+     2,
+     1},
+    {"localized",
+     {profile_path_mission, 0},
+     6,
+     {profile_path_folder, 0},
+     {profile_path_profile, 0},
+     {profile_path_suffix, 0},
+     {97u, 105u, 0u},
+     {105u, 115u, 108u, 97u, 110u, 100u, 115u, 0u, 0u, 0u, 0u, 0u},
+     {116u, 120u, 116u, 0u},
+     {100u, 101u, 0u},
+     42,
+     17,
+     3,
+     2},
+    {"unavailable",
+     {profile_path_mission, 0},
+     6,
+     {profile_path_folder, 0},
+     {profile_path_profile, 0},
+     {profile_path_suffix, 0},
+     {97u, 105u, 0u},
+     {105u, 115u, 108u, 97u, 110u, 100u, 115u, 0u, 0u, 0u, 0u, 0u},
+     {116u, 120u, 116u, 0u},
+     {100u, 101u, 0u},
+     59,
+     14,
+     5,
+     2},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct ProfilePathChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr ProfilePathChange profile_path_changes[] = {
+    {profile_path_mission, 1796, 0x61}, {profile_path_mission, 1797, 0x69},
+    {profile_path_mission, 1798, 0x5c}, {profile_path_mission, 1799, 0x69},
+    {profile_path_mission, 1800, 0x73}, {profile_path_mission, 1801, 0x6c},
+    {profile_path_mission, 1802, 0x61}, {profile_path_mission, 1803, 0x6e},
+    {profile_path_mission, 1804, 0x64}, {profile_path_mission, 1805, 0x73},
+    {profile_path_mission, 1806, 0x2e}, {profile_path_mission, 1807, 0x74},
+    {profile_path_mission, 1808, 0x78}, {profile_path_mission, 1809, 0x74},
+    {profile_path_mission, 1796, 0x61}, {profile_path_mission, 1797, 0x69},
+    {profile_path_mission, 1798, 0x5c}, {profile_path_mission, 1799, 0x66},
+    {profile_path_mission, 1800, 0x6f}, {profile_path_mission, 1801, 0x72},
+    {profile_path_mission, 1802, 0x74}, {profile_path_mission, 1803, 0x2e},
+    {profile_path_mission, 1804, 0x76}, {profile_path_mission, 1805, 0x32},
+    {profile_path_mission, 1806, 0x2e}, {profile_path_mission, 1807, 0x74},
+    {profile_path_mission, 1808, 0x78}, {profile_path_mission, 1809, 0x74},
+    {profile_path_mission, 1796, 0x61}, {profile_path_mission, 1797, 0x69},
+    {profile_path_mission, 1798, 0x5c}, {profile_path_mission, 1799, 0x64},
+    {profile_path_mission, 1800, 0x65}, {profile_path_mission, 1801, 0x66},
+    {profile_path_mission, 1802, 0x61}, {profile_path_mission, 1803, 0x75},
+    {profile_path_mission, 1804, 0x6c}, {profile_path_mission, 1805, 0x74},
+    {profile_path_mission, 1806, 0x2e}, {profile_path_mission, 1807, 0x74},
+    {profile_path_mission, 1808, 0x78}, {profile_path_mission, 1809, 0x74},
+    {profile_path_mission, 1796, 0x61}, {profile_path_mission, 1797, 0x69},
+    {profile_path_mission, 1798, 0x5c}, {profile_path_mission, 1799, 0x69},
+    {profile_path_mission, 1800, 0x73}, {profile_path_mission, 1801, 0x6c},
+    {profile_path_mission, 1802, 0x61}, {profile_path_mission, 1803, 0x6e},
+    {profile_path_mission, 1804, 0x64}, {profile_path_mission, 1805, 0x73},
+    {profile_path_mission, 1806, 0x5f}, {profile_path_mission, 1807, 0x64},
+    {profile_path_mission, 1808, 0x65}, {profile_path_mission, 1809, 0x2e},
+    {profile_path_mission, 1810, 0x74}, {profile_path_mission, 1811, 0x78},
+    {profile_path_mission, 1812, 0x74}, {profile_path_mission, 1796, 0x61},
+    {profile_path_mission, 1797, 0x69}, {profile_path_mission, 1798, 0x5c},
+    {profile_path_mission, 1799, 0x69}, {profile_path_mission, 1800, 0x73},
+    {profile_path_mission, 1801, 0x6c}, {profile_path_mission, 1802, 0x61},
+    {profile_path_mission, 1803, 0x6e}, {profile_path_mission, 1804, 0x64},
+    {profile_path_mission, 1805, 0x73}, {profile_path_mission, 1806, 0x2e},
+    {profile_path_mission, 1807, 0x74}, {profile_path_mission, 1808, 0x78},
+    {profile_path_mission, 1809, 0x74},
+};
+
+enum ProfilePathCalled : uint8_t { profile_path_calls_language, profile_path_calls_size };
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ProfilePathCall {
+    ProfilePathCalled called{};
+    uint8_t argument_count{};
+    ProfilePathRef arguments[1]{};
+    ProfilePathRef result{};
+};
+
+inline constexpr ProfilePathCall profile_path_calls[] = {
+    {profile_path_calls_language, 0, {}, {-1, 0}},
+    {profile_path_calls_language, 0, {}, {-1, 0}},
+    {profile_path_calls_language, 0, {}, {-1, 0}},
+    {profile_path_calls_language, 0, {}, {profile_path_locale, 0}},
+    {profile_path_calls_size, 1, {{-2, 0}}, {-1, 15}},
+    {profile_path_calls_language, 0, {}, {profile_path_locale, 0}},
+    {profile_path_calls_size, 1, {{-2, 0}}, {-1, 0}},
+};
+// End of reference cases zjsztvtnrh.
+
+/// Checks the packed mission path, including localized profiles and the base fallback.
+void check_computer_profiles() {
+    using namespace oa::kingdoms::app;
+    for (const auto& row : profile_path_cases) {
+        const auto folder = oa::test::make_scratch_directory("kingdoms-profile");
+        const auto calls = std::span{profile_path_calls}.subspan(row.first_call, row.call_count);
+        OA_CHECK(calls.front().called == profile_path_calls_language);
+        const auto* language = reinterpret_cast<const char*>(row.locale_key);
+        if (*language) {
+            OA_CHECK(calls.size() == 2 && calls.back().called == profile_path_calls_size);
+            std::filesystem::create_directory(folder / "ai");
+            std::ofstream(folder / "ai" / "islands_de.txt", std::ios::binary)
+                << std::string(static_cast<size_t>(calls.back().result.offset), ' ');
+        }
+        CampaignFile::Mission mission{};
+        std::array<std::byte, sizeof mission> expected{};
+        for (const auto& change :
+             std::span{profile_path_changes}.subspan(row.first_change, row.change_count)) {
+            OA_CHECK(change.buffer == profile_path_mission);
+            expected.at(change.offset) = static_cast<std::byte>(change.value);
+        }
+        const auto* name = reinterpret_cast<const char*>(row.profile_text);
+        {
+            oa::AssetStore store(folder);
+            OA_CHECK(set_computer_profile(mission, store, name, language));
+            OA_CHECK(std::memcmp(&mission, expected.data(), sizeof mission) == 0);
+            if (std::string_view(name) == "default") {
+                mission = {};
+                OA_CHECK(set_computer_profile(mission, store, "", language));
+                OA_CHECK(std::memcmp(&mission, expected.data(), sizeof mission) == 0);
+            }
+            OA_CHECK(set_computer_profile(mission, store, std::string(248, 'x'), language));
+            OA_CHECK(std::strlen(mission.strings[row.slot]) == 255);
+            const auto prior = mission;
+            OA_CHECK(!set_computer_profile(mission, store, std::string(249, 'x'), language));
+            OA_CHECK(std::memcmp(&mission, &prior, sizeof mission) == 0);
+        }
+        std::filesystem::remove_all(folder);
+    }
+}
 
 void check_book_fields() {
     using oa::kingdoms::app::CampaignFile;
@@ -2082,6 +2302,7 @@ int main(int argc, char** argv) {
     darien::check_triggers();
     darien::check_well();
     darien::check_defeat();
+    check_computer_profiles();
     check_book_fields();
     check_book_change();
     check_captions();

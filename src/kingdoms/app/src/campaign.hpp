@@ -82,6 +82,19 @@ struct CampaignFile {
     CampaignFile& operator=(const CampaignFile&) = delete;
 };
 
+/// Sets the computer player's mission path from the map's AIProfile.
+/// @param[out] mission receives the selected profile
+/// @param store mounted game files
+/// @param name profile name from Map Data, empty for the default
+/// @param language current interface language, empty for the base file
+/// @return false if the path cannot fit in the mission
+[[nodiscard]] bool set_computer_profile(
+    CampaignFile::Mission& mission,
+    const AssetStore& store,
+    std::string_view name,
+    const char* language
+);
+
 struct MatchMove;
 
 /// Locates a mission in the installed books without changing the visible page.

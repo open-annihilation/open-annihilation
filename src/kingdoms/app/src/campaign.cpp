@@ -66,6 +66,18 @@ std::string_view contents(const AssetData& data) {
     return {reinterpret_cast<const char*>(data.bytes.data()), data.bytes.size()};
 }
 
+/// Prefers a nonempty language-specific file beside the base mission asset.
+std::string mission_asset(
+    const AssetStore& store, const char* language, const std::string& stem, const char* suffix
+) {
+    if (*language) {
+        const auto local = stem + "_" + language + suffix;
+        if (store.file_size(local))
+            return local;
+    }
+    return stem + suffix;
+}
+
 /// The table names the mission definition. The numbered paths hold the
 /// campaign itself, its terrain, script, briefing, unit list and movies.
 struct BookSource {
@@ -88,20 +100,13 @@ struct BookSource {
         mission.after_kingdom = 0;
     }
 
-    std::string path(std::string stem, const char* suffix) const {
-        if (catalogue.language[0]) {
-            const auto local = stem + "_" + catalogue.language + suffix;
-            if (store.file_size(local))
-                return local;
-        }
-        return stem + suffix;
-    }
-
     void resolve(CampaignFile& file) const {
         const std::string name(file.record.campaign_name);
         oa::base::text::copy_terminated(
             file.paths[campaign_slot],
-            path("camps/" + name.substr(0, name.find_last_of('.')), ".tdf")
+            mission_asset(
+                store, catalogue.language, "camps/" + name.substr(0, name.find_last_of('.')), ".tdf"
+            )
         );
     }
 
@@ -164,7 +169,7 @@ struct BookSource {
         const std::string name(chapter);
         const auto stem = name.substr(0, name.find_last_of('.'));
         const auto assign = [&](size_t slot, const std::string& base, const char* suffix) {
-            const auto resolved = path(base, suffix);
+            const auto resolved = mission_asset(store, catalogue.language, base, suffix);
             if (resolved.size() >= sizeof mission.strings[slot])
                 failure = "Mission path too long.";
             else
@@ -182,6 +187,23 @@ struct BookSource {
     }
 };
 } // namespace
+
+bool set_computer_profile(
+    CampaignFile::Mission& mission,
+    const AssetStore& store,
+    std::string_view name,
+    const char* language
+) {
+    constexpr size_t profile_slot = 6;
+    if (name.empty())
+        name = "default";
+    const auto stem = "ai\\" + std::string(name.substr(0, name.find_last_of('.')));
+    const auto path = mission_asset(store, language, stem, ".txt");
+    if (path.size() >= sizeof mission.strings[profile_slot])
+        return false;
+    oa::base::text::copy_terminated(mission.strings[profile_slot], path);
+    return true;
+}
 
 /// Keeps localized labels alive while the player turns pages.
 struct Campaign::Labels {

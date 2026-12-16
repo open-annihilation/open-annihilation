@@ -12655,6 +12655,10 @@ std::string check_match(
             return error;
     }
     setup->battle_labels.load(store, language.c_str());
+    if (!set_computer_profile(
+            selected, store, metadata.kingdoms_map->ai_profile, setup->battle_labels.language
+        ))
+        return "Computer profile path too long.";
     LoadDialog loading(
         store,
         setup->battle_labels,
