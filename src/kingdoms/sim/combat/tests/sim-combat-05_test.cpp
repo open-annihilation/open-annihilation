@@ -4514,7 +4514,7 @@ inline constexpr QuakePulseCall quake_pulse_calls[] = {
 };
 // End of reference cases xjzpxhsvsj.
 
-// Reference cases, generated: set yxntktvtyp, 12 cases. Do not edit by hand.
+// Reference cases, generated: set nztygyxsym, 13 cases. Do not edit by hand.
 enum QuakeStepBuffer : int8_t {
     quake_step_game,
     quake_step_behavior,
@@ -4767,6 +4767,39 @@ inline constexpr QuakeStepCase quake_step_cases[] = {
      12,
      6,
      2},
+    {"last_frame",
+     {quake_step_behavior, 0},
+     {quake_step_shot, 0},
+     39u,
+     90,
+     90,
+     71u,
+     16777216u,
+     33u,
+     {quake_step_unit, 0},
+     2490469,
+     4390868,
+     1376433,
+     786445,
+     4653153,
+     2818032,
+     71u,
+     0u,
+     0u,
+     39u,
+     {quake_step_spell, 0},
+     -122899,
+     71013,
+     46301,
+     0u,
+     181333u,
+     2,
+     30,
+     {quake_step_game, 0},
+     65,
+     13,
+     8,
+     2},
     {"late",
      {quake_step_behavior, 0},
      {quake_step_shot, 0},
@@ -4796,9 +4829,9 @@ inline constexpr QuakeStepCase quake_step_cases[] = {
      2,
      30,
      {quake_step_game, 0},
-     65,
+     78,
      12,
-     8,
+     10,
      2},
     {"wrap",
      {quake_step_behavior, 0},
@@ -4829,9 +4862,9 @@ inline constexpr QuakeStepCase quake_step_cases[] = {
      2,
      30,
      {quake_step_game, 0},
-     77,
+     90,
      12,
-     10,
+     12,
      1},
     {"early",
      {quake_step_behavior, 0},
@@ -4862,9 +4895,9 @@ inline constexpr QuakeStepCase quake_step_cases[] = {
      2,
      30,
      {quake_step_game, 0},
-     89,
+     102,
      0,
-     11,
+     13,
      1},
     {"shock",
      {quake_step_behavior, 0},
@@ -4895,9 +4928,9 @@ inline constexpr QuakeStepCase quake_step_cases[] = {
      2,
      30,
      {quake_step_game, 0},
-     89,
+     102,
      0,
-     12,
+     14,
      2},
     {"again",
      {quake_step_behavior, 0},
@@ -4928,9 +4961,9 @@ inline constexpr QuakeStepCase quake_step_cases[] = {
      2,
      30,
      {quake_step_game, 0},
-     89,
+     102,
      0,
-     14,
+     16,
      2},
     {"finish",
      {quake_step_behavior, 0},
@@ -4961,9 +4994,9 @@ inline constexpr QuakeStepCase quake_step_cases[] = {
      2,
      30,
      {quake_step_game, 0},
-     89,
+     102,
      0,
-     16,
+     18,
      1},
 };
 
@@ -4999,12 +5032,16 @@ inline constexpr QuakeStepChange quake_step_changes[] = {
     {quake_step_shot, 108, 0x81}, {quake_step_shot, 112, 0xdb}, {quake_step_shot, 4, 0x0d},
     {quake_step_shot, 6, 0x0c},   {quake_step_shot, 8, 0x61},   {quake_step_shot, 9, 0x00},
     {quake_step_shot, 10, 0x47},  {quake_step_shot, 12, 0xf0},  {quake_step_shot, 13, 0xff},
-    {quake_step_shot, 14, 0x2a},  {quake_step_shot, 68, 0x00},  {quake_step_shot, 104, 0x28},
-    {quake_step_shot, 108, 0x82}, {quake_step_shot, 112, 0xdc}, {quake_step_shot, 4, 0xee},
-    {quake_step_shot, 5, 0x1f},   {quake_step_shot, 6, 0xfe},   {quake_step_shot, 7, 0x7f},
-    {quake_step_shot, 8, 0x64},   {quake_step_shot, 9, 0x15},   {quake_step_shot, 10, 0x01},
-    {quake_step_shot, 11, 0x80},  {quake_step_shot, 12, 0xd5},  {quake_step_shot, 13, 0xb4},
-    {quake_step_shot, 14, 0x00},  {quake_step_shot, 15, 0x80},
+    {quake_step_shot, 14, 0x2a},  {quake_step_shot, 60, 0x01},  {quake_step_shot, 68, 0x00},
+    {quake_step_shot, 104, 0x27}, {quake_step_shot, 108, 0x81}, {quake_step_shot, 112, 0xdb},
+    {quake_step_shot, 4, 0x0d},   {quake_step_shot, 6, 0x0c},   {quake_step_shot, 8, 0x61},
+    {quake_step_shot, 9, 0x00},   {quake_step_shot, 10, 0x47},  {quake_step_shot, 12, 0xf0},
+    {quake_step_shot, 13, 0xff},  {quake_step_shot, 14, 0x2a},  {quake_step_shot, 68, 0x00},
+    {quake_step_shot, 104, 0x28}, {quake_step_shot, 108, 0x82}, {quake_step_shot, 112, 0xdc},
+    {quake_step_shot, 4, 0xee},   {quake_step_shot, 5, 0x1f},   {quake_step_shot, 6, 0xfe},
+    {quake_step_shot, 7, 0x7f},   {quake_step_shot, 8, 0x64},   {quake_step_shot, 9, 0x15},
+    {quake_step_shot, 10, 0x01},  {quake_step_shot, 11, 0x80},  {quake_step_shot, 12, 0xd5},
+    {quake_step_shot, 13, 0xb4},  {quake_step_shot, 14, 0x00},  {quake_step_shot, 15, 0x80},
 };
 
 enum QuakeStepCalled : uint8_t {
@@ -5037,6 +5074,8 @@ inline constexpr QuakeStepCall quake_step_calls[] = {
     {quake_step_calls_advance, 1, {{quake_step_shot, 60}}, {-1, 0}},
     {quake_step_calls_begin, 2, {{quake_step_behavior, 0}, {quake_step_shot, 0}}, {-1, 0}},
     {quake_step_calls_advance, 1, {{quake_step_shot, 60}}, {-1, 0}},
+    {quake_step_calls_begin, 2, {{quake_step_behavior, 0}, {quake_step_shot, 0}}, {-1, 0}},
+    {quake_step_calls_advance, 1, {{quake_step_shot, 60}}, {-1, 0}},
     {quake_step_calls_rings, 2, {{quake_step_behavior, 0}, {quake_step_shot, 0}}, {-1, 0}},
     {quake_step_calls_rings, 2, {{quake_step_behavior, 0}, {quake_step_shot, 0}}, {-1, 0}},
     {quake_step_calls_impact,
@@ -5050,7 +5089,7 @@ inline constexpr QuakeStepCall quake_step_calls[] = {
      {-1, 0}},
     {quake_step_calls_release, 1, {{quake_step_shot, 0}}, {-1, 0}},
 };
-// End of reference cases yxntktvtyp.
+// End of reference cases nztygyxsym.
 
 /// Builds the complete expected record from the bytes that changed.
 template <class Record>
@@ -6157,6 +6196,7 @@ void test_earthquake() {
     }
     for (const auto& c : quake_step_cases) {
         Fixture f;
+        f.clear = std::string_view(c.name) == "last_frame";
         quake_impacts(f);
         f.game->sim_tick = c.game_tick;
         f.owner.flags = c.unit_flags;
