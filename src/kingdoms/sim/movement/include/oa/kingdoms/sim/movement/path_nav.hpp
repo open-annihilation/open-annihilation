@@ -180,10 +180,7 @@ inline constexpr int32_t path_dword_clear = 0;
 #pragma pack(push, 1)
 
 /// One stored point: horizontal, then vertical.
-struct PathWaypoint {
-    int16_t x{};
-    int16_t z{};
-};
+using PathWaypoint = GoalCell;
 
 OA_ASSERT_SIZE(PathWaypoint, 4);
 OA_ASSERT_OFFSET(PathWaypoint, x, 0);

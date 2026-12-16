@@ -451,8 +451,11 @@ walk_at(const SearchCaller& caller, int32_t seat, const char* routine) {
     return walk;
 }
 
-[[nodiscard]] const SeatChoice&
-choice_at(const SeatWalk& walk, oa_ref32 slot, const char* routine) {
+/// Reads a choice only when its unit is visited, including on a resumed search.
+[[nodiscard]] SeatChoice
+choice_at(const SearchCaller& caller, const SeatWalk& walk, oa_ref32 slot, const char* routine) {
+    if (caller.resolve)
+        return caller.resolve(caller.context, caller.units.begin[slot]);
     const auto index = slot - walk.first_slot;
     if (index >= walk.choices.size()) {
         missing_record(routine, "seat choices");
@@ -831,10 +834,12 @@ void path_prepare_search(
     search.footprint = choice.motion->movement_class;
     search.start_x = unit.cell[0];
     search.start_y = unit.cell[1];
-    // No declared function primes the footprint from the retry.
+    auto prepared = caller;
+    if (caller.prepare)
+        caller.prepare(caller.context, unit, choice, search.retry == retry_give_up, prepared);
     clear_marked(search, cells, touched);
     int32_t best = distance_sentinel;
-    for (const PathWaypoint& probe : caller.probes) {
+    for (const PathWaypoint& probe : prepared.probes) {
         const int32_t px = probe.x;
         const int32_t py = probe.z;
         path_mark_cell(
@@ -849,7 +854,7 @@ void path_prepare_search(
             search.goal_y = py;
         }
     }
-    if (caller.start_blocked != 0) {
+    if (prepared.start_blocked != 0) {
         note_goal(caller, static_cast<uint32_t>(note_blocked), routine);
         store_corners(caller, choice, nullptr, 0, routine);
         path_release_search(
@@ -1021,16 +1026,68 @@ void give_up(
     path_release_search(search, unit, choice.motion, choice.footprint_class, choice.class_grid);
 }
 
+/// Shares the selected unit and its goal between the cell walk and the open list.
+struct SeedStep {
+    const SearchCaller& caller;
+    const TerrainClassHooks& terrain;
+    KingdomsUnit* unit{};
+    const SeatChoice& choice;
+    std::span<map::SearchCell> cells{};
+
+    /// Routes the cell walk's completion through the same waypoint and release operations.
+    map::SearchHooks hooks() {
+        map::SearchHooks result{};
+        result.context = this;
+        result.held = caller.held;
+        result.held_call = [](void* context, void* held, uint32_t x, uint32_t z) {
+            const auto& links = static_cast<SeedStep*>(context)->caller.held_hooks;
+            return map::forward_held_call(held, x, z, links);
+        };
+        result.cell_passability =
+            [](void* context, map::PathSearch& search, int32_t x, int32_t z, int32_t direction) {
+                const auto& links = static_cast<SeedStep*>(context)->terrain;
+                if (!links.terrain_class)
+                    not_implemented("terrain_class");
+                return static_cast<uint32_t>(
+                    links.terrain_class(links.context, search, x, z, direction)
+                );
+            };
+        result.mark_mover = [](void* context, void*, uint32_t flag) {
+            note_goal(static_cast<SeedStep*>(context)->caller, flag, "path_seed_search_node");
+        };
+        result.walk_path = [](void* context, map::PathSearch& search, uint32_t mode) {
+            const auto& step = *static_cast<SeedStep*>(context);
+            path_trace_waypoints(search, step.cells, step.unit, step.choice, mode, step.caller);
+        };
+        result.close_waypoints = [](void* context, map::PathSearch&, int32_t, int32_t) {
+            const auto& step = *static_cast<SeedStep*>(context);
+            store_corners(step.caller, step.choice, nullptr, 0, "path_seed_search_node");
+        };
+        result.clear_path = [](void* context, map::PathSearch& search) {
+            const auto& step = *static_cast<SeedStep*>(context);
+            const auto& selected = step.choice;
+            path_release_search(
+                search, step.unit, selected.motion, selected.footprint_class, selected.class_grid
+            );
+        };
+        return result;
+    }
+};
+
 void run_phase(
     map::PathSearch& search,
     SearchStores& stores,
     bool& worked,
-    const SearchCaller& caller,
+    SearchCaller caller,
     const TerrainClassHooks& terrain,
     KingdomsUnit* unit,
     const SeatChoice& choice,
     const char* routine
 ) {
+    if (choice.path) {
+        caller.navigator = choice.path;
+        caller.held = choice.path;
+    }
     if (search.stage == 0) {
         search.work_spent = prepare_work;
         search.stage = 1;
@@ -1044,6 +1101,7 @@ void run_phase(
         if (choice.definition == nullptr) {
             missing_record(routine, "definition");
         }
+        SeedStep step{caller, terrain, unit, choice, stores.cells};
         map::path_seed_search_node(
             search,
             *caller.game,
@@ -1053,7 +1111,7 @@ void run_phase(
             stores.heap,
             unit,
             choice.definition,
-            caller.seed_hooks
+            step.hooks()
         );
         return;
     }
@@ -1119,15 +1177,16 @@ void visit_seat(
     if (unit->motion == 0) {
         return;
     }
-    const SeatChoice& choice = choice_at(walk, search.unit_cursor[seat], routine);
+    const SeatChoice& choice = choice_at(caller, walk, search.unit_cursor[seat], routine);
     if (choice.motion == nullptr) {
         missing_record(routine, "motion");
     }
     if (choice.motion->movement_class == 0) {
         return;
     }
-    search.goal_slot = choice.goal;
-    if (choice.goal == 0) {
+    search.goal_slot =
+        choice.path && !path_claim_search(*choice.path, caller.game->sim_tick) ? 0 : choice.goal;
+    if (search.goal_slot == 0) {
         return;
     }
     worked = true;
@@ -1186,7 +1245,7 @@ void path_advance_seat_searches(
         if (!choose_unit) {
             const SeatWalk& walk = walk_at(caller, search.seat_cursor, routine);
             KingdomsUnit* const held = unit_at(caller.units, walk, search.unit_slot, routine);
-            const SeatChoice& choice = choice_at(walk, search.unit_slot, routine);
+            const SeatChoice& choice = choice_at(caller, walk, search.unit_slot, routine);
             const bool alive = (held->flags & OA_KINGDOMS_UNIT_ALIVE) != 0;
             const bool on_hold = (held->flags & unit_path_hold) != 0;
             if (!alive || on_hold) {

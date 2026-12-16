@@ -69,8 +69,8 @@ struct GridReleaseHooks {
 
 /// What the caller resolved for one unit a seat may select.
 ///
-/// `goal` is the goal token. 0 means the unit has no goal. `navigator` is the
-/// word stored on the search for that goal. `motion` is the unit's motion.
+/// `goal` names the path that can claim the search. `navigator` names its
+/// destination. `motion` is the unit's motion.
 /// `footprint_class` is the class `motion.movement_class` names. `seat` is
 /// the unit's seat.
 struct SeatChoice {
@@ -81,6 +81,8 @@ struct SeatChoice {
     data::defs_movement::MovementClass* footprint_class{};
     ClassGrid* class_grid{};
     const KingdomsPlayer* seat{};
+    /// A live path must claim its turn. A preselected choice already holds its result.
+    Navigator* path{};
 };
 
 /// Inclusive range in the match's unit window. Choice zero belongs to
@@ -106,7 +108,11 @@ struct SearchCaller {
     NavigatorHooks navigator_hooks{};
     void* held{};
     map::HeldCallHooks held_hooks{};
-    map::SearchHooks seed_hooks{};
+    void* context{};
+    /// Resolves the current unit in a live pool. Null uses the seat's resolved choices.
+    SeatChoice (*resolve)(void*, KingdomsUnit&){};
+    /// Refreshes the class grid and samples the goal. Null uses the supplied probe span.
+    void (*prepare)(void*, KingdomsUnit&, const SeatChoice&, bool, SearchCaller&){};
     std::span<const PathWaypoint> probes{};
     int32_t start_blocked{};
     const KingdomsGame* game{};

@@ -6872,6 +6872,281 @@ struct AdvanceRig {
     }
 };
 
+// Reference cases, generated: set tgnxpqmmgp, 3 cases. Do not edit by hand.
+enum SeatClaimBuffer : int8_t {
+    seat_claim_search,
+    seat_claim_game,
+    seat_claim_unit,
+    seat_claim_holder,
+    seat_claim_modulus_owner,
+    seat_claim_motion,
+    seat_claim_path
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SeatClaimRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SeatClaimCase {
+    const char* name{};
+    SeatClaimRef search_ref{};
+    int32_t divisor{};
+    SeatClaimRef search_unit_ptr{};
+    SeatClaimRef search_goal{};
+    uint8_t search_seat_cursor{};
+    SeatClaimRef search_cursor0{};
+    int32_t search_numerator{};
+    uint32_t search_stamp0{};
+    int32_t search_pass_count{};
+    int32_t search_work_spent{};
+    int32_t search_worked{};
+    uint32_t game_tick{};
+    uint16_t game_players{};
+    int32_t game_p0_occupied{};
+    SeatClaimRef game_p0_begin{};
+    SeatClaimRef game_p0_end{};
+    uint8_t game_p0_live{};
+    uint8_t game_p0_status{};
+    uint8_t game_p0_index{};
+    int32_t game_p1_occupied{};
+    uint8_t game_p1_live{};
+    uint8_t game_p1_status{};
+    uint8_t game_p1_index{};
+    uint32_t unit_flags{};
+    uint32_t unit_second_flags{};
+    SeatClaimRef unit_second_motion{};
+    SeatClaimRef holder_owner{};
+    int32_t modulus_owner_modulus{};
+    SeatClaimRef motion_path{};
+    uint32_t motion_move_class{};
+    uint32_t path_stamp{};
+    uint8_t path_flags{};
+    SeatClaimRef game_ptr{};
+    int32_t active0{};
+    int32_t active1{};
+    SeatClaimRef holder_ptr{};
+    bool active0_written{};
+    int32_t active0_after{};
+    bool active1_written{};
+    int32_t active1_after{};
+    /// Index into seat_claim_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr SeatClaimCase seat_claim_cases[] = {
+    {"due",
+     {seat_claim_search, 0},
+     1,
+     {-1, 0},
+     {-1, 0},
+     9u,
+     {seat_claim_unit, 0},
+     5,
+     0u,
+     0,
+     0,
+     0,
+     100u,
+     1u,
+     1,
+     {seat_claim_unit, 0},
+     {seat_claim_unit, 46488},
+     1u,
+     3u,
+     0u,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     {seat_claim_motion, 0},
+     {seat_claim_modulus_owner, 0},
+     150,
+     {seat_claim_path, 0},
+     1u,
+     85u,
+     2u,
+     {seat_claim_game, 0},
+     1,
+     0,
+     {seat_claim_holder, 0},
+     false,
+     0,
+     false,
+     0,
+     0,
+     22},
+    {"waiting",
+     {seat_claim_search, 0},
+     1,
+     {-1, 0},
+     {-1, 0},
+     9u,
+     {seat_claim_unit, 0},
+     5,
+     0u,
+     0,
+     0,
+     0,
+     100u,
+     1u,
+     1,
+     {seat_claim_unit, 0},
+     {seat_claim_unit, 46488},
+     1u,
+     3u,
+     0u,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     {seat_claim_motion, 0},
+     {seat_claim_modulus_owner, 0},
+     150,
+     {seat_claim_path, 0},
+     1u,
+     86u,
+     2u,
+     {seat_claim_game, 0},
+     1,
+     0,
+     {seat_claim_holder, 0},
+     false,
+     0,
+     false,
+     0,
+     22,
+     13},
+    {"uncounted",
+     {seat_claim_search, 0},
+     1,
+     {-1, 0},
+     {-1, 0},
+     9u,
+     {seat_claim_unit, 0},
+     5,
+     0u,
+     0,
+     0,
+     0,
+     100u,
+     1u,
+     1,
+     {seat_claim_unit, 0},
+     {seat_claim_unit, 46488},
+     1u,
+     3u,
+     0u,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     16777216u,
+     {seat_claim_motion, 0},
+     {seat_claim_modulus_owner, 0},
+     150,
+     {seat_claim_path, 0},
+     1u,
+     85u,
+     1u,
+     {seat_claim_game, 0},
+     1,
+     0,
+     {seat_claim_holder, 0},
+     false,
+     0,
+     false,
+     0,
+     35,
+     13},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SeatClaimChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SeatClaimChange seat_claim_changes[] = {
+    {seat_claim_search, 72, 0x07},  {seat_claim_search, 88, 0x38},  {seat_claim_search, 89, 0xb4},
+    {seat_claim_search, 90, 0x01},  {seat_claim_search, 91, 0x38},  {seat_claim_search, 101, 0x6d},
+    {seat_claim_search, 102, 0x02}, {seat_claim_search, 103, 0x38}, {seat_claim_search, 276, 0x00},
+    {seat_claim_search, 277, 0x38}, {seat_claim_search, 278, 0xb4}, {seat_claim_search, 317, 0xfe},
+    {seat_claim_search, 318, 0xff}, {seat_claim_search, 319, 0xff}, {seat_claim_search, 320, 0xff},
+    {seat_claim_search, 357, 0xfe}, {seat_claim_search, 358, 0xff}, {seat_claim_search, 359, 0xff},
+    {seat_claim_search, 360, 0xff}, {seat_claim_search, 413, 0x01}, {seat_claim_search, 417, 0x01},
+    {seat_claim_path, 272, 0x64},   {seat_claim_search, 72, 0x07},  {seat_claim_search, 276, 0x00},
+    {seat_claim_search, 277, 0x38}, {seat_claim_search, 278, 0xb4}, {seat_claim_search, 317, 0xfe},
+    {seat_claim_search, 318, 0xff}, {seat_claim_search, 319, 0xff}, {seat_claim_search, 320, 0xff},
+    {seat_claim_search, 357, 0xfe}, {seat_claim_search, 358, 0xff}, {seat_claim_search, 359, 0xff},
+    {seat_claim_search, 360, 0xff}, {seat_claim_search, 413, 0x01}, {seat_claim_search, 72, 0x07},
+    {seat_claim_search, 276, 0x00}, {seat_claim_search, 277, 0x38}, {seat_claim_search, 278, 0xb4},
+    {seat_claim_search, 317, 0xfe}, {seat_claim_search, 318, 0xff}, {seat_claim_search, 319, 0xff},
+    {seat_claim_search, 320, 0xff}, {seat_claim_search, 357, 0xfe}, {seat_claim_search, 358, 0xff},
+    {seat_claim_search, 359, 0xff}, {seat_claim_search, 360, 0xff}, {seat_claim_search, 413, 0x01},
+};
+// End of reference cases tgnxpqmmgp.
+
+/// A single visit can claim the second unit but cannot yet begin its route.
+void check_live_path_claims() {
+    for (const auto& row : seat_claim_cases) {
+        AdvanceRig rig{};
+        auto& player = rig.game->players[0];
+        player.status = row.game_p0_status;
+        player.units_live = row.game_p0_live;
+        rig.game->sim_tick = row.game_tick;
+        rig.search.share_numerator = row.search_numerator;
+        rig.search.seat_cursor = row.search_seat_cursor;
+        rig.search.unit_cursor[0] = 1;
+        rig.caller.visit_modulus = row.modulus_owner_modulus;
+        std::vector<KingdomsUnit> units(static_cast<size_t>(row.modulus_owner_modulus) + 1);
+        rig.caller.units = {units.data(), &units.back()};
+        rig.walks[0] = SeatWalk{1, static_cast<oa_ref32>(row.modulus_owner_modulus), {}};
+        units[2].flags = row.unit_second_flags;
+        units[2].motion = 1;
+        rig.motion.movement_class = row.motion_move_class;
+        Navigator path{};
+        path.flags = row.path_flags;
+        path.stamp = row.path_stamp;
+        rig.choice.path = &path;
+        rig.choice.goal = 1;
+        rig.caller.context = &rig;
+        rig.caller.resolve = [](void* context, KingdomsUnit& unit) {
+            auto& test = *static_cast<AdvanceRig*>(context);
+            OA_CHECK(&unit == test.caller.units.begin + 2);
+            return test.choice;
+        };
+        auto expected = rig.search;
+        auto expected_path = path;
+        const std::span<std::byte> search_bytes = std::as_writable_bytes(std::span{&expected, 1});
+        const std::span<std::byte> path_bytes =
+            std::as_writable_bytes(std::span{&expected_path, 1});
+        for (const auto& change :
+             std::span{seat_claim_changes}.subspan(row.first_change, row.change_count)) {
+            auto bytes = change.buffer == seat_claim_search ? search_bytes : path_bytes;
+            OA_CHECK(change.buffer == seat_claim_search || change.buffer == seat_claim_path);
+            OA_CHECK(change.offset < bytes.size());
+            bytes[change.offset] = static_cast<std::byte>(change.value);
+        }
+        // The cursor advanced one unit. The only local path occupies slot one.
+        expected.unit_cursor[0] = 2;
+        expected.unit_slot = expected.unit_slot ? 2u : 0u;
+        expected.goal_slot = expected.goal_slot ? 1u : 0u;
+        rig.go();
+        OA_CHECK(std::memcmp(&expected, &rig.search, sizeof expected) == 0);
+        OA_CHECK(std::memcmp(&expected_path, &path, sizeof path) == 0);
+    }
+}
+
 void check_budget_edges() {
     auto game = std::make_unique<KingdomsGame>();
     game->sim_tick = 50;
@@ -7119,6 +7394,404 @@ void check_seat_edges() {
     OA_CHECK(idle.search.work_budget == 0);
 }
 
+// Reference cases, generated: set rkmnjgpgqm, 2 cases. Do not edit by hand.
+enum SeedBuffer : int8_t {
+    seed_search,
+    seed_cells,
+    seed_touched,
+    seed_unit,
+    seed_definition,
+    seed_game,
+    seed_nodes,
+    seed_heap,
+    seed_navigator,
+    seed_goal
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct SeedRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct SeedCase {
+    const char* name{};
+    SeedRef search_ref{};
+    SeedRef search_cells{};
+    int32_t search_width{};
+    int32_t search_height{};
+    int32_t search_cell_count{};
+    SeedRef search_touched{};
+    int16_t search_start_x{};
+    int16_t search_start_y{};
+    int32_t search_goal_x{};
+    int32_t search_goal_y{};
+    int32_t search_work_spent{};
+    int32_t search_near{};
+    int32_t search_beyond{};
+    SeedRef search_unit{};
+    int32_t search_phase{};
+    int32_t search_best{};
+    int32_t search_cur_x{};
+    int32_t search_cur_y{};
+    int32_t search_class4{};
+    int32_t search_other{};
+    int32_t search_class7{};
+    int32_t search_probes{};
+    int32_t search_probe_budget{};
+    int32_t search_follow_x{};
+    int32_t search_follow_y{};
+    int32_t search_wall_x{};
+    int32_t search_wall_y{};
+    int32_t search_saved_x{};
+    int32_t search_saved_y{};
+    int32_t search_wall_dir{};
+    int32_t search_wall_back{};
+    int32_t search_wall_moved{};
+    int32_t search_work_budget{};
+    SeedRef search_nodes{};
+    SeedRef search_heap{};
+    int32_t search_free_head{};
+    int32_t search_high_water{};
+    int32_t search_capacity{};
+    int32_t search_heap_count{};
+    int32_t search_root_pending{};
+    int32_t search_weight{};
+    int32_t search_stage{};
+    SeedRef search_goal_slot{};
+    SeedRef search_navigator{};
+    uint32_t search_footprint{};
+    int32_t search_start_distance{};
+    int32_t search_expand_limit{};
+    int32_t search_expand_count{};
+    int32_t search_seed_count{};
+    int32_t search_retry{};
+    uint8_t cells_goal_0{};
+    uint8_t cells_goal_1{};
+    uint8_t cells_goal_2{};
+    uint8_t cells_goal_3{};
+    uint16_t unit_heading{};
+    SeedRef unit_definition{};
+    uint8_t definition_speed{};
+    int32_t game_tiles_x{};
+    int32_t game_tiles_y{};
+    SeedRef game_ref{};
+    /// Index into seed_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into seed_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr SeedCase seed_cases[] = {
+    {"start is the goal",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     31,
+     34,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     0,
+     65536,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     60,
+     85,
+     9,
+     4,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {seed_definition, 0},
+     2u,
+     10,
+     10,
+     {seed_game, 0},
+     0,
+     10,
+     0,
+     4},
+    {"distance not below the start",
+     {seed_search, 0},
+     {seed_cells, 0},
+     64,
+     64,
+     4096,
+     {seed_touched, 0},
+     31,
+     34,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_unit, 0},
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1000,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     {seed_nodes, 0},
+     {seed_heap, 0},
+     5,
+     7,
+     16,
+     3,
+     0,
+     65536,
+     2,
+     {seed_goal, 0},
+     {seed_navigator, 0},
+     119u,
+     60,
+     85,
+     9,
+     4,
+     0,
+     0u,
+     0u,
+     0u,
+     0u,
+     0u,
+     {seed_definition, 0},
+     2u,
+     10,
+     10,
+     {seed_game, 0},
+     10,
+     5,
+     4,
+     5},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct SeedChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr SeedChange seed_changes[] = {
+    {seed_search, 52, 0x1f},
+    {seed_search, 54, 0x22},
+    {seed_search, 64, 0xff},
+    {seed_search, 65, 0xff},
+    {seed_search, 66, 0xff},
+    {seed_search, 67, 0xff},
+    {seed_search, 72, 0x1e},
+    {seed_search, 89, 0x00},
+    {seed_search, 91, 0x00},
+    {seed_search, 108, 0x00},
+    {seed_search, 64, 0x3c},
+    {seed_search, 89, 0x00},
+    {seed_search, 91, 0x00},
+    {seed_search, 108, 0x00},
+    {seed_search, 204, 0x3c},
+};
+
+enum SeedCalled : uint8_t {
+    seed_calls_pass,
+    seed_calls_held,
+    seed_calls_mark,
+    seed_calls_walk,
+    seed_calls_release,
+    seed_calls_empty_path,
+    seed_calls_block,
+    seed_calls_free_block
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct SeedCall {
+    SeedCalled called{};
+    uint8_t argument_count{};
+    SeedRef arguments[4]{};
+    SeedRef result{};
+};
+
+inline constexpr SeedCall seed_calls[] = {
+    {seed_calls_held, 3, {{seed_search, 0}, {-1, 31}, {-1, 34}}, {-1, 0}},
+    {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 4096}}, {-1, 0}},
+    {seed_calls_walk, 2, {{seed_search, 0}, {-1, 1}}, {-1, 0}},
+    {seed_calls_release, 1, {{seed_search, 0}}, {-1, 0}},
+    {seed_calls_held, 3, {{seed_search, 0}, {-1, 31}, {-1, 34}}, {-1, 60}},
+    {seed_calls_pass, 4, {{seed_search, 0}, {-1, 31}, {-1, 34}, {-1, 0}}, {-1, 2}},
+    {seed_calls_mark, 2, {{seed_navigator, 0}, {-1, 8192}}, {-1, 0}},
+    {seed_calls_empty_path, 3, {{seed_goal, 0}, {-1, 0}, {-1, 0}}, {-1, 0}},
+    {seed_calls_release, 1, {{seed_search, 0}}, {-1, 0}},
+};
+// End of reference cases rkmnjgpgqm.
+
+/// Follow the map seed's recorded success and no-improvement paths through the
+/// seat service. Each must return its result to the path selected for this unit.
+void check_seat_seed(const SeedCase& sample) {
+    const auto* sequence = seed_calls + sample.first_call;
+    const bool reached = sequence[2].called == seed_calls_walk;
+    AdvanceRig rig{};
+    Navigator path{};
+    path.unit = 1;
+    path.goal = 7;
+    path.flags = 3;
+    KingdomsUnitDef definition{};
+    data::defs_movement::MovementClass footprint{};
+    ClassGrid grid{};
+    rig.choice.footprint_class = &footprint;
+    rig.choice.class_grid = &grid;
+    rig.choice.path = &path;
+    rig.choice.definition = &definition;
+    rig.choice.seat = &rig.game->players[0];
+    rig.units[1].flags = OA_KINGDOMS_UNIT_ALIVE;
+    rig.units[1].motion = 1;
+    rig.search.stage = 1;
+    rig.search.unit_slot = 1;
+    rig.search.start_x = sample.search_start_x;
+    rig.search.start_y = sample.search_start_y;
+    rig.search.start_distance = sample.search_start_distance;
+    rig.search.footprint = sample.search_footprint;
+    rig.search.share_numerator = 30;
+    rig.caller.visit_modulus = 0;
+    rig.caller.counts = rig.active;
+    rig.caller.context = &rig;
+    rig.caller.resolve = [](void* context, KingdomsUnit& unit) {
+        auto& pool = *static_cast<AdvanceRig*>(context);
+        OA_CHECK(&unit == &pool.units[1]);
+        return pool.choice;
+    };
+
+    struct Calls {
+        Navigator* selected;
+        const SeedCall* sequence;
+        int distance_calls{};
+        int probes{};
+        int accepts{};
+        uint32_t mark{};
+    } calls{&path, sequence};
+
+    rig.caller.held_hooks.context = &calls;
+    rig.caller.held_hooks.held_call = [](void* context, void* held, uint32_t x, uint32_t z) {
+        auto& trace = *static_cast<Calls*>(context);
+        OA_CHECK(held == trace.selected);
+        const auto& call = trace.sequence[0];
+        OA_CHECK(call.called == seed_calls_held);
+        OA_CHECK(x == call.arguments[1].offset && z == call.arguments[2].offset);
+        ++trace.distance_calls;
+        return static_cast<uint32_t>(call.result.offset);
+    };
+    rig.caller.navigator_hooks.context = &calls;
+    rig.caller.navigator_hooks.mark_goal = [](void* context, oa_ref32 goal, uint32_t bits) {
+        OA_CHECK(goal == 7);
+        static_cast<Calls*>(context)->mark = bits;
+    };
+    rig.caller.path_hooks.context = &calls;
+    rig.caller.path_hooks.goal_accepts =
+        [](void* context, oa_ref32 goal, const KingdomsUnit* unit) {
+            OA_CHECK(goal == 7 && unit != nullptr);
+            ++static_cast<Calls*>(context)->accepts;
+            return 1;
+        };
+    TerrainClassHooks terrain{};
+    terrain.context = &calls;
+    terrain.terrain_class =
+        [](void* context, map::PathSearch&, int32_t x, int32_t z, int32_t direction) {
+            auto& trace = *static_cast<Calls*>(context);
+            const auto& call = trace.sequence[1];
+            OA_CHECK(call.called == seed_calls_pass);
+            OA_CHECK(x == call.arguments[1].offset && z == call.arguments[2].offset);
+            OA_CHECK(direction == call.arguments[3].offset);
+            ++trace.probes;
+            return static_cast<int32_t>(call.result.offset);
+        };
+    SearchStores stores = rig.pack.stores(rig.cells, rig.marks);
+    path_advance_seat_searches(rig.search, stores, 1, rig.caller, terrain);
+    OA_CHECK(calls.distance_calls == 1);
+    OA_CHECK(calls.probes == (reached ? 0 : 1));
+    OA_CHECK(calls.accepts == (reached ? 0 : 1));
+    const auto& mark = sequence[reached ? 1 : 2];
+    OA_CHECK(mark.called == seed_calls_mark);
+    OA_CHECK(calls.mark == mark.arguments[1].offset);
+    const auto bytes = std::as_bytes(std::span(&rig.search, 1));
+    for (uint32_t i = 0; i < sample.change_count; ++i) {
+        const auto change = seed_changes[sample.first_change + i];
+        OA_CHECK(change.buffer == seed_search);
+        OA_CHECK(bytes[change.offset] == std::byte{change.value});
+    }
+    OA_CHECK(rig.search.unit_slot == 0 && rig.search.footprint == 0);
+    OA_CHECK(rig.active[0] == 0);
+    OA_CHECK(path.point_count == (reached ? 2 : 0));
+    OA_CHECK(path.flags == (reached ? 9 : 8));
+}
+
+void check_retry_samples() {
+    Prepared rig{};
+    const PathWaypoint samples[]{{5, 2}, {2, 3}};
+    rig.caller.probes = samples;
+    rig.caller.prepare =
+        [](void*, KingdomsUnit&, const SeatChoice&, bool last, SearchCaller& caller) {
+            if (!last)
+                caller.probes = caller.probes.first(1);
+        };
+    rig.search.retry = 2;
+    rig.run();
+    OA_CHECK(rig.search.goal_x == 5 && rig.search.goal_y == 2);
+    rig.search.retry = 3;
+    rig.run();
+    OA_CHECK(rig.search.goal_x == 2 && rig.search.goal_y == 3);
+}
+
 void check_second_expand() {
     AdvanceRig rig{};
     rig.units[1].flags = 0x01000001u;
@@ -7197,6 +7870,9 @@ void check_pins() {
     check_prepare_edges();
     check_release_without_footprint();
     check_seat_edges();
+    check_retry_samples();
+    for (const auto& sample : seed_cases)
+        check_seat_seed(sample);
     check_second_expand();
     check_goal_work();
 }
@@ -7813,6 +8489,7 @@ int main() {
     check_trace();
     check_prepare();
     check_advance();
+    check_live_path_claims();
     check_phase_and_limit();
     check_give_up();
     check_pins();
