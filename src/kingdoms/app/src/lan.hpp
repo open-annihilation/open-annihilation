@@ -63,7 +63,7 @@ class LanRoom {
     ~LanRoom();
 
     /// Sets the socket interface and directed search target before opening a room.
-    /// @param local local interface, empty for automatic routing on the guest
+    /// @param local local interface, empty to listen on all interfaces and route replies automatically
     /// @param target host address, empty for a subnet search, unused by a host
     /// @return false if the socket is open or an address is unavailable
     [[nodiscard]] bool addresses(const std::string& local, const std::string& target);

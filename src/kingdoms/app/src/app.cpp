@@ -1134,7 +1134,7 @@ bool connect_room(Runtime& runtime, MenuAction action) {
         const auto bind = oa::platform::environment_value("OA_KINGDOMS_BIND_ADDRESS");
         const auto host = oa::platform::environment_value("OA_KINGDOMS_JOIN_ADDRESS");
         const auto entered = runtime.options.text("GameOptions", "IPAddress");
-        const auto local = bind.value_or(!hosting && entered ? "" : "127.0.0.1");
+        const auto local = bind.value_or(hosting || entered || host ? "" : "127.0.0.1");
         if (!runtime.lan->addresses(local, entered.value_or(host.value_or("127.0.0.1"))))
             return connection_error(runtime, "Could not resolve the local or host address.");
     }

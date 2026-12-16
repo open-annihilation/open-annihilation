@@ -729,7 +729,7 @@ bool LanRoom::addresses(const std::string& local, const std::string& target) {
     auto config = room->config;
     if (room->connected)
         return false;
-    if (!room->hosting && local.empty())
+    if (local.empty())
         std::fill_n(config.bind_ip, std::size(config.bind_ip), 0);
     else if (!sock::resolve_ipv4(local.c_str(), config.bind_ip) || !config.bind_ip[0])
         return false;
