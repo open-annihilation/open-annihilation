@@ -43,6 +43,17 @@ prepare_seat(KingdomsPlayer& seat, KingdomsPlayerInfo& info, oa_ref32 reference)
     return seat;
 }
 
+/// Applies the solo room's unit set when the local seat is created.
+/// @param[in,out] info the local player's settings
+/// @param rules choices kept by the room across restarts
+inline void
+set_solo_balance(KingdomsPlayerInfo& info, const KingdomsMatchSettings& rules) noexcept {
+    if (rules.crusades_balance)
+        info.flags_hi |= OA_KINGDOMS_INFO_HI_CRUSADES;
+    else
+        info.flags_hi &= static_cast<uint8_t>(~OA_KINGDOMS_INFO_HI_CRUSADES);
+}
+
 /// A remote controller retains the role announced by its owner.
 ///
 /// @tparam InfoFor resolves the seat's player data in this match

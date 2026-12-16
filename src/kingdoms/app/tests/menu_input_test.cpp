@@ -11,6 +11,7 @@
 
 #include "input_script.hpp"
 #include "menu_input.hpp"
+#include "prepare_seat.hpp"
 
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
@@ -691,6 +692,88 @@ void solo_monarch_choice() {
     }
 }
 
+// clang-format off
+// Reference cases, generated: set smjmhwtyph, 2 cases. Do not edit by hand.
+enum BalanceRuleBuffer : int8_t { balance_rule_controls, balance_rule_owner, balance_rule_game, balance_rule_notice, balance_rule_box, balance_rule_rules, balance_rule_info };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct BalanceRuleRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct BalanceRuleCase {
+    const char* name{};
+    BalanceRuleRef self{};
+    uint32_t panel{};
+    BalanceRuleRef notification{};
+    int32_t box_face{};
+    uint8_t rules_balance{};
+    uint8_t info_flags{};
+    BalanceRuleRef options{};
+    BalanceRuleRef match{};
+    uint32_t locked{};
+    /// Index into balance_rule_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+inline constexpr BalanceRuleCase balance_rule_cases[] = {
+    {"Crusades Balance", {balance_rule_controls, 0}, 0u, {balance_rule_notice, 0}, 4, 0u, 130u, {balance_rule_owner, 0}, {balance_rule_game, 0}, 0u, 0, 2},
+    {"Standard balance", {balance_rule_controls, 0}, 0u, {balance_rule_notice, 0}, 3, 1u, 146u, {balance_rule_owner, 0}, {balance_rule_game, 0}, 0u, 2, 2},
+};
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct BalanceRuleChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+inline constexpr BalanceRuleChange balance_rule_changes[] = {
+    {balance_rule_rules, 28, 0x01},
+    {balance_rule_info, 155, 0x92},
+    {balance_rule_rules, 28, 0x00},
+    {balance_rule_info, 155, 0x82},
+};
+// End of reference cases smjmhwtyph.
+// clang-format on
+
+/// The solo room holds the choice until Play creates the local player's seat.
+void solo_balance_choice() {
+    using namespace oa::kingdoms;
+    auto root = control(gui::Kind::panel, "BattleMenu", 0, 0, 640, 480, 1, 2, {}, "");
+    root.hittable = 1;
+    root.children = {
+        control(gui::Kind::check_box, "CrusadesBalance", 558, 175, 13, 13, 3, 5, {}, "")
+    };
+    KingdomsMatchSettings rules{};
+    KingdomsPlayerInfo info{};
+    info.flags_hi = balance_rule_cases[0].info_flags;
+    MenuInput menu(root);
+    menu.bind_skirmish(rules);
+    for (const auto& choice : balance_rule_cases) {
+        OA_CHECK(rules.crusades_balance == choice.rules_balance);
+        OA_CHECK(info.flags_hi == choice.info_flags);
+        auto expected_rules = rules;
+        auto expected_info = info;
+        for (uint32_t i = 0; i < choice.change_count; ++i) {
+            const auto& change = balance_rule_changes[choice.first_change + i];
+            if (change.buffer == balance_rule_rules) {
+                OA_CHECK(change.offset == offsetof(KingdomsMatchSettings, crusades_balance));
+                expected_rules.crusades_balance = change.value;
+            } else {
+                OA_CHECK(change.buffer == balance_rule_info);
+                OA_CHECK(change.offset == offsetof(KingdomsPlayerInfo, flags_hi));
+                expected_info.flags_hi = change.value;
+            }
+        }
+        OA_CHECK(menu.handle(press(564, 181)));
+        OA_CHECK(rules.crusades_balance == choice.rules_balance);
+        OA_CHECK(menu.handle(release(564, 181)));
+        OA_CHECK(menu.state(0) == choice.box_face);
+        OA_CHECK(std::memcmp(&rules, &expected_rules, sizeof rules) == 0);
+        app::set_solo_balance(info, rules);
+        OA_CHECK(std::memcmp(&info, &expected_info, sizeof info) == 0);
+    }
+}
+
 void play_accepts_enter_or_release_over_the_button() {
     auto root = control(gui::Kind::panel, "BattleMenu", 0, 0, 640, 480, 1, 2, {}, "");
     root.hittable = 1;
@@ -1052,6 +1135,7 @@ int main() {
     start_locations_change_only_on_release_over_the_box();
     solo_visibility_choices();
     solo_monarch_choice();
+    solo_balance_choice();
     play_accepts_enter_or_release_over_the_button();
     escape_clicks_what_the_help_text_names();
     player_names_follow_the_edit_control();

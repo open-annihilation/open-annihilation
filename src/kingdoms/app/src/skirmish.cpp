@@ -1431,6 +1431,7 @@ void open_pool(Setup& setup, units::UnitEnv& env) {
             const auto side = index == 0 ? setup.rules.side : setup.rules.enemy_side;
             name_seat(setup, index, static_cast<int8_t>(mode), static_cast<int8_t>(side), nullptr);
         }
+        set_solo_balance(setup.info[0], setup.rules);
     }
     setup.game.unit_def_count = static_cast<int32_t>(setup.definitions.size());
     setup.game.feature_def_count = static_cast<int32_t>(setup.scenery.features.size());

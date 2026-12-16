@@ -125,6 +125,7 @@ enum class Role : uint8_t {
     sight_rule,   ///< line of sight in solo setup
     map_rule,     ///< map revealed in solo setup
     monarch_rule, ///< whether the player can continue without a monarch
+    balance_rule, ///< the solo unit set
     group_box,    ///< forwards notifications to the enclosing menu
     movie_button, ///< the four movie buttons
     other,        ///< a static, the help line included
@@ -133,7 +134,7 @@ enum class Role : uint8_t {
 /// Identifies the check boxes that edit the local battle settings.
 bool solo_rule(Role role) {
     return role == Role::start_rule || role == Role::sight_rule || role == Role::map_rule ||
-           role == Role::monarch_rule;
+           role == Role::monarch_rule || role == Role::balance_rule;
 }
 
 /// Maps device navigation keys to the desktop's key codes.
@@ -1087,6 +1088,8 @@ struct MenuInput::Records {
                     rules.los_on = checked;
                 else if (role == Role::map_rule)
                     rules.mapping_on = !checked;
+                else if (role == Role::balance_rule)
+                    rules.crusades_balance = checked;
                 else
                     rules.monarch_death =
                         checked ? OA_KINGDOMS_MONARCH_DEATH_OFF : OA_KINGDOMS_MONARCH_DEATH_ON;
@@ -1672,6 +1675,8 @@ void MenuInput::bind_skirmish(KingdomsMatchSettings& settings) {
             child.role = Role::map_rule;
         else if (same_name(name, "MonarchDeath"))
             child.role = Role::monarch_rule;
+        else if (same_name(name, "CrusadesBalance"))
+            child.role = Role::balance_rule;
     }
 }
 
